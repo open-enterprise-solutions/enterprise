@@ -893,6 +893,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A register's record set is a type a form attribute can hold.** Where a table may be chosen, the record sets of the
   application's registers are offered beside the value table, each register's own, and in the list of every type the
   record sets of a kind of register as well (any information register's, any accumulation register's).
+- **`FullTextSearch`, the base's full-text search.** `GetFullTextSearchMode()` and
+  `SetFullTextSearchMode(FullTextSearchMode.Enable | Disable)` read and switch the mode, kept in the base
+  and changed with the *Data administration* right; a base where nobody switched it on answers `Disable`.
+  There is no index yet: `UpdateIndex(merge, portion)` and `ClearIndex()` succeed and do nothing,
+  `IndexTrue()` is `False` and `UpdateDate()` the empty date, so a module that keeps an index fresh runs.
 
 ## The browser client
 

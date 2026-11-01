@@ -54,6 +54,9 @@ enum class ibSettingsCategory : int {
 	// ⭐ A FILE WAITING TO BE TAKEN — what an assistant from outside made for the person (compose_run's `file`), kept
 	// under random bytes that are its link's pass, for a day: one row, no user (backend/settings/settingsDownload.h).
 	Download,
+	// The base's full-text search: whether it is on (FullTextSearch.SetFullTextSearchMode), one row with NO user —
+	// the mode is the base's, as the locale above is (backend/system/value/valueFullTextSearch.cpp).
+	Search,
 };
 
 // ONE SAVED SETTING as a shelf shows it — the identity, the caption, and when it
