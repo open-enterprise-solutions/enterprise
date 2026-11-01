@@ -560,6 +560,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   property inspector's alphabetical view, a sorted tree, the fonts' names, a module's functions in the designer's
   search, the code editor's completion list, the designer's metadata tree sorted by name, the choice of a document
   type.
+- **`FullTextSearch`, the base's full-text search.** `GetFullTextSearchMode()` and
+  `SetFullTextSearchMode(FullTextSearchMode.Enable | Disable)` read and switch the mode, kept in the base
+  and changed with the *Data administration* right; a base where nobody switched it on answers `Disable`.
+  There is no index yet: `UpdateIndex(merge, portion)` and `ClearIndex()` succeed and do nothing,
+  `IndexTrue()` is `False` and `UpdateDate()` the empty date, so a module that keeps an index fresh runs.
 
 ## The browser client
 
