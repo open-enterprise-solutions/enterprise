@@ -91,6 +91,7 @@ add_executable(oes_tests
     test_predefinedLinesApply.cpp
     test_numberPeriodicity.cpp
     test_ownedHoldsOwner.cpp
+    test_documentNumerator.cpp
     test_pictureVersion.cpp
     test_pictureRegistry.cpp
     test_picture.cpp
