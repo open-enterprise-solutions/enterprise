@@ -91,7 +91,7 @@ void ibValueRecordDataObjectDocument::SetPosted(bool posted)
 		return;
 	ibValueMetaObjectAttributePredefined* metaPosted = dataRef->GetDocumentPosted();
 	ibASSERT(metaPosted);
-	m_listObjectValue.insert_or_assign(metaPosted->GetMetaID(), posted);
+	SetObjectValue(metaPosted->GetMetaID(), posted);
 }
 
 // What this document writes into, by list — the registers it posts movements to or the sequences it

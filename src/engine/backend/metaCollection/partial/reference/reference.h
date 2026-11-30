@@ -61,8 +61,7 @@ enum class ibReferenceState {
 
 //********************************************************************************************
 
-class BACKEND_API ibValueReferenceDataObject : public ibValueDynamicMembers,
-	public ibValueDataObject, public ibSourceDataObject {
+class BACKEND_API ibValueReferenceDataObject : public ibValueDataObject, public ibSourceDataObject {
 	public:
 private:
 	enum helperAlias {
@@ -70,7 +69,7 @@ private:
 		eTable
 	};
 private:
-	ibValueReferenceDataObject() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, true) {
+	ibValueReferenceDataObject() : ibValueDataObject(ibNullGuid, true, ibValueTypes::TYPE_VALUE, true) {
 		m_members.Bind(this, &ibValueReferenceDataObject::FillMembers);
 	}
 	ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid = ibNullGuid);
@@ -214,7 +213,9 @@ public:
 	// first base of RecordDataRef. Reordering that base clause — a cosmetic edit — would have returned a
 	// wrong pointer from every reference's GetMetaObject. Defined in reference.cpp, where both types are
 	// complete and the compiler does the arithmetic.
-	virtual const ibValueMetaObjectRecordData* GetMetaObject() const;
+	// The base's type, not RecordData's: RecordData is not complete here, so it cannot be the covariant answer
+	// (GetMetaObjectRef below is the typed one).
+	virtual const ibValueMetaObjectGenericData* GetMetaObject() const override;
 
 	// --- ibSourceDataObject: a reference IS a source object. It vends its TARGET type's explorer,
 	// fueling the recursive dot-walk hop (value -> ConvertToValue<ibSourceDataObject> -> next explorer).
@@ -298,6 +299,11 @@ public:
 private:
 
 	bool ReadData(bool createData = true);
+
+	// Told what it says by a row read for it: the fields its kind is said by, laid into its own values while it is
+	// raw — it then answers GetString with no read of its own (ReadBatch, a batch of keys; FindValue, its rows).
+	void ReadPresentation(const class ibValueMetaObjectAttributeBase* first, const class ibValueMetaObjectAttributeBase* second,
+		const class ibDataQueryResult& row);
 
 protected:
 

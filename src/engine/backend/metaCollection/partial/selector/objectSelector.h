@@ -2,6 +2,7 @@
 #define _SELECTOR_H__
 
 #include "backend/metaCollection/partial/commonObject.h"
+#include "backend/objCtor.h"                  // the selection's type ctor names the value
 #include "backend/query/dataQueryBuilder.h"   // L3 door — the shared keyset-cursor engine
 
 // ibValueSelectorDataObject — a script-facing forward cursor (the selection surface)
@@ -9,18 +10,34 @@
 // fetch), and every Next() fetches the single row after the anchor and re-anchors on
 // it; Reset() rewinds the anchor to the start. No buffer, no full scan. The base owns
 // the whole cursor drive; a subclass supplies only the anchor transport + the value
-// surface (3 small hooks).
-class BACKEND_API ibValueSelectorDataObject : public ibValueDynamicMembers {
+// surface (3 small hooks). A template over the value its row is — an object's data
+// (ibValueDataObject) for a record's selection, plain members for a register's and a
+// journal's — so the row is ONE value: no second ibValue beside the cursor's.
+template <class TValue> requires std::derived_from<TValue, ibValue>
+class ibValueSelectorDataObject : public TValue {
 	public:
 
-	ibValueSelectorDataObject();
-	virtual ~ibValueSelectorDataObject();
+	template <class... TArgs>
+	ibValueSelectorDataObject(TArgs&&... args) : TValue(std::forward<TArgs>(args)...) {}
+
+	// Not copyable: the cursor and the row it stands on are this selector's alone. Said out loud because the
+	// forwarding constructor above would otherwise be taken for the copy and the move an exported subclass
+	// defines (MSVC defines every implicit member of an exported class) — and the value below copies neither.
+	ibValueSelectorDataObject(const ibValueSelectorDataObject&) = delete;
+	ibValueSelectorDataObject(ibValueSelectorDataObject&&) = delete;
+	ibValueSelectorDataObject& operator = (const ibValueSelectorDataObject&) = delete;
 
 	// Advance to the next row after the anchor (false = exhausted / studio mode).
-	bool Next();
+	bool Next() {
+		// Universal cursor drive: studio mode never iterates; otherwise advance one row
+		// past the anchor through the shared keyset step.
+		if (appData->StudioMode())
+			return false;
+		return FetchNext();
+	}
 
 	//is empty
-	virtual bool IsEmpty() const {
+	virtual bool IsEmpty() const override {
 		return false;
 	}
 
@@ -28,11 +45,22 @@ class BACKEND_API ibValueSelectorDataObject : public ibValueDynamicMembers {
 	virtual const ibValueMetaObjectGenericData* GetMetaObject() const = 0;
 
 	//Get ref class
-	virtual ibClassID GetClassType() const;
+	virtual ibClassID GetClassType() const override {
+		const ibCtorMetaValueType* clsFactory =
+			GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
+		ibASSERT(clsFactory);
+		return clsFactory->GetClassType();
+	}
 
 	//types
-	virtual ibString GetClassName() const;
-	virtual ibString GetString() const;
+	virtual ibString GetClassName() const override {
+		const ibCtorMetaValueType* clsFactory =
+			GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
+		ibASSERT(clsFactory);
+		return clsFactory->GetClassName();
+	}
+
+	virtual ibString GetString() const override { return GetClassName(); }
 
 protected:
 
@@ -44,7 +72,30 @@ protected:
 	// effective sort), then fetch the ONE row after the anchor, re-anchor on it, and
 	// materialise it. The SQL renders once per shape and only the anchor params rebind,
 	// so the build-once page cache hits across calls. False = exhausted.
-	bool FetchNext();
+	bool FetchNext() {
+		if (!m_query) {
+			// Build the statement once: From the source + the effective ORDER BY (identity
+			// tail). Reused across every Next() — only the anchor (a bound param) changes.
+			m_query = std::make_unique<ibDataQueryBuilder>();
+			m_query->From(GetQueryable());
+			ApplyFilter(*m_query);
+			m_effective = ibDataQueryBuilder::EffectiveSort(GetQueryable(),
+				std::vector<ibQuerySortItem>());
+		}
+
+		ibReadPageRequest page;
+		page.m_direction = ibFetchDirection::Forward;
+		page.m_count     = 1;
+		ApplyAnchor(page);   // sets the keyset anchor (no-op on the first row)
+
+		ibDataQueryResult selection = m_query->Execute(page);
+		if (!selection.Next())
+			return false;   // exhausted / empty — anchor untouched
+
+		CaptureAnchor(selection);    // re-anchor on the fetched row (before MaterialiseRow uses the key)
+		MaterialiseRow(selection);
+		return true;
+	}
 
 	// --- per-metatype hooks (the only parts that differ) ---------------------
 	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const = 0;          // the source to page
@@ -58,8 +109,7 @@ protected:
 	std::vector<ibQuerySortItem>         m_effective;   // effective ORDER BY (identity tail)
 };
 
-class BACKEND_API ibValueSelectorRecordDataObject : public ibValueSelectorDataObject,
-	public ibValueDataObject {
+class BACKEND_API ibValueSelectorRecordDataObject : public ibValueSelectorDataObject<ibValueDataObject> {
 	public:
 
 	ibValueSelectorRecordDataObject(const ibValueMetaObjectRecordDataMutableRef* metaObject);
@@ -99,7 +149,7 @@ protected:
 /////////////////////////////////////////////////////////////////////////////
 
 class BACKEND_API ibValueSelectorRegisterDataObject :
-	public ibValueSelectorDataObject {
+	public ibValueSelectorDataObject<ibValueDynamicMembers> {
 	public:
 	ibValueSelectorRegisterDataObject(const ibValueMetaObjectRegisterData* metaObject);
 
@@ -144,7 +194,7 @@ protected:
 // inclusive, an empty one bounding nothing. Over the reading it was made on: a journal whose documents change
 // reads anew, and whoever still reads the old one keeps it until done.
 class BACKEND_API ibValueSelectorDocumentJournalDataObject :
-	public ibValueSelectorDataObject {
+	public ibValueSelectorDataObject<ibValueDynamicMembers> {
 	public:
 	ibValueSelectorDocumentJournalDataObject(const class ibValueMetaObjectDocumentJournal* metaObject,
 		const ibValue& from = ibValue(), const ibValue& to = ibValue());

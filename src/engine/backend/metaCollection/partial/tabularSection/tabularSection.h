@@ -6,7 +6,9 @@
 
 #include "backend/metaCollection/table/metaTableObject.h"
 
-class BACKEND_API ibValueTabularSectionDataObjectBase : public ibValueModelStorage {
+// A tabular section is OWNED by its object (valueInfo.h, #645): holding the section holds the object, and the
+// object keeps it by its id (ibValueDataObject::SetObjectValue) with a hold that does not count the object.
+class BACKEND_API ibValueTabularSectionDataObjectBase : public ibValueHoldingOwner<ibValueModelStorage> {
 	public:
 protected:
 
@@ -189,7 +191,7 @@ public:
 
 #pragma endregion
 
-	ibValueTabularSectionDataObjectBase() :
+	ibValueTabularSectionDataObjectBase() : ibValueHoldingOwner(nullptr),
 		m_readOnly(false), m_metaTable(nullptr),
 		m_objectValue(nullptr),
 		m_recordColumnCollection(nullptr) {
@@ -197,7 +199,7 @@ public:
 	}
 
 	ibValueTabularSectionDataObjectBase(ibValueDataObject* objectValue, const ibValueMetaObjectTableData* tableObject, bool readOnly = false) :
-		m_readOnly(readOnly), m_metaTable(tableObject),
+		ibValueHoldingOwner(objectValue), m_readOnly(readOnly), m_metaTable(tableObject),
 		m_objectValue(objectValue),
 		m_recordColumnCollection(new ibValueTabularSectionDataObjectColumnCollection(this)) {
 		m_members.Bind(this, &ibValueTabularSectionDataObjectBase::FillMembers);
@@ -331,6 +333,8 @@ protected:
 
 	const ibValueMetaObjectTableData* m_metaTable;
 
+	// The object that owns this section. Not counted here: the section's own count is the object's too
+	// (ibValueHoldingOwner), so the object is alive for as long as the section is.
 	ibValueDataObject* m_objectValue;
 	ibValuePtr<ibValueTabularSectionDataObjectColumnCollection> m_recordColumnCollection;
 };
@@ -357,8 +361,7 @@ class BACKEND_API ibValueTabularSectionDataObjectRef : public ibValueTabularSect
 
 	ibValueTabularSectionDataObjectRef();
 	ibValueTabularSectionDataObjectRef(class ibValueReferenceDataObject* reference, const ibValueMetaObjectTableData* tableObject, bool readAfter = false);
-	ibValueTabularSectionDataObjectRef(class ibValueRecordDataObjectRef* recordObject, const ibValueMetaObjectTableData* tableObject);
-	ibValueTabularSectionDataObjectRef(class ibValueSelectorRecordDataObject* selectorObject, const ibValueMetaObjectTableData* tableObject);
+	ibValueTabularSectionDataObjectRef(ibValueDataObject* objectValue, const ibValueMetaObjectTableData* tableObject);
 
 	virtual ~ibValueTabularSectionDataObjectRef() {}
 

@@ -7,7 +7,6 @@
 
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/metaCollection/partial/reference/reference.h"
-#include "backend/metaCollection/partial/selector/objectSelector.h"   // the selector ctor below upcasts to a second base
 #include "backend/composition/dataComposer.h"   // GetModelComposer().GroupCount/GetGroupAt — grouped-add dim seeding
 #include "backend/choiceLinkResolver.h"         // a column typed by its neighbour is narrowed on write
 
@@ -305,16 +304,8 @@ ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueRe
 {
 }
 
-ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueRecordDataObjectRef* recordObject, const ibValueMetaObjectTableData* tableObject) :
-	ibValueTabularSectionDataObjectBase(recordObject, tableObject), m_readAfter(false)
-{
-}
-
-// A selector derives ibValueDataObject as its second base, so the pointer needs an offset. The
-// C-style cast that stood here compiled as a reinterpret_cast on an incomplete type and applied
-// none, so every call through m_objectValue landed in the wrong vtable.
-ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueSelectorRecordDataObject* selectorObject, const ibValueMetaObjectTableData* tableObject) :
-	ibValueTabularSectionDataObjectBase(selectorObject, tableObject), m_readAfter(false)
+ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueDataObject* objectValue, const ibValueMetaObjectTableData* tableObject) :
+	ibValueTabularSectionDataObjectBase(objectValue, tableObject), m_readAfter(false)
 {
 }
 

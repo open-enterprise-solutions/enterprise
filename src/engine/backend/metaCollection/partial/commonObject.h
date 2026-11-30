@@ -2090,8 +2090,8 @@ class BACKEND_API ibValueManagerDataObjectPredefined : public ibValueManagerData
 
 //object with metaobject 
 #pragma region objects 
-class BACKEND_API ibValueRecordDataObject : public ibValueModuleDataObject<ibValueDynamicMembers>, public ibStandardCommandSource,
-	public ibSourceDataObject, public ibValueDataObject {
+class BACKEND_API ibValueRecordDataObject : public ibValueModuleDataObject<ibValueDataObject>, public ibStandardCommandSource,
+	public ibSourceDataObject {
 	public:
 protected:
 	enum helperProp {
@@ -2130,8 +2130,8 @@ public:
 
 	// Feed the record's data-object module into ibRuntimeModuleDataObject's
 	// lazy compile-module creation. Every record-data subclass has
-	// its own GetMetaObject() (virtual in a parallel ibValueDataObject
-	// hierarchy) returning concrete metadata; GetObjectModule() then
+	// its own GetMetaObject() (virtual in ibValueDataObject)
+	// returning concrete metadata; GetObjectModule() then
 	// extracts the compile-target.
 	virtual const class ibValueMetaObjectModuleBase* GetMetaForCompile() const override {
 		if (auto* m = GetMetaObject())
@@ -2703,7 +2703,10 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 	// RecordDescription, creates one ibValueRecordSetObject per
 	// declared register seeded with this recorder's reference, and
 	// fans Write/Delete across all of them.
-	class BACKEND_API ibRecorderRegister : public ibValueDynamicMembers {
+	//
+	// OWNED by its recorder (valueInfo.h, #645): holding RegisterRecords holds the document, which keeps the
+	// holder through an ibOwnedHold that does not count the document.
+	class BACKEND_API ibRecorderRegister : public ibValueHoldingOwner<ibValueDynamicMembers> {
 	public:
 		// …made for a recorder written for the first time (`newRecorder`), its sets know nothing is stored under it
 		// (ibValueRecordSetObject::ibSelection::NothingStored): a posting of a new document asks the base nothing about its movements.
@@ -2731,6 +2734,7 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 		virtual bool IsEmpty() const { return false; }
 
 	private:
+		// Not counted here: the holder's own count is the recorder's too (ibValueHoldingOwner).
 		ibValueRecordDataObjectRecorderRef* m_recorder;
 		// WHICH OF THE RECORDER'S LISTS this holder is made of. One holder class, two instances —
 		// see ibRecorderWrites above for why that is a type.
@@ -2828,10 +2832,11 @@ public:
 
 protected:
 	// Register holder owned by the recorder. Created in ctor, lives
-	// for the lifetime of the recorder value.
-	ibValuePtr<ibRecorderRegister> m_registerRecords;
+	// for the lifetime of the recorder value. An owner's hold: a plain ibValuePtr would count the recorder
+	// on itself, and it would never end.
+	ibOwnedHold<ibRecorderRegister> m_registerRecords;
 	// …and the same holder over the other list: the sets of registrations.
-	ibValuePtr<ibRecorderRegister> m_sequenceRecords;
+	ibOwnedHold<ibRecorderRegister> m_sequenceRecords;
 };
 
 #pragma endregion

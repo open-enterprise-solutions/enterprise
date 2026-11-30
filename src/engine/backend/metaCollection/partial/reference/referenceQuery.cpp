@@ -43,7 +43,7 @@ bool ibValueReferenceDataObject::ReadData(bool createData)
 		if (selection.Next()) {
 			for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
 				if (!m_metaObject->IsDataReference(object->GetMetaID()))
-					m_listObjectValue[object->GetMetaID()] = selection.GetValue(object->GetQueryColumn());
+					SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
 
 			// ⭐ ONE LINE PER ROW ACTUALLY READ — the other half of the register's measurement, paired
 			// with the "hit" line and behind the same gate for the same reason: rendering a guid and
@@ -115,7 +115,6 @@ void ibValueReferenceDataObject::ReadBatch()
 		keys.reserve(count);
 		for (size_t i = tableAt; i < tableEnd; ++i)
 			keys.emplace_back(byTable[i]);
-		const size_t fields = parameter.m_second != nullptr ? 2 : 1;
 		// Where a table's batch spends its time: the statement, the cursor's rows, the saying of each row.
 		ibJournalStopwatch execute, fetch, fill;
 		try {
@@ -141,18 +140,8 @@ void ibValueReferenceDataObject::ReadBatch()
 				// WHICH REFERENCE THIS ROW IS — its own key, which comes back as the very object waiting for it:
 				// the register hands out the one live instance of an identity, and makes no read to do it.
 				const ibValuePtr<ibValueReferenceDataObject> told(selection.GetValue(keyColumn));
-				if (told != nullptr && told->m_metaObject == metaObject && told->m_state == ibReferenceState::Raw) {
-					// …and WHAT IT SAYS: the fields its template names, moved into its own values — room for
-					// exactly them, and each value made once, where the row is read. The kind's own rule says
-					// them when it is asked (GetString), and a full read later lays the rest beside them.
-					told->m_listObjectValue.reserve(fields);
-					told->m_listObjectValue.insert_or_assign(parameter.m_first->GetMetaID(),
-						selection.GetValue(parameter.m_first->GetQueryColumn()));
-					if (parameter.m_second != nullptr)
-						told->m_listObjectValue.insert_or_assign(parameter.m_second->GetMetaID(),
-							selection.GetValue(parameter.m_second->GetQueryColumn()));
-					told->m_state = ibReferenceState::Presentation;
-				}
+				if (told != nullptr && told->m_metaObject == metaObject)
+					told->ReadPresentation(parameter.m_first, parameter.m_second, selection);
 				fill.Pause();
 			}
 		}
@@ -178,6 +167,20 @@ void ibValueReferenceDataObject::ReadBatch()
 			metaObject->GetPhysicalTableName(), static_cast<unsigned>(count), execute.Ms(), fetch.Ms(), fill.Ms());
 		tableAt = tableEnd;
 	}
+}
+
+void ibValueReferenceDataObject::ReadPresentation(const ibValueMetaObjectAttributeBase* first,
+	const ibValueMetaObjectAttributeBase* second, const ibDataQueryResult& row)
+{
+	if (m_state != ibReferenceState::Raw)
+		return;   // told already, or read whole: what it says is in hand
+	// WHAT IT SAYS: the fields its template names, laid into its own values, each made once, where the row is
+	// read. The kind's own rule says them when it is asked (GetString), and a full read later lays the rest
+	// beside them.
+	SetObjectValue(first->GetMetaID(), row.GetValue(first->GetQueryColumn()));
+	if (second != nullptr)
+		SetObjectValue(second->GetMetaID(), row.GetValue(second->GetQueryColumn()));
+	m_state = ibReferenceState::Presentation;
 }
 
 bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoiceCondition& condition, std::vector<ibValue>& out) const
@@ -222,7 +225,7 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 			// back into the value map would only restate the key the object already carries.
 			for (const auto object : metaObject->GetGenericAttributeArrayObject())
 				if (!metaObject->IsDataReference(object->GetMetaID()))
-					m_listObjectValue[object->GetMetaID()] = selection.GetValue(object->GetQueryColumn());
+					SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
 		}
 
 		// Does this row answer to `findData`? The SEARCHED attributes first (a catalog's code and
@@ -233,23 +236,11 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		{
 			const ibString wanted = findData.Lower();
 			for (const auto object : m_metaObject->GetSearchedAttributeObjectArray()) {
-				const auto it = m_listObjectValue.find(object->GetMetaID());
-				if (it != m_listObjectValue.end() && it->second.GetString().Lower().Contains(wanted))
+				if (GetObjectValue(object->GetMetaID()).GetString().Lower().Contains(wanted))
 					return true;
 			}
 			ibString desc;
 			return m_metaObject->GenerateDataDesc(this, desc) && desc.Lower().Contains(wanted);
-		}
-
-		// What the row holds, as the presentation asks for it (GenerateDataDesc — a document's number and date). The base
-		// answers nothing, and a document was never recognised by its presentation (2026-11-15).
-		virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const override
-		{
-			const ibValue* const held = m_listObjectValue.find_value(id);
-			if (held == nullptr)
-				return false;
-			pvarMetaVal = *held;
-			return true;
 		}
 
 		//get metaData from object
@@ -413,7 +404,7 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		// (ibFieldViewInput::TextProcessing). By the searched attributes in their order (a code before a
 		// description): the whole of it, then its beginning, then anywhere in it. "63" is account 63,
 		// before 631 and before a name that happens to hold the digits.
-		std::vector<std::pair<int, ibValue>> ranked;
+		std::vector<std::pair<std::pair<int, ibString>, ibValue>> ranked;   // (rank, what it reads as) -> the value
 		const auto rankOf = [&](const ibDataQueryResult& row) {
 			int attributeAt = 0;
 			for (const ibValueMetaObjectAttributeBase* attribute : searched) {
@@ -441,9 +432,16 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		// appearance is not identity.
 		//
 		// The row hands out the very value the caller wants. Ask it what it is, and pass it on.
+		//
+		// …and WHAT IT SAYS is in the row as well, every column of the kind having been read: each row's reference
+		// is told it here (ReadPresentation), so asking what a found one says — the order below, the list it lands
+		// in — is not a second read of the same rows (ReadBatch). A kind said without a field (an enumeration) is
+		// left to its own read.
+		ibValueMetaObjectRecordDataRef::ibDataDescParameter parameter;
+		const bool saidByFields = m_metaObject->GenerateDataDesc(parameter) && parameter.m_first != nullptr;
 		while (selection.Next()) {
 			const ibValue rowValue = selection.GetValue(keyCol);
-			const ibValueReferenceDataObject* const rowReference = rowValue.ConvertToType<ibValueReferenceDataObject>();
+			ibValueReferenceDataObject* const rowReference = rowValue.ConvertToType<ibValueReferenceDataObject>();
 			// A reference object's identity column ALWAYS holds a reference — anything else means this
 			// read is looking at the wrong column, which is a defect here and not a property of the row.
 			// Skipping rows quietly would hide it and hand back a short list that looks complete.
@@ -451,8 +449,10 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 				ibASSERT_MSG(false, ibT("FindValue: the identity column did not answer with a reference"));
 				return false;
 			}
+			if (saidByFields)
+				rowReference->ReadPresentation(parameter.m_first, parameter.m_second, selection);
 			if (everything || ibValueDataObjectComparator(m_metaObject, rowReference->GetGuid().GetGuid(), selection).Matches(input))
-				ranked.emplace_back(everything ? 0 : rankOf(selection), rowValue);
+				ranked.emplace_back(std::make_pair(everything ? 0 : rankOf(selection), ibString()), rowValue);
 		}
 		// Over the ceiling — hand back NOTHING rather than a truncated list. A list cut off at a
 		// hundred looks complete and is not, so the value a person wants may simply be absent from it
@@ -460,12 +460,15 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		if (ranked.size() > kQuickListCeiling)
 			return false;
 
-		// The best answer first, and within one rank by what each reads as.
+		// The best answer first, and within one rank by what each reads as — said ONCE a row, here, from what it
+		// was told above: the sort compares n·log n times, a reference builds its presentation anew each time it
+		// is asked (a checked build asks twice, verifying the order), and that was most of this search's time
+		// (measured 2026-11-30).
+		for (auto& entry : ranked)
+			entry.first.second = entry.second.GetString();
 		std::stable_sort(ranked.begin(), ranked.end(),
-			[](const std::pair<int, ibValue>& a, const std::pair<int, ibValue>& b) {
-				return a.first != b.first ? a.first < b.first : a.second.GetString() < b.second.GetString();
-			});
-		for (const std::pair<int, ibValue>& entry : ranked)
+			[](const auto& a, const auto& b) { return a.first < b.first; });
+		for (const auto& entry : ranked)
 			out.push_back(entry.second);
 		return out.size() > 0;
 	}

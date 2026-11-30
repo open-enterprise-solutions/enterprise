@@ -59,12 +59,14 @@ bool ibValueRecordDataObjectRef::ReadData(const ibGuid& srcGuid)
 		//load other attributes
 		for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 			if (!m_metaObject->IsDataReference(object->GetMetaID()))
-				m_listObjectValue[object->GetMetaID()] = selection.GetValue(object->GetQueryColumn());
+				SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
 		}
+		// A section read again is put in place of the one read before; whoever still holds the old one keeps
+		// it, and this object with it (valueInfo.h). Held before it is read.
 		for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
-			ibValueTabularSectionDataObjectRef* tabularSection = new ibValueTabularSectionDataObjectRef(this, object);
-			if (!tabularSection->LoadData(srcGuid)) succes = false;
-			m_listObjectValue.insert_or_assign(object->GetMetaID(), tabularSection);
+			ibValueTabularSectionDataObjectRef* const table = new ibValueTabularSectionDataObjectRef(this, object);
+			SetObjectValue(object->GetMetaID(), table);
+			if (!table->LoadData(srcGuid)) succes = false;
 		}
 	}
 	// selection's destructor closes the cursor + statement (RAII).
@@ -168,7 +170,7 @@ bool ibValueRecordDataObjectRef::LockAndCheckDataVersion(bool bump)
 	// object's flag says whether anybody CHANGED it, and SaveData asks exactly that before writing its lines.
 	if (bump) {
 		const ibString newStamp = ibDataVersion::NewStamp();
-		m_listObjectValue.insert_or_assign(dvId, ibValue(newStamp));
+		SetObjectValue(dvId, ibValue(newStamp));
 	}
 
 	return true;
@@ -179,9 +181,7 @@ void ibValueRecordDataObjectRef::CaptureLoadedDataVersion()
 	const auto dvAttr = m_metaObject != nullptr ? m_metaObject->GetDataVersion() : nullptr;
 	if (dvAttr == nullptr)
 		return;
-	const auto it = m_listObjectValue.find(dvAttr->GetMetaID());
-	if (it != m_listObjectValue.end())
-		m_loadedDataVersion = it->second.GetString();
+	m_loadedDataVersion = GetObjectValue(dvAttr->GetMetaID()).GetString();
 }
 
 //----------------------------------------------------------------------
@@ -315,8 +315,7 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
 
 bool ibValueRecordDataObjectRef::SaveData()
 {
-	//check fill attributes — find() so the probe doesn't auto-insert
-	//an empty value into m_listObjectValue.
+	//check fill attributes
 	bool fillCheck = true;
 	ibString unfilled;   // the fields that refused, by name — carried up, not only whispered
 	ibASSERT(m_metaObject);
@@ -326,8 +325,7 @@ bool ibValueRecordDataObjectRef::SaveData()
 		// (a characteristic's Type) is not part of a FOLDER, so demanding it there would make
 		// folders unsavable over a field their form never shows.
 		if (!ibItemModeFits(object->GetItemMode(), GetObjectMode())) continue;
-		const auto it = m_listObjectValue.find(object->GetMetaID());
-		if (it == m_listObjectValue.end() || it->second.IsEmpty()) {
+		if (GetObjectValue(object->GetMetaID()).IsEmpty()) {
 			ibString fillError =
 				ibString::Format(_("""%s"" is a required field"), object->GetSynonym());
 			ibValueSystemFunction::Message(fillError, ibStatusMessage::ibStatusMessage_Information);
@@ -380,9 +378,7 @@ bool ibValueRecordDataObjectRef::SaveData()
 			value = object->CreateValue();
 		}
 		else {
-			const auto it = m_listObjectValue.find(object->GetMetaID());
-			if (it != m_listObjectValue.end())
-				value = it->second;
+			value = GetObjectValue(object->GetMetaID());
 		}
 		writer.SetValue(object->GetQueryColumn(), value);
 	}
@@ -405,13 +401,13 @@ bool ibValueRecordDataObjectRef::SaveData()
 	if (!hasError && (m_newObject || m_objModified || ibBackendException::IsEvalMode())) {
 		for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
 			ibValueTabularSectionDataObjectBase* tabularSection = nullptr;
-			if (m_listObjectValue[object->GetMetaID()].ConvertToValue(tabularSection)) {
+			if (GetObjectValue(object->GetMetaID()).ConvertToValue(tabularSection)) {
 				if (!tabularSection->SaveData()) {
 					hasError = true;
 					break;
 				}
 			}
-			else if (m_listObjectValue[object->GetMetaID()].GetType() != TYPE_NULL) {
+			else if (GetObjectValue(object->GetMetaID()).GetType() != TYPE_NULL) {
 				hasError = true;
 				break;
 			}
@@ -432,11 +428,11 @@ bool ibValueRecordDataObjectRef::DeleteData()
 	//table parts
 	for (const auto object : m_metaObject->GetTableArrayObject()) {
 		ibValueTabularSectionDataObjectBase* tabularSection = nullptr;
-		if (m_listObjectValue[object->GetMetaID()].ConvertToValue(tabularSection)) {
+		if (GetObjectValue(object->GetMetaID()).ConvertToValue(tabularSection)) {
 			if (!tabularSection->DeleteData())
 				return false;
 		}
-		else if (m_listObjectValue[object->GetMetaID()].GetType() != TYPE_NULL)
+		else if (GetObjectValue(object->GetMetaID()).GetType() != TYPE_NULL)
 			return false;
 
 	}
@@ -485,7 +481,7 @@ bool ibValueRecordDataObjectRef::IsSetUniqueIdentifier() const
 {
 	const auto object = m_metaObject->GetAttributeForCode();
 	if (object != nullptr)
-		return !m_listObjectValue.at(object->GetMetaID()).IsEmpty();
+		return !GetObjectValue(object->GetMetaID()).IsEmpty();
 	return false;
 }
 
@@ -493,8 +489,7 @@ bool ibValueRecordDataObjectRef::GenerateUniqueIdentifier(const ibString& strPre
 {
 	const auto object = m_metaObject->GetAttributeForCode();
 	if (object != nullptr && !IsSetUniqueIdentifier()) {
-		m_listObjectValue.insert_or_assign(object->GetMetaID(),
-			GenerateNextIdentifier(object, strPrefix));
+		SetObjectValue(object->GetMetaID(), GenerateNextIdentifier(object, strPrefix));
 		return true;
 	}
 	return false;
@@ -504,7 +499,7 @@ bool ibValueRecordDataObjectRef::ResetUniqueIdentifier()
 {
 	const auto object = m_metaObject->GetAttributeForCode();
 	if (object != nullptr && IsSetUniqueIdentifier()) {
-		m_listObjectValue.insert_or_assign(object->GetMetaID(), object->CreateValue());
+		SetObjectValue(object->GetMetaID(), object->CreateValue());
 		return true;
 	}
 	return false;

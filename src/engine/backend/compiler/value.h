@@ -1795,6 +1795,7 @@ protected:
 };
 
 #include "backend/value_ptr.h"
+#include "backend/value_holding_owner.h"
 #include "backend/value_cast.h"
 #include "backend/value_collection.h"
 

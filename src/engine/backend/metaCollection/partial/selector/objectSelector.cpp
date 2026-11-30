@@ -2,54 +2,8 @@
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/appData.h"
 
-ibValueSelectorDataObject::ibValueSelectorDataObject() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, true)
-{
-}
-
-ibValueSelectorDataObject::~ibValueSelectorDataObject()
-{
-}
-
-bool ibValueSelectorDataObject::Next()
-{
-	// Universal cursor drive: studio mode never iterates; otherwise advance one row
-	// past the anchor through the shared keyset step.
-	if (appData->StudioMode())
-		return false;
-	return FetchNext();
-}
-
-#include "backend/objCtor.h"
-
-ibClassID ibValueSelectorDataObject::GetClassType() const
-{
-	const ibCtorMetaValueType* clsFactory =
-		GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassType();
-}
-
-ibString ibValueSelectorDataObject::GetClassName() const
-{
-	const ibCtorMetaValueType* clsFactory =
-		GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
-}
-
-ibString ibValueSelectorDataObject::GetString() const
-{
-	const ibCtorMetaValueType* clsFactory =
-		GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
-}
-
-/////////////////////////////////////////////////////////////////////////
-
 ibValueSelectorRecordDataObject::ibValueSelectorRecordDataObject(const ibValueMetaObjectRecordDataMutableRef* metaObject) :
-	ibValueSelectorDataObject(),
-	ibValueDataObject(ibGuid(), false),
+	ibValueSelectorDataObject(ibGuid(), false, ibValueTypes::TYPE_VALUE, true),
 	m_metaObject(metaObject)
 {
 	m_members.Bind(this, &ibValueSelectorRecordDataObject::FillMembers);
@@ -72,7 +26,7 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueSelectorRecordDataObject::GetObjec
 //////////////////////////////////////////////////////////////////////////
 
 ibValueSelectorRegisterDataObject::ibValueSelectorRegisterDataObject(const ibValueMetaObjectRegisterData* metaObject) :
-	ibValueSelectorDataObject(),
+	ibValueSelectorDataObject(ibValueTypes::TYPE_VALUE, true),
 	m_metaObject(metaObject)
 {
 	m_members.Bind(this, &ibValueSelectorRegisterDataObject::FillMembers);
@@ -100,7 +54,7 @@ ibValuePtr<ibValueRecordManagerObject> ibValueSelectorRegisterDataObject::GetRec
 
 ibValueSelectorDocumentJournalDataObject::ibValueSelectorDocumentJournalDataObject(const ibValueMetaObjectDocumentJournal* metaObject,
 	const ibValue& from, const ibValue& to) :
-	ibValueSelectorDataObject(),
+	ibValueSelectorDataObject(ibValueTypes::TYPE_VALUE, true),
 	m_metaObject(metaObject), m_queryable(metaObject->GetQueryable()), m_from(from), m_to(to)
 {
 	m_members.Bind(this, &ibValueSelectorDocumentJournalDataObject::FillMembers);
@@ -205,10 +159,8 @@ bool ibValueSelectorRecordDataObject::GetPropVal(const long lPropNum, ibValue& p
 			return true;
 		}
 	}
-	if (id != m_metaObject->GetMetaID()) {
-		pvarPropVal = m_listObjectValue.at(id);
-		return true;
-	}
+	if (id != m_metaObject->GetMetaID())
+		return GetValueByMetaID(id, pvarPropVal);
 	pvarPropVal = ibValueReferenceDataObject::Create(m_metaObject, m_objGuid);
 	return true;
 }

@@ -710,8 +710,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   tabular section's, given a shorter string or fewer whole or fractional digits (`Number(10,0)` to `Number(10,2)`)
   reached the base as an in-place type change, which Firebird refuses, and the apply failed on a physical column
   name. They are refused before the apply now, naming the object, the section and the field (#414).
+- **A tabular section and a document's `RegisterRecords` keep their object while they are held.**
+  `Ref.GetObject().Goods.Add()` crashed: the object was gone once `.Goods` was read. A function can now return
+  `Obj.Goods` or `Obj.RegisterRecords` of an object of its own, and the caller can use it (#645).
 - **Typing a number code finds the item wherever it stands.** A catalog whose code is a number was searched among
   its first hundred items only; `12` now finds 12, 120 to 129, 1200 to 1299 and so on, through the code's index.
+- **Typing into a reference field reads the found items once.** They were read a second time for their names, and
+  each name was built anew at every comparison of the sort; the same 400 typed inputs now cost the studio less than
+  half the work.
 - **Output list names a column by its header**, the field's synonym, not by the field's name.
 - **A document list grouped by *Point in time* shows its rows.** It showed nothing, and the server said
   "Invalid field type".
