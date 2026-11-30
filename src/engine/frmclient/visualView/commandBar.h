@@ -38,6 +38,9 @@ public:
 	// The entries drawn — built anew when they are others, only enabled or not when they are the same — and the search
 	// field at the end when the bar has one; the bar is hidden while it has neither.
 	void Update(const ibProtocolNode& commandBar);
+	// A key pressed in the form, written as a Shortcut is ("Ctrl+N"): the entry whose Shortcut it is pressed, as its
+	// tool would be (OnTool). False: no entry of the bar has it.
+	bool PressShortcut(const wxString& shortcut);
 
 	// The menu id of a command AppendEntries puts — its place in `ids` after this one: a menu of its own, so the ids need
 	// only differ inside it.
@@ -49,6 +52,9 @@ public:
 	// dropdown on the bar and a table's context menu alike.
 	static void AppendEntries(wxMenu& menu, const std::vector<ibProtocolNode>& entries, const wxString& cell,
 		std::vector<long long>& ids);
+	// The entry whose Shortcut `shortcut` is — enabled, a group's too, to any depth: its id in `id`. False when none has
+	// it. A bar's entries and a table's context menu alike.
+	static bool FindShortcut(const std::vector<ibProtocolNode>& entries, const wxString& shortcut, long long& id);
 
 private:
 

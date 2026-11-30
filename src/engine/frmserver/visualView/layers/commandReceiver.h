@@ -32,10 +32,12 @@ public:
 	// what's its look" is decided in ONE place, never guessed per-surface. Walk the path (ResolveValueByPath); where
 	// the walk is fragile (a tablebox command resolves the hop but vends an EMPTY caption / no icon in the studio)
 	// fall back to the RELIABLE gather — the SAME set the picker offered. Returns whether the command EXISTS (walk
-	// resolved OR gather has it); fills the readable caption (button/bar text), picture, the modifies-data flag, and the
-	// full PATH name (the inspector cell text). WalkCommand is a thin wrapper over this.
+	// resolved OR gather has it); fills the readable caption (button/bar text), picture, the modifies-data flag, the
+	// full PATH name (the inspector cell text) and the command's key (ResolveValueByPath). WalkCommand is a thin wrapper
+	// over this.
 	bool ResolveCommand(const ibCommandDescription& desc, ibString& outCaption, ibPictureDescription& outPicture,
-		bool* outModifies = nullptr, ibString* outPath = nullptr, bool* outPictureAndText = nullptr) const;
+		bool* outModifies = nullptr, ibString* outPath = nullptr, bool* outPictureAndText = nullptr,
+		ibString* outShortcut = nullptr) const;
 
 	// Walk the WHOLE command id path from the form gate and RUN the leaf command (a source object walks a path to
 	// FETCH a value; this walks to RUN a command). Chains ExecuteValueByCommandHop hop by hop.
@@ -45,8 +47,10 @@ public:
 	// flag instead of running it — the command OWNS its look AND its behaviour; a projection shows this where it
 	// sets nothing of its own, and OBEYS the flag. outModifiesData is optional. FALSE = a hop no longer resolves
 	// (the bound command was deleted / re-homed) — this failure is what the command-source check reads as "<not found>".
+	// outShortcut: its key — a form command's or a metaobject command's own, a standard action's where it is the window's
+	// (Update — F5): a data verb's key is its view's (ibCommandEntry::shortcut).
 	bool ResolveValueByPath(const ibCommandDescription& desc, ibString& outCaption, ibPictureDescription& outPicture,
-		bool* outModifiesData = nullptr, bool* outPictureAndText = nullptr) const;
+		bool* outModifiesData = nullptr, bool* outPictureAndText = nullptr, ibString* outShortcut = nullptr) const;
 
 	// HUB — a leaf command that is a GROUP (holds sub-commands) projects as a dropdown, not a run. Resolve the
 	// leaf of `desc`; if it is a group, fill `out` with each sub-command as a DIRECT 1-hop path (the sub-command

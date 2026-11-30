@@ -1923,9 +1923,17 @@ void ibMenuItem::UpdateAccelInfo()
     // own words: "RawCtrl+F1" on MSW, "Ctrl+F" on the Mac (2026-11-13, a Mac's user). A tail that is no key wx knows
     // stays as written; empty if the text contains no TABs - ok
     m_strAccel = m_text.AfterFirst(wxT('\t'));
-    wxAcceleratorEntry accel;
-    if ( !m_strAccel.empty() && accel.FromString(m_strAccel) )
-        m_strAccel = GetAccelString(accel);
+    m_accel = wxAcceleratorEntry();
+    if ( !m_strAccel.empty() && m_accel.FromString(m_strAccel) )
+        m_strAccel = GetAccelString(m_accel);
+}
+
+// SEAM vs wx: the key parsed once, as the label was set (UpdateAccelInfo) - the base parses the label at every call,
+// and ProcessAccelEvent asks every item at every key: a tail wx knows no key in ("Ctrl+Break", the key binder's)
+// wrote "Unrecognized accel key" into the journal for each of them (2026-11-30)
+wxAcceleratorEntry *ibMenuItem::GetAccel() const
+{
+    return m_accel.IsOk() ? new wxAcceleratorEntry(m_accel) : nullptr;
 }
 
 wxString ibMenuItem::GetAccelString(const wxAcceleratorEntry& accel)

@@ -88,7 +88,7 @@ ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardComm
 
 	// 2) The model's OWN command set, merged in — the model is just a command STORE (GetCommandCollection), the TableBox
 	//    lays it out into the real action (name / caption / picture / separators), carrying each command's modify and
-	//    default flags.
+	//    default flags and its key.
 	std::vector<ibCommandItem> commands;
 	model->GetCommandCollection(formType, commands);
 
@@ -97,7 +97,7 @@ ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardComm
 			actionData.AddSeparator();
 		else
 			actionData.AddAction(c.m_name, c.m_caption, c.m_pictureDescription, c.m_pictureAndText, c.m_actionId)
-				.SetModify(c.m_modifiesData).SetDefault(c.m_default);
+				.SetModify(c.m_modifiesData).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
 	}
 
 	// 3) The standard view-state band — the search, the shelf, Output list, ViewMode, Configure list — never changes

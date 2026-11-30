@@ -4,6 +4,8 @@
 #include "frmclient/backend/propertyManager/property/variant/variantSerializable.h"   // the value — the string's node
 #include "frmclient/propertyManager/property/private/prop.h"                 // ibPGPropertyFlags_*
 #include "frmclient/propertyManager/property/private/propertyRegistry.h"
+#include "frmclient/mainFrame/settings/keybinder.h"   // ibKeyBinder — a key pressed, written as the options' page writes it
+#include "deskgui/univ/propgrid/editors.h"   // ibPGTextCtrlEditor — the key cell's editor
 #include "deskgui/univ/ctrl/textCtrl.h"
 #include "deskgui/univ/dialog.h"
 #include "deskgui/univ/messageDialog.h"
@@ -21,6 +23,90 @@ ibVariant WriteText(const wxString& text, const wxString& words)
 {
 	return ibVariant(new ibVariantSerializable(ibDataValue::String(text), words));
 }
+
+// -----------------------------------------------------------------------
+// ibPGShortcutEditor
+// -----------------------------------------------------------------------
+
+// ⭐ A KEY TAKEN BY A PRESS (Max, 2026-11-30): the text is read-only, and the key pressed in it — any, Delete and Backspace
+// among them, with its modifiers — is what it holds, written as a menu writes it, as the options' page of keys writes it
+// (ibKeyBinder). On every port the press comes to the field first (wxEVT_CHAR_HOOK), before a menu's or a window's
+// accelerator would take it — F5 in the studio is written, not run. Tab alone still walks the grid. The field's "×"
+// clears it (ibTextCtrl::ShowClearButton): the one way to have none.
+class ibPGShortcutEditor : public ibPGTextCtrlEditor {
+public:
+
+	virtual wxString GetName() const override { return wxT("ShortcutCtrl"); }
+
+	virtual ibPGWindowList CreateControls(ibPropertyGrid* propGrid, ibPGProperty* property, const wxPoint& pos,
+		const wxSize& size) const override
+	{
+		// The field the grid makes, its text as the text editor's (ibPGTextCtrlEditor::CreateControls) - read-only for a
+		// read-only property, its "×" locked with it (ibTextCtrl::SetEditable).
+		const bool readOnly = property->HasFlag(ibPGFlags::ReadOnly);
+		const ibPGPropValFormatFlags format = !readOnly && !property->IsValueUnspecified()
+			? ibPGPropValFormatFlags::EditableValue : ibPGPropValFormatFlags::Null;
+		ibTextCtrl* const text = propGrid->GenerateEditorTextCtrl(pos, size, property->GetValueAsString(format), nullptr);
+		text->ShowClearButton();
+		if (readOnly)
+			return text;
+
+		// …and a key cell's text is not typed: its "×" given back
+		text->SetEditable(false);
+		text->EnableClearButton(true);
+		text->Bind(wxEVT_CHAR_HOOK, [propGrid, text](wxKeyEvent& event) {
+			if (event.GetKeyCode() == WXK_TAB && !event.HasAnyModifiers()) {
+				event.Skip();
+				return;
+			}
+			// A modifier on its own is half a key: wait for the rest.
+			const ibKeyBinder::Key key = ibKeyBinder::GetEventAsKeyBinding(event);
+			if (key.code == 0)
+				return;
+			text->ChangeValue(ibKeyBinder::GetKeyBindingAsText(key));
+			propGrid->EditorsValueWasModified();
+			propGrid->CommitChangesFromEditor();
+		});
+		return text;
+	}
+
+	virtual bool OnEvent(ibPropertyGrid* propGrid, ibPGProperty* property, wxWindow* primaryCtrl,
+		wxEvent& event) const override
+	{
+		// "×" — none, given as a dialog gives a value (ValueChangeInEvent); read against the value held, or a string cell
+		// takes an empty text for no change.
+		if (event.GetEventType() == wxEVT_CONTROL_BUTTON_CLEAR) {
+			ibVariant value = property->GetValue();
+			if (property->StringToValue(value, wxString(), ibPGPropValFormatFlags::EditableValue))
+				propGrid->ValueChangeInEvent(value);
+			return false;
+		}
+		return ibPGTextCtrlEditor::OnEvent(propGrid, property, primaryCtrl, event);
+	}
+};
+
+// -----------------------------------------------------------------------
+// ibPGShortcutProperty
+// -----------------------------------------------------------------------
+
+// The string cell over a key (ibPropertyShortcut), taken by a press.
+class ibPGShortcutProperty : public ibPGStringProperty {
+public:
+
+	ibPGShortcutProperty(const wxString& label, const wxString& name, const ibVariant& value)
+		: ibPGStringProperty(label, name, value)
+	{
+	}
+
+protected:
+
+	// The editor, registered the first time a key cell is asked for it.
+	virtual const ibPGEditor* DoGetEditorClass() const override
+	{
+		static const ibPGEditor* const editor = ibPropertyGrid::RegisterEditorClass(new ibPGShortcutEditor());
+		return editor;
+	}
+};
 
 } // namespace
 
@@ -49,6 +135,9 @@ public:
 		});
 		ibPropertyRegistry::Register(wxT("ibPropertyMString"), [](ibBackendProperty* property) -> ibPGProperty* {
 			return new ibMStringProperty(property->GetLabel(), property->GetName(), property->GetValue());
+		});
+		ibPropertyRegistry::Register(wxT("ibPropertyShortcut"), [](ibBackendProperty* property) -> ibPGProperty* {
+			return new ibPGShortcutProperty(property->GetLabel(), property->GetName(), property->GetValue());
 		});
 	}
 }g_stringLoader;

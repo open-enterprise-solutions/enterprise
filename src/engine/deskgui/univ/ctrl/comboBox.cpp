@@ -166,11 +166,11 @@ private:
                 if ( GetSelection() != wxNOT_FOUND )
                     m_comboBox->OnPopupSelect(GetSelection());
                 else
-                    m_comboBox->HidePopup();
+                    m_text->HidePopup();
                 break;
 
             case WXK_ESCAPE:
-                m_comboBox->HidePopup();
+                m_text->HidePopup();
                 break;
 
             default:
@@ -239,9 +239,9 @@ bool ibComboBox::Create(wxWindow *parent,
     if ( !ibComboCtrl::Create(parent, id, value, pos, size, style, validator, name) )
         return false;
 
-    // the list exists from the start: it shows the items kept here
+    // the list exists from the start: it shows the items kept here, dropped by the field
     m_list = new ibVListBoxComboPopup(this);
-    SetPopupControl(m_list);
+    GetTextCtrl()->SetPopupControl(m_list);
 
     for ( int i = 0; i < n; i++ )
         Append(choices[i]);
@@ -264,7 +264,7 @@ ibComboBox::~ibComboBox()
 
 void ibComboBox::OnPopupSelect(int selection)
 {
-    HidePopup();
+    GetTextCtrl()->HidePopup();
 
     if ( selection == wxNOT_FOUND )
         return;
@@ -337,10 +337,11 @@ void ibComboBox::SetSelection(int n)
     wxCHECK_RET( n == wxNOT_FOUND || (n >= 0 && n < (int)GetCount()),
                  wxT("ibComboBox::SetSelection: invalid index") );
 
-    // the text straight into the field, past the popup - the item is chosen here, not looked up by its text
+    // the text straight into the field - the item is chosen here: the list keeps it, its text being the value's
+    // (ibVListBoxComboPopup::SetStringValue) -, and the field drawn anew, the strip with the item's picture
     m_selection = n;
     GetTextCtrl()->ChangeValue(n == wxNOT_FOUND ? wxString() : GetString(n));
-    Refresh();
+    GetTextCtrl()->Refresh();
 }
 
 int ibComboBox::GetSelection() const

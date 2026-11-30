@@ -29,9 +29,9 @@
 #include "deskgui/univ/renderer.h"
 #include "deskgui/univ/colourScheme.h"   // the check box's cell: the theme's content
 #include "deskgui/univ/ctrl/control.h"   // ibControl — the simple check box's base
-#include "deskgui/univ/ctrl/button.h"    // ibButton — the editor's "…" and the buttons' strip
-#include "deskgui/univ/ctrl/bmpButton.h" // ibBitmapButton
-#include "deskgui/univ/ctrl/textCtrl.h"  // ibTextCtrl — the text editor
+#include "deskgui/univ/ctrl/button.h"    // ibButton — the editor's lone "…"
+#include "deskgui/univ/ctrl/textCtrl.h"  // ibTextCtrl — the text editor, and a field's buttons' pictures
+#include "core/picturePredefined.h"      // g_picSelectButtonCLSID — the lone "…"
 #include "deskgui/univ/ctrl/comboBox.h"  // ibComboBox — the choice editor, drawn by the grid
 
 // SEAM vs wx: one set for every port, as private.h's - the editors are the library's controls (the values are wx's
@@ -448,7 +448,7 @@ protected:
         wxEventType evtType = event.GetEventType();
 
         if ( m_property->HasFlag(ibPGPropertyFlags_UseDCC) &&
-             !m_combo->IsPopupShown() )
+             !m_combo->GetTextCtrl()->IsPopupShown() )
         {
             if ( evtType == wxEVT_LEFT_DOWN )
             {
@@ -598,8 +598,8 @@ public:
         return rect.width;
     }
 
-    // SEAM vs wx: no PositionTextCtrl override (the platforms' x adjustments) - ibComboCtrl places its text child
-    // past the custom paint strip itself
+    // SEAM vs wx: no PositionTextCtrl override (the platforms' x adjustments) - the field lays its text past the custom
+    // paint strip itself (ibTextCtrl::SetCustomPaintWidth)
 
     ibPGProperty* GetProperty() const { return m_selProp; }
 
@@ -820,7 +820,7 @@ bool ibPGChoiceEditor_SetCustomPaintWidth( ibPropertyGrid* propGrid, ibPGComboBo
     // TODO: Do this always when cell has custom text.
     if ( property->IsValueUnspecified() )
     {
-        cb->SetCustomPaintWidth( 0 );
+        cb->GetTextCtrl()->SetCustomPaintWidth( 0 );
         return true;
     }
 
@@ -840,13 +840,13 @@ bool ibPGChoiceEditor_SetCustomPaintWidth( ibPropertyGrid* propGrid, ibPGComboBo
 
     if ( imageSize.x )
         imageSize.x += ODCB_CUST_PAINT_MARGIN;
-    cb->SetCustomPaintWidth( imageSize.x );
+    cb->GetTextCtrl()->SetCustomPaintWidth( imageSize.x );
 
     return res;
 }
 
 // CreateControls calls this with CB_READONLY in extraStyle
-wxWindow* ibPGChoiceEditor::CreateControlsBase( ibPropertyGrid* propGrid,
+ibComboBox* ibPGChoiceEditor::CreateControlsBase( ibPropertyGrid* propGrid,
                                                 ibPGProperty* property,
                                                 const wxPoint& pos,
                                                 const wxSize& sz,
@@ -914,8 +914,8 @@ wxWindow* ibPGChoiceEditor::CreateControlsBase( ibPropertyGrid* propGrid,
                labels,
                odcbFlags);
 
-    // SEAM vs wx: no SetButtonPosition and SetMargins - ibComboCtrl's button is square by its height already, its text
-    // child pads the text by the theme
+    // SEAM vs wx: no SetButtonPosition and SetMargins - the ▾ is a button of the combo's field, as wide as its others,
+    // and the field pads the text by the theme
 
     cb->SetBackgroundColour(propGrid->GetCellBackgroundColour());
 
@@ -943,7 +943,7 @@ wxWindow* ibPGChoiceEditor::CreateControlsBase( ibPropertyGrid* propGrid,
 
     cb->Show();
 
-    return (wxWindow*) cb;
+    return cb;
 }
 
 
@@ -1194,27 +1194,22 @@ ibPGWindowList ibPGChoiceAndButtonEditor::CreateControls( ibPropertyGrid* propGr
                                                           const wxPoint& pos,
                                                           const wxSize& sz ) const
 {
-    // Use one two units smaller to match size of the combo's dropbutton.
-    // (normally a bigger button is used because it looks better)
-    int bt_wid = sz.y;
-    bt_wid -= 2;
-    wxSize bt_sz(bt_wid,bt_wid);
+    // SEAM vs wx: the "..." is the combo's field's own, after its ▾ (ibTextCtrl::ShowSelectButton) - wx put a button
+    // beside the combo, two drop buttons drawn side by side (2026-11-30, Max: "the combo box, and a separate button
+    // drawn beside it"). Its press is the grid's main button (ibPropertyGrid::IsMainButtonEvent); the field being a
+    // choice, read-only, it is given back - the value is picked through it.
+    if ( ibComboBox* const cb = CreateControlsBase(propGrid, property, pos, sz, wxCB_READONLY) )
+    {
+        cb->GetTextCtrl()->ShowSelectButton();
+        cb->GetTextCtrl()->EnableSelectButton(true);
+        return cb;
+    }
 
-    // Position of button.
-    wxPoint bt_pos(pos.x+sz.x-bt_sz.x,pos.y);
-    bt_pos.y += 1;
-
-    wxWindow* bt = propGrid->GenerateEditorButton( bt_pos, bt_sz );
-
-    // Size of choice.
-    wxSize ch_sz(sz.x-bt->GetSize().x,sz.y);
-
-    wxWindow* ch = ibPGChoiceEditor::CreateControls(propGrid,property,
-        pos,ch_sz).GetPrimary();
-
+    // A read-only property has no choice (CreateControlsBase): the button alone, as TextCtrlAndButton's
+    // (GenerateEditorTextCtrlAndButton)
+    wxWindow* const bt = propGrid->GenerateEditorButton(pos, sz);
     bt->Show();
-
-    return ibPGWindowList(ch, bt);
+    return ibPGWindowList(nullptr, bt);
 }
 
 
@@ -1264,25 +1259,17 @@ ibPGWindowList ibPGTextCtrlAndButtonsEditor::CreateControls( ibPropertyGrid* pro
                                                              const wxPoint& pos,
                                                              const wxSize& sz ) const
 {
-    // "…" first - the main button - then "×"; the text in the room they leave, as the sample of the canon's
-    // wxPGMultiButton lays them out
-    ibPGMultiButton* const buttons = new ibPGMultiButton(propGrid, sz);
-    // by their code points: the file is read in the system's code page, where the characters themselves came out as
-    // two and three letters of it
-    buttons->Add(wxString(wxUniChar(0x2026)));   // "Horizontal ellipsis", as GenerateEditorButton's
-    buttons->Add(wxString(wxUniChar(0x00D7)));   // "Multiplication sign", as a field's clear button
-    // ...each enabled as TextCtrlAndButton's one is (GenerateEditorButton); "×" sets the value - not on a read-only one
-    if ( property->HasFlag(ibPGFlags::ReadOnly) )
+    // SEAM vs wx: TextCtrlAndButton's field, its "…" inside it, and its "×" after it - a field's own Clear, not a strip
+    // of buttons beside the text (wxPGMultiButton); "×" sets the value - not on a read-only property
+    wxWindow* button = nullptr;
+    ibTextCtrl* const field = propGrid->GenerateEditorTextCtrlAndButton(pos, sz, &button,
+        property->HasFlag(ibPGFlags::NoEditor), property);
+    if ( field != nullptr )
     {
-        if ( !property->HasFlag(ibPGPropertyFlags_ActiveButton) )
-            buttons->GetButton(0)->Disable();
-        buttons->GetButton(1)->Disable();
+        field->ShowClearButton();
+        field->EnableClearButton(!property->HasFlag(ibPGFlags::ReadOnly));
     }
-
-    ibPGWindowList windows = ibPGTextCtrlEditor::CreateControls(propGrid, property, pos, buttons->GetPrimarySize());
-    buttons->Finalize(propGrid, pos);
-    windows.SetSecondary(buttons);
-    return windows;
+    return ibPGWindowList(field, button);
 }
 
 
@@ -1293,9 +1280,7 @@ bool ibPGTextCtrlAndButtonsEditor::OnEvent( ibPropertyGrid* propGrid,
 {
     // "×" - the value the property reads an empty text as, given as a dialog gives one (ValueChangeInEvent): the
     // property's default
-    const ibPGMultiButton* const buttons = dynamic_cast<const ibPGMultiButton*>(propGrid->GetEditorControlSecondary());
-    if ( event.GetEventType() == wxEVT_BUTTON && buttons != nullptr && buttons->GetCount() > 1 &&
-         event.GetId() == buttons->GetButtonId(1) )
+    if ( event.GetEventType() == wxEVT_CONTROL_BUTTON_CLEAR )
     {
         ibVariant value;
         if ( property->StringToValue(value, wxString(), ibPGPropValFormatFlags::EditableValue) )
@@ -1773,13 +1758,13 @@ void ibPropertyGrid::FixPosForTextCtrl( wxWindow* ctrl,
 
 // -----------------------------------------------------------------------
 
-wxWindow* ibPropertyGrid::GenerateEditorTextCtrl( const wxPoint& pos,
-                                                  const wxSize& sz,
-                                                  const wxString& value,
-                                                  wxWindow* secondary,
-                                                  int extraStyle,
-                                                  int maxLen,
-                                                  unsigned int forColumn )
+ibTextCtrl* ibPropertyGrid::GenerateEditorTextCtrl( const wxPoint& pos,
+                                                    const wxSize& sz,
+                                                    const wxString& value,
+                                                    wxWindow* secondary,
+                                                    int extraStyle,
+                                                    int maxLen,
+                                                    unsigned int forColumn )
 {
     ibPGProperty* prop = GetSelection();
     wxASSERT(prop);
@@ -1869,26 +1854,18 @@ wxWindow* ibPropertyGrid::GenerateEditorButton( const wxPoint& pos, const wxSize
     ibPGProperty* selected = GetSelection();
     wxASSERT(selected);
 
-    const wxString label(L"\u2026"); // "Horizontal ellipsis" character
-
-    int dim = sz.y + 2*ibPG_BUTTON_BORDER_WIDTH;
-
-    wxPoint p(pos.x + sz.x, pos.y - ibPG_BUTTON_BORDER_WIDTH);
-    wxSize s(wxDefaultCoord, dim);
+    // SEAM vs wx: the "..." is a field's Select (ibTextCtrl::GetButtonBitmap) - as tall as the row at its end and as wide
+    // as a field's button (ibTextCtrl::GetButtonWidth), so its picture is drawn as large as theirs: a square as tall as
+    // the row drew the dots half as large again (Max, 2026-11-30). No frame: flat on the grid until the mouse is over it,
+    // as a field's buttons on the field
+    const int height = sz.y + 2*ibPG_BUTTON_BORDER_WIDTH;
+    const int width = wxMax(GetCharHeight() + FromDIP(2), FromDIP(13));
+    const wxPoint p(pos.x + sz.x - width, pos.y - ibPG_BUTTON_BORDER_WIDTH);
 
     ibButton* but = new ibButton();
     but->Hide();
-    but->Create(GetPanel(),wxID_ANY,label,p,s,wxWANTS_CHARS|wxBU_EXACTFIT);
-    but->SetFont(GetFont().GetBaseFont().Smaller());
-    // If button is narrow make it a square and move it to the correct position
-    s = but->GetSize();
-    if ( s.x < s.y )
-    {
-        s.x = s.y;
-        but->SetSize(s);
-    }
-    p.x = pos.x + sz.x - s.x;
-    but->Move(p);
+    but->Create(GetPanel(), wxID_ANY, wxString(), p, wxSize(width, height), wxWANTS_CHARS|wxBU_EXACTFIT|wxBORDER_NONE);
+    but->SetBitmap(ibTextCtrl::GetButtonBitmap(g_picSelectButtonCLSID, but));
 
     if ( selected->HasFlag(ibPGFlags::ReadOnly) && !selected->HasFlag(ibPGPropertyFlags_ActiveButton) )
         but->Disable();
@@ -1898,19 +1875,19 @@ wxWindow* ibPropertyGrid::GenerateEditorButton( const wxPoint& pos, const wxSize
 
 // -----------------------------------------------------------------------
 
-wxWindow* ibPropertyGrid::GenerateEditorTextCtrlAndButton( const wxPoint& pos,
-                                                           const wxSize& sz,
-                                                           wxWindow** psecondary,
-                                                           int limitedEditing,
-                                                           ibPGProperty* property )
+ibTextCtrl* ibPropertyGrid::GenerateEditorTextCtrlAndButton( const wxPoint& pos,
+                                                             const wxSize& sz,
+                                                             wxWindow** psecondary,
+                                                             int limitedEditing,
+                                                             ibPGProperty* property )
 {
-    wxWindow* but = GenerateEditorButton(pos,sz);
-    *psecondary = but;
-
+    // With no text to edit - the button alone
+    *psecondary = nullptr;
     if ( limitedEditing )
     {
-        // There is button Show in GenerateEditorTextCtrl as well
+        wxWindow* const but = GenerateEditorButton(pos, sz);
         but->Show();
+        *psecondary = but;
         return nullptr;
     }
 
@@ -1919,7 +1896,13 @@ wxWindow* ibPropertyGrid::GenerateEditorTextCtrlAndButton( const wxPoint& pos,
     if ( !property->IsValueUnspecified() )
         text = property->GetValueAsString(property->HasFlag(ibPGFlags::ReadOnly) ? ibPGPropValFormatFlags::Null : ibPGPropValFormatFlags::EditableValue);
 
-    return GenerateEditorTextCtrl(pos, sz, text, but, 0, property->GetMaxLength());
+    // SEAM vs wx: the "..." is the field's own Select, inside its frame (ibTextCtrl::ShowSelectButton), as on a form and
+    // as ChoiceAndButton's - its press the grid's main button (IsMainButtonEvent); enabled as the button alone is
+    // (GenerateEditorButton): not on a read-only property, unless its button stays active
+    ibTextCtrl* const field = GenerateEditorTextCtrl(pos, sz, text, nullptr, 0, property->GetMaxLength());
+    field->ShowSelectButton();
+    field->EnableSelectButton(!property->HasFlag(ibPGFlags::ReadOnly) || property->HasFlag(ibPGPropertyFlags_ActiveButton));
+    return field;
 }
 
 // -----------------------------------------------------------------------
@@ -1994,63 +1977,6 @@ bool ibPGEditorDialogAdapter::ShowDialog( ibPropertyGrid* propGrid, ibPGProperty
     }
 
     return false;
-}
-
-// -----------------------------------------------------------------------
-// ibPGMultiButton
-// -----------------------------------------------------------------------
-
-ibPGMultiButton::ibPGMultiButton( ibPropertyGrid* pg, const wxSize& sz )
-    : ibWindow( pg->GetPanel(), wxID_ANY, wxPoint(-100,-100), wxSize(0, sz.y + 2*ibPG_BUTTON_BORDER_WIDTH) ),
-      m_fullEditorSize(sz), m_buttonsWidth(0)
-{
-    SetBackgroundColour(pg->GetCellBackgroundColour());
-    SetFont(pg->GetFont().GetBaseFont().Smaller());
-}
-
-void ibPGMultiButton::Finalize( ibPropertyGrid* WXUNUSED(propGrid),
-                                const wxPoint& pos )
-{
-    Move( pos.x + m_fullEditorSize.x - m_buttonsWidth, pos.y - ibPG_BUTTON_BORDER_WIDTH, wxSIZE_ALLOW_MINUS_ONE);
-}
-
-#if wxUSE_BMPBUTTON
-
-void ibPGMultiButton::Add( const wxBitmapBundle& bitmap, int itemid )
-{
-    wxSize sz = GetSize();
-    ibBitmapButton* button = new ibBitmapButton(this, itemid, bitmap,
-                           wxPoint(sz.x, 0), wxSize(wxDefaultCoord, sz.y),
-                           wxBU_EXACTFIT);
-    // If button is narrow make it a square
-    wxSize szBtn = button->GetSize();
-    if ( szBtn.x < szBtn.y )
-        button->SetSize(wxSize(szBtn.y, szBtn.y));
-
-    DoAddButton( button, sz );
-}
-#endif
-
-void ibPGMultiButton::Add( const wxString& label, int itemid )
-{
-    wxSize sz = GetSize();
-    ibButton* button = new ibButton(this, itemid, label,
-                    wxPoint(sz.x, 0), wxSize(wxDefaultCoord, sz.y), wxBU_EXACTFIT);
-    // If button is narrow make it a square
-    wxSize szBtn = button->GetSize();
-    if ( szBtn.x < szBtn.y )
-        button->SetSize(wxSize(szBtn.y, szBtn.y));
-
-    DoAddButton( button, sz );
-}
-
-void ibPGMultiButton::DoAddButton( wxWindow* button,
-                                   const wxSize& sz )
-{
-    m_buttons.push_back(button);
-    int bw = button->GetSize().x;
-    SetSize(wxSize(sz.x+bw,sz.y));
-    m_buttonsWidth += bw;
 }
 
 // -----------------------------------------------------------------------

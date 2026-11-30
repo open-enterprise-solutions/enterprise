@@ -148,8 +148,8 @@ void ibValueValueList::DescribeNewRow(ibNewRowColumns& columns) const
 
 void ibValueValueList::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
-	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, true);
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID);
+	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
 	commands.emplace_back();
 	commands.emplace_back(eMoveUpValue, ibT("MoveUp"), _("Move up"), g_picMoveUpCLSID);
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID);

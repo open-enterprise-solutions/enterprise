@@ -18,6 +18,86 @@ import { _ } from '../localization.js';
 // What an entry is (ibCommandBar::ibKind).
 const group = 2;
 
+// The keys wx names otherwise than the browser does (accelcmn.cpp — a key as a menu writes it; KeyboardEvent.key).
+/** @type {Record<string, string>} */
+const keyNames = {
+	Del: 'Delete', Ins: 'Insert', Back: 'Backspace', Esc: 'Escape', Return: 'Enter', Space: ' ', PgUp: 'PageUp',
+	PgDn: 'PageDown', Left: 'ArrowLeft', Right: 'ArrowRight', Up: 'ArrowUp', Down: 'ArrowDown', Menu: 'ContextMenu',
+	Break: 'Cancel',
+};
+
+// A sign as wx writes it — the key's own character, Shift or not (wxMSWKeyboard::VKToWX) — and the key it stands on.
+/** @type {Record<string, string>} */
+const signCodes = {
+	'-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight', ';': 'Semicolon', '\'': 'Quote', ',': 'Comma',
+	'.': 'Period', '/': 'Slash', '\\': 'Backslash', '`': 'Backquote',
+};
+
+// On a Mac a key's Ctrl is Command and its RawCtrl the Control key, as wx reads them there (wxACCEL_CTRL, wxACCEL_RAW_CTRL).
+const commandIsCtrl = /Mac|iPhone|iPad/.test(navigator.platform);
+
+/**
+ * Whether a press is the key `shortcut` names, as a menu writes it ("Ctrl+Alt+F", "Shift+Delete", "F5"). A letter, a
+ * digit or a sign is matched by the key it stands on, so Alt or Shift does not turn it into another character.
+ * @param {string | undefined} shortcut
+ * @param {KeyboardEvent} event
+ */
+export function matchesShortcut(shortcut, event) {
+	if (!shortcut)
+		return false;
+	// The key is after the last plus but its own: "Ctrl++" is Ctrl and the plus. In any case, as the desktop reads it
+	// (wxAcceleratorEntry::FromString, ibKeyBinder::GetTextAsKeyBinding): "ctrl+n" is "Ctrl+N".
+	const text = String(shortcut);
+	const at = text.length > 1 ? text.lastIndexOf('+', text.length - 2) : -1;
+	const key = text.slice(at + 1);
+	const parts = at < 0 ? [] : text.slice(0, at).toLowerCase().split('+');
+	const wants = (/** @type {string} */ name) => parts.includes(name);
+	const ctrl = wants('ctrl') || (!commandIsCtrl && wants('rawctrl'));
+	const rawCtrl = commandIsCtrl && wants('rawctrl');
+	if (ctrl !== (commandIsCtrl ? event.metaKey : event.ctrlKey) || rawCtrl !== (commandIsCtrl ? event.ctrlKey : event.metaKey)
+		|| wants('alt') !== event.altKey || wants('shift') !== event.shiftKey)
+		return false;
+	const letter = key.toUpperCase();
+	if (/^[A-Z]$/.test(letter))
+		return event.code === `Key${letter}`;
+	if (/^[0-9]$/.test(key))
+		return event.code === `Digit${key}`;
+	if (key in signCodes)
+		return event.code === signCodes[key] || event.key === key;
+	const named = Object.keys(keyNames).find(name => name.toLowerCase() === key.toLowerCase());
+	return event.key.toLowerCase() === (named !== undefined ? keyNames[named] : key).toLowerCase();
+}
+
+/**
+ * The entry of `entries` whose key a press is — enabled, a group's too, to any depth: its id; null when none has it. A
+ * bar's entries and a table's context menu alike (ibViewCommandBar::FindShortcut).
+ * @param {ProtocolNode[]} entries
+ * @param {KeyboardEvent} event
+ * @returns {number | null}
+ */
+export function shortcutCommand(entries, event) {
+	for (const entry of entries) {
+		const inner = shortcutCommand(entry.NodeChildren ?? [], event);
+		if (inner !== null)
+			return inner;
+		if (entry.Enabled !== false && matchesShortcut(entry.Shortcut, event))
+			return entry.Id;
+	}
+	return null;
+}
+
+/**
+ * The field being typed into commits before a command a key runs, as a click's focus would make it — and the focus stays
+ * where the person is.
+ */
+export function commitFocused() {
+	const focused = /** @type {HTMLElement | null} */ (document.activeElement);
+	if (focused !== null && focused !== document.body) {
+		focused.blur();
+		focused.focus();
+	}
+}
+
 export class CommandBar {
 	/** @param {Control} owner the control whose bar it is — the event goes as its */
 	constructor(owner) {
@@ -50,6 +130,20 @@ export class CommandBar {
 			...(searched && this.search ? [this.search] : []));
 		this.element.hidden = entries.length === 0 && !searched;
 		this.fit();
+	}
+
+	/**
+	 * ⭐ A KEY PRESSED ANYWHERE IN THE FORM — the entry whose key it is (Shortcut) pressed, as its button would be. False:
+	 * no entry of the bar has it (ibViewCommandBar::ProcessAccelEvent).
+	 * @param {KeyboardEvent} event
+	 */
+	processAccelEvent(event) {
+		const id = shortcutCommand(this.entries, event);
+		if (id === null)
+			return false;
+		commitFocused();
+		this.owner.send(EventKind.Command, { Id: id });
+		return true;
 	}
 
 	/**
@@ -254,8 +348,9 @@ export class CommandBar {
 		if (entry.Caption)
 			button.append(entry.Caption);
 		const tooltip = entry.Tooltip || entry.Caption || '';
+		// …its key after its hint, where it has one (processAccelEvent)
 		if (tooltip)
-			button.title = tooltip;
+			button.title = entry.Shortcut ? `${tooltip} (${entry.Shortcut})` : tooltip;
 		// A bar of pictures alone still says what each does to a reader of the screen.
 		if (!entry.Caption)
 			button.setAttribute('aria-label', tooltip);

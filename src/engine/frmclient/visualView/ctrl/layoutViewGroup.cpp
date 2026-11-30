@@ -6,6 +6,7 @@
 #include "layout.h"
 
 #include "deskgui/typeconv.h"
+#include "frmclient/visualView/labelGrid.h"   // ibLabelGrid::Add — a row or a column of titles
 
 void ibLayoutViewGroup::Create(wxWindow* parent, const ibProtocolNode& node)
 {
@@ -37,6 +38,11 @@ void ibLayoutViewGroup::Update(const ibProtocolNode& node)
 wxSizer* ibLayoutViewGroup::GetSizer() const
 {
 	return m_group;
+}
+
+size_t ibLayoutViewGroup::CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const
+{
+	return grid.Add(layout, m_group->GetOrientation(), column);
 }
 
 wxWindow* ibLayoutViewGroup::GetChildParent() const

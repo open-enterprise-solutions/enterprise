@@ -145,6 +145,14 @@ static const ibString s_information_svg = "<svg xmlns='http://www.w3.org/2000/sv
 static const ibString s_question_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='#1c6fd1'/><path d='M5.7 5.9 Q5.7 3.4 8 3.4 Q10.3 3.4 10.3 5.5 Q10.3 6.9 8.9 7.6 Q8 8.1 8 9.3' fill='none' stroke='#ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/><circle cx='8' cy='12' r='1.2' fill='#ffffff'/></svg>";
 static const ibString s_tip_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M8 0.8 Q12.9 0.8 12.9 5.6 Q12.9 7.6 11.2 9.3 Q10.3 10.2 10.3 11.3 H5.7 Q5.7 10.2 4.8 9.3 Q3.1 7.6 3.1 5.6 Q3.1 0.8 8 0.8 Z' fill='#fcc419'/><path d='M5.6 5.4 Q5.9 3.4 7.8 3' fill='none' stroke='#ffffff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/><rect x='5.7' y='12' width='4.6' height='1.4' rx='0.5' fill='#5a7b95'/><rect x='6.4' y='14' width='3.2' height='1.4' rx='0.6' fill='#5a7b95'/></svg>";
 
+// ---- the field's buttons: the stock pictures' slate, no ground of their own - the field's shows through. One weight,
+// the text's: a stroke of 1.5, the dots as wide - drawn at 1.8 and 2.4 the cross and the glass stood out heavier than
+// the dots and the text beside them (2026-11-30, Max: "the new pictures look very sloppy")
+static const ibString s_dropDownButton_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M4.5 6.5 L8 10 L11.5 6.5' fill='none' stroke='#5a7b95' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+static const ibString s_selectButton_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><circle cx='4' cy='8' r='1.25' fill='#5a7b95'/><circle cx='8' cy='8' r='1.25' fill='#5a7b95'/><circle cx='12' cy='8' r='1.25' fill='#5a7b95'/></svg>";
+static const ibString s_openButton_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><circle cx='7' cy='7' r='3.8' fill='none' stroke='#5a7b95' stroke-width='1.5'/><path d='M9.9 9.9 L12.6 12.6' fill='none' stroke='#5a7b95' stroke-width='1.9' stroke-linecap='round'/></svg>";
+static const ibString s_clearButton_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M5 5 L11 11 M11 5 L5 11' fill='none' stroke='#5a7b95' stroke-width='1.5' stroke-linecap='round'/></svg>";
+
 #pragma endregion
 
 void RegisterAllPicture()
@@ -258,6 +266,11 @@ void RegisterAllPicture()
 	::RegisterPicture(ibT("Information"), g_picInformationCLSID, s_information_svg);
 	::RegisterPicture(ibT("Question"), g_picQuestionCLSID, s_question_svg);
 	::RegisterPicture(ibT("Tip"), g_picTipCLSID, s_tip_svg);
+
+	::RegisterPicture(ibT("DropDownButton"), g_picDropDownButtonCLSID, s_dropDownButton_svg);
+	::RegisterPicture(ibT("SelectButton"), g_picSelectButtonCLSID, s_selectButton_svg);
+	::RegisterPicture(ibT("OpenButton"), g_picOpenButtonCLSID, s_openButton_svg);
+	::RegisterPicture(ibT("ClearButton"), g_picClearButtonCLSID, s_clearButton_svg);
 }
 
 class ibPictureAutoLoader {

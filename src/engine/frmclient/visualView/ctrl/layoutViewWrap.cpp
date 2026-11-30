@@ -5,6 +5,8 @@
 
 #include "layout.h"
 
+#include "frmclient/visualView/labelGrid.h"   // ibLabelGrid::Add — a row or a column of titles
+
 void ibLayoutViewWrap::Create(wxWindow* /*parent*/, const ibProtocolNode& node)
 {
 	// Not wxWRAPSIZER_DEFAULT_FLAGS, as on the desktop: its wxEXTEND_LAST_ON_EACH_LINE stretches the last control of every
@@ -20,4 +22,9 @@ void ibLayoutViewWrap::Update(const ibProtocolNode& node)
 wxSizer* ibLayoutViewWrap::GetSizer() const
 {
 	return m_wrap;
+}
+
+size_t ibLayoutViewWrap::CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const
+{
+	return grid.Add(layout, m_wrap->GetOrientation(), column);
 }

@@ -1,6 +1,6 @@
 // FORKED from the wx GENERIC date picker (wxDatePickerCtrlGeneric -> ibDatePickerCtrl, wxCalendarComboPopup ->
-// ibCalendarComboPopup, mechanical ib prefixes): a date's field whose drop button opens a month of days - the
-// library's combo host (ibComboCtrl) with the library's calendar (ibCalendarCtrl) as its popup.
+// ibCalendarComboPopup, mechanical ib prefixes): a date's field whose ▾ opens a month of days - the library's field
+// (ibTextCtrl) with the library's calendar (ibCalendarCtrl) as its list (ibTextCtrl::SetPopupControl).
 
 /////////////////////////////////////////////////////////////////////////////
 // Name:        wx/generic/datectrl.h
@@ -25,7 +25,7 @@
 
 #include "deskgui/univ/ctrl/control.h"
 
-class ibComboCtrl;
+class ibTextCtrl;
 class ibCalendarCtrl;
 class ibCalendarComboPopup;
 
@@ -90,7 +90,7 @@ private:
     void OnText(wxCommandEvent &event);
     void OnSize(wxSizeEvent& event);
 
-    ibComboCtrl* m_combo;
+    ibTextCtrl* m_text;
     ibCalendarComboPopup* m_popup;
 
     wxDECLARE_EVENT_TABLE();

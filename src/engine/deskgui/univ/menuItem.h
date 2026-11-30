@@ -16,6 +16,7 @@
 
 #include "deskgui/deskgui.h"
 
+#include <wx/accel.h>      // wxAcceleratorEntry - the label's key, held (m_accel)
 #include <wx/menu.h>
 #include <wx/menuitem.h>
 
@@ -46,6 +47,8 @@ public:
     // override base class virtuals to update the item appearance on screen
     virtual void SetItemLabel(const wxString& text) override;
     virtual void SetCheckable(bool checkable) override;
+    // the label's key as UpdateAccelInfo parsed it, or nullptr
+    virtual wxAcceleratorEntry *GetAccel() const override;
 
     virtual void Enable(bool enable = true) override;
     virtual void Check(bool check = true) override;
@@ -142,6 +145,9 @@ protected:
 
     // the accel string (i.e. "Ctrl-Q" or "Alt-F1")
     wxString m_strAccel;
+
+    // …and the key it names, not IsOk() if none or one wx does not know
+    wxAcceleratorEntry m_accel;
 
     // the position and height of the displayed item
     wxCoord m_posY,

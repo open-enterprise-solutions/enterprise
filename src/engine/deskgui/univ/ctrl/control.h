@@ -115,6 +115,10 @@ public:
     // the title's column moves with the font it is measured in
     virtual bool SetFont(const wxFont& font) override;
 
+    // a size given to it is its frame's: the title's column stands beside it and is added on
+    virtual wxSize GetMinSize() const override;
+    virtual wxSize GetMaxSize() const override;
+
     // THE TITLE - what the control is called, in a column of its own beside it and outside its frame: "Counterparty"
     // before a field, a check box's caption. Empty = none. The label stays what the control draws itself (a button's
     // text, a static text's); a check box with a title draws its box alone.
@@ -125,11 +129,15 @@ public:
     void SetTitlePosition(wxDirection side);
     wxDirection GetTitlePosition() const { return m_titlePosition; }
 
-    // THE COLUMN: as wide as the title, or as the form's label pass gives it - the widest title of a run, so the fields
-    // after them start at one x (frmclient's visualHostClient, CalculateLabels / ApplyLabels)
+    // THE COLUMN: as wide as the title, or as the form's label pass gives it - to where the titles of its column of the
+    // form end, so the fields after them start at one x (frmclient's visualHostClient, AlignLabels)
     wxSize GetTitleExtent() const;
     void SetTitleWidth(int width);      // wxDefaultCoord = the title's own
     int GetTitleWidth() const;          // the column as drawn, its gap included; 0 without a title
+
+    // THE FRAME: as wide as it asks, or as the form's label pass gives it - the widest frame of its column, so the column
+    // after it starts at one x (AlignLabels); at least that, in GetMinSize
+    void SetFrameWidth(int width);      // wxDefaultCoord = its own
 
 protected:
     // the title is drawn beside the frame, outside the client area: the frame's rect leaves its column out
@@ -167,6 +175,7 @@ private:
     wxString    m_title;
     wxDirection m_titlePosition = wxLEFT;
     int         m_titleWidth = wxDefaultCoord;
+    int         m_frameWidth = wxDefaultCoord;
 
     wxDECLARE_DYNAMIC_CLASS(ibControl);
     wxDECLARE_EVENT_TABLE();

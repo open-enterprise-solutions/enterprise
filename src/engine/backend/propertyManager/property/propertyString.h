@@ -200,4 +200,26 @@ public:
 
 };
 
+//base property for "key" - a key with its modifiers, as a menu writes it ("Ctrl+R", "Shift+Delete"); empty - none. Its
+//inspector cell takes it by a press, not by typing (the client's editor of this class)
+class BACKEND_API ibPropertyShortcut : public ibPropertyStringBase {
+public:
+
+	ibPropertyShortcut(ibPropertyCategory* cat, const ibString& name,
+		const ibString& value) : ibPropertyStringBase(cat, name, value)
+	{
+	}
+
+	ibPropertyShortcut(ibPropertyCategory* cat, const ibString& name, const ibString& label,
+		const ibString& value) : ibPropertyStringBase(cat, name, label, value)
+	{
+	}
+
+	ibPropertyShortcut(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString,
+		const ibString& value) : ibPropertyStringBase(cat, name, label, helpString, value)
+	{
+	}
+
+};
+
 #endif

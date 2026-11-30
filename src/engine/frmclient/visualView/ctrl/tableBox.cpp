@@ -12,6 +12,7 @@
 #include "core/style/style.h"                        // ibStyle — a table's platform background
 #include "deskgui/typeconv.h"                        // typeConv::ColourToWxColour
 #include "frmclient/backend/appData.h"               // StudioMode — no table's rows are read there
+#include "frmclient/mainFrame/settings/keybinder.h"  // ibKeyBinder — a key pressed, written as a Shortcut is
 #include "frmclient/visualView/commandBar.h"
 #include "frmclient/visualView/visualHostClient.h"   // a studio's host selects and moves by it
 #include "frmclient/win/picture.h"
@@ -22,30 +23,9 @@
 #include "deskgui/univ/theme.h"          // ibThemeEngine — the table's ground is the theme's
 #include "deskgui/univ/colourScheme.h"   // wxTHEME_COLOUR
 
-#include <wx/accel.h>      // wxAcceleratorEntry — a command's key, read as a menu writes it
 #include <wx/fdrepdlg.h>   // wxFindDialogEvent — Find, as the doc manager's dialog asks it
 
 namespace {
-
-// The context menu's command whose key `key` is — enabled, a group's too: its id in `id`. False when none has it.
-bool FindShortcut(const std::vector<ibProtocolNode>& entries, const wxKeyEvent& key, long long& id)
-{
-	const int flags = (key.ControlDown() ? wxACCEL_CTRL : 0) | (key.AltDown() ? wxACCEL_ALT : 0)
-		| (key.ShiftDown() ? wxACCEL_SHIFT : 0);
-	for (const ibProtocolNode& entry : entries) {
-		if (FindShortcut(entry.Children(), key, id))
-			return true;
-		const wxString shortcut = entry.GetString(ibProtocol::ibForm::ibCommandBar::Shortcut);
-		wxAcceleratorEntry accel;
-		if (shortcut.empty() || !entry.GetBool(ibProtocol::ibForm::ibCommandBar::Enabled, true) || !accel.FromString(shortcut))
-			continue;
-		if (accel.GetKeyCode() == key.GetKeyCode() && accel.GetFlags() == flags) {
-			id = entry.GetInt(ibProtocol::ibForm::ibCommandBar::Id);
-			return true;
-		}
-	}
-	return false;
-}
 
 // A table's own properties, as its node writes them — itself less its columns and its State — with what of the State
 // its window takes (UpdateWindow): what laying on again would only lay out and repaint.
@@ -758,7 +738,8 @@ void ibValueModelTableBox::OnContextMenu(ibDataViewEvent& event)
 void ibValueModelTableBox::OnKeyDown(wxKeyEvent& event)
 {
 	long long id = 0;
-	if (!FindShortcut(m_contextMenu.Children(), event, id)) {
+	const wxString shortcut = ibKeyBinder::GetKeyBindingAsText(ibKeyBinder::GetEventAsKeyBinding(event));
+	if (!ibViewCommandBar::FindShortcut(m_contextMenu.Children(), shortcut, id)) {
 		event.Skip();
 		return;
 	}

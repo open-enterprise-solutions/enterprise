@@ -64,7 +64,8 @@ class FieldViewInput extends FieldViewProvider {
 	build(node) {
 		this.well = true;
 		const multiline = node.MultilineMode === true;
-		this.editor = new TextEditor({ multiline, password: node.PasswordMode === true });
+		this.editor = new TextEditor({ multiline, password: node.PasswordMode === true,
+			picture: (id) => this.control.context.picture(id) });
 		this.input = this.editor.field;
 		this.control.lookTarget = this.input;
 		this.control.append(this.input);

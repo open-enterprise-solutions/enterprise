@@ -39,7 +39,28 @@ class ClientForm extends Control {
 			if (element instanceof Control)
 				this.setActiveControl(element);
 		});
+		// ⭐ A KEY PRESSED ANYWHERE IN THE FORM — caught on the way down, before the control with the focus has it: the
+		// command whose key it is run where it stands — the form's bar, a control's bar, a button — so an author's key goes
+		// over a standard one a control knows, a table's Insert (ibVisualHostClient::OnCharHook). Its controls are the
+		// elements reconcile placed (data-control) — the thin client's m_controls — not every element under them: a table's
+		// rows are thousands.
+		this.addEventListener('keydown', (event) => {
+			const run = this.processAccelEvent(event)
+				|| [...this.content.querySelectorAll('[data-control]')].some((element) => element instanceof Control && element.processAccelEvent(event));
+			if (run) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		}, true);
+		// …and its label columns again wherever what they are read off moves: the form shown (a tab behind another drawn it
+		// with no place on the page), its components come, the window resized (labels.js).
+		this.resized = new ResizeObserver(() => alignLabels(this));
+		this.resized.observe(this.content);
 		this.update(node);
+	}
+
+	dispose() {
+		this.resized.disconnect();
 	}
 
 	/**

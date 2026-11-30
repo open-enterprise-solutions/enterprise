@@ -133,6 +133,9 @@ public:
 	// Selected in the studio — it, or a control inside it (the desktop's OnSelected, said by the editor's host to the
 	// control and its parents): a page shows itself in its notebook. Nothing goes to the server.
 	virtual void OnSelected() {}
+	// A key pressed in the form, written as a Shortcut is ("Ctrl+N", ibVisualHostClient::OnCharHook): the command whose
+	// Shortcut it is, pressed here - its bar's, a button's. False: none.
+	virtual bool PressShortcut(const wxString& shortcut);
 
 	// What it is in the layout — a window or a sizer.
 	virtual wxWindow* GetWindow() const { return nullptr; }
@@ -141,6 +144,8 @@ public:
 	wxSizerItem* GetSizerItem() const;
 	// The window what is in it is built in: its own, a framed group's box; none — the one it was built in.
 	virtual wxWindow* GetChildParent() const { return GetWindow(); }
+	// Its titles in the form's label grid, from the column it stands in; how many columns they take. None of its own.
+	virtual size_t CollectLabelGrid(class ibLabelGrid& /*grid*/, size_t /*column*/) const { return 0; }
 	// A placeholder in the place of a control of a type this client does not draw yet (Make): what is in it is not built.
 	virtual bool IsPlaceholder() const { return false; }
 	// The group a table's column built in it hangs on: a table's root group, a column group; none — no table.

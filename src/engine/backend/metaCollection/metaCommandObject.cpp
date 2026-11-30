@@ -241,6 +241,7 @@ bool ibValueMetaObjectCommand::ReadData(const ibDataNode& node)
 	m_propertyGroup->SetNodeValue(node.GetProperty(m_propertyGroup->GetName()));
 	m_propertyPicture->SetNodeValue(node.GetProperty(m_propertyPicture->GetName()));
 	m_propertyTooltip->SetNodeValue(node.GetProperty(m_propertyTooltip->GetName()));
+	m_propertyShortcut->SetNodeValue(node.GetProperty(m_propertyShortcut->GetName()));
 	m_propertyModifiesData->SetNodeValue(node.GetProperty(m_propertyModifiesData->GetName()));
 	m_propertyParamType->SetNodeValue(node.GetProperty(m_propertyParamType->GetName()));
 	return true;
@@ -255,6 +256,7 @@ bool ibValueMetaObjectCommand::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyGroup->GetName(),           m_propertyGroup->GetNodeValue());
 	node.SetProperty(m_propertyPicture->GetName(),         m_propertyPicture->GetNodeValue());
 	node.SetProperty(m_propertyTooltip->GetName(),         m_propertyTooltip->GetNodeValue());
+	node.SetProperty(m_propertyShortcut->GetName(),        m_propertyShortcut->GetNodeValue());
 	node.SetProperty(m_propertyModifiesData->GetName(),    m_propertyModifiesData->GetNodeValue());
 	node.SetProperty(m_propertyParamType->GetName(),       m_propertyParamType->GetNodeValue());
 	return true;

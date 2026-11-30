@@ -425,9 +425,9 @@ wxWindow* ibListSettingsPanel::BuildGroupPage(wxWindow* parent)
 		ibSettingsArt(wxASCII_STR(wxART_DELETE), this), _("Delete (Del)"));
 	toolbar->AddSeparator();
 	toolbar->AddTool(wxID_UP, _("Move up"),
-		ibSettingsArt(wxASCII_STR(wxART_GO_UP), this), _("Move up"));
+		ibSettingsArt(wxASCII_STR(wxART_GO_UP), this), _("Move up (Ctrl+Shift+Up)"));
 	toolbar->AddTool(wxID_DOWN, _("Move down"),
-		ibSettingsArt(wxASCII_STR(wxART_GO_DOWN), this), _("Move down"));
+		ibSettingsArt(wxASCII_STR(wxART_GO_DOWN), this), _("Move down (Ctrl+Shift+Down)"));
 	toolbar->Realize();
 	// THE BAR KEEPS THE GRID'S MARGINS. Stretched edge to edge over a view inset by 4, it overhung
 	// the grid's top-left corner and the left border read as unfinished (Max, 2026-08-19: "the left
@@ -439,6 +439,11 @@ wxWindow* ibListSettingsPanel::BuildGroupPage(wxWindow* parent)
 	toolbar->Bind(wxEVT_TOOL, &ibListSettingsPanel::OnGroupRemove, this, wxID_REMOVE);
 	toolbar->Bind(wxEVT_TOOL, [this](wxCommandEvent&) { MoveGroupLine(-1); }, wxID_UP);
 	toolbar->Bind(wxEVT_TOOL, [this](wxCommandEvent&) { MoveGroupLine(+1); }, wxID_DOWN);
+	ibBindToolKeys(m_groupView->GetMainWindow(), toolbar, {
+		{ wxACCEL_NORMAL, WXK_INSERT, wxID_ADD },
+		{ wxACCEL_NORMAL, WXK_DELETE, wxID_REMOVE },
+		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_UP, wxID_UP },
+		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_DOWN, wxID_DOWN } });
 
 	// WIDE ENOUGH FOR WHAT THE FIELDS ARE CALLED. At 180 a name like "Account dimension Dr1"
 	// is cut after "Account dimension", so eight distinct slots read as eight identical rows and
@@ -566,8 +571,8 @@ void ibListSettingsPanel::OnListContextMenu(ibDataViewEvent&)
 	ibAppendCmd(menu, wxID_ADD, _("Add") + wxT("\tIns"), wxASCII_STR(wxART_NEW), this);
 	ibAppendCmd(menu, wxID_REMOVE, _("Delete") + wxT("\tDel"), wxASCII_STR(wxART_DELETE), this);
 	menu.AppendSeparator();
-	ibAppendCmd(menu, wxID_UP, _("Move up"), wxASCII_STR(wxART_GO_UP), this);
-	ibAppendCmd(menu, wxID_DOWN, _("Move down"), wxASCII_STR(wxART_GO_DOWN), this);
+	ibAppendCmd(menu, wxID_UP, _("Move up") + wxT("\tCtrl+Shift+Up"), wxASCII_STR(wxART_GO_UP), this);
+	ibAppendCmd(menu, wxID_DOWN, _("Move down") + wxT("\tCtrl+Shift+Down"), wxASCII_STR(wxART_GO_DOWN), this);
 
 	menu.Bind(wxEVT_MENU, [this](wxCommandEvent& e) { OnGroupAdd(e); }, wxID_ADD);
 	menu.Bind(wxEVT_MENU, [this](wxCommandEvent& e) { OnGroupRemove(e); }, wxID_REMOVE);

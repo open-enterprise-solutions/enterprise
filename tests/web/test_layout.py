@@ -1,7 +1,8 @@
 """A layout, one control whose View says how it lays out. A Grid: every cell one size, as the desktop's grid gives them -
 a column's share of the width, not its widest content, and every row as tall as the tallest - an item that does not
 stretch keeping its own width in its cell, and the columns counted from the rows when only the rows are given. A
-Group: a frame with its caption, named by it to a reader of the screen - which a Box has not."""
+Group: a frame with its caption, named by it to a reader of the screen - which a Box has not. And the label columns the
+layouts make (labels.js)."""
 import unittest
 
 from harness import PageTest, table
@@ -112,6 +113,97 @@ class AGroup(PageTest):
         plain = page.locator('oes-layout[view="box"]')
         self.assertEqual(plain.locator('> .legend').count(), 0)
         self.assertIsNone(plain.get_attribute('role'))
+
+
+# A box's orientation (wxHORIZONTAL, wxVERTICAL).
+ROW, COLUMN = 4, 8
+
+
+def captioned(control_id, caption):
+    """A field with its caption on the left, as a document's header has them."""
+    return placed({'NodeType': 'Field', 'ControlId': control_id, 'View': 0, 'TitleLocation': 1,
+                   'State': {'Caption': caption, 'Text': ''}})
+
+
+def laid(control_id, orient, *controls, view=BOX, title=None):
+    node = {'NodeType': 'Layout', 'View': view, 'ControlId': control_id, 'Orient': orient,
+            'NodeChildren': list(controls)}
+    if title is not None:
+        node['State'] = {'Title': title}
+    return placed(node)
+
+
+# Each field's caption: where it starts, how wide it is drawn, how wide its text is, and where the field's input starts.
+CAPTIONS = """(fields) => Object.fromEntries(fields.map((field) => {
+    const caption = field.querySelector('.caption');
+    const text = document.createRange();
+    text.selectNodeContents(caption);
+    const drawn = caption.getBoundingClientRect();
+    return [field.dataset.control, {left: drawn.left, drawn: drawn.width, text: text.getBoundingClientRect().width,
+        input: field.querySelector('wa-input').getBoundingClientRect().left}];
+}))"""
+
+
+class LabelColumns(PageTest):
+    """A document's header as forms lay it: fields down the form, two columns side by side in a row, a framed group, two
+    rows of two fields. One grid over the whole form, as the thin client's (visualHostClient.cpp, AlignLabels): the first
+    of each row, a column's and a group's fields stand in the form's first column, the second in each row in its second;
+    a column's fields start at one x, and the fields followed in their rows take one frame, so the next column's labels
+    start at one x too."""
+
+    def header(self):
+        form = [
+            captioned(501, 'No.'),
+            captioned(502, 'Counterparty'),
+            laid(510, ROW,
+                 laid(511, COLUMN, captioned(512, 'Organization'), captioned(513, 'Warehouse')),
+                 laid(514, COLUMN, captioned(515, 'Price type'), captioned(516, 'Currency of the settlement, as agreed'))),
+            laid(520, COLUMN, captioned(521, 'Responsible person of the document'), captioned(522, 'Note'), view=GROUP,
+                 title='Signed'),
+            laid(530, ROW, captioned(531, 'Date'), captioned(532, 'The second in a row')),
+            laid(540, ROW, captioned(541, 'Amount'), captioned(542, 'VAT')),
+        ]
+        page = self.start({'tabs': [{'title': 'Form', 'controls': form, 'table': table()}]})
+        page.wait_for_selector('oes-field[data-control="542"] wa-input')
+        page.wait_for_timeout(100)
+        return page.locator('oes-field').evaluate_all(CAPTIONS)
+
+    def assertOneX(self, fields, key, *members):
+        for member in members:
+            self.assertAlmostEqual(fields[str(member)][key], fields[str(members[0])][key], delta=1,
+                                   msg=(key, member, fields))
+
+    def test_the_first_column_runs_through_rows_columns_and_frames(self):
+        # The left column of the header, a group's fields inside its frame and the first of each row stand under the
+        # form's own fields.
+        self.assertOneX(self.header(), 'input', 501, 502, 512, 513, 521, 522, 531, 541)
+
+    def test_the_second_in_a_row_stands_in_the_second_column(self):
+        # A column standing second in a row and the second field of each row.
+        self.assertOneX(self.header(), 'input', 515, 516, 532, 542)
+
+    def test_the_fields_followed_in_their_rows_take_one_frame(self):
+        # …so the labels after them start at one x.
+        self.assertOneX(self.header(), 'left', 532, 542)
+
+    def test_a_label_is_never_cut(self):
+        for control, field in self.header().items():
+            self.assertGreaterEqual(field['drawn'] + 1, field['text'], (control, field))
+
+    def test_a_page_behind_its_tab_stands_in_the_form_s_column_once_shown(self):
+        # Behind its tab it has no place on the page; shown, the pass reads it where it stands (pages.js).
+        def page_of(control_id, title, *controls):
+            return {'NodeType': 'Page', 'ControlId': control_id, 'Orient': COLUMN, 'State': {'Title': title},
+                    'NodeChildren': list(controls)}
+        notebook = placed({'NodeType': 'Pages', 'ControlId': 900, 'State': {'ActivePage': 901}, 'NodeChildren': [
+            page_of(901, 'Main', captioned(611, 'A')),
+            page_of(902, 'More', captioned(621, 'A caption on the page behind its tab'))]})
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [captioned(601, 'No.'), notebook], 'table': table()}]})
+        page.wait_for_selector('oes-field[data-control="611"] wa-input')
+        page.locator('wa-tab[panel="902"]').click()
+        page.wait_for_selector('oes-field[data-control="621"] wa-input', state='visible')
+        page.wait_for_timeout(100)
+        self.assertOneX(page.locator('oes-field').evaluate_all(CAPTIONS), 'input', 601, 621)
 
 
 if __name__ == '__main__':

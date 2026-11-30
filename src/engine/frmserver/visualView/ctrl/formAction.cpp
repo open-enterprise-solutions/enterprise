@@ -57,6 +57,7 @@ ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormI
 
 	// The form is a WRAPPER: it surfaces its command provider's set, then adds the form-level chrome. The
 	// provider distributes internally (a tablebox: its own view-state band vs its model's object commands).
+	// Their keys stay theirs, not copied (AppendFrom); the window's own, added below, have theirs (Update — F5).
 	if (ibStandardCommandSource* provider = GetCommandProvider())
 		actionData.AppendFrom(provider->GetStandardCommands(formType));
 
@@ -69,7 +70,7 @@ ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormI
 
 	// Form chrome is navigation / view — never data-modifying — so it stays live in a view-only form.
 	actionData.AddAction(ibT("Close"), _("Close"), g_picCloseFormCLSID, false, enClose).SetModify(false);
-	actionData.AddAction(ibT("Update"), _("Update"), g_picUpdateFormCLSID, false, enUpdate).SetModify(false);
+	actionData.AddAction(ibT("Update"), _("Update"), g_picUpdateFormCLSID, false, enUpdate).SetModify(false).SetShortcut(ibT("F5"));
 	actionData.AddAction(ibT("Help"), _("Help"), g_picHelpFormCLSID, false, enHelp).SetModify(false);
 
 	actionData.AddSeparator();

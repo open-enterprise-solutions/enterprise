@@ -63,7 +63,8 @@ export class Control extends HTMLElement {
 		this.node = {};
 		/** @type {FormContext} */
 		this.context = /** @type {any} */ (null);
-		/** @type {HTMLElement} where its colours go — the field, not the row with the caption beside it */
+		/** @type {HTMLElement} where its colours and a width given to it go — the field, not the row with the caption
+		 * beside it */
 		this.lookTarget = this;
 		/** @type {Promise<unknown>} its first drawing, done — a table's rows and a sheet's cells come after the frame */
 		this.drawing = Promise.resolve();
@@ -135,6 +136,18 @@ export class Control extends HTMLElement {
 	}
 
 	/**
+	 * ⭐ A KEY PRESSED ANYWHERE IN ITS FORM (ClientForm) — the command whose key it is run where it stands on this control:
+	 * an entry of its command bar (a form's, a table's, a spreadsheet's), a button's command. False: none here
+	 * (ibValueFrame::ProcessAccelEvent).
+	 * @param {KeyboardEvent} event
+	 * @returns {boolean}
+	 */
+	processAccelEvent(event) {
+		const bar = /** @type {import('./commandBar.js').CommandBar | undefined} */ (/** @type {any} */ (this).bar);
+		return bar !== undefined && bar.processAccelEvent(event);
+	}
+
+	/**
 	 * Applied to every control on every pass: shown and enabled, the tooltip, the colours, the font, the sizes, its place
 	 * in the sizer it stands in. Everything it sets it also clears, so what went away from the node goes away here too.
 	 * @param {ProtocolNode} node
@@ -159,12 +172,14 @@ export class Control extends HTMLElement {
 		this.lookTarget.style.backgroundColor = background;
 		applyFont(this, node.Font);
 
-		// A stored minimum raises a floor; it does not lower one — max() keeps the stylesheet's own floor too.
+		// A stored minimum raises a floor; it does not lower one — max() keeps the stylesheet's own floor too. A width is
+		// the field's, its caption beside it added on, as the thin client's (ibControl::GetMinSize): given to the whole row,
+		// it went to the caption first, and the field kept what was left (2026-11-30).
 		const minimum = readSize(node.MinimumSize);
 		const maximum = readSize(node.MaximumSize);
-		this.style.minWidth = minimum.width > 0 ? `max(${minimum.width}px, var(--oes-min-width, 0px))` : '';
+		this.lookTarget.style.minWidth = minimum.width > 0 ? `max(${minimum.width}px, var(--oes-min-width, 0px))` : '';
 		this.style.minHeight = minimum.height > 0 ? `max(${minimum.height}px, var(--oes-min-height, 0px))` : '';
-		this.style.maxWidth = maximum.width > 0 ? `${maximum.width}px` : '';
+		this.lookTarget.style.maxWidth = maximum.width > 0 ? `${maximum.width}px` : '';
 		this.style.maxHeight = maximum.height > 0 ? `${maximum.height}px` : '';
 
 		// ITS PLACE IN THE SIZER IT STANDS IN, as its own node says (the server's ibSizerItem): its share of the free space,

@@ -6,6 +6,7 @@
 #include "layout.h"
 
 #include "deskgui/typeconv.h"
+#include "frmclient/visualView/labelGrid.h"   // ibLabelGrid — what a layout holds, in the form's label columns
 
 void ibViewUpdateSizer(wxSizer* sizer, const ibProtocolNode& node)
 {
@@ -43,6 +44,11 @@ void ibLayoutViewProvider::ApplyLook(wxWindow* window, const ibProtocolNode& nod
 	ibValueLayout::ApplyLook(window, node);
 }
 
+size_t ibLayoutViewProvider::CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const
+{
+	return grid.Add(layout, wxVERTICAL, column);
+}
+
 //*******************************************************************
 //*                              Layout                             *
 //*******************************************************************
@@ -71,6 +77,11 @@ wxSizer* ibValueLayout::GetSizer() const
 wxWindow* ibValueLayout::GetChildParent() const
 {
 	return m_provider != nullptr ? m_provider->GetChildParent() : nullptr;
+}
+
+size_t ibValueLayout::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+{
+	return m_provider != nullptr ? m_provider->CollectLabelGrid(*this, grid, column) : 0;
 }
 
 //*******************************************************************

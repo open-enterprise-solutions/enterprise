@@ -71,14 +71,20 @@ class ibTextCtrlCommandProcessor;
 // ibTextCtrl
 // ----------------------------------------------------------------------------
 
+#include <wx/bmpbndl.h>       // wxBitmapBundle - a button's picture (GetButtonBitmap)
 #include <wx/textctrl.h>      // wxTextCtrlIface, wxTE_* styles
 #include "deskgui/univ/ctrl/control.h"
 
 class ibButton;
+class ibComboPopup;
+class ibComboPopupWindow;
 
 // THE FIELD'S BUTTONS PRESSED (ibTextCtrl::ShowSelectButton...): "..." picks a value, "×" clears it, the glass opens
 // it. Sent by the field, its value in the string (but for Clear), and queued: a handler that opens a choice or a form
 // may rebuild the form, the field with it, while the press is still being handled under it.
+// ▾ is the field's list dropping (ShowPopup), its value in the string: sent, not queued, before the list drops - the
+// handler fills it with what there is to pick, or, the field holding none (SetPopupControl), drops what it has itself.
+wxDECLARE_EXPORTED_EVENT(DESKGUI_API, wxEVT_CONTROL_BUTTON_DROPDOWN, wxCommandEvent);
 wxDECLARE_EXPORTED_EVENT(DESKGUI_API, wxEVT_CONTROL_BUTTON_SELECT, wxCommandEvent);
 wxDECLARE_EXPORTED_EVENT(DESKGUI_API, wxEVT_CONTROL_BUTTON_OPEN, wxCommandEvent);
 wxDECLARE_EXPORTED_EVENT(DESKGUI_API, wxEVT_CONTROL_BUTTON_CLEAR, wxCommandEvent);
@@ -306,8 +312,10 @@ public:
     void SetMask(const ibInputMask& mask);
     const ibInputMask& GetMask() const;
 
-    // THE FIELD'S BUTTONS - inside its frame, after the text, as tall as it; none unless shown. Their presence does
-    // not change the field's best size: they take their room from the text.
+    // THE FIELD'S BUTTONS - inside its frame, after the text, as tall as it: ▾, "…", "×", the glass; none unless shown.
+    // Their presence does not change the field's best size: they take their room from the text.
+    void ShowDropDownButton(bool show = true);
+    bool IsDropDownButtonVisible() const;
     void ShowSelectButton(bool show = true);
     bool IsSelectButtonVisible() const;
     void ShowOpenButton(bool show = true);
@@ -315,10 +323,31 @@ public:
     void ShowClearButton(bool show = true);
     bool IsClearButtonVisible() const;
 
-    // Select and Clear change the value: a field that is not editable locks them (SetEditable), greyed in their
-    // place; given back here where the text is read-only but the value is still picked. Open only reads.
+    // DropDown, Select and Clear change the value: a field that is not editable locks them (SetEditable), greyed in
+    // their place; given back here where the text is read-only but the value is still picked. Open only reads. A
+    // read-only field with its ▾ given back is a choice (IsChoice): picked, not typed.
+    void EnableDropDownButton(bool enable);
     void EnableSelectButton(bool enable);
     void EnableClearButton(bool enable);
+
+    // THE FIELD'S LIST - what its ▾ drops under its frame (wx's wxComboCtrl's popup; a combo box's items, a date's
+    // calendar): set once, its control made in a transient window of the field and gone with it. It is told the value
+    // as it drops and as the value is set (ibComboPopup::SetStringValue); a disabled field drops nothing.
+    void SetPopupControl(ibComboPopup* popup);
+    ibComboPopup* GetPopupControl() const { return m_popup; }
+    void ShowPopup();
+    void HidePopup();
+    bool IsPopupShown() const;
+
+    // the strip before the text its list paints (ibComboPopup::PaintComboControl) - the value's picture; 0, the
+    // default: none
+    void SetCustomPaintWidth(int width);
+    int GetCustomPaintWidth() const { return m_widthCustomPaint; }
+
+    // A field's button's picture (g_picSelectButtonCLSID…) drawn to fill the button as large as it now is - a square
+    // as wide as its narrower side, less a margin: it grows with the field, as a character of its font would not. The
+    // field's own and the inspector's lone "..." alike (ibPropertyGrid::GenerateEditorButton).
+    static wxBitmapBundle GetButtonBitmap(const ibPictureID& picture, const wxWindow* button);
 
     // the text area of a field whose width is set, in DIP (GetMinSize)
     static constexpr int kMinimumTextWidth = 56;
@@ -575,12 +604,19 @@ private:
     void CreateLinesData(long style);
     void DeleteLinesData();
 
-    // the field's buttons: each made when first shown, laid out after the text (UpdateTextRect), its press sent as
-    // the field's (wxEVT_CONTROL_BUTTON_*)
-    void ShowButton(ibButton*& button, const wxString& label, bool show);
+    // the field's buttons: each made when first shown, laid out after the text (UpdateTextRect) with its picture drawn
+    // to its size there, its press sent as the field's (wxEVT_CONTROL_BUTTON_*)
+    void ShowButton(ibButton*& button, bool show);
     int GetButtonWidth() const;
     int GetButtonsWidth() const;
     void OnFieldButton(wxCommandEvent& event);
+
+    // ▾ pressed - on the press, as a combo's drop button: the list goes up if shown, else drops (ShowPopup)
+    void OnDropDownButton(wxMouseEvent& event);
+
+    // read-only with its ▾ given back: the frame is an open field's, there is no caret, and nothing is selected as
+    // the focus comes - the value is picked, not typed (DrawBorder, CreateCaret, SetFocusFromKbd)
+    bool IsChoice() const;
 
     // all these methods are for multiline text controls only
 
@@ -644,9 +680,16 @@ private:
     wxTimer *m_passwordMaskTimer;
 
     // the field's buttons, none until shown (ShowSelectButton...)
-    ibButton *m_buttonSelect = nullptr,
+    ibButton *m_buttonDropDown = nullptr,
+             *m_buttonSelect = nullptr,
              *m_buttonClear = nullptr,
              *m_buttonOpen = nullptr;
+
+    // the field's list and the transient window it is made in (SetPopupControl), none until set; the strip before the
+    // text it paints
+    ibComboPopup *m_popup = nullptr;
+    ibComboPopupWindow *m_winPopup = nullptr;
+    int m_widthCustomPaint = 0;
 
     // the rectangle (in client coordinates) to draw text inside
     wxRect m_rectText;

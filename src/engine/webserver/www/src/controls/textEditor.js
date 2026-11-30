@@ -1,16 +1,23 @@
 // THE TEXT EDITOR — the driver both a field and a table's cell type into, as the thin client's (ibTextCtrl): the
-// text, and inside its frame the buttons its control was saved with: Select (…), Open (▷), Clear (×). It looks the same
-// wherever it stands. What the text means, and when it goes back, is its owner's.
+// text, and inside its frame the buttons its control was saved with: Select (three dots), Open (a magnifying glass),
+// Clear (a cross) — the engine's pictures of them, the desktop's own (Picture.SelectButton…), drawn as large as the line
+// is tall. It looks the same wherever it stands. What the text means, and when it goes back, is its owner's.
 //
 // Under a mask (setMask) a key, a deletion, a paste is the mask's (inputMask.js replace) before the browser's: what the
 // mask does not take does not go in, a position deleted is blanked, the literals stay — as the thin client's editor.
 
 import { EventKind } from './control.js';
 import { InputMask } from './inputMask.js';
+import { Picture } from '../protocol/pictures.js';
 
 export class TextEditor {
-	/** @param {{multiline?: boolean, password?: boolean}} [kind] decided as it is made */
-	constructor({ multiline = false, password = false } = {}) {
+	/**
+	 * @param {{multiline?: boolean, password?: boolean, picture?: (id: string) => string}} [kind] decided as it is made;
+	 *     `picture` — a picture's URL by its id, as its owner's context gives it (the buttons' pictures)
+	 */
+	constructor({ multiline = false, password = false, picture = () => '' } = {}) {
+		/** a picture's URL by its id */
+		this.picture = picture;
 		this.field = /** @type {any} */ (document.createElement(multiline ? 'wa-textarea' : 'wa-input'));
 		this.field.setAttribute('size', 's');
 		if (!multiline && password)
@@ -20,9 +27,9 @@ export class TextEditor {
 		this.onButton = () => {};
 		/** @type {{[kind: string]: HTMLElement}} */
 		this.buttons = {
-			ButtonSelect: this.sideButton('…', 'Select', EventKind.Select),
-			ButtonOpen: this.sideButton('▷', 'Open', EventKind.Open),
-			ButtonClear: this.sideButton('×', 'Clear', EventKind.Clear),
+			ButtonSelect: this.sideButton(Picture.SelectButton, 'Select', EventKind.Select),
+			ButtonOpen: this.sideButton(Picture.OpenButton, 'Open', EventKind.Open),
+			ButtonClear: this.sideButton(Picture.ClearButton, 'Clear', EventKind.Clear),
 		};
 
 		/** what can be typed into it — an empty one: anything */
@@ -164,16 +171,22 @@ export class TextEditor {
 	}
 
 	/**
-	 * @param {string} glyph
+	 * @param {string} picture its picture's id — drawn, not a character of a font
 	 * @param {string} title
 	 * @param {number} kind
 	 */
-	sideButton(glyph, title, kind) {
+	sideButton(picture, title, kind) {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.slot = 'end';
 		button.className = 'side-button';
-		button.textContent = glyph;
+		const url = this.picture(picture);
+		if (url) {
+			const image = document.createElement('img');
+			image.src = url;
+			image.alt = '';
+			button.append(image);
+		}
 		button.title = title;
 		button.setAttribute('aria-label', title);
 		// The focus stays where it is: a blur here would commit the field beside the button, and the two would race

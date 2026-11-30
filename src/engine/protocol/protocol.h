@@ -1323,7 +1323,7 @@ namespace ibProtocol {
 		}
 
 		// A COMMAND BAR — the State's CommandBar of a form, a table, a spreadsheet: its entries (Id, Caption, Picture,
-		// Tooltip, Enabled, Default, Kind; a separator; a group's entries as its children, the same way, to any depth;
+		// Tooltip, Enabled, Default, Kind, Shortcut; a separator; a group's entries as its children, the same way, to any depth;
 		// Position — one the author put on the bar itself), pressed back as event Command {Id}; a table's ContextMenu,
 		// its standard commands, the same (Id, Caption, Picture,
 		// Enabled, Shortcut, CurrentCell; a group — Kind, its commands as its children, a submenu), picked back as Action
@@ -1346,8 +1346,10 @@ namespace ibProtocol {
 			inline constexpr const char* Kind       = "Kind";       // ibKind
 			inline constexpr const char* Position   = "Position";   // a command or submenu of the bar's own: its place
 			                                                        // among the bar's children (the studio selects it by it)
-			inline constexpr const char* Shortcut   = "Shortcut";   // a table's menu command's key, as a menu writes it
-			                                                        // ("Ctrl+Alt+F"): pressed on the table, it is chosen
+			inline constexpr const char* Shortcut   = "Shortcut";   // a command's key, as a menu writes it ("Ctrl+Alt+F"):
+			                                                        // a table's menu command's — pressed on the table, it
+			                                                        // is chosen; a bar's entry's — pressed anywhere in the
+			                                                        // form, it is pressed
 			inline constexpr const char* CurrentCell = "CurrentCell";   // a table's menu command about the cell the cursor
 			                                                            // is on: the client adds the cell to its caption —
 			                                                            // ": <column> - <the cell's text>"
@@ -1364,10 +1366,12 @@ namespace ibProtocol {
 
 		// A button's group of commands — its State's Members: entries as a command bar's group has (ibCommandBar — Id,
 		// Caption, Picture; a group of them Kind Group, its own under it), the one picked pressed back as a bar's is,
-		// event Command {Id}.
+		// event Command {Id}. Shortcut — its command's key, as a menu writes it: pressed anywhere in the form, the button
+		// is pressed.
 		namespace ibButton {
 
-			inline constexpr const char* Members = "Members";
+			inline constexpr const char* Members  = "Members";
+			inline constexpr const char* Shortcut = "Shortcut";
 
 		}
 

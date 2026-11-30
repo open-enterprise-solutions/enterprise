@@ -5,7 +5,7 @@
 // commands (State's Members — entries as a bar's group has) opens them as a bar's group is opened, and one picked is
 // Command {Id}, as on a bar.
 
-import { CommandBar } from './commandBar.js';
+import { CommandBar, commitFocused, matchesShortcut } from './commandBar.js';
 import { Control, EventKind, defineControl } from './control.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -29,6 +29,8 @@ class Button extends Control {
 	/** @param {ProtocolNode} node */
 	update(node) {
 		const state = this.state(node);
+		/** @type {string | undefined} its command's key — pressed anywhere in the form, the button is pressed */
+		this.shortcut = state.Shortcut;
 		const drawn = JSON.stringify([state.Caption, state.Picture, state.Representation, node.PictureLocation, node.View,
 			state.Note, state.Members]);
 		if (drawn === this.drawn)
@@ -100,6 +102,19 @@ class Button extends Control {
 				this.send(EventKind.Command, { Id: Number(value) });
 		});
 		this.replaceChildren(dropdown);
+		return true;
+	}
+
+	/**
+	 * Its command's key — the button pressed, as a click presses it (a group's menu opens); not a disabled one's, not a
+	 * hidden one's.
+	 * @param {KeyboardEvent} event
+	 */
+	processAccelEvent(event) {
+		if (this.hidden || this.hasAttribute('disabled') || !matchesShortcut(this.shortcut, event))
+			return false;
+		commitFocused();
+		/** @type {HTMLElement} */ (this.lookTarget).click();
 		return true;
 	}
 }

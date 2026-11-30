@@ -6,6 +6,7 @@
 #include "frmclient/propertyManager/property/private/prop.h"
 
 #include "deskgui/univ/ctrl/comboBox.h"     // ibComboBox — the combo and button cell's editor
+#include "deskgui/univ/ctrl/textCtrl.h"     // ibTextCtrl — …its field, the "…" in it
 #include "deskgui/univ/ctrl/staticText.h"   // ibStaticText — the link cell's editor
 
 // -----------------------------------------------------------------------
@@ -21,42 +22,20 @@ IB_PG_IMPLEMENT_INTERNAL_EDITOR_CLASS(ComboBoxAndButton,
 		const wxPoint& pos,
 		const wxSize& sz) const
 {
-	// Use one two units smaller to match size of the combo's dropbutton.
-	// (normally a bigger button is used because it looks better)
-	int bt_wid = sz.y;
-	bt_wid -= 2;
-	wxSize bt_sz(bt_wid, bt_wid);
-
-	// Position of button.
-	wxPoint bt_pos(pos.x + sz.x - bt_sz.x, pos.y);
-#ifdef __WXOSX__
-	bt_pos.y -= 1;
-#else
-	bt_pos.y += 1;
-#endif
-
-	wxWindow* bt = propGrid->GenerateEditorButton(bt_pos, bt_sz);
-
-	// Size of choice.
-	wxSize ch_sz(sz.x - bt->GetSize().x, sz.y);
-
-#ifdef __WXOSX__
-	ch_sz.x -= 2; // was ibPG_TEXTCTRL_AND_BUTTON_SPACING, removed in wxWidgets 3.3
-#endif
-
-	wxWindow* ch = CreateControlsBase(propGrid, property,
-		pos, ch_sz, 0);
-
-	if (!property->HasFlag(ibPGPropertyFlags_ActiveButton)) {
-		bt->Disable();
+	// The "…" is the combo's field's own, after its ▾ (ibTextCtrl::ShowSelectButton), as the library's choice and
+	// button (ibPGChoiceAndButtonEditor): a button beside the combo was two drop buttons drawn side by side (2026-11-30,
+	// Max). Its press is the grid's main button (ibPropertyGrid::IsMainButtonEvent); enabled while the property's is
+	// active (OnEvent).
+	if (ibComboBox* const cb = CreateControlsBase(propGrid, property, pos, sz, 0)) {
+		cb->GetTextCtrl()->ShowSelectButton();
+		cb->GetTextCtrl()->EnableSelectButton(property->HasFlag(ibPGPropertyFlags_ActiveButton));
+		return cb;
 	}
 
-#ifdef __WXMSW__
+	// a read-only property has no combo (CreateControlsBase): the button alone, as TextCtrlAndButton's
+	wxWindow* const bt = propGrid->GenerateEditorButton(pos, sz);
 	bt->Show();
-#endif
-
-
-	return ibPGWindowList(ch, bt);
+	return ibPGWindowList(nullptr, bt);
 }
 
 bool ibPGComboBoxAndButtonEditor::OnEvent(ibPropertyGrid* propGrid,
@@ -67,18 +46,12 @@ bool ibPGComboBoxAndButtonEditor::OnEvent(ibPropertyGrid* propGrid,
 	ibComboBox* cb =
 		dynamic_cast<ibComboBox*>(ctrl);
 
-	wxWindow* textCtrl = cb ?
+	ibTextCtrl* textCtrl = cb ?
 		cb->GetTextCtrl() : nullptr;
 
-	wxWindow* wndEditor2 =
-		propGrid->GetEditorControlSecondary();
-
-	if (wndEditor2 != nullptr) {
-		bool needButton = property->HasFlag(ibPGPropertyFlags_ActiveButton);
-		if (needButton != wndEditor2->IsEnabled()) {
-			wndEditor2->Enable(needButton);
-		}
-	}
+	// the "…" follows the property's button, active or not as the value changes (CreateControls)
+	if (textCtrl != nullptr)
+		textCtrl->EnableSelectButton(property->HasFlag(ibPGPropertyFlags_ActiveButton));
 
 	if (ibPGTextCtrlEditor::OnTextCtrlEvent(propGrid, property, textCtrl, event))
 		return true;

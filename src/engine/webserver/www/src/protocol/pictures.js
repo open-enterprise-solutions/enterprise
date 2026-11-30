@@ -16,6 +16,8 @@ export const Picture = Object.freeze({
 	Undo: '647948470173557467', Redo: '621101660022122845', Cut: '618972745364732263',
 	ClipboardCopy: '644734463845928663', Paste: '620234044208301452', Delete: '600229403872771988',
 	Find: '623288159307697294',
+	// …and a field's buttons, as every client draws them (textEditor.js)
+	SelectButton: '617745967297002885', OpenButton: '633805067821305535', ClearButton: '630791783177183604',
 });
 
 export class Pictures {

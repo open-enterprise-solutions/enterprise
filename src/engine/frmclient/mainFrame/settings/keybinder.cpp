@@ -90,23 +90,31 @@ void ibKeyBinder::UpdateMenu(wxMenu* menu)
 
 void ibKeyBinder::Save(ibXmlWriter& writer, const wxString& tag) const
 {
-	writer.WriteStartElement(tag, ibString());
-	for (const Command& command : m_commands) {
-		if (command.keys == command.defaultKeys)
-			continue;
-
-		// Written with no key at all too, when the default was taken away: "removed" is a choice.
+	// Written with no key at all too, when the default was taken away: "removed" is a choice.
+	const auto write = [&writer](const Command& command) {
 		writer.WriteStartElement(wxT("command"), ibString());
 		AddTextNode(writer, wxT("id"), wxString::Format(wxT("%d"), command.id));
 		for (const Key& key : command.keys)
 			AddTextNode(writer, wxT("key"), GetKeyBindingAsText(key));
 		writer.WriteEndElement();
+	};
+
+	writer.WriteStartElement(tag, ibString());
+	for (const Command& command : m_commands) {
+		if (command.keys != command.defaultKeys)
+			write(command);
+	}
+	// …and a command not on the bar as the profile had it - the bar's own, when it has one now, answers for it
+	for (const Command& command : m_absent) {
+		if (GetCommandForId(command.id) == nullptr)
+			write(command);
 	}
 	writer.WriteEndElement();
 }
 
 void ibKeyBinder::Load(const ibXmlNode* root)
 {
+	m_absent.clear();
 	for (const ibXmlNode* node = root->GetChildren(); node != nullptr; node = node->GetNext()) {
 		if (node->GetName() != wxT("command"))
 			continue;
@@ -127,6 +135,13 @@ void ibKeyBinder::Load(const ibXmlNode* root)
 		Command* const command = hasId ? GetCommandForId(static_cast<int>(id)) : nullptr;
 		if (command != nullptr)
 			command->keys = keys;
+		else if (hasId) {
+			// …one the bar has not now (a view's, its tab not the active one): held as read, for Save
+			Command absent;
+			absent.id = static_cast<int>(id);
+			absent.keys = keys;
+			m_absent.push_back(absent);
+		}
 	}
 }
 
@@ -155,6 +170,28 @@ ibKeyBinder::Key ibKeyBinder::GetTextAsKeyBinding(const wxString& text)
 		key.flags = entry.GetFlags();
 		key.code = entry.GetKeyCode();
 	}
+	return key;
+}
+
+ibKeyBinder::Key ibKeyBinder::GetEventAsKeyBinding(const wxKeyEvent& event)
+{
+	// A modifier on its own is half a key. (Not a switch: off the Mac RAW_CONTROL is CONTROL.)
+	const int code = event.GetKeyCode();
+	if (code == WXK_SHIFT || code == WXK_ALT || code == WXK_CONTROL || code == WXK_RAW_CONTROL
+		|| code == WXK_WINDOWS_LEFT || code == WXK_WINDOWS_RIGHT || code == WXK_WINDOWS_MENU)
+		return Key();
+
+	Key key;
+	key.code = code;
+	if (event.ControlDown())
+		key.flags |= wxACCEL_CTRL;
+	// On a Mac Ctrl is Command and this the Control key; elsewhere the two are one flag.
+	if (event.RawControlDown())
+		key.flags |= wxACCEL_RAW_CTRL;
+	if (event.AltDown())
+		key.flags |= wxACCEL_ALT;
+	if (event.ShiftDown())
+		key.flags |= wxACCEL_SHIFT;
 	return key;
 }
 

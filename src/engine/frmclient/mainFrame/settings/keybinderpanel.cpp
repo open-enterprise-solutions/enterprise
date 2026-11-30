@@ -166,27 +166,16 @@ void ibPanelKeyBinder::OnCommandSelected(wxListEvent&)
 
 void ibPanelKeyBinder::OnKeyPressed(wxKeyEvent& event)
 {
-	const int code = event.GetKeyCode();
-
 	// Tab alone still walks the page, or the field would be a trap for the keyboard.
-	if (code == WXK_TAB && !event.HasAnyModifiers()) {
+	if (event.GetKeyCode() == WXK_TAB && !event.HasAnyModifiers()) {
 		event.Skip();
 		return;
 	}
 
-	// A modifier on its own is half a key: wait for the rest. (Not a switch: off the Mac RAW_CONTROL is CONTROL.)
-	if (code == WXK_SHIFT || code == WXK_ALT || code == WXK_CONTROL || code == WXK_RAW_CONTROL
-		|| code == WXK_WINDOWS_LEFT || code == WXK_WINDOWS_RIGHT || code == WXK_WINDOWS_MENU)
+	// A modifier on its own is half a key: wait for the rest.
+	const ibKeyBinder::Key key = ibKeyBinder::GetEventAsKeyBinding(event);
+	if (key.code == 0)
 		return;
-
-	ibKeyBinder::Key key;
-	key.code = code;
-	if (event.ControlDown())
-		key.flags |= wxACCEL_CTRL;
-	if (event.AltDown())
-		key.flags |= wxACCEL_ALT;
-	if (event.ShiftDown())
-		key.flags |= wxACCEL_SHIFT;
 
 	m_pressedKey = key;
 	m_keyCtrl->ChangeValue(ibKeyBinder::GetKeyBindingAsText(key));

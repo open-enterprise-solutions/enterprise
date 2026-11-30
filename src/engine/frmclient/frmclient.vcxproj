@@ -311,6 +311,7 @@
     <ClCompile Include="visualView\ctrl\frame.cpp" />
     <ClCompile Include="visualView\ctrl\form.cpp" />
     <ClCompile Include="visualView\visualHostClient.cpp" />
+    <ClCompile Include="visualView\labelGrid.cpp" />
     <ClCompile Include="visualView\visualHostClientDocView.cpp" />
     <ClCompile Include="visualView\ctrl\button.cpp" />
     <ClCompile Include="visualView\ctrl\chartBox.cpp" />
@@ -524,6 +525,7 @@
     <ClInclude Include="visualView\ctrl\form.h" />
     <ClInclude Include="visualView\formdefs.h" />
     <ClInclude Include="visualView\visualHostClient.h" />
+    <ClInclude Include="visualView\labelGrid.h" />
     <ClInclude Include="visualView\ctrl\field.h" />
     <ClInclude Include="visualView\ctrl\gridBox.h" />
     <ClInclude Include="visualView\ctrl\layout.h" />

@@ -131,6 +131,9 @@ public:
 			m_fields.erase(m_fields.begin() + at);
 			m_list->Delete(static_cast<unsigned int>(at));
 		}, wxID_REMOVE);
+		ibBindToolKeys(m_list, toolbar, {
+			{ wxACCEL_NORMAL, WXK_INSERT, wxID_ADD },
+			{ wxACCEL_NORMAL, WXK_DELETE, wxID_REMOVE } });
 	}
 	const std::vector<ibString>& GetFields() const { return m_fields; }
 
@@ -205,8 +208,10 @@ ibConditionalAppearanceEditor::ibConditionalAppearanceEditor(wxWindow* parent,
 	m_toolbar->AddTool(wxID_ADD, _("Add"), ibSettingsArt(wxASCII_STR(wxART_NEW), this), _("Add (Ins)"));
 	m_toolbar->AddTool(wxID_REMOVE, _("Delete"), ibSettingsArt(wxASCII_STR(wxART_DELETE), this), _("Delete (Del)"));
 	m_toolbar->AddSeparator();
-	m_toolbar->AddTool(wxID_UP, _("Move up"), ibSettingsArt(wxASCII_STR(wxART_GO_UP), this), _("Move up"));
-	m_toolbar->AddTool(wxID_DOWN, _("Move down"), ibSettingsArt(wxASCII_STR(wxART_GO_DOWN), this), _("Move down"));
+	m_toolbar->AddTool(wxID_UP, _("Move up"), ibSettingsArt(wxASCII_STR(wxART_GO_UP), this),
+		_("Move up (Ctrl+Shift+Up)"));
+	m_toolbar->AddTool(wxID_DOWN, _("Move down"), ibSettingsArt(wxASCII_STR(wxART_GO_DOWN), this),
+		_("Move down (Ctrl+Shift+Down)"));
 	m_toolbar->Realize();
 	sizer->Add(m_toolbar, 0, wxLEFT | wxRIGHT | wxTOP | wxEXPAND, FromDIP(4));
 
@@ -280,6 +285,11 @@ ibConditionalAppearanceEditor::ibConditionalAppearanceEditor(wxWindow* parent,
 	};
 	m_toolbar->Bind(wxEVT_TOOL, [move](wxCommandEvent&) { move(-1); }, wxID_UP);
 	m_toolbar->Bind(wxEVT_TOOL, [move](wxCommandEvent&) { move(+1); }, wxID_DOWN);
+	ibBindToolKeys(m_view->GetMainWindow(), m_toolbar, {
+		{ wxACCEL_NORMAL, WXK_INSERT, wxID_ADD },
+		{ wxACCEL_NORMAL, WXK_DELETE, wxID_REMOVE },
+		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_UP, wxID_UP },
+		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_DOWN, wxID_DOWN } });
 }
 
 void ibConditionalAppearanceEditor::SetConditionalAppearance(ibConditionalAppearanceDescription* rules)

@@ -1,7 +1,7 @@
-// OWN deskgui control (replaces the FORKED univ version): the combo box - ibComboCtrl (comboCtrl.h, the value area,
-// the drop button, the text child) with a list of the items it keeps itself (wxItemContainer) and draws itself, as
-// wx's wxOwnerDrawnComboBox does: OnDrawItem paints an item in the list and the chosen one in the value's strip
-// (SetCustomPaintWidth, wxODCB_PAINTING_CONTROL). The default draws the text - a combo that draws nothing of its own
+// OWN deskgui control (replaces the FORKED univ version): the combo box - ibComboCtrl (comboCtrl.h, the field with its
+// ▾) with a list of the items it keeps itself (wxItemContainer) and draws itself, as wx's wxOwnerDrawnComboBox does:
+// OnDrawItem paints an item in the list and the chosen one in the value's strip (ibTextCtrl::SetCustomPaintWidth,
+// wxODCB_PAINTING_CONTROL). The default draws the text - a combo that draws nothing of its own
 // looks as a list box does.
 
 #ifndef _DESKGUI_UNIV_COMBOBOX_H_

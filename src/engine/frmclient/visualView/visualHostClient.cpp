@@ -6,6 +6,7 @@
 #include "visualHostClient.h"
 #include "ctrl/frame.h"
 #include "commandBar.h"
+#include "labelGrid.h"      // ibLabelGrid — the form's titles lined up in columns (AlignLabels)
 #include "ctrl/layout.h"    // ibViewUpdateSizer — a control's place in the sizer above, as its node says
 
 #include <algorithm>         // std::find, std::all_of — who stays (UpdateChildren)
@@ -15,9 +16,9 @@
 #include <wx/wupdlock.h>   // wxWindowUpdateLocker — RAII Freeze/Thaw
 
 #include "frmclient/mainFrame/mainFrame.h"
+#include "frmclient/mainFrame/settings/keybinder.h"   // ibKeyBinder — a key pressed, written as a Shortcut is (OnCharHook)
 #include "core/style/style.h"   // ibStyle::Platform — the form's ground in a look (UpdateForm)
 #include "deskgui/typeconv.h"
-#include "deskgui/univ/ctrl/control.h"   // ibControl — a title beside it, lined up into a column
 
 namespace {
 
@@ -129,65 +130,6 @@ bool IsLayoutChanged(const ibProtocolNode& patch)
 	return false;
 }
 
-// THE LABEL COLUMNS — the desktop's two passes (ibContentWindow::CalculateLabelSize), over the controls drawn. The
-// widest label of a vertical run is found, then given to each label of the run, so the fields after them start at
-// one x. A horizontal sizer is a row, not a run: it stops the column.
-void CalculateLabels(const ibValueFrame* control, wxBoxSizer* parentSizer, int& maxLabelWidth)
-{
-	const ibControl* const label = dynamic_cast<const ibControl*>(control->GetWindow());
-	if (label != nullptr && !label->GetTitle().empty() && label->GetTitlePosition() == wxLEFT) {
-		const wxCoord w = label->GetTitleExtent().x;
-		if (w > maxLabelWidth)
-			maxLabelWidth = w;
-	}
-
-	if (parentSizer->GetOrientation() == wxHORIZONTAL)
-		return;
-
-	// A PAGE stops it too — a window that lays out what is in it with a sizer of its own (a notebook's page, the one
-	// control that is both): its labels are a column of their own, which ApplyLabels measures when it reaches the page.
-	// Walked on, every page of a notebook was one column with the form, and the widest caption anywhere set every label.
-	if (control->GetWindow() != nullptr && control->GetSizer() != nullptr)
-		return;
-
-	wxBoxSizer* const childSizer = dynamic_cast<wxBoxSizer*>(control->GetSizer());
-	wxBoxSizer* const nextParent = childSizer != nullptr ? childSizer : parentSizer;
-	for (unsigned int idx = 0; idx < control->GetChildCount(); idx++)
-		CalculateLabels(control->GetChild(idx), nextParent, maxLabelWidth);
-}
-
-void ApplyLabels(const ibValueFrame* control, wxBoxSizer* parentSizer, int& maxLabelWidth)
-{
-	wxBoxSizer* const childSizer = dynamic_cast<wxBoxSizer*>(control->GetSizer());
-	ibControl* const label = dynamic_cast<ibControl*>(control->GetWindow());
-
-	// A page starts a column of its own (see CalculateLabels): measured in its sizer, from nothing.
-	if (control->GetWindow() != nullptr && childSizer != nullptr) {
-		int pageMax = 0;
-		if (childSizer->GetOrientation() == wxVERTICAL) {
-			for (unsigned int idx = 0; idx < control->GetChildCount(); idx++)
-				CalculateLabels(control->GetChild(idx), childSizer, pageMax);
-		}
-		for (unsigned int idx = 0; idx < control->GetChildCount(); idx++)
-			ApplyLabels(control->GetChild(idx), childSizer, pageMax);
-		return;
-	}
-
-	// What is in it sees a copy of the width: what it changes stays with it.
-	int subtreeMax = maxLabelWidth;
-	wxBoxSizer* const nextParent = childSizer != nullptr ? childSizer : parentSizer;
-	for (unsigned int idx = 0; idx < control->GetChildCount(); idx++)
-		ApplyLabels(control->GetChild(idx), nextParent, subtreeMax);
-
-	if (label != nullptr && !label->GetTitle().empty() && label->GetTitlePosition() == wxLEFT) {
-		label->SetTitleWidth(maxLabelWidth != wxNOT_FOUND ? maxLabelWidth : wxDefaultCoord);
-
-		// After a label in a row the column is broken: the next run starts from nothing.
-		if (parentSizer->GetOrientation() == wxHORIZONTAL)
-			maxLabelWidth = wxNOT_FOUND;
-	}
-}
-
 } // namespace
 
 //***********************************************************************************
@@ -220,12 +162,33 @@ ibVisualHostClient::ibVisualHostClient(ibFrontendMainFrame& frame, wxWindow* par
 		m_shape.clear();
 		event.Skip();
 	});
+
+	// ⭐ A KEY PRESSED ANYWHERE IN THE FORM — before the control with the focus has it: wxEVT_CHAR_HOOK comes up from it to
+	// every window above, this one among them, before the tab stops it (wxWS_EX_BLOCK_EVENTS). So an author's key goes
+	// over a standard one a control knows — a table's Insert (Max, 2026-11-30: "the author's key overrides").
+	Bind(wxEVT_CHAR_HOOK, &ibVisualHostClient::OnCharHook, this);
 }
 
 ibVisualHostClient::~ibVisualHostClient()
 {
 	// The windows go while the controls that handle their events are still there.
 	DestroyChildren();
+}
+
+void ibVisualHostClient::OnCharHook(wxKeyEvent& event)
+{
+	// The command whose key it is run where it stands — on the form's bar, a control's bar, a button — as a press of it
+	// would. Not in the studio's form: it is laid out there, not run (Send).
+	// The key written as a Shortcut is — none for a modifier on its own.
+	const wxString shortcut = ibKeyBinder::GetKeyBindingAsText(ibKeyBinder::GetEventAsKeyBinding(event));
+	if (!IsStudioHost() && !shortcut.empty()) {
+		if (m_commandBar != nullptr && m_commandBar->PressShortcut(shortcut))
+			return;
+		for (const auto& [id, control] : m_controls)
+			if (control->PressShortcut(shortcut))
+				return;
+	}
+	event.Skip();
 }
 
 void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& patch)
@@ -733,22 +696,20 @@ void ibVisualHostClient::AlignLabels()
 	if (m_content == nullptr)
 		return;
 
-	int maxLabelWidth = 0;
-	if (m_content->GetOrientation() == wxVERTICAL) {
-		for (unsigned int idx = 0; idx < m_valueForm->GetChildCount(); idx++)
-			CalculateLabels(m_valueForm->GetChild(idx), m_content, maxLabelWidth);
-	}
-
-	for (unsigned int idx = 0; idx < m_valueForm->GetChildCount(); idx++)
-		ApplyLabels(m_valueForm->GetChild(idx), m_content, maxLabelWidth);
+	// The form's titles in one grid, the form laid out as it says (m_content) — and laid out again before each column.
+	ibLabelGrid grid;
+	grid.Add(*m_valueForm, m_content->GetOrientation(), 0);
+	grid.Align(GetBackgroundWindow(), [this] { UpdateVirtualSize(); });
 }
 
 void ibVisualHostClient::UpdateVirtualSize()
 {
 	// The scrolling is what the controls need: the scrollbars show only when the form does not fit — the command bar
-	// above, laid out with the window they scroll in.
+	// above, laid out with the window they scroll in. The size scrolled over first, then the controls laid out over it:
+	// laid out first, a form grown (its titles' columns widened) was laid out in the size it had before, its fields
+	// squeezed below their least and the last cut off at the edge, until the window was resized (2026-11-30).
 	Layout();
-	m_contentWindow->Layout();
 	m_contentWindow->FitInside();
+	m_contentWindow->Layout();
 	m_contentWindow->Refresh();
 }

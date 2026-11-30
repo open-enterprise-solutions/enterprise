@@ -58,10 +58,11 @@ public:
 
     virtual bool Validate(wxWindow *parent) override
     {
-        // We can only be used with ibComboCtrl, so just a static_cast<> would
-        // be safe, but use checked cast to notice any problems in debug build.
+        // We can only be used with the picker's field, so just a static_cast<>
+        // would be safe, but use checked cast to notice any problems in debug
+        // build.
         const wxString
-            s = wxStaticCast(m_validatorWindow, ibComboCtrl)->GetValue();
+            s = wxStaticCast(m_validatorWindow, ibTextCtrl)->GetValue();
         if ( s.empty() )
         {
             // There is no need to tell the user that an empty string is
@@ -129,7 +130,7 @@ public:
 
         m_useSize  = ibCalendarCtrl::GetBestSize();
 
-        m_combo->GetTextCtrl()->Bind(wxEVT_KILL_FOCUS, &ibCalendarComboPopup::OnKillTextFocus, this);
+        m_text->Bind(wxEVT_KILL_FOCUS, &ibCalendarComboPopup::OnKillTextFocus, this);
 
         return true;
     }
@@ -155,7 +156,7 @@ public:
     {
         if ( date.IsValid() )
         {
-            m_combo->ChangeValue(date.Format(m_format));
+            m_text->ChangeValue(date.Format(m_format));
             SetDate(date);
         }
         else // invalid date
@@ -163,13 +164,13 @@ public:
             wxASSERT_MSG( HasDPFlag(wxDP_ALLOWNONE),
                             wxT("this control must have a valid date") );
 
-            m_combo->ChangeValue(wxEmptyString);
+            m_text->ChangeValue(wxEmptyString);
         }
     }
 
     bool IsTextEmpty() const
     {
-        return m_combo->GetTextCtrl()->IsEmpty();
+        return m_text->IsEmpty();
     }
 
     // This is public because it is used by ibDatePickerCtrl itself to
@@ -178,7 +179,7 @@ public:
     void ChangeDateAndNotifyIfValid()
     {
         wxDateTime dt;
-        if ( !ParseDateTime(m_combo->GetValue(), &dt) )
+        if ( !ParseDateTime(m_text->GetValue(), &dt) )
         {
             // The user must be in the process of updating the date, don't do
             // anything -- we'll take care of ensuring it's valid on focus loss
@@ -212,7 +213,7 @@ private:
     void SendDateEvent(const wxDateTime& dt)
     {
         // Sends both wxCalendarEvent and wxDateEvent
-        wxWindow* datePicker = m_combo->GetParent();
+        wxWindow* datePicker = m_text->GetParent();
 
         wxCalendarEvent cev(datePicker, dt, wxEVT_CALENDAR_SEL_CHANGED);
         datePicker->GetEventHandler()->ProcessEvent(cev);
@@ -224,18 +225,18 @@ private:
     void OnCalKey(wxKeyEvent & ev)
     {
         if (ev.GetKeyCode() == WXK_ESCAPE && !ev.HasModifiers())
-            m_combo->HidePopup();
+            m_text->HidePopup();
         else
             ev.Skip();
     }
 
     void OnSelChange(wxCalendarEvent &ev)
     {
-        m_combo->ChangeValue(GetDate().Format(m_format));
+        m_text->ChangeValue(GetDate().Format(m_format));
 
         if ( ev.GetEventType() == wxEVT_CALENDAR_DOUBLECLICKED )
         {
-            m_combo->HidePopup();
+            m_text->HidePopup();
         }
 
         SendDateEvent(GetDate());
@@ -248,7 +249,7 @@ private:
         const wxDateTime& dtOld = GetDate();
 
         wxDateTime dt;
-        wxString value = m_combo->GetValue();
+        wxString value = m_text->GetValue();
         if ( !ParseDateTime(value, &dt) )
         {
             if ( !HasDPFlag(wxDP_ALLOWNONE) )
@@ -261,7 +262,7 @@ private:
             SetDate(dt);
 
             // And show it in the text field.
-            m_combo->ChangeValue(GetStringValueFor(GetDate()));
+            m_text->ChangeValue(GetStringValueFor(GetDate()));
 
             // And if the date has really changed, send an event about it.
             if ( dt != dtOld )
@@ -274,20 +275,20 @@ private:
                 // Clear the text part to indicate that the date is invalid.
                 // Would it be better to indicate this in some more clear way,
                 // e.g. maybe by using "[none]" or something like this?
-                m_combo->ChangeValue(wxString());
+                m_text->ChangeValue(wxString());
             }
             else
             {
                 // Restore the original value, as we can't have invalid value
                 // in this control.
-                m_combo->ChangeValue(GetStringValueFor(GetDate()));
+                m_text->ChangeValue(GetStringValueFor(GetDate()));
             }
         }
     }
 
     bool HasDPFlag(int flag) const
     {
-        return m_combo->GetParent()->HasFlag(flag);
+        return m_text->GetParent()->HasFlag(flag);
     }
 
     // Return the format to be used for the dates shown by the control. This
@@ -330,14 +331,14 @@ private:
     {
         m_format = fmt;
 
-        if ( m_combo )
+        if ( m_text )
         {
 #if wxUSE_VALIDATORS
-            m_combo->SetValidator(DateValidator(m_format));
+            m_text->SetValidator(DateValidator(m_format));
 #endif // wxUSE_VALIDATORS
 
             if ( GetDate().IsValid() )
-                m_combo->ChangeValue(GetDate().Format(m_format));
+                m_text->ChangeValue(GetDate().Format(m_format));
         }
 
         return true;
@@ -396,8 +397,8 @@ bool ibDatePickerCtrl::Create(wxWindow *parent,
     wxASSERT_MSG( !(style & wxDP_SPIN),
                   wxT("wxDP_SPIN style not supported, use wxDP_DEFAULT") );
 
-    // SEAM vs wx: the border is the combo's - the picker gives it its own (none given: the combo's default, a text
-    // field's) and has none itself; wx gave the combo the platform's and added wxBORDER_NONE to the picker's style
+    // SEAM vs wx: the border is the field's - the picker gives it its own (none given: a text field's default) and has
+    // none itself; wx gave its combo the platform's and added wxBORDER_NONE to the picker's style
     const long styleBorder = style & wxBORDER_MASK;
 
     if ( !ibControl::Create(parent, id, pos, size,
@@ -409,12 +410,14 @@ bool ibDatePickerCtrl::Create(wxWindow *parent,
 
     InheritAttributes();
 
-    m_combo = new ibComboCtrl(this, -1, wxEmptyString,
-                              wxDefaultPosition, wxDefaultSize, styleBorder);
+    // SEAM vs wx: a field with its ▾, the calendar its list - wx's put a combo between them
+    m_text = new ibTextCtrl(this, wxID_ANY, wxEmptyString,
+                            wxDefaultPosition, wxDefaultSize, styleBorder);
+    m_text->ShowDropDownButton();
 
     m_popup = new ibCalendarComboPopup();
 
-    m_combo->SetPopupControl(m_popup);
+    m_text->SetPopupControl(m_popup);
 
     m_popup->SetDateValue(date.IsValid() ? date : wxDateTime::Today());
 
@@ -426,7 +429,7 @@ bool ibDatePickerCtrl::Create(wxWindow *parent,
 
 void ibDatePickerCtrl::Init()
 {
-    m_combo = nullptr;
+    m_text = nullptr;
     m_popup = nullptr;
 }
 
@@ -436,10 +439,10 @@ ibDatePickerCtrl::~ibDatePickerCtrl()
 
 bool ibDatePickerCtrl::Destroy()
 {
-    if ( m_combo )
-        m_combo->Destroy();
+    if ( m_text )
+        m_text->Destroy();
 
-    m_combo = nullptr;
+    m_text = nullptr;
     m_popup = nullptr;
 
     return ibControl::Destroy();
@@ -449,22 +452,19 @@ bool ibDatePickerCtrl::Destroy()
 // overridden base class methods
 // ----------------------------------------------------------------------------
 
-// SEAM vs wx: the drop button is a square of the value's height (ibComboCtrl::GetButtonRect), one pixel apart from
-// the text (GetTextRect), the frame the combo's - wx asked its combo for the button's size
+// SEAM vs wx: the field as wide as the date - its frame and its ▾ round it (ibTextCtrl::GetSizeFromTextSize); wx asked
+// its combo for the button's size
 wxSize ibDatePickerCtrl::DoGetBestSize() const
 {
-    ibTextCtrl* const text = m_combo->GetTextCtrl();
     int w;
-    text->GetTextExtent(text->GetValue(), &w, nullptr);
-    const wxSize sizeText = text->GetSizeFromTextSize(w + 1);
-
-    return wxSize(sizeText.x + 1 + sizeText.y, sizeText.y) + m_combo->GetWindowBorderSize();
+    m_text->GetTextExtent(m_text->GetValue(), &w, nullptr);
+    return m_text->GetSizeFromTextSize(w + 1);
 }
 
 wxWindowList ibDatePickerCtrl::GetCompositeWindowParts() const
 {
     wxWindowList parts;
-    parts.push_back(m_combo);
+    parts.push_back(m_text);
     parts.push_back(m_popup);
     return parts;
 }
@@ -533,8 +533,8 @@ ibCalendarCtrl *ibDatePickerCtrl::GetCalendar() const
 
 void ibDatePickerCtrl::OnSize(wxSizeEvent& event)
 {
-    if ( m_combo )
-        m_combo->SetSize(GetClientSize());
+    if ( m_text )
+        m_text->SetSize(GetClientSize());
 
     event.Skip();
 }

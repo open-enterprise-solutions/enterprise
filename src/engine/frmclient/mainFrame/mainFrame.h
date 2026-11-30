@@ -322,7 +322,8 @@ private:
 	// from their own directory (the desktop designer's LoadOptions). A server keeps none of them.
 	void LoadOptions();
 	// THE KEYS OF THE MENU AS IT NOW STANDS: each command's default — the window's own, the one the server gives its
-	// own — and the person's over them (LoadOptions), onto the window and the menu's labels.
+	// own, the one the active view wrote in its menus — and the person's over them (LoadOptions), onto the window and
+	// the menu's labels.
 	void UpdateHotKeys();
 
 	// The frame the communicator holds, onto the window — what the answer's patch changed in it (all of it, sent whole);
@@ -385,6 +386,7 @@ private:
 	ibMenu*       m_menuFile = nullptr;           // the window's File, with the files opened last
 	ibMenu*       m_menuEdit = nullptr;           // …and its Edit
 	std::vector<wxMenu*> m_viewMenus;             // the active view's own, in the window's bar after Edit (ActivateView)
+	std::map<int, wxString> m_viewShortcuts;      // …the keys it wrote in them, by their ids: their defaults (UpdateHotKeys)
 
 	std::map<int, ibMenuItem>             m_menuItems;     // the server's commands and schemas, by their wx ids (MenuIdOf)
 	ibString                              m_menuShape;     // the server's menu as last built, less what is enabled

@@ -91,6 +91,9 @@ private:
 
 	// An event as a call names it — the control, what happened to it, and the view it is of: sent, or held (Send, Hold).
 	ibProtocolNode EventOf(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) const;
+	// A key pressed anywhere in the form, before the control with the focus has it: the command whose key it is run
+	// (ibValueFrame::PressShortcut).
+	void OnCharHook(wxKeyEvent& event);
 
 	// The form's own: its colours, its controls' orientation, its command bar.
 	void UpdateForm(const ibProtocolNode& form);

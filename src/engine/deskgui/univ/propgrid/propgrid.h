@@ -1038,17 +1038,18 @@ public:
     //   then create it first and pass it as this parameter.
     // extraStyle - Extra style flags to pass for ibTextCtrl.
     // Note that this should generally be called only by new classes derived
-    // from ibPGProperty.
-    wxWindow* GenerateEditorTextCtrl( const wxPoint& pos,
-                                      const wxSize& sz,
-                                      const wxString& value,
-                                      wxWindow* secondary,
-                                      int extraStyle = 0,
-                                      int maxLen = 0,
-                                      unsigned int forColumn = 1 );
+    // from ibPGProperty. The field made (SEAM vs wx: its window).
+    ibTextCtrl* GenerateEditorTextCtrl( const wxPoint& pos,
+                                        const wxSize& sz,
+                                        const wxString& value,
+                                        wxWindow* secondary,
+                                        int extraStyle = 0,
+                                        int maxLen = 0,
+                                        unsigned int forColumn = 1 );
 
-    // Generates both textctrl and button.
-    wxWindow* GenerateEditorTextCtrlAndButton( const wxPoint& pos,
+    // Generates the field with its "..." inside it (SEAM vs wx: a button beside it) - none with limited_editing: the
+    // button alone, in psecondary.
+    ibTextCtrl* GenerateEditorTextCtrlAndButton( const wxPoint& pos,
         const wxSize& sz, wxWindow** psecondary, int limited_editing,
         ibPGProperty* property );
 
@@ -1182,13 +1183,9 @@ public:
         return (m_iFlags & ibPG_FL_VALUE_CHANGE_IN_EVENT) != 0;
     }
 
-    // Returns true if given event is from first of an array of buttons
-    // (as can be in case when ibPGMultiButton is used).
-    bool IsMainButtonEvent( const wxEvent& event ) const
-    {
-        return (event.GetEventType() == wxEVT_BUTTON)
-                    && (m_wndSecId == event.GetId());
-    }
+    // Returns true if given event is the "..." of the editor: the button
+    // beside it, or the one inside its field (TextCtrlAndButton, ChoiceAndButton).
+    bool IsMainButtonEvent( const wxEvent& event ) const;
 
     // Pending value is expected to be passed in PerformValidation().
     virtual bool DoPropertyChanged( ibPGProperty* p,

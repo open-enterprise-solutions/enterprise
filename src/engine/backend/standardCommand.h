@@ -32,6 +32,17 @@ struct ibCommandItem {
 		const ibPictureDescription& pictureDescription, bool pictureAndText = false, bool createInForm = false, ibValue* srcData = nullptr)
 		: m_actionId(actionId), m_name(name), m_caption(caption), m_pictureDescription(pictureDescription),
 		  m_pictureAndText(pictureAndText), m_createInForm(createInForm), m_srcData(srcData) {}
+	// …with its key, before the flags: `emplace_back(eEditValue, ibT("Edit"), _("Edit"), g_picEditCLSID, ibT("F2"))`.
+	ibCommandItem(const ibActionID& actionId, const ibString& name, const ibString& caption,
+		const ibPictureDescription& pictureDescription, const ibString& shortcut, bool pictureAndText = false,
+		bool createInForm = false, ibValue* srcData = nullptr)
+		: ibCommandItem(actionId, name, caption, pictureDescription, pictureAndText, createInForm, srcData) { m_shortcut = shortcut; }
+	// …and the key written as a literal: without this one `ibT("F2")` goes to the flag of the first — a pointer converts
+	// to bool before it becomes a string.
+	ibCommandItem(const ibActionID& actionId, const ibString& name, const ibString& caption,
+		const ibPictureDescription& pictureDescription, const ibChar* shortcut, bool pictureAndText = false,
+		bool createInForm = false, ibValue* srcData = nullptr)
+		: ibCommandItem(actionId, name, caption, pictureDescription, ibString(shortcut), pictureAndText, createInForm, srcData) {}
 
 	// Fluent setters — chain right after AddAction: `actions.AddAction(…, eGenerate).SetModify(false)`.
 	ibCommandItem& SetModify(bool modifies)      { m_modifiesData   = modifies; return *this; }
@@ -126,11 +137,14 @@ protected:
 			if (iterator != m_vecAction.end()) m_vecAction.erase(iterator);
 		}
 
-		// Append every entry (separators included) of another collection onto this one. The reusable copy
-		// primitive both the base AppendActionCollection and the list-model GetStandardCommands overrides route
-		// through, instead of each re-implementing the same id-by-id copy loop.
+		// Append every entry (separators included) of another collection onto this one — with no key: a form takes its
+		// provider's set (ibValueForm::GetStandardCommands), and a data verb's key is run where its data is (a table's
+		// Insert, its context menu); on the form's bar it would be pressed from any field, Del in a text deleting a row.
 		void AppendFrom(const ibStandardCommandSet& data) {
-			m_vecAction.insert(m_vecAction.end(), data.m_vecAction.begin(), data.m_vecAction.end());
+			for (const ibCommandItem& act : data.m_vecAction) {
+				m_vecAction.push_back(act);
+				m_vecAction.back().m_shortcut.Clear();
+			}
 		}
 
 		// ---- id-keyed accessors ----------------------------------------------

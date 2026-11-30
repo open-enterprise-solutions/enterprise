@@ -42,7 +42,7 @@
 // row's picture, what the cell shows (firstCell). A row with a Group is that caption alone, across the whole line.
 
 import { ColumnView, Control, EventKind, defineControl, textWidth } from '../controls/control.js';
-import { CommandBar } from '../controls/commandBar.js';
+import { CommandBar, shortcutCommand } from '../controls/commandBar.js';
 import { InputMask } from '../controls/inputMask.js';
 import { TextEditor } from '../controls/textEditor.js';
 import { readPage } from './rows.js';
@@ -1682,33 +1682,6 @@ function mayEdit(cell, column) {
 }
 
 /**
- * The context menu's command whose key a press is — enabled, a group's too — as a menu writes a key ("Ctrl+Alt+F"); null
- * when none has it. A letter is matched by the key it stands on, so Alt does not turn it into another character.
- * @param {ProtocolNode[]} entries
- * @param {KeyboardEvent} event
- * @returns {number | null}
- */
-function shortcutCommand(entries, event) {
-	for (const entry of entries) {
-		const inner = shortcutCommand(entry.NodeChildren ?? [], event);
-		if (inner !== null)
-			return inner;
-		if (!entry.Shortcut || entry.Enabled === false)
-			continue;
-		const parts = String(entry.Shortcut).split('+');
-		const key = parts.pop() ?? '';
-		const wants = (/** @type {string} */ name) => parts.includes(name);
-		if (wants('Ctrl') !== event.ctrlKey || wants('Alt') !== event.altKey || wants('Shift') !== event.shiftKey
-			|| event.metaKey)
-			continue;
-		const pressed = /^[A-Z]$/.test(key) ? event.code === `Key${key}` : event.key === key;
-		if (pressed)
-			return entry.Id;
-	}
-	return null;
-}
-
-/**
  * The table column a press landed on — the cell or the part of a group's cell that says it.
  * @param {EventTarget | null} target
  */
@@ -1742,7 +1715,8 @@ function cellEditor(owner) {
 		// Under a mask it starts from the text the mask is typed over (the cell's EditText where it shows another) laid
 		// into it — an empty date as its skeleton — and only a text changed from that is committed.
 		const begun = part.mask.isEmpty() ? text : part.mask.apply(record[`t${part.id}`] ?? text);
-		const editor = new TextEditor({ multiline: part.multiline, password: part.password });
+		const editor = new TextEditor({ multiline: part.multiline, password: part.password,
+			picture: (id) => owner.context.picture(id) });
 		editor.setMask(part.mask);
 		const field = editor.field;
 		field.readonly = !part.typed;

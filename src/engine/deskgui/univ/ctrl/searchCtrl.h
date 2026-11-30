@@ -21,7 +21,7 @@
 // the field's own buttons (ibTextCtrl::ShowOpenButton, ShowClearButton), after the text. wx's generic one was a
 // frameless text beside buttons of its own, on a control of its own: a second field with buttons, which looked and
 // behaved like none. Not kept: the search menu (SetMenu) and the user bitmaps (SetSearchBitmap...) - the field's
-// buttons are labels.
+// buttons draw the core's pictures of them (ibTextCtrl::GetButtonBitmap).
 class DESKGUI_API ibSearchCtrl : public ibTextCtrl
 {
 public:

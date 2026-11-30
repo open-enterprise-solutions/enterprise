@@ -403,6 +403,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 				ibCommandEntry entry(cmdId++, caption, ibPictureDescription(cmd->GetClassType()),
 					ibRepresentation_PictureAndText, !(viewOnly && cmd->GetModifiesData()));
 				entry.command = ibCommandDescription(cmd->GetMetaID());
+				entry.shortcut = cmd->GetShortcut();
 				return entry;
 			};
 
@@ -471,13 +472,16 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 		// The seam is the FORM's to say, and it says it by construction: its set is its command provider's actions
 		// followed by its own (ibValueForm::GetStandardCommands). So the provider's count IS the seam — asked, not
 		// found by looking for a verb called Close.
+		// …and its set holds the window's keys alone (Update — F5): the data's it leaves to their view. A bar of no form
+		// (a table's) takes none — its keys are its context menu's (ibCommandEntry::shortcut). The form's own bar is the
+		// one whose owner is its form (GetOwnerForm).
+		ibValueForm* const ownerForm = m_owner->GetOwnerForm() == m_owner ? m_owner->GetOwnerForm() : nullptr;
 		size_t dataVerbs = 0;
-		if (!groupEntries.empty())
-			if (ibValueForm* ownerForm = dynamic_cast<ibValueForm*>(m_owner))
-				if (ibStandardCommandSource* provider = ownerForm->GetCommandProvider()) {
-					auto dataActions = provider->GetStandardCommands(m_owner->GetTypeForm());
-					dataVerbs = dataActions.GetCount();
-				}
+		if (!groupEntries.empty() && ownerForm != nullptr)
+			if (ibStandardCommandSource* provider = ownerForm->GetCommandProvider()) {
+				auto dataActions = provider->GetStandardCommands(m_owner->GetTypeForm());
+				dataVerbs = dataActions.GetCount();
+			}
 		auto placeGroups = [&]() {
 			if (groupEntries.empty())
 				return;
@@ -510,6 +514,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 				? ibRepresentation_PictureAndText
 				: (actions.IsCreatePictureAndText(id) ? ibRepresentation_PictureAndText : ibRepresentation_Picture);
 			const bool enabled = actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataByID(id));   // greyed if it changes data
+			const ibString shortcut = ownerForm != nullptr ? actions.GetShortcutByID(id) : ibString();
 			const ibString group = actions.GetGroupByID(id);
 			if (!group.IsEmpty()) {
 				auto found = actionGroups.find(group);
@@ -518,10 +523,14 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 					entry.kind = ibCommandEntryKind_Group;
 					found = actionGroups.emplace(group, m_commands.size() - 1).first;
 				}
-				m_commands[found->second].members.emplace_back(id, actions.GetCaptionByID(id), pic, rep, enabled).isDefault = actions.IsDefault(id);
+				ibCommandEntry& member = m_commands[found->second].members.emplace_back(id, actions.GetCaptionByID(id), pic, rep, enabled);
+				member.isDefault = actions.IsDefault(id);
+				member.shortcut = shortcut;
 				continue;
 			}
-			m_commands.emplace_back(id, actions.GetCaptionByID(id), pic, rep, enabled).isDefault = actions.IsDefault(id);
+			ibCommandEntry& entry = m_commands.emplace_back(id, actions.GetCaptionByID(id), pic, rep, enabled);
+			entry.isDefault = actions.IsDefault(id);
+			entry.shortcut = shortcut;
 		}
 	}
 	// A seam never reached (a set shorter than its own provider's — not a shape a form builds) still shows the groups.
@@ -720,6 +729,8 @@ void WriteEntry(ibDataNode& node, const ibCommandEntry& c, const ibMetaData* met
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, c.enabled);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Default, c.isDefault);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(c.kind));
+	if (!c.shortcut.IsEmpty())
+		node.SetValue(ibProtocol::ibForm::ibCommandBar::Shortcut, c.shortcut);
 	for (const ibCommandEntry& member : c.members)
 		if (IsDrawnBy(member, host))
 			WriteEntry(node.AddChild(0, 0), member, metaData, true, host);
@@ -831,7 +842,8 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 	// set.
 	const ibCommandDescription bindDesc = GetBindingDesc();
 	ibString cmdCaption; ibPictureDescription cmdPicture; bool cmdModifies = true; bool cmdPicAndText = true;
-	if (!bindDesc.IsOk() || !ResolveCommand(bindDesc, cmdCaption, cmdPicture, &cmdModifies, nullptr, &cmdPicAndText)) {
+	ibString cmdShortcut;
+	if (!bindDesc.IsOk() || !ResolveCommand(bindDesc, cmdCaption, cmdPicture, &cmdModifies, nullptr, &cmdPicAndText, &cmdShortcut)) {
 		// Bound to nothing (actionEvent is retired — the command is the sole binding), or to a command since gone: nothing
 		// to run (IsUnbound). Greyed under its own caption or else its name, with its own picture if it has one — the
 		// studio draws it so, to be bound again; where the form runs it is not drawn (ibValueCommandBar::Update).
@@ -854,6 +866,7 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 	entry.enabled = IsEnabled() && !(cmdModifies && form != nullptr && form->IsViewOnly());
 	entry.isDefault = IsDefault();
 	entry.command = bindDesc;
+	entry.shortcut = cmdShortcut;   // the command's: the item has none of its own
 	return true;
 }
 

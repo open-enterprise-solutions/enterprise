@@ -83,7 +83,7 @@ bool ibChoice::Create(wxWindow *parent, wxWindowID id,
 
 wxSize ibChoice::DoGetBestClientSize() const
 {
-    // the combo's: the field, the margin, the button (the square of the field's height)
+    // the combo's: its field's
     const wxSize best = ibComboBox::DoGetBestClientSize();
 
     const ibTextCtrl* const text = GetTextCtrl();
@@ -97,8 +97,8 @@ wxSize ibChoice::DoGetBestClientSize() const
     if ( widest == 0 )
         widest = FromDIP(80);
 
-    // the combo's own, its field as wide as the widest item
-    return wxSize(best.x - text->GetBestSize().x + text->GetSizeFromTextSize(widest).x, best.y);
+    // the field as wide as the widest item - its frame, its strip and its ▾ round it (GetSizeFromTextSize)
+    return wxSize(text->GetSizeFromTextSize(widest).x, best.y);
 }
 
 void ibChoice::OnComboBox(wxCommandEvent& event)

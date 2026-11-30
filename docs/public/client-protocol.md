@@ -590,6 +590,8 @@ asks for them by these.
 | Save as | 607107136740286132 | Paste | 620234044208301452 |
 | Print | 645234176492903564 | Delete | 600229403872771988 |
 | Quit | 633285250358207106 | Find | 623288159307697294 |
+| A field's Select (SelectButton) | 617745967297002885 | A field's Open (OpenButton) | 633805067821305535 |
+| A field's Clear (ClearButton) | 630791783177183604 | | |
 
 **A key from the server is a default.** The keys a person presses are theirs, kept by the client in their own
 directory and put over the defaults; the server keeps none. A key is written `Ctrl`/`Alt`/`Shift` + key; the client

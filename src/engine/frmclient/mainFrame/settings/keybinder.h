@@ -51,6 +51,7 @@ public:
 		std::vector<Key> defaultKeys;
 	};
 
+	// The bar's commands go; what the profile holds for commands not on it stays (Load).
 	void ClearCommands() { m_commands.clear(); }
 
 	// A command already known by its id is not added twice.
@@ -76,13 +77,18 @@ public:
 
 	// The commands whose keys differ from their defaults, written as an element
 	// named by the tag; Load puts them back over the defaults (a command named
-	// with no key has had its keys removed).
+	// with no key has had its keys removed). A command the profile names that
+	// the bar has not now - a view's, its tab not the active one - keeps the keys
+	// it had there: Load holds them as read, and Save writes them back.
 	void Save(ibXmlWriter& writer, const wxString& tag) const;
 	void Load(const ibXmlNode* root);
 
 	// The key as a person reads and the options file keeps it ("Ctrl+Shift+F5"), and back.
 	static wxString GetKeyBindingAsText(const Key& key);
 	static Key GetTextAsKeyBinding(const wxString& text);
+	// …and the key a press is, with its modifiers — none (code 0) for a modifier on its own, half a key: a field that
+	// takes a key by a press waits for the rest (the options' page, the inspector's key cell).
+	static Key GetEventAsKeyBinding(const wxKeyEvent& event);
 
 private:
 
@@ -92,6 +98,7 @@ private:
 	void UpdateMenu(wxMenu* menu);
 
 	std::vector<Command> m_commands;
+	std::vector<Command> m_absent;   // the profile's commands not on the bar, as Load read them (Save)
 };
 
 #endif

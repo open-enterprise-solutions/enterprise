@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "protocol/protocol.h"
+#include "frmclient/mainFrame/settings/keybinder.h"   // ibKeyBinder::GetTextAsKeyBinding — an entry's Shortcut, as a key
 #include "frmclient/win/picture.h"
 #include "deskgui/univ/aui/auibar.h"
 #include "deskgui/univ/menu.h"
@@ -43,6 +44,7 @@ ibString ShapeOf(const ibProtocolNode& commandBar)
 			<< static_cast<unsigned long long>(PictureHash(entry))
 			<< wxT('|') << entry.GetInt(ibProtocol::ibForm::ibCommandBar::Kind) << wxT('|')
 			<< entry.GetBool(ibProtocol::ibForm::ibCommandBar::Default, false) << wxT('|')
+			<< entry.GetString(ibProtocol::ibForm::ibCommandBar::Shortcut) << wxT('|')
 			<< static_cast<unsigned long long>(entry.Children().size()) << wxT(';');
 	}
 	// …and whether it ends with a search field — the field's text is set, not built.
@@ -126,9 +128,14 @@ void ibViewCommandBar::Update(const ibProtocolNode& commandBar)
 		// caption alone.
 		const int toolId = kFirstToolId + static_cast<int>(idx);
 		const wxString caption = entry.GetString(ibProtocol::ibForm::ibCommandBar::Caption);
+		// …its key after its hint, where it has one (PressShortcut)
+		wxString tooltip = entry.GetString(ibProtocol::ibForm::ibCommandBar::Tooltip, caption);
+		const wxString shortcut = entry.GetString(ibProtocol::ibForm::ibCommandBar::Shortcut);
+		if (!shortcut.empty())
+			tooltip << wxT(" (") << shortcut << wxT(')');
 		ibAuiToolBarItem* const tool = m_bar->AddTool(toolId, caption,
 			ibProtocolPicture(entry, ibProtocol::ibForm::ibCommandBar::Picture), wxNullBitmap, wxITEM_NORMAL,
-			entry.GetString(ibProtocol::ibForm::ibCommandBar::Tooltip, caption), wxEmptyString, nullptr);
+			tooltip, wxEmptyString, nullptr);
 		// the bar's default command stands out - a form's «… and close», or the item the author marked
 		tool->SetDefault(entry.GetBool(ibProtocol::ibForm::ibCommandBar::Default, false));
 		if (entry.GetInt(ibProtocol::ibForm::ibCommandBar::Kind) == static_cast<int>(ibProtocol::ibForm::ibCommandBar::ibKind::Group))
@@ -156,6 +163,25 @@ void ibViewCommandBar::Update(const ibProtocolNode& commandBar)
 		if (wxWindow* const parent = m_bar->GetParent())
 			parent->Layout();
 	}
+}
+
+bool ibViewCommandBar::PressShortcut(const wxString& shortcut)
+{
+	long long id = 0;
+	if (!FindShortcut(m_entries.Children(), shortcut, id))
+		return false;
+
+	// The focus onto the bar first, as a press of its tool puts it (OnTool): the field being typed into commits before
+	// the command runs — and back where it was: a key is pressed where the person is, not on the bar.
+	wxWindow* const focus = wxWindow::FindFocus();
+	m_bar->SetFocus();
+	if (focus != nullptr && focus != m_bar)
+		focus->SetFocus();
+
+	ibProtocolNode args;
+	args.SetValue(ibProtocol::ibEvent::Id, id);
+	m_sendEvent(ibProtocol::ibEvent::ibKind::Command, args);
+	return true;
 }
 
 void ibViewCommandBar::UpdateSearch(const wxString& text)
@@ -232,6 +258,24 @@ void ibViewCommandBar::AppendEntries(wxMenu& menu, const std::vector<ibProtocolN
 		if (picture.IsOk())
 			item->SetBitmap(picture);
 	}
+}
+
+bool ibViewCommandBar::FindShortcut(const std::vector<ibProtocolNode>& entries, const wxString& shortcut, long long& id)
+{
+	// …as keys, not as text: "ctrl+n" is "Ctrl+N"
+	const ibKeyBinder::Key key = ibKeyBinder::GetTextAsKeyBinding(shortcut);
+	if (key.code == 0)
+		return false;
+	for (const ibProtocolNode& entry : entries) {
+		if (FindShortcut(entry.Children(), shortcut, id))
+			return true;
+		if (!entry.GetBool(ibProtocol::ibForm::ibCommandBar::Enabled, true)
+			|| !(ibKeyBinder::GetTextAsKeyBinding(entry.GetString(ibProtocol::ibForm::ibCommandBar::Shortcut)) == key))
+			continue;
+		id = entry.GetInt(ibProtocol::ibForm::ibCommandBar::Id);
+		return true;
+	}
+	return false;
 }
 
 //*******************************************************************

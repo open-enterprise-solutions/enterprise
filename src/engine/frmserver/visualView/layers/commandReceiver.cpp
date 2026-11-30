@@ -132,7 +132,7 @@ bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& d
 // The READ twin — start the SAME walk, then read the resolved leaf's own default look (caption + picture + modifies
 // flag). outModifiesData is optional.
 bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& desc, ibString& outCaption, ibPictureDescription& outPicture,
-	bool* outModifiesData, bool* outPictureAndText) const
+	bool* outModifiesData, bool* outPictureAndText, ibString* outShortcut) const
 {
 	ibValueForm* const gate = GetCommandGateForm();
 	if (gate == nullptr || !desc.IsOk())
@@ -155,6 +155,8 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 		outPicture = fc->IsEmptyPicture() ? ibPictureDescription() : fc->GetPictureDesc();
 		if (outModifiesData != nullptr)
 			*outModifiesData = true;
+		if (outShortcut != nullptr)
+			*outShortcut = fc->GetShortcut();
 		return true;
 	}
 	// (2) command metaobject — rendered text = SYNONYM (name when empty); no picture -> text-only.
@@ -164,6 +166,8 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 		outPicture = cmd->IsEmptyPicture() ? ibPictureDescription() : cmd->GetPictureDesc();
 		if (outModifiesData != nullptr)
 			*outModifiesData = cmd->GetModifiesData();
+		if (outShortcut != nullptr)
+			*outShortcut = cmd->GetShortcut();
 		return true;
 	}
 	// (3) object item (a business object, NOT a command) — its SYNONYM (+ a "Create" tag), icon BY METATYPE (GetIcon).
@@ -186,6 +190,10 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 		// A standard action's OWN default display — Close / Update are picture-only, Add / Post picture+text.
 		if (outPictureAndText != nullptr)
 			*outPictureAndText = actions.IsCreatePictureAndText((ibActionID)desc.GetLeaf());
+		// …and its key, where the action is the WINDOW's: the form's set holds those alone (ibValueForm::
+		// GetStandardCommands); another frame's — a table's verb — keeps its key to its view.
+		if (outShortcut != nullptr && frame == gate)
+			*outShortcut = actions.GetShortcutByID((ibActionID)desc.GetLeaf());
 		return true;
 	}
 	return false;
@@ -219,13 +227,14 @@ bool ibFrontendCommandReceiver::ResolveSubCommands(const ibCommandDescription& d
 // THE one command resolve — see the header. EVERY projection (button Update / bar BuildCommands / the inspector
 // cell via WalkCommand) routes through here, so existence + look are decided in ONE place, not guessed per-surface.
 bool ibFrontendCommandReceiver::ResolveCommand(const ibCommandDescription& desc, ibString& outCaption,
-	ibPictureDescription& outPicture, bool* outModifies, ibString* outPath, bool* outPictureAndText) const
+	ibPictureDescription& outPicture, bool* outModifies, ibString* outPath, bool* outPictureAndText, ibString* outShortcut) const
 {
-	// (1) The walk on THIS door — the authoritative caption / picture / modifies / default display for a FORM or GLOBAL
-	// command. picAndText defaults true (a command shows its text); a standard action overrides (Close = picture only).
+	// (1) The walk on THIS door — the authoritative caption / picture / modifies / default display / key for a FORM or
+	// GLOBAL command. picAndText defaults true (a command shows its text); a standard action overrides (Close = picture
+	// only).
 	bool modifies = false;
 	bool picAndText = true;
-	const bool walked = ResolveValueByPath(desc, outCaption, outPicture, &modifies, &picAndText);
+	const bool walked = ResolveValueByPath(desc, outCaption, outPicture, &modifies, &picAndText, outShortcut);
 	bool exists = walked && !outCaption.IsEmpty();
 	// The gather below is a FULL recursive application walk. Skip it on the hot path — the button's Update, the bar's
 	// BuildCommands, the inspector cell's OnSetValue all pass outPath == nullptr, and when the walk already resolved a

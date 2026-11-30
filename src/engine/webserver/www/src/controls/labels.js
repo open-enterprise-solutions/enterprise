@@ -1,82 +1,136 @@
-// THE LABEL COLUMNS — the thin client's two passes (frmclient/visualView/visualHostClient.cpp, CalculateLabels and
-// ApplyLabels), over the controls drawn. The widest label of a vertical run is found, then given to each label of the
-// run, so the fields after them start at one x. A horizontal box is a row, not a run: it stops the column, and after
-// a label in a row the next run starts from nothing. A notebook's page lays out what is in it on its own, and its
-// labels are a column of their own.
+// THE LABEL COLUMNS — ONE GRID OVER THE WHOLE FORM, through every group, frame and page: the thin client's pass
+// (frmclient/visualView/labelGrid.cpp, ibLabelGrid, AlignLabels), over the controls drawn. A row lays what it holds
+// out in the grid's columns one after another; a column — a vertical box, a group's frame, a notebook's page — puts what
+// it holds in the column it stands in and takes as many as its longest row; a grid puts its cells in its columns. So the
+// left column of a document's header stands under the form's fields, the fields second in its rows under the form's
+// second, and its right column after both.
+// A column is aligned laid out, left to right: the labels of a column end at one x — where the furthest of them ends,
+// whatever frames they stand in — so the fields after them start at one x; and the fields of it with something after
+// them in their row take its widest frame (the floor a width given to the field raises, --oes-min-width), so the next
+// column starts at one x too. Read again before each: where a column stands is where the one before it ends.
+// Before (2026-11-30, morning): a page and a group's frame started a column of their own, and a thing after the first in
+// a row did — a group's fields stood off the form's by the frame's inset, the fields second in their rows at any x.
 //
-// A control says whether it takes part and how wide its label is (Control.calculateLabelSize), and takes the column's
-// width (applyLabelSize). The width is the font's, not the layout's — the desktop measures a label's text the same way
-// (GetTextExtent) — so a page behind a tab not on show is measured all the same, and the pass can run again on every
-// frame and come to the same widths.
+// A control says whether it takes part and how wide its label's text is (Control.calculateLabelSize), and takes the
+// width its label is drawn at (applyLabelSize). Where it stands is read off the page, so the pass runs again whenever
+// that can move: the form drawn, its content resized — a tab shown, its components come — and a page of a notebook shown
+// (form.js, pages.js). A control not drawn (a page behind its tab) stands where what holds it does, until it is shown.
 //
 // Not by CSS grid: it was tried in the old web client and given up — a grid loses what the sizers' items say (their
 // proportion, stretch, border), all of which are flex (docs/private/web/label-alignment.md).
 
 import { Control } from './control.js';
+import { effectiveColsCount } from './layout.js';
+
+/** @typedef {{control: Control, followed: boolean}} LabelCell a label in a column of the grid, and whether a field
+ * after it in its row starts where its frame ends */
+/** @typedef {LabelCell[]} LabelColumn */
 
 /**
- * The columns of a form, from its own box.
+ * The columns of a form, from its own box, aligned.
  * @param {Control} form
  */
 export function alignLabels(form) {
-	alignPage(form);
-}
+	/** @type {LabelColumn[]} */
+	const columns = [];
+	placeLabels(form, 0, columns);
 
-/**
- * A page — the form, or a notebook's page: a column of its own, measured in its box from nothing.
- * @param {Control} page
- */
-function alignPage(page) {
-	const width = { value: 0 };
-	const vertical = !isRow(page);
-	if (vertical) {
-		for (const child of controlsIn(page))
-			calculateLabels(child, false, width);
+	// Each as it asks first, its own label and frame: so the first column stands where it stands.
+	for (const column of columns) {
+		for (const cell of column ?? []) {
+			cell.control.applyLabelSize(0);
+			cell.control.lookTarget.style.removeProperty('--oes-min-width');
+		}
 	}
-	for (const child of controlsIn(page))
-		applyLabels(child, !vertical, width);
-}
 
-/**
- * The widest label of the run.
- * @param {Control} control
- * @param {boolean} inRow whether the box it stands in is a row
- * @param {{value: number}} width
- */
-function calculateLabels(control, inRow, width) {
-	const own = control.calculateLabelSize();
-	if (own !== null && own > width.value)
-		width.value = own;
-	if (inRow || isPage(control))
-		return;
-	const row = isBox(control) ? isRow(control) : inRow;
-	for (const child of controlsIn(control))
-		calculateLabels(child, row, width);
-}
-
-/**
- * The run's width given to each label of it.
- * @param {Control} control
- * @param {boolean} inRow
- * @param {{value: number}} width
- */
-function applyLabels(control, inRow, width) {
-	if (isPage(control)) {
-		alignPage(control);
-		return;
+	for (const column of columns) {
+		if (column === undefined || column.length === 0)
+			continue;
+		const lefts = column.map((cell) => leftOf(cell.control));
+		let end = 0;
+		let frame = 0;
+		column.forEach((cell, idx) => {
+			end = Math.max(end, lefts[idx] + (cell.control.calculateLabelSize() ?? 0));
+			if (cell.followed)
+				frame = Math.max(frame, cell.control.lookTarget.getBoundingClientRect().width);
+		});
+		column.forEach((cell, idx) => {
+			cell.control.applyLabelSize(end - lefts[idx]);
+			if (!cell.followed)
+				return;
+			// …no wider than its author's most: a least above the most is the one drawn
+			const most = parseFloat(getComputedStyle(cell.control.lookTarget).maxWidth);
+			const floor = Number.isNaN(most) ? frame : Math.min(frame, most);
+			cell.control.lookTarget.style.setProperty('--oes-min-width', `max(6rem, ${floor}px)`);
+		});
 	}
-	// What is in it sees a copy of the width: what it changes stays with it.
-	const subtree = { value: width.value };
-	const row = isBox(control) ? isRow(control) : inRow;
-	for (const child of controlsIn(control))
-		applyLabels(child, row, subtree);
+}
 
+/**
+ * Puts the labels of a control's tree in the grid's columns, from the one it stands in.
+ * @param {Control} control
+ * @param {number} column the column it stands in
+ * @param {LabelColumn[]} columns every column of the form
+ * @returns {number} how many columns it takes
+ */
+function placeLabels(control, column, columns) {
+	// Hidden — a field, a group — it takes no place.
+	if (control.hidden)
+		return 0;
+
+	let taken = 0;
 	if (control.calculateLabelSize() !== null) {
-		control.applyLabelSize(width.value);
-		// After a label in a row the column is broken: the next run starts from nothing.
-		if (inRow)
-			width.value = 0;
+		(columns[column] ??= []).push({ control, followed: false });
+		taken = 1;
 	}
+
+	const children = controlsIn(control);
+	if (control.getAttribute('view') === 'grid') {
+		// …its cells in its columns, as the page draws them: a hidden one takes no cell
+		const cols = effectiveColsCount(control.node, children.length);
+		children.filter((child) => !child.hidden).forEach((child, idx) => {
+			const cell = column + idx % cols;
+			// …a cell with no label takes no column, as a row's item with none takes none
+			const width = placeLabels(child, cell, columns);
+			if (width !== 0)
+				taken = Math.max(taken, cell - column + width);
+		});
+		return taken;
+	}
+
+	if (!isRow(control)) {
+		for (const child of children)
+			taken = Math.max(taken, placeLabels(child, column, columns));
+		return taken;
+	}
+
+	// A row: a field is followed by the next that takes a column — unless the row stretches it, giving it its width.
+	let next = column;
+	/** @type {LabelCell | null} the field before */
+	let before = null;
+	for (const child of children) {
+		const at = columns[next]?.length ?? 0;
+		const width = placeLabels(child, next, columns);
+		if (width === 0)
+			continue;
+		if (before !== null)
+			before.followed = true;
+		before = child.calculateLabelSize() !== null && (child.node.Proportion ?? 0) === 0 ? columns[next][at] : null;
+		next += width;
+	}
+	return Math.max(taken, next - column);
+}
+
+/**
+ * Where its left edge stands on the page; one not drawn (a page behind its tab) stands where what holds it does.
+ * @param {Element} element
+ */
+function leftOf(element) {
+	for (let at = /** @type {Element | null} */ (element); at !== null; at = at.parentElement) {
+		if (at.getClientRects().length > 0)
+			return at.getBoundingClientRect().left;
+	}
+	return 0;
 }
 
 /**
@@ -95,17 +149,7 @@ function controlsIn(element) {
 	return found;
 }
 
-/** A box lays out what is in it as a row or a column: the form, a sizer, a page. @param {Element} element */
-function isBox(element) {
-	return element.hasAttribute('orient');
-}
-
-/** @param {Element} element */
+/** A box laid out as a row; the form, a sizer, a group and a page say how they lay out (orient). @param {Element} element */
 function isRow(element) {
 	return element.getAttribute('orient') === 'horizontal';
-}
-
-/** A notebook's page: a window with a box of its own. @param {Element} element */
-function isPage(element) {
-	return element.localName === 'oes-page';
 }

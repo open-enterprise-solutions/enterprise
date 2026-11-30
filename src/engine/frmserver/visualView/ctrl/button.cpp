@@ -47,11 +47,13 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	bool cmdModifies = false;   // only meaningful when a command is bound (used for the view-only greying below)
 	bool cmdResolved = false;   // the bound command still resolves through the door — a button with no LIVE command hides
 	bool cmdPicAndText = true;  // the bound command's DEFAULT display (a standard action like Close is picture-only)
+	ibString cmdShortcut;       // …and its key: the button has none of its own
 	if (cmdDesc.IsOk() && ownerForm != nullptr) {
 		ibString cmdCaption; ibPictureDescription cmdPicture;
 		// THE one resolve (ResolveCommand on the door): walk + reliable gather fallback -> existence + caption + picture
-		// + modifies + default display, decided in ONE place so the button, the command bar and the inspector cell can't drift.
-		cmdResolved = ResolveCommand(cmdDesc, cmdCaption, cmdPicture, &cmdModifies, nullptr, &cmdPicAndText);
+		// + modifies + default display + key, decided in ONE place so the button, the command bar and the inspector cell
+		// can't drift.
+		cmdResolved = ResolveCommand(cmdDesc, cmdCaption, cmdPicture, &cmdModifies, nullptr, &cmdPicAndText, &cmdShortcut);
 		// The button's OWN Title / Picture win only when actually SET — test the PROPERTY (IsEmptyProperty), not the
 		// resolved value: an unset backend-picture still yields an IsOk() bitmap, which used to mask the command icon.
 		if (m_propertyTitle->IsEmptyProperty())   title = cmdCaption;
@@ -73,6 +75,9 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	// A tile's note goes with it; no other picture location shows one, so no other carries it.
 	if (m_propertyPictureLocation->GetValueAsEnum() == ibPictureLocation::ibPictureLocation_Tile)
 		state.SetValue(ibProtocol::ibForm::ibState::Note, m_propertyNote->GetValueAsTranslateString());
+	// The command's key — pressed anywhere in the form, the button is pressed.
+	if (!cmdShortcut.IsEmpty())
+		state.SetValue(ibProtocol::ibForm::ibButton::Shortcut, cmdShortcut);
 
 	// A button carries ONLY a command — with none bound, OR the bound command DELETED (its path no longer resolves
 	// through the door), it has nothing to do, so it is NOT shown. The orphaned control still lives in the object

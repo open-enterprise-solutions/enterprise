@@ -3353,6 +3353,16 @@ bool ibPropertyGrid::DoEditorValidate()
 
 // -----------------------------------------------------------------------
 
+bool ibPropertyGrid::IsMainButtonEvent( const wxEvent& event ) const
+{
+    // SEAM vs wx: the "..." of the editor's field (ibTextCtrl::ShowSelectButton) is the main button as the one beside
+    // it was - the choice's (ibPGChoiceAndButtonEditor)
+    return ((event.GetEventType() == wxEVT_BUTTON) && (m_wndSecId == event.GetId()))
+        || event.GetEventType() == wxEVT_CONTROL_BUTTON_SELECT;
+}
+
+// -----------------------------------------------------------------------
+
 bool ibPropertyGrid::HandleCustomEditorEvent( wxEvent &event )
 {
     //
@@ -5121,7 +5131,7 @@ bool ibPropertyGrid::OnMouseCommon( wxMouseEvent& event, int* px, int* py )
     if ( event.GetEventType() != wxEVT_MOTION )
         if ( wxDynamicCast(wnd, ibComboBox) )
         {
-            ((ibComboBox*)wnd)->HidePopup();
+            ((ibComboBox*)wnd)->GetTextCtrl()->HidePopup();
         }
 
     wxRect r;

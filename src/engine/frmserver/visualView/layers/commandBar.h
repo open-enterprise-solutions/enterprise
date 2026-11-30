@@ -69,6 +69,10 @@ struct ibCommandEntry {
 	std::vector<ibCommandEntry> members;
 	// The hint on the tool. Empty: the caption.
 	ibString                tooltip;
+	// Its key, as a menu writes it — pressed anywhere in the form, the entry is pressed: a command of the author's (its
+	// own Shortcut) or the window's own (Update — F5). None for a data verb: its key is its view's (a table's context
+	// menu), pressed where the data is, or Delete in a field of a list would delete the row.
+	ibString                shortcut;
 	ibCommandEntry() : id(ibNOT_FOUND), representation(ibRepresentation_Auto), enabled(true), isDefault(false),
 		item(nullptr), kind(ibCommandEntryKind_Command), filterLine(0) {}
 	ibCommandEntry(const ibActionID& i, const ibString& c, const ibPictureDescription& p, ibRepresentation r, bool en = true, const ibValueLayerObject* it = nullptr)

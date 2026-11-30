@@ -706,6 +706,7 @@ oes_discover_tests(oes_protocol_test)
 # ---------------------------------------------------------------------------
 add_executable(oes_client_test
     test_communicator.cpp
+    test_keyBinder.cpp
 )
 
 target_link_libraries(oes_client_test

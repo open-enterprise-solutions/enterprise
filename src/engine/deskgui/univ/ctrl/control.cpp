@@ -230,6 +230,41 @@ int ibControl::GetTitleWidth() const
     return (m_titleWidth != wxDefaultCoord ? m_titleWidth : GetTitleExtent().x) + TitleGap(*this);
 }
 
+// A SIZE GIVEN IS THE FRAME'S - what a form's author sets is the field, not its title: the column the form's alignment
+// gives the title (SetTitleWidth) stands beside it and is added on. Taken as the whole window's, the width went to the
+// title first and the field kept what was left - its least text area (ibTextCtrl::GetMinSize) whenever the column was
+// wide (2026-11-30, Max: "the title cannot count its width"). At least the frame the form's alignment gives it
+// (SetFrameWidth), so the column after it starts at one x - no wider than its author's most: the least went over it,
+// and a sizer given a least above the most draws the least
+wxSize ibControl::GetMinSize() const
+{
+    wxSize size = ibWindow::GetMinSize();
+    if ( m_frameWidth != wxDefaultCoord )
+    {
+        const int most = ibWindow::GetMaxSize().x;
+        size.x = wxMax(size.x, most != wxDefaultCoord ? wxMin(m_frameWidth, most) : m_frameWidth);
+    }
+    if ( size.x != wxDefaultCoord )
+        size.x += GetTitleWidth();
+    return size;
+}
+
+wxSize ibControl::GetMaxSize() const
+{
+    wxSize size = ibWindow::GetMaxSize();
+    if ( size.x != wxDefaultCoord )
+        size.x += GetTitleWidth();
+    return size;
+}
+
+void ibControl::SetFrameWidth(int width)
+{
+    if ( m_frameWidth == width )
+        return;
+    m_frameWidth = width;
+    InvalidateBestSize();
+}
+
 wxRect ibControl::GetBorderRect() const
 {
     wxRect rect = ibWindow::GetBorderRect();

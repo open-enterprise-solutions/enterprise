@@ -17,12 +17,9 @@
 
 #include "wx/window.h"
 
-#include "deskgui/univ/window.h"   // ibWindow — the buttons' strip (ibPGMultiButton)
 #include "deskgui/univ/propgrid/propgriddefs.h"
 
-#include <vector>
-
-class WXDLLIMPEXP_FWD_CORE wxBitmapBundle;
+class ibComboBox;
 class DESKGUI_API ibPGCell;
 class DESKGUI_API ibPGProperty;
 class DESKGUI_API ibPropertyGrid;
@@ -287,8 +284,8 @@ public:
 
     virtual bool CanContainCustomImage() const override;
 
-    // CreateControls calls this with CB_READONLY in extraStyle
-    wxWindow* CreateControlsBase( ibPropertyGrid* propgrid,
+    // CreateControls calls this with CB_READONLY in extraStyle; the combo made - none for a read-only property
+    ibComboBox* CreateControlsBase( ibPropertyGrid* propgrid,
                                   ibPGProperty* property,
                                   const wxPoint& pos,
                                   const wxSize& sz,
@@ -474,50 +471,6 @@ public:
 
 private:
     ibVariant           m_value;
-};
-
-// -----------------------------------------------------------------------
-
-
-// This class can be used to have multiple buttons in a property editor.
-// You will need to create a new property editor class, override
-// CreateControls, and have it return ibPGMultiButton instance in
-// ibPGWindowList::SetSecondary().
-class DESKGUI_API ibPGMultiButton : public ibWindow
-{
-public:
-    ibPGMultiButton( ibPropertyGrid* pg, const wxSize& sz );
-    virtual ~ibPGMultiButton() = default;
-
-    wxWindow* GetButton( unsigned int i ) { return m_buttons[i]; }
-    const wxWindow* GetButton( unsigned int i ) const
-        { return m_buttons[i]; }
-
-    // Utility function to be used in event handlers.
-    int GetButtonId( unsigned int i ) const { return GetButton(i)->GetId(); }
-
-    // Returns number of buttons.
-    unsigned int GetCount() const { return (unsigned int) m_buttons.size(); }
-
-    void Add( const wxString& label, int id = wxID_ANY );
-#if wxUSE_BMPBUTTON
-    void Add( const wxBitmapBundle& bitmap, int id = wxID_ANY );
-#endif
-
-    wxSize GetPrimarySize() const
-    {
-        return wxSize(m_fullEditorSize.x - m_buttonsWidth, m_fullEditorSize.y);
-    }
-
-    void Finalize( ibPropertyGrid* propGrid, const wxPoint& pos );
-
-protected:
-
-    void DoAddButton( wxWindow* button, const wxSize& sz );
-
-    std::vector<wxWindow*> m_buttons;
-    wxSize          m_fullEditorSize;
-    int             m_buttonsWidth;
 };
 
 // -----------------------------------------------------------------------

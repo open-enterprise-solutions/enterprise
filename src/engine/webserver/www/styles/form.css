@@ -274,7 +274,9 @@ oes-field wa-input,
 oes-field wa-textarea {
 	flex: 1 1 auto;
 	width: var(--oes-field-width);
-	min-width: 6rem;
+	/* the floor a width given to the field raises (control.js, applyCommon) */
+	--oes-min-width: 6rem;
+	min-width: var(--oes-min-width);
 }
 
 oes-field .side-button,
@@ -294,6 +296,16 @@ oes-table .side-button {
 oes-field .side-button:hover,
 oes-table .side-button:hover {
 	color: var(--oes-accent);
+	background: color-mix(in srgb, var(--oes-muted) 15%, transparent);
+}
+
+/* Its picture as large as the line is tall, as the desktop's (ibTextCtrl::GetButtonBitmap): it grows with the font. */
+oes-field .side-button img,
+oes-table .side-button img {
+	display: block;
+	width: 1em;
+	height: 1em;
+	margin: auto;
 }
 
 @media (pointer: coarse) {

@@ -52,11 +52,8 @@ class Layout extends Control {
 			// them all gives the wide one its width rather than drawing it over its neighbour, and scrolls. The rows
 			// likewise. No Cols, and Rows given: as many columns as the items need in that many rows; Rows given, that
 			// many rows, an empty one keeping its place - as the desktop's grid counts them.
-			const cols = node.Cols ?? 0;
 			const rows = node.Rows ?? 0;
-			const count = (node.NodeChildren ?? []).length;
-			const columns = cols > 0 ? cols : rows > 0 ? Math.ceil(count / rows) : 1;
-			this.style.gridTemplateColumns = `repeat(${Math.max(1, columns)}, 1fr)`;
+			this.style.gridTemplateColumns = `repeat(${effectiveColsCount(node, (node.NodeChildren ?? []).length)}, 1fr)`;
 			this.style.gridTemplateRows = rows > 0 ? `repeat(${rows}, 1fr)` : '';
 		}
 		else
@@ -66,6 +63,18 @@ class Layout extends Control {
 			this.legend.textContent = this.state(node).Title ?? node.Title ?? '';
 		return true;
 	}
+}
+
+/**
+ * A grid's columns (wxGridSizer::GetEffectiveColsCount): its Cols; none, and Rows given — as many as its items need in
+ * that many rows; neither — one. Its label columns are counted by them (labels.js).
+ * @param {ProtocolNode} node
+ * @param {number} count the items it holds
+ */
+export function effectiveColsCount(node, count) {
+	const cols = node.Cols ?? 0;
+	const rows = node.Rows ?? 0;
+	return Math.max(1, cols > 0 ? cols : rows > 0 ? Math.ceil(count / rows) : 1);
 }
 
 defineControl('Layout', Layout);

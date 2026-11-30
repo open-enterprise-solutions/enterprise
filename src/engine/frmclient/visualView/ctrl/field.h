@@ -2,6 +2,7 @@
 #define _FRMCLIENT_VIEW_FIELD_H__
 
 #include "frmclient/visualView/ctrl/window.h"
+#include "frmclient/visualView/labelGrid.h"   // ibLabelGrid::ibTitle — a view's title, lined up by the form
 
 class ibControl;
 class ibTextCtrl;
@@ -17,7 +18,7 @@ class ibValueField;
 // the field's place. What every view shares is the field's: the caption in the widget's title column, the look, the
 // value read from the State. A view is this client's own widget for a meaning (ibProtocol::ibForm::ibProperty::
 // ibFieldView), never one the server names.
-class ibFieldViewProvider {
+class ibFieldViewProvider : public ibLabelGrid::ibTitle {
 public:
 
 	virtual ~ibFieldViewProvider() = default;
@@ -31,6 +32,12 @@ public:
 	// The field's caption, where the view shows it: in its widget's title column — a Label bound to nothing shows it as
 	// its text.
 	virtual void ShowCaption(const ibProtocolNode& state);
+	// …lined up by the form's label grid: the widget's
+	virtual wxWindow* GetWindow() const override;
+	virtual wxSize GetTitleExtent() const override;
+	virtual int GetTitleWidth() const override;
+	virtual void SetTitleWidth(int width) override;
+	virtual void SetFrameWidth(int width) override;
 
 	// What is typed and not committed yet, kept over a frame drawn anew — an Input's alone.
 	virtual bool SaveEdit(ibViewEdit& /*edit*/) const { return false; }
@@ -63,6 +70,8 @@ public:
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxWindow* GetWindow() const override;
+	// its caption, where its view shows it on the left of its widget
+	virtual size_t CollectLabelGrid(ibLabelGrid& grid, size_t column) const override;
 	// a field's, whatever its view: the platform style's field background — none chosen, left to the theme
 	virtual wxColour GetPlatformBackground() const override;
 

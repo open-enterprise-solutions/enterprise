@@ -3,6 +3,7 @@
 // picked goes back as event Page {Page}. A page shows its Title and Picture on its tab; a hidden one is out of it.
 
 import { Control, EventKind, defineControl, dispose, reconcile } from './control.js';
+import { alignLabels } from './labels.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
@@ -21,6 +22,12 @@ class Pages extends Control {
 		this.group.addEventListener('wa-tab-show', (/** @type {any} */ event) => {
 			if (!this.quiet)
 				this.send(EventKind.Page, { Page: Number(event.detail.name) });
+			// …its labels where they now stand: behind its tab it had no place on the page (labels.js), shown it does
+			requestAnimationFrame(() => {
+				const form = this.closest('oes-clientform');
+				if (form instanceof Control)
+					alignLabels(form);
+			});
 		});
 		this.append(this.group);
 		/** @type {Map<string, {tab: HTMLElement, panel: HTMLElement, page: Control | null}>} */

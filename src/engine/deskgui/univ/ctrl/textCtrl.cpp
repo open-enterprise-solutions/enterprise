@@ -125,7 +125,14 @@
 #include "deskgui/univ/window.h"
 #include "deskgui/univ/menu.h"
 #include "deskgui/univ/ctrl/button.h"
+#include "deskgui/univ/ctrl/comboCtrl.h"   // ibComboPopup — the field's list
+#include "deskgui/univ/popupWindow.h"      // ibPopupWindow — …dropped in a transient window
 #include "deskgui/univ/menuItem.h"
+#include "deskgui/artProvider.h"      // ibStockArtProvider::BundleOf — a button's picture, drawn by the core
+#include "core/picturePredefined.h"   // g_picSelectButtonCLSID… — the buttons' pictures
+#include "core/pictureRegistry.h"     // ibPictureRegistry — …kept as their drawings
+
+#include <utility>                    // std::pair — a button and its picture (UpdateTextRect)
 
 
 #if wxUSE_TEXTCTRL
@@ -148,6 +155,8 @@
 #include <wx/textfile.h>
 
 #include <wx/caret.h>
+
+#include <wx/display.h>   // wxDisplay — the room on the screen the field's list drops into
 
 #include "deskgui/univ/inputHandler.h"
 #include "deskgui/univ/renderer.h"
@@ -677,6 +686,7 @@ private:
 // ============================================================================
 
 // the field's buttons pressed (textCtrl.h)
+wxDEFINE_EVENT(wxEVT_CONTROL_BUTTON_DROPDOWN, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_CONTROL_BUTTON_SELECT, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_CONTROL_BUTTON_OPEN, wxCommandEvent);
 wxDEFINE_EVENT(wxEVT_CONTROL_BUTTON_CLEAR, wxCommandEvent);
@@ -885,6 +895,15 @@ void ibTextCtrl::DoSetValue(const wxString& value, int flags)
         // still send event for consistency
         if ( flags & SetValue_SendEvent )
             SendTextUpdatedEvent();
+    }
+
+    // the list follows the value set - a list's chosen item is the value's, the strip shows its picture (wx's
+    // wxComboCtrlBase::OnSetValue)
+    if ( m_popup != nullptr )
+    {
+        m_popup->SetStringValue(value);
+        if ( m_widthCustomPaint > 0 )
+            RefreshRect(wxRect(0, 0, m_widthCustomPaint, GetClientSize().y));
     }
 }
 
@@ -1778,6 +1797,7 @@ void ibTextCtrl::SetEditable(bool editable)
 
         // SEAM vs univ: the field's buttons that change the value follow - a read-only field keeps them, greyed in
         // their place (EnableSelectButton gives one back)
+        EnableDropDownButton(editable);
         EnableSelectButton(editable);
         EnableClearButton(editable);
 
@@ -1853,9 +1873,19 @@ const ibInputMask& ibTextCtrl::GetMask() const
 // the field's buttons
 // ----------------------------------------------------------------------------
 
+void ibTextCtrl::ShowDropDownButton(bool show)
+{
+    ShowButton(m_buttonDropDown, show);
+}
+
+bool ibTextCtrl::IsDropDownButtonVisible() const
+{
+    return m_buttonDropDown != nullptr && m_buttonDropDown->IsShown();
+}
+
 void ibTextCtrl::ShowSelectButton(bool show)
 {
-    ShowButton(m_buttonSelect, wxT("..."), show);
+    ShowButton(m_buttonSelect, show);
 }
 
 bool ibTextCtrl::IsSelectButtonVisible() const
@@ -1865,7 +1895,7 @@ bool ibTextCtrl::IsSelectButtonVisible() const
 
 void ibTextCtrl::ShowOpenButton(bool show)
 {
-    ShowButton(m_buttonOpen, wxT("\U0001F50D"), show);   // a magnifying glass
+    ShowButton(m_buttonOpen, show);
 }
 
 bool ibTextCtrl::IsOpenButtonVisible() const
@@ -1875,12 +1905,24 @@ bool ibTextCtrl::IsOpenButtonVisible() const
 
 void ibTextCtrl::ShowClearButton(bool show)
 {
-    ShowButton(m_buttonClear, wxT("\u00D7"), show);   // ×
+    ShowButton(m_buttonClear, show);
 }
 
 bool ibTextCtrl::IsClearButtonVisible() const
 {
     return m_buttonClear != nullptr && m_buttonClear->IsShown();
+}
+
+void ibTextCtrl::EnableDropDownButton(bool enable)
+{
+    if ( m_buttonDropDown == nullptr )
+        return;
+
+    m_buttonDropDown->Enable(enable);
+
+    // a read-only field becomes a choice, or stops being one: its caret and frame follow (IsChoice)
+    CreateCaret();
+    Refresh();
 }
 
 void ibTextCtrl::EnableSelectButton(bool enable)
@@ -1895,18 +1937,38 @@ void ibTextCtrl::EnableClearButton(bool enable)
         m_buttonClear->Enable(enable);
 }
 
-void ibTextCtrl::ShowButton(ibButton*& button, const wxString& label, bool show)
+wxBitmapBundle ibTextCtrl::GetButtonBitmap(const ibPictureID& picture, const wxWindow* button)
+{
+    // In DIP, as a bundle is asked: drawn at the button's scale by the window that shows it (GetBitmapFor). The nearest
+    // fourth of its drawing's 16 - 12, 16, 20 - where the dots of "…", a quarter apart, fall on the pixels' edges: at 14
+    // and 15 they stood on a pixel's middle, and scaled down each came out a "+" (2026-11-30, Max: "what is wrong with
+    // the ...")
+    const wxSize size = button->ToDIP(button->GetSize());
+    const int side = wxMax((wxMin(size.x, size.y) - 4 + 2) / 4 * 4, 8);
+    return ibStockArtProvider::BundleOf(ibPictureRegistry::GetPicture(picture), wxSize(side, side));
+}
+
+void ibTextCtrl::ShowButton(ibButton*& button, bool show)
 {
     if ( button == nullptr )
     {
         if ( !show )
             return;
 
-        // A button of the field: no frame of its own (the field's is round it), no focus from Tab - the text keeps it.
+        // A button of the field: its picture alone, no frame of its own (the field's is round it) - flat on the field
+        // until the mouse is over it (ibLunaColourScheme::GetBackground) -, no focus from Tab - the text keeps it.
         // Select and Clear change the value: made locked on a field that is not editable (SetEditable).
-        button = new ibButton(this, wxID_ANY, label, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT | wxBORDER_NONE);
+        button = new ibButton(this, wxID_ANY, wxString(), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT | wxBORDER_NONE);
         button->DisableFocusFromKeyboard();
-        button->Bind(wxEVT_BUTTON, &ibTextCtrl::OnFieldButton, this);
+        if ( button == m_buttonDropDown )
+        {
+            button->Bind(wxEVT_LEFT_DOWN, &ibTextCtrl::OnDropDownButton, this);
+            button->Bind(wxEVT_LEFT_DCLICK, &ibTextCtrl::OnDropDownButton, this);
+        }
+        else
+        {
+            button->Bind(wxEVT_BUTTON, &ibTextCtrl::OnFieldButton, this);
+        }
         if ( button != m_buttonOpen && !m_isEditable )
             button->Disable();
     }
@@ -1931,8 +1993,8 @@ int ibTextCtrl::GetButtonWidth() const
 
 int ibTextCtrl::GetButtonsWidth() const
 {
-    const int count = (IsSelectButtonVisible() ? 1 : 0) + (IsClearButtonVisible() ? 1 : 0)
-                    + (IsOpenButtonVisible() ? 1 : 0);
+    const int count = (IsDropDownButtonVisible() ? 1 : 0) + (IsSelectButtonVisible() ? 1 : 0)
+                    + (IsClearButtonVisible() ? 1 : 0) + (IsOpenButtonVisible() ? 1 : 0);
     return count * GetButtonWidth();
 }
 
@@ -1953,6 +2015,150 @@ void ibTextCtrl::OnFieldButton(wxCommandEvent& event)
     if ( type != wxEVT_CONTROL_BUTTON_CLEAR )
         pressed->SetString(GetValue());
     GetEventHandler()->QueueEvent(pressed);
+}
+
+void ibTextCtrl::OnDropDownButton(wxMouseEvent& WXUNUSED(event))
+{
+    // the press is the field's: the text keeps the focus (OnFieldButton), the list takes it as it drops
+    SetFocus();
+
+    if ( IsPopupShown() )
+        HidePopup();
+    else
+        ShowPopup();
+}
+
+bool ibTextCtrl::IsChoice() const
+{
+    // the button's own state - a disabled field's buttons are disabled with it, and it is no choice then either
+    return !m_isEditable && IsDropDownButtonVisible() && m_buttonDropDown->IsThisEnabled();
+}
+
+// ----------------------------------------------------------------------------
+// the field's list
+// ----------------------------------------------------------------------------
+
+// the transient window the list's control is made in - a child of the field, kept from one drop to the next
+class ibComboPopupWindow : public ibPopupWindow<wxPopupTransientWindow>
+{
+public:
+    explicit ibComboPopupWindow(ibTextCtrl *field)
+        : m_field(field)
+    {
+        (void)Create(field, wxBORDER_NONE);
+    }
+
+    // shown under the field's frame, the list's control filling the window - its own border frames it, no extra
+    // chrome (an own border strip left dark glitchy edges and dead space around the list); `button` - the field's ▾,
+    // held pressed while the list is down (Max, 2026-11-30: the list did not show its button pressed)
+    void Popup(ibButton *button)
+    {
+        // the look in force as it is shown: the window is kept from one showing to the next, and one of its own is not
+        // told when the look changes (as a menu's, ibPopupMenuWindow::Popup)
+        SetBackgroundColour(wxTHEME_COLOUR(WINDOW));
+
+        ibComboPopup *popup = m_field->GetPopupControl();
+        const wxSize sizeField = m_field->GetSize();
+
+        // the list's room: half the screen the field is on
+        const wxRect rectDisplay = wxDisplay(m_field).GetClientArea();
+        const wxSize size = popup->GetAdjustedSize(sizeField.x, wxDefaultCoord, rectDisplay.height / 2);
+
+        SetSize(size);
+        popup->GetControl()->SetSize(0, 0, size.x, size.y);
+        popup->OnPopup();
+
+        // SEAM vs wxPopupWindow::Position: placed as wx's wxComboCtrlBase::ShowPopup places it - its left edge on the
+        // field's, its right on the field's when wider than the room to the right (Position put a window overflowing
+        // the screen wholly to the left of the point: a list as wide as its items opened beside a grid's combo at the
+        // screen's edge), above the field when there is no room below
+        const wxRect rectField = m_field->GetScreenRect();
+        int x = rectField.x;
+        if ( x + size.x > rectDisplay.GetRight() + 1 )
+            x = wxMax(rectField.GetRight() + 1 - size.x, rectDisplay.x);
+        int y = rectField.GetBottom() + 1;
+        if ( y + size.y > rectDisplay.GetBottom() + 1 && rectField.y - size.y >= rectDisplay.y )
+            y = rectField.y - size.y;
+        Move(x, y, wxSIZE_NO_ADJUSTMENTS);
+
+        m_button = button;
+        if ( m_button != nullptr )
+            m_button->Press();
+
+        // the keys go to the list's control: a list walks its items, Enter chooses one
+        wxPopupTransientWindow::Popup(popup->GetControl());
+    }
+
+    // ...and let go as the list goes, however it goes: a pick and Esc (HidePopup), a click outside (DismissAndNotify)
+    virtual void Dismiss() override
+    {
+        ibPopupWindow<wxPopupTransientWindow>::Dismiss();
+        if ( m_button != nullptr )
+            m_button->Release();
+        m_button = nullptr;
+    }
+
+private:
+    ibTextCtrl *m_field;
+    ibButton   *m_button = nullptr;   // the ▾ held pressed while shown; none - a field that shows no ▾
+};
+
+void ibTextCtrl::SetPopupControl(ibComboPopup* popup)
+{
+    wxCHECK_RET( m_popup == nullptr, wxT("ibTextCtrl: the list is set once") );
+
+    m_popup = popup;
+    m_popup->m_text = this;
+
+    m_winPopup = new ibComboPopupWindow(this);
+    m_popup->Create(m_winPopup);
+
+    // the keys pressed while the list is down are the list's: the focus stays in the field (a popup on MSW takes none),
+    // so they are passed on, as wx's combo passes them (wxComboBoxExtraInputHandler) - the arrows walk its items,
+    // Enter chooses one, Esc closes it (Max, 2026-11-30: "it does not answer the arrows"); what the list leaves is
+    // the field's. Bound after the owner's own (ibComboCtrl::Create), so asked before them
+    Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& event) {
+        if ( !IsPopupShown() || !m_popup->GetControl()->GetEventHandler()->ProcessEvent(event) )
+            event.Skip();
+    });
+}
+
+void ibTextCtrl::ShowPopup()
+{
+    // a disabled field offers nothing to pick - the list opened over a value that cannot change (Max, 2026-11-10: the
+    // allowed length of a string of no limit)
+    if ( IsPopupShown() || !IsEnabled() )
+        return;
+
+    // its owner first: it fills the list with what there is to pick, or drops what it has itself
+    wxCommandEvent dropping(wxEVT_CONTROL_BUTTON_DROPDOWN, GetId());
+    dropping.SetEventObject(this);
+    dropping.SetString(GetValue());
+    ProcessWindowEvent(dropping);
+
+    if ( m_popup == nullptr )
+        return;
+
+    m_popup->SetStringValue(GetValue());
+    m_winPopup->Popup(IsDropDownButtonVisible() ? m_buttonDropDown : nullptr);
+}
+
+void ibTextCtrl::HidePopup()
+{
+    if ( IsPopupShown() )
+        m_winPopup->Dismiss();
+}
+
+bool ibTextCtrl::IsPopupShown() const
+{
+    return m_winPopup != nullptr && m_winPopup->IsShown();
+}
+
+void ibTextCtrl::SetCustomPaintWidth(int width)
+{
+    m_widthCustomPaint = width;
+    UpdateTextRect();
+    Refresh();
 }
 
 // the title's column, the frame and the buttons, and a text area of a few characters
@@ -2778,8 +2984,8 @@ wxSize ibTextCtrl::DoGetSizeFromTextSize(int xlen, int ylen) const
 
     // SEAM vs wx: the native field added the system's borders and margins to the text; here the text area grows by
     // the theme's paddings, as for the best size - the text with the caret after it (CreateCaret: one wide), and the
-    // field's buttons beside it, whose room UpdateTextRect takes from the text - and the window by its frame and
-    // title's column, as GetMinSize counts them
+    // field's buttons after it and its list's strip before it, whose room UpdateTextRect takes from the text - and the
+    // window by its frame and title's column, as GetMinSize counts them
     wxRect rectText;
     rectText.width = xlen + 1;
     rectText.height = IsSingleLine() || ylen <= 0 ? GetLineHeight() : ylen;
@@ -2787,7 +2993,7 @@ wxSize ibTextCtrl::DoGetSizeFromTextSize(int xlen, int ylen) const
     if ( m_marginText != -1 )
         rectTotal.width = rectText.width + 2 * m_marginText;
 
-    return wxSize(rectTotal.width + GetButtonsWidth(), rectTotal.height) + GetWindowBorderSize();
+    return wxSize(m_widthCustomPaint + rectTotal.width + GetButtonsWidth(), rectTotal.height) + GetWindowBorderSize();
 }
 
 bool ibTextCtrl::DoSetMargins(const wxPoint& pt)
@@ -2813,13 +3019,25 @@ void ibTextCtrl::UpdateTextRect()
     wxRect rectTotal(GetClientSize());
 
     // SEAM vs univ: the field's buttons stand after the text, as tall as the client area - its room taken from the text
+    // - each with its picture drawn anew when its size changed: the picture grows with the field; the strip its list
+    // paints stands before the text, its room taken from it too
     rectTotal.width = wxMax(0, rectTotal.width - GetButtonsWidth());
     int xButton = rectTotal.GetRight() + 1;
-    for ( ibButton* const button : { m_buttonSelect, m_buttonClear, m_buttonOpen } )
+    rectTotal.x += m_widthCustomPaint;
+    rectTotal.width = wxMax(0, rectTotal.width - m_widthCustomPaint);
+    const std::pair<ibButton*, ibPictureID> buttons[] = { { m_buttonDropDown, g_picDropDownButtonCLSID },
+                                                          { m_buttonSelect, g_picSelectButtonCLSID },
+                                                          { m_buttonClear, g_picClearButtonCLSID },
+                                                          { m_buttonOpen, g_picOpenButtonCLSID } };
+    for ( const auto& [button, picture] : buttons )
     {
         if ( button == nullptr || !button->IsShown() )
             continue;
-        button->SetSize(xButton, 0, GetButtonWidth(), GetClientSize().y);
+        const wxSize size(GetButtonWidth(), GetClientSize().y);
+        const bool resized = button->GetSize() != size;
+        button->SetSize(xButton, 0, size.x, size.y);
+        if ( resized || !button->GetBitmap().IsOk() )
+            button->SetBitmap(GetButtonBitmap(picture, button));
         xButton += GetButtonWidth();
     }
 
@@ -4359,9 +4577,9 @@ void ibTextCtrl::RefreshLineWrapMarks(wxTextCoord rowFirst,
 void ibTextCtrl::DrawBorder(wxDC& dc, const wxRect& rect)
 {
     // a read-only field's frame is told as a disabled one's: neither can be typed into, and the frame says so
-    // (ibLunaRenderer::DrawTextBorder; HasContentBackground)
+    // (ibLunaRenderer::DrawTextBorder; HasContentBackground) - but a choice's: its value is picked
     int flags = GetStateFlags();
-    if ( !IsEditable() )
+    if ( !IsEditable() && !IsChoice() )
         flags |= wxCONTROL_DISABLED;
     m_renderer->DrawTextBorder(dc, GetBorder(), rect, flags);
 }
@@ -4617,6 +4835,14 @@ void ibTextCtrl::OnPaint(wxPaintEvent& WXUNUSED(event))
     dc.SetFont(GetFont());
     dc.SetTextForeground(GetForegroundColour());
 
+    // the strip before the text: the list paints the value's picture there, clipped to it (wx's wxGenericComboCtrl)
+    if ( m_popup != nullptr && m_widthCustomPaint > 0 )
+    {
+        const wxRect rectStrip(0, 0, m_widthCustomPaint, GetClientSize().y);
+        wxDCClipper clip(dc, rectStrip);
+        m_popup->PaintComboControl(dc, rectStrip);
+    }
+
     // get the intersection of the update region with the text area: note that
     // the update region is in window coords and text area is in the client
     // ones, so it must be shifted before computing intersection
@@ -4745,8 +4971,9 @@ bool ibTextCtrl::Enable(bool enable)
 
 void ibTextCtrl::SetFocusFromKbd()
 {
-    // selected first: the wxEVT_SET_FOCUS handler finds the selection already made (wxWindowMSW's order)
-    if ( IsSingleLine() )
+    // selected first: the wxEVT_SET_FOCUS handler finds the selection already made (wxWindowMSW's order); a choice's
+    // value is picked, not edited - nothing to select
+    if ( IsSingleLine() && !IsChoice() )
         SelectAll();
 
     ibControl::SetFocusFromKbd();
@@ -4756,7 +4983,14 @@ void ibTextCtrl::CreateCaret()
 {
     // SEAM vs univ: the canon gave read-only controls no caret at all; the
     // native edit shows the caret in a read-only field too (you can browse
-    // and select), so we always create one
+    // and select), so we always create one - but in a choice: its value is
+    // picked, and a caret stood in a combo's read-only value
+    if ( IsChoice() )
+    {
+        SetCaret(nullptr);
+        return;
+    }
+
     // FIXME use renderer
     wxCaret *caret = new wxCaret(this, 1, GetLineHeight());
 

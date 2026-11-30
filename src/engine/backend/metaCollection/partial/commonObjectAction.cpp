@@ -151,11 +151,13 @@ ibPictureID ibValueMetaObjectRecordDataHierarchyMutableRef::GetRowPicture(const 
 // ---------------------------------------------------------------------------------------------------------
 void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
-	commands.emplace_back(eAddValue,     ibT("Add"),          _("Add"),           g_picAddCLSID,          true);
-	commands.emplace_back(eCopyValue,    ibT("Copy"),         _("Copy"),          g_picCopyCLSID);
-	commands.emplace_back(eEditValue,    ibT("Edit"),         _("Edit"),          g_picEditCLSID);
-	commands.emplace_back(eDeleteValue,  ibT("Delete"),       _("Delete"),        g_picDeleteCLSID);
-	commands.emplace_back(eMarkAsDeleteValue, ibT("MarkAsDelete"), _("Mark as delete"), g_picMarkAsDeleteCLSID);
+	// ⭐ THE KEYS, the same in every list (Max, 2026-11-30): Insert adds, F9 copies, F2 changes, Delete takes the row away
+	// — here by MARKING it, which can be taken back; the record goes for good only with Shift+Delete.
+	commands.emplace_back(eAddValue,     ibT("Add"),          _("Add"),           g_picAddCLSID,          ibT("Insert"), true);
+	commands.emplace_back(eCopyValue,    ibT("Copy"),         _("Copy"),          g_picCopyCLSID,         ibT("F9"));
+	commands.emplace_back(eEditValue,    ibT("Edit"),         _("Edit"),          g_picEditCLSID,         ibT("F2"));
+	commands.emplace_back(eDeleteValue,  ibT("Delete"),       _("Delete"),        g_picDeleteCLSID,       ibT("Shift+Delete"));
+	commands.emplace_back(eMarkAsDeleteValue, ibT("MarkAsDelete"), _("Mark as delete"), g_picMarkAsDeleteCLSID, ibT("Delete"));
 }
 
 // ⭐⭐ BORN MATCHING THE LIST IT WAS ADDED TO — see ibChoiceLinkResolver::Fill. ONE place, because a record is
@@ -255,7 +257,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const 
 	// there is no second kind of node to create. The DECLARATION is what is asked; the IsFolder attribute
 	// follows it (ApplyHierarchyType disables it where there are no folders).
 	if (HasFolders() && GetDataIsFolder() != nullptr)
-		commands.emplace_back(eAddFolder, ibT("AddFolder"), _("Add folder"), g_picAddFolderCLSID, true);
+		commands.emplace_back(eAddFolder, ibT("AddFolder"), _("Add folder"), g_picAddFolderCLSID, ibT("Ctrl+F9"), true);
 	ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(formType, commands);   // Add/Copy/Edit/Delete/MarkAsDelete
 }
 
@@ -315,10 +317,10 @@ void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormID& /*formT
 {
 	if (HasRecorder())   // recorder-based register (document movements) — no independent commands
 		return;
-	commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    true);
-	commands.emplace_back(eCopyValue,   ibT("Copy"),   _("Copy"),   g_picCopyCLSID);
-	commands.emplace_back(eEditValue,   ibT("Edit"),   _("Edit"),   g_picEditCLSID);
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID);
+	commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
+	commands.emplace_back(eCopyValue,   ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
+	commands.emplace_back(eEditValue,   ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));   // no mark: its only delete
 }
 
 void ibValueMetaObjectRegisterData::CallAsCommand(ibActionID id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const

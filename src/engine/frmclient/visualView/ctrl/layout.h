@@ -32,6 +32,9 @@ public:
 	virtual wxSizer* GetSizer() const = 0;
 	// The window what is in it is built in — a Group's frame; none, the layout's own parent.
 	virtual wxWindow* GetChildParent() const { return nullptr; }
+	// The titles of what the layout holds in the form's label grid, as the view lays it out (ibValueFrame::
+	// CollectLabelGrid): one this client does not know, a column.
+	virtual size_t CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const;
 
 	// The child of a view, by its number; a Box for one this client does not know.
 	static std::unique_ptr<ibLayoutViewProvider> Make(long long view);
@@ -54,6 +57,8 @@ public:
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxSizer* GetSizer() const override;
 	virtual wxWindow* GetChildParent() const override;
+	// …what it holds, as its view lays it out
+	virtual size_t CollectLabelGrid(ibLabelGrid& grid, size_t column) const override;
 
 private:
 
@@ -69,6 +74,7 @@ public:
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxSizer* GetSizer() const override;
+	virtual size_t CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const override;
 
 private:
 
@@ -82,6 +88,7 @@ public:
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxSizer* GetSizer() const override;
+	virtual size_t CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const override;
 
 private:
 
@@ -95,6 +102,8 @@ public:
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxSizer* GetSizer() const override;
+	// …its cells in its columns
+	virtual size_t CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const override;
 
 private:
 
@@ -109,6 +118,7 @@ public:
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxSizer* GetSizer() const override;
 	virtual wxWindow* GetChildParent() const override;
+	virtual size_t CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const override;
 
 private:
 

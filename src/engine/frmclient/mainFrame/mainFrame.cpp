@@ -213,8 +213,9 @@ void AppendMenuItems(ibMenu& menu, const std::vector<ibProtocolNode>& items, std
 
 // A VIEW'S OWN MENUS TAKEN OUT of the window's bar, as its toolbar is emptied (ClearTools): each found where it stands,
 // by itself - the bar is the window's, the view's menus come and go in it (ActivateView). Taken out before the bar is
-// deleted (the bar built anew), so none is looked for again at an address a new menu may have taken.
-void ClearMenus(wxMenuBar* bar, std::vector<wxMenu*>& menus)
+// deleted (the bar built anew), so none is looked for again at an address a new menu may have taken. The keys it wrote
+// in them go with them (AddShortcutsFromMenu).
+void ClearMenus(wxMenuBar* bar, std::vector<wxMenu*>& menus, std::map<int, wxString>& shortcuts)
 {
 	for (wxMenu* const menu : menus)
 		for (size_t pos = 0; bar != nullptr && pos < bar->GetMenuCount(); ++pos)
@@ -223,6 +224,25 @@ void ClearMenus(wxMenuBar* bar, std::vector<wxMenu*>& menus)
 				break;
 			}
 	menus.clear();
+	shortcuts.clear();
+}
+
+// THE KEYS A VIEW WROTE IN ITS MENU ("Test form\tCtrl+R"), its submenus' too, by their items' ids: its commands' defaults,
+// as the window's own are its code's (SetDefaultHotKeys). Read as the view built the menu, before the binder writes its
+// own keys into the labels (ibKeyBinder::UpdateMenuBar).
+void AddShortcutsFromMenu(wxMenu* menu, std::map<int, wxString>& shortcuts)
+{
+	for (wxMenuItem* item : menu->GetMenuItems()) {
+		if (item->IsSubMenu()) {
+			if (item->GetSubMenu() != nullptr)
+				AddShortcutsFromMenu(item->GetSubMenu(), shortcuts);
+		}
+		else if (!item->IsSeparator()) {
+			const wxString shortcut = item->GetItemLabel().AfterFirst(wxT('\t'));
+			if (!shortcut.empty())
+				shortcuts[item->GetId()] = shortcut;
+		}
+	}
 }
 
 // A FIELD'S VALUE FOR THE SERVER'S QUESTION — what the desktop's SimpleChoice and QuickChoice are drawn over: the value the
@@ -727,6 +747,8 @@ void ibFrontendMainFrame::UpdateHotKeys()
 		if (!item.second.shortcut.IsEmpty())
 			m_keyBinder.SetShortcut(item.first, item.second.shortcut);
 	}
+	for (const auto& item : m_viewShortcuts)
+		m_keyBinder.SetShortcut(item.first, item.second);
 
 	const ibXmlNode* const root = m_options.GetRoot();
 	const ibXmlNode* const shortcuts = root != nullptr ? FindChildNode(root, wxT("shortcuts")) : nullptr;
@@ -1038,7 +1060,12 @@ void ibFrontendMainFrame::ShowOptions(ibProtocol::ibSchema::ibKind schema, const
 			mcpServer->SaveSettings(mcpSettings->GetSettings());
 		}
 
-		m_keyBinder = dialog.GetKeyBinderPanel()->GetSettings();
+		// The keys chosen, onto the bar's commands; what the profile holds for a command not on the bar now (a view's, its
+		// tab not the active one) stays, to be written back (ibKeyBinder::Load)
+		const ibKeyBinder chosen = dialog.GetKeyBinderPanel()->GetSettings();
+		m_keyBinder.ClearCommands();
+		for (unsigned int i = 0; i < chosen.GetNumCommands(); ++i)
+			m_keyBinder.AddCommand(chosen.GetCommand(i));
 		m_keyBinder.UpdateWindow(this);
 #if wxUSE_MENUBAR
 		m_keyBinder.UpdateMenuBar(GetMenuBar());
@@ -1229,7 +1256,7 @@ void ibFrontendMainFrame::DrawMenu(const ibProtocolNode& menu)
 		}
 	}
 	// …the active view's own taken out of it and let go of - built again into the new bar below (ActivateView)
-	ClearMenus(previous, m_viewMenus);
+	ClearMenus(previous, m_viewMenus, m_viewShortcuts);
 
 	wxMenuBar* const bar = new ibMenuBar();
 	bar->Append(m_menuFile, ibGetStockLabel(wxID_FILE));
@@ -2044,7 +2071,7 @@ void ibFrontendMainFrame::ActivateView(ibFrontendView* view, bool activate)
 		// (2026-11-12, Max). On GTK3/Cocoa the same - the bar is the engine's there too
 		if (viewFrame != nullptr) {
 			wxMenuBar* const bar = GetMenuBar();
-			ClearMenus(bar, m_viewMenus);
+			ClearMenus(bar, m_viewMenus, m_viewShortcuts);
 			const std::unique_ptr<wxMenuBar> own(view->CreateMenuBar());
 			if (bar != nullptr && own != nullptr) {
 				const int edit = bar->FindMenu(ibGetStockLabel(wxID_EDIT));
@@ -2052,10 +2079,18 @@ void ibFrontendMainFrame::ActivateView(ibFrontendView* view, bool activate)
 				while (own->GetMenuCount() > 0) {
 					const wxString title = own->GetMenuLabel(0);
 					wxMenu* const menu = own->Remove(0);
+					AddShortcutsFromMenu(menu, m_viewShortcuts);
 					bar->Insert(pos++, menu, title);
 					m_viewMenus.push_back(menu);
 				}
 			}
+
+			// ⭐ …AND THEIR KEYS THE WINDOW'S, with every other command's: a key pressed in the tab reaches the window's
+			// accelerators - the windows from the focus up are asked for theirs, the tab's frame passing the key on - and
+			// never the bar's reading of its labels: that one answers the window's wxEVT_CHAR_HOOK, and the tab's frame
+			// keeps its events to itself (wxWS_EX_BLOCK_EVENTS, CreateChildFrame). "Test form  Ctrl+R" stood in the Form
+			// menu, and Ctrl+R did nothing (2026-11-30, Max: "the key is there, it does not react")
+			UpdateHotKeys();
 		}
 #endif
 		if (viewFrame != nullptr) {
@@ -2095,10 +2130,13 @@ void ibFrontendMainFrame::UpdateFrameManager()
 		}
 	}
 
-	// the last view gone, its toolbar and its menus go with it
+	// the last view gone, its toolbar and its menus go with it - and their keys
 	if (view_count == 0) {
 		ClearTools(*m_docToolbar);
-		ClearMenus(GetMenuBar(), m_viewMenus);
+		if (!m_viewMenus.empty()) {
+			ClearMenus(GetMenuBar(), m_viewMenus, m_viewShortcuts);
+			UpdateHotKeys();
+		}
 	}
 
 	ibAuiPaneInfo& infoToolBar = m_mgr.GetPane(m_docToolbar);

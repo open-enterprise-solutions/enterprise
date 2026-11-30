@@ -72,6 +72,8 @@ public:
 	// is inherited from the command only when the command actually HAS one; a table action bakes its own picture.
 	bool IsEmptyPicture() const { return m_propertyPicture->IsEmptyProperty(); }
 	ibString GetToolTip()      const { return m_propertyTooltip->GetValueAsTranslateString(); }
+	// Its key, as a menu writes it — pressed in a form the command stands on (a bar, a button), it runs it; empty: none.
+	ibString GetShortcut()     const { return m_propertyShortcut->GetValueAsString(); }
 	bool     GetModifiesData() const { return m_propertyModifiesData->GetValueAsBoolean(); }
 	// Parameter data type — a "parameterizable" command shows in a form's GLOBAL section only where the form has
 	// data of this type (empty = not typed, available everywhere) — the command's parameter type.
@@ -155,6 +157,7 @@ private:
 	ibPropertyList* m_propertyGroup = ibPropertyObject::CreateProperty<ibPropertyList>(m_categoryCommand, ibT("Group"), _("Group"), _("Where the command is shown. A group of a section page - one of the platform's (Important, Normal, Create, Reports, Service) or a command group the application declares for a section - once a section includes the command; or a command group of the form command bar, which puts it in that group's submenu on the forms of its object: the owner's for an object's command, the one its Parameter type names for a shared command. Normal by default."), &ibValueMetaObjectCommand::FillGroupList, ibInterfaceCommandSection_Default);
 	ibPropertyPicture*  m_propertyPicture      = ibPropertyObject::CreateProperty<ibPropertyPicture>(m_categoryCommand, ibT("Picture"), _("Picture"), _("The icon shown beside the command's caption in a section, a command bar or a menu. Empty: caption only."));
 	ibPropertyTString*  m_propertyTooltip      = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryCommand, ibT("Tooltip"), _("Tooltip"), _("The hint shown when the pointer rests on the command, one text per language. Empty: the synonym is shown."), ibEmptyString);
+	ibPropertyShortcut* m_propertyShortcut     = ibPropertyObject::CreateProperty<ibPropertyShortcut>(m_categoryCommand, ibT("Shortcut"), _("Shortcut"), _("The key that runs the command: pressed anywhere in a form the command stands on (a command bar, a button), it runs it. It goes over a standard command's key. Set it by pressing the key in the cell; the cross clears it. Empty: none."), ibEmptyString);
 	ibPropertyBoolean*  m_propertyModifiesData = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryCommand, ibT("ModifiesData"), _("Modifies data"), _("Declares that running the command changes data, so it has no place where data is only viewed. Saved with the command; nothing hides or disables it by this yet."), true);
 	// Default TYPE_STRING (a VALID variant, like an attribute's Type) — a primitive is not a reference, so an
 	// untouched command reads as NOT parameterized (shown everywhere). TYPE_EMPTY builds a broken type variant

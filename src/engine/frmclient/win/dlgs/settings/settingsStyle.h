@@ -10,12 +10,17 @@
 // art, and the tables took the dialog's flat grey until a rule said otherwise.
 // ---------------------------------------------------------------------------
 
+#include <initializer_list>
+#include <vector>
+
+#include <wx/accel.h>
 #include <wx/artprov.h>
 #include "deskgui/univ/menu.h"
 #include <wx/window.h>
 #include <wx/withimages.h>
 
 #include "deskgui/artProvider.h"   // the tabs' pictures (client wxART_FRONTEND)
+#include "deskgui/univ/aui/auibar.h"   // ibBindToolKeys — a key presses the tool
 #include "deskgui/univ/dataview/dataview.h"
 #include "deskgui/univ/theme.h"          // a grid's colours: the theme's, in the look in force
 #include "deskgui/univ/colourScheme.h"   // wxTHEME_COLOUR
@@ -36,6 +41,24 @@ inline wxMenuItem* ibAppendCmd(ibMenu& menu, int id, const wxString& label,
 	if (item != nullptr)
 		item->SetBitmap(ibSettingsArt(artId, owner));
 	return item;
+}
+
+// A LIST'S KEYS ARE ITS TOOLBAR'S: the key pressed in the list presses the tool its entry names, as a click does (the
+// browser's lineTools). The list's own window takes them, as the form's table takes its own (ibValueModelTableBox::
+// OnKeyDown), so a cell being edited keeps its keys - Del there deletes text. A greyed bar (view only) or tool takes none.
+inline void ibBindToolKeys(wxWindow* window, ibAuiToolBar* toolbar, std::initializer_list<wxAcceleratorEntry> keys)
+{
+	window->Bind(wxEVT_KEY_DOWN, [toolbar, entries = std::vector<wxAcceleratorEntry>(keys)](wxKeyEvent& event) {
+		for (const wxAcceleratorEntry& entry : entries) {
+			if (!entry.MatchesEvent(event) || !toolbar->IsEnabled() || !toolbar->GetToolEnabled(entry.GetCommand()))
+				continue;
+			wxCommandEvent click(wxEVT_TOOL, entry.GetCommand());
+			click.SetEventObject(toolbar);
+			toolbar->GetEventHandler()->ProcessEvent(click);
+			return;
+		}
+		event.Skip();
+	});
 }
 
 // A TAB WEARS ITS PICTURE, the same tab the same one in both worlds. Every settings notebook is handed

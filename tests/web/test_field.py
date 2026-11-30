@@ -4,6 +4,7 @@ what was being typed is let go with the old one."""
 import unittest
 
 from harness import PageTest, tab
+from test_button import png
 
 # What a field is for (ibProtocol::ibForm::ibProperty::ibFieldView) and the events it sends (ibEvent::ibKind).
 INPUT, FLAG, LABEL, SWITCH, GAUGE, SLIDER = 0, 1, 2, 3, 4, 5
@@ -102,6 +103,40 @@ class Field(PageTest):
         self.at(FIELD, '.text').wait_for()
         page.wait_for_timeout(200)
         self.assertEqual(self.sent(CHANGE), [], 'what was typed went with the input, uncommitted')
+
+    def test_its_buttons_are_the_engine_s_pictures_as_large_as_the_line(self):
+        # Select, Open, Clear - the ids every client draws them by (core/picturePredefined.h, Picture in pictures.js).
+        buttons = {'Select': '617745967297002885', 'Open': '633805067821305535', 'Clear': '630791783177183604'}
+        control = {**field(INPUT, Text='Acme'), 'ButtonSelect': True, 'ButtonOpen': True, 'ButtonClear': True}
+        self.start({'tabs': [field_tab(control)], 'pictures': [{'id': one, 'png': png()} for one in buttons.values()]})
+        shown = self.at(FIELD, '.side-button:not([hidden])')
+        shown.first.wait_for()
+        self.assertEqual(shown.evaluate_all('(all) => all.map((one) => one.title)'), list(buttons))
+        self.assertEqual(shown.evaluate_all('(all) => all.map((one) => one.textContent)'), ['', '', ''],
+                         'a picture, not a character of a font')
+        size = """(field) => { const image = field.querySelector('.side-button img');
+            return [image.getBoundingClientRect().height, parseFloat(getComputedStyle(image).fontSize)]; }"""
+        drawn, line = self.at(FIELD, 'wa-input').evaluate(size)
+        self.assertAlmostEqual(drawn, line, delta=0.5)
+        # …and it grows with the font, as the desktop's grows with the field
+        self.at(FIELD, 'wa-input').evaluate("(field) => { field.style.fontSize = '24px'; }")
+        drawn, line = self.at(FIELD, 'wa-input').evaluate(size)
+        self.assertAlmostEqual(drawn, 24, delta=0.5)
+
+    def test_a_width_given_is_the_field_s_its_caption_added_on(self):
+        # Two fields side by side with long captions in a form too narrow for them: squeezed, each keeps the width its
+        # author gave it - the caption stands beside and does not take it (ibControl::GetMinSize).
+        long = 'A caption as long as the one of a document header field'
+        row = {'NodeType': 'Layout', 'View': 0, 'ControlId': 90, 'Orient': 4, 'Proportion': 0, 'Stretch': 0x2000,
+               'NodeChildren': [{**field(INPUT, 91, Caption=long, Text='NF-0000002'), 'MinimumSize': '150,-1'},
+                                {**field(INPUT, 92, Caption=long, Text='Manager'), 'MinimumSize': '150,-1'}]}
+        page = self.start({'tabs': [field_tab(row)]})
+        page.set_viewport_size({'width': 700, 'height': 600})
+        self.at(92, 'wa-input').wait_for()
+        page.wait_for_timeout(200)
+        for control in (91, 92):
+            width = self.at(control, 'wa-input').evaluate('(input) => input.getBoundingClientRect().width')
+            self.assertGreaterEqual(width, 149, (control, width))
 
 
 if __name__ == '__main__':

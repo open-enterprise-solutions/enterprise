@@ -5,6 +5,7 @@
 #include "core/fileSystem.h"
 #include "backend/compiler/value.h"
 #include "backend/metadataApplication.h"
+#include "backend/metaCollection/metaCommandObject.h"   // a command's key (Shortcut)
 #include "backend/metaCollection/metaModuleObject.h"
 #include "backend/metaCollection/metaTemplateObject.h"   // a report's composer — a template of that kind
 #include "backend/metaCollection/metaDiff.h"
@@ -419,6 +420,23 @@ TEST_F(FileProvider, SaveLoadFiles_MetadataIntoFreshApplication_IsIdempotent)
 	ASSERT_TRUE(imported.LoadApplicationFromFiles(Directory()));
 	ASSERT_TRUE(imported.SaveApplicationToFiles(Directory()));
 	EXPECT_EQ(before, Snapshot());
+}
+
+// A command's key is the command's own: saved with it and read back with it.
+TEST_F(FileProvider, SaveLoadFiles_ACommandsKey_ReadsBack)
+{
+	ibMetaDataApplicationFile original;
+	ibValueMetaObject* const command = original.CreateMetaObject(g_metaSharedCommandCLSID, original.GetRootMetaObject(), false);
+	ASSERT_NE(command, nullptr);
+	command->GetProperty(ibT("Shortcut"))->SetValue(ibVariant(ibString(ibT("Ctrl+Shift+F"))));
+	ASSERT_EQ(command->ConvertToType<ibValueMetaObjectCommand>()->GetShortcut(), ibT("Ctrl+Shift+F"));
+	ASSERT_TRUE(original.SaveApplicationToFiles(Directory()));
+
+	ibMetaDataApplicationFile imported;
+	ASSERT_TRUE(imported.LoadApplicationFromFiles(Directory()));
+	const std::vector<ibValueMetaObjectCommand*> commands = imported.GetAnyArrayObject<ibValueMetaObjectCommand>(g_metaSharedCommandCLSID);
+	ASSERT_EQ(commands.size(), 1u);
+	EXPECT_EQ(commands.front()->GetShortcut(), ibT("Ctrl+Shift+F"));
 }
 
 TEST_F(FileProvider, LoadFiles_MissingFile_PreservesExistingMetadata)

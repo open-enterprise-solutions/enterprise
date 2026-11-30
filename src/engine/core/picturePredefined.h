@@ -155,4 +155,14 @@ constexpr ibPictureID g_picInformationCLSID = picture_to_clsid("PC_INFO");
 constexpr ibPictureID g_picQuestionCLSID = picture_to_clsid("PC_QUESTION");
 constexpr ibPictureID g_picTipCLSID = picture_to_clsid("PC_TIP");
 
+// THE FIELD'S BUTTONS — inside its frame after the text: DropDown drops its list (a chevron), Select picks a value (three
+// dots), Open opens it (a magnifying glass), Clear empties it (a cross). Drawn as pictures, not as characters of a font,
+// fitted to the button wherever it stands: the desktop's field and its inspector's cells (ibTextCtrl::GetButtonBitmap),
+// a browser's (textEditor.js). Their own ids, though a glass is Find's and a cross is Delete's: what a field's button
+// means is not those.
+constexpr ibPictureID g_picDropDownButtonCLSID = picture_to_clsid("PC_DROPBTN");
+constexpr ibPictureID g_picSelectButtonCLSID = picture_to_clsid("PC_SELBTN");
+constexpr ibPictureID g_picOpenButtonCLSID = picture_to_clsid("PC_OPENBTN");
+constexpr ibPictureID g_picClearButtonCLSID = picture_to_clsid("PC_CLRBTN");
+
 #endif 

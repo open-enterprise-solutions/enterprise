@@ -5,6 +5,7 @@
 
 #include "widgets.h"
 
+#include "frmclient/mainFrame/settings/keybinder.h"   // ibKeyBinder::GetTextAsKeyBinding — its Shortcut, as a key
 #include "frmclient/visualView/commandBar.h"   // ibViewCommandBar::AppendEntries — a group's menu, as a bar's
 #include "frmclient/win/picture.h"
 #include "deskgui/univ/ctrl/button.h"
@@ -59,6 +60,7 @@ void ibValueButton::Update(const ibProtocolNode& node)
 
 	const ibProtocolNode members = state.FindChild(ibProtocol::ibForm::ibButton::Members);
 	m_members = members.IsNode() ? members.Clone() : ibProtocolNode();
+	m_shortcut = state.GetString(ibProtocol::ibForm::ibButton::Shortcut);
 
 	// Shown and enabled as State says — hidden with no live command, greyed on a view-only form for one that modifies.
 	UpdateWindow(m_button, node);
@@ -67,6 +69,26 @@ void ibValueButton::Update(const ibProtocolNode& node)
 wxWindow* ibValueButton::GetWindow() const
 {
 	return m_button;
+}
+
+bool ibValueButton::PressShortcut(const wxString& shortcut)
+{
+	// Not a greyed one's: its command is not to be run now (a view-only form's, one that modifies); not a hidden one's:
+	// it does not stand in the form.
+	if (m_shortcut.empty() || !m_button->IsShown() || !m_button->IsEnabled()
+		|| !(ibKeyBinder::GetTextAsKeyBinding(m_shortcut) == ibKeyBinder::GetTextAsKeyBinding(shortcut)))
+		return false;
+
+	// …pressed as a click presses it — the field being typed into commits first, as the click's focus would make it, and
+	// the focus goes back where the person is; a group's menu drops under the button.
+	wxWindow* const focus = wxWindow::FindFocus();
+	m_button->SetFocus();
+	if (focus != nullptr && focus != m_button)
+		focus->SetFocus();
+	wxCommandEvent press(wxEVT_BUTTON, m_button->GetId());
+	press.SetEventObject(m_button);
+	OnButtonPressed(press);
+	return true;
 }
 
 //*******************************************************************

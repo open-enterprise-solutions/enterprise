@@ -8,7 +8,7 @@
 	const packet = import('/pub/src/protocol/packet.js');
 
 	// The events (ibEvent::ibKind) and the questions (ibRequest::ibKind) this server knows of.
-	const Event = { Command: 2, Press: 3, Open: 7 };
+	const Event = { Command: 2, Press: 3, Open: 7, Page: 10 };
 	// The frame's own commands (ibFrame::ibCommand), done whatever the active tab takes: Quit and Close All.
 	const exitCommand = 6;
 	const closeAllCommand = 13;
@@ -141,7 +141,8 @@
 				state.CommandBar = { NodeChildren: [{ Id: viewModeCommand, Caption: 'View mode' }] };
 			return {
 				NodeType: 'ClientForm', ControlId: tab.id * 100, Key: `form${tab.id}`,
-				State: {},
+				// A tab's `bar` is the form's own command bar: its entries as the server writes them.
+				State: tab.bar !== undefined ? { CommandBar: { NodeChildren: tab.bar } } : {},
 				// Laid as a saved form lays them: each control at its place in the sizer, on its own node, the table taking
 				// what is left. A tab's `controls` are nodes as the server writes them, put first as they are.
 				NodeChildren: [...(tab.controls ?? []), ...(tab.fields ?? []).map((field) => ({
@@ -293,6 +294,12 @@
 			// server whose handler changed what the button says would: the next frame carries it.
 			else if (params.Event === Event.Press && scenario.onPress?.[params.Control] !== undefined)
 				Object.assign(controlOf(this.tab()?.controls ?? [], params.Control)?.State ?? {}, scenario.onPress[params.Control]);
+			// A page picked is the notebook's active one in the next frame, as the server's (ibValueNotebook).
+			else if (params.Event === Event.Page) {
+				const notebook = controlOf(this.tab()?.controls ?? [], params.Control);
+				if (notebook !== undefined)
+					notebook.State = { ...notebook.State, ActivePage: params.Args?.Page };
+			}
 			else if (table !== undefined && scenario.opens !== undefined && params.Event === Event.Open && params.Args?.Column === undefined)
 				this.tabs.push({ id: this.tabs.length + 1, ...scenario.opens }), this.active = this.tabs.length;
 			return this.answerFrame();

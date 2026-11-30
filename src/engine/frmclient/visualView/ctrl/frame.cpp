@@ -16,6 +16,7 @@
 #include "core/stringUtils.h"   // stringUtils::IsSameAs — a name found as the desktop's finds it
 #include "core/style/style.h"   // ibStyle::Platform — the platform's own colours, and the theme's for them (ApplyLook)
 #include "frmclient/backend/propertyManager/property/propertySerializable.h"   // its properties — a row's each
+#include "frmclient/visualView/commandBar.h"   // ibViewCommandBar::PressShortcut — a key, to the bar it holds
 #include "deskgui/typeconv.h"
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibProperties
 
@@ -83,6 +84,12 @@ wxSizerItem* ibValueFrame::GetSizerItem() const
 			return owner->GetSizer()->GetItem(sizer, true);
 	}
 	return nullptr;
+}
+
+bool ibValueFrame::PressShortcut(const wxString& shortcut)
+{
+	ibViewCommandBar* const bar = GetCommandBar();
+	return bar != nullptr && bar->PressShortcut(shortcut);
 }
 
 void ibValueFrame::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)

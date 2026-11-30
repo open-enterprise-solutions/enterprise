@@ -515,8 +515,10 @@ TEST_F(DocumentJournalFix, ARowIsCommandedAndDrawnAsItsDocument) {
 	invoice->GetCommandCollection(ibValueMetaObjectDocumentJournal::eFormList, own);
 	ASSERT_FALSE(own.empty());
 	ASSERT_EQ(offered.size(), own.size());
-	for (size_t i = 0; i < own.size(); ++i)
+	for (size_t i = 0; i < own.size(); ++i) {
 		EXPECT_EQ(offered[i].m_actionId, own[i].m_actionId) << "command " << i;
+		EXPECT_EQ(offered[i].m_shortcut, own[i].m_shortcut) << "command " << i << " is pressed as its document's is";
+	}
 
 	const auto idOf = [this](const ibString& name) {
 		for (const std::shared_ptr<const ibBackendQueryColumn>& column : Rows(journal)->GetQueryColumns())
@@ -534,6 +536,30 @@ TEST_F(DocumentJournalFix, ARowIsCommandedAndDrawnAsItsDocument) {
 }
 
 // A journal of no document is not saved, and says which journal; one that lists documents is.
+// ⭐ A LIST'S COMMANDS COME WITH THEIR KEYS, the same in every list (Max, 2026-11-30): Insert adds, F9 copies, F2 changes,
+// Delete marks the row (it can be taken back) and Shift+Delete deletes it for good. The table hands each key to its
+// context menu, which shows it and runs the command by it (ibValueModelTableBox::GetStandardCommands).
+TEST_F(DocumentJournalFix, AListsCommandsComeWithTheirKeys) {
+	std::vector<ibCommandItem> commands;
+	invoice->GetCommandCollection(ibValueMetaObjectDocumentJournal::eFormList, commands);
+
+	std::map<ibString, ibString> keyOf;
+	std::map<ibString, bool> captionedOf;
+	for (const ibCommandItem& command : commands) {
+		keyOf[command.m_name] = command.m_shortcut;
+		captionedOf[command.m_name] = command.m_pictureAndText;
+	}
+	EXPECT_EQ(keyOf[ibT("Add")], ibT("Insert"));
+	EXPECT_EQ(keyOf[ibT("Copy")], ibT("F9"));
+	EXPECT_EQ(keyOf[ibT("Edit")], ibT("F2"));
+	EXPECT_EQ(keyOf[ibT("MarkAsDelete")], ibT("Delete"));
+	EXPECT_EQ(keyOf[ibT("Delete")], ibT("Shift+Delete"));
+	// A key written as a literal is the key, and the flag after it stays the flag: a pointer converts to bool before it
+	// becomes a string, so without ibCommandItem's own constructor for it `ibT("F2")` would turn Edit's caption on.
+	EXPECT_TRUE(captionedOf[ibT("Add")]);
+	EXPECT_FALSE(captionedOf[ibT("Edit")]);
+}
+
 TEST_F(DocumentJournalFix, AJournalOfNothingIsNotSaved) {
 	ibRestructureInfo& ledger = ibMetaDataApplicationBase::GetRestructureInfo();
 	ledger.Clear();

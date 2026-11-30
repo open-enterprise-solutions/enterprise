@@ -7,7 +7,6 @@
 #include "frmclient/backend/userInfo.h"   // ibUserInfo::ListLanguages — the application's languages, the server's
 #include "core/stringUtils.h"
 
-#include "deskgui/univ/ctrl/button.h"
 #include <wx/sizer.h>
 #include "deskgui/univ/ctrl/staticText.h"
 
@@ -56,21 +55,17 @@ ibDialogTranslateConstructor::ibDialogTranslateConstructor(wxWindow* parent, con
 			wxDefaultPosition, FromDIP(wxSize(360, 44)), boxStyle);
 		if (maxLength > 0)
 			box->SetMaxLength(maxLength);
+		// …written in the box's editor by the box's own Select, as a field's value is picked: locked with the box
+		// where it is read-only (ibTextCtrl::SetEditable)
 		if (boxEditor) {
-			// The box and its `...` share the one cell the box had, so the grid keeps its two columns.
-			wxBoxSizer* cell = new wxBoxSizer(wxHORIZONTAL);
-			cell->Add(box, wxSizerFlags(1).Expand());
-			ibButton* edit = new ibButton(this, wxID_ANY, wxT("..."), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
-			edit->Bind(wxEVT_BUTTON, [this, box, label, boxEditor](wxCommandEvent&) {
+			box->ShowSelectButton();
+			box->Bind(wxEVT_CONTROL_BUTTON_SELECT, [this, box, label, boxEditor](wxCommandEvent&) {
 				wxString boxText = box->GetValue();
 				if (boxEditor(this, label, boxText))
 					box->SetValue(boxText);
 			});
-			cell->Add(edit, wxSizerFlags().Top().Border(wxLEFT, FromDIP(3)));
-			grid->Add(cell, wxSizerFlags().Expand());
 		}
-		else
-			grid->Add(box, wxSizerFlags().Expand());
+		grid->Add(box, wxSizerFlags().Expand());
 		grid->AddGrowableRow(grid->GetItemCount() / 2 - 1, 1);
 		m_boxes.emplace_back(code, box);
 	};

@@ -5,6 +5,7 @@
 
 #include "notebook.h"
 
+#include "frmclient/visualView/labelGrid.h"   // ibLabelGrid::Add — its pages' titles in the form's columns
 #include "frmclient/visualView/pageWindow.h"
 #include "frmclient/visualView/visualHostClient.h"   // a studio's host selects and moves by it
 #include "frmclient/win/picture.h"
@@ -61,6 +62,12 @@ void ibValueNotebook::Update(const ibProtocolNode& node)
 	SelectActivePage();
 
 	UpdateWindow(m_notebook, node);
+}
+
+// Hidden, it takes none: what is on its pages keeps its own shown state.
+size_t ibValueNotebook::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+{
+	return m_notebook != nullptr && m_notebook->IsShown() ? grid.Add(*this, wxVERTICAL, column) : 0;
 }
 
 void ibValueNotebook::SelectActivePage()
@@ -202,6 +209,11 @@ wxWindow* ibValueNotebookPage::GetWindow() const
 wxSizer* ibValueNotebookPage::GetSizer() const
 {
 	return m_page != nullptr ? m_page->GetSizer() : nullptr;
+}
+
+size_t ibValueNotebookPage::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+{
+	return grid.Add(*this, wxVERTICAL, column);
 }
 
 ibValueNotebook* ibValueNotebookPage::GetNotebook() const

@@ -733,6 +733,14 @@ ibFilterEditor::ibFilterEditor(wxWindow* parent, ibFilterDescription* filter, ib
 	m_toolbar->Bind(wxEVT_TOOL, &ibFilterEditor::OnFilterMoveDown, this, kFilterCmdMoveDown);
 	m_toolbar->Bind(wxEVT_TOOL, &ibFilterEditor::OnFilterGroupSelected, this, kFilterCmdGroup);
 	m_toolbar->Bind(wxEVT_TOOL, &ibFilterEditor::OnFilterUngroup, this, kFilterCmdUngroup);
+	// …and a third, the keys the menu and the bar write
+	ibBindToolKeys(m_view->GetMainWindow(), m_toolbar, {
+		{ wxACCEL_NORMAL, WXK_INSERT, kFilterCmdAdd },
+		{ wxACCEL_CTRL, WXK_F9, kFilterCmdAddGroup },
+		{ wxACCEL_NORMAL, WXK_F9, kFilterCmdCopy },
+		{ wxACCEL_NORMAL, WXK_DELETE, kFilterCmdRemove },
+		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_UP, kFilterCmdMoveUp },
+		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_DOWN, kFilterCmdMoveDown } });
 
 	m_model = new ibFilterTreeModel(m_fieldSource);
 	m_model->SetFilter(m_filter);

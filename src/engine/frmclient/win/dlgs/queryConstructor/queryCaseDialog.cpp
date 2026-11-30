@@ -152,17 +152,14 @@ ibDialogQueryCase::ibDialogQueryCase(wxWindow* parent,
 		0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
 	m_elseBox = new ibTextCtrl(this, wxID_ANY, m_otherwise);
 	m_elseBox->Enable(!m_readOnly);
+	// …written in the expression editor by the field's own Select, as a field's value is picked
+	m_elseBox->ShowSelectButton();
+	m_elseBox->Bind(wxEVT_CONTROL_BUTTON_SELECT, [this](wxCommandEvent&) {
+		wxString text = m_elseBox->GetValue();
+		if (EditCell(text, Kw(ibQueryKeyword::Else)))
+			m_elseBox->SetValue(text);
+	});
 	elseRow->Add(m_elseBox, 1, wxALIGN_CENTER_VERTICAL);
-	{
-		ibButton* pick = new ibButton(this, wxID_ANY, wxT("..."), wxDefaultPosition, FromDIP(wxSize(32, 24)));
-		pick->Enable(!m_readOnly);
-		pick->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-			wxString text = m_elseBox->GetValue();
-			if (EditCell(text, Kw(ibQueryKeyword::Else)))
-				m_elseBox->SetValue(text);
-		});
-		elseRow->Add(pick, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(4));
-	}
 	// LEFT EMPTY MEANS NO `ELSE`, which is a different query from `ELSE NULL` — the language says so
 	// and this window must not decide otherwise on the author's behalf.
 	outer->Add(elseRow, 0, wxEXPAND | wxALL, FromDIP(6));

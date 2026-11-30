@@ -37,12 +37,15 @@ public:
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxWindow* GetWindow() const override;
+	// Its command's key — the button pressed, as a click presses it.
+	virtual bool PressShortcut(const wxString& shortcut) override;
 
 private:
 	void OnButtonPressed(wxCommandEvent& event);
 
 	ibButton*      m_button = nullptr;
 	ibProtocolNode m_members;   // a copy — the frame changes under a handle into it
+	wxString       m_shortcut;  // its command's key (State's Shortcut); empty — none
 };
 
 // An HTML box — the page its form's code set (the State's Page), the box's whole content.
