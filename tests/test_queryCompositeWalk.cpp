@@ -115,6 +115,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
 	ibValueMetaObjectRecordDataRecorderRef* docB = nullptr;
+	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> amountOf;   // Build
 
 	// Two document types and an independent register, Payments: dimension Key (a string), resource Doc
 	// holding a reference to EITHER document — a composite reference, the shape a settlement register's
@@ -131,6 +132,15 @@ struct QueryCompositeWalk : ::testing::Test {
 		ASSERT_NE(docB, nullptr);
 		docA->SetName(wxT("Invoice"));
 		docB->SetName(wxT("Receipt"));
+		// Each has an Amount that is a Boolean or a Number: its spread opens with the Boolean's field.
+		for (ibValueMetaObjectRecordDataRecorderRef* doc : { docA, docB }) {
+			auto* amount = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, doc, false));
+			ASSERT_NE(amount, nullptr);
+			amount->SetName(wxT("Amount"));
+			amount->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
+			amount->GetTypeDesc().AppendMetaType(ibValueTypes::TYPE_NUMBER);
+			amountOf[doc] = amount;
+		}
 		reg = dynamic_cast<ibValueMetaObjectInformationRegister*>(
 			cfg->CreateMetaObject(g_metaInformationRegisterCLSID, root, false));
 		ASSERT_NE(reg, nullptr);
@@ -255,7 +265,7 @@ struct QueryCompositeWalk : ::testing::Test {
 
 	// A document row: its reference, its date and its number, through the door a write stands on.
 	ibValue NewDocument(ibValueMetaObjectRecordDataRecorderRef* doc, const ibDateTime& date, const ibString& number,
-	                    const ibValue& contract = ibValue()) {
+	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue()) {
 		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetMetaID(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(doc->GetQueryable());
@@ -264,6 +274,8 @@ struct QueryCompositeWalk : ::testing::Test {
 		q.SetValue(doc->GetDocumentNumber()->GetQueryColumn(), ibValue(number));
 		if (contractOf != nullptr && doc == docA && !contract.IsEmpty())
 			q.SetValue(contractOf->GetQueryColumn(), contract);
+		if (!amount.IsEmpty())
+			q.SetValue(amountOf.at(doc)->GetQueryColumn(), amount);
 		EXPECT_TRUE(q.Insert()) << number;
 		return ref;
 	}
@@ -629,7 +641,7 @@ TEST_F(QueryCompositeWalk, GroupedByTheDateOfACompositeReference_SortedByIt)
 TEST_F(QueryCompositeWalk, AnAggregateOfTheDateOfACompositeReference_IsItsSubquerysAnswer)
 {
 	Fill();
-	for (const ibString fn : { ibString(wxT("MAX")), ibString(wxT("MIN")) }) {
+	for (const ibString& fn : { ibString(wxT("MAX")), ibString(wxT("MIN")) }) {
 		const std::vector<ibString> direct = Keys(wxT("SELECT ") + fn + wxT("(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T"));
 		const std::vector<ibString> nested = Keys(wxT("SELECT ") + fn + wxT("(S.D) AS Key FROM ")
 			wxT("(SELECT T.Doc.Date AS D FROM InformationRegister.Payments AS T) AS S"));
@@ -639,4 +651,16 @@ TEST_F(QueryCompositeWalk, AnAggregateOfTheDateOfACompositeReference_IsItsSubque
 	}
 	EXPECT_NE(Keys(wxT("SELECT MAX(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T")),
 		Keys(wxT("SELECT MIN(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T"))) << "the two documents' dates differ";
+}
+
+// …AND A FIGURE FOLDED THROUGH IT IS ITS NUMBER — the field the fold of the totals takes, not the first of the leaf's
+// spread: the Amount of both documents opens with a Boolean's field, and that is what was summed.
+TEST_F(QueryCompositeWalk, ASumOfAFigureOfACompositeReference_IsOfItsNumber)
+{
+	Build();
+	const ibDateTime period(2026, 3, 5);
+	Insert(wxT("invoice"), NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"), ibValue(), ibValue(ibNumber(10))), period);
+	Insert(wxT("receipt"), NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"), ibValue(), ibValue(ibNumber(5))), period);
+	EXPECT_EQ(std::vector<ibString>{ ibValue(ibNumber(15)).GetString() },
+		Keys(wxT("SELECT SUM(T.Doc.Amount) AS Key FROM InformationRegister.Payments AS T")));
 }
