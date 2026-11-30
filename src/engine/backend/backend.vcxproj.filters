@@ -566,7 +566,6 @@
     <ClInclude Include="moduleInfo.h" />
     <ClInclude Include="tabularModel.h" />
     <ClInclude Include="valueInfo.h" />
-    <ClInclude Include="valuePart.h" />
     <ClInclude Include="standardCommand.h" />
     <ClInclude Include="compiler\value.h">
       <Filter>compiler</Filter>
@@ -702,6 +701,7 @@
     </ClInclude>
     <ClInclude Include="value_cast.h" />
     <ClInclude Include="value_collection.h" />
+    <ClInclude Include="value_holding_owner.h" />
     <ClInclude Include="interfaceHelper.h" />
     <ClInclude Include="compositionHelper.h" />
     <ClInclude Include="featureOptionHelper.h" />
@@ -1022,6 +1022,7 @@
     <ClCompile Include="appData.cpp" />
     <ClCompile Include="appHost.cpp" />
     <ClCompile Include="uniqueKey.cpp" />
+    <ClCompile Include="valueInfo.cpp" />
     <ClCompile Include="logger\logger.cpp">
       <Filter>logger</Filter>
     </ClCompile>

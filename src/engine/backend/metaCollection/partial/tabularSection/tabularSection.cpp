@@ -7,41 +7,10 @@
 
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/metaCollection/partial/reference/reference.h"
-#include "backend/metaCollection/partial/selector/objectSelector.h"   // the selector ctor below upcasts to a second base
 #include "backend/composition/dataComposer.h"   // GetModelComposer().GroupCount/GetGroupAt — grouped-add dim seeding
 #include "backend/choiceLinkResolver.h"         // a column typed by its neighbour is narrowed on write
 
 #include "backend/appData.h"
-
-//////////////////////////////////////////////////////////////////////
-//               ibValueDataObject — the sections it keeps                //
-//////////////////////////////////////////////////////////////////////
-
-// Here, where the section is a complete type: the holds let go of their sections (valueInfo.h).
-ibValueDataObject::~ibValueDataObject() = default;
-
-bool ibValueDataObject::GetTableValue(const ibMetaID& id, ibValue& out) const
-{
-	const auto it = m_listTableValue.find(id);
-	if (it == m_listTableValue.end())
-		return false;
-	if (it->second)
-		out = ibValue(it->second.get());   // the hand-out counts the section, and through it this object
-	else
-		out = ibValue(ibValueTypes::TYPE_NULL);
-	return true;
-}
-
-ibValueTabularSectionDataObjectBase* ibValueDataObject::FindTable(const ibMetaID& id) const
-{
-	const auto it = m_listTableValue.find(id);
-	return it != m_listTableValue.end() ? it->second.get() : nullptr;
-}
-
-void ibValueDataObject::SetTable(const ibMetaID& id, ibValueTabularSectionDataObjectBase* table)
-{
-	m_listTableValue.insert_or_assign(id, ibPartHold<ibValueTabularSectionDataObjectBase>(table));
-}
 
 //////////////////////////////////////////////////////////////////////
 //               ibValueTabularSectionDataObjectBase                          //
@@ -329,16 +298,8 @@ ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueRe
 {
 }
 
-ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueRecordDataObjectRef* recordObject, const ibValueMetaObjectTableData* tableObject) :
-	ibValueTabularSectionDataObjectBase(recordObject, tableObject), m_readAfter(false)
-{
-}
-
-// A selector derives ibValueDataObject as its second base, so the pointer needs an offset. The
-// C-style cast that stood here compiled as a reinterpret_cast on an incomplete type and applied
-// none, so every call through m_objectValue landed in the wrong vtable.
-ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueSelectorRecordDataObject* selectorObject, const ibValueMetaObjectTableData* tableObject) :
-	ibValueTabularSectionDataObjectBase(selectorObject, tableObject), m_readAfter(false)
+ibValueTabularSectionDataObjectRef::ibValueTabularSectionDataObjectRef(ibValueDataObject* objectValue, const ibValueMetaObjectTableData* tableObject) :
+	ibValueTabularSectionDataObjectBase(objectValue, tableObject), m_readAfter(false)
 {
 }
 

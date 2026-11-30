@@ -7,37 +7,6 @@
 #include "backend/query/dataQueryBuilder.h"   // L3 door — selector reads
 
 /////////////////////////////////////////////////////////////////////////
-// Shared keyset-cursor step — see ibValueSelectorDataObject. The statement
-// is built ONCE; each call fetches the single row after the anchor.
-/////////////////////////////////////////////////////////////////////////
-
-bool ibValueSelectorDataObject::FetchNext()
-{
-	if (!m_query) {
-		// Build the statement once: From the source + the effective ORDER BY (identity
-		// tail). Reused across every Next() — only the anchor (a bound param) changes.
-		m_query = std::make_unique<ibDataQueryBuilder>();
-		m_query->From(GetQueryable());
-		ApplyFilter(*m_query);
-		m_effective = ibDataQueryBuilder::EffectiveSort(GetQueryable(),
-			std::vector<ibQuerySortItem>());
-	}
-
-	ibReadPageRequest page;
-	page.m_direction = ibFetchDirection::Forward;
-	page.m_count     = 1;
-	ApplyAnchor(page);   // sets the keyset anchor (no-op on the first row)
-
-	ibDataQueryResult selection = m_query->Execute(page);
-	if (!selection.Next())
-		return false;   // exhausted / empty — anchor untouched
-
-	CaptureAnchor(selection);    // re-anchor on the fetched row (before MaterialiseRow uses the key)
-	MaterialiseRow(selection);
-	return true;
-}
-
-/////////////////////////////////////////////////////////////////////////
 // Record selector (catalog / document / chart) — anchor = m_objGuid.
 /////////////////////////////////////////////////////////////////////////
 
@@ -46,18 +15,17 @@ void ibValueSelectorRecordDataObject::Reset()
 	// Anchor = the start (m_objGuid invalid). The statement / page cache persist.
 	m_objGuid.reset(); m_newObject = false;
 	m_anchorSort.clear();
-	m_listObjectValue.clear();
-	m_listTableValue.clear();
+	ClearAll();
 	// Studio mode never iterates (Next() returns false); GetPropVal reads these
 	// studio values directly, so populate them up front.
 	if (appData->StudioMode()) {
 		for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 			if (m_metaObject->IsDataReference(object->GetMetaID()))
 				continue;
-			m_listObjectValue.insert_or_assign(object->GetMetaID(), object->CreateValue());
+			SetObjectValue(object->GetMetaID(), object->CreateValue());
 		}
 		for (const auto object : m_metaObject->GetTableArrayObject())
-			SetTable(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+			SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
 	}
 }
 
@@ -95,18 +63,17 @@ void ibValueSelectorRecordDataObject::MaterialiseRow(const ibDataQueryResult& se
 {
 	// Self reference (keyed by the object's metaID, the way GetPropVal expects) + every
 	// non-reference attribute + the row's tabular sections.
-	m_listObjectValue.clear();
-	m_listTableValue.clear();
-	m_listObjectValue.insert_or_assign(m_metaObject->GetMetaID(),
-		selection.GetValue(m_metaObject->GetDataReference()->GetQueryColumn()));
+	ClearAll();
+	SetObjectValue(m_metaObject->GetMetaID(), selection.GetValue(m_metaObject->GetDataReference()->GetQueryColumn()));
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
 		if (!m_metaObject->IsDataReference(object->GetMetaID()) && object->GetQueryColumn() != nullptr)
-			m_listObjectValue[object->GetMetaID()] = selection.GetValue(object->GetQueryColumn());
+			SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
 	// The previous row's sections are let go here; one somebody still holds keeps this selector with it
-	// (valuePart.h), and keeps the rows it was read with.
+	// (valueInfo.h), and keeps the rows it was read with.
 	for (const auto object : m_metaObject->GetTableArrayObject()) {
-		SetTable(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
-		FindTable(object->GetMetaID())->LoadData(m_objGuid);
+		auto* const table = new ibValueTabularSectionDataObjectRef(this, object);
+		SetObjectValue(object->GetMetaID(), table);
+		table->LoadData(m_objGuid);
 	}
 }
 

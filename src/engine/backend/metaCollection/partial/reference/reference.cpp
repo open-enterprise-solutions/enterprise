@@ -479,14 +479,14 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 			if (object->IsDeleted())
 				continue;
 			if (!m_metaObject->IsDataReference(object->GetMetaID())) {
-				m_listObjectValue.insert_or_assign(object->GetMetaID(), object->CreateValue());
+				SetObjectValue(object->GetMetaID(), object->CreateValue());
 			}
 		}
 		// table is collection values
 		for (const auto object : m_metaObject->GetTableArrayObject()) {
 			if (object->IsDeleted())
 				continue;
-			SetTable(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+			SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
 		}
 	}
 	else {
@@ -504,7 +504,7 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 	// Name surface is lazy (FillMembers built on first GetPMethods).
 }
 
-ibValueReferenceDataObject::ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid) : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, true), ibValueDataObject(objGuid, !objGuid.isValid()),
+ibValueReferenceDataObject::ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid) : ibValueDataObject(objGuid, !objGuid.isValid(), ibValueTypes::TYPE_VALUE, true),
 m_metaObject(metaObject), m_metaclass(clsid_metaclass(metaObject->GetClassType())),
 m_reference_impl(nullptr), m_foundedRef(false)
 {
@@ -620,7 +620,7 @@ ibValueReferenceDataObject::~ibValueReferenceDataObject()
 // declaration), and a C-style cast there was a reinterpret_cast wearing a plainer suit — no base
 // adjustment, correct only while RecordData stays the FIRST base of RecordDataRef. Here the compiler
 // computes the offset, so the base order is free to change without silently returning a wrong object.
-const ibValueMetaObjectRecordData* ibValueReferenceDataObject::GetMetaObject() const
+const ibValueMetaObjectGenericData* ibValueReferenceDataObject::GetMetaObject() const
 {
 	return static_cast<const ibValueMetaObjectRecordData*>(m_metaObject);
 }
@@ -723,10 +723,8 @@ bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& p
 	// A reference told what it says holds the fields its kind is said by (ReadBatch) — those answer
 	// without reading the rest, which is what lets GetString say it by the kind's own rule.
 	if (m_state == ibReferenceState::Presentation) {
-		if (const ibValue* const told = m_listObjectValue.find_value(id)) {
-			pvarMetaVal = *told;
+		if (ibValueDataObject::GetValueByMetaID(id, pvarMetaVal))
 			return true;
-		}
 	}
 
 	// …ANY OTHER FIELD IS THE ROW, so this is the asking that resolves it — the same rule GetString
@@ -734,16 +732,7 @@ bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& p
 	// it has run the map is empty, and "the field is not there" is not the truth about the object.
 	const_cast<ibValueReferenceDataObject*>(this)->PrepareRef();
 
-	if (GetTableValue(id, pvarMetaVal))
-		return true;
-
-	auto it = m_listObjectValue.find(id);
-	//ibASSERT(it != m_listObjectValue.end());
-	if (it != m_listObjectValue.end()) {
-		pvarMetaVal = it->second;
-		return true;
-	}
-	return false;
+	return ibValueDataObject::GetValueByMetaID(id, pvarMetaVal);
 }
 
 // The reference's own hop gate — OUT-OF-LINE because it needs the referenced metaobject COMPLETE to look up the
@@ -752,7 +741,7 @@ bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& p
 bool ibValueReferenceDataObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
 	const bool got = GetValueByMetaID(hop.m_id, out);
-	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(hop.m_id);
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObjectRef()->FindAnyAttributeObjectByFilter(hop.m_id);
 	return CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
 
@@ -856,12 +845,12 @@ ibClassID ibValueReferenceDataObject::GetClassType() const
 
 const ibValueMetaObjectGenericData* ibValueReferenceDataObject::GetSourceMetaObject() const
 {
-	return GetMetaObject();   // RecordData* -> GenericData* (RecordData : GenericData; complete types in this TU)
+	return GetMetaObject();
 }
 
 const ibMetaData* ibValueReferenceDataObject::GetSourceMetaData() const
 {
-	const ibValueMetaObjectRecordData* mo = GetMetaObject();
+	const ibValueMetaObjectGenericData* mo = GetMetaObject();
 	return mo != nullptr ? mo->GetMetaData() : nullptr;
 }
 
@@ -870,7 +859,7 @@ const ibMetaData* ibValueReferenceDataObject::GetSourceMetaData() const
 // referenced metaobject (no DB read; the referenced record's own attributes — scalar dot-walk targets).
 const ibSourceExplorer* ibValueReferenceDataObject::GetSourceExplorer() const
 {
-	const ibValueMetaObjectRecordData* metaObject = GetMetaObject();
+	const ibValueMetaObjectRecordData* metaObject = GetMetaObjectRef();
 	if (metaObject == nullptr)
 		return nullptr;   // unresolved / empty reference — no target type to describe, so the hop stops here
 	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
@@ -1031,7 +1020,7 @@ bool ibValueReferenceDataObject::GetPropVal(const long lPropNum, ibValue& pvarPr
 	const ibMetaID& id = m_members.GetPropData(lPropNum);
 	if (!m_metaObject->IsDataReference(id)) {
 		if (lPropAlias == eTable && !GetValueByMetaID(id, pvarPropVal)) {
-			SetTable(id, new ibValueTabularSectionDataObjectRef(this, m_metaObject->FindTableObjectByFilter(id), !m_newObject));
+			SetObjectValue(id, new ibValueTabularSectionDataObjectRef(this, m_metaObject->FindTableObjectByFilter(id), !m_newObject));
 		}
 		if (lPropAlias == eTable && GetValueByMetaID(id, pvarPropVal)) {
 			ibValueTabularSectionDataObjectRef* tabularSection = nullptr;

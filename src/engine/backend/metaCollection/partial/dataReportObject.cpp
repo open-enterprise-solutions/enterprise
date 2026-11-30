@@ -66,7 +66,7 @@ void ibValueRecordDataObjectReport::PrepareEmptyObject()
 		// for assignment: slower, and free to differ from a real save the moment the paths part.
 		ibValuePtr<ibValueDataComposition> composition(new ibValueDataComposition());
 		composition->SetCompositionDesc(metaComposer->GetTemplateDesc().GetCompositionDesc());
-		m_listObjectValue.insert_or_assign(metaComposer->GetMetaID(), composition);
+		SetObjectValue(metaComposer->GetMetaID(), composition);
 	}
 }
 

@@ -433,9 +433,9 @@
     <ClInclude Include="utils\passwordHash.hpp" />
     <ClInclude Include="utils\dataVersion.hpp" />
     <ClInclude Include="valueInfo.h" />
-    <ClInclude Include="valuePart.h" />
     <ClInclude Include="value_cast.h" />
     <ClInclude Include="value_collection.h" />
+    <ClInclude Include="value_holding_owner.h" />
     <ClInclude Include="value_ptr.h" />
   </ItemGroup>
   <ItemGroup>
@@ -961,6 +961,7 @@
     <ClCompile Include="choiceLinkResolver.cpp" />
     <ClCompile Include="choiceRequest.cpp" />
     <ClCompile Include="uniqueKey.cpp" />
+    <ClCompile Include="valueInfo.cpp" />
     <ClCompile Include="compiler\typeAny.cpp" />
     <ClCompile Include="vcs\gitService.cpp" />
     <ClCompile Include="plugin\pluginManager.cpp" />
