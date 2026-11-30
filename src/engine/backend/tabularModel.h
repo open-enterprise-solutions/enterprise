@@ -1872,9 +1872,9 @@ public:
 	ibValue UnloadColumn(const ibString& column) const;
 	// ⭐ THE ROWS THAT MATCH A FILTER (FindRows(filter)), as an array of this model's own rows (change one and the
 	// model changes), in row order. The filter is a Structure of `column = value` - anything else raises, so a
-	// string handed in by mistake is told so; a row matches when EVERY term does, and an empty filter matches every row. A column the filter names that is not there raises rather than
-	// matching nothing: a typo in a filter would otherwise read as "no such rows". A term whose column keeps an
-	// index is answered by it (GetRowsByValue below).
+	// string handed in by mistake is told so; a row matches when EVERY term does, and an empty filter matches every
+	// row. A column the filter names that is not there raises rather than matching nothing: a typo in a filter would
+	// otherwise read as "no such rows". A term whose column keeps an index is answered by it (GetRowsByValue below).
 	ibValue FindRows(const ibValue& filter);
 
 	// (NO GetSourceQueryable override — a RAM model has no queryable; the composer reads m_storage directly.
