@@ -201,7 +201,7 @@ public:
 // The SELECTION cursor — flat list OR grouped/TOTALS tree, one uniform surface.
 class BACKEND_API ibValueQuerySelect : public ibValueDynamicMembers
 {
-	enum { enNext = 0, enReset = 1, enHasChildren = 2, enSelect = 3, enTotal = 4, enLevel = 5 };
+	enum { enNext = 0, enReset = 1, enHasChildren = 2, enSelect = 3, enTotal = 4, enLevel = 5, enCount = 6 };
 
 	// Exactly ONE backing. m_flat = a plain SELECT forward cursor (alias-readable — dot-walk projections
 	// included). m_tree = a grouped / TOTALS selection (a folded tree: Next/Reset re-windable, Level() /
@@ -219,8 +219,17 @@ class BACKEND_API ibValueQuerySelect : public ibValueDynamicMembers
 	// this object alive), so the share has to reach the LAST reader, not the first.
 	std::shared_ptr<ibQueryTempDataStore>  m_temps;
 
+	// Where the walk stands: the rows Next() stepped onto, from 0 (-1 = before the first), and how many there are once
+	// that is known — at the walk's end, or when Count() read the rest into memory (-1 = not yet).
+	long m_row   = -1;
+	long m_count = -1;
+
 	void    FillMembers(ibMemberTable& helper) const;
 	ibValue ReadColumn(const ibQueryLowering::ibQueryOutputColumn& oc) const;   // current row / node cell
+	bool    Next();                                                             // a step of the walk, counted
+	// The rows from the current one on, as the author sees them: one column per output, keyed by its ordinal from 1
+	// (a projection may read one source column under two names, so the source's own id would not tell them apart).
+	ibQueryRamTable ReadVisibleRows();
 
 public:
 	ibValueQuerySelect();                                                                            // empty
@@ -235,7 +244,7 @@ public:
 	~ibValueQuerySelect() override;
 
 	bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
-	                ibValue** paParams, const long lSizeArray) override;                              // Next/Reset/HasChildren/Select/Total/Level
+	                ibValue** paParams, const long lSizeArray) override;                              // Next/Reset/HasChildren/Select/Total/Level/Count
 	// ⭐ THE ROWS FROM HERE ON, AS A VALUE TABLE - what QueryResult.Unload() returns. Walks the selection to its end
 	// (a forward cursor is spent by it) and copies every row out: one table column per output column, typed as the
 	// query types it (ibQueryRamTable::ToValueTable says why an unknown type stays untyped).

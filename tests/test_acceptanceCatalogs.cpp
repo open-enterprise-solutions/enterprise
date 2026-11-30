@@ -36,6 +36,7 @@
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metaCollection/partial/catalog.h"
 #include "backend/metaCollection/partial/reference/reference.h"
+#include "backend/metaCollection/partial/selector/objectSelector.h"   // a manager's Select() - the selection it hands code
 #include "backend/propertyManager/property/propertyOwner.h"
 #include "backend/query/columnLayout.h"
 #include "backend/query/provider/database/columnCodec.h"
@@ -46,6 +47,7 @@
 #include "backend/query/queryableFactory.h"   // ibQueryableSourceDescriptor — the journal, found by its name
 #include "backend/query/queryConstructorModel.h"   // ibQueryConstructorModel::GetReferenceBranches — the field tree's [+]
 #include "backend/moduleManager/moduleManager.h"   // ibValueModuleManager::ibValueDataUnit — Data.Platform.Journal.Events
+#include "backend/system/value/valueMap.h"         // ibValueStructure — the fields a Select narrows by
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — what it hands out
 #include "backend/objCtor.h"   // ibCtorMetaValueType — a catalog's reference class
 #include "core/description/typeDescription.h"
@@ -455,6 +457,70 @@ TEST_F(AcceptanceCatalogs, AQueryNarrowsASubordinateCatalogToItsOwner)
 	// the regression to fix, not a reason to edit the oracle.
 	for (auto it = block["of_owner_including_marked"].begin(); it != block["of_owner_including_marked"].end(); ++it)
 		EXPECT_EQ(CodesWhere(contracts, ownerCol, partyRef[AsWx(it.key())], false), AsSet(it.value()));
+}
+
+// A catalog's `Select(Parent, Owner, Filter)` narrows by every argument given - the parent and the owner two more
+// fields of the filter - and one the catalog cannot select by is refused in words (#698: the arguments were taken and
+// dropped, and every item came back; `Select(, Owner)` closed the application).
+TEST_F(AcceptanceCatalogs, ACatalogsSelectNarrowsByParentOwnerAndFields)
+{
+	if (!ready) return;
+	const auto selected = [](ibValueMetaObjectCatalog* catalog, const ibValue& parent, const ibValue& owner, const ibValue& filter) {
+		const ibCtorMetaValueType* managerType = catalog->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
+		EXPECT_NE(managerType, nullptr);
+		ibValue manager = managerType->CreateObject(), selection;
+		ibValue first(parent), second(owner), third(filter);
+		ibValue* args[] = { &first, &second, &third };
+		EXPECT_TRUE(manager.CallAsFunc(manager.FindMethod(wxT("Select")), selection, args, 3));
+		return selection;
+	};
+	const auto rows = [](const ibValue& selected) {
+		ibValueSelectorRecordDataObject* selection = nullptr;
+		if (!selected.ConvertToValue(selection) || selection == nullptr)
+			return -1;
+		int count = 0;
+		while (selection->Next())
+			++count;
+		return count;
+	};
+	const auto fieldIs = [](const ibString& name, const ibValue& value) {
+		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
+		filter->Insert(ibValue(name), value);
+		return ibValue(filter);
+	};
+
+	// Under a folder, the items whose parent it is; nothing given, every item.
+	const nlohmann::json& nodes = fixture["goods"]["nodes"];
+	std::map<ibString, int> children;
+	ibString child, itsFolder;
+	for (const auto& node : nodes) {
+		const ibString parent = AsWx(node["parent"]);
+		if (parent.IsEmpty())
+			continue;
+		++children[parent];
+		child = AsWx(node["code"]);
+		itsFolder = parent;
+	}
+	ASSERT_FALSE(children.empty());
+	for (const auto& [folder, count] : children)
+		EXPECT_EQ(rows(selected(goods, goodsRef[folder], ibValue(), ibValue())), count) << folder;
+	EXPECT_EQ(rows(selected(goods, ibValue(), ibValue(), ibValue())), static_cast<int>(nodes.size()));
+
+	// By the owner, the contracts of each counterparty, the marked ones among them.
+	std::map<ibString, int> owned;
+	for (const auto& item : fixture["contracts"]["items"])
+		++owned[AsWx(item["owner"])];
+	for (const auto& [owner, count] : owned)
+		EXPECT_EQ(rows(selected(contracts, ibValue(), partyRef[owner], ibValue())), count) << owner;
+
+	// By a field, alone and beside the parent.
+	EXPECT_EQ(rows(selected(goods, ibValue(), ibValue(), fieldIs(ibT("Code"), ibValue(child)))), 1);
+	EXPECT_EQ(rows(selected(goods, goodsRef[itsFolder], ibValue(), fieldIs(ibT("Code"), ibValue(child)))), 1);
+
+	// Refused: a parent of a flat list, an owner of a catalog that has none, a field the catalog does not have.
+	EXPECT_THROW(selected(parties, partyRef.begin()->second, ibValue(), ibValue()), ibCoreException);
+	EXPECT_THROW(selected(goods, ibValue(), partyRef.begin()->second, ibValue()), ibCoreException);
+	EXPECT_THROW(rows(selected(goods, ibValue(), ibValue(), fieldIs(ibT("NoSuchField"), ibValue(ibNumber(1))))), ibCoreException);
 }
 
 // «CONTAINS» IS A SUBSTRING, on a stored list as in memory. The condition used to reach the

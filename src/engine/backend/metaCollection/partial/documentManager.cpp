@@ -39,7 +39,7 @@ enum Func {
 void ibValueManagerDataObjectDocument::FillManagerMethods(ibMemberTable& helper) const
 {
 	helper.AppendFunc(ibT("CreateDocument"), 1, ibT("CreateDocument(id? : guid)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	helper.AppendFunc(ibT("FindByNumber"), 2, ibT("FindByNumber(number : string, date)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(name : string, owner, id : guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(name : string, owner : any, id : guid)"));
@@ -59,7 +59,10 @@ bool ibValueManagerDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue
 		pvarRetValue = m_metaObject->CreateObjectValue(lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject);
+		// `Select(From, To, Filter)` — a period, as a journal's, and a structure of fields (#698: the arguments were taken
+		// and dropped, and every document came back).
+		pvarRetValue = new ibValueSelectorRecorderDataObject(m_metaObject, lSizeArray > 0 ? *paParams[0] : ibValue(),
+			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eFindByNumber:
 	{

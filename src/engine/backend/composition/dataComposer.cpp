@@ -1891,7 +1891,11 @@ void ibDataDBComposer::SplitSourceText() const
 					break;
 				}
 				for (const ibQueryProjection& projection : select->m_projections) {
-					if (projection.m_star || !projection.m_expr)
+					if (projection.m_star) {
+						everyNameKnown = false;   // `T.*` — its fields are its source's, not named here
+						break;
+					}
+					if (!projection.m_expr)
 						continue;
 					const ibString field = ibQueryOutputName(projection);
 					if (field.IsEmpty())
@@ -1900,6 +1904,8 @@ void ibDataDBComposer::SplitSourceText() const
 						qualified += ibT(", ");
 					qualified += name + ibT(".") + field;
 				}
+				if (!everyNameKnown)
+					break;
 			}
 			if (everyNameKnown)
 				m_resolved.m_allFields = qualified;

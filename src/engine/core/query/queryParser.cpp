@@ -596,6 +596,20 @@ void ibQueryParser::ParseSelectList(ibQuerySelect& sel)
 ibQueryProjection ibQueryParser::ParseProjection()
 {
 	ibQueryProjection p;
+	// ⭐ `T.*` — EVERY FIELD OF ONE SOURCE, in its order: the star over the source its path names, written out by the
+	// lowering once the sources are bound (WithStarsSpelled). It keeps the one side of a JOIN a bare `*` cannot
+	// (#707). One name before the dot — the alias, or the last word of an unaliased name — and nothing after the
+	// star: it names no field of its own to give a role or an alias.
+	if (Cur().m_kind == ibQueryTokenKind::Ident && Peek().IsPunct(ibT('.'))
+	    && m_pos + 2 < m_toks.size() && m_toks[m_pos + 2].IsOp(ibT("*"))) {
+		p.m_star = true;
+		p.m_expr = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+		p.m_expr->m_line = Cur().m_line;
+		p.m_expr->m_col  = Cur().m_col;
+		p.m_expr->m_path = { Next().m_text };
+		m_pos += 2;   // the dot and the star
+		return p;
+	}
 	// A PROJECTION IS AN EXPRESSION — the AST has always said so and the renderer has always written
 	// one, so the parser reading only up to arithmetic was a hole in the ROUND TRIP: the constructor
 	// could produce `SELECT DeletionMark IS NULL` (its expression editor writes any expression into
@@ -1127,6 +1141,13 @@ std::vector<ibString> ibQueryParser::ParseDottedName(bool firstMayBeKeyword)
 		// reserves. An application names its documents and its attributes; it does not consult our
 		// keyword table first, and it should not have to. Before this, `CAST(Recorder AS
 		// Document.Order)` died as "expected a name after '.'", pointing at a word plainly there.
+		//
+		// `T.Section.(Field, …)` — a tabular section as a nested table, its rows in one column of the row: the language has
+		// no column that holds a table, so it is said in words, with the way the rows are read instead (#292).
+		if (Cur().IsPunct(ibT('(')))
+			ThrowQueryException(Cur(), ibString::Format(
+				_("'%s.(...)' - a nested selection of a tabular section is not supported: read the section as a source of its own and join it by Ref"),
+				parts.back()));
 		if (Cur().m_kind != ibQueryTokenKind::Ident && Cur().m_kind != ibQueryTokenKind::Keyword)
 			ThrowQueryException(Cur(), _("expected a name after '.'"));
 		parts.push_back(Next().m_text);

@@ -706,6 +706,13 @@ void CheckSelectNames(const ibQuerySelect& astAsWritten, const std::map<ibString
 		return;   // unverifiable — silence, never a false error
 	}
 
+	// `T.*` IS JUDGED AS THE FIELDS IT STANDS FOR — written out over the sources just bound, as the run writes it
+	// (WithStarsSpelled), and the select is checked again as that list. A star over an opaque source gives none.
+	if (const ibQuerySelectPtr spelled = WithStarsSpelled(ast, sources)) {
+		CheckSelectNames(*spelled, params);
+		return;
+	}
+
 	CheckJoinsAreConsistent(ast, sources);
 	CheckUnlimitedStringsAreCast(ast, sources);
 
@@ -910,8 +917,8 @@ int PruneSelect(ibQuerySelect& ast, const std::map<ibString, ibValue>& params)
 
 	auto gone = [&](bool resolves) { if (!resolves) ++dropped; return !resolves; };
 
-	std::erase_if(ast.m_projections,
-		[&](const ibQueryProjection& p) { return gone(StillResolves(sources, p.m_expr)); });
+	std::erase_if(ast.m_projections,   // `T.*` stands for whatever its source has now, and its source resolved
+		[&](const ibQueryProjection& p) { return gone(p.m_star || StillResolves(sources, p.m_expr)); });
 
 	std::erase_if(ast.m_groupBy,
 		[&](const ibQueryAstExprPtr& e) { return gone(StillResolves(sources, e)); });

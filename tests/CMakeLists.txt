@@ -145,6 +145,7 @@ add_executable(oes_tests
     test_lambdaRecorder.cpp
     test_queryValueMembers.cpp
     test_queryUnload.cpp
+    test_queryRun.cpp
     test_columnCodec.cpp
     test_queryPredicate.cpp
     test_queryColumnExpr.cpp

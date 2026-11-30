@@ -1939,13 +1939,15 @@ start_label:
 				ibRunContextSmall cRunContext(argCount, ibRunLifetime::PerCall);
 				cRunContext.m_lParamCount = argCount;
 
-				//load parameters — same SET/SETCONST tape as OPER_CALL_METHOD
+				//load parameters — same SET/SETCONST tape as OPER_CALL_METHOD, and the same guard: an argument left out
+				// (`Catalogs.X.Select(, Owner)` — a value's own method reached by a LINQ name) is DEF_VAR_SKIP, no slot
+				// at all, and stays the empty one. Read as a slot it walked off the frame (SIGSEGV, #698).
 				for (long i = 0; i < cRunContext.m_lParamCount; i++) {
 					lCodeLine++;
 					if (curCode.m_numOper == OPER_SETCONST) {
 						LOAD_ARG_CONST(cRunContext.m_pLocVars[i]);
 					}
-					else {
+					else if (index1 >= 0) {
 						if (cvariable1.m_bReadOnly && !cvariable1.IsReference()) {
 							CopyValue(cRunContext.m_pLocVars[i], cvariable1);
 						}

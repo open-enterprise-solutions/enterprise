@@ -213,6 +213,9 @@ public:
 	virtual std::vector<ibValueMetaObjectAttributeBase*> GetGenericAttributeArrayObject(
 		std::vector<ibValueMetaObjectAttributeBase*>& array) const override { return array; }
 
+	// The date of its rows, in the reading it is made on now (GetQueryable).
+	std::shared_ptr<const ibBackendQueryColumn> GetDateColumn() const { return m_queryable->GetDateColumn(); }
+
 	// The documents listed, in the order they were bound. A document deleted since is not among them.
 	std::vector<const ibValueMetaObjectDocument*> GetDocuments() const;
 	ibMetaDescription& GetRegisteredDocuments() const { return m_propertyDocuments->GetValueAsMetaDesc(); }

@@ -6671,7 +6671,7 @@ msgstr "Кт"
 msgid "Dr"
 msgstr "Дт"
 
-#: src/engine/backend/query/provider/database/registerQueryLowering.h:1004
+#: src/engine/backend/metaCollection/partial/selector/objectSelectorQuery.cpp:43 src/engine/backend/query/provider/database/registerQueryLowering.h:1004
 #, c-format
 msgid "filter names '%s', which is not a field of '%s'"
 msgstr "відбір вказує '%s', що не є полем '%s'"
@@ -6680,6 +6680,16 @@ msgstr "відбір вказує '%s', що не є полем '%s'"
 #, c-format
 msgid "filter names '%s', which is not a dimension of '%s' - this reading folds the records and is filtered by dimensions only"
 msgstr "відбір вказує '%s', що не є виміром '%s' - це читання згортає записи, і відбирати його можна лише за вимірами"
+
+#: src/engine/backend/metaCollection/partial/catalogManager.cpp:83
+#, c-format
+msgid "Select: '%s' has no hierarchy - there is no parent to select by"
+msgstr "Select: у '%s' немає ієрархії - вибирати за батьком не можна"
+
+#: src/engine/backend/metaCollection/partial/catalogManager.cpp:89
+#, c-format
+msgid "Select: '%s' has no list owner - there is no owner to select by"
+msgstr "Select: у '%s' немає власника списку - вибирати за власником не можна"
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:557
 #, c-format
@@ -7762,9 +7772,19 @@ msgstr "поле запиту з TOTALS читається з оператора
 msgid "each element of a row (a, b) is one field of the source - not an expression, not a walk through a reference"
 msgstr "кожен елемент рядка (a, b) - одне поле джерела, не вираз і не перехід за посиланням"
 
-#: src/engine/backend/query/queryLowering.cpp:2094
-msgid "(a, b) IN (SELECT ...) is answered on the server as one EXISTS: a WHERE over one table, and a select from one table with as many fields as the row, each of the kind of its pair - no join, grouping, TOP or union"
-msgstr "(a, b) IN (SELECT ...) виконується на сервері одним EXISTS: WHERE по одній таблиці і вибірка з однієї таблиці з тим самим числом полів, що й у рядку, кожне того самого виду, що його пара - без з'єднань, групування, TOP і об'єднання"
+#: src/engine/backend/query/lowering/queryLowering.cpp:2084
+msgid "a row (a, b) goes before IN (SELECT ...) only - a list of values has no pairs"
+msgstr "рядок (a, b) ставиться лише перед IN (SELECT ...) - у списку значень немає пар"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:2094
+#, c-format
+msgid "(a, b) IN (SELECT ...) needs a select with as many fields as the row: %d, not %d"
+msgstr "(a, b) IN (SELECT ...) потребує вибірки з тією ж кількістю полів, що й у рядку: %d, а не %d"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:3497
+#, c-format
+msgid "'%s.*' names no table of this query: write the name or the alias it has after FROM or JOIN"
+msgstr "'%s.*' не називає жодної таблиці цього запиту: напишіть її ім'я або псевдонім після FROM або JOIN"
 
 #: src/engine/backend/query/queryProvider.cpp:579
 msgid "IN HIERARCHY reached a filter over rows held in memory, which cannot walk the subtree"
@@ -10808,6 +10828,11 @@ msgstr "очікується ім'я"
 #: src/engine/core/query/queryParser.cpp:1084
 msgid "expected a name after '.'"
 msgstr "після '.' очікується ім'я"
+
+#: src/engine/core/query/queryParser.cpp:1149
+#, c-format
+msgid "'%s.(...)' - a nested selection of a tabular section is not supported: read the section as a source of its own and join it by Ref"
+msgstr "'%s.(...)' - вкладена вибірка табличної частини не підтримується: читайте табличну частину як окреме джерело і з'єднуйте її за Ref"
 
 #: src/engine/core/query/queryParser.cpp:1170
 msgid "REFS takes a type: <Kind>.<Name>, as CAST does, or a family of them (CatalogRef, AnyRef)"

@@ -6630,7 +6630,7 @@ msgstr ""
 msgid "Dr"
 msgstr ""
 
-#: src/engine/backend/query/provider/database/registerQueryLowering.h:1004
+#: src/engine/backend/metaCollection/partial/selector/objectSelectorQuery.cpp:43 src/engine/backend/query/provider/database/registerQueryLowering.h:1004
 #, c-format
 msgid "filter names '%s', which is not a field of '%s'"
 msgstr ""
@@ -6638,6 +6638,16 @@ msgstr ""
 #: src/engine/backend/query/provider/database/registerQueryLowering.h:1006
 #, c-format
 msgid "filter names '%s', which is not a dimension of '%s' - this reading folds the records and is filtered by dimensions only"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/catalogManager.cpp:83
+#, c-format
+msgid "Select: '%s' has no hierarchy - there is no parent to select by"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/catalogManager.cpp:89
+#, c-format
+msgid "Select: '%s' has no list owner - there is no owner to select by"
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:557
@@ -7721,8 +7731,18 @@ msgstr ""
 msgid "each element of a row (a, b) is one field of the source - not an expression, not a walk through a reference"
 msgstr ""
 
-#: src/engine/backend/query/queryLowering.cpp:2094
-msgid "(a, b) IN (SELECT ...) is answered on the server as one EXISTS: a WHERE over one table, and a select from one table with as many fields as the row, each of the kind of its pair - no join, grouping, TOP or union"
+#: src/engine/backend/query/lowering/queryLowering.cpp:2084
+msgid "a row (a, b) goes before IN (SELECT ...) only - a list of values has no pairs"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:2094
+#, c-format
+msgid "(a, b) IN (SELECT ...) needs a select with as many fields as the row: %d, not %d"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:3497
+#, c-format
+msgid "'%s.*' names no table of this query: write the name or the alias it has after FROM or JOIN"
 msgstr ""
 
 #: src/engine/backend/query/queryProvider.cpp:579
@@ -10762,6 +10782,11 @@ msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:1084
 msgid "expected a name after '.'"
+msgstr ""
+
+#: src/engine/core/query/queryParser.cpp:1149
+#, c-format
+msgid "'%s.(...)' - a nested selection of a tabular section is not supported: read the section as a source of its own and join it by Ref"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:1170

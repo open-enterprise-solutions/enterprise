@@ -49,6 +49,33 @@ TEST(QueryL4Parser, SelectStar)
 	EXPECT_TRUE(sel->m_projections.empty());
 }
 
+// `T.*` is every field of one source: a star over the source its path names, beside the select's other fields, and
+// written back as it was said (#707: a syntax error).
+TEST(QueryL4Parser, AStarOfOneSourceStandsBesideOtherFields)
+{
+	auto sel = Parse(wxT("SELECT I.*, G.Code FROM Document.Orders AS I INNER JOIN Catalog.Products AS G ON I.Item = G.Ref"));
+	EXPECT_FALSE(sel->m_selectAll);
+	ASSERT_EQ(sel->m_projections.size(), 2u);
+	EXPECT_TRUE(sel->m_projections[0].m_star);
+	ASSERT_NE(sel->m_projections[0].m_expr, nullptr);
+	EXPECT_EQ(sel->m_projections[0].m_expr->m_path, (std::vector<ibString>{ wxT("I") }));
+	EXPECT_FALSE(sel->m_projections[1].m_star);
+	EXPECT_TRUE(ibRenderQuery(*sel).Contains(wxT("I.*")));
+}
+
+// A tabular section as a nested table, `T.Section.(Field, …)`, is refused in words that say what to write instead -
+// not as a name missing after a dot (#292).
+TEST(QueryL4Parser, ANestedSelectionOfATabularSectionIsRefusedInWords)
+{
+	try {
+		Parse(wxT("SELECT T.Goods.(LineNumber, Item) FROM Document.Orders AS T"));
+		FAIL() << "a nested selection parsed";
+	}
+	catch (const ibQueryRefusal& err) {
+		EXPECT_TRUE(err.GetErrorDescription().Contains(wxT("join it by Ref"))) << err.GetErrorDescription().ToStdString();
+	}
+}
+
 TEST(QueryL4Parser, WherePrecedence_AndComparesWithParam)
 {
 	auto sel = Parse(wxT("SELECT * FROM Catalog.Products WHERE Code = &C AND Price >= 100"));
@@ -655,6 +682,7 @@ TEST(QueryRender, PlainSelectRoundTrips) {
 TEST(QueryRender, StarAndAliasRoundTrip) {
 	ExpectRoundTrip(wxT("SELECT * FROM Catalog.Products AS p"));
 	ExpectRoundTrip(wxT("SELECT p.Ref AS link FROM Catalog.Products AS p"));
+	ExpectRoundTrip(wxT("SELECT p.*, g.Code FROM Document.Orders AS p INNER JOIN Catalog.Products AS g ON p.Item = g.Ref"));
 }
 
 TEST(QueryRender, DistinctAndTopSurvive) {

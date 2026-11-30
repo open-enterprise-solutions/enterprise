@@ -283,55 +283,44 @@ void DescribeBreakdown(const ibValueMetaObjectAccountingRegister* reg, ibAcctSha
 	}
 }
 
-// The CASE spread for one requested kind. `group` decides whether the projection is also a grouping
-// key — a total groups by its breakdown, a movements listing merely reports it.
+// The CASE for one requested kind: WHEN a slot's kind IS it, THEN that slot. `group` decides whether the
+// projection is also a grouping key — a total groups by its breakdown, a movements listing merely reports it.
+//
+// ⭐ ONE CASE OVER THE WHOLE SLOTS, written by the provider as the spread it answers with (ExprSpreadColumn): every
+// slot of a side is typed identically — that is the point of the design (they differ by the KIND standing in them,
+// never by declaration) — so the arms are one shape. It was spread here by hand, field by field under `alias_TYPE`,
+// and once the statement's labels became hashes (#294) that name was hashed whole while the reader asks for the
+// alias's label and the field's suffix: the breakdown read empty, and the rows of a kind folded into one (#705).
 void ProjectDimensionByKind(ibDataQueryBuilder& b, const ibValueMetaObjectAccountingRegister* reg,
                             const std::shared_ptr<const ibBackendQueryable>& source,
                             bool creditSide, const ibValue& kind, const ibString& alias, bool group)
 {
-	const ibValueMetaObjectAttributeBase* sample = reg->GetAccountDimensionSlot(creditSide, 0);
-	if (sample == nullptr)
-		return;
-
-	// Every slot of a side is typed identically — that is the point of the design (they differ by the
-	// KIND standing in them, never by declaration) — so one slot's field layout describes them all.
-	// Field by field, by ROLE — each slot's field of it, under that role's suffix after the alias.
-	for (const ibColumnSlot& field : DescribeColumnLayout(*sample->GetQueryColumn())) {
-		const ibString& suffix = ibFieldSuffix(field.m_role);
-
-		std::vector<std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>> cases;
-		for (unsigned int idx = 0; idx < reg->GetAccountDimensionCount(); idx++) {
-			// The SOURCE's columns, never the declarations: the spread is written out field by field,
-			// and a view names its fields after its own column.
-			const std::shared_ptr<const ibBackendQueryColumn> slot     = ColumnOn(source, reg->GetAccountDimensionSlot(creditSide, idx));
-			const std::shared_ptr<const ibBackendQueryColumn> kindSlot = ColumnOn(source, reg->GetAccountDimensionKindSlot(creditSide, idx));
-			if (slot == nullptr || kindSlot == nullptr)
-				continue;
-
-			// WHEN this slot's kind IS the requested one. The kind is a reference, so the comparison
-			// spreads across its own fields on its own — the predicate takes a COLUMN and asks it.
-			ibQueryCondition leaf;
-			leaf.m_col   = kindSlot;
-			leaf.m_op    = ibQueryFilterOp::Equal;
-			leaf.m_value = kind;
-
-			for (const ibColumnSlot& own : DescribeColumnLayout(*slot))
-				if (own.m_role == field.m_role) {
-					cases.push_back({ ibQueryPredicate::Leaf(leaf), ibQueryColumnExpr::ColField(slot, own.m_name) });
-					break;
-				}
-		}
-		if (cases.empty())
+	std::vector<std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>> cases;
+	for (unsigned int idx = 0; idx < reg->GetAccountDimensionCount(); idx++) {
+		// The SOURCE's columns, never the declarations: a view names its fields after its own column.
+		const std::shared_ptr<const ibBackendQueryColumn> slot     = ColumnOn(source, reg->GetAccountDimensionSlot(creditSide, idx));
+		const std::shared_ptr<const ibBackendQueryColumn> kindSlot = ColumnOn(source, reg->GetAccountDimensionKindSlot(creditSide, idx));
+		if (slot == nullptr || kindSlot == nullptr)
 			continue;
 
-		// No ELSE: an account that does not carry this kind reports NOTHING in that column, which is
-		// the truth. A zero or an empty string would be a value the row does not have.
-		const ibQueryColumnExprPtr expr = ibQueryColumnExpr::Case(std::move(cases), nullptr);
-		if (group)
-			b.GroupByExpr(expr, alias + suffix);
-		else
-			b.SelectExpr(expr, alias + suffix);
+		// WHEN this slot's kind IS the requested one. The kind is a reference, so the comparison
+		// spreads across its own fields on its own — the predicate takes a COLUMN and asks it.
+		ibQueryCondition leaf;
+		leaf.m_col   = kindSlot;
+		leaf.m_op    = ibQueryFilterOp::Equal;
+		leaf.m_value = kind;
+		cases.push_back({ ibQueryPredicate::Leaf(leaf), ibQueryColumnExpr::Col(slot) });
 	}
+	if (cases.empty())
+		return;
+
+	// No ELSE: an account that does not carry this kind reports NOTHING in that column, which is
+	// the truth. A zero or an empty string would be a value the row does not have.
+	const ibQueryColumnExprPtr expr = ibQueryColumnExpr::Case(std::move(cases), nullptr);
+	if (group)
+		b.GroupByExpr(expr, alias);
+	else
+		b.SelectExpr(expr, alias);
 }
 
 // Every breakdown column of one side, in the caller's order: the layout above, then pointed at the
@@ -2498,6 +2487,20 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalance(
 			entry.second.m_figures[name.m_balance] = ibValue(foldedDr - foldedCr);
 		}
 	}
+
+	// ⭐ A ZERO BALANCE IS NO ROW — judged on the FOLDED pair, as the server road judges it (ibAcctBalanceQueryable):
+	// a key debited 2 292 and credited 2 292 has two sides that fold to nothing, and it was handed back as a row of
+	// zeros, which code walking the balance booked as an entry of 0 (#711).
+	if (!balanceNames.empty())
+		std::erase_if(rows, [&balanceNames](const auto& entry) {
+			for (const ibBalanceNames& name : balanceNames)
+				for (const ibString* side : { &name.m_dr, &name.m_cr }) {
+					const auto figure = entry.second.m_figures.find(*side);
+					if (figure != entry.second.m_figures.end() && !figure->second.GetNumber().IsZero())
+						return false;
+				}
+			return true;
+		});
 
 	PourRows(retTable, layouts, rows);
 	return retTable;
@@ -5346,6 +5349,15 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 	const ibQueryExprPtr accountType = ibCol(chartAlias, ibRegValueField(chart->GetAccountType()));
 	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(m_reg, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"));
 
+	// ⭐ A ZERO BALANCE IS NO ROW, judged on the FOLDED pair, as the balance and turnovers judge theirs. The read above
+	// drops a key whose sides both sum to zero, but a key debited and credited alike keeps two sides that fold to
+	// nothing, and it came back as a row of zeros (#711).
+	ibQueryExprPtr anyFigure;
+	const auto nonZero = [&anyFigure](const ibQueryExprPtr& figure) {
+		const ibQueryExprPtr one = ibBinOp(ibQueryBinOp::Ne, figure, ibRegTypedZero());
+		anyFigure = anyFigure ? ibBinOp(ibQueryBinOp::Or, anyFigure, one) : one;
+	};
+
 	for (const auto resource : m_reg->GetResourceArrayObject()) {
 		if (resource == nullptr)
 			continue;
@@ -5368,9 +5380,12 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 
 		// …and the sideless net, from the folded pair: one number, signed, on whichever side it stands.
 		projection.push_back({ FigureWhereKept(kept, ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second)), FigureField(resource, ibRegFigure::Balance) });
+		nonZero(folded.first);
+		nonZero(folded.second);
 	}
 
-	return ibSubquery(ibProject(joined, std::move(projection)), alias);
+	const ibQueryRelPtr folded = anyFigure ? ibFilter(joined, anyFigure) : joined;
+	return ibSubquery(ibProject(folded, std::move(projection)), alias);
 }
 
 // ⭐ THE GATE IS SHORT HERE, AND THAT IS THE POINT. This reading never stood on the stored surface, so

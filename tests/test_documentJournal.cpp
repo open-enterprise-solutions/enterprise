@@ -47,6 +47,7 @@
 #include "core/picturePredefined.h"    // g_picRowDocument* — a row's picture
 #include "core/query/queryParser.h"
 #include "backend/metaCollection/partial/selector/objectSelector.h"   // the journal's selection — Select() in code
+#include "backend/system/value/valueMap.h"    // ibValueStructure — the fields a document's Select narrows by
 #include "backend/system/value/valueType.h"   // ibValueType — a row's document, as a Type
 #include "backend/system/value/valueQuery.h"  // ibValueQueryExec — a query's text, run as a script runs it
 #include "backend/system/value/valueTable.h"  // ibValueModelTable — its rows, unloaded
@@ -266,6 +267,16 @@ struct DocumentJournalFix : ::testing::Test {
 		}
 		return refs;
 	}
+	// A document's selection walked to its end, its rows counted; -1 when it is no selection.
+	static int Walk(const ibValue& selected) {
+		ibValueSelectorRecordDataObject* selection = nullptr;
+		if (!selected.ConvertToValue(selection) || selection == nullptr)
+			return -1;
+		int rows = 0;
+		while (selection->Next())
+			++rows;
+		return rows;
+	}
 	static bool Same(const ibValue& a, const ibValue& b) {
 		return !a.IsEmpty() && !b.IsEmpty() && a.CompareValueLS(b) == 0 && b.CompareValueLS(a) == 0;
 	}
@@ -358,6 +369,38 @@ TEST_F(DocumentJournalFix, SelectionWalksBothDocuments) {
 	const ibValuePtr<ibValueRecordDataObjectRef> object = selection->GetObject();
 	ASSERT_TRUE(object);
 	EXPECT_TRUE(object->GetMetaObject() == invoice || object->GetMetaObject() == refund);
+}
+
+// A document's `Select(From, To, Filter)` narrows over a period as the journal's does - both bounds its date's and
+// inclusive - and by a structure of its fields; a field it does not have is refused, not dropped (#698: the arguments
+// were taken and dropped, and every document came back).
+TEST_F(DocumentJournalFix, ADocumentsSelectNarrowsByItsPeriodAndItsFields) {
+	Write(invoice, kDay1, ibValue(ibT("INV-1")));
+	Write(invoice, kDay2, ibValue(ibT("INV-2")));
+	Write(invoice, kDay3, ibValue(ibT("INV-3")));
+	Write(refund, kDay2, ibValue(ibNumber(7)));   // another document's row - none of the invoices' selection
+
+	const ibCtorMetaValueType* managerType = invoice->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
+	ASSERT_NE(managerType, nullptr);
+	ibValue manager = managerType->CreateObject();
+	const auto selected = [&manager](const ibValue& from, const ibValue& to, const ibValue& filter) {
+		ibValue begin(from), end(to), fields(filter), selection;
+		ibValue* args[] = { &begin, &end, &fields };
+		EXPECT_TRUE(manager.CallAsFunc(manager.FindMethod(wxT("Select")), selection, args, 3));
+		return selection;
+	};
+	const auto fieldIs = [](const ibString& name, const ibValue& value) {
+		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
+		filter->Insert(ibValue(name), value);
+		return ibValue(filter);
+	};
+
+	EXPECT_EQ(Walk(selected(ibValue(), ibValue(), ibValue())), 3);
+	EXPECT_EQ(Walk(selected(ibValue(kDay2), ibValue(kDay3), ibValue())), 2);
+	EXPECT_EQ(Walk(selected(ibValue(), ibValue(kDay1), ibValue())), 1);
+	EXPECT_EQ(Walk(selected(ibValue(), ibValue(), fieldIs(ibT("Number"), ibValue(ibT("INV-3"))))), 1);
+	EXPECT_EQ(Walk(selected(ibValue(kDay1), ibValue(kDay2), fieldIs(ibT("Number"), ibValue(ibT("INV-3"))))), 0);
+	EXPECT_THROW(Walk(selected(ibValue(), ibValue(), fieldIs(ibT("NoSuchField"), ibValue(ibNumber(1))))), ibCoreException);
 }
 
 // A query names the journal as it names a document - `DocumentJournal.Sales`, its columns by the documents'

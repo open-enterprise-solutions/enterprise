@@ -50,7 +50,7 @@ void ibValueQueryExec_BindNames(ibValue::ibMemberTable& helper, const ibValue* /
 	helper.AppendConstructor(1, ibT("Query(text : string)"));
 	helper.AppendProc(ibT("SetParameter"), 2, ibT("SetParameter(name : string, value)"));
 	// TWO VERBS OVER ONE MECHANISM. Every query runs as a package — an ordinary query is a package
-	// of one — so Execute() is simply "the first result", and ExecuteBatch() hands back the whole
+	// of one — so Execute() is simply "the last result", and ExecuteBatch() hands back the whole
 	// array to be indexed. No branch about which kind of text this is, and no verb that sometimes
 	// returns a table and sometimes a number.
 	// Execute() takes an OPTIONAL NAME — the one a statement gave its result with ONTO. Asking by
@@ -216,19 +216,22 @@ bool ibValueQueryExec::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
 		return true;
 	}
 
-	// Execute() — THE FIRST RESULT, which for an ordinary query is the only one. Not a special
+	// Execute() — THE LAST RESULT, which for an ordinary query is the only one. Not a special
 	// path: the same package ran, this verb just names the position instead of handing back an
-	// array the caller would index with a constant zero every time.
-	if (!results.empty()) {
-		ibValueQueryResult* first = nullptr;
-		if (results.front().ConvertToValue(first) && first != nullptr) {
-			pvarRetValue = results.front();
+	// array the caller would index every time. The last, because a package is written TOWARDS it:
+	// `SELECT … INTO Temp; SELECT … FROM Temp` prepares and then answers, and the first position was
+	// the count INTO put away (#694). A DROP has no result — its position holds the undefined value —
+	// so a package that ends by dropping its temp tables answers with the last statement that has one.
+	for (auto it = results.rbegin(); it != results.rend(); ++it) {
+		ibValueQueryResult* last = nullptr;
+		if (it->ConvertToValue(last) && last != nullptr) {
+			pvarRetValue = *it;
 			return true;
 		}
 	}
 
-	// Statement-less (empty query), studio-degraded, or a first statement that is a DROP (which
-	// has no result) — an empty QueryResult keeps the method chain alive.
+	// Statement-less (empty query), studio-degraded, or a package of DROPs alone — an empty
+	// QueryResult keeps the method chain alive.
 	pvarRetValue = new ibValueQueryResult();
 	return true;
 }
@@ -416,23 +419,41 @@ ibValue ibValueQuerySelect::ReadColumn(const ibQueryLowering::ibQueryOutputColum
 	return ibValue();
 }
 
-ibValue ibValueQuerySelect::ToTable()
+bool ibValueQuerySelect::Next()
 {
-	// Column i is the output column i, keyed by its ordinal from 1 — a projection may read one source column
-	// under two names, so the source's own id would not tell them apart (DrainIntoSnapshot, queryPackage.cpp).
+	const bool stepped = m_flat != nullptr ? m_flat->Next() : (m_tree != nullptr && m_tree->Next());
+	if (stepped)
+		++m_row;
+	else {
+		if (m_count < 0)
+			m_count = m_row + 1;
+		m_row = m_count;   // past the last row
+	}
+	return stepped;
+}
+
+ibQueryRamTable ibValueQuerySelect::ReadVisibleRows()
+{
+	// Column i is the output column i, keyed by its ordinal from 1 (DrainIntoSnapshot, queryPackage.cpp).
 	ibQueryRamTable rows;
 	for (size_t i = 0; i < m_schema.size(); ++i)
 		rows.AddColumn(static_cast<ibMetaID>(i + 1), m_schema[i].m_name, m_schema[i].GetTypeDesc());
 
-	// The same two reads a script does with `Next()` and `s.Column` - so the table holds exactly what a walk would show.
-	while (m_flat != nullptr ? m_flat->Next() : (m_tree != nullptr && m_tree->Next())) {
+	// The same two reads a script does with `Next()` and `s.Column` - so the table holds exactly what a walk would show:
+	// the row the walk stands on, when it stands on one, and every row after it.
+	for (bool standing = m_row >= 0 && (m_count < 0 || m_row < m_count); standing || Next(); standing = false) {
 		const long at = rows.AppendRow();
 		for (size_t i = 0; i < m_schema.size(); ++i)
 			rows.SetCell(at, static_cast<ibMetaID>(i + 1), ReadColumn(m_schema[i]));
 	}
-	// …and handed over, not copied: the table dies here, and read as an lvalue it copied every cell into the value
-	// table (the && overload moves them).
-	return std::move(rows).ToValueTable();
+	return rows;
+}
+
+ibValue ibValueQuerySelect::ToTable()
+{
+	// …handed over, not copied: the table dies here, and read as an lvalue it copied every cell into the value table
+	// (the && overload moves them).
+	return ReadVisibleRows().ToValueTable();
 }
 
 void ibValueQuerySelect::FillMembers(ibMemberTable& helper) const
@@ -445,6 +466,7 @@ void ibValueQuerySelect::FillMembers(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("Select"),   2, ibT("Select(method?, branch?)")); // descend into the node's child sub-selection
 	helper.AppendFunc(ibT("Total"),    1, ibT("Total(name : string)"));      // grand total over the whole result
 	helper.AppendFunc(ibT("Level"),       ibT("Level()"));                   // node depth (0 = grand total / flat row)
+	helper.AppendFunc(ibT("Count"),       ibT("Count()"));                   // the rows / nodes, the walk staying where it is
 
 	// Output columns are read DIRECTLY as attributes (s.ColumnName) — no Field() accessor.
 	for (size_t i = 0; i < m_schema.size(); ++i)
@@ -456,12 +478,39 @@ bool ibValueQuerySelect::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue
 {
 	switch (lMethodNum) {
 	case enNext:
-		pvarRetValue = m_flat != nullptr ? m_flat->Next() : (m_tree != nullptr && m_tree->Next());
+		pvarRetValue = Next();
 		return true;
 
 	case enReset:
-		if (m_tree != nullptr) m_tree->Reset();
+		if (m_tree != nullptr) {
+			m_tree->Reset();
+			m_row = -1;
+		}
 		return true;   // a forward cursor cannot rewind — re-Execute the Query to re-read
+
+	case enCount:
+		// How many rows the selection has, the walk staying where it is (#690: it was no method of its own, and LINQ's
+		// Count found nothing to iterate). A tree knows its nodes already. A forward cursor does not: the first Count()
+		// reads the rest into memory, the row the walk stands on included, and the walk goes on over that.
+		if (m_tree != nullptr) {
+			pvarRetValue = ibValue(static_cast<double>(m_tree->NodeCount()));
+			return true;
+		}
+		if (m_flat != nullptr && m_count < 0) {
+			const long row = m_row;
+			ibQueryRamTable rows = ReadVisibleRows();   // counts to the end (Next)
+			for (ibQueryLowering::ibQueryOutputColumn& oc : m_schema) {
+				oc.m_byAlias = true;   // …now a cell of the table, by the name it is shown under
+				oc.m_alias   = oc.m_name;
+				oc.m_objectPrefix.Clear();
+			}
+			m_flat = std::make_unique<ibDataQueryResult>(std::move(rows), nullptr);
+			m_row  = row;
+			if (m_row >= 0)
+				m_flat->Next();   // back onto the row the walk stood on - the table's first
+		}
+		pvarRetValue = ibValue(static_cast<double>(m_count > 0 ? m_count : 0));
+		return true;
 
 	case enLevel:   // node depth: 0 for a flat row / grand total, deeper for nested TOTALS nodes
 		pvarRetValue = ibValue(static_cast<double>(m_tree != nullptr ? m_tree->Level() : 0));

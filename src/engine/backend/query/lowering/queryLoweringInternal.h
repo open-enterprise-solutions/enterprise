@@ -96,6 +96,7 @@ ibTypeDescription CastTargetType(const ibQueryAstExpr& cast);
 bool IsComputedExprAst(const ibQueryAstExpr& e);
 const ibQueryAstExprPtr& SortTargetOf(const ibQuerySelect& ast, const ibQueryAstExprPtr& written);
 ibString OutputNameFor(const ibQuerySelect& select, const ibQueryProjection& p, int idx);
+ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources);
 
 // The name check's (queryNameCheck.cpp), asked by the translation and the package:
 void CollectColumns(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>& out);

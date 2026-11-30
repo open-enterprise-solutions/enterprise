@@ -1532,6 +1532,45 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 	return spread;
 }
 
+// …AND ITS FIELDS: the expression once per field of the spread, by ROLE, in the spread's order — what a projection
+// writes under the output's label and the role's suffix, and what a GROUP BY groups by. Each arm gives its field of
+// that role; an arm that says nothing gives the field's absent value.
+//
+// 🛑 THE ARM THAT SAYS NOTHING IS BOUND, NOT INVENTED. Written by hand it puts a VALUE where SQL needs a bare NULL, the
+// CASE mixes a blob arm with a numeric one, and the driver refuses WHOLE reads — "Error retrieving Next record" in a
+// live application, not one wrong cell. Its fields come from the same bind door every write of this column goes
+// through. (Spelled as the arm's name and the tail past the spread's, an arm whose fields are another column's named
+// one the row does not have.)
+std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQueryColumnExprPtr& e,
+	const std::shared_ptr<const ibBackendQueryColumn>& spread, const std::shared_ptr<const ibBackendQueryable>& queryable,
+	const ibString& qual)
+{
+	const ibMetaData*               meta   = queryable != nullptr ? queryable->GetMetaData() : nullptr;
+	const std::vector<ibColumnSlot> slots  = DescribeColumnLayout(*spread);
+	const std::vector<ibString>     fields = ColumnFieldNames(*spread);
+
+	ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), fields);
+	int position = 1;
+	BindWriteValue(capture, *spread, meta, ibValue(), position);
+	const std::vector<ibQueryExprPtr>& absent = capture.CapturedValues();
+
+	std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> out;
+	for (size_t fi = 0; fi < slots.size(); ++fi) {
+		const auto armOf = [&](const ibQueryColumnExprPtr& a) -> ibQueryExprPtr {
+			if (a && a->m_kind == ibQueryColumnExprKind::Column && a->m_col != nullptr)
+				for (const ibColumnSlot& s : DescribeColumnLayout(*a->m_col))
+					if (s.m_role == slots[fi].m_role)
+						return ibColQ(qual, s.m_name);
+			return (fi < absent.size() && absent[fi]) ? absent[fi] : ibConst(ibValue());
+		};
+		std::vector<std::pair<ibQueryExprPtr, ibQueryExprPtr>> cases;
+		for (const std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>& wt : e->m_cases)
+			cases.emplace_back(ibMetaIRBuilder::BuildPredicateExpr(queryable, wt.first, qual), armOf(wt.second));
+		out.emplace_back(slots[fi].m_role, ibCase(std::move(cases), armOf(e->m_else)));
+	}
+	return out;
+}
+
 // ⭐ …AND ONE THAT ANSWERS WITH A BOOLEAN, recognised the same way. A server hands a Boolean back as the
 // number its dialect keeps it in, and a computed output has no column of its own to say how its field is
 // read — so `TRUE AS Flag`, `CASE … THEN TRUE ELSE FALSE END` and every condition asked for its value came
@@ -1613,10 +1652,15 @@ void ReadComputedOutputs(ibDataQueryResult& result, const ibDataQuerySpec& spec,
 		if (sc.first != nullptr && !sc.second.IsEmpty() && sc.first->GetPhysicalName() == ibSqlAliasOf(sc.second)
 		    && ColumnFieldNames(*sc.first).size() > 1)
 			reads.push_back({ sc.second, sc.second, sc.first });
-	// …and a computed GROUP KEY, which an aggregate query publishes under its alias the same way.
+	// …and a computed GROUP KEY, which an aggregate query publishes under its alias the same way — a composite one as
+	// its spread, whatever the road (BuildAggregateQuery spreads it always).
 	for (size_t i = 0; i < spec.m_groupExprs.size() && i < spec.m_groupAliases.size(); ++i) {
 		const ibString& alias = spec.m_groupAliases[i];
-		if (!alias.IsEmpty() && ExprAnswersBoolean(spec.m_groupExprs[i]))
+		if (alias.IsEmpty())
+			continue;
+		if (std::shared_ptr<const ibBackendQueryColumn> col = ExprSpreadColumn(spec.m_groupExprs[i]))
+			reads.push_back({ alias, alias, col });
+		else if (ExprAnswersBoolean(spec.m_groupExprs[i]))
 			reads.push_back({ alias, alias, BooleanOutputReader() });
 	}
 	if (!reads.empty())
@@ -3429,9 +3473,23 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 		std::map<std::vector<std::shared_ptr<const ibBackendQueryColumn>>, std::vector<ibQueryExprPtr>> compositeSorts;
 		for (size_t gi = 0; gi < spec.m_groupBy.size(); ++gi) {
 			// A COMPUTED key (GroupByExpr) occupies the same slot with a null column: lower the tree
-			// and project it under its alias. One GROUP BY item, not a field spread — an expression
-			// has no reference typing to reconstruct, so the reader takes it by alias.
+			// and project it under its alias.
 			if (gi < spec.m_groupExprs.size() && spec.m_groupExprs[gi]) {
+				// ⭐ …AND ONE THAT ANSWERS WITH A COMPOSITE VALUE (ExprSpreadColumn) is grouped by and projected as
+				// its spread, field by field under the alias's label, as the read projects one (ExprSpreadFields).
+				// As one item it was hashed whole under `alias_TYPE` by the caller that spread it by hand — the
+				// accounting register's breakdown by kind — and a reader asking for the alias's label and the
+				// field's suffix found nothing: every value read empty, and the rows of a kind folded into one
+				// (#705, since the labels became hashes, #294). The label alone names no field of the select, so it
+				// is not among the projected names an ORDER BY may write.
+				if (const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(spec.m_groupExprs[gi])) {
+					const ibString alias = ibSqlAliasOf(spec.m_groupAliases[gi]);
+					for (const auto& [role, field] : ExprSpreadFields(spec.m_groupExprs[gi], spread, queryable, mainQual)) {
+						q.GroupBy(field);
+						projection.push_back(ibQueryProjItem{ field, alias + ibFieldSuffix(role) });
+					}
+					continue;
+				}
 				const ibQueryExprPtr gexpr =
 					ibMetaIRBuilder::BuildColumnExpr(queryable, spec.m_groupExprs[gi], mainQual);
 				q.GroupBy(gexpr);
@@ -5719,11 +5777,6 @@ ibQueryIR ibDbTableProvider::BuildPageIR(const ibDataQuerySpec& spec, const ibRe
 			// output already travels, and the one the dot-walk dimension below spells out. As a single
 			// expression it reduced to the column's first VALUE field, which for a reference is the bytes
 			// of its key with no tag and no target type beside them (technology journal, 2026-09-24).
-			//
-			// 🛑 THE ARM THAT SAYS NOTHING IS BOUND, NOT INVENTED. Written by hand it puts a VALUE where
-			// SQL needs a bare NULL, the CASE mixes a blob arm with a numeric one, and the driver refuses
-			// WHOLE reads — "Error retrieving Next record" in a live application, not one wrong cell. Its
-			// fields come from the same bind door every write of this column goes through.
 			if (hasComputed)
 				for (const ibQueryColumnSelect& sc : spec.m_selectExprs) {
 					const ibString              alias  = ibSqlAliasOf(sc.m_alias);
@@ -5734,35 +5787,8 @@ ibQueryIR ibDbTableProvider::BuildPageIR(const ibDataQuerySpec& spec, const ibRe
 								alias });
 						continue;
 					}
-
-					const ibMetaData*               meta   = queryable != nullptr ? queryable->GetMetaData() : nullptr;
-					const std::vector<ibColumnSlot> slots  = DescribeColumnLayout(*spread);
-					const std::vector<ibString>     fields = ColumnFieldNames(*spread);
-
-					ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), fields);
-					int position = 1;
-					BindWriteValue(capture, *spread, meta, ibValue(), position);
-					const std::vector<ibQueryExprPtr>& absent = capture.CapturedValues();
-
-					// Field by field, by ROLE: an arm's field of it — none, the field's absent value — under that role's
-					// suffix after the alias. (Spelled as the arm's name and the tail past the spread's, an arm whose
-					// fields are another column's named one the row does not have.)
-					for (size_t fi = 0; fi < slots.size(); ++fi) {
-						const ibString& suffix = ibFieldSuffix(slots[fi].m_role);
-						const auto armOf = [&](const ibQueryColumnExprPtr& a) -> ibQueryExprPtr {
-							if (a && a->m_kind == ibQueryColumnExprKind::Column && a->m_col != nullptr)
-								for (const ibColumnSlot& s : DescribeColumnLayout(*a->m_col))
-									if (s.m_role == slots[fi].m_role)
-										return ibColQ(mainQual, s.m_name);
-							return (fi < absent.size() && absent[fi]) ? absent[fi] : ibConst(ibValue());
-						};
-						std::vector<std::pair<ibQueryExprPtr, ibQueryExprPtr>> cases;
-						for (const std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>& wt : sc.m_expr->m_cases)
-							cases.emplace_back(ibMetaIRBuilder::BuildPredicateExpr(queryable, wt.first, mainQual),
-								armOf(wt.second));
-						projection.push_back(ibQueryProjItem{
-							ibCase(std::move(cases), armOf(sc.m_expr->m_else)), alias + suffix });
-					}
+					for (const auto& [role, field] : ExprSpreadFields(sc.m_expr, spread, queryable, mainQual))
+						projection.push_back(ibQueryProjItem{ field, alias + ibFieldSuffix(role) });
 				}
 
 			// dot-walk TOTALS dimensions — join the path, project the leaf's SCALAR value under the dimension's

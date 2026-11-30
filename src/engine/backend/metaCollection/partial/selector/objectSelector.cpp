@@ -2,9 +2,9 @@
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/appData.h"
 
-ibValueSelectorRecordDataObject::ibValueSelectorRecordDataObject(const ibValueMetaObjectRecordDataMutableRef* metaObject) :
+ibValueSelectorRecordDataObject::ibValueSelectorRecordDataObject(const ibValueMetaObjectRecordDataMutableRef* metaObject, const ibValue& filter) :
 	ibValueSelectorDataObject(ibGuid(), false, ibValueTypes::TYPE_VALUE, true),
-	m_metaObject(metaObject)
+	m_metaObject(metaObject), m_filter(filter)
 {
 	m_members.Bind(this, &ibValueSelectorRecordDataObject::FillMembers);
 	Reset();
@@ -21,6 +21,15 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueSelectorRecordDataObject::GetObjec
 	}
 
 	return m_metaObject->CreateObjectValue(guid);
+}
+
+//////////////////////////////////////////////////////////////////////////
+
+ibValueSelectorRecorderDataObject::ibValueSelectorRecorderDataObject(const ibValueMetaObjectRecordDataRecorderRef* metaObject,
+	const ibValue& from, const ibValue& to, const ibValue& filter) :
+	ibValueSelectorRecordDataObject(metaObject, filter),
+	m_date(metaObject->GetDocumentDate()->GetQueryColumn()), m_from(from), m_to(to)
+{
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -55,7 +64,7 @@ ibValuePtr<ibValueRecordManagerObject> ibValueSelectorRegisterDataObject::GetRec
 ibValueSelectorDocumentJournalDataObject::ibValueSelectorDocumentJournalDataObject(const ibValueMetaObjectDocumentJournal* metaObject,
 	const ibValue& from, const ibValue& to) :
 	ibValueSelectorDataObject(ibValueTypes::TYPE_VALUE, true),
-	m_metaObject(metaObject), m_queryable(metaObject->GetQueryable()), m_from(from), m_to(to)
+	m_metaObject(metaObject), m_queryable(metaObject->GetQueryable()), m_date(metaObject->GetDateColumn()), m_from(from), m_to(to)
 {
 	m_members.Bind(this, &ibValueSelectorDocumentJournalDataObject::FillMembers);
 	Reset();

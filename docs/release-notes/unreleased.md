@@ -718,6 +718,33 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **Typing into a reference field reads the found items once.** They were read a second time for their names, and
   each name was built anew at every comparison of the sort; the same 400 typed inputs now cost the studio less than
   half the work.
+- **`T.*` selects every field of one source, in its order.** `SELECT Items.* FROM Items INNER JOIN Catalog.Goods AS
+  Goods ON …` keeps one side of a join, a temporary table's fields included; it was a syntax error (#707).
+- **A Boolean parameter or constant is a condition on its own.** `WHERE &UseFilter OR T.Item = &Item` and `WHERE
+  TRUE` were refused (#691).
+- **`(a, b) IN (SELECT …)` reads a temporary table and narrows a virtual table.** It was answered on the server over
+  one plain table only, and refused anywhere else (#692).
+- **A catalog's `Select(Parent, Owner, Filter)` and a document's `Select(From, To, Filter)` narrow what they
+  select.** The arguments were taken and dropped, and every item came back; `Select(, Owner)`, the first argument left
+  out, closed the application (#698).
+- **An accounting register's balance by account dimension kinds shows the dimension.** `Balance(moment, account,
+  kinds)` came back with the dimension empty and the rows of every value of the kind folded into one; it now gives a
+  row per value (#705).
+- **An accounting register's balance has no row for a key that nets to zero.** A key debited and credited by the same
+  amount came back as a row of zeros, and code that walks the balance booked an entry of 0 for it (#711).
+- **`Execute()` of a package returns its last result.** `SELECT … INTO Temp; SELECT … FROM Temp` answered with the
+  number of rows put into `Temp`; it now answers with the rows of the second statement. A `DROP` has no result, so a
+  package that ends by dropping its tables answers with the statement before. `ExecuteBatch()` still returns every
+  result by position (#694).
+- **A query's selection has `Count()`.** `Selection.Count()` answered "Value is not iterable"; it now returns the
+  number of rows the walk would give, and the walk stays where it is. A plain selection reads its rows into memory on
+  the first `Count()`; a grouped one already holds them (#690).
+- **`DISTINCT` over a grouped query keeps its values.** `SELECT DISTINCT G.Ref, SUM(a) + SUM(b) AS Q … GROUP BY G.Ref`
+  returned the right number of rows with every field empty and `Q` zero. The same held for an `ORDER BY` or a
+  `GROUP BY` over an output the server cannot compute, such as `PRESENTATION(x)` (#693).
+- **A nested selection of a tabular section is refused in words.** `SELECT T.Section.(LineNumber, Item) FROM …` said
+  "expected a name after '.'"; it now says the construct is not supported and that the section is read as a source of
+  its own, joined by `Ref` (#292).
 - **Output list names a column by its header**, the field's synonym, not by the field's name.
 - **A document list grouped by *Point in time* shows its rows.** It showed nothing, and the server said
   "Invalid field type".

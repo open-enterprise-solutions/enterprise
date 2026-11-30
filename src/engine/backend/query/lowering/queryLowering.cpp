@@ -1596,6 +1596,26 @@ ibQueryCondition CondOp(const std::vector<std::shared_ptr<const ibBackendQueryCo
 	return c;
 }
 
+// 🛑 THE OR OF AN IN'S BRANCHES, FOLDED AS A BALANCED TREE, NOT AS A CHAIN. `acc = Or(acc, eq)` builds a tree as DEEP
+// as the list is long, and everything downstream walks a predicate recursively — the lowering, the renderer, the RAM
+// evaluator, the destructor. A list of some 155 references ran a checked build out of stack: `WHERE Ref IN (&Items)`
+// with an array of 300 took the client down with 0xc0000005 and no dump (measured 2026-09-19, reproducible on an
+// empty catalog). Halving keeps the depth at log2(N), so a list of a thousand is ten levels. OR is associative: the
+// rows selected are the same. Null for no branch at all.
+ibQueryPredicatePtr BalancedOr(std::vector<ibQueryPredicatePtr> level)
+{
+	while (level.size() > 1) {
+		std::vector<ibQueryPredicatePtr> next;
+		next.reserve((level.size() + 1) / 2);
+		for (size_t i = 0; i < level.size(); i += 2)
+			next.push_back(i + 1 < level.size()
+				? ibQueryPredicate::Compose(ibQueryPredicateKind::Or, level[i], level[i + 1])
+				: level[i]);
+		level.swap(next);
+	}
+	return level.empty() ? nullptr : level.front();
+}
+
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolveWhereTarget(const std::vector<ibSourceBinding>& sources,
                                                             const ibQueryAstExpr& e, bool allowDotWalk);   // defined below
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolveFieldOperand(const std::vector<ibSourceBinding>& sources,
@@ -1687,8 +1707,8 @@ bool ComparesComputed(const ibQueryAstExpr& e)
 // chosen means everybody. Both WHERE roads took the left side for a column and refused it ("expected a
 // column here"), although the parameter verb's own description offers this very form for switching a
 // branch off (the payroll demo, 2026-09-10: an employee's calculations would not form until one was
-// picked). Answered for a comparison whose sides are constants, and for AND / OR / NOT over such;
-// anything reading a field is left to the roads below.
+// picked). Answered for a comparison whose sides are constants, for a Boolean constant standing alone, and
+// for AND / OR / NOT over such; anything reading a field is left to the roads below.
 bool IsConstantSide(const ibQueryAstExpr& e)
 {
 	return e.m_kind == ibQueryAstExprKind::Literal || e.m_kind == ibQueryAstExprKind::Param
@@ -1729,6 +1749,14 @@ std::optional<bool> KnownBeforeRows(const ibQueryAstExpr& e, const std::map<ibSt
 	case ibQueryAstExprKind::Not: {
 		const std::optional<bool> inner = e.m_lhs ? KnownBeforeRows(*e.m_lhs, params) : std::nullopt;
 		return inner ? std::optional<bool>(!*inner) : std::nullopt;
+	}
+	// ⭐ A BOOLEAN STANDING ALONE IS ITS OWN CONDITION — `WHERE &UseFilter OR T.A = &A`, `WHERE TRUE`: a branch
+	// switched on and off by a parameter, without spelling `= TRUE` (#691). Anything else standing alone is
+	// not a condition, and is refused below with its own text.
+	case ibQueryAstExprKind::Literal:
+	case ibQueryAstExprKind::Param: {
+		const ibValue value = EvalValue(e, params);
+		return value.GetType() == ibValueTypes::TYPE_BOOLEAN ? std::optional<bool>(value.GetBoolean()) : std::nullopt;
 	}
 	default:
 		return std::nullopt;
@@ -2052,7 +2080,37 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 			if (answer == ibHierarchyAnswer::Door && e.m_subquery)
 				if (ibQueryPredicatePtr semi = InSubqueryAsSemiJoin(sources, fields, *e.m_subquery, params, e.m_negated))
 					return semi;
-			ThrowQueryException(e.m_line, e.m_col, _("(a, b) IN (SELECT ...) is answered on the server as one EXISTS: a WHERE over one table, and a select from one table with as many fields as the row, each of the kind of its pair - no join, grouping, TOP or union"));
+			if (!e.m_subquery)
+				ThrowQueryException(e.m_line, e.m_col, _("a row (a, b) goes before IN (SELECT ...) only - a list of values has no pairs"));
+
+			// ⭐ …AND WHERE THE SERVER CANNOT BE ASKED — a temporary table, a nested select that joins or groups, a
+			// condition handed to a register's virtual table — the select is read HERE, as `x IN (SELECT k …)` is below,
+			// and every row of it is one branch: each field equal to the select's field at its place (#692). It was
+			// refused, so a balance could not be narrowed to the pairs a document holds.
+			ibSubqueryOwner localOwner;   // the inner queryable lives only for this reading
+			const std::shared_ptr<ibSubqueryQueryable> subq = WrapSelectAsQueryable(*e.m_subquery, params, localOwner);
+			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> outCols = subq->GetQueryColumns();
+			if (outCols.size() != fields.size())
+				ThrowQueryException(e.m_line, e.m_col, _("(a, b) IN (SELECT ...) needs a select with as many fields as the row: %d, not %d"),
+					static_cast<int>(fields.size()), static_cast<int>(outCols.size()));
+			ibDataQueryBuilder sq;
+			sq.From(subq);
+			ibDataQueryResult r = sq.Execute(ibReadPageRequest{});   // read by its columns: a reference whole (see below)
+			std::vector<ibQueryPredicatePtr> rows;
+			while (r.Next()) {
+				ibQueryPredicatePtr row;
+				for (size_t i = 0; i < fields.size(); ++i) {
+					const ibQueryPredicatePtr pair = ibQueryPredicate::Leaf(CondEq({ fields[i] }, r.GetValue(outCols[i])));
+					row = row ? ibQueryPredicate::Compose(ibQueryPredicateKind::And, row, pair) : pair;
+				}
+				rows.push_back(row);
+			}
+			ibQueryPredicatePtr any = BalancedOr(std::move(rows));
+			if (!any)   // no row — matches nothing, said as the empty IN below says it
+				any = ibQueryPredicate::Compose(ibQueryPredicateKind::And,
+				                                ibQueryPredicate::Null(fields.front(), /*negated*/false),
+				                                ibQueryPredicate::Null(fields.front(), /*negated*/true));
+			return e.m_negated ? ibQueryPredicate::Not(any) : any;
 		}
 
 		// col IN (a, b, …)  ->  Or(col=a, col=b, …); NOT IN -> Not of that. Empty list = a vacuous
@@ -2151,12 +2209,7 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 			}
 		}
 
-		// 🛑 FOLDED AS A BALANCED TREE, NOT AS A CHAIN. `acc = Or(acc, eq)` builds a tree as DEEP as the
-		// list is long, and everything downstream walks a predicate recursively — the lowering, the
-		// renderer, the RAM evaluator, the destructor. A list of some 155 references ran a checked build
-		// out of stack: `WHERE Ref IN (&Items)` with an array of 300 took the client down with 0xc0000005
-		// and no dump (measured 2026-09-19, reproducible on an empty catalog). Halving keeps the depth at
-		// log2(N), so a list of a thousand is ten levels. OR is associative: the rows selected are the same.
+		// 🛑 FOLDED AS A BALANCED TREE, NOT AS A CHAIN (BalancedOr).
 		// ⭐ A PLAIN LIST OVER ONE COLUMN TRAVELS AS ONE SET-VALUED LEAF — the `In` the door already has
 		// (WhereIn, the semi-join reduction), which both providers render: the database as the engine's
 		// own IN wherever the values allow it (DecomposeIn), RAM as membership. A hundred references
@@ -2178,16 +2231,7 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		level.reserve(values.size());
 		for (const ibValue& v : values)
 			level.push_back(ibQueryPredicate::Leaf(CondEq(cols, v)));
-		while (level.size() > 1) {
-			std::vector<ibQueryPredicatePtr> next;
-			next.reserve((level.size() + 1) / 2);
-			for (size_t i = 0; i < level.size(); i += 2)
-				next.push_back(i + 1 < level.size()
-					? ibQueryPredicate::Compose(ibQueryPredicateKind::Or, level[i], level[i + 1])
-					: level[i]);
-			level.swap(next);
-		}
-		ibQueryPredicatePtr acc = level.empty() ? nullptr : level.front();
+		ibQueryPredicatePtr acc = BalancedOr(std::move(level));
 		if (!acc) {
 			// Empty IN ( ) — matches NOTHING. Encode as a contradiction (col IS NULL AND col IS NOT NULL);
 			// NOT IN of an empty set then matches everything (the outer Not below).
@@ -3217,46 +3261,32 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 // Nothing the schema does needs the door, so the schema HOLDS what it names: an entry's m_col is a share
 // of the very column the run read — the wrapper's own included — and lives as long as the schema does.
 
-// ⭐⭐ THE ROWS AS THE AUTHOR SEES THEM, STANDING AS A SOURCE. Every output is taken the way its reader takes it, into a
-// table keyed by the output's column — so a reader holding that column finds its cell there, as it did in the rows the
-// engine sent — and the table stands as a temp table we filled (ibQueryTempDataStore), read by the provider of tables
-// in memory. The steps no engine could take over these rows (DISTINCT, a grouping, an order by such an output) are
-// asked of a DOOR over that source: the lowering links the door, and folds, dedupes and sorts nothing itself.
-// `cols` — that source's column for each output, in the schema's order; the schema is told each output is now a plain
-// cell of it. What DedupeOverRow, RefoldOverRow and SortOverRow stand on.
+// ⭐⭐ THE ROWS AS THE AUTHOR SEES THEM, STANDING AS A SOURCE. Drained as `INTO` drains them (DrainIntoSnapshot): every
+// output, read the way its reader reads it, numbered from 1 — and the table stands as a temp table we filled
+// (ibQueryTempDataStore), read by the provider of tables in memory. The steps no engine could take over these rows
+// (DISTINCT, a grouping, an order by such an output) are asked of a DOOR over that source: the lowering links the door,
+// and folds, dedupes and sorts nothing itself. `cols` — that source's column for each output, in the schema's order; the
+// schema is told each output is now that column, a plain cell. What DedupeOverRow, RefoldOverRow and SortOverRow stand on.
+//
+// 🛑 IT HAD A DRAIN OF ITS OWN, keyed by each output's SOURCE column, and two things followed (#693): an output read by its
+// alias has no such column, so a fold (`SUM(a) + SUM(b) AS Q`) was left out of the table and read back as 0; and the
+// schema kept asking the result with the source column, whose fields the copy read in memory does not hold, so every
+// other output came back empty — the row count right, every value blank.
 std::shared_ptr<const ibBackendQueryable> ReadVisibleRows(ibDataQueryResult& rows, std::vector<ibQueryOutputColumn>& schema,
                                                           std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cols)
 {
-	ibQueryRamTable read;
-	for (const ibQueryOutputColumn& oc : schema) {
-		if (oc.m_col == nullptr)
-			continue;
-		read.AddColumn(oc.m_col->GetColumnId(), oc.m_byAlias ? oc.m_alias : oc.m_col->GetName(), oc.m_col->GetTypeDesc());
-	}
-	while (rows.Next()) {
-		const long row = read.AppendRow();
-		for (const ibQueryOutputColumn& oc : schema) {
-			if (oc.m_col == nullptr)
-				continue;
-			const ibValue value = !oc.m_objectPrefix.IsEmpty() ? rows.GetColumn(oc.m_objectPrefix, oc.m_col)
-				: oc.m_byAlias ? rows.GetColumn(oc.m_alias)
-				: rows.GetValue(oc.m_col);
-			read.SetCell(row, oc.m_col->GetColumnId(), value);
-		}
-	}
-
 	ibQueryTempDataStore store;   // one table — held by its source once the store is gone
-	store.Put(ibT("the finished rows"), std::move(read), {}, ibSourceMetaDataScope::Get());
+	store.Put(ibT("the finished rows"), DrainIntoSnapshot(rows, schema), {}, ibSourceMetaDataScope::Get());
 	const std::shared_ptr<const ibBackendQueryable> source = store.Sources().begin()->second;
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> published = source->GetQueryColumns();
-	for (ibQueryOutputColumn& oc : schema) {
-		if (oc.m_col == nullptr)
-			continue;
+	for (size_t i = 0; i < schema.size(); ++i) {
+		ibQueryOutputColumn& oc = schema[i];
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : published)
-			if (c->GetColumnId() == oc.m_col->GetColumnId()) {
-				cols.push_back(c);
+			if (c->GetColumnId() == static_cast<ibMetaID>(i + 1)) {   // DrainIntoSnapshot numbers the outputs from 1
+				oc.m_col = c;
 				break;
 			}
+		cols.push_back(oc.m_col);
 		oc.m_byAlias = false;
 		oc.m_objectPrefix.Clear();
 	}
@@ -3309,8 +3339,6 @@ ibDataQueryResult RefoldOverRow(ibDataQueryResult rows, std::vector<ibQueryOutpu
 	std::vector<ibQueryOutputColumn*> outputs;
 	std::vector<Fold> folds;
 	for (ibQueryOutputColumn& oc : schema) {
-		if (oc.m_col == nullptr)
-			continue;
 		Fold fold = Fold::Key;
 		if (const ibQueryProjection* p = projectionNamed(oc.m_name)) {
 			const ibQueryAstExpr& e = *p->m_expr;
@@ -3440,6 +3468,48 @@ static void StampDeclaredRoles(const ibQuerySelect& sel, std::vector<ibQueryOutp
 				break;
 			}
 	}
+}
+
+// ⭐ `T.*` IS EVERY FIELD OF ONE SOURCE, IN ITS ORDER (#707) — written out here, once the sources are bound, as
+// `T.<Field> AS <Field>`, so every reading after this one sees ordinary fields: the check, the fold, the totals, a
+// table put away INTO. It keeps the one side of a JOIN a bare `*` cannot (`SELECT Items.* FROM Items INNER JOIN
+// Catalog.Goods …`), and a table whose fields are not known when the text is written — a temporary one filled from a
+// value table handed in — gives the ones it has. A source a reading cannot see into (the check's opaque one) gives
+// none. Null when the select writes no star.
+ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources)
+{
+	if (std::none_of(sel.m_projections.begin(), sel.m_projections.end(), [](const ibQueryProjection& p) { return p.m_star; }))
+		return nullptr;
+
+	ibQuerySelectPtr spelled = std::make_shared<ibQuerySelect>(sel);
+	spelled->m_projections.clear();
+	for (const ibQueryProjection& p : sel.m_projections) {
+		if (!p.m_star) {
+			spelled->m_projections.push_back(p);
+			continue;
+		}
+		const unsigned int line = p.m_expr ? p.m_expr->m_line : 0, col = p.m_expr ? p.m_expr->m_col : 0;
+		const ibString name = p.m_expr && !p.m_expr->m_path.empty() ? p.m_expr->m_path.front() : ibString();
+		const auto source = std::find_if(sources.begin(), sources.end(),
+			[&name](const ibSourceBinding& s) { return s.m_alias.CmpNoCase(name) == 0; });
+		if (source == sources.end())
+			ThrowQueryException(line, col,
+				_("'%s.*' names no table of this query: write the name or the alias it has after FROM or JOIN"), name);
+		if (source->m_q == nullptr)
+			continue;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& c : source->m_q->GetQueryColumns()) {
+			if (c == nullptr)
+				continue;
+			ibQueryProjection field;
+			field.m_expr = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+			field.m_expr->m_line = line;
+			field.m_expr->m_col  = col;
+			field.m_expr->m_path = { source->m_alias, c->GetName() };
+			field.m_alias = c->GetName();
+			spelled->m_projections.push_back(std::move(field));
+		}
+	}
+	return spelled;
 }
 
 // ⭐ A MOMENT READ WITHOUT THE ONES ABOVE IT IS NO MOMENT. A register read by recorder publishes its period, its
@@ -3724,8 +3794,6 @@ ibDataQueryResult SortOverRow(ibDataQueryResult rows, std::vector<ibQueryOutputC
 		size_t at    = 0;
 		bool   found = false;
 		for (const ibQueryOutputColumn& oc : schema) {
-			if (oc.m_col == nullptr)
-				continue;
 			if (!name.IsEmpty() && oc.m_name.CmpNoCase(name) == 0) {
 				found = true;
 				break;
@@ -4785,8 +4853,10 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 	// the list (ibSubqueryQueryable::SetComputedOverRow) and the column is read back by its name. It was
 	// refused here ("cannot be read back"), so the outer query could not filter by a column it had typed.
 	std::vector<ibQueryColumnSelect> overRow;
-	const ibQuerySelectPtr carried = WithSeniorMomentsCarried(sel, innerSources);
-	const ibQuerySelect& read = carried ? *carried : sel;
+	const ibQuerySelectPtr spelled = WithStarsSpelled(sel, innerSources);
+	const ibQuerySelect& listed = spelled ? *spelled : sel;
+	const ibQuerySelectPtr carried = WithSeniorMomentsCarried(listed, innerSources);
+	const ibQuerySelect& read = carried ? *carried : listed;
 	PopulateBuilder(read, params, innerSources, inner, innerSchema, /*asSubquery*/true, innerSourceConditions, &overRow);
 	StampDeclaredRoles(read, innerSchema);   // what the select says its fields are, published with them
 	// …and where it also DISTINCTs or groups by one, the statement road reads it whole (ibStatementRowsQueryable)
@@ -4908,7 +4978,8 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 		std::vector<ibQueryOutputColumn> schema;
 		std::vector<ibQueryColumnSelect> overRow;
 		BuildSourceTree(*inner, params, owner, sources, described, &conditions);
-		PopulateBuilder(*inner, params, sources, described, schema, /*asSubquery*/true, conditions, &overRow);
+		const ibQuerySelectPtr spelled = WithStarsSpelled(*inner, sources);
+		PopulateBuilder(spelled ? *spelled : *inner, params, sources, described, schema, /*asSubquery*/true, conditions, &overRow);
 		written.clear();
 		for (const ibQueryOutputColumn& oc : schema)
 			written.emplace_back(ibString(), oc.m_name);   // no expression of its own: the star wrote it
@@ -5199,8 +5270,10 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	// here, the rows road resolves it the same way and reports it there if it is one.
 	try {
 		BuildSourceTree(sel, params, owner, innerSources, inner, &innerSourceConditions);
-		const ibQuerySelectPtr carried = WithSeniorMomentsCarried(sel, innerSources);
-		const ibQuerySelect& read = carried ? *carried : sel;
+		const ibQuerySelectPtr spelled = WithStarsSpelled(sel, innerSources);
+		const ibQuerySelect& listed = spelled ? *spelled : sel;
+		const ibQuerySelectPtr carried = WithSeniorMomentsCarried(listed, innerSources);
+		const ibQuerySelect& read = carried ? *carried : listed;
 		PopulateBuilder(read, params, innerSources, inner, innerSchema, /*asSubquery*/true, innerSourceConditions, &overRow);
 		StampDeclaredRoles(read, innerSchema);   // what the select says its fields are, declared with them
 		// ⭐ AND THE AUTHOR'S LIMIT IS PUT ON THE DOOR, because a declaration has no terminal to put it
@@ -6086,6 +6159,9 @@ void ibQueryLowering::DescribeOutput(const ibQuerySelect& astIn,
 	ibDataQueryBuilder b;
 	std::vector<ibQueryAstExprPtr> sourceConditions;   // conditions written INSIDE a virtual table call
 	BuildSourceTree(ast, params, subOwners, sources, b, &sourceConditions);
+	// The rewritten clone is this description's own: its stars are written out in it, for every reading below.
+	if (const ibQuerySelectPtr spelled = WithStarsSpelled(ast, sources))
+		*astOpt = *spelled;
 
 	// AND HERE IT STOPS. PopulateBuilder is where names become columns and the output schema is
 	// decided; the terminal below it (Execute / SelectAggregate) is where rows are read. Describing
@@ -6136,6 +6212,9 @@ ibDataQueryResult ibQueryLowering::ExecuteImpl(const ibQuerySelect& astIn,
 	ibDataQueryBuilder b;
 	std::vector<ibQueryAstExprPtr> sourceConditions;
 	BuildSourceTree(ast, params, subOwners, sources, b, &sourceConditions);
+	// The rewritten clone is this run's own: its stars are written out in it, for every reading below.
+	if (const ibQuerySelectPtr spelled = WithStarsSpelled(ast, sources))
+		*astOpt = *spelled;
 
 	// SELECT ALLOWED — carried to the door, which owns what a refusal turns into.
 	b.Allowed(ast.m_allowed);

@@ -437,7 +437,10 @@ ibString RenderSelect(const ibQuerySelect& select, int indent)
 		std::vector<ibString> cols;
 		cols.reserve(select.m_projections.size());
 		for (const auto& projection : select.m_projections) {
-			if (projection.m_star) { cols.push_back(ibT("*")); continue; }
+			if (projection.m_star) {
+				cols.push_back(projection.m_expr ? RenderExpr(*projection.m_expr) + ibT(".*") : ibString(ibT("*")));
+				continue;
+			}
 			ibString col = projection.m_expr ? RenderExpr(*projection.m_expr) : ibString();
 			// …THE ROLE IT WAS GIVEN, where it was read: between the expression and the name. Dropped, a round
 			// trip through text would hand the field back to what its source says.
@@ -789,6 +792,8 @@ ibQueryAstExprPtr ibQueryColumnFromPath(const ibString& dottedPath)
 
 ibString ibQueryOutputName(const ibQueryProjection& projection)
 {
+	if (projection.m_star)
+		return ibEmptyString;   // `T.*` is several fields, each named by its source
 	if (!projection.m_alias.IsEmpty())
 		return projection.m_alias;
 	if (projection.m_expr && projection.m_expr->m_kind == ibQueryAstExprKind::Column

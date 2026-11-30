@@ -10,6 +10,7 @@
 #include "core/query/queryRender.h"                 // ibRenderQueryPackage — the package as the journal says it; ibQueryColumnFromPath
 #include "core/query/queryRewrite.h"                // ibQueryFlattenAnd — a link's condition, one conjunct at a time
 
+#include <algorithm>                      // std::any_of — a star among a selection's fields
 #include <unordered_set>                  // the link step matches rows by a key tuple
 
 using namespace ibLowering;
@@ -746,8 +747,10 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 		for (const ibString& name : present) {
 			const auto found = named.find(name.Lower());
 			const ibQuerySelectPtr source = found != named.end() ? found->second : nullptr;
-			if (source == nullptr || source->m_selectAll || source->m_projections.empty()) {
-				everyNameKnown = false;   // `SELECT *` inside — its fields are not named here
+			if (source == nullptr || source->m_selectAll || source->m_projections.empty()
+			    || std::any_of(source->m_projections.begin(), source->m_projections.end(),
+			                   [](const ibQueryProjection& p) { return p.m_star; })) {
+				everyNameKnown = false;   // `SELECT *` or `T.*` inside — its fields are not named here
 				break;
 			}
 			int index = 0;

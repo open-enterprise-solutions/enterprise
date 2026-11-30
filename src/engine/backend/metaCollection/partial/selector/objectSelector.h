@@ -112,7 +112,9 @@ protected:
 class BACKEND_API ibValueSelectorRecordDataObject : public ibValueSelectorDataObject<ibValueDataObject> {
 	public:
 
-	ibValueSelectorRecordDataObject(const ibValueMetaObjectRecordDataMutableRef* metaObject);
+	// `filter` — what the manager's Select was given to narrow to: a structure, a field to its value. Undefined narrows
+	// nothing.
+	ibValueSelectorRecordDataObject(const ibValueMetaObjectRecordDataMutableRef* metaObject, const ibValue& filter = ibValue());
 
 	virtual ibValuePtr<ibValueRecordDataObjectRef> GetObject(const ibGuid& guid) const;
 
@@ -134,6 +136,7 @@ protected:
 
 	// The anchor IS m_objGuid (catalog row-key tiebreaker; invalid = from the start).
 	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const { return m_metaObject->GetQueryable(); }
+	virtual void ApplyFilter(ibDataQueryBuilder& query) const;
 	virtual bool ApplyAnchor(ibReadPageRequest& page) const;
 	virtual void CaptureAnchor(const ibDataQueryResult& selection);
 	virtual void MaterialiseRow(const ibDataQueryResult& selection);
@@ -141,9 +144,26 @@ protected:
 protected:
 
 	const ibValueMetaObjectRecordDataMutableRef* m_metaObject;
+	ibValue                                      m_filter;       // a structure, a field to its value — empty narrows nothing
 
 	// The keyset cursor: the fetched row's value for every effective-sort column, in that order.
 	std::vector<ibValue> m_anchorSort;
+};
+
+// A recorder's selection — a record's, over a period as well: both bounds its date's and inclusive, an empty one
+// bounding nothing, as a journal's.
+class BACKEND_API ibValueSelectorRecorderDataObject : public ibValueSelectorRecordDataObject {
+	public:
+	ibValueSelectorRecorderDataObject(const ibValueMetaObjectRecordDataRecorderRef* metaObject,
+		const ibValue& from = ibValue(), const ibValue& to = ibValue(), const ibValue& filter = ibValue());
+
+protected:
+
+	virtual void ApplyFilter(ibDataQueryBuilder& query) const override;
+
+	std::shared_ptr<const ibBackendQueryColumn> m_date;   // the recorder's date
+	ibValue                                     m_from;   // the period — empty bounds nothing
+	ibValue                                     m_to;
 };
 
 /////////////////////////////////////////////////////////////////////////////
@@ -226,6 +246,7 @@ protected:
 
 	const class ibValueMetaObjectDocumentJournal* m_metaObject;
 	std::shared_ptr<const ibBackendQueryable>     m_queryable;    // the reading this selection is made on
+	std::shared_ptr<const ibBackendQueryColumn>   m_date;         // …and its rows' date
 	ibValue                                       m_from;         // the period — empty bounds nothing
 	ibValue                                       m_to;
 

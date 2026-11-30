@@ -853,6 +853,8 @@ wxWindow* ibDialogQueryConstructor::BuildTablesPage(wxWindow* parent)
 			return wxEmptyString;
 		const ibQueryProjection& projection = select->m_projections[row];
 		wxString shown = projection.m_expr ? ibRenderQueryExpr(*projection.m_expr) : ibString();
+		if (projection.m_star)
+			shown += shown.IsEmpty() ? wxT("*") : wxT(".*");   // `T.*` — every field of that source
 		// …AND ITS ROLE, when the query says one — in brackets after it, in the query's own words, so the list
 		// shows at a glance which fields were given one (Max, 2026-09-29). Shown only: the cell is not typed into.
 		if (projection.m_roleSaid) {

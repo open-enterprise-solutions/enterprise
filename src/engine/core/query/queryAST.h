@@ -253,12 +253,12 @@ void ibQueryForEachOperand(ibQueryAstExpr& e, Fn visit)
 }
 
 // One SELECT output column: an expression (column path or aggregate) + an optional
-// alias. SELECT * sets m_star (whole-row, no expr).
+// alias. `T.*` sets m_star (every field of T); a bare SELECT * is the select's m_selectAll.
 struct ibQueryProjection
 {
-	ibQueryAstExprPtr m_expr;    // column path or aggregate func (null when m_star)
+	ibQueryAstExprPtr m_expr;    // column path or aggregate func; under m_star, the path of the source it stands for
 	ibString       m_alias;   // AS alias (empty => derived in lowering)
-	bool           m_star = false;
+	bool           m_star = false;   // `T.*` — every field of the source m_expr names (WithStarsSpelled writes them out)
 
 	// ⭐⭐ `<expr> ROLE <word> AS <name>` — WHAT THE FIELD IS IN A BALANCE, said in the query: the PERIOD a
 	// balance is taken at, a DIMENSION it is kept apart by, its OPENING or its CLOSING (NONE takes a role

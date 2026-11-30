@@ -365,6 +365,9 @@ void FlattenFrom(ibQuerySelect& s)
 	const std::shared_ptr<ibQuerySelect> innerKeep = s.m_from.m_subquery;
 	const ibQuerySelect& inner = *innerKeep;
 	if (!InnerIsFlattenable(inner, s)) return;
+	// An outer `Q.*` names the wrapper, which the merge takes away; it is written out once the sources are bound.
+	for (const ibQueryProjection& p : s.m_projections)
+		if (p.m_star) return;
 	// A nested query that says a ROLE of a field keeps its wrapper: the wrapper publishes the role with the
 	// field (StampDeclaredRoles), and merged into the outer select the word would have no output to stand on.
 	for (const ibQueryProjection& p : inner.m_projections)

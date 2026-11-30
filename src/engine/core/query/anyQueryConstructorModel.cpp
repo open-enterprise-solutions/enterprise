@@ -198,6 +198,18 @@ std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::FieldsOfSelect(
 		return GetFields(select.m_from, package, beforeStatement);
 
 	for (const ibQueryProjection& projection : select.m_projections) {
+		// …and `T.*` is the field list of the source it names, as the run writes it out (WithStarsSpelled).
+		if (projection.m_star) {
+			const ibString name = projection.m_expr && !projection.m_expr->m_path.empty() ? projection.m_expr->m_path.front() : ibString();
+			const ibQuerySource* source = ibQuerySourceName(select.m_from).IsSameAs(name, false) ? &select.m_from : nullptr;
+			for (const ibQueryAstJoin& join : select.m_joins)
+				if (source == nullptr && ibQuerySourceName(join.m_source).IsSameAs(name, false))
+					source = &join.m_source;
+			if (source != nullptr)
+				for (ibQueryConstructorField& its : GetFields(*source, package, beforeStatement))
+					out.push_back(std::move(its));
+			continue;
+		}
 		ibQueryConstructorField field;
 		// THE NAME THE OUTER QUERY REFERS TO IT BY — the engine's own answer, so the constructor and
 		// the runtime cannot call one column two things.

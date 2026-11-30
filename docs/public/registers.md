@@ -27,6 +27,10 @@ posting check and a script all ask the same reading.
   `AccumulationRegisters.Stock.Balance(period, filter, dimensions, resources)` returns a value table; the last two
   are comma lists, and either one stated folds the lines to those dimensions and adds up those resources (left out,
   all of them). Its resource columns are the resources' own names - `Total("Quantity")`, not `QuantityBalance`.
+- **An account dimension is asked by its kind.** `AccountingRegisters.Ledger.Balance(period, account, kinds,
+  condition)` folds by the kinds listed; its condition names register dimensions in a `Structure` and account
+  dimensions in a `Map` keyed by the kind (`Condition.Insert(Kind, Value)`) - the value sits in whichever slot that
+  account keeps the kind in, so it has no column name of its own.
 - **Periodicity is a reading's parameter, not the register's.** One register answers by day, month or
   quarter: `BalanceAndTurnovers` takes the begin, the end, the periodicity and a filter, and reports the
   opening, receipt, expense, turnover and closing per period.

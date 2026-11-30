@@ -98,6 +98,8 @@ std::vector<ibQueryConstructorField> ibDialogQueryConstructor::TotalsFields() co
 	// other tabs show.
 	const std::vector<ibQueryConstructorField> available = AvailableFields();
 	for (const ibQueryProjection& projection : select->m_projections) {
+		if (projection.m_star)
+			continue;   // `T.*` names no field of its own here: its fields are the source's
 		ibQueryConstructorField field;
 		const wxString written = projection.m_expr ? ibRenderQueryExpr(*projection.m_expr) : ibString();
 		wxString shown = ibQueryOutputName(projection);
