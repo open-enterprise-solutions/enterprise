@@ -115,6 +115,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
 	ibValueMetaObjectRecordDataRecorderRef* docB = nullptr;
+	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> amountOf;   // Build
 
 	// Two document types and an independent register, Payments: dimension Key (a string), resource Doc
 	// holding a reference to EITHER document — a composite reference, the shape a settlement register's
@@ -131,6 +132,15 @@ struct QueryCompositeWalk : ::testing::Test {
 		ASSERT_NE(docB, nullptr);
 		docA->SetName(wxT("Invoice"));
 		docB->SetName(wxT("Receipt"));
+		// Each has an Amount that is a Boolean or a Number: its spread opens with the Boolean's field.
+		for (ibValueMetaObjectRecordDataRecorderRef* doc : { docA, docB }) {
+			auto* amount = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, doc, false));
+			ASSERT_NE(amount, nullptr);
+			amount->SetName(wxT("Amount"));
+			amount->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
+			amount->GetTypeDesc().AppendMetaType(ibValueTypes::TYPE_NUMBER);
+			amountOf[doc] = amount;
+		}
 		reg = dynamic_cast<ibValueMetaObjectInformationRegister*>(
 			cfg->CreateMetaObject(g_metaInformationRegisterCLSID, root, false));
 		ASSERT_NE(reg, nullptr);
@@ -255,7 +265,7 @@ struct QueryCompositeWalk : ::testing::Test {
 
 	// A document row: its reference, its date and its number, through the door a write stands on.
 	ibValue NewDocument(ibValueMetaObjectRecordDataRecorderRef* doc, const ibDateTime& date, const ibString& number,
-	                    const ibValue& contract = ibValue()) {
+	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue()) {
 		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetMetaID(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(doc->GetQueryable());
@@ -264,6 +274,8 @@ struct QueryCompositeWalk : ::testing::Test {
 		q.SetValue(doc->GetDocumentNumber()->GetQueryColumn(), ibValue(number));
 		if (contractOf != nullptr && doc == docA && !contract.IsEmpty())
 			q.SetValue(contractOf->GetQueryColumn(), contract);
+		if (!amount.IsEmpty())
+			q.SetValue(amountOf.at(doc)->GetQueryColumn(), amount);
 		EXPECT_TRUE(q.Insert()) << number;
 		return ref;
 	}
@@ -603,4 +615,52 @@ TEST_F(QueryCompositeWalk, ASortThatWalksOnFromNoKeyKeepsTheGroups)
 	noKey.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, amount, wxT("S"));
 	noKey.OrderBy(docDate, true);
 	EXPECT_TRUE(noKey.GetGroupBy().empty()) << "one total stays one";
+}
+
+// A FIELD REACHED THROUGH A REFERENCE OF SEVERAL KINDS IS GROUPED BY, SORTED BY AND FOLDED as one through a reference of
+// one kind is (#696). The key was grouped by, but a sort by that walk asked the single-kind join and was refused, and so
+// was an aggregate of it - while the same walk selected, or folded over a subquery that selected it, was read.
+TEST_F(QueryCompositeWalk, GroupedByTheDateOfACompositeReferenceUnderAName_SortedByIt)
+{
+	Fill();
+	EXPECT_EQ(kReceiptFirst, Keys(wxT("SELECT T.Doc.Date AS D, MAX(T.Key) AS Key FROM InformationRegister.Payments AS T ")
+		wxT("GROUP BY T.Doc.Date ORDER BY T.Doc.Date")));
+	EXPECT_EQ(kReceiptFirst, Keys(wxT("SELECT T.Doc.Date AS D, MAX(T.Key) AS Key FROM InformationRegister.Payments AS T ")
+		wxT("GROUP BY T.Doc.Date ORDER BY D")));
+}
+
+TEST_F(QueryCompositeWalk, GroupedByTheDateOfACompositeReference_SortedByIt)
+{
+	Fill();
+	EXPECT_EQ(kReceiptFirst, Keys(wxT("SELECT MAX(T.Key) AS Key FROM InformationRegister.Payments AS T ")
+		wxT("GROUP BY T.Doc.Date ORDER BY T.Doc.Date")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("invoice"), wxT("receipt") }), Keys(wxT("SELECT MAX(T.Key) AS Key FROM InformationRegister.Payments AS T ")
+		wxT("GROUP BY T.Doc.Date ORDER BY T.Doc.Date DESC"))) << "the order is the sort's, not the server's";
+}
+
+TEST_F(QueryCompositeWalk, AnAggregateOfTheDateOfACompositeReference_IsItsSubquerysAnswer)
+{
+	Fill();
+	for (const ibString& fn : { ibString(wxT("MAX")), ibString(wxT("MIN")) }) {
+		const std::vector<ibString> direct = Keys(wxT("SELECT ") + fn + wxT("(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T"));
+		const std::vector<ibString> nested = Keys(wxT("SELECT ") + fn + wxT("(S.D) AS Key FROM ")
+			wxT("(SELECT T.Doc.Date AS D FROM InformationRegister.Payments AS T) AS S"));
+		ASSERT_EQ(direct.size(), 1u) << fn;
+		EXPECT_FALSE(direct.front().IsEmpty()) << fn;
+		EXPECT_EQ(direct, nested) << fn;
+	}
+	EXPECT_NE(Keys(wxT("SELECT MAX(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T")),
+		Keys(wxT("SELECT MIN(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T"))) << "the two documents' dates differ";
+}
+
+// …AND A FIGURE FOLDED THROUGH IT IS ITS NUMBER — the field the fold of the totals takes, not the first of the leaf's
+// spread: the Amount of both documents opens with a Boolean's field, and that is what was summed.
+TEST_F(QueryCompositeWalk, ASumOfAFigureOfACompositeReference_IsOfItsNumber)
+{
+	Build();
+	const ibDateTime period(2026, 3, 5);
+	Insert(wxT("invoice"), NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"), ibValue(), ibValue(ibNumber(10))), period);
+	Insert(wxT("receipt"), NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"), ibValue(), ibValue(ibNumber(5))), period);
+	EXPECT_EQ(std::vector<ibString>{ ibValue(ibNumber(15)).GetString() },
+		Keys(wxT("SELECT SUM(T.Doc.Amount) AS Key FROM InformationRegister.Payments AS T")));
 }

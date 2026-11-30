@@ -3089,7 +3089,7 @@ public:
 	// value the list reads. The fold had only the single-target road (Resolve) and refused the rest, so a list
 	// grouped by `Recorder.Warehouse` read a million rows into memory to group them (2026-10-05). Empty for a
 	// path with no composite hop — the caller's Resolve.
-	struct SpreadField { ibString m_suffix; ibQueryExprPtr m_expr; };
+	struct SpreadField { ibColumnRole m_role; ibQueryExprPtr m_expr; };
 	std::vector<SpreadField> MergedSpread(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path)
 	{
 		bool sawComposite = false;
@@ -3112,7 +3112,7 @@ public:
 				for (const ibColumnSlot& s : occSlots[oi])
 					if (s.m_role == rep.m_role) { args.push_back(ibCol(occs[oi].m_alias, s.m_name)); break; }
 			if (args.empty()) continue;
-			merged.push_back(SpreadField{ ibFieldSuffix(rep.m_role), args.size() == 1 ? args.front() : ibFunc(ibT("COALESCE"), args) });
+			merged.push_back(SpreadField{ rep.m_role, args.size() == 1 ? args.front() : ibFunc(ibT("COALESCE"), args) });
 		}
 		return merged;
 	}
@@ -3356,6 +3356,21 @@ static bool WalkReaches(const std::shared_ptr<const ibBackendQueryable>& root, c
 	return !probe.LeafOccurrences(path, sawComposite).empty();
 }
 
+// The field of a leaf's spread merged across the kinds (ibRefJoinChain::MergedSpread) that an expression takes a value
+// of one kind from — the one FirstSqlFieldOfColumn names on the leaf: a scalar walked through several kinds gives its
+// merged VALUE field, not the type tag its spread opens with. The fold of the totals and a grouped read's aggregate
+// ask it alike.
+static ibQueryExprPtr MergedFieldOf(const std::vector<ibRefJoinChain::SpreadField>& spread,
+                                    const std::shared_ptr<const ibBackendQueryColumn>& leaf, ibValueTypes kind)
+{
+	const ibString valueField = FirstSqlFieldOfColumn(leaf, kind);
+	for (const ibColumnSlot& slot : DescribeColumnLayout(*leaf))
+		if (slot.m_name == valueField)
+			for (const ibRefJoinChain::SpreadField& sf : spread)
+				if (sf.m_role == slot.m_role) return sf.m_expr;
+	return spread.back().m_expr;
+}
+
 	// Aggregated read (totals) — a physical GROUP BY built from the spec. The
 	// AggregateItem / HavingItem are public on the door, so the provider lowers them.
 void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatabaseQueryBuilder& q)
@@ -3461,15 +3476,19 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 								q.GroupBy(value);
 								projection.push_back(ibQueryProjItem{ value, sqlAlias });
 								projectedAliases.push_back(sqlAlias);
+								compositeSorts[path] = { value };   // a sort by this walk is by the value grouped by (below)
 								continue;
 							}
 						}
 						else {
 							const std::vector<ibRefJoinChain::SpreadField> spread = chain.MergedSpread(path);
 							if (!spread.empty()) {
+								std::vector<ibQueryExprPtr>& sorted = compositeSorts[path];   // its value fields, as unnamed (below)
 								for (const ibRefJoinChain::SpreadField& sf : spread) {
 									q.GroupBy(sf.m_expr);
-									projection.push_back(ibQueryProjItem{ sf.m_expr, sqlAlias + sf.m_suffix });
+									projection.push_back(ibQueryProjItem{ sf.m_expr, sqlAlias + ibFieldSuffix(sf.m_role) });
+									if (ibIsValueRole(sf.m_role))
+										sorted.push_back(sf.m_expr);
 								}
 								projectedAliases.push_back(sqlAlias);
 								continue;
@@ -3526,11 +3545,27 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 			if (a.m_balance != ibBalanceRole::None || a.m_scopeDepth != 0 || a.m_scopeBranch != nullptr)
 				ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
 					_("a balance or a figure over an area is folded over the detail rows, not by a GROUP BY"));
-			const ibString qual = a.m_path.empty() ? mainQual : joinLeaf(a.m_path);
+			// ⭐ …AND AN INPUT REACHED THROUGH A REFERENCE OF SEVERAL KINDS — MAX(T.Document.Date) — folds the leaf's
+			// spread merged across the kinds, by the field the fold of the totals takes (MergedFieldOf): a row matches
+			// one kind, so exactly one branch is not null. It was refused, while the same walk grouped by and selected
+			// was read (#696).
+			ibString qual = mainQual;   // dot-walk leaf -> join alias
+			std::vector<ibRefJoinChain::SpreadField> spread;
+			if (!a.m_path.empty()) {
+				std::shared_ptr<const ibBackendQueryable> tq;
+				if (!chain.Resolve(a.m_path, qual, tq) || tq == nullptr) {
+					spread = chain.MergedSpread(a.m_path);
+					if (spread.empty())
+						ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+							_("a dot-walk GROUP BY / aggregate path did not resolve its reference join"));
+				}
+			}
 			// What is folded is a figure: a composite column gives its number field (FirstSqlFieldOfColumn).
 			std::vector<ibQueryExprPtr> args;
 			if (a.m_expr)                                  // COMPUTED input — SUM(Qty * Price): lower the tree
 				args.push_back(ibMetaIRBuilder::BuildColumnExpr(queryable, a.m_expr, mainQual, ibValueTypes::TYPE_NUMBER));
+			else if (!spread.empty())                      // through several kinds: the merged field (above)
+				args.push_back(MergedFieldOf(spread, a.m_col, ibValueTypes::TYPE_NUMBER));
 			else
 				args.push_back(a.m_col != nullptr ? qualCol(qual, FirstSqlFieldOfColumn(a.m_col, ibValueTypes::TYPE_NUMBER))
 				                                  : ibCol(ibT("*")));
@@ -4394,7 +4429,7 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 				};
 				if (!ki.spread.empty())
 					for (const ibRefJoinChain::SpreadField& sf : ki.spread)
-						add(sf.m_expr, sf.m_suffix);
+						add(sf.m_expr, ibFieldSuffix(sf.m_role));
 				else {
 					// Each field under its ROLE's suffix — what the column's read puts after the prefix. Cut off the
 					// field's name, it was the tail past the column's own name, and a field the column lies in that is
@@ -4990,14 +5025,8 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup)
 					return ibCol(rootTable, p->second);
 				// A scalar walked through several kinds: its merged VALUE field, not the type tag its spread opens with.
 				const auto m = merged.find(c);
-				if (m != merged.end()) {
-					const ibString valueField = FirstSqlFieldOfColumn(c, kind);
-					for (const ibColumnSlot& slot : DescribeColumnLayout(*c))
-						if (slot.m_name == valueField)
-							for (const ibRefJoinChain::SpreadField& sf : m->second)
-								if (sf.m_suffix == ibFieldSuffix(slot.m_role)) return sf.m_expr;
-					return m->second.back().m_expr;
-				}
+				if (m != merged.end())
+					return MergedFieldOf(m->second, c, kind);
 				const ibString ql = qualOf(c);
 				return ql.empty() ? ibCol(FirstSqlFieldOfColumn(c, kind)) : ibCol(ql, FirstSqlFieldOfColumn(c, kind));
 			},
@@ -5639,7 +5668,7 @@ ibQueryIR ibDbTableProvider::BuildPageIR(const ibDataQuerySpec& spec, const ibRe
 			// and every heading came out empty.
 			auto projectCompositeSpread = [&](const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& fp, const ibString& alias) {
 				for (const ibRefJoinChain::SpreadField& f : chain.MergedSpread(fp))
-					projection.push_back(ibQueryProjItem{ f.m_expr, alias + f.m_suffix });
+					projection.push_back(ibQueryProjItem{ f.m_expr, alias + ibFieldSuffix(f.m_role) });
 			};
 			for (const ibDotWalkColumn& dw : spec.m_dotWalks) {
 				const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& fp = dw.m_path;
