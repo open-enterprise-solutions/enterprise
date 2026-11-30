@@ -1002,9 +1002,11 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueMetaObjectRecordDataMutableRef::Cr
 	return created;
 }
 
-ibValuePtr<ibValueRecordDataObjectRef> ibValueMetaObjectRecordDataMutableRef::CreateObjectValue(const ibGuid& guid) const
+ibValuePtr<ibValueRecordDataObjectRef> ibValueMetaObjectRecordDataMutableRef::CreateObjectValue(const ibGuid& guid, bool newObject) const
 {
 	const ibValuePtr<ibValueRecordDataObjectRef> created(CreateObjectRefValue(guid));
+	if (created != nullptr && newObject)
+		created->m_newObject = true;   // initialised as new (PrepareEmptyObject, not ReadData) and inserted by its Write
 	if (created != nullptr && !created->InitializeObject())
 		return nullptr;
 	return created;
@@ -1097,9 +1099,11 @@ ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectRecordDataHiera
 	return created;
 }
 
-ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectRecordDataHierarchyMutableRef::CreateObjectValue(ibObjectMode mode, const ibGuid& guid) const
+ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectRecordDataHierarchyMutableRef::CreateObjectValue(ibObjectMode mode, const ibGuid& guid, bool newObject) const
 {
 	const ibValuePtr<ibValueRecordDataObjectHierarchyRef> created(CreateObjectRefValue(mode, guid));
+	if (created != nullptr && newObject)
+		created->m_newObject = true;   // as the record base's
 	if (created != nullptr && !created->InitializeObject())
 		return nullptr;
 	return created;

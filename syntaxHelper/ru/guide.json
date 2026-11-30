@@ -195,6 +195,26 @@
       "reviewed": true
     },
     {
+      "id": "guide.givenId",
+      "name_local": "Загрузка данных со своей идентичностью — новый объект под заданным идентификатором (CreateItem(id), GetRef)",
+      "name_en": "Loading data that already has an identity — a new object under a given identifier (CreateItem(id), GetRef)",
+      "kind": "keyword",
+      "category_keys": [
+        "common_lang"
+      ],
+      "signature": "<Менеджер>.CreateItem(<Guid>)    <Менеджер>.GetRef(<Guid>)",
+      "description": "ДАННЫЕ, КОТОРЫЕ ПРИХОДЯТ СО СВОИМИ ИДЕНТИФИКАТОРАМИ - загрузка из другой системы, обмен между двумя базами одного приложения, загрузка, которую запускают повторно, - сохраняют их. Иначе каждая строка получает здесь новую идентичность, и загружающий код вынужден вести таблицу «идентификатор там -> ссылка здесь» для каждого типа и переводить через неё каждый ссылочный реквизит.\n\nСоздатель, которому передали уникальный идентификатор (значение Guid или его текст), -`CreateItem(id)`, `CreateFolder(id)`, `CreateDocument(id)`, `CreateAccount(id)`, `CreateCalculationType(id)` - делает обычный новый объект (`IsNew()` - Истина, его `Ref` пуст до записи, заполнение и обработчики записи работают как всегда), который `Write()` вставляет под этим идентификатором. После записи `Ref` - ссылка с ним.\n\n`<Менеджер>.GetRef(id)` - ссылка этого типа с заданным уникальным идентификатором, значением Guid, как у создателя. Из базы ничего не читается: объекта за ней может ещё не быть, - поэтому ссылочный реквизит заполняется так же, без таблицы соответствия: `item.Parent = Catalogs.Goods.GetRef(parentId)`. Нулевой идентификатор даёт пустую ссылку; ссылка возвращает свой идентификатор через `GetGuid()`.\n\nОТКАЗ:\n- текст, который не является GUID, - отказывает создатель, ещё до создания объекта;\n- идентификатор, под которым объект этого типа уже записан, - отказывает `Write()`: ключ таблицы держит одну строку на идентификатор. Чтобы изменить тот объект, откройте его: `GetRef(id).GetObject()`.\n\nБез аргумента или с нулевым идентификатором создатель работает как раньше, и новый объект получает собственную идентичность.",
+      "syntax_block": "var <элемент> = Catalogs.<Имя>.CreateItem(<Guid>);\n<элемент>.Write();",
+      "parameters": "",
+      "return_descr": "",
+      "example": "// строка загрузки: её идентификатор, идентификатор её группы, её наименование\nvar item = Catalogs.Goods.CreateItem(row.Id);\nitem.Description = row.Name;\nitem.Parent = Catalogs.Goods.GetRef(row.FolderId);\nitem.Write();\n// item.Ref == Catalogs.Goods.GetRef(row.Id)\n\n// документ под идентификатором, созданным здесь: его ссылка известна до записи\nvar id = New Guid();\nvar doc = Documents.Order.CreateDocument(id);\nvar ref = Documents.Order.GetRef(id);",
+      "availability": "Client, Server",
+      "see_also": [
+        "guide.ownedCatalogs"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "guide.textFiles",
       "name_local": "Файлы — чтение и запись текста и байтов как есть (TextReader, TextWriter, BinaryData, TextEncoding)",
       "name_en": "Files — reading and writing text, and bytes as they are (TextReader, TextWriter, BinaryData, TextEncoding)",

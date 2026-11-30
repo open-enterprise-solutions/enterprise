@@ -195,6 +195,26 @@
       "reviewed": true
     },
     {
+      "id": "guide.givenId",
+      "name_local": "Loading data that already has an identity — a new object under a given identifier (CreateItem(id), GetRef)",
+      "name_en": "Loading data that already has an identity — a new object under a given identifier (CreateItem(id), GetRef)",
+      "kind": "keyword",
+      "category_keys": [
+        "common_lang"
+      ],
+      "signature": "<Manager>.CreateItem(<Guid>)    <Manager>.GetRef(<Guid>)",
+      "description": "DATA THAT ARRIVES WITH ITS OWN IDENTIFIERS - a load from another system, an exchange between two bases of one application, a load that is run again - keeps them. Without that, every row gets a fresh identity here, and the loading code has to carry a table \"identifier there -> reference here\" for every type and translate each reference attribute through it.\n\nA creator given a unique identifier (a Guid value or its text) -`CreateItem(id)`, `CreateFolder(id)`, `CreateDocument(id)`, `CreateAccount(id)`, `CreateCalculationType(id)` - makes an ordinary new object (`IsNew()` is True, its `Ref` is empty until written, filling and the write handlers run as always) that `Write()` inserts under that identifier. After the write `Ref` is the reference with it.\n\n`<Manager>.GetRef(id)` is the reference of this type with the given unique identifier, a Guid value as a creator takes. It reads nothing from the database: the object behind it may not exist yet - so a reference attribute is filled the same way, with no table between: `item.Parent = Catalogs.Goods.GetRef(parentId)`. The nil identifier gives the empty reference; a reference gives its identifier back with `GetGuid()`.\n\nREFUSED:\n- text that is not a GUID - by the creator, before anything is made;\n- an identifier an object of this type is already written under - by `Write()`: the table's key holds one row per identifier. To change that object, open it: `GetRef(id).GetObject()`.\n\nWithout the argument, or with the nil identifier, a creator works as before and the new object gets an identity of its own.",
+      "syntax_block": "var <item> = Catalogs.<Name>.CreateItem(<Guid>);\n<item>.Write();",
+      "parameters": "",
+      "return_descr": "",
+      "example": "// a row of the load: its identifier, its folder's identifier, its name\nvar item = Catalogs.Goods.CreateItem(row.Id);\nitem.Description = row.Name;\nitem.Parent = Catalogs.Goods.GetRef(row.FolderId);\nitem.Write();\n// item.Ref == Catalogs.Goods.GetRef(row.Id)\n\n// a document under an identifier made here: its reference is known before it is written\nvar id = New Guid();\nvar doc = Documents.Order.CreateDocument(id);\nvar ref = Documents.Order.GetRef(id);",
+      "availability": "Client, Server",
+      "see_also": [
+        "guide.ownedCatalogs"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "guide.textFiles",
       "name_local": "Files — reading and writing text, and bytes as they are (TextReader, TextWriter, BinaryData, TextEncoding)",
       "name_en": "Files — reading and writing text, and bytes as they are (TextReader, TextWriter, BinaryData, TextEncoding)",

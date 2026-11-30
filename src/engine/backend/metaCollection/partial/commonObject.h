@@ -1000,7 +1000,10 @@ public:
 
 	//create associate value
 	ibValuePtr<ibValueRecordDataObjectRef> CreateObjectValue() const;
-	ibValuePtr<ibValueRecordDataObjectRef> CreateObjectValue(const ibGuid& guid) const;
+	// The object of that guid: its row, read. With `newObject` it is a NEW object written under that guid - what a load
+	// of data that already has an identity asks for; Write() inserts the row, and a guid another row holds is refused
+	// by the table's key. A nil guid is a new object with an identity of its own either way.
+	ibValuePtr<ibValueRecordDataObjectRef> CreateObjectValue(const ibGuid& guid, bool newObject = false) const;
 	ibValuePtr<ibValueRecordDataObjectRef> CreateObjectValue(ibValueRecordDataObjectRef* objSrc, bool generate = false) const;
 
 	//copy associate value
@@ -1490,7 +1493,8 @@ class BACKEND_API ibValueMetaObjectRecordDataHierarchyMutableRef :
 
 	//create associate value
 	ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectValue(ibObjectMode mode) const;
-	ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectValue(ibObjectMode mode, const ibGuid& guid) const;
+	// `newObject` as in the record base's CreateObjectValue(guid, newObject): an item or a folder written under that guid.
+	ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectValue(ibObjectMode mode, const ibGuid& guid, bool newObject = false) const;
 	ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectValue(ibObjectMode mode, ibValueRecordDataObjectRef* objSrc, bool generate = false) const;
 
 	//copy associate value
@@ -2578,6 +2582,9 @@ protected:
 protected:
 
 	friend class ibValueTabularSectionDataObjectRef;
+	// The metaobject says an object of a given guid is NEW (CreateObjectValue(guid, newObject)) before it is initialised.
+	friend class ibValueMetaObjectRecordDataMutableRef;
+	friend class ibValueMetaObjectRecordDataHierarchyMutableRef;
 
 	bool m_objModified;
 	const ibValueMetaObjectRecordDataMutableRef* m_metaObject;
