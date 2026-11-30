@@ -1,14 +1,16 @@
 // =============================================================================
-// A NEW OBJECT WRITTEN UNDER A REFERENCE GIVEN - what a load of data that already has an identity asks for.
+// A NEW OBJECT WRITTEN UNDER A GIVEN IDENTIFIER - what a load of data that already has an identity asks for.
 //
-// Two catalogs and a document in an application in memory, on SQLite, their tables made of exactly the
-// fields the metaobject lays out. Everything goes the script's road: the manager's GetRef and creators
-// called as a module calls them, the object's Write, the row read back by the reference.
+// A catalog and a document in an application in memory, on SQLite, their tables made of exactly the fields
+// the metaobject lays out and keyed as the platform keys them. Everything goes the script's road: the
+// manager's GetRef and creators called as a module calls them, the object's Write, the row read back by
+// the identifier.
 //
 // What it pins: GetRef(id) is the reference of the manager's type with that identifier and reads nothing;
-// a creator given a reference makes an ordinary NEW object whose Write inserts the row under that
-// reference; a creator given nothing mints an identity as before; and a reference that is taken, empty,
-// of another type, or no reference at all is refused by the creator, the object named.
+// a creator given an identifier - a Guid or its text - makes an ordinary NEW object whose Write inserts
+// the row under it; a creator given nothing or the nil identifier mints an identity as before; an
+// identifier a row is already written under is refused by the write, the table's key; and text that is
+// no GUID is refused by the creator.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -47,7 +49,7 @@ namespace {
 const ibString kKnownId = wxT("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
 const ibString kOtherId = wxT("3f2504e0-4f89-41d3-9a0c-0305e82c3302");
 
-struct CreateWithGivenRefFix : ::testing::Test {
+struct CreateWithGivenIdFix : ::testing::Test {
 	wxInitializer                          m_wxInit;
 	// RunDatabase sets this thread's code style to the application's; TearDown puts it back.
 	const short                            m_codeStyle = ibCompileCode::GetCodeStyle();
@@ -55,7 +57,6 @@ struct CreateWithGivenRefFix : ::testing::Test {
 
 	std::shared_ptr<ibMetaDataApplicationFile> cfg;
 	ibValueMetaObjectCatalog*  products = nullptr;
-	ibValueMetaObjectCatalog*  units    = nullptr;   // another type: its reference is no reference of Products
 	ibValueMetaObjectDocument* order    = nullptr;
 	ibValueMetaObjectRole*     role     = nullptr;
 	std::shared_ptr<ibSession> session;
@@ -78,15 +79,12 @@ struct CreateWithGivenRefFix : ::testing::Test {
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 		ASSERT_NE(root, nullptr);
 		products = dynamic_cast<ibValueMetaObjectCatalog*>(cfg->CreateMetaObject(g_metaCatalogCLSID, root, false));
-		units    = dynamic_cast<ibValueMetaObjectCatalog*>(cfg->CreateMetaObject(g_metaCatalogCLSID, root, false));
 		order    = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
 		role     = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
 		ASSERT_NE(products, nullptr);
-		ASSERT_NE(units, nullptr);
 		ASSERT_NE(order, nullptr);
 		ASSERT_NE(role, nullptr);
 		products->SetName(wxT("Products"));
-		units->SetName(wxT("Units"));
 		order->SetName(wxT("Order"));
 		role->SetName(wxT("Loader"));
 		// A role with administration grants everything and filters nothing.
@@ -95,7 +93,7 @@ struct CreateWithGivenRefFix : ::testing::Test {
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 
 		for (const ibValueMetaObjectRecordDataMutableRef* object :
-			std::vector<const ibValueMetaObjectRecordDataMutableRef*>{ products, units, order })
+			std::vector<const ibValueMetaObjectRecordDataMutableRef*>{ products, order })
 			db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + object->GetQueryable()->GetQueryTableName()
 				+ wxT(" (") + FieldList(object) + wxT(")"));
 
@@ -115,7 +113,8 @@ struct CreateWithGivenRefFix : ::testing::Test {
 			ibApplicationInstance::DestroyAppDataEnv();
 	}
 
-	// Every field a read of the object selects, declared by what it holds, as the platform's own DDL declares them.
+	// Every field a read of the object selects, declared by what it holds, as the platform's own DDL declares them,
+	// and the table's key over the fields of the object's own reference: one row per identifier.
 	static ibString FieldList(const ibValueMetaObjectRecordDataMutableRef* object) {
 		ibString list;
 		std::set<ibString> seen;
@@ -123,6 +122,12 @@ struct CreateWithGivenRefFix : ::testing::Test {
 			for (const ibString& field : ColumnFieldNames(*column))
 				if (seen.insert(field).second)
 					list << (list.IsEmpty() ? wxT("") : wxT(", ")) << field << SqliteTypeOf(field);
+		ibString key;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : object->GetQueryable()->GetPrimaryKeyColumns())
+			for (const ibString& field : ColumnFieldNames(*column))
+				key << (key.IsEmpty() ? wxT("") : wxT(", ")) << field;
+		if (!key.IsEmpty())
+			list << wxT(", PRIMARY KEY (") << key << wxT(")");
 		return list;
 	}
 	static ibString SqliteTypeOf(const ibString& field) {
@@ -200,8 +205,13 @@ struct CreateWithGivenRefFix : ::testing::Test {
 		return value;
 	}
 
+	// What code writes as `New Guid(id)` - the unique identifier GetRef and the creators take.
+	static ibValue GuidValue(const ibString& id) {
+		return ibValue(new ibValueGuid(ibGuid(id)));
+	}
+
 	ibValue RefOf(const ibValueMetaObjectRecordDataMutableRef* of, const ibString& id) const {
-		return Call(Manager(of), wxT("GetRef"), { ibValue(id) });
+		return Call(Manager(of), wxT("GetRef"), { GuidValue(id) });
 	}
 
 	// The rows the object's table holds under this identifier - read by the key, past any filter.
@@ -216,13 +226,14 @@ struct CreateWithGivenRefFix : ::testing::Test {
 		return count;
 	}
 
-	// What the refusal said, or nothing when the call went through.
+	// What the refusal said, or nothing when the call went through. The database's own reason travels up as the
+	// core's refusal, the engine's as its own: both are asked here.
 	template <typename Fn>
 	static std::string Refusal(Fn&& call) {
 		try {
 			call();
 		}
-		catch (const ibBackendException& err) {
+		catch (const ibCoreException& err) {
 			return err.GetErrorDescription().ToStdString();
 		}
 		return std::string();
@@ -231,7 +242,7 @@ struct CreateWithGivenRefFix : ::testing::Test {
 
 } // namespace
 
-TEST_F(CreateWithGivenRefFix, GetRef_Identifier_IsTheReferenceOfThisTypeWithIt)
+TEST_F(CreateWithGivenIdFix, GetRef_Identifier_IsTheReferenceOfThisTypeWithIt)
 {
 	ibSessionScope bound(session.get());
 
@@ -243,28 +254,27 @@ TEST_F(CreateWithGivenRefFix, GetRef_Identifier_IsTheReferenceOfThisTypeWithIt)
 	EXPECT_FALSE(reference->IsEmptyRef());
 	EXPECT_EQ(GuidOf(Call(ref, wxT("GetGuid"))), ibGuid(kKnownId));
 
-	// The identifier as a Guid value reads the same as its text.
-	const ibValue byGuid = Call(Manager(products), wxT("GetRef"), { ibValue(new ibValueGuid(ibGuid(kKnownId))) });
-	EXPECT_TRUE(byGuid == ref);
+	// The identifier's text reads the same as the Guid value.
+	const ibValue byText = Call(Manager(products), wxT("GetRef"), { ibValue(kKnownId) });
+	EXPECT_TRUE(byText == ref);
 
 	EXPECT_EQ(RowsUnder(products, kKnownId), 0) << "naming a reference writes nothing";
 }
 
-TEST_F(CreateWithGivenRefFix, GetRef_NilIdentifier_IsTheEmptyReference)
+TEST_F(CreateWithGivenIdFix, GetRef_NilIdentifier_IsTheEmptyReference)
 {
 	ibSessionScope bound(session.get());
 
-	const ibValue ref = Call(Manager(products), wxT("GetRef"), { ibValue(new ibValueGuid(ibGuid())) });
+	const ibValue ref = Call(Manager(products), wxT("GetRef"), { GuidValue(ibString()) });
 	EXPECT_TRUE(Call(ref, wxT("IsEmpty")).GetBoolean());
 	EXPECT_TRUE(ref == Call(Manager(products), wxT("EmptyRef")));
 }
 
-TEST_F(CreateWithGivenRefFix, CreateItem_ReferenceGiven_WritesTheRowUnderIt)
+TEST_F(CreateWithGivenIdFix, CreateItem_IdentifierGiven_WritesTheRowUnderIt)
 {
 	ibSessionScope bound(session.get());
 
-	const ibValue ref = RefOf(products, kKnownId);
-	ibValue item = Call(Manager(products), wxT("CreateItem"), { ref });
+	ibValue item = Call(Manager(products), wxT("CreateItem"), { GuidValue(kKnownId) });
 	ASSERT_FALSE(item.IsEmpty());
 	EXPECT_TRUE(Call(item, wxT("IsNew")).GetBoolean()) << "it is a new object until written";
 	EXPECT_TRUE(Call(Get(item, wxT("Ref")), wxT("IsEmpty")).GetBoolean()) << "a new object's Ref is empty, as ever";
@@ -275,8 +285,9 @@ TEST_F(CreateWithGivenRefFix, CreateItem_ReferenceGiven_WritesTheRowUnderIt)
 	std::string refused = Refusal([&] { Call(item, wxT("Write")); });
 	ASSERT_EQ(refused, std::string());
 
+	const ibValue ref = RefOf(products, kKnownId);
 	EXPECT_FALSE(Call(item, wxT("IsNew")).GetBoolean());
-	EXPECT_TRUE(Get(item, wxT("Ref")) == ref) << "written, the object's Ref is the reference it was given";
+	EXPECT_TRUE(Get(item, wxT("Ref")) == ref) << "written, the object's Ref is the reference with the identifier given";
 	EXPECT_EQ(RowsUnder(products, kKnownId), 1);
 
 	// ...and the reference now opens that object.
@@ -290,22 +301,23 @@ TEST_F(CreateWithGivenRefFix, CreateItem_ReferenceGiven_WritesTheRowUnderIt)
 	EXPECT_EQ(RowsUnder(products, kKnownId), 1);
 }
 
-TEST_F(CreateWithGivenRefFix, CreateFolder_ReferenceGiven_WritesAFolderUnderIt)
+TEST_F(CreateWithGivenIdFix, CreateFolder_IdentifierGiven_WritesAFolderUnderIt)
 {
 	ibSessionScope bound(session.get());
 
-	const ibValue ref = RefOf(products, kKnownId);
-	ibValue folder = Call(Manager(products), wxT("CreateFolder"), { ref });
+	ibValue folder = Call(Manager(products), wxT("CreateFolder"), { GuidValue(kKnownId) });
 	ASSERT_FALSE(folder.IsEmpty());
 	EXPECT_TRUE(Get(folder, wxT("IsFolder")).GetBoolean());
 	Set(folder, wxT("Code"), ibValue(ibString(wxT("F-1"))));
 	Set(folder, wxT("Description"), ibValue(ibString(wxT("Fasteners"))));
 	const std::string refused = Refusal([&] { Call(folder, wxT("Write")); });
 	ASSERT_EQ(refused, std::string());
+	const ibValue ref = RefOf(products, kKnownId);
 	EXPECT_TRUE(Get(folder, wxT("Ref")) == ref);
 
-	// An item written under ITS given reference names the folder by the folder's: no table of identities between.
-	ibValue item = Call(Manager(products), wxT("CreateItem"), { RefOf(products, kOtherId) });
+	// An item written under ITS identifier - given as text this time - names the folder by the folder's: no table of
+	// identities between.
+	ibValue item = Call(Manager(products), wxT("CreateItem"), { ibValue(kOtherId) });
 	Set(item, wxT("Code"), ibValue(ibString(wxT("P-1"))));
 	Set(item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
 	Set(item, wxT("Parent"), RefOf(products, kKnownId));
@@ -315,89 +327,74 @@ TEST_F(CreateWithGivenRefFix, CreateFolder_ReferenceGiven_WritesAFolderUnderIt)
 	EXPECT_TRUE(Get(opened, wxT("Parent")) == ref);
 }
 
-TEST_F(CreateWithGivenRefFix, CreateDocument_ReferenceGiven_WritesTheRowUnderIt)
+TEST_F(CreateWithGivenIdFix, CreateDocument_IdentifierGiven_WritesTheRowUnderIt)
 {
 	ibSessionScope bound(session.get());
 
-	const ibValue ref = RefOf(order, kKnownId);
-	ibValue document = Call(Manager(order), wxT("CreateDocument"), { ref });
+	ibValue document = Call(Manager(order), wxT("CreateDocument"), { GuidValue(kKnownId) });
 	ASSERT_FALSE(document.IsEmpty());
 	EXPECT_TRUE(Call(document, wxT("IsNew")).GetBoolean());
 	Set(document, wxT("Number"), ibValue(ibString(wxT("ORD-1"))));
 	Set(document, wxT("Date"), ibValue(ibDateTime(2025, 7, 1, 10, 0, 0)));
 	const std::string refused = Refusal([&] { Call(document, wxT("Write")); });
 	ASSERT_EQ(refused, std::string());
-	EXPECT_TRUE(Get(document, wxT("Ref")) == ref);
+	EXPECT_TRUE(Get(document, wxT("Ref")) == RefOf(order, kKnownId));
 	EXPECT_EQ(RowsUnder(order, kKnownId), 1);
 }
 
-TEST_F(CreateWithGivenRefFix, CreateItem_NothingGiven_MintsAnIdentityOfItsOwn)
+TEST_F(CreateWithGivenIdFix, CreateItem_NothingOrNilGiven_MintsAnIdentityOfItsOwn)
 {
 	ibSessionScope bound(session.get());
 
-	ibValue first = Call(Manager(products), wxT("CreateItem"));
-	ibValue second = Call(Manager(products), wxT("CreateItem"));
-	for (ibValue* item : { &first, &second }) {
-		ASSERT_FALSE(item->IsEmpty());
-		Set(*item, wxT("Code"), ibValue(ibString(item == &first ? wxT("P-1") : wxT("P-2"))));
-		Set(*item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
-		const std::string refused = Refusal([&] { Call(*item, wxT("Write")); });
+	std::vector<ibValue> items = {
+		Call(Manager(products), wxT("CreateItem")),
+		Call(Manager(products), wxT("CreateItem"), { GuidValue(ibString()) }),
+		Call(Manager(products), wxT("CreateItem"), { ibValue(ibString()) }),
+	};
+	std::set<ibString> minted;
+	for (std::size_t n = 0; n < items.size(); ++n) {
+		ASSERT_FALSE(items[n].IsEmpty());
+		Set(items[n], wxT("Code"), ibValue(ibString::Format(wxT("P-%d"), static_cast<int>(n + 1))));
+		Set(items[n], wxT("Description"), ibValue(ibString(wxT("Bolt"))));
+		const std::string refused = Refusal([&] { Call(items[n], wxT("Write")); });
 		ASSERT_EQ(refused, std::string());
+		const ibValue ref = Get(items[n], wxT("Ref"));
+		EXPECT_FALSE(Call(ref, wxT("IsEmpty")).GetBoolean());
+		minted.insert(GuidOf(Call(ref, wxT("GetGuid"))).str());
 	}
-	EXPECT_FALSE(Call(Get(first, wxT("Ref")), wxT("IsEmpty")).GetBoolean());
-	EXPECT_FALSE(Get(first, wxT("Ref")) == Get(second, wxT("Ref")));
+	EXPECT_EQ(minted.size(), items.size()) << "each one an identity of its own";
 }
 
-TEST_F(CreateWithGivenRefFix, CreateItem_ReferenceTaken_IsRefusedNamingTheObject)
+TEST_F(CreateWithGivenIdFix, Write_IdentifierTaken_IsRefusedByTheKey)
 {
 	ibSessionScope bound(session.get());
 
-	ibValue item = Call(Manager(products), wxT("CreateItem"), { RefOf(products, kKnownId) });
-	Set(item, wxT("Code"), ibValue(ibString(wxT("P-1"))));
-	Set(item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
-	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+	ibValue first = Call(Manager(products), wxT("CreateItem"), { GuidValue(kKnownId) });
+	Set(first, wxT("Code"), ibValue(ibString(wxT("P-1"))));
+	Set(first, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
+	ASSERT_EQ(Refusal([&] { Call(first, wxT("Write")); }), std::string());
 
+	// A creator makes the object - nothing is read for it; the write inserts, and the key holds one row per identifier.
 	for (const wxChar* creator : { wxT("CreateItem"), wxT("CreateFolder") }) {
-		const std::string refused = Refusal([&] { Call(Manager(products), creator, { RefOf(products, kKnownId) }); });
-		EXPECT_NE(refused.find("Products"), std::string::npos) << refused;
-		EXPECT_NE(refused.find("already exists"), std::string::npos) << refused;
-		EXPECT_NE(refused.find(kKnownId.ToStdString()), std::string::npos) << refused;
+		ibValue second = Call(Manager(products), creator, { GuidValue(kKnownId) });
+		ASSERT_FALSE(second.IsEmpty()) << creator;
+		Set(second, wxT("Code"), ibValue(ibString(wxT("P-2"))));
+		Set(second, wxT("Description"), ibValue(ibString(wxT("Nut"))));
+		const std::string refused = Refusal([&] { Call(second, wxT("Write")); });
+		EXPECT_NE(refused, std::string()) << creator << ": a second row under a taken identifier";
+		EXPECT_TRUE(Call(second, wxT("IsNew")).GetBoolean()) << creator << ": a refused write leaves the object new";
 	}
 	EXPECT_EQ(RowsUnder(products, kKnownId), 1);
+	ibValue opened = Call(RefOf(products, kKnownId), wxT("GetObject"));
+	EXPECT_EQ(Get(opened, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the row written first is as it was";
 }
 
-TEST_F(CreateWithGivenRefFix, CreateItem_ReferenceOfAnotherType_IsRefusedNamingTheObject)
+TEST_F(CreateWithGivenIdFix, CreateItem_TextThatIsNoGuid_IsRefused)
 {
 	ibSessionScope bound(session.get());
 
-	const std::string refused = Refusal([&] { Call(Manager(products), wxT("CreateItem"), { RefOf(units, kKnownId) }); });
-	EXPECT_NE(refused.find("Products"), std::string::npos) << refused;
-	EXPECT_NE(refused.find("of its own type"), std::string::npos) << refused;
-
-	const std::string document = Refusal([&] { Call(Manager(order), wxT("CreateDocument"), { RefOf(products, kKnownId) }); });
-	EXPECT_NE(document.find("Order"), std::string::npos) << document;
-	EXPECT_NE(document.find("of its own type"), std::string::npos) << document;
-}
-
-TEST_F(CreateWithGivenRefFix, CreateItem_NotAReference_IsRefusedNamingTheObject)
-{
-	ibSessionScope bound(session.get());
-
-	// An identifier is not a reference: GetRef is the road from one to the other.
-	for (const ibValue& given : { ibValue(kKnownId), ibValue(new ibValueGuid(ibGuid(kKnownId))), ibValue(42) }) {
+	for (const ibValue& given : { ibValue(ibString(wxT("P-1"))), ibValue(42) }) {
 		const std::string refused = Refusal([&] { Call(Manager(products), wxT("CreateItem"), { given }); });
-		EXPECT_NE(refused.find("Products"), std::string::npos) << refused;
-		EXPECT_NE(refused.find("of its own type"), std::string::npos) << refused;
+		EXPECT_NE(refused.find("is neither a reference nor a GUID"), std::string::npos) << refused;
 	}
-}
-
-TEST_F(CreateWithGivenRefFix, CreateItem_EmptyReference_IsRefusedNamingTheObject)
-{
-	ibSessionScope bound(session.get());
-
-	const std::string refused = Refusal([&] {
-		Call(Manager(products), wxT("CreateItem"), { Call(Manager(products), wxT("EmptyRef")) });
-	});
-	EXPECT_NE(refused.find("Products"), std::string::npos) << refused;
-	EXPECT_NE(refused.find("empty reference"), std::string::npos) << refused;
 }

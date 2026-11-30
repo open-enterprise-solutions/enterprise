@@ -46,8 +46,8 @@ void ibValueManagerDataObjectJob::FillManagerMethods(ibMemberTable& helper) cons
 {
 	// Order is load-bearing — a row's data is its place on this binder's level, and CallAsFunc switches on it
 	// (eCreateItem = 0 …).
-	helper.AppendFunc(ibT("CreateItem"), 1, ibT("CreateItem(ref? : reference)"));
-	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(ref? : reference)"));
+	helper.AppendFunc(ibT("CreateItem"), 1, ibT("CreateItem(id? : guid)"));
+	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(id? : guid)"));
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
@@ -71,10 +71,10 @@ bool ibValueManagerDataObjectJob::CallAsFunc(const long lMethodNum, ibValue& pva
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueManagerDataObjectJob::FillManagerMethods))
 	{
 	case eCreateItem:
-		pvarRetValue = m_metaObject->CreateNewObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? *paParams[0] : ibValue());
+		pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eCreateFolder:
-		pvarRetValue = m_metaObject->CreateNewObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? *paParams[0] : ibValue());
+		pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eSelect:
 		pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject);

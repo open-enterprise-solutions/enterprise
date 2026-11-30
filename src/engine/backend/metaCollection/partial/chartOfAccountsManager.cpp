@@ -11,7 +11,7 @@
 const ibValueMetaObjectSharedModule* ibValueManagerDataObjectChartOfAccounts::GetManagerModule() const { return m_metaObject->GetManagerModule(); }
 
 #include "reference/reference.h"
-#include "backend/system/value/valueGuid.h"   // GuidOf - GetRef reads its identifier
+#include "backend/system/value/valueGuid.h"   // GuidOf - the identifier GetRef and the creators read
 
 ibValueReferenceDataObject* ibValueManagerDataObjectChartOfAccounts::EmptyRef() const
 {
@@ -34,8 +34,8 @@ enum Func {
 
 void ibValueManagerDataObjectChartOfAccounts::FillManagerMethods(ibMemberTable& helper) const
 {
-	helper.AppendFunc(ibT("CreateAccount"), 1, ibT("CreateAccount(ref? : reference)"));
-	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(ref? : reference)"));
+	helper.AppendFunc(ibT("CreateAccount"), 1, ibT("CreateAccount(id? : guid)"));
+	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(id? : guid)"));
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
@@ -53,8 +53,8 @@ bool ibValueManagerDataObjectChartOfAccounts::CallAsFunc(const long lMethodNum, 
 {
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueManagerDataObjectChartOfAccounts::FillManagerMethods))
 	{
-	case eCreateAccount: pvarRetValue = m_metaObject->CreateNewObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? *paParams[0] : ibValue()); return true;
-	case eCreateFolder: pvarRetValue = m_metaObject->CreateNewObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? *paParams[0] : ibValue()); return true;
+	case eCreateAccount: pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true); return true;
+	case eCreateFolder: pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true); return true;
 	case eSelect: pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject); return true;
 	case eFindByCode: pvarRetValue = FindByCode(*paParams[0]); return true;
 	case eFindByDescription: pvarRetValue = FindByDescription(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue()); return true;

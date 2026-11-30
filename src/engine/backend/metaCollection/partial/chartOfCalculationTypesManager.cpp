@@ -12,7 +12,7 @@
 const ibValueMetaObjectSharedModule* ibValueManagerDataObjectChartOfCalculationTypes::GetManagerModule() const { return m_metaObject->GetManagerModule(); }
 
 #include "reference/reference.h"
-#include "backend/system/value/valueGuid.h"   // GuidOf - GetRef reads its identifier
+#include "backend/system/value/valueGuid.h"   // GuidOf - the identifier GetRef and the creators read
 
 ibValueReferenceDataObject* ibValueManagerDataObjectChartOfCalculationTypes::EmptyRef() const
 {
@@ -35,8 +35,8 @@ enum Func {
 
 void ibValueManagerDataObjectChartOfCalculationTypes::FillManagerMethods(ibMemberTable& helper) const
 {
-	helper.AppendFunc(ibT("CreateCalculationType"), 1, ibT("CreateCalculationType(ref? : reference)"));
-	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(ref? : reference)"));
+	helper.AppendFunc(ibT("CreateCalculationType"), 1, ibT("CreateCalculationType(id? : guid)"));
+	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(id? : guid)"));
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
@@ -55,10 +55,10 @@ bool ibValueManagerDataObjectChartOfCalculationTypes::CallAsFunc(const long lMet
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueManagerDataObjectChartOfCalculationTypes::FillManagerMethods))
 	{
 	case eCreateCalculationType:
-		pvarRetValue = m_metaObject->CreateNewObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? *paParams[0] : ibValue());
+		pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eCreateFolder:
-		pvarRetValue = m_metaObject->CreateNewObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? *paParams[0] : ibValue());
+		pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eSelect:
 		pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject);

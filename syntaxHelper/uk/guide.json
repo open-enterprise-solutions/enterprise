@@ -195,19 +195,19 @@
       "reviewed": true
     },
     {
-      "id": "guide.givenReference",
-      "name_local": "Завантаження даних зі своєю ідентичністю — новий об'єкт під заданим посиланням (GetRef, CreateItem(ref))",
-      "name_en": "Loading data that already has an identity — a new object under a given reference (GetRef, CreateItem(ref))",
+      "id": "guide.givenId",
+      "name_local": "Завантаження даних зі своєю ідентичністю — новий об'єкт під заданим ідентифікатором (CreateItem(id), GetRef)",
+      "name_en": "Loading data that already has an identity — a new object under a given identifier (CreateItem(id), GetRef)",
       "kind": "keyword",
       "category_keys": [
         "common_lang"
       ],
-      "signature": "<Менеджер>.GetRef(<id>)    <Менеджер>.CreateItem(<ref>)",
-      "description": "ДАНІ, ЩО НАДХОДЯТЬ ЗІ СВОЇМИ ІДЕНТИФІКАТОРАМИ - завантаження з іншої системи, обмін між двома базами одного застосунку, завантаження, яке запускають повторно, - зберігають їх. Інакше кожен рядок отримує тут нове посилання, і код завантаження змушений вести таблицю «ідентифікатор там -> посилання тут» для кожного типу й перекладати через неї кожен посилальний реквізит.\n\nДВА КРОКИ:\n- `<Менеджер>.GetRef(id)` - посилання цього типу із заданим ідентифікатором (Guid або його текст). З бази нічого не читається: об'єкта за ним може ще не бути. Нульовий ідентифікатор дає порожнє посилання. Посилання повертає свій ідентифікатор через `GetGuid()`.\n- творець, якому передали це посилання, - `CreateItem(ref)`, `CreateFolder(ref)`, `CreateDocument(ref)`, `CreateAccount(ref)`, `CreateCalculationType(ref)` - робить звичайний новий об'єкт (`IsNew()` - Істина, його `Ref` порожній до запису, заповнення та обробники запису працюють як завжди), який `Write()` зберігає під заданим посиланням. Після запису `Ref` дорівнює цьому посиланню.\n\nПосилальний реквізит заповнюється так само, без таблиці відповідності: `item.Parent = Catalogs.Goods.GetRef(parentId)`.\n\nВІДМОВА творця, з іменем об'єкта:\n- значення, яке не є посиланням типу цього менеджера, - посилання іншого довідника, ідентифікатор (потрібен `GetRef`), будь-що інше;\n- порожнє посилання;\n- посилання, під яким об'єкт уже існує. Щоб змінити його, відкрийте його: `ref.GetObject()`.\n\nБез аргументу творець працює як раніше, і новий об'єкт отримує власну ідентичність.",
-      "syntax_block": "var <посилання> = Catalogs.<Ім'я>.GetRef(<id>);\nvar <елемент> = Catalogs.<Ім'я>.CreateItem(<посилання>);\n<елемент>.Write();",
+      "signature": "<Менеджер>.CreateItem(<Guid>)    <Менеджер>.GetRef(<Guid>)",
+      "description": "ДАНІ, ЩО НАДХОДЯТЬ ЗІ СВОЇМИ ІДЕНТИФІКАТОРАМИ - завантаження з іншої системи, обмін між двома базами одного застосунку, завантаження, яке запускають повторно, - зберігають їх. Інакше кожен рядок отримує тут нову ідентичність, і код завантаження змушений вести таблицю «ідентифікатор там -> посилання тут» для кожного типу й перекладати через неї кожен посилальний реквізит.\n\nТворець, якому передали унікальний ідентифікатор (значення Guid або його текст), -`CreateItem(id)`, `CreateFolder(id)`, `CreateDocument(id)`, `CreateAccount(id)`, `CreateCalculationType(id)` - робить звичайний новий об'єкт (`IsNew()` - Істина, його `Ref` порожній до запису, заповнення та обробники запису працюють як завжди), який `Write()` вставляє під цим ідентифікатором. Після запису `Ref` - посилання з ним.\n\n`<Менеджер>.GetRef(id)` - посилання цього типу із заданим унікальним ідентифікатором, значенням Guid, як у творця. З бази нічого не читається: об'єкта за ним може ще не бути, - тому посилальний реквізит заповнюється так само, без таблиці відповідності: `item.Parent = Catalogs.Goods.GetRef(parentId)`. Нульовий ідентифікатор дає порожнє посилання; посилання повертає свій ідентифікатор через `GetGuid()`.\n\nВІДМОВА:\n- текст, що не є GUID, - відмовляє творець, ще до створення об'єкта;\n- ідентифікатор, під яким об'єкт цього типу вже записано, - відмовляє `Write()`: ключ таблиці тримає один рядок на ідентифікатор. Щоб змінити той об'єкт, відкрийте його: `GetRef(id).GetObject()`.\n\nБез аргументу або з нульовим ідентифікатором творець працює як раніше, і новий об'єкт отримує власну ідентичність.",
+      "syntax_block": "var <елемент> = Catalogs.<Ім'я>.CreateItem(<Guid>);\n<елемент>.Write();",
       "parameters": "",
       "return_descr": "",
-      "example": "// рядок завантаження: його ідентифікатор, ідентифікатор його групи, його найменування\nvar ref = Catalogs.Goods.GetRef(row.Id);\nvar item = Catalogs.Goods.CreateItem(ref);\nitem.Description = row.Name;\nitem.Parent = Catalogs.Goods.GetRef(row.FolderId);\nitem.Write();\n// item.Ref == ref\n\n// документ - так само\nvar doc = Documents.Order.CreateDocument(Documents.Order.GetRef(row.Id));",
+      "example": "// рядок завантаження: його ідентифікатор, ідентифікатор його групи, його найменування\nvar item = Catalogs.Goods.CreateItem(row.Id);\nitem.Description = row.Name;\nitem.Parent = Catalogs.Goods.GetRef(row.FolderId);\nitem.Write();\n// item.Ref == Catalogs.Goods.GetRef(row.Id)\n\n// документ під ідентифікатором, створеним тут: його посилання відоме до запису\nvar id = New Guid();\nvar doc = Documents.Order.CreateDocument(id);\nvar ref = Documents.Order.GetRef(id);",
       "availability": "Client, Server",
       "see_also": [
         "guide.ownedCatalogs"
