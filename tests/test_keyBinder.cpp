@@ -91,7 +91,8 @@ std::vector<ibKeyBinder::Key> TestFormKeysWhenItsTabIsBack(const Profile& profil
 	binder.AddCommand(CommandOf(kSave, wxT("Ctrl+S")));
 	binder.AddCommand(CommandOf(kTestForm, wxT("Ctrl+R")));
 	binder.Load(profile.Shortcuts());
-	return binder.GetCommandForId(kTestForm)->keys;
+	const ibKeyBinder& loaded = binder;   // asked as the welcome window asks: the lookup outside the binder is the const one
+	return loaded.GetCommandForId(kTestForm)->keys;
 }
 
 } // namespace
