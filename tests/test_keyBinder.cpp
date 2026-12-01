@@ -184,7 +184,7 @@ TEST(KeyBinder, GetEventAsKeyBinding_IsWrittenAsTheMenuWritesIt)
 	EXPECT_EQ(TakenFrom(PressOf('R', true, true)), wxT("Ctrl+Shift+R"));
 	EXPECT_EQ(TakenFrom(PressOf(WXK_F5)), wxT("F5"));
 	EXPECT_EQ(TakenFrom(PressOf(WXK_DELETE)), wxT("Delete"));
-	EXPECT_EQ(TakenFrom(PressOf(WXK_BACK, false, false, true)), wxT("Alt+Back"));
+	EXPECT_EQ(TakenFrom(PressOf(WXK_BACK, false, false, true)), wxT("Alt+Backspace"));   // wx reads "Back", writes this
 }
 
 // A modifier on its own is half a key: nothing is taken until the rest comes.
