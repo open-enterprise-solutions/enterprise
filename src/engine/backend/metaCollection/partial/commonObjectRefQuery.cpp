@@ -315,7 +315,7 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
 
 bool ibValueRecordDataObjectRef::CheckFilling(ibString* unfilled) const
 {
-	//check fill attributes; a tabular section is probed with find(), so the probe inserts no empty value
+	//check fill attributes
 	bool fillCheck = true;
 	ibASSERT(m_metaObject);
 	const auto name = [unfilled](const ibString& synonym) {
@@ -340,9 +340,8 @@ bool ibValueRecordDataObjectRef::CheckFilling(ibString* unfilled) const
 
 	// …and the lines of the tabular sections, each of which tells its own empty fields by line.
 	for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
-		const auto it = m_listObjectValue.find(object->GetMetaID());
 		ibValueTabularSectionDataObjectBase* tabularSection = nullptr;
-		if (it == m_listObjectValue.end() || !it->second.ConvertToValue(tabularSection) || tabularSection == nullptr)
+		if (!GetObjectValue(object->GetMetaID()).ConvertToValue(tabularSection) || tabularSection == nullptr)
 			continue;
 		if (!tabularSection->CheckFilling()) {
 			name(object->GetSynonym());
