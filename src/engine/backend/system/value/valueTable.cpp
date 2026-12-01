@@ -13,6 +13,23 @@
 // queryable itself now lives in model.cpp, generalised onto ibValueModelStorage).
 #include "backend/composition/dataComposer.h"   // ibDataDBComposer — m_composer.FromSource(...)
 
+// A VALUE TABLE'S FILTER, SORT AND GROUPING — the parts' bodies (valueComposerSettings.h) under the table's names, which
+// is all they add: a script and the designer read whose setting a table shows.
+class ibValueModelTableFilter : public ibValueModelFilter {
+public:
+	explicit ibValueModelTableFilter(ibValueModel* owner) : ibValueModelFilter(owner) {}
+};
+
+class ibValueModelTableSort : public ibValueModelSort {
+public:
+	explicit ibValueModelTableSort(ibValueModel* owner) : ibValueModelSort(owner) {}
+};
+
+class ibValueModelTableGrouping : public ibValueModelGrouping {
+public:
+	explicit ibValueModelTableGrouping(ibValueModel* owner) : ibValueModelGrouping(owner) {}
+};
+
 //////////////////////////////////////////////////////////////////////
 
 
@@ -47,7 +64,7 @@ ibDataViewItem ibValueModelTable::FindRowValue(const ibValue& varValue, const ib
 }
 
 ibValueModelTable::ibValueModelTable() : ibValueModelStorage(),
-m_tableColumnCollection(new ibValueModelTableColumnCollection(this))
+m_tableColumnCollection(new ibValueModelTableColumnCollection(this)), m_settingsTables(this)
 {
 	m_members.Bind(this, &ibValueModelTable::FillMembers);
 	// (The RAM composer is auto-bound to this model's value-storage in ibValueModelStorage's ctor — no manual bind.)
@@ -307,7 +324,15 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer
 		// impossible for the next reader to think it is the `enabled` flag.
 		m_sourceExplorer.AppendColumn(descriptor, static_cast<ibMetaID>(col->GetColumnID()));
 	}
+	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-12-01: "the same as the list") — a form takes
+	// one out from under the table as a table box (GetValueBySourceHop hands it over).
+	m_settingsTables.FillSourceExplorer(m_sourceExplorer);
 	return &m_sourceExplorer;
+}
+
+bool ibValueModelTable::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+{
+	return m_settingsTables.GetValueBySourceHop(hop, out) || ibTabularDataObject::GetValueBySourceHop(hop, out);
 }
 
 // The value-table exposes no editable ibProperty of its own (its config IS its columns, edited through the
@@ -728,7 +753,7 @@ void ibValueModelTable::GroupBy(const ibString& groupColumns, const ibString& su
 		for (size_t i = 0; i < sums.size(); ++i)
 			node->SetValue(sums[i], ibValue(group.m_sums[i]));
 	}
-	NotifyReset();   // the new rows' cells were written past the model - see FillValues
+	RefetchAll();   // another set of rows, and of columns — the new rows' cells were written past the model (FillValues)
 }
 
 void ibValueModelTable::EditRow(const ibDataViewItem& row)
@@ -811,3 +836,7 @@ VALUE_TYPE_REGISTER(ibValueModelTable, "ValueTable", g_valueTableCLSID);
 SYSTEM_TYPE_REGISTER(ibValueModelTable::ibValueModelTableColumnCollection, "ValueTableColumns", system_to_clsid("VL_TCLM"));
 SYSTEM_TYPE_REGISTER(ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo, "ValueTableColumn", system_to_clsid("VL_TCLI"));
 SYSTEM_TYPE_REGISTER(ibValueModelTable::ibValueModelTableReturnLine, "ValueTableRow", system_to_clsid("VL_TROW"));
+// The parts of its setting, as tables a form shows.
+SYSTEM_TYPE_REGISTER(ibValueModelTableFilter,   "ValueTableFilter",   system_to_clsid("VL_VTFL"));
+SYSTEM_TYPE_REGISTER(ibValueModelTableSort,     "ValueTableSort",     system_to_clsid("VL_VTSR"));
+SYSTEM_TYPE_REGISTER(ibValueModelTableGrouping, "ValueTableGrouping", system_to_clsid("VL_VTGR"));

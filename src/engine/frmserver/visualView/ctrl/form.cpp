@@ -24,9 +24,9 @@ ibValueForm::ibValueForm(const ibFormRequest& request, const ibValueMetaObjectFo
 {
 	// Frame surface (properties + Events) comes from ibValueFrame::FillFrameProperties / FillFrameEvents,
 	// bound by the base ctor, then the module's names (ibValueModuleDataObject). The form ADDS
-	// its own members after them (FillFormMembers), its controls and its attributes.
+	// its own members after them (FillFormMembers) and its attributes. Its controls are not among them: a control is
+	// reached through Controls alone (Max, 2026-12-01).
 	m_members.Bind(this, &ibValueForm::FillFormMembers);
-	m_members.Bind(this, &ibValueForm::FillFormControls);
 	m_members.Bind(this, &ibValueForm::FillFormAttributes);
 
 	// This control carries a command bar — the frame owns its STORE and points it
@@ -335,18 +335,10 @@ void ibValueForm::FillFormMembers(ibMemberTable& helper) const
 	// from ibValueModuleDataObject, bound first — NOT here.
 }
 
-// A button, a caption, or an HTML box holds no value and is still what a
-// module names. The compiler already accepts ThisForm.<name>; leaving the
-// control off this list is the runtime "field not found". An empty name
-// is not a member.
-void ibValueForm::FillFormControls(ibMemberTable& helper) const
-{
-	for (auto control : GetControlList()) {
-		if (control->GetControlName().IsEmpty())
-			continue;
-		helper.AppendProp(control->GetControlName(), control->GetControlID());
-	}
-}
+// ⭐ WHAT IS REALLY ON THE FORM IS ITS MEMBER — its attributes and its own properties; everything else is reached through
+// its own namespace: a control through Controls, a command through Commands (Max, 2026-12-01).
+// (⛔ `FillFormControls` STOOD HERE — every control a member of the form, so in its module a control was a bare name
+//  beside the attributes, `ListUse.` offering what `Controls.ListUse.` offers.)
 
 // Form source attributes — ThisForm.<attrName>. Data = the attribute's STABLE id (not the
 // store index): the index shifts on delete, which would make ThisForm.<attr> resolve to a
@@ -357,25 +349,13 @@ void ibValueForm::FillFormAttributes(ibMemberTable& helper) const
 		helper.AppendProp(av->GetName(), av->GetId());
 }
 
-// The frame's rows (its properties, Events) are the frame's; a control's and an attribute's are the form's, found by
-// their filler, and so are its own properties; every other row is its module's — a Public variable or a binding
-// (Controls / DataSource).
+// The frame's rows (its properties, Events) are the frame's; an attribute's is the form's, found by its filler, and so
+// are its own properties; every other row is its module's — a Public variable or a binding (Controls / DataSource).
 bool ibValueForm::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
 	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties) != ibNOT_FOUND ||
 		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND)
 		return ibValueFrame::SetPropVal(lPropNum, varPropVal);
-
-	if (const long data = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormControls); data != ibNOT_FOUND) {
-		const unsigned int id = data;
-		const std::vector<ibValueControl*> list = GetControlList();
-		auto it = std::find_if(list.begin(), list.end(),
-			[id](const ibValueFrame* control) {
-				return id == control->GetControlID();
-			}
-		);
-		return it != list.end() && (*it)->SetControlValue(varPropVal);
-	}
 
 	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
 		// INTO THE VALUE THE ATTRIBUTE HOLDS — the cell the module's bare <name> writes through its bind.
@@ -410,24 +390,6 @@ bool ibValueForm::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties) != ibNOT_FOUND ||
 		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND)
 		return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
-
-	if (const long data = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormControls); data != ibNOT_FOUND) {
-		const unsigned int id = data;
-		const std::vector<ibValueControl*> list = GetControlList();
-		auto it = std::find_if(list.begin(), list.end(),
-			[id](const ibValueFrame* control) {
-				return id == control->GetControlID();
-			}
-		);
-		if (it == list.end())
-			return false;
-		// The value, when the control has one. Otherwise the control
-		// itself: ThisForm.HelpPane.SetPage reaches the HTML box.
-		if ((*it)->HasValueInControl())
-			return (*it)->GetControlValue(pvarPropVal);
-		pvarPropVal = *it;
-		return !pvarPropVal.IsEmpty();
-	}
 
 	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
 		ibFormAttributeValue* const attr = FindAttributeById(id);

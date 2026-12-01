@@ -108,6 +108,10 @@ void ibValueForm::BuildForm(const ibFormID& formType)
 			const ibSourceExplorer& nextSourceExplorer = *nextPtr;
 
 			if (isTableSource) {
+				// A table among a list's fields is a part of its setting (its filter, sort, grouping) — placed by hand,
+				// from the attribute's "+", not a column.
+				if (nextSourceExplorer.IsTableSection())
+					continue;
 				// The source says which of its columns are ONE FAMILY (the register's dimension
 				// slots), and such a column hangs on that family's GROUP rather than on the
 				// table — which stacks them, instead of laying twelve of them out sideways.

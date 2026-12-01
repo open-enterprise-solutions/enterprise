@@ -300,8 +300,23 @@ bool ibAttributeTree::SelectAttribute(long long attributeId, long long columnId)
 
 void ibAttributeTree::AppendRows(const wxTreeItemId& parent, const ibProtocolNode& rows)
 {
-	const int image = m_tcAttributes->GetImageList() != nullptr && m_tcAttributes->GetImageList()->GetImageCount() > 0 ? 0 : -1;
+	wxImageList* const images = m_tcAttributes->GetImageList();
+	const int fallback = images != nullptr && images->GetImageCount() > 0 ? 0 : -1;
 	for (const ibProtocolNode& row : rows.Children()) {
+		// …each with the attribute's picture, a table with its own (the row's Picture), as the choice of a source draws them.
+		int image = fallback;
+		const wxString picture = row.GetString(ibProtocol::ibView::ibFormDesigner::Picture);
+		if (!picture.IsEmpty() && images != nullptr) {
+			const auto found = m_pictureIndex.find(picture);
+			if (found != m_pictureIndex.end()) {
+				image = found->second;
+			}
+			else {
+				const wxBitmap bitmap = ibProtocolPicture(picture);
+				image = m_pictureIndex[picture] = bitmap.IsOk() ? images->Add(bitmap) : fallback;
+			}
+		}
+
 		const std::vector<ibSourceHop> path = PathOf(row);
 		std::vector<ibMetaID> refTypes;
 		for (const ibProtocolNode& target : row.GetList(ibProtocol::ibView::ibFormDesigner::Targets))

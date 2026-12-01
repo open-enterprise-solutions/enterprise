@@ -2705,7 +2705,7 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 	// fans Write/Delete across all of them.
 	//
 	// OWNED by its recorder (valueInfo.h, #645): holding RegisterRecords holds the document, which keeps the
-	// holder through an ibOwnedHold that does not count the document.
+	// holder through an ibValueHoldPtr that does not count the document.
 	class BACKEND_API ibRecorderRegister : public ibValueHoldingOwner<ibValueDynamicMembers> {
 	public:
 		// …made for a recorder written for the first time (`newRecorder`), its sets know nothing is stored under it
@@ -2834,9 +2834,9 @@ protected:
 	// Register holder owned by the recorder. Created in ctor, lives
 	// for the lifetime of the recorder value. An owner's hold: a plain ibValuePtr would count the recorder
 	// on itself, and it would never end.
-	ibOwnedHold<ibRecorderRegister> m_registerRecords;
+	ibValueHoldPtr<ibRecorderRegister> m_registerRecords;
 	// …and the same holder over the other list: the sets of registrations.
-	ibOwnedHold<ibRecorderRegister> m_sequenceRecords;
+	ibValueHoldPtr<ibRecorderRegister> m_sequenceRecords;
 };
 
 #pragma endregion

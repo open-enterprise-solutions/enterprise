@@ -309,21 +309,43 @@ void ibValueModelTableBox::UpdateState(const ibProtocolNode& state, const ibProt
 
 	// The level the server left — the top, said once (a list's setting replaced: its groups were the old arrangement's).
 	// Every crumb goes up at once, and the level is read from the top — from the page above, when it is that read.
-	if ((whole || changed->Has(ibProtocol::ibForm::ibTable::Parent)) && state.Has(ibProtocol::ibForm::ibTable::Parent))
+	//
+	// ⚠ A WORD SAID IS IN THE FRAME THAT SAYS IT, not in what the frame changed: the State is read anew for every frame
+	// (ibVisualHost::RefreshControl), so the word is there only when said — and said in two frames running it is no change,
+	// the patch carries none. A grouping line deleted twice, the client entered the group of its row in between: the
+	// second «leave it» was the first one's twin, the client stayed in a folder the server had forgotten, and every read
+	// under it was refused (Max, 2026-12-01: "The folder is no longer in the list."). The row named below the same.
+	if (state.Has(ibProtocol::ibForm::ibTable::Parent))
 		m_dataView->SetTopParent(ibDataViewItem());
 
 	// The rows read anew when the server has — the first time, the data view reads them by itself (or from Rows above).
+	bool readAnew = false;
 	if (whole || changed->Has(ibProtocol::ibForm::ibTable::Version)) {
 		const long long version = state.GetInt(ibProtocol::ibForm::ibTable::Version);
-		if (m_version != -1 && version != m_version)
+		readAnew = m_version != -1 && version != m_version;
+		if (readAnew)
 			m_dataView->SchedulePagedRefresh();
 		m_version = version;
 	}
 
 	// The row the server moved the cursor to — it says none back that the client told it.
-	if (whole || changed->Has(ibProtocol::ibForm::ibTable::CurrentRow)) {
+	//
+	// ⭐ ONE NAMED WITH THE ROWS READ ANEW IS THE ONE THAT READ STANDS ON — never the row shown, which is the old rows'
+	// (another arrangement put it in another folder): it is stamped for the read (SetPagedRestoreSelection), which asks
+	// the folders it lies in and opens or enters them, whatever the view. One road for every row the server names with
+	// a new set — selected in the old rows, a row it named that the client had already was left behind as the read
+	// went to the top (Max, 2026-12-01: "converge them").
+	if (state.Has(ibProtocol::ibForm::ibTable::CurrentRow)) {
 		const long long currentRow = state.GetInt(ibProtocol::ibForm::ibTable::CurrentRow);
-		if (currentRow != 0)
+		if (currentRow != 0 && readAnew) {
+			m_currentRow = currentRow;
+			m_selectPending = false;
+			ibJournalInfo(wxT("table"), wxT("current row %lld, the read anew stands on it"), currentRow);
+			ibViewTableRow* const stub = new ibViewTableRow(currentRow, ibDataViewItem());
+			m_dataView->SetPagedRestoreSelection(ibDataViewItem(stub));
+			stub->DecRef();   // the item holds it
+		}
+		else if (currentRow != 0)
 			SelectRow(currentRow);
 	}
 	// …and the column — the cell Find found; it too is said only when the server moved it.
@@ -371,6 +393,7 @@ void ibValueModelTableBox::SelectRow(long long handle)
 	// NOT WHILE A READ IS OUT: a selection then sends the data view to read again (its restore channel drops the read
 	// out and arms a new one) — and that read's answer names the current row again, for ever. It waits for the read to
 	// land (OnIdle).
+	const bool waited = m_selectPending;
 	m_selectPending = m_dataView->IsFetchInFlight();
 	ibJournalInfo(wxT("table"), wxT("current row %lld%s, the cursor on %lld"), handle,
 		m_selectPending ? wxT(" once the read lands") : wxT(""), ibViewTableModel::HandleOf(m_dataView->GetSelection()));
@@ -392,6 +415,12 @@ void ibValueModelTableBox::SelectRow(long long handle)
 		ibViewTableRow* const stub = new ibViewTableRow(handle, ibDataViewItem());
 		m_dataView->SetPagedRestoreSelection(ibDataViewItem(stub));
 		stub->DecRef();   // the item holds it
+		// ⚠ …AND ONE THAT WAITED FOR A READ IS READ FOR ITSELF: that read was asked around the cursor the client had, not
+		// around this row, and no other is coming to stand on it. Left to the next one, a list regrouped from a table of
+		// its setting stood on a row in a closed group (Max, 2026-12-01: "change the grouping from outside and the
+		// current row is lost").
+		if (waited)
+			m_dataView->SchedulePagedRefresh();
 	}
 	m_selecting = false;
 }

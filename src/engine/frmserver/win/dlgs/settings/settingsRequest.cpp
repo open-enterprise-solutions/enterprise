@@ -7,10 +7,14 @@
 #include "backend/metaData.h"              // the cell's value made, its type's quick choice
 #include "backend/metadataSerialization.h" // …and read
 #include "core/serialize/dataBuilder.h"
+#include "core/diagnostics/journal.h"     // ibJournalWarning — a field chosen that would not read
 #include "backend/session/session.h"
 #include "backend/srcDataObject.h"                                    // ibSourceDataObject::ibSourceExplorer — a target's fields
 #include "backend/metaCollection/partial/reference/reference.h"     // ibValueReferenceDataObject — reference-as-source
 #include "backend/query/columnLayout.h"                              // ibIsComparableType — a whole-value blob has nothing to compare
+#include "backend/tabularModel.h"                                    // ibValueModel — its columns, the flat field source
+#include "backend/system/value/valueDynamicList.h"                   // ibValueDynamicList — its fields are its source explorer
+#include "backend/system/value/composition/valueComposerSettings.h"  // ibValueModelSettings — the model a field cell names fields of
 
 #include "frmserver/client/clientFrame.h"          // ibClientFrame::ReplacePendingRequest — a value chosen, told to the window
 #include "frmserver/visualView/ctrl/frame.h"       // ibControlFrame — the cell a value is chosen for
@@ -155,6 +159,19 @@ void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::
 	ibWriteSettingsReferences(references, types, metaData);
 }
 
+// AN ACT EXPAND ANSWERED — the fields of the targets it names, put into the question asked again.
+void WriteExpanded(const ibDataNode& act, ibDataNode& request, const ibMetaData* metaData)
+{
+	std::vector<ibMetaID> targets;
+	if (const auto listed = act.FindField(ibProtocol::ibRequest::ibListSettings::Targets)) {
+		if (listed->Kind() == ibDataKind::Array)
+			for (const ibDataValue& id : listed->AsArray())
+				targets.push_back(static_cast<ibMetaID>(id.AsInt()));
+	}
+	WriteTargetFields(request.Child(ibProtocol::ibRequest::ibListSettings::Expanded),
+		request.Child(ibProtocol::ibRequest::ibListSettings::References), targets, metaData);
+}
+
 // THE WINDOW'S QUESTION — what the door tells it, the setting it edits, and `error` — why the one it gave back was refused.
 ibDataNode SettingsRequest(const ibDataNode& question, const ibSettingsDescription& shown, const ibString& error)
 {
@@ -166,6 +183,36 @@ ibDataNode SettingsRequest(const ibDataNode& question, const ibSettingsDescripti
 }
 
 } // namespace
+
+void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const ibValueModel* model, const ibMetaData* metaData)
+{
+	std::vector<ibTypeDescription> types;
+	if (const ibValueDynamicList* list = dynamic_cast<const ibValueDynamicList*>(model)) {
+		if (const ibSourceDataObject::ibSourceExplorer* explorer = list->GetSourceExplorer()) {
+			for (unsigned int i = 0; i < explorer->GetHelperCount(); ++i) {
+				const ibSourceDataObject::ibSourceExplorer* node = explorer->GetHelper(i);
+				if (node == nullptr || node->IsTableSection())
+					continue;
+				ibWriteSettingsField(fields, node->GetSourceName(), node->GetSourceSynonym(),
+					static_cast<ibMetaID>(node->GetSourceId()), node->GetTypeValueDesc(),
+					node->GetColumn() == nullptr || node->GetColumn()->IsAvailable(), node->GetSourcePicture(), metaData);
+				types.push_back(node->GetTypeValueDesc());
+			}
+		}
+	}
+	else if (ibValueModel::ibValueModelColumnCollection* columns = model != nullptr ? model->GetColumnCollection() : nullptr) {
+		for (unsigned int i = 0; i < columns->GetColumnCount(); ++i) {
+			const auto* col = columns->GetColumnInfo(i);
+			if (col == nullptr)
+				continue;
+			// …named by how it reads (its caption), as the reader's window speaks; the path stays its name.
+			ibWriteSettingsField(fields, col->GetColumnName(), col->GetColumnCaption(), static_cast<ibMetaID>(col->GetColumnID()),
+				col->GetColumnTypeValue(), col->IsColumnAvailable(), ibPictureDescription(), metaData);
+			types.push_back(col->GetColumnTypeValue());
+		}
+	}
+	ibWriteSettingsReferences(references, types, metaData);
+}
 
 void ibWriteSettingsTargetFields(ibDataNode& expanded, ibDataNode& references, const std::vector<ibMetaID>& targets,
 	const ibMetaData* metaData)
@@ -266,16 +313,8 @@ bool ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited
 		if (response.Has(ibProtocol::ibRequest::ibListSettings::Act)) {
 			const ibProtocol::ibRequest::ibListSettings::ibAct act = static_cast<ibProtocol::ibRequest::ibListSettings::ibAct>(response.GetValue<std::int32_t>(ibProtocol::ibRequest::ibListSettings::Act));
 			request = SettingsRequest(question, shown, error);
-			if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Expand) {
-				std::vector<ibMetaID> targets;
-				if (const auto listed = response.FindField(ibProtocol::ibRequest::ibListSettings::Targets)) {
-					if (listed->Kind() == ibDataKind::Array)
-						for (const ibDataValue& id : listed->AsArray())
-							targets.push_back(static_cast<ibMetaID>(id.AsInt()));
-				}
-				WriteTargetFields(request.Child(ibProtocol::ibRequest::ibListSettings::Expanded), request.Child(ibProtocol::ibRequest::ibListSettings::References),
-					targets, metaData);
-			}
+			if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Expand)
+				WriteExpanded(response, request, metaData);
 			else if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Choose) {
 				ibChooseSettingsValue(response, metaData, choosing.m_choice);
 				if (choosing.m_choice != nullptr)
@@ -302,6 +341,54 @@ bool ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited
 			continue;
 		}
 		edited = given;
+		return true;
+	}
+}
+
+bool ibShowFieldSelector(ibControlFrame* ownerValue, const ibTabularDataObject* table, const ibMetaData* metaData)
+{
+	ibValue current;
+	if (ownerValue == nullptr || !ownerValue->GetControlValue(current))
+		return false;
+	ibValueCompositionField* held = nullptr;
+	const ibValueModelSettings* const settings = dynamic_cast<const ibValueModelSettings*>(table);
+	if (!current.ConvertToValue(held) || held == nullptr || settings == nullptr)
+		return false;
+
+	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+	if (frame == nullptr)
+		return false;
+
+	ibDataNode question;
+	question.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::FieldChoice));
+	question.SetValue(ibProtocol::ibRequest::ibFieldChoice::Path, held->GetPath());
+	ibWriteSettingsFields(question.Child(ibProtocol::ibRequest::ibFieldChoice::Fields),
+		question.Child(ibProtocol::ibRequest::ibFieldChoice::References), settings->GetOwnerModel(), metaData);
+
+	ibDataNode request = question;
+	for (;;) {
+		ibDataNode response;
+		if (!frame->Request(request, response))
+			return true;
+		// ON THE WAY — a reference opened: the fields of its targets, and the picker asked again with them.
+		if (response.Has(ibProtocol::ibRequest::ibListSettings::Act)) {
+			request = question;
+			WriteExpanded(response, request, metaData);
+			continue;
+		}
+		const auto chosen = response.FindChild(ibProtocol::ibRequest::ibFieldChoice::Value);
+		if (!chosen)
+			return true;   // closed
+		ibValue value;
+		try {
+			value = ibDeserializeValue(*chosen, metaData);
+		}
+		catch (const ibCoreException& err) {
+			// A field the application cannot read is no choice: the cell keeps what it held.
+			ibJournalWarning(ibT("settings"), ibT("the field chosen was not read: %s"), err.GetErrorDescription());
+			return true;
+		}
+		ownerValue->ChoiceProcessing(value);
 		return true;
 	}
 }

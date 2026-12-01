@@ -164,8 +164,21 @@ void ibVariantSource::RefreshTypeFromSource() const
 	// it in DoSetFromMetaId); an empty path clears the helper.
 	const ibBackendSourceColumn* leaf = m_ownerProperty != nullptr
 		? m_ownerProperty->WalkSource(m_sourceDesc) : nullptr;
-	if (leaf != nullptr)
+	if (leaf != nullptr) {
 		m_attributeSource->SetFromTypeDesc(leaf->GetTypeDesc());
+		return;
+	}
+	// ⭐ …AND A TABLE IS ITS OWN LEAF — a tabular section, a list's filter: its node stands behind no column and says its
+	// type itself (AppendTable), so it is asked of the node the same walk stands on. Unasked, a table the source offers
+	// was typed as the attribute it was reached from — a list's sort shown as a DynamicList (2026-11-30).
+	const std::vector<ibSourceHop>& path = m_sourceDesc.GetPath();
+	ibBackendFormAttributeValue* holder = m_ownerProperty != nullptr && path.size() > 1
+		? m_ownerProperty->FindSourceHolder(m_sourceDesc.GetFirst()) : nullptr;
+	const ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
+	std::vector<ibValue> held;
+	const ibSourceDataObject::ibSourceExplorer* table = source != nullptr ? source->WalkColumns(path, 1, held) : nullptr;
+	if (table != nullptr && table->IsTableSection())
+		m_attributeSource->SetFromTypeDesc(table->GetTypeDesc());
 	else
 		m_attributeSource->SetFromMetaDesc(m_sourceDesc.GetFirst());
 }

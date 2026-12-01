@@ -3183,9 +3183,9 @@ ibValueRecordDataObjectRecorderRef::~ibValueRecordDataObjectRecorderRef() = defa
 void ibValueRecordDataObjectRecorderRef::InitRegisterRecords()
 {
 	ibASSERT(!m_registerRecords);
-	m_registerRecords = ibOwnedHold<ibRecorderRegister>(new ibRecorderRegister(this));
+	m_registerRecords = ibValueHoldPtr<ibRecorderRegister>(new ibRecorderRegister(this));
 	// …and the other list, where a kind has one: the sets of registrations a document writes.
-	m_sequenceRecords = ibOwnedHold<ibRecorderRegister>(new ibRecorderRegister(this, ibRecorderWrites::Sequences));
+	m_sequenceRecords = ibValueHoldPtr<ibRecorderRegister>(new ibRecorderRegister(this, ibRecorderWrites::Sequences));
 }
 
 // RegisterRecords — EXPORTED context variable, bound BEFORE the base compiles so

@@ -321,7 +321,7 @@ bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool asce
 				static_cast<int>(static_cast<long>(position) - current), /*notify*/ false);
 	}
 
-	NotifyReset();
+	RefetchAll();   // another order — read from the top, as a heading's sort is
 	return true;
 }
 

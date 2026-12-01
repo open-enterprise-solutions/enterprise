@@ -6,6 +6,7 @@
 
 #include "docViewFormEdit.h"
 
+#include "backend/backend_picture.h"                                 // ibBackendPicture::SendPicture — a table's row drawn as one
 #include "backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject::Create (reference-as-source)
 #include "backend/srcDataObject.h"                                  // ibSourceDataObject / ibSourceExplorer / ConvertToMetaIds
 #include "backend/system/value/valueDataComposition.h"              // g_valueDataCompositionCLSID — drags as a gridbox
@@ -94,8 +95,10 @@ ibDataNode& AppendRow(ibDataNode& parent, ibMetaID id, const ibString& label, co
 		row.AddField(ibProtocol::ibView::ibFormDesigner::Targets, ibDataValue::Array(std::move(ids)));
 		row.SetValue(ibProtocol::ibView::ibFormDesigner::HasComposition, true);   // reference -> lazy [+]
 	}
-	if (tableSection)
+	if (tableSection) {
 		row.SetValue(ibProtocol::ibView::ibFormDesigner::TableSection, true);
+		row.SetValue(ibProtocol::ibView::ibFormDesigner::Picture, ibBackendPicture::SendPicture(g_valueTableCLSID));   // the desktop's icon_table
+	}
 	if (dropControl != 0)
 		row.SetValue(ibProtocol::ibView::ibFormDesigner::DropControl, ClsidText(dropControl));
 	if (underList)

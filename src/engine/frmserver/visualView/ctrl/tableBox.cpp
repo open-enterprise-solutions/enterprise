@@ -560,6 +560,13 @@ public:
 		m_table->OnRowsChanged();
 		return true;
 	}
+	// A row whose place is the row re-seated (a table of a setting): the current line goes with it.
+	virtual bool ItemMoved(const ibDataViewItem& /*parent*/, const ibDataViewItem& from, const ibDataViewItem& to) override {
+		if (m_table->m_tableCurrentLine != nullptr && m_table->m_tableCurrentLine->GetLineItem() == from)
+			m_table->ApplyCurrentLine(m_table->m_tableModel->GetRowAt(to));
+		m_table->OnRowsChanged();
+		return true;
+	}
 	virtual bool ItemChanged(const ibDataViewItem& /*item*/) override {
 		m_table->OnRowsChanged();
 		return true;
@@ -571,6 +578,48 @@ public:
 	virtual bool Cleared() override {
 		m_table->OnRowsChanged();
 		return true;
+	}
+	// ⭐ THE MODEL READ ANEW (RefetchAll) — what a settings window's OK, a variant, a search, a heading, a table of the
+	// setting on the form or a script makes it do, told to every view the same way: another set of rows, read from the
+	// top, the group drilled into left — it is the old arrangement's, and read again under the new one it held that
+	// arrangement's crumb over rows that are not its (a grouping taken off, 2026-11-24). The client is told (Parent in
+	// the State). What the model says while the table reads is that read's (OnRowsChanged).
+	//
+	// ⭐ …AND THE ROW THE TABLE STANDS ON IS SAID AGAIN (CurrentRow): the client holds it where the old arrangement put it,
+	// and stands on it in the new one by the road of a row named — the folders it lies in asked, entered or opened. Said
+	// only when its handle changed, it was said or not by whether the row was found again by identity, and each case the
+	// client restored by a road of its own (Max, 2026-12-01: "where do these roads grow from?", "converge them"). Not
+	// while searching: the rows found are read from the top (Search) — it is said once the search is gone.
+	//
+	// ⚠ …HELD BY WHAT STANDS FOR IT (a list's reference — the road a script's `CurrentRow = value` takes,
+	// ResolveLineByValue): a list's row is its key AND the group it stands in, so the row as the old arrangement read it
+	// was none of the new one's — the read did not stand on it, the client was named neither row, and a list grouped
+	// anew showed no current row (Max, 2026-12-01: "no current row is highlighted"). A row in memory has nothing standing
+	// for it (GetItemSelectValue) and stays the row it is.
+	//
+	// ⚠ …AND ONE THE NEW SET DOES NOT HOLD IS NO ROW TO STAND ON: the row by its key answers nothing standing for it once
+	// the filter took it out (it is read under the filter), and the table stands on nothing — the first row read becomes
+	// the current one (Fetch). Kept, it was a row of no folder: named with every new set, found by no read, and a
+	// grouping added after it opened an empty folder for it (Max, 2026-12-01: "look in the logs why it glitched").
+	virtual bool AfterReset() override {
+		if (!m_table->m_fetching) {
+			m_table->m_fetchFromTop = true;
+			m_table->m_drillItem = ibDataViewItem();
+			if (!m_table->IsSearched())
+				m_table->m_clientRow = 0;
+			ibValueModel* const model = m_table->m_tableModel;
+			if (model != nullptr && m_table->m_tableCurrentLine != nullptr) {
+				const ibValue value = model->GetItemSelectValue(m_table->m_tableCurrentLine->GetLineItem());
+				if (!value.IsEmpty()) {
+					const ibValuePtr<ibValueModel::ibValueModelReturnLine> line(ResolveLineByValue(model, value));
+					if (line != nullptr && !model->GetItemSelectValue(line->GetLineItem()).IsEmpty())
+						m_table->m_tableCurrentLine = line;
+					else
+						m_table->m_tableCurrentLine.Reset();
+				}
+			}
+		}
+		return Cleared();
 	}
 	virtual void Resort() override { m_table->OnRowsChanged(); }
 
@@ -670,19 +719,27 @@ void ibValueModelTableBox::OnRowDeleted(const ibDataViewItem& item)
 			ibValue(m_tableModel->GetRowAt(item)));
 	}
 
-	// …and the client may no longer name it. THE CURSOR STAYS IN ITS PLACE — on the row after it, the last row gone on the
-	// one before: what the desktop's data view did with its selection, the current line does here, since the client's
-	// cursor is the current line.
+	// …and the client may no longer name it. THE CURSOR STAYS IN ITS PLACE — on the row after it among the rows of its
+	// level, the last row gone on the one before: what the desktop's data view did with its selection, the current line
+	// does here, since the client's cursor is the current line.
+	//
+	// ⚠ NO ROW BESIDE IT — THE TABLE STANDS ON NOTHING. Kept, the line outlived its row: handed out again as the row stood
+	// on, it was the handle the line added next in its place was found by (a table of a setting: a row is its place), so
+	// that line was never said and the client stayed where it was (Max, 2026-12-01: "when I set a grouping, the current
+	// row is not carried over").
 	if (const std::int32_t handle = FindRowHandle(item)) {
 		if (m_tableModel != nullptr && m_tableCurrentLine != nullptr && m_tableCurrentLine->GetLineItem() == item) {
-			const auto place = std::find(m_topRows.begin(), m_topRows.end(), handle);
-			if (place != m_topRows.end()) {
+			const auto beside = [handle](const auto& level) -> std::int32_t {
+				const auto place = std::find(level.begin(), level.end(), handle);
+				if (place == level.end())
+					return 0;
 				const auto next = std::next(place);
-				const std::int32_t neighbour = next != m_topRows.end() ? *next : place != m_topRows.begin() ? *std::prev(place) : 0;
-				const ibDataViewItem neighbourItem = FindRow(neighbour);
-				if (neighbourItem.IsOk())
-					ApplyCurrentLine(m_tableModel->GetRowAt(neighbourItem));
-			}
+				return next != level.end() ? *next : place != level.begin() ? *std::prev(place) : 0;
+			};
+			const auto row = m_fetchedRows.find(handle);
+			const auto parent = row != m_fetchedRows.end() ? m_fetchedRows.find(row->second.m_parent) : m_fetchedRows.end();
+			const ibDataViewItem neighbour = FindRow(parent != m_fetchedRows.end() ? beside(parent->second.m_children) : beside(m_topRows));
+			ApplyCurrentLine(neighbour.IsOk() ? m_tableModel->GetRowAt(neighbour) : nullptr);
 		}
 		ForgetRow(handle);
 	}
@@ -782,6 +839,12 @@ void ibValueModelTableBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		// go through the frame: the client was answered "the frame could not be drawn" and nobody read why (a list whose
 		// query a hierarchical view could not read, 2026-10-28). The version is answered with no rows, so the frames after
 		// it do not say it again; a version moved by the person reads anew.
+		//
+		// ⚠ …AND THE ROW IT NAMES IS SAID IN THE STATE, below — not as this page's: the page is no read the client asked
+		// for, it takes it only when its own read is the same one (m_firstDraw), and Fetch, taking it for one, counted the
+		// row told. Named in the page alone, a table that came to stand on another row with a new set — its row taken out
+		// by a filter, the first row read standing in — told its client nothing, and the client stood on nothing.
+		const std::int32_t clientRow = m_clientRow;
 		bool read = false;
 		try {
 			read = Fetch(request, fetched);
@@ -802,6 +865,7 @@ void ibValueModelTableBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 			state.Child(ibProtocol::ibForm::ibTable::Rows) = std::move(fetched);
 			m_rowsSentVersion = m_rowsVersion;
 		}
+		m_clientRow = clientRow;
 	}
 
 	// The current row as the handle the client was given — HANDED OUT HERE when it was not yet (a choice form opened on
@@ -1288,8 +1352,20 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 		HandRow(anchorItem, under, added);
 	}
 	for (const std::int32_t handle : levelBefore) {
-		if (!readAgain.contains(handle))
-			ForgetRow(handle);
+		if (readAgain.contains(handle))
+			continue;
+		// ⚠ …BUT NOT THE ROW THE TABLE STANDS ON, handed out at the top ahead of the folders it lies in (OnUpdate's
+		// CurrentRow) and not read here: it lies deeper, the client holds it, and its next question is those folders
+		// (Ancestors). Forgotten by a read of the top already out when it was handed out, that question found no row, the
+		// client read the top, and a list grouped stood on nothing once its sort changed from a table of its setting (Max,
+		// 2026-12-01: "the problem with the grouping is still there"). It stays as it was handed out.
+		const auto row = m_fetchedRows.find(handle);
+		if (parentHandle == 0 && currentHandle == 0 && current.IsOk() && row != m_fetchedRows.end()
+			&& row->second.m_item.GetID() == current.GetID()) {
+			m_topRows.push_back(handle);
+			continue;
+		}
+		ForgetRow(handle);
 	}
 
 	// NO CURRENT ROW YET — the first one read becomes it, so the table stands where the client shows its
@@ -1401,9 +1477,8 @@ void ibValueModelTableBox::Search(const ibString& text)
 	}
 
 	// Another set of rows altogether: read from the top, not around the row the cursor stood on before — and the folder
-	// drilled into is left, the rows found being a flat list (GetViewMode).
-	m_fetchFromTop = true;
-	m_drillItem = ibDataViewItem();
+	// drilled into is left, the rows found being a flat list (GetViewMode). The model's reset says both
+	// (ibTableModelView::AfterReset).
 	m_tableModel->RefetchAll();
 	// …AND THE CLIENT READS THEM ITSELF: the frame answering what was typed carries the new Version and no rows. The
 	// narrowing is a read like any other, made on the client's reading thread with the table saying it is busy; read
@@ -1592,7 +1667,7 @@ void ibValueModelTableBox::OnFind(const ibDataNode& args)
 	}
 
 	// None — said in a box over Find, as the thin client's text view says it, not a line in the messages (Max, 2026-11-15:
-	// "не надо засорять сообщения ими").
+	// "do not litter the messages with them").
 	if (!found.IsOk()) {
 		ibValueSystemFunction::Alert(ibString::Format(_("\"%s\" not found!"), text));
 		return;
@@ -1776,9 +1851,8 @@ bool ibValueModelTableBox::OnColumnClick(const ibFormID& columnId)
 	composer.Sort(field, ascending);
 
 	// The header arrows are each column's to say (its OnUpdate reads the composer). A sort change invalidates
-	// the position the current row had (the keyset anchor was built for the OLD ORDER BY) — the next reset
-	// reads fresh from the top.
-	m_fetchFromTop = true;
+	// the position the current row had (the keyset anchor was built for the OLD ORDER BY) — the reset reads fresh
+	// from the top, as after every setting (ibTableModelView::AfterReset).
 	m_tableModel->RefetchAll();
 	return true;
 }

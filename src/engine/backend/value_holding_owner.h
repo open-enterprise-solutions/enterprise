@@ -54,4 +54,49 @@ private:
 	ibValue* m_ownerValue;
 };
 
+// ---------------------------------------------------------------------------
+// ibValueHoldPtr<T>: the OWNER's hold on a value it owns — an ibValuePtr that counts that value alone, through
+// the qualified ibValue::IncrRef / DecrRef, which are not ibValueHoldingOwner's overrides above, so the owner
+// never counts itself. Being an ibValue, it is read as one: a copy taken from it is an ordinary counted value,
+// and holds the owner. Move-only: a value has one owner. Its own assignments are the ones below, so the
+// pointer's, which count through the overrides, are not reached. Held by an object for its tabular sections
+// (valueInfo.h), by a document for its records, by a dynamic list for its setting's tables.
+// ---------------------------------------------------------------------------
+template <class T>
+class ibValueHoldPtr : public ibValuePtr<T> {
+public:
+
+	ibValueHoldPtr() = default;
+	explicit ibValueHoldPtr(T* owned) {
+		if (owned != nullptr) {
+			this->m_typeClass = ibValueTypes::TYPE_REFFER;
+			this->m_pRef = owned;
+			owned->ibValue::IncrRef();
+		}
+	}
+
+	ibValueHoldPtr(const ibValueHoldPtr&) = delete;
+	ibValueHoldPtr& operator = (const ibValueHoldPtr&) = delete;
+
+	// Moved as it is — the count stays the one the owner took; what this one held goes with the other.
+	ibValueHoldPtr(ibValueHoldPtr&& other) noexcept {
+		std::swap(this->m_typeClass, other.m_typeClass);
+		std::swap(this->m_pRef, other.m_pRef);
+	}
+	ibValueHoldPtr& operator = (ibValueHoldPtr&& other) noexcept {
+		std::swap(this->m_typeClass, other.m_typeClass);
+		std::swap(this->m_pRef, other.m_pRef);
+		return *this;
+	}
+
+	~ibValueHoldPtr() {
+		if (this->m_typeClass == ibValueTypes::TYPE_REFFER) {
+			ibValue* const owned = static_cast<ibValue*>(this->m_pRef);
+			this->m_typeClass = ibValueTypes::TYPE_EMPTY;   // ~ibValue below has nothing to let go
+			this->m_pRef = nullptr;
+			owned->ibValue::DecrRef();
+		}
+	}
+};
+
 #endif

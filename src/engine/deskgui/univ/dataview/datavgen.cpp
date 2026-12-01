@@ -15,6 +15,7 @@
 #include "dataview.h"
 #include "deskgui/typeconv.h"  // ColourToWxColour — an item's colours are the model's data
 #ifndef WX_PRECOMP
+#include <wx/app.h>   // wxTheApp — no accessibility notice once the application is gone
 #include <wx/sizer.h>
 #include <wx/log.h>
 #include <wx/dcclient.h>
@@ -3609,13 +3610,13 @@ wxRect ibDataViewCtrl::GetItemRect(const ibDataViewItem& item,
 	}
 
 	// we have to take an expander column into account and compute its indentation
-	// to get the correct x position where the actual text is
+	// to get the correct x position where the actual text is — as it is drawn (OnPaint): the expander's slot in every
+	// view of a tree, the level's indent in the Tree alone (an editor in the Hierarchical view opened over the slot).
 	int indent = 0;
-	if (!IsList() && m_viewMode == ibDataViewViewMode::ibDataViewTree &&
-		(column == 0 || GetExpanderColumnOrFirstOne(this) == column))
+	if (!IsList() && (column == 0 || GetExpanderColumnOrFirstOne(this) == column))
 	{
-		ibDataViewTreeNode* node = GetTreeNodeByRow(row);
-		indent = GetIndent() * node->GetIndentLevel();
+		if (m_viewMode == ibDataViewViewMode::ibDataViewTree)
+			indent = GetIndent() * GetTreeNodeByRow(row)->GetIndentLevel();
 		indent += GetExpanderWidth();
 	}
 
@@ -4484,7 +4485,10 @@ ibDataViewCtrl::~ibDataViewCtrl()
 
 #if wxUSE_ACCESSIBILITY
 	SetAccessible(NULL);
-	wxAccessible::NotifyEvent(wxACC_EVENT_OBJECT_DESTROY, this, wxOBJID_CLIENT, wxACC_SELF);
+	// There is no need to notify anybody if we're destroyed as part of
+	// application shutdown and doing it would just crash in this case (wx 3.3).
+	if (wxTheApp)
+		wxAccessible::NotifyEvent(wxACC_EVENT_OBJECT_DESTROY, this, wxOBJID_CLIENT, wxACC_SELF);
 #endif // wxUSE_ACCESSIBILITY
 
 	DestroyTree();
@@ -5652,11 +5656,12 @@ wxBitmap ibDataViewCtrl::CreateItemBitmap(unsigned int row, int& indent)
 		width += column->GetWidth();
 	}
 
+	// …as the row is drawn (OnPaint): the expander's slot in every view of a tree, the level's indent in the Tree alone.
 	indent = 0;
 	if (!IsList())
 	{
-		ibDataViewTreeNode* node = GetTreeNodeByRow(row);
-		indent = GetIndent() * node->GetIndentLevel();
+		if (m_viewMode == ibDataViewViewMode::ibDataViewTree)
+			indent = GetIndent() * GetTreeNodeByRow(row)->GetIndentLevel();
 		indent += GetExpanderWidth();
 	}
 	width -= indent;
@@ -5936,8 +5941,9 @@ public:
 			item = node->GetItem();
 			// The indent only: the expander's slot and the row's picture are the control's LEAD, which the width law
 			// adds to whatever the column asks for (ibWidthRange::lead) — counted here too, a fit to the contents would
-			// come out wider by exactly that.
-			width = m_dvc->GetIndent() * node->GetIndentLevel();
+			// come out wider by exactly that. …and the indent in the Tree alone, as the row is drawn (OnPaint).
+			if (m_dvc->GetViewMode() == ibDataViewViewMode::ibDataViewTree)
+				width = m_dvc->GetIndent() * node->GetIndentLevel();
 		}
 		else
 		{
@@ -8008,6 +8014,10 @@ void ibDataViewCtrl::ProcessTableMouseEvent(wxMouseEvent& event, ibDataViewMainW
 		// that would make the editor close anyhow, but we do need to do it for
 		// the other ones and it does no harm to do it for the left one too.
 		FinishEditing();
+
+		// Discard any deferred selection from a previous click whose button-up
+		// event didn't reach us, e.g. after drag-and-drop (wx 3.3, see below).
+		m_lineSelectSingleOnUp = (unsigned int)-1;
 	}
 
 	// Handle right clicking here, before everything else as context menu
@@ -8040,6 +8050,8 @@ void ibDataViewCtrl::ProcessTableMouseEvent(wxMouseEvent& event, ibDataViewMainW
 			m_dragCount = 3;
 		else if (m_dragCount != 3)
 			return;
+
+		m_lineSelectSingleOnUp = (unsigned int)-1;
 
 		if (event.LeftIsDown())
 		{
@@ -8100,17 +8112,23 @@ void ibDataViewCtrl::ProcessTableMouseEvent(wxMouseEvent& event, ibDataViewMainW
 	// Test whether the mouse is hovering over the expander (a.k.a tree "+"
 	// button) and also determine the offset of the real cell start, skipping
 	// the indentation and the expander itself.
+	//
+	// ⚠ THE CELL STARTS WHERE IT IS DRAWN (OnPaint): past the expander's slot in every view of a tree, past the level's
+	// indent in the Tree alone. Counted in the Tree alone, a check box in the Hierarchical view was looked for a slot to
+	// the left of where it stands, and a click on it missed (Max, 2026-12-01: "on the left the check box cannot be
+	// clicked").
 	bool hoverOverExpander = false;
 	int itemOffset = 0;
-	if ((!IsList()) && (expander == col) && m_viewMode == ibDataViewViewMode::ibDataViewTree)
+	if ((!IsList()) && (expander == col))
 	{
-		ibDataViewTreeNode* node = GetTreeNodeByRow(current);
-
-		int indent = node->GetIndentLevel();
-		itemOffset = GetIndent() * indent;
 		const int expWidth = GetExpanderWidth();
+		// The node in the Tree alone: no other view draws its indent or its expander.
+		ibDataViewTreeNode* const node =
+			m_viewMode == ibDataViewViewMode::ibDataViewTree ? GetTreeNodeByRow(current) : nullptr;
+		if (node != nullptr)
+			itemOffset = GetIndent() * node->GetIndentLevel();
 
-		if (node->HasChildren())
+		if (node != nullptr && node->HasChildren())
 		{
 			// we make the rectangle we are looking in a bit bigger than the actual
 			// visual expander so the user can hit that little thing reliably.
@@ -8233,14 +8251,8 @@ void ibDataViewCtrl::ProcessTableMouseEvent(wxMouseEvent& event, ibDataViewMainW
 		m_lastOnSame = false;
 		m_lineSelectSingleOnUp = (unsigned int)-1;
 	}
-	else if (!event.LeftUp())
-	{
-		// This is necessary, because after a DnD operation in
-		// from and to ourself, the up event is swallowed by the
-		// DnD code. So on next non-up event (which means here and
-		// now) m_lineSelectSingleOnUp should be reset.
-		m_lineSelectSingleOnUp = (unsigned int)-1;
-	}
+	// (No reset on every other event any more — wx 3.3: a mouse move between the press and the release was one, and
+	// a click on a row of several selected stopped leaving it alone selected. The press and a drag's start reset it.)
 
 	if (event.RightDown())
 	{

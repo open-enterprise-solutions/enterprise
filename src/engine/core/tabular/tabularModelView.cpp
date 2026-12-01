@@ -174,6 +174,21 @@ bool ibDataViewModel::ItemDeleted(const ibDataViewItem& parent, const ibDataView
 	return ret;
 }
 
+bool ibDataViewModel::ItemMoved(const ibDataViewItem& parent, const ibDataViewItem& from, const ibDataViewItem& to)
+{
+	bool ret = true;
+
+	ibDataViewModelNotifiers::iterator iter;
+	for (iter = m_notifiers.begin(); iter != m_notifiers.end(); ++iter)
+	{
+		ibDataViewModelNotifier* notifier = *iter;
+		if (!notifier->ItemMoved(parent, from, to))
+			ret = false;
+	}
+
+	return ret;
+}
+
 bool ibDataViewModel::ItemChanged(const ibDataViewItem& item)
 {
 	bool ret = true;

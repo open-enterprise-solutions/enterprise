@@ -40,13 +40,9 @@
 // How many pixels between textctrl and button
 #define ibPG_TEXTCTRL_AND_BUTTON_SPACING        2
 
-#define ibPG_BUTTON_SIZEDEC                         0
-
 // -----------------------------------------------------------------------
 
 #define ibPG_TEXTCTRLYADJUST                (m_spacingy+0)
-
-#define ibPG_BUTTON_BORDER_WIDTH (-ibPG_BUTTON_SIZEDEC + ibPG_NAT_BUTTON_BORDER_Y)
 
 // for odcombo
 #define ibPG_CHOICEXADJUST           0
@@ -1857,14 +1853,14 @@ wxWindow* ibPropertyGrid::GenerateEditorButton( const wxPoint& pos, const wxSize
     // SEAM vs wx: the "..." is a field's Select (ibTextCtrl::GetButtonBitmap) - as tall as the row at its end and as wide
     // as a field's button (ibTextCtrl::GetButtonWidth), so its picture is drawn as large as theirs: a square as tall as
     // the row drew the dots half as large again (Max, 2026-11-30). No frame: flat on the grid until the mouse is over it,
-    // as a field's buttons on the field
-    const int height = sz.y + 2*ibPG_BUTTON_BORDER_WIDTH;
+    // as a field's buttons on the field - and so within the cell (GetEditorWidgetRect), where a field's own stands: wx's
+    // was a border higher and lower to hide its frame, and flat that border lay over the grid's lines (Max, 2026-12-01)
     const int width = wxMax(GetCharHeight() + FromDIP(2), FromDIP(13));
-    const wxPoint p(pos.x + sz.x - width, pos.y - ibPG_BUTTON_BORDER_WIDTH);
+    const wxPoint p(pos.x + sz.x - width, pos.y);
 
     ibButton* but = new ibButton();
     but->Hide();
-    but->Create(GetPanel(), wxID_ANY, wxString(), p, wxSize(width, height), wxWANTS_CHARS|wxBU_EXACTFIT|wxBORDER_NONE);
+    but->Create(GetPanel(), wxID_ANY, wxString(), p, wxSize(width, sz.y), wxWANTS_CHARS|wxBU_EXACTFIT|wxBORDER_NONE);
     but->SetBitmap(ibTextCtrl::GetButtonBitmap(g_picSelectButtonCLSID, but));
 
     if ( selected->HasFlag(ibPGFlags::ReadOnly) && !selected->HasFlag(ibPGPropertyFlags_ActiveButton) )

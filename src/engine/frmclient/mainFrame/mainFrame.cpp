@@ -53,6 +53,8 @@
 #include "frmclient/win/dlgs/settings/savedSettings.h"
 #include "frmclient/win/dlgs/settings/list/listSettings.h"
 #include "frmclient/win/dlgs/settings/composer/composerSettings.h"
+#include "frmclient/win/dlgs/settings/settingsFieldTree.h"                  // ibSettingsFieldTree — the field picker, alone
+#include "frmclient/backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject — which fields are references
 #include "frmclient/backend/serialize/dataProtocol.h"   // a value as the server's question carries it
 #include "frmclient/backend/metaCollection/metaObject.h"  // the inspector's rows an answer brought, kept for their object
 #include "frmclient/backend/backend_localization.h"     // the session's language — the frame says it
@@ -1778,6 +1780,22 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 			ibTypeDescriptionMemory::WriteNode(written, type);
 			if (const std::optional<ibDataNode> node = written.AsChild())
 				ibWriteProtocolNode(*node, response.Child(ibProtocol::ibRequest::ibTypeSelector::Value));
+		}
+		break;
+	}
+	case ibProtocol::ibRequest::ibKind::FieldChoice: {
+		// THE SETTINGS WINDOW'S FIELD PICKER, ALONE, over a cell holding a field — the fields come in the question as a
+		// settings window's (a reference opened asks the server on the way, Act Expand), the field chosen is the answer;
+		// closed — none.
+		ibValueReferenceDataObject::ReadReferences(request.FindChild(ibProtocol::ibRequest::ibFieldChoice::References));
+		ibSettingsFieldTree fields;
+		fields.SetPlainFields(ibReadSettingsFields(request.FindChild(ibProtocol::ibRequest::ibFieldChoice::Fields)), nullptr);
+		const ibValuePtr<ibValueCompositionField> chosen(
+			fields.ChooseField(parent, request.GetString(ibProtocol::ibRequest::ibFieldChoice::Path)));
+		if (chosen) {
+			ibDataNode node;
+			chosen.Serialize(node);
+			ibWriteProtocolNode(node, response.Child(ibProtocol::ibRequest::ibFieldChoice::Value));
 		}
 		break;
 	}

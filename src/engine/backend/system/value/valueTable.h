@@ -10,11 +10,15 @@
 #include "backend/srcDataObject.h"                    // ibSourceDataObject / ibSourceExplorer — the table IS a form data source
 #include "backend/propertyManager/propertyManager.h"  // ibPropertyObject / ibPropertyUString / ibPropertyType — columns surface / persist AND edit with the form attribute
 #include "core/stringUtils.h"                       // stringUtils::GenerateSynonym — Caption-empty header fallback (mirror ibFormAttribute)
+#include "backend/system/value/composition/valueComposerSettings.h"   // ibValueModelSettingsTables — its setting's parts as tables
 
 #include <memory>
 #include <vector>
 
 class ibValueModelTable;
+class ibValueModelTableFilter;      // the parts of its setting, as tables — valueTable.cpp
+class ibValueModelTableSort;
+class ibValueModelTableGrouping;
 
 // NOTE: a table-of-values is a RAM model (ibValueModelStorage). It has NO source queryable — the RAM composer
 // filters/sorts ibRamValueStorage (the live nodes) in place. There is no RAM query-text / SQL door any more.
@@ -327,10 +331,9 @@ public:
 	// (the table). They are separate hierarchies, so they are separate virtual slots, and answering one leaves
 	// the other at its `return false` default. The BODY is the table's, written once for every kind of table;
 	// this bridges the source slot to it. Removing this line does not fail to build - it silently brings back
-	// "<not selected>" on a dotted reference column of a value table.
-	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override {
-		return ibTabularDataObject::GetValueBySourceHop(hop, out);
-	}
+	// "<not selected>" on a dotted reference column of a value table. The parts of its setting it offers as tables
+	// (GetSourceExplorer) are answered first, by their ids.
+	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	using ibValueModel::GetValueBySourceHop;   // the ROW form (item, hop, out), hidden by the declaration above
 
 	//set meta/get meta
@@ -540,6 +543,10 @@ private:
 	std::vector<ibMetaID> ColumnsOf(const ibString& names) const;
 
 	ibValuePtr<ibValueModelTableColumnCollection> m_tableColumnCollection;
+
+	// ITS FILTER, SORT AND GROUPING AS TABLES — offered among its columns, so a form shows them where a person wants
+	// them; each reads and writes this table's setting.
+	ibValueModelSettingsTables<ibValueModelTableFilter, ibValueModelTableSort, ibValueModelTableGrouping> m_settingsTables;
 
 	// A RAM table has no metaobject / DB identity, so it MINTS its own guid ONCE at construction (an in-class
 	// initializer, so BOTH ctors — and a Clone copy — get a fresh, distinct key). GetGuid returns it always,

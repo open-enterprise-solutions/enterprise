@@ -550,6 +550,7 @@ namespace ibProtocol {
 			PredefinedSelector = 19, // ibPredefinedSelector
 			Search           = 20,   // ibSearch
 			TypeSelector     = 21,   // ibTypeSelector
+			FieldChoice      = 22,   // ibFieldChoice
 		};
 
 		// Text, Caption, Style (ibStyle's flags) → Button (the ibStyle button pressed: Yes, No, OK, Cancel).
@@ -765,6 +766,19 @@ namespace ibProtocol {
 
 			inline constexpr const char* Value   = "Value";
 			inline constexpr const char* Classes = "Classes";
+
+		}
+
+		// The settings window's field picker, alone, over a cell holding a field (a composition field — a settings table's):
+		// Fields — the source's, as a settings window's (ibListSettings: Name, Presentation, Id, Type, Available, Picture),
+		// References — which of their types are references, Path — the field held now → Value — the field chosen ({t, v});
+		// none — closed. On the way: a reference opened, as a settings window's (ibListSettings::ibAct::Expand → Expanded).
+		namespace ibFieldChoice {
+
+			inline constexpr const char* Fields     = "Fields";
+			inline constexpr const char* References = "References";
+			inline constexpr const char* Path       = "Path";
+			inline constexpr const char* Value      = "Value";
 
 		}
 

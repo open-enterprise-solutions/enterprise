@@ -326,6 +326,10 @@ public:
 	// don't care about the distinction stay correct.
 	virtual bool ItemAppended(const ibDataViewItem& parent, const ibDataViewItem& item) { return ItemInserted(parent, item); }
 	virtual bool ItemDeleted(const ibDataViewItem& parent, const ibDataViewItem& item) = 0;
+	// A row re-seated among its neighbours, `from` its old place, `to` its new one — said by a model whose rows are their
+	// PLACES (a table of a setting): the row standing on `from` is another one now, and a view that stood on it goes with
+	// it. A model whose row is the node it holds says nothing: its row is found wherever it goes.
+	virtual bool ItemMoved(const ibDataViewItem& /*parent*/, const ibDataViewItem& /*from*/, const ibDataViewItem& /*to*/) { return true; }
 	virtual bool ItemChanged(const ibDataViewItem& item) = 0;
 	virtual bool ItemsAdded(const ibDataViewItem& parent, const ibDataViewItemArray& items);
 	virtual bool ItemsDeleted(const ibDataViewItem& parent, const ibDataViewItemArray& items);
@@ -513,6 +517,7 @@ public:
 	bool ItemsAdded(const ibDataViewItem& parent, const ibDataViewItemArray& items);
 	bool ItemDeleted(const ibDataViewItem& parent, const ibDataViewItem& item);
 	bool ItemsDeleted(const ibDataViewItem& parent, const ibDataViewItemArray& items);
+	bool ItemMoved(const ibDataViewItem& parent, const ibDataViewItem& from, const ibDataViewItem& to);
 	bool ItemChanged(const ibDataViewItem& item);
 	bool ItemsChanged(const ibDataViewItemArray& items);
 	bool ValueChanged(const ibDataViewItem& item, unsigned int col);

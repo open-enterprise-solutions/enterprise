@@ -41,6 +41,12 @@ FRMSERVER_API void ibWriteSettingsReferences(ibDataNode& references, const std::
 FRMSERVER_API void ibWriteSettingsClasses(ibDataNode& classes, const std::vector<ibTypeDescription>& types,
 	const ibMetaData* metaData);
 
+// THE FIELDS A MODEL'S SETTING IS MADE OVER — what its settings window and the field picker offer: a dynamic list's
+// explorer (its main table's fields and what its query adds — its columns are only what the query outputs, Max,
+// 2026-10-13), any other model's columns; `references` which of their types are references.
+FRMSERVER_API void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const class ibValueModel* model,
+	const ibMetaData* metaData);
+
 // THE FIELDS OF A REFERENCE'S TARGETS — a settings window's Act Expand, answered: `expanded` one field per name (its type
 // the union of the targets'), `references` which of their types are references. For a door that asks no window (a
 // composer's tab, ibProtocol::ibView::ibComposer::ibRequest::Expand).
@@ -125,5 +131,13 @@ struct ibListSettingsChoosing {
 // with `edited` the setting given back, read and taken by the schema. False: cancelled, or nobody to ask — `edited` as
 // it was.
 FRMSERVER_API bool ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited, const ibMetaData* metaData);
+
+// THE FIELD PICKER over a cell holding a field (ibProtocol::ibRequest::ibKind::FieldChoice) — the settings window's tree,
+// alone, over the fields of the model `table` shows the setting of (a dynamic list's filter, sort, grouping:
+// ibValueModelSettings); a reference opened is answered on the way. The field chosen goes into the cell as a choice
+// (ChoiceProcessing). True when the picker was shown; false when the cell holds no field, its table shows no setting,
+// or there is no window to ask.
+FRMSERVER_API bool ibShowFieldSelector(ibControlFrame* ownerValue, const class ibTabularDataObject* table,
+	const ibMetaData* metaData);
 
 #endif // __SETTINGS_REQUEST_H__

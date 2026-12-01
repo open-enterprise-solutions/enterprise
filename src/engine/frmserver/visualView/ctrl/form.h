@@ -160,10 +160,9 @@ public:
 	// (descriptor autobind). Bound in the ctor (was PrepareNames). The member-pmf bind
 	// is lossless here because ibValueFrame is ibValueForm's FIRST base, so the ibValue
 	// sub-object is at offset 0 (no MI this-adjustment to lose in the pmf cast).
-	// A row's filler IS its kind: FillFormMembers — the form's own properties and verbs; FillFormControls —
-	// ThisForm.<control>, a row's data the control's id; FillFormAttributes — ThisForm.<attribute>, the attribute's id.
+	// A row's filler IS its kind: FillFormMembers — the form's own properties and verbs; FillFormAttributes —
+	// ThisForm.<attribute>, the attribute's id. (A control is no member: it is reached through Controls.)
 	void FillFormMembers(ibMemberTable& helper) const;
-	void FillFormControls(ibMemberTable& helper) const;
 	void FillFormAttributes(ibMemberTable& helper) const;
 
 	virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray);

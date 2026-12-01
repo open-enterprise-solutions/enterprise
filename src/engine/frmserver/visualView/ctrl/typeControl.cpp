@@ -18,6 +18,8 @@
 #include "backend/metaCollection/metaObject.h"                      // the metaobject a choice opens
 #include "frmserver/win/dlgs/selectPredefined.h"   // ibShowPredefinedSelector — the studio's declared values
 #include "frmserver/win/dlgs/typeSelector.h"       // ibShowTypeSelector — a type description edited
+#include "frmserver/win/dlgs/settings/settingsRequest.h"   // ibShowFieldSelector — a field chosen
+#include "backend/system/value/composition/valueComposerField.h"   // g_compositionFieldCLSID
 #include "backend/metaCollection/partial/chartOfCharacteristicTypes.h"   // the chart a characteristic's types are its
 #include "backend/appData.h"                        // StudioMode — the two roads part here
 
@@ -51,6 +53,11 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 	// THE VALUE OF THAT TYPE: the built-in quick choice first (it knows a boolean,
 	// an enumeration, a reference), then the metaobject's own selection form.
 	const ibClassID clsid = current.GetClassType();
+
+	// A FIELD is chosen in the field picker — the settings window's tree — among the fields of the model the cell's table
+	// shows the setting of.
+	if (clsid == g_compositionFieldCLSID)
+		return ibShowFieldSelector(ownerValue, factory->GetChoiceHolder().m_table, metaData);
 
 	// A TYPE DESCRIPTION is edited by the type picker — the client's window, the one the studio opens over an attribute's
 	// Type. What may be picked is the chart's whose object holds the field: a characteristic is only ever one of the types

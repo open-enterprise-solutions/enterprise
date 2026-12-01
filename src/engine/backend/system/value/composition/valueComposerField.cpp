@@ -4,6 +4,7 @@
 #include "backend/metaData.h"                                        // the application a declaration is built against
 #include "backend/metaCollection/partial/reference/reference.h"      // …and what it is built INTO, at execution
 #include "backend/backend_localization.h"                            // a presentation read in the reader's language
+#include "backend/system/value/valueType.h"                          // ibValueTypeDescription — a value across the field takes its type
 
 // ===========================================================================
 //  ibValueCompositionField — see valueComposerField.h
@@ -79,6 +80,18 @@ bool ibValueCompositionField::CompareValueEQ(const ibVariant& cParam) const {
 
 bool ibValueCompositionField::CompareValueNE(const ibVariant& cParam) const {
 	return !CompareValueEQ(cParam);
+}
+
+// As the settings window narrows a condition's right-hand side (settingsFilterEditor.cpp, SetSideValue): a field stays
+// a field, anything else takes the field's type — admitted, or that type's empty value.
+bool ibValueCompositionField::AdjustOutValue(const ibValue& varValue, ibValue& out) const {
+	ibValueCompositionField* across = nullptr;
+	if (varValue.ConvertToValue(across) || !m_typeDescription.IsOk()) {
+		out = varValue;
+		return true;
+	}
+	out = ibValueTypeDescription::AdjustValue(m_typeDescription, varValue);
+	return ibValueTypeDescription::AllowValue(m_typeDescription, varValue.GetClassType());
 }
 
 bool ibValueCompositionField::DoSerialize(ibDataNode& node) const {

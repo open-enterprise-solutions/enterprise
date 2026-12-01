@@ -505,7 +505,10 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 				    && static_cast<size_t>(i) < req.m_crumbChildren.size()) {
 					// This level's children came back with the page — the read
 					// fetched every crumb's children in one go, so the rebuild
-					// asks the model for nothing.
+					// asks the model for nothing. They were read under the
+					// crumb, so the node takes the crumb: a row is found in the
+					// tree by its parents' items themselves (GetRowByItem).
+					match->SetItem(ancItem);
 					ibDataViewItemArray& ancChildren =
 						req.m_crumbChildren[static_cast<size_t>(i)];
 					const unsigned int cn = ancChildren.GetCount();
@@ -546,8 +549,11 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 		if (node->GetChildNodes().empty()) {
 			// The children this group had are not in the page - the page is the level the list stands on.
 			// Asked for here, one read per group that was open, which is what unfolding one costs anyway.
+			// ⚠ Under the item the node HOLDS - the page's, not the one remembered before the wipe: a row is found
+			// in the tree by its parents' items themselves (GetRowByItem), and a child read under the old one was
+			// found nowhere - no editor opened in a group of a filter on a form (2026-12-01).
 			ibDataViewItemArray kids;
-			const unsigned int kn = model->GetFirstFetch(openBefore[i], ibDataViewItem(), batch, kids);
+			const unsigned int kn = model->GetFirstFetch(node->GetItem(), ibDataViewItem(), batch, kids);
 			for (unsigned int k = 0; k < kn; ++k)
 				node->InsertChild(this, MakeChildNode(node, kids[k]), k);
 		}
@@ -575,9 +581,6 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 	// pre-refresh currentRow) so anchor-mode also re-selects the row
 	// without hijacking the viewport via the fetch cursor.
 		if (!restoredViaTreeExpand && n > 0 && savedFocus.IsOk()) {
-		const unsigned int crumbCount =
-			static_cast<unsigned int>(m_topParentChain.GetCount());
-		bool found = false;
 		// RAM-backed paged models preserve row order across refresh
 		// (m_nodeValues survives, save/reload writes by line number),
 		// and IsEqualTo on ibComposerNode value-compares m_nodeValues
@@ -591,6 +594,9 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 			// returns the same storage nodes). Value-compare mismatches non-unique / default-valued rows (the jump);
 			// raw index breaks when the focus sits past the window. The batch was widened above to include the focus
 			// node, so it is present here — found wherever it now sits, robust to re-order.
+			const unsigned int crumbCount =
+				static_cast<unsigned int>(m_topParentChain.GetCount());
+			bool found = false;
 			for (unsigned int i = 0; i < n && !found; ++i) {
 				if (items[i].GetID() == savedFocus.GetID()) {
 					const unsigned int row = crumbCount + i;
@@ -602,16 +608,15 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 			}
 		}
 		else {
-			// DB (keyed): value-compare scan — rows carry unique guids so IsEqualTo re-locates the same business row.
-			for (unsigned int i = 0; i < n && !found; ++i) {
-				if (items[i] == savedFocus) {
-					const unsigned int row = crumbCount + i;
-					ChangeCurrentRow(row);
-					if (m_pagedRestoreFocusWasSelected)
-						m_selection.SelectItem(row, true);
-					found = true;
-					break;
-				}
+			// DB (keyed): value-compare — rows carry unique keys so IsEqualTo re-locates the same business row. ⚠ Found
+			// in the TREE AS IT STANDS, the walk the groups were reopened by above: counted among the page's rows, a row
+			// below an open group landed as many rows higher as the group shows children, and a row inside one was
+			// never found — the current row jumped at every tick of a filter on a form (Max, 2026-12-01).
+			const int row = FindVisibleRowInTree(savedFocus);
+			if (row != wxNOT_FOUND) {
+				ChangeCurrentRow(static_cast<unsigned int>(row));
+				if (m_pagedRestoreFocusWasSelected)
+					m_selection.SelectItem(static_cast<unsigned int>(row), true);
 			}
 		}
 				}

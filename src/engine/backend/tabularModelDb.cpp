@@ -846,13 +846,26 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 		// here, and every dimension below reads from a row that can answer. (2026-09-01: adding an
 		// element at the root of a hierarchical catalog — the one moment a list positions on a
 		// key-only node.)
+		//
+		// ⚠ …AND A STUB THE READ DOES NOT FIND LIES IN NO GROUP — not in the empty one. It is read under the list's
+		// filter, so finding nothing says the filter took the row out of the list (the table stood on it before the
+		// filter came), and the same empty crumb was made of it: a grouping added after that opened a folder the list
+		// has not, `<dim> = <nothing>`, and showed it empty (Max, 2026-12-01: "look in the logs why it glitched").
 		ibRowMetaValues resolved;
-		if (node->IsKeyOnlyAnchor() && !node->GetRowKey().empty())
+		if (node->IsKeyOnlyAnchor() && !node->GetRowKey().empty()) {
 			resolved = ResolveAnchorByKey(node->GetRowKey());
+			if (resolved.empty())
+				return;
+		}
 
 		std::vector<ibValue> groupPath;
 		std::vector<ibComposerNode*> crumbs;
 		for (size_t i = 0; i < m_composer.GroupCount(); ++i) {
+			// ⚠ A HEADING LIES IN THE HEADINGS ABOVE IT — its own level is itself, the ones below it are none of its. Read
+			// as a row, it was its own folder: a heading the table came to stand on with a new set (the first row read, its
+			// row taken out by a filter) was entered, not stood on.
+			if (node->IsGroup() && groupPath.size() + 1 >= node->GetGroupPath().size())
+				break;
 			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
 			if (!m_composer.GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
 			const ibMetaID dimCol = GetColumnIDByName(field);

@@ -434,6 +434,8 @@ public:
 
 		ibVisualEditor* m_formHandler = nullptr;
 		ibTreeCtrl* m_tcAttributes = nullptr;
+		// A row's picture as the server names it → its place in the tree's list, added once.
+		std::map<wxString, int> m_pictureIndex;
 
 		// THE HOLDERS — one per root row, by the attribute's id; made by the row, and gone with it.
 		std::map<long long, std::unique_ptr<ibFormAttributeValue>> m_entries;

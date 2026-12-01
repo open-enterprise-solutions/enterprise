@@ -23,6 +23,10 @@ void ibValueModelTableBoxColumn::ChoiceProcessing(ibValue& vSelected)
 // for the same reason: a FILTER decides whether a row belongs, a GROUPING decides where it belongs, and a SORT
 // decides that too. The rule is the one an edit actually justifies — the edit is over, READ AGAIN — and what
 // that means is the composer's to decide (Max: *"I suggest removing this check altogether"*).
+//
+// ⚠ …THE ROWS READ AGAIN WHERE THEY STAND, NOT ANOTHER SET OF THEM (NotifyReset, not RefetchAll): an edit leaves the
+// setting as it was, so the reader stays in the group drilled into — reset, every cell changed in the Hierarchical view
+// put the reader back at the top (Max, 2026-12-01: "the current row still jumps").
 void ibValueModelTableBoxColumn::OnEditingDone()
 {
 	if (m_formOwner != nullptr)
@@ -30,6 +34,6 @@ void ibValueModelTableBoxColumn::OnEditingDone()
 
 	if (ibValueModelTableBox* owner = GetOwner()) {
 		if (ibValueModel* model = owner->GetTableModel())
-			model->RefetchAll();
+			model->NotifyReset();
 	}
 }

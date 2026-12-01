@@ -9,6 +9,7 @@
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/composition/dataComposer.h"   // GetModelComposer().GroupCount/GetGroupAt — grouped-add dim seeding
 #include "backend/choiceLinkResolver.h"         // a column typed by its neighbour is narrowed on write
+#include "backend/system/value/composition/valueComposerSettings.h"   // its filter, sort and grouping as tables
 
 #include "backend/appData.h"
 
@@ -18,6 +19,23 @@
 
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
+
+// A TABULAR SECTION'S FILTER, SORT AND GROUPING — the parts' bodies (valueComposerSettings.h) under the section's names,
+// which is all they add: a script and the designer read whose setting a table shows.
+class ibValueTabularSectionFilter : public ibValueModelFilter {
+public:
+	explicit ibValueTabularSectionFilter(ibValueModel* owner) : ibValueModelFilter(owner) {}
+};
+
+class ibValueTabularSectionSort : public ibValueModelSort {
+public:
+	explicit ibValueTabularSectionSort(ibValueModel* owner) : ibValueModelSort(owner) {}
+};
+
+class ibValueTabularSectionGrouping : public ibValueModelGrouping {
+public:
+	explicit ibValueTabularSectionGrouping(ibValueModel* owner) : ibValueModelGrouping(owner) {}
+};
 
 // A row's column BY ID — among the section's own column list, not the table's children. The list carries what
 // the owner puts into the table as well: the account's kinds table shows a tick-box per breakdown accounting
@@ -671,3 +689,7 @@ void ibValueTabularSectionDataObjectBase::FillMembers(ibMemberTable& helper) con
 
 SYSTEM_TYPE_REGISTER(ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectColumnCollection, "TabularSectionColumn", system_to_clsid("VL_TSCL"));
 SYSTEM_TYPE_REGISTER(ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectColumnCollection::ibValueTabularSectionColumnInfo, "TabularSectionColumnInfo", system_to_clsid("VL_CI"));
+// The parts of its setting, as tables a form shows.
+SYSTEM_TYPE_REGISTER(ibValueTabularSectionFilter,   "TabularSectionFilter",   system_to_clsid("VL_TSFL"));
+SYSTEM_TYPE_REGISTER(ibValueTabularSectionSort,     "TabularSectionSort",     system_to_clsid("VL_TSSR"));
+SYSTEM_TYPE_REGISTER(ibValueTabularSectionGrouping, "TabularSectionGrouping", system_to_clsid("VL_TSGR"));

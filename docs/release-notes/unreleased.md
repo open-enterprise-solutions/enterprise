@@ -126,6 +126,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **The value table an accumulation register's `Balance` returns names a resource's column by the resource**:
   `Quantity`, not `QuantityBalance`. A module that reads `QuantityBalance` from it raises "Table column not
   found": read `Quantity`. The query virtual table keeps `QuantityBalance` (#409).
+- **A form's controls are no longer members of the form.** What a form module names bare, or after `ThisForm.`, is
+  an attribute or a property of the form; a control is reached through `Controls`: `Controls.HelpPane.SetPage(…)`,
+  not `ThisForm.HelpPane.SetPage(…)`. A module that names a control bare raises "field not found": put `Controls.`
+  before it.
 
 ## Application
 
@@ -359,6 +363,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A list's filter, sort and grouping as tables on its form.** A dynamic list and a value table offer `Filter`,
+  `Sort` and `Grouping` among their fields: placed on the form from the attribute's "+", each is a table, and what a
+  person changes in it changes the list at once. Their commands are the settings window's - a new item or group,
+  copy, delete, up and down, group and ungroup conditions - with its keys. A field is chosen in the settings window's
+  field tree, a reference opened on the way; a filter's value is of the type of the field across it. *Output list*
+  on one of them prints its lines, a group's under it. The tables are `DynamicListFilter`, `DynamicListSort`,
+  `DynamicListGrouping` and `ValueTableFilter`, `ValueTableSort`, `ValueTableGrouping`; a tabular section's are not
+  offered yet. The protocol's request 22 `FieldChoice` is the field tree alone.
 - **Where a button's picture stands, a button as a tile, a button as a hyperlink.** A button's new `PictureLocation`
   puts its picture on the left (`Auto`, `Left`) or the right of its caption, or makes it a tile (`Tile`): the picture
   large over the caption and the new `Note` under them - a price, a count, a state - the button filling what its
@@ -563,6 +575,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A list keeps its current row through a new setting.** A grouping, a sort or a filter changed - in the settings
+  window, from a table of the setting or by a script - the list reads from the top and stands on the row it stood on,
+  opening the groups it lies in; a row the new filter takes out leaves the list standing on its first row, not on an
+  empty group. A cell edited, a row moved or a line of a setting ticked keeps the reader in the group they are in.
+- **A check box in a tree's Hierarchical view takes the click**, and an editor opens over its own cell, not over the
+  expander's slot.
+- **The property grid's «…» button stands inside its row**, not a pixel over the grid's lines.
 - **A nested query is read under its reader's rights.** A query declared inside another - `FROM (SELECT …) AS x`, and
   the source of every report a data composer builds - was written into the statement without the user's access
   policy: a role's row filter did not apply inside it, and a table the user may not read was read. It is folded in

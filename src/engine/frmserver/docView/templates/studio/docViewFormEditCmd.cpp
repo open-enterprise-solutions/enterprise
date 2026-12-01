@@ -100,7 +100,8 @@ ibString ResolveDropControlClass(ibValueForm* form, const ibSourceDescription& d
 			return ibEmptyString;   // broken binding (a hop missed) -> nothing to create
 		// A field inside a list / table section is a COLUMN, bindable only INTO that table; the drop's tablebox
 		// branch serves the valid drop, so a canvas / non-table drop here declines instead of a broken control.
-		if (containerIsTable)
+		// A TABLE inside one is a table of its own (a list's filter, sort, grouping) and drops as one.
+		if (containerIsTable && !isTable)
 			return ibEmptyString;
 		if (!isTable) {
 			if (leaf == nullptr)

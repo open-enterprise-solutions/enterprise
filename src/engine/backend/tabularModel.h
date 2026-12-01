@@ -1530,14 +1530,15 @@ public:
 	// — a display concern of the hierarchical list, NOT a queryable accessor. Null = not a folder hierarchy.
 	virtual std::shared_ptr<const ibBackendQueryColumn> GetFolderDisplayColumn() const { return nullptr; }
 
-	// Discard the rendered view and re-fetch everything (batch mutations wxDVC's incremental tracking can't follow).
+	// THE ROWS CHANGED WHERE THEY STAND — moved, cleared, written past the model, a table of a setting read again: the
+	// views read them again (Cleared) and keep the group they stand in. ANOTHER SET of rows — a setting replaced, a
+	// filter or a sort added, a new order — is RefetchAll, a reset: read from the top, the group drilled into left. The
+	// two had one body, and a row moved in a table in the Hierarchical view put its reader back at the top (2026-12-01).
 	// CONST (touches only the mutable view generation + the provider) so the RAM snapshot's Clear can run in a const fetch.
 	void NotifyReset() const {
 		BumpViewGeneration();
-		if (m_modelProvider) {
-			m_modelProvider->BeforeReset();
-			m_modelProvider->AfterReset();
-		}
+		if (m_modelProvider)
+			m_modelProvider->Cleared();
 	}
 
 	// Structural-change notify hook the RAM value-storage calls after Add/Insert/Remove/Clear on the nodes: a

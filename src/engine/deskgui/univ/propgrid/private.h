@@ -46,10 +46,6 @@
 // width of optional bitmap/image in front of property
 #define ibPG_CUSTOM_IMAGE_WIDTH         20
 
-#define ibPG_NAT_BUTTON_BORDER_ANY      1
-#define ibPG_NAT_BUTTON_BORDER_X        1
-#define ibPG_NAT_BUTTON_BORDER_Y        1
-
 
 #define ibPG_CONTROL_MARGIN             0 // space between splitter and control
 

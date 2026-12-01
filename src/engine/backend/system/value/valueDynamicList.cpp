@@ -131,6 +131,23 @@ private:
 	std::shared_ptr<const ibBackendQueryable>  m_source;   // the reading the columns point into; none for a query's schema
 };
 
+// THE LIST'S FILTER, SORT AND GROUPING — the parts' bodies (valueComposerSettings.h) under the list's names, which is all
+// they add: a script and the designer read whose setting a table shows.
+class ibValueDynamicListFilter : public ibValueModelFilter {
+public:
+	explicit ibValueDynamicListFilter(ibValueModel* owner) : ibValueModelFilter(owner) {}
+};
+
+class ibValueDynamicListSort : public ibValueModelSort {
+public:
+	explicit ibValueDynamicListSort(ibValueModel* owner) : ibValueModelSort(owner) {}
+};
+
+class ibValueDynamicListGrouping : public ibValueModelGrouping {
+public:
+	explicit ibValueDynamicListGrouping(ibValueModel* owner) : ibValueModelGrouping(owner) {}
+};
+
 namespace {
 // (ibDynamicListProvider DELETED — the dynamic list fetches through the base ibValueModel::RunComposerPage now,
 //  like every other model: ONE fetch in the parent. Its keyset provider + ibDynamicListNode are gone;
@@ -166,7 +183,9 @@ private:
 
 ibValueDynamicList::ibValueDynamicList(const std::shared_ptr<const ibBackendQueryable>& queryable, ibDynamicListView view)
 	: ibValueModelCursor(), ibSourceDataObject(),
-	  m_columns(nullptr), m_view(view)
+	  m_columns(nullptr),
+	  m_settingsTables(this),
+	  m_view(view)
 {
 	// ⚠ THE SOURCE'S OWN APPLICATION FIRST, the ACTIVE one only if there is no source to ask. A
 	// queryable lives in the application it was created in — the edited one in the studio, the
@@ -282,7 +301,7 @@ void ibValueDynamicList::RebuildSource()
 		}
 		m_columns = new ibValueDynamicListColumnCollection(m_querySchema);   // ibValuePtr owns
 		PruneUnresolvedSettings();   // the query decides which fields exist; the settings follow it
-		NotifyReset();
+		RefetchAll();   // another set of rows — another query
 		return;
 	}
 
@@ -341,7 +360,9 @@ void ibValueDynamicList::PruneUnresolvedSettings()
 		const ibString head = path.BeforeFirst(ibT('.'));
 		if (head.IsEmpty())
 			return true;
-		return explorer->FindByName(head) != nullptr;
+		// …a field: the tables over the setting stand among the fields too, and nothing is filtered by them.
+		const ibSourceExplorer* node = explorer->FindByName(head);
+		return node != nullptr && !node->IsTableSection();
 	});
 }
 
@@ -355,7 +376,7 @@ void ibValueDynamicList::RefreshComposerSettings()
 	// into that slot instead would wipe their filter every time the source was re-bound
 	// (Max, 2026-08-24).
 	GetModelComposer().LoadVariants(GetCompositionDesc().m_variants);
-	NotifyReset();
+	RefetchAll();   // another set of rows — the settings stated again
 }
 
 // ⭐ ADD A FILTER — a line in the READER's setting, like every other filter there is. It used to go
@@ -366,7 +387,7 @@ void ibValueDynamicList::RefreshComposerSettings()
 void ibValueDynamicList::AddFilter(const ibString& path, const ibString& op, const ibValue& value)
 {
 	m_composer.Filter(path, op, value);
-	NotifyReset();
+	RefetchAll();   // another set of rows
 }
 
 // Add a sort — a line in the READER's setting, the same place a filter goes and the same place the
@@ -379,7 +400,7 @@ void ibValueDynamicList::AddFilter(const ibString& path, const ibString& op, con
 void ibValueDynamicList::AddSort(const ibString& path, bool ascending)
 {
 	m_composer.Sort(path, ascending);
-	NotifyReset();
+	RefetchAll();   // another order — read from the top
 }
 
 // ⭐⭐ A SORT IS ONLY A SORT IF THE SOURCE HAS THAT COLUMN.
@@ -678,10 +699,18 @@ const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const
 				continue;
 			m_sourceExplorer.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one (valueTable.cpp)
 		}
+	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-11-30) — a form takes one out from under the
+	// list as a table box, and a person edits the list's setting right there (GetValueBySourceHop hands it over).
+	m_settingsTables.FillSourceExplorer(m_sourceExplorer);
 	// The list's DEFAULT view rides onto the explorer: a Choice list stamps the choice flag the form auto-build copies
 	// onto the mainTableBox (where it serialises per-form). A Normal list leaves it off. This is the ONE propagation.
 	m_sourceExplorer.SetChoiceMode(m_view == ibDynamicListView_Choice);
 	return &m_sourceExplorer;
+}
+
+bool ibValueDynamicList::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+{
+	return m_settingsTables.GetValueBySourceHop(hop, out) || ibTabularDataObject::GetValueBySourceHop(hop, out);
 }
 
 ibString ibValueDynamicList::GetSourceCaption() const
@@ -907,3 +936,7 @@ VALUE_TYPE_REGISTER(ibValueDynamicList, "DynamicList", g_valueDynamicListCLSID);
 // OWN value (GetValue → this), so its C++ type MUST be in the ctor registry or GetTypeIDByRef asserts.
 // Mirrors the value-table's VL_TROW registration — missed in the dynamic-list migration.
 SYSTEM_TYPE_REGISTER(ibDynamicListReturnLine, "DynamicListRow", system_to_clsid("VL_DLROW"));
+// The parts of its setting, as tables a form shows.
+SYSTEM_TYPE_REGISTER(ibValueDynamicListFilter,   "DynamicListFilter",   system_to_clsid("VL_STFL"));
+SYSTEM_TYPE_REGISTER(ibValueDynamicListSort,     "DynamicListSort",     system_to_clsid("VL_STSR"));
+SYSTEM_TYPE_REGISTER(ibValueDynamicListGrouping, "DynamicListGrouping", system_to_clsid("VL_STGR"));

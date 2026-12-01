@@ -12,11 +12,15 @@
 #include "backend/propertyManager/property/propertyString.h"   // ibPropertyString — the custom query text
 #include "backend/createRequest.h"   // ibCreateRequest — what narrows a list, handed in at CREATION
 #include "backend/query/queryLowering.h"              // ibQueryLowering::ibQueryOutputColumn — what the arbitrary query produces
+#include "backend/system/value/composition/valueComposerSettings.h"   // ibValueModelSettingsTables — its setting's parts as tables
 
 class ibBackendQueryable;
 class ibBackendQueryColumn;
 class ibQueryableSourceDescriptor;
 class ibValueDynamicListColumnCollection;   // the list's columns — valueDynamicList.cpp
+class ibValueDynamicListFilter;             // the parts of its setting, as tables — valueDynamicList.cpp
+class ibValueDynamicListSort;
+class ibValueDynamicListGrouping;
 
 constexpr ibClassID g_valueDynamicListCLSID = value_to_clsid("VL_DLST");
 
@@ -249,10 +253,9 @@ public:
 
 	// The list is BOTH an ibSourceDataObject (the scalar walk holds that pointer) and, through ibValueModel,
 	// an ibTabularDataObject. Two unrelated bases declare this signature, so they are two slots; the body is
-	// the table's, and this bridges the source one to it. See valueTable.h for the full note.
-	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override {
-		return ibTabularDataObject::GetValueBySourceHop(hop, out);
-	}
+	// the table's, and this bridges the source one to it. See valueTable.h for the full note. The parts of its
+	// setting it offers as tables (GetSourceExplorer) are answered first, by their ids.
+	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	using ibValueModel::GetValueBySourceHop;   // the ROW form (item, hop, out), hidden by the declaration above
 
 	virtual ibString GetSourceCaption() const override;
@@ -308,6 +311,10 @@ private:
 	// The dynamic list uses the ONE base composer (GetModelComposer()); its SETTINGS are the
 	// description in the "Settings" property above, and there is no live object over them.
 	ibValuePtr<ibValueDynamicListColumnCollection> m_columns;   // the list's own columns — its queryable's, or its query's outputs
+
+	// ITS FILTER, SORT AND GROUPING AS TABLES — offered among its fields, so a form shows them where a person wants
+	// them; each reads and writes this list's setting.
+	ibValueModelSettingsTables<ibValueDynamicListFilter, ibValueDynamicListSort, ibValueDynamicListGrouping> m_settingsTables;
 
 	// WHAT THE ARBITRARY QUERY PRODUCES, and what went wrong if it produces nothing. Rebuilt on every
 	// RebuildSource — which is what makes the pickers follow the text: change the query, and the

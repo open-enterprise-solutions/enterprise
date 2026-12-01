@@ -242,15 +242,9 @@ void ibValueModelTableBox::Command_ShowListSettings()
 {
 	// ⭐ A COPY OF THE ACTIVE SETTING GOES IN, AND ON OK IT IS SET BACK ON THE MODEL — that is the whole of it, and the
 	// window's own door does it (ibDialogListSettings::ShowUserSettings). …and the APPLICATION is handed in by the
-	// box: it knows which one it is showing.
-	//
-	// ⭐ ANOTHER SETTING IS ANOTHER SET OF ROWS — read from the top, the group drilled into left, as a search's are: a
-	// group is the old arrangement's, and read again under the new one it held that arrangement's crumb over rows that
-	// are not its (a grouping taken off, 2026-11-24). The client is told (Parent in the State).
-	if (ibDialogListSettings::ShowUserSettings(m_tableModel, GetMetaData())) {
-		m_fetchFromTop = true;
-		m_drillItem = ibDataViewItem();
-	}
+	// box: it knows which one it is showing. Another setting is another set of rows — the model's reset says so to every
+	// view, this one too (ibTableModelView::AfterReset).
+	ibDialogListSettings::ShowUserSettings(m_tableModel, GetMetaData());
 }
 
 // ⭐⭐ THE SAME SHELF A REPORT HAS, addressed the same way: by the LEAF OF THE BINDING, so the
@@ -270,10 +264,8 @@ void ibValueModelTableBox::Command_ShowSavedSettings(bool restore)
 				ibSettingsCategory::List, SettingsObjectKey(), GetMetaData())) {
 			// ⚠ A LIST IS NOT A REPORT: it re-reads AT ONCE. The report's sheet stays the one that was built until
 			// somebody says Compose; here the rows on screen are the answer to the setting that was just replaced,
-			// so leaving them would show the previous setting's rows. …and from the top, the group drilled into left, as
-			// Command_ShowListSettings says.
-			m_fetchFromTop = true;
-			m_drillItem = ibDataViewItem();
+			// so leaving them would show the previous setting's rows — and from the top, the group drilled into left
+			// (ibTableModelView::AfterReset).
 			m_tableModel->RefetchAll();
 		}
 		return;

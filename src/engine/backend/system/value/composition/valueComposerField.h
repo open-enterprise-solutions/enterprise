@@ -150,6 +150,11 @@ public:
 	virtual bool CompareValueEQ(const ibVariant& cParam) const override;
 	virtual bool CompareValueNE(const ibVariant& cParam) const override;
 
+	// ⭐ A VALUE ACROSS THE FIELD IS OF THE FIELD'S TYPE — a filter's value is chosen within its field (a settings
+	// table's link by type, ibValueModelFilter::GetTypeLink), so the field is what narrows it. A field written across
+	// it stays a field: `Price > Cost`.
+	virtual bool AdjustOutValue(const ibValue& varValue, ibValue& out) const override;
+
 	const ibString& GetPath() const { return m_path; }
 	void SetPath(const ibString& path) { m_path = path; }
 

@@ -162,7 +162,9 @@ CMake's glob forgives the miss, MSBuild does not.
 there beats a new member. A header costs its transitive closure, not its direct includers: `form.h`
 has 23 direct includers and reaches 603 translation units. Touch a wide header last, once per
 batch, and never for a comment alone. After splitting a header, grep its includers: each includes
-what it uses.
+what it uses. A class only one family uses lives beside that family, not in the header of the base it
+derives from: the settings tables (`ibValueModelSettings`) are in `valueComposerSettings.h`, not in
+`tabularModel.h`.
 
 **To change a wx control deeply, fork it into an `ib*` class** (`ibDataView`) whose header names
 the wx version it came from and lists the changes; the wx submodule stays pristine. A small change
