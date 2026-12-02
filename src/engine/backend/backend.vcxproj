@@ -858,6 +858,8 @@
     <ClCompile Include="moduleManager\moduleManagerExt.cpp" />
     <ClCompile Include="moduleManager\moduleManagerMetadataUnit.cpp" />
     <ClCompile Include="moduleManager\moduleManagerDataUnit.cpp" />
+    <ClCompile Include="moduleManager\moduleManagerPictureLibUnit.cpp" />
+    <ClCompile Include="moduleManager\moduleManagerPictureApplicationLibUnit.cpp" />
     <ClCompile Include="moduleManager\moduleManagerUnit.cpp" />
     <ClCompile Include="objCtor.cpp" />
     <ClCompile Include="srcDataObject.cpp" />

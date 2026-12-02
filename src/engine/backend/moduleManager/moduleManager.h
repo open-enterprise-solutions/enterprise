@@ -214,6 +214,74 @@ class BACKEND_API ibValueModuleManager :
 		ibMetaData* m_metaData;
 	};
 
+	// "PictureLib" global — the engine's pictures a script names, `PictureLib.<Name>`: the set the engine ships, the
+	// same for every application, so it holds nothing. Read only: a property is one picture
+	// (moduleManagerPictureLibUnit.cpp). The application's own are "PictureApplicationLib".
+	class BACKEND_API ibValuePictureLibUnit :
+		public ibValueDynamicMembers {
+	public:
+
+		ibValuePictureLibUnit();
+		virtual ~ibValuePictureLibUnit();
+
+		//check is empty
+		virtual bool IsEmpty() const override { return false; }
+
+		// the engine's picture of that name
+		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
+		void FillMembers(ibMemberTable& helper) const;   // bound in ctor
+	};
+
+	// "PictureApplicationLib" global — the application's pictures a script names, `PictureApplicationLib.<Name>`:
+	// its Picture objects, read off its metadata at every ask — there is no table of names to go stale, so a picture
+	// added in the studio is a name at once, to the code and to the editor's completion. Read only: a property is one
+	// picture (moduleManagerPictureApplicationLibUnit.cpp). The engine's are "PictureLib".
+	class BACKEND_API ibValuePictureApplicationLibUnit :
+		public ibValue {
+	public:
+
+		ibValuePictureApplicationLibUnit() : ibValue(ibValueTypes::TYPE_VALUE, true), m_metaData(nullptr) {}
+		ibValuePictureApplicationLibUnit(ibMetaData* metaData);
+		virtual ~ibValuePictureApplicationLibUnit();
+
+		//check is empty
+		virtual bool IsEmpty() const override { return false; }
+
+		//operator '=='
+		virtual bool CompareValueEQ(const ibVariant& cParam) const override
+		{
+			ibValuePictureApplicationLibUnit* comparePictures = dynamic_cast<ibValuePictureApplicationLibUnit*>(cParam.GetRef());
+			if (comparePictures) {
+				return m_metaData == comparePictures->GetMetaData();
+			}
+			return false;
+		}
+
+		//operator '!='
+		virtual bool CompareValueNE(const ibVariant& cParam) const override {
+			ibValuePictureApplicationLibUnit* comparePictures = dynamic_cast<ibValuePictureApplicationLibUnit*>(cParam.GetRef());
+			if (comparePictures) {
+				return m_metaData != comparePictures->GetMetaData();
+			}
+			return false;
+		}
+
+		// The names, straight off the Picture objects; a property is the picture at that place.
+		virtual long FindProp(const ibString& strPropName) const override;
+		virtual long GetNProps() const override;
+		virtual const ibString& GetPropName(const long lPropNum) const override;
+		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+		virtual bool IsPropReadable(const long lPropNum) const override { return lPropNum >= 0 && lPropNum < GetNProps(); }
+		virtual bool IsPropWritable(const long /*lPropNum*/) const override { return false; }
+
+		const ibMetaData* GetMetaData() const { return m_metaData; }
+		ibMetaData* GetMetaData() { return m_metaData; }
+
+	private:
+		ibMetaData* m_metaData;
+	};
+
 protected:
 
 	//metaData and external variant
@@ -269,6 +337,12 @@ protected:
 
 	// global data manager — the "Data" queryable-source root (L4-2)
 	ibValuePtr<ibValueDataUnit> m_dataManager;
+
+	// global picture library — the "PictureLib" pictures, the engine's
+	ibValuePtr<ibValuePictureLibUnit> m_pictureManager;
+
+	// global application picture library — the "PictureApplicationLib" pictures, the application's own
+	ibValuePtr<ibValuePictureApplicationLibUnit> m_pictureApplicationManager;
 
 	// the context types' objects (EnumManager / SystemManager) — made for this manager as its main module comes up,
 	// held while it is up: the compile module's context binds only reference them

@@ -106,22 +106,36 @@ ibMaterializeSpec ibSchemaMaterialize::ToReadSpec(const ibString& tableName) con
 // ⚠ A STRING IS DECLARED IN CHARACTERS AND INDEXED IN BYTES, which is the whole reason this exists:
 // VARCHAR(255) in a UTF8 database is 1020 bytes, so two of them pass Firebird's ceiling on a key of
 // two fields — far under any segment limit, where nothing was looking.
+//
+// ⚠ …AND A STRING IN UNICODE'S ORDER IS INDEXED BY ITS SORT KEY, not by its bytes (m_stringCollateClause, 2026-12-02):
+// Firebird reserves 6 bytes a character for it (Utf16Collation::keyLength), so VARCHAR(255) is 1530, and three of them
+// pass the ceiling that three of them in the base's own order did not.
+//
+// ⚠ …AND A FIELD OF A KEY OF SEVERAL IS STORED IN RUNS OF FOUR BYTES, each run a fifth byte after it — Firebird's
+// compound key, ⌈width/4⌉ × 5 a field — and a number is indexed as a double (an INTEGER, a SMALLINT: 8 bytes) or an
+// int64 key (a BIGINT: 10). Counted as declared, three UNICODE VARCHAR(210) and their three type fields were 3798 bytes
+// of a 4000-byte ceiling, and Firebird refused the index at the apply's commit — "key size exceeds implementation
+// restriction", the refusal IndexKeyFitsOrSay exists to say first. Measured on 16 KB pages (2026-12-02): those six
+// fields fit up to VARCHAR(180) and not at 182, a lone UNICODE VARCHAR(680) fits and 700 does not — a quarter of the
+// page, the segments so counted. On 32 KB pages, the page a new base is created with since (m_pageSize): the six fields
+// fit up to VARCHAR(360), a lone VARCHAR(1360), one of 1076 with a 16-byte reference after it, either direction — and
+// this count lets through 357 and 1076. A key of one field is counted as one of several too: a fifth too much is the safe side.
 static size_t ibIndexFieldByteWidth(const ibColumnType& t)
 {
+	size_t width = 8;
 	switch (t.m_kind) {
-	case ibCanonicalKind::Boolean: return 2;
-	case ibCanonicalKind::Integer: return 4;
-	case ibCanonicalKind::BigInt:  return 8;
-	case ibCanonicalKind::Date:    return 8;
-	case ibCanonicalKind::Guid:    return 16;
-	case ibCanonicalKind::Binary:  return (t.m_length > 0 ? (size_t)t.m_length : (size_t)16);
-	case ibCanonicalKind::Number:  return (t.m_precision <= 4 ? 2u : t.m_precision <= 9 ? 4u
-	                                     : t.m_precision <= 18 ? 8u : 16u) + 1u;
+	case ibCanonicalKind::Boolean: width = 8; break;    // a SMALLINT where a base has no BOOLEAN
+	case ibCanonicalKind::Integer: width = 8; break;
+	case ibCanonicalKind::BigInt:  width = 10; break;
+	case ibCanonicalKind::Date:    width = 8; break;
+	case ibCanonicalKind::Guid:    width = 16; break;
+	case ibCanonicalKind::Binary:  width = t.m_length > 0 ? (size_t)t.m_length : (size_t)16; break;
+	case ibCanonicalKind::Number:  width = t.m_precision <= 9 ? 8u : t.m_precision <= 18 ? 10u : 18u; break;
 	case ibCanonicalKind::Blob:    return 32767u;   // never index a blob — force the hash
 	case ibCanonicalKind::Text:    return 32767u;   // …nor a string of no limit: a text blob on Firebird
-	case ibCanonicalKind::String:  return (size_t)((t.m_length > 0 ? t.m_length : 255) * 4 + 2);
+	case ibCanonicalKind::String:  width = (size_t)((t.m_length > 0 ? t.m_length : 255) * 6 + 2); break;
 	}
-	return 8;
+	return (width + 3) / 4 * 5;
 }
 
 void ibDeclareDerivedKey(ibSchemaTable& table, const ibString& tableName,
@@ -388,10 +402,10 @@ const ibSchemaSeedRow* FindSeedRow(const std::vector<ibSchemaSeedRow>& seed, con
 //
 // This used to render both rows into fingerprint STRINGS and compare those — a
 // text conversion per cell, twice per comparison, to answer a question the
-// values can answer themselves. Values are compared by ibValue's ordering, which
-// for a reference is its guid and not its presentation (the presentation is
-// unstable and can cost a DB lookup — that was the reason for the old
-// GetHashKey, and the ordering gives it for free).
+// values can answer themselves. Values are compared by their own `==`, which
+// for a reference is its type and guid and not its presentation (the presentation
+// is unstable and can cost a DB lookup — that was the reason for the old
+// GetHashKey, and the equality gives it for free; the ORDER of references reads it).
 //
 // An enum row has no cells -> both empty -> equal -> a matched enum never re-writes.
 bool SeedRowsEqual(const ibSchemaSeedRow& a, const ibSchemaSeedRow& b)
@@ -403,7 +417,7 @@ bool SeedRowsEqual(const ibSchemaSeedRow& a, const ibSchemaSeedRow& b)
 	for (; itA != a.m_values.end(); ++itA, ++itB) {
 		if (itA->first != itB->first)                       // different column -> different shape
 			return false;
-		if (itA->second.CompareValueLS(itB->second) != 0)
+		if (itA->second != itB->second)
 			return false;
 	}
 	return true;
@@ -552,7 +566,7 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 		return std::all_of(key.begin(), key.end(), [&a, &b](const std::shared_ptr<const ibBackendQueryColumn>& col) {
 			const auto lhs = a.m_values.find(col->GetColumnId());
 			const auto rhs = b.m_values.find(col->GetColumnId());
-			return lhs != a.m_values.end() && rhs != b.m_values.end() && lhs->second.CompareValueLS(rhs->second) == 0;
+			return lhs != a.m_values.end() && rhs != b.m_values.end() && lhs->second == rhs->second;
 		});
 	};
 

@@ -7,22 +7,6 @@
 #include "backend/backend_exception.h"
 
 #include <algorithm>  // lexicographical_compare / equal — the entry walk
-#include <cwctype>    // towupper — the non-ASCII half of the case fold
-
-
-namespace {
-// Upper-fold ONE character. Every name a script writes, and every digit an
-// integer key prints, is ASCII — a compare and a subtract, inlined. std::towupper
-// is locale-aware and does not inline, and it was being paid per CHARACTER of
-// every key on every hash AND every comparison; the non-ASCII tail still goes to
-// it, so what counts as equal is unchanged.
-inline wchar_t FoldChar(const wchar_t c)
-{
-	if (c < 128)
-		return (c >= L'a' && c <= L'z') ? (wchar_t)(c - (L'a' - L'A')) : c;
-	return (wchar_t)std::towupper((wint_t)c);
-}
-}
 
 // WHICH RULE A KEY FOLLOWS — decided by what the key is, with nothing rendered to text on the way.
 //
@@ -57,7 +41,7 @@ size_t ibValueMap::HashOf(const ibValue& key) const
 		const ibString& text = KeyText(key, held);
 		std::uint64_t h = kIbHashBasis;
 		for (const ibChar* p = text.c_str(); *p != ibT('\0'); ++p)
-			h = ibHashCombine(h, FoldChar(*p));
+			h = ibHashCombine(h, ibToUpper(*p));   // a field name's fold: ASCII inline, a letter past it Unicode's
 		return (size_t)h;                                    // folded once, per lookup — not per candidate
 	}
 	return key.GetValueHash();                               // the value's own hash, agreeing with its order
@@ -77,7 +61,7 @@ static bool FoldedEquals(const ibString& a, const ibString& b)
 	for (; *pa != ibT('\0'); ++pa, ++pb) {
 		if (*pa == *pb)
 			continue;
-		if (FoldChar(*pa) != FoldChar(*pb))
+		if (ibToUpper(*pa) != ibToUpper(*pb))
 			return false;
 	}
 	return true;
@@ -98,7 +82,7 @@ bool ibValueMap::KeyMatches(const ibValue& candidate, const ibValue& key) const
 		const ibString& keyText  = KeyText(key, heldKey);
 		return m_keyKind == ibKeyKind::Name ? FoldedEquals(candText, keyText) : candText == keyText;
 	}
-	return candidate.CompareValueLS(key) == 0;
+	return ibValueEqual{}(candidate, key);   // the one equality a key is matched by (value.h)
 }
 
 long ibValueMap::FindWithHash(const ibValue& key, const size_t hash) const

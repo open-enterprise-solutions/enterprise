@@ -102,7 +102,8 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(oesLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>ws2_32.lib;crypt32.lib;bcrypt.lib;mbedtls.lib;llhttp.lib;lodepng.lib;lunasvg.lib;libharu.lib;expat.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- icu.lib and its data, the object that defines the entry point ICU's code names (localization\icu\icudt.vcxproj). -->
+      <AdditionalDependencies>ws2_32.lib;crypt32.lib;bcrypt.lib;mbedtls.lib;llhttp.lib;lodepng.lib;lunasvg.lib;libharu.lib;expat.lib;icu.lib;$(oesIntDir)icudt\icudata.obj;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -210,9 +211,49 @@
     <ClCompile Include="picturePredefined.cpp" />
     <ClCompile Include="guid.cpp" />
     <ClCompile Include="job\jobScheduleRules.cpp" />
+    <!-- ICU's doors, localization's alone: its headers, and its static build's (localization\icu\icu.vcxproj). -->
+    <ClCompile Include="localization\calendarName.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\character.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\collation.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\datePattern.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="localization\dictionary.cpp" />
-    <ClCompile Include="localization\locale.cpp" />
+    <ClCompile Include="localization\firstWeekDay.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\language.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\locale.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="localization\localization.cpp" />
+    <ClCompile Include="localization\numberInWords.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\numberSeparator.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="localization\timeZone.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="memory\lz\lzhuf.cpp" />
     <ClCompile Include="memory\compression.cpp" />
     <ClCompile Include="memory\memoryBuffer.cpp" />
@@ -259,7 +300,10 @@
     <ClCompile Include="query\queryRewrite.cpp" />
     <ClCompile Include="query\anyQueryConstructorModel.cpp" />
     <ClCompile Include="query\queryRefusal.cpp" />
-    <ClCompile Include="regEx.cpp" />
+    <ClCompile Include="regEx.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)icu\icu4c\source\common;$(oes3rdParty)icu\icu4c\source\i18n;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>U_STATIC_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="serialize\dataBuilder.cpp" />
     <ClCompile Include="serialize\provider\fileProvider.cpp" />
     <ClCompile Include="serialize\provider\jsonProvider.cpp" />
@@ -278,7 +322,6 @@
     <ClCompile Include="syntaxHelper\helpService.cpp" />
     <ClCompile Include="system.cpp" />
     <ClCompile Include="tabular\tabularModelView.cpp" />
-    <ClCompile Include="timeZone.cpp" />
     <ClCompile Include="typeName.cpp" />
     <ClCompile Include="variant.cpp" />
     <ClCompile Include="utils\base64.cpp" />
@@ -345,10 +388,15 @@
     <ClInclude Include="guid.h" />
     <ClInclude Include="hash.h" />
     <ClInclude Include="job\jobSchedule.h" />
+    <ClInclude Include="localization\calendarName.h" />
+    <ClInclude Include="localization\datePattern.h" />
+    <ClInclude Include="localization\firstWeekDay.h" />
     <ClInclude Include="localization\dictionary.h" />
-    <ClInclude Include="localization\languageTable.h" />
     <ClInclude Include="localization\locale.h" />
     <ClInclude Include="localization\localization.h" />
+    <ClInclude Include="localization\numberInWords.h" />
+    <ClInclude Include="localization\numberSeparator.h" />
+    <ClInclude Include="localization\timeZone.h" />
     <ClInclude Include="logger\loggerQuery.h" />
     <ClInclude Include="memory\lz\lzhuf.h" />
     <ClInclude Include="memory\compression.h" />
@@ -415,7 +463,6 @@
     <ClInclude Include="syntaxHelper\helpService.h" />
     <ClInclude Include="system.h" />
     <ClInclude Include="tabular\tabularModelView.h" />
-    <ClInclude Include="timeZone.h" />
     <ClInclude Include="typeName.h" />
     <ClInclude Include="variant.h" />
     <ClInclude Include="variant_ptr.h" />

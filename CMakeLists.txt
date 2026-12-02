@@ -380,19 +380,132 @@ else()
     target_compile_options(plutovg PRIVATE -w)
 endif()
 
-# THE CORE'S TIME ZONES (core/timeZone.cpp) — the IANA rules. MSVC has them (std::chrono::tzdb, from Windows' own
-# ICU); GCC before 14 and Apple's libc++ do not, so there the core takes Howard Hinnant's date library, the one
-# std::chrono::tzdb came from, reading the system's /usr/share/zoneinfo (USE_OS_TZDB): no rules are shipped. One
-# file of it, hidden like the libraries above. It goes when every toolchain the builds use has a C++20 tzdb.
-if(NOT MSVC)
-    oes_require_submodule(date include/date/tz.h)
-    add_library(date-tz STATIC "${OES_3RDPARTY_DIR}/date/src/tz.cpp")
-    target_include_directories(date-tz PUBLIC "${OES_3RDPARTY_DIR}/date/include")
-    # Its own chrono types throughout (HAS_CHRONO_20=0): libstdc++ 11 has no <format>, Apple libc++ no tzdb types.
-    target_compile_definitions(date-tz PUBLIC USE_OS_TZDB=1 HAS_REMOTE_API=0 HAS_CHRONO_20=0)
-    set_target_properties(date-tz PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
-    target_compile_options(date-tz PRIVATE -w)
+# THE CORE'S LANGUAGE RULES — ICU, read in core/localization/ and core/regEx.cpp alone: a number in words, a number's
+# plural category, the capital a sentence starts with, the calendar's names, a date pattern, the week's first day, a
+# locale's language, a letter and its case, a number's separators, the order of words, the time zones' rules (the IANA
+# database ICU carries) and a regular expression. Taken as it is released (icu4c of the submodule; a new release is a
+# new gitlink), and built here as core/localization/icu/*.vcxproj build it - ICU has no CMake of its own:
+#   icu      - ONE static library of its common and i18n, every .cpp; each folder keeps the definition its own build gives
+#              it (a common file refuses to compile without U_COMMON_IMPLEMENTATION, an i18n one without
+#              U_I18N_IMPLEMENTATION); U_STATIC_IMPLEMENTATION, hidden and position-independent, so nothing of it is seen
+#              past the core. C++17 and C11 as its own build asks; precise floating point (made before the /fp:fast below).
+#   icutu, genccode - its tool library and the tool that writes its data as an object, on its stub data.
+#   icudt    - its data, core/localization/icu/icudt<version>l.dat, written by genccode as ONE object whose one
+#              symbol is ICU's data entry point: an object file on Windows (no DLL export), assembly elsewhere
+#              (hidden: U_HIDE_DATA_SYMBOL). The core links it after icu, so ICU finds its data inside the core.
+#   icudt-dat - that file anew, only when asked for and only with Python 3: built from the submodule's sources by
+#              ICU's data builder (on genrb) with the filter of what the core carries
+#              (core/localization/icu/icu-data-filter.json), and packed by icupkg - for a new ICU release or a changed
+#              filter, and committed with it. The file is named for its release, so a release without its data stops
+#              the build at icudt.
+oes_require_submodule(icu icu4c/source/common/unicode/uvernum.h)
+set(OES_ICU_SOURCE "${OES_3RDPARTY_DIR}/icu/icu4c/source")
+file(STRINGS "${OES_ICU_SOURCE}/common/unicode/uvernum.h" OES_ICU_MAJOR REGEX "^#define U_ICU_VERSION_MAJOR_NUM [0-9]+")
+string(REGEX MATCH "[0-9]+$" OES_ICU_MAJOR "${OES_ICU_MAJOR}")
+find_package(Threads REQUIRED)
+find_package(Python3 COMPONENTS Interpreter)   # icudt-dat's alone
+
+# What every ICU target here is built with (core/localization/icu/icu.props for the projects).
+function(oes_icu_target target)
+    target_include_directories(${target} PRIVATE "${OES_ICU_SOURCE}/common" "${OES_ICU_SOURCE}/i18n")
+    target_compile_definitions(${target} PRIVATE U_STATIC_IMPLEMENTATION U_ATTRIBUTE_DEPRECATED=)
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 17 C_STANDARD 11 POSITION_INDEPENDENT_CODE ON
+        CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden)
+    if(MSVC)
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_DEPRECATE)
+        target_compile_options(${target} PRIVATE /utf-8 /W0)
+    else()
+        target_compile_options(${target} PRIVATE -w)
+    endif()
+endfunction()
+
+file(GLOB OES_ICU_COMMON_SOURCES "${OES_ICU_SOURCE}/common/*.cpp")
+file(GLOB OES_ICU_I18N_SOURCES "${OES_ICU_SOURCE}/i18n/*.cpp")
+if(WIN32)
+    set_source_files_properties(${OES_ICU_COMMON_SOURCES} PROPERTIES
+        COMPILE_DEFINITIONS "U_COMMON_IMPLEMENTATION;U_PLATFORM_USES_ONLY_WIN32_API=1")
+else()
+    set_source_files_properties(${OES_ICU_COMMON_SOURCES} PROPERTIES COMPILE_DEFINITIONS U_COMMON_IMPLEMENTATION)
 endif()
+set_source_files_properties(${OES_ICU_I18N_SOURCES} PROPERTIES COMPILE_DEFINITIONS U_I18N_IMPLEMENTATION)
+add_library(icu STATIC ${OES_ICU_COMMON_SOURCES} ${OES_ICU_I18N_SOURCES})
+oes_icu_target(icu)
+target_link_libraries(icu PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+
+file(GLOB OES_ICU_TOOLUTIL_SOURCES "${OES_ICU_SOURCE}/tools/toolutil/*.cpp")
+add_library(icutu STATIC ${OES_ICU_TOOLUTIL_SOURCES})
+oes_icu_target(icutu)
+target_include_directories(icutu PRIVATE "${OES_ICU_SOURCE}/tools/toolutil")
+target_compile_definitions(icutu PRIVATE U_TOOLUTIL_IMPLEMENTATION)
+
+# The tools where ICU's data builder looks for them: <dir>/<tool> in its unix-exec mode, <dir>/<tool>/out/<tool>.exe in its
+# windows-exec one. `$<0:>` keeps a multi-configuration generator from adding a folder per configuration.
+set(OES_ICU_TOOL_DIR "${CMAKE_BINARY_DIR}/icutools")
+file(GLOB OES_ICU_GENRB_SOURCES "${OES_ICU_SOURCE}/tools/genrb/*.c" "${OES_ICU_SOURCE}/tools/genrb/*.cpp")
+list(REMOVE_ITEM OES_ICU_GENRB_SOURCES "${OES_ICU_SOURCE}/tools/genrb/derb.cpp")   # another tool, a main of its own
+file(GLOB OES_ICU_ICUPKG_SOURCES "${OES_ICU_SOURCE}/tools/icupkg/*.cpp")
+file(GLOB OES_ICU_GENCCODE_SOURCES "${OES_ICU_SOURCE}/tools/genccode/*.c")
+foreach(tool genrb icupkg genccode)
+    string(TOUPPER ${tool} upper)
+    add_executable(${tool} ${OES_ICU_${upper}_SOURCES} "${OES_ICU_SOURCE}/stubdata/stubdata.cpp")
+    oes_icu_target(${tool})
+    target_include_directories(${tool} PRIVATE "${OES_ICU_SOURCE}/tools/toolutil")
+    target_link_libraries(${tool} PRIVATE icutu icu)
+    if(WIN32)
+        set_target_properties(${tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${OES_ICU_TOOL_DIR}/${tool}/out$<0:>")
+    else()
+        set_target_properties(${tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${OES_ICU_TOOL_DIR}$<0:>")
+    endif()
+endforeach()
+set_target_properties(genrb icupkg PROPERTIES EXCLUDE_FROM_ALL ON)   # icudt-dat's alone
+
+set(OES_ICU_DATA_DIR "${CMAKE_BINARY_DIR}/icudt")
+set(OES_ICU_DATA_HOME "${CMAKE_SOURCE_DIR}/src/engine/core/localization/icu")
+set(OES_ICU_DATA_PACKAGE "${OES_ICU_DATA_HOME}/icudt${OES_ICU_MAJOR}l.dat")
+if(WIN32)
+    set(OES_ICU_DATA_MODE windows-exec --tool_cfg out)
+    set(OES_ICU_DATA_OBJECT "${OES_ICU_DATA_DIR}/icudata.obj")
+    set(OES_ICU_GENCCODE_FORM -o --skip-dll-export)
+elseif(APPLE)
+    set(OES_ICU_DATA_MODE unix-exec)
+    set(OES_ICU_DATA_OBJECT "${OES_ICU_DATA_DIR}/icudata.S")
+    set(OES_ICU_GENCCODE_FORM -a gcc-darwin)
+else()
+    set(OES_ICU_DATA_MODE unix-exec)
+    set(OES_ICU_DATA_OBJECT "${OES_ICU_DATA_DIR}/icudata.S")
+    set(OES_ICU_GENCCODE_FORM -a gcc)
+endif()
+add_custom_command(
+    OUTPUT "${OES_ICU_DATA_OBJECT}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${OES_ICU_DATA_DIR}"
+    COMMAND $<TARGET_FILE:genccode> ${OES_ICU_GENCCODE_FORM} -d "${OES_ICU_DATA_DIR}" -f icudata
+        -e icudt${OES_ICU_MAJOR} "${OES_ICU_DATA_PACKAGE}"
+    DEPENDS genccode "${OES_ICU_DATA_PACKAGE}"
+    COMMENT "ICU data: the languages' rules into one object for the core"
+    VERBATIM)
+if(Python3_Interpreter_FOUND)
+    # An earlier release's file goes with it: each is named for its release.
+    file(GLOB OES_ICU_DATA_PACKAGES "${OES_ICU_DATA_HOME}/icudt*l.dat")
+    add_custom_target(icudt-dat
+        COMMAND ${CMAKE_COMMAND} -E env "PYTHONPATH=${OES_ICU_SOURCE}/python"
+            "${Python3_EXECUTABLE}" -B -m icutools.databuilder --mode ${OES_ICU_DATA_MODE}
+            --src_dir "${OES_ICU_SOURCE}/data" --filter_file "${OES_ICU_DATA_HOME}/icu-data-filter.json"
+            --tool_dir "${OES_ICU_TOOL_DIR}" --out_dir "${OES_ICU_DATA_DIR}/build" --tmp_dir "${OES_ICU_DATA_DIR}/tmp"
+        COMMAND ${CMAKE_COMMAND} -E rm -f ${OES_ICU_DATA_PACKAGES} "${OES_ICU_DATA_PACKAGE}"
+        COMMAND $<TARGET_FILE:icupkg> -tl -s "${OES_ICU_DATA_DIR}/build" -a "${OES_ICU_DATA_DIR}/tmp/icudata.lst"
+            new "${OES_ICU_DATA_PACKAGE}"
+        COMMENT "ICU data from the submodule's sources, filtered, into core/localization/icu"
+        VERBATIM)
+    add_dependencies(icudt-dat genrb icupkg)
+endif()
+if(WIN32)
+    set_source_files_properties("${OES_ICU_DATA_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+else()
+    enable_language(ASM)
+    set_source_files_properties("${OES_ICU_DATA_OBJECT}" PROPERTIES COMPILE_DEFINITIONS U_HIDE_DATA_SYMBOL)
+endif()
+add_library(icudt STATIC "${OES_ICU_DATA_OBJECT}")
+set_target_properties(icudt PROPERTIES LINKER_LANGUAGE C POSITION_INDEPENDENT_CODE ON)
 
 # THE CODE EDITOR'S COMPONENT (deskgui/univ/stc) — Scintilla, and the lexers Lexilla names, under the editor's host in
 # deskgui: in src/3rdparty (Scintilla a release copy, Lexilla a submodule), built here from the files their own Visual

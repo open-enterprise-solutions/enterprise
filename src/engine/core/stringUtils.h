@@ -4,7 +4,7 @@
 #include "core/fstring.h"   // ibString — the engine's own names compare here too
 
 #include <algorithm>
-#include <cwctype>
+#include <cctype>
 #include <string>
 #include <vector>
 
@@ -79,14 +79,14 @@ namespace stringUtils
 
 	inline ibString MakeUpper(const ibString& strSource) {
 		ibString strRet(TrimAll(strSource));
-		std::transform(strRet.begin(), strRet.end(), strRet.begin(), ::towupper);
+		std::transform(strRet.begin(), strRet.end(), strRet.begin(), ibToUpper<ibChar>);
 		return strRet;
 	}
 
 	inline ibString MakeUpper(ibString& strSource) {
 		ibString strRet(strSource);
 		(void)TrimAll(strRet);
-		std::transform(strRet.begin(), strRet.end(), strRet.begin(), ::towupper);
+		std::transform(strRet.begin(), strRet.end(), strRet.begin(), ibToUpper<ibChar>);
 		return strRet;
 	}
 
@@ -135,57 +135,44 @@ namespace stringUtils
 	* marks except _.
 	*/
 	inline bool IsDigit(const ibChar& c) {
-		return std::isdigit(c);
+		return ibIsDigit(c);
 	}
 
 	// A SYSTEM NAME READ AS WORDS — "MyName" "My name": a capital starts a word and is lowered. A run of capitals is
 	// ONE word, kept as written ("HTTPService1" "HTTP service1"), and its last capital starts the next word when a
 	// small letter follows it.
 	inline ibString GenerateSynonym(const ibString& strSystemName) {
-		const auto isUpper = [](ibChar c) { return (c >= ibT('A') && c <= ibT('Z')) || (c >= 0x0410 && c <= 0x042F); };
-		const auto isLower = [](ibChar c) { return (c >= ibT('a') && c <= ibT('z')) || (c >= 0x0430 && c <= 0x044F); };
 		const size_t length = strSystemName.length();
 		ibString strSynonym;
 		for (size_t i = 0; i < length; i++) {
 			const ibChar c = strSystemName[i];
 			if (strSynonym.IsEmpty()) {
-				if (c < 0x80) {
-					strSynonym += ibToUpper(c);
-				}
-				else {
-					strSynonym += c;
-				}
+				strSynonym += ibToUpper(c);
 			}
-			else if (!isUpper(c)) {
+			else if (!ibIsUpper(c)) {
 				strSynonym += c;
 			}
-			else if (isUpper(strSystemName[i - 1]) && !(i + 1 < length && isLower(strSystemName[i + 1]))) {
+			else if (ibIsUpper(strSystemName[i - 1]) && !(i + 1 < length && ibIsLower(strSystemName[i + 1]))) {
 				strSynonym += c;   // inside a run of capitals
 			}
 			else {
 				strSynonym += ibT(' ');
-				if (i + 1 < length && isUpper(strSystemName[i + 1])) {
+				if (i + 1 < length && ibIsUpper(strSystemName[i + 1])) {
 					strSynonym += c;   // a run of capitals starts here
 				}
-				else if (c < 0x80) {
-					strSynonym += ibToLower(c);
-				}
 				else {
-					// Cyrillic uppercase to lowercase: add 0x20
-					strSynonym += ibChar(c + 0x20);
+					strSynonym += ibToLower(c);
 				}
 			}
 		}
 		return strSynonym;
 	}
 
-	inline int CheckCorrectName(const ibString& systemName) {
+	// Where the first character a name may not hold stands, ibNOT_FOUND when it holds none. A name is the language's -
+	// a letter, a digit, `_` - and a letter any alphabet's, as the lexer reads it (translateCode.cpp, ibIsAlpha).
+	inline int FindFirstNotOfName(const ibString& systemName) {
 		for (unsigned int i = 0; i < systemName.length(); i++) {
-			if (!((systemName[i] == '_') ||
-				(systemName[i] >= 'A' && systemName[i] <= 'Z') || (systemName[i] >= 'a' && systemName[i] <= 'z') ||
-				(systemName[i] >= L'\u0410' && systemName[i] <= L'\u042F') || (systemName[i] >= L'\u0430' && systemName[i] <= L'\u044F') ||
-				(systemName[i] >= '0' && systemName[i] <= '9'))) {
-				//wxMessageBox(wxT("You can enter only numbers, letters and the symbol \"_\""), wxT("Error entering value"));
+			if (!((systemName[i] == '_') || ibIsAlpha(systemName[i]) || (systemName[i] >= '0' && systemName[i] <= '9'))) {
 				return i;
 			}
 		}
@@ -201,10 +188,11 @@ namespace stringUtils
 // of the one character where they part.
 //
 // ⚠ READ OFF THE BUFFERS, and a LETTER is the only thing folded. A checked build makes every `[]` of a
-// std::wstring a call, and its towupper updates the locale on every call; a composed sheet files some 400
-// thousand links in a map of this order, named `Link_<row>_<col>`, which part at a digit — a tenth of the
-// sheet's writing went here (stack samples 2026-09-12, Debug). A character below 0x80 that is no letter
-// folds to itself in every locale, so it decides as it stands, and the answer is still the one IsSameAs gives.
+// std::wstring a call, and the C library's towupper, which folded here then, updated the locale on every call;
+// a composed sheet files some 400 thousand links in a map of this order, named `Link_<row>_<col>`, which part
+// at a digit — a tenth of the sheet's writing went here (stack samples 2026-09-12, Debug). A character below
+// 0x80 that is no letter folds to itself, so it decides as it stands, and the answer is still the one IsSameAs
+// gives. A letter folds as Unicode has it (ibToUpper, fstring.h), the same under every locale.
 struct ibCaseFoldLess {
 	bool operator()(const ibString& lhs, const ibString& rhs) const noexcept {
 		const ibChar* const l = lhs.c_str();
@@ -217,8 +205,8 @@ struct ibCaseFoldLess {
 				continue;
 			if (c1 < 0x80 && c2 < 0x80 && !IsLatinLetter(c1) && !IsLatinLetter(c2))
 				return c1 < c2;
-			const auto f1 = ::towupper(c1);
-			const auto f2 = ::towupper(c2);
+			const ibChar f1 = ibToUpper(c1);
+			const ibChar f2 = ibToUpper(c2);
 			if (f1 != f2)
 				return f1 < f2;
 		}

@@ -33,6 +33,7 @@ TEST(DialectDictionary, BaselineScalarTypes) {
     EXPECT_EQ(d.m_typeDateOnly,      wxT("DATE"));
     EXPECT_EQ(d.m_typeStringPattern, wxT("VARCHAR(%d)"));
     EXPECT_EQ(d.m_typeNumberPattern, wxT("DECIMAL(%d,%d)"));
+    EXPECT_TRUE(d.m_stringCollateClause.IsEmpty());   // the base's own order, where a driver names none
 }
 
 // ---------------------------------------------------------------------------

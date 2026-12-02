@@ -7,7 +7,7 @@
 //   2. The dot reads a Map's key as written: c.Name reaches the key "Name", c.name misses it.
 //   3. A Structure's key is a field NAME: it folds case and is reached through a dot.
 //   4. A LINQ group by a string key splits "fr" from "FR". The groups live in LINQ's own collection,
-//      ordered by the language's comparison, so this was already so; it is here because a Map
+//      keyed by the language's `=`, so this was already so; it is here because a Map
 //      and a group must not answer the same question about two strings differently.
 //   5. A key with a quote inside is reached by the subscript, the quote doubled in the literal.
 //   6. Get answers the value bound to a key, or Undefined when nothing is - without raising, which
@@ -15,7 +15,8 @@
 //   7. A key NAMES its entry: ToValueTable over containers builds the columns of its answer from those
 //      names.
 //   8. Undefined and Null are keys a script can WRITE - the lexer makes them values before
-//      anything else - and they are ONE key, the value ordering putting them in one place. A
+//      anything else - and they are TWO keys, as Undefined = Null is False: a key is matched by the
+//      language's `=`, not by the value ordering, which puts them in one place (2026-12-02). A
 //      boolean key is reached by a subscript as by Get and Property: `c[True]` compiles to the
 //      boolean-typed array opcode, which runs since the typed-operand change.
 // ============================================================================
@@ -122,7 +123,8 @@ typed.Insert(Undefined, "nothing");
 typed.Insert(7, "seven");
 if (typed.Count() != 3) { Raise("expected three keys, got " + typed.Count()); }
 if (typed[Undefined] != "nothing") { Raise("typed[Undefined]: " + typed[Undefined]); }
-if (typed[Null] != "nothing") { Raise("Undefined and Null were expected to be one key"); }
+var nullFound = Undefined;
+if (typed.Property(Null, nullFound)) { Raise("Undefined and Null were expected to be two keys, as Undefined = Null is False"); }
 if (typed[7] != "seven") { Raise("typed[7]: " + typed[7]); }
 if (typed.Get(True) != "yes") { Raise("typed.Get(True): " + typed.Get(True)); }
 if (typed[True] != "yes") { Raise("typed[True]: " + typed[True]); }

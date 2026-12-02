@@ -29,7 +29,7 @@
 #include "deskgui/univ/propgrid/private.h"
 
 #include "deskgui/univ/ctrl/comboBox.h"     // ibComboBox — the choice editor
-#include "wx/uilocale.h"
+#include "deskgui/dateconv.h"           // typeConv::UIDateFormat - the short date of the language the client speaks
 
 #include "deskgui/univ/ctrl/spinButton.h"   // ibSpinButton — the number's arrows
 #include "deskgui/univ/theme.h"             // the font's and the cursor's sample: the theme's control surface
@@ -563,7 +563,10 @@ ibFontProperty::ibFontProperty( const wxString& label, const wxString& name,
     {
         wxArrayString faceNames = wxFontEnumerator::GetFacenames();
 
-        faceNames.Sort();
+        // SEAM vs wx: in the core's order of text (ibString::Cmp, Unicode's), not by the characters' numbers
+        faceNames.Sort([](const wxString& first, const wxString& second) {
+            return ibString(first).Cmp(ibString(second));
+        });
 
         ibPGGlobalVars->m_fontFamilyChoices = new ibPGChoices(faceNames);
     }
@@ -2205,17 +2208,15 @@ wxString ibDateProperty::ValueToString( ibVariant& value,
 wxString ibDateProperty::DetermineDefaultDateFormat( bool showCentury )
 {
     // This code is based on datectlg.cpp's GetLocaleDateFormat()
-#if wxUSE_INTL
-    wxString format = wxUILocale::GetCurrent().GetInfo(wxLOCALE_SHORT_DATE_FMT);
+    // SEAM vs wx: the short date of the language the client speaks, as CLDR writes it, by the core - wx asked its
+    // locale, "C" here.
+    wxString format = typeConv::UIDateFormat();
     if ( showCentury )
         format.Replace(wxS("%y"), wxS("%Y"));
     else
         format.Replace(wxS("%Y"), wxS("%y"));
 
     return format;
-#else
-    return wxS("%x");
-#endif // wxUSE_INTL/!wxUSE_INTL
 }
 
 bool ibDateProperty::DoSetAttribute( const wxString& name, ibVariant& value )

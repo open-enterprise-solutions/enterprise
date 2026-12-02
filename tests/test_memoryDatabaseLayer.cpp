@@ -282,6 +282,12 @@ TEST_F(MemoryBaseParity, GroupByHavingAndEmptyFold)
 	ASSERT_EQ(none.size(), 1u);
 	EXPECT_EQ(none[0][0], "0");
 	EXPECT_EQ(none[0][1], "NULL");
+
+	// …and COUNT(*) as a provider's aggregate spells it — the star its argument (ibCol("*")) — counts every row too.
+	const Rows starred = Same(ibQueryIR(ibAggregate(ibScan(ibT("Goods")),
+		{ As(ibFunc(ibT("COUNT"), { Col("*") }), "N"), As(ibFunc(ibT("COUNT")), "M") }, {})), "NN");
+	ASSERT_EQ(starred.size(), 1u);
+	EXPECT_EQ(starred[0][0], starred[0][1]);
 }
 
 // COUNT(DISTINCT x) and DISTINCT rows.

@@ -26,13 +26,13 @@
 #include <wx/listbox.h>
 #endif
 
-#include <wx/numformatter.h>
+#include "deskgui/univ/numFormatter.h"   // ibNumberFormatter - a number's text in the language's separators
+#include "deskgui/dateconv.h"            // typeConv::UIDateFormat - the language's short date
 #include "deskgui/univ/numValidator.h"
 #include <wx/textfile.h>
 #include <wx/tokenzr.h>
 #include <wx/renderer.h>
 #include "deskgui/univ/ctrl/datePickerCtrl.h"
-#include <wx/uilocale.h>
 
 #include "gridextsel.h"
 #include "gridexteditors.h"
@@ -956,7 +956,7 @@ void ibGridCellFloatEditor::BeginEdit(int row, int col, ibGrid* grid)
 		const wxString value = table->GetValue(row, col);
 		if (!value.empty())
 		{
-			if (!wxNumberFormatter::FromString(value, &m_value))
+			if (!ibNumberFormatter::FromString(value, &m_value))
 			{
 				wxFAIL_MSG(wxT("this cell doesn't have float value"));
 				return;
@@ -977,7 +977,7 @@ bool ibGridCellFloatEditor::EndEdit(int WXUNUSED(row),
 	double value;
 	if (!text.empty())
 	{
-		if (!wxNumberFormatter::FromString(text, &value))
+		if (!ibNumberFormatter::FromString(text, &value))
 			return false;
 	}
 	else // new value is empty string
@@ -1021,7 +1021,7 @@ void ibGridCellFloatEditor::StartingKey(wxKeyEvent& event)
 	int keycode = event.GetKeyCode();
 
 	if (wxIsdigit(keycode) || keycode == '+' || keycode == '-'
-		|| keycode == static_cast<int>(wxNumberFormatter::GetDecimalSeparator()))
+		|| keycode == static_cast<int>(ibNumberFormatter::GetDecimalSeparator()))
 	{
 		ibGridCellTextEditor::StartingKey(event);
 
@@ -1145,7 +1145,7 @@ wxString ibGridCellFloatEditor::GetString()
 			m_format += wxT('f');
 	}
 
-	return wxNumberFormatter::Format(m_format, m_value);
+	return ibNumberFormatter::Format(m_format, m_value);
 }
 
 bool ibGridCellFloatEditor::IsAcceptedKey(wxKeyEvent& event)
@@ -1158,7 +1158,7 @@ bool ibGridCellFloatEditor::IsAcceptedKey(wxKeyEvent& event)
 			// accept digits, 'e' as in '1e+6', also '-', '+', and '.'
 			if (wxIsdigit(keycode) ||
 				tolower(keycode) == 'e' ||
-				keycode == static_cast<int>(wxNumberFormatter::GetDecimalSeparator()) ||
+				keycode == static_cast<int>(ibNumberFormatter::GetDecimalSeparator()) ||
 				keycode == '+' ||
 				keycode == '-')
 			{
@@ -1781,8 +1781,8 @@ ibGridCellDateEditor::ibGridCellDateEditor(const wxString& format)
 
 void ibGridCellDateEditor::SetParameters(const wxString& params)
 {
-	if (params.empty())
-		m_format = wxGetUIDateFormat();
+	if (params.empty())   // SEAM vs wx: the client's language's short date, not wx's locale's ("C")
+		m_format = typeConv::UIDateFormat();
 	else
 		m_format = params;
 }

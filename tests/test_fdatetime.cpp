@@ -235,6 +235,18 @@ TEST(DateTime, TheBridgeCarriesAReadingByItsParts)
 	EXPECT_FALSE(typeConv::DateTimeToWxDateTime(ibDateTime()).IsValid()) << "the empty date crosses back as no date";
 }
 
+// A desktop picker writes a date in the language's short date (typeConv::UIDateFormat - DatePatternToWxFormat over
+// the language's `yMMdd`): through wx's letters it is the text the engine writes for `DLF=D` in that language, so a
+// field and the value's presentation agree. Quoted text stands as written, a `%` in it doubled for wx.
+TEST(DateTime, APickersShortDateIsTheLanguages)
+{
+	const wxDateTime date(13, wxDateTime::Oct, 2026);
+	EXPECT_EQ(wxT("13.10.2026"), date.Format(typeConv::DatePatternToWxFormat(ibDatePattern(ibT("yMMdd"), ibT("ru")))));
+	EXPECT_EQ(wxT("10/13/2026"), date.Format(typeConv::DatePatternToWxFormat(ibDatePattern(ibT("yMMdd"), ibT("en")))));
+	EXPECT_EQ(wxT("%y-%m-%d %I:%M:%S"), typeConv::DatePatternToWxFormat(ibT("yy-MM-dd hh:mm:ss")));
+	EXPECT_EQ(wxT("%d de %m, 100%%"), typeConv::DatePatternToWxFormat(ibT("dd' de 'MM', 100%'")));
+}
+
 // "Now" is what the machine's clock on the wall shows - the same reading wx's local parts give, under
 // whichever of the three clocks the suite runs. wx's reading with its milliseconds (UNow): Now() is the
 // second alone, and on Windows its coarse clock may still show the second the precise one has left
@@ -309,6 +321,20 @@ TEST(DateTime, ATextSpellsAReadingByItsDigits)
 	static_assert(!ibDateTime::IsADate(2023, 2, 29), "not in a common year");
 	static_assert(!ibDateTime::IsADate(2026, 4, 31) && !ibDateTime::IsADate(2026, 0, 1) && !ibDateTime::IsADate(2026, 1, 0), "");
 	static_assert(ibDateTime::IsADate(2026, 1, 1, 23, 59, 59, 999) && !ibDateTime::IsADate(2026, 1, 1, 24) && !ibDateTime::IsADate(2026, 1, 1, 0, 60), "");
+}
+
+// A stamp in strftime's letters is written by the date itself: the digits, the milliseconds wx's `%l` named, and the
+// names the language says - the ones MonthName and its kin give, not the C library's.
+TEST(DateTime, AFormatWritesTheDigitsAndTheLanguagesNames)
+{
+	const ibDateTime date(2026, 10, 13, 15, 30, 45, 7);   // a Tuesday, the 286th day
+	EXPECT_EQ(ibString(wxT("2026-10-13 15:30:45.007")), date.Format(wxT("%Y-%m-%d %H:%M:%S.%l")));
+	EXPECT_EQ(ibString(wxT("20261013T153045")), date.Format(wxT("%Y%m%dT%H%M%S")));
+	EXPECT_EQ(ibString(wxT("26 286 03 100%")), date.Format(wxT("%y %j %I 100%%")));
+	const ibString bar(wxT("|"));
+	EXPECT_EQ(ibDateTime::MonthName(10) + bar + ibDateTime::MonthShortName(10) + bar + ibDateTime::WeekDayName(2) + bar
+		+ ibDateTime::WeekDayShortName(2) + bar + ibDateTime::AmPmName(2), date.Format(wxT("%B|%b|%A|%a|%p")));
+	EXPECT_EQ(ibString(wxT("12")), ibDateTime(2026, 1, 1).Format(wxT("%I")));   // midnight on a 12-hour clock
 }
 
 // The parts know the day's place: weekday (Monday 1), day of the year, ISO week - and the days a

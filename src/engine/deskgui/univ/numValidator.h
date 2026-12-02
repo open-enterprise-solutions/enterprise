@@ -74,7 +74,7 @@ protected:
 
     // Convert wxNUM_VAL_THOUSANDS_SEPARATOR, wxNUM_VAL_NO_TRAILING_ZEROES,
     // wxNUM_VAL_SIGN_PLUS, and wxNUM_VAL_SIGN_SPACE
-    // bits of our style to the corresponding wxNumberFormatter::Style values.
+    // bits of our style to the corresponding ibNumberFormatter::Style values.
     int GetFormatFlags() const;
 
     // Return the string which would result from inserting the given character
@@ -453,7 +453,7 @@ public:
 
 protected:
     // Notice that we can't use "long double" here because it's not supported
-    // by wxNumberFormatter yet, so restrict ourselves to just double (and
+    // by ibNumberFormatter, so restrict ourselves to just double (and
     // float).
     typedef double LongestValueType;
 

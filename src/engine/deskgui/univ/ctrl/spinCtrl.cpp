@@ -17,11 +17,11 @@
 
 #if wxUSE_SPINCTRL
 
-#include <wx/numformatter.h>
 #include <wx/textentry.h>     // wxTextEntryBase::IsUsedForEditing
 
 #include "deskgui/univ/ctrl/spinButton.h"
 #include "deskgui/univ/ctrl/textCtrl.h"
+#include "deskgui/univ/numFormatter.h"   // ibNumberFormatter - a number's text in the language's separators
 #include "deskgui/univ/numValidator.h"
 #include "deskgui/univ/textValidator.h"
 
@@ -823,12 +823,12 @@ void ibSpinCtrlDouble::DoSendEvent()
 
 bool ibSpinCtrlDouble::DoTextToValue(const wxString& text, double *val)
 {
-    return wxNumberFormatter::FromString(text, val);
+    return ibNumberFormatter::FromString(text, val);
 }
 
 wxString ibSpinCtrlDouble::DoValueToText(double val)
 {
-    return wxNumberFormatter::ToString(val, m_digits);
+    return ibNumberFormatter::ToString(val, m_digits);
 }
 
 void ibSpinCtrlDouble::SetIncrement(double inc)

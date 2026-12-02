@@ -1348,7 +1348,7 @@ public:
 	// grouping, hierarchy, join, index and register code all rendered a value
 	// into so they could key a std::map by the text. It is GONE (2026-08-15), and
 	// deliberately so: a value's identity is the value, and every one of those
-	// callers now keys by the value itself through GetValueHash + CompareValueLS
+	// callers now keys by the value itself through GetValueHash + CompareValueEQ
 	// (see ibValueHash / ibValueSeqHash below the class).
 	//
 	// Do not bring it back. Two identities mean two answers to "are these the
@@ -1358,7 +1358,8 @@ public:
 	// ========================================================================
 
 	// A HASH THAT AGREES WITH CompareValueLS — the contract is one-way: values
-	// that ORDER EQUAL must hash equal. The converse is not required, so a
+	// that ORDER EQUAL must hash equal, and so the values a key is matched by, which
+	// are `==` (ibValueEqual) only where they order equal. The converse is not required, so a
 	// COARSER hash is always safe (the comparison resolves the collision) and a
 	// finer one is a bug. A scalar hashes as its own type does (GetHash of the
 	// flag, the date, the number, the text): a number by its value, so 1 and 1.0,
@@ -1684,41 +1685,25 @@ private:
 #endif
 };
 
-// KEY POLICY — the one way to key a hash container BY VALUE.
+// KEY POLICY — the one way to key a container BY VALUE.
 //
-// Grouping, joining and de-duplicating all need the same pair: a hash, and the
+// Grouping, joining, de-duplicating and finding all need the same pair: a hash, and the
 // equality it is bound to. Written per callsite, those two drift apart — and a
 // hash that disagrees with its equality does not fail loudly, it loses rows.
 // So they live here, once, and every index takes them from here.
 //
-// Equality is `CompareValueLS == 0`, deliberately NOT CompareValueEQ. The order
-// is the relation GetValueHash is contracted against (see the IDENTITY note on
-// the class), and EQ is type-strict where the order is not — keys that order
-// equal across kinds would stop matching.
+// ⭐ "THE SAME" IS THE VALUE'S OWN `==` (CompareValueEQ) — the language's, and the one road a value is asked it by
+// (Max, 2026-12-02). It was the order's 0, and the order is another question: what puts two values in a row — a
+// string by Unicode's rules, a reference by what it says, read from the base — answers "the same" only on its way,
+// so a class whose order reads or bends needed a branch here, and every place that asked the order for it a fix of
+// its own. Two answers drifted as well: NULL and Undefined, a string and an enumeration of its text were one key and
+// two values. Asked of the value, a class answers for itself, and no container is keyed by the order — `==` saying
+// "the same" only where the order says 0, so GetValueHash, bound to the order, agrees with it.
 struct ibValueHash {
 	size_t operator()(const ibValue& key) const { return key.GetValueHash(); }
 };
 struct ibValueEqual {
-	bool operator()(const ibValue& a, const ibValue& b) const { return a.CompareValueLS(b) == 0; }
-};
-
-// …and the ORDER, for an index that is a tree: `CompareValueLS < 0`, with the kinds a real key is
-// — a number, a string, a date, each against its own kind — answered on the spot off the payload,
-// which is exactly what CompareValueLS answers for them. A join spent 14.5% of its whole time inside
-// the virtual call and the reference, null and rank checks that come before those lines (the sampled
-// profile, 2026-09-28). Anything else asks CompareValueLS, the one definition of the order.
-struct ibValueLess {
-	bool operator()(const ibValue& a, const ibValue& b) const {
-		if (a.m_typeClass == b.m_typeClass) {
-			switch (a.m_typeClass) {
-			case ibValueTypes::TYPE_NUMBER: return a.m_fData.Compare(b.m_fData) < 0;
-			case ibValueTypes::TYPE_STRING: return a.m_sData.Cmp(b.m_sData) < 0;
-			case ibValueTypes::TYPE_DATE:   return a.m_dData < b.m_dData;
-			default:                        break;
-			}
-		}
-		return a.CompareValueLS(b) < 0;
-	}
+	bool operator()(const ibValue& a, const ibValue& b) const { return a.CompareValueEQ(b); }
 };
 
 // A COMPOSITE key — a group-by prefix, a register's dimension tuple — is a
@@ -1745,7 +1730,7 @@ struct ibValueSeqEqual {
 		if (a.size() != b.size())
 			return false;
 		for (size_t i = 0, n = a.size(); i < n; ++i)
-			if (a[i].CompareValueLS(b[i]) != 0)
+			if (!ibValueEqual{}(a[i], b[i]))
 				return false;
 		return true;
 	}

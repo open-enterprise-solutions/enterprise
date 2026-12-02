@@ -520,19 +520,55 @@ m_reference_impl(nullptr), m_foundedRef(false)
 	ibReferenceRegistry::Remember(this);
 }
 
-// GetHashKey is gone (2026-08-15). A reference's identity is carried by CompareValueLS (guid, then
-// metaID) and GetValueHash (the guid's bytes) — the same (metaID + guid) the database keys by, said
+// GetHashKey is gone (2026-08-15). A reference's identity is carried by CompareValueEQ (metaID and
+// guid) and GetValueHash (the guid's bytes) — the same (metaID + guid) the database keys by, said
 // once, in the two methods every hash container already asks. See the note in reference.h.
 
-// ⭐⭐ THREE QUESTIONS, ASKED IN ORDER, AND ONLY ONE OF THEM MAY ANSWER "THE SAME":
+namespace {
+
+// WHICH OF TWO TYPES COMES FIRST: the kind of reference — catalogs on top, documents in the middle, enumerations at
+// the bottom (Max, 2026-12-02), the other kinds a reference names (the charts, the parameterized jobs) between
+// catalogs and documents — then the family, then the metaobject; 0 for one metatype. The kind is read off the family
+// the reference's clsid carries (m_metaclass), so no metaobject is asked. Asked by the order and by the equality
+// alike, so "the same type" is said once.
+int CompareTypes(const ibClassMetaclass lc, const ibValueMetaObjectRecordDataRef* lo,
+	const ibClassMetaclass rc, const ibValueMetaObjectRecordDataRef* ro)
+{
+	const auto stretchOf = [](const ibClassMetaclass metaclass) {
+		if (metaclass == clsid_metaclass(g_metaCatalogCLSID))
+			return 0;
+		if (metaclass == clsid_metaclass(g_metaDocumentCLSID))
+			return 2;
+		if (metaclass == clsid_metaclass(g_metaEnumerationCLSID))
+			return 3;
+		return 1;
+	};
+	const int lk = stretchOf(lc);
+	const int rk = stretchOf(rc);
+	if (lk != rk)
+		return lk < rk ? -1 : 1;
+	if (lc != rc)
+		return lc < rc ? -1 : 1;
+	const ibMetaID lm = lo != nullptr ? lo->GetMetaID() : 0;
+	const ibMetaID rm = ro != nullptr ? ro->GetMetaID() : 0;
+	if (lm != rm)
+		return lm < rm ? -1 : 1;
+	return 0;
+}
+
+} // namespace
+
+// ⭐⭐ FOUR QUESTIONS, ASKED IN ORDER, AND ONLY ONE OF THEM MAY ANSWER "THE SAME":
 //
 //   1. is the other side a reference AT ALL      → if not, they are ordered by KIND and never equal;
-//   2. do they belong to a SEQUENCE the author declared (an enumeration's `Order`) → follow it;
-//   3. otherwise the IDENTITY order — guid, then the metaID as the tiebreak.
+//   2. do they name ONE metatype                 → if not, by the kind of reference, the family, the metaID;
+//   3. do they name ONE row                      → the same reference;
+//   4. otherwise the metatype's own order over what is in hand — an enumeration's `Order`, a document's moment,
+//      a catalog's presentation — and the guid where nothing is.
 //
 // ⚠ THE INVARIANT THE WHOLE FUNCTION IS WRITTEN TO: `LS == 0` exactly when the two are THE SAME
-// reference. `ibValueEqual` is literally `CompareValueLS(b) == 0` (value.h), so every hash container in
-// the house — a grouping, a join, a fold's children — takes its notion of "same" from here.
+// reference — which is what `==` says (CompareValueEQ, below), and what every container in the house — a grouping,
+// a join, a fold's children — keys by (ibValueEqual, value.h).
 int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 {
 	// ⭐ THE VERY SAME OBJECT IS THE SAME REFERENCE — asked before anything else, because it is the
@@ -582,11 +618,11 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 	ibASSERT(rhs != nullptr);
 
 	// 2. TWO METATYPES HAVE NO COMMON ORDER — they are told apart by the TYPE, and that question belongs
-	// to nobody's metaobject. (`m_metaObject` is complete in this TU, so `GetMetaID()` resolves.)
-	const ibMetaID lm = m_metaObject      != nullptr ? m_metaObject->GetMetaID()      : 0;
-	const ibMetaID rm = rhs->m_metaObject != nullptr ? rhs->m_metaObject->GetMetaID() : 0;
-	if (lm != rm)
-		return lm < rm ? -1 : 1;
+	// to nobody's metaobject: the kind of reference first, then the family, then the metaID (CompareTypes).
+	// (`m_metaObject` is complete in this TU, so `GetMetaID()` resolves.)
+	const int byType = CompareTypes(m_metaclass, m_metaObject, rhs->m_metaclass, rhs->m_metaObject);
+	if (byType != 0)
+		return byType;
 
 	// 3. ONE METATYPE AND ONE GUID ARE ONE ROW — whatever that metatype orders by, so it is not asked.
 	// This is the commonest comparison there is: every hash lookup a fold makes ends with a key being
@@ -598,17 +634,46 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 		return 0;
 
 	// 4. WITHIN ONE METATYPE, THE METATYPE DECIDES. Everything a comparison can know about the DATA is
-	// the metaobject's own business: an enumeration follows the sequence its author declared, a catalog
-	// says identity, and this class never learns which is which (`CompareDataValues`, commonObject.h).
+	// the metaobject's own business: an enumeration follows the sequence its author declared, a document its
+	// moment, a catalog what it is presented by, and this class never learns which is which
+	// (`CompareDataValues`, commonObject.h).
 	//
-	// ⚠ THE ONE PRECONDITION THAT STAYS HERE IS THE REFERENCE'S OWN: a comparison must never become a
-	// database read — a sort would do it thousands of times — so the metatype is asked only when both
-	// rows are already in hand. Full is a fact about this object, not about its kind.
-	// Unread, the identity is all that is honestly known, and the guid is exactly that.
-	if (m_metaObject != nullptr && m_state == ibReferenceState::Full && rhs->m_state == ibReferenceState::Full)
+	// ⭐ …ASKED WHILE RAW, IT IS TOLD WITH EVERY RAW ONE OF ITS SESSION, a table at a time (ReadBatch) — the door
+	// GetString passes, and for the same reason: what a reference says is what it is ordered by. Once for a whole
+	// sort: the next comparison finds the rest told, and a comparison never reads a row of its own — a sort would
+	// do it thousands of times. In the studio a reference is a type and a guid (GetString), and nothing is told.
+	if (((m_state == ibReferenceState::Raw && !ibValueReferenceDataObject::IsEmpty())
+		|| (rhs->m_state == ibReferenceState::Raw && !rhs->ibValueReferenceDataObject::IsEmpty()))
+		&& !appData->StudioMode())
+		ReadBatch();
+
+	// The metatype is asked of references told what they say (Presentation, or read whole), which hold the fields
+	// their kind is ordered by. One still RAW — no batch found it: deleted, refused by its rights, or the empty
+	// reference — is a class of its own, before every told one and ordered among its own by the guid, all that is
+	// honestly known of it. Ordered by the fields when both are told and by the guid otherwise, three references
+	// could order themselves in a circle; a class of its own keeps the order whole under any mix.
+	const bool toldHere = m_state != ibReferenceState::Raw;
+	const bool toldThere = rhs->m_state != ibReferenceState::Raw;
+	if (toldHere != toldThere)
+		return toldHere ? 1 : -1;   // the raw one first
+	if (toldHere && m_metaObject != nullptr)
 		return m_metaObject->CompareDataValues(this, rhs);
 
 	return m_objGuid.GetGuid() < rhs->m_objGuid.GetGuid() ? -1 : 1;   // the guids differ — step 3 settled the equal ones
+}
+
+// THE ORDER'S FIRST THREE STEPS, AND ITS "THE SAME" — the fourth never ends at 0 (two guids that differ stay
+// apart whatever the data says), so `LS == 0` exactly when this says true, and nothing is read to say it.
+bool ibValueReferenceDataObject::CompareValueEQ(const ibVariant& cParam) const
+{
+	if (cParam.GetRef() == this)
+		return true;
+	if (!::IsReference(cParam.GetClassType()))
+		return false;   // a reference is never the same as a value of another kind (step 1)
+	const ibValueReferenceDataObject* const rhs = static_cast<const ibValueReferenceDataObject*>(cParam.GetRef());
+	ibASSERT(rhs != nullptr);
+	return CompareTypes(m_metaclass, m_metaObject, rhs->m_metaclass, rhs->m_metaObject) == 0
+		&& m_objGuid.GetGuid() == rhs->m_objGuid.GetGuid();
 }
 
 ibValueReferenceDataObject::~ibValueReferenceDataObject()

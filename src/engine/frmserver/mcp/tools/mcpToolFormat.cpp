@@ -114,14 +114,16 @@ public:
 			"separator; NG digits per group; NZ what a zero prints as. A NUMBER IS WRITTEN IN DIGIT GROUPS "
 			"unless the format says otherwise - thousands, a no-break space between, as String() and every "
 			"cell present one: NGS names another separator, NG=0 writes none (a code, a file name, a number "
-			"another program reads: NG=0, or the number's own text where it is not shown).\n"
+			"another program reads: NG=0, or the number's own text where it is not shown). With L the separators "
+			"are that language's (L=ru prints 1 234,5; L=en 1,234.5); NDS and NGS written win over them.\n"
 			"  DATE    DF the pattern; DE what an empty date prints as; DLF a preset (D, DD, T, DT, DDT) used "
-			"when there is no DF; L the language month and day names are said in (ru, uk_UA), the base's when absent.\n"
+			"when there is no DF, as the language writes it; L the language month and day names are said in (ru, "
+			"uk_UA), the base's when absent.\n"
 			"  BOOLEAN BT and BF what True and False print as.\n"
 			  "\n"
 			"STOP: IN A DATE PATTERN `MM` IS THE MONTH AND `mm` THE MINUTES. yyyy or yy the year, "
 			"MMMM/MMM/MM/M the month (MMMM after a day is the genitive in ru/uk), dddd/ddd/dd/d the day, HH or H "
-			"the hours (hh/h on a 12-hour clock, tt AM/PM), mm or m the minutes, ss or s the seconds, text in "
+			"the hours (hh/h on a 12-hour clock, tt the half of the day - AM/PM in English), mm or m the minutes, ss or s the seconds, text in "
 			"single quotes as written - 'dd.MM.yyyy HH:mm'. The codes are written in Latin letters only.\n"
 			  "\n"
 			"KEY: AN ABSENT CODE AND AN EMPTY ONE ARE DIFFERENT. No NZ prints a zero as a number; NZ= "
@@ -150,7 +152,7 @@ public:
 					ibFormatCode code = ibFormatCode::NumberDigits;
 					if (item.Kind() != ibDataKind::String || !ibFormatString::FindCode(item.AsString(), code)) {
 						refusal = ibMcpText("`clear` names a code Format does not read. The codes are ND, NFD, "
-							"NDS, NGS, NG, NZ, DF, DE, BT and BF, spelled in capitals.");
+							"NDS, NGS, NG, NZ, NLZ, DF, DE, DLF, L, BT and BF, spelled in capitals.");
 						return false;
 					}
 					format.Clear(code);
@@ -163,8 +165,8 @@ public:
 				ibFormatCode code = ibFormatCode::NumberDigits;
 				if (!ibFormatString::FindCode(field.first, code)) {
 					refusal = ibString::Format(ibMcpText("'%s' is not a code Format reads, so setting it would "
-						"change nothing a module prints. The codes are ND, NFD, NDS, NGS, NG, NZ, DF, DE, "
-						"BT and BF, spelled in capitals."), field.first);
+						"change nothing a module prints. The codes are ND, NFD, NDS, NGS, NG, NZ, NLZ, DF, DE, "
+						"DLF, L, BT and BF, spelled in capitals."), field.first);
 					return false;
 				}
 				ibString value;

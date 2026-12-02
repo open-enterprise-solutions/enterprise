@@ -188,6 +188,30 @@ int ibCompareByIdentity(const ibValueDataObject* lhs, const ibValueDataObject* r
 	return 0;   // the same row
 }
 
+// …AND THE ORDER OF A FIELD, settled by identity — the one sentence every family's order is: an enumeration by
+// its `Order`, a document by its date, a catalog by what it is presented by. Equal values are not "the same row",
+// so the identity step settles them, and it is the only one allowed to end at 0.
+//
+// ⚠ NO READ HAPPENS HERE. The caller (ibValueReferenceDataObject::CompareValueLS) asks only of references told
+// what they say, which hold the fields of their kind's template. A row read and not found holds none: it is a
+// class of its own, before the others and among its own by identity — settled by identity against a value instead,
+// three rows could order themselves in a circle.
+int ibCompareByAttribute(const ibValueMetaObjectAttributePredefined* attribute,
+	const ibValueDataObject* lhs, const ibValueDataObject* rhs)
+{
+	if (lhs == nullptr || rhs == nullptr || attribute == nullptr)
+		return ibCompareByIdentity(lhs, rhs);
+	ibValue here, there;
+	const bool hasHere = lhs->GetValueByMetaID(attribute->GetMetaID(), here);
+	const bool hasThere = rhs->GetValueByMetaID(attribute->GetMetaID(), there);
+	if (hasHere != hasThere)
+		return hasHere ? 1 : -1;   // the one with nothing to say first
+	if (!hasHere)
+		return ibCompareByIdentity(lhs, rhs);
+	const int byValue = here.CompareValueLS(there);
+	return byValue != 0 ? byValue : ibCompareByIdentity(lhs, rhs);
+}
+
 } // namespace
 
 //***********************************************************************
@@ -608,23 +632,10 @@ bool ibValueMetaObjectRecordDataEnumRef::GenerateDataDesc(const ibValueDataObjec
 // very field the enumeration's own list is built with (`ibCreateList(GetQueryable(), GetDataOrder())`) and
 // its query source orders by (ibEnumQueryable::GetSortParts) — so a sorted column, a grouping and that list
 // all agree without anyone restating the sequence.
-//
-// ⚠ NO READ HAPPENS HERE. The caller (ibValueReferenceDataObject::CompareValueLS) asks only when both
-// rows are already in hand; a value it cannot find falls through to identity rather than fetching one.
 int ibValueMetaObjectRecordDataEnumRef::CompareDataValues(const ibValueDataObject* lhs,
 	const ibValueDataObject* rhs) const
 {
-	const ibValueMetaObjectAttributePredefined* const order = GetDataOrder();
-	if (lhs == nullptr || rhs == nullptr || order == nullptr)
-		return ibCompareByIdentity(lhs, rhs);
-	ibValue here, there;
-	if (!lhs->GetValueByMetaID(order->GetMetaID(), here)
-		|| !rhs->GetValueByMetaID(order->GetMetaID(), there))
-		return ibCompareByIdentity(lhs, rhs);
-	// Equal order is not "the same member" — two members declared at one position is not a thing — so the
-	// identity step settles it, and it is the only one allowed to end at 0.
-	const int byOrder = here.CompareValueLS(there);
-	return byOrder != 0 ? byOrder : ibCompareByIdentity(lhs, rhs);
+	return ibCompareByAttribute(GetDataOrder(), lhs, rhs);
 }
 
 
@@ -984,12 +995,12 @@ bool ibValueMetaObjectRecordDataRecorderRef::GenerateDataDesc(const ibValueDataO
 	return ibValueMetaObjectRecordDataMutableRef::GenerateDataDesc(objValue, out);   // by its template
 }
 
-// …and two records in memory are told apart by identity (see the base: a read record and an unread one would
-// order differently); the engine orders them by the moment, read for every row.
+// …and two records in memory by their moment — the date, then the identity: the order a document's list takes
+// (ibRecorderQueryable::GetSortParts). The date is a field of its template, so a told record holds it.
 int ibValueMetaObjectRecordDataRecorderRef::CompareDataValues(const ibValueDataObject* lhs,
 	const ibValueDataObject* rhs) const
 {
-	return ibCompareByIdentity(lhs, rhs);
+	return ibCompareByAttribute(GetDocumentDate(), lhs, rhs);
 }
 
 
@@ -1082,12 +1093,13 @@ bool ibValueMetaObjectRecordDataHierarchyMutableRef::GenerateDataDesc(const ibVa
 	return ibValueMetaObjectRecordDataMutableRef::GenerateDataDesc(objValue, out);
 }
 
-// …and two rows in memory are told apart by identity (see the base); the engine orders the rows of a catalog, a
-// chart of accounts or a chart of characteristic types by what they are presented by, read for every row.
+// …and two rows of a catalog, a chart of accounts or a chart of characteristic types in memory by what they are
+// presented by, then the identity — what a reference reads as, and what a list of the items is ordered by. It is
+// the field of the template above, so a told row holds it.
 int ibValueMetaObjectRecordDataHierarchyMutableRef::CompareDataValues(const ibValueDataObject* lhs,
 	const ibValueDataObject* rhs) const
 {
-	return ibCompareByIdentity(lhs, rhs);
+	return ibCompareByAttribute(GetDataPresentationAttribute(), lhs, rhs);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////

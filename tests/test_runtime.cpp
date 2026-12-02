@@ -49,6 +49,8 @@
 #include "backend/system/value/valueDynamicList.h"
 #include "backend/system/value/valueList.h"        // ibValueValueList — a value list is a table source
 #include "backend/system/value/valuePicture.h"     // g_valuePictureCLSID — the type of a value list's picture
+#include "core/picturePredefined.h"                  // g_picErrorCLSID — an engine picture PictureLib names
+#include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
 
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
@@ -5102,4 +5104,180 @@ TEST(RuntimeTest, ValueListIsATableSourceWithTheKindsColumns) {
 	ASSERT_TRUE(list->GetValueByMetaID(list->GetItem(0), ibValueValueList::ePicture, picture));
 	EXPECT_EQ(g_valuePictureCLSID, picture.GetClassType());
 	EXPECT_TRUE(picture.IsEmpty());
+}
+
+// NumberInWords — the number spelled by its language's rules (ICU, core/localization/numberInWords.h), the noun after it
+// in the form named for its plural category, the fraction as digits when the subject names it.
+TEST_F(BuiltInRuntime, NumberInWordsSpellsTheSubject) {
+	const ibString rubles = ibT("one=рубль; few=рубля; many=рублей; gender=m");
+	const ibString kopecks = rubles + ibT("; fractionOne=копейка; fractionFew=копейки; fractionMany=копеек");
+	const auto spelled = [](const ibNumber& number, const ibChar* format, const ibString& subject) {
+		return ibValueSystemFunction::NumberInWords(ibValue(number), format, subject);
+	};
+	const auto exact = [](const ibChar* text) {
+		ibNumber number;
+		EXPECT_TRUE(number.FromString(text)) << ibString(text).ToStdString();
+		return number;
+	};
+
+	// ru: one, few, many - 21 is "one", 123 "few", 11 and 0 "many"; the gender the number agrees with
+	EXPECT_EQ(spelled(21, ibT("L=ru"), rubles), ibString(ibT("Двадцать один рубль")));
+	EXPECT_EQ(spelled(11, ibT("L=ru"), rubles), ibString(ibT("Одиннадцать рублей")));
+	EXPECT_EQ(spelled(2, ibT("L=ru"), ibT("one=тысяча; few=тысячи; many=тысяч; gender=f")), ibString(ibT("Две тысячи")));
+	EXPECT_EQ(spelled(exact(ibT("123.45")), ibT("L = ru_RU"), kopecks), ibString(ibT("Сто двадцать три рубля 45 копеек")));
+	EXPECT_EQ(spelled(exact(ibT("21.05")), ibT("L=ru"), kopecks), ibString(ibT("Двадцать один рубль 05 копеек")));
+	EXPECT_EQ(spelled(exact(ibT("-0.5")), ibT("L=ru"), rubles + ibT("; digits=2")), ibString(ibT("Минус ноль рублей 50")));
+	// uk, en: their own categories - the same keys
+	EXPECT_EQ(spelled(22, ibT("L=uk"), ibT("one=гривня; few=гривні; many=гривень; gender=f")), ibString(ibT("Двадцять дві гривні")));
+	EXPECT_EQ(spelled(21, ibT("L=en"), ibT("one=dollar; other=dollars")), ibString(ibT("Twenty-one dollars")));
+	EXPECT_EQ(spelled(1, ibT("L=en"), ibT("one=dollar; other=dollars")), ibString(ibT("One dollar")));
+	// no subject: the number alone, its sign in words
+	EXPECT_EQ(spelled(-1, ibT("L=en"), ibString()), ibString(ibT("Minus one")));
+	EXPECT_EQ(spelled(0, ibT("L=uk"), ibString()), ibString(ibT("Нуль")));
+	// FS - the fraction in words, in its noun's gender; AU - the verbose form, where the language has one
+	EXPECT_EQ(spelled(exact(ibT("2341.56")), ibT("L=ru; FS"),
+		ibT("one=доллар; few=доллара; many=долларов; gender=m; fractionOne=цент; fractionFew=цента; fractionMany=центов; fractionGender=m")),
+		ibString(ibT("Две тысячи триста сорок один доллар пятьдесят шесть центов")));
+	EXPECT_EQ(spelled(123, ibT("L=en; AU=true"), ibT("one=dollar; other=dollars")), ibString(ibT("One hundred and twenty-three dollars")));
+	EXPECT_EQ(spelled(123, ibT("L=en; AU=false"), ibT("one=dollar; other=dollars")), ibString(ibT("One hundred twenty-three dollars")));
+
+	// refused, not guessed: a language ICU does not know, a key the subject has not, a gender it has not, digits that
+	// are none, a category given no form (21 is "other" in en; 1.5 is "other" in ru), a gender the language has not
+	EXPECT_THROW(spelled(21, ibT("L=xx"), ibString()), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru"), ibT("plural=рублей")), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru"), ibT("one=рубль; gender=x")), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru"), rubles + ibT("; digits=0")), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=en"), ibT("one=dollar")), ibCoreException);
+	EXPECT_THROW(spelled(exact(ibT("1.5")), ibT("L=ru"), rubles), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=fr"), ibT("one=euro; many=euros; other=euros; gender=n")), ibCoreException);
+	// …and in the format: a verbose form the language has not, a flag that is neither, a code with no meaning here
+	EXPECT_THROW(spelled(21, ibT("L=ru; AU"), rubles), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru; FS=yes"), rubles), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru; NFD=2"), rubles), ibCoreException);
+
+	ibCompileCode cc(ibT("test"), ibT("memory"), false);
+	ibValueSystemFunction valueSystem;
+	cc.AddContextVariable(ibT("System"), &valueSystem, true);
+	ASSERT_TRUE(TryCompile(cc,
+		ibT("var words public;\n")
+		ibT("words = NumberInWords(21, \"L=ru\", \"one=рубль; few=рубля; many=рублей; gender=m\");\n")));
+	ibProcUnit pu;
+	ibString error;
+	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
+	ibValue words;
+	ASSERT_TRUE(pu.GetPropVal(ibT("words"), words));
+	EXPECT_EQ(words.GetString(), ibString(ibT("Двадцать один рубль")));
+}
+
+// PictureLib (the engine's pictures) and PictureApplicationLib (the application's) are the application's exports, as
+// Metadata and Data are: its module manager makes them and binds the names. A property is a picture.
+TEST(RuntimeTest, PictureLibNamesTheEnginesPicturesAndPictureApplicationLibTheApplications) {
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* root = cfg.GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	auto* logo = dynamic_cast<ibValueMetaObjectPicture*>(cfg.CreateMetaObject(g_metaPictureCLSID, root, false));
+	ASSERT_NE(logo, nullptr);
+	logo->SetName(ibT("Logo"));
+
+	ibValueModuleManagerStudio manager(&cfg, root);
+	ibCompileCode cc(ibT("test"), ibT("memory"), false);
+	for (const ibString& name : { ibString(ibT("PictureLib")), ibString(ibT("PictureApplicationLib")) }) {
+		const auto bound = manager.GetGlobalVariables().find(name);
+		ASSERT_NE(bound, manager.GetGlobalVariables().end()) << name.ToStdString();
+		ASSERT_NE(bound->second, nullptr);
+		// The compiler asks every global for its type; one not registered asserts there.
+		EXPECT_NE(bound->second->GetClassType(), static_cast<ibClassID>(0)) << name.ToStdString();
+		cc.AddContextVariable(name, bound->second, false);
+	}
+	ASSERT_TRUE(TryCompile(cc,
+		ibT("var own public;\n")
+		ibT("var engine public;\n")
+		ibT("own = PictureApplicationLib.Logo;\n")
+		ibT("engine = PictureLib.Error;\n")));
+	ibProcUnit pu;
+	ibString error;
+	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
+
+	ibValue own;
+	ASSERT_TRUE(pu.GetPropVal(ibT("own"), own));
+	ibValuePicture* ownPicture = own.ConvertToType<ibValuePicture>();
+	ASSERT_NE(ownPicture, nullptr);
+	EXPECT_TRUE(ownPicture->GetPictureDesc() == ibPictureDescription(logo->GetGuid()));
+
+	ibValue engine;
+	ASSERT_TRUE(pu.GetPropVal(ibT("engine"), engine));
+	ibValuePicture* enginePicture = engine.ConvertToType<ibValuePicture>();
+	ASSERT_NE(enginePicture, nullptr);
+	EXPECT_TRUE(enginePicture->GetPictureDesc() == ibPictureDescription(g_picErrorCLSID));
+}
+
+// The two libraries do not mix: an application picture named like an engine one is PictureApplicationLib's only, and
+// PictureLib still answers with the engine's; the application's library lists its own pictures and nothing else.
+TEST(RuntimeTest, PictureLibAndPictureApplicationLibDoNotMix) {
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* root = cfg.GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	auto* own = dynamic_cast<ibValueMetaObjectPicture*>(cfg.CreateMetaObject(g_metaPictureCLSID, root, false));
+	ASSERT_NE(own, nullptr);
+	own->SetName(ibT("Error"));
+
+	const ibValue applicationHolder(new ibValueModuleManager::ibValuePictureApplicationLibUnit(&cfg));
+	ibValue* const application = applicationHolder.GetRef();
+	ASSERT_EQ(application->GetNProps(), 1);
+	ibValue picture;
+	ASSERT_TRUE(application->GetPropVal(application->FindProp(ibT("Error")), picture));
+	ibValuePicture* got = picture.ConvertToType<ibValuePicture>();
+	ASSERT_NE(got, nullptr);
+	EXPECT_TRUE(got->GetPictureDesc() == ibPictureDescription(own->GetGuid()));
+
+	const ibValue engineHolder(new ibValueModuleManager::ibValuePictureLibUnit());
+	ibValue* const engine = engineHolder.GetRef();
+	ASSERT_TRUE(engine->GetPropVal(engine->FindProp(ibT("Error")), picture));
+	got = picture.ConvertToType<ibValuePicture>();
+	ASSERT_NE(got, nullptr);
+	EXPECT_TRUE(got->GetPictureDesc() == ibPictureDescription(g_picErrorCLSID));
+	// A picture reads as a picture, whichever it is.
+	EXPECT_EQ(picture.GetString(), ibString(ibT("Picture")));
+}
+
+// PictureApplicationLib reads the application's pictures at every ask: one added after the names were read is a name
+// at once — the editor's completion lists it, the code reaches it. It kept the list it read first and missed it.
+TEST(RuntimeTest, PictureApplicationLibSeesAPictureAddedAfterItWasRead) {
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* root = cfg.GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	auto* logo = dynamic_cast<ibValueMetaObjectPicture*>(cfg.CreateMetaObject(g_metaPictureCLSID, root, false));
+	ASSERT_NE(logo, nullptr);
+	logo->SetName(ibT("Logo"));
+
+	const ibValue holder(new ibValueModuleManager::ibValuePictureApplicationLibUnit(&cfg));
+	ibValue* const application = holder.GetRef();
+	ASSERT_EQ(application->GetNProps(), 1);
+	EXPECT_EQ(application->FindProp(ibT("Banner")), ibNOT_FOUND);
+
+	auto* banner = dynamic_cast<ibValueMetaObjectPicture*>(cfg.CreateMetaObject(g_metaPictureCLSID, root, false));
+	ASSERT_NE(banner, nullptr);
+	banner->SetName(ibT("Banner"));
+
+	ASSERT_EQ(application->GetNProps(), 2);
+	const long at = application->FindProp(ibT("banner"));   // a name: case does not matter
+	ASSERT_NE(at, ibNOT_FOUND);
+	EXPECT_EQ(application->GetPropName(at), ibString(ibT("Banner")));
+	ibValue picture;
+	ASSERT_TRUE(application->GetPropVal(at, picture));
+	ibValuePicture* got = picture.ConvertToType<ibValuePicture>();
+	ASSERT_NE(got, nullptr);
+	EXPECT_TRUE(got->GetPictureDesc() == ibPictureDescription(banner->GetGuid()));
+}
+
+// PictureLib is the engine's registered pictures and nothing else: a class's icon is its class's — taken with them,
+// `Report` and `Table` were two pictures each and the second was out of every name's reach.
+TEST(RuntimeTest, PictureLibHoldsTheRegisteredPicturesAlone) {
+	const ibValue holder(new ibValueModuleManager::ibValuePictureLibUnit());
+	ibValue* const engine = holder.GetRef();
+	EXPECT_EQ(engine->GetNProps(), static_cast<long>(ibPictureRegistry::GetArrayPicture().size()));
+	EXPECT_EQ(engine->FindProp(ibT("Catalog")), ibNOT_FOUND);
+	// Every name reaches its own place: none stands twice.
+	for (long at = 0; at < engine->GetNProps(); ++at)
+		EXPECT_EQ(engine->FindProp(engine->GetPropName(at)), at) << engine->GetPropName(at).ToStdString();
 }

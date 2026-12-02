@@ -191,7 +191,7 @@ struct SequenceBorderFix : ::testing::Test {
 		return ibSequenceBorderGet(seq, keyed ? std::vector<ibValue>{ ibValue(warehouse) } : std::vector<ibValue>());
 	}
 	static bool Same(const ibValue& a, const ibValue& b) {
-		return !a.IsEmpty() && !b.IsEmpty() && a.CompareValueLS(b) == 0 && b.CompareValueLS(a) == 0;
+		return !a.IsEmpty() && !b.IsEmpty() && a == b && b == a;
 	}
 };
 
@@ -328,7 +328,7 @@ struct SequenceRestoreFix : SequenceBorderFix {
 	void Repost(const std::vector<ibValue>& recorders) {
 		for (const ibValue& recorder : recorders) {
 			const auto one = std::find_if(documents.begin(), documents.end(),
-				[&recorder](const Document& d) { return d.m_ref.CompareValueLS(recorder) == 0; });
+				[&recorder](const Document& d) { return d.m_ref == recorder; });
 			ASSERT_NE(one, documents.end()) << "the run posts a recorder nobody registered";
 			Clear(recorder);
 			Post(recorder, one->m_when, one->m_warehouse);

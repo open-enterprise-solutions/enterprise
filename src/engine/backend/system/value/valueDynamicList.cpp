@@ -162,10 +162,7 @@ public:
 		: ibValueModelReturnLine(line), m_owner(owner) {}
 	virtual ibValueModel* GetOwnerModel() const override { return m_owner; }
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override {
-		ibValueModel::ibComposerNode* const node = m_owner->GetViewData<ibValueModel::ibComposerNode>(m_lineItem);
-		if (node == nullptr)
-			return false;
-		const ibRowMetaValues values = m_owner->GetRowValues(node);
+		const ibRowMetaValues values = m_owner->GetRowValues(m_lineItem);
 		const auto cell = values.find(DoGetPMethods()->GetPropData(lPropNum));
 		if (cell == values.end())
 			return false;
@@ -559,14 +556,14 @@ const ibUniqueKey& ibValueDynamicList::GetGuid() const
 // list handed back the row itself, the field refused it and went empty (Max, 2026-09-23: "choose a value,
 // press choose again, and the second time it clears"; the journal: `list.select … found no reference cell`).
 // The answer lived in GetItemKey only; now both ask it here.
-ibRowMetaValues ibValueDynamicList::GetRowValues(ibValueModel::ibComposerNode* node) const
+ibRowMetaValues ibValueDynamicList::GetRowValues(const ibDataViewItem& item) const
 {
+	const ibValueModel::ibComposerNode* node = GetViewData<ibValueModel::ibComposerNode>(item);
+	if (node == nullptr)
+		return ibRowMetaValues();
 	if (!node->IsKeyOnlyAnchor())
 		return node->GetTableValues();
-	ibRowMetaValues resolved;
-	for (const auto& cell : ResolveAnchorByKey(node->GetRowKey()))
-		resolved.insert_or_assign(cell.first, cell.second);
-	return resolved;
+	return ResolveAnchorByKey(item);
 }
 
 ibUniqueKey ibValueDynamicList::GetItemKey(const ibDataViewItem& item) const
@@ -577,7 +574,7 @@ ibUniqueKey ibValueDynamicList::GetItemKey(const ibDataViewItem& item) const
 	const ibQueryableSourceDescriptor* holder = GetSourceDescriptor();
 	if (holder == nullptr)
 		return ibUniqueKey();
-	return holder->GetItemKey(GetRowValues(node));
+	return holder->GetItemKey(GetRowValues(item));
 }
 
 // ⚠ NO LOOKUP FOR A KEY-ONLY ROW. GetItemKey resolves a restore stub by its key because a command needs the row;
@@ -605,15 +602,30 @@ ibPictureID ibValueDynamicList::GetRowPicture(const ibDataViewItem& item) const
 // m_rowKey). The stub carries only that key; the freshly-fetched batch matches it by m_rowKey (IsEqualTo). This is
 // the per-list "find by key" the deleted models did — a register row would otherwise never restore, because the
 // base's flat {value} stub carries one element and a register's key is multi-column. Custom-query source → base.
+//
+// ⭐ A ROW OF THIS LIST STANDS FOR ITSELF — its key is the one its read stamped, asked of nobody. What stands for a
+// register's row is its record key, and that names the record SET (a recorder's register: the recorder alone), not
+// the line: given it, the search had a key of one value where the row has three (recorder · line · period), found
+// nothing, and a list regrouped lost its current row (Max, 2026-12-02: "the current row disappears when the grouping
+// changes"). A heading of a grouping has no key — it is no row of a set read anew.
 ibDataViewItem ibValueDynamicList::FindRowValue(const ibValue& varValue, const ibString& colName) const
 {
 	(void)colName;
 	if (varValue.IsEmpty())
 		return ibDataViewItem();
-	const ibQueryableSourceDescriptor* holder = GetSourceDescriptor();
-	std::vector<ibValue> rowKey = holder != nullptr
-		? holder->GetRowKeyByValue(varValue)
-		: std::vector<ibValue>{ varValue };
+	std::vector<ibValue> rowKey;
+	ibValueModel::ibValueModelReturnLine* line = nullptr;
+	if (varValue.ConvertToValue(line) && line->GetOwnerModel() == this) {
+		const ibValueModel::ibComposerNode* node = GetViewData<ibValueModel::ibComposerNode>(line->GetLineItem());
+		if (node != nullptr && !node->IsGroup())
+			rowKey = node->GetRowKey();
+	}
+	else {
+		const ibQueryableSourceDescriptor* holder = GetSourceDescriptor();
+		rowKey = holder != nullptr
+			? holder->GetRowKeyByValue(varValue)
+			: std::vector<ibValue>{ varValue };
+	}
 	if (rowKey.empty())
 		return ibDataViewItem();
 	auto* stub = new ibValueModel::ibComposerNode(std::move(rowKey));
@@ -657,7 +669,7 @@ ibValue ibValueDynamicList::GetItemSelectValue(const ibDataViewItem& item) const
 	if (node == nullptr)
 		return ibValue();
 	const ibQueryableSourceDescriptor* holder = GetSourceDescriptor();
-	return holder != nullptr ? holder->GetSelectValue(GetRowValues(node)) : ibValue();
+	return holder != nullptr ? holder->GetSelectValue(GetRowValues(item)) : ibValue();
 }
 
 const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const

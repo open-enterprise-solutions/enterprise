@@ -91,7 +91,7 @@ git submodule update --init --recursive
 
 The `--recursive` flag is required because wxWidgets itself contains submodules.
 
-**A CMake configure fetches what is missing.** wxWidgets, cpp-httplib, Mbed TLS, nlohmann/json, Asio, llhttp, LodePNG, lunasvg, libharu, Expat and date are
+**A CMake configure fetches what is missing.** wxWidgets, cpp-httplib, Mbed TLS, nlohmann/json, Asio, llhttp, LodePNG, lunasvg, libharu, Expat and ICU are
 each checked before use, and one that is not there is fetched with `git submodule update --init --recursive` for
 that path (three attempts); only a tree with no git, or no network, stops with the command to run. A
 checkout that fetched less than the tree needs - an older workflow, a partial clone - still builds.
@@ -113,10 +113,20 @@ by `core/graphics/lunasvg/lunasvg.vcxproj`, which compiles every source file it 
 `core/graphics/picture.cpp` alone — `ibPicture::FromSvg`). PDF is the core's the same way: libharu (`<hpdf.h>`,
 release `v2.4.6`, taken as released; built by its own CMake as the static `hpdf` target — after wx, its zlib the
 core's, no libpng — and under MSBuild by `core/pdf/libharu/libharu.vcxproj`, every `.c` it has plus the configuration
-header its CMake would write; read in `core/pdf/pdfDocument.cpp` alone — `ibPdfDocument`).
-Time zones are the system's on Linux and macOS: the core reads the zoneinfo files through the date library
-(`src/3rdparty/date`, built there alone), so a server needs the `tzdata` package; nothing is shipped. Windows has
-them in the C++ runtime.
+header its CMake would write; read in `core/pdf/pdfDocument.cpp` alone — `ibPdfDocument`). A language's rules are
+the core's too: ICU (`src/3rdparty/icu`, release `79.1`, taken as released, shallow — its history is gigabytes) is
+compiled static into core, its C interface read in `core/localization/` (`numberInWords.cpp`, `calendarName.cpp`,
+`datePattern.cpp`, `firstWeekDay.cpp`, `language.cpp`, `locale.cpp`, `character.cpp`, `numberSeparator.cpp`,
+`collation.cpp`, `timeZone.cpp`) and `core/regEx.cpp` alone, nothing of it exported. Its data lies in the tree,
+`core/localization/icu/icudt79l.dat`, and is linked into core as one object (`icudata.obj`, or `icudata.S` on Linux
+and macOS) written by ICU's `genccode`, never a file beside it. The file is ICU's data builder's, from the submodule's
+sources with `core/localization/icu/icu-data-filter.json`, which leaves out what the core does not ask for (break
+rules and dictionaries, converters, transliteration, character names). A new ICU release or a changed filter makes
+it anew, in the same commit — the one step that needs Python 3: `cmake --build <dir> --target icudt-dat` builds `genrb`
+and `icupkg` and replaces the file. Under MSBuild the projects are `core/localization/icu/` — `icu`, `icutu`,
+`genccode` and `icudt`, the data.
+Time zones are ICU's as well: the IANA rules its data carries, the same on every system — a server needs no
+`tzdata` package, and the rules move with the ICU release.
 
 XML is the core's as well: Expat (`<expat.h>`, tag `R_2_11_0`; the static `expat` target, its configuration
 `core/xml/expat/expat_config.h`, `core/xml/expat/expat.vcxproj` in the solution, linked into core only), read and

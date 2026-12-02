@@ -1,12 +1,12 @@
-// A ZONE AND THE ONE DOOR A READING CROSSES ZONES THROUGH (core/timeZone.h): a reading in universal time told on a
-// zone's clock and back, by the IANA rules - summer time, the hour the clocks skip and the hour they repeat - and what
-// is refused.
+// A ZONE AND THE ONE DOOR A READING CROSSES ZONES THROUGH (core/localization/timeZone.h): a reading in universal time
+// told on a zone's clock and back, by the IANA rules - summer time, the hour the clocks skip and the hour they repeat -
+// and what is refused.
 
 #include <gtest/gtest.h>
 
 #include "core/fdatetime.h"
 #include "core/fstring.h"
-#include "core/timeZone.h"
+#include "core/localization/timeZone.h"
 
 namespace {
 
@@ -40,8 +40,8 @@ TEST(TimeZone, TheSkippedHourIsTheMomentOfTheSkipAndTheRepeatedOneTheFirst) {
 	EXPECT_EQ(kyiv.ToLocal(ibDateTime(2026, 10, 25, 1, 30)), ibDateTime(2026, 10, 25, 3, 30)) << "the second 03:30";
 }
 
-// Past the last transition a system's zone file lists (they are written to 2037) the zone keeps its summer time:
-// the file's own rule answers there, as the database's does on Windows.
+// Past the last transition the database lists (a zone file is written to 2037) the zone keeps its summer time: its
+// own rule answers there.
 TEST(TimeZone, SummerTimeHoldsPastTheLastListedTransition) {
 	const ibTimeZone kyiv = Zone(ibT("Europe/Kyiv"));
 	EXPECT_EQ(kyiv.ToLocal(ibDateTime(2040, 7, 1, 12, 0)), ibDateTime(2040, 7, 1, 15, 0));
@@ -52,7 +52,7 @@ TEST(TimeZone, SummerTimeHoldsPastTheLastListedTransition) {
 }
 
 // A zone the database renamed answers to its old name and its new alike: Windows names Kyiv by the old one, a
-// stock Linux knows the new alone.
+// stock Linux by the new.
 TEST(TimeZone, ARenamedZoneIsFoundByEitherName) {
 	const ibTimeZone kiev = Zone(ibT("Europe/Kiev"));
 	const ibTimeZone kyiv = Zone(ibT("Europe/Kyiv"));

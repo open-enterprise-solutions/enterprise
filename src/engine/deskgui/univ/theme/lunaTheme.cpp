@@ -6,7 +6,9 @@
 // ----------------------------------------------------------------------------
 
 #include <algorithm>   // std::min - one of a list's colours (StyleColour)
+#include <map>      // the indicators drawn (m_indicatorBitmaps)
 #include <memory>   // std::unique_ptr - a frame button's smoothed DC (DrawFrameButton)
+#include <tuple>    // an indicator's key (m_indicatorBitmaps)
 #include <variant>
 #include <vector>
 
@@ -1107,6 +1109,12 @@ private:
 	wxBitmap CreateIndicatorBitmap(int flags, bool radio);
 
 	wxFont m_paneCaptionFont;   // a pane caption's title (DrawPaneCaption)
+
+	// The indicators drawn, each once: by radio or check box, the flags, the size (the system's small icon) and the
+	// look (dark or light - the style's colours are fixed in each). A data view asks for one in every flag cell on every
+	// paint; drawn anew there - a bitmap, a memory DC, a GDI+ context with its font - it was 16.8 % of a scroll (Max's
+	// profile, 2026-12-02), for the same few pictures.
+	std::map<std::tuple<bool, int, int, bool>, wxBitmap> m_indicatorBitmaps;
 };
 
 wxBitmap ibLunaRenderer::CreateIndicatorBitmap(int flags, bool radio) {
@@ -1216,11 +1224,17 @@ wxBitmap ibLunaRenderer::CreateIndicatorBitmap(int flags, bool radio) {
 }
 
 wxBitmap ibLunaRenderer::GetRadioBitmap(int flags) {
-	return CreateIndicatorBitmap(flags, true /* radio */);
+	wxBitmap& drawn = m_indicatorBitmaps[{ true, flags, wxSystemSettings::GetMetric(wxSYS_SMALLICON_X), IsDark() }];
+	if (!drawn.IsOk())
+		drawn = CreateIndicatorBitmap(flags, true /* radio */);
+	return drawn;
 }
 
 wxBitmap ibLunaRenderer::GetCheckBitmap(int flags) {
-	return CreateIndicatorBitmap(flags, false /* checkbox */);
+	wxBitmap& drawn = m_indicatorBitmaps[{ false, flags, wxSystemSettings::GetMetric(wxSYS_SMALLICON_X), IsDark() }];
+	if (!drawn.IsOk())
+		drawn = CreateIndicatorBitmap(flags, false /* checkbox */);
+	return drawn;
 }
 
 wxBitmap ibLunaRenderer::GetFrameButtonBitmap(FrameButtonType WXUNUSED(type)) {

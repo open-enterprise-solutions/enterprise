@@ -14,7 +14,8 @@
 //               that is not there raises instead of "no rows";
 //   Sort      - ONE column, the second argument its way; `Sort("A")` with one argument works (it used to read a
 //               second that was never given); a column that is not there raises and nothing moves. An order
-//               over several keys is not parsed out of the string: that is a query's (`orderby A, B`).
+//               over several keys is not parsed out of the string: that is a query's (`orderby A, B`). Strings
+//               come every alphabet in its own order, whatever languages the table holds.
 //
 // Pure RAM: no database, no session, no application. Columns are untyped (typing one needs metadata).
 // =============================================================================
@@ -142,6 +143,29 @@ TEST_F(ValueTableVerbs, SortNamingAMissingColumn_RaisesAndMovesNothing)
     // `from r in t orderby r.N, r.Name`.
     EXPECT_THROW(Call(wxT("Sort"), { Text(wxT("N, Name Desc")) }), ibBackendException);
     EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), wxT("b,a"));
+}
+
+// The strings in the order a sort puts words (ibString::Cmp), whatever languages one table holds: every
+// alphabet in its own order, a capital beside its small letter - not the characters' numbers, which put "Banana" before
+// "apple", Yo (0401) before a (0430) and ghe with upturn (0491) after ya (044F).
+TEST_F(ValueTableVerbs, SortPutsEveryAlphabetInItsOwnOrder)
+{
+    const ibString apple(wxT("apple"));
+    const ibString banana(wxT("Banana"));
+    const ibString melon = ibString::FromUTF8("\xD0\xB0\xD1\x80\xD0\xB1\xD1\x83\xD0\xB7");           // арбуз
+    const ibString porch = ibString::FromUTF8("\xD2\x91\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xBA");           // ґанок
+    const ibString hedgehog = ibString::FromUTF8("\xD0\x81\xD0\xB6");                               // Ёж
+    const ibString appleRu = ibString::FromUTF8("\xD1\x8F\xD0\xB1\xD0\xBB\xD0\xBE\xD0\xBA\xD0\xBE"); // яблоко
+    const ibString chinese = ibString::FromUTF8("\xE4\xB8\xAD\xE6\x96\x87");                         // 中文
+    Column(wxT("Name"));
+    for (const ibString& name : { appleRu, chinese, banana, porch, hedgehog, apple, melon })
+        AddRow({ Text(name) });
+
+    Call(wxT("Sort"), { Text(wxT("Name")) });
+    EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), Joined({ apple, banana, melon, porch, hedgehog, appleRu, chinese }));
+
+    Call(wxT("Sort"), { Text(wxT("Name")), ibValue(false) });
+    EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), Joined({ chinese, appleRu, hedgehog, porch, melon, banana, apple }));
 }
 
 // ------------------------------------- Total ----------------------------------------

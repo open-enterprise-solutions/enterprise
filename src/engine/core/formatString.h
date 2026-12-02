@@ -52,7 +52,8 @@ enum class ibFormatCode {
 	// Appended, never inserted: a code's position is the order of the constructor's tabs.
 	NumberLeadingZero,         // NLZ - pad the whole part with zeros up to ND - NFD digits
 	DateLocalFormat,           // DLF - a preset: D, DD, T, DT, DDT (date, long date, time, both, long date and time)
-	Language,                  // L   - the language the names are said in (ru, uk_UA); the thread's when absent
+	Language,                  // L   - the language the names are said in (ru, uk_UA), the thread's when absent; and the
+	                           //       one whose separators a number is written with, a point and a no-break space when absent
 };
 
 // The patterns a date pattern is usually one of. `Custom` is any other.
@@ -83,7 +84,8 @@ struct CORE_API ibDateFormat {
 	std::optional<ibString>  m_pattern;            // DF
 	std::optional<ibString>  m_empty;              // DE
 	std::optional<ibString>  m_localFormat;        // DLF - used when DF is absent
-	std::optional<ibString>  m_language;           // L   - the language of the names MMMM, MMM, dddd, ddd spell
+	std::optional<ibString>  m_language;           // L   - the language of the names MMMM, MMM, dddd, ddd, tt spell, a
+	                                               //       number's separators and its words (numberInWords.h)
 
 	bool operator == (const ibDateFormat& other) const;
 };

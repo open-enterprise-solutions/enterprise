@@ -272,6 +272,12 @@ struct ibDialectDictionary
 	ibString m_typeStringPattern = ibT("VARCHAR(%d)");   // variable-length string
 	ibString m_typeCharPattern   = ibT("CHAR(%d)");      // fixed-length string
 	ibString m_typeText          = ibT("TEXT");          // a string of no limit (ibCanonicalKind::Text)
+	// ⭐ …AND THE ORDER A STRING COLUMN KEEPS: Unicode's, the one the strings in memory are put in (ibString::Cmp), so
+	// a list the base sorts and a table sorted in memory show the same rows in the same order (Max, 2026-12-02: "bring
+	// the base to UNICODE"). Said where a string column is DECLARED (RenderColumn; on a change of type where the alter
+	// template has room for it, {collate}) and after a CAST to a string (RenderExpr) — never inside one, which Firebird
+	// and PostgreSQL refuse. Empty = the base's own.
+	ibString m_stringCollateClause;
 	ibString m_typeBinaryPattern = ibT("BINARY(%d)");    // fixed-length bytes (reference _RRRef = pure guid); indexable for = joins
 	ibString m_typeNumberPattern = ibT("DECIMAL(%d,%d)");
 
@@ -295,9 +301,10 @@ struct ibDialectDictionary
 	// forks in the metadata-save flow.
 	bool m_ddlCommitBeforeData = false;
 
-	// ALTER COLUMN (type change) as a TEMPLATE — {table} {column} {type}. Default =
-	// PG / Firebird "ALTER COLUMN c TYPE t"; SQLite leaves
-	// it EMPTY (no in-place type change) so the renderer THROWS rather than emulate.
+	// ALTER COLUMN (type change) as a TEMPLATE — {table} {column} {type}, and {collate} for a string's order
+	// (m_stringCollateClause) where a dialect says it again: PostgreSQL, which gives the new type's default otherwise.
+	// Default = Firebird "ALTER COLUMN c TYPE t", with no {collate}: Firebird refuses COLLATE there and keeps a
+	// column's own. SQLite leaves it EMPTY (no in-place type change) so the renderer THROWS rather than emulate.
 	ibString m_alterColumnTemplate = ibT("ALTER TABLE {table} ALTER COLUMN {column} TYPE {type}");
 
 	// RENAME COLUMN as a TEMPLATE — {table} {column} {name}. Default = PG / SQLite; Firebird spells it

@@ -28,7 +28,9 @@
     #include <wx/utils.h>           // wxMax()
 #endif // WX_PRECOMP
 
-#include <wx/uilocale.h>
+#include "core/fdatetime.h"                   // ibDateTime::AmPmName - AM or PM as the language says it
+#include "core/localization/datePattern.h"   // ibDatePattern - the clock the language keeps
+#include "core/localization/dictionary.h"    // ibDictionary::GetProcessLanguage - the language the client speaks
 
 #include "deskgui/univ/ctrl/textCtrl.h"
 #include "deskgui/univ/ctrl/spinButton.h"
@@ -77,11 +79,9 @@ public:
         // nice to add support to "%k" and "%l" (hours with leading blanks
         // instead of zeros) too as this is the most common unsupported case in
         // practice.
-#if wxUSE_INTL
-        m_useAMPM = wxUILocale::GetCurrent().GetInfo(wxLOCALE_TIME_FMT).Contains("%p");
-#else
-        m_useAMPM = false;
-#endif
+        // SEAM vs wx: the clock of the language the client speaks, as CLDR writes its time (`jms`), by the core - wx
+        // asked its locale, "C" here.
+        m_useAMPM = ibDatePattern(ibT("jms"), ibDictionary::GetProcessLanguage()).Contains(ibT("tt"));
 
         m_text->Bind(wxEVT_SET_FOCUS, &ibTimePickerGenericImpl::OnTextSetFocus, this);
         m_text->Bind(wxEVT_KEY_DOWN, &ibTimePickerGenericImpl::OnTextKeyDown, this);
@@ -375,7 +375,8 @@ public:
     {
         const CharRange range = GetFieldRange(m_currentField);
 
-        m_text->SetSelection(range.from, range.to);
+        // SEAM vs wx: AM or PM is the language's word, of any length - selected to the end.
+        m_text->SetSelection(range.from, m_currentField == Field_AMPM ? m_text->GetLastPosition() : range.to);
     }
 
     // Decrement or increment the value of the current field (wrapping if
@@ -543,7 +544,11 @@ public:
 
     void UpdateTextWithoutEvent()
     {
-        m_text->SetValue(m_time.Format(m_useAMPM ? "%I:%M:%S %p" : "%H:%M:%S"));
+        // SEAM vs wx: AM or PM as the language says it, by the core - wx's %p was the C library's.
+        wxString text = m_time.Format(m_useAMPM ? "%I:%M:%S " : "%H:%M:%S");
+        if ( m_useAMPM )
+            text += ibDateTime::AmPmName(m_time.GetHour() < 12 ? 1 : 2).ToWxString();
+        m_text->SetValue(text);
 
         HighlightCurrentField();
     }
@@ -691,7 +696,14 @@ wxSize ibTimePickerCtrl::DoGetBestSize() const
 
     ibTextCtrl* const text = m_impl->m_text;
     int w;
-    text->GetTextExtent(m_impl->m_useAMPM ? "00:00:00 AM" : "00:00:00", &w, nullptr);
+    // SEAM vs wx: the wider of the language's AM and PM.
+    wxString widest(wxT("00:00:00"));
+    if ( m_impl->m_useAMPM )
+    {
+        const wxString am = ibDateTime::AmPmName(1).ToWxString(), pm = ibDateTime::AmPmName(2).ToWxString();
+        widest += wxT(" ") + (text->GetTextExtent(am).x >= text->GetTextExtent(pm).x ? am : pm);
+    }
+    text->GetTextExtent(widest, &w, nullptr);
     wxSize size(text->GetSizeFromTextSize(w + 1));
 
     const wxSize sizeBtn(m_impl->m_btn->GetBestSize());

@@ -14,6 +14,7 @@
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 #include <atomic>
 #include <iostream>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -202,6 +203,37 @@ TEST(IbString, Comparison) {
     EXPECT_TRUE (ibString(wxT("abc")) <  ibString(wxT("abd")));
     EXPECT_TRUE (ibString(wxT("ABC")).IsSameAs(ibString(wxT("abc")), /*caseSensitive*/ false));
     EXPECT_FALSE(ibString(wxT("ABC")).IsSameAs(ibString(wxT("abc")), /*caseSensitive*/ true));
+}
+
+// ⭐ THE ORDER IS THE ONE A SORT PUTS WORDS IN (localization/collation.cpp): every alphabet at once, each in its own
+// order, a capital beside its small letter - by the characters' numbers "Banana" came before "apple" and Yo (0401)
+// before a (0430). Equal as words and apart as characters - é as one character and as e + U+0301 - is no tie: the
+// characters decide, so a map keeps both keys.
+TEST(IbString, OrderIsTheOneASortPutsWordsIn) {
+    const ibString words[] = {
+        ibString(wxT("apple")),
+        ibString(wxT("Banana")),
+        ibString::FromUTF8("\xD0\xB0\xD1\x80\xD0\xB1\xD1\x83\xD0\xB7"),               // арбуз
+        ibString::FromUTF8("\xD2\x91\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xBA"),               // ґанок
+        ibString::FromUTF8("\xD0\x81\xD0\xB6"),                                       // Ёж
+        ibString::FromUTF8("\xD1\x8F\xD0\xB1\xD0\xBB\xD0\xBE\xD0\xBA\xD0\xBE"),       // яблоко
+        ibString::FromUTF8("\xE4\xB8\xAD\xE6\x96\x87"),                               // 中文
+    };
+    for (size_t i = 0; i + 1 < std::size(words); ++i) {
+        EXPECT_EQ(-1, words[i].Cmp(words[i + 1])) << i;
+        EXPECT_EQ(1, words[i + 1].Cmp(words[i])) << i;
+        EXPECT_TRUE(words[i] < words[i + 1]) << i;
+    }
+    EXPECT_TRUE(ibString(wxT("a")) < ibString(wxT("A")));   // the small letter, then its capital
+    EXPECT_TRUE(ibString(wxT("A")) < ibString(wxT("b")));
+
+    const ibString composed = ibString::FromUTF8("\xC3\xA9");      // é
+    const ibString decomposed = ibString::FromUTF8("e\xCC\x81");   // e + U+0301
+    EXPECT_NE(0, composed.Cmp(decomposed));
+    EXPECT_EQ(-composed.Cmp(decomposed), decomposed.Cmp(composed));
+    EXPECT_EQ(0, composed.Cmp(ibString::FromUTF8("\xC3\xA9")));
+    const std::map<ibString, int> keys{ { composed, 1 }, { decomposed, 2 } };
+    EXPECT_EQ(2u, keys.size());
 }
 
 TEST(IbString, ClearEmpties) {

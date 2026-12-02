@@ -104,7 +104,7 @@ bool ibPGEventProperty::StringToValue(ibVariant& variant,
 	const wxString& text,
 	ibPGPropValFormatFlags flags) const
 {
-	if (stringUtils::CheckCorrectName(text) > 0)
+	if (stringUtils::FindFirstNotOfName(text) != ibNOT_FOUND)
 		return false;
 
 	if (GetChildCount() && HasFlag(ibPGFlags::ComposedValue))

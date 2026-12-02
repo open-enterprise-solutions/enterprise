@@ -108,7 +108,7 @@ bool ibValueArray::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibVa
 		pvarRetValue = ibValue(Contains(*paParams[0]));
 		return true;
 	case enSort:
-		Sort(paParams[0]->GetBoolean());
+		Sort(lSizeArray > 0 ? paParams[0]->GetBoolean() : false);
 		return true;
 	case enSortByKeys:
 	{

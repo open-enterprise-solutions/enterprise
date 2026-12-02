@@ -643,7 +643,7 @@ void ibDialogPredefinedEditor::ibDialogPredefinedItem::OnCommandOK(wxCommandEven
 		return;
 	}
 
-	if (stringUtils::CheckCorrectName(strName) >= 0) {
+	if (stringUtils::FindFirstNotOfName(strName) >= 0) {
 		ibMessageBox(_("The \"name\" field is filled in incorrectly!"));
 		return;
 	}

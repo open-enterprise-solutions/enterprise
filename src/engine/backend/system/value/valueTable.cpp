@@ -6,7 +6,7 @@
 #include "valueTable.h"
 #include "core/stringTokenizer.h"
 #include <algorithm>
-#include <map>
+#include <unordered_map>   // GroupBy: a row's group by its cells
 #include "backend/backend_exception.h"
 
 // L5-1 composer — full type to bind the base m_composer to this table's source in the ctor (the RAM
@@ -727,11 +727,11 @@ void ibValueModelTable::GroupBy(const ibString& groupColumns, const ibString& su
 		if (std::find(groups.begin(), groups.end(), id) != groups.end())
 			ibBackendCoreException::Error(_("GroupBy: a column cannot be both grouped and summed"));
 
-	// A row finds its group by the group cells - ibValue is totally ordered (value.cpp, CompareValueLS) - not by a
-	// walk of every group found so far.
+	// A row finds its group by the group cells - their hash and `==`, the one key policy (value.h) - not by a walk
+	// of every group found so far.
 	struct Group { std::vector<ibValue> m_keys; std::vector<ibNumber> m_sums; };
 	std::vector<Group> found;
-	std::map<std::vector<ibValue>, size_t> groupOf;
+	std::unordered_map<std::vector<ibValue>, size_t, ibValueSeqHash, ibValueSeqEqual> groupOf;
 	for (long row = 0; row < GetRowCount(); ++row) {
 		ibComposerNode* const node = Storage().GetNode(row);
 		if (node == nullptr)

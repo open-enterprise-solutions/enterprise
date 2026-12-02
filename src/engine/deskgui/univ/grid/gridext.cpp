@@ -48,6 +48,7 @@
 #include "deskgui/univ/theme.h"  // the outline's button: the theme's renderer
 #include "deskgui/univ/colourScheme.h"  // the labels, the area lines and the drag highlight: the theme's
 #include "core/style/style.h"  // ibStyle - the selection, which lies on the paper: the light look's
+#include "core/stringUtils.h"  // FindFirstNotOfName - an area's name is a name the language reads
 #include "deskgui/typeconv.h"  // typeConv::ColourToWxColour - a style's colour as wx paints it
 #include <wx/wupdlock.h>  // wxWindowUpdateLocker: a zoom is one change (SetGridZoom)
 #include <wx/headerctrl.h>  // wxHeaderCtrl::MoveColumnInOrderArray, the columns' order
@@ -11672,18 +11673,7 @@ bool ibGrid::MakeRowAreaLabel(ibGridCellArea* rowArea)
 				}
 			}
 
-			bool valid_area = true;
-
-			for (const auto c : areaLabel)
-			{
-				if (c == wxT('_') || iswalpha(c) || isdigit(c))
-					continue;
-
-				valid_area = false;
-				break;
-			}
-
-			if (valid_area)
+			if (stringUtils::FindFirstNotOfName(areaLabel) == ibNOT_FOUND)
 			{
 				const wxString newValue = areaLabel;
 				const wxString oldValue = rowArea->m_areaLabel;
@@ -11728,18 +11718,7 @@ bool ibGrid::MakeColAreaLabel(ibGridCellArea* colArea)
 				}
 			}
 
-			bool valid_area = true;
-
-			for (const auto c : areaLabel)
-			{
-				if (c == wxT('_') || iswalpha(c) || isdigit(c))
-					continue;
-
-				valid_area = false;
-				break;
-			}
-
-			if (valid_area)
+			if (stringUtils::FindFirstNotOfName(areaLabel) == ibNOT_FOUND)
 			{
 				const wxString newValue = areaLabel;
 				const wxString oldValue = colArea->m_areaLabel;

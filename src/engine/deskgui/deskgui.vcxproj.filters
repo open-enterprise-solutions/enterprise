@@ -226,6 +226,9 @@
     <ClCompile Include="univ\numberEntryDialog.cpp">
       <Filter>univ</Filter>
     </ClCompile>
+    <ClCompile Include="univ\numFormatter.cpp">
+      <Filter>univ</Filter>
+    </ClCompile>
     <ClCompile Include="univ\numValidator.cpp">
       <Filter>univ</Filter>
     </ClCompile>
@@ -529,6 +532,9 @@
       <Filter>univ</Filter>
     </ClInclude>
     <ClInclude Include="univ\numberEntryDialog.h">
+      <Filter>univ</Filter>
+    </ClInclude>
+    <ClInclude Include="univ\numFormatter.h">
       <Filter>univ</Filter>
     </ClInclude>
     <ClInclude Include="univ\numValidator.h">

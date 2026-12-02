@@ -106,7 +106,7 @@ ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibCl
 
 ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibTypeDescription& typeDesc)
 {
-	if (name.IsEmpty() || stringUtils::CheckCorrectName(name) != ibNOT_FOUND || (name[0] >= ibT('0') && name[0] <= ibT('9'))) {
+	if (name.IsEmpty() || stringUtils::FindFirstNotOfName(name) != ibNOT_FOUND || (name[0] >= ibT('0') && name[0] <= ibT('9'))) {
 		ibBackendCoreException::Error(_("'%s' cannot be the name of a form attribute: it takes letters, digits and "
 			"the symbol \"_\", and does not start with a digit"), name);
 		return nullptr;

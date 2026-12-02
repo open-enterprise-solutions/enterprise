@@ -5250,14 +5250,14 @@ void ibTreeListCtrl::EndEdit(bool isCancelled)
 int ibTreeListCtrl::OnCompareItems(const wxTreeItemId & item1, const wxTreeItemId & item2)
 {
 	// do the comparison here and not in m_main_win in order to allow
-	// override in child class
-	return wxStrcmp(GetItemText(item1), GetItemText(item2));
+	// override in child class - SEAM vs wx: by the core's order of text (ibString::Cmp, Unicode's)
+	return ibString(GetItemText(item1)).Cmp(ibString(GetItemText(item2)));
 }
 int ibTreeListCtrl::OnCompareItems(const wxTreeItemId & item1, const wxTreeItemId & item2, int column)
 {
 	// do the comparison here and not in m_main_win in order to allow
-	// override in child class
-	return wxStrcmp(GetItemText(item1, column), GetItemText(item2, column));
+	// override in child class - SEAM vs wx: by the core's order of text (ibString::Cmp, Unicode's)
+	return ibString(GetItemText(item1, column)).Cmp(ibString(GetItemText(item2, column)));
 }
 
 void ibTreeListCtrl::SortChildren(const wxTreeItemId & item, int column, bool reverseOrder)

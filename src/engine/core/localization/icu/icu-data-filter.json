@@ -1,0 +1,31 @@
+// WHAT OF ICU'S DATA THE CORE CARRIES - read by ICU's data builder (icudt.vcxproj, the root CMakeLists.txt).
+// Subtractive, its default: every category ICU ships is taken, for every language, except the ones named here, so a
+// category a new release adds comes with it. What stays: the languages' own data (month and day names, date and number
+// patterns, symbols), numbers in words, plural rules, currencies, units, time zone and language/region names, collation.
+//
+// What goes, and why:
+//   brkitr_*            - breaking text into words and lines: the bulk of ICU's data (dictionaries for the scripts that
+//                         write no spaces) and a tool of its own (genbrk); nothing here breaks text yet.
+//   conversion_mappings,
+//   cnvalias            - legacy code pages and their names: the core converts its own (core/codePage.h); and a tool of
+//                         their own each (makeconv, gencnval).
+//   confusables         - spoofing checks (gencfu).
+//   stringprep          - IDNA2003 profiles (gensprep).
+//   translit            - transliteration.
+//   unames              - the names of characters.
+// So the data step needs ICU's genrb and icupkg only, and genccode to link the result.
+{
+  "featureFilters": {
+    "brkitr_rules": "exclude",
+    "brkitr_dictionaries": "exclude",
+    "brkitr_tree": "exclude",
+    "brkitr_lstm": "exclude",
+    "brkitr_adaboost": "exclude",
+    "conversion_mappings": "exclude",
+    "cnvalias": "exclude",
+    "confusables": "exclude",
+    "stringprep": "exclude",
+    "translit": "exclude",
+    "unames": "exclude"
+  }
+}

@@ -16,7 +16,7 @@ void ibDataReportTree::OnEditCaptionName(wxCommandEvent& WXUNUSED(event))
 
 	wxString systemName = m_nameValue->GetValue();
 
-	int pos = stringUtils::CheckCorrectName(systemName);
+	int pos = stringUtils::FindFirstNotOfName(systemName);
 	if (pos > 0) {
 		systemName = systemName.Left(pos);
 		m_nameValue->ChangeValue(systemName);

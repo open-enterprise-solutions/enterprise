@@ -180,7 +180,7 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 						batch.EachOfKey(item.namespaceName, fields, keyData, [&](const ibLockFile::ibRow& row) {
 							// The owner's own row of the SAME key is re-entry; its other keys never stand in its way.
 							if (row.m_owner == ownerGuid) {
-								if (!owns[n] && row.m_keyHash.Cmp(keyHash) == 0)
+								if (!owns[n] && row.m_keyHash == keyHash)
 									owns[n] = row;
 								return;
 							}

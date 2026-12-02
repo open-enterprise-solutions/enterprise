@@ -160,6 +160,24 @@ done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- '
   END { print "$$_[0]\t$$_[1]\n" for grep { !$had{"$$_[0]\t$$_[2]"} } @added }
 ')
 
+# 7. "The same" is a value's own == (CompareValueEQ; ibValueEqual / ibValueSeqEqual for a container), never the order's 0
+# (writing-code.md section 6): that 0 is not == (NULL and Undefined), and for two references it reads the base to
+# order them. Asked of the ADDED lines under src/engine only - a test may ask the order about its own 0 - and never of
+# a comment.
+while IFS=$'\t' read -r file n; do
+  [ -n "$file" ] || continue
+  report "$file" "$n" "CompareValueLS(...) == 0 asks the order whether two values are the same - ask the value: a == b (CompareValueEQ), or ibValueEqual / ibValueSeqEqual in a container. See docs/writing-code.md section 6."
+done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- 'src/engine' "${exclude[@]}" | perl -ne '
+  if (/^\+\+\+ (?:b\/(.*)|\/dev\/null)$/) { $f = $1; next }
+  if (/^@@ -\S+ \+(\d+)/)                { $n = $1; next }
+  next unless defined $f && /^\+/;
+  my $l = substr($_, 1);
+  print "$f\t$n\n"
+    if $l !~ m{^\s*(?://|/?\*)}
+    && $l =~ m{^(?:(?!//).)*?CompareValueLS\s*\((?:[^()]|\([^()]*\))*\)\s*[!=]=\s*0(?![\w.])};
+  $n++;
+')
+
 range="$(git rev-parse --short "$base")..$(git rev-parse --short "$head")"
 if [ "$failures" -gt 0 ]; then
   echo "lint: $failures finding(s) in $range"

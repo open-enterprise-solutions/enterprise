@@ -1,42 +1,46 @@
 #include "core/regEx.h"
 
-#include <string_view>
+// ICU's C interface - its headers this file's alone (core.vcxproj, core/CMakeLists.txt).
+#include "unicode/uregex.h"   // a pattern compiled, a text searched
+
+struct ibRegEx::Pattern {
+	URegularExpression* const regex;
+	~Pattern() { uregex_close(regex); }
+};
+
+ibRegEx::~ibRegEx()
+{
+	delete m_pattern;
+}
 
 bool ibRegEx::Compile(const ibString& pattern, int flags)
 {
-	m_valid = false;
-	try {
-		std::regex_constants::syntax_option_type options = std::regex_constants::ECMAScript;
-		if ((flags & ibRE_ICASE) != 0)
-			options |= std::regex_constants::icase;
-		const auto wide = pattern.wc_str();
-		const std::wstring_view source(wide);
-		m_regex.assign(source.begin(), source.end(), options);
-		m_valid = true;
-	}
-	catch (const std::regex_error&) {
-		// Not a pattern - an answer, as wx's Compile was.
-	}
-	return m_valid;
+	delete m_pattern;
+	m_pattern = nullptr;
+	// `^` and `$` at a line's ends; `.` stops at one unasked.
+	uint32_t options = UREGEX_MULTILINE;
+	if ((flags & ibRE_ICASE) != 0)
+		options |= UREGEX_CASE_INSENSITIVE;
+	UParseError where{};
+	UErrorCode status = U_ZERO_ERROR;
+	URegularExpression* const compiled = uregex_open(pattern.c_str(), static_cast<int32_t>(pattern.Len()), options,
+		&where, &status);
+	if (U_FAILURE(status))
+		return false;   // not a pattern - an answer, as wx's Compile was; ICU keeps nothing of it
+	m_pattern = new Pattern{ compiled };
+	return true;
 }
 
 bool ibRegEx::Matches(const ibString& text) const
 {
-	if (!m_valid)
+	if (m_pattern == nullptr)
 		return false;
-
-	const auto wide = text.wc_str();
-	const std::wstring_view view(wide);
-	for (std::size_t from = 0; from <= view.size();) {
-		std::size_t to = view.find(L'\n', from);
-		if (to == std::wstring_view::npos)
-			to = view.size();
-		std::size_t end = to;
-		if (end > from && view[end - 1] == L'\r')
-			--end;
-		if (std::regex_search(view.begin() + from, view.begin() + end, m_regex))
-			return true;
-		from = to + 1;
-	}
-	return false;
+	URegularExpression* const regex = m_pattern->regex;
+	UErrorCode status = U_ZERO_ERROR;
+	uregex_setText(regex, text.c_str(), static_cast<int32_t>(text.Len()), &status);
+	const bool found = U_SUCCESS(status) && uregex_find(regex, 0, &status) && U_SUCCESS(status);
+	// The text is the caller's: the matcher does not hold it past the question.
+	UErrorCode released = U_ZERO_ERROR;
+	uregex_setText(regex, u"", 0, &released);
+	return found;
 }

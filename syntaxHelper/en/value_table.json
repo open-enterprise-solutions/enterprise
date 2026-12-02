@@ -236,7 +236,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "collections", "value_table"],
       "signature": "Sort(column : string, ascending : boolean = True)",
-      "description": "Puts the rows in the order of ONE column — the rows themselves move, so the table then IS in that order. Rows with equal values keep the order they had. A column that is not there raises and nothing moves.\n\nAn order over several columns, each its own way, is a query's to say: `from r in ValueTable orderby r.Priority, r.Level descending select r`.",
+      "description": "Puts the rows in the order of ONE column — the rows themselves move, so the table then IS in that order. Strings come in Unicode's order — every alphabet in its own, a capital beside its small letter, whatever languages one column holds. Rows with equal values keep the order they had. A column that is not there raises and nothing moves.\n\nAn order over several columns, each its own way, is a query's to say: `from r in ValueTable orderby r.Priority, r.Level descending select r`.",
       "syntax_block": "ValueTable.Sort(column);\nValueTable.Sort(column, False);",
       "parameters": "column — the column's name.\nascending — True (the default) for ascending, False for descending.",
       "return_descr": "",

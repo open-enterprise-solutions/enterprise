@@ -143,7 +143,7 @@ void ibAutoComplete::Show(const wxPoint& position)
 
 	std::sort(m_aKeywords.begin(), m_aKeywords.end(),
 		[](ibKeywordElement a, ibKeywordElement b) {
-			return a.m_name.CompareTo(b.m_name, wxString::caseCompare::ignoreCase) < 0;
+			return ibString(a.m_name) < ibString(b.m_name);   // the order a sort puts words in: a capital beside its small letter
 		}
 	);
 

@@ -172,7 +172,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "collections", "array"],
       "signature": "Sort(descending : boolean = False)",
-      "description": "Puts the elements in order, in place — ascending, or descending when True is passed. Values of one kind compare as that kind does: numbers by size, strings as text, dates by time. Values of different kinds are ordered by their kind first, so a mixed array still sorts, each kind in a run of its own.\n\nTo order by something the elements carry rather than by the elements themselves, a query says it: `from l in Lines orderby l.Amount descending select l`.",
+      "description": "Puts the elements in order, in place — ascending, or descending when True is passed. Values of one kind compare as that kind does: numbers by size, dates by time, strings in Unicode's order — every alphabet in its own, a capital beside its small letter, whatever languages one array holds. Values of different kinds are ordered by their kind first, so a mixed array still sorts, each kind in a run of its own.\n\nTo order by something the elements carry rather than by the elements themselves, a query says it: `from l in Lines orderby l.Amount descending select l`.",
       "syntax_block": "Items.Sort();\nItems.Sort(True);",
       "parameters": "descending — True for descending; False or left out for ascending.",
       "return_descr": "",

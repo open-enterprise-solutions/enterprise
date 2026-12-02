@@ -465,6 +465,19 @@ ibString ibValueSystemFunction::TStr(const ibValue& cSource, const ibValue& cLan
 		!language.IsEmpty() ? language : ibBackendLocalization::GetUserLanguage(), cSource.GetString());
 }
 
+//--- Number in words: the core's (core/localization/numberInWords.h) - the format's L names the language, the user's when
+// it names none.
+#include "core/formatString.h"                  // ibFormatString - the format: L, FS, AU
+#include "core/localization/numberInWords.h"   // ibNumberInWords
+
+ibString ibValueSystemFunction::NumberInWords(const ibValue& number, const ibString& format, const ibString& subject)
+{
+	ibFormatString formatString = ibFormatString::Parse(format);
+	if (!formatString.m_date.m_language.has_value())
+		formatString.m_date.m_language = ibBackendLocalization::GetUserLanguage();
+	return ibNumberInWords(number.GetNumber(), formatString, subject);
+}
+
 //--- Date and time:
 //
 // ⭐ THE CALENDAR IS THE DATE'S OWN (fdatetime.h). Every function below asks the date, and gets the

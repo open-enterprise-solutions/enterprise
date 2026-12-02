@@ -39,6 +39,7 @@ add_executable(oes_tests
     test_dictionary.cpp
     test_driverDates.cpp
     test_timeZone.cpp
+    test_regEx.cpp
     test_formatString.cpp
     test_inputMask.cpp
     test_columnWidthByType.cpp
@@ -101,6 +102,7 @@ add_executable(oes_tests
     test_rolePolicyFold.cpp
     test_dataNode.cpp
     test_pointInTime.cpp
+    test_referenceOrder.cpp
     test_fileProvider.cpp
     test_jsonProvider.cpp
     test_valueJson.cpp

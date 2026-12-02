@@ -54,9 +54,25 @@ target_include_directories(core PRIVATE ${OES_3RDPARTY_DIR}/asio/include)
 # MBED TLS IS THE CORE'S (core/tls declares it): a random byte, a cipher, TLS — whatever else needs one asks the core
 # (crypto/, net/). PRIVATE and hidden (the root CMakeLists.txt), so nothing reaches it past the core.
 target_link_libraries(core PRIVATE llhttp lodepng lunasvg hpdf expat mbedtls mbedx509 mbedcrypto)
-if(NOT MSVC)
-    target_link_libraries(core PRIVATE date-tz)   # the IANA rules where the toolchain has none (core/timeZone.cpp)
-endif()
+# ICU IS THE CORE'S TOO, behind localization's doors (a letter and its case, a locale's language and name, a number in words,
+# a number's separators, the calendar's names, a date pattern, the week's first day, the order of words, a time zone's
+# rules) and a regular expression's (regEx.cpp): its headers and its static definition are theirs alone. Its data after
+# it - the object that defines the entry point ICU's code names (the root CMakeLists.txt).
+target_link_libraries(core PRIVATE icu icudt)
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/calendarName.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/character.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/collation.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/datePattern.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/firstWeekDay.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/language.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/locale.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/numberInWords.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/numberSeparator.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/localization/timeZone.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/regEx.cpp" PROPERTIES
+    INCLUDE_DIRECTORIES "${OES_ICU_SOURCE}/common;${OES_ICU_SOURCE}/i18n"
+    COMPILE_DEFINITIONS U_STATIC_IMPLEMENTATION)
 if(WIN32)
     # crypt32 — the system's certificate store, a client's trust when it names none (net/tlsStream.cpp).
     target_link_libraries(core PRIVATE ws2_32 crypt32 bcrypt)

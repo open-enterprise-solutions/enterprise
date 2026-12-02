@@ -31,7 +31,6 @@
 #include "deskgui/univ/renderer.h"
 #include "deskgui/univ/theme.h"  // the check box: the theme's renderer
 #include "deskgui/univ/colourScheme.h"  // the selected text: the theme's colour
-#include <wx/uilocale.h>
 
 #if wxUSE_ACCESSIBILITY
 #include <wx/access.h>
@@ -2023,7 +2022,7 @@ bool ibDataViewDateRenderer::GetValue(ibVariant& value) const
 
 wxString ibDataViewDateRenderer::FormatDate() const
 {
-	return m_date.Format(wxGetUIDateFormat());
+	return m_date.Format(typeConv::UIDateFormat());   // SEAM vs wx: the client's language's short date, not wx's locale's
 }
 
 #if wxUSE_ACCESSIBILITY

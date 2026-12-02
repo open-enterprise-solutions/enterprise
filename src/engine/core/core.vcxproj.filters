@@ -206,13 +206,40 @@
     <ClCompile Include="job\jobScheduleRules.cpp">
       <Filter>job</Filter>
     </ClCompile>
+    <ClCompile Include="localization\calendarName.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\character.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\collation.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\datePattern.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\firstWeekDay.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
     <ClCompile Include="localization\dictionary.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\language.cpp">
       <Filter>localization</Filter>
     </ClCompile>
     <ClCompile Include="localization\locale.cpp">
       <Filter>localization</Filter>
     </ClCompile>
     <ClCompile Include="localization\localization.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\numberInWords.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\numberSeparator.cpp">
+      <Filter>localization</Filter>
+    </ClCompile>
+    <ClCompile Include="localization\timeZone.cpp">
       <Filter>localization</Filter>
     </ClCompile>
     <ClCompile Include="memory\lz\lzhuf.cpp">
@@ -273,7 +300,6 @@
       <Filter>style</Filter>
     </ClCompile>
     <ClCompile Include="stringTokenizer.cpp" />
-    <ClCompile Include="timeZone.cpp" />
     <ClCompile Include="typeName.cpp" />
     <ClCompile Include="variant.cpp" />
     <ClCompile Include="query\queryAggregates.cpp">
@@ -486,16 +512,31 @@
     <ClInclude Include="job\jobSchedule.h">
       <Filter>job</Filter>
     </ClInclude>
-    <ClInclude Include="localization\dictionary.h">
+    <ClInclude Include="localization\calendarName.h">
       <Filter>localization</Filter>
     </ClInclude>
-    <ClInclude Include="localization\languageTable.h">
+    <ClInclude Include="localization\datePattern.h">
+      <Filter>localization</Filter>
+    </ClInclude>
+    <ClInclude Include="localization\firstWeekDay.h">
+      <Filter>localization</Filter>
+    </ClInclude>
+    <ClInclude Include="localization\dictionary.h">
       <Filter>localization</Filter>
     </ClInclude>
     <ClInclude Include="localization\locale.h">
       <Filter>localization</Filter>
     </ClInclude>
     <ClInclude Include="localization\localization.h">
+      <Filter>localization</Filter>
+    </ClInclude>
+    <ClInclude Include="localization\numberInWords.h">
+      <Filter>localization</Filter>
+    </ClInclude>
+    <ClInclude Include="localization\numberSeparator.h">
+      <Filter>localization</Filter>
+    </ClInclude>
+    <ClInclude Include="localization\timeZone.h">
       <Filter>localization</Filter>
     </ClInclude>
     <ClInclude Include="logger\loggerQuery.h">
@@ -560,7 +601,6 @@
     <ClInclude Include="selectorDataType.h" />
     <ClInclude Include="startProcess.h" />
     <ClInclude Include="system.h" />
-    <ClInclude Include="timeZone.h" />
     <ClInclude Include="typeName.h" />
     <ClInclude Include="variant.h" />
     <ClInclude Include="variant_ptr.h" />

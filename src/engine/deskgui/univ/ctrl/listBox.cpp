@@ -193,8 +193,12 @@ bool ibListBox::Create(wxWindow *parent,
                             validator, name) )
         return false;
 
+    // SEAM vs wx: sorted as the core orders text (ibString::Cmp - Unicode's, every alphabet in its own order), not by
+    // the characters' numbers.
     if ( IsSorted() )
-        m_strings.sorted = new wxSortedArrayString(wxDictionaryStringSortAscending);
+        m_strings.sorted = new wxSortedArrayString([](const wxString& first, const wxString& second) {
+            return ibString(first).Cmp(ibString(second));
+        });
     else
         m_strings.unsorted = new wxArrayString;
 

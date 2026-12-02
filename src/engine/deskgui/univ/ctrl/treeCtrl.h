@@ -201,10 +201,10 @@ public:
 
     virtual void EnableBellOnNoMatch(bool WXUNUSED(on) = true) { }
 
-    // sorting
+    // sorting - SEAM vs wx: by the core's order of text (ibString::Cmp, Unicode's), not by the characters' numbers
     virtual int OnCompareItems(const wxTreeItemId& item1,
                                const wxTreeItemId& item2)
-        { return wxStrcmp(GetItemText(item1), GetItemText(item2)); }
+        { return ibString(GetItemText(item1)).Cmp(ibString(GetItemText(item2))); }
 
     virtual void SortChildren(const wxTreeItemId& item) = 0;
 

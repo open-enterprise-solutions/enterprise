@@ -583,7 +583,7 @@ void ibMetaTreeBase::SortItem()
 
 	std::vector<ibProtocolNode> sorted = objects();
 	std::stable_sort(sorted.begin(), sorted.end(), [](const ibProtocolNode& a, const ibProtocolNode& b) {
-		return wxStrcmp(a.GetString(ibProtocol::ibSchema::ibMetaData::Title), b.GetString(ibProtocol::ibSchema::ibMetaData::Title)) < 0;
+		return a.GetString(ibProtocol::ibSchema::ibMetaData::Title) < b.GetString(ibProtocol::ibSchema::ibMetaData::Title);   // the order a sort puts words in
 	});
 
 	for (size_t i = 0; i < sorted.size(); ++i) {

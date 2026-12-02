@@ -1996,7 +1996,8 @@ ibFrontendDocTemplate *ibFrontendDocManager::SelectDocumentType(ibFrontendDocTem
     {
         std::sort(choices.begin(), choices.end(),
             [](const ibChoiceTemplateItem& a, const ibChoiceTemplateItem& b) {
-                return a.m_description < b.m_description;
+                // SEAM vs wx: in the core's order of text (ibString::Cmp, Unicode's), not by the characters' numbers
+                return ibString(a.m_description) < ibString(b.m_description);
             });
     }
 
@@ -2057,7 +2058,10 @@ ibFrontendDocTemplate *ibFrontendDocManager::SelectViewType(ibFrontendDocTemplat
 
     if (sort)
     {
-        strings.Sort(); // ascending sort
+        // ascending sort; SEAM vs wx: in the core's order of text (ibString::Cmp, Unicode's), not by the characters' numbers
+        strings.Sort([](const wxString& first, const wxString& second) {
+            return ibString(first).Cmp(ibString(second));
+        });
         // Yes, this will be slow, but template lists
         // are typically short.
         int j;

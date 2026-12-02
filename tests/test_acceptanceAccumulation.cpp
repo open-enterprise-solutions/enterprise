@@ -23,6 +23,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <wx/filename.h>
@@ -863,7 +864,7 @@ TEST_F(AcceptanceAccumulation, AValueSpelledTwoWaysIsOneHeadingOnTheServer)
 		db->Commit();
 
 	// The oracle: the movements read plainly, added up by the recorder each reads as.
-	std::map<ibValue, ibNumber, ibValueLess> byRecorder;
+	std::unordered_map<ibValue, ibNumber, ibValueHash, ibValueEqual> byRecorder;
 	{
 		ibDataQueryBuilder rows(ibConnectionPool::ThreadHolder());
 		rows.From(reg->GetQueryable());

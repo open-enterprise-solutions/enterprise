@@ -89,9 +89,9 @@ TEST(QueryStringConcat, CarriedStringBesideAStringFieldRendersConcatenation)
 	const ibString phone = wxT("out_q_carried0 + \" \" + fld2430");
 
 	EXPECT_EQ(Render(ibDatabaseLayerFirebird::Dialect(), source, phone),
-		"SELECT ((out_q_carried0 || CAST(? AS VARCHAR(1))) || fld2430_S) AS v FROM T");
+		"SELECT ((out_q_carried0 || (CAST(? AS VARCHAR(1)) COLLATE UNICODE)) || fld2430_S) AS v FROM T");
 	EXPECT_EQ(Render(ibDatabaseLayerPostgres::Dialect(), source, phone),
-		"SELECT ((out_q_carried0 || CAST($1 AS VARCHAR(1))) || fld2430_S) AS v FROM T");
+		"SELECT ((out_q_carried0 || (CAST($1 AS VARCHAR(1)) COLLATE \"und-x-icu\")) || fld2430_S) AS v FROM T");
 	EXPECT_EQ(Render(ibDatabaseLayerSQLite::Dialect(), source, phone),
 		"SELECT ((out_q_carried0 || CAST(? AS VARCHAR(1))) || fld2430_S) AS v FROM T");
 }
@@ -136,9 +136,9 @@ TEST(QueryStringConcat, ConcatOperatorRendersPipes)
 	const ibQueryIR ir(ibProject(ibScan(wxT("T")), { { expr, wxT("v") } }));
 
 	EXPECT_EQ(ibQueryRenderer(ibDatabaseLayerFirebird::Dialect()).Render(ir).m_sql.ToStdString(),
-		"SELECT (a_S || CAST(? AS VARCHAR(1))) AS v FROM T");
+		"SELECT (a_S || (CAST(? AS VARCHAR(1)) COLLATE UNICODE)) AS v FROM T");
 	EXPECT_EQ(ibQueryRenderer(ibDatabaseLayerPostgres::Dialect()).Render(ir).m_sql.ToStdString(),
-		"SELECT (a_S || CAST($1 AS VARCHAR(1))) AS v FROM T");
+		"SELECT (a_S || (CAST($1 AS VARCHAR(1)) COLLATE \"und-x-icu\")) AS v FROM T");
 	EXPECT_EQ(ibQueryRenderer(ibDatabaseLayerSQLite::Dialect()).Render(ir).m_sql.ToStdString(),
 		"SELECT (a_S || CAST(? AS VARCHAR(1))) AS v FROM T");
 }

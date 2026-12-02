@@ -42,9 +42,8 @@
 
 #include <algorithm>
 #include <cstdint>         // SIZE_MAX — a window that takes every row
-#include <map>
-#include <unordered_map>   // the join index — see KeyHash in ibValueJoinState
-#include <set>
+#include <unordered_map>   // the indexes by value — the one key policy (value.h)
+#include <unordered_set>   // …and the sets of values seen (Distinct, Intersect, Except)
 #include <vector>
 
 // Diagnostics helpers (LinqLog / LinqLambdaTag / LinqValueTag) writing
@@ -242,10 +241,11 @@ private:
 	ibValueFunction                       m_predicate;
 };
 
-// Distinct node — a value passes the first time it is seen. SEEN is the ORDER's question, asked of an
-// ordered set: the relation and the set the compiled road's `distinct` asks (ibValueLinqRows::FirstTime),
-// and Intersect / Except below — so a chain does not answer differently by the road it compiled to. It
-// was a linear list compared by `==`: O(N²), and type-strict where the compiled road is not (2026-11-14).
+// Distinct node — a value passes the first time it is seen. SEEN is `==`'s question, asked of a hashed set
+// by the one key policy (ibValueHash / ibValueEqual, value.h): the set the compiled road's `distinct` asks
+// (ibValueLinqRows::FirstTime), and Intersect / Except below — so a chain does not answer differently by the
+// road it compiled to. It was a linear list compared by `==`, O(N²) (2026-11-14); then a tree by the order,
+// whose 0 is not `==` — NULL and Undefined one value, two references told apart by a read (2026-12-02).
 // Lifetime: shared_ptr owns the state, m_seen destroys with it.
 class ibValueDistinctState : public ibValueIteratorState {
 public:
@@ -276,7 +276,7 @@ public:
 
 private:
 	std::shared_ptr<ibValueIteratorState> m_upstream;
-	std::set<ibValue, ibValueLess>         m_seen;
+	std::unordered_set<ibValue, ibValueHash, ibValueEqual> m_seen;
 };
 
 // Select node — projects each upstream row through a lambda.
@@ -896,8 +896,7 @@ public:
 	}
 	virtual ibString GetString() const override { return ibT("<linq>"); }   // watch-safe, and dull
 
-	// ⭐ FIRST TIME? — `Distinct`, entire. ORDERED rather than hashed, and see the note on the
-	// buckets below for the measurement that says to keep it that way.
+	// ⭐ FIRST TIME? — `Distinct`, entire. Hashed, as the buckets below are, by the one key policy.
 	bool FirstTime(const ibValue& value) { return Index().m_seen.insert(value).second; }
 
 	void Keep(const ibValue& row)    { m_rows.push_back(row); }
@@ -950,15 +949,16 @@ public:
 		return m_keyStride > 0 && m_keys.size() == m_rows.size() * m_keyStride;
 	}
 
-	// ⭐ GROUPING AND JOINING. A bucket is found by its key in log n; the order the keys first
+	// ⭐ GROUPING AND JOINING. A bucket is found by its key's hash and `==`; the order the keys first
 	// appeared in is kept apart, because that is the order the answer comes out in and it is not
 	// key order.
 	//
-	// 🛑 A TREE, AND HASHING IT WAS TRIED AND MEASURED SLOWER (2026-09-09). The one key policy for
-	// hash containers exists and the CHAIN road uses it — `ibValueJoinState` and
-	// `ibValueGroupByState` key `unordered_map` with `ibValueHash` / `ibValueEqual` (value.h) — so
-	// this looked like a road left unconverged. Swapping both indexes here to that same pair, join
-	// alone, min of three runs each:
+	// ⭐⭐ HASHED BY THE ONE KEY POLICY, as the CHAIN road's are — `ibValueJoinState` and
+	// `ibValueGroupByState` key `unordered_map` with `ibValueHash` / `ibValueEqual` (value.h) — so the two
+	// roads put the same values in one bucket (Max, 2026-12-02). They were trees by the order, whose 0 is
+	// not `==`: NULL and Undefined were one key here and two there, and two different references were
+	// told apart by reading what they say. The tree was kept for speed, measured when hashing was first
+	// tried (2026-09-09) — the price this pays, join alone, min of three runs each:
 	//
 	//   n            250      1 000     4 000    16 000
 	//   tree      1467.6    1525.2    1715.1    1932.3   ns/row
@@ -966,8 +966,7 @@ public:
 	//
 	// Slower at every point. `GetValueHash` on each key plus the bucket array and its rehashes cost
 	// more than fourteen `CompareValueLS` at n=16000 — those comparisons are cheap since the
-	// tag-equality fast path landed (value.cpp, §9). The chain road's containers are not being
-	// judged here: they build ONE index and probe it per outer row, which is a different shape.
+	// tag-equality fast path landed (value.cpp, §9). A few per cent for one answer to "the same".
 	//
 	// ⚠ AND THE RISE WITH n IS NOT THE INDEX. Both containers rise the same ~30% from n=250 to
 	// 16000, so it is not tree depth and not hashing — it is what §8 predicted for scale: more live
@@ -977,11 +976,12 @@ public:
 	// ⭐⭐ THE ORDER LIST HOLDS THE ENTRY, NOT A COPY OF THE KEY. It used to push the key a second
 	// time — the map already had it — and every reader then looked that key UP AGAIN to reach the
 	// bucket standing right beside it (`ibLinqGroups`: a find per group, with ibValue comparisons,
-	// for an address that was in hand at insert). A `std::map` node never moves, so keeping the
-	// entry is keeping both halves: the key to name the group and the rows to be its Values.
+	// for an address that was in hand at insert). A node of a standard map never moves, a rehash
+	// included, so keeping the entry is keeping both halves: the key to name the group and the rows
+	// to be its Values.
 	//
-	// ⭐ ONE WALK DOWN THE TREE, NOT TWO: `try_emplace` finds the key and places a new one in the same
-	// descent, where a `find` that missed was followed by an `emplace` that walked it again.
+	// ⭐ ONE LOOKUP, NOT TWO: `try_emplace` finds the key and places a new one in the same walk, where
+	// a `find` that missed was followed by an `emplace` that looked it up again.
 	void KeepInBucket(const ibValue& key, const ibValue& row) {
 		ibIndex& index = Index();
 		const auto placed = index.m_buckets.try_emplace(key, row);
@@ -1125,16 +1125,15 @@ public:
 private:
 	// ⭐ THE INDEXES ARE MADE WHEN FIRST USED. A join hands out a VIEW of a bucket for every outer
 	// row, and a view never indexes — yet it carried an empty set and an empty map, and an empty
-	// standard tree allocates its head node when it is made. Two allocations and two frees per outer
+	// standard container allocates its head node when it is made. Two allocations and two frees per outer
 	// row for containers nobody touched: the view's construction and destruction were a fifth of
 	// the join's samples (2026-09-28).
 	struct ibIndex {
-		// THE ONE KEY POLICY, taken from where it is written (value.h): *"grouping, joining and
-		// de-duplicating all need the same pair … every index takes them from here."* These two are
-		// trees, so they take its order, ibValueLess.
-		std::set<ibValue, ibValueLess>                   m_seen;
-		std::map<ibValue, ibLinqBucketRows, ibValueLess> m_buckets;
-		std::vector<const ibBucketEntry*>                m_bucketOrder;
+		// THE ONE KEY POLICY, taken from where it is written (value.h): *"grouping, joining,
+		// de-duplicating and finding all need the same pair … every index takes them from here."*
+		std::unordered_set<ibValue, ibValueHash, ibValueEqual>                   m_seen;
+		std::unordered_map<ibValue, ibLinqBucketRows, ibValueHash, ibValueEqual> m_buckets;
+		std::vector<const ibBucketEntry*>                                        m_bucketOrder;
 	};
 	ibIndex& Index() {
 		if (m_index == nullptr)
@@ -1480,12 +1479,8 @@ private:
 	bool m_onB = false;
 };
 
-// Hybrid set comparator — std::set with ibValue::operator< gives
-// strict weak ordering for primitives. Same Cmp pattern as Join/GroupBy.
-struct ibValueSetCmp { bool operator()(const ibValue& a, const ibValue& b) const { return a < b; } };
-
 // Intersect / Except share the same structure: materialise `other` into
-// a std::set on first MoveNext, then per-upstream-row check membership
+// a set hashed by the one key policy (value.h) on first MoveNext, then per-upstream-row check membership
 // + emit-once dedup. Only the predicate (present vs absent in other)
 // differs. Templated on a "should emit" tester so the compiler inlines
 // the per-row check into the same shape both subclasses would have had.
@@ -1518,8 +1513,8 @@ private:
 	std::shared_ptr<ibValueIteratorState> m_a;
 	ibValue m_other;
 	bool m_built = false;
-	std::set<ibValue, ibValueSetCmp> m_otherSet;
-	std::set<ibValue, ibValueSetCmp> m_emitted;
+	std::unordered_set<ibValue, ibValueHash, ibValueEqual> m_otherSet;
+	std::unordered_set<ibValue, ibValueHash, ibValueEqual> m_emitted;
 };
 
 using ibValueIntersectState = ibValueSetOpState<true>;   // keep if in `other`

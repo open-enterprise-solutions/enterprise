@@ -4,7 +4,9 @@
 
 #include "core/formatString.h"
 #include "core/variant.h"   // ibVariant — what Apply asks of a value
-#include "core/localization/dictionary.h"   // ibDictionary — the language L names, the long date as it writes it
+#include "core/localization/dictionary.h"   // ibDictionary — the language L names
+#include "core/localization/datePattern.h"  // ibDatePattern — DLF's presets as that language writes them
+#include "core/localization/numberSeparator.h"  // ibDecimalSeparator, ibGroupSeparator — a number's, as L's language writes it
 #include <cwchar>      // std::wcstol — a code's number read
 
 namespace {
@@ -140,28 +142,26 @@ void WriteDate(const ibString& pattern, const ibDateTimeParts& tm, const ibDicti
 		case eHour12: AppendNumber(static_cast<int>(tm.m_hour % 12 == 0 ? 12 : tm.m_hour % 12), run, out); break;
 		case eMinute: AppendNumber(static_cast<int>(tm.m_minute), run, out); break;
 		case eSecond: AppendNumber(static_cast<int>(tm.m_second), run, out); break;
-		case eAmPm:   out += tm.m_hour < 12 ? ibT("AM") : ibT("PM"); break;
+		case eAmPm:   out += ibDateTime::AmPmName(tm.m_hour < 12 ? 1 : 2, dictionary); break;
 		case eNone:   out.append(run, c); break;
 		}
 		i += run;
 	}
 }
 
-// The long date, `13 October 2026` - marked for the catalog here, said in the language asked: a language's
-// catalog gives the order and what follows the year, quoted where it is text ("d MMMM yyyy 'г.'").
-const char* const s_longDatePattern = ibTRANSLATE_IN_CONTEXT("date pattern", "d MMMM yyyy");
-
-// DLF: the presets named by letter - D, DD, T, DT, DDT. Empty when the value is none of them.
+// DLF: the presets named by letter - D, DD, T, DT, DDT - as the language writes them, CLDR's (datePattern.h): the date
+// in digits, the long one (`13 октября 2026 г.`, `October 13, 2026`), the time on the language's clock; a date and a
+// time a space apart. Empty when the value is none of them.
 ibString LocalFormatPattern(const ibString& preset, const ibDictionary* dictionary)
 {
 	ibString key = preset.Upper();
 	key.Trim(true).Trim(false);
-	const ibString longDate = ibGetTranslation(dictionary, ibString(s_longDatePattern), ibT("date pattern"));
-	if (key == ibT("D"))   return ibT("dd.MM.yyyy");
-	if (key == ibT("DD"))  return longDate;
-	if (key == ibT("T"))   return ibT("H:mm:ss");
-	if (key == ibT("DT"))  return ibT("dd.MM.yyyy H:mm:ss");
-	if (key == ibT("DDT")) return longDate + ibT(" H:mm:ss");
+	const ibString language = dictionary != nullptr ? dictionary->GetLanguage() : ibString();
+	if (key == ibT("D"))   return ibDatePattern(ibT("yMMdd"), language);
+	if (key == ibT("DD"))  return ibDatePattern(ibT("yMMMMd"), language);
+	if (key == ibT("T"))   return ibDatePattern(ibT("jms"), language);
+	if (key == ibT("DT"))  return ibDatePattern(ibT("yMMdd"), language) + ibT(" ") + ibDatePattern(ibT("jms"), language);
+	if (key == ibT("DDT")) return ibDatePattern(ibT("yMMMMd"), language) + ibT(" ") + ibDatePattern(ibT("jms"), language);
 	return ibString();
 }
 
@@ -438,12 +438,17 @@ bool ibFormatString::Apply(const ibVariant& value, ibString& result) const
 		ibNumber::Format numFmt;
 		if (m_number.m_fractionDigits)   numFmt.fracDigits = *m_number.m_fractionDigits;
 		if (m_number.m_digits)           numFmt.precision  = *m_number.m_digits;
-		if (m_number.m_decimalSeparator) numFmt.decimalSep = *m_number.m_decimalSeparator;
 		// ⭐ A NUMBER IS PRESENTED IN DIGIT GROUPS — thousands, a no-break space between them, `1 234 567.89` — unless the
 		// format says otherwise: NGS names the separator, NG the size, `NG=0` none at all (Max, 2026-11-25). The one
 		// default: a value's own text is this with nothing written (ibVariant::GetString), and a number read from a
 		// text takes the groups back (ibNumber::FromString).
-		numFmt.groupSep  = m_number.m_groupSeparator.value_or(static_cast<ibChar>(0x00A0));
+		// L names the language whose separators stand instead (numberSeparator.h): `1 234,5` in Russian; NDS and NGS
+		// written win over them.
+		const ibString* const language = m_date.m_language && !m_date.m_language->IsEmpty() ? &*m_date.m_language : nullptr;
+		if (m_number.m_decimalSeparator) numFmt.decimalSep = *m_number.m_decimalSeparator;
+		else if (language != nullptr)    numFmt.decimalSep = ibDecimalSeparator(*language);
+		numFmt.groupSep  = m_number.m_groupSeparator ? *m_number.m_groupSeparator
+			: language != nullptr ? ibGroupSeparator(*language) : static_cast<ibChar>(0x00A0);
 		numFmt.groupSize = m_number.m_groupSize.value_or(3);
 		// NLZ: the whole part padded with zeros to the digits ND leaves it (ND - NFD) — by the number itself, before its
 		// groups, so the zeros are grouped as digits are (`00 042`) and the sign stays outside them. Padded after,
@@ -458,8 +463,11 @@ bool ibFormatString::Apply(const ibVariant& value, ibString& result) const
 		if (value.IsEmpty() && m_date.m_empty)
 			result = *m_date.m_empty;
 		else {
-			// The language L names, its own dictionary; with none (or one this engine has no name for) the thread's.
-			const ibDictionary* const dictionary = m_date.m_language ? ibDictionary::ForLanguage(*m_date.m_language) : nullptr;
+			// The language L names, its own dictionary; with none (or one this engine has no name for) the thread's -
+			// the names and the presets said in one language.
+			const ibDictionary* dictionary = m_date.m_language ? ibDictionary::ForLanguage(*m_date.m_language) : nullptr;
+			if (dictionary == nullptr)
+				dictionary = ibDictionary::ForThisThread();
 			// DF first; DLF when there is no DF - a pattern written out wins over a preset named.
 			ibString pattern;
 			if (m_date.m_pattern)

@@ -77,6 +77,34 @@ TEST(ValueArray, SortAscending) {
     EXPECT_EQ(a.Find(ibValue(ibNumber(3))).GetInteger(), 2);
 }
 
+// Strings in the order a sort puts words (ibString::Cmp), whatever languages they are in - every
+// alphabet in its own order, a capital beside its small letter: not the characters' numbers, which put "Banana" before
+// "apple" and Yo (0401) before a (0430). Any other value keeps its own place, a number before a string.
+TEST(ValueArray, SortPutsEveryAlphabetInItsOwnOrder) {
+    const ibString apple(wxT("apple"));
+    const ibString banana(wxT("Banana"));
+    const ibString melon = ibString::FromUTF8("\xD0\xB0\xD1\x80\xD0\xB1\xD1\x83\xD0\xB7");           // арбуз
+    const ibString hedgehog = ibString::FromUTF8("\xD0\x81\xD0\xB6");                               // Ёж
+    const ibString chinese = ibString::FromUTF8("\xE4\xB8\xAD\xE6\x96\x87");                         // 中文
+    ibValueArray a;
+    for (const ibString& text : { chinese, hedgehog, banana, melon, apple })
+        a.Add(ibValue(text));
+    a.Add(ibValue(ibNumber(7)));
+
+    a.Sort();
+    EXPECT_EQ(a.Find(ibValue(ibNumber(7))).GetInteger(), 0);
+    EXPECT_EQ(a.Find(ibValue(apple)).GetInteger(), 1);
+    EXPECT_EQ(a.Find(ibValue(banana)).GetInteger(), 2);
+    EXPECT_EQ(a.Find(ibValue(melon)).GetInteger(), 3);
+    EXPECT_EQ(a.Find(ibValue(hedgehog)).GetInteger(), 4);
+    EXPECT_EQ(a.Find(ibValue(chinese)).GetInteger(), 5);
+
+    a.Sort(true);
+    EXPECT_EQ(a.Find(ibValue(chinese)).GetInteger(), 0);
+    EXPECT_EQ(a.Find(ibValue(apple)).GetInteger(), 4);
+    EXPECT_EQ(a.Find(ibValue(ibNumber(7))).GetInteger(), 5);
+}
+
 TEST(ValueArray, ConstructFromVector) {
     std::vector<ibValue> v{ ibValue(ibNumber(5)), ibValue(ibNumber(6)) };
     ibValueArray a(v);

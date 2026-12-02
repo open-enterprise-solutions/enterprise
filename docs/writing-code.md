@@ -281,6 +281,12 @@ generated from the value, and the owning object keeps no parallel member: `m_sou
 **Ask the object whether it is empty** (`IsEmptyProperty()`); never work it out from a projection
 outside it. If the predicate is missing, declare it on that entity.
 
+**"The same" is the value's own `==`** (`CompareValueEQ`): a key, a duplicate, a lookup. A container
+takes `ibValueHash` / `ibValueEqual` (`ibValueSeqHash` / `ibValueSeqEqual` for a tuple) from `value.h`
+and is not a tree keyed by the order. The order (`CompareValueLS`) only puts values in a row: its 0 is
+not `==` (NULL and Undefined), and for two references it reads the base. `.github/lint.sh` refuses a
+new `CompareValueLS(…) == 0`.
+
 **Before adding a counter, a generator or a version, ask what number the thing already has:** its
 id, its position, `GetFactoryCountChanges()`. A counter that outlives its scope makes ids depend on
 history. When two sides generate the same thing, keep one generator; do not add a field to keep

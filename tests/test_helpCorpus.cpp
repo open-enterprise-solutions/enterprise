@@ -85,6 +85,25 @@ TEST(HelpCorpus, AFunctionIsFoundByTheWordsOfItsJob) {
 	EXPECT_TRUE(corpus.SearchText(wxT("nothing here")).empty());
 }
 
+// A prefix finds every name it starts, in any alphabet: in the order a sort puts words "ёж" stands between "еаст" and
+// "ель", and a walk in that order stopped at "ёж" and lost "ель".
+TEST(HelpCorpus, APrefixFindsEveryNameItStarts) {
+	std::vector<ibHelpEntry> entries;
+	for (const char* name : { "\xD0\xB5\xD0\xB0\xD1\x81\xD1\x82",   // еаст
+	                          "\xD1\x91\xD0\xB6",                   // ёж
+	                          "\xD0\x95\xD0\xBB\xD1\x8C" }) {       // Ель
+		entries.push_back(MakeEntry(ibString::FromUTF8(name), { wxT("global_functions") }));
+	}
+	ibHelpCorpus corpus(wxT("ru"), ibHelpCorpus::Source::kPlatform, std::move(entries), {}, {});
+
+	const std::vector<const ibHelpEntry*> found = corpus.SearchPrefix(ibString::FromUTF8("\xD0\xB5"));   // е
+	ASSERT_EQ(2u, found.size());
+	EXPECT_TRUE(std::any_of(found.begin(), found.end(),
+		[](const ibHelpEntry* e) { return e->id == ibString::FromUTF8("\xD0\x95\xD0\xBB\xD1\x8C"); }))
+		<< "the name past the one a sort puts between, in capitals";
+	EXPECT_EQ(1u, corpus.SearchPrefix(ibString::FromUTF8("\xD0\x81")).size()) << "Ё finds ёж";   // Ё
+}
+
 // The dictionary reaches the tree: a key that has a translation shows it.
 TEST(HelpCorpus, CategoryKeysCarryTheirTranslatedName) {
 	std::vector<ibHelpEntry> entries;
@@ -409,6 +428,20 @@ TEST(HelpLoader, AnUntranslatedBucketIsReadInEnglish)
 	EXPECT_NE(loaded.corpus->FindById(wxT("cls.Table")), nullptr) << "what it has not translated is read in English";
 	EXPECT_TRUE(SaysSomethingAbout(loaded.corpus->LoadErrors(), wxT("types.json")))
 		<< "...and the substitution is said";
+}
+
+// THE LOCALE'S LANGUAGE IS ITS FOLDER, as ICU reads the name (ibLanguageOf) - not its first two letters, which made
+// Filipino Finnish. A name that names no language is English, the corpus's own.
+TEST(HelpLoader, TheLocaleIsItsLanguage)
+{
+	EXPECT_EQ(ibString(wxT("ru")), CanonicaliseLocale(wxT("ru_RU")));
+	EXPECT_EQ(ibString(wxT("uk")), CanonicaliseLocale(wxT("uk-UA")));
+	EXPECT_EQ(ibString(wxT("en")), CanonicaliseLocale(wxT("en_US.UTF-8")));
+	EXPECT_EQ(ibString(wxT("fil")), CanonicaliseLocale(wxT("fil_PH")));
+	EXPECT_EQ(ibString(wxT("sr")), CanonicaliseLocale(wxT("sr_Latn_RS")));
+	EXPECT_EQ(ibString(wxT("en")), CanonicaliseLocale(wxT("C")));
+	EXPECT_EQ(ibString(wxT("en")), CanonicaliseLocale(wxT("")));
+	EXPECT_EQ(ibString(wxT("en")), CanonicaliseLocale(wxT("qx_RR"))) << "a language ICU has no data for";
 }
 
 // THE VOCABULARY, PINNED FROM THE CORPUS'S SIDE. The shipped corpus writes kind words the loader did

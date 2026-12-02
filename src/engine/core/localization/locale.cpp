@@ -1,6 +1,6 @@
 #include "core/localization/locale.h"
 
-#include <algorithm> // std::min
+#include <algorithm> // std::min, std::equal, std::transform
 #include <cctype>    // std::tolower - a name compared without regard to case, as wxStricmp compares it
 #include <clocale>
 #include <cstdlib>   // getenv - the system's locale, as its variables name it
@@ -12,25 +12,18 @@
 #include <windows.h>   // GetUserPreferredUILanguages, RegGetValueW, GetUserDefaultLocaleName, GetLocaleInfoEx
 #endif
 
-#include "core/localization/languageTable.h"   // kLanguages - wx's database
+// ICU's C interface - one of localization's ICU doors (core.vcxproj, core/CMakeLists.txt).
+#include "unicode/uloc.h"      // a locale's name read and written, its likely region, its name in English
+#include "unicode/uscript.h"   // a POSIX modifier ("@latin") as the script it names, and back
 
 namespace {
 
-// wxStricmp over the database's names, which are ASCII.
-bool SameNoCase(const std::string& a, const char* b)
+// wxStricmp over ASCII names.
+bool SameNoCase(const std::string& a, const std::string& b)
 {
-	size_t i = 0;
-	for (; i < a.size() && b[i] != '\0'; ++i) {
-		if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
-			return false;
-	}
-	return i == a.size() && b[i] == '\0';
-}
-
-std::string BeforeFirst(const char* text, char c)
-{
-	const std::string s(text);
-	return s.substr(0, s.find(c));
+	return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+		return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+	});
 }
 
 bool IsDefaultCLocale(const std::string& name)
@@ -38,60 +31,122 @@ bool IsDefaultCLocale(const std::string& name)
 	return SameNoCase(name, "C") || SameNoCase(name, "POSIX");
 }
 
-// wxUILocale::FindLanguageInfo(const wxLocaleIdent&): by the BCP 47 tag, exactly, else by its language.
-const ibLanguageInfo* FindByTag(const std::string& asked)
+// What one of uloc's calls writes into a buffer - empty when it failed or did not fit.
+template <typename TCall>
+std::string Ask(TCall call)
 {
-	const std::string tag = IsDefaultCLocale(asked) ? std::string("en-US") : asked;
-	const std::string language = tag.substr(0, tag.find('-'));
-	const ibLanguageInfo* found = nullptr;
-	for (const ibLanguageInfo& info : kLanguages) {
-		if (SameNoCase(tag, info.m_tag))
-			return &info;   // exact match, stop searching
-		// a match - but an exact one may come later; the entry for a language comes before its regions'
-		if (found == nullptr && SameNoCase(language, BeforeFirst(info.m_tag, '-').c_str()))
-			found = &info;
-	}
-	return found;
+	char buffer[ULOC_FULLNAME_CAPACITY] = {};
+	UErrorCode status = U_ZERO_ERROR;
+	call(buffer, static_cast<int32_t>(ULOC_FULLNAME_CAPACITY), &status);
+	if (U_FAILURE(status) || status == U_STRING_NOT_TERMINATED_WARNING)
+		return std::string();
+	return buffer;
 }
 
-// wxUILocale::FindLanguageInfo(const wxString&): "language[_region][.codeset][@modifier]" by the canonical name, or by
-// the description in English ("Russian", "Russian (Russia)"). The codeset is no part of a name the database holds.
-const ibLanguageInfo* FindByName(const std::string& asked)
-{
-	std::string locale = IsDefaultCLocale(asked) ? std::string("en_US") : asked;
-	const size_t codeset = locale.find('.');
-	if (codeset != std::string::npos) {
-		const size_t modifier = locale.find('@', codeset);
-		locale = locale.substr(0, codeset) + (modifier != std::string::npos ? locale.substr(modifier) : std::string());
-	}
-	const std::string plain = locale.substr(0, locale.find('@'));
-	const size_t cut = plain.find('_');
-	const std::string languageOnly = plain.substr(0, cut);
-	const std::string language = cut != std::string::npos
-		? languageOnly + " (" + plain.substr(cut + 1) + ")"   // the description of a language and its region
-		: languageOnly;
+std::string RegionOf(const std::string& id)  { return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_getCountry(id.c_str(), b, c, s); }); }
+std::string VariantOf(const std::string& id) { return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_getVariant(id.c_str(), b, c, s); }); }
 
-	const ibLanguageInfo* found = nullptr;
-	for (const ibLanguageInfo& info : kLanguages) {
-		if (SameNoCase(locale, info.m_canonical) || SameNoCase(language, info.m_description))
-			return &info;   // exact match, stop searching
-		if (found == nullptr
-			&& (SameNoCase(locale, BeforeFirst(info.m_canonical, '_').c_str()) || SameNoCase(languageOnly, info.m_description)))
-			found = &info;
+// The script a word names - "latin", "Cyrl", "devanagari" - by its code; USCRIPT_INVALID_CODE for a word that names none.
+UScriptCode ScriptNamed(const std::string& word)
+{
+	UScriptCode code[1] = { USCRIPT_INVALID_CODE };
+	UErrorCode status = U_ZERO_ERROR;
+	return uscript_getCode(word.c_str(), code, 1, &status) == 1 && U_SUCCESS(status) ? code[0] : USCRIPT_INVALID_CODE;
+}
+
+// A POSIX name - "language[_REGION][.codeset][@modifier]" - as ICU names the locale. The codeset is no part of it; a
+// modifier that names a script is that script ("sr_RS@latin", glibc's, is sr_Latn_RS), any other a variant
+// ("ca_ES@valencia" is ca_ES_VALENCIA).
+std::string FromPosix(const std::string& name)
+{
+	const size_t at = name.find('@');
+	std::string plain = name.substr(0, (std::min)(name.find('.'), at));
+	std::string modifier = at != std::string::npos ? name.substr(at + 1) : std::string();
+	if (const UScriptCode script = !modifier.empty() ? ScriptNamed(modifier) : USCRIPT_INVALID_CODE; script != USCRIPT_INVALID_CODE) {
+		const size_t region = plain.find('_');
+		plain = plain.substr(0, region) + '_' + uscript_getShortName(script)
+			+ (region != std::string::npos ? plain.substr(region) : std::string());
+		modifier.clear();
 	}
-	return found;
+	const std::string written = !modifier.empty() ? plain + '@' + modifier : plain;
+	return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_canonicalize(written.c_str(), b, c, s); });
+}
+
+// A BCP 47 tag ("ru-RU", "sr-Latn-RS") as ICU names the locale.
+std::string FromTag(const std::string& tag)
+{
+	return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_forLanguageTag(tag.c_str(), b, c, nullptr, s); });
+}
+
+// A locale's name in English as ICU gives it: "Russian", "Russian (Russia)", "Serbian (Latin, Serbia)".
+ibString DescriptionOf(const char* id)
+{
+	ibChar buffer[ULOC_FULLNAME_CAPACITY] = {};
+	UErrorCode status = U_ZERO_ERROR;
+	const int32_t length = uloc_getDisplayName(id, "en", buffer, ULOC_FULLNAME_CAPACITY, &status);
+	return U_SUCCESS(status) && length < ULOC_FULLNAME_CAPACITY ? ibString(buffer) : ibString();
+}
+
+// A locale by its name in English, as wx found one - "Russian", "Russian (Russia)", "german" (as SuSE sets LANG) - among
+// the locales ICU has; a region it has not ("Russian (Atlantis)") is its language's.
+std::string FromDescription(const std::string& asked)
+{
+	const ibString description = ibString::FromUTF8(asked);
+	for (int32_t i = 0, count = uloc_countAvailable(); i < count; ++i) {
+		if (DescriptionOf(uloc_getAvailable(i)).IsSameAs(description, false))
+			return uloc_getAvailable(i);
+	}
+	const size_t region = asked.find(" (");
+	return region != std::string::npos ? FromDescription(asked.substr(0, region)) : std::string();
+}
+
+// A description rather than a code: a space or a bracket in it, or a word longer than a language's code ("german").
+bool IsDescription(const std::string& name)
+{
+	return name.find_first_of(" (") != std::string::npos
+		|| (name.find_first_of("_.@") == std::string::npos && name.size() > 3);
+}
+
+// A LOCALE BY ANY OF ITS NAMES, as ICU names it: POSIX ("ru_RU", "ru_RU.UTF-8", "sr_RS@latin", "ru"), BCP 47 ("ru-RU",
+// "sr-Latn-RS"), in English ("Russian", "Russian (Russia)"); "C" and "POSIX" are en_US. Empty for a name of no language
+// ICU has data for.
+std::string IdOf(const std::string& asked)
+{
+	if (asked.empty())
+		return std::string();
+	const std::string id = IsDefaultCLocale(asked) ? std::string("en_US")
+		: asked.find('-') != std::string::npos ? FromTag(asked)
+		: IsDescription(asked) ? FromDescription(asked)
+		: FromPosix(asked);
+	return !id.empty() && !ibLanguageOf(ibString::FromUTF8(id)).IsEmpty() ? id : std::string();
+}
+
+// The name a locale is set by: a language alone stands for the region CLDR finds most likely for it - "ru" is ru_RU,
+// "en" en_US, "sr" sr_RS - and the script stays only where the name gave one.
+std::string WithRegion(const std::string& id)
+{
+	if (!RegionOf(id).empty() || !VariantOf(id).empty())
+		return id;
+	const std::string likely = Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_addLikelySubtags(id.c_str(), b, c, s); });
+	const std::string region = RegionOf(likely);
+	return !region.empty() ? id + '_' + region : id;
 }
 
 #ifdef __IBMSW__
+std::string TagOf(const std::string& id)
+{
+	return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_toLanguageTag(id.c_str(), b, c, false, s); });
+}
+
 // wxLanguageInfo::TrySetLocale on Windows: the locale name first, as the CRT takes one; then the language's and its
 // country's names in English with the ANSI code page ("Russian_Russia.1251") - asked of Windows by the tag, where wx
 // asked by the LANGID.
-bool TrySetLocale(const ibLanguageInfo& info)
+bool TrySetLocale(const std::string& name)
 {
-	if (std::setlocale(LC_ALL, info.CanonicalWithRegion().ToUtf8().c_str()) != nullptr)
+	if (std::setlocale(LC_ALL, name.c_str()) != nullptr)
 		return true;
 
-	const ibString tag = ibString::FromUTF8(info.m_tag);
+	const ibString tag = ibString::FromUTF8(TagOf(name));
 	wchar_t buffer[256] = {};
 	if (::GetLocaleInfoEx(tag.wc_str(), LOCALE_SENGLISHLANGUAGENAME, buffer, 256) <= 0)
 		return false;
@@ -105,13 +160,31 @@ bool TrySetLocale(const ibLanguageInfo& info)
 
 // A language written only in Unicode has no ANSI code page, and the CRT cannot be set to it; wxLocale::Init did not
 // count that a failure - the catalogs are still read, and so are ours.
-bool IsUnicodeOnly(const ibLanguageInfo& info)
+bool IsUnicodeOnly(const std::string& name)
 {
 	wchar_t buffer[16] = {};
-	return ::GetLocaleInfoEx(ibString::FromUTF8(info.m_tag).wc_str(), LOCALE_IDEFAULTANSICODEPAGE, buffer, 16) > 0
+	return ::GetLocaleInfoEx(ibString::FromUTF8(TagOf(name)).wc_str(), LOCALE_IDEFAULTANSICODEPAGE, buffer, 16) > 0
 		&& std::wstring(buffer) == L"0";
 }
 #else
+std::string LanguageOf(const std::string& id) { return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_getLanguage(id.c_str(), b, c, s); }); }
+std::string ScriptOf(const std::string& id)   { return Ask([&](char* b, int32_t c, UErrorCode* s) { return uloc_getScript(id.c_str(), b, c, s); }); }
+
+// The C library's name for a locale: the script a modifier, as glibc writes one - sr_Latn_RS is "sr_RS@latin"; a variant
+// too - ca_ES_VALENCIA is "ca_ES@valencia".
+std::string PosixOf(const std::string& id)
+{
+	const std::string region = RegionOf(id);
+	std::string modifier = VariantOf(id);
+	if (const std::string script = ScriptOf(id); !script.empty()) {
+		const UScriptCode code = ScriptNamed(script);
+		modifier = code != USCRIPT_INVALID_CODE ? uscript_getName(code) : script;
+	}
+	std::transform(modifier.begin(), modifier.end(), modifier.begin(),
+		[](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+	return LanguageOf(id) + (!region.empty() ? '_' + region : std::string()) + (!modifier.empty() ? '@' + modifier : std::string());
+}
+
 // wxSetlocaleTryUTF8: the UTF-8 forms first - the charset before a modifier, "sr_RS.UTF-8@latin" - then the name as it is.
 bool TrySetUtf8(const std::string& name)
 {
@@ -140,9 +213,9 @@ bool TrySetAll(const std::string& name)
 }
 
 // wxUILocaleImplUnix::Use: and, since some C libraries (glibc) still use the old ISO 639 codes, by those.
-bool TrySetLocale(const ibLanguageInfo& info)
+bool TrySetLocale(const std::string& id)
 {
-	const std::string name = info.CanonicalWithRegion().ToUtf8();
+	const std::string name = PosixOf(id);
 	if (TrySetAll(name))
 		return true;
 
@@ -160,9 +233,9 @@ bool TrySetLocale(const ibLanguageInfo& info)
 	return false;   // nothing else to try
 }
 
-// wx's GetLocaleFromEnvVar: "lang[_LANG][.encoding][@modifier]", the encoding dropped; "C" and "POSIX" name none; a
-// language spelled in full ("german", as SuSE sets LANG) read by its description; and the old ISO 639 codes made the
-// new ones.
+// wx's GetLocaleFromEnvVar: "lang[_LANG][.encoding][@modifier]", the encoding dropped; "C" and "POSIX" name none; and
+// the old ISO 639 codes made the new ones. A language spelled in full ("german", as SuSE sets LANG) goes on as it is -
+// IdOf reads it as a description.
 std::string LocaleFromEnvVar(const char* variable)
 {
 	const char* const value = std::getenv(variable);
@@ -171,18 +244,9 @@ std::string LocaleFromEnvVar(const char* variable)
 	std::string named(value);
 	const size_t at = named.find('@');
 	const std::string modifier = at != std::string::npos ? named.substr(at) : std::string();
-	std::string full = named.substr(0, named.find_first_of("@."));
+	const std::string full = named.substr(0, named.find_first_of("@."));
 	if (full == "C" || full == "POSIX")
 		return std::string();
-
-	if (full.find('_') == std::string::npos && full.size() > 2) {
-		for (const ibLanguageInfo& info : kLanguages) {
-			if (SameNoCase(full, info.m_description)) {
-				full = info.m_canonical;
-				break;
-			}
-		}
-	}
 
 	const size_t cut = full.find('_');
 	const std::string original = full.substr(0, cut);
@@ -238,7 +302,7 @@ std::vector<std::string> PreferredUILanguages()
 	}
 #else
 	// LC_ALL, else LC_MESSAGES - the translations' language - else LANG; then LANGUAGE, gettext's list of them, colon by
-	// colon; the names the database knows. None - nothing named, or "C" and "POSIX", which name none - is English.
+	// colon; the names of languages ICU has. None - nothing named, or "C" and "POSIX", which name none - is English.
 	std::string tag = LocaleFromEnvVar("LC_ALL");
 	if (tag.empty())
 		tag = LocaleFromEnvVar("LC_MESSAGES");
@@ -255,7 +319,7 @@ std::vector<std::string> PreferredUILanguages()
 			start = end + 1;
 		}
 	}
-	std::erase_if(preferred, [](const std::string& name) { return ibFindLanguageInfo(ibString::FromUTF8(name)) == nullptr; });
+	std::erase_if(preferred, [](const std::string& name) { return IdOf(name).empty(); });
 	if (preferred.empty())
 		preferred.push_back("en_US");
 #endif
@@ -264,35 +328,19 @@ std::vector<std::string> PreferredUILanguages()
 
 } // namespace
 
-const ibLanguageInfo* ibFindLanguageInfo(const ibString& name)
-{
-	if (name.IsEmpty())
-		return nullptr;
-	const std::string asked = name.ToUtf8();
-	// A BCP 47 tag ("ru-RU") is read as one, a POSIX name or a description as those.
-	return asked.find('-') != std::string::npos ? FindByTag(asked) : FindByName(asked);
-}
-
 ibString ibSystemLanguage()
 {
-	// wxUILocale::GetSystemLanguage: the first language the user wants that the database knows - its own entry, else its
-	// language's.
+	// wxUILocale::GetSystemLanguage: the first language the user wants that ICU has.
 	for (const std::string& name : PreferredUILanguages()) {
-		if (const ibLanguageInfo* const info = ibFindLanguageInfo(ibString::FromUTF8(name)))
-			return ibString::FromUTF8(info->m_canonical);
+		if (const std::string id = IdOf(name); !id.empty())
+			return ibString::FromUTF8(id);
 	}
 #ifdef __IBMSW__
-	// …none of them: wxUILocale::GetSystemLocale - the entry that IS the user's default locale, not a language's found by
-	// falling back on it. (Elsewhere there is always one: English.)
+	// …none of them: wxUILocale::GetSystemLocale - the user's default locale. (Elsewhere there is always one: English.)
 	wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
 	if (::GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) <= 0)
 		return ibString();
-	const std::string tag = ibString(name).ToUtf8();
-	const ibLanguageInfo* const info = ibFindLanguageInfo(ibString::FromUTF8(tag));
-	if (info == nullptr)
-		return ibString();
-	const bool exact = tag.find('-') != std::string::npos ? SameNoCase(tag, info->m_tag) : SameNoCase(tag, info->m_canonical);
-	return exact ? ibString::FromUTF8(info->m_canonical) : ibString();
+	return ibString::FromUTF8(IdOf(ibString(name).ToUtf8()));
 #else
 	return ibString();
 #endif
@@ -308,14 +356,15 @@ ibString ibSetLocale(const ibString& language)
 		return !own.IsEmpty() ? own : ibString(ibT("C"));
 	}
 
-	const ibLanguageInfo* const info = ibFindLanguageInfo(language);
-	if (info == nullptr)
+	const std::string id = IdOf(language.ToUtf8());
+	if (id.empty())
 		return ibString();   // wx: "Unknown language" - nothing is set
-	if (TrySetLocale(*info))
-		return info->CanonicalWithRegion();
+	const std::string name = WithRegion(id);
+	if (TrySetLocale(name))
+		return ibString::FromUTF8(name);
 #ifdef __IBMSW__
-	if (IsUnicodeOnly(*info))
-		return info->CanonicalWithRegion();
+	if (IsUnicodeOnly(name))
+		return ibString::FromUTF8(name);
 #endif
 	return ibString();
 }

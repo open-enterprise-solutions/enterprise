@@ -4,6 +4,8 @@
 
 #include "fdatetime.h"
 #include "fstring.h"
+#include "core/localization/calendarName.h"   // ibCalendarName - the calendar's names, CLDR's
+#include "core/localization/dictionary.h"     // ibDictionary - the language they are said in
 
 #include <algorithm>   // std::min - the day a shorter month clamps to
 #include <chrono>      // Now - the machine's clock
@@ -111,6 +113,24 @@ ibChar* PutFour(ibChar* at, unsigned value) noexcept
 	return PutTwo(PutTwo(at, value / 100), value % 100);
 }
 
+// A number in `width` digits at least, after a text: a year before 1 with its sign.
+void PutDigits(ibString& text, long long value, unsigned width)
+{
+	ibChar written[24];
+	ibChar* const end = written + 24;
+	ibChar* at = end;
+	unsigned long long magnitude = value < 0 ? 0ull - static_cast<unsigned long long>(value) : static_cast<unsigned long long>(value);
+	do {
+		*--at = static_cast<ibChar>(ibT('0') + magnitude % 10);
+		magnitude /= 10;
+	} while (magnitude != 0);
+	while (static_cast<unsigned>(end - at) < width)
+		*--at = ibT('0');
+	if (value < 0)
+		*--at = ibT('-');
+	text.append(at, static_cast<size_t>(end - at));
+}
+
 } // namespace
 
 ibDateTime ibDateTime::Now()
@@ -181,94 +201,44 @@ long long ibDateTime::ElapsedSince(const ibDateTime& earlier) const noexcept
 	return (static_cast<long long>(later) - static_cast<long long>(before)) * s_msPerSecond + (laterMs - earlierMs);
 }
 
-// The names as the catalog keeps them - marked for it here, translated where they are said. A context each, since
-// the same word is two names: May the month and May its short form.
+// The names CLDR has (core/localization/calendarName.h), in the dictionary's language, else the thread's; none - English,
+// as the engine's own words are when nothing translates them.
 namespace {
-const char* const s_monthNames[12] = {
-	ibTRANSLATE_IN_CONTEXT("month", "January"),
-	ibTRANSLATE_IN_CONTEXT("month", "February"),
-	ibTRANSLATE_IN_CONTEXT("month", "March"),
-	ibTRANSLATE_IN_CONTEXT("month", "April"),
-	ibTRANSLATE_IN_CONTEXT("month", "May"),
-	ibTRANSLATE_IN_CONTEXT("month", "June"),
-	ibTRANSLATE_IN_CONTEXT("month", "July"),
-	ibTRANSLATE_IN_CONTEXT("month", "August"),
-	ibTRANSLATE_IN_CONTEXT("month", "September"),
-	ibTRANSLATE_IN_CONTEXT("month", "October"),
-	ibTRANSLATE_IN_CONTEXT("month", "November"),
-	ibTRANSLATE_IN_CONTEXT("month", "December")
-};
-const char* const s_monthGenitiveNames[12] = {
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "January"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "February"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "March"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "April"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "May"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "June"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "July"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "August"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "September"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "October"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "November"),
-	ibTRANSLATE_IN_CONTEXT("month, genitive", "December")
-};
-const char* const s_monthShortNames[12] = {
-	ibTRANSLATE_IN_CONTEXT("month, short", "Jan"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Feb"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Mar"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Apr"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "May"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Jun"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Jul"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Aug"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Sep"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Oct"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Nov"),
-	ibTRANSLATE_IN_CONTEXT("month, short", "Dec")
-};
-const char* const s_weekDayNames[7] = {
-	ibTRANSLATE_IN_CONTEXT("weekday", "Monday"),
-	ibTRANSLATE_IN_CONTEXT("weekday", "Tuesday"),
-	ibTRANSLATE_IN_CONTEXT("weekday", "Wednesday"),
-	ibTRANSLATE_IN_CONTEXT("weekday", "Thursday"),
-	ibTRANSLATE_IN_CONTEXT("weekday", "Friday"),
-	ibTRANSLATE_IN_CONTEXT("weekday", "Saturday"),
-	ibTRANSLATE_IN_CONTEXT("weekday", "Sunday")
-};
-const char* const s_weekDayShortNames[7] = {
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Mon"),
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Tue"),
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Wed"),
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Thu"),
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Fri"),
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Sat"),
-	ibTRANSLATE_IN_CONTEXT("weekday, short", "Sun")
-};
+ibString NamesLanguage(const ibDictionary* dictionary)
+{
+	const ibDictionary* const speaking = dictionary != nullptr ? dictionary : ibDictionary::ForThisThread();
+	return speaking != nullptr ? speaking->GetLanguage() : ibString();
+}
 } // namespace
 
 ibString ibDateTime::MonthName(unsigned month, const ibDictionary* dictionary)
 {
-	return month >= 1 && month <= 12 ? ibGetTranslation(dictionary, ibString(s_monthNames[month - 1]), ibT("month")) : ibString();
+	return ibCalendarName(ibCalendarNameForm::Month, month, NamesLanguage(dictionary));
 }
 
 ibString ibDateTime::MonthGenitiveName(unsigned month, const ibDictionary* dictionary)
 {
-	return month >= 1 && month <= 12 ? ibGetTranslation(dictionary, ibString(s_monthGenitiveNames[month - 1]), ibT("month, genitive")) : ibString();
+	return ibCalendarName(ibCalendarNameForm::MonthGenitive, month, NamesLanguage(dictionary));
 }
 
 ibString ibDateTime::MonthShortName(unsigned month, const ibDictionary* dictionary)
 {
-	return month >= 1 && month <= 12 ? ibGetTranslation(dictionary, ibString(s_monthShortNames[month - 1]), ibT("month, short")) : ibString();
+	return ibCalendarName(ibCalendarNameForm::MonthShort, month, NamesLanguage(dictionary));
 }
 
 ibString ibDateTime::WeekDayName(unsigned weekDay, const ibDictionary* dictionary)
 {
-	return weekDay >= 1 && weekDay <= 7 ? ibGetTranslation(dictionary, ibString(s_weekDayNames[weekDay - 1]), ibT("weekday")) : ibString();
+	return ibCalendarName(ibCalendarNameForm::WeekDay, weekDay, NamesLanguage(dictionary));
 }
 
 ibString ibDateTime::WeekDayShortName(unsigned weekDay, const ibDictionary* dictionary)
 {
-	return weekDay >= 1 && weekDay <= 7 ? ibGetTranslation(dictionary, ibString(s_weekDayShortNames[weekDay - 1]), ibT("weekday, short")) : ibString();
+	return ibCalendarName(ibCalendarNameForm::WeekDayShort, weekDay, NamesLanguage(dictionary));
+}
+
+ibString ibDateTime::AmPmName(unsigned half, const ibDictionary* dictionary)
+{
+	return ibCalendarName(ibCalendarNameForm::AmPm, half, NamesLanguage(dictionary));
 }
 
 void ibDateTime::ToParts(ibDateTimeParts& parts) const noexcept
@@ -558,25 +528,43 @@ ibString ibDateTime::ToString() const
 
 ibString ibDateTime::Format(const ibString& format) const
 {
-	// The parts in a calendar record, and the record through wcsftime. `%l` is wx's and not C's: the milliseconds
-	// are put in before.
+	// Each specifier written here: the digits, and the names in the thread's language as CLDR has them (MonthName and
+	// its kin) - not through the C library's clock record, whose names were its locale's. The text between them as it
+	// stands.
 	const CivilDay day = CivilOf(*this);
 	unsigned hour, minute, second, millisecond;
 	TimeOf(*this, hour, minute, second, millisecond);
-	std::tm parts{};
-	parts.tm_year = day.m_year - 1900;
-	parts.tm_mon = static_cast<int>(day.m_month) - 1;
-	parts.tm_mday = static_cast<int>(day.m_day);
-	parts.tm_hour = static_cast<int>(hour);
-	parts.tm_min = static_cast<int>(minute);
-	parts.tm_sec = static_cast<int>(second);
-	parts.tm_wday = static_cast<int>(GetPart(ibDatePart::WeekDay) % 7);   // Monday 1 … Sunday 7, and C's Sunday is 0
-	parts.tm_yday = static_cast<int>(GetPart(ibDatePart::DayOfYear)) - 1;
-	parts.tm_isdst = -1;
-
-	ibString spec = format;
-	spec.Replace(ibT("%l"), ibString::Format(ibT("%03u"), millisecond));
-	wchar_t text[256];
-	const size_t length = std::wcsftime(text, sizeof(text) / sizeof(text[0]), spec.wc_str(), &parts);
-	return ibString(text, length);
+	const unsigned weekDay = static_cast<unsigned>(GetPart(ibDatePart::WeekDay));
+	ibString text;
+	for (std::size_t at = 0; at < format.Len(); ++at) {
+		if (format[at] != ibT('%') || at + 1 == format.Len()) {
+			text += format[at];
+			continue;
+		}
+		const ibChar letter = format[++at];
+		switch (letter) {
+			case ibT('Y'): PutDigits(text, day.m_year, 4); break;
+			case ibT('y'): PutDigits(text, (day.m_year % 100 + 100) % 100, 2); break;
+			case ibT('m'): PutDigits(text, day.m_month, 2); break;
+			case ibT('d'): PutDigits(text, day.m_day, 2); break;
+			case ibT('j'): PutDigits(text, GetPart(ibDatePart::DayOfYear), 3); break;
+			case ibT('H'): PutDigits(text, hour, 2); break;
+			case ibT('I'): PutDigits(text, hour % 12 == 0 ? 12 : hour % 12, 2); break;
+			case ibT('M'): PutDigits(text, minute, 2); break;
+			case ibT('S'): PutDigits(text, second, 2); break;
+			case ibT('l'): PutDigits(text, millisecond, 3); break;
+			case ibT('B'): text += MonthName(day.m_month); break;
+			case ibT('b'): text += MonthShortName(day.m_month); break;
+			case ibT('A'): text += WeekDayName(weekDay); break;
+			case ibT('a'): text += WeekDayShortName(weekDay); break;
+			case ibT('p'): text += AmPmName(hour < 12 ? 1 : 2); break;
+			case ibT('%'): text += ibT('%'); break;
+			default:
+				ibFAIL_MSG(ibT("A specifier ibDateTime::Format does not write"));
+				text += ibT('%');
+				text += letter;
+				break;
+		}
+	}
+	return text;
 }

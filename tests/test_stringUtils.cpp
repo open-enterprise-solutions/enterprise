@@ -5,9 +5,10 @@
 // synonym generation, case folding, comparison, trimming, conversions and
 // char predicates.
 //
-// CheckCorrectName / GenerateSynonym carry the Cyrillic handling fixed during
-// the macOS port (commit f0d041c2: cp1251 byte ranges -> Unicode A..ya). The
-// Cyrillic cases below are a direct regression guard for that change. They are
+// FindFirstNotOfName / GenerateSynonym carry the Cyrillic handling fixed during
+// the macOS port (commit f0d041c2: cp1251 byte ranges -> Unicode A..ya), and
+// since 2026-12-02 a letter and its case are Unicode's whole (core/fstring.h,
+// ICU) rather than that range. The Cyrillic cases below guard both. They are
 // built from Unicode CODE POINTS via the Cp() helper, so the source file stays
 // pure ASCII and the assertions never depend on its encoding.
 // =============================================================================
@@ -34,28 +35,36 @@ ibString Cp(std::initializer_list<int> cps) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// CheckCorrectName — wxNOT_FOUND if every char is a valid identifier char,
+// FindFirstNotOfName — wxNOT_FOUND if every char is a valid identifier char,
 // otherwise the index of the first offending char.
 // ---------------------------------------------------------------------------
 
 TEST(StringUtils, NameValidLatin) {
-    EXPECT_EQ(CheckCorrectName(wxT("Valid_Name123")), wxNOT_FOUND);
+    EXPECT_EQ(FindFirstNotOfName(wxT("Valid_Name123")), wxNOT_FOUND);
 }
 
 TEST(StringUtils, NameValidCyrillic) {
-    EXPECT_EQ(CheckCorrectName(Cp({0x0418, 0x043C, 0x044F})), wxNOT_FOUND);
+    EXPECT_EQ(FindFirstNotOfName(Cp({0x0418, 0x043C, 0x044F})), wxNOT_FOUND);
 }
 
 TEST(StringUtils, NameEmptyIsValid) {
-    EXPECT_EQ(CheckCorrectName(wxEmptyString), wxNOT_FOUND);
+    EXPECT_EQ(FindFirstNotOfName(wxEmptyString), wxNOT_FOUND);
 }
 
 TEST(StringUtils, NameRejectsSpaceAtIndex) {
-    EXPECT_EQ(CheckCorrectName(wxT("Bad Name")), 3);   // the space
+    EXPECT_EQ(FindFirstNotOfName(wxT("Bad Name")), 3);   // the space
 }
 
 TEST(StringUtils, NameRejectsPunctuation) {
-    EXPECT_EQ(CheckCorrectName(wxT("a-b")), 1);        // the hyphen
+    EXPECT_EQ(FindFirstNotOfName(wxT("a-b")), 1);        // the hyphen
+}
+
+// A letter is any alphabet's, as the lexer reads it — not a range of one: Yo (0401) and the Ukrainian
+// Ghe with upturn (0490), yi (0457) lay outside A..ya, and a name holding them was refused.
+TEST(StringUtils, NameValidEveryAlphabet) {
+    EXPECT_EQ(FindFirstNotOfName(Cp({0x0401, 0x043B, 0x043A, 0x0430})), wxNOT_FOUND);          // Yolka
+    EXPECT_EQ(FindFirstNotOfName(Cp({0x0490, 0x0440, 0x0443, 0x043D, 0x0442, 0x0457})), wxNOT_FOUND);
+    EXPECT_EQ(FindFirstNotOfName(Cp({0x0430, 0x20AC})), 1);   // the euro sign is no letter
 }
 
 // ---------------------------------------------------------------------------
@@ -79,11 +88,24 @@ TEST(StringUtils, SynonymKeepsARunOfCapitalsOneWord) {
 }
 
 TEST(StringUtils, SynonymSplitsCyrillicCamelCase) {
-    // CamelCase split on a Cyrillic uppercase letter -> exercises the
-    // upper->lower (+0x20) branch in GenerateSynonym.
+    // CamelCase split on a Cyrillic uppercase letter, lowered.
     const ibString in   = Cp({0x0418,0x043C,0x044F,0x0422,0x043E,0x0432,0x0430,0x0440,0x0430});
     const ibString want = Cp({0x0418,0x043C,0x044F,0x0020,0x0442,0x043E,0x0432,0x0430,0x0440,0x0430});
     EXPECT_EQ(GenerateSynonym(in), want);
+}
+
+// A capital past A..YA starts a word and is lowered to its own small letter: Yo (0401) was no capital, and
+// adding 0x20 to it gave Es (0421); the Ukrainian Ghe with upturn (0490) the same.
+TEST(StringUtils, SynonymSplitsOnEveryAlphabetsCapital) {
+    EXPECT_EQ(GenerateSynonym(Cp({0x041C,0x043E,0x044F,0x0401,0x043B,0x043A,0x0430})),            // MoyaYolka
+              Cp({0x041C,0x043E,0x044F,0x0020,0x0451,0x043B,0x043A,0x0430}));
+    EXPECT_EQ(GenerateSynonym(Cp({0x0426,0x0456,0x043D,0x0430,0x0490,0x0440,0x0443,0x043D,0x0442,0x0443})),
+              Cp({0x0426,0x0456,0x043D,0x0430,0x0020,0x0491,0x0440,0x0443,0x043D,0x0442,0x0443}));
+}
+
+// The first letter is raised in any alphabet, as a Latin one is.
+TEST(StringUtils, SynonymRaisesTheFirstLetterOfEveryAlphabet) {
+    EXPECT_EQ(GenerateSynonym(Cp({0x0442,0x043E,0x0432,0x0430,0x0440})), Cp({0x0422,0x043E,0x0432,0x0430,0x0440}));
 }
 
 // ---------------------------------------------------------------------------
@@ -93,6 +115,13 @@ TEST(StringUtils, SynonymSplitsCyrillicCamelCase) {
 TEST(StringUtils, MakeUpperFoldsAndTrims) {
     EXPECT_EQ(MakeUpper(wxT("abc")), wxT("ABC"));
     EXPECT_EQ(MakeUpper(wxT("  abc  ")), wxT("ABC"));   // MakeUpper trims
+}
+
+// The compiler's names are folded by this: a Cyrillic one is raised whatever the process locale - this
+// process runs in "C", where the C library raised no letter past ASCII.
+TEST(StringUtils, MakeUpperRaisesEveryAlphabet) {
+    EXPECT_EQ(MakeUpper(Cp({0x0451,0x043B,0x043A,0x0430})), Cp({0x0401,0x041B,0x041A,0x0410}));   // yolka
+    EXPECT_EQ(MakeUpper(Cp({0x0491,0x0457})), Cp({0x0490,0x0407}));
 }
 
 TEST(StringUtils, CompareStringCaseInsensitiveByDefault) {
@@ -142,6 +171,16 @@ TEST(StringUtils, CaseFoldLessShorterPrefixIsTheLesser) {
     EXPECT_TRUE(less(wxT("ab"), wxT("ABC")));
     EXPECT_FALSE(less(wxT("ABC"), wxT("ab")));
     EXPECT_FALSE(less(wxEmptyString, wxEmptyString));
+}
+
+// …a Cyrillic name too: what IsSameAs calls equal is one key, in "C" as in any locale.
+TEST(StringUtils, CaseFoldLessCyrillicNamesEqualWithoutCaseAreOneKey) {
+    const ibCaseFoldLess less;
+    const ibString small   = Cp({0x0451,0x043B,0x043A,0x0430});
+    const ibString capital = Cp({0x0401,0x041B,0x041A,0x0410});
+    EXPECT_TRUE(IsSameAs(small, capital));
+    EXPECT_FALSE(less(small, capital));
+    EXPECT_FALSE(less(capital, small));
 }
 
 TEST(StringUtils, CaseFoldLessMapFindsANameInAnotherCase) {
@@ -199,4 +238,29 @@ TEST(StringUtils, CharPredicates) {
     EXPECT_FALSE(IsSymbol(ibT('_')));   // '_' is explicitly not a symbol
     EXPECT_FALSE(IsSymbol(ibT('a')));
     EXPECT_TRUE(IsWord(ibT('a')));
+}
+
+// A digit past ASCII asked of a name read from its end (formFactory.cpp) — the C library's narrow isdigit
+// asserted on it in a checked build.
+TEST(StringUtils, DigitOfALetterPastAscii) {
+    EXPECT_FALSE(IsDigit(static_cast<ibChar>(0x0430)));
+}
+
+// ---------------------------------------------------------------------------
+// A letter and its case (core/fstring.h) - Unicode's, not the process locale's
+// ---------------------------------------------------------------------------
+
+TEST(StringUtils, LetterAndCaseAreUnicodes) {
+    EXPECT_TRUE(ibIsAlpha(static_cast<ibChar>(0x0416)));          // Zhe
+    EXPECT_TRUE(ibIsAlpha(static_cast<ibChar>(0x03B1)));          // alpha
+    EXPECT_FALSE(ibIsAlpha(static_cast<ibChar>(0x20AC)));         // the euro sign
+    EXPECT_TRUE(ibIsUpper(static_cast<ibChar>(0x0401)));
+    EXPECT_TRUE(ibIsLower(static_cast<ibChar>(0x0451)));
+    EXPECT_EQ(ibToUpper(static_cast<ibChar>(0x044F)), static_cast<ibChar>(0x042F));   // ya
+    EXPECT_EQ(ibToLower(static_cast<ibChar>(0x0490)), static_cast<ibChar>(0x0491));
+    EXPECT_EQ(ibToUpper(static_cast<ibChar>(0x20AC)), static_cast<ibChar>(0x20AC));   // no case: itself
+    EXPECT_EQ(ibToUpper(ibT('i')), ibT('I'));                     // not a Turkish locale's dotted I
+    EXPECT_EQ(ibToLower(ibT('I')), ibT('i'));
+    EXPECT_TRUE(ibIsAlnum(ibT('7')));
+    EXPECT_FALSE(ibIsAlnum(ibT('_')));
 }

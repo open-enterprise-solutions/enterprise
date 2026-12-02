@@ -700,17 +700,15 @@ public:
 	// (ibValueReferenceDataObject::ReadBatch). Pure, so no family can forget to say.
 	virtual bool GenerateDataDesc(ibDataDescParameter& out) const = 0;
 
-	// ⚠ PURE, like its neighbour, so no family can forget to say. "I have no order of my own" is an
-	// ANSWER — `return 0` — and the caller then settles it by IDENTITY, which is the only comparison
-	// allowed to end at 0. A catalog says exactly that; an ENUMERATION does not, because its members are
-	// a sequence the author wrote down and the platform keeps as data.
+	// ⚠ PURE, like its neighbour, so no family can forget to say. Each says the field its rows follow — an
+	// enumeration the sequence its author wrote down, a document its moment, a catalog what it is presented by —
+	// and settles equal values by IDENTITY, which is the only comparison allowed to end at 0.
 	//
-	// ⚠ AND NOT THE ORDER ITS QUERY SOURCE SORTS BY (ibRecordQueryable::GetSortColumn), FOR A KIND WHOSE ROWS ARE
-	// READ. This is asked only when BOTH references are read, and a sort mixes read and unread ones — ordered by the
-	// fields when both are in hand and by the guid otherwise, three references can order themselves in a circle,
-	// which `std::sort` answers by asserting in Debug and by corrupting its range in Release. An enumeration's
-	// members are always in hand; a catalog's rows are not. The engine sorts a reference by its kind's order by
-	// READING those fields for every row (the walk ibDataQueryBuilder::OrderBy makes), whatever was read before.
+	// ⚠ ASKED ONLY OF TOLD REFERENCES (Presentation or Full), which hold the fields of the template above — a reference
+	// shown is told (GetString), and so is one a query's result made. One still raw the reference orders in a class of
+	// its own, before the told ones (CompareValueLS): ordered by the fields when both are in hand and by the guid
+	// otherwise, three references could order themselves in a circle, which `std::sort` answers by asserting in Debug
+	// and by corrupting its range in Release.
 	//
 	// 🛑 This used to be asked INSIDE the reference value: a `dynamic_cast` to the enumeration metaobject
 	// and a reach for its `Order` attribute, sitting in a class that has no business knowing what an
@@ -1260,8 +1258,7 @@ public:
 		return true;
 	}
 
-	// …and two records in memory are told apart by identity: whether a record is read is no order (see the base).
-	// The engine orders them by their moment (ibRecorderQueryable::GetSortParts), read for every row.
+	// …and two records in memory by their moment: the date, then the identity (ibRecorderQueryable::GetSortParts).
 	virtual int CompareDataValues(const ibValueDataObject* lhs, const ibValueDataObject* rhs) const override;
 
 protected:
@@ -1478,8 +1475,8 @@ class BACKEND_API ibValueMetaObjectRecordDataHierarchyMutableRef :
 		return true;
 	}
 
-	// …and two rows in memory are told apart by identity (see the base); the engine orders them by what they are
-	// presented by (ibRecordQueryable::GetSortParts, from the template above), read for every row.
+	// …and two rows in memory by what they are presented by, then the identity (ibRecordQueryable::GetSortParts,
+	// from the template above).
 	virtual int CompareDataValues(const ibValueDataObject* lhs, const ibValueDataObject* rhs) const override;
 
 	//is predefined value?

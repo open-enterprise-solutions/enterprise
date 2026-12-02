@@ -22,7 +22,7 @@
     #include "wx/stattext.h"
 #endif
 
-#include "wx/numformatter.h"
+#include "deskgui/univ/numFormatter.h"   // ibNumberFormatter - a number's text in the language's separators
 
 #include "deskgui/univ/propgrid/propgrid.h"
 #include "deskgui/univ/propgrid/editors.h"
@@ -172,7 +172,7 @@ ibNumericPropertyValidator::
         allowedChars += wxS("-+eE");
 
         // Use locale-specific decimal point
-        allowedChars.append(wxNumberFormatter::GetDecimalSeparator());
+        allowedChars.append(ibNumberFormatter::GetDecimalSeparator());
     }
 
     SetStyle(style);
@@ -256,7 +256,7 @@ namespace {
         // Round value to the required precision.
         ibVariant variant = value;
         wxString strVal = prop->ValueToString(variant, ibPGPropValFormatFlags::FullValue);
-        wxNumberFormatter::FromString(strVal, &value);
+        ibNumberFormatter::FromString(strVal, &value);
         return value;
     }
 
@@ -786,9 +786,9 @@ wxString ibFloatProperty::ValueToString( ibVariant& value,
     wxString text;
     if ( value.GetType() != ibValueTypes::TYPE_EMPTY )
     {
-        text = wxNumberFormatter::ToString(value.GetDouble(), m_precision,
-                                           !!(flags & ibPGPropValFormatFlags::FullValue) ? wxNumberFormatter::Style_None
-                                                                                  : wxNumberFormatter::Style_NoTrailingZeroes);
+        text = ibNumberFormatter::ToString(value.GetDouble(), m_precision,
+                                           !!(flags & ibPGPropValFormatFlags::FullValue) ? ibNumberFormatter::Style_None
+                                                                                  : ibNumberFormatter::Style_NoTrailingZeroes);
     }
     return text;
 }
@@ -802,7 +802,7 @@ bool ibFloatProperty::StringToValue( ibVariant& variant, const wxString& text, i
     }
 
     double value;
-    bool res = wxNumberFormatter::FromString(text, &value);
+    bool res = ibNumberFormatter::FromString(text, &value);
     if ( res )
     {
         if ( variant != value )

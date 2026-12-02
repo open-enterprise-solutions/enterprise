@@ -1507,10 +1507,17 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 		return ibT("(NOT ") + operand + ibT(")");
 	}
 
-	case ibQueryExprKind::Cast:
+	case ibQueryExprKind::Cast: {
 		// Spell the canonical target type through the dialect TYPE-MAP (SQLite date=TEXT, bool=INTEGER,
 		// FB DECIMAL widened) — the same speller the DDL path uses. No dialect fork here.
-		return ibT("CAST(") + RenderExpr(expr->m_lhs) + ibT(" AS ") + MapType(expr->m_castType) + ibT(")");
+		const ibString cast = ibT("CAST(") + RenderExpr(expr->m_lhs) + ibT(" AS ") + MapType(expr->m_castType) + ibT(")");
+		// ⭐ …AND A STRING THE QUERY TYPES KEEPS THE ORDER ITS COLUMNS KEEP (m_stringCollateClause), said after the CAST,
+		// which takes none inside: a text compared with a column (ibPinnedConst) is then the column's order on both sides,
+		// and the column's index answers whatever the engine makes of two orders.
+		if (expr->m_castType.m_kind != ibCanonicalKind::String || m_dialect.m_stringCollateClause.IsEmpty())
+			return cast;
+		return ibT("(") + cast + m_dialect.m_stringCollateClause + ibT(")");
+	}
 
 	case ibQueryExprKind::Exists:
 		// A CORRELATED subquery test: the subquery renders its own SELECT (its binds land in placeholder
@@ -1823,7 +1830,14 @@ ibString ibQueryRenderer::RenderDDL(const ibDdlStatement& ddl)
 		ibString sql = m_dialect.m_alterColumnTemplate;
 		sql.Replace(ibT("{table}"),  QuoteIdent(ddl.m_table));
 		sql.Replace(ibT("{column}"), QuoteIdent(ddl.m_columns[0].m_name));
-		sql.Replace(ibT("{type}"),   MapType(ddl.m_columns[0].m_type));
+		// A string keeps its order through a change of type — said where the dialect's template has room for it,
+		// {collate}: PostgreSQL gives a column the new type's default otherwise, and Firebird keeps the column's own and
+		// refuses COLLATE there ("Token unknown", measured 2026-12-02: a length changed, the apply rolled back), so its
+		// template has none.
+		const ibColumnType& type = ddl.m_columns[0].m_type;
+		const bool text = type.m_kind == ibCanonicalKind::String || type.m_kind == ibCanonicalKind::Text;
+		sql.Replace(ibT("{type}"),    MapType(type));
+		sql.Replace(ibT("{collate}"), text ? m_dialect.m_stringCollateClause : ibString());
 		return sql;
 	}
 	case ibDdlKind::RenameColumn: {
@@ -1876,6 +1890,9 @@ ibString ibQueryRenderer::RenderColumn(const ibDdlColumn& col, bool inlinePrimar
 	if (col.m_default) s += ibT(" DEFAULT ") + ibSqlOfValue(*col.m_default, col.m_type, m_dialect);   // before NOT NULL ("INTEGER DEFAULT 0 NOT NULL")
 	if (inlinePrimaryKey && col.m_primaryKey) s += ibT(" PRIMARY KEY");   // implies NOT NULL
 	else if (col.m_notNull || col.m_primaryKey) s += ibT(" NOT NULL");
+	// …and a string's order LAST: Firebird takes COLLATE only after the constraints, PostgreSQL and SQLite anywhere among them.
+	if (col.m_type.m_kind == ibCanonicalKind::String || col.m_type.m_kind == ibCanonicalKind::Text)
+		s += m_dialect.m_stringCollateClause;
 	return s;
 }
 

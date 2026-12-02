@@ -144,7 +144,9 @@ enum
 	enStrTemplate,
 	enStrConcat,
 	enStrStartsWith,
-	enStrEndsWith
+	enStrEndsWith,
+	//--- A number in words: at the END, for the same reason.
+	enNumberInWords
 };
 
 void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
@@ -287,6 +289,7 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("StrConcat"), 2, ibT("StrConcat(strings : array, separator = \"\" : string)"));
 	helper.AppendFunc(ibT("StrStartsWith"), 2, ibT("StrStartsWith(str : string, start : string)"));
 	helper.AppendFunc(ibT("StrEndsWith"), 2, ibT("StrEndsWith(str : string, end : string)"));
+	helper.AppendFunc(ibT("NumberInWords"), 3, ibT("NumberInWords(number : number, format = \"\" : string, subject = \"\" : string)"));
 };
 
 #include "backend/compiler/enumUnit.h"
@@ -453,6 +456,9 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enStrConcat: pvarRetValue = StrConcat(*paParams[0], lSizeArray > 1 ? paParams[1]->GetString() : ibString()); return true;
 		case enStrStartsWith: pvarRetValue = StrStartsWith(*paParams[0], *paParams[1]); return true;
 		case enStrEndsWith: pvarRetValue = StrEndsWith(*paParams[0], *paParams[1]); return true;
+		case enNumberInWords: pvarRetValue = NumberInWords(*paParams[0],
+			lSizeArray > 1 ? paParams[1]->GetString() : ibString(),
+			lSizeArray > 2 ? paParams[2]->GetString() : ibString()); return true;
 		case enEvaluate: pvarRetValue = Evaluate(paParams[0]->GetString()); return true;
 		case enExecute: Execute(paParams[0]->GetString()); return true;
 		case enFormat: pvarRetValue = Format(*paParams[0], paParams[1]->GetString()); return true;

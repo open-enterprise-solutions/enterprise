@@ -130,6 +130,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   an attribute or a property of the form; a control is reached through `Controls`: `Controls.HelpPane.SetPage(…)`,
   not `ThisForm.HelpPane.SetPage(…)`. A module that names a control bare raises "field not found": put `Controls.`
   before it.
+- **A key is matched by `=`.** A Map, a group in LINQ or `GroupBy`, `Distinct`, `Intersect`, `Except` and `FindRows`
+  take two values as one key exactly when `=` says True. `Undefined` and `Null` are two keys now, as are a string
+  and an enumeration value that reads as it. A module that stored a value under `Undefined` and reads it by `Null`
+  (or the other way round) finds nothing: use one of them.
 
 ## Application
 
@@ -371,6 +375,53 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   over the levels' fields now returns the bottom groups, and the groups above and the grand total add up from them,
   in the order the rows put them in. A sum, a count, a minimum or a maximum; an average, a distinct count or a
   `HAVING` over several levels still folds in memory.
+- **A script names a picture by its name**: `PictureLib.<Name>` is the platform's (`Marker = PictureLib.Error;`),
+  `PictureApplicationLib.<Name>` the application's own Picture objects (`Logo = PictureApplicationLib.Logo;`) — one
+  added to the application is a name at once, in the code and in the editor's completion. Both are the application's
+  globals, as `Metadata` and `Data` are; a picture reads as `Picture`.
+- **`NumberInWords(number, format, subject)` spells a number as its language does**, by ICU's rules, in every language
+  ICU knows: `L=` in the format names it, the user's language when it names none. The subject names the noun
+  counted by its form after each plural category the language has, the same keys in every language —
+  `"one=рубль; few=рубля; many=рублей; gender=m"` in Russian, `"one=dollar; other=dollars"` in English — and the
+  fraction's (`fractionOne=копейка; …`, `digits=2`), written as digits: `NumberInWords(123.45, "L=ru", …)` is
+  *Сто двадцать три рубля 45 копеек*. `FS` in the format writes the fraction in words (in `fractionGender`), `AU`
+  the verbose form a language has (*one hundred and twenty-three*). A category given no form, a gender the language
+  has not, a key the subject has not are refused.
+- **A date's names and `DLF`'s presets are the language's, as CLDR has them.** A month and a weekday come from ICU's
+  data, not the translation catalogs, in every language it knows — a short one as the language shortens it (*окт.*,
+  *вт*). A preset is written as the language writes it: `DLF=D` is *13.10.2026* in Russian and *10/13/2026* in
+  English, `T` *15:30:45* and *3:30:45 PM*, `DD` *13 октября 2026 г.* and *October 13, 2026*; a date and a time a
+  space apart. A thread that speaks no language writes English; a language ICU has no data for is refused where a
+  name or a preset is asked of it.
+- **A letter is any alphabet's, and its case is the same on every system.** A name may hold *Ё*, *Ґ*, *Ї* or a
+  letter of any other alphabet — the designer refused them; a synonym is split at such a capital and lowers it
+  (*МояЁлка* is *Моя ёлка*); the language reads such a name, and matches it without case, whatever locale the
+  server runs in — in a container's "C" it read no letter past Latin and raised none.
+- **`Format`'s `L=` gives a number its language's separators**, as CLDR has them: `L=ru` prints *1 234 567,5*,
+  `L=de` *1.234.567,5*, `L=en` *1,234,567.5*; `NDS` and `NGS` written beside it win. A date's `tt` is the half of
+  the day as the language names it.
+- **The process's language is any language ICU has**, named as POSIX, BCP 47 or in English names it (`ru_RU`,
+  `sr-Latn-RS`, `Russian`); one named alone takes the region CLDR finds most likely for it — `en` is set as `en_US`,
+  where it was `en_GB`.
+- **Strings are ordered as Unicode orders words, whatever languages one list holds** — a string's own order, so
+  `Sort`, `SortByValue`, `SortByPresentation`, a value table's column heading, a LINQ `orderby` over a collection,
+  `<` and `>`, `Min` and `Max` all put every alphabet in its own order and a capital beside its small letter —
+  *apple, Banana, арбуз, ґанок, Ёж, яблоко, 中文* — where the characters' numbers put *Banana* before *apple* and *Ё*
+  before *а*. `=` is the same characters, as before.
+- **…and a base keeps its strings in the same order**: a string field is created `COLLATE UNICODE` on Firebird and
+  `COLLATE "und-x-icu"` on PostgreSQL, so a list the base sorts shows its rows as a value table sorted in memory does,
+  and a query's `ORDER BY`, a filter's `>` and a group's `Min` agree with the same done in memory. A base created
+  before keeps the characters' numbers — create it again. On Firebird a string's `=` in a query is ICU's too: *é* written
+  as one character and as two are one value there. An index over string fields takes more room on Firebird (6 bytes a
+  character), so a new Firebird base is created with 32 KB pages, twice the room for a key: an indexed string field of
+  up to 1076 characters, three string dimensions of a register up to 357 each (175 on a base created before, with 16 KB
+  pages). The base is a little larger for it — the demo base 69 MB against 59 — and grows with its rows as before.
+  A totals table's key past that moves to the hashed field; a register's own key or an indexed field too long is refused
+  when it is applied, naming the fields to shorten — before, a key just under the estimate failed in the middle of the
+  apply.
+- **A time zone's rules are the same on every system**: the IANA database as ICU carries it, inside the core. A Linux
+  or macOS server needs no `tzdata` package, and summer time holds past 2037 in every zone — Jerusalem, Nuuk and Gaza
+  stopped there on Linux and macOS. The rules move with the ICU release.
 
 ## Forms
 
@@ -422,6 +473,18 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   default) - a row or a column, `Wrap` - a row that wraps, `Grid` - in `Cols` columns, `Group` - in a frame with a
   title. A decoration is a `Static`: `StaticView.Text`, its title, or `StaticView.Line`. A table column's `View` is
   `ColumnView.Input`, `Flag` - a check box for a Boolean, or `Label` - shown, not edited.
+- **The desktop's calendar, date and time fields speak the client's language.** A month's and a weekday's names, the
+  short date a date field, a table's date column and the property inspector write and read (*13.10.2026* in Russian,
+  *10/13/2026* in English), the day a week starts on (Monday in Russian, Sunday in English), and AM or PM where the
+  language keeps a twelve-hour clock - all as CLDR has them. They were English, the month before the day, in every
+  language. A table cell's date held as text in another form is read as a script's `Date("…")` reads it, a month
+  named in the language included.
+- **The desktop's own number fields write and read the language's decimal separator** - a spin field, a table
+  cell's number, the property inspector: *1234,5* in Russian, *1234.5* in English. It was a point in every language.
+- **A list the desktop sorts itself is in Unicode's order**, as strings in the language are: a sorted list box, the
+  property inspector's alphabetical view, a sorted tree, the fonts' names, a module's functions in the designer's
+  search, the code editor's completion list, the designer's metadata tree sorted by name, the choice of a document
+  type.
 
 ## The browser client
 
@@ -586,10 +649,17 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **References sort as they read.** A table, a tabular section or an array sorted by a reference column came out in
+  an order nobody chose - the references' guids. Catalogs come first now, then the charts, then documents, and
+  enumerations last; within one kind a catalog orders by its description (or its code, where it is presented by it),
+  a document by its moment and an enumeration by its own order.
 - **A list keeps its current row through a new setting.** A grouping, a sort or a filter changed - in the settings
   window, from a table of the setting or by a script - the list reads from the top and stands on the row it stood on,
   opening the groups it lies in; a row the new filter takes out leaves the list standing on its first row, not on an
-  empty group. A cell edited, a row moved or a line of a setting ticked keeps the reader in the group they are in.
+  empty group. A register's list too: its row was looked for by its record key, which names the recorder's whole set,
+  and a register list regrouped stood on its first group, then, the grouping taken off, on no row at all. A group
+  heading stood on when its grouping goes leaves the list on its first row. A cell edited, a row moved or a line of a
+  setting ticked keeps the reader in the group they are in.
 - **A check box in a tree's Hierarchical view takes the click**, and an editor opens over its own cell, not over the
   expander's slot.
 - **The property grid's «…» button stands inside its row**, not a pixel over the grid's lines.
@@ -858,6 +928,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **MCP: a search of the pattern corpus is a fifth faster.** Its entries are cut into topics once, when the corpus
   is built, rather than on every search - `pattern_read` with a query, `mcp_search`, and the first call of each tool
   family, whose reminder searches the corpus.
+
+- **MCP: a search's regular expression ignores case in every alphabet**, whatever locale the server runs in:
+  `склад` finds *СКЛАДЕ*, `ґанок` *Ґанок*, and `\p{L}` is a letter of any alphabet. The expression is ICU's.
 
 - **MCP: the reminder on a family's first call points only where the word was found.** A word met only in the
   application's notes sent the caller to `syntax_search`, which knew nothing of it.

@@ -75,7 +75,7 @@ int ibValuePointInTime::CompareValueLS(const ibVariant& cParam) const
 	if (m_reference.IsEmpty())
 		return 0;
 
-	return m_reference.CompareValueLS(otherRef);  // references order by metaID, then by guid
+	return m_reference.CompareValueLS(otherRef);  // references order by their type, then by what they say (reference.cpp)
 }
 
 bool ibValuePointInTime::CompareValueEQ(const ibVariant& cParam) const
@@ -83,7 +83,13 @@ bool ibValuePointInTime::CompareValueEQ(const ibVariant& cParam) const
 	ibValuePointInTime* other = nullptr;
 	if (!cParam.ConvertToValue(other) || other == nullptr)
 		return false;   // type-strict equality: a date is ORDERED with a moment, but is not one
-	return CompareValueLS(cParam) == 0;
+	// The same instant and the same record at it — the record asked its own `==`, never the order, which reads
+	// what two references say to put them in a row.
+	if (m_date != other->m_date)
+		return false;
+	if (m_reference.IsEmpty() || other->m_reference.IsEmpty())
+		return m_reference.IsEmpty() == other->m_reference.IsEmpty();
+	return m_reference == other->m_reference;
 }
 
 bool ibValuePointInTime::CompareValueNE(const ibVariant& cParam) const

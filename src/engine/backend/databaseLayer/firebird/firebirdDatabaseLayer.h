@@ -13,14 +13,14 @@ class ibInterfaceFirebird;
 
 class BACKEND_API ibDatabaseLayerFirebird : public ibDatabaseLayer
 {
-	// FB 5 supports 4096 / 8192 / 16384 / 32768. 16384 is the FB 5
-	// recommendation for OLTP — bigger pages mean fewer splits on
-	// document/register tables (typical OES row footprint), and the
-	// max-row limit (~ page/3) headroom stops the wider rows from
-	// failing CREATE TABLE. Embedded cache footprint at 16K × 2048
-	// pages = 32 MB is fine. int32_t holds 32768 cleanly even though
-	// the DPB field is encoded as a 2-byte big-endian value.
-	const int32_t m_pageSize = 16384;
+	// FB 5 supports 4096 / 8192 / 16384 / 32768. 32768, the largest: an index key ends near a quarter of the page,
+	// and a string under UNICODE's order is keyed by 6 bytes a character — on 16 KB pages an indexed string ended
+	// near 680 characters, on 32 KB a string of 1024 is indexed with the row reference after it (Max, 2026-12-02:
+	// "I want to put a length of 1024"; measured). The base grows by what each table and index holds in pages of
+	// its own, not by its rows: the demo base restored at 32 KB is 69 MB against 59 at 16, a table of 200 000 rows
+	// the same 49 MB on both. A row's own limit (64 KB) does not depend on the page. The page cache is kept in
+	// BYTES (num_buffers, Open). The DPB field is a 2-byte little-endian value; 32768 fits it unsigned.
+	const int32_t m_pageSize = 32768;
 
 	// …and the page the ATTACHED base actually has, as an index-key ceiling (GetMaxIndexKeyBytes). A base
 	// created before the page size was written right is 4 KB for life. 0 = not read.

@@ -1647,7 +1647,12 @@ int Statement::KeyOf(const ibQueryExpr& e, const Scope& s) const
 
 ibMemoryCell Statement::Aggregate(const ibQueryExpr& e, const Scope& s)
 {
-	const bool star = e.m_args.empty();
+	// COUNT(*) — no argument, or the star itself as SQL spells it, the way a provider's aggregate builds it
+	// (ibCol("*")): read as the renderer writes both. Read as a column, the star was "Column unknown: *" — a count over
+	// a nested UNION, folded here (2026-12-02).
+	const bool star = e.m_args.empty()
+		|| (e.m_args.front() != nullptr && e.m_args.front()->m_kind == ibQueryExprKind::Column
+			&& e.m_args.front()->m_name == ibT("*"));
 	Fold fold;
 	std::unordered_set<ibCells, RowHash, RowEqual> distinct;
 	Scope row;

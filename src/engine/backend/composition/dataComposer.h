@@ -50,6 +50,7 @@ struct ibSelectorSort;
 #include <functional>   // PruneUnresolvedSettings asks the HOST whether a path still resolves
 #include <map>
 #include <memory>
+#include <unordered_map>   // SubtreeAt's memo: the named values by their hash (m_subtrees)
 #include <vector>
 
 class ibDataQueryResult;
@@ -1312,8 +1313,10 @@ protected:
 	// and Run).
 	mutable std::map<ibString, bool> m_availablePaths;
 	// …and SubtreeAt's, on the same terms: what «in hierarchy» of the named values admits for a field — its
-	// catalog's tree, read once per run however many rows ask. Null = the path resolves to no type.
-	mutable std::map<std::pair<ibString, std::vector<ibValue>>, std::shared_ptr<const ibQueryHierarchyScope>> m_subtrees;
+	// catalog's tree, read once per run however many rows ask. Null = the path resolves to no type. By the path,
+	// then the named values by their hash and `==` (value.h).
+	mutable std::map<ibString, std::unordered_map<std::vector<ibValue>, std::shared_ptr<const ibQueryHierarchyScope>,
+		ibValueSeqHash, ibValueSeqEqual>> m_subtrees;
 	// WHAT «IN HIERARCHY» OF `named` ADMITS FOR A FIELD — the field's catalog found by the leaf's type (WalkPath), its
 	// tree read once (ibQueryHierarchyScope) and kept (m_subtrees). Null where the path resolves to no type: the
 	// condition is then unknown, not guessed. What SubtreeOf hands the engine.

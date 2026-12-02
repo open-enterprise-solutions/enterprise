@@ -236,7 +236,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "collections", "value_table"],
       "signature": "Sort(column : string, ascending : boolean = True)",
-      "description": "Упорядковує рядки за ОДНІЄЮ колонкою — самі рядки переставляються, і таблиця після цього ТАКА. Рядки з рівними значеннями зберігають попередній порядок. Колонка, якої немає, спричиняє помилку, і нічого не рухається.\n\nПорядок за кількома колонками, кожна у своєму напрямку, задає запит: `from r in ValueTable orderby r.Priority, r.Level descending select r`.",
+      "description": "Упорядковує рядки за ОДНІЄЮ колонкою — самі рядки переставляються, і таблиця після цього ТАКА. Текст іде в порядку Юнікоду — кожна абетка у своєму, велика літера поруч із малою, якими б мовами не був текст однієї колонки. Рядки з рівними значеннями зберігають попередній порядок. Колонка, якої немає, спричиняє помилку, і нічого не рухається.\n\nПорядок за кількома колонками, кожна у своєму напрямку, задає запит: `from r in ValueTable orderby r.Priority, r.Level descending select r`.",
       "syntax_block": "ValueTable.Sort(column);\nValueTable.Sort(column, False);",
       "parameters": "column — ім'я колонки.\nascending — True (за замовчуванням) за зростанням, False за спаданням.",
       "return_descr": "",

@@ -799,8 +799,13 @@ bool ibVariant::CompareValueEQ(const ibVariant& cParam) const
 	case ibValueTypes::TYPE_DATE:
 		if (cParam.GetType() != ibValueTypes::TYPE_DATE) return false;
 		return m_dData == (cParam.m_typeClass == ibValueTypes::TYPE_DATE ? cParam.m_dData : cParam.GetDate());
-	case ibValueTypes::TYPE_STRING:
-		return cParam.GetType() == ibValueTypes::TYPE_STRING && CompareAsText(*this, cParam) == 0;
+	case ibValueTypes::TYPE_STRING: {
+		if (cParam.GetType() != ibValueTypes::TYPE_STRING)
+			return false;
+		// The same characters - the order's 0 (ibString::Cmp), asked without the order.
+		ibString builtA, builtB;
+		return AsText(*this, builtA) == AsText(cParam, builtB);
+	}
 	case ibValueTypes::TYPE_ENUM:
 	case ibValueTypes::TYPE_OLE:
 	case ibValueTypes::TYPE_VALUE:

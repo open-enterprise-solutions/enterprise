@@ -516,7 +516,7 @@ bool ibTranslateCode::IsWord() const
 	SkipSpaces();
 	if (m_currentPos < m_bufferSize) {
 		const auto& c = m_strBuffer[m_currentPos];
-		if (((c == ibT('_')) || iswalpha(c) || (c == ibT('#'))) && (c != ibT('[') && c != ibT(']')))
+		if (((c == ibT('_')) || ibIsAlpha(c) || (c == ibT('#'))) && (c != ibT('[') && c != ibT(']')))
 			return true;
 	}
 	return false;
@@ -567,7 +567,7 @@ bool ibTranslateCode::GetWord(ibString* strWord, ibString* strRealName, bool rea
 		if (c == ibT('[') || c == ibT(']')) break;
 
 		if ((c == ibT('_')) ||
-			iswalpha(c) || isdigit(c) ||
+			ibIsAlnum(c) ||
 			(c == ibT('#') && i == m_currentPos) || //if the first # symbol is a special word
 			(c == ibT('.') && get_point)) {
 
@@ -997,7 +997,7 @@ bool ibTranslateCode::GetDate(ibString* strDate) const
 	// read the adjacent character itself, with IsWord's own test.
 	else if (m_currentPos < m_bufferSize) {
 		const auto& c = m_strBuffer[m_currentPos];
-		if ((c == ibT('_')) || iswalpha(c) || (c == ibT('#'))) {
+		if ((c == ibT('_')) || ibIsAlpha(c) || (c == ibT('#'))) {
 			Refuse(ibScriptError_TranslateDate, error_pos);
 			return false;
 		}

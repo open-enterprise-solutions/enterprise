@@ -712,7 +712,7 @@ void ibLockFile::ibBatch::EachOfKey(const ibString& ns, std::uint64_t fieldsHash
 	const auto [from, to] = cached.m_byKey.equal_range(KeyOf(ns, keyData));
 	for (auto at = from; at != to; ++at) {
 		const ibRow& row = cached.m_rows[at->second];
-		if (!cached.m_gone[at->second] && row.m_fieldsHash == fieldsHash && row.m_namespace.Cmp(ns) == 0
+		if (!cached.m_gone[at->second] && row.m_fieldsHash == fieldsHash && row.m_namespace == ns
 		    && row.m_keyData.CmpNoCase(keyData) == 0)
 			each(row);
 	}

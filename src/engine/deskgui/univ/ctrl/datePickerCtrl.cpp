@@ -28,7 +28,7 @@
     #include <wx/log.h>
 #endif
 
-#include <wx/uilocale.h>
+#include "deskgui/dateconv.h"   // typeConv::UIDateFormat - the short date of the language the client speaks
 
 #include "deskgui/univ/messageDialog.h"
 #include "deskgui/univ/ctrl/calendarCtrl.h"
@@ -293,15 +293,13 @@ private:
 
     // Return the format to be used for the dates shown by the control. This
     // functions honours wxDP_SHOWCENTURY flag.
+    // SEAM vs wx: the short date of the language the client speaks, as CLDR writes it, by the core - wx asked its
+    // locale, "C" here.
     wxString GetLocaleDateFormat() const
     {
-#if wxUSE_INTL
-        wxString fmt = wxUILocale::GetCurrent().GetInfo(wxLOCALE_SHORT_DATE_FMT);
+        wxString fmt = typeConv::UIDateFormat();
         if ( HasDPFlag(wxDP_SHOWCENTURY) )
             fmt.Replace("%y", "%Y");
-#else // !wxUSE_INTL
-        wxString fmt = wxS("%x");
-#endif // wxUSE_INTL/!wxUSE_INTL
 
         // Also check if we can actually parse dates in this format because we
         // had several problems with unsupported format specifiers being used

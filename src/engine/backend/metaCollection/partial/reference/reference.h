@@ -153,8 +153,9 @@ public:
 	static void ReadBatch();
 
 	// Ordering primitive (three-way) — the base virtual GT/GE/LE and operator< all derive from this, so this
-	// ONE method tunes all four for references. Orders by the GUID first, then the TYPE (metaID) as a tiebreak.
-	// The type is NEEDED again now the guid is pure: without it two references with the same guid but a
+	// ONE method tunes all four for references. Orders by the TYPE first — catalogs, documents, enumerations —
+	// then, within one type, by what its rows are ordered by (CompareDataValues), the GUID settling the rest.
+	// The type is NEEDED now the guid is pure: without it two references with the same guid but a
 	// different target type order-equal — and EVERY empty reference has an all-zero guid, so type is the ONLY
 	// thing telling an empty ref of type A from one of type B. Keeping LS==0 in lockstep with CompareValueEQ
 	// (type + guid) is what dedup / merge rely on. Out-of-line (reference.cpp): m_metaObject is incomplete here.
@@ -168,7 +169,13 @@ public:
 	//
 	// 🛑 That drift is not hypothetical — it is exactly the shape that cost 2026-08-29: the order said
 	// "equal" where it meant "not comparable", and every hash container in the house believed it.
-	virtual bool CompareValueEQ(const ibVariant& cParam) const override { return CompareValueLS(cParam) == 0; }
+	//
+	// …ASKED WITHOUT THE ORDER'S LAST STEP. Two references of one metatype with different guids are not the same
+	// whatever their data says, and that step reads what a raw one says (ReadBatch) to order them — so equality
+	// stops before it and reads nothing. It is what every container keys a reference by (ibValueEqual, value.h): a
+	// hash fold, `==` in a posting, an index by value (Max, 2026-12-02). The steps both ask are one function
+	// (CompareTypes, reference.cpp). Out of line: m_metaObject is incomplete here.
+	virtual bool CompareValueEQ(const ibVariant& cParam) const override;
 
 	// Hashes by the GUID — the order's FIRST key, and the whole of identity for a
 	// reference that points at something. The type is deliberately left out: it
@@ -191,7 +198,7 @@ public:
 	}
 
 	//operator '!=' — the same one answer, negated. Never a third telling of it.
-	virtual bool CompareValueNE(const ibVariant& cParam) const override { return CompareValueLS(cParam) != 0; }
+	virtual bool CompareValueNE(const ibVariant& cParam) const override { return !CompareValueEQ(cParam); }
 
 	virtual bool FindValue(const ibString& input, const ibChoiceCondition& condition, std::vector<ibValue>& out) const override;
 

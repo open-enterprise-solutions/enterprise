@@ -989,7 +989,7 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 			for (const auto& one : paired) {
 				bool same = true;
 				for (size_t i = 1; i < records.size() && same; ++i)
-					same = records[i].m_dimensions[one.first].CompareValueLS(records.front().m_dimensions[one.first]) == 0;
+					same = records[i].m_dimensions[one.first] == records.front().m_dimensions[one.first];
 				if (same && !records.empty())
 					fixed.push_back({ one.second->GetQueryColumn(), records.front().m_dimensions[one.first] });
 			}
@@ -1849,7 +1849,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 				continue;
 			const ibValue& value = records.front()[at];
 			if (std::all_of(records.begin(), records.end(),
-					[at, &value](const std::vector<ibValue>& rec) { return rec[at].CompareValueLS(value) == 0; }))
+					[at, &value](const std::vector<ibValue>& rec) { return rec[at] == value; }))
 				shared.emplace_back(dimension->GetQueryColumn(), value);
 		}
 		if (!shared.empty())
@@ -1871,9 +1871,18 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	// (ibScheduleSeries).
 	readSums.Resume();
 	const ibString s = ibT("s");
-	std::map<std::pair<ibValue, ibValue>, std::vector<size_t>> recordAt;   // a record by its recorder and its line
+	// A record by its recorder and its line — by their hash and `==`, the one key policy (value.h).
+	std::unordered_map<std::vector<ibValue>, std::vector<size_t>, ibValueSeqHash, ibValueSeqEqual> recordAt;
 	for (size_t i = 0; i < records.size(); ++i)
-		recordAt[std::make_pair(records[i][recorderAt], records[i][lineAt])].push_back(i);
+		recordAt[{ records[i][recorderAt], records[i][lineAt] }].push_back(i);
+	// …and the records a row read back names: one key, refilled for every row, so a lookup builds no vector of its own.
+	std::vector<ibValue> atRecord(2);
+	const auto recordsAt = [&recordAt, &atRecord](const ibValue& recorder, const ibValue& line) -> const std::vector<size_t>* {
+		atRecord[0] = recorder;
+		atRecord[1] = line;
+		const auto found = recordAt.find(atRecord);
+		return found != recordAt.end() ? &found->second : nullptr;
+	};
 	std::vector<std::vector<ibNumber>> sums(records.size(), std::vector<ibNumber>(periods.size() * resources.size()));
 
 	// The links: a record's field and the schedule dimension it answers for.
@@ -2055,9 +2064,8 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 				ibValue recorder, line;
 				recorderColumn->ReadValue(recorderColumn->GetPhysicalName(), metaData, recorder, rs);
 				lineColumn->ReadValue(lineColumn->GetPhysicalName(), metaData, line, rs);
-				const auto found = recordAt.find({ recorder, line });
-				if (found != recordAt.end())
-					for (const size_t at : found->second) {
+				if (const std::vector<size_t>* const named = recordsAt(recorder, line))
+					for (const size_t at : *named) {
 						meets[at] = true;
 						anyMeets = true;
 					}
@@ -2115,7 +2123,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		const bool answerable = !question.empty() && std::none_of(question.begin(), question.end(),
 			[&placeOf, &record](const ibValueMetaObjectAttributeBase* field) { return field == nullptr || placeOf(field) >= record.size(); });
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> by;
-		std::map<std::vector<ibValue>, std::vector<size_t>> askedBy;   // the records behind one question
+		std::unordered_map<std::vector<ibValue>, std::vector<size_t>, ibValueSeqHash, ibValueSeqEqual> askedBy;   // the records behind one question
 		if (answerable) {
 			for (const ibValueMetaObjectAttributeBase* field : question)
 				by.push_back(field->GetQueryColumn());
@@ -2130,13 +2138,12 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 			by = { recorderColumn, lineColumn };
 
 		sumOver(ibScan(spec.m_records, r), r, where, own, by, answerable,
-			[&askedBy, &recordAt, answerable](const std::vector<ibValue>& key) -> const std::vector<size_t>* {
+			[&askedBy, &recordsAt, answerable](const std::vector<ibValue>& key) -> const std::vector<size_t>* {
 				if (answerable) {
 					const auto found = askedBy.find(key);
 					return found != askedBy.end() ? &found->second : nullptr;
 				}
-				const auto found = key.size() > 1 ? recordAt.find({ key[0], key[1] }) : recordAt.end();
-				return found != recordAt.end() ? &found->second : nullptr;
+				return key.size() > 1 ? recordsAt(key[0], key[1]) : nullptr;
 			});
 	}
 
@@ -2170,9 +2177,8 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 					{ factSurface->ResolveColumnByName(m_reg->GetRegisterRecorder()->GetName()),
 					  factSurface->ResolveColumnByName(m_reg->GetRegisterLineNumber()->GetName()) },
 					/*fold*/ false,
-					[&recordAt](const std::vector<ibValue>& key) -> const std::vector<size_t>* {
-						const auto found = key.size() > 1 ? recordAt.find({ key[0], key[1] }) : recordAt.end();
-						return found != recordAt.end() ? &found->second : nullptr;
+					[&recordsAt](const std::vector<ibValue>& key) -> const std::vector<size_t>* {
+						return key.size() > 1 ? recordsAt(key[0], key[1]) : nullptr;
 					});
 		}
 	}

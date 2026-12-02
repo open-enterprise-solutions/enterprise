@@ -680,15 +680,19 @@ public:
 	// client restored by a road of its own (Max, 2026-12-01: "where do these roads grow from?", "converge them"). Not
 	// while searching: the rows found are read from the top (Search) — it is said once the search is gone.
 	//
-	// ⚠ …HELD BY WHAT STANDS FOR IT (a list's reference — the road a script's `CurrentRow = value` takes,
-	// ResolveLineByValue): a list's row is its key AND the group it stands in, so the row as the old arrangement read it
-	// was none of the new one's — the read did not stand on it, the client was named neither row, and a list grouped
-	// anew showed no current row (Max, 2026-12-01: "no current row is highlighted"). A row in memory has nothing standing
-	// for it (GetItemSelectValue) and stays the row it is.
+	// ⚠ …FOUND BY THE SEARCH A SCRIPT'S `CurrentRow = value` TAKES (ResolveLineByValue), THE ROW ITSELF HANDED TO IT: a
+	// list's row is its key AND the group it stands in, so the row as the old arrangement read it was none of the new
+	// one's — the read did not stand on it, the client was named neither row, and a list grouped anew showed no current
+	// row (Max, 2026-12-01: "no current row is highlighted"). The list finds its own row by the key its read stamped
+	// (FindRowValue). Handed what stands for the row instead, a register's row was searched by its record key — the
+	// record SET's, one value where the row has three — the table stood on the first heading read, and that heading,
+	// kept when the grouping went, was named over rows that do not hold it (Max, 2026-12-02: "the current row
+	// disappears when the grouping changes"). A table in memory is not read anew (HasKeyedRows): its row stays the row
+	// it is.
 	//
-	// ⚠ …AND ONE THE NEW SET DOES NOT HOLD IS NO ROW TO STAND ON: the row by its key answers nothing standing for it once
-	// the filter took it out (it is read under the filter), and the table stands on nothing — the first row read becomes
-	// the current one (Fetch). Kept, it was a row of no folder: named with every new set, found by no read, and a
+	// ⚠ …AND ONE THE NEW SET DOES NOT HOLD IS NO ROW TO STAND ON — a heading of a grouping gone is none, and the row by
+	// its key answers nothing standing for it once the filter took it out (it is read under the filter): the table
+	// stands on nothing, and the first row read becomes the current one (Fetch). Kept, it was a row of no folder: named with every new set, found by no read, and a
 	// grouping added after it opened an empty folder for it (Max, 2026-12-01: "look in the logs why it glitched").
 	virtual bool AfterReset() override {
 		if (!m_table->m_fetching) {
@@ -697,15 +701,12 @@ public:
 			if (!m_table->IsSearched())
 				m_table->m_clientRow = 0;
 			ibValueModel* const model = m_table->m_tableModel;
-			if (model != nullptr && m_table->m_tableCurrentLine != nullptr) {
-				const ibValue value = model->GetItemSelectValue(m_table->m_tableCurrentLine->GetLineItem());
-				if (!value.IsEmpty()) {
-					const ibValuePtr<ibValueModel::ibValueModelReturnLine> line(ResolveLineByValue(model, value));
-					if (line != nullptr && !model->GetItemSelectValue(line->GetLineItem()).IsEmpty())
-						m_table->m_tableCurrentLine = line;
-					else
-						m_table->m_tableCurrentLine.Reset();
-				}
+			if (model != nullptr && m_table->m_tableCurrentLine != nullptr && model->HasKeyedRows()) {
+				const ibValuePtr<ibValueModel::ibValueModelReturnLine> line(ResolveLineByValue(model, *m_table->m_tableCurrentLine));
+				if (line != nullptr && !model->GetItemSelectValue(line->GetLineItem()).IsEmpty())
+					m_table->m_tableCurrentLine = line;
+				else
+					m_table->m_tableCurrentLine.Reset();
 			}
 		}
 		return Cleared();
@@ -1325,6 +1326,13 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 		// level's rows filed by it at the first such miss: a re-read in a new order misses at nearly every row, and each
 		// miss asked every row handed out — a sort after a scroll of 2000 rows, +280 ms (2026-11-14). Of the rows that are
 		// the item, the first at the level.
+		//
+		// ⚠ …WHAT IS THE SAME ROW IS THE NODE'S OWN RULE (IsEqualTo), the one FindRowHandle asks — for a table in memory as
+		// for a list: a row in memory is the same as no row but itself, a heading — its grouping makes them anew at every
+		// read — the same as the one with its path. Asked of a list's rows alone (HasKeyedRows), a heading of a tabular
+		// section was not found again: the folder the Ancestors had just handed out went with the read of its level, and
+		// the read under it that followed was refused (Max, 2026-12-02: "The folder is no longer in the list." — a tabular
+		// section grouped, its view switched).
 		std::unordered_multimap<size_t, size_t> byIdentity;
 		size_t next = 0;
 		for (size_t idx = 0; idx < items.GetCount(); idx++) {
@@ -1336,8 +1344,6 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 				readAgain.insert(same->second);
 				continue;
 			}
-			if (!m_tableModel->HasKeyedRows())
-				continue;
 			const auto isItem = [&](size_t at) {
 				return !readAgain.contains(levelBefore[at]) && m_fetchedRows.at(levelBefore[at]).m_item == item;
 			};

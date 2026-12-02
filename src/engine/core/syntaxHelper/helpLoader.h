@@ -56,7 +56,7 @@ constexpr int kIbHelpSchemaVersion = 1;
 //
 // `localeCode` — canonical OES locale string ("ru-RU", "uk-UA", "en-US").
 // The loader is responsible for normalising any platform-locale string
-// (ibSetLocale returns "en_GB" or "ru_RU") to one of the canonical forms via
+// (ibSetLocale returns "en_US" or "ru_RU") to one of the canonical forms via
 // helpers in the loader implementation.
 //
 // `className` — the side's registry of classes, an article's class_id checked by it (ibHelpClassName); none — taken
@@ -68,8 +68,8 @@ LoadHelpCorpus(const ibString& localeCode,
                const ibHelpClassName& className = ibHelpClassName());
 
 // Normalise any platform-locale string to the corpus's directory
-// naming convention (bare 2-char language code, lowercase). Empty /
-// 1-char input falls back to "en". Exported so ibHelpService can
+// naming convention (the bare language code, ibLanguageOf). A name that
+// names no language falls back to "en". Exported so ibHelpService can
 // canonicalise the locale once at startup and use the same string
 // throughout its lifetime — single source of truth for what counts
 // as "the locale" inside this subsystem.

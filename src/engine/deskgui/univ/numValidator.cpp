@@ -27,7 +27,7 @@
 
 #if wxUSE_VALIDATORS
 
-#include "wx/numformatter.h"
+#include "deskgui/univ/numFormatter.h"   // ibNumberFormatter - a number's text in the language's separators
 
 #include <math.h>
 
@@ -42,15 +42,15 @@ wxEND_EVENT_TABLE()
 
 int ibNumValidatorBase::GetFormatFlags() const
 {
-    int flags = wxNumberFormatter::Style_None;
+    int flags = ibNumberFormatter::Style_None;
     if ( m_style & wxNUM_VAL_THOUSANDS_SEPARATOR )
-        flags |= wxNumberFormatter::Style_WithThousandsSep;
+        flags |= ibNumberFormatter::Style_WithThousandsSep;
     if ( m_style & wxNUM_VAL_NO_TRAILING_ZEROES )
-        flags |= wxNumberFormatter::Style_NoTrailingZeroes;
+        flags |= ibNumberFormatter::Style_NoTrailingZeroes;
     if ( m_style & wxNUM_VAL_SIGN_PLUS)
-        flags |= wxNumberFormatter::Style_SignPlus;
+        flags |= ibNumberFormatter::Style_SignPlus;
     if ( m_style & wxNUM_VAL_SIGN_SPACE)
-        flags |= wxNumberFormatter::Style_SignSpace;
+        flags |= ibNumberFormatter::Style_SignSpace;
 
     return flags;
 }
@@ -224,12 +224,12 @@ wxString ibIntegerValidatorBase::ToString(LongestValueType value) const
 {
     if ( CanBeNegative() )
     {
-        return wxNumberFormatter::ToString(value, GetFormatFlags());
+        return ibNumberFormatter::ToString(value, GetFormatFlags());
     }
     else
     {
         ULongestValueType uvalue = static_cast<ULongestValueType>(value);
-        return wxNumberFormatter::ToString(uvalue, GetFormatFlags());
+        return ibNumberFormatter::ToString(uvalue, GetFormatFlags());
     }
 }
 
@@ -239,13 +239,13 @@ ibIntegerValidatorBase::FromString(const wxString& s,
 {
     if ( CanBeNegative() )
     {
-        return wxNumberFormatter::FromString(s, value);
+        return ibNumberFormatter::FromString(s, value);
     }
     else
     {
         // Parse as unsigned to ensure we don't accept minus sign here.
         ULongestValueType uvalue = 0;
-        if ( !wxNumberFormatter::FromString(s, &uvalue) )
+        if ( !ibNumberFormatter::FromString(s, &uvalue) )
             return false;
 
         // This cast is lossless.
@@ -290,7 +290,7 @@ wxString ibFloatingPointValidatorBase::ToString(LongestValueType value) const
             precision = 0;
     }
 
-    return wxNumberFormatter::ToString(value*m_factor,
+    return ibNumberFormatter::ToString(value*m_factor,
                                        precision,
                                        GetFormatFlags());
 }
@@ -299,7 +299,7 @@ bool
 ibFloatingPointValidatorBase::FromString(const wxString& s,
                                          LongestValueType *value) const
 {
-    if ( !wxNumberFormatter::FromString(s, value) )
+    if ( !ibNumberFormatter::FromString(s, value) )
         return false;
 
     *value /= m_factor;
@@ -312,7 +312,7 @@ ibFloatingPointValidatorBase::IsCharOk(const wxString& val,
                                        int pos,
                                        wxChar ch) const
 {
-    const wxUniChar separator = wxNumberFormatter::GetDecimalSeparator();
+    const wxUniChar separator = ibNumberFormatter::GetDecimalSeparator();
     if ( ch == separator )
     {
         if ( val.find(separator) != wxString::npos )

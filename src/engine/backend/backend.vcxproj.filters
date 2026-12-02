@@ -2748,6 +2748,12 @@
     <ClCompile Include="moduleManager\moduleManagerDataUnit.cpp">
       <Filter>moduleManager</Filter>
     </ClCompile>
+    <ClCompile Include="moduleManager\moduleManagerPictureLibUnit.cpp">
+      <Filter>moduleManager</Filter>
+    </ClCompile>
+    <ClCompile Include="moduleManager\moduleManagerPictureApplicationLibUnit.cpp">
+      <Filter>moduleManager</Filter>
+    </ClCompile>
     <ClInclude Include="databaseLayer\columnType.h">
       <Filter>databaseLayer</Filter>
     </ClInclude>

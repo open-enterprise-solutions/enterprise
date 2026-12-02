@@ -122,7 +122,7 @@ void ibDialogSelectKind::OnTextEnter(wxCommandEvent& event)
 	wxString systemName =
 		m_textCtrlName->GetValue();
 
-	int pos = stringUtils::CheckCorrectName(systemName);
+	int pos = stringUtils::FindFirstNotOfName(systemName);
 	if (pos > 0) {
 		systemName = systemName.Left(pos);
 		m_textCtrlName->SetValue(systemName);

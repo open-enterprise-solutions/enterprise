@@ -33,6 +33,7 @@
 #include "core/syntaxHelper/helpCategory.h"
 #include "core/syntaxHelper/helpEntry.h"
 #include "core/syntaxHelper/helpLoadError.h"
+#include "core/stringUtils.h"   // ibCaseFoldLess - the prefix index's order
 
 #include <cstdint>
 #include <map>
@@ -143,8 +144,11 @@ private:
 
 	// Ordered prefix index. Value is a vector because multiple entries
 	// can share the same normalised prefix key (e.g. several entries
-	// with the same identifier in different kinds).
-	std::map<ibString, std::vector<ibHelpEntryIndex>> m_prefixIndex;
+	// with the same identifier in different kinds). In the order of names
+	// matched without case (ibCaseFoldLess) - character by character, so names
+	// that start alike stand together for the prefix walk; in ibString's own
+	// order, the one a sort puts words in, "ё" falls between "е" and "еа".
+	std::map<ibString, std::vector<ibHelpEntryIndex>, ibCaseFoldLess> m_prefixIndex;
 
 	// Token → entries. Built from name + signature tokens only in Phase 1.
 	std::unordered_map<ibString, std::vector<ibHelpEntryIndex>> m_tokenIndex;

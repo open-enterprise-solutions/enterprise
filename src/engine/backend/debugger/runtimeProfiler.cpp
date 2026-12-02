@@ -60,7 +60,17 @@ std::map<const void*, std::vector<ibProfileData::ibProfileRow>> ibRuntimeProfile
 		ibRow                   m_row;
 		ibQueryProfiler::ibSums m_queries;
 	};
-	std::map<std::tuple<const void*, ibString, unsigned int>, ibLine> lines;
+	// …kept by place, module and line, the module by its characters (std::less<ibString>): a tuple's own < would ask the
+	// module's name as a word.
+	using ibLineKey = std::tuple<const void*, ibString, unsigned int>;
+	const auto lineLess = [](const ibLineKey& a, const ibLineKey& b) {
+		if (std::get<0>(a) != std::get<0>(b))
+			return std::less<const void*>()(std::get<0>(a), std::get<0>(b));
+		if (std::get<1>(a) != std::get<1>(b))
+			return std::less<ibString>()(std::get<1>(a), std::get<1>(b));
+		return std::get<2>(a) < std::get<2>(b);
+	};
+	std::map<ibLineKey, ibLine, decltype(lineLess)> lines(lineLess);
 	for (const auto& [key, row] : m_rows) {
 		const auto [at, made] = lines.try_emplace(std::make_tuple(row.m_place, row.m_module, row.m_line), ibLine{ row, {} });
 		if (!made) {

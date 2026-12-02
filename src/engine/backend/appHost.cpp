@@ -473,15 +473,14 @@ bool ibApplicationHost::InitLocale(const ibString& locale)
 		return true;
 
 	// The base's word, else backend.conf's (it names one as shipped) — when this machine can set it. NOTHING NAMED, OR A
-	// WISH THIS MACHINE CANNOT GRANT, IS THE MACHINE'S OWN — the system's default, named as wx names it (ibSystemLanguage)
+	// WISH THIS MACHINE CANNOT GRANT, IS THE MACHINE'S OWN — the system's default, named as ICU names it (ibSystemLanguage)
 	// — and English only where even that cannot be set (Max, 2026-11-13; from 2026-10-28 it was English, never the
 	// machine's: a test that reads an English sentence names English in the backend.conf it writes). A wish not granted
 	// is not a refusal to open the base (a base names its locale on one machine and is opened on every other); the
-	// journal says which. US English: a plain "en" is en_GB in wx's database (core/localization/locale.h), a locale a
-	// machine may not have made; en_US is the one it nearly always has.
+	// journal says which. US English: the one a machine nearly always has.
 	const ibString& wanted = !locale.IsEmpty() ? locale : m_configLocale;
-	const ibLanguageInfo* const wish = ibFindLanguageInfo(wanted);
-	ibString set = wish != nullptr ? ibSetLocale(wanted) : ibString();
+	const ibString granted = !wanted.IsEmpty() ? ibSetLocale(wanted) : ibString();
+	ibString set = granted;
 	if (set.IsEmpty())
 		set = ibSetLocale(ibString());   // the machine's own
 	if (set.IsEmpty())
@@ -490,7 +489,7 @@ bool ibApplicationHost::InitLocale(const ibString& locale)
 		ibBackendCoreException::Error(_("The locale %s cannot be set on this machine; the base was not opened."),
 			!wanted.IsEmpty() ? wanted : ibString(ibT("(default)")));
 	}
-	if (!wanted.IsEmpty() && (wish == nullptr || set != wish->CanonicalWithRegion()))
+	if (!wanted.IsEmpty() && granted.IsEmpty())
 		ibJournalWarning(ibT("session.locale"), ibT("the locale %s is not supported on this machine; the process speaks %s"),
 			wanted, set);
 	m_locale = set;

@@ -45,7 +45,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cwchar>        // std::swprintf — ibString::Format; WCHAR_MAX — how wide the boundary's character is
-#include <cwctype>       // std::iswdigit, std::towlower… — a character's class and case
+#include <cwctype>       // std::iswdigit, std::iswspace — a digit and a space (a letter and its case: below)
+#include <functional>    // std::less — an ordered container's key (below)
 #include <iosfwd>        // std::ostream — operator<<
 #include <string>
 #include <string_view>
@@ -64,19 +65,47 @@ class wxUniChar;
 class wxUniCharRef;
 
 // --- a character: its class and its case ------------------------------------
-// The C library's wide answers — what wxIsdigit, wxTolower and the rest gave, without wx — for a character of
-// any width: ours, the boundary's wchar_t, and wx's own (a wxString read by index gives a wxUniChar, which
-// converts to every integer type but char16_t alike). The case comes back as the character it was given.
+// For a character of any width: ours, the boundary's wchar_t, and wx's own (a wxString read by index gives a
+// wxUniChar, which converts to every integer type but char16_t alike). The case comes back as the character it was
+// given.
+//
+// ⭐ A LETTER AND ITS CASE ARE UNICODE'S, not the process locale's: ASCII here, inline, and past it the overloads for
+// char32_t below - ICU's (core/localization/character.cpp), the same on every system. The C library answered by the
+// locale the process was set to: in "C" - a test, a server in a container - it knew no Cyrillic letter and raised
+// none, and in a Turkish one `i` rose to `İ`. A digit and a space stay the C library's: a number is read in ASCII.
+
+// The letter and the case of a character past ASCII, as Unicode has them.
+CORE_API bool ibIsAlpha(char32_t c);
+CORE_API bool ibIsUpper(char32_t c);
+CORE_API bool ibIsLower(char32_t c);
+CORE_API char32_t ibToLower(char32_t c);
+CORE_API char32_t ibToUpper(char32_t c);
 
 template<class C> inline bool ibIsDigit(C c) { return std::iswdigit(static_cast<wint_t>(c)) != 0; }
 template<class C> inline bool ibIsSpace(C c) { return std::iswspace(static_cast<wint_t>(c)) != 0; }
-template<class C> inline bool ibIsAlpha(C c) { return std::iswalpha(static_cast<wint_t>(c)) != 0; }
-template<class C> inline bool ibIsAlnum(C c) { return std::iswalnum(static_cast<wint_t>(c)) != 0; }
-template<class C> inline bool ibIsUpper(C c) { return std::iswupper(static_cast<wint_t>(c)) != 0; }
-template<class C> inline bool ibIsLower(C c) { return std::iswlower(static_cast<wint_t>(c)) != 0; }
+template<class C> inline bool ibIsAlpha(C c) {
+	const char32_t u = static_cast<wint_t>(c);
+	return u < 0x80 ? ((u | 0x20) >= U'a' && (u | 0x20) <= U'z') : ibIsAlpha(u);
+}
+template<class C> inline bool ibIsAlnum(C c) { return ibIsAlpha(c) || ibIsDigit(c); }
+template<class C> inline bool ibIsUpper(C c) {
+	const char32_t u = static_cast<wint_t>(c);
+	return u < 0x80 ? (u >= U'A' && u <= U'Z') : ibIsUpper(u);
+}
+template<class C> inline bool ibIsLower(C c) {
+	const char32_t u = static_cast<wint_t>(c);
+	return u < 0x80 ? (u >= U'a' && u <= U'z') : ibIsLower(u);
+}
 
-template<class C> inline C ibToLower(C c) { return static_cast<C>(std::towlower(static_cast<wint_t>(c))); }
-template<class C> inline C ibToUpper(C c) { return static_cast<C>(std::towupper(static_cast<wint_t>(c))); }
+// …given back through wint_t, as the C library gave it: a wxUniChar is made from that, and from a char32_t ambiguously
+template<class C> inline C ibToLower(C c) {
+	const char32_t u = static_cast<wint_t>(c);
+	return static_cast<C>(static_cast<wint_t>(u < 0x80 ? ((u >= U'A' && u <= U'Z') ? u + 0x20 : u) : ibToLower(u)));
+}
+template<class C> inline C ibToUpper(C c) {
+	const char32_t u = static_cast<wint_t>(c);
+	return static_cast<C>(static_cast<wint_t>(u < 0x80 ? ((u >= U'a' && u <= U'z') ? u - 0x20 : u) : ibToUpper(u)));
+}
 
 #if WCHAR_MAX > 0xFFFF
 // ibString::wc_str()'s text where wchar_t is four bytes: our characters converted, a std::wstring the wide call
@@ -346,10 +375,10 @@ public:
 
 	// --- comparison (native; case-insensitive folds per-char via ibToLower) ---
 	bool operator==(const ibString& o) const noexcept { return m_impl == o.m_impl || View() == o.View(); }
-	bool operator<(const ibString& o)  const noexcept { return View() < o.View(); }
-	bool operator>(const ibString& o)  const noexcept { return o < *this; }
-	bool operator<=(const ibString& o) const noexcept { return !(o < *this); }
-	bool operator>=(const ibString& o) const noexcept { return !(*this < o); }
+	bool operator<(const ibString& o)  const { return Cmp(o) < 0; }
+	bool operator>(const ibString& o)  const { return o < *this; }
+	bool operator<=(const ibString& o) const { return !(o < *this); }
+	bool operator>=(const ibString& o) const { return !(*this < o); }
 	// …and against a literal, exact — see operator+ above for why.
 	bool operator==(const ibChar* s) const noexcept { return View().compare(s != nullptr ? s : ibT("")) == 0; }
 	CORE_API bool operator==(const wchar_t* s) const;
@@ -366,11 +395,12 @@ public:
 	template <std::same_as<wxString> S>
 	bool IsSameAs(const S& s, bool caseSensitive = true) const { return IsSameAs(ibString(s), caseSensitive); }
 	CORE_API bool IsSameAs(ibChar c, bool caseSensitive = true) const;
-	int  Cmp(const ibString& o) const noexcept {
-		if (m_impl == o.m_impl) return 0;
-		const int r = View().compare(o.View());
-		return r < 0 ? -1 : (r > 0 ? 1 : 0);
-	}
+	// ⭐ THE ORDER A SORT PUTS WORDS IN - Unicode's, CLDR's root by ICU (localization/collation.cpp): every alphabet at once,
+	// each in its own order, a capital beside its small letter, whatever languages one list holds - "apple", "Banana",
+	// "арбуз", "ґанок", "Ёж", "яблоко", "中文". Two texts that order calls equal and that are not the same characters (é
+	// written as one character and as two, a soft hyphen) are told apart by the characters' numbers, so 0 is the same
+	// text and nothing else: a map's key stays one key. operator==, the hash and IsSameAs are the characters'.
+	CORE_API int  Cmp(const ibString& o) const;
 	CORE_API int  CmpNoCase(const ibString& o) const;
 	CORE_API bool IsAscii() const noexcept;
 	// THE TEXT'S HASH — by its characters, the ones operator== compares (core/hash.h): a key of an unordered
@@ -466,11 +496,29 @@ inline ibString operator+(const ibChar* a, const S& b) { ibString r(a); r += b; 
 template <std::same_as<wxString> S>
 inline bool operator==(const S& a, const ibChar* b) { return ibString(a) == b; }
 
-// A key of an unordered container, as wxString is one — by its characters (GetHash).
+// A key of an unordered container, as wxString is one — by its characters (GetHash). A key of an ordered one by its
+// characters' numbers: a map finds by its key, it does not show its keys to a reader, and a word's order (Cmp,
+// operator<, every sort) is CLDR's, with its rules paid on every step. A pair that starts with a text the same: the
+// pair's own < would ask the text's.
 namespace std {
 template <> struct hash<ibString> {
 	size_t operator()(const ibString& s) const noexcept {
 		return static_cast<size_t>(s.GetHash());
+	}
+};
+template <> struct less<ibString> {
+	bool operator()(const ibString& a, const ibString& b) const noexcept {
+		return u16string_view(a.c_str(), a.Len()) < u16string_view(b.c_str(), b.Len());
+	}
+};
+template <class T> struct less<pair<ibString, T>> {
+	bool operator()(const pair<ibString, T>& a, const pair<ibString, T>& b) const {
+		const less<ibString> text;
+		if (text(a.first, b.first))
+			return true;
+		if (text(b.first, a.first))
+			return false;
+		return less<T>()(a.second, b.second);
 	}
 };
 }

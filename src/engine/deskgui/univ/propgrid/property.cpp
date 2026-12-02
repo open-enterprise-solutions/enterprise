@@ -2904,7 +2904,8 @@ ibPGChoiceEntry& ibPGChoices::AddAsSorted( const wxString& label, int value )
 
     while ( index < GetCount() )
     {
-        int cmpRes = GetLabel(index).Cmp(label);
+        // SEAM vs wx: the core's order of text (ibString::Cmp, Unicode's), as the grid sorts its labels
+        int cmpRes = ibString(GetLabel(index)).Cmp(ibString(label));
         if ( cmpRes > 0 )
             break;
         index++;

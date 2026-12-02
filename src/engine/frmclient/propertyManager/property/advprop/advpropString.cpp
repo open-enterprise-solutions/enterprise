@@ -179,7 +179,7 @@ bool ibUStringProperty::StringToValue(ibVariant& variant,
 	const wxString& text,
 	ibPGPropValFormatFlags flags) const
 {
-	if (stringUtils::CheckCorrectName(text) >= 0) {
+	if (stringUtils::FindFirstNotOfName(text) != ibNOT_FOUND) {
 		ibMessageBox(_("You can enter only numbers, letters and the symbol \"_\""), _("Error entering value"));
 		return false;
 	}

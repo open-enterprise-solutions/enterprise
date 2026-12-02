@@ -311,17 +311,20 @@ ibCompositionSubtreeOf ibDataComposer::SubtreeOf() const
 const ibQueryHierarchyScope* ibDataComposer::SubtreeAt(const ibString& path, const ibValue& named) const
 {
 	// Keyed by what is NAMED, a list flattened as the operator flattens it — asked before in this run, answered.
-	std::pair<ibString, std::vector<ibValue>> key(path, ibQueryHierarchyNamedValues(named));
-	const auto known = m_subtrees.find(key);
-	if (known != m_subtrees.end())
-		return known->second.get();
+	std::vector<ibValue> values = ibQueryHierarchyNamedValues(named);
+	const auto ofPath = m_subtrees.find(path);
+	if (ofPath != m_subtrees.end()) {
+		const auto known = ofPath->second.find(values);
+		if (known != ofPath->second.end())
+			return known->second.get();
+	}
 
 	// THE PATH AS HOPS, walked to its leaf (WalkPath) — the leaf's TYPE is where the tree lives.
 	const ibQueryAstExprPtr column = ibQueryColumnFromPath(path);
 	const ibQueryConstructorField leaf = column && !column->m_path.empty() ? WalkPath(column->m_path) : ibQueryConstructorField();
 	std::shared_ptr<const ibQueryHierarchyScope> subtree = !leaf.m_type.IsOk() ? nullptr
-		: std::make_shared<ibQueryHierarchyScope>(m_metaData, leaf.m_type, key.second, ibQueryDimUnfold::Hierarchy);
-	return m_subtrees.emplace(std::move(key), std::move(subtree)).first->second.get();
+		: std::make_shared<ibQueryHierarchyScope>(m_metaData, leaf.m_type, values, ibQueryDimUnfold::Hierarchy);
+	return m_subtrees[path].emplace(std::move(values), std::move(subtree)).first->second.get();
 }
 
 ibDataComposer::ConditionalAppearance ibDataComposer::ConditionalAppearanceFor(const Output& output) const

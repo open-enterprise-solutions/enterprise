@@ -28,9 +28,6 @@
 [submodule "src/3rdparty/expat"]
 	path = src/3rdparty/expat
 	url = https://github.com/libexpat/libexpat.git
-[submodule "src/3rdparty/date"]
-	path = src/3rdparty/date
-	url = https://github.com/HowardHinnant/date.git
 [submodule "src/3rdparty/lexilla"]
 	path = src/3rdparty/lexilla
 	url = https://github.com/ScintillaOrg/lexilla.git
@@ -40,3 +37,7 @@
 [submodule "src/3rdparty/libharu"]
 	path = src/3rdparty/libharu
 	url = https://github.com/libharu/libharu.git
+[submodule "src/3rdparty/icu"]
+	path = src/3rdparty/icu
+	url = https://github.com/unicode-org/icu.git
+	shallow = true

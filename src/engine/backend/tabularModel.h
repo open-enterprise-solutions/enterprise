@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <memory>   // std::shared_ptr (CreateIterator)
+#include <unordered_map>   // a column's index of rows by value (ibColumnIndex)
 #include <utility>  // std::forward — the two handovers below; transitive on MSVC, not on GCC/Clang
 
 #include "core/tabular/tabularModelView.h"
@@ -687,6 +688,10 @@ public:
 	// keyset predicate positions the page AT the row. Source-agnostic (same composer/driver path). Empty on miss.
 	// This is where the old per-list FindRowValue sort-value pre-reading moved — into L5, keyed by the row-key.
 	ibRowMetaValues ResolveAnchorByKey(const std::vector<ibValue>& rowKey) const;
+	
+	// …and a ROW's key, read ONCE: the answer stays on the row's node (a miss too, as an empty row). The stub a reset
+	// leaves the table on is asked three times — its select value, its ancestors, the page it anchors — and read once.
+	ibRowMetaValues ResolveAnchorByKey(const ibDataViewItem& anchor) const;
 
 #pragma region _data_model_h_
 	ibDataViewModelProviderImpl* GetDataViewModel() const { return m_modelProvider; }
@@ -1018,6 +1023,7 @@ public:
 			m_valueTable(tableRow.m_valueTable), m_nodeValues(tableRow.m_nodeValues),
 			m_groupPath(tableRow.m_groupPath), m_subPath(tableRow.m_subPath),
 			m_heading(tableRow.m_heading), m_rowKey(tableRow.m_rowKey),
+			m_resolvedValues(tableRow.m_resolvedValues != nullptr ? std::make_unique<ibRowMetaValues>(*tableRow.m_resolvedValues) : nullptr),
 			m_container(tableRow.m_container), m_selfContained(tableRow.m_selfContained),
 			m_compositionAttr(tableRow.m_compositionAttr != nullptr ? std::make_unique<ibCompositionRowAttr>(*tableRow.m_compositionAttr) : nullptr),
 			m_compositionAttrKnown(tableRow.m_compositionAttrKnown) {
@@ -1294,6 +1300,7 @@ public:
 		std::vector<ibValue> m_subPath;                           // …and how deep INSIDE its rung: the folder chain of a hierarchy rung
 		bool                 m_heading = false;                   // WHAT it is: a grouping's heading, as opposed to a row standing under one
 		std::vector<ibValue> m_rowKey;                            // DB-list / stub identity: source primary-key value(s)
+		std::unique_ptr<ibRowMetaValues> m_resolvedValues;        // …and the row that key read to (ResolveAnchorByKey(item)): null until asked, empty on a miss
 		bool m_container = false;                                 // drillable group level / folder — OR'd with !m_children.empty()
 		bool m_selfContained = false;                             // composer copy (value copies, m_valueTable null) — IsAttached -> true
 		// ⭐ …AND WHAT ITS CONDITIONAL APPEARANCE DRAWS IT WITH — the composition's own structure, the row's and each
@@ -1918,7 +1925,9 @@ public:
 		const std::vector<ibDataViewItem>* Rows(const ibValue& value) const;
 
 	private:
-		std::map<ibValue, std::vector<ibDataViewItem>> m_rows;
+		// By the value's hash and its equality (value.h): a lookup needs no order, and the order of references
+		// reads what a raw one says.
+		std::unordered_map<ibValue, std::vector<ibDataViewItem>, ibValueHash, ibValueEqual> m_rows;
 		uint32_t m_builtAt = 0;
 		bool     m_built = false;
 	};

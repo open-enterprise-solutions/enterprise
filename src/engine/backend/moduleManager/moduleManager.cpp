@@ -14,6 +14,8 @@
 #define objectManager ibT("Manager")
 #define objectMetadataManager ibT("Metadata")
 #define objectDataManager ibT("Data")
+#define objectPictureManager ibT("PictureLib")
+#define objectPictureApplicationManager ibT("PictureApplicationLib")
 
 //*********************************************************************************************************
 //*                          ibValueModuleManager — lightweight base                                    *
@@ -23,10 +25,12 @@ ibValueModuleManager::ibValueModuleManager(ibMetaData* metadata, const ibValueMe
 	ibValueModuleDataObject(obj, ibValueTypes::TYPE_VALUE),
 	m_objectManager(new ibValueGlobalContextManager(metadata)),
 	m_metaManager(new ibValueMetadataUnit(metadata)),
-	m_dataManager(new ibValueDataUnit(metadata))
+	m_dataManager(new ibValueDataUnit(metadata)),
+	m_pictureManager(new ibValuePictureLibUnit()),
+	m_pictureApplicationManager(new ibValuePictureApplicationLibUnit(metadata))
 {
-	// (The "Metadata" / "Data" globals are bound by the APPLICATION's managers only — see
-	// ibValueModuleManagerRuntimeApplication's ctor. Bound here, they became exports of every
+	// (The "Metadata" / "Data" / "PictureLib" / "PictureApplicationLib" globals are bound by the APPLICATION's
+	// managers only — see ibValueModuleManagerRuntimeApplication's ctor. Bound here, they became exports of every
 	// module a manager is built on: an external data tool's object module among them, and
 	// the object shares that module, so `ThisObject.Metadata` / `ThisObject.Data` showed up.)
 }
@@ -278,11 +282,14 @@ ibValueModuleManagerRuntimeApplication::ibValueModuleManagerRuntimeApplication(
 	// ⭐ THE APPLICATION'S GLOBALS ARE THE EXPORTS OF ITS MODULE — and only of its module. "Metadata" is
 	// bound straight into the extern map (the single source for globals; m_metaManager
 	// owns the value); "Data" is its queryable-source mirror (L4-2): same kind-namespace shape, leaves
-	// vend ibValueQueryable (lazy, inert — reading the value reads no data). An external data tool's
+	// vend ibValueQueryable (lazy, inert — reading the value reads no data); "PictureLib" is the engine's
+	// pictures a script names, "PictureApplicationLib" the application's own. An external data tool's
 	// or report's manager does NOT bind them: its module is the object's, and it reads globals from the
-	// application root (GetGlobalVariables). The studio's application manager binds the same two.
+	// application root (GetGlobalVariables). The studio's application manager binds the same four.
 	BindExportVariable(objectMetadataManager, m_metaManager);
 	BindExportVariable(objectDataManager, m_dataManager);
+	BindExportVariable(objectPictureManager, m_pictureManager);
+	BindExportVariable(objectPictureApplicationManager, m_pictureApplicationManager);
 }
 
 //main module - initialize
@@ -454,6 +461,8 @@ ibValueModuleManagerStudio::ibValueModuleManagerStudio(
 	// The application's globals — see ibValueModuleManagerRuntimeApplication's ctor.
 	BindExportVariable(objectMetadataManager, m_metaManager);
 	BindExportVariable(objectDataManager, m_dataManager);
+	BindExportVariable(objectPictureManager, m_pictureManager);
+	BindExportVariable(objectPictureApplicationManager, m_pictureApplicationManager);
 }
 
 ibValueModuleManagerStudio::ibValueModuleManagerStudio(
@@ -676,3 +685,5 @@ SYSTEM_TYPE_REGISTER(ibValueModuleManager::ibValueModuleUnit, "ModuleUnit", syst
 SYSTEM_TYPE_REGISTER(ibValueModuleRuntimeManager::ibValueRuntimeModuleUnit, "ModuleManager", system_to_clsid("SO_MODL"));
 SYSTEM_TYPE_REGISTER(ibValueModuleManager::ibValueMetadataUnit, "Metadata", system_to_clsid("SO_METD"));
 SYSTEM_TYPE_REGISTER(ibValueModuleManager::ibValueDataUnit, "Data", system_to_clsid("SO_DATA"));
+SYSTEM_TYPE_REGISTER(ibValueModuleManager::ibValuePictureLibUnit, "PictureLib", system_to_clsid("SO_PICL"));
+SYSTEM_TYPE_REGISTER(ibValueModuleManager::ibValuePictureApplicationLibUnit, "PictureApplicationLib", system_to_clsid("SO_PICA"));

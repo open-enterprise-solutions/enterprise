@@ -7,6 +7,7 @@
 #include "formAttribute.h"
 #include "frmserver/settings/formSettings.h"   // the person's own arrangement, replayed on open
 #include "backend/appData.h"
+#include "core/stringUtils.h"   // FindFirstNotOfName - the name an idle handler's procedure may have
 #include "backend/system/value/valueDataComposition.h"   // g_valueDataCompositionCLSID — a composition builds as a gridbox
 #include "gridBox.h"   // ibValueGridBox — a report's default view
 #include "field.h"     // the field a generated form is made of
@@ -783,15 +784,8 @@ void ibValueForm::AttachIdleHandler(const ibString& procedureName, int interval,
 	if (appData->StudioMode())
 		return;
 
-	for (unsigned int i = 0; i < procedureName.length(); i++) {
-		if (!((procedureName[i] >= 'A' && procedureName[i] <= 'Z') || (procedureName[i] >= 'a' && procedureName[i] <= 'z') ||
-			(procedureName[i] >= L'\u0410' && procedureName[i] <= L'\u042F') || (procedureName[i] >= L'\u0430' && procedureName[i] <= L'\u044F') ||
-			(procedureName[i] >= '0' && procedureName[i] <= '9')))
-		{
-			ibBackendCoreException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
-			return;
-		}
-	}
+	if (stringUtils::FindFirstNotOfName(procedureName) != ibNOT_FOUND)
+		ibBackendCoreException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
 	// Recorded, not started: the client's tick runs it when it is due (RunIdleHandlers). Attaching one that is
 	// attached already changes nothing, as it did when each was a timer of its own.
@@ -809,15 +803,8 @@ void ibValueForm::DetachIdleHandler(const ibString& procedureName)
 	if (appData->StudioMode())
 		return;
 
-	for (unsigned int i = 0; i < procedureName.length(); i++) {
-		if (!((procedureName[i] >= 'A' && procedureName[i] <= 'Z') || (procedureName[i] >= 'a' && procedureName[i] <= 'z') ||
-			(procedureName[i] >= L'\u0410' && procedureName[i] <= L'\u042F') || (procedureName[i] >= L'\u0430' && procedureName[i] <= L'\u044F') ||
-			(procedureName[i] >= '0' && procedureName[i] <= '9')))
-		{
-			ibBackendCoreException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
-			return;
-		}
-	}
+	if (stringUtils::FindFirstNotOfName(procedureName) != ibNOT_FOUND)
+		ibBackendCoreException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
 	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true))
 		m_idleHandlerArray.erase(procedureName);

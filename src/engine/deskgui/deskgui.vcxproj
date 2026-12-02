@@ -219,6 +219,7 @@
     <ClCompile Include="univ\messageDialog.cpp" />
     <ClCompile Include="univ\stockItem.cpp" />
     <ClCompile Include="univ\numberEntryDialog.cpp" />
+    <ClCompile Include="univ\numFormatter.cpp" />
     <ClCompile Include="univ\numValidator.cpp" />
     <ClCompile Include="univ\panel.cpp" />
     <ClCompile Include="univ\popupWindow.cpp" />
@@ -326,6 +327,7 @@
     <ClInclude Include="univ\menuItem.h" />
     <ClInclude Include="univ\messageDialog.h" />
     <ClInclude Include="univ\numberEntryDialog.h" />
+    <ClInclude Include="univ\numFormatter.h" />
     <ClInclude Include="univ\numValidator.h" />
     <ClInclude Include="univ\panel.h" />
     <ClInclude Include="univ\popupWindow.h" />

@@ -234,7 +234,7 @@ public:
 	virtual ibUniqueKey GetItemKey(const ibDataViewItem& item) const override;
 
 	// The row's values — what the source descriptor's GetItemKey / GetSelectValue read, and a script's row (see the .cpp).
-	ibRowMetaValues GetRowValues(ibValueModel::ibComposerNode* node) const;
+	ibRowMetaValues GetRowValues(const ibDataViewItem& item) const;
 
 	// The row's STATE PICTURE — the same bridge as the key: the row's cells handed to the source descriptor, which
 	// knows which of them say the state. Asked by the control once per row. A custom query has no source to ask,
@@ -242,9 +242,9 @@ public:
 	virtual ibPictureID GetRowPicture(const ibDataViewItem& item) const override;
 
 	// Selection-restore lookup (after a child-form save changes/creates a row): the identity VALUE →
-	// a stub carrying the ROW-KEY, matched against the fetched batch by m_rowKey. The row-key is built by the
-	// SOURCE DESCRIPTOR (GetRowKeyByValue) — a record keys by its reference, a register decomposes its COMPOSITE
-	// key — so a register row restores (the base's flat {value} stub never matched a register's multi-column key).
+	// a stub carrying the ROW-KEY, matched against the fetched batch by m_rowKey. A row of this list gives the key
+	// its read stamped (a heading none); any other value is turned into one by the SOURCE DESCRIPTOR
+	// (GetRowKeyByValue) — a record keys by its reference, a register's record manager decomposes its COMPOSITE key.
 	virtual ibDataViewItem FindRowValue(const ibValue& varValue, const ibString& colName = ibEmptyString) const override;
 
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;

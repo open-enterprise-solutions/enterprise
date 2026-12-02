@@ -25,13 +25,13 @@
 #include <wx/checkbox.h>
 #endif // WX_PRECOMP
 
-#include <wx/numformatter.h>
 #include <wx/tokenzr.h>
 #include <wx/renderer.h>
 #include "deskgui/univ/renderer.h"
 #include "deskgui/univ/theme.h"
 #include "deskgui/univ/colourScheme.h"  // the selection's and a disabled grid's colours: the theme's
-#include <wx/uilocale.h>
+#include "deskgui/univ/numFormatter.h"  // ibNumberFormatter - a number's text in the language's separators
+#include "deskgui/dateconv.h"           // typeConv::UIDateFormat - the language's short date; a date's text read by the core
 
 #include "gridextprivate.h"
 
@@ -155,9 +155,14 @@ ibGridPrivate::TryGetValueAsDate(wxDateTime& result,
 	// Check if we can fall back to free-form parsing, which notably allows us
 	// to parse strings such as "today" or "tomorrow" which would be never
 	// accepted by ParseFormat().
-	if (params.fallbackParseDate &&
-		result.ParseDate(text, &end) && end == text.end())
-		return true;
+	// SEAM vs wx: read by the core's one door for "this text as a date" - the language's names, not wx's English.
+	if (params.fallbackParseDate) {
+		ibDateTime read;
+		if (read.FromString(ibString(text))) {
+			result = typeConv::DateTimeToWxDateTime(read);
+			return true;
+		}
+	}
 
 	return false;
 }
@@ -171,7 +176,7 @@ ibGridCellDateRenderer::ibGridCellDateRenderer(const wxString& outformat)
 {
 	if (outformat.empty())
 	{
-		m_oformat = wxGetUIDateFormat();
+		m_oformat = typeConv::UIDateFormat();   // SEAM vs wx: the client's language's short date, not wx's locale's
 	}
 	else
 	{
@@ -865,7 +870,7 @@ wxString ibGridCellFloatRenderer::GetString(const ibGrid& grid, int row, int col
 	else
 	{
 		text = table->GetValue(row, col);
-		hasDouble = wxNumberFormatter::FromString(text, &val);
+		hasDouble = ibNumberFormatter::FromString(text, &val);
 	}
 
 	if (hasDouble)
@@ -903,7 +908,7 @@ wxString ibGridCellFloatRenderer::GetString(const ibGrid& grid, int row, int col
 				m_format += wxT('f');
 		}
 
-		text = wxNumberFormatter::Format(m_format, val);
+		text = ibNumberFormatter::Format(m_format, val);
 	}
 	//else: text already contains the string
 

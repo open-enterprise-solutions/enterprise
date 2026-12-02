@@ -54,7 +54,7 @@ TEST(QueryRenderer, Firebird_UsesFirstForPagination)
 
 	// A string compared is a string of its own length, not the column's (ibPinnedConst): "APPLE-01" is 8.
 	EXPECT_EQ(Sql(out),
-		"SELECT FIRST 50 * FROM Reference17 WHERE (Code_S = CAST(? AS VARCHAR(8))) ORDER BY Code_S ASC");
+		"SELECT FIRST 50 * FROM Reference17 WHERE (Code_S = (CAST(? AS VARCHAR(8)) COLLATE UNICODE)) ORDER BY Code_S ASC");
 
 	ASSERT_EQ(out.m_params.size(), 1u);
 	EXPECT_FALSE(out.m_params[0].m_external);
@@ -76,7 +76,7 @@ TEST(QueryRenderer, Postgres_UsesDollarPlaceholders)
 	const ibRenderedQuery out = renderer.Render(SampleListQuery());
 
 	EXPECT_EQ(Sql(out),
-		"SELECT * FROM Reference17 WHERE (Code_S = CAST($1 AS VARCHAR(8))) ORDER BY Code_S ASC LIMIT 50");
+		"SELECT * FROM Reference17 WHERE (Code_S = (CAST($1 AS VARCHAR(8)) COLLATE \"und-x-icu\")) ORDER BY Code_S ASC LIMIT 50");
 }
 
 // Same IR, same bind plan regardless of dialect — only the SQL spelling differs.
@@ -359,7 +359,7 @@ TEST(QueryDdlRenderer, Firebird_CreateTable)
 {
 	ibQueryRenderer r(FbDialect());
 	EXPECT_EQ(r.RenderDDL(SampleCreateTable()).ToStdString(),
-		"CREATE TABLE Reference17 (Ref VARCHAR(36) PRIMARY KEY, Code_S VARCHAR(50) NOT NULL, "
+		"CREATE TABLE Reference17 (Ref VARCHAR(36) PRIMARY KEY, Code_S VARCHAR(50) NOT NULL COLLATE UNICODE, "
 		"Price_N NUMERIC(18,2), Active_B SMALLINT)");
 }
 
@@ -377,20 +377,39 @@ TEST(QueryDdlRenderer, CompositePrimaryKeyIsOneConstraint)
 		ibDdlColumn{ wxT("namespace"), ibTypeString(128), true, true },
 		ibDdlColumn{ wxT("keyHash"),   ibTypeString(64),  true, true },
 	});
-	const std::string expected =
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(table).ToStdString(),
+		"CREATE TABLE sys_lock_key (namespace VARCHAR(128) NOT NULL COLLATE UNICODE, keyHash VARCHAR(64) NOT NULL COLLATE UNICODE, "
+		"PRIMARY KEY (namespace, keyHash))");
+	EXPECT_EQ(ibQueryRenderer(PgDialect()).RenderDDL(table).ToStdString(),
+		"CREATE TABLE sys_lock_key (namespace VARCHAR(128) NOT NULL COLLATE \"und-x-icu\", keyHash VARCHAR(64) NOT NULL COLLATE \"und-x-icu\", "
+		"PRIMARY KEY (namespace, keyHash))");
+	EXPECT_EQ(ibQueryRenderer(SqliteDialect()).RenderDDL(table).ToStdString(),
 		"CREATE TABLE sys_lock_key (namespace VARCHAR(128) NOT NULL, keyHash VARCHAR(64) NOT NULL, "
-		"PRIMARY KEY (namespace, keyHash))";
-	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(table).ToStdString(), expected);
-	EXPECT_EQ(ibQueryRenderer(PgDialect()).RenderDDL(table).ToStdString(), expected);
-	EXPECT_EQ(ibQueryRenderer(SqliteDialect()).RenderDDL(table).ToStdString(), expected);
+		"PRIMARY KEY (namespace, keyHash))");
 }
 
 TEST(QueryDdlRenderer, Postgres_CreateTable)
 {
 	ibQueryRenderer r(PgDialect());
 	EXPECT_EQ(r.RenderDDL(SampleCreateTable()).ToStdString(),
-		"CREATE TABLE Reference17 (Ref UUID PRIMARY KEY, Code_S VARCHAR(50) NOT NULL, "
+		"CREATE TABLE Reference17 (Ref UUID PRIMARY KEY, Code_S VARCHAR(50) NOT NULL COLLATE \"und-x-icu\", "
 		"Price_N NUMERIC(18,2), Active_B BOOLEAN)");
+}
+
+// ⭐ A STRING COLUMN KEEPS UNICODE'S ORDER, the one the strings in memory are put in (m_stringCollateClause): said
+// where the column is declared — last on Firebird, kept through a change of type on PostgreSQL (which would give the
+// new type's default) — and never inside a CAST, which takes no COLLATE on either (a string the query types gets it after).
+TEST(QueryDdlRenderer, AStringColumnKeepsUnicodeOrder)
+{
+	const ibDdlColumn name{ wxT("Name_S"), ibTypeString(20), true, false };
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibCreateTable(wxT("T"), { name })).ToStdString(),
+		"CREATE TABLE T (Name_S VARCHAR(20) NOT NULL COLLATE UNICODE)");
+	EXPECT_EQ(ibQueryRenderer(PgDialect()).RenderDDL(ibAlterColumn(wxT("T"), name)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN Name_S TYPE VARCHAR(20) COLLATE \"und-x-icu\"");
+	// Firebird keeps a column's collation through a change of type, and refuses COLLATE there.
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibAlterColumn(wxT("T"), name)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN Name_S TYPE VARCHAR(20)");
+	EXPECT_EQ(ibMapColumnType(FbDialect(), ibTypeString(20)).ToStdString(), "VARCHAR(20)");
 }
 
 TEST(QueryDdlRenderer, DropTableIfExists)

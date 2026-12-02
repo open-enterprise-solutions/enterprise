@@ -354,7 +354,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		// into L5, source-agnostic, keyed.) Empty resolve → degrades to a top-of-list fetch, never a crash.
 		ibRowMetaValues resolved;
 		if (a != nullptr && a->IsKeyOnlyAnchor())
-			resolved = ResolveAnchorByKey(a->GetRowKey());
+			resolved = ResolveAnchorByKey(anchor);
 		const auto anchorValue = [&](const ibMetaID col) -> ibValue {
 			if (!resolved.empty()) {
 				const auto it = resolved.find(col);
@@ -800,6 +800,20 @@ ibRowMetaValues ibValueModel::ResolveAnchorByKey(const std::vector<ibValue>& row
 	return out;
 }
 
+// …AND A NODE'S KEY IS READ ONCE — the row stays on the node, a miss as an empty one. A reset that keeps the current
+// row leaves the table on a stub, and three askers want that row: its select value (AfterReset keeps the line only if
+// the new set holds it), its ancestors (the breadcrumb the read drills by) and the page it anchors. Each read it by the
+// key, three point reads of one row per grouping switch (Max, 2026-12-02, on the timings: "go ahead").
+ibRowMetaValues ibValueModel::ResolveAnchorByKey(const ibDataViewItem& anchor) const
+{
+	ibComposerNode* node = GetViewData<ibComposerNode>(anchor);
+	if (node == nullptr)
+		return ibRowMetaValues();
+	if (node->m_resolvedValues == nullptr)
+		node->m_resolvedValues = std::make_unique<ibRowMetaValues>(ResolveAnchorByKey(node->GetRowKey()));
+	return *node->m_resolvedValues;
+}
+
 // ibValueModelCursor::GetItemKey — the DB row's identity key = its primary-key REFERENCE (guid). Read the item's
 // node, take the first PK column's value (the row's own-reference cell) and pull its guid. Empty when there is no
 // node / no keyed source / the cell is not a reference (a register's composite-PK row lands here too, but the
@@ -853,7 +867,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 		// has not, `<dim> = <nothing>`, and showed it empty (Max, 2026-12-01: "look in the logs why it glitched").
 		ibRowMetaValues resolved;
 		if (node->IsKeyOnlyAnchor() && !node->GetRowKey().empty()) {
-			resolved = ResolveAnchorByKey(node->GetRowKey());
+			resolved = ResolveAnchorByKey(fromRow);
 			if (resolved.empty())
 				return;
 		}
@@ -917,7 +931,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 	ibValue parentRef;
 	node->GetValue(hCol, parentRef);
 	if (parentRef.IsEmpty() && !node->GetRowKey().empty()) {
-		const ibRowMetaValues vals = ResolveAnchorByKey(node->GetRowKey());
+		const ibRowMetaValues vals = ResolveAnchorByKey(fromRow);
 		const auto it = vals.find(hCol);
 		if (it != vals.end()) parentRef = it->second;
 	}

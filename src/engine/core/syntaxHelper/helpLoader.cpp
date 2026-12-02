@@ -12,6 +12,7 @@
 #include "core/syntaxHelper/helpEntry.h"
 #include "core/fileSystem.h"
 #include "core/zip/zip.h"      // ibZipReader — a locale's help packed in one file
+#include "core/localization/locale.h"   // ibLanguageOf — the locale's language, the corpus's folder
 #include "core/stringUtils.h"
 
 #include <nlohmann/json.hpp>
@@ -120,10 +121,9 @@ std::string ReadFile(const ibString& path, bool* ok) {
 }   // namespace (close anonymous so CanonicaliseLocale gets external linkage)
 
 // Canonicalise platform-locale strings to the corpus's directory naming
-// convention. A locale's canonical name (ibSetLocale) is ISO 639 + ISO 3166
-// in xx or xx_YY form ("en", "en_US", "en-GB", "ru_RU", …); the first
-// two chars are always the language code, which is what we use as
-// directory name.
+// convention: the locale's language, as ICU reads the name (ibLanguageOf)
+// - "ru" for "ru_RU" and "ru-RU", "fil" for "fil_PH", whose first two
+// letters were Finnish's.
 //
 // Open-set: we do NOT whitelist languages here. If the corpus ships
 // content for "fr", drop the files in syntaxHelper/fr/ and it
@@ -132,12 +132,11 @@ std::string ReadFile(const ibString& path, bool* ok) {
 // the corpus stays non-null (empty fallback) so the read path keeps
 // its branch-free invariant.
 //
-// Empty / 1-char input → "en" as a defensive minimum so the loader
-// has *something* to look for (early-boot edge cases where the locale
-// isn't set yet).
+// A name that names no language → "en", the engine's own words untranslated
+// (early-boot edge cases where the locale isn't set yet).
 ibString CanonicaliseLocale(const ibString& raw) {
-	if (raw.length() < 2) return ibT("en");
-	return raw.Left(2).Lower();
+	const ibString language = ibLanguageOf(raw);
+	return language.IsEmpty() ? ibString(ibT("en")) : language;
 }
 
 namespace {

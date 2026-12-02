@@ -7,10 +7,10 @@
 //
 // A date in the engine is a wall-clock reading with no zone (fdatetime.h): what was entered is what is kept.
 // A zone is asked only where a reading has to be told in another one - "now" in a session's zone, a time
-// exchanged as universal time. The rules (offsets, summer time, their history) are the IANA database's: on
-// Windows the C++20 std::chrono::tzdb (from Windows' own ICU), on Linux and macOS Howard Hinnant's date
-// library reading the system's zoneinfo (the tzdata package), and past a file's last transition its own rule.
-// No rules are shipped.
+// exchanged as universal time. The rules (offsets, summer time, their history, and the rule a zone keeps past
+// its last listed change) are the IANA database as ICU's data carries it, inside core.dll (timeZone.cpp): the
+// same on every system, which gives nothing but the zone it runs in. They move with the ICU release the core
+// is built from.
 //
 ////////////////////////////////////////////////////////////////////////////
 
@@ -26,7 +26,7 @@ public:
 
 	// The zone of that name - false, the zone left as it was, for a name the rules have not. A zone renamed in
 	// the database is found by its old name and its new one alike (Europe/Kiev, Europe/Kyiv): Windows names
-	// some zones by the old one, a stock Linux knows only the new.
+	// some zones by the old one, a stock Linux by the new.
 	bool FromName(const ibString& name);
 
 	// The zone this machine runs in - on Linux and macOS a TZ that names a zone first; else the system's zone

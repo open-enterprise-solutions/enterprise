@@ -260,7 +260,7 @@ protected:
 	wxString GetString(const ibGrid& grid, int row, int col);
 
 	// This is overridden in ibGridCellDateTimeRenderer which uses a separate
-	// input format and forbids fallback to ParseDate().
+	// input format and forbids fallback to free-form reading.
 	virtual void
 		GetDateParseParams(ibGridPrivate::DateParseParams& params) const;
 

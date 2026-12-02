@@ -295,8 +295,11 @@ void ibThemeRenderer::DrawItemText(wxWindow* WXUNUSED(win), wxDC& dc, const wxSt
     else if ( flags & wxCONTROL_DISABLED )
         textColour = m_scheme->Get(ibColourScheme::CONTROL_TEXT_DISABLED);
 
-    // the default flags would consume the ampersands in the text and expand its tabs
-    const wxString paintText = wxControl::Ellipsize(text, dc, ellipsizeMode, rect.GetWidth(), wxELLIPSIZE_FLAGS_NONE);
+    // A text that fits is drawn as it is: Ellipsize walks the string for its lines and measures every character before
+    // it asks whether it fits - 2.56 % of a scroll for the selected and the disabled cells, whose text fits as a rule
+    // (Max's profile, 2026-12-02). The default flags would consume the ampersands in the text and expand its tabs.
+    const wxString paintText = dc.GetTextExtent(text).x <= rect.GetWidth() ? text
+        : wxControl::Ellipsize(text, dc, ellipsizeMode, rect.GetWidth(), wxELLIPSIZE_FLAGS_NONE);
 
     wxDCTextColourChanger setTextFg(dc);
     if ( textColour.IsOk() )

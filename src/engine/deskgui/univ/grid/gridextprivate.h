@@ -1379,7 +1379,7 @@ namespace ibGridPrivate
 		// The usual format, e.g. "%x" or "%Y-%m-%d".
 		wxString format;
 
-		// Whether fall back to ParseDate() is allowed.
+		// Whether fall back to the core's free-form reading (ibDateTime::FromString) is allowed.
 		bool fallbackParseDate;
 
 	private:
@@ -1393,8 +1393,8 @@ namespace ibGridPrivate
 	// Helper function trying to get a date from the given cell: if possible, get
 	// the date value from the table directly, otherwise get the string value for
 	// this cell and try to parse it using the specified date format and, if this
-	// doesn't work and fallbackParseDate is true, try using ParseDate() as a
-	// fallback. If this still fails, returns false.
+	// doesn't work and fallbackParseDate is true, try the core's free-form reading
+	// (ibDateTime::FromString) as a fallback. If this still fails, returns false.
 	bool
 		TryGetValueAsDate(wxDateTime& result,
 			const DateParseParams& params,

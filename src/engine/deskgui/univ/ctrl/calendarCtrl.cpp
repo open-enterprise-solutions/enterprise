@@ -40,6 +40,10 @@
 #include "deskgui/univ/ctrl/spinCtrl.h"
 #include "deskgui/univ/ctrl/staticText.h"
 
+#include "core/fdatetime.h"                   // ibDateTime::MonthName and its kin - the calendar's names, CLDR's
+#include "core/localization/dictionary.h"     // ibDictionary::GetProcessLanguage - the language the client speaks
+#include "core/localization/firstWeekDay.h"   // ibFirstWeekDay - the day its week starts on
+
 #define DEBUG_PAINT 0
 
 // ----------------------------------------------------------------------------
@@ -137,10 +141,11 @@ void ibCalendarCtrl::Init()
     m_heightRow =
     m_calendarWeekWidth = 0;
 
+    // SEAM vs wx: the names are the core's, in the language the client speaks - wx's are its locale's, "C" here.
     wxDateTime::WeekDay wd;
     for ( wd = wxDateTime::Sun; wd < wxDateTime::Inv_WeekDay; wxNextWDay(wd) )
     {
-        m_weekdays[wd] = wxDateTime::GetWeekDayName(wd, wxDateTime::NameForm().Abbr().Standalone());
+        m_weekdays[wd] = ibDateTime::WeekDayShortName(wd == wxDateTime::Sun ? 7u : static_cast<unsigned>(wd)).ToWxString();
     }
 
     for ( auto*& attr : m_attrs )
@@ -193,7 +198,8 @@ bool ibCalendarCtrl::Create(wxWindow *parent,
                                         wxDefaultPosition, wxDefaultSize,
                                         wxALIGN_CENTRE);
         CreateMonthChoice();
-        m_staticMonth = new ibStaticText(GetParent(), wxID_ANY, m_date.Format(wxT("%B")),
+        m_staticMonth = new ibStaticText(GetParent(), wxID_ANY,
+                                         ibDateTime::MonthName(static_cast<unsigned>(m_date.GetMonth()) + 1).ToWxString(),
                                          wxDefaultPosition, wxDefaultSize,
                                          wxALIGN_CENTRE);
     }
@@ -259,7 +265,7 @@ void ibCalendarCtrl::CreateMonthChoice()
     wxDateTime::Month m;
     for ( m = wxDateTime::Jan; m < wxDateTime::Inv_Month; wxNextMonth(m) )
     {
-        m_choiceMonth->Append(wxDateTime::GetMonthName(m, wxDateTime::NameForm().Full().Standalone()));
+        m_choiceMonth->Append(ibDateTime::MonthName(static_cast<unsigned>(m) + 1).ToWxString());
     }
 
     m_choiceMonth->SetSelection(GetDate().GetMonth());
@@ -640,11 +646,9 @@ bool ibCalendarCtrl::WeekStartsOnMonday() const
     }
     else
     {
-        // Neither flag was explicitly given, let's make a best guess
-        // based on locale and/or OS settings.
-        wxDateTime::WeekDay firstDay;
-        wxDateTime::GetFirstWeekDay(&firstDay);
-        return firstDay == wxDateTime::Mon;
+        // Neither flag was explicitly given: the week of the language the client speaks (SEAM vs wx: CLDR's, by the
+        // core, not the locale's or the OS's).
+        return ibFirstWeekDay(ibDictionary::GetProcessLanguage()) == 1;
     }
 }
 
@@ -881,7 +885,8 @@ void ibCalendarCtrl::OnPaint(wxPaintEvent& WXUNUSED(event))
 
         // Get extent of month-name + year
         wxCoord monthw, monthh;
-        wxString headertext = m_date.Format(wxT("%B %Y"));
+        wxString headertext = ibDateTime::MonthName(static_cast<unsigned>(m_date.GetMonth()) + 1).ToWxString()
+            + m_date.Format(wxT(" %Y"));
         dc.GetTextExtent(headertext, &monthw, &monthh);
 
         // draw month-name centered above weekdays

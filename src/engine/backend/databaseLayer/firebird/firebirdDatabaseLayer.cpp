@@ -107,6 +107,12 @@ const ibDialectDictionary& ibDatabaseLayerFirebird::Dialect()
 		d.m_typeBlob          = ibT("BLOB");
 		d.m_typeText          = ibT("BLOB SUB_TYPE TEXT");   // the base's own charset: read and written as a string, not as bytes
 		d.m_typeGuid          = ibT("VARCHAR(36)");   // VARCHAR (not CHAR): carries vary_length, so a guid reads back exact — no charset-padded CHAR tail
+		// UTF8's UNICODE collation — ICU's root, from the ICU the kit carries (_fb: icuuc / icuin, intl/fbintl). Its `=` is
+		// ICU's too: two spellings of one letter (é as one character and as two) are one value to the base. Said where a
+		// column is created, not when its type changes: Firebird refuses COLLATE in ALTER COLUMN TYPE and keeps the
+		// column's collation through it (RDB$COLLATION_ID stays 2, measured 2026-12-02), so the alter template stays the
+		// default, with no {collate}.
+		d.m_stringCollateClause = ibT(" COLLATE UNICODE");
 		// NUMERIC holds a wider range than DECIMAL (INT128-backed) — matches ibNumber.
 		d.m_typeNumberPattern = ibT("NUMERIC(%d,%d)");
 		d.m_rowLockSuffix     = ibT(" WITH LOCK");     // FB pessimistic row lock (not FOR UPDATE)
@@ -123,10 +129,10 @@ const ibDialectDictionary& ibDatabaseLayerFirebird::Dialect()
 		d.m_rowIdColumn    = ibT("RDB$DB_KEY");         // physical row id for the pre-UNIQUE dedup (keep one row per key)
 		d.m_maxIndexSegments = 16;                     // "too many keys defined for index" past this — and a failed DDL rolls the apply back
 		// …and the BYTE ceiling beside it: Firebird bounds an index key at roughly page_size/4, and the
-		// base is created at m_pageSize = 16384, so ~4096. Kept a little under it — a hashed key costs
+		// base is created at m_pageSize = 32768, so ~8192. Kept a little under it — a hashed key costs
 		// one column, an overflowed CREATE INDEX costs the whole apply. A base ATTACHED with another page
 		// answers from its own (ibDatabaseLayerFirebird::GetMaxIndexKeyBytes, read at Open).
-		d.m_maxIndexKeyBytes = 4000;
+		d.m_maxIndexKeyBytes = 8096;
 
 		// --- period truncation: no date_trunc here, so every unit is arithmetic ---
 		// Truncate-to-midnight, the base every coarser unit builds on.
@@ -651,17 +657,19 @@ bool ibDatabaseLayerFirebird::Open()
 			dpbBuffer.push_back((char)((sweepInterval >> 24) & 0xFF));
 		}
 
-		// num_buffers — per-attachment page-cache size in pages: 256, 4 MB at
-		// 16K pages, Firebird's own default where no attachment shares a
-		// cache (SuperClassic, firebird.conf). 2048 was 32 MB per attachment,
-		// committed whole at the attach and hardly touched: 1108 of the
-		// 1367 MB a server of 60 people held (2026-10-31). Set via DPB so the
+		// num_buffers — per-attachment page-cache size in pages, kept at 4 MB
+		// whatever the page: 256 pages of 16 KB were Firebird's own default
+		// where no attachment shares a cache (SuperClassic, firebird.conf);
+		// at 32 KB pages the same 256 would have doubled every attachment.
+		// 2048 was 32 MB per attachment, committed whole at the attach and
+		// hardly touched: 1108 of the 1367 MB a server of 60 people held
+		// (2026-10-31). Set via DPB so the
 		// driver owns the policy and firebird.conf becomes a fallback for
 		// engine-level settings only (ServerMode, which has no DPB
 		// equivalent). Encoded as 4-byte little-endian integer per the
 		// dpb_num_buffers convention.
 		{
-			const uint32_t numBuffers = 256;
+			const uint32_t numBuffers = (4u << 20) / (uint32_t)m_pageSize;
 			dpbBuffer.push_back(isc_dpb_num_buffers);
 			dpbBuffer.push_back(4);
 			dpbBuffer.push_back((char)(numBuffers       & 0xFF));
@@ -828,7 +836,7 @@ bool ibDatabaseLayerFirebird::Open()
 
 	// THE BASE'S OWN PAGE, not the one this driver creates bases with: a base made before the page size was
 	// written right (the little-endian DPB above) is 4 KB for life, and its index keys end near 1 KB, not 4.
-	// The ceiling is a quarter of the page, kept as far under it as the dialect's is (16 KB -> 4000).
+	// The ceiling is a quarter of the page, kept as far under it as the dialect's is (32 KB -> 8096, 16 KB -> 4000).
 	m_maxIndexKeyBytes = 0;
 	ibPreparedStatement* pageStatement = nullptr;
 	ibDatabaseResultSet* pageResult = nullptr;

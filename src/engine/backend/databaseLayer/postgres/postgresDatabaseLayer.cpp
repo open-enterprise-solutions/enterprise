@@ -37,6 +37,11 @@ const ibDialectDictionary& ibDatabaseLayerPostgres::Dialect()
 		d.m_typeBlob          = ibT("BYTEA");
 		d.m_typeBinaryPattern = ibT("BYTEA");     // PG has no fixed-width binary; BYTEA holds the _RRRef blob
 		d.m_typeGuid          = ibT("UUID");
+		// ICU's root, DETERMINISTIC: two strings ICU calls equal are told apart by their bytes — as ibString::Cmp tells
+		// them apart by the characters' numbers — so `=` stays exact and the order is the one in memory.
+		d.m_stringCollateClause = ibT(" COLLATE \"und-x-icu\"");
+		// …and said again when a column's type changes: ALTER COLUMN TYPE gives a column the new type's default collation.
+		d.m_alterColumnTemplate = ibT("ALTER TABLE {table} ALTER COLUMN {column} TYPE {type}{collate}");
 		d.m_typeNumberPattern = ibT("NUMERIC(%d,%d)");
 		d.m_binaryLiteralTemplate = ibT("'\\x{hex}'::bytea");   // X'…' is a BIT string here, not a bytea
 		d.m_analyzePrefix     = ibT("ANALYZE");   // ANALYZE <t> — refresh planner stats (temps aren't autovacuumed)

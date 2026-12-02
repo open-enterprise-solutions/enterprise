@@ -278,7 +278,7 @@ struct DocumentJournalFix : ::testing::Test {
 		return rows;
 	}
 	static bool Same(const ibValue& a, const ibValue& b) {
-		return !a.IsEmpty() && !b.IsEmpty() && a.CompareValueLS(b) == 0 && b.CompareValueLS(a) == 0;
+		return !a.IsEmpty() && !b.IsEmpty() && a == b && b == a;
 	}
 };
 

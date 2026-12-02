@@ -166,15 +166,17 @@ public:
 			: (month >= 1 && month <= 12) ? 31u : 0u;
 	}
 
-	// The calendar's names, in the language of the thread (core/localization/dictionary.h) - not the machine's:
-	// a base speaks its own - or in the language of `dictionary` when one is named (Format's `L=ru`). Empty
-	// outside the range. A month 1..12; a weekday 1..7, Monday first.
+	// The calendar's names, as CLDR has them (core/localization/calendarName.h), in the language of the thread
+	// (core/localization/dictionary.h) - not the machine's: a base speaks its own - or in the language of
+	// `dictionary` when one is named (Format's `L=ru`); English when neither speaks one. Empty outside the range.
+	// A month 1..12; a weekday 1..7, Monday first; a half of the day 1 before noon, 2 after.
 	CORE_API static ibString MonthName(unsigned month, const ibDictionary* dictionary = nullptr);
 	// …as it stands after a day, "13 October": a language with cases says it in the genitive.
 	CORE_API static ibString MonthGenitiveName(unsigned month, const ibDictionary* dictionary = nullptr);
 	CORE_API static ibString MonthShortName(unsigned month, const ibDictionary* dictionary = nullptr);
 	CORE_API static ibString WeekDayName(unsigned weekDay, const ibDictionary* dictionary = nullptr);
 	CORE_API static ibString WeekDayShortName(unsigned weekDay, const ibDictionary* dictionary = nullptr);
+	CORE_API static ibString AmPmName(unsigned half, const ibDictionary* dictionary = nullptr);
 
 	// The parts. Defined for any count: a reading before year 1 or past 9999 gets the year the calendar
 	// gives it (0, -1, 10000), so a caller printing it sees where it is.
@@ -261,9 +263,10 @@ public:
 
 	// `dd.mm.yyyy hh:mm:ss` - the text a date value gives.
 	CORE_API ibString ToString() const;
-	// …and the text a FORMAT asks for, as wxDateTime::Format writes it: strftime's specifiers (`%Y-%m-%d %H:%M:%S`),
-	// and `%l` for the milliseconds. A stamp the program writes for itself (a file's name, a journal's line) - the
-	// text a person's date is shown in is the value's (ToString) or the script's Format.
+	// …and the text a FORMAT asks for, in strftime's letters (`%Y-%m-%d %H:%M:%S`): the digits `%Y %y %m %d %j %H %I %M
+	// %S`, `%l` the milliseconds, the names `%B %b %A %a %p` in the thread's language (MonthName and its kin), `%%`. A
+	// stamp the program writes for itself (a file's name, a journal's line) - the text a person's date is shown in is
+	// the value's (ToString) or the script's Format.
 	CORE_API ibString Format(const ibString& format) const;
 
 private:

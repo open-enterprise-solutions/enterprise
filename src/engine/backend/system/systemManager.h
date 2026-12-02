@@ -166,6 +166,11 @@ public:
 	static ibString XMLString(const ibValue& value);
 	static ibValue  XMLValue(const ibString& text);
 
+	// The number in words, as its language spells it (core/localization/numberInWords.h): the format's L names the
+	// language, the user's when it names none; the subject - `one=рубль; few=рубля; many=рублей; gender=m;
+	// fractionOne=копейка; …` - the noun counted, its form for each plural category.
+	static ibString NumberInWords(const ibValue& number, const ibString& format, const ibString& subject);
+
 	// (⛔ NO MESSAGE CAPTURE HERE. Getting the lines a run printed is not a new mechanism: the
 	//  debug channel already carries messages from a running application to whoever is attached —
 	//  `CommandId_MessageFromServer`, sent by ibDebuggerServer::SendErrorToClient. It looked like

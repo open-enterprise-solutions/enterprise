@@ -104,7 +104,10 @@ ibPGFontProperty::ibPGFontProperty(const wxString& label, const wxString& name,
 	{
 		wxArrayString faceNames = wxFontEnumerator::GetFacenames();
 
-		faceNames.Sort();
+		// in the core's order of text (ibString::Cmp, Unicode's), not by the characters' numbers
+		faceNames.Sort([](const wxString& first, const wxString& second) {
+			return ibString(first).Cmp(ibString(second));
+		});
 
 		ibPGGlobalVars->m_fontFamilyChoices = new ibPGChoices(faceNames);
 	}

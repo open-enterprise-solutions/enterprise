@@ -17,6 +17,9 @@ class BACKEND_API ibValuePicture : public ibValue {
 		return m_pictureDesc.IsEmptyPicture();
 	}
 
+	// That it is a picture (Max, 2026-12-02) — it holds a picture and knows nothing of where it came from.
+	virtual ibString GetString() const override { return ibT("Picture"); }
+
 	const ibPictureDescription& GetPictureDesc() const { return m_pictureDesc; }
 
 protected:

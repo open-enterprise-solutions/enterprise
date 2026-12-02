@@ -578,9 +578,11 @@ static bool ibPG_SortFunc_ByFunction(ibPGProperty* p1, ibPGProperty* p2)
     return sortFunction(pg, p1, p2) < 0;
 }
 
+// SEAM vs wx: by the core's order of text (ibString::Cmp - Unicode's: a capital beside its small letter, every alphabet
+// in its own order), not by the characters' numbers with the case folded.
 static bool ibPG_SortFunc_ByLabel(ibPGProperty* p1, ibPGProperty* p2)
 {
-    return p1->GetLabel().CmpNoCase( p2->GetLabel() ) < 0;
+    return ibString(p1->GetLabel()) < ibString(p2->GetLabel());
 }
 
 void ibPropertyGridPageState::DoSortChildren(ibPGProperty* p, ibPGPropertyValuesFlags flags)

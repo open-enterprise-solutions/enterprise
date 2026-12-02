@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 #include "core/formatString.h"
+#include "core/exception.h"   // ibCoreException - a language ICU has no data for
 #include "core/description/typeDescription.h"   // ibTypeDescription — what FromTypeDesc is asked
 #include "backend/compiler/value.h"
 
@@ -137,6 +138,21 @@ TEST(FormatString, AGroupSeparatorGroupsByThreeUnlessToldOtherwise)
 	EXPECT_EQ(wxT("12,5"), ibFormatString::Parse(wxT("NDS=,")).Apply(Number(wxT("12.5"))));
 }
 
+// L names the language whose separators a number is written with, CLDR's (core/localization/numberSeparator.h); NDS and
+// NGS written win over them, and with no L the number's own stand - a point and a no-break space.
+TEST(FormatString, LGivesANumberTheLanguagesSeparators)
+{
+	const ibValue number = Number(wxT("1234567.5"));
+	EXPECT_EQ(NoBreak(wxT("1 234 567,5")), ibFormatString::Parse(wxT("L=ru")).Apply(number));
+	EXPECT_EQ(wxT("1,234,567.5"), ibFormatString::Parse(wxT("L=en")).Apply(number));
+	EXPECT_EQ(wxT("1.234.567,5"), ibFormatString::Parse(wxT("L=de")).Apply(number));
+	EXPECT_EQ(NoBreak(wxT("1 234 567.5")), ibFormatString::Parse(wxT("L=ru; NDS=.")).Apply(number));
+	EXPECT_EQ(wxT("1_234_567,5"), ibFormatString::Parse(wxT("L=ru; NGS=_")).Apply(number));
+	EXPECT_EQ(wxT("1234567,5"), ibFormatString::Parse(wxT("L=ru; NG=0")).Apply(number));
+	EXPECT_EQ(NoBreak(wxT("1 234 567.5")), ibFormatString::Parse(wxT("NFD=1")).Apply(number)) << "no L, the number's own";
+	EXPECT_THROW(ibFormatString::Parse(wxT("L=qx")).Apply(number), ibCoreException) << "a language ICU has no data for";
+}
+
 // `MM` is the month and `mm` the minutes.
 TEST(FormatString, ADatePatternAndAnEmptyDate)
 {
@@ -185,17 +201,50 @@ TEST(FormatString, ACodeIsItsLatinName)
 	EXPECT_EQ(wxT("\u0434\u0434.10.2026"), ibFormatString::Parse(wxT("DF=\u0434\u0434.MM.yyyy")).Apply(date));
 }
 
-// DLF presets; DF wins over DLF; L is kept and written back. The names said in the language L names are
-// test_dictionary's (FormatSaysTheNamesInTheLanguageLNames): they need a catalog, which the test writes there.
+// DLF presets, as the language L names writes them - CLDR's (core/localization/datePattern.h): the date in digits,
+// the long one, the time on the language's clock, a date and a time a space apart. DF wins over DLF; L is kept and
+// written back. What the thread speaks when L names nothing is test_dictionary's (TheThreadsLanguageWhenLNamesNone).
 TEST(FormatString, LocalFormatAndLanguage)
 {
 	const ibValue date(2026, 10, 13, 15, 30, 45);
-	EXPECT_EQ(wxT("13.10.2026"), ibFormatString::Parse(wxT("DLF=D")).Apply(date));
-	EXPECT_EQ(wxT("15:30:45"), ibFormatString::Parse(wxT("DLF=T")).Apply(date));
-	EXPECT_EQ(wxT("13.10.2026 15:30:45"), ibFormatString::Parse(wxT("DLF=DT")).Apply(date));
-	EXPECT_EQ(wxT("13 October 2026"), ibFormatString::Parse(wxT("DLF=DD")).Apply(date));
+	EXPECT_EQ(wxT("13.10.2026"), ibFormatString::Parse(wxT("L=ru; DLF=D")).Apply(date));
+	EXPECT_EQ(wxT("15:30:45"), ibFormatString::Parse(wxT("L=ru; DLF=T")).Apply(date));
+	EXPECT_EQ(wxT("13.10.2026 15:30:45"), ibFormatString::Parse(wxT("L=ru; DLF=DT")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xBE\xD0\xBA\xD1\x82\xD1\x8F\xD0\xB1\xD1\x80\xD1\x8F 2026 \xD0\xB3."),   // 13 октября 2026 г.
+		ibFormatString::Parse(wxT("L=ru; DLF=DD")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xB6\xD0\xBE\xD0\xB2\xD1\x82\xD0\xBD\xD1\x8F 2026 \xD1\x80."),           // 13 жовтня 2026 р.
+		ibFormatString::Parse(wxT("L=uk; DLF=DD")).Apply(date));
+	EXPECT_EQ(wxT("10/13/2026"), ibFormatString::Parse(wxT("L=en; DLF=D")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("3:30:45\xE2\x80\xAFPM"), ibFormatString::Parse(wxT("L=en; DLF=T")).Apply(date))
+		<< "a 12-hour clock, CLDR's narrow no-break space before the half of the day";
+	EXPECT_EQ(wxT("October 13, 2026"), ibFormatString::Parse(wxT("L=en; DLF=DD")).Apply(date));
 	EXPECT_EQ(wxT("2026"), ibFormatString::Parse(wxT("DLF=DD; DF=yyyy")).Apply(date));
 	EXPECT_EQ(wxT("DLF=DD; L=uk"), ibFormatString::Parse(wxT("L=uk; DLF=DD")).Render());
+	// qx: a code no language has, and no catalog test_dictionary writes - a set made here is the process's for good
+	EXPECT_THROW(ibFormatString::Parse(wxT("L=qx; DLF=D")).Apply(date), ibCoreException) << "a language ICU has no data for";
+}
+
+// The calendar's names in the language L names, CLDR's (core/localization/calendarName.h): a month after a day in the
+// genitive, on its own in the nominative; the half of the day `tt` the language's too, on DLF's 12-hour clock as well.
+TEST(FormatString, TheNamesAreTheLanguageLNames)
+{
+	const ibValue date(2026, 10, 13, 15, 30, 45);   // a Tuesday
+	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xBE\xD0\xBA\xD1\x82\xD1\x8F\xD0\xB1\xD1\x80\xD1\x8F 2026"),             // 13 октября 2026
+		ibFormatString::Parse(wxT("L=ru; DF=d MMMM yyyy")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("\xD0\xBE\xD0\xBA\xD1\x82\xD1\x8F\xD0\xB1\xD1\x80\xD1\x8C"),                        // октябрь
+		ibFormatString::Parse(wxT("L=ru; DF=MMMM")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("\xD0\xB2\xD1\x82 13 \xD0\xBE\xD0\xBA\xD1\x82."),                                  // вт 13 окт.
+		ibFormatString::Parse(wxT("L=ru; DF=ddd d MMM")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("\xD0\xB2\xD1\x82\xD0\xBE\xD1\x80\xD0\xBD\xD0\xB8\xD0\xBA"),                        // вторник
+		ibFormatString::Parse(wxT("L=ru; DF=dddd")).Apply(date));
+	EXPECT_EQ(wxT("Tuesday, 13 October"), ibFormatString::Parse(wxT("L=en; DF=dddd, d MMMM")).Apply(date));
+	EXPECT_EQ(wxT("3:30 PM"), ibFormatString::Parse(wxT("L=en; DF=h:mm tt")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("\xEC\x98\xA4\xED\x9B\x84 3:30"),                                                    // 오후 3:30
+		ibFormatString::Parse(wxT("L=ko; DF=tt h:mm")).Apply(date));
+	EXPECT_EQ(ibString::FromUTF8("\xEC\x98\xA4\xED\x9B\x84 3:30:45"),                                                 // 오후 3:30:45
+		ibFormatString::Parse(wxT("L=ko; DLF=T")).Apply(date));
+	EXPECT_THROW(ibFormatString::Parse(wxT("L=qx; DF=MMMM")).Apply(date), ibCoreException) << "a language ICU has no data for";
+	EXPECT_EQ(wxT("13.10"), ibFormatString::Parse(wxT("L=qx; DF=dd.MM")).Apply(date)) << "no name asked, no language read";
 }
 
 // NLZ pads the whole part to ND - NFD digits — in digit groups, as every number is presented, unless NG=0 says none.
