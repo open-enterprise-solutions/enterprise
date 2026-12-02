@@ -344,7 +344,7 @@ private:
 	void Ask();
 	// A call refused, said to the person — and a client whose session is gone, closed.
 	void Refused(ibProtocol::ibRefusal refusal, const wxString& error);
-	// …and once a call has settled: the client gone when the server's Exit was done, the calls posted made.
+	// …and once a call has settled: the calls posted made.
 	void CallSettled();
 	// The first call posted, made — unless a call is under way: that one makes it when it has settled.
 	void CallPosted();
@@ -358,6 +358,8 @@ private:
 	void UpdateFrameManager();
 
 	void OnCloseWindow(wxCloseEvent& event);
+	// The client gone once its exit is granted and nothing is under way — from the main loop's idle, never another loop's.
+	void OnIdle(wxIdleEvent& event);
 	void OnExit(wxCommandEvent& event);
 	// Window → Close All — every tab, the server's CloseAll.
 	void OnCloseAll(wxCommandEvent& event);
@@ -408,7 +410,9 @@ private:
 	long long                             m_choice = 0;              // the last number a choice was asked under
 	bool                                  m_drawing = false;         // a tab event the drawing raises is not the person's
 	bool                                  m_closingWindow = false;   // see IsClosingWindow()
-	bool                                  m_exitGranted = false;     // the server's Exit done: every tab closed, the client goes
+	// The client goes once nothing is under way (OnIdle): the server's Exit done (every tab closed), a close nobody can
+	// refuse met a window asking (OnCloseWindow), or the session is gone (Refused).
+	bool                                  m_exitGranted = false;
 	bool                                  m_callUpdateFrameManager = false;
 	bool                                  m_callRaiseFrame = false;
 };

@@ -17,7 +17,7 @@
 #include <wx/filename.h>
 #include <wx/stdpaths.h>
 #include <wx/wupdlock.h>   // wxWindowUpdateLocker — a tab and its view come up as one (Draw)
-#include <wx/evtloop.h>   // wxGUIEventLoop — a server's question waits for the calculator or the calendar
+#include <wx/evtloop.h>   // wxGUIEventLoop — a server's question waits for the calculator or the calendar; the main loop the client goes from (OnIdle)
 
 #include "output/outputWindow.h"
 #include "objinspect/objinspect.h"
@@ -351,6 +351,7 @@ ibFrontendMainFrame::ibFrontendMainFrame(std::unique_ptr<ibCommunicator> communi
 	SetDocumentManager(new ibFrontendDocManager);
 
 	Bind(wxEVT_CLOSE_WINDOW, &ibFrontendMainFrame::OnCloseWindow, this);
+	Bind(wxEVT_IDLE, &ibFrontendMainFrame::OnIdle, this);
 	Bind(wxEVT_MENU, &ibFrontendMainFrame::OnExit, this, wxID_EXIT);
 	Bind(wxEVT_MENU, &ibFrontendMainFrame::OnCloseAll, this, kWindowCloseAllId);
 	Bind(wxEVT_MENU, &ibFrontendMainFrame::OnMenu, this, kFirstMenuId, kLastMenuId);
@@ -793,9 +794,10 @@ bool ibFrontendMainFrame::Show(bool show)
 			ibString usersError;
 			m_communicator->Users(users, usersRefusal, usersError);
 		}
+		// …asked no more once the client is going: a close nobody can refuse ended the window up (OnCloseWindow).
 		ibDialogAuthentication dlg(users);
 		dlg.SetLogin(m_user);
-		if (dlg.ShowModal() == wxID_CANCEL) {
+		if (m_exitGranted || dlg.ShowModal() == wxID_CANCEL) {
 			cancelled = true;
 			break;
 		}
@@ -942,13 +944,8 @@ bool ibFrontendMainFrame::Call(ibProtocol::ibMethod method, const ibProtocolNode
 
 void ibFrontendMainFrame::CallSettled()
 {
-	// Exit done — the client goes, once nothing is under way; a close of the window that asked for it goes on by itself.
-	if (m_exitGranted && m_calling == 0 && !m_closingWindow)
-		CallAfter([this]() {
-			if (!m_closingWindow)
-				Close(true);
-		});
-
+	// Exit done, the client goes from the main loop's idle (OnIdle), not from here: posted from here, the close was made in
+	// whatever loop came round first — a modal's, over a call still on the stack (#715).
 	if (m_calling == m_asking.size() && !m_posted.empty())
 		CallAfter(&ibFrontendMainFrame::CallPosted);
 }
@@ -1448,10 +1445,10 @@ void ibFrontendMainFrame::Settle(const ibProtocolNode& answer)
 void ibFrontendMainFrame::Ask()
 {
 	// THE SERVER'S CODE WAITS WHERE IT ASKED. Each question is put to the person and answered back; the work goes on
-	// from there and may ask again — until nothing is pending.
+	// from there and may ask again — until nothing is pending, or the client is going (m_exitGranted): nobody is asked.
 	for (;;) {
 		const ibProtocolNode request = GetRequest();
-		if (!request.IsNode())
+		if (!request.IsNode() || m_exitGranted)
 			return;
 
 		// THE WINDOW UP ALREADY — a call made while it is up (a choice form's, over it) settles to its question: the window
@@ -1533,7 +1530,7 @@ bool ibFrontendMainFrame::ChooseValue(ibControlFrame* owner, const ibTypeDescrip
 	// question comes back, with the value when it was chosen at once.
 	for (;;) {
 		const ibProtocolNode asked = GetRequest();
-		if (!asked.IsNode())
+		if (!asked.IsNode() || m_exitGranted)
 			return true;
 		if (IsSettingsRequest(asked)) {
 			TakeChosen(asked);
@@ -1910,14 +1907,16 @@ void ibFrontendMainFrame::Refused(ibProtocol::ibRefusal refusal, const wxString&
 {
 	const wxString said = !error.IsEmpty() ? error : wxString(_("The server refused it."));
 
-	// THE SESSION IS GONE — the server's, or the connection to it: the window has nothing left to show. It goes FIRST and
-	// says why after, ONCE. Said before it went, the message box ran a message loop in which every call due (a window's
-	// own refresh, a timer's) met the same refusal and put up a box of its own, one after another; the window going, a
-	// refusal it meets is said by nobody.
+	// THE SESSION IS GONE — the server's, or the connection to it: the window has nothing left to show. It is hidden FIRST
+	// and says why after, ONCE. Said before, the message box ran a message loop in which every call due (a window's own
+	// refresh, a timer's) met the same refusal and put up a box of its own, one after another; the client going, a refusal
+	// it meets is said by nobody. Closed before the box, the window was deleted in the box's loop, and the call that met
+	// the refusal went on in freed memory (#715): it goes once that call has settled (OnIdle).
 	if (refusal == ibProtocol::ibRefusal::NoSession) {
-		if (m_closingWindow)
+		if (m_closingWindow || m_exitGranted)
 			return;
-		Close(true);
+		m_exitGranted = true;
+		Hide();
 		ibMessageBox(said, GetTitle(), wxOK | wxICON_ERROR);
 		return;
 	}
@@ -2213,6 +2212,23 @@ void ibFrontendMainFrame::OnCloseWindow(wxCloseEvent& event)
 		return;
 	}
 
+	// ⭐ NOR IS A FORCED ONE DESTROYED UNDER A WINDOW ASKING (#715). Nobody is asked — a signal (ibWxApp::OnStopSignal), the
+	// system's end of session — but destroyed there, the frame was deleted in that window's loop (wx deletes in the idle of
+	// any loop) with the call that asked still on the stack: the start's question (Show → Ask → ShowRequest) aborted the
+	// process. The window asking is closed unanswered — the innermost, whose loop is running — and the client goes as from
+	// the server's Exit: once nothing is under way (OnIdle), or the start has given up (Show).
+	if (force && (!m_asking.empty() || ibIsModalShown())) {
+		m_exitGranted = true;
+		for (wxWindowList::compatibility_iterator node = wxTopLevelWindows.GetLast(); node; node = node->GetPrevious()) {
+			wxDialog* const dialog = wxDynamicCast(node->GetData(), wxDialog);
+			if (dialog != nullptr && dialog->IsModal()) {
+				dialog->EndModal(wxID_CANCEL);
+				break;
+			}
+		}
+		return;
+	}
+
 	// Marked WHO is asking, for the whole of AllowClose — a mode's own questions before the base's too (the studio's
 	// Save?): a refusal said while the window is closing does not close it a second time.
 	if (!force) {
@@ -2228,6 +2244,20 @@ void ibFrontendMainFrame::OnCloseWindow(wxCloseEvent& event)
 	// Deliberately NOT event.Skip(): the base would run a second closing policy over the tabs (CloseAll) — the tabs
 	// are the server's, and AllowClose asked it.
 	Destroy();
+}
+
+void ibFrontendMainFrame::OnIdle(wxIdleEvent& event)
+{
+	event.Skip();
+
+	// THE CLIENT GOES FROM THE MAIN LOOP — its exit granted (m_exitGranted), no call under way, no window asking. In
+	// another loop's idle — a modal's, over a call of the frame — the frame closed there was deleted under that call
+	// (#715); the main loop's runs over none.
+	const wxEventLoopBase* const loop = wxEventLoopBase::GetActive();
+	if (!m_exitGranted || m_closingWindow || m_calling != 0 || !m_asking.empty() || ibIsModalShown()
+		|| loop == nullptr || !loop->IsMain())
+		return;
+	Close(true);
 }
 
 void ibFrontendMainFrame::OnExit(wxCommandEvent& WXUNUSED(event))

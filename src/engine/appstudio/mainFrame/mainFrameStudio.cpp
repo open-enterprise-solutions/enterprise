@@ -177,7 +177,7 @@ void ibFrontendMainFrameStudio::EditModule(const wxString& fileName, const ibGui
 bool ibFrontendMainFrameStudio::AllowClose()
 {
 	// ⭐ THE APPLICATION IS ASKED ABOUT BEFORE THE TABS, where the desktop asked after them: the base's Exit is the
-	// server's, and once it says Exit the window goes (CallSettled) — a Cancel said after it could not keep it. Not asked,
+	// server's, and once it says Exit the window goes (OnIdle) — a Cancel said after it could not keep it. Not asked,
 	// an edit nobody saved went with the window (2026-10-28). A session already gone has nothing to save.
 	if (m_metaWindow != nullptr && GetCommunicator().IsLoggedIn() && m_metaWindow->IsEdited()) {
 		const int answer = ibMessageBox(
