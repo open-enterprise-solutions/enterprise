@@ -83,9 +83,9 @@ TEST(ValueArray, SortAscending) {
 TEST(ValueArray, SortPutsEveryAlphabetInItsOwnOrder) {
     const ibString apple(wxT("apple"));
     const ibString banana(wxT("Banana"));
-    const ibString melon = ibString::FromUTF8("\xD0\xB0\xD1\x80\xD0\xB1\xD1\x83\xD0\xB7");           // арбуз
-    const ibString hedgehog = ibString::FromUTF8("\xD0\x81\xD0\xB6");                               // Ёж
-    const ibString chinese = ibString::FromUTF8("\xE4\xB8\xAD\xE6\x96\x87");                         // 中文
+    const ibString melon = ibString(ibT("\u0430\u0440\u0431\u0443\u0437"));                          // арбуз
+    const ibString hedgehog = ibString(ibT("\u0401\u0436"));                                        // Ёж
+    const ibString chinese = ibString(ibT("\u4E2D\u6587"));                                          // 中文
     ibValueArray a;
     for (const ibString& text : { chinese, hedgehog, banana, melon, apple })
         a.Add(ibValue(text));

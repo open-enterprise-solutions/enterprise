@@ -89,19 +89,19 @@ TEST(HelpCorpus, AFunctionIsFoundByTheWordsOfItsJob) {
 // "ель", and a walk in that order stopped at "ёж" and lost "ель".
 TEST(HelpCorpus, APrefixFindsEveryNameItStarts) {
 	std::vector<ibHelpEntry> entries;
-	for (const char* name : { "\xD0\xB5\xD0\xB0\xD1\x81\xD1\x82",   // еаст
-	                          "\xD1\x91\xD0\xB6",                   // ёж
-	                          "\xD0\x95\xD0\xBB\xD1\x8C" }) {       // Ель
-		entries.push_back(MakeEntry(ibString::FromUTF8(name), { wxT("global_functions") }));
+	for (const ibChar* name : { ibT("\u0435\u0430\u0441\u0442"),      // еаст
+	                          ibT("\u0451\u0436"),                  // ёж
+	                          ibT("\u0415\u043B\u044C") }) {        // Ель
+		entries.push_back(MakeEntry(ibString(name), { wxT("global_functions") }));
 	}
 	ibHelpCorpus corpus(wxT("ru"), ibHelpCorpus::Source::kPlatform, std::move(entries), {}, {});
 
-	const std::vector<const ibHelpEntry*> found = corpus.SearchPrefix(ibString::FromUTF8("\xD0\xB5"));   // е
+	const std::vector<const ibHelpEntry*> found = corpus.SearchPrefix(ibString(ibT("\u0435")));          // е
 	ASSERT_EQ(2u, found.size());
 	EXPECT_TRUE(std::any_of(found.begin(), found.end(),
-		[](const ibHelpEntry* e) { return e->id == ibString::FromUTF8("\xD0\x95\xD0\xBB\xD1\x8C"); }))
+		[](const ibHelpEntry* e) { return e->id == ibString(ibT("\u0415\u043B\u044C")); }))
 		<< "the name past the one a sort puts between, in capitals";
-	EXPECT_EQ(1u, corpus.SearchPrefix(ibString::FromUTF8("\xD0\x81")).size()) << "Ё finds ёж";   // Ё
+	EXPECT_EQ(1u, corpus.SearchPrefix(ibString(ibT("\u0401"))).size()) << "Ё finds ёж";          // Ё
 }
 
 // The dictionary reaches the tree: a key that has a translation shows it.

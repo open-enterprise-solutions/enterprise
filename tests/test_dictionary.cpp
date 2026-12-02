@@ -239,9 +239,9 @@ TEST_F(TranslationFix, TheThreadsLanguageWhenLNamesNone)
 	EXPECT_EQ(ibString(ibT("October 13, 2026")), ibFormatString::Parse(ibT("DLF=DD")).Apply(date));
 	EXPECT_EQ(ibString(ibT("Tue")), ibFormatString::Parse(ibT("DF=ddd")).Apply(date));
 	ibDictionary::SetProcessLanguage(ibT("uk"));
-	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xB6\xD0\xBE\xD0\xB2\xD1\x82\xD0\xBD\xD1\x8F 2026 \xD1\x80."),           // 13 жовтня 2026 р.
+	EXPECT_EQ(ibString(ibT("13 \u0436\u043E\u0432\u0442\u043D\u044F 2026 \u0440.")),                              // 13 жовтня 2026 р.
 		ibFormatString::Parse(ibT("DLF=DD")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("\xD0\xB6\xD0\xBE\xD0\xB2\xD1\x82\xD0\xB5\xD0\xBD\xD1\x8C"),                        // жовтень
+	EXPECT_EQ(ibString(ibT("\u0436\u043E\u0432\u0442\u0435\u043D\u044C")),                                           // жовтень
 		ibFormatString::Parse(ibT("DF=MMMM")).Apply(date));
 }
 

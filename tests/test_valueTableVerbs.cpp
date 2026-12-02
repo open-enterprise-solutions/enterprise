@@ -152,11 +152,11 @@ TEST_F(ValueTableVerbs, SortPutsEveryAlphabetInItsOwnOrder)
 {
     const ibString apple(wxT("apple"));
     const ibString banana(wxT("Banana"));
-    const ibString melon = ibString::FromUTF8("\xD0\xB0\xD1\x80\xD0\xB1\xD1\x83\xD0\xB7");           // арбуз
-    const ibString porch = ibString::FromUTF8("\xD2\x91\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xBA");           // ґанок
-    const ibString hedgehog = ibString::FromUTF8("\xD0\x81\xD0\xB6");                               // Ёж
-    const ibString appleRu = ibString::FromUTF8("\xD1\x8F\xD0\xB1\xD0\xBB\xD0\xBE\xD0\xBA\xD0\xBE"); // яблоко
-    const ibString chinese = ibString::FromUTF8("\xE4\xB8\xAD\xE6\x96\x87");                         // 中文
+    const ibString melon = ibString(ibT("\u0430\u0440\u0431\u0443\u0437"));                          // арбуз
+    const ibString porch = ibString(ibT("\u0491\u0430\u043D\u043E\u043A"));                          // ґанок
+    const ibString hedgehog = ibString(ibT("\u0401\u0436"));                                        // Ёж
+    const ibString appleRu = ibString(ibT("\u044F\u0431\u043B\u043E\u043A\u043E"));                  // яблоко
+    const ibString chinese = ibString(ibT("\u4E2D\u6587"));                                          // 中文
     Column(wxT("Name"));
     for (const ibString& name : { appleRu, chinese, banana, porch, hedgehog, apple, melon })
         AddRow({ Text(name) });

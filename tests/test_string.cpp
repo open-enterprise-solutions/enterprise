@@ -213,11 +213,11 @@ TEST(IbString, OrderIsTheOneASortPutsWordsIn) {
     const ibString words[] = {
         ibString(wxT("apple")),
         ibString(wxT("Banana")),
-        ibString::FromUTF8("\xD0\xB0\xD1\x80\xD0\xB1\xD1\x83\xD0\xB7"),               // арбуз
-        ibString::FromUTF8("\xD2\x91\xD0\xB0\xD0\xBD\xD0\xBE\xD0\xBA"),               // ґанок
-        ibString::FromUTF8("\xD0\x81\xD0\xB6"),                                       // Ёж
-        ibString::FromUTF8("\xD1\x8F\xD0\xB1\xD0\xBB\xD0\xBE\xD0\xBA\xD0\xBE"),       // яблоко
-        ibString::FromUTF8("\xE4\xB8\xAD\xE6\x96\x87"),                               // 中文
+        ibString(ibT("\u0430\u0440\u0431\u0443\u0437")),                              // арбуз
+        ibString(ibT("\u0491\u0430\u043D\u043E\u043A")),                              // ґанок
+        ibString(ibT("\u0401\u0436")),                                                // Ёж
+        ibString(ibT("\u044F\u0431\u043B\u043E\u043A\u043E")),                        // яблоко
+        ibString(ibT("\u4E2D\u6587")),                                                // 中文
     };
     for (size_t i = 0; i + 1 < std::size(words); ++i) {
         EXPECT_EQ(-1, words[i].Cmp(words[i + 1])) << i;
@@ -227,11 +227,11 @@ TEST(IbString, OrderIsTheOneASortPutsWordsIn) {
     EXPECT_TRUE(ibString(wxT("a")) < ibString(wxT("A")));   // the small letter, then its capital
     EXPECT_TRUE(ibString(wxT("A")) < ibString(wxT("b")));
 
-    const ibString composed = ibString::FromUTF8("\xC3\xA9");      // é
-    const ibString decomposed = ibString::FromUTF8("e\xCC\x81");   // e + U+0301
+    const ibString composed = ibString(ibT("\u00E9"));             // é
+    const ibString decomposed = ibString(ibT("e\u0301"));          // e + U+0301
     EXPECT_NE(0, composed.Cmp(decomposed));
     EXPECT_EQ(-composed.Cmp(decomposed), decomposed.Cmp(composed));
-    EXPECT_EQ(0, composed.Cmp(ibString::FromUTF8("\xC3\xA9")));
+    EXPECT_EQ(0, composed.Cmp(ibString(ibT("\u00E9"))));
     const std::map<ibString, int> keys{ { composed, 1 }, { decomposed, 2 } };
     EXPECT_EQ(2u, keys.size());
 }

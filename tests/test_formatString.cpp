@@ -210,12 +210,12 @@ TEST(FormatString, LocalFormatAndLanguage)
 	EXPECT_EQ(wxT("13.10.2026"), ibFormatString::Parse(wxT("L=ru; DLF=D")).Apply(date));
 	EXPECT_EQ(wxT("15:30:45"), ibFormatString::Parse(wxT("L=ru; DLF=T")).Apply(date));
 	EXPECT_EQ(wxT("13.10.2026 15:30:45"), ibFormatString::Parse(wxT("L=ru; DLF=DT")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xBE\xD0\xBA\xD1\x82\xD1\x8F\xD0\xB1\xD1\x80\xD1\x8F 2026 \xD0\xB3."),   // 13 октября 2026 г.
+	EXPECT_EQ(ibString(ibT("13 \u043E\u043A\u0442\u044F\u0431\u0440\u044F 2026 \u0433.")),                        // 13 октября 2026 г.
 		ibFormatString::Parse(wxT("L=ru; DLF=DD")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xB6\xD0\xBE\xD0\xB2\xD1\x82\xD0\xBD\xD1\x8F 2026 \xD1\x80."),           // 13 жовтня 2026 р.
+	EXPECT_EQ(ibString(ibT("13 \u0436\u043E\u0432\u0442\u043D\u044F 2026 \u0440.")),                              // 13 жовтня 2026 р.
 		ibFormatString::Parse(wxT("L=uk; DLF=DD")).Apply(date));
 	EXPECT_EQ(wxT("10/13/2026"), ibFormatString::Parse(wxT("L=en; DLF=D")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("3:30:45\xE2\x80\xAFPM"), ibFormatString::Parse(wxT("L=en; DLF=T")).Apply(date))
+	EXPECT_EQ(ibString(ibT("3:30:45\u202FPM")), ibFormatString::Parse(wxT("L=en; DLF=T")).Apply(date))
 		<< "a 12-hour clock, CLDR's narrow no-break space before the half of the day";
 	EXPECT_EQ(wxT("October 13, 2026"), ibFormatString::Parse(wxT("L=en; DLF=DD")).Apply(date));
 	EXPECT_EQ(wxT("2026"), ibFormatString::Parse(wxT("DLF=DD; DF=yyyy")).Apply(date));
@@ -229,19 +229,19 @@ TEST(FormatString, LocalFormatAndLanguage)
 TEST(FormatString, TheNamesAreTheLanguageLNames)
 {
 	const ibValue date(2026, 10, 13, 15, 30, 45);   // a Tuesday
-	EXPECT_EQ(ibString::FromUTF8("13 \xD0\xBE\xD0\xBA\xD1\x82\xD1\x8F\xD0\xB1\xD1\x80\xD1\x8F 2026"),             // 13 октября 2026
+	EXPECT_EQ(ibString(ibT("13 \u043E\u043A\u0442\u044F\u0431\u0440\u044F 2026")),                                // 13 октября 2026
 		ibFormatString::Parse(wxT("L=ru; DF=d MMMM yyyy")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("\xD0\xBE\xD0\xBA\xD1\x82\xD1\x8F\xD0\xB1\xD1\x80\xD1\x8C"),                        // октябрь
+	EXPECT_EQ(ibString(ibT("\u043E\u043A\u0442\u044F\u0431\u0440\u044C")),                                           // октябрь
 		ibFormatString::Parse(wxT("L=ru; DF=MMMM")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("\xD0\xB2\xD1\x82 13 \xD0\xBE\xD0\xBA\xD1\x82."),                                  // вт 13 окт.
+	EXPECT_EQ(ibString(ibT("\u0432\u0442 13 \u043E\u043A\u0442.")),                                                 // вт 13 окт.
 		ibFormatString::Parse(wxT("L=ru; DF=ddd d MMM")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("\xD0\xB2\xD1\x82\xD0\xBE\xD1\x80\xD0\xBD\xD0\xB8\xD0\xBA"),                        // вторник
+	EXPECT_EQ(ibString(ibT("\u0432\u0442\u043E\u0440\u043D\u0438\u043A")),                                           // вторник
 		ibFormatString::Parse(wxT("L=ru; DF=dddd")).Apply(date));
 	EXPECT_EQ(wxT("Tuesday, 13 October"), ibFormatString::Parse(wxT("L=en; DF=dddd, d MMMM")).Apply(date));
 	EXPECT_EQ(wxT("3:30 PM"), ibFormatString::Parse(wxT("L=en; DF=h:mm tt")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("\xEC\x98\xA4\xED\x9B\x84 3:30"),                                                    // 오후 3:30
+	EXPECT_EQ(ibString(ibT("\uC624\uD6C4 3:30")),                                                                     // 오후 3:30
 		ibFormatString::Parse(wxT("L=ko; DF=tt h:mm")).Apply(date));
-	EXPECT_EQ(ibString::FromUTF8("\xEC\x98\xA4\xED\x9B\x84 3:30:45"),                                                 // 오후 3:30:45
+	EXPECT_EQ(ibString(ibT("\uC624\uD6C4 3:30:45")),                                                                  // 오후 3:30:45
 		ibFormatString::Parse(wxT("L=ko; DLF=T")).Apply(date));
 	EXPECT_THROW(ibFormatString::Parse(wxT("L=qx; DF=MMMM")).Apply(date), ibCoreException) << "a language ICU has no data for";
 	EXPECT_EQ(wxT("13.10"), ibFormatString::Parse(wxT("L=qx; DF=dd.MM")).Apply(date)) << "no name asked, no language read";
