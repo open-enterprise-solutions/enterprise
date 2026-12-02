@@ -102,7 +102,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase:
 		const ibTypeDescription type = column->GetColumnType();
 		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))
 			table.AppendField(ibT("Total") + column->GetColumnName(), ibString::Format(_("Total %s"), column->GetColumnCaption()),
-				SyntheticId(SyntheticKind::Total, id), type);
+				SyntheticId(ibSyntheticKind::Total, id), type);
 	}
 	return &m_sourceExplorer;
 }
@@ -117,7 +117,7 @@ const ibUniqueKey& ibValueTabularSectionDataObjectBase::GetGuid() const
 bool ibValueTabularSectionDataObjectBase::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
 	ibSourceId id = 0;
-	if (SyntheticValue(SyntheticKind::Total, hop.m_id, id)) {
+	if (SyntheticValue(ibSyntheticKind::Total, hop.m_id, id)) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const column = GetColumnCollection()->GetColumnByID(id);
 		if (column == nullptr)
 			return false;

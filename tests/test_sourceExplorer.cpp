@@ -115,7 +115,7 @@ public:
         ibSourceExplorer& line = m_explorer.AppendTable(wxT("Line"), wxT("Line"), 20, num);
         line.AppendColumn(wxT("Item"),  21, str);
         line.AppendColumn(wxT("Price"), 22, num);
-        line.AppendField(wxT("TotalPrice"), wxT("TotalPrice"), SyntheticId(SyntheticKind::Total, 22), num);
+        line.AppendField(wxT("TotalPrice"), wxT("TotalPrice"), SyntheticId(ibSyntheticKind::Total, 22), num);
     }
     const ibSourceExplorer* GetSourceExplorer() const override { return &m_explorer; }
 
@@ -165,7 +165,7 @@ TEST(SourceExplorer, TotalUnderTableIsAFieldNotAColumn) {
     EXPECT_TRUE(src.WalkColumns(std::vector<ibSourceHop>{ {20}, {22} }, 0, leaf, nullptr, nullptr, &containerIsTable));
     EXPECT_TRUE(containerIsTable);
 
-    const ibSourceId total = SyntheticId(SyntheticKind::Total, 22);
+    const ibSourceId total = SyntheticId(ibSyntheticKind::Total, 22);
     EXPECT_TRUE(src.WalkColumns(std::vector<ibSourceHop>{ {20}, {total} }, 0, leaf, &text, nullptr, &containerIsTable));
     EXPECT_FALSE(containerIsTable);
     EXPECT_TRUE(text == wxT(".Line.TotalPrice"));
@@ -185,12 +185,12 @@ TEST(SourceExplorer, TotalUnderTableIsAFieldNotAColumn) {
 // or columns share one — a hop names exactly one field
 // ---------------------------------------------------------------------------
 TEST(SourceSyntheticId, RoundTripsKindAndColumn) {
-    const SyntheticKind kinds[] = { SyntheticKind::Total, SyntheticKind::Field, SyntheticKind::Other };
+    const ibSyntheticKind kinds[] = { ibSyntheticKind::Total, ibSyntheticKind::Field, ibSyntheticKind::Other };
     std::map<ibSourceId, std::string> seen;
 
-    for (const SyntheticKind kind : kinds) {
+    for (const ibSyntheticKind kind : kinds) {
         for (ibSourceId column = -3000; column <= 3000; ++column) {
-            const std::string who = "kind " + std::to_string(kind) + "(" + std::to_string(column) + ")";
+            const std::string who = "kind " + std::to_string(static_cast<ibSourceId>(kind)) + "(" + std::to_string(column) + ")";
             const ibSourceId id = SyntheticId(kind, column);
             EXPECT_LT(id, 0) << who;
             EXPECT_NE(-id % 8, 0) << who << " is a table's id: " << id;
@@ -198,10 +198,10 @@ TEST(SourceSyntheticId, RoundTripsKindAndColumn) {
             ibSourceId back = 0;
             EXPECT_TRUE(SyntheticValue(kind, id, back)) << who;
             EXPECT_EQ(back, column) << who;
-            for (const SyntheticKind other : kinds) {
+            for (const ibSyntheticKind other : kinds) {
                 ibSourceId none = 0;
                 if (other != kind)
-                    EXPECT_FALSE(SyntheticValue(other, id, none)) << who << " reads as kind " << other;
+                    EXPECT_FALSE(SyntheticValue(other, id, none)) << who << " reads as kind " << static_cast<ibSourceId>(other);
             }
 
             const auto [it, fresh] = seen.emplace(id, who);
@@ -212,11 +212,11 @@ TEST(SourceSyntheticId, RoundTripsKindAndColumn) {
 
 // What is not one stays none: a declared column (0 or above) and a source's own table (a negative multiple of 8).
 TEST(SourceSyntheticId, DeclaredIdsAndTablesAreNone) {
-    const SyntheticKind kinds[] = { SyntheticKind::Total, SyntheticKind::Field, SyntheticKind::Other };
+    const ibSyntheticKind kinds[] = { ibSyntheticKind::Total, ibSyntheticKind::Field, ibSyntheticKind::Other };
     for (const ibSourceId id : { 0, 1, 21, 22, 100000, -8, -16, -24 }) {
-        for (const SyntheticKind kind : kinds) {
+        for (const ibSyntheticKind kind : kinds) {
             ibSourceId value = 0;
-            EXPECT_FALSE(SyntheticValue(kind, id, value)) << id << " reads as kind " << kind;
+            EXPECT_FALSE(SyntheticValue(kind, id, value)) << id << " reads as kind " << static_cast<ibSourceId>(kind);
         }
     }
 }

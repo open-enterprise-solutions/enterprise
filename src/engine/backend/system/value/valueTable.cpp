@@ -332,7 +332,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer
 		const ibTypeDescription type = col->GetColumnType();
 		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))
 			table.AppendField(ibT("Total") + col->GetColumnName(), ibString::Format(_("Total %s"), col->GetColumnCaption()),
-				SyntheticId(SyntheticKind::Total, col->GetColumnID()), type);
+				SyntheticId(ibSyntheticKind::Total, col->GetColumnID()), type);
 	}
 	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-12-01: "the same as the list") — a form takes
 	// one out from under the table as a table box (GetValueBySourceHop hands it over).
@@ -344,7 +344,7 @@ bool ibValueModelTable::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out
 {
 	// A total — its synthetic id converted back to its column's: that column added up. A column it no longer has — none.
 	ibSourceId id = 0;
-	if (SyntheticValue(SyntheticKind::Total, hop.m_id, id)) {
+	if (SyntheticValue(ibSyntheticKind::Total, hop.m_id, id)) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const column = m_tableColumnCollection->GetColumnByID(id);
 		if (column == nullptr)
 			return false;

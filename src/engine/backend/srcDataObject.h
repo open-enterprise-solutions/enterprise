@@ -553,22 +553,22 @@ private:
 // column's own made one of that kind: negative (a declared column's is positive, 0 is none), the id with its sign
 // (zigzag) in the digits above the kind, the kind the low octal digit — never 0, so never a negative multiple of 8,
 // which a source's own tables are (g_settingsFilterId…). Two equal numbers — one kind over one column.
-enum SyntheticKind : ibSourceId {
+enum class ibSyntheticKind : ibSourceId {
 	Total = 1,   // a column's total
 	Field = 2,
 	Other = 3
 };
 
-constexpr ibSourceId SyntheticId(SyntheticKind kind, ibSourceId value)
+constexpr ibSourceId SyntheticId(ibSyntheticKind kind, ibSourceId value)
 {
 	const ibSourceId zigzag = value < 0 ? -value * 2 + 1 : value * 2;
-	return -(zigzag * 8 + kind);
+	return -(zigzag * 8 + static_cast<ibSourceId>(kind));
 }
 
 // …AND BACK: whether `id` is one of that KIND, and the column's id it stands over (`value`).
-constexpr bool SyntheticValue(SyntheticKind kind, ibSourceId id, ibSourceId& value)
+constexpr bool SyntheticValue(ibSyntheticKind kind, ibSourceId id, ibSourceId& value)
 {
-	if (id >= 0 || -id % 8 != kind)
+	if (id >= 0 || -id % 8 != static_cast<ibSourceId>(kind))
 		return false;
 	const ibSourceId zigzag = -id / 8;
 	value = zigzag % 2 != 0 ? -(zigzag - 1) / 2 : zigzag / 2;

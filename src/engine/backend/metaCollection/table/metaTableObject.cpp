@@ -83,7 +83,7 @@ void ibValueMetaObjectTableData::FillSourceExplorer(ibSourceDataObject::ibSource
 		const ibTypeDescription& type = attribute->GetTypeDesc();
 		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))
 			table.AppendField(ibT("Total") + attribute->GetName(), ibString::Format(_("Total %s"), attribute->GetSynonym()),
-				SyntheticId(SyntheticKind::Total, attribute->GetColumnId()), type);
+				SyntheticId(ibSyntheticKind::Total, attribute->GetColumnId()), type);
 	}
 }
 
