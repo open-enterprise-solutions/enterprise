@@ -935,10 +935,62 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountingKinds()
 	}
 }
 
+// ⭐⭐ THE ACCOUNT'S KINDS IN ITS SLOTS — see the note beside the declaration. The value goes through its kind as SetAt
+// sends it (AdjustOutValue), and only an Undefined: a value the kind was asked about already is what the kind made of
+// it, and asking again is a copy per slot of every line for nothing.
+void ibValueRecordSetObjectAccountingRegister::ApplyAccountDimensionKinds()
+{
+	const ibValueMetaObjectAccountingRegister* meta = GetAccountingMetaObject();
+	if (meta == nullptr || meta->GetAccountDimensionCount() == 0)
+		return;
+
+	// The sides a line keeps analytics on, each read by its own account as the collections read it (LineAccount): the
+	// debit one, and the credit one where a line names both accounts.
+	std::vector<std::pair<bool, const ibValueMetaObjectAttributeBase*>> sides;
+	if (meta->GetRegisterAccount() != nullptr)
+		sides.push_back({ false, meta->GetRegisterAccount() });
+	if (meta->IsCorrespondence() && meta->GetRegisterAccountCr() != nullptr)
+		sides.push_back({ true, meta->GetRegisterAccountCr() });
+
+	for (long row = 0; row < GetRowCount(); row++) {
+		const ibDataViewItem item = GetItem(row);
+		for (const auto& [creditSide, accountAttribute] : sides) {
+			ibValue account;
+			GetValueByMetaID(item, accountAttribute->GetMetaID(), account);
+			if (account.IsEmpty())
+				continue;
+
+			const std::vector<std::pair<ibString, ibValue>>& kinds = AccountKinds(account);
+			for (unsigned int idx = 0; idx < meta->GetAccountDimensionCount() && idx < kinds.size(); idx++) {
+				const ibValueMetaObjectAttributeBase* kindSlot = meta->GetAccountDimensionKindSlot(creditSide, idx);
+				const ibValueMetaObjectAttributeBase* slot     = meta->GetAccountDimensionSlot(creditSide, idx);
+				if (kindSlot == nullptr || slot == nullptr)
+					continue;
+
+				ibValue kind;
+				GetValueByMetaID(item, kindSlot->GetMetaID(), kind);
+				if (kind.IsEmpty()) {
+					kind = kinds[idx].second;
+					SetValueByMetaID(item, kindSlot->GetMetaID(), kind);
+				}
+
+				ibValue value;
+				GetValueByMetaID(item, slot->GetMetaID(), value);
+				if (value.GetType() != ibValueTypes::TYPE_EMPTY)
+					continue;
+				ibValue narrowed;
+				kind.AdjustOutValue(value, narrowed);
+				SetValueByMetaID(item, slot->GetMetaID(), narrowed);
+			}
+		}
+	}
+}
+
 bool ibValueRecordSetObjectAccountingRegister::WriteRecordSet(bool replace, bool clearTable)
 {
-	// THE KINDS ARE APPLIED FIRST — the balance below must not weigh a figure this account does not
-	// keep, and the base must not store one.
+	// THE ANALYTICS FIRST, THE KINDS OF ACCOUNTING NEXT — every slot the account declares holds its kind and a value
+	// of it, and the balance below must not weigh a figure this account does not keep, nor the base store one.
+	ApplyAccountDimensionKinds();
 	ApplyAccountingKinds();
 	// BEFORE the write, not inside it: a set that does not balance is not a posting, and the cheapest
 	// place to say so is before a transaction has been opened for it.

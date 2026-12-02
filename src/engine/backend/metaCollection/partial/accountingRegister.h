@@ -1541,6 +1541,13 @@ private:
 	// weighed in the balance the sides are checked against.
 	void ApplyAccountingKinds();
 
+	// ⭐⭐ A SLOT THE ACCOUNT DECLARES HOLDS ITS KIND, AND A VALUE OF THAT KIND. The kind of slot N is the account's N-th
+	// (the slot is the kind's position on the account), so a slot a posting did not write gets it before the write, and
+	// an Undefined there becomes what the kind holds when nothing is chosen: the empty value of its one type, Undefined
+	// still where the type is composite (Max, 2026-12-02). Left as they were, a slot nobody wrote and one written empty
+	// were two keys of one balance (#711).
+	void ApplyAccountDimensionKinds();
+
 	// AccountKinds' memory: account -> its kinds, in order. Keyed by the account VALUE (a reference
 	// compares by guid there, ibValueHash).
 	mutable std::unordered_map<ibValue, std::vector<std::pair<ibString, ibValue>>, ibValueHash, ibValueEqual> m_accountKinds;
