@@ -169,6 +169,9 @@
         _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING;
         %(PreprocessorDefinitions)
       </PreprocessorDefinitions>
+      <!-- /utf-8 : the sources are UTF-8 (CMakeLists.txt says why). Without it a file with no BOM is read in the
+           machine's ANSI code page. A project of this build adds no /source-charset of its own: MSVC refuses the pair. -->
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <FloatingPointModel>Fast</FloatingPointModel>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <RuntimeTypeInfo>true</RuntimeTypeInfo>

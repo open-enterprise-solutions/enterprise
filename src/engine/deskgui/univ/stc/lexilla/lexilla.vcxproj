@@ -9,8 +9,8 @@
 
        THE LIST IS Lexilla's own src\Lexilla.vcxproj's: lexers\*.cxx, lexlib\*.cxx and src\Lexilla.cxx.
        LEXILLA_NO_EXPORT keeps Lexilla.cxx from declaring its entry points __declspec(dllexport): linked into
-       deskgui.dll they are deskgui's own, not its exports. Some lexers carry UTF-8 in their sources, which is
-       why /source-charset:utf-8 is here, as it is in Lexilla's own project - for this library only. -->
+       deskgui.dll they are deskgui's own, not its exports. Some lexers carry UTF-8 in their sources: Common.props's
+       /utf-8 reads them so (Lexilla's own project says /source-charset:utf-8, which MSVC refuses beside /utf-8). -->
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
       <Configuration>Debug</Configuration>
@@ -93,7 +93,6 @@
       <WarningLevel>Level3</WarningLevel>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PreprocessorDefinitions>LEXILLA_NO_EXPORT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalOptions>/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>

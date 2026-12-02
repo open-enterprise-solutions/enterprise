@@ -1109,3 +1109,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A sheet's selection is readable in the dark theme.** The sheet stays white in either theme, but its selection was
   taken from the dark theme: a salmon tint with light-grey text on it. It is the light theme's selection now, the same
   tint, text and frame in either theme.
+- **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
+  machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
+  compiled as UTF-8 now.

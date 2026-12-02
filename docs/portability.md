@@ -350,6 +350,10 @@ passes on Windows and on macOS (UTF-8 by default), which is what kept it invisib
 texts of the sheet tools (`row`, `col`) went out to every caller garbled that way.
 
 - Write the character itself, since the sources are UTF-8, or use `\u` / `\U` with its code point.
+- MSVC is told the sources are UTF-8 by `/utf-8` (`Common.props`, the root `CMakeLists.txt`), for every
+  target, another tree's too. Until 2026-12-03 it was not told. A file with no BOM was read in the
+  machine's ANSI code page: `ibT("При")` became `u"РџСЂРё"`, and a narrow literal got different bytes
+  on two machines. Do not add `/source-charset` to a project: MSVC refuses it beside `/utf-8`.
 - `.github/lint.sh` refuses a new `\x` escape above 0x7F in a string.
 
 ### 1.10 Fix the root, then sweep — do not fix where the compiler stopped

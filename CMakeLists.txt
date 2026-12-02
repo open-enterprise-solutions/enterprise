@@ -147,6 +147,16 @@ if(MSVC)
 endif()
 
 # ---------------------------------------------------------------------------
+# The sources are UTF-8, and /utf-8 tells MSVC so — for every target below, another tree's too, as Common.props
+# tells the Visual Studio build. Without it a file with no BOM is read in the machine's ANSI code page:
+# ibT("При") became u"РџСЂРё" (2026-10-29), webserver's "oess://…" said "oess://вЂ¦", and a narrow literal held
+# what that page made of it, so one source gave two machines different bytes. GCC and Clang read UTF-8 already.
+# ---------------------------------------------------------------------------
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
+# ---------------------------------------------------------------------------
 # Sanitizers
 # ---------------------------------------------------------------------------
 #
@@ -413,7 +423,7 @@ function(oes_icu_target target)
         CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden)
     if(MSVC)
         target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_DEPRECATE)
-        target_compile_options(${target} PRIVATE /utf-8 /W0)
+        target_compile_options(${target} PRIVATE /W0)
     else()
         target_compile_options(${target} PRIVATE -w)
     endif()
@@ -529,10 +539,10 @@ target_include_directories(lexilla
 target_link_libraries(lexilla PUBLIC scintilla)
 target_compile_definitions(lexilla PRIVATE LEXILLA_NO_EXPORT)
 set_target_properties(lexilla PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
-# Another tree's sources: their warnings are not ours to read. Some lexers carry UTF-8 in their sources.
+# Another tree's sources: their warnings are not ours to read.
 if(MSVC)
     target_compile_options(scintilla PRIVATE /W0)
-    target_compile_options(lexilla PRIVATE /W0 /source-charset:utf-8)
+    target_compile_options(lexilla PRIVATE /W0)
 else()
     target_compile_options(scintilla PRIVATE -w)
     target_compile_options(lexilla PRIVATE -w)
