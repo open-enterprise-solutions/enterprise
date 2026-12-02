@@ -49,6 +49,10 @@ public:
 	//is new object?
 	virtual bool IsNewObject() const { return m_newObject; }
 
+	// A load writes as it is given (DataExchange.Load, ibValueDataExchange) — what the object and its parts ask before
+	// they check, number or post what they write. Only an object that is written has one.
+	virtual bool IsDataExchange() const { return false; }
+
 	//get metaData from object 
 	virtual const class ibValueMetaObjectGenericData* GetMetaObject() const = 0;
 

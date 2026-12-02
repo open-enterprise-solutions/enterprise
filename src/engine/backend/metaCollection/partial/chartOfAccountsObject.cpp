@@ -36,12 +36,16 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 				ibValueModel* rows = nullptr;
 				if (tableValue.ConvertToValue(rows) && rows != nullptr) {
 
+					// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): neither refusal below is asked of
+					// it — its section is only unfolded.
+					const bool load = IsDataExchange();
+
 					// The ceiling is SCHEMA — declared by this chart, and the register builds that
-					// many columns from it. Refusing here is the only place that cannot be walked
-					// around, and saying the number keeps the message actionable: what the author
+					// many columns from it. It is refused here, before anything is stored, and
+					// saying the number keeps the message actionable: what the author
 					// has to change is either this table or the declaration.
 					const unsigned int maxCount = metaRef->GetMaxAccountDimensionCount();
-					if (rows->GetRowCount() > static_cast<long>(maxCount))
+					if (!load && rows->GetRowCount() > static_cast<long>(maxCount))
 						ibBackendCoreException::Error(
 							_("Account \"%s\" declares %i analytics, but the chart of accounts allows %i"),
 							GetString(), (int)rows->GetRowCount(), (int)maxCount);
@@ -50,12 +54,12 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 					// they are one, declared twice, and nothing downstream can tell which of them a
 					// movement meant: the register addresses a slot BY ITS KIND, so a repeat makes
 					// the address ambiguous and one of the two silently unreachable. Cheapest here,
-					// where the rows are already in hand and an import cannot go round it.
+					// where the rows are already in hand.
 					ibValueMetaObjectAttributeBase* kindAttr =
 						metaRef->GetAccountDimensionKindsTable()->GetAccountDimensionKind();
 					if (kindAttr != nullptr) {
 						std::vector<ibValue> seen;
-						for (long line = 0; line < rows->GetRowCount(); line++) {
+						for (long line = 0; !load && line < rows->GetRowCount(); line++) {
 							ibValue kind;
 							if (!rows->GetValueByMetaID(rows->GetItem(line), kindAttr->GetMetaID(), kind))
 								continue;

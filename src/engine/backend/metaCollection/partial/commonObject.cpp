@@ -11,6 +11,7 @@
 #include "backend/session/session.h"
 #include "core/serialize/dataBuilder.h"   // node serialization (WriteData / ReadData)
 #include "backend/choiceLinkResolver.h"      // what narrows a choice, put on the list before it is shown
+#include "backend/system/value/valueMap.h"   // AdditionalProperties is a Structure
 
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/metaCollection/partial/declaredPresentation.h"   // how a reference reads in the studio
@@ -1811,6 +1812,42 @@ bool ibValueManagerDataObjectPredefined::GetPropVal(const long lPropNum, ibValue
 }
 
 //***********************************************************************
+//*                        ibValueDataExchange							*
+//***********************************************************************
+
+// DataExchange's members, by the number FillMembers gives them.
+enum dataExchangeProp
+{
+	ePropDataExchangeLoad = 0,
+};
+
+ibValueDataExchange::ibValueDataExchange() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE)
+{
+	m_members.Bind(this, &ibValueDataExchange::FillMembers);
+}
+
+bool ibValueDataExchange::SetPropVal(const long lPropNum, const ibValue& varPropVal)
+{
+	if (m_members.GetPropData(lPropNum) != ePropDataExchangeLoad)
+		return false;
+	m_load = varPropVal.GetBoolean();
+	return true;
+}
+
+bool ibValueDataExchange::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (m_members.GetPropData(lPropNum) != ePropDataExchangeLoad)
+		return false;
+	pvarPropVal = m_load;
+	return true;
+}
+
+void ibValueDataExchange::FillMembers(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Load"), ePropDataExchangeLoad);
+}
+
+//***********************************************************************
 //*                        ibValueRecordDataObject						*
 //***********************************************************************
 
@@ -2329,7 +2366,9 @@ ibValueRecordDataObjectRef::ibValueRecordDataObjectRef(const ibValueMetaObjectRe
 		!objGuid.isValid()),
 	m_objModified(false),
 	m_metaObject(metaObject),
-	m_reference_impl(nullptr)
+	m_reference_impl(nullptr),
+	m_dataExchange(new ibValueDataExchange()),
+	m_additionalProperties(new ibValueStructure())
 {
 	if (m_metaObject != nullptr)
 		m_reference_impl = std::make_unique<ibReference>(m_objGuid);   // pure guid; type is the metaObject / _RTRef
@@ -2339,7 +2378,9 @@ ibValueRecordDataObjectRef::ibValueRecordDataObjectRef(const ibValueRecordDataOb
 	ibValueRecordDataObject(src),
 	m_objModified(false),
 	m_metaObject(src.m_metaObject),
-	m_reference_impl(nullptr)
+	m_reference_impl(nullptr),
+	m_dataExchange(new ibValueDataExchange()),
+	m_additionalProperties(new ibValueStructure())
 {
 	if (m_metaObject != nullptr)
 		m_reference_impl = std::make_unique<ibReference>(m_objGuid);   // pure guid; type is the metaObject / _RTRef
@@ -2363,6 +2404,8 @@ bool ibValueRecordDataObjectRef::InitializeObject(const ibGuid& copyGuid)
 
 	ibRuntimeModuleDataObject::SetParent(moduleManager);
 	BindContextVariable(thisObject, this);
+	BindExportVariable(ibT("DataExchange"), m_dataExchange);
+	BindExportVariable(ibT("AdditionalProperties"), &m_additionalProperties);
 	try {
 		Compile();
 	}
@@ -2418,6 +2461,8 @@ bool ibValueRecordDataObjectRef::InitializeObject(ibValueRecordDataObjectRef* so
 
 	ibRuntimeModuleDataObject::SetParent(moduleManager);
 	BindContextVariable(thisObject, this);
+	BindExportVariable(ibT("DataExchange"), m_dataExchange);
+	BindExportVariable(ibT("AdditionalProperties"), &m_additionalProperties);
 
 	try {
 		Compile();
@@ -2877,6 +2922,9 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 	// A server has none, and that is not a reason for a write to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 	const bool newObject = IsNewObject();
+	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): it takes no code — an empty one stays empty — and
+	// its predefined lines are not checked.
+	const bool load = IsDataExchange();
 
 	// Stage-named failures — same rule as the recorder path: the message says which stage
 	// stopped the write and on which object, and a script cancel reads as a cancel. A refusal is the
@@ -2893,7 +2941,7 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
 	}
 
-	if (!IsSetUniqueIdentifier()) {
+	if (!load && !IsSetUniqueIdentifier()) {
 		ibValue prefix = ibEmptyString, standartProcessing = true;
 		ExecAsEvent(ibT("SetNewCode"), prefix, standartProcessing);
 		if (standartProcessing.GetBoolean())
@@ -2901,7 +2949,7 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 	}
 
 	// After the handlers, which may have touched the lines too; the studio writes no data (DeleteObject).
-	if (!appData->StudioMode())
+	if (!load && !appData->StudioMode())
 		CheckPredefinedTables(*this);
 
 	if (!SaveData())
@@ -3215,8 +3263,13 @@ bool ibValueRecordDataObjectRecorderRef::InitializeObject(ibValueRecordDataObjec
 
 bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMode, ibDocumentPostingMode postingMode)
 {
+	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): the document and its posted mark as they come —
+	// no check, no number and no date of its own, nothing of its posting. Its movements are loaded on their own, each
+	// set by itself, after it.
+	const bool load = IsDataExchange();
+
 	// Posting pre-guard: a recorder marked for deletion is not posted.
-	if (!appData->StudioMode()
+	if (!load && !appData->StudioMode()
 	    && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
 	    && GetValueByMetaID(*GetMetaObject()->GetDataDeletionMark()).GetBoolean())
 	{
@@ -3257,7 +3310,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// A posting in real time is a posting NOW: the document takes the moment it is posted as its date before
 	// its handlers run, so BeforeWrite and Posting see the date its movements are written with. A regular
 	// posting keeps the date the document has — that is how one is posted back-dated.
-	if (writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
+	if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
 	    && postingMode == ibDocumentPostingMode::ibDocumentPostingMode_RealTime)
 		SetValueByMetaID(*GetMetaObject()->GetDocumentDate(), ibValueSystemFunction::CurrentDate());
 
@@ -3277,13 +3330,13 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// One dating, before the number. The series and the stored date are the same period, for a
 	// periodic document and for one that is not. The date is the recorder's own (its metaobject
 	// declares it beside the number), so no leaf is asked.
-	if (newObject) {
+	if (newObject && !load) {
 		ibValueMetaObjectAttributePredefined* const date = GetMetaObject()->GetDocumentDate();
 		if (GetValueByMetaID(*date).IsEmpty())
 			SetValueByMetaID(*date, ibValueSystemFunction::CurrentDate());
 	}
 
-	if (!IsSetUniqueIdentifier()) {
+	if (!load && !IsSetUniqueIdentifier()) {
 		ibValue prefix = ibEmptyString, standartProcessing = true;
 		ExecAsEvent(ibT("SetNewNumber"), prefix, standartProcessing);
 		if (standartProcessing.GetBoolean())
@@ -3304,7 +3357,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// register set Write/Delete. The cascade rides under this recorder's
 	// row-lock from BeginWriteScope, so concurrent re-posts on the same
 	// recorder serialise here.
-	if (writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting) {
+	if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting) {
 		// ⭐⭐ A POSTING AGAIN STARTS FROM A BASE WITHOUT THIS DOCUMENT'S OWN MOVEMENTS. The handler reads the
 		// base to compute what it writes — a correction reads the pieces of the record it corrects — and
 		// what it read used to include what this very document wrote the last time: its own storno still
@@ -3335,7 +3388,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		if (!m_sequenceRecords->WriteRecordSet())
 			return refuse(_("%s: failed to write the sequence registrations"));
 	}
-	else if (writeMode == ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting) {
+	else if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting) {
 		ibValue cancel = false;
 		ExecAsEvent(ibT("UndoPosting"), cancel);
 		if (cancel.GetBoolean())
@@ -3799,6 +3852,8 @@ bool ibValueRecordSetObject::InitializeObject(const ibValueRecordSetObject* sour
 	ibRuntimeModuleDataObject::SetParent(moduleManager);
 	BindContextVariable(thisObject, this);                   // contextual
 	BindExportVariable(ibT("Filter"), m_recordSetKeyValue);  // exported — register filter/key
+	BindExportVariable(ibT("DataExchange"), m_dataExchange); // exported — the exchange flag, as an object's
+	BindExportVariable(ibT("AdditionalProperties"), &m_additionalProperties); // exported — as an object's
 
 	try {
 		Compile();
@@ -3857,7 +3912,8 @@ m_objModified(false), m_selected(ibSelection::NotSelected),
 // Nothing is lost by starting empty: a caller who wants to address the set says so — Filter.X.Set(v)
 // — and a set read by key gets its pair handed in.
 m_keyValues(uniqueKey.IsOk() ? ibRowMetaValues(uniqueKey) : ibRowMetaValues()), m_metaObject(metaObject),
-m_recordColumnCollection(new ibValueRecordSetObjectRegisterColumnCollection(this)), m_recordSetKeyValue(new ibValueRecordSetObjectRegisterKeyValue(this))
+m_recordColumnCollection(new ibValueRecordSetObjectRegisterColumnCollection(this)), m_recordSetKeyValue(new ibValueRecordSetObjectRegisterKeyValue(this)),
+m_dataExchange(new ibValueDataExchange()), m_additionalProperties(new ibValueStructure())
 {
 	// The composer knows what it reads from the start — the columns, and the register's application (see
 	// ibValueTabularSectionDataObjectBase).
@@ -3869,7 +3925,8 @@ m_recordColumnCollection(new ibValueRecordSetObjectRegisterColumnCollection(this
 ibValueRecordSetObject::ibValueRecordSetObject(const ibValueRecordSetObject& source) : ibValueModuleDataObject(source.GetMetaForCompile()),
 m_objModified(true), m_selected(ibSelection::NotSelected), m_lockForUpdate(source.m_lockForUpdate),
 m_keyValues(source.m_keyValues), m_metaObject(source.m_metaObject),
-m_recordColumnCollection(new ibValueRecordSetObjectRegisterColumnCollection(this)), m_recordSetKeyValue(new ibValueRecordSetObjectRegisterKeyValue(this))
+m_recordColumnCollection(new ibValueRecordSetObjectRegisterColumnCollection(this)), m_recordSetKeyValue(new ibValueRecordSetObjectRegisterKeyValue(this)),
+m_dataExchange(new ibValueDataExchange()), m_additionalProperties(new ibValueStructure())
 {
 	Storage().SetColumns(m_recordColumnCollection);   // as above
 	GetModelComposer().SetMetaData(m_metaObject != nullptr ? m_metaObject->GetMetaData() : nullptr);
@@ -4709,6 +4766,8 @@ bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::ibValueReco
 //**********************************************************************
 //*                       Runtime register                             *
 //**********************************************************************
+
+SYSTEM_TYPE_REGISTER(ibValueDataExchange, "DataExchange", system_to_clsid("VL_DTEX"));
 
 SYSTEM_TYPE_REGISTER(ibValueRecordDataObjectRecorderRef::ibRecorderRegister, "RecordRegister", system_to_clsid("VL_RECR"));
 

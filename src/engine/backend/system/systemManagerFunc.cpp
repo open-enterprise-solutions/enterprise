@@ -15,6 +15,7 @@
 #include "core/compiler/translateCode.h"
 #include "backend/compiler/procUnit.h"
 #include "backend/compiler/similarNames.h"   // ibSimilarNames - what FillPropertyValues names beside a missing member
+#include "backend/system/value/valueArray.h"         // StrConcat — the parts it joins
 #include "backend/appData.h"
 #include "backend/session/session.h"
 #include "backend/backend_localization.h"            // Tstr — the language a caption is read in
@@ -294,6 +295,77 @@ std::vector<ibValue> ibValueSystemFunction::StrSplit(const ibValue& cSource, con
 			return parts;
 		from = at + 1;
 	}
+}
+
+// The template with its places filled: %N is the Nth value after it, counted from 1; %(N) is the same place where a
+// digit follows it ("%(1)0"); %% is a percent sign. A % that opens none of them is written as it stands ("50% off").
+// A place with no value is refused by name - a message with a part missing says the wrong thing quietly.
+ibString ibValueSystemFunction::StrTemplate(ibValue** paParams, const long lSizeArray)
+{
+	if (lSizeArray < 1)
+		ibBackendCoreException::Error(_("StrTemplate takes a template and the values of its places"));
+
+	const ibString text = paParams[0]->GetString();
+	ibString result;
+	size_t pos = 0;
+	while (pos < text.length()) {
+		if (text[pos] != ibT('%') || pos + 1 == text.length()) {
+			result += text[pos++];
+			continue;
+		}
+		if (text[pos + 1] == ibT('%')) {
+			result += ibT('%');
+			pos += 2;
+			continue;
+		}
+		const bool bracketed = text[pos + 1] == ibT('(');
+		const size_t digits = pos + (bracketed ? 2 : 1);
+		size_t end = digits, number = 0;
+		for (; end < text.length() && text[end] >= ibT('0') && text[end] <= ibT('9'); ++end)
+			if (number < 100000)   // past any count of values a call can pass - and no overflow
+				number = number * 10 + static_cast<size_t>(text[end] - ibT('0'));
+		if (end == digits || (bracketed && (end == text.length() || text[end] != ibT(')')))) {
+			result += text[pos++];   // not a place: the % as it stands
+			continue;
+		}
+		const size_t after = end + (bracketed ? 1 : 0);
+		if (number == 0 || number >= static_cast<size_t>(lSizeArray))
+			ibBackendCoreException::Error(_("StrTemplate: the place %s has no value - %s given"),
+				text.substr(pos, after - pos), ibString::Format(ibT("%ld"), lSizeArray - 1));
+		result += String(*paParams[number]);
+		pos = after;
+	}
+	return result;
+}
+
+// StrSplit the other way: the parts, each as String gives it, with the separator between them. What is joined is an
+// array - anything else is refused by what it is, not read as one part.
+ibString ibValueSystemFunction::StrConcat(const ibValue& cSource, const ibString& separator)
+{
+	ibValueArray* parts = nullptr;
+	if (!cSource.ConvertToValue(parts) || parts == nullptr)
+		ibBackendCoreException::Error(_("StrConcat joins an array, and was given %s"), cSource.GetClassName());
+
+	ibString result;
+	bool first = true;
+	for (const ibValue& part : parts->Values()) {
+		if (!first)
+			result += separator;
+		first = false;
+		result += String(part);
+	}
+	return result;
+}
+
+// Asked as Find asks - the case counts. An empty start or end is where every string starts and ends.
+bool ibValueSystemFunction::StrStartsWith(const ibValue& cSource, const ibValue& cStart)
+{
+	return cSource.GetString().StartsWith(cStart.GetString());
+}
+
+bool ibValueSystemFunction::StrEndsWith(const ibValue& cSource, const ibValue& cEnd)
+{
+	return cSource.GetString().EndsWith(cEnd.GetString());
 }
 
 ibString ibValueSystemFunction::StrGetLine(const ibValue& cValue, unsigned int nLine)

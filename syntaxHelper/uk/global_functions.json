@@ -422,6 +422,82 @@
       "reviewed": true
     },
     {
+      "id": "fn.StrTemplate",
+      "name_local": "StrTemplate",
+      "name_en": "StrTemplate",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrTemplate(template : string, value1 : any, ...)",
+      "description": "Шаблон, місця якого заповнені значеннями після нього: %1 — перше значення, %2 — друге і так далі; %(1) — те саме місце, коли за ним іде цифра; %% — знак відсотка. Знак %, який не відкриває місця, пишеться як є. Кожне значення підставляється так, як його дає String. Місце без значення — відмова з його ім'ям.",
+      "syntax_block": "StrTemplate(template : string, value1 : any, ...)",
+      "parameters": "template — текст із місцями. value1, ... — значення місць, по порядку.",
+      "return_descr": "Рядок.",
+      "example": "Message(StrTemplate(\"%1 винен %2\", Client, Debt));\nvar share = StrTemplate(\"%(1)0 із 100%\", 5);   // 50 із 100%",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["fn.StrReplace", "fn.String", "fn.StrConcat"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrConcat",
+      "name_local": "StrConcat",
+      "name_en": "StrConcat",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrConcat(strings : array, separator = \"\" : string)",
+      "description": "Частини масиву одним рядком, з роздільником між ними — StrSplit у зворотний бік. Кожна частина береться так, як її дає String. Не масив — відмова.",
+      "syntax_block": "StrConcat(strings : array, separator = \"\" : string)",
+      "parameters": "strings — масив частин. separator — що ставиться між двома частинами; за замовчуванням нічого.",
+      "return_descr": "Рядок. Порожній масив дає порожній рядок.",
+      "example": "var line = StrConcat(fields, \"|\");\nvar word = StrConcat(StrSplit(\"a-b-c\", \"-\"));   // abc",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["fn.StrSplit", "fn.StrTemplate"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrStartsWith",
+      "name_local": "StrStartsWith",
+      "name_en": "StrStartsWith",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrStartsWith(str : string, start : string)",
+      "description": "Чи починається рядок із даного тексту. Регістр враховується, як у Find. Будь-який рядок починається з порожнього.",
+      "syntax_block": "StrStartsWith(str : string, start : string)",
+      "parameters": "str — рядок, що перевіряється. start — текст, з якого він має починатися.",
+      "return_descr": "Булеве.",
+      "example": "if (StrStartsWith(Code, \"INV-\")) {\n    // рахунок\n}",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["fn.StrEndsWith", "fn.Find", "fn.Left"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrEndsWith",
+      "name_local": "StrEndsWith",
+      "name_en": "StrEndsWith",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrEndsWith(str : string, end : string)",
+      "description": "Чи закінчується рядок даним текстом. Регістр враховується, як у Find. Будь-який рядок закінчується порожнім.",
+      "syntax_block": "StrEndsWith(str : string, end : string)",
+      "parameters": "str — рядок, що перевіряється. end — текст, яким він має закінчуватися.",
+      "return_descr": "Булеве.",
+      "example": "if (StrEndsWith(FileName, \".xlsx\")) {\n    // книга Excel\n}",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["fn.StrStartsWith", "fn.Find", "fn.Right"],
+      "reviewed": false
+    },
+    {
       "id": "fn.StrCountOccur",
       "name_local": "StrCountOccur",
       "name_en": "StrCountOccur",

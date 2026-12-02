@@ -2199,6 +2199,44 @@ TEST_F(BuiltInRuntime, StrSplitCutsAtEachSeparatorCharacter) {
 	EXPECT_TRUE(parts(wxT("empty")).empty());
 }
 
+TEST_F(BuiltInRuntime, StrTemplateConcatStartsAndEnds) {
+	// A message was put together by a chain of StrReplace and a list joined by a loop: there was no StrTemplate and no
+	// StrConcat (#342). A place with no value is refused by name; StrStartsWith / StrEndsWith ask as Find asks.
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // the global API, as a host binds it
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+	ASSERT_TRUE(TryCompile(cc, wxT("var filled public; var digit public; var percent public; var joined public; var bare public;\n")
+		wxT("var starts public; var cased public; var ends public; var refused public;\n")
+		wxT("filled = StrTemplate(\"%1 owes %2\", \"Client 1\", 5);\n")
+		wxT("digit = StrTemplate(\"%(1)0 of 100%\", 5);\n")
+		wxT("percent = StrTemplate(\"%%1 is %1\", \"one\");\n")
+		wxT("joined = StrConcat(StrSplit(\"a|b|c\", \"|\"), \", \");\n")
+		wxT("bare = StrConcat(StrSplit(\"a|b\", \"|\"));\n")
+		wxT("starts = StrStartsWith(\"Invoice 7\", \"Invoice\");\n")
+		wxT("cased = StrStartsWith(\"Invoice 7\", \"invoice\");\n")
+		wxT("ends = StrEndsWith(\"Invoice 7\", \" 7\");\n")
+		wxT("try { StrTemplate(\"%1 and %2\", \"one\"); } except { refused = ErrorDescription(); }")));
+
+	ibProcUnit pu;
+	ibString strError;
+	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
+
+	const auto read = [&pu](const ibString& name) {
+		ibValue value;
+		pu.GetPropVal(name, value);
+		return value;
+	};
+	EXPECT_EQ(read(wxT("filled")).GetString(), ibString(wxT("Client 1 owes 5")));
+	EXPECT_EQ(read(wxT("digit")).GetString(), ibString(wxT("50 of 100%"))) << "%(1) is the place a digit follows; a bare % stays";
+	EXPECT_EQ(read(wxT("percent")).GetString(), ibString(wxT("%1 is one")));
+	EXPECT_EQ(read(wxT("joined")).GetString(), ibString(wxT("a, b, c")));
+	EXPECT_EQ(read(wxT("bare")).GetString(), ibString(wxT("ab"))) << "no separator - nothing between";
+	EXPECT_TRUE(read(wxT("starts")).GetBoolean());
+	EXPECT_FALSE(read(wxT("cased")).GetBoolean()) << "the case counts, as Find's";
+	EXPECT_TRUE(read(wxT("ends")).GetBoolean());
+	EXPECT_NE(read(wxT("refused")).GetString().find(ibString(wxT("%2"))), ibString::npos) << "the place with no value is named";
+}
+
 TEST_F(BuiltInRuntime, FillPropertyValuesCopiesWhatBothSidesHave) {
 	// There was no FillPropertyValues (#300): a ported module filled a structure field by field. With no list it
 	// fills what the source has and the receiver takes; a list names exactly what is filled; exclude leaves out

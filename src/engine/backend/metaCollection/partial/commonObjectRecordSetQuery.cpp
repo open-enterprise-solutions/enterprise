@@ -299,10 +299,13 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 	//
 	// The attributes are asked for once: the list is built by a walk of the metaobject each time it is asked, and
 	// asked per line it was a pass over the register's attributes for every one of a payroll's 72 234 movements.
+	//
+	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): its lines are not checked.
+	const bool load = m_dataExchange->IsLoad();
 	const auto attributes = m_metaObject->GetGenericAttributeArrayObject();
 	bool fillCheck = true; long currLine = 1;
 	ibString fillErrors;
-	for (long row = 0; row < GetRowCount(); row++) {
+	for (long row = 0; !load && row < GetRowCount(); row++) {
 		const ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(row));
 		ibASSERT(node);
 		for (const auto object : attributes) {

@@ -63,6 +63,11 @@ public:
 	static int StrLineCount(const ibValue& cSource);
 	static ibString StrGetLine(const ibValue& cValue, unsigned int nLine);
 	static std::vector<ibValue> StrSplit(const ibValue& cSource, const ibValue& cSeparators, bool includeBlank = true);
+	// paParams[0] is the template, the values for its places after it — see the note on the definition.
+	static ibString StrTemplate(ibValue** paParams, const long lSizeArray);
+	static ibString StrConcat(const ibValue& cSource, const ibString& separator);
+	static bool StrStartsWith(const ibValue& cSource, const ibValue& cStart);
+	static bool StrEndsWith(const ibValue& cSource, const ibValue& cEnd);
 	static ibString Upper(const ibValue& cSource);
 	static ibString Lower(const ibValue& cSource);
 	static ibString Chr(short nCode);

@@ -422,6 +422,82 @@
       "reviewed": true
     },
     {
+      "id": "fn.StrTemplate",
+      "name_local": "StrTemplate",
+      "name_en": "StrTemplate",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrTemplate(template : string, value1 : any, ...)",
+      "description": "Шаблон, места которого заполнены значениями после него: %1 — первое значение, %2 — второе и так далее; %(1) — то же место, когда за ним идёт цифра; %% — знак процента. Знак %, который не открывает места, пишется как есть. Каждое значение подставляется так, как его даёт String. Место без значения — отказ с его именем.",
+      "syntax_block": "StrTemplate(template : string, value1 : any, ...)",
+      "parameters": "template — текст с местами. value1, ... — значения мест, по порядку.",
+      "return_descr": "Строка.",
+      "example": "Message(StrTemplate(\"%1 должен %2\", Client, Debt));\nvar share = StrTemplate(\"%(1)0 из 100%\", 5);   // 50 из 100%",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.StrReplace", "fn.String", "fn.StrConcat"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrConcat",
+      "name_local": "StrConcat",
+      "name_en": "StrConcat",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrConcat(strings : array, separator = \"\" : string)",
+      "description": "Части массива одной строкой, с разделителем между ними — StrSplit в обратную сторону. Каждая часть берётся так, как её даёт String. Не массив — отказ.",
+      "syntax_block": "StrConcat(strings : array, separator = \"\" : string)",
+      "parameters": "strings — массив частей. separator — что ставится между двумя частями; по умолчанию ничего.",
+      "return_descr": "Строка. Пустой массив даёт пустую строку.",
+      "example": "var line = StrConcat(fields, \"|\");\nvar word = StrConcat(StrSplit(\"a-b-c\", \"-\"));   // abc",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.StrSplit", "fn.StrTemplate"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrStartsWith",
+      "name_local": "StrStartsWith",
+      "name_en": "StrStartsWith",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrStartsWith(str : string, start : string)",
+      "description": "Начинается ли строка с данного текста. Регистр учитывается, как у Find. Любая строка начинается с пустой.",
+      "syntax_block": "StrStartsWith(str : string, start : string)",
+      "parameters": "str — проверяемая строка. start — текст, с которого она должна начинаться.",
+      "return_descr": "Булево.",
+      "example": "if (StrStartsWith(Code, \"INV-\")) {\n    // счёт\n}",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.StrEndsWith", "fn.Find", "fn.Left"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrEndsWith",
+      "name_local": "StrEndsWith",
+      "name_en": "StrEndsWith",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrEndsWith(str : string, end : string)",
+      "description": "Заканчивается ли строка данным текстом. Регистр учитывается, как у Find. Любая строка заканчивается пустой.",
+      "syntax_block": "StrEndsWith(str : string, end : string)",
+      "parameters": "str — проверяемая строка. end — текст, которым она должна заканчиваться.",
+      "return_descr": "Булево.",
+      "example": "if (StrEndsWith(FileName, \".xlsx\")) {\n    // книга Excel\n}",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.StrStartsWith", "fn.Find", "fn.Right"],
+      "reviewed": false
+    },
+    {
       "id": "fn.StrCountOccur",
       "name_local": "StrCountOccur",
       "name_en": "StrCountOccur",

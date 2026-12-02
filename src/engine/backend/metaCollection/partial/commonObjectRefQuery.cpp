@@ -315,12 +315,15 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
 
 bool ibValueRecordDataObjectRef::SaveData()
 {
+	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): no field of it is checked, nor a line of its
+	// sections — the data is another base's, and whether it is complete is the loader's to say.
+	const bool load = IsDataExchange();
 	//check fill attributes
 	bool fillCheck = true;
 	ibString unfilled;   // the fields that refused, by name — carried up, not only whispered
 	ibASSERT(m_metaObject);
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
-		if (!object->FillCheck()) continue;
+		if (load || !object->FillCheck()) continue;
 		// A REQUIREMENT ONLY BINDS WHERE THE FIELD APPLIES. An attribute declared for items alone
 		// (a characteristic's Type) is not part of a FOLDER, so demanding it there would make
 		// folders unsavable over a field their form never shows.

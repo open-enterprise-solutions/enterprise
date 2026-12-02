@@ -422,6 +422,82 @@
       "reviewed": true
     },
     {
+      "id": "fn.StrTemplate",
+      "name_local": "StrTemplate",
+      "name_en": "StrTemplate",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrTemplate(template : string, value1 : any, ...)",
+      "description": "The template with its places filled by the values after it: %1 is the first value, %2 the second, and so on; %(1) is the same place where a digit follows it; %% is a percent sign. A % that opens no place is written as it stands. Each value goes in as String gives it. A place with no value is refused, by name.",
+      "syntax_block": "StrTemplate(template : string, value1 : any, ...)",
+      "parameters": "template — the text with its places. value1, ... — the values of the places, in order.",
+      "return_descr": "String.",
+      "example": "Message(StrTemplate(\"%1 owes %2\", Client, Debt));\nvar share = StrTemplate(\"%(1)0 of 100%\", 5);   // 50 of 100%",
+      "availability": "Client, Server",
+      "see_also": ["fn.StrReplace", "fn.String", "fn.StrConcat"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrConcat",
+      "name_local": "StrConcat",
+      "name_en": "StrConcat",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrConcat(strings : array, separator = \"\" : string)",
+      "description": "The parts of an array as one string, the separator between them - StrSplit the other way. Each part goes in as String gives it. Anything but an array is refused.",
+      "syntax_block": "StrConcat(strings : array, separator = \"\" : string)",
+      "parameters": "strings — the array of parts. separator — what goes between two parts; nothing by default.",
+      "return_descr": "String. An empty array gives an empty string.",
+      "example": "var line = StrConcat(fields, \"|\");\nvar word = StrConcat(StrSplit(\"a-b-c\", \"-\"));   // abc",
+      "availability": "Client, Server",
+      "see_also": ["fn.StrSplit", "fn.StrTemplate"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrStartsWith",
+      "name_local": "StrStartsWith",
+      "name_en": "StrStartsWith",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrStartsWith(str : string, start : string)",
+      "description": "Whether a string starts with the given text. The case counts, as it does for Find. Every string starts with an empty one.",
+      "syntax_block": "StrStartsWith(str : string, start : string)",
+      "parameters": "str — the string asked. start — the text it should start with.",
+      "return_descr": "Boolean.",
+      "example": "if (StrStartsWith(Code, \"INV-\")) {\n    // an invoice\n}",
+      "availability": "Client, Server",
+      "see_also": ["fn.StrEndsWith", "fn.Find", "fn.Left"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.StrEndsWith",
+      "name_local": "StrEndsWith",
+      "name_en": "StrEndsWith",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "StrEndsWith(str : string, end : string)",
+      "description": "Whether a string ends with the given text. The case counts, as it does for Find. Every string ends with an empty one.",
+      "syntax_block": "StrEndsWith(str : string, end : string)",
+      "parameters": "str — the string asked. end — the text it should end with.",
+      "return_descr": "Boolean.",
+      "example": "if (StrEndsWith(FileName, \".xlsx\")) {\n    // a workbook\n}",
+      "availability": "Client, Server",
+      "see_also": ["fn.StrStartsWith", "fn.Find", "fn.Right"],
+      "reviewed": false
+    },
+    {
       "id": "fn.StrCountOccur",
       "name_local": "StrCountOccur",
       "name_en": "StrCountOccur",

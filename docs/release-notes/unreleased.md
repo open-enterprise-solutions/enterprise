@@ -200,6 +200,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   an identity, an exchange between two bases or a load run again keeps the identifiers and needs no table from theirs to
   new ones. An identifier a row is already written under is refused by the write, text that is no GUID by the creator.
   Without the argument, or with the nil identifier, nothing changes.
+- **A load is written as it is given: `DataExchange.Load = True`.** An object or a record set with the flag set before
+  `Write()` is stored without a fill check, a code or a number, a date of its own or a check of predefined items; a
+  document keeps the posted mark it came with and its posting does not run, and an accounting register's lines are
+  neither completed by their accounts nor weighed. Its movements are loaded after it as record sets of their own, so
+  the parts of a load can run side by side. `BeforeWrite` and `OnWrite` still run, and read the flag.
+- **`AdditionalProperties`** — a Structure on every reference object and record set that lives as long as the object
+  and is never stored: a mark the code puts on before `Write()` (`AdditionalProperties.Insert("NoVersion", True)`) is
+  read by every handler of that write. A fresh object, and a copy, start with none.
 - **A union of plain reads is one statement on the server.** A branch of `UNION` / `UNION ALL` that reads the columns of
   one table as they are goes into the server's statement as a derived table, under its reader's rights - its role's row
   filter inside it, and with `SELECT ALLOWED` a table the user may not read is a branch of no row while the others are
@@ -213,6 +221,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   copying the rows into a value table with `Unload` first.
 - **`StrSplit(string, separators, includeBlank = true)`** cuts a string into an Array of its parts. Each
   character of `separators` is a separator; with `includeBlank` false the empty parts are left out.
+- **`StrTemplate(template, value1, …)`** puts its values into `%1` … `%N` (`%(N)` where a digit follows, `%%` for a
+  percent sign); a place with no value is refused. **`StrConcat(array, separator = "")`** joins an array's values
+  as strings. **`StrStartsWith(string, start)`** and **`StrEndsWith(string, end)`** compare in case, as `Find` does.
 - **`FillPropertyValues(receiver, source, list, exclude)`** fills the receiver's properties with the source's of the
   same names: a structure, a row, an object alike, and nothing is added to the receiver. With no list, every property
   the source has and the receiver can take; a list, names separated by commas, fills exactly those, and a name either

@@ -1990,6 +1990,28 @@ protected:
 
 #include "backend/srcDataObject.h"
 
+// ⭐ DataExchange — THE EXCHANGE FLAG OF ONE OBJECT OR RECORD SET (#352): `Load`, writable, False until something sets
+// it, never stored. A loader sets it before the write (`Object.DataExchange.Load = True`), and the write then stores
+// the data as it is given — no check of its own refuses it, no code or number is taken, a document keeps the posted
+// mark it came with and nothing of its posting runs (its movements are loaded after it, set by set); the module's
+// handlers read it too (`If DataExchange.Load Then Return`). One value on both sides: the object holds it and binds it as its module's export variable, as a
+// record set binds Filter. A reference object and a record set hold one each (m_dataExchange).
+class BACKEND_API ibValueDataExchange : public ibValueDynamicMembers {
+public:
+
+	ibValueDataExchange();
+
+	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
+	bool IsLoad() const { return m_load; }
+
+	void FillMembers(ibMemberTable& helper) const;   // bound in ctor
+
+private:
+	bool m_load = false;
+};
+
 //********************************************************************************************
 //*                                      Object                                              *
 //********************************************************************************************
@@ -2377,6 +2399,8 @@ public:
 	//is new object?
 	virtual bool IsNewObject() const { return m_newObject; }
 
+	virtual bool IsDataExchange() const override { return m_dataExchange->IsLoad(); }
+
 	//check is empty
 	virtual bool IsEmpty() const {
 		return !m_objGuid.isValid();
@@ -2594,6 +2618,14 @@ protected:
 	// current DataVersion at Write/Delete time. Empty for new objects.
 	// See LockAndCheckDataVersion + docs/private/record-locks.md.
 	ibString m_loadedDataVersion;
+
+	// DataExchange — made with the object, a copy's its own; bound in InitializeObject as the module's export variable,
+	// so the object and its module hold one value.
+	ibValuePtr<ibValueDataExchange> m_dataExchange;
+	// AdditionalProperties — a Structure of whatever the code around a write hangs on the object: a mark put on before
+	// Write lives through every handler of that write. The cell holds it; made with the object, a copy's its own, bound
+	// in InitializeObject as the module's export variable, never stored.
+	ibValue m_additionalProperties;
 
 public:
 	// Override ibSourceDataObject::TryLock — keys the lock
@@ -3105,8 +3137,8 @@ public:
 	bool InitializeObject(const ibValueRecordSetObject* source = nullptr, bool newRecord = false);
 	// The set's own members, a level of their own under the module's names and above a register's verbs:
 	// LockForUpdate, and the row verbs every register answers alike (Total, UnloadColumn, FindRows - the RAM
-	// base's, as a value table and a tabular section answer them). (Filter is the module's — an export
-	// variable, InitializeObject.)
+	// base's, as a value table and a tabular section answer them). (Filter, DataExchange and AdditionalProperties are the module's —
+	// export variables, InitializeObject.)
 	void FillRecordSetMembers(ibMemberTable& helper) const;
 
 	bool FindKeyValue(const ibMetaID& id) const { return m_keyValues.find(id) != m_keyValues.end(); }
@@ -3323,6 +3355,8 @@ protected:
 
 	ibValuePtr<ibValueRecordSetObjectRegisterColumnCollection> m_recordColumnCollection;
 	ibValuePtr<ibValueRecordSetObjectRegisterKeyValue> m_recordSetKeyValue;
+	ibValuePtr<ibValueDataExchange> m_dataExchange;   // DataExchange — as an object's
+	ibValue m_additionalProperties;   // AdditionalProperties — as an object's
 
 };
 

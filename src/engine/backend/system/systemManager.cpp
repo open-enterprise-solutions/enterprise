@@ -139,7 +139,12 @@ enum
 	//--- A string cut into parts: at the END, for the same reason.
 	enStrSplit,
 	//--- A value's properties filled from another's: at the END, for the same reason.
-	enFillPropertyValues
+	enFillPropertyValues,
+	//--- A string made by a template or of parts, and asked how it starts and ends: at the END, for the same reason.
+	enStrTemplate,
+	enStrConcat,
+	enStrStartsWith,
+	enStrEndsWith
 };
 
 void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
@@ -278,6 +283,10 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("StrSplit"), 3, ibT("StrSplit(str : string, separators : string, includeBlank = true : boolean)"));
 	helper.AppendProc(ibT("FillPropertyValues"), 4,
 		ibT("FillPropertyValues(receiver : any, source : any, list = \"\" : string, exclude = \"\" : string)"));
+	helper.AppendFunc(ibT("StrTemplate"), -1, ibT("StrTemplate(template : string, value1 : any, ...)"));
+	helper.AppendFunc(ibT("StrConcat"), 2, ibT("StrConcat(strings : array, separator = \"\" : string)"));
+	helper.AppendFunc(ibT("StrStartsWith"), 2, ibT("StrStartsWith(str : string, start : string)"));
+	helper.AppendFunc(ibT("StrEndsWith"), 2, ibT("StrEndsWith(str : string, end : string)"));
 };
 
 #include "backend/compiler/enumUnit.h"
@@ -440,6 +449,10 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enBase64Value: pvarRetValue = ibValueBinaryData::Base64Value(paParams[0]->GetString()); return true;
 		case enStrSplit: pvarRetValue = new ibValueArray(StrSplit(*paParams[0], *paParams[1],
 			lSizeArray > 2 ? paParams[2]->GetBoolean() : true)); return true;
+		case enStrTemplate: pvarRetValue = StrTemplate(paParams, lSizeArray); return true;
+		case enStrConcat: pvarRetValue = StrConcat(*paParams[0], lSizeArray > 1 ? paParams[1]->GetString() : ibString()); return true;
+		case enStrStartsWith: pvarRetValue = StrStartsWith(*paParams[0], *paParams[1]); return true;
+		case enStrEndsWith: pvarRetValue = StrEndsWith(*paParams[0], *paParams[1]); return true;
 		case enEvaluate: pvarRetValue = Evaluate(paParams[0]->GetString()); return true;
 		case enExecute: Execute(paParams[0]->GetString()); return true;
 		case enFormat: pvarRetValue = Format(*paParams[0], paParams[1]->GetString()); return true;

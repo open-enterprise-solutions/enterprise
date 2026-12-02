@@ -157,9 +157,11 @@ bool ibValueTabularSectionDataObjectRef::SaveData()
 	// The attributes are asked for once: the list is built by a walk of the metaobject each time it is asked, and
 	// asked per line it was a pass over the section's attributes for every one of a payroll's 72 234 lines.
 	const auto attributes = m_metaTable->GetGenericAttributeArrayObject();
+	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load of the object, #352): its lines are not checked.
+	const bool load = m_objectValue->IsDataExchange();
 	//check fill attributes
 	bool fillCheck = true; long currLine = 1;
-	for (long row = 0; row < GetRowCount(); row++) {
+	for (long row = 0; !load && row < GetRowCount(); row++) {
 		const ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(row));   // the line, once
 		ibASSERT(node);
 		for (const auto object : attributes) {

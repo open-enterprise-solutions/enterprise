@@ -988,6 +988,10 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountDimensionKinds()
 
 bool ibValueRecordSetObjectAccountingRegister::WriteRecordSet(bool replace, bool clearTable)
 {
+	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): its lines are neither completed by their accounts
+	// nor weighed — the accounts may come after them, and the balance is the other base's.
+	if (m_dataExchange->IsLoad())
+		return ibValueRecordSetObject::WriteRecordSet(replace, clearTable);
 	// THE ANALYTICS FIRST, THE KINDS OF ACCOUNTING NEXT — every slot the account declares holds its kind and a value
 	// of it, and the balance below must not weigh a figure this account does not keep, nor the base store one.
 	ApplyAccountDimensionKinds();
