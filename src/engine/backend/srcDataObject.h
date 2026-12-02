@@ -3,13 +3,15 @@
 
 #include <vector>
 
-#include "backend/srcObject.h"          // ibSourceObject (base) + ibValueMetaObjectCompositeData fwd
-#include "backend/srcColumn.h"          // ibBackendSourceColumn / ibTypeDescription (a node's descriptor, nested ibSourceExplorer)
+
+#include "core/clsid.h"                 // ibClassID (GetSourceClassType)
+#include "core/description/sourceDescription.h"  // ibSourceHop — a binding path is {id, expected type} per hop
+#include "backend/backend.h"            // BACKEND_API — first, before anything else defines the export macro
+#include "backend/srcColumn.h"         // ibBackendSourceColumn / ibTypeDescription (a node's descriptor, nested ibSourceExplorer)
 #include "backend/uniqueKey.h"          // ibUniqueKey (GetGuid)
 #include "backend/lock/lockHandle.h"    // ibLockHandle (m_lockHandle)
 #include "backend/lock/lockTypes.h"     // ibLockMode (TryLock)
 #include "backend/compiler/value.h"     // ibValue (inline GetValueByPath default-constructs one)
-#include "core/description/sourceDescription.h"  // ibSourceHop — a binding path is {id, expected type} per hop
 #include "backend/createRequest.h"      // ibSelectMode — what choosing a field's value opens on (GetSelectMode)
 
 // What a field says about its value — asked by id below, bodies in srcDataObject.cpp.
@@ -18,13 +20,12 @@ struct ibChoiceParametersDescription;
 
 class BACKEND_API ibTranslateString;     // backend/backend_localization.h
 
-#include "backend/metaCollection/genericData.h"   // ibValueMetaObjectGenericData COMPLETE -> the covariant GetSourceMetaObject() -> GenericData* compiles (no casts). genericData.h fwd-declares ibSourceDataObject, so no cycle.
 
 // ibSourceDataObject: a concrete SOURCE instance, mostly metadata-independent. The self-describing
 // data node the binding hops over (GetSourceExplorer -> node by id -> GetValue -> next source).
 // Extracted from commonObject.h so the reference value can inherit it without a cycle (commonObject.h
 // includes reference.h before this class). m_sourceExplorer is empty (no alloc) until first used.
-class BACKEND_API ibSourceDataObject : public ibSourceObject {
+class BACKEND_API ibSourceDataObject {
 public:
 
 	// ibSourceExplorer: a source's column/field TEMPLATE (one-time form generation + the picker),
@@ -47,6 +48,7 @@ public:
 			eSrcSelect = 1 << 3,
 			eSrcDefault = 1 << 4,
 			eSrcChoiceMode = 1 << 5,   // a TABLE node is a value PICKER (choice mode): the tablebox shows Select first
+			eSrcField = 1 << 6,        // a FIELD node (AppendField): one value — under a table too, never a column of its rows
 		};
 
 	private:
@@ -134,6 +136,7 @@ public:
 		bool IsEnabled()      const { return (m_sourceInfo.m_flags & eSrcEnabled) != 0; }
 		bool IsVisible()      const { return (m_sourceInfo.m_flags & eSrcVisible) != 0; }
 		bool IsTableSection() const { return (m_sourceInfo.m_flags & eSrcTableSection) != 0; }
+		bool IsField()        const { return (m_sourceInfo.m_flags & eSrcField) != 0; }
 		bool IsSelect()       const { return (m_sourceInfo.m_flags & eSrcSelect) != 0; }
 		bool IsDefault()      const { return (m_sourceInfo.m_flags & eSrcDefault) != 0; }
 		void SetDefault(bool on = true) { if (on) m_sourceInfo.m_flags |= eSrcDefault; else m_sourceInfo.m_flags &= ~eSrcDefault; }
@@ -195,6 +198,17 @@ public:
 			ibSourceExplorer& table = m_arraySource.emplace_back(ibSourceExplorer{ name, synonym, id, typeDesc, /*tableSection*/true });
 			table.m_sourceInfo.m_owner = m_sourceInfo.m_owner;
 			return table;
+		}
+
+		// …and a FIELD node — one value, not a table, and under a table not a column of its rows (a column's total). It
+		// may have fields of its own, what it leads to (a table box's current row: the columns of its model). Returns a
+		// reference so the caller adds them via AppendColumn.
+		ibSourceExplorer& AppendField(const ibString& name, const ibString& synonym, const ibMetaID& id,
+			const ibTypeDescription& typeDesc) {
+			ibSourceExplorer& field = m_arraySource.emplace_back(ibSourceExplorer{ name, synonym, id, typeDesc });
+			field.m_sourceInfo.m_owner = m_sourceInfo.m_owner;
+			field.m_sourceInfo.m_flags |= eSrcField;
+			return field;
 		}
 
 		// By POINTER — no copy of the node + its child vector (the no-allocation discipline). An out-of-
@@ -326,11 +340,21 @@ public:
 	//get unique identifier 
 	virtual const ibUniqueKey& GetGuid() const = 0;
 
-	//get metaData from object. Covariant ibValueMetaObjectGenericData* — the PRECISE type, no caller-side
-	// cast: GenericData is COMPLETE here via genericData.h (extracted from commonObject.h so srcDataObject.h
-	// can include it without the reference.h cycle). Concrete data sources narrow further (RecordData* etc.)
-	// in their own headers.
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const = 0;
+	//get metadata
+	virtual const class BACKEND_API ibMetaData* GetSourceMetaData() const = 0;
+
+	// THE OBJECT A FORM STANDS ON — the metaobject of an object, a list, a register, a manager: its forms, its
+	// commands, its manager. None by default: a table (a section) is no object, and a source of no metaobject has none.
+	virtual const class BACKEND_API ibValueMetaObjectGenericData* GetSourceGenericObject() const { return nullptr; }
+
+	// …and THE METAOBJECT ANY SOURCE HAS — the object's above, or a table's own (a section's, ibTabularDataObject).
+	virtual const class BACKEND_API ibValueMetaObjectCompositeData* GetSourceMetaObject() const;   // srcDataObject.cpp
+
+	//Get ref class
+	virtual ibClassID GetSourceClassType() const = 0;
+
+	//Get presentation
+	virtual ibString GetSourceCaption() const = 0;
 
 	//support source data
 	virtual const ibSourceExplorer* GetSourceExplorer() const = 0;
@@ -469,9 +493,10 @@ protected:
 private:
 
 	// ONE STEP DOWN THE EXPLORER TREE — the one both walks (WalkColumns) take: from `node`, found on the level the walk
-	// stands on, to the level the next segment is looked up on. Null when the hop no longer resolves.
+	// stands on, to the level the next segment is looked up on. `standing` — the source the walk stepped into and asks
+	// the next hop of (a section); none, and the node's owner is asked. Null when the hop no longer resolves.
 	static const ibSourceExplorer* StepInto(const ibSourceExplorer* node, const ibSourceHop& hop,
-		const class ibTabularDataObject*& table, std::vector<ibValue>& held);
+		const ibSourceDataObject*& standing, std::vector<ibValue>& held);
 };
 
 // ----------------------------------------------------------------------------
@@ -523,6 +548,32 @@ private:
 
 	T* m_ptr = nullptr;
 };
+
+// A FIELD MADE OF A COLUMN — one a source offers beside its columns (a value table: a column's total), its id the
+// column's own made one of that kind: negative (a declared column's is positive, 0 is none), the id with its sign
+// (zigzag) in the digits above the kind, the kind the low octal digit — never 0, so never a negative multiple of 8,
+// which a source's own tables are (g_settingsFilterId…). Two equal numbers — one kind over one column.
+enum SyntheticKind : ibSourceId {
+	Total = 1,   // a column's total
+	Field = 2,
+	Other = 3
+};
+
+constexpr ibSourceId SyntheticId(SyntheticKind kind, ibSourceId value)
+{
+	const ibSourceId zigzag = value < 0 ? -value * 2 + 1 : value * 2;
+	return -(zigzag * 8 + kind);
+}
+
+// …AND BACK: whether `id` is one of that KIND, and the column's id it stands over (`value`).
+constexpr bool SyntheticValue(SyntheticKind kind, ibSourceId id, ibSourceId& value)
+{
+	if (id >= 0 || -id % 8 != kind)
+		return false;
+	const ibSourceId zigzag = -id / 8;
+	value = zigzag % 2 != 0 ? -(zigzag - 1) / 2 : zigzag / 2;
+	return true;
+}
 
 // Global alias so every existing 'ibSourceExplorer' spelling keeps resolving now the type is nested.
 using ibSourceExplorer = ibSourceDataObject::ibSourceExplorer;

@@ -148,7 +148,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(cons
 		// them all in one place — of one object, or of every one of a kind (`CatalogManager`). The owner is the one
 		// its source names; a shared form has none, and no manager. Cancel: the form is not handed out.
 		const ibSourceDataObject* const source = result->GetSourceObject();
-		if (const ibValueMetaObjectGenericData* const owner = source != nullptr ? source->GetSourceMetaObject() : nullptr) {
+		if (const ibValueMetaObjectGenericData* const owner = source != nullptr ? source->GetSourceGenericObject() : nullptr) {
 			ibValue form = result;
 			ibValue cancel = false;
 			ibValue* params[] = { &form, &cancel };

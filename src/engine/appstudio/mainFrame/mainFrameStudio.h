@@ -182,6 +182,8 @@ private:
 	// THE SYNTAX HELPER — the desktop's pane on the right, made the first time it is asked for.
 	void EnsureHelpPane();
 	void ToggleHelpPane();
+	// …and `identifier`, the word at an editor's caret, looked up in it: one article shown, several offered to choose from.
+	void OpenHelpForCursor(const wxString& identifier);
 
 	//events
 	void OnStartDebug(wxCommandEvent& event);

@@ -381,6 +381,36 @@ TEST(HelpLoader, AnOwnerIdIsRead)
 	EXPECT_TRUE(button->ownerId.IsEmpty());
 }
 
+// A FILE a locale has not translated is read in English, the corpus's own language: only a whole locale fell back, and
+// a Ukrainian studio, shipped without form_controls.json, said nothing of a form's elements (2026-12-02). What the
+// locale has stays its own, and the substitution is said, once per file.
+TEST(HelpLoader, AnUntranslatedBucketIsReadInEnglish)
+{
+	const ibString root = WriteHelpBucket(
+		R"({ "format": "OES-HELP-1.0", "schema_version": 1, "locale": "en", "entries": [)"
+		R"({ "id": "cls.Table", "name_local": "Table", "name_en": "Table", "kind": "collection" })"
+		R"(] })");
+	const ibString uk = root + ibFILE_SEP_PATH + wxT("uk");
+	wxFileName::Mkdir(uk, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
+	const std::string translated =
+		R"({ "format": "OES-HELP-1.0", "schema_version": 1, "locale": "uk", "entries": [)"
+		R"({ "id": "fn.Message", "name_local": "Message", "name_en": "Message", "kind": "system_procedure" })"
+		R"(] })";
+	wxFile out(uk + ibFILE_SEP_PATH + wxT("global_functions.json"), wxFile::write);
+	out.Write(translated.data(), translated.size());
+	out.Close();
+
+	const ibHelpLoadResult loaded = LoadHelpCorpus(wxT("uk"), root);
+	wxFileName::Rmdir(root, wxPATH_RMDIR_RECURSIVE);
+	ASSERT_TRUE(loaded.ok());
+	ASSERT_NE(loaded.corpus, nullptr);
+
+	EXPECT_NE(loaded.corpus->FindById(wxT("fn.Message")), nullptr) << "what the locale has is read from it";
+	EXPECT_NE(loaded.corpus->FindById(wxT("cls.Table")), nullptr) << "what it has not translated is read in English";
+	EXPECT_TRUE(SaysSomethingAbout(loaded.corpus->LoadErrors(), wxT("types.json")))
+		<< "...and the substitution is said";
+}
+
 // THE VOCABULARY, PINNED FROM THE CORPUS'S SIDE. The shipped corpus writes kind words the loader did
 // not know - property, method, procedure, system_procedure - and an unknown word fell through to
 // kKeyword in silence, so 37 English articles (and 74 more across the other two locales) described a

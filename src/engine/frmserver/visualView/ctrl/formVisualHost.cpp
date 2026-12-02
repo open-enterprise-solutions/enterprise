@@ -99,7 +99,7 @@ const ibValueMetaObjectGenericData* ibValueForm::GetMetaObject() const
 		return nullptr;
 	// (a) RUNTIME — the main holds a LIVE source that knows its metaobject directly.
 	if (const ibSourceDataObject* src = mainAttr->GetSourceValue())
-		if (const ibValueMetaObjectGenericData* obj = src->GetSourceMetaObject())
+		if (const ibValueMetaObjectGenericData* obj = src->GetSourceGenericObject())
 			return obj;
 	// (b) STUDIO — no live value; resolve the main's TYPE (an object reference) to the object metaobject through
 	// the form's own application. Same resolve the attribute tree uses (ConvertToMetaIds) — metadata, not a live value.

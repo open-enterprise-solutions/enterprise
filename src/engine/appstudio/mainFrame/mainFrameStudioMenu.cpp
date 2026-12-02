@@ -24,6 +24,7 @@ void ibFrontendMainFrameStudio::SetDefaultHotKeys()
 	// RawCtrl is identical to Ctrl. Without these SetShortcut calls
 	// ibKeyBinder strips the accelerator labels during LoadOptions.
 	m_keyBinder.SetShortcut(wxID_FRONTEND_SYNTAX_HELPER, wxT("RawCtrl+Alt+F1"));
+	m_keyBinder.SetShortcut(wxID_FRONTEND_SYNTAX_HELPER_LOOKUP, wxT("RawCtrl+F1"));
 }
 
 //********************************************************************************
@@ -148,6 +149,20 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	Bind(wxEVT_MENU,
 	     [this](wxCommandEvent&) { ToggleHelpPane(); },
 	     wxID_FRONTEND_SYNTAX_HELPER);
+	// …and the caret's word looked up in it. The editor sends the word with the command (its menu, ibCodeEditor); Ctrl+F1
+	// reaches the frame without one and is handed to the window in focus — the editor, when it is one, sends it back
+	// with its word. Handed on without propagating: a window that does not take it must not bring it back here.
+	Bind(wxEVT_MENU, [this](wxCommandEvent& event) {
+		wxWindow* const focus = wxWindow::FindFocus();
+		if (event.GetString().IsEmpty() && focus != nullptr && event.GetEventObject() != focus) {
+			wxCommandEvent ask(wxEVT_MENU, wxID_FRONTEND_SYNTAX_HELPER_LOOKUP);
+			ask.SetEventObject(this);
+			ask.StopPropagation();
+			if (focus->ProcessWindowEvent(ask))
+				return;
+		}
+		OpenHelpForCursor(event.GetString());
+	}, wxID_FRONTEND_SYNTAX_HELPER_LOOKUP);
 	// About — the server's schema, asked for and shown as its menu item would be.
 	Bind(wxEVT_MENU,
 	     [this](wxCommandEvent&) { OpenSchema(ibProtocol::ibSchema::ibKind::About); },

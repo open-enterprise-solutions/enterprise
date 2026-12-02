@@ -13,7 +13,7 @@ constexpr ibClassID g_valueListItemCLSID = system_to_clsid("VL_VLIT");
 // the check and the picture a row adds on top of it. Nobody declares them and nobody adds to them. So the list
 // reads, moves, sorts and walks its rows the way a table does, and a form shows it as one: a table box, the
 // current row, the table's commands, the same protocol.
-class BACKEND_API ibValueValueList : public ibValueModelStorage, public ibSourceDataObject {
+class BACKEND_API ibValueValueList : public ibValueModelStorage {
 	enum Func {
 		enAdd = 0, enInsert, enCount, enGet, enDelete, enClear, enFindByValue,
 		enUnloadValues, enLoadValues, enCopy, enSortByValue, enSortByPresentation, enFillChecks, enMove, enIndex,
@@ -24,8 +24,7 @@ public:
 
 	class ibValueValueListColumnCollection : public ibValueModelColumnCollection {
 	public:
-		class ibValueValueListColumnInfo : public ibValueModelColumnCollection::ibValueModelColumnInfo,
-			public ibBackendSourceColumn {
+		class ibValueValueListColumnInfo : public ibValueModelColumnCollection::ibValueModelColumnInfo {
 		public:
 			ibValueValueListColumnInfo() = default;
 			ibValueValueListColumnInfo(unsigned int id, const ibString& name, const ibString& caption, const ibTypeDescription& type) :
@@ -112,13 +111,9 @@ public:
 	void Move(const ibValue& item, long offset);
 
 #pragma region _source_data_
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return nullptr; }
 	virtual ibClassID GetSourceClassType() const override { return g_valueListCLSID; }
 	virtual const ibMetaData* GetSourceMetaData() const override;
-	virtual ibString GetSourceCaption() const override { return GetClassName(); }
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
-	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
-	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual const ibUniqueKey& GetGuid() const override { return m_guid; }
 #pragma endregion
 

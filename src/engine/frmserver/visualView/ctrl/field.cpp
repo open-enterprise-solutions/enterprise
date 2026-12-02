@@ -34,9 +34,9 @@ bool ibFieldViewProvider::HasQuickChoice() const
 	return m_field->ibValueWindow::HasQuickChoice();
 }
 
-ibSelectMode ibFieldViewProvider::GetSelectMode() const
+ibSelectMode ibFieldViewProvider::GetChoiceSelectMode() const
 {
-	return m_field->ibTypeControlFactory::GetSelectMode();
+	return m_field->ibTypeControlFactory::GetChoiceSelectMode();
 }
 
 const ibChoiceTypeLinkDescription& ibFieldViewProvider::GetTypeLink() const
@@ -71,12 +71,12 @@ std::unique_ptr<ibFieldViewProvider> ibFieldViewProvider::Create(ibFieldView vie
 //*                              the source                                  *
 //****************************************************************************
 
-ibSourceObject* ibValueField::GetSourceObject() const
+ibSourceDataObject* ibValueField::GetSourceObject() const
 {
 	return m_formOwner != nullptr ? m_formOwner->GetSourceObject() : nullptr;
 }
 
-bool ibValueField::GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const
+bool ibValueField::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
 {
 	return m_formOwner != nullptr ? m_formOwner->GetSourceList(GetFilterSourceDataType(), out) : false;
 }
@@ -132,8 +132,16 @@ ibString ibValueField::GetControlTitle() const
 
 	if (!m_propertySource->IsEmptyProperty()) {
 		const ibBackendSourceColumn* column = WalkSource(GetSourceDesc());
-		if (column != nullptr)   // null when the bound field is gone
+		if (column != nullptr)   // null when the bound field is gone…
 			return column->GetSynonym();
+		// …or when no column stands behind it — a table's field (a column's total) says its synonym itself, on its node.
+		const ibSourceDescription& path = GetSourceDesc();
+		ibBackendSourceHolder* const holder = path.GetHopCount() > 1 ? FindSourceHolder(path.GetFirst()) : nullptr;
+		const ibSourceDataObject* const source = holder != nullptr ? holder->GetSourceValue() : nullptr;
+		std::vector<ibValue> held;
+		const ibSourceDataObject::ibSourceExplorer* const node = source != nullptr ? source->WalkColumns(path.GetPath(), 1, held) : nullptr;
+		if (node != nullptr)
+			return node->GetSourceSynonym();
 	}
 
 	return ibEmptyString;
@@ -246,7 +254,8 @@ bool ibValueField::SetControlValue(const ibValue& varControlVal)
 //*******************************************************************
 
 // ⭐ THE SOURCE THE BOUND FIELD STANDS IN — asked by the binding's leaf (the text field's rule, issue #259): the source
-// is the field's in every view, so this is the field's question.
+// is the field's in every view, so this is the field's question. The path walked from its head to the level its leaf
+// stands on, through the door the field reads its value by: whatever stands there holds the field.
 ibChoiceHolder ibValueField::GetChoiceHolder() const
 {
 	if (m_formOwner == nullptr)
@@ -254,9 +263,16 @@ ibChoiceHolder ibValueField::GetChoiceHolder() const
 	const ibSourceDescription& path = GetSourceDesc();
 	if (path.GetHopCount() == 1)
 		return ibChoiceHolder(m_formOwner);
-	const ibBackendFormAttributeValue* head = path.GetHopCount() > 1 ? FindSourceHolder(path.GetFirst()) : nullptr;
-	ibSourceDataObject* const source = head != nullptr ? head->GetSourceValue() : nullptr;
-	return ibChoiceHolder(source != nullptr ? source : m_formOwner->GetSourceObject());
+	ibSourceDescription above = path;
+	if (above.IsOk())
+		above.m_listSource.pop_back();   // every hop but the leaf
+	ibValue level;
+	ibSourceDataObject* standing = nullptr;
+	if (!above.IsOk() || !m_formOwner->GetValueByAttributePath(above, level) || !level.ConvertToValue(standing))
+		return ibChoiceHolder(m_formOwner->GetSourceObject());
+	ibChoiceHolder holder(standing);
+	holder.m_held = level;   // a source made on the way (an empty reference's twin) lives as long as the holder
+	return holder;
 }
 
 bool ibValueField::HasQuickChoice() const
@@ -264,9 +280,9 @@ bool ibValueField::HasQuickChoice() const
 	return m_provider->HasQuickChoice();
 }
 
-ibSelectMode ibValueField::GetSelectMode() const
+ibSelectMode ibValueField::GetChoiceSelectMode() const
 {
-	return m_provider->GetSelectMode();
+	return m_provider->GetChoiceSelectMode();
 }
 
 const ibChoiceTypeLinkDescription& ibValueField::GetTypeLink() const

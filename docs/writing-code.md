@@ -141,7 +141,7 @@ expression at the call site.
 **Extract a helper at the third copy,** as a `static` or inline function in the same `.cpp`, never
 a new header for three lines.
 
-**One path to `ibValue`.** No diamonds: capability mixins (`ibSourceObject`, `ibTabularObject`,
+**One path to `ibValue`.** No diamonds: capability mixins (`ibSourceDataObject`, `ibTabularDataObject`,
 `ibStandardCommandSource`) never inherit `ibValue`, and a class swaps its base slot rather than adding a
 second base.
 

@@ -3,11 +3,11 @@
 
 // ibBackendSourceColumn — a COLUMN OF A SOURCE, as the form binding and the field lists see one: its name, synonym and
 // comment, its type, its picture. The dot (ibBackendTypeSourceFactory::WalkSource) returns THIS, blind to the concrete
-// class: an attribute of the application, a form's own attribute (ibBackendFormAttributeValue), a value table's
+// class: an attribute of the application, a form's own attribute (ibBackendSourceHolder), a value table's
 // column — each IS one, no adapter. A control reads its caption and its type off it without knowing
 // which it stands on.
 //
-// Kin of the source (srcObject.h, srcDataObject.h) and of nothing else: it does not meet the query.
+// Kin of the source (srcDataObject.h) and of nothing else: it does not meet the query.
 
 #include "backend/backend.h"                       // BACKEND_API
 #include "core/description/typeDescription.h"      // ibTypeDescription (the column's L3 type)

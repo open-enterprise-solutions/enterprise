@@ -63,7 +63,7 @@ bool HasComposition(ibFormAttributeValue* entry, const std::vector<ibMetaID>& re
 {
 	if (!refTypes.empty())
 		return true;
-	if (ibSourceDataObject* src = entry != nullptr ? entry->GetSourceValue() : nullptr) {
+	if (const ibSourceDataObject* src = entry != nullptr ? entry->GetSourceValue() : nullptr) {
 		const ibSourceExplorer* explorer = src->GetSourceExplorer();
 		return explorer != nullptr && explorer->GetHelperCount() > 0;
 	}
@@ -135,7 +135,9 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 		// dropped anywhere else it is declined (ResolveDropControlClass rejects a table column) so no broken
 		// scalar is created. Object / reference fields (parentIsList == false) still drop as scalar controls.
 		const ibClassID dropControl = DropControlClass(col->IsTableSection(), refTypes, col->GetTypeDesc());
-		ibDataNode& child = AppendRow(parent, 0, label, childPath, refTypes, col->IsTableSection(), dropControl, parentIsList);
+		// …and a FIELD under it (a column's total) is no column of its rows: it drops as a scalar control.
+		ibDataNode& child = AppendRow(parent, 0, label, childPath, refTypes, col->IsTableSection(), dropControl,
+			parentIsList && !col->IsField());
 		if (refTypes.empty() && col->GetHelperCount() > 0) {
 			// table section / nested composite: finite, non-cyclic -> build its columns inline now. A
 			// section's columns are list-like (not standalone-bindable) -> parentIsList = true for them.
@@ -159,7 +161,7 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 		// A reference-typed attribute expands metadata-only (through a reference-as-source); an
 		// object / list attribute expands through its live source's explorer (when materialised).
 		const std::vector<ibMetaID> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(entry->GetTypeDesc().GetClsidList(), metaData);
-		ibSourceDataObject* src = entry->GetSourceValue();
+		const ibSourceDataObject* src = entry->GetSourceValue();
 		const bool isTable = src != nullptr && src->IsTableSource();   // list-typed attribute -> a tablebox
 		const ibClassID dropControl = DropControlClass(isTable, refTypes, entry->GetTypeDesc());
 		ibDataNode& row = AppendRow(node, attrId, entry->GetName(), std::vector<ibSourceHop>{ { attrId } }, refTypes, isTable,
@@ -255,7 +257,7 @@ bool ibFormDesignView::FetchComposition(const ibDataNode& request, ibDataNode& r
 	else if (ibFormAttributeValue* entry = path.size() == 1 ? m_valueForm->FindAttributeById(path.front().m_id) : nullptr) {
 		// Root attribute of an object / list type: expand its live source's explorer (fields + sections).
 		// A LIST root's children are COLUMNS (not standalone sources) -> mark them under-list.
-		if (ibSourceDataObject* src = entry->GetSourceValue())
+		if (const ibSourceDataObject* src = entry->GetSourceValue())
 			if (const ibSourceExplorer* explorer = src->GetSourceExplorer())
 				AppendComposition(rows, path, *explorer, metaData, ibEmptyString, src->IsTableSource());
 	}

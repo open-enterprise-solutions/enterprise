@@ -14,11 +14,12 @@ void ibVariantAttributeSource::DoSetFromMetaId(const ibMetaID& id)
 	// The binding head is a FORM attribute (the gate): its Type IS the attribute's own Type, not a metadata
 	// field lookup. A whole-attribute binding's leaf id equals the attribute id (a form-local id). A deeper
 	// leaf falls through to the base as a SEED; the source-type getter (GetSourceTypeDesc -> RefreshTypeFromSource)
-	// re-resolves the leaf type through the explorer, so the seed is corrected on read.
+	// re-resolves the leaf type through the explorer, so the seed is corrected on read. The holder is asked through the
+	// gate a whole binding passes (WalkSource): a table the control takes none of whole seeds nothing — a field bound to
+	// a table box whole said "<not selected>" and kept the table's type (2026-12-02).
 	if (m_ownerSrcProperty != nullptr && id != ibNOT_FOUND) {
-		ibBackendFormAttributeValue* holder = m_ownerSrcProperty->FindSourceHolder(id);
-		if (holder != nullptr) {
-			m_typeDesc = holder->GetTypeDesc();
+		if (const ibBackendSourceColumn* whole = m_ownerSrcProperty->WalkSource(ibSourceDescription(id))) {
+			m_typeDesc = whole->GetTypeDesc();
 			return;
 		}
 	}
@@ -93,8 +94,8 @@ static const ibValueMetaObject* ResolveGateMeta(const ibBackendTypeSourceFactory
 	// a metaobject source (catalog / document list) yields its composite, a queryable dynamic list
 	// yields null (no metaobject → no tabular section to validate). Replaces the old
 	// clsid → GetTypeCtor → ConvertToMetaValue gate, which assumed every source IS a metaobject.
-	ibBackendFormAttributeValue* holder = owner->FindSourceHolder(srcDesc.GetFirst());
-	ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
+	ibBackendSourceHolder* holder = owner->FindSourceHolder(srcDesc.GetFirst());
+	const ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
 	return source != nullptr ? source->GetSourceMetaObject() : nullptr;
 }
 
@@ -145,7 +146,7 @@ bool ibVariantSource::IsSourceAvailable() const
 	const std::vector<ibSourceHop>& path = m_sourceDesc.GetPath();
 	if (m_ownerProperty == nullptr || path.size() < 2)
 		return true;
-	ibBackendFormAttributeValue* holder = m_ownerProperty->FindSourceHolder(m_sourceDesc.GetFirst());
+	ibBackendSourceHolder* holder = m_ownerProperty->FindSourceHolder(m_sourceDesc.GetFirst());
 	const ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
 	const ibBackendSourceColumn* leaf = nullptr;
 	bool available = true;
@@ -168,17 +169,18 @@ void ibVariantSource::RefreshTypeFromSource() const
 		m_attributeSource->SetFromTypeDesc(leaf->GetTypeDesc());
 		return;
 	}
-	// ⭐ …AND A TABLE IS ITS OWN LEAF — a tabular section, a list's filter: its node stands behind no column and says its
-	// type itself (AppendTable), so it is asked of the node the same walk stands on. Unasked, a table the source offers
-	// was typed as the attribute it was reached from — a list's sort shown as a DynamicList (2026-11-30).
+	// ⭐ …AND A NODE NO COLUMN STANDS BEHIND IS ITS OWN LEAF — a tabular section, a list's filter (AppendTable), a column's
+	// total (AppendField): it says its type itself, so it is asked of the node the same walk stands on. Unasked, it was
+	// typed as the attribute it was reached from — a list's sort shown as a DynamicList (2026-11-30), a total as the
+	// ValueTable it adds up (2026-12-01).
 	const std::vector<ibSourceHop>& path = m_sourceDesc.GetPath();
-	ibBackendFormAttributeValue* holder = m_ownerProperty != nullptr && path.size() > 1
+	ibBackendSourceHolder* holder = m_ownerProperty != nullptr && path.size() > 1
 		? m_ownerProperty->FindSourceHolder(m_sourceDesc.GetFirst()) : nullptr;
 	const ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
 	std::vector<ibValue> held;
-	const ibSourceDataObject::ibSourceExplorer* table = source != nullptr ? source->WalkColumns(path, 1, held) : nullptr;
-	if (table != nullptr && table->IsTableSection())
-		m_attributeSource->SetFromTypeDesc(table->GetTypeDesc());
+	const ibSourceDataObject::ibSourceExplorer* node = source != nullptr ? source->WalkColumns(path, 1, held) : nullptr;
+	if (node != nullptr)
+		m_attributeSource->SetFromTypeDesc(node->GetTypeDesc());
 	else
 		m_attributeSource->SetFromMetaDesc(m_sourceDesc.GetFirst());
 }

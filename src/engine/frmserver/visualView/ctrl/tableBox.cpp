@@ -51,7 +51,9 @@ bool ibValueModelTableBox::IsPathColumn(const ibValueModelTableBoxColumn* column
 // A column whose path does NOT lie under this tablebox's own bound prefix is rooted at a DIFFERENT
 // form source — the object ABOVE the table (its header). A normal column shares the tablebox's whole
 // prefix, then diverges into its own column id / dot-walk; a foreign column diverges WITHIN the
-// prefix (or is shorter than it). (Mode 2 — column from the header object.)
+// prefix (or is shorter than it). (Mode 2 — column from the header object.) …So is one whose hop past
+// the prefix is no column of the rows: a FIELD of the table (a column's total) — any field may stand in
+// a table, one value in every row, read through the form as the header's is.
 bool ibValueModelTableBox::IsForeignColumn(const ibValueModelTableBoxColumn* column) const
 {
 	if (column == nullptr)
@@ -64,7 +66,10 @@ bool ibValueModelTableBox::IsForeignColumn(const ibValueModelTableBoxColumn* col
 		if (i >= colPath.size() || colPath[i].m_id != myPath[i].m_id)
 			return true;   // diverges from (or is shorter than) the tablebox prefix -> foreign root (structural, by id)
 	}
-	return false;
+	if (myPath.empty() || colPath.size() != myPath.size() + 1 || m_tableModel == nullptr)
+		return false;
+	const ibValueModel::ibValueModelColumnCollection* const columns = m_tableModel->GetColumnCollection();
+	return columns != nullptr && !columns->HasColumnID(colPath.back().m_id);
 }
 
 bool ibValueModelTableBox::ResolveCellValue(const ibDataViewItem& item,
@@ -86,7 +91,7 @@ bool ibValueModelTableBox::ResolveCellValue(const ibDataViewItem& item,
 
 	// The table STARTS the walk at the row (the first row-relative hop yields a source cell) and TRANSFERS the
 	// deeper hops to that source object — ONE entry, like a control resolving an attribute path off the form.
-	return m_tableModel->GetValueByPath(item, colPath, prefix, out);
+	return m_tableModel->GetItemValueByPath(item, colPath, prefix, out);
 }
 
 bool ibValueModelTableBox::GetControlValue(ibValue& pvarControlVal) const
@@ -222,8 +227,8 @@ void ibValueModelTableBox::CreateColumnCollection()
 		// FAMILY-BLIND from that explorer — a metaobject source yields its attributes, a queryable dynamic list its
 		// query columns.
 		const std::vector<ibSourceHop>& path = bound.GetPath();
-		ibBackendFormAttributeValue* holder = FindSourceHolder(bound.GetFirst());
-		ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
+		ibBackendSourceHolder* holder = FindSourceHolder(bound.GetFirst());
+		const ibSourceDataObject* source = holder != nullptr ? holder->GetSourceValue() : nullptr;
 		std::vector<ibValue> held;   // what the walk stepped through, alive while its level is read
 		const ibSourceExplorer* explorer = source != nullptr ? source->WalkColumns(path, 1, held) : nullptr;
 		if (explorer == nullptr)
@@ -237,7 +242,7 @@ void ibValueModelTableBox::CreateColumnCollection()
 		std::vector<ColumnSnap> snaps;
 		for (unsigned int idx = 0; idx < explorer->GetHelperCount(); idx++) {
 			const ibSourceExplorer* field = explorer->GetHelper(idx);
-			if (field == nullptr || field->IsTableSection())
+			if (field == nullptr || field->IsTableSection() || field->IsField())
 				continue;
 			snaps.push_back({ field->GetSourceId(), field->GetSourceName(), field->GetSourceGroup(), field->IsVisible() });
 		}
@@ -371,9 +376,10 @@ void ibValueModelTableBox::ApplyCurrentLine(ibValueModel::ibValueModelReturnLine
 	// re-reads is the row the client comes back to. A stub (FindRowValue: the key alone) is replaced
 	// by the real row the moment a fetch hands that row out.
 	m_tableCurrentLine = line;
+	// …and the form, not the table alone: a field bound through its current row reads the new row on this update.
 	ibFormVisualDocument* const document = GetVisualDocument();
 	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
-		host->UpdateControl(this);
+		host->UpdateControl(GetOwnerForm());
 
 	// Selection script event is intentionally NOT fired here — the line
 	// passed in for programmatic restore is often a stub from
@@ -385,9 +391,26 @@ void ibValueModelTableBox::ApplyCurrentLine(ibValueModel::ibValueModelReturnLine
 
 ////////////////////////////////////////////////////////////////////////////////////
 
-ibSourceObject* ibValueModelTableBox::GetSourceObject() const
+ibSourceDataObject* ibValueModelTableBox::GetSourceObject() const
 {
 	return m_formOwner ? m_formOwner->GetSourceObject() : nullptr;
+}
+
+// ⭐⭐ A CELL OF ITS CURRENT ROW STANDS IN TWO PLACES AT ONCE, and a link may name a field in either: the other cells of
+// THE ROW, and the attributes of the OBJECT above the section. So the holder is given both — the row, and the source
+// the form is bound to — and the reading tries them in that order (choiceLinkResolver.cpp). A link by type is simply
+// the choice of a field, of the tabular section or of the header (Max, 2026-09-23). Asked by its column editing the
+// row, and by a field bound through the row (Box.CurrentRow.X), which edits the same cell.
+ibChoiceHolder ibValueModelTableBox::GetChoiceHolder() const
+{
+	ibValueModel::ibValueModelReturnLine* currentLine = GetCurrentLine();
+	if (currentLine == nullptr)
+		return m_formOwner != nullptr ? ibChoiceHolder(m_formOwner->GetSourceObject()) : ibChoiceHolder();
+
+	ibChoiceHolder holder(currentLine->GetOwnerModel(), currentLine->GetLineItem());
+	if (m_formOwner != nullptr)
+		holder.m_source = m_formOwner->GetSourceObject();   // …and the header, for a link that names it
+	return holder;
 }
 
 bool ibValueModelTableBox::IsMainSourceBound() const
@@ -398,7 +421,7 @@ bool ibValueModelTableBox::IsMainSourceBound() const
 	const ibSourceDescription& desc = m_propertySource->GetValueAsSourceDesc();
 	if (desc.GetHopCount() != 1)
 		return false;
-	ibBackendFormAttributeValue* holder = FindSourceHolder(desc.GetFirst());
+	ibBackendSourceHolder* holder = FindSourceHolder(desc.GetFirst());
 	return holder != nullptr && holder->IsMain();
 }
 
@@ -412,7 +435,7 @@ bool ibValueModelTableBox::HasCommandBar() const
 	return ibValueFrame::HasCommandBar();
 }
 
-bool ibValueModelTableBox::GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const
+bool ibValueModelTableBox::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
 {
 	return m_formOwner != nullptr ? m_formOwner->GetSourceList(GetFilterSourceDataType(), out) : false;
 }
@@ -431,18 +454,84 @@ bool ibValueModelTableBox::IsAvailable() const
 	return ibFeatureOptionGate::IsAvailable(m_tableModel->GetSourceMetaObject());
 }
 
+// A box with no model yet — unbound, or its form still being built — is asked as its form's holder all the same, and
+// has nothing to answer with.
+ibClassID ibValueModelTableBox::GetSourceClassType() const
+{
+	if (m_tableModel == nullptr) return 0;
+	return m_tableModel->GetSourceClassType();
+}
+
 const ibValueMetaObjectCompositeData* ibValueModelTableBox::GetSourceMetaObject() const
 {
-	ibASSERT(m_tableModel);
 	if (m_tableModel == nullptr) return nullptr;
 	return m_tableModel->GetSourceMetaObject();
 }
 
-ibClassID ibValueModelTableBox::GetSourceClassType() const
+// Its form's — the box is the form's, as the form's fields are.
+const ibUniqueKey& ibValueModelTableBox::GetGuid() const
 {
-	ibASSERT(m_tableModel);
-	if (m_tableModel == nullptr) return 0;
-	return m_tableModel->GetSourceClassType();
+	static const ibUniqueKey s_none;
+	return m_formOwner != nullptr ? m_formOwner->GetFormKey() : s_none;
+}
+
+// Box.CurrentRow — a field, not a table, and under it what a row holds: the columns as its model describes them.
+const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplorer() const
+{
+	m_sourceExplorer.Reset(GetControlName(), GetString(), ibNOT_FOUND, ibTypeDescription(GetClassType()));
+	ibSourceExplorer& row = m_sourceExplorer.AppendField(ibT("CurrentRow"), _("Current row"), g_tableBoxCurrentRowId,
+		ibTypeDescription(GetClassType()));
+	const ibValueModel::ibValueModelColumnCollection* const columns =
+		m_tableModel != nullptr ? m_tableModel->GetColumnCollection() : nullptr;
+	// Each one by the column it is, as a value table lists its own (a family's column says itself that it is a source's
+	// column): the dot returns it as the leaf, so a field bound to it is typed and captioned by it.
+	for (unsigned int idx = 0; columns != nullptr && idx < columns->GetColumnCount(); idx++) {
+		const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const column = columns->GetColumnInfo(idx);
+		if (column != nullptr)
+			row.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one
+	}
+	return &m_sourceExplorer;
+}
+
+// CurrentRow is the box itself, as its form holds it — a field of the TableBox type, so the dot goes on through this
+// source; a field under it is the row the box stands on, and with none (the studio) the model's column. A field the row
+// has not is the object's above it: a cell of the row stands in both (GetChoiceHolder), so a link under Box.CurrentRow
+// that names the header reads it as the column's does.
+bool ibValueModelTableBox::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+{
+	if (hop.m_id == g_tableBoxCurrentRowId) {
+		out = m_formOwner != nullptr ? ibValue(m_formOwner->FindControlByID(GetControlID())) : ibValue();
+		return true;
+	}
+	ibValueModel::ibValueModelReturnLine* const line = GetCurrentLine();
+	if (line == nullptr)
+		return m_tableModel != nullptr && m_tableModel->GetValueBySourceHop(hop, out);
+	if (line->GetValueBySourceHop(hop, out))
+		return true;
+	const ibSourceDataObject* const header = GetSourceObject();
+	return header != nullptr && header->GetValueBySourceHop(hop, out);
+}
+
+// What a field under CurrentRow says is its model's to say — the row adds nothing to it, as a column's holder asks the
+// model too (ibChoiceHolder: the table first).
+const ibChoiceParametersDescription& ibValueModelTableBox::GetChoiceParameters(const ibMetaID& id) const
+{
+	return m_tableModel != nullptr ? m_tableModel->GetChoiceParameters(id) : ibSourceDataObject::GetChoiceParameters(id);
+}
+
+const ibTranslateString& ibValueModelTableBox::GetFormat(const ibMetaID& id) const
+{
+	return m_tableModel != nullptr ? m_tableModel->GetFormat(id) : ibSourceDataObject::GetFormat(id);
+}
+
+ibString ibValueModelTableBox::GetMask(const ibMetaID& id) const
+{
+	return m_tableModel != nullptr ? m_tableModel->GetMask(id) : ibSourceDataObject::GetMask(id);
+}
+
+ibSelectMode ibValueModelTableBox::GetSelectMode(const ibMetaID& id) const
+{
+	return m_tableModel != nullptr ? m_tableModel->GetSelectMode(id) : ibSourceDataObject::GetSelectMode(id);
 }
 
 //***********************************************************************************
@@ -1745,8 +1834,10 @@ bool ibValueModelTableBox::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
 	switch (event) {
 	// A cell's Input moves the current line as Row does, and only the selection handler runs on it: the client knows
 	// which cells take an editor (the frame's editable cells), so held, it rides with the Change it comes before.
-	case ibProtocol::ibEvent::ibKind::Input:
-	case ibProtocol::ibEvent::ibKind::Row:   return HasHandler(m_eventSelection);
+	case ibProtocol::ibEvent::ibKind::Input:  return HasHandler(m_eventSelection);
+	// …and the row the cursor moves to is the server's at once: it is the table's current row, and what the form shows
+	// through it (Box.CurrentRow.X) the server redraws itself (ApplyCurrentLine).
+	case ibProtocol::ibEvent::ibKind::Row:    return true;
 	default:                     return ibValueWindowCompositeSearch::IsSubscribed(event);
 	}
 }

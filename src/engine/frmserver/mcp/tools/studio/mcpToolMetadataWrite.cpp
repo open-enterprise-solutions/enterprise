@@ -454,7 +454,7 @@ void SayPatterns(const ibValueMetaObject* created, ibDataNode& result)
 	result.SetValue(ibT("patternsNote"), ibMcpText(
 		"The pattern corpus speaks of things by this name in the entries above - read them before adding "
 		"attributes: pattern_read {name}. Which shape a value takes is decided there (a value with a history "
-		"is a register, a total of rows is the form's figure, a field of what a row points at is a column "
+		"is a register, a total of rows is its section's `Total<Column>`, a field of what a row points at is a column "
 		"through the reference), and it costs least to change now."));
 }
 
@@ -481,7 +481,8 @@ public:
 			"again. Refuses when the kind may not live under that parent.\n"
 			"AN ATTRIBUTE IS THE LAST SHAPE TO REACH FOR, so read `pattern_read` `metadata-craft` first. A value "
 			"with a history (a salary, a price) is a periodic register. A total of a document's rows is its "
-			"form's figure, computed in `RefreshDisplay`. A field of what a reference points at is reached "
+			"section's own field, `Total<Column>`, bound on the form ('Object.Goods.TotalAmount' - form_source "
+			"lists them) - not stored, not computed. A field of what a reference points at is reached "
 			"through the reference, not copied in.\n"
 			"THE FIRST ONE BECOMES THE DEFAULT: the first composer of a report is the one it opens "
 			"with, and the first form of each kind is that kind's default form - so a single "

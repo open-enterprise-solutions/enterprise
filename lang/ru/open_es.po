@@ -2309,13 +2309,23 @@ msgstr "У этого пользователя недостаточно прав
 msgid "a form this frontend library cannot build"
 msgstr "форма, которую эта frontend-библиотека не может построить"
 
-#: src/engine/backend/backend_type.cpp:470
+#: src/engine/backend/backend_type.cpp:536
 #, c-format
-msgid "'%s' names no attribute this control can be bound to, and the form has no main attribute to start from"
-msgstr "'%s' не называет реквизит, к которому можно привязать этот элемент, а основного реквизита, с которого начать путь, у формы нет"
+msgid "'%s' is not where this control can start a path, and it has nowhere to start one"
+msgstr "'%s' — не то, с чего этот элемент может начать путь, и начать ему не с чего"
+
+#: src/engine/backend/backend_type.cpp:538
+#, c-format
+msgid "'%s' is not where this control can start a path - it starts at: %s"
+msgstr "'%s' — не то, с чего этот элемент может начать путь; он начинает с: %s"
+
+#: src/engine/backend/backend_type.cpp:561
+#, c-format
+msgid "'%s' is not taken whole by this control - its path goes on through it to one of its fields"
+msgstr "'%s' этот элемент не берёт целиком — его путь идёт сквозь него дальше, к одному из его полей"
 
 #: src/engine/backend/backend_type.cpp:480
-#: src/engine/backend/srcDataObject.cpp:162
+#: src/engine/backend/srcDataObject.cpp:159
 #, c-format
 msgid "'%s' holds a value - nothing unfolds from it, so '%s' cannot follow"
 msgstr "'%s' хранит значение - из него ничего не раскрывается, поэтому '%s' дальше пути быть не может"
@@ -8095,7 +8105,7 @@ msgstr "Документ Word"
 msgid "Excel workbook"
 msgstr "Книга Excel"
 
-#: src/engine/backend/srcDataObject.cpp:164
+#: src/engine/backend/srcDataObject.cpp:161
 #, c-format
 msgid "'%s' has no field called '%s'. It offers: %s"
 msgstr "У '%s' нет поля '%s'. Доступны: %s"
@@ -14191,6 +14201,17 @@ msgstr "Группировочные поля (%s ... %s)"
 #: src/engine/frmclient/win/dlgs/linqConstructor/linqConstructor.cpp:343
 msgid "Total"
 msgstr "Итог"
+
+#: src/engine/backend/metaCollection/table/metaTableObject.cpp:85
+#: src/engine/backend/metaCollection/partial/tabularSection/tabularSection.cpp:104
+#: src/engine/backend/system/value/valueTable.cpp:334
+#, c-format
+msgid "Total %s"
+msgstr "Итог %s"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.cpp:477
+msgid "Current row"
+msgstr "Текущая строка"
 
 #: src/engine/frmclient/win/dlgs/linqConstructor/linqConstructor.cpp:345
 msgid "Of the field"

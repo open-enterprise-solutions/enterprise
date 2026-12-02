@@ -384,7 +384,6 @@
     <ClInclude Include="propertyManager\property\variant\variantTranslate.h" />
     <ClInclude Include="propertyManager\property\variant\variantType.h" />
     <ClInclude Include="roleHelper.h" />
-    <ClInclude Include="srcObject.h" />
     <ClInclude Include="srcColumn.h" />
     <ClInclude Include="srcDataObject.h" />
     <ClInclude Include="tabularDataObject.h" />

@@ -49,12 +49,11 @@ public:
 		return true;
 	}
 
-	// ibSourceDataObject / ibSourceObject contract — inert for a metadata-free walk.
+	// ibSourceDataObject contract — inert for a metadata-free walk.
 	void SourceIncrRef() override {}
 	void SourceDecrRef() override {}
 	bool IsEmpty() const override { return m_fields.empty(); }
 	const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
-	const ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return nullptr; }
 	const ibSourceExplorer* GetSourceExplorer() const override { return nullptr; }
 	const ibMetaData* GetSourceMetaData() const override { return nullptr; }
 	ibClassID GetSourceClassType() const override { return 0; }
@@ -68,7 +67,7 @@ class MockRow : public ibTabularDataObject {
 public:
 	void SetCell(ibSourceId id, const ibValue& v) { m_cells[id] = v; }
 
-	bool GetValueBySourceHop(const ibDataViewItem& /*item*/, const ibSourceHop& hop, ibValue& out) const override {
+	bool GetItemValueBySourceHop(const ibDataViewItem& /*item*/, const ibSourceHop& hop, ibValue& out) const override {
 		const auto it = m_cells.find(hop.m_id);
 		if (it == m_cells.end())
 			return false;
@@ -76,9 +75,15 @@ public:
 		return true;
 	}
 
-	const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override { return nullptr; }
+	// ibSourceDataObject contract — inert for a metadata-free walk.
+	void SourceIncrRef() override {}
+	void SourceDecrRef() override {}
+	bool IsEmpty() const override { return m_cells.empty(); }
+	const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
+	const ibSourceExplorer* GetSourceExplorer() const override { return nullptr; }
 	const ibMetaData* GetSourceMetaData() const override { return nullptr; }
 	ibClassID GetSourceClassType() const override { return 0; }
+	ibString GetSourceCaption() const override { return wxEmptyString; }
 };
 
 // Wrap a source as a NON-OWNING cell value (TYPE_CONST_REFFER). This is the shape
@@ -104,7 +109,7 @@ TEST(SourceHopChain, TableToReferenceToField) {
 
 	ibDataViewItem item;
 	ibValue out;
-	ASSERT_TRUE(row.GetValueByPath(item, std::vector<ibSourceHop>{ {21}, {31} }, 0, out));
+	ASSERT_TRUE(row.GetItemValueByPath(item, std::vector<ibSourceHop>{ {21}, {31} }, 0, out));
 	EXPECT_TRUE(out.GetString() == wxT("Kyiv"));
 }
 
@@ -121,7 +126,7 @@ TEST(SourceHopChain, TableToReferenceToReferenceToField) {
 
 	ibDataViewItem item;
 	ibValue out;
-	ASSERT_TRUE(row.GetValueByPath(item, std::vector<ibSourceHop>{ {21}, {31}, {41} }, 0, out));
+	ASSERT_TRUE(row.GetItemValueByPath(item, std::vector<ibSourceHop>{ {21}, {31}, {41} }, 0, out));
 	EXPECT_TRUE(out.GetString() == wxT("UA"));
 }
 
@@ -136,7 +141,7 @@ TEST(SourceHopChain, MissAtDeepHopFails) {
 
 	ibDataViewItem item;
 	ibValue out;
-	EXPECT_FALSE(row.GetValueByPath(item, std::vector<ibSourceHop>{ {21}, {999} }, 0, out));
+	EXPECT_FALSE(row.GetItemValueByPath(item, std::vector<ibSourceHop>{ {21}, {999} }, 0, out));
 }
 
 // Dotting THROUGH a source into a primitive still ends the walk: the second hop
@@ -150,7 +155,7 @@ TEST(SourceHopChain, CannotDotPastAPrimitiveLeaf) {
 
 	ibDataViewItem item;
 	ibValue out;
-	EXPECT_FALSE(row.GetValueByPath(item, std::vector<ibSourceHop>{ {21}, {31}, {41} }, 0, out));
+	EXPECT_FALSE(row.GetItemValueByPath(item, std::vector<ibSourceHop>{ {21}, {31}, {41} }, 0, out));
 }
 
 // ResolvePath is a STATIC over a starting VALUE — the tablebox renderer feeds it a

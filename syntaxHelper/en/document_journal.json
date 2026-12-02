@@ -9,7 +9,8 @@
       "name_en": "DocumentJournals",
       "kind": "collection",
       "category_keys": [
-        "value_types"
+        "global_context",
+        "application_runtime"
       ],
       "signature": "DocumentJournals.<Name>",
       "description": "One list over the documents of several kinds. Its rows are the documents' own - one per written document of each kind it lists - with the columns every document has: Ref, Date, Number, Posted and DeletionMark, and DocumentType - the type of the document a row is, a Type. The journal has a Read right of its own; inside it each document is read under its own rights, and one the user may not read is left out. A query reads them as DocumentJournal.<Name>, the journal's list form shows them, and the manager has Select, GetForm, GetListForm and GetTemplate.",
@@ -18,18 +19,19 @@
       "example": "sel = DocumentJournals.Sales.Select();",
       "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
       "see_also": [
-        "mth.DocumentJournal.Select",
-        "mth.DocumentJournal.GetListForm"
+        "cls.DocumentJournal.Select",
+        "cls.DocumentJournal.GetListForm"
       ],
       "reviewed": false
     },
     {
-      "id": "mth.DocumentJournal.Select",
+      "id": "cls.DocumentJournal.Select",
       "name_local": "Select",
       "name_en": "Select",
       "kind": "method",
       "category_keys": [
-        "value_types"
+        "global_context",
+        "application_runtime"
       ],
       "signature": "Select(From : date, To : date)",
       "description": "A selection over the journal's rows of a period, walked as a document's selection is: Next() moves to the next row and answers whether there was one, Reset() starts again. The row's columns are its properties - Ref, Date, Number, Posted, DeletionMark, DocumentType - and GetObject() is the object of the document the row is: an invoice comes back an invoice.",
@@ -43,12 +45,13 @@
       "reviewed": false
     },
     {
-      "id": "mth.DocumentJournal.GetListForm",
+      "id": "cls.DocumentJournal.GetListForm",
       "name_local": "GetListForm",
       "name_en": "GetListForm",
       "kind": "method",
       "category_keys": [
-        "value_types"
+        "global_context",
+        "application_runtime"
       ],
       "signature": "GetListForm(Name : string, Owner, Key : guid)",
       "description": "The journal's list form - the default list form when one is named, otherwise one generated from its columns. Opening a row opens its document.",

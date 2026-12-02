@@ -1168,6 +1168,7 @@ namespace ibProtocol {
 	namespace ibForm {
 
 		inline constexpr const char* ControlId = "ControlId";
+		inline constexpr const char* NextId    = "NextId";      // the form's: the next id it gives out, its elements' and its attributes'
 		inline constexpr const char* Name      = "Name";
 		inline constexpr const char* Expanded  = "Expanded";
 		inline constexpr const char* Key       = "Key";         // the form's: what an event or a fetch names it by

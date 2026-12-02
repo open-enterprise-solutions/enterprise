@@ -469,21 +469,38 @@ const ibBackendSourceColumn* ibBackendTypeSourceFactory::WalkSource(
 	const std::vector<ibSourceHop>& path = desc.GetPath();
 	if (path.empty()) return nullptr;
 
-	// Gate 1: path[0] must be one of THIS context's source attributes (form-local).
-	ibBackendFormAttributeValue* headHolder = FindSourceHolder(desc.GetFirst());
+	// Gate 1: path[0] must be one of THIS context's source holders (form-local).
+	ibBackendSourceHolder* headHolder = FindSourceHolder(desc.GetFirst());
 	if (headHolder == nullptr) return nullptr;
 	if (outText != nullptr) *outText = headHolder->GetName();
-	// A whole-attribute binding (length 1): the attribute IS the column it is bound to.
-	if (path.size() == 1) { if (valid != nullptr) *valid = true; return headHolder; }
+	// A whole-holder binding (length 1): the holder IS the column it is bound to — a table only to a table, as the string
+	// road below refuses it: a field bound to a table box whole is a broken binding, not a field showing a table.
+	if (path.size() == 1) {
+		const bool whole = headHolder->GetSourceDataType() != ibSourceDataType::ibSourceDataType_table
+			|| GetFilterSourceDataType() == ibSourceDataType::ibSourceDataType_table;
+		if (valid != nullptr) *valid = whole;
+		return whole ? headHolder : nullptr;
+	}
 
 	// Deeper hops delegate to THE shared structure-resolve hop — it walks each source's EXPLORER (the same
 	// self-describing structure the runtime value-hop steps), descending into each reference's OWN columns.
 	// No metaID -> name -> FindAnyObjectByFilter fallback: the reference-as-source explorer already holds the
 	// target's columns, so a miss is a genuinely broken binding. ONE resolve path, the design-time twin of
 	// ResolvePath (which the tablebox renderer + GetValueByPath fetch values through).
-	ibSourceDataObject* source = headHolder->GetSourceValue();
+	const ibSourceDataObject* source = headHolder->GetSourceValue();
 	const ibBackendSourceColumn* leaf = nullptr;
-	const bool resolved = (source != nullptr) && source->WalkColumns(path, 1, leaf, outText);
+	bool resolved = (source != nullptr) && source->WalkColumns(path, 1, leaf, outText);
+	// …and what has fields of its own — a table box's current row, a section — only opens for a control that is no table:
+	// it takes one of the fields, never the whole, as the picker offers it (propertySource.cpp, AppendExplorerColumns —
+	// Max, 2026-12-02). Asked of the NODE the path ends on, in the level above it: a reference holds no fields there, the
+	// level past it is its target's.
+	if (resolved && GetFilterSourceDataType() != ibSourceDataType::ibSourceDataType_table) {
+		std::vector<ibValue> held;
+		const std::vector<ibSourceHop> above(path.begin(), path.end() - 1);
+		const ibSourceDataObject::ibSourceExplorer* const level = source->WalkColumns(above, 1, held);
+		const ibSourceDataObject::ibSourceExplorer* const node = level != nullptr ? level->FindById(path.back().m_id) : nullptr;
+		resolved = node == nullptr || node->GetHelperCount() == 0;
+	}
 	if (valid != nullptr) *valid = resolved;
 	return resolved ? leaf : nullptr;
 }
@@ -493,24 +510,33 @@ const ibBackendSourceColumn* ibBackendTypeSourceFactory::WalkSource(
 
 ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path) const
 {
-	// THE HEAD — an attribute the path opens with, by name as a module meets it; else the MAIN one, which is the
+	// THE HEAD — a holder the path opens with, by name as a module meets it; else the MAIN one, which is the
 	// form holding its object, so the path's first segment is already a field of it.
 	const ibString first = path.BeforeFirst(ibT('.'));
-	ibBackendFormAttributeValue* head = FindSourceHolder(first);
+	ibBackendSourceHolder* head = FindSourceHolder(first);
 	const bool named = head != nullptr;
+	std::vector<ibBackendSourceHolder*> holders;
 	if (head == nullptr) {
-		std::vector<ibBackendFormAttributeValue*> holders;
 		GetSourceList(holders);
-		for (ibBackendFormAttributeValue* holder : holders) {
+		for (ibBackendSourceHolder* holder : holders) {
 			if (holder != nullptr && holder->IsMain()) {
 				head = holder;
 				break;
 			}
 		}
 	}
-	if (head == nullptr)
-		ibBackendCoreException::Error(_("'%s' names no attribute this control can be bound to, and the form has no main "
-			"attribute to start from"), first);
+	// 🛑 "THE FORM HAS NO MAIN ATTRIBUTE" WAS SAID OF A FORM THAT HAD ONE: the main heads a path only for a control of its
+	// kind — a field does not open one at a list — so what is said is where THIS control can open one (2026-12-02).
+	if (head == nullptr) {
+		ibString heads;
+		for (const ibBackendSourceHolder* holder : holders)
+			if (holder != nullptr)
+				heads << (heads.IsEmpty() ? ibT("") : ibT(", ")) << holder->GetName();
+		if (heads.IsEmpty())
+			ibBackendCoreException::Error(_("'%s' is not where this control can start a path, and it has nowhere to start "
+				"one"), first);
+		ibBackendCoreException::Error(_("'%s' is not where this control can start a path - it starts at: %s"), first, heads);
+	}
 
 	ibSourceDescription walk(head->GetId());
 	const ibString rest = named ? path.AfterFirst(ibT('.')) : path;
@@ -526,14 +552,23 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 	if (walk.GetHopCount() < 2 && !named)
 		ibBackendCoreException::Error(_("Nothing to bind to - the path names no field and no attribute"));
 
+	// ⭐ …AND WHAT ONLY OPENS IS NOT TAKEN WHOLE — a table by a control that is no table, what has fields of its own by
+	// one that takes a field: asked of the binding's own gate (WalkSource above), the one the picker and a stored binding
+	// answer to. Taken whole, an input field held a table, then a current row (Max, 2026-12-02).
+	bool whole = false;
+	WalkSource(walk, &whole);
+	if (!whole)
+		ibBackendCoreException::Error(_("'%s' is not taken whole by this control - its path goes on through it to one of "
+			"its fields"), path);
+
 	return walk;
 }
 
-ibBackendFormAttributeValue* ibBackendTypeSourceFactory::FindSourceHolder(const ibMetaID& id) const
+ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibMetaID& id) const
 {
-	std::vector<ibBackendFormAttributeValue*> holders;
+	std::vector<ibBackendSourceHolder*> holders;
 	GetSourceList(holders);
-	for (ibBackendFormAttributeValue* holder : holders)
+	for (ibBackendSourceHolder* holder : holders)
 		if (holder != nullptr && id == holder->GetId())
 			return holder;
 	return nullptr;
@@ -541,11 +576,11 @@ ibBackendFormAttributeValue* ibBackendTypeSourceFactory::FindSourceHolder(const 
 
 #include "core/stringUtils.h"
 
-ibBackendFormAttributeValue* ibBackendTypeSourceFactory::FindSourceHolder(const ibString& name) const
+ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibString& name) const
 {
-	std::vector<ibBackendFormAttributeValue*> holders;
+	std::vector<ibBackendSourceHolder*> holders;
 	GetSourceList(holders);
-	for (ibBackendFormAttributeValue* holder : holders)
+	for (ibBackendSourceHolder* holder : holders)
 		if (holder != nullptr && stringUtils::IsSameAs(holder->GetName(), name))
 			return holder;
 	return nullptr;

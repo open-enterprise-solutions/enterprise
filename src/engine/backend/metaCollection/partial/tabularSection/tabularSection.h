@@ -97,6 +97,16 @@ public:
 			virtual ibString GetColumnMask() const override { return m_metaAttribute->GetMask(); }
 			virtual bool IsColumnAvailable() const override { return m_metaAttribute->IsAvailable(); }
 
+			// The column's answers (ibBackendSourceColumn) — the attribute's own.
+			virtual ibString GetName() const override { return m_metaAttribute->GetName(); }
+			virtual ibString GetSynonym() const override { return m_metaAttribute->GetSynonym(); }
+			virtual ibString GetComment() const override { return m_metaAttribute->GetComment(); }
+			virtual ibTypeDescription& GetTypeDesc() const override { return m_metaAttribute->GetTypeDesc(); }
+			virtual ibTypeDescription& GetTypeValueDesc() const override { return m_metaAttribute->GetTypeValueDesc(); }
+			virtual bool IsAllowed() const override { return m_metaAttribute->IsAllowed(); }
+			virtual bool IsAvailable() const override { return m_metaAttribute->IsAvailable(); }
+			virtual ibPictureDescription GetColumnPicture() const override { return m_metaAttribute->GetColumnPicture(); }
+
 			ibValueTabularSectionColumnInfo();
 			ibValueTabularSectionColumnInfo(ibValueMetaObjectAttributeBase* attribute);
 			virtual ~ibValueTabularSectionColumnInfo();
@@ -168,7 +178,7 @@ public:
 #pragma region _source_data_
 
 	//get metaData from object
-	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const { return m_metaTable; }
+	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override { return m_metaTable; }
 
 	//get metaData: the section's own application via its meta object; no object -> the active application, so reference-
 	//typed columns still resolve their targets. Mirrors ibValueModelTable / the object list.
@@ -180,7 +190,13 @@ public:
 	//Get ref class
 	virtual ibClassID GetSourceClassType() const { return GetClassType(); }
 
-	// What a column says about its value — its attribute's own answer (ibTabularDataObject).
+	// The source: its own columns and each column of numbers' total after them, a field — as a value table's.
+	virtual const ibSourceExplorer* GetSourceExplorer() const override;
+
+	// Its guid is its object's — a section is no record of its own.
+	virtual const ibUniqueKey& GetGuid() const override;
+
+	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
@@ -188,6 +204,9 @@ public:
 	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
 	virtual ibValue AdjustValue(const ibMetaID& id, const ibValue& value) const override;
 	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const override;   // one walk over its column map
+
+	// A column's total (SyntheticId) — the column added up; any other hop the table's.
+	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 
 #pragma endregion
 

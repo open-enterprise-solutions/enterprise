@@ -210,6 +210,18 @@ ibValueModelSettings::~ibValueModelSettings()
 	m_owner->GetDataViewModel()->RemoveNotifier(m_ownerView);   // which deletes it
 }
 
+// The part's own columns — the ones its owner lists under its node (ibValueModelSettingsTables::FillSourceExplorer).
+const ibSourceDataObject::ibSourceExplorer* ibValueModelSettings::GetSourceExplorer() const
+{
+	ibSourceExplorer& table =
+		m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
+	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* column = m_columns->GetColumnInfo(i);
+		table.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one
+	}
+	return &m_sourceExplorer;
+}
+
 ibValueModelSettings::ibLinePath ibValueModelSettings::GetLinePath(const ibDataViewItem& item) const
 {
 	ibLinePath path;

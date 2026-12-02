@@ -275,7 +275,9 @@ public:
 
 	class BACKEND_API ibValueModelColumnCollection : public ibValueDynamicMembers {
 	public:
-		class ibValueModelColumnInfo : public ibValueDynamicMembers {
+		// A MODEL'S COLUMN IS A COLUMN OF A SOURCE (ibBackendSourceColumn), as the model is a source: the explorer lists
+		// it as it stands, and the dot returns it as the leaf. ibValue stays the FIRST base (ibValueDynamicMembers).
+		class ibValueModelColumnInfo : public ibValueDynamicMembers, public ibBackendSourceColumn {
 	public:
 
 			virtual unsigned int GetColumnID() const = 0;
@@ -494,11 +496,11 @@ public:
 		//hop (m_lineItem). Twin/composite handling stays on the model side. Mirrors Get/SetValueByMetaID above.
 		virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) {
 			if (!IsLineAttached()) return false;
-			return GetOwnerModel()->SetValueBySourceHop(m_lineItem, hop, value);
+			return GetOwnerModel()->SetItemValueBySourceHop(m_lineItem, hop, value);
 		}
 
 		virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& pvarMetaVal) const {
-			return GetOwnerModel()->GetValueBySourceHop(m_lineItem, hop, pvarMetaVal);
+			return GetOwnerModel()->GetItemValueBySourceHop(m_lineItem, hop, pvarMetaVal);
 		}
 
 		//operator '=='
@@ -821,7 +823,7 @@ public:
 	}
 
 	// …and which columns are linked to `edited` — off the same collection, each judged by what this table
-	// says governs it (ibTabularDataObject::GetTypeLink). Body in tabularModel.cpp.
+	// says governs it (ibSourceDataObject::GetTypeLink). Body in tabularModel.cpp.
 	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const override;
 
 	//set meta/get meta
@@ -853,18 +855,16 @@ public:
 	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& cVa) const = 0;
 
 
-	// The hop gate comes in TWO forms — with a row and without one (the structure step) — and declaring only
-	// one of them here would HIDE the other for every caller holding an ibValueModel*. It compiles today only
-	// because the caller that walks structure holds an ibTabularDataObject*; the next one that does not would
-	// get a compile error reading "no such method" rather than "you hid it".
-	using ibTabularDataObject::GetValueBySourceHop;
-	using ibTabularDataObject::SetValueBySourceHop;
-
-	// THE table hop gate (ibTabularDataObject override) — a DIRECT translation: read the row cell by the hop's id.
+	// THE row hop gate (ibTabularDataObject override) — a DIRECT translation: read the row cell by the hop's id.
 	// It only GETS the value; it does NOT hop. The transition tabular-object -> source-object (and the walk on)
-	// lives in GetValueByPath -> the source's own ResolvePath. Mirrors the scalar objectList gate.
-	virtual bool GetValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, ibValue& out) const override { return GetValueByMetaID(item, hop.m_id, out); }
-	virtual bool SetValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(item, hop.m_id, value); }
+	// lives in GetItemValueByPath -> the source's own ResolvePath. Mirrors the scalar objectList gate.
+	virtual bool GetItemValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, ibValue& out) const override { return GetValueByMetaID(item, hop.m_id, out); }
+	virtual bool SetItemValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(item, hop.m_id, value); }
+
+	// A MODEL IS A SOURCE (ibTabularDataObject) — counted as the model value is, and called by its class.
+	virtual void SourceIncrRef() override { IncrRef(); }
+	virtual void SourceDecrRef() override { DecrRef(); }
+	virtual ibString GetSourceCaption() const override { return GetClassName(); }
 
 #pragma region _data_model_h_
 

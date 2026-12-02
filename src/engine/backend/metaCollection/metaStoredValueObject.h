@@ -50,7 +50,7 @@ class BACKEND_API ibValueMetaObjectStoredValue :
 	//
 	// A constant lives as ONE COLUMN of the shared single-row sys_const, and that used to be said by
 	// making the constant itself an attribute. It made the constant a column and an object at once,
-	// and it cannot be both: every form asks its source for a CompositeData (srcObject.h), so the
+	// and it cannot be both: every form asks its source for its metaobject (srcDataObject.h), so the
 	// object half was produced by CASTING the constant into a class it does not derive from. The
 	// virtual calls that followed landed in a foreign vtable — which is why a fully privileged user
 	// got a read-only form, and why the same cast could just as well have jumped anywhere.
@@ -324,7 +324,7 @@ public:
 	virtual bool ModifiesData() { return true; }
 
 	//get metaData from object
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const final { return GetMetaObject(); }
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const final { return GetMetaObject(); }
 	// Metadata via THIS source's metaobject (it has one here).
 	virtual const ibMetaData* GetSourceMetaData() const override { const auto* mo = GetMetaObject(); return mo != nullptr ? mo->GetMetaData() : nullptr; }
 

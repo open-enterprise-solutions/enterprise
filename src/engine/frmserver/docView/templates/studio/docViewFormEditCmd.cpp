@@ -41,12 +41,20 @@ void SetBoundSource(ibValueFrame* control, const ibSourceDescription& desc)
 	// (form label) is NOT assigned here — the control DERIVES it on render from the binding
 	// (GetControlTitle: Title -> the synonym of what it is bound to).
 	ibString name;
-	ibBackendFormAttributeValue* head = !desc.IsOk() ? nullptr : factory->FindSourceHolder(desc.GetFirst());
+	ibBackendSourceHolder* head = !desc.IsOk() ? nullptr : factory->FindSourceHolder(desc.GetFirst());
 	const ibBackendSourceColumn* leaf = factory->WalkSource(desc);
 	if (head != nullptr && !head->IsMain() && leaf != head)
 		name = head->GetName();
 	if (leaf != nullptr)
 		name += leaf->GetName();
+	else if (head != nullptr && desc.GetHopCount() > 1) {
+		// …a node no column stands behind (a table's field — a column's total) is named by its node.
+		std::vector<ibValue> held;
+		const ibSourceDataObject* const source = head->GetSourceValue();
+		const ibSourceDataObject::ibSourceExplorer* const node = source != nullptr ? source->WalkColumns(desc.GetPath(), 1, held) : nullptr;
+		if (node != nullptr)
+			name += node->GetSourceName();
+	}
 	if (name.IsEmpty() && head != nullptr)
 		name = head->GetName();
 
@@ -82,7 +90,7 @@ ibString ResolveDropControlClass(ibValueForm* form, const ibSourceDescription& d
 	ibFormAttributeValue* head = form->FindAttributeById(desc.GetFirst());
 	if (head == nullptr)
 		return ibEmptyString;
-	ibSourceDataObject* source = head->GetSourceValue();
+	const ibSourceDataObject* source = head->GetSourceValue();
 
 	// The leaf is either the whole attribute (a 1-hop path) or a node reached by walking the head's source
 	// explorer down the remaining hops. Deeper hops go through THE shared structure walk (WalkColumns — the
@@ -104,9 +112,17 @@ ibString ResolveDropControlClass(ibValueForm* form, const ibSourceDescription& d
 		if (containerIsTable && !isTable)
 			return ibEmptyString;
 		if (!isTable) {
-			if (leaf == nullptr)
-				return ibEmptyString;   // no descriptor and not a table -> nothing bindable
-			typeDesc = leaf->GetTypeDesc();
+			if (leaf != nullptr)
+				typeDesc = leaf->GetTypeDesc();
+			else {
+				// …A NODE NO COLUMN STANDS BEHIND IS ITS OWN LEAF — a table's field (a column's total): it says its type
+				// itself, asked of the node the same walk stands on (ibVariantSource::RefreshTypeFromSource).
+				std::vector<ibValue> held;
+				const ibSourceDataObject::ibSourceExplorer* const node = source->WalkColumns(path, 1, held);
+				if (node == nullptr)
+					return ibEmptyString;   // nothing bindable
+				typeDesc = node->GetTypeDesc();
+			}
 		}
 	}
 

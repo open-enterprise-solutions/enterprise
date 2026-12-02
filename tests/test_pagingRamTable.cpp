@@ -96,7 +96,7 @@ public:
 		return node->SetValue(col, variant, /*notify*/false);
 	}
 
-	// === pure virtuals on ibTabularObject =========================
+	// === pure virtuals on ibTabularDataObject =====================
 	// Not exercised by BuildVisibleView / Get*Fetch / GetRow / mutation —
 	// the RAM table operates on rows directly, no source metaobject needed.
 	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override {

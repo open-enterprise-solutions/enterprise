@@ -9,6 +9,8 @@
 #include "core/serialize/dataBuilder.h"   // ibDataNode (control -> node)
 #include "backend/metaCollection/partial/commonObject.h"
 
+#include <algorithm>   // std::max — a saved numbering goes on above what the ctor gave out
+
 //****************************************************************************
 //*                              Frame                                       *
 //****************************************************************************
@@ -124,6 +126,9 @@ bool ibValueForm::ReadData(const ibDataNode& node)
 	m_propertyBG->SetNodeValue(node.GetProperty(m_propertyBG->GetName()));
 	m_propertyEnabled->SetNodeValue(node.GetProperty(m_propertyEnabled->GetName()));
 
+	// The numbering goes on where it was saved — and never below what the ctor has given out already (an object form's
+	// main attribute), before anything read here asks it for one.
+	m_nextId = std::max<ibFormID>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
 	if (!ReadAttributes(node))
 		return false;
 	ReadFormCommands(node);
@@ -147,6 +152,7 @@ bool ibValueForm::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyBG->GetName(), m_propertyBG->GetNodeValue());
 	node.SetProperty(m_propertyEnabled->GetName(), m_propertyEnabled->GetNodeValue());
 
+	node.SetValue(ibProtocol::ibForm::NextId, (std::int32_t)m_nextId);
 	// An incomplete attribute refuses the write — after the form is written whole (WriteAttributes).
 	const bool attributes = WriteAttributes(node);
 	WriteFormCommands(node);
@@ -159,15 +165,18 @@ bool ibValueForm::WriteData(ibDataNode& node) const
 
 // Copy/paste carries ONLY the attribute store — the form's own properties (Title/Orient/…)
 // already ride the generic property walk in Copy/PasteNode, so re-emitting them here (as
-// WriteData does) would double-write. Attributes are the one form-level datum that walk skips.
+// WriteData does) would double-write. Attributes are the one form-level datum that walk skips —
+// with the numbering they and the elements were given (a pasted form's elements keep their ids).
 bool ibValueForm::CopyData(ibDataNode& node) const
 {
+	node.SetValue(ibProtocol::ibForm::NextId, (std::int32_t)m_nextId);
 	WriteAttributes(node);
 	return WriteFormCommands(node);
 }
 
 bool ibValueForm::PasteData(const ibDataNode& node)
 {
+	m_nextId = std::max<ibFormID>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
 	ReadAttributes(node);
 	return ReadFormCommands(node);
 }
@@ -184,7 +193,7 @@ ibSourceDataObject* ibValueForm::GetSourceObject() const
 	// their dot-walk read it from here. Fall back to the legacy field when no
 	// main attribute holds a source (sourceless / studio / not yet assigned).
 	if (ibFormAttributeValue* mainAttr = GetMainAttribute()) {
-		return mainAttr->GetSourceValue();
+		return mainAttr->GetValueAsSource();
 	}
 
 	return nullptr;
@@ -246,7 +255,7 @@ bool ibValueForm::IsViewOnly() const
 	// concept (data tool / report) stays true (never gated).
 	const ibSourceDataObject* sourceObject = GetSourceObject();
 	if (sourceObject != nullptr) {
-		const ibValueMetaObjectGenericData* metaObject = sourceObject->GetSourceMetaObject();
+		const ibValueMetaObjectGenericData* metaObject = sourceObject->GetSourceGenericObject();
 		if (metaObject != nullptr && !metaObject->AccessRight_Modify())
 			return true;
 	}

@@ -133,7 +133,7 @@ bool ibFieldViewInput::HasQuickChoice() const
 }
 
 // …and over what its attribute's Select says: a form may let folders be picked into a field whose attribute takes items.
-ibSelectMode ibFieldViewInput::GetSelectMode() const
+ibSelectMode ibFieldViewInput::GetChoiceSelectMode() const
 {
 	switch (m_propertyChoiceFoldersAndItems->GetValueAsEnum()) {
 	case ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_Items: return ibSelectMode::ibSelectMode_Items;
@@ -141,7 +141,7 @@ ibSelectMode ibFieldViewInput::GetSelectMode() const
 	case ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_FoldersAndItems: return ibSelectMode::ibSelectMode_FoldersAndItems;
 	case ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_Auto: break;
 	}
-	return ibFieldViewProvider::GetSelectMode();
+	return ibFieldViewProvider::GetChoiceSelectMode();
 }
 
 // …and its own rows over its field's, read in the form (#616).

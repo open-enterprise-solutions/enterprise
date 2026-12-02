@@ -192,3 +192,48 @@ void ibFrontendMainFrameStudio::ToggleHelpPane()
 	if (!firstCreate) pane.Show(!pane.IsShown());
 	m_mgr.Update();
 }
+
+#include "appstudio/syntaxHelper/helpChooserDialog.h"
+#include "core/syntaxHelper/helpCorpus.h"
+#include "core/syntaxHelper/helpResolver.h"
+
+// 🛑 THE DESKTOP'S (designer/mainFrame/mainFrameDesignerParts.cpp), LEFT BEHIND WHEN IT WENT (c7209f810): the editor's
+// "Look up in Syntax Helper" and its Ctrl+F1 fell on nobody, and the chooser below stood unused (Max, 2026-12-02: «не
+// работает первая кнопка»). The corpus is the pane's here — there is no process-wide one on this side.
+void ibFrontendMainFrameStudio::OpenHelpForCursor(const wxString& identifier)
+{
+	EnsureHelpPane();
+	ibAuiPaneInfo& pane = m_mgr.GetPane(ibAUI_PANE_HELP);
+	if (pane.IsOk() && !pane.IsShown()) {
+		pane.Show(true);
+		m_mgr.Update();
+	}
+
+	if (identifier.IsEmpty() || m_helpPane == nullptr)
+		return;
+	const std::shared_ptr<const ibHelpCorpus> corpus = m_helpPane->GetCorpus();
+	if (!corpus)
+		return;
+
+	const std::vector<const ibHelpEntry*> hits = ResolveByName(*corpus, identifier);
+	if (hits.empty())
+		return;
+	if (hits.size() == 1) {
+		m_helpPane->ShowEntry(hits.front()->id);
+		return;
+	}
+
+	// Several — the chooser: Show drives the pane, Help opens the article on the helper itself (when the corpus has
+	// one; another candidate shown in its place would mislead).
+	ibHelpChooserDialog dlg(this, hits);
+	if (dlg.ShowModal() != wxID_OK)
+		return;
+	if (dlg.HelpRequested()) {
+		static const wxString s_guideId = wxT("guide.syntaxHelper");
+		if (corpus->FindById(s_guideId) != nullptr)
+			m_helpPane->ShowEntry(s_guideId);
+		return;
+	}
+	if (!dlg.GetSelectedId().IsEmpty())
+		m_helpPane->ShowEntry(dlg.GetSelectedId());
+}

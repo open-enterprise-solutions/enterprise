@@ -74,9 +74,9 @@ bool ibColumnViewProvider::HasQuickChoice() const
 	return m_column->ibValueControl::HasQuickChoice();
 }
 
-ibSelectMode ibColumnViewProvider::GetSelectMode() const
+ibSelectMode ibColumnViewProvider::GetChoiceSelectMode() const
 {
-	return m_column->ibTypeControlFactory::GetSelectMode();
+	return m_column->ibTypeControlFactory::GetChoiceSelectMode();
 }
 
 const ibChoiceTypeLinkDescription& ibColumnViewProvider::GetTypeLink() const
@@ -127,7 +127,7 @@ ibValueModelTableBox* ibValueModelTableBoxColumn::GetOwner() const
 	return nullptr;
 }
 
-bool ibValueModelTableBoxColumn::GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const
+bool ibValueModelTableBoxColumn::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
 {
 	// #3 — the table-COLUMN source list = the current table (what the parent tablebox offers: the
 	// tabular sections; the picker roots the bound one and lists its columns) PLUS the form's object
@@ -159,8 +159,16 @@ ibString ibValueModelTableBoxColumn::GetControlTitle() const
 	}
 	else if (!m_propertySource->IsEmptyProperty()) {
 		const ibBackendSourceColumn* column = WalkSource(GetSourceDesc());
-		if (column != nullptr)   // null when the bound field is gone
+		if (column != nullptr)   // null when the bound field is gone…
 			return column->GetSynonym();
+		// …or when no column stands behind it — a table's field (a column's total) says its synonym itself, on its node.
+		const ibSourceDescription& path = GetSourceDesc();
+		ibBackendSourceHolder* const holder = path.GetHopCount() > 1 ? FindSourceHolder(path.GetFirst()) : nullptr;
+		const ibSourceDataObject* const source = holder != nullptr ? holder->GetSourceValue() : nullptr;
+		std::vector<ibValue> held;
+		const ibSourceDataObject::ibSourceExplorer* const node = source != nullptr ? source->WalkColumns(path.GetPath(), 1, held) : nullptr;
+		if (node != nullptr)
+			return node->GetSourceSynonym();
 	}
 
 	return m_propertyName->GetValueAsString();
@@ -465,21 +473,12 @@ bool ibValueModelTableBoxColumn::SetControlValue(const ibValue& varControlVal)
 	return true;
 }
 
-// ⭐⭐ A COLUMN STANDS IN TWO PLACES AT ONCE, and a link may name a field in either: the other cells of
-// THE ROW it is editing, and the attributes of the OBJECT above the section. So the holder is given
-// both — the row it is in, and the source the form is bound to — and the reading tries them in that
-// order (choiceLinkResolver.cpp). A link by type is simply the choice of a field, of the tabular
-// section or of the header (Max, 2026-09-23).
+// The row it is editing is its table's current one — so is where it stands (ibValueModelTableBox::GetChoiceHolder).
 ibChoiceHolder ibValueModelTableBoxColumn::GetChoiceHolder() const
 {
-	ibValueModel::ibValueModelReturnLine* currentLine = GetCurrentLine();
-	if (currentLine == nullptr)
-		return m_formOwner != nullptr ? ibChoiceHolder(m_formOwner->GetSourceObject()) : ibChoiceHolder();
-
-	ibChoiceHolder holder(currentLine->GetOwnerModel(), currentLine->GetLineItem());
-	if (m_formOwner != nullptr)
-		holder.m_source = m_formOwner->GetSourceObject();   // …and the header, for a link that names it
-	return holder;
+	if (const ibValueModelTableBox* const tableBox = GetOwner())
+		return tableBox->GetChoiceHolder();
+	return m_formOwner != nullptr ? ibChoiceHolder(m_formOwner->GetSourceObject()) : ibChoiceHolder();
 }
 
 // …the rest of the choice is the view's.
@@ -488,9 +487,9 @@ bool ibValueModelTableBoxColumn::HasQuickChoice() const
 	return m_provider->HasQuickChoice();
 }
 
-ibSelectMode ibValueModelTableBoxColumn::GetSelectMode() const
+ibSelectMode ibValueModelTableBoxColumn::GetChoiceSelectMode() const
 {
-	return m_provider->GetSelectMode();
+	return m_provider->GetChoiceSelectMode();
 }
 
 const ibChoiceTypeLinkDescription& ibValueModelTableBoxColumn::GetTypeLink() const

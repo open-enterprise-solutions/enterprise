@@ -60,7 +60,7 @@ public:
 	// Available source HOLDERS from the owning control's type factory (the picker enumerates
 	// these as roots instead of a single source). An empty list means the binding has a single
 	// fixed source (legacy behaviour).
-	std::vector<class ibBackendFormAttributeValue*> GetSourceList() const;
+	std::vector<class ibBackendSourceHolder*> GetSourceList() const;
 
 	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibValueTypes& type = ibValueTypes::TYPE_STRING)
 		: ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), type))

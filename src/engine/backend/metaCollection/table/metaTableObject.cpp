@@ -60,15 +60,31 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibTabularSourceDescript
 
 void ibTabularSourceDescriptor::FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const
 {
-	if (m_meta != nullptr)
-		m_meta->FillSourceExplorer(explorer);
+	// The section AS a source of its own: its columns at the root.
+	if (m_meta == nullptr)
+		return;
+	for (const ibValueMetaObjectAttributeBase* attribute : m_meta->GetGenericAttributeArrayObject())
+		if (attribute != nullptr)
+			explorer.AppendColumn(attribute, attribute->GetColumnId());
 }
 
 void ibValueMetaObjectTableData::FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const
 {
+	ibSourceDataObject::ibSourceExplorer& table = explorer.AppendTable(GetName(), GetSynonym(), GetMetaID(), GetTypeDesc());
 	for (const ibValueMetaObjectAttributeBase* attribute : GetGenericAttributeArrayObject())
 		if (attribute != nullptr)
-			explorer.AppendColumn(attribute, attribute->GetColumnId());
+			table.AppendColumn(attribute, attribute->GetColumnId());
+
+	// …then its totals in it: a FIELD each, not a column of its rows — the section adds the column up. Not its row
+	// number: the platform counts the rows with it, a sum of it says nothing.
+	for (const ibValueMetaObjectAttributeBase* attribute : GetGenericAttributeArrayObject()) {
+		if (attribute == nullptr || !attribute->IsAllowed() || IsLineNumber(attribute->GetMetaID()))
+			continue;
+		const ibTypeDescription& type = attribute->GetTypeDesc();
+		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))
+			table.AppendField(ibT("Total") + attribute->GetName(), ibString::Format(_("Total %s"), attribute->GetSynonym()),
+				SyntheticId(SyntheticKind::Total, attribute->GetColumnId()), type);
+	}
 }
 
 ibTypeDescription ibValueMetaObjectTableData::GetTypeDesc() const

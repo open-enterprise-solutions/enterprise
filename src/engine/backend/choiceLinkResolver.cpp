@@ -31,7 +31,7 @@ bool ibChoiceHolder::GetValue(const ibSourceDescription& path, ibValue& value) c
 	//
 	// ⚠ IN THIS ORDER, and it matters: a section's column and a header attribute may share an id only
 	// by accident, and the row is what the person is standing in.
-	if (m_table != nullptr && m_table->GetValueByPath(m_row, path.m_listSource, 0, value))
+	if (m_table != nullptr && m_table->GetItemValueByPath(m_row, path.m_listSource, 0, value))
 		return true;
 
 	return m_source != nullptr && m_source->GetValueByPath(path.m_listSource, value);
@@ -45,7 +45,7 @@ bool ibChoiceHolder::SetValue(const ibMetaID& id, const ibValue& value)
 {
 	const ibSourceHop hop{ id };
 	if (m_table != nullptr)
-		return m_table->SetValueBySourceHop(m_row, hop, value);
+		return m_table->SetItemValueBySourceHop(m_row, hop, value);
 	return m_source != nullptr && m_source->SetValueBySourceHop(hop, value);
 }
 

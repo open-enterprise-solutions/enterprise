@@ -235,10 +235,8 @@ public:
 	virtual ibString GetSourceCaption() const override { return GetString(); }
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
-	// Out-of-line (reference.cpp): the explorer build needs the COMPLETE metaobject types. Covariant
-	// GenericData* (matching ibSourceDataObject — the precise type, no cast): GenericData is complete via
-	// genericData.h, pulled in through srcDataObject.h.
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;
+	// Out-of-line (reference.cpp): the explorer build needs the COMPLETE metaobject types.
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const override;
 	virtual const ibMetaData* GetSourceMetaData() const override;
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 

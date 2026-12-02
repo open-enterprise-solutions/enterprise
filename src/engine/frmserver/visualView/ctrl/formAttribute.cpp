@@ -87,18 +87,6 @@ bool ibValueForm::WriteAttributes(ibDataNode& node) const
 	return complete;
 }
 
-ibMetaID ibValueForm::NextAttributeId() const
-{
-	// ⭐ FORM-UNIQUE, AND NEVER ONE THE FORM HAS ALREADY GIVEN OUT while it is open — above every attribute it holds
-	// and every one it has held: a control bound to a removed attribute keeps that id in its source, and a new
-	// attribute under the same id would be what it silently shows.
-	ibMetaID nextId = m_lastAttributeId + 1;
-	for (const auto& av : m_attributes)
-		if (av->GetId() >= nextId)
-			nextId = av->GetId() + 1;
-	return nextId;
-}
-
 void ibValueForm::WireAttribute(ibFormAttributeValue* entry)
 {
 	// A bind is an entry in the form's maps, so it is made at once, whatever the form is in the middle of:
@@ -157,7 +145,8 @@ ibValuePtr<ibFormAttributeValue> ibValueForm::MakeAttribute(const ibString& name
 	// visual-editor InsertAttribute command) decides when to attach it. The holder builds its own
 	// description; we just configure it.
 	ibValuePtr<ibFormAttributeValue> holder(new ibFormAttributeValue(this));
-	holder->m_attribute->SetAttributeName(name);   // friend access to the private description
+	holder->m_attribute->SetAttributeId(GenerateNewID());   // friend access to the private description
+	holder->m_attribute->SetAttributeName(name);
 	if (type != 0)   // empty → keep the attribute's own default (String); the variant resolves it
 		holder->m_attribute->SetDefaultMetaType(type);
 
@@ -172,8 +161,6 @@ ibFormAttributeValue* ibValueForm::AttachAttribute(ibValuePtr<ibFormAttributeVal
 		return nullptr;
 	ibFormAttributeValue* entry = holder;
 	m_attributes.emplace_back(std::move(holder));   // form co-owns it (ref-counted)
-	if (entry->GetId() > m_lastAttributeId)
-		m_lastAttributeId = entry->GetId();         // given out — NextAttributeId does not hand it out again
 	WireAttribute(entry);                            // module bind (if live) + InvalidateNames
 	return entry;
 }
@@ -202,7 +189,8 @@ ibFormAttributeValue* ibValueForm::AddMainAttribute(const ibString& name, const 
 	// SetDefaultMetaType triggers a Type refresh that needs it, so seating the source AFTER it would
 	// be too late → null metadata → crash in DoRefreshTypeDesc.
 	ibValuePtr<ibFormAttributeValue> holder(new ibFormAttributeValue(this));   // builds its description
-	holder->m_attribute->SetAttributeName(name);   // friend access to the private description
+	holder->m_attribute->SetAttributeId(GenerateNewID());   // friend access to the private description
+	holder->m_attribute->SetAttributeName(name);
 	holder->m_attribute->SetMainAttribute(true);
 
 	holder->SetSourceValue(value);                 // seat the source BEFORE the Type (metadata flows through it)
@@ -418,7 +406,7 @@ ibFormAttributeValue* ibValueForm::PasteAttribute(const ibDataNode& node)
 	                              // value is empty and the list never expands / reacts.
 	auto& attr = *holder->m_attribute;   // friend access to the private description
 	attr.SetMainAttribute(false);   // a paste is never the main — only one main per form
-	attr.SetAttributeId(NextAttributeId());   // fresh id so its bindings never collide
+	attr.SetAttributeId(GenerateNewID());   // fresh id so its bindings never collide
 	attr.SetAttributeName(MakeUniqueAttributeName(attr.GetName()));
 	return AttachAttribute(std::move(holder));
 }
@@ -491,7 +479,7 @@ void ibValueForm::SetMainAttribute(ibFormAttributeValue* entry)
 	// to main must NOT overwrite that value with the inherited source (which is empty at design time, so
 	// the columns silently vanished — the reported bug). Refresh/AdjustValue below is the sole type-sync.
 	if (entry != nullptr && entry != oldMain && !entry->HasHeldValue())
-		entry->SetSourceValue(oldMain != nullptr ? oldMain->GetSourceValue() : nullptr);
+		entry->SetSourceValue(oldMain != nullptr ? oldMain->GetValueAsSource() : nullptr);
 
 	// Sole-main invariant: `entry` becomes main; every other loses it. Each holder RE-MATERIALISES its
 	// value from its own Type via Refresh(), whose AdjustValue KEEPS a value whose Type still matches and
@@ -521,7 +509,7 @@ ibFormAttributeValue* ibValueForm::FindAttributeById(const ibMetaID& id) const
 	return nullptr;
 }
 
-bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendFormAttributeValue*>& out) const
+bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSourceHolder*>& out) const
 {
 	// tableColumn sources from its parent table, not the form's attributes.
 	if (kind == ibSourceDataType::ibSourceDataType_tableColumn)
@@ -547,7 +535,19 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendForm
 			include = a.IsMain() || !scalar;
 		}
 		if (include)
-			out.push_back((ibFormAttributeValue*)av);   // the HOLDER (IS-A ibBackendFormAttributeValue)
+			out.push_back(av);   // the HOLDER (IS-A ibBackendSourceHolder)
+	}
+	// …and its ELEMENTS that are sources themselves — the second kind of holder (Max, 2026-12-01). Their ids and the
+	// attributes' are one count (GenerateNewID). ⭐ A TABLE BOX IS A TABLE (its kind), and a FIELD walks through it to
+	// its current row: so it is offered to a field to start a path at, never to a table, and never taken whole — no
+	// table is a field's value (WalkSource refuses it, the picker offers it only to open). Offered by the same kind, a
+	// box had to call itself a field, and a field took a table whole (Max, 2026-12-02: «в поле ввода таблицу указать»).
+	if (kind == ibSourceDataType::ibSourceDataType_attribute) {
+		for (ibValueControl* control : GetControlList()) {
+			ibBackendSourceHolder* holder = nullptr;
+			if (control->ConvertToValue(holder))
+				out.push_back(holder);
+		}
 	}
 	return !out.empty();
 }
@@ -564,10 +564,10 @@ bool ibValueForm::GetValueByAttributePath(const ibSourceDescription& desc, ibVal
 		return attr->GetValueByPath(tail, result);
 	}
 
-	// path[0] is ALWAYS a form-local attribute id — if it resolves to no attribute
-	// the binding is stale (e.g. an attribute removed). NEVER feed the form-local
-	// head to the source (it is not a record field → GetValueByMetaID asserts).
-	return false;
+	// …or an element that is a source itself, read as the form reads any field of its own (GetValueBySourceHop): the
+	// head to the form, the rest to what it hands. A head that names neither is a stale binding. NEVER feed the
+	// form-local head to a record (it is not a record field → GetValueByMetaID asserts).
+	return ibSourceDataObject::GetValueByPath(path, result);
 }
 
 bool ibValueForm::IsWritableBinding(const ibSourceDescription& desc) const
@@ -583,8 +583,8 @@ bool ibValueForm::IsWritableBinding(const ibSourceDescription& desc) const
 		// role on THAT object denies its modify right, so ITS controls are read-only even when the form (its
 		// main source) is writable — a writable form can still carry a read-only object. Each control asks with
 		// its own binding, so this resolves per control. The right comes from the METAOBJECT, not the instance.
-		if (ibSourceDataObject* source = attr->GetSourceValue()) {
-			const ibValueMetaObjectGenericData* metaObject = source->GetSourceMetaObject();
+		if (const ibSourceDataObject* source = attr->GetSourceValue()) {
+			const ibValueMetaObjectGenericData* metaObject = source->GetSourceGenericObject();
 			if (metaObject != nullptr && !metaObject->AccessRight_Modify())
 				return false;
 		}
@@ -801,7 +801,7 @@ std::shared_ptr<ibValueIteratorState> ibValueForm::ibValueFormCollectionCommand:
 //*********************************************************************************************
 
 ibFormAttributeValue::ibFormAttribute::ibFormAttribute(ibValueForm* ownerForm)
-	: ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, true), m_ownerForm(ownerForm), m_attributeId(ownerForm ? ownerForm->NextAttributeId() : 0)   // true = no-register internal value
+	: ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, true), m_ownerForm(ownerForm)   // true = no-register internal value
 {
 }
 
@@ -958,7 +958,7 @@ bool ibFormAttributeValue::SetValueByPath(const std::vector<ibSourceHop>& tail, 
 // ⭐ MADE OF THE ATTRIBUTES AS THEY STAND, every time it is asked: the form adds, removes, renames and retypes them while
 // it is open (its module too), and the explorer is their reading — a copy kept beside them would be one more thing to
 // keep in step. A table-kind attribute is a table node: the rows it holds are its own to answer (ClearLinked's walk).
-// Any other is a COLUMN node, and the column is the holder itself (ibBackendFormAttributeValue IS one): what the node
+// Any other is a COLUMN node, and the column is the holder itself (ibBackendSourceHolder IS one): what the node
 // says of it — name, synonym, type, picture — is the attribute's own answer, read by whoever lists the form's fields.
 const ibSourceDataObject::ibSourceExplorer* ibValueForm::GetSourceExplorer() const
 {
@@ -970,14 +970,27 @@ const ibSourceDataObject::ibSourceExplorer* ibValueForm::GetSourceExplorer() con
 		else
 			m_sourceExplorer.AppendColumn(holder, holder->GetId());
 	}
+	// …and its elements that are sources themselves (a table box), each a column as an attribute is: the holder IS one.
+	for (ibValueControl* control : GetControlList()) {
+		const ibBackendSourceHolder* holder = nullptr;
+		if (control->ConvertToValue(holder))
+			m_sourceExplorer.AppendColumn(holder, holder->GetId());
+	}
 	return &m_sourceExplorer;
 }
 
-// A hop is an attribute's id; the value is the attribute's own, read and written through its one door.
+// A hop is an attribute's id; the value is the attribute's own, read and written through its one door. An element's —
+// the element itself, the source it is.
 bool ibValueForm::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const ibFormAttributeValue* attribute = FindAttributeById(hop.m_id);
-	return attribute != nullptr && attribute->GetValueByPath({}, out);
+	if (const ibFormAttributeValue* attribute = FindAttributeById(hop.m_id))
+		return attribute->GetValueByPath({}, out);
+	const ibValue element(FindControlByID(hop.m_id));
+	const ibBackendSourceHolder* holder = nullptr;
+	if (!element.ConvertToValue(holder))
+		return false;
+	out = element;
+	return true;
 }
 
 bool ibValueForm::SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value)

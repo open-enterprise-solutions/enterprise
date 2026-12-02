@@ -2,6 +2,7 @@
 #define __TABLE_BOX_H__
 
 #include "backend/tabularModel.h"   // ibValueModel, and through it ibDataViewItem
+#include "backend/srcDataObject.h"  // ibSourceDataObject — the table box is a source: its field, the current row
 #include "backend/compiler/enumUnit.h"   // ibValueEnumeration template + AddEnumeration
 
 #include "frmserver/visualView/ctrl/window.h"
@@ -44,6 +45,10 @@ constexpr ibClassID g_controlTableBoxCLSID = control_to_clsid("CT_TABL");
 constexpr ibClassID g_controlTableBoxColumnCLSID = control_to_clsid("CT_TBLC");
 constexpr ibClassID g_controlTableBoxColumnGroupCLSID = control_to_clsid("CT_TBCG");
 
+// The table box's field (ibValueModelTableBox::GetSourceExplorer): the current row. A table's own nodes are negative
+// multiples of 8 (g_settingsFilterId -8 … -24) — the next free one.
+constexpr ibSourceId g_tableBoxCurrentRowId = -32;
+
 //********************************************************************************************
 //*                                 Value TableBox                                           *
 //********************************************************************************************
@@ -72,7 +77,7 @@ private:
 };
 
 class ibValueModelTableBox : public ibValueWindowCompositeSearch,
-	public ibTypeControlFactory, public ibSourceObject {
+	public ibTypeControlFactory, public ibSourceDataObject, public ibBackendSourceHolder {
 	public:
 
 	////////////////////////////////////////////////////////////////////////////////////////
@@ -164,7 +169,7 @@ public:
 	virtual ~ibValueModelTableBox();
 
 	// Available sources = the owning form's attributes of THIS control's kind (table).
-	virtual bool GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const override;
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const override;
 
 	// Unbound (no source picked) -> the table is not shown (ibValueWindow::Update writes Visible off).
 	// Ask the PROPERTY (IsEmptyProperty), NOT GetSourceDesc — the latter walks the source and can be
@@ -177,7 +182,11 @@ public:
 	virtual ibSourceDataType GetFilterSourceDataType() const { return ibSourceDataType::ibSourceDataType_table; }
 
 	//Get source object
-	virtual ibSourceObject* GetSourceObject() const;
+	virtual ibSourceDataObject* GetSourceObject() const;
+
+	// A cell of its current row stands on that row and on the object above it — for its columns and for a field
+	// bound through the row (Box.CurrentRow.X).
+	virtual ibChoiceHolder GetChoiceHolder() const override;
 
 	// This tablebox's bound path ([headAttr, tableSection] or [headAttr] for a list) — MUTABLE ref (like
 	// GetTypeDesc): read it, or assign to bind (GetSourceDesc() = desc). A child column composes its own
@@ -186,14 +195,33 @@ public:
 
 #pragma region _source_data_
 
-	//get metaData from object
-	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const;
-	// ibSourceObject's source metadata — same context this control already exposes via GetMetaData.
+	// ⭐ THE TABLE BOX IS A SOURCE ITSELF (Max, 2026-12-01): its field Box.CurrentRow (g_tableBoxCurrentRowId) — a field,
+	// not a table — leads to the row it stands on; what a row holds is read off the model's columns. Counted as the
+	// control value is; its metaobject is its model's. Bodies in tableBox.cpp.
 	virtual const ibMetaData* GetSourceMetaData() const override { return GetMetaData(); }
-	//get ref class
-	virtual ibClassID GetSourceClassType() const;
-	//Get presentation
-	virtual ibString GetSourceCaption() const { return GetString(); }
+	virtual ibClassID GetSourceClassType() const override;
+	virtual ibString GetSourceCaption() const override { return GetString(); }
+	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
+	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
+	virtual bool IsEmpty() const override { return false; }
+	virtual const ibUniqueKey& GetGuid() const override;
+	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override;
+	virtual const ibSourceExplorer* GetSourceExplorer() const override;
+	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
+	// …and what a field under CurrentRow says: its model's column says it, as its row holds the value.
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
+	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
+	virtual ibString GetMask(const ibMetaID& id) const override;
+	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
+
+	// ⭐ …AND A HOLDER OF ITS FORM'S, as the form's attributes are (ibBackendSourceHolder): a field binds through it. Its
+	// own name, its id from the form's one count, a TABLE's kind — what it is; a field walks through it to its current
+	// row and never takes it whole (ibValueForm::GetSourceList) — never the main one; the source it holds is itself.
+	virtual ibString GetName() const override { return GetControlName(); }
+	virtual ibMetaID GetId() const override { return GetControlID(); }
+	virtual ibSourceDataType GetSourceDataType() const override { return ibSourceDataType::ibSourceDataType_table; }
+	virtual bool IsMain() const override { return false; }
+	virtual const ibSourceDataObject* GetSourceValue() const override { return this; }
 
 #pragma endregion
 
@@ -693,7 +721,7 @@ public:
 
 	// THE CHOICE — an Input's; any other view answers with the column's own, its type's and its attribute's.
 	virtual bool HasQuickChoice() const;
-	virtual ibSelectMode GetSelectMode() const;
+	virtual ibSelectMode GetChoiceSelectMode() const;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const;
 	virtual ibChoiceCondition GetChoiceCondition() const;
@@ -839,7 +867,7 @@ public:
 public:
 
 	//Get source object
-	virtual ibSourceObject* GetSourceObject() const { return GetOwner(); }
+	virtual ibSourceDataObject* GetSourceObject() const { return GetOwner(); }
 
 	// Own bound source path ([headAttr, table, column]) — its leaf is this column. MUTABLE ref (like
 	// GetTypeDesc): read it, or assign to bind (GetSourceDesc() = desc). No separate setter.
@@ -849,9 +877,9 @@ public:
 	virtual ibSourceDataType GetFilterSourceDataType() const { return ibSourceDataType::ibSourceDataType_tableColumn; }
 
 	// Available sources = the owning form's attributes of THIS control's kind (table).
-	virtual bool GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const override;
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const override;
 
-	//get form owner 
+	//get form owner
 	virtual ibValueForm* GetOwnerForm() const { return m_formOwner; }
 
 	//get metaData
@@ -910,7 +938,7 @@ public:
 
 	// The choice — its view's (an Input's own word over its type's and its attribute's, #259, and its own links, #616).
 	virtual bool HasQuickChoice() const override;
-	virtual ibSelectMode GetSelectMode() const override;
+	virtual ibSelectMode GetChoiceSelectMode() const override;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override;
 	virtual ibChoiceCondition GetChoiceCondition() const override;
@@ -1004,7 +1032,7 @@ public:
 
 	// The column's own word over its type's and its attribute's (issue #259), and its own links (#616).
 	virtual bool HasQuickChoice() const override;
-	virtual ibSelectMode GetSelectMode() const override;
+	virtual ibSelectMode GetChoiceSelectMode() const override;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override { return m_propertyTypeLink->GetValueAsLinkDesc(); }
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override { return m_propertyChoiceParameters->GetValueAsParametersDesc(); }
 	virtual ibChoiceCondition GetChoiceCondition() const override;

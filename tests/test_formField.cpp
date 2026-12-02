@@ -260,14 +260,14 @@ TEST(FormField, AnInputSaysItsWordInItsDoors)
 	ASSERT_NE(foldersAndItems, nullptr);
 
 	EXPECT_FALSE(written.m_frame->HasQuickChoice());
-	EXPECT_EQ(written.m_factory->GetSelectMode(), ibSelectMode::ibSelectMode_Items);
+	EXPECT_EQ(written.m_factory->GetChoiceSelectMode(), ibSelectMode::ibSelectMode_Items);
 
 	quickChoice->SetValue(static_cast<int>(ibQuickChoiceMode_Use));
 	EXPECT_TRUE(written.m_frame->HasQuickChoice());
 	quickChoice->SetValue(static_cast<int>(ibQuickChoiceMode_DontUse));
 	EXPECT_FALSE(written.m_frame->HasQuickChoice());
 	foldersAndItems->SetValue(static_cast<int>(ibChoiceFoldersAndItems_FoldersAndItems));
-	EXPECT_EQ(written.m_factory->GetSelectMode(), ibSelectMode::ibSelectMode_FoldersAndItems);
+	EXPECT_EQ(written.m_factory->GetChoiceSelectMode(), ibSelectMode::ibSelectMode_FoldersAndItems);
 
 	ibDataNode node;
 	ASSERT_TRUE(written.m_frame->WriteData(node));
@@ -276,7 +276,7 @@ TEST(FormField, AnInputSaysItsWordInItsDoors)
 	ASSERT_TRUE(read.IsOk());
 	ASSERT_TRUE(read.m_frame->ReadData(node));
 	EXPECT_FALSE(read.m_frame->HasQuickChoice());
-	EXPECT_EQ(read.m_factory->GetSelectMode(), ibSelectMode::ibSelectMode_FoldersAndItems);
+	EXPECT_EQ(read.m_factory->GetChoiceSelectMode(), ibSelectMode::ibSelectMode_FoldersAndItems);
 }
 
 // An Input's links (#616) go out with the form and come back with it — a path through the dot whole.

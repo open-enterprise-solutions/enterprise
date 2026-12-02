@@ -58,7 +58,7 @@ enum ibFormAttributeFillCheck {
 class FRMSERVER_API ibFormAttributeValue :
 	// ibValueDynamicMembers FIRST keeps ibValue at offset 0 (see reference_ibvalue_first_base_pmf).
 	public ibValueDynamicMembers,
-	public ibBackendFormAttributeValue,
+	public ibBackendSourceHolder,
 	public ibPropertyObject {
 
 	friend class ibValueForm;   // the form builds / configures the nested description via the holder
@@ -200,12 +200,13 @@ public:
 	// …and the members are what it accumulates: one per property of each attached object (bound in ctor).
 	void FillMembers(ibMemberTable& helper) const;
 
-	// ibBackendFormAttributeValue FAÇADE — outside code reads name / id / type through the HOLDER;
+	// ibBackendSourceHolder FAÇADE — outside code reads name / id / type through the HOLDER;
 	// the concrete description (ibFormAttribute) is never exposed. The holder forwards internally.
 	ibString GetName() const override { return m_attribute->GetName(); }
 	ibString GetSynonym() const override { return m_attribute->GetSynonym(); }
 	ibString GetComment() const override { return m_attribute->GetComment(); }
 	ibMetaID GetId() const override { return m_attribute->GetId(); }
+	ibSourceDataType GetSourceDataType() const override { return m_attribute->GetSourceDataType(); }
 	bool     IsMain() const override { return m_attribute->IsMain(); }
 	ibTypeDescription& GetTypeDesc() const override { return m_attribute->GetTypeDesc(); }
 
@@ -241,8 +242,8 @@ public:
 	ibPropertyObject*   GetValueAsProperty() const;   // → Source / Settings (a dynamic list)
 	ibSourceDataObject* GetValueAsSource()   const;   // → the form's data source
 
-	// ibBackendFormAttributeValue — the source is just the value as a source (not a stored field).
-	ibSourceDataObject* GetSourceValue() const override { return GetValueAsSource(); }
+	// ibBackendSourceHolder — the source is just the value as a source (not a stored field).
+	const ibSourceDataObject* GetSourceValue() const override { return GetValueAsSource(); }
 	void SetSourceValue(ibSourceDataObject* source);
 
 	// True when the declared TYPE is a REFERENCE — everything read THROUGH it is read-only (only an OBJECT

@@ -16,6 +16,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>   // std::find — a bucket the locale has, or one read in English
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -557,20 +558,43 @@ LoadSource(const ibString&               localeCode,
 
 	std::vector<ibHelpEntry>     entries;
 	std::vector<ibHelpLoadError> localErrors;
-	const auto bucketNames = source->ListBucketNames();
-	for (const ibString& name : bucketNames) {
+	const auto readBucket = [&](const HelpBucketSource& from, const ibString& name) {
 		bool readOk = false;
-		std::string raw = source->ReadBucket(name, &readOk);
-		const ibString displayPath = source->BucketDisplayPath(name);
+		std::string raw = from.ReadBucket(name, &readOk);
+		const ibString displayPath = from.BucketDisplayPath(name);
 		if (!readOk) {
 			ibHelpLoadError e;
 			e.bucketPath = displayPath;
 			e.severity   = ibHelpLoadSeverity::kFatal;
 			e.message    = ibT("Cannot read bucket.");
 			localErrors.push_back(std::move(e));
-			continue;
+			return;
 		}
 		ParseBucket(raw, displayPath, className, entries, localErrors);
+	};
+	const auto bucketNames = source->ListBucketNames();
+	for (const ibString& name : bucketNames)
+		readBucket(*source, name);
+
+	// ⭐ …AND A BUCKET THE LOCALE HAS NOT TRANSLATED IS READ IN ENGLISH, the corpus's own language: a whole locale falls
+	// back (LoadHelpCorpus), and a FILE missing from one did not — uk and ru shipped without form_controls.json and
+	// application_runtime.json, and a Ukrainian studio said nothing of a form's elements at all, CurrentRow among them
+	// (2026-12-02). Said once per file, as the whole locale's fallback is.
+	if (localeCode != ibT("en")) {
+		const std::unique_ptr<HelpBucketSource> english = ResolveSource(sourceRoot, ibT("en"));
+		if (english && english->Exists()) {
+			for (const ibString& name : english->ListBucketNames()) {
+				if (std::find(bucketNames.begin(), bucketNames.end(), name) != bucketNames.end())
+					continue;
+				ibHelpLoadError warn;
+				warn.bucketPath = source->BucketDisplayPath(name);
+				warn.severity   = ibHelpLoadSeverity::kWarning;
+				warn.message    = ibString::Format(
+				    ibT("Help bucket '%s' is not translated to '%s'; read in 'en'."), name, localeCode);
+				localErrors.push_back(std::move(warn));
+				readBucket(*english, name);
+			}
+		}
 	}
 	if (bucketNames.empty()) {
 		ibHelpLoadError err;

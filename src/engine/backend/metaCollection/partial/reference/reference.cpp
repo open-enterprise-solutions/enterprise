@@ -843,7 +843,7 @@ ibClassID ibValueReferenceDataObject::GetClassType() const
 		: ibClassID(0);
 }
 
-const ibValueMetaObjectGenericData* ibValueReferenceDataObject::GetSourceMetaObject() const
+const ibValueMetaObjectGenericData* ibValueReferenceDataObject::GetSourceGenericObject() const
 {
 	return GetMetaObject();
 }
@@ -937,7 +937,7 @@ ibString ibValueReferenceDataObject::GetClassName() const
 // before the question reaches here.
 bool ibValueReferenceDataObject::AdjustOutValue(const ibValue& varValue, ibValue& out) const
 {
-	const ibValueMetaObjectGenericData* metaObject = GetSourceMetaObject();
+	const ibValueMetaObjectGenericData* metaObject = GetSourceGenericObject();
 	return metaObject != nullptr
 		? metaObject->AdjustOutValue(*this, varValue, out)
 		: ibValue::AdjustOutValue(varValue, out);

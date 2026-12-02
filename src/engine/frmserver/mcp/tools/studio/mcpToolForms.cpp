@@ -449,13 +449,21 @@ bool StoreForm(ibValueMetaObjectFormBase* creator, ibValueForm* form, ibDataNode
 	return false;
 }
 
-// ⭐⭐ WHERE A PATH STARTS — at an ATTRIBUTE: the main one, unless the path opens with another's name. A form holds
-// more than its object — a list beside it, a composition a page shows, a value table — and the studio's attribute
-// tree roots every row at an attribute, a path here the same way. `rest` is the path after the head; `named` says the
-// path named it, and then the head alone is a binding: a table to a list, a grid box to a composition.
-ibFormAttributeValue* PathHead(const ibValueForm* form, const ibString& path, ibString& rest, bool& named)
+// ⭐⭐ WHERE A PATH STARTS — at a HOLDER: the main attribute, unless the path opens with another's name. A form holds
+// more than its object — a list beside it, a composition a page shows, a value table — and an ELEMENT that is a source
+// itself: a table, whose `CurrentRow` the form's other controls show. The same heads a binding opens with
+// (ibBackendTypeSourceFactory::WalkSource); with an attribute alone, a table's current row was in the studio's
+// picker and in form_bind, and nowhere a caller could find it (2026-12-02). `rest` is the path after the head; `named`
+// says the path named it, and then the head alone is a binding: a table to a list, a grid box to a composition.
+const ibBackendSourceHolder* PathHead(const ibValueForm* form, const ibString& path, ibString& rest, bool& named)
 {
-	ibFormAttributeValue* head = form->GetAttribute(path.BeforeFirst(ibT('.')));
+	const ibString first = path.BeforeFirst(ibT('.'));
+	const ibBackendSourceHolder* head = form->GetAttribute(first);
+	if (head == nullptr && !first.IsEmpty()) {   // …an unnamed control is no head an empty path names
+		ibBackendSourceHolder* element = nullptr;
+		if (const ibValueFrame* const control = form->FindControlByName(first); control != nullptr && control->ConvertToValue(element))
+			head = element;
+	}
 	named = head != nullptr;
 	rest = named ? path.AfterFirst(ibT('.')) : path;
 	return named ? head : form->GetMainAttribute();
@@ -1394,7 +1402,16 @@ public:
 			"it. A field marked `unfolds` opens one more level - a section's columns, or the fields "
 			"of what a reference points at, and their references in turn: the tree goes as deep as "
 			"`path` is written. Ask this before form_bind - a name that is not here is a name "
-			"the form cannot reach.");
+			"the form cannot reach.\n"
+			"A SECTION ALSO OFFERS ITS TOTALS: `Total<Column>` beside the columns, one per numeric column "
+			"but the row number, the sum over its rows - read-only, kept right as rows change, nothing to compute. A "
+			"field shows it under the table ('Object.Goods.TotalAmount'), and any table shows it as a "
+			"column of one value.\n"
+			"A PATH MAY OPEN WITH A TABLE ON THE FORM (form_get names it) - a table is a source too: "
+			"its `CurrentRow` unfolds into the columns of the row the cursor stands on ('Goods.CurrentRow'), "
+			"and a field bound to one ('Goods.CurrentRow.Item') follows the cursor, read-only. A table "
+			"named like the section it shows is the TABLE in a path; the section is then reached from the "
+			"main attribute by name ('Object.Goods').");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -1409,10 +1426,10 @@ public:
 		if (form == nullptr)
 			return false;
 
-		// FROM AN ATTRIBUTE — the main one, unless the path opens with another's name (PathHead).
+		// FROM A HOLDER — the main attribute, unless the path opens with another's name or a table's (PathHead).
 		ibString path;
 		bool named = false;
-		const ibFormAttributeValue* head = PathHead(form, ArgPath().Text(params), path, named);
+		const ibBackendSourceHolder* head = PathHead(form, ArgPath().Text(params), path, named);
 		const ibSourceDataObject* source = head != nullptr ? head->GetSourceValue() : nullptr;
 
 		if (source == nullptr) {
@@ -1578,7 +1595,14 @@ public:
 			"binding is a chain of hops, so it cannot be set as plain text through form_set. A path opened "
 			"with another ATTRIBUTE's name starts there ('List.Price' - a column of a table showing a dynamic "
 			"list); that name alone binds the control to the attribute itself - a Table to a dynamic list or "
-			"a value table, a Spreadsheet to a data composition.");
+			"a value table, a Spreadsheet to a data composition.\n"
+			"A section's TOTAL is a field of the section ('Object.Goods.TotalAmount'): a field under the "
+			"table, or a column of any table, showing one value. A path opened with a TABLE's name - the "
+			"control's, as form_get lists it, not its attribute's - walks its current row "
+			"('Goods.CurrentRow.Item'; on a list form 'DynamicList.CurrentRow.Company'): the field follows the "
+			"cursor. A table named like its section is the table here - write 'Object.Goods...' for the section. "
+			"What only opens - a table, a current row, a section - is no control's value but a table's: the path "
+			"names one of its fields, or the binding is refused.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override

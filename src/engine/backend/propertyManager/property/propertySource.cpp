@@ -73,10 +73,10 @@ bool ibPropertySource::IsDotWalk() const
 }
 ////////////////////////////////////////////////////////////////////////
 
-std::vector<ibBackendFormAttributeValue*> ibPropertySource::GetSourceList() const {
+std::vector<ibBackendSourceHolder*> ibPropertySource::GetSourceList() const {
 	// Via the variant (which holds the owning control's type factory) — no dependency on the frontend
 	// control type.
-	std::vector<ibBackendFormAttributeValue*> out;
+	std::vector<ibBackendSourceHolder*> out;
 	get_cell_variant<ibVariantSource>()->GetSourceList(out);
 	return out;
 }
@@ -212,7 +212,6 @@ bool ibPropertySource::PasteNodeValue(const ibDataValue& value)
 }
 
 #include "backend/backend_type.h"   // ibBackendTypeSourceFactory — what the control may be bound to
-#include "backend/srcObject.h"        // ibSourceObject — complete for the cast of GetSourceObject (a column's table)
 #include "backend/backend_picture.h"   // ibBackendPicture::SendPicture — a class's picture, by its id
 #include "backend/metaData.h"          // GetAvailableCtor — a class, named as its application names it
 #include "backend/objCtor.h"
@@ -235,15 +234,6 @@ ibString MakeTypeString(const ibMetaData* metaData, const ibTypeDescription& typ
 			strDescr = strDescr.IsEmpty() ? typeCtor->GetClassName() : strDescr + ibT(", ") + typeCtor->GetClassName();
 	}
 	return strDescr.IsEmpty() ? ibString(ibT("<empty>")) : strDescr;
-}
-
-// …a table source, per the class factory.
-bool IsTableType(const ibMetaData* metaData, const ibTypeDescription& typeDesc)
-{
-	if (typeDesc.GetClsidCount() != 1)
-		return false;
-	const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(typeDesc.GetFirstClsid());
-	return ctor != nullptr && ctor->IsTableValue();
 }
 
 // …one of its rows, as the attribute tree's are written (docViewFormEditAttribute.cpp): the label, the path from the
@@ -278,16 +268,47 @@ ibDataNode& AppendSource(ibDataNode& parent, const ibString& label, const std::v
 	return row;
 }
 
-// …a source's columns under a row, each with `prefix` before its id; a table section is not a column.
+// …a table's FIELDS under a row of it (a column's total) — the table is none to bind to, but a field of it is, to a field
+// and to a column of any table alike (one value). `path` is the table's. A table with no field is not offered.
+void AppendTableFields(ibDataNode& parent, const ibSourceExplorer& table, const std::vector<ibSourceHop>& path,
+	const ibMetaData* metaData)
+{
+	ibDataNode* row = nullptr;
+	for (unsigned int i = 0; i < table.GetHelperCount(); ++i) {
+		const ibSourceExplorer* const field = table.GetHelper(i);
+		if (field == nullptr || !field->IsField())
+			continue;
+		if (row == nullptr)
+			row = &AppendSource(parent, table.GetSourceName(), {}, {}, true);
+		std::vector<ibSourceHop> fieldPath = path;
+		fieldPath.push_back({ field->GetSourceId() });
+		AppendSource(*row, field->GetSourceName() + ibT(" (") + MakeTypeString(metaData, field->GetTypeDesc()) + ibT(")"),
+			fieldPath, {}, false);
+	}
+}
+
+// …a source's columns under a row, each with `prefix` before its id; a table section is not a column — its fields are
+// (AppendTableFields) — nor is a table's field (a column's total) a column of its rows.
 void AppendExplorerColumns(ibDataNode& parent, const ibSourceExplorer& explorer, const std::vector<ibSourceHop>& prefix,
 	const ibMetaData* metaData)
 {
 	for (unsigned int i = 0; i < explorer.GetHelperCount(); ++i) {
 		const ibSourceExplorer* const col = explorer.GetHelper(i);
-		if (col == nullptr || col->IsTableSection())
+		if (col == nullptr || (explorer.IsTableSection() && col->IsField()))
 			continue;
 		std::vector<ibSourceHop> childPath = prefix;
 		childPath.push_back({ col->GetSourceId() });
+		if (col->IsTableSection()) {
+			AppendTableFields(parent, *col, childPath, metaData);
+			continue;
+		}
+		// ⭐ A FIELD WITH FIELDS OF ITS OWN IS COMPOSITE, as an object is — a table box's current row: what is chosen is
+		// under it, and it only opens, by its name, as a table's row does (Max, 2026-12-02). Said by what the node HAS,
+		// not guessed from its type: a reference opens through its value, and holds no fields here.
+		if (col->GetHelperCount() > 0) {
+			AppendExplorerColumns(AppendSource(parent, col->GetSourceName(), {}, {}, false), *col, childPath, metaData);
+			continue;
+		}
 		// The name, the type beside it — as an attribute's field says itself (GetProtocolValue, below).
 		const ibString label = col->GetSourceName() + ibT(" (") + MakeTypeString(metaData, col->GetTypeDesc()) + ibT(")");
 		AppendSource(parent, label, childPath,
@@ -359,37 +380,40 @@ bool ibPropertySource::GetProtocolValue(ibDataNode& row, ibReader reader)
 		return false;
 	ibDataNode& sources = row.Child(ibProtocol::ibSchema::ibProperties::Sources);
 	const ibSourceDataType filter = factory->GetFilterSourceDataType();
-	const std::vector<ibBackendFormAttributeValue*> holders = GetSourceList();
+	const std::vector<ibBackendSourceHolder*> holders = GetSourceList();
 	if (filter != ibSourceDataType::ibSourceDataType_tableColumn) {
 		// Each form attribute is the gate: path[0] = its id, then the binding walks its type. A table box — its table
 		// sections; a field — its fields, a reference's opened as the tree opens it.
 		const bool tableBox = filter == ibSourceDataType::ibSourceDataType_table;
-		for (ibBackendFormAttributeValue* holder : holders) {
+		for (ibBackendSourceHolder* holder : holders) {
 			if (holder == nullptr)
 				continue;
 			const std::vector<ibSourceHop> basePrefix{ { holder->GetId() } };
-			const ibString rootLabel = holder->GetName() + ibT(" (") + MakeTypeString(metaData, holder->GetTypeDesc()) + ibT(")");
-			ibDataNode& root = AppendSource(sources, rootLabel, basePrefix, {}, IsTableType(metaData, holder->GetTypeDesc()));
-			ibSourceDataObject* const attrSource = holder->GetSourceValue();
+			const ibSourceDataObject* const attrSource = holder->GetSourceValue();
 			const ibSourceExplorer* const explorer = attrSource != nullptr ? attrSource->GetSourceExplorer() : nullptr;
+			// The holder itself is chosen as a table box takes a list whole; a field takes no table whole — a table on the
+			// form is offered to it only to walk through (ibValueForm::GetSourceList): the root then only opens.
+			const bool isTable = holder->GetSourceDataType() == ibSourceDataType::ibSourceDataType_table;
+			const bool chosen = tableBox || !isTable;
+			const ibString rootLabel = holder->GetName() + ibT(" (") + MakeTypeString(metaData, holder->GetTypeDesc()) + ibT(")");
+			ibDataNode& root = AppendSource(sources, rootLabel, chosen ? basePrefix : std::vector<ibSourceHop>{}, {}, isTable);
 			if (explorer == nullptr)
 				continue;   // a primitive — a leaf
+			// A field — its fields, a table's under a row of it, a row only opened as a row (AppendExplorerColumns, the one
+			// walk a column's window takes too). The row says the field by its NAME, the type beside it — a path is chosen
+			// by names (Max, 2026-11-02: a synonym says nothing there); what is chosen is its path, never its label.
+			if (!tableBox) {
+				AppendExplorerColumns(root, *explorer, basePrefix, metaData);
+				continue;
+			}
+			// A table box — only table sections.
 			for (unsigned int i = 0; i < explorer->GetHelperCount(); ++i) {
 				const ibSourceExplorer* const col = explorer->GetHelper(i);
-				if (col == nullptr || tableBox != col->IsTableSection())
-					continue;   // a table box — only table sections; a field — only fields
+				if (col == nullptr || !col->IsTableSection())
+					continue;
 				std::vector<ibSourceHop> childPath = basePrefix;
 				childPath.push_back({ col->GetSourceId() });
-				// The row says the field by its NAME, the type beside it — a path is chosen by names (Max, 2026-11-02: a
-				// synonym says nothing there), as the root says its attribute and the cell its path; what is chosen is its
-				// path, never its label.
-				if (tableBox) {
-					AppendSource(root, col->GetSourceName(), childPath, {}, true);
-				}
-				else {
-					const ibString label = col->GetSourceName() + ibT(" (") + MakeTypeString(metaData, col->GetTypeDesc()) + ibT(")");
-					AppendSource(root, label, childPath, ibValueReferenceDataObject::ConvertToMetaIds(col->GetClsidList(), metaData), false);
-				}
+				AppendSource(root, col->GetSourceName(), childPath, {}, true);
 			}
 		}
 	}
@@ -403,8 +427,8 @@ bool ibPropertySource::GetProtocolValue(ibDataNode& row, ibReader reader)
 
 		// The bound table may be a nested table section — not a form attribute: walked down from its head.
 		if (parentPath.size() >= 2) {
-			ibBackendFormAttributeValue* const headHolder = factory->FindSourceHolder(boundHead);
-			ibSourceDataObject* const headSrc = headHolder != nullptr ? headHolder->GetSourceValue() : nullptr;
+			ibBackendSourceHolder* const headHolder = factory->FindSourceHolder(boundHead);
+			const ibSourceDataObject* const headSrc = headHolder != nullptr ? headHolder->GetSourceValue() : nullptr;
 			std::vector<ibValue> held;   // what the walk stepped through, alive while its level is read
 			const ibSourceExplorer* boundNode = headSrc != nullptr ? headSrc->WalkColumns(parentPath, 1, held) : nullptr;
 			if (boundNode != nullptr)
@@ -412,11 +436,13 @@ bool ibPropertySource::GetProtocolValue(ibDataNode& row, ibReader reader)
 		}
 
 		std::vector<ibSourceId> seenRoots;   // GetSourceList is queried under two filters — a root once
-		for (ibBackendFormAttributeValue* holder : holders) {
+		for (ibBackendSourceHolder* holder : holders) {
 			if (holder == nullptr || std::find(seenRoots.begin(), seenRoots.end(), holder->GetId()) != seenRoots.end())
 				continue;
 			seenRoots.push_back(holder->GetId());
-			ibSourceDataObject* const source = holder->GetSourceValue();
+			const ibSourceDataObject* const source = holder->GetSourceValue();
+			if (source != nullptr && source == factory->GetSourceObject())
+				continue;   // its own table box: the row it stands on is the bound table's above, not a current row read from each
 			if (source == nullptr) {
 				// A primitive attribute: its whole value, constant per row — a leaf.
 				AppendSource(sources, holder->GetName(), { { holder->GetId() } }, {}, false);
@@ -425,9 +451,12 @@ bool ibPropertySource::GetProtocolValue(ibDataNode& row, ibReader reader)
 			const ibSourceExplorer* const explorer = source->GetSourceExplorer();
 			if (explorer == nullptr)
 				continue;
-			if (IsTableType(metaData, holder->GetTypeDesc())) {
-				// The bound table; any other — not this column's.
-				if (boundHead != ibNOT_FOUND && holder->GetId() != boundHead)
+			// A TABLE OF ROWS is what its source's root says it is (a list, a value table): the bound one; any other — not
+			// this column's. Nor its head when the bound table is nested in it (a list's filter): that one was offered above,
+			// and the head's own columns are not its rows. A table on the FORM is a table too, but its rows are no fields of
+			// it — its current row is, walked as an object's fields are (below).
+			if (explorer->IsTableSection()) {
+				if ((boundHead != ibNOT_FOUND && holder->GetId() != boundHead) || parentPath.size() >= 2)
 					continue;
 				AppendExplorerColumns(AppendSource(sources, holder->GetName(), {}, {}, true), *explorer, parentPath, metaData);
 			}

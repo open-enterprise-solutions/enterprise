@@ -98,7 +98,7 @@ bool ibColumnViewInput::HasQuickChoice() const
 }
 
 // …and over what its attribute's Select says.
-ibSelectMode ibColumnViewInput::GetSelectMode() const
+ibSelectMode ibColumnViewInput::GetChoiceSelectMode() const
 {
 	switch (m_propertyChoiceFoldersAndItems->GetValueAsEnum()) {
 	case ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_Items: return ibSelectMode::ibSelectMode_Items;
@@ -106,7 +106,7 @@ ibSelectMode ibColumnViewInput::GetSelectMode() const
 	case ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_FoldersAndItems: return ibSelectMode::ibSelectMode_FoldersAndItems;
 	case ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_Auto: break;
 	}
-	return ibColumnViewProvider::GetSelectMode();
+	return ibColumnViewProvider::GetChoiceSelectMode();
 }
 
 // …and its own rows over its field's, read in the form (#616).

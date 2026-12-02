@@ -119,7 +119,7 @@ public:
 
 	// Available source HOLDERS from the owning factory (the control). The
 	// property source exposes the picker's choices through this.
-	bool GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const {
+	bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const {
 		return m_ownerProperty != nullptr ? m_ownerProperty->GetSourceList(out) : false;
 	}
 

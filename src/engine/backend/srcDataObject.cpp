@@ -4,10 +4,6 @@
 
 #include "srcDataObject.h"
 
-// The walk needs ONE thing from a table — that it can answer for its own column without a row. That is
-// ibTabularDataObject, a light interface; ibValueModel (and the whole model layer with it) has no business
-// being named here, and pulling it in was leaking the model into a walk that stays metadata-free.
-#include "backend/tabularDataObject.h"
 
 bool ibSourceDataObject::IsTableSource() const
 {
@@ -37,30 +33,28 @@ bool ibSourceDataObject::GetValueByPath(const std::vector<ibSourceHop>& path, ib
 
 
 const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::StepInto(const ibSourceExplorer* node,
-	const ibSourceHop& hop, const ibTabularDataObject*& table, std::vector<ibValue>& held)
+	const ibSourceHop& hop, const ibSourceDataObject*& standing, std::vector<ibValue>& held)
 {
 	if (node->GetHelperCount() > 0) {
 		// CONTAINER node (a tabular section) — its columns are CHILDREN in the SAME explorer, and the
 		// section itself is a field of its owner, so STEP INTO IT: from here its columns are ITS
-		// business, and the object it yields is what the next turns ask.
+		// business, and the source it yields is what the next turns ask.
 		ibValue stepped;
 		ibSourceDataObject* owner = node->GetOwner();
 		if (owner != nullptr && owner->GetValueBySourceHop(hop, stepped)) {
-			held.push_back(stepped);            // park it so the object outlives the walk
-			stepped.ConvertToValue(table);
+			held.push_back(stepped);            // park it so the source outlives the walk
+			stepped.ConvertToValue(standing);
 		}
 		return node;
 	}
 
-	// REFERENCE field — hop into the target. Whoever the walk is STANDING ON answers: the table it
-	// stepped into (its column, no row needed), else the node's owner. srcDataObject stays
+	// REFERENCE field — hop into the target. Whoever the walk is STANDING ON answers: the source it
+	// stepped into (a table — its column, no row needed), else the node's owner. srcDataObject stays
 	// METADATA-FREE either way — the override resolves the id and, for a composite / empty field,
 	// hands back the pinned type's empty twin (CoerceHopType lives on the value side, not here).
+	const ibSourceDataObject* asked = standing != nullptr ? standing : node->GetOwner();
 	ibValue next;
-	const bool stepped = (table != nullptr)
-		? table->GetValueBySourceHop(hop, next)
-		: (node->GetOwner() != nullptr && node->GetOwner()->GetValueBySourceHop(hop, next));
-	if (!stepped)
+	if (asked == nullptr || !asked->GetValueBySourceHop(hop, next))
 		return nullptr;
 
 	ibSourceDataObject* nextSrc = nullptr;
@@ -68,14 +62,14 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::StepInto(const i
 	if (nextSrc == nullptr)
 		return node;   // a PLAIN value — nothing under it, and its own node (no children) says so
 	held.push_back(next);
-	table = nullptr;   // left the table, standing on what its column referenced
+	standing = nullptr;   // left what it stepped into, standing on what its field referenced
 	return nextSrc->GetSourceExplorer();
 }
 
 // THE structure-resolve hop — the design-time twin of ResolvePath. Walks the path through the source
 // EXPLORER TREE: a node with CHILDREN (a tabular SECTION) descends into them in the SAME explorer (the
-// section's columns live under the section node — a section is an ibTabularObject, NOT an ibSourceDataObject,
-// so you can't hop into its VALUE); a leaf REFERENCE node hops into the referenced source's OWN explorer
+// section's columns live under the section node, and StepInto asks the section stepped into for the hops after
+// it); a leaf REFERENCE node hops into the referenced source's OWN explorer
 // (its value is an empty-but-typed reference at design time). Collects the leaf column + dotted name.
 // Gateway boolean: true iff every hop resolved. The whole `this` explorer is built ONCE and never refilled
 // here, so the nested node refs stay valid across the walk; leaf = GetColumn() points into the owning
@@ -89,10 +83,10 @@ bool ibSourceDataObject::WalkColumns(const std::vector<ibSourceHop>& path, size_
 	// A reference hop's design-time value is an empty typed reference-as-source; park them so the
 	// explorers they vend (which the next node aliases) outlive each step.
 	std::vector<ibValue> refHolders;
-	// THE TABLE WE ARE STANDING IN, once the walk has stepped into one. Its columns are asked of IT from
-	// there on — the step is a real one, through the object the previous hop yielded, instead of keeping
+	// THE SOURCE WE ARE STANDING IN, once the walk has stepped into one (a section). Its columns are asked of IT
+	// from there on — the step is a real one, through the object the previous hop yielded, instead of keeping
 	// the root owner and asking it for a field that belongs to somebody else's rows.
-	const ibTabularDataObject* table = nullptr;
+	const ibSourceDataObject* standing = nullptr;
 	for (size_t i = from; i < path.size(); ++i) {
 		if (explorer == nullptr)
 			return false;   // the previous hop no longer resolves
@@ -108,10 +102,10 @@ bool ibSourceDataObject::WalkColumns(const std::vector<ibSourceHop>& path, size_
 			// that table). The source root itself flags table (the value-table / list invariant), so one
 			// IsTableSection() answers the container uniformly at root and mid-path.
 			if (outLeafIsTable != nullptr) *outLeafIsTable = node->IsTableSection();
-			if (outContainerIsTable != nullptr) *outContainerIsTable = explorer->IsTableSection();
+			if (outContainerIsTable != nullptr) *outContainerIsTable = explorer->IsTableSection() && !node->IsField();
 			break;
 		}
-		explorer = StepInto(node, path[i], table, refHolders);
+		explorer = StepInto(node, path[i], standing, refHolders);
 	}
 	return true;
 }
@@ -122,12 +116,15 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 	size_t from, std::vector<ibValue>& held) const
 {
 	const ibSourceExplorer* explorer = GetSourceExplorer();
-	const ibTabularDataObject* table = nullptr;
+	const ibSourceDataObject* standing = nullptr;
 	for (size_t i = from; i < path.size() && explorer != nullptr; ++i) {
 		const ibSourceExplorer* node = explorer->FindById(path[i].m_id);
 		if (node == nullptr)
 			return nullptr;   // the hop no longer resolves
-		explorer = StepInto(node, path[i], table, held);
+		const ibSourceExplorer* const next = StepInto(node, path[i], standing, held);
+		// …and the LAST hop's node stands when its value cannot be read here — a table's field (a column's total) a
+		// form under construction has no rows to add up for: it is there all the same, and nothing unfolds from it.
+		explorer = next != nullptr || i + 1 < path.size() ? next : node;
 	}
 	return explorer;
 }
@@ -139,7 +136,7 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 	ibSourceDescription& path, std::vector<ibValue>& held) const
 {
 	const ibSourceExplorer* explorer = GetSourceExplorer();
-	const ibTabularDataObject* table = nullptr;
+	const ibSourceDataObject* standing = nullptr;
 	ibString written = walked;
 
 	ibStringTokenizer segments(text, ibT("."));
@@ -171,7 +168,7 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 		const ibSourceHop hop = { node->GetSourceId(), ::IsReference(type) ? type : g_valueUndefinedCLSID };
 		path.AppendSource(hop.m_id, segments.HasMoreTokens() ? hop.m_type : g_valueUndefinedCLSID);
 		written = written.IsEmpty() ? segment : written + ibT(".") + segment;
-		explorer = StepInto(node, hop, table, held);
+		explorer = StepInto(node, hop, standing, held);
 	}
 	return explorer;
 }
@@ -236,4 +233,9 @@ std::vector<ibMetaID> ibSourceDataObject::GetLinked(const ibMetaID& edited) cons
 	return linked;
 }
 
+#include "backend/metaCollection/genericData.h"   // GenericData is a CompositeData — what the default below hands back
 
+const ibValueMetaObjectCompositeData* ibSourceDataObject::GetSourceMetaObject() const
+{
+	return GetSourceGenericObject();
+}

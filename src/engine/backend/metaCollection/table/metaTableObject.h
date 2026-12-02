@@ -89,9 +89,9 @@ public:
 	//get table class
 	ibTypeDescription GetTypeDesc() const;
 
-	// …and its COLUMNS, into the node an object's explorer appended for it (AppendTable) — the one fill for
-	// every object that has sections (nine builders wrote the loop each) and for the section's own source
-	// (ibTabularSourceDescriptor). The explorer knows no metaobject; the section knows its fields.
+	// …and ITSELF on its object's level, into the object's explorer: its table, made and filled here — its columns, then
+	// each column of numbers' total, a FIELD in it, not a column of its rows (Max, 2026-12-01). The one fill for every
+	// object that has sections (nine builders wrote it each). The explorer knows no metaobject.
 	void FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const;
 
 	virtual ibClassID ResolveChild(const ibClassID& clsid) const {

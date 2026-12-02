@@ -54,7 +54,7 @@ const ibSourceExplorer* ibValueRecordDataObjectCatalog::GetSourceExplorer() cons
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
 		if (ibItemModeFits(object->GetTableUse(), m_objMode))
-			object->FillSourceExplorer(m_sourceExplorer.AppendTable(object->GetName(), object->GetSynonym(), object->GetMetaID(), object->GetTypeDesc()));
+			object->FillSourceExplorer(m_sourceExplorer);
 
 	return &m_sourceExplorer;
 }

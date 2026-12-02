@@ -24,12 +24,12 @@ class ibValueModelTableGrouping;
 // filters/sorts ibRamValueStorage (the live nodes) in place. There is no RAM query-text / SQL door any more.
 
 //Table support
-// The value-table is AT ONCE a RAM runtime model (ibValueModelStorage), a form data SOURCE (ibSourceDataObject —
+// The value-table is AT ONCE a RAM runtime model (ibValueModelStorage — and, as every model, a form data SOURCE:
 // its columns feed the dropped tablebox's OWN column picker, per-row), AND a property object (ibPropertyObject —
 // its columns SERIALIZE with the form attribute, exactly like ibValueDynamicList's Source/Settings). EXACTLY
 // analogous to ibValueDynamicList. ibValue stays the FIRST base via ibValueModelStorage -> ibValueModel ->
 // ibValueDynamicMembers -> ibValue (that chain is NOT reordered).
-class BACKEND_API ibValueModelTable : public ibValueModelStorage, public ibSourceDataObject, public ibPropertyObject {
+class BACKEND_API ibValueModelTable : public ibValueModelStorage, public ibPropertyObject {
 	public:
 private:
 	// methods:
@@ -76,10 +76,10 @@ public:
 	public:
 
 		// A column is an EDITABLE property object (Name + Caption + Type surface in the studio inspector
-		// when a column tree-node is selected) AND a source-column descriptor (ibBackendSourceColumn — the
-		// ABSTRACT source column, NOT a QueryColumn: a value-table pulls from RAM, it is not a DB query like
-		// the dynamic list) so the bound tablebox reads its header / type through the SAME explorer ->
-		// WalkColumns -> GetSourceSynonym presentation seam a metadata field uses — the column's
+		// when a column tree-node is selected) AND, as every model's column, a source-column descriptor
+		// (ibBackendSourceColumn — the ABSTRACT source column, NOT a QueryColumn: a value-table pulls from RAM,
+		// it is not a DB query like the dynamic list) so the bound tablebox reads its header / type through the
+		// SAME explorer -> WalkColumns -> GetSourceSynonym presentation seam a metadata field uses — the column's
 		// Caption IS its header (GetSynonym). ibValue stays the FIRST base via ibValueModelColumnInfo ->
 		// ibValueDynamicMembers -> ibValue (offset 0); ibPropertyObject + ibBackendTypeApplicationFactory follow
 		// (the base order ibFormAttribute uses); the type factory is mandatory (ibPropertyType resolves its
@@ -87,8 +87,7 @@ public:
 		class ibValueModelTableColumnInfo :
 			public ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo,
 			public ibPropertyObject,
-			public ibBackendTypeApplicationFactory,
-			public ibBackendSourceColumn {
+			public ibBackendTypeApplicationFactory {
 		public:
 
 			ibValueModelTableColumnInfo();
@@ -322,19 +321,9 @@ public:
 		return new ibValueModelTableReturnLine(this, line);
 	}
 
-	// ibSourceDataObject hop gate. Set: many rows, no single cell -> no-op.
-	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return false; }
-	using ibTabularDataObject::SetValueBySourceHop;   // the ROW form, hidden by the declaration above
-
-	// THE SAME SIGNATURE LIVES ON TWO UNRELATED BASES, and this class is both of them: ibSourceObject (the
-	// scalar walk: WalkColumns, ResolvePath, GetValueByPath all hold ibSourceDataObject*) and ibTabularObject
-	// (the table). They are separate hierarchies, so they are separate virtual slots, and answering one leaves
-	// the other at its `return false` default. The BODY is the table's, written once for every kind of table;
-	// this bridges the source slot to it. Removing this line does not fail to build - it silently brings back
-	// "<not selected>" on a dotted reference column of a value table. The parts of its setting it offers as tables
-	// (GetSourceExplorer) are answered first, by their ids.
+	// The source's hop: its own nodes (GetSourceExplorer) first, by their ids — its fields (a column's total), the parts
+	// of its setting it offers as tables; a column, by its type, as every table steps it.
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
-	using ibValueModel::GetValueBySourceHop;   // the ROW form (item, hop, out), hidden by the declaration above
 
 	//set meta/get meta
 	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) {
@@ -423,9 +412,6 @@ public:
 	//array
 	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue);
 
-	//check is empty (single final overrider for BOTH ibValueModel::IsEmpty and ibSourceDataObject::IsEmpty)
-	virtual bool IsEmpty() const override { return GetRowCount() == 0; }
-
 	// A table-of-values is fully composer-driven (filter / sort / group live on the RAM composer), so it exposes
 	// the whole List-settings affordance — including GROUP, which folds the flat value-table into a tree "with one easy move".
 	virtual Features GetFeatures() const override {
@@ -475,27 +461,20 @@ public:
 	void Clear();
 
 #pragma region _tabular_data_
-	// --- ibSourceDataObject — the value-table IS a form data SOURCE -----------------------------------------
-	// Covariant GenericData* (GenericData derives from CompositeData) is ONE final overrider that closes the
-	// pure GetSourceMetaObject on BOTH unrelated bases: ibTabularObject (via ibValueModel) AND ibSourceObject
-	// (via ibSourceDataObject). A RAM table carries no metaobject -> nullptr. (Same trick as ibValueDynamicList.)
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return nullptr; }
+	// --- ibSourceDataObject — the value-table IS a form data SOURCE (a RAM table carries no metaobject) ---------
 
 	//Get ref class
 	virtual ibClassID GetSourceClassType() const override { return g_valueTableCLSID; }
 
 	// A RAM table has no metaobject of its own; expose the active application so reference-typed columns still resolve.
 	virtual const ibMetaData* GetSourceMetaData() const override;
-	virtual ibString GetSourceCaption() const override { return GetClassName(); }
 
-	// The dropped tablebox's column picker reads the columns per-row through this explorer, built from the
-	// value-table's OWN column collection (a RAM table has no queryable / metaobject).
+	// The source: its columns (the value-table's OWN column collection: a RAM table has no queryable / metaobject), each
+	// column of numbers' total after them (a field), and the tables of its setting.
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 
-	// The source shares the value's own refcount. GetGuid returns the guid minted once in the ctor (m_guid)
-	// — a stable unique identity per RAM-table instance (no shared null key -> no collisions).
-	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
-	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
+	// GetGuid returns the guid minted once in the ctor (m_guid) — a stable unique identity per RAM-table instance
+	// (no shared null key -> no collisions).
 	virtual const ibUniqueKey& GetGuid() const override;
 #pragma endregion
 

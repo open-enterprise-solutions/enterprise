@@ -124,6 +124,8 @@ class BACKEND_API ibValueMetaObjectModuleBase : public ibValueMetaObject, public
 
 	//get property
 	virtual ibProperty* GetModuleProperty() const = 0;
+	// Its cell written through the door (ibPropertyGate — the inspector, MCP's metadata_set) — what was built from it is stale.
+	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 
 	//module manager is started or exit
 	virtual bool OnBeforeRunMetaObject(int flags);
@@ -145,7 +147,7 @@ protected:
 
 	// The shared half: say that whatever was built from this text is stale. Called by every
 	// SetModuleText — the one thing a writer must not forget, and the reason they are worth
-	// reading side by side.
+	// reading side by side — and by OnPropertyChanged, for the cell written through the door.
 	void InvalidateBuiltFromText();
 
 public:

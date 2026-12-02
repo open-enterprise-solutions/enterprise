@@ -30,37 +30,23 @@ ibValueFrame* ibValueFrame::FindControlByName(const ibString& controlName) const
 	return DoFindControlByName(controlName, GetOwnerForm());
 }
 
-void ibValueFrame::DoGenerateNewID(ibFormID& id, ibValueFrame* top) const
-{
-	for (unsigned int idx = 0; idx < top->GetChildCount(); idx++) {
-		ibValueFrame* child = top->GetChild(idx);
-		ibASSERT(child);
-		ibFormID newID = child->GetControlID() + 1;
-		if (newID > id) {
-			id = newID;
-		}
-		DoGenerateNewID(id, child);
-	}
-}
-
 ibFormID ibValueFrame::GenerateNewID()
 {
 	ibASSERT(m_controlId == 0);
 	ibValueForm* ownerForm = GetOwnerForm();
 	ibASSERT(ownerForm);
 
-	// SEED ONCE, THEN COUNT — the twin of ibMetaData::GenerateNewID, and for the same two reasons
-	// (see the note on m_nextControlId). The walk still decides where a LOADED form's numbering
-	// continues from, but it happens once per form instead of once per control, and a deleted
-	// control's number is never handed out again while the form lives.
-	if (ownerForm->m_nextControlId == 0) {
-		ibFormID id = ownerForm->GetControlID() + 1;   // 1 is valueForm
-		DoGenerateNewID(id, ownerForm);
-		ownerForm->m_nextControlId = id;
-	}
-
-	m_controlId = ownerForm->m_nextControlId++;
+	m_controlId = ownerForm->GenerateNewID();
 	return m_controlId;
+}
+
+// ⭐⭐ ONE NUMBERING, THE FORM'S — its elements' and its attributes': an element that is a source itself is a holder
+// beside the attributes, and a path's first hop names one holder only (Max, 2026-12-01). A COUNTER, saved with the form
+// (Read/WriteData), the twin of ibMetaData::GenerateNewID: nothing is walked to find where it goes on, and an id freed by
+// a removal is never handed out again, so a binding that still names it cannot land on a newcomer.
+ibFormID ibValueForm::GenerateNewID()
+{
+	return m_nextId++;
 }
 
 ibValueFrame* ibValueFrame::DoFindControlByID(const ibFormID& id, ibValueFrame* top) const

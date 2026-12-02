@@ -2167,8 +2167,8 @@ public:
 	//check is empty
 	virtual bool IsEmpty() const override { return ibValue::IsEmpty(); }
 
-	//get metaData from object 
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const final { return GetMetaObject(); }
+	//get metaData from object
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const final { return GetMetaObject(); }
 	// Metadata via THIS source's metaobject (it has one here).
 	virtual const ibMetaData* GetSourceMetaData() const override { const auto* mo = GetMetaObject(); return mo != nullptr ? mo->GetMetaData() : nullptr; }
 
@@ -2972,6 +2972,16 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 			virtual ibString GetColumnMask() const override { return m_metaAttribute->GetMask(); }
 			virtual bool IsColumnAvailable() const override { return m_metaAttribute->IsAvailable(); }
 
+			// The column's answers (ibBackendSourceColumn) — the attribute's own.
+			virtual ibString GetName() const override { return m_metaAttribute->GetName(); }
+			virtual ibString GetSynonym() const override { return m_metaAttribute->GetSynonym(); }
+			virtual ibString GetComment() const override { return m_metaAttribute->GetComment(); }
+			virtual ibTypeDescription& GetTypeDesc() const override { return m_metaAttribute->GetTypeDesc(); }
+			virtual ibTypeDescription& GetTypeValueDesc() const override { return m_metaAttribute->GetTypeValueDesc(); }
+			virtual bool IsAllowed() const override { return m_metaAttribute->IsAllowed(); }
+			virtual bool IsAvailable() const override { return m_metaAttribute->IsAvailable(); }
+			virtual ibPictureDescription GetColumnPicture() const override { return m_metaAttribute->GetColumnPicture(); }
+
 			// The attribute the column is.
 			const ibValueMetaObjectAttributeBase* GetAttribute() const { return m_metaAttribute; }
 
@@ -3144,7 +3154,7 @@ public:
 
 #pragma region _tabular_data_
 	//get metaData from object
-	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const { return GetMetaObject(); }
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const override { return GetMetaObject(); }
 
 	//get metaData: the record set's own application via its meta object; no object -> the active application, so reference-
 	//typed columns still resolve their targets. Mirrors ibValueModelTable / the object list.
@@ -3156,7 +3166,14 @@ public:
 	//Get ref class
 	virtual ibClassID GetSourceClassType() const { return GetClassType(); }
 
-	// What a column says about its value — its attribute's own answer (ibTabularDataObject).
+	// The source: its columns, each its attribute's own descriptor (the column info is one).
+	virtual const ibSourceExplorer* GetSourceExplorer() const override;
+
+	// A set is no record of its own — it is the register's records under its key (m_keyValues); its guid is minted
+	// once per set, so two sets never share one.
+	virtual const ibUniqueKey& GetGuid() const override { return m_guid; }
+
+	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
@@ -3300,6 +3317,7 @@ protected:
 	bool m_lockForUpdate = false;   // LockForUpdate: Read holds the key exclusive
 
 	ibRowMetaValues m_keyValues;
+	ibUniqueKey m_guid = ibNewUniqueGuid;
 
 	const ibValueMetaObjectRegisterData* m_metaObject;
 
@@ -3335,7 +3353,7 @@ public:
 	virtual bool IsNewObject() const override { return !m_recordSet->Selected(); }
 
 	//get metaData from object
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const final { return GetMetaObject(); }
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const final { return GetMetaObject(); }
 	// Metadata via THIS source's metaobject (it has one here).
 	virtual const ibMetaData* GetSourceMetaData() const override { const auto* mo = GetMetaObject(); return mo != nullptr ? mo->GetMetaData() : nullptr; }
 

@@ -176,15 +176,17 @@ bool ibDebuggerServer::CreateServer(const ibString& hostName, unsigned short sta
 		// it fired on a race nobody at the window could act on - the studio scans
 		// the ports while this process is still connecting to its database, so the
 		// two miss each other on a slow start.
+		// The bound is TIME, read off the clock: a count of 5 ms sleeps is not one — on Windows such a sleep lasts
+		// a timer tick, ~15 ms, and the 30 s outlasted 67 s with no warning written (2026-12-01).
 		const int kWaitForClientMs = 30000;
-		int waited = 0;
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(kWaitForClientMs);
 
 		while (m_socketConnectionThread != nullptr) {
 
 			if (m_bUseDebug || m_socketConnectionThread->m_acceptConnection)
 				break;
 
-			if (waited >= kWaitForClientMs) {
+			if (std::chrono::steady_clock::now() >= deadline) {
 				ibJournalWarning(ibT("debugger"),
 					ibT("no debug client connected within %d ms - starting without a debugger"),
 					kWaitForClientMs);
@@ -192,7 +194,6 @@ bool ibDebuggerServer::CreateServer(const ibString& hostName, unsigned short sta
 			}
 
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
-			waited += 5;
 		}
 	}
 	else {
@@ -205,8 +206,8 @@ bool ibDebuggerServer::CreateServer(const ibString& hostName, unsigned short sta
 		// every port in the diapason is taken the loop exits with the
 		// flag still set (worker stores it after the loop terminates,
 		// successful or not, see EntryClient).
-		const int kBindTimeoutMs = 500;
-		for (int waited = 0; waited < kBindTimeoutMs; waited += 5) {
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+		while (std::chrono::steady_clock::now() < deadline) {
 			if (m_socketConnectionThread == nullptr) break;
 			if (m_socketConnectionThread->m_bindReady.load(std::memory_order_acquire))
 				break;
@@ -604,8 +605,12 @@ void ibDebuggerServer::SendEvalMessage(const ibString& strMessage, MessageType t
 void ibDebuggerServer::SendErrorToClient(const ibString& strFileName,
 	const ibString& strDocPath, unsigned int numLine, const ibString& strErrorMessage)
 {
+	// ⚠ NOT WAITING FOR A STUDIO. The error is said by the thread that failed — a session's worker, with a client's call
+	// waiting on it — and no studio comes for a process run without debugging: it looks for one only when it starts
+	// debugging. Waiting here froze the client's window (2026-12-01, "Go to studio"). The listener is opened, so a
+	// studio that looks finds this process; the error goes to one that is already here.
 	if (m_socketConnectionThread == nullptr)
-		CreateServer(defaultHost, ibPort::Debugger.m_first, true);
+		CreateServer(defaultHost, ibPort::Debugger.m_first, false);
 
 	if (m_socketConnectionThread == nullptr || !m_socketConnectionThread->IsConnected() || !m_bUseDebug)
 		return;

@@ -346,7 +346,7 @@ public:
 	// (No Get*Fetch override: the fetch is the spreadsheet model's own — one run, one sheet.)
 
 	// --- ibSourceDataObject (the composer IS a form data source) -------------
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override {
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const override {
 		const std::shared_ptr<const ibBackendQueryable> q = GetSourceQueryable();
 		return q != nullptr ? q->GetSourceMetaObject() : nullptr;
 	}

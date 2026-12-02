@@ -91,7 +91,7 @@ bool ibFormVisualDocument::OnCreate(const ibString& path, long flags)
 	const ibSourceDataObject* sourceObject = m_valueForm->GetSourceObject();
 
 	if (sourceObject != nullptr && !IsVisualDemonstrationDoc()) {
-		const ibValueMetaObjectGenericData* genericObject = sourceObject->GetSourceMetaObject();
+		const ibValueMetaObjectGenericData* genericObject = sourceObject->GetSourceGenericObject();
 		if (genericObject != nullptr) {
 			ibFormVisualDocument::SetIcon(ibPictureDescription(genericObject->GetClassType()));
 			ibFormVisualDocument::SetFilename(genericObject->GetFileName());
@@ -314,7 +314,7 @@ void ibFormVisualEditView::SetCaption(const ibString& strCaption)
 			const ibSourceDataObject* srcObject = handler->GetSourceObject();
 			if (srcObject != nullptr) {
 				const ibValueMetaObjectFormBase* creator = handler->GetFormMetaObject();
-				const ibValueMetaObjectGenericData* genericObject = srcObject->GetSourceMetaObject();
+				const ibValueMetaObjectGenericData* genericObject = srcObject->GetSourceGenericObject();
 				if (genericObject != nullptr) {
 					m_document->SetTitle(genericObject->GetSynonym() + ibT(": ") + creator->GetSynonym());
 					m_document->SetFilename(genericObject->GetFileName(), true);
@@ -341,7 +341,7 @@ void ibFormVisualEditView::SetCaption(const ibString& strCaption)
 		const ibSourceDataObject* srcObject = handler->GetSourceObject();
 		if (srcObject != nullptr && !m_document->IsVisualDemonstrationDoc()) {
 			m_document->SetTitle(srcObject->GetSourceCaption());
-			const ibValueMetaObjectGenericData* genericObject = srcObject->GetSourceMetaObject();
+			const ibValueMetaObjectGenericData* genericObject = srcObject->GetSourceGenericObject();
 			if (genericObject != nullptr) {
 				m_document->SetFilename(genericObject->GetFileName(), true);
 			}

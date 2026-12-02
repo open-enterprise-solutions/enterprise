@@ -7,6 +7,7 @@
 #include "frmserver/visualView/ctrl/formAttribute.h"   // the main attribute — what a generated form reads
 
 #include "backend/srcDataObject.h"                    // …and the source behind it, which names its metaobject
+#include "backend/metaCollection/genericData.h"       // …the object it names: its guid is the address
 
 #include "backend/appData.h"
 #include "backend/metaCollection/metaFormObject.h"   // the form's metaobject — its guid IS the address
@@ -70,7 +71,7 @@ bool SettingsKey(const ibValueForm* form, ibSettingsKey& key)
 	// A GENERATED one: the object it reads, plus which of that object's forms this is.
 	const ibFormAttributeValue* mainAttr = form->GetMainAttribute();
 	const ibSourceDataObject* source = mainAttr != nullptr ? mainAttr->GetSourceValue() : nullptr;
-	const ibValueMetaObjectGenericData* owner = source != nullptr ? source->GetSourceMetaObject() : nullptr;
+	const ibValueMetaObjectGenericData* owner = source != nullptr ? source->GetSourceGenericObject() : nullptr;
 	if (owner == nullptr)
 		return false;   // a form over nothing — there is genuinely no address for it
 

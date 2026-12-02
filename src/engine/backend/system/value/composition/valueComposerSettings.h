@@ -139,8 +139,7 @@ public:
 class BACKEND_API ibValueModelSettingsColumnCollection : public ibValueModel::ibValueModelColumnCollection {
 public:
 
-	class ibValueModelSettingsColumnInfo : public ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo,
-		public ibBackendSourceColumn {
+	class ibValueModelSettingsColumnInfo : public ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo {
 	public:
 
 		virtual unsigned int GetColumnID() const override { return m_columnID; }
@@ -249,11 +248,14 @@ public:
 	// A line's place is its meaning — a sort's first line sorts first — so no heading reorders them.
 	virtual bool IsSortable(unsigned int /*col*/) const override { return false; }
 
-	// --- ibTabularObject ----------------------------------------------------------------------
+	// --- ibTabularDataObject ------------------------------------------------------------------
 	// The application the owner's setting is read against — what a value in it is chosen in.
 	virtual const ibMetaData* GetSourceMetaData() const override { return GetSettingsComposer().GetMetaData(); }
-	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override { return nullptr; }
 	virtual ibClassID GetSourceClassType() const override { return GetClassType(); }
+	// The source: the part's own columns.
+	virtual const ibSourceExplorer* GetSourceExplorer() const override;
+	// Its guid is its owner's — a part of a setting is no record of its own.
+	virtual const ibUniqueKey& GetGuid() const override { return m_owner->GetGuid(); }
 
 	// `columns` — the part's own, made by the part; held from here.
 	ibValueModelSettings(ibValueModel* owner, ibValueModelSettingsColumnCollection* columns);

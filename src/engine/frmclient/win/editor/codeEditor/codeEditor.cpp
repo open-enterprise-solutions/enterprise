@@ -149,6 +149,7 @@ ibCodeEditor::ibCodeEditor(ibTabDocument* document, wxWindow* parent, wxWindowID
 		// outermost host where the host Bind() lives.
 		wxCommandEvent up(wxEVT_MENU, wxID_FRONTEND_SYNTAX_HELPER_LOOKUP);
 		up.SetEventObject(this);
+		up.SetString(GetIdentifierUnderCursor());   // the word looked up rides with the command — the host asks nobody
 		for (wxWindow* p = GetParent(); p != nullptr; p = p->GetParent()) {
 			if (p->ProcessWindowEvent(up)) return;
 		}

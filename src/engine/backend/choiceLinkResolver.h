@@ -3,15 +3,13 @@
 
 #include "core/description/choiceLinkDescription.h"
 #include "backend/createRequest.h"   // ibSelectMode, ibCreateRequest — what a choice is asked with (ibChoiceCondition, what this produces, is value.h's)
-#include "backend/tabularDataObject.h"              // the TABLE shape of a source, its row hop, and ibDataViewItem
+#include "backend/tabularDataObject.h"              // the source, its TABLE shape with the row hop, and ibDataViewItem
                                                     // complete — the holder below keeps one BY VALUE
-
-class BACKEND_API ibSourceDataObject;
 
 // ⭐⭐ WHO HOLDS THE FIELDS — IN THE TWO SHAPES THE TREE ALREADY KEEPS, AND NO THIRD. A source comes
 // either scalar (ibSourceDataObject — an object, a form's source) or tabular (ibTabularDataObject plus
-// the row), and that split is the tree's own: each of the two declares its own GetValueByPath, and
-// tabularDataObject.h calls itself "the TABLE mirror of ibSourceDataObject" in as many words.
+// the row), and that split is the tree's own: a table is a source with rows (tabularDataObject.h), read
+// in its row (GetItemValueByPath) where a scalar is read as it stands (GetValueByPath).
 //
 // 🛑 SO THIS IS NOT A THIRD SOURCE TYPE. It holds one of the two and asks it; it stores no path
 // convention, adds nothing to a control and nothing to the schema. The caller builds it from what it
@@ -22,6 +20,7 @@ struct BACKEND_API ibChoiceHolder {
 	ibSourceDataObject* m_source = nullptr;    // the object — for a table column, the one above the row
 	ibTabularDataObject* m_table = nullptr;    // the table and the row, where the holder is a row
 	ibDataViewItem m_row;
+	ibValue m_held;                            // the value a walk to the source reached (a field's path), alive with it
 
 	ibChoiceHolder() = default;
 	explicit ibChoiceHolder(ibSourceDataObject* source) : m_source(source) {}

@@ -564,7 +564,6 @@
     <ClInclude Include="propertyManager\property\eventControl.h">
       <Filter>propertyManager\property</Filter>
     </ClInclude>
-    <ClInclude Include="srcObject.h" />
     <ClInclude Include="srcColumn.h" />
     <ClInclude Include="moduleInfo.h" />
     <ClInclude Include="tabularModel.h" />

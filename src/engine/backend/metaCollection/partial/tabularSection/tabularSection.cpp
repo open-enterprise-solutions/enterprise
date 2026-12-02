@@ -53,37 +53,78 @@ static const ibValueMetaObjectAttributeBase* ibSectionColumnById(const ibValueMe
 const ibChoiceTypeLinkDescription& ibValueTabularSectionDataObjectBase::GetTypeLink(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetTypeLink() : ibTabularDataObject::GetTypeLink(id);
+	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
 const ibChoiceParametersDescription& ibValueTabularSectionDataObjectBase::GetChoiceParameters(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetChoiceParameters() : ibTabularDataObject::GetChoiceParameters(id);
+	return attribute != nullptr ? attribute->GetChoiceParameters() : ibSourceDataObject::GetChoiceParameters(id);
 }
 
 const ibTranslateString& ibValueTabularSectionDataObjectBase::GetFormat(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetFormat() : ibTabularDataObject::GetFormat(id);
+	return attribute != nullptr ? attribute->GetFormat() : ibSourceDataObject::GetFormat(id);
 }
 
 ibString ibValueTabularSectionDataObjectBase::GetMask(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetMask() : ibTabularDataObject::GetMask(id);
+	return attribute != nullptr ? attribute->GetMask() : ibSourceDataObject::GetMask(id);
 }
 
 ibSelectMode ibValueTabularSectionDataObjectBase::GetSelectMode(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetSelectMode() : ibTabularDataObject::GetSelectMode(id);
+	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
 ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibMetaID& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->AdjustValue(value) : ibTabularDataObject::AdjustValue(id, value);
+	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
+}
+
+// The columns come from the section's OWN column collection — each column-info is its attribute's source-column
+// descriptor — then each column of numbers' total after them, a field; as a value table's (valueTable.cpp).
+const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase::GetSourceExplorer() const
+{
+	ibSourceExplorer& table =
+		m_sourceExplorer.Reset(GetClassName(), GetClassName(), GetMetaID(), GetClassType(), /*tableSection*/true);
+	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
+		if (column != nullptr)
+			table.AppendColumn(column, id);
+	}
+	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
+		if (column == nullptr || !column->IsAllowed() || m_metaTable->IsLineNumber(id))
+			continue;   // …not the row number: the platform counts the rows with it, a sum of it says nothing
+		const ibTypeDescription type = column->GetColumnType();
+		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))
+			table.AppendField(ibT("Total") + column->GetColumnName(), ibString::Format(_("Total %s"), column->GetColumnCaption()),
+				SyntheticId(SyntheticKind::Total, id), type);
+	}
+	return &m_sourceExplorer;
+}
+
+const ibUniqueKey& ibValueTabularSectionDataObjectBase::GetGuid() const
+{
+	static const ibUniqueKey s_none;
+	return m_objectValue != nullptr ? m_objectValue->GetGuid() : s_none;
+}
+
+// A total — its id converted back to its column's: that column added up, as a value table's (valueTable.cpp).
+bool ibValueTabularSectionDataObjectBase::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+{
+	ibSourceId id = 0;
+	if (SyntheticValue(SyntheticKind::Total, hop.m_id, id)) {
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* const column = GetColumnCollection()->GetColumnByID(id);
+		if (column == nullptr)
+			return false;
+		out = TotalOf(column->GetColumnName());
+		return true;
+	}
+	return ibTabularDataObject::GetValueBySourceHop(hop, out);
 }
 
 // The columns linked to `edited`, in one walk over the section's own column map — as the record set answers
@@ -369,7 +410,9 @@ ibValuePtr<ibValueModel> ibValueTabularSectionDataObjectBase::SaveDataToTable() 
 {
 	const ibValuePtr<ibValueModelTable> valueTable(new ibValueModelTable());
 	ibValueModelColumnCollection* colData = valueTable->GetColumnCollection();
-	for (unsigned int idx = 0; idx < m_recordColumnCollection->GetColumnCount() - 1; idx++) {
+	// EVERY column of the section's: the row number is none of them already (the collection leaves it out), and the
+	// `- 1` that stood here for it dropped the last attribute instead — and wrapped round on a section of none (2026-12-02).
+	for (unsigned int idx = 0; idx < m_recordColumnCollection->GetColumnCount(); idx++) {
 		ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = m_recordColumnCollection->GetColumnInfo(idx);
 		ibASSERT(colInfo);
 		ibValueModelColumnCollection::ibValueModelColumnInfo* newColInfo = colData->AddColumn(
@@ -384,8 +427,6 @@ ibValuePtr<ibValueModel> ibValueTabularSectionDataObjectBase::SaveDataToTable() 
 		for (unsigned int col = 0; col < colData->GetColumnCount(); col++) {
 			ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colData->GetColumnInfo(col);
 			ibASSERT(colInfo);
-			if (m_metaTable->IsLineNumber(colInfo->GetColumnID()))
-				continue;
 			ibValue cRetValue;
 			if (GetValueByMetaID(srcItem, colInfo->GetColumnID(), cRetValue)) {
 				const ibMetaID& id = GetColumnIDByName(colInfo->GetColumnName());

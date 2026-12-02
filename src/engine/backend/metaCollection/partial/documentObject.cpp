@@ -71,7 +71,7 @@ const ibSourceExplorer* ibValueRecordDataObjectDocument::GetSourceExplorer() con
 	}
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
-		object->FillSourceExplorer(m_sourceExplorer.AppendTable(object->GetName(), object->GetSynonym(), object->GetMetaID(), object->GetTypeDesc()));
+		object->FillSourceExplorer(m_sourceExplorer);
 
 	return &m_sourceExplorer;
 }

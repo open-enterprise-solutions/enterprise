@@ -9,7 +9,8 @@
       "name_en": "DocumentJournals",
       "kind": "collection",
       "category_keys": [
-        "value_types"
+        "global_context",
+        "application_runtime"
       ],
       "signature": "DocumentJournals.<Name>",
       "description": "Один список за документами кількох видів. Його рядки - рядки самих документів: по одному на кожен записаний документ кожного переліченого виду, з колонками, які має будь-який документ: Ref, Date, Number, Posted і DeletionMark, і DocumentType - тип документа рядка, значення типу Type. У журналу своє право Read; усередині нього кожен документ читається за своїми правами, а той, що користувачу читати не можна, до списку не потрапляє. Запит читає їх як DocumentJournal.<Name>, їх же показує форма списку журналу, а менеджер має Select, GetForm, GetListForm і GetTemplate.",
@@ -18,18 +19,19 @@
       "example": "sel = DocumentJournals.Sales.Select();",
       "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
       "see_also": [
-        "mth.DocumentJournal.Select",
-        "mth.DocumentJournal.GetListForm"
+        "cls.DocumentJournal.Select",
+        "cls.DocumentJournal.GetListForm"
       ],
       "reviewed": false
     },
     {
-      "id": "mth.DocumentJournal.Select",
+      "id": "cls.DocumentJournal.Select",
       "name_local": "Select",
       "name_en": "Select",
       "kind": "method",
       "category_keys": [
-        "value_types"
+        "global_context",
+        "application_runtime"
       ],
       "signature": "Select(From : date, To : date)",
       "description": "Вибірка за рядками журналу за період, яку обходять як вибірку документа: Next() переходить до наступного рядка і відповідає, чи був він, Reset() починає спочатку. Колонки рядка - її властивості: Ref, Date, Number, Posted, DeletionMark, DocumentType, а GetObject() - об'єкт документа рядка: рахунок повертається рахунком.",
@@ -43,12 +45,13 @@
       "reviewed": false
     },
     {
-      "id": "mth.DocumentJournal.GetListForm",
+      "id": "cls.DocumentJournal.GetListForm",
       "name_local": "GetListForm",
       "name_en": "GetListForm",
       "kind": "method",
       "category_keys": [
-        "value_types"
+        "global_context",
+        "application_runtime"
       ],
       "signature": "GetListForm(Name : string, Owner, Key : guid)",
       "description": "Форма списку журналу - основна форма списку, якщо її вказано, інакше створена за його колонками. Відкриття рядка відкриває його документ.",

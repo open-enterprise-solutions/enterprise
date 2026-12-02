@@ -28,7 +28,7 @@
 // over — the source does not meet the query.
 class ibValueDynamicListColumnCollection : public ibValueModelCursor::ibValueModelColumnCollection {
 public:
-	class ibValueDynamicListColumnInfo : public ibValueModelColumnInfo, public ibBackendSourceColumn {
+	class ibValueDynamicListColumnInfo : public ibValueModelColumnInfo {
 	public:
 		ibValueDynamicListColumnInfo(ibString name, const std::shared_ptr<const ibBackendQueryColumn>& col, ibMetaID id,
 			const ibTypeDescription& type = ibTypeDescription(), bool walkAvailable = true)
@@ -182,7 +182,7 @@ private:
 // ===========================================================================
 
 ibValueDynamicList::ibValueDynamicList(const std::shared_ptr<const ibBackendQueryable>& queryable, ibDynamicListView view)
-	: ibValueModelCursor(), ibSourceDataObject(),
+	: ibValueModelCursor(),
 	  m_columns(nullptr),
 	  m_settingsTables(this),
 	  m_view(view)

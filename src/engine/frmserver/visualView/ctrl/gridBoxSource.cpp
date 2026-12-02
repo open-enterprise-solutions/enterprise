@@ -25,17 +25,17 @@ const ibMetaData* ibValueGridBox::GetMetaData() const
 //
 // So both kinds are collected and the answer is filtered by the types this control declared it takes
 // (see the constructor). One statement of what a gridbox shows, in one place.
-bool ibValueGridBox::GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const
+bool ibValueGridBox::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
 {
 	const ibValueForm* form = GetOwnerForm();
 	if (form == nullptr)
 		return false;
 
-	std::vector<ibBackendFormAttributeValue*> candidates;
+	std::vector<ibBackendSourceHolder*> candidates;
 	form->GetSourceList(ibSourceDataType::ibSourceDataType_attribute, candidates);
 	form->GetSourceList(ibSourceDataType::ibSourceDataType_table, candidates);
 
-	for (ibBackendFormAttributeValue* holder : candidates) {
+	for (ibBackendSourceHolder* holder : candidates) {
 		if (holder == nullptr)
 			continue;
 		// An attribute can arrive under both kinds — take it once.
@@ -76,7 +76,7 @@ bool ibValueGridBox::GetSourceList(std::vector<ibBackendFormAttributeValue*>& ou
 	}
 	return !out.empty();
 }
-ibSourceObject* ibValueGridBox::GetSourceObject() const
+ibSourceDataObject* ibValueGridBox::GetSourceObject() const
 {
 	return GetOwnerForm() != nullptr ? GetOwnerForm()->GetSourceObject() : nullptr;
 }
@@ -90,7 +90,7 @@ bool ibValueGridBox::IsMainSourceBound() const
 	if (desc.GetHopCount() == 0 || desc.GetHopCount() > 2)
 		return false;
 
-	ibBackendFormAttributeValue* holder = FindSourceHolder(desc.GetFirst());
+	ibBackendSourceHolder* holder = FindSourceHolder(desc.GetFirst());
 	if (holder == nullptr || !holder->IsMain())
 		return false;
 

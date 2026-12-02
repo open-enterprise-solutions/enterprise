@@ -48,7 +48,7 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	// first question asked of it asserts. That is exactly how this crashed on the first drop
 	// (designer_5084, 2026-08-19): the box was created, its command bar asked whether the source
 	// was empty, and the answer went through a variant that was never made.
-	virtual ibSourceObject* GetSourceObject() const override;
+	virtual ibSourceDataObject* GetSourceObject() const override;
 	virtual ibSourceDescription& GetSourceDesc() const override { return m_propertySource->GetValueAsSourceDesc(); }
 	virtual bool IsUnbound() const override { return m_propertySource->IsEmptyProperty(); }
 	// Bound to a field this base does not use -> not available (the chrome gate in window.cpp).
@@ -58,7 +58,7 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	virtual ibTypeDescription& GetTypeDesc() const override { return m_propertySource->GetValueAsTypeDesc(); }
 	virtual const ibMetaData* GetMetaData() const override;
 	// The attributes this box may be pointed at — by TYPE, because its two types are of different KINDS.
-	virtual bool GetSourceList(std::vector<class ibBackendFormAttributeValue*>& out) const override;
+	virtual bool GetSourceList(std::vector<class ibBackendSourceHolder*>& out) const override;
 
 	// ⭐ THE SAME TWO ANSWERS A TABLE GIVES. A gridbox whose WHOLE binding is the main attribute IS
 	// the form's main view, so the form's command provider resolves to it and its verbs (Compose,

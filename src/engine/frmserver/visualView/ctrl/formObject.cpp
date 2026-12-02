@@ -112,6 +112,9 @@ void ibValueForm::BuildForm(const ibFormID& formType)
 				// from the attribute's "+", not a column.
 				if (nextSourceExplorer.IsTableSection())
 					continue;
+				// …nor is a field of the table (a column's total) a column of its rows — placed by hand, as a field.
+				if (nextSourceExplorer.IsField())
+					continue;
 				// The source says which of its columns are ONE FAMILY (the register's dimension
 				// slots), and such a column hangs on that family's GROUP rather than on the
 				// table — which stacks them, instead of laying twelve of them out sideways.
@@ -137,7 +140,8 @@ void ibValueForm::BuildForm(const ibFormID& formType)
 
 					for (unsigned int col = 0; col < nextSourceExplorer.GetHelperCount(); col++) {
 						const ibSourceExplorer* colExplorerPtr = nextSourceExplorer.GetHelper(col);
-						if (colExplorerPtr == nullptr)
+						// A field of the section (a column's total) is no column of its rows — placed by hand, as a field.
+						if (colExplorerPtr == nullptr || colExplorerPtr->IsField())
 							continue;
 						const ibSourceExplorer& colSourceExplorer = *colExplorerPtr;
 

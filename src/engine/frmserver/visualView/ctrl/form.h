@@ -208,7 +208,6 @@ public:
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual bool IsEmpty() const override { return false; }
 	virtual const ibUniqueKey& GetGuid() const override { return m_formKey; }
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return nullptr; }
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override;
@@ -316,9 +315,6 @@ public:
 	// it does NOT raise, because a form is somebody standing in front of a window and the caller
 	// decides what an empty field costs. Reachable from a script as `ThisForm.CheckFilling()`.
 	bool CheckFilling() const;
-	// Next free attribute id (one past the highest ever given out, m_lastAttributeId) — PUBLIC so the holder's nested description can
-	// stamp itself on construction (a nested class does not inherit the enclosing class's friends).
-	ibMetaID NextAttributeId() const;
 
 	// Serialize the attribute store as its own "Attributes" child node. Called from ReadData / WriteData.
 	bool ReadAttributes(const ibDataNode& node);
@@ -328,7 +324,7 @@ public:
 	// MAIN attribute is always reachable; auxiliary attributes match by kind;
 	// tableColumn enumerates nothing (a column sources from its parent table).
 	// Filled into out; returns false (empty) when nothing is available.
-	bool GetSourceList(ibSourceDataType kind, std::vector<ibBackendFormAttributeValue*>& out) const;
+	bool GetSourceList(ibSourceDataType kind, std::vector<ibBackendSourceHolder*>& out) const;
 
 	// Resolve a binding DESCRIPTION whose HEAD (path[0]) selects an attribute from the table;
 	// the remainder dot-walks that attribute's value/source. A head that matches no
@@ -596,6 +592,10 @@ public:
 	virtual ibPicture GetIcon() const;
 	static ibPicture GetIconGroup();
 
+	// The next id of the form's ONE numbering — an element stamps it as its own (ibValueFrame::GenerateNewID), an
+	// attribute is made with it. Saved with the form's data (Read/WriteData).
+	virtual ibFormID GenerateNewID() override;
+
 	//load & save object in control
 	virtual bool ReadData(const ibDataNode& node);
 	virtual bool WriteData(ibDataNode& node) const;
@@ -648,9 +648,8 @@ private:
 	// one whose attribute carries the Main flag — no separate pointer (single source of
 	// truth = the flag).
 	std::vector<ibValuePtr<ibFormAttributeValue>> m_attributes;
-	// The highest attribute id ever given out on this form — an id freed by a removal is not handed out again
-	// (NextAttributeId), so a binding that still names it cannot land on a newcomer.
-	ibMetaID m_lastAttributeId = 0;
+	// The next id the form gives out (GenerateNewID) — its elements' and its attributes', above its own. Saved with it.
+	ibFormID m_nextId = defaultFormId + 1;
 
 	// FORM COMMANDS — form-local events (NOT metaobjects), managed like m_attributes: each is an ibFormCommandValue
 	// property object, held ref-counted, serialized with the form data, listed in the navigator's "Form commands".

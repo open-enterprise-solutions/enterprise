@@ -56,7 +56,7 @@ enum ibDynamicListView {
 // ⭐ ibCompositionHolder LAST — ibValue must stay the FIRST base (offset 0), which is what every
 // runtime value's layout is read through. A list holds the SAME composition a report does, so it
 // answers the same question; the methods below already have these signatures.
-class BACKEND_API ibValueDynamicList : public ibValueModelCursor, public ibSourceDataObject,
+class BACKEND_API ibValueDynamicList : public ibValueModelCursor,
                                        public ibPropertyObject, public ibCompositionHolder {
 public:
 
@@ -220,13 +220,11 @@ public:
 	// --- ibSourceDataObject (the list IS a form data source) ----------------
 	// The source metaobject comes THROUGH the queryable (metadata-backed sources hold it; a custom-query source has
 	// none → null). The front reads the source's icon / presentation off it, exactly as every other source object.
-	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override {
+	virtual const ibValueMetaObjectGenericData* GetSourceGenericObject() const override {
 		const std::shared_ptr<const ibBackendQueryable> q = GetSourceQueryable();
 		return q != nullptr ? q->GetSourceMetaObject() : nullptr;
 	}
 	virtual ibClassID GetSourceClassType() const override { return g_valueDynamicListCLSID; }
-	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
-	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual bool IsEmpty() const override { return false; }
 	virtual const ibUniqueKey& GetGuid() const override;
 
@@ -251,12 +249,9 @@ public:
 
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 
-	// The list is BOTH an ibSourceDataObject (the scalar walk holds that pointer) and, through ibValueModel,
-	// an ibTabularDataObject. Two unrelated bases declare this signature, so they are two slots; the body is
-	// the table's, and this bridges the source one to it. See valueTable.h for the full note. The parts of its
-	// setting it offers as tables (GetSourceExplorer) are answered first, by their ids.
+	// The source's hop: the parts of its setting it offers as tables (GetSourceExplorer) first, by their ids; a
+	// column, by its type, as every table steps it.
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
-	using ibValueModel::GetValueBySourceHop;   // the ROW form (item, hop, out), hidden by the declaration above
 
 	virtual ibString GetSourceCaption() const override;
 	// READ — the metadata OF THE CHOSEN SOURCE, taken straight from the VALUE (the picked queryable's metaobject).

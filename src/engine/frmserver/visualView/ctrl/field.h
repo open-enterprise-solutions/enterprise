@@ -49,7 +49,7 @@ public:
 	
 	// THE CHOICE — an Input's; any other view answers with the field's own, its type's and its attribute's.
 	virtual bool HasQuickChoice() const;
-	virtual ibSelectMode GetSelectMode() const;
+	virtual ibSelectMode GetChoiceSelectMode() const;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const;
 	virtual ibChoiceCondition GetChoiceCondition() const;
@@ -88,8 +88,8 @@ public:
 	ibValueField();
 
 	// Available sources = the owning form's attributes.
-	virtual bool GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const override;
-	virtual ibSourceObject* GetSourceObject() const;
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const override;
+	virtual ibSourceDataObject* GetSourceObject() const;
 	virtual ibSourceDescription& GetSourceDesc() const override { return m_propertySource->GetValueAsSourceDesc(); }
 	// Unbound — not shown, where its view edits the source; an unbound Label is a decoration and is shown.
 	virtual bool IsUnbound() const override;
@@ -138,7 +138,7 @@ public:
 	virtual ibChoiceHolder GetChoiceHolder() const override;
 	// …the rest of the choice is the view's.
 	virtual bool HasQuickChoice() const override;
-	virtual ibSelectMode GetSelectMode() const override;
+	virtual ibSelectMode GetChoiceSelectMode() const override;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override;
 	virtual ibChoiceCondition GetChoiceCondition() const override;
@@ -210,7 +210,7 @@ public:
 
 	// The field's own word over its type's and its attribute's (issue #259), and its own links (#616).
 	virtual bool HasQuickChoice() const override;
-	virtual ibSelectMode GetSelectMode() const override;
+	virtual ibSelectMode GetChoiceSelectMode() const override;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override { return m_propertyTypeLink->GetValueAsLinkDesc(); }
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override { return m_propertyChoiceParameters->GetValueAsParametersDesc(); }
 	virtual ibChoiceCondition GetChoiceCondition() const override;

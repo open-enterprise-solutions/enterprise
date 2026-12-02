@@ -251,6 +251,23 @@ TEST_F(ModelVerbs, TabularSection_FindRows_NamingAColumnThatIsNotThere_Raises)
 		<< "a filter is a Structure";
 }
 
+// Unload is a value table of EVERY column of the section but the row number. A `- 1` there stood for the row number,
+// which the column collection leaves out already, so the section's LAST attribute never came out (2026-12-02).
+TEST_F(ModelVerbs, TabularSection_Unload_HasEveryColumnButTheRowNumber)
+{
+	Fill();
+	const ibValue unloaded = Call(Lines(), wxT("Unload"), {});
+	ibValueModel* const table = unloaded.ConvertToType<ibValueModel>();
+	ASSERT_NE(table, nullptr) << "a value table";
+	ibValueModel::ibValueModelColumnCollection* const columns = table->GetColumnCollection();
+	ASSERT_NE(columns, nullptr);
+	EXPECT_NE(columns->GetColumnByName(ibString(wxT("Item"))), nullptr);
+	EXPECT_NE(columns->GetColumnByName(ibString(wxT("Qty"))), nullptr) << "the last attribute comes out too";
+	EXPECT_EQ(columns->GetColumnByName(ibString(wxT("LineNumber"))), nullptr) << "the row number is the section's own";
+	EXPECT_EQ(table->GetRowCount(), 3);
+	EXPECT_EQ(Call(unloaded, wxT("Total"), { ibValue(ibString(wxT("Qty"))) }).GetNumber().ToInt(), 10);
+}
+
 // ----------------------------------- record set -----------------------------------
 
 TEST_F(ModelVerbs, RecordSet_Total_AddsTheColumn)
@@ -279,6 +296,29 @@ TEST_F(ModelVerbs, RecordSet_FindRows_AreTheSetsOwnRows)
 	ASSERT_EQ(rows.size(), 2u);
 	EXPECT_EQ(Field(rows[0], wxT("Value")).GetNumber().ToInt(), 2);
 	EXPECT_EQ(Field(rows[1], wxT("Value")).GetNumber().ToInt(), 3);
+}
+
+// Unload is a value table of EVERY column of the set, and Load reads EVERY column of the table it is handed: a `- 1` in
+// each dropped one — the set's column with the highest id, the table's last (2026-12-02).
+TEST_F(ModelVerbs, RecordSet_UnloadAndLoad_CarryEveryColumn)
+{
+	Fill();
+	const ibValue unloaded = Call(Set(), wxT("Unload"), {});
+	ibValueModel* const table = unloaded.ConvertToType<ibValueModel>();
+	ASSERT_NE(table, nullptr) << "a value table";
+	ibValueModel::ibValueModelColumnCollection* const columns = table->GetColumnCollection();
+	ASSERT_NE(columns, nullptr);
+	EXPECT_NE(columns->GetColumnByName(ibString(wxT("Key"))), nullptr);
+	EXPECT_NE(columns->GetColumnByName(ibString(wxT("Value"))), nullptr) << "the resource comes out too";
+	EXPECT_EQ(Call(unloaded, wxT("Total"), { ibValue(ibString(wxT("Value"))) }).GetNumber().ToInt(), 10);
+
+	const ibValuePtr<ibValueRecordSetObject> fresh = prices->CreateRecordSetObjectValue(false);
+	ASSERT_NE(static_cast<ibValueRecordSetObject*>(fresh), nullptr);
+	const ibValue loaded(static_cast<ibValue*>(static_cast<ibValueRecordSetObject*>(fresh)));
+	Call(loaded, wxT("Load"), { unloaded });
+	EXPECT_EQ(Call(loaded, wxT("Count"), {}).GetNumber().ToInt(), 3);
+	EXPECT_EQ(Call(loaded, wxT("Total"), { ibValue(ibString(wxT("Value"))) }).GetNumber().ToInt(), 10)
+		<< "the table's last column is read too";
 }
 
 // The set's own level sits between the module and the register's verbs: the register's still answer, and so does

@@ -50,7 +50,7 @@ const ibSourceDataObject* FormOf(const ibPropertyObject* owner)
 
 // ⭐⭐ THE FIELD AS A COLUMN — what its type, and its neighbours' names, synonyms, types and pictures are read off. An
 // attribute of the application IS one; a control stands on the column its binding reaches (the dot). One answer, so
-// this file does not ask two classes the same four questions (Max, 2026-11-09: "ibBackendFormAttributeValue and
+// this file does not ask two classes the same four questions (Max, 2026-11-09: "ibBackendSourceHolder and
 // ibValueMetaObjectAttributeBase already sit on ibBackendSourceColumn").
 const ibBackendSourceColumn* ColumnOf(const ibPropertyObject* owner)
 {

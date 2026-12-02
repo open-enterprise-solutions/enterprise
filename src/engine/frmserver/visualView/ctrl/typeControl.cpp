@@ -64,7 +64,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 	// its chart declares (TypesOfCharacteristics). A field no chart holds — a filter cell, a form's own attribute — is
 	// offered the whole reference shape, as the desktop's.
 	if (clsid == g_valueTypeDescriptionCLSID) {
-		const ibSourceObject* const source = factory->GetSourceObject();
+		const ibSourceDataObject* const source = factory->GetSourceObject();
 		const auto* const chart = source != nullptr
 			? dynamic_cast<const ibValueMetaObjectChartOfCharacteristicTypes*>(source->GetSourceMetaObject()) : nullptr;
 		ibTypeDescription offered;
@@ -103,7 +103,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 			// condition with nothing in it, and the list asks the same question of both.
 			const ibFormRequest request(
 				choiceForm != nullptr ? choiceForm->GetName() : ibString(),
-				ibCreateRequest(factory->GetSelectMode(), condition));
+				ibCreateRequest(factory->GetChoiceSelectMode(), condition));
 			return metaObject->ProcessChoice(ownerValue, request);
 		}
 	}
@@ -181,7 +181,7 @@ bool ibTypeControlFactory::QuickChoice(ibControlFrame* ownerValue, const ibValue
 
 /////////////////////////////////////////////////////////////////////
 
-ibSelectMode ibTypeControlFactory::GetSelectMode() const
+ibSelectMode ibTypeControlFactory::GetChoiceSelectMode() const
 {
 	// A single reference to a HIERARCHICAL catalog carries Items / Folders / FoldersAndItems — asked of the
 	// source holding the bound field, by the binding's leaf; a field it does not answer for (a dynamic list's

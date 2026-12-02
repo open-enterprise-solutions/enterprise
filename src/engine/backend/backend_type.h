@@ -181,30 +181,26 @@ enum ibSourceDataType {
 
 //////////////////////////////////////////////////////////////
 
-// The form's per-attribute HOLDER as a backend interface — it pairs an attribute
-// (its DEFINITION, name/type/id) with the VALUE/source that attribute manages. Implemented
-// on the frontend (ibFormAttributeValue), where all the logic lives.
-// GetSourceList vends THESE — attribute + value together — not bare attributes: a source
-// picker reads the columns through GetSourceValue()->GetSourceExplorer(), never the concrete
-// value type. The source is produced by the holder (it materialises the value from the
-// attribute's Type), so the attribute itself stays value-free.
+// ⭐ WHAT A FORM OFFERS TO BIND TO, BOTH KINDS ONE WAY (Max, 2026-12-01) — an ATTRIBUTE of the form (an object, a
+// requisite: the value it holds is the source; ibFormAttributeValue) and an ELEMENT of the form that is a source
+// itself (a table box: its current row). Everything outside asks of a binding's head is here, so nobody asks which.
+// GetSourceList vends THESE: a source picker reads the columns through GetSourceValue()->GetSourceExplorer(), never
+// the concrete type.
 //
 // ⭐ A COLUMN OF A SOURCE, as an attribute of the application is (ibBackendSourceColumn): the form is the source
 // it stands in. Name, synonym, comment and Type are answered the column's way, so the dot (WalkSource) returns a
-// form's attribute bound whole the way it returns a field bound through one, and nobody asks which.
-class BACKEND_API ibBackendFormAttributeValue : public ibBackendSourceColumn {
+// head bound whole the way it returns a field bound through one. Its id is the path's first hop — the form counts
+// its attributes and its elements as one, so the two never share an id; its kind is which controls may bind to it.
+class BACKEND_API ibBackendSourceHolder : public ibBackendSourceColumn {
 public:
-	virtual ~ibBackendFormAttributeValue() = default;
-	// FAÇADE — the holder answers for its (private, internal) attribute directly; the concrete
-	// description is NEVER handed out. Outside code reads name / id / type / source through here.
-	// The class IS an attribute, so the accessors carry no "Attribute" noise: GetName / GetId / IsMain;
-	// GetSynonym / GetComment / GetTypeDesc are the column's, overridden by the concrete holder.
+	virtual ~ibBackendSourceHolder() = default;
 	virtual ibString GetName() const override = 0;
 	virtual ibMetaID GetId() const = 0;
+	virtual ibSourceDataType GetSourceDataType() const = 0;
 
 	virtual bool IsMain() const = 0;
 
-	virtual class ibSourceDataObject* GetSourceValue() const = 0;
+	virtual const class ibSourceDataObject* GetSourceValue() const = 0;
 };
 
 //////////////////////////////////////////////////////////////
@@ -218,7 +214,7 @@ public:
 	}
 
 	//Get source object
-	virtual class ibSourceObject* GetSourceObject() const = 0;
+	virtual class ibSourceDataObject* GetSourceObject() const = 0;
 
 	// This control's OWN bound source path (head attribute id + deeper hops). A column reads its PARENT
 	// table's path through this to compose its own (parent path + column id). Pure MUTABLE ref — the getter
@@ -233,13 +229,13 @@ public:
 
 	void ClearSourceType() { GetSourceDesc() = ibSourceDescription(); }
 
-	// Available source HOLDERS of the owning context (default: none — filled via the out-param).
-	// Each holder pairs the attribute (definition) with its value/source, so the picker reads
-	// columns through GetSourceValue()->GetSourceExplorer() without the concrete value type.
-	virtual bool GetSourceList(std::vector<ibBackendFormAttributeValue*>& out) const { return false; }
+	// Available source HOLDERS of the owning context (default: none — filled via the out-param): its attributes and
+	// its elements that are sources, so the picker reads columns through GetSourceValue()->GetSourceExplorer()
+	// without the concrete type.
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const { return false; }
 
 	// The "dot": feed a source DESCRIPTION (the binding path wrapper), get back the leaf COLUMN. Its head
-	// (path[0]) gates to one of THIS context's source attributes (GetSourceList); deeper hops resolve as its
+	// (path[0]) gates to one of THIS context's source holders (GetSourceList); deeper hops resolve as its
 	// fields. The result is the neutral ibBackendSourceColumn (a metaobject attribute, a view's column — or, for
 	// a whole-attribute binding (length 1), the form's attribute itself), so the caller never sees the concrete
 	// class. Null = a BROKEN path (a hop no longer resolves) or none. `valid`/`outText` (optional) report
@@ -255,12 +251,12 @@ public:
 	// there (and what that level offers), or the path names nothing at all.
 	ibSourceDescription WalkSource(const ibString& path) const;
 
-	// The source HOLDER whose attribute id matches — the ONE lookup shared by the dot-walk and the
+	// The source HOLDER whose id matches — the ONE lookup shared by the dot-walk and the
 	// path / type resolvers (instead of re-scanning GetSourceList at every site). Null = no such
-	// attribute in this context.
-	ibBackendFormAttributeValue* FindSourceHolder(const ibMetaID& id) const;
+	// holder in this context.
+	ibBackendSourceHolder* FindSourceHolder(const ibMetaID& id) const;
 	// …and the one a written path opens with, by name (case-insensitively, as a module meets it).
-	ibBackendFormAttributeValue* FindSourceHolder(const ibString& name) const;
+	ibBackendSourceHolder* FindSourceHolder(const ibString& name) const;
 };
 
 #endif

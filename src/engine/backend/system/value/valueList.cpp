@@ -352,8 +352,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueValueList::GetSourceExplorer(
 	// to add, and nobody gets them without asking.
 	m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, g_valueListCLSID, /*tableSection*/true);
 	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
-		const ibValueValueListColumnCollection::ibValueValueListColumnInfo* const col =
-			static_cast<const ibValueValueListColumnCollection::ibValueValueListColumnInfo*>(m_columns->GetColumnInfo(i));
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* const col = m_columns->GetColumnInfo(i);
 		m_sourceExplorer.AppendColumn(col, static_cast<ibMetaID>(col->GetColumnID()), /*enabled*/true,
 			/*visible*/col->GetColumnID() == eValue);
 	}

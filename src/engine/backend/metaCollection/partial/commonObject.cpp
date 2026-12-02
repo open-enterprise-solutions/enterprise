@@ -1945,7 +1945,7 @@ const ibSourceExplorer* ibValueRecordDataObject::GetSourceExplorer() const
 	}
 
 	for (const auto object : metaObject->GetGenericTableArrayObject())
-		object->FillSourceExplorer(m_sourceExplorer.AppendTable(object->GetName(), object->GetSynonym(), object->GetMetaID(), object->GetTypeDesc()));
+		object->FillSourceExplorer(m_sourceExplorer);
 
 	return &m_sourceExplorer;
 }
@@ -2503,7 +2503,7 @@ const ibSourceExplorer* ibValueRecordDataObjectRef::GetSourceExplorer() const
 	}
 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject())
-		object->FillSourceExplorer(m_sourceExplorer.AppendTable(object->GetName(), object->GetSynonym(), object->GetMetaID(), object->GetTypeDesc()));
+		object->FillSourceExplorer(m_sourceExplorer);
 
 	return &m_sourceExplorer;
 }
@@ -2676,7 +2676,7 @@ const ibSourceExplorer* ibValueRecordDataObjectHierarchyRef::GetSourceExplorer()
 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject())
 		if (ibItemModeFits(object->GetTableUse(), m_objMode))
-			object->FillSourceExplorer(m_sourceExplorer.AppendTable(object->GetName(), object->GetSynonym(), object->GetMetaID(), object->GetTypeDesc()));
+			object->FillSourceExplorer(m_sourceExplorer);
 
 	return &m_sourceExplorer;
 }
@@ -4073,12 +4073,15 @@ ibString ibValueRecordSetObject::GetString() const
 
 bool ibValueRecordSetObject::LoadDataFromTable(ibValueModel* srcTable)
 {
-	ibValueModelColumnCollection* colData = srcTable->GetColumnCollection();
+	// No table (Load handed something else) loads nothing, as the section's Load answers it.
+	ibValueModelColumnCollection* colData = srcTable != nullptr ? srcTable->GetColumnCollection() : nullptr;
 
 	if (colData == nullptr)
 		return false;
 	std::vector<ibString> columnName;
-	for (unsigned int idx = 0; idx < colData->GetColumnCount() - 1; idx++) {
+	// EVERY column of the table's — the `- 1` here left its last one unread, and wrapped round on a table of none
+	// (2026-12-02; the section's own Load had none).
+	for (unsigned int idx = 0; idx < colData->GetColumnCount(); idx++) {
 		ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colData->GetColumnInfo(idx);
 		ibASSERT(colInfo);
 		if (m_recordColumnCollection->GetColumnByName(colInfo->GetColumnName()) != nullptr) {
@@ -4106,7 +4109,8 @@ ibValuePtr<ibValueModel> ibValueRecordSetObject::SaveDataToTable() const
 	const ibValuePtr<ibValueModelTable> valueTable = ibValue::CreateObject<ibValueModelTable>();
 
 	ibValueModelColumnCollection* colData = valueTable->GetColumnCollection();
-	for (unsigned int idx = 0; idx < m_recordColumnCollection->GetColumnCount() - 1; idx++) {
+	// EVERY column of the set's: the `- 1` dropped the one with the highest id, whichever that was (2026-12-02).
+	for (unsigned int idx = 0; idx < m_recordColumnCollection->GetColumnCount(); idx++) {
 		ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = m_recordColumnCollection->GetColumnInfo(idx);
 		ibASSERT(colInfo);
 		ibValueModelColumnCollection::ibValueModelColumnInfo* newColInfo = colData->AddColumn(
@@ -4132,41 +4136,54 @@ ibValuePtr<ibValueModel> ibValueRecordSetObject::SaveDataToTable() const
 	return valueTable;
 }
 
+// The columns come from the set's OWN column map — each column-info is its attribute's source-column descriptor; as a
+// tabular section's (tabularSection.cpp).
+const ibSourceDataObject::ibSourceExplorer* ibValueRecordSetObject::GetSourceExplorer() const
+{
+	ibSourceExplorer& table =
+		m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
+	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
+		if (column != nullptr)
+			table.AppendColumn(column, id);
+	}
+	return &m_sourceExplorer;
+}
+
 // What a column says — asked of the attribute the set's own column map holds, the one its write finds it by.
 const ibChoiceTypeLinkDescription& ibValueRecordSetObject::GetTypeLink(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetTypeLink() : ibTabularDataObject::GetTypeLink(id);
+	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
 const ibChoiceParametersDescription& ibValueRecordSetObject::GetChoiceParameters(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetChoiceParameters() : ibTabularDataObject::GetChoiceParameters(id);
+	return attribute != nullptr ? attribute->GetChoiceParameters() : ibSourceDataObject::GetChoiceParameters(id);
 }
 
 const ibTranslateString& ibValueRecordSetObject::GetFormat(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetFormat() : ibTabularDataObject::GetFormat(id);
+	return attribute != nullptr ? attribute->GetFormat() : ibSourceDataObject::GetFormat(id);
 }
 
 ibString ibValueRecordSetObject::GetMask(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetMask() : ibTabularDataObject::GetMask(id);
+	return attribute != nullptr ? attribute->GetMask() : ibSourceDataObject::GetMask(id);
 }
 
 ibSelectMode ibValueRecordSetObject::GetSelectMode(const ibMetaID& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->GetSelectMode() : ibTabularDataObject::GetSelectMode(id);
+	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
 ibValue ibValueRecordSetObject::AdjustValue(const ibMetaID& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
-	return attribute != nullptr ? attribute->AdjustValue(value) : ibTabularDataObject::AdjustValue(id, value);
+	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
 }
 
 // The columns linked to `edited`, in one walk over the set's own column map — each judged by its attribute's link

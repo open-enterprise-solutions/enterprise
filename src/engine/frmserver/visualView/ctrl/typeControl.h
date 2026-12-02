@@ -26,14 +26,12 @@ class BACKEND_API ibSourceDataObject;
 class FRMSERVER_API ibControlFrame;
 ///////////////////////////////////////////////////////////////////////////
 
-#include "backend/srcObject.h"
-
 class FRMSERVER_API ibTypeControlFactory : public ibBackendTypeSourceFactory {
 public:
 
 	// What may be picked from a hierarchical catalog — asked of the source holding the bound field; a text field and a
 	// table column answer with their own word over it (ChoiceFoldersAndItems).
-	virtual ibSelectMode GetSelectMode() const;
+	virtual ibSelectMode GetChoiceSelectMode() const;
 
 	// ⭐ WHAT A CHOICE HERE IS MADE UNDER — the one thing a value is chosen and found by: the choice form opens with it,
 	// the quick choice and the text typed in find under it (ibValue::FindValue), so neither finds more than the form shows

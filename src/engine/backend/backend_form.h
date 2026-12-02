@@ -28,7 +28,7 @@ template <class T> class ibFormPtr;   // below — the owning reference a form i
 // error"*).
 //
 // 🛑⭐ AND WHERE THERE ARE NO WINDOWS IT IS NOT ASKED AT ALL. The refusal was the answer on every
-// frameless write — a posting pass, a background job, codeRunner, a script run from MCP — and it came
+// frameless write — a posting pass, a background job, coderunner, a script run from MCP — and it came
 // as a THROWN exception, once per changed field: an object marked itself modified 20 000 times and the
 // process threw and caught 20 000 exceptions to learn 20 000 times that nobody was watching (measured
 // 2026-09-24: 70 010 of them in one write bench, the most of its time). Whether this process shows
@@ -79,7 +79,7 @@ class BACKEND_API ibBackendValueForm : public ibBackendValue, public ibBackendCo
 public:
 
 	// ibBackendCommandSender — the form IS the command SOURCE, declared HERE (server-side) so a headless caller
-	// (the web server / appserver / codeRunner holding a bare ibBackendValueForm*) can start the command walk and run a
+	// (the web server / appserver / coderunner holding a bare ibBackendValueForm*) can start the command walk and run a
 	// command with NO front-end. PURE: every concrete form (desktop, web) must vend its commands.
 	virtual bool GetCommandByHop(const ibCommandHop& hop, ibValue& out) override = 0;
 

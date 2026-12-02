@@ -310,7 +310,8 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer
 	// Root flagged a TABLE SECTION so the metadata-free IsTableSource() (GetSourceExplorer()->IsTableSection())
 	// reports true — a value-table attribute is then draggable AS a tablebox and its columns resolve as table
 	// columns, not standalone textboxes.
-	m_sourceExplorer.Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, g_valueTableCLSID, /*tableSection*/true);
+	ibSourceExplorer& table =
+		m_sourceExplorer.Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, g_valueTableCLSID, /*tableSection*/true);
 	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
 		if (col == nullptr)
 			continue;
@@ -322,16 +323,35 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer
 		// a FLAG being mistaken for an id (srcDataObject.h), an unsigned argument is ambiguous between
 		// the two. The cast is not ceremony: this parameter is the id, and saying so is what makes it
 		// impossible for the next reader to think it is the `enabled` flag.
-		m_sourceExplorer.AppendColumn(descriptor, static_cast<ibMetaID>(col->GetColumnID()));
+		table.AppendColumn(descriptor, static_cast<ibMetaID>(col->GetColumnID()));
+	}
+	// …then each column of numbers' total after them, a field.
+	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
+		if (col == nullptr)
+			continue;
+		const ibTypeDescription type = col->GetColumnType();
+		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))
+			table.AppendField(ibT("Total") + col->GetColumnName(), ibString::Format(_("Total %s"), col->GetColumnCaption()),
+				SyntheticId(SyntheticKind::Total, col->GetColumnID()), type);
 	}
 	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-12-01: "the same as the list") — a form takes
 	// one out from under the table as a table box (GetValueBySourceHop hands it over).
-	m_settingsTables.FillSourceExplorer(m_sourceExplorer);
+	m_settingsTables.FillSourceExplorer(table);
 	return &m_sourceExplorer;
 }
 
 bool ibValueModelTable::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
+	// A total — its synthetic id converted back to its column's: that column added up. A column it no longer has — none.
+	ibSourceId id = 0;
+	if (SyntheticValue(SyntheticKind::Total, hop.m_id, id)) {
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* const column = m_tableColumnCollection->GetColumnByID(id);
+		if (column == nullptr)
+			return false;
+		out = TotalOf(column->GetColumnName());
+		return true;
+	}
+
 	return m_settingsTables.GetValueBySourceHop(hop, out) || ibTabularDataObject::GetValueBySourceHop(hop, out);
 }
 
