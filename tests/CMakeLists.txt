@@ -373,10 +373,13 @@ set_tests_properties(oes_cross_zone_read PROPERTIES
 # ---------------------------------------------------------------------------
 # Lightweight string-layer tests — ibString/fstring only.
 #
-# fstring.h is the facade and fstring.cpp the module behind it; both depend on
-# nothing but wxBase and the pool a text's block is made in (memoryPool.cpp),
-# so this target compiles the two IN (as if they were core, CORE_EXPORTS) and
-# does NOT link (or recompile) core.dll. Use it
+# fstring.h is the facade and fstring.cpp the module behind it. They depend on
+# wxBase, on the pool a text's block is made in (memoryPool.cpp), and on ICU for
+# what a string means past its code units: its order (localization/collation.cpp,
+# ibString::Cmp) and a letter's case (localization/character.cpp), ICU static with
+# its data (icu, icudt), and the core's refusal when the data is not there
+# (exception.cpp). This target compiles them IN (as if they were core,
+# CORE_EXPORTS) and does NOT link (or recompile) core.dll. Use it
 # for fast iteration on the string type — it builds in seconds even after
 # touching core backend headers:
 #
@@ -390,13 +393,24 @@ add_executable(oes_string_tests
     bench_string.cpp
     "${CMAKE_SOURCE_DIR}/src/engine/core/fstring.cpp"
     "${CMAKE_SOURCE_DIR}/src/engine/core/memory/memoryPool.cpp"
+    "${CMAKE_SOURCE_DIR}/src/engine/core/localization/collation.cpp"
+    "${CMAKE_SOURCE_DIR}/src/engine/core/localization/character.cpp"
+    "${CMAKE_SOURCE_DIR}/src/engine/core/exception.cpp"
     assertFailureStub.cpp   # ibAssertFailure - its home, the crash guard, is more than this target links
 )
 target_compile_definitions(oes_string_tests PRIVATE CORE_EXPORTS)
+# ICU's headers are the two doors' alone, as in core (src/engine/core/CMakeLists.txt).
+set_source_files_properties(
+    "${CMAKE_SOURCE_DIR}/src/engine/core/localization/collation.cpp"
+    "${CMAKE_SOURCE_DIR}/src/engine/core/localization/character.cpp" PROPERTIES
+    INCLUDE_DIRECTORIES "${OES_ICU_SOURCE}/common;${OES_ICU_SOURCE}/i18n"
+    COMPILE_DEFINITIONS U_STATIC_IMPLEMENTATION)
 
 target_link_libraries(oes_string_tests
     PRIVATE
         wx::base
+        icu
+        icudt
         GTest::gtest
         GTest::gtest_main
 )
