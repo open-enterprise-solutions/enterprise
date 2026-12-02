@@ -2215,7 +2215,11 @@ TEST_F(BuiltInRuntime, StrTemplateConcatStartsAndEnds) {
 		wxT("starts = StrStartsWith(\"Invoice 7\", \"Invoice\");\n")
 		wxT("cased = StrStartsWith(\"Invoice 7\", \"invoice\");\n")
 		wxT("ends = StrEndsWith(\"Invoice 7\", \" 7\");\n")
-		wxT("try { StrTemplate(\"%1 and %2\", \"one\"); } except { refused = ErrorDescription(); }")));
+		wxT("Try\n")
+		wxT("  StrTemplate(\"%1 and %2\", \"one\");\n")
+		wxT("Except\n")
+		wxT("  refused = ErrorDescription();\n")
+		wxT("EndTry;")));
 
 	ibProcUnit pu;
 	ibString strError;

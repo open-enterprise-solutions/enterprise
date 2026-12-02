@@ -126,6 +126,11 @@ struct DataExchangeFix : ::testing::Test {
 			std::vector<const ibValueMetaObjectRecordDataMutableRef*>{ products, loaded, marked })
 			db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + object->GetQueryable()->GetQueryTableName()
 				+ wxT(" (") + FieldList(object) + wxT(")"));
+		// A write that is not a load takes its code from the numbering's table - laid out as test_numberPeriodicity.cpp lays it.
+		db->RunQuery(wxT("%s"),
+			wxT("CREATE TABLE sys_sequence (interval INTEGER, meta_guid TEXT, prefix TEXT, number INTEGER)"));
+		db->RunQuery(wxT("%s"),
+			wxT("CREATE UNIQUE INDEX sequence_index ON sys_sequence (interval, meta_guid, prefix)"));
 
 		session = SessionInRole();
 		ASSERT_NE(session, nullptr);
