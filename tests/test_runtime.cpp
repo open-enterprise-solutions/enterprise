@@ -5156,8 +5156,8 @@ TEST_F(BuiltInRuntime, NumberInWordsSpellsTheSubject) {
 	EXPECT_THROW(spelled(21, ibT("L=ru; NFD=2"), rubles), ibCoreException);
 
 	ibCompileCode cc(ibT("test"), ibT("memory"), false);
-	ibValueSystemFunction valueSystem;
-	cc.AddContextVariable(ibT("System"), &valueSystem, true);
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // the global API, as a host binds it
+	cc.AddContextVariable(ibT("System"), valueSystem, true);
 	ASSERT_TRUE(TryCompile(cc,
 		ibT("var words public;\n")
 		ibT("words = NumberInWords(21, \"L=ru\", \"one=рубль; few=рубля; many=рублей; gender=m\");\n")));

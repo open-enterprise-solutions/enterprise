@@ -239,7 +239,7 @@ TEST_F(TranslationFix, TheThreadsLanguageWhenLNamesNone)
 	EXPECT_EQ(ibString(ibT("October 13, 2026")), ibFormatString::Parse(ibT("DLF=DD")).Apply(date));
 	EXPECT_EQ(ibString(ibT("Tue")), ibFormatString::Parse(ibT("DF=ddd")).Apply(date));
 	ibDictionary::SetProcessLanguage(ibT("uk"));
-	EXPECT_EQ(ibString(ibT("13 \u0436\u043E\u0432\u0442\u043D\u044F 2026 \u0440.")),                              // 13 жовтня 2026 р.
+	EXPECT_EQ(ibString(ibT("13 \u0436\u043E\u0432\u0442\u043D\u044F 2026\u202F\u0440.")),                         // 13 жовтня 2026 р.
 		ibFormatString::Parse(ibT("DLF=DD")).Apply(date));
 	EXPECT_EQ(ibString(ibT("\u0436\u043E\u0432\u0442\u0435\u043D\u044C")),                                           // жовтень
 		ibFormatString::Parse(ibT("DF=MMMM")).Apply(date));

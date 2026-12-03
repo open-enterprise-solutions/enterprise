@@ -210,9 +210,9 @@ TEST(FormatString, LocalFormatAndLanguage)
 	EXPECT_EQ(wxT("13.10.2026"), ibFormatString::Parse(wxT("L=ru; DLF=D")).Apply(date));
 	EXPECT_EQ(wxT("15:30:45"), ibFormatString::Parse(wxT("L=ru; DLF=T")).Apply(date));
 	EXPECT_EQ(wxT("13.10.2026 15:30:45"), ibFormatString::Parse(wxT("L=ru; DLF=DT")).Apply(date));
-	EXPECT_EQ(ibString(ibT("13 \u043E\u043A\u0442\u044F\u0431\u0440\u044F 2026 \u0433.")),                        // 13 октября 2026 г.
+	EXPECT_EQ(ibString(ibT("13 \u043E\u043A\u0442\u044F\u0431\u0440\u044F 2026\u202F\u0433.")),                   // 13 октября 2026 г.
 		ibFormatString::Parse(wxT("L=ru; DLF=DD")).Apply(date));
-	EXPECT_EQ(ibString(ibT("13 \u0436\u043E\u0432\u0442\u043D\u044F 2026 \u0440.")),                              // 13 жовтня 2026 р.
+	EXPECT_EQ(ibString(ibT("13 \u0436\u043E\u0432\u0442\u043D\u044F 2026\u202F\u0440.")),                         // 13 жовтня 2026 р.
 		ibFormatString::Parse(wxT("L=uk; DLF=DD")).Apply(date));
 	EXPECT_EQ(wxT("10/13/2026"), ibFormatString::Parse(wxT("L=en; DLF=D")).Apply(date));
 	EXPECT_EQ(ibString(ibT("3:30:45\u202FPM")), ibFormatString::Parse(wxT("L=en; DLF=T")).Apply(date))
