@@ -27,6 +27,8 @@
 
 #include <wx/dcbuffer.h>
 #include <wx/graphics.h>
+#include <wx/time.h>        // wxGetUTCTimeMillis: the wheel's latch
+#include <wx/weakref.h>     // the wheel's latch outlives the window it holds
 #include "deskgui/univ/ctrl/button.h"
 #include "deskgui/univ/ctrl/scrollBar.h"
 
@@ -289,6 +291,160 @@ const wxBitmap& ibWindow::GetBackgroundBitmap(int *alignment,
 }
 
 // ----------------------------------------------------------------------------
+// the mouse wheel
+// ----------------------------------------------------------------------------
+
+// SEAM vs wx: THE WHEEL GOES TO WHAT IT MOVES. The system gives the wheel to the window under the mouse, and a window
+// of ours did not hand it on: one with a frame or a title ends every mouse event in TryBefore (the client area's copy,
+// below), and one that scrolls itself (ibScrollHelper - every text field, single-line too) takes the wheel whether it
+// moved or not (wxScrollHelperEvtHandler). A form taller than its window stopped scrolling as soon as a field or a
+// table passed under the mouse (2026-12-03, macOS). Now the wheel goes, from the window under the mouse up, to the
+// first one it moves (AcceptsWheel): a field never takes the vertical turn, a table takes it while it can still scroll
+// that way and hands it to the form at its end. A gesture stays with the window it began moving while its events keep
+// coming (kWheelLatchMs) - a table passing under the mouse does not catch the form's scroll halfway, as on the system's
+// own scroll views. A window the wheel reaches through its control's part (a grid's cells, a list's rows -
+// GetMainWindowOfCompositeControl) gets it by the part, as before: the control's own wheel handling is kept. A turn with
+// Ctrl (Cmd) is a command to the window under the mouse (a zoom), never routed. The same on every platform.
+namespace
+{
+    // the window a gesture moves, per axis, and when its last event came
+    struct ibWheelLatch
+    {
+        wxWeakRef<wxWindow> target;
+        wxLongLong time;
+    };
+
+    ibWheelLatch s_wheelLatch[2];   // [0] vertical, [1] horizontal
+
+    // the last occurrence decided: its time, the window under the mouse, the window it went to (only compared)
+    struct ibWheelOccurrence
+    {
+        long stamp = 0;
+        const wxWindow* from = nullptr;
+        const wxWindow* target = nullptr;
+    };
+
+    ibWheelOccurrence s_wheelOccurrence;
+    bool s_wheelRouting = false;    // a routed turn is being delivered: it is not routed again on its way
+
+    // the gap that ends a gesture: a trackpad's events, momentum included, come every few milliseconds
+    constexpr long kWheelLatchMs = 250;
+
+    bool WheelMoves(const wxWindow* window, const wxMouseEvent& event)
+    {
+        if ( const ibWindow* const ours = dynamic_cast<const ibWindow*>(window) )
+            return ours->AcceptsWheel(event);
+
+        return ibWindow::CanScrollByWheel(window, event);
+    }
+
+    // from the window under the mouse up to its top-level window: the first the turn moves, null when none
+    wxWindow* FindWheelTarget(wxWindow* window, const wxMouseEvent& event)
+    {
+        for ( ; window != nullptr; window = window->GetParent() )
+        {
+            if ( WheelMoves(window, event) )
+                return window;
+
+            if ( window->IsTopLevel() )
+                break;
+        }
+
+        return nullptr;
+    }
+
+    // a routed turn's delivery, the flag down whatever the handler does
+    class ibWheelRoutingScope
+    {
+    public:
+        ibWheelRoutingScope() { s_wheelRouting = true; }
+        ~ibWheelRoutingScope() { s_wheelRouting = false; }
+    };
+}
+
+/* static */
+bool ibWindow::CanScrollByWheel(const wxWindow* window, const wxMouseEvent& event)
+{
+    const int rotation = event.GetWheelRotation();
+    if ( window == nullptr || rotation == 0 )
+        return false;
+
+    const bool horizontal = event.GetWheelAxis() == wxMOUSE_WHEEL_HORIZONTAL;
+    const int orient = horizontal ? wxHORIZONTAL : wxVERTICAL;
+
+    // no range means no scrollbar (SetScrollbar): a range the page covers whole moves nothing either
+    const int range = window->GetScrollRange(orient);
+    const int thumb = window->GetScrollThumb(orient);
+    if ( range <= 0 || thumb >= range )
+        return false;
+
+    // towards the start: up for a positive vertical turn, left for a negative horizontal one
+    const bool towardsStart = horizontal ? rotation < 0 : rotation > 0;
+    const int pos = window->GetScrollPos(orient);
+    return towardsStart ? pos > 0 : pos + thumb < range;
+}
+
+// the turn delivered to the window it moves: true when it went to another window than this one (the event ends here),
+// false when this window takes it on its own road
+bool ibWindow::RouteMouseWheel(wxMouseEvent& event)
+{
+    // Ctrl (Cmd on macOS) with the wheel is the zoom of the window under the mouse (the grid's, the print preview's)
+    if ( s_wheelRouting || event.ControlDown() )
+        return false;
+
+    wxWindow* const main = GetMainWindowOfCompositeControl();
+
+    // THE SAME OCCURRENCE AGAIN (its time): the client area's copy (TryBefore below), a part handing it to its control
+    // (the grid's cells to the grid), or the system handing on what a window left (wxOSX: to the native parent view).
+    // Decided once: the window it was decided at and its target follow the decision, any other has had it delivered
+    const long stamp = event.GetTimestamp();
+    if ( stamp != 0 && stamp == s_wheelOccurrence.stamp )
+    {
+        return this != s_wheelOccurrence.from && this != s_wheelOccurrence.target;
+    }
+
+    ibWheelLatch& latch = s_wheelLatch[event.GetWheelAxis() == wxMOUSE_WHEEL_HORIZONTAL ? 1 : 0];
+    const wxLongLong now = wxGetUTCTimeMillis();
+
+    wxWindow* target = nullptr;
+    wxWindow* const latched = latch.target;
+    if ( latched != nullptr && now - latch.time < kWheelLatchMs && latched->IsShownOnScreen()
+         && wxGetTopLevelParent(latched) == wxGetTopLevelParent(this) )
+    {
+        target = latched;
+    }
+    else if ( event.GetWheelRotation() != 0 )
+    {
+        target = FindWheelTarget(this, event);
+    }
+
+    latch.target = target;
+    latch.time = now;
+
+    // nothing it moves: the window under the mouse has it as before (a calendar in its popup); the window itself, or
+    // the control it is a part of: its own road, the control's wheel handling with it
+    const bool ownRoad = target == nullptr || target == this || target == main;
+
+    s_wheelOccurrence.stamp = stamp;
+    s_wheelOccurrence.from = this;
+    s_wheelOccurrence.target = ownRoad ? main : target;
+
+    if ( ownRoad )
+        return false;
+
+    // a copy in the target's client place, made in code (no time: ibWindow::TryBefore does not move it again)
+    wxMouseEvent routed(event);
+    routed.SetEventObject(target);
+    routed.SetPosition(target->ScreenToClient(wxGetMousePosition()));
+    routed.SetTimestamp(0);
+    routed.Skip(false);
+
+    ibWheelRoutingScope scope;
+    target->HandleWindowEvent(routed);
+    return true;
+}
+
+// ----------------------------------------------------------------------------
 // painting
 // ----------------------------------------------------------------------------
 
@@ -304,6 +460,13 @@ const wxBitmap& ibWindow::GetBackgroundBitmap(int *alignment,
 bool ibWindow::TryBefore(wxEvent& event)
 {
     const wxEventType type = event.GetEventType();
+
+    // the wheel goes to what it moves, before anything of this window sees it (RouteMouseWheel)
+    if ( type == wxEVT_MOUSEWHEEL && RouteMouseWheel(static_cast<wxMouseEvent&>(event)) )
+    {
+        event.Skip(false);
+        return true;
+    }
 
 #ifdef __WXOSX__
     // SEAM vs wxOSX: a mouse event's place is the client area's, as wxMSW gives it (wxWindowMSW::InitMouseEvent) and

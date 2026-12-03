@@ -191,6 +191,15 @@ public:
     GetClassDefaultAttributes(wxWindowVariant variant = wxWINDOW_VARIANT_NORMAL);
 
 protected:
+    // the wheel turns the months only while the focus is in the calendar (or it has no window to scroll - its popup):
+    // over a calendar on a form it scrolls the form (ibWindow::RouteMouseWheel)
+    virtual bool AcceptsWheel(const wxMouseEvent& event) const override
+    {
+        const wxWindow* const focus = FindFocus();
+        return event.GetWheelRotation() != 0
+            && focus != nullptr && (focus == this || IsDescendant(const_cast<wxWindow*>(focus)));
+    }
+
     // override some base class virtuals
     virtual wxSize DoGetBestSize() const override;
     virtual void DoMoveWindow(int x, int y, int width, int height) override;

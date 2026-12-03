@@ -104,6 +104,16 @@ public:
     // take into account the borders here
     virtual wxPoint GetClientAreaOrigin() const override;
 
+    // the wheel: whether the turn `event` moves something of this window, and so stops at it (ibWindow::TryBefore
+    // sends the wheel to the first window under the mouse that answers yes). By default its scrollbar along the turn's
+    // axis, while not at the end the turn goes to (CanScrollByWheel); a control whose wheel changes its value says so
+    // itself (a number field, a calendar - while the focus is in it)
+    virtual bool AcceptsWheel(const wxMouseEvent& event) const { return CanScrollByWheel(this, event); }
+
+    // whether `window` - ours or a native one - has a scrollbar along the turn's axis that can still move the way the
+    // turn goes: up for a positive vertical rotation, right for a positive horizontal one (wxScrollHelperBase's reading)
+    static bool CanScrollByWheel(const wxWindow* window, const wxMouseEvent& event);
+
     // popup menu support
     // ------------------
 
@@ -235,6 +245,10 @@ protected:
     // paint, before the window's own handler paints the client area; drawn anew as the window gains or loses the focus.
     // The mouse over a window with a tip, and what ends it, handed to the theme's tooltip (ibToolTipWindow)
     virtual bool TryBefore(wxEvent& event) override;
+
+    // the wheel's turn sent on to the window it moves, from the window under the mouse up (AcceptsWheel): true when it
+    // went to another window (the event ends here), false when this one takes it on its own road
+    bool RouteMouseWheel(wxMouseEvent& event);
 
     // SEAM vs wx: a window's tip is the theme's tooltip's (ibToolTipWindow), kept from the system's tooltip control -
     // wx's own keeps it (wxWindowBase), the platform's is not asked; a tip set or changed under the mouse shows as it is
