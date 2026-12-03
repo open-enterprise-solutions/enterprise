@@ -241,9 +241,9 @@ enum { //instruction types
 	// collection becomes something the language can hold.
 	//   m_param1              — the destination
 	//   m_param2              — the collection
-	//   m_param3.m_numIndex   — 0: an Array of the rows · 1: the first row (empty when there is none)
-	//   m_param3.m_numArray   — 1 to put the rows in key order first (descending), 2 ascending
-	// …and then cuts them to the window an OPER_LINQ_WINDOW kept, when one did.
+	//   m_param3.m_numIndex   — what it answers with: LINQ_RESULT_* (below the instructions)
+	//   m_param3.m_numArray   — in what order: LINQ_ORDER_*
+	// …the rows ordered first, and then cut to the window an OPER_LINQ_WINDOW kept, when one did.
 	OPER_LINQ_RESULT,
 
 	// ⭐ GROUPING AND JOINING, in the same collection and with no name anywhere. A bucket is found by
@@ -284,6 +284,40 @@ enum { //instruction types
 #define TYPE_DELTA2 (2 * TYPE_DELTA1)		// for string operations
 #define TYPE_DELTA3 (3 * TYPE_DELTA1)		// for date operations
 #define TYPE_DELTA4 (4 * TYPE_DELTA1)		// for operations with booleans
+
+// ⭐ WHAT AN OPERAND SAYS — a value the compiler writes into an instruction and the interpreter reads back. It is
+// the bytecode's, so it is named here beside the instructions, and neither side reaches into the other for it.
+
+// OPER_LINQ_RESULT, m_param3.m_numIndex — what it answers with: the rows · the first of them (an empty value when
+// there are none) · the groups · the table the rows make of themselves (`select r`, `select g`), by the builder
+// ToValueTable over a collection uses.
+enum {
+	LINQ_RESULT_ROWS   = 0,
+	LINQ_RESULT_FIRST  = 1,
+	LINQ_RESULT_GROUPS = 2,
+	LINQ_RESULT_TABLE  = 3,
+};
+
+// …and m_param3.m_numArray — in what order: as they came · by the keys, each the way its KEEP carries · simply
+// reversed. (1 is not used: until AOT v32 it was the descending way, which rides the KEEP now.)
+enum {
+	LINQ_ORDER_NONE     = 0,
+	LINQ_ORDER_BY_KEYS  = 2,
+	LINQ_ORDER_REVERSED = 3,
+};
+
+// ⭐⭐ A FILTER COMPILED INTO THE LOOP CARRIES THE MODE ON ITS OWN INSTRUCTIONS. A query block, and since
+// 2026-09-08 a chain, is a loop of ordinary instructions: its `where` is no longer a lambda call a mode could be
+// scoped around, so its comparisons were two-valued — and the ORDER puts NULL below every value. `where g.Price <
+// 500` kept a goods folder whose price is NULL, while the same condition on the server dropped it (measured
+// 2026-09-17: 26 rows against 25; `>` agreed only because NULL is not above anything). The compiler marks the
+// comparisons and the NOT / AND / OR of a filter's own instructions (Where, SkipWhile, TakeWhile) with this value
+// in m_param4.m_numIndex, m_numArray = DEF_VAR_SKIP since it names no cell, and the interpreter compares them
+// three-valued. A mark and not a scope: nothing is left switched on when a row's predicate raises, and a function
+// the predicate calls keeps the language's own comparison.
+enum {
+	LINQ_THREE_VALUED_NULL = 1,
+};
 
 enum { //token types
 	ERRORTYPE = 0,

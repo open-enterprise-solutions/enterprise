@@ -40,15 +40,14 @@ BACKEND_API void ibLinqKeep(ibValue& scratch, const ibValue* row, const ibValue*
 // The window of an ordered answer — `skip` / `take` after `orderby` — kept until `ibLinqResult` has the rows in
 // order; a null side is left as it was.
 BACKEND_API void ibLinqWindow(ibValue& scratch, const ibValue* skip, const ibValue* take);
-// `ordering`: 0 leave as they came · 2 by the keys, each the way it was kept with · 3 simply reversed;
-// then the rows are cut to the window `ibLinqWindow` kept, if it kept one.
-// `wantFirst` asks for the first row instead of all of them (an empty value when there are none).
+// The rows ordered by `ordering` (LINQ_ORDER_*) and cut to the window `ibLinqWindow` kept, if it kept one; then
+// what `answer` (LINQ_RESULT_*) says — the operand of OPER_LINQ_RESULT, named in core/compiler/codeDef.h.
 //
-// What the rest becomes is READ OFF THE ROWS: a table when they carry named columns — which after a
+// What the rows become is READ OFF THE ROWS: a table when they carry named columns — which after a
 // projection they always do — and an Array when they do not, which is what `ToArray` over plain
-// values means. `ToValueTable` does not come through here at all: on a data source the queryable builds
+// values means. `ToValueTable` itself does not come through here: on a data source the queryable builds
 // the table from the SCHEMA, and on a collection the dispatcher builds it from the rows.
-BACKEND_API void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, bool wantFirst);
+BACKEND_API void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer);
 
 // Grouping and joining, in the same collection: a row goes under its key, and the rows under a key
 // come back as one value — as a VIEW, so a join's per-row lookup builds nothing. `ibLinqGroups`

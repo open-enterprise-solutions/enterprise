@@ -37,8 +37,6 @@
 #include "core/compiler/codeDef.h"
 #include "core/fiber/fiber.h"              // StackLow — a nested `from` is another native frame
 
-#include "procUnitLambda.h"                // LINQ_THREE_VALUED_NULL — the mark a filter's instructions carry
-
 #include <algorithm>                       // std::any_of — the column namer asks a taken list
 
 #pragma warning(push)
@@ -193,7 +191,7 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 				c.m_numOper = OPER_LINQ_RESULT;
 				c.m_param1 = expIn;
 				c.m_param2 = data.m_groupsContainer;
-				c.m_param3.m_numIndex = 2;              // 2 = the groups
+				c.m_param3.m_numIndex = LINQ_RESULT_GROUPS;
 				m_cByteCode.m_listCode.emplace_back(std::move(c));
 			}
 
@@ -248,7 +246,7 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 			c.m_numOper = OPER_LINQ_RESULT;
 			c.m_param1 = data.m_resultArray;
 			c.m_param2 = data.m_groupsContainer;
-			c.m_param3.m_numIndex = 2;              // 2 = the groups
+			c.m_param3.m_numIndex = LINQ_RESULT_GROUPS;
 			m_cByteCode.m_listCode.emplace_back(std::move(c));
 		}
 	}
@@ -258,37 +256,31 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 	// of an ordered result is not knowable until the last row has been seen; the collection has both
 	// the rows and their keys, so it does it in one step. This is also the single place where what it
 	// holds becomes a value the language can hold.
+	//
+	// ⭐⭐ …AND WHEN THE ROWS ARE THE ROWS THEMSELVES, THE ANSWER IS WHAT ToValueTable MAKES OF THEM — by its
+	// own builder, so `from r in t select r` and `t.ToValueTable()` cannot answer differently (Max,
+	// 2026-11-14, L3). The leaf said so with one column and no name; the columns are then the rows' own
+	// and not the compiler's to list, so its record of them is emptied once the instruction is on the tape.
+	// Until 2026-12-03 a ToValueTable call followed the result: the rows became a table (plain values an
+	// Array) and that a second table, the same — `group … into g select g` paid 40…60% for it.
+	const bool rowsThemselves = data.m_columns.size() == 1 && data.m_columns.front().IsEmpty();
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_LINQ_RESULT;
 		c.m_param1 = data.m_resultArray;
 		c.m_param2 = data.m_resultArray;
-		c.m_param3.m_numIndex = 0;                     // an Array of the rows
-		c.m_param3.m_numArray = data.m_hasOrderBy ? 2 : 0;   // by the keys, each its own way (KEEP)
+		c.m_param3.m_numIndex = rowsThemselves ? LINQ_RESULT_TABLE : LINQ_RESULT_ROWS;
+		c.m_param3.m_numArray = data.m_hasOrderBy ? LINQ_ORDER_BY_KEYS : LINQ_ORDER_NONE;   // each key its own way (KEEP)
 		m_cByteCode.m_listCode.emplace_back(std::move(c));
 	}
-
-	// ⭐⭐ …AND WHEN THE ROWS ARE THE ROWS THEMSELVES, THE ANSWER IS WHAT ToValueTable MAKES OF THEM — by
-	// that very call, so `from r in t select r` and `t.ToValueTable()` cannot answer differently (Max,
-	// 2026-11-14, L3). The leaf said so with one column and no name; the columns are then the rows' own
-	// and not the compiler's to list, so its record of them is emptied once the call is on the tape.
-	ibParamUnit resultSlot = data.m_resultArray;   // captured before the scope ends
-	if (data.m_columns.size() == 1 && data.m_columns.front().IsEmpty()) {
-		ibByteUnit c; StampSource(c);
-		c.m_numOper = OPER_CALL_LINQ;
-		c.m_param1 = resultSlot = context->CreateVariable();
-		c.m_param2 = data.m_resultArray;
-		c.m_param3.m_numIndex = (long)ibValue::ibLinqMethod::ToValueTable;
-		c.m_param3.m_numArray = 0;                     // no arguments
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+	if (rowsThemselves)
 		data.m_columns.clear();
-	}
 
 	// …and where it ends: the pair brackets the text the compiler actually read, which is what a
 	// caller writing a query gets handed back beside its structure.
 	data.m_textTo = FindQueryTextEnd();
 
-	return resultSlot;
+	return data.m_resultArray;
 }
 
 // Access-policy restriction (RLS query patch) —
@@ -949,7 +941,7 @@ ibString UniqueColumnName(const std::vector<ibString>& taken, const ibString& pr
 // ⭐⭐ A FILTER MEANS WHAT THE SAME CONDITION MEANS ON THE SERVER — marked on the instructions that decide it.
 // A comparison with NULL is unknown and the row is not kept; the language's own `<` puts NULL below every
 // value instead, which is right for a sort and wrong for a filter. The mark and why it is a mark rather than
-// a scope: LINQ_THREE_VALUED_NULL (procUnitLambda.h). Only the comparisons and the NOT / AND / OR in
+// a scope: LINQ_THREE_VALUED_NULL (codeDef.h). Only the comparisons and the NOT / AND / OR in
 // [from, to) — the stretch this filter's condition was just compiled into — carry it.
 void MarkThreeValuedNull(ibByteCode& byteCode, const int from, const int to)
 {
@@ -2489,7 +2481,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LINQ_RESULT;
 		c.m_param1  = outResult;
 		c.m_param2  = linqKept;
-		c.m_param3.m_numIndex = 2;
+		c.m_param3.m_numIndex = LINQ_RESULT_GROUPS;
 		m_cByteCode.m_listCode.emplace_back(std::move(c));
 	}
 	else if (collectsRows) {
@@ -2497,12 +2489,12 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LINQ_RESULT;
 		c.m_param1  = outResult;
 		c.m_param2  = linqKept;
-		// WHAT THE COLLECTION BECOMES: 0 the rows as they are · 1 the first of them. (2 is the
-		// groups, and only the two roads that group emit it.)
-		c.m_param3.m_numIndex = terminalFirst ? 1 : 0;
-		// HOW: 0 as they came · 2 by the key, its way riding the KEEP · 3 simply reversed.
-		c.m_param3.m_numArray = !sortMatters ? 0
-			: (hasReverse && !hasOrderBy) ? 3 : 2;
+		// WHAT THE COLLECTION BECOMES: the rows as they are, or the first of them. (The groups are only
+		// the roads that group; the table of the rows themselves only a query block's `select r`.)
+		c.m_param3.m_numIndex = terminalFirst ? LINQ_RESULT_FIRST : LINQ_RESULT_ROWS;
+		// HOW: as they came · by the key, its way riding the KEEP · simply reversed.
+		c.m_param3.m_numArray = !sortMatters ? LINQ_ORDER_NONE
+			: (hasReverse && !hasOrderBy) ? LINQ_ORDER_REVERSED : LINQ_ORDER_BY_KEYS;
 		m_cByteCode.m_listCode.emplace_back(std::move(c));
 	}
 
@@ -3142,7 +3134,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 
 			// ⭐⭐ THE ROW ITSELF IS NOT A PROJECTION. `select o` — a range variable read as it is, nothing
 			// emitted for it — and a query with no `select` answer with the ROWS, so no one-column row is
-			// made around each: the answer is the table ToValueTable makes of them, by the same call (the end of
+			// made around each: the answer is the table ToValueTable makes of them, by its own builder (the end of
 			// CompileLinqExpression) — a row with properties gives them as its columns, a plain value is one
 			// `Value` column. Max, 2026-11-14 (L3): `from r in t orderby r.Revenue select r` and then
 			// `e.Revenue` was "field not found" — a column named Field1 held the row — while

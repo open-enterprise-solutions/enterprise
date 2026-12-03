@@ -1895,10 +1895,9 @@ start_label:
 				break;
 
 			case OPER_LINQ_RESULT:
-				// index3: 0 the rows · 1 the first row · 2 the GROUPS. (A table asked for by name is
-				// `ToValueTable`, an OPER_CALL_LINQ of its own — a query of the rows themselves ends in one.)
-				if (index3 == 2) ibLinqGroups(variable1, variable2);
-				else             ibLinqResult(variable1, variable2, (int)array3, index3 == 1);
+				// index3: what it answers with, array3: in what order — LINQ_RESULT_* / LINQ_ORDER_* (procUnit.h).
+				if (index3 == LINQ_RESULT_GROUPS) ibLinqGroups(variable1, variable2);
+				else             ibLinqResult(variable1, variable2, (int)array3, (int)index3);
 				break;
 
 			// The projection. The names are read from the const pool only while the shape is being

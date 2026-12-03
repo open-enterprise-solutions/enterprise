@@ -850,7 +850,7 @@ ibQueryExprPtr DecomposeOrdered(const std::shared_ptr<const ibBackendQueryColumn
 	// "greater than 500" or "less than 500" by the order of the tags rather than by any figure. `WHERE Price
 	// > 500` returned a goods folder with no price (measured 2026-09-17: 16 rows against 15). A value of
 	// another kind is neither greater nor less — as a NULL is not, in SQL and in a filter on the RAM floor
-	// (LINQ_THREE_VALUED_NULL, procUnitLambda.h), so the three roads now answer alike.
+	// (LINQ_THREE_VALUED_NULL, core/compiler/codeDef.h), so the three roads now answer alike.
 	// A key of several fields (a reference, a moment) keeps its lexicographic order — that IS what it means.
 	const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
 	const bool primitive = fields.size() == 2 && layout.size() == 2

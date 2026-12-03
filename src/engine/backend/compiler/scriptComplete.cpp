@@ -764,8 +764,8 @@ private:
 				haveRow = ValueOfSlot(kept.m_param2, row, depth + 1, nullptr);
 			}
 
-			// 1 = the first row of the answer, which IS a row and not a collection.
-			if (code.m_param3.m_numIndex == 1) {
+			// The first row of the answer, which IS a row and not a collection.
+			if (code.m_param3.m_numIndex == LINQ_RESULT_FIRST) {
 				if (!haveRow)
 					return ibStep::Failed;
 				out = row;
@@ -773,12 +773,12 @@ private:
 				return ibStep::Value;
 			}
 
-			// 2 = the GROUPS. Their shape is settled before any row is seen — one group per key,
+			// The GROUPS. Their shape is settled before any row is seen — one group per key,
 			// and a group is Key and Values — so the sample is made rather than searched for, and
 			// it is made by the engine's own maker so the reader cannot describe it differently
 			// from the run. A `foreach` over it then answers about a group, which is the hop this
 			// case exists to keep open.
-			if (code.m_param3.m_numIndex == 2) {
+			if (code.m_param3.m_numIndex == LINQ_RESULT_GROUPS) {
 				// ⭐⭐ …AND WHAT GOES INTO A GROUP IS ON THE TAPE TOO. The rows went into the buckets
 				// through `OPER_LINQ_BUCKET`, which names the collection, the KEY and the ROW - so both
 				// are resolved by the same walk, the way the KEEP above resolves a row. An empty group
@@ -803,8 +803,8 @@ private:
 			// answer is a TABLE carrying those names — the one exit every query has (docs/private/linq.md
 			// §0.2h-quater). A plain value does not, and then the answer is an Array, which is what
 			// `ToArray` over such rows means — and the Array HOLDS the sample row: a query that answers
-			// with the rows themselves (`select r`) hands this Array on to ToValueTable (compileCodeLINQ.cpp),
-			// and that step, read through LinqStep, asks the very row for its columns.
+			// with the rows themselves (`select r`, LINQ_RESULT_TABLE) answers with what ToValueTable makes of them, and
+			// that question is asked of this Array, as LinqStep asks it — the very row names its columns.
 			//
 			// 🛑 IT IS THE EXPORTED RULE (`ibLinqNamedColumns`, procUnit.h) and not a second copy of
 			// it here. Two readings of "does it have columns" would eventually disagree, and the one
@@ -822,6 +822,17 @@ private:
 				if (haveRow)
 					array->Add(row);
 				out = array;
+				if (code.m_param3.m_numIndex == LINQ_RESULT_TABLE) {
+					ibValue table, none;
+					ibValue* args[] = { &none };
+					try {
+						out.DispatchLinqMethod(ibValue::ibLinqMethod::ToValueTable, table, args, 0);
+					}
+					catch (...) {
+						return ibStep::Failed;   // a speculative question must not surface as an error
+					}
+					out = table;
+				}
 			}
 
 			if (outOrigin != nullptr) *outOrigin = ibNameOrigin::Declared;

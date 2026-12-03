@@ -12,11 +12,6 @@
 #include "backend/session/session.h"       // GetCompileState — the code style lives there
 #include "core/fiber/fiber.h"              // StackLow — expression nesting is native recursion
 
-// The mark a filter writes on a comparison (procUnitLambda.h, LINQ_THREE_VALUED_NULL).
-// Repeated here so the compiler does not include the interpreter. OPER_IF treats a
-// NULL condition as "does not decide" when an `and` sets this on m_param4.
-constexpr long kAndUnknownMark = 1;
-
 // A CLASS ID AS A CONSTANT — how OPER_NEW and OPER_SET_TYPE carry one: an operand is an int and an id 64 bits, so the
 // id is a number in the const pool and the operand its index (byteCode.h, ibParamRunUnit). The interpreter reads it
 // back with ClassIdOf (procUnit.cpp).
@@ -4102,12 +4097,12 @@ delimOperation:
 					CorrectTypeDef(variable);
 					// A definite false skips the right side of `and`. SQL NULL does not: UNKNOWN
 					// AND x is not FALSE, and `Not (Null = a And Null = b)` must stay UNKNOWN.
-					// The mark is LINQ_THREE_VALUED_NULL (procUnitLambda.h); OPER_IF reads it
+					// The mark is LINQ_THREE_VALUED_NULL (codeDef.h); OPER_IF reads it
 					// and falls through on NULL. `or` already falls through only on a true left,
 					// and NULL is not true, so its test needs no mark.
 					if (!isOr) {
 						code.m_param4.m_numArray = DEF_VAR_SKIP;
-						code.m_param4.m_numIndex = kAndUnknownMark;
+						code.m_param4.m_numIndex = LINQ_THREE_VALUED_NULL;
 					}
 					m_cByteCode.m_listCode.emplace_back(std::move(code));
 					const int ifLine = (int)m_cByteCode.m_listCode.size() - 1;

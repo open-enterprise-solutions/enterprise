@@ -1671,6 +1671,7 @@ std::vector<ibString> ColumnsOf(const ibValueLinqRows& kept);
 ibRowColumns          ColumnsOfRowItself(const ibValueLinqRows& kept);
 ibValue               TableOfRows(ibValueLinqRows& kept, const std::vector<ibString>& columns,
                                   bool rowIsTheCell = false);
+ibValue               TableOfRows(ibValueLinqRows& kept);
 
 } // namespace
 
@@ -2136,9 +2137,9 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 			// on data sources (Data.*) only"* — on the grounds that a RAM iterable has no column
 			// schema. It has one: the ROW does. A projected row names its fields, a group is Key and
 			// Values, an object row lends its own properties, and a plain value is itself the single
-			// column — the same question a query's own answer is built from (ColumnsOf /
-			// ColumnsOfRowItself / TableOfRows above), asked here of a collection instead of a loop.
-			// A query that answers with the rows themselves (`select r`) ends in this very call.
+			// column — the same question a query's own answer is built from (TableOfRows above),
+			// asked here of a collection instead of a loop. A query that answers with the rows
+			// themselves (`select r`) asks it in its last instruction, of the rows it kept.
 			//
 			// A data source never reaches this: `ibValueQueryable` overrides the dispatch and builds
 			// the table from the SCHEMA, typed and read server-side, which is the better answer and
@@ -2148,14 +2149,7 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 			ibValue current;
 			while (upstream->MoveNext(current))
 				rows.Keep(current);
-
-			const std::vector<ibString> named = ColumnsOf(rows);
-			if (!named.empty()) {
-				CopyValue(ret, TableOfRows(rows, named));
-				break;
-			}
-			const ibRowColumns own = ColumnsOfRowItself(rows);
-			CopyValue(ret, TableOfRows(rows, own.m_names, own.m_rowIsTheCell));
+			CopyValue(ret, TableOfRows(rows));
 			break;
 		}
 
@@ -2382,6 +2376,18 @@ ibValue TableOfRows(ibValueLinqRows& kept, const std::vector<ibString>& columns,
 	return std::move(rows).ToValueTable();   // built to be handed on: its cells move, they are not copied
 }
 
+// …AND THE TABLE THE ROWS MAKE OF THEMSELVES — the columns asked of them: the names they carry, else the
+// first row's own properties, else the row as the one cell. ToValueTable over a collection and a query of
+// the rows themselves (`select r`) answer with this one.
+ibValue TableOfRows(ibValueLinqRows& kept)
+{
+	const std::vector<ibString> named = ColumnsOf(kept);
+	if (!named.empty())
+		return TableOfRows(kept, named);
+	const ibRowColumns own = ColumnsOfRowItself(kept);
+	return TableOfRows(kept, own.m_names, own.m_rowIsTheCell);
+}
+
 } // namespace
 
 bool ibLinqSeen(ibValue& scratch, const ibValue& value)
@@ -2407,19 +2413,25 @@ void ibLinqWindow(ibValue& scratch, const ibValue* skip, const ibValue* take)
 	LinqResultIn(scratch).KeepWindow(skip, take);
 }
 
-void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, bool wantFirst)
+void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer)
 {
 	ibValueLinqRows& kept = LinqResultIn(scratch);
-	// 2 by the keys, each the way it was kept with · 3 simply reversed (no keys involved)
-	if (ordering == 3)      kept.ReverseRows();
-	else if (ordering != 0) kept.SortByKeys();
+	if (ordering == LINQ_ORDER_REVERSED)     kept.ReverseRows();   // no keys involved
+	else if (ordering == LINQ_ORDER_BY_KEYS) kept.SortByKeys();
 	kept.CutToWindow();
 
-	if (wantFirst) {
+	if (answer == LINQ_RESULT_FIRST) {
 		// An empty source answers with an empty value, which is what `First` over nothing IS — not
 		// an error, and not a reason for the caller to have emitted a guard.
 		if (kept.Count() > 0)
 			CopyValue(out, kept.At(0));
+		return;
+	}
+
+	// The rows themselves: one table, made of them where they lie — not an Array or a table first, and
+	// ToValueTable's table of that one.
+	if (answer == LINQ_RESULT_TABLE) {
+		out = TableOfRows(kept);
 		return;
 	}
 
@@ -2431,8 +2443,7 @@ void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, bool wantFirst)
 	// (compileCode.cpp), a `group` is Key and Values, and one exit for every query is the point.
 	//
 	// The Array below is for rows that are plain values with nothing to call a column — a chain
-	// asked to end in `ToArray`, which says in its own name what it wants back — and for the rows a
-	// query kept as they are (`select r`), which the compiler hands straight on to ToValueTable.
+	// asked to end in `ToArray`, which says in its own name what it wants back.
 	const std::vector<ibString> columns = ColumnsOf(kept);
 	if (!columns.empty()) {
 		out = TableOfRows(kept, columns);
