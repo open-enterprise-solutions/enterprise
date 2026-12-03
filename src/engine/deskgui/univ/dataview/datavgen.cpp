@@ -13,6 +13,7 @@
 #if wxUSE_DATAVIEWCTRL
 
 #include "dataview.h"
+#include "datavgen.paged.private.h"   // kBufferSlack + ScopedPagedFreeze + ibPagedFetch, BuildTreeHelper
 #include "deskgui/typeconv.h"  // ColourToWxColour — an item's colours are the model's data
 #ifndef WX_PRECOMP
 #include <wx/app.h>   // wxTheApp — no accessibility notice once the application is gone
@@ -2018,11 +2019,6 @@ static void BuildListHelper(ibDataViewCtrl* window,
 	const ibDataViewItem& item,
 	ibDataViewTreeNode* node);
 
-static void BuildTreeHelper(ibDataViewCtrl* window,
-	const ibDataViewModel* model,
-	const ibDataViewItem& item,
-	ibDataViewTreeNode* node);
-
 void ibDataViewCtrl::DrawCellBackground(ibDataViewRenderer* cell, wxDC& dc, const wxRect& rect, ibDataViewTreeNodeViewMode mode)
 {
 	wxRect rectBg(rect);
@@ -3814,7 +3810,7 @@ static void BuildHierarchicalHelper(ibDataViewCtrl* window, const ibDataViewMode
 		item, parent);
 }
 
-static void BuildTreeHelper(ibDataViewCtrl* window, const ibDataViewModel* model,
+void BuildTreeHelper(ibDataViewCtrl* window, const ibDataViewModel* model,
 	const ibDataViewItem& item, ibDataViewTreeNode* node)
 {
 	// Skip only real leaf items — the invisible root passed in by
@@ -3827,8 +3823,23 @@ static void BuildTreeHelper(ibDataViewCtrl* window, const ibDataViewModel* model
 	if (item.IsOk() && !item.IsContainer())
 		return;
 
+	// ⭐ A GROUP OF A PAGED MODEL IS READ A PAGE AT A TIME, as the level is: the window's height and its slack, the rest
+	// as the reader scrolls to its edge (DispatchPagedFetch, a group), the group saying whether there is more each way.
+	// Read whole, a group of thousands was read whole at every unfolding and every refresh; read as one page with no way
+	// on, it showed cut, its next sibling right under the part read (Max, 2026-12-03: "after the refresh it added rows").
+	// Its rows ahead come when its source stands on a row in it (GetAroundFetch). A model that is not paged is read whole.
 	ibDataViewItemArray children;
-	unsigned int num = model->GetFirstFetch(item, ibDataViewItem(), 0, children);
+	const bool paged = item.IsOk() && model->IsPagedModel();
+	const int viewport = window->GetCountPerPage();
+	const int batch = (viewport > 0 ? viewport : 100) + static_cast<int>(kBufferSlack);
+	unsigned int above = 0;
+	const unsigned int num = paged
+		? model->GetAroundFetch(item, ibDataViewItem(), batch, 0, children, above) + above
+		: model->GetFirstFetch(item, ibDataViewItem(), 0, children);
+	if (paged) {
+		node->SetHasMoreFwd(static_cast<int>(num - above) >= batch);
+		node->SetHasMoreBwd(static_cast<int>(above) >= batch);
+	}
 
 	for (unsigned int index = 0; index < num; index++)
 	{
@@ -4336,7 +4347,6 @@ EVT_MENU(wxID_COPY, ibDataViewCtrl::OnCopy)
 wxEND_EVENT_TABLE()
 
 #include "datavgen.window.private.h"  // ibDataViewMainWindow — the rows area this freezes / scrolls
-#include "datavgen.paged.private.h"   // kBufferSlack + ScopedPagedFreeze + ibPagedFetch
 
 // OnIdleEvent body collapsed into OnInternalIdle — single idle entry
 // point on the control.  See OnInternalIdle below.
@@ -4430,7 +4440,42 @@ void ibDataViewCtrl::OnScrollEvent(wxScrollWinEvent& event)
 			return;
 		}
 
-		
+		// ⭐ AN OPEN GROUP IS PAGED AS THE LEVEL IS: its edge within the slack of the window, and more of it that way
+		// (HasMoreFwd / HasMoreBwd), reads its next portion (DispatchPagedFetch, a group). Its edge is a row INSIDE the
+		// tree, so the rows about the window are asked which group starts or ends on them; the level's own edge is the
+		// tree's last row, below. Whichever way the reader moves: a group's part not read sits between rows in view, and
+		// its portion moves no row the reader looks at (one put above the window keeps the top row, the delivery).
+		ibDataViewTreeNode* groupFwd = nullptr;
+		ibDataViewTreeNode* groupBwd = nullptr;
+		if (m_viewMode == ibDataViewViewMode::ibDataViewTree) {
+			const ibDataViewTreeNode* const level = GetPagedInsertParent();
+			const long from = std::max(0L, topAdj - kBufferSlack);
+			const long to   = std::min(total, topAdj + countPerPage + kBufferSlack);
+			for (long row = from; row < to; ++row) {
+				ibDataViewTreeNode* const node = GetTreeNodeByRow(static_cast<unsigned int>(row));
+				if (node == nullptr)
+					continue;
+				// The first row of a group — before it, the group is not read.
+				ibDataViewTreeNode* const parent = node->GetParent();
+				if (groupBwd == nullptr && parent != nullptr && parent != level && parent->HasMoreBwd()
+				    && parent->GetChildNodes().front() == node)
+					groupBwd = parent;
+				// The last row of a group, of each group the row closes — after it, the group is not read.
+				if (groupFwd != nullptr || (node->IsOpen() && !node->GetChildNodes().empty()))
+					continue;
+				for (ibDataViewTreeNode* child = node; child->GetParent() != nullptr && child->GetParent() != level;
+				     child = child->GetParent()) {
+					ibDataViewTreeNode* const group = child->GetParent();
+					if (group->GetChildNodes().back() != child)
+						break;
+					if (group->HasMoreFwd()) {
+						groupFwd = group;
+						break;
+					}
+				}
+			}
+		}
+
 		// Edge breach → fetch in the direction the user is actually
 		// moving.  Cross-direction fetch (e.g. backward on a forward
 		// scroll just because behind < slack from a small initial
@@ -4438,7 +4483,11 @@ void ibDataViewCtrl::OnScrollEvent(wxScrollWinEvent& event)
 		// visible window.  Per-direction guard: a fetch in flight on
 		// one side does not block a scroll-triggered fetch on the
 		// other side.
-		if (dir > 0 && marginFwd < kBufferSlack && m_pagedHasMoreFwd
+		if (groupFwd != nullptr && m_pagedFetchingFwd == 0)
+			DispatchPagedFetch(ibFetchDirection::Forward, countPerPage, groupFwd);
+		else if (groupBwd != nullptr && m_pagedFetchingBwd == 0)
+			DispatchPagedFetch(ibFetchDirection::Backward, countPerPage, groupBwd);
+		else if (dir > 0 && marginFwd < kBufferSlack && m_pagedHasMoreFwd
 		    && m_pagedFetchingFwd == 0)
 			PagedFetchForward(countPerPage);
 		else if (dir < 0 && marginBwd < kBufferSlack && m_pagedHasMoreBwd

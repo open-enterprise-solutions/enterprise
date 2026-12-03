@@ -551,6 +551,22 @@ public:
 		}
 	}
 
+	// A GROUP OF A PAGED MODEL IS READ A PAGE AT A TIME, as the level is, and says — as the level's flags do
+	// (ibDataViewCtrl::m_pagedHasMoreFwd / m_pagedHasMoreBwd) — whether there is more of it past its last child and
+	// before its first. Set by the read that filled it and by each portion it gets (DispatchPagedFetch, a group).
+	bool HasMoreFwd() const { return m_branchData != NULL && m_branchData->hasMoreFwd; }
+	void SetHasMoreFwd(bool more)
+	{
+		if (m_branchData != NULL)
+			m_branchData->hasMoreFwd = more;
+	}
+	bool HasMoreBwd() const { return m_branchData != NULL && m_branchData->hasMoreBwd; }
+	void SetHasMoreBwd(bool more)
+	{
+		if (m_branchData != NULL)
+			m_branchData->hasMoreBwd = more;
+	}
+
 	int GetSubTreeCount() const
 	{
 		return m_branchData ? m_branchData->subTreeCount : 0;
@@ -619,7 +635,9 @@ private:
 	{
 		BranchNodeData()
 			: open(false),
-			subTreeCount(0)
+			subTreeCount(0),
+			hasMoreFwd(false),
+			hasMoreBwd(false)
 		{
 		}
 
@@ -648,6 +666,10 @@ private:
 		// 0 for leaves and is the number of rows the subtree occupies for
 		// branch nodes.
 		int                  subTreeCount;
+
+		// Is there more of the group past its last child / before its first (a paged model's — see HasMoreFwd)?
+		bool                 hasMoreFwd;
+		bool                 hasMoreBwd;
 	};
 
 	BranchNodeData* m_branchData;
@@ -959,13 +981,19 @@ private:
 	// its thread, or a background job for a runtime table), take the answer back on
 	// this thread. The direction matters again only at the far end, where the three
 	// result handlers say what to do with the portion.
-	void DispatchPagedFetch(ibFetchDirection dir, int batch);
+	void DispatchPagedFetch(ibFetchDirection dir, int batch) { DispatchPagedFetch(dir, batch, GetPagedInsertParent()); }
+	// …OF THE GROUP whose rows are paged: the level is the one the list stands in (GetPagedInsertParent), any other an
+	// open group of the tree, paged as the level is — its edge its first or last child, its flags its own (HasMoreFwd).
+	void DispatchPagedFetch(ibFetchDirection dir, int batch, ibDataViewTreeNode* group);
 	void PagedFetchForward(int batch)  { DispatchPagedFetch(ibFetchDirection::Forward,  batch); }
 	void PagedFetchBackward(int batch) { DispatchPagedFetch(ibFetchDirection::Backward, batch); }
 	// UI-thread result processors invoked by CallAfter after the
 	// async DB roundtrip completes on the worker.
 	void OnPagedFetchForwardComplete(ibDataViewItemArray& items, unsigned int n, int batch);
 	void OnPagedFetchBackwardComplete(ibDataViewItemArray& items, unsigned int n, int batch);
+	// …a portion of an open group: after its last child, before its first.
+	void OnPagedFetchForwardComplete(ibDataViewItemArray& items, unsigned int n, int batch, ibDataViewTreeNode* group);
+	void OnPagedFetchBackwardComplete(ibDataViewItemArray& items, unsigned int n, int batch, ibDataViewTreeNode* group);
 	// Wipe loaded window and queue a fresh GetFirstFetch on next idle.
 	// Used as the universal "model said something changed" handler
 	// (ItemInserted / ItemDeleted / DoItemChanged in paged mode).

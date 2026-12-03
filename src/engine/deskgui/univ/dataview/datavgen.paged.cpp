@@ -294,6 +294,9 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 	ibDataViewItemArray&  items      = req.m_items;
 	ibDataViewItemArray&  treeCrumbs = req.m_treeCrumbs;
 	const unsigned int    n          = req.m_n;
+	// The row that was at the top — the read went around its row of the level (DispatchPagedFetch), the view goes back
+	// to it. Taken before it is spent below; an answer to an older refresh never gets this far (its generation).
+	const ibDataViewItem  savedTop   = m_pagedRestoreAnchor;
 
 	// WIPE AND FILL AS ONE TRANSACTION, and only now that there is something to
 	// fill with. The rows area has been frozen since the wipe, so what is still on
@@ -463,8 +466,6 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 		m_stripeTopParity = -1;
 	}
 
-	bool restoredViaTreeExpand = false;
-
 	// Tree-mode auto-expand to selection: walk the breadcrumb chain
 	// top → down, planting each ancestor's children (read with the page,
 	// never here) and toggling it open so the saved selection is
@@ -519,19 +520,13 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 						    MakeChildNode(match, ancChildren[k]),
 						    already + k);
 					}
+					// A page of the group, as unfolding it reads one (BuildTreeHelper): its flags of more each way.
+					const unsigned int above = req.m_crumbBackfilled[static_cast<size_t>(i)];
+					match->SetHasMoreFwd(static_cast<int>(cn - above) >= batch);
+					match->SetHasMoreBwd(static_cast<int>(above) >= batch);
 					match->ToggleOpen(this);   // open + propagate subtree count
 									}
 				parentNode = match;
-			}
-			// Locate selection among deepest parent's children.  See
-			// FindVisibleRowInTree for the value-eq walker that handles
-			// fresh post-fetch pointers (pointer-id always misses).
-			int row = FindVisibleRowInTree(savedFocus);
-			if (row != wxNOT_FOUND) {
-				ChangeCurrentRow(static_cast<unsigned int>(row));
-				if (m_pagedRestoreFocusWasSelected)
-					m_selection.SelectItem(static_cast<unsigned int>(row), true);
-				restoredViaTreeExpand = true;
 			}
 		}
 	}
@@ -548,16 +543,31 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 		if (!node->HasChildren()) node->SetHasChildren(true);
 		if (node->GetChildNodes().empty()) {
 			// The children this group had are not in the page - the page is the level the list stands on.
-			// Asked for here, one read per group that was open, which is what unfolding one costs anyway.
+			// Asked for here, one read per group that was open, AS UNFOLDING ONE READS THEM (BuildTreeHelper: a page
+			// of the group with its flags of more each way, the rest as the reader scrolls to its edge). Read as a page
+			// with no way on, it showed cut, its next sibling right under the part read, and every refresh cut it
+			// elsewhere (Max, 2026-12-03: "after the refresh it added rows").
 			// ⚠ Under the item the node HOLDS - the page's, not the one remembered before the wipe: a row is found
 			// in the tree by its parents' items themselves (GetRowByItem), and a child read under the old one was
 			// found nowhere - no editor opened in a group of a filter on a form (2026-12-01).
-			ibDataViewItemArray kids;
-			const unsigned int kn = model->GetFirstFetch(node->GetItem(), ibDataViewItem(), batch, kids);
-			for (unsigned int k = 0; k < kn; ++k)
-				node->InsertChild(this, MakeChildNode(node, kids[k]), k);
+			BuildTreeHelper(this, model, node->GetItem(), node);
 		}
 		node->ToggleOpen(this);
+	}
+
+	// ⭐ THE FOCUS UNDER THE PATH JUST OPENED IS FOUND IN THE TREE AS IT NOW STANDS — after the groups the reader had
+	// open went back open. Found before them, its row was counted with every group above it still shut: a group
+	// reopened above it (one of 500 rows) moved the row down, the number stayed, and the current row was lost at every
+	// refresh (Max, 2026-12-03: "after the refresh the current row is lost").
+	bool restoredViaTreeExpand = false;
+	if (m_viewMode == ibDataViewViewMode::ibDataViewTree && savedFocus.IsOk() && !treeCrumbs.IsEmpty()) {
+		const int row = FindVisibleRowInTree(savedFocus);
+		if (row != wxNOT_FOUND) {
+			ChangeCurrentRow(static_cast<unsigned int>(row));
+			if (m_pagedRestoreFocusWasSelected)
+				m_selection.SelectItem(static_cast<unsigned int>(row), true);
+			restoredViaTreeExpand = true;
+		}
 	}
 
 	// If the user had a focused / selected row before the refresh,
@@ -682,21 +692,31 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 		ScrollTo(wxMax(0, absoluteRow - frozenRows), -1);
 	};
 
+	// ⭐ THE CURSOR'S ROW IS ITS ROW IN THE TREE AS IT STANDS — found, not counted off the page. The page puts it
+	// `backfilled` rows deep, and that is its row only while nothing stands open above it: a group opened again above
+	// it (the path to the focus, a group the reader had open) shows its rows in between, and a position counted off the
+	// page landed as many rows higher (Max, 2026-12-03: "in the tree mode the viewport jumps") — the miss the focus
+	// restore made on 12-01, above. Not found (the page came without it), it is where the page put it. (Found by its
+	// key, as the focus is: rows in memory have none, and keep the page's count.)
+	const bool keyed = model->HasKeyedRows();
+	const int foundCursor = restore.IsOk() && keyed ? FindVisibleRowInTree(restore) : wxNOT_FOUND;
+	const int cursorRow = foundCursor != wxNOT_FOUND
+		? foundCursor : static_cast<int>(m_topParentChain.GetCount()) + static_cast<int>(req.m_backfilled);
+
 	// ALREADY CENTRED — the rows above the cursor came back with the page
 	// (m_backfill), so the row is sitting mid-viewport in this very frame. Pulling
 	// a backward portion on top of that would prepend rows a second time and slide
 	// the list again, which is the jump this fold was written to remove.
 	if (restoreFromSelection && req.m_backfilled > 0) {
-		// The cursor sits at crumbCount + backfilled: everything read above it came
-		// in front. Put HALF a viewport of that above the fold and the row lands in
+		// The cursor sits at its row: everything read above it came in front. Put
+		// HALF a viewport of that above the fold and the row lands in
 		// the middle, with context either side — which is the whole point of
 		// selection-cursor mode. Where the ordering ends at the cursor there is
 		// nothing below to scroll into, so the scroll clamps and the window fills
 		// from above instead: the same single frame, no growing afterwards.
 		const int crumbCount = static_cast<int>(m_topParentChain.GetCount());
 		const int viewport   = GetCountPerPage();
-		const int above      = static_cast<int>(req.m_backfilled);
-		const int top        = crumbCount + wxMax(0, above - (viewport > 1 ? viewport / 2 : 0));
+		const int top        = wxMax(crumbCount, cursorRow - (viewport > 1 ? viewport / 2 : 0));
 		scrollToRow(top);
 	}
 	else if (restoreFromSelection && m_pagedHasMoreBwd) {
@@ -748,9 +768,15 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 		// The selection branch above already spells this out — "the cursor sits at
 		// crumbCount + backfilled" — and computes from it. This is the same quantity
 		// the same read reports; it was simply not carried over here when the backfill
-		// was added, and the comment kept describing the world before it.
-		const int crumbCount = static_cast<int>(m_topParentChain.GetCount());
-				scrollToRow(crumbCount + static_cast<int>(req.m_backfilled));
+		// was added, and the comment kept describing the world before it. (And it is the
+		// cursor's row only with nothing open above it — `cursorRow`, above.)
+		//
+		// ⭐ …AND THE VIEW GOES BACK TO THE ROW THAT WAS AT THE TOP, not to the cursor taken from it. The cursor is that
+		// row's own row of the level read (DispatchPagedFetch): in a tree the top row is as often one inside an open
+		// group, which the level does not hold. Found in the tree as it stands, its group open again, it is the top
+		// once more; not found (a group's rows past the ones read with it), the view stands on the row it lay under.
+		const int topRow = savedTop.IsOk() && keyed ? FindVisibleRowInTree(savedTop) : wxNOT_FOUND;
+		scrollToRow(topRow != wxNOT_FOUND ? topRow : cursorRow);
 		if (m_pagedHasMoreBwd) {
 						PagedFetchBackward(batch);
 		}
@@ -797,7 +823,7 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 	// would also hide a focus landing on the wrong row, which is precisely how such
 	// defects stayed invisible while the freeze spanned the settle.
 	EndBootstrapFreeze();
-	}
+}
 
 // THE READ, and nothing else. A free function rather than a method so it cannot
 // reach the control even by accident: everything it needs is in the parcel, and
@@ -883,12 +909,19 @@ static void ReadPagedFetchReset(ibDataViewModel* model, ibPagedFetch& req)
 	// Every tree level the auto-expand walk will need, fetched HERE. The walk used
 	// to ask per level while inserting nodes — on the UI thread, in the middle of
 	// the rebuild. The tree is wiped before apply runs, so no crumb is open and
-	// every level is genuinely needed.
+	// every level is genuinely needed. Each a page of the group, as the level is read, with the page's rows ahead of
+	// it (the group's flags, where apply plants it) — AROUND THE ROW IT LEADS TO: the next crumb, the focus under the
+	// deepest. A page from the group's top held the crumb below only while it stood in the first page, and the walk
+	// stopped short of the focus.
 	if (req.m_isTreeMode && !req.m_treeCrumbs.IsEmpty()) {
 		req.m_crumbChildren.resize(req.m_treeCrumbs.GetCount());
+		req.m_crumbBackfilled.resize(req.m_treeCrumbs.GetCount());
 		for (size_t i = 0; i < req.m_treeCrumbs.GetCount(); ++i) {
-			model->GetFirstFetch(req.m_treeCrumbs[i], ibDataViewItem(),
-			                     req.m_batch, req.m_crumbChildren[i]);
+			const ibDataViewItem& toward = i == 0 ? req.m_savedFocus : req.m_treeCrumbs[i - 1];
+			unsigned int above = 0;
+			model->GetAroundFetch(req.m_treeCrumbs[i], toward, req.m_batch, req.m_batch,
+			                      req.m_crumbChildren[i], above);
+			req.m_crumbBackfilled[i] = above;
 		}
 	}
 }
@@ -897,7 +930,11 @@ static void ReadPagedFetchReset(ibDataViewModel* model, ibPagedFetch& req)
 // first page and every reload after a sort or a filter; Forward / Backward = what a
 // scroll asks for). Decide here, hand the work to the model's own door, take the
 // answer back here. The direction matters again only at the far end.
-void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch)
+//
+// ⭐ …AND OF ONE GROUP: the level is the group the list stands in, its edges and flags the control's own
+// (m_pagedFwdAnchor, m_pagedHasMoreFwd); any other is an open group of the tree, paged as the level is — its edge
+// its first or last child, its flags its own (HasMoreFwd / HasMoreBwd), its rows read under it.
+void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch, ibDataViewTreeNode* group)
 {
 	ibDataViewModel* model = GetModel();
 	if (model == nullptr) {
@@ -914,6 +951,7 @@ void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch)
 
 	const bool isReset   = (dir == ibFetchDirection::Reset);
 	const bool isForward = (dir == ibFetchDirection::Forward);
+	const bool isLevel   = (group == GetPagedInsertParent());
 
 	// Every item the read needs travels in the parcel, released on this thread:
 	// ibDataViewItem's refcount is NOT atomic. It also carries where the answer goes
@@ -939,6 +977,23 @@ void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch)
 		req->m_isTreeMode           = (m_viewMode == ibDataViewViewMode::ibDataViewTree);
 		req->m_restoreSelection     = m_pagedRestoreSelection;
 		req->m_restoreAnchor        = m_pagedRestoreAnchor;
+		// ⚠ THE READ IS OF ONE LEVEL, AND ITS ANCHOR IS A ROW OF IT. The row at the top is, in a tree, as often one inside
+		// an open group — and a level read around a row it does not hold has nowhere to start: it read from its top, and
+		// every refresh brought the list back at its head (Max, 2026-12-03: "in the tree mode the viewport jumps"). So
+		// the read goes around the row OF THE LEVEL the top row lies under, found in the tree still standing (it is
+		// wiped when the answer arrives); the top row itself is where the view goes back to (OnPagedFetchResetComplete).
+		// (Found by its key: rows without one — in memory — are equal to any row of the same values.) A read in another
+		// view than the tree has no groups open in it: the tree standing is the old mode's, and its row of the level is a
+		// group the List does not hold.
+		if (req->m_isTreeMode && m_pagedRestoreAnchor.IsOk() && m_root != nullptr && model->HasKeyedRows()) {
+			const int topRow = FindVisibleRowInTree(m_pagedRestoreAnchor);
+			const ibDataViewTreeNode* const level = GetPagedInsertParent();
+			const ibDataViewTreeNode* node = topRow != wxNOT_FOUND ? GetTreeNodeByRow(static_cast<unsigned int>(topRow)) : nullptr;
+			while (node != nullptr && node->GetParent() != nullptr && node->GetParent() != level)
+				node = node->GetParent();
+			if (node != nullptr && node->GetParent() == level)
+				req->m_restoreAnchor = node->GetItem();
+		}
 		// Selection-cursor mode (post-Add to empty folder, post-SetViewMode):
 		// Select(item) stamps m_pagedRestoreSelection but not m_pagedRestoreFocus, so
 		// the focus-restore would skip (savedFocus empty) even though the new row
@@ -1016,27 +1071,34 @@ void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch)
 		++m_pagedFetchingBwd;
 	}
 	else {
-		const ibDataViewItem& anchorRef = isForward ? m_pagedFwdAnchor : m_pagedBwdAnchor;
+		ibDataViewItem anchor;
+		if (isLevel)
+			anchor = isForward ? m_pagedFwdAnchor : m_pagedBwdAnchor;
+		else if (group != nullptr && group->HasChildren() && !group->GetChildNodes().empty())
+			anchor = (isForward ? group->GetChildNodes().back() : group->GetChildNodes().front())->GetItem();
 		int& fetchingCounter = isForward ? m_pagedFetchingFwd : m_pagedFetchingBwd;
-		if (m_root == nullptr || !anchorRef.IsOk())
+		if (m_root == nullptr || !anchor.IsOk())
 			return;
 		if (fetchingCounter > 0) {
 			// One is already out, and this one would be anchored on the same row — the
 			// same portion twice. Remember the question instead; the delivery re-asks it
-			// once the anchor has moved. See m_pagedFetchAgainFwd.
-			(isForward ? m_pagedFetchAgainFwd : m_pagedFetchAgainBwd) = true;
+			// once the anchor has moved. See m_pagedFetchAgainFwd. (A group's is asked again
+			// by the next scroll that finds its edge.)
+			if (isLevel)
+				(isForward ? m_pagedFetchAgainFwd : m_pagedFetchAgainBwd) = true;
 			return;
 		}
 		++fetchingCounter;
 
 		req->m_batch  = batch;
-		req->m_anchor = anchorRef;
+		req->m_anchor = anchor;
 	}
 
 	// Drill chain front in Hierarchical mode; empty (= top-level) in List, Tree and
 	// non-hierarchical models. A List view passes an empty parent because the
 	// composer only scopes by parent when it groups, which a List view never does.
-	req->m_parent = GetEffectiveFetchParent();
+	// A group's rows are read under the group.
+	req->m_parent = isLevel ? GetEffectiveFetchParent() : group->GetItem();
 
 	auto readWork = [model, req]() mutable {
 		// Off this control's thread: the model calls, and nothing else.
@@ -1151,6 +1213,17 @@ void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch)
 			// THE THREE ANSWERS — the only place the direction still matters: fill
 			// from scratch, append at the tail, prepend at the head.
 			if (isReset)        { s->OnPagedFetchResetComplete(*req); return; }
+			// A PORTION OF A GROUP — read under another than the level — goes under that group, found in the tree as it
+			// stands by the item it was read under; shut or gone meanwhile, the portion has nowhere to go, and the group
+			// keeps its flags for the next scroll that finds its edge.
+			if (req->m_parent.GetID() != s->GetEffectiveFetchParent().GetID()) {
+				const int row = s->FindVisibleRowInTree(req->m_parent);
+				ibDataViewTreeNode* const group = row != wxNOT_FOUND ? s->GetTreeNodeByRow(static_cast<unsigned int>(row)) : nullptr;
+				if (group != nullptr && group->IsOpen()) {
+					if (isForward) s->OnPagedFetchForwardComplete(req->m_items, req->m_n, req->m_batch, group);
+					else           s->OnPagedFetchBackwardComplete(req->m_items, req->m_n, req->m_batch, group);
+				}
+			}
 			else if (isForward) s->OnPagedFetchForwardComplete(req->m_items, req->m_n, req->m_batch);
 			else                s->OnPagedFetchBackwardComplete(req->m_items, req->m_n, req->m_batch);
 
@@ -1238,8 +1311,13 @@ void ibDataViewCtrl::OnPagedFetchForwardComplete(ibDataViewItemArray& items,
 	// the buffer budget.  Selection-store / currentRow indices are
 	// flat-tree positions, so trim shifts must use crumbCount as the
 	// base offset for the data area.
+	//
+	// ⚠ …AND NOT AT ALL WHILE A GROUP STANDS OPEN IN THE LEVEL: the trim counts a node as a row, and an open group is
+	// its rows too — trimmed, they stayed counted, and every row below was counted off by them.
+	const ibDataViewTreeNodes& levelRows = insertParent->GetChildNodes();
 	const long target = static_cast<long>(GetCountPerPage()) + 2 * kBufferSlack;
-	const long over   = static_cast<long>(insertParent->GetChildNodes().size()) - target;
+	const long over   = std::any_of(levelRows.begin(), levelRows.end(), [](const ibDataViewTreeNode* node) { return node->IsOpen(); })
+		? 0 : static_cast<long>(levelRows.size()) - target;
 	long restoreTopRow = -1;     // -1 = keep current scroll
 	if (over > 0) {
 		const long topRow       = static_cast<long>(GetRowByItem(GetTopItem()));
@@ -1445,8 +1523,11 @@ void ibDataViewCtrl::OnPagedFetchBackwardComplete(ibDataViewItemArray& items,
 	// `over`, `lastIdx` measure the data window only (insertParent's
 	// children).  `bottomRow` is a flat-tree index, so we translate
 	// through crumbCount when comparing to the data-area lastIdx.
+	// (Not while a group stands open in the level — see the forward trim.)
+	const ibDataViewTreeNodes& levelRows = insertParent->GetChildNodes();
 	const long target = static_cast<long>(GetCountPerPage()) + 2 * kBufferSlack;
-	const long over   = static_cast<long>(insertParent->GetChildNodes().size()) - target;
+	const long over   = std::any_of(levelRows.begin(), levelRows.end(), [](const ibDataViewTreeNode* node) { return node->IsOpen(); })
+		? 0 : static_cast<long>(levelRows.size()) - target;
 	if (over > 0) {
 		const long topRowAdj    = restoreTopRow;
 		const long bottomRow    = topRowAdj + GetCountPerPage();
@@ -1499,5 +1580,73 @@ void ibDataViewCtrl::OnPagedFetchBackwardComplete(ibDataViewItemArray& items,
 		ScrollTo(static_cast<int>(restoreTopRow), -1);
 	UpdatePagedScrollbar();
 	}  // ScopedPagedFreeze auto-Thaws here
+
+// A PORTION OF AN OPEN GROUP — after its last child and what stands open under it. The group is not trimmed (the
+// level is, a node a row: a group is its rows too), and every row from where the portion goes moves down by it: the
+// current row, the selection — and the top of the view when the portion goes above it, so no row the reader looks at
+// moves.
+void ibDataViewCtrl::OnPagedFetchForwardComplete(ibDataViewItemArray& items, unsigned int n, int batch,
+	ibDataViewTreeNode* group)
+{
+	// Fewer than asked — the group's end.
+	group->SetHasMoreFwd(static_cast<int>(n) >= batch);
+	if (n == 0)
+		return;
+
+	ScopedPagedFreeze freeze(this);
+	const unsigned int at = static_cast<unsigned int>(FindVisibleRowInTree(group->GetItem()) + 1 + group->GetSubTreeCount());
+	const long top = static_cast<long>(GetFirstVisibleRow());
+	const unsigned int childCount = static_cast<unsigned int>(group->GetChildNodes().size());
+	for (unsigned int i = 0; i < n; ++i)
+		group->InsertChild(this, MakeChildNode(group, items[i]), childCount + i);
+	group->ChangeSubTreeCount(static_cast<int>(n));   // propagates up to m_root
+
+	if (m_rowHeightCache)
+		m_rowHeightCache->Remove(at);
+	m_selection.OnItemsInserted(at, n);
+	if (m_currentRow != (unsigned)-1 && m_currentRow >= at)
+		m_currentRow += n;
+	InvalidateCount();
+	RecalculateDisplay();
+	if (static_cast<long>(at) <= top) {
+		// The rows in view moved down by n — their stripes move with them (see m_stripePhase).
+		if (n & 1)
+			m_stripePhase ^= 1;
+		ScrollTo(static_cast<int>(top + n), -1);
+	}
+	UpdatePagedScrollbar();
+}
+
+// …before its first child.
+void ibDataViewCtrl::OnPagedFetchBackwardComplete(ibDataViewItemArray& items, unsigned int n, int batch,
+	ibDataViewTreeNode* group)
+{
+	// Fewer than asked — the group's top.
+	group->SetHasMoreBwd(static_cast<int>(n) >= batch);
+	if (n == 0)
+		return;
+
+	ScopedPagedFreeze freeze(this);
+	const unsigned int at = static_cast<unsigned int>(FindVisibleRowInTree(group->GetItem()) + 1);
+	const long top = static_cast<long>(GetFirstVisibleRow());
+	for (unsigned int i = 0; i < n; ++i)
+		group->InsertChild(this, MakeChildNode(group, items[i]), i);
+	group->ChangeSubTreeCount(static_cast<int>(n));   // propagates up to m_root
+
+	if (m_rowHeightCache)
+		m_rowHeightCache->Remove(at);
+	m_selection.OnItemsInserted(at, n);
+	if (m_currentRow != (unsigned)-1 && m_currentRow >= at)
+		m_currentRow += n;
+	InvalidateCount();
+	RecalculateDisplay();
+	if (static_cast<long>(at) <= top) {
+		// The rows in view moved down by n — their stripes move with them (see m_stripePhase).
+		if (n & 1)
+			m_stripePhase ^= 1;
+		ScrollTo(static_cast<int>(top + n), -1);
+	}
+	UpdatePagedScrollbar();
+}
 
 #endif // wxUSE_DATAVIEWCTRL

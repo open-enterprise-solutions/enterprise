@@ -294,6 +294,15 @@ void ibValueModelTableBox::UpdateState(const ibProtocolNode& state, const ibProt
 		m_contextMenu = contextMenu.IsNode() ? contextMenu.Clone() : ibProtocolNode();
 	}
 
+	// ⚠ THE FIRST PAGE IS A READ OF THE ARRANGEMENT IT CAME WITH — its Version, its view mode. One held from an earlier
+	// frame (the read it rode for went around another row and did not take it) is dropped when either moves, before the
+	// mode below schedules its read: kept, it answered the next view mode's read — the tree's top level with its groups
+	// served to a List, and the group open before opened in it (Max, 2026-12-03: "set the list, and the system glitched").
+	if (whole || changed->Has(ibProtocol::ibForm::ibTable::Version) || changed->Has(ibProtocol::ibForm::ibTable::ViewMode)) {
+		m_hasFirstDraw = false;
+		m_firstDraw = ibProtocolNode();
+	}
+
 	// How the rows are shown — the State's: the person switches it.
 	if (whole || changed->Has(ibProtocol::ibForm::ibTable::ViewMode))
 		m_dataView->SetViewMode(static_cast<ibDataViewViewMode>(state.GetInt(ibProtocol::ibForm::ibTable::ViewMode,

@@ -89,7 +89,15 @@ struct ibPagedFetch {
 	// auto-expand walk in apply has every level in hand — it used to fetch per level,
 	// on the UI thread, in the middle of rebuilding the tree.
 	std::vector<ibDataViewItemArray> m_crumbChildren;
+	// …how many of each came ahead of the row it was read around — m_backfilled of each crumb's page.
+	std::vector<unsigned int>        m_crumbBackfilled;
 };
+
+// THE CHILDREN OF A GROUP, read as unfolding it reads them (datavgen.cpp) — a page in a paged model, with the
+// group's flags of more each way (ibDataViewTreeNode::HasMoreFwd / HasMoreBwd). The groups a refresh opens again
+// are read by it too.
+void BuildTreeHelper(ibDataViewCtrl* window, const ibDataViewModel* model,
+	const ibDataViewItem& item, ibDataViewTreeNode* node);
 
 namespace {
 // RAII pair-Freeze for ibDataViewCtrl + its main table window.  Most

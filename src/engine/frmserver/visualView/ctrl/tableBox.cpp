@@ -668,11 +668,11 @@ public:
 		m_table->OnRowsChanged();
 		return true;
 	}
-	// ⭐ THE MODEL READ ANEW (RefetchAll) — what a settings window's OK, a variant, a search, a heading, a table of the
-	// setting on the form or a script makes it do, told to every view the same way: another set of rows, read from the
-	// top, the group drilled into left — it is the old arrangement's, and read again under the new one it held that
-	// arrangement's crumb over rows that are not its (a grouping taken off, 2026-11-24). The client is told (Parent in
-	// the State). What the model says while the table reads is that read's (OnRowsChanged).
+	// ⭐ THE MODEL READ ANEW (RefetchAll) — what a settings window's OK, a variant, a search, a view switched, a heading, a
+	// table of the setting on the form or a script makes it do, told to every view the same way: another set of rows,
+	// read from the top, the group drilled into left — it is the old arrangement's, and read again under the new one it
+	// held that arrangement's crumb over rows that are not its (a grouping taken off, 2026-11-24). The client is told
+	// (Parent in the State). What the model says while the table reads is that read's (OnRowsChanged).
 	//
 	// ⭐ …AND THE ROW THE TABLE STANDS ON IS SAID AGAIN (CurrentRow): the client holds it where the old arrangement put it,
 	// and stands on it in the new one by the road of a row named — the folders it lies in asked, entered or opened. Said
@@ -2003,17 +2003,25 @@ void ibValueModelTableBox::OnColumnResized(const ibFormID& columnId, int width)
 void ibValueModelTableBox::OnViewModeChanged(ibDataViewViewMode viewMode)
 {
 	// Written back onto the PROPERTY — the one the next fetch reads (a List view walks the whole table
-	// flat) and the one the form is saved with. Not in the studio: there it is the author's choice.
-	if (appData->StudioMode())
+	// flat) and the one the form is saved with. Not in the studio: there it is the author's choice. The mode in force
+	// chosen again is no switch — the client stays where it is (its SetViewMode), so the server stays with it.
+	if (appData->StudioMode() || viewMode == m_propertyViewMode->GetValueAsEnum())
 		return;
 
 	// …THROUGH THE PROPERTY'S DOOR, as the inspector writes it: the table hears it, and the next frame draws it with its
 	// mode. Set past the door, the frame answering the switch drew nothing, and the client read its rows in the new mode
 	// only when something else was drawn (2026-10-29).
 	ibPropertyGate::SetValue(this, m_propertyViewMode, ibVariant(ibNumber(static_cast<long>(viewMode))));
-	// A drill is the Hierarchical view's own; the client reads the top again in whichever it now is — by itself, so it
-	// is not told.
-	m_drillItem = ibDataViewItem();
+	// ⭐ ANOTHER ARRANGEMENT OF THE ROWS — the search's road (Search), said by the model's reset (AfterReset): the folder
+	// drilled into is left, the row the table stands on is found again by its key. A list's row is its key AND the group
+	// it stands in, so the row a tree or a Hierarchical view stood on is none of a List's: the List's read did not stand
+	// on it, its client was named no row, and the List came up with none current (Max, 2026-12-03: "switching from the
+	// hierarchy or the tree to the list, the current row is lost"). The client reads the rows itself, around its row.
+	if (m_tableModel != nullptr) {
+		m_tableModel->RefetchAll();
+		m_rowsSentVersion = m_rowsVersion;
+	}
+	// The client left its folder by itself, so it is not told (Parent).
 	m_clientParent = 0;
 }
 
