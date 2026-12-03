@@ -23,6 +23,9 @@
 
     // the system's title bar given back unseen, for the Mac's buttons to work (topLevelCocoa.mm)
     void ibOSXSetTitleBarHidden(wxWindow* window);
+    // what a double click on the title bar does, as the person set it: wxTOPLEVEL_BUTTON_MAXIMIZE (zoom),
+    // wxTOPLEVEL_BUTTON_ICONIZE or 0 - never full screen (topLevelCocoa.mm)
+    long ibOSXGetTitleBarDoubleClick();
 #endif
 
 ibWindowShowLocker::ibWindowShowLocker(wxTopLevelWindow *window)
@@ -891,7 +894,26 @@ void ibTopLevelWindow<W>::OnLeftDClick(wxMouseEvent& event)
         return;
     }
 
+#ifdef __WXOSX__
+    // the Mac's double click is not the green button's: the window zoomed to its screen's visible frame and back - the
+    // menu bar and the Dock staying - or miniaturized, or left, as the person set it; full screen is the green
+    // button's alone (2026-12-03: through ClickTitleBarButton it took the whole screen)
+    if ( this->IsFullScreen() )
+        return;
+    switch ( ibOSXGetTitleBarDoubleClick() )
+    {
+        case wxTOPLEVEL_BUTTON_MAXIMIZE:
+            this->Maximize(!this->IsMaximized());
+            break;
+
+        case wxTOPLEVEL_BUTTON_ICONIZE:
+            if ( this->HasFlag(wxMINIMIZE_BOX) )
+                this->Iconize();
+            break;
+    }
+#else
     ClickTitleBarButton(button);
+#endif // __WXOSX__
 }
 
 template <class W>
