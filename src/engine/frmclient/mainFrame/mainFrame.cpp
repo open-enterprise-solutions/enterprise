@@ -858,6 +858,12 @@ bool ibFrontendMainFrame::Show(bool show)
 			wxLogWarning(wxT("%s"), wxString(assistantRefusal));
 	}
 
+	// …LAID OUT AND LET GO BEFORE IT IS SHOWN — a view activated as the start was drawn froze the window and left its panes
+	// to the next turn (UpdateManager), which came after the window was on the screen: the cloak let out an empty window,
+	// and its parts were painted one after another, laid out last (2026-12-03, frame by frame).
+	if (m_callUpdateFrameManager)
+		UpdateFrameManager();
+
 	{
 		// …on the screen whole, the panes and the start page painted: a white window first, its parts after, otherwise
 		const ibWindowShowLocker locker(this);
@@ -983,7 +989,10 @@ bool ibFrontendMainFrame::Fetch(ibProtocol::ibMethod method, const ibProtocolNod
 {
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
-	if (m_communicator->Call(method, params, answer, refusal, error))
+	const bool done = method == ibProtocol::ibMethod::Fetch
+		? m_communicator->Fetch(params, answer, refusal, error)
+		: m_communicator->Call(method, params, answer, refusal, error);
+	if (done)
 		return true;
 	// ⭐ THE ENGINE'S EXCEPTION IS THE CLIENT'S — a read that failed came back as false, and a table took it for no rows:
 	// a folder read anew showed empty, and nobody was told why (2026-10-29).
@@ -2139,6 +2148,10 @@ void ibFrontendMainFrame::ActivateView(ibFrontendView* view, bool activate)
 
 void ibFrontendMainFrame::UpdateFrameManager()
 {
+	// Laid out already — by the window about to be shown (Show), before the turn UpdateManager left it to.
+	if (!m_callUpdateFrameManager)
+		return;
+
 	unsigned int view_count = 0;
 
 	if (m_docManager != nullptr) {

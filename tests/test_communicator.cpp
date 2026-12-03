@@ -1,7 +1,7 @@
 // The communicator — the client's side of the protocol (frmclient/communicator.h), against a connection scripted here:
 // its ids stay monotonic when the socket drops and it logs in by token, a channel of its own opens again and a call it
-// lost is not sent twice, and what it holds goes with the next call. How the server reads what it sent is
-// tests/test_sessionFailover.cpp.
+// lost is not sent twice, what it holds goes with the next call, and a view's reads go on a connection of their own.
+// How the server reads what it sent is tests/test_sessionFailover.cpp.
 
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
@@ -351,5 +351,64 @@ TEST(SubscribedEventsClient, NothingHeldBelowProtocol3)
 	ibProtocolNode params;
 	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, params, result, refusal, error)) << error;
 	EXPECT_TRUE(PendingOf(raw->sent.back()).empty());
+}
+
+// A VIEW'S READS GO ON A CONNECTION OF THEIR OWN (protocol 9): the key asked once on the client's, the reads after it on
+// theirs — the window's connection carries none of them; what is held goes with whichever call comes next.
+TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
+{
+	const int listen = static_cast<int>(ibProtocol::ibFetch::ibCommand::Listen);
+	const int channelCommand = static_cast<int>(ibProtocol::ibFetch::ibCommand::Channel);
+	const auto readAnswer = [](long long id) {
+		ibProtocolNode rows;
+		rows.SetValue(ibProtocol::ibFetch::Control, 7);
+		return Answer(id, rows);
+	};
+
+	auto channel = std::make_unique<ScriptedChannel>();
+	ScriptedChannel* const channelRaw = channel.get();
+	channelRaw->fail = { false, false, false };
+	channelRaw->answers = { readAnswer(1), readAnswer(2), readAnswer(3) };
+
+	auto script = std::make_unique<ScriptedChannelOwner>();
+	ScriptedChannelOwner* const raw = script.get();
+	raw->channels.push_back(std::move(channel));
+	raw->fail = { false, false };
+	raw->answers = { LoginAnswer(9), ChannelKey(2, wxT("key-1")) };
+
+	ibCommunicator communicator(std::move(script));
+	ibProtocolNode result;
+	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+	ibString error;
+	ASSERT_TRUE(communicator.Login(wxT("user"), wxT("secret"), ibProtocol::ibLogin::ibMode::Workspace, result, refusal, error)) << error;
+
+	ibProtocolNode read;
+	read.SetValue(ibProtocol::ibFetch::Control, 7);
+
+	// The first read opens the connection: the key on the client's, what was held with it — then bound, then read.
+	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
+	ASSERT_TRUE(communicator.Fetch(read, result, refusal, error)) << error;
+	ASSERT_EQ(raw->sent.size(), 2u);
+	EXPECT_EQ(NodeOf(raw->sent[1]).FindChild(ibProtocol::ibRpc::Params).GetInt(ibProtocol::ibFetch::Command), channelCommand);
+	EXPECT_EQ(PendingOf(raw->sent[1]).size(), 1u);
+	ASSERT_EQ(channelRaw->sent.size(), 2u);
+	const ibProtocolNode bound = NodeOf(channelRaw->sent[0]).FindChild(ibProtocol::ibRpc::Params);
+	EXPECT_EQ(bound.GetInt(ibProtocol::ibFetch::Command), listen);
+	EXPECT_EQ(bound.GetString(ibProtocol::ibFetch::Channel), wxT("key-1"));
+	EXPECT_EQ(bound.GetString(ibProtocol::ibLogin::Client), wxT("client-1"));
+	const ibProtocolNode first = NodeOf(channelRaw->sent[1]).FindChild(ibProtocol::ibRpc::Params);
+	EXPECT_FALSE(first.Has(ibProtocol::ibFetch::Command));
+	EXPECT_EQ(first.GetInt(ibProtocol::ibFetch::Control), 7);
+	EXPECT_TRUE(PendingOf(channelRaw->sent[1]).empty());
+
+	// The next finds it open — the client's connection is not asked; what was held since goes with the read itself.
+	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 2)));
+	ASSERT_TRUE(communicator.Fetch(read, result, refusal, error)) << error;
+	EXPECT_EQ(raw->sent.size(), 2u);
+	ASSERT_EQ(channelRaw->sent.size(), 3u);
+	const std::vector<ibProtocolNode> pending = PendingOf(channelRaw->sent[2]);
+	ASSERT_EQ(pending.size(), 1u);
+	EXPECT_EQ(pending[0].FindChild(ibProtocol::ibEvent::Args).GetInt(ibProtocol::ibEvent::Row), 2);
+	EXPECT_EQ(result.GetInt(ibProtocol::ibFetch::Control), 7);
 }
 

@@ -1,7 +1,8 @@
 // A SHEET drawn — a spreadsheet document in the form a template is stored in (ibSpreadsheetDescriptionMemory::
-// WriteNode): `cells` (`row`, `col` from 0, `value` as shown, its font, colours, alignment, borders, `rowSpan`/`colSpan`
-// on the cell that spans — a cell spanned says 0 or less), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`),
-// `freeze`. A cell or a field absent is the default. Drawn as a table: the rows and columns frozen stay in view as it
+// WriteNode): `styles` (a look each — font, colours, alignment, borders, fit — written once for all its cells),
+// `cells` (`row`, `col` from 0, `value` as shown, `style` — its look's place among `styles`, `rowSpan`/`colSpan` on the
+// cell that spans — a cell spanned says 0 or less), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`), `freeze`.
+// A cell or a field absent is the default. Drawn as a table: the rows and columns frozen stay in view as it
 // scrolls, a group of rows or of columns folds away, and a cell's text runs on over the empty cells beside it or breaks
 // onto further lines, as the desktop's grid places it (placeText). Round it the labels — the rows' numbers down the
 // left, the columns' along the top — a document's sheet's; a form's has nothing at its sides (`labels`) — and past what
@@ -42,13 +43,39 @@ const orientVertical = 0x0008;
 const penStyles = { 100: 'solid', 101: 'dotted', 102: 'dashed', 103: 'dashed', 104: 'dashed', 106: 'none' };
 
 /**
+ * A sheet read a part at a time put together: a part of its rows (ibFetchSpreadsheet — Anchor, Count) joined to the rows
+ * before it. A part writes each look once for its own cells, so a cell takes its look in; the rows' bands go on, the
+ * sheet's end once; the columns' and the freeze are the sheet's, the same in every part.
+ * @param {SheetNode} sheet
+ * @param {SheetNode} part
+ * @returns {SheetNode}
+ */
+export function joinSheet(sheet, part) {
+	const cellsOf = (/** @type {SheetNode} */ node) => (node.cells ?? []).map((/** @type {SheetNode} */ cell) => {
+		const { style, ...own } = cell;
+		return style === undefined ? own : { ...node.styles?.[style], ...own };
+	});
+	const rows = /** @type {SheetNode} */ ({});
+	for (const band of ['sizes', 'groups', 'areas'])
+		if (sheet.rows?.[band] !== undefined || part.rows?.[band] !== undefined)
+			rows[band] = [...(sheet.rows?.[band] ?? []), ...(part.rows?.[band] ?? [])];
+	if (sheet.rows?.breaks !== undefined || part.rows?.breaks !== undefined)
+		rows.breaks = [...new Set([...(sheet.rows?.breaks ?? []), ...(part.rows?.breaks ?? [])])].sort((a, b) => a - b);
+	const joined = { ...sheet, ...part, cells: [...cellsOf(sheet), ...cellsOf(part)], rows };
+	delete joined.styles;
+	return joined;
+}
+
+/**
  * @param {SheetNode} sheet
  * @param {{gridLines: boolean, labels: boolean, onCell: (row: number, col: number) => void}} options `labels` — round it;
  * none: laid out with no width and not shown (form.css, `bare`), so what reads them finds them still
  * @returns {HTMLTableElement}
  */
 export function drawSheet(sheet, options) {
-	const cells = sheet.cells ?? [];
+	// Each cell as it looks: its style's fields, then its own.
+	const styles = sheet.styles ?? [];
+	const cells = (sheet.cells ?? []).map((cell) => cell.style === undefined ? cell : { ...styles[cell.style], ...cell });
 	const rowSizes = sizesOf(sheet.rows);
 	const colSizes = sizesOf(sheet.cols);
 	const rowCount = Math.max(0, ...cells.map((cell) => cell.row + 1), ...[...rowSizes.keys()].map((at) => at + 1));

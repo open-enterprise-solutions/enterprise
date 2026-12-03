@@ -71,7 +71,8 @@ struct LoginNameFix : ::testing::Test {
 
 } // namespace
 
-// The thin client's login window lists the names as the desktop's does; it asks before any login, so no Client.
+// The thin client's login window lists the names as the desktop's does, in the base's language; it asks before any
+// login, so no Client.
 TEST_F(LoginNameFix, UsersAnswersTheNamesBeforeAnyLogin)
 {
 	Keep(wxT("right-secret"));
@@ -82,6 +83,7 @@ TEST_F(LoginNameFix, UsersAnswersTheNamesBeforeAnyLogin)
 	EXPECT_FALSE(answer.Contains(wxT("\"error\""))) << answer;
 	EXPECT_TRUE(answer.Contains(wxT("\"Users\""))) << answer;
 	EXPECT_TRUE(answer.Contains(wxT("\"keeper\""))) << answer;
+	EXPECT_TRUE(answer.Contains(wxT("\"Locale\""))) << answer;
 }
 
 TEST_F(LoginNameFix, AnUnknownNameCostsTheSameAsAWrongPassword)

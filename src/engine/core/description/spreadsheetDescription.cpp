@@ -2,6 +2,8 @@
 #include "core/memory/memoryStream.h"
 #include "core/serialize/dataBuilder.h"   // ibDataValue — node form (Binary blob)
 
+#include <limits>   // a sheet written whole is its part from the first row on, as many as there are
+
 #define cell_sign		0x0243565431
 
 #define grid_block		0x10000
@@ -320,6 +322,7 @@ bool ibSpreadsheetDescriptionMemory::SaveData(ibWriterMemory& writer, const ibSp
 namespace {
 
 const ibChar* const kSheetCells   = ibT("cells");
+const ibChar* const kSheetStyles  = ibT("styles");
 const ibChar* const kSheetRows    = ibT("rows");
 const ibChar* const kSheetCols    = ibT("cols");
 const ibChar* const kSheetFreeze  = ibT("freeze");
@@ -350,21 +353,36 @@ void ReadBorder(const ibDataValue& value, ibSpreadsheetBorderDescription& border
 	border.m_colour.FromString(node->GetValue<ibString>(ibT("colour")));
 }
 
-// What a cell is, written into the node it is handed — the cell's own node, or a sheet's entry made once with the place
-// added after it (WritePlacedCell). The entry was the cell's node copied out and copied back again, every cell of a sheet
-// written (2026-11-16, load-million-rows.md § 12).
+// What a cell HOLDS and how far it reaches, written into the node it is handed — the cell's own node, or a sheet's entry
+// made once with the place added after it (WritePlacedCell). The entry was the cell's node copied out and copied back
+// again, every cell of a sheet written (2026-11-16, load-million-rows.md § 12). What it LOOKS like is WriteStyle's.
 void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 {
 	// ONLY WHAT DIFFERS FROM THE DEFAULT. A cell is mostly ordinary, and writing
 	// every field of every one would bury the two that were actually set.
 	//
-	// WHAT IS IN IT, first: the text a person sees and the parameter a report
-	// substitutes. Everything below is appearance.
+	// The text a person sees and the parameter a report substitutes.
 	if (!cell.m_value.IsEmpty())
 		node.SetValue(ibT("value"), cell.m_value);
 	if (!cell.m_detailsParameter.IsEmpty())
 		node.SetValue(ibT("parameter"), cell.m_detailsParameter);
 
+	if (cell.m_row_size != 1)
+		node.AddField(ibT("rowSpan"), ibDataValue::Int((std::int64_t)cell.m_row_size));
+	if (cell.m_col_size != 1)
+		node.AddField(ibT("colSpan"), ibDataValue::Int((std::int64_t)cell.m_col_size));
+
+	if (cell.m_isReadOnly)
+		node.AddField(ibT("readOnly"), ibDataValue::Bool(true));
+	if (cell.m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)
+		node.AddField(ibT("fill"), ibDataValue::Int((std::int64_t)cell.m_fillSetType));
+}
+
+// What a cell LOOKS like, written into the node it is handed — the cell's own node, or one of its sheet's `styles`, which
+// a cell of the sheet names by its place among them (ibSpreadsheetDescriptionMemory::WriteNode). Read back, a style is a
+// cell's node that holds a look and nothing else, so the cell's own reading reads it.
+void WriteStyle(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
+{
 	if (cell.m_alignHorz != ibAlignmentHorz_Left)
 		node.AddField(ibT("alignHorz"), ibDataValue::Int((std::int64_t)cell.m_alignHorz));
 	if (cell.m_alignVert != ibAlignmentVert_Top)
@@ -389,24 +407,18 @@ void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 	WriteBorder(node, ibT("top"),    cell.m_borderAt[2]);
 	WriteBorder(node, ibT("bottom"), cell.m_borderAt[3]);
 
-	if (cell.m_row_size != 1)
-		node.AddField(ibT("rowSpan"), ibDataValue::Int((std::int64_t)cell.m_row_size));
-	if (cell.m_col_size != 1)
-		node.AddField(ibT("colSpan"), ibDataValue::Int((std::int64_t)cell.m_col_size));
-
 	if (cell.m_fitMode != ibSpreadsheetCellDescription::Mode_Auto)
 		node.AddField(ibT("fit"), ibDataValue::Int((std::int64_t)cell.m_fitMode));
-	if (cell.m_isReadOnly)
-		node.AddField(ibT("readOnly"), ibDataValue::Bool(true));
-	if (cell.m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)
-		node.AddField(ibT("fill"), ibDataValue::Int((std::int64_t)cell.m_fillSetType));
 }
 
-// A sheet's entry: the cell says what it is; the sheet only says WHERE.
-ibDataValue WritePlacedCell(const ibSpreadsheetCellDescription& cell)
+// A sheet's entry: the cell says what it holds and which of the sheet's styles it looks like — none: the default look;
+// the sheet only says WHERE.
+ibDataValue WritePlacedCell(const ibSpreadsheetCellDescription& cell, int style)
 {
 	std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
 	WriteCell(*node, cell);
+	if (style >= 0)
+		node->AddField(ibT("style"), ibDataValue::Int((std::int64_t)style));
 	node->AddField(ibT("row"), ibDataValue::Int((std::int64_t)cell.m_row));
 	node->AddField(ibT("col"), ibDataValue::Int((std::int64_t)cell.m_col));
 	return ibDataValue::Child(node);
@@ -519,6 +531,7 @@ bool ibSpreadsheetCellDescriptionMemory::WriteNode(ibDataValue& value, const ibS
 {
 	std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
 	WriteCell(*node, cell);
+	WriteStyle(*node, cell);
 	value = ibDataValue::Child(node);
 	return true;
 }
@@ -534,14 +547,28 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 	if (!sheet)
 		return true;   // an empty sheet — an ordinary state
 
+	// The looks first, each read once as the cell it describes would read it: a cell names one by its place.
+	std::vector<ibSpreadsheetCellDescription> styles;
+	if (auto written = sheet->FindField(kSheetStyles)) {
+		for (const ibDataValue& entry : written->AsArray()) {
+			styles.emplace_back(0, 0);
+			ibSpreadsheetCellDescriptionMemory::ReadNode(entry, styles.back());
+		}
+	}
+
 	if (auto cells = sheet->FindField(kSheetCells)) {
 		for (const ibDataValue& entry : cells->AsArray()) {
 			int row = 0, col = 0;
 			if (!ReadPlace(entry, row, col))
 				continue;
 
-			// The cell fills itself in; the sheet places it.
+			// The cell looks as its style does and fills itself in; the sheet places it.
 			ibSpreadsheetCellDescription read(row, col);
+			if (const auto style = entry.AsChild()->FindField(ibT("style"))) {
+				const std::int64_t at = style->AsInt();
+				if (at >= 0 && at < (std::int64_t)styles.size())
+					read = styles[(std::size_t)at];
+			}
 			ibSpreadsheetCellDescriptionMemory::ReadNode(entry, read);
 			spreadsheetDesc.GetOrCreateCell(row, col, &read);
 		}
@@ -637,18 +664,113 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 	return true;
 }
 
+bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpreadsheetDescription& spreadsheetDesc,
+	int first, int count)
+{
+	// ⭐ THE PART TAKES THE PLACE OF WHAT STOOD WHERE IT WAS CUT FROM — the rows' cells and what starts in them, and the
+	// columns' bands — so a cell cleared, a height given back, a break or an area taken away in the part goes from the
+	// sheet too; the rows outside it stay as they are. Into rows not read yet it is simply read.
+	const auto inRows = [first, count](int row) { return row >= first && row - first < count; };
+
+	for (int idx = 0; idx < spreadsheetDesc.GetCellCount(); ++idx) {
+		const ibSpreadsheetCellDescription* cell = spreadsheetDesc.GetCellByIdx(idx);
+		if (cell != nullptr && inRows(cell->m_row)) {
+			const ibSpreadsheetCellDescription blank(cell->m_row, cell->m_col);
+			spreadsheetDesc.GetOrCreateCell(cell->m_row, cell->m_col, &blank);
+		}
+	}
+
+	std::vector<int> sizes, breaks;
+	std::vector<ibString> areas;
+	std::vector<std::pair<unsigned int, unsigned int>> groups;
+	for (int idx = 0; idx < spreadsheetDesc.GetSizeNumberRows(); ++idx)
+		if (const ibSpreadsheetRowSizeDescription* size = spreadsheetDesc.GetRowSizeByIdx(idx); size != nullptr && inRows((int)size->m_row))
+			sizes.push_back((int)size->m_row);
+	// (not the sheet's end: the part carries it, and the reading moves the one standing — SetRowBrake)
+	const int end = spreadsheetDesc.GetMaxRowBrake();
+	for (int idx = 0; idx < spreadsheetDesc.GetBrakeNumberRows(); ++idx)
+		if (const int at = spreadsheetDesc.GetRowBrakeByIdx(idx); inRows(at) && at != end)
+			breaks.push_back(at);
+	for (int idx = 0; idx < spreadsheetDesc.GetAreaNumberRows(); ++idx)
+		if (const ibSpreadsheetAreaDescription* area = spreadsheetDesc.GetRowAreaByIdx(idx); area != nullptr && inRows((int)area->m_start))
+			areas.push_back(area->m_label);
+	for (int idx = 0; idx < spreadsheetDesc.GetGroupNumberRows(); ++idx)
+		if (const ibSpreadsheetGroupDescription* group = spreadsheetDesc.GetRowGroupByIdx(idx); group != nullptr && inRows((int)group->m_start))
+			groups.emplace_back(group->m_start, group->m_end);
+	for (const int row : sizes)
+		spreadsheetDesc.ResetRowSize(row);
+	for (const int row : breaks)
+		spreadsheetDesc.DeleteRowBrake(row);
+	for (const ibString& name : areas)
+		spreadsheetDesc.DeleteRowArea(name);
+	for (const auto& [from, to] : groups)
+		spreadsheetDesc.DeleteRowGroup(from, to);
+
+	// …the columns' bands whole, as every part carries them.
+	sizes.clear(), breaks.clear(), areas.clear();
+	for (int idx = 0; idx < spreadsheetDesc.GetSizeNumberCols(); ++idx)
+		if (const ibSpreadsheetColSizeDescription* size = spreadsheetDesc.GetColSizeByIdx(idx); size != nullptr)
+			sizes.push_back((int)size->m_col);
+	for (int idx = 0; idx < spreadsheetDesc.GetBrakeNumberCols(); ++idx)
+		breaks.push_back(spreadsheetDesc.GetColBrakeByIdx(idx));
+	for (int idx = 0; idx < spreadsheetDesc.GetAreaNumberCols(); ++idx)
+		if (const ibSpreadsheetAreaDescription* area = spreadsheetDesc.GetColAreaByIdx(idx); area != nullptr)
+			areas.push_back(area->m_label);
+	for (const int col : sizes)
+		spreadsheetDesc.ResetColSize(col);
+	for (const int col : breaks)
+		spreadsheetDesc.DeleteColBrake(col);
+	for (const ibString& name : areas)
+		spreadsheetDesc.DeleteColArea(name);
+	spreadsheetDesc.ClearColGroups();
+
+	return ReadNode(value, spreadsheetDesc);
+}
+
 bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc)
 {
+	return WriteNode(value, spreadsheetDesc, 0, std::numeric_limits<int>::max());
+}
+
+bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc,
+	int first, int count)
+{
+	// The rows of the part — the cells in them, and of the rows' bands what starts in them. The columns' bands and the
+	// freeze are the sheet's across every row, and go whole.
+	const auto inRows = [first, count](int row) { return row >= first && row - first < count; };
+	const int end = spreadsheetDesc.GetMaxRowBrake();
+
 	std::shared_ptr<ibDataNode> sheet = std::make_shared<ibDataNode>();
 
+	// ⭐ A LOOK IS WRITTEN ONCE, and a cell names it. A report's cells look alike by the thousand — the start page's sales
+	// sheet, 9 755 cells, wrote the same four borders, fill and alignment 9 737 times: 7.9 MB on the wire, the window
+	// waiting on it (2026-12-03). A cell of the default look names none.
+	const ibSpreadsheetCellDescription plain(0, 0);
+	std::vector<ibDataValue> styles;
+	std::vector<const ibSpreadsheetCellDescription*> styled;   // a cell of each style written, in its place
 	std::vector<ibDataValue> cells;
 	cells.reserve(spreadsheetDesc.GetCellCount());
 	for (int idx = 0; idx < spreadsheetDesc.GetCellCount(); ++idx) {
 		const ibSpreadsheetCellDescription* cell = spreadsheetDesc.GetCellByIdx(idx);
-		if (cell != nullptr)
-			cells.push_back(WritePlacedCell(*cell));
+		if (cell == nullptr || !inRows(cell->m_row))
+			continue;
+
+		int style = -1;
+		if (!cell->SameStyle(plain)) {
+			const auto found = std::find_if(styled.begin(), styled.end(),
+				[cell](const ibSpreadsheetCellDescription* one) { return one->SameStyle(*cell); });
+			style = (int)(found - styled.begin());
+			if (found == styled.end()) {
+				std::shared_ptr<ibDataNode> look = std::make_shared<ibDataNode>();
+				WriteStyle(*look, *cell);
+				styles.push_back(ibDataValue::Child(look));
+				styled.push_back(cell);
+			}
+		}
+		cells.push_back(WritePlacedCell(*cell, style));
 	}
 
+	sheet->AddField(kSheetStyles, ibDataValue::Array(styles));
 	sheet->AddField(kSheetCells, ibDataValue::Array(cells));
 
 	auto writeBand = [&](const ibChar* which, bool rows) {
@@ -663,7 +785,7 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 
 			const ibSpreadsheetAreaDescription* area = rows
 				? spreadsheetDesc.GetRowAreaByIdx(idx) : spreadsheetDesc.GetColAreaByIdx(idx);
-			if (area == nullptr)
+			if (area == nullptr || (rows && !inRows((int)area->m_start)))
 				continue;
 
 			std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
@@ -680,9 +802,9 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 			? spreadsheetDesc.GetBrakeNumberRows() : spreadsheetDesc.GetBrakeNumberCols();
 
 		for (int idx = 0; idx < breakCount; ++idx) {
-			breaks.push_back(ibDataValue::Int((std::int64_t)(rows
-				? spreadsheetDesc.GetRowBrakeByIdx(idx)
-				: spreadsheetDesc.GetColBrakeByIdx(idx))));
+			const int at = rows ? spreadsheetDesc.GetRowBrakeByIdx(idx) : spreadsheetDesc.GetColBrakeByIdx(idx);
+			if (!rows || inRows(at) || at == end)
+				breaks.push_back(ibDataValue::Int((std::int64_t)at));
 		}
 		band.AddField(ibT("breaks"), ibDataValue::Array(breaks));
 
@@ -696,7 +818,7 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 
 			if (rows) {
 				const ibSpreadsheetRowSizeDescription* size = spreadsheetDesc.GetRowSizeByIdx(idx);
-				if (size == nullptr)
+				if (size == nullptr || !inRows((int)size->m_row))
 					continue;
 				node->AddField(ibT("at"), ibDataValue::Int((std::int64_t)size->m_row));
 				node->AddField(ibT("size"), ibDataValue::Int((std::int64_t)size->m_height));
@@ -723,7 +845,7 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 
 			const ibSpreadsheetGroupDescription* group = rows
 				? spreadsheetDesc.GetRowGroupByIdx(idx) : spreadsheetDesc.GetColGroupByIdx(idx);
-			if (group == nullptr)
+			if (group == nullptr || (rows && !inRows((int)group->m_start)))
 				continue;
 
 			std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();

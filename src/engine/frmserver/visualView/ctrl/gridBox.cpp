@@ -9,6 +9,9 @@
 
 #include "protocol/protocol.h"   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
 
+#include <algorithm>   // std::max — a row asked before the first is the first
+#include <limits>      // a fetch that asks for no part takes the rows from the first on, as many as there are
+
 //***********************************************************************************
 //*                           IMPLEMENT_DYNAMIC_CLASS                               *
 //***********************************************************************************
@@ -117,20 +120,9 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Outdated;
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ComposeState, static_cast<std::int32_t>(composeState));
 
-	// A COMPOSED SHEET RIDES THE FRAME THAT NAMES ITS VERSION — once. The client that reads Sheet here skips Fetch;
-	// one that does not still asks. While composing, or after the Version was already sent with its Sheet, State stays
-	// light: only Version and ComposeState, as before.
-	if (composeState == ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed && m_gridDocument != nullptr
-		&& m_sheetSentVersion != m_documentVersion) {
-		ibDataNode fetched;
-		if (ibFetchSpreadsheet(m_gridDocument->GetSpreadsheet(), fetched)) {
-			if (auto sheet = fetched.FindField(ibProtocol::ibForm::ibSpreadsheet::Sheet))
-				state.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, *sheet);
-			if (fetched.Has(ibProtocol::ibForm::ibSpreadsheet::ReadOnly))
-				state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, fetched.GetValue<bool>(ibProtocol::ibForm::ibSpreadsheet::ReadOnly));
-			m_sheetSentVersion = m_documentVersion;
-		}
-	}
+	// ⚠ THE SHEET ITSELF IS NOT IN THE FRAME — the client fetches it by its Version, off the thread its window draws on,
+	// as a list its page. Carried here (2026-10-15, a round trip spared), a report's sheet rode the frame the window waits
+	// for: 8 MB, a second written and a second more drawn, the start page white the while (2026-12-03).
 }
 
 void ibValueGridBox::OnCreated(ibVisualHost* host, bool firstCreated)
@@ -210,26 +202,29 @@ void ibValueGridBox::ApplyDefaultSettings()
 //*                                   Fetch                                        *
 //**********************************************************************************
 
-bool ibValueGridBox::Fetch(const ibDataNode& /*request*/, ibDataNode& response)
+bool ibValueGridBox::Fetch(const ibDataNode& request, ibDataNode& response)
 {
 	// Of which sheet: the client takes it as the one of that version.
 	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
-	return ibFetchSpreadsheet(m_gridDocument->GetSpreadsheet(), response);
+	return ibFetchSpreadsheet(m_gridDocument->GetSpreadsheet(), request, response);
 }
 
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& response)
 {
-	// THE WHOLE SHEET, IN THE FORM A TEMPLATE IS STORED IN (ibSpreadsheetDescriptionMemory::WriteNode): a client reads
-	// it back the same way into a sheet of its own, and its editor shows that sheet as the desktop's shows its own.
-	ibDataValue sheet;
-	if (!ibSpreadsheetDescriptionMemory::WriteNode(sheet, document.GetSpreadsheetDesc()))
+	return ibFetchSpreadsheet(document, ibDataNode(), response);
+}
+
+bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& request, ibDataNode& response)
+{
+	// The rows asked, as they are stored…
+	const ibSpreadsheetDescription& desc = document.GetSpreadsheetDesc();
+	if (!ibFetchSpreadsheet(desc, request, response))
 		return false;
 
 	// …each cell's text AS SHOWN — a caption in the document's language, a parameter by its value, a template filled in:
 	// the document's to say, and the client's sheet holds no parameters.
 	// A value is its bytes, read: the cells are written anew, each as it is or with its text as shown.
-	const ibSpreadsheetDescription& desc = document.GetSpreadsheetDesc();
-	ibDataNode written = *sheet.AsChild();
+	ibDataNode written = *response.GetProperty(ibProtocol::ibForm::ibSpreadsheet::Sheet).AsChild();
 	if (const auto cells = written.FindField(ibT("cells"))) {
 		std::vector<ibDataValue> shown;
 		for (const ibDataValue& entry : cells->AsArray()) {
@@ -252,6 +247,34 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& respons
 	if (!document.IsEditable())
 		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, true);
 	return true;
+}
+
+bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const ibDataNode& request, ibDataNode& response)
+{
+	// THE SHEET IN THE FORM A TEMPLATE IS STORED IN (ibSpreadsheetDescriptionMemory::WriteNode): a client reads it back
+	// the same way into a sheet of its own, and its editor shows that sheet as the desktop's shows its own. Whole, or the
+	// part of its rows asked — a report's sheet is megabytes, and a client reads the rows it shows (2026-12-03).
+	const int first = std::max(request.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Anchor), 0);
+	const int count = request.FindField(ibProtocol::ibForm::ibSpreadsheet::Count)
+		? request.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Count) : std::numeric_limits<int>::max();
+	ibDataValue sheet;
+	if (!ibSpreadsheetDescriptionMemory::WriteNode(sheet, spreadsheetDesc, first, count))
+		return false;
+
+	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, sheet);
+	// …and how long it is, the rows a part does not bring included.
+	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Rows, static_cast<std::int32_t>(spreadsheetDesc.GetNumberRows()));
+	return true;
+}
+
+bool ibChangeSpreadsheet(const ibDataNode& args, ibSpreadsheetDescription& spreadsheetDesc)
+{
+	const ibDataValue& sheet = args.GetProperty(ibProtocol::ibForm::ibSpreadsheet::Sheet);
+	if (args.FindField(ibProtocol::ibForm::ibSpreadsheet::Count))
+		return ibSpreadsheetDescriptionMemory::ReadNode(sheet, spreadsheetDesc,
+			args.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Anchor), args.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Count));
+	spreadsheetDesc = ibSpreadsheetDescription();
+	return ibSpreadsheetDescriptionMemory::ReadNode(sheet, spreadsheetDesc);
 }
 
 //**********************************************************************************

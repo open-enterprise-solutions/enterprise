@@ -30,15 +30,16 @@ PLACED = """async (sheet) => {
 }"""
 
 
-def sheet(cell, after=None, rows=None, last=None, text=LONG):
-    """The long text in the first cell of the first row; `after`, a text in the cell after it; `last`, in the sheet's last
-    column."""
-    cells = [{'row': 0, 'col': 0, 'value': text, **cell}]
+def sheet(look, after=None, rows=None, last=None, text=LONG):
+    """The long text in the first cell of the first row, looking as `look` says — the sheet's one style, as the server
+    writes a look (ibSpreadsheetDescriptionMemory::WriteNode); `after`, a text in the cell after it; `last`, in the
+    sheet's last column."""
+    cells = [{'row': 0, 'col': 0, 'value': text, **({'style': 0} if look else {})}]
     if after is not None:
         cells.append({'row': 0, 'col': 1, 'value': after})
     if last is not None:
         cells.append({'row': 0, 'col': 2, 'value': last})
-    return {'cells': cells, 'cols': COLS, **({'rows': rows} if rows else {})}
+    return {'styles': [look] if look else [], 'cells': cells, 'cols': COLS, **({'rows': rows} if rows else {})}
 
 
 class ASheetCell(PageTest):
@@ -100,9 +101,34 @@ class ASheetCell(PageTest):
         self.assertEqual(placed['text'], LONG)
 
     def test_mask_shows_a_text_that_fits_as_it_is(self):
-        placed = self.placed({'cells': [{'row': 0, 'col': 0, 'value': '12.50', 'fit': MASK}], 'cols': COLS})
+        placed = self.placed(sheet({'fit': MASK}, text='12.50'))
         self.assertFalse(placed['masked'])
         self.assertEqual(placed['text'], '12.50')
+
+
+JOINED = """async ([sheet, part]) => {
+	const { joinSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	return joinSheet(sheet, part);
+}"""
+
+
+class ASheetReadAPartAtATime(PageTest):
+    def test_parts_joined_each_cell_with_its_own_look_and_the_sheets_end_once(self):
+        """Each part writes the looks of its own cells (ibFetchSpreadsheet): the first style of one part is not the
+        first of the other. The rows' bands go on, the sheet's end (its largest break) once; the columns' and the
+        freeze are the sheet's."""
+        first = {'styles': [{'fit': CLIP}], 'cells': [{'row': 0, 'col': 0, 'value': 'a', 'style': 0}],
+                 'rows': {'breaks': [3], 'sizes': [{'at': 0, 'size': 20}]}, 'cols': COLS, 'freeze': {'row': 1}}
+        rest = {'styles': [{'fit': WRAP}], 'cells': [{'row': 2, 'col': 0, 'value': 'b', 'style': 0}],
+                'rows': {'breaks': [3, 2]}, 'cols': COLS, 'freeze': {'row': 1}}
+        page = self.start({'tabs': [tab()]})
+        joined = page.evaluate(JOINED, [first, rest])
+        self.assertEqual(joined['cells'], [{'row': 0, 'col': 0, 'value': 'a', 'fit': CLIP},
+                                           {'row': 2, 'col': 0, 'value': 'b', 'fit': WRAP}])
+        self.assertNotIn('styles', joined)
+        self.assertEqual(joined['rows'], {'breaks': [2, 3], 'sizes': [{'at': 0, 'size': 20}]})
+        self.assertEqual(joined['cols'], COLS)
+        self.assertEqual(joined['freeze'], {'row': 1})
 
 
 if __name__ == '__main__':

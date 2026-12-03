@@ -108,17 +108,16 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	// ⭐ WHAT THE BOX SHOWS NOW — the window's state, and the SHEET'S Version — a number that moves whenever the sheet
 	// on show is replaced, so a client knows the sheet it holds is stale — and what the sheet is to its report
 	// (ComposeState): being composed, which the window draws as its progress, or outdated by a setting changed since,
-	// which it draws as the word to compose again. When the sheet is composed, State may also carry Sheet (and ReadOnly)
-	// once for that Version — the same payload Fetch would give — so the frame that announces the new Version need not
-	// be followed by a fetch. A client that finds no Sheet still asks Fetch, as before.
+	// which it draws as the word to compose again. The sheet itself is never in State: a client fetches it by its
+	// Version (Fetch), off the thread its window draws on.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
 	// The events this box has: Cell {Row, Col} — a cell clicked, the question "what is this figure made of"
-	// (OnCellLeftClick), Row and Col counted from 1; Change {Sheet} — the sheet edited on the client, whole, in the form
-	// Fetch gives it. Anything else is the composite's.
+	// (OnCellLeftClick), Row and Col counted from 1; Change {Sheet} — the sheet edited on the client, in the form Fetch
+	// gives it: whole, or a part of its rows with its Anchor and Count. Anything else is the composite's.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 
-	// ⭐ THE SHEET A CLIENT SHOWS, whole (ibFetchSpreadsheet), and the Version it was read at.
+	// ⭐ THE SHEET A CLIENT SHOWS, whole or the part of its rows asked (ibFetchSpreadsheet), and the Version it was read at.
 	virtual bool Fetch(const ibDataNode& request, ibDataNode& response) override;
 
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal);        //setting attribute
@@ -211,8 +210,6 @@ private:
 	// …and its VERSION — moved each time the sheet on show is replaced (the model installed, a compose
 	// delivered). The model keeps no such number, so the box counts what it shows.
 	std::int32_t m_documentVersion = 0;
-	// The Version whose Sheet was last written into State — so a composed sheet rides one frame, not every later one.
-	std::int32_t m_sheetSentVersion = -1;
 
 	// Composes handed to the background and not yet delivered — the client's progress indicator. A count
 	// rather than a flag: a second Compose cancels the first, and the first is still delivered after it.
@@ -273,5 +270,13 @@ private:
 // the whole of it under Sheet, in the form a template is stored in (ibSpreadsheetDescriptionMemory::WriteNode), each
 // cell's text as the sheet shows it — parameters and templates filled in; ReadOnly when the document takes no edits.
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& response);
+// …or the part of its rows a fetch asks for (Anchor, Count — none: the whole), with the Rows the sheet has.
+bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& request, ibDataNode& response);
+// …or a sheet as it is stored, nothing filled in — a template's (ibSpreadsheetTemplateView).
+bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const ibDataNode& request, ibDataNode& response);
+
+// …and the sheet a client hands back (Change {Sheet}) read into the one it was fetched from: whole, it takes its place;
+// a part (Anchor, Count), the place of those rows.
+bool ibChangeSpreadsheet(const ibDataNode& args, ibSpreadsheetDescription& spreadsheetDesc);
 
 #endif

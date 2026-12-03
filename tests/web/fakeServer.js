@@ -215,12 +215,13 @@
 			if (method !== 'users' && method !== 'login' && params.Client !== 'test')
 				throw { code: 401, message: 'no such client' };
 			switch (method) {
+			// The language the client's own words are said in (the base's), when the scenario names one — the login window's
+			// too.
 			case 'users':
-				return { Users: this.users };
+				return { Users: this.users, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}) };
 			case 'login':
 				if (this.users.length > 0 && (!params.User || params.Password !== this.password))
 					throw { code: 401, message: 'The name or the password is wrong.' };
-				// The language the client's own words are said in (the base's), when the scenario names one.
 				return { Client: 'test', Protocol: params.Protocol, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
 					...this.answerFrame() };
 			case 'frame':

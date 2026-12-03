@@ -119,6 +119,31 @@ void FillSheet(ibSpreadsheetDescription& sheet)
 	sheet.AddColGroup(0, 1, 1, false);
 }
 
+// A report's sheet as a client reads it a part at a time: six lines, r0 to r5, and in their rows a height, a page
+// break, an area and a group each side of the cut at row 3 — the sheet's end (its largest break) on the last line.
+// The columns' bands and the freeze are the sheet's, whichever rows are read.
+void FillLines(ibSpreadsheetDescription& sheet)
+{
+	const wxChar* const lines[] = { wxT("r0"), wxT("r1"), wxT("r2"), wxT("r3"), wxT("r4"), wxT("r5") };
+	for (int row = 0; row < 6; ++row)
+		sheet.SetCellValue(row, 0, lines[row]);
+
+	sheet.SetRowSize(1, 20);
+	sheet.SetRowSize(4, 40);
+	sheet.AddRowBrake(2);   // the end stood on row 5 first
+	sheet.AddRowBrake(4);
+	sheet.AddRowArea(wxT("Head"), 0, 0);
+	sheet.AddRowArea(wxT("Lines"), 3, 4);
+	sheet.AddRowGroup(1, 2, 1, false);
+	sheet.AddRowGroup(3, 4, 1, true);
+
+	sheet.SetColSize(1, 90);
+	sheet.AddColArea(wxT("Left"), 0, 1);
+	sheet.AddColGroup(0, 1, 1, false);
+	sheet.SetRowFreeze(1);
+	sheet.SetColFreeze(1);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -356,6 +381,20 @@ TEST(SpreadsheetDescription, SetCellSize_SpanningIntoUnmadeCells_KeepsTheOwnersS
 	EXPECT_EQ(coveredCols, -2) << "a covered cell says where its owner is, as a negative offset";
 }
 
+// A sheet read a part at a time is as long as the whole one before its last rows are read — and never shorter than its
+// cells: the client's sheet is told the Rows the server's has.
+TEST(SpreadsheetDescription, SetNumberRows_LongerThanItsCells_NeverShorter)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(2, 0, wxT("x"));
+	ASSERT_EQ(3, sheet.GetNumberRows());
+
+	sheet.SetNumberRows(10);
+	EXPECT_EQ(10, sheet.GetNumberRows());
+	sheet.SetNumberRows(1);
+	EXPECT_EQ(10, sheet.GetNumberRows());
+}
+
 // ---------------------------------------------------------------------------
 //  The SHEET — positions, bands, freeze; the cells answer for themselves
 // ---------------------------------------------------------------------------
@@ -461,6 +500,164 @@ TEST(SpreadsheetDescriptionMemory, WriteNodeReadNode_WholeSheet_RoundTrips)
 	// OUTLINE GROUPS are outside it, which is exactly why both are asserted by
 	// hand (sizes above, groups in the test below) rather than left to this line.
 	EXPECT_TRUE(target == source);
+}
+
+// ⭐ A LOOK IS WRITTEN ONCE (2026-12-03). A report's cells look alike by the thousand, and each wrote the same borders,
+// fill and alignment again — the start page's sales sheet, 7.9 MB on the wire. The sheet keeps a look in `styles` once
+// and a cell names it by its place; a cell of the default look names none. Read back, every cell looks as it did.
+TEST(SpreadsheetDescriptionMemory, WriteNode_CellsThatLookAlike_ShareOneStyle)
+{
+	ibSpreadsheetBorderDescription border;
+	border.m_style = ibPenStyle_Solid;
+	border.m_colour = ibColour(1, 2, 3);
+
+	// Two looks, three cells each: framed and filled, and the same aligned right. Under them a plain cell.
+	ibSpreadsheetDescription source;
+	for (int row = 0; row < 3; ++row) {
+		for (int col = 0; col < 2; ++col) {
+			source.SetCellValue(row, col, wxT("x"));
+			source.SetCellBorderLeft(row, col, border);
+			source.SetCellBackgroundColour(row, col, ibColour(10, 20, 30));
+		}
+		source.SetCellAlignment(row, 1, wxALIGN_RIGHT, wxALIGN_TOP);
+	}
+	source.SetCellValue(3, 0, wxT("plain"));
+
+	ibDataValue value;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(value, source));
+	const auto sheet = value.AsChild();
+	ASSERT_NE(nullptr, sheet);
+
+	const auto styles = sheet->FindField(ibT("styles"));
+	ASSERT_TRUE(styles.has_value());
+	EXPECT_EQ(2u, styles->AsArray().size()) << "one entry a look, however many cells have it";
+
+	const auto cells = sheet->FindField(ibT("cells"));
+	ASSERT_TRUE(cells.has_value());
+	std::int64_t styleOf[2] = { -1, -1 };
+	for (const ibDataValue& entry : cells->AsArray()) {
+		const auto node = entry.AsChild();
+		ASSERT_NE(nullptr, node);
+		EXPECT_FALSE(node->FindField(ibT("left")).has_value()) << "a cell names its look, it does not carry it";
+		EXPECT_FALSE(node->FindField(ibT("background")).has_value());
+
+		const auto style = node->FindField(ibT("style"));
+		const int row = node->GetValue<std::int32_t>(ibT("row"));
+		const int col = node->GetValue<std::int32_t>(ibT("col"));
+		if (row == 3) {
+			EXPECT_FALSE(style.has_value()) << "a cell of the default look names none";
+			continue;
+		}
+		ASSERT_TRUE(style.has_value());
+		if (styleOf[col] < 0)
+			styleOf[col] = style->AsInt();
+		EXPECT_EQ(styleOf[col], style->AsInt()) << "cells of one look name the same style";
+	}
+	EXPECT_NE(styleOf[0], styleOf[1]);
+
+	ibSpreadsheetDescription target;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(value, target));
+	EXPECT_TRUE(target == source);
+}
+
+// ⭐ A PART OF THE SHEET'S ROWS (2026-12-03) — a report's sheet is megabytes, and a client reads the rows it shows. A
+// part carries its rows' cells, their heights and the breaks among them, the areas and groups that start in them — and
+// the sheet's end, the columns' bands and the freeze whatever rows it is cut from: read alone into an empty sheet, as a
+// client reads its first part, it is those rows of the sheet and nothing of the others.
+TEST(SpreadsheetDescriptionMemory, WriteNode_APartOfItsRows_CarriesThoseRowsAndTheSheetsOwn)
+{
+	ibSpreadsheetDescription source;
+	FillLines(source);
+
+	ibDataValue value;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(value, source, 3, 2));
+	ibSpreadsheetDescription target;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(value, target));
+
+	EXPECT_EQ(2, target.GetCellCount());
+	EXPECT_EQ(wxT("r3"), target.GetCellValue(3, 0));
+	EXPECT_EQ(wxT("r4"), target.GetCellValue(4, 0));
+	EXPECT_EQ(nullptr, target.GetCell(2, 0));
+
+	EXPECT_FALSE(target.HasRowSize(1));
+	EXPECT_EQ(40, target.GetRowSize(4));
+	EXPECT_EQ(5, target.GetMaxRowBrake()) << "the sheet's end travels with every part";
+	EXPECT_TRUE(target.IsRowBrake(4));
+	EXPECT_FALSE(target.IsRowBrake(2));
+	ASSERT_EQ(1, target.GetAreaNumberRows());
+	EXPECT_NE(nullptr, target.GetRowAreaByName(wxT("Lines")));
+	ASSERT_EQ(1, target.GetGroupNumberRows());
+	EXPECT_EQ(3u, target.GetRowGroupByIdx(0)->m_start);
+
+	EXPECT_EQ(90, target.GetColSize(1));
+	EXPECT_EQ(1, target.GetAreaNumberCols());
+	EXPECT_EQ(1, target.GetGroupNumberCols());
+	EXPECT_EQ(1, target.GetRowFreeze());
+	EXPECT_EQ(1, target.GetColFreeze());
+}
+
+// …and READ INTO THE SHEET it was cut from, a part takes the place of what stood in its rows: a cell changed or added
+// there, a height, a break, an area and a group taken away there are so in the sheet. The rows outside it stay as they
+// were, whatever the sheet the part came from holds in them, and the columns' bands, read again, are there once.
+TEST(SpreadsheetDescriptionMemory, ReadNode_APartOfItsRows_TakesThePlaceOfThoseRowsOnly)
+{
+	ibSpreadsheetDescription target;
+	FillLines(target);
+
+	ibSpreadsheetDescription edited;
+	FillLines(edited);
+	edited.SetCellValue(4, 0, wxT("changed"));
+	edited.SetCellValue(3, 1, wxT("added"));
+	edited.ResetRowSize(4);
+	edited.DeleteRowBrake(4);
+	edited.DeleteRowArea(wxT("Lines"));
+	edited.DeleteRowGroup(3, 4);
+	edited.SetCellValue(0, 0, wxT("outside"));   // not in the part
+
+	ibDataValue part;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(part, edited, 3, 2));
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(part, target, 3, 2));
+
+	EXPECT_EQ(wxT("r3"), target.GetCellValue(3, 0));
+	EXPECT_EQ(wxT("added"), target.GetCellValue(3, 1));
+	EXPECT_EQ(wxT("changed"), target.GetCellValue(4, 0));
+	EXPECT_FALSE(target.HasRowSize(4));
+	EXPECT_FALSE(target.IsRowBrake(4));
+	EXPECT_EQ(nullptr, target.GetRowAreaByName(wxT("Lines")));
+	EXPECT_EQ(1, target.GetGroupNumberRows());
+
+	EXPECT_EQ(wxT("r0"), target.GetCellValue(0, 0)) << "a row outside the part is the sheet's as it stood";
+	EXPECT_TRUE(target.HasRowSize(1));
+	EXPECT_TRUE(target.IsRowBrake(2));
+	EXPECT_EQ(5, target.GetMaxRowBrake());
+	EXPECT_NE(nullptr, target.GetRowAreaByName(wxT("Head")));
+
+	EXPECT_EQ(1, target.GetAreaNumberCols());
+	EXPECT_EQ(1, target.GetGroupNumberCols());
+	EXPECT_EQ(90, target.GetColSize(1));
+}
+
+// …so a sheet read a part at a time, as a client reads it — the first part alone, the sheet as long as its Rows say,
+// then each next part into its rows — is the sheet, the columns' bands once however many parts brought them.
+TEST(SpreadsheetDescriptionMemory, ReadNode_ASheetReadAPartAtATime_IsTheWholeSheet)
+{
+	ibSpreadsheetDescription source;
+	FillLines(source);
+
+	ibSpreadsheetDescription target;
+	ibDataValue part;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(part, source, 0, 2));
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(part, target));
+	target.SetNumberRows(source.GetNumberRows());
+	for (int first = 2; first < source.GetNumberRows(); first += 2) {
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(part, source, first, 2));
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(part, target, first, 2));
+	}
+
+	EXPECT_TRUE(target == source);
+	EXPECT_EQ(source.GetGroupNumberCols(), target.GetGroupNumberCols());
+	EXPECT_EQ(source.GetRowFreeze(), target.GetRowFreeze());
+	EXPECT_EQ(source.GetColFreeze(), target.GetColFreeze());
 }
 
 // ⭐ GROUPS — THE OUTLINE. Nothing stored them before 2026-08-31, here or in the

@@ -396,6 +396,48 @@ TEST_F(SessionFailover, APersonWhoseRolesDoNotGiveTheAssistantHasNoChannel)
 	g_base->host->Disconnect(&connection);
 }
 
+// A VIEW'S READS BESIDE THE CLIENT'S CALLS (protocol 9) — a connection bound by the key the client's own asks for reads as
+// that one does; a stranger's does not, and the key is not given to it. Gone, it reads no more; the client stays.
+TEST_F(SessionFailover, AViewsReadsHaveAConnectionOfTheirOwn)
+{
+	int connection = 0;
+	const Rpc login = g_base->Call(Request(1, "login", PasswordLogin()), &connection);
+	ASSERT_TRUE(login.ok) << login.message;
+	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
+
+	// A read of a control no form has — let in, it is answered that there is nothing there.
+	ibProtocolNode read;
+	read.SetValue(ibProtocol::ibLogin::Client, client).SetValue(ibProtocol::ibFetch::Control, 999999);
+	const auto code = [](const Rpc& rpc) { return static_cast<ibProtocol::ibRefusal>(rpc.code); };
+
+	int channel = 0;
+	EXPECT_EQ(code(g_base->Call(Request(2, "fetch", read), &channel)), ibProtocol::ibRefusal::NoSession);
+
+	ibProtocolNode ask;
+	ask.SetValue(ibProtocol::ibLogin::Client, client)
+		.SetValue(ibProtocol::ibFetch::Command, static_cast<int>(ibProtocol::ibFetch::ibCommand::Channel));
+	EXPECT_EQ(code(g_base->Call(Request(3, "fetch", ask), &channel)), ibProtocol::ibRefusal::NoSession);
+	const Rpc key = g_base->Call(Request(4, "fetch", ask), &connection);
+	ASSERT_TRUE(key.ok) << key.message;
+
+	ibProtocolNode bind;
+	bind.SetValue(ibProtocol::ibLogin::Client, client)
+		.SetValue(ibProtocol::ibFetch::Command, static_cast<int>(ibProtocol::ibFetch::ibCommand::Listen))
+		.SetValue(ibProtocol::ibFetch::Channel, key.result.GetString(ibProtocol::ibFetch::Channel));
+	const Rpc bound = g_base->Call(Request(5, "fetch", bind), &channel);
+	ASSERT_TRUE(bound.ok) << bound.message;
+	EXPECT_TRUE(g_base->host->LoggedIn(&channel));
+
+	EXPECT_EQ(code(g_base->Call(Request(6, "fetch", read), &channel)), ibProtocol::ibRefusal::NotFound);
+	EXPECT_EQ(code(g_base->Call(Request(7, "fetch", read), &connection)), ibProtocol::ibRefusal::NotFound);
+
+	g_base->host->Disconnect(&channel);
+	EXPECT_EQ(code(g_base->Call(Request(8, "fetch", read), &channel)), ibProtocol::ibRefusal::NoSession);
+	EXPECT_EQ(code(g_base->Call(Request(9, "fetch", read), &connection)), ibProtocol::ibRefusal::NotFound);
+
+	g_base->host->Disconnect(&connection);
+}
+
 // THE BROWSER'S ASSISTANT — no port of its own: the session registers a web address (mcp Register) and is answered there
 // (protocol `serve`, the kind MCP) to a request presenting its token, and from no other site; taken off, nothing answers.
 TEST_F(SessionFailover, TheBrowsersAssistantIsAnsweredAtItsWebAddress)

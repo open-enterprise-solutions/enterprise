@@ -21,7 +21,8 @@ Asked on every call, in this order:
 2. **The process's language** (`SetProcessLanguage`). On the server it is what `InitLocale` settled
    from the request or `backend.conf` (the shipped one names `en`), else the machine's own language,
    named as wxWidgets names it (`ibSystemLanguage`), and US English where even that cannot be set. On a thin
-   client it is the `Locale` of the login's answer: the base's locale, else the server's language.
+   client it is the `Locale` of the `users` answer (the login window) and of the login's: the base's locale, else
+   the server's language.
 3. Otherwise the text itself.
 
 ## The base's locale
@@ -80,5 +81,6 @@ table of languages and no machine default. `ForLanguage` and `SetProcessLanguage
 - `www/src/localization.js` reads `<language>/open_es.po`, the language as named and then alone, by the engine's
   rules (`readCatalogue`, `unquote`, `conversions` mirror `dictionary.cpp`).
   `_(text)` and `_(text, context)` are the engine's `_()` and `ibGETTEXT_IN_CONTEXT`.
-- The language is the browser's before the login, then the login's `Locale`. No catalog for it: English.
+- The language is the browser's until the base is reached, then the base's: the `Locale` of `users`, asked before
+  the login. No catalog for it: English.
 - What the server sends (its menus, forms, messages) comes translated already.

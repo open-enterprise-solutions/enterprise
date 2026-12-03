@@ -70,24 +70,32 @@ ibProfileData ibProtocolProfiler::GetProfile() const
 }
 
 // The moment is read before the lock is waited for: it is the call's, not the lock's.
-void ibProtocolProfiler::EnterCall(const ibSession* session, const ibString& method)
+const ibString* ibProtocolProfiler::EnterCall(const ibSession* session, const ibString& method)
 {
 	const ibClock::time_point now = ibClock::now();
 	const std::lock_guard<std::mutex> lock(s_mutex);
-	s_open[session].push_back(ibOpen{ &*s_methods.insert(method).first, now });
+	const ibString* const place = &*s_methods.insert(method).first;
+	s_open[session].push_back(ibOpen{ place, now });
+	return place;
 }
 
-// Given to every measurement that runs — from its beginning, when it began while the call was open.
-void ibProtocolProfiler::LeaveCall(const ibSession* session, std::size_t requestBytes, std::size_t answerBytes)
+// Given to every measurement that runs — from its beginning, when it began while the call was open. The open call taken
+// is the latest of its method: of two of one method the begun moments may be taken crosswise, and their sum is the same.
+void ibProtocolProfiler::LeaveCall(const ibSession* session, const ibString* method, std::size_t requestBytes,
+	std::size_t answerBytes)
 {
 	const ibClock::time_point now = ibClock::now();
 	const std::lock_guard<std::mutex> lock(s_mutex);
 	const auto found = s_open.find(session);
 	if (found == s_open.end())
 		return;
-	const ibOpen open = found->second.back();
-	found->second.pop_back();
-	if (found->second.empty())
+	std::vector<ibOpen>& opened = found->second;
+	const auto own = std::find_if(opened.rbegin(), opened.rend(), [method](const ibOpen& open) { return open.m_method == method; });
+	if (own == opened.rend())
+		return;
+	const ibOpen open = *own;
+	opened.erase(std::next(own).base());
+	if (opened.empty())
 		s_open.erase(found);
 
 	for (ibProtocolProfiler* const profile : s_profiles) {

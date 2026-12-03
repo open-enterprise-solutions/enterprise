@@ -1053,6 +1053,14 @@ void ibGridEditor::OnSize(wxSizeEvent& event)
 	const int h = wxMax(0, event.m_size.y - chrome.y);
 
 	FillVisibleArea(w, h);
+
+	// …and the plate over it kept in its middle, as ShowComposeState put it: put up while the form was built, it stood
+	// where the sheet's middle was before the form was laid out (2026-12-03).
+	if (m_composeState != nullptr && m_composeState->IsShown()) {
+		const wxSize client = GetClientSize();
+		const wxSize own    = m_composeState->GetSize();
+		m_composeState->Move((client.x - own.x) / 2, (client.y - own.y) / 3);
+	}
 	event.Skip();
 }
 

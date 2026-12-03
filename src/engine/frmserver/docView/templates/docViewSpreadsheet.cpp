@@ -21,10 +21,10 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, true);
 }
 
-bool ibSheetView::Fetch(const ibDataNode& /*request*/, ibDataNode& response)
+bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)
 {
 	const ibSheetDocument* const document = dynamic_cast<const ibSheetDocument*>(GetDocument());
-	return document != nullptr && ibFetchSpreadsheet(document->GetSpreadsheet(), response);
+	return document != nullptr && ibFetchSpreadsheet(document->GetSpreadsheet(), request, response);
 }
 
 bool ibSheetView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
@@ -52,8 +52,10 @@ bool ibSheetView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataN
 		return true;
 	}
 	case ibProtocol::ibEvent::ibKind::Change: {
-		ibSpreadsheetDescription sheet;
-		if (!ibSpreadsheetDescriptionMemory::ReadNode(args.GetProperty(ibProtocol::ibForm::ibSpreadsheet::Sheet), sheet))
+		// THE SHEET AS THE PERSON LEFT IT — whole, or a part of its rows that takes the place of those rows in the sheet
+		// as it stands: a client that reads the sheet a part at a time hands back the parts it changed.
+		ibSpreadsheetDescription sheet = document->GetSpreadsheet().GetSpreadsheetDesc();
+		if (!ibChangeSpreadsheet(args, sheet))
 			return false;
 		document->SetSpreadsheetDesc(std::move(sheet));
 		return true;

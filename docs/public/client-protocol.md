@@ -43,7 +43,7 @@ browser's `DecompressionStream("deflate-raw")`); a packet begins `OES1`, a defla
 |---|---|---|
 | `login` | `User`, `Password`, `Mode` (1 workspace — the default, 2 studio), `Protocol` (the newest version the client speaks, 1 if absent), `Features` (what this client accepts; `resume` opts into the slot below), `Read` (the schemas the client reads right after its start, each `{Schema}`) | `Client`, `Protocol` (the version both speak), `Features` (what the server offers; `resume` when a dropped workspace is kept), `Token` (that workspace only, once), `Locale` (the base's language: the client's own words are said in it, [translations.md](translations.md)), `FullName` (the person the session is, as the client greets them: the user's full name, else their name; empty in a base with no users), `Read` (each schema of the login's `Read` the server built, as `schema` answers it, with its `Schema`), and the frame |
 | `login` | `Token` and no `User`, only while that client is detached | the same `Client`, `Protocol`, `Features`, and no frame and no new `Token`. The next `frame` `{Since}` is the patch |
-| `users` | — (before the login, no `Client`) | `Users` — the names the login window offers |
+| `users` | — (before the login, no `Client`) | `Users` — the names the login window offers, `Locale` — the base's language, the one the login window speaks |
 | `logout` | `Client` | — |
 | `frame` | `Client` | the frame |
 | `schema` | `Client`, `Schema`, `Args` (what of it, when the schema takes it) | what the schema shows |
@@ -51,7 +51,7 @@ browser's `DecompressionStream("deflate-raw")`); a packet begins `OES1`, a defla
 | `execute` | `Client`, `Command` (an object's metadata id), `Type` (100 default, 150 create, 151 list, 152 select) | the frame — the object opened as the navigation opens it |
 | `event` | `Client`, `Control`, `Event`, `Args`, `Form` — or `Tab` for a tab's view that is no form | the frame |
 | `respond` | `Client`, `Id`, `Response` | the frame |
-| `fetch` | `Client`, `Control`, `Request`, `Form` — or `Tab` for a tab's view that is no form | a table's rows, a spreadsheet's sheet |
+| `fetch` | `Client`, `Control`, `Request`, `Form` — or `Tab` for a tab's view that is no form; `Command` (protocol 9) | a table's rows, a spreadsheet's sheet — beside the client's calls, never the frame — [A view's reads](#a-views-reads) |
 | `activate`, `close` | `Client`, `Tab` (the tab's id) | the frame |
 | `upload` | `Client`, `Name`, `Data` — then `Client`, `File`, `Data` for each next part | `File` |
 | `download` | `Client`, `File`, `Part` | `Name`, `Part`, `Parts`, `Data` |
@@ -109,15 +109,22 @@ object is opened by event `Open {Ref, RefMeta}`. A spreadsheet document's
 `View` is a gridbox's node — its `State` with `GridLines` set: a document's sheet, drawn with its grid lines and the
 labels round it; a form's gridbox sets none and is drawn with nothing at its sides — and its sheet is fetched by the
 tab (`fetch {Tab}`);
-with no `Version` the sheet is read once. A gridbox's `fetch` gives the whole sheet, `Sheet`, in the form a template is
-stored in — `cells` (`row`, `col` from 0, `value` as shown), `rows` and `cols` (`areas`, `breaks`, `sizes`, `groups`),
-`freeze` — the `Version` it was read at, and `ReadOnly` when the document takes no edits; a cell or a field absent is
-the default. A sheet edited on the client goes back whole, in the same form: event `Change {Sheet}`. A report's gridbox
-says in `ComposeState` what its sheet is to the report: 0 composed (or nothing composed yet), 1 composing — the sheet
-on show stays until the new one is delivered, 2 outdated — the setting changed since the sheet was built, and it is
-composed again when the person says so (Compose). When a composed sheet's `Version` is new, that frame's `State` may
-also carry `Sheet` (and `ReadOnly`) — the same as `fetch` would give — so the client need not fetch; a server that
-does not put `Sheet` in the state is answered with `fetch`, as before.
+with no `Version` the sheet is read once. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
+stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,
+`col` from 0, `value` as shown, `style` — its look's place in `styles`), `rows` and `cols` (`areas`, `breaks`, `sizes`,
+`groups`), `freeze` — its `Rows`, the `Version` it was read at, and `ReadOnly` when the document takes no edits; a cell
+or a field absent is the default. Whole, or the part of its rows `{Anchor, Count}` asks for (`Anchor` from 0; no
+`Count` — to the end): the cells, heights and breaks in those rows and the areas and groups that start in them, with
+the sheet's end (its largest break), the columns' bands and `freeze` whatever the rows. A sheet edited on the client
+goes back in the same form, whole — event `Change {Sheet}` — or a part of its rows, `Change {Sheet, Anchor, Count}`,
+which takes the place of those rows. A
+report's gridbox says in `ComposeState` what its sheet is to the report: 0 composed (or nothing composed yet), 1
+composing — the sheet on show stays until the new one is delivered, 2 outdated — the setting changed since the sheet was
+built, and it is composed again when the person says so (Compose). The sheet is never in the frame: a new `Version` is
+fetched, off the thread the window draws on, and not while `ComposeState` is composing — that `Version` is about to be
+replaced, and the frame the delivery sends names the new one. The clients read it a part after another (200 rows a
+part) and show it whole when the last lands — a part that comes at another `Version` ends the read; till then they say
+composing over the one on show.
 
 In the studio an application file opened with File → Open (`.oap`) is a tab of `Kind` 15. Its `View` holds
 `MetaData` — the application's tree, as an external data tool's does (Kind 5) — browsed read-only. Schema
@@ -545,6 +552,18 @@ A browser has no port of its own. Its session is answered at a [web address](#we
 - Lines are the committed ones. What the editor's unapplied edits moved is the client's to count.
 - Breakpoints are the debugger's store, schema 15 (Debugger).
 - `Item` is the asker's own number, said back. `Asker` is who asked: an answer is the asker's only.
+
+## A view's reads
+
+From protocol 9 `fetch` is answered beside the client's calls: a list's rows or a report's part read in the background
+never hold the window's next call up. A client reads on a connection of its own, bound as the debugger's is:
+
+1. `fetch {Client, Command: 1}` on the client's connection → `Channel`, a key for one use.
+2. A second connection to the same place: `fetch {Client, Command: 2, Channel}` on it binds it.
+
+- A `fetch` with no `Command` is a read — on that connection or the client's own, never with a frame.
+- What the client held (`Pending`) goes with it and is done first.
+- Its closing ends nothing: the client opens another before its next read. A read it took with it is not sent again.
 
 ## Files
 

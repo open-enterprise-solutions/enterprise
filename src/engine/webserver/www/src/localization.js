@@ -1,9 +1,9 @@
 // THE PAGE'S OWN WORDS IN THE PERSON'S LANGUAGE — the thin client's dictionary (lang/<language>/open_es.po, which the web
-// server serves beside the page from the program folder), in the language the login names (Locale) — the browser's
-// until then, as the thin client speaks the machine's before it has a base. The page writes its
-// words as the thin client writes them — its msgids — so one dictionary says both clients' words, and a word the
-// dictionary does not have stays as written. Read before the window is drawn; with none to be had, the page speaks
-// English. What the server says (its menus, forms, messages) comes said already.
+// server serves beside the page from the program folder), in the base's language (Locale, named before the login with
+// the names its window offers) — the browser's until the base is reached, as the thin client speaks the machine's before
+// it has a base. The page writes its words as the thin client writes them — its msgids — so one dictionary says both
+// clients' words, and a word the dictionary does not have stays as written. Read before the window is drawn; with none
+// to be had, the page speaks English. What the server says (its menus, forms, messages) comes said already.
 
 // The catalogue's words, said once — as the engine's (dictionary.cpp): its file's extension, and what stands between a
 // context and its word in a key.
@@ -18,7 +18,7 @@ let spoken = '';
 let reading = '';
 
 /**
- * The dictionary of a language — the browser's before the login, the one the login names after: `uk_UA` read as
+ * The dictionary of a language — the browser's until the base is reached, the base's after: `uk_UA` read as
  * `uk_UA`, else as `uk`. None to be had — the words are said as written; no language named — they stay as they are.
  * @param {string} locale
  */

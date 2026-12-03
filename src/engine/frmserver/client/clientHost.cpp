@@ -75,11 +75,11 @@ public:
 		: m_session(ibProtocolProfiler::IsRunning() && method != ibProtocol::ibMethod::Debug && method != ibProtocol::ibMethod::Mcp
 			? session : nullptr), m_requestBytes(m_session != nullptr ? params.Weight() : 0) {
 		if (m_session != nullptr)
-			ibProtocolProfiler::EnterCall(m_session, ibString::FromUTF8(ibProtocol::MethodName(method)));
+			m_method = ibProtocolProfiler::EnterCall(m_session, ibString::FromUTF8(ibProtocol::MethodName(method)));
 	}
 	~ibProfiledCall() {
 		if (m_session != nullptr)
-			ibProtocolProfiler::LeaveCall(m_session, m_requestBytes, m_answerBytes);
+			ibProtocolProfiler::LeaveCall(m_session, m_method, m_requestBytes, m_answerBytes);
 	}
 
 	ibProfiledCall(const ibProfiledCall&) = delete;
@@ -95,6 +95,7 @@ public:
 
 private:
 	const ibSession* const m_session;
+	const ibString*        m_method = nullptr;   // its place (EnterCall) — which of the session's calls open it is
 	const std::size_t      m_requestBytes;
 	std::size_t            m_answerBytes = 0;
 };
@@ -354,6 +355,36 @@ void DispatchEvent(ibClientFrame* frame, const ibDataNode& call)
 	}
 	else if (ibValueForm* const form = FormOfCall(frame, call.GetValue<ibString>(ibProtocol::ibEvent::Form)))
 		form->DispatchEvent(call.GetValue<std::int32_t>(ibProtocol::ibEvent::Control), event, args);
+}
+
+// ⭐ WHERE THE PERSON IS, held by the client (protocol 3, Pending) — the latest of each, in the order it came, done on its
+// session before the call that carries it, whichever: a press reads the row the cursor stands on, a read's current row
+// is the cursor's. One that fails is said in the journal; the call goes on.
+void DispatchPending(ibClientInstance& instance, const ibDataNode& params)
+{
+	const auto pending = params.FindField(ibProtocol::ibLogin::Pending);
+	if (!pending)
+		return;
+	ibClientFrame* const frame = instance.GetFrame();
+	const std::shared_ptr<ibSession> session = instance.ShareSession();
+	if (frame == nullptr || session == nullptr || pending->Kind() != ibDataKind::Array)
+		return;
+	session->Submit([frame, pending]() {
+		for (const ibDataValue& held : pending->AsArray()) {
+			if (held.Kind() != ibDataKind::Child || !held.AsChild())
+				continue;
+			try {
+				DispatchEvent(frame, *held.AsChild());
+			}
+			catch (const std::exception& err) {
+				ibJournalWarning(ibT("client"), ibT("a held event ended with an exception: %s"),
+					ibString::FromUTF8(err.what()));
+			}
+			catch (...) {
+				ibJournalWarning(ibT("client"), ibT("a held event ended with an exception"));
+			}
+		}
+	}).get();
 }
 
 // ⭐ WHAT A FIELD SHOWS ONCE IT IS COMMITTED — the text typed (Change {Text}), whatever the client's copy of the frame says
@@ -682,6 +713,9 @@ void ibClientHost::Disconnect(const void* connection)
 				entry.second->mcpChannel.connection.store(nullptr, std::memory_order_release);
 				transportGone.push_back(entry.second);
 			}
+			// …nor the reads': the client's next read opens another.
+			if (entry.second->fetchChannel.connection.load(std::memory_order_acquire) == connection)
+				entry.second->fetchChannel.connection.store(nullptr, std::memory_order_release);
 		}
 	}
 	for (const std::shared_ptr<Client>& client : transportGone) {
@@ -760,7 +794,7 @@ bool ibClientHost::LoggedIn(const void* connection) const
 	std::lock_guard<std::mutex> lock(m_mutex);
 	for (const auto& it : m_clients) {
 		if (it.second->connection == connection || it.second->debugChannel.connection == connection
-			|| it.second->mcpChannel.connection == connection)
+			|| it.second->mcpChannel.connection == connection || it.second->fetchChannel.connection == connection)
 			return true;
 	}
 	// …or a web server listens on it to the base's addresses: it logs nobody in, and stays.
@@ -906,7 +940,8 @@ std::optional<ibDataNode> ibClientHost::Call(const ibRpcRequest& given, const vo
 	// and it is not run again. A different call under that id, or an older id, is refused and not run. A login
 	// does not take the slot: the lost call is retried after login {Token}, with its own id. Who may call is
 	// decided before the slot is read, so a detached client does not hand its last answer to whoever names it.
-	// Nor does the debugger's: answered at once beside the client's calls, by a connection of its own (Debug).
+	// Nor does the debugger's, the assistant's or a read: answered at once beside the client's calls, by a connection of
+	// their own, which each lets in itself (Debug, Mcp, Fetch).
 	const bool tokenLogin = method == ibProtocol::ibMethod::Login
 		&& !request.m_params.Has(ibProtocol::ibLogin::User)
 		&& request.m_params.Has(ibProtocol::ibLogin::Token);
@@ -924,7 +959,7 @@ std::optional<ibDataNode> ibClientHost::Call(const ibRpcRequest& given, const vo
 	} slot;
 	unsigned char callDigest[32] = {};
 	if (request.WantsAnswer() && !tokenLogin && method != ibProtocol::ibMethod::Login && method != ibProtocol::ibMethod::Debug
-		&& method != ibProtocol::ibMethod::Mcp) {
+		&& method != ibProtocol::ibMethod::Mcp && method != ibProtocol::ibMethod::Fetch) {
 		slot.client = FindClient(request.m_params.GetValue<ibString>(ibProtocol::ibLogin::Client));
 		if (slot.client) {
 			std::unique_lock<std::mutex> lock(slot.client->lock);
@@ -1194,6 +1229,8 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			for (const ibUserInfo::Brief& user : ibUserInfo::ListAll())
 				names.push_back(ibDataValue::String(user.m_strUserName));
 			result.AddField(ibProtocol::ibLogin::Users, ibDataValue::Array(std::move(names)));
+			// …and the language the login window speaks: the base's, as the login's answer names it.
+			result.SetValue(ibProtocol::ibLogin::Locale, m_applicationInstance->GetLocale());
 			done = true;
 		}
 		catch (const ibCoreException& err) {
@@ -1247,6 +1284,15 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 		else
 			done = Mcp(*client, params, result, refusal, error, connection);
 	}
+	else if (method == ibProtocol::ibMethod::Fetch) {
+		// ⭐ BESIDE THE CLIENT'S CALLS, as the assistant's (protocol 9): a list's rows or a report's part read in the
+		// background does not hold the person's window up — the frame it asks for meanwhile waits for none of it.
+		const std::shared_ptr<Client> client = FindClient(params.GetValue<ibString>(ibProtocol::ibLogin::Client));
+		if (client == nullptr)
+			refuse(ibProtocol::ibRefusal::NoSession, ibT("no such client"));
+		else
+			done = Fetch(*client, params, result, refusal, error, connection);
+	}
 	else {
 		const std::shared_ptr<Client> client = FindClient(params.GetValue<ibString>(ibProtocol::ibLogin::Client));
 		if (client == nullptr) {
@@ -1261,31 +1307,7 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			}
 			else {
 			client->instance->Touch();
-			// ⭐ WHERE THE PERSON IS, held by the client (protocol 3, Pending) — the latest of each, in the order it came,
-			// done before the call that carries it: a press reads the row the cursor stands on. One that fails is said in
-			// the journal; the call goes on.
-			if (const auto pending = params.FindField(ibProtocol::ibLogin::Pending)) {
-				ibClientFrame* const frame = client->instance->GetFrame();
-				const std::shared_ptr<ibSession> session = client->instance->ShareSession();
-				if (frame != nullptr && session != nullptr && pending->Kind() == ibDataKind::Array) {
-					session->Submit([frame, pending]() {
-						for (const ibDataValue& held : pending->AsArray()) {
-							if (held.Kind() != ibDataKind::Child || !held.AsChild())
-								continue;
-							try {
-								DispatchEvent(frame, *held.AsChild());
-							}
-							catch (const std::exception& err) {
-								ibJournalWarning(ibT("client"), ibT("a held event ended with an exception: %s"),
-									ibString::FromUTF8(err.what()));
-							}
-							catch (...) {
-								ibJournalWarning(ibT("client"), ibT("a held event ended with an exception"));
-							}
-						}
-					}).get();
-				}
-			}
+			DispatchPending(*client->instance, params);
 			// The frame the client holds — the number it was last answered with; 0 or absent: none, the frame whole.
 			const std::int32_t since = params.GetValue<std::int32_t>(ibProtocol::ibLogin::Since);
 
@@ -1388,41 +1410,6 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 					refuse(ibProtocol::ibRefusal::NotFound, ibT("no such request is waiting"));
 				else
 					done = Run(*client, nullptr, since, result, refusal, error);
-			}
-			else if (method == ibProtocol::ibMethod::Fetch) {
-				ibClientFrame* const frame = client->instance->GetFrame();
-				std::shared_ptr<ibSession> session = client->instance->ShareSession();
-				const ibFormID controlId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Control);
-				auto found = params.FindChild(ibProtocol::ibFetch::Request);
-				const ibDataNode fetchRequest = found ? *found : ibDataNode();
-				const ibString formKey = params.GetValue<ibString>(ibProtocol::ibFetch::Form);
-				// A TAB'S OWN VIEW, named by the tab — a spreadsheet document's cells, not a control's of a form.
-				const std::int32_t tabId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Tab);
-				if (frame != nullptr && session != nullptr) {
-					// A READ THAT FAILS IS REFUSED IN THE ENGINE'S WORDS — Fetch throws and leaves it to its caller, and
-					// this one let it out of the call: the client was answered a bare 500 (a list whose query could not
-					// be read, 2026-10-28). The person was told by the frame that read the list first (tableBox OnUpdate);
-					// a read after it is refused as the engine's exception (Exception), which the client raises as its own.
-					session->Submit([frame, controlId, &fetchRequest, &formKey, tabId, &result, &done, &refuse]() {
-						try {
-							if (tabId != 0) {
-								ibClientChildFrame* const tab = frame->Tab(frame->FindTab(tabId));
-								ibView* const view = tab != nullptr ? tab->GetView() : nullptr;
-								done = view != nullptr && view->Fetch(fetchRequest, result);
-							}
-							else {
-								ibValueForm* const form = FormOfCall(frame, formKey);
-								ibValueFrame* const control = form != nullptr ? form->FindControlByID(controlId) : nullptr;
-								done = control != nullptr && control->Fetch(fetchRequest, result);
-							}
-						}
-						catch (const ibCoreException& err) {
-							refuse(ibProtocol::ibRefusal::Exception, err.GetErrorDescription());
-						}
-					}).get();
-				}
-				if (!done && refusal == ibProtocol::ibRefusal::None)
-					refuse(ibProtocol::ibRefusal::NotFound, ibT("nothing to fetch there"));
 			}
 			else if (method == ibProtocol::ibMethod::Presentation) {
 				// A VALUE AS A PERSON READS IT — formatted here, where the application is (a reference's name is
@@ -1843,6 +1830,75 @@ bool ibClientHost::Mcp(Client& client, const ibDataNode& params, ibDataNode& res
 	result.SetValue(ibProtocol::ibMcp::Message, answer);
 	result.SetValue(ibProtocol::ibMcp::Status, status);
 	return true;
+}
+
+bool ibClientHost::Fetch(Client& client, const ibDataNode& params, ibDataNode& result, ibProtocol::ibRefusal& refusal,
+	ibString& error, const void* connection)
+{
+	bool done = false;
+	const auto refuse = [&refusal, &error](ibProtocol::ibRefusal why, const ibString& text) { refusal = why; error = text; };
+	const ibProtocol::ibFetch::ibCommand command = static_cast<ibProtocol::ibFetch::ibCommand>(params.GetValue<std::int32_t>(ibProtocol::ibFetch::Command));
+
+	// Who holds the client — its login connection, as every call of it is let in (MayCall).
+	const bool holder = MayCall(client.connectionless, client.connection.load(std::memory_order_acquire),
+		client.resumeDeadlineMs.load(std::memory_order_acquire), connection);
+
+	if (command == ibProtocol::ibFetch::ibCommand::Channel) {
+		// THE KEY, drawn for the one who holds the client — what binds a connection to it is never given to whoever names it.
+		// What its call carried is done first, as any call of the holder's.
+		if (!holder) {
+			refuse(ibProtocol::ibRefusal::NoSession, ibT("the client is not connected"));
+			return false;
+		}
+		DispatchPending(*client.instance, params);
+		return DrawChannelKey(client.fetchChannel, result, refusal, error);
+	}
+
+	if (command == ibProtocol::ibFetch::ibCommand::Listen)
+		return BindChannel(client.fetchChannel, params.GetValue<ibString>(ibProtocol::ibFetch::Channel), connection, refusal, error);
+
+	// …a read by the connection the reads come on, or by the client's own.
+	if (!holder && (connection == nullptr || client.fetchChannel.connection.load(std::memory_order_acquire) != connection)) {
+		refuse(ibProtocol::ibRefusal::NoSession, ibT("the client is not connected"));
+		return false;
+	}
+	client.instance->Touch();
+	DispatchPending(*client.instance, params);
+
+	ibClientFrame* const frame = client.instance->GetFrame();
+	const std::shared_ptr<ibSession> session = client.instance->ShareSession();
+	const ibFormID controlId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Control);
+	const auto found = params.FindChild(ibProtocol::ibFetch::Request);
+	const ibDataNode fetchRequest = found ? *found : ibDataNode();
+	const ibString formKey = params.GetValue<ibString>(ibProtocol::ibFetch::Form);
+	// A TAB'S OWN VIEW, named by the tab — a spreadsheet document's cells, not a control's of a form.
+	const std::int32_t tabId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Tab);
+	if (frame != nullptr && session != nullptr) {
+		// A READ THAT FAILS IS REFUSED IN THE ENGINE'S WORDS — Fetch throws and leaves it to its caller, and this one let it
+		// out of the call: the client was answered a bare 500 (a list whose query could not be read, 2026-10-28). The
+		// person was told by the frame that read the list first (tableBox OnUpdate); a read after it is refused as the
+		// engine's exception (Exception), which the client raises as its own.
+		session->Submit([frame, controlId, &fetchRequest, &formKey, tabId, &result, &done, &refuse]() {
+			try {
+				if (tabId != 0) {
+					ibClientChildFrame* const tab = frame->Tab(frame->FindTab(tabId));
+					ibView* const view = tab != nullptr ? tab->GetView() : nullptr;
+					done = view != nullptr && view->Fetch(fetchRequest, result);
+				}
+				else {
+					ibValueForm* const form = FormOfCall(frame, formKey);
+					ibValueFrame* const control = form != nullptr ? form->FindControlByID(controlId) : nullptr;
+					done = control != nullptr && control->Fetch(fetchRequest, result);
+				}
+			}
+			catch (const ibCoreException& err) {
+				refuse(ibProtocol::ibRefusal::Exception, err.GetErrorDescription());
+			}
+		}).get();
+	}
+	if (!done && refusal == ibProtocol::ibRefusal::None)
+		refuse(ibProtocol::ibRefusal::NotFound, ibT("nothing to fetch there"));
+	return done;
 }
 
 ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibHttpRequest& request)

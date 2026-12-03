@@ -1,7 +1,8 @@
 // A SPREADSHEET — a form's sheet: a report's result, a document's printed form. Its State says which sheet
-// is on show by its Version; a new one comes in the same State (Sheet, ReadOnly) or is fetched whole. A report's
-// spreadsheet also says what its sheet is to the report (ComposeState): composing — the old sheet stays on show under
-// the word until the new one is delivered; outdated — the settings changed, and it waits for the person to compose.
+// is on show by its Version; a new one is fetched a part after another and drawn whole when its last part lands — not
+// while its report composes it. A report's spreadsheet also says what its sheet is to the report (ComposeState):
+// composing — the old sheet stays on show under the word until the new one is read; outdated — the settings changed,
+// and it waits for the person to compose.
 // A double click on a cell is the report's to answer (Cell {Row, Col}, from 1) — a drill-down, a document opened.
 // Cells are taken, copied and summed as in a spreadsheet program (selection.js). The sheet is filled out with empty
 // cells to its frame, and on as it is scrolled to its edge — the thin client's endless sheet (sheet.js, growSheet).
@@ -14,7 +15,7 @@ import { Control, EventKind, defineControl } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
 import { Command } from '../docView/tabDocument.js';
 import { _ } from '../localization.js';
-import { drawSheet, growSheet, setCellText } from './sheet.js';
+import { drawSheet, growSheet, joinSheet, setCellText } from './sheet.js';
 import { CellSelection } from './selection.js';
 import { CellEditor } from './cellEditor.js';
 
@@ -22,6 +23,9 @@ import { CellEditor } from './cellEditor.js';
 
 // What a sheet is to its report (ibSpreadsheet::ibComposeState).
 const ComposeState = Object.freeze({ Composed: 0, Composing: 1, Outdated: 2 });
+
+// The rows a part — as many as the thin client's (ibValueGridBox::s_partRows).
+const partRows = 200;
 
 class Spreadsheet extends Control {
 	/** @param {ProtocolNode} node */
@@ -58,6 +62,10 @@ class Spreadsheet extends Control {
 		this.version = undefined;
 		/** whether a sheet was asked for at all — a document's tab says no Version, and its sheet is read once */
 		this.read = false;
+		/** whether the sheet asked for is on its way — the word over it says composing till it lands */
+		this.loading = false;
+		/** what the sheet is to its report, as the server said it last */
+		this.reportState = ComposeState.Composed;
 		this.composeState = ComposeState.Composed;
 		this.update(node);
 	}
@@ -74,31 +82,59 @@ class Spreadsheet extends Control {
 	 */
 	drawChildren(node) {
 		const state = this.state(node);
-		this.showComposeState(state.ComposeState ?? ComposeState.Composed);
-		if (this.read && state.Version === this.version)
-			return;
-		this.read = true;
-		this.version = state.Version;
-		if (state.Sheet !== undefined)
-			this.draw(state.Sheet, state.GridLines === true, state.ReadOnly === true);
-		else
+		this.reportState = state.ComposeState ?? ComposeState.Composed;
+		// Not while its report composes it: the sheet that Version names is about to be replaced, and the frame its
+		// delivery sends names the new one.
+		if (this.reportState !== ComposeState.Composing && !(this.read && state.Version === this.version)) {
+			this.read = true;
+			this.version = state.Version;
 			this.drawing = this.load(state.Version, state.GridLines === true);
+		}
+		this.showComposeState(this.loading ? ComposeState.Composing : this.reportState);
 	}
 
 	/**
-	 * The sheet read whole, unless another came while it was on its way.
+	 * The sheet read a part after another, and drawn whole — unless another came while it was on its way.
 	 * @param {number | undefined} version
 	 * @param {boolean} gridLines
 	 */
 	async load(version, gridLines) {
+		// ⭐ THE PARTS ONE AFTER ANOTHER — each a short task in the server's queue: a report's sheet is megabytes, and one
+		// fetch of it held the queue (2026-12-03). The first says the version the sheet came at; one that came at another
+		// ends the read — composed again on its way, and the frame that says so reads it anew. Drawn when the last lands:
+		// what reads the sheet — copying, summing, editing — reads all of it.
+		this.loading = true;
+		/** @type {any} */
+		let sheet;
+		let read, readOnly = true;
 		try {
-			const answer = await this.context.fetch(this.node.ControlId, {});
-			if (version === this.version && answer?.Sheet !== undefined)
-				this.draw(answer.Sheet, gridLines, answer.ReadOnly === true);
+			for (let anchor = 0; version === this.version; anchor += partRows) {
+				const part = await this.context.fetch(this.node.ControlId, { Anchor: anchor, Count: partRows });
+				if (part?.Sheet === undefined || (anchor !== 0 && part.Version !== read)) {
+					sheet = undefined;
+					break;
+				}
+				if (anchor === 0) {
+					read = part.Version;
+					readOnly = part.ReadOnly === true;
+					sheet = part.Sheet;
+				}
+				else
+					sheet = joinSheet(sheet, part.Sheet);
+				if (anchor + partRows >= (part.Rows ?? 0))
+					break;
+			}
 		}
 		catch {
 			// The form went, or the server refused: the sheet on show stays.
+			sheet = undefined;
 		}
+		if (version !== this.version)
+			return;
+		this.loading = false;
+		if (sheet !== undefined)
+			this.draw(sheet, gridLines, readOnly);
+		this.showComposeState(this.reportState);
 	}
 
 	/**

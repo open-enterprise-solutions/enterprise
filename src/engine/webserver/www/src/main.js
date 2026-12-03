@@ -21,9 +21,9 @@ const root = /** @type {HTMLElement} */ (document.getElementById('client'));
 const publication = location.pathname.split('/').filter(Boolean)[0] ?? '';
 
 async function start() {
-	// Before the login the person is not known: the page speaks the browser's language — as the thin client speaks the
-	// machine's before it has a base — and is painted in the theme chosen in this browser, the splash too, as the thin
-	// client builds its window in the one chosen on its machine.
+	// Until the base is reached the page speaks the browser's language — as the thin client speaks the machine's before it
+	// has a base — and is painted in the theme chosen in this browser, the splash too, as the thin client builds its
+	// window in the one chosen on its machine.
 	await readDictionary(navigator.language);
 	if (publication === '') {
 		root.textContent = _('No publication in the address: open /<publication>/.');
@@ -46,12 +46,13 @@ async function start() {
 	// The application's client — appworkspace's in the browser: its documents are those docView/index.js registers.
 	const session = new Session(connection, Mode.Workspace);
 	const pictures = new Pictures(session);
+	// The base's language, before a word of the login is said: it comes with the names its login window offers.
+	const users = await session.users();
+	await readDictionary(session.locale);
 	showSplash(_('Logging in'));
-	await logIn(root, session, publication);
+	await logIn(root, session, publication, users);
 	addEventListener('pagehide', () => session.logout());
 	showSplash(_('Opening the window'));
-	// The person's language, before anything of theirs is drawn.
-	await readDictionary(session.locale);
 	await readLanguages(session, session.frame);
 	// The login's answer is the first frame: the session holds it, and the window draws it as it comes up.
 	const clientWindow = new ClientWindow(root, session, pictures);

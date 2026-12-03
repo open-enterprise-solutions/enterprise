@@ -102,6 +102,25 @@ ibProtocolNode Request(long long id, ibProtocol::ibMethod method, const ibProtoc
 	return request;
 }
 
+// A LINE PER CALL, the client's side of it: what was asked, how long it took — and of that the exchange, the server's
+// part with the way there and back — and how it ended: a call on the client's connection (CallLocked) and a read on the
+// reads' own (Fetch) alike.
+void JournalCall(ibProtocol::ibMethod method, long long ms, long long exchanged, ibProtocol::ibRefusal refusal,
+	const ibString& error)
+{
+	if (refusal == ibProtocol::ibRefusal::None)
+		ibJournalInfo(ibT("call"), ibT("%s: %lld ms, the exchange %lld ms"), ibProtocol::MethodName(method), ms, exchanged);
+	else
+		ibJournalWarning(ibT("call"), ibT("%s refused (%d) after %lld ms: %s"), ibProtocol::MethodName(method),
+			static_cast<int>(refusal), ms, error);
+}
+
+long long MsSince(std::chrono::steady_clock::time_point since)
+{
+	return static_cast<long long>(
+		std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - since).count());
+}
+
 // WHAT THE DEBUG JOURNAL DOES NOT WRITE AS IT IS, at any depth of a request. The bearer secrets — Password, Token and
 // the debugger's Channel key: a login's at the top of its params, a setting's under its Args (the assistant access's
 // key went into the journal whole, 2026-10-26). And bytes — a file's part, a picture: their length, not their base64
@@ -231,6 +250,10 @@ bool ibCommunicator::Users(std::vector<ibString>& names, ibProtocol::ibRefusal& 
 
 	for (const ibProtocolNode& name : result.GetList(ibProtocol::ibLogin::Users))
 		names.push_back(name.AsString());
+	// The login window speaks the base's language, as the client does once logged in (Login).
+	const ibString locale = result.GetString(ibProtocol::ibLogin::Locale);
+	if (!locale.IsEmpty())
+		ibDictionary::SetProcessLanguage(locale);
 	return true;
 }
 
@@ -315,6 +338,40 @@ bool ibCommunicator::Mcp(const ibProtocolNode& params, ibProtocolNode& result, i
 	return ChannelCallLocked(m_mcp, ibProtocol::ibMethod::Mcp, params, result, refusal, error);
 }
 
+bool ibCommunicator::Fetch(const ibProtocolNode& params, ibProtocolNode& result, ibProtocol::ibRefusal& refusal,
+	ibString& error)
+{
+	// …its line, as a call's: a read refused where its connection is bound is said too (2026-12-03: a report's sheet left
+	// empty, and nothing in the journal).
+	const auto began = std::chrono::steady_clock::now();
+	long long exchanged = 0;
+	const wxScopeGuard said = wxMakeGuard([&]() {
+		JournalCall(ibProtocol::ibMethod::Fetch, MsSince(began), exchanged, refusal, error);
+	});
+
+	// THE CONNECTION, OPENED BY ONE — the reads come from many threads at once (a home page's lists and reports), and each
+	// that found none open would open its own: the first opens it, the rest wait for it and find it open. Gone — opened
+	// again by the next read.
+	{
+		std::lock_guard<std::mutex> binding(m_fetch.binding);
+		bool open = false;
+		{
+			std::lock_guard<std::mutex> lock(m_fetch.mutex);
+			open = m_fetch.connection && m_fetch.connection->IsOpen();
+		}
+		if (!open && !BindChannel(m_fetch, ibProtocol::ibMethod::Fetch, nullptr, refusal, error))
+			return false;
+	}
+
+	ibProtocolNode carried = params.Clone();
+	CarryPending(carried);
+	std::lock_guard<std::mutex> lock(m_fetch.mutex);
+	const auto exchanging = std::chrono::steady_clock::now();
+	const bool done = ChannelCallLocked(m_fetch, ibProtocol::ibMethod::Fetch, carried, result, refusal, error);
+	exchanged = MsSince(exchanging);
+	return done;
+}
+
 bool ibCommunicator::ListenChannel(Channel& channel, ibProtocol::ibMethod method, const char* notification,
 	std::function<void(const ibProtocolNode& news)> told, ibProtocol::ibRefusal& refusal, ibString& error)
 {
@@ -328,6 +385,28 @@ bool ibCommunicator::ListenChannel(Channel& channel, ibProtocol::ibMethod method
 		channel.told = nullptr;
 		return true;
 	}
+
+	// Told before it is bound, so news the moment it is bound is not lost — of this client only.
+	const ibString client = GetClient();
+	{
+		std::lock_guard<std::mutex> lock(channel.mutex);
+		channel.told = told;
+	}
+	return BindChannel(channel, method, [client, notification, told](const ibProtocolNode& said) {
+		if (said.GetString(ibProtocol::ibRpc::Method) != notification)
+			return;
+		const ibProtocolNode news = said.FindChild(ibProtocol::ibRpc::Params);
+		if (news.GetString(ibProtocol::ibLogin::Client) != client)
+			return;
+		told(news);
+	}, refusal, error);
+}
+
+bool ibCommunicator::BindChannel(Channel& channel, ibProtocol::ibMethod method,
+	std::function<void(const ibProtocolNode& said)> listen, ibProtocol::ibRefusal& refusal, ibString& error)
+{
+	refusal = ibProtocol::ibRefusal::None;
+	error.clear();
 
 	// The second connection, and the key that binds it — asked on this one, outside the channel's lock (the order the
 	// two locks are taken in is this one's first). Every channel's Command and Channel are the debugger's words.
@@ -347,28 +426,19 @@ bool ibCommunicator::ListenChannel(Channel& channel, ibProtocol::ibMethod method
 	if (!Call(method, params, key, refusal, error))
 		return false;
 
-	// Told before it is bound, so news the moment it is bound is not lost — of this client only.
-	const ibString client = GetClient();
-	opened->Listen([client, notification, told](const ibProtocolNode& said) {
-		if (said.GetString(ibProtocol::ibRpc::Method) != notification)
-			return;
-		const ibProtocolNode news = said.FindChild(ibProtocol::ibRpc::Params);
-		if (news.GetString(ibProtocol::ibLogin::Client) != client)
-			return;
-		told(news);
-	});
+	if (listen)
+		opened->Listen(std::move(listen));
 
 	std::lock_guard<std::mutex> lock(channel.mutex);
 	if (channel.connection)
 		channel.connection->Listen(nullptr);
 	channel.connection = std::move(opened);
-	channel.client = client;
-	channel.told = std::move(told);
+	channel.client = GetClient();
 
-	ibProtocolNode listen, bound;
-	listen.SetValue(ibProtocol::ibDebug::Command, static_cast<int>(ibProtocol::ibDebug::ibCommand::Listen))
+	ibProtocolNode bind, bound;
+	bind.SetValue(ibProtocol::ibDebug::Command, static_cast<int>(ibProtocol::ibDebug::ibCommand::Listen))
 		.SetValue(ibProtocol::ibDebug::Channel, key.GetString(ibProtocol::ibDebug::Channel));
-	if (ChannelCallLocked(channel, method, listen, bound, refusal, error))
+	if (ChannelCallLocked(channel, method, bind, bound, refusal, error))
 		return true;
 	channel.connection->Listen(nullptr);
 	channel.connection.reset();
@@ -387,7 +457,8 @@ bool ibCommunicator::ChannelCallLocked(Channel& channel, ibProtocol::ibMethod me
 		return false;
 	}
 
-	// The client named, as every call names it; nothing held goes with it, and no frame is asked for.
+	// The client named, as every call names it; nothing held goes with it but what its caller carried (Fetch), and no
+	// frame is asked for.
 	const long long id = ++channel.lastId;
 	ibProtocolNode request = Request(id, method, params);
 	request.Child(ibProtocol::ibRpc::Params).SetValue(ibProtocol::ibLogin::Client, channel.client);
@@ -436,23 +507,11 @@ bool ibCommunicator::CallLocked(ibProtocol::ibMethod method, const ibProtocolNod
 	error.clear();
 	result = ibProtocolNode();
 
-	// A LINE PER CALL, the client's side of it: what was asked, how long it took — and of that the exchange, the server's
-	// part with the way there and back (the rest is the client's: the request written, the answer read) — how it ended,
-	// however it returns.
-	const auto msSince = [](std::chrono::steady_clock::time_point since) {
-		return static_cast<long long>(
-			std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - since).count());
-	};
+	// Its line (JournalCall), however it returns — the rest of the time beside the exchange is the client's: the request
+	// written, the answer read.
 	const auto began = std::chrono::steady_clock::now();
 	long long exchanged = 0;
-	const wxScopeGuard said = wxMakeGuard([&]() {
-		if (refusal == ibProtocol::ibRefusal::None)
-			ibJournalInfo(ibT("call"), ibT("%s: %lld ms, the exchange %lld ms"), ibProtocol::MethodName(method),
-				msSince(began), exchanged);
-		else
-			ibJournalWarning(ibT("call"), ibT("%s refused (%d) after %lld ms: %s"), ibProtocol::MethodName(method),
-				static_cast<int>(refusal), msSince(began), error);
-	});
+	const wxScopeGuard said = wxMakeGuard([&]() { JournalCall(method, MsSince(began), exchanged, refusal, error); });
 
 	if (!m_connection) {
 		refusal = ibProtocol::ibRefusal::Failed;
@@ -484,15 +543,8 @@ bool ibCommunicator::CallLocked(ibProtocol::ibMethod method, const ibProtocolNod
 	// client going says nothing more of where it was, and the debugger's call is no work of the client's (the server
 	// would drop it). Each held event's bytes go in at the list's end as they are (Hold made them its own).
 	if (!beforeLogin && method != ibProtocol::ibMethod::Logout && method != ibProtocol::ibMethod::Debug
-		&& method != ibProtocol::ibMethod::Mcp) {
-		std::vector<ibProtocolNode> pending;
-		{
-			std::lock_guard<std::mutex> lock(m_pendingMutex);
-			pending.swap(m_pending);
-		}
-		for (const ibProtocolNode& event : pending)
-			named.AddItem(ibProtocol::ibLogin::Pending, event);
-	}
+		&& method != ibProtocol::ibMethod::Mcp)
+		CarryPending(named);
 
 	// THE WHOLE EXCHANGE, beside the call's own line — what went, and how long what came back is and took: the debug
 	// build's journal (the macro is nothing in a release one).
@@ -506,12 +558,23 @@ bool ibCommunicator::CallLocked(ibProtocol::ibMethod method, const ibProtocolNod
 		std::this_thread::sleep_for(std::chrono::milliseconds(ExchangeDelay()));
 	if (!m_connection->Exchange(sent, answer, refusal, error) && !Resume(sent, answer, refusal, error))
 		return false;
-	exchanged = msSince(exchanging);
+	exchanged = MsSince(exchanging);
 
 	ibJournalInfo(ibT("protocol"), ibT("%s answered in %lld ms, %zu bytes"), ibProtocol::MethodName(method),
-		msSince(began), answer.GetBody() != nullptr ? answer.GetBody()->Weight() : std::size_t(0));
+		MsSince(began), answer.GetBody() != nullptr ? answer.GetBody()->Weight() : std::size_t(0));
 
 	return ReadAnswer(answer, id, result, refusal, error);
+}
+
+void ibCommunicator::CarryPending(ibProtocolNode& named)
+{
+	std::vector<ibProtocolNode> pending;
+	{
+		std::lock_guard<std::mutex> lock(m_pendingMutex);
+		pending.swap(m_pending);
+	}
+	for (const ibProtocolNode& event : pending)
+		named.AddItem(ibProtocol::ibLogin::Pending, event);
 }
 
 bool ibCommunicator::Resume(const ibMemoryBuffer& sent, ibProtocolNode& answer, ibProtocol::ibRefusal& refusal,
@@ -617,8 +680,8 @@ void ibCommunicator::Take(const ibProtocolNode& answer)
 
 void ibCommunicator::Forget()
 {
-	// The debugger's connection and the assistant's go with the client they were bound for.
-	for (Channel* const channel : { &m_debug, &m_mcp }) {
+	// The debugger's connection, the assistant's and the reads' go with the client they were bound for.
+	for (Channel* const channel : { &m_debug, &m_mcp, &m_fetch }) {
 		std::lock_guard<std::mutex> lock(channel->mutex);
 		if (channel->connection)
 			channel->connection->Listen(nullptr);

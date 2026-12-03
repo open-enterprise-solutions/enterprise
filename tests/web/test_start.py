@@ -1,7 +1,7 @@
 """The start: the splash with its stages, the login when there is one, then the window with the logo beside the name."""
 import unittest
 
-from harness import PageTest, tab
+from harness import PageTest, catalogue, tab
 
 
 class Splash(PageTest):
@@ -55,6 +55,14 @@ class Login(PageTest):
         page.click('form.login wa-button[type=submit]')
         page.wait_for_function("document.querySelector('form.login .refusal').textContent.includes('wrong')", timeout=5000)
         self.assertEqual(page.locator('.client-window').count(), 0)
+
+    def test_speaks_the_language_of_the_base_not_the_browser(self):
+        words = catalogue({'Logging in': 'Вхід', 'Log in': 'Увійти'})
+        page = self.start({'users': ['Admin'], 'password': 'secret', 'locale': 'uk_UA', 'loginLatency': 300}, wait=False,
+                          before=lambda page: page.route('**/lang/uk/open_es.po', lambda route: route.fulfill(body=words)))
+        page.wait_for_function("document.querySelector('#splash .stage').textContent === 'Вхід'", timeout=5000)
+        page.wait_for_selector('form.login', timeout=15000)
+        self.assertEqual(page.evaluate("document.querySelector('form.login wa-button[type=submit]').textContent"), 'Увійти')
 
     def test_a_change_told_before_the_login_is_answered_is_asked_for_after_it(self):
         page = self.start({'tabs': [tab()], 'title': 'Trade', 'changedAtLogin': 'Trade, started', 'loginLatency': 200})

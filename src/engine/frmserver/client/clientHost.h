@@ -79,7 +79,8 @@ public:
 	// The connection closed: the clients logged in through it are logged out.
 	void Disconnect(const void* connection);
 
-	// True when a client has logged in through this connection, its debugger listens on it (protocol 6), or a web server
+	// True when a client has logged in through this connection, its debugger, its assistant or its reads come on it
+	// (protocols 6, 7, 9), or a web server
 	// listens on it to the base's addresses (`addresses`). The
 	// listener uses it to tell a socket that is only holding a thread from one the half-hour round already watches.
 	bool LoggedIn(const void* connection) const;
@@ -177,6 +178,8 @@ private:
 		// registry's, owned by the client's session. Under m_mutex, with hasMcpToken.
 		bool                              hasMcpToken = false;
 		unsigned char                     mcpTokenDigest[32] = {};
+		// THE VIEWS' READS' (protocol 9) — what may read beside the login one (Fetch): a list's rows, a report's part.
+		Channel                           fetchChannel;
 		// Armed when a thin client's connection has dropped: the moment the session ends if nobody returns.
 		// 0 — a connection is attached, or this client never had one (an HTTP call, `connectionless`). Stored before
 		// `connection` is cleared, so a call never observes a null connection together with a zero deadline.
@@ -203,6 +206,10 @@ private:
 	// mcp {Command} — the person's assistant server (ibProtocol::ibMcp): Channel and Listen bind its connection here, a
 	// Message is its server's, in the client's session.
 	bool                    Mcp(Client& client, const ibDataNode& params, ibDataNode& result, ibProtocol::ibRefusal& refusal,
+		ibString& error, const void* connection);
+	// fetch {…} — a view's read (ibProtocol::ibFetch), beside the client's calls: Channel and Listen bind its connection
+	// here; a read, by the client's own connection or that one, what it carried done first, on the client's session.
+	bool                    Fetch(Client& client, const ibDataNode& params, ibDataNode& result, ibProtocol::ibRefusal& refusal,
 		ibString& error, const void* connection);
 	// A channel's key drawn for who holds the client, onto `result`, and the key presented on the connection it binds.
 	bool                    DrawChannelKey(Channel& channel, ibDataNode& result, ibProtocol::ibRefusal& refusal, ibString& error);

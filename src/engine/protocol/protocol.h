@@ -43,7 +43,10 @@ namespace ibProtocol {
 	//   8  …and a button says where its picture stands (its PictureLocation): left or right of its caption, or a TILE -
 	//      its picture large over its caption, and its State's Note under them - and how it is drawn (its View): a
 	//      button or a hyperlink. A client below 8 draws a button with its picture on the left.
-	inline constexpr int Version = 8;
+	//   9  …and a view's reads ride the same way (ibFetch): a connection of their own, bound by a key of their own, so a
+	//      list's rows or a report's part read in the background never hold the client's calls up; fetch is answered
+	//      beside them, on the client's own connection as on that one.
+	inline constexpr int Version = 9;
 
 	// WHAT A CLIENT ASKS THE SERVER. On the wire a method is a name, as JSON-RPC has it; in code it is a type: the server
 	// reads the name once (MethodFromName) and nothing past it compares strings. A name is never changed; a new method
@@ -382,6 +385,16 @@ namespace ibProtocol {
 		inline constexpr const char* Control = "Control";
 		inline constexpr const char* Form    = "Form";      // the Key of the form drawn, when it is not the tab's own
 		inline constexpr const char* Request = "Request";
+		// (protocol 9) the reads' own connection, bound as the debugger's is: fetch {Command: Channel} on the client's
+		// connection → Channel, a key; fetch {Command: Listen, Channel} on a second connection of the same client binds
+		// that one. No Command — a read, on either.
+		inline constexpr const char* Command = "Command";
+		inline constexpr const char* Channel = "Channel";   // Channel's answer, Listen's key
+
+		enum class ibCommand : int {
+			Channel = 1,   // → Channel
+			Listen  = 2,   // {Channel}
+		};
 
 	}
 
@@ -1512,15 +1525,19 @@ namespace ibProtocol {
 
 		}
 
-		// A SPREADSHEET: the version of the sheet on show in the view, the sheet fetched whole — Sheet, in the form a
-		// template is stored in (the engine's ibSpreadsheetDescriptionMemory::WriteNode), ReadOnly beside it; edited here,
-		// it goes back the same way, event Change {Sheet}; a cell clicked, Cell {Row, Col}. A tab's spreadsheet view
-		// (ibView::ibKind::Spreadsheet) is the same.
+		// A SPREADSHEET: the version of the sheet on show in the view, the sheet fetched — Sheet, in the form a template is
+		// stored in (the engine's ibSpreadsheetDescriptionMemory::WriteNode), ReadOnly beside it: whole, or its rows a part
+		// at a time, fetch {Anchor, Count} — those rows, the columns' bands and the freeze, and the sheet's Rows; edited
+		// here, it goes back the same way, event Change {Sheet} — a part with its Anchor and Count takes the place of
+		// those rows; a cell clicked, Cell {Row, Col}. A tab's spreadsheet view (ibView::ibKind::Spreadsheet) is the same.
 		namespace ibSpreadsheet {
 
 			inline constexpr const char* Version      = "Version";
 			inline constexpr const char* Sheet        = "Sheet";
 			inline constexpr const char* ReadOnly     = "ReadOnly";
+			inline constexpr const char* Anchor       = "Anchor";         // a part's: its first row, from 0
+			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
+			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet has
 			inline constexpr const char* ComposeState = "ComposeState";   // the State's: the sheet to its report (ibComposeState)
 			inline constexpr const char* GridLines    = "GridLines";      // the State's: its grid lines shown — a document's
 			inline constexpr const char* GridArea     = "GridArea";       // the State's: its areas shown — a template's

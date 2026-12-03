@@ -219,18 +219,24 @@ struct ibSpreadsheetCellDescription {
 	bool operator == (const ibSpreadsheetCellDescription& rhs) const {
 		return m_row == rhs.m_row && m_col == rhs.m_col
 			&& m_value == rhs.m_value
-			&& m_alignHorz == rhs.m_alignHorz
+			&& SameStyle(rhs)
+			&& m_row_size == rhs.m_row_size && m_col_size == rhs.m_col_size
+			&& m_isReadOnly == rhs.m_isReadOnly
+			&& m_fillSetType == rhs.m_fillSetType
+			&& m_detailsParameter == rhs.m_detailsParameter;
+	}
+
+	// Whether the other cell LOOKS the same — every field of a look, each by its own equality; what it holds and where
+	// it stands are not asked. A sheet's node writes a look once for all its cells (ibSpreadsheetDescriptionMemory).
+	bool SameStyle(const ibSpreadsheetCellDescription& rhs) const {
+		return m_alignHorz == rhs.m_alignHorz
 			&& m_alignVert == rhs.m_alignVert
 			&& m_textOrient == rhs.m_textOrient
 			&& m_font == rhs.m_font
 			&& m_backgroundColour == rhs.m_backgroundColour
 			&& m_textColour == rhs.m_textColour
 			&& m_borderAt[0] == rhs.m_borderAt[0] && m_borderAt[1] == rhs.m_borderAt[1] && m_borderAt[2] == rhs.m_borderAt[2] && m_borderAt[3] == rhs.m_borderAt[3]
-			&& m_row_size == rhs.m_row_size && m_col_size == rhs.m_col_size
-			&& m_fitMode == rhs.m_fitMode
-			&& m_isReadOnly == rhs.m_isReadOnly
-			&& m_fillSetType == rhs.m_fillSetType
-			&& m_detailsParameter == rhs.m_detailsParameter;
+			&& m_fitMode == rhs.m_fitMode;
 	}
 
 	unsigned int m_row, m_col;
@@ -591,6 +597,10 @@ struct ibSpreadsheetDescription {
 	// walk the whole cell vector.
 	int GetNumberRows() const { return (int)m_maxRow; }
 	int GetNumberCols() const { return (int)m_maxCol; }
+
+	// …and as long as the sheet it is a part of, its cells or not: a sheet read a part at a time (the thin client's) has
+	// the rows not read yet, empty until they are. Never shorter than its cells.
+	void SetNumberRows(int rows) { m_maxRow = std::max(m_maxRow, static_cast<unsigned int>(std::max(rows, 0))); }
 
 	// ------ row and col formatting
 	//
@@ -1402,6 +1412,13 @@ public:
 	// contained here, not in the property.
 	static bool ReadNode(const class ibDataValue& value, ibSpreadsheetDescription& spreadsheetDesc);
 	static bool WriteNode(class ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc);
+
+	// …and a PART of it, the rows [first, first + count): their cells and what the rows' bands say of them — a size, a
+	// break, an area or a group that starts in them, and the sheet's end, its last break, always — with the columns' bands
+	// and the freeze whole. Read back, the part takes the place of what stood in those rows and of the columns' bands: a
+	// sheet read a part at a time, and a part edited handed back (the thin client's sheet, 2026-12-03).
+	static bool ReadNode(const class ibDataValue& value, ibSpreadsheetDescription& spreadsheetDesc, int first, int count);
+	static bool WriteNode(class ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc, int first, int count);
 };
 
 #endif  

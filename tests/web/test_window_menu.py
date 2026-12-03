@@ -2,17 +2,10 @@
 read from the thin client's dictionary."""
 import unittest
 
-from harness import PageTest, tab
+from harness import PageTest, catalogue, tab
 
 # The frame's commands (ibFrame::ibCommand).
 EXIT, CLOSE_ALL = 6, 13
-
-
-def catalogue(words):
-    """A GNU catalogue (.po) of the pairs, as the translators write it: the header, then an entry a pair."""
-    entries = ['msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n']
-    entries += [f'msgid "{key}"\nmsgstr "{words[key]}"\n' for key in sorted(words)]
-    return '\n'.join(entries).encode()
 
 
 class WindowMenu(PageTest):

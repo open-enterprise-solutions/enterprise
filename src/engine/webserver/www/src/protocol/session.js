@@ -55,7 +55,7 @@ export class Session extends EventTarget {
 		this.client = null;
 		/** the name the person logged in under — what the browser keeps of theirs is kept under it */
 		this.user = '';
-		/** the language the client's own words are said in — the login's Locale (the base's) */
+		/** the language the client's own words are said in — the base's, as users and the login name it (Locale) */
 		this.locale = '';
 		/** @type {ProtocolNode | null} the frame held — its View the active tab's */
 		this.frame = null;
@@ -83,9 +83,10 @@ export class Session extends EventTarget {
 		return this.mode === Mode.Studio;
 	}
 
-	/** The names the login window offers — asked before the login, with no Client. */
+	/** The names the login window offers, and the language it speaks — asked before the login, with no Client. */
 	async users() {
 		const answer = await this.connection.call('users', {});
+		this.locale = answer.Locale ?? '';
 		return answer.Users ?? [];
 	}
 

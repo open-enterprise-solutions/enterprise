@@ -52,6 +52,13 @@ def tab(title='List', **extra):
     return {'title': title, 'table': table(**extra)}
 
 
+def catalogue(words):
+    """A GNU catalogue (.po) of the pairs, as the translators write it: the header, then an entry a pair."""
+    entries = ['msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n']
+    entries += [f'msgid "{key}"\nmsgstr "{words[key]}"\n' for key in sorted(words)]
+    return '\n'.join(entries).encode()
+
+
 class _Quiet(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript',
                       '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png'}

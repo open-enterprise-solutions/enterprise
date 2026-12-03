@@ -2635,15 +2635,23 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx)
 		m_cByteCode.m_listCode.emplace_back(std::move(c));
 	}
 
-	// ⭐ THE PLACE OF A `lock`, before the first row is read — the outermost source only, the one a lock may hold.
-	// It does nothing until the clause fills it in (the tail below), which it can only do from here: the clause
-	// is met after the loop has opened.
+	// ⭐ THE PLACES OF THE OFFER AND OF A `lock`, before the first row is read — the outermost source only, the one
+	// a `where` may narrow and a lock may hold. Each does nothing until the tail below fills it in, which it can
+	// only do from here: the clauses are met after the loop has opened.
+	//
+	// The offer is the chain's (OPER_LINQ_NARROW): the `where` read as a query's condition, run by the source
+	// if it can. Until 2026-12-03 only `.Where(…)` made it, and the block — the form a query is written in —
+	// read a register's turnovers whole to keep the accounts from 70 up in memory, the account read a row at a
+	// time, where the same condition in a query's text is one join (the start page, 400 ms of its 970).
 	if (linqCtx->m_linqQuery->m_bindings.empty()) {
-		ibByteUnit c; StampSource(c);
-		c.m_numOper = OPER_LINQ_LOCK;
-		c.m_param1  = b.iterInSlot;
-		c.m_param4  = b.valueSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		const short places[] = { OPER_LINQ_NARROW, OPER_LINQ_LOCK };
+		for (const short place : places) {
+			ibByteUnit c; StampSource(c);
+			c.m_numOper = place;
+			c.m_param1  = b.iterInSlot;
+			c.m_param4  = b.valueSlot;
+			m_cByteCode.m_listCode.emplace_back(std::move(c));
+		}
 	}
 
 	// OPER_FOREACH header
@@ -2744,6 +2752,20 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				const int whereFrom = (int)m_cByteCode.m_listCode.size();
 				const ibParamUnit whereExpr = GetExpression(context);
 				MarkThreeValuedNull(m_cByteCode, whereFrom, (int)m_cByteCode.m_listCode.size());
+
+				// ⭐ THE FIRST THING THE LOOP DOES is a filter of the source's own rows — no join, no `from`, no `let`
+				// before it — and only that one is offered (OPER_LINQ_NARROW, two places before the header): a later
+				// one reads a row something has already been done to. The OPER_IF below stays, so a source that
+				// cannot answer it loses nothing.
+				const int narrowIp = b.foreachStartIp - 2;
+				if (b.origin == ibLinqBinding::FromSource && whereFrom == b.foreachStartIp + 1 && narrowIp >= 0
+					&& m_cByteCode.m_listCode[narrowIp].m_numOper == OPER_LINQ_NARROW) {
+					ibByteUnit& narrow = m_cByteCode.m_listCode[narrowIp];
+					narrow.m_param2.m_numIndex = whereFrom;                              // first
+					narrow.m_param2.m_numArray = (long)m_cByteCode.m_listCode.size();    // one past last
+					narrow.m_param3 = whereExpr;                                         // where it lands
+				}
+
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;
 				c.m_param1 = whereExpr;

@@ -649,6 +649,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **The login speaks the base's language.** The browser's login and the thin client's login window spoke the browser's
+  or the machine's language, then the base's once the person was in. The base names its language before the login now:
+  `users` answers `Locale` beside the names.
 - **References sort as they read.** A table, a tabular section or an array sorted by a reference column came out in
   an order nobody chose - the references' guids. Catalogs come first now, then the charts, then documents, and
   enumerations last; within one kind a catalog orders by its description (or its code, where it is presented by it),

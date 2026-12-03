@@ -10,8 +10,9 @@
 //
 // A CLIENT'S CALLS COME ONE AT A TIME, so what its session runs while one is open is that call's: a line asks which call
 // is open of the session its fiber is leasing (ibWorkerPoolHeadless::CurrentLease). A call made while another is open
-// takes the lines until it is answered. A client's debugger's and assistant's calls are not told (ibClientHost::Call) —
-// they come beside its calls, not as one of them.
+// takes the lines until it is answered — a read on the reads' own connection (protocol 9) among them, which comes beside
+// the window's calls and ends before or after them: each answered closes its own. A client's debugger's and assistant's
+// calls are not told (ibClientHost::Call) — they come beside its calls, not as one of them.
 //
 // THE PLACE IS THE METHOD'S TEXT, interned once for the process — its address. So what a line asks (PlaceNow) is never
 // this object's: a line of another session told while it is being made, or gone, reaches nothing of it.
@@ -35,9 +36,11 @@ public:
 	// What it measured so far: the calls by their time descending, each with the lines it ran, and the lines of no call.
 	virtual ibProfileData GetProfile() const override;
 
-	// A client's call made and answered, in pairs — told by the client host while a measurement runs (IsRunning).
-	static void EnterCall(const class ibSession* session, const ibString& method);
-	static void LeaveCall(const class ibSession* session, std::size_t requestBytes, std::size_t answerBytes);
+	// A client's call made and answered, in pairs — told by the client host while a measurement runs (IsRunning). Made,
+	// it is its method's place; answered, the place says which of the session's calls open it was.
+	static const ibString* EnterCall(const class ibSession* session, const ibString& method);
+	static void LeaveCall(const class ibSession* session, const ibString* method, std::size_t requestBytes,
+		std::size_t answerBytes);
 
 private:
 

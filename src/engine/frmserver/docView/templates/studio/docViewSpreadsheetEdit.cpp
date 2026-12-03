@@ -2,10 +2,10 @@
 #include "docViewComposerEdit.h"   // a composer template's view
 
 #include "backend/metaCollection/metaTemplateObject.h"
-#include "core/description/spreadsheetDescription.h"   // ibSpreadsheetDescriptionMemory — the sheet as it is stored
+#include "core/description/spreadsheetDescription.h"   // ibSpreadsheetDescription — the sheet as it is stored
 #include "core/serialize/dataBuilder.h"
 
-#include "frmserver/visualView/ctrl/gridBox.h"   // g_controlGridBoxCLSID — the node a client draws a sheet from
+#include "frmserver/visualView/ctrl/gridBox.h"   // g_controlGridBoxCLSID — the node a client draws a sheet from; the sheet fetched and changed as a box's
 
 // ----------------------------------------------------------------------------
 // ibSpreadsheetTemplateView implementation
@@ -21,17 +21,16 @@ void ibSpreadsheetTemplateView::OnDraw(ibDataNode& frame)
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridArea, true);
 }
 
-bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& /*request*/, ibDataNode& response)
+bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& request, ibDataNode& response)
 {
 	const ibValueMetaObjectTemplateBase* const creator =
 		GetDocument()->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>();
 	if (creator == nullptr)
 		return false;
 
-	ibDataValue sheet;
-	if (!ibSpreadsheetDescriptionMemory::WriteNode(sheet, creator->GetTemplateDesc().GetSpreadsheetDesc()))
+	// The template's sheet as it is stored — whole or the part of its rows asked, as a box's sheet is fetched…
+	if (!ibFetchSpreadsheet(creator->GetTemplateDesc().GetSpreadsheetDesc(), request, response))
 		return false;
-	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, sheet);
 	// …and read-only where the application may not be edited, as the desktop's editor was.
 	if (!creator->IsEditable())
 		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, true);
@@ -51,8 +50,9 @@ bool ibSpreadsheetTemplateView::OnClientEvent(ibProtocol::ibEvent::ibKind event,
 		// A cell clicked is the edit's, as on the desktop's sheet being edited.
 		return true;
 	case ibProtocol::ibEvent::ibKind::Change: {
-		ibSpreadsheetDescription sheet;
-		if (!creator->IsEditable() || !ibSpreadsheetDescriptionMemory::ReadNode(args.GetProperty(ibProtocol::ibForm::ibSpreadsheet::Sheet), sheet))
+		// The sheet handed back, whole or a part of its rows, read into the one stored…
+		ibSpreadsheetDescription sheet = creator->GetTemplateDesc().GetSpreadsheetDesc();
+		if (!creator->IsEditable() || !ibChangeSpreadsheet(args, sheet))
 			return false;
 		// Where the desktop's editor wrote — the metaobject's sheet — and the application modified (ibMetaDocument::Modify).
 		creator->SetTemplateDesc(sheet);

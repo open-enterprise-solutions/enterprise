@@ -74,6 +74,12 @@ public:
 	// out: false, and the next call finds the connection open.
 	bool Mcp(const ibProtocolNode& params, ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error);
 
+	// ⭐ A VIEW'S READS, ON A CONNECTION OF THEIR OWN (protocol 9) — fetch {…} beside this one's calls: a list's rows or a
+	// sheet's part read on a thread never hold the window's call up (2026-12-03: the window stood 1,27 s behind a report's
+	// sheet). Opened and bound on first use, opened again when gone; the held events carried as any call carries them
+	// (CarryPending) — the answer's current row is the cursor's. Never with a frame. A call it lost is not sent again.
+	bool Fetch(const ibProtocolNode& params, ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error);
+
 	bool            IsLoggedIn() const { return !m_client.IsEmpty(); }
 	const ibString& GetClient() const { return m_client; }
 	int             GetProtocol() const { return m_protocol; }
@@ -86,6 +92,8 @@ private:
 
 	bool CallLocked(ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& result,
 		ibProtocol::ibRefusal& refusal, ibString& error);
+	// The held events, into a call's params as Pending — taken once (CallLocked, Fetch).
+	void CarryPending(ibProtocolNode& named);
 	// The socket dropped and the server offered to resume: open it again, login {Token} under a new id, and send
 	// `sent` again under the id it already carries. False — the session is gone, or this connection cannot return.
 	bool Resume(const ibMemoryBuffer& sent, ibProtocolNode& answer, ibProtocol::ibRefusal& refusal, ibString& error);
@@ -98,14 +106,21 @@ private:
 	// A lock of its own: what goes on it does not wait for this connection's call. Taken after m_mutex, never before it.
 	struct Channel {
 		std::mutex                                      mutex;
+		// The one opening it, the others waiting to find it open (Fetch) — taken before m_mutex, never after it.
+		std::mutex                                      binding;
 		ibString                                        client;
 		long long                                       lastId = 0;
 		std::function<void(const ibProtocolNode& news)> told;
 		std::unique_ptr<ibProtocolConnection>           connection;
 	};
-	// Opened and bound by the key `method` asks for; each `notification` of this client told. Empty `told` — closed.
+	// Each `notification` of this client told, on a connection opened and bound for it (BindChannel). Empty `told` — closed.
 	bool ListenChannel(Channel& channel, ibProtocol::ibMethod method, const char* notification,
 		std::function<void(const ibProtocolNode& news)> told, ibProtocol::ibRefusal& refusal, ibString& error);
+	// A connection of its own opened and bound by the key `method {Channel}` asks for on this one — the server's
+	// BindChannel's other end; `listen` told what comes on it before it is bound (none — nothing). Takes this one's lock,
+	// then the channel's: never called under the channel's.
+	bool BindChannel(Channel& channel, ibProtocol::ibMethod method,
+		std::function<void(const ibProtocolNode& said)> listen, ibProtocol::ibRefusal& refusal, ibString& error);
 	// `method` {…} on that connection, under its lock.
 	bool ChannelCallLocked(Channel& channel, ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& result,
 		ibProtocol::ibRefusal& refusal, ibString& error);
@@ -133,10 +148,11 @@ private:
 	std::mutex                  m_pendingMutex;
 	std::vector<ibProtocolNode> m_pending;
 
-	// (protocol 6, 7) THE DEBUGGER'S CONNECTION (ListenDebug) AND THE ASSISTANT'S (ListenMcp). Last: they go before the
-	// connection they were opened beside.
+	// (protocol 6, 7, 9) THE DEBUGGER'S CONNECTION (ListenDebug), THE ASSISTANT'S (ListenMcp) AND THE VIEWS' READS' (Fetch).
+	// Last: they go before the connection they were opened beside.
 	Channel m_debug;
 	Channel m_mcp;
+	Channel m_fetch;
 };
 
 #endif

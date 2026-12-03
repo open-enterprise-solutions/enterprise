@@ -1,7 +1,7 @@
 // THE LOGIN — as the thin client's start: the login goes first with no name, and only a name refused asks the person —
 // a base with no users lets them in at once. Then the names the base offers (users, asked before the login) and the
 // password; a refusal is said where it was made, and the person tries again with the password typed anew. Its words are
-// said in the browser's language: the base's is not known before the login.
+// said in the base's language, which came with the names.
 
 import { _ } from '../localization.js';
 import { Refusal } from '../protocol/connection.js';
@@ -14,9 +14,10 @@ import { hideSplash } from './splash.js';
  * @param {HTMLElement} root
  * @param {Session} session
  * @param {string} publication the base's name in the address
+ * @param {string[]} users the names the base offers (Session.users)
  * @returns {Promise<void>}
  */
-export async function logIn(root, session, publication) {
+export async function logIn(root, session, publication, users) {
 	let refused = '';
 	try {
 		await session.login('', '');
@@ -27,7 +28,6 @@ export async function logIn(root, session, publication) {
 		if (!(error instanceof Refusal) || error.code !== 401)
 			refused = /** @type {Error} */ (error).message;
 	}
-	const users = await session.users();
 	return new Promise((resolve) => {
 		const form = document.createElement('form');
 		form.className = 'login';

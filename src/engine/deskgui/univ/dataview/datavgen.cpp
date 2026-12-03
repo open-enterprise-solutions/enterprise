@@ -5152,6 +5152,12 @@ void ibDataViewCtrl::OnSize(wxSizeEvent& event)
 	// slack) — it fires whenever the buffer has room, regardless of why.
 	// No size-flag needed.
 
+	// AND THE WAIT ASKED AGAIN: a first read counts as one once the size can hold a row
+	// (UpdateBusyIndicator). Asked only on idle, a list laid out empty before its window
+	// was shown got its arc one pass after the window was on the screen — blank in the
+	// frame it came up in (2026-12-03, the start page).
+	UpdateBusyIndicator();
+
 	event.Skip();
 }
 
@@ -9497,8 +9503,9 @@ void ibDataViewCtrl::ShowBusyWindow(bool show)
 //                       there, so there is nothing left to say.
 //   the read is slow  → the arc appears. "Slow" is the only thing that needs a
 //                       number (kBusyShowDelayMs): a read that answers before an
-//                       eye can catch it must paint NOTHING, or every scrolled
-//                       portion flickers.
+//                       eye can catch it must paint NOTHING over the rows, or every
+//                       scrolled portion flickers. With no rows on screen there is
+//                       nothing to keep, and the arc is up at once.
 //
 // So the delay guards the appearance only. It is not a grace period for the
 // answer — the answer never waits.
@@ -9515,18 +9522,22 @@ void ibDataViewCtrl::UpdateBusyIndicator()
 	// short to hold a single row (a table box in the FORM EDITOR, sized to a couple
 	// of pixels of preview) never reaches a batch size, so its bootstrap stands
 	// armed for the life of the window. Read as waiting, that painted an arc that
-	// could never be taken off — a spinner over a form nobody is loading.
+	// could never be taken off — a spinner over a form nobody is loading. Nor does one
+	// with no model: its dispatch only disarms it (DispatchPagedFetch).
 	const bool bootstrapCanRun = m_pagedNeedsBootstrap
+	                          && GetModel() != nullptr
 	                          && m_tableAreaWin != nullptr
 	                          && GetCountPerPage() > 0;
 	const bool waiting = IsFetchInFlight() || bootstrapCanRun;
 
 	if (!waiting) {
-		// STILL LEGIBLE FIRST. The rows are already on screen — this only decides
-		// when the arc over them goes. If it has not been up long enough to be
-		// read, leave it and let the tick take it off; the tick is still running,
-		// which is why nothing here stops it on this path.
+		// STILL LEGIBLE FIRST — an arc the delay put up over rows already on screen: this
+		// only decides when it goes. If it has not been up long enough to be read, leave
+		// it and let the tick take it off; the tick is still running, which is why
+		// nothing here stops it on this path. An arc put up over NOTHING (below) goes as
+		// the rows come: they take its place, as a sheet takes its plate's.
 		if (m_busyShown
+		    && (m_busyShownMs - m_busySinceMs).ToLong() >= kBusyShowDelayMs
 		    && (wxGetUTCTimeMillis() - m_busyShownMs).ToLong() < kBusyMinShowMs)
 			return;
 
@@ -9550,24 +9561,24 @@ void ibDataViewCtrl::UpdateBusyIndicator()
 	if (!m_busyTimer.IsRunning())
 		m_busyTimer.Start(kBusyTickMs);
 
-	// THE DELAY APPLIES TO EVERY READ, including the one with nothing on screen yet.
+	// THE DELAY IS FOR A READ OVER ROWS ON SCREEN; NOTHING ON SCREEN, THE ARC AT ONCE.
 	//
-	// An empty table used to raise the arc on the first pass, on the reasoning that
-	// a blank rectangle says nothing and the wait is worth naming. In practice it
-	// named waits that were not waits: a RAM table answers in microseconds, so what
-	// the user got on every one of them was an arc appearing and then held for its
-	// minimum-show — a flash for a read that had already finished. Meanwhile the
-	// slow reads it was written for cross 200 ms anyway and show regardless.
-	//
-	// So there is ONE rule and no exception to it: a read that answers before an eye
-	// can catch it paints nothing at all. 200 ms of blank on a cold open is the
-	// cheaper of the two, and the rows usually beat it.
+	// Over rows the delay holds: they are still an answer, and a read that answers
+	// before an eye can catch it must paint nothing, or every scrolled portion flickers.
+	// A list with no rows yet has no answer to show, and a blank rectangle says
+	// nothing — the data is awaited, and that is said at once, as a sheet being
+	// composed says it with its plate (Max, 2026-12-03: "if you don't see the data and
+	// it is awaited — at the very least a wheel"; the start page came up whole, its
+	// sheets turning and its lists blank). It once held for its minimum-show over the
+	// rows of a read already finished, which read as a flash; it goes as they come now
+	// (above), so a fast read shows it for no more than that read.
 	//
 	// Checked here as well as in the tick: on the tick alone nothing could appear
 	// sooner than one cadence after the delay, which made the delay meaningless
 	// for anything shorter.
+	const bool nothingShown = (m_root != nullptr ? GetRowCount() : 0) == 0;
 	if (!m_busyShown
-	    && (wxGetUTCTimeMillis() - m_busySinceMs).ToLong() >= kBusyShowDelayMs) {
+	    && (nothingShown || (wxGetUTCTimeMillis() - m_busySinceMs).ToLong() >= kBusyShowDelayMs)) {
 		m_busyShown  = true;
 		m_busyShownMs = wxGetUTCTimeMillis();   // the minimum above counts from HERE
 		ShowBusyWindow(true);
