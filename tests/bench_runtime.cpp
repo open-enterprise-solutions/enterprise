@@ -1685,6 +1685,51 @@ TEST(RuntimeBench, DISABLED_MethodResolve) {
     SUCCEED();
 }
 
+// --- a property found on a WIDE surface: ns per obj.Name ------------------
+// The rows above are narrow: Array's 15 methods, a Structure's three fields. An
+// object of a hundred attributes is what a walk of the member table answers for
+// (ibMemberTable::FindProp, every row's name number compared — no find index
+// since 2026-12-03). A row of a ValueTable is the widest surface a script reaches
+// with no application: its names are its table's columns, in their order, so C1
+// is the first row walked and the last column the last. The cell itself is found
+// by a binary search (ibRowValues::find_value), the same for both columns — what
+// the two rows differ by IS the walk.
+TEST(RuntimeBench, DISABLED_PropResolve) {
+    const long n = 200000;
+    const int width = 100;
+    ibString columns;
+    for (int c = 1; c <= width; ++c)
+        columns += ibString::Format(wxT("  t.Columns.AddColumn(\"C%d\");\n"), c);
+    ibCompileCode cc(wxT("test"), wxT("memory"), false);
+    ASSERT_TRUE(Build(cc,
+        wxT("var r public;\n")
+        wxT("Procedure Fill() Public\n")
+        wxT("  var t; t = New ValueTable;\n")
+        + columns
+        + ibString::Format(wxT("  r = t.Add(); r.C1 = 1; r.C%d = 1;\n"), width) +
+        wxT("EndProcedure\n")
+        wxT("Function First(n) Public\n")
+        wxT("  var i; var s; i = 0; s = 0;\n")
+        wxT("  While i < n Do s = s + r.C1; i = i + 1; EndDo;\n")
+        wxT("  Return s;\n")
+        wxT("EndFunction\n")
+        wxT("Function Last(n) Public\n")
+        wxT("  var i; var s; i = 0; s = 0;\n")
+        + ibString::Format(wxT("  While i < n Do s = s + r.C%d; i = i + 1; EndDo;\n"), width) +
+        wxT("  Return s;\n")
+        wxT("EndFunction\n")));
+    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    ASSERT_TRUE(pu.CallAsProc(wxT("Fill")));
+
+    ibValue argN((int)n), ret;
+    const std::string of = " of " + std::to_string(width) + " (ns)";
+    const double firstTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("First"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
+    RowOes(("prop first" + of).c_str(), firstTot / double(n), "ns", firstTot);
+    const double lastTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Last"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
+    RowOes(("prop last" + of).c_str(), lastTot / double(n), "ns", lastTot);
+    SUCCEED();
+}
+
 // --- a shape closer to GENERATED code -------------------------------------
 // The five scenarios above are microbenchmarks: a tight arithmetic loop, a
 // recursion, a concatenation. They were chosen for what stresses the
