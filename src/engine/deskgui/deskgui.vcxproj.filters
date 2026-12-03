@@ -357,6 +357,9 @@
     <ClInclude Include="univ\ctrl\button.h">
       <Filter>univ\ctrl</Filter>
     </ClInclude>
+    <ClInclude Include="univ\ctrl\buttonStyle.h">
+      <Filter>univ\ctrl</Filter>
+    </ClInclude>
     <ClInclude Include="univ\ctrl\calendarCtrl.h">
       <Filter>univ\ctrl</Filter>
     </ClInclude>

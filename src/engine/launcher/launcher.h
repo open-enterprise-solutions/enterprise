@@ -18,13 +18,38 @@
 #include "deskgui/univ/ctrl/listBox.h"
 #include "deskgui/univ/ctrl/staticText.h"
 #include "deskgui/univ/dialog.h"
+#include "deskgui/univ/panel.h"
 
-// ⭐ THE LAUNCHER'S PICTURES — the desktop's, as the studio and the workspace draw them: a desktop program
-// like them, it is answered by the same art providers (the core's stock pictures, the theme's), so it names their ids
-// where it has their act, takes the core's application for the studio, and draws only the web client's globe, its own
-// (launcher_res.cpp).
-enum class ibLauncherPicture { Workspace, Studio, Web, Add, Edit, Delete, Exit };
-wxBitmapBundle ibGetLauncherPicture(ibLauncherPicture which);
+// ⭐ THE LAUNCHER'S PICTURES — drawn for its tiles, a size over a tool's, in the platform's one manner (flat silhouettes
+// in the palette's hues, white marks: docs/private/ui-palette.md § Pictures); the studio keeps the core's application,
+// the picture it opens with (launcher_res.cpp). `Welcome` is the empty list's illustration, a PNG of its own size.
+enum class ibLauncherPicture { Workspace, Studio, Web, Add, Edit, Delete, Exit, Welcome };
+wxBitmapBundle ibGetLauncherPicture(ibLauncherPicture which, const wxSize& size);
+
+// THE BASES' PANEL — the list on a rounded plate of the content's colour, its rim the palette border, the accent's while
+// the list has the focus, the chosen base's address on a line at its foot; with no base in it, the list makes way for a
+// welcome: the illustration, the launcher's name, a line under it.
+class ibLauncherBasePanel : public ibPanel {
+public:
+	ibLauncherBasePanel(wxWindow* parent);
+
+	ibListBox* GetList() const { return m_list; }
+
+	// the list, or the welcome where it has no base - after every change to its rows
+	void UpdateEmpty();
+
+	// the chosen base's address, at the plate's foot - empty, none
+	void SetAddress(const wxString& address);
+
+	virtual void EraseBackground(wxDC& dc, const wxRect& rect) override;
+
+private:
+	int FooterHeight() const;
+
+	ibListBox* m_list;
+	wxBitmapBundle m_welcome;   // the illustration, read once
+	wxString m_address;
+};
 
 // HOW A BASE IS REACHED — the three a client knows: a file base, opened in its own process; a base of the server
 // cluster, over its port; a web server's publication, by the link a browser shows for it. The last two are one road
@@ -47,8 +72,8 @@ struct ibListInfo {
 // it is destroyed, and the application ends with it.
 class ibDialogLauncher : public ibDialog {
 
+	ibLauncherBasePanel* m_basePanel;
 	ibListBox* m_listIBwnd;
-	ibStaticText* m_staticDBName;
 	ibButton* m_buttonWorkspace;
 	ibButton* m_buttonStudio;
 	ibButton* m_buttonWeb;
@@ -64,7 +89,7 @@ public:
 	void LoadListIB();
 	void SaveListIB();
 
-	ibDialogLauncher(wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Launch OES"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(520, 420), long style = wxDEFAULT_FRAME_STYLE | wxRESIZE_BORDER);
+	ibDialogLauncher(wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Launch OES"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxSize(720, 540), long style = wxDEFAULT_FRAME_STYLE | wxRESIZE_BORDER);
 	virtual ~ibDialogLauncher();
 
 	//events:

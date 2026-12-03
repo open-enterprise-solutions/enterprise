@@ -196,6 +196,7 @@
   <ItemGroup>
     <ClInclude Include="connectionDB.h" />
     <ClInclude Include="launcher.h" />
+    <ClInclude Include="launcherWelcome_png.h" />
     <ClInclude Include="mainApp.h" />
   </ItemGroup>
   <ItemGroup>

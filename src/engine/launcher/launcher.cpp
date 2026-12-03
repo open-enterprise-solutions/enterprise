@@ -14,8 +14,22 @@
 #include "core/exception.h"         // ibCoreException — a list that is not well-formed
 #include "core/xml/xmlDocument.h"   // ibXmlDocument — the list as read
 #include "core/xml/xmlText.h"       // ibXmlWriter — the list as written
+#include "core/style/style.h"        // ibStyle::Platform — the panel's colours, the theme's tiers
+#include "deskgui/typeconv.h"        // typeConv::ColourToWxColour
+#include "deskgui/univ/ctrl/staticLine.h"
+
+#include <memory>         // std::unique_ptr — the panel's smoothed DC
+#include <wx/dcgraph.h>   // wxGCDC — the plate's rounded rim smoothed
+#include <wx/settings.h>  // wxSystemSettings::GetAppearance — the look in force
+#include <wx/control.h>   // wxControl::Ellipsize — a long address cut in the middle
 
 namespace {
+
+// A colour of the platform style in the look in force — the tiers the theme paints with (docs/private/ui-palette.md).
+wxColour StyleColour(ibStyleItem item) {
+	const ibStyleLook look = wxSystemSettings::GetAppearance().IsDark() ? ibStyleLook::Dark : ibStyleLook::Light;
+	return typeConv::ColourToWxColour(std::get<ibColour>(ibStyle::Platform().Get(item, look)));
+}
 
 wxString BuildLaunchCommand(const wxString& exeName, const ibListInfo& info, ibLaunchSecrets& secrets) {
 	// The program beside this one — a flat build's studio beside launcher, a bundle's studio.app beside launcher.app
@@ -174,84 +188,66 @@ ibDialogLauncher::ibDialogLauncher(wxWindow* parent, wxWindowID id, const wxStri
 {
 	Bind(wxEVT_CLOSE_WINDOW, &ibDialogLauncher::OnCloseWindow, this);
 
-	this->SetSizeHints(wxDefaultSize, wxDefaultSize);
+	this->SetSizeHints(FromDIP(wxSize(600, 480)), wxDefaultSize);
+
+	const int edge = FromDIP(16);   // the window's margin, and the gap between the list and the buttons
+	const int step = FromDIP(10);   // between two buttons of a group
 
 	wxBoxSizer* mainSizer = new wxBoxSizer(wxHORIZONTAL);
 	wxBoxSizer* sizerLeft = new wxBoxSizer(wxVERTICAL);
 
-	// the bases' names two points over the window's font, the row the theme's for that text (GetListboxItemHeight) - as
-	// every list's (four over until 2026-11-13, then two - "too tall", then none - "the text is small", then one - "the
-	// row is right, the font is crooked": 13 pixels of Segoe UI; then two, chosen from four sizes drawn; Max each time);
-	// on GTK3/Cocoa the same
-	m_listIBwnd = new ibListBox(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, nullptr, wxLB_SINGLE);
-	wxFont listFont = GetFont();
-	listFont.SetPointSize(listFont.GetPointSize() + 2);
-	m_listIBwnd->SetFont(listFont);
-
+	m_basePanel = new ibLauncherBasePanel(this);
+	m_listIBwnd = m_basePanel->GetList();
 	m_listIBwnd->Bind(wxEVT_LISTBOX, &ibDialogLauncher::OnSelectedList, this);
 	m_listIBwnd->Bind(wxEVT_LISTBOX_DCLICK, &ibDialogLauncher::OnSelectedDClickList, this);
+	sizerLeft->Add(m_basePanel, 1, wxEXPAND);
 
-	sizerLeft->Add(m_listIBwnd, 1, wxALL | wxEXPAND, 8);
+	mainSizer->Add(sizerLeft, 1, wxALL | wxEXPAND, edge);
 
-	// the chosen base's address under the list, in the window's own font
-	m_staticDBName = new ibStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
-	sizerLeft->Add(m_staticDBName, 0, wxALL | wxEXPAND, FromDIP(5));
-
-	mainSizer->Add(sizerLeft, 1, wxEXPAND, FromDIP(5));
+	// THE BUTTONS ARE TILES (ibButtonStyle): the three that start a program lead on - their picture and label at the
+	// leading edge, a chevron at the trailing one; the list's own commands and Exit centred.
+	const ibButtonStyle launch{ ibButtonVariant::Tile, ibButtonSize::Large, ibButtonAlign::Start, true };
+	const ibButtonStyle command{ ibButtonVariant::Tile, ibButtonSize::Large, ibButtonAlign::Centre, false };
+	const wxSize pictureSize(22, 22);
+	const auto makeButton = [&](wxWindowID buttonId, const wxString& label, ibLauncherPicture picture,
+		const ibButtonStyle& buttonStyle, void (ibDialogLauncher::*handler)(wxCommandEvent&)) {
+		ibButton* button = new ibButton(this, buttonId, label);
+		button->SetButtonStyle(buttonStyle);
+		button->SetBitmap(ibGetLauncherPicture(picture, pictureSize));
+		button->Bind(wxEVT_BUTTON, handler, this);
+		return button;
+	};
+	const auto separator = [this]() { return new ibStaticLine(this, wxID_ANY); };
 
 	wxBoxSizer* sizerRight = new wxBoxSizer(wxVERTICAL);
 
-	// The workspace twice - its window and the browser - then, apart, the studio.
-	m_buttonWorkspace = new ibButton(this, wxID_ANY, _("Workspace (GUI)"), wxDefaultPosition, wxDefaultSize, 0);
-	m_buttonWorkspace->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Workspace));
-	m_buttonWorkspace->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonWorkspace, this);
+	// The workspace twice - its window and the browser - then the studio.
+	m_buttonWorkspace = makeButton(wxID_ANY, _("Workspace (GUI)"), ibLauncherPicture::Workspace, launch, &ibDialogLauncher::OnButtonWorkspace);
+	m_buttonWeb = makeButton(wxID_ANY, _("Workspace (Web)"), ibLauncherPicture::Web, launch, &ibDialogLauncher::OnButtonWeb);
+	m_buttonStudio = makeButton(wxID_ANY, _("Studio (GUI)"), ibLauncherPicture::Studio, launch, &ibDialogLauncher::OnButtonStudio);
+	sizerRight->Add(m_buttonWorkspace, 0, wxEXPAND);
+	sizerRight->Add(m_buttonWeb, 0, wxTOP | wxEXPAND, step);
+	sizerRight->Add(m_buttonStudio, 0, wxTOP | wxEXPAND, step);
 
-	sizerRight->Add(m_buttonWorkspace, 0, wxALL | wxEXPAND, FromDIP(5));
+	sizerRight->Add(separator(), 0, wxTOP | wxBOTTOM | wxEXPAND, FromDIP(22));
 
-	m_buttonWeb = new ibButton(this, wxID_ANY, _("Workspace (Web)"), wxDefaultPosition, wxDefaultSize, 0);
-	m_buttonWeb->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Web));
-	m_buttonWeb->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonWeb, this);
+	// The list's own: a base added, edited, deleted.
+	m_buttonAdd = makeButton(wxID_ANY, _("Add"), ibLauncherPicture::Add, command, &ibDialogLauncher::OnButtonAdd);
+	m_buttonEdit = makeButton(wxID_ANY, _("Edit"), ibLauncherPicture::Edit, command, &ibDialogLauncher::OnButtonEdit);
+	m_buttonDelete = makeButton(wxID_ANY, _("Delete"), ibLauncherPicture::Delete, command, &ibDialogLauncher::OnButtonDelete);
+	sizerRight->Add(m_buttonAdd, 0, wxEXPAND);
+	sizerRight->Add(m_buttonEdit, 0, wxTOP | wxEXPAND, step);
+	sizerRight->Add(m_buttonDelete, 0, wxTOP | wxEXPAND, step);
 
-	sizerRight->Add(m_buttonWeb, 0, wxALL | wxEXPAND, FromDIP(5));
-	sizerRight->AddSpacer(FromDIP(10));
+	// Exit at the bottom, apart.
+	sizerRight->AddStretchSpacer(1);
+	sizerRight->Add(separator(), 0, wxTOP | wxBOTTOM | wxEXPAND, FromDIP(22));
+	m_buttonExit = makeButton(wxID_EXIT, _("Exit"), ibLauncherPicture::Exit, command, &ibDialogLauncher::OnButtonClose);
+	sizerRight->Add(m_buttonExit, 0, wxEXPAND);
 
-	m_buttonStudio = new ibButton(this, wxID_ANY, _("Studio (GUI)"), wxDefaultPosition, wxDefaultSize, 0);
-	m_buttonStudio->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Studio));
-	m_buttonStudio->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonStudio, this);
-
-	sizerRight->Add(m_buttonStudio, 0, wxALL | wxEXPAND, FromDIP(5));
-	sizerRight->Add(0, 0, 1, wxEXPAND, FromDIP(5));
-
-	m_buttonAdd = new ibButton(this, wxID_ANY, _("Add"), wxDefaultPosition, wxDefaultSize, 0);
-	m_buttonAdd->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Add));
-	sizerRight->Add(m_buttonAdd, 0, wxALL | wxEXPAND, FromDIP(5));
-
-	m_buttonAdd->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonAdd, this);
-
-	m_buttonEdit = new ibButton(this, wxID_ANY, _("Edit"), wxDefaultPosition, wxDefaultSize, 0);
-
-	m_buttonEdit->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Edit));
-	sizerRight->Add(m_buttonEdit, 0, wxALL | wxEXPAND, FromDIP(5));
-
-	m_buttonEdit->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonEdit, this);
-
-	m_buttonDelete = new ibButton(this, wxID_ANY, _("Delete"), wxDefaultPosition, wxDefaultSize, 0);
-
-	m_buttonDelete->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Delete));
-	sizerRight->Add(m_buttonDelete, 0, wxALL | wxEXPAND, FromDIP(5));
-
-	m_buttonDelete->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonDelete, this);
-
-	sizerRight->Add(0, 0, 1, wxEXPAND, FromDIP(5));
-
-	m_buttonExit = new ibButton(this, wxID_EXIT, _("Exit"), wxDefaultPosition, wxDefaultSize, 0);
-
-	m_buttonExit->SetBitmap(ibGetLauncherPicture(ibLauncherPicture::Exit));
-	sizerRight->Add(m_buttonExit, 0, wxALL | wxEXPAND, FromDIP(5));
-
-	m_buttonExit->Bind(wxEVT_BUTTON, &ibDialogLauncher::OnButtonClose, this);
-
-	mainSizer->Add(sizerRight, 0, wxEXPAND, FromDIP(5));
+	// the column as wide as its widest tile, and no narrower than a third of the window it was laid out for
+	sizerRight->SetMinSize(wxSize(FromDIP(240), -1));
+	mainSizer->Add(sizerRight, 0, wxTOP | wxBOTTOM | wxRIGHT | wxEXPAND, edge);
 
 	this->SetSizer(mainSizer);
 	this->Layout();
@@ -259,6 +255,128 @@ ibDialogLauncher::ibDialogLauncher(wxWindow* parent, wxWindowID id, const wxStri
 	this->Centre(wxBOTH);
 
 	LoadListIB();
+	m_basePanel->UpdateEmpty();
+}
+
+// THE BASES' PANEL (launcher.h). The list stands inside the plate's rim, clear of its rounded corners; its own frame
+// goes - the plate's rim is the frame, and it shows the list's focus.
+ibLauncherBasePanel::ibLauncherBasePanel(wxWindow* parent) : ibPanel(parent, wxID_ANY)
+{
+	m_welcome = ibGetLauncherPicture(ibLauncherPicture::Welcome, wxDefaultSize);
+	m_list = new ibListBox(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, nullptr, wxLB_SINGLE | wxBORDER_NONE);
+
+	// the bases' names two points over the window's font, the row the theme's for that text (GetListboxItemHeight) - as
+	// every list's (four over until 2026-11-13, then two - "too tall", then none - "the text is small", then one - "the
+	// row is right, the font is crooked": 13 pixels of Segoe UI; then two, chosen from four sizes drawn; Max each time);
+	// on GTK3/Cocoa the same
+	wxFont listFont = GetFont();
+	listFont.SetPointSize(listFont.GetPointSize() + 2);
+	m_list->SetFont(listFont);
+
+	// the rim follows the list's focus
+	const auto rim = [this](wxFocusEvent& event) { Refresh(); event.Skip(); };
+	m_list->Bind(wxEVT_SET_FOCUS, rim);
+	m_list->Bind(wxEVT_KILL_FOCUS, rim);
+
+	wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
+	sizer->Add(m_list, 1, wxLEFT | wxRIGHT | wxTOP | wxEXPAND, FromDIP(8));
+	sizer->Add(0, FooterHeight());   // the address's line (EraseBackground)
+	SetSizer(sizer);
+}
+
+int ibLauncherBasePanel::FooterHeight() const
+{
+	return GetCharHeight() + FromDIP(16);
+}
+
+void ibLauncherBasePanel::SetAddress(const wxString& address)
+{
+	if (m_address == address)
+		return;
+	m_address = address;
+	Refresh();
+}
+
+void ibLauncherBasePanel::UpdateEmpty()
+{
+	const bool empty = m_list->IsEmpty();
+	if (m_list->IsShown() == !empty)
+		return;
+	m_list->Show(!empty);
+	Layout();
+	Refresh();
+}
+
+void ibLauncherBasePanel::EraseBackground(wxDC& dc, const wxRect& rect)
+{
+	// the ground at the plate's corners, the window's surface
+	const wxColour ground = GetParent()->GetBackgroundColour();
+	dc.SetPen(*wxTRANSPARENT_PEN);
+	dc.SetBrush(wxBrush(ground));
+	dc.DrawRectangle(rect);
+
+	// the plate: the content's colour, the palette border round it - the accent's while the list has the focus
+	const bool focused = m_list->IsShown() && m_list->HasFocus();
+	wxGraphicsContext* gc = wxGraphicsContext::CreateFromUnknownDC(dc);
+	std::unique_ptr<wxGCDC> owner(gc != nullptr ? new wxGCDC(gc) : nullptr);
+	wxDC& paint = owner ? static_cast<wxDC&>(*owner) : dc;
+	const int rimWidth = focused ? FromDIP(2) : 1;
+	wxRect plate(GetClientSize());
+	plate.Deflate(rimWidth / 2 + 1);
+	paint.SetPen(wxPen(StyleColour(focused ? ibStyleItem::AccentPressed : ibStyleItem::Border), rimWidth));
+	paint.SetBrush(wxBrush(StyleColour(ibStyleItem::FieldBackground)));
+	paint.DrawRoundedRectangle(plate, FromDIP(10));
+
+	// THE FOOT: a rule over it, the address in the alternate text, cut in the middle where it is long
+	if (m_list->IsShown()) {
+		const int footTop = plate.GetBottom() - FooterHeight() + FromDIP(4);
+		paint.SetPen(wxPen(StyleColour(ibStyleItem::Border)));
+		paint.DrawLine(plate.x + FromDIP(10), footTop, plate.GetRight() - FromDIP(10), footTop);
+		if (!m_address.empty()) {
+			paint.SetFont(GetFont());
+			paint.SetTextForeground(StyleColour(ibStyleItem::FormText));
+			const int room = plate.width - FromDIP(28);
+			const wxString shown = wxControl::Ellipsize(m_address, paint, wxELLIPSIZE_MIDDLE, room);
+			const int textH = paint.GetCharHeight();
+			paint.DrawText(shown, plate.x + FromDIP(14), footTop + (plate.GetBottom() - footTop - textH) / 2);
+		}
+		return;
+	}
+
+	// THE WELCOME: the illustration, the launcher's name under it, a line under that - as one block in the middle
+	const wxBitmap picture = m_welcome.GetBitmapFor(this);
+	const wxSize art = picture.IsOk() ? picture.GetLogicalSize() : wxSize();
+
+	wxFont titleFont = GetFont();
+	titleFont.SetFractionalPointSize(titleFont.GetFractionalPointSize() * 2.2);
+	titleFont.SetWeight(wxFONTWEIGHT_SEMIBOLD);
+	wxFont lineFont = GetFont();
+	lineFont.SetFractionalPointSize(lineFont.GetFractionalPointSize() + 3);
+
+	const wxString title = _("Launch OES");
+	const wxString line = _("Select a workspace to continue");
+	paint.SetFont(titleFont);
+	const wxSize titleSize = paint.GetTextExtent(title);
+	paint.SetFont(lineFont);
+	const wxSize lineSize = paint.GetTextExtent(line);
+
+	const int gapArt = FromDIP(8), gapLine = FromDIP(6);
+	const int blockH = art.y + gapArt + titleSize.y + gapLine + lineSize.y;
+	int y = plate.y + (plate.height - blockH) / 2;
+	const int cx = plate.x + plate.width / 2;
+
+	if (picture.IsOk())
+		paint.DrawBitmap(picture, cx - art.x / 2, y, true);
+	y += art.y + gapArt;
+
+	paint.SetFont(titleFont);
+	paint.SetTextForeground(StyleColour(ibStyleItem::FieldText));
+	paint.DrawText(title, cx - titleSize.x / 2, y);
+	y += titleSize.y + gapLine;
+
+	paint.SetFont(lineFont);
+	paint.SetTextForeground(StyleColour(ibStyleItem::FormText));
+	paint.DrawText(line, cx - lineSize.x / 2, y);
 }
 
 ibDialogLauncher::~ibDialogLauncher()
@@ -277,7 +395,7 @@ void ibDialogLauncher::OnSelectedList(wxCommandEvent& event) {
 	int selection = m_listIBwnd->GetSelection();
 	if (selection == wxNOT_FOUND) return;
 	auto itSelection = m_listInfoBase.begin() + selection;
-	m_staticDBName->SetLabel(FormatInfoLabel(itSelection->second));
+	m_basePanel->SetAddress(FormatInfoLabel(itSelection->second));
 }
 
 // ONE ROAD TO START AN APPLICATION — the double click, Enterprise and Studio were three copies of it.
@@ -363,7 +481,8 @@ void ibDialogLauncher::OnButtonAdd(wxCommandEvent& event) {
 		m_listIBwnd->AppendString(connection_db->GetNameIB());
 		m_listIBwnd->Select(m_listIBwnd->GetCount() - 1);
 
-		m_staticDBName->SetLabel(FormatInfoLabel(listInfo));
+		m_basePanel->SetAddress(FormatInfoLabel(listInfo));
+		m_basePanel->UpdateEmpty();
 	}
 
 	connection_db->Destroy();
@@ -388,7 +507,7 @@ void ibDialogLauncher::OnButtonEdit(wxCommandEvent& event) {
 		itSelection->first = connection_db->GetNameIB();
 		itSelection->second = listInfo;
 
-		m_staticDBName->SetLabel(FormatInfoLabel(listInfo));
+		m_basePanel->SetAddress(FormatInfoLabel(listInfo));
 	}
 	connection_db->Destroy();
 	event.Skip();
@@ -400,6 +519,8 @@ void ibDialogLauncher::OnButtonDelete(wxCommandEvent& event) {
 	auto itSelection = m_listInfoBase.begin() + selection;
 	m_listIBwnd->Delete(m_listIBwnd->GetSelection());
 	m_listInfoBase.erase(itSelection);
+	m_basePanel->SetAddress(wxEmptyString);
+	m_basePanel->UpdateEmpty();
 	event.Skip();
 }
 

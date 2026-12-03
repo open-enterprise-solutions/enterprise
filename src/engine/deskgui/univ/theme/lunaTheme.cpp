@@ -68,6 +68,30 @@ wxColour StyleColour(ibStyleItem item, size_t at)
 	return typeConv::ColourToWxColour(colours[std::min(at, colours.size() - 1)]);
 }
 
+// `from` moved the share `toward` of the way to `toward` - a face warmed toward the accent, an ink quietened toward its
+// ground.
+wxColour Blend(const wxColour& from, const wxColour& toward, double share)
+{
+	const auto mix = [share](unsigned char a, unsigned char b) {
+		return static_cast<unsigned char>(a + (b - a) * share + 0.5);
+	};
+	return wxColour(mix(from.Red(), toward.Red()), mix(from.Green(), toward.Green()), mix(from.Blue(), toward.Blue()));
+}
+
+// The DC smoothed - a graphics context over it, wxGCDC, the same calls as the DC's: a rounded corner and a slanted
+// line stepped in the plain DC on MSW. None where the platform gives no context: the plain DC draws then.
+std::unique_ptr<wxGCDC> SmoothDC(wxDC& dc)
+{
+	wxGraphicsRenderer* renderer = nullptr;
+#if defined(wxUSE_GRAPHICS_DIRECT2D) && wxUSE_GRAPHICS_DIRECT2D
+	renderer = wxGraphicsRenderer::GetDirect2DRenderer();
+#endif
+	if (renderer == nullptr)
+		renderer = wxGraphicsRenderer::GetDefaultRenderer();
+	wxGraphicsContext* const gc = renderer->CreateContextFromUnknownDC(dc);
+	return std::unique_ptr<wxGCDC>(gc != nullptr ? new wxGCDC(gc) : nullptr);
+}
+
 // An inactive caption: the panel's tier, lit from the top as the active one is - its bottom a shade darker.
 wxColour InactiveCaptionBottom()
 {
@@ -336,6 +360,69 @@ public:
 			*rectIn = rect;
 			rectIn->Deflate(1);
 		}
+	}
+
+	// A BUTTON WHOLE (ibButtonPaint): the ground at its rounded corners, its face, its rim - smoothed, the corners
+	// stepped in the plain DC. The rim is the palette border at rest and moves to the accent's terracotta as the mouse
+	// comes in (m_hover, a transition ibButton runs); focused it is the deep accent, two pixels - the theme's one
+	// activation mark, as a field's. A STANDARD button keeps its geometry - the window's one-pixel frame is this rim -
+	// its face the theme's in its state, the default one's the accent, lit under the mouse (2026-12-03: rounded, with a
+	// hover, at the launcher's redesign). A TILE is a plate raised off the ground: the button's tier (white on the light
+	// chrome, a step over the dark one), lit toward the powder under the mouse, warmed a little toward the accent focused.
+	virtual void DrawButtonFace(wxDC& dc, const wxRect& rect, int flags, const ibButtonPaint& look) override {
+		DrawSolidRect(dc, look.m_ground, rect);
+
+		const bool disabled = (flags & wxCONTROL_DISABLED) != 0;
+		const bool focused = (flags & wxCONTROL_FOCUSED) && !disabled;
+		const bool isDefault = (flags & wxCONTROL_ISDEFAULT) && !disabled;
+		const double hover = disabled ? 0.0 : look.m_hover;
+		const bool tile = look.m_variant == ibButtonVariant::Tile;
+
+		wxColour face;
+		if (isDefault) {
+			face = (flags & wxCONTROL_PRESSED) ? StyleColour(ibStyleItem::AccentPressed)
+				: StyleColour(ibStyleItem::Accent).ChangeLightness(100 + static_cast<int>(10 * hover));
+		}
+		else if (tile) {
+			face = disabled ? look.m_ground
+				: (flags & wxCONTROL_PRESSED) ? m_scheme->Get(ibColourScheme::CONTROL_PRESSED)
+				: Blend(StyleColour(ibStyleItem::ButtonBackground), m_scheme->Get(ibColourScheme::CONTROL_CURRENT), hover);
+			if (focused)
+				face = Blend(face, StyleColour(ibStyleItem::Accent), IsDark() ? 0.10 : 0.06);
+		}
+		else {
+			face = look.m_face;
+		}
+
+		wxColour rim = Blend(StyleColour(ibStyleItem::Border), StyleColour(ibStyleItem::Accent), hover);
+		if (focused || isDefault)
+			rim = StyleColour(ibStyleItem::AccentPressed);
+		const int width = (focused && tile) ? dc.FromDIP(2) : 1;
+
+		std::unique_ptr<wxGCDC> smooth = SmoothDC(dc);
+		wxDC& paint = smooth ? static_cast<wxDC&>(*smooth) : dc;
+		wxRect plate(rect);
+		if (tile)
+			plate.Deflate(width / 2 + 1);
+		paint.SetPen(wxPen(rim, width));
+		paint.SetBrush(wxBrush(face));
+		paint.DrawRoundedRectangle(plate, dc.FromDIP(tile ? 8 : 5));
+	}
+
+	// the ">" smoothed, two strokes of a pixel and a half with round ends, in the label's colour halfway to the ground
+	virtual void DrawButtonChevron(wxDC& dc, const wxRect& rect, int flags) override {
+		std::unique_ptr<wxGCDC> smooth = SmoothDC(dc);
+		wxDC& paint = smooth ? static_cast<wxDC&>(*smooth) : dc;
+		const wxColour ink = (flags & wxCONTROL_DISABLED) ? StyleColour(ibStyleItem::DisabledText)
+			: Blend(dc.GetTextForeground(), StyleColour(ibStyleItem::ButtonBackground), 0.35);
+		wxPen pen(ink, dc.FromDIP(2));
+		pen.SetCap(wxCAP_ROUND);
+		pen.SetJoin(wxJOIN_ROUND);
+		paint.SetPen(pen);
+		const int half = dc.FromDIP(5);
+		const wxPoint tip(rect.x + (rect.width + half) / 2, rect.y + rect.height / 2);
+		const wxPoint points[] = { wxPoint(tip.x - half, tip.y - half), tip, wxPoint(tip.x - half, tip.y + half) };
+		paint.DrawLines(3, points);
 	}
 
 	virtual void DrawButtonLabel(wxDC& dc, const wxString& label,
