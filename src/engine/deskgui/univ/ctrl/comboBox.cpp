@@ -133,9 +133,18 @@ protected:
     }
 
 private:
+    // the item under a point of the list's own - none for a point outside it. The list is given the mouse while it is
+    // down on the Mac and on GTK (wxPopupTransientWindow::Show captures it, a GTK popup grabs the pointer), so it is
+    // told of a release above it too: the release of the very press on the ▾ that dropped it. VirtualHitTest answers
+    // any point above the rows with the first of them, its x not asked - the list closed as it opened and chose its
+    // first item on its own (2026-12-03, the login dialog's user on the Mac)
     int HitItem(const wxMouseEvent& event) const
     {
-        return VirtualHitTest(event.GetPosition().y);
+        const wxPoint pos = event.GetPosition();
+        if ( !GetClientRect().Contains(pos) )
+            return wxNOT_FOUND;
+
+        return VirtualHitTest(pos.y);
     }
 
     // the item under the mouse is the list's selection - the one Enter would choose
