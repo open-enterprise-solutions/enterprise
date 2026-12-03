@@ -48,8 +48,20 @@ bool ibValueForm::ReadAttributes(const ibDataNode& node)
 				// made, which keeps its own source (ibValueDynamicList::ReadProperty). Skipped whole, the author's
 				// settings of a list form's List were written on every save and read on none (2026-10-28).
 				// An object is no property object and has nothing here to take back.
-				if (ibPropertyObject* held = GetMainAttribute()->GetValueAsProperty())
+				ibFormAttributeValue* const main = GetMainAttribute();
+				if (ibPropertyObject* held = main->GetValueAsProperty())
 					held->ReadProperty(attrNode);
+				// ⭐ …AND THE ID ITS BINDINGS NAME. The ctor numbers the main as the form numbers everything now
+				// (GenerateNewID); a form saved before one numbering gave it the attributes' own first id, and its
+				// controls' sources still start there. Rebuilt under a new id, every control bound to the main —
+				// a list form's table and its columns — named a holder that is no longer there and went unbound:
+				// hidden, and fed no rows (2026-12-03).
+				const ibMetaID storedId = (ibMetaID)attrNode.GetValue<std::int32_t>(ibT("AttributeId"));
+				if (storedId > 0 && storedId != main->GetId()) {
+					DropAttributeBinds(main);
+					main->m_attribute->SetAttributeId(storedId);
+					WireAttribute(main);
+				}
 				continue;
 			}
 			ibValuePtr<ibFormAttributeValue> holder(new ibFormAttributeValue(this));   // builds its description

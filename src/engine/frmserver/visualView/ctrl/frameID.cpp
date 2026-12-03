@@ -46,6 +46,10 @@ ibFormID ibValueFrame::GenerateNewID()
 // a removal is never handed out again, so a binding that still names it cannot land on a newcomer.
 ibFormID ibValueForm::GenerateNewID()
 {
+	// A form saved before one numbering carries no NextId, and its elements and attributes were counted apart: the
+	// counter starts low, under ids they already hold. Stepped over, never handed out twice — and still only upwards.
+	while (FindAttributeById(m_nextId) != nullptr || FindControlByID(m_nextId) != nullptr)
+		++m_nextId;
 	return m_nextId++;
 }
 
