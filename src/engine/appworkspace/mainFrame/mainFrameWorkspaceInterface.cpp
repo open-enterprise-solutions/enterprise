@@ -720,13 +720,7 @@ class ibSubSystemWindow : public ibWindow {
 					return;
 
 				// The schema's own command — the server opens the item, as the panel's link opened it.
-				const bool executed = m_popupWindow->Open(refData->GetItem(), refData->GetType());
-				if (executed) {
-					// A click inside wxPopupTransientWindow doesn't dismiss it on
-					// every platform. Close it explicitly once the command has
-					// successfully opened its form.
-					m_popupWindow->Dismiss();
-				}
+				m_popupWindow->Open(refData->GetItem(), refData->GetType());
 			}
 
 			ibPopupSubWindow* m_popupWindow;
@@ -736,8 +730,20 @@ class ibSubSystemWindow : public ibWindow {
 
 		const ibProtocolNode& GetSection() const { return m_currentButton->GetSection(); }
 
-		// An item of the page opened — through the window (ibSubSystemWindow's Open).
-		bool Open(long long item, int type) const { return m_currentButton->GetMainWindow()->Open(item, type); }
+		// An item of the page opened — through the window (ibSubSystemWindow's Open), and the page put away once it has:
+		// a click inside wxPopupTransientWindow doesn't dismiss it on every platform.
+		// ⭐ AFTER THE CLICK, NOT INSIDE IT. The command can ask a question, and the question's modal loop runs this page's
+		// fade and the deletes waiting for idle: the page faded out and was destroyed under its link's handler, which read
+		// its freed members next (two dumps, 2026-12-03). Posted to the window, which outlives the page, the command runs
+		// with nothing of the page on the stack, and the page is put away through its button, which holds it only while
+		// it is open.
+		void Open(long long item, int type) const {
+			ibSubSystemButton* const button = m_currentButton;
+			button->GetMainWindow()->CallAfter([button, item, type] {
+				if (button->GetMainWindow()->Open(item, type))
+					button->DismissPopupWindow();
+			});
+		}
 
 		// ctors
 		ibPopupSubWindow() : m_currentButton(nullptr) {}
