@@ -892,7 +892,8 @@ public:
 	virtual bool IsEmpty() const override {
 		return m_view != nullptr
 			? m_view->Rows().empty()
-			: (m_rows.empty() && (m_index == nullptr || (m_index->m_buckets.empty() && m_index->m_seen.empty())));
+			: (m_rows.empty() && (m_index == nullptr
+				|| (m_index->m_buckets.empty() && m_index->m_pending.empty() && m_index->m_seen.empty())));
 	}
 	virtual ibString GetString() const override { return ibT("<linq>"); }   // watch-safe, and dull
 
@@ -973,35 +974,33 @@ public:
 	// ibValue, more allocations, worse locality. A `a + b·log₂(n)` fit matched the series and named
 	// the wrong cause; the fit was reading warm-up, which is why the same bench run ALONE gives a
 	// different curve than run after its neighbours.
-	// ⭐⭐ THE ORDER LIST HOLDS THE ENTRY, NOT A COPY OF THE KEY. It used to push the key a second
-	// time — the map already had it — and every reader then looked that key UP AGAIN to reach the
-	// bucket standing right beside it (`ibLinqGroups`: a find per group, with ibValue comparisons,
-	// for an address that was in hand at insert). A node of a standard map never moves, a rehash
-	// included, so keeping the entry is keeping both halves: the key to name the group and the rows
-	// to be its Values.
 	//
-	// ⭐ ONE LOOKUP, NOT TWO: `try_emplace` finds the key and places a new one in the same walk, where
-	// a `find` that missed was followed by an `emplace` that looked it up again.
+	// ⭐⭐ THE TABLE IS MADE ONCE, AT ITS SIZE (2026-12-03). Grown a key at a time, a hash relinks every
+	// node at each doubling — about two million scattered reads on the way to a million keys, which the
+	// cache hides at 16 000 and does not at a million: join +23% and group by +18% a row against the
+	// tree, the bench of a million rows (CI, Linux Release). A key and its row are set aside until the
+	// index is first asked (IndexedBuckets), and go under their keys then, the table reserved for all of
+	// them. Once a bucket can have been handed out, a row goes under its key at once: a view reads its
+	// rows anew each time (ibLinqBucketRows::Rows), and one still set aside would be missing from it.
 	void KeepInBucket(const ibValue& key, const ibValue& row) {
 		ibIndex& index = Index();
-		const auto placed = index.m_buckets.try_emplace(key, row);
-		if (placed.second) {
-			index.m_bucketOrder.push_back(&*placed.first);
-			return;
-		}
-		placed.first->second.Add(row);
+		if (index.m_buckets.empty())
+			index.m_pending.emplace_back(key, row);
+		else
+			KeepInBucket(index, key, row);
 	}
-	const ibLinqBucketRows* Bucket(const ibValue& key) const {
+	const ibLinqBucketRows* Bucket(const ibValue& key) {
 		if (m_index == nullptr)
 			return nullptr;
-		const auto found = m_index->m_buckets.find(key);
-		return found == m_index->m_buckets.end() ? nullptr : &found->second;
+		const ibIndex& index = IndexedBuckets();
+		const auto found = index.m_buckets.find(key);
+		return found == index.m_buckets.end() ? nullptr : &found->second;
 	}
 	// The buckets in FIRST-APPEARANCE order, each entry carrying its key and its rows together.
 	using ibBucketEntry = std::pair<const ibValue, ibLinqBucketRows>;
-	const std::vector<const ibBucketEntry*>& BucketOrder() const {
+	const std::vector<const ibBucketEntry*>& BucketOrder() {
 		static const std::vector<const ibBucketEntry*> s_none;
-		return m_index != nullptr ? m_index->m_bucketOrder : s_none;
+		return m_index != nullptr ? IndexedBuckets().m_bucketOrder : s_none;
 	}
 
 	// Rows into key order. A STABLE sort over an INDEX: equal keys keep the order they arrived in,
@@ -1134,11 +1133,45 @@ private:
 		std::unordered_set<ibValue, ibValueHash, ibValueEqual>                   m_seen;
 		std::unordered_map<ibValue, ibLinqBucketRows, ibValueHash, ibValueEqual> m_buckets;
 		std::vector<const ibBucketEntry*>                                        m_bucketOrder;
+		// Keys and their rows set aside until the buckets are first asked — see KeepInBucket. Only
+		// while m_buckets is empty: the first question takes them all.
+		std::vector<std::pair<ibValue, ibValue>>                                 m_pending;
 	};
 	ibIndex& Index() {
 		if (m_index == nullptr)
 			m_index.reset(new ibIndex());
 		return *m_index;
+	}
+	// The index with what was set aside under its keys, in the order it came: the table reserved once for
+	// all of it (a key per row at most), and the memory of the waiting list handed back.
+	ibIndex& IndexedBuckets() {
+		ibIndex& index = Index();
+		if (index.m_pending.empty())
+			return index;
+		index.m_buckets.reserve(index.m_pending.size());
+		for (const auto& [key, row] : index.m_pending)
+			KeepInBucket(index, key, row);
+		index.m_pending.clear();
+		index.m_pending.shrink_to_fit();
+		return index;
+	}
+
+	// ⭐⭐ THE ORDER LIST HOLDS THE ENTRY, NOT A COPY OF THE KEY. It used to push the key a second
+	// time — the map already had it — and every reader then looked that key UP AGAIN to reach the
+	// bucket standing right beside it (`ibLinqGroups`: a find per group, with ibValue comparisons,
+	// for an address that was in hand at insert). A node of a standard map never moves, a rehash
+	// included, so keeping the entry is keeping both halves: the key to name the group and the rows
+	// to be its Values.
+	//
+	// ⭐ ONE LOOKUP, NOT TWO: `try_emplace` finds the key and places a new one in the same walk, where
+	// a `find` that missed was followed by an `emplace` that looked it up again.
+	static void KeepInBucket(ibIndex& index, const ibValue& key, const ibValue& row) {
+		const auto placed = index.m_buckets.try_emplace(key, row);
+		if (placed.second) {
+			index.m_bucketOrder.push_back(&*placed.first);
+			return;
+		}
+		placed.first->second.Add(row);
 	}
 
 	// A VIEW borrows: it has no rows of its own and reads the owner's.
@@ -1218,6 +1251,10 @@ private:
 		// insertion-order preservation. Each key maps to an INDEX into
 		// m_groups; this was a linear `!(a<b) && !(b<a)` scan (O(N²)),
 		// then a tree (O(N log K)), and is one bucket probe per row now.
+		// The table reserved once where the upstream knows its rows (a key per row at most), not grown a
+		// doubling at a time — see ibValueLinqRows::KeepInBucket.
+		if (const long rows = m_upstream->Remaining(); rows > 0)
+			m_keyIdx.reserve((size_t)rows);
 		ibValue elem;
 		while (m_upstream->MoveNext(elem)) {
 			ibValue key;
@@ -1316,6 +1353,9 @@ private:
 		// vector of matching inner rows (multi-match support).
 		std::shared_ptr<ibValueIteratorState> innerIt = m_innerSrc.CreateIterator();
 		if (!innerIt) return;
+		// Reserved once where the inner side knows its rows — see ibValueLinqRows::KeepInBucket.
+		if (const long rows = innerIt->Remaining(); rows > 0)
+			m_hash.reserve((size_t)rows);
 		ibValue elem;
 		while (innerIt->MoveNext(elem)) {
 			ibValue rightK;
