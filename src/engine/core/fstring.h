@@ -387,14 +387,23 @@ public:
 	// …and against UTF-8 — a protocol's word, a narrow literal: the bytes decoded as they are compared, no text made of
 	// them (either string would make one, and the two of them made the comparison ambiguous).
 	CORE_API bool operator==(const char* utf8) const noexcept;
-	CORE_API bool IsSameAs(const ibString& o, bool caseSensitive = true) const;
+	// Inline, with SameText: a name a lookup compares is short, and most often the same one — or one text, shared.
+	bool IsSameAs(const ibString& o, bool caseSensitive = true) const {
+		return m_impl == o.m_impl || SameText(c_str(), Len(), o.c_str(), o.Len(), caseSensitive);
+	}
 	// …and exact for a literal and for wx's own string (a bytecode's names), read where they lie —
-	// the ones operator== has, and for the same reason.
-	CORE_API bool IsSameAs(const ibChar* s, bool caseSensitive = true) const;
+	// the ones operator== has, and for the same reason. A literal's length is the compiler's.
+	bool IsSameAs(const ibChar* s, bool caseSensitive = true) const {
+		if (s == nullptr) s = ibT("");
+		return SameText(c_str(), Len(), s, std::char_traits<ibChar>::length(s), caseSensitive);
+	}
 	CORE_API bool IsSameAs(const wchar_t* s, bool caseSensitive = true) const;
 	template <std::same_as<wxString> S>
 	bool IsSameAs(const S& s, bool caseSensitive = true) const { return IsSameAs(ibString(s), caseSensitive); }
-	CORE_API bool IsSameAs(ibChar c, bool caseSensitive = true) const;
+	bool IsSameAs(ibChar c, bool caseSensitive = true) const {
+		const std::u16string_view text = View();
+		return text.size() == 1 && (caseSensitive ? text[0] == c : ibToLower(text[0]) == ibToLower(c));
+	}
 	// ⭐ THE ORDER A SORT PUTS WORDS IN - Unicode's, CLDR's root by ICU (localization/collation.cpp): every alphabet at once,
 	// each in its own order, a capital beside its small letter, whatever languages one list holds - "apple", "Banana",
 	// "арбуз", "ґанок", "Ёж", "яблоко", "中文". Two texts that order calls equal and that are not the same characters (é
@@ -409,6 +418,13 @@ public:
 		std::uint64_t h = kIbHashBasis;
 		for (const ibChar ch : View())
 			h = ibHashCombine(h, ch);
+		return h;
+	}
+	// The same, case-blind: folded by ibToLower, as IsSameAs and CmpNoCase fold, so texts they call one are one number.
+	std::uint64_t GetHashNoCase() const noexcept {
+		std::uint64_t h = kIbHashBasis;
+		for (const ibChar ch : View())
+			h = ibHashCombine(h, ibToLower(ch));
 		return h;
 	}
 
@@ -466,6 +482,17 @@ private:
 
 	// wx's found-or-not: an int, -1 when absent.
 	static int AsFound(size_t at) noexcept { return at == npos ? -1 : static_cast<int>(at); }
+	
+	// Two texts the same, a case-insensitive pair folded (ibToLower) only where the characters differ — matching
+	// characters need no folding, and names that are the same usually match exactly.
+	static bool SameText(const ibChar* a, size_t an, const ibChar* b, size_t bn, bool caseSensitive) noexcept {
+		if (an != bn) return false;
+		for (size_t i = 0; i < an; ++i) {
+			if (a[i] == b[i]) continue;
+			if (caseSensitive || ibToLower(a[i]) != ibToLower(b[i])) return false;
+		}
+		return true;
+	}
 
 	Shared* m_impl = nullptr;   // nullptr = the empty string: no text, nothing allocated
 };

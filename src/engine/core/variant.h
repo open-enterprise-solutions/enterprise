@@ -181,8 +181,14 @@ public:
 	CORE_API virtual bool CompareValueEQ(const ibVariant& cParam) const;
 	CORE_API virtual bool CompareValueNE(const ibVariant& cParam) const;
 
-	// The object held — or this one, holding none.
-	CORE_API virtual ibVariant* GetRef() const;
+	// The object held — or this one, holding none. A walk along m_pRef, inline: every member a script reaches on an
+	// object asks it, and nothing has another answer to give.
+	ibVariant* GetRef() const {
+		const ibVariant* held = this;
+		while (held->IsReference() && held->m_pRef != nullptr)
+			held = held->m_pRef;
+		return const_cast<ibVariant*>(held);
+	}
 
 	template <typename T> inline bool ConvertToValue(T*& ptr) const {
 		if (IsReference()) {

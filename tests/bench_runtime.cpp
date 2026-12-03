@@ -1151,8 +1151,9 @@ TEST(RuntimeBench, DISABLED_StringValueCopy) {
 //
 //   * the member table rebuilds a wxString per row, so a million records lean on
 //     the allocator rather than on the pipeline;
-//   * the join index is a red-black tree (see JoinIndexContainer below), and a
-//     million ibValue keys stop fitting the cache the probe was measured inside;
+//   * the join index (a red-black tree when this was written, see JoinIndexContainer
+//     below; hashed since) — a million ibValue keys stop fitting the cache the
+//     probe was measured inside;
 //   * a million live ibValue is a million refcount pairs.
 //
 // So carrying the 16k number out to 1M is arithmetic, not a reading. This makes
@@ -1174,15 +1175,22 @@ TEST(RuntimeBench, DISABLED_StringValueCopy) {
 TEST(RuntimeBench, DISABLED_MillionRowScale) {
     ibCompileCode cc(wxT("test"), wxT("memory"), false);
     ASSERT_TRUE(Build(cc,
-        wxT("var src public; var inner public;\n")
+        wxT("var src public; var inner public; var mixed public;\n")
+        // `mixed` holds the same keys 0..n-1 out of order: a step of 7919 (a prime, so prime to every n here, and
+        // below the smallest) taken mod n visits each once. The keys in order flatter an ordered index — each
+        // insert lands on the one edge of the tree the cache already holds — and live data is not in order.
         wxT("Procedure Fill(n) Public\n")
-        wxT("  src = New Array; inner = New Array; var i; i = 0;\n")
-        wxT("  While i < n Do src.Add(i); inner.Add(i); i = i + 1; EndDo;\n")
+        wxT("  src = New Array; inner = New Array; mixed = New Array; var i; var k; i = 0; k = 0;\n")
+        wxT("  While i < n Do\n")
+        wxT("    src.Add(i); inner.Add(i); mixed.Add(k);\n")
+        wxT("    k = k + 7919; If k >= n Then k = k - n; EndIf;\n")
+        wxT("    i = i + 1;\n")
+        wxT("  EndDo;\n")
         wxT("EndProcedure\n")
         // Hands the arrays back before the process reports its last reading, so
         // the tail figure is not one scale's rows sitting on the next one's.
         wxT("Procedure Drop() Public\n")
-        wxT("  src = New Array; inner = New Array;\n")
+        wxT("  src = New Array; inner = New Array; mixed = New Array;\n")
         wxT("EndProcedure\n")
         wxT("Function SelectOnly() Public\n")
         wxT("  var q; q = from a in src select a;\n")
@@ -1194,6 +1202,14 @@ TEST(RuntimeBench, DISABLED_MillionRowScale) {
         wxT("EndFunction\n")
         wxT("Function GroupKeys() Public\n")
         wxT("  var q; q = from a in src group a by a into g select g;\n")
+        wxT("  Return q.Count();\n")
+        wxT("EndFunction\n")
+        wxT("Function JoinMixed() Public\n")
+        wxT("  var q; q = from a in mixed join b in mixed on a equals b select a;\n")
+        wxT("  Return q.Count();\n")
+        wxT("EndFunction\n")
+        wxT("Function GroupMixed() Public\n")
+        wxT("  var q; q = from a in mixed group a by a into g select g;\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")
         // Verbatim the RecordWalk body, so its 2500..20000 series and this one
@@ -1223,6 +1239,8 @@ TEST(RuntimeBench, DISABLED_MillionRowScale) {
         { "select",            wxT("SelectOnly"), false },
         { "join",              wxT("JoinKeys"),   false },
         { "group by",          wxT("GroupKeys"),  false },
+        { "join, keys mixed",  wxT("JoinMixed"),  false },
+        { "group, keys mixed", wxT("GroupMixed"), false },
         { "record build+walk", wxT("Walk"),       true  },
     };
     static const long scales[] = { 16000L, 64000L, 250000L, 1000000L };
@@ -1562,7 +1580,7 @@ TEST(RuntimeBench, DISABLED_StructBuild) {
 // --- Array: append and index ---------------------------------------------
 // `arr.Add(i)` is the other half of the LINQ blend row. Splitting it from the
 // loop's arithmetic says whether the cost is the STORAGE or the method
-// DISPATCH — the surface has 15 methods, above the hash-index threshold.
+// DISPATCH — the surface has 15 methods, found by name at run time (see MethodResolve).
 TEST(RuntimeBench, DISABLED_ArrayAdd) {
     const long n = 200000;
     ibCompileCode cc(wxT("test"), wxT("memory"), false);
@@ -1641,11 +1659,11 @@ TEST(RuntimeBench, DISABLED_LinqNoLambda) {
 
 // --- method resolve on a WIDE surface: ns per obj.Method() ----------------
 // Every scenario above resolves names against a tiny surface (host->script
-// looks one function up in a table of one), so all of them take
-// ibMemberTable's linear path. Array surfaces 15 methods — above
-// kFindIndexMin (12) — so this one goes through the INDEX instead, which
-// is where a lookup used to pay `name.Upper().ToStdWstring()`. Without this
-// row the suite cannot see a change to name resolution at all.
+// looks one function up in a table of one). Array surfaces 15 methods, and
+// a name the compiler could not number is found among them at run time —
+// ibMemberTable::FindMethod, the rows walked by their name's number (it was
+// an index until 2026-12-03, and before that `name.Upper().ToStdWstring()`).
+// Without this row the suite cannot see a change to name resolution at all.
 TEST(RuntimeBench, DISABLED_MethodResolve) {
     const long n = 200000;
     ibCompileCode cc(wxT("test"), wxT("memory"), false);
@@ -1654,8 +1672,7 @@ TEST(RuntimeBench, DISABLED_MethodResolve) {
         // Get, NOT Count: Count is an ibLinqMethod, so the compiler emits
         // OPER_CALL_LINQ for it and the runtime dispatches on an enum id with
         // no name lookup at all — the opposite of what this bench is for. Get
-        // is an ordinary method, so it goes OPER_CALL_METHOD -> FindMethod ->
-        // the index (Array surfaces 15 methods, above kFindIndexMin).
+        // is an ordinary method, so it goes OPER_CALL_METHOD -> FindMethod.
         wxT("  var arr; arr = New Array; arr.Add(1);\n")
         wxT("  var i; i = 0; var s; s = 0;\n")
         wxT("  While i < n Do s = arr.Get(0); i = i + 1; EndDo;\n")

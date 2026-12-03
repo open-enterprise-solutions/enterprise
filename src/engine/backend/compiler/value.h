@@ -190,7 +190,8 @@ public:
 			// callsites and any prop that needs eProp_Scoped or other
 			// non-readable/writable bits.
 			ibMemberTableProperty(const ibString& strPropName, unsigned int flags, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
-				: m_fieldName(strPropName), m_lData(lData), m_lAlias((int16_t)lPropAlias), m_flags((uint8_t)flags)
+				: m_fieldName(strPropName), m_lData(lData), m_lAlias((int16_t)lPropAlias), m_flags((uint8_t)flags),
+				  m_nameHash(static_cast<uint32_t>(strPropName.GetHashNoCase()))
 			{
 			}
 
@@ -201,7 +202,8 @@ public:
 			ibMemberTableProperty(const ibString& strPropName, bool readable, bool writable, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
 				: m_fieldName(strPropName),
 				  m_lData(lData), m_lAlias((int16_t)lPropAlias),
-				  m_flags((uint8_t)((readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u)))
+				  m_flags((uint8_t)((readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u))),
+				  m_nameHash(static_cast<uint32_t>(strPropName.GetHashNoCase()))
 			{
 			}
 
@@ -211,7 +213,8 @@ public:
 			ibMemberTableProperty(const ibString& strPropName, bool readable, bool writable, bool scoped, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
 				: m_fieldName(strPropName),
 				  m_lData(lData), m_lAlias((int16_t)lPropAlias),
-				  m_flags((uint8_t)((readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u) | (scoped ? eProp_Scoped : 0u)))
+				  m_flags((uint8_t)((readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u) | (scoped ? eProp_Scoped : 0u))),
+				  m_nameHash(static_cast<uint32_t>(strPropName.GetHashNoCase()))
 			{
 			}
 
@@ -230,13 +233,16 @@ public:
 			// One type serving both is why narrowing the flags alone bought nothing
 			// earlier: the saving vanished into the field beside it. Ordered wide to
 			// narrow, the whole tail now fits the pointer's own alignment slack —
-			// 8 + 4 + 2 + 1 = 15, so the record is 16 bytes where it was 24.
+			// 8 + 4 + 2 + 1 = 15, so the record is 16 bytes where it was 24. The name's hash below makes it 24
+			// again on x64.
 			ibString m_fieldName;
 			long     m_lData;
 			int16_t  m_lAlias;
 			uint8_t  m_flags = eProp_Readable | eProp_Writable;
 			// The level of the binder that appended it (GetBinderLevel); ibNOT_FOUND on a table filled by hand.
 			int8_t   m_level = ibNOT_FOUND;
+			// The name as a number (ibString::GetHashNoCase, its low half) — what FindProp compares before it reads a name.
+			uint32_t m_nameHash = 0;
 		};
 
 		// Bit-flags for method capabilities — counterpart to ibPropFlags.
@@ -250,7 +256,7 @@ public:
 
 			ibMemberTableMethod(const ibString& strMethodName, const ibString& strHelper, const long paramCount, unsigned int flags, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
 				: m_fieldName(strMethodName), m_strHelper(strHelper), m_lData(lData), m_lAlias((int16_t)lPropAlias), m_paramCount((int8_t)paramCount), m_flags((uint8_t)flags),
-				  m_nameHash(NameHash(strMethodName))
+				  m_nameHash(static_cast<uint32_t>(strMethodName.GetHashNoCase()))
 			{
 			}
 
@@ -259,7 +265,7 @@ public:
 				: m_fieldName(strMethodName), m_strHelper(strHelper), m_lData(lData),
 				  m_lAlias((int16_t)lPropAlias), m_paramCount((int8_t)paramCount),
 				  m_flags((uint8_t)(hasRet ? eMethod_HasReturn : 0u)),
-				  m_nameHash(NameHash(strMethodName))
+				  m_nameHash(static_cast<uint32_t>(strMethodName.GetHashNoCase()))
 			{
 			}
 
@@ -280,8 +286,9 @@ public:
 			uint8_t  m_flags = 0;
 			// The level of the binder that appended it (GetBinderLevel); ibNOT_FOUND on a table filled by hand.
 			int8_t   m_level = ibNOT_FOUND;
-			// ⭐ THE NAME AS A NUMBER (NameHash) — what a call the compiler stamped with this method's number asks,
-			// so that an interpreted call compares two integers and not two names (OPER_CALL_METHOD).
+			// ⭐ THE NAME AS A NUMBER (ibString::GetHashNoCase, its low half) — what a call the compiler stamped with this
+			// method's number asks, so that an interpreted call compares two integers and not two names
+			// (OPER_CALL_METHOD), and what FindMethod compares before it reads a name.
 			uint32_t m_nameHash = 0;
 		};
 
@@ -392,109 +399,9 @@ public:
 		// race a second Build()). No mutex object → zero per-instance footprint, no global
 		// serialization. acquire/release: seeing Built implies all the build's writes are
 		// visible. Steady state (already Built) is a single relaxed-ish load — no cost.
-		enum BuildState : uint8_t { kStale = 0, kBuilding = 1, kBuilt = 2, kInvalidating = 3 };
+		enum BuildState : uint8_t { kStale = 0, kBuilding = 1, kBuilt = 2 };
 		std::atomic<uint8_t> m_buildState{ kStale };
 
-		// Lazy name->index acceleration for FindProp / FindMethod (the runtime
-		// hot path — every Obj.Attr / obj.Method() resolves a name). Keyed on
-		// the name as declared, ordered by ibStringCaseFoldLess — the folding of
-		// IsSameAs, so a lookup is case-insensitive and reads the two buffers
-		// in place: no upper-cased copy of the asked name on every call (a posting
-		// that resolves a few million names spent a minute there, stack samples
-		// 2026-09-14, Debug). value = the FIRST matching vector index, so the result
-		// is identical to the old linear "first wins" scan. Used only when the
-		// surface is large enough to pay (kFindIndexMin); rebuilt lazily on the
-		// first lookup after a structural change. An empty map allocates nothing,
-		// so a small or never-searched helper costs zero.
-		static constexpr size_t kFindIndexMin = 12;
-		// Both name->index maps live in ONE heap node, allocated
-		// lazily only when a surface first crosses kFindIndexMin. The common case (a
-		// small or never-searched helper) carries just this null pointer — not two
-		// inline maps. emplace = keep first (lowest index), identical to the old
-		// linear "first wins" scan. The atomic state beside it serializes cold
-		// construction without a mutex per value.
-		struct FindIndex {
-			std::map<ibString, long, ibStringCaseFoldLess> prop;
-			std::map<ibString, long, ibStringCaseFoldLess> method;
-		};
-		mutable std::shared_ptr<const FindIndex> m_findIndex;
-		enum FindIndexState : uint8_t { kFindStale = 0, kFindBuilding = 1, kFindBuilt = 2 };
-		mutable std::atomic<uint8_t> m_findIndexState{ kFindStale };
-
-		void MarkFindIndexDirty() const {
-			while (m_findIndexState.load(std::memory_order_acquire) == kFindBuilding)
-				std::this_thread::yield();
-			m_findIndexState.store(kFindStale, std::memory_order_release);
-		}
-		void MarkPropDirty()   const { MarkFindIndexDirty(); }
-		void MarkMethodDirty() const { MarkFindIndexDirty(); }
-
-		// Build both maps behind one atomic claim. Shared member tables are read by
-		// several web sessions at once, so their first lookup must not allocate or
-		// populate the same unordered_map concurrently.
-		std::shared_ptr<const FindIndex> EnsureFindIndex() const {
-			for (;;) {
-				const uint8_t state = m_findIndexState.load(std::memory_order_acquire);
-				if (state == kFindBuilt)
-					return std::atomic_load_explicit(&m_findIndex, std::memory_order_acquire);
-				if (state == kFindBuilding) {
-					std::this_thread::yield();
-					continue;
-				}
-
-				uint8_t expected = kFindStale;
-				if (!m_findIndexState.compare_exchange_strong(expected, kFindBuilding,
-						std::memory_order_acq_rel, std::memory_order_acquire))
-					continue;
-				// Invalidation changes kBuilt to kInvalidating before it waits for this
-				// builder. Recheck after claiming so it cannot mutate the vectors while
-				// this thread is indexing them.
-				//
-				// 🛑⭐⭐ WAIT ONLY FOR A BUILDER THAT IS ACTUALLY WORKING. The reason to wait is that
-				// a build in flight MUTATES m_props/m_methods under us — so kBuilding and
-				// kInvalidating are worth waiting for, and they end. kStale is not: it means nobody
-				// is building and nobody here will start one, so waiting for it yields FOREVER.
-				//
-				// Two ordinary states reach here as kStale: a table populated by hand (the mode
-				// HasBinders() is written to support — "SAFE on a helper still populated" — which
-				// EnsureBuilt leaves kStale by design), and a bound table whose reader took the raw
-				// pointer instead of going through ibValue::GetPMethods (the one place that builds).
-				//
-				// It hangs the PROCESS, not the call: `std::this_thread::yield` keeps a core busy, so
-				// the symptom is a script that never returns while the CPU burns. MEASURED 2026-09-10:
-				// the emitter was RaiseMemberNotFound — the ERROR path, which asks the shared globals
-				// table whether the missing name is a global function. So a plain "no such member"
-				// stopped being a refusal and became a hung process, on any surface past
-				// kFindIndexMin (12).
-				//
-				// Indexing a kStale table is safe: nothing is mutating it at this moment, and any
-				// later change goes through MarkFindIndexDirty, which retires this snapshot.
-				const uint8_t buildState = m_buildState.load(std::memory_order_acquire);
-				if (buildState == kBuilding || buildState == kInvalidating) {
-					m_findIndexState.store(kFindStale, std::memory_order_release);
-					std::this_thread::yield();
-					continue;
-				}
-
-				try {
-					auto index = std::make_shared<FindIndex>();
-					for (long i = 0; i < (long)m_props.size(); ++i)
-						index->prop.emplace(m_props[i].m_fieldName, i);
-					for (long i = 0; i < (long)m_methods.size(); ++i)
-						index->method.emplace(m_methods[i].m_fieldName, i);
-					std::shared_ptr<const FindIndex> published = std::move(index);
-					std::atomic_store_explicit(&m_findIndex, published, std::memory_order_release);
-					m_findIndexState.store(kFindBuilt, std::memory_order_release);
-					return published;
-				}
-				catch (...) {
-					m_findIndexState.store(kFindStale, std::memory_order_release);
-					throw;
-				}
-			}
-		}
-
-		// Allocate-on-demand + rebuild-if-stale; callers gate on size >= kFindIndexMin.
 	public:
 
 		ibMemberTable() {}
@@ -507,7 +414,6 @@ public:
 			m_props.clear();
 			m_methods.clear();
 			m_lBinderMethods = 0;
-			MarkPropDirty(); MarkMethodDirty();
 		}
 	public:
 
@@ -589,7 +495,7 @@ public:
 				const uint8_t state = m_buildState.load(std::memory_order_acquire);
 				if (state == kBuilt)
 					return;
-				if (state == kBuilding || state == kInvalidating) {
+				if (state == kBuilding) {
 					std::this_thread::yield();
 					continue;
 				}
@@ -616,32 +522,16 @@ public:
 				uint8_t state = m_buildState.load(std::memory_order_acquire);
 				if (state == kStale)
 					return;
-				if (state == kBuilding || state == kInvalidating) {
+				if (state == kBuilding) {
 					std::this_thread::yield();
 					continue;
 				}
-				if (m_buildState.compare_exchange_weak(state, kInvalidating,
-						std::memory_order_acq_rel, std::memory_order_acquire)) {
-					MarkFindIndexDirty();
-					m_buildState.store(kStale, std::memory_order_release);
+				if (m_buildState.compare_exchange_weak(state, kStale,
+						std::memory_order_acq_rel, std::memory_order_acquire))
 					return;
-				}
 			}
 		}
 		bool IsBuilt() const { return m_buildState.load(std::memory_order_acquire) == kBuilt; }
-
-		// ⭐ A MEMBER'S NAME AS A NUMBER, CASE-BLIND — FNV-1a over the characters folded as CmpNoCase folds them
-		// (ibToLower), so the names FindMethod calls one are one number; no string is made. The compiler stamps a
-		// call with it beside the method's number, and the interpreter compares it instead of the name. A fold
-		// that differs (another locale) only makes the numbers differ, and the name is asked then.
-		static uint32_t NameHash(const ibString& name) {
-			uint32_t hash = 2166136261u;
-			for (const ibChar c : name) {
-				hash ^= static_cast<uint32_t>(ibToLower(c));
-				hash *= 16777619u;
-			}
-			return hash;
-		}
 
 		// Reusable SHARED helper for a TYPE-INVARIANT name surface: one helper
 		// per distinct contributor, built once and thread-safely (function-local
@@ -757,7 +647,6 @@ public:
 
 			m_props.emplace_back(strPropName, flags, lPropAlias, lPropNum);
 			m_props.back().m_level = m_binderLevel;
-			MarkPropDirty();
 			return m_props.size();
 		}
 
@@ -765,28 +654,21 @@ public:
 			if (lPropNum < src->GetNProps()) {
 				m_props.push_back(src->m_props[lPropNum]);
 				m_props.back().m_level = m_binderLevel;
-				MarkPropDirty();
 			}
 		}
 
 		void RemoveProp(const ibString& strPropName) {
 			std::erase_if(m_props, [&strPropName](const auto& f) {
 				return stringUtils::IsSameAs(f.m_fieldName, strPropName); });
-			MarkPropDirty();
 		}
 
+		// By the name's number, walked — as FindMethod.
 		long FindProp(const ibString& strPropName) const {
-			if (m_props.size() >= kFindIndexMin) {
-				const auto snapshot = EnsureFindIndex();
-				const auto& idx = snapshot->prop;
-				const auto it = idx.find(strPropName);
-				return it != idx.end() ? it->second : ibNOT_FOUND;
+			const uint32_t hash = static_cast<uint32_t>(strPropName.GetHashNoCase());
+			for (long i = 0; i < (long)m_props.size(); ++i) {
+				if (m_props[i].m_nameHash == hash && stringUtils::IsSameAs(m_props[i].m_fieldName, strPropName))
+					return i;
 			}
-			auto iterator = std::find_if(m_props.begin(), m_props.end(),
-				[&strPropName](const auto& f) { return stringUtils::IsSameAs(f.m_fieldName, strPropName); }
-			);
-			if (iterator != m_props.end())
-				return (long)std::distance(m_props.begin(), iterator);
 			return ibNOT_FOUND;
 		}
 
@@ -877,7 +759,6 @@ public:
 			m_methods.emplace_back(strMethodName, strHelper, paramCount, hasRet, lMethodAlias, lMethodNum);
 			m_methods.back().m_level = m_binderLevel;
 			++m_lBinderMethods;
-			MarkMethodDirty();
 			return m_methods.size();
 		}
 
@@ -885,33 +766,30 @@ public:
 			if (lMethodNum < src->GetNMethods()) {
 				m_methods.push_back(src->m_methods[lMethodNum]);
 				m_methods.back().m_level = m_binderLevel;
-				MarkMethodDirty();
 			}
 		}
 
 		void RemoveMethod(const ibString& strMethodName) {
 			std::erase_if(m_methods, [&strMethodName](const auto& f) {
 				return stringUtils::IsSameAs(f.m_fieldName, strMethodName); });
-			MarkMethodDirty();
 		}
 
+		// ⭐ BY THE NAME'S NUMBER, WALKED — no index. Every row carries its name's case-blind hash
+		// (ibString::GetHashNoCase), folded as IsSameAs folds, so a row of another number is not the name and only an
+		// equal number reads the text; the first row that is the name wins, as it did. The index this replaced (a
+		// surface of 12 members or more) copied a shared_ptr through atomic_load on every lookup — a lock in
+		// libstdc++ — for each `arr.Add(x)`: an Array has 15 methods.
 		long FindMethod(const ibString& strMethodName) const {
-			if (m_methods.size() >= kFindIndexMin) {
-				const auto snapshot = EnsureFindIndex();
-				const auto& idx = snapshot->method;
-				const auto it = idx.find(strMethodName);
-				return it != idx.end() ? it->second : ibNOT_FOUND;
+			const uint32_t hash = static_cast<uint32_t>(strMethodName.GetHashNoCase());
+			for (long i = 0; i < (long)m_methods.size(); ++i) {
+				if (m_methods[i].m_nameHash == hash && stringUtils::IsSameAs(m_methods[i].m_fieldName, strMethodName))
+					return i;
 			}
-			auto iterator = std::find_if(m_methods.begin(), m_methods.end(), [&strMethodName](const auto& f) {
-				return stringUtils::IsSameAs(f.m_fieldName, strMethodName); });
-
-			if (iterator != m_methods.end())
-				return (long)std::distance(m_methods.begin(), iterator);
 			return ibNOT_FOUND;
 		}
 
 		// The name WHERE IT LIES — by reference, like GetPropName; `hash`, when asked, gets the name
-		// as a number (NameHash), 0 where there is no such method.
+		// as a number (m_nameHash), 0 where there is no such method.
 		const ibString& GetMethodName(const long lMethodNum, uint32_t* hash = nullptr) const {
 			static const ibString s_absent;
 			if (lMethodNum < 0 || lMethodNum >= GetNMethods()) {
@@ -1373,8 +1251,9 @@ public:
 
 	/////////////////////////////////////////////////////////////////////////
 
-	// The object held — a runtime one, as everything a runtime value holds is.
-	BACKEND_API virtual ibValue* GetRef() const override;
+	// The object held — a runtime one, as everything a runtime value holds is (ibValue(const ibVariant&) lets in no
+	// other object). Inline, as ibVariant's.
+	ibValue* GetRef() const { return static_cast<ibValue*>(ibVariant::GetRef()); }
 
 	/////////////////////////////////////////////////////////////////////////
 
@@ -1455,7 +1334,7 @@ public:
 	// them: FindLinqMethodByName).
 	BACKEND_API virtual long GetNMethods() const;
 	BACKEND_API virtual long FindMethod(const ibString& strMethodName) const;
-	// A method's name by its place, empty for none — and, when asked, its hash (ibMemberTable::NameHash), 0 for none: a
+	// A method's name by its place, empty for none — and, when asked, its hash (ibString::GetHashNoCase), 0 for none: a
 	// context method's call carries it, so the interpreter compares two numbers and asks by the name only when they differ.
 	BACKEND_API virtual const ibString& GetMethodName(const long lMethodNum, uint32_t* hash = nullptr) const;
 	// …and its description, the text it was appended with — shown by the code completion, the module editor and the

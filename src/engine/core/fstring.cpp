@@ -168,27 +168,12 @@ IB_FORCEINLINE size_t TerminatedLength(const wchar_t* s) noexcept { return Termi
 size_t TerminatedLength(const wchar_t* s) noexcept { return std::wcslen(s); }
 #endif
 
-// A character as a case-insensitive comparison reads it — the three of this file (SameText, IsSameAs of a
-// character, CmpNoCase), so what one order calls a key the others call equal. ASCII is folded here: the C
-// library's towlower is a call through the process locale for every character, and the parameters index of a
-// composed sheet asked it on every insert — a fifth of putting 600 thousand cells (Debug, 2026-11-16). It also
-// answers a name the same under every locale (towlower of a Turkish one makes `I` a dotless ı).
-IB_FORCEINLINE ibChar FoldCase(ibChar c) noexcept {
-	if (c < 0x80)
-		return (c >= ibT('A') && c <= ibT('Z')) ? static_cast<ibChar>(c + (ibT('a') - ibT('A'))) : c;
-	return ibToLower(c);
-}
-
-// Two texts the same, a case-insensitive pair folded only where the characters differ — matching
-// characters need no folding, and names that are the same usually match exactly.
-bool SameText(const ibChar* a, size_t an, const ibChar* b, size_t bn, bool caseSensitive) noexcept {
-	if (an != bn) return false;
-	for (size_t i = 0; i < an; ++i) {
-		if (a[i] == b[i]) continue;
-		if (caseSensitive || FoldCase(a[i]) != FoldCase(b[i])) return false;
-	}
-	return true;
-}
+// A CHARACTER AS A CASE-INSENSITIVE COMPARISON READS IT IS ibToLower's (fstring.h) — in SameText and IsSameAs there,
+// CmpNoCase here and GetHashNoCase, one function, so what one order calls a key the others call equal and hash as
+// one. It folds ASCII in place: the C library's towlower was a call through the process locale for every character,
+// and the parameters index of a composed sheet asked it on every insert — a fifth of putting 600 thousand cells
+// (Debug, 2026-11-16) — and answered by the locale (a Turkish one makes `I` a dotless ı). This file kept a FoldCase
+// of its own for that until 2026-12-03, the same fold spelled twice.
 
 // The code point at `i` — a surrogate pair read as the one character it is, `i` left on its second half.
 uint32_t CodePoint(std::u16string_view text, size_t& i) noexcept {
@@ -859,29 +844,13 @@ bool ibString::operator==(const char* utf8) const noexcept
 	return chars == end;
 }
 
-bool ibString::IsSameAs(const ibString& o, bool caseSensitive) const
-{
-	if (m_impl == o.m_impl) return true;   // one text
-	return SameText(c_str(), Len(), o.c_str(), o.Len(), caseSensitive);
-}
-
-bool ibString::IsSameAs(const ibChar* s, bool caseSensitive) const
-{
-	if (s == nullptr) s = ibT("");
-	return SameText(c_str(), Len(), s, TerminatedLength(s), caseSensitive);
-}
-
+// The wide one stays here: its text is turned to ibChar's first (Utf16), as operator+= turns it. The others are
+// inline in fstring.h.
 bool ibString::IsSameAs(const wchar_t* s, bool caseSensitive) const
 {
 	if (s == nullptr) s = L"";
 	const auto units = Utf16(s, TerminatedLength(s));
 	return SameText(c_str(), Len(), units.data(), units.size(), caseSensitive);
-}
-
-bool ibString::IsSameAs(ibChar c, bool caseSensitive) const
-{
-	const std::u16string_view text = View();
-	return text.size() == 1 && (caseSensitive ? text[0] == c : FoldCase(text[0]) == FoldCase(c));
 }
 
 // The order of a case-folded index (stringUtils' ibStringCaseFoldLess): folded only where the characters
@@ -897,12 +866,11 @@ int ibString::CmpNoCase(const ibString& o) const
 	const ibChar* const pb = b.data();
 	for (size_t i = 0; i < n; ++i) {
 		if (pa[i] == pb[i]) continue;
-		const ibChar x = FoldCase(pa[i]), y = FoldCase(pb[i]);
+		const ibChar x = ibToLower(pa[i]), y = ibToLower(pb[i]);
 		if (x != y) return x < y ? -1 : 1;
 	}
 	return a.size() == b.size() ? 0 : (a.size() < b.size() ? -1 : 1);
 }
-
 bool ibString::IsAscii() const noexcept
 {
 	for (ibChar c : View()) if (c > 0x7F) return false;

@@ -89,23 +89,14 @@ TEST(ValueStructure, FieldNamesFoldCase) {
     EXPECT_EQ(out.GetInteger(), 2);
 }
 
-// ...and past ASCII the fold is the C library's, which is where it stops being
-// the structure's business: std::towupper folds a non-ASCII letter only when the
-// process locale says how, and a gtest binary runs in "C", where it does not.
-//
-// ⚠ WORTH KNOWING, because it is not a property of this code: the same script
-// sees case-SENSITIVE Cyrillic field names in a headless run (appserver, coderunner,
-// this suite) and case-INSENSITIVE ones under a UI locale. Deciding that is a
-// language question, not a folding one, so this test states the rule and skips
-// where the platform will not honour it rather than asserting either answer.
+// ...and past ASCII the same: the fold is the string's (ibString::GetHashNoCase / IsSameAs - ibToLower, Unicode's,
+// no locale), so a headless run (appserver, coderunner, this suite) folds a Cyrillic field name as a UI one does.
+// Until the fold left the C library this test skipped in the "C" locale, where std::towupper folds no such letter.
 TEST(ValueStructure, NonAsciiFieldNamesFoldCase) {
     // Universal-character escapes, never literal Cyrillic: this file has no BOM,
     // so MSVC decodes a literal in the system code page and it arrives as
     // something else (warning C4066). U+041A/U+043A KA, U+041B/U+043B EL,
     // U+042E/U+044E YU, U+0427/U+0447 CHE -- "Kluch" in three cases.
-    if (std::towupper((wint_t)L'\u043A') != (wint_t)L'\u041A')
-        GTEST_SKIP() << "process locale does not fold non-ASCII (C locale) - see the note above";
-
     ibValueStructure s;
     s.Insert(Field(wxT("\u041A\u043B\u044E\u0447")), ibValue(ibNumber(1)));   // mixed case
     ibValue out;

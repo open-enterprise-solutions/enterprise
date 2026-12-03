@@ -146,12 +146,6 @@ ibString ibValue::GetString() const
 	}
 }
 
-// Everything a runtime value holds is a runtime value (ibValue(const ibVariant&) lets in no other object).
-ibValue* ibValue::GetRef() const
-{
-	return static_cast<ibValue*>(ibVariant::GetRef());
-}
-
 void ibValue::ShowValue()
 {
 	if (m_pRef != nullptr && IsReference())

@@ -1387,12 +1387,12 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 		code.m_param3.m_numIndex = GetConstString(callFunction->m_strRealName);	// number of the called method from the list of encountered methods
 		code.m_param3.m_numArray = numDefCount;	// number of parameters
 		// ⭐ THE METHOD'S NUMBER AS THE COMPILER FOUND IT, plus one — a 0 reads "not stamped" — and ITS NAME AS A
-		// NUMBER (ibMemberTable::NameHash). The runtime takes the number when the receiver's method there has that
-		// hash, two integers compared, and asks by name otherwise (procUnit.cpp, OPER_CALL_METHOD); measured
-		// 2026-11-14, the lookup by name was a quarter of a loop of built-in calls, and comparing the names instead
-		// still two hundredths of it.
+		// NUMBER (ibString::GetHashNoCase, the low half its row keeps). The runtime takes the number when the
+		// receiver's method there has that hash, two integers compared, and asks by name otherwise (procUnit.cpp,
+		// OPER_CALL_METHOD); measured 2026-11-14, the lookup by name was a quarter of a loop of built-in calls, and
+		// comparing the names instead still two hundredths of it.
 		code.m_param4.m_numIndex = foundedFunc->m_nStart + 1;
-		code.m_param4.m_numArray = static_cast<int>(ibValue::ibMemberTable::NameHash(foundedFunc->m_strRealName));
+		code.m_param4.m_numArray = static_cast<int>(static_cast<uint32_t>(foundedFunc->m_strRealName.GetHashNoCase()));
 	}
 	else {
 		// ONE CALL OPCODE, whatever the callee's body holds. A lambda made in it takes the variables it
@@ -2749,7 +2749,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 			code.m_param3.m_numIndex = numConst;//number of the called method from the list of encountered methods
 			code.m_param3.m_numArray = listParam.size();// number of parameters
 			code.m_param4.m_numIndex = foundedFunc->m_nStart + 1;   // the method's number, plus one, and its name's hash (PushCallFunction)
-			code.m_param4.m_numArray = static_cast<int>(ibValue::ibMemberTable::NameHash(foundedFunc->m_strRealName));
+			code.m_param4.m_numArray = static_cast<int>(static_cast<uint32_t>(foundedFunc->m_strRealName.GetHashNoCase()));
 			variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 			code.m_param1 = variable;// variable into which the value is returned
 			m_cByteCode.m_listCode.emplace_back(std::move(code));

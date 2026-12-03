@@ -103,9 +103,8 @@ private:
 	// found faster by walking its entries than by hashing the name, and an index there
 	// costs more than the data it finds (a node per field and a bucket array: some
 	// 250 bytes against 48 of two values). So the index exists exactly while the
-	// container holds kIndexMin entries or more — the rule the member table's own
-	// find index follows (kFindIndexMin); below that it is empty and a lookup walks
-	// the store. Every mutating path keeps that rule (Indexed()).
+	// container holds kIndexMin entries or more; below that it is empty and a lookup
+	// walks the store. Every mutating path keeps that rule (Indexed()).
 	static constexpr size_t kIndexMin = 8;
 	std::unordered_multimap<size_t, size_t> m_index;
 	bool Indexed() const { return m_listValue.size() >= kIndexMin; }
@@ -118,7 +117,9 @@ private:
 	// name of another length is told apart without hashing the one looked for.
 	long FindWithHash(const ibValue& key, size_t hash) const;
 	long FindByWalk(const ibValue& key) const;
+	long FindByWalk(const ibString& name) const;
 	bool KeyMatches(const ibValue& candidate, const ibValue& key) const;
+	bool KeyMatches(const ibValue& candidate, const ibString& name) const;
 	// The entry just appended goes into the index when the container was already indexed — or, when it is the
 	// one that brings the count to kIndexMin, the whole index is built, from the hashes the entries hold.
 	void IndexNewEntry(bool wasIndexed);

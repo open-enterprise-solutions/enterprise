@@ -580,13 +580,6 @@ ibDateTime ibVariant::GetDate() const
 	return ibDateTime();
 }
 
-ibVariant* ibVariant::GetRef() const
-{
-	if (m_pRef != nullptr && IsReference())
-		return m_pRef->GetRef();
-	return const_cast<ibVariant*>(this);
-}
-
 bool ibVariant::IsEmpty() const
 {
 	switch (m_typeClass)

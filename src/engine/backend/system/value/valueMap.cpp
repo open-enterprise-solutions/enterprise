@@ -36,35 +36,14 @@ static const ibString& KeyText(const ibValue& key, ibString& held)
 
 size_t ibValueMap::HashOf(const ibValue& key) const
 {
+	// A field name folded as the string folds a name (GetHashNoCase — the fold of IsSameAs, which KeyMatches
+	// settles a candidate with): once per lookup, not per candidate. It folded by ibToUpper of its own until
+	// 2026-12-03, beside a comparison of its own that did too.
 	if (m_keyKind == ibKeyKind::Name && key.GetType() == ibValueTypes::TYPE_STRING) {
 		ibString held;
-		const ibString& text = KeyText(key, held);
-		std::uint64_t h = kIbHashBasis;
-		for (const ibChar* p = text.c_str(); *p != ibT('\0'); ++p)
-			h = ibHashCombine(h, ibToUpper(*p));   // a field name's fold: ASCII inline, a letter past it Unicode's
-		return (size_t)h;                                    // folded once, per lookup — not per candidate
+		return (size_t)KeyText(key, held).GetHashNoCase();
 	}
 	return key.GetValueHash();                               // the value's own hash, agreeing with its order
-}
-
-// A STRUCTURE'S BUCKET WALK, with the two shortcuts the string comparison in stringUtils earned:
-// LENGTH FIRST (two names of different length are never the same field, and that decides most
-// candidates without reading a character), then FOLD ONLY WHAT DIFFERS (characters that already
-// match need no case conversion — and in a structure the field being looked up usually matches
-// exactly). Applied to the live buffers, so no string is built to compare two.
-static bool FoldedEquals(const ibString& a, const ibString& b)
-{
-	if (a.Len() != b.Len())
-		return false;
-	const ibChar* pa = a.c_str();
-	const ibChar* pb = b.c_str();
-	for (; *pa != ibT('\0'); ++pa, ++pb) {
-		if (*pa == *pb)
-			continue;
-		if (ibToUpper(*pa) != ibToUpper(*pb))
-			return false;
-	}
-	return true;
 }
 
 // Entries in one bucket share a hash, not a key, so each candidate is settled against the entry
@@ -73,16 +52,24 @@ static bool FoldedEquals(const ibString& a, const ibString& b)
 // the value ordering puts an enumeration beside the text of its presentation, and a key is not that.
 bool ibValueMap::KeyMatches(const ibValue& candidate, const ibValue& key) const
 {
-	const bool isText = (key.GetType() == ibValueTypes::TYPE_STRING);
-	if (isText != (candidate.GetType() == ibValueTypes::TYPE_STRING))
-		return false;                                        // text never matches a non-text key
-	if (isText) {
-		ibString heldCand, heldKey;
-		const ibString& candText = KeyText(candidate, heldCand);
-		const ibString& keyText  = KeyText(key, heldKey);
-		return m_keyKind == ibKeyKind::Name ? FoldedEquals(candText, keyText) : candText == keyText;
+	if (key.GetType() == ibValueTypes::TYPE_STRING) {
+		ibString heldKey;
+		return KeyMatches(candidate, KeyText(key, heldKey));
 	}
+	if (candidate.GetType() == ibValueTypes::TYPE_STRING)
+		return false;                                        // text never matches a non-text key
 	return ibValueEqual{}(candidate, key);   // the one equality a key is matched by (value.h)
+}
+
+// A text key: only a text candidate can be it. A field name is the same field in any case (IsSameAs: the length
+// first, the case read only where the characters differ); a Map's text key is the text as written.
+bool ibValueMap::KeyMatches(const ibValue& candidate, const ibString& name) const
+{
+	if (candidate.GetType() != ibValueTypes::TYPE_STRING)
+		return false;
+	ibString heldCand;
+	const ibString& candText = KeyText(candidate, heldCand);
+	return m_keyKind == ibKeyKind::Name ? candText.IsSameAs(name, false) : candText == name;
 }
 
 long ibValueMap::FindWithHash(const ibValue& key, const size_t hash) const
@@ -106,6 +93,15 @@ long ibValueMap::FindByWalk(const ibValue& key) const
 {
 	for (size_t at = 0; at < m_listValue.size(); ++at)
 		if (KeyMatches(m_listValue[at].key, key))
+			return (long)at;
+	return ibNOT_FOUND;
+}
+
+// A name walked as it lies — FindProp's, `s.Beta`: no value is made around it to be looked up.
+long ibValueMap::FindByWalk(const ibString& name) const
+{
+	for (size_t at = 0; at < m_listValue.size(); ++at)
+		if (KeyMatches(m_listValue[at].key, name))
 			return (long)at;
 	return ibNOT_FOUND;
 }
@@ -287,7 +283,9 @@ void ibValueMap::BindMapNames(ibMemberTable& helper, const bool readOnly)
 
 long ibValueMap::FindProp(const ibString& strPropName) const
 {
-	return IndexOf(ibValue(strPropName));
+	// A value around the name only where the index hashes one (HashOf); a walk reads the name itself. It was made
+	// for every read, and a text in a value is one more owner of it counted up and down.
+	return Indexed() ? IndexOf(ibValue(strPropName)) : FindByWalk(strPropName);
 }
 
 const ibString& ibValueMap::GetPropName(const long lPropNum) const

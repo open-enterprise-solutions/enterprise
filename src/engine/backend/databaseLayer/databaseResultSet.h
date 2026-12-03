@@ -13,31 +13,13 @@
 // case-insensitive question by upper-casing: the names were stored upper-cased and every lookup made an
 // upper-cased COPY of the name it was asked for — a string allocated and hashed per cell, on the path
 // every read of every report takes. This map ignores case in the hash and in the comparison, reading the
-// name's own characters where they lie (no copy, no library call per character), so a name is looked up
-// exactly as it was written. A field name is an identifier: folding the ASCII letters is the whole of
-// the case it has.
-inline ibChar ibFieldNameFold(ibChar c) { return (c >= ibT('a') && c <= ibT('z')) ? static_cast<ibChar>(c - (ibT('a') - ibT('A'))) : c; }
+// name's own characters where they lie (no copy), so a name is looked up exactly as it was written — by the
+// string's own case-blind pair, as every name is: a column named in another alphabet folds too.
 struct ibFieldNameHash {
-	size_t operator()(const ibString& name) const {
-		const ibChar* const chars = name.c_str();
-		size_t h = static_cast<size_t>(2166136261u);   // FNV-1a over the folded characters
-		for (const ibChar* p = chars; *p != 0; ++p)
-			h = (h ^ static_cast<size_t>(ibFieldNameFold(*p))) * static_cast<size_t>(16777619u);
-		return h;
-	}
+	size_t operator()(const ibString& name) const { return static_cast<size_t>(name.GetHashNoCase()); }
 };
 struct ibFieldNameEqual {
-	bool operator()(const ibString& a, const ibString& b) const {
-		if (a.length() != b.length())
-			return false;
-		const ibChar* const ac = a.c_str();
-		const ibChar* const bc = b.c_str();
-		// The characters as they are first; the case is looked at only where they differ.
-		for (const ibChar *p = ac, *q = bc; *p != 0; ++p, ++q)
-			if (*p != *q && ibFieldNameFold(*p) != ibFieldNameFold(*q))
-				return false;
-		return true;
-	}
+	bool operator()(const ibString& a, const ibString& b) const { return a.IsSameAs(b, false); }
 };
 typedef std::unordered_map<ibString, int, ibFieldNameHash, ibFieldNameEqual> StringToIntMap;
 typedef std::unordered_set<ibResultSetMetaData*> MetaDataHashSet;

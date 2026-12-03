@@ -1567,23 +1567,33 @@ start_label:
 				// A member's name lies in the constant pool as a STRING value (the compiler writes it so),
 				// and its text is read where it lies — no copy, nothing converted on the way to FindProp.
 				const ibString& strPropName = m_pByteCode->m_listConst[index2].m_sData;
-				const long lPropNum = variable1.FindProp(strPropName);
-				if (lPropNum < 0) RaiseMemberNotFound(variable1, strPropName);
-				if (!variable1.IsPropWritable(lPropNum)) Raise(ibScriptError_PropNotWritable, strPropName);
+				ibValue* pVariable1 = &variable1;
+				// The object asked once — see OPER_GET_A. The write itself goes through the slot: a read-only
+				// (const) reference refuses it there.
+				const ibValue* const receiver = pVariable1->GetRef();
+				const long lPropNum = receiver->FindProp(strPropName);
+				if (lPropNum < 0) RaiseMemberNotFound(*pVariable1, strPropName);
+				if (!receiver->IsPropWritable(lPropNum)) Raise(ibScriptError_PropNotWritable, strPropName);
 				// A module's own non-public variable is not seen through the dot; asked only of a refused write.
-				if (!variable1.SetPropVal(lPropNum, GetValue(cvariable3)) && variable1.IsPropScoped(lPropNum))
-					RaiseMemberNotFound(variable1, strPropName);
+				if (!pVariable1->SetPropVal(lPropNum, GetValue(cvariable3)) && receiver->IsPropScoped(lPropNum))
+					RaiseMemberNotFound(*pVariable1, strPropName);
 				if (array1 == DEF_VAR_TEMP_MOVE)
-					variable1.Reset();   // the link before is let go — see OPER_GET_A
+					pVariable1->Reset();   // the link before is let go — see OPER_GET_A
 			} break;
 			case OPER_GET_A://get attribute
 			case OPER_GET_SCOPE://bare member of a scope binding — identical parent+prop resolve
 			{
 				ibValue* pRetValue = &variable1;
+				ibValue* pVariable2 = &variable2;
 				const ibString& strPropName = m_pByteCode->m_listConst[index3].m_sData;
-				const long lPropNum = variable2.FindProp(strPropName);
-				if (lPropNum < 0) RaiseMemberNotFound(variable2, strPropName);
-				if (!variable2.IsPropReadable(lPropNum)) Raise(ibScriptError_PropNotReadable, strPropName);
+				// ⭐ THE OBJECT THE SLOT HOLDS, ASKED FOR ONCE. A reference answers every question (FindProp,
+				// IsPropReadable, GetPropVal…) through a virtual call that walks to its object first, so a read that
+				// asked the slot three times went there three times, the same way to the same object. A value that is
+				// not a reference is its own object.
+				ibValue* const receiver = pVariable2->GetRef();
+				const long lPropNum = receiver->FindProp(strPropName);
+				if (lPropNum < 0) RaiseMemberNotFound(*pVariable2, strPropName);
+				if (!receiver->IsPropReadable(lPropNum)) Raise(ibScriptError_PropNotReadable, strPropName);
 				// Scope-local props (ThisObject / ThisForm / RegisterRecords)
 				// are bc-internal: host's own code reaches them through
 				// its own m_listVar (compile-time), not through chain
@@ -1591,23 +1601,23 @@ start_label:
 				// hop landing on such a prop must be denied — debugger
 				// watch should not be able to walk into a foreign
 				// object's "self" handle.
-				if (m_pByteCode->m_bExpressionOnly && variable2.IsPropScoped(lPropNum))
+				if (m_pByteCode->m_bExpressionOnly && receiver->IsPropScoped(lPropNum))
 					Raise(ibScriptError_PropScopeLocal, strPropName);
-				ibValue vRet; bool result = variable2.GetPropVal(lPropNum, vRet);
+				ibValue vRet; bool result = receiver->GetPropVal(lPropNum, vRet);
 				if (result && vRet.IsReference())
 					*pRetValue = vRet;
 				else if (result)
 					CopyValue(*pRetValue, vRet);
 				// A module's own non-public variable is not seen through the dot; asked only of a refused read.
-				else if (variable2.IsPropScoped(lPropNum))
-					RaiseMemberNotFound(variable2, strPropName);
+				else if (receiver->IsPropScoped(lPropNum))
+					RaiseMemberNotFound(*pVariable2, strPropName);
 				// ⭐ A LINK LETS GO OF THE LINK BEFORE when that one is an expression's temporary
 				// (compileContext.h, DEF_VAR_TEMP_MOVE) — read once, it carried the value here and nothing
 				// reads it again. It held the object until the frame ended, so `Excel.Workbooks.Count` kept
 				// a Workbooks, and with it Excel, alive after `Quit` (2026-11-03). The same in every link:
 				// a method, an index, a member or an element written.
 				if (array2 == DEF_VAR_TEMP_MOVE)
-					variable2.Reset();
+					pVariable2->Reset();
 				break;
 			}
 			case OPER_GET_EXTERN://named binder handle (export) — value staged in the slot (m_param2)
@@ -1633,6 +1643,8 @@ start_label:
 			{
 				ibValue* pRetValue = &variable1;
 				ibValue* pVariable2 = &variable2;
+				// The object asked once — see OPER_GET_A; a call asks it five times and more.
+				ibValue* const receiver = pVariable2->GetRef();
 				// Asked here: loading the arguments below moves curCode to the last of them.
 				const bool receiverMoves = array2 == DEF_VAR_TEMP_MOVE;
 
@@ -1646,12 +1658,12 @@ start_label:
 				long lMethodNum = static_cast<long>(index4) - 1;
 				uint32_t hash = 0;	// 0 = no answer: not stamped, or no such method there
 				if (lMethodNum >= 0)
-					pVariable2->GetMethodName(lMethodNum, &hash);
+					receiver->GetMethodName(lMethodNum, &hash);
 				if (hash == 0 || hash != static_cast<uint32_t>(array4)) {
-					lMethodNum = pVariable2->FindMethod(funcName);
+					lMethodNum = receiver->FindMethod(funcName);
 					// A module's own non-public procedure is not seen through the dot. Asked here only: a
 					// number the compiler stamped is a context's method, and a scoped one is never pushed.
-					if (lMethodNum >= 0 && pVariable2->IsMethodScoped(lMethodNum))
+					if (lMethodNum >= 0 && receiver->IsMethodScoped(lMethodNum))
 						lMethodNum = ibNOT_FOUND;
 				}
 
@@ -1674,7 +1686,7 @@ start_label:
 				// for THIS question (procContext.h, kSlotsWhenArityUnknown) rather than
 				// MAX_STATIC_VAR, which answered a different one and answered it by
 				// the size of a pointer.
-				const long paramCount = pVariable2->GetNParams(lMethodNum);
+				const long paramCount = receiver->GetNParams(lMethodNum);
 				ibRunContextSmall cRunContext(paramCount == ibNOT_FOUND
 					? std::max((long)array3, kSlotsWhenArityUnknown)
 					: std::max((long)array3, paramCount), ibRunLifetime::PerCall);
@@ -1771,15 +1783,15 @@ start_label:
 					// function answers from its declaration, a built-in answers nothing and keeps the empty
 					// slot it always got. An argument written as Undefined is an argument, and is not asked.
 					if (index1 < 0)
-						pVariable2->GetParamDefValue(lMethodNum, i, cRunContext.m_pLocVars[i]);
+						receiver->GetParamDefValue(lMethodNum, i, cRunContext.m_pLocVars[i]);
 				}
 
-				if (pVariable2->HasRetVal(lMethodNum)) {
+				if (receiver->HasRetVal(lMethodNum)) {
 					// ⭐ A METHOD THAT ANSWERED NOTHING ANSWERS UNDEFINED — never the previous call's value. This slot is
 					// the one calls write their answers into; a method that returned false without writing it left
 					// whatever the call before had put there, and the script read that as THIS call's answer
 					// (SpreadsheetDocument.Area past a table's end repeated its last figure, 2026-09-28).
-					if (!pVariable2->CallAsFunc(lMethodNum, *pRetValue, cRunContext.m_pRefLocVars, realParamCount))
+					if (!receiver->CallAsFunc(lMethodNum, *pRetValue, cRunContext.m_pRefLocVars, realParamCount))
 						*pRetValue = ibValue();
 				}
 				else {
@@ -1814,7 +1826,7 @@ start_label:
 					}
 					// ⭐ A PROCEDURE THE VALUE DID NOT CARRY OUT IS REFUSED, not passed over: false is how a value says
 					// it did nothing, and the module went on as if it had (backend_exception.cpp says where).
-					if (!pVariable2->CallAsProc(lMethodNum, cRunContext.m_pRefLocVars, realParamCount))
+					if (!receiver->CallAsProc(lMethodNum, cRunContext.m_pRefLocVars, realParamCount))
 						Raise(ibScriptError_ProcedureNotDone, funcName);
 				}
 				if (receiverMoves)
@@ -2024,21 +2036,30 @@ start_label:
 			case OPER_SET_ARRAY + TYPE_DELTA2:
 			case OPER_SET_ARRAY + TYPE_DELTA3:
 			case OPER_SET_ARRAY + TYPE_DELTA4:
-				if (!SetArrayValue(variable1, cvariable2, GetValue(cvariable3)))
+			{//setting the array value
+				ibValue* pVariable1 = &variable1;
+				// The object asked once — see OPER_GET_A. A read-only (const) reference is left to the slot, which
+				// refuses the write (ibValue::SetAt hands only a plain reference on), as OPER_SET_A leaves it.
+				ibValue* const receiver = pVariable1->IsConstReference() ? pVariable1 : pVariable1->GetRef();
+				if (!SetArrayValue(*receiver, cvariable2, GetValue(cvariable3)))
 					Raise(ibScriptError_ArraySet, cvariable3);
 				if (array1 == DEF_VAR_TEMP_MOVE)
-					variable1.Reset();   // the link before is let go — see OPER_GET_A
-				break; //setting the array value
+					pVariable1->Reset();   // the link before is let go — see OPER_GET_A
+			} break;
 			case OPER_GET_ARRAY:
 			case OPER_GET_ARRAY + TYPE_DELTA1:
 			case OPER_GET_ARRAY + TYPE_DELTA2:
 			case OPER_GET_ARRAY + TYPE_DELTA3:
 			case OPER_GET_ARRAY + TYPE_DELTA4:
-				if (!GetArrayValue(variable1, variable2, cvariable3))
+			{//getting the array value
+				ibValue* pVariable2 = &variable2;
+				// The object asked once — see OPER_GET_A: the slot's GetAt was a virtual call that walked to it
+				// and asked it a second one.
+				if (!GetArrayValue(variable1, *pVariable2->GetRef(), cvariable3))
 					Raise(ibScriptError_ArrayGet, cvariable3);
 				if (array2 == DEF_VAR_TEMP_MOVE)
-					variable2.Reset();   // the link before is let go — see OPER_GET_A
-				break; //getting the array value
+					pVariable2->Reset();   // the link before is let go — see OPER_GET_A
+			} break;
 			case OPER_GOTO: case OPER_ENDTRY:
 			{
 				const long tryCodeLine = index1;
