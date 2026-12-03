@@ -226,6 +226,7 @@ bool ibWindow::Create(wxWindow *parent,
 
 ibWindow::~ibWindow()
 {
+    ReleaseHeldMouse(this);
     SendDestroyEvent();
 
 #if wxUSE_SCROLLBAR

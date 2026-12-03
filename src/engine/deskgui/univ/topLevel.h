@@ -113,6 +113,13 @@ public:
     // event: the window waited to be deleted and the process lived on (coderunner after its SIGTERM under Xvfb, CI's look
     // step for half an hour, 2026-11-12). On MSW and Cocoa the wake costs nothing
     virtual bool Destroy() override;
+    // a window going while the mouse is held on its title bar or border gives the mouse back (ibWindow::ReleaseHeldMouse
+    // says why)
+    virtual ~ibTopLevelWindow()
+    {
+        if ( this->HasCapture() )
+            this->ReleaseMouse();
+    }
     // W's, and the window painted at once after it, every window in it (Update is the one window's): a queue gives the
     // paint after the input, the pointer moved on before it, and the window followed the pointer unpainted - the one
     // place both roads of a size pass, the system's (MSW) and the captured mouse's (OnMouseMotion). Where the children's

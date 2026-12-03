@@ -871,7 +871,9 @@ void ibTopLevelWindow<W>::OnLeftUp(wxMouseEvent& event)
         wxEndBusyCursor();
     m_grip = 0;
     m_pressedButton = 0;
-    this->ReleaseMouse();
+    // the mouse may have been taken from it meanwhile (a window that went holding it - ibWindow::ReleaseHeldMouse)
+    if ( this->HasCapture() )
+        this->ReleaseMouse();
     if ( clicked != 0 )
     {
         RefreshTitleBar();
