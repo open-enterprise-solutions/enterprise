@@ -2121,6 +2121,23 @@ void ibTextCtrl::SetPopupControl(ibComboPopup* popup)
         if ( !IsPopupShown() || !m_popup->GetControl()->GetEventHandler()->ProcessEvent(event) )
             event.Skip();
     });
+
+    // ...Esc and Enter before the dialog has them: it takes them in its hook, ahead of the key (ibDialog::OnCharHook) -
+    // Esc clicked Cancel and Enter the default button with the list still down: the login dialog went with the Esc
+    // meant to close its user's list (2026-12-03). While the list is down they are its, as the key: Enter chooses,
+    // Esc closes it as it was
+    Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent& event) {
+        const int key = event.GetKeyCode();
+        const bool listKey = key == WXK_ESCAPE || key == WXK_RETURN || key == WXK_NUMPAD_ENTER;
+        if ( IsPopupShown() && listKey && !event.HasModifiers() )
+        {
+            wxKeyEvent down(event);
+            down.SetEventType(wxEVT_KEY_DOWN);
+            if ( m_popup->GetControl()->GetEventHandler()->ProcessEvent(down) )
+                return;
+        }
+        event.Skip();
+    });
 }
 
 void ibTextCtrl::ShowPopup()
