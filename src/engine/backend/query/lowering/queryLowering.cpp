@@ -6279,7 +6279,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
                                                  const std::map<ibString, ibValue>& params,
                                                  std::vector<ibQueryOutputColumn>& outSchema,
                                                  const ibReadPageRequest& page,
-                                                 bool* outServerGroupedLevel,
+                                                 ibTotalsRead* outRead,
                                                  bool withDetails,
                                                  const ibTotalsLayout& layout)
 {
@@ -6320,149 +6320,10 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// exactly where the quiet form is the honest one.
 	b.Allowed(ast.m_allowed);
 
-	// ⭐ SINGLE-LEVEL GROUP KEYSET PAGE (docs: group-level paging). A drill fetches ONE grouping level; when it
-	// is a single PLAIN scalar dim over a SINGLE source with NO measures (the nomenclature-hierarchy tree) AND
-	// the fetch carries a real page, run the level's groups server-side -- GROUP BY dim ORDER BY dim [keyset]
-	// LIMIT count (SelectAggregatePage -> CanPageGroupLevel) -- instead of reading EVERY detail row and folding
-	// all groups in RAM. The caller emits the flat groups at level 1 (outServerGroupedLevel), skipping the fold.
-	// Reports (measures), multi-level, dot-walk and multi-source keep the detail-read + fold below.
-	if (outServerGroupedLevel != nullptr && page.m_count > 0
-	    && !withDetails                                                 // the groups alone, and the rows were asked for
-	    && ast.m_totalsBy.size() == 1
-	    && ast.m_totalsBy[0].IsSingleField()                            // one FIELD too: a tuple key pages differently
-	    && ast.m_totalsBy[0].Head()->m_unfold == ibQueryDimUnfold::Elements) {   // flat grouping only (Hierarchy = recursive tree -> fold)
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> pathCols = ResolvePath(sources, *ast.m_totalsBy[0].Head()->m_expr);
-
-		// ⭐ THE MEASURES COME WITH IT — when each of them is a PLAIN one.
-		//
-		// This gate used to require `m_totalsAggregates.empty()`, i.e. a level with no figures at all,
-		// and the effect was that the very lists that cost the most read the most: a level with sums
-		// fell to the fold below, which reads EVERY detail row of the source to show twenty groups. The
-		// provider was never the obstacle — ExecuteGroupLevelPage has projected `m_aggregates` alongside
-		// the dimension all along; nothing upstream ever handed it any.
-		//
-		// PLAIN means: COUNT(*), or an aggregate over a column that resolves to ONE real column. A
-		// measure over a COMPUTED select field needs the fold's synthetic receiver (a projected
-		// expression aggregated through a made-up column id), so a bare name that a projection already
-		// claims sends the whole level back to the fold rather than risk aggregating a different thing
-		// under the same name.
-		struct PagedMeasure {
-			ibAggregateFn                               m_fn;
-			std::shared_ptr<const ibBackendQueryColumn> m_col;             // null = COUNT(*)
-			ibString                                    m_name;
-			bool                                        m_distinct = false;
-			ibTypeDescription                           m_type;            // what the figure is — TypeOfFold, as the fold's resources say
-		};
-		std::vector<PagedMeasure> pagedMeasures;
-		bool measuresArePlain = true;
-
-		// A vector, not a set: <set> is not included here and this file has already been bitten once by
-		// a container MSVC hands over transitively and GCC/Clang do not (see <algorithm> at the top).
-		// The list is a handful of names and it is walked once per measure.
-		std::vector<ibString> projectionNames;
-		{
-			int idx = 0;
-			for (const ibQueryProjection& p : ast.m_projections)
-				if (!p.m_star && p.m_expr)
-					projectionNames.push_back(OutputNameFor(ast, p, idx++));
-		}
-
-		for (const ibQueryTotalAggregate& resource : ast.m_totalsAggregates) {
-			const ibQueryAstExprPtr& agg = resource.m_expr;
-			if (!agg || agg->m_kind != ibQueryAstExprKind::Func) { measuresArePlain = false; break; }
-			// A WINDOWED measure is not "not plain" — it is not executable at all yet, and the fold path
-			// below is where that is said out loud. Leave it to the fold rather than refusing here, so
-			// there is ONE sentence about it in the engine instead of two.
-			if (agg->m_over || ibIsRankingKeyword(agg->m_func)) { measuresArePlain = false; break; }
-
-			PagedMeasure m;
-			m.m_fn       = AggFn(agg->m_func);
-			m.m_distinct = agg->m_distinctArg;
-			// THE NAME THE AUTHOR GAVE IT, and only failing that the one derived from the argument.
-			m.m_name     = !resource.m_alias.IsEmpty() ? resource.m_alias
-				: agg->m_star
-				? ibQueryKeywordText(agg->m_func)
-				: (agg->m_arg && !agg->m_arg->m_path.empty() ? agg->m_arg->m_path.back() : ibQueryKeywordText(agg->m_func));
-
-			if (!agg->m_star) {
-				if (!agg->m_arg) { measuresArePlain = false; break; }
-				// A bare name a projection claims may be a computed field — the fold's business.
-				if (agg->m_arg->m_kind == ibQueryAstExprKind::Column && agg->m_arg->m_path.size() == 1
-				    && std::find(projectionNames.begin(), projectionNames.end(),
-				                 agg->m_arg->m_path.back()) != projectionNames.end()) { measuresArePlain = false; break; }
-				try {
-					const std::vector<std::shared_ptr<const ibBackendQueryColumn>> argCols = ResolvePath(sources, *agg->m_arg);
-					if (argCols.size() != 1 || argCols.back() == nullptr) { measuresArePlain = false; break; }
-					m.m_col = argCols.back();
-					// …and a BALANCE is not plain either: a GROUP BY adds rows up, a balance is taken at a moment.
-					const ibBalanceRole role = m.m_col->GetBalanceRole();
-					if (role == ibBalanceRole::Opening || role == ibBalanceRole::Closing) { measuresArePlain = false; break; }
-				}
-				catch (const ibCoreException&) { measuresArePlain = false; break; }
-			}
-			m.m_type = TypeOfFold(agg->m_func, m.m_col != nullptr ? m.m_col->GetTypeDesc() : ibTypeDescription());
-			pagedMeasures.push_back(m);
-		}
-
-		// ⭐⭐ …AND THE AUTHOR'S SORT MUST BE THE DIMENSION, or this path may not be taken (Max,
-		// 2026-08-29, watching a list grouped by Ref and sorted by Number come back in neither order).
-		//
-		// 🛑 THIS BRANCH NEVER LOOKED AT `m_orderBy` AT ALL. It emits GROUP BY + the keyset over the
-		// DIMENSION and nothing else, so a sort on any other field was dropped on the floor — silently,
-		// and in the one place where silence is indistinguishable from "the database decided". The
-		// journal shows it plainly: `ORDER BY Number TOTALS BY Ref` rendered, and the SQL that came out
-		// carried `GROUP BY` with NO `ORDER BY` whatever. A setting a person had made did nothing.
-		//
-		// It cannot simply be emitted either: under a server fold a column that is neither a grouping
-		// key nor an aggregate does not exist to order by. Ordering the GROUPS by it means aggregating
-		// it (`MIN` ascending, `MAX` descending) — a real feature, and not this branch's.
-		//
-		// So the branch declines, and the FOLD below does it: it reads the detail rows and orders THEM
-		// by what the author asked for, which puts each group where its first row lands — the mechanism
-		// stated at "THE AUTHOR'S SORT GOES FIRST" further down. The cost is the one this whole branch
-		// exists to avoid, a detail read to show a page of groups; paying it is strictly better than
-		// answering in an order nobody asked for.
-		bool sortIsTheDimension = true;
-		if (pathCols.size() == 1 && pathCols.back() != nullptr) {
-			for (const ibQueryOrderItem& o : ast.m_orderBy) {
-				const ibQueryAstExprPtr& sortBy = SortTargetOf(ast, o.m_expr);
-				if (!sortBy || IsComputedExprAst(*sortBy)) { sortIsTheDimension = false; break; }
-				std::vector<std::shared_ptr<const ibBackendQueryColumn>> orderCols;
-				try { orderCols = ResolveWhereTarget(sources, *sortBy, /*allowDotWalk*/true); }
-				catch (const ibCoreException&) { sortIsTheDimension = false; break; }
-				if (orderCols.size() != 1 || orderCols.front() != pathCols.back()) { sortIsTheDimension = false; break; }
-			}
-		}
-
-		if (pathCols.size() == 1 && measuresArePlain && sortIsTheDimension) {   // plain scalar dim (no dot-walk expansion -> single-column keyset ORDER BY)
-			std::shared_ptr<const ibBackendQueryColumn> leaf = pathCols.back();
-			b.GroupBy(leaf);
-			ibQueryOutputColumn oc; oc.m_name = leaf->GetName(); oc.m_col = leaf;
-			oc.m_role = ibQueryLowering::ibColumnRole::Dimension;   // a server-paged grouping level IS a dimension
-			// …AND THE FIRST ONE, numbered as the fold numbers it (below: the first TOTALS BY level is 0). Left at -1, a
-			// list found no key on its headings — they read with no text and opened onto the same level again — whenever
-			// the sort was the grouping field itself, the one case that takes this branch (2026-11-13).
-			oc.m_level = 0;
-			oc.m_available = leaf->IsAvailable();
-			outSchema.clear(); outSchema.push_back(oc);
-
-			// The figures, in the order they were written — read back exactly as the fold's are: by the
-			// column for a real one, by alias for COUNT(*), which has no column to be keyed on.
-			for (const PagedMeasure& m : pagedMeasures) {
-				b.Aggregate(m.m_fn, m.m_col, m.m_name, m.m_distinct);
-
-				ibQueryOutputColumn mc; mc.m_name = m.m_name;
-				mc.m_role = ibQueryLowering::ibColumnRole::Measure;
-				mc.m_type = m.m_type;   // its own, not its column's — as the fold's resources carry it
-				if (m.m_col != nullptr) mc.m_col = m.m_col;
-				else { mc.m_alias = m.m_name; mc.m_byAlias = true; }
-				outSchema.push_back(mc);
-			}
-			// The drill SCOPE filter and the user's filter are the statement's WHERE, applied one level down.
-			*outServerGroupedLevel = true;
-			return b.SelectAggregatePage(page);   // server-side GROUP BY + keyset + LIMIT
-		}
-	}
+	// What the levels come back as: the tree folded whole — unless the fold below is handed a page of the one level a
+	// list drills and its provider's GROUP BY reads just that page (docs: group-level paging).
+	if (outRead != nullptr)
+		*outRead = ibTotalsRead::Fold;
 
 	outSchema.clear();
 	// Plain ordinals: the column class stamps its own kind on them (ibSyntheticOutputColumn), and the
@@ -7536,10 +7397,18 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	if (eligible) {
 		// The result has no default state — an empty one is made the way every empty result is.
 		ibDataQueryResult folded = ibMakeEmptyQueryResult(nullptr);
-		if (b.TryTotalsPushdown(folded)) {
-			ibJournalInfo(ibT("query.totals"), ibT("%u level(s), %u resource(s): folded by the DBMS"),
+		// ⭐ …AND A LIST DRILLING ONE LEVEL HANDS ITS PAGE ON (`outRead` is its question): the provider's GROUP BY reads
+		// that page of the level's groups, or the level whole where its shape is not one it pages — and says which.
+		// A grand total asked for (BY OVERALL) is no figure of a page, so that level is read whole.
+		const ibReadPageRequest levelPage = outRead != nullptr && !ast.m_totalsOverall ? page : ibReadPageRequest{};
+		bool paged = false;
+		if (b.TryTotalsPushdown(levelPage, folded, paged)) {
+			ibJournalInfo(ibT("query.totals"), ibT("%u level(s), %u resource(s): folded by the DBMS%s"),
 				static_cast<unsigned>(ast.m_totalsBy.size()),
-				static_cast<unsigned>(ast.m_totalsAggregates.size()));
+				static_cast<unsigned>(ast.m_totalsAggregates.size()),
+				paged ? ibT(", a page of the level") : ibT(""));
+			if (outRead != nullptr && paged)
+				*outRead = ibTotalsRead::GroupPage;
 			return folded;
 		}
 		ibJournalInfo(ibT("query.totals"), ibT("%u level(s), %u resource(s): folded in memory ")

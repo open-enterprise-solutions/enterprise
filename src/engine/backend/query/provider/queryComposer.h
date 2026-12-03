@@ -12,7 +12,7 @@
 #include "backend/query/querySelectorTree.h" // ibSelectorTree — the tree TryFoldTotalsInDbms fills
 
 // The door is blind to single-vs-multi source: it hands the composer the spec, and the composer hands the provider of
-// the one source the spec reads by then (TryPageGroupLevel, TryFoldTotalsInDbms, the reads) — so adding multi-source
+// the one source the spec reads by then (TryFoldTotalsInDbms, the reads) — so adding multi-source
 // never reshapes the door. (docs/private/query-language-arc.md §22.1)
 class BACKEND_API ibQueryComposer
 {
@@ -21,13 +21,13 @@ public:
 	static ibDataQueryResult ExecuteReadCached(const ibDataQuerySpec& spec, const ibReadPageRequest& page,
 	                                           ibRenderedPageCache& cache, const ibPageSignature& signature);
 	static ibDataQueryResult ExecuteAggregate(const ibDataQuerySpec& spec);
-	// Paged single-level group read (door SelectAggregatePage): server-side GROUP BY + keyset + LIMIT when the
-	// source's provider pages it (TryPageGroupLevel), else the unpaged ExecuteAggregate (all groups).
-	static ibDataQueryResult ExecuteGroupLevelPage(const ibDataQuerySpec& spec, const ibReadPageRequest& page);
 	// The push-down a totals read takes first, asked as a QUESTION: true = the DBMS folded the levels
 	// and `out` is the tree; false = nothing was read, and the result folds the detail. This is what lets
 	// the query lowering — and therefore every composition — stop reading detail rows to add them up here.
-	static bool              TryFoldTotalsInDbms(const ibDataQuerySpec& spec, ibSelectorTree& out);
+	// …and with a page (a list drilling one level), `paged` says whether `out` holds that page of the level's groups
+	// or the level whole (a shape its provider folds whole).
+	static bool              TryFoldTotalsInDbms(const ibDataQuerySpec& spec, const ibReadPageRequest& page,
+	                                             ibSelectorTree& out, bool& paged);
 	// ⭐⭐ A JOIN OR A UNION AS ONE SOURCE — the spec over the composite its tree is (composedQueryable.h), every column
 	// it names that composite's twin, so the single source's translation reads it whole. Asked by every road that
 	// writes the tree into one statement: the reads above, a declared query's body. One source — handed back as it is.

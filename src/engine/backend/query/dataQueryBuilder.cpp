@@ -1033,29 +1033,8 @@ ibDataQueryResult ibDataQueryBuilder::SelectAggregate() const
 	return ExecuteAggregate();
 }
 
-// Paged single-level group read (docs: group-level paging) — GROUP BY dim ORDER BY dim [dim </> anchor]
-// LIMIT count. Routes to the server-side keyset group page when the shape allows (CanPageGroupLevel), else
-// the unpaged all-groups aggregate. The single-scalar-dim TOTALS drill uses this instead of the detail fold.
-ibDataQueryResult ibDataQueryBuilder::SelectAggregatePage(const ibReadPageRequest& page) const
-{
-	const ibProfiledQuery profiled(*this, ibT("Aggregate"));
-	if (m_policy != nullptr) {
-		ibDataQueryBuilder guarded(*this);
-		guarded.m_policy = nullptr;
-		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table)) {
-			// A PAGE OF GROUPS always groups — so an empty page is the right refusal here, and the
-			// zero row above would be a group that does not exist.
-			if (m_allowed)
-				return ibMakeEmptyQueryResult(m_spec.m_queryable);
-			ibBackendAccessException::Error(_("reading"));
-		}
-		return guarded.SelectAggregatePage(page);
-	}
-	return ExecuteGroupLevelPage(page);
-}
-
-// GUARDED TOO, though nothing calls it today. A read terminal with no policy on it is a loaded gun:
-// the first caller gets an unchecked read and no one notices, because nothing looks wrong.
+// GUARDED TOO. A read terminal with no policy on it is a loaded gun: the first caller gets an unchecked
+// read and no one notices, because nothing looks wrong.
 // ⭐ THE TOTALS, FOLDED BY THE DBMS — as a RESULT rather than as a bare tree, so a caller that
 // speaks in results (the query lowering, and therefore every composition) can use the push-down it
 // could not reach before.
@@ -1066,7 +1045,14 @@ ibDataQueryResult ibDataQueryBuilder::SelectAggregatePage(const ibReadPageReques
 // produce the same tree, so which one ran is a question of cost, never of the number.
 bool ibDataQueryBuilder::TryTotalsPushdown(ibDataQueryResult& out) const
 {
+	bool paged = false;
+	return TryTotalsPushdown(ibReadPageRequest{}, out, paged);   // no page asked: the levels whole
+}
+
+bool ibDataQueryBuilder::TryTotalsPushdown(const ibReadPageRequest& page, ibDataQueryResult& out, bool& paged) const
+{
 	const ibProfiledQuery profiled(*this, ibT("Totals"));
+	paged = false;
 	if (m_policy != nullptr) {
 		// ⭐⭐ A POLICY DECIDES WHAT MAY BE READ, NEVER WHICH ROAD READS IT.
 		//
@@ -1085,7 +1071,7 @@ bool ibDataQueryBuilder::TryTotalsPushdown(ibDataQueryResult& out) const
 		guarded.m_policy = nullptr;
 		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table))
 			return false;   // not allowed — the ordinary detail read raises it, as it always did
-		return guarded.TryTotalsPushdown(out);
+		return guarded.TryTotalsPushdown(page, out, paged);
 	}
 	// ⭐ DETAIL ROWS MAY BE ASKED FOR NOW. A level with no fields used to be refused here outright —
 	// `GROUP BY ROLLUP` folds the rows away, so the answer would have looked right and been missing
@@ -1098,7 +1084,7 @@ bool ibDataQueryBuilder::TryTotalsPushdown(ibDataQueryResult& out) const
 	// knows no L2 and no provider internals, and "can this dialect fold levels" is exactly such a
 	// question. The door asks; the tier that owns the answer answers.
 	ibSelectorTree folded;
-	if (!TryFoldTotalsInDbms(folded))
+	if (!TryFoldTotalsInDbms(page, folded, paged))
 		return false;
 
 	out = ibMakeEmptyQueryResult(m_spec.m_queryable);

@@ -43,20 +43,17 @@ public:
 		return ExecuteRead(spec, ibReadPageRequest{});
 	}
 
-	// ⭐ ONE LEVEL OF GROUPS, A PAGE AT A TIME, if it can — the drill of a grouped list: one grouping level of one source
-	// read as GROUP BY dim ORDER BY dim [dim </> anchor] LIMIT count, instead of every group folded at once. Asked of the
-	// provider of the spec's primary source; ONE verb, as TryFoldTotalsInDbms below. True = `out` is the page; false
-	// (the default) = nothing was read, and the composer takes the unpaged aggregate, which answers the same groups,
-	// all of them.
-	virtual bool TryPageGroupLevel(const ibDataQuerySpec& /*spec*/, const ibReadPageRequest& /*page*/, ibDataQueryResult& /*out*/) { return false; }
-
 	// ⭐ TOTALS FOLDED BY ITS OWN STATEMENT, if it can — the ladder of headings (spec.m_totals) and their figures
 	// computed where the rows live, so only the folded rows come back. Asked of the provider of the spec's primary
 	// source — a tree is one source by then, the composite it is (ibQueryComposer::OverComposite). ONE verb, the composer's own
 	// (ibQueryComposer::TryFoldTotalsInDbms): a provider with several folds asks each of its gates once and folds by
 	// the first that says yes. True = `out` is the tree; false (the default) = nothing was read, and the composer reads
 	// the detail and folds it in memory — the numbers do not depend on the road.
-	virtual bool TryFoldTotalsInDbms(const ibDataQuerySpec& /*spec*/, ibSelectorTree& /*out*/) { return false; }
+	// ⭐ …AND ONE LEVEL OF GROUPS A PAGE AT A TIME, where it can — the drill of a grouped list: `page.m_count` groups
+	// past the anchor group, in the fold's order, instead of the whole level. `paged` = it cut; false = `out` is the
+	// level whole, whatever page was asked for.
+	virtual bool TryFoldTotalsInDbms(const ibDataQuerySpec& /*spec*/, const ibReadPageRequest& /*page*/,
+	                                 ibSelectorTree& /*out*/, bool& paged) { paged = false; return false; }
 
 	// ⭐⭐ THE SAME AGGREGATE, AS A RELATION INSTEAD OF ROWS.
 	//

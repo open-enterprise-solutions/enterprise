@@ -36,12 +36,11 @@ public:
 	                                            ibRenderedPageCache& cache, const ibPageSignature& signature) override;
 	virtual ibDataQueryResult ExecuteAggregate(const ibDataQuerySpec& spec) override;
 
-	// The page of one grouping level, when the shape pages (CanPageGroupLevel) — the gate asked once, then the page read.
-	virtual bool TryPageGroupLevel(const ibDataQuerySpec& spec, const ibReadPageRequest& page, ibDataQueryResult& out) override;
-
 	// Its two folds over one source — a plain GROUP BY over the levels wherever the figures add up (any engine), else
 	// GROUP BY ROLLUP where the engine has it. A tree of its tables comes here as one source (ibComposedQueryable).
-	virtual bool TryFoldTotalsInDbms(const ibDataQuerySpec& spec, ibSelectorTree& out) override;
+	// A page of one level's groups is the plain GROUP BY's, cut past the anchor group.
+	virtual bool TryFoldTotalsInDbms(const ibDataQuerySpec& spec, const ibReadPageRequest& page,
+	                                 ibSelectorTree& out, bool& paged) override;
 
 	// The same GROUP BY / the same read, stopped one step before they run — see the base declarations.
 	virtual ibQueryRelPtr BuildAggregateRelation(const ibDataQuerySpec& spec) override;
@@ -90,16 +89,8 @@ public:
 	// what they say together, a table at a time (ibValueReferenceDataObject::ReadBatch). See the base's note.
 	virtual void ReadReferences() const override;
 
-	// --- the gates of TryPageGroupLevel and TryFoldTotalsInDbms, one road each; BACKEND_API so each routing decision is
-	//     unit-testable across the DLL. Each road's execution is private, reached through TryPageGroupLevel /
-	//     TryFoldTotalsInDbms. -------------------------------------------------------------------------------------
-
-	// Single-level group KEYSET paging (docs: group-level paging): a single PLAIN scalar grouping dimension -> the
-	// level's groups page server-side as GROUP BY dim ORDER BY dim [dim > anchor] LIMIT count, instead of reading EVERY
-	// detail row and folding all groups in RAM (the eager path that OOMs a nomenclature hierarchy with thousands of
-	// groups per level). Outside the shape (multi-level, a dot-walk / computed dim, a multi-source group) keeps the RAM
-	// fold. No dialect probe -> unit-testable without a DB.
-	static BACKEND_API bool CanPageGroupLevel(const ibDataQuerySpec& spec);
+	// --- the gates of TryFoldTotalsInDbms, one road each; BACKEND_API so each routing decision is unit-testable across
+	//     the DLL. Each road's execution is private, reached through TryFoldTotalsInDbms. -----------------------------
 
 	// Totals push-down via GROUP BY ROLLUP (docs/private/query-language-arc.md §22.1b). CanPushRollupTotals:
 	// a single-source DB queryable, SCALAR or REFERENCE group keys (a reference groups by its full spread as ONE
@@ -116,7 +107,8 @@ public:
 	// (Firebird has no ROLLUP), returns the bottom groups ordered by the keys and by an ordinary sort's MIN / MAX;
 	// the groups above are made as they are first met and, with the grand total, add up from the ones below — so
 	// only a sum, a count, a minimum or a maximum rides here. Same shape rules as the ROLLUP road otherwise; no
-	// dialect probe -> unit-testable without a DB.
+	// dialect probe -> unit-testable without a DB. It is also the road a list's level is read a page at a time by
+	// (docs: group-level paging): its groups come in the fold's order, so a page of them is the order cut.
 	static BACKEND_API bool CanFoldGroupByTotals(const ibDataQuerySpec& spec);
 
 	// (The plain column value codec — GetValueColumn / SetValueColumn — was INLINED to its tier home
@@ -163,11 +155,9 @@ public:
 
 private:
 	// What each gate above opens — reached only through the verbs of the interface, once their question said yes.
-	// The page: SELECT dim [, aggs] FROM src WHERE <conds> [AND dim </> anchor] GROUP BY dim ORDER BY dim LIMIT count —
-	// the dim is the group key AND the keyset column, so a page is positioned by the anchor group's dim value.
-	static ibDataQueryResult ExecuteGroupLevelPage(const ibDataQuerySpec& spec, const ibReadPageRequest& page);
+	// The plain GROUP BY cuts one level's groups past the anchor group when a page is asked (`paged`).
 	static ibSelectorTree    ExecuteRollupTotals(const ibDataQuerySpec& spec);
-	static ibSelectorTree    ExecuteGroupByTotals(const ibDataQuerySpec& spec);
+	static ibSelectorTree    ExecuteGroupByTotals(const ibDataQuerySpec& spec, const ibReadPageRequest& page, bool& paged);
 
 	// The GROUP BY, assembled into an L2 builder and not yet run. ONE assembly, two endings: the
 	// execute path runs it, the relation path takes its IR. Split for exactly that reason — two

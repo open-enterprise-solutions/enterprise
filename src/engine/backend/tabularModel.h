@@ -72,8 +72,8 @@ struct ibDataViewCommandContext {
 
 // The `want` display positions in [0,total) around the browsed anchor position `p` (top / bottom when there is
 // no anchor, p==-1), honouring the fetch direction — the ONE windowing rule every paged LEVEL uses: the RAM half's
-// flat / grouped / detail rows (in-place sorted) AND the DB half's grouped level (its folded group list, which
-// TOTALS return whole — the page envelope does not size a totals read, so the group level windows here). Defined
+// flat / grouped / detail rows (in-place sorted) AND the DB half's level read whole (a fold the page envelope did not
+// size; a page of groups the DBMS cut is the window already). Defined
 // in tabularModelRam.cpp.
 std::vector<long> ibComputePageWindow(long total, long p, ibFetchDirection dir, int want);
 

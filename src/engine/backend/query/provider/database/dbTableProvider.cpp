@@ -1131,6 +1131,12 @@ public:
 	                                           const std::vector<ibValue>& values,
 	                                           ibFetchDirection direction,
 	                                           const ibString& mainQual = ibEmptyString);
+	// …over the ORDER BY's own keys, each beside the anchor's value for it (`operands`, one per key, in the keys'
+	// order and with their direction as asked — not as a backward walk flips it): what the one above folds its
+	// columns into, and what a page ordered by a figure (a group's least value) is cut by.
+	static ibQueryExprPtr BuildAnchorPredicate(const std::vector<ibQuerySortKey>& keys,
+	                                           const std::vector<ibQueryExprPtr>& operands,
+	                                           ibFetchDirection direction);
 	static ibQueryExprPtr BuildParentRefPredicate(const std::shared_ptr<const ibBackendQueryable>& queryable,
 	                                              const ibString& refDataField,
 	                                              const ibValue& parentKey,
@@ -2534,68 +2540,68 @@ ibQueryExprPtr ibMetaIRBuilder::BuildAnchorPredicate(const std::shared_ptr<const
                                                      ibFetchDirection direction,
                                                      const ibString& mainQual)
 {
-	const bool forward = (direction == ibFetchDirection::Forward) ||
-	                     (direction == ibFetchDirection::Reset);
-	const bool inclusiveTail = (direction == ibFetchDirection::Reset);
-
-	struct SortCol {
-		std::shared_ptr<const ibBackendQueryColumn> col;
-		bool asc;
-	};
 	// The keyset compares on the SAME fields BuildSortKeys drives the ORDER BY with, so keyset and sort agree
 	// (a divergent field set re-reads the page head = duplicates). A REFERENCE contributes TWO fields — its
 	// _RRRef guid then its _RTRef type — so the anchor value (a reference) encodes to its guid BLOB
 	// (ReferenceKeyBlob — a true binary reference compare) plus its clsid; a scalar rides inline as ibConst.
-	std::vector<SortCol> cols;
-	for (const ibQuerySortItem& s : sorts) {
-		if (s.m_col == nullptr) continue;
-		if (!s.m_path.empty()) continue;   // dot-walk sort is not a keyset anchor key (joined column, not on the main scan)
-		cols.push_back({ s.m_col, s.m_ascending });
-	}
-
-	auto strictOp    = [&](bool asc) { return (forward == asc) ? ibQueryBinOp::Gt : ibQueryBinOp::Lt; };
-	auto inclusiveOp = [&](bool asc) { return (forward == asc) ? ibQueryBinOp::Ge : ibQueryBinOp::Le; };
-
 	auto valueAt = [&](size_t i) -> ibValue { return i < values.size() ? values[i] : ibValue(); };
 	auto operand = [&](const std::shared_ptr<const ibBackendQueryColumn>& col, const ibValue& v) -> ibQueryExprPtr {
 		if (ibQueryExprPtr blob = ReferenceKeyBlob(v)) return blob;   // reference -> real _RRRef binary blob
 		return ColumnConst(col, v);                                   // the raw uuid key -> its bytes; else inline
 	};
 
-	// Flatten each sort column into its comparison TERMS: a scalar is one term; a REFERENCE is two — the
+	// Flatten each sort column into its comparison KEYS: a scalar is one key; a REFERENCE is two — the
 	// _RRRef guid, then the _RTRef type (its clsid) as the tiebreak — matching BuildSortKeys' ORDER BY and
-	// CompareValueLS (reference clsids order by metaID). Both terms read the SAME anchor reference value.
-	struct Term { ibQueryExprPtr field; ibQueryExprPtr operand; bool asc; };
-	std::vector<Term> terms;
-	for (size_t i = 0; i < cols.size(); ++i) {
-		std::shared_ptr<const ibBackendQueryColumn> col = cols[i].col;
-		const bool     asc = cols[i].asc;
-		const ibValue  v   = valueAt(i);
+	// CompareValueLS (reference clsids order by metaID). Both keys read the SAME anchor reference value.
+	std::vector<ibQuerySortKey> keys;
+	std::vector<ibQueryExprPtr> operands;
+	size_t i = 0;
+	for (const ibQuerySortItem& s : sorts) {
+		if (s.m_col == nullptr) continue;
+		if (!s.m_path.empty()) continue;   // dot-walk sort is not a keyset anchor key (joined column, not on the main scan)
+		const std::shared_ptr<const ibBackendQueryColumn>& col = s.m_col;
+		const ibQuerySortDir dir = s.m_ascending ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
+		const ibValue v = valueAt(i++);
 		// …the field of the anchor's own kind: a column of several kinds keeps one per kind, and its first leads by the
 		// layout, not by the value — a page past `k = 2` over a column of no type compared its `_B` and found no row
 		// (2026-11-19).
-		terms.push_back({ ibColQ(mainQual, FirstSqlFieldOfColumn(col, v.GetType())), operand(col, v), asc });
+		keys.push_back({ ibColQ(mainQual, FirstSqlFieldOfColumn(col, v.GetType())), dir });
+		operands.push_back(operand(col, v));
 		if (IsReferenceValued(col)) {
 			ibValueReferenceDataObject* refObj = nullptr;
 			const ibClassID clsid = (v.ConvertToValue(refObj) && refObj != nullptr) ? refObj->GetClassType() : 0;
-			terms.push_back({ ibColQ(mainQual, col->GetPhysicalName() + ibFieldSuffix(ibColumnRole::ReferenceType)),
-			                  ibConst(ibValue(ibNumber(clsid))), asc });
+			keys.push_back({ ibColQ(mainQual, col->GetPhysicalName() + ibFieldSuffix(ibColumnRole::ReferenceType)), dir });
+			operands.push_back(ibConst(ibValue(ibNumber(clsid))));
 		}
 	}
+	return BuildAnchorPredicate(keys, operands, direction);
+}
+
+ibQueryExprPtr ibMetaIRBuilder::BuildAnchorPredicate(const std::vector<ibQuerySortKey>& keys,
+                                                     const std::vector<ibQueryExprPtr>& operands,
+                                                     ibFetchDirection direction)
+{
+	const bool forward = (direction == ibFetchDirection::Forward) ||
+	                     (direction == ibFetchDirection::Reset);
+	const bool inclusiveTail = (direction == ibFetchDirection::Reset);
+
+	auto ascending   = [&](size_t i) { return keys[i].m_dir == ibQuerySortDir::Asc; };
+	auto strictOp    = [&](size_t i) { return (forward == ascending(i)) ? ibQueryBinOp::Gt : ibQueryBinOp::Lt; };
+	auto inclusiveOp = [&](size_t i) { return (forward == ascending(i)) ? ibQueryBinOp::Ge : ibQueryBinOp::Le; };
 
 	auto eqUpTo = [&](size_t kExclusive) -> ibQueryExprPtr {
 		ibQueryExprPtr eq;
 		for (size_t j = 0; j < kExclusive; ++j)
-			eq = AndFold(eq, ibBinOp(ibQueryBinOp::Eq, terms[j].field, terms[j].operand));
+			eq = AndFold(eq, ibBinOp(ibQueryBinOp::Eq, keys[j].m_expr, operands[j]));
 		return eq;
 	};
 
+	const size_t count = std::min(keys.size(), operands.size());
 	ibQueryExprPtr predicate;
-	for (size_t i = 0; i < terms.size(); ++i) {
-		const bool isLast = (i + 1 == terms.size());
-		const ibQueryBinOp op =
-			(inclusiveTail && isLast) ? inclusiveOp(terms[i].asc) : strictOp(terms[i].asc);
-		ibQueryExprPtr clause = AndFold(eqUpTo(i), ibBinOp(op, terms[i].field, terms[i].operand));
+	for (size_t i = 0; i < count; ++i) {
+		const bool isLast = (i + 1 == count);
+		const ibQueryBinOp op = (inclusiveTail && isLast) ? inclusiveOp(i) : strictOp(i);
+		ibQueryExprPtr clause = AndFold(eqUpTo(i), ibBinOp(op, keys[i].m_expr, operands[i]));
 		predicate = OrFold(predicate, clause);
 	}
 
@@ -2603,8 +2609,8 @@ ibQueryExprPtr ibMetaIRBuilder::BuildAnchorPredicate(const std::shared_ptr<const
 	// anchor, so the bound says nothing new about the rows — it says where the index walk STARTS. Without it
 	// the engine walks the list's index from its first entry and tests each against the OR, so a page near
 	// the end of a million movements cost the whole walk up to it.
-	if (terms.size() > 1)
-		predicate = AndFold(ibBinOp(inclusiveOp(terms[0].asc), terms[0].field, terms[0].operand), predicate);
+	if (count > 1)
+		predicate = AndFold(ibBinOp(inclusiveOp(0), keys[0].m_expr, operands[0]), predicate);
 
 	return predicate;
 }
@@ -3655,11 +3661,47 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 		}
 		if (having) q.Having(having);
 
-		// ⭐ …AND A WALK THIS STATEMENT GROUPS BY IS SORTED BY THROUGH THE JOIN ITS KEY RODE — the fields GROUP BY
-		// names are the ones ORDER BY may, so `GROUP BY Item ORDER BY Item` sorts by the goods' order column
-		// (ibDataQueryBuilder::OrderBy groups by that walk too). BuildSortKeys lowers columns of the main scan
-		// and passes a walk by; a walk nothing grouped by stays unsorted, as it did.
+		// ⭐ THE SORTS IN THE ORDER THEY WERE ASKED FOR — one pass, whatever each one names. The output names had
+		// a pass of their own after the columns, so `ORDER BY Total DESC, Item` was written `ORDER BY Item, Total
+		// DESC`: the groups came back by the item, the total only breaking ties no two items have (2026-12-03, met
+		// ordering a list's groups by the least value of a field — `MIN(x)`, then the dimension).
 		for (const ibQuerySortItem& s : spec.m_sorts) {
+			// ⭐ …AND THE SORTS THAT NAME AN OUTPUT, which BuildSortKeys cannot see: it lowers COLUMNS of the
+			// source, and an aggregate is not one. `ORDER BY SUM(Qty) DESC` sorts by the name the projection
+			// published (ibSqlAliasOf, the same spelling this statement wrote it under), which is how every
+			// engine sorts by a folded value.
+			if (!s.m_outputAlias.IsEmpty()) {
+				// 🛑⭐⭐ …ONLY IF THIS STATEMENT WROTE THAT NAME. The sentence above is true of an
+				// AGGREGATE, which is what this branch was written for — and it was taken on trust for
+				// every other output. A field reached THROUGH A JOIN (`Goods.Unit`) is a sort key with an
+				// output alias and no projection of its own, so this wrote `ORDER BY out_Unit_RRRef`
+				// against a select list that carries `fld*` names and nothing else: `-206 Column unknown
+				// OUT_UNIT_RRREF`, on an ordinary report the moment somebody grouped by the unit
+				// (measured 2026-09-06, reproduced through compose_run).
+				//
+				// ⚠ THE LEVEL IS LEFT UNSORTED RATHER THAN THE QUERY REFUSED. Sorting is the weakest of
+				// the promises here — the figures are right either way — and a report that composes with
+				// its groups in an unspecified order is worth far more than one that will not compose.
+				// The journal says which key was dropped, because silence about a missing sort is how a
+				// person ends up believing the engine ignores their ordering.
+				if (std::find(projectedAliases.begin(), projectedAliases.end(),
+						ibSqlAliasOf(s.m_outputAlias)) == projectedAliases.end()) {
+					ibJournalInfo(ibT("query.order"),
+						ibT("sort by output '%s' dropped: this statement projects no such name (a field "
+						    "reached through a join is not written into the select list)"),
+						s.m_outputAlias);
+					continue;
+				}
+				ibQuerySortKey key;
+				key.m_expr = ibCol(ibSqlAliasOf(s.m_outputAlias));
+				key.m_dir  = s.m_ascending ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
+				q.AddSortKey(std::move(key));
+				continue;
+			}
+			// ⭐ …AND A WALK THIS STATEMENT GROUPS BY IS SORTED BY THROUGH THE JOIN ITS KEY RODE — the fields GROUP BY
+			// names are the ones ORDER BY may, so `GROUP BY Item ORDER BY Item` sorts by the goods' order column
+			// (ibDataQueryBuilder::OrderBy groups by that walk too). BuildSortKeys lowers columns of the main scan
+			// and passes a walk by; a walk nothing grouped by stays unsorted, as it did.
 			const bool grouped = !s.m_path.empty() && s.m_expr == nullptr
 				&& std::find(groupPaths.begin(), groupPaths.end(), s.m_path) != groupPaths.end();
 			if (!grouped) {
@@ -3676,40 +3718,6 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 				k.m_dir  = s.m_ascending ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
 				q.AddSortKey(std::move(k));
 			}
-		}
-
-		// ⭐ …AND THE SORTS THAT NAME AN OUTPUT, which the builder above cannot see: it lowers COLUMNS
-		// of the source, and an aggregate is not one. `ORDER BY SUM(Qty) DESC` sorts by the name the
-		// projection published (ibSqlAliasOf, the same spelling this statement wrote it under), which
-		// is how every engine sorts by a folded value.
-		for (const ibQuerySortItem& s : spec.m_sorts) {
-			if (s.m_outputAlias.IsEmpty())
-				continue;
-			// 🛑⭐⭐ …ONLY IF THIS STATEMENT WROTE THAT NAME. The sentence above is true of an
-			// AGGREGATE, which is what this branch was written for — and it was taken on trust for
-			// every other output. A field reached THROUGH A JOIN (`Goods.Unit`) is a sort key with an
-			// output alias and no projection of its own, so this wrote `ORDER BY out_Unit_RRRef`
-			// against a select list that carries `fld*` names and nothing else: `-206 Column unknown
-			// OUT_UNIT_RRREF`, on an ordinary report the moment somebody grouped by the unit
-			// (measured 2026-09-06, reproduced through compose_run).
-			//
-			// ⚠ THE LEVEL IS LEFT UNSORTED RATHER THAN THE QUERY REFUSED. Sorting is the weakest of
-			// the promises here — the figures are right either way — and a report that composes with
-			// its groups in an unspecified order is worth far more than one that will not compose.
-			// The journal says which key was dropped, because silence about a missing sort is how a
-			// person ends up believing the engine ignores their ordering.
-			if (std::find(projectedAliases.begin(), projectedAliases.end(),
-					ibSqlAliasOf(s.m_outputAlias)) == projectedAliases.end()) {
-				ibJournalInfo(ibT("query.order"),
-					ibT("sort by output '%s' dropped: this statement projects no such name (a field "
-					    "reached through a join is not written into the select list)"),
-					s.m_outputAlias);
-				continue;
-			}
-			ibQuerySortKey key;
-			key.m_expr = ibCol(ibSqlAliasOf(s.m_outputAlias));
-			key.m_dir  = s.m_ascending ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
-			q.AddSortKey(std::move(key));
 		}
 
 		if (spec.m_topCount > 0)
@@ -3825,107 +3833,6 @@ static bool CollectExprColumns(const ibQueryColumnExprPtr& e, std::vector<std::s
 	}
 	return false;
 }
-
-// Single-level group KEYSET paging gate (docs: group-level paging). A drill fetches ONE grouping level at a
-// time; when that level is a single PLAIN scalar dimension over a SINGLE real DB source, its groups run
-// server-side as GROUP BY dim ORDER BY dim [dim > anchor] LIMIT count -- a keyset-paged group read -- rather
-// than reading every detail row and folding all groups in RAM. Multi-level / dot-walk / multi-source groups
-// keep the fold.
-// TryPageGroupLevel asks it of the source's provider, so the source is this provider's: a source computed in
-// memory, or one of another connection, is asked of its own (and the computed one says no — its page would be
-// `FROM` the table it forwards to, a register balance's movements).
-bool ibDbTableProvider::CanPageGroupLevel(const ibDataQuerySpec& spec)
-	{
-		// Exactly one grouping level (the per-level drill).
-		if (spec.m_groupBy.size() != 1) return false;
-		if (spec.m_groupBy[0] == nullptr) return false;
-		// PLAIN scalar dimension -- a dot-walk key (path length > 1) expands to joins / a synthetic id that a
-		// single-column keyset ORDER BY cannot page by; leave it on the RAM fold.
-		if (!spec.m_groupPaths.empty() && spec.m_groupPaths[0].size() > 1)
-			return false;
-		// ...and it must be a TRUE scalar. A REFERENCE / variant dimension's value is a multi-field spread
-		// (TYPE + _RTRef + _RRRef): a single-column keyset ORDER BY / anchor cannot page it, and the paged
-		// projection (ColumnValueFields) would DROP the TYPE field GetValue reconstructs from -> "field
-		// _TYPE not found". Route it to the unpaged ExecuteAggregate (full-spread GROUP BY) -- grouping by a
-		// reference has no meaningful keyset order anyway (its id, not its presentation). Scalar = 1 field.
-		if (ColumnFieldNames(*spec.m_groupBy[0]).size() > 1)
-			return false;
-		// SINGLE real DB source -- no relational tree, or a lone Source node; a JOIN / UNION tree keeps the
-		// fold. The common case: a catalog / register grouped by one of its own fields.
-		if (spec.m_root != nullptr && spec.m_root->m_kind != ibQueryNode::Kind::Source) return false;
-		if (spec.m_queryable == nullptr) return false;
-		// No key-in / computed-select complications ride this path (each has its own handling).
-		if (!spec.m_keyIn.empty()) return false;
-		if (!spec.m_selectExprs.empty()) return false;
-		// …nor a filter that walks: this page lowers its WHERE by BuildWhere, which skips a condition with a
-		// path, and the groups would be those of the unfiltered rows. The fold reads through the page road.
-		for (const ibQueryCondition& c : spec.m_conditions)
-			if (!c.m_path.empty() && !c.m_asExists) return false;
-		if (PredicateHasPath(spec.m_predicate)) return false;
-		return true;
-	}
-
-// ExecuteGroupLevelPage -- the single-level group KEYSET page (gate: CanPageGroupLevel). Runs the level's groups
-// server-side instead of reading every detail row + folding in RAM: SELECT dim [, aggs] FROM src WHERE <conds>
-// [AND dim </> anchor] GROUP BY dim ORDER BY dim LIMIT count. The dim is the group key AND the sort/keyset column,
-// so the page is positioned by the anchor group's dim value (page.m_anchorSortValues, stamped by the model from the
-// browsed anchor group). Mirrors ExecuteAggregate (single-source GROUP BY) + the read path's keyset ORDER/anchor/LIMIT.
-ibDataQueryResult ibDbTableProvider::ExecuteGroupLevelPage(const ibDataQuerySpec& spec, const ibReadPageRequest& page)
-	{
-		std::shared_ptr<const ibBackendQueryable> queryable = spec.m_queryable;
-		const ibString            mainTable  = queryable->GetQueryTableName();
-		const ibString            mainQual;   // single PLAIN source (the gate rejects dot-walk / joins) -> no qualifier
-		std::shared_ptr<const ibBackendQueryColumn> dim = spec.m_groupBy[0];
-
-		ibDatabaseQueryBuilder q(spec.m_holder);
-
-		// WHERE = the persistent conditions + boolean predicate (the drill SCOPE filters + the user filter + an RLS
-		// semi-join all ride here, exactly as the detail read renders them).
-		if (auto predicate = ibMetaIRBuilder::BuildWhere(queryable, spec.m_conditions, spec.m_predicate, mainQual))
-			q.Where(predicate);
-
-		// GROUP BY the dimension + project it back AS its physname, so GetValue(dim) reads the group's value.
-		std::vector<ibQueryProjItem> projection;
-		for (const ibString& field : ColumnValueFields(*dim)) {
-			const ibQueryExprPtr gexpr = ibCol(field);
-			q.GroupBy(gexpr);
-			projection.push_back(ibQueryProjItem{ gexpr, field });
-		}
-		for (const ibDataQueryBuilder::AggregateItem& a : spec.m_aggregates) {
-			std::vector<ibQueryExprPtr> args;
-			args.push_back(a.m_col != nullptr ? ibCol(FirstSqlFieldOfColumn(a.m_col, ibValueTypes::TYPE_NUMBER)) : ibCol(ibT("*")));
-			projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), std::move(args), a.m_distinct),
-				ibSqlAliasOf(a.m_alias) });   // the STATEMENT's spelling — the author's name may be SQL's word
-		}
-		q.Project(std::move(projection));
-
-		// ORDER BY the group dimension -- the total order the keyset page rides (Backward flips it). The dim is the
-		// single sort key of this level; the identity tail is unneeded (a distinct dim value is its own unique key).
-		ibQuerySortItem dimSortItem; dimSortItem.m_col = dim; dimSortItem.m_ascending = true;
-		const std::vector<ibQuerySortItem> dimSort = { dimSortItem };
-		for (const ibQuerySortKey& key : ibMetaIRBuilder::BuildSortKeys(queryable, dimSort, page.m_reverseSort, mainQual))
-			q.AddSortKey(key);
-
-		// KEYSET: dim </> the anchor group's dim value. Empty anchor = the first page (top / bottom by direction).
-		if (page.m_hasAnchor && !page.m_anchorSortValues.empty())
-			if (auto anchorPred = ibMetaIRBuilder::BuildAnchorPredicate(queryable, dimSort, page.m_anchorSortValues, page.m_direction, mainQual))
-				q.Where(anchorPred);
-
-		if (page.m_count > 0)
-			q.Limit(page.m_count);   // LIMIT the GROUPS (dim is the group key) -- the page-sized level, not all groups
-
-		q.From(SourceRelationOf(queryable, mainTable));   // one source — a table, or a reading that answers as one
-		return ibDataQueryResult(RunSpecStatement(spec, q), queryable);
-	}
-
-// ⭐ THE PAGE, IF THIS SHAPE PAGES — the gate asked once, then the page read; no = nothing was read.
-bool ibDbTableProvider::TryPageGroupLevel(const ibDataQuerySpec& spec, const ibReadPageRequest& page, ibDataQueryResult& out)
-	{
-		if (!CanPageGroupLevel(spec))
-			return false;
-		out = ExecuteGroupLevelPage(spec, page);
-		return true;
-	}
 
 // ==========================================================================
 // Totals push-down — GROUP BY ROLLUP (docs/private/query-language-arc.md §22.1b). The DBMS computes every
@@ -4381,13 +4288,18 @@ static void AddUp(ibDataQueryBuilder::AggregateFn fn, ibValue& total, const ibVa
 // `rollup` false = a plain GROUP BY over the levels' fields (ibDbTableProvider::CanFoldGroupByTotals): every row is a
 // bottom group, the groups are ordered here (the query's sorts said over groups), and the groups above and the grand
 // total are made as they are first met and added up from the ones below.
+// ⭐ …AND ONE LEVEL A PAGE AT A TIME (`page.m_count` > 0, a plain GROUP BY only): the groups past the anchor group in that
+// same order, `m_count` of them — the anchor group's own place read off its rows (`anchorRows`: the rows `from` reads,
+// only the anchor group's; null = from the top), so its keys never leave the server.
 static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr from,
 	const std::function<ibQueryExprPtr(const std::shared_ptr<const ibBackendQueryColumn>&, ibValueTypes)>& colExpr,
 	const std::function<RollupGroupKey(const std::shared_ptr<const ibBackendQueryColumn>&)>& keyInfo,
 	std::vector<ibQuerySortKey> orderKeys, bool rollup = true,
 	const std::vector<GroupOrderWalk>& sortWalks = {},   // one level: per sort, a walk on from the key
-	const std::vector<ibQueryExprPtr>& partials = {})    // one level over rows folded by a hop first: each aggregate's part
+	const std::vector<ibQueryExprPtr>& partials = {},    // one level over rows folded by a hop first: each aggregate's part
+	const ibReadPageRequest& page = ibReadPageRequest{}, ibQueryRelPtr anchorRows = nullptr)
 {
+	const bool paging = !rollup && page.m_count > 0;
 	// Build the IR: SELECT <field | spread>, GROUPING(<level's first field>) AS grp<L>, <agg> AS alias
 	//               FROM <from> GROUP BY ROLLUP(<level 0>, <level 1>, …)
 	//
@@ -4568,17 +4480,23 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 	// ONE LEVEL, A KEY'S TARGET LOOKED UP OVER THE GROUPS (GroupOrderWalk::target): the fold becomes `q_groups`, each
 	// target joins it on the key's id, and whatever else the order says over the groups — a key, a MIN — is written
 	// inside under a name of its own (`q_order<n>`) and read outside by it, since outside there are no rows to take a MIN of.
-	struct GroupLookup { std::shared_ptr<const ibBackendQueryable> target; ibString alias; ibString keyRef; };
+	// ⭐ …AND A PAGE IS READ THAT WAY ROUND TOO: cut outside, past the anchor group's keys — the group folded beside the
+	// page as its groups are (`q_anchor`), each key read off it under the same name, a target looked up for it as well
+	// (`anchorAlias`). `anchorKeys` keeps step with the order's keys.
+	struct GroupLookup { std::shared_ptr<const ibBackendQueryable> target; ibString alias; ibString keyRef; ibString anchorAlias; };
 	const ibString               groups = ibT("q_groups");
+	const ibString               anchorGroup = ibT("q_anchor");
 	std::vector<GroupLookup>     lookups;
 	std::vector<ibQueryProjItem> orderedInside;
-	const bool overGroups = !rollup && std::any_of(sortWalks.begin(), sortWalks.end(),
-		[](const GroupOrderWalk& w) { return w.target != nullptr; });
+	std::vector<ibQueryExprPtr>  anchorKeys;
+	const bool overGroups = paging || (!rollup && std::any_of(sortWalks.begin(), sortWalks.end(),
+		[](const GroupOrderWalk& w) { return w.target != nullptr; }));
 	const auto overFolded = [&](ibQueryExprPtr e) -> ibQueryExprPtr {
 		if (!overGroups)
 			return e;
 		const ibString alias = ibString::Format(ibT("q_order%u"), static_cast<unsigned>(orderedInside.size()));
 		orderedInside.push_back(ibQueryProjItem{ std::move(e), alias });
+		anchorKeys.push_back(ibCol(anchorGroup, alias));
 		return ibCol(groups, alias);
 	};
 	if (rollup) {
@@ -4623,9 +4541,12 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 				if (keyRef.IsEmpty())
 					throw std::logic_error("RunRollupTotals: a level key looked up over the groups wrote no reference id");
 				const ibString alias = ibString::Format(ibT("gl%u"), static_cast<unsigned>(k));
-				lookups.push_back(GroupLookup{ walk->target, alias, keyRef });
+				const ibString anchorAlias = ibString::Format(ibT("al%u"), static_cast<unsigned>(k));
+				lookups.push_back(GroupLookup{ walk->target, alias, keyRef, anchorAlias });
 				for (ibQueryExprPtr& field : SortFieldsOf(walk->column, alias))
 					parentsFirst.push_back(ibQuerySortKey{ std::move(field), dir });
+				for (ibQueryExprPtr& field : SortFieldsOf(walk->column, anchorAlias))
+					anchorKeys.push_back(std::move(field));
 				continue;
 			}
 			if (walk != nullptr && !walk->walked.empty()) {
@@ -4643,16 +4564,39 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 		projection.insert(projection.end(), orderedInside.begin(), orderedInside.end());
 	}
 
+	// The anchor group folded as the page's groups are — its rows only, so it is the one group.
+	const ibQueryRelPtr anchorFolded = paging && anchorRows != nullptr
+		? ibAggregate(anchorRows, projection, groupKeys, having, false) : nullptr;
 	ibQueryRelPtr folded = ibAggregate(from, std::move(projection), std::move(groupKeys), having, rollup);
 	if (overGroups) {
 		ibQueryRelPtr over = ibSubquery(folded, groups);
 		for (const GroupLookup& l : lookups)
 			over = ibJoin(over, ibScan(l.target->GetQueryTableName(), l.alias),
 				SelfReferenceMatch(l.target, l.alias, ibCol(groups, l.keyRef)), ibQueryJoinType::Left);
+		// ⭐ PAST THE ANCHOR GROUP: it stands beside every group, joined on its own key compared with itself — true
+		// whenever it is there (a join on constants alone is a statement Firebird cannot type). A group gone since the
+		// page before is not there, and the level is read from its top, as a detail page whose anchor is gone is.
+		if (anchorFolded != nullptr) {
+			const ibQueryExprPtr anchorKey = ibCol(anchorGroup, levelPlans.front().firstAlias);
+			over = ibJoin(over, ibSubquery(anchorFolded, anchorGroup), ibBinOp(ibQueryBinOp::Eq, anchorKey, anchorKey),
+				ibQueryJoinType::Left);
+			for (const GroupLookup& l : lookups)
+				over = ibJoin(over, ibScan(l.target->GetQueryTableName(), l.anchorAlias),
+					SelfReferenceMatch(l.target, l.anchorAlias, ibCol(anchorGroup, l.keyRef)), ibQueryJoinType::Left);
+			over = ibFilter(over, OrFold(ibIsNull(anchorKey),
+				ibMetaIRBuilder::BuildAnchorPredicate(parentsFirst, anchorKeys, page.m_direction)));
+		}
 		folded = ibProject(over, { ibQueryProjItem{ ibCol(groups, ibT("*")), ibString() } });
 	}
-	if (!parentsFirst.empty())
+	if (!parentsFirst.empty()) {
+		// …a page read backwards is the same order walked from its other end (the cut above is said in the order as asked).
+		if (paging && page.m_reverseSort)
+			for (ibQuerySortKey& key : parentsFirst)
+				key.m_dir = key.m_dir == ibQuerySortDir::Asc ? ibQuerySortDir::Desc : ibQuerySortDir::Asc;
 		folded = ibSort(folded, std::move(parentsFirst));
+	}
+	if (paging)
+		folded = ibLimit(folded, page.m_count);
 	ibQueryIR ir(folded);
 	// ⭐ …AND WHATEVER THIS STATEMENT DECLARED COMES WITH IT. The fold assembles its own IR out of the
 	// spec rather than going through BuildPageIR, so the `WITH` list had nobody to attach it: a source
@@ -4782,7 +4726,9 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 			else {
 				// ⭐ …AND A PLAIN GROUP BY RETURNS ONLY THE BOTTOM GROUPS: the ones above are made here, as they are
 				// first met — in the order the bottom was sorted by, which is the order the RAM fold meets them in.
-				over.push_back(parent);
+				// (What a page's groups add up to is no figure of the level: a page leaves the grand total unsaid.)
+				if (!paging)
+					over.push_back(parent);
 				std::vector<ibValue> prefix;
 				for (size_t i = 0; i + 1 < level; ++i) {
 					prefix.insert(prefix.end(), rr.levelValues[i].begin(), rr.levelValues[i].end());
@@ -4851,9 +4797,10 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 	}
 	// What a plain GROUP BY's groups add up to — the ones above and the grand total, added up above, the grand total
 	// said even over no groups: a sum or a count of none is a zero, as it is on every other road (a minimum of
-	// nothing stays unsaid).
+	// nothing stays unsaid). Not of a page (above).
 	if (!rollup) {
-		addedUpOf(&tree.Root());
+		if (!paging)
+			addedUpOf(&tree.Root());
 		for (const auto& [up, sums] : above)
 			for (size_t i = 0; i < aggregates.size(); ++i) {
 				using Fn = ibDataQueryBuilder::AggregateFn;
@@ -4913,9 +4860,11 @@ static std::shared_ptr<const ibBackendQueryColumn> HopToFoldFirst(const ibDataQu
 }
 
 // Single-source fold on the server — SELECT … GROUP BY [ROLLUP] over ONE source; `rollup` false = the plain GROUP BY
-// over the levels' fields (ibDbTableProvider::CanFoldGroupByTotals).
-static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup)
+// over the levels' fields (ibDbTableProvider::CanFoldGroupByTotals), which reads `page` of one level's groups where it
+// can (`paged`).
+static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup, const ibReadPageRequest& page, bool& paged)
 	{
+		paged = false;
 		std::shared_ptr<const ibBackendQueryable> q = spec.m_queryable;
 		const ibString mainTable = q->GetQueryTableName();
 
@@ -5075,6 +5024,32 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup)
 		auto qualOf = [dw, mainQual](const std::shared_ptr<const ibBackendQueryColumn>& c) {
 			const auto it = dw.find(c); return it != dw.end() ? it->second.first : mainQual;
 		};
+
+		// ⭐ ONE LEVEL A PAGE AT A TIME — a list drilling its level (docs: group-level paging). The anchor group is named by
+		// the value of the level's one field, compared over the rows the level is grouped from as a filter compares it (a
+		// reference by its fields), where that field stands — the source's own or the table a walk joined. A key merged
+		// across the kinds of a reference stands in no one table, and a level by periods is padded with the quiet ones
+		// around what it read: both are read whole.
+		ibQueryRelPtr anchorRows;
+		if (!rollup && page.m_count > 0 && levels.size() == 1 && levels.front().m_fields.size() == 1
+		    && !levels.front().m_fields.front().ByPeriods()
+		    && merged.find(levels.front().m_fields.front().SqlCol()) == merged.end()) {
+			paged = true;
+			if (page.m_hasAnchor && !page.m_anchorSortValues.empty()) {
+				ibQueryCondition atAnchor;
+				atAnchor.m_col   = levels.front().m_fields.front().SqlCol();
+				atAnchor.m_value = page.m_anchorSortValues.front();
+				const auto joined = dw.find(atAnchor.m_col);
+				const ibQueryExprPtr isAnchor = joined != dw.end()
+					? ibMetaIRBuilder::BuildConditionExpr(joined->second.second, atAnchor, joined->second.first)
+					: ibMetaIRBuilder::BuildConditionExpr(q, atAnchor, mainQual);
+				// …over the rows `from` reads, filtered as it is filtered (inside, where its rows were folded or projected first).
+				const ibQueryRelPtr rows = chained ? chain.From() : projectedRows ? projectedRows : SourceRelationOf(q, mainTable);
+				anchorRows = ibFilter(rows, hop == nullptr && projectedRows == nullptr ? AndFold(where, isAnchor) : isAnchor);
+			}
+			ibJournalInfo(ibT("query.road"), ibT("SERVER: a page of %d group(s) of the level, %s"), page.m_count,
+				anchorRows != nullptr ? ibT("past the anchor group") : ibT("from its top"));
+		}
 		return RunRollupTotals(spec, from,
 			[qualOf, merged, sortParts, rootTable](const std::shared_ptr<const ibBackendQueryColumn>& c, ibValueTypes kind) -> ibQueryExprPtr {
 				// Folded by a hop first, a plain sort's column is read off its part.
@@ -5108,17 +5083,18 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup)
 			// One level orders its groups itself (RunRollupTotals) — a sort over rows says nothing there.
 			rollup ? ibMetaIRBuilder::BuildSortKeys(q, spec.m_sorts, /*reverse*/ false, mainQual)
 			       : std::vector<ibQuerySortKey>{},
-			rollup, sortWalks, partials);
+			rollup, sortWalks, partials, paged ? page : ibReadPageRequest{}, anchorRows);
 	}
 
 ibSelectorTree ibDbTableProvider::ExecuteRollupTotals(const ibDataQuerySpec& spec)
 	{
-		return FoldSingleSource(spec, /*rollup*/ true);
+		bool paged = false;   // a ladder of ROLLUP is read whole
+		return FoldSingleSource(spec, /*rollup*/ true, ibReadPageRequest{}, paged);
 	}
 
-ibSelectorTree ibDbTableProvider::ExecuteGroupByTotals(const ibDataQuerySpec& spec)
+ibSelectorTree ibDbTableProvider::ExecuteGroupByTotals(const ibDataQuerySpec& spec, const ibReadPageRequest& page, bool& paged)
 	{
-		return FoldSingleSource(spec, /*rollup*/ false);
+		return FoldSingleSource(spec, /*rollup*/ false, page, paged);
 	}
 
 #undef RollupDecline   // the gate's own word — it ends with the gate
@@ -5129,12 +5105,15 @@ ibSelectorTree ibDbTableProvider::ExecuteGroupByTotals(const ibDataQuerySpec& sp
 // ⭐ SAID ON EVERY ROAD, and that is the whole value of it: a journal that speaks only when something goes to RAM
 // cannot tell "the fold ran on the server" from "nobody journalled it". A right-looking report is consistent with
 // either, which is exactly how the server fold once went a whole arc without executing once.
-bool ibDbTableProvider::TryFoldTotalsInDbms(const ibDataQuerySpec& spec, ibSelectorTree& out)
+// A page of one level's groups is the plain GROUP BY's alone; ROLLUP reads its ladder whole.
+bool ibDbTableProvider::TryFoldTotalsInDbms(const ibDataQuerySpec& spec, const ibReadPageRequest& page,
+                                            ibSelectorTree& out, bool& paged)
 	{
+		paged = false;
 		if (CanFoldGroupByTotals(spec)) {
 			ibJournalInfo(ibT("query.road"), ibT("SERVER: %u level(s) folded by GROUP BY (single source)"),
 			              static_cast<unsigned>(spec.m_totals.size()));
-			out = ExecuteGroupByTotals(spec);
+			out = ExecuteGroupByTotals(spec, page, paged);
 			return true;
 		}
 		if (CanPushRollupTotals(spec)) {

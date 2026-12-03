@@ -1207,12 +1207,6 @@ public:
 	// GetColumn(alias). Single-source = physical DB GROUP BY; multi-source = RAM.
 	[[nodiscard]] ibDataQueryResult SelectAggregate() const;
 
-	// Paged single-level group read (docs: group-level paging) — GROUP BY + keyset + LIMIT, so a grouping
-	// level with thousands of groups (nomenclature hierarchy) pages server-side instead of loading every
-	// group. Routes to the provider's ExecuteGroupLevelPage on a pageable shape (CanPageGroupLevel), else
-	// the unpaged SelectAggregate. Used by the lowering's single-scalar-dim TOTALS drill.
-	[[nodiscard]] ibDataQueryResult SelectAggregatePage(const ibReadPageRequest& page) const;
-
 	// Totals terminal (hierarchical totals) — returns the RAW totals TREE (ibSelectorTree), NOT a
 	// flat group set and NOT a paged cursor. The GroupBy() columns are the LEVELS in order
 	// (TOTALS field1, field2), Sum()/… the folded aggregates (BY sum1, sum2); the
@@ -1225,6 +1219,11 @@ public:
 	// the driver allow it (see the definition). False = read and fold as before; same tree either
 	// way, so this decides cost, not the answer.
 	bool TryTotalsPushdown(ibDataQueryResult& out) const;
+	// …AND A PAGE OF ONE LEVEL'S GROUPS, when a list drills one (docs: group-level paging): past the anchor group,
+	// `page.m_count` of them, in the order the fold gives them. `paged` says which came back — true = the page asked
+	// for, false = the whole level (a shape the provider folds whole). A reader that takes a page for the level stops
+	// at its end; one that takes the level for a page reads the same groups again.
+	bool TryTotalsPushdown(const ibReadPageRequest& page, ibDataQueryResult& out, bool& paged) const;
 
 	// --- introspection (a nested subquery reads its inner query's shape) -----
 	// The explicit Select(col, alias) output list (empty = SELECT *), and the PRIMARY
@@ -1373,8 +1372,7 @@ private:
 	ibDataQueryResult ExecuteReadCached(const ibReadPageRequest& page, ibRenderedPageCache& cache,
 	                                    const ibPageSignature& signature) const;
 	ibDataQueryResult ExecuteAggregate() const;
-	ibDataQueryResult ExecuteGroupLevelPage(const ibReadPageRequest& page) const;
-	bool              TryFoldTotalsInDbms(ibSelectorTree& out) const;
+	bool              TryFoldTotalsInDbms(const ibReadPageRequest& page, ibSelectorTree& out, bool& paged) const;
 	long              ExecuteWrite(WriteKind kind) const;
 };
 

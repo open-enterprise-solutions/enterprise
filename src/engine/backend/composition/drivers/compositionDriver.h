@@ -83,6 +83,11 @@ struct ibCompositionOutputInfo
 	// ⭐ …AND THE PALETTE IT IS PAINTED IN — the output's own theme, else the setting's (ibOutputParameter::Theme).
 	// Its header, its grid and every line whose node names no theme of its own. Null = the platform's first.
 	const ibCompositionTheme*                  m_theme = nullptr;
+	// ⭐ …AND WHETHER THE ROWS ARE THE WHOLE OUTPUT, or the page its driver asked for (GetPageRequest). A plain read
+	// is cut to the page; a fold is the whole level unless the DBMS read a page of its groups — and a reader that
+	// pages a level itself must know which it was handed: a page kept as the whole level ends where the page does.
+	// True where nobody says otherwise — an output that cannot say was not cut.
+	bool                                       m_whole = true;
 
 	// ⭐⭐ WHAT EACH COLUMN IS CALLED, one entry per schema column. The QUERY names its columns so
 	// they can be read back — uniquely, one word, sometimes qualified to stay apart (`CountNumber`

@@ -36,18 +36,18 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 	return Execute(schema, hasTotals, ibReadPageRequest{});
 }
 
-// THE TWO SHORT FORMS forward with a LOCAL: a caller that does not ask whether the server grouped is
+// THE TWO SHORT FORMS forward with a LOCAL: a caller that does not ask whether the server paged the level is
 // a caller that does not care, and the answer dies with the call rather than waiting on the object
 // for somebody it was not about.
 ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, bool& hasTotals,
                                           const ibReadPageRequest& page)
 {
-	bool serverGrouped = false;
-	return Execute(schema, hasTotals, page, serverGrouped);
+	ibQueryLowering::ibTotalsRead read = ibQueryLowering::ibTotalsRead::Fold;
+	return Execute(schema, hasTotals, page, read);
 }
 
 ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, bool& hasTotals,
-                                          const ibReadPageRequest& page, bool& serverGrouped)
+                                          const ibReadPageRequest& page, ibQueryLowering::ibTotalsRead& read)
 {
 	EnsureAst();
 
@@ -69,11 +69,11 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 	// composition over one query, which is every composition that names nothing.
 	ibNamedResultScope namedScope(m_rendered.m_named);
 
-	hasTotals     = m_rendered.m_ast->m_hasTotals;
-	serverGrouped = false;
+	hasTotals = m_rendered.m_ast->m_hasTotals;
+	read      = ibQueryLowering::ibTotalsRead::Fold;
 	if (hasTotals) {
-		// Pass THIS fetch's page so a single-scalar-dim TOTALS drill can page its groups server-side
-		// (`serverGrouped` then tells the walk to emit the flat groups at level 1, skipping the fold).
+		// Pass THIS fetch's page so a one-level TOTALS drill can page its groups server-side (`read` then says the tree
+		// holds that page of the level, not the whole of it).
 		//
 		// ⭐⭐ A PAGE MEANS A LEVEL, AND A LEVEL HAS NO ROWS IN IT. This is the line where a RESULT and
 		// a DRILL stop being the same question. A report asks for the whole thing and its rows are the
@@ -93,7 +93,7 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 		// be answering by who is calling instead of by what was asked for, and the next caller would
 		// have to be added to it by hand.
 		const bool wholeResult = (page.m_count == 0);
-		return ibQueryLowering::ExecuteTotals(*m_rendered.m_ast, m_params, schema, page, &serverGrouped,
+		return ibQueryLowering::ExecuteTotals(*m_rendered.m_ast, m_params, schema, page, &read,
 			wholeResult && WantsDetails(Root()), LayoutFor(Root()));
 	}
 
@@ -295,10 +295,10 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 
 	std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
 	bool hasTotals = false;
-	// ⭐ AND WHETHER THE DBMS GROUPED — this read's own answer, held for as long as this walk needs
-	// it and no longer. A SHARED read is never server-grouped (that road is a paged single-level
-	// drill, and a shared read serves a report), so `false` is the right answer when it is taken.
-	bool serverGrouped = false;
+	// ⭐ AND WHETHER THE DBMS PAGED THE LEVEL — this read's own answer, held for as long as this walk needs
+	// it and no longer. A SHARED read is never paged (that road is a paged single-level drill, and a
+	// shared read serves a report), so `Fold` is the right answer when it is taken.
+	ibQueryLowering::ibTotalsRead read = ibQueryLowering::ibTotalsRead::Fold;
 	// ⭐⭐ ONE READ, OR MY OWN. Where the outputs fold the same rows they were rendered as BRANCHES of
 	// a single query and executed once — this output then walks its branch of what is already in
 	// hand. Where they could not (an output with a filter of its own, a sort of its own, no name to
@@ -306,19 +306,19 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 	std::unique_ptr<ibDataQueryResult> own;
 	ibDataQueryResult* shared = SharedReadFor(output, schema, hasTotals);
 	if (shared == nullptr) {
-		own    = std::make_unique<ibDataQueryResult>(ExecuteFor(output, schema, hasTotals, page, serverGrouped));
+		own    = std::make_unique<ibDataQueryResult>(ExecuteFor(output, schema, hasTotals, page, read));
 		shared = own.get();
 	}
 	ibDataQueryResult& result = *shared;
 
 	// WHICH SHAPE THIS OUTPUT IS ABOUT TO BE READ IN. Three facts decide everything below — whether a
-	// page was asked for, whether the query folds, and whether the DBMS already did the folding — and
+	// page was asked for, whether the query folds, and whether the DBMS read a page of the level — and
 	// a report that comes out wrong is almost always wrong about one of them.
-	ibJournalInfo(ibT("composer"), ibT("output '%s': %s, totals %s, server-grouped %s, %u columns"),
+	ibJournalInfo(ibT("composer"), ibT("output '%s': %s, totals %s, level %s, %u columns"),
 		output.m_name,
 		paged ? ibT("paged") : ibT("whole"),
 		hasTotals ? ibT("yes") : ibT("no"),
-		serverGrouped ? ibT("yes") : ibT("no"),
+		read == ibQueryLowering::ibTotalsRead::GroupPage ? ibT("a page") : ibT("whole"),
 		static_cast<unsigned>(schema.size()));
 
 	// WHAT IS COMING, said before the first row: the output's kind, its own schema and its name.
@@ -334,6 +334,11 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		[this](const Output& other) { return other.m_driver != nullptr && Declares(other); })));
 	// …and the palette it is painted in — its own theme, else the setting's (ThemeFor).
 	info.m_theme = &ThemeFor(output, nullptr);
+	// …and whether it is the whole of it or the page the driver asked for: a plain read is cut to the page, a TOTALS
+	// read only where the DBMS paged the level's groups — a fold is the whole level, whatever page was asked for.
+	// (A shared read serves a report: whole.)
+	info.m_whole = !(paged && page.m_count > 0 && own != nullptr
+		&& (!hasTotals || read == ibQueryLowering::ibTotalsRead::GroupPage));
 	// WHERE THE ROWS' DIMENSIONS END — the same count the clause writer wrote them by, asked the
 	// same way, so the two can never disagree about which heading belongs where.
 	//
@@ -518,7 +523,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 	std::vector<ibValue> row(schema.size());
 	// ⭐ A ROW'S CONDITIONAL APPEARANCE — its rules made ready ONCE for the output (ConditionalAppearanceFor), and
 	// worked out per line only where some storey declares a rule: a report with none pays nothing per row. One buffer
-	// for the two flat roads, whose lines are handed over one at a time.
+	// for the flat road, whose lines are handed over one at a time.
 	const ConditionalAppearance appearance = ConditionalAppearanceFor(output);
 	const bool hasConditionalAppearance = !appearance.IsEmpty();
 	ibCompositionLineAttr flatAttr;
@@ -536,35 +541,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 			ibJournalWarning(ibT("composer"), ibT("output '%s': conditional appearance cannot read %s - its rules do not hold"),
 				output.m_name, unread);
 	}
-	if (serverGrouped) {
-		// Server-paged GROUPS (one grouping level, keyset-paged by the DB) — already grouped, so emit each as a
-		// level-1 DRILLABLE group node WITHOUT the ByGroups fold (which folds a flat detail snapshot). The row
-		// reads exactly like the flat cursor. (⚠ a reference-spread group value needs m_objectPrefix in the
-		// schema — a follow-up; a scalar dim reads straight. docs: group-level paging)
-		const ibCompositionTheme& headTheme = ThemeFor(output, LevelAt(output, 1));   // the one grouping's palette
-		while (result.Next()) {
-			hearCancel();
-			for (size_t i = 0; i < schema.size(); ++i) {
-				const ibQueryLowering::ibQueryOutputColumn& oc = schema[i];
-				if (!oc.m_objectPrefix.empty() && oc.m_col != nullptr)
-					row[i] = result.GetColumn(oc.m_objectPrefix, oc.m_col);
-				else
-					row[i] = oc.m_byAlias ? result.GetColumn(oc.m_alias) : result.GetValue(oc.m_col);
-			}
-			// GROUPS the server already folded — a group, said as one. It stands over nothing HERE
-			// (the server returned the folded rows, not what went into them), so it is a heading with
-			// nothing to open: a list must not offer an expander, a printed report must still style it
-			// as the heading it is. Which is exactly why the two answers travel separately.
-			ibCompositionLine head;
-			head.m_level = 1;
-			head.m_hasChildren = true;
-			head.m_theme = &headTheme;
-			if (hasConditionalAppearance && appearance.AttrFor(LevelAt(output, 1), schema, row, flatAttr))
-				head.m_attr = &flatAttr;
-			driver.OnGroupBegin(head, row);
-		}
-	}
-	else if (!hasTotals) {
+	if (!hasTotals) {
 		// Flat result — the forward cursor; a dot-walk object leaf reassembles from
 		// its prefixed field spread (mirrors the runtime selection's ReadColumn).
 		//
@@ -1173,10 +1150,10 @@ std::vector<ibQueryLowering::ibQueryOutputColumn> ibDataDBComposer::SchemaFor(co
 
 ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 	std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, bool& hasTotals, const ibReadPageRequest& page,
-	bool& serverGrouped)
+	ibQueryLowering::ibTotalsRead& read)
 {
 	if (&output == &Root())
-		return Execute(schema, hasTotals, page, serverGrouped);
+		return Execute(schema, hasTotals, page, read);
 
 	const ibString text = RenderTextFor(output);
 	ibQueryPackage package;
@@ -1201,7 +1178,7 @@ ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 	ibNamedResultScope    namedScope(named);   // the package's own selections, as in Execute
 
 	hasTotals = ast->m_hasTotals;
-	serverGrouped = false;   // group-level paging belongs to the paged list, not to a report's output
+	read = ibQueryLowering::ibTotalsRead::Fold;   // group-level paging belongs to the paged list, not to a report's output
 	// Same rule as the root output above: a fetch that carries a page is asking for ONE LEVEL, and a
 	// level has no rows in it. Written the same way in both places on purpose — one question, one
 	// answer, wherever it is asked from.

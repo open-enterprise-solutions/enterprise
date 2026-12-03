@@ -122,6 +122,7 @@ public:
 	// given rows for. (It never draws a second output: a list HAS one, and says so at the call.)
 	void OnOutputBegin(const ibCompositionOutputInfo& info) override {
 		m_schema = info.m_schema;
+		m_whole  = info.m_whole;
 		m_rows.clear();
 		// ⭐ …AND WHERE EACH COLUMN IS FILED, ASKED ONCE — the schema is the output's, not a row's. Asked by name per
 		// row and per cell (`idOf` is a search over the model's columns), it was a tenth of a sort by a reference over
@@ -208,6 +209,9 @@ private:
 public:
 	std::vector<Row>& Rows() { return m_rows; }
 	const std::vector<Row>& Rows() const { return m_rows; }
+	// …AND WHETHER THEY ARE THE WHOLE LEVEL — the output's answer (ibCompositionOutputInfo::m_whole), not the
+	// envelope's: a page was asked for, and a fold came back whole all the same.
+	bool IsWhole() const { return m_whole; }
 
 private:
 	bool              m_paged = false;
@@ -215,6 +219,7 @@ private:
 	ColumnIdOf        m_idOf;   // the reader's column id by output name — empty: the output column's own
 
 	std::vector<ibQueryLowering::ibQueryOutputColumn> m_schema;
+	bool                                       m_whole = true;   // the output's answer, OnOutputBegin
 	std::vector<std::pair<ibMetaID, size_t>>   m_filedUnder;   // (the id a row files it under, its schema column), in id order
 	std::vector<Row>                           m_rows;
 };

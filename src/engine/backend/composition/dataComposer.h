@@ -1421,9 +1421,9 @@ public:
 	bool RunOutputPass(const Output& output, ibCompositionDriver& driver, bool& hasTotalsOut);
 
 	// Execute for ONE output: the cached parse for the first, a fresh render + parse for any other.
-	// `serverGrouped` — see the Execute overload that answers it: the fact belongs to THIS read.
+	// `read` — see the Execute overload that answers it: the fact belongs to THIS read.
 	ibDataQueryResult ExecuteFor(const Output& output, std::vector<ibQueryLowering::ibQueryOutputColumn>& schema,
-		bool& hasTotals, const ibReadPageRequest& page, bool& serverGrouped);
+		bool& hasTotals, const ibReadPageRequest& page, ibQueryLowering::ibTotalsRead& read);
 
 private:
 	// ⭐⭐ WHICH OUTPUTS CAN BE READ TOGETHER — the question that decides whether a composition costs
@@ -1529,8 +1529,12 @@ public:
 	// ⚠ A member made the answer OUTLIVE the question. Whoever read it later got the last read's
 	// verdict whether or not it was about their output — the two overloads above forward here with a
 	// local, so nothing keeps it after the caller has used it.
+	//
+	// ⭐ …AND WHETHER WHAT IT READ OF THE LEVEL IS A PAGE OR THE WHOLE OF IT (ibQueryLowering::ibTotalsRead, 2026-12-03).
+	// As a bool it said only "the DBMS grouped", true of both, and the list never heard it: it kept a page of groups
+	// as the whole level and stopped at its end.
 	ibDataQueryResult Execute(std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, bool& hasTotals,
-	                          const ibReadPageRequest& page, bool& serverGrouped);
+	                          const ibReadPageRequest& page, ibQueryLowering::ibTotalsRead& read);
 
 	// The full cycle into the given driver.
 	bool Run(ibCompositionDriver& driver) override;
@@ -1689,8 +1693,6 @@ private:
 	mutable PreparedTables m_prepared;
 
 	mutable std::shared_ptr<ibRenderedPageCache> m_pageCache;
-	// Set by Execute when a TOTALS fetch took the server-side single-level GROUP-BY keyset page (not the detail
-	// read + fold): Run then emits the flat groups at level 1 without ByGroups. (docs: group-level paging)
 	// (⛔ `m_serverGroupedLevel` STOOD HERE — a `mutable bool` that a const Execute wrote and the walk
 	//  read afterwards. It was never a cache: it was this read's SECOND ANSWER, and a member is
 	//  where an answer goes to outlive its question. It is returned now.)

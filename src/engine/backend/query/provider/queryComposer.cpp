@@ -351,8 +351,8 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 	// with no SUM beside it is a DISTINCT over the keys — one row per key — and it has to run the same
 	// UNPAGED, full-spread GROUP BY. Read as a page instead, the projection drops the `_TYPE` field a
 	// reference is reassembled from, and the read dies on a field the SELECT never listed
-	// ("Field 'fldNNNN_TYPE' not found in the resultset"). The provider guards that shape already
-	// (CanPageGroupLevel); the fold is decided HERE, so the guard is never reached with the wrong read.
+	// ("Field 'fldNNNN_TYPE' not found in the resultset"). The fold is decided HERE, so what groups is never
+	// read as a page.
 	const auto& aggs = m_inner->GetAggregates();
 	m_aggregate = !aggs.empty() || !m_inner->GetGroupBy().empty();
 
@@ -4705,35 +4705,23 @@ ibSelectorTree BuildDimensionTree(const ibQueryRamTable& snapshot,
 	return tree;
 }
 
-// ExecuteGroupLevelPage — the paged single-level group read (door SelectAggregatePage). On a shape the source's
-// provider pages (TryPageGroupLevel — the database's: one plain scalar dim over a single source) the level's groups
-// run server-side as GROUP BY dim ORDER BY dim [dim </> anchor] LIMIT count — a keyset-paged group read; otherwise
-// the unpaged aggregate (all groups). The lowering's single-scalar-dim TOTALS drill routes here instead of the RAM fold.
-ibDataQueryResult ibQueryComposer::ExecuteGroupLevelPage(const ibDataQuerySpec& given, const ibReadPageRequest& page)
-{
-	// A tree pages its groups as the one source it is (ReadAsOneStatement).
-	const ibDataQuerySpec spec = ReadAsOneStatement(given);
-	// The result has no default state — an empty one is made the way every empty result is.
-	ibDataQueryResult paged = ibMakeEmptyQueryResult(spec.m_queryable);
-	if (ProviderOf(spec).TryPageGroupLevel(spec, page, paged))
-		return paged;
-	return ExecuteAggregate(spec);   // not pageable server-side -> unpaged all-groups
-}
-
 // ⭐ CAN THE DBMS FOLD THIS TOTALS ITSELF, and if so — fold it. The push-down a totals read takes
 // when it can, asked as a QUESTION so a caller that must otherwise read detail rows (the query
 // lowering, the door's SelectTotals) can take the cheap road when it exists and the result's fold
 // when it does not. Asked of the provider of the primary source, by the same verb. False = nothing
-// was read; the caller proceeds exactly as before.
-bool ibQueryComposer::TryFoldTotalsInDbms(const ibDataQuerySpec& given, ibSelectorTree& out)
+// was read; the caller proceeds exactly as before. A page of one level's groups is the same fold, cut past the anchor
+// group — the provider says whether it cut (`paged`).
+bool ibQueryComposer::TryFoldTotalsInDbms(const ibDataQuerySpec& given, const ibReadPageRequest& page,
+                                          ibSelectorTree& out, bool& paged)
 {
+	paged = false;
 	// …only where the rows stand. A spec read in a base in memory is copied there to be read, and a fold declined after
 	// the copy would have it copied again for the detail: the result's fold takes the one read.
 	if (ReadsInMemorySpace(given))
 		return false;
 	// A tree folds its levels as the one source it is (OverComposite).
 	const ibDataQuerySpec spec = OverComposite(given);
-	return ProviderOf(spec).TryFoldTotalsInDbms(spec, out);
+	return ProviderOf(spec).TryFoldTotalsInDbms(spec, page, out, paged);
 }
 
 long ibQueryComposer::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBuilder::WriteKind kind)
@@ -4773,14 +4761,9 @@ ibDataQueryResult ibDataQueryBuilder::ExecuteAggregate() const
 	return ibQueryComposer::ExecuteAggregate(m_spec);
 }
 
-ibDataQueryResult ibDataQueryBuilder::ExecuteGroupLevelPage(const ibReadPageRequest& page) const
+bool ibDataQueryBuilder::TryFoldTotalsInDbms(const ibReadPageRequest& page, ibSelectorTree& out, bool& paged) const
 {
-	return ibQueryComposer::ExecuteGroupLevelPage(m_spec, page);
-}
-
-bool ibDataQueryBuilder::TryFoldTotalsInDbms(ibSelectorTree& out) const
-{
-	return ibQueryComposer::TryFoldTotalsInDbms(m_spec, out);
+	return ibQueryComposer::TryFoldTotalsInDbms(m_spec, page, out, paged);
 }
 
 long ibDataQueryBuilder::ExecuteWrite(WriteKind kind) const

@@ -356,15 +356,22 @@ private:
 
 public:
 
+	// ⭐ HOW A TOTALS READ CAME BACK — ExecuteTotals' answer to a paged list: whether the level it drills is all there
+	// (a page past it is windowed out of it) or a page of its groups (the next is read on by its anchor).
+	enum class ibTotalsRead {
+		Fold,        // the level whole — whoever folded it, every group of it
+		GroupPage,   // …one page of its groups, cut by the anchor and the count asked for
+	};
+
 	// Hierarchical TOTALS read — builds the door's Totals()/TotalBy()/aggregates and runs ONE read,
 	// returning the result with the totals config STAMPED (the runtime's QueryResult.Select() folds it
 	// into a grouped selection — ByGroupsHierarchy — no second query). Fills outSchema (dimension +
 	// aggregate columns, in order) for Field / property lookup. Single source. (§22.1b)
-	// `page` + `outServerGroupedLevel`: when the TOTALS is a SINGLE plain scalar level over a single source
-	// with NO measures (the nomenclature-tree drill) AND page.m_count>0, the level's groups run server-side
-	// (GROUP BY dim ORDER BY dim [keyset] LIMIT count) and *outServerGroupedLevel is set true — the caller then
-	// emits the flat groups at level 1 WITHOUT the ByGroups fold. Otherwise the usual detail-read + fold (docs:
-	// group-level paging). Defaults keep every non-paged / report / multi-level caller on the fold.
+	// `page` + `outRead`: a list drilling ONE level hands its page to the fold in the DBMS — the provider's GROUP BY
+	// reads that page of the level's groups where it pages the shape (one plain field, no BY PERIODS, no hierarchy,
+	// no measure the fold keeps in memory) and *outRead says so; the tree comes back as any fold's, the page its only
+	// groups. Otherwise the level whole (docs: group-level paging). Defaults keep every non-paged / report /
+	// multi-level caller on the whole fold.
 	// ⭐ `withDetails` — HANG THE ROWS UNDER THE LAST LEVEL (the detail records). It is asked of the
 	// READ rather than written in the query, because it is not about what to compute: the same
 	// TOTALS query feeds a list that wants headings only and a report that prints every row under
@@ -381,7 +388,7 @@ public:
 	                                       const std::map<ibString, ibValue>& params,
 	                                       std::vector<ibQueryOutputColumn>& outSchema,
 	                                       const ibReadPageRequest& page = ibReadPageRequest{},
-	                                       bool* outServerGroupedLevel = nullptr,
+	                                       ibTotalsRead* outRead = nullptr,
 	                                       bool withDetails = false,
 	                                       const ibTotalsLayout& layout = ibTotalsLayout{});
 

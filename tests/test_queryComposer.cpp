@@ -4,7 +4,7 @@
 //   1. Which road: one statement of the base reads a tree whose every leaf it joins (ibCanJoinOn); a tree with a
 //      leaf computed in memory, or one another connection reads, is read in a base in memory — each leaf by its own
 //      provider, a join's later side only for the keys the side before it holds.
-//   2. The gates a source's own provider answers (CanPageGroupLevel, CanRollupTotalsShape, CanFoldGroupByTotals) —
+//   2. The gates a source's own provider answers (CanRollupTotalsShape, CanFoldGroupByTotals) —
 //      given a query SHAPE, do they decide "fold on the server" correctly? Driven by a minimal mock queryable (raw
 //      columns -> scalar / single-field-joinable, no metadata).
 //   3. The result's folds (hierarchy, levels, the selector) and the reads of computed sources through the door, over
@@ -149,9 +149,9 @@ public:
 	ibBackendQueryProvider& GetProvider() const override { static ForeignProvider s_foreign; return s_foreign; }
 };
 
-// ⭐ A PROVIDER OF ANOTHER CONNECTION — a base elsewhere, its statements its server's. It pages what is asked of its
-// one table (TryPageGroupLevel) and counts what it was handed, so a test tells a tree handed to it whole from leaves
-// read one by one.
+// ⭐ A PROVIDER OF ANOTHER CONNECTION — a base elsewhere, its statements its server's. It folds the levels of its one
+// table, a page of them where one is asked (TryFoldTotalsInDbms), and counts what it was handed, so a test tells a
+// tree handed to it whole from leaves read one by one.
 class RemoteProvider : public ibBackendQueryProvider {
 public:
 	ibDataQueryResult ExecuteRead(const ibDataQuerySpec& spec, const ibReadPageRequest& /*page*/) override {
@@ -162,11 +162,15 @@ public:
 		++(IsTree(spec) ? m_treeAggregates : m_leafAggregates);
 		return NoRows(spec);
 	}
-	bool TryPageGroupLevel(const ibDataQuerySpec& spec, const ibReadPageRequest& /*page*/, ibDataQueryResult& out) override {
+	bool TryFoldTotalsInDbms(const ibDataQuerySpec& spec, const ibReadPageRequest& page, ibSelectorTree& /*out*/,
+	                         bool& paged) override {
+		paged = false;
 		if (IsTree(spec))
 			return false;
-		++m_pages;
-		out = NoRows(spec);
+		if (page.m_count > 0) {
+			++m_pages;
+			paged = true;
+		}
 		return true;
 	}
 
@@ -468,12 +472,16 @@ TEST(QueryComposerRemote, GroupLevelPage_OfItsTable_PagedByIt)
 	const auto A = std::make_shared<RemoteQueryable>(wxT("a"), 100, remote); A->AddCol(aKey);
 
 	SpecBuf buf;
-	buf.groupBy = { aKey };
+	buf.totals.push_back(ibTotalLevel::One(aKey, ibDimensionKind::Elements));   // TOTALS … BY k, one level a list drills
 	ibReadPageRequest page;
-	ibQueryComposer::ExecuteGroupLevelPage(buf.Make(nullptr, A), page);
+	page.m_count = 20;
+	ibSelectorTree tree;
+	bool paged = false;
+	EXPECT_TRUE(ibQueryComposer::TryFoldTotalsInDbms(buf.Make(nullptr, A), page, tree, paged));
 
 	EXPECT_EQ(remote.m_pages, 1);
 	EXPECT_EQ(remote.m_leafAggregates, 0) << "paged by it, not every group folded at once";
+	EXPECT_TRUE(paged) << "and the answer says it is a page, so a list reads on by its anchor";
 }
 
 // ===========================================================================
@@ -636,101 +644,6 @@ TEST(QueryComposerGate, RollupTotals_HierarchyLevel_Refused)
 }
 
 // ===========================================================================
-// Routing gate — CanPageGroupLevel (single-level group KEYSET paging: one plain scalar dimension over a
-// single DB source pages its groups server-side — GROUP BY dim ORDER BY dim [dim > anchor] LIMIT count —
-// instead of reading every detail row and folding all groups in RAM). Outside the shape keeps the fold.
-// The database's gate of TryPageGroupLevel, which the composer asks of the provider of the spec's primary source.
-// ===========================================================================
-
-TEST(QueryComposerGate, GroupLevelPage_SingleScalarDim_Pageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> dim = ibBackendColumnRawDB::String(wxT("code"));
-	const auto A = std::make_shared<TestQueryable>(wxT("TableA"), 1); A->AddCol(dim);
-	SpecBuf buf;
-	buf.groupBy = { dim };                                  // one plain scalar grouping level
-	const ibDataQuerySpec spec = buf.Make(nullptr, A);      // single source (Source root)
-	EXPECT_TRUE(ibDbTableProvider::CanPageGroupLevel(spec));
-}
-
-TEST(QueryComposerGate, GroupLevelPage_TwoLevels_NotPageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> dim1 = ibBackendColumnRawDB::String(wxT("code"));
-	const std::shared_ptr<const ibBackendColumnRawDB> dim2 = ibBackendColumnRawDB::String(wxT("region"));
-	const auto A = std::make_shared<TestQueryable>(wxT("TableA"), 1); A->AddCol(dim1); A->AddCol(dim2);
-	SpecBuf buf;
-	buf.groupBy = { dim1, dim2 };                          // two levels -> not a single-level drill
-	const ibDataQuerySpec spec = buf.Make(nullptr, A);
-	EXPECT_FALSE(ibDbTableProvider::CanPageGroupLevel(spec));
-}
-
-TEST(QueryComposerGate, GroupLevelPage_DotWalkDim_NotPageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> owner = ibBackendColumnRawDB::Number(wxT("owner"));
-	const std::shared_ptr<const ibBackendColumnRawDB> name  = ibBackendColumnRawDB::String(wxT("name"));
-	const auto A = std::make_shared<TestQueryable>(wxT("TableA"), 1); A->AddCol(owner); A->AddCol(name);
-	SpecBuf buf;
-	buf.groupBy    = { name };
-	buf.groupPaths = { { owner, name } };                 // dot-walk path (Owner.Name) -> not a single-column keyset
-	const ibDataQuerySpec spec = buf.Make(nullptr, A);
-	EXPECT_FALSE(ibDbTableProvider::CanPageGroupLevel(spec));
-}
-
-TEST(QueryComposerGate, GroupLevelPage_JoinSource_NotPageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> aKey = ibBackendColumnRawDB::Number(wxT("a_key"));
-	const std::shared_ptr<const ibBackendColumnRawDB> aDim = ibBackendColumnRawDB::String(wxT("a_dim"));
-	const std::shared_ptr<const ibBackendColumnRawDB> bKey = ibBackendColumnRawDB::Number(wxT("b_key"));
-	const auto A = std::make_shared<TestQueryable>(wxT("TableA"), 1); A->AddCol(aKey); A->AddCol(aDim);
-	const auto B = std::make_shared<TestQueryable>(wxT("TableB"), 2); B->AddCol(bKey);
-	auto root = Join2(A, B, aKey, bKey);                // multi-source join tree
-	SpecBuf buf;
-	buf.groupBy = { aDim };
-	const ibDataQuerySpec spec = buf.Make(root, A);
-	EXPECT_FALSE(ibDbTableProvider::CanPageGroupLevel(spec));   // a tree is not paged as one table: its groups fold whole
-}
-
-// The page is written `FROM <its table>` on the base's connection — so the provider of a source the base's statement
-// cannot read pages nothing: one computed in memory (a register's balance would page its movements' table)… (That
-// the composer asks the source's own provider is QueryComposerRemote's, GroupLevelPage_OfItsTable_PagedByIt.)
-TEST(QueryComposerGate, GroupLevelPage_ComputedSource_NotPageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> dim = ibBackendColumnRawDB::String(wxT("code"));
-	const auto C = std::make_shared<TestQueryable>(wxT("Slice"), 1, /*computed*/ true); C->AddCol(dim);
-	SpecBuf buf;
-	buf.groupBy = { dim };
-	const ibDataQuerySpec spec = buf.Make(nullptr, C);
-	ibDataQueryResult page = ibMakeEmptyQueryResult();
-	EXPECT_FALSE(spec.m_queryable->GetProvider().TryPageGroupLevel(spec, ibReadPageRequest{}, page));
-}
-
-// …and one of another connection.
-TEST(QueryComposerGate, GroupLevelPage_ForeignSource_NotPageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> dim = ibBackendColumnRawDB::String(wxT("code"));
-	const auto F = std::make_shared<ForeignQueryable>(wxT("Remote"), 1); F->AddCol(dim);
-	SpecBuf buf;
-	buf.groupBy = { dim };
-	const ibDataQuerySpec spec = buf.Make(nullptr, F);
-	ibDataQueryResult page = ibMakeEmptyQueryResult();
-	EXPECT_FALSE(spec.m_queryable->GetProvider().TryPageGroupLevel(spec, ibReadPageRequest{}, page));
-}
-
-TEST(QueryComposerGate, GroupLevelPage_ReferenceDim_NotPageable)
-{
-	// A REFERENCE dimension is NOT a plain scalar: its value is a multi-field spread (TYPE + _RTRef + _RRRef).
-	// Keyset-paging by it would drop the TYPE field the read reconstructs from ("field <col>_TYPE not found")
-	// and has no meaningful keyset order (its id, not its presentation) -> the gate rejects it, routing to the
-	// unpaged full-spread ExecuteAggregate. Regression guard for the "grouping a table by a reference crashes".
-	const auto dim = std::make_shared<TestCol>(wxT("counterparty"), 2);
-	dim->GetTypeDesc() = ibTypeDescription(reference_to_clsid(999));   // reference-typed dimension (spread > 1 field)
-	const auto A = std::make_shared<TestQueryable>(wxT("doc"), 1); A->AddCol(dim);
-	SpecBuf buf;
-	buf.groupBy = { dim };
-	const ibDataQuerySpec spec = buf.Make(nullptr, A);
-	EXPECT_FALSE(ibDbTableProvider::CanPageGroupLevel(spec));
-}
-
-// ===========================================================================
 // Routing gate — CanRollupTotalsShape (the STRUCTURAL half of the SINGLE-source ROLLUP push; the
 // full CanPushRollupTotals adds the ROLLUP-dialect capability, integration scope).
 // ===========================================================================
@@ -788,8 +701,14 @@ TEST(QueryComposerGate, RollupTotals_SingleComputed_NotFolded)
 	buf.aggs = { sum };
 	const ibDataQuerySpec spec = buf.Make(nullptr, C);
 
+	// …and a page of the level is no exception: the page is written `FROM <its table>` on the base's connection, and
+	// a register's balance would page its movements' table.
+	ibReadPageRequest page;
+	page.m_count = 20;
 	ibSelectorTree folded;
-	EXPECT_FALSE(spec.m_queryable->GetProvider().TryFoldTotalsInDbms(spec, folded));   // computed source -> folded in memory
+	bool paged = true;
+	EXPECT_FALSE(spec.m_queryable->GetProvider().TryFoldTotalsInDbms(spec, page, folded, paged));   // computed source -> folded in memory
+	EXPECT_FALSE(paged);
 }
 
 TEST(QueryComposerGate, RollupTotals_SingleForeign_NotFolded)
@@ -807,8 +726,12 @@ TEST(QueryComposerGate, RollupTotals_SingleForeign_NotFolded)
 	buf.aggs = { sum };
 	const ibDataQuerySpec spec = buf.Make(nullptr, F);
 
+	ibReadPageRequest page;
+	page.m_count = 20;
 	ibSelectorTree folded;
-	EXPECT_FALSE(spec.m_queryable->GetProvider().TryFoldTotalsInDbms(spec, folded));   // its provider folds no totals -> folded in memory
+	bool paged = true;
+	EXPECT_FALSE(spec.m_queryable->GetProvider().TryFoldTotalsInDbms(spec, page, folded, paged));   // its provider folds no totals -> folded in memory
+	EXPECT_FALSE(paged);
 }
 
 // ===========================================================================
@@ -1597,33 +1520,6 @@ TEST(QueryComputedFilter, AQuestionPutToTheValueIsAnsweredOverTheRows)
 	EXPECT_EQ(keys, std::vector<long>({ 2 }));
 }
 
-// ⭐ MEASURES DO NOT CLOSE THE PAGE. The gate has never looked at m_aggregates — ExecuteGroupLevelPage
-// projects them beside the dimension — and until 2026-08-20 nothing upstream noticed: the L4 router
-// required a level with NO figures, so a grouped list with a SUM took the fold and read every detail
-// row of the source to show one page of groups.
-//
-// This pins the premise that router now stands on. If a later change makes the gate reject a shape
-// with aggregates, the routing above it goes quietly back to reading everything.
-TEST(QueryComposerGate, GroupLevelPage_WithMeasures_StillPageable)
-{
-	const std::shared_ptr<const ibBackendColumnRawDB> dim = ibBackendColumnRawDB::String(wxT("code"));
-	const std::shared_ptr<const ibBackendColumnRawDB> amt = ibBackendColumnRawDB::Number(wxT("amt"));
-	const auto A = std::make_shared<TestQueryable>(wxT("TableA"), 1); A->AddCol(dim); A->AddCol(amt);
-
-	SpecBuf buf;
-	buf.groupBy = { dim };                                  // one plain scalar grouping level…
-	ibDataQueryBuilder::AggregateItem sum;
-	sum.m_fn = ibDataQueryBuilder::AggregateFn::Sum; sum.m_col = amt; sum.m_alias = wxT("total");
-	buf.aggs = { sum };                                      // …and a figure on it
-	const ibDataQuerySpec spec = buf.Make(nullptr, A);
-
-	EXPECT_TRUE(ibDbTableProvider::CanPageGroupLevel(spec));
-}
-
-// (No sibling test for the COMPUTED-select case: `SpecBuf` does not populate `m_selectExprs`, so the
-//  gate's clause for it cannot be reached from this harness without widening the harness itself. The
-//  router above refuses that shape on its own — a measure over a projection's name goes to the fold.)
-
 // ---- ORDER BY over the groups a computed source folds in memory ------------------------------------
 //
 // A computed source grouped in memory answered its groups in the order its rows came: `GROUP BY m ORDER BY m`
@@ -1703,6 +1599,33 @@ TEST(QueryComputedAggregate, TopTakesTheFirstGroupsInTheirOrder)
 	ASSERT_EQ(2u, totals.size());
 	EXPECT_EQ(ibNumber(40), totals[0]);
 	EXPECT_EQ(ibNumber(12), totals[1]);
+}
+
+// A sort by a total AHEAD of a key is written ahead of it. The output names had a pass of their own after the columns, so
+// `ORDER BY total, m` came back by the month — the total breaking ties no two months have (2026-12-03, met ordering a
+// list's groups by the least value of a field, then by the grouping field).
+TEST(QueryComputedAggregate, ATotalAheadOfAKeyComesFirst)
+{
+	const ibMetaID M = 1, A = 2;
+	const auto month  = std::make_shared<TestCol>(wxT("m"), M);
+	const auto amount = std::make_shared<TestCol>(wxT("a"), A);
+	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 163);
+	src->AddCol(month);
+	src->AddCol(amount);
+	src->SetRows([&] { return MonthRows(M, A); });   // totals: month 1 = 12, 2 = 40, 3 = 11, 4 = 2
+
+	ibDataQueryBuilder q(nullptr);
+	q.From(src);
+	q.GroupBy(month);
+	q.Sum(amount, wxT("total"));
+	q.OrderByOutput(wxT("total"), /*ascending*/ true);
+	q.OrderBy(month, /*ascending*/ true);
+	ibDataQueryResult res = q.SelectAggregate();
+
+	std::vector<long> months;
+	while (res.Next())
+		months.push_back(res.GetValue(month).GetInteger());
+	EXPECT_EQ(std::vector<long>({ 4, 3, 1, 2 }), months) << "smallest total first — not the months in turn";
 }
 
 // HAVING over groups folded in memory answers in the database's three values: a group whose figure is NULL (a sum of

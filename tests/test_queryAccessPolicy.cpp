@@ -101,19 +101,24 @@ TEST(QueryAccessPolicy, AggregateReadIsRefused)
 	EXPECT_EQ(1, policy.Asked());   // asked, not bypassed
 }
 
-TEST(QueryAccessPolicy, AggregatePageReadIsRefused)
+// …and the levels the DBMS folds, a page of one of them among them (a list drilling a level): the fold is a read too.
+// Refused, it reads nothing and hands the caller back to the detail read, which raises — asked once, and no page.
+TEST(QueryAccessPolicy, TotalsPushdownPageIsRefused)
 {
 	Fixture f;
 	RefusingPolicy policy;
 
 	ibDataQueryBuilder query;
 	query.WithAccessPolicy(&policy).From(f.table);
-	query.GroupBy(f.owner);
-	query.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, f.amount, wxT("total"));
+	query.TotalBy(f.owner, ibDimensionKind::Elements);
 
 	ibReadPageRequest page;
-	EXPECT_THROW((void)query.SelectAggregatePage(page), ibBackendException);
+	page.m_count = 20;
+	ibDataQueryResult folded = ibMakeEmptyQueryResult();
+	bool paged = true;
+	EXPECT_FALSE(query.TryTotalsPushdown(page, folded, paged));
 	EXPECT_EQ(1, policy.Asked());
+	EXPECT_FALSE(paged) << "nothing read is no page";
 }
 
 // Nothing calls SelectTotals today — which is exactly why it is guarded: an unguarded read terminal
@@ -163,21 +168,6 @@ TEST(QueryAccessPolicy, AllowedAggregateWithGroupingYieldsNoRows)
 	query.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, f.amount, wxT("total"));
 
 	ibDataQueryResult result = query.SelectAggregate();
-	EXPECT_FALSE(result.Next());
-}
-
-TEST(QueryAccessPolicy, AllowedAggregatePageYieldsNoRows)
-{
-	Fixture f;
-	RefusingPolicy policy;
-
-	ibDataQueryBuilder query;
-	query.WithAccessPolicy(&policy).From(f.table).Allowed();
-	query.GroupBy(f.owner);
-	query.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, f.amount, wxT("total"));
-
-	ibReadPageRequest page;
-	ibDataQueryResult result = query.SelectAggregatePage(page);
 	EXPECT_FALSE(result.Next());
 }
 

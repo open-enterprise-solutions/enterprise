@@ -291,12 +291,11 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		m_snapshot.Clear(this, false);
 		m_snapshotValid = false;
 	}
-	// ⭐ A LEVEL READ WHOLE IS HANDED OUT A WINDOW AT A TIME — a group level (TOTALS fold it whole) and a level sorted
-	// by what no keyset follows alike: kept once read, served again to a scroll of it, windowed by the anchor. A tree
+	// ⭐ A LEVEL READ WHOLE IS HANDED OUT A WINDOW AT A TIME — a group level the fold read whole and a level sorted by
+	// what no keyset follows alike: kept once read, served again to a scroll of it, windowed by the anchor. A tree
 	// level so sorted was one page of every row it held — and a catalog with no folders holds its whole content at the
 	// top: 1587 elements in one frame, and the level's last row lost to the probe trim of a page that had none
-	// (2026-11-14).
-	const bool wholeLevel = groupLevel || dotWalkSort;
+	// (2026-11-14). (Whether a level DID come back whole is the read's answer — `wholeLevel`, after it.)
 
 	// Build the page envelope from (anchor, count, direction) — same shape the
 	// dynamic list builds. +1 probe row -> the buffer learns there is more.
@@ -333,9 +332,10 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	if (anchor.IsOk() && !(anchor == parent) && !dotWalkSort) {
 		page.m_hasAnchor = true;
 		ibValueModel::ibComposerNode* a = GetViewData<ibValueModel::ibComposerNode>(anchor);
-		// A GROUP-LEVEL keyset page is ordered by the level's DIM alone -> the single anchor value is the anchor
-		// group's OWN dim value (the tail of its group path). The server GROUP-BY page keysets dim >/< this value;
-		// the detail sort/PK tail (else) is a detail-read cursor. (docs: group-level paging)
+		// A GROUP-LEVEL keyset page names its anchor group by the group's OWN dim value (the tail of its group path),
+		// the one value a group's dim keeps unique. The server GROUP-BY page folds that group again for the keys the
+		// groups are ordered by and cuts past them (RunRollupTotals); the detail sort/PK tail (else) is a detail-read
+		// cursor. (docs: group-level paging)
 		if (groupLevel) {
 			// ⭐ AND ON A NESTED RUNG THE ANCHOR IS ITS STEP, NOT ITS RUNG. A folder INSIDE a rung does not
 			// extend the rung's path — its place is the sub-chain — so looking for it in the group path
@@ -390,12 +390,14 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		}
 	}
 
-	// Group-level paging: a TOTALS read returns the WHOLE level at once (ExecuteTotals ignores the page envelope —
-	// the fold is eager), so this level windows on the CLIENT by the browsed anchor group below, the SAME rule the
-	// RAM half pages a group level by (ibComputePageWindow). (Was: an anchored group fetch returned 0 to avoid
-	// re-emitting the level — but the first page's probe-trim then dropped the tail group with no continuation to
-	// re-fetch it, silently losing the last group of any level with more groups than a page.) Detail rows still
-	// keyset-page in SQL below.
+	// Group-level paging: a TOTALS read returns the WHOLE level at once where it folds whole (the fold is eager), and
+	// that level windows on the CLIENT by the browsed anchor group below, the SAME rule the RAM half pages a group level
+	// by (ibComputePageWindow). Where the DBMS's GROUP BY paged the level's groups by the anchor (one plain field — the
+	// provider's fold, RunRollupTotals) the read IS the page, and it is read on as a detail page is. The read says
+	// which (ibListFetchDriver::IsWhole). (Was: an anchored group fetch
+	// returned 0 to avoid re-emitting the level — but the first page's probe-trim then dropped the tail group with no
+	// continuation to re-fetch it, silently losing the last group of any level with more groups than a page.) Detail
+	// rows still keyset-page in SQL below.
 
 	// ONE composer for THIS fetch (the persistent settings STORE — source + filter + sort + grouping). The fetch
 	// does NOT clear it; it overlays the per-fetch DRILL of the browsed parent transiently: take the grouping
@@ -423,13 +425,14 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	}
 	// flat: no drill — the persistent filter + sort render as-is.
 
-	// ⭐ A SCROLL OF A FOLDED LEVEL IS NOT A RE-READ. A group level comes back whole and is windowed below, so the page
+	// ⭐ A SCROLL OF A FOLDED LEVEL IS NOT A RE-READ. A folded level comes back whole and is windowed below, so the page
 	// above or below the one shown is in rows already read — and the rows above the cursor are asked for in the very
 	// pass that read the page (the control's backfill, datavgen.paged.cpp), which folded a million register rows a
 	// second time to cut a different window out of the same answer (2026-10-05). The snapshot's rule (above): a Reset
 	// re-reads, and so does a view generation that moved; Forward / Backward over the same rung and scope do not.
+	// (Only a level read whole is kept — below — so a page of groups the DBMS cut is read on by its anchor.)
 	const uint32_t generation = GetViewGeneration();
-	const bool     reuseLevel = wholeLevel && dir != ibFetchDirection::Reset && m_foldedLevel != nullptr
+	const bool     reuseLevel = (groupLevel || dotWalkSort) && dir != ibFetchDirection::Reset && m_foldedLevel != nullptr
 		&& m_foldedLevel->Serves(generation, dims, dimKinds, parentPath, parentSub, hierParentKey);
 
 	// Run the composer onto the generic list-fetch sink — the driver carries the page
@@ -449,6 +452,10 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	composer.PutGroups(savedGroups);
 	composer.RestoreScope(scope);
 
+	// ⭐ WHOLE OR A PAGE — THE READ'S ANSWER, not a guess by the level's kind (2026-12-03). A group level was taken for
+	// whole because a fold is; where the DBMS paged its groups by the anchor, that page was kept as the level, every
+	// scroll after it was served from it, and the groups ended where the first page did.
+	const bool wholeLevel = reuseLevel || driver.IsWhole();
 	if (wholeLevel && !reuseLevel) {
 		auto folded = std::make_shared<FoldedLevel>();
 		folded->m_generation   = generation;
@@ -462,18 +469,17 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	}
 	// …and a level read whole is served from what was kept: a group level whole, its pre-order read through below; a
 	// detail level as the window the anchor asks for, cut once the key columns are known (below).
-	if (groupLevel)
+	if (groupLevel && wholeLevel)
 		driver.Rows() = m_foldedLevel->m_rows;   // a copy — every node below takes its row's appearance
 
 	// Wrap each driver row in a generic composer node, honouring count + direction exactly as RunPage does. A
-	// DETAIL / flat level was keyset-sized by the SQL page — trim the +1 probe, flip a Backward page to display
-	// order. A GROUP level is NOT page-sized (TOTALS fold the whole level, ignoring the envelope), so leave every
-	// row: it windows on the client below, where ibComputePageWindow handles the direction and count itself.
+	// PAGE — a detail / flat level keyset-sized by the SQL page, or the groups the DBMS paged — trim the +1 probe,
+	// flip a Backward page to display order. A level read WHOLE is not page-sized, so leave every row: it windows on
+	// the client below, where ibComputePageWindow handles the direction and count itself.
 	std::vector<ibListFetchDriver::Row>& rows = driver.Rows();
 	// ⚠ A WINDOWED READ WAS NEVER PAGE-SIZED — the fold is eager, so there is no +1 probe to trim and no
 	// reversed page to flip; doing either would drop a real row off the level. (That the whole result is
-	// read to serve one level is the honest cost of this step, and the next one — the fold taking a
-	// count — is what pays it back.)
+	// read to serve one level is the honest cost of the fold; the groups the DBMS pages do not pay it.)
 	if (!wholeLevel) {
 		if (static_cast<int>(rows.size()) > count && count > 0)
 			rows.pop_back();                       // drop the +1 probe
@@ -558,9 +564,9 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// `this` is const here (fetch READS + returns rows). The node holds COPIES of the row values and
 	// overrides IsAttached() -> true, so there is NO owner pin and NO const_cast on the model state.
 	unsigned int fetched = 0;
-	// A GROUP level is collected WHOLE first (TOTALS ignore the page), then windowed by the anchor group below; a
-	// DETAIL / flat level is already page-sized, so it emits straight to `out`. groupNodes holds the ctor ref until
-	// the window transfers the kept ones into `out` (and frees the rest).
+	// A GROUP level is collected first, then windowed by the anchor group below when it was read whole (a page the
+	// DBMS cut is handed out as it came); a DETAIL / flat level is already page-sized, so it emits straight to `out`.
+	// groupNodes holds the ctor ref until the window transfers the kept ones into `out` (and frees the rest).
 	std::vector<ibComposerNode*> groupNodes;
 	out.Alloc(rows.size());
 
@@ -710,33 +716,41 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		++fetched;
 	}
 
-	// GROUP-level client window: TOTALS folded the WHOLE level (the page envelope does not size a totals read), so
-	// window the collected groups by the browsed anchor group — the SAME rule the RAM half pages a group level by.
-	// Locate the anchor group by its own last group-path value, take `count` groups after / before it per the
-	// direction (the anchor stays in a Reset page so the viewport does not drift). Then drop OUR ctor ref on every
-	// group node: `out` took its own via the item ctor's IncRef, so the on-page groups survive with one reference
-	// and the off-page ones free.
+	// GROUP-level client window: a level read WHOLE is windowed by the browsed anchor group — the SAME rule the RAM
+	// half pages a group level by. Locate the anchor group by its own last group-path value, take `count` groups after
+	// / before it per the direction (the anchor stays in a Reset page so the viewport does not drift). A PAGE of groups
+	// the DBMS cut by the anchor IS the window already: it goes out as it came, as a detail page does. Then drop OUR
+	// ctor ref on every group node: `out` took its own via the item ctor's IncRef, so the on-page groups survive with
+	// one reference and the off-page ones free.
 	if (groupLevel) {
-		long p = -1;
-		if (anchor.IsOk())
-			if (const ibComposerNode* anode = GetViewData<ibComposerNode>(anchor)) {
-				// …asked of whichever fact holds this node's place: its step inside the rung when it has
-				// one (a folder), its rung path otherwise. Asked only of the path, a folder was never
-				// found here either and the window restarted — the same doubling, one place further on.
-				const bool byStep = !anode->GetSubPath().empty();
-				const std::vector<ibValue>& apath = byStep ? anode->GetSubPath() : anode->GetGroupPath();
-				if (!apath.empty())
-					for (size_t k = 0; k < groupNodes.size(); ++k) {
-						const std::vector<ibValue>& gp = byStep
-							? groupNodes[k]->GetSubPath() : groupNodes[k]->GetGroupPath();
-						if (!gp.empty() && gp.back() == apath.back()) { p = static_cast<long>(k); break; }
-					}
+		if (!wholeLevel) {
+			for (ibComposerNode* gn : groupNodes) {
+				out.Add(ibDataViewItem(gn));   // ctor IncRefs to 2 (node holds our ctor ref = 1)
+				++fetched;
 			}
-		const std::vector<long> win = ibComputePageWindow(static_cast<long>(groupNodes.size()), p, dir,
-			count > 0 ? count : defaultCountPerPage);
-		for (const long pos : win) {
-			out.Add(ibDataViewItem(groupNodes[pos]));   // ctor IncRefs to 2 (node holds our ctor ref = 1)
-			++fetched;
+		}
+		else {
+			long p = -1;
+			if (anchor.IsOk())
+				if (const ibComposerNode* anode = GetViewData<ibComposerNode>(anchor)) {
+					// …asked of whichever fact holds this node's place: its step inside the rung when it has
+					// one (a folder), its rung path otherwise. Asked only of the path, a folder was never
+					// found here either and the window restarted — the same doubling, one place further on.
+					const bool byStep = !anode->GetSubPath().empty();
+					const std::vector<ibValue>& apath = byStep ? anode->GetSubPath() : anode->GetGroupPath();
+					if (!apath.empty())
+						for (size_t k = 0; k < groupNodes.size(); ++k) {
+							const std::vector<ibValue>& gp = byStep
+								? groupNodes[k]->GetSubPath() : groupNodes[k]->GetGroupPath();
+							if (!gp.empty() && gp.back() == apath.back()) { p = static_cast<long>(k); break; }
+						}
+				}
+			const std::vector<long> win = ibComputePageWindow(static_cast<long>(groupNodes.size()), p, dir,
+				count > 0 ? count : defaultCountPerPage);
+			for (const long pos : win) {
+				out.Add(ibDataViewItem(groupNodes[pos]));   // ctor IncRefs to 2 (node holds our ctor ref = 1)
+				++fetched;
+			}
 		}
 		for (ibComposerNode* gn : groupNodes)
 			gn->DecRef();   // drop the build ref: on-page -> 1 (out owns), off-page -> 0 (freed)
