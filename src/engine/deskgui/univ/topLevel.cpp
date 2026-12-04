@@ -871,7 +871,7 @@ void ibTopLevelWindow<W>::OnLeftUp(wxMouseEvent& event)
         wxEndBusyCursor();
     m_grip = 0;
     m_pressedButton = 0;
-    // the mouse may have been taken from it meanwhile (a window that went holding it - ibWindow::ReleaseHeldMouse)
+    // the mouse may have been taken from it meanwhile (a window that went holding it - ~ibWindow)
     if ( this->HasCapture() )
         this->ReleaseMouse();
     if ( clicked != 0 )

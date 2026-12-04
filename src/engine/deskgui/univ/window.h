@@ -75,16 +75,6 @@ public:
 
     virtual ~ibWindow();
 
-    // SEAM vs wx: A WINDOW GOING WHILE IT HOLDS THE MOUSE GIVES IT BACK. wx only asserts (~wxWindowBase) and keeps the
-    // window in its capture stack, and the next ReleaseMouse - of the window that took the mouse after it, the main
-    // frame's title bar (ibTopLevelWindow::OnLeftUp) - hands the mouse back to the freed window and crashes (2026-12-03,
-    // macOS, right after the login). Called by our windows' destructors, ibWindow's and ibTopLevelWindow's
-    static void ReleaseHeldMouse(wxWindow* window)
-    {
-        if ( window->HasCapture() )
-            window->ReleaseMouse();
-    }
-
     // background pixmap support
     // -------------------------
 
@@ -120,10 +110,6 @@ public:
     // itself (a number field, a calendar - while the focus is in it)
     virtual bool AcceptsWheel(const wxMouseEvent& event) const { return CanScrollByWheel(this, event); }
 
-    // whether `window` - ours or a native one - has a scrollbar along the turn's axis that can still move the way the
-    // turn goes: up for a positive vertical rotation, right for a positive horizontal one (wxScrollHelperBase's reading)
-    static bool CanScrollByWheel(const wxWindow* window, const wxMouseEvent& event);
-
     // popup menu support
     // ------------------
 
@@ -148,6 +134,10 @@ public:
 
     // this is wxUniv-specific private method to be used only by ibMenu: the popup menu's loop ended
     static void DismissPopupMenu();
+
+    // whether `window` - ours or a native one - has a scrollbar along the turn's axis that can still move the way the
+    // turn goes: up for a positive vertical rotation, right for a positive horizontal one (wxScrollHelperBase's reading)
+    static bool CanScrollByWheel(const wxWindow* window, const wxMouseEvent& event);
 
     // miscellaneous other methods
     // ---------------------------
@@ -256,10 +246,6 @@ protected:
     // The mouse over a window with a tip, and what ends it, handed to the theme's tooltip (ibToolTipWindow)
     virtual bool TryBefore(wxEvent& event) override;
 
-    // the wheel's turn sent on to the window it moves, from the window under the mouse up (AcceptsWheel): true when it
-    // went to another window (the event ends here), false when this one takes it on its own road
-    bool RouteMouseWheel(wxMouseEvent& event);
-
     // SEAM vs wx: a window's tip is the theme's tooltip's (ibToolTipWindow), kept from the system's tooltip control -
     // wx's own keeps it (wxWindowBase), the platform's is not asked; a tip set or changed under the mouse shows as it is
     virtual void DoSetToolTip(wxToolTip *tip) override;
@@ -284,6 +270,11 @@ protected:
     void OnPaint(wxPaintEvent& event);
     void OnErase(wxEraseEvent& event);
     void OnMouseCaptureLost(wxMouseCaptureLostEvent& event);
+
+    // the wheel's turn sent on to the window it moves, from the window under the mouse up (AcceptsWheel): true when it
+    // went to another window (the event ends here), false when this one takes it on its own road. Before anything of
+    // the window sees it (TryBefore)
+    bool RouteMouseWheel(wxMouseEvent& event);
 
     // adjust the size of the window to take into account its borders
     wxSize AdjustSize(const wxSize& size) const;

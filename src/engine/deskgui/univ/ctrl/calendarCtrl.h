@@ -195,9 +195,7 @@ protected:
     // over a calendar on a form it scrolls the form (ibWindow::RouteMouseWheel)
     virtual bool AcceptsWheel(const wxMouseEvent& event) const override
     {
-        const wxWindow* const focus = FindFocus();
-        return event.GetWheelRotation() != 0
-            && focus != nullptr && (focus == this || IsDescendant(const_cast<wxWindow*>(focus)));
+        return event.GetWheelRotation() != 0 && IsDescendant(FindFocus());
     }
 
     // override some base class virtuals

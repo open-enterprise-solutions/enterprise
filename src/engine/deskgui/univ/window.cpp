@@ -226,7 +226,12 @@ bool ibWindow::Create(wxWindow *parent,
 
 ibWindow::~ibWindow()
 {
-    ReleaseHeldMouse(this);
+    // SEAM vs wx: A WINDOW GOING WHILE IT HOLDS THE MOUSE GIVES IT BACK. wx only asserts (~wxWindowBase) and keeps the
+    // window in its capture stack, and the next ReleaseMouse - of the window that took the mouse after it, the main
+    // frame's title bar (ibTopLevelWindow::OnLeftUp) - hands the mouse back to the freed window and crashes (2026-12-03,
+    // macOS, right after the login). A top-level window of ours the same (~ibTopLevelWindow)
+    if ( HasCapture() )
+        ReleaseMouse();
     SendDestroyEvent();
 
 #if wxUSE_SCROLLBAR

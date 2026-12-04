@@ -155,9 +155,8 @@ public:
     // (ibWindow::RouteMouseWheel), as the system's own number fields leave it
     virtual bool AcceptsWheel(const wxMouseEvent& event) const override
     {
-        const wxWindow* const focus = FindFocus();
         return event.GetWheelAxis() == wxMOUSE_WHEEL_VERTICAL && event.GetWheelRotation() != 0
-            && focus != nullptr && (focus == this || IsDescendant(const_cast<wxWindow*>(focus)));
+            && IsDescendant(FindFocus());
     }
 
     // this window itself is used only as a container for its sub windows so it
