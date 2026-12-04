@@ -195,9 +195,13 @@ void ibValueFrame::ApplyLook(wxWindow* window, const ibProtocolNode& node, const
 	if (window == nullptr)
 		return;
 
-	// Unset — no text, or a stored form's text with no size: the window keeps its parent's. wxNullFont is not that (the
-	// desktop's ApplyLook): a notebook draws every inactive tab with no font at all.
-	const wxFont font = typeConv::StringToFont(node.GetString(ibProtocol::ibForm::ibProperty::Font));
+	// Unset — no text, or a text that names nothing but a size: the window keeps its parent's. A text with no size of its
+	// own names what it changes in the parent's — "the same, but bold" — and the size stays the parent's, as the browser
+	// client leaves it to the theme (control.js, applyFont). wxNullFont is not "unset" (the desktop's ApplyLook): a
+	// notebook draws every inactive tab with no font at all.
+	const wxWindow* const parent = window->GetParent();
+	const wxFont font = typeConv::StringToFont(node.GetString(ibProtocol::ibForm::ibProperty::Font),
+		parent != nullptr ? parent->GetFont() : *wxNORMAL_FONT);
 	if (font.IsOk())
 		window->SetFont(font);
 

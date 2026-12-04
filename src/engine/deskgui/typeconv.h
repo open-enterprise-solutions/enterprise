@@ -33,6 +33,26 @@ namespace typeConv
 			.Strikethrough(font.m_strikethrough));
 	}
 
+	// …and one that names no size of its own — "the same, but bold": the usual font (`usual`, the one the window would
+	// have without it) with what it does name — its face, where this system has that face, its style, weight,
+	// underlining, strikethrough — the size the usual one's. One that names nothing but a size is no font at all.
+	inline wxFont FontToWxFont(const ibFont& font, const wxFont& usual) {
+		if (font.IsOk())
+			return FontToWxFont(font);
+		ibFont named = font;
+		named.m_pointSize = 0;
+		if (named == ibFont() || !usual.IsOk())
+			return wxNullFont;
+		wxFont result(usual);
+		if (!font.m_faceName.IsEmpty())
+			result.SetFaceName(font.m_faceName);   // a face this system has not leaves the usual one's
+		result.SetStyle(static_cast<wxFontStyle>(font.m_style));
+		result.SetNumericWeight(font.m_weight);
+		result.SetUnderlined(font.m_underlined);
+		result.SetStrikethrough(font.m_strikethrough);
+		return result;
+	}
+
 	inline ibFont WxFontToFont(const wxFont& font) {
 		ibFont result;
 		if (!font.IsOk())
@@ -125,6 +145,12 @@ namespace typeConv
 		ibFont font;
 		font.FromString(text);
 		return FontToWxFont(font);
+	}
+
+	inline wxFont StringToFont(const wxString& text, const wxFont& usual) {
+		ibFont font;
+		font.FromString(text);
+		return FontToWxFont(font, usual);
 	}
 
 	inline wxString FontToString(const wxFont& font) {
