@@ -69,6 +69,7 @@ const pictureOnly = 2;
 // How a column group lays its columns (ibColumnGroupKind): side by side, one under the other in one column, in one cell.
 const sideBySide = 0;
 const oneUnderAnother = 1;
+const inCell = 2;
 
 // A command that edits (eStartEditingFlag): the current row's editor is opened before it goes.
 const startEditing = 0x1000;
@@ -1116,8 +1117,8 @@ class Table extends Control {
 	/**
 	 * A column's definition for the grid. A group lays its columns as its Grouping says: side by side — each a column
 	 * of the grid — or one under the other, or in one cell — one column of the grid drawing them all; with its title
-	 * shown, the group's caption stands over them. A column of the grid draws its parts (formatterParams): one for a
-	 * column, a group's for a group drawn as one.
+	 * shown, the group's caption stands over them — not over an in-cell group drawn as one, whose header is its caption
+	 * already. A column of the grid draws its parts (formatterParams): one for a column, a group's for a group drawn as one.
 	 * @param {ProtocolNode} child
 	 * @param {ProtocolNode} table
 	 * @returns {object[]}
@@ -1128,10 +1129,13 @@ class Table extends Control {
 			if (state.Visible === false)
 				return [];
 			const grouping = child.Grouping ?? oneUnderAnother;
-			const columns = (child.NodeChildren ?? []).flatMap((one) => this.definitionsOf(one, table))
-				.filter((one) => one.visible !== false);
-			const laid = grouping === sideBySide || columns.length < 2 ? columns : [this.joined(child, columns, grouping, table)];
-			return child.ShowTitle !== true || laid.length === 0 ? laid
+			// …each child's own: a group inside, drawn as one, stays one part of this one's
+			const members = (child.NodeChildren ?? []).map((one) => this.definitionsOf(one, table)
+				.filter((definition) => definition.visible !== false)).filter((definitions) => definitions.length > 0);
+			const columns = members.flat();
+			const asOne = grouping !== sideBySide && columns.length > 1;
+			const laid = asOne ? [this.joined(child, members, grouping, table)] : columns;
+			return child.ShowTitle !== true || laid.length === 0 || asOne && grouping === inCell ? laid
 				: [{ title: state.Caption ?? '', headerHozAlign: alignOf(child.HeaderAlign ?? centred), columns: laid }];
 		}
 		if (child.NodeType !== 'TableColumn')
@@ -1194,29 +1198,28 @@ class Table extends Control {
 	}
 
 	/**
-	 * A group drawn as one column of the grid: its columns' parts one under the other, or side by side in one cell, the
-	 * header theirs as their cells are, and the footer.
+	 * A group drawn as one column of the grid: its columns' parts one under the other, or side by side in one cell, and the
+	 * footer. The header: a stack's, its parts' titles one under the other; an in-cell group's, its own caption, shown or
+	 * not — one cell, as the desktop draws it (ibDataViewColumnLayout::OwnsHeaderCell). A group inside it stays one part,
+	 * laid as it says — an in-cell group under a column of a vertical one is one line of it; one whose columns stand side
+	 * by side is drawn side by side in its line.
 	 * @param {ProtocolNode} group
-	 * @param {any[]} columns its columns' definitions
+	 * @param {any[][]} members each child's definitions, in order
 	 * @param {number} grouping
 	 * @param {ProtocolNode} table
 	 */
-	joined(group, columns, grouping, table) {
-		/** @type {Part[]} */
-		const parts = columns.flatMap((column) => column.formatterParams?.parts ?? []);
-		const footers = table.Footer === true ? columns.map((column) => column.bottomCalcFormatterParams) : undefined;
+	joined(group, members, grouping, table) {
+		/** @type {(Part | Joined)[]} */
+		const parts = members.map(memberOf);
+		const columns = members.flat();
+		const footers = table.Footer === true ? members.map(footerMemberOf) : undefined;
 		return {
 			...(footers !== undefined ? {
 				bottomCalc: () => '',
-				bottomCalcFormatter: (cell, drawn) => {
-					const holder = document.createElement('div');
-					holder.className = grouping === oneUnderAnother ? 'joined one-under-another' : 'joined in-cell';
-					holder.append(...drawn.footers.map((footer) => footerOf(this, footer)));
-					return holder;
-				},
-				bottomCalcFormatterParams: { footers },
+				bottomCalcFormatter: (cell, drawn) => drawFooters(this, drawn),
+				bottomCalcFormatterParams: { footers, grouping },
 			} : {}),
-			title: parts.map((part) => part.title).join(grouping === oneUnderAnother ? '\n' : ' '),
+			title: grouping === inCell ? this.state(group).Caption ?? '' : titleOf(parts, grouping),
 			field: `g${group.ControlId}`,
 			minWidth: Math.max(...columns.map((column) => column.minWidth ?? 40)),
 			widthGrow: Math.max(...columns.map((column) => column.widthGrow ?? 1)),
@@ -1647,12 +1650,62 @@ function headerOf(owner, caption, header) {
  */
 
 /**
- * The parts a column of the grid draws — one, or a group's.
+ * A group inside a group drawn as one column of the grid: its own parts, laid as its Grouping says, and its title.
+ * @typedef {{parts: (Part | Joined)[], grouping: number, title: string}} Joined
+ */
+
+/**
+ * A child of a group drawn as one, from its definitions: a column's part; a group's drawn as one, with its parts and its
+ * header; a group whose columns stand side by side (each a definition) — side by side in its line; a group showing its
+ * title (a definition holding them) — what it holds, its caption a line of the header over theirs, as the desktop gives
+ * it a band of its own.
+ * @param {any[]} definitions
+ * @returns {Part | Joined}
+ */
+function memberOf(definitions) {
+	if (definitions.length > 1) {
+		const parts = definitions.map((definition) => memberOf([definition]));
+		return { parts, grouping: inCell, title: titleOf(parts, inCell) };
+	}
+	const [definition] = definitions;
+	if (definition.columns !== undefined) {
+		const held = memberOf(definition.columns);
+		return { parts: [held], grouping: oneUnderAnother, title: `${definition.title}\n${held.title}` };
+	}
+	const drawn = definition.formatterParams;
+	return drawn.parts.length === 1 && !('parts' in drawn.parts[0]) ? drawn.parts[0]
+		: { parts: drawn.parts, grouping: drawn.grouping, title: definition.title };
+}
+
+/**
+ * …and its footer: a column's, or a group's footers laid as the group.
+ * @param {any[]} definitions
+ */
+function footerMemberOf(definitions) {
+	if (definitions.length > 1)
+		return { footers: definitions.map((definition) => footerMemberOf([definition])), grouping: inCell };
+	const [definition] = definitions;
+	return definition.columns !== undefined ? footerMemberOf(definition.columns) : definition.bottomCalcFormatterParams;
+}
+
+/**
+ * A group's header text: its parts' titles, a group inside it by its own — one under the other, or side by side.
+ * @param {(Part | Joined)[]} parts
+ * @param {number} grouping
+ */
+function titleOf(parts, grouping) {
+	return parts.map((part) => part.title).join(grouping === oneUnderAnother ? '\n' : ' ');
+}
+
+/**
+ * The parts a column of the grid draws — one, or a group's — each column, wherever it stands in groups inside groups.
  * @param {any} cell
  * @returns {Part[]}
  */
 function partsOf(cell) {
-	return cell.getColumn().getDefinition().formatterParams?.parts ?? [];
+	/** @param {(Part | Joined)[]} parts @returns {Part[]} */
+	const leaves = (parts) => parts.flatMap((part) => 'parts' in part ? leaves(part.parts) : [part]);
+	return leaves(cell.getColumn().getDefinition().formatterParams?.parts ?? []);
 }
 
 /** The ids of the columns a column of the grid draws. @param {any} cell */
@@ -1814,31 +1867,48 @@ function boxEditor(owner, row, column, checked, onRendered, cancel) {
  * its caption alone, in the first column, running on over the others. The first column has the row's own before it.
  * @param {Table} owner
  * @param {any} cell
- * @param {{parts: Part[], grouping: number, first?: boolean}} drawn
+ * @param {{parts: (Part | Joined)[], grouping: number, first?: boolean}} drawn
  */
 function formatCell(owner, cell, drawn) {
 	const record = cell.getRow().getData();
 	const element = cell.getElement();
-	if (drawn.parts.length === 1)
-		element.dataset.column = String(drawn.parts[0].id);
+	// …a column's alone, not a group's inside
+	const single = drawn.parts.length === 1 && !('parts' in drawn.parts[0]) ? /** @type {Part} */ (drawn.parts[0]) : null;
+	if (single !== null)
+		element.dataset.column = String(single.id);
 	/** @type {Node} */
 	let content;
 	if (record.group)
 		content = document.createTextNode(drawn.first === true ? record.group : '');
-	else if (drawn.parts.length === 1)
-		content = drawPart(owner, element, record, drawn.parts[0]);
-	else {
-		const holder = document.createElement('div');
-		holder.className = drawn.grouping === oneUnderAnother ? 'joined one-under-another' : 'joined in-cell';
-		for (const part of drawn.parts) {
-			const line = document.createElement('div');
+	else if (single !== null)
+		content = drawPart(owner, element, record, single);
+	else
+		content = drawJoined(owner, record, drawn);
+	return drawn.first === true ? firstCell(owner, cell, record, content) : content;
+}
+
+/**
+ * A group's parts in one cell, one under the other or side by side, each marked with its column — a group inside drawn
+ * the same way in its place.
+ * @param {Table} owner
+ * @param {any} record
+ * @param {{parts: (Part | Joined)[], grouping: number}} drawn
+ * @returns {HTMLElement}
+ */
+function drawJoined(owner, record, drawn) {
+	const holder = document.createElement('div');
+	holder.className = drawn.grouping === oneUnderAnother ? 'joined one-under-another' : 'joined in-cell';
+	for (const part of drawn.parts) {
+		const line = document.createElement('div');
+		if ('parts' in part)
+			line.append(drawJoined(owner, record, part));
+		else {
 			line.dataset.column = String(part.id);
 			line.append(drawPart(owner, line, record, part));
-			holder.append(line);
 		}
-		content = holder;
+		holder.append(line);
 	}
-	return drawn.first === true ? firstCell(owner, cell, record, content) : content;
+	return holder;
 }
 
 /**
@@ -1983,6 +2053,19 @@ function footerOf(owner, footer) {
 	}
 	element.append(footer.text);
 	return element;
+}
+
+/**
+ * A group's footers in one cell, laid as the group lays its columns — a group inside the same way in its place.
+ * @param {Table} owner
+ * @param {{footers: any[], grouping: number}} drawn
+ * @returns {HTMLElement}
+ */
+function drawFooters(owner, drawn) {
+	const holder = document.createElement('div');
+	holder.className = drawn.grouping === oneUnderAnother ? 'joined one-under-another' : 'joined in-cell';
+	holder.append(...drawn.footers.map((footer) => 'footers' in footer ? drawFooters(owner, footer) : footerOf(owner, footer)));
+	return holder;
 }
 
 /** A header's alignment for the grid, from wx's flags. @param {number} flags */

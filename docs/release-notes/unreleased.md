@@ -559,6 +559,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   shows the configuration block and the Claude Code command to copy. The browser keeps the setting, the address
   and the key for that person, so a connected assistant stays connected. The assistant window is in the
   browser too. Requests are POSTs: no event stream.
+- **A column group inside another keeps its own grouping.** An in-cell group under a column of a vertical group is
+  one line of it, its columns side by side, in the header, the rows and the footer — as the desktop draws it. They were
+  each a line of their own. A titled side-by-side group inside a group drawn as one is drawn side by side in its line,
+  its title a line of the header over its columns'; its columns were dropped. An in-cell group's header is its own
+  caption, one cell whether its title is shown or not, as on the desktop; it was its columns' captions, and with its
+  title shown the caption stood over them as well.
 
 ## Metadata
 
