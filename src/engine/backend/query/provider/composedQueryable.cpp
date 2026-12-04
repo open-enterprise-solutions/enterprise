@@ -41,18 +41,12 @@ std::shared_ptr<ibTypeDescription> Widened(const ibTypeDescription& own,
 // its value under a tag, or none does (each one field the statement computed), the twin takes on the types the others
 // add, and is laid out and read as a column of them all. A column that declares no type is the widest of them already
 // (DescribeLayout), and is left as it is.
-//
-// ⭐ …UNLESS IT HOLDS NO VALUE AT ALL: `NULL AS R`, a first branch saying it has no such field, is a tag and no field
-// for a value. Left as it was, the union had no field for the references the next branch gives — they came out empty,
-// all under one empty key, in a nested query over such a union (#738, measured 2026-12-04). It takes the types the
-// branches give.
 ibComposedQueryColumn::ibComposedQueryColumn(const std::shared_ptr<const ibBackendQueryColumn>& origin,
                                              const std::shared_ptr<const ibBackendQueryable>& leaf, const ibString& name, ibMetaID id,
                                              const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& branches)
 	: m_origin(origin), m_leaf(leaf), m_name(name), m_id(id)
 {
-	if (branches.empty()
-		|| (origin->GetTypeValueDesc().GetClsidCount() == 0 && !ColumnValueSlots(*origin).empty()))
+	if (branches.empty() || origin->GetTypeValueDesc().GetClsidCount() == 0)
 		return;
 	const bool tagged = IsTagged(*origin);
 	if (!tagged && origin->GetColumnKind() != Kind::Computed)

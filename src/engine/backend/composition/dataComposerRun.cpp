@@ -93,8 +93,13 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 		// be answering by who is calling instead of by what was asked for, and the next caller would
 		// have to be added to it by hand.
 		const bool wholeResult = (page.m_count == 0);
+		// ⭐ …AND AN AUTHOR'S TOTALS READS ITS ROWS, as the same text run by a script reads them (queryPackage). A
+		// composition that folds nothing of its own writes no TOTALS (the render), so a TOTALS this read carries is its
+		// query's; asked of the composition alone (WantsDetails), it read no rows and a bare question with TOTALS answered
+		// with its grand total alone (compose_run `query`, 2026-12-04).
+		const bool authorsTotals = m_resources.empty() && !HasGroupingFields(Root()) && !GetAvailableGroupDesc().IsOk();
 		return ibQueryLowering::ExecuteTotals(*m_rendered.m_ast, m_params, schema, page, &read,
-			wholeResult && WantsDetails(Root()), LayoutFor(Root()));
+			wholeResult && (WantsDetails(Root()) || authorsTotals), LayoutFor(Root()));
 	}
 
 	ibPageSignature signature;
@@ -523,17 +528,18 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		}()
 		: DimensionCount(output.m_rowGroups);
 	// ⭐ …AND AN OUTPUT WITH NO LADDER READS THE ONE ITS QUERY FOLDS BY. A composition that folds nothing of its own
-	// writes no TOTALS (WantsDetails), so a tree its read hands over is the author's: every level of it reads down the
-	// page — as many as the read's keys stand on — and its records are written, as the flat read writes every row.
-	// Counted as no level, the author's headings went to the cross-table road, which an ordinary output does not draw,
-	// and its records were stepped over: a bare question with TOTALS answered with its grand total alone (compose_run
-	// `query`, 2026-12-04).
-	const bool authorsLadder = hasTotals && output.m_rowGroups.empty() && output.m_columnGroups.empty() && !readerGroup.IsOk();
+	// writes no TOTALS (the render), so a tree its read hands over is the author's: every level of it reads down the
+	// page — as many as the read's keys stand on — and its records, read with it (Execute), are written, as the flat
+	// read writes every row. Counted as no level, the author's headings went to the cross-table road, which an
+	// ordinary output does not draw, and its records were stepped over: a bare question with TOTALS answered with its
+	// grand total alone (compose_run `query`, 2026-12-04).
+	const bool authorsLadder = hasTotals && output.m_rowGroups.empty() && output.m_columnGroups.empty()
+		&& !readerGroup.IsOk() && m_resources.empty();
 	if (authorsLadder)
 		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema)
 			if (oc.m_role == ibQueryLowering::ibColumnRole::Dimension)
 				info.m_rowLevels = std::max<size_t>(info.m_rowLevels, static_cast<size_t>(oc.m_level) + 1);
-	const bool writesRecords = OutputWrites(output, ibSelectorNodeKind::Detail) || (authorsLadder && WantsDetails(output));
+	const bool writesRecords = OutputWrites(output, ibSelectorNodeKind::Detail) || authorsLadder;
 	driver.OnOutputBegin(info);
 
 	// ⭐ WHERE THE ROWS END AND THE PAGE-WIDTH BEGINS — the same number the clause writer wrote the
@@ -1204,10 +1210,11 @@ ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 	read = ibQueryLowering::ibTotalsRead::Fold;   // group-level paging belongs to the paged list, not to a report's output
 	// Same rule as the root output above: a fetch that carries a page is asking for ONE LEVEL, and a
 	// level has no rows in it. Written the same way in both places on purpose — one question, one
-	// answer, wherever it is asked from.
+	// answer, wherever it is asked from. (An author's TOTALS reads its rows here too — see Execute.)
+	const bool authorsTotals = m_resources.empty() && !HasGroupingFields(output) && !GetAvailableGroupDesc().IsOk();
 	return hasTotals
 		? ibQueryLowering::ExecuteTotals(*ast, m_params, schema, page, nullptr,
-			page.m_count == 0 && WantsDetails(output), LayoutFor(output))
+			page.m_count == 0 && (WantsDetails(output) || authorsTotals), LayoutFor(output))
 		: ibQueryLowering::Execute(*ast, m_params, schema, page);
 }
 

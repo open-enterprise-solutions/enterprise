@@ -746,7 +746,11 @@ const ibMetaData* ibValueDynamicList::GetMetaData() const
 	if (const ibPropertyObject *o = GetAttachOwner())
 		return o->GetMetaData();
 
-	return ibApplicationInstance::GetActiveMetaData();
+	// ⚠ …AND A LIST NOBODY HOLDS ANSWERS WITH ITS SOURCE'S APPLICATION, the active one only where it has no source — the
+	// rule its constructor states. Asked of the active one, a list made over a source resolved that source through
+	// another application's factory, or none: its Source property found nothing and every page came back empty (a list
+	// made in code, the folder test of 2026-12-04).
+	return GetSourceMetaData();
 }
 
 const ibMetaData* ibValueDynamicList::GetSourceMetaData() const
