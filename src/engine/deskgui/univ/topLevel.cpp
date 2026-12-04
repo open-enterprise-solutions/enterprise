@@ -23,8 +23,7 @@
 
     // the system's title bar given back unseen, for the Mac's buttons to work (topLevelCocoa.mm)
     void ibOSXSetTitleBarHidden(wxWindow* window);
-    // what a double click on the title bar does, as the person set it: wxTOPLEVEL_BUTTON_MAXIMIZE (zoom),
-    // wxTOPLEVEL_BUTTON_ICONIZE or 0 - never full screen (topLevelCocoa.mm)
+    // the title bar's button a double click is, as the person set it (topLevelCocoa.mm)
     long ibOSXGetTitleBarDoubleClick();
 #endif
 
@@ -883,11 +882,18 @@ void ibTopLevelWindow<W>::OnLeftUp(wxMouseEvent& event)
 }
 
 // The title bar double-clicked is its maximize or restore button clicked, as the canon's (wxWin32FrameInputHandler) -
-// for a window that has the button: the canon's maximized any.
+// for a window that has the button: the canon's maximized any. On the Mac it is the button the person set
+// (ibOSXGetTitleBarDoubleClick), the maximize or restore zooming the window to its screen's visible frame and back -
+// the menu bar and the Dock staying - and not the green's full screen (2026-12-03: through ClickTitleBarButton it took
+// the whole screen); in full screen nothing.
 template <class W>
 void ibTopLevelWindow<W>::OnLeftDClick(wxMouseEvent& event)
 {
+#ifdef __WXOSX__
+    const long button = GetDecorationsStyle() & ibOSXGetTitleBarDoubleClick();
+#else
     const long button = GetDecorationsStyle() & (wxTOPLEVEL_BUTTON_MAXIMIZE | wxTOPLEVEL_BUTTON_RESTORE);
+#endif // __WXOSX__
     if ( button == 0 || HitTest(GetClientPoint(event)) != wxHT_TOPLEVEL_TITLEBAR )
     {
         event.Skip();
@@ -895,25 +901,15 @@ void ibTopLevelWindow<W>::OnLeftDClick(wxMouseEvent& event)
     }
 
 #ifdef __WXOSX__
-    // the Mac's double click is not the green button's: the window zoomed to its screen's visible frame and back - the
-    // menu bar and the Dock staying - or miniaturized, or left, as the person set it; full screen is the green
-    // button's alone (2026-12-03: through ClickTitleBarButton it took the whole screen)
     if ( this->IsFullScreen() )
         return;
-    switch ( ibOSXGetTitleBarDoubleClick() )
+    if ( button & (wxTOPLEVEL_BUTTON_MAXIMIZE | wxTOPLEVEL_BUTTON_RESTORE) )
     {
-        case wxTOPLEVEL_BUTTON_MAXIMIZE:
-            this->Maximize(!this->IsMaximized());
-            break;
-
-        case wxTOPLEVEL_BUTTON_ICONIZE:
-            if ( this->HasFlag(wxMINIMIZE_BOX) )
-                this->Iconize();
-            break;
+        this->Maximize(!this->IsMaximized());
+        return;
     }
-#else
-    ClickTitleBarButton(button);
 #endif // __WXOSX__
+    ClickTitleBarButton(button);
 }
 
 template <class W>
