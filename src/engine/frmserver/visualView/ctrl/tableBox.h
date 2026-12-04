@@ -1006,6 +1006,8 @@ private:
 		_("How the header text is aligned: left (the default), center or right."), ibAlignment_Left);
 	ibPropertyEnum<ibValueEnumHorizontalAlignment>* m_propertyFooterAlign = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumHorizontalAlignment>>(m_categoryStyle, ibT("FooterAlign"), _("Footer align"),
 		_("How the footer text is aligned: left (the default), center or right. Right suits a total under a numeric column."), ibAlignment_Left);
+	ibPropertyEnum<ibValueEnumCellAlignment>* m_propertyAlign = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumCellAlignment>>(m_categoryStyle, ibT("Align"), _("Cell align"),
+		_("How the text in the column's cells is aligned. Auto (the default): a number at the right, anything else at the left. Left, Center or Right place every cell of the column, a number too. A conditional appearance that aligns a cell is drawn over it."), ibAlignment_Default);
 	ibPropertyEnum<ibValueEnumRepresentation>* m_propertyRepresentation = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumRepresentation>>(m_categoryStyle, ibT("Representation"), _("Representation"),
 		_("What the header and footer cells show: text, picture, or both. Auto: the title and the picture, whichever are set."),
 		ibRepresentation::ibRepresentation_Auto);

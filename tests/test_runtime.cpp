@@ -38,6 +38,7 @@
 #include "frmserver/visualView/ctrl/tableBox.h"     // a table bound to a value table the module added
 #include "backend/system/value/valueType.h"         // ibValueTypeDescription — an attribute's type, as the list reads it
 #include "core/serialize/dataBuilder.h"                // a control's saved node and its state
+#include "backend/propertyManager/property/propertyEnum.h" // a column's Align, set through the gate
 #include "frmserver/visualView/controlEnum.h"         // a button's Representation, a tile among it
 #include "frmserver/visualView/visualHost.h"          // a form's document — a demonstration's takes no modification
 #include "protocol/protocol.h"                       // the state a client reads a tile from
@@ -4702,6 +4703,90 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 		stored.push_back(one.GetMetaId());
 	ASSERT_EQ(stored.size(), 1u);   // Designed only - not Prices
 	EXPECT_EQ(stored.front(), form->GetAttribute(wxT("Designed"))->GetId());
+}
+
+// A COLUMN ALIGNS ITS CELLS: what the server sends for a cell carries the column's own alignment, the way a conditional
+// appearance's would come, so neither client learns anything new. Auto, the default, is not said.
+TEST_F(FormRuntime, AColumnSendsItsAlignmentWithEachCell) {
+	auto session = std::make_shared<FramedSession>(wxT("column-align"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	ibValuePtr<ReadableForm> form(new ReadableForm());
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	const ibValue formValue(static_cast<ibValue*>(static_cast<ReadableForm*>(form)));
+	cc.AddContextVariable(wxT("ThisForm"), formValue);
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure BindTable(Table)\n")
+		wxT("  ThisForm.Attributes.Add(\"Prices\", New TypeDescription(\"ValueTable\"));\n")
+		wxT("  ThisForm.Prices.Columns.AddColumn(\"Price\", New TypeDescription(\"Number\"));\n")
+		wxT("  Row = ThisForm.Prices.Add();\n")
+		wxT("  Row.Price = 42;\n")
+		wxT("  Table.Source = \"Prices\";\n")
+		wxT("EndProcedure\n")));
+
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValueModelTableBox* table = dynamic_cast<ibValueModelTableBox*>(form->CreateControl(ibT("Table"), form));
+	ASSERT_NE(table, nullptr);
+	ibValue shown(static_cast<ibValue*>(table));
+	ASSERT_TRUE(pu.CallAsProc(wxT("BindTable"), shown));
+	ASSERT_EQ(table->GetChildCount(), 1u);
+	ibValueModelTableBoxColumn* column = dynamic_cast<ibValueModelTableBoxColumn*>(table->GetChild(0));
+	ASSERT_NE(column, nullptr);
+	// Read as a client reads it: a page of rows asked of the table (Fetch), the row's one cell the column's.
+	const auto sent = [&]() {
+		ibDataNode request;
+		request.SetValue(ibProtocol::ibForm::ibTable::Count, static_cast<std::int32_t>(10));
+		ibDataNode response;
+		EXPECT_TRUE(table->Fetch(request, response));
+		for (const ibDataNode& line : response.Children()) {
+			for (const ibDataNode& cell : line.Children()) {
+				const auto value = cell.FindField(ibProtocol::ibForm::ibTable::Align);
+				return value ? value->AsString() : ibString();
+			}
+		}
+		ADD_FAILURE() << "the table sent no cell";
+		return ibString();
+	};
+	ibPropertyEnumBase* align = dynamic_cast<ibPropertyEnumBase*>(column->GetProperty(ibString(ibT("Align"))));
+	ASSERT_NE(align, nullptr);
+
+	// Born Auto, and Auto goes unsaid: the cell is what it always was, its number placed by the client.
+	EXPECT_EQ(align->GetValueAsInteger(), ibAlignment_Default);
+	EXPECT_TRUE(sent().IsEmpty());
+
+	// Left is said: it is what puts a number at the left.
+	ASSERT_TRUE(ibPropertyGate::SetValue(nullptr, align, ibVariant(static_cast<int>(ibAlignment_Left))));
+	EXPECT_EQ(sent(), wxString(ibProtocol::ibForm::ibTable::ibAlign::Left));
+
+	ASSERT_TRUE(ibPropertyGate::SetValue(nullptr, align, ibVariant(static_cast<int>(ibAlignment_Right))));
+	EXPECT_EQ(sent(), wxString(ibProtocol::ibForm::ibTable::ibAlign::Right));
+
+	ASSERT_TRUE(ibPropertyGate::SetValue(nullptr, align, ibVariant(static_cast<int>(ibAlignment_Center))));
+	EXPECT_EQ(sent(), wxString(ibProtocol::ibForm::ibTable::ibAlign::Center));
+
+	// …and the column keeps it through a save.
+	ibDataNode saved;
+	ASSERT_TRUE(column->WriteData(saved));
+	ASSERT_TRUE(ibPropertyGate::SetValue(nullptr, align, ibVariant(static_cast<int>(ibAlignment_Default))));
+	ASSERT_TRUE(column->ReadData(saved));
+	EXPECT_EQ(align->GetValueAsInteger(), ibAlignment_Center);
 }
 
 // A TABLE NAMES THE RECORD IT STANDS ON (#795) as a source does (GetSourceReference): a typed command of a list form
