@@ -182,6 +182,8 @@ public:
 
 	void ShowGotoLine();
 	void ShowMethods();
+	// Where the procedure or function at the caret is declared — its module opened there, the line selected (F12).
+	void GotoDefinition();
 
 	// Re-indent the lines covered by the current selection (or the
 	// caret line if nothing selected) using the same fold-mask logic

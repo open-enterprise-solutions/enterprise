@@ -471,6 +471,7 @@ namespace ibProtocol {
 			inline constexpr const char* ReadOnly = "ReadOnly";
 			inline constexpr const char* Modified = "Modified";
 			inline constexpr const char* Module   = "Module";
+			inline constexpr const char* File     = "File";     // the external file a module is in; none: the application's
 			inline constexpr const char* Text     = "Text";
 			inline constexpr const char* Kind     = "Kind";
 			inline constexpr const char* Position = "Position";
@@ -492,6 +493,8 @@ namespace ibProtocol {
 				CallTip    = 2,   // {Text} — the call form of what is being written at the caret; empty: none
 				Procedures = 3,   // rows {Name, Args} — the module's default procedures, its handlers (no Text)
 				Linq       = 4,   // ibLinq — what the LINQ constructor asks of the place it stands at, in one exchange
+				Definition = 5,   // {Module, File, Line} — where the procedure or function the caret names is declared, as
+				                  // a message names a place (Line from 1); none: nowhere to go (the platform's, or no such name)
 			};
 
 			// A module tab's commands — event {Tab, Event: Command, Args: {Id}}.

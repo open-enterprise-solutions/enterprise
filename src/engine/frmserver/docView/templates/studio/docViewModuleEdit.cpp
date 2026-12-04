@@ -10,7 +10,7 @@
 #include "backend/backend_mainFrame.h"   // ibBackendDocFrame::ShowModalMessage — the question, to the person
 #include "backend/session/session.h"
 #include "backend/backend_exception.h"   // ibEvalModeScope — which kind of evaluation a dropdown is
-#include "backend/compiler/scriptComplete.h"   // ibValueAtCaret / ibNamesAtCaret — the two answers
+#include "backend/compiler/scriptComplete.h"   // ibValueAtCaret / ibNamesAtCaret — the two answers, ibDefinitionAtCaret
 #include "backend/compiler/scriptCheck.h"      // ibCheckModule — what the Syntax control button asks
 #include "backend/objCtor.h"
 #include "core/compiler/translateCode.h"   // what the caret stands in
@@ -599,6 +599,19 @@ bool ibModuleTextView::Fetch(const ibDataNode& request, ibDataNode& response)
 		WriteLinqProbes(response, request, LinqProbeHead(text, anchor), creator);
 		if (request.GetValue<bool>(linq::Verdict))
 			WriteLinqVerdict(response, text, caret, creator);
+		return true;
+	}
+	case ibProtocol::ibView::ibModule::ibRequest::Definition: {
+		// Where the procedure or function the caret names is declared — the compiler's answer, as a message names a
+		// place. None: nowhere to go, the answer empty.
+		const ibBackendException::ibEvalModeScope answering(eval_complete);
+		ibCaretDefinition definition;
+		if (!ibDefinitionAtCaret(text, caret, creator, definition) || definition.m_docPath.IsEmpty())
+			return true;
+		response.SetValue(ibProtocol::ibView::ibModule::Module, definition.m_docPath);
+		if (!definition.m_fileName.IsEmpty())
+			response.SetValue(ibProtocol::ibView::ibModule::File, definition.m_fileName);
+		response.SetValue(ibProtocol::ibView::ibModule::Line, static_cast<std::int32_t>(definition.m_line));
 		return true;
 	}
 	case ibProtocol::ibView::ibModule::ibRequest::Procedures:

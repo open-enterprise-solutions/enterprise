@@ -61,6 +61,19 @@ bool Offers(const std::vector<ibCaretName>& names, const ibString& name)
 		<< "offered `" << name.ToStdString() << "`; the list was: " << all.ToStdString();
 }
 
+// The same `$` marker, asked where the name at it is declared: the line, or 0 when there is nowhere to go.
+unsigned int DefinitionLineAt(const ibString& marked)
+{
+	const size_t at = marked.find(wxT('$'));
+	EXPECT_NE(at, ibString::npos) << "the source carries no $ caret marker";
+
+	ibString text = marked;
+	text.Remove(at, 1);
+
+	ibCaretDefinition definition;
+	return ibDefinitionAtCaret(text, (unsigned int)at, nullptr, definition) ? definition.m_line : 0;
+}
+
 } // namespace
 
 // ===========================================================================
@@ -144,6 +157,59 @@ TEST(NamesAtCaret, TheWordBeingTypedIsNotOfferedAsItsOwnCompletion)
 		wxT("EndFunction\n"));
 
 	EXPECT_TRUE(DoesNotOffer(names, wxT("cat")));
+}
+
+// ===========================================================================
+// Go to definition — where the procedure or function at the caret is declared
+// ===========================================================================
+
+// A function written BELOW its call is found where the call finds it: the text is compiled whole, not cut at the
+// caret. The line is the header's, counted from 1 as a message counts.
+TEST(DefinitionAtCaret, ACallFindsAFunctionDeclaredBelowIt)
+{
+	EXPECT_EQ(DefinitionLineAt(
+		wxT("Function Handler() Public\n")
+		wxT("  Hel$per();\n")
+		wxT("  Return 1;\n")
+		wxT("EndFunction\n")
+		wxT("\n")
+		wxT("Procedure Helper()\n")
+		wxT("EndProcedure\n")), 6u);
+}
+
+// The caret on the name's FIRST letter is on the name. The stream answers for the token begun before the caret, which
+// there is the one in front of it — the name is reached only by taking the caret to its end.
+TEST(DefinitionAtCaret, TheCaretOnTheFirstLetterIsOnTheName)
+{
+	EXPECT_EQ(DefinitionLineAt(
+		wxT("Function Handler() Public\n")
+		wxT("  $Helper();\n")
+		wxT("  Return 1;\n")
+		wxT("EndFunction\n")
+		wxT("\n")
+		wxT("Procedure Helper()\n")
+		wxT("EndProcedure\n")), 6u);
+}
+
+// Nowhere to go is an answer: a name the text does not declare, and with no module nothing above it does either.
+TEST(DefinitionAtCaret, ANameNothingDeclaresGoesNowhere)
+{
+	EXPECT_EQ(DefinitionLineAt(
+		wxT("Function Handler() Public\n")
+		wxT("  Miss$ing();\n")
+		wxT("  Return 1;\n")
+		wxT("EndFunction\n")), 0u);
+}
+
+// Only a procedure or a function is declared where a person can be sent: a variable is not looked for.
+TEST(DefinitionAtCaret, AVariableGoesNowhere)
+{
+	EXPECT_EQ(DefinitionLineAt(
+		wxT("Function Handler() Public\n")
+		wxT("  var total;\n")
+		wxT("  total = 1;\n")
+		wxT("  Return to$tal;\n")
+		wxT("EndFunction\n")), 0u);
 }
 
 // ===========================================================================

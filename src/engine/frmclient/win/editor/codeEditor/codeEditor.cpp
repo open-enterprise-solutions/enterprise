@@ -269,7 +269,12 @@ void ibCodeEditor::SetCurrentLine(int lineBreakpoint, bool setBreakLine)
 	//Set standart focus
 	if (lineBreakpoint > 0) ibCodeEditor::SetFocus();
 
-	//if (!setBreakLine) GotoLine(lineBreakpoint - 1);
+	// ⭐ A PLACE GONE TO, NOT A RUN STOPPED AT — an error's line, a profiler's row, a declaration (GotoDefinition): the
+	// line is selected, the caret at its start, so the place is seen and what is typed next is typed there.
+	if (!setBreakLine && lineBreakpoint > 0 && lineBreakpoint <= GetLineCount()) {
+		GotoLine(lineBreakpoint - 1);
+		SetAnchor(GetLineEndPosition(lineBreakpoint - 1));
+	}
 }
 
 void ibCodeEditor::SetEditorSettings(const ibEditorSettings& settings)
@@ -524,6 +529,22 @@ void ibCodeEditor::ShowMethods()
 {
 	ibFunctionList dlg(m_document, this);
 	dlg.ShowModal();
+}
+
+// THE TAB'S ANSWER (ibRequest::Definition), opened as a message's place is (the output window's double click): the
+// module's tab, the line selected in it. No answer — the platform's own, or nothing the caret names: nowhere to go.
+void ibCodeEditor::GotoDefinition()
+{
+	ibProtocolNode answer;
+	if (!FetchAtCaret(ibProtocol::ibView::ibModule::ibRequest::Definition, answer))
+		return;
+
+	const wxString module = answer.GetString(ibProtocol::ibView::ibModule::Module);
+	if (module.IsEmpty())
+		return;
+
+	mainFrame->EditModule(answer.GetString(ibProtocol::ibView::ibModule::File), ibGuid(module),
+		static_cast<int>(answer.GetInt(ibProtocol::ibView::ibModule::Line)));
 }
 
 void ibCodeEditor::SyntaxControl()
@@ -836,6 +857,7 @@ void ibCodeEditor::OnKeyDown(wxKeyEvent& event)
 		if (IsEditable())
 			OnEditDebugPoint(LineFromPosition(GetCurrentPos()));
 		break;
+	case WXK_F12: GotoDefinition(); break;
 	default: event.Skip(); break;
 	}
 }
@@ -1043,6 +1065,13 @@ void ibCodeEditor::OnContextMenu(wxContextMenuEvent& event)
 	                             _("Look up in Syntax Helper") + wxT("\tRawCtrl+F1"));
 	miLookup->SetBitmap(wxArtProvider::GetBitmap(wxART_HELP_BOOK, wxART_MENU));
 	miLookup->Enable(!identifier.IsEmpty());
+
+	// …and where the same word is declared — asked of the tab, so an editor on none (a window's own text) has nowhere
+	// to send it.
+	wxMenuItem* miDefinition = menu.Append(wxID_ANY, _("Go to definition") + wxT("\tF12"));
+	miDefinition->SetBitmap(wxArtProvider::GetBitmap(wxART_GO_FORWARD, wxART_MENU));
+	miDefinition->Enable(!identifier.IsEmpty() && m_document != nullptr);
+	menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { GotoDefinition(); }, miDefinition->GetId());
 
 	// ITS SIBLING: the query constructor, gated the same way and by the same kind of question —
 	// "is the caret standing on something I can work with". For the lookup that is an identifier;

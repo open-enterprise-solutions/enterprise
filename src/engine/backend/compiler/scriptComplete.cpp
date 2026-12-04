@@ -2345,6 +2345,150 @@ bool ibNamesAtCaret(const ibString& text, unsigned int caret,
 }
 
 //---------------------------------------------------------------------------
+// The same compile, asked where the name at the caret is DECLARED.
+//---------------------------------------------------------------------------
+
+namespace {
+
+// The function a call of `name` binds to in one compile of the ladder: a lambda is no name anyone writes, and a module
+// above the caret shows none of its private ones — the rule ibNamesAtCaret lists by (ibByteCode::FindFunction's).
+const ibByteCode::ibByteFunction* FunctionNamed(const ibByteCode& byteCode, const ibString& name, bool own)
+{
+	for (const auto& fn : byteCode.m_listFunc) {
+		if (fn.IsLambda() || (!own && fn.IsLocal()))
+			continue;
+		if (stringUtils::IsSameAs(fn.m_strRealName, name))
+			return &fn;
+	}
+	return nullptr;
+}
+
+// ⭐ WHERE IT IS DECLARED, read off its entry instruction — stamped with the module, the file and the line as every
+// instruction is (StampSource), so a person is sent to a declaration by the same three facts that send them to an
+// error or to a debugger's stop, and counted the same way. The entry is stamped as the signature closes: the line is
+// the header's (its last, where somebody wrapped it).
+//
+// A context's method has no entry: it is the platform's, written nowhere a person can be sent.
+bool DeclarationOf(const ibByteCode& byteCode, const ibByteCode::ibByteFunction& fn, ibCaretDefinition& outDefinition)
+{
+	if (fn.IsContextMethod() || fn.m_lCodeLine < 0 || (size_t)fn.m_lCodeLine >= byteCode.m_listCode.size())
+		return false;
+
+	const ibByteUnit& entry = byteCode.m_listCode[(size_t)fn.m_lCodeLine];
+	outDefinition.m_docPath  = entry.m_strDocPath;
+	outDefinition.m_fileName = entry.m_strFileName;
+	outDefinition.m_line     = entry.m_numLine + 1;
+	return true;
+}
+
+// …IN THE TEXT ITSELF: the caret's compile stands for the module the text lives in under a name of its own ("caret"),
+// so a place in the text is that module's — its address and its file; the line is the text's, as it is now.
+bool OwnDeclarationOf(const ibCaretCompile& compiled, const ibByteCode::ibByteFunction& fn,
+	const ibValueMetaObject* moduleObject, ibCaretDefinition& outDefinition)
+{
+	if (!DeclarationOf(compiled.ByteCode(), fn, outDefinition))
+		return false;
+
+	outDefinition.m_docPath  = moduleObject != nullptr ? moduleObject->GetDocPath() : ibString();
+	outDefinition.m_fileName = moduleObject != nullptr ? moduleObject->GetFileName() : ibString();
+	return true;
+}
+
+// The module whose procedures a value offers after its dot — asked of the two that put them there (FillMembers): a
+// value carrying its module (an object, a form, a shared module) and a manager, whose are its manager module's.
+const ibValueMetaObjectModuleBase* ModuleOf(const ibValue& value)
+{
+	const ibRuntimeModuleDataObject* carrier = nullptr;
+	if (value.ConvertToValue(carrier))
+		return carrier->GetMetaObject();
+	const ibValueManagerDataObject* manager = nullptr;
+	if (value.ConvertToValue(manager))
+		return manager->GetManagerModule();
+	return nullptr;
+}
+
+} // namespace
+
+bool ibDefinitionAtCaret(const ibString& text, unsigned int caret,
+	const ibValueMetaObject* moduleObject, ibCaretDefinition& outDefinition)
+{
+	if (text.IsEmpty())
+		return false;
+
+	// ⭐ THE WHOLE NAME, WHEREVER IN IT THE CARET STANDS — its first letter included. The stream answers for the last
+	// token BEGUN before the caret (CaretAt), which at a name's first letter is the token in front of it; so the caret
+	// is taken to the name's end, as the compile takes it back to its start (ibCaretCompile).
+	unsigned int end = caret < text.length() ? caret : (unsigned int)text.length();
+	while (end < text.length() && (ibIsAlnum(text[end]) || text[end] == ibT('_')))
+		end++;
+
+	// What the caret stands in, read as the editor's other questions read it (LoadCallTip): a name, or one after a dot.
+	ibTranslateCode stream(ibCompileCode::GetCodeStyle());
+	stream.SetLexemMode(ibLexemMode::Editing);
+	stream.Load(text);
+	try {
+		stream.Translate();
+	}
+	catch (...) {
+	}
+	const ibTranslateCode::ibCaretText at = stream.CaretAt(end);
+	if (at.m_word.IsEmpty())
+		return false;
+
+	// ⭐⭐ A NAME IS FOUND WHERE ITS CALL FINDS IT — up the ladder, nearest first, the first link that answers the name
+	// deciding, as the compiler binds it. The text is compiled whole: a function written below the caret is as callable
+	// as one above (ibCaretCompile).
+	if (at.m_place != ibTranslateCode::ibCaretPlace::AfterDot) {
+		const ibCaretCompile compiled(text, end, moduleObject, /*upToCaret*/ false);
+		const ibCompileChain& chain = compiled.Chain();
+		for (size_t depth = 0; depth < chain.size(); depth++) {
+			const ibByteCode& byteCode = chain[depth]->m_cByteCode;
+			const ibByteCode::ibByteFunction* const fn = FunctionNamed(byteCode, at.m_word, /*own*/ depth == 0);
+			if (fn == nullptr)
+				continue;
+			return depth == 0
+				? OwnDeclarationOf(compiled, *fn, moduleObject, outDefinition)
+				: DeclarationOf(byteCode, *fn, outDefinition);
+		}
+		return false;
+	}
+
+	// ⭐⭐ A NAME AFTER A DOT IS THE VALUE'S — asked of what the expression to the left arrived at (ibValueAtCaret), and
+	// found in the module that value's procedures come from. A composite path arrives at several: the first branch
+	// whose module declares the name decides.
+	std::vector<ibCaretValue> receivers;
+	if (!ibValueAtCaret(text, end, moduleObject, receivers))
+		return false;
+
+	for (const ibCaretValue& receiver : receivers) {
+		const ibValueMetaObjectModuleBase* const module = ModuleOf(receiver.m_value);
+		if (module == nullptr)
+			continue;
+
+		// The module the text lives in (`ThisObject.`) is read as the text is now, not as the server last kept it.
+		if (module == moduleObject) {
+			const ibCaretCompile compiled(text, end, moduleObject, /*upToCaret*/ false);
+			const ibByteCode::ibByteFunction* const fn = FunctionNamed(compiled.ByteCode(), at.m_word, /*own*/ true);
+			if (fn != nullptr && OwnDeclarationOf(compiled, *fn, moduleObject, outDefinition))
+				return true;
+			continue;
+		}
+
+		const std::unique_ptr<ibCompileModule> host = HostModuleOf(module);
+		if (host == nullptr)
+			continue;
+		try { host->Compile(); }
+		catch (const ibCoreException&) {
+			// A module that does not compile still declares what was read before its refusal.
+		}
+		const ibByteCode::ibByteFunction* const fn = FunctionNamed(host->m_cByteCode, at.m_word, /*own*/ true);
+		if (fn != nullptr && DeclarationOf(host->m_cByteCode, *fn, outDefinition))
+			return true;
+	}
+	return false;
+}
+
+//---------------------------------------------------------------------------
 // The same compile, asked what it UNDERSTOOD about a QUERY.
 //---------------------------------------------------------------------------
 

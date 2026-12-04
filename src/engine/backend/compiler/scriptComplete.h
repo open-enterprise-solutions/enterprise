@@ -207,6 +207,24 @@ BACKEND_API bool ibFieldTypesOf(const ibValueMetaObject* moduleObject, const ibV
 BACKEND_API bool ibNamesAtCaret(const ibString& text, unsigned int caret,
 	const ibValueMetaObject* moduleObject, std::vector<ibCaretName>& outNames);
 
+// WHERE A NAME IS DECLARED — the place "go to definition" sends a person to, in the three fields a diagnostic names a
+// place by (backend_diagnostic.h), and counted as it counts.
+struct ibCaretDefinition {
+	ibString     m_docPath;    // the module's guid, what the studio opens a module by; empty for a text with no module
+	ibString     m_fileName;   // the external file (an external report or data tool); empty for the application's own
+	unsigned int m_line = 0;   // 1-based, as a message's line
+};
+
+// ⭐ THE TWO DOORS ABOVE, ASKED FOR ONE NAME: the procedure or function the caret stands on (anywhere in the name),
+// and where it is declared. A NAME is looked for where its call finds it — up the ladder ibNamesAtCaret walks, nearest
+// first; a name AFTER A DOT is the value's, so it is looked for in the module that value's procedures come from (an
+// object's, a form's, a shared module's; a manager's manager module).
+//
+// False when there is nowhere to go: the platform's own (a system function, a method of ThisObject), a name nothing
+// declares, a variable. `moduleObject` means what it means above.
+BACKEND_API bool ibDefinitionAtCaret(const ibString& text, unsigned int caret,
+	const ibValueMetaObject* moduleObject, ibCaretDefinition& outDefinition);
+
 // ⭐⭐ WHAT THE COMPILER UNDERSTOOD ABOUT A QUERY — the third question off the same artefact.
 //
 // A LINQ query is not a call a reader can look up; it is a SHAPE: which names it binds and where
