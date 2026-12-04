@@ -74,7 +74,7 @@ fix_rpath() {
 
 # Our files only. The kit's libraries name each other `@rpath/lib/…` and carry no rpath of their own: a
 # program's rpath to `_fb` answers them, which is why every program and our top-level dylibs get one. The
-# kit is Firebird's signed build and stays untouched.
+# kit comes signed — Firebird's build, and the ICU its script built — and stays untouched.
 while IFS= read -r -d '' f; do
   is_macho "$f" || continue
   rel="${f#$stage/}"
@@ -165,6 +165,8 @@ if ! FIREBIRD="$stage/_fb" "$stage/_fb/bin/isql" -q -i "$smoke_dir/smoke.sql" > 
   exit 1
 fi
 echo "Firebird kit: an embedded UTF8 base created, written and read in place."
+# And it reads the strings of a base made on another system (read-bases.sh): the kit's ICU is the one they registered.
+bash "$(dirname "${BASH_SOURCE[0]}")/read-bases.sh" "$stage/_fb" examples
 rm -rf "$stage/_fb/bin" "$smoke_dir"
 
 ln -s /Applications "$root/Applications"

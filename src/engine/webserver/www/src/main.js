@@ -35,22 +35,24 @@ async function start() {
 	moveDialogs();
 	showSplash(_('Connecting to the base'));
 	const connection = Connection.beside(location);
+	// The application's client — appworkspace's in the browser: its documents are those docView/index.js registers.
+	const session = new Session(connection, Mode.Workspace);
+	const pictures = new Pictures(session);
+	// A base not reached, or a login refused for anything but the name and the password, is said in the window's place
+	// and the page goes no further — the thin client's message box at its start (ibFrontendMainFrame::Show).
 	try {
 		await connection.open();
+		// The base's language, before a word of the login is said: it comes with the names its login window offers.
+		const users = await session.users();
+		await readDictionary(session.locale);
+		showSplash(_('Logging in'));
+		await logIn(root, session, publication, users);
 	}
 	catch (error) {
 		root.textContent = `${publication}: ${/** @type {Error} */ (error).message}`;
 		hideSplash();
 		return;
 	}
-	// The application's client — appworkspace's in the browser: its documents are those docView/index.js registers.
-	const session = new Session(connection, Mode.Workspace);
-	const pictures = new Pictures(session);
-	// The base's language, before a word of the login is said: it comes with the names its login window offers.
-	const users = await session.users();
-	await readDictionary(session.locale);
-	showSplash(_('Logging in'));
-	await logIn(root, session, publication, users);
 	addEventListener('pagehide', () => session.logout());
 	showSplash(_('Opening the window'));
 	await readLanguages(session, session.frame);

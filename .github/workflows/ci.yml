@@ -140,11 +140,12 @@ jobs:
       # libgtk-3-dev: the CMake build defines __WXGTK__ and pkg-checks gtk+-3.0, so wx
       # will not configure without it. uuid-dev: under GTK, guid.cpp generates guids with
       # libuuid's uuid_generate. Neither was in BUILD.md's apt list. xvfb: the display the
-      # desktop's own windows are made on in the run (oes_deskgui_test).
+      # desktop's own windows are made on in the run (oes_deskgui_test). patchelf: the Firebird
+      # kit the desktop's look lays out gives its ICU libraries their `$ORIGIN`.
       - name: Install build dependencies
         run: |
           bash .github/install-packages.sh \
-            build-essential cmake ninja-build ccache pkg-config \
+            build-essential cmake ninja-build ccache pkg-config patchelf \
             libgtk-3-dev libsqlite3-dev uuid-dev xvfb
 
       - name: Compiler cache
@@ -594,10 +595,11 @@ jobs:
       - run: bash .github/fetch-submodules.sh
         shell: bash
 
+      # patchelf: the kit gives its ICU libraries their `$ORIGIN` (.github/firebird-kit-linux.sh).
       - name: Install build dependencies
         run: |
           bash .github/install-packages.sh \
-            build-essential cmake ninja-build ccache pkg-config \
+            build-essential cmake ninja-build ccache pkg-config patchelf \
             libgtk-3-dev libsqlite3-dev uuid-dev
 
       - name: Compiler cache

@@ -1584,6 +1584,7 @@ void ibSessionRegistry::ProcessSetTokenHash(ibRegistryRequest& req)
 	// same rows, and the second of the two was refused — "update conflicts with concurrent update": a login of 1000
 	// at once answered 500 seven times (2026-10-23). Between this thread's own statements there is nobody to meet.
 	bool written = true;   // a session with no row of this registry's has nothing to store
+	std::exception_ptr refused;
 	if (req.session && m_ownsSysSession && m_writeConn && req.session->Inserted()) {
 		try {
 			ibRegistryNoWait tx(m_writeHolder);
@@ -1592,12 +1593,25 @@ void ibSessionRegistry::ProcessSetTokenHash(ibRegistryRequest& req)
 				ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("session")), ibConst(ibValue(req.session->GetId())))));
 			tx.Commit();
 		}
+		catch (const ibBackendDatabaseException& err) {
+			// The row held by somebody else (an apply, an administrator's signal) is a login to repeat. The base refusing
+			// the write is not, and the login hears why: every write to the base would fail the same way - a base whose
+			// strings this Firebird cannot sort answered "the token could not be stored", 409 (the demo, 2026-12-04).
+			if (err.IsRetryable())
+				written = false;
+			else
+				refused = std::current_exception();
+		}
 		catch (...) {
-			written = false;   // the row held by somebody else (an apply, an administrator's signal)
+			refused = std::current_exception();
 		}
 	}
-	if (req.written)
-		req.written->set_value(written);
+	if (req.written) {
+		if (refused)
+			req.written->set_exception(refused);
+		else
+			req.written->set_value(written);
+	}
 }
 
 // --- Periodic jobs --------------------------------------------------------

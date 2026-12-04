@@ -56,6 +56,24 @@ class Login(PageTest):
         page.wait_for_function("document.querySelector('form.login .refusal').textContent.includes('wrong')", timeout=5000)
         self.assertEqual(page.locator('.client-window').count(), 0)
 
+    def test_a_start_refused_is_said_in_the_page_and_asks_nothing(self):
+        # Not a name refused: the base itself. A login window over it read as a wrong password (the demo, 2026-12-04).
+        page = self.start({'loginRefusal': {'code': 520, 'message': 'COLLATION UNICODE is not installed'}}, wait=False)
+        page.wait_for_function("document.getElementById('client')?.textContent.includes('COLLATION UNICODE')",
+                               timeout=15000)
+        page.wait_for_function("document.getElementById('splash').hidden", timeout=5000)
+        self.assertEqual(page.locator('form.login').count(), 0)
+
+    def test_a_start_refused_after_the_name_is_said_in_the_page(self):
+        page = self.start({'users': ['Admin'], 'password': 'secret',
+                           'loginRefusal': {'code': 520, 'message': 'COLLATION UNICODE is not installed'}}, wait=False)
+        page.wait_for_selector('form.login', timeout=15000)
+        page.locator('form.login wa-input input').first.fill('secret')
+        page.click('form.login wa-button[type=submit]')
+        page.wait_for_function("document.getElementById('client')?.textContent.includes('COLLATION UNICODE')",
+                               timeout=5000)
+        self.assertEqual(page.locator('form.login').count(), 0)
+
     def test_speaks_the_language_of_the_base_not_the_browser(self):
         words = catalogue({'Logging in': 'Вхід', 'Log in': 'Увійти'})
         page = self.start({'users': ['Admin'], 'password': 'secret', 'locale': 'uk_UA', 'loginLatency': 300}, wait=False,

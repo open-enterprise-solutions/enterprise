@@ -13,13 +13,21 @@
 # out (profiler, trace, UDR) are left out here too, and firebird.conf is the Windows kit's own —
 # SuperClassic, so two programs can open one base.
 #
-# Run from the repository root. Leaves ./fbkit (the kit) and ./fb5root (the unpacked build —
+# ⭐ ICU 63.1 GOES INTO THE KIT, as the Windows kit carries it (icu*63.dll). A base registers its UNICODE
+# collation under the ICU that made it (COLL-VERSION 153.88 for 63.1), and Firebird refuses that collation
+# under any other - at the first query, not at the open. The official Linux build carries no ICU and took
+# the system's, so a base made on Windows read no string on Debian 12 (the demo, 2026-12-04). Firebird asks
+# for 63.1 first, its "favorite" (getConversionICU), by the names libicuuc.so.63.1 / libicui18n.so.63.1,
+# through its own `$ORIGIN/../lib`; the three libraries find each other by `$ORIGIN` (patchelf). Taken as
+# released: Debian 10's libicu63, pinned by its hash.
+#
+# Run from the repository root. Needs patchelf. Leaves ./fbkit (the kit) and ./fb5root (the unpacked build —
 # package-linux.sh takes isql from it for its smoke test).
 set -euo pipefail
 
 case "$(uname -m)" in
-  x86_64)  arch=x64;   triplet=x86_64-linux-gnu ;;
-  aarch64) arch=arm64; triplet=aarch64-linux-gnu ;;
+  x86_64)  arch=x64;   triplet=x86_64-linux-gnu;  deb=amd64; icu_sha256=38f65aaec4ee088f65330cf636c1cd6edef38109c80559836ecf38e2390a5761 ;;
+  aarch64) arch=arm64; triplet=aarch64-linux-gnu; deb=arm64; icu_sha256=6f68c1514e49692dc88c3adb3f3dbac4a8c8a9ca2cbebf6320f7c3836b7a5a8d ;;
   *)       echo "::error::No Firebird kit for $(uname -m)"; exit 1 ;;
 esac
 build="Firebird-5.0.4.1812-0-linux-$arch"
@@ -36,4 +44,12 @@ cp src/engine/backend/databaseLayer/firebird/engine/dll/firebird.conf fbkit/
 apt-get download libtommath1
 dpkg-deb -x libtommath1_*.deb tommath
 cp -a "tommath/usr/lib/$triplet"/libtommath.so.1* fbkit/lib/
+icu_deb="libicu63_63.1-6+deb10u3_$deb.deb"
+curl -fsSL -o "$icu_deb" "https://archive.debian.org/debian/pool/main/i/icu/$icu_deb"
+echo "$icu_sha256  $icu_deb" | sha256sum -c -
+dpkg-deb -x "$icu_deb" icu63
+for lib in libicudata libicuuc libicui18n; do
+  cp -a "icu63/usr/lib/$triplet/$lib.so.63.1" "icu63/usr/lib/$triplet/$lib.so.63" fbkit/lib/
+  patchelf --set-rpath '$ORIGIN' "fbkit/lib/$lib.so.63.1"
+done
 ls -la fbkit fbkit/lib fbkit/plugins

@@ -853,7 +853,7 @@ bool ibSession::SetTokenHash(const ibString& tokenHash)
 	if (written.wait_for(std::chrono::seconds(20)) != std::future_status::ready)
 		return false;
 	try {
-		return written.get();
+		return written.get();   // false - the row held; the base refusing the write raises its refusal here
 	}
 	catch (const std::future_error&) {
 		return false;   // the registry stopped with the request still queued

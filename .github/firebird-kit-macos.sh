@@ -15,6 +15,14 @@
 # The plugins the Windows kit leaves out (profiler, trace, UDR, the samples) are left out here too, and
 # firebird.conf is the Windows kit's own — SuperClassic, so two programs can open one base.
 #
+# ⭐ ICU 63.1 GOES INTO THE KIT IN PLACE OF THE 71.1 FIREBIRD'S BUILD CARRIES. A base keeps its strings' Unicode
+# order under the ICU that registered it and Firebird refuses that order under another, so every kit carries the one
+# Firebird asks for first — 63.1, as the Windows kit and the Linux one (firebird-kit-linux.sh) do — and a base made
+# on one system reads on the others (the demo, 2026-12-04). Nobody releases 63.1 built for arm64, so ICU's released
+# source is built here, pinned by its hash, by ICU's own configure. Firebird loads `lib/libicuuc.63.1.dylib`, found
+# through the program's rpath to `_fb` as 71.1 was; the libraries name each other `@loader_path/…`, as Firebird's
+# build names its 71.1, and are signed again (ad hoc) after the names are rewritten.
+#
 # Run from the repository root. Leaves ./fbkit (the kit) and ./fb5pkg (the unpacked package —
 # package-macos.sh takes isql from it for its smoke test).
 set -euo pipefail
@@ -30,4 +38,30 @@ rm -rf fbkit/plugins/udr fbkit/plugins/libDefault_Profiler.dylib fbkit/plugins/l
        fbkit/plugins/libudr_engine.dylib fbkit/plugins/udr_engine.conf \
        fbkit/plugins/libfbSample* fbkit/plugins/fbSample*
 cp src/engine/backend/databaseLayer/firebird/engine/dll/firebird.conf fbkit/
+
+curl -fsSL -o icu63.tgz "https://github.com/unicode-org/icu/releases/download/release-63-1/icu4c-63_1-src.tgz"
+echo "05c490b69454fce5860b7e8e2821231674af0a11d7ef2febea9a32512998cb9d  icu63.tgz" | shasum -a 256 -c -
+mkdir -p icu63
+tar -xzf icu63.tgz -C icu63
+icu="$PWD/icu63/out"
+(cd icu63/icu/source \
+  && export MACOSX_DEPLOYMENT_TARGET=14.0 \
+  && ./configure --prefix="$icu" --disable-samples --disable-tests --disable-extras --disable-icuio \
+       --disable-layoutex > ../../configure.log \
+  && make -j"$(sysctl -n hw.ncpu)" > ../../make.log \
+  && make install > ../../install.log) \
+  || { echo "::error::ICU 63.1 did not build"; tail -n 50 icu63/configure.log icu63/make.log icu63/install.log; exit 1; }
+rm -f fbkit/lib/libicu*
+for lib in libicudata libicuuc libicui18n; do
+  cp -a "$icu/lib/$lib.63.1.dylib" "$icu/lib/$lib.63.dylib" fbkit/lib/
+  install_name_tool -id "@rpath/lib/$lib.63.dylib" \
+    -change "$icu/lib/libicudata.63.dylib" "@loader_path/libicudata.63.dylib" \
+    -change "$icu/lib/libicuuc.63.dylib" "@loader_path/libicuuc.63.dylib" "fbkit/lib/$lib.63.1.dylib"
+  if otool -L "fbkit/lib/$lib.63.1.dylib" | grep -qF "$icu"; then
+    echo "::error::$lib.63.1.dylib still names the folder it was built in:"
+    otool -L "fbkit/lib/$lib.63.1.dylib"
+    exit 1
+  fi
+  codesign --force --sign - "fbkit/lib/$lib.63.1.dylib"
+done
 ls -la fbkit fbkit/lib fbkit/plugins

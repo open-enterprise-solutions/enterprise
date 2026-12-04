@@ -1,7 +1,9 @@
 // THE LOGIN — as the thin client's start: the login goes first with no name, and only a name refused asks the person —
 // a base with no users lets them in at once. Then the names the base offers (users, asked before the login) and the
-// password; a refusal is said where it was made, and the person tries again with the password typed anew. Its words are
-// said in the base's language, which came with the names.
+// password; a name or a password refused is said in the form, and the person tries again with the password typed anew.
+// Any other refusal is no name to ask for: it is thrown, and the page says it in the form's place (main.js) — a login
+// window over a base that cannot start read as a wrong password (the demo, 2026-12-04). Its words are said in the
+// base's language, which came with the names.
 
 import { _ } from '../localization.js';
 import { Refusal } from '../protocol/connection.js';
@@ -18,17 +20,16 @@ import { hideSplash } from './splash.js';
  * @returns {Promise<void>}
  */
 export async function logIn(root, session, publication, users) {
-	let refused = '';
 	try {
 		await session.login('', '');
 		return;
 	}
 	catch (error) {
-		// A name refused is what the window asks for; anything else is said in it.
+		// A name refused is what the window asks for; anything else is the page's to say.
 		if (!(error instanceof Refusal) || error.code !== 401)
-			refused = /** @type {Error} */ (error).message;
+			throw error;
 	}
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
 		const form = document.createElement('form');
 		form.className = 'login';
 		const heading = document.createElement('h1');
@@ -55,7 +56,6 @@ export async function logIn(root, session, publication, users) {
 		const refusal = document.createElement('p');
 		refusal.className = 'refusal';
 		refusal.setAttribute('role', 'alert');
-		refusal.textContent = refused;
 
 		const enter = document.createElement('wa-button');
 		enter.setAttribute('type', 'submit');
@@ -72,6 +72,11 @@ export async function logIn(root, session, publication, users) {
 				resolve();
 			}
 			catch (error) {
+				// …and a refusal of anything else ends the asking, as the thin client's loop ends.
+				if (!(error instanceof Refusal) || error.code !== 401) {
+					reject(error);
+					return;
+				}
 				refusal.textContent = /** @type {Error} */ (error).message;
 				password.value = '';
 				password.focus?.();

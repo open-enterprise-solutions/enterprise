@@ -11,6 +11,9 @@
 # opens a base with a build that does not know it.
 #
 # It REFUSES rather than packs nothing: a release with no bases would leave the demo with nothing to show.
+#
+# ⭐ AND IT REFUSES A FILE BASE THIS RELEASE'S FIREBIRD DOES NOT READ THE STRINGS OF (read-bases.sh), through the kit
+# the workflow laid out (fbkit/) and Firebird's own isql (fb5root/). Run after firebird-kit-linux.sh.
 set -euo pipefail
 
 examples="$1"
@@ -19,6 +22,13 @@ stage="$PWD/bases"
 
 rm -rf "$stage"
 mkdir -p "$stage"
+
+check="$(mktemp -d)"
+cp -a fbkit "$check/_fb"
+mkdir -p "$check/_fb/bin"
+cp -a fb5root/opt/firebird/bin/isql "$check/_fb/bin/isql"
+bash "$(dirname "${BASH_SOURCE[0]}")/read-bases.sh" "$check/_fb" "$examples"
+rm -rf "$check"
 
 count=0
 for conf in "$examples"/*/infobase.conf; do

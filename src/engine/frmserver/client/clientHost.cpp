@@ -672,9 +672,17 @@ bool ibClientHost::RememberToken(Client& client, ibDataNode& result, ibProtocol:
 	// Into the session's row by the registry, which writes the row's every other column too. A row held, or a
 	// registry busy past its wait, is a login to repeat, not a server that failed.
 	const std::shared_ptr<ibSession> session = client.instance->ShareSession();
-	if (!session || !session->SetTokenHash(hash)) {
-		refusal = ibProtocol::ibRefusal::NotNow;
-		error = ibT("the token could not be stored");
+	try {
+		if (!session || !session->SetTokenHash(hash)) {
+			refusal = ibProtocol::ibRefusal::NotNow;
+			error = ibT("the token could not be stored");
+			return false;
+		}
+	}
+	catch (const ibCoreException& err) {
+		// The base refused the write itself: no wait mends it, and the person reads the base's own words.
+		refusal = ibProtocol::ibRefusal::Exception;
+		error = err.GetErrorDescription();
 		return false;
 	}
 

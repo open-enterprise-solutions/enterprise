@@ -584,14 +584,22 @@ the Linux tarball's `opt/firebird`, the macOS package's `Firebird.framework/Reso
 `pkgutil --expand-full`, nothing installed). Left out as in the Windows kit: the profiler, trace and UDR
 plugins; `firebird.conf` is the Windows kit's own (SuperClassic). Linux adds the one library the kit
 takes from the system and Ubuntu does not install by default, `libtommath.so.1`, from the runner's
-package. The kit's libraries find each other on their own — `$ORIGIN/../lib` on Linux, `@rpath/lib/…`
+package. Both carry **ICU 63.1**, the ICU the Windows kit carries: a base registers its strings' Unicode
+order under the ICU that made it and Firebird refuses that order under another, so every kit carries the
+one Firebird asks for first (63.1), never the system's and never the 71.1 Firebird's macOS build brings —
+on Linux Debian 10's `libicu63`, pinned by its hash; on macOS ICU's released source, pinned by its hash and
+built by the kit script, since nobody releases 63.1 for arm64. The
+kit's libraries find each other on their own — `$ORIGIN/../lib` on Linux, `@rpath/lib/…`
 answered by the programs' rpath to `_fb` on macOS — and the engine loads `_fb/lib/libfbclient` by its
 full path (`firebirdInterface.cpp`; a POSIX loader has no `SetDllDirectory`, so a bare name found the
 system's alone), with `_fb` looked for in the program folder — beside the executable, or beside the
 `.app` for a program inside a bundle (`firebirdBootstrap.cpp`, `core/fileSystem.h`).
 Each packing script then **creates a UTF8 base embedded, with a case-insensitive Unicode collation, and
 reads a row back** — Firebird's own `isql` put into the kit for that minute — because resolved libraries
-are not a working engine: the engine plugin, the character sets and ICU are loaded at run time.
+are not a working engine: the engine plugin, the character sets and ICU are loaded at run time. And the
+example bases are asked a comparison in that collation through the same kit (`read-bases.sh`, from
+`package-bases.sh` on Linux and `package-macos.sh`): a base made on another system whose ICU the kit
+lacks is refused there, not on the demo server or a Mac.
 
 It is a separate workflow from `ci.yml`: no tests (CI runs them on every push), Release built from
 scratch, only the programs' own targets (`appworkspace fileserver appstudio launcher coderunner appserver

@@ -685,6 +685,19 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **The login speaks the base's language.** The browser's login and the thin client's login window spoke the browser's
   or the machine's language, then the base's once the person was in. The base names its language before the login now:
   `users` answers `Locale` beside the names.
+- **A file base made on Windows reads its strings on Linux and macOS.** A base keeps its strings' Unicode order under the
+  ICU that registered it - 63.1, the one Firebird carries on Windows - and Firebird refuses that order under another.
+  The Linux package's Firebird carried none and took the system's, the macOS one carried 71.1, so there every query
+  over a string of such a base failed with "COLLATION UNICODE for CHARACTER SET UTF8 is not installed". Both carry ICU
+  63.1 in `_fb/lib` now, and a base made on any of the three reads on the others. A base made on a Mac before this
+  registered 71.1 and is refused now: make it anew. The nightly refuses an example base its own Firebird does not read
+  the strings of.
+- **The browser says why a start failed, rather than asking for a name.** A login refused for anything but the name
+  and the password opened the login window with the refusal in small print under the password - a base that could not
+  start read as a wrong password. It is said in the window's place now, as the thin client says it at its start, and
+  a login window asks only for a name or a password refused. And the server says what refused it: a resume token
+  the base would not store answered 409 "the token could not be stored" - a refusal to try again - whatever the base
+  had said; the base's own words come back now, and only a row held by another write asks to try again.
 - **References sort as they read.** A table, a tabular section or an array sorted by a reference column came out in
   an order nobody chose - the references' guids. Catalogs come first now, then the charts, then documents, and
   enumerations last; within one kind a catalog orders by its description (or its code, where it is presented by it),

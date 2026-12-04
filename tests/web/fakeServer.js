@@ -221,6 +221,9 @@
 			case 'login':
 				if (this.users.length > 0 && (!params.User || params.Password !== this.password))
 					throw { code: 401, message: 'The name or the password is wrong.' };
+				// A scenario may have the server refuse the start itself - a base whose write fails, say.
+				if (scenario.loginRefusal !== undefined)
+					throw scenario.loginRefusal;
 				return { Client: 'test', Protocol: params.Protocol, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
 					...this.answerFrame() };
 			case 'frame':
