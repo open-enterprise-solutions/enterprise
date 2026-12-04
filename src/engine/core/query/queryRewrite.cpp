@@ -259,6 +259,37 @@ ibQueryAstExprPtr NormalizeNeg(const ibQueryAstExprPtr& e)
 	}
 }
 
+// ⭐ A CASE STANDING AS A CONDITION IS COMPARED WITH TRUE. `WHERE CASE WHEN &C = value(…EmptyRef) THEN TRUE ELSE
+// T.Company = &C END` is how an optional filter is written (#740), and a condition is read on every road as a comparison,
+// a field operator or a Boolean field — a CASE was none of them ("unsupported WHERE expression"). `CASE … END = TRUE`
+// is a computed comparison: one source computes it where it stands, a JOIN one level down (rule 3). Before the
+// negation is pushed down, so a NOT over it inverts the comparison.
+ibQueryAstExprPtr CaseComparedWithTrue(const ibQueryAstExprPtr& e)
+{
+	if (!e)
+		return e;
+	if (e->m_kind == ibQueryAstExprKind::Logical) {
+		e->m_lhs = CaseComparedWithTrue(e->m_lhs);
+		e->m_rhs = CaseComparedWithTrue(e->m_rhs);
+		return e;
+	}
+	if (e->m_kind == ibQueryAstExprKind::Not) {
+		e->m_lhs = CaseComparedWithTrue(e->m_lhs);
+		return e;
+	}
+	if (e->m_kind != ibQueryAstExprKind::Case)
+		return e;
+	auto truth = ibQueryAstExpr::Make(ibQueryAstExprKind::Literal);
+	truth->m_literal = ibVariant(true);
+	truth->m_line = e->m_line; truth->m_col = e->m_col;
+	auto cmp = ibQueryAstExpr::Make(ibQueryAstExprKind::Compare);
+	cmp->m_cmp = ibQueryCompareOp::Eq;
+	cmp->m_lhs = e;
+	cmp->m_rhs = truth;
+	cmp->m_line = e->m_line; cmp->m_col = e->m_col;
+	return cmp;
+}
+
 //////////////////////////////////////////////////////////////////////
 // Rule 2 — FROM-subquery flattening
 //////////////////////////////////////////////////////////////////////
@@ -728,6 +759,25 @@ bool ComputesWhereItCannot(const ibQuerySelect& s, const ibQueryAstExprPtr& term
 	}
 }
 
+// …and the same comparison inside a VALUE, outside a fold: a CASE's WHEN, a condition asked for its value. The lowering
+// builds it as a WHERE term (ComputedComparison) and refuses it over a JOIN the same way. `CASE WHEN ISNULL(S.Shelf,
+// &None) = &None THEN …` over a LEFT JOIN was refused with "name the fields" in a query that named them (#750).
+bool ComparesWhereItCannot(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
+{
+	if (!e)
+		return false;
+	if (e->m_kind == ibQueryAstExprKind::Func && !e->m_over && ibIsAggregateKeyword(e->m_func))
+		return false;   // a fold of an expression over a join stays — see ComputesOverItsRows
+	if (e->m_kind == ibQueryAstExprKind::Compare && ComputesWhereItCannot(s, e))
+		return true;
+	bool found = false;
+	ibQueryForEachOperand(*e, [&s, &found](const ibQueryAstExprPtr& child) {
+		if (!found)
+			found = ComparesWhereItCannot(s, child);
+	});
+	return found;
+}
+
 // Does the statement hold an expression — outside its WHERE — that only its rows one level down can compute?
 bool ComputesOverItsRows(const ibQuerySelect& s)
 {
@@ -736,10 +786,10 @@ bool ComputesOverItsRows(const ibQuerySelect& s)
 	// million rows: the balance and the slice copied twice and read back as values between.)
 	const bool joined = !s.m_joins.empty();
 	for (const ibQueryProjection& p : s.m_projections)
-		if (ComputesThroughAWalk(s, p.m_expr) || ConditionReadsAWalk(s, p.m_expr))
+		if (ComputesThroughAWalk(s, p.m_expr) || ConditionReadsAWalk(s, p.m_expr) || ComparesWhereItCannot(s, p.m_expr))
 			return true;
 	for (const ibQueryAstExprPtr& g : s.m_groupBy)
-		if (ComputesThroughAWalk(s, g))
+		if (ComputesThroughAWalk(s, g) || ComparesWhereItCannot(s, g))
 			return true;
 	if (ComputesThroughAWalk(s, s.m_having) || (joined && FoldsAnExpression(s.m_having)))
 		return true;
@@ -839,6 +889,20 @@ void LiftOntoRows(ibRowsOneLevelDown& rows, const ibQueryAstExprPtr& term)
 	});
 }
 
+// ⭐ A SORT OF A GROUPED STATEMENT THAT WALKS ON FROM A FIELD keeps walking from it one level up: the field goes down,
+// the walk stays. Carried whole, `ORDER BY T.Item.Description` beside a key computed through a walk was a field of the
+// rows no key named — `ORDER BY 'q_rows.q_carried2' needs that path among the GROUP BY keys` (#741); its field carried,
+// it walks on from the key the rows are grouped by, as it does where nothing is read one level down.
+void CarryTheFieldOfAWalk(ibRowsOneLevelDown& rows, const ibQuerySelect& s, ibQueryAstExpr& walk)
+{
+	const size_t field = NamesASource(s, walk.m_path.front()) ? 2 : 1;
+	ibQueryAstExpr carried = walk;
+	carried.m_path.resize(field);
+	rows.Carry(carried);
+	carried.m_path.insert(carried.m_path.end(), walk.m_path.begin() + field, walk.m_path.end());
+	walk.m_path = carried.m_path;
+}
+
 // Does an expression read one of the statement's OUTPUTS rather than a field of its sources?
 bool ReadsAnOutput(const ibQueryAstExprPtr& e, const std::vector<ibString>& outputs)
 {
@@ -912,6 +976,10 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 	for (const ibQueryOrderItem& o : s.m_orderBy) {
 		if (!groups && o.m_expr && IsComputedAst(*o.m_expr) && !ReadsAnOutput(o.m_expr, outputs))
 			rows.Carry(*o.m_expr);
+		else if (groups && o.m_expr && !o.m_expr->m_arg && IsWalk(s, *o.m_expr)
+		         && std::none_of(outputs.begin(), outputs.end(),
+		                         [&o](const ibString& output) { return output.CmpNoCase(o.m_expr->m_path.front()) == 0; }))
+			CarryTheFieldOfAWalk(rows, s, *o.m_expr);
 		else
 			OntoRows(rows, o.m_expr, &outputs);
 	}
@@ -939,6 +1007,81 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 }
 
 #undef LiftDecline
+
+//////////////////////////////////////////////////////////////////////
+// A reference's Presentation is the call
+//////////////////////////////////////////////////////////////////////
+
+// ⭐ `T.Employee.Presentation` IS `PRESENTATION(T.Employee)` (#743). A reference's presentation is read two ways, the call
+// and the field at the end of a path — a virtual one, which no table stores, so a table asked for it answered "unknown
+// attribute 'Presentation'". Spelled as the call before the rules that place a condition, so they and every road below
+// meet one form: a question put to the value (AsksTheValue). The word is the call's own (ibFindQueryScalarFn); a source's
+// `T.Presentation` walks through nothing and stays as written.
+bool IsPresentationField(const ibQuerySelect& s, const ibQueryAstExpr& e)
+{
+	if (e.m_kind != ibQueryAstExprKind::Column || e.m_arg || e.m_path.size() < 2
+	    || ibFindQueryScalarFn(e.m_path.back().Upper()) != ibQueryScalarFn::Presentation)
+		return false;
+	return e.m_path.size() > 2 || !NamesASource(s, e.m_path.front());
+}
+
+void SpellPresentationField(const ibQuerySelect& s, ibQueryAstExprPtr& e)
+{
+	if (!e)
+		return;
+	if (IsPresentationField(s, *e)) {
+		auto of = std::make_shared<ibQueryAstExpr>(*e);
+		of->m_path.pop_back();
+		auto call = ibQueryAstExpr::Make(ibQueryAstExprKind::ScalarCall);
+		call->m_scalar = ibQueryScalarFn::Presentation;
+		call->m_args.push_back(of);
+		call->m_line = e->m_line;
+		call->m_col  = e->m_col;
+		e = call;
+		return;
+	}
+	ibQueryForEachOperand(*e, [&s](ibQueryAstExprPtr& operand) { SpellPresentationField(s, operand); });
+	if (e->m_over) {
+		for (ibQueryAstExprPtr& p : e->m_over->m_partitionBy)
+			SpellPresentationField(s, p);
+		for (ibQueryOrderItem& o : e->m_over->m_orderBy)
+			SpellPresentationField(s, o.m_expr);
+	}
+}
+
+void SpellPresentationFields(ibQuerySelect& s)
+{
+	for (ibQueryProjection& p : s.m_projections) {
+		if (p.m_alias.empty() && p.m_expr && IsPresentationField(s, *p.m_expr))
+			p.m_alias = ibQueryOutputName(p);   // the output keeps the name the field gave it
+		SpellPresentationField(s, p.m_expr);
+	}
+	for (ibQueryAstJoin& j : s.m_joins)
+		SpellPresentationField(s, j.m_on);
+	SpellPresentationField(s, s.m_where);
+	for (ibQueryAstExprPtr& g : s.m_groupBy)
+		SpellPresentationField(s, g);
+	SpellPresentationField(s, s.m_having);
+	for (ibQueryOrderItem& o : s.m_orderBy)
+		SpellPresentationField(s, o.m_expr);
+	for (ibQueryTotalAggregate& a : s.m_totalsAggregates)
+		SpellPresentationField(s, a.m_expr);
+}
+
+// …in every nested select as well, for the check (ibQueryRewrite::SpellPresentations), which has no pass to ride.
+void SpellPresentationsInPlace(ibQuerySelect& s)
+{
+	if (s.m_from.m_subquery)
+		SpellPresentationsInPlace(*s.m_from.m_subquery);
+	for (ibQueryAstJoin& j : s.m_joins)
+		if (j.m_source.m_subquery)
+			SpellPresentationsInPlace(*j.m_source.m_subquery);
+	for (const std::shared_ptr<ibQuerySelect>& u : s.m_unions)
+		SpellPresentationsInPlace(*u);
+	WalkInSubqueries(s.m_where, SpellPresentationsInPlace);
+	WalkInSubqueries(s.m_having, SpellPresentationsInPlace);
+	SpellPresentationFields(s);
+}
 
 //////////////////////////////////////////////////////////////////////
 // The pass — bottom-up over every SELECT scope
@@ -1206,8 +1349,11 @@ void RewriteSelectInPlace(ibQuerySelect& s)
 	for (const std::shared_ptr<ibQuerySelect>& u : s.m_unions)
 		RewriteSelectInPlace(*u);
 
+	// Before every rule over its own clauses: each of them reads the field as the question it is.
+	SpellPresentationFields(s);
+
 	if (s.m_where) {
-		s.m_where = NormalizeNeg(s.m_where);
+		s.m_where = NormalizeNeg(CaseComparedWithTrue(s.m_where));
 		WalkInSubqueries(s.m_where, RewriteSelectInPlace);   // IN (SELECT …) — own scope
 	}
 	// A HAVING is a condition tree like any other and gets the same normalization — it can now be
@@ -1264,6 +1410,13 @@ ibQuerySelectPtr ibQueryRewrite::ReorderJoins(const ibQuerySelect& ast)
 {
 	ibQuerySelectPtr clone = CloneSelect(ast);
 	ReorderInnerJoins(*clone);
+	return clone;
+}
+
+ibQuerySelectPtr ibQueryRewrite::SpellPresentations(const ibQuerySelect& ast)
+{
+	ibQuerySelectPtr clone = CloneSelect(ast);
+	SpellPresentationsInPlace(*clone);
 	return clone;
 }
 

@@ -44,10 +44,13 @@
 #include "backend/query/queryHierarchy.h"
 #include "backend/query/provider/queryComposer.h"
 #include "backend/query/queryRamTable.h"
+#include "backend/query/queryable.h"          // ibSourceMetaDataScope — the application a query resolves its sources in
 #include "backend/query/queryableFactory.h"   // ibQueryableSourceDescriptor — the journal, found by its name
 #include "backend/query/queryConstructorModel.h"   // ibQueryConstructorModel::GetReferenceBranches — the field tree's [+]
 #include "backend/moduleManager/moduleManager.h"   // ibValueModuleManager::ibValueDataUnit — Data.Platform.Journal.Events
+#include "backend/system/value/valueDynamicList.h" // ibValueDynamicList — a list over the catalog, read a level at a time
 #include "backend/system/value/valueMap.h"         // ibValueStructure — the fields a Select narrows by
+#include "backend/system/value/valueQuery.h"       // ibValueQueryExec — a query's text, run as a script runs it
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — what it hands out
 #include "backend/objCtor.h"   // ibCtorMetaValueType — a catalog's reference class
 #include "core/description/typeDescription.h"
@@ -343,6 +346,39 @@ struct AcceptanceCatalogs : ::testing::Test {
 		return figure != nullptr ? figure->GetNumber() : ibNumber();
 	}
 
+	// THE GOODS A HIERARCHY WALK VISITS, by their codes, in order - as a script walks a query's totals:
+	// New Query(text).Execute().Select(QueryResultIteration.ByGroupsHierarchy), the reference `R` read on every Next().
+	std::vector<ibString> HierarchyWalk(const ibString& text) const {
+		std::vector<ibString> codes;
+		const ibSourceMetaDataScope application(cfg.get());
+		ibValuePtr<ibValueQueryExec> query(new ibValueQueryExec());
+		ibValue said(text);
+		ibValue* init[] = { &said };
+		EXPECT_TRUE(query->Init(init, 1)) << text;
+		ibValue result;
+		EXPECT_TRUE(query->CallAsFunc(query->FindMethod(wxT("Execute")), result, nullptr, 0)) << text;
+		ibValue by = ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroupsHierarchy);
+		ibValue* args[] = { &by };
+		ibValueQueryResult* read = nullptr;
+		ibValue selected;
+		ibValueQuerySelect* selection = nullptr;
+		if (!result.ConvertToValue(read) || read == nullptr
+		    || !read->CallAsFunc(read->FindMethod(wxT("Select")), selected, args, 1)
+		    || !selected.ConvertToValue(selection) || selection == nullptr) {
+			ADD_FAILURE() << "no hierarchy walk: " << text;
+			return codes;
+		}
+		const long next = selection->FindMethod(wxT("Next"));
+		ibValue more, ref;
+		while (selection->CallAsFunc(next, more, nullptr, 0) && more.GetBoolean()) {
+			selection->GetPropVal(selection->FindProp(wxT("R")), ref);
+			for (const auto& known : goodsRef)
+				if (known.second.CompareValueEQ(ref))
+					codes.push_back(known.first);
+		}
+		return codes;
+	}
+
 	static const ibSelectorTree::Node* FindNode(const ibSelectorTree::Node& node, ibMetaID refId, const ibValue& want) {
 		if (const ibValue* key = node.m_values.find_value(refId))
 			if (key->CompareValueEQ(want))
@@ -427,6 +463,71 @@ TEST_F(AcceptanceCatalogs, MovingAnItemChangesTheFolderItSumsUnder)
 	EXPECT_EQ(0, RolledUnder(wxT("FOOD")).Compare(ibNumber(AsWx(after["totals"]["FOOD"]))));
 	EXPECT_EQ(0, RolledUnder(wxT("TOOLS")).Compare(ibNumber(AsWx(after["totals"]["TOOLS"]))));
 	EXPECT_EQ(0, RolledUnder(wxT("GOODS")).Compare(ibNumber(AsWx(after["totals"]["GOODS"]))));
+}
+
+// TOTALS BY A CATALOG'S REFERENCE, HIERARCHY: each item heads under its folders, and a folder is walked before what it
+// holds. The reference was sorted by its catalog's order over the statement that read it, which reads the reference
+// alone — `Column unknown FLD…_S` (#744); the order is now walked to, as a foreign reference's is. HIERARCHYONLY, and a
+// grouped select with a fold beside the key, the same.
+TEST_F(AcceptanceCatalogs, TotalsByAReferencesHierarchyWalkAFolderBeforeWhatItHolds)
+{
+	if (!ready) return;
+	std::map<ibString, ibString> parentOf;
+	for (const auto& node : fixture["goods"]["nodes"])
+		parentOf[AsWx(node["code"])] = AsWx(node["parent"]);
+	for (const ibString& text : { ibString(wxT("SELECT T.Ref AS R FROM Catalog.Goods AS T TOTALS BY R HIERARCHY")),
+	                              ibString(wxT("SELECT T.Ref AS R FROM Catalog.Goods AS T TOTALS BY R HIERARCHYONLY")),
+	                              ibString(wxT("SELECT T.Ref AS R, MAX(T.Description) AS D FROM Catalog.Goods AS T "
+	                                           "GROUP BY T.Ref TOTALS MAX(D) BY R HIERARCHY")) }) {
+		std::vector<ibString> walked;
+		ASSERT_NO_THROW(walked = HierarchyWalk(text)) << text;
+		EXPECT_NE(walked.end(), std::find(walked.begin(), walked.end(), ibString(wxT("GOODS")))) << text;
+		EXPECT_NE(walked.end(), std::find(walked.begin(), walked.end(), ibString(wxT("SERVICES")))) << text;
+		for (auto child = walked.begin(); child != walked.end(); ++child) {
+			const auto parent = std::find(walked.begin(), walked.end(), parentOf[*child]);
+			if (parent != walked.end())
+				EXPECT_TRUE(parent < child) << text << ": " << *child;
+		}
+	}
+}
+
+// A FOLDER OF A RUNG THAT UNFOLDS A TREE LIES UNDER THE RUNGS ABOVE IT. A list is opened along the line it stands on
+// (BuildAncestorBreadcrumb); a folder heading of the second rung was counted by its path alone and lost the heading of the
+// first (Max, 2026-12-04). The catalog grouped by IsFolder, then by `Parent HIERARCHY`: the folder GOODS lies in the
+// heading it is read under, and the crumb is that heading as the read hands it out.
+TEST_F(AcceptanceCatalogs, AFolderOfATreeRungLiesUnderTheRungAbove)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	ibValueDynamicList list(goods->GetQueryable());
+	list.GetModelComposer().UserSettings().m_group.Append(goods->GetDataIsFolder()->GetName());
+	list.GetModelComposer().UserSettings().m_group.Append(wxT("Parent"), ibQueryDimUnfold::Hierarchy);
+
+	const auto read = [&list](const ibDataViewItem& parent) {
+		ibDataViewItemArray level;
+		list.RunComposerPage(parent, ibDataViewItem(), 50, ibFetchDirection::Reset, level);
+		return level;
+	};
+	ibDataViewItem rung, folder;
+	for (const ibDataViewItem& heading : read(ibDataViewItem())) {
+		for (const ibDataViewItem& item : read(heading)) {
+			const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+			if (node != nullptr && node->GetSubPath().size() == 1
+			    && node->GetSubPath().front().CompareValueEQ(goodsRef.at(wxT("GOODS")))) {
+				rung = heading;
+				folder = item;
+				break;
+			}
+		}
+		if (folder.IsOk())
+			break;
+	}
+	ASSERT_TRUE(folder.IsOk()) << "GOODS, a folder of the second rung";
+
+	ibDataViewItemArray crumbs;
+	list.BuildAncestorBreadcrumb(folder, crumbs);
+	ASSERT_EQ(1u, crumbs.size()) << "the heading of the first rung";
+	EXPECT_TRUE(crumbs[0] == rung);
 }
 
 // Disabled, not skipped on a mismatch: known gap #234 — the choice still offers an item

@@ -352,8 +352,9 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 	// A column of the result carries a NAME the query gave it; what stands over it on the page comes
 	// from the FIELD it is a reading of, and which field that is depends on the column's ROLE:
 	//
-	//   * a MEASURE is a reading of the field it aggregates — the resources are declared in order,
-	//     so the k-th measure column is the k-th resource, and its title is its ARGUMENT's. Which is
+	//   * a MEASURE is a reading of the field it aggregates — the TOTALS writes the resources it folds in
+	//     order (ResourcesFor, over the outputs this read was rendered for), so the k-th measure column is
+	//     the k-th of those, and its title is its ARGUMENT's. Which is
 	//     why `COUNT(Number)` is headed "Number" and never "CountNumber": the qualification the NAME
 	//     needed to stay unique is not something a reader should ever meet (Max, 2026-08-26).
 	//   * a DIMENSION is a reading of the field its level groups by — several fields to a level, in
@@ -367,20 +368,29 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 	info.m_paths.assign(schema.size(), ibString());
 	info.m_appearances.assign(schema.size(), ibAppearanceDescription());
 	{
+		const std::vector<const ibResourceDescription*> folded =
+			ResourcesFor(ReadsAsBranch(output) ? m_sharedBranches : std::vector<const Output*>{ &output });
 		size_t measure = 0;
 		std::map<int, size_t> filledInLevel;   // level -> how many of its fields are already titled
 		for (size_t i = 0; i < schema.size(); ++i) {
 			switch (schema[i].m_role) {
 			case ibQueryLowering::ibColumnRole::Measure:
-				if (measure < m_resources.size()) {
-					const ibResourceDescription& resource = m_resources[measure];
+				if (measure < folded.size()) {
+					const ibResourceDescription& resource = *folded[measure];
 					info.m_paths[i] = resource.m_path;
 					// ⭐ …EXCEPT A RESOURCE WITH NO FUNCTION, whose path is an EXPRESSION (RenderText):
 					// `100 * SUM(Margin) / SUM(Revenue) AS MarginPct` reads no one field, and asked by its
 					// path it was headed by the formula itself. The field it IS is the one it is published
 					// as — its name — and that field's title is the one a person gave it (2026-11-14).
-					info.m_titles[i] = TitleForPath(resource.m_func.IsEmpty() && !resource.m_alias.IsEmpty()
-						? resource.m_alias : resource.m_path);
+					// ⭐ …AND A NAMED ONE WHOSE NAME A PERSON TITLED (#737): `MAX(Ms) AS MaxMs` beside `SUM(Ms)` was
+					// headed by its argument, two figures under one heading, the title set on `MaxMs` unused. Left
+					// untitled, its argument heads it still.
+					bool byName = !resource.m_alias.IsEmpty() && resource.m_func.IsEmpty();
+					if (!byName && !resource.m_alias.IsEmpty())
+						if (const ibSelectDescription* select = ibSelectOfPath(Selects(), resource.m_alias))
+							if (const ibFieldDescription* said = select->Find(ibNameFromPath(resource.m_alias)))
+								byName = said->m_useTitle;
+					info.m_titles[i] = TitleForPath(byName ? resource.m_alias : resource.m_path);
 				}
 				++measure;
 				break;

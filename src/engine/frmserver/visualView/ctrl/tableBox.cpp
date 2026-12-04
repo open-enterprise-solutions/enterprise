@@ -627,7 +627,8 @@ void ibValueModelTableBox::OnCleanup(ibVisualHost* host)
 class ibValueModelTableBox::ibTableModelView : public ibDataViewModelNotifier {
 public:
 
-	explicit ibTableModelView(ibValueModelTableBox* table) : m_table(table) {}
+	explicit ibTableModelView(ibValueModelTableBox* table) : m_table(table), m_viewMode(table->GetViewMode()),
+		m_group(table->m_tableModel->GetModelComposer().GetAvailableGroupDesc()) {}
 
 	virtual bool ItemInserted(const ibDataViewItem& /*parent*/, const ibDataViewItem& item) override {
 		m_table->OnRowAdded(item);
@@ -665,15 +666,27 @@ public:
 	}
 	// ⭐ THE MODEL READ ANEW (RefetchAll) — what a settings window's OK, a variant, a search, a view switched, a heading, a
 	// table of the setting on the form or a script makes it do, told to every view the same way: another set of rows,
-	// read from the top, the group drilled into left — it is the old arrangement's, and read again under the new one it
-	// held that arrangement's crumb over rows that are not its (a grouping taken off, 2026-11-24). The client is told
-	// (Parent in the State). What the model says while the table reads is that read's (OnRowsChanged).
+	// read from the top. What the model says while the table reads is that read's (OnRowsChanged).
 	//
-	// ⭐ …AND THE ROW THE TABLE STANDS ON IS SAID AGAIN (CurrentRow): the client holds it where the old arrangement put it,
-	// and stands on it in the new one by the road of a row named — the folders it lies in asked, entered or opened. Said
-	// only when its handle changed, it was said or not by whether the row was found again by identity, and each case the
-	// client restored by a road of its own (Max, 2026-12-01: "where do these roads grow from?", "converge them"). Not
-	// while searching: the rows found are read from the top (Search) — it is said once the search is gone.
+	// ⭐ …AND ANOTHER ARRANGEMENT LEAVES THE GROUP DRILLED INTO — another grouping, the rows read flat (a List, a search)
+	// or in folders again: what a row is changed with it. The group is the old arrangement's, and read again under the
+	// new one it held that arrangement's crumb over rows that are not its (a grouping taken off, 2026-11-24); the client
+	// is told (Parent in the State). A sort or a filter leaves every row the row it was, and the folders the client stands
+	// in are its control's: told the top, it dropped them, and the row named again was opened by the folders the model
+	// was asked — a value's folders on a tree rung not among them (Max, 2026-12-04: "when the sort changes nothing
+	// changes, the folders stay the same"). A tree and a Hierarchical view read the same rows, the one a level of the
+	// other: the client's data view takes its row from one into the other itself (its SetViewMode), and the row found
+	// again by its key was no row it read — a row of a value's tree rung lost its folders, and its handle was handed out
+	// anew (Max, 2026-12-04: "when I switch the modes the current row is lost again"). Then neither the top nor the row
+	// (below) is said: the client reads its level anew around its own row — the group drilled into goes with the
+	// Hierarchical view alone.
+	//
+	// ⭐ …AND WITH IT THE ROW THE TABLE STANDS ON IS SAID AGAIN (CurrentRow): the client holds it where the old
+	// arrangement put it, and stands on it in the new one by the road of a row named — the folders it lies in asked,
+	// entered or opened. Said only when its handle changed, it was said or not by whether the row was found again by
+	// identity, and each case the client restored by a road of its own (Max, 2026-12-01: "where do these roads grow
+	// from?", "converge them"). Not while searching: the rows found are read from the top (Search) — it is said once the
+	// search is gone.
 	//
 	// ⚠ …FOUND BY THE SEARCH A SCRIPT'S `CurrentRow = value` TAKES (ResolveLineByValue), THE ROW ITSELF HANDED TO IT: a
 	// list's row is its key AND the group it stands in, so the row as the old arrangement read it was none of the new
@@ -692,10 +705,20 @@ public:
 	virtual bool AfterReset() override {
 		if (!m_table->m_fetching) {
 			m_table->m_fetchFromTop = true;
-			m_table->m_drillItem = ibDataViewItem();
+			ibValueModel* const model = m_table->m_tableModel;
+			const ibDataViewViewMode viewMode = m_table->GetViewMode();
+			ibGroupDescription group = model != nullptr ? model->GetModelComposer().GetAvailableGroupDesc() : ibGroupDescription();
+			// (A search turned on or off: the table's m_searched turns after this read — Search.)
+			const bool rearranged = group != m_group || (viewMode == ibDataViewList) != (m_viewMode == ibDataViewList)
+				|| m_table->m_searched != m_table->IsSearched();
+			m_viewMode = viewMode;
+			if (rearranged || viewMode != ibDataViewHierarchical)
+				m_table->m_drillItem = ibDataViewItem();
+			if (!rearranged)
+				return Cleared();
+			m_group = std::move(group);
 			if (!m_table->IsSearched())
 				m_table->m_clientRow = 0;
-			ibValueModel* const model = m_table->m_tableModel;
 			if (model != nullptr && m_table->m_tableCurrentLine != nullptr && model->HasKeyedRows()) {
 				const ibValuePtr<ibValueModel::ibValueModelReturnLine> line(ResolveLineByValue(model, *m_table->m_tableCurrentLine));
 				if (line != nullptr && !model->GetItemSelectValue(line->GetLineItem()).IsEmpty())
@@ -711,6 +734,9 @@ public:
 private:
 
 	ibValueModelTableBox* m_table;
+	// The arrangement the rows were read under — the view (a search reads flat) and the grouping read.
+	ibDataViewViewMode    m_viewMode;
+	ibGroupDescription    m_group;
 };
 
 void ibValueModelTableBox::OnRowsChanged()
@@ -1296,7 +1322,8 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 	// THE LEVEL READ ANEW: a row handed out at it before and read again keeps its handle — and the rows handed out under
 	// it: the client may hold them (a tree's folder open, the folders a choice form's row lies in, Ancestors — the reads
 	// that follow are of those very folders, the deepest first). The rest of the level goes, with what hangs under it, once
-	// the rows read are handed out — a row read at another level than before is moved, not forgotten (HandRow). Sorted out
+	// the rows read are handed out — a row read at another level than before keeps its handle too and is moved, not
+	// forgotten (HandRow). Sorted out
 	// here, after the read: through it every row handed out is held, so no object freed meanwhile comes back at the same
 	// address as another row, and a read that fails leaves the rows as they were.
 	std::vector<std::int32_t> levelBefore;
@@ -1329,6 +1356,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 		// the read under it that followed was refused (Max, 2026-12-02: "The folder is no longer in the list." — a tabular
 		// section grouped, its view switched).
 		std::unordered_multimap<size_t, size_t> byIdentity;
+		std::unordered_multimap<size_t, std::int32_t> elsewhere;
 		size_t next = 0;
 		for (size_t idx = 0; idx < items.GetCount(); idx++) {
 			const ibDataViewItem& item = items[idx];
@@ -1357,14 +1385,31 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 					if (at->second < found && isItem(at->second))
 						found = at->second;
 			}
-			if (found == levelBefore.size())
-				continue;
-			ibFetchedRow& row = m_fetchedRows.at(levelBefore[found]);
+			// ⭐ …AND ONE HANDED OUT AT ANOTHER LEVEL IS THE SAME ROW THERE TOO — one row, one handle, moved to where it is read
+			// now (HandRow), as a row of a table in memory is. Looked for at its level alone, a row read at another level got
+			// a second handle, and the first stayed where the client had held it: a tree switched to a List handed its row out
+			// anew, and the client's read stood on the handle it had and met none; back in the tree, the server's current
+			// row and the client's were the two handles of one row (Max, 2026-12-04: "switched to the tree the current row is
+			// lost", "to the list too"). Asked of every row handed out, filed by its identity at the first such miss.
+			std::int32_t handle = found < levelBefore.size() ? levelBefore[found] : 0;
+			if (handle != 0)
+				next = found + 1;
+			else {
+				if (elsewhere.empty())
+					for (const auto& [known, fetched] : m_fetchedRows)
+						elsewhere.emplace(fetched.m_item.GetIdentityHash(), known);
+				const auto [first, last] = elsewhere.equal_range(item.GetIdentityHash());
+				for (auto at = first; at != last && handle == 0; ++at)
+					if (!readAgain.contains(at->second) && m_fetchedRows.at(at->second).m_item == item)
+						handle = at->second;
+				if (handle == 0)
+					continue;
+			}
+			ibFetchedRow& row = m_fetchedRows.at(handle);
 			m_fetchedHandles.erase(row.m_item.GetID());
 			row.m_item = item;
-			m_fetchedHandles[item.GetID()] = levelBefore[found];
-			readAgain.insert(levelBefore[found]);
-			next = found + 1;
+			m_fetchedHandles[item.GetID()] = handle;
+			readAgain.insert(handle);
 		}
 	}
 
@@ -1942,9 +1987,9 @@ bool ibValueModelTableBox::OnColumnClick(const ibFormID& columnId)
 	composer.ClearSorts();
 	composer.Sort(field, ascending);
 
-	// The header arrows are each column's to say (its OnUpdate reads the composer). A sort change invalidates
-	// the position the current row had (the keyset anchor was built for the OLD ORDER BY) — the reset reads fresh
-	// from the top, as after every setting (ibTableModelView::AfterReset).
+	// The header arrows are each column's to say (its OnUpdate reads the composer). A reset with no row named reads
+	// from the top; the folder the client stands in and its row stay theirs, the arrangement being the same — it reads
+	// its level anew around its own row (ibTableModelView::AfterReset).
 	m_tableModel->RefetchAll();
 	return true;
 }
@@ -2007,11 +2052,12 @@ void ibValueModelTableBox::OnViewModeChanged(ibDataViewViewMode viewMode)
 	// mode. Set past the door, the frame answering the switch drew nothing, and the client read its rows in the new mode
 	// only when something else was drawn (2026-10-29).
 	ibPropertyGate::SetValue(this, m_propertyViewMode, ibVariant(ibNumber(static_cast<long>(viewMode))));
-	// ⭐ ANOTHER ARRANGEMENT OF THE ROWS — the search's road (Search), said by the model's reset (AfterReset): the folder
-	// drilled into is left, the row the table stands on is found again by its key. A list's row is its key AND the group
-	// it stands in, so the row a tree or a Hierarchical view stood on is none of a List's: the List's read did not stand
-	// on it, its client was named no row, and the List came up with none current (Max, 2026-12-03: "switching from the
-	// hierarchy or the tree to the list, the current row is lost"). The client reads the rows itself, around its row.
+	// ⭐ ANOTHER ARRANGEMENT OF THE ROWS when read flat or in folders again — the search's road (Search), said by the
+	// model's reset (AfterReset): the folder drilled into is left, the row the table stands on is found again by its key.
+	// A list's row is its key AND the group it stands in, so the row a tree or a Hierarchical view stood on is none of a
+	// List's: the List's read did not stand on it, its client was named no row, and the List came up with none current
+	// (Max, 2026-12-03: "switching from the hierarchy or the tree to the list, the current row is lost"). Between a tree
+	// and a Hierarchical view the rows are the same, and so is the row. The client reads the rows itself, around its row.
 	if (m_tableModel != nullptr) {
 		m_tableModel->RefetchAll();
 		m_rowsSentVersion = m_rowsVersion;

@@ -1202,8 +1202,13 @@ static void AppendColumnsOf(const ibQueryAstExprPtr& e, std::vector<ibString>& i
 	ibQueryForEachOperand(*e, [&into](const ibQueryAstExprPtr& child) { AppendColumnsOf(child, into); });
 }
 
+// ⭐ …AND A FIGURE NAMED LIKE A FIELD THE SOURCE PUBLISHES READS THAT FIELD TOO (#737). `CASE WHEN SUM(Lines) = 0 THEN 0
+// ELSE SUM(Ms) / SUM(Lines) END AS PerLine` over a query that publishes `PerLine` is one field shown two ways: the
+// headings carry the figure, a detail row the query's own value — the selected field of that name IS the figure's
+// column (lowerDerived). Read as the figure's columns alone, the field was gone from the rows.
 static std::vector<ibString> ReadOf(const std::vector<ibString>& projected,
-                                    const std::vector<ibResourceDescription>& resources)
+                                    const std::vector<ibResourceDescription>& resources,
+                                    const std::function<bool(const ibString& path)>& publishes)
 {
 	std::vector<ibString> read;
 	for (const ibString& name : projected) {
@@ -1226,6 +1231,8 @@ static std::vector<ibString> ReadOf(const std::vector<ibString>& projected,
 		// NO FUNCTION: the path is the expression (see the TOTALS writer below), and what it folds is
 		// every column it names. Read by the query's own parser; a text that does not parse reads
 		// nothing here and is refused where TOTALS is parsed, in the parser's words.
+		if (publishes(name))
+			ibDataComposer::AppendFields(read, { name });
 		try { AppendColumnsOf(ibQueryParser().ParseExpression(named->m_path), read); }
 		catch (const ibCoreException&) {}
 	}
@@ -1250,9 +1257,10 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 	// of what the branches asked for; each of them prints its own out of that (SchemaFor). Deduped by
 	// NAME, because two outputs naming the same field are naming one column — projecting it twice
 	// would publish two columns answering to one name, and a reader would get whichever came first.
+	const auto publishes = [this](const ibString& name) { return SourceField(name) != nullptr; };
 	std::vector<ibString> projected;
 	for (const Output* out : outputs) {
-		for (const ibString& name : ReadOf(ProjectionFor(*out), m_resources)) {
+		for (const ibString& name : ReadOf(ProjectionFor(*out), m_resources, publishes)) {
 			bool already = false;
 			for (const ibString& have : projected)
 				if (have.IsSameAs(name, false)) { already = true; break; }
@@ -1298,7 +1306,7 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 	// to pick from (a dynamic list vends them as its column collection) — the same names, both sides.
 	if (!m_sourceText.IsEmpty()) {
 		ibString authorProj;
-		for (const ibString& name : ReadOf(ProjectionFor(output), m_resources)) {
+		for (const ibString& name : ReadOf(ProjectionFor(output), m_resources, publishes)) {
 			if (!authorProj.IsEmpty())
 				authorProj += ibT(", ");
 			authorProj += name;
@@ -1489,6 +1497,37 @@ void ibDataDBComposer::AndWhere(ibQuerySelect& ast, const ibQueryAstExprPtr& con
 	ast.m_where  = both;
 }
 
+// ⭐⭐ A RESOURCE NOBODY SELECTED IS NOT COMPUTED (Max, 2026-08-28: "resources are exactly the same — a resource that does
+// not take part you throw out; it starts being used the moment you switch that field on in the settings"). A declared
+// resource is an OFFER, and what a report shows is what somebody chose; folding a figure no cell prints costs the server
+// an aggregate for nothing.
+//
+// ⚠ ASKED OF THE SELECTION IN FORCE FOR THESE OUTPUTS, by the name the resource answers to — its alias where it has one,
+// its path where it does not, which is what a person picks in the fields table either way.
+//
+// 🛑 AND AN EMPTY TABLE EXCLUDES EVERYTHING — there is no "nobody said anything, so show it all" (Max, 2026-08-28: "there
+// is nothing in the selected fields — that is the same as the report printing nothing"). The AUTHOR states the
+// composition and the order at the ROOT of their variant; that is the work of laying a report down, and a report where it
+// was never done shows nothing rather than guessing.
+//
+// The one composition this does not apply to is a LIST, which answers the other question (ReadsEveryField): its columns
+// are its source's, so everything it declares is shown.
+std::vector<const ibResourceDescription*> ibDataDBComposer::ResourcesFor(const std::vector<const Output*>& outputs) const
+{
+	std::vector<ibString> shown;
+	for (const Output* out : outputs)
+		for (const ibString& name : ProjectionFor(*out))
+			if (std::find(shown.begin(), shown.end(), name) == shown.end())
+				shown.push_back(name);
+	std::vector<const ibResourceDescription*> folded;
+	for (const ibResourceDescription& resource : m_resources)
+		if (ReadsEveryField() || std::any_of(shown.begin(), shown.end(), [&resource](const ibString& name) {
+			    return name.IsSameAs(resource.AnswersTo(), false) || name.IsSameAs(resource.m_path, false);
+		    }))
+			folded.push_back(&resource);
+	return folded;
+}
+
 void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<const Output*>& outputs) const
 {
 	const Output& output = *outputs.front();
@@ -1585,42 +1624,10 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 	// The reader's grouping as this base leaves it — one answer for the three questions below.
 	const ibGroupDescription readerGroup = GetAvailableGroupDesc();
 	if (!m_resources.empty() || HasGroupingFields(output) || readerGroup.IsOk()) {
-		// ⭐⭐ A RESOURCE NOBODY SELECTED IS NOT COMPUTED (Max, 2026-08-28: "resources are exactly the
-		// same — a resource that does not take part you throw out; it starts being used the moment
-		// you switch that field on in the settings"). A declared resource is an OFFER, and what a report shows is what
-		// somebody chose; folding a figure no cell prints costs the server an aggregate for nothing.
-		//
-		// ⚠ ASKED OF THE SELECTION IN FORCE FOR THESE OUTPUTS, by the name the resource answers to —
-		// its alias where it has one, its path where it does not, which is what a person picks in
-		// the fields table either way.
-		//
-		// 🛑 AND AN EMPTY TABLE EXCLUDES EVERYTHING — there is no "nobody said anything, so show it
-		// all" (Max, 2026-08-28: "there is nothing in the selected fields — that is the same as the
-		// report printing nothing"). The AUTHOR states the composition and the order at the ROOT of their
-		// variant; that is the work of laying a report down, and a report where it was never done
-		// shows nothing rather than guessing.
-		//
-		// The one composition this does not apply to is a LIST, which answers the other question
-		// (ReadsEveryField): its columns are its source's, so everything it declares is shown.
-		std::vector<ibString> shown;
-		for (const Output* out : outputs)
-			for (const ibString& name : ProjectionFor(*out))
-				if (std::find(shown.begin(), shown.end(), name) == shown.end())
-					shown.push_back(name);
-		const auto resourceIsShown = [&](const ibResourceDescription& resource) {
-			if (ReadsEveryField())
-				return true;
-			for (const ibString& name : shown)
-				if (name.IsSameAs(resource.AnswersTo(), false) || name.IsSameAs(resource.m_path, false))
-					return true;
-			return false;
-		};
-
+		// A RESOURCE NOBODY SELECTED IS NOT COMPUTED — which ones are is ResourcesFor's.
 		text += ibT(" TOTALS");
 		bool wroteResource = false;
-		for (size_t i = 0; i < m_resources.size(); ++i) {
-			if (!resourceIsShown(m_resources[i]))
-				continue;
+		for (const ibResourceDescription* resource : ResourcesFor(outputs)) {
 			text += (!wroteResource ? ibT(" ") : ibT(", "));
 			wroteResource = true;
 			// NO FUNCTION MEANS THE TEXT IS THE EXPRESSION. `Resource("SUM", "Amount")` renders
@@ -1628,9 +1635,9 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 			// One store, because the first is what the second would have been written as.
 			// (And *this* is the tier that says TOTALS — it is the query's keyword. Everything above
 			//  says resource; the two words used to meet in the middle of one function.)
-			text += m_resources[i].m_func.IsEmpty()
-				? m_resources[i].m_path
-				: m_resources[i].m_func + ibT("(") + m_resources[i].m_path + ibT(")");
+			text += resource->m_func.IsEmpty()
+				? resource->m_path
+				: resource->m_func + ibT("(") + resource->m_path + ibT(")");
 			// ⭐ AND THE NAME IT WAS GIVEN, through the language rather than beside it. The query text
 			// is the one seam between the composition and the engine (the composer is a tier ABOVE
 			// this text), so a resource's name travels the way a level's does — as `AS name`. Nothing
@@ -1639,10 +1646,10 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 			// with an area is the composition's answer to "evaluate this in the context of a
 			// grouping": it names a level of this very report, and the engine folds the figure there
 			// instead of at every heading.
-			if (!m_resources[i].m_scope.IsEmpty())
-				text += ibT(" OVER ") + m_resources[i].m_scope;
-			if (!m_resources[i].m_alias.IsEmpty())
-				text += ibT(" AS ") + m_resources[i].m_alias;
+			if (!resource->m_scope.IsEmpty())
+				text += ibT(" OVER ") + resource->m_scope;
+			if (!resource->m_alias.IsEmpty())
+				text += ibT(" AS ") + resource->m_alias;
 		}
 		// ONE LEVEL PER OUTPUT IN THE CHAIN, and a level's own fields inside it. Several fields are
 		// written in BRACKETS — `BY (Partner, Contract), Store` — which is what says they are one

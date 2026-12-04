@@ -11,6 +11,7 @@
 //   * settings left pointing at a field the source no longer has.
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
@@ -1596,17 +1597,24 @@ TEST(QueryComposerTotals, AResourceWrittenAsAnExpressionFoldsOverAUnion)
 
 namespace {
 
-// What one output was handed: its columns, how they hang, and the key of every heading it opened.
+// What one output was handed: its columns, how they hang, what each is titled and reads, the key of every heading it
+// opened, and the values of every heading and record by their columns' names.
 class KeptOutput : public ibCompositionDriver
 {
 public:
-	void OnOutputBegin(const ibCompositionOutputInfo& info) override { m_schema = info.m_schema; m_tree = info.m_columnTree; }
+	void OnOutputBegin(const ibCompositionOutputInfo& info) override {
+		m_schema = info.m_schema;
+		m_tree   = info.m_columnTree;
+		m_titles = info.m_titles;
+		m_paths  = info.m_paths;
+	}
 	void OnGroupBegin(const ibCompositionLine& /*line*/, const std::vector<ibValue>& values) override {
 		for (size_t at = 0; at < m_schema.size() && at < values.size(); ++at)
 			if (m_schema[at].m_role == ibQueryLowering::ibColumnRole::Dimension && !values[at].GetString().IsEmpty())
 				m_keys.insert(values[at].GetString().ToStdString());
+		m_headings.push_back(Named(values));
 	}
-	void OnRow(const ibCompositionLine& /*line*/, const std::vector<ibValue>& /*values*/) override {}
+	void OnRow(const ibCompositionLine& /*line*/, const std::vector<ibValue>& values) override { m_records.push_back(Named(values)); }
 
 	size_t Keys() const {
 		return static_cast<size_t>(std::count_if(m_schema.begin(), m_schema.end(), [](const ibQueryLowering::ibQueryOutputColumn& column) {
@@ -1614,9 +1622,30 @@ public:
 		}));
 	}
 
+	// The title and the path of each figure column, in their order.
+	std::vector<std::pair<ibString, ibString>> Figures() const {
+		std::vector<std::pair<ibString, ibString>> figures;
+		for (size_t at = 0; at < m_schema.size(); ++at)
+			if (m_schema[at].m_role == ibQueryLowering::ibColumnRole::Measure)
+				figures.emplace_back(at < m_titles.size() ? m_titles[at] : ibString(), at < m_paths.size() ? m_paths[at] : ibString());
+		return figures;
+	}
+
 	std::vector<ibQueryLowering::ibQueryOutputColumn> m_schema;
 	std::vector<ibCompositionColumnNode>              m_tree;
+	std::vector<ibString>                             m_titles;
+	std::vector<ibString>                             m_paths;
 	std::set<std::string>                             m_keys;
+	std::vector<std::map<ibString, ibValue>>          m_headings;
+	std::vector<std::map<ibString, ibValue>>          m_records;
+
+private:
+	std::map<ibString, ibValue> Named(const std::vector<ibValue>& values) const {
+		std::map<ibString, ibValue> named;
+		for (size_t at = 0; at < m_schema.size() && at < values.size(); ++at)
+			named[m_schema[at].m_name] = values[at];
+		return named;
+	}
 };
 
 } // namespace
@@ -1742,4 +1771,121 @@ TEST(QueryComposerBranches, AGroupOfFiguresStandsWhereItWasPutAmongTheFigures)
 	ASSERT_FALSE(kept.m_tree[0].IsGroup()) << "the figure chosen first stands first";
 	EXPECT_EQ(ibQueryLowering::ibColumnRole::Measure, kept.m_schema[kept.m_tree[0].m_column].m_role);
 	EXPECT_TRUE(kept.m_tree[1].IsGroup()) << "the group of figures after it, where it was put";
+}
+
+// THE K-TH FIGURE COLUMN IS THE K-TH RESOURCE FOLDED, not the k-th declared (#732). A resource nobody selected, declared
+// first, put every figure after it out of step: the stock left came out headed "Cost", and its path - which a drill-down
+// groups and filters by - was Cost's.
+TEST(QueryComposerBranches, AFigureIsTitledByTheResourceThatFoldsIt)
+{
+	RowsInMemory stock(ibT("Stock"),
+		{ { ibT("Warehouse"), ibValueTypes::TYPE_STRING }, { ibT("Remaining"), ibValueTypes::TYPE_NUMBER }, { ibT("Cost"), ibValueTypes::TYPE_NUMBER } },
+		{ { ibValue(ibString(ibT("Main"))), ibValue(5), ibValue(100) } });
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&stock);
+	const ibSourceMetaDataScope scope(&cfg);
+
+	ibDataDBComposer composer;
+	composer.SetMetaData(&cfg);
+	composer.FromText(ibT("SELECT Stock.Warehouse AS Warehouse, Stock.Remaining AS Remaining, Stock.Cost AS Cost FROM Document.Stock AS Stock"));
+	composer.Resource(ibT("SUM"), ibT("Cost"));        // declared first, and nobody selects it
+	composer.Resource(ibT("SUM"), ibT("Remaining"));
+	composer.TotalBy(ibT("Warehouse"));
+	composer.Select(ibT("Warehouse")).Select(ibT("Remaining"));
+
+	KeptOutput kept;
+	composer.Outputs().front().m_driver = &kept;
+	ASSERT_NO_THROW(EXPECT_TRUE(composer.Run())) << composer.RenderText();
+
+	const std::vector<std::pair<ibString, ibString>> figures = kept.Figures();
+	ASSERT_EQ(1u, figures.size());
+	EXPECT_EQ(ibString(ibT("Remaining")), figures.front().first) << "its title";
+	EXPECT_EQ(ibString(ibT("Remaining")), figures.front().second) << "its path";
+}
+
+// …AND A NAMED FIGURE IS HEADED BY THE TITLE A PERSON GAVE IT (#737): `MAX(Ms) AS Longest` beside `SUM(Ms)` came out
+// under its argument's heading - two figures under one word, the title set on Longest unused. Left untitled, a named
+// figure is headed by its argument still.
+TEST(QueryComposerBranches, ANamedFigureIsHeadedByTheTitleAPersonGaveIt)
+{
+	RowsInMemory runs(ibT("Run"),
+		{ { ibT("Step"), ibValueTypes::TYPE_STRING }, { ibT("Ms"), ibValueTypes::TYPE_NUMBER } },
+		{ { ibValue(ibString(ibT("Load"))), ibValue(40) }, { ibValue(ibString(ibT("Load"))), ibValue(60) } });
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&runs);
+	const ibSourceMetaDataScope scope(&cfg);
+
+	ibDataDBComposer composer;
+	composer.SetMetaData(&cfg);
+	composer.FromText(ibT("SELECT Run.Step AS Step, Run.Ms AS Ms FROM Document.Run AS Run"));
+	composer.Resource(ibT("SUM"), ibT("Ms"));
+	ibResourceDescription longest;
+	longest.m_func  = ibT("MAX");
+	longest.m_path  = ibT("Ms");
+	longest.m_alias = ibT("Longest");
+	composer.Resource(longest);
+	ibResourceDescription shortest = longest;
+	shortest.m_func  = ibT("MIN");
+	shortest.m_alias = ibT("Shortest");
+	composer.Resource(shortest);
+	composer.TotalBy(ibT("Step"));
+	composer.Select(ibT("Step")).Select(ibT("Ms")).Select(ibT("Longest")).Select(ibT("Shortest"));
+	ibFieldDescription* said = ibFieldEntryForPath(composer.Selects(), ibT("Longest"));   // report_field's door
+	ASSERT_NE(nullptr, said);
+	said->SayTitle(ibT("Longest run"));
+
+	KeptOutput kept;
+	composer.Outputs().front().m_driver = &kept;
+	ASSERT_NO_THROW(EXPECT_TRUE(composer.Run())) << composer.RenderText();
+
+	std::vector<ibString> titles;
+	for (const std::pair<ibString, ibString>& figure : kept.Figures())
+		titles.push_back(figure.first);
+	EXPECT_EQ((std::vector<ibString>{ ibT("Ms"), ibT("Longest run"), ibT("Ms") }), titles);
+}
+
+// A FIGURE NAMED LIKE A FIELD THE QUERY PUBLISHES IS ONE FIELD SHOWN TWO WAYS (#737): a heading carries the figure, worked
+// out over its rows, and a record keeps the query's own value. Read as the figure's columns alone, the field was gone from
+// the rows - "expected a column", or the field divided in place of the folds.
+TEST(QueryComposerBranches, AFigureNamedLikeAFieldHeadsWithTheFigureAndLeavesTheFieldToTheRecords)
+{
+	RowsInMemory runs(ibT("Run"),
+		{ { ibT("Step"), ibValueTypes::TYPE_STRING }, { ibT("Ms"), ibValueTypes::TYPE_NUMBER },
+		  { ibT("Lines"), ibValueTypes::TYPE_NUMBER }, { ibT("PerLine"), ibValueTypes::TYPE_NUMBER } },
+		{ { ibValue(ibString(ibT("Load"))), ibValue(100), ibValue(4), ibValue(25) },
+		  { ibValue(ibString(ibT("Load"))), ibValue(50), ibValue(1), ibValue(50) },
+		  { ibValue(ibString(ibT("Idle"))), ibValue(0), ibValue(0), ibValue(0) } });
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&runs);
+	const ibSourceMetaDataScope scope(&cfg);
+
+	ibDataDBComposer composer;
+	composer.SetMetaData(&cfg);
+	composer.FromText(ibT("SELECT Run.Step AS Step, Run.Ms AS Ms, Run.Lines AS Lines, Run.PerLine AS PerLine FROM Document.Run AS Run"));
+	ibResourceDescription perLine;
+	perLine.m_path  = ibT("CASE WHEN SUM(Lines) = 0 THEN 0 ELSE SUM(Ms) / SUM(Lines) END");   // no function: the expression
+	perLine.m_alias = ibT("PerLine");
+	composer.Resource(perLine);
+	composer.TotalBy(ibT("Step"));
+	composer.Select(ibT("Step")).Select(ibT("Ms")).Select(ibT("PerLine"));   // Ms: a field no figure folds, in the records alone
+	ibDataComposer::GroupNode details;
+	details.m_kind = ibCompositionLevelKind::Details;
+	composer.Root().m_rowGroups.push_back(details);
+
+	KeptOutput kept;
+	composer.Outputs().front().m_driver = &kept;
+	ASSERT_NO_THROW(EXPECT_TRUE(composer.Run())) << composer.RenderText();
+
+	std::map<ibString, int> headed;
+	for (const std::map<ibString, ibValue>& heading : kept.m_headings)
+		headed[heading.at(ibT("Step")).GetString()] = heading.at(ibT("PerLine")).GetInteger();
+	EXPECT_EQ(30, headed[ibT("Load")]) << "150 ms over 5 lines - not the records' 25 and 50 added";
+	EXPECT_EQ(0, headed[ibT("Idle")]) << "no lines: the guard";
+	std::multiset<int> recorded;
+	for (const std::map<ibString, ibValue>& record : kept.m_records)
+		recorded.insert(record.at(ibT("PerLine")).GetInteger());
+	EXPECT_EQ((std::multiset<int>{ 0, 25, 50 }), recorded);
 }

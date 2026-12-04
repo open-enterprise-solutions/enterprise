@@ -1131,6 +1131,10 @@ ibTypeDescription CastTargetType(const ibQueryAstExpr& cast)
 // that owns the first segment. (Used to expand a dot-walk over a multi-source builder.)
 std::shared_ptr<const ibBackendQueryable> RootForPath(const std::vector<ibSourceBinding>& sources, const ibQueryAstExpr& e)
 {
+	// A walk rooted on a CAST starts where the field it narrows does: its own path is the target type's, and asked of
+	// the sources it was "ambiguous" whenever a joined one had a field of that name (#734).
+	if (e.m_arg && e.m_arg->m_kind == ibQueryAstExprKind::Cast && e.m_arg->m_arg)
+		return RootForPath(sources, *e.m_arg->m_arg);
 	const std::vector<ibString>& path = e.m_path;
 	if (path.size() >= 2) {
 		std::shared_ptr<const ibBackendQueryable> aliased = SourceForAlias(sources, path[0]);
@@ -2032,7 +2036,11 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 
 		// COMPUTED lhs — `Qty * Price > value`, a CASE — or a field on the right: the leaf carries the
 		// lowered expression(s) (ComputedComparison). Gated single-source DB.
-		if (ComparesComputed(e))
+		// ⭐ …OR A FOLD on either side where a sink is armed: `CASE WHEN SUM(Rows) = 0 THEN 0 ELSE … END` in a figure
+		// compares what the fold publishes, read by its name, as IS NULL below reads one — and was taken for a column
+		// (#736: "expected a column", so a ratio could not guard its zero denominator).
+		if (ComparesComputed(e)
+		    || (t_aggregateSink != nullptr && (ibQueryMentionsAggregate(e.m_lhs) || ibQueryMentionsAggregate(e.m_rhs))))
 			return ibQueryPredicate::Leaf(ComputedComparison(sources, e, params));
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveWhereTarget(sources, *e.m_lhs, allowDotWalk);
 		const ibValue val = EvalValue(*e.m_rhs, params);
@@ -4065,11 +4073,15 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 				}
 				else if (pathCols.size() == 1)
 					ProjectPlainColumn(b, oc, pathCols[0], alias, multiSource);   // explicit: under its alias
-				else if (multiSource) {
+				else if (multiSource && OwnerOfPathLeaf(sources, e, pathCols) != nullptr) {
 					// MULTI-SOURCE dot-walk projection — `SelectPath` is the single-source door's join; a JOIN
 					// has none. Expand the path into explicit LEFT-join leaves (ExpandDotWalkJoins) and
 					// project the qualified leaf column, read back by alias (a scalar value or a whole reference
 					// cell). Paths sharing a prefix reuse one join via dwJoined.
+					// ⭐ …ONE KIND AT EVERY HOP (OwnerOfPathLeaf). A walk through a reference of SEVERAL kinds has no one
+					// table to join, and was refused here — "must be a single-target reference" (#733) — while over one
+					// source it is read from whichever kind the row holds. It takes that road below: the join is read as
+					// the composite it is, one source (OverComposite), and its statement walks every kind as one table's.
 					std::shared_ptr<const ibBackendQueryColumn> dwLeaf =
 						ExpandDotWalkHere(sources, pathCols, e);
 					b.Select(dwLeaf, alias);
@@ -4662,12 +4674,14 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 
 	// The union's output = the first branch's columns (read back by name); each is the output schema.
 	outSchema.clear();
+	std::vector<bool> untyped;   // …a column the first branch gives no type: `NULL AS X` — see below
 	for (const std::shared_ptr<const ibBackendQueryColumn>& c : b0->GetQueryColumns()) {
 		if (c == nullptr) continue;
 		b.Select(c, c->GetName());
 		ibQueryOutputColumn oc; oc.m_name = c->GetName(); oc.m_alias = c->GetName(); oc.m_byAlias = true;
 		oc.m_available = c->IsAvailable();   // the first branch's column carries its own answer
 		outSchema.push_back(oc);
+		untyped.push_back(c->GetTypeDesc().GetClsidCount() == 0);
 	}
 
 	// Each branch carries its UNION-vs-ALL flag: plain UNION dedupes the accumulated rows at its
@@ -4712,6 +4726,18 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 				  "union must select the same columns, in the same order"),
 				branchNumber, static_cast<unsigned int>(width), static_cast<unsigned int>(outSchema.size())));
 
+		// ⭐ A COLUMN THE FIRST BRANCH LEAVES UNTYPED IS TYPED BY THE FIRST BRANCH THAT FILLS IT (#738). `NULL AS
+		// CorrAccount` is how a branch says it has no such field, and the next one gives the accounts: read as the
+		// first branch's, a reader over the union — a report's nested source — met a column of no type, and grouped
+		// by it, put every row under one empty key while the values themselves came through.
+		size_t at = 0;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& c : bn->GetQueryColumns()) {
+			if (c == nullptr) continue;
+			if (at < outSchema.size() && untyped[at] && outSchema[at].m_type.GetClsidCount() == 0)
+				outSchema[at].m_type = c->GetTypeDesc();
+			++at;
+		}
+
 		b.Union(bn, ibEmptyString, /*keepDuplicates*/ u->m_unionAll);
 	}
 	return b0;
@@ -4719,9 +4745,11 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 
 // ⭐ …AND THE STACK READ AS ONE SOURCE — the other half of reading a union, for whoever reads it as a table: a nested
 // query over it (`FROM (… UNION ALL …) AS x`), and a union's own ORDER BY that has to walk (LowerUnion). The first
-// branch's columns are published by name, as the stack selects them; `top` limits the whole union.
+// branch's columns are published by name, as the stack selects them; `top` limits the whole union. A column the first
+// branch leaves untyped takes the type the stack's schema found for it in a later branch (BuildUnionStack).
 std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& stack, const ibSubqueryQueryable& first,
-                                                    long top, ibSubqueryOwner& owner)
+                                                    const std::vector<ibQueryOutputColumn>& schema, long top,
+                                                    ibSubqueryOwner& owner)
 {
 	std::vector<ibSubqueryOutput> published;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& c : first.GetQueryColumns()) {
@@ -4730,6 +4758,8 @@ std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& st
 		out.m_name  = c->GetName();
 		out.m_alias = c->GetName();   // the stack selects each column under its own name
 		out.m_type  = c->GetTypeDesc();
+		if (out.m_type.GetClsidCount() == 0 && published.size() < schema.size())
+			out.m_type = schema[published.size()].m_type;
 		out.m_available = c->IsAvailable();
 		out.m_balanceRole = c->GetBalanceRole();
 		out.m_periodRank  = c->GetPeriodRank();
@@ -4822,7 +4852,7 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 		ibDataQueryBuilder stack;
 		std::vector<ibQueryOutputColumn> stackSchema;
 		const std::shared_ptr<ibSubqueryQueryable> first = BuildUnionStack(sel, params, stack, stackSchema, owner);
-		return WrapUnionStack(stack, *first, sel.m_top, owner);   // TOP = the whole union's limit
+		return WrapUnionStack(stack, *first, stackSchema, sel.m_top, owner);   // TOP = the whole union's limit
 	}
 
 	ibDataQueryBuilder inner;
@@ -5405,8 +5435,21 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		//
 		// A repeated alias is still the column it came from and spreads exactly as the first
 		// projection does.
-		const bool computed = oc.m_col == nullptr
-			|| oc.m_col->GetColumnKind() == ibBackendQueryColumn::Kind::Computed;
+		//
+		// ⭐ …AND AN OUTPUT THE BODY SELECTS AS A COLUMN IS THAT COLUMN'S FIELDS. A walk over a JOIN is selected as its
+		// leaf under the output's name (the projection's multi-source walk) and given a synthetic identity besides
+		// (giveIdentity), which says Computed: published as one field, it was read as `q_sub0.out_<name>` while the body
+		// wrote the leaf's spread under that name — `-206 Column unknown Q_SUB0.OUT_822CA2C7`, a walk inside a CASE
+		// carried down over a LEFT JOIN (#742).
+		std::shared_ptr<const ibBackendQueryColumn> column = oc.m_col;
+		if (column != nullptr && column->GetColumnKind() == ibBackendQueryColumn::Kind::Computed)
+			for (const auto& selected : inner.GetSelectColumns())
+				if (selected.first != nullptr && selected.second.IsSameAs(oc.m_name, false)) {
+					column = selected.first;
+					break;
+				}
+		const bool computed = column == nullptr
+			|| column->GetColumnKind() == ibBackendQueryColumn::Kind::Computed;
 
 		// ⭐⭐ AN OUTPUT READ BY ALIAS IS SPELLED BY ITS ALIAS — physical name included.
 		//
@@ -5437,7 +5480,7 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 			spelledByAlias ? ibSqlAliasOf(oc.m_alias)   // …in the STATEMENT's spelling, which is what was written
 			: repeated     ? ibSqlAliasOf(oc.m_name)
 			: oc.m_col != nullptr ? oc.m_col->GetPhysicalName() : oc.m_name,
-			oc.m_col != nullptr ? oc.m_col->GetTypeValueDesc() : oc.m_type,
+			column != nullptr ? column->GetTypeValueDesc() : oc.m_type,
 			computed ? ibBackendQueryColumn::Kind::Computed
 			         : ibBackendQueryColumn::Kind::Composite };
 		// …and whether this output IS the row. A repeated projection of the key is the same column
@@ -5573,7 +5616,7 @@ ibDataQueryResult LowerUnion(const ibQuerySelect& ast, const std::map<ibString, 
 	// branches has no one table to walk from. So such an ORDER BY reads the union as ONE source — wrapped as a nested
 	// query over it is (WrapUnionStack) — and sorts there, TOP after the sort; the outputs keep their names.
 	if (walks) {
-		const std::shared_ptr<ibSubqueryQueryable> whole = WrapUnionStack(b, *b0, /*top*/ 0, owner);
+		const std::shared_ptr<ibSubqueryQueryable> whole = WrapUnionStack(b, *b0, outSchema, /*top*/ 0, owner);
 		ibDataQueryBuilder over;
 		over.From(whole);
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : whole->GetQueryColumns())

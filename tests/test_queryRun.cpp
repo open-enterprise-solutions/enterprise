@@ -7,7 +7,15 @@
 //   * DISTINCT over a grouped select keeps the values it groups and computes (#693);
 //   * a Boolean - a constant or a parameter - is a condition on its own (#691);
 //   * (a, b) IN (SELECT …) reads a temporary table (#692);
-//   * `T.*` is every field of one source, in its order, and `X.*` naming no source is refused (#707).
+//   * `T.*` is every field of one source, in its order, and `X.*` naming no source is refused (#707);
+//   * TOP n picks the rows a temporary table keeps by the order written with it (#739);
+//   * `T.Ref.Presentation` is PRESENTATION(T.Ref), in SELECT, WHERE and ORDER BY (#743);
+//   * a CASE branch may be a condition, and a CASE stands as a condition (#740);
+//   * a figure of TOTALS may be a CASE over folds (#736);
+//   * a field after CAST(… AS T) is T's, whatever the other sources hold (#734);
+//   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
+//   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
+//   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738).
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -181,14 +189,17 @@ struct QueryRunFix : ::testing::Test {
 		return table ? static_cast<long>(table->GetColumnCollection()->GetColumnCount()) : -1;
 	}
 
-	// A result walked as code walks it - Select(), Next() - each row its fields by the names asked for.
-	static std::vector<std::map<ibString, ibValue>> Walked(const ibValue& result, const std::vector<ibString>& names) {
+	// A result walked as code walks it - Select(), Next() - each row its fields by the names asked for. Given a traversal
+	// (QueryResultIteration), Select(by): the first level of that walk.
+	static std::vector<std::map<ibString, ibValue>> Walked(const ibValue& result, const std::vector<ibString>& names,
+	                                                       const ibValue& by = ibValue()) {
 		std::vector<std::map<ibString, ibValue>> rows;
 		ibValueQueryResult* read = nullptr;
-		ibValue selected;
+		ibValue selected, traversal(by);
+		ibValue* args[] = { &traversal };
 		ibValueQuerySelect* selection = nullptr;
 		if (!result.ConvertToValue(read) || read == nullptr
-		    || !read->CallAsFunc(read->FindMethod(wxT("Select")), selected, nullptr, 0)
+		    || !read->CallAsFunc(read->FindMethod(wxT("Select")), selected, by.IsEmpty() ? nullptr : args, by.IsEmpty() ? 0 : 1)
 		    || !selected.ConvertToValue(selection) || selection == nullptr)
 			return rows;
 		const long next = selection->FindMethod(wxT("Next"));
@@ -287,4 +298,165 @@ TEST_F(QueryRunFix, AStarOfOneSourceIsEveryFieldOfIt) {
 
 	const ibSourceMetaDataScope application(cfg.get());
 	EXPECT_THROW(Executed(wxT("SELECT X.* FROM Document.Sale AS S")), ibCoreException);
+}
+
+// TOP n written with INTO keeps the rows its ORDER BY picks: the order is not kept, it chooses. Without TOP it would sort
+// for nothing, and is refused (#739).
+TEST_F(QueryRunFix, TopWithAnOrderPicksTheRowsATemporaryTableKeeps) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> latest = Walked(Executed(wxT(
+		"SELECT TOP 1 Number INTO Latest FROM Document.Sale ORDER BY Number DESC; SELECT Number FROM Latest")), { wxT("Number") });
+	ASSERT_EQ(latest.size(), 1u);
+	EXPECT_EQ(latest.front().at(wxT("Number")).GetInteger(), 3);
+	EXPECT_THROW(Executed(wxT("SELECT Number INTO Kept FROM Document.Sale ORDER BY Number DESC; SELECT Number FROM Kept")),
+		ibCoreException);
+}
+
+// `T.Ref.Presentation` is the call PRESENTATION(T.Ref): selected, sorted by and filtered on (#743).
+TEST_F(QueryRunFix, APresentationAtTheEndOfAPathIsTheCall) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(wxT(
+		"SELECT S.Number AS N, S.Ref.Presentation AS P, PRESENTATION(S.Ref) AS F FROM Document.Sale AS S "
+		"ORDER BY S.Ref.Presentation")), { wxT("N"), wxT("P"), wxT("F") });
+	ASSERT_EQ(read.size(), 3u);
+	ibString second;
+	for (const std::map<ibString, ibValue>& row : read) {
+		EXPECT_FALSE(row.at(wxT("P")).GetString().IsEmpty());
+		EXPECT_EQ(row.at(wxT("P")).GetString(), row.at(wxT("F")).GetString());
+		if (row.at(wxT("N")).GetInteger() == 2)
+			second = row.at(wxT("P")).GetString();
+	}
+	for (size_t at = 1; at < read.size(); ++at)
+		EXPECT_FALSE(read[at].at(wxT("P")).GetString() < read[at - 1].at(wxT("P")).GetString()) << "sorted by it";
+	EXPECT_EQ(RowsOf(wxT("SELECT S.Number FROM Document.Sale AS S WHERE S.Ref.Presentation = &P"),
+		{ { wxT("P"), ibValue(second) } }), 1);
+}
+
+// A CASE branch may be a condition - `ELSE S.Number = &N` - and the CASE then stands as a condition itself: a report's
+// optional filter (#740). Several WHENs, a condition in a branch, in WHERE and in SELECT.
+TEST_F(QueryRunFix, ACaseBranchMayBeACondition) {
+	const ibString optional = wxT("SELECT Number FROM Document.Sale AS S WHERE CASE WHEN &N = 0 THEN TRUE ELSE S.Number = &N END");
+	EXPECT_EQ(RowsOf(optional, { { wxT("N"), ibValue(ibNumber(0)) } }), 3);
+	EXPECT_EQ(RowsOf(optional, { { wxT("N"), ibValue(ibNumber(2)) } }), 1);
+	EXPECT_EQ(RowsOf(wxT("SELECT Number FROM Document.Sale AS S "
+		"WHERE CASE WHEN S.Number = 1 THEN S.Number > 0 WHEN S.Number = 2 THEN FALSE ELSE S.Number > 2 END")), 2);
+
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> said = Walked(Executed(wxT(
+		"SELECT S.Number AS N, CASE WHEN TRUE THEN S.Number > 1 ELSE FALSE END AS B FROM Document.Sale AS S")),
+		{ wxT("N"), wxT("B") });
+	ASSERT_EQ(said.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : said)
+		EXPECT_EQ(row.at(wxT("B")).GetBoolean(), row.at(wxT("N")).GetInteger() > 1) << row.at(wxT("N")).GetInteger();
+}
+
+// A figure of TOTALS may be a CASE over folds - a ratio guards its zero denominator - and two of them stand side by side
+// (#736: "expected a column" at the CASE).
+TEST_F(QueryRunFix, AFigureMayBeACaseOverFolds) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> overall = Walked(Executed(wxT(
+		"SELECT S.Number AS A, S.Number * 0 AS Z FROM Document.Sale AS S "
+		"TOTALS CASE WHEN SUM(Z) = 0 THEN 0 ELSE SUM(A) / SUM(Z) END AS X, "
+		"CASE WHEN SUM(A) = 0 THEN 0 ELSE SUM(A) / SUM(A) END AS Y BY OVERALL")), { wxT("X"), wxT("Y") },
+		ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups));
+	ASSERT_FALSE(overall.empty()) << "the grand total heads the walk";
+	EXPECT_EQ(overall.front().at(wxT("X")).GetInteger(), 0) << "the zero denominator is guarded";
+	EXPECT_EQ(overall.front().at(wxT("Y")).GetInteger(), 1);
+}
+
+// A field after CAST(… AS Document.Sale) is the document's, though the other source of the join has a field of that
+// name; a bare name in the same query stays ambiguous (#734).
+TEST_F(QueryRunFix, AFieldAfterACastIsTheCastTypesOwn) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(wxT(
+		"SELECT A.Number AS N, CAST(B.Ref AS Document.Sale).Number AS M "
+		"FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref")), { wxT("N"), wxT("M") });
+	ASSERT_EQ(read.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : read)
+		EXPECT_EQ(row.at(wxT("M")).GetInteger(), row.at(wxT("N")).GetInteger());
+	EXPECT_THROW(Executed(wxT("SELECT Number FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref")),
+		ibCoreException);
+}
+
+// Over a LEFT JOIN, a CASE whose WHEN compares a scalar call - ISNULL(B.Number, 0) = 2 - is computed over the rows the
+// join makes, as one over a single source is; grouped by the same CASE too (#750: "name the fields", and they were).
+TEST_F(QueryRunFix, ACaseComparingAScalarCallOverAJoinIsAnswered) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(wxT(
+		"SELECT A.Number AS N, CASE WHEN ISNULL(B.Number, 0) = 2 THEN 0 ELSE B.Number END AS M "
+		"FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref")), { wxT("N"), wxT("M") });
+	ASSERT_EQ(read.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : read) {
+		const int number = row.at(wxT("N")).GetInteger();
+		EXPECT_EQ(row.at(wxT("M")).GetInteger(), number == 2 ? 0 : number) << number;
+	}
+
+	std::map<int, int> sums;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT(
+		"SELECT CASE WHEN ISNULL(B.Number, 0) = 2 THEN 0 ELSE B.Number END AS M, SUM(A.Number) AS Q "
+		"FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref "
+		"GROUP BY CASE WHEN ISNULL(B.Number, 0) = 2 THEN 0 ELSE B.Number END")), { wxT("M"), wxT("Q") }))
+		sums[row.at(wxT("M")).GetInteger()] = row.at(wxT("Q")).GetInteger();
+	EXPECT_EQ(sums, (std::map<int, int>{ { 0, 2 }, { 1, 1 }, { 3, 3 } }));
+}
+
+// A walk inside a CASE branch on the joined side of a LEFT JOIN is read through the rows one level down, and the select
+// that carries it publishes it under the name it is read by (#742: "Column unknown Q_SUB0.OUT_…"); a joined nested query
+// the same.
+TEST_F(QueryRunFix, AWalkInACaseOnTheJoinedSideIsRead) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibString& joined : { ibString(wxT("Document.Sale")), ibString(wxT("(SELECT S.Ref AS Ref FROM Document.Sale AS S)")) }) {
+		const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(
+			wxT("SELECT A.Number AS N, CASE WHEN TRUE THEN B.Ref.Number ELSE 0 END AS M FROM Document.Sale AS A LEFT JOIN ")
+			+ joined + wxT(" AS B ON A.Ref = B.Ref")), { wxT("N"), wxT("M") });
+		ASSERT_EQ(read.size(), 3u) << joined;
+		for (const std::map<ibString, ibValue>& row : read)
+			EXPECT_EQ(row.at(wxT("M")).GetInteger(), row.at(wxT("N")).GetInteger()) << joined;
+	}
+}
+
+// A grouped query keyed by an expression through a walk reads its rows one level down; a sort that walks on from another
+// key - `ORDER BY S.Ref.Number` from the key S.Ref - walks on from that key there too, with TOTALS as well (#741: "ORDER BY
+// 'q_rows.q_carried2' needs that path among the GROUP BY keys").
+TEST_F(QueryRunFix, ASortWalkingOnFromAKeyBesideAKeyComputedThroughAWalk) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString grouped = wxT(
+		"SELECT BEGINOFPERIOD(S.Ref.Date, Day) AS D, S.Ref AS R, SUM(S.Number) AS Q FROM Document.Sale AS S "
+		"GROUP BY BEGINOFPERIOD(S.Ref.Date, Day), S.Ref ORDER BY S.Ref.Number DESC");
+	std::vector<int> order;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(grouped), { wxT("Q") }))
+		order.push_back(row.at(wxT("Q")).GetInteger());
+	EXPECT_EQ(order, (std::vector<int>{ 3, 2, 1 }));
+
+	std::set<int> headed;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(grouped + wxT(" TOTALS SUM(Q) BY R")), { wxT("Q") },
+	         ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups)))
+		headed.insert(row.at(wxT("Q")).GetInteger());
+	EXPECT_EQ(headed, (std::set<int>{ 1, 2, 3 }));
+}
+
+// A union whose first branch leaves a column NULL - `NULL AS R`, "this branch has none" - is typed by the branch that
+// fills it: grouped by that column, each reference is a group of its own beside the empty one, as a report's grouping
+// over the same union is (#738: one empty group summing every row).
+TEST_F(QueryRunFix, AUnionColumnTheFirstBranchLeavesNullIsTypedByTheOneThatFillsIt) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString unioned = wxT(
+		"(SELECT S.Number AS N, NULL AS R FROM Document.Sale AS S WHERE S.Number = 1 "
+		"UNION ALL SELECT S.Number, S.Ref FROM Document.Sale AS S WHERE S.Number > 1) AS U");
+	std::set<int> sums;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(
+	         wxT("SELECT U.R AS R, SUM(U.N) AS N FROM ") + unioned + wxT(" GROUP BY U.R")), { wxT("R"), wxT("N") })) {
+		const int sum = row.at(wxT("N")).GetInteger();
+		sums.insert(sum);
+		if (sum > 1)
+			EXPECT_FALSE(row.at(wxT("R")).IsEmpty()) << "the reference of the sale numbered " << sum;
+	}
+	EXPECT_EQ(sums, (std::set<int>{ 1, 2, 3 })) << "one group per reference, and the empty one";
+
+	std::set<int> headed;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(
+	         wxT("SELECT U.R AS R, U.N AS N FROM ") + unioned + wxT(" TOTALS SUM(N) BY R")), { wxT("N") },
+	         ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups)))
+		headed.insert(row.at(wxT("N")).GetInteger());
+	EXPECT_EQ(headed, (std::set<int>{ 1, 2, 3 }));
 }

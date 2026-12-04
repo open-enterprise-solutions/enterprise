@@ -467,6 +467,20 @@ TEST_F(QueryCompositeWalk, SelectTheDateOfACompositeReference)
 		Keys(wxT("SELECT T.Key, T.Doc.Date AS D FROM InformationRegister.Payments AS T ORDER BY D")));
 }
 
+// …AND OVER A JOIN THE SAME (#733). A walk through a reference of several types was refused as soon as the query joined
+// anything - "must be a single-target reference" - though the other table has nothing to do with it. The join is read
+// as the composite it is, and the walk answers what it answers over the one table.
+TEST_F(QueryCompositeWalk, SelectTheDateOfACompositeReferenceOverAJoin)
+{
+	Fill();
+	const std::vector<ibString> alone =
+		Column(wxT("SELECT T.Key AS Key, T.Doc.Date AS D FROM InformationRegister.Payments AS T ORDER BY T.Key"), wxT("D"));
+	ASSERT_EQ(2u, alone.size());
+	EXPECT_NE(alone[0], alone[1]) << "the two documents' dates differ";
+	EXPECT_EQ(alone, Column(wxT("SELECT T.Key AS Key, T.Doc.Date AS D FROM InformationRegister.Payments AS T ")
+		wxT("LEFT JOIN InformationRegister.Payments AS U ON T.Key = U.Key ORDER BY T.Key"), wxT("D")));
+}
+
 // ⭐ A NESTED SOURCE IS THE SERVER'S, on one of two roads — never read into memory and handed over. Every composition
 // reads its source as a nested query (dataComposer.cpp), so these are the roads every report starts on. The rows are
 // the same on every road; the statements are what tell them apart.

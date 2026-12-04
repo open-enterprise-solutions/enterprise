@@ -4591,7 +4591,7 @@ void ibDataViewCtrl::Init()
 	m_currentColSetByKeyboard = false;
 	m_useCellFocus = false;
 	m_currentRow = (unsigned)-1;
-	m_lineHeight = GetDefaultRowHeight();
+	m_lineHeight = 0;   // the window's own font's, once it is one (Create)
 
 #if wxUSE_DRAG_AND_DROP
 	m_dragCount = 0;
@@ -4632,6 +4632,12 @@ bool ibDataViewCtrl::Create(wxWindow* parent,
 	if (!ibControl::Create(parent, id, pos, size,
 		style | wxWANTS_CHARS, validator, name))
 		return false;
+
+	// THE ROW'S HEIGHT IS ASKED OF THE WINDOW MADE — its font and its DPI (GetDefaultRowHeight). Asked in Init, before
+	// the window was, it was the height of no window's font: wx's MSW said "possibly wrong DPI" for every table, and on
+	// GTK GetCharHeight asserted an invalid window, a modal the desktop's tests stood under until their time ran out
+	// (2026-12-04).
+	m_lineHeight = GetDefaultRowHeight();
 
 	SetInitialSize(size);
 
@@ -5156,9 +5162,11 @@ wxSize ibDataViewCtrl::DoGetBestSize() const
 	if (m_footerAreaWin != nullptr && m_footerAreaWin->IsShown())
 		best.y += m_footerAreaWin->GetBestSize().y;
 
-	// …and what stands round its client area, as wx's window adds (wxWindowBase::DoGetBestSize)
-	const wxSize round = GetSize() - GetClientSize();
-	return best + wxSize(wxMax(0, round.x), wxMax(0, round.y));
+	// …and its frame, as the grid's best has it (ibWindow::GetWindowBorderSize: the border and a title beside it). Not
+	// the size round its client area, as wx's window adds (wxWindowBase::DoGetBestSize): that is the scrollbars too once
+	// they show, which the best above holds already — a table given a size its columns did not fit asked a scrollbar's
+	// height more (2026-12-04, the desktop's tests).
+	return best + GetWindowBorderSize();
 }
 
 // SEAM vs wx: ITS LEAST IS ITS FRAME, ITS BEST THE FRAME AND THE ROWS — two sizes where wx's window has one: a side its

@@ -39,6 +39,21 @@ struct ibValueModelCursor::FoldedLevel {
 	}
 };
 
+namespace {
+// ⭐ A HEADING OF THE FOLD, PLACED AS THE LIST HOLDS IT — one rule for a page's headings (RunComposerPage) and a row's
+// crumbs (BuildAncestorBreadcrumb), for a crumb is found among the rows read by it (ibComposerNode::IsEqualTo). A
+// FOLDER of a tree rung — `chain` its folders down to it, itself last — stays on its rung's `path` and steps one further
+// in; any other heading (a leaf of a tree rung, a grouping's value) ends the path with its key.
+ibComposerNode* ibHeadingOf(ibListFetchDriver::Row& row, std::vector<ibValue> path, std::vector<ibValue> chain)
+{
+	if (chain.empty() && row.m_keyed)
+		path.push_back(row.m_key);
+	ibComposerNode* const heading = new ibComposerNode(std::move(row.m_values), path, /*container*/ row.m_keyed, std::move(chain));
+	heading->TakeCompositionAttr(std::move(row.m_attr));      // …and what its conditional appearance draws it with, as it is
+	return heading;
+}
+} // namespace
+
 // ibValueModelCursor::EnsureSnapshot — DynamicRead OFF: materialise the WHOLE result set into m_snapshot ONCE, then
 // every fetch / scroll / group serves from RAM (RunStoragePage). Re-materialises only when the view generation moved
 // (a refresh / filter / sort change bumps it; a scroll does not). The SQL read applies the persistent FILTER + SORT
@@ -628,7 +643,6 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			// drills one dimension deeper (or into the detail rows). DRILLABLE container only when the dimension
 			// value was stamped into the path (else a drill re-enters at depth 0 → groupLevel fires again →
 			// infinite re-grouping).
-			ibRowMetaValues values = r.m_values;
 			const ibValue& dimValue = r.m_key;
 			// WHAT A HEADING ARRIVED WITH — once a fetch: the field it groups by, whether the output gave it a key,
 			// the column the list draws that key under, and which columns the heading carries.
@@ -643,7 +657,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			// …and the key stands under the column that draws it, so a cell showing that field on the heading
 			// reads it (a dot-walk dimension arrives under an output column of its own, not the leaf's).
 			if (groupDimCol != ibNOT_FOUND)
-				values[groupDimCol] = dimValue;
+				r.m_values[groupDimCol] = dimValue;
 			// ANCESTOR-dimension SCOPE on the group header (nested grouping). The per-level drill FILTERS each
 			// already-drilled ancestor dimension to its browsed value (parentPath[k]) but does NOT project it, so
 			// ONLY this level's dimension rides in r.m_values. A display column that dot-walks an ANCESTOR
@@ -659,23 +673,13 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 				if (ancId == ibMetaID(ibNOT_FOUND))
 					ancId = resolveDotWalkLeaf(dims[k]);
 				if (ancId != ibMetaID(ibNOT_FOUND))
-					values.insert({ ancId, parentPath[k] });
+					r.m_values.insert({ ancId, parentPath[k] });
 			}
-			std::vector<ibValue> groupPath = parentPath;
-			std::vector<ibValue> subPath;
-			if (nestedRung && ownKids) {
-				// ⭐ A FOLDER OF THIS RUNG — opening it stays on the rung and steps one further in, so the
-				// rung's scope does NOT grow and the step does. Grown instead, the drill would have asked
-				// for the NEXT grouping and the folder's contents would never be reached.
-				subPath = subChain;
-			}
-			else if (r.m_keyed) {
-				// A LEAF of this rung (or an ordinary grouping value) — opening it moves to what stands
-				// under this rung: the next grouping, or the records.
-				groupPath.push_back(dimValue);
-			}
-			ibComposerNode* heading = new ibComposerNode(std::move(values), groupPath, /*container*/ r.m_keyed, subPath);
-			heading->TakeCompositionAttr(std::move(r.m_attr));      // …and what its conditional appearance draws it with, as it is
+			// ⭐ A FOLDER OF THIS RUNG — opening it stays on the rung and steps one further in, so the rung's scope
+			// does NOT grow and the step does. Grown instead, the drill would have asked for the NEXT grouping and the
+			// folder's contents would never be reached. A LEAF of it (or an ordinary grouping value) — opening it
+			// moves to what stands under this rung: the next grouping, or the records.
+			ibComposerNode* heading = ibHeadingOf(r, parentPath, nestedRung && ownKids ? subChain : std::vector<ibValue>());
 			groupNodes.push_back(heading);
 			continue;   // collected — the client window (below) transfers the on-page groups into `out`
 		}
@@ -843,8 +847,8 @@ ibUniqueKey ibValueModelCursor::GetItemKey(const ibDataViewItem& item) const
 // lives in). out[0] = the immediate parent (= GetEffectiveFetchParent's fetch scope); out.back() = the root.
 //
 // Two shapes, matching the two list layouts (a user grouping REPLACES the folder tree):
-//   • GROUPED: the row's ancestors are its GROUP nodes — one per grouping dimension, keyed by the row's own value
-//     for that dim. A crumb's group PATH matches the fetched group node's, so the drill scopes into the group.
+//   • GROUPED: the row's ancestors are the HEADINGS of its branch — the grouping folded over the row alone, each heading
+//     placed by the page's rule (ibHeadingOf), so a crumb matches the node the drill fetches.
 //   • FOLDER hierarchy (no grouping): walk the queryable's parent-ref column UP, one point lookup per level.
 void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, ibDataViewItemArray& out) const
 {
@@ -861,44 +865,16 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 	const ibMetaID rowKeyCol = (!keyCols.empty() && keyCols.front() != nullptr)
 		? keyCols.front()->GetColumnId() : ibNOT_FOUND;
 
-	// GROUPED (grouping is on): the ancestors are the GROUP levels, NOT folders — the folder tree is replaced. Build
-	// one group crumb per dimension, each carrying the group PATH root→this (the row's value for dims[0..i]); deepest
-	// last built, emitted FIRST so out[0] is the immediate (innermost) group the row sits directly in.
+	// GROUPED (grouping is on): the ancestors are the HEADINGS the row stands under — its grouping values and, on a rung
+	// that unfolds a tree, that tree's folders down to its value. Deepest last built, emitted FIRST so out[0] is the
+	// immediate (innermost) heading the row sits directly in.
 	if (m_composer.GroupCount() > 0) {
-
-		// ⭐ A RESTORE STUB HAS NO CELLS, so asking it for a dimension answers TYPE_EMPTY every time —
-		// and an empty crumb is not merely blank, it MOVES THE READ: the page is fetched under it, the
-		// scope comes back `<dim> = <nothing>`, and the list shows one empty folder row and no data.
-		// The folder walk below has always resolved a stub by its key; this shape never learned to,
-		// which is the same state reached by two roads with only one of them taught. Resolve ONCE,
-		// here, and every dimension below reads from a row that can answer. (2026-09-01: adding an
-		// element at the root of a hierarchical catalog — the one moment a list positions on a
-		// key-only node.)
-		//
-		// ⚠ …AND A STUB THE READ DOES NOT FIND LIES IN NO GROUP — not in the empty one. It is read under the list's
-		// filter, so finding nothing says the filter took the row out of the list (the table stood on it before the
-		// filter came), and the same empty crumb was made of it: a grouping added after that opened a folder the list
-		// has not, `<dim> = <nothing>`, and showed it empty (Max, 2026-12-01: "look in the logs why it glitched").
-		ibRowMetaValues resolved;
-		if (node->IsKeyOnlyAnchor() && !node->GetRowKey().empty()) {
-			resolved = ResolveAnchorByKey(fromRow);
-			if (resolved.empty())
-				return;
-		}
-
-		std::vector<ibValue> groupPath;
-		std::vector<ibComposerNode*> crumbs;
+		std::vector<ibString>         dims;
+		std::vector<ibQueryDimUnfold> kinds;
 		for (size_t i = 0; i < m_composer.GroupCount(); ++i) {
-			// ⚠ A HEADING LIES IN THE HEADINGS ABOVE IT — its own level is itself, the ones below it are none of its. Read
-			// as a row, it was its own folder: a heading the table came to stand on with a new set (the first row read, its
-			// row taken out by a filter) was entered, not stood on.
-			if (node->IsGroup() && groupPath.size() + 1 >= node->GetGroupPath().size())
-				break;
 			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
-			if (!m_composer.GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
-			const ibMetaID dimCol = GetColumnIDByName(field);
-			if (dimCol == ibNOT_FOUND) continue;
-
+			if (!m_composer.GetGroupAt(i, field, kind) || field.IsEmpty())
+				continue;
 			// ⭐⭐ A FOLD ON THE ROW'S OWN KEY IS THE HIERARCHY, NOT A GROUPING. `GroupCount()` answers
 			// from the composition's LEVEL CHAIN when no user grouping is set, and a hierarchical list's
 			// level is the self-hierarchy fold — its field is `Ref`, the row's own identity. Read as an
@@ -907,28 +883,124 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 			// are its FOLDERS, and the walk below is what answers that — so this contributes nothing and
 			// lets it. (Skipped rather than refused: a list may genuinely group by other dimensions too,
 			// and those crumbs stay valid.)
-			if (rowKeyCol != ibNOT_FOUND && dimCol == rowKeyCol) continue;
-
-			ibValue dimVal;
-			node->GetValue(dimCol, dimVal);
-			if (dimVal.IsEmpty()) {
-				const auto it = resolved.find(dimCol);
-				if (it != resolved.end()) dimVal = it->second;
-			}
-
-			groupPath.push_back(dimVal);
-			ibRowMetaValues vals;
-			vals[dimCol] = dimVal;                                       // the group's own label cell
-			crumbs.push_back(new ibComposerNode(std::move(vals), groupPath, /*container*/true));   // groupPath copied
+			if (rowKeyCol != ibNOT_FOUND && GetColumnIDByName(field) == rowKeyCol)
+				continue;
+			dims.push_back(field);
+			kinds.push_back(kind);
 		}
-		if (!crumbs.empty()) {
-			for (size_t i = crumbs.size(); i > 0; --i) {                // deepest → shallowest into out
+		// Nothing here was a grouping after all — answer as a folder hierarchy (below).
+		if (!dims.empty()) {
+			// ⭐⭐ THE CRUMBS ARE THE COMPOSER'S ANSWER — the grouping folded over the row alone, one read for them all.
+			// Made by hand, one per rung out of the row's cells, a crumb knew no folder: a row standing in the folders of
+			// a rung that unfolds another catalog's tree (an item under a warehouse) was given its warehouse and its item,
+			// the tree re-read the warehouse's level, met no item there — it lies in a folder — and forgot the row (Max,
+			// 2026-12-04: "when I switch the modes the current row is lost again"). Which folders a value stands in is
+			// the fold's to say, not the list's.
+			//
+			// A ROW is narrowed by its key — a restore stub has nothing else (a row with no key, by its cells under the
+			// rungs); a HEADING by the values of its rungs, and only the rungs down to its own are folded.
+			// ⚠ …AND A STUB THE READ DOES NOT FIND LIES IN NO GROUP — not in the empty one. It is read under the list's
+			// filter, so finding nothing says the filter took the row out of the list (the table stood on it before the
+			// filter came): an empty crumb made of it opened a folder the list has not, `<dim> = <nothing>`, and showed it
+			// empty (Max, 2026-12-01: "look in the logs why it glitched"). No branch read, no crumb.
+			const std::vector<ibValue>& at  = node->GetGroupPath();
+			const std::vector<ibValue>& key = node->GetRowKey();
+			const size_t rungs = node->IsGroup() && at.size() < dims.size() ? at.size() : dims.size();
+			std::vector<ibComposerNode*> crumbs;
+			if (rungs > 0) {
+				ibDataDBComposer& composer = m_composer;
+				const ibDataComposer::SettingsScope scope = composer.MarkScope();
+				const ibDataComposer::TakenGroups savedGroups = composer.TakeGroups();
+				if (node->IsGroup()) {
+					for (size_t k = 0; k < rungs; ++k)
+						composer.ScopeTo(dims[k], ibT("="), at[k]);
+				}
+				else if (!key.empty() && key.size() == keyCols.size()) {
+					for (size_t i = 0; i < keyCols.size(); ++i)
+						if (keyCols[i] != nullptr)
+							composer.ScopeTo(keyCols[i]->GetName(), ibT("="), key[i]);
+				}
+				else {
+					for (size_t k = 0; k < rungs; ++k) {
+						ibValue cell;
+						node->GetValue(GetColumnIDByName(dims[k]), cell);
+						composer.ScopeTo(dims[k], ibT("="), cell);
+					}
+				}
+				for (size_t k = 0; k < rungs; ++k)
+					composer.TotalBy(dims[k], kinds[k]);
+
+				ibReadPageRequest page;
+				page.m_count      = 0;               // the whole fold — the row's branch alone
+				page.m_flatScan   = true;
+				page.m_isTopLevel = true;
+				ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIDByName(name); });
+				try {
+					composer.Run(driver);
+				}
+				catch (const ibCoreException&) {
+					composer.PutGroups(savedGroups);
+					composer.RestoreScope(scope);
+					throw;
+				}
+				composer.PutGroups(savedGroups);
+				composer.RestoreScope(scope);
+
+				// The branch in pre-order: rung after rung, a tree rung's folders down to its value, each heading placed
+				// by the page's rule and the path it ends taken on to the next. A rung's steps count from the indent it
+				// began at: the fold stands a rung where the value above it stands in its tree.
+				std::vector<ibListFetchDriver::Row>& rows = driver.Rows();
+				std::vector<ibValue> path, chain;
+				int rung = 0, base = 0;
+				for (size_t i = 0; i < rows.size(); ++i) {
+					ibListFetchDriver::Row& r = rows[i];
+					if (r.m_level < 1 || static_cast<size_t>(r.m_level) > rungs)
+						continue;                        // the records under the branch
+					if (r.m_level != rung) {
+						rung = r.m_level;
+						base = r.m_indent;
+						chain.clear();
+					}
+					bool folder = false;
+					if (kinds[rung - 1] == ibQueryDimUnfold::Hierarchy || kinds[rung - 1] == ibQueryDimUnfold::HierarchyOnly) {
+						const size_t step = r.m_indent > base ? static_cast<size_t>(r.m_indent - base) : 0;
+						if (chain.size() > step)
+							chain.resize(step);
+						chain.push_back(r.m_key);
+						folder = i + 1 < rows.size() && rows[i + 1].m_indent > r.m_indent;   // the page's look-ahead
+					}
+					ibComposerNode* const crumb = ibHeadingOf(r, path, folder ? chain : std::vector<ibValue>());
+					path = crumb->GetGroupPath();
+					// ⚠ A HEADING LIES IN THE HEADINGS ABOVE IT — its own place is itself, not its ancestor. Read as a row,
+					// it was its own folder: a heading the table came to stand on with a new set (the first row read, its
+					// row taken out by a filter) was entered, not stood on.
+					if (crumb->IsEqualTo(*node)) {
+						crumb->DecRef();
+						break;
+					}
+					crumbs.push_back(crumb);
+				}
+			}
+			// …and A FOLDER OF A TREE RUNG lies in the whole path its rung stands under and in the folders its chain names
+			// before itself: counted by its path alone, it lost the crumb of the rung above (Max, 2026-12-04).
+			if (node->IsGroup() && !node->GetSubPath().empty() && at.size() < dims.size()) {
+				const ibMetaID dimCol = GetColumnIDByName(dims[at.size()]);
+				const std::vector<ibValue>& own = node->GetSubPath();
+				std::vector<ibValue> subPath;
+				for (size_t f = 0; f + 1 < own.size(); ++f) {
+					subPath.push_back(own[f]);
+					ibRowMetaValues vals;
+					if (dimCol != ibNOT_FOUND)
+						vals[dimCol] = own[f];                                // the folder's own label cell
+					crumbs.push_back(new ibComposerNode(std::move(vals), at, /*container*/true, subPath));
+				}
+			}
+			for (size_t i = crumbs.size(); i > 0; --i) {                    // deepest → shallowest into out
 				out.Add(ibDataViewItem(crumbs[i - 1]));
 				crumbs[i - 1]->DecRef();
 			}
 			return;
 		}
-		// Nothing here was a grouping after all — fall through and answer as a folder hierarchy.
 	}
 
 	if (q == nullptr)

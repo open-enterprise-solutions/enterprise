@@ -531,7 +531,9 @@ ibQuerySelectPtr ibQueryParser::ParseSelectStatement()
 		// statements that read it afterwards select from a table. A table has no order to remember, so
 		// an ORDER BY written here sorts something on its way into storage and is forgotten in the
 		// same breath. Refusing beats sorting for nothing and letting the author believe otherwise.
-		if (!sel->m_intoTemp.IsEmpty())
+		// Under TOP n the order is not kept either, but it picks WHICH rows go in — the latest run, the
+		// last price — so it is no longer for nothing.
+		if (!sel->m_intoTemp.IsEmpty() && sel->m_top == 0)
 			ThrowQueryException(at, _("ORDER BY cannot be written with INTO: a temporary table keeps rows, not an order"));
 	}
 
@@ -1364,6 +1366,11 @@ ibQueryAstExprPtr ibQueryParser::ParseMulDivFrom(ibQueryAstExprPtr lhs)
 }
 
 // CASE WHEN <predicate> THEN <expr> [WHEN … THEN …] [ELSE <expr>] END (searched form).
+//
+// ⭐ A BRANCH'S VALUE MAY BE A CONDITION — `ELSE T.Company = &Company`, its value a Boolean, as a condition standing where
+// a value is asked always is (IsConditionAst). Read as one operand, the comparison stopped at its `=` with "expected
+// END", and `CASE WHEN &C = value(…EmptyRef) THEN TRUE ELSE T.Company = &Company END` is how an optional filter is
+// written (#740).
 ibQueryAstExprPtr ibQueryParser::ParseCase()
 {
 	const ibQueryToken kw = Cur();
@@ -1375,12 +1382,12 @@ ibQueryAstExprPtr ibQueryParser::ParseCase()
 		ExpectKw(ibQueryKeyword::When, ibT("WHEN"));
 		ibQueryAstExprPtr cond = ParsePredicate();
 		ExpectKw(ibQueryKeyword::Then, ibT("THEN"));
-		ibQueryAstExprPtr val = ParseAddSub();
+		ibQueryAstExprPtr val = ParsePredicate();
 		n->m_cases.emplace_back(cond, val);
 	} while (Cur().IsKeyword(ibQueryKeyword::When));
 
 	if (AcceptKw(ibQueryKeyword::Else))
-		n->m_else = ParseAddSub();
+		n->m_else = ParsePredicate();
 	ExpectKw(ibQueryKeyword::End, ibT("END"));
 	return n;
 }

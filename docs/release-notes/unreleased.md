@@ -865,6 +865,34 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A nested selection of a tabular section is refused in words.** `SELECT T.Section.(LineNumber, Item) FROM …` said
   "expected a name after '.'"; it now says the construct is not supported and that the section is read as a source of
   its own, joined by `Ref` (#292).
+- **`TOP n … INTO T … ORDER BY` is accepted.** The order picks the rows that go into the table. Without `TOP` it is
+  still refused (#739).
+- **`T.Item.Presentation` in a query is `PRESENTATION(T.Item)`**, in the selection, a condition and a sort. It said
+  "unknown attribute 'Presentation'" (#743).
+- **A `CASE` branch may be a condition**, and a `CASE` may stand as one: `WHERE CASE WHEN &C = … THEN TRUE ELSE
+  T.Company = &C END` said "expected END" (#740).
+- **A `TOTALS` figure may be a `CASE` over aggregates**, so a ratio can guard a zero denominator:
+  `TOTALS CASE WHEN SUM(a) = 0 THEN 0 ELSE SUM(b) / SUM(a) END AS X` said "expected a column" (#736).
+- **`CAST(x AS Document.Y).Field` reads the document's field** when another source of the query has a field of that
+  name. It was "ambiguous" (#734).
+- **Over a `JOIN`**, a `CASE` comparing `ISNULL(…)` is no longer refused (#750), a reference walk inside a `CASE` on
+  the joined side no longer fails with "Column unknown" (#742), and a walk through a reference of several types reads
+  what it reads without the join (#733).
+- **A grouped query sorted by a walk from a grouped key** runs beside a key computed through a walk. It was refused
+  with a name the author never wrote, `q_carried2` (#741).
+- **`TOTALS BY <a catalog's reference> HIERARCHY` runs**, `HIERARCHYONLY` too. It failed with "Column unknown" (#744).
+- **A union's column that the first branch leaves `NULL` takes the type of the branch that fills it.** A report
+  grouped by it put every row into one empty group (#738).
+- **A report's figures are headed by their own fields.** A figure column took the title and the drill-down path of
+  another resource when a resource declared before it was not selected (#732). A named figure takes the title set on
+  it, and a figure named like a field of the query shows the figure on headings and the field on detail rows (#737).
+- **A list grouped by a field with its hierarchy, read anew on one of the value's folders, shows the folder under the
+  heading above it.** The folder came back at the top, its heading gone.
+- **A sort or a filter keeps the folder a list is in and its current row.** The list went back to the top, and its row
+  came back without the folders it lies in. Only another grouping, a flat list or a search leaves the folder.
+- **A list switched between a tree, a hierarchical view and a flat list keeps its current row.** The row lost its place,
+  and the next command put the cursor on a copy of it; a row inside the folders of a grouping by hierarchy was not found
+  at all.
 - **Output list names a column by its header**, the field's synonym, not by the field's name.
 - **A document list grouped by *Point in time* shows its rows.** It showed nothing, and the server said
   "Invalid field type".

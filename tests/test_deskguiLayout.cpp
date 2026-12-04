@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include <wx/app.h>
+#include <wx/debug.h>   // wxSetAssertHandler — an assert fails the test, no modal
 #include <wx/frame.h>
 #include <wx/vector.h>
 
@@ -186,7 +187,15 @@ TEST_F(DeskguiLayout, AGridsBestWidthIsItsColumnsNotItsRows)
 
 class DeskguiTestApp : public wxApp {
 public:
-	bool OnInit() override { return true; }   // no command line of wx's: gtest took its own
+	bool OnInit() override {
+		// A WX ASSERT IS THE TEST'S FAILURE, said where it is: wx's own handler shows a modal, and on GTK the run stood
+		// under it until its time ran out — a table asking its font's height before it was a window (2026-12-04).
+		wxSetAssertHandler([](const wxString& file, int line, const wxString& func, const wxString& cond, const wxString& msg) {
+			ADD_FAILURE_AT(file.utf8_str().data(), line) << func.utf8_str().data() << ": " << cond.utf8_str().data()
+				<< " " << msg.utf8_str().data();
+		});
+		return true;   // no command line of wx's: gtest took its own
+	}
 	int OnRun() override { return RUN_ALL_TESTS(); }
 };
 

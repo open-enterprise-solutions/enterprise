@@ -52,6 +52,11 @@ public:
 	// typed. Without it the constructor reports a forward reference the execution never sees.
 	// An OUTER join never moves and a cycle is left as written — see the pass for why.
 	static ibQuerySelectPtr ReorderJoins(const ibQuerySelect& ast);
+
+	// THE PRESENTATION FIELD SPELLED AS THE CALL ALONE — `T.Employee.Presentation` as `PRESENTATION(T.Employee)`, in a
+	// clone and in its nested selects, nothing else touched. For the CHECK, as the reorder above: no table holds the
+	// field, and judged as typed it is "unknown" to a query the execution runs.
+	static ibQuerySelectPtr SpellPresentations(const ibQuerySelect& ast);
 };
 
 // A PREDICATE'S TOP-LEVEL `AND` CHAIN, AND ITS INVERSE. A WHERE is a LIST of conditions to whoever

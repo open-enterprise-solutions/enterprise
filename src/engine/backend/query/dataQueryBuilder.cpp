@@ -386,9 +386,12 @@ ibDataQueryBuilder& ibDataQueryBuilder::OrderBy(const std::shared_ptr<const ibBa
 			// ⚠ BY THE SOURCE'S OWN ORDER, not its kind's: a journal's reference is of the documents it lists, and
 			// their order lies in their tables — `fld1202_D` asked of the journal's row (2026-11-24). Of a document
 			// the two are the same column's; a source with no order of its own keeps its kind's.
+			// ⚠ …AND ONLY WHERE THAT ORDER LIES IN THE ROW. A declaration that does not publish its inner order — a
+			// catalog read one level down for its totals, `q_sub0` of its reference alone — was sorted by the catalog's
+			// column it never wrote (`-206 Column unknown FLD2588_S`, #744): it walks to it, as a foreign reference does.
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = m_spec.m_queryable->GetPrimaryKeyColumns();
-			if (keys.size() == 1 && keys.front() == col) {
-				const std::shared_ptr<const ibBackendQueryColumn> own = m_spec.m_queryable->GetSortColumn();
+			const std::shared_ptr<const ibBackendQueryColumn> own = m_spec.m_queryable->GetSortColumn();
+			if (keys.size() == 1 && keys.front() == col && (own != nullptr || m_spec.m_queryable->ContainColumn(by))) {
 				const std::shared_ptr<const ibBackendQueryColumn>& order = own != nullptr ? own : by;
 				if (grouped)
 					GroupBy(order);

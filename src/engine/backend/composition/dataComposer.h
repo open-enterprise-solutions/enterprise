@@ -1489,6 +1489,11 @@ private:
 	// only when they agree about them.
 	void AppendSettingsClauses(ibString& text, const std::vector<const Output*>& outputs) const;
 
+	// THE RESOURCES A READ OF THESE OUTPUTS FOLDS, in the order its TOTALS writes them: the selected ones (a list's, all).
+	// Asked by the clause writer and by the titles of the run, whose k-th figure column is the k-th of these — not of
+	// the declared ones, which a resource nobody selected put out of step (#732).
+	std::vector<const ibResourceDescription*> ResourcesFor(const std::vector<const Output*>& outputs) const;
+
 	// DOES THE LEVEL AT `depth` SHOW THIS HEADING? `depth` is the walk's own (1 = the first
 	// grouping), and only THAT level's filter is asked — the ones above have already had their say.
 	//

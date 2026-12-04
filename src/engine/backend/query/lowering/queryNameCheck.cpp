@@ -619,11 +619,12 @@ void CheckSelectNames(const ibQuerySelect& astAsWritten, const std::map<ibString
 	// the engine never hits, which is the worst kind of complaint: true about the sentence, false
 	// about the query, and impossible for the author to act on.
 	//
-	// Only that one rule is applied. The rest of the optimizer rephrases the query, and a check must
+	// Only that one rule is applied, and the field no table holds that it spells (a reference's Presentation as the
+	// call — ibQueryRewrite::SpellPresentations). The rest of the optimizer rephrases the query, and a check must
 	// not judge a rephrasing the author cannot see.
-	const ibQuerySelectPtr ordered = astAsWritten.m_joins.size() > 1
-		? ibQueryRewrite::ReorderJoins(astAsWritten) : nullptr;
-	const ibQuerySelect& ast = ordered ? *ordered : astAsWritten;
+	const ibQuerySelectPtr ordered = ibQueryRewrite::SpellPresentations(astAsWritten.m_joins.size() > 1
+		? *ibQueryRewrite::ReorderJoins(astAsWritten) : astAsWritten);
+	const ibQuerySelect& ast = *ordered;
 
 	// A nested SELECT anywhere in an expression is checked with ITS own sources.
 	auto checkNested = [&params](const ibQueryAstExprPtr& e) {
