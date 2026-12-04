@@ -21,6 +21,7 @@
 #include "backend/metadataSerialization.h"                               // an item's value, as a row stores it
 #include "backend/backend_type.h"                                        // the field a switch stands in — its type
 #include "backend/backend_exception.h"                                   // ibCoreException — an item of a type gone
+#include "backend/metaCollection/attribute/metaAttributeObject.h"        // a choice parameter's field — its type, for a fixed value
 #include "backend/propertyManager/propertyObject.h"            // the whole property list, walked below
 
 #include "backend/backend_localization.h"                      // a caption is an array by language
@@ -1098,14 +1099,83 @@ void ibMcpSayChoiceLink(const ibPropertyObject* field, const ibChoiceTypeLinkDes
 		? metaData->GetNameObjectFromID(linkDesc.m_governedType) : ibString());
 }
 
+namespace {
+
+// ⭐ A VALUE IN THE WORDS A CALLER WRITES — a Boolean and a number as JSON says them, any other as it reads (a date, an
+// enumeration's member by its name, a text), and one of a type this application no longer has as <gone>. A switch's
+// item and a choice parameter's fixed value are said alike (#773). Read raw they were nodes only ibDeserializeValue
+// reads, said as {} whatever they held.
+void SayValue(const ibDataNode& stored, const ibMetaData* metaData, ibDataNode& into)
+{
+	try {
+		const ibValue value = ibDeserializeValue(stored, metaData);
+		switch (value.GetType()) {
+		case ibValueTypes::TYPE_BOOLEAN: into.AddField(ibT("value"), ibDataValue::Bool(value.GetBoolean())); break;
+		case ibValueTypes::TYPE_NUMBER:  into.AddField(ibT("value"), ibDataValue::Number(value.GetNumber())); break;
+		default:                         into.SetValue(ibT("value"), value.GetString()); break;
+		}
+	}
+	catch (const ibCoreException&) {
+		into.SetValue(ibT("value"), ibString(ibMcpText("<gone>")));   // a type this application no longer has
+	}
+}
+
+// …AND TAKEN IN THE SAME WORDS, made of the type `typed` holds, as typed text is: a value packed as a row stores it taken
+// as it is, a Boolean and a number as they are, a text looked for in the type (an enumeration's member by its name, a
+// date read from it) unless the type holds a string. No type (nothing to read it in) — the value as said. `whose` names
+// what holds that type, for the refusal. Whether the value is OF the type is the caller's question, asked in its words.
+bool ReadValue(const ibDataNode& item, const ibBackendTypeFactory* typed, const ibMetaData* metaData,
+	const ibString& whose, ibValue& value, ibString& refusal)
+{
+	try {
+		if (const auto packed = item.FindChild(ibT("value")))
+			value = ibDeserializeValue(*packed, metaData);
+		else if (const auto said = item.FindField(ibT("value"))) {
+			switch (said->Kind()) {
+			case ibDataKind::Bool:   value = ibValue(said->AsBool());   break;
+			case ibDataKind::Number: value = ibValue(said->AsNumber()); break;
+			case ibDataKind::String:
+				if (typed == nullptr || typed->GetTypeDesc().ContainType(g_valueStringCLSID))
+					value = ibValue(said->AsString());
+				else {
+					std::vector<ibValue> found;
+					if (typed->AdjustValue().FindValue(said->AsString(), ibChoiceCondition(), found) && !found.empty())
+						value = found.front();
+					else {
+						refusal = ibString::Format(ibMcpText("'%s' is not a %s - %s holds that type."),
+							said->AsString(), typed->AdjustValue().GetClassName(), whose);
+						return false;
+					}
+				}
+				break;
+			default: break;
+			}
+		}
+	}
+	catch (const ibCoreException& err) {
+		refusal = err.GetErrorDescription();   // a packed value of a type the application lacks
+		return false;
+	}
+	return true;
+}
+
+} // namespace
+
+// A row's value is said where it comes from: a field beside this one with what becomes of the value on its change, or
+// the value the row holds (#773), which never changes.
 void ibMcpSayChoiceParameters(const ibPropertyObject* field, const ibChoiceParametersDescription& paramsDesc,
 	ibDataNode& into)
 {
+	const ibMetaData* metaData = field != nullptr ? field->GetMetaData() : nullptr;
 	for (const ibChoiceParameterRowDescription& row : paramsDesc.m_rows) {
 		auto cell = std::make_shared<ibDataNode>();
-		cell->SetValue(ibT("from"), ibChoiceHolderFieldName(field, row.m_source));
-		cell->SetValue(ibT("on_change"),
-			ibString(row.m_onChange == ibChoiceParameterOnChange::Keep ? ibT("keep") : ibT("clear")));
+		if (row.HasValue())
+			SayValue(row.m_value, metaData, *cell);
+		else {
+			cell->SetValue(ibT("from"), ibChoiceHolderFieldName(field, row.m_source));
+			cell->SetValue(ibT("on_change"),
+				ibString(row.m_onChange == ibChoiceParameterOnChange::Keep ? ibT("keep") : ibT("clear")));
+		}
 
 		const ibString parameter = ibChoiceTargetFieldName(field, row.m_parameter);
 		into.AddField(!parameter.IsEmpty() ? parameter : ibMcpText("<gone>"), ibDataValue::Child(cell));
@@ -1137,17 +1207,7 @@ ibDataValue SayChoices(const ibPropertyChoices* property)
 	std::vector<ibDataValue> items;
 	for (const ibChoiceDescription& row : property->GetValueAsChoicesDesc().m_rows) {
 		auto item = std::make_shared<ibDataNode>();
-		try {
-			const ibValue value = ibDeserializeValue(row.m_value, metaData);
-			switch (value.GetType()) {
-			case ibValueTypes::TYPE_BOOLEAN: item->AddField(ibT("value"), ibDataValue::Bool(value.GetBoolean())); break;
-			case ibValueTypes::TYPE_NUMBER:  item->AddField(ibT("value"), ibDataValue::Number(value.GetNumber())); break;
-			default:                         item->SetValue(ibT("value"), value.GetString()); break;
-			}
-		}
-		catch (const ibCoreException&) {
-			item->SetValue(ibT("value"), ibString(ibMcpText("<gone>")));   // a type this application no longer has
-		}
+		SayValue(row.m_value, metaData, *item);
 		item->SetValue(ibT("presentation"), row.m_presentation);
 		items.push_back(ibDataValue::Child(item));
 	}
@@ -1190,35 +1250,8 @@ bool ReadChoices(const ibPropertyChoices* property, const ibDataValue& given, ib
 		}
 
 		ibValue value;
-		try {
-			if (const auto packed = item->FindChild(ibT("value")))
-				value = ibDeserializeValue(*packed, metaData);
-			else if (const auto said = item->FindField(ibT("value"))) {
-				switch (said->Kind()) {
-				case ibDataKind::Bool:   value = ibValue(said->AsBool());   break;
-				case ibDataKind::Number: value = ibValue(said->AsNumber()); break;
-				case ibDataKind::String:
-					if (typed == nullptr || typed->GetTypeDesc().ContainType(g_valueStringCLSID))
-						value = ibValue(said->AsString());
-					else {
-						std::vector<ibValue> found;
-						if (typed->AdjustValue().FindValue(said->AsString(), ibChoiceCondition(), found) && !found.empty())
-							value = found.front();
-						else {
-							refusal = ibString::Format(ibMcpText("'%s' is not a %s - the switch's field holds that type."),
-								said->AsString(), typed->AdjustValue().GetClassName());
-							return false;
-						}
-					}
-					break;
-				default: break;
-				}
-			}
-		}
-		catch (const ibCoreException& err) {
-			refusal = err.GetErrorDescription();   // a packed value of a type the application lacks
+		if (!ReadValue(*item, typed, metaData, ibMcpText("the switch's field"), value, refusal))
 			return false;
-		}
 
 		// (Held to the type's qualifiers where every road ends, ibPropertyChoices::SetValue.)
 		if (typed != nullptr && !typed->GetTypeDesc().ContainType(value.GetClassType())) {
@@ -1311,25 +1344,60 @@ bool ibMcpReadChoiceParameters(const ibPropertyObject* field, ibPropertyChoicePa
 		// The value's source, and optionally what becomes of an already chosen value.
 		auto cell = rows.FindChild(parameter);
 		auto said = cell ? cell->FindField(ibT("from")) : rows.FindField(parameter);
-		if (cell) {
-			if (auto mode = cell->FindField(ibT("on_change"))) {
-				const ibString word = mode->AsString();
-				if (word.IsSameAs(ibT("keep"), false)) row.m_onChange = ibChoiceParameterOnChange::Keep;
-				else if (!word.IsSameAs(ibT("clear"), false)) {
-					refusal = ibString::Format(
-						ibMcpText("'%s' is not what can become of a value: clear or keep."), word);
-					return false;
-				}
+		auto mode = cell ? cell->FindField(ibT("on_change")) : std::optional<ibDataValue>();
+		if (mode) {
+			const ibString word = mode->AsString();
+			if (word.IsSameAs(ibT("keep"), false)) row.m_onChange = ibChoiceParameterOnChange::Keep;
+			else if (!word.IsSameAs(ibT("clear"), false)) {
+				refusal = ibString::Format(
+					ibMcpText("'%s' is not what can become of a value: clear or keep."), word);
+				return false;
 			}
 		}
 
-		// 🛑 THE RIGHT SIDE IS A FIELD, NEVER A VALUE. A value written there (`"Closed": false`) used
-		// to read as an empty name, and an empty name removes the row: the call meant to add a
-		// condition took one away and answered as if it had done what it was asked.
+		// ⭐ …OR THE ROW HOLDS ITS VALUE (#773): `{"value": …}`, read in the parameter's type as a switch's item is in its
+		// field's — only warehouses of one kind, only what is not marked for deletion. A type with a reference to data in
+		// it takes its value from a field: the studio holds no data to fix one by, and the window offers none.
+		if (cell && (cell->FindField(ibT("value")) || cell->FindChild(ibT("value")))) {
+			if (said || mode) {
+				refusal = ibString::Format(ibMcpText("'%s' is given a value and %s - a row takes its value from a field "
+					"beside '%s' or holds it, not both; a value it holds never changes, so nothing becomes of it."),
+					parameter, ibString(said ? ibT("a field") : ibT("on_change")), named);
+				return false;
+			}
+			const ibValueMetaObjectAttributeBase* target = ibChoiceTargetField(field, row.m_parameter);
+			if (target == nullptr) {   // found among the property's parameters above, so the field is there to read
+				refusal = ibString::Format(ibMcpText("'%s' is not a field of what '%s' refers to."), parameter, named);
+				return false;
+			}
+			const ibTypeDescription& typeDesc = target->GetTypeDesc();
+			if (typeDesc.GetClsidList().empty()
+				|| !std::all_of(typeDesc.GetClsidList().begin(), typeDesc.GetClsidList().end(), ibIsChoiceType)) {
+				refusal = ibString::Format(ibMcpText("'%s' holds %s - a row takes such a value from a field beside '%s' "
+					"({\"from\": <field>}); a value is held for a Boolean, an enumeration, a number, a string or a date."),
+					parameter, target->AdjustValue().GetClassName(), named);
+				return false;
+			}
+			ibValue value;
+			if (!ReadValue(*cell, target, metaData, ibString::Format(ibT("'%s'"), parameter), value, refusal))
+				return false;
+			if (!typeDesc.ContainType(value.GetClassType())) {
+				refusal = ibString::Format(ibMcpText("'%s' is a %s - '%s' holds %s."),
+					value.GetString(), value.GetClassName(), parameter, target->AdjustValue().GetClassName());
+				return false;
+			}
+			ibSerializeValue(target->AdjustValue(value), row.m_value);   // held to the type's qualifiers
+			paramsDesc.SetRow(row);
+			continue;
+		}
+
+		// 🛑 THE RIGHT SIDE OF THE SHORT FORM IS A FIELD, NEVER A VALUE. A value written there (`"Closed": false`)
+		// used to read as an empty name, and an empty name removes the row: the call meant to add a condition took
+		// one away and answered as if it had done what it was asked.
 		if (said && said->Kind() != ibDataKind::String && said->Kind() != ibDataKind::Empty) {
 			refusal = ibString::Format(
-				ibMcpText("'%s' is given a value - a row takes its value from a FIELD beside '%s', by name, and "
-					"narrows by whatever that field holds. A fixed value has to stand in a field to narrow by it."),
+				ibMcpText("'%s' is given a bare value - a row takes its value from a FIELD beside '%s', by name, or "
+					"holds one written {\"value\": <a value of the parameter's type>}."),
 				parameter, named);
 			return false;
 		}
@@ -1643,7 +1711,8 @@ void ibMcpSayProperties(const ibPropertyObject* object, ibDataNode& node,
 			entry->SetValue(ibT("shape"), ibMcpText(
 				"Set in this shape - through metadata_set_choice {id, parameters} on an attribute, through form_set "
 				"{control, property: ChoiceParameters, value} on a text field or a table column, whose values come from what the form reaches. "
-				"The rows given replace the table. A row whose field was deleted is dropped by itself; `<gone>` is a field this one can no "
+				"The rows given replace the table; a row holding a fixed value is {\"value\": <a value of the parameter's type>}. "
+				"A row whose field was deleted is dropped by itself; `<gone>` is a field this one can no "
 				"longer name, and leaving it out of the rows sent removes it."));
 		}
 		else if (const ibPropertyCommandSource* wiring = dynamic_cast<const ibPropertyCommandSource*>(property)) {
@@ -2150,7 +2219,8 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 		else if (auto said = params.FindField(ibMcpValueArgument().Name());
 			said && said->Kind() != ibDataKind::Empty && !said->AsString().IsEmpty()) {
 			refusal = ibMcpText("Choice parameters are rows, not a text: {\"<field of what is chosen>\": \"<field beside "
-				"this one>\"}, or {\"<field>\": {\"from\": \"<field>\", \"on_change\": \"keep\"}}. An empty value empties them.");
+				"this one>\"}, {\"<field>\": {\"from\": \"<field>\", \"on_change\": \"keep\"}}, or {\"<field>\": {\"value\": "
+				"<a value of its type>}}. An empty value empties them.");
 			return false;
 		}
 

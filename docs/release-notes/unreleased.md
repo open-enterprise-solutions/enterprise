@@ -673,6 +673,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   nothing. MCP:
   `form_set {control, property: "ChoiceParameters", value: {"Owner": "Counterparty"}}`, in the shape
   `metadata_set_choice` takes.
+- **A choice parameter may hold its value.** A row of `ChoiceParameters` — an attribute's or a field's and a
+  column's on a form — narrows by a fixed value instead of a field beside it: only warehouses of one kind, only what
+  is not marked for deletion, only cashless accounts, with no form attribute set from code to hold the constant. A
+  value is held for a Boolean, an enumeration member, a number, a string or a date; a reference to data still comes
+  from a field. In the studio's choice parameters window *Add value* adds such a row, and its *Value* cell is typed by
+  the parameter. A row holds its value or takes it from a field, not both, and a held value never changes, so nothing
+  is cleared by it. MCP: `{"Kind": {"value": "Goods"}, "DeletionMark": {"value": false}}` in `metadata_set_choice` and
+  `form_set`, read back in the same shape.
 
 ## Fixes
 

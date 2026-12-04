@@ -69,6 +69,58 @@ TEST(ChoiceLinkDescription, ChoiceParameters_SurviveTheWire)
 	EXPECT_TRUE(read == params);
 }
 
+// A row may hold its value instead of taking it from a field (#773): the node is read back as written, and the row has no
+// path and is still a row.
+TEST(ChoiceLinkDescription, ChoiceParameters_AValueRowSurvivesTheWire)
+{
+	ibChoiceParametersDescription params;
+	ibChoiceParameterRowDescription row;
+	row.m_parameter = 1008;
+	row.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Goods")));
+	params.SetRow(row);
+	ASSERT_EQ(params.m_rows.size(), 1u);
+
+	ibDataValue written;
+	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::WriteNode(written, params));
+
+	ibChoiceParametersDescription read;
+	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::ReadNode(CrossTheWire(written), read));
+	ASSERT_EQ(read.m_rows.size(), 1u);
+	EXPECT_TRUE(read.m_rows[0].IsOk());
+	EXPECT_TRUE(read.m_rows[0].HasValue());
+	EXPECT_FALSE(read.m_rows[0].m_source.IsOk());
+	EXPECT_EQ(read.m_rows[0].m_value.GetValue<ibString>(ibT("Text")), ibString(ibT("Goods")));
+	EXPECT_TRUE(read == params);
+}
+
+// One row per parameter, whichever way it takes its value: a value replaces a field and a field a value; a row with
+// neither removes it.
+TEST(ChoiceLinkDescription, SetRow_AValueAndAFieldReplaceEachOther)
+{
+	ibChoiceParametersDescription params;
+	ibChoiceParameterRowDescription fromField;
+	fromField.m_parameter = 1008;
+	fromField.m_source.AppendSource(1030);
+	params.SetRow(fromField);
+
+	ibChoiceParameterRowDescription fixed;
+	fixed.m_parameter = 1008;
+	fixed.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Goods")));
+	params.SetRow(fixed);
+	ASSERT_EQ(params.m_rows.size(), 1u);
+	EXPECT_TRUE(params.m_rows[0].HasValue());
+	EXPECT_FALSE(params.m_rows[0].m_source.IsOk());
+
+	params.SetRow(fromField);
+	ASSERT_EQ(params.m_rows.size(), 1u);
+	EXPECT_FALSE(params.m_rows[0].HasValue());
+
+	ibChoiceParameterRowDescription neither;
+	neither.m_parameter = 1008;
+	params.SetRow(neither);
+	EXPECT_TRUE(params.m_rows.empty());
+}
+
 namespace {
 
 // A switch's item whose value node holds `text` — what the application's door writes, reduced to one field.

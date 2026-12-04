@@ -4,6 +4,7 @@
 #include "core/core.h"                       // CORE_API, ibMetaID
 #include "core/clsid.h"                      // ibClassID — the type a link governs is a TYPE, never an ordinal
 #include "core/description/sourceDescription.h" // ibSourceDescription — THE path in this tree, hop by hop
+#include "core/serialize/dataBuilder.h"          // ibDataNode — what a row's fixed value is kept as
 
 #include <vector>
 
@@ -67,17 +68,25 @@ enum class ibChoiceParameterOnChange : unsigned char {
 // `m_parameter` is a FIELD OF THE TARGET, held by its metaID — the namespace (`Filter.`) is the shape
 // of the row, not part of its storage: a row of this table IS a condition over a field of the target,
 // and a parameter of another nature would be another table rather than another prefix here.
+//
+// ⭐ THE VALUE COMES FROM A FIELD BESIDE THIS ONE, OR IS FIXED IN THE ROW (#773): only warehouses of one kind, only
+// what is not marked for deletion — a constant of the field, which otherwise took a form attribute per constant set
+// from code. A row holds one or the other. `m_value` is the node the application's door writes a value into, as a
+// switch's item keeps its value (choicesDescription.h): the core holds a node and never a value. A fixed value never
+// changes, so nothing is cleared by it and `m_onChange` means nothing for such a row.
 struct ibChoiceParameterRowDescription {
 
 	ibMetaID                  m_parameter = 0;
 	ibSourceDescription       m_source;
+	ibDataNode                m_value;
 	ibChoiceParameterOnChange m_onChange = ibChoiceParameterOnChange::Clear;
 
-	bool IsOk() const { return m_parameter != 0 && m_source.IsOk(); }
+	bool HasValue() const { return !(m_value == ibDataNode()); }
+	bool IsOk() const { return m_parameter != 0 && (m_source.IsOk() || HasValue()); }
 
 	bool operator==(const ibChoiceParameterRowDescription& other) const {
 		return m_parameter == other.m_parameter && m_source.m_listSource == other.m_source.m_listSource
-			&& m_onChange == other.m_onChange;
+			&& m_value == other.m_value && m_onChange == other.m_onChange;
 	}
 };
 
@@ -96,12 +105,12 @@ struct ibChoiceParametersDescription {
 	bool IsOk() const { return !m_rows.empty(); }
 	void Clear() { m_rows.clear(); }
 
-	// One row per parameter: setting replaces, an empty source removes.
+	// One row per parameter: setting replaces, a row with neither a source nor a value removes.
 	void SetRow(const ibChoiceParameterRowDescription& row) {
 		for (auto it = m_rows.begin(); it != m_rows.end(); ++it) {
 			if (it->m_parameter != row.m_parameter)
 				continue;
-			if (!row.m_source.IsOk()) m_rows.erase(it);
+			if (!row.IsOk()) m_rows.erase(it);
 			else *it = row;
 			return;
 		}
@@ -113,7 +122,8 @@ struct ibChoiceParametersDescription {
 };
 
 // node form: a link is a Child { root, path: [ids], governedType }; the parameters are a Child
-// { rows: [{ parameter, root, path: [ids], onChange }] } — metaIDs and a class id, for the reason above.
+// { rows: [{ parameter, root, path: [ids], value: <node>, onChange }] } — metaIDs and a class id, for the reason
+// above; `value` only on a row that holds one.
 class CORE_API ibChoiceLinkDescriptionMemory {
 public:
 	static bool ReadNode(const class ibDataValue& value, ibChoiceTypeLinkDescription& linkDesc);

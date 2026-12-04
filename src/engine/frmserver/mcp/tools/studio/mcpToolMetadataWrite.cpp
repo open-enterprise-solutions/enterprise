@@ -2184,11 +2184,12 @@ class ibMcpToolMetadataSetChoice : public ibMcpTool {
 	static const ibArg& ArgParameters() {
 		static const ibArg a(ibT("parameters"), ibArg::Kind::Node,
 			ibMcpText("What is shown in the list: {\"<field of the chosen object>\": \"<field beside this one>\"} - "
-				"the first is filtered by the value of the second, and the second is always a FIELD, by name, never "
-				"a value. An owner is one of these rows and needs no "
+				"the first is filtered by the value of the second, a FIELD by name. An owner is one of these rows and needs no "
 				"mechanism of its own. To say what becomes of an already chosen value when that field changes, "
 				"give a child instead of a name: {\"Owner\": {\"from\": \"Organisation\", \"on_change\": \"keep\"}} - "
-				"`clear` (the default) or `keep`. An empty name removes that row. The rows given "
+				"`clear` (the default) or `keep`. A row may hold a fixed value instead of a field, in the parameter's type: "
+				"{\"Kind\": {\"value\": \"Goods\"}} (an enumeration member by name), {\"DeletionMark\": {\"value\": false}} - "
+				"for a Boolean, an enumeration, a number, a string or a date. An empty name removes that row. The rows given "
 				"REPLACE the table."));
 		return a;
 	}
@@ -2221,8 +2222,10 @@ public:
 			"the contracts of this counterparty, of this organisation, export or not as the document says. "
 			"The rows AND together. Warehouses of the chosen company, price kinds of the chosen agreement, "
 			"employees of the chosen department - every narrowing there is, is rows of these pairs.\n"
-			"The right side is ALWAYS A FIELD and never a value: a row narrows by whatever that field holds, "
-			"False and empty included. A fixed value has to stand in a field to narrow by it.\n"
+			"A row narrows by whatever that field holds, False and empty included - or by a FIXED VALUE it holds, "
+			"written {\"value\": ...} in the parameter's type: {\"Kind\": {\"value\": \"Goods\"}, "
+			"\"DeletionMark\": {\"value\": false}} shows only goods warehouses not marked for deletion. A value is held "
+			"for a Boolean, an enumeration, a number, a string or a date; a reference to data comes from a field.\n"
 			"A SUBORDINATE CATALOG'S OWNER IS ONE SUCH ROW and nothing more, written for you when the "
 			"field's type is set: there is no owner mechanism to look for, and none to build.\n"
 			"\n"

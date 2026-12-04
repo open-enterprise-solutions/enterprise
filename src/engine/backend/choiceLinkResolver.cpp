@@ -3,6 +3,8 @@
 #include "backend/metaData.h"                                            // a parameter names a field of the list it opens
 #include "backend/srcDataObject.h"                                       // the path door every source answers, and what its fields say
 #include "backend/backend_localization.h"                                // ibTranslateString — a field's format
+#include "backend/metadataSerialization.h"                               // ibDeserializeValue — a row's fixed value
+#include "backend/backend_exception.h"                                   // ibCoreException — a fixed value of a type the application lacks
 
 // ⭐⭐ THIS ROAD SAYS WHAT IT DECIDED, AND IT DID NOT (2026-09-23). Four reports came in on one evening —
 // "the value does not react", "every other time", "the substitution does not work", "the characteristic
@@ -177,14 +179,29 @@ bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParametersDescription
 		// was gone from it and a contract made from that list was born not exported, with no word anywhere
 		// (2026-09-24, on a copy of the owner demo).
 		ibValue value;
-		if (!holder.GetValue(row.m_source, value)) {
+		if (row.HasValue()) {
+			// ⭐ …OR THE ROW HOLDS ITS VALUE (#773) — read through the application's door, as a switch's item is. One whose
+			// type the application no longer has is not there either: skipped, said, as an unread source is.
+			try {
+				value = ibDeserializeValue(row.m_value, metaData);
+			}
+			catch (const ibCoreException&) {
+				ibJournalWarning(ibT("choice.param"), ibT("'%s' holds a value this application cannot read - skipped"),
+					parameter->GetName());
+				continue;
+			}
+			ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (fixed)"),
+				parameter->GetName(), value.GetString(), value.GetClassName());
+		}
+		else if (!holder.GetValue(row.m_source, value)) {
 			ibJournalWarning(ibT("choice.param"), ibT("'%s' takes its value from #%d, which this holder does not answer - skipped"),
 				parameter->GetName(), row.m_source.GetLeaf());
 			continue;
 		}
-
-		ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (from #%d)"),
-			parameter->GetName(), value.GetString(), value.GetClassName(), row.m_source.GetLeaf());
+		else {
+			ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (from #%d)"),
+				parameter->GetName(), value.GetString(), value.GetClassName(), row.m_source.GetLeaf());
+		}
 
 		condition.m_parameters[parameter->GetName()] = value;
 	}

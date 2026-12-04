@@ -114,6 +114,11 @@ bool ibPropertyChoiceParameters::WriteNodeValue(ibDataValue& value) const
 #include "backend/backend_picture.h"   // ibBackendPicture::SendPicture — a type's, a field's picture, by its id
 #include "backend/metaData.h"          // GetIDObjectFromMetaID — the class a target's reference is registered under
 #include "backend/choiceLinkResolver.h" // CanGovern — which fields beside it may govern a link
+#include "backend/backend_type.h"       // ibBackendTypeDescriptionMemory — a parameter's type, as the window reads it
+#include "backend/metaCollection/attribute/metaAttributeObject.h"   // ibValueMetaObjectAttributeBase — a parameter's type
+#include "backend/propertyManager/property/propertyChoices.h"       // ibIsChoiceType — a value set without data
+
+#include <algorithm>   // std::all_of — every class of a parameter's type
 
 namespace {
 
@@ -145,8 +150,22 @@ void AppendTargets(ibDataNode& row, const ibPropertyObject* owner, const ibPrope
 			continue;
 		ibPropertyChoiceList fields;
 		parameters->GetParameterList(clsid, fields);
-		for (unsigned int field = 0; field < fields.GetCount(); ++field)
-			AppendItem(target, fields, field, metaData);
+		for (unsigned int field = 0; field < fields.GetCount(); ++field) {
+			ibDataNode& item = AppendItem(target, fields, field, metaData);
+			// ⭐ …EACH ITS TYPE WHERE A ROW MAY FIX ITS VALUE (#773) — what the window's Value cell is typed by: a type whose
+			// every class a value is set for without data (ibIsChoiceType — the switch's items' set). One holding a
+			// reference to data has its value from a field beside this one.
+			const ibValueMetaObjectAttributeBase* parameter = ibChoiceTargetField(owner, static_cast<ibMetaID>(fields.GetId(field)));
+			if (parameter == nullptr)
+				continue;
+			const ibTypeDescription& typeDesc = parameter->GetTypeDesc();
+			if (typeDesc.GetClsidList().empty()
+				|| !std::all_of(typeDesc.GetClsidList().begin(), typeDesc.GetClsidList().end(), ibIsChoiceType))
+				continue;
+			ibDataValue type;
+			ibBackendTypeDescriptionMemory::WriteNode(type, typeDesc, metaData);
+			item.SetProperty(ibProtocol::ibSchema::ibProperties::Type, type);
+		}
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Targets, ibDataValue::Child(targets));
 }
