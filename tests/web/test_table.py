@@ -93,6 +93,51 @@ class Groups(PageTest):
         self.assertEqual(lines.all_text_contents(), ['Item 1', '10'])
         self.assertEqual(lines.nth(1).bounding_box()['y'], lines.nth(0).bounding_box()['y'])
 
+    def nested(self):
+        # Quantity over the unit and the ratio: a vertical group holding a column and an in-cell group.
+        inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit'), column(4, 'Ratio')], IN_CELL)
+        return [group(9, 'Quantity', [column(NAME, 'Quantity'), inner], ONE_UNDER_ANOTHER)]
+
+    def test_a_group_inside_a_group_keeps_its_own_grouping(self):
+        page = self.start({'tabs': [tab(columns=self.nested())]})
+        self.row('Item 1').wait_for()
+        outer = page.locator('.tabulator-tableholder .joined.one-under-another').first
+        # Two lines, not three: the in-cell group is the second one, its two columns side by side in it.
+        self.assertEqual(outer.locator(':scope > div').count(), 2)
+        inner = outer.locator(':scope > div').nth(1).locator('.joined.in-cell')
+        self.assertEqual(inner.locator('[data-column]').count(), 2)
+        unit, ratio = inner.locator(f'[data-column="{STOCK}"]').bounding_box(), inner.locator('[data-column="4"]').bounding_box()
+        self.assertEqual(unit['y'], ratio['y'])
+        self.assertGreater(ratio['x'], unit['x'])
+        quantity = outer.locator(f':scope > [data-column="{NAME}"]').bounding_box()
+        self.assertGreater(unit['y'], quantity['y'])
+
+    def test_a_group_inside_a_group_titles_its_line_as_it_lays_it(self):
+        self.start({'tabs': [tab(columns=self.nested())]})
+        self.row('Item 1').wait_for()
+        self.assertIn('Quantity\nUnit Ratio', self.headers())
+
+    def test_a_group_inside_a_group_keeps_its_footers_laid_as_it(self):
+        inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit', state={'FooterText': 'pcs'}),
+                                             column(4, 'Ratio', state={'FooterText': '1'})], IN_CELL)
+        columns = [group(9, 'Quantity', [column(NAME, 'Quantity', state={'FooterText': '150'}), inner], ONE_UNDER_ANOTHER)]
+        page = self.start({'tabs': [tab(columns=columns, footer=True)]})
+        self.row('Item 1').wait_for()
+        page.wait_for_selector('.column-footer')
+        self.assertEqual(footers(page), ['150', 'pcs', '1'])
+        nested = page.locator('.tabulator-calcs .joined.one-under-another .joined.in-cell .column-footer')
+        self.assertEqual(nested.count(), 2)
+        self.assertEqual(nested.nth(0).bounding_box()['y'], nested.nth(1).bounding_box()['y'])
+
+    def test_a_titled_side_by_side_group_inside_a_group_is_drawn_not_dropped(self):
+        inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit'), column(4, 'Ratio')], SIDE_BY_SIDE, True)
+        columns = [group(9, 'Quantity', [column(NAME, 'Quantity'), inner], ONE_UNDER_ANOTHER)]
+        page = self.start({'tabs': [tab(columns=columns)]})
+        self.row('Item 1').wait_for()
+        outer = page.locator('.tabulator-tableholder .joined.one-under-another').first
+        self.assertEqual(outer.locator('[data-column]').count(), 3)
+        self.assertEqual(outer.locator(':scope > div').count(), 2)
+
     def test_a_hidden_column_of_a_group_is_not_drawn(self):
         hidden = column(STOCK, 'Stock', state={'Visible': False})
         columns = [group(9, 'Goods', [column(NAME, 'Name'), hidden, column(4, 'Extra')], ONE_UNDER_ANOTHER)]
