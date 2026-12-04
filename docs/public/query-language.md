@@ -37,7 +37,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   by several fields, a level that fills its calendar, and `SPLIT` to fold the same rows several ways
   beside the main tree.
 - **A package.** Statements separated by `;`. `INTO` makes a temporary table (`INDEX BY` its columns),
-  `DROP` releases it, `ONTO` names a result, `LINK` relates named results by joins, `LOCK` holds values of
+  `DROP` releases it, `ONTO` names a result, `LINK` relates named results by joins (a report composes over
+  them as its data sets, [reports.md](reports.md)), `LOCK` holds values of
   tables - a step: what is read after it is read under it; its `WHERE` is any condition, its equalities the
   keys - until the transaction ends. A `TempDataManager` keeps both temporary tables and locks past one
   query, and `UNLOCK` lets its named lock go at once ([record-locks.md](record-locks.md)).

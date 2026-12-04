@@ -314,7 +314,11 @@ const ibArg& ArgOver()
 const ibArg& ArgText()
 {
 	static const ibArg s_a(ibT("text"), ibArg::Kind::Text,
-		ibMcpText("The query. An empty one is allowed and clears it."), /*required*/ true);
+		ibMcpText("The query: one statement, or a package. A package's selections named with ONTO and "
+			  "related in a LINK section are the composition's data sets, their fields named by the set "
+			  "(`Sales.Amount`), and statements that put rows INTO a temporary table prepare them; "
+			  "without a LINK the last statement is what is read. An empty one is allowed and clears it."),
+		/*required*/ true);
 	return s_a;
 }
 
@@ -3247,7 +3251,9 @@ public:
 			"the query, the selects, the resources, the parameters and every variant with its "
 			"outputs and levels. Read it, change what you need, send it back. The other report_* "
 			"verbs each state ONE thing and are for building by hand; this is for moving a report "
-			"that already exists, and it replaces rather than merges.");
+			"that already exists, and it replaces rather than merges. A report over several data sets "
+			"keeps ONE query: a package whose selections are named with ONTO and related in a LINK "
+			"section (report_query says how).");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override

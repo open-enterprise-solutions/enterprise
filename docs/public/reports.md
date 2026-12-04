@@ -17,6 +17,10 @@ reproduced by pasting its text into `New Query`.
 - **The text is the only seam down.** The composer writes a query and reads its result through the
   ordinary query machinery; it has no execution of its own. What the text cannot carry (parameters, the
   page asked for) travels beside it.
+- **Several data sets, one composition.** A composition reads one query or a package. The selections a
+  package names with `ONTO` and relates in a `LINK` section are its data sets: the settings stand over what
+  the link produces, a field is named by its set (`Sales.Amount`), and statements that fill a temporary
+  table with `INTO` prepare them. Without a `LINK`, the last statement is what is read.
 - **Composing is a read, and it runs like one.** It is rented a background run with a connection of its
   own: the window stays live and says it is busy, and a form that closes cancels it, so a report nobody
   waits for stops holding a connection.

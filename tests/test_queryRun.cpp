@@ -34,6 +34,7 @@
 #include "activeMetaDataAccess.h"
 #include "backend/appData.h"
 #include "backend/backend_exception.h"
+#include "backend/composition/dataComposer.h"   // ibDataDBComposer — a composition over the data sets a package names
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/value.h"
 #include "backend/databaseLayer/connectionPool.h"
@@ -513,4 +514,39 @@ TEST_F(QueryRunFix, AUnionColumnTheFirstBranchLeavesNullIsTypedByTheOneThatFills
 	         ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups)))
 		headed.insert(row.at(wxT("N")).GetInteger());
 	EXPECT_EQ(headed, (std::set<int>{ 1, 2, 3 }));
+}
+
+// A composition over several data sets: a package names its selections with ONTO and relates them in a LINK section, and
+// the composer reads what the link produces - each sale beside the large one it meets, none where it meets none. A set
+// may fold its rows and read a temporary table an INTO statement prepared, as the documentation's example does (#735:
+// rendered and parsed in QueryComposerPackage, read here).
+TEST_F(QueryRunFix, AComposerReadsTheDataSetsALinkRelates) {
+	const ibSourceMetaDataScope application(cfg.get());
+	ibDataDBComposer composer;
+	composer.SetMetaData(cfg.get());
+	composer.FromText(wxT(
+		"SELECT S.Ref AS Ref, S.Number AS Number INTO Picked FROM Document.Sale AS S WHERE S.Number > 1\n;\n"
+		"SELECT S.Ref AS Ref, S.Number AS N ONTO Sales FROM Document.Sale AS S\n;\n"
+		"SELECT P.Ref AS Ref, SUM(P.Number) AS M ONTO Large FROM Picked AS P GROUP BY P.Ref\n;\n"
+		"LINK Sales LEFT JOIN Large ON Sales.Ref = Large.Ref"));
+	composer.Select(wxT("Sales.N")).Select(wxT("Large.M"));
+
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+	bool hasTotals = false;
+	ibDataQueryResult rows = ibMakeEmptyQueryResult(nullptr);
+	ASSERT_NO_THROW(rows = composer.Execute(schema, hasTotals)) << composer.RenderText();
+	const auto read = [&](const wxChar* name) {
+		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema)
+			if (oc.m_name.EndsWith(name))
+				return oc.m_byAlias ? rows.GetColumn(oc.m_alias) : rows.GetValue(oc.m_col);
+		ADD_FAILURE() << "no output " << ibString(name) << " in " << composer.RenderText();
+		return ibValue();
+	};
+	std::map<int, ibValue> large;
+	while (rows.Next())
+		large[read(wxT("N")).GetInteger()] = read(wxT("M"));
+	ASSERT_EQ(large.size(), 3u) << composer.RenderText();
+	EXPECT_TRUE(large[1].IsEmpty()) << "the sale numbered 1 meets no large one";
+	EXPECT_EQ(large[2].GetInteger(), 2);
+	EXPECT_EQ(large[3].GetInteger(), 3);
 }
