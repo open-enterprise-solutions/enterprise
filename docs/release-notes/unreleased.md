@@ -432,6 +432,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A sheet's click hands its handler the value of the cell.** `OnDetailProcessing` gains `Details`, before
+  `StandardProcessing`: the value the cell was composed from (its details parameter's), Undefined for a cell with none.
+  A handler opens it, or a report filtered by it, without rebuilding the cell from its row and column; existing
+  handlers keep working.
 - **A list's filter, sort and grouping as tables on its form.** A dynamic list and a value table offer `Filter`,
   `Sort` and `Grouping` among their fields: placed on the form from the attribute's "+", each is a table, and what a
   person changes in it changes the list at once. Their commands are the settings window's - a new item or group,
