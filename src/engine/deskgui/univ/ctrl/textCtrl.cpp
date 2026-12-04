@@ -2116,20 +2116,12 @@ void ibTextCtrl::SetPopupControl(ibComboPopup* popup)
     // the keys pressed while the list is down are the list's: the focus stays in the field (a popup on MSW takes none),
     // so they are passed on, as wx's combo passes them (wxComboBoxExtraInputHandler) - the arrows walk its items,
     // Enter chooses one, Esc closes it (Max, 2026-11-30: "it does not answer the arrows"); what the list leaves is
-    // the field's. Bound after the owner's own (ibComboCtrl::Create), so asked before them
-    Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& event) {
-        if ( !IsPopupShown() || !m_popup->GetControl()->GetEventHandler()->ProcessEvent(event) )
-            event.Skip();
-    });
-
-    // ...Esc and Enter before the dialog has them: it takes them in its hook, ahead of the key (ibDialog::OnCharHook) -
-    // Esc clicked Cancel and Enter the default button with the list still down: the login dialog went with the Esc
-    // meant to close its user's list (2026-12-03). While the list is down they are its, as the key: Enter chooses,
-    // Esc closes it as it was
+    // the field's. In the hook, the key as the list would have it: the windows above have the hook before the key and
+    // took some first - a dialog's Esc clicked Cancel and its Enter the default button with the list still down
+    // (ibDialog::OnCharHook; the login dialog went with the Esc meant to close its user's list, 2026-12-03), a table
+    // ended its cell's editing (ProcessTableCharHookEvent)
     Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent& event) {
-        const int key = event.GetKeyCode();
-        const bool listKey = key == WXK_ESCAPE || key == WXK_RETURN || key == WXK_NUMPAD_ENTER;
-        if ( IsPopupShown() && listKey && !event.HasModifiers() )
+        if ( IsPopupShown() )
         {
             wxKeyEvent down(event);
             down.SetEventType(wxEVT_KEY_DOWN);
