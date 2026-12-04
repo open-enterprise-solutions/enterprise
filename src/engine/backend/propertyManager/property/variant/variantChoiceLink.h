@@ -108,6 +108,8 @@ protected:
 // Empty only when the field is genuinely gone; the caller then says so in its own words.
 BACKEND_API ibString ibChoiceHolderFieldName(const ibPropertyObject* owner, const ibSourceDescription& path);
 BACKEND_API ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibMetaID& id);
+// …and the field itself — what a row's fixed value is read in (#773): its type. Null where the name is empty.
+BACKEND_API const class ibValueMetaObjectAttributeBase* ibChoiceTargetField(const ibPropertyObject* owner, const ibMetaID& id);
 
 // ⭐⭐ A FIELD STANDING BESIDE THIS ONE — the PATH a row or a link stores, the COLUMN it is (its name, synonym, type and
 // picture are the column's: an attribute of the application, a form's own attribute and a field reached through one

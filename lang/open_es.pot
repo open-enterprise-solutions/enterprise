@@ -13553,7 +13553,7 @@ msgid "Keep"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:147
-msgid "The parameters used when a value is chosen into this field. A row gives the parameter's name and the attribute to take its value from."
+msgid "The parameters used when a value is chosen into this field. A row gives the parameter's name and the attribute to take its value from, or the value itself."
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:154
@@ -18315,4 +18315,27 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:503
 msgid "Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:335
+msgid "Add value"
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:336
+msgid "Add a row that narrows the list by a fixed value instead of an attribute."
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:781
+msgid ""
+"A row has no parameter name.\n"
+"\n"
+"Choose one in the Name column - it says WHICH field of the chosen object this narrows - or remove the row."
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:786
+#, c-format
+msgid ""
+"The row for '%s' takes its value from nowhere.\n"
+"\n"
+"Choose an attribute to take it from, or set the value itself where the parameter allows one - or remove the row."
 msgstr ""

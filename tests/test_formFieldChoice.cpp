@@ -9,7 +9,8 @@
 //   * a control's own rows are read off the form (ibChoiceLinkResolver::ResolveParameters, the form as the holder);
 //   * they are offered what the form reaches — never the field the control is bound to;
 //   * a value written through a control empties the controls whose own rows name its field, unless the row says
-//     Keep, on a change only (ibTypeControlFactory::ClearLinked).
+//     Keep, on a change only (ibTypeControlFactory::ClearLinked);
+//   * a row may hold its value instead (#773), and it narrows by it (written and read over MCP: test_choiceLinkClear.cpp).
 //
 // An Input field's own word and own links, saved and loaded: test_formField.cpp.
 //
@@ -30,6 +31,7 @@
 #include "backend/propertyManager/property/variant/variantChoiceLink.h"   // ibChoiceHolderFields — what a row may read
 #include "backend/appData.h"                      // the environment a form is made in
 #include "core/serialize/dataBuilder.h"
+#include "backend/metadataSerialization.h"           // ibSerializeValue — a row's fixed value
 
 #include "frmserver/visualView/ctrl/frame.h"         // ibControlFrame — what a value is written through
 #include "frmserver/visualView/ctrl/typeControl.h"
@@ -65,6 +67,7 @@ struct FormAttributeChoice : ::testing::Test {
 	wxInitializer m_wxInit;
 	ibMetaDataApplicationFile cfg;
 
+	ibValueMetaObject* contracts = nullptr;
 	ibValueMetaObjectAttributeBase* contractCounterparty = nullptr;   // parameters: fields of the chosen contract
 	ibValueMetaObjectAttributeBase* contractOrganisation = nullptr;
 
@@ -94,7 +97,7 @@ struct FormAttributeChoice : ::testing::Test {
 		if (ibApplicationInstance::Get() == nullptr && !ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
 			GTEST_SKIP() << "appData env unavailable headless";
 
-		ibValueMetaObject* contracts = cfg.CreateMetaObject(g_metaCatalogCLSID, cfg.GetRootMetaObject(), /*runObject*/ false);
+		contracts = cfg.CreateMetaObject(g_metaCatalogCLSID, cfg.GetRootMetaObject(), /*runObject*/ false);
 		ASSERT_NE(contracts, nullptr);
 		contracts->SetName(wxT("Contracts"));
 		contractCounterparty = Attribute(contracts, wxT("Counterparty"));
@@ -214,4 +217,39 @@ TEST_F(FormAttributeChoice, AControlsOwnRowEmptiesItsFieldWhenTheFieldItNamesCha
 	OwnRows(contractField)->SetValue(keep);
 	organisationField->SetControlValue(ibValue(ibString(wxT("Our firm"))));
 	EXPECT_TRUE(ValueOf(contract) == wxT("No. 9"));
+}
+
+namespace {
+
+// A row of `parameter` holding `value`.
+ibChoiceParameterRowDescription Fixed(const ibMetaID& parameter, const ibValue& value)
+{
+	ibChoiceParameterRowDescription row;
+	row.m_parameter = parameter;
+	ibSerializeValue(value, row.m_value);
+	return row;
+}
+
+} // namespace
+
+// A row holding its value narrows by it, beside a row reading a field of the form: only the contracts not closed, of
+// this counterparty (#773).
+TEST_F(FormAttributeChoice, ARowHoldingItsValueNarrowsByIt)
+{
+	ibValueMetaObjectAttributeBase* closed = Attribute(contracts, wxT("Closed"));
+	ASSERT_NE(closed, nullptr);
+	closed->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
+
+	ibChoiceParametersDescription rows;
+	rows.SetRow(Row(contractCounterparty->GetMetaID(), counterparty->GetId()));
+	rows.SetRow(Fixed(closed->GetMetaID(), ibValue(false)));
+
+	ibChoiceCondition condition;
+	ibChoiceLinkResolver::ResolveParameters(rows, ibChoiceHolder(form), condition);
+
+	ASSERT_EQ(condition.m_parameters.size(), 2u);
+	EXPECT_TRUE(condition.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
+	const ibValue held = condition.m_parameters.at(wxT("Closed"));
+	EXPECT_EQ(held.GetType(), ibValueTypes::TYPE_BOOLEAN);
+	EXPECT_FALSE(held.GetBoolean());
 }
