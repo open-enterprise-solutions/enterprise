@@ -93,6 +93,16 @@ class Groups(PageTest):
         self.assertEqual(lines.all_text_contents(), ['Item 1', '10'])
         self.assertEqual(lines.nth(1).bounding_box()['y'], lines.nth(0).bounding_box()['y'])
 
+    def test_in_cell_is_one_header_cell_its_caption(self):
+        self.start({'tabs': [tab(columns=self.columns(IN_CELL))]})
+        self.row('Item 1').wait_for()
+        self.assertEqual(self.headers(), ['Goods'])
+
+    def test_in_cell_showing_its_title_is_still_one_header_cell(self):
+        self.start({'tabs': [tab(columns=self.columns(IN_CELL, True))]})
+        self.row('Item 1').wait_for()
+        self.assertEqual(self.headers(), ['Goods'])
+
     def nested(self):
         # Quantity over the unit and the ratio: a vertical group holding a column and an in-cell group.
         inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit'), column(4, 'Ratio')], IN_CELL)
@@ -112,10 +122,10 @@ class Groups(PageTest):
         quantity = outer.locator(f':scope > [data-column="{NAME}"]').bounding_box()
         self.assertGreater(unit['y'], quantity['y'])
 
-    def test_a_group_inside_a_group_titles_its_line_as_it_lays_it(self):
+    def test_an_in_cell_group_inside_a_group_titles_its_line_with_its_caption(self):
         self.start({'tabs': [tab(columns=self.nested())]})
         self.row('Item 1').wait_for()
-        self.assertIn('Quantity\nUnit Ratio', self.headers())
+        self.assertIn('Quantity\nUnit and ratio', self.headers())
 
     def test_a_group_inside_a_group_keeps_its_footers_laid_as_it(self):
         inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit', state={'FooterText': 'pcs'}),
@@ -137,6 +147,8 @@ class Groups(PageTest):
         outer = page.locator('.tabulator-tableholder .joined.one-under-another').first
         self.assertEqual(outer.locator('[data-column]').count(), 3)
         self.assertEqual(outer.locator(':scope > div').count(), 2)
+        # Its title shown: a line of the header over its columns' titles, as the desktop gives it a band.
+        self.assertIn('Quantity\nUnit and ratio\nUnit Ratio', self.headers())
 
     def test_a_hidden_column_of_a_group_is_not_drawn(self):
         hidden = column(STOCK, 'Stock', state={'Visible': False})

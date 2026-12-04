@@ -1117,8 +1117,8 @@ class Table extends Control {
 	/**
 	 * A column's definition for the grid. A group lays its columns as its Grouping says: side by side — each a column
 	 * of the grid — or one under the other, or in one cell — one column of the grid drawing them all; with its title
-	 * shown, the group's caption stands over them. A column of the grid draws its parts (formatterParams): one for a
-	 * column, a group's for a group drawn as one.
+	 * shown, the group's caption stands over them — not over an in-cell group drawn as one, whose header is its caption
+	 * already. A column of the grid draws its parts (formatterParams): one for a column, a group's for a group drawn as one.
 	 * @param {ProtocolNode} child
 	 * @param {ProtocolNode} table
 	 * @returns {object[]}
@@ -1133,8 +1133,9 @@ class Table extends Control {
 			const members = (child.NodeChildren ?? []).map((one) => this.definitionsOf(one, table)
 				.filter((definition) => definition.visible !== false)).filter((definitions) => definitions.length > 0);
 			const columns = members.flat();
-			const laid = grouping === sideBySide || columns.length < 2 ? columns : [this.joined(child, members, grouping, table)];
-			return child.ShowTitle !== true || laid.length === 0 ? laid
+			const asOne = grouping !== sideBySide && columns.length > 1;
+			const laid = asOne ? [this.joined(child, members, grouping, table)] : columns;
+			return child.ShowTitle !== true || laid.length === 0 || asOne && grouping === inCell ? laid
 				: [{ title: state.Caption ?? '', headerHozAlign: alignOf(child.HeaderAlign ?? centred), columns: laid }];
 		}
 		if (child.NodeType !== 'TableColumn')
@@ -1197,10 +1198,11 @@ class Table extends Control {
 	}
 
 	/**
-	 * A group drawn as one column of the grid: its columns' parts one under the other, or side by side in one cell, the
-	 * header theirs as their cells are, and the footer. A group inside it stays one part, laid as it says — an in-cell
-	 * group under a column of a vertical one is one line of it; one whose columns stand side by side is drawn side by side
-	 * in its line.
+	 * A group drawn as one column of the grid: its columns' parts one under the other, or side by side in one cell, and the
+	 * footer. The header: a stack's, its parts' titles one under the other; an in-cell group's, its own caption, shown or
+	 * not — one cell, as the desktop draws it (ibDataViewColumnLayout::OwnsHeaderCell). A group inside it stays one part,
+	 * laid as it says — an in-cell group under a column of a vertical one is one line of it; one whose columns stand side
+	 * by side is drawn side by side in its line.
 	 * @param {ProtocolNode} group
 	 * @param {any[][]} members each child's definitions, in order
 	 * @param {number} grouping
@@ -1217,7 +1219,7 @@ class Table extends Control {
 				bottomCalcFormatter: (cell, drawn) => drawFooters(this, drawn),
 				bottomCalcFormatterParams: { footers, grouping },
 			} : {}),
-			title: titleOf(parts, grouping),
+			title: grouping === inCell ? this.state(group).Caption ?? '' : titleOf(parts, grouping),
 			field: `g${group.ControlId}`,
 			minWidth: Math.max(...columns.map((column) => column.minWidth ?? 40)),
 			widthGrow: Math.max(...columns.map((column) => column.widthGrow ?? 1)),
@@ -1653,20 +1655,26 @@ function headerOf(owner, caption, header) {
  */
 
 /**
- * A child of a group drawn as one, from its definitions: a column's part, a group's drawn as one with its parts, or a
- * group whose columns stand side by side (each a definition, a title over them a definition holding them) — side by side
- * in its line.
+ * A child of a group drawn as one, from its definitions: a column's part; a group's drawn as one, with its parts and its
+ * header; a group whose columns stand side by side (each a definition) — side by side in its line; a group showing its
+ * title (a definition holding them) — what it holds, its caption a line of the header over theirs, as the desktop gives
+ * it a band of its own.
  * @param {any[]} definitions
  * @returns {Part | Joined}
  */
 function memberOf(definitions) {
-	const leaves = definitions.flatMap((definition) => definition.columns ?? [definition]);
-	if (leaves.length === 1) {
-		const drawn = leaves[0].formatterParams;
-		return drawn.parts.length === 1 ? drawn.parts[0] : { parts: drawn.parts, grouping: drawn.grouping, title: leaves[0].title };
+	if (definitions.length > 1) {
+		const parts = definitions.map((definition) => memberOf([definition]));
+		return { parts, grouping: inCell, title: titleOf(parts, inCell) };
 	}
-	const parts = leaves.map((leaf) => memberOf([leaf]));
-	return { parts, grouping: inCell, title: titleOf(parts, inCell) };
+	const [definition] = definitions;
+	if (definition.columns !== undefined) {
+		const held = memberOf(definition.columns);
+		return { parts: [held], grouping: oneUnderAnother, title: `${definition.title}\n${held.title}` };
+	}
+	const drawn = definition.formatterParams;
+	return drawn.parts.length === 1 && !('parts' in drawn.parts[0]) ? drawn.parts[0]
+		: { parts: drawn.parts, grouping: drawn.grouping, title: definition.title };
 }
 
 /**
@@ -1674,9 +1682,10 @@ function memberOf(definitions) {
  * @param {any[]} definitions
  */
 function footerMemberOf(definitions) {
-	const leaves = definitions.flatMap((definition) => definition.columns ?? [definition]);
-	return leaves.length === 1 ? leaves[0].bottomCalcFormatterParams
-		: { footers: leaves.map((leaf) => footerMemberOf([leaf])), grouping: inCell };
+	if (definitions.length > 1)
+		return { footers: definitions.map((definition) => footerMemberOf([definition])), grouping: inCell };
+	const [definition] = definitions;
+	return definition.columns !== undefined ? footerMemberOf(definition.columns) : definition.bottomCalcFormatterParams;
 }
 
 /**
