@@ -12,6 +12,9 @@
 #include <wx/wx.h>
 #include "deskgui/univ/aui/aui.h"
 #include <wx/splash.h>
+#ifdef __WXOSX__
+#include <wx/modalhook.h>                  // the splash stepping aside while a modal asks — see ibProcessSplashScreen
+#endif
 #include "deskgui/univ/ctrl/statusBar.h"   // the bottom bar derives from the theme's — see ibDocBottomStatusBar
 #include "core/xml/xmlDocument.h"         // ibXmlDocument — the person's options as read
 
@@ -453,6 +456,14 @@ protected:
 //////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // The picture shown while the base opens and the client logs in.
+//
+// ON THE MAC IT STEPS ASIDE WHILE A MODAL ASKS — the login window, a refusal said, a question the start's script puts:
+// hidden as the first one opens, back when the last one closes. wxSplashScreen is a tool window, on macOS a panel of the
+// FLOATING level, and a modal dialog there is nobody's and of the normal one: once the program is left and come back to,
+// the system orders the windows by level and the picture stands over the dialog, which can then be neither seen nor
+// answered (2026-12-03). On MSW and GTK a dialog with no parent is the top window's, the picture's
+// (GetParentForModalDialog: MSW's owner, GTK's transient), and stands over it; the picture hidden, the dialog closed would
+// give the activation to another program's window (ibDialog::Create).
 class ibProcessSplashScreen : public wxSplashScreen {
 public:
 	ibProcessSplashScreen(const wxBitmap& bitmap, long splashStyle = wxSPLASH_CENTRE_ON_SCREEN, int milliseconds = -1,
@@ -464,14 +475,54 @@ public:
 			parent, id,
 			pos, size, style
 		)
+#ifdef __WXOSX__
+		, m_modalHook(this)
+#endif
 	{
 		wxTheApp->SetTopWindow(this);
 
 		//Needed to get the splashscreen to paint
 		wxSplashScreen::Update();
+
+#ifdef __WXOSX__
+		m_modalHook.Register();
+#endif
 	}
 
 	virtual int FilterEvent(wxEvent& event) wxOVERRIDE { return Event_Skip; }
+
+#ifdef __WXOSX__
+private:
+	// Every modal dialog of the process passes here as it opens and as it closes (wxDialog::ShowModal).
+	class ibModalHook : public wxModalDialogHook {
+	public:
+		explicit ibModalHook(wxSplashScreen* splash) : m_splash(splash) {}
+
+		virtual int Enter(wxDialog*) override {
+			if (m_depth++ == 0 && m_splash->IsShown()) {
+				m_splash->Hide();
+				m_hidden = true;
+			}
+			return wxID_NONE;
+		}
+
+		// …back without taking the focus from whatever the person is in, and not at all once it is going.
+		virtual void Exit(wxDialog*) override {
+			if (--m_depth == 0 && m_hidden) {
+				m_hidden = false;
+				if (!m_splash->IsBeingDeleted())
+					m_splash->ShowWithoutActivating();
+			}
+		}
+
+	private:
+		wxSplashScreen* const m_splash;
+		int m_depth = 0;          // the modals open now, one inside another
+		bool m_hidden = false;    // hidden by them, not by anyone else
+	};
+
+	ibModalHook m_modalHook;
+#endif // __WXOSX__
 };
 
 // The host frame's command ids the editor posts upward — the syntax helper, and the word under the caret looked up in
