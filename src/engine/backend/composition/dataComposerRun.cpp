@@ -522,6 +522,18 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 			return named;
 		}()
 		: DimensionCount(output.m_rowGroups);
+	// ⭐ …AND AN OUTPUT WITH NO LADDER READS THE ONE ITS QUERY FOLDS BY. A composition that folds nothing of its own
+	// writes no TOTALS (WantsDetails), so a tree its read hands over is the author's: every level of it reads down the
+	// page — as many as the read's keys stand on — and its records are written, as the flat read writes every row.
+	// Counted as no level, the author's headings went to the cross-table road, which an ordinary output does not draw,
+	// and its records were stepped over: a bare question with TOTALS answered with its grand total alone (compose_run
+	// `query`, 2026-12-04).
+	const bool authorsLadder = hasTotals && output.m_rowGroups.empty() && output.m_columnGroups.empty() && !readerGroup.IsOk();
+	if (authorsLadder)
+		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema)
+			if (oc.m_role == ibQueryLowering::ibColumnRole::Dimension)
+				info.m_rowLevels = std::max<size_t>(info.m_rowLevels, static_cast<size_t>(oc.m_level) + 1);
+	const bool writesRecords = OutputWrites(output, ibSelectorNodeKind::Detail) || (authorsLadder && WantsDetails(output));
 	driver.OnOutputBegin(info);
 
 	// ⭐ WHERE THE ROWS END AND THE PAGE-WIDTH BEGINS — the same number the clause writer wrote the
@@ -628,6 +640,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		// The set the walk starts from: the composition resolved, then this output's table over it.
 		const std::vector<ibSelectedFieldDescription> shownAtOutput = SelectedFor(output);
 		const bool everyField = ReadsEveryField();
+		const bool wholeRecords = authorsLadder && ibSelectedPathsOf(shownRows).empty();
 
 		// ⭐⭐ THE SET IN FORCE TRAVELS WITH THE WALK, exactly as the branch does. A node's selected
 		// fields are inherited DOWNWARD and only downward: a field named on a child is shown by that
@@ -758,7 +771,10 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				// Reading and showing are two questions: what is fetched is the union of what every
 				// node needs, what is PRINTED is what this node was told to show. Nothing told = the
 				// grouping's key and the figures, and a field appears when somebody adds it.
-				for (size_t i = 0; !everyField && i < schema.size(); ++i) {
+				// ⭐ …AND A RECORD OF THE AUTHOR'S TREE, WITH NOTHING CHOSEN, IS THE QUERY'S ROW WHOLE — as the flat read writes
+				// every row (authorsLadder); its headings print their keys and figures, as every heading does.
+				const bool blanks = !everyField && !(wholeRecords && level.Kind() == ibSelectorNodeKind::Detail);
+				for (size_t i = 0; blanks && i < schema.size(); ++i) {
 					const ibQueryLowering::ibQueryOutputColumn& oc = schema[i];
 					if (oc.m_role == ibQueryLowering::ibColumnRole::Dimension)
 						continue;               // a heading's key — printed because it IS the grouping
@@ -787,7 +803,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 			// and printing are two questions: the tree holds everything, the ladder says which kinds
 			// this output writes.
 				if (level.Kind() == ibSelectorNodeKind::Detail) {
-					if (!OutputWrites(output, ibSelectorNodeKind::Detail))
+					if (!writesRecords)
 						continue;
 					// A RECORD, and which way IT reads is ASKED — not worked out from its depth.
 					//
@@ -832,8 +848,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 					line.m_hasChildren      = level.HasChildren();
 					line.m_showsWhatIsUnder = false;
 					// …a period nothing moved in, among them: still a heading of a rung the output reads below.
-					line.m_levelReadsDeeper = level.Level() < rowLevels
-						|| OutputWrites(output, ibSelectorNodeKind::Detail);
+					line.m_levelReadsDeeper = level.Level() < rowLevels || writesRecords;
 					if (level.Level() > rowLevels)
 						driver.OnColumn(line, row);
 					else {
@@ -864,8 +879,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				bool showsWhatIsUnder = false;
 				int  childRung = level.Level() + 1;
 				if (under.Next()) {
-					showsWhatIsUnder = under.Kind() != ibSelectorNodeKind::Detail
-						|| OutputWrites(output, ibSelectorNodeKind::Detail);
+					showsWhatIsUnder = under.Kind() != ibSelectorNodeKind::Detail || writesRecords;
 					childRung = under.Level();
 					under.Reset();
 				}
@@ -886,8 +900,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				// answer this walk already has.
 				line.m_hasChildren      = level.HasChildren();
 				line.m_showsWhatIsUnder = showsWhatIsUnder;
-				line.m_levelReadsDeeper = level.Level() < rowLevels
-					|| OutputWrites(output, ibSelectorNodeKind::Detail);
+				line.m_levelReadsDeeper = level.Level() < rowLevels || writesRecords;
 				if (level.Level() > rowLevels)
 					driver.OnColumn(line, row);
 				else

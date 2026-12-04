@@ -1133,10 +1133,14 @@ std::vector<ibSelectedFieldDescription> ibDataComposer::ShownFor(const Output& o
 // ⚠ AN EMPTY SELECTION IS ANSWERED THE WAY THE READ ANSWERS IT (WhenNothingChosen): a report that
 // groups reads its grouping fields alone — nothing left — while a list, or an output that groups by
 // nothing, reads every field, and there the records are the point.
+// ⭐ …AND A COMPOSITION THAT FOLDS NOTHING OF ITS OWN — no level, no records node, no grouping of a reader's, no
+// resource — writes no TOTALS, so a TOTALS its read carries is the AUTHOR's, and its records are the query's own rows.
+// Dropped, a bare question with TOTALS (compose_run `query`) answered with its grand total alone (2026-12-04).
 bool ibDataComposer::WantsDetails(const Output& output) const
 {
 	if (!HasGroupingFields(output) && DetailLevelOf(output) == nullptr)
-		return false;   // no heading to stand under, and no records node asking for them
+		// no heading to stand under, and no records node asking for them — unless the headings are the author's
+		return !GetAvailableGroupDesc().IsOk() && m_resources.empty();
 
 	const std::vector<ibString> shown = ibSelectedPathsOf(ShownFor(output));
 	if (shown.empty())

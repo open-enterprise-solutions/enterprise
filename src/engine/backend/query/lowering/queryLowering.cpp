@@ -1434,6 +1434,36 @@ ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& pa
 		}
 		return *v;
 	}
+	// ⭐ `-1` IS A LITERAL spelled as arithmetic: the parser writes a leading minus as `0 - x` (ParsePrimary), so
+	// `WHERE Quantity > -1` reached here as arithmetic and was refused as "expected a literal or a parameter"
+	// (2026-12-04, the query engine checked live). Arithmetic over constants is a constant, settled here with the
+	// others: numbers by their arithmetic, `+` of two strings by concatenation, as the computed road reads them
+	// (BuildColumnExprFromAst). A side still empty is a parameter nobody set while the query is only described
+	// (WithEveryParameter), and empty is the answer then too.
+	//
+	// ⚠ EMPTY BY ITS KIND, not by IsEmpty, which a zero also answers: `0 - 1` was "a side still empty", and
+	// `Quantity > -1` passed no row (2026-12-04, live).
+	if (e.m_kind == ibQueryAstExprKind::Arith && e.m_lhs && e.m_rhs) {
+		const ibValue lhs = EvalValue(*e.m_lhs, params);
+		const ibValue rhs = EvalValue(*e.m_rhs, params);
+		if (lhs.GetType() == ibValueTypes::TYPE_EMPTY || rhs.GetType() == ibValueTypes::TYPE_EMPTY)
+			return ibValue();
+		if (e.m_arith == ibQueryArithOp::Add
+		    && lhs.GetType() == ibValueTypes::TYPE_STRING && rhs.GetType() == ibValueTypes::TYPE_STRING)
+			return ibValue(lhs.GetString() + rhs.GetString());
+		if (lhs.GetType() != ibValueTypes::TYPE_NUMBER || rhs.GetType() != ibValueTypes::TYPE_NUMBER)
+			ThrowQueryException(e.m_line, e.m_col, _("arithmetic over constants takes numbers, or two strings to join with '+'"));
+		const ibNumber a = lhs.GetNumber(), b = rhs.GetNumber();
+		if ((e.m_arith == ibQueryArithOp::Div || e.m_arith == ibQueryArithOp::Mod) && b.IsZero())
+			ThrowQueryException(e.m_line, e.m_col, _("division by zero"));
+		switch (e.m_arith) {
+		case ibQueryArithOp::Add: return ibValue(a + b);
+		case ibQueryArithOp::Sub: return ibValue(a - b);
+		case ibQueryArithOp::Mul: return ibValue(a * b);
+		case ibQueryArithOp::Div: return ibValue(a / b);
+		case ibQueryArithOp::Mod: return ibValue(a % b);
+		}
+	}
 	// ⭐ `DATETIME(2026, 1, 1)` IS A LITERAL that happens to be spelled as a call — every argument is a
 	// constant by construction, so it is settled here with the other constants rather than travelling
 	// as an expression the server would rebuild per row. Reached by a comparison value, a virtual
@@ -1718,7 +1748,10 @@ bool IsConstantSide(const ibQueryAstExpr& e)
 	return e.m_kind == ibQueryAstExprKind::Literal || e.m_kind == ibQueryAstExprKind::Param
 	    || e.m_kind == ibQueryAstExprKind::Value
 	    || (e.m_kind == ibQueryAstExprKind::ScalarCall
-	        && (e.m_scalar == ibQueryScalarFn::DateTime || e.m_scalar == ibQueryScalarFn::Type));
+	        && (e.m_scalar == ibQueryScalarFn::DateTime || e.m_scalar == ibQueryScalarFn::Type))
+	    // …and arithmetic over them, which EvalValue folds (`-1` is `0 - 1`)
+	    || (e.m_kind == ibQueryAstExprKind::Arith && e.m_lhs && e.m_rhs
+	        && IsConstantSide(*e.m_lhs) && IsConstantSide(*e.m_rhs));
 }
 
 std::optional<bool> KnownBeforeRows(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params)

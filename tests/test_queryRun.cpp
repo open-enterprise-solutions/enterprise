@@ -11,9 +11,11 @@
 //   * TOP n picks the rows a temporary table keeps by the order written with it (#739);
 //   * `T.Ref.Presentation` is PRESENTATION(T.Ref), in SELECT, WHERE and ORDER BY (#743);
 //   * a CASE branch may be a condition, and a CASE stands as a condition (#740);
+//   * a minus before a number, and arithmetic over constants, are a value a comparison takes;
 //   * a figure of TOTALS may be a CASE over folds (#736);
 //   * a field after CAST(… AS T) is T's, whatever the other sources hold (#734);
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
+//   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
 //   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
 //   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738).
 // =============================================================================
@@ -350,6 +352,17 @@ TEST_F(QueryRunFix, ACaseBranchMayBeACondition) {
 		EXPECT_EQ(row.at(wxT("B")).GetBoolean(), row.at(wxT("N")).GetInteger() > 1) << row.at(wxT("N")).GetInteger();
 }
 
+// A minus before a number is a negative number, and arithmetic over constants is a constant: a comparison takes either
+// as it takes a literal (2026-12-04, checked live: `WHERE Quantity > -1` was refused as "expected a literal or a
+// parameter").
+TEST_F(QueryRunFix, ArithmeticOverConstantsIsAComparisonValue) {
+	EXPECT_EQ(RowsOf(wxT("SELECT Number FROM Document.Sale AS S WHERE S.Number > -1")), 3);
+	EXPECT_EQ(RowsOf(wxT("SELECT Number FROM Document.Sale AS S WHERE S.Number > 4 - 3")), 2);
+	EXPECT_EQ(RowsOf(wxT("SELECT Number FROM Document.Sale AS S WHERE S.Number = &N * 2 - 1"),
+		{ { wxT("N"), ibValue(ibNumber(2)) } }), 1);
+	EXPECT_EQ(RowsOf(wxT("SELECT Number FROM Document.Sale AS S WHERE -1 < 0")), 3);
+}
+
 // A figure of TOTALS may be a CASE over folds - a ratio guards its zero denominator - and two of them stand side by side
 // (#736: "expected a column" at the CASE).
 TEST_F(QueryRunFix, AFigureMayBeACaseOverFolds) {
@@ -398,6 +411,47 @@ TEST_F(QueryRunFix, ACaseComparingAScalarCallOverAJoinIsAnswered) {
 		"GROUP BY CASE WHEN ISNULL(B.Number, 0) = 2 THEN 0 ELSE B.Number END")), { wxT("M"), wxT("Q") }))
 		sums[row.at(wxT("M")).GetInteger()] = row.at(wxT("Q")).GetInteger();
 	EXPECT_EQ(sums, (std::map<int, int>{ { 0, 2 }, { 1, 1 }, { 3, 3 } }));
+}
+
+// A CASE whose arms answer with values of different types - a placeholder string where a reference is missing - holds
+// each as it is: the string reads as the string, the reference as the reference, over one source and over a LEFT JOIN,
+// selected and grouped by (#750, checked live: the reference came back as the bytes of its key).
+TEST_F(QueryRunFix, ACaseOfAStringAndAReferenceReadsEach) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibString& text : {
+		ibString(wxT("SELECT S.Number AS N, S.Ref AS R, CASE WHEN S.Number = 2 THEN \"two\" ELSE S.Ref END AS C "
+			"FROM Document.Sale AS S")),
+		ibString(wxT("SELECT A.Number AS N, A.Ref AS R, CASE WHEN ISNULL(B.Number, 0) = 2 THEN \"two\" ELSE B.Ref END AS C "
+			"FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref")) }) {
+		const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(text), { wxT("N"), wxT("R"), wxT("C") });
+		ASSERT_EQ(read.size(), 3u) << text;
+		for (const std::map<ibString, ibValue>& row : read) {
+			const int number = row.at(wxT("N")).GetInteger();
+			if (number == 2)
+				EXPECT_EQ(row.at(wxT("C")).GetString(), ibString(wxT("two"))) << text;
+			else
+				EXPECT_TRUE(row.at(wxT("C")).CompareValueEQ(row.at(wxT("R")))) << number << ": " << text;
+		}
+	}
+
+	int strings = 0, references = 0, referenced = 0;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT(
+		"SELECT CASE WHEN S.Number = 2 THEN \"two\" ELSE S.Ref END AS C, SUM(S.Number) AS Q FROM Document.Sale AS S "
+		"GROUP BY CASE WHEN S.Number = 2 THEN \"two\" ELSE S.Ref END")), { wxT("C"), wxT("Q") })) {
+		const ibValue& c = row.at(wxT("C"));
+		if (c.GetType() == ibValueTypes::TYPE_STRING) {
+			EXPECT_EQ(c.GetString(), ibString(wxT("two")));
+			EXPECT_EQ(row.at(wxT("Q")).GetInteger(), 2);
+			++strings;
+		}
+		else if (IsReference(c.GetClassType())) {
+			referenced += row.at(wxT("Q")).GetInteger();
+			++references;
+		}
+	}
+	EXPECT_EQ(strings, 1);
+	EXPECT_EQ(references, 2);
+	EXPECT_EQ(referenced, 4);   // the sales numbered 1 and 3, a group each
 }
 
 // A walk inside a CASE branch on the joined side of a LEFT JOIN is read through the rows one level down, and the select

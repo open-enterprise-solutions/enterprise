@@ -871,6 +871,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   "unknown attribute 'Presentation'" (#743).
 - **A `CASE` branch may be a condition**, and a `CASE` may stand as one: `WHERE CASE WHEN &C = … THEN TRUE ELSE
   T.Company = &C END` said "expected END" (#740).
+- **A negative number is a comparison value**, and so is arithmetic over constants: `WHERE T.Quantity > -1` said
+  "expected a literal or a parameter as the comparison value".
 - **A `TOTALS` figure may be a `CASE` over aggregates**, so a ratio can guard a zero denominator:
   `TOTALS CASE WHEN SUM(a) = 0 THEN 0 ELSE SUM(b) / SUM(a) END AS X` said "expected a column" (#736).
 - **`CAST(x AS Document.Y).Field` reads the document's field** when another source of the query has a field of that
@@ -878,6 +880,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **Over a `JOIN`**, a `CASE` comparing `ISNULL(…)` is no longer refused (#750), a reference walk inside a `CASE` on
   the joined side no longer fails with "Column unknown" (#742), and a walk through a reference of several types reads
   what it reads without the join (#733).
+- **A `CASE` whose branches give values of different types holds each as it is**: `CASE WHEN … THEN "no folder" ELSE
+  G.Parent END` reads the string as the string and the reference as the reference, selected and grouped by. The
+  reference came back as the bytes of its key (#750).
 - **A grouped query sorted by a walk from a grouped key** runs beside a key computed through a walk. It was refused
   with a name the author never wrote, `q_carried2` (#741).
 - **`TOTALS BY <a catalog's reference> HIERARCHY` runs**, `HIERARCHYONLY` too. It failed with "Column unknown" (#744).
@@ -886,6 +891,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A report's figures are headed by their own fields.** A figure column took the title and the drill-down path of
   another resource when a resource declared before it was not selected (#732). A named figure takes the title set on
   it, and a figure named like a field of the query shows the figure on headings and the field on detail rows (#737).
+- **A report with no structure over a query with its own `TOTALS` shows the query's tree**: a heading per key it
+  totals by and the records under them, as `compose_run` with `query` answers. It showed the grand total alone.
 - **A list grouped by a field with its hierarchy, read anew on one of the value's folders, shows the folder under the
   heading above it.** The folder came back at the top, its heading gone.
 - **A sort or a filter keeps the folder a list is in and its current row.** The list went back to the top, and its row
@@ -1130,6 +1137,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   no debugger and names `app_run` with `restart: true`; `app_run`'s `debug` says which verbs need it. And `app_run`
   no longer starts a second application beside one it started without the debugger: it asks for `restart: true`,
   as it did beside a debug session.
+- **MCP: `compose_run`, `code_run` and the window's picture act for the person in the running application.** Not
+  stopped at a breakpoint, the application had nobody for them: a parameter given as an `expression` was refused as
+  "there is no runtime in this process to evaluate against", `code_run` ran its code as no user, and a picture
+  captured nothing and was written to the journal as declined. They act for the session stopped at a breakpoint,
+  else the server's own, else the one person working in the application; with several working, they say to stop
+  the one meant. A picture that nobody was asked for is no longer written down as declined.
 - **MCP: an object created and deleted before the application is written leaves no trace in `database_diff`.**
   Its parents read "changed" and the change read as structural until the application was written; the same
   count was in `app_apply`'s `changes`.

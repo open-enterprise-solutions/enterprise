@@ -18,6 +18,7 @@
 #include "backend/metadataApplication.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h"
+#include "backend/session/sessionSnapshot.h"   // the base's sessions, of which a command acts for the one person
 #include "backend/session/workerPool.h"
 
 #include "core/memory/memoryStream.h"
@@ -74,6 +75,50 @@ bool IsSessionParked(const ibString& sessionGuid)
 {
 	auto sess = ParkedSession(sessionGuid);
 	return sess && sess->Debug().m_debugLoop.load(std::memory_order_acquire);
+}
+
+// ⭐⭐ THE SESSION A COMMAND THAT NEEDS NO STOP ACTS FOR — a report read, sent code, a picture of the window: the
+// stopped one while there is a stop, else the process's own (what this thread's Current() answers — a server's
+// login), else THE ONE PERSON working in this base.
+//
+// 🛑 NOBODY'S, SINCE A WORKSPACE STOPPED BEING THE PROCESS'S OWN (2026-10-31, appData.cpp — a web server's visitors
+// each took it). In a workspace nothing answered on this thread: a report's computed parameter had no root to be
+// worked out against ("there is no runtime in this process to evaluate against"), its read rented nobody's policy,
+// sent code ran as no user, and a picture found no window and was written down as refused (2026-12-04).
+//
+// ⚠ SEVERAL PEOPLE ARE NOT GUESSED BETWEEN: the one to act for is named by stopping it. A guess would read, run and
+// photograph as somebody else.
+std::shared_ptr<ibSession> DebuggedSession(ibString& refusal)
+{
+	if (ibSession* const current = ibSession::Current())
+		return current->shared_from_this();
+
+	auto* reg = debugServer != nullptr ? ibApplicationInstance::GetSessionRegistry(debugServer->GetApplicationInstance()) : nullptr;
+	if (reg == nullptr) {
+		refusal = _("The application is not running here, so there is nobody to act for.");
+		return nullptr;
+	}
+
+	// The base's rows, of every process; Find keeps this one's.
+	const ibSessionSnapshot sessions = reg->GetClusterSnapshot();
+	std::shared_ptr<ibSession> person;
+	unsigned int people = 0;
+	for (unsigned int idx = 0; idx < sessions.GetSessionCount(); ++idx) {
+		if (sessions.GetSessionKind(idx) != static_cast<int>(ibSessionKind::Workspace))
+			continue;
+		if (std::shared_ptr<ibSession> found = reg->Find(sessions.GetSession(idx)).Share()) {
+			person = std::move(found);
+			++people;
+		}
+	}
+	if (people == 1)
+		return person;
+
+	refusal = people == 0
+		? ibString(_("Nobody is working in this application, so there is no session to act for."))
+		: ibString::Format(_("%u people are working in this application. Stop the one to act for at a breakpoint "
+			"and ask again."), people);
+	return nullptr;
 }
 
 // ⭐⭐ THE DEBUGGER'S WORK RUNS ON THE STOPPED THREAD, not on this one: handed to the session parked in
@@ -1867,6 +1912,7 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 
 		ibMemoryBuffer png;
 		ibString focus;
+		bool asked = false;   // …and only a person who was asked has an answer to write down
 
 		// 🛑⭐⭐ NOT WHILE THE RUNTIME IS PARKED, and this is the whole nature of the thing. Every other
 		// command here NEEDS the stop: the stack, the locals and the sandbox exist only because
@@ -1890,18 +1936,21 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		// The same rule the sandbox already keeps two branches up for its `tell`, and the same door:
 		// the session's worker pool, which on the desktop IS wxTheApp::CallAfter and runs the task
 		// inline when the caller is already on the main thread.
-		else if (ibSession* const session = ibSession::Current()) {
+		else if (const std::shared_ptr<ibSession> session = DebuggedSession(focus)) {
 
+			const ibSessionScope actingFor(session.get());
 			const auto capture = [&]() {
-				if (auto* frame = ibSession::CurrentFrame())
+				if (auto* frame = ibSession::CurrentFrame()) {
+					asked = true;
 					frame->CaptureWindow(reason, area, format, png, focus);
+				}
 			};
 
 			if (ibWorkerPool* const pool = session->GetWorkerPool()) {
 				try {
 					// Waits for it: the answer has to be in hand before the reply is written, and the
 					// far end is already waiting on us.
-					pool->Execute(session, capture);
+					pool->Execute(session.get(), capture);
 				}
 				catch (...) {
 					focus = _("The window could not be captured.");
@@ -1922,7 +1971,10 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		// It goes to the ACCOUNTANT'S journal, not the engine's: this is not a technical event, it
 		// is something that was done with a person's data, and that is exactly the surface an
 		// auditor reads.
-		if (ibLogger* const logger = ibApplicationInstance::GetLogger(debugServer->GetApplicationInstance())) {
+		//
+		// ⚠ …OF A PERSON WHO WAS ASKED. A refusal made here — a stop, nobody to act for, no window — asked nobody, and
+		// was written down as "DECLINED" all the same (2026-12-04).
+		if (ibLogger* const logger = ibApplicationInstance::GetLogger(debugServer->GetApplicationInstance()); asked && logger != nullptr) {
 
 			const bool taken = png.GetDataLen() > 0;
 
@@ -1977,7 +2029,15 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 			// silently. Compiling where it runs retires all four.
 			ibJobRunRequest request;
 			request.Read(commandReader);
-			state.m_accepted = ibJobRunByteCode::Start(request, state);
+			// …AS THE PERSON IT IS SENT TO: the run takes the user of the session that starts it (DebuggedSession).
+			ibString refusal;
+			if (const std::shared_ptr<ibSession> session = DebuggedSession(refusal)) {
+				const ibSessionScope actingFor(session.get());
+				state.m_accepted = ibJobRunByteCode::Start(request, state);
+			}
+			else {
+				state.m_refusal = refusal;
+			}
 		}
 		else {
 			ibString token;
@@ -2018,9 +2078,15 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 			ibBinaryProvider().Read(nodeReader, request);
 		}
 
+		// …FOR THE SESSION IT IS READ FOR (DebuggedSession): its root works out a computed parameter, and the read
+		// rents its policy.
 		ibDataNode result;
 		ibString   refusal;
-		const bool answered = ibComposeRunSchema::Run(request, result, refusal);
+		bool       answered = false;
+		if (const std::shared_ptr<ibSession> session = DebuggedSession(refusal)) {
+			const ibSessionScope actingFor(session.get());
+			answered = ibComposeRunSchema::Run(request, result, refusal);
+		}
 
 		ibWriterMemory payload;
 		if (answered)

@@ -1696,6 +1696,39 @@ TEST(QueryComposerBranches, EachOutputKeepsItsOwnKeyWhenTheSelectionDoesNotCarry
 	EXPECT_EQ((std::set<std::string>{ "Main", "Spare" }), byWarehouse.m_keys);
 }
 
+// A QUESTION WITH TOTALS OF ITS OWN AND NO LADDER — compose_run `query` — answers with the author's tree: a heading per
+// key it folds by, and its records whole under them. Read as a ladder of no levels, the headings went to the
+// cross-table road and the records were stepped over: the grand total alone (2026-12-04).
+TEST(QueryComposerBranches, AQuestionWithTotalsOfItsOwnAnswersWithItsTree)
+{
+	RowsInMemory sales(ibT("Sale"),
+		{ { ibT("Partner"), ibValueTypes::TYPE_STRING }, { ibT("Amount"), ibValueTypes::TYPE_NUMBER } },
+		{ { ibValue(ibString(ibT("North"))), ibValue(100) },
+		  { ibValue(ibString(ibT("North"))), ibValue(20) },
+		  { ibValue(ibString(ibT("South"))), ibValue(30) } });
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&sales);
+	const ibSourceMetaDataScope scope(&cfg);
+
+	ibDataDBComposer composer;
+	composer.SetMetaData(&cfg);
+	composer.FromText(ibT("SELECT Sale.Partner AS Partner, Sale.Amount AS Amount FROM Document.Sale AS Sale "
+		"TOTALS SUM(Amount) BY Partner"));
+	ASSERT_EQ(1u, composer.Outputs().size()) << "the one output a composition is born with";
+
+	KeptOutput kept;
+	composer.Outputs()[0].m_driver = &kept;
+	ASSERT_NO_THROW(EXPECT_TRUE(composer.Run()));
+
+	EXPECT_EQ((std::set<std::string>{ "North", "South" }), kept.m_keys) << "a heading per key the question folds by";
+	ASSERT_EQ(3u, kept.m_records.size()) << "and its records under them";
+	int amount = 0;
+	for (const std::map<ibString, ibValue>& record : kept.m_records)
+		amount += record.at(ibT("Amount")).GetInteger();
+	EXPECT_EQ(150, amount) << "each record whole";
+}
+
 // A GROUP OF THE SELECTED FIELDS HEADS ITS COLUMNS IN THE READER'S LANGUAGE, as a column's title is read
 // (docs/private/selected-field-groups.md §5.6): the tree a driver is handed holds the text, never the form it is stored
 // in. Both languages say the same word here, so the answer is that word whatever language the machine reads in.
