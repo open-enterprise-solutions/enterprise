@@ -23,6 +23,12 @@
 # through the program's rpath to `_fb` as 71.1 was; the libraries name each other `@loader_path/…`, as Firebird's
 # build names its 71.1, and are signed again (ad hoc) after the names are rewritten.
 #
+# 🛑 `--enable-rpath`, OR THE DATA LIBRARY IS THE STUB. Without it ICU 63 names a library by its bare file name, and
+# pkgdata — which links the data library — reads that name's flag with the name cut off and glues the two
+# (`-install_namelibicudata.63.dylib`): the link fails, make goes on, the 34 KB stub stays in its place, and Firebird
+# finds no acceptable ICU (the nightly, 2026-12-04). With it every library is named by its full path, which the loop
+# below rewrites; the rpath to the build folder it leaves is deleted there.
+#
 # Run from the repository root. Leaves ./fbkit (the kit) and ./fb5pkg (the unpacked package —
 # package-macos.sh takes isql from it for its smoke test).
 set -euo pipefail
@@ -46,17 +52,27 @@ tar -xzf icu63.tgz -C icu63
 icu="$PWD/icu63/out"
 (cd icu63/icu/source \
   && export MACOSX_DEPLOYMENT_TARGET=14.0 \
-  && ./configure --prefix="$icu" --disable-samples --disable-tests --disable-extras --disable-icuio \
+  && ./configure --prefix="$icu" --enable-rpath --disable-samples --disable-tests --disable-extras --disable-icuio \
        --disable-layoutex > ../../configure.log \
   && make -j"$(sysctl -n hw.ncpu)" > ../../make.log \
   && make install > ../../install.log) \
   || { echo "::error::ICU 63.1 did not build"; tail -n 50 icu63/configure.log icu63/make.log icu63/install.log; exit 1; }
+# A pkgdata that fails does not fail make: the data library would be the stub, and only Firebird would say so.
+if [ "$(stat -f%z "$icu/lib/libicudata.63.1.dylib")" -lt 1000000 ]; then
+  echo "::error::ICU 63.1's data library is the stub - pkgdata did not link the data:"
+  ls -la "$icu/lib"
+  tail -n 50 icu63/make.log
+  exit 1
+fi
 rm -f fbkit/lib/libicu*
 for lib in libicudata libicuuc libicui18n; do
   cp -a "$icu/lib/$lib.63.1.dylib" "$icu/lib/$lib.63.dylib" fbkit/lib/
   install_name_tool -id "@rpath/lib/$lib.63.dylib" \
     -change "$icu/lib/libicudata.63.dylib" "@loader_path/libicudata.63.dylib" \
     -change "$icu/lib/libicuuc.63.dylib" "@loader_path/libicuuc.63.dylib" "fbkit/lib/$lib.63.1.dylib"
+  if otool -l "fbkit/lib/$lib.63.1.dylib" | grep -qF "path $icu/lib "; then
+    install_name_tool -delete_rpath "$icu/lib" "fbkit/lib/$lib.63.1.dylib"
+  fi
   if otool -L "fbkit/lib/$lib.63.1.dylib" | grep -qF "$icu"; then
     echo "::error::$lib.63.1.dylib still names the folder it was built in:"
     otool -L "fbkit/lib/$lib.63.1.dylib"

@@ -5,9 +5,11 @@
 #
 # ⭐ A BASE KEEPS ITS STRINGS' UNICODE ORDER UNDER THE ICU THAT REGISTERED IT, and Firebird refuses that order under
 # another - at the first query, not at the open: the demo opened a base made on Windows and refused every query on
-# Debian 12 (2026-12-04). So every kit carries ICU 63.1 (firebird-kit-linux.sh, firebird-kit-macos.sh), and each
-# sys.fdb of <examples> is copied and asked one comparison in that order, through the kit as the package lays it out
-# and Firebird's own isql put into it: package-bases.sh asks the Linux kit the demo runs, package-macos.sh the Mac one.
+# Debian 12 (2026-12-04). So every kit carries ICU 63.1 (firebird-kit-linux.sh, firebird-kit-macos.sh), and the
+# sys.fdb of each base of <examples> is copied and asked one comparison in that order, through the kit as the package
+# lays it out and Firebird's own isql put into it: package-bases.sh asks the Linux kit the demo runs, package-macos.sh
+# the Mac one. A base is what package-bases.sh packs — a folder with an infobase.conf: a folder without one is not
+# packed, and is not asked.
 set -euo pipefail
 
 fb="$1"
@@ -17,7 +19,8 @@ cat > "$check/read.sql" <<'SQL'
 SELECT COUNT(*) AS READ_ FROM RDB$DATABASE WHERE _UTF8 'a' COLLATE UNICODE < _UTF8 'b';
 SQL
 
-for fdb in "$examples"/*/sys.fdb; do
+for conf in "$examples"/*/infobase.conf; do
+  fdb="$(dirname "$conf")/sys.fdb"
   [ -e "$fdb" ] || continue
   name="$(basename "$(dirname "$fdb")")"
   cp "$fdb" "$check/sys.fdb"

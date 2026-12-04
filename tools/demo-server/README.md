@@ -28,7 +28,7 @@ hand the server a file to open. The web server runs as `oes`, on the loopback al
 A folder in `examples/` with an `infobase.conf` and its database. The nightly packs every such folder
 (`.github/nightly/package-bases.sh`); its name is the address: `examples/fb_test_buh` → `https://<name>/fb_test_buh/`.
 The database is named `sys.fdb`, in lower case: Linux tells the cases apart. A base saved before OES-RPC 1.0 (2026-10-26)
-does not open and fails the whole nightly, so it does not carry an `infobase.conf`: `examples/ui-gallery` waits for that.
+does not open and fails the whole nightly, so it does not carry an `infobase.conf`.
 
 ## Setting it up — Google Cloud, e2-micro
 
