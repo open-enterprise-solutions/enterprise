@@ -313,6 +313,21 @@ class Lines(PageTest):
         self.assertGreaterEqual(page.locator('.column-footer').first.bounding_box()['height'], 2 * 16)
 
 
+class ColumnColours(PageTest):
+    """A column's title in its own colour (HeaderForegroundColour). Its cells' colours come as their look (test_theme)."""
+
+    def title_colour(self, page, text):
+        return page.locator('.tabulator-col .column-header', has_text=text).first.evaluate(
+            '(one) => getComputedStyle(one).color')
+
+    def test_a_title_is_drawn_in_its_column_s_colour(self):
+        columns = [column(NAME, 'Name', HeaderForegroundColour='200,0,0'), column(STOCK, 'Stock')]
+        page = self.start({'tabs': [tab(columns=columns)]})
+        self.row('Item 1').wait_for()
+        self.assertEqual(self.title_colour(page, 'Name'), 'rgb(200, 0, 0)')
+        self.assertNotEqual(self.title_colour(page, 'Stock'), 'rgb(200, 0, 0)')
+
+
 class CellSelection(PageTest):
     def test_the_cell_is_marked_and_its_row_tinted(self):
         page = self.start({'tabs': [tab(selection=0)]})

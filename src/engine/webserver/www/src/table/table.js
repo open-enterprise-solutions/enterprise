@@ -41,7 +41,7 @@
 // THE FIRST COLUMN'S CELL is the row's as much as its own, as the thin client draws it: the step in, the expander, the
 // row's picture, what the cell shows (firstCell). A row with a Group is that caption alone, across the whole line.
 
-import { ColumnView, Control, EventKind, defineControl, textWidth } from '../controls/control.js';
+import { ColumnView, Control, EventKind, colour, defineControl, onFill, textWidth } from '../controls/control.js';
 import { CommandBar, shortcutCommand } from '../controls/commandBar.js';
 import { InputMask } from '../controls/inputMask.js';
 import { TextEditor } from '../controls/textEditor.js';
@@ -1169,7 +1169,8 @@ class Table extends Control {
 			headerHozAlign: alignOf(child.HeaderAlign ?? 0),
 			// The header's picture and sort are in the definition, so one changed draws the header again.
 			titleFormatter: (cell, header) => headerOf(this, cell.getValue(), header),
-			titleFormatterParams: { picture: state.HeaderPicture ?? '', sort: state.Sort ?? 0, sortable },
+			titleFormatterParams: { picture: state.HeaderPicture ?? '', sort: state.Sort ?? 0, sortable,
+				colour: child.HeaderForegroundColour ?? '' },
 			// The sort is the server's: asked of it, the arrow and the rows come back with its answer.
 			headerClick: sortable ? () => this.send(EventKind.Sort, { Column: id }) : undefined,
 			// By its header alone, as the thin client's: an edge in every cell takes the click meant for the row.
@@ -1611,16 +1612,17 @@ class Table extends Control {
 }
 
 /**
- * A column's header: its picture, its caption, and the arrow of the sort the server keeps on it — up ascending; one
- * that sorts shows a pointer.
+ * A column's header: its picture, its caption in its own colour if it has one (its HeaderForegroundColour, as each
+ * theme paints it), and the arrow of the sort the server keeps on it — up ascending; one that sorts shows a pointer.
  * @param {Table} owner
  * @param {string} caption
- * @param {{picture: string, sort: number, sortable: boolean}} header
+ * @param {{picture: string, sort: number, sortable: boolean, colour?: string}} header
  */
 function headerOf(owner, caption, header) {
 	const element = document.createElement('span');
 	element.className = 'column-header';
 	element.classList.toggle('sortable', header.sortable);
+	element.style.color = onFill(colour(header.colour), '')[0];
 	const url = owner.context.picture(header.picture);
 	if (url) {
 		const image = document.createElement('img');

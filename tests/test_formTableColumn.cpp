@@ -192,3 +192,44 @@ TEST(FormTableColumn, ALabelIsReadOnly)
 	EXPECT_FALSE(column.Has(ibT("Mask")));
 	EXPECT_EQ(column.m_column->GetEvent(ibString(ibT("OnChange"))), nullptr);
 }
+
+// A column said read-only (its ReadOnly) is: off as it is born, on as set, kept by a save — and its colours with it,
+// none as it is born.
+TEST(FormTableColumn, ReadOnlyAndItsColoursSurviveASave)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	ColumnUnderTest written;
+	ASSERT_TRUE(written.IsOk());
+	EXPECT_FALSE(written.m_column->IsReadOnly());
+	const ibPropertyColour* const bornColour = dynamic_cast<ibPropertyColour*>(written.m_column->GetProperty(ibString(ibT("ForegroundColour"))));
+	ASSERT_NE(bornColour, nullptr);
+	EXPECT_FALSE(bornColour->GetValueAsColour().IsOk());
+
+	auto set = [&](const ibChar* name, const ibVariant& value) {
+		return ibPropertyGate::SetValue(nullptr, written.m_column->GetProperty(ibString(name)), value);
+	};
+	ASSERT_TRUE(set(ibT("ReadOnly"), ibVariant(true)));
+	ASSERT_TRUE(set(ibT("ForegroundColour"), ibVariant(ibString(ibT("200,0,0")))));
+	ASSERT_TRUE(set(ibT("BackgroundColour"), ibVariant(ibString(ibT("255,255,200")))));
+	ASSERT_TRUE(set(ibT("HeaderForegroundColour"), ibVariant(ibString(ibT("0,0,160")))));
+	EXPECT_TRUE(written.m_column->IsReadOnly());
+	EXPECT_TRUE(written.Has(ibT("PasswordMode")));   // still an Input: read-only is not a Label
+
+	ibDataNode node;
+	ASSERT_TRUE(written.m_column->WriteData(node));
+	ColumnUnderTest read;
+	ASSERT_TRUE(read.IsOk());
+	ASSERT_TRUE(read.m_column->ReadData(node));
+	EXPECT_TRUE(read.m_column->IsReadOnly());
+	EXPECT_EQ(read.View(), (int)ibColumnView_Input);
+	auto colour = [&](const ibChar* name) {
+		const ibPropertyColour* const property = dynamic_cast<ibPropertyColour*>(read.m_column->GetProperty(ibString(name)));
+		return property != nullptr ? property->GetValueAsString() : ibString();
+	};
+	EXPECT_EQ(colour(ibT("ForegroundColour")), ibString(ibT("200,0,0")));
+	EXPECT_EQ(colour(ibT("BackgroundColour")), ibString(ibT("255,255,200")));
+	EXPECT_EQ(colour(ibT("HeaderForegroundColour")), ibString(ibT("0,0,160")));
+}

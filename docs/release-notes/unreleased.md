@@ -432,6 +432,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A table column can be read-only and have its own colours.** A column's new `ReadOnly` shows its cells as an input
+  would but opens no editor on them: nothing is typed, chosen or cleared, and the column stays an input. Its new
+  `ForegroundColour` and `BackgroundColour` colour its cells (a conditional appearance that sets a colour is drawn over
+  them), and `HeaderForegroundColour` colours its title in the header; both clients draw them alike.
 - **A list's filter, sort and grouping as tables on its form.** A dynamic list and a value table offer `Filter`,
   `Sort` and `Grouping` among their fields: placed on the form from the attribute's "+", each is a table, and what a
   person changes in it changes the list at once. Their commands are the settings window's - a new item or group,
