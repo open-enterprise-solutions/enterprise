@@ -18993,6 +18993,16 @@ msgstr "ім'я блокування"
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"
 msgstr "LockForUpdate утримує набір до кінця транзакції, а транзакцію не відкрито: почніть її перед Read"
 
+#: src/engine/backend/metaCollection/partial/commonObject.cpp:2931
+#, c-format
+msgid "%s: writing cancelled by the beforeWrite handler of its form"
+msgstr "%s: запис скасовано обробником beforeWrite його форми"
+
+#: src/engine/backend/metaCollection/partial/commonObject.cpp:2985
+#, c-format
+msgid "%s: writing cancelled by the onWrite handler of its form"
+msgstr "%s: запис скасовано обробником onWrite його форми"
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:500
 msgid "Horizontal lines"
 msgstr "Горизонтальні лінії"

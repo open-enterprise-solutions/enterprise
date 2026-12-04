@@ -113,8 +113,12 @@ void ibValueForm::CallAsAction(const ibActionId& lNumAction, ibBackendValueForm*
 		// Not a form-level id — hand it to the command provider. A tablebox routes it internally (a view-state
 		// Command_* or down to its model's CallAsCommand with the front-owned row); an object source runs its
 		// own object command.
-		if (ibStandardCommandSource* provider = GetCommandProvider())
+		if (ibStandardCommandSource* provider = GetCommandProvider()) {
+			// A write the command makes of the object this form shows is the form's own (#770): its module is asked
+			// around it. Any other write the command makes is not.
+			ibFormWriteScope writing(this, GetSourceObject());
 			provider->CallAsAction(lNumAction, srcForm);
+		}
 		break;
 	}
 }

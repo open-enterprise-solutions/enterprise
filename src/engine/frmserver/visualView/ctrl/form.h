@@ -514,6 +514,12 @@ public:
 
 	virtual void NotifyChoice(ibValue& vSelected);
 
+	// Around a write this form started (#770, ibFormWriteScope): its module's beforeWrite(Cancel), onWrite(Cancel) and
+	// afterWrite(), called by name as beforeOpen is.
+	virtual bool CallBeforeWrite() override;
+	virtual bool CallOnWrite() override;
+	virtual void CallAfterWrite() override;
+
 	ibValue CreateControl(const ibValueType* classControl, const ibValue& vControl);
 	ibValue FindControl(const ibValue& vControl);
 	void RemoveControl(const ibValue& vControl);

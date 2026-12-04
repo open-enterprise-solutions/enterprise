@@ -18358,6 +18358,16 @@ msgstr ""
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"
 msgstr ""
 
+#: src/engine/backend/metaCollection/partial/commonObject.cpp:2931
+#, c-format
+msgid "%s: writing cancelled by the beforeWrite handler of its form"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObject.cpp:2985
+#, c-format
+msgid "%s: writing cancelled by the onWrite handler of its form"
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:500
 msgid "Horizontal lines"
 msgstr ""

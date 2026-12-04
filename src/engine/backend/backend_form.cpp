@@ -98,3 +98,26 @@ bool ibBackendValueForm::UpdateFormUniqueKey(const ibUniqueKeyPair& guid)
 	if (ibSession::CurrentFrame() != nullptr) return ibSession::CurrentFrame()->UpdateFormUniqueKey(guid);
 	return false;   // no windows in this process — nothing showing the old key, nothing to re-key
 }
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// The innermost scope of this thread — a file static, as a thread_local cannot be a member of an exported class.
+namespace {
+thread_local ibFormWriteScope* s_currentFormWrite = nullptr;
+}
+
+ibFormWriteScope::ibFormWriteScope(ibFormWriteHandler* form, const ibSourceDataObject* object)
+	: m_form(form), m_object(object), m_outer(s_currentFormWrite)
+{
+	s_currentFormWrite = this;
+}
+
+ibFormWriteScope::~ibFormWriteScope()
+{
+	s_currentFormWrite = m_outer;
+}
+
+ibFormWriteHandler* ibFormWriteScope::FormOf(const ibSourceDataObject* object)
+{
+	const ibFormWriteScope* const scope = s_currentFormWrite;
+	return scope != nullptr && object != nullptr && scope->m_object == object ? scope->m_form : nullptr;
+}
