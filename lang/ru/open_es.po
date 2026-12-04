@@ -16634,8 +16634,8 @@ msgid "On detail processing"
 msgstr "Обработка расшифровки"
 
 #: src/engine/frmserver/visualView/ctrl/gridBox.h:249
-msgid "When a cell is clicked - before its value is opened or detailed"
-msgstr "При щелчке по ячейке - до того, как её значение будет открыто или расшифровано"
+msgid "When a cell is clicked - before its value is opened or detailed. Details: the value the cell was composed from, Undefined for a cell with none."
+msgstr "При щелчке по ячейке - до того, как её значение будет открыто или расшифровано. Details: значение, из которого собрана ячейка, или Неопределено, если его нет."
 
 #: src/engine/frmserver/visualView/ctrl/gridBoxDetail.cpp:232
 msgid "Detail by"
