@@ -998,6 +998,8 @@ private:
 	ibPropertySource* m_propertySource = ibPropertyObject::CreateProperty<ibPropertySource>(m_categoryData, ibT("Source"), _("Source"),
 		_("The field of the table's source this column shows and edits. A path through a reference (such as Owner.Description) is shown read-only."),
 		ibValueTypes::TYPE_STRING);
+	ibPropertyBoolean* m_propertyReadOnly = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryData, ibT("ReadOnly"), _("Read only"),
+		_("Whether the column's cells are shown but not edited. Off by default. On, a cell shows its value as an input would and opens no editor: nothing can be typed, chosen or cleared in it, and a double click or Enter goes to the row, as on a row that is not edited."), false);
 
 	ibPropertyCategory* m_categoryStyle = ibPropertyObject::CreatePropertyCategory(ibT("Style"), _("Style"));
 	ibPropertyUInteger* m_propertyWidth = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryStyle, ibT("Width"), _("Width"),
@@ -1014,6 +1016,12 @@ private:
 	ibPropertyPicture* m_propertyFooterPicture = ibPropertyObject::CreateProperty<ibPropertyPicture>(m_categoryStyle, ibT("FooterPicture"), _("Footer picture"),
 		_("An icon in the column's footer cell, beside or instead of the footer text (see Representation)."));
 
+	ibPropertyColour* m_propertyFG = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("ForegroundColour"), _("Foreground"),
+		_("The colour of the text in the column's cells. Default: the table's. A conditional appearance that sets a colour of a cell is drawn over it."));
+	ibPropertyColour* m_propertyBG = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("BackgroundColour"), _("Background"),
+		_("The background colour of the column's cells. Default: the table's. A conditional appearance that sets a background of a cell is drawn over it."));
+	ibPropertyColour* m_propertyHeaderFG = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("HeaderForegroundColour"), _("Header foreground"),
+		_("The colour of the column's title in the header. Default: the header's."));
 	ibPropertyBoolean* m_propertyVisible = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryStyle, ibT("Visible"), _("Visible"),
 		_("Whether the column is shown. A hidden column keeps its data and can be shown again from code."), true);
 	ibPropertyBoolean* m_propertyResizable = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryStyle, ibT("Resizable"), _("Resizable"),

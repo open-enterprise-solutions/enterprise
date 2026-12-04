@@ -233,6 +233,10 @@ public:
 	wxBitmap GetFooterBitmap() const { return m_footer_column.GetBitmap(); }
 	wxBitmapBundle GetFooterBitmapBundle() const { return m_footer_column.GetBitmapBundle(); }
 
+	// The colour its title is drawn in, in the header; not Ok (the default) - the header's own.
+	void SetTitleColour(const wxColour& colour) { m_titleColour = colour; }
+	const wxColour& GetTitleColour() const { return m_titleColour; }
+
 	void SetFooterAlignment(wxAlignment align) { m_footer_column.SetAlignment(align); }
 	wxAlignment GetFooterAlignment() const { return m_footer_column.GetAlignment(); }
 
@@ -294,6 +298,7 @@ private:
 		m_sortAscending;
 
 	ibDataViewFooterColumn m_footer_column;
+	wxColour m_titleColour;
 
 	friend class ibDataViewHeaderWindowBase;
 	friend class ibDataViewHeaderWindow;
