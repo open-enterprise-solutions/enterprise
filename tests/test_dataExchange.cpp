@@ -29,6 +29,7 @@
 #include "activeMetaDataAccess.h"
 #include "backend/appData.h"
 #include "backend/backend_exception.h"
+#include "backend/backend_form.h"            // ibFormWriteScope — a write its form started (#770)
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/value.h"
 #include "backend/databaseLayer/connectionPool.h"
@@ -44,6 +45,7 @@
 #include "backend/session/session.h"
 #include "backend/session/sessionHolder.h"
 #include "backend/session/sessionRegistry.h"
+#include "backend/srcDataObject.h"           // the object as its form holds it
 #include "backend/system/value/valueGuid.h"
 #include "backend/userInfo.h"
 
@@ -342,5 +344,126 @@ TEST_F(DataExchangeFix, AdditionalProperties_LiveThroughTheWrite)
 	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
 	EXPECT_TRUE(Call(Get(item, wxT("AdditionalProperties")), wxT("Get"), { ibValue(ibString(wxT("Written"))) }).GetBoolean())
 		<< "what OnWrite hung on is the caller's to read";
+	EXPECT_EQ(RowsUnder(marked, kWrittenId), 1);
+}
+
+// =============================================================================
+// A WRITE ITS FORM STARTED (#770). The form's write command and the save its close asks for open an ibFormWriteScope
+// for the object the form shows; that object's write then asks the form's module around its own handlers: beforeWrite
+// before anything, onWrite inside the transaction after the object's OnWrite, afterWrite once it is durable. A form
+// stands here as what the write asks of it — it records what it heard, and whether the object's OnWrite had run by
+// then (the marked catalog's OnWrite hangs `Written` on AdditionalProperties).
+// =============================================================================
+
+namespace {
+
+struct HeardForm : ibFormWriteHandler {
+	ibValue m_item;
+	std::vector<std::string> m_heard;
+	bool m_cancelBefore = false;
+	bool m_cancelOn = false;
+
+	bool ObjectWrote() const {
+		ibValue props;
+		const long prop = m_item.FindProp(wxT("AdditionalProperties"));
+		if (prop == wxNOT_FOUND || !const_cast<ibValue&>(m_item).GetPropVal(prop, props))
+			return false;
+		const long get = props.FindMethod(wxT("Property"));
+		ibValue key(ibString(wxT("Written"))), value, found;
+		ibValue* args[] = { &key, &value };
+		return get != wxNOT_FOUND && props.CallAsFunc(get, found, args, 2) && found.GetBoolean() && value.GetBoolean();
+	}
+	bool CallBeforeWrite() override {
+		m_heard.push_back(ObjectWrote() ? "before, the object written" : "before");
+		return !m_cancelBefore;
+	}
+	bool CallOnWrite() override {
+		m_heard.push_back(ObjectWrote() ? "on, after the object's" : "on");
+		return !m_cancelOn;
+	}
+	void CallAfterWrite() override { m_heard.push_back("after"); }
+};
+
+const ibSourceDataObject* AsItsFormHoldsIt(const ibValue& item)
+{
+	return dynamic_cast<const ibSourceDataObject*>(item.GetRef());
+}
+
+} // namespace
+
+TEST_F(DataExchangeFix, FormWrite_AsksTheFormAroundTheObjectsHandlers)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
+	ASSERT_FALSE(item.IsEmpty());
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
+	HeardForm form;
+	form.m_item = item;
+	{
+		ibFormWriteScope writing(&form, AsItsFormHoldsIt(item));
+		ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+	}
+	EXPECT_EQ(form.m_heard, (std::vector<std::string>{ "before", "on, after the object's", "after" }));
+	EXPECT_EQ(RowsUnder(marked, kWrittenId), 1);
+}
+
+TEST_F(DataExchangeFix, FormWrite_ACancelBeforeWritesNothing)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
+	ASSERT_FALSE(item.IsEmpty());
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
+	HeardForm form;
+	form.m_item = item;
+	form.m_cancelBefore = true;
+	std::string refusal;
+	{
+		ibFormWriteScope writing(&form, AsItsFormHoldsIt(item));
+		refusal = Refusal([&] { Call(item, wxT("Write")); });
+	}
+	EXPECT_NE(refusal.find("beforeWrite"), std::string::npos) << refusal;
+	EXPECT_EQ(form.m_heard, (std::vector<std::string>{ "before" }));
+	EXPECT_EQ(RowsUnder(marked, kWrittenId), 0);
+}
+
+TEST_F(DataExchangeFix, FormWrite_ACancelOnWriteRollsTheWriteBack)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
+	ASSERT_FALSE(item.IsEmpty());
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
+	HeardForm form;
+	form.m_item = item;
+	form.m_cancelOn = true;
+	std::string refusal;
+	{
+		ibFormWriteScope writing(&form, AsItsFormHoldsIt(item));
+		refusal = Refusal([&] { Call(item, wxT("Write")); });
+	}
+	EXPECT_NE(refusal.find("onWrite"), std::string::npos) << refusal;
+	EXPECT_EQ(form.m_heard, (std::vector<std::string>{ "before", "on, after the object's" }));
+	EXPECT_EQ(RowsUnder(marked, kWrittenId), 0) << "the row the object wrote is rolled back";
+}
+
+// A write of another object while the form's scope is open — code its module runs, say — asks nobody.
+TEST_F(DataExchangeFix, FormWrite_AnotherObjectsWriteAsksNoForm)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue shown = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kRefusedId) });
+	ibValue other = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
+	ASSERT_FALSE(shown.IsEmpty());
+	ASSERT_FALSE(other.IsEmpty());
+	Set(other, wxT("Description"), ibValue(ibString(wxT("Written"))));
+	HeardForm form;
+	form.m_item = shown;
+	{
+		ibFormWriteScope writing(&form, AsItsFormHoldsIt(shown));
+		ASSERT_EQ(Refusal([&] { Call(other, wxT("Write")); }), std::string());
+	}
+	EXPECT_TRUE(form.m_heard.empty());
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 1);
 }

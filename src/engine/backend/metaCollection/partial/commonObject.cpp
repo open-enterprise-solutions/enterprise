@@ -2926,6 +2926,13 @@ void CheckPredefinedTables(const ibValueRecordDataObjectHierarchyRef& object)
 
 bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 {
+	// A write its form started asks the form's module first, before anything is opened (#770, ibFormWriteScope).
+	ibFormWriteHandler* const writer = ibFormWriteScope::FormOf(this);
+	if (writer != nullptr && !writer->CallBeforeWrite()) {
+		ibBackendCoreException::Error(_("%s: writing cancelled by the beforeWrite handler of its form"), GetSourceCaption());
+		return false;
+	}
+
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 	if (!BeginWriteScope(scope)) return true;
 	ibWriteScope objectScope(*this);   // a refusal below leaves the object as it was (commonObject.h)
@@ -2974,7 +2981,11 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 			return refuse(_("%s: writing cancelled by the OnWrite handler"));
 	}
 
-	CommitWriteScope(scope, objectScope, valueForm, newObject);
+	// …the form's own, inside the same transaction: a cancel there rolls the whole write back.
+	if (writer != nullptr && !writer->CallOnWrite())
+		return refuse(_("%s: writing cancelled by the onWrite handler of its form"));
+
+	CommitWriteScope(scope, objectScope, valueForm, newObject, writer);
 	return true;
 }
 
@@ -3290,6 +3301,13 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		return false;
 	}
 
+	// A write its form started asks the form's module first, before anything is opened (#770, ibFormWriteScope).
+	ibFormWriteHandler* const writer = ibFormWriteScope::FormOf(this);
+	if (writer != nullptr && !writer->CallBeforeWrite()) {
+		ibBackendCoreException::Error(_("%s: writing cancelled by the beforeWrite handler of its form"), GetSourceCaption());
+		return false;
+	}
+
 	// Scaffold via Phase A Begin/CommitWriteScope. Per-recorder middle:
 	// BeforeWrite(wm, pm) + the posted mark (SetPosted) + SetNew
 	// Number codegen + the date of a new one + SaveData +
@@ -3418,6 +3436,10 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 			return refuse(_("%s: writing cancelled by the OnWrite handler"));
 	}
 
+	// …the form's own, inside the same transaction: a cancel there rolls the whole write back.
+	if (writer != nullptr && !writer->CallOnWrite())
+		return refuse(_("%s: writing cancelled by the onWrite handler of its form"));
+
 	// Posting / UndoPosting audit. Layered on top of the generic
 	// record.saved that CommitWriteScope emits — admin sees BOTH the
 	// row change and the posting state change as distinct events.
@@ -3435,7 +3457,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		ibLog->Audit(ibT("document"), evt, GetSourceCaption(), refGuid, refMetaId);
 	}
 
-	CommitWriteScope(scope, objectScope, valueForm, newObject);
+	CommitWriteScope(scope, objectScope, valueForm, newObject, writer);
 	m_registerRecords->RefreshRecordSet();
 	m_sequenceRecords->RefreshRecordSet();
 	return true;

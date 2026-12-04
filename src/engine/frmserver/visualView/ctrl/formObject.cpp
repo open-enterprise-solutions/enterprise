@@ -392,6 +392,25 @@ void ibValueForm::NotifyChoice(ibValue& vSelected)
 		ibValueForm::CloseForm();
 }
 
+// A WRITE THIS FORM STARTED (#770). A handler that fails stops the write as a cancel does: what it was there to
+// check or to write alongside was not done. Its error was reported where it happened.
+bool ibValueForm::CallBeforeWrite()
+{
+	ibValue cancel = false;
+	return CallAsEvent(ibT("beforeWrite"), cancel) && !cancel.GetBoolean();
+}
+
+bool ibValueForm::CallOnWrite()
+{
+	ibValue cancel = false;
+	return CallAsEvent(ibT("onWrite"), cancel) && !cancel.GetBoolean();
+}
+
+void ibValueForm::CallAfterWrite()
+{
+	CallAsEvent(ibT("afterWrite"));
+}
+
 #include "backend/system/systemManager.h"
 
 ibValue ibValueForm::CreateControl(const ibValueType* clsControl, const ibValue& vControl)

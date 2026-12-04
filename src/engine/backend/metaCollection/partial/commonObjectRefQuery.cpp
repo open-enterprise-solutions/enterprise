@@ -254,7 +254,8 @@ ibValueRecordDataObjectRef::ibWriteScope::~ibWriteScope()
 
 void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWriteScope& objectScope,
                                                    ibBackendValueForm* valueForm,
-                                                   bool newObject)
+                                                   bool newObject,
+                                                   ibFormWriteHandler* writer)
 {
 	scope.SafeCommitTransaction();
 	objectScope.Commit();   // the row is durable: whatever follows, the object stays as written
@@ -285,6 +286,12 @@ void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWr
 		             refGuid,
 		             refMetaId);
 	}
+
+	// The form that started this write hears it is done (#770) — its module may refresh what it shows or tell other
+	// forms — before it and its owner are redrawn below. A failure there is its handler's, reported where it happened:
+	// the write stands.
+	if (writer != nullptr)
+		writer->CallAfterWrite();
 
 	if (valueForm != nullptr) {
 		if (newObject) valueForm->NotifyCreate(GetSourceReference());
