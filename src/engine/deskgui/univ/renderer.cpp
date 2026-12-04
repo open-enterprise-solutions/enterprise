@@ -42,6 +42,22 @@ ibRenderer::~ibRenderer()
 {
 }
 
+void ibRenderer::DrawButtonFace(wxDC& dc, const wxRect& rect, int flags, const ibButtonPaint& paint)
+{
+    DrawButtonSurface(dc, paint.m_face, rect, flags);
+    DrawBorder(dc, wxBORDER_STATIC, rect, flags);
+}
+
+void ibRenderer::DrawButtonChevron(wxDC& dc, const wxRect& rect, int WXUNUSED(flags))
+{
+    // two strokes meeting at the right, a third of the rect's height tall
+    const int half = wxMax(2, rect.height / 6);
+    const wxPoint tip(rect.x + (rect.width + half) / 2, rect.y + rect.height / 2);
+    dc.SetPen(wxPen(dc.GetTextForeground()));
+    dc.DrawLine(tip.x - half, tip.y - half, tip.x, tip.y);
+    dc.DrawLine(tip.x, tip.y, tip.x - half, tip.y + half + 1);
+}
+
 /* static */
 void ibRenderer::DrawBitmap(wxDC &dc,
                             const wxBitmap& bitmap,

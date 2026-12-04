@@ -34,6 +34,8 @@
 
 #include <wx/renderer.h>
 
+#include "deskgui/univ/ctrl/buttonStyle.h"   // ibButtonVariant - a button's face drawn by its variant (DrawButtonFace)
+
 class ibWindow;
 class wxDC;
 
@@ -192,6 +194,14 @@ public:
                                   const wxRect& rect,
                                   int flags = 0,
                                   wxRect *rectIn = nullptr) = 0;
+
+    // a button whole by its variant (buttonStyle.h) in the window's rect - the ground at its corners, its face, its
+    // rim. ibButton asks it twice a paint: for its frame, on the window, and for its face, in the client area - the
+    // same picture, clipped. A theme without a look of its own draws the surface and the static border
+    virtual void DrawButtonFace(wxDC& dc, const wxRect& rect, int flags, const ibButtonPaint& paint);
+
+    // the ">" at a button's trailing edge (ibButtonStyle::m_chevron), centred in rect, in the label's colour quietened
+    virtual void DrawButtonChevron(wxDC& dc, const wxRect& rect, int flags);
 
     // draw a horizontal line
     virtual void DrawHorizontalLine(wxDC& dc,
@@ -689,6 +699,10 @@ public:
                                   int flags = 0,
                                   wxRect *rectIn = nullptr) override
         { m_renderer->DrawButtonBorder(dc, rect, flags, rectIn); }
+    virtual void DrawButtonFace(wxDC& dc, const wxRect& rect, int flags, const ibButtonPaint& paint) override
+        { m_renderer->DrawButtonFace(dc, rect, flags, paint); }
+    virtual void DrawButtonChevron(wxDC& dc, const wxRect& rect, int flags) override
+        { m_renderer->DrawButtonChevron(dc, rect, flags); }
     virtual void DrawFrame(wxDC& dc,
                            const wxString& label,
                            const wxRect& rect,

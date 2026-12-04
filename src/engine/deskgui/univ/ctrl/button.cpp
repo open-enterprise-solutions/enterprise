@@ -37,6 +37,7 @@
 
 #include <wx/arrstr.h>   // wxSplit, wxArrayString - a tile's label in lines
 #include <wx/control.h>  // wxControl::Ellipsize - a tile's last line that does not fit
+#include <wx/time.h>     // wxGetLocalTimeMillis - the hover's transition
 #include "deskgui/univ/stockItem.h"   // ibGetStockLabel — a stock button's label, in the base's language
 
 #include "deskgui/univ/renderer.h"
@@ -90,6 +91,9 @@ wxEND_EVENT_TABLE()
 
 void ibButton::Init()
 {
+    m_hoverTimer.SetOwner(this);
+    Bind(wxEVT_TIMER, &ibButton::OnHoverTimer, this, m_hoverTimer.GetId());
+
     m_isPressed =
     m_isDefault = false;
 
@@ -217,8 +221,12 @@ wxSize ibButton::DoGetBestClientSize() const
         if ( height < heightBmp )
             height = heightBmp;
 
-        width += bmpW + 2*m_marginBmpX + (label.empty() ? 0 : FromDIP(6));
+        width += bmpW + (label.empty() ? 0 : BitmapGap());
     }
+    // the air at both ends - the bitmap's margins, a large button's inset always - and the chevron's room
+    if ( bmp.IsOk() || m_style.m_size == ibButtonSize::Large )
+        width += 2*ContentInset();
+    width += ChevronWidth();
 
     // SEAM vs univ (sizing rules per the design directive):
     //  - the HEIGHT of every default-sized button is the standard one — the
@@ -238,6 +246,8 @@ wxSize ibButton::DoGetBestClientSize() const
         if ( height < szDef.y )
             height = szDef.y;
     }
+    if ( height < StyleMinHeight() )
+        height = StyleMinHeight();
 
     return wxSize(width, height);
 }
@@ -307,20 +317,28 @@ void ibButton::OnPaint(wxPaintEvent& WXUNUSED(event))
     const wxBitmap bmp = BitmapForCurrentState();
     const int bmpW = bmp.IsOk() ? bmp.GetLogicalWidth() : 0;
     const int bmpH = bmp.IsOk() ? bmp.GetLogicalHeight() : 0;
-    const int gap = (bmp.IsOk() && !label.empty()) ? FromDIP(6) : 0;
+    const bool beside = m_bitmapPosition == wxLEFT || m_bitmapPosition == wxRIGHT;
+    const int gap = (bmp.IsOk() && !label.empty()) ? (beside ? BitmapGap() : FromDIP(6)) : 0;
 
-    if ( m_bitmapPosition == wxLEFT || m_bitmapPosition == wxRIGHT )
+    if ( beside )
     {
         wxCoord tw = 0, th = 0;
         if ( !label.empty() )
             dc.GetMultiLineTextExtent(label, &tw, &th);
 
-        // the bitmap and the label stand together where the button's alignment puts them (wxBU_LEFT / wxBU_RIGHT)
+        // the content between the insets, the chevron's room at the trailing end left out
+        const int inset = ContentInset();
+        const wxRect content(rect.x + inset, rect.y, rect.width - 2 * inset - ChevronWidth(), rect.height);
+        if ( m_style.m_chevron )
+            theme->DrawButtonChevron(dc, wxRect(content.GetRight() + 1, rect.y, ChevronWidth(), rect.height), flags);
+
+        // the bitmap and the label stand together where the button's alignment puts them (wxBU_LEFT / wxBU_RIGHT), or
+        // at the leading edge where the style says so
         const int contentW = bmpW + gap + tw;
-        const int align = GetAlignment();
-        const int x = (align & wxALIGN_RIGHT) ? rect.GetRight() + 1 - m_marginBmpX - contentW
-                    : (align & wxALIGN_CENTRE_HORIZONTAL) ? rect.x + (rect.width - contentW) / 2
-                    : rect.x + m_marginBmpX;
+        const int align = m_style.m_align == ibButtonAlign::Start ? wxALIGN_LEFT : GetAlignment();
+        const int x = (align & wxALIGN_RIGHT) ? content.GetRight() + 1 - contentW
+                    : (align & wxALIGN_CENTRE_HORIZONTAL) ? content.x + (content.width - contentW) / 2
+                    : content.x;
         const int xBitmap = m_bitmapPosition == wxLEFT ? x : x + tw + gap;
         const int xLabel = m_bitmapPosition == wxLEFT ? x + bmpW + gap : x;
 
@@ -432,6 +450,129 @@ void ibButton::SetNote(const wxString& note)
     m_note = note;
     InvalidateBestSize();
     Refresh();
+}
+
+void ibButton::SetButtonStyle(const ibButtonStyle& style)
+{
+    if ( m_style == style )
+        return;
+    const ibButtonStyle was = m_style;
+    m_style = style;
+
+    // A tile draws its own rim (ibRenderer::DrawButtonFace): the window's frame goes with the variant - at the wx level
+    // only, as SetHyperlink does it - and a hand stands over the plate.
+    if ( was.m_variant != style.m_variant )
+    {
+        const bool tile = style.m_variant == ibButtonVariant::Tile;
+        wxWindowBase::SetWindowStyleFlag((GetWindowStyleFlag() & ~wxBORDER_MASK)
+                                         | (tile ? wxBORDER_NONE : GetDefaultBorder()));
+        SetCursor(tile ? wxCursor(wxCURSOR_HAND) : wxNullCursor);
+    }
+
+    // A large button's label two points over the font it had, given back when it is regular again.
+    if ( was.m_size != style.m_size )
+    {
+        wxFont font = GetFont();
+        font.SetFractionalPointSize(font.GetFractionalPointSize() + (style.m_size == ibButtonSize::Large ? 2 : -2));
+        SetFont(font);
+    }
+
+    InvalidateBestSize();
+    Refresh();
+}
+
+bool ibButton::DrawsFaceWhole() const
+{
+    return !m_isHyperlink && !GetBackgroundBitmap().IsOk();
+}
+
+ibButtonPaint ibButton::FacePaint() const
+{
+    // the ground shows at the rounded corners: the parent's surface, the theme's for a window of the library, its own
+    // colour for a native one (a dialog)
+    wxWindow * const parent = GetParent();
+    ibWindow * const themed = dynamic_cast<ibWindow*>(parent);
+    ibButtonPaint paint;
+    paint.m_variant = m_style.m_variant;
+    paint.m_ground = themed != nullptr ? wxTHEME_BG_COLOUR(themed)
+                   : parent != nullptr ? parent->GetBackgroundColour() : wxTHEME_COLOUR(FRAME);
+    paint.m_face = wxTHEME_BG_COLOUR(const_cast<ibButton*>(this));
+    paint.m_hover = m_hover;
+    return paint;
+}
+
+// THE FACE AND THE FRAME ARE ONE PICTURE (ibRenderer::DrawButtonFace), drawn twice a paint: on the window, where the
+// frame is (DrawBorder, before the paint), and in the client area inside it, the same rect moved by the frame's width
+// and clipped there. A rounded corner crosses the frame line: drawn apart, the face's square corner covered it.
+void ibButton::DrawBorder(wxDC& dc, const wxRect& rect)
+{
+    if ( !DrawsFaceWhole() || GetBorder() == wxBORDER_NONE )
+    {
+        ibAnyButton::DrawBorder(dc, rect);
+        return;
+    }
+    m_renderer->DrawButtonFace(dc, rect, GetStateFlags(), FacePaint());
+}
+
+void ibButton::EraseBackground(wxDC& dc, const wxRect& WXUNUSED(rect))
+{
+    if ( !DrawsFaceWhole() )
+    {
+        ibAnyButton::EraseBackground(dc, wxRect(GetSize()));
+        return;
+    }
+    const wxPoint origin = GetClientAreaOrigin();
+    m_renderer->DrawButtonFace(dc, wxRect(wxPoint(-origin.x, -origin.y), GetSize()), GetStateFlags(), FacePaint());
+}
+
+// THE HOVER IS A TRANSITION: the mouse coming in or going out moves m_hover toward 1 or 0 over kHoverMs, a frame at a
+// time, and the theme blends the rim between the border and the accent by it.
+bool ibButton::WXMakeCurrent(bool doit)
+{
+    if ( !ibAnyButton::WXMakeCurrent(doit) )
+        return false;
+    if ( !CanBeHighlighted() || !IsEnabled() )
+    {
+        m_hover = doit ? 1.0 : 0.0;
+        return true;
+    }
+    m_hoverFrom = m_hover;
+    m_hoverStart = wxGetLocalTimeMillis();
+    if ( !m_hoverTimer.IsRunning() )
+        m_hoverTimer.Start(15);
+    return true;
+}
+
+void ibButton::OnHoverTimer(wxTimerEvent& WXUNUSED(event))
+{
+    static const double kHoverMs = 160.0;
+    const double target = IsCurrent() ? 1.0 : 0.0;
+    const double elapsed = (wxGetLocalTimeMillis() - m_hoverStart).ToDouble();
+    const double step = wxMin(1.0, elapsed / kHoverMs);
+    m_hover = m_hoverFrom + (target - m_hoverFrom) * step;
+    if ( step >= 1.0 )
+        m_hoverTimer.Stop();
+    Refresh();
+}
+
+int ibButton::ContentInset() const
+{
+    return m_style.m_size == ibButtonSize::Large ? FromDIP(16) : m_marginBmpX;
+}
+
+int ibButton::ChevronWidth() const
+{
+    return m_style.m_chevron ? FromDIP(20) : 0;
+}
+
+int ibButton::BitmapGap() const
+{
+    return m_style.m_size == ibButtonSize::Large ? FromDIP(12) : FromDIP(6);
+}
+
+int ibButton::StyleMinHeight() const
+{
+    return m_style.m_size == ibButtonSize::Large ? FromDIP(40) : 0;
 }
 
 void ibButton::SetHyperlink(bool isHyperlink)

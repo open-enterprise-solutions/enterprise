@@ -17,8 +17,11 @@
 #include "deskgui/deskgui.h"
 
 #include "deskgui/univ/ctrl/anyButton.h"
+#include "deskgui/univ/ctrl/buttonStyle.h"   // ibButtonStyle - a variant, a size, the content's place (SetButtonStyle)
 #include <wx/anybutton.h>      // wxAnyButtonBase::State
 #include <wx/bmpbndl.h>
+#include <wx/longlong.h>       // wxLongLong - when the hover's transition began
+#include <wx/timer.h>          // the hover's transition, a frame at a time
 
 // ----------------------------------------------------------------------------
 // the actions supported by this control
@@ -127,6 +130,20 @@ public:
     void SetHyperlink(bool isHyperlink = true);
     bool IsHyperlink() const { return m_isHyperlink; }
 
+    // ⭐ THE BUTTON'S STYLE — its variant, its size, where its content stands, a chevron (buttonStyle.h): one call, and
+    // the theme draws it (ibRenderer::DrawButtonFace). A tile draws its own rim, so the window's frame goes, and a hand
+    // stands over it; a large button's label is two points over the font it had.
+    void SetButtonStyle(const ibButtonStyle& style);
+    const ibButtonStyle& GetButtonStyle() const { return m_style; }
+
+    // the face and the frame by the variant, one picture of the theme's (ibRenderer::DrawButtonFace) - a hyperlink's
+    // and a background bitmap's are ibAnyButton's
+    virtual void EraseBackground(wxDC& dc, const wxRect& rect) override;
+    virtual void DrawBorder(wxDC& dc, const wxRect& rect) override;
+
+    // the mouse came in or went out: the hover's transition starts
+    virtual bool WXMakeCurrent(bool doit = true) override;
+
     // a primary-action button is drawn as the default one (palette accent)
     void SetPrimary(bool primary = true) { m_isDefault = primary; Refresh(); }
 
@@ -155,6 +172,19 @@ protected:
 private:
     wxBitmap BitmapForCurrentState() const;
 
+    // The style's measures (SetButtonStyle): the air at each end of the content, the room the chevron takes at the
+    // trailing end, the gap between the picture and the label beside it, the least height.
+    int ContentInset() const;
+    int ChevronWidth() const;
+    int BitmapGap() const;
+    int StyleMinHeight() const;
+
+    // the theme draws the face and the frame whole (not a hyperlink, not a background bitmap), and what it is handed
+    bool DrawsFaceWhole() const;
+    ibButtonPaint FacePaint() const;
+
+    void OnHoverTimer(wxTimerEvent& event);
+
     wxFont NoteFont() const { return GetFont().Smaller(); }
     // The note as this button draws it, measured in its face - a zero size where it draws none: only a tile with its
     // text shown has a line under the label (SetNote).
@@ -165,6 +195,13 @@ private:
 
     wxString       m_note;
     bool           m_isHyperlink = false;
+    ibButtonStyle  m_style;
+
+    // the hover's transition (WXMakeCurrent): how far it has come, where it started from and when
+    double         m_hover = 0.0;
+    double         m_hoverFrom = 0.0;
+    wxLongLong     m_hoverStart;
+    wxTimer        m_hoverTimer;
 
     wxDECLARE_DYNAMIC_CLASS(ibButton);
     wxDECLARE_EVENT_TABLE();

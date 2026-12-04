@@ -61,88 +61,112 @@ ibDialogConnection::ibDialogConnection(wxWindow* parent, wxWindowID id, const wx
 {
 	this->SetSizeHints(wxDefaultSize, wxDefaultSize);
 
+	// THE LAYOUT: the window's margin all round; a label and its field to a row, the labels in a column of their own
+	// and the fields taking the rest; the connection's kind as a row of choices under the name; the buttons apart at
+	// the foot, the primary one last on the right. One gap between rows, one between a label and its field.
+	const int edge = FromDIP(20);
+	const int rowGap = FromDIP(12);
+	const int labelGap = FromDIP(12);
+
 	wxBoxSizer* mainSizer = new wxBoxSizer(wxVERTICAL);
+	wxFlexGridSizer* fields = new wxFlexGridSizer(2, rowGap, labelGap);
+	fields->AddGrowableCol(1, 1);
 
-	// Name row
-	wxBoxSizer* sizerName = new wxBoxSizer(wxHORIZONTAL);
-	m_staticTextName = new ibStaticText(this, wxID_ANY, _("Name IB:"), wxDefaultPosition, wxDefaultSize, 0);
-	sizerName->Add(m_staticTextName, 1, wxALIGN_CENTER_VERTICAL, 0);
-	m_textCtrlName = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
-	sizerName->Add(m_textCtrlName, 3, wxALL | wxEXPAND, FromDIP(5));
-	mainSizer->Add(sizerName, 0, wxEXPAND, FromDIP(5));
+	const auto addRow = [&](ibStaticText*& label, const wxString& text, ibTextCtrl*& field) {
+		label = new ibStaticText(this, wxID_ANY, text);
+		field = new ibTextCtrl(this, wxID_ANY, wxEmptyString);
+		field->SetMinSize(wxSize(FromDIP(320), -1));
+		fields->Add(label, 0, wxALIGN_CENTER_VERTICAL);
+		fields->Add(field, 1, wxEXPAND);
+	};
 
-	// Mode radio buttons
+	addRow(m_staticTextName, _("Name IB:"), m_textCtrlName);
+
+	// the connection's kind
+	ibStaticText* labelMode = new ibStaticText(this, wxID_ANY, _("Connection:"));
+	fields->Add(labelMode, 0, wxALIGN_CENTER_VERTICAL);
 	wxBoxSizer* sizerMode = new wxBoxSizer(wxHORIZONTAL);
 	m_radioFile = new ibRadioButton(this, wxID_ANY, _("File (local database)"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
-	m_radioServer = new ibRadioButton(this, wxID_ANY, _("Server cluster"), wxDefaultPosition, wxDefaultSize, 0);
-	m_radioWeb = new ibRadioButton(this, wxID_ANY, _("Web server"), wxDefaultPosition, wxDefaultSize, 0);
+	m_radioServer = new ibRadioButton(this, wxID_ANY, _("Server cluster"));
+	m_radioWeb = new ibRadioButton(this, wxID_ANY, _("Web server"));
 	m_radioFile->SetValue(true);
-	sizerMode->Add(m_radioFile, 1, wxALL, FromDIP(5));
-	sizerMode->Add(m_radioServer, 1, wxALL, FromDIP(5));
-	sizerMode->Add(m_radioWeb, 1, wxALL, FromDIP(5));
-	mainSizer->Add(sizerMode, 0, wxEXPAND, FromDIP(5));
+	sizerMode->Add(m_radioFile, 0, wxALIGN_CENTER_VERTICAL);
+	sizerMode->Add(m_radioServer, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(16));
+	sizerMode->Add(m_radioWeb, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(16));
+	fields->Add(sizerMode, 0, wxEXPAND);
 
 	m_radioFile->Bind(wxEVT_RADIOBUTTON, &ibDialogConnection::OnModeChanged, this);
 	m_radioServer->Bind(wxEVT_RADIOBUTTON, &ibDialogConnection::OnModeChanged, this);
 	m_radioWeb->Bind(wxEVT_RADIOBUTTON, &ibDialogConnection::OnModeChanged, this);
 
-	// File mode panel
-	m_sizerFileMode = new wxBoxSizer(wxVERTICAL);
-	wxBoxSizer* sizerFilePath = new wxBoxSizer(wxHORIZONTAL);
-	m_staticTextFilePath = new ibStaticText(this, wxID_ANY, _("Database folder:"), wxDefaultPosition, wxDefaultSize, 0);
-	sizerFilePath->Add(m_staticTextFilePath, 1, wxALIGN_CENTER_VERTICAL, 0);
-	m_textCtrlFilePath = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
+	mainSizer->Add(fields, 0, wxLEFT | wxRIGHT | wxTOP | wxEXPAND, edge);
+
+	// The rows of each kind, a grid of their own with the same columns' widths (the labels' column is as wide as the
+	// widest label of all - SetLabelWidth below), shown for their kind alone.
+	const auto modeGrid = [&]() {
+		wxFlexGridSizer* grid = new wxFlexGridSizer(2, rowGap, labelGap);
+		grid->AddGrowableCol(1, 1);
+		return grid;
+	};
+	const auto addModeRow = [&](wxFlexGridSizer* grid, ibStaticText*& label, const wxString& text, ibTextCtrl*& field) {
+		label = new ibStaticText(this, wxID_ANY, text);
+		field = new ibTextCtrl(this, wxID_ANY, wxEmptyString);
+		grid->Add(label, 0, wxALIGN_CENTER_VERTICAL);
+		grid->Add(field, 1, wxEXPAND);
+	};
+
+	// File: the base's folder
+	wxFlexGridSizer* fileGrid = modeGrid();
+	addModeRow(fileGrid, m_staticTextFilePath, _("Database folder:"), m_textCtrlFilePath);
 	m_textCtrlFilePath->ShowSelectButton();
-	sizerFilePath->Add(m_textCtrlFilePath, 3, wxALL | wxEXPAND, FromDIP(5));
-	m_sizerFileMode->Add(sizerFilePath, 0, wxEXPAND, FromDIP(5));
-	mainSizer->Add(m_sizerFileMode, 0, wxEXPAND, FromDIP(5));
+	m_sizerFileMode = new wxBoxSizer(wxVERTICAL);
+	m_sizerFileMode->AddSpacer(rowGap);
+	m_sizerFileMode->Add(fileGrid, 0, wxEXPAND);
+	mainSizer->Add(m_sizerFileMode, 0, wxLEFT | wxRIGHT | wxEXPAND, edge);
 
-	// Server mode panel
-	m_sizerServerMode = new wxBoxSizer(wxVERTICAL);
-
-	wxBoxSizer* sizerServer = new wxBoxSizer(wxHORIZONTAL);
-	m_staticTextServer = new ibStaticText(this, wxID_ANY, _("Server:"), wxDefaultPosition, wxDefaultSize, 0);
-	sizerServer->Add(m_staticTextServer, 1, wxALIGN_CENTER_VERTICAL, 0);
-	m_textCtrlServer = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
-	// The port after a colon, left out — the cluster's own.
+	// Server: the cluster, server[:port] - the port left out, the cluster's own - and the base's name in it
+	wxFlexGridSizer* serverGrid = modeGrid();
+	addModeRow(serverGrid, m_staticTextServer, _("Server:"), m_textCtrlServer);
 	m_textCtrlServer->SetHint(wxString::Format(wxT("localhost[:%u]"), static_cast<unsigned>(ibPort::Clients.m_first)));
-	sizerServer->Add(m_textCtrlServer, 3, wxALL | wxEXPAND, FromDIP(5));
-	m_sizerServerMode->Add(sizerServer, 0, wxEXPAND, FromDIP(5));
+	addModeRow(serverGrid, m_staticTextDataBase, _("Base:"), m_textCtrlDataBase);
+	m_sizerServerMode = new wxBoxSizer(wxVERTICAL);
+	m_sizerServerMode->AddSpacer(rowGap);
+	m_sizerServerMode->Add(serverGrid, 0, wxEXPAND);
+	mainSizer->Add(m_sizerServerMode, 0, wxLEFT | wxRIGHT | wxEXPAND, edge);
 
-	wxBoxSizer* sizerDataBase = new wxBoxSizer(wxHORIZONTAL);
-	m_staticTextDataBase = new ibStaticText(this, wxID_ANY, _("Base:"), wxDefaultPosition, wxDefaultSize, 0);
-	sizerDataBase->Add(m_staticTextDataBase, 1, wxALIGN_CENTER_VERTICAL, 0);
-	m_textCtrlDataBase = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
-	sizerDataBase->Add(m_textCtrlDataBase, 3, wxALL | wxEXPAND, FromDIP(5));
-	m_sizerServerMode->Add(sizerDataBase, 0, wxEXPAND, FromDIP(5));
-
-	mainSizer->Add(m_sizerServerMode, 0, wxEXPAND, FromDIP(5));
-
-	// Web mode panel
-	m_sizerWebMode = new wxBoxSizer(wxVERTICAL);
-
-	wxBoxSizer* sizerAddress = new wxBoxSizer(wxHORIZONTAL);
-	m_staticTextAddress = new ibStaticText(this, wxID_ANY, _("Address:"), wxDefaultPosition, wxDefaultSize, 0);
-	sizerAddress->Add(m_staticTextAddress, 1, wxALIGN_CENTER_VERTICAL, 0);
-	m_textCtrlAddress = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
+	// Web: the publication's link, as the browser's address bar shows it
+	wxFlexGridSizer* webGrid = modeGrid();
+	addModeRow(webGrid, m_staticTextAddress, _("Address:"), m_textCtrlAddress);
 	m_textCtrlAddress->SetHint(wxT("https://server/<base>/"));
-	sizerAddress->Add(m_textCtrlAddress, 3, wxALL | wxEXPAND, FromDIP(5));
-	m_sizerWebMode->Add(sizerAddress, 0, wxEXPAND, FromDIP(5));
+	m_sizerWebMode = new wxBoxSizer(wxVERTICAL);
+	m_sizerWebMode->AddSpacer(rowGap);
+	m_sizerWebMode->Add(webGrid, 0, wxEXPAND);
+	mainSizer->Add(m_sizerWebMode, 0, wxLEFT | wxRIGHT | wxEXPAND, edge);
 
-	mainSizer->Add(m_sizerWebMode, 0, wxEXPAND, FromDIP(5));
+	// the labels' column one width in all four grids: the widest label's
+	ibStaticText* const labels[] = { m_staticTextName, labelMode, m_staticTextFilePath, m_staticTextServer,
+		m_staticTextDataBase, m_staticTextAddress };
+	int labelWidth = 0;
+	for (ibStaticText* label : labels)
+		labelWidth = wxMax(labelWidth, label->GetBestSize().x);
+	for (ibStaticText* label : labels)
+		label->SetMinSize(wxSize(labelWidth, -1));
 
-	// Buttons
+	// THE BUTTONS: Test connection on the left (a server's or a publication's), Cancel and the primary Save on the
+	// right. Cancel is wxID_CANCEL - the dialog's Esc and its title bar's x click it (ibDialog::SendCloseButtonClickEvent).
 	wxBoxSizer* bSizerButton = new wxBoxSizer(wxHORIZONTAL);
-
-	m_buttonTestConnection = new ibButton(this, wxID_ANY, _("Test connection"), wxDefaultPosition, wxDefaultSize, 0);
-	bSizerButton->Add(m_buttonTestConnection, 0, wxALL, FromDIP(5));
+	m_buttonTestConnection = new ibButton(this, wxID_ANY, _("Test connection"));
+	bSizerButton->Add(m_buttonTestConnection, 0, wxALIGN_CENTER_VERTICAL);
+	bSizerButton->AddStretchSpacer(1);
+	ibButton* buttonCancel = new ibButton(this, wxID_CANCEL, _("Cancel"));
+	bSizerButton->Add(buttonCancel, 0, wxALIGN_CENTER_VERTICAL);
 
 	// The primary action — the theme's accent (the kit's ibButton::SetPrimary), not a colour of its own.
-	m_buttonSaveConnection = new ibButton(this, wxID_ANY, _("Save connection"), wxDefaultPosition, wxDefaultSize, 0);
+	m_buttonSaveConnection = new ibButton(this, wxID_ANY, _("Save connection"));
 	m_buttonSaveConnection->SetPrimary();
-	bSizerButton->Add(m_buttonSaveConnection, 1, wxALL, FromDIP(5));
+	bSizerButton->Add(m_buttonSaveConnection, 0, wxLEFT | wxALIGN_CENTER_VERTICAL, FromDIP(10));
 
-	mainSizer->Add(bSizerButton, 1, wxEXPAND, FromDIP(5));
+	mainSizer->Add(bSizerButton, 0, wxALL | wxEXPAND, edge);
 
 	this->SetSizer(mainSizer);
 
@@ -152,8 +176,8 @@ ibDialogConnection::ibDialogConnection(wxWindow* parent, wxWindowID id, const wx
 
 	// Connect Events
 	m_textCtrlFilePath->Bind(wxEVT_CONTROL_BUTTON_SELECT, &ibDialogConnection::FilePathOnButtonClick, this);
-	m_buttonTestConnection->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(ibDialogConnection::TestConnectionOnButtonClick), NULL, this);
-	m_buttonSaveConnection->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(ibDialogConnection::SaveConnectionOnButtonClick), NULL, this);
+	m_buttonTestConnection->Bind(wxEVT_BUTTON, &ibDialogConnection::TestConnectionOnButtonClick, this);
+	m_buttonSaveConnection->Bind(wxEVT_BUTTON, &ibDialogConnection::SaveConnectionOnButtonClick, this);
 }
 
 void ibDialogConnection::OnModeChanged(wxCommandEvent& event)

@@ -269,6 +269,7 @@
     <ClInclude Include="univ\ctrl\anyButton.h" />
     <ClInclude Include="univ\ctrl\bmpButton.h" />
     <ClInclude Include="univ\ctrl\button.h" />
+    <ClInclude Include="univ\ctrl\buttonStyle.h" />
     <ClInclude Include="univ\ctrl\calendarCtrl.h" />
     <ClInclude Include="univ\ctrl\checkBox.h" />
     <ClInclude Include="univ\ctrl\checkListBox.h" />

@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="mainApp.h" />
+    <ClInclude Include="launcherWelcome_png.h" />
     <ClInclude Include="launcher.h">
       <Filter>windows</Filter>
     </ClInclude>

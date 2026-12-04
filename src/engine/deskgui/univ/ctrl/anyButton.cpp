@@ -313,6 +313,13 @@ bool ibStdAnyButtonInputHandler::HandleMouseMove(ibInputConsumer *consumer,
         }
     }
 
+    // THE MOUSE OVER A BUTTON makes it current - the theme's hover (ibButton::WXMakeCurrent runs its transition) - and
+    // leaving it, not. The canon's theme handler did it (wxWin32InputHandler::HandleMouseMove); it went with the
+    // themes' own handlers, and no button showed a hover since (2026-12-03, found at the launcher's redesign). Not
+    // while another button holds the mouse: its press is what the mouse is doing.
+    if ( (event.Entering() || event.Leaving()) && m_winCapture == nullptr )
+        consumer->GetInputWindow()->WXMakeCurrent(event.Entering());
+
     return ibStdInputHandler::HandleMouseMove(consumer, event);
 }
 
