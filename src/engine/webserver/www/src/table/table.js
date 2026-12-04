@@ -222,6 +222,8 @@ class Table extends Control {
 		this.bar.update(this.state(node).CommandBar);
 		this.contextMenu = this.state(node).ContextMenu;
 		this.host.classList.toggle('no-header', node.Header === false);
+		this.host.classList.toggle('no-horizontal-lines', node.HorizontalLines === false);
+		this.host.classList.toggle('no-vertical-lines', node.VerticalLines === false);
 		this.host.style.setProperty('--oes-header-lines', String(node.HeaderHeight ?? 1));
 		this.host.style.setProperty('--oes-footer-lines', String(node.FooterHeight ?? 1));
 		this.cellMode = node.RowSelectionMode === selectCell;

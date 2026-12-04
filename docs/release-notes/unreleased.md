@@ -432,6 +432,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
+  off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
+  table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell
+  their highlight, a row its height; both clients draw it alike.
 - **A list's filter, sort and grouping as tables on its form.** A dynamic list and a value table offer `Filter`,
   `Sort` and `Grouping` among their fields: placed on the form from the attribute's "+", each is a table, and what a
   person changes in it changes the list at once. Their commands are the settings window's - a new item or group,

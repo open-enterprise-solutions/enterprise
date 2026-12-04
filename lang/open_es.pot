@@ -18300,3 +18300,19 @@ msgstr ""
 #: src/engine/backend/metaCollection/partial/commonObjectRecordSetQuery.cpp:102
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"
 msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:500
+msgid "Horizontal lines"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:501
+msgid "Whether a line is drawn between two rows. On by default. Off, the rows run on unlined - a list of names reads as a list; the header and the footer keep their own lines, and the current row keeps its highlight."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:502
+msgid "Vertical lines"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:503
+msgid "Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."
+msgstr ""
