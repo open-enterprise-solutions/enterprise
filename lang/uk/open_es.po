@@ -18927,3 +18927,11 @@ msgstr "ім'я блокування"
 #: src/engine/backend/metaCollection/partial/commonObjectRecordSetQuery.cpp:102
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"
 msgstr "LockForUpdate утримує набір до кінця транзакції, а транзакцію не відкрито: почніть її перед Read"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:1000
+msgid "Cell align"
+msgstr "Вирівнювання клітинок"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:1001
+msgid "How the text in the column's cells is aligned. Auto (the default): a number at the right, anything else at the left. Left, Center or Right place every cell of the column, a number too. A conditional appearance that aligns a cell is drawn over it."
+msgstr "Як вирівняно текст у клітинках колонки. Авто (за замовчуванням): число праворуч, усе інше ліворуч. Ліворуч, по центру або праворуч ставлять так кожну клітинку колонки, і число теж. Умовне оформлення, що вирівнює клітинку, малюється поверх."
