@@ -92,7 +92,7 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 			continue;
 
 		const bool wrap = desc.IsCellWrapped(row, col, [&] { return ibSpreadsheetTextWidth(doc, row, col, dc, langCode); });
-		const double points = cell->m_font.IsOk() ? cell->m_font.m_pointSize : defaultPoints;
+		const double points = cell->m_font.Over(ordinaryFont).m_pointSize;
 
 		// The quick answer, which is most cells of most sheets: one line in a font no larger than the
 		// default fits the default row. Nothing is measured for it.
@@ -107,7 +107,7 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 			dc.SetFont(ordinary);
 			padding = s_defaultRowHeight - dc.GetCharHeight();
 		}
-		dc.SetFont(cell->m_font.IsOk() ? typeConv::FontToWxFont(cell->m_font) : ordinary);
+		dc.SetFont(cell->m_font.IsOk() ? typeConv::FontToWxFont(cell->m_font.Over(ordinaryFont)) : ordinary);
 
 		wxArrayString lines;
 		ibGrid::ParseLines(text, lines);
@@ -143,7 +143,7 @@ int ibSpreadsheetTextWidth(const ibSpreadsheetObject& doc, int row, int col, wxD
 	// pixel on each side and the one margin the text starts from (gridextctrl.cpp, DrawTextRectangle). A
 	// line being BROKEN has a margin at each side — see chromeWrapping in ibSpreadsheetRowHeight.
 	const int chrome = 4;
-	dc.SetFont(typeConv::FontToWxFont(cell->m_font.IsOk() ? cell->m_font : ibDefaultSpreadsheetFont()));
+	dc.SetFont(typeConv::FontToWxFont(cell->m_font.Over(ibDefaultSpreadsheetFont())));
 
 	wxArrayString lines;
 	ibGrid::ParseLines(text, lines);
@@ -401,7 +401,7 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	ibGridCellAttr* const look = new ibGridCellAttr;
 	look->SetAlignment(cell->m_alignHorz, cell->m_alignVert);
 	look->SetTextOrient(cell->m_textOrient);
-	look->SetFont(typeConv::FontToWxFont(cell->m_font));
+	look->SetFont(cell->m_font.IsOk() ? typeConv::FontToWxFont(cell->m_font.Over(ibDefaultSpreadsheetFont())) : wxNullFont);
 	look->SetBackgroundColour(typeConv::ColourToWxColour(cell->m_backgroundColour));
 	look->SetTextColour(typeConv::ColourToWxColour(cell->m_textColour));
 

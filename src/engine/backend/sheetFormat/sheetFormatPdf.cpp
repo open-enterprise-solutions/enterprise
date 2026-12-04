@@ -382,7 +382,7 @@ private:
 	// from (DrawCellText) — in the sheet's pixels: what the core weighs against the room to the sheet's end
 	// (IsCellWrapped), as the desktop's ibSpreadsheetTextWidth answers it. It sets the cell's font.
 	int TextWidth(const ibSpreadsheetCellDescription* cell) {
-		UseFont(cell->m_font.IsOk() ? cell->m_font : ibDefaultSpreadsheetFont());
+		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
 		double widest = 0;
 		for (const ibString& one : LinesOf(TextOf(cell)))
 			widest = std::max(widest, Width(one));
@@ -491,7 +491,7 @@ private:
 					continue;
 
 				const bool wrap = m_sheet.IsCellWrapped(row, col, [&] { return TextWidth(cell); });
-				const double points = cell->m_font.IsOk() ? cell->m_font.m_pointSize : ordinary.m_pointSize;
+				const double points = cell->m_font.Over(ordinary).m_pointSize;
 				const ibString text = TextOf(cell);
 				if (text.IsEmpty())
 					continue;
@@ -503,7 +503,7 @@ private:
 					padding = s_defaultRowHeight - CharHeight();
 					measured = true;
 				}
-				UseFont(cell->m_font.IsOk() ? cell->m_font : ordinary);
+				UseFont(cell->m_font.Over(ordinary));
 
 				std::vector<ibString> lines = LinesOf(text);
 				if (wrap) {
@@ -667,7 +667,7 @@ private:
 		if (text.IsEmpty())
 			return;
 
-		UseFont(cell->m_font.IsOk() ? cell->m_font : ibDefaultSpreadsheetFont());
+		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
 		m_pdf.SetTextForeground(cell->m_textColour.IsOk() ? cell->m_textColour : ibDefaultSpreadsheetTextColour());
 
 		const double rx = x + kCellInset, rw = w - kCellInset, ry = y, rh = h;

@@ -668,8 +668,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 - **A bold caption is bold in the desktop client too.** A control's font that names a weight, a style or underlining
   but no size of its own - "the same, but bold" - was dropped whole by the desktop client, and the control took its
-  parent's font. It now takes the parent's font with what the text names, the size the parent's, as the browser client
-  does.
+  parent's font. Such a font is a font now, its size the usual one: a control takes what the text names with its
+  parent's size, as the browser client does; a cell of a spreadsheet, in the screen, the PDF and the other formats, the
+  sheet's size. The inspector and a script keep it - written back, it was emptied. A size of -1 in the text reads as
+  none.
 - **The login speaks the base's language.** The browser's login and the thin client's login window spoke the browser's
   or the machine's language, then the base's once the person was in. The base names its language before the login now:
   `users` answers `Locale` beside the names.

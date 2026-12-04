@@ -1022,7 +1022,7 @@ public:
 
 			// A cell that carries no font of its own is shown in the sheet's default
 			// one, so that is what "make it bold" starts from.
-			ibFont font = cell->m_font.IsOk() ? cell->m_font : ibDefaultSpreadsheetFont();
+			ibFont font = cell->m_font.Over(ibDefaultSpreadsheetFont());
 
 			if (params.Has(ArgItalic().Name()))
 				font.m_style = ArgItalic().Flag(params)

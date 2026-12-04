@@ -20,37 +20,19 @@
 namespace typeConv
 {
 	// ⭐ THE CORE'S FONT AND COLOUR AS wx's, and back — field by field (core/graphics/font.h, colour.h: the
-	// words are wx's, with wx's numbers). An unset one is an unset one on either side.
+	// words are wx's, with wx's numbers). An unset one is an unset one on either side. One that names no size takes
+	// the platform's (wxFontInfo's own: wxFontInfo(0) would be a font of no size); a caller that has a usual font lays it
+	// over that first (ibFont::Over).
 	inline wxFont FontToWxFont(const ibFont& font) {
 		if (!font.IsOk())
 			return wxNullFont;
-		return wxFont(wxFontInfo(font.m_pointSize)
+		return wxFont((font.m_pointSize > 0 ? wxFontInfo(font.m_pointSize) : wxFontInfo())
 			.FaceName(font.m_faceName)
 			.Family(static_cast<wxFontFamily>(font.m_family))
 			.Style(static_cast<wxFontStyle>(font.m_style))
 			.Weight(font.m_weight)
 			.Underlined(font.m_underlined)
 			.Strikethrough(font.m_strikethrough));
-	}
-
-	// …and one that names no size of its own — "the same, but bold": the usual font (`usual`, the one the window would
-	// have without it) with what it does name — its face, where this system has that face, its style, weight,
-	// underlining, strikethrough — the size the usual one's. One that names nothing but a size is no font at all.
-	inline wxFont FontToWxFont(const ibFont& font, const wxFont& usual) {
-		if (font.IsOk())
-			return FontToWxFont(font);
-		ibFont named = font;
-		named.m_pointSize = 0;
-		if (named == ibFont() || !usual.IsOk())
-			return wxNullFont;
-		wxFont result(usual);
-		if (!font.m_faceName.IsEmpty())
-			result.SetFaceName(font.m_faceName);   // a face this system has not leaves the usual one's
-		result.SetStyle(static_cast<wxFontStyle>(font.m_style));
-		result.SetNumericWeight(font.m_weight);
-		result.SetUnderlined(font.m_underlined);
-		result.SetStrikethrough(font.m_strikethrough);
-		return result;
 	}
 
 	inline ibFont WxFontToFont(const wxFont& font) {
@@ -145,12 +127,6 @@ namespace typeConv
 		ibFont font;
 		font.FromString(text);
 		return FontToWxFont(font);
-	}
-
-	inline wxFont StringToFont(const wxString& text, const wxFont& usual) {
-		ibFont font;
-		font.FromString(text);
-		return FontToWxFont(font, usual);
 	}
 
 	inline wxString FontToString(const wxFont& font) {
