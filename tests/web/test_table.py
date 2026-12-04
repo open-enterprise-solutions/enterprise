@@ -370,6 +370,61 @@ class Lines(PageTest):
         self.assertGreaterEqual(page.locator('.column-footer').first.bounding_box()['height'], 2 * 16)
 
 
+class GridLines(PageTest):
+    """A table's lines between the rows (HorizontalLines) and between the columns (VerticalLines)."""
+
+    def lines(self, page):
+        return page.locator('.tabulator-tableholder .tabulator-row').first.evaluate(
+            """(row) => {
+                const cell = row.querySelector('.tabulator-cell');
+                return [getComputedStyle(row).borderBottomColor, getComputedStyle(cell).borderRightColor];
+            }""")
+
+    def test_both_are_drawn_unless_the_table_says_otherwise(self):
+        page = self.start({'tabs': [tab()]})
+        self.row('Item 1').wait_for()
+        under, between = self.lines(page)
+        self.assertNotEqual(under, 'rgba(0, 0, 0, 0)')
+        self.assertNotEqual(between, 'rgba(0, 0, 0, 0)')
+
+    def test_off_between_the_rows_leaves_the_columns_lined(self):
+        page = self.start({'tabs': [tab(node={'HorizontalLines': False})]})
+        self.row('Item 1').wait_for()
+        under, between = self.lines(page)
+        self.assertEqual(under, 'rgba(0, 0, 0, 0)')
+        self.assertNotEqual(between, 'rgba(0, 0, 0, 0)')
+
+    def test_off_between_the_columns_leaves_the_rows_lined(self):
+        page = self.start({'tabs': [tab(node={'VerticalLines': False})]})
+        self.row('Item 1').wait_for()
+        under, between = self.lines(page)
+        self.assertNotEqual(under, 'rgba(0, 0, 0, 0)')
+        self.assertEqual(between, 'rgba(0, 0, 0, 0)')
+
+    def test_a_row_is_as_tall_without_its_line(self):
+        self.start({'tabs': [tab()]})
+        lined = self.row('Item 1').bounding_box()['height']
+        self.context.close()
+        self.start({'tabs': [tab(node={'HorizontalLines': False, 'VerticalLines': False})]})
+        self.assertEqual(self.row('Item 1').bounding_box()['height'], lined)
+
+    def test_the_footer_keeps_its_lines(self):
+        page = self.start({'tabs': [tab(columns=FOOTERS, footer=True, node={'HorizontalLines': False, 'VerticalLines': False})]})
+        self.row('Item 1').wait_for()
+        page.wait_for_selector('.column-footer')
+        between = page.locator('.tabulator-calcs .tabulator-cell').first.evaluate(
+            '(cell) => getComputedStyle(cell).borderRightColor')
+        self.assertNotEqual(between, 'rgba(0, 0, 0, 0)')
+
+    def test_the_current_row_keeps_its_highlight(self):
+        page = self.start({'tabs': [tab(node={'HorizontalLines': False, 'VerticalLines': False})]})
+        self.row('Item 2').click()
+        page.wait_for_selector('.current-row')
+        marked = page.locator('.current-row').evaluate('(one) => getComputedStyle(one).backgroundColor')
+        plain = self.row('Item 3').evaluate('(one) => getComputedStyle(one).backgroundColor')
+        self.assertNotEqual(marked, plain)
+
+
 class CellSelection(PageTest):
     def test_the_cell_is_marked_and_its_row_tinted(self):
         page = self.start({'tabs': [tab(selection=0)]})

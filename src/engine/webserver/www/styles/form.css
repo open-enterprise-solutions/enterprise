@@ -801,6 +801,17 @@ oes-table .grid.no-header .tabulator-header {
 	display: none;
 }
 
+/* A table with no line between two rows (its HorizontalLines) or two columns (its VerticalLines). The rows' and the
+   cells' lines only: the header's and the totals' row keep theirs, the cursor its highlight. The row keeps its pixel, so
+   a row is as tall either way. */
+oes-table .grid.no-horizontal-lines .tabulator-tableholder .tabulator-row:not(.tabulator-calcs) {
+	border-bottom-color: transparent;
+}
+
+oes-table .grid.no-vertical-lines .tabulator-tableholder .tabulator-row:not(.tabulator-calcs) .tabulator-cell {
+	border-right-color: transparent;
+}
+
 /* A text that loses its middle when it does not fit (src/table/table.js, cutInTheMiddle): both halves give up room,
    the first cut at its end with the mark, the second held to the right and cut at its start. */
 oes-table .cut {

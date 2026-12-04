@@ -2167,6 +2167,8 @@ bool ibValueModelTableBox::ReadData(const ibDataNode& node)
 
 	m_propertyFreezeRow->SetNodeValue(node.GetProperty(m_propertyFreezeRow->GetName()));
 	m_propertyFreezeCol->SetNodeValue(node.GetProperty(m_propertyFreezeCol->GetName()));
+	m_propertyHorizontalLines->SetNodeValue(node.GetProperty(m_propertyHorizontalLines->GetName()));
+	m_propertyVerticalLines->SetNodeValue(node.GetProperty(m_propertyVerticalLines->GetName()));
 
 	m_propertyRowSelectionMode->SetNodeValue(node.GetProperty(m_propertyRowSelectionMode->GetName()));
 	m_propertyChoiceMode->SetNodeValue(node.GetProperty(m_propertyChoiceMode->GetName()));
@@ -2199,6 +2201,8 @@ bool ibValueModelTableBox::WriteData(ibDataNode& node) const
 
 	node.SetProperty(m_propertyFreezeRow->GetName(), m_propertyFreezeRow->GetNodeValue());
 	node.SetProperty(m_propertyFreezeCol->GetName(), m_propertyFreezeCol->GetNodeValue());
+	node.SetProperty(m_propertyHorizontalLines->GetName(), m_propertyHorizontalLines->GetNodeValue());
+	node.SetProperty(m_propertyVerticalLines->GetName(), m_propertyVerticalLines->GetNodeValue());
 
 	node.SetProperty(m_propertyRowSelectionMode->GetName(), m_propertyRowSelectionMode->GetNodeValue());
 	node.SetProperty(m_propertyChoiceMode->GetName(), m_propertyChoiceMode->GetNodeValue());

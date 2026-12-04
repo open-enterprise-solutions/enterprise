@@ -254,6 +254,18 @@ void ibValueModelTableBox::Update(const ibProtocolNode& node)
 		m_dataView->SetSelectionMode(node.GetInt(ibProtocol::ibForm::ibTable::RowSelectionMode, ibDataViewSelectRow) == ibDataViewSelectCell
 			? ibDataViewSelectCell : ibDataViewSelectRow);
 
+		// The lines between the cells (its HorizontalLines, VerticalLines): the data view draws a rule of a kind while
+		// its style has the flag, read on every paint. The header and the footer draw their own separators.
+		long style = m_dataView->GetWindowStyleFlag() & ~(wxDV_HORIZ_RULES | wxDV_VERT_RULES);
+		if (node.GetBool(ibProtocol::ibForm::ibTable::HorizontalLines, true))
+			style |= wxDV_HORIZ_RULES;
+		if (node.GetBool(ibProtocol::ibForm::ibTable::VerticalLines, true))
+			style |= wxDV_VERT_RULES;
+		if (style != m_dataView->GetWindowStyleFlag()) {
+			m_dataView->SetWindowStyleFlag(style);
+			m_dataView->Refresh();
+		}
+
 		// Its own background, when the form leaves it empty, the content's in the look in force (as the web client's table).
 		const wxColour platform = GetPlatformBackground(), themed = wxTHEME_COLOUR(WINDOW);
 		UpdateWindow(m_panel, node, platform, themed);

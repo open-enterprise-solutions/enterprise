@@ -18930,3 +18930,19 @@ msgstr "имя блокировки"
 #: src/engine/backend/metaCollection/partial/commonObjectRecordSetQuery.cpp:102
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"
 msgstr "LockForUpdate удерживает набор до конца транзакции, а транзакция не открыта: начните её перед Read"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:500
+msgid "Horizontal lines"
+msgstr "Горизонтальные линии"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:501
+msgid "Whether a line is drawn between two rows. On by default. Off, the rows run on unlined - a list of names reads as a list; the header and the footer keep their own lines, and the current row keeps its highlight."
+msgstr "Рисуется ли линия между двумя строками. По умолчанию включено. Если выключено, строки идут без линий — список имён читается как список; у шапки и подвала остаются свои линии, текущая строка по-прежнему подсвечена."
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:502
+msgid "Vertical lines"
+msgstr "Вертикальные линии"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:503
+msgid "Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."
+msgstr "Рисуется ли линия между двумя колонками. По умолчанию включено. Если выключено, ячейки строки стоят рядом без линий — таблице из одной-двух колонок они не нужны; у шапки остаются свои линии, текущая ячейка по-прежнему подсвечена."

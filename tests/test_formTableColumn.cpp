@@ -192,3 +192,45 @@ TEST(FormTableColumn, ALabelIsReadOnly)
 	EXPECT_FALSE(column.Has(ibT("Mask")));
 	EXPECT_EQ(column.m_column->GetEvent(ibString(ibT("OnChange"))), nullptr);
 }
+
+// A table's grid lines: both on as a table is born, each saved and read by itself, and on in a form saved before
+// they were there.
+TEST(FormTableColumn, ATablesGridLinesAreOnAndSurviveASave)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	auto make = []() {
+		ibCtorAbstractType* ctor = ibValue::GetAvailableCtor(g_controlTableBoxCLSID);
+		return ctor != nullptr ? ctor->CreateObject() : ibValue();
+	};
+	auto lines = [](ibValueModelTableBox* table, const ibChar* name) {
+		const ibPropertyBoolean* property = dynamic_cast<ibPropertyBoolean*>(table->GetProperty(ibString(name)));
+		return property != nullptr ? (property->GetValueAsBoolean() ? 1 : 0) : -1;
+	};
+
+	ibValue written = make();
+	ibValueModelTableBox* const table = dynamic_cast<ibValueModelTableBox*>(written.GetRef());
+	ASSERT_NE(table, nullptr);
+	EXPECT_EQ(lines(table, ibT("HorizontalLines")), 1);
+	EXPECT_EQ(lines(table, ibT("VerticalLines")), 1);
+
+	ASSERT_TRUE(ibPropertyGate::SetValue(nullptr, table->GetProperty(ibString(ibT("HorizontalLines"))), ibVariant(false)));
+	ibDataNode node;
+	ASSERT_TRUE(table->WriteData(node));
+
+	ibValue read = make();
+	ibValueModelTableBox* const again = dynamic_cast<ibValueModelTableBox*>(read.GetRef());
+	ASSERT_NE(again, nullptr);
+	ASSERT_TRUE(again->ReadData(node));
+	EXPECT_EQ(lines(again, ibT("HorizontalLines")), 0);
+	EXPECT_EQ(lines(again, ibT("VerticalLines")), 1);
+
+	ibValue old = make();
+	ibValueModelTableBox* const older = dynamic_cast<ibValueModelTableBox*>(old.GetRef());
+	ASSERT_NE(older, nullptr);
+	older->ReadData(ibDataNode());   // a form of before: nothing of the two in it
+	EXPECT_EQ(lines(older, ibT("HorizontalLines")), 1);
+	EXPECT_EQ(lines(older, ibT("VerticalLines")), 1);
+}

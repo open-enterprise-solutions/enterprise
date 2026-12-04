@@ -500,6 +500,10 @@ private:
 		_("How many leading rows stay in place while the rest scroll vertically. 0 (the default): none."), 0);
 	ibPropertyUInteger* m_propertyFreezeCol = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryInfo, ibT("FrezeeCol"), _("Frezee column"),
 		_("How many leading columns stay in place while the rest scroll horizontally - keeps a name column visible in a wide table. 0 (the default): none."), 0);
+	ibPropertyBoolean* m_propertyHorizontalLines = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryInfo, ibT("HorizontalLines"), _("Horizontal lines"),
+		_("Whether a line is drawn between two rows. On by default. Off, the rows run on unlined - a list of names reads as a list; the header and the footer keep their own lines, and the current row keeps its highlight."), true);
+	ibPropertyBoolean* m_propertyVerticalLines = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryInfo, ibT("VerticalLines"), _("Vertical lines"),
+		_("Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."), true);
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 	ibPropertySource* m_propertySource = ibPropertyObject::CreateProperty<ibPropertySource>(m_categoryData, ibT("Source"), _("Source"),
 		_("The form attribute the table shows: a dynamic list, a value table or tree, or a tabular section of the form's object. The table's columns are bound to its fields, and its command bar gets the source's commands."));

@@ -1479,6 +1479,8 @@ namespace ibProtocol {
 			inline constexpr const char* FreezeRow        = "FrezeeRow";   // the server's spelling
 			inline constexpr const char* FreezeCol        = "FrezeeCol";
 			inline constexpr const char* RowSelectionMode = "RowSelectionMode";
+			inline constexpr const char* HorizontalLines  = "HorizontalLines";   // a line between two rows; on when absent
+			inline constexpr const char* VerticalLines    = "VerticalLines";     // …between two columns
 			// …its State:
 			inline constexpr const char* ViewMode         = "ViewMode";      // ibViewMode
 			inline constexpr const char* ChoiceMode       = "ChoiceMode";
