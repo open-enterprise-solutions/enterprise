@@ -7,9 +7,11 @@
 #include "ctrl/frame.h"
 #include "commandBar.h"
 #include "labelGrid.h"      // ibLabelGrid — the form's titles lined up in columns (AlignLabels)
-#include "ctrl/layout.h"    // ibViewUpdateSizer — a control's place in the sizer above, as its node says
+#include "ctrl/layout.h"    // ibOrientOf, ibLayoutGap — how a holder lays out, the gap it
+                            // keeps (PlaceChildren)
 
-#include <algorithm>         // std::find, std::all_of — who stays (UpdateChildren)
+#include <algorithm>         // std::find, std::all_of — who stays (UpdateChildren); std::min — what a grid's cells keep
+                             // round them (PlaceChildren)
 #include <span>              // what a control is built with (BuiltWith)
 #include <variant>           // std::get — a style's value (UpdateForm)
 #include <wx/settings.h>     // wxSystemSettings::GetAppearance — the look in force (UpdateForm)
@@ -19,6 +21,7 @@
 #include "frmclient/mainFrame/settings/keybinder.h"   // ibKeyBinder — a key pressed, written as a Shortcut is (OnCharHook)
 #include "core/style/style.h"   // ibStyle::Platform — the form's ground in a look (UpdateForm)
 #include "deskgui/typeconv.h"
+#include "deskgui/univ/sizer.h"   // ibBoxSizer — the form's column: its least, what is in it added up (Build)
 
 namespace {
 
@@ -45,17 +48,19 @@ ibProtocolNode WithoutChildren(const ibProtocolNode& node)
 }
 
 // The properties a control of the type is created with rather than set afterwards — the view a field is drawn as (its
-// widget), a layout lays out by (its sizer), a column's cells are drawn as (its renderer), a static shows (its widget),
-// and the orientation a static's line takes as a style: a new value builds it anew (ShapeOf keeps them in the shape for
-// the same reason). None — empty.
+// widget), a column's cells are drawn as (its renderer), a static shows (its widget), the grouping a layout lays out by
+// (its sizer) and the accent it stands out by (its window), and the orientation a static's line takes as a style: a new
+// value builds it anew (ShapeOf keeps them in the shape for the same reason). None — empty.
 std::span<const char* const> BuiltWith(const wxString& type)
 {
 	static constexpr const char* s_view[]   = { ibProtocol::ibForm::ibProperty::View };
 	static constexpr const char* s_static[] = { ibProtocol::ibForm::ibProperty::View, ibProtocol::ibForm::ibProperty::Orient };
+	static constexpr const char* s_layout[] = { ibProtocol::ibForm::ibProperty::Grouping, ibProtocol::ibForm::ibProperty::Accent };
 	if (type == ibProtocol::ibForm::ibType::Static)
 		return s_static;
-	if (type == ibProtocol::ibForm::ibType::Field || type == ibProtocol::ibForm::ibType::Layout
-		|| type == ibProtocol::ibForm::ibType::TableColumn)
+	if (type == ibProtocol::ibForm::ibType::Layout)
+		return s_layout;
+	if (type == ibProtocol::ibForm::ibType::Field || type == ibProtocol::ibForm::ibType::TableColumn)
 		return s_view;
 	return {};
 }
@@ -111,8 +116,8 @@ bool IsLayoutChanged(const ibProtocolNode& patch)
 	if (patch.GetChangeCount() > (patch.Has(ibProtocol::ibForm::ibState::State) ? 1u : 0u))
 		return true;
 
-	static const char* const kLayoutState[] = { ibProtocol::ibForm::ibState::Visible, ibProtocol::ibForm::ibState::Caption, ibProtocol::ibForm::ibState::Title,
-		ibProtocol::ibForm::ibState::Representation };
+	static const char* const kLayoutState[] = { ibProtocol::ibForm::ibState::Visible, ibProtocol::ibForm::ibState::Stretch,
+		ibProtocol::ibForm::ibState::Caption, ibProtocol::ibForm::ibState::Title, ibProtocol::ibForm::ibState::Representation };
 	const ibProtocolNode state = patch.FindChild(ibProtocol::ibForm::ibState::State);
 	const std::vector<ibProtocolNode> removed = state.GetList(ibProtocol::ibNode::Removed);
 	for (const char* const name : kLayoutState) {
@@ -148,7 +153,9 @@ ibVisualHostClient::ibVisualHostClient(ibFrontendMainFrame& frame, wxWindow* par
 	// surface during a step; Max: "artefacts even without the spreadsheet")
 	m_contentWindow = new ibScrolled<ibPanel>(this, wxID_ANY);
 	m_contentWindow->SetDoubleBuffered(true);
-	m_contentWindow->SetScrollRate(5, 5);
+	// A wheel's notch about three rows of a table, as a table scrolls (ibDataViewCtrl's rate); by 5 pixels it was a quarter
+	// of that, in the studio's editor too — the same window (2026-12-04, Max: "too slow").
+	m_contentWindow->SetScrollRate(FromDIP(10), FromDIP(20));
 	wxBoxSizer* const sizer = new wxBoxSizer(wxVERTICAL);
 	sizer->Add(m_contentWindow, 1, wxEXPAND);
 	SetSizer(sizer);
@@ -382,7 +389,7 @@ void ibVisualHostClient::Build(const ibProtocolNode& form)
 	m_commandBar = std::make_unique<ibViewCommandBar>(barParent, *this, [this](ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) {
 		Send(m_valueForm->GetControlID(), event, args);
 	});
-	m_content = new wxBoxSizer(wxVERTICAL);
+	m_content = new ibBoxSizer(wxVERTICAL);
 	if (barParent == this) {
 		GetSizer()->Insert(0, m_commandBar->GetWindow(), 0, wxEXPAND);
 		window->SetSizer(m_content);
@@ -394,15 +401,17 @@ void ibVisualHostClient::Build(const ibProtocolNode& form)
 		window->SetSizer(column);
 	}
 
-	// A VIEW THAT IS NO FORM IS ONE CONTROL, filling the tab, whatever place its node says (UpdateNode leaves it so) — with
-	// no commands of a form's.
+	// A VIEW THAT IS NO FORM IS ONE CONTROL, filling the tab whatever its node says, with no gap round it — with no
+	// commands of a form's.
 	if (form.GetType() != ibProtocol::ibForm::ibType::ClientForm) {
 		m_commandBar->Update(ibProtocolNode());
 		Generate(form, window, m_content, nullptr);
-		ibProtocolNode place;
-		place.SetValue(ibProtocol::ibForm::ibProperty::Proportion, 1).SetValue(ibProtocol::ibForm::ibProperty::Stretch, static_cast<long long>(wxEXPAND));
-		if (m_content->GetItemCount() != 0)
-			ibViewUpdateSizer(m_content->GetItem(static_cast<size_t>(0)), place);
+		if (m_content->GetItemCount() != 0) {
+			wxSizerItem* const item = m_content->GetItem(static_cast<size_t>(0));
+			item->SetProportion(1);
+			item->SetFlag(wxEXPAND);
+			item->SetBorder(0);
+		}
 		return;
 	}
 
@@ -411,6 +420,7 @@ void ibVisualHostClient::Build(const ibProtocolNode& form)
 
 	for (const ibProtocolNode& child : form.Children())
 		Generate(child, window, m_content, nullptr);
+	PlaceChildren(form);
 }
 
 void ibVisualHostClient::Generate(const ibProtocolNode& node, wxWindow* parent, wxSizer* sizer, ibValueFrame* parentControl)
@@ -428,14 +438,14 @@ void ibVisualHostClient::Generate(const ibProtocolNode& node, wxWindow* parent, 
 	ReadControl(control, node);
 	control->Create(parent, node);
 
-	// …in the sizer it sits in, at the place its own node says (the server's ibSizerItem).
+	// …in the sizer it sits in — its place there laid by its holder, once what is in the holder is drawn (PlaceChildren).
 	if (wxWindow* const window = control->GetWindow()) {
 		if (sizer != nullptr)
-			ibViewUpdateSizer(sizer->Add(window), node);
+			sizer->Add(window);
 	}
 	else if (wxSizer* const controlSizer = control->GetSizer()) {
 		if (sizer != nullptr)
-			ibViewUpdateSizer(sizer->Add(controlSizer), node);
+			sizer->Add(controlSizer);
 		else
 			parent->SetSizer(controlSizer);
 	}
@@ -450,6 +460,7 @@ void ibVisualHostClient::Generate(const ibProtocolNode& node, wxWindow* parent, 
 	wxWindow* const childParent = control->GetChildParent();
 	for (const ibProtocolNode& child : node.Children())
 		Generate(child, childParent != nullptr ? childParent : parent, control->GetSizer(), control);
+	PlaceChildren(node);
 }
 
 void ibVisualHostClient::UpdateNode(const ibProtocolNode& node)
@@ -466,9 +477,6 @@ void ibVisualHostClient::UpdateNode(const ibProtocolNode& node)
 	if (drawn != bare) {
 		ReadControl(found->second, node);
 		found->second->Update(node);
-		// …and its place in the sizer above, as its node says — a view that is no form fills its tab (Build).
-		if (found->second->GetControlID() != m_valueForm->GetControlID())
-			ibViewUpdateSizer(found->second->GetSizerItem(), node);
 		drawn = std::move(bare);
 	}
 }
@@ -484,11 +492,9 @@ void ibVisualHostClient::UpdateNode(const ibProtocolNode& node, const ibProtocol
 			// Not drawn — nor what is in it.
 			if (found == m_controls.end())
 				return;
-			// What it holds read again, then drawn, and placed — a view that is no form fills its tab (Build).
+			// What it holds read again, then drawn.
 			ReadControl(found->second, node);
 			found->second->Update(node, patch);
-			if (found->second->GetControlID() != m_valueForm->GetControlID())
-				ibViewUpdateSizer(found->second->GetSizerItem(), node);
 			m_drawn[node.GetId()] = WithoutChildren(node);
 		}
 	}
@@ -502,6 +508,11 @@ void ibVisualHostClient::UpdateNode(const ibProtocolNode& node, const ibProtocol
 			}
 		}
 	}
+
+	// …and back up it, the places of what is in it, where what changed takes room: shown or hidden, made to stretch, a
+	// gap — a layout above stretches by what is in it.
+	if (IsLayoutChanged(patch))
+		PlaceChildren(node);
 }
 
 // ⭐ WHAT IS IN A CONTROL IS LAID IN WHERE IT CHANGED — the rest keep their windows. A form built anew for each control
@@ -652,6 +663,9 @@ bool ibVisualHostClient::UpdateChildren(const ibProtocolNode& node, const ibProt
 		laidIn = true;
 	}
 
+	// The places of what is in it — of each laid in, and of each that changed.
+	PlaceChildren(node);
+
 	// ⭐ A PAGE'S SIZER IS NOT LAID OUT WITH THE FORM'S — a window laid in here, or made anew in its place, is laid out by
 	// the window the sizer is in. Laid out for the first alone, a table made anew on a page for a column dropped on it stood
 	// in the page's corner at its own size, the one beside it where it had been (2026-11-24, Max: "it won't stretch inside").
@@ -691,6 +705,54 @@ ibValueFrame* ibVisualHostClient::GetObjectBase(const wxObject* ibobject) const
 	return nullptr;
 }
 
+void ibVisualHostClient::PlaceChildren(const ibProtocolNode& holder)
+{
+	// The gap round each is half of the holder's along it — a grid's, the least of its two, the rest its cells' gaps
+	// (ibValueLayout::Update).
+	const int along = ibOrientOf(holder);
+	const int x = ibLayoutGap(holder, ibProtocol::ibForm::ibProperty::HorizontalSpacing);
+	const int y = ibLayoutGap(holder, ibProtocol::ibForm::ibProperty::VerticalSpacing);
+	const int gap = along == wxHORIZONTAL ? x : along == wxVERTICAL ? y : std::min(x, y);
+
+	bool changed = false;
+	for (const ibProtocolNode& child : holder.Children()) {
+		const auto found = m_controls.find(child.GetId());
+		if (found == m_controls.end())
+			continue;
+		wxSizerItem* const item = found->second->GetSizerItem();
+		if (item == nullptr)
+			continue;
+
+		// A box gives a share of its room along it and the whole of it across, a grid the whole cell. A layout drawing
+		// nothing round what it holds keeps no gap — what is in it keeps its own; one with an accent or a title stands as a
+		// control does.
+		const int stretch = static_cast<int>(child.FindChild(ibProtocol::ibForm::ibState::State).GetInt(ibProtocol::ibForm::ibState::Stretch));
+		const int proportion = along != 0 && (stretch & along) != 0 ? 1 : 0;
+		const bool expand = along != 0 ? (stretch & ~along & wxBOTH) != 0 : stretch != 0;
+		const bool layout = child.GetType() == ibProtocol::ibForm::ibType::Layout;
+		const bool framed = layout &&
+			(child.GetInt(ibProtocol::ibForm::ibProperty::Accent) != static_cast<int>(ibProtocol::ibForm::ibProperty::ibLayoutAccent::None) ||
+				!child.FindChild(ibProtocol::ibForm::ibState::State).GetString(ibProtocol::ibForm::ibState::Title).IsEmpty());
+		const int border = layout && !framed ? 0 : gap;
+		const int flag = (expand ? wxEXPAND : 0) | (border != 0 ? wxALL : 0);
+		if (item->GetProportion() != proportion || item->GetFlag() != flag || item->GetBorder() != border) {
+			item->SetProportion(proportion);
+			item->SetFlag(flag);
+			item->SetBorder(border);
+			changed = true;
+		}
+	}
+
+	// ⭐ A PAGE'S SIZER IS NOT LAID OUT WITH THE FORM'S — a holder's is laid out here by the window it is in when a place
+	// in it changed, as UpdateChildren lays it out; the form's is, with the labels (UpdateVirtualSize).
+	const auto found = m_controls.find(holder.GetId());
+	if (changed && found != m_controls.end()) {
+		wxSizer* const sizer = found->second->GetSizer();
+		if (wxWindow* const window = sizer != nullptr ? sizer->GetContainingWindow() : nullptr)
+			window->Layout();
+	}
+}
+
 void ibVisualHostClient::AlignLabels()
 {
 	if (m_content == nullptr)
@@ -711,5 +773,15 @@ void ibVisualHostClient::UpdateVirtualSize()
 	Layout();
 	m_contentWindow->FitInside();
 	m_contentWindow->Layout();
+
+	// …and each window laying out what is on it by a sizer of its own — a notebook's page: wx lays such a window out when it
+	// is sized, and the form's layout leaves a page its size. What is on it stood as it had stood — a title lined up wider
+	// over a field as narrow as before, its widget squeezed; a page turned still laid out the other way, its titles measured
+	// over that (AlignLabels, 2026-12-04).
+	for (const auto& [id, control] : m_controls) {
+		wxWindow* const window = control->GetWindow();
+		if (window != nullptr && window->GetSizer() != nullptr && window->GetSizer() == control->GetSizer())
+			window->Layout();
+	}
 	m_contentWindow->Refresh();
 }

@@ -35,6 +35,8 @@ public:
 
 	// The view's part of the static's State.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) {}
+	// What Auto means for the static (ibValueFrame::GetAutoStretch) — a text keeps its own size.
+	virtual int GetAutoStretch(int along) const { return 0; }
 
 	// Its properties, read from and written into the static's own node.
 	virtual bool ReadData(const ibDataNode& node) = 0;
@@ -65,6 +67,7 @@ public:
 	// The view's part.
 	virtual ibString GetControlTitle() const override { return m_provider->GetControlTitle(); }
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
+	virtual int GetAutoStretch(int along) const override { return m_provider != nullptr ? m_provider->GetAutoStretch(along) : 0; }
 
 	virtual ibPicture GetIcon() const override;
 
@@ -125,6 +128,9 @@ public:
 
 	explicit ibStaticViewLine(ibValueStatic* control) : ibStaticViewProvider(control) {}
 
+	// Auto: along its own way.
+	virtual int GetAutoStretch(int along) const override { return m_propertyOrient->GetValueAsEnum(); }
+
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
 
@@ -132,7 +138,7 @@ private:
 
 	ibPropertyCategory* m_categoryLine = ibPropertyObject::CreatePropertyCategory(ibT("Line"), ibGETTEXT_IN_CONTEXT("static view", "Line"));
 	ibPropertyEnum<ibValueEnumOrient>* m_propertyOrient = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumOrient>>(m_categoryLine, ibT("Orient"), _("Orient"),
-		_("The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. Set Stretch to Expand for the line to run the full width or height."),
+		_("The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. It runs the full width (or height) there is unless its stretch along it says No."),
 		ibOrientation_Horizontal);
 };
 

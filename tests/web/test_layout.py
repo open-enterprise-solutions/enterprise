@@ -1,7 +1,8 @@
-"""A layout, one control whose View says how it lays out. A Grid: every cell one size, as the desktop's grid gives them -
-a column's share of the width, not its widest content, and every row as tall as the tallest - an item that does not
-stretch keeping its own width in its cell, and the columns counted from the rows when only the rows are given. A
-Group: a frame with its caption, named by it to a reader of the screen - which a Box has not. And the label columns the
+"""A layout, one control whose Grouping says how it lays out and Accent how it stands out. A Grid: every cell one size, as
+the desktop's grid gives them - a column's share of the width, not its widest content, and every row as tall as the
+tallest - an item that does not stretch keeping its own width in its cell, half the gap in from it, and the columns
+counted from the rows when only the rows are given. A title: drawn whatever the accent, above what the layout holds and
+in no cell of a grid, the layout named by it to a reader of the screen - none, none drawn. And the label columns the
 layouts make (labels.js)."""
 import unittest
 
@@ -9,17 +10,23 @@ from harness import PageTest, table
 
 # What a button shows (ibState::ibRepresentation): its caption alone.
 TEXT = 1
-# A control's Stretch (wxStretch): it fills its box across.
-EXPAND = 0x2000
-# How a layout lays out (ibProtocol::ibForm::ibProperty::ibLayoutView).
-BOX, GRID, GROUP = 0, 2, 3
+# The axes a control takes the room along, as the server decides them (its State's Stretch, wx's numbers): none, the
+# width there is, the height, both.
+OWN, WIDTH, HEIGHT, ROOM = 0, 4, 8, 12
+# What a layout says of its labels (ibProtocol::ibForm::ibProperty::ibThroughAlign).
+THROUGH_AUTO, THROUGH_USE = 0, 1
+# How a layout lays out (ibProtocol::ibForm::ibLayoutGrouping) and stands out (ibLayoutAccent).
+VERTICAL, HORIZONTAL, GRID = 0, 1, 3
+NONE, WEAK, STRONG, FILL = 0, 1, 2, 3
+# Half of the form's gap (Single), kept on each side of a control (placeChildren, control.js).
+GAP = 5
 
-GRID_SELECTOR = 'oes-layout[view="grid"]'
+GRID_SELECTOR = 'oes-layout[grouping="grid"]'
 
 
-def placed(control, stretch=EXPAND):
-    """A control at its place in the sizer above - its own node says it, as the server writes it."""
-    return {**control, 'Proportion': 0, 'Stretch': stretch}
+def placed(control, stretch=OWN):
+    """A control at its place in the layout above - the axes it takes there, as the server decides and writes them."""
+    return {**control, 'State': {**control.get('State', {}), 'Stretch': stretch}}
 
 
 def button(button_id, caption, minimum=None):
@@ -30,10 +37,13 @@ def button(button_id, caption, minimum=None):
     return node
 
 
-def scenario(captions, tall=None, stretch=EXPAND, cols=2, rows=0):
-    grid = {'NodeType': 'Layout', 'View': GRID, 'ControlId': 701, 'Cols': cols, 'Rows': rows, 'NodeChildren': [
-        placed(button(710 + place, caption, tall if place == 0 else None), stretch) for place, caption in enumerate(captions)]}
-    return {'tabs': [{'title': 'Panel', 'controls': [placed(grid)], 'table': table()}]}
+def scenario(captions, tall=None, stretch=ROOM, cols=2, rows=0, title=None):
+    grid = {'NodeType': 'Layout', 'Grouping': GRID, 'ControlId': 701, 'Cols': cols, 'Rows': rows, 'NodeChildren': [
+        placed(button(710 + place, caption, tall if place == 0 else None), stretch)
+        for place, caption in enumerate(captions)]}
+    if title is not None:
+        grid.update({'Accent': STRONG, 'State': {'Title': title}})
+    return {'tabs': [{'title': 'Panel', 'controls': [placed(grid, WIDTH)], 'table': table()}]}
 
 
 CELLS = "(cells) => cells.map((cell) => { const box = cell.getBoundingClientRect(); return [box.width, box.height]; })"
@@ -63,7 +73,7 @@ class AGrid(PageTest):
         # neighbour.
         # Wider than the narrow form's fold (40rem), narrower than two of the long caption.
         long = 'A caption much longer than the one beside it, and longer still, and longer again, and once more'
-        page = self.start(scenario([long, 'OK', 'B', 'C'], stretch=0))
+        page = self.start(scenario([long, 'OK', 'B', 'C'], stretch=OWN))
         page.set_viewport_size({'width': 800, 'height': 800})
         page.wait_for_selector(f'{GRID_SELECTOR} oes-button')
         page.wait_for_timeout(300)
@@ -81,16 +91,16 @@ class AGrid(PageTest):
         rows = page.locator(GRID_SELECTOR).evaluate('(grid) => getComputedStyle(grid).gridTemplateRows')
         self.assertEqual(len(rows.split()), 3, rows)
 
-    def test_a_shrink_item_keeps_its_own_width_at_the_cells_start(self):
-        # Shrink (a place's default): the button as wide as its caption, not its column, as the desktop places it.
-        # On the harness's wide page, where a column is far wider than "OK".
-        page = self.start(scenario(['OK', 'A caption much longer than the one beside it', 'B', 'C'], stretch=0))
+    def test_an_item_that_does_not_stretch_keeps_its_own_width_at_the_cells_start(self):
+        # A button's own size (Auto): as wide as its caption, not its column, as the desktop places it - half the gap in
+        # from the cell's edge. On the harness's wide page, where a column is far wider than "OK".
+        page = self.start(scenario(['OK', 'A caption much longer than the one beside it', 'B', 'C'], stretch=OWN))
         page.wait_for_selector(f'{GRID_SELECTOR} oes-button')
         grid = page.locator(GRID_SELECTOR).evaluate('(grid) => grid.getBoundingClientRect().left')
         column = page.locator(GRID_SELECTOR).evaluate('(grid) => parseFloat(getComputedStyle(grid).gridTemplateColumns)')
         ok = page.locator(f'{GRID_SELECTOR} oes-button').first.evaluate('(b) => { const box = b.getBoundingClientRect(); return [box.left, box.width]; }')
         self.assertLess(ok[1], column / 2, (ok, column))
-        self.assertLess(abs(ok[0] - grid), 1, (ok, grid))
+        self.assertLess(abs(ok[0] - grid - GAP), 1, (ok, grid))
 
     def test_no_cols_and_rows_given_counts_the_columns_from_the_rows(self):
         page = self.start(scenario(['A', 'B', 'C', 'D', 'E'], cols=0, rows=2))
@@ -99,24 +109,42 @@ class AGrid(PageTest):
         self.assertEqual(len(columns.split()), 3, columns)
 
 
-class AGroup(PageTest):
-    def test_a_group_draws_its_legend_and_a_box_does_not(self):
-        group = {'NodeType': 'Layout', 'View': GROUP, 'ControlId': 801, 'Orient': 8, 'State': {'Title': 'Totals'},
-                 'NodeChildren': [placed(button(810, 'A'))]}
-        box = {'NodeType': 'Layout', 'View': BOX, 'ControlId': 802, 'Orient': 8, 'State': {'Title': 'Totals'},
-               'NodeChildren': [placed(button(811, 'B'))]}
-        page = self.start({'tabs': [{'title': 'Panel', 'controls': [placed(group), placed(box)], 'table': table()}]})
-        page.wait_for_selector('oes-layout[view="group"] oes-button')
-        framed = page.locator('oes-layout[view="group"]')
-        self.assertEqual(framed.locator('> .legend').inner_text(), 'Totals')
-        self.assertEqual(framed.get_attribute('role'), 'group')
-        plain = page.locator('oes-layout[view="box"]')
-        self.assertEqual(plain.locator('> .legend').count(), 0)
-        self.assertIsNone(plain.get_attribute('role'))
+class ATitle(PageTest):
+    ACCENTS = (NONE, WEAK, STRONG, FILL)
+
+    def test_is_drawn_whatever_the_accent_above_what_the_layout_holds(self):
+        # A plain layout's too, as text alone - as the desktop's box draws it.
+        layouts = [laid(800 + accent, VERTICAL, placed(button(810 + accent, 'A')), accent=accent, title=f'Totals {accent}')
+                   for accent in self.ACCENTS]
+        page = self.start({'tabs': [{'title': 'Panel', 'controls': layouts, 'table': table()}]})
+        page.wait_for_selector(f'oes-layout[data-control="{800 + FILL}"] oes-button')
+        for accent in self.ACCENTS:
+            layout = page.locator(f'oes-layout[data-control="{800 + accent}"]')
+            legend = layout.locator('> .legend')
+            self.assertEqual(legend.inner_text(), f'Totals {accent}')
+            self.assertEqual(layout.get_attribute('role'), 'group')
+            bottom = legend.evaluate('(legend) => legend.getBoundingClientRect().bottom')
+            top = layout.locator('oes-button').evaluate('(b) => b.getBoundingClientRect().top')
+            self.assertGreaterEqual(top + 1, bottom, (accent, top, bottom))
+
+    def test_takes_no_cell_of_a_grid(self):
+        page = self.start(scenario(['A', 'B'], title='Totals'))
+        page.wait_for_selector(f'{GRID_SELECTOR} oes-button')
+        tops = page.locator(f'{GRID_SELECTOR} > [data-control]').evaluate_all(
+            '(cells) => cells.map((cell) => cell.getBoundingClientRect().top)')
+        self.assertLess(abs(tops[0] - tops[1]), 1, tops)
+
+    def test_none_given_none_is_drawn_nor_named(self):
+        page = self.start({'tabs': [{'title': 'Panel', 'controls': [
+            laid(801, VERTICAL, placed(button(810, 'A')), accent=STRONG)], 'table': table()}]})
+        page.wait_for_selector('oes-layout[data-control="801"] oes-button')
+        layout = page.locator('oes-layout[data-control="801"]')
+        self.assertEqual(layout.locator('> .legend').evaluate('(legend) => legend.getBoundingClientRect().height'), 0)
+        self.assertIsNone(layout.get_attribute('role'))
 
 
-# A box's orientation (wxHORIZONTAL, wxVERTICAL).
-ROW, COLUMN = 4, 8
+# A page's orientation (wxVERTICAL).
+COLUMN = 8
 
 
 def captioned(control_id, caption):
@@ -125,43 +153,46 @@ def captioned(control_id, caption):
                    'State': {'Caption': caption, 'Text': ''}})
 
 
-def laid(control_id, orient, *controls, view=BOX, title=None):
-    node = {'NodeType': 'Layout', 'View': view, 'ControlId': control_id, 'Orient': orient,
-            'NodeChildren': list(controls)}
+def laid(control_id, grouping, *controls, accent=NONE, title=None, through=THROUGH_AUTO, stretch=WIDTH):
+    """A layout - by default as the server places one in the form's column: across it, nothing in it taking the height."""
+    node = {'NodeType': 'Layout', 'Grouping': grouping, 'Accent': accent, 'ControlId': control_id,
+            'ThroughAlign': through, 'NodeChildren': list(controls)}
     if title is not None:
         node['State'] = {'Title': title}
-    return placed(node)
+    return placed(node, stretch)
 
 
-# Each field's caption: where it starts, how wide it is drawn, how wide its text is, and where the field's input starts.
+# Each field's caption: where it starts, how wide it is drawn, how wide its text is, where the field's input starts, and
+# where the field ends.
 CAPTIONS = """(fields) => Object.fromEntries(fields.map((field) => {
     const caption = field.querySelector('.caption');
     const text = document.createRange();
     text.selectNodeContents(caption);
     const drawn = caption.getBoundingClientRect();
     return [field.dataset.control, {left: drawn.left, drawn: drawn.width, text: text.getBoundingClientRect().width,
-        input: field.querySelector('wa-input').getBoundingClientRect().left}];
+        input: field.querySelector('wa-input').getBoundingClientRect().left, right: field.getBoundingClientRect().right}];
 }))"""
 
 
 class LabelColumns(PageTest):
     """A document's header as forms lay it: fields down the form, two columns side by side in a row, a framed group, two
-    rows of two fields. One grid over the whole form, as the thin client's (visualHostClient.cpp, AlignLabels): the first
-    of each row, a column's and a group's fields stand in the form's first column, the second in each row in its second;
-    a column's fields start at one x, and the fields followed in their rows take one frame, so the next column's labels
-    start at one x too."""
+    rows of two fields. As the thin client's (labelGrid.cpp, AlignLabels): the labels of fields one under another end at
+    one x through the layouts they stand in — a framed group, the first of each row; columns side by side line up each
+    their own; the second in a row follows the first, its label its own width."""
 
-    def header(self):
+    def header(self, through=THROUGH_AUTO):
         form = [
             captioned(501, 'No.'),
             captioned(502, 'Counterparty'),
-            laid(510, ROW,
-                 laid(511, COLUMN, captioned(512, 'Organization'), captioned(513, 'Warehouse')),
-                 laid(514, COLUMN, captioned(515, 'Price type'), captioned(516, 'Currency of the settlement, as agreed'))),
-            laid(520, COLUMN, captioned(521, 'Responsible person of the document'), captioned(522, 'Note'), view=GROUP,
-                 title='Signed'),
-            laid(530, ROW, captioned(531, 'Date'), captioned(532, 'The second in a row')),
-            laid(540, ROW, captioned(541, 'Amount'), captioned(542, 'VAT')),
+            laid(510, HORIZONTAL,
+                 laid(511, VERTICAL, captioned(512, 'Organization'), captioned(513, 'Warehouse'), through=through,
+                      stretch=HEIGHT),
+                 laid(514, VERTICAL, captioned(515, 'Price type'), captioned(516, 'Currency of the settlement, as agreed'),
+                      stretch=HEIGHT)),
+            laid(520, VERTICAL, captioned(521, 'Responsible person of the document'), captioned(522, 'Note'),
+                 accent=STRONG, title='Signed'),
+            laid(530, HORIZONTAL, captioned(531, 'Date'), captioned(532, 'The second in a row')),
+            laid(540, HORIZONTAL, captioned(541, 'Amount'), captioned(542, 'VAT')),
         ]
         page = self.start({'tabs': [{'title': 'Form', 'controls': form, 'table': table()}]})
         page.wait_for_selector('oes-field[data-control="542"] wa-input')
@@ -173,18 +204,24 @@ class LabelColumns(PageTest):
             self.assertAlmostEqual(fields[str(member)][key], fields[str(members[0])][key], delta=1,
                                    msg=(key, member, fields))
 
-    def test_the_first_column_runs_through_rows_columns_and_frames(self):
-        # The left column of the header, a group's fields inside its frame and the first of each row stand under the
-        # form's own fields.
-        self.assertOneX(self.header(), 'input', 501, 502, 512, 513, 521, 522, 531, 541)
+    def test_the_form_s_column_runs_through_frames_and_the_first_of_each_row(self):
+        # A group's fields inside its frame and the first of each row stand under the form's own fields.
+        self.assertOneX(self.header(), 'input', 501, 502, 521, 522, 531, 541)
 
-    def test_the_second_in_a_row_stands_in_the_second_column(self):
-        # A column standing second in a row and the second field of each row.
-        self.assertOneX(self.header(), 'input', 515, 516, 532, 542)
+    def test_columns_side_by_side_line_up_each_their_own(self):
+        fields = self.header()
+        self.assertOneX(fields, 'input', 512, 513)
+        self.assertOneX(fields, 'input', 515, 516)
 
-    def test_the_fields_followed_in_their_rows_take_one_frame(self):
-        # …so the labels after them start at one x.
-        self.assertOneX(self.header(), 'left', 532, 542)
+    def test_a_column_through_aligned_joins_the_form_s(self):
+        self.assertOneX(self.header(through=THROUGH_USE), 'input', 501, 502, 512, 513, 521, 522)
+
+    def test_the_second_in_a_row_follows_the_first_its_label_its_own(self):
+        # …the gap after the first: half of it kept by each.
+        fields = self.header()
+        for first, second in ((531, 532), (541, 542)):
+            self.assertAlmostEqual(fields[str(second)]['left'] - fields[str(first)]['right'], 2 * GAP, delta=1,
+                                   msg=(first, second, fields))
 
     def test_a_label_is_never_cut(self):
         for control, field in self.header().items():
@@ -197,13 +234,35 @@ class LabelColumns(PageTest):
                     'NodeChildren': list(controls)}
         notebook = placed({'NodeType': 'Pages', 'ControlId': 900, 'State': {'ActivePage': 901}, 'NodeChildren': [
             page_of(901, 'Main', captioned(611, 'A')),
-            page_of(902, 'More', captioned(621, 'A caption on the page behind its tab'))]})
+            page_of(902, 'More', captioned(621, 'A caption on the page behind its tab'))]}, ROOM)
         page = self.start({'tabs': [{'title': 'Form', 'controls': [captioned(601, 'No.'), notebook], 'table': table()}]})
         page.wait_for_selector('oes-field[data-control="611"] wa-input')
         page.locator('wa-tab[panel="902"]').click()
         page.wait_for_selector('oes-field[data-control="621"] wa-input', state='visible')
         page.wait_for_timeout(100)
         self.assertOneX(page.locator('oes-field').evaluate_all(CAPTIONS), 'input', 601, 621)
+
+
+GROW = "(layout) => layout.style.getPropertyValue('--oes-place-grow')"
+
+
+class AStretch(PageTest):
+    """What a control takes of the room is the server's, the page reads it (its State's Stretch; the rule is
+    ibValueFrame::GetStretch, its cases in test_formLayout.cpp): a row of columns of fields across the form, which is no
+    room it takes down the form - and the height there is, where a field in it takes the height."""
+
+    def row_of_columns(self, row, field):
+        columns = laid(510, HORIZONTAL, laid(511, VERTICAL, placed(captioned(512, 'Organization'), field), stretch=HEIGHT),
+                       laid(514, VERTICAL, captioned(515, 'Price type'), stretch=HEIGHT), stretch=row)
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [columns], 'table': table()}]})
+        page.wait_for_selector('oes-field[data-control="515"] wa-input')
+        return page.locator('oes-layout[data-control="510"]').evaluate(GROW)
+
+    def test_a_row_of_columns_of_fields_takes_no_height_of_the_form(self):
+        self.assertEqual(self.row_of_columns(WIDTH, OWN), '0')
+
+    def test_a_row_takes_the_height_there_is_where_a_field_in_it_does(self):
+        self.assertEqual(self.row_of_columns(ROOM, HEIGHT), '1')
 
 
 if __name__ == '__main__':

@@ -1,45 +1,24 @@
 #include "layout.h"
 #include "core/serialize/dataBuilder.h"   // ibDataNode (control -> node)
 
-//****************************************************************************
-//*                       the view's child, as the layout                    *
-//****************************************************************************
+namespace {
 
-ibString ibLayoutViewProvider::GetClassName() const
+// Shown — and a layout, with something shown in it: one with nothing shown takes no room a layout above stretches by.
+bool IsShown(const ibValueFrame& control)
 {
-	return m_layout->GetClassName();
-}
-
-ibString ibLayoutViewProvider::GetObjectTypeName() const
-{
-	return m_layout->GetObjectTypeName();
-}
-
-bool ibLayoutViewProvider::IsEditable() const
-{
-	return m_layout->IsEditable();
-}
-
-const ibMetaData* ibLayoutViewProvider::GetMetaData() const
-{
-	return m_layout->GetMetaData();
-}
-
-ibString ibLayoutViewProvider::GetControlTitle() const
-{
-	return m_layout->ibValueFrame::GetControlTitle();
-}
-
-std::unique_ptr<ibLayoutViewProvider> ibLayoutViewProvider::Create(ibLayoutView view, ibValueLayout* layout)
-{
-	switch (view) {
-	case ibLayoutView::ibLayoutView_Box:   return std::make_unique<ibLayoutViewBox>(layout);
-	case ibLayoutView::ibLayoutView_Wrap:  return std::make_unique<ibLayoutViewWrap>(layout);
-	case ibLayoutView::ibLayoutView_Grid:  return std::make_unique<ibLayoutViewGrid>(layout);
-	case ibLayoutView::ibLayoutView_Group: return std::make_unique<ibLayoutViewGroup>(layout);
+	if (!control.IsVisible())
+		return false;
+	if (control.GetComponentType() != COMPONENT_TYPE_SIZER)
+		return true;
+	for (unsigned int idx = 0; idx < control.GetChildCount(); idx++) {
+		const ibValueFrame* const child = control.GetChild(idx);
+		if (child != nullptr && IsShown(*child))
+			return true;
 	}
-	return nullptr;
+	return false;
 }
+
+} // namespace
 
 //****************************************************************************
 //*                                Layout                                    *
@@ -47,60 +26,76 @@ std::unique_ptr<ibLayoutViewProvider> ibLayoutViewProvider::Create(ibLayoutView 
 
 ibValueLayout::ibValueLayout() : ibValueControl()
 {
-	// The frame owns the layout's place in the sizer above, attached: its properties are the layout's…
+	// The frame owns the layout's place in the sizer above, attached: its properties are the layout's.
 	m_sizerItem = std::make_unique<ibSizerItem>(this);
 	AttachPropertyObject(m_sizerItem.get());
+}
 
-	//set default params — …and a layout in a layout fills it across, with no margin of its own
-	m_sizerItem->SetBorder(0);
-	m_sizerItem->SetFlagState(ibStretch_Expand);
+ibString ibValueLayout::GetControlTitle() const
+{
+	if (!m_propertyTitle->IsEmptyProperty())
+		return m_propertyTitle->GetValueAsTranslateString();
 
-	// born a box
-	SetView(ibLayoutView::ibLayoutView_Box);
+	return ibValueControl::GetControlTitle();
 }
 
 void ibValueLayout::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
-	m_provider->OnUpdate(state, host);
+	// How it lays out and stands out, its font and colours are the schema's: the client reads them off the properties
+	// as saved. The title and the tooltip are resolved here into the user's language; a layout the feature options of
+	// this base make unavailable is not shown, whatever its own Visible says.
+	state.SetValue(ibProtocol::ibForm::ibState::Title, m_propertyTitle->GetValueAsTranslateString());
+	state.SetValue(ibProtocol::ibForm::ibState::Tooltip, m_propertyTooltip->GetValueAsTranslateString());
+	state.SetValue(ibProtocol::ibForm::ibState::Enabled, m_propertyEnabled->GetValueAsBoolean());
+	state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
+	// …and the room it takes in the holder it stands in, decided here for every client
+	const ibValueFrame* const holder = GetParent();
+	state.SetValue(ibProtocol::ibForm::ibState::Stretch, GetStretch(holder != nullptr ? holder->GetOrient() : 0));
 }
 
-// View changed — in the inspector, over MCP or from a script (the live road; the studio's other road reads a layout
-// anew from its node, ReadData). The child of the new view takes the old one's place, keeping what the two share by name.
-void ibValueLayout::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+bool ibValueLayout::IsVisible() const
 {
-	if (property == m_propertyView)
-		SetView(GetView());
-
-	ibValueControl::OnPropertyChanged(property, oldValue, newValue);
+	return m_propertyVisible->GetValueAsBoolean() && IsAvailable();
 }
 
-//*******************************************************************
-//*							 The view    	                        *
-//*******************************************************************
-
-void ibValueLayout::SetView(ibLayoutView view)
+ibOrientation ibValueLayout::GetOrient() const
 {
-	std::unique_ptr<ibLayoutViewProvider> made = ibLayoutViewProvider::Create(view, this);
-	if (made == nullptr) {
-		// A view the enumeration has and Create does not — a new view half added: the layout is kept, a box.
-		m_propertyView->SetValue(ibLayoutView::ibLayoutView_Box);
-		made = ibLayoutViewProvider::Create(ibLayoutView::ibLayoutView_Box, this);
+	switch (m_propertyGrouping->GetValueAsEnum()) {
+	case ibLayoutGrouping_Horizontal:
+	case ibLayoutGrouping_HorizontalWrap:
+		return ibOrientation_Horizontal;
+	case ibLayoutGrouping_Grid:
+		return static_cast<ibOrientation>(0);
+	default:
+		return ibOrientation_Vertical;
 	}
+}
 
-	if (m_provider != nullptr) {
-		// WHAT THE TWO VIEWS HAVE BY THE SAME NAME CROSSES OVER — a box turned into a group keeps its Orient: the old
-		// view's node read by the new one.
-		ibDataNode carried;
-		m_provider->WriteData(carried);
-		made->ReadData(carried);
-		RemoveAttachedObject(m_provider.get());
+int ibValueLayout::GetAutoStretch(int along) const
+{
+	// Across the holder whatever it holds; along it where something shown in it takes the room along it too — asked
+	// along the holder's axis all the way down: a column in a row of fields fills the row across, which is no room the
+	// row takes down the form. Asked of its stretch first, so a button's command is resolved (IsVisible) only where it
+	// would count.
+	int inside = 0;
+	for (unsigned int idx = 0; idx < GetChildCount(); idx++) {
+		const ibValueFrame* const child = GetChild(idx);
+		if (child == nullptr)
+			continue;
+		const int stretch = child->GetStretch(along);
+		if ((stretch & along) != 0 && IsShown(*child))
+			inside |= stretch;
 	}
+	return ((ibOrientation_Horizontal | ibOrientation_Vertical) & ~along) | (inside & along);
+}
 
-	m_provider = std::move(made);
-	AttachPropertyObject(m_provider.get());
+void ibValueLayout::OnPropertyRefresh()
+{
+	ibValueControl::OnPropertyRefresh();
 
-	// The members a script names are the new view's.
-	InvalidateNames();
+	const bool grid = m_propertyGrouping->GetValueAsEnum() == ibLayoutGrouping_Grid;
+	HideProperty(m_propertyRows, !grid);
+	HideProperty(m_propertyCols, !grid);
 }
 
 //**********************************************************************************
@@ -109,20 +104,21 @@ void ibValueLayout::SetView(ibLayoutView view)
 
 bool ibValueLayout::ReadData(const ibDataNode& node)
 {
-	// A view this version does not know (a later one, or a damaged form) is refused by the property, which keeps the
-	// one it holds: the layout is kept, a box, and the number is said.
-	const auto saved = node.FindProperty(m_propertyView->GetName());
-	if (saved && !m_propertyView->SetNodeValue(*saved)) {
-		ibJournalWarning(ibT("ui.form"), _("Layout '%s' has a view this version does not know (%d); it is laid out as a box."),
-			GetControlName(), (int)saved->AsInt());
-		m_propertyView->SetValue(ibLayoutView::ibLayoutView_Box);
-	}
-	SetView(GetView());
-
-	if (!m_provider->ReadData(node))
-		return false;
-
+	m_propertyGrouping->SetNodeValue(node.GetProperty(m_propertyGrouping->GetName()));
+	m_propertyAccent->SetNodeValue(node.GetProperty(m_propertyAccent->GetName()));
+	m_propertyTitle->SetNodeValue(node.GetProperty(m_propertyTitle->GetName()));
+	m_propertyRows->SetNodeValue(node.GetProperty(m_propertyRows->GetName()));
+	m_propertyCols->SetNodeValue(node.GetProperty(m_propertyCols->GetName()));
 	m_propertyMinSize->SetNodeValue(node.GetProperty(m_propertyMinSize->GetName()));
+	m_propertyHorizontalSpacing->SetNodeValue(node.GetProperty(m_propertyHorizontalSpacing->GetName()));
+	m_propertyVerticalSpacing->SetNodeValue(node.GetProperty(m_propertyVerticalSpacing->GetName()));
+	m_propertyThroughAlign->SetNodeValue(node.GetProperty(m_propertyThroughAlign->GetName()));
+	m_propertyFont->SetNodeValue(node.GetProperty(m_propertyFont->GetName()));
+	m_propertyFG->SetNodeValue(node.GetProperty(m_propertyFG->GetName()));
+	m_propertyBG->SetNodeValue(node.GetProperty(m_propertyBG->GetName()));
+	m_propertyTooltip->SetNodeValue(node.GetProperty(m_propertyTooltip->GetName()));
+	m_propertyEnabled->SetNodeValue(node.GetProperty(m_propertyEnabled->GetName()));
+	m_propertyVisible->SetNodeValue(node.GetProperty(m_propertyVisible->GetName()));
 
 	if (!m_sizerItem->ReadData(node))
 		return false;
@@ -132,25 +128,26 @@ bool ibValueLayout::ReadData(const ibDataNode& node)
 
 bool ibValueLayout::WriteData(ibDataNode& node) const
 {
-	node.SetProperty(m_propertyView->GetName(), m_propertyView->GetNodeValue());
-
-	if (!m_provider->WriteData(node))
-		return false;
-
+	node.SetProperty(m_propertyGrouping->GetName(), m_propertyGrouping->GetNodeValue());
+	node.SetProperty(m_propertyAccent->GetName(), m_propertyAccent->GetNodeValue());
+	node.SetProperty(m_propertyTitle->GetName(), m_propertyTitle->GetNodeValue());
+	node.SetProperty(m_propertyRows->GetName(), m_propertyRows->GetNodeValue());
+	node.SetProperty(m_propertyCols->GetName(), m_propertyCols->GetNodeValue());
 	node.SetProperty(m_propertyMinSize->GetName(), m_propertyMinSize->GetNodeValue());
+	node.SetProperty(m_propertyHorizontalSpacing->GetName(), m_propertyHorizontalSpacing->GetNodeValue());
+	node.SetProperty(m_propertyVerticalSpacing->GetName(), m_propertyVerticalSpacing->GetNodeValue());
+	node.SetProperty(m_propertyThroughAlign->GetName(), m_propertyThroughAlign->GetNodeValue());
+	node.SetProperty(m_propertyFont->GetName(), m_propertyFont->GetNodeValue());
+	node.SetProperty(m_propertyFG->GetName(), m_propertyFG->GetNodeValue());
+	node.SetProperty(m_propertyBG->GetName(), m_propertyBG->GetNodeValue());
+	node.SetProperty(m_propertyTooltip->GetName(), m_propertyTooltip->GetNodeValue());
+	node.SetProperty(m_propertyEnabled->GetName(), m_propertyEnabled->GetNodeValue());
+	node.SetProperty(m_propertyVisible->GetName(), m_propertyVisible->GetNodeValue());
 
 	if (!m_sizerItem->WriteData(node))
 		return false;
 
 	return ibValueControl::WriteData(node);
-}
-
-// The copy walk (ibValueFrame::CopyNode) carries every property, the view's among them; the paste makes the layout of
-// the view pasted first, and its child takes what the copy carried.
-bool ibValueLayout::PasteData(const ibDataNode& node)
-{
-	SetView(GetView());
-	return m_provider->PasteData(node);
 }
 
 //***********************************************************************

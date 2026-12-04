@@ -7,7 +7,7 @@ ibPanelEditorSettings::ibPanelEditorSettings(wxWindow* parent)
 {
 	wxBoxSizer* const page = new wxBoxSizer(wxVERTICAL);
 
-	ibStaticBoxSizer* const indent = new ibStaticBoxSizer(wxVERTICAL, this, _("Indent"));
+	ibStaticBoxSizer<wxBoxSizer>* const indent =new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, this, _("Indent"));
 	wxWindow* const indentBox = indent->GetStaticBox();
 
 	wxBoxSizer* const sizeRow = new wxBoxSizer(wxHORIZONTAL);
@@ -25,7 +25,7 @@ ibPanelEditorSettings::ibPanelEditorSettings(wxWindow* parent)
 	indent->Add(m_removeTabsOnLoad, 0, wxALL, 5);
 	page->Add(indent, 0, wxEXPAND | wxALL, 5);
 
-	ibStaticBoxSizer* const view = new ibStaticBoxSizer(wxVERTICAL, this, _("View"));
+	ibStaticBoxSizer<wxBoxSizer>* const view =new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, this, _("View"));
 	wxWindow* const viewBox = view->GetStaticBox();
 
 	m_showLineNumbers = new ibCheckBox(viewBox, wxID_ANY, _("Show line numbers in margin"));

@@ -325,6 +325,18 @@ public:
 	// THE PLACE IN THE SIZER ABOVE, owned by this frame (made and attached in the ctor of a window and of a sizer — what a
 	// sizer lays out); a form, a notebook's page, a table's column have none.
 	ibSizerItem* GetSizerItem() const { return m_sizerItem.get(); }
+	// ⭐ THE AXES IT TAKES THE ROOM ALONG in a holder laid out along `along` (the holder's GetOrient; 0 — a grid's cells),
+	// decided here once for every client (its State's Stretch, ibOrientation's bits): its place's HorizontalStretch and
+	// VerticalStretch, Auto — its kind's (GetAutoStretch); none without a place.
+	int GetStretch(int along) const { return m_sizerItem != nullptr ? m_sizerItem->GetStretch(along) : 0; }
+	// …what Auto means for its kind: none here — a field, a button, a text keep their own size.
+	virtual int GetAutoStretch(int along) const { return 0; }
+	// HOW IT LAYS OUT WHAT IT HOLDS — a layout by its Grouping (a grid's cells: none), a page and the form by their Orient;
+	// anything else lays out nothing (0).
+	virtual ibOrientation GetOrient() const { return static_cast<ibOrientation>(0); }
+	// SHOWN, as its State says (OnUpdate writes it): here always; a window and a layout by their Visible and what else
+	// decides it.
+	virtual bool IsVisible() const { return true; }
 
 	// THE SEARCH FIELD at the end of its command bar: whether it looks for text — a table; a form, when its command view
 	// does — what it holds, and the text typed into it, looked for.

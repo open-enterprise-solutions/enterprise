@@ -107,16 +107,26 @@ private:
 	// …and only what its patch changed, down the patch: a control — or the form itself — whose node in the patch has
 	// entries of its own.
 	void UpdateNode(const ibProtocolNode& node, const ibProtocolNode& patch);
+	
 	// What is in a node, into what is drawn in its control — a control added, gone, moved or made otherwise laid in, each
 	// that stayed drawn (UpdateNode) and gone into; its children made in `parent`, sitting in `sizer`. By the node's
 	// `patch` when there is one (not IsNode: a frame sent whole, each compared with what was drawn). False — what is in it
 	// cannot be laid in (a notebook's pages): it is made anew where it is, the form built anew.
 	bool UpdateChildren(const ibProtocolNode& node, const ibProtocolNode& patch, ibValueFrame* control, wxWindow* parent,
 		wxSizer* sizer);
-	void Clear();
-
+	
+	// ⭐ THE PLACE OF WHAT A HOLDER HOLDS — a layout's, a page's, the form's: each one's sizer item, by its own node and the
+	// holder's, by the form's axes — whether it takes the width and the height there is (its State's Stretch, as the
+	// server decided it), and the gap round it, half of the holder's along the holder (ibLayoutGap)
+	// (Max, 2026-12-03: "a proportion is a thing nobody understands"). Laid where what is in the holder is drawn: Build,
+	// Generate, UpdateChildren, and back up a patch (UpdateNode) — a control's change reaches the holders above it on the
+	// way back. The holder's window laid out again when a place in it changed; the form's is, with the labels.
+	void PlaceChildren(const ibProtocolNode& holder);
+	
 	// The label columns lined up (the desktop's CalculateLabelSize).
 	void AlignLabels();
+
+	void Clear();
 
 	ibFrontendMainFrame& m_mainFrame;
 	const long long      m_tabId;      // the tab it draws in — what a view that is no form is named by

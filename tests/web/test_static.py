@@ -4,21 +4,15 @@ import unittest
 
 from harness import PageTest, table
 
-# A control's Stretch (wxStretch): it fills its box across.
-EXPAND = 0x2000
 # What a static shows (ibProtocol::ibForm::ibProperty::ibStaticView).
 TEXT, LINE = 0, 1
-# A line's orientation (wxHORIZONTAL, wxVERTICAL).
+# A line's orientation (wxHORIZONTAL, wxVERTICAL) - and, placed as its kind is (Auto), the axis the server says it takes
+# the room along (its State's Stretch): a text takes none.
 HORIZONTAL, VERTICAL = 4, 8
 
 
-def placed(control, stretch=EXPAND):
-    """A control at its place in the sizer above - its own node says it, as the server writes it."""
-    return {**control, 'Proportion': 0, 'Stretch': stretch}
-
-
 def scenario(*controls):
-    return {'tabs': [{'title': 'Panel', 'controls': [placed(control) for control in controls], 'table': table()}]}
+    return {'tabs': [{'title': 'Panel', 'controls': list(controls), 'table': table()}]}
 
 
 BOX = "(element) => { const box = element.getBoundingClientRect(); return [box.width, box.height]; }"
@@ -33,7 +27,7 @@ class AStatic(PageTest):
 
     def test_a_line_runs_across_the_width_it_is_given(self):
         page = self.start(scenario({'NodeType': 'Static', 'View': LINE, 'ControlId': 902, 'Orient': HORIZONTAL,
-                                    'State': {'Visible': True}}))
+                                    'State': {'Visible': True, 'Stretch': HORIZONTAL}}))
         page.wait_for_selector('oes-static[view="line"]')
         line = page.locator('oes-static[view="line"]')
         self.assertEqual(line.get_attribute('orient'), 'horizontal')
@@ -44,7 +38,7 @@ class AStatic(PageTest):
 
     def test_a_vertical_line_is_one_pixel_wide(self):
         page = self.start(scenario({'NodeType': 'Static', 'View': LINE, 'ControlId': 903, 'Orient': VERTICAL,
-                                    'State': {'Visible': True}}))
+                                    'State': {'Visible': True, 'Stretch': VERTICAL}}))
         page.wait_for_selector('oes-static[view="line"]')
         line = page.locator('oes-static[view="line"]')
         self.assertEqual(line.get_attribute('orient'), 'vertical')

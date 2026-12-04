@@ -65,9 +65,10 @@ void ibValueNotebook::Update(const ibProtocolNode& node)
 }
 
 // Hidden, it takes none: what is on its pages keeps its own shown state.
-size_t ibValueNotebook::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+void ibValueNotebook::CollectLabelGrid(ibLabelGrid& grid, size_t column, int /*orient*/) const
 {
-	return m_notebook != nullptr && m_notebook->IsShown() ? grid.Add(*this, wxVERTICAL, column) : 0;
+	if (m_notebook != nullptr && m_notebook->IsShown())
+		grid.Add(*this, wxVERTICAL, column);
 }
 
 void ibValueNotebook::SelectActivePage()
@@ -211,9 +212,10 @@ wxSizer* ibValueNotebookPage::GetSizer() const
 	return m_page != nullptr ? m_page->GetSizer() : nullptr;
 }
 
-size_t ibValueNotebookPage::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+void ibValueNotebookPage::CollectLabelGrid(ibLabelGrid& grid, size_t column, int /*orient*/) const
 {
-	return grid.Add(*this, wxVERTICAL, column);
+	if (m_page != nullptr)
+		grid.Add(*this, m_page->GetSizer()->GetOrientation(), column);
 }
 
 ibValueNotebook* ibValueNotebookPage::GetNotebook() const

@@ -883,8 +883,8 @@ wa-dialog.answered-only::part(close-button) {
 }
 
 /* A schedule edited (Questions.schedule, the thin client's ibDialogJobSchedule): its tabs at the window's size, their
-   lines of captions and fields, a group framed as a form's Group layout (oes-layout[view="group"]), the checked lists boxed and
-   scrolled (ibCheckListBox); the sentence under the tabs. */
+   lines of captions and fields, a group framed as a form's layout with a Strong accent (oes-layout[accent="strong"]), the
+   checked lists boxed and scrolled (ibCheckListBox); the sentence under the tabs. */
 .job-schedule-dialog {
 	--width: 32rem;
 }

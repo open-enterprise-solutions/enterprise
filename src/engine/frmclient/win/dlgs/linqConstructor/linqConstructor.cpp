@@ -428,7 +428,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 	// ---- Other: the query constructor's "Record selection" - a switch and a number of rows ----
 	{
 		ibPanel* page = new ibPanel(m_notebook);
-		ibStaticBoxSizer* selection = new ibStaticBoxSizer(wxVERTICAL, page, _("Record selection"));
+		ibStaticBoxSizer<wxBoxSizer>* selection = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Record selection"));
 		wxWindow* box = selection->GetStaticBox();
 
 		// ⭐ A NUMBER OF ROWS IS A NUMBER, so it is a counter with arrows, switched on by its word - as the
@@ -476,7 +476,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 	// ---- Data lock: the block's `Lock [Shared]`, keyed by the `Where` written right before it (record-locks.md) ----
 	{
 		ibPanel* page = new ibPanel(m_notebook);
-		ibStaticBoxSizer* holding = new ibStaticBoxSizer(wxVERTICAL, page, _("Data lock"));
+		ibStaticBoxSizer<wxBoxSizer>* holding = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Data lock"));
 		wxWindow* box = holding->GetStaticBox();
 
 		m_lock = new ibCheckBox(box, wxID_ANY,

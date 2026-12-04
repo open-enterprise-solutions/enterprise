@@ -67,9 +67,23 @@ bool ibStaticBox::Create(wxWindow *parent,
     if ( !ibControl::Create(parent, id, pos, size, style, wxDefaultValidator, name) )
         return false;
 
+    // the box itself never takes focus (was wxStaticBoxBase behaviour) - what
+    // it holds does
+    m_container.DisableSelfFocus();
+
     SetLabel(label);
 
     return true;
+}
+
+void ibStaticBox::SetAccent(ibStaticBoxAccent accent)
+{
+    if ( accent == m_accent )
+        return;
+
+    m_accent = accent;
+    InvalidateBestSize();
+    Refresh();
 }
 
 void ibStaticBox::OnPaint(wxPaintEvent& WXUNUSED(event))
@@ -80,8 +94,38 @@ void ibStaticBox::OnPaint(wxPaintEvent& WXUNUSED(event))
     dc.SetTextForeground(GetForegroundColour());
     dc.SetTextBackground(GetBackgroundColour());
 
-    GetRenderer()->DrawFrame(dc, GetLabelText(), wxRect(GetClientSize()), GetStateFlags(), GetAlignment(),
-                             GetAccelIndex());
+    // SEAM vs univ: as its accent has it, over the ground the paint DC erased -
+    // a Fill's the content's (HasContentBackground); the room for it is kept
+    // round what the box holds (GetBordersForSizer)
+    const wxString label = GetLabelText();
+    const wxSize size = GetClientSize();
+    const int height = label.empty() ? 0 : GetCharHeight();
+    const int border = FromDIP(5);
+    switch ( m_accent )
+    {
+        case ibStaticBoxAccent::None:
+            if ( !label.empty() )
+                GetRenderer()->DrawLabel(dc, label, wxRect(0, 0, size.x, height), GetStateFlags(), GetAlignment(),
+                                         GetAccelIndex());
+            break;
+
+        case ibStaticBoxAccent::Weak:
+            if ( !label.empty() )
+                GetRenderer()->DrawLabel(dc, label, wxRect(0, 0, size.x, height), GetStateFlags(), GetAlignment(),
+                                         GetAccelIndex());
+            GetRenderer()->DrawHorizontalLine(dc, GetLineY(), 0, size.x - 1);
+            break;
+
+        case ibStaticBoxAccent::Fill:
+            if ( !label.empty() )
+                GetRenderer()->DrawLabel(dc, label, wxRect(border, border, size.x - 2 * border, height),
+                                         GetStateFlags(), GetAlignment(), GetAccelIndex());
+            break;
+
+        case ibStaticBoxAccent::Strong:
+            GetRenderer()->DrawFrame(dc, label, wxRect(size), GetStateFlags(), GetAlignment(), GetAccelIndex());
+            break;
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -115,10 +159,38 @@ wxPoint ibStaticBox::GetBoxAreaOrigin() const
 void ibStaticBox::GetBordersForSizer(int *borderTop, int *borderOther) const
 {
     const int BORDER = FromDIP(5); // FIXME: hardcoded value
+    const int label = GetLabelText().empty() ? 0 : GetCharHeight();
 
-    *borderTop = GetLabelText().empty() ? BORDER : GetCharHeight();
+    // SEAM vs univ: as its accent draws (OnPaint) - a plain label above, nothing
+    // on the other sides; a label and its line above, the same; a ground, the
+    // border all round and the label under the top one; a frame, the canon's
+    switch ( m_accent )
+    {
+        case ibStaticBoxAccent::None:
+            *borderTop = label;
+            *borderOther = 0;
+            break;
 
-    *borderOther = BORDER;
+        case ibStaticBoxAccent::Weak:
+            *borderTop = GetLineY() + 2;   // the line is two pixels (DrawHorizontalLine)
+            *borderOther = 0;
+            break;
+
+        case ibStaticBoxAccent::Fill:
+            *borderTop = BORDER + label;
+            *borderOther = BORDER;
+            break;
+
+        case ibStaticBoxAccent::Strong:
+            *borderTop = label != 0 ? label : BORDER;
+            *borderOther = BORDER;
+            break;
+    }
+}
+
+int ibStaticBox::GetLineY() const
+{
+    return (GetLabelText().empty() ? 0 : GetCharHeight()) + FromDIP(2);
 }
 
 void ibStaticBox::WXDestroyWithoutChildren()
@@ -146,7 +218,10 @@ wxSize ibStaticBox::DoGetBestSize() const
     int wBox;
     GetTextExtent(GetLabelText(), &wBox, &cy);
 
-    wBox += 3*cx;
+    // SEAM vs wx: the corners of a frame or a ground round its label; a label
+    // drawn plain (None, Weak) needs its own width alone
+    if ( m_accent == ibStaticBoxAccent::Strong || m_accent == ibStaticBoxAccent::Fill )
+        wBox += 3*cx;
     int hBox = cy + 8; // EDIT_HEIGHT_FROM_CHAR_HEIGHT (msw/private.h)
 
     // If there is a sizer then the base best size is the sizer's minimum
@@ -166,29 +241,12 @@ wxSize ibStaticBox::DoGetBestSize() const
 }
 
 // ----------------------------------------------------------------------------
-// ibStaticBoxSizer: wxStaticBoxSizer (src/common/sizer.cpp)
+// ibStaticBoxSizer: wxStaticBoxSizer (src/common/sizer.cpp) - SEAM vs wx: over
+// the sizer it is (S), its base's where wx's calls wxBoxSizer's
 // ----------------------------------------------------------------------------
 
-ibStaticBoxSizer::ibStaticBoxSizer( ibStaticBox *box, int orient )
-    : wxBoxSizer( orient ),
-      m_staticBox( box )
-{
-    wxASSERT_MSG( box, wxT("ibStaticBoxSizer needs a static box") );
-
-    // do this so that our Detach() is called if the static box is destroyed
-    // before we are
-    m_staticBox->SetContainingSizer(this);
-}
-
-ibStaticBoxSizer::ibStaticBoxSizer(int orient, wxWindow *win, const wxString& s)
-                : wxBoxSizer(orient),
-                  m_staticBox(new ibStaticBox(win, wxID_ANY, s))
-{
-    // same as above
-    m_staticBox->SetContainingSizer(this);
-}
-
-ibStaticBoxSizer::~ibStaticBoxSizer()
+template <class S>
+ibStaticBoxSizer<S>::~ibStaticBoxSizer()
 {
     // As an exception to the general rule that sizers own other sizers that
     // they contain but not the windows managed by them, this sizer does own
@@ -204,7 +262,8 @@ ibStaticBoxSizer::~ibStaticBoxSizer()
         m_staticBox->WXDestroyWithoutChildren();
 }
 
-bool ibStaticBoxSizer::CheckForNonBoxChildren(wxSizer* sizer) const
+template <class S>
+bool ibStaticBoxSizer<S>::CheckForNonBoxChildren(wxSizer* sizer) const
 {
     for ( const wxSizerItem* item: sizer->GetChildren() )
     {
@@ -223,7 +282,8 @@ bool ibStaticBoxSizer::CheckForNonBoxChildren(wxSizer* sizer) const
     return false;
 }
 
-bool ibStaticBoxSizer::CheckIfNonBoxChild(wxWindow* win) const
+template <class S>
+bool ibStaticBoxSizer<S>::CheckIfNonBoxChild(wxWindow* win) const
 {
     if ( m_staticBox->IsDescendant(win) )
         return false;
@@ -239,7 +299,8 @@ bool ibStaticBoxSizer::CheckIfNonBoxChild(wxWindow* win) const
     return true;
 }
 
-wxSizerItem* ibStaticBoxSizer::DoInsert(size_t index, wxSizerItem* item)
+template <class S>
+wxSizerItem* ibStaticBoxSizer<S>::DoInsert(size_t index, wxSizerItem* item)
 {
     if ( wxWindow* const win = item->GetWindow() )
     {
@@ -251,21 +312,22 @@ wxSizerItem* ibStaticBoxSizer::DoInsert(size_t index, wxSizerItem* item)
             m_hasNonBoxChildren = true;
     }
 
-    return wxBoxSizer::DoInsert(index, item);
+    return S::DoInsert(index, item);
 }
 
-void ibStaticBoxSizer::RepositionChildren(const wxSize& minSize)
+template <class S>
+void ibStaticBoxSizer<S>::RepositionChildren(const wxSize& minSize)
 {
     int top_border, other_border;
     m_staticBox->GetBordersForSizer(&top_border, &other_border);
 
-    m_staticBox->SetSize( m_position.x, m_position.y, m_size.x, m_size.y );
+    m_staticBox->SetSize( this->m_position.x, this->m_position.y, this->m_size.x, this->m_size.y );
 
-    wxSize old_size( m_size );
-    m_size.x -= 2*other_border;
-    m_size.y -= top_border + other_border;
+    wxSize old_size( this->m_size );
+    this->m_size.x -= 2*other_border;
+    this->m_size.y -= top_border + other_border;
 
-    wxPoint old_pos( m_position );
+    wxPoint old_pos( this->m_position );
 
     // If we didn't have any sibling children so far, but we don't have any
     // real children either, chances are that they could have been added, so
@@ -281,16 +343,16 @@ void ibStaticBoxSizer::RepositionChildren(const wxSize& minSize)
         // ibStaticBox has children, then these windows must be placed by the
         // base class version called below using coordinates relative to the
         // top-left corner of the staticbox, keeping in count the borders
-        m_position.x = other_border;
-        m_position.y = top_border;
+        this->m_position.x = other_border;
+        this->m_position.y = top_border;
     }
     else
     {
         // the windows contained in the staticbox have been created as siblings of the
         // staticbox (this is the "old" way of staticbox contents creation); in this
         // case we need to position them with coordinates relative to our common parent
-        m_position.x += other_border;
-        m_position.y += top_border;
+        this->m_position.x += other_border;
+        this->m_position.y += top_border;
 
         // Also check for the non-supported scenario in which both windows
         // using box as their parent and the ones using its parent are used:
@@ -317,18 +379,19 @@ void ibStaticBoxSizer::RepositionChildren(const wxSize& minSize)
         }
     }
 
-    wxBoxSizer::RepositionChildren(minSize);
+    S::RepositionChildren(minSize);
 
-    m_position = old_pos;
-    m_size = old_size;
+    this->m_position = old_pos;
+    this->m_size = old_size;
 }
 
-wxSize ibStaticBoxSizer::CalcMin()
+template <class S>
+wxSize ibStaticBoxSizer<S>::CalcMin()
 {
     int top_border, other_border;
     m_staticBox->GetBordersForSizer(&top_border, &other_border);
 
-    wxSize ret( wxBoxSizer::CalcMin() );
+    wxSize ret( S::CalcMin() );
     ret.x += 2*other_border;
 
     // ensure that we're wide enough to show the static box label (there is no
@@ -342,13 +405,27 @@ wxSize ibStaticBoxSizer::CalcMin()
     return ret;
 }
 
-void ibStaticBoxSizer::ShowItems( bool show )
+template <class S>
+bool ibStaticBoxSizer<S>::InformFirstDirection(int direction, int size, int availableOtherDir)
 {
-    m_staticBox->Show( show );
-    wxBoxSizer::ShowItems( show );
+    int top_border, other_border;
+    m_staticBox->GetBordersForSizer(&top_border, &other_border);
+
+    const int along = direction == wxHORIZONTAL ? 2*other_border : top_border + other_border;
+    const int across = direction == wxHORIZONTAL ? top_border + other_border : 2*other_border;
+    return S::InformFirstDirection(direction, wxMax(size - along, 0),
+                                   availableOtherDir > 0 ? wxMax(availableOtherDir - across, 0) : availableOtherDir);
 }
 
-bool ibStaticBoxSizer::AreAnyItemsShown() const
+template <class S>
+void ibStaticBoxSizer<S>::ShowItems( bool show )
+{
+    m_staticBox->Show( show );
+    S::ShowItems( show );
+}
+
+template <class S>
+bool ibStaticBoxSizer<S>::AreAnyItemsShown() const
 {
     // We don't need to check the status of our child items: if the box is
     // shown, this sizer should be considered shown even if all its elements
@@ -358,7 +435,8 @@ bool ibStaticBoxSizer::AreAnyItemsShown() const
     return m_staticBox->IsShown();
 }
 
-bool ibStaticBoxSizer::Detach( wxWindowBase *window )
+template <class S>
+bool ibStaticBoxSizer<S>::Detach( wxWindowBase *window )
 {
     // avoid deleting m_staticBox in our dtor if it's being detached from the
     // sizer (which can happen because it's being already destroyed for
@@ -369,8 +447,13 @@ bool ibStaticBoxSizer::Detach( wxWindowBase *window )
         return true;
     }
 
-    return wxSizer::Detach( window );
+    return S::Detach( window );
 }
+
+template class DESKGUI_API ibStaticBoxSizer<wxBoxSizer>;
+template class DESKGUI_API ibStaticBoxSizer<ibBoxSizer>;
+template class DESKGUI_API ibStaticBoxSizer<wxWrapSizer>;
+template class DESKGUI_API ibStaticBoxSizer<wxGridSizer>;
 
 #if 0
 void ibStaticBox::DoSetClientSize(int width, int height)

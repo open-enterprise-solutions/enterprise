@@ -135,10 +135,6 @@ public:
     void SetTitleWidth(int width);      // wxDefaultCoord = the title's own
     int GetTitleWidth() const;          // the column as drawn, its gap included; 0 without a title
 
-    // THE FRAME: as wide as it asks, or as the form's label pass gives it - the widest frame of its column, so the column
-    // after it starts at one x (AlignLabels); at least that, in GetMinSize
-    void SetFrameWidth(int width);      // wxDefaultCoord = its own
-
 protected:
     // the title is drawn beside the frame, outside the client area: the frame's rect leaves its column out
     virtual wxRect GetBorderRect() const override;
@@ -175,7 +171,6 @@ private:
     wxString    m_title;
     wxDirection m_titlePosition = wxLEFT;
     int         m_titleWidth = wxDefaultCoord;
-    int         m_frameWidth = wxDefaultCoord;
 
     wxDECLARE_DYNAMIC_CLASS(ibControl);
     wxDECLARE_EVENT_TABLE();

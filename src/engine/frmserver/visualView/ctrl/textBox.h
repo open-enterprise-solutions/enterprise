@@ -15,6 +15,9 @@ class ibValueTextBox : public ibValueWindow {
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal);        //setting attribute
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);                   //attribute value
 
+	// Auto: the room there is, both ways.
+	virtual int GetAutoStretch(int along) const override { return ibOrientation_Horizontal | ibOrientation_Vertical; }
+
 	//support icons
 	virtual ibPicture GetIcon() const;
 	static ibPicture GetIconGroup();

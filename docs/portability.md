@@ -225,6 +225,7 @@ only CMake builds them.
 | `ibValuePtr<T> p = new T()` | the pointer constructor is `explicit`; copy-init cannot use it |
 | `wxLongLong_t(0)` — a functional cast | off MSVC the alias is **two words** (`long long`), and only a single-word type name can be spelled `T(x)`; use `static_cast<T>(x)` |
 | `ofstream::open(wstring)` | an MSVC extension — POSIX takes UTF-8 bytes |
+| `ASSERT_NE(nullptr, opt)` on a `std::optional` (`ibDataValue::AsChild`, `FindField`) | an optional is no pointer: GCC and Clang find no `nullptr != optional<T>`, MSVC lets it through. Ask `ASSERT_TRUE(opt)` (2026-12-03, every Linux and macOS job) |
 | a local called `small` (or `near`, `far`) | the OTHER way round — it compiles off Windows and fails ON it: the Windows headers `#define small char` (`rpcndr.h`), so `wchar_t small[256]` reads as `wchar_t char[256]` (2026-09-12, the database string converter) |
 | `windows.h` in a header, or in a file whose class has a `GetUserName` / `GetClassName` | also ON Windows: its macros rename the method (`GetUserNameW`), and in the server's code no wx undoes them any more (`wx/msw/winundef.h`, 2026-11-13). Keep `windows.h` in the `.cpp` that calls the API, prefer the CRT (`_getpid`), and `#undef` the name after a COM header that must stay. Where it must come, it comes after the engine's headers — and so does `<wx/init.h>`, which brings it (`GetForm` → `GetFormW`, unresolved at link: a test, 2026-11-13) |
 

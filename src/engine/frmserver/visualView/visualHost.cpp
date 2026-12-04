@@ -110,6 +110,16 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 			RefreshControl(control, node, over ? *over : ibDataNode());
 			drawn = control == form ? std::move(node) : Redrawn(drawn, control->GetControlID(), node);
 			formOwn = control != form && (formOwn || added);
+			// ⭐ …and the holders it stands in, below the form, over what is drawn: a layout's Stretch is asked of what is
+			// shown in it (GetAutoStretch) — a field turned to stretch, or hidden, changes the room the layouts above take.
+			for (ibValueFrame* holder = control->GetParent(); holder != nullptr && holder != form; holder = holder->GetParent()) {
+				const std::optional<ibDataNode> holderDrawn = FindDrawn(drawn, holder->GetControlID());
+				if (!holderDrawn)
+					break;
+				ibDataNode holderNode(holder->GetClassType(), holder->GetControlID());
+				RefreshControl(holder, holderNode, *holderDrawn);
+				drawn = Redrawn(drawn, holder->GetControlID(), holderNode);
+			}
 		}
 		if (!whole && formOwn) {
 			ibDataNode node(form->GetClassType(), form->GetControlID());

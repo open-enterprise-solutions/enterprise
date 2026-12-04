@@ -44,14 +44,23 @@ enum ibColumnView {
 	ibColumnView_Label
 };
 
-// How a layout lays out what is in it: in a row or a column, in a row that wraps, in cells of one size, in a row or a
-// column inside a frame with a caption. The numbers are the ones a saved form holds and the client reads
-// (ibProtocol::ibForm::ibProperty::ibLayoutView).
-enum ibLayoutView {
-	ibLayoutView_Box,
-	ibLayoutView_Wrap,
-	ibLayoutView_Grid,
-	ibLayoutView_Group
+// How a layout lays out what is in it: in a column, in a row, in a row that wraps, in cells of one size. The numbers are
+// the ones a saved form holds and the client reads (ibProtocol::ibForm::ibProperty::ibLayoutGrouping).
+enum ibLayoutGrouping {
+	ibLayoutGrouping_Vertical,
+	ibLayoutGrouping_Horizontal,
+	ibLayoutGrouping_HorizontalWrap,
+	ibLayoutGrouping_Grid
+};
+
+// How a layout stands out from what is round it: its title alone, its title over a line, a frame with its title on it,
+// its title on a background of its own. The numbers are the ones a saved form holds and the client reads
+// (ibProtocol::ibForm::ibProperty::ibLayoutAccent).
+enum ibLayoutAccent {
+	ibLayoutAccent_None,
+	ibLayoutAccent_Weak,
+	ibLayoutAccent_Strong,
+	ibLayoutAccent_Fill
 };
 
 // What a static shows: its text, a heading or a note; a line, across or down. The numbers are the ones a saved form holds
@@ -66,6 +75,42 @@ enum ibRepresentation {
 	ibRepresentation_Text,
 	ibRepresentation_Picture,
 	ibRepresentation_PictureAndText
+};
+
+// ⭐ WHETHER A CONTROL STRETCHES ALONG ONE AXIS OF THE FORM — across (HorizontalStretch) or down (VerticalStretch),
+// whatever the layout it stands in lays out along (Max, 2026-12-03: "a proportion is a thing nobody understands"):
+// Auto, its kind's answer — a table, a sheet, a text area, an HTML view, a chart and pages both ways, a line along its
+// Orient, a layout across the one it stands in and along it where something shown in it stretches that way, a field,
+// a button and a text neither; No, its own size; Yes, the room there is, shared evenly with the others that stretch
+// along it. The numbers are the ones a saved form holds and the client reads (ibProtocol::ibForm::ibProperty::ibStretch).
+enum ibStretch {
+	ibStretch_Auto = 0,
+	ibStretch_No,
+	ibStretch_Yes
+};
+
+// THE GAP A LAYOUT KEEPS between what it holds, along one axis (HorizontalSpacing, VerticalSpacing) — for what is in it
+// and in the layouts in it that say none of their own: Auto, the one above it (the form's: Single). A control keeps half
+// of it on each side, so two side by side stand a whole one apart and one stands half of it in from its layout's edge.
+// The numbers are the ones a saved form holds and the client reads (ibProtocol::ibForm::ibProperty::ibSpacing).
+enum ibSpacing {
+	ibSpacing_Auto = 0,
+	ibSpacing_None,
+	ibSpacing_Half,
+	ibSpacing_Single,
+	ibSpacing_Double
+};
+
+// WHETHER A LAYOUT'S TITLES LINE UP WITH THE ONES AROUND IT (ThroughAlign) — the fields' titles of a column end at one
+// x, through the layouts in it (ibLabelGrid). Auto: a layout joins the column it stands in, unless it is a column
+// itself standing in a row — columns side by side line up each their own; Use: it joins there too; DontUse: it lines
+// up its own wherever it stands. In a row only the first takes the column's place; what follows it lines up apart, a
+// field's title its own width. The numbers are the ones a saved form holds and the client reads
+// (ibProtocol::ibForm::ibProperty::ibThroughAlign).
+enum ibThroughAlign {
+	ibThroughAlign_Auto = 0,
+	ibThroughAlign_Use,
+	ibThroughAlign_DontUse
 };
 
 // Where a notebook's tabs are (its OrientPage) - none: the notebook is a panel, the active page alone. The numbers are
@@ -96,7 +141,7 @@ enum ibChoiceFoldersAndItems {
 };
 
 #include "frmserver/frmserver.h"
-#include "core/graphics/geometry.h"   // ibOrientation, ibStretch, ibAlignment - in wx's numbers, which the client draws by
+#include "core/graphics/geometry.h"   // ibOrientation, ibAlignment - in wx's numbers, which the client draws by
 
 #pragma region enumeration
 #include "backend/compiler/enumUnit.h"
@@ -116,8 +161,35 @@ class FRMSERVER_API ibValueEnumStretch :
 	public:
 	ibValueEnumStretch() : ibValueEnumeration() {}
 	virtual void CreateEnumeration() {
-		AddEnumeration(ibStretch_Shrink, ibT("Shrink"), ibTRANSLATE_IN_CONTEXT("sizer flag", "Shrink"), ibT("sizer flag"));
-		AddEnumeration(ibStretch_Expand, ibT("Expand"), ibTRANSLATE_IN_CONTEXT("sizer flag", "Expand"), ibT("sizer flag"));
+		AddEnumeration(ibStretch_Auto, ibT("Auto"), ibTRANSLATE("Auto"));
+		AddEnumeration(ibStretch_No, ibT("No"), ibTRANSLATE("No"));
+		AddEnumeration(ibStretch_Yes, ibT("Yes"), ibTRANSLATE("Yes"));
+	}
+private:
+};
+
+class FRMSERVER_API ibValueEnumSpacing :
+	public ibValueEnumeration<ibSpacing> {
+	public:
+	ibValueEnumSpacing() : ibValueEnumeration() {}
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibSpacing_Auto, ibT("Auto"), ibTRANSLATE("Auto"));
+		AddEnumeration(ibSpacing_None, ibT("None"), ibTRANSLATE("None"));
+		AddEnumeration(ibSpacing_Half, ibT("Half"), ibTRANSLATE_IN_CONTEXT("spacing", "Half"), ibT("spacing"));
+		AddEnumeration(ibSpacing_Single, ibT("Single"), ibTRANSLATE_IN_CONTEXT("spacing", "Single"), ibT("spacing"));
+		AddEnumeration(ibSpacing_Double, ibT("Double"), ibTRANSLATE_IN_CONTEXT("spacing", "Double"), ibT("spacing"));
+	}
+private:
+};
+
+class FRMSERVER_API ibValueEnumThroughAlign :
+	public ibValueEnumeration<ibThroughAlign> {
+	public:
+	ibValueEnumThroughAlign() : ibValueEnumeration() {}
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibThroughAlign_Auto, ibT("Auto"), ibTRANSLATE("Auto"));
+		AddEnumeration(ibThroughAlign_Use, ibT("Use"), ibTRANSLATE("Use"));
+		AddEnumeration(ibThroughAlign_DontUse, ibT("DontUse"), ibTRANSLATE("Don't use"));
 	}
 private:
 };
@@ -221,15 +293,28 @@ class FRMSERVER_API ibValueEnumColumnView :
 private:
 };
 
-class FRMSERVER_API ibValueEnumLayoutView :
-	public ibValueEnumeration<ibLayoutView> {
+class FRMSERVER_API ibValueEnumLayoutGrouping :
+	public ibValueEnumeration<ibLayoutGrouping> {
 	public:
-	ibValueEnumLayoutView() : ibValueEnumeration() {}
+	ibValueEnumLayoutGrouping() : ibValueEnumeration() {}
 	virtual void CreateEnumeration() {
-		AddEnumeration(ibLayoutView::ibLayoutView_Box, ibT("Box"), ibTRANSLATE_IN_CONTEXT("layout view", "Box"), ibT("layout view"));
-		AddEnumeration(ibLayoutView::ibLayoutView_Wrap, ibT("Wrap"), ibTRANSLATE_IN_CONTEXT("layout view", "Wrap"), ibT("layout view"));
-		AddEnumeration(ibLayoutView::ibLayoutView_Grid, ibT("Grid"), ibTRANSLATE_IN_CONTEXT("layout view", "Grid"), ibT("layout view"));
-		AddEnumeration(ibLayoutView::ibLayoutView_Group, ibT("Group"), ibTRANSLATE_IN_CONTEXT("layout view", "Group"), ibT("layout view"));
+		AddEnumeration(ibLayoutGrouping_Vertical, ibT("Vertical"), ibTRANSLATE("Vertical"));
+		AddEnumeration(ibLayoutGrouping_Horizontal, ibT("Horizontal"), ibTRANSLATE("Horizontal"));
+		AddEnumeration(ibLayoutGrouping_HorizontalWrap, ibT("HorizontalWrap"), ibTRANSLATE_IN_CONTEXT("layout grouping", "Horizontal, wrapped"), ibT("layout grouping"));
+		AddEnumeration(ibLayoutGrouping_Grid, ibT("Grid"), ibTRANSLATE_IN_CONTEXT("layout grouping", "Grid"), ibT("layout grouping"));
+	}
+private:
+};
+
+class FRMSERVER_API ibValueEnumLayoutAccent :
+	public ibValueEnumeration<ibLayoutAccent> {
+	public:
+	ibValueEnumLayoutAccent() : ibValueEnumeration() {}
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibLayoutAccent_None, ibT("None"), ibTRANSLATE("None"));
+		AddEnumeration(ibLayoutAccent_Weak, ibT("Weak"), ibTRANSLATE_IN_CONTEXT("accent", "Weak"), ibT("accent"));
+		AddEnumeration(ibLayoutAccent_Strong, ibT("Strong"), ibTRANSLATE_IN_CONTEXT("accent", "Strong"), ibT("accent"));
+		AddEnumeration(ibLayoutAccent_Fill, ibT("Fill"), ibTRANSLATE_IN_CONTEXT("accent", "Fill"), ibT("accent"));
 	}
 private:
 };

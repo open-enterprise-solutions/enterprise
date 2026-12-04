@@ -2509,7 +2509,7 @@ wxWindow* ibDialogQueryConstructor::BuildAdvancedPage(wxWindow* parent)
 	auto changed = [this](wxCommandEvent& e) { OnAdvancedChanged(e); };
 
 	// ---- WHICH RECORDS: the three words that narrow the selection itself, and the one a LOCK holds them by.
-	ibStaticBoxSizer* selection = new ibStaticBoxSizer(wxVERTICAL, page, _("Record selection"));
+	ibStaticBoxSizer<wxBoxSizer>* selection = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Record selection"));
 	wxWindow* selectionBox = selection->GetStaticBox();
 	// ⚠ ONE ROW HEIGHT FOR ALL — the counter's, the tallest. Each row as tall as its own control set the checkboxes
 	// closer to each other than to the counter's row above them (Max, 2026-11-26: "no even spaces between them").
@@ -2549,7 +2549,7 @@ wxWindow* ibDialogQueryConstructor::BuildAdvancedPage(wxWindow* parent)
 
 	// ---- WHAT THIS STATEMENT IS. A KIND, not a checkbox: three different statements, and the name
 	// is asked by the two kinds that need one.
-	ibStaticBoxSizer* kind = new ibStaticBoxSizer(wxVERTICAL, page, _("Query kind"));
+	ibStaticBoxSizer<wxBoxSizer>* kind = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Query kind"));
 	wxWindow* kindBox = kind->GetStaticBox();
 
 	// ALL THREE SHOWN AT ONCE. A kind is a choice among named alternatives, and a drop-down hides

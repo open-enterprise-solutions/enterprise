@@ -293,6 +293,9 @@ its `Title` and `Picture`; a hidden one is out of it. A static text's `State` ha
 the `Page` it shows. A chart box is
 drawn empty.
 
+From protocol 10 the server decides a control's place in its layout: its `State` carries `Stretch`, the axes it takes
+the room along — 4 across, 8 down, 12 both, 0 its own size. The client lays it out by that and works out nothing.
+
 A field (`Field`) is one control; its `View` says what it is for, and the client draws it with a widget of its own:
 
 | `View` | `State` | Sends |

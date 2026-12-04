@@ -88,12 +88,6 @@ enum ibOrientation : int {
 	ibOrientation_Vertical = 0x0008      // wxVERTICAL
 };
 
-// A control's size across its sizer's direction, in wx's numbers (wxStretch).
-enum ibStretch : int {
-	ibStretch_Shrink = 0x1000,   // wxSHRINK
-	ibStretch_Expand = 0x2000    // wxEXPAND
-};
-
 // THE PLACEMENT A GROUP OF COLUMNS CARRIES — the whole of what grouping means: a table's column group
 // (ibValueModelTableBoxColumnGroup's Grouping, the client's ibDataViewColumnGroup), and a composer's group of selected
 // fields, which a list's groups become one to one when it is output. One word for the three of them; the geometry it

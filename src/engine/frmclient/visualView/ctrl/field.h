@@ -37,7 +37,6 @@ public:
 	virtual wxSize GetTitleExtent() const override;
 	virtual int GetTitleWidth() const override;
 	virtual void SetTitleWidth(int width) override;
-	virtual void SetFrameWidth(int width) override;
 
 	// What is typed and not committed yet, kept over a frame drawn anew — an Input's alone.
 	virtual bool SaveEdit(ibViewEdit& /*edit*/) const { return false; }
@@ -71,7 +70,7 @@ public:
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxWindow* GetWindow() const override;
 	// its caption, where its view shows it on the left of its widget
-	virtual size_t CollectLabelGrid(ibLabelGrid& grid, size_t column) const override;
+	virtual void CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const override;
 	// a field's, whatever its view: the platform style's field background — none chosen, left to the theme
 	virtual wxColour GetPlatformBackground() const override;
 

@@ -15,6 +15,9 @@ class ibValueHTMLBox : public ibValueWindow {
 	// The page the code last set (SetPage) — the box's whole content.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
+	// Auto: the room there is, both ways.
+	virtual int GetAutoStretch(int along) const override { return ibOrientation_Horizontal | ibOrientation_Vertical; }
+
 	//support icons
 	virtual ibPicture GetIcon() const;
 	static ibPicture GetIconGroup();

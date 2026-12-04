@@ -289,6 +289,9 @@
     <ClCompile Include="univ\scrolwin.cpp">
       <Filter>univ</Filter>
     </ClCompile>
+    <ClCompile Include="univ\sizer.cpp">
+      <Filter>univ</Filter>
+    </ClCompile>
     <ClCompile Include="univ\splitterWindow.cpp">
       <Filter>univ</Filter>
     </ClCompile>
@@ -616,6 +619,9 @@
       <Filter>univ\theme</Filter>
     </ClInclude>
     <ClInclude Include="univ\scrolwin.h">
+      <Filter>univ</Filter>
+    </ClInclude>
+    <ClInclude Include="univ\sizer.h">
       <Filter>univ</Filter>
     </ClInclude>
     <ClInclude Include="univ\splitterWindow.h">

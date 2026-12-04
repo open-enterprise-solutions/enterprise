@@ -8,6 +8,9 @@ class ibValueChartBox : public ibValueWindow {
 
 	ibValueChartBox();
 
+	// Auto: the room there is, both ways.
+	virtual int GetAutoStretch(int along) const override { return ibOrientation_Horizontal | ibOrientation_Vertical; }
+
 	//support icons
 	virtual ibPicture GetIcon() const;
 	static ibPicture GetIconGroup();

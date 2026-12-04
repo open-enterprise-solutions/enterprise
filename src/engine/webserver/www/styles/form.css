@@ -79,31 +79,79 @@ oes-page {
 	min-width: 0;
 }
 
-oes-layout[view="wrap"] {
+oes-layout[grouping="horizontal-wrap"] {
 	flex-wrap: wrap;
 }
 
-oes-layout[view="grid"] {
+oes-layout[grouping="grid"] {
 	display: grid;
-	grid-auto-rows: 1fr;   /* every row as tall as the tallest */
-	gap: 0.25rem;
+	grid-auto-rows: 1fr;   /* every row as tall as the tallest; the gaps the layout's (src/controls/layout.js) */
 }
 
-oes-layout[view="group"] {
+/* A LAYOUT'S ACCENT AND TITLE (src/controls/layout.js) — the title stands above what the layout holds, out of the way it
+   lays them out (a row, a grid): in the room the layout keeps for it, as the thin client's box keeps it (ibStaticBox::
+   GetBordersForSizer). None — the title plain, if it has one; Weak — the title over a line; Strong — a frame with the
+   title in it; Fill — the title on a ground of its own. */
+oes-layout {
+	--oes-legend: 0px;
+}
+
+oes-layout[titled] {
+	--oes-legend: 1lh;
+}
+
+oes-layout > .legend {
+	position: absolute;
+	inset: 0 0 auto;
+	height: var(--oes-legend);
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+oes-layout[titled],
+oes-layout:not([accent="none"]) {
+	position: relative;
+}
+
+oes-layout[accent="none"][titled] {
+	padding-top: var(--oes-legend);
+}
+
+oes-layout[accent="weak"] {
+	padding-top: calc(var(--oes-legend) + 1px + 0.25rem);
+}
+
+oes-layout[accent="weak"] > .legend {
+	border-bottom: 1px solid var(--oes-border);
+}
+
+oes-layout[accent="strong"] {
 	border: 1px solid var(--oes-border);
 	border-radius: 6px;
-	padding: 0.25rem 0.5rem 0.5rem;
+	padding: calc(var(--oes-legend) + 0.25rem) 0.5rem 0.5rem;
 }
 
-oes-layout[view="group"] > .legend {
-	font-weight: 600;
-	padding: 0 0.25rem 0.25rem;
+oes-layout[accent="strong"] > .legend {
+	inset: 0.25rem 0.5rem auto;
 }
 
-/* A CONTROL IN A SIZER, placed where its own node says (src/controls/control.js, applyCommon — the server's ibSizerItem):
-   its share of the free space, its stretch across, its border. In a box it may go narrower and shorter than it would be;
-   a grid's cell is never narrower than what it holds, over its neighbour. Of no weight: a control's own rule holds where
-   it says more (a table's least height). The place is its own — not handed down to what is in it. */
+oes-layout[accent="fill"] {
+	background: var(--oes-panel-bg);
+	border-radius: 6px;
+	padding: calc(var(--oes-legend) + 0.5rem) 0.5rem 0.5rem;
+}
+
+oes-layout[accent="fill"] > .legend {
+	inset: 0.5rem 0.5rem auto;
+}
+
+/* A CONTROL IN A LAYOUT, placed by the form's axes (placeChildren, src/controls/control.js — its stretch and its holder's
+   spacing): a share of the room along a box, the whole of it across, the gap round it. In a box it may go narrower and
+   shorter than it would be; a grid's cell is never narrower than what it holds, over its neighbour. Of no weight: a
+   control's own rule holds where it says more (a table's least height). The place is its own — not handed down to what
+   is in it. */
 @property --oes-place-grow { syntax: '*'; inherits: false; }
 @property --oes-place-align { syntax: '*'; inherits: false; }
 @property --oes-place-justify { syntax: '*'; inherits: false; }
@@ -116,7 +164,7 @@ oes-layout[view="group"] > .legend {
 	margin: var(--oes-place-margin, 0);
 }
 
-:where(:is(oes-layout:not([view="grid"]), oes-page, oes-clientform > .content) > [data-control]) {
+:where(:is(oes-layout:not([grouping="grid"]), oes-page, oes-clientform > .content) > [data-control]) {
 	min-width: 0;
 	min-height: 0;
 }

@@ -14,8 +14,6 @@ ibValueHTMLBox::ibValueHTMLBox() : ibValueWindow()
 {
 	m_members.Bind(this, &ibValueHTMLBox::FillControlMembers);
 	m_propertyMinSize->SetValue(ibSize(250, 150));
-	m_sizerItem->SetProportion(1);
-	m_sizerItem->SetFlagState(ibStretch_Expand);
 }
 
 void ibValueHTMLBox::OnUpdate(ibDataNode& state, ibVisualHost* host)

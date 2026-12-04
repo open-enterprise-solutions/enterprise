@@ -15667,6 +15667,10 @@ msgstr "Список користувачів"
 msgid "Look up in Syntax Helper"
 msgstr "Знайти в синтакс-помічнику"
 
+#: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1071
+msgid "Go to definition"
+msgstr "Перейти до визначення"
+
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1079
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1084
 msgid "Translation constructor"
@@ -16331,15 +16335,20 @@ msgstr "Не вдалося прочитати застосунок з файл�
 msgid "After recording, there would not be a single role with admin rights. The action is impossible!"
 msgstr "Після запису не залишиться жодної ролі з правами адміністратора. Дія неможлива!"
 
-#: src/engine/frmserver/visualView/controlEnum.h:81
-msgctxt "sizer flag"
-msgid "Shrink"
-msgstr "Стиснути"
+#: src/engine/frmserver/visualView/controlEnum.h:169
+msgctxt "spacing"
+msgid "Half"
+msgstr "Половинний"
 
-#: src/engine/frmserver/visualView/controlEnum.h:82
-msgctxt "sizer flag"
-msgid "Expand"
-msgstr "Розширити"
+#: src/engine/frmserver/visualView/controlEnum.h:170
+msgctxt "spacing"
+msgid "Single"
+msgstr "Одинарний"
+
+#: src/engine/frmserver/visualView/controlEnum.h:171
+msgctxt "spacing"
+msgid "Double"
+msgstr "Подвійний"
 
 #: src/engine/frmserver/visualView/controlEnum.h:142
 msgid "Tile"
@@ -16643,49 +16652,45 @@ msgstr "Мінімальний розмір"
 msgid "The smallest size the sizer keeps for the area it lays out, in pixels; -1 on a side means no limit there. The form cannot shrink the area below it."
 msgstr "Найменший розмір області, яку розмічає контейнер, у пікселях; -1 для сторони означає, що за нею обмеження немає. Форма не може зменшити область нижче цього розміру."
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:101
-msgid "Sizer item"
-msgstr "Елемент контейнера"
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:42
+msgid "Stretch horizontally"
+msgstr "Розтягувати по горизонталі"
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:102
-msgid "Proportion"
-msgstr "Пропорції"
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:43
+msgid "Whether the control takes the width there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid across does, a layout does in a column and in a row where something in it does; a field, a button and a static keep their own width. No: its own width. Yes: the width there is, shared evenly with the others beside it that stretch."
+msgstr "Чи займає елемент усю ширину, яка є. Авто (за замовчуванням): як заведено для його виду - таблиця, табличний документ, текстове поле, HTML, діаграма і сторінки займають, горизонтальна лінія займає, компонування займає в колонці, а в рядку - якщо займає щось у ньому; поле, кнопка й оформлення зберігають свою ширину. Ні: своя ширина. Так: уся ширина, яка є, порівну з тими поруч, що теж розтягуються."
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:103
-msgid "How much of its sizer's spare room the control takes along the sizer's direction. 0 (the default): the control keeps its natural size. Otherwise the spare room is shared in these proportions - controls with 1 and 2 get one third and two thirds."
-msgstr "Яку частку вільного місця контейнера елемент займає вздовж напрямку контейнера. 0 (за замовчуванням): елемент зберігає природний розмір. Інакше вільне місце ділиться в цих пропорціях - елементи з 1 і 2 отримують одну третину і дві третини."
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:45
+msgid "Stretch vertically"
+msgstr "Розтягувати по вертикалі"
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:106
-msgid "Size"
-msgstr "Розмір"
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:46
+msgid "Whether the control takes the height there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid down does, a layout does in a row and in a column where something in it does; a field, a button and a static keep their own height. No: its own height. Yes: the height there is, shared evenly with the others under it that stretch."
+msgstr "Чи займає елемент усю висоту, яка є. Авто (за замовчуванням): як заведено для його виду - таблиця, табличний документ, текстове поле, HTML, діаграма і сторінки займають, вертикальна лінія займає, компонування займає в рядку, а в колонці - якщо займає щось у ньому; поле, кнопка й оформлення зберігають свою висоту. Ні: своя висота. Так: уся висота, яка є, порівну з тими під ним, що теж розтягуються."
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:107
-msgid "The empty margin kept around the control, in pixels, on the sides switched on below. Default 5."
-msgstr "Порожній відступ навколо елемента в пікселях, з боків, увімкнених нижче. За замовчуванням 5."
+#: src/engine/frmserver/visualView/ctrl/layout.h:103
+msgid "Horizontal spacing"
+msgstr "Інтервал по горизонталі"
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:109
-msgid "Whether the margin (Size) is kept on the control's left side."
-msgstr "Чи зберігається відступ (Розмір) ліворуч від елемента."
+#: src/engine/frmserver/visualView/ctrl/layout.h:104
+msgid "The gap between the controls the layout puts side by side - in a row, between the columns of a grid - and half of it round each of them. Auto (the default): the form's ordinary gap, as Single. None: they touch. Half, Single, Double: the ordinary gap halved, as it is, doubled."
+msgstr "Проміжок між елементами, які компонування ставить поруч - у рядку, між колонками сітки, - і половина його навколо кожного. Авто (за замовчуванням): звичайний проміжок форми, як Одинарний. Немає: елементи впритул. Половинний, Одинарний, Подвійний: звичайний проміжок навпіл, як є, удвічі."
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:111
-msgid "Whether the margin (Size) is kept on the control's right side."
-msgstr "Чи зберігається відступ (Розмір) праворуч від елемента."
+#: src/engine/frmserver/visualView/ctrl/layout.h:106
+msgid "Vertical spacing"
+msgstr "Інтервал по вертикалі"
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:113
-msgid "Whether the margin (Size) is kept above the control."
-msgstr "Чи зберігається відступ (Розмір) над елементом."
+#: src/engine/frmserver/visualView/ctrl/layout.h:107
+msgid "The gap between the controls the layout puts one under another - in a column, between the rows of a grid - and half of it round each of them. Auto (the default): the form's ordinary gap, as Single. None: they touch. Half, Single, Double: the ordinary gap halved, as it is, doubled."
+msgstr "Проміжок між елементами, які компонування ставить один під одним - у колонці, між рядками сітки, - і половина його навколо кожного. Авто (за замовчуванням): звичайний проміжок форми, як Одинарний. Немає: елементи впритул. Половинний, Одинарний, Подвійний: звичайний проміжок навпіл, як є, удвічі."
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:115
-msgid "Whether the margin (Size) is kept below the control."
-msgstr "Чи зберігається відступ (Розмір) під елементом."
+#: src/engine/frmserver/visualView/ctrl/layout.h:109
+msgid "Through align"
+msgstr "Наскрізне вирівнювання"
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:116
-msgid "Stretch"
-msgstr "Розтягнення"
-
-#: src/engine/frmserver/visualView/ctrl/sizer.h:117
-msgid "The control's size across its sizer's direction. Shrink (the default): its natural size. Expand: the full width of a vertical sizer, or the full height of a horizontal one."
-msgstr "Розмір елемента впоперек напрямку контейнера. Стиснути (за замовчуванням): природний розмір. Розгорнути: уся ширина вертикального контейнера або вся висота горизонтального."
+#: src/engine/frmserver/visualView/ctrl/layout.h:110
+msgid "Whether the titles of the fields inside line up with the titles of the fields around the layout, one under another, so the fields start at one edge. Auto (the default): they do, unless the layout is a column standing in a row - then it lines up its own. Use: they do. Don't use: the layout lines up its own. In a row only the first control's title joins the titles around; the ones after it keep their own width."
+msgstr "Чи вирівнюються заголовки полів усередині за заголовками полів навколо компонування, один під одним, щоб поля починалися від одного краю. Авто (за замовчуванням): вирівнюються, якщо тільки компонування не колонка, що стоїть у рядку, - тоді воно вирівнює свої. Використовувати: вирівнюються. Не використовувати: компонування вирівнює свої. У рядку до заголовків навколо приєднується лише заголовок першого елемента; наступні зберігають свою ширину."
 
 #: src/engine/frmserver/visualView/ctrl/sizer.h:138
 msgid "How the sizer lays out its controls: vertically (the default, one under another) or horizontally (side by side)."
@@ -17284,9 +17289,9 @@ msgstr "Вибрано"
 msgid "Whether the radio button is shown selected. A radio button has no data source of its own."
 msgstr "Чи показується перемикач вибраним. Перемикач не має власного джерела даних."
 
-#: src/engine/frmserver/visualView/ctrl/static.h
-msgid "The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. Set Stretch to Expand for the line to run the full width or height."
-msgstr "Напрямок лінії: горизонтальна (за замовчуванням) розділяє частини форми, розташовані одна під одною, вертикальна - розташовані поруч. Задайте властивості Розтягнення значення Розгорнути, щоб лінія йшла на всю ширину або висоту."
+#: src/engine/frmserver/visualView/ctrl/static.h:135
+msgid "The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. It runs the full width (or height) there is unless its stretch along it says No."
+msgstr "Напрямок лінії: горизонтальна (за замовчуванням) розділяє частини форми, розташовані одна під одною, вертикальна - розташовані поруч. Лінія йде на всю ширину (або висоту), яка є, якщо розтягування вздовж неї не задано як Ні."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:584
 msgid "Slider"
@@ -18492,42 +18497,69 @@ msgid "Layout"
 msgstr "Компонування"
 
 #: src/engine/frmserver/visualView/ctrl/layout.h
-msgctxt "layout"
-msgid "View"
-msgstr "Вигляд"
+msgid "How the layout lays out its controls. Vertical (the default): one under another. Horizontal: side by side. Horizontal, wrapped: side by side, on to a new row where the next one has no room. Grid: in cells of one size, Cols of them to a row."
+msgstr "Як компонування розташовує свої елементи. Вертикальний (за замовчуванням): один під одним. Горизонтальний: поруч. Горизонтальний, з перенесенням: поруч, а той, якому не вистачає місця, - з нового рядка. Сітка: у клітинках одного розміру, по Cols у рядку."
 
 #: src/engine/frmserver/visualView/ctrl/layout.h
-msgid "How the layout lays out its controls: Box - in a row or a column; Wrap - in a row that wraps to a new one when there is no room; Grid - in cells of one size; Group - in a row or a column inside a frame with a caption. Each view has its own properties."
-msgstr "Як компонування розташовує свої елементи: Лінія - у рядок або в стовпець; Перенесення - у рядок, що переноситься на новий, коли місця немає; Сітка - у клітинки одного розміру; Група - у рядок або в стовпець усередині рамки із заголовком. Кожен вигляд має свої властивості."
+msgid "Accent"
+msgstr "Акцент"
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "How the layout stands out from what is round it. None (the default): its title alone, as plain text; with no title, not at all. Weak: its title over a line. Strong: a frame with its title on it. Fill: its title on a ground of its own."
+msgstr "Як компонування виділяється серед того, що навколо. Немає (за замовчуванням): лише заголовок, простим текстом; без заголовка - ніяк. Слабкий: заголовок над лінією. Сильний: рамка із заголовком на ній. Заливка: заголовок на власному тлі."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "The layout's title, drawn above its controls as its accent draws it. Empty: none, and no room is kept for it. Can be written per language."
+msgstr "Заголовок компонування, малюється над його елементами так, як його малює акцент. Якщо порожньо, заголовка немає й місця під нього не залишається. Можна задати для кожної мови."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "The font of the layout's title. Unset: the form's font."
+msgstr "Шрифт заголовка компонування. Не задано: шрифт форми."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "The colour of the layout's title. Default: the theme's."
+msgstr "Колір заголовка компонування. За замовчуванням: колір теми."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "The colour under the layout. Default: the theme's - a Fill accent's own ground, the form's for the rest."
+msgstr "Колір під компонуванням. За замовчуванням: колір теми - власне тло в акценту Заливка, тло форми в решти."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "Text shown when the mouse pointer rests over the layout. Empty: no tooltip. Can be written per language."
+msgstr "Текст, що показується, коли вказівник миші затримується над компонуванням. Якщо порожньо, підказки немає. Можна задати для кожної мови."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "Whether the controls in the layout take input. Off: the layout and everything in it are greyed out."
+msgstr "Чи приймають елементи компонування введення. Вимкнено: компонування й усе в ньому неактивні (сірі)."
+
+#: src/engine/frmserver/visualView/ctrl/layout.h
+msgid "Whether the layout is shown. Hidden, it hides everything in it and the layout above closes the gap; its controls keep their data."
+msgstr "Чи показується компонування. Приховане, воно приховує все, що в ньому, а компонування вище змикає проміжок; його елементи зберігають свої дані."
 
 #: src/engine/frmserver/visualView/controlEnum.h
-#: src/engine/frmserver/visualView/ctrl/layout.h
-msgctxt "layout view"
-msgid "Box"
-msgstr "Лінія"
+msgctxt "layout grouping"
+msgid "Horizontal, wrapped"
+msgstr "Горизонтальний, з перенесенням"
 
 #: src/engine/frmserver/visualView/controlEnum.h
-#: src/engine/frmserver/visualView/ctrl/layout.h
-msgctxt "layout view"
-msgid "Wrap"
-msgstr "Перенесення"
-
-#: src/engine/frmserver/visualView/controlEnum.h
-#: src/engine/frmserver/visualView/ctrl/layout.h
-msgctxt "layout view"
+msgctxt "layout grouping"
 msgid "Grid"
 msgstr "Сітка"
 
 #: src/engine/frmserver/visualView/controlEnum.h
-#: src/engine/frmserver/visualView/ctrl/layout.h
-msgctxt "layout view"
-msgid "Group"
-msgstr "Група"
+msgctxt "accent"
+msgid "Weak"
+msgstr "Слабкий"
 
-#: src/engine/frmserver/visualView/ctrl/layout.cpp
-#, c-format
-msgid "Layout '%s' has a view this version does not know (%d); it is laid out as a box."
-msgstr "Компонування '%s' має вигляд, невідомий цій версії (%d); його розташовано як Лінію."
+#: src/engine/frmserver/visualView/controlEnum.h
+msgctxt "accent"
+msgid "Strong"
+msgstr "Сильний"
+
+#: src/engine/frmserver/visualView/controlEnum.h
+msgctxt "accent"
+msgid "Fill"
+msgstr "Заливка"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h
 msgid "What the column's cells are for: Input - typed into; Flag - on or off, a check box; Label - shown, not edited. Allowed by the column's type: Input and Label for any, Flag for a Boolean; a column of another type turns into an Input. Each view has its own properties and events; the source, the title, the header and the footer are the column's in every view."

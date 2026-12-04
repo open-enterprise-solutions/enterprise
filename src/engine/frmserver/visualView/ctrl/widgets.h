@@ -28,9 +28,10 @@ class ibValueButton : public ibValueWindow, public ibFrontendCommandReceiver {
 	virtual void OnCreated(ibVisualHost* host, bool firstCreated) override;
 
 	// The caption, the picture and the representation as they come out once the bound command has filled
-	// in what the button leaves unset; hidden when that command no longer resolves, disabled when it
-	// modifies data on a view-only form.
+	// in what the button leaves unset; disabled when it modifies data on a view-only form.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
+	// …and shown only while its command resolves.
+	virtual bool IsVisible() const override;
 
 	// Press — the bound command runs; Command {Id}, one command of its group.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;

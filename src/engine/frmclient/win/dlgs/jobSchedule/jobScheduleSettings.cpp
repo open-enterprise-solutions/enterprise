@@ -94,7 +94,7 @@ wxWindow* ibDialogJobSchedule::BuildGeneralPage(wxWindow* parent)
 
 	// Validity range — the job does not run before / after these. Unchecked = unbounded, which is
 	// what an untouched control has to mean; a default of "today" would silently bound the job.
-	ibStaticBoxSizer* rangeBox = new ibStaticBoxSizer(wxVERTICAL, page, _("Validity"));
+	ibStaticBoxSizer<wxBoxSizer>* rangeBox = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Validity"));
 
 	wxBoxSizer* fromRow = new wxBoxSizer(wxHORIZONTAL);
 	m_activeFromUse = new ibCheckBox(rangeBox->GetStaticBox(), wxID_ANY, _("Start date:"));
@@ -129,7 +129,7 @@ wxWindow* ibDialogJobSchedule::BuildDailyPage(wxWindow* parent)
 
 	// The time-of-day window. It WRAPS midnight when the start is later than the end (22:00–05:00
 	// is a night window); read as a plain range it would match no minute at all.
-	ibStaticBoxSizer* windowBox = new ibStaticBoxSizer(wxVERTICAL, page, _("Time window"));
+	ibStaticBoxSizer<wxBoxSizer>* windowBox = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Time window"));
 
 	m_windowUse = new ibCheckBox(windowBox->GetStaticBox(), wxID_ANY, _("Run only inside a time window"));
 	windowBox->Add(m_windowUse, wxSizerFlags(0).Expand().Border(wxALL, FromDIP(4)));
@@ -147,7 +147,7 @@ wxWindow* ibDialogJobSchedule::BuildDailyPage(wxWindow* parent)
 
 	// Stop-after gates the START only: cutting a pass off mid-flight belongs to whoever knows what
 	// half-done means for that work.
-	ibStaticBoxSizer* stopBox = new ibStaticBoxSizer(wxVERTICAL, page, _("Do not start after"));
+	ibStaticBoxSizer<wxBoxSizer>* stopBox = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, page, _("Do not start after"));
 	wxBoxSizer* stopRow = new wxBoxSizer(wxHORIZONTAL);
 	m_stopAfterUse = new ibCheckBox(stopBox->GetStaticBox(), wxID_ANY, _("Time:"));
 	m_stopAfter = new ibTimePickerCtrl(stopBox->GetStaticBox(), wxID_ANY);

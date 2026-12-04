@@ -25,6 +25,9 @@ class ibValueWindow : public ibValueControl {
 	// are the schema's: the client reads them off the properties as saved.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
+	// Shown: its Visible, while the feature options of this base leave it available and a source control has its source.
+	virtual bool IsVisible() const override;
+
 protected:
 
 	ibPropertyCategory* m_categoryWindow = ibPropertyObject::CreatePropertyCategory(ibT("Window"), _("Window"));

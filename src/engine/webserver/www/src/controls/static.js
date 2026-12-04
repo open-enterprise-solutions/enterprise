@@ -1,12 +1,9 @@
 // A STATIC — a decoration, drawn as its View is: a text, its caption; a line, across or down as its orientation says. No
 // value, no link (a value shown is a field's Label view, field.js).
 
-import { Control, defineControl } from './control.js';
+import { Control, StaticView, defineControl } from './control.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
-
-// What a static shows (ibProtocol::ibForm::ibProperty::ibStaticView) — a meaning; the drawing is this page's.
-const StaticView = Object.freeze({ Text: 0, Line: 1 });
 
 // The view as the page's styles name it; one this page does not know is a text.
 const viewNames = ['text', 'line'];

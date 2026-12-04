@@ -31,30 +31,38 @@ const ibMetaData* ibSizerItem::GetMetaData() const
 
 bool ibSizerItem::ReadData(const ibDataNode& node)
 {
-	m_propertyProportion->SetNodeValue(node.GetProperty(m_propertyProportion->GetName()));
-
-	m_propertyFlagBorderLeft->SetNodeValue(node.GetProperty(m_propertyFlagBorderLeft->GetName()));
-	m_propertyFlagBorderRight->SetNodeValue(node.GetProperty(m_propertyFlagBorderRight->GetName()));
-	m_propertyFlagBorderTop->SetNodeValue(node.GetProperty(m_propertyFlagBorderTop->GetName()));
-	m_propertyFlagBorderBottom->SetNodeValue(node.GetProperty(m_propertyFlagBorderBottom->GetName()));
-
-	m_propertyFlagState->SetNodeValue(node.GetProperty(m_propertyFlagState->GetName()));
-	m_propertyBorder->SetNodeValue(node.GetProperty(m_propertyBorder->GetName()));
-
+	m_propertyHorizontalStretch->SetNodeValue(node.GetProperty(m_propertyHorizontalStretch->GetName()));
+	m_propertyVerticalStretch->SetNodeValue(node.GetProperty(m_propertyVerticalStretch->GetName()));
 	return true;
 }
 
 bool ibSizerItem::WriteData(ibDataNode& node) const
 {
-	node.SetProperty(m_propertyProportion->GetName(), m_propertyProportion->GetNodeValue());
-
-	node.SetProperty(m_propertyFlagBorderLeft->GetName(), m_propertyFlagBorderLeft->GetNodeValue());
-	node.SetProperty(m_propertyFlagBorderRight->GetName(), m_propertyFlagBorderRight->GetNodeValue());
-	node.SetProperty(m_propertyFlagBorderTop->GetName(), m_propertyFlagBorderTop->GetNodeValue());
-	node.SetProperty(m_propertyFlagBorderBottom->GetName(), m_propertyFlagBorderBottom->GetNodeValue());
-
-	node.SetProperty(m_propertyFlagState->GetName(), m_propertyFlagState->GetNodeValue());
-	node.SetProperty(m_propertyBorder->GetName(), m_propertyBorder->GetNodeValue());
-
+	node.SetProperty(m_propertyHorizontalStretch->GetName(), m_propertyHorizontalStretch->GetNodeValue());
+	node.SetProperty(m_propertyVerticalStretch->GetName(), m_propertyVerticalStretch->GetNodeValue());
 	return true;
+}
+
+//**********************************************************************************
+//*                                  the stretch                                   *
+//**********************************************************************************
+
+int ibSizerItem::GetStretch(int along) const
+{
+	// Auto asked once, and only where an axis says it: a layout's walks what it holds, and asked per axis the walk doubled
+	// at every layout down
+	const ibStretch horizontal = m_propertyHorizontalStretch->GetValueAsEnum();
+	const ibStretch vertical = m_propertyVerticalStretch->GetValueAsEnum();
+	const int automatic = horizontal == ibStretch_Auto || vertical == ibStretch_Auto ? m_control->GetAutoStretch(along) : 0;
+	const auto axis = [automatic](ibStretch stretch, int one) {
+		switch (stretch) {
+		case ibStretch_Yes:
+			return one;
+		case ibStretch_No:
+			return 0;
+		default:
+			return automatic & one;
+		}
+	};
+	return axis(horizontal, ibOrientation_Horizontal) | axis(vertical, ibOrientation_Vertical);
 }

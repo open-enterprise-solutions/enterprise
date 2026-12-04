@@ -1,18 +1,28 @@
 // =============================================================================
-// OES Enterprise — the layout: one sizer, its kind a view (docs/private/form-layout.md).
+// OES Enterprise — the layout: one sizer, its Grouping how it lays out, its Accent how it stands out
+// (docs/private/form-layout.md).
 //
-// A layout's View makes a child that holds the view's properties; outside there is one control, as a field is one
-// (test_formField.cpp). So every check here goes through the doors any control has — the frame and the property
-// object — and never names the child. These pin:
+// One control, every property its own whatever the two say, as a field is one (test_formField.cpp). Every check here
+// goes through the doors any control has — the frame and the property object. These pin:
 //
-//   * a layout is born a Box, laid out vertically;
-//   * its view and the view's properties go out with the form and come back with it;
-//   * what two views share by name crosses over a change of view — a Box turned into a Group keeps its Orient;
-//   * a view's properties are the layout's members, as a script names them;
-//   * a view this version does not know loads as a Box;
+//   * a layout is born a column standing out not at all;
+//   * its grouping, its accent and a grid's columns go out with the form and come back with it;
+//   * a grid's columns and the title are the layout's members whatever its grouping, as a script names them;
 //   * it takes a control, not a page.
 //
-// DB-FREE AND UI-FREE: a layout made by its own ctor, outside any form.
+// …and THE ROOM EACH CONTROL TAKES IN THE HOLDER IT STANDS IN, decided here once for every client (ibValueFrame::
+// GetStretch — what the server writes in its State's Stretch; the thin client and the browser lay it out as it says,
+// tests/web/test_layout.py, AStretch):
+//
+//   * a layout lays out as its Grouping says — a column, a row, a grid's cells no direction;
+//   * Auto is the kind's: a table, a sheet and their kin both ways, a line along its own direction, a field, a button,
+//     a text their own size; Yes and No are what the control says, whatever its kind;
+//   * a layout fills its holder across, and along only where something shown in it takes the room along too — asked
+//     along the holder's axis all the way down: a row of columns of texts takes no height of the form; what is hidden,
+//     or bound to nothing, gives it nothing;
+//   * a grid's cell is a layout's both ways.
+//
+// DB-FREE AND UI-FREE: a layout made by its own ctor, outside any form, what it holds put in it as a form puts it.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -24,10 +34,20 @@
 #include "core/serialize/dataBuilder.h"
 
 #include "frmserver/visualView/ctrl/field.h"         // g_controlFieldCLSID
+#include "frmserver/visualView/ctrl/gridBox.h"       // g_controlGridBoxCLSID
 #include "frmserver/visualView/ctrl/layout.h"        // g_controlLayoutCLSID
-#include "frmserver/visualView/ctrl/notebook.h"      // g_controlNotebookPageCLSID
+#include "frmserver/visualView/ctrl/notebook.h"      // g_controlNotebookCLSID, g_controlNotebookPageCLSID
+#include "frmserver/visualView/ctrl/static.h"        // g_controlStaticCLSID
+#include "frmserver/visualView/ctrl/tableBox.h"      // g_controlTableBoxCLSID
+#include "frmserver/visualView/ctrl/textBox.h"       // g_controlTextBoxCLSID
+#include "frmserver/visualView/ctrl/widgets.h"       // g_controlButtonCLSID
 
 namespace {
+
+// The axes a control takes the room along, as the server writes them (ibOrientation's bits).
+constexpr int kWidth = ibOrientation_Horizontal;
+constexpr int kHeight = ibOrientation_Vertical;
+constexpr int kBoth = kWidth | kHeight;
 
 ibValue MakeLayout()
 {
@@ -35,7 +55,44 @@ ibValue MakeLayout()
 	return ctor != nullptr ? ctor->CreateObject() : ibValue();
 }
 
-// A layout asked only through the doors every control has. The view inside is never named.
+// A control of that class made by its own ctor and put in the holder, as a form puts it: the holder holds it.
+ibValueFrame* Put(ibValueFrame* holder, ibClassID clsid)
+{
+	ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(clsid);
+	if (ctor == nullptr)
+		return nullptr;
+	ibValue made = ctor->CreateObject();
+	ibValueFrame* const control = dynamic_cast<ibValueFrame*>(made.GetRef());
+	if (control != nullptr) {
+		holder->AddChild(control);
+		control->SetParent(holder);
+	}
+	return control;
+}
+
+// Through the door the inspector, MCP and a script write through.
+bool Set(ibValueFrame* control, const ibChar* name, const ibVariant& value)
+{
+	return ibPropertyGate::SetValue(nullptr, control->GetProperty(ibString(name)), value);
+}
+
+// …a layout of the grouping, put in the holder
+ibValueFrame* PutLayout(ibValueFrame* holder, ibLayoutGrouping grouping)
+{
+	ibValueFrame* const layout = Put(holder, g_controlLayoutCLSID);
+	if (layout != nullptr)
+		Set(layout, ibT("Grouping"), ibVariant(static_cast<int>(grouping)));
+	return layout;
+}
+
+// The axes a control takes the room along in the holder it stands in — what the server writes to every client.
+int Stretch(const ibValueFrame* control)
+{
+	const ibValueFrame* const holder = control->GetParent();
+	return control->GetStretch(holder != nullptr ? holder->GetOrient() : 0);
+}
+
+// A layout asked only through the doors every control has.
 struct LayoutUnderTest {
 	ibValue m_value;
 	ibValueFrame* m_frame = nullptr;
@@ -48,25 +105,20 @@ struct LayoutUnderTest {
 		return dynamic_cast<ibPropertyEnumBase*>(m_frame->GetProperty(ibString(name)));
 	}
 
-	int View() const {
-		const ibPropertyEnumBase* view = EnumProperty(ibT("View"));
-		return view != nullptr ? (int)view->GetValueAsInteger() : -1;
-	}
-
-	int Orient() const {
-		const ibPropertyEnumBase* orient = EnumProperty(ibT("Orient"));
-		return orient != nullptr ? (int)orient->GetValueAsInteger() : -1;
+	int EnumValue(const ibChar* name) const {
+		const ibPropertyEnumBase* property = EnumProperty(name);
+		return property != nullptr ? (int)property->GetValueAsInteger() : -1;
 	}
 
 	// Through the door the inspector, MCP and a script write through.
-	bool SetView(ibLayoutView view) {
-		return ibPropertyGate::SetValue(nullptr, EnumProperty(ibT("View")), ibVariant(static_cast<int>(view)));
+	bool SetEnum(const ibChar* name, int value) {
+		return ibPropertyGate::SetValue(nullptr, EnumProperty(name), ibVariant(value));
 	}
 };
 
 } // namespace
 
-TEST(FormLayout, ALayoutIsBornABox)
+TEST(FormLayout, ALayoutIsBornAColumnStandingOutNotAtAll)
 {
 	wxInitializer wxInit;
 	if (!wxInit.IsOk())
@@ -74,12 +126,13 @@ TEST(FormLayout, ALayoutIsBornABox)
 
 	LayoutUnderTest layout;
 	ASSERT_TRUE(layout.IsOk());
-	EXPECT_EQ(layout.View(), (int)ibLayoutView_Box);
-	EXPECT_EQ(layout.Orient(), (int)ibOrientation_Vertical);
-	EXPECT_EQ(layout.m_frame->GetProperty(ibString(ibT("Cols"))), nullptr);   // a Grid's
+	EXPECT_EQ(layout.EnumValue(ibT("Grouping")), (int)ibLayoutGrouping_Vertical);
+	EXPECT_EQ(layout.EnumValue(ibT("Accent")), (int)ibLayoutAccent_None);
+	EXPECT_EQ(layout.m_frame->GetProperty(ibString(ibT("View"))), nullptr);     // what a layout was before them
+	EXPECT_EQ(layout.m_frame->GetProperty(ibString(ibT("Orient"))), nullptr);
 }
 
-TEST(FormLayout, SavedAndLoadedKeepsTheViewAndItsProperties)
+TEST(FormLayout, SavedAndLoadedKeepsItsGroupingAccentAndColumns)
 {
 	wxInitializer wxInit;
 	if (!wxInit.IsOk())
@@ -87,7 +140,8 @@ TEST(FormLayout, SavedAndLoadedKeepsTheViewAndItsProperties)
 
 	LayoutUnderTest written;
 	ASSERT_TRUE(written.IsOk());
-	ASSERT_TRUE(written.SetView(ibLayoutView_Grid));
+	ASSERT_TRUE(written.SetEnum(ibT("Grouping"), ibLayoutGrouping_Grid));
+	ASSERT_TRUE(written.SetEnum(ibT("Accent"), ibLayoutAccent_Strong));
 	ibProperty* const cols = written.m_frame->GetProperty(ibString(ibT("Cols")));
 	ASSERT_NE(cols, nullptr);
 	ASSERT_TRUE(ibPropertyGate::SetValue(nullptr, cols, ibVariant(3)));
@@ -98,14 +152,13 @@ TEST(FormLayout, SavedAndLoadedKeepsTheViewAndItsProperties)
 	LayoutUnderTest read;
 	ASSERT_TRUE(read.IsOk());
 	ASSERT_TRUE(read.m_frame->ReadData(node));
-	EXPECT_EQ(read.View(), (int)ibLayoutView_Grid);
-	ASSERT_NE(read.m_frame->GetProperty(ibString(ibT("Cols"))), nullptr);
+	EXPECT_EQ(read.EnumValue(ibT("Grouping")), (int)ibLayoutGrouping_Grid);
+	EXPECT_EQ(read.EnumValue(ibT("Accent")), (int)ibLayoutAccent_Strong);
 	EXPECT_EQ(read.m_frame->GetProperty(ibString(ibT("Cols")))->GetValue().GetInteger(), 3);
-	EXPECT_EQ(read.m_frame->GetProperty(ibString(ibT("Orient"))), nullptr);   // a Grid has none
 }
 
-// The Box is vertical by default and the Group horizontal: the Box's Orient is the one the Group keeps.
-TEST(FormLayout, OrientCrossesFromBoxToGroup)
+// …a grid's columns are there for a column too: a change of grouping loses none of what the layout was given.
+TEST(FormLayout, ItsPropertiesAreItsMembersWhateverItsGrouping)
 {
 	wxInitializer wxInit;
 	if (!wxInit.IsOk())
@@ -113,51 +166,12 @@ TEST(FormLayout, OrientCrossesFromBoxToGroup)
 
 	LayoutUnderTest layout;
 	ASSERT_TRUE(layout.IsOk());
-	ASSERT_EQ(layout.Orient(), (int)ibOrientation_Vertical);
-
-	ASSERT_TRUE(layout.SetView(ibLayoutView_Group));
-	EXPECT_EQ(layout.View(), (int)ibLayoutView_Group);
-	EXPECT_EQ(layout.Orient(), (int)ibOrientation_Vertical);
-	EXPECT_NE(layout.m_frame->GetProperty(ibString(ibT("Title"))), nullptr);
-}
-
-// …the members a script names are the view's of the moment.
-TEST(FormLayout, AViewsPropertiesAreTheLayoutsMembers)
-{
-	wxInitializer wxInit;
-	if (!wxInit.IsOk())
-		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
-
-	LayoutUnderTest layout;
-	ASSERT_TRUE(layout.IsOk());
-	EXPECT_EQ(layout.m_frame->FindProp(ibString(ibT("Cols"))), ibNOT_FOUND);
-
-	ASSERT_TRUE(layout.SetView(ibLayoutView_Grid));
+	EXPECT_NE(layout.m_frame->FindProp(ibString(ibT("Title"))), ibNOT_FOUND);
 	const long cols = layout.m_frame->FindProp(ibString(ibT("Cols")));
 	ASSERT_NE(cols, ibNOT_FOUND);
 	ibValue value;
 	ASSERT_TRUE(layout.m_frame->GetPropVal(cols, value));
 	EXPECT_EQ(value.GetInteger(), 2);
-}
-
-TEST(FormLayout, AnUnknownViewLoadsAsBox)
-{
-	wxInitializer wxInit;
-	if (!wxInit.IsOk())
-		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
-
-	LayoutUnderTest written;
-	ASSERT_TRUE(written.IsOk());
-	ASSERT_TRUE(written.SetView(ibLayoutView_Group));
-	ibDataNode node;
-	ASSERT_TRUE(written.m_frame->WriteData(node));
-	node.SetField(ibString(ibT("View")), ibDataValue::Int(99));   // a later version's, or a damaged form's - in its place
-
-	LayoutUnderTest read;
-	ASSERT_TRUE(read.IsOk());
-	EXPECT_TRUE(read.m_frame->ReadData(node));
-	EXPECT_EQ(read.View(), (int)ibLayoutView_Box);
-	EXPECT_EQ(read.m_frame->GetProperty(ibString(ibT("Title"))), nullptr);   // a Box, not a Group
 }
 
 TEST(FormLayout, TakesAControlNotAPage)
@@ -171,4 +185,209 @@ TEST(FormLayout, TakesAControlNotAPage)
 	EXPECT_TRUE(layout.m_frame->FilterChild(g_controlFieldCLSID));
 	EXPECT_TRUE(layout.m_frame->FilterChild(g_controlLayoutCLSID));
 	EXPECT_FALSE(layout.m_frame->FilterChild(g_controlNotebookPageCLSID));
+}
+
+TEST(FormLayout, LaysOutAsItsGroupingSays)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const std::pair<ibLayoutGrouping, int> groupings[] = { { ibLayoutGrouping_Vertical, kHeight },
+		{ ibLayoutGrouping_Horizontal, kWidth }, { ibLayoutGrouping_HorizontalWrap, kWidth }, { ibLayoutGrouping_Grid, 0 } };
+	for (const auto& [grouping, orient] : groupings) {
+		LayoutUnderTest layout;
+		ASSERT_TRUE(layout.IsOk());
+		ASSERT_TRUE(layout.SetEnum(ibT("Grouping"), grouping));
+		EXPECT_EQ(static_cast<int>(layout.m_frame->GetOrient()), orient) << grouping;
+	}
+	// …a field lays out nothing
+	LayoutUnderTest column;
+	ASSERT_TRUE(column.IsOk());
+	const ibValueFrame* const field = Put(column.m_frame, g_controlFieldCLSID);
+	ASSERT_NE(field, nullptr);
+	EXPECT_EQ(static_cast<int>(field->GetOrient()), 0);
+}
+
+TEST(FormLayout, ATableASheetAndTheirKinTakeTheRoomBothWays)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibClassID kin[] = { g_controlTableBoxCLSID, g_controlGridBoxCLSID, g_controlTextBoxCLSID,
+		control_to_clsid("CT_HTML"), control_to_clsid("CT_CHRB"), g_controlNotebookCLSID };
+	for (const ibLayoutGrouping grouping : { ibLayoutGrouping_Vertical, ibLayoutGrouping_Horizontal }) {
+		LayoutUnderTest holder;
+		ASSERT_TRUE(holder.IsOk());
+		ASSERT_TRUE(holder.SetEnum(ibT("Grouping"), grouping));
+		for (const ibClassID clsid : kin) {
+			const ibValueFrame* const control = Put(holder.m_frame, clsid);
+			ASSERT_NE(control, nullptr) << clsid;
+			EXPECT_EQ(Stretch(control), kBoth) << clsid << " in " << grouping;
+		}
+	}
+}
+
+TEST(FormLayout, AFieldAButtonAndATextKeepTheirOwnSize)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest column;
+	ASSERT_TRUE(column.IsOk());
+	for (const ibClassID clsid : { g_controlFieldCLSID, g_controlButtonCLSID, g_controlStaticCLSID }) {
+		const ibValueFrame* const control = Put(column.m_frame, clsid);
+		ASSERT_NE(control, nullptr) << clsid;
+		EXPECT_EQ(Stretch(control), 0) << clsid;
+	}
+}
+
+TEST(FormLayout, ALineTakesTheRoomAlongItsOwnDirection)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest column;
+	ASSERT_TRUE(column.IsOk());
+	ibValueFrame* const across = Put(column.m_frame, g_controlStaticCLSID);
+	ibValueFrame* const down = Put(column.m_frame, g_controlStaticCLSID);
+	ASSERT_TRUE(across != nullptr && down != nullptr);
+	ASSERT_TRUE(Set(across, ibT("View"), ibVariant(static_cast<int>(ibStaticView_Line))));
+	ASSERT_TRUE(Set(down, ibT("View"), ibVariant(static_cast<int>(ibStaticView_Line))));
+	ASSERT_TRUE(Set(down, ibT("Orient"), ibVariant(static_cast<int>(ibOrientation_Vertical))));
+
+	EXPECT_EQ(Stretch(across), kWidth);   // a line is born across
+	EXPECT_EQ(Stretch(down), kHeight);
+}
+
+TEST(FormLayout, WhatAControlSaysIsWhatItTakesWhateverItsKind)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest column;
+	ASSERT_TRUE(column.IsOk());
+	ibValueFrame* const field = Put(column.m_frame, g_controlFieldCLSID);
+	ibValueFrame* const table = Put(column.m_frame, g_controlTableBoxCLSID);
+	ibValueFrame* const button = Put(column.m_frame, g_controlButtonCLSID);
+	ASSERT_TRUE(field != nullptr && table != nullptr && button != nullptr);
+	ASSERT_TRUE(Set(field, ibT("HorizontalStretch"), ibVariant(static_cast<int>(ibStretch_Yes))));
+	ASSERT_TRUE(Set(table, ibT("VerticalStretch"), ibVariant(static_cast<int>(ibStretch_No))));
+	ASSERT_TRUE(Set(button, ibT("HorizontalStretch"), ibVariant(static_cast<int>(ibStretch_Yes))));
+	ASSERT_TRUE(Set(button, ibT("VerticalStretch"), ibVariant(static_cast<int>(ibStretch_Yes))));
+
+	EXPECT_EQ(Stretch(field), kWidth);
+	EXPECT_EQ(Stretch(table), kWidth);
+	EXPECT_EQ(Stretch(button), kBoth);
+}
+
+TEST(FormLayout, FillsItsHolderAcrossAndAlongOnlyWhereWhatItHoldsDoes)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest form;
+	ASSERT_TRUE(form.IsOk());
+	ibValueFrame* const texts = PutLayout(form.m_frame, ibLayoutGrouping_Vertical);
+	ibValueFrame* const box = PutLayout(form.m_frame, ibLayoutGrouping_Vertical);
+	ASSERT_TRUE(texts != nullptr && box != nullptr);
+	ASSERT_NE(Put(texts, g_controlStaticCLSID), nullptr);
+	ASSERT_NE(Put(box, g_controlStaticCLSID), nullptr);
+	ASSERT_NE(Put(box, g_controlTextBoxCLSID), nullptr);
+
+	EXPECT_EQ(Stretch(texts), kWidth);   // across the form, none of its height
+	EXPECT_EQ(Stretch(box), kBoth);      // …its text area takes the height there is
+}
+
+// A row of two columns of texts: each column fills the row across, which is no room the row takes down the form. Before
+// (2026-12-03), each column answered with the height it fills in the row, and the form's box sizer gave the row a
+// notebook's height, growing as buttons went on its page.
+TEST(FormLayout, ARowOfColumnsTakesNoHeightOfTheForm)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest form;
+	ASSERT_TRUE(form.IsOk());
+	ibValueFrame* const row = PutLayout(form.m_frame, ibLayoutGrouping_Horizontal);
+	ASSERT_NE(row, nullptr);
+	ibValueFrame* const left = PutLayout(row, ibLayoutGrouping_Vertical);
+	ibValueFrame* const right = PutLayout(row, ibLayoutGrouping_Vertical);
+	ASSERT_TRUE(left != nullptr && right != nullptr);
+	ASSERT_NE(Put(left, g_controlStaticCLSID), nullptr);
+	ASSERT_NE(Put(right, g_controlStaticCLSID), nullptr);
+
+	EXPECT_EQ(Stretch(left), kHeight);   // the row's height, across it
+	EXPECT_EQ(Stretch(row), kWidth);
+}
+
+TEST(FormLayout, ARowTakesTheHeightThereIsWhereAControlInItDoes)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest form;
+	ASSERT_TRUE(form.IsOk());
+	ibValueFrame* const row = PutLayout(form.m_frame, ibLayoutGrouping_Horizontal);
+	ASSERT_NE(row, nullptr);
+	ibValueFrame* const left = PutLayout(row, ibLayoutGrouping_Vertical);
+	ibValueFrame* const right = PutLayout(row, ibLayoutGrouping_Vertical);
+	ASSERT_TRUE(left != nullptr && right != nullptr);
+	ibValueFrame* const tall = Put(left, g_controlStaticCLSID);
+	ASSERT_NE(tall, nullptr);
+	ASSERT_TRUE(Set(tall, ibT("VerticalStretch"), ibVariant(static_cast<int>(ibStretch_Yes))));
+	ASSERT_NE(Put(right, g_controlStaticCLSID), nullptr);
+
+	EXPECT_EQ(Stretch(row), kBoth);
+}
+
+TEST(FormLayout, WhatIsHiddenOrBoundToNothingGivesALayoutNothing)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest form;
+	ASSERT_TRUE(form.IsOk());
+	ibValueFrame* const hidden = PutLayout(form.m_frame, ibLayoutGrouping_Vertical);
+	ibValueFrame* const unbound = PutLayout(form.m_frame, ibLayoutGrouping_Vertical);
+	ibValueFrame* const outer = PutLayout(form.m_frame, ibLayoutGrouping_Vertical);
+	ASSERT_TRUE(hidden != nullptr && unbound != nullptr && outer != nullptr);
+	ibValueFrame* const text = Put(hidden, g_controlTextBoxCLSID);
+	ASSERT_NE(text, nullptr);
+	ASSERT_TRUE(Set(text, ibT("Visible"), ibVariant(false)));
+	ASSERT_NE(Put(unbound, g_controlTableBoxCLSID), nullptr);   // no source picked: never shown
+	// …nor does a layout with nothing shown in it
+	ibValueFrame* const inner = PutLayout(outer, ibLayoutGrouping_Vertical);
+	ASSERT_NE(inner, nullptr);
+	ibValueFrame* const innerText = Put(inner, g_controlTextBoxCLSID);
+	ASSERT_NE(innerText, nullptr);
+	ASSERT_TRUE(Set(innerText, ibT("Visible"), ibVariant(false)));
+
+	EXPECT_EQ(Stretch(hidden), kWidth);
+	EXPECT_EQ(Stretch(unbound), kWidth);
+	EXPECT_EQ(Stretch(outer), kWidth);
+}
+
+TEST(FormLayout, AGridsCellIsALayoutsBothWays)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest grid;
+	ASSERT_TRUE(grid.IsOk());
+	ASSERT_TRUE(grid.SetEnum(ibT("Grouping"), ibLayoutGrouping_Grid));
+	ibValueFrame* const cell = PutLayout(grid.m_frame, ibLayoutGrouping_Vertical);
+	ASSERT_NE(cell, nullptr);
+	ASSERT_NE(Put(cell, g_controlStaticCLSID), nullptr);
+
+	EXPECT_EQ(Stretch(cell), kBoth);
 }

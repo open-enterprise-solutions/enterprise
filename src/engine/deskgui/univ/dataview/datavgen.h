@@ -784,6 +784,10 @@ public:
 	virtual int GetRowHeight() const wxOVERRIDE;
 	virtual int GetDefaultRowHeight() const wxOVERRIDE;
 
+	// Its least: a side its form sets, else its frame — no rows' room, which its best has (DoGetBestSize): a window
+	// squeezed takes the rows before the frame; asked for the best (ibBestSizeOf), the rows too (datavgen.cpp).
+	virtual wxSize GetMinSize() const wxOVERRIDE;
+
 	virtual void Collapse(const ibDataViewItem& item) wxOVERRIDE;
 	virtual bool IsExpanded(const ibDataViewItem& item) const wxOVERRIDE;
 
@@ -1265,6 +1269,9 @@ private:
 
 	// Implement pure virtual method inherited from wxCompositeWindow.
 	virtual wxWindowList GetCompositeWindowParts() const wxOVERRIDE;
+
+	// Its frame and a few rows' room — its rows and its columns scroll (datavgen.cpp).
+	virtual wxSize DoGetBestSize() const wxOVERRIDE;
 
 	virtual ibDataViewItem DoGetCurrentItem() const wxOVERRIDE;
 	virtual void DoSetCurrentItem(const ibDataViewItem& item) wxOVERRIDE;

@@ -73,7 +73,7 @@ ibMetaTreeBase::ibMetaTreeBase(wxWindow* parent, long long tab, ibProtocol::ibVi
 	const bool application = kind == ibProtocol::ibView::ibKind::Application;
 
 	// …an external file's toolbar and rows framed in a box, under its header (the desktop's).
-	ibStaticBoxSizer* const treeBox = !application ? new ibStaticBoxSizer(new ibStaticBox(this, wxID_ANY, wxT("")), wxVERTICAL) : nullptr;
+	ibStaticBoxSizer<wxBoxSizer>* const treeBox = !application ? new ibStaticBoxSizer<wxBoxSizer>(new ibStaticBox(this, wxID_ANY, wxT("")), wxVERTICAL) : nullptr;
 	wxWindow* const treeParent = treeBox != nullptr ? static_cast<wxWindow*>(treeBox->GetStaticBox()) : this;
 
 	CreateToolBar(treeParent);

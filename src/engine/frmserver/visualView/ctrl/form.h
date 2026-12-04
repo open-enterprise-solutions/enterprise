@@ -83,7 +83,7 @@ public:
 
 	bool IsFormEnabled() const { return m_propertyEnabled->GetValueAsBoolean(); }
 
-	ibOrientation GetOrient() const { return m_propertyOrient->GetValueAsEnum(); }
+	virtual ibOrientation GetOrient() const override { return m_propertyOrient->GetValueAsEnum(); }
 
 	ibValueFrame* NewObject(const ibClassID& clsid, ibValueFrame* parentControl = nullptr, const ibValue& generateId = true);
 	ibValueFrame* NewObject(const ibString& classControl, ibValueFrame* controlParent, const ibValue& generateId = true) {

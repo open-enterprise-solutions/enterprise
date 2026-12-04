@@ -36,6 +36,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
     `TableColumn`, `ColumnLayout`, with `TableboxViewMode`, `TableboxRowSelectionMode`, `TableboxColumnGrouping` →
     `TableViewMode`, `TableRowSelectionMode`, `ColumnLayoutGrouping`; `Notebook`, `NotebookPage` → `Pages`, `Page`;
     `Gridbox` → `Spreadsheet`, `Textbox` → `TextArea`, `Htmlbox` → `Html`, `Chartbox` → `Chart`.
+  - A control's place in its layout is `HorizontalStretch` / `VerticalStretch` (`WindowStretch.Auto`, `.No`, `.Yes`);
+    `Proportion`, `Stretch`, `BorderSize` and `BorderLeft` / `BorderRight` / `BorderTop` / `BorderBottom` are gone -
+    the gaps are the layout's `HorizontalSpacing` / `VerticalSpacing`.
 - **A base, an application file or an application folder written before this build is not read.** The stored names
   changed with the ones above, and nothing reads the old ones: make the base again and load the application into it.
 - **Each syntax compares and joins conditions in its own spelling.** CES compares with `==` / `!=` and joins with
@@ -194,6 +197,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   server's fonts: the face a cell names, else the one its metrics were copied for — the program ships Liberation
   Sans, Serif and Mono, Arial's, Times New Roman's and Courier New's twins — so lines break where they break on screen.
   The text stays text: a reader finds and copies it.
+- **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
+  the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
+  manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
+  the profiler is selected too.
 
 ## Script language
 
@@ -469,10 +476,20 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   qualifiers; a list holding a value of another type is emptied. The field's `ReadOnly` shows the value - it can be
   selected and copied, not changed - in every view. Over MCP `form_set {property: "Choices", value: [{"value": 7,
   "presentation": "Week"}]}`, the shape `form_get` reads them in.
-- **A layout is one control, `Layout`, and how it lays its controls out is its `View`**: `LayoutView.Box` (the
-  default) - a row or a column, `Wrap` - a row that wraps, `Grid` - in `Cols` columns, `Group` - in a frame with a
-  title. A decoration is a `Static`: `StaticView.Text`, its title, or `StaticView.Line`. A table column's `View` is
+- **A layout is one control, `Layout`: its `Grouping` says how it lays its controls out, its `Accent` how it stands
+  out**: `LayoutGrouping.Vertical` (the default), `Horizontal`, `HorizontalWrap` - a row that wraps, `Grid` - in `Cols`
+  columns; `LayoutAccent.None` (the default) - its title alone, as plain text, `Weak` - its title over a line, `Strong` -
+  a frame with its title on it, `Fill` - its title on a ground of its own. A decoration is a `Static`: `StaticView.Text`, its title, or `StaticView.Line`. A table column's `View` is
   `ColumnView.Input`, `Flag` - a check box for a Boolean, or `Label` - shown, not edited.
+- **A control's place is said by the form's axes, and the gaps are its layout's.** `HorizontalStretch` and
+  `VerticalStretch` say whether it takes the width and the height there is; left Auto, a table, a sheet, a text area,
+  an HTML view, a chart and pages do, a line runs along its direction, a layout fills across and stretches along
+  where something in it does. A layout's `HorizontalSpacing` / `VerticalSpacing` (`None`, `Half`, `Single`,
+  `Double`; Auto - `Single`, the form's ordinary gap) set the gaps between what it holds. Titles line up one under another through
+  the groups: in a row only the first control's title joins the column, the ones after it keep their own width, and
+  columns side by side line up each their own - `ThroughAlign` on a layout says otherwise. The desktop and the
+  browser lay a form out the same way: the server decides what each control takes and sends it to both. On the
+  desktop a table comes up showing a few rows, and a window squeezed takes the rows before its frame.
 - **The desktop's calendar, date and time fields speak the client's language.** A month's and a weekday's names, the
   short date a date field, a table's date column and the property inspector write and read (*13.10.2026* in Russian,
   *10/13/2026* in English), the day a week starts on (Monday in Russian, Sunday in English), and AM or PM where the

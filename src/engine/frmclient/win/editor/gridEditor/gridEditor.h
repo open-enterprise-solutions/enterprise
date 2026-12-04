@@ -533,6 +533,13 @@ protected:
 	// height of its own and stays automatic, however far its worked-out height is from the default.
 	virtual void FitAutoRowHeights(int fromRow, int toRow) override;
 
+	// ⭐ THE SHEET ASKS NO ROOM OF WHAT IT SHOWS — its labels, its scrollbars and its border alone, as a scrolled window
+	// asks along the way it scrolls (ibScrolled::DoGetBestSize). It fills itself with rows and columns to the room it is
+	// given (FillVisibleArea): the grid's best, all it holds, grew with every room a holder gave it for it — a form's sheet
+	// with no MinimumSize on a side took a width past any screen, and the studio stood still (2026-12-04, Max: "it should
+	// stretch to the width there is, not set its own").
+	virtual wxSize DoGetBestSize() const override;
+
 	void GetCellDetailsParameter(int row, int col, wxString& s) const;
 	void SetCellDetailsParameter(int row, int col, const wxString& s);
 

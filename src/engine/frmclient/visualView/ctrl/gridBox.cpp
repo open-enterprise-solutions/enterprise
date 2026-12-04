@@ -122,12 +122,11 @@ void ibValueGridBox::Create(wxWindow* parent, const ibProtocolNode& node)
 	document->EnableEditing(false);
 	m_gridDocument->SetSpreadsheetDocument(document);
 
+	// Its least is its command bar and the sheet's frame (ibGridEditor::DoGetBestSize) — the rest is the room its holder
+	// gives it, and its MinimumSize where the form sets one; none of its own (a size of its own stood here, 150 × 75, and
+	// a side the form left at -1 took the grid's best, all it holds, 2026-12-04).
 	sizer->Add(gridWindow, 1, wxEXPAND);
 	m_panel->SetSizer(sizer);
-	// ⚠ A SIZE OF ITS OWN, as the table's — never the grid's best one: that is every row the grid holds, and the grid
-	// fills itself with rows to the size it is given (FillVisibleArea), so a view that scrolls to fit it grew without
-	// end. A form's box is given its MinimumSize by the server; a document's sheet in a tab is given none.
-	m_panel->SetMinSize(m_panel->FromDIP(wxSize(150, 75)));
 
 	m_fetcher = MakeFetcher();
 

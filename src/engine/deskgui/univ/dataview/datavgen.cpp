@@ -35,6 +35,7 @@
 #include "deskgui/univ/theme.h"  // the toggle's box and the selection: the theme's renderer
 #include "deskgui/univ/colourScheme.h"  // the selection's colours: the theme's
 #include "deskgui/univ/ctrl/textCtrl.h"  // the text renderer's editor
+#include "deskgui/univ/sizer.h"   // ibBestSizeAsked — its least asked for the best (GetMinSize)
 #include <wx/graphics.h>   // the busy badge's arc (antialiased, alpha)
 #include <wx/dcbuffer.h>
 #include <wx/icon.h>
@@ -5134,6 +5135,50 @@ void ibDataViewCtrl::CalcWindowSizes()
 			m_footerAreaWin->Refresh();
 		}
 	}
+}
+
+// The rows' room its best has over its frame (DoGetBestSize, GetMinSize).
+constexpr int kBestRows = 3;
+
+// SEAM vs wx: ITS FRAME AND A FEW ROWS' ROOM — its header, its footer, its scrollbars, its border and three rows of its
+// height, as a scrolled window asks along the way it scrolls (ibScrolled::DoGetBestSize): its rows and its columns
+// scroll, and set no size of it; the rows' room is so that it shows as a list before it is given any (2026-12-04, Max:
+// "a bit taller, its header and its footer counted" — a form's table at no MinimumSize was its header alone). wx's laid
+// the header and the rows out by a sizer, its least the header's width, every column; this one lays them out by hand
+// (CalcWindowSizes), and a window holding windows answered where they stood — the size it was last given: a form's
+// table with no MinimumSize on a side grew with its holder and never shrank back (2026-12-04, Max: "it should stretch
+// to the width there is, not set its own").
+wxSize ibDataViewCtrl::DoGetBestSize() const
+{
+	wxSize best(GetScrollbarSize(wxVERTICAL), GetScrollbarSize(wxHORIZONTAL) + kBestRows * GetRowHeight());
+	if (m_headerAreaWin != nullptr && m_headerAreaWin->IsShown())
+		best.y += m_headerAreaWin->GetBestSize().y;
+	if (m_footerAreaWin != nullptr && m_footerAreaWin->IsShown())
+		best.y += m_footerAreaWin->GetBestSize().y;
+
+	// …and what stands round its client area, as wx's window adds (wxWindowBase::DoGetBestSize)
+	const wxSize round = GetSize() - GetClientSize();
+	return best + wxSize(wxMax(0, round.x), wxMax(0, round.y));
+}
+
+// SEAM vs wx: ITS LEAST IS ITS FRAME, ITS BEST THE FRAME AND THE ROWS — two sizes where wx's window has one: a side its
+// form leaves at -1 took the best (wxWindowBase::GetEffectiveMinSize), so three rows were the least a window could be
+// squeezed to as well as the size it came up at (2026-12-04). The sizer asks the least; the size a card comes up at is
+// the sizer's least asked for the best (ibBestSizeOf, univ/sizer.h), when an unset side is the rows' room too. The best
+// itself, not GetBestSize: that raises the best to this least, and would ask it again.
+wxSize ibDataViewCtrl::GetMinSize() const
+{
+	wxSize least = BaseType::GetMinSize();
+	if (least.x != wxDefaultCoord && least.y != wxDefaultCoord)
+		return least;
+	wxSize frame = DoGetBestSize();
+	if (!ibBestSizeAsked())
+		frame.y -= kBestRows * GetRowHeight();
+	if (least.x == wxDefaultCoord)
+		least.x = frame.x;
+	if (least.y == wxDefaultCoord)
+		least.y = frame.y;
+	return least;
 }
 
 void ibDataViewCtrl::OnSize(wxSizeEvent& event)

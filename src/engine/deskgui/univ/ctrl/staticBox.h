@@ -16,15 +16,37 @@
 
 #include "deskgui/deskgui.h"
 
+#include <wx/containr.h>
 #include <wx/sizer.h>
+#include <wx/wrapsizer.h>
+
+#include <concepts>   // std::derived_from - a box sizer's own constructor (ibStaticBoxSizer)
+#include <utility>    // std::forward - what S is made with
 
 #include "deskgui/univ/ctrl/control.h"
+#include "deskgui/univ/sizer.h"   // ibBoxSizer — a form's row or column, a box made over it (ibStaticBoxSizer)
+
+// SEAM vs univ: HOW A BOX STANDS OUT from what is round it (ibStaticBox::SetAccent) - and the room it keeps for it round
+// what it holds (GetBordersForSizer): None, not at all - its label, if it has one, plain above what it holds; Weak, its
+// label over a line; Strong, a frame with its label on it (the canon's box, and a dialog's); Fill, its label on a ground
+// of its own, the content's (HasContentBackground). One box for every way a group is set apart - a form's layout is one
+// whatever its accent (frmclient's ibValueLayout).
+enum class ibStaticBoxAccent
+{
+    None,
+    Weak,
+    Strong,
+    Fill
+};
 
 // SEAM vs univ: wxStaticBoxBase rides the native wxControl chain — derive
 // from ibControl directly (NB: not the native wxStaticBox, so wxStaticBoxSizer
 // can't host this box; ibStaticBoxSizer below does, and what it asks of the box
-// is wxStaticBoxBase's, brought here)
-class DESKGUI_API ibStaticBox : public ibControl
+// is wxStaticBoxBase's, brought here). A NAVIGATION CONTAINER, as a panel is: TAB
+// goes into what it holds - a box is a child of the panel it stands on, and wx's
+// navigation passes over a child that takes no focus (containr.cpp), so a form's
+// fields in a box were out of TAB's reach
+class DESKGUI_API ibStaticBox : public wxNavigationEnabled<ibControl>
 {
 public:
     ibStaticBox() = default;
@@ -63,12 +85,17 @@ public:
     // our children
     virtual bool IsStaticBox() const override { return true; }
 
-    // the box itself never takes focus (was wxStaticBoxBase behaviour)
-    virtual bool AcceptsFocus() const override { return false; }
+    // SEAM vs univ: a Fill's ground is the content's, the theme's in the look in
+    // force - and what stands in it takes it as the surface under it
+    virtual bool HasContentBackground() const override { return m_accent == ibStaticBoxAccent::Fill; }
 
     // wxStaticBoxBase's: the borders a sizer leaves inside the box - above its
-    // contents and on their other sides
+    // contents and on their other sides; SEAM vs univ: as its accent draws
     virtual void GetBordersForSizer(int *borderTop, int *borderOther) const;
+
+    // SEAM vs univ: how it stands out (ibStaticBoxAccent) - a frame until told
+    void SetAccent(ibStaticBoxAccent accent);
+    ibStaticBoxAccent GetAccent() const { return m_accent; }
 
     // wxStaticBoxBase's: destroy the box but not its children, which are
     // reparented to its parent - this is used by ibStaticBoxSizer, which owns
@@ -88,24 +115,58 @@ protected:
     void OnPaint(wxPaintEvent& event);
 
 private:
+    // SEAM vs univ: where a Weak box's line runs - under its label
+    int GetLineY() const;
+
+    ibStaticBoxAccent m_accent = ibStaticBoxAccent::Strong;
+
     wxDECLARE_DYNAMIC_CLASS(ibStaticBox);
     wxDECLARE_EVENT_TABLE();
 };
 
 // ----------------------------------------------------------------------------
 // ibStaticBoxSizer: wxStaticBoxSizer (wx/sizer.h, src/common/sizer.cpp) of the
-// library's static box
+// library's static box - SEAM vs wx: THE SIZER IT IS, ANY (S): wx's is a box
+// sizer alone; a row that wraps and a grid are set apart by a box as a row and a
+// column are (frmclient's ibValueLayout). S is wxBoxSizer (a dialog's),
+// ibBoxSizer (a form's row or column), wxWrapSizer or wxGridSizer
 // ----------------------------------------------------------------------------
 
-class DESKGUI_API ibStaticBoxSizer: public wxBoxSizer
+template <class S>
+class ibStaticBoxSizer : public S
 {
 public:
-    ibStaticBoxSizer(ibStaticBox *box, int orient);
-    ibStaticBoxSizer(int orient, wxWindow *win, const wxString& label = wxEmptyString);
+    // the box, and what S is made with: a box's orientation, a grid's rows and
+    // columns
+    template <class... Args>
+    ibStaticBoxSizer(ibStaticBox *box, Args&&... args)
+        : S(std::forward<Args>(args)...),
+          m_staticBox(box)
+    {
+        wxASSERT_MSG( box, wxT("ibStaticBoxSizer needs a static box") );
+
+        // do this so that our Detach() is called if the static box is destroyed
+        // before we are
+        m_staticBox->SetContainingSizer(this);
+    }
+
+    ibStaticBoxSizer(int orient, wxWindow *win, const wxString& label = wxEmptyString)
+        requires std::derived_from<S, wxBoxSizer>
+        : S(orient),
+          m_staticBox(new ibStaticBox(win, wxID_ANY, label))
+    {
+        // same as above
+        m_staticBox->SetContainingSizer(this);
+    }
+
     virtual ~ibStaticBoxSizer();
 
     virtual wxSize CalcMin() override;
     virtual void RepositionChildren(const wxSize& minSize) override;
+
+    // SEAM vs wx: what it holds is told the room inside its borders, as it is
+    // laid out in it - a row that wraps breaks its lines at that width
+    virtual bool InformFirstDirection(int direction, int size, int availableOtherDir) override;
 
     ibStaticBox *GetStaticBox() const
         { return m_staticBox; }
@@ -115,8 +176,8 @@ public:
     virtual bool AreAnyItemsShown() const override;
 
     virtual bool Detach( wxWindowBase *window ) override;
-    virtual bool Detach( wxSizer *sizer ) override { return wxBoxSizer::Detach(sizer); }
-    virtual bool Detach( int index ) override { return wxBoxSizer::Detach(index); }
+    virtual bool Detach( wxSizer *sizer ) override { return S::Detach(sizer); }
+    virtual bool Detach( int index ) override { return S::Detach(index); }
 
 protected:
     ibStaticBox   *m_staticBox;
@@ -137,5 +198,26 @@ private:
 
     wxDECLARE_NO_COPY_CLASS(ibStaticBoxSizer);
 };
+
+// MADE ONCE, IN DESKGUI (staticBox.cpp), for the sizers a box is made over, as the frame's and the dialog's are (topLevel.h
+// says why)
+#ifdef DESKGUI_EXPORTS
+#ifdef _MSC_VER
+    #pragma warning(push)
+    #pragma warning(disable: 4661)
+#endif // _MSC_VER
+extern template class ibStaticBoxSizer<wxBoxSizer>;
+extern template class ibStaticBoxSizer<ibBoxSizer>;
+extern template class ibStaticBoxSizer<wxWrapSizer>;
+extern template class ibStaticBoxSizer<wxGridSizer>;
+#ifdef _MSC_VER
+    #pragma warning(pop)
+#endif // _MSC_VER
+#else
+extern template class DESKGUI_API ibStaticBoxSizer<wxBoxSizer>;
+extern template class DESKGUI_API ibStaticBoxSizer<ibBoxSizer>;
+extern template class DESKGUI_API ibStaticBoxSizer<wxWrapSizer>;
+extern template class DESKGUI_API ibStaticBoxSizer<wxGridSizer>;
+#endif // DESKGUI_EXPORTS
 
 #endif // _DESKGUI_UNIV_STATICBOX_H_

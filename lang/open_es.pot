@@ -15577,6 +15577,10 @@ msgstr ""
 msgid "Look up in Syntax Helper"
 msgstr ""
 
+#: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1071
+msgid "Go to definition"
+msgstr ""
+
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1079
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1084
 msgid "Translation constructor"
@@ -16235,14 +16239,19 @@ msgstr ""
 msgid "After recording, there would not be a single role with admin rights. The action is impossible!"
 msgstr ""
 
-#: src/engine/frmserver/visualView/controlEnum.h:81
-msgctxt "sizer flag"
-msgid "Shrink"
+#: src/engine/frmserver/visualView/controlEnum.h:169
+msgctxt "spacing"
+msgid "Half"
 msgstr ""
 
-#: src/engine/frmserver/visualView/controlEnum.h:82
-msgctxt "sizer flag"
-msgid "Expand"
+#: src/engine/frmserver/visualView/controlEnum.h:170
+msgctxt "spacing"
+msgid "Single"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:171
+msgctxt "spacing"
+msgid "Double"
 msgstr ""
 
 #: src/engine/frmserver/visualView/controlEnum.h:142
@@ -16547,48 +16556,44 @@ msgstr ""
 msgid "The smallest size the sizer keeps for the area it lays out, in pixels; -1 on a side means no limit there. The form cannot shrink the area below it."
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:101
-msgid "Sizer item"
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:42
+msgid "Stretch horizontally"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:102
-msgid "Proportion"
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:43
+msgid "Whether the control takes the width there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid across does, a layout does in a column and in a row where something in it does; a field, a button and a static keep their own width. No: its own width. Yes: the width there is, shared evenly with the others beside it that stretch."
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:103
-msgid "How much of its sizer's spare room the control takes along the sizer's direction. 0 (the default): the control keeps its natural size. Otherwise the spare room is shared in these proportions - controls with 1 and 2 get one third and two thirds."
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:45
+msgid "Stretch vertically"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:106
-msgid "Size"
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:46
+msgid "Whether the control takes the height there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid down does, a layout does in a row and in a column where something in it does; a field, a button and a static keep their own height. No: its own height. Yes: the height there is, shared evenly with the others under it that stretch."
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:107
-msgid "The empty margin kept around the control, in pixels, on the sides switched on below. Default 5."
+#: src/engine/frmserver/visualView/ctrl/layout.h:103
+msgid "Horizontal spacing"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:109
-msgid "Whether the margin (Size) is kept on the control's left side."
+#: src/engine/frmserver/visualView/ctrl/layout.h:104
+msgid "The gap between the controls the layout puts side by side - in a row, between the columns of a grid - and half of it round each of them. Auto (the default): the form's ordinary gap, as Single. None: they touch. Half, Single, Double: the ordinary gap halved, as it is, doubled."
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:111
-msgid "Whether the margin (Size) is kept on the control's right side."
+#: src/engine/frmserver/visualView/ctrl/layout.h:106
+msgid "Vertical spacing"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:113
-msgid "Whether the margin (Size) is kept above the control."
+#: src/engine/frmserver/visualView/ctrl/layout.h:107
+msgid "The gap between the controls the layout puts one under another - in a column, between the rows of a grid - and half of it round each of them. Auto (the default): the form's ordinary gap, as Single. None: they touch. Half, Single, Double: the ordinary gap halved, as it is, doubled."
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:115
-msgid "Whether the margin (Size) is kept below the control."
+#: src/engine/frmserver/visualView/ctrl/layout.h:109
+msgid "Through align"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizer.h:116
-msgid "Stretch"
-msgstr ""
-
-#: src/engine/frmserver/visualView/ctrl/sizer.h:117
-msgid "The control's size across its sizer's direction. Shrink (the default): its natural size. Expand: the full width of a vertical sizer, or the full height of a horizontal one."
+#: src/engine/frmserver/visualView/ctrl/layout.h:110
+msgid "Whether the titles of the fields inside line up with the titles of the fields around the layout, one under another, so the fields start at one edge. Auto (the default): they do, unless the layout is a column standing in a row - then it lines up its own. Use: they do. Don't use: the layout lines up its own. In a row only the first control's title joins the titles around; the ones after it keep their own width."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/sizer.h:138
@@ -17215,8 +17220,8 @@ msgstr ""
 msgid "Static line"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/widgets.h:566
-msgid "The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. Set Stretch to Expand for the line to run the full width or height."
+#: src/engine/frmserver/visualView/ctrl/static.h:135
+msgid "The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. It runs the full width (or height) there is unless its stretch along it says No."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:584

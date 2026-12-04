@@ -272,6 +272,9 @@ public:
 	// whenever it was redrawn.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
+	// Auto: the room there is, both ways — the rows scroll in it.
+	virtual int GetAutoStretch(int along) const override { return ibOrientation_Horizontal | ibOrientation_Vertical; }
+
 	// The table's own: Row — the cursor moved (Row: a handle; Column — across to it); Open without a
 	// Column — a row activated; Sort, Move and Resize — a column's header (Column). A CELL'S are its
 	// column's, the field's events on a row (OnCellEvent). Everything else is the composite's (the

@@ -9,8 +9,6 @@ ibValueTextBox::ibValueTextBox() : ibValueWindow()
 {
 	//set default params
 	m_propertyMinSize->SetValue(ibSize(150, 50));
-	m_sizerItem->SetProportion(1);
-	m_sizerItem->SetFlagState(ibStretch_Expand);
 }
 
 //**********************************************************************************

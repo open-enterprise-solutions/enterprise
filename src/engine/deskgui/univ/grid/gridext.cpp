@@ -13650,7 +13650,7 @@ wxSize ibGrid::DoGetBestSize() const
 
 	if (m_colWidths.empty())
 	{
-		size.x += ibCalcGridScale(m_defaultColWidth, GetGridZoom()) * m_numRows * m_numCols;
+		size.x += ibCalcGridScale(m_defaultColWidth, GetGridZoom()) * m_numCols;
 	}
 	else
 	{

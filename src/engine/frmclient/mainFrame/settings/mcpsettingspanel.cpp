@@ -17,7 +17,7 @@ ibPanelMcpSettings::ibPanelMcpSettings(wxWindow* parent, int id, wxPoint pos, wx
 {
 	wxBoxSizer* page = new wxBoxSizer(wxVERTICAL);
 
-	ibStaticBoxSizer* box = new ibStaticBoxSizer(
+	ibStaticBoxSizer<wxBoxSizer>* box = new ibStaticBoxSizer<wxBoxSizer>(
 		new ibStaticBox(this, -1, _("Assistant access (MCP)")), wxVERTICAL);
 	// What a box holds is its frame's child, as wx has it — a sibling of the frame drawn over it is wx's assert, one line
 	// in the journal for each control every time the page opens. Their events still come up to the page.
@@ -66,7 +66,7 @@ ibPanelMcpSettings::ibPanelMcpSettings(wxWindow* parent, int id, wxPoint pos, wx
 
 	// WHAT TO HAND THE TOOL. Not a setting — an answer, which is why it is
 	// read-only and why it is empty until something is actually listening.
-	ibStaticBoxSizer* handout = new ibStaticBoxSizer(
+	ibStaticBoxSizer<wxBoxSizer>* handout = new ibStaticBoxSizer<wxBoxSizer>(
 		new ibStaticBox(this, -1, _("Give this to your assistant")), wxVERTICAL);
 	ibStaticBox* const handoutFrame = handout->GetStaticBox();
 

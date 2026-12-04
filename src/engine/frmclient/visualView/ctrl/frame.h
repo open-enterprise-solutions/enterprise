@@ -144,8 +144,9 @@ public:
 	wxSizerItem* GetSizerItem() const;
 	// The window what is in it is built in: its own, a framed group's box; none — the one it was built in.
 	virtual wxWindow* GetChildParent() const { return GetWindow(); }
-	// Its titles in the form's label grid, from the column it stands in; how many columns they take. None of its own.
-	virtual size_t CollectLabelGrid(class ibLabelGrid& /*grid*/, size_t /*column*/) const { return 0; }
+	// Its titles in the form's label grid, in the column it stands in — in a holder laid out along `orient`. None of
+	// its own.
+	virtual void CollectLabelGrid(class ibLabelGrid& /*grid*/, size_t /*column*/, int /*orient*/) const {}
 	// A placeholder in the place of a control of a type this client does not draw yet (Make): what is in it is not built.
 	virtual bool IsPlaceholder() const { return false; }
 	// The group a table's column built in it hangs on: a table's root group, a column group; none — no table.

@@ -33,6 +33,20 @@ void ibValueButton::OnCreated(ibVisualHost* host, bool firstCreated)
 	SetCommandDesc(ibCommandDescription(command->GetId()), command->GetFullName());   // as a dropped form command binds
 }
 
+bool ibValueButton::IsVisible() const
+{
+	// A button carries ONLY a command — with none bound, OR the bound command DELETED (its path no longer resolves
+	// through the door), it has nothing to do, so it is NOT shown. The orphaned control still lives in the object
+	// tree (select it there to rebind or remove); mirrors an unbound command bar item. The button ASKS the door and
+	// hides itself on a dead path — same rule whether the binding is empty or points at a gone command.
+	if (!ibValueWindow::IsVisible())
+		return false;
+	const ibCommandDescription& cmdDesc = GetCommandDesc();
+	ibString caption;
+	ibPictureDescription picture;
+	return cmdDesc.IsOk() && GetOwnerForm() != nullptr && ResolveCommand(cmdDesc, caption, picture);
+}
+
 void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
 	ibValueWindow::OnUpdate(state, host);
@@ -79,16 +93,10 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	if (!cmdShortcut.IsEmpty())
 		state.SetValue(ibProtocol::ibForm::ibButton::Shortcut, cmdShortcut);
 
-	// A button carries ONLY a command — with none bound, OR the bound command DELETED (its path no longer resolves
-	// through the door), it has nothing to do, so it is NOT shown. The orphaned control still lives in the object
-	// tree (select it there to rebind or remove); mirrors an unbound command bar item. The button ASKS the door and
-	// hides itself on a dead path — same rule whether the binding is empty or points at a gone command.
-	// Both answers below overwrite the window's own (SetField replaces; SetValue would write the key twice).
-	if (!cmdResolved)
-		state.SetField(ibProtocol::ibForm::ibState::Visible, ibDataValue::Bool(false));
 	// A command button OBEYS the command's "modifies data" flag: a view-only form greys a data-changing command
 	// (controls aren't disabled in view-only, but command projections are — the same rule as the command bar).
-	else if (cmdModifies && ownerForm != nullptr && ownerForm->IsViewOnly())
+	// It overwrites the window's own (SetField replaces; SetValue would write the key twice).
+	if (cmdResolved && cmdModifies && ownerForm != nullptr && ownerForm->IsViewOnly())
 		state.SetField(ibProtocol::ibForm::ibState::Enabled, ibDataValue::Bool(false));
 
 	// A GROUP command opens its sub-commands (groups nest) — the client draws the submenu from these, entries as a command

@@ -30,7 +30,7 @@ ibDialogSelectKind::ibDialogSelectKind(const ibProtocolNode& request)
 			static_cast<int>(choice.GetInt(ibProtocol::ibRequest::ibObjectKind::Id)));
 
 	wxBoxSizer* bSizerMain = new wxBoxSizer(wxVERTICAL);
-	ibStaticBoxSizer* sbSizerMain = new ibStaticBoxSizer(new ibStaticBox(this, wxID_ANY, _("Select kind")), wxVERTICAL);
+	ibStaticBoxSizer<wxBoxSizer>* sbSizerMain = new ibStaticBoxSizer<wxBoxSizer>(new ibStaticBox(this, wxID_ANY, _("Select kind")), wxVERTICAL);
 
 	// A button's id is its place: a generic form's kind (wxNOT_FOUND) is wxID_ANY to a window.
 	for (std::size_t idx = 0; idx < m_listChoice.size(); ++idx) {

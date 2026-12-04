@@ -10,7 +10,7 @@
 // from what took the focus, told to the server once, as it changes (Focus) — what Save as, Print and the Edit menu act
 // on there. A focus outside every control (the command bar) leaves it where it was.
 
-import { Control, EventKind, defineControl, reconcileChildren } from './control.js';
+import { Control, EventKind, defineControl, placeChildren, reconcileChildren } from './control.js';
 import { CommandBar } from './commandBar.js';
 import { alignLabels } from './labels.js';
 
@@ -82,12 +82,14 @@ class ClientForm extends Control {
 	}
 
 	/**
-	 * Its controls, and the label columns over them once they are all drawn — the thin client lines them up after
-	 * every update of the form too (ibVisualHostClient::AlignLabels).
+	 * Its controls in its content, each placed there as every holder places what it holds (placeChildren), and the label
+	 * columns over them once they are all drawn — the thin client lines them up after every update of the form too
+	 * (ibVisualHostClient::AlignLabels).
 	 * @param {ProtocolNode} node
 	 */
 	drawChildren(node) {
 		reconcileChildren(this.content, node.NodeChildren ?? [], this.context);
+		placeChildren(this.content, node);
 		alignLabels(this);
 	}
 }

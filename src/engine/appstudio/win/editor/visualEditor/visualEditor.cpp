@@ -9,6 +9,7 @@
 #include "frmclient/mainFrame/mainFrame.h"
 #include "frmclient/visualView/commandBar.h"   // ibViewCommandBar — a drop on a command bar joins it, a tool pressed selects its command
 #include <wx/sizer.h>   // wxSizerItem — the highlight is drawn out to the border of a control's place (GetSizerItem)
+#include <functional>   // std::function — the windows a layout's box runs over, bound in turn (SetSelection)
 
 #include <wx/dataobj.h>   // wxDataObjectComposite — accept every registered drag kind on one target
 #include <wx/utils.h>     // wxFindWindowAtPoint (point -> widget hit-test)
@@ -243,8 +244,9 @@ void ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorHost::ClearObjectSele
 }
 
 // THE DESKTOP'S SetObjectSelect over the client's controls: what a control is drawn as is asked of it (GetWindow,
-// GetSizer) instead of the desktop's host (GetWxObject), and the panel the box is drawn on is the window it sits in —
-// a page's or a column's box is its notebook's or its table's, the first of its parents that is drawn as a window.
+// GetSizer, a layout's box GetChildParent) instead of the desktop's host (GetWxObject), and the panel the box is drawn on
+// is the window it sits in — a page's or a column's box is its notebook's or its table's, the first of its parents that
+// is drawn as a window.
 void ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorHost::SetObjectSelect(ibValueFrame* obj)
 {
 	if (obj == nullptr || obj == m_formHandler->GetValueForm()) {
@@ -279,7 +281,17 @@ void ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorHost::SetObjectSelect
 	}
 	else {
 		sizer = drawn->GetSizer();
-		selPanel = sizer->GetContainingWindow();
+		// A layout's sizer holds the box what is in it is built in (GetChildParent), standing where the sizer stands: it is
+		// boxed inside that box, at its edge — drawn on the panel, the box covered the frame; outside it, the layout it
+		// stands in may end where it does (a layout drawing nothing round it lays its own out to its edge); and a sizer
+		// laid out in another layout's box stands in that box's coordinates, not its containing window's.
+		if (wxWindow* const own = drawn->GetChildParent()) {
+			item = own;
+			selPanel = own;
+		}
+		else {
+			selPanel = sizer->GetContainingWindow();
+		}
 	}
 
 	m_back->SetSelection(drawn, item, sizer, selPanel);
@@ -364,29 +376,57 @@ void ibDesignerWindow::SetSelection(ibValueFrame* object, wxWindow* window, wxSi
 		panel->Unbind(wxEVT_PAINT, &ibDesignerWindow::OnPanelPaint, this);
 		panel->Bind(wxEVT_PAINT, &ibDesignerWindow::OnPanelPaint, this);
 	}
+
+	// …and, a box drawn inside the window boxed (a layout's), every window in it the box's line runs over: it stands over
+	// the panel there, and paints its part of the line (OnPanelPaint) — a layout drawing nothing round what it holds lays
+	// a layout in it out to its own edge, whose box covered the line there. A window the line misses, and all in it, is
+	// passed by.
+	wxRect rect;
+	if (panel == nullptr || panel != window || !GetSelectionRect(rect))
+		return;
+	const wxRect outer = wxRect(rect).Inflate(2);
+	const wxRect inner = wxRect(rect).Deflate(2);
+	const std::function<void(wxWindow*)> bindCrossed = [&](wxWindow* holder) {
+		for (wxWindow* const child : holder->GetChildren()) {
+			const wxRect at(panel->ScreenToClient(child->GetScreenPosition()), child->GetSize());
+			if (!child->IsShown() || !at.Intersects(outer) || inner.Contains(at))
+				continue;
+			child->Unbind(wxEVT_PAINT, &ibDesignerWindow::OnPanelPaint, this);
+			child->Bind(wxEVT_PAINT, &ibDesignerWindow::OnPanelPaint, this);
+			bindCrossed(child);
+		}
+	};
+	bindCrossed(panel);
 }
 
 bool ibDesignerWindow::GetSelectionRect(wxRect& rect) const
 {
-	if (m_selectedSizer != nullptr) {
+	if (m_selectedWindow != nullptr) {
+		if (m_selectedPanel == nullptr || !m_selectedWindow->IsShown())
+			return false;
+		// Through the screen: a window in a static box stands in the box, not in the panel.
+		rect = wxRect(m_selectedPanel->ScreenToClient(m_selectedWindow->GetScreenPosition()), m_selectedWindow->GetSize());
+		// A layout's box is boxed inside it, the line's two pixels at its edge (SetObjectSelect).
+		if (m_selectedPanel == m_selectedWindow) {
+			rect.Deflate(1);
+			return true;
+		}
+	}
+	else if (m_selectedSizer != nullptr) {
 		// Where the scrolling of its window puts it.
 		wxPoint position = m_selectedSizer->GetPosition();
 		if (const ibScrollHelper* scrolled = dynamic_cast<const ibScrollHelper*>(m_selectedSizer->GetContainingWindow()))
 			position = scrolled->CalcScrolledPosition(position);
 		rect = wxRect(position, m_selectedSizer->GetSize());
 	}
-	else if (m_selectedWindow != nullptr && m_selectedPanel != nullptr && m_selectedWindow->IsShown()) {
-		// Through the screen: a window in a static box stands in the box, not in the panel.
-		rect = wxRect(m_selectedPanel->ScreenToClient(m_selectedWindow->GetScreenPosition()), m_selectedWindow->GetSize());
-	}
 	else {
 		return false;
 	}
 
-	// Out to the border its place in the sizer gives it (ibViewUpdateSizer) on the sides it borders; elsewhere a pixel
-	// round a window and nothing round a sizer.
+	// Out to the border its place in the sizer gives it (ibVisualHostClient::PlaceChildren) on the sides it borders;
+	// elsewhere a pixel round a window and nothing round a sizer.
 	const wxSizerItem* const item = m_selectedObject != nullptr ? m_selectedObject->GetSizerItem() : nullptr;
-	const int least = m_selectedObject != nullptr && m_selectedObject->GetComponentType() == COMPONENT_TYPE_SIZER ? 0 : 1;
+	const int least = m_selectedWindow != nullptr ? 1 : 0;
 	const int border = item != nullptr && item->GetBorder() != 0 ? item->GetBorder() : least;
 	const auto side = [item, border, least](int direction) {
 		return item != nullptr && (item->GetFlag() & direction) != 0 ? border : least;
@@ -396,6 +436,17 @@ bool ibDesignerWindow::GetSelectionRect(wxRect& rect) const
 	rect.y -= side(wxTOP);
 	rect.width += side(wxLEFT) + side(wxRIGHT);
 	rect.height += side(wxTOP) + side(wxBOTTOM);
+
+	// …and inside the window it is drawn on, the line's two pixels in it, as a layout's box is above: a layout drawing
+	// nothing round what it holds lays it out to its own edge, and the line's outer pixel there fell on the window round it,
+	// which draws none — a field first in a row had the top of its box half as thick (2026-12-04). The window's room is its
+	// sizer's where it lays out by one of its own: a scrolled one's, all it scrolls over.
+	if (m_selectedPanel != nullptr) {
+		const wxSizer* const own = m_selectedPanel->GetSizer();
+		const wxRect room = own != nullptr ? wxRect(own->GetPosition(), own->GetSize())
+			: wxRect(m_selectedPanel->GetClientSize());
+		rect.Intersect(wxRect(room).Deflate(1));
+	}
 	return true;
 }
 
@@ -428,8 +479,10 @@ void ibDesignerWindow::OnPaint(wxPaintEvent& event)
 
 void ibDesignerWindow::OnPanelPaint(wxPaintEvent& event)
 {
+	// The panel the box is drawn on, or a window in it the box's line runs over (SetSelection).
 	wxWindow* const panel = wxDynamicCast(event.GetEventObject(), wxWindow);
-	if (m_panelPainting || panel == nullptr || panel != m_selectedPanel) {
+	if (m_panelPainting || panel == nullptr || m_selectedPanel == nullptr ||
+		(panel != m_selectedPanel && !m_selectedPanel->IsDescendant(panel))) {
 		event.Skip();
 		return;
 	}
@@ -442,6 +495,11 @@ void ibDesignerWindow::OnPanelPaint(wxPaintEvent& event)
 	panel->GetEventHandler()->ProcessEvent(own);
 	m_panelPainting = false;
 
+	// …a window in it at the panel's coordinates, through the screen, as the box itself.
 	wxPaintDC dc(panel);
+	if (panel != m_selectedPanel) {
+		const wxPoint origin = panel->ScreenToClient(m_selectedPanel->ClientToScreen(wxPoint(0, 0)));
+		dc.SetDeviceOrigin(origin.x, origin.y);
+	}
 	DrawSelection(dc);
 }

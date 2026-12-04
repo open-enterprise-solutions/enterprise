@@ -32,12 +32,14 @@ export const EventKind = Object.freeze({
 export const FieldView = Object.freeze({ Input: 0, Flag: 1, Label: 2, Switch: 3, Gauge: 4, Slider: 5 });
 // What a table column's cells are for (ibProtocol::ibForm::ibProperty::ibColumnView) — a field's first three, by its numbers.
 export const ColumnView = Object.freeze({ Input: 0, Flag: 1, Label: 2 });
+// How a layout lays out (ibProtocol::ibForm::ibProperty::ibLayoutGrouping) and stands out (ibLayoutAccent), what a static
+// shows (ibStaticView) — meanings; the drawing is this page's.
+export const LayoutGrouping = Object.freeze({ Vertical: 0, Horizontal: 1, HorizontalWrap: 2, Grid: 3 });
+export const LayoutAccent = Object.freeze({ None: 0, Weak: 1, Strong: 2, Fill: 3 });
+export const StaticView = Object.freeze({ Text: 0, Line: 1 });
 
 /** @type {Map<string, string>} a node type → its element's tag */
 const tags = new Map();
-
-// A control's Stretch in the sizer it stands in (wxStretch): Expand fills it across, Shrink keeps the control's own size.
-const expand = 0x2000;
 
 /**
  * @param {string} type the node's NodeType, as the server names its control (ibForm::ibType)
@@ -95,12 +97,14 @@ export class Control extends HTMLElement {
 	}
 
 	/**
-	 * Its children folded in: an ordinary container's are controls inside it. One that draws them its own way says so
-	 * here — a table's columns are a header, not boxes stacked under it; a notebook's pages stand behind tabs.
+	 * Its children folded in: an ordinary container's are controls inside it, each placed in it (placeChildren). One that
+	 * draws them its own way says so here — a table's columns are a header, not boxes stacked under it; a notebook's pages
+	 * stand behind tabs.
 	 * @param {ProtocolNode} node
 	 */
 	drawChildren(node) {
 		reconcileChildren(this, node.NodeChildren ?? [], this.context);
+		placeChildren(this, node);
 	}
 
 	/** Lets go of what it holds outside the page — a grid's instance. */
@@ -148,8 +152,18 @@ export class Control extends HTMLElement {
 	}
 
 	/**
-	 * Applied to every control on every pass: shown and enabled, the tooltip, the colours, the font, the sizes, its place
-	 * in the sizer it stands in. Everything it sets it also clears, so what went away from the node goes away here too.
+	 * The background this control is given when its author picks none — its kind's (platformBackground); one whose ground
+	 * is what it is says its own (a layout's Fill), as the thin client's (ibValueFrame::GetPlatformBackground).
+	 * @returns {[string, string]}
+	 */
+	get platformBackground() {
+		return /** @type {typeof Control} */ (this.constructor).platformBackground;
+	}
+
+	/**
+	 * Applied to every control on every pass: shown and enabled, the tooltip, the colours, the font, the sizes — its place
+	 * in the layout it stands in is its holder's (placeChildren). Everything it sets it also clears, so what went away from
+	 * the node goes away here too.
 	 * @param {ProtocolNode} node
 	 */
 	applyCommon(node) {
@@ -166,8 +180,7 @@ export class Control extends HTMLElement {
 		else
 			this.removeAttribute('title');
 
-		const [text, background] = themedPair(node.ForegroundColour, node.BackgroundColour,
-			/** @type {typeof Control} */ (this.constructor).platformBackground);
+		const [text, background] = themedPair(node.ForegroundColour, node.BackgroundColour, this.platformBackground);
 		this.lookTarget.style.color = text;
 		this.lookTarget.style.backgroundColor = background;
 		applyFont(this, node.Font);
@@ -181,28 +194,6 @@ export class Control extends HTMLElement {
 		this.style.minHeight = minimum.height > 0 ? `max(${minimum.height}px, var(--oes-min-height, 0px))` : '';
 		this.lookTarget.style.maxWidth = maximum.width > 0 ? `${maximum.width}px` : '';
 		this.style.maxHeight = maximum.height > 0 ? `${maximum.height}px` : '';
-
-		// ITS PLACE IN THE SIZER IT STANDS IN, as its own node says (the server's ibSizerItem): its share of the free space,
-		// whether it stretches across — in a grid's cell the other axis too, Shrink keeping its own width at the cell's
-		// start, as the desktop's grid places it — the border round it. Said, not set: what lays it out reads it
-		// (styles/form.css), and a control standing alone, a document in a tab of its own, does not. A node with none (a
-		// page, a column) says none.
-		const placed = node.Proportion !== undefined;
-		const expanded = ((node.Stretch ?? 0) & expand) !== 0;
-		const border = node.BorderSize ?? 0;
-		const side = (/** @type {boolean | undefined} */ kept) => (kept && border > 0 ? `${border}px` : '0');
-		const place = {
-			'--oes-place-grow': String(node.Proportion ?? 0),
-			'--oes-place-align': expanded ? 'stretch' : 'flex-start',
-			'--oes-place-justify': expanded ? 'stretch' : 'start',
-			'--oes-place-margin': `${side(node.BorderTop)} ${side(node.BorderRight)} ${side(node.BorderBottom)} ${side(node.BorderLeft)}`,
-		};
-		for (const [name, value] of Object.entries(place)) {
-			if (placed)
-				this.style.setProperty(name, value);
-			else
-				this.style.removeProperty(name);
-		}
 	}
 }
 
@@ -287,6 +278,117 @@ export function reconcileChildren(parent, children, context) {
 		if (at !== element)
 			parent.insertBefore(element, at);
 	});
+}
+
+// wxHORIZONTAL, wxVERTICAL — the way a holder lays out, and an axis a control stretches along.
+const horizontal = 4;
+const vertical = 8;
+const both = horizontal | vertical;
+
+// The form's ordinary gap — Single: half of it a side, in pixels, as the thin client's (kGapSingle).
+const single = 5;
+
+// A gap a layout says (ibProtocol::ibForm::ibProperty::ibSpacing).
+const Spacing = Object.freeze({ Auto: 0, None: 1, Half: 2, Single: 3, Double: 4 });
+
+/**
+ * ⭐ THE PLACES OF WHAT A HOLDER HOLDS, BY THE FORM'S AXES — once they are drawn, as the thin client's (ibVisualHostClient::
+ * PlaceChildren): whether each takes the width and the height there is, and the gap round it, half of the holder's along
+ * it — a grid's, the least of its two, the rest its cells' gaps (layout.js). Said, not set: what lays it out reads it
+ * (styles/form.css) — a share of the room along a row or a column, the whole of it across, a grid's whole cell. A holder
+ * that lays out nothing (a notebook, a table) places none.
+ * @param {HTMLElement} parent where its controls stand, in the order reconcileChildren laid them in
+ * @param {ProtocolNode} holder
+ */
+export function placeChildren(parent, holder) {
+	const along = orientOf(holder);
+	if (along === null)
+		return;
+	const x = layoutGap(holder, 'HorizontalSpacing');
+	const y = layoutGap(holder, 'VerticalSpacing');
+	const gap = along === horizontal ? x : along === vertical ? y : Math.min(x, y);
+
+	const children = holder.NodeChildren ?? [];
+	controlsIn(parent).forEach((control, index) => {
+		// A row or a column gives a share of its room along it and the whole of it across, a grid the whole cell. A layout
+		// drawing nothing round what it holds keeps no gap — what is in it keeps its own; one with an accent or a title
+		// stands as a control does.
+		const node = children[index];
+		// the axes it takes, as the server decided them (ibValueFrame::GetStretch) — not worked out here
+		const stretch = control.state(node).Stretch ?? 0;
+		const expand = along !== 0 ? (stretch & ~along & both) !== 0 : stretch !== 0;
+		const layout = node.NodeType === 'Layout';
+		const framed = layout &&
+			((node.Accent ?? LayoutAccent.None) !== LayoutAccent.None || (control.state(node).Title ?? '') !== '');
+		const border = layout && !framed ? 0 : gap;
+		control.style.setProperty('--oes-place-grow', along !== 0 && (stretch & along) !== 0 ? '1' : '0');
+		control.style.setProperty('--oes-place-align', expand ? 'stretch' : 'flex-start');
+		control.style.setProperty('--oes-place-justify', expand ? 'stretch' : 'start');
+		control.style.setProperty('--oes-place-margin', `${border}px`);
+	});
+}
+
+/**
+ * Half of the gap a holder keeps between what it holds along one axis, in pixels — kept by each control on each side, as
+ * the thin client's (ibLayoutGap): a layout's as it says; Auto, and a holder that says none (a page, the form), the
+ * form's ordinary gap (Single).
+ * @param {ProtocolNode} node
+ * @param {'HorizontalSpacing' | 'VerticalSpacing'} spacing
+ */
+export function layoutGap(node, spacing) {
+	switch (node[spacing]) {
+	case Spacing.None:
+		return 0;
+	case Spacing.Half:
+		return Math.floor(single / 2);
+	case Spacing.Double:
+		return single * 2;
+	default:
+		return single;
+	}
+}
+
+/**
+ * How a holder lays out what it holds, by its node: a layout by its Grouping — a column, a row, a row that wraps, a grid's
+ * cells (0: no direction), one this page does not know a column; a page and the form by their Orient; anything else lays
+ * out nothing (null).
+ * @param {ProtocolNode} holder
+ * @returns {number | null}
+ */
+function orientOf(holder) {
+	switch (holder.NodeType) {
+	case 'Layout':
+		switch (holder.Grouping) {
+		case LayoutGrouping.Horizontal:
+		case LayoutGrouping.HorizontalWrap:
+			return horizontal;
+		case LayoutGrouping.Grid:
+			return 0;
+		default:
+			return vertical;
+		}
+	case 'Page':
+	case 'ClientForm':
+		return holder.Orient === horizontal ? horizontal : vertical;
+	default:
+		return null;
+	}
+}
+
+/**
+ * The controls directly under it — the nearest ones down its tree, whatever holds them (a notebook's tab panel).
+ * @param {Element} element
+ * @returns {Control[]}
+ */
+export function controlsIn(element) {
+	const found = [];
+	for (const child of element.children) {
+		if (child instanceof Control)
+			found.push(child);
+		else
+			found.push(...controlsIn(child));
+	}
+	return found;
 }
 
 /**

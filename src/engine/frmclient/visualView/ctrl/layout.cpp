@@ -5,108 +5,176 @@
 
 #include "layout.h"
 
+#include <algorithm>   // std::max — at least one column; std::min — what a grid's cells keep round them
+#include <vector>      // the label columns of a grid's columns
+
+#include <wx/wrapsizer.h>
+
 #include "deskgui/typeconv.h"
+#include "deskgui/univ/ctrl/staticBox.h"
+#include "core/style/style.h"   // ibStyle::Platform — a Fill accent's ground in the light look
 #include "frmclient/visualView/labelGrid.h"   // ibLabelGrid — what a layout holds, in the form's label columns
 
-void ibViewUpdateSizer(wxSizer* sizer, const ibProtocolNode& node)
+namespace {
+
+// The form's ordinary gap — Single: half of it a side, in pixels, what a sizer item's border was by default before the
+// gaps were the layout's.
+constexpr int kGapSingle = 5;
+
+// The box's accent for the layout's (ibProtocol::ibForm::ibProperty::ibLayoutAccent); one of a newer server this client
+// does not know, a frame.
+ibStaticBoxAccent AccentOf(const ibProtocolNode& node)
 {
-	if (sizer == nullptr)
-		return;
-
-	const wxSize minSize = typeConv::StringToSize(node.GetString(ibProtocol::ibForm::ibProperty::MinimumSize));
-	if (minSize != wxDefaultSize) {
-		sizer->SetMinSize(minSize);
-		sizer->Layout();
-	}
-}
-
-//*******************************************************************
-//*                          The view's child                       *
-//*******************************************************************
-
-std::unique_ptr<ibLayoutViewProvider> ibLayoutViewProvider::Make(long long view)
-{
-	switch (static_cast<ibProtocol::ibForm::ibProperty::ibLayoutView>(view)) {
-	case ibProtocol::ibForm::ibProperty::ibLayoutView::Wrap:
-		return std::make_unique<ibLayoutViewWrap>();
-	case ibProtocol::ibForm::ibProperty::ibLayoutView::Grid:
-		return std::make_unique<ibLayoutViewGrid>();
-	case ibProtocol::ibForm::ibProperty::ibLayoutView::Group:
-		return std::make_unique<ibLayoutViewGroup>();
+	switch (static_cast<ibProtocol::ibForm::ibProperty::ibLayoutAccent>(node.GetInt(ibProtocol::ibForm::ibProperty::Accent))) {
+	case ibProtocol::ibForm::ibProperty::ibLayoutAccent::None:
+		return ibStaticBoxAccent::None;
+	case ibProtocol::ibForm::ibProperty::ibLayoutAccent::Weak:
+		return ibStaticBoxAccent::Weak;
+	case ibProtocol::ibForm::ibProperty::ibLayoutAccent::Fill:
+		return ibStaticBoxAccent::Fill;
 	default:
-		// Box — and a view of a newer server this client does not know: a row or a column.
-		return std::make_unique<ibLayoutViewBox>();
+		return ibStaticBoxAccent::Strong;
 	}
 }
 
-void ibLayoutViewProvider::ApplyLook(wxWindow* window, const ibProtocolNode& node)
+} // namespace
+
+int ibLayoutGap(const ibProtocolNode& node, const char* spacing)
 {
-	ibValueLayout::ApplyLook(window, node);
+	switch (static_cast<ibProtocol::ibForm::ibProperty::ibSpacing>(node.GetInt(spacing))) {
+	case ibProtocol::ibForm::ibProperty::ibSpacing::None:
+		return 0;
+	case ibProtocol::ibForm::ibProperty::ibSpacing::Half:
+		return kGapSingle / 2;
+	case ibProtocol::ibForm::ibProperty::ibSpacing::Double:
+		return kGapSingle * 2;
+	default:
+		return kGapSingle;
+	}
 }
 
-size_t ibLayoutViewProvider::CollectLabelGrid(const ibValueFrame& layout, ibLabelGrid& grid, size_t column) const
+int ibOrientOf(const ibProtocolNode& holder)
 {
-	return grid.Add(layout, wxVERTICAL, column);
+	const wxString type = holder.GetType();
+	if (type == ibProtocol::ibForm::ibType::Layout) {
+		switch (static_cast<ibProtocol::ibForm::ibProperty::ibLayoutGrouping>(holder.GetInt(ibProtocol::ibForm::ibProperty::Grouping))) {
+		case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::Horizontal:
+		case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::HorizontalWrap:
+			return wxHORIZONTAL;
+		case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::Grid:
+			return 0;
+		default:
+			return wxVERTICAL;
+		}
+	}
+	if (type == ibProtocol::ibForm::ibType::Page || type == ibProtocol::ibForm::ibType::ClientForm)
+		return static_cast<int>(holder.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxVERTICAL));
+	return 0;
 }
-
-//*******************************************************************
-//*                              Layout                             *
-//*******************************************************************
 
 void ibValueLayout::Create(wxWindow* parent, const ibProtocolNode& node)
 {
-	// The view is what it is built with: a new one builds the layout anew (the host's shape), never turns this one.
-	m_provider = ibLayoutViewProvider::Make(node.GetInt(ibProtocol::ibForm::ibProperty::View));
-	m_provider->Create(parent, node);
+	// The grouping and the accent are what it is built with: a new one builds the layout anew (the host's shape), never
+	// turns this one.
+	const ibProtocolNode state = node.FindChild(ibProtocol::ibForm::ibState::State);
+	m_box = new ibStaticBox(parent, wxID_ANY, state.GetString(ibProtocol::ibForm::ibState::Title));
+	m_box->SetAccent(AccentOf(node));
+
+	// The sizer of its grouping, the box in it — a grouping of a newer server this client does not know, a column.
+	switch (static_cast<ibProtocol::ibForm::ibProperty::ibLayoutGrouping>(node.GetInt(ibProtocol::ibForm::ibProperty::Grouping))) {
+	case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::Horizontal:
+		m_sizer = new ibStaticBoxSizer<ibBoxSizer>(m_box, wxHORIZONTAL);
+		break;
+	case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::HorizontalWrap:
+		// Not wxWRAPSIZER_DEFAULT_FLAGS, as on the desktop: its wxEXTEND_LAST_ON_EACH_LINE stretches the last control of
+		// every line to the line's end, whatever its own sizer item and MaximumSize say. Leading spaces are still dropped.
+		m_sizer = new ibStaticBoxSizer<wxWrapSizer>(m_box, wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+		break;
+	case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::Grid:
+		m_cells = new ibStaticBoxSizer<wxGridSizer>(m_box, static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Rows)),
+			static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Cols)), 0, 0);
+		break;
+	default:
+		m_sizer = new ibStaticBoxSizer<ibBoxSizer>(m_box, wxVERTICAL);
+		break;
+	}
 }
 
 void ibValueLayout::Update(const ibProtocolNode& node)
 {
-	wxSizer* const sizer = m_provider->GetSizer();
-	sizer->SetMinSize(typeConv::StringToSize(node.GetString(ibProtocol::ibForm::ibProperty::MinimumSize)));
-	m_provider->Update(node);
+	// A grid's rows and columns, and the gaps between its cells — the rest of each of its two over the least of them,
+	// which each cell keeps round it (the host's PlaceChildren).
+	if (m_cells != nullptr) {
+		m_cells->SetRows(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Rows)));
+		m_cells->SetCols(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Cols)));
+		const int x = ibLayoutGap(node, ibProtocol::ibForm::ibProperty::HorizontalSpacing);
+		const int y = ibLayoutGap(node, ibProtocol::ibForm::ibProperty::VerticalSpacing);
+		const int border = std::min(x, y);
+		m_cells->SetHGap(2 * (x - border));
+		m_cells->SetVGap(2 * (y - border));
+	}
+	m_throughAlign = static_cast<ibProtocol::ibForm::ibProperty::ibThroughAlign>(
+		node.GetInt(ibProtocol::ibForm::ibProperty::ThroughAlign));
 
-	ibViewUpdateSizer(sizer, node);
+	// Its least size is the sizer's — the box's own is not what the sizer asks (ibStaticBoxSizer::CalcMin); the box is its
+	// window: its title, its look, whether it is enabled and shown — what is in it with it — and its tooltip: the State's,
+	// which the server reads with the title in the person's language.
+	GetSizer()->SetMinSize(typeConv::StringToSize(node.GetString(ibProtocol::ibForm::ibProperty::MinimumSize)));
+	const wxString title = node.FindChild(ibProtocol::ibForm::ibState::State).GetString(ibProtocol::ibForm::ibState::Title);
+	if (m_box->GetLabel() != title) {
+		m_box->SetLabel(title);
+		m_box->InvalidateBestSize();
+	}
+	UpdateWindow(m_box, node, GetPlatformBackground());
 }
 
 wxSizer* ibValueLayout::GetSizer() const
 {
-	return m_provider != nullptr ? m_provider->GetSizer() : nullptr;
+	if (m_cells != nullptr)
+		return m_cells;
+	return m_sizer;
 }
 
 wxWindow* ibValueLayout::GetChildParent() const
 {
-	return m_provider != nullptr ? m_provider->GetChildParent() : nullptr;
+	return m_box;
 }
 
-size_t ibValueLayout::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+void ibValueLayout::CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const
 {
-	return m_provider != nullptr ? m_provider->CollectLabelGrid(*this, grid, column) : 0;
-}
-
-//*******************************************************************
-//*                     the place in the sizer                      *
-//*******************************************************************
-
-void ibViewUpdateSizer(wxSizerItem* item, const ibProtocolNode& node)
-{
-	if (item == nullptr)
+	if (GetSizer() == nullptr)
 		return;
 
-	// The flag — the borders it has, and how it stretches (wxSizerItem::GetFlag).
-	int flag = static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Stretch));
-	if (node.GetBool(ibProtocol::ibForm::ibProperty::BorderLeft))
-		flag |= wxLEFT;
-	if (node.GetBool(ibProtocol::ibForm::ibProperty::BorderRight))
-		flag |= wxRIGHT;
-	if (node.GetBool(ibProtocol::ibForm::ibProperty::BorderTop))
-		flag |= wxUP;
-	if (node.GetBool(ibProtocol::ibForm::ibProperty::BorderBottom))
-		flag |= wxDOWN;
+	// Its ThroughAlign: Use — in the column it stands in; DontUse — in one of its own; Auto — in its own when it is a
+	// column standing in a row, as columns side by side line up each their own.
+	const bool apart = m_throughAlign == ibProtocol::ibForm::ibProperty::ibThroughAlign::DontUse ||
+		(m_throughAlign == ibProtocol::ibForm::ibProperty::ibThroughAlign::Auto && orient == wxHORIZONTAL &&
+			m_sizer != nullptr && m_sizer->GetOrientation() == wxVERTICAL);
+	const size_t own = apart ? grid.AddColumn() : column;
 
-	item->SetProportion(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Proportion)));
-	item->SetFlag(flag);
-	item->SetBorder(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::BorderSize)));
+	if (m_sizer != nullptr) {
+		// …along its direction
+		grid.Add(*this, m_sizer->GetOrientation(), own);
+		return;
+	}
+
+	// …a grid's in the order the sizer lays them out, row by row: the cells of its first column in the column it stands
+	// in, those of each other column one under another in a column of that one's own — side by side in their row
+	const size_t cols = static_cast<size_t>(std::max(m_cells->GetEffectiveColsCount(), 1));
+	std::vector<size_t> columns{ own };
+	for (unsigned int idx = 0; idx < GetChildCount(); idx++) {
+		const size_t cell = idx % cols;
+		while (columns.size() <= cell)
+			columns.push_back(grid.AddColumn());
+		GetChild(idx)->CollectLabelGrid(grid, columns[cell], wxHORIZONTAL);
+	}
+}
+
+wxColour ibValueLayout::GetPlatformBackground() const
+{
+	if (m_box == nullptr || m_box->GetAccent() != ibStaticBoxAccent::Fill)
+		return wxNullColour;
+	return typeConv::ColourToWxColour(std::get<ibColour>(ibStyle::Platform().Get(ibStyleItem::FieldBackground, ibStyleLook::Light)));
 }
 
 CONTROL_REGISTER(ibValueLayout, ibProtocol::ibForm::ibType::Layout)

@@ -7,8 +7,9 @@ from harness import PageTest, table
 # The events (ibProtocol::ibEvent::ibKind): a bar's command by its Id, a button pressed, a field's text, a table's
 # context-menu command.
 COMMAND, PRESS, INPUT, CHANGE, ACTION = 2, 3, 4, 5, 16
-# A control's Stretch (wxStretch): it fills its box across.
-EXPAND = 0x2000
+# The axes a control takes the room along, as the server decides them (its State's Stretch, wx's numbers): the width
+# there is.
+WIDTH = 4
 
 
 def form(bar=None, controls=None, **extra):
@@ -22,8 +23,8 @@ def form(bar=None, controls=None, **extra):
 
 
 def button(button_id, caption, shortcut, enabled=True, visible=True):
-    return {'NodeType': 'Button', 'ControlId': button_id, 'Proportion': 0, 'Stretch': EXPAND,
-            'State': {'Caption': caption, 'Visible': visible, 'Enabled': enabled, 'Shortcut': shortcut}}
+    return {'NodeType': 'Button', 'ControlId': button_id,
+            'State': {'Caption': caption, 'Visible': visible, 'Enabled': enabled, 'Shortcut': shortcut, 'Stretch': WIDTH}}
 
 
 class Shortcut(PageTest):

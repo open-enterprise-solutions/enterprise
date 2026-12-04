@@ -33,12 +33,20 @@ void ibValueWindow::OnUpdate(ibDataNode& state, ibVisualHost* host)
 
 	state.SetValue(ibProtocol::ibForm::ibState::Enabled, m_propertyEnabled->GetValueAsBoolean() && formEnabled);
 
+	state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
+	// …and the room it takes in the holder it stands in, decided here for every client
+	const ibValueFrame* const holder = GetParent();
+	state.SetValue(ibProtocol::ibForm::ibState::Stretch, GetStretch(holder != nullptr ? holder->GetOrient() : 0));
+	state.SetValue(ibProtocol::ibForm::ibState::Tooltip, m_propertyTooltip->GetValueAsTranslateString());
+}
+
+bool ibValueWindow::IsVisible() const
+{
 	// A source-bound control with NO source picked is never shown — it is unusable until bound. IsUnbound is
 	// a base virtual — false for plain windows, overridden by the source controls — so no cross-cast is
 	// needed. Nor is an element that is NOT AVAILABLE (control.h): the feature options of this base switch
 	// it off, by the field it stands on or by the options it names itself. Two questions, asked side by side.
-	state.SetValue(ibProtocol::ibForm::ibState::Visible, m_propertyVisible->GetValueAsBoolean() && IsAvailable() && !IsUnbound());
-	state.SetValue(ibProtocol::ibForm::ibState::Tooltip, m_propertyTooltip->GetValueAsTranslateString());
+	return m_propertyVisible->GetValueAsBoolean() && IsAvailable() && !IsUnbound();
 }
 
 //**********************************************************************************

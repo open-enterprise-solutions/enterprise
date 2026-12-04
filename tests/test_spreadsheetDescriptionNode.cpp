@@ -526,7 +526,7 @@ TEST(SpreadsheetDescriptionMemory, WriteNode_CellsThatLookAlike_ShareOneStyle)
 	ibDataValue value;
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(value, source));
 	const auto sheet = value.AsChild();
-	ASSERT_NE(nullptr, sheet);
+	ASSERT_TRUE(sheet);
 
 	const auto styles = sheet->FindField(ibT("styles"));
 	ASSERT_TRUE(styles.has_value());
@@ -537,7 +537,7 @@ TEST(SpreadsheetDescriptionMemory, WriteNode_CellsThatLookAlike_ShareOneStyle)
 	std::int64_t styleOf[2] = { -1, -1 };
 	for (const ibDataValue& entry : cells->AsArray()) {
 		const auto node = entry.AsChild();
-		ASSERT_NE(nullptr, node);
+		ASSERT_TRUE(node);
 		EXPECT_FALSE(node->FindField(ibT("left")).has_value()) << "a cell names its look, it does not carry it";
 		EXPECT_FALSE(node->FindField(ibT("background")).has_value());
 

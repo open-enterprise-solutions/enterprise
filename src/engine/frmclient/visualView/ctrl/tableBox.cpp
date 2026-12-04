@@ -116,9 +116,11 @@ void ibValueModelTableBox::Create(wxWindow* parent, const ibProtocolNode& node)
 	m_dataView = new ibTableViewCtrl(m_panel,
 		wxDV_SINGLE | wxDV_HORIZ_RULES | wxDV_VERT_RULES | wxDV_ROW_LINES | wxDV_VARIABLE_LINE_HEIGHT | wxBORDER_NONE);
 	m_dataView->SetBackgroundColour(wxTHEME_COLOUR(WINDOW));   // the content's, white in the light look (a fixed white held the dark look's light text)
+	// Its least is its command bar and the data view's frame (ibDataViewCtrl::DoGetBestSize) — the rest is the room its
+	// holder gives it, and its MinimumSize where the form sets one; none of its own (a size of its own stood here,
+	// 150 × 75, 2026-12-04).
 	sizer->Add(m_dataView, 1, wxEXPAND);
 	m_panel->SetSizer(sizer);
-	m_panel->SetMinSize(m_panel->FromDIP(wxSize(150, 75)));
 
 	// The rows — read once the table has its size and its columns (the data view's bootstrap, on the next idle), on
 	// its thread; what an answer leaves to the UI comes back here, if this is still here. State's Rows (the first page)

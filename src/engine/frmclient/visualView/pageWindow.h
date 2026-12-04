@@ -26,6 +26,10 @@ public:
 
 protected:
 
+	// What is on it at its best (ibBestSizeOf), whoever asks — the notebook's best is its pages', and it keeps the one it
+	// was answered (wx's cache of a window with no sizer): answered the least once, a table on a page stayed rowless.
+	virtual wxSize DoGetBestSize() const override;
+
 	wxBoxSizer *m_boxSizer;
 };
 

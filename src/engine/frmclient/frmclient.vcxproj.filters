@@ -275,18 +275,6 @@
     <ClCompile Include="visualView\ctrl\layout.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
-    <ClCompile Include="visualView\ctrl\layoutViewBox.cpp">
-      <Filter>visualView\ctrl</Filter>
-    </ClCompile>
-    <ClCompile Include="visualView\ctrl\layoutViewGrid.cpp">
-      <Filter>visualView\ctrl</Filter>
-    </ClCompile>
-    <ClCompile Include="visualView\ctrl\layoutViewGroup.cpp">
-      <Filter>visualView\ctrl</Filter>
-    </ClCompile>
-    <ClCompile Include="visualView\ctrl\layoutViewWrap.cpp">
-      <Filter>visualView\ctrl</Filter>
-    </ClCompile>
     <ClCompile Include="visualView\ctrl\notebook.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>

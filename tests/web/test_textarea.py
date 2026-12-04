@@ -7,10 +7,14 @@ from harness import PageTest, tab
 # The event a text box sends its text back by (ibEvent::ibKind::Change).
 CHANGE = 5
 BOX = 70
+# The room a text area takes, placed as its kind is (Auto): the width and the height, as the server decides (its State's
+# Stretch, wx's numbers).
+ROOM = 12
 
 
 def text_tab(text, **state):
-    return {**tab('Text'), 'controls': [{'NodeType': 'TextArea', 'ControlId': BOX, 'State': {'Text': text, **state}}]}
+    return {**tab('Text'), 'controls': [{'NodeType': 'TextArea', 'ControlId': BOX,
+                                         'State': {'Text': text, 'Stretch': ROOM, **state}}]}
 
 
 class TextArea(PageTest):

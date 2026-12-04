@@ -240,6 +240,7 @@
     <ClCompile Include="univ\theme\lunaTheme.cpp" />
     <ClCompile Include="univ\theme\themeRenderer.cpp" />
     <ClCompile Include="univ\scrolwin.cpp" />
+    <ClCompile Include="univ\sizer.cpp" />
     <ClCompile Include="univ\splitterWindow.cpp" />
     <ClCompile Include="univ\stc\PlatWX.cpp" />
     <ClCompile Include="univ\stc\ScintillaWX.cpp" />
@@ -355,6 +356,7 @@
     <ClInclude Include="univ\theme\private\picturePredefined.h" />
     <ClInclude Include="univ\theme\themeRenderer.h" />
     <ClInclude Include="univ\scrolwin.h" />
+    <ClInclude Include="univ\sizer.h" />
     <ClInclude Include="univ\splitterWindow.h" />
     <ClInclude Include="univ\stc\PlatWX.h" />
     <ClInclude Include="univ\stc\ScintillaWX.h" />

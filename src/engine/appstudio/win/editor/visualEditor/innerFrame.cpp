@@ -11,6 +11,7 @@
 #include <wx/sizer.h>
 
 #include "deskgui/univ/renderer.h"
+#include "deskgui/univ/sizer.h"      // ibBestSizeOf — the content at its best
 #include "deskgui/univ/theme.h"
 #include "deskgui/univ/topLevel.h"   // wxTOPLEVEL_xxx - what the caption is drawn as
 
@@ -79,8 +80,10 @@ wxSize ibInnerFrame::DoGetBestSize() const
 {
 	// The caption over the content, each at its best size, and the strips the sizer keeps around the content: a pixel
 	// left and above, two right and below. The caption counts while still hidden: the card is sized before it is shown.
+	// The content's best is what its sizer lays out at its best (ibBestSizeOf) — its least is a table's frame alone.
 	const wxSize caption = m_titleBar->GetBestSize();
-	const wxSize content = m_content->GetBestSize();
+	wxSizer* const sizer = m_content->GetSizer();
+	const wxSize content = sizer != nullptr ? ibBestSizeOf(*sizer) : m_content->GetBestSize();
 	return wxSize(std::max(caption.x, content.x + 1) + 2, caption.y + content.y + 1 + 2) + GetWindowBorderSize();
 }
 

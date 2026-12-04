@@ -303,7 +303,7 @@ ibDialogPredefinedEditor::ibDialogPredefinedItem::ibDialogPredefinedItem(ibDialo
 	const std::map<ibMetaID, ibPredefinedRowDescriptionVector>& tables = source != nullptr ? source->GetPredefinedTables() : noTables;
 	if (m_described.m_tables.size() == 1) {
 		const ibPredefinedTableDescription& table = m_described.m_tables.front();
-		ibStaticBoxSizer* box = new ibStaticBoxSizer(wxVERTICAL, this, Caption(table.m_title, table.m_name));
+		ibStaticBoxSizer<wxBoxSizer>* box = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, this, Caption(table.m_title, table.m_name));
 		box->Add(AppendSection(box->GetStaticBox(), table, tables), 1, wxEXPAND);
 		mainSizer->Add(box, 1, wxEXPAND | wxLEFT | wxRIGHT, kPad * 2);
 	}

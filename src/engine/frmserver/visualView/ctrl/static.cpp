@@ -59,8 +59,8 @@ void ibValueStatic::OnUpdate(ibDataNode& state, ibVisualHost* host)
 // anew from its node, ReadData). The child of the new view takes the old one's place, keeping what the two share by name.
 void ibValueStatic::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
 {
-	// The view does not touch its place in the sizer: a line runs the full width when the person sets Stretch to Expand
-	// (Max, 2026-11-24 — set for him, it stayed with a text chosen back).
+	// The view does not touch its place in the layout (Max, 2026-11-24 — set for him, it stayed with a text chosen back):
+	// a line runs along its own direction where its stretch says Auto, as its kind does (the client's PlaceChildren).
 	if (property == m_propertyView)
 		SetView(GetView());
 

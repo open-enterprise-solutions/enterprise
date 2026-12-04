@@ -127,7 +127,8 @@ class Field(PageTest):
         # Two fields side by side with long captions in a form too narrow for them: squeezed, each keeps the width its
         # author gave it - the caption stands beside and does not take it (ibControl::GetMinSize).
         long = 'A caption as long as the one of a document header field'
-        row = {'NodeType': 'Layout', 'View': 0, 'ControlId': 90, 'Orient': 4, 'Proportion': 0, 'Stretch': 0x2000,
+        # The row across the form, as the server places it (its State's Stretch: the width, wx's 4).
+        row = {'NodeType': 'Layout', 'Grouping': 1, 'ControlId': 90, 'State': {'Stretch': 4},
                'NodeChildren': [{**field(INPUT, 91, Caption=long, Text='NF-0000002'), 'MinimumSize': '150,-1'},
                                 {**field(INPUT, 92, Caption=long, Text='Manager'), 'MinimumSize': '150,-1'}]}
         page = self.start({'tabs': [field_tab(row)]})

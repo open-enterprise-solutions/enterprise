@@ -46,7 +46,10 @@ namespace ibProtocol {
 	//   9  …and a view's reads ride the same way (ibFetch): a connection of their own, bound by a key of their own, so a
 	//      list's rows or a report's part read in the background never hold the client's calls up; fetch is answered
 	//      beside them, on the client's own connection as on that one.
-	inline constexpr int Version = 9;
+	//  10  …and the server decides a control's place in its layout: its State's Stretch, the axes it takes, which a client
+	//      lays it out by. Its Proportion, Stretch and Border… are not sent, nor read by a client of 10 — a client below
+	//      10 finds none of what it laid out by, a server below 10 sends no Stretch and nothing is stretched.
+	inline constexpr int Version = 10;
 
 	// WHAT A CLIENT ASKS THE SERVER. On the wire a method is a name, as JSON-RPC has it; in code it is a type: the server
 	// reads the name once (MethodFromName) and nothing past it compares strings. A name is never changed; a new method
@@ -1190,7 +1193,8 @@ namespace ibProtocol {
 		namespace ibType {
 
 			inline constexpr const char* ClientForm          = "ClientForm";
-			inline constexpr const char* Layout              = "Layout";      // how it lays out is its View (ibLayoutView)
+			inline constexpr const char* Layout              = "Layout";      // how it lays out is its Grouping, how it stands
+			                                                                  // out its Accent
 			inline constexpr const char* Field               = "Field";       // what it is for is its View (ibFieldView)
 			inline constexpr const char* Static              = "Static";      // a decoration: what it shows is its View (ibStaticView)
 			inline constexpr const char* Button              = "Button";
@@ -1218,20 +1222,20 @@ namespace ibProtocol {
 			inline constexpr const char* Font             = "Font";
 			inline constexpr const char* ForegroundColour = "ForegroundColour";
 			inline constexpr const char* BackgroundColour = "BackgroundColour";
-			inline constexpr const char* Proportion       = "Proportion";      // the place in the sizer above — any control a sizer lays out
-			inline constexpr const char* BorderSize       = "BorderSize";
-			inline constexpr const char* BorderLeft       = "BorderLeft";
-			inline constexpr const char* BorderRight      = "BorderRight";
-			inline constexpr const char* BorderTop        = "BorderTop";
-			inline constexpr const char* BorderBottom     = "BorderBottom";
-			inline constexpr const char* Stretch          = "Stretch";
+			inline constexpr const char* HorizontalStretch = "HorizontalStretch"; // any control's place in its layout
+			inline constexpr const char* VerticalStretch   = "VerticalStretch";   // (ibStretch)
+			inline constexpr const char* Grouping          = "Grouping";          // a layout's (ibLayoutGrouping)
+			inline constexpr const char* Accent            = "Accent";            // a layout's (ibLayoutAccent)
+			inline constexpr const char* HorizontalSpacing = "HorizontalSpacing"; // a layout's gaps (ibSpacing)
+			inline constexpr const char* VerticalSpacing   = "VerticalSpacing";
+			inline constexpr const char* ThroughAlign      = "ThroughAlign";      // a layout's titles (ibThroughAlign)
 			inline constexpr const char* Rows             = "Rows";            // a layout's, its Grid
 			inline constexpr const char* Cols             = "Cols";
 			inline constexpr const char* TitleLocation    = "TitleLocation";   // ibTitleLocation
 			inline constexpr const char* PictureLocation  = "PictureLocation"; // ibPictureLocation: a button's
 			inline constexpr const char* View             = "View";            // ibButtonView: a button's; ibFieldView: a field's;
-			                                                                   // ibColumnView: a table column's; ibLayoutView: a
-			                                                                   // layout's; ibStaticView: a static's
+			                                                                   // ibColumnView: a table column's; ibStaticView: a
+			                                                                   // static's
 			inline constexpr const char* PasswordMode     = "PasswordMode";
 			inline constexpr const char* MultilineMode    = "MultilineMode";
 			inline constexpr const char* TexteditMode     = "TexteditMode";    // may it be typed into — off: its value is
@@ -1287,14 +1291,23 @@ namespace ibProtocol {
 				Label = 2,
 			};
 
-			// How a layout lays out what is in it (the server's ibLayoutView) — a MEANING, never a widget: Box, a row or a
-			// column (Orient); Wrap, a row that wraps (Orient); Grid, cells of one size (Rows, Cols); Group, a row or a
-			// column inside a frame with a caption (Orient; its State's Title, Enabled, Visible).
-			enum class ibLayoutView : int {
-				Box   = 0,
-				Wrap  = 1,
-				Grid  = 2,
-				Group = 3,
+			// How a layout lays out what is in it (the server's ibLayoutGrouping) — a MEANING, never a widget: Vertical, a
+			// column; Horizontal, a row; HorizontalWrap, a row that wraps; Grid, cells of one size (Rows, Cols).
+			enum class ibLayoutGrouping : int {
+				Vertical       = 0,
+				Horizontal     = 1,
+				HorizontalWrap = 2,
+				Grid           = 3,
+			};
+
+			// How a layout stands out from what is round it (the server's ibLayoutAccent): None, its title alone — no title,
+			// not at all; Weak, its title over a line; Strong, a frame with its title on it; Fill, its title on a background
+			// of its own. Whatever its accent, its State's Title, Enabled and Visible are a layout's.
+			enum class ibLayoutAccent : int {
+				None   = 0,
+				Weak   = 1,
+				Strong = 2,
+				Fill   = 3,
 			};
 
 			// What a static shows (the server's ibStaticView) — a MEANING, never a widget: Text, its caption (State's
@@ -1302,6 +1315,36 @@ namespace ibProtocol {
 			enum class ibStaticView : int {
 				Text = 0,
 				Line = 1,
+			};
+
+			// Whether a control takes the width (HorizontalStretch) or the height (VerticalStretch) there is (the server's
+			// ibStretch) — by the form's axes, whichever way its layout lays out. Auto: as its kind does — a Table, a
+			// Spreadsheet, a TextArea, an Html, a Chart and Pages both ways, a Static line along its Orient, a Layout
+			// across the layout it stands in and along it where something shown in it stretches that way, the rest
+			// neither; No, its own size; Yes, the room there is, shared evenly with the others that stretch along it. The
+			// server decides it and sends the axes in the State's Stretch: a client lays a control out by that.
+			enum class ibStretch : int {
+				Auto = 0,
+				No   = 1,
+				Yes  = 2,
+			};
+
+			// The gap a layout keeps between what it holds, along one axis (the server's ibSpacing): Auto, the form's
+			// ordinary one (Single); each control keeps half of it on each side.
+			enum class ibSpacing : int {
+				Auto   = 0,
+				None   = 1,
+				Half   = 2,
+				Single = 3,
+				Double = 4,
+			};
+
+			// Whether a layout's fields' titles line up with those around it (the server's ibThroughAlign): Auto, they do
+			// unless it is a vertical layout standing in a row; Use, they do; DontUse, the layout lines up its own.
+			enum class ibThroughAlign : int {
+				Auto    = 0,
+				Use     = 1,
+				DontUse = 2,
 			};
 
 		}
@@ -1313,6 +1356,9 @@ namespace ibProtocol {
 			inline constexpr const char* Subscribed     = "Subscribed";       // the state events the server is subscribed to
 			                                                                  // on it — sent at once, by number
 			inline constexpr const char* Visible        = "Visible";
+			inline constexpr const char* Stretch        = "Stretch";          // the axes it takes the room along in its
+			                                                                  // holder, as the server decided them (wx's
+			                                                                  // numbers: 4 across, 8 down, 12 both)
 			inline constexpr const char* Enabled        = "Enabled";
 			inline constexpr const char* ReadOnly       = "ReadOnly";
 			inline constexpr const char* Tooltip        = "Tooltip";

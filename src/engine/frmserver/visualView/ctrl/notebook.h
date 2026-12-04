@@ -29,6 +29,9 @@ public:
 	// The window's state, and the page selected now (ActivePage, by its control id; 0 while no page is shown).
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
+	// Auto: the room there is, both ways.
+	virtual int GetAutoStretch(int along) const override { return ibOrientation_Horizontal | ibOrientation_Vertical; }
+
 	// Page — a page picked (Page: its control id); Move — the active page's tab dragged (Position).
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 
@@ -101,6 +104,9 @@ public:
 	// Whether the page is on the notebook, and what its tab carries: the title in the user's language
 	// unless the tab is a picture only, the picture unless it is text only (Representation).
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
+
+	// What it holds is laid out along its Orient.
+	virtual ibOrientation GetOrient() const override { return m_propertyOrient->GetValueAsEnum(); }
 
 	// Picked out: the notebook brings this page up, as the window's did.
 	virtual void OnSelected(ibVisualHost* host) override;

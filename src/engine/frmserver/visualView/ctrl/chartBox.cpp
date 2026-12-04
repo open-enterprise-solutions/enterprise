@@ -7,9 +7,6 @@
 
 ibValueChartBox::ibValueChartBox() : ibValueWindow()
 {
-	//set default params
-	m_sizerItem->SetProportion(1);
-	m_sizerItem->SetFlagState(ibStretch_Expand);
 }
 
 //**********************************************************************************

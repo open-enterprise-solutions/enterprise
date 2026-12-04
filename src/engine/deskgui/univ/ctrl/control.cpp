@@ -39,6 +39,7 @@
 #include "deskgui/univ/renderer.h"
 #include "deskgui/univ/inputHandler.h"
 #include "deskgui/univ/theme.h"
+#include "deskgui/univ/colourScheme.h"   // wxTHEME_BG_COLOUR — the surface a title column stands on
 
 // ============================================================================
 // implementation
@@ -233,17 +234,10 @@ int ibControl::GetTitleWidth() const
 // A SIZE GIVEN IS THE FRAME'S - what a form's author sets is the field, not its title: the column the form's alignment
 // gives the title (SetTitleWidth) stands beside it and is added on. Taken as the whole window's, the width went to the
 // title first and the field kept what was left - its least text area (ibTextCtrl::GetMinSize) whenever the column was
-// wide (2026-11-30, Max: "the title cannot count its width"). At least the frame the form's alignment gives it
-// (SetFrameWidth), so the column after it starts at one x - no wider than its author's most: the least went over it,
-// and a sizer given a least above the most draws the least
+// wide (2026-11-30, Max: "the title cannot count its width").
 wxSize ibControl::GetMinSize() const
 {
     wxSize size = ibWindow::GetMinSize();
-    if ( m_frameWidth != wxDefaultCoord )
-    {
-        const int most = ibWindow::GetMaxSize().x;
-        size.x = wxMax(size.x, most != wxDefaultCoord ? wxMin(m_frameWidth, most) : m_frameWidth);
-    }
     if ( size.x != wxDefaultCoord )
         size.x += GetTitleWidth();
     return size;
@@ -255,14 +249,6 @@ wxSize ibControl::GetMaxSize() const
     if ( size.x != wxDefaultCoord )
         size.x += GetTitleWidth();
     return size;
-}
-
-void ibControl::SetFrameWidth(int width)
-{
-    if ( m_frameWidth == width )
-        return;
-    m_frameWidth = width;
-    InvalidateBestSize();
 }
 
 wxRect ibControl::GetBorderRect() const
@@ -303,10 +289,15 @@ bool ibControl::TryBefore(wxEvent& event)
     if ( wxGraphicsContext* const gc = dc.GetGraphicsContext() )
         gc->ResetClip();
 
-    // the column stands on what the control stands on - its parent's surface, not its own face
+    // the column stands on what the control stands on - its parent's surface, the one the parent erases itself with
+    // (ibWindow::EraseBackground), not its own face; nor the parent's colour, which is only its default where it sets
+    // none: a form's layout is a box (ibStaticBox), which shows the surface under it, and its fields' columns stood
+    // darker on it (2026-12-03, Max: "why does the title stand out")
     wxWindow* const parent = GetParent();
-    m_renderer->DrawBackground(dc, parent != nullptr ? parent->GetBackgroundColour() : GetBackgroundColour(),
-                               rectColumn, 0);
+    ibWindow* const surface = dynamic_cast<ibWindow*>(parent);
+    const wxColour ground = surface != nullptr ? wxTHEME_BG_COLOUR(surface)
+        : parent != nullptr ? parent->GetBackgroundColour() : GetBackgroundColour();
+    m_renderer->DrawBackground(dc, ground, rectColumn, 0);
 
     // a line longer than its column ends with an ellipsis
     wxString title;

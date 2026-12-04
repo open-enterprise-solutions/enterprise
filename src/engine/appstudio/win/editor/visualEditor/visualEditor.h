@@ -76,9 +76,10 @@ private:
 ///////////////////////////////////////////////////////////////////////////////
 
 // THE FORM'S CARD on the canvas, with the selected control boxed: a dashed box, red round a window and blue round a
-// sizer, out to the border its sizer item lays it out with. The box is painted over the panel the control sits in; the
-// client builds those panels itself, so the panel is bound as it is selected — bound, not pushed: a window that goes
-// takes a binding with it.
+// sizer, out to the border its sizer item lays it out with — a layout's inside its box, at its edge. The box is painted
+// over the panel the control sits in, a layout's over its box and the windows in it its line runs over; the client
+// builds those windows itself, so they are bound as it is selected — bound, not pushed: a window that goes takes a
+// binding with it.
 class ibDesignerWindow : public ibInnerFrame {
 public:
 

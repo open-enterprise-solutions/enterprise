@@ -112,6 +112,9 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	// Version (Fetch), off the thread its window draws on.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
+	// Auto: the room there is, both ways — the sheet scrolls in it.
+	virtual int GetAutoStretch(int along) const override { return ibOrientation_Horizontal | ibOrientation_Vertical; }
+
 	// The events this box has: Cell {Row, Col} — a cell clicked, the question "what is this figure made of"
 	// (OnCellLeftClick), Row and Col counted from 1; Change {Sheet} — the sheet edited on the client, in the form Fetch
 	// gives it: whole, or a part of its rows with its Anchor and Count. Anything else is the composite's.

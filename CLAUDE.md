@@ -192,7 +192,7 @@ Under both sits **`core.dll`** (`src/engine/core/`, `CORE_API` / `CORE_EXPORTS` 
   name the wx call a line replaced), and they link no wx: `ibString` ⇄ `wxString` is templates in `core/fstring.h`,
   made only where a program includes wx; called on the server it is a compile error. What they took from wx is the core's: `ibNOT_FOUND`, `ibASSERT` / `ibFAIL_MSG`
   (`coreApi.h`), `ibRegEx` (`core/regEx.h`, over ICU's), `ibON_BLOCK_EXIT_SET` / `ibON_BLOCK_EXIT_NULL`
-  (`core/scopeGuard.h`), a sizer's `ibAlignment` / `ibOrientation` / `ibStretch` / `ibDirection`
+  (`core/scopeGuard.h`), a sizer's `ibAlignment` / `ibOrientation` / `ibDirection`
   (`core/graphics/geometry.h`, wx's numbers); a message box's buttons and icon are `ibProtocol::ibRequest::ibMessage::ibStyle`.
   frmserver's doc/view (`frmserver/docView/`) has no wx RTTI: a template holds its document class's `std::type_index`
   and two functions that make the document and its view (`ibDocManager::AddDocTemplate<TDoc, TView>`,

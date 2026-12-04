@@ -17,7 +17,7 @@ public:
 	virtual void Update(const ibProtocolNode& node) override;
 	virtual wxWindow* GetWindow() const override { return m_notebook; }
 	// …its pages' titles in the column it stands in; none while it is hidden
-	virtual size_t CollectLabelGrid(ibLabelGrid& grid, size_t column) const override;
+	virtual void CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const override;
 
 private:
 
@@ -47,8 +47,8 @@ public:
 	virtual void OnSelected() override;
 	virtual wxWindow* GetWindow() const override;
 	virtual wxSizer*  GetSizer() const override;
-	// …what is on it in the column the notebook stands in, shown or behind its tab
-	virtual size_t CollectLabelGrid(ibLabelGrid& grid, size_t column) const override;
+	// …what is on it in the column the notebook stands in, shown or behind its tab, as the page lays it out
+	virtual void CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const override;
 
 private:
 

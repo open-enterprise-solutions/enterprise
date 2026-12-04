@@ -1064,6 +1064,13 @@ void ibGridEditor::OnSize(wxSizeEvent& event)
 	event.Skip();
 }
 
+// See the header: the sheet's frame — what it shows is as big as the room it is given.
+wxSize ibGridEditor::DoGetBestSize() const
+{
+	const wxPoint chrome = ibGrid::GetGridOrigin();
+	return wxSize(chrome.x + GetScrollbarSize(wxVERTICAL), chrome.y + GetScrollbarSize(wxHORIZONTAL)) + GetWindowBorderSize();
+}
+
 // See the header: grow the table until it covers the visible area, so the sheet looks like a sheet
 // wherever the window ends. Sizes are the gridWin-visible ones; passing -1 measures them here (the
 // caller that rebuilt a document has no size event to take them from).

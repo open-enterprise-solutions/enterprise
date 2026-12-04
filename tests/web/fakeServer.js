@@ -21,8 +21,6 @@
 	const yes = 0x02;
 	const no = 0x08;
 	const cancel = 0x10;
-	// An item's Stretch (wxStretch): it fills its box across.
-	const expand = 0x2000;
 
 	/** The control of that id among the nodes and under them, or undefined. @param {any[]} nodes @param {number} id */
 	function controlOf(nodes, id) {
@@ -130,7 +128,8 @@
 		form(tab) {
 			this.forms.set(`form${tab.id}`, tab);
 			const table = tab.table;
-			const state = { ViewMode: table.viewMode, Version: table.version ?? 1 };
+			// The axes it takes as the server decides them (Stretch, wx's numbers): a table, Auto, both.
+			const state = { ViewMode: table.viewMode, Version: table.version ?? 1, Stretch: 12 };
 			if (table.currentRow !== undefined)
 				state.CurrentRow = table.currentRow;
 			if (table.currentColumn !== undefined)
@@ -143,16 +142,16 @@
 				NodeType: 'ClientForm', ControlId: tab.id * 100, Key: `form${tab.id}`,
 				// A tab's `bar` is the form's own command bar: its entries as the server writes them.
 				State: tab.bar !== undefined ? { CommandBar: { NodeChildren: tab.bar } } : {},
-				// Laid as a saved form lays them: each control at its place in the sizer, on its own node, the table taking
-				// what is left. A tab's `controls` are nodes as the server writes them, put first as they are.
+				// Laid as a saved form lays them: each control placed as its kind is (Auto), the table taking what is left.
+				// A tab's `controls` are nodes as the server writes them, put first as they are.
 				NodeChildren: [...(tab.controls ?? []), ...(tab.fields ?? []).map((field) => ({
-					NodeType: 'Field', ControlId: field.id, Proportion: 0, Stretch: expand,
+					NodeType: 'Field', ControlId: field.id, HorizontalStretch: 0, VerticalStretch: 0,
 					ButtonSelect: field.select ?? true, ButtonClear: field.clear ?? true,
 					State: { Caption: field.caption, Text: field.text ?? '' },
 					// A field's own saved properties as the server writes them - its colours, say.
 					...(field.node ?? {}),
 				})), {
-					NodeType: 'Table', ControlId: table.id ?? 1, Proportion: 1, Stretch: expand, Header: true,
+					NodeType: 'Table', ControlId: table.id ?? 1, HorizontalStretch: 0, VerticalStretch: 0, Header: true,
 					HeaderHeight: table.headerHeight ?? 1, Footer: table.footer === true, FooterHeight: table.footerHeight ?? 1,
 					FrezeeRow: 0, FrezeeCol: 0, RowSelectionMode: table.selection ?? 1,
 					// The table's own saved properties as the server writes them - its colours, say.

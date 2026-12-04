@@ -10,10 +10,6 @@
 ibValueNotebook::ibValueNotebook() : ibValueWindow(), m_activePage(nullptr)
 {
 	m_members.Bind(this, &ibValueNotebook::FillControlMembers);
-	//set default params
-	//m_minimum_size = wxSize(300, 100);
-	m_sizerItem->SetProportion(1);
-	m_sizerItem->SetFlagState(ibStretch_Expand);
 }
 
 //***********************************************************************************

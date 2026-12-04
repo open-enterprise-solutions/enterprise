@@ -139,12 +139,13 @@ jobs:
 
       # libgtk-3-dev: the CMake build defines __WXGTK__ and pkg-checks gtk+-3.0, so wx
       # will not configure without it. uuid-dev: under GTK, guid.cpp generates guids with
-      # libuuid's uuid_generate. Neither was in BUILD.md's apt list.
+      # libuuid's uuid_generate. Neither was in BUILD.md's apt list. xvfb: the display the
+      # desktop's own windows are made on in the run (oes_deskgui_test).
       - name: Install build dependencies
         run: |
           bash .github/install-packages.sh \
             build-essential cmake ninja-build ccache pkg-config \
-            libgtk-3-dev libsqlite3-dev uuid-dev
+            libgtk-3-dev libsqlite3-dev uuid-dev xvfb
 
       - name: Compiler cache
         uses: actions/cache/restore@v5
@@ -181,11 +182,13 @@ jobs:
           oes_query_parity_test oes_query_join_parity_test
           -- -k 0
           oes_temp_db_sqlite_test oes_job_tenancy_test oes_job_runtime_test oes_multi_base_test
-          oes_protocol_test oes_client_test
+          oes_protocol_test oes_client_test oes_deskgui_test
 
+      # Under Xvfb: oes_deskgui_test makes the desktop's windows, and GTK starts on a display or not at all. The rest
+      # never asks for one.
       - name: Run
         working-directory: build/linux-debug
-        run: ctest --output-on-failure --timeout 300 -E "oes_pg_dialect_test"
+        run: xvfb-run -a -s "-screen 0 1280x800x24" ctest --output-on-failure --timeout 300 -E "oes_pg_dialect_test"
 
       # ⭐ THE TECHNOLOGY JOURNAL OF THE FAILING RUN. ctest tells you WHICH test failed and what it
       # expected; the journal tells you what the engine was doing while it did — which query it ran,
@@ -248,7 +251,7 @@ jobs:
         env:
           NO_AT_BRIDGE: 1
         run: |
-          sudo apt-get install -y xvfb imagemagick gdb
+          sudo apt-get install -y imagemagick gdb
           (cd "$GITHUB_WORKSPACE" && bash .github/firebird-kit-linux.sh)
           cp -a "$GITHUB_WORKSPACE/fbkit" _fb
           mkdir -p "$GITHUB_WORKSPACE/look" "$RUNNER_TEMP/base"
@@ -433,7 +436,7 @@ jobs:
           --target oes_tests oes_string_tests oes_query_totals_test
           oes_query_parity_test oes_query_join_parity_test
           oes_temp_db_sqlite_test oes_job_tenancy_test oes_job_runtime_test oes_multi_base_test
-          oes_protocol_test oes_client_test
+          oes_protocol_test oes_client_test oes_deskgui_test
 
       - name: Run
         # No -C: every preset here uses Ninja, which is single-config.
@@ -687,11 +690,12 @@ jobs:
       - run: bash .github/fetch-submodules.sh
         shell: bash
 
+      # xvfb: the run's display, as tests-linux's.
       - name: Install build dependencies
         run: |
           bash .github/install-packages.sh \
             build-essential cmake ninja-build ccache pkg-config \
-            libgtk-3-dev libsqlite3-dev uuid-dev
+            libgtk-3-dev libsqlite3-dev uuid-dev xvfb
 
       - name: Compiler cache
         uses: actions/cache/restore@v5
@@ -716,7 +720,7 @@ jobs:
           --target oes_tests oes_string_tests oes_query_totals_test
           oes_query_parity_test oes_query_join_parity_test
           oes_temp_db_sqlite_test oes_job_tenancy_test oes_job_runtime_test oes_multi_base_test
-          oes_protocol_test oes_client_test
+          oes_protocol_test oes_client_test oes_deskgui_test
 
       # Twice the timeout of tests-linux: ASan costs about 2x.
       #
@@ -738,7 +742,7 @@ jobs:
           # and why nobody frees them. Without it every test process ends red on fontconfig and the
           # GTK singletons, and a run where everything is red says nothing about anything.
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan-suppressions.txt
-        run: ctest --output-on-failure --timeout 600 -E "oes_pg_dialect_test"
+        run: xvfb-run -a -s "-screen 0 1280x800x24" ctest --output-on-failure --timeout 600 -E "oes_pg_dialect_test"
 
       - name: Journal on failure
         if: failure()
@@ -949,7 +953,7 @@ jobs:
           --target oes_tests oes_string_tests oes_query_totals_test
           oes_query_parity_test oes_query_join_parity_test
           oes_temp_db_sqlite_test oes_job_tenancy_test oes_job_runtime_test oes_multi_base_test
-          oes_protocol_test oes_client_test
+          oes_protocol_test oes_client_test oes_deskgui_test
           -- -k 0
 
       - name: Run

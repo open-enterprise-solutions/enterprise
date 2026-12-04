@@ -9,18 +9,18 @@
 class wxWindow;
 class ibValueFrame;
 
-// THE LABEL COLUMNS — ONE GRID OVER THE WHOLE FORM, through every group, frame and page (Max, 2026-11-30: "it cannot
-// work in depth ... the alignment by groups"). A row lays what it holds out in the grid's columns one after another; a
-// column — a vertical sizer, a group's frame, a notebook's page — puts what it holds in the column it stands in and
-// takes as many as its longest row; a grid puts its cells in its columns. So the left column of a document's header
-// stands under the form's fields, the fields second in its rows under the form's second, and its right column after
-// both.
-// A column is aligned laid out, left to right: the titles of a column end at one x — where the furthest of them ends,
-// whatever frames they stand in — so the fields after them start at one x; and the fields of it with something after
-// them in their row take its widest frame, so the next column starts at one x too. Laid out again before each: where a
-// column stands is where the one before it ends.
-// Before: a column was a run of a vertical sizer, a row broke it, and a column standing in a row was given the outer
-// column's width — a header's titles cut to the width of the shortest row's, the fields second in their rows at any x.
+// THE LABEL COLUMNS — the fields' titles of the form lined up, through every group, frame and page (Max, 2026-11-30: "it
+// cannot work in depth ... the alignment by groups"). A column of the grid is the titles that end at one x, so the fields
+// after them start at one x.
+// ⭐ ONE UNDER ANOTHER, NOT SIDE BY SIDE (Max, 2026-12-03: "as in the other platform"): a column — a vertical sizer, a
+// notebook's page — puts what it holds in the column it stands in, through the layouts in it; a row puts its first in
+// it, and each that follows lines up its own: its title right after what stands before it, its field its own width; a
+// grid's cells of one column of it line up together. A layout says otherwise by its ThroughAlign (ibValueLayout::
+// CollectLabelGrid): Use, it joins the column it stands in; DontUse, it lines up its own; Auto, it joins — unless it is a
+// column standing in a row: columns side by side line up each their own.
+// Before: a row laid what it held out in the grid's columns one after another, the fields followed in their row took the
+// widest frame of their column (SetFrameWidth) — a field second in a row stood where the one above it ended, stretched to
+// its width, and a header's right column started after the left one's widest field.
 // Each control puts its titles in it (ibValueFrame::CollectLabelGrid): a field its caption, a layout what it holds as its
 // view lays it out — the host the form, laid out as the form says (ibVisualHostClient::AlignLabels).
 class ibLabelGrid {
@@ -37,27 +37,22 @@ public:
 		virtual wxSize GetTitleExtent() const = 0;
 		virtual int GetTitleWidth() const = 0;
 		virtual void SetTitleWidth(int width) = 0;   // wxDefaultCoord — the title's own
-		// The frame after it: the widest of its column, so the column after it starts at one x.
-		virtual void SetFrameWidth(int width) = 0;   // wxDefaultCoord — its own
 	};
 
-	// A title in the column; one column taken.
-	size_t Add(ibTitle& title, size_t column);
-	// What a holder holds, from the column it stands in: one after another in a row (wxHORIZONTAL), else in that column;
-	// how many columns it takes.
-	size_t Add(const ibValueFrame& holder, int orient, size_t column);
+	// A title in the column.
+	void Add(ibTitle& title, size_t column);
+	// What a holder holds, from the column it stands in: one under another (wxVERTICAL) in that column, in a row
+	// (wxHORIZONTAL) the first shown there and the rest each in one of its own.
+	void Add(const ibValueFrame& holder, int orient, size_t column);
+	// A column of its own, apart from the others: its number.
+	size_t AddColumn();
 
 	// The titles of each column ending at one x in `root`, the form laid out again before each (`layOut`).
 	void Align(wxWindow* root, const std::function<void()>& layOut);
 
 private:
 
-	struct ibCell {
-		ibTitle* title;
-		bool     followed;   // a field after it in its row starts where its frame ends
-	};
-
-	std::vector<std::vector<ibCell>> m_columns;
+	std::vector<std::vector<ibTitle*>> m_columns;
 };
 
 #endif

@@ -173,10 +173,10 @@ void ibValueFrame::UpdateWindow(wxWindow* window, const ibProtocolNode& node, co
 	const wxSize minSize = typeConv::StringToSize(node.GetString(ibProtocol::ibForm::ibProperty::MinimumSize));
 	const wxSize maxSize = typeConv::StringToSize(node.GetString(ibProtocol::ibForm::ibProperty::MaximumSize));
 
-	if (minSize != wxDefaultSize)
-		window->SetMinSize(minSize);
-	if (maxSize != wxDefaultSize)
-		window->SetMaxSize(maxSize);
+	// What the form sets, -1 on a side it leaves — a size taken back in the studio is taken back here too: it stayed while
+	// a table and a sheet kept a least of their own, which the form's -1 was not to wipe (2026-12-04).
+	window->SetMinSize(minSize);
+	window->SetMaxSize(maxSize);
 
 	ApplyLook(window, node, platformBackground, themedBackground);
 

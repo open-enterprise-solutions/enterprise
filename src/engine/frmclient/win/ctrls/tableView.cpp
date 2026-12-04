@@ -10,7 +10,7 @@ wxTableViewModeDialog::wxTableViewModeDialog(wxWindow* parent, wxWindowID id, ib
 
 	wxBoxSizer* bSizerMain = new wxBoxSizer(wxVERTICAL);
 
-	ibStaticBoxSizer* sbSizerView = new ibStaticBoxSizer(new ibStaticBox(this, wxID_ANY, _("View")), wxVERTICAL);
+	ibStaticBoxSizer<wxBoxSizer>* sbSizerView = new ibStaticBoxSizer<wxBoxSizer>(new ibStaticBox(this, wxID_ANY, _("View")), wxVERTICAL);
 
 	m_radioBtnTree = new ibRadioButton(sbSizerView->GetStaticBox(), wxID_ANY, _("Tree"), wxDefaultPosition, wxDefaultSize, 0);
 	if (mode == ibDataViewViewMode::ibDataViewTree) m_radioBtnTree->SetValue(true);

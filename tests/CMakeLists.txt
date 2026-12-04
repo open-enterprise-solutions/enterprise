@@ -753,6 +753,40 @@ set_target_properties(oes_client_test PROPERTIES
 oes_discover_tests(oes_client_test)
 
 # ---------------------------------------------------------------------------
+# The desktop's layout — deskgui's own windows (a row, a layout's box, a table, a grid) made under a frame. A GUI program
+# of its own, its main in the test: listing the tests asks no display, running them does — CI runs ctest under Xvfb on
+# Linux.
+#   cmake --build build --target oes_deskgui_test --config Debug
+#   ./bin/oes_deskgui_test
+# ---------------------------------------------------------------------------
+add_executable(oes_deskgui_test
+    test_deskguiLayout.cpp
+)
+
+target_link_libraries(oes_deskgui_test
+    PRIVATE
+        deskgui
+        core
+        wx::core
+        wx::base
+        GTest::gtest
+)
+
+target_include_directories(oes_deskgui_test PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/src/engine"
+)
+
+set_target_properties(oes_deskgui_test PROPERTIES
+    CXX_STANDARD          20
+    CXX_STANDARD_REQUIRED ON
+    BUILD_RPATH            "${CMAKE_BINARY_DIR}/bin"
+    INSTALL_RPATH          "${CMAKE_BINARY_DIR}/bin"
+)
+
+oes_discover_tests(oes_deskgui_test)
+
+# ---------------------------------------------------------------------------
 # PostgreSQL dialect — EXECUTED against a real server (integration scope).
 #
 # Everything else in the suite runs on SQLite, which pins semantics but cannot

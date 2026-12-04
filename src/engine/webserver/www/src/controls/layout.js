@@ -1,39 +1,40 @@
-// THE LAYOUT — how a form lays its controls out, one control whose View says how (docs/private/form-layout.md), as the
-// desktop's sizers do: a Box (a row or a column), a Wrap (a row that wraps), a Grid, a Group (a box with a frame and a
-// caption). Each control in one takes its place as its own node says — its share of the free space (Proportion),
-// whether it stretches across (Stretch), the border around it (control.js, applyCommon). A grid's cells are all one
-// size, as the desktop's are. A box laid as a row folds into a column on a narrow screen (styles/form.css): a form drawn
-// for a desktop still reads on a phone. A new View is a new layout: update answers false, and the form draws it anew.
+// THE LAYOUT — how a form lays its controls out, one control (docs/private/form-layout.md), as the desktop's sizers do:
+// its Grouping says how — a column, a row, a row that wraps, a grid — and its Accent how it stands out from what is round
+// it — its title alone, its title over a line, a frame with its title in it, its title on a ground of its own; a title it
+// does not have is not drawn, nor its room kept. Each control in one takes its place by the form's axes — whether it
+// takes the width and the height there is, the gap round it, half of its layout's: placed by the layout as it draws them
+// (placeChildren). A grid's cells are all one size, as the desktop's are. A row folds into a column on a narrow screen
+// (styles/form.css): a form drawn for a desktop still reads on a phone. A new Grouping or Accent is a new layout: update
+// answers false, and the form draws it anew.
 
-import { Control, defineControl } from './control.js';
+import { Control, LayoutAccent, LayoutGrouping, defineControl, layoutGap } from './control.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
-// How a layout lays out (ibProtocol::ibForm::ibProperty::ibLayoutView) — a meaning; the drawing is this page's.
-const LayoutView = Object.freeze({ Box: 0, Wrap: 1, Grid: 2, Group: 3 });
+// Each as the page's styles name it; a grouping this page does not know is a column, an accent a frame — as the thin
+// client draws them.
+const groupingNames = ['vertical', 'horizontal', 'horizontal-wrap', 'grid'];
+const accentNames = ['none', 'weak', 'strong', 'fill'];
 
-// The view as the page's styles name it; one this page does not know is a box.
-const viewNames = ['box', 'wrap', 'grid', 'group'];
-
-// A box's orientation (wxHORIZONTAL, wxVERTICAL).
-const horizontal = 4;
-
-// The legends drawn so far — each one's id, which its group is named by to a reader of the screen.
+// The legends drawn so far — each one's id, which its layout is named by to a reader of the screen.
 let legends = 0;
 
 class Layout extends Control {
 	/** @param {ProtocolNode} node */
 	build(node) {
-		this.view = node.View ?? LayoutView.Box;
-		this.setAttribute('view', viewNames[this.view] ?? 'box');
-		if (this.view === LayoutView.Group) {
-			this.legend = document.createElement('div');
-			this.legend.className = 'legend';
-			this.legend.id = `oes-legend-${++legends}`;
-			this.setAttribute('role', 'group');
-			this.setAttribute('aria-labelledby', this.legend.id);
-			this.append(this.legend);
-		}
+		this.grouping = node.Grouping ?? LayoutGrouping.Vertical;
+		this.accent = node.Accent ?? LayoutAccent.None;
+		const grouping = groupingNames[this.grouping] ?? 'vertical';
+		this.setAttribute('grouping', grouping);
+		// …and which way it runs, as the form and a page say theirs (styles/form.css, labels.js); a grid's cells, neither.
+		if (grouping !== 'grid')
+			this.setAttribute('orient', grouping === 'vertical' ? 'vertical' : 'horizontal');
+		this.setAttribute('accent', accentNames[this.accent] ?? 'strong');
+		// Its title, whatever its accent — none drawn while it has none (styles/form.css).
+		this.legend = document.createElement('div');
+		this.legend.className = 'legend';
+		this.legend.id = `oes-legend-${++legends}`;
+		this.append(this.legend);
 		this.update(node, {});
 	}
 
@@ -42,11 +43,11 @@ class Layout extends Control {
 	 * @param {ProtocolNode} previous
 	 */
 	update(node, previous) {
-		// The view is what it is built with.
-		if ((node.View ?? LayoutView.Box) !== this.view)
+		// The grouping and the accent are what it is built with.
+		if ((node.Grouping ?? LayoutGrouping.Vertical) !== this.grouping || (node.Accent ?? LayoutAccent.None) !== this.accent)
 			return false;
 
-		if (this.view === LayoutView.Grid) {
+		if (this.grouping === LayoutGrouping.Grid) {
 			// Every column the same, a share of the width rather than its widest content - and never narrower than what
 			// it holds (a 1fr track takes no less than its items' least width, styles/form.css): a form too narrow for
 			// them all gives the wide one its width rather than drawing it over its neighbour, and scrolls. The rows
@@ -55,15 +56,40 @@ class Layout extends Control {
 			const rows = node.Rows ?? 0;
 			this.style.gridTemplateColumns = `repeat(${effectiveColsCount(node, (node.NodeChildren ?? []).length)}, 1fr)`;
 			this.style.gridTemplateRows = rows > 0 ? `repeat(${rows}, 1fr)` : '';
-		}
-		else
-			this.setAttribute('orient', node.Orient === horizontal ? 'horizontal' : 'vertical');
 
-		if (this.legend)
-			this.legend.textContent = this.state(node).Title ?? node.Title ?? '';
+			// The gaps between its cells — the rest of each of its two over the least of them, which each cell keeps round
+			// it (placeChildren).
+			const x = layoutGap(node, 'HorizontalSpacing');
+			const y = layoutGap(node, 'VerticalSpacing');
+			const border = Math.min(x, y);
+			this.style.columnGap = `${2 * (x - border)}px`;
+			this.style.rowGap = `${2 * (y - border)}px`;
+		}
+
+		// …named by it to a reader of the screen, a group, while it has one.
+		const title = this.state(node).Title ?? '';
+		this.legend.textContent = title;
+		this.toggleAttribute('titled', title !== '');
+		if (title !== '') {
+			this.setAttribute('role', 'group');
+			this.setAttribute('aria-labelledby', this.legend.id);
+		}
+		else {
+			this.removeAttribute('role');
+			this.removeAttribute('aria-labelledby');
+		}
 		return true;
 	}
+
+	// A Fill's ground is the content's, as a table's (the thin client's ibValueLayout::GetPlatformBackground).
+	get platformBackground() {
+		return this.accent === LayoutAccent.Fill ? fillBackground : super.platformBackground;
+	}
 }
+
+// …in the light theme, and the theme's for it.
+/** @type {[string, string]} */
+const fillBackground = ['rgb(255,255,255)', 'var(--oes-panel-bg)'];
 
 /**
  * A grid's columns (wxGridSizer::GetEffectiveColsCount): its Cols; none, and Rows given — as many as its items need in

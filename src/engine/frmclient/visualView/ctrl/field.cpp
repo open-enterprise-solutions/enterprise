@@ -38,11 +38,6 @@ void ibFieldViewProvider::SetTitleWidth(int width)
 	GetControl()->SetTitleWidth(width);
 }
 
-void ibFieldViewProvider::SetFrameWidth(int width)
-{
-	GetControl()->SetFrameWidth(width);
-}
-
 std::unique_ptr<ibFieldViewProvider> ibFieldViewProvider::Make(long long view, ibValueField& field)
 {
 	switch (static_cast<ibProtocol::ibForm::ibProperty::ibFieldView>(view)) {
@@ -105,12 +100,12 @@ wxWindow* ibValueField::GetWindow() const
 
 // Its view's title - none where it is not shown, or its caption stands elsewhere (above it) or nowhere (a Label bound
 // to nothing shows it as its text).
-size_t ibValueField::CollectLabelGrid(ibLabelGrid& grid, size_t column) const
+void ibValueField::CollectLabelGrid(ibLabelGrid& grid, size_t column, int /*orient*/) const
 {
 	ibControl* const control = m_provider != nullptr ? m_provider->GetControl() : nullptr;
 	if (control == nullptr || !control->IsShown() || control->GetTitle().empty() || control->GetTitlePosition() != wxLEFT)
-		return 0;
-	return grid.Add(*m_provider, column);
+		return;
+	grid.Add(*m_provider, column);
 }
 
 wxColour ibValueField::GetPlatformBackground() const

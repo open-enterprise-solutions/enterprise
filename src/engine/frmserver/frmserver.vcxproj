@@ -308,10 +308,6 @@
     <ClCompile Include="visualView\ctrl\htmlBox.cpp" />
     <ClCompile Include="visualView\ctrl\htmlBox_res.cpp" />
     <ClCompile Include="visualView\ctrl\layout.cpp" />
-    <ClCompile Include="visualView\ctrl\layoutViewBox.cpp" />
-    <ClCompile Include="visualView\ctrl\layoutViewGrid.cpp" />
-    <ClCompile Include="visualView\ctrl\layoutViewGroup.cpp" />
-    <ClCompile Include="visualView\ctrl\layoutViewWrap.cpp" />
     <ClCompile Include="visualView\ctrl\layout_res.cpp" />
     <ClCompile Include="visualView\ctrl\notebook.cpp" />
     <ClCompile Include="visualView\ctrl\notebookEvent.cpp" />
