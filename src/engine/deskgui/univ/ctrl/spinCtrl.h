@@ -151,6 +151,14 @@ public:
     void OnTextChar(wxKeyEvent& event);
     void OnMouseWheel(wxMouseEvent& event);
 
+    // the wheel steps the value only while the focus is in the field: over another one it scrolls the form
+    // (ibWindow::RouteMouseWheel), as the system's own number fields leave it
+    virtual bool AcceptsWheel(const wxMouseEvent& event) const override
+    {
+        return event.GetWheelAxis() == wxMOUSE_WHEEL_VERTICAL && event.GetWheelRotation() != 0
+            && IsDescendant(FindFocus());
+    }
+
     // this window itself is used only as a container for its sub windows so it
     // shouldn't accept the focus at all and any attempts to explicitly set
     // focus to it should give focus to its text constol part

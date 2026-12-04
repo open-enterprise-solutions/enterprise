@@ -102,6 +102,13 @@ public:
                 long style,
                 const wxString& name);
 
+    // a window going while the mouse is held on its title bar or border gives the mouse back (~ibWindow says why)
+    virtual ~ibTopLevelWindow()
+    {
+        if ( this->HasCapture() )
+            this->ReleaseMouse();
+    }
+
     // the part of the window at the point of the client area: wxHT_TOPLEVEL_xxx
     long HitTest(const wxPoint& pt) const;
 

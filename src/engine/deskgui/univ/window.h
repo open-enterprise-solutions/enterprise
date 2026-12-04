@@ -104,6 +104,12 @@ public:
     // take into account the borders here
     virtual wxPoint GetClientAreaOrigin() const override;
 
+    // the wheel: whether the turn `event` moves something of this window, and so stops at it (ibWindow::TryBefore
+    // sends the wheel to the first window under the mouse that answers yes). By default its scrollbar along the turn's
+    // axis, while not at the end the turn goes to (CanScrollByWheel); a control whose wheel changes its value says so
+    // itself (a number field, a calendar - while the focus is in it)
+    virtual bool AcceptsWheel(const wxMouseEvent& event) const { return CanScrollByWheel(this, event); }
+
     // popup menu support
     // ------------------
 
@@ -128,6 +134,10 @@ public:
 
     // this is wxUniv-specific private method to be used only by ibMenu: the popup menu's loop ended
     static void DismissPopupMenu();
+
+    // whether `window` - ours or a native one - has a scrollbar along the turn's axis that can still move the way the
+    // turn goes: up for a positive vertical rotation, right for a positive horizontal one (wxScrollHelperBase's reading)
+    static bool CanScrollByWheel(const wxWindow* window, const wxMouseEvent& event);
 
     // miscellaneous other methods
     // ---------------------------
@@ -260,6 +270,11 @@ protected:
     void OnPaint(wxPaintEvent& event);
     void OnErase(wxEraseEvent& event);
     void OnMouseCaptureLost(wxMouseCaptureLostEvent& event);
+
+    // the wheel's turn sent on to the window it moves, from the window under the mouse up (AcceptsWheel): true when it
+    // went to another window (the event ends here), false when this one takes it on its own road. Before anything of
+    // the window sees it (TryBefore)
+    bool RouteMouseWheel(wxMouseEvent& event);
 
     // adjust the size of the window to take into account its borders
     wxSize AdjustSize(const wxSize& size) const;
