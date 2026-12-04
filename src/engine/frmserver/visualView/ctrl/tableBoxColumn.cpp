@@ -347,7 +347,8 @@ void ibValueModelTableBoxColumn::UpdateCell(const ibDataViewItem& item, ibDataNo
 	// HOW IT LOOKS — the conditional appearance the model gives the cell (GetAttr), what of it is set: the client lays
 	// it over the table's own look, as the data view did.
 	ibDataViewItemAttr attr;
-	if (model->GetAttr(item, modelColumn, attr) && !attr.IsDefault()) {
+	const bool look = model->GetAttr(item, modelColumn, attr) && !attr.IsDefault();
+	if (look) {
 		if (attr.HasColour())
 			cell.SetValue(ibProtocol::ibForm::ibTable::TextColour, attr.GetColour().ToString());
 		if (attr.HasBackgroundColour())
@@ -369,6 +370,16 @@ void ibValueModelTableBoxColumn::UpdateCell(const ibDataViewItem& item, ibDataNo
 			cell.SetValue(ibProtocol::ibForm::ibTable::Align, ibString((align & ibAlignment_Right) ? ibProtocol::ibForm::ibTable::ibAlign::Right
 				: (align & ibAlignment_CenterHorizontal) ? ibProtocol::ibForm::ibTable::ibAlign::Center : ibProtocol::ibForm::ibTable::ibAlign::Left));
 		}
+	}
+
+	// …and where the appearance aligns nothing, the column's own alignment. Auto is not said: each client puts a number
+	// at the right and the rest at the left, as it always has, so a table whose columns keep the default sends what it
+	// always did. Left is said, since it is what puts a number at the left.
+	if (!look || !attr.HasAlignment()) {
+		const int own = static_cast<int>(m_propertyAlign->GetValueAsInteger());
+		if (own != ibAlignment_Default)
+			cell.SetValue(ibProtocol::ibForm::ibTable::Align, ibString((own & ibAlignment_Right) ? ibProtocol::ibForm::ibTable::ibAlign::Right
+				: (own & ibAlignment_CenterHorizontal) ? ibProtocol::ibForm::ibTable::ibAlign::Center : ibProtocol::ibForm::ibTable::ibAlign::Left));
 	}
 
 	// The per-cell value resolves THROUGH this column's binding. A dot-path column ("Counterparty.Supplier")
@@ -569,6 +580,7 @@ bool ibValueModelTableBoxColumn::ReadData(const ibDataNode& node)
 	m_propertyFooterPicture->SetNodeValue(node.GetProperty(m_propertyFooterPicture->GetName()));
 	m_propertyHeaderAlign->SetNodeValue(node.GetProperty(m_propertyHeaderAlign->GetName()));
 	m_propertyFooterAlign->SetNodeValue(node.GetProperty(m_propertyFooterAlign->GetName()));
+	m_propertyAlign->SetNodeValue(node.GetProperty(m_propertyAlign->GetName()));
 	m_propertyWidth->SetNodeValue(node.GetProperty(m_propertyWidth->GetName()));
 	m_propertyVisible->SetNodeValue(node.GetProperty(m_propertyVisible->GetName()));
 	m_propertyResizable->SetNodeValue(node.GetProperty(m_propertyResizable->GetName()));
@@ -602,6 +614,7 @@ bool ibValueModelTableBoxColumn::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyFooterPicture->GetName(), m_propertyFooterPicture->GetNodeValue());
 	node.SetProperty(m_propertyHeaderAlign->GetName(), m_propertyHeaderAlign->GetNodeValue());
 	node.SetProperty(m_propertyFooterAlign->GetName(), m_propertyFooterAlign->GetNodeValue());
+	node.SetProperty(m_propertyAlign->GetName(), m_propertyAlign->GetNodeValue());
 	node.SetProperty(m_propertyWidth->GetName(), m_propertyWidth->GetNodeValue());
 	node.SetProperty(m_propertyVisible->GetName(), m_propertyVisible->GetNodeValue());
 	node.SetProperty(m_propertyResizable->GetName(), m_propertyResizable->GetNodeValue());

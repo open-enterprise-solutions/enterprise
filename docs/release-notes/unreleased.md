@@ -201,6 +201,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
+- **A table column aligns its cells.** Beside the header's and the footer's alignment, a column has `Align` for its
+  cells (`CellAlignment`): Auto, as before - a number at the right, anything else at the left - or Left, Center or
+  Right for every cell, a number too. A conditional appearance that aligns a cell is drawn over it. The desktop and the
+  browser alike (#261).
 
 ## Script language
 
