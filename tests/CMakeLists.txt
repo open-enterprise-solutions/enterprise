@@ -70,6 +70,7 @@ add_executable(oes_tests
     test_commandBarSubmenu.cpp
     test_formStatic.cpp
     test_formTableColumn.cpp
+    test_formGridDetails.cpp
     test_module_manager_split.cpp
     # test_pagingRamTable.cpp  # API-rotted (ibValueModelTableBase renamed) — excluded until updated
     test_blobCompression.cpp
