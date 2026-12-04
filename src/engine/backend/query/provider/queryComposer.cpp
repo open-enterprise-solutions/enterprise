@@ -2544,7 +2544,11 @@ inline bool IsNoKey(const ibValue& v)
 // level: each value's parent, its PLACE in its kind's order, and whether the kind keeps folders apart from items.
 // The read is sorted by the target's own key, which the door sorts by the kind's order (a catalog by what it is
 // presented by, a chart by its code), so the place is the order the kind's own list shows. Empty when the target
-// has no parent column or there is no connection.
+// has no parent column.
+//
+// ⚠ …AND READ WITHOUT A HOLDER TOO, where the rows it arranges were: a read with no session has none and goes to the
+// base of its thread (ibDataQueryBuilder), and so does this one. It was empty there — every value a root, the tree
+// flat in the order of the names: a folder after what it holds, in every run with no session (#744's test, 2026-12-04).
 struct ibValueHierarchy {
 	ibValueParentMap                                             parentOf;
 	std::unordered_map<ibValue, long, ibValueHash, ibValueEqual> place;
@@ -2554,7 +2558,7 @@ struct ibValueHierarchy {
 ibValueHierarchy ReadValueHierarchy(const std::shared_ptr<const ibBackendQueryable>& target, ibDatabaseConnectionHolder* holder)
 {
 	ibValueHierarchy tree;
-	if (target == nullptr || holder == nullptr)
+	if (target == nullptr)
 		return tree;
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = target->GetPrimaryKeyColumns();
 	std::shared_ptr<const ibBackendQueryColumn> rk = keys.empty() ? nullptr : keys.front();
@@ -3987,8 +3991,9 @@ ibSelectorTree ibQueryComposer::BuildReferenceHierarchy(const ibQueryRamTable& s
 	                                       ? target->GetPrimaryKeyColumns().front() : nullptr;
 	std::shared_ptr<const ibBackendQueryColumn> tParent = (target != nullptr) ? target->GetHierarchyColumn() : nullptr;
 
-	// No target / no holder / no parent column → flat group by the value (degrade, not crash).
-	if (target == nullptr || holder == nullptr || tRowKey == nullptr || tParent == nullptr)
+	// No target / no parent column → flat group by the value (degrade, not crash). No holder is no reason: the tree is
+	// read where the rows were (ReadValueHierarchy).
+	if (target == nullptr || tRowKey == nullptr || tParent == nullptr)
 		return BuildTotalsTree(snapshot, { refCol }, aggregates);
 
 	// The target's tree (value -> parent value, and each one's place in its kind's order), through the door.
@@ -4058,7 +4063,7 @@ struct DimCtx {
 
 // The tree a level field's values stand in (ReadValueHierarchy): the target catalog of the reference field (cross),
 // or the source itself when the field is the source's OWN parent column (self) — read once per fold (DimCtx::trees).
-// Empty when there is no hierarchy target / no holder.
+// Empty when there is no hierarchy target.
 const ibValueHierarchy& HierarchyForField(const DimCtx& ctx, const std::shared_ptr<const ibBackendQueryColumn>& field)
 {
 	const auto known = ctx.trees.find(field);
