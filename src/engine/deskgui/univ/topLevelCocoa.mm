@@ -4,6 +4,8 @@
 
 #include "wx/osx/private.h"
 
+#include "deskgui/univ/renderer.h"   // wxTOPLEVEL_BUTTON_* - the button a double click is (ibOSXGetTitleBarDoubleClick)
+
 // A TITLE BAR THE SYSTEM HAS AND NOBODY SEES. The window is made without one, the theme painting its own
 // (GetNativeStyle) - and a window without one is not what the Mac's buttons ask of it: miniaturize: and zoom: did
 // nothing, and there was no full screen (2026-11-15, Max's brother: "the buttons do not do what a Mac user expects").
@@ -32,4 +34,24 @@ void ibOSXSetTitleBarHidden(wxWindow* window)
     for ( const NSWindowButton button : { NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton } )
         [[native standardWindowButton:button] setHidden:YES];
     [native setMovable:NO];
+}
+
+// THE TITLE BAR'S BUTTON A DOUBLE CLICK IS, as the person set it (System Settings → Desktop & Dock, "Double-click a
+// window's title bar to"): Zoom and Fill the maximize or restore, whichever the window has - the window zoomed to its
+// screen's visible frame and back (Fill, macOS 15, is a tile of the same frame - zoom: gives it and takes it back) -
+// Minimize the iconize, Do nothing none. Never full screen: that is the green button's (2026-12-03: the double click
+// went through the green button and took the whole screen, the menu bar and the Dock gone). The setting unset is Zoom;
+// the older switch, Minimize or not, before it
+long ibOSXGetTitleBarDoubleClick()
+{
+    const long zoom = wxTOPLEVEL_BUTTON_MAXIMIZE | wxTOPLEVEL_BUTTON_RESTORE;
+    NSUserDefaults* const defaults = [NSUserDefaults standardUserDefaults];
+    NSString* const action = [defaults stringForKey:@"AppleActionOnDoubleClick"];
+    if ( action == nil )
+        return [defaults boolForKey:@"AppleMiniaturizeOnDoubleClick"] ? wxTOPLEVEL_BUTTON_ICONIZE : zoom;
+    if ( [action isEqualToString:@"Minimize"] )
+        return wxTOPLEVEL_BUTTON_ICONIZE;
+    if ( [action isEqualToString:@"None"] )
+        return 0;
+    return zoom;
 }

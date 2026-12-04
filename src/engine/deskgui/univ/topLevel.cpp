@@ -23,6 +23,8 @@
 
     // the system's title bar given back unseen, for the Mac's buttons to work (topLevelCocoa.mm)
     void ibOSXSetTitleBarHidden(wxWindow* window);
+    // the title bar's button a double click is, as the person set it (topLevelCocoa.mm)
+    long ibOSXGetTitleBarDoubleClick();
 #endif
 
 ibWindowShowLocker::ibWindowShowLocker(wxTopLevelWindow *window)
@@ -880,17 +882,33 @@ void ibTopLevelWindow<W>::OnLeftUp(wxMouseEvent& event)
 }
 
 // The title bar double-clicked is its maximize or restore button clicked, as the canon's (wxWin32FrameInputHandler) -
-// for a window that has the button: the canon's maximized any.
+// for a window that has the button: the canon's maximized any. On the Mac it is the button the person set
+// (ibOSXGetTitleBarDoubleClick), the maximize or restore zooming the window to its screen's visible frame and back -
+// the menu bar and the Dock staying - and not the green's full screen (2026-12-03: through ClickTitleBarButton it took
+// the whole screen); in full screen nothing.
 template <class W>
 void ibTopLevelWindow<W>::OnLeftDClick(wxMouseEvent& event)
 {
+#ifdef __WXOSX__
+    const long button = GetDecorationsStyle() & ibOSXGetTitleBarDoubleClick();
+#else
     const long button = GetDecorationsStyle() & (wxTOPLEVEL_BUTTON_MAXIMIZE | wxTOPLEVEL_BUTTON_RESTORE);
+#endif // __WXOSX__
     if ( button == 0 || HitTest(GetClientPoint(event)) != wxHT_TOPLEVEL_TITLEBAR )
     {
         event.Skip();
         return;
     }
 
+#ifdef __WXOSX__
+    if ( this->IsFullScreen() )
+        return;
+    if ( button & (wxTOPLEVEL_BUTTON_MAXIMIZE | wxTOPLEVEL_BUTTON_RESTORE) )
+    {
+        this->Maximize(!this->IsMaximized());
+        return;
+    }
+#endif // __WXOSX__
     ClickTitleBarButton(button);
 }
 
