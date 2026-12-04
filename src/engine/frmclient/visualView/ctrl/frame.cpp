@@ -195,11 +195,17 @@ void ibValueFrame::ApplyLook(wxWindow* window, const ibProtocolNode& node, const
 	if (window == nullptr)
 		return;
 
-	// Unset — no text, or a stored form's text with no size: the window keeps its parent's. wxNullFont is not that (the
-	// desktop's ApplyLook): a notebook draws every inactive tab with no font at all.
-	const wxFont font = typeConv::StringToFont(node.GetString(ibProtocol::ibForm::ibProperty::Font));
-	if (font.IsOk())
-		window->SetFont(font);
+	// Unset — no text, or one that says nothing: the window keeps its parent's. wxNullFont is not "unset" (the desktop's
+	// ApplyLook): a notebook draws every inactive tab with no font at all. One that names no size of its own — "the same,
+	// but bold" — is laid over the parent's (ibFont::Over), the size the parent's, as the browser client leaves the size
+	// to the theme (control.js, applyFont).
+	ibFont font;
+	font.FromString(node.GetString(ibProtocol::ibForm::ibProperty::Font));
+	if (font.IsOk()) {
+		const wxWindow* const parent = window->GetParent();
+		const wxFont usual = parent != nullptr ? parent->GetFont() : *wxNORMAL_FONT;
+		window->SetFont(typeConv::FontToWxFont(font.Over(typeConv::WxFontToFont(usual))));
+	}
 
 	// THE PLATFORM'S OWN LOOK — a colour the form leaves empty: its author picked none (Max, 2026-11-24: the property
 	// holds "the platform's", not the light look's colour). Both the platform's: the form's ink in the look in force, and

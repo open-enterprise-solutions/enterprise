@@ -779,9 +779,7 @@ struct ibSpreadsheetDescription {
 
 	ibFont GetCellFont(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell != nullptr && cell->m_font.IsOk())
-			return cell->m_font;
-		return ibDefaultSpreadsheetFont();
+		return cell != nullptr ? cell->m_font.Over(ibDefaultSpreadsheetFont()) : ibDefaultSpreadsheetFont();
 	}
 
 	void SetCellFont(int row, int col, const ibFont& font) {

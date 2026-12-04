@@ -134,7 +134,7 @@ void ApplyAttr(ibSpreadsheetCellDescription& cell, const ibCompositionAttr& attr
 	if (attr.m_textColour.IsOk())
 		cell.m_textColour = attr.m_textColour;
 	if (attr.m_font.IsSaid())
-		cell.m_font = attr.m_font.Over(cell.m_font.IsOk() ? cell.m_font : ibDefaultSpreadsheetFont());
+		cell.m_font = attr.m_font.Over(cell.m_font.Over(ibDefaultSpreadsheetFont()));
 	if (attr.m_horizontalAlignment != ibAlignment_Default) {
 		cell.m_alignHorz = SheetAlignmentOf(attr);
 		cell.m_alignVert = ibAlignmentVert_Center;

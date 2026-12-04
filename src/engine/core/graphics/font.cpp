@@ -48,7 +48,7 @@ bool ibFont::FromString(const ibString& text)
 	}
 
 	if (piece[3].ToLong(&number))
-		font.m_pointSize = number;
+		font.m_pointSize = number > 0 ? number : 0;
 
 	if (piece[4].ToLong(&number))
 		font.m_family = number >= ibFONTFAMILY_DEFAULT && number <= ibFONTFAMILY_TELETYPE

@@ -51,22 +51,38 @@ struct CORE_API ibFont {
 	ibString     m_faceName;                            // empty = the family's default face
 	ibFontStyle  m_style = ibFONTSTYLE_NORMAL;
 	int          m_weight = ibFONTWEIGHT_NORMAL;        // numeric, as wxFont::GetNumericWeight: any from 1 to 1000
-	double       m_pointSize = 0;                       // fractional, as wxFont::GetFractionalPointSize; 0 = no font at all
+	double       m_pointSize = 0;                       // fractional, as wxFont::GetFractionalPointSize; 0 = the usual size (Over)
 	ibFontFamily m_family = ibFONTFAMILY_DEFAULT;
 	bool         m_underlined = false;
 	bool         m_strikethrough = false;
 
-	bool IsOk() const { return m_pointSize > 0; }
+	// A font that says something — a part other than a new font's. "The same, but bold" names no size of its own: it is a
+	// font, and the size is the usual one's where it is laid (Over). One that says nothing is no font at all.
+	bool IsOk() const {
+		return m_pointSize > 0 || !m_faceName.IsEmpty() || m_style != ibFONTSTYLE_NORMAL || m_weight != ibFONTWEIGHT_NORMAL
+			|| m_family != ibFONTFAMILY_DEFAULT || m_underlined || m_strikethrough;
+	}
+
+	// THIS FONT LAID OVER THE USUAL ONE — the one a window, a cell, a sheet would have without it: the usual one when this
+	// says nothing, the usual one's size when this names none (as ibCompositionFont::Over lays what a rule says).
+	ibFont Over(const ibFont& usual) const {
+		if (!IsOk())
+			return usual;
+		ibFont font = *this;
+		if (font.m_pointSize <= 0)
+			font.m_pointSize = usual.m_pointSize;
+		return font;
+	}
 
 	// The size in whole points — as wxFont::GetPointSize beside the fractional one.
 	int GetPointSize() const { return static_cast<int>(m_pointSize + 0.5); }
 
 	// A text — the form fonts were always written in (the sides' typeConv FontToString), byte for byte:
-	// `face,style,weight,pointSize,family,underlined`, e.g. "Arial,90,700,8,70,0". The size is whole points, the
-	// strikethrough is not in it. The text is the whole font, read leniently, as that reader read: a piece that
-	// is not a number reads as a new font's, a style, weight or family out of range as the ordinary one, and the
-	// weights before wxWidgets 3.1.2 (90 normal, 91 light, 92 bold) as today's. Refused — an empty text — the
-	// font is left alone.
+	// `face,style,weight,pointSize,family,underlined`, e.g. "Arial,90,700,8,70,0". The size is whole points, 0 for the
+	// usual one, the strikethrough is not in it. The text is the whole font, read leniently, as that reader read: a piece
+	// that is not a number reads as a new font's, a size of none or below (the -1 a text written by hand carries) as the
+	// usual one, a style, weight or family out of range as the ordinary one, and the weights before wxWidgets 3.1.2
+	// (90 normal, 91 light, 92 bold) as today's. Refused — an empty text — the font is left alone.
 	bool FromString(const ibString& text);
 
 	// …and the text it reads from — empty for no font at all.

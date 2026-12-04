@@ -28,7 +28,7 @@ public:
 	{
 	}
 
-	// Unset — no text, or a stored one with no size.
+	// Unset — no text, or one that says nothing (ibFont::IsOk); one with no size of its own is a font, the usual size.
 	virtual bool IsEmptyProperty() const override { return !GetValueAsFont().IsOk(); }
 
 	// set/get property data

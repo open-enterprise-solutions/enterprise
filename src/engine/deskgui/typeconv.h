@@ -20,11 +20,13 @@
 namespace typeConv
 {
 	// ⭐ THE CORE'S FONT AND COLOUR AS wx's, and back — field by field (core/graphics/font.h, colour.h: the
-	// words are wx's, with wx's numbers). An unset one is an unset one on either side.
+	// words are wx's, with wx's numbers). An unset one is an unset one on either side. One that names no size takes
+	// the platform's (wxFontInfo's own: wxFontInfo(0) would be a font of no size); a caller that has a usual font lays it
+	// over that first (ibFont::Over).
 	inline wxFont FontToWxFont(const ibFont& font) {
 		if (!font.IsOk())
 			return wxNullFont;
-		return wxFont(wxFontInfo(font.m_pointSize)
+		return wxFont((font.m_pointSize > 0 ? wxFontInfo(font.m_pointSize) : wxFontInfo())
 			.FaceName(font.m_faceName)
 			.Family(static_cast<wxFontFamily>(font.m_family))
 			.Style(static_cast<wxFontStyle>(font.m_style))
