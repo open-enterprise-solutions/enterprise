@@ -83,6 +83,8 @@ bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceP
 		ibChoiceParameterRowDescription row;
 		row.m_parameter = AppIdOf(node, ibT("parameter"));
 		ReadPath(node, row.m_source);
+		if (auto fixed = node.FindField(ibT("value")); fixed && fixed->Kind() == ibDataKind::Child && fixed->AsChild())
+			row.m_value = *fixed->AsChild();
 
 		// ⚠ AN ANSWER THIS BUILD DOES NOT KNOW IS LEFT AT THE DEFAULT rather than cast. Clear is the one
 		// reading that cannot quietly keep a value belonging to somebody else — which is also what a row
@@ -106,6 +108,8 @@ bool ibChoiceLinkDescriptionMemory::WriteNode(ibDataValue& value, const ibChoice
 		auto one = std::make_shared<ibDataNode>();
 		one->AddField(ibT("parameter"), ibDataValue::Int(row.m_parameter));
 		WritePath(*one, row.m_source);
+		if (row.HasValue())
+			one->AddField(ibT("value"), ibDataValue::Child(std::make_shared<ibDataNode>(row.m_value)));
 		one->AddField(ibT("onChange"), ibDataValue::Int((int)row.m_onChange));
 		rows.push_back(ibDataValue::Child(one));
 	}

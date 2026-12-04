@@ -1,6 +1,7 @@
 #include "propertyChoiceLink.h"
 
 #include "core/serialize/dataBuilder.h"   // ibDataNode — the row the lists come with
+#include "core/description/typeDescription.h"   // ibTypeDescriptionMemory — a parameter's type, as the server wrote it
 #include "frmclient/win/picture.h"        // ibProtocolPicture — an item's picture, as the wire names it
 #include "protocol/protocolStudio.h"            // ibProtocol::ibSchema::ibProperties — the row's keys, as the server's property writes them
 
@@ -70,6 +71,21 @@ void ibChoiceParameterList(const ibBackendProperty* property, const ibAppMetaId&
 		for (const ibDataNode& field : target->Children())
 			AddItem(list, field);
 	}
+}
+
+bool ibChoiceParameterType(const ibBackendProperty* property, const ibAppMetaId& type, const ibAppMetaId& parameter,
+	ibTypeDescription& typeDesc)
+{
+	const ibDataNode row = RowOf(property);
+	if (const auto target = Target(row, type)) {
+		for (const ibDataNode& field : target->Children()) {
+			if (field.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Id) != parameter)
+				continue;
+			const auto written = field.FindProperty(ibProtocol::ibSchema::ibProperties::Type);
+			return written && ibTypeDescriptionMemory::ReadNode(*written, typeDesc) && typeDesc.IsOk();
+		}
+	}
+	return false;
 }
 
 void ibChoiceSourceList(const ibBackendProperty* property, ibPropertyChoiceList& list)

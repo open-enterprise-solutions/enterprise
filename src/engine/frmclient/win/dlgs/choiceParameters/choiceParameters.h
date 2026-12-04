@@ -5,6 +5,12 @@
 // chosen into. A row says three things: which parameter of the target it fills, where its value comes
 // from, and what becomes of an already chosen value when that source changes.
 //
+// ⭐ …OR THE VALUE ITSELF (#773): a row may hold a fixed value instead of taking one from an attribute — only
+// warehouses of one kind, only what is not marked for deletion. "Add value" adds such a row; its Value cell is a report
+// parameter's (ibRowValueCellRenderer), typed by the parameter's type as the server sends it. A row is one or the other:
+// a value set clears its attribute, an attribute chosen clears its value; a fixed value never changes, so On change
+// says nothing for it.
+//
 // It edits a BUFFER, not the property: the description is copied in when the dialog opens and written
 // back only on OK, so Cancel really cancels — the shape the schedule editor beside it uses.
 //
@@ -40,6 +46,7 @@
 #include "frmclient/frmclient.h"   // FRMCLIENT_API
 #include "deskgui/univ/dataview/dataview.h"
 #include "core/description/choiceLinkDescription.h"
+#include "core/description/typeDescription.h"   // ibTypeDescription — what a parameter's fixed value is typed in
 
 class FRMCLIENT_API ibBackendProperty;
 
@@ -75,6 +82,7 @@ private:
 		ibSourceDescription m_path;
 		wxString            m_label;
 		wxIcon              m_icon;
+		ibTypeDescription   m_type;   // a parameter's: what a row holding a fixed value types it in; empty — none is fixed
 	};
 
 	void BuildControls();
@@ -90,6 +98,10 @@ private:
 	wxString RowCellText(unsigned int row, unsigned int col) const;
 	bool SetRowCellText(unsigned int row, unsigned int col, const wxString& text);
 
+	// A row's fixed value as its parameter's type writes it; and the type itself — empty where none is fixed.
+	wxString ValueText(const ibChoiceParameterRowDescription& line) const;
+	ibTypeDescription FixedTypeOf(const ibChoiceParameterRowDescription& line) const;
+
 	void FillAvailable();
 	void FillRows();
 	void ShowSelection();
@@ -101,6 +113,7 @@ private:
 	void MoveRow(long from, long to);
 
 	void OnAdd(wxCommandEvent&);
+	void OnAddValue(wxCommandEvent&);
 	void OnRemove(wxCommandEvent&);
 	void OnMoveUp(wxCommandEvent&);
 	void OnMoveDown(wxCommandEvent&);
@@ -128,6 +141,7 @@ private:
 
 	ibBackendProperty*            m_property = nullptr;
 	ibChoiceParametersDescription m_params;              // the buffer
+	const class ibMetaData*       m_metaData = nullptr;  // the field's application — the one a fixed value is read against
 
 	// WHAT THE PROPERTY ANSWERED, HELD — see the note at the top of this file.
 	std::vector<ibOffered> m_parameters;   // the fields of what this one refers to — offered in the NAME cell

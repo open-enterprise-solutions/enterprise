@@ -7,6 +7,8 @@
 #include "backend/metaCollection/partial/catalog.h"        // ListOwner and the Owner attribute it declares
 #include "backend/backend_type.h"                          // ibBackendTypeSourceFactory — a control
 #include "backend/srcDataObject.h"                         // the form — a source over its own attributes
+#include "backend/metadataSerialization.h"                 // ibDeserializeValue — a row's fixed value
+#include "backend/backend_exception.h"                     // ibCoreException — a fixed value of a type the application lacks
 
 #include <algorithm>   // a deleted field taken out of the neighbourhood, a row naming one out of the table
 
@@ -290,18 +292,24 @@ ibString ibChoiceHolderName(const ibPropertyObject* owner)
 	return fields != nullptr ? fields->GetSourceName() : ibString();
 }
 
-ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaId& id)
+const ibValueMetaObjectAttributeBase* ibChoiceTargetField(const ibPropertyObject* owner, const ibAppMetaId& id)
 {
 	// A composite field refers to more than one thing; the parameter belongs to one of them, and which
 	// one is answered by finding it rather than by asking the author to say again.
 	for (const ibValueMetaObjectRecordData* target : ReferencedObjects<ibValueMetaObjectRecordData>(owner)) {
 		for (const ibValueMetaObjectAttributeBase* field : target->GetGenericAttributeArrayObject()) {
 			if (field->GetAppMetaId() == id && !field->IsDeleted())
-				return field->GetName();
+				return field;
 		}
 	}
 
-	return ibEmptyString;
+	return nullptr;
+}
+
+ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaId& id)
+{
+	const ibValueMetaObjectAttributeBase* field = ibChoiceTargetField(owner, id);
+	return field != nullptr ? field->GetName() : ibEmptyString;
 }
 
 // The types this field refers to, as a list to pick from — ReferencedObjects, said as rows, each by the application's
@@ -440,8 +448,22 @@ void ibVariantChoiceParameters::RefreshParametersDesc() const
 		return;
 	std::vector<ibChoiceParameterRowDescription>& rows = m_paramsDesc.m_rows;
 	std::erase_if(rows, [this, metaData](const ibChoiceParameterRowDescription& row) {
-		return metaData->FindAnyObjectByFilter(row.m_parameter, true) == nullptr
-			|| ibChoiceHolderFieldName(m_ownerProperty, row.m_source).IsEmpty();
+		if (metaData->FindAnyObjectByFilter(row.m_parameter, true) == nullptr)
+			return true;
+		if (!row.HasValue())
+			return ibChoiceHolderFieldName(m_ownerProperty, row.m_source).IsEmpty();
+		// ⭐ A FIXED VALUE (#773) IS GONE WITH ITS TYPE: one the application no longer reads, or one the parameter no
+		// longer holds — retyped from an enumeration to a string, say — as a switch's item of a type its field no longer
+		// has (propertyChoices.cpp). Kept, it would narrow the list by a value no record can hold.
+		const ibValueMetaObjectAttributeBase* parameter = ibChoiceTargetField(m_ownerProperty, row.m_parameter);
+		if (parameter == nullptr)
+			return false;   // a field of what is chosen the owner does not reach now (a predefined one) — as the name says <gone>
+		try {
+			return !parameter->GetTypeDesc().ContainType(ibDeserializeValue(row.m_value, metaData).GetClassType());
+		}
+		catch (const ibCoreException&) {
+			return true;
+		}
 	});
 	m_object_version.store(object_version, std::memory_order_release);
 }

@@ -13670,8 +13670,8 @@ msgid "Keep"
 msgstr "Залишити"
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:147
-msgid "The parameters used when a value is chosen into this field. A row gives the parameter's name and the attribute to take its value from."
-msgstr "Параметри, що застосовуються під час вибору значення в це поле. Рядок задає ім'я параметра і реквізит, з якого береться його значення."
+msgid "The parameters used when a value is chosen into this field. A row gives the parameter's name and the attribute to take its value from, or the value itself."
+msgstr "Параметри, що застосовуються під час вибору значення в це поле. Рядок задає ім'я параметра і реквізит, з якого береться його значення, або саме значення."
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:154
 msgid "This field refers to nothing, so there is no list for a parameter to narrow. Give it a reference type first."
@@ -19008,6 +19008,35 @@ msgstr "Вертикальні лінії"
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:503
 msgid "Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."
 msgstr "Чи малюється лінія між двома колонками. Типово увімкнено. Якщо вимкнено, клітинки рядка стоять поруч без ліній — таблиці з однієї-двох колонок вони не потрібні; у шапки лишаються свої лінії, поточну клітинку і далі підсвічено."
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:335
+msgid "Add value"
+msgstr "Додати значення"
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:336
+msgid "Add a row that narrows the list by a fixed value instead of an attribute."
+msgstr "Додати рядок, який звужує список за заданим значенням, а не за реквізитом."
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:781
+msgid ""
+"A row has no parameter name.\n"
+"\n"
+"Choose one in the Name column - it says WHICH field of the chosen object this narrows - or remove the row."
+msgstr ""
+"У рядка не вказано ім'я параметра.\n"
+"\n"
+"Виберіть його в колонці Ім'я - воно визначає, ЯКЕ поле вибраного об'єкта звужується, - або видаліть рядок."
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:786
+#, c-format
+msgid ""
+"The row for '%s' takes its value from nowhere.\n"
+"\n"
+"Choose an attribute to take it from, or set the value itself where the parameter allows one - or remove the row."
+msgstr ""
+"Рядок '%s' нізвідки не бере значення.\n"
+"\n"
+"Виберіть реквізит, з якого його брати, або задайте саме значення, якщо параметр це дозволяє, - або видаліть рядок."
 
 #: src/engine/backend/metadataApplication.cpp
 msgid "The package or the configuration it goes into is not in this application."
