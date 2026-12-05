@@ -70,12 +70,11 @@ bool ibValueMetaObjectFormBase::SaveFormData(ibBackendValueForm* valueForm) {
 	ibMemoryBuffer memoryBuffer;
 	if (valueForm->SaveForm(memoryBuffer)) {
 		SetFormData(memoryBuffer);
-		// Studio's form-edit commit — invalidate this form's compile-cache
-		// entry so the next FindCompileModule rebuilds the form value via the
-		// stored ibDeferredForm rebuilder. Caller is always the visual form
-		// editor; runtime never reaches here.
+		// Studio's form-edit commit (the visual form editor, an assistant's form step; runtime never reaches here):
+		// the compile-cache entry follows what was saved — kept when it is the value saved, rebuilt by the stored
+		// ibDeferredForm on the next FindCompileModule when it is not.
 		if (auto* cc = m_metaData ? m_metaData->GetCompileCache() : nullptr)
-			cc->InvalidateCompileModule(this);
+			cc->CommitCompileModule(this, valueForm->GetImplValueRef());
 		return !memoryBuffer.IsEmpty();
 	}
 	return false;   // form refused to serialize (e.g. a dynamic list with no queryable source) — don't commit
