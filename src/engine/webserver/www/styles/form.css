@@ -879,14 +879,52 @@ oes-table .tabulator-col:has(.column-header.sortable) {
 	cursor: pointer;
 }
 
-/* A group drawn as one column: its columns' captions and texts one under the other, or side by side in one cell. */
-oes-table .column-header.joined {
-	white-space: pre-line;
+/* A group drawn as one column: its columns in a grid of their own (src/table/table.js, placed) — the k-th column of
+   every line in the k-th track, as the desktop's layout stands them — its header a cell over each column. Each cell has
+   the cell's own padding, and the group's cell gives up its own; a rule at a cell's end where another stands after it,
+   none between the columns of an in-cell group; in the header, a rule under a title where another stands under it. */
+oes-table .joined {
+	display: grid;
+	min-width: 0;
 }
 
-oes-table .joined.in-cell {
-	display: flex;
-	gap: 0.5em;
+oes-table .joined > * {
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: calc(1rem + 9px);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 3px 0.3rem;
+}
+
+oes-table .joined .joined {
+	margin: -3px -0.3rem;
+}
+
+oes-table .tabulator .tabulator-cell:has(> .joined),
+oes-table .tabulator .tabulator-header .tabulator-col-content:has(.joined.titles) {
+	padding: 0;
+}
+
+oes-table .joined > .ruled {
+	border-inline-end: 1px solid var(--oes-table-border);
+}
+
+oes-table .joined.titles > * {
+	align-content: center;
+}
+
+oes-table .joined.titles > .ruled {
+	border-inline-end-color: var(--oes-border);
+}
+
+oes-table .joined.titles > .over {
+	border-bottom: 1px solid var(--oes-border);
+}
+
+oes-table .grid.no-vertical-lines .tabulator-tableholder .tabulator-row:not(.tabulator-calcs) .joined > .ruled {
+	border-inline-end-color: transparent;
 }
 
 /* A column's footer: its picture and text, where its alignment puts them, the lines its table says (its FooterHeight). */

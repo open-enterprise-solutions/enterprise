@@ -81,8 +81,9 @@ by a patch is updated in place, so the focus and the caret stay where they were.
   cursor's cell opens its editor. A column that takes no typing still opens, for its buttons.
 - **The first column's cell is the row's too**, in every view: the step in, the place of the expander, the row's picture,
   then the value. A row with a group's caption is that caption, across the whole line. A table has its footer and its
-  column groups: side by side under a title, one under the other, in one cell; its header and footer take the lines it
-  says. A column is dragged by its header where the columns are a plain row.
+  column groups: side by side under a title, one under the other, in one cell — a group drawn as one column lays its
+  columns in a grid of its own, a header cell over each, as the desktop's layout does; its header and footer take the
+  lines it says. A column is dragged by its header where the columns are a plain row.
 - **A table holds a window of rows, not the list** — the thin client's: a page is as many rows as the window shows,
   read when fewer than five are left past its edge, and the side left behind is let go, so a list scrolled to its end
   holds about two windows. Its scrollbar says only whether there are rows before and after (at the top, in the middle,

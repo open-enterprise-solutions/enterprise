@@ -1,4 +1,5 @@
 """A table's footer, its column groups, what the cursor stands on, the cell's editor, and its columns' views."""
+import re
 import unittest
 
 from harness import NAME, STOCK, PageTest, column, group, row, tab
@@ -60,6 +61,16 @@ class Groups(PageTest):
     def headers(self):
         return [text.strip() for text in self.page.locator('.tabulator-header .tabulator-col-title').all_text_contents()]
 
+    def titles(self):
+        """The header cells of a group drawn as one column, in order."""
+        return [text.strip() for text in self.page.locator('.tabulator-header .joined.titles > div').all_text_contents()]
+
+    def title(self, text):
+        return self.page.locator('.tabulator-header .joined.titles > div', has_text=re.compile(f'^{re.escape(text)}$')).first.bounding_box()
+
+    def cell(self, column_id):
+        return self.page.locator(f'.tabulator-tableholder .joined [data-column="{column_id}"]').first.bounding_box()
+
     def test_side_by_side_is_a_column_each_the_title_over_them(self):
         page = self.start({'tabs': [tab(columns=self.columns(SIDE_BY_SIDE, True))]})
         self.row('Item 1').wait_for()
@@ -112,20 +123,24 @@ class Groups(PageTest):
         page = self.start({'tabs': [tab(columns=self.nested())]})
         self.row('Item 1').wait_for()
         outer = page.locator('.tabulator-tableholder .joined.one-under-another').first
+        self.assertEqual(outer.locator('[data-column]').count(), 3)
         # Two lines, not three: the in-cell group is the second one, its two columns side by side in it.
-        self.assertEqual(outer.locator(':scope > div').count(), 2)
-        inner = outer.locator(':scope > div').nth(1).locator('.joined.in-cell')
-        self.assertEqual(inner.locator('[data-column]').count(), 2)
-        unit, ratio = inner.locator(f'[data-column="{STOCK}"]').bounding_box(), inner.locator('[data-column="4"]').bounding_box()
+        quantity, unit, ratio = self.cell(NAME), self.cell(STOCK), self.cell(4)
         self.assertEqual(unit['y'], ratio['y'])
         self.assertGreater(ratio['x'], unit['x'])
-        quantity = outer.locator(f':scope > [data-column="{NAME}"]').bounding_box()
         self.assertGreater(unit['y'], quantity['y'])
+        # …and the column over them as wide as the two.
+        self.assertEqual(quantity['x'], unit['x'])
+        self.assertAlmostEqual(quantity['x'] + quantity['width'], ratio['x'] + ratio['width'], delta=1)
 
     def test_an_in_cell_group_inside_a_group_titles_its_line_with_its_caption(self):
         self.start({'tabs': [tab(columns=self.nested())]})
         self.row('Item 1').wait_for()
-        self.assertIn('Quantity\nUnit and ratio', self.headers())
+        # One cell over the in-cell group's columns, its caption: not one a column.
+        self.assertEqual(self.titles(), ['Quantity', 'Unit and ratio'])
+        merged, unit, ratio = self.title('Unit and ratio'), self.cell(STOCK), self.cell(4)
+        self.assertEqual(merged['x'], unit['x'])
+        self.assertAlmostEqual(merged['x'] + merged['width'], ratio['x'] + ratio['width'], delta=1)
 
     def test_a_group_inside_a_group_keeps_its_footers_laid_as_it(self):
         inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit', state={'FooterText': 'pcs'}),
@@ -135,9 +150,12 @@ class Groups(PageTest):
         self.row('Item 1').wait_for()
         page.wait_for_selector('.column-footer')
         self.assertEqual(footers(page), ['150', 'pcs', '1'])
-        nested = page.locator('.tabulator-calcs .joined.one-under-another .joined.in-cell .column-footer')
-        self.assertEqual(nested.count(), 2)
-        self.assertEqual(nested.nth(0).bounding_box()['y'], nested.nth(1).bounding_box()['y'])
+        placed = page.locator('.tabulator-calcs .joined.one-under-another > div')
+        quantity, unit, ratio = (placed.nth(n).bounding_box() for n in range(3))
+        self.assertEqual(unit['y'], ratio['y'])
+        self.assertGreater(unit['y'], quantity['y'])
+        # Each under its column.
+        self.assertAlmostEqual(ratio['x'], self.cell(4)['x'], delta=1)
 
     def test_a_titled_side_by_side_group_inside_a_group_is_drawn_not_dropped(self):
         inner = group(10, 'Unit and ratio', [column(STOCK, 'Unit'), column(4, 'Ratio')], SIDE_BY_SIDE, True)
@@ -146,9 +164,80 @@ class Groups(PageTest):
         self.row('Item 1').wait_for()
         outer = page.locator('.tabulator-tableholder .joined.one-under-another').first
         self.assertEqual(outer.locator('[data-column]').count(), 3)
-        self.assertEqual(outer.locator(':scope > div').count(), 2)
+        self.assertEqual(self.cell(STOCK)['y'], self.cell(4)['y'])
         # Its title shown: a line of the header over its columns' titles, as the desktop gives it a band.
-        self.assertIn('Quantity\nUnit and ratio\nUnit Ratio', self.headers())
+        self.assertEqual(self.titles(), ['Quantity', 'Unit and ratio', 'Unit', 'Ratio'])
+        caption, unit, ratio = self.title('Unit and ratio'), self.title('Unit'), self.title('Ratio')
+        self.assertGreater(unit['y'], caption['y'])
+        self.assertEqual(caption['x'], unit['x'])
+        self.assertAlmostEqual(caption['x'] + caption['width'], ratio['x'] + ratio['width'], delta=1)
+
+    def lines(self, second, widths=(80, 120, 60, 140, 70, 90), selection=1):
+        """A stack of two lines side by side: three columns over the ones given (ids 21-26), each asking its width."""
+        captions = ['Customer', 'Phones', 'Car', 'Payer', 'Plate', 'VIN']
+        made = [column(21 + n, captions[n], Width=widths[n]) for n in range(6)]
+        rows = [{'id': n, 'parent': 0, 'container': False, 'readOnly': False, 'group': '',
+                 'cells': {str(21 + k): f'{captions[k]} {n}' for k in range(6)}} for n in range(1, 4)]
+        lines = [group(10, 'First', made[:3], SIDE_BY_SIDE), group(11, 'Second', made[3:3 + second], SIDE_BY_SIDE)]
+        return {'tabs': [tab(columns=[group(9, 'Both', lines, ONE_UNDER_ANOTHER)], rows=rows, footer=True,
+                             selection=selection)]}
+
+    def test_lines_of_as_many_columns_stand_in_one_grid(self):
+        self.start(self.lines(3))
+        self.row('Customer 1').wait_for()
+        # The k-th column of each line under the k-th of the other, as wide as the wider of the two asks.
+        for upper, lower in ((21, 24), (22, 25), (23, 26)):
+            top, bottom = self.cell(upper), self.cell(lower)
+            self.assertGreater(bottom['y'], top['y'])
+            self.assertAlmostEqual(top['x'], bottom['x'], delta=1)
+            self.assertAlmostEqual(top['width'], bottom['width'], delta=1)
+        # The tracks share the width as the columns ask: 120 : 90 for the second and the third (the first has the row's own).
+        second, third = self.cell(22)['width'], self.cell(23)['width']
+        self.assertAlmostEqual(second / third, 120 / 90, delta=0.05)
+
+    def test_each_column_of_a_line_has_its_header_cell_over_it(self):
+        self.start(self.lines(3))
+        self.row('Customer 1').wait_for()
+        self.assertEqual(self.titles(), ['Customer', 'Phones', 'Car', 'Payer', 'Plate', 'VIN'])
+        for caption, column_id in (('Customer', 21), ('Plate', 25), ('VIN', 26)):
+            over, under = self.title(caption), self.cell(column_id)
+            self.assertAlmostEqual(over['x'], under['x'], delta=1)
+            self.assertAlmostEqual(over['width'], under['width'], delta=1)
+        self.assertGreater(self.title('Payer')['y'], self.title('Customer')['y'])
+
+    def test_a_shorter_line_s_last_column_takes_the_tracks_left(self):
+        self.start(self.lines(2))
+        self.row('Customer 1').wait_for()
+        payer, plate, car = self.cell(24), self.cell(25), self.cell(23)
+        self.assertAlmostEqual(payer['x'], self.cell(21)['x'], delta=1)
+        self.assertAlmostEqual(plate['x'], self.cell(22)['x'], delta=1)
+        self.assertAlmostEqual(plate['x'] + plate['width'], car['x'] + car['width'], delta=1)
+        plate_title, car_title = self.title('Plate'), self.title('Car')
+        self.assertAlmostEqual(plate_title['x'] + plate_title['width'], car_title['x'] + car_title['width'], delta=1)
+
+    def test_the_footers_of_a_grid_stand_under_their_columns(self):
+        page = self.start(self.lines(3))
+        self.row('Customer 1').wait_for()
+        page.wait_for_selector('.tabulator-calcs .joined')
+        cells = page.locator('.tabulator-calcs .joined > div')
+        self.assertEqual(cells.count(), 6)
+        for n, column_id in enumerate(range(21, 27)):
+            self.assertAlmostEqual(cells.nth(n).bounding_box()['x'], self.cell(column_id)['x'], delta=1)
+
+    def test_a_column_of_a_line_is_marked_and_edited_by_itself(self):
+        page = self.start(self.lines(2, selection=0))
+        page.locator('.tabulator-row', has_text='Customer 2').locator('[data-column="25"]').click()
+        page.wait_for_function("document.querySelector('.current-cell')?.dataset.column === '25'")
+        self.assertEqual(page.locator('.current-cell').text_content().strip(), 'Plate 2')
+        # Its own editor, its own value and what was typed into it — not its neighbours' in the line.
+        page.locator('.tabulator-row', has_text='Customer 2').locator('[data-column="25"]').dblclick()
+        page.wait_for_selector('.tabulator-cell wa-input.cell-editor')
+        self.assertEqual(page.locator('.tabulator-cell wa-input').evaluate('(field) => field.value'), 'Plate 2')
+        page.keyboard.press('End')
+        page.keyboard.type('X')
+        page.keyboard.press('Enter')
+        page.wait_for_function("window.fake.events(5).length > 0")
+        self.assertEqual(self.sent(CHANGE)[0]['Args'], {'Row': 2, 'Column': 25, 'Text': 'Plate 2X'})
 
     def test_a_hidden_column_of_a_group_is_not_drawn(self):
         hidden = column(STOCK, 'Stock', state={'Visible': False})
