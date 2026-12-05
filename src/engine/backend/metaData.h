@@ -326,6 +326,12 @@ public:
 	// values (no rebuilder), and no-op for unknown descriptors.
 	bool InvalidateCompileModule(const ibValueMetaObject* moduleObject);
 
+	// ⭐ A FORM-EDIT COMMIT, said with WHAT WAS SAVED. The editor and an assistant's form step both edit the value this
+	// cache lent them (FindCompileModule); saved from that value, the entry already holds what was saved, so it stays and
+	// only its names go stale. Saved from any other copy, the entry is invalidated, as InvalidateCompileModule does.
+	// Asked without building: a pending or invalidated entry is not the value that was saved.
+	bool CommitCompileModule(const ibValueMetaObject* moduleObject, const ibValue* saved);
+
 	ibValue* FindCompileModuleRef(const ibValueMetaObject* moduleObject) const;
 
 	template <class T>

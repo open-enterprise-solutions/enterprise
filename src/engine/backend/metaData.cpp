@@ -326,6 +326,22 @@ bool ibCompileValueCache::InvalidateCompileModule(const ibValueMetaObject* modul
 	return true;
 }
 
+// 🛑 EVERY COMMIT USED TO INVALIDATE, and the value it dropped was most often the very one just saved: an assistant's
+// form step edits the cache's value and saves it, so the next step rebuilt the whole form from the blob it had just
+// written: four fifths of a form tool's own time (`sample` on the studio, 2026-12-04). With the frame's draws collapsed
+// (#682), it was most of what a step cost: a form of three hundred controls, 1178 steps, 13.9 s rebuilding, 3.3 s not.
+bool ibCompileValueCache::CommitCompileModule(const ibValueMetaObject* moduleObject, const ibValue* saved)
+{
+	auto it = m_cache.find(moduleObject);
+	if (it == m_cache.end()) return false;
+
+	if (saved == nullptr || !it->second.m_value || &(*it->second.m_value) != saved)
+		return InvalidateCompileModule(moduleObject);
+
+	it->second.m_value->InvalidateNames();
+	return true;
+}
+
 ibValue* ibCompileValueCache::FindCompileModuleRef(const ibValueMetaObject* moduleObject) const
 {
 	auto it = m_cache.find(moduleObject);
