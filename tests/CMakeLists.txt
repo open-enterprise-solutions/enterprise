@@ -230,6 +230,7 @@ add_executable(oes_tests
     test_sourceExplorer.cpp
     test_sourceDescription.cpp
     test_commandDescription.cpp
+    test_formCompileCache.cpp
     test_tabularHop.cpp
     test_sourceHopChain.cpp
     test_metadataMergeIds.cpp
