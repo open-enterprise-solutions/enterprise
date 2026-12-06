@@ -196,6 +196,17 @@ struct ibRunContext : ibRunContextSmall {
 	// nullptr for module-body entry (the Execute(bDelta=true) path).
 	ibRunContext* m_parentRunContext = nullptr;
 
+	// ⭐ A TRY OF THE CALLERS TAKES WHAT LEAVES THIS FRAME: the script called it (OPER_CALL, OPER_CALL_LAMBDA, a
+	// module's method through m_tryCall below) from inside a Try, or from a frame that has this set itself. A failure
+	// here is then not said here — the Try takes it (ibProcUnit::ExecuteBody, catchError). The engine's own calls (a
+	// handler, a module body, an evaluation) leave it false: what the engine does with a failure is its own business.
+	bool m_callerTry = false;
+
+	// The method this frame is calling now (OPER_CALL_METHOD) while a Try takes what leaves the call, or nullptr.
+	// The callee's frame is built behind the value's door (ibProcUnit::CallAsProc / CallAsFunc), and it is the call's
+	// target when its function bears this name: a handler the engine runs meanwhile (BeforeWrite under Write) is not.
+	const ibString* m_tryCall = nullptr;
+
 	// Bytecode-side function descriptor for the function this frame
 	// is executing. nullptr → frame is module-body (top-level
 	// descriptor body, not inside any function). Set at function

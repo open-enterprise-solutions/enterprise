@@ -676,6 +676,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A failure a script's Try takes is not reported.** A function without a Try of its own reported its failure at
+  once - a dialog in the desktop client, Error and a line in the messages in the browser - and only then passed it to
+  the caller whose Try took it: the script went on as written, behind a failure shown to the person. A function, a
+  lambda or a shared module's method called from inside a Try, or from a frame that was, leaves its failure to that
+  Try now (#794). A failure nobody takes is reported once, with its call stack, as before. What `ErrorDescription()`
+  answers in the Try is the failure's own text, as for one raised in the Try itself: the module and the line it was
+  reported at no longer come in front of it.
 - **A bold caption is bold in the desktop client too.** A control's font that names a weight, a style or underlining
   but no size of its own - "the same, but bold" - was dropped whole by the desktop client, and the control took its
   parent's font. Such a font is a font now, its size the usual one: a control takes what the text names with its

@@ -1212,6 +1212,8 @@ IB_NOINLINE void ibProcUnit::ExecuteBody(ibRunContext* pContext, ibValue* pvarRe
 	std::optional<ibString> coreRefusal;
 	const auto catchError = [&](const ibBackendException& err) -> bool {
 
+		pContext->m_tryCall = nullptr;   // the call it was set for has ended
+
 		const long trySize = tryList.size() - 1;
 		if (trySize >= 0) {
 
@@ -1235,8 +1237,11 @@ IB_NOINLINE void ibProcUnit::ExecuteBody(ibRunContext* pContext, ibValue* pvarRe
 			}
 		}
 
-		// Said here. Thrown after the catch, from this frame, not from the handler.
-		ibBackendException::ProcessError(err, m_pByteCode->m_listCode[lCodeLine]);
+		// Said here, unless a Try of the callers takes it (m_callerTry). Said here then, a failure the script handles
+		// itself reached the person as one — a dialog in the desktop client, Error in the web client — while the run
+		// went on behind it (#794). Thrown after the catch, from this frame, not from the handler.
+		if (!pContext->m_callerTry)
+			ibBackendException::ProcessError(err, m_pByteCode->m_listCode[lCodeLine]);
 		return false;
 	};
 
@@ -1786,6 +1791,8 @@ start_label:
 						receiver->GetParamDefValue(lMethodNum, i, cRunContext.m_pLocVars[i]);
 				}
 
+				// A module's method takes the Try from here (m_tryCall), and clears it when the call ends.
+				pContext->m_tryCall = !tryList.empty() || pContext->m_callerTry ? &funcName : nullptr;
 				if (receiver->HasRetVal(lMethodNum)) {
 					// ⭐ A METHOD THAT ANSWERED NOTHING ANSWERS UNDEFINED — never the previous call's value. This slot is
 					// the one calls write their answers into; a method that returned false without writing it left
@@ -1829,6 +1836,7 @@ start_label:
 					if (!receiver->CallAsProc(lMethodNum, cRunContext.m_pRefLocVars, realParamCount))
 						Raise(ibScriptError_ProcedureNotDone, funcName);
 				}
+				pContext->m_tryCall = nullptr;
 				if (receiverMoves)
 					pVariable2->Reset();   // the link before is let go — see OPER_GET_A
 			} break;
@@ -2027,6 +2035,7 @@ start_label:
 						}
 					}
 				}
+				cRunContext.m_callerTry = !tryList.empty() || pContext->m_callerTry;
 				m_ppArrayCode[lModuleNumber]->Execute(&cRunContext, pRetValue, false);
 				break;
 			}
@@ -2388,6 +2397,7 @@ start_label:
 				for (long i = callerArgCount; i < lambdaParamCount; i++)
 					pNewCtx->m_pRefLocVars[i] = nullptr;
 				pNewCtx->Enter(bfn, pLocalByteCode);
+				pNewCtx->m_callerTry = !tryList.empty() || pContext->m_callerTry;
 
 				fn->Execute(pNewCtx, pRetValue, false);
 				break;
@@ -2959,6 +2969,15 @@ void ibProcUnit::CallAsProc(const long lCodeLine, ibValue** ppParams, const long
 	for (long i = lSizeArray; i < cRunContext.m_lParamCount; i++)
 		cRunContext.m_pRefLocVars[i] = nullptr;
 
+	// ⭐ THE SCRIPT'S CALL, FROM A TRY: the frame on top is calling a method under a Try (m_tryCall), and this is
+	// that method. Asked by name, because this door serves the engine too: a handler run while the frame on top waits
+	// for something else is the engine's call, and what becomes of its failure is the engine's to say.
+	if (const ibProcUnitState* const state = ibSession::GetPUState()) {
+		const ibRunContext* const caller = state->GetCurrentRunContext();
+		cRunContext.m_callerTry = caller != nullptr && caller->m_tryCall != nullptr
+			&& m_pByteCode->FindMethod(*caller->m_tryCall) == lCodeLine;
+	}
+
 	//execute arbitrary code
 	Execute(&cRunContext, nullptr, false);
 }
@@ -2996,6 +3015,13 @@ void ibProcUnit::CallAsFunc(const long lCodeLine, ibValue& pvarRetValue, ibValue
 	// The tail the caller had nothing for — the entry opcode fills it (ibRunContext::Enter).
 	for (long i = lSizeArray; i < cRunContext.m_lParamCount; i++)
 		cRunContext.m_pRefLocVars[i] = nullptr;
+
+	// The script's call, from a Try — see CallAsProc.
+	if (const ibProcUnitState* const state = ibSession::GetPUState()) {
+		const ibRunContext* const caller = state->GetCurrentRunContext();
+		cRunContext.m_callerTry = caller != nullptr && caller->m_tryCall != nullptr
+			&& m_pByteCode->FindMethod(*caller->m_tryCall) == lCodeLine;
+	}
 
 	// `Cached` needs nothing here: the modifier is applied at the function's
 	// ENTRY OPCODE, which this call reaches like every other road into a body.

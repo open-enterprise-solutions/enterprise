@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "backend/backend_exception.h"
+#include "backend/backend_diagnostic.h"   // ibDiagnosticSink — what a failure reports, counted
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/procUnit.h"
 #include "backend/compiler/procUnitLambda.h"   // ibValueFunction — what a lambda took, read off it
@@ -1114,6 +1115,142 @@ TEST_F(BuiltInRuntime, ASharedModuleUnitFillsAHoleInTheMiddle) {
 	ibValue one(1);
 	ibValue* args[] = { &one };
 	EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Need")), ret, args, 1), ibBackendCoreException);
+}
+
+// A FAILURE A TRY OF THE CALLERS TAKES IS NOT SAID (#794). The innermost frame without a Try used to report
+// the failure at once — the dialog in the desktop client, Error in the web client — and only then send it up
+// to the caller whose Try took it: the script went on, and the person was shown a failure that was not one.
+// Each road the script calls by is held here: a function of the module, a lambda, a shared module's method,
+// and a frame without a Try between the Try and the failure. A failure nobody takes is said once, with its stack.
+namespace {
+class ReportedFailures : public ibDiagnosticSink {
+public:
+	ReportedFailures() { ibDiagnostics::Subscribe(this); }
+	~ReportedFailures() override { ibDiagnostics::Unsubscribe(this); }
+	virtual void OnDiagnostic(const ibDiagnostic& diagnostic) override {
+		if (diagnostic.m_kind == ibDiagnosticKind::Runtime)
+			m_seen.push_back(diagnostic);
+	}
+	std::vector<ibDiagnostic> m_seen;
+};
+} // namespace
+
+TEST_F(BuiltInRuntime, AFailureACallersTryTakesIsNotReported) {
+	ibSession session(wxT("caller-try"), ibSessionKind::Workspace);
+	ibSessionScope scope(&session);
+
+	struct StyleGuard {
+		const short saved = ibCompileCode::GetCodeStyle();
+		~StyleGuard() { ibCompileCode::SetCodeStyle(saved); }
+	} guard;
+	ibCompileCode::SetCodeStyle(CODE_CES);
+
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* root = cfg.GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	auto* mod = dynamic_cast<ibValueMetaObjectSharedModule*>(
+		cfg.CreateMetaObject(g_metaSharedModuleCLSID, root, false));
+	ASSERT_NE(mod, nullptr);
+	// No Try of its own: what leaves it is the caller's.
+	mod->SetModuleText(wxT("Function Helper(s) Public { return s[\"No\"]; }\n"));
+
+	ibValueModuleManagerStudio manager(&cfg, root);
+	ASSERT_TRUE(manager.Compile());
+	ASSERT_TRUE(manager.AddSharedModule(mod));
+	ibValueModuleManager::ibValueModuleUnit* unit = manager.FindSharedModule(mod);
+	ASSERT_NE(unit, nullptr);
+	ASSERT_TRUE(unit->Compile());
+	manager.InitializeRuntime();
+	manager.Run(false);
+	unit->InitializeRuntime();
+	unit->Run(false);
+	unit->InvalidateNames();
+
+	// Each road by itself, so a road that still reports is named.
+	const struct { const wxChar* road; const wxChar* src; } roads[] = {
+		{ wxT("a shared module's method"),
+			wxT("function Read(s) { try { return Lib.Helper(s); } except { return 7; } }\n") },
+		{ wxT("a frame without a Try between"),
+			wxT("function Pass(s) { return Lib.Helper(s); }\n")
+			wxT("function Read(s) { try { return Pass(s); } except { return 7; } }\n") },
+		{ wxT("a function of the module"),
+			wxT("function Near(s) { return s[\"No\"]; }\n")
+			wxT("function Read(s) { try { return Near(s); } except { return 7; } }\n") },
+		{ wxT("a lambda"),
+			wxT("function Read(s) { var f = Function(x) { return x[\"No\"]; }; try { return f(s); } except { return 7; } }\n") },
+	};
+	for (const auto& road : roads) {
+		const std::string name = ibString(road.road).ToStdString();
+		ReportedFailures reported;
+		ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+		caller.AddContextVariable(wxT("Lib"), unit, false);
+		ASSERT_TRUE(TryCompile(caller,
+			ibString(wxT("var r public;\n")) + road.src + wxT("r = Read(New Structure(\"A\", 1));\n"))) << name;
+
+		ibProcUnit callerUnit;
+		ibString error;
+		ASSERT_TRUE(RunBound(caller, callerUnit, error)) << name << ": " << error.ToStdString();
+
+		ibValue v;
+		ASSERT_TRUE(callerUnit.GetPropVal(wxT("r"), v)) << name;
+		EXPECT_EQ(v.GetInteger(), 7) << name;
+		EXPECT_TRUE(reported.m_seen.empty())
+			<< name << ": a failure a Try took was reported: " << reported.m_seen.front().m_message.ToStdString();
+	}
+
+	// What the Try reads is the failure's own text, as for one raised in the Try itself: the module and the line
+	// came in front of it only because the failure had been reported on its way.
+	{
+		ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+		caller.AddContextVariable(wxT("Lib"), unit, false);
+		ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // ErrorDescription()
+		caller.AddContextVariable(wxT("System"), valueSystem, true);
+		ASSERT_TRUE(TryCompile(caller,
+			wxT("var r public;\n")
+			wxT("function Read(s) { try { return Lib.Helper(s); } except { return ErrorDescription(); } }\n")
+			wxT("r = Read(New Structure(\"A\", 1));\n")));
+		ibProcUnit callerUnit;
+		ibString error;
+		ASSERT_TRUE(RunBound(caller, callerUnit, error)) << error.ToStdString();
+		ibValue v;
+		ASSERT_TRUE(callerUnit.GetPropVal(wxT("r"), v));
+		EXPECT_EQ(v.GetString(), wxT("Key 'No' not found!"));
+	}
+
+	// Nobody takes it: said once, where it happened, with the frames it left.
+	{
+		ReportedFailures reported;
+		ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+		caller.AddContextVariable(wxT("Lib"), unit, false);
+		ASSERT_TRUE(TryCompile(caller,
+			wxT("var r public;\n")
+			wxT("function Pass(s) { return Lib.Helper(s); }\n")
+			wxT("r = Pass(New Structure(\"A\", 1));\n")));
+
+		ibProcUnit callerUnit;
+		ibString error;
+		EXPECT_FALSE(RunBound(caller, callerUnit, error));
+		ASSERT_EQ(reported.m_seen.size(), 1u);
+		EXPECT_GE(reported.m_seen.front().m_stack.size(), 3u);   // the module's body, Pass, Helper
+	}
+
+	// The engine's own call has no Try above it to leave the failure to.
+	{
+		ReportedFailures reported;
+		ibValue ret;
+		ibValue s;
+		{
+			ibCompileCode maker(wxT("maker"), wxT("memory"), false);
+			ASSERT_TRUE(TryCompile(maker, wxT("var s public; s = New Structure(\"A\", 1);\n")));
+			ibProcUnit makerUnit;
+			ibString error;
+			ASSERT_TRUE(RunBound(maker, makerUnit, error)) << error.ToStdString();
+			ASSERT_TRUE(makerUnit.GetPropVal(wxT("s"), s));
+		}
+		ibValue* args[] = { &s };
+		EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Helper")), ret, args, 1), ibBackendException);
+		EXPECT_EQ(reported.m_seen.size(), 1u);
+	}
 }
 
 TEST(RuntimeTest, RecursiveFactorial) {
