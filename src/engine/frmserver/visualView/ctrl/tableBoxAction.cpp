@@ -226,15 +226,11 @@ ibDataViewItem ibValueModelTableBox::GetCreateAnchor() const
 
 void ibValueModelTableBox::Command_Choose(ibBackendValueForm* srcForm)
 {
-	// Choice returns the CURRENT ROW as a value — the ReturnLine, which itself pins the model alive for as long
-	// as the caller (the opener) holds it. NotifyChoice hands it over; no reference re-resolution on the model.
-	ibValueModel::ibValueModelReturnLine* line = GetCurrentLine();
-	if (line == nullptr || srcForm == nullptr)
+	// Choice returns the CURRENT ROW as a value — its SELECT value, a reference / key defined PER LINE TYPE, not the
+	// generic row value (GetSelectValue, the one a command run from the table acts on too). NotifyChoice hands it over.
+	ibValue selectValue;
+	if (srcForm == nullptr || !GetSelectValue(selectValue))
 		return;
-
-	// The picker returns the row's SELECT value — a reference / key, defined PER LINE TYPE (GetSelectValue),
-	// not the generic row value.
-	ibValue selectValue = line->GetSelectValue();
 	srcForm->NotifyChoice(selectValue);
 }
 

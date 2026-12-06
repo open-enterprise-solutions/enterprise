@@ -345,6 +345,8 @@ public:
 
 	virtual bool GetControlValue(ibValue& pvarControlVal) const;
 	virtual bool SetControlValue(const ibValue& varControlVal = ibValue());
+	// The current row's select value (a list's reference, a register's key) — what Select returns; no row, none.
+	virtual bool GetSelectValue(ibValue& pvarSelectVal) const override;
 
 private:
 

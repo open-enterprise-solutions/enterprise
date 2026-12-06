@@ -14,12 +14,16 @@
 #include "backend/backend_command.h"              // ibBackendCommandSender::ResolveCommandPath — the SERVER walk (starts on the form)
 #include "frmserver/visualView/layers/commandBar.h" // GatherFormCommands / ibCommandSourceEntry — reliable fallback for WalkCommand
 
-// A control's current value, taken if `paramType` admits it (AllowValue): its own type, or a barrier over it such
-// as `DocumentRef`. A tablebox yields its selected ROW, another control its own value. True + fills `out` on a match.
+// The value a control stands on (GetSelectValue), taken if `paramType` admits it (AllowValue): its own type, or a
+// barrier over it such as `DocumentRef`. A tablebox yields its current ROW, another control its own value. True +
+// fills `out` on a match.
+//
+// ⚠ THE TABLE WAS ASKED FOR ITS CONTROL VALUE, which is the model it is bound to, not the row it stands on: no list
+// matched a reference type, and a command pressed in a list form ran with CommandParameter undefined (#795).
 static bool MatchControlValue(ibValueFrame* node, const ibTypeDescription& paramType, ibValue& out)
 {
 	ibValue value;
-	if (node != nullptr && node->GetControlValue(value) && !value.IsEmpty()
+	if (node != nullptr && node->GetSelectValue(value) && !value.IsEmpty()
 		&& ibValueTypeDescription::AllowValue(paramType, value.GetClassType())) {
 		out = value;
 		return true;

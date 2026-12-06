@@ -49,6 +49,10 @@ public:
 	// its concrete type — which is why the sequence was copied per control instead of
 	// written once. Default arg = clear (what "empty" means is the type's business).
 	virtual bool SetControlValue(const ibValue& varControlVal = ibValue()) { return false; }
+	// The value the control STANDS ON — what a command run from it acts on (a parameterizable command's
+	// CommandParameter). A field stands on its own value; a table on its current row, handed back as Select hands it
+	// (ibValueModelTableBox), while its control value stays the model it is bound to.
+	virtual bool GetSelectValue(ibValue& pvarSelectVal) const { return GetControlValue(pvarSelectVal); }
 	virtual ibGuid GetControlGuid() const { return ibGuid::newGuid(); }
 
 	//get owner form 

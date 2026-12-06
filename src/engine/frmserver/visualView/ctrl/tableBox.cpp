@@ -111,6 +111,17 @@ bool ibValueModelTableBox::GetControlValue(ibValue& pvarControlVal) const
 	return true;
 }
 
+// The row the box stands on is what a command run from it acts on, as Select hands it to the opener: the line's select
+// value, which its model defines per table kind. The control value above stays the model — it is the binding.
+bool ibValueModelTableBox::GetSelectValue(ibValue& pvarSelectVal) const
+{
+	const ibValueModel::ibValueModelReturnLine* const line = GetCurrentLine();
+	if (line == nullptr)
+		return false;
+	pvarSelectVal = line->GetSelectValue();
+	return true;
+}
+
 bool ibValueModelTableBox::SetControlValue(const ibValue& varControlVal)
 {
 	m_tableModel = varControlVal.ConvertToType<ibValueModel>();

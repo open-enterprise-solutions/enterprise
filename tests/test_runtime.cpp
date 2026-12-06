@@ -4540,6 +4540,80 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	EXPECT_EQ(stored.front(), form->GetAttribute(wxT("Designed"))->GetId());
 }
 
+// A TABLE STANDS ON ITS CURRENT ROW (#795). A command run from a table acts on the row the person is on, handed back as
+// Select hands it; the table's control value stays the model it is bound to. Asked for that instead, a list matched no
+// reference type, and a parameterized command pressed in a list form ran with CommandParameter undefined. The table is
+// bound and put on a row the way a module does it, and the row it answers is read back by the module.
+TEST_F(FormRuntime, ATableStandsOnItsCurrentRow) {
+	auto session = std::make_shared<FramedSession>(wxT("form-table-row"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	ibValuePtr<ReadableForm> form(new ReadableForm());
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	const ibValue formValue(static_cast<ibValue*>(static_cast<ReadableForm*>(form)));
+	cc.AddContextVariable(wxT("ThisForm"), formValue);
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Bind(Table)\n")
+		wxT("  ThisForm.Attributes.Add(\"Prices\", New TypeDescription(\"ValueTable\"));\n")
+		wxT("  ThisForm.Prices.Columns.AddColumn(\"Price\", New TypeDescription(\"Number\"));\n")
+		wxT("  ThisForm.Prices.Add().Price = 1;\n")
+		wxT("  ThisForm.Prices.Add().Price = 2;\n")
+		wxT("  Table.Source = \"Prices\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure StandOn(Table, Index)\n")
+		wxT("  Table.CurrentRow = ThisForm.Prices[Index];\n")
+		wxT("EndProcedure\n")
+		wxT("Function PriceOf(Row)\n")
+		wxT("  Return Row.Price;\n")
+		wxT("EndFunction\n")));
+
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValueModelTableBox* table = dynamic_cast<ibValueModelTableBox*>(form->CreateControl(ibT("Table"), form));
+	ASSERT_NE(table, nullptr);
+	ibValue shown(static_cast<ibValue*>(table));
+	ASSERT_TRUE(pu.CallAsProc(wxT("Bind"), shown));
+
+	// Bound and on no row yet: it stands on nothing.
+	ibValue none;
+	EXPECT_FALSE(table->GetSelectValue(none));
+
+	ibValue second(1);
+	ASSERT_TRUE(pu.CallAsProc(wxT("StandOn"), shown, second));
+
+	// The control value is the model, as the binding reads it…
+	ibValue tableValue;
+	ASSERT_TRUE(table->GetControlValue(tableValue));
+	ibValueModel* tableModel = nullptr;
+	ASSERT_TRUE(tableValue.ConvertToValue(tableModel));
+
+	// …and what the table stands on is the row: the second one, the row of that model.
+	ibValue row;
+	ASSERT_TRUE(table->GetSelectValue(row));
+	ibValueModel::ibValueModelReturnLine* line = nullptr;
+	ASSERT_TRUE(row.ConvertToValue(line));
+	EXPECT_EQ(line->GetOwnerModel(), tableModel);
+	ibValue price;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("PriceOf"), price, row));
+	EXPECT_EQ(price.GetInteger(), 2);
+}
+
 // A BUTTON AS A TILE - the representation a finger presses: the picture large over the caption and a note under
 // them. What the server says of it: the member of the button's own Representation, the note saved with the button,
 // and the state a client draws from - the note going with a tile alone. The buttons are made by a form born against
