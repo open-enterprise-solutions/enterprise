@@ -1225,13 +1225,14 @@ class Table extends Control {
 		const width = laid.tracks.reduce((sum, track) => sum + track, 0);
 		const footers = table.Footer === true ? Object.assign({}, ...members.flat().map(footersOf)) : undefined;
 		const kind = kindOf(grouping);
+		// The header and the footer are placed as its cells, read when they are drawn: the first column's track widened
+		// too (drawColumns).
 		/** @type {any} */
 		const definition = {
 			...(footers !== undefined ? {
 				bottomCalc: () => '',
-				bottomCalcFormatter: (cell, drawn) => drawFooters(this, drawn, drawn.placed, kind),
-				// …placed as its cells, read when it is drawn: the first column's track widened too (drawColumns)
-				bottomCalcFormatterParams: () => ({ footers, placed: definition.formatterParams.placed }),
+				bottomCalcFormatter: (cell, drawn) => drawFooters(this, drawn, definition.formatterParams.placed, kind),
+				bottomCalcFormatterParams: { footers },
 			} : {}),
 			title,
 			field: `g${group.ControlId}`,
@@ -1239,8 +1240,7 @@ class Table extends Control {
 			widthGrow: width,
 			headerSort: false,
 			headerHozAlign: alignOf(group.HeaderAlign ?? 0),
-			titleFormatter: (cell, drawn) => drawTitles(drawn.placed, kind),
-			titleFormatterParams: () => ({ placed: definition.formatterParams.placed }),
+			titleFormatter: () => drawTitles(definition.formatterParams.placed, kind),
 			resizable: group.Resizable !== false ? 'header' : false,
 			formatter: (cell, drawn) => formatCell(this, cell, drawn),
 			formatterParams: { parts, grouping, placed: laid },
@@ -1711,20 +1711,21 @@ function footersOf(definition) {
 	if (definition.columns !== undefined)
 		return Object.assign({}, ...definition.columns.map(footersOf));
 	const params = definition.bottomCalcFormatterParams;
-	if (typeof params === 'function')
-		return params().footers;
-	return params !== undefined ? { [idOf(definition.field)]: params } : {};
+	if (params === undefined)
+		return {};
+	return 'footers' in params ? params.footers : { [idOf(definition.field)]: params };
 }
 
 /**
  * Where a group drawn as one column of the grid puts its columns, as the desktop's layout does (datavlayout.cpp,
- * MeasureNode and PlaceNode) — in tracks across and lines down rather than pixels. The lines of a stack are its children,
- * a stack inside it running on with lines of its own; the columns of a line, through groups side by side and in one cell
- * at any depth, stand in tracks one after another. The k-th column of every line stands in the k-th track, as wide as the
- * widest of them asks (ibDataViewCtrl::ForEachWidthPeer, a stack's slot), and the last column of a shorter line takes the
- * tracks left, as PlaceNode's last child takes the width left. A stack inside a line is one column of it, laid out the
- * same way inside. The header: a title over each column, its lines the line's; an in-cell group's one, its caption, over
- * all its columns (OwnsHeaderCell); a group showing its title, a line with its caption over its columns' titles.
+ * MeasureNode and PlaceNode) — in tracks across and lines down rather than pixels. The lines of a stack are its children;
+ * the columns of a line, through groups side by side and in one cell at any depth, stand in tracks one after another. The
+ * k-th column of every line stands in the k-th track, as wide as the widest of them asks (ibDataViewCtrl::ForEachWidthPeer,
+ * a stack's slot), and the last column of a shorter line takes the tracks left, as PlaceNode's last child takes the width
+ * left. A stack inside a line is one column of it, a stack inside the stack a line across it, each laid out the same way
+ * inside, with slots of its own. The header: a title over each column, its lines the line's; an in-cell group's one, its
+ * caption, over all its columns (OwnsHeaderCell); a group showing its title, a line with its caption over its columns'
+ * titles.
  * @param {Joined} group
  * @returns {Placed}
  */
@@ -1739,33 +1740,46 @@ function placed(group) {
 	const depth = (node) => single(node) || node.grouping === inCell ? 1
 		: Math.max(...node.parts.map(depth)) + (node.caption !== undefined ? 1 : 0);
 	/**
-	 * A line's titles from a track, over the header's lines given — a column's alone takes them all.
-	 * @param {Part | Joined} node @param {number} track @param {number} line @param {number} lines @param {number} count
+	 * A line's titles from a track, over the header's lines given — a column's alone takes them all, a stack's is laid
+	 * out as its cell is.
+	 * @param {Part | Joined} node @param {number} track @param {number} line @param {number} lines
+	 * @param {{inner?: Placed}[]} columns the line's
 	 */
-	const title = (node, track, line, lines, count) => {
+	const title = (node, track, line, lines, columns) => {
 		const span = width(node);
-		const last = track + span === count;
+		const last = track + span === columns.length;
 		if (!('parts' in node) || node.grouping === inCell)
 			laid.titles.push({ title: node.title, line, lines, track, span, last });
 		else if (node.grouping === oneUnderAnother)
-			laid.titles.push({ title: node.title, inner: placed(node), line, lines, track, span, last });
+			laid.titles.push({ title: node.title, inner: columns[track].inner, line, lines, track, span, last });
 		else {
 			const titled = node.caption !== undefined;
 			if (titled)
 				laid.titles.push({ title: node.caption, line, lines: 1, track, span, last });
 			let at = track;
 			for (const part of node.parts) {
-				title(part, at, titled ? line + 1 : line, titled ? Math.max(lines - 1, 1) : lines, count);
+				title(part, at, titled ? line + 1 : line, titled ? Math.max(lines - 1, 1) : lines, columns);
 				at += width(part);
 			}
 		}
 	};
+	// The width a stack inside the stack asks for across the line.
+	let whole = 0;
 	/** @param {Part | Joined} node */
 	const lay = (node) => {
 		if ('parts' in node && node.grouping === oneUnderAnother) {
-			if (node.caption !== undefined)
-				laid.titles.push({ title: node.caption, line: laid.headerLines++, lines: 1, track: 0, span: 1, last: true });
-			node.parts.forEach(lay);
+			if (node === group) {
+				if (node.caption !== undefined)
+					laid.titles.push({ title: node.caption, line: laid.headerLines++, lines: 1, track: 0, span: 1, last: true });
+				node.parts.forEach(lay);
+				return;
+			}
+			// A stack inside the stack: a line of its own, laid out inside it — its columns line up among themselves, as a
+			// stack's slots are its own (ForEachWidthPeer), and it takes the whole line, as PlaceNode gives it.
+			const inner = placed(node);
+			laid.cells.push({ part: node, inner, line: laid.lines++, track: 0, last: true, merged: false });
+			laid.titles.push({ title: node.title, inner, line: laid.headerLines++, lines: 1, track: 0, span: 1, last: true });
+			whole = Math.max(whole, inner.tracks.reduce((sum, track) => sum + track, 0));
 			return;
 		}
 		/** @type {{part: Part | Joined, inner?: Placed, merged: boolean}[]} */
@@ -1791,10 +1805,15 @@ function placed(group) {
 		});
 		laid.lines++;
 		const lines = depth(node);
-		title(node, 0, laid.headerLines, lines, columns.length);
+		title(node, 0, laid.headerLines, lines, columns);
 		laid.headerLines += lines;
 	};
 	lay(group);
+	// A stack inside it wider than the columns' lines: what is left goes to the last track, as PlaceNode's last child
+	// takes it.
+	const asked = laid.tracks.reduce((sum, track) => sum + track, 0);
+	if (whole > asked)
+		laid.tracks[Math.max(laid.tracks.length - 1, 0)] = (laid.tracks.at(-1) ?? 0) + whole - asked;
 	return laid;
 }
 

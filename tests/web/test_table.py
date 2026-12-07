@@ -53,6 +53,17 @@ class Footer(PageTest):
         page.wait_for_selector('.column-footer')
         self.assertEqual(footers(page), ['Total', '150'])
 
+    def test_a_group_drawn_as_one_says_its_columns_footers_anew(self):
+        page = self.start({'tabs': [tab(columns=[group(9, 'Both', FOOTERS, ONE_UNDER_ANOTHER)], footer=True)]})
+        self.row('Item 1').wait_for()
+        page.wait_for_selector('.column-footer')
+        # The module writes the total anew: the group's footer says it, as a column's own does.
+        page.evaluate("""() => { window.fake.tab().table.columns[0].NodeChildren[1].State.FooterText = '175';
+            window.fake.push(); }""")
+        page.wait_for_function("""[...document.querySelectorAll('.tabulator-calcs .column-footer')]
+            .some((one) => one.textContent.trim() === '175')""", timeout=5000)
+        self.assertEqual(footers(page), ['Total', '175'])
+
 
 class Groups(PageTest):
     def columns(self, grouping, show_title=False):
@@ -214,6 +225,28 @@ class Groups(PageTest):
         self.assertAlmostEqual(plate['x'] + plate['width'], car['x'] + car['width'], delta=1)
         plate_title, car_title = self.title('Plate'), self.title('Car')
         self.assertAlmostEqual(plate_title['x'] + plate_title['width'], car_title['x'] + car_title['width'], delta=1)
+
+    def test_a_stack_inside_a_stack_lines_up_its_columns_among_themselves(self):
+        captions = ['Customer', 'Car', 'Payer', 'Plate', 'Driver', 'VIN']
+        made = [column(21 + n, captions[n], Width=width) for n, width in enumerate((200, 60, 60, 200, 60, 200))]
+        rows = [{'id': 1, 'parent': 0, 'container': False, 'readOnly': False, 'group': '',
+                 'cells': {str(21 + k): f'{captions[k]} 1' for k in range(6)}}]
+        inner = group(12, 'Second', [group(10, 'Payer', made[2:4], SIDE_BY_SIDE),
+                                     group(11, 'Driver', made[4:], SIDE_BY_SIDE)], ONE_UNDER_ANOTHER)
+        outer = group(9, 'All', [group(13, 'First', made[:2], SIDE_BY_SIDE), inner], ONE_UNDER_ANOTHER)
+        self.start({'tabs': [tab(columns=[outer], rows=rows)]})
+        self.row('Customer 1').wait_for()
+        # Its lines' columns stand under each other…
+        for upper, lower in ((23, 25), (24, 26)):
+            self.assertAlmostEqual(self.cell(upper)['x'], self.cell(lower)['x'], delta=1)
+            self.assertAlmostEqual(self.cell(upper)['width'], self.cell(lower)['width'], delta=1)
+        # …not under the outer line's: a width is tied to its own stack's slot (ForEachWidthPeer), the 60 under a 200
+        # stays narrow.
+        self.assertLess(self.cell(23)['width'], self.cell(21)['width'] / 2)
+        # It runs across the outer line, its header over its cells.
+        self.assertAlmostEqual(self.cell(24)['x'] + self.cell(24)['width'], self.cell(22)['x'] + self.cell(22)['width'],
+                               delta=1)
+        self.assertAlmostEqual(self.title('Plate')['x'], self.cell(24)['x'], delta=1)
 
     def test_the_footers_of_a_grid_stand_under_their_columns(self):
         page = self.start(self.lines(3))
