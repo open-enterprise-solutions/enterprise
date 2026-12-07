@@ -197,6 +197,38 @@
       "reviewed": true
     },
     {
+      "id": "cls.SpreadsheetDocument.GridLines",
+      "name_local": "GridLines",
+      "name_en": "GridLines",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "GridLines",
+      "description": "Чи показує аркуш лінії сітки, коли його показано окремо (Show). Істина, доки скрипт не скаже інакше. Аркуш, складений для читання як сторінка (рахунок, акт), вимикає їх разом із Headers, і його вкладка виглядає так само, як його друк. У друці та в PDF ліній сітки немає ніколи; поле табличного документа на формі малює свій вигляд, хоч би що казав його аркуш. Зберігається разом з аркушем і переноситься у файл .xlsx і назад.",
+      "syntax_block": "Sheet.GridLines = show;",
+      "parameters": "Немає.",
+      "return_descr": "Булеве.",
+      "example": "Sheet.GridLines = False;\nSheet.Headers = False;\nSheet.Show(\"Invoice\");",
+      "availability": "Клієнт",
+      "see_also": ["cls.SpreadsheetDocument.Headers", "cls.SpreadsheetDocument.Show"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SpreadsheetDocument.Headers",
+      "name_local": "Headers",
+      "name_en": "Headers",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Headers",
+      "description": "Чи показує аркуш підписи навколо себе — номери рядків ліворуч і номери колонок угорі, — коли його показано окремо (Show). Істина, доки скрипт не скаже інакше; не залежить від GridLines. Аркуш, складений для читання як сторінка, вимикає обидва. Зберігається разом з аркушем і переноситься у файл .xlsx і назад.",
+      "syntax_block": "Sheet.Headers = show;",
+      "parameters": "Немає.",
+      "return_descr": "Булеве.",
+      "example": "Sheet.GridLines = False;\nSheet.Headers = False;\nSheet.Show(\"Invoice\");",
+      "availability": "Клієнт",
+      "see_also": ["cls.SpreadsheetDocument.GridLines", "cls.SpreadsheetDocument.Show"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.LanguageCode",
       "name_local": "LanguageCode",
       "name_en": "LanguageCode",

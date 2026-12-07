@@ -197,6 +197,38 @@
       "reviewed": true
     },
     {
+      "id": "cls.SpreadsheetDocument.GridLines",
+      "name_local": "GridLines",
+      "name_en": "GridLines",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "GridLines",
+      "description": "Показывает ли лист линии сетки, когда он показан сам по себе (Show). Истина, пока скрипт не скажет иначе. Лист, собранный для чтения как страница (счёт, акт), выключает их вместе с Headers, и его вкладка выглядит так же, как его печать. На печати и в PDF линий сетки нет никогда; поле табличного документа на форме рисует свой вид, что бы ни говорил его лист. Хранится вместе с листом и переносится в файл .xlsx и обратно.",
+      "syntax_block": "Sheet.GridLines = show;",
+      "parameters": "Нет.",
+      "return_descr": "Булево.",
+      "example": "Sheet.GridLines = False;\nSheet.Headers = False;\nSheet.Show(\"Invoice\");",
+      "availability": "Клиент",
+      "see_also": ["cls.SpreadsheetDocument.Headers", "cls.SpreadsheetDocument.Show"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SpreadsheetDocument.Headers",
+      "name_local": "Headers",
+      "name_en": "Headers",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Headers",
+      "description": "Показывает ли лист подписи вокруг себя — номера строк слева и номера колонок сверху, — когда он показан сам по себе (Show). Истина, пока скрипт не скажет иначе; не зависит от GridLines. Лист, собранный для чтения как страница, выключает оба. Хранится вместе с листом и переносится в файл .xlsx и обратно.",
+      "syntax_block": "Sheet.Headers = show;",
+      "parameters": "Нет.",
+      "return_descr": "Булево.",
+      "example": "Sheet.GridLines = False;\nSheet.Headers = False;\nSheet.Show(\"Invoice\");",
+      "availability": "Клиент",
+      "see_also": ["cls.SpreadsheetDocument.GridLines", "cls.SpreadsheetDocument.Show"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.LanguageCode",
       "name_local": "LanguageCode",
       "name_en": "LanguageCode",

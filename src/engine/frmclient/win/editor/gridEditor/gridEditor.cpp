@@ -206,6 +206,17 @@ int ibGridEditor::GetLastContentCol() const
 	return m_spreadsheetObject != nullptr ? m_spreadsheetObject->GetSpreadsheetDesc().GetNumberCols() - 1 : -1;
 }
 
+void ibGridEditor::KeepShown()
+{
+	if (m_spreadsheetObject == nullptr || !ibGrid::IsEditable())
+		return;
+
+	m_spreadsheetObject->EnableGridLines(GridLinesEnabled());
+	m_spreadsheetObject->EnableHeaders(GridHeaderEnabled());
+	if (m_document != nullptr)
+		m_document->Modify(true);
+}
+
 void ibGridEditor::DockTable()
 {
 	if (!ibGrid::IsEditable())

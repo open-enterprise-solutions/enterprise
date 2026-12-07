@@ -565,6 +565,11 @@ int ReadSheet(const ibMemoryBuffer& bytes, const ibString& source, const std::ve
 		// that belong to the one before it.
 		if (node->GetName() == ibT("sheetViews") && topRow == 0) {
 			for (ibXmlNode* view = node->GetChildren(); view != nullptr; view = view->GetNext()) {
+				// …and how the sheet is shown — Excel asks the two questions we do, in its words: a workbook laid out
+				// as a page says "0" to each, and opens here as it opens there. Absent is shown, in both.
+				document.EnableGridLines(view->GetAttribute(ibT("showGridLines"), ibT("1")) != ibT("0"));
+				document.EnableHeaders(view->GetAttribute(ibT("showRowColHeaders"), ibT("1")) != ibT("0"));
+
 				const ibXmlNode* pane = ChildNamed(view, ibT("pane"));
 				if (pane == nullptr)
 					continue;

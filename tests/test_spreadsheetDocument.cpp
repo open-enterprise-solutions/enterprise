@@ -22,6 +22,7 @@
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "backend/compiler/value.h"   // ibValue — what a test puts into a parameter and reads back
 #include "backend/backend_localization.h"
+#include "backend/system/value/valueSpreadsheet.h"   // ibValueSpreadsheetDocument — the sheet as a script holds it
 
 namespace {
 
@@ -1415,4 +1416,53 @@ TEST(SpreadsheetDescription, Cells_KeepTheirAddressesAcrossEveryBlockBoundary)
 	desc.ClearSpreadsheet();
 	EXPECT_EQ(0, desc.GetCellCount());
 	EXPECT_EQ(copy.GetCellByIdx(999)->m_value, wxT("r999"));   // the copy outlives the original's cells
+}
+
+// ---------------------------------------------------------------------------
+//  How the sheet is shown on its own
+// ---------------------------------------------------------------------------
+
+// A script that composes a page says so on the sheet — GridLines and Headers, both shown until it says otherwise — and
+// what it says is the sheet's, where Show() reads it, not a property of the value that holds the sheet.
+TEST(SpreadsheetDocument, GridLinesAndHeaders_AScriptSaysThemOnTheSheet)
+{
+	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+
+	const long gridLines = sheet.FindProp(wxT("GridLines")), headers = sheet.FindProp(wxT("Headers"));
+	ASSERT_NE(ibNOT_FOUND, gridLines);
+	ASSERT_NE(ibNOT_FOUND, headers);
+
+	ibValue read;
+	ASSERT_TRUE(sheet.GetPropVal(gridLines, read));
+	EXPECT_TRUE(read.GetBoolean());
+	ASSERT_TRUE(sheet.GetPropVal(headers, read));
+	EXPECT_TRUE(read.GetBoolean());
+
+	ASSERT_TRUE(sheet.SetPropVal(gridLines, ibValue(false)));
+	EXPECT_FALSE(document->GetSpreadsheetDesc().GridLinesEnabled());
+	EXPECT_TRUE(document->GetSpreadsheetDesc().HeadersEnabled());   // one question, one property
+
+	ASSERT_TRUE(sheet.SetPropVal(headers, ibValue(false)));
+	EXPECT_FALSE(document->GetSpreadsheetDesc().HeadersEnabled());
+	ASSERT_TRUE(sheet.GetPropVal(gridLines, read));
+	EXPECT_FALSE(read.GetBoolean());
+	ASSERT_TRUE(sheet.GetPropVal(headers, read));
+	EXPECT_FALSE(read.GetBoolean());
+}
+
+// Clear empties the sheet of what it holds, not of how it is shown: a script that says it first and fills it after
+// keeps what it said.
+TEST(SpreadsheetDocument, Clear_KeepsHowTheSheetIsShown)
+{
+	auto doc = MakeDocument();
+	doc->EnableGridLines(false);
+	doc->EnableHeaders(false);
+	doc->SetCellValue(0, 0, wxT("x"));
+
+	doc->ClearSpreadsheet();
+	EXPECT_EQ(0, doc->GetSpreadsheetDesc().GetCellCount());
+	EXPECT_FALSE(doc->GridLinesEnabled());
+	EXPECT_FALSE(doc->HeadersEnabled());
 }

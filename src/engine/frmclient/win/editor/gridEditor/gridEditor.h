@@ -452,7 +452,8 @@ public:
 
 	bool GridHeaderEnabled() const { return m_rowLabelWidth > 0 || m_colLabelHeight > 0; }
 
-	void ShowCells() { ibGrid::EnableGridLines(!m_gridLinesEnabled); }
+	// Shown as the person says — and, where the sheet takes edits, kept with it (KeepShown).
+	void ShowCells() { ibGrid::EnableGridLines(!m_gridLinesEnabled); KeepShown(); }
 
 	void ShowHeader() {
 		if (m_rowLabelWidth > 0) {
@@ -465,12 +466,18 @@ public:
 			ibGrid::SetRowLabelSize(WXGRID_DEFAULT_ROW_LABEL_WIDTH - 42);
 			ibGrid::SetColLabelSize(WXGRID_MIN_COL_WIDTH);
 		}
+		KeepShown();
 	}
 
 	void ShowArea() { ibGrid::EnableGridArea(!m_areaEnabled); }
 
 	void MergeCells();
 	void DockTable();
+
+	// HOW THE SHEET IS SHOWN ON ITS OWN IS THE SHEET'S (ibSpreadsheetDescription::EnableGridLines): its grid lines and
+	// labels as they stand now written into it where it takes edits — a template's said with the mouse in the studio, as
+	// its freeze is from the same menu — and handed to the server. A sheet that takes none is only looked at otherwise.
+	void KeepShown();
 
 	void Copy();
 	void Paste();

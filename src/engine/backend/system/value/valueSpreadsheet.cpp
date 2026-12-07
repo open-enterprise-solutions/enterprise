@@ -307,6 +307,8 @@ enum
 	eReadOnly,
 	ePrinterName,
 	eLanguageCode,
+	eGridLines,
+	eHeaders,
 };
 
 enum
@@ -337,6 +339,9 @@ void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const 
 	helper.AppendProp(ibT("ReadOnly"), eReadOnly);
 	helper.AppendProp(ibT("PrinterName"), ePrinterName);
 	helper.AppendProp(ibT("LanguageCode"), eLanguageCode);
+	// how the sheet is shown on its own — Show()'s tab draws it as its printout is drawn where both are off
+	helper.AppendProp(ibT("GridLines"), eGridLines);
+	helper.AppendProp(ibT("Headers"), eHeaders);
 
 	// 🛑 THE SIGNATURE SAID `string` AND THE BODY READS `GetInteger()`. A caller following the
 	// published shape passed cell names and got row 0 of column 0 — the one cell that always
@@ -381,6 +386,12 @@ bool ibValueSpreadsheetDocument::SetPropVal(const long lPropNum, const ibValue& 
 	case eLanguageCode:
 		m_spreadsheetDoc->SetLangCode(varPropVal.GetString());
 		return true;
+	case eGridLines:
+		m_spreadsheetDoc->EnableGridLines(varPropVal.GetBoolean());
+		return true;
+	case eHeaders:
+		m_spreadsheetDoc->EnableHeaders(varPropVal.GetBoolean());
+		return true;
 	}
 
 	return false;
@@ -410,6 +421,12 @@ bool ibValueSpreadsheetDocument::GetPropVal(const long lPropNum, ibValue& pvarPr
 		return true;
 	case eLanguageCode:
 		pvarPropVal = m_spreadsheetDoc->GetLangCode();
+		return true;
+	case eGridLines:
+		pvarPropVal = m_spreadsheetDoc->GridLinesEnabled();
+		return true;
+	case eHeaders:
+		pvarPropVal = m_spreadsheetDoc->HeadersEnabled();
 		return true;
 	}
 

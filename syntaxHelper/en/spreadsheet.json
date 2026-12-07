@@ -197,6 +197,38 @@
       "reviewed": true
     },
     {
+      "id": "cls.SpreadsheetDocument.GridLines",
+      "name_local": "GridLines",
+      "name_en": "GridLines",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "GridLines",
+      "description": "Whether the sheet shows its grid lines when it is shown on its own (Show). True until a script says otherwise. A sheet composed to be read as a page — an invoice, a statement — turns them off together with Headers, and its tab then looks as its printout does. The printout and the PDF never draw grid lines; a form's spreadsheet field draws its own look, whatever its sheet says. Kept with the sheet, and carried into an .xlsx file and back.",
+      "syntax_block": "Sheet.GridLines = show;",
+      "parameters": "None.",
+      "return_descr": "Boolean.",
+      "example": "Sheet.GridLines = False;\nSheet.Headers = False;\nSheet.Show(\"Invoice\");",
+      "availability": "Client",
+      "see_also": ["cls.SpreadsheetDocument.Headers", "cls.SpreadsheetDocument.Show"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SpreadsheetDocument.Headers",
+      "name_local": "Headers",
+      "name_en": "Headers",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Headers",
+      "description": "Whether the sheet shows the labels round it — the rows' numbers down the left and the columns' along the top — when it is shown on its own (Show). True until a script says otherwise; independent of GridLines. A sheet composed to be read as a page turns both off. Kept with the sheet, and carried into an .xlsx file and back.",
+      "syntax_block": "Sheet.Headers = show;",
+      "parameters": "None.",
+      "return_descr": "Boolean.",
+      "example": "Sheet.GridLines = False;\nSheet.Headers = False;\nSheet.Show(\"Invoice\");",
+      "availability": "Client",
+      "see_also": ["cls.SpreadsheetDocument.GridLines", "cls.SpreadsheetDocument.Show"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.LanguageCode",
       "name_local": "LanguageCode",
       "name_en": "LanguageCode",

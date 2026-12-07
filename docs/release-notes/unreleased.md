@@ -190,6 +190,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A form's sheet has nothing at its sides.** A spreadsheet on a form — a report's result — is drawn without the
   rows' numbers and the columns' letters round it, in the browser as on the desktop, where *Show headers* in its menu
   brings them back. A document's sheet and a template being edited keep them.
+- **A sheet says how it is shown on its own.** `SpreadsheetDocument.GridLines` and `SpreadsheetDocument.Headers`, both
+  True until a script says otherwise: a sheet composed to be read as a page — an invoice, a statement — turns them off,
+  and the tab `Show()` opens draws it without grid lines and without the rows' and columns' numbers, as its printout
+  and its PDF are drawn, in the browser as on the desktop. Each on its own. The sheet keeps them in a template, in its
+  own file and in an `.xlsx` (`showGridLines`, `showRowColHeaders`), both ways.
 - **A sheet is saved as PDF.** *Save as* offers *PDF document*, and the MCP sheet tools write one by its name: the
   pages printing lays out — A4, the same margins, bands of rows and of columns, a page break where the sheet asks for
   one and never through a merged cell — with the fills, the text as each cell places it (wrapped, cut with an

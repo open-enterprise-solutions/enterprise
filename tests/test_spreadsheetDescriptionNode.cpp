@@ -26,6 +26,7 @@
 
 #include "core/description/spreadsheetDescription.h"
 #include "core/serialize/dataBuilder.h"
+#include "core/memory/memoryStream.h"   // ibReaderMemory / ibWriterMemory — the byte form, a sheet's own file
 
 namespace {
 
@@ -752,4 +753,98 @@ TEST(SpreadsheetDescriptionMemory, WriteNodeReadNode_IsAFixedPoint)
 	EXPECT_EQ(second.GetGroupNumberCols(), third.GetGroupNumberCols());
 	EXPECT_EQ(second.GetSizeNumberRows(), third.GetSizeNumberRows());
 	EXPECT_EQ(second.GetSizeNumberCols(), third.GetSizeNumberCols());
+}
+
+// ---------------------------------------------------------------------------
+//  How a sheet is shown on its own — its grid lines and the labels round it
+// ---------------------------------------------------------------------------
+
+// A sheet composed to be read as a page says it shows neither, and the tab it is shown in reads that off the sheet: so
+// both are the sheet's, and go wherever the sheet goes — the node it is stored and fetched in, whole or a part of its
+// rows, and the bytes of its own file.
+TEST(SpreadsheetDescriptionMemory, WriteNodeReadNode_GridLinesAndHeadersOff_Survive)
+{
+	ibSpreadsheetDescription source;
+	FillSheet(source);
+	source.EnableGridLines(false);
+	source.EnableHeaders(false);
+
+	ibDataValue value;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(value, source));
+	ASSERT_TRUE(value.AsChild());
+	ASSERT_TRUE(value.AsChild()->FindField(ibT("gridLines")));
+	EXPECT_FALSE(value.AsChild()->FindField(ibT("gridLines"))->AsBool());
+	ASSERT_TRUE(value.AsChild()->FindField(ibT("headers")));
+	EXPECT_FALSE(value.AsChild()->FindField(ibT("headers"))->AsBool());
+
+	ibSpreadsheetDescription target;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(value, target));
+	EXPECT_FALSE(target.GridLinesEnabled());
+	EXPECT_FALSE(target.HeadersEnabled());
+	EXPECT_TRUE(target == source);
+
+	// …a part of its rows carries them as it carries the freeze: they are the sheet's across every row.
+	ibDataValue part;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(part, source, 1, 1));
+	ibSpreadsheetDescription fromPart;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(part, fromPart, 1, 1));
+	EXPECT_FALSE(fromPart.GridLinesEnabled());
+	EXPECT_FALSE(fromPart.HeadersEnabled());
+}
+
+// Shown is what a sheet says by saying nothing: one written before the two were kept — every stored template — reads
+// as it was always shown, and one that shows both writes neither field.
+TEST(SpreadsheetDescriptionMemory, ReadNode_ASheetThatSaysNothing_ShowsGridLinesAndHeaders)
+{
+	ibSpreadsheetDescription source;
+	FillSheet(source);
+
+	ibDataValue value;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(value, source));
+	ASSERT_TRUE(value.AsChild());
+	EXPECT_FALSE(value.AsChild()->FindField(ibT("gridLines")));
+	EXPECT_FALSE(value.AsChild()->FindField(ibT("headers")));
+
+	ibSpreadsheetDescription target;
+	target.EnableGridLines(false);
+	target.EnableHeaders(false);
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(value, target));
+	EXPECT_TRUE(target.GridLinesEnabled());
+	EXPECT_TRUE(target.HeadersEnabled());
+}
+
+// Each of the two on its own: one question, one answer — the lines off leave the labels shown, and the other way round.
+TEST(SpreadsheetDescriptionMemory, SaveDataLoadData_GridLinesAndHeaders_EachSurvivesOnItsOwn)
+{
+	for (const bool gridLines : { false, true }) {
+		ibSpreadsheetDescription source;
+		FillSheet(source);
+		source.EnableGridLines(gridLines);
+		source.EnableHeaders(!gridLines);
+
+		ibWriterMemory writer;
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, source));
+		ibMemoryBuffer bytes = writer.buffer();
+		ibReaderMemory reader(bytes);
+
+		ibSpreadsheetDescription target;
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::LoadData(reader, target));
+		EXPECT_EQ(gridLines, target.GridLinesEnabled());
+		EXPECT_EQ(!gridLines, target.HeadersEnabled());
+	}
+}
+
+// Two sheets alike in every cell, one shown as a page: not the same sheet.
+TEST(SpreadsheetDescription, Equality_SeesHowTheSheetIsShown)
+{
+	ibSpreadsheetDescription shown, page;
+	FillSheet(shown);
+	FillSheet(page);
+	ASSERT_TRUE(shown == page);
+
+	page.EnableGridLines(false);
+	EXPECT_FALSE(shown == page);
+	page.EnableGridLines(true);
+	page.EnableHeaders(false);
+	EXPECT_FALSE(shown == page);
 }

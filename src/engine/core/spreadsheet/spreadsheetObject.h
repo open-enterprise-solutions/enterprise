@@ -223,6 +223,13 @@ public:
 
 	// ------ label and gridline formatting
 	//
+	// How the sheet is shown on its own (ibSpreadsheetDescription::EnableGridLines).
+	void EnableGridLines(bool enable = true) { m_spreadsheetDesc.EnableGridLines(enable); }
+	void EnableHeaders(bool enable = true) { m_spreadsheetDesc.EnableHeaders(enable); }
+
+	bool GridLinesEnabled() const { return m_spreadsheetDesc.GridLinesEnabled(); }
+	bool HeadersEnabled() const { return m_spreadsheetDesc.HeadersEnabled(); }
+
 	int GetRowLabelSize() const { return m_spreadsheetDesc.GetRowLabelSize(); }
 	int GetColLabelSize() const { return m_spreadsheetDesc.GetColLabelSize(); }
 

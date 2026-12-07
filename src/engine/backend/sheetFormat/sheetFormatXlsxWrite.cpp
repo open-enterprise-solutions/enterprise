@@ -469,14 +469,24 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 	//
 	// ⚠ AND THE POSITION IS REPORTED USELESSLY: the document is written as ONE line, so every error
 	// Excel finds is "line 1", whatever it is. The order is checked by reading the schema, not the log.
-	if (sheet.GetRowFreeze() > 0 || sheet.GetColFreeze() > 0) {
-		const ibString topLeft = CellRef(sheet.GetRowFreeze(), sheet.GetColFreeze());
-		ibString pane = ibT("<pane");
-		if (sheet.GetColFreeze() > 0) pane += ibString::Format(ibT(" xSplit=\"%d\""), sheet.GetColFreeze());
-		if (sheet.GetRowFreeze() > 0) pane += ibString::Format(ibT(" ySplit=\"%d\""), sheet.GetRowFreeze());
-		pane += ibString::Format(ibT(" topLeftCell=\"%s\" activePane=\"bottomRight\" state=\"frozen\"/>"), topLeft);
+	//
+	// …and HOW IT IS SHOWN, which the same view says: a sheet laid out as a page shows no grid lines and no labels round
+	// it, and Excel asks it in the same two questions (`showGridLines`, `showRowColHeaders`). Said only where it is off;
+	// absent is shown, there as here.
+	ibString shown;
+	if (!sheet.GridLinesEnabled()) shown += ibT(" showGridLines=\"0\"");
+	if (!sheet.HeadersEnabled())   shown += ibT(" showRowColHeaders=\"0\"");
+	if (sheet.GetRowFreeze() > 0 || sheet.GetColFreeze() > 0 || !shown.IsEmpty()) {
+		ibString pane;
+		if (sheet.GetRowFreeze() > 0 || sheet.GetColFreeze() > 0) {
+			const ibString topLeft = CellRef(sheet.GetRowFreeze(), sheet.GetColFreeze());
+			pane = ibT("<pane");
+			if (sheet.GetColFreeze() > 0) pane += ibString::Format(ibT(" xSplit=\"%d\""), sheet.GetColFreeze());
+			if (sheet.GetRowFreeze() > 0) pane += ibString::Format(ibT(" ySplit=\"%d\""), sheet.GetRowFreeze());
+			pane += ibString::Format(ibT(" topLeftCell=\"%s\" activePane=\"bottomRight\" state=\"frozen\"/>"), topLeft);
+		}
 
-		body += ibT("<sheetViews><sheetView workbookViewId=\"0\">") + pane + ibT("</sheetView></sheetViews>");
+		body += ibT("<sheetViews><sheetView") + shown + ibT(" workbookViewId=\"0\">") + pane + ibT("</sheetView></sheetViews>");
 	}
 
 	// ⭐⭐ THE GROUPINGS TRAVEL — Excel calls them an OUTLINE and says the same thing a different way:

@@ -13,11 +13,17 @@
 
 void ibSpreadsheetTemplateView::OnDraw(ibDataNode& frame)
 {
-	// A GRIDBOX'S NODE, as the file document's view draws it — its grid lines shown, and its areas: the desktop's
-	// editor showed them for a template (ibSpreadsheetEditView::OnCreate).
+	// A GRIDBOX'S NODE, as the file document's view draws it — its grid lines and the labels round it as the template's
+	// sheet says (shown, unless it was laid out as a page: Show cells, Show headers), and its areas: the desktop's editor
+	// showed them for a template (ibSpreadsheetEditView::OnCreate).
+	const ibValueMetaObjectTemplateBase* const creator =
+		GetDocument()->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>();
+	const bool gridLines = creator == nullptr || creator->GetTemplateDesc().GetSpreadsheetDesc().GridLinesEnabled();
+	const bool headers = creator == nullptr || creator->GetTemplateDesc().GetSpreadsheetDesc().HeadersEnabled();
 	frame.SetClsid(g_controlGridBoxCLSID);
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
-	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, true);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, gridLines);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, headers);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridArea, true);
 }
 

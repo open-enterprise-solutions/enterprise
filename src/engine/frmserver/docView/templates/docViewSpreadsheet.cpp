@@ -14,11 +14,13 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 		return;
 
 	// THE TAB'S VIEW IS A GRIDBOX'S NODE — a client draws it with the one it draws a form's sheet with. The document's
-	// sheet is its own and is not replaced: no Version, read once. Its grid lines shown, as the desktop's document showed
-	// them; a report in a form has none.
+	// sheet is its own and is not replaced: no Version, read once. Its grid lines and the labels round it as the sheet
+	// says — shown, unless it was composed to be read as a page and says neither (a report in a form has none either way).
+	const ibSpreadsheetObject& spreadsheet = document->GetSpreadsheet();
 	frame.SetClsid(g_controlGridBoxCLSID);
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
-	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, true);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, spreadsheet.GridLinesEnabled());
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, spreadsheet.HeadersEnabled());
 }
 
 bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)

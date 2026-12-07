@@ -211,6 +211,11 @@ bool ibSpreadsheetDescriptionMemory::LoadData(ibReaderMemory& reader, ibSpreadsh
 
 	spreadsheetDesc.SetRowFreeze(dataReader.r_s32());
 	spreadsheetDesc.SetColFreeze(dataReader.r_s32());
+
+	// How it is shown on its own — after the freeze, and absent from a sheet written before it was kept: shown, both.
+	const bool shown = dataReader.elapsed() >= 2;
+	spreadsheetDesc.EnableGridLines(!shown || dataReader.r_u8() != 0);
+	spreadsheetDesc.EnableHeaders(!shown || dataReader.r_u8() != 0);
 	return true;
 }
 
@@ -290,6 +295,9 @@ bool ibSpreadsheetDescriptionMemory::SaveData(ibWriterMemory& writer, const ibSp
 	dataWriter.w_s32(spreadsheetDesc.GetRowFreeze());
 	dataWriter.w_s32(spreadsheetDesc.GetColFreeze());
 
+	dataWriter.w_u8(spreadsheetDesc.GridLinesEnabled() ? 1 : 0);
+	dataWriter.w_u8(spreadsheetDesc.HeadersEnabled() ? 1 : 0);
+
 	mainWriter.w_chunk(data_block, dataWriter.buffer());
 
 	writer.w_chunk(grid_block, mainWriter.buffer());
@@ -326,6 +334,8 @@ const ibChar* const kSheetStyles  = ibT("styles");
 const ibChar* const kSheetRows    = ibT("rows");
 const ibChar* const kSheetCols    = ibT("cols");
 const ibChar* const kSheetFreeze  = ibT("freeze");
+const ibChar* const kSheetGridLines = ibT("gridLines");
+const ibChar* const kSheetHeaders   = ibT("headers");
 
 // One border, and only when it is drawn at all. A transparent border is the
 // absence of a border, so it says nothing rather than saying "transparent".
@@ -661,6 +671,12 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 		spreadsheetDesc.SetColFreeze(freeze->GetValue<std::int32_t>(ibT("col")));
 	}
 
+	// Shown on its own unless it says otherwise — absent is shown, so a sheet written before says what it always did.
+	const auto gridLines = sheet->FindField(kSheetGridLines);
+	spreadsheetDesc.EnableGridLines(!gridLines || gridLines->AsBool());
+	const auto headers = sheet->FindField(kSheetHeaders);
+	spreadsheetDesc.EnableHeaders(!headers || headers->AsBool());
+
 	return true;
 }
 
@@ -870,6 +886,12 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 	ibDataNode& freeze = sheet->Child(kSheetFreeze);
 	freeze.AddField(ibT("row"), ibDataValue::Int((std::int64_t)spreadsheetDesc.GetRowFreeze()));
 	freeze.AddField(ibT("col"), ibDataValue::Int((std::int64_t)spreadsheetDesc.GetColFreeze()));
+
+	// …and how it is shown on its own, the sheet's across every row as the freeze is — written only where it is off.
+	if (!spreadsheetDesc.GridLinesEnabled())
+		sheet->AddField(kSheetGridLines, ibDataValue::Bool(false));
+	if (!spreadsheetDesc.HeadersEnabled())
+		sheet->AddField(kSheetHeaders, ibDataValue::Bool(false));
 
 	value = ibDataValue::Child(sheet);
 	return true;

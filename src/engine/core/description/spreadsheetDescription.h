@@ -1115,6 +1115,16 @@ struct ibSpreadsheetDescription {
 
 	// ------ label and gridline formatting
 	//
+	// ⭐ HOW THE SHEET IS SHOWN ON ITS OWN — its grid lines, and the labels round it (the rows' numbers down the left, the
+	// columns' along the top). A sheet being laid out shows both; one composed to be read as a page — an invoice, a
+	// statement — says it shows neither, and the tab it is shown in draws it as its printout and its PDF are drawn. Facts
+	// of the sheet, kept and handed on with it; a form's box draws its own look, whatever its sheet says.
+	void EnableGridLines(bool enable = true) { m_gridLines = enable; }
+	void EnableHeaders(bool enable = true) { m_headers = enable; }
+
+	bool GridLinesEnabled() const { return m_gridLines; }
+	bool HeadersEnabled() const { return m_headers; }
+
 	int GetRowLabelSize() const { return s_rowLabelWidth; }
 	int GetColLabelSize() const { return s_colLabelHeight; }
 
@@ -1231,7 +1241,9 @@ struct ibSpreadsheetDescription {
 			return false;
 
 		return m_freezeRow == rhs.m_freezeRow &&
-			m_freezeCol == rhs.m_freezeCol;
+			m_freezeCol == rhs.m_freezeCol &&
+			m_gridLines == rhs.m_gridLines &&
+			m_headers == rhs.m_headers;
 	}
 
 private:
@@ -1391,6 +1403,9 @@ private:
 
 	//freeze 
 	int m_freezeRow = 0, m_freezeCol = 0;
+
+	// shown on its own — see EnableGridLines; not cleared with the sheet's contents
+	bool m_gridLines = true, m_headers = true;
 
 	//area 
 	std::vector<ibSpreadsheetAreaDescription> m_rowAreaAt;
