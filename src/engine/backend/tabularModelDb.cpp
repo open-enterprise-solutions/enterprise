@@ -30,12 +30,23 @@ struct ibValueModelCursor::FoldedLevel {
 	std::vector<ibValue>                m_path;
 	std::vector<ibValue>                m_sub;
 	ibValue                             m_hierarchyKey;     // the row a tree level is the children of (empty: the top)
-	std::vector<ibListFetchDriver::Row> m_rows;
+	size_t                              m_treeFrom = static_cast<size_t>(-1);   // a TREE's read: the rung it is read from
+	std::shared_ptr<const std::vector<ibListFetchDriver::Row>> m_rows;   // …shared by every node of the tree served from it
 
 	bool Serves(uint32_t generation, const std::vector<ibString>& dims, const std::vector<ibQueryDimUnfold>& kinds,
 	            const std::vector<ibValue>& path, const std::vector<ibValue>& sub, const ibValue& hierarchyKey) const {
 		return m_generation == generation && m_dims == dims && m_kinds == kinds && m_path == path && m_sub == sub
 		    && m_hierarchyKey == hierarchyKey;
+	}
+	// ⭐ …AND A TREE'S READ SERVES EVERY NODE IN IT. Read whole from its rung down to the records, it holds what any node
+	// under the same rungs above it opens onto, so another node of the tree is opened from it, not read again: every
+	// heading of a register's tree opened folded the whole register anew (2026-12-07, the lots: 4499 records, 0.55 s a
+	// step in Debug, where a page by equality had taken 20 ms).
+	bool ServesTree(uint32_t generation, const std::vector<ibString>& dims, const std::vector<ibQueryDimUnfold>& kinds,
+	                size_t treeFrom, const std::vector<ibValue>& path) const {
+		return m_treeFrom == treeFrom && m_generation == generation && m_dims == dims && m_kinds == kinds
+		    && m_path.size() >= treeFrom && path.size() >= treeFrom
+		    && std::equal(path.begin(), path.begin() + static_cast<long>(treeFrom), m_path.begin());
 	}
 };
 
@@ -43,7 +54,7 @@ namespace {
 // ⭐ A HEADING OF THE FOLD, PLACED AS THE LIST HOLDS IT — one rule for a page's headings (RunComposerPage) and a row's
 // crumbs (BuildAncestorBreadcrumb), for a crumb is found among the rows read by it (ibComposerNode::IsEqualTo). A
 // FOLDER of a tree rung — `chain` its folders down to it, itself last — stays on its rung's `path` and steps one further
-// in; any other heading (a leaf of a tree rung, a grouping's value) ends the path with its key.
+// in; any other heading (a grouping's value) ends the path with its key.
 ibComposerNode* ibHeadingOf(ibListFetchDriver::Row& row, std::vector<ibValue> path, std::vector<ibValue> chain)
 {
 	if (chain.empty() && row.m_keyed)
@@ -51,6 +62,52 @@ ibComposerNode* ibHeadingOf(ibListFetchDriver::Row& row, std::vector<ibValue> pa
 	ibComposerNode* const heading = new ibComposerNode(std::move(row.m_values), path, /*container*/ row.m_keyed, std::move(chain));
 	heading->TakeCompositionAttr(std::move(row.m_attr));      // …and what its conditional appearance draws it with, as it is
 	return heading;
+}
+
+// ⭐ WHO STANDS UNDER WHOM IN A FOLD, read off its pre-order by two numbers — one rule for a page's children
+// (RunComposerPage) and a row's crumbs (BuildAncestorBreadcrumb). A row hangs under the folder one step out on its own
+// rung, or — at its rung's first step, or a record — under the heading of the rung above that stands where it does. The
+// row each row hangs under; -1 — the top of the read (and a row of no rung read).
+std::vector<long> ibStandsUnder(const std::vector<ibListFetchDriver::Row>& rows)
+{
+	std::vector<long> under(rows.size(), -1);
+	std::vector<size_t> open;             // the rows the next one may hang under, outermost first
+	for (size_t i = 0; i < rows.size(); ++i) {
+		const ibListFetchDriver::Row& r = rows[i];
+		if (r.m_level < 1)
+			continue;
+		while (!open.empty()) {
+			const ibListFetchDriver::Row& u = rows[open.back()];
+			if ((u.m_level == r.m_level && u.m_indent + 1 == r.m_indent)
+			 || (u.m_level + 1 == r.m_level && u.m_indent == r.m_indent))
+				break;
+			open.pop_back();
+		}
+		if (!open.empty())
+			under[i] = static_cast<long>(open.back());
+		open.push_back(i);
+	}
+	return under;
+}
+
+// …and a row's place there: the keys of the rungs it stands under, each the deepest heading of its rung above it, and on
+// its own rung its folders down to it, itself last.
+void ibPlaceOf(const std::vector<ibListFetchDriver::Row>& rows, const std::vector<long>& under, size_t row,
+               std::vector<ibValue>& path, std::vector<ibValue>& chain)
+{
+	const int own = rows[row].m_level;
+	path.assign(own > 1 ? static_cast<size_t>(own) - 1 : 0, ibValue());
+	chain.clear();
+	int met = own;
+	for (long j = static_cast<long>(row); j >= 0; j = under[static_cast<size_t>(j)]) {
+		const ibListFetchDriver::Row& r = rows[static_cast<size_t>(j)];
+		if (r.m_level == own)
+			chain.insert(chain.begin(), r.m_key);
+		else if (r.m_level < met) {
+			met = r.m_level;
+			path[static_cast<size_t>(met) - 1] = r.m_key;
+		}
+	}
 }
 } // namespace
 
@@ -239,9 +296,9 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// identity. Anything else is an ordinary grouping rung. Nothing is mutually exclusive any more:
 	// the tree is one rung among the others, and it may stand under them.
 	//
-	// ⚠ AND OVER THE IDENTITY, not over any reference a person happened to pick: the parent-scope
-	// reader below walks the SOURCE's own hierarchy column, so a `Hierarchy` rung over some other
-	// reference is not something it can serve — it stays an ordinary grouping rung.
+	// ⚠ AND OVER THE IDENTITY, not over any reference a person happened to pick: a heading of the
+	// source's own tree IS a row (below). A `Hierarchy` rung over some other reference is a rung whose
+	// headings nest, and what stands under them is the fold's (`underTree`).
 	ibString identity;
 	{
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> key = q->GetPrimaryKeyColumns();
@@ -253,8 +310,30 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	                   && (dimKinds[depth] == ibQueryDimUnfold::Hierarchy
 	                    || dimKinds[depth] == ibQueryDimUnfold::HierarchyOnly);
 
-	const bool hierarchy  = treeRung && browsable && q->GetHierarchyColumn() != nullptr && !flatView;
-	const bool groupLevel = atRung && !hierarchy;
+	// ⭐⭐ …AND IT IS READ AS THE SHEET READS IT — FOLDED, a group rung like the others. It had a reader of its own, a
+	// level by the parent column, which asked the rung's kind only to know it was a tree: `Hierarchy` and `HierarchyOnly`
+	// came out the same in the list, while the sheet drew the folders alone for the second (Max, 2026-12-07: "what is the
+	// difference in the list between hierarchy and hierarchy only — it shows the same"). What stays its own is that a
+	// heading of it IS a row — the fold carries the row's fields on it (AttachDimValue, `keyIsTheRow`) — so it is built
+	// as a row (below).
+	const bool hierarchy  = treeRung && browsable && q->GetHierarchyColumn() != nullptr;
+	// ⭐⭐ BELOW THE FIRST TREE RUNG THE LIST READS THE FOLD, NOT A FILTER. What stands under a heading of a tree is the
+	// fold's to say: under HIERARCHYONLY a folder holds the records of the elements it has no heading for, under HIERARCHY
+	// a folder holds its sub-headings AND the rows naming the folder itself. Read by `<rung> = <heading>`, a folder opened
+	// onto the rows naming the folder alone — a document list by its counterparty showed one document of 121 (Max,
+	// 2026-12-07). So from that rung down the read is the sheet's — the ladder from it, scoped by the rungs above — and a
+	// node opens onto its children in it (`opened`, below). (A source's own tree that it does not walk is no tree here.)
+	size_t treeAt     = dims.size();
+	size_t identityAt = dims.size();   // …and the rung that unfolds the source's own tree, where one does
+	for (size_t k = 0; k < dims.size(); ++k)
+		if ((dimKinds[k] == ibQueryDimUnfold::Hierarchy || dimKinds[k] == ibQueryDimUnfold::HierarchyOnly)
+		 && (dims[k] != identity || browsable)) {
+			treeAt = std::min(treeAt, k);
+			if (dims[k] == identity)
+				identityAt = std::min(identityAt, k);
+		}
+	const bool underTree  = treeAt < dims.size() && depth >= treeAt;
+	const bool groupLevel = atRung || underTree;
 
 	ibValue hierParentKey;       // the browsed folder's self-reference (scope for its children)
 	bool    hierHasParent = false;
@@ -299,7 +378,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// the same one; what the client is given is a page, and the next one a window over rows already in memory. The
 	// snapshot flattens a tree, so a tree and a grouped read take the other road a level read whole already has: the
 	// group level's (`wholeLevel`, below).
-	if (dotWalkSort && !grouping && !hierarchy)
+	if (dotWalkSort && !grouping)
 		return fromSnapshot();
 	// …and once the sort is one a keyset follows again, the rows held for it go with the next re-read.
 	if (m_snapshotValid && dir == ibFetchDirection::Reset) {
@@ -320,24 +399,6 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	page.m_reverseSort = (page.m_direction == ibFetchDirection::Backward);
 	page.m_flatScan   = true;
 	page.m_isTopLevel = true;
-	// HIERARCHY = a property of the QUERYABLE: a source with a parent column (GetHierarchyColumn — the default,
-	// non-removable hierarchy column) IS hierarchical. In hierarchy view we drive the level fetch through the
-	// page envelope's PARENT SCOPE — the provider fetches ONE level (the roots when top-level, a folder's
-	// children when scoped) off that column, marks hasChildren, and resolves the empty-parent roots NATIVELY
-	// at L3 (no empty reference to construct). This is the mechanism the dynamic list used before the arc; a
-	// user grouping (Elements) still layers ON TOP through the composer below; a flat view keeps m_flatScan.
-	if (hierarchy && q->GetHierarchyColumn() != nullptr) {
-		page.m_hierarchyFilter = true;
-		page.m_hierarchyCol    = q->GetHierarchyColumn();
-		page.m_flatScan        = false;
-		page.m_isTopLevel      = !hierHasParent;
-		// DRILL scope = the browsed folder's own PK reference (its children = rows whose parent == it). Pass the
-		// KEY value WHOLE — the provider encodes it (a reference → its pure _RRRef guid blob). Empty
-		// when top-level → the provider filters the empty-parent roots. (Was: decompose to a bare guid + rebuild
-		// the blob from the queryable's table id — a crutch that assumed guid-keying AND a self-hierarchy.)
-		if (hierHasParent)
-			page.m_hierarchyKey = hierParentKey;
-	}
 	// (A level sorted by what no keyset follows takes no anchor into the read: it is read whole, and its anchor is the
 	// window's — below.)
 	// ⚠ …NOR DOES AN ANCHOR THAT IS THE PARENT ITSELF. Opening the current row asks for its children at that row, and
@@ -359,6 +420,8 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			// the one that holds the answer.
 			if (a != nullptr && !a->GetSubPath().empty())
 				page.m_anchorSortValues.push_back(a->GetSubPath().back());
+			else if (a != nullptr && hierarchy && !a->IsGroup() && !a->GetRowKey().empty())
+				page.m_anchorSortValues.push_back(a->GetRowKey().front());   // a row of the source's own tree: its key is its value
 			else if (a != nullptr && !a->GetGroupPath().empty())
 				page.m_anchorSortValues.push_back(a->GetGroupPath().back());
 		}
@@ -421,22 +484,48 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	const ibDataComposer::SettingsScope scope = composer.MarkScope();
 
 	const ibDataComposer::TakenGroups savedGroups = composer.TakeGroups();
-	// SELF-HIERARCHY is driven by the page envelope's parent scope (set above) + the provider — NOT by the
-	// composer (TOTALS BY Parent HIERARCHY grouped by the parent VALUE: it buried the items at tree level 1
-	// with only the dimension, the diagnostic log proved it). So the composer renders a PLAIN level SELECT
-	// (TakeGroups dropped the grouping) and the provider scopes it to the parent. Only an EXPLICIT user
-	// grouping (Elements) drills through the composer here, layered on top of the base parent-hierarchy.
+	// The browsed rung renders as its TotalBy — the source's own tree too, over its reference (not over its parent:
+	// TOTALS BY Parent HIERARCHY groups by the parent VALUE and buries the items under it) — and the rungs above as
+	// the scope of the browsed heading.
 	//
 	// ⚠ …AND A TREE RUNG UNDER A GROUP STANDS INSIDE IT TOO. The rungs above are scoped whatever the browsed rung
 	// is: a tree under "by tax number" reads the catalog's roots of THAT number. Scoped only when the browsed rung
 	// was a group's, a heading opened onto every row of the catalog (Max, 2026-11-10: "the grouping works wrong").
+	//
+	// ⭐⭐ …AND BELOW THE FIRST TREE RUNG (`underTree`) THE RUNGS FROM IT ARE READ, NOT SCOPED — all of them, down to the
+	// records: the tree's read, kept and served to every node opened in it (FoldedLevel::ServesTree). What a node opens
+	// onto stands down to `showTo`: its own rung, and the one under it (the records under the last) when the node is a
+	// heading of a tree opened by its step. A row of the source's own tree opens onto its rung alone.
+	const ibDataComposer::GroupNode* recordsLevel = nullptr;
+	for (const ibDataComposer::GroupNode& level : savedGroups.m_ladder)
+		if (level.m_kind == ibCompositionLevelKind::Details)
+			recordsLevel = &level;
+	// ⚠ …AND A LIST THAT UNFOLDS THE SOURCE'S OWN TREE IS READ FROM THE TOP RUNG, NOT SCOPED BY THE ONES ABOVE IT. A
+	// folder stands under a heading because an element of it does — its own row names no value there (a folder has no
+	// unit) — and the fold draws it from its row wherever the read holds one (queryComposer.cpp, RowOfIdentity). Scoped
+	// by `<rung> = <heading>`, the read held no folder: a catalog grouped by Unit, then by its own hierarchy, showed its
+	// folders blank under every unit (2026-12-07, the run over Goods by Unit → Ref HIERARCHY).
+	const size_t readFrom = underTree && identityAt < dims.size() ? 0 : underTree ? treeAt : depth;
+	const size_t showTo   = underTree && !parentSub.empty() ? depth + 1 : depth;   // dims.size() — the records
+	const size_t readTo   = underTree ? dims.size() : depth;
+	// ⚠ …AND A READ DOWN TO THE RECORDS IS THE WHOLE FOLD, NOT A PAGE: an output given a page reads no rows — "a fetch
+	// that carries a page is asking for ONE LEVEL, and a level has no rows in it" (ibDataDBComposer::ExecuteFor). Given
+	// one, the records level was in the ladder and nothing under it was read: an item of a register grouped by its
+	// hierarchy opened onto nothing (Max, 2026-12-07).
+	if (underTree)
+		page.m_count = 0;
 	if (grouping) {
 		// THE MODEL SAYS WHERE THE READER STANDS — this rung, this value. (What that means for the read
 		// is the engine's question; the operator is not chosen here.)
-		for (size_t k = 0; k < depth && k < dims.size(); ++k)
+		for (size_t k = 0; k < readFrom && k < dims.size(); ++k)
 			composer.ScopeTo(dims[k], ibT("="), parentPath[k]);
 		if (groupLevel)
-			composer.TotalBy(dims[depth], dimKinds[depth]);   // VID drives Elements / Hierarchy / HierarchyOnly
+			for (size_t k = readFrom; k <= readTo; ++k) {
+				if (k < dims.size())
+					composer.TotalBy(dims[k], dimKinds[k]);   // VID drives Elements / Hierarchy / HierarchyOnly
+				else if (recordsLevel != nullptr)
+					composer.LevelChain().push_back(*recordsLevel);
+			}
 	}
 	// flat: no drill — the persistent filter + sort render as-is.
 
@@ -446,9 +535,17 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// second time to cut a different window out of the same answer (2026-10-05). The snapshot's rule (above): a Reset
 	// re-reads, and so does a view generation that moved; Forward / Backward over the same rung and scope do not.
 	// (Only a level read whole is kept — below — so a page of groups the DBMS cut is read on by its anchor.)
+	//
+	// ⭐ …NOR IS OPENING ANOTHER NODE OF A TREE ALREADY READ (FoldedLevel::ServesTree). The node it was read for, opened
+	// again, still is: that Reset is how a list re-pulls what it shows after a write (UpdateForm → SchedulePagedRefresh),
+	// and a write moves no view generation.
 	const uint32_t generation = GetViewGeneration();
-	const bool     reuseLevel = (groupLevel || dotWalkSort) && dir != ibFetchDirection::Reset && m_foldedLevel != nullptr
+	const bool     sameLevel  = m_foldedLevel != nullptr
 		&& m_foldedLevel->Serves(generation, dims, dimKinds, parentPath, parentSub, hierParentKey);
+	const bool     inTree     = underTree && m_foldedLevel != nullptr
+		&& m_foldedLevel->ServesTree(generation, dims, dimKinds, readFrom, parentPath)
+		&& (dir != ibFetchDirection::Reset || !sameLevel);
+	const bool     reuseLevel = (groupLevel || dotWalkSort) && ((dir != ibFetchDirection::Reset && sameLevel) || inTree);
 
 	// Run the composer onto the generic list-fetch sink — the driver carries the page
 	// envelope in and accumulates rows out, keyed by this model's own columns (asked by name).
@@ -479,13 +576,23 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		folded->m_path         = parentPath;
 		folded->m_sub          = parentSub;
 		folded->m_hierarchyKey = hierParentKey;
-		folded->m_rows         = std::move(driver.Rows());
+		folded->m_treeFrom     = underTree ? readFrom : static_cast<size_t>(-1);
+		folded->m_rows         = std::make_shared<const std::vector<ibListFetchDriver::Row>>(std::move(driver.Rows()));
 		m_foldedLevel = std::move(folded);
 	}
+	else if (reuseLevel && !sameLevel) {
+		// …and the node of the tree served is where the reader stands now — the one a Reset re-reads (above).
+		auto served = std::make_shared<FoldedLevel>(*m_foldedLevel);   // the rows shared, not copied
+		served->m_path         = parentPath;
+		served->m_sub          = parentSub;
+		served->m_hierarchyKey = hierParentKey;
+		m_foldedLevel = std::move(served);
+	}
 	// …and a level read whole is served from what was kept: a group level whole, its pre-order read through below; a
-	// detail level as the window the anchor asks for, cut once the key columns are known (below).
-	if (groupLevel && wholeLevel)
-		driver.Rows() = m_foldedLevel->m_rows;   // a copy — every node below takes its row's appearance
+	// detail level as the window the anchor asks for, cut once the key columns are known (below). A tree's read is not
+	// copied whole — a node takes its children out of it (below).
+	if (groupLevel && wholeLevel && !underTree)
+		driver.Rows() = *m_foldedLevel->m_rows;   // a copy — every node below takes its row's appearance
 
 	// Wrap each driver row in a generic composer node, honouring count + direction exactly as RunPage does. A
 	// PAGE — a detail / flat level keyset-sized by the SQL page, or the groups the DBMS paged — trim the +1 probe,
@@ -500,6 +607,60 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			rows.pop_back();                       // drop the +1 probe
 		if (dir == ibFetchDirection::Backward)
 			std::reverse(rows.begin(), rows.end());
+	}
+
+	// ⭐⭐ WHAT A NODE OPENS ONTO BELOW THE FIRST TREE RUNG IS ITS CHILDREN IN THE FOLD (ibStandsUnder). The node opened
+	// is found by its place (ibPlaceOf): the values of the rungs it stands under, and on its own rung its chain (a heading
+	// of a tree, opened by its step), its key (a row of the source's own tree) or its value (a heading of a grouping). A
+	// node the fold no longer holds opens onto nothing: the filter took it out, or it was moved.
+	//
+	// …AND ONLY THEY ARE TAKEN OUT OF THE TREE'S READ, which stays kept as it is (FoldedLevel::ServesTree): copied whole for
+	// every node, a register's records were copied with it on each step and each scroll.
+	std::vector<char> holds;              // whether anything the reader may open onto hangs under a row taken out
+	ibValue openedKey;                    // the node opened — its key, and its level in the read (0 — the top of the read)
+	int     openedLevel = 0;
+	if (underTree) {
+		bool openedFound = true;
+		const std::shared_ptr<const std::vector<ibListFetchDriver::Row>> read = wholeLevel ? m_foldedLevel->m_rows
+			: std::make_shared<const std::vector<ibListFetchDriver::Row>>(std::move(rows));   // a read that is not whole is not kept
+		const std::vector<long> standsUnder = ibStandsUnder(*read);   // the row each row hangs under; -1 — the top of the read
+		// A row deeper than what a node opens onto (`showTo`) is not shown, and makes no row a container.
+		const auto shown = [&](const ibListFetchDriver::Row& r) {
+			return r.m_level >= 1 && readFrom + static_cast<size_t>(r.m_level) - 1 <= showTo;
+		};
+		std::vector<char> holding(read->size(), char{ 0 });
+		for (size_t i = 0; i < read->size(); ++i)
+			if (standsUnder[i] >= 0 && shown((*read)[i]))
+				holding[static_cast<size_t>(standsUnder[i])] = 1;
+		long opened = -1;                 // the node opened; -1 — the top of the read
+		const bool byStep = !parentSub.empty();
+		if (byStep || hierHasParent || depth > readFrom) {
+			const size_t rung = byStep || hierHasParent ? depth : depth - 1;
+			const ibValue& own = byStep ? parentSub.back() : hierHasParent ? hierParentKey : parentPath[rung];
+			openedFound = false;
+			std::vector<ibValue> path, chain;
+			for (size_t i = 0; i < read->size() && !openedFound; ++i) {
+				const ibListFetchDriver::Row& r = (*read)[i];
+				if (r.m_level < 1 || readFrom + static_cast<size_t>(r.m_level) != rung + 1 || !(r.m_key == own))
+					continue;
+				ibPlaceOf(*read, standsUnder, i, path, chain);
+				openedFound = std::equal(path.begin(), path.end(), parentPath.begin() + static_cast<long>(readFrom))
+					&& (!byStep || chain == parentSub);
+				if (openedFound)
+					opened = static_cast<long>(i);
+			}
+		}
+		if (opened >= 0) {
+			openedKey   = (*read)[static_cast<size_t>(opened)].m_key;
+			openedLevel = (*read)[static_cast<size_t>(opened)].m_level;
+		}
+		rows.clear();
+		if (openedFound)
+			for (size_t i = 0; i < read->size(); ++i)
+				if (standsUnder[i] == opened && shown((*read)[i])) {
+					rows.push_back((*read)[i]);   // a copy — every node below takes its row's appearance
+					holds.push_back(holding[i]);
+				}
 	}
 
 	// At a GROUP level the dimension being grouped is dims[depth]. Its VALUE is the heading's own key, which the
@@ -523,12 +684,34 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		return (leaf != nullptr && rest.IsEmpty()) ? leaf->GetColumnId() : ibMetaID(ibNOT_FOUND);
 	};
 
-	ibMetaID groupDimCol = ibMetaID(ibNOT_FOUND);
-	if (groupLevel) {
-		groupDimCol = GetColumnIDByName(dims[depth]);
-		if (groupDimCol == ibNOT_FOUND)
-			groupDimCol = resolveDotWalkLeaf(dims[depth]);
-	}
+	const auto drawnUnder = [&](size_t rung) -> ibMetaID {
+		const ibMetaID col = GetColumnIDByName(dims[rung]);
+		return col != ibNOT_FOUND ? col : resolveDotWalkLeaf(dims[rung]);
+	};
+	const ibMetaID groupDimCol = atRung ? drawnUnder(depth) : ibMetaID(ibNOT_FOUND);
+
+	// …and the key stands under the column that draws it, so a cell showing that field on the heading reads it (a dot-walk
+	// dimension arrives under an output column of its own, not the leaf's).
+	//
+	// ANCESTOR-dimension SCOPE on the group header (nested grouping). The per-level drill FILTERS each already-drilled
+	// ancestor dimension to its browsed value (path[k]) but does NOT project it, so ONLY this level's dimension rides in
+	// r.m_values. A display column that dot-walks an ANCESTOR dimension's reference — e.g. grouped by Warehouse then
+	// Product, a column `Warehouse.Region` shown on the Product header — resolves its FIRST hop off the node by that
+	// dimension's column id (the front's GetValueByPath), which is absent here → the cell read blank. Stamp each ancestor
+	// dimension's value under its column id (the SAME id the current level's dimension already sits under), so the front
+	// walks the ancestor reference exactly as on a detail row — the scope the SELECTOR's group fold inherits down
+	// (FoldDimLevel: child->m_values = node->m_values). path[k] aligns with dims[k]; a dot-walk ancestor dimension keys by
+	// its leaf id. A value the row already holds there stays; an EMPTY one is filled as an absent one is — a heading came
+	// with the cell of a rung above it empty, and was drawn so: a Warehouse heading under a Company showed no company,
+	// where the crumb of the same heading showed it (2026-12-07, the run over Goods sale by Company → Warehouse).
+	const auto stampHeading = [&](ibListFetchDriver::Row& r, size_t rung, const std::vector<ibValue>& path) {
+		if (const ibMetaID own = drawnUnder(rung); own != ibNOT_FOUND)
+			r.m_values[own] = r.m_key;
+		for (size_t k = 0; k < rung && k < path.size(); ++k)
+			if (const ibMetaID ancId = drawnUnder(k); ancId != ibNOT_FOUND)
+				if (ibValue& held = r.m_values[ancId]; held.IsEmpty())
+					held = path[k];
+	};
 
 	// The source's PRIMARY-KEY columns — stamp each DB-list DETAIL copy's stable identity (m_rowKey) so it
 	// survives re-fetch selection AND a guid-keyed FindRowValue stub matches a fetched row by it. (RAM never
@@ -539,7 +722,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// (below) — but BEFORE a node is built, its anchor found by the row's key: the level may be a whole catalog, and a
 	// node per row of it on every page is the cost the window is there to save.
 	if (wholeLevel && !groupLevel) {
-		const std::vector<ibListFetchDriver::Row>& level = m_foldedLevel->m_rows;
+		const std::vector<ibListFetchDriver::Row>& level = *m_foldedLevel->m_rows;
 		std::vector<long> detail;                          // a detail read emits every row at level 0
 		detail.reserve(level.size());
 		for (size_t k = 0; k < level.size(); ++k)
@@ -566,8 +749,8 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	}
 
 	// FOLDER-flag container-marking: a folder row renders as a DRILLABLE container even when EMPTY (the folder
-	// convention). The DB level-fetch reports hasChildren=false for every row (dataComposer's flat path emits
-	// OnRow(0,false,…)), so this is the ONLY folder signal the tree has. The column is the LIST's display column
+	// convention). The fold says only which rows have something under them (`holds`, above), so an empty folder
+	// is told by its flag alone. The column is the LIST's display column
 	// (GetDataIsFolder, handed in at ibCreateHierarchyList) — NOT a queryable accessor; folders are a display
 	// concern of the hierarchical list, ordering is the folder-first SORT. Null on a flat / non-folder list.
 	std::shared_ptr<const ibBackendQueryColumn> folderCol = GetFolderDisplayColumn();
@@ -585,29 +768,62 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	std::vector<ibComposerNode*> groupNodes;
 	out.Alloc(rows.size());
 
-	// ⭐⭐⭐ A HIERARCHY RUNG IS READ BY ITS STEP, NOT ONLY BY ITS RUNG. The fold nests a folder and its
-	// contents at ONE level and separates them by `m_indent`; a reader that filters by level alone gets
-	// the folder and everything inside it as SIBLINGS — which is exactly what the list showed while the
-	// sheet, which honours the indent, drew the tree correctly (Max, 2026-08-30: *"hierarchical catalog
-	// values are not linked to each other"*, with both windows side by side).
-	//
-	// So this level takes the rows one step in from where the reader stands, and only those under the
-	// branch they opened. `hasKids` is read by LOOKING AHEAD — a node has sub-values when the next row
-	// steps further in — because that is the one thing a pre-order stream says for free.
-	// (⚠ NOT `treeRung` — that one is the SOURCE's own tree, served by the parent-scope reader. This is
-	//  any rung whose unfold nests values, including one over another catalog's reference.)
-	const bool nestedRung = groupLevel && depth < dimKinds.size()
-		&& (dimKinds[depth] == ibQueryDimUnfold::Hierarchy
-		 || dimKinds[depth] == ibQueryDimUnfold::HierarchyOnly);
-	std::vector<bool> hasKids(rows.size(), false);
-	if (nestedRung)
-		for (size_t i = 0; i + 1 < rows.size(); ++i)
-			hasKids[i] = rows[i + 1].m_indent > rows[i].m_indent;
-	std::vector<ibValue> subChain;      // the folder chain of this rung, rebuilt as the pre-order goes by
 	size_t rowAt = static_cast<size_t>(-1);
 
 	for (ibListFetchDriver::Row& r : rows) {
 		++rowAt;
+		// ⭐⭐⭐ BELOW THE FIRST TREE RUNG A ROW IS THE OPENED NODE'S CHILD OR NOT SHOWN — its place in the fold, not its
+		// level. The fold nests a folder and its contents at ONE level and separates them by `m_indent`; a reader that
+		// filters by level alone gets the folder and everything inside it as SIBLINGS — which is exactly what the list
+		// showed while the sheet, which honours the indent, drew the tree correctly (Max, 2026-08-30: *"hierarchical
+		// catalog values are not linked to each other"*, with both windows side by side).
+		if (underTree) {
+			const size_t rung = readFrom + static_cast<size_t>(r.m_level) - 1;   // a child of the node opened (above)
+			if (rung >= dims.size()) {
+				// A RECORD the fold hung under the heading opened.
+				std::vector<ibValue> rowKey;
+				rowKey.reserve(keyCols.size());
+				for (const std::shared_ptr<const ibBackendQueryColumn>& kc : keyCols)
+					if (kc != nullptr) rowKey.push_back(r.GetValue(kc->GetColumnId()));
+				ibComposerNode* const record = new ibComposerNode(std::move(r.m_values), /*container*/ false, std::move(rowKey), parentPath);
+				record->TakeCompositionAttr(std::move(r.m_attr));      // …and what its conditional appearance draws it with, as it is
+				groupNodes.push_back(record);
+				continue;
+			}
+			// The rungs it stands under: the opened node's — and the opened heading itself, where it stands a rung below it.
+			std::vector<ibValue> path = parentPath;
+			if (path.size() < rung && openedLevel > 0)
+				path.push_back(openedKey);
+			const bool tree = dimKinds[rung] == ibQueryDimUnfold::Hierarchy || dimKinds[rung] == ibQueryDimUnfold::HierarchyOnly;
+			// ⭐ A HEADING OF THE SOURCE'S OWN TREE IS A ROW — keyed by its reference as every row of the list is, so it
+			// is opened, chosen and found again as one (FindRowValue, the selection a re-read keeps). It stays where the
+			// rung stands: opening a folder steps into the tree, never to the next rung. A container as the reader made
+			// it: a folder even empty, any row where an element holds elements, and a row the fold gave something to
+			// hold. (A heading with no key — the rows the tree had no place for — stays a heading.)
+			// ⚠ …AND IT SHOWS ITS OWN CELLS, as a record does and as the sheet prints it: a folder under a unit has none,
+			// and given the heading's, it read as a folder of that unit (stampHeading is a heading's).
+			if (tree && dims[rung] == identity && browsable && q->GetHierarchyColumn() != nullptr && r.m_keyed && !r.m_key.IsEmpty()) {
+				bool isFolderRow = false;
+				if (folderCol != nullptr)
+					isFolderRow = r.GetValue(folderCol->GetColumnId()).GetBoolean();
+				ibComposerNode* const row = new ibComposerNode(std::move(r.m_values), isFolderRow || itemHierarchy || holds[rowAt] != 0,
+					std::vector<ibValue>{ r.m_key }, path);
+				row->TakeCompositionAttr(std::move(r.m_attr));         // …and what its conditional appearance draws it with, as it is
+				groupNodes.push_back(row);
+				continue;
+			}
+			stampHeading(r, rung, path);
+			// ⭐ A HEADING OF A TREE IS OPENED BY ITS STEP — it stays on its rung, and shows the folders one step further in
+			// and what the fold hung under it from the rung below. A heading of a grouping moves to the rung under it.
+			std::vector<ibValue> chain;
+			if (tree && dims[rung] != identity) {
+				if (openedLevel == r.m_level)
+					chain = parentSub;
+				chain.push_back(r.m_key);
+			}
+			groupNodes.push_back(ibHeadingOf(r, path, std::move(chain)));
+			continue;
+		}
 		// LAZY drill: a TOTALS result arrives pre-order over EVERY level, but the paged control wants only the
 		// CURRENT scope's TOP level per fetch — deeper rows load when the user drills into a node. The TOP level
 		// is NOT the same number for the two shapes: BuildDimensionTree folds from Root (m_level 0), so the first
@@ -617,25 +833,6 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		// "disappeared". Keep level 1 for a group fetch, level 0 for a flat/detail one.
 		if (r.m_level != (groupLevel ? 1 : 0))
 			continue;
-
-		// …AND ON A TREE RUNG, THE STEP DECIDES TOO: the chain is rebuilt as the pre-order passes, and a
-		// row is this level's only when it stands one step in from the reader and under their branch.
-		bool ownKids = false;
-		if (nestedRung) {
-			const size_t step = r.m_indent > 0 ? static_cast<size_t>(r.m_indent) : 0;
-			const ibValue& own = r.m_key;
-			if (subChain.size() > step)
-				subChain.resize(step);
-			subChain.push_back(own);
-			if (step != parentSub.size())
-				continue;                       // another step of the same rung
-			bool under = true;
-			for (size_t k = 0; k < parentSub.size() && k < subChain.size(); ++k)
-				if (!(subChain[k] == parentSub[k])) { under = false; break; }
-			if (!under)
-				continue;                       // another branch of this rung
-			ownKids = rowAt < hasKids.size() && hasKids[rowAt];
-		}
 
 		ibComposerNode* node = nullptr;
 		if (groupLevel) {
@@ -654,65 +851,29 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 					dims[depth], !r.m_keyed ? ibT("NONE") : dimValue.IsEmpty() ? ibT("empty") : ibT("set"),
 					static_cast<int>(groupDimCol), carried);
 			}
-			// …and the key stands under the column that draws it, so a cell showing that field on the heading
-			// reads it (a dot-walk dimension arrives under an output column of its own, not the leaf's).
-			if (groupDimCol != ibNOT_FOUND)
-				r.m_values[groupDimCol] = dimValue;
-			// ANCESTOR-dimension SCOPE on the group header (nested grouping). The per-level drill FILTERS each
-			// already-drilled ancestor dimension to its browsed value (parentPath[k]) but does NOT project it, so
-			// ONLY this level's dimension rides in r.m_values. A display column that dot-walks an ANCESTOR
-			// dimension's reference — e.g. grouped by Warehouse then Product, a column `Warehouse.Region` shown on
-			// the Product header — resolves its FIRST hop off the node by that dimension's column id (the front's
-			// GetValueByPath), which is absent here → the cell read blank. Stamp each ancestor dimension's value
-			// under its column id (the SAME id the current level's dimension already sits under), so the front walks
-			// the ancestor reference exactly as on a detail row — the scope the SELECTOR's group fold inherits down
-			// (FoldDimLevel: child->m_values = node->m_values). parentPath[k] aligns with dims[k]; a dot-walk
-			// ancestor dimension keys by its leaf id. insert keeps r.m_values authoritative (never overwrites).
-			for (size_t k = 0; k < depth && k < dims.size() && k < parentPath.size(); ++k) {
-				ibMetaID ancId = GetColumnIDByName(dims[k]);
-				if (ancId == ibMetaID(ibNOT_FOUND))
-					ancId = resolveDotWalkLeaf(dims[k]);
-				if (ancId != ibMetaID(ibNOT_FOUND))
-					r.m_values.insert({ ancId, parentPath[k] });
-			}
-			// ⭐ A FOLDER OF THIS RUNG — opening it stays on the rung and steps one further in, so the rung's scope
-			// does NOT grow and the step does. Grown instead, the drill would have asked for the NEXT grouping and the
-			// folder's contents would never be reached. A LEAF of it (or an ordinary grouping value) — opening it
-			// moves to what stands under this rung: the next grouping, or the records.
-			ibComposerNode* heading = ibHeadingOf(r, parentPath, nestedRung && ownKids ? subChain : std::vector<ibValue>());
+			stampHeading(r, depth, parentPath);
+			// A heading of a grouping above every tree — opening it moves to what stands under this rung.
+			ibComposerNode* heading = ibHeadingOf(r, parentPath, std::vector<ibValue>());
 			groupNodes.push_back(heading);
 			continue;   // collected — the client window (below) transfers the on-page groups into `out`
 		}
 		else {
 			// A DETAIL row (DB-list copy): keeps its PRIMARY-KEY row-key (re-fetch selection survival + FindRowValue
-			// stub matching) and renders drillable through the SAME node (no subclass) when it is a CONTAINER: a
-			// FOLDER (IsFolder set — drillable even empty, the folder convention) or, for an item-only hierarchy, a row the
-			// provider flagged hasChildren. (Read-only — no write-back source; editing a DB list goes via the form.)
+			// stub matching). (Read-only — no write-back source; editing a DB list goes via the form.)
 			std::vector<ibValue> rowKey;
 			rowKey.reserve(keyCols.size());
 			for (const std::shared_ptr<const ibBackendQueryColumn>& kc : keyCols)
 				if (kc != nullptr) rowKey.push_back(r.GetValue(kc->GetColumnId()));
-			// A grouped DETAIL row is a LEAF: a folder that lands inside a grouping is a plain grouped item and
-			// is NOT drillable. Marking it a container by folderCol re-offered a folder expander whose drill
-			// re-entered RunComposerPage with an empty group path (depth 0) → groupLevel fired again → the whole
-			// grouping tree nested under the folder ("infinite" re-grouping).
-			//
-			// ⭐ ASKED OF THE RUNG BEING SERVED, not of "is anything grouped". The tree is now a RUNG of the
-			// ladder, so `grouping` is true whenever a catalog shows its tree — and read the old way that turned
-			// every folder in every catalog into a leaf. What decides is which rung produced this row: a TREE
-			// rung's rows are folders and items, a grouping's are leaves.
-			//
-			// ⭐ …AND NO RUNG AT ALL IS NO TREE: a flat List view takes no rungs, and neither does a list with no tree.
-			// A folder of such a read was a container all the same, and opening it read the whole table again — the
-			// folder in it, opened in itself without end (a List view of a catalog, 2026-10-29).
-			bool isFolderRow = false;
-			if (folderCol != nullptr)
-				isFolderRow = r.GetValue(folderCol->GetColumnId()).GetBoolean();
-			const bool isContainer = hierarchy && (isFolderRow || itemHierarchy || r.m_expandable);
+			// A DETAIL row is a LEAF, a folder among them too: the tree is a RUNG, and its rows are built there (above).
+			// A folder below the rungs is a plain grouped item; a container, its drill re-entered RunComposerPage with an
+			// empty group path (depth 0) → groupLevel fired again → the whole grouping tree nested under the folder
+			// ("infinite" re-grouping). And no rung at all is no tree: a flat List view takes no rungs, and a folder of
+			// such a read, opened, read the whole table again — the folder in it, opened in itself without end (a List
+			// view of a catalog, 2026-10-29).
 			// ⭐ AND IT CARRIES WHERE IT STANDS. A row fetched inside a group belongs to that group, and
 			// drilling it must re-enter at the rung it was found on — not at the top. Without the scope the
 			// drill came back with an empty path, depth 0, and the whole grouping tree re-grew under the folder.
-			node = new ibComposerNode(std::move(r.m_values), isContainer, std::move(rowKey), parentPath);
+			node = new ibComposerNode(std::move(r.m_values), /*container*/ false, std::move(rowKey), parentPath);
 			node->TakeCompositionAttr(std::move(r.m_attr));         // …and what its conditional appearance draws it with, as it is
 		}
 		out.Add(ibDataViewItem(node));   // ctor IncRefs to 2
@@ -736,7 +897,15 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		else {
 			long p = -1;
 			if (anchor.IsOk())
-				if (const ibComposerNode* anode = GetViewData<ibComposerNode>(anchor)) {
+				if (const ibComposerNode* anode = GetViewData<ibComposerNode>(anchor); anode != nullptr && underTree && !anode->IsGroup()) {
+					// A ROW — of the source's own tree, or a record a heading of a tree rung holds — by its key: its path is
+					// its rung's, the same for every row of it.
+					const std::vector<ibValue>& key = anode->GetRowKey();
+					if (!key.empty())
+						for (size_t k = 0; k < groupNodes.size(); ++k)
+							if (!groupNodes[k]->IsGroup() && groupNodes[k]->GetRowKey() == key) { p = static_cast<long>(k); break; }
+				}
+				else if (anode != nullptr) {
 					// …asked of whichever fact holds this node's place: its step inside the rung when it has
 					// one (a folder), its rung path otherwise. Asked only of the path, a folder was never
 					// found here either and the window restarted — the same doubling, one place further on.
@@ -869,26 +1038,38 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 	// that unfolds a tree, that tree's folders down to its value. Deepest last built, emitted FIRST so out[0] is the
 	// immediate (innermost) heading the row sits directly in.
 	if (m_composer.GroupCount() > 0) {
+		// The source walks its own tree — asked as the page asks it (RunComposerPage: `browsable`).
+		const ibHierarchyType arrangement = q != nullptr ? q->GetHierarchyType() : ibHierarchyType::eNone;
+		const bool browsable = (arrangement == ibHierarchyType::eItems || arrangement == ibHierarchyType::eFolders)
+			&& q->GetHierarchyColumn() != nullptr;
 		std::vector<ibString>         dims;
 		std::vector<ibQueryDimUnfold> kinds;
+		size_t identityAt = static_cast<size_t>(-1);   // the rung that unfolds the source's own tree
 		for (size_t i = 0; i < m_composer.GroupCount(); ++i) {
 			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
 			if (!m_composer.GetGroupAt(i, field, kind) || field.IsEmpty())
 				continue;
-			// ⭐⭐ A FOLD ON THE ROW'S OWN KEY IS THE HIERARCHY, NOT A GROUPING. `GroupCount()` answers
-			// from the composition's LEVEL CHAIN when no user grouping is set, and a hierarchical list's
-			// level is the self-hierarchy fold — its field is `Ref`, the row's own identity. Read as an
-			// ordinary grouping it produces a crumb meaning "drill into this row", which is not an
-			// ancestor of anything: a row is not its own parent. The ancestors of a self-hierarchy row
-			// are its FOLDERS, and the walk below is what answers that — so this contributes nothing and
-			// lets it. (Skipped rather than refused: a list may genuinely group by other dimensions too,
-			// and those crumbs stay valid.)
-			if (rowKeyCol != ibNOT_FOUND && GetColumnIDByName(field) == rowKeyCol)
-				continue;
+			// ⚠ THE SOURCE'S OWN TREE ONLY WHERE THE PAGE WALKS IT AS ONE (RunComposerPage: `treeRung`, `hierarchy`): the
+			// rung unfolds a hierarchy, and the source has one. The row's key grouped as Elements is a grouping there —
+			// every row a heading of its own — and its crumbs are those headings: walked up the folders it has none of, a
+			// heading was given a folder the row does not lie in (Max, 2026-12-07: a list grouped by Ref put "Adhesive
+			// tape" under "Office electronics").
+			const bool treeRung = kind == ibQueryDimUnfold::Hierarchy || kind == ibQueryDimUnfold::HierarchyOnly;
+			if (rowKeyCol != ibNOT_FOUND && GetColumnIDByName(field) == rowKeyCol && treeRung && browsable
+			 && identityAt == static_cast<size_t>(-1))
+				identityAt = dims.size();
 			dims.push_back(field);
 			kinds.push_back(kind);
 		}
-		// Nothing here was a grouping after all — answer as a folder hierarchy (below).
+		// ⭐⭐ THE SOURCE'S OWN TREE ALONE IS THE HIERARCHY, NOT A GROUPING. `GroupCount()` answers from the composition's
+		// LEVEL CHAIN when no user grouping is set, and a hierarchical list's level is the self-hierarchy fold — its field
+		// is `Ref`, the row's own identity. Its crumbs are the row's FOLDERS, and the walk below answers that.
+		//
+		// ⚠ …AMONG OTHER RUNGS IT IS ONE OF THEM. Skipped there, a row under Unit, then Ref in a hierarchy, had its unit
+		// for a crumb and no folder, and a folder had the empty unit its own row stands under, not the one it was entered
+		// in (2026-12-07, the MCP run over Goods).
+		if (dims.size() == 1 && identityAt == 0)
+			dims.clear();
 		if (!dims.empty()) {
 			// ⭐⭐ THE CRUMBS ARE THE COMPOSER'S ANSWER — the grouping folded over the row alone, one read for them all.
 			// Made by hand, one per rung out of the row's cells, a crumb knew no folder: a row standing in the folders of
@@ -906,13 +1087,27 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 			const std::vector<ibValue>& at  = node->GetGroupPath();
 			const std::vector<ibValue>& key = node->GetRowKey();
 			const size_t rungs = node->IsGroup() && at.size() < dims.size() ? at.size() : dims.size();
+			// ⚠ …AND A HEADING BELOW A TREE RUNG IS NOT NARROWED BY IT: what stands under a folder is the fold's to say, as
+			// the page reads it (RunComposerPage: `underTree`). The rungs from the first tree on are read whole, and the
+			// heading's branch is found in them by its place.
+			size_t treeAt = rungs;
+			for (size_t k = 0; k < rungs && treeAt == rungs; ++k)
+				if ((kinds[k] == ibQueryDimUnfold::Hierarchy || kinds[k] == ibQueryDimUnfold::HierarchyOnly)
+				 && (GetColumnIDByName(dims[k]) != rowKeyCol || browsable))
+					treeAt = k;
+			// ⚠ …NOR A ROW, WHERE THE SOURCE'S OWN TREE IS A RUNG: its own cells do not say where it stands — a folder stands
+			// under a unit because an element of it does. Read as the page reads it, it is found by its key at its place.
+			const bool treeRow = !node->IsGroup() && identityAt < dims.size() && key.size() == 1 && keyCols.size() == 1;
 			std::vector<ibComposerNode*> crumbs;
 			if (rungs > 0) {
 				ibDataDBComposer& composer = m_composer;
 				const ibDataComposer::SettingsScope scope = composer.MarkScope();
 				const ibDataComposer::TakenGroups savedGroups = composer.TakeGroups();
-				if (node->IsGroup()) {
-					for (size_t k = 0; k < rungs; ++k)
+				if (node->IsGroup() || treeRow) {
+					// The page's scope (RunComposerPage: `readFrom`) — the rungs above the first tree; none where the source's own
+					// tree is read.
+					const size_t scoped = identityAt < rungs ? 0 : treeAt;
+					for (size_t k = 0; k < rungs && k < scoped && k < at.size(); ++k)
 						composer.ScopeTo(dims[k], ibT("="), at[k]);
 				}
 				else if (!key.empty() && key.size() == keyCols.size()) {
@@ -929,6 +1124,16 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 				}
 				for (size_t k = 0; k < rungs; ++k)
 					composer.TotalBy(dims[k], kinds[k]);
+				// …and the records, where the row looked for may be one of them (an item under its unit, the source's own
+				// tree above): written only by a ladder that names them (RunComposerPage: `recordsLevel`).
+				if (treeRow) {
+					const ibDataComposer::GroupNode* recordsLevel = nullptr;
+					for (const ibDataComposer::GroupNode& level : savedGroups.m_ladder)
+						if (level.m_kind == ibCompositionLevelKind::Details)
+							recordsLevel = &level;
+					if (recordsLevel != nullptr)
+						composer.LevelChain().push_back(*recordsLevel);
+				}
 
 				ibReadPageRequest page;
 				page.m_count      = 0;               // the whole fold — the row's branch alone
@@ -950,27 +1155,74 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 				// by the page's rule and the path it ends taken on to the next. A rung's steps count from the indent it
 				// began at: the fold stands a rung where the value above it stands in its tree.
 				std::vector<ibListFetchDriver::Row>& rows = driver.Rows();
-				std::vector<ibValue> path, chain;
+				std::vector<char> onBranch(rows.size(), char{ 1 });
+				if ((node->IsGroup() && treeAt < rungs) || treeRow) {
+					onBranch.assign(rows.size(), char{ 0 });
+					const std::vector<long> under = ibStandsUnder(rows);
+					std::vector<ibValue> place, own;
+					for (size_t i = 0; i < rows.size(); ++i) {
+						const ibListFetchDriver::Row& r = rows[i];
+						const size_t level = r.m_level > 0 ? static_cast<size_t>(r.m_level) : 0;
+						const bool sought = node->IsGroup()
+							? (level == rungs && r.m_key == at[rungs - 1])
+							: ((level == identityAt + 1 && r.m_keyed && r.m_key == key.front())       // a row of the tree
+							|| (level == dims.size() + 1 && r.GetValue(rowKeyCol) == key.front()));  // a record under the rungs
+						if (!sought)
+							continue;
+						// …at its place, as far as both run: a heading's place is one rung short of its path, a record's runs on
+						// into its folder, and a restore stub has no path at all.
+						ibPlaceOf(rows, under, i, place, own);
+						const size_t common = std::min(place.size(), at.size());
+						if (!std::equal(place.begin(), place.begin() + static_cast<long>(common), at.begin()))
+							continue;
+						for (long j = static_cast<long>(i); j >= 0; j = under[static_cast<size_t>(j)])
+							onBranch[static_cast<size_t>(j)] = 1;
+						break;
+					}
+				}
+				// ⚠ A RUNG STANDS UNDER WHAT THE ONE ABOVE OPENED — a grouping's heading with its value, a tree's by its step
+				// and a row of the source's own tree with the key of the last on the branch (RunComposerPage: the opened
+				// node's key). Taken from the crumb alone, the rung under a tree lost the tree's value: a warehouse under a
+				// counterparty's folder came out under the company only, and opened onto nothing (2026-12-07).
+				std::vector<ibValue> path, next, chain;
 				int rung = 0, base = 0;
 				for (size_t i = 0; i < rows.size(); ++i) {
 					ibListFetchDriver::Row& r = rows[i];
-					if (r.m_level < 1 || static_cast<size_t>(r.m_level) > rungs)
-						continue;                        // the records under the branch
+					if (r.m_level < 1 || static_cast<size_t>(r.m_level) > rungs || onBranch[i] == 0)
+						continue;                        // the records under the branch, and the branches of others
 					if (r.m_level != rung) {
 						rung = r.m_level;
 						base = r.m_indent;
 						chain.clear();
+						path = next;
 					}
-					bool folder = false;
-					if (kinds[rung - 1] == ibQueryDimUnfold::Hierarchy || kinds[rung - 1] == ibQueryDimUnfold::HierarchyOnly) {
+					const size_t k    = static_cast<size_t>(rung) - 1;
+					const bool   tree = (kinds[k] == ibQueryDimUnfold::Hierarchy || kinds[k] == ibQueryDimUnfold::HierarchyOnly)
+						&& (GetColumnIDByName(dims[k]) != rowKeyCol || browsable);
+					if (tree) {
 						const size_t step = r.m_indent > base ? static_cast<size_t>(r.m_indent - base) : 0;
 						if (chain.size() > step)
 							chain.resize(step);
 						chain.push_back(r.m_key);
-						folder = i + 1 < rows.size() && rows[i + 1].m_indent > r.m_indent;   // the page's look-ahead
 					}
-					ibComposerNode* const crumb = ibHeadingOf(r, path, folder ? chain : std::vector<ibValue>());
-					path = crumb->GetGroupPath();
+					ibComposerNode* crumb = nullptr;
+					if (tree && k == identityAt && r.m_keyed && !r.m_key.IsEmpty()) {
+						// A ROW OF THE SOURCE'S OWN TREE, made as the page makes it (RunComposerPage): keyed by its reference,
+						// standing on its rung's path, a container — it is an ancestor.
+						crumb = new ibComposerNode(std::move(r.m_values), /*container*/ true, std::vector<ibValue>{ r.m_key }, path);
+						crumb->TakeCompositionAttr(std::move(r.m_attr));
+						next = path;
+						next.push_back(r.m_key);
+					}
+					else if (tree && k != identityAt) {
+						crumb = ibHeadingOf(r, path, chain);                             // the page opens a heading of a tree by its step
+						next = path;
+						next.push_back(r.m_key);
+					}
+					else {
+						crumb = ibHeadingOf(r, path, std::vector<ibValue>());
+						next = crumb->GetGroupPath();
+					}
 					// ⚠ A HEADING LIES IN THE HEADINGS ABOVE IT — its own place is itself, not its ancestor. Read as a row,
 					// it was its own folder: a heading the table came to stand on with a new set (the first row read, its
 					// row taken out by a filter) was entered, not stood on.

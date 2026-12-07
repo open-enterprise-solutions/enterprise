@@ -102,7 +102,7 @@ ibString ibLogQueryable::GetQueryName() const
 	return ibString(g_logNamespace) + ibT(".") + g_logName;
 }
 
-bool ibLogQueryable::AccessRight_Show() const
+bool ibLogQueryable::CanRead() const
 {
 	const ibSession* const session = ibSession::Current();
 	const ibMetaDataApplicationBase* const application = session != nullptr ? session->GetMetaData() : nullptr;

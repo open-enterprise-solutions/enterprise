@@ -16,6 +16,10 @@
 #include "backend/composition/drivers/compositionDriver.h"   // ibCompositionDriver — a composition is printed through
 #include "backend/query/queryConstructorModel.h"            // WalkFrom — the hops of a path, a reference by its type
 #include "core/query/queryRender.h"                      // ibQueryColumnFromPath — a dotted path becomes its hops, once
+#include "backend/query/querySelector.h"                 // ibSelector — the folded read ComputeTree takes its tree from
+#include "backend/query/tempTableQueryable.h"            // ibTempTableQueryable — the rows as a table, kept in memory
+#include "backend/appData.h"                             // ibApplicationInstance::GetActiveMetaData — where a value table's references resolve
+#include "backend/metadataApplication.h"                 // ibMetaDataApplicationBase : ibMetaData — the active one, as a base
 
 // ⚠ NAMED, NOT INHERITED — MSVC hands these over transitively and GCC / Clang do not.
 #include <algorithm>    // std::find / std::distance — the grouping paths are looked up by value
@@ -150,6 +154,83 @@ std::vector<long> ibDataRamComposer::ComputeOrder() const
 	return order;
 }
 
+// ⭐⭐ THE ROWS AS A TABLE OF THEIR OWN, READ AS A BASE READS ONE — the rows as they stand in `order`, rung k's value
+// under the column Rung<k+1> (of the field's type: where a reference points is read off it) and the row's place under
+// Place, nothing else of a row: a heading is its rung values, a record its storage row. The composer of a base reads
+// that table as it reads any source; the filter and the order were this composer's, so it is told the ladder alone.
+// …in this composer's application, and where it has none (a table of values belongs to none) in the active one, where a
+// reference the table holds resolves (ibValueValueList::GetSourceMetaData).
+ibSelectorTree ibDataRamComposer::ComputeTree(const std::vector<long>& order)
+{
+	const ibMetaData* const metaData = m_metaData != nullptr ? m_metaData : ibApplicationInstance::GetActiveMetaData();
+	const ibValueModel::ibValueModelColumnCollection* columns = m_storage != nullptr ? m_storage->Columns() : nullptr;
+	struct Rung { ibMetaID m_col = ibNOT_FOUND; std::vector<ibString> m_tail; ibString m_name; ibQueryDimUnfold m_kind = ibQueryDimUnfold::Elements; };
+	std::vector<Rung> rungs;
+	ibQueryRamTable table;
+	for (size_t i = 0; columns != nullptr && i < GroupCount(); ++i) {
+		ibString path;
+		Rung rung;
+		if (!GetGroupAt(i, path, rung.m_kind) || path.IsEmpty() || !m_storage->SplitField(path, rung.m_col, rung.m_tail))
+			continue;
+		ibQueryConstructorField head;   // the head column, walked by its tail as WalkPath walks — in that application
+		if (const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = columns->GetColumnByID(static_cast<unsigned int>(rung.m_col))) {
+			head.m_name = info->GetColumnName();
+			head.m_type = info->GetColumnTypeValue();
+		}
+		rung.m_name = ibString::Format(ibT("Rung%u"), static_cast<unsigned int>(rungs.size() + 1));
+		table.AddColumn(static_cast<ibMetaID>(rungs.size() + 1), rung.m_name,
+			ibQueryConstructorModel(metaData).WalkFrom(head, rung.m_tail).m_type);
+		rungs.push_back(std::move(rung));
+	}
+	const ibString place = ibT("Place");
+	const ibMetaID placeColumn = static_cast<ibMetaID>(rungs.size() + 1);
+	table.AddColumn(placeColumn, place, ibTypeDescription(g_valueNumberCLSID));
+	for (const long index : order) {
+		const long row = table.AppendRow();
+		for (size_t k = 0; k < rungs.size(); ++k)
+			table.SetCell(row, static_cast<ibMetaID>(k + 1), m_storage->ResolveField(index, rungs[k].m_col, rungs[k].m_tail));
+		table.SetCell(row, placeColumn, ibValue(ibNumber(static_cast<int>(index))));
+	}
+
+	m_composer.SetMetaData(metaData);
+	m_composer.FromSource(std::make_shared<ibTempTableQueryable>(std::move(table).ToValueTable(), metaData, ibTempTableMode::Ram));
+	m_composer.ClearSettings();
+	m_composer.SetReadsEveryField(true);   // a record's place too, not the rungs alone
+	for (const Rung& rung : rungs)
+		m_composer.TotalBy(rung.m_name, rung.m_kind);
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+	bool hasTotals = false;
+	ibDataQueryResult result = m_composer.Execute(schema, hasTotals);
+	const std::shared_ptr<ibSelectorTree> folded = result.Select(ibSelectKind_ByGroups).FoldedTree();
+	if (folded == nullptr)
+		return ibSelectorTree();
+
+	// …and its cells under the ids the caller reads them by: the read keyed them by its own columns.
+	// Asked by the OUTPUT's name: the column behind it may be the one the read drained the rows into (ReadVisibleRows).
+	std::vector<std::pair<ibMetaID, ibMetaID>> rekey;   // the read's column → rung k + 1 / kRowColumn
+	for (const ibQueryLowering::ibQueryOutputColumn& column : schema) {
+		if (column.m_col == nullptr)
+			continue;
+		for (size_t k = 0; k < rungs.size(); ++k)
+			if (column.m_name.IsSameAs(rungs[k].m_name, false))
+				rekey.emplace_back(column.m_col->GetColumnId(), static_cast<ibMetaID>(k + 1));
+		if (column.m_name.IsSameAs(place, false))
+			rekey.emplace_back(column.m_col->GetColumnId(), ibRamValueStorage::kRowColumn);
+	}
+	const std::function<void(ibSelectorTree::Node&)> rekeyed = [&](ibSelectorTree::Node& node) {
+		ibRowMetaValues values;
+		for (const std::pair<ibMetaID, ibMetaID>& ids : rekey)
+			if (const ibValue* cell = node.m_values.find_value(ids.first))
+				values[ids.second] = *cell;
+		node.m_values = std::move(values);
+		for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children)
+			if (child != nullptr)
+				rekeyed(*child);
+	};
+	rekeyed(folded->Root());
+	return std::move(*folded);   // the read and its selection end here — nobody walks it after
+}
+
 // ⭐ WHAT THIS BASE DOES NOT USE IS NOT SHOWN — the question the DB side asks its source (see
 // ibDataComposer::IsAvailable), asked of the storage the same way: the first hop is the storage's column (a
 // storage names its columns singly), the rest are hops by TYPE through the query model's walk, one hidden hop
@@ -223,11 +304,13 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 	// heading. So the grouping paths are folded into the printed set rather than kept beside it — a
 	// column a person grouped by is one they plainly want to see.
 	std::vector<ibString> groupPaths;
+	bool unfolds = false;   // some grouping unfolds a hierarchy — the ladder is folded by ComputeTree
 	for (size_t i = 0; i < GroupCount(); ++i) {
 		ibString path; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
 		if (!GetGroupAt(i, path, kind) || path.IsEmpty())
 			continue;
 		groupPaths.push_back(path);
+		unfolds = unfolds || kind != ibQueryDimUnfold::Elements;
 		// …and it is PRINTED, wherever it ends up standing. Where that is is the printer's business —
 		// it stacks the dimensions into the leftmost column itself — so this only has to make sure the
 		// field is in the set at all.
@@ -362,6 +445,65 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 			line.m_attr = attrFor(0, output != nullptr ? DetailLevelOf(*output) : nullptr, values);
 			driver.OnRow(line, values);
 		}
+		driver.OnOutputEnd(false);
+		return true;
+	}
+
+	// ⭐⭐ A GROUPING THAT UNFOLDS A HIERARCHY — the headings are the fold's (ComputeTree), as the screen shows them: a
+	// catalog's folders on their rung, one step in each, and the records the storage rows it brings back. A heading
+	// carries the keys of the rungs it stands under and its own, NULL for the rest, as the walk below does.
+	if (unfolds) {
+		std::vector<size_t> rungOf(fields.size(), groupPaths.size());   // a printed field's rung; past the last — none
+		for (size_t i = 0, rung = 0; i < groupPaths.size(); ++i) {
+			if (!keys[i].m_resolved)
+				continue;   // ComputeTree reads no rung of it either
+			for (size_t f = 0; f < fields.size(); ++f)
+				if (fields[f] == groupPaths[i])
+					rungOf[f] = rung;
+			++rung;
+		}
+		const ibSelectorTree folded = ComputeTree(order);
+		std::vector<ibValue> keyAt(groupPaths.size());   // the value of each rung the walk stands under
+		std::function<void(const ibSelectorTree::Node&)> fold = [&](const ibSelectorTree::Node& node) {
+			for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children) {
+				if (child == nullptr)
+					continue;
+				if (child->m_kind == ibSelectorNodeKind::Detail) {
+					const ibValue* place = child->m_values.find_value(ibRamValueStorage::kRowColumn);
+					if (place == nullptr)
+						continue;
+					ibCompositionLine line;
+					line.m_level = static_cast<int>(groupPaths.size()) + 1;   // past the last dimension, as below
+					line.m_kind  = ibSelectorNodeKind::Detail;
+					const std::vector<ibValue> values = valuesOf(static_cast<long>(place->GetInteger()));
+					line.m_attr = attrFor(groupPaths.size(), output != nullptr ? DetailLevelOf(*output) : nullptr, values);
+					driver.OnRow(line, values);
+					continue;
+				}
+				const size_t rung = static_cast<size_t>(child->m_level > 0 ? child->m_level - 1 : 0);
+				if (rung >= keyAt.size())
+					continue;
+				const ibValue above = keyAt[rung];
+				const ibValue* key = child->m_values.find_value(static_cast<ibMetaID>(child->m_level));
+				keyAt[rung] = key != nullptr ? *key : ibValue();
+				std::vector<ibValue> heading(fields.size(), ibValue(ibValueTypes::TYPE_NULL));
+				for (size_t f = 0; f < fields.size(); ++f)
+					if (rungOf[f] <= rung)
+						heading[f] = keyAt[rungOf[f]];
+				ibCompositionLine line;
+				line.m_level       = child->m_level;
+				line.m_indent      = child->m_indent;   // a folder's depth inside its rung
+				line.m_kind        = ibSelectorNodeKind::Group;
+				line.m_hasChildren = !child->m_children.empty();
+				line.m_showsWhatIsUnder = true;
+				line.m_attr = attrFor(rung, output != nullptr ? LevelAt(*output, line.m_level) : nullptr, heading);
+				driver.OnGroupBegin(line, heading);
+				fold(*child);
+				driver.OnGroupEnd(line, heading);
+				keyAt[rung] = above;
+			}
+		};
+		fold(folded.Root());
 		driver.OnOutputEnd(false);
 		return true;
 	}

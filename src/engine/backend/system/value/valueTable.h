@@ -15,6 +15,7 @@
 #include <memory>
 #include <vector>
 
+class ibValueModelTableBase;
 class ibValueModelTable;
 class ibValueModelTableFilter;      // the parts of its setting, as tables — valueTable.cpp
 class ibValueModelTableSort;
@@ -23,47 +24,19 @@ class ibValueModelTableGrouping;
 // NOTE: a table-of-values is a RAM model (ibValueModelStorage). It has NO source queryable — the RAM composer
 // filters/sorts ibRamValueStorage (the live nodes) in place. There is no RAM query-text / SQL door any more.
 
+// ⭐⭐ A RAM TABLE WHOSE COLUMNS ARE ITS OWN — declared in the studio or by a script, each with its type. What is here
+// is what follows from that and from nothing else: the columns, each cell read and written as its column's type, the
+// empty row a new row copies, the new row itself, the form data source over the columns, and the property object the
+// columns are edited and saved through. What is done to the rows — the verbs a script calls, the commands, the row a
+// script holds — is each kind's own (ibValueModelTable).
+//
 //Table support
 // The value-table is AT ONCE a RAM runtime model (ibValueModelStorage — and, as every model, a form data SOURCE:
 // its columns feed the dropped tablebox's OWN column picker, per-row), AND a property object (ibPropertyObject —
 // its columns SERIALIZE with the form attribute, exactly like ibValueDynamicList's Source/Settings). EXACTLY
 // analogous to ibValueDynamicList. ibValue stays the FIRST base via ibValueModelStorage -> ibValueModel ->
 // ibValueDynamicMembers -> ibValue (that chain is NOT reordered).
-class BACKEND_API ibValueModelTable : public ibValueModelStorage, public ibPropertyObject {
-	public:
-private:
-	// methods:
-	enum Func {
-		enAddRow = 0,
-		enClone,
-		enCount,
-		enFind,
-		enDelete,
-		enClear,
-		enSort,
-		// ⭐⭐ THE VERB THAT LETS A RESULT ALWAYS BE A TABLE. Max, 2026-09-07: the more shapes a
-		// pipeline can hand back, the likelier a caller guesses wrong — so a scalar, a reference and
-		// a total are all a TABLE (of one column), and the bare values come out by an EXPLICIT ask.
-		// Without this verb there is no way to make that trade, which is why it is the first half of
-		// "one return type": a table describes its columns ONCE instead of hashing every column name
-		// into every row, and it says what it holds (`Columns`) instead of being guessed at.
-		enUnloadColumn,
-		// The column-and-row verbs that code ported from a table-of-values language leans on (card MIG-61,
-		// issue #201): the total of a column, and the rows that match a filter. Appended, never inserted:
-		// the numbers are positions in the member table (FillMembers), which is listed in this order.
-		enTotal,
-		enFindRows,
-		// The position of a row (0-based); -1 for a row of another table.
-		enIndex,
-		// Rows that agree on the group columns become one, the sum columns added up.
-		enGroupBy,
-		// Issue #435: one value into the listed columns of every row (all columns when none are listed).
-		enFillValues,
-	};
-	//attributes:
-	enum Prop {
-		enColumns = 0,
-	};
+class BACKEND_API ibValueModelTableBase : public ibValueModelStorage, public ibPropertyObject {
 public:
 	class ibValueModelTableColumnCollection : public ibValueModel::ibValueModelColumnCollection {
 	public:
@@ -169,7 +142,7 @@ public:
 
 	public:
 
-		ibValueModelTableColumnCollection(ibValueModelTable* ownerTable = nullptr);
+		ibValueModelTableColumnCollection(ibValueModelTableBase* ownerTable = nullptr);
 		virtual ~ibValueModelTableColumnCollection();
 
 		// Called by the table as it goes: see the destructor. Afterwards this collection still
@@ -263,30 +236,15 @@ public:
 		virtual bool SetAt(const ibValue& varKeyValue, const ibValue& varValue);
 		virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue);
 
-		friend class ibValueModelTable;
+		friend class ibValueModelTableBase;
 
 	protected:
 
-		ibValueModelTable* m_ownerTable;
+		ibValueModelTableBase* m_ownerTable;
 		std::vector<ibValuePtr<ibValueModelTableColumnInfo>> m_listColumnInfo;
 	};
 
-	class ibValueModelTableReturnLine : public ibValueModelReturnLine {
-	public:
-
-		ibValueModelTableReturnLine(ibValueModelTable* ownerTable = nullptr, const ibDataViewItem& line = ibDataViewItem(nullptr));
-		virtual ~ibValueModelTableReturnLine();
-
-		virtual ibValueModel* GetOwnerModel() const { return m_ownerTable; }
-
-		virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal); //setting attribute
-		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal); //attribute value
-
-	private:
-		ibValueModelTable* m_ownerTable;
-	};
-
-public:
+	virtual ~ibValueModelTableBase();
 
 	// ⚠ THE INDEX ITSELF IS NOT HERE ANY MORE — it belongs to every model that holds its rows in
 	// memory, not to the value table alone (`ibValueModelStorage::ibColumnIndex`, tabularModel.h).
@@ -298,28 +256,6 @@ public:
 	virtual bool AutoCreateColumn() const { return true; }
 
 	virtual ibValueModelColumnCollection* GetColumnCollection() const { return m_tableColumnCollection; }
-
-	virtual ibValueModelTableReturnLine* GetRowAt(const long& line) {
-		if (line > GetRowCount())
-			return nullptr;
-		return new ibValueModelTableReturnLine(this, GetItem(line));
-	}
-
-	// 🛑 THE ROW IS ALREADY IN HAND — DO NOT GO LOOKING FOR IT. This used to answer by turning the
-	// ITEM into an index (`GetRow` → `IndexOf`, a linear scan of every row in the table) and the
-	// index straight back into the same item. A search, and a round trip, for something the caller
-	// had passed in.
-	//
-	// It is on the hot path: script iteration asks for one row at a time (tabularModel.cpp, the
-	// paged iterator), so the scan ran once per row and made every walk over a table quadratic.
-	// Measured on this base, 2026-09-08, with a 20 000-row answer: `foreach` over it took TWELVE
-	// SECONDS and `Count()` eleven; at 50 000 rows it was seventy. The rows were built in under a
-	// second — all of it was this.
-	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) {
-		if (!line.IsOk())
-			return nullptr;
-		return new ibValueModelTableReturnLine(this, line);
-	}
 
 	// The source's hop: its own nodes (GetSourceExplorer) first, by their ids — its fields (a column's total), the parts
 	// of its setting it offers as tables; a column, by its type, as every table steps it.
@@ -345,73 +281,6 @@ public:
 		return true;
 	}
 
-	ibValueModelTable();
-	// No copy constructor: the one there was built no rows and took the SAME column collection, so the only
-	// caller - Clone - answered with an empty table whose columns were the original's. A copy is Clone.
-	ibValueModelTable(const ibValueModelTable& val) = delete;
-	virtual ~ibValueModelTable();
-
-	// Two different questions, and the front answers both: WHERE it goes is the selection (user on row 3 + Add
-	// → new row at 4, focus follows via the ItemInserted handler's Select); WHAT it inherits is the group the
-	// user is INSIDE — the anchor. An empty anchor (the root of a hierarchical view) inherits nothing, so the
-	// row forms an empty group of its own. (Mirrors the tabular section.)
-	void AddValue(const ibDataViewItem& row, const ibDataViewItem& anchor = ibDataViewItem()) {
-		const long idx = StorageIndexOf(row);   // displayed item is a composer copy → storage index via bridge
-		if (idx >= 0) AppendRow(idx + 1, anchor);
-		else          AppendRow(0, anchor);
-	}
-
-	void CopyValue(const ibDataViewItem& row) { CopyRow(row); }
-	void EditValue(const ibDataViewItem& row) { EditRow(row); }
-	void DeleteValue(const ibDataViewItem& row) { DeleteRow(row); }
-	// PHYSICAL — the rows are re-seated, and that is the order the table then IS. See the body.
-	void SortValue(const ibDataViewColumnItem& column, bool ascending);
-
-	// (FindRows and UnloadColumn are the RAM base's - ibValueModelStorage - shared with the tabular section and the record set.)
-	// In place: rows equal in the group columns become one, the sum columns added up; only those columns remain.
-	void GroupBy(const ibString& groupColumns, const ibString& sumColumns);
-	// One value into the listed columns of every row; no columns listed means every column.
-	void FillValues(const ibValue& value, const ibString& columns);
-
-	// Command store (ibStandardCommandTabular): a table of values defines its OWN Add / Copy / Edit / Delete and runs
-	// them by id on the front-passed row (no shared base set — each model ships its own).
-	enum { eAddValue = 1, eCopyValue, eEditValue = 3 | eStartEditingFlag, eDeleteValue = 4,
-		eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };   // Edit's id carries the front-edit flag
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override {
-		commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
-		commands.emplace_back(eCopyValue,    ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
-		commands.emplace_back(eEditValue,    ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
-		commands.emplace_back(eDeleteValue,  ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
-		commands.emplace_back();   // separator — what follows is about the ORDER, not about the rows
-		commands.emplace_back(eMoveUpValue,   ibT("MoveUp"),   _("Move up"),   g_picMoveUpCLSID);
-		commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID);
-		// …and a separator BETWEEN THE TWO PAIRS (Max, 2026-08-29): moving is done BY HAND to one row,
-		// ordering is done BY A COLUMN to all of them. Two questions, two groups — four equal buttons in
-		// a row would make a person read all four to find the one they meant.
-		commands.emplace_back();
-		// All four keep the DEFAULT modify flag (Max, 2026-08-29): in a view-only form they show and grey out.
-		commands.emplace_back(eSortAscValue,  ibT("SortAsc"),  _("Sort ascending"),  g_picSortAscCLSID);
-		commands.emplace_back(eSortDescValue, ibT("SortDesc"), _("Sort descending"), g_picSortDescCLSID);
-	}
-
-	// Flat table: no hierarchy, so only the SELECTED row matters — m_anchor (the tree-browse fallback) is ignored.
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
-		switch (lNumAction) {
-		case eAddValue:    AddValue(ctx.m_selection, ctx.m_anchor);   break;   // where it goes · what it inherits
-		case eCopyValue:   CopyValue(ctx.m_selection);   break;
-		case eEditValue:   EditValue(ctx.m_selection);   break;   // no-op on the backend; Edit's id carries eStartEditingFlag → the FRONT opens the real inline editor
-		case eDeleteValue: DeleteValue(ctx.m_selection); break;
-		// The four order verbs, run straight against the RAM base's physical calls — no dispatcher of its own.
-		case eMoveUpValue:   MoveRow(ctx.m_selection, -1); break;
-		case eMoveDownValue: MoveRow(ctx.m_selection, +1); break;
-		case eSortAscValue:  SortValue(ctx.m_column, true);  break;
-		case eSortDescValue: SortValue(ctx.m_column, false); break;
-		}
-	}
-
-	//array
-	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue);
-
 	// A table-of-values is fully composer-driven (filter / sort / group live on the RAM composer), so it exposes
 	// the whole List-settings affordance — including GROUP, which folds the flat value-table into a tree "with one easy move".
 	virtual Features GetFeatures() const override {
@@ -420,51 +289,14 @@ public:
 		return f;
 	}
 
-	void FillMembers(ibMemberTable& helper) const;   // bound in ctor (was PrepareNames)
-
-	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal); // attribute value
-	// `T.GroupBy("cols", "sums")` compiles as the LINQ verb of the same name; a string first argument means the
-	// table's own GroupBy (by column names), anything else the LINQ one.
-	virtual void DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibValue** args, long n) override;
-	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray);       // method call
-
 	// implementation of base class virtuals to define model
 	virtual void GetValueByRow(ibVariant& variant,
 		const ibDataViewItem& row, unsigned int col) const override;
 	virtual bool SetValueByRow(const ibVariant& variant,
 		const ibDataViewItem& row, unsigned int col) override;
 
-	// FETCH: the value-table no longer overrides Get*Fetch. The thin wrappers existed ONLY to bypass the (now
-	// removed) ibValueModelStorage::BuildVisibleView fetch override; with that gone, the value-table inherits
-	// ibValueModel::GetFirstFetch/Next/Prev → RunComposerPage directly (byte-for-byte the same routing the
-	// wrappers did). RunComposerPage runs the RAM composer over ibRamValueStorage (the live nodes) in place.
-
-	//support def. methods (in runtime)
-	long AppendRow(unsigned int before = 0, const ibDataViewItem& contextRow = ibDataViewItem());
-	// …and a row whose values are given, by column id — made whole: each value adjusted to its column, as every cell
-	// of this table is, and the row appended once. What turns a reading into a table (a register's Get and GetBase,
-	// ToValueTable) used to add an empty row — every column's default made, a reference's through the registry — and then
-	// set each cell through a row object made and dropped for it (stack samples 2026-09-14, Debug).
-	long AppendRow(const std::vector<std::pair<ibMetaID, ibValue>>& values);
-	void CopyRow(const ibDataViewItem& row);
-	void EditRow(const ibDataViewItem& row);
-	void DeleteRow(const ibDataViewItem& row);
-	// (MoveRow / SortRows are NOT here — they live on ibValueModelStorage: ordering rows is something every
-	//  table that owns its rows can do, and the script's Sort() reaches the very same one.)
-
-	// A fresh table object built from the live one — `Clone` in the ordinary C++ sense, the same
-	// sense a database layer or a drag item uses it in. It no longer collides with anything: the
-	// root's packed-form copy is `ibValue::CloneValue`, which is a different operation and now
-	// carries a different name (see value.h). The same columns and the same rows, nothing shared.
-	ibValuePtr<ibValueModelTable> Clone() const;
-	unsigned int Count() { return GetRowCount(); }
-	void Clear();
-
 #pragma region _tabular_data_
 	// --- ibSourceDataObject — the value-table IS a form data SOURCE (a RAM table carries no metaobject) ---------
-
-	//Get ref class
-	virtual ibClassID GetSourceClassType() const override { return g_valueTableCLSID; }
 
 	// A RAM table has no metaobject of its own; expose the active application so reference-typed columns still resolve.
 	virtual const ibMetaData* GetSourceMetaData() const override;
@@ -490,10 +322,6 @@ public:
 	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 	virtual void OnChildChanged() override;
 
-	// The columns changed — added, removed, or one of them edited: the rows' names and the empty row a new row copies
-	// are both the columns', so both are made again at the next question. The one door every column change goes by.
-	void OnColumnsChanged() { m_methodHelperReturnLine.Invalidate(); InvalidateNewRow(); }
-
 	// A new row's columns, each empty as its type makes it (NewRow copies the row made once).
 	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;
 
@@ -502,9 +330,167 @@ public:
 	virtual bool WriteProperty(ibDataNode& node) const override;
 #pragma endregion
 
+	// Command store (ibStandardCommandTabular): a model over these columns defines its OWN Add / Copy / Edit / Delete and
+	// runs them by id on the front-passed row (no shared base set — each model ships its own).
+	enum { eAddValue = 1, eCopyValue, eEditValue = 3 | eStartEditingFlag, eDeleteValue = 4,
+		eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };   // Edit's id carries the front-edit flag
+	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override {
+		commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
+		commands.emplace_back(eCopyValue,    ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
+		commands.emplace_back(eEditValue,    ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
+		commands.emplace_back(eDeleteValue,  ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
+		commands.emplace_back();   // separator — what follows is about the ORDER, not about the rows
+		commands.emplace_back(eMoveUpValue,   ibT("MoveUp"),   _("Move up"),   g_picMoveUpCLSID);
+		commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID);
+		// …and a separator BETWEEN THE TWO PAIRS (Max, 2026-08-29): moving is done BY HAND to one row,
+		// ordering is done BY A COLUMN to all of them. Two questions, two groups — four equal buttons in
+		// a row would make a person read all four to find the one they meant.
+		commands.emplace_back();
+		// All four keep the DEFAULT modify flag (Max, 2026-08-29): in a view-only form they show and grey out.
+		commands.emplace_back(eSortAscValue,  ibT("SortAsc"),  _("Sort ascending"),  g_picSortAscCLSID);
+		commands.emplace_back(eSortDescValue, ibT("SortDesc"), _("Sort descending"), g_picSortDescCLSID);
+	}
+
+	// Each command on the SELECTED row; Add also takes the anchor — the row a person is inside, what the new row inherits.
+	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
+		switch (lNumAction) {
+		case eAddValue:    AddValue(ctx.m_selection, ctx.m_anchor);   break;   // where it goes · what it inherits
+		case eCopyValue:   CopyValue(ctx.m_selection);   break;
+		case eEditValue:   EditValue(ctx.m_selection);   break;   // no-op on the backend; Edit's id carries eStartEditingFlag → the FRONT opens the real inline editor
+		case eDeleteValue: DeleteValue(ctx.m_selection); break;
+		case eMoveUpValue:   MoveValue(ctx.m_selection, -1); break;
+		case eMoveDownValue: MoveValue(ctx.m_selection, +1); break;
+		case eSortAscValue:  SortValue(ctx.m_column, true);  break;
+		case eSortDescValue: SortValue(ctx.m_column, false); break;
+		}
+	}
+
+	virtual void CopyRow(const ibDataViewItem& row);     // after it: the cells a person sees
+	virtual void DeleteRow(const ibDataViewItem& row);   // the row alone
+	// Past the next row of the storage — the RAM base's physical call (MoveRow), as the script's Move reaches it.
+	virtual void MoveValue(const ibDataViewItem& row, int delta) { MoveRow(row, delta); }
+
+	//support def. methods (in runtime)
+	long AppendRow(unsigned int before = 0, const ibDataViewItem& contextRow = ibDataViewItem());
+	// …and a row whose values are given, by column id — made whole: each value adjusted to its column, as every cell
+	// of this table is, and the row appended once. What turns a reading into a table (a register's Get and GetBase,
+	// ToValueTable) used to add an empty row — every column's default made, a reference's through the registry — and then
+	// set each cell through a row object made and dropped for it (stack samples 2026-09-14, Debug).
+	long AppendRow(const std::vector<std::pair<ibMetaID, ibValue>>& values);
+
+	// The columns changed — added, removed, or one of them edited: the rows' names and the empty row a new row copies
+	// are both the columns', so both are made again at the next question. The one door every column change goes by.
+	void OnColumnsChanged() { m_methodHelperReturnLine.Invalidate(); InvalidateNewRow(); }
+
+	// Two different questions, and the front answers both: WHERE it goes is the selection (user on row 3 + Add
+	// → new row at 4, focus follows via the ItemInserted handler's Select); WHAT it inherits is the group the
+	// user is INSIDE — the anchor. An empty anchor (the root of a hierarchical view) inherits nothing, so the
+	// row forms an empty group of its own. (Mirrors the tabular section.)
+	void AddValue(const ibDataViewItem& row, const ibDataViewItem& anchor = ibDataViewItem()) {
+		const long idx = StorageIndexOf(row);   // displayed item is a composer copy → storage index via bridge
+		if (idx >= 0) AppendRow(idx + 1, anchor);
+		else          AppendRow(0, anchor);
+	}
+
+	void CopyValue(const ibDataViewItem& row) { CopyRow(row); }
+	void EditValue(const ibDataViewItem& row) { EditRow(row); }
+	void DeleteValue(const ibDataViewItem& row) { DeleteRow(row); }
+	// PHYSICAL — the rows are re-seated, and that is the order the table then IS. See the body.
+	void SortValue(const ibDataViewColumnItem& column, bool ascending);
+
+	void EditRow(const ibDataViewItem& row);
+	// (MoveRow / SortRows are NOT here — they live on ibValueModelStorage: ordering rows is something every
+	//  table that owns its rows can do, and the script's Sort() reaches the very same one.)
+
+protected:
+
+	ibValueModelTableBase();
+
+	// What a new row takes from the row it is added under (AppendRow's context): the grouping values of the group a
+	// person is inside.
+	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context);
+
+	ibValuePtr<ibValueModelTableColumnCollection> m_tableColumnCollection;
+
+private:
+
+	// ITS FILTER, SORT AND GROUPING AS TABLES — offered among its columns, so a form shows them where a person wants
+	// them; each reads and writes this table's setting.
+	ibValueModelSettingsTables<ibValueModelTableFilter, ibValueModelTableSort, ibValueModelTableGrouping> m_settingsTables;
+
+	// A RAM table has no metaobject / DB identity, so it MINTS its own guid ONCE at construction (an in-class
+	// initializer, so BOTH ctors — and a Clone copy — get a fresh, distinct key). GetGuid returns it always,
+	// so consumers keying a source by guid never collide on a shared null key.
+	ibUniqueKey m_guid = ibNewUniqueGuid;
+};
+
+// Whether a value's columns are set by a person — a value table's and a value tree's (valueTable.cpp).
+BACKEND_API bool ibIsColumnsEditable(const ibValue& value);
+
+class BACKEND_API ibValueModelTable : public ibValueModelTableBase {
+public:
+
+	class ibValueModelTableReturnLine : public ibValueModelReturnLine {
+	public:
+
+		ibValueModelTableReturnLine(ibValueModelTable* ownerTable = nullptr, const ibDataViewItem& line = ibDataViewItem(nullptr));
+		virtual ~ibValueModelTableReturnLine();
+
+		virtual ibValueModel* GetOwnerModel() const { return m_ownerTable; }
+
+		virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal); //setting attribute
+		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal); //attribute value
+
+	private:
+		ibValueModelTable* m_ownerTable;
+	};
+
+	ibValueModelTable();
+	// No copy constructor: the one there was built no rows and took the SAME column collection, so the only
+	// caller - Clone - answered with an empty table whose columns were the original's. A copy is Clone.
+	ibValueModelTable(const ibValueModelTable& val) = delete;
+
+	virtual ibValueModelTableReturnLine* GetRowAt(const long& line) {
+		if (line > GetRowCount())
+			return nullptr;
+		return new ibValueModelTableReturnLine(this, GetItem(line));
+	}
+
+	// 🛑 THE ROW IS ALREADY IN HAND — DO NOT GO LOOKING FOR IT. This used to answer by turning the
+	// ITEM into an index (`GetRow` → `IndexOf`, a linear scan of every row in the table) and the
+	// index straight back into the same item. A search, and a round trip, for something the caller
+	// had passed in.
+	//
+	// It is on the hot path: script iteration asks for one row at a time (tabularModel.cpp, the
+	// paged iterator), so the scan ran once per row and made every walk over a table quadratic.
+	// Measured on this base, 2026-09-08, with a 20 000-row answer: `foreach` over it took TWELVE
+	// SECONDS and `Count()` eleven; at 50 000 rows it was seventy. The rows were built in under a
+	// second — all of it was this.
+	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) {
+		if (!line.IsOk())
+			return nullptr;
+		return new ibValueModelTableReturnLine(this, line);
+	}
+
+	//array
+	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue);
+
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal); // attribute value
+	// `T.GroupBy("cols", "sums")` compiles as the LINQ verb of the same name; a string first argument means the
+	// table's own GroupBy (by column names), anything else the LINQ one.
+	virtual void DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibValue** args, long n) override;
+	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray);       // method call
+
+	// FETCH: the value-table no longer overrides Get*Fetch. The thin wrappers existed ONLY to bypass the (now
+	// removed) ibValueModelStorage::BuildVisibleView fetch override; with that gone, the value-table inherits
+	// ibValueModel::GetFirstFetch/Next/Prev → RunComposerPage directly (byte-for-byte the same routing the
+	// wrappers did). RunComposerPage runs the RAM composer over ibRamValueStorage (the live nodes) in place.
+
+	//Get ref class
+	virtual ibClassID GetSourceClassType() const override { return g_valueTableCLSID; }
+
 	//support icons
 	virtual ibPicture GetIcon() const;
-	static ibPicture GetIconGroup();
 
 	// Iterator runtime path lives on ibValueModel — drives Get*Fetch
 	// in batches. GetEmptyRow yields the typed skeleton for the
@@ -516,21 +502,61 @@ public:
 	// No source-hook: a RAM model has no queryable. The RAM composer reads ibRamValueStorage (the live
 	// nodes) directly — no per-table override / member here.
 
+	// (FindRows and UnloadColumn are the RAM base's - ibValueModelStorage - shared with the tabular section and the record set.)
+	// In place: rows equal in the group columns become one, the sum columns added up; only those columns remain.
+	void GroupBy(const ibString& groupColumns, const ibString& sumColumns);
+	// One value into the listed columns of every row; no columns listed means every column.
+	void FillValues(const ibValue& value, const ibString& columns);
+
+	void FillMembers(ibMemberTable& helper) const;   // bound in ctor (was PrepareNames)
+
+	// A fresh table object built from the live one — `Clone` in the ordinary C++ sense, the same
+	// sense a database layer or a drag item uses it in. It no longer collides with anything: the
+	// root's packed-form copy is `ibValue::CloneValue`, which is a different operation and now
+	// carries a different name (see value.h). The same columns and the same rows, nothing shared.
+	ibValuePtr<ibValueModelTable> Clone() const;
+	unsigned int Count() { return GetRowCount(); }
+	void Clear();
+
+	static ibPicture GetIconGroup();
+
 private:
+
+	// methods:
+	enum Func {
+		enAddRow = 0,
+		enClone,
+		enCount,
+		enFind,
+		enDelete,
+		enClear,
+		enSort,
+		// ⭐⭐ THE VERB THAT LETS A RESULT ALWAYS BE A TABLE. Max, 2026-09-07: the more shapes a
+		// pipeline can hand back, the likelier a caller guesses wrong — so a scalar, a reference and
+		// a total are all a TABLE (of one column), and the bare values come out by an EXPLICIT ask.
+		// Without this verb there is no way to make that trade, which is why it is the first half of
+		// "one return type": a table describes its columns ONCE instead of hashing every column name
+		// into every row, and it says what it holds (`Columns`) instead of being guessed at.
+		enUnloadColumn,
+		// The column-and-row verbs that code ported from a table-of-values language leans on (card MIG-61,
+		// issue #201): the total of a column, and the rows that match a filter. Appended, never inserted:
+		// the numbers are positions in the member table (FillMembers), which is listed in this order.
+		enTotal,
+		enFindRows,
+		// The position of a row (0-based); -1 for a row of another table.
+		enIndex,
+		// Rows that agree on the group columns become one, the sum columns added up.
+		enGroupBy,
+		// Issue #435: one value into the listed columns of every row (all columns when none are listed).
+		enFillValues,
+	};
+	//attributes:
+	enum Prop {
+		enColumns = 0,
+	};
 
 	// The columns a comma-separated list names (GroupBy, FillValues); a name that is not a column raises.
 	std::vector<ibMetaID> ColumnsOf(const ibString& names) const;
-
-	ibValuePtr<ibValueModelTableColumnCollection> m_tableColumnCollection;
-
-	// ITS FILTER, SORT AND GROUPING AS TABLES — offered among its columns, so a form shows them where a person wants
-	// them; each reads and writes this table's setting.
-	ibValueModelSettingsTables<ibValueModelTableFilter, ibValueModelTableSort, ibValueModelTableGrouping> m_settingsTables;
-
-	// A RAM table has no metaobject / DB identity, so it MINTS its own guid ONCE at construction (an in-class
-	// initializer, so BOTH ctors — and a Clone copy — get a fresh, distinct key). GetGuid returns it always,
-	// so consumers keying a source by guid never collide on a shared null key.
-	ibUniqueKey m_guid = ibNewUniqueGuid;
 };
 
 #endif

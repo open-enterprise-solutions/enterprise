@@ -8,7 +8,7 @@
 // columns, read by the database provider's ordinary physical scan.
 
 #include "backend/query/queryProvider.h"                // dataQueryBuilder.h / queryable.h (ibComputedProviderInstance, vended)
-#include "backend/system/value/valueTable.h"           // ibValueModelTable — iterate the pre-filled table's columns
+#include "backend/system/value/valueTable.h"           // ibValueModelStorage — a model whose rows are in memory (a table of values among them)
 #include "backend/query/tempColumn.h"                  // ibTempColumn — their columns
 
 #include <memory>
@@ -23,17 +23,23 @@
 // computed provider (its rows are a RAM table it already holds); the composer joins /
 // unions it with native sources (catalog / register) like any other leaf. (docs §22.1)
 // ==========================================================================
+
+// ⭐ WHERE ITS ROWS MAY GO — Base: where a read joins them to the base (ibDataQueryBuilder::TrySemiJoin), into a temp table
+// of that base if it can hold one, and in memory otherwise. Ram: in memory always, even where the base could hold them —
+// a list's own rows, whose cells may be what no base holds. Nothing else differs.
+enum class ibTempTableMode { Base, Ram };
+
 class ibTempTableQueryable : public ibBackendQueryable
 {
 public:
-	// Build from a pre-filled RAM table (an ibValue wrapping ibValueModelTable): derive
-	// the generic columns from its collection (name / id / type), each keyed by the SAME
-	// id the rows are stored at — so the RAM source reads every column by GetColumnId().
+	// Build from a pre-filled RAM table — an ibValue wrapping a model whose rows are in memory (ibValueModelStorage: a
+	// table of values, a tree, a value list): derive the generic columns from its collection (name / id / type), each
+	// keyed by the SAME id the rows are stored at — so the RAM source reads every column by GetColumnId().
 	// `metaData` — the application its references belong to (see GetMetaData).
-	explicit ibTempTableQueryable(ibValue table, const ibMetaData* metaData = nullptr)
-		: m_table(std::move(table)), m_metaData(metaData)
+	explicit ibTempTableQueryable(ibValue table, const ibMetaData* metaData = nullptr, ibTempTableMode mode = ibTempTableMode::Base)
+		: m_table(std::move(table)), m_metaData(metaData), m_mode(mode)
 	{
-		ibValueModelTable* rows = nullptr;
+		ibValueModelStorage* rows = nullptr;
 		if (m_table.ConvertToValue(rows) && rows != nullptr) {
 			auto* cols = rows->GetColumnCollection();
 			if (cols != nullptr)
@@ -81,7 +87,7 @@ public:
 		ibQueryRamTable t;
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : m_columns)
 			t.AddColumn(c->GetColumnId(), c->GetName(), c->GetTypeDesc());
-		ibValueModelTable* rows = nullptr;
+		ibValueModelStorage* rows = nullptr;
 		if (m_table.ConvertToValue(rows) && rows != nullptr) {
 			const long n = rows->GetRowCount();
 			for (long i = 0; i < n; ++i) {
@@ -95,6 +101,9 @@ public:
 		}
 		return t;
 	}
+
+	// Into a temp table of the base where the base can hold one — unless told to stay in memory (ibTempTableMode).
+	bool CanMaterialise() const override { return m_mode == ibTempTableMode::Base; }
 
 	// --- queryable interface — trivial for a non-metaobject temp source ------------
 	// (No attribute resolution / DB-row materialisation here — a temp source is computed
@@ -110,6 +119,7 @@ public:
 private:
 	ibValue                                    m_table;     // owns the pre-filled rows
 	const ibMetaData*                          m_metaData = nullptr;
+	ibTempTableMode                            m_mode = ibTempTableMode::Base;   // where its rows may go
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_columns;   // generic columns (ibTempColumn), keyed by source-id
 };
 

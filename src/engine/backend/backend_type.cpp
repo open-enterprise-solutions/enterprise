@@ -335,6 +335,7 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 	// something an application declares.
 	if (anyType || filterDataType == ibSelectorDataType::ibSelectorDataType_table) {
 		out.push_back(g_valueTableCLSID);
+		out.push_back(g_valueTreeCLSID);
 		out.push_back(g_valueListCLSID);
 		out.push_back(g_valueDynamicListCLSID);
 		out.push_back(g_valueDataCompositionCLSID);

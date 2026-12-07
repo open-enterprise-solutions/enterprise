@@ -6140,6 +6140,10 @@ msgstr "Пометить на удаление"
 msgid "Add folder"
 msgstr "Добавить папку"
 
+#: src/engine/backend/system/value/valueTree.h
+msgid "Add child"
+msgstr "Добавить подчинённую строку"
+
 #: src/engine/backend/metaCollection/partial/commonObjectEnum.h:36
 msgid "No hierarchy"
 msgstr "Без иерархии"

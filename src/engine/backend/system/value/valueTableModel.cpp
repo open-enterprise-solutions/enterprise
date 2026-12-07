@@ -9,7 +9,7 @@
 //*                                  Model                                          *
 //***********************************************************************************
 
-void ibValueModelTable::GetValueByRow(ibVariant& variant,
+void ibValueModelTableBase::GetValueByRow(ibVariant& variant,
 	const ibDataViewItem& row, unsigned int col) const
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
@@ -23,7 +23,7 @@ void ibValueModelTable::GetValueByRow(ibVariant& variant,
 	variant = ibValueTypeDescription::AdjustValue(m_tableColumnCollection->GetColumnType(col), cell);
 }
 
-bool ibValueModelTable::SetValueByRow(const ibVariant& variant,
+bool ibValueModelTableBase::SetValueByRow(const ibVariant& variant,
 	const ibDataViewItem& row, unsigned int col)
 {
 	const ibString& strData = variant.GetString();

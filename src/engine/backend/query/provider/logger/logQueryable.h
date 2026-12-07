@@ -32,7 +32,7 @@ public:
 	virtual const ibMetaData* GetMetaData() const override { return m_metaData; }
 	// The journal window's right — the one that opens "Active users" beside it (ibSchemaAuditLog::AccessRight) —
 	// asked by the access policy at the door, so SELECT ALLOWED reads a refusal as no rows.
-	virtual bool AccessRight_Show() const override;
+	virtual bool CanRead() const override;
 
 	// THE ONE READ OF THE JOURNAL — the provider's and the composer's alike. The period is applied here, exactly; the
 	// conditions it can narrow by go to the reader (the date, the level, the user, the session, the source, the event,

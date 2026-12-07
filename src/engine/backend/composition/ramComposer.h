@@ -12,6 +12,8 @@
 // DIRECTLY (no query text, no parser, no lowering, no ibRamTableQueryable / ComputeRows copy) and materialises
 // the view. The composer NEVER references the model — only the DATA (the storage); mutations + notify are the
 // model's job. See docs/private/ram-composer-decoupling.md.
+// ⭐ ONE LADDER IS NOT FOLDED IN PLACE: a rung that unfolds a hierarchy needs the catalog's tree, so the rows go, as a
+// table kept in memory, to the composer of a base held inside (ComputeTree) — outside RAM, inside an ordinary read.
 //
 // ComputeOrder is defined out-of-line in ramComposer.cpp (it reads the storage's node API).
 
@@ -20,6 +22,7 @@
 #include <vector>
 
 class ibRamValueStorage;
+class ibSelectorTree;
 
 class BACKEND_API ibDataRamComposer : public ibDataComposer
 {
@@ -45,6 +48,16 @@ public:
 	// is built and nothing registered, so it is const again (it built a query AST once, and that registered values).
 	std::vector<long> ComputeOrder() const;
 
+	// ⭐⭐ …AND THAT ORDER FOLDED BY THE LADDER — by the composer of a base (m_composer), as a list read from a base is: OUTSIDE
+	// the rows are in memory, INSIDE it is an ordinary read of an ordinary table. The rows as they stand in `order` go
+	// into a table of their own — the rungs' values and each row's place — kept in memory (ibTempTableMode::Ram); that
+	// composer reads it as its source, its rungs as its groupings, and where a rung unfolds a hierarchy it joins the
+	// catalog's tree, the one read of the base. The tree it folds comes back with rung k's value under id k + 1 (the
+	// groupings a field of the storage holds, in their order) and a record's storage row under
+	// ibRamValueStorage::kRowColumn. Asked where some rung unfolds; a ladder of plain values is grouped where it is shown,
+	// in memory, as before.
+	ibSelectorTree ComputeTree(const std::vector<long>& order);
+
 	// ⭐⭐ THE DRIVER WALK, FOR RAM. A driver does not care where rows come from — it is handed a schema and
 	// then rows — so a table of values prints onto a sheet exactly as a query does; only the source differs,
 	// and here it is a degenerate table rather than a database (Max, 2026-08-29).
@@ -53,8 +66,8 @@ public:
 	// on the model side, so nothing ever needed a walk — and anything that wanted the composition PRINTED
 	// (output list, and search after it) got an empty answer from a table that plainly had rows.
 	//
-	// Flat: one output, the selected fields as Detail columns, the rows in the order in force. Grouping is
-	// the model's own doing on the display side (RunStoragePage folds the levels) and is not repeated here.
+	// One output, the selected fields as Detail columns, the rows in the order in force; a grouping folds them by
+	// its keys, and a grouping that unfolds a hierarchy by ComputeTree, as the screen does.
 	virtual bool Run(ibCompositionDriver& driver) override;
 
 	// ⚠ The no-argument Run comes with it — an override hides the whole name, and a caller holding
@@ -67,6 +80,7 @@ public:
 
 private:
 	const ibRamValueStorage* m_storage = nullptr;   // the RAM value-storage (NON-owning; owned by the model)
+	ibDataDBComposer         m_composer;            // what folds the rows where a rung unfolds a hierarchy (ComputeTree)
 };
 
 #endif // __RAM_COMPOSER_H__

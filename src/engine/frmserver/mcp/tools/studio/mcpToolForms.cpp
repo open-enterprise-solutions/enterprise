@@ -44,6 +44,8 @@
 #include "backend/propertyManager/property/propertyDataComposition.h"   // a composition, wherever it is held: the report's own
 #include "backend/propertyManager/property/propertyDynamicList.h"       // …and the list's, judged by list rules
 #include "core/description/compositionDescription.h"
+#include "backend/tabularModel.h"   // ibValueModel — the columns of the model an attribute holds
+#include "backend/system/value/valueTable.h"   // ibIsColumnsEditable — whether they are set here
 
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"   // the main attribute — the head of every binding
@@ -51,6 +53,7 @@
 #include "frmserver/visualView/layers/commandBar.h"    // GatherFormCommands — the commands a button may run, as offered
 
 #include <functional>   // std::function — a submenu described as the bar is, to any depth
+#include <set>          // the columns a form_set's entries took, each once
 
 namespace {
 using ibArg = ibMcpTool::ibMcpArgument;
@@ -112,7 +115,8 @@ const ibArg& ArgAttribute()
 	static const ibArg s_a(ibT("attribute"), ibArg::Kind::Text,
 		ibMcpText("A form ATTRIBUTE, by name - form_get lists them. Given instead of `control`, the verb acts on the "
 			  "attribute: its Name, Caption, Type, FillCheck, and what its value carries - a dynamic list's or a "
-			  "data composition's `Settings` is the whole composition, in the shape report_get answers."));
+			  "data composition's `Settings` is the whole composition, in the shape report_get answers; a value "
+			  "table's or tree's `Columns` its columns."));
 	return s_a;
 }
 
@@ -128,7 +132,7 @@ const ibArg& ArgType()
 {
 	static const ibArg s_a(ibT("type"), ibArg::Kind::Text,
 		ibMcpText("The attribute's type in words, as metadata_set_type takes one: DynamicList, DataComposition, "
-			  "Table (a value table), String, Number, Date, Boolean, CatalogRef.Goods, DocumentObject.Sale. Omitted: String."));
+			  "ValueTable, ValueTree, String, Number, Date, Boolean, CatalogRef.Goods, DocumentObject.Sale. Omitted: String."));
 	return s_a;
 }
 
@@ -413,6 +417,220 @@ ibFormCommandValue* CommandNamed(const ibValueForm* form, const ibString& name, 
 	return nullptr;
 }
 
+// ⭐ THE COLUMNS OF THE MODEL AN ATTRIBUTE HOLDS, as ONE property of the attribute: `Columns`. Asked of the model — every
+// model has its columns (ibValueModel::GetColumnCollection) — not of what it is: a value table's or tree's live in the
+// value and are stored with it, each the property object the studio's inspector names and types after Add column
+// (ibFormDesignView::FindColumnById); a value list's or a dynamic list's are what the list is, said and not set. No
+// property of the attribute holds them, so these say them beside its properties and set them whole.
+using ibValueModelColumnInfo = ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo;
+
+// The columns of the model the attribute holds — none for an object or a value of one kind.
+ibValueModel::ibValueModelColumnCollection* ColumnsHeld(ibFormAttributeValue* attribute)
+{
+	ibValueModel* model = nullptr;
+	return attribute->GetBindValue()->ConvertToValue(model) ? model->GetColumnCollection() : nullptr;
+}
+
+// The column as the property object it is, where it is one: a value table's or tree's is; a list's is not.
+ibPropertyObject* ColumnProperties(ibValueModelColumnInfo* column)
+{
+	ibPropertyObject* properties = nullptr;
+	return column != nullptr && column->ConvertToValue(properties) ? properties : nullptr;
+}
+
+// Each column its `id` — what a control bound to it names — and its properties by name, each value as the walk says it
+// (a caption by language, a type as metadata_set_type takes one): the shape SetColumns takes back. A column that is no
+// property object says its Name.
+ibDataValue SayColumns(const ibValueModel::ibValueModelColumnCollection* cols)
+{
+	std::vector<ibDataValue> columns;
+	for (unsigned int index = 0; index < cols->GetColumnCount(); ++index) {
+		ibValueModelColumnInfo* const column = cols->GetColumnInfo(index);
+		if (column == nullptr)
+			continue;
+		auto entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnID()));
+		if (const ibPropertyObject* const properties = ColumnProperties(column)) {
+			ibDataNode walked;
+			ibMcpSayProperties(properties, walked);
+			if (const std::optional<ibDataValue> said = walked.FindField(ibT("properties"))) {
+				for (const ibDataValue& one : said->AsArray()) {
+					const std::optional<ibDataNode> property = one.AsChild();
+					const std::optional<ibDataValue> value = property ? property->FindField(ibT("value")) : std::nullopt;
+					if (value)
+						entry->AddField(property->GetValue<ibString>(ibT("name")), *value);
+				}
+			}
+		}
+		else {
+			entry->SetValue(ibT("Name"), column->GetColumnName());
+		}
+		columns.push_back(ibDataValue::Child(entry));
+	}
+	return ibDataValue::Array(std::move(columns));
+}
+
+// An attribute's properties as the walk says them — and, of one holding a model, its `Columns` among them.
+void SayAttribute(ibFormAttributeValue* attribute, ibDataNode& result)
+{
+	const ibValueModel::ibValueModelColumnCollection* const cols = ColumnsHeld(attribute);
+	if (cols == nullptr) {
+		ibMcpSayProperties(attribute, result);
+		return;
+	}
+
+	ibDataNode walked;
+	ibMcpSayProperties(attribute, walked);
+	std::vector<ibDataValue> properties;
+	if (const std::optional<ibDataValue> said = walked.FindField(ibT("properties"))) {
+		for (const ibDataValue& one : said->AsArray())
+			properties.push_back(one);
+	}
+
+	auto columns = std::make_shared<ibDataNode>();
+	columns->SetValue(ibT("name"), ibString(ibT("Columns")));
+	columns->SetValue(ibT("help"), ibMcpText("The columns of the value table, value tree, value list or dynamic list the "
+		"attribute holds - each under the `id` a control bound to it names, a table's and a tree's with its Name, Caption, "
+		"Type and Indexing. form_set sets a table's or a tree's whole: a column given with its `id` is that one, renamed "
+		"when its Name differs; one without is the column of that Name, or a new one - a String unless its Type says "
+		"otherwise; a column the list leaves out goes. A list's columns are what the list is, and are not set."));
+	columns->AddField(ibT("editable"), ibDataValue::Bool(attribute->IsEditable() && ibIsColumnsEditable(*attribute->GetBindValue())));
+	columns->SetValue(ibT("kind"), ibString(ibT("columns")));
+	columns->AddField(ibT("value"), SayColumns(cols));
+	properties.push_back(ibDataValue::Child(columns));
+
+	const std::int64_t count = (std::int64_t)properties.size();
+	result.AddField(ibT("properties"), ibDataValue::Array(std::move(properties)));
+	result.AddField(ibT("count"), ibDataValue::Int(count));
+}
+
+// …and set whole: each entry to the column it means — by its `id` first, then by its Name among the columns no id took;
+// none, a new one, as the studio's Add column makes it (a String). So a column kept keeps its id, and a control bound to
+// it stays bound. A column no entry names goes, its cells with it. Each property is set by the rule every property here
+// is (ibMcpSetProperty); a refusal leaves the form as it was — this is its working copy, stored only after. A list's
+// columns are refused before anything is asked of them.
+bool SetColumns(ibFormAttributeValue* attribute, const ibDataNode& params, ibDataNode& result, ibString& refusal)
+{
+	ibValueModel::ibValueModelColumnCollection* const cols = ColumnsHeld(attribute);
+	if (cols == nullptr) {
+		refusal = ibString::Format(ibMcpText("'%s' holds no value table, value tree, value list or dynamic list - "
+			"Columns are theirs. Its Type says what it holds."), attribute->GetName());
+		return false;
+	}
+	if (!ibIsColumnsEditable(*attribute->GetBindValue())) {
+		refusal = ibString::Format(ibMcpText("The columns of '%s' are what its list is, not set here - form_set sets a "
+			"value table's or a value tree's."), attribute->GetName());
+		return false;
+	}
+
+	const std::optional<ibDataValue> given = params.FindField(ArgValue().Name());
+	if (!given || given->Kind() != ibDataKind::Array) {
+		refusal = ibMcpText("Columns take a list - one {Name, Caption, Type, Indexing} per column, with the `id` "
+			"form_control gave on one there is already; an empty list leaves none.");
+		return false;
+	}
+
+	struct ibWanted { ibDataNode m_entry; ibString m_name; ibValueModelColumnInfo* m_column = nullptr; };
+	std::vector<ibWanted> wanted;
+	std::set<const ibValueModelColumnInfo*> kept;
+	for (const ibDataValue& item : given->AsArray()) {
+		const std::optional<ibDataNode> entry = item.AsChild();
+		if (!entry) {
+			refusal = ibMcpText("Each column is an object - {Name, Caption, Type, Indexing}, with `id` on one there is "
+				"already.");
+			return false;
+		}
+		ibWanted one{ *entry, entry->GetValue<ibString>(ibT("Name")) };
+		if (entry->Has(ibT("id"))) {
+			const std::int32_t id = entry->GetValue<std::int32_t>(ibT("id"));
+			one.m_column = cols->GetColumnByID(id);
+			if (one.m_column == nullptr) {
+				refusal = ibString::Format(ibMcpText("'%s' has no column with id %i - form_control lists them."),
+					attribute->GetName(), id);
+				return false;
+			}
+			if (!kept.insert(one.m_column).second) {
+				refusal = ibString::Format(ibMcpText("The column with id %i is given twice."), id);
+				return false;
+			}
+			if (one.m_name.IsEmpty())
+				one.m_name = one.m_column->GetColumnName();
+		}
+		else if (one.m_name.IsEmpty()) {
+			refusal = ibMcpText("A column needs its Name - or the `id` of one there is already.");
+			return false;
+		}
+		wanted.push_back(std::move(one));
+	}
+	for (ibWanted& one : wanted) {
+		if (one.m_column != nullptr)
+			continue;
+		for (unsigned int index = 0; index < cols->GetColumnCount(); ++index) {
+			ibValueModelColumnInfo* const column = cols->GetColumnInfo(index);
+			if (column != nullptr && !kept.contains(column) && column->GetColumnName().IsSameAs(one.m_name, false)) {
+				one.m_column = column;
+				kept.insert(column);
+				break;
+			}
+		}
+	}
+	for (std::size_t i = 0; i < wanted.size(); ++i) {
+		for (std::size_t j = i + 1; j < wanted.size(); ++j) {
+			if (wanted[i].m_name.IsSameAs(wanted[j].m_name, false)) {
+				refusal = ibString::Format(ibMcpText("Two columns are called '%s'."), wanted[i].m_name);
+				return false;
+			}
+		}
+	}
+
+	// The columns that go are counted now and taken last: a column added gets the id after the greatest one there is, so
+	// it never takes the id of one that goes — a control bound to that one does not move onto it.
+	std::vector<unsigned int> gone;
+	std::vector<ibDataValue> removed;
+	for (unsigned int index = 0; index < cols->GetColumnCount(); ++index) {
+		const ibValueModelColumnInfo* const column = cols->GetColumnInfo(index);
+		if (column != nullptr && !kept.contains(column)) {
+			gone.push_back(column->GetColumnID());
+			removed.push_back(ibDataValue::String(column->GetColumnName()));
+		}
+	}
+
+	for (ibWanted& one : wanted) {
+		if (one.m_column == nullptr) {
+			one.m_column = cols->AddColumn(one.m_name, ibTypeDescription(g_valueStringCLSID), ibEmptyString);
+			if (one.m_column == nullptr) {
+				refusal = ibString::Format(ibMcpText("'%s' did not take the column '%s'."), attribute->GetName(), one.m_name);
+				return false;
+			}
+		}
+		ibPropertyObject* const properties = ColumnProperties(one.m_column);
+		for (const auto& [field, value] : one.m_entry.Fields()) {
+			if (field == ibT("id"))
+				continue;
+			ibProperty* const property = properties != nullptr ? properties->GetProperty(field) : nullptr;
+			if (property == nullptr) {
+				refusal = ibString::Format(ibMcpText("A column has no '%s' - form_control says what one has."), field);
+				return false;
+			}
+			ibDataNode said;
+			said.AddField(ibMcpValueArgument().Name(), value);
+			ibDataNode answer;
+			if (!ibMcpSetProperty(property, said, answer, refusal)) {
+				refusal = ibString::Format(ibMcpText("The column '%s', its %s: %s"), one.m_name, field, refusal);
+				return false;
+			}
+		}
+	}
+	for (const unsigned int id : gone)
+		cols->RemoveColumn(id);
+
+	result.SetValue(ibT("property"), ibString(ibT("Columns")));
+	result.AddField(ibT("value"), SayColumns(cols));
+	if (!removed.empty())
+		result.AddField(ibT("removed"), ibDataValue::Array(std::move(removed)));
+	return true;
+}
+
 // The attribute that keeps the form from being stored — one whose value refuses to be written (a dynamic list
 // without its main table, ibValueForm::WriteAttributes), asked of each as the store asks it. Null: none does.
 const ibFormAttributeValue* IncompleteAttribute(const ibValueForm* form)
@@ -487,7 +705,8 @@ public:
 	ibString GetDescription() const override
 	{
 		return ibMcpText("A form's three branches: its CONTROLS as a tree, its ATTRIBUTES (one of them "
-			"the main one, through which every binding starts), and its COMMANDS with what "
+			"the main one, through which every binding starts; a value table's or tree's with its `columns`, "
+			"each with the `id` a control bound to it names and what it holds), and its COMMANDS with what "
 			"each runs. The ids are what every other form verb addresses a part by.\n"
 			"And its COMMAND BAR as a person will see it (`commandBar`): the standard actions, the "
 			"object's own commands, and each CommandGroup of the category FormCommandBar as ONE entry "
@@ -531,6 +750,15 @@ public:
 		// reference's id and a value type's alike. It decides what a control bound to it can be: a table for a list,
 		// a grid box for a composition.
 		const auto named = ibMetaTypeResolver(form->GetMetaData());
+		const auto says = [&named](const ibTypeDescription& type) {
+			ibString holds;
+			for (const ibClassID& clsid : type.GetClsidList()) {
+				const ibString word = named(clsid);
+				if (!word.IsEmpty())
+					holds << (holds.IsEmpty() ? ibT("") : ibT(", ")) << word;
+			}
+			return holds;
+		};
 
 		std::vector<ibDataValue> attributes;
 		for (unsigned int index = 0; index < form->GetAttributeCount(); ++index) {
@@ -543,14 +771,28 @@ public:
 			node->AddField(ibT("id"), ibDataValue::Int((std::int64_t)attribute->GetId()));
 			node->SetValue(ibT("name"), attribute->GetName());
 
-			ibString holds;
-			for (const ibClassID& clsid : attribute->GetTypeDesc().GetClsidList()) {
-				const ibString word = named(clsid);
-				if (!word.IsEmpty())
-					holds << (holds.IsEmpty() ? ibT("") : ibT(", ")) << word;
-			}
-			if (!holds.IsEmpty())
+			if (const ibString holds = says(attribute->GetTypeDesc()); !holds.IsEmpty())
 				node->SetValue(ibT("type"), holds);
+
+			// …AND THE COLUMNS OF THE VALUE TABLE OR TREE IT HOLDS, said as the attributes are: what a column holds decides
+			// what a control bound to it offers (a String one, no choice), and without them the form was read to its
+			// attributes and stopped there (2026-12-07). form_control {attribute} reads them whole.
+			if (ibIsColumnsEditable(*attribute->GetBindValue()))
+				if (const ibValueModel::ibValueModelColumnCollection* const cols = ColumnsHeld(attribute)) {
+					std::vector<ibDataValue> columns;
+					for (unsigned int at = 0; at < cols->GetColumnCount(); ++at) {
+						const ibValueModelColumnInfo* const column = cols->GetColumnInfo(at);
+						if (column == nullptr)
+							continue;
+						auto entry = std::make_shared<ibDataNode>();
+						entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnID()));
+						entry->SetValue(ibT("name"), column->GetColumnName());
+						if (const ibString holds = says(column->GetColumnType()); !holds.IsEmpty())
+							entry->SetValue(ibT("type"), holds);
+						columns.push_back(ibDataValue::Child(entry));
+					}
+					node->AddField(ibT("columns"), ibDataValue::Array(std::move(columns)));
+				}
 
 			// THE MAIN ONE IS NOT ONE OF THE OTHERS. It is the head of every
 			// binding on this form, and a caller that cannot tell it apart cannot
@@ -651,7 +893,8 @@ public:
 			"the arguments each handler receives. An event is stored as a property of its own, "
 			"so both come back together - a control's behaviour is not a separate question "
 			"from its appearance. `attribute` or `command` instead of `control` reads that part the same "
-			"way - an attribute's `Settings` is its list's or composition's whole schema.");
+			"way - an attribute's `Settings` is its list's or composition's whole schema, its `Columns` the "
+			"columns of the value table, tree or list it holds, each with the `id` a control bound to it names.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -671,8 +914,9 @@ public:
 		if (ArgAttribute().Given(params) || ArgCommand().Given(params)) {
 
 			ibPropertyObject* part = nullptr;
+			ibFormAttributeValue* attribute = nullptr;
 			if (ArgAttribute().Given(params)) {
-				ibFormAttributeValue* attribute = AttributeNamed(form, ArgAttribute().Text(params), refusal);
+				attribute = AttributeNamed(form, ArgAttribute().Text(params), refusal);
 				if (attribute != nullptr)
 					result.SetValue(ibT("attribute"), attribute->GetName());
 				part = attribute;
@@ -685,7 +929,11 @@ public:
 			}
 
 			if (part != nullptr) {
-				ibMcpSayProperties(part, result);
+				// An attribute's columns among its properties — of the model it holds (SayAttribute).
+				if (attribute != nullptr)
+					SayAttribute(attribute, result);
+				else
+					ibMcpSayProperties(part, result);
 				SayEvents(part, result);
 			}
 
@@ -754,7 +1002,8 @@ public:
 		return ibMcpText("Put a control on a form - a text box, a table and its columns or column groups, a notebook "
 			"and its pages, a grid box, a button. type_list with kind=control names every class there is. "
 			"With `attribute` it adds an ATTRIBUTE instead, of the `type` given - a dynamic list, a data composition, "
-			"a value table, an object - for controls to bind to (form_bind); with `command`, a form COMMAND, whose "
+			"a value table or tree, an object - for controls to bind to (form_bind), a table's or tree's columns then "
+			"set by form_set as its `Columns`; with `command`, a form COMMAND, whose "
 			"Action form_set then names a procedure for. The form is SAVED afterwards, so a "
 			"generated layout becomes a stored one and stops following the object.");
 	}
@@ -925,9 +1174,12 @@ public:
 			"declares (picture_list -> application `guid`), {Type: 3, Image: {Name, Buffer, Width, Height}} "
 			"for an image of its own - Buffer is the PNG file's bytes in base64 written \"base64:<...>\".\n"
 			"`attribute` or `command` instead of `control` sets that part the same way: an attribute's Type in words "
-			"(DynamicList, DataComposition, CatalogRef.Goods), its `Settings` - a list's or a composition's whole "
-			"schema, in the shape report_get answers and form_control reads it in; a command's Caption, Picture, "
-			"and its event `Action`.");
+			"(DynamicList, DataComposition, ValueTable, ValueTree, CatalogRef.Goods), its `Settings` - a list's or a "
+			"composition's whole schema, in the shape report_get answers and form_control reads it in; a value "
+			"table's or tree's `Columns` - all of them, a list of {Name, Caption, Type, Indexing}: one with the `id` "
+			"form_control gave is that column, renamed when its Name differs; one without is the column of that Name, "
+			"or a new one - a String unless its Type says otherwise; a column the list leaves out goes, its cells "
+			"with it. A command's Caption, Picture, and its event `Action`.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -988,6 +1240,11 @@ public:
 			}
 			result.SetValue(ibT("property"), name);
 			result.SetValue(ibT("value"), attribute->GetName());
+		}
+		// …and its COLUMNS are the model's it holds, which no property of it holds: set whole (SetColumns).
+		else if (name.IsSameAs(ibT("Columns"), false) && attribute != nullptr) {
+			if (!SetColumns(attribute, params, result, refusal))
+				return false;
 		}
 		else if (ibProperty* property = part->GetProperty(name)) {
 

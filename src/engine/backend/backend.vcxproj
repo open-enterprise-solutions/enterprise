@@ -422,6 +422,7 @@
     <ClInclude Include="system\value\valueSpreadsheetDetails.h" />
     <ClInclude Include="system\value\valueDatabase.h" />
     <ClInclude Include="system\value\valueTable.h" />
+    <ClInclude Include="system\value\valueTree.h" />
     <ClInclude Include="system\value\valueType.h" />
     <ClInclude Include="tabularModel.h" />
     <ClInclude Include="choiceLinkResolver.h" />
@@ -959,6 +960,7 @@
     <ClCompile Include="system\value\valueTable.cpp" />
     <ClCompile Include="system\value\valueTableModel.cpp" />
     <ClCompile Include="system\value\valueTable_res.cpp" />
+    <ClCompile Include="system\value\valueTree.cpp" />
     <ClCompile Include="system\value\valueType.cpp" />
     <ClCompile Include="tabularModel.cpp" />
     <ClCompile Include="tabularModelDb.cpp" />

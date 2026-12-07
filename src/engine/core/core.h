@@ -26,6 +26,10 @@ constexpr ibClassID g_valueNullCLSID = primitive_to_clsid("VL_NULL");
 
 // …and the value table's — the one table a type selector offers (ibSelectorDataType_table), on both sides.
 constexpr ibClassID g_valueTableCLSID = value_to_clsid("VL_TABL");
+// …and the value tree's — rows that know their parent, offered beside the table, on both sides.
+constexpr ibClassID g_valueTreeCLSID = value_to_clsid("VL_TREE");
+// …and the value list's — values with their presentations, offered beside them, on both sides.
+constexpr ibClassID g_valueListCLSID = value_to_clsid("VL_VLST");
 
 //*******************************************************************************************
 //*                                 Special structures                                      *

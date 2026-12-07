@@ -189,6 +189,7 @@ add_executable(oes_tests
     test_valueTableIndex.cpp
     test_valueTableWalk.cpp
     test_valueTableVerbs.cpp
+    test_valueTree.cpp
     test_modelVerbs.cpp
     test_typeQualifiers.cpp
     test_valueContainer.cpp

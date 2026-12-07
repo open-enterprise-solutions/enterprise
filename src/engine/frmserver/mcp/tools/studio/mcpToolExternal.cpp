@@ -10,7 +10,8 @@
 // be kept where the caller keeps the file, as the client takes them down.
 //
 // ⚠ AND CLOSED AS THE PERSON CLOSES IT: the tab IS the external. Closed without a save, what was not saved is gone —
-// for both of them; nothing here keeps a copy behind it.
+// for both of them; nothing here keeps a copy behind it. So the close here closes one with changes not saved only when
+// told to (`force`), and asks nobody: the call is what the person's answer would have been.
 //
 ////////////////////////////////////////////////////////////////////////////
 
@@ -44,6 +45,7 @@ struct ibDataToolKind {
 	static constexpr ibFileKind s_file = ibFileKind::Tool;
 	static ibString Open() { return ibT("external_data_tool_open"); }
 	static ibString Save() { return ibT("external_data_tool_save"); }
+	static ibString Close() { return ibT("external_data_tool_close"); }
 	static ibString Word() { return ibMcpText("external data tool"); }
 	static ibString Other() { return ibT("external_report_open"); }
 };
@@ -53,6 +55,7 @@ struct ibReportKind {
 	static constexpr ibFileKind s_file = ibFileKind::Report;
 	static ibString Open() { return ibT("external_report_open"); }
 	static ibString Save() { return ibT("external_report_save"); }
+	static ibString Close() { return ibT("external_report_close"); }
 	static ibString Word() { return ibMcpText("external report"); }
 	static ibString Other() { return ibT("external_data_tool_open"); }
 };
@@ -73,6 +76,14 @@ const ibArg& ArgData()
 	return s_a;
 }
 
+const ibArg& ArgForce()
+{
+	static const ibArg s_a(ibT("force"), ibArg::Kind::Flag,
+		ibMcpText("Close it with its changes not saved: they are gone. Default false - one with changes not saved stays "
+			"open, and the answer says so."));
+	return s_a;
+}
+
 // The window this call came from shows what it did: its session's frame, refreshed so a client at rest is called.
 void ShowInWindow()
 {
@@ -80,6 +91,18 @@ void ShowInWindow()
 		if (ibBackendDocFrame* const frame = session->GetFrame())
 			frame->RefreshFrame();
 	}
+}
+
+// Its tab closed, as the person closes it — at the end of this request, as every tab goes, the document with it; the tab
+// refusing is the answer. One no client shows has no tab to take the close over: its manager closes it.
+bool CloseShown(ibDocument* document)
+{
+	const ibView* const view = document->GetFirstView();
+	ibDocChildFrameAnyBase* const tab = view != nullptr ? view->GetDocChildFrame() : nullptr;
+	if (tab != nullptr && tab->GetFrame() != nullptr)
+		return tab->Close();
+	ibDocManager* const manager = document->GetDocumentManager();
+	return manager != nullptr && manager->CloseDocument(document, /*force*/ true);
 }
 
 // The file of this kind, or the refusal that says which tool opens what it is.
@@ -132,10 +155,10 @@ public:
 			"IN THE STUDIO it gets its tab and its tree, so the person sees what you opened and can work in it too; "
 			"without `data` a new one is made under that name. Change it with the tools that change the application - "
 			"metadata_tree, metadata_create, metadata_set, module_write, form_*, sheet_* - passing `file` as "
-			"`metadata`; its NodeIds are its own. %s hands its bytes back, to keep where the file is. The tab is the "
-			"only copy: closed without a save, what was not saved is gone. IN THE APPLICATION it runs - its form opens "
-			"in front of the person (`shown`; one with no default form runs its module and shows nothing) - and "
-			"nothing in it is changed."), TKind::Word(), TKind::Save());
+			"`metadata`; its NodeIds are its own. %s hands its bytes back, to keep where the file is, and %s closes its "
+			"tab. The tab is the only copy: closed without a save, what was not saved is gone. IN THE APPLICATION it "
+			"runs - its form opens in front of the person (`shown`; one with no default form runs its module and shows "
+			"nothing) - and nothing in it is changed."), TKind::Word(), TKind::Save(), TKind::Close());
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -322,14 +345,85 @@ public:
 	}
 };
 
+//---------------------------------------------------------------------------
+// external_data_tool_close / external_report_close
+//---------------------------------------------------------------------------
+template <typename TKind>
+class ibMcpToolExternalClose : public ibMcpTool {
+public:
+
+	ibString GetName() const override { return TKind::Close(); }
+
+	ibString GetActivity(const ibDataNode& params) const override
+	{
+		return ibString::Format(ibMcpText("closing an %s: %s"), TKind::Word(), ArgFile().Text(params));
+	}
+
+	ibString GetDescription() const override
+	{
+		return ibString::Format(ibMcpText("Close an %s open in the studio, as the person closes its tab. One with "
+			"changes not saved stays open and the answer says so: %s hands them back first, or `force: true` closes it "
+			"without them. Nobody is asked either way."), TKind::Word(), TKind::Save());
+	}
+
+	const std::vector<ibMcpArgument>& Arguments() const override
+	{
+		static const std::vector<ibMcpArgument> s_arguments = { ArgFile(), ArgForce() };
+		return s_arguments;
+	}
+
+	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
+	{
+		const ibString file = ArgFile().Text(params);
+		if (!IsOfKind<TKind>(file, refusal))
+			return false;
+
+		// Its kind is its name's (IsOfKind), and the close asks what every document answers.
+		ibMetaDataDocument* const document = ibMcpExternalNamed(file);
+		if (document == nullptr) {
+			refusal = ibString::Format(ibMcpText("'%s' is not open in the studio."), file);
+			return false;
+		}
+
+		const bool changed = document->IsModified();
+		if (changed && !ArgForce().Flag(params)) {
+			refusal = ibString::Format(ibMcpText("'%s' has changes not saved, and stays open - %s hands them back "
+				"first, or `force: true` closes it without them."), file, TKind::Save());
+			return false;
+		}
+
+		// What was not saved is let go here, so its close asks the person nothing: the call is the answer. Not closed, it
+		// is changed again — the tab still says so, and its close still asks.
+		if (changed)
+			document->Modify(false);
+		if (!CloseShown(document)) {
+			if (changed)
+				document->Modify(true);
+			refusal = ibString::Format(ibMcpText("'%s' did not close - journal_read with `level: error` says why."), file);
+			return false;
+		}
+
+		ShowInWindow();
+		result.SetValue(ibT("file"), file);
+		result.AddField(ibT("closed"), ibDataValue::Bool(true));
+		if (changed)
+			result.SetValue(ibT("note"), ibMcpText("Its changes since the last save were not kept."));
+		return true;
+	}
+};
+
 using ibMcpToolExternalDataToolOpen = ibMcpToolExternalOpen<ibDataToolKind>;
 using ibMcpToolExternalDataToolSave = ibMcpToolExternalSave<ibDataToolKind>;
+using ibMcpToolExternalDataToolClose = ibMcpToolExternalClose<ibDataToolKind>;
 using ibMcpToolExternalReportOpen = ibMcpToolExternalOpen<ibReportKind>;
 using ibMcpToolExternalReportSave = ibMcpToolExternalSave<ibReportKind>;
+using ibMcpToolExternalReportClose = ibMcpToolExternalClose<ibReportKind>;
 
 // The open is the studio's and the application's both, as File - Open is: the document its name says edits it in one
-// and runs it in the other. The save is the studio's.
+// and runs it in the other. The save and the close are the studio's: the application's run leaves no tab of its own.
 MCP_TOOL_REGISTER(ibMcpToolExternalDataToolOpen);
 MCP_TOOL_REGISTER_STUDIO(ibMcpToolExternalDataToolSave);
+MCP_TOOL_REGISTER_STUDIO(ibMcpToolExternalDataToolClose);
 MCP_TOOL_REGISTER(ibMcpToolExternalReportOpen);
 MCP_TOOL_REGISTER_STUDIO(ibMcpToolExternalReportSave);
+MCP_TOOL_REGISTER_STUDIO(ibMcpToolExternalReportClose);

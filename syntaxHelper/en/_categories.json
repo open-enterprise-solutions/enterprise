@@ -17,6 +17,7 @@
     "collections": "Collections",
     "containers": "Map and Structure",
     "value_table": "Value table (ValueTable)",
+    "value_tree": "Value tree (ValueTree)",
     "http": "HTTP — requests to another system",
     "json": "JSON — reading and writing",
     "xml": "XML — reading and writing",

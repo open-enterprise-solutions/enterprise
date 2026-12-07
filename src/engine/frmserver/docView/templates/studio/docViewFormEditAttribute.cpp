@@ -11,7 +11,8 @@
 #include "backend/srcDataObject.h"                                  // ibSourceDataObject / ibSourceExplorer / ConvertToMetaIds
 #include "backend/system/value/valueDataComposition.h"              // g_valueDataCompositionCLSID — drags as a gridbox
 #include "backend/system/value/valueSpreadsheet.h"                  // g_valueSpreadsheetCLSID — so does a document
-#include "backend/system/value/valueTable.h"                        // ibValueModelTable — a value-table attribute's columns
+#include "backend/system/value/valueTable.h"                        // ibIsColumnsEditable — the attributes Add column is offered to
+#include "backend/tabularModel.h"                                   // ibValueModel — the columns of the model an attribute holds
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"
@@ -20,8 +21,6 @@
 #include "frmserver/visualView/ctrl/field.h"                        // g_controlFieldCLSID
 #include "protocol/protocol.h"
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibFormDesigner
-
-typedef ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo ibTableColumnInfo;
 
 namespace {
 
@@ -170,9 +169,9 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 			row.SetValue(ibProtocol::ibView::ibFormDesigner::Main, true);
 		if (HasComposition(entry, refTypes))
 			row.SetValue(ibProtocol::ibView::ibFormDesigner::HasComposition, true);   // [+]; built lazily on expand
-		// A value table grows COLUMNS on the attribute side (the desktop's "Add column", value-table only): what the row
-		// adds in itself, as a class's Menu says it.
-		if (entry->GetBindValue()->GetClassType() == g_valueTableCLSID) {
+		// A value table or a value tree grows COLUMNS on the attribute side (the desktop's "Add column", theirs only): what
+		// the row adds in itself, as a class's Menu says it.
+		if (ibIsColumnsEditable(*entry->GetBindValue())) {
 			ibDataNode& item = row.Child(ibProtocol::ibView::ibFormDesigner::Menu).AddChild(0, 0);
 			item.SetValue(ibProtocol::ibView::ibFormDesigner::Name, ibString(ibProtocol::ibView::ibFormDesigner::Column));
 			item.SetValue(ibProtocol::ibView::ibFormDesigner::Title, ibString(_("Add column")));
@@ -182,16 +181,16 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 
 ibPropertyObject* ibFormDesignView::FindColumnById(ibFormAttributeValue* entry, ibMetaID id)
 {
-	// The value table the attribute holds, its column of that id — the column IS the property object (the desktop's
-	// SelectColumnInInspector).
-	ibValueModelTable* valueTable = nullptr;
-	if (entry == nullptr || !entry->GetBindValue()->ConvertToValue(valueTable) || valueTable == nullptr)
+	// The model the attribute holds, its column of that id — a value table's or tree's column IS the property object (the
+	// desktop's SelectColumnInInspector).
+	ibValueModel* model = nullptr;
+	if (entry == nullptr || !entry->GetBindValue()->ConvertToValue(model))
 		return nullptr;
-	ibValueModel::ibValueModelColumnCollection* const cols = valueTable->GetColumnCollection();
+	ibValueModel::ibValueModelColumnCollection* const cols = model->GetColumnCollection();
 	ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const ci =
 		cols != nullptr ? cols->GetColumnByID(static_cast<unsigned int>(id)) : nullptr;
-	ibTableColumnInfo* colInfo = nullptr;
-	return ci != nullptr && ci->ConvertToValue(colInfo) ? colInfo : nullptr;
+	ibPropertyObject* column = nullptr;
+	return ci != nullptr && ci->ConvertToValue(column) ? column : nullptr;
 }
 
 void ibFormDesignView::ReadPath(const ibDataNode& node, ibSourceDescription& desc)
@@ -314,13 +313,13 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 		m_valueForm->SetMainAttribute(entry);
 		break;
 	case ibProtocol::ibView::ibFormDesigner::ibCommand::AddColumn: {
-		// The desktop's OnAddColumn: a column of the value table the attribute holds — its columns live in the value and
-		// are saved with the attribute; named uniquely among them (Column, Column1, …), String — a column added by
-		// hand is typed in, the type changed in the inspector after; the new one shown.
-		ibValueModelTable* valueTable = nullptr;
-		if (entry == nullptr || !entry->GetBindValue()->ConvertToValue(valueTable) || valueTable == nullptr)
+		// The desktop's OnAddColumn: a column of the value table or tree the attribute holds — its columns live in the
+		// value and are saved with the attribute; named uniquely among them (Column, Column1, …), String — a column
+		// added by hand is typed in, the type changed in the inspector after; the new one shown.
+		ibValueModel* model = nullptr;
+		if (entry == nullptr || !entry->GetBindValue()->ConvertToValue(model))
 			return false;
-		ibValueModel::ibValueModelColumnCollection* const cols = valueTable->GetColumnCollection();
+		ibValueModel::ibValueModelColumnCollection* const cols = model->GetColumnCollection();
 		if (cols == nullptr)
 			return false;
 		const ibString base = _("Column");

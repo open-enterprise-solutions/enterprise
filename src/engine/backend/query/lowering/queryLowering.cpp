@@ -389,14 +389,14 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 		const auto bound = src.m_parameter ? params.find(src.m_name[0]) : params.end();
 		if (bound != params.end()) {
 			struct ibBoundTable {
-				const ibValueModelTable*              m_table = nullptr;
+				const ibValueModelStorage*            m_table = nullptr;
 				unsigned int                          m_columns = 0;
 				const ibMetaData*                     m_metaData = nullptr;   // the application its references are read in
 				ibValue                               m_value;   // keeps the table the wrap reads alive
 				std::shared_ptr<ibTempTableQueryable> m_wrap;
 			};
 			static thread_local std::map<ibString, ibBoundTable> s_boundTables;
-			ibValueModelTable* table = nullptr;
+			ibValueModelStorage* table = nullptr;   // a table of values, a tree, a value list — any model whose rows are in memory
 			bound->second.ConvertToValue(table);
 			const unsigned int columns = table != nullptr && table->GetColumnCollection() != nullptr
 				? table->GetColumnCollection()->GetColumnCount() : 0;

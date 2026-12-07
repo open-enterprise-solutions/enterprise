@@ -40,6 +40,7 @@
 #include <unordered_set>                                              // DISTINCT folds — keyed by value, see ibValueHash
 #include <unordered_map>                                              // a fold's buckets, keyed by value
 #include <limits>                                                     // a value with no place in its kind's order sorts last
+#include <optional>                                                   // a read's rows by their identity, gathered when first asked
 
 using namespace ibProvider;
 
@@ -4059,7 +4060,24 @@ struct DimCtx {
 	// is folded once per heading above it, and every one of those folds read its catalog's whole tree again — all the
 	// goods, for each warehouse.
 	mutable std::map<std::shared_ptr<const ibBackendQueryColumn>, ibValueHierarchy> trees;
+	// ⭐ …AND THE ROWS BY THEIR IDENTITY, OVER THE WHOLE READ — read once, when a node keyed by it has no row of its own
+	// under its heading (RowOfIdentity).
+	mutable std::optional<ibRowsByValue> rowsByIdentity;
 };
+
+// The row of the read that IS this key — looked for over the WHOLE read, not the part a heading holds: a folder a tree
+// pulls in under a heading it has no row in (grouped by Unit first, a folder's own row stands under the empty Unit) has
+// its row elsewhere. -1 when the read has none — a folder a filter left out, pulled in by what lies under it.
+long RowOfIdentity(const DimCtx& ctx, const ibValue& key)
+{
+	if (!ctx.rowsByIdentity) {
+		ctx.rowsByIdentity.emplace();
+		for (long r = 0; r < ctx.snapshot->RowCount(); ++r)
+			(*ctx.rowsByIdentity)[ctx.snapshot->GetCell(r, ctx.identity)].push_back(r);
+	}
+	const auto it = ctx.rowsByIdentity->find(key);
+	return it != ctx.rowsByIdentity->end() && !it->second.empty() ? it->second.front() : -1;
+}
 
 // The tree a level field's values stand in (ReadValueHierarchy): the target catalog of the reference field (cross),
 // or the source itself when the field is the source's OWN parent column (self) — read once per fold (DimCtx::trees).
@@ -4170,11 +4188,15 @@ std::vector<long> AttachDimValue(const DimCtx& ctx, ibSelectorTree::Node* parent
 	// row behind it — and the values it inherited from its parent are that parent's, not a blank. Left
 	// alone it would print its parent's Code and Description as if they were its own, which is worse than
 	// printing nothing: a wrong line reads as data.
+	// ⭐ …BUT ITS ROW IS LOOKED FOR IN THE WHOLE READ FIRST. Under a heading of another rung the folder's own row may
+	// stand elsewhere — grouped by Unit, a folder has none, and its row is under the empty Unit — and the folder drew
+	// blank under every unit (2026-12-07, the MCP run: Unit, then Ref in a hierarchy).
 	if (ctx.identity != 0 && ctx.identity == level.HeadCol()->GetColumnId()) {
+		const long row = !ownRows.empty() ? ownRows.front() : RowOfIdentity(ctx, valueKey);
 		for (const ibQueryRamColumn& col : ctx.snapshot->Columns())
-			node->m_values[col.m_id] = ownRows.empty()
+			node->m_values[col.m_id] = row < 0
 				? ibValue()
-				: ctx.snapshot->GetCell(ownRows.front(), col.m_id);
+				: ctx.snapshot->GetCell(row, col.m_id);
 		node->m_values[level.HeadCol()->GetColumnId()] = valueKey;   // …its own key survives either way
 	}
 
@@ -4196,6 +4218,12 @@ std::vector<long> AttachDimValue(const DimCtx& ctx, ibSelectorTree::Node* parent
 			if (foldersOnly && !childIsAFolder)
 				detailRows.insert(detailRows.end(), kr.begin(), kr.end());   // no node of its own — its rows are ours
 		}
+	// ⭐ …IN THE ORDER THEY WERE READ. The rows came in bucket by bucket — the folder's own, then each element's —
+	// and a row's number is its place in the read, so the numbers' order is the author's ORDER BY. Left as
+	// gathered, a folder listed its documents element by element: Number 1, 21, 70 of one customer, then the
+	// next one's (2026-12-07, the run over Goods sale by Counterparty, HIERARCHYONLY).
+	if (foldersOnly)
+		std::sort(detailRows.begin(), detailRows.end());
 	// A hierarchy nests VALUES inside ONE level, so a sub-value keeps this level's depth; the NEXT
 	// level goes one deeper — and stands where this value stands, not where the level began.
 	//
@@ -4436,13 +4464,23 @@ void FoldDimLevel(const DimCtx& ctx, ibSelectorTree::Node* node, const std::vect
 		// Rows of ROOT values that HIERARCHYONLY folded away: an element standing at the top has no
 		// folder to be read under, so its rows join the level's remainder below rather than vanishing
 		// (the same contract the `orphaned` note states — a row in none of the nodes is a row eaten).
+		//
+		// ⚠ …EXCEPT ON A LEVEL KEYED BY THE ROW ITSELF WITH ONLY RECORDS UNDER IT. There an element's one place is its
+		// record, and such a level has none — its heading IS the row (AttachDimValue, `keyIsTheRow`), which is why an
+		// element inside a folder is not drawn either. HIERARCHYONLY over a catalog's own reference is its folders
+		// alone, at the top as inside them; its root elements came out as records under an empty heading (Max,
+		// 2026-12-07: "you broke the report, not fixed the list").
+		const bool keyIsTheRow = ctx.identity != 0 && level.HeadCol() != nullptr
+			&& ctx.identity == level.HeadCol()->GetColumnId();
+		const bool nextIsDetails = (levelIdx + 1 >= ctx.levels->size())
+			|| (*ctx.levels)[levelIdx + 1].m_fields.empty();
 		std::vector<long> foldedAtRoot;
 		const auto rit = childrenOf.find(ibValue());
 		if (rit != childrenOf.end())
 			for (const ibValue& rootKey : rit->second) {
 				std::vector<long> rr = AttachDimValue(ctx, node, levelIdx, rootKey, byVal, childrenOf, visited, across, branch, depth, indent);
 				const auto rootKids = childrenOf.find(rootKey);
-				if (level.HeadDim() == ibDimensionKind::HierarchyOnly
+				if (level.HeadDim() == ibDimensionKind::HierarchyOnly && !(keyIsTheRow && nextIsDetails)
 				 && (rootKids == childrenOf.end() || rootKids->second.empty()))
 					foldedAtRoot.insert(foldedAtRoot.end(), rr.begin(), rr.end());
 			}
@@ -4492,6 +4530,7 @@ void FoldDimLevel(const DimCtx& ctx, ibSelectorTree::Node* node, const std::vect
 			if (bit != byVal.end())
 				orphaned.insert(orphaned.end(), bit->second.begin(), bit->second.end());
 		}
+		std::sort(orphaned.begin(), orphaned.end());   // in the order they were read, as a folder's (AttachDimValue)
 		if (!orphaned.empty()) {
 			ibSelectorTree::Node* empty = node->AddChild(depth);
 			empty->m_indent = indent;
@@ -4790,7 +4829,7 @@ bool ibDataQueryBuilder::TrySemiJoin(const std::shared_ptr<const ibBackendQuerya
                                      ibQueryFilterOp op)
 {
 	const std::shared_ptr<const ibBackendQueryColumn> innerColumn = inner != nullptr ? inner->ResolveColumnByName(innerKey) : nullptr;
-	if (innerColumn == nullptr || !ibTempTableManager::CanMaterialise(m_spec.m_holder))
+	if (innerColumn == nullptr || !inner->CanMaterialise() || !ibTempTableManager::CanMaterialise(m_spec.m_holder))
 		return false;
 	// Only the key goes into the temp — the one column the semi-join compares; the inner's other outputs (a fold, a
 	// subquery's figure) may declare no type, which a temp of this base cannot hold.

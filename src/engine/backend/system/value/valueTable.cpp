@@ -35,7 +35,7 @@ public:
 
 //////////////////////////////////////////////////////////////////////
 
-ibDataViewItem ibValueModelTable::FindRowValue(const ibValue& varValue, const ibString& colName) const
+ibDataViewItem ibValueModelTableBase::FindRowValue(const ibValue& varValue, const ibString& colName) const
 {
 	ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = m_tableColumnCollection->GetColumnByName(colName);
 	if (colInfo != nullptr) {
@@ -63,14 +63,18 @@ ibDataViewItem ibValueModelTable::FindRowValue(const ibValue& varValue, const ib
 	return ibDataViewItem(nullptr);
 }
 
-ibValueModelTable::ibValueModelTable() : ibValueModelStorage(),
+ibValueModelTableBase::ibValueModelTableBase() : ibValueModelStorage(),
 m_tableColumnCollection(new ibValueModelTableColumnCollection(this)), m_settingsTables(this)
 {
-	m_members.Bind(this, &ibValueModelTable::FillMembers);
 	// (The RAM composer is auto-bound to this model's value-storage in ibValueModelStorage's ctor — no manual bind.)
 	// It knows the columns it reads from the start (see ibValueTabularSectionDataObjectBase); a value table
 	// belongs to no application, so there is none to hand it.
 	Storage().SetColumns(m_tableColumnCollection);
+}
+
+ibValueModelTable::ibValueModelTable() : ibValueModelTableBase()
+{
+	m_members.Bind(this, &ibValueModelTable::FillMembers);
 }
 
 // ⭐ A COPY IS THE SAME COLUMNS AND THE SAME ROWS, AND NOTHING SHARED. It was `new ibValueModelTable(*this)`,
@@ -110,7 +114,7 @@ ibValuePtr<ibValueModelTable> ibValueModelTable::Clone() const
 	return copy;
 }
 
-ibValueModelTable::~ibValueModelTable()
+ibValueModelTableBase::~ibValueModelTableBase()
 {
 	// 🛑 THE COLUMNS OUTLIVE THE TABLE, so the table says goodbye rather than leaving a pointer at
 	// itself. `t.Columns` hands the collection out as a value: whoever holds it keeps it alive, and
@@ -280,14 +284,14 @@ bool ibValueModelTable::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 }
 
 //////////////////////////////////////////////////////////////////////
-//   ibValueModelTable as a form data source + property object       //
+//   ibValueModelTableBase as a form data source + property object   //
 //////////////////////////////////////////////////////////////////////
 
 #include "core/serialize/dataBuilder.h"   // ibDataNode — column collection round-trip
 #include "core/description/typeDescription.h"         // ibTypeDescriptionMemory — column type node round-trip
 #include "backend/metadataApplication.h"   // ibMetaDataApplicationBase : ibMetaData — GetActiveMetaData() base cast
 
-const ibMetaData* ibValueModelTable::GetSourceMetaData() const
+const ibMetaData* ibValueModelTableBase::GetSourceMetaData() const
 {
 	// A RAM table has no metaobject of its own → expose the ACTIVE application, so reference-typed columns resolve
 	// their targets. Mirrors the dynamic list, which gets real application metaData from its queryable; a value-table
@@ -295,13 +299,13 @@ const ibMetaData* ibValueModelTable::GetSourceMetaData() const
 	return ibApplicationInstance::GetActiveMetaData();
 }
 
-const ibUniqueKey& ibValueModelTable::GetGuid() const
+const ibUniqueKey& ibValueModelTableBase::GetGuid() const
 {
 	// Minted once in the ctor (m_guid, in-class initializer) — stable + unique per RAM-table instance.
 	return m_guid;
 }
 
-const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer() const
+const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBase::GetSourceExplorer() const
 {
 	// The columns come from the value-table's OWN column collection. Each column-info IS its own source-
 	// column descriptor (ibBackendSourceColumn), so vend it through the descriptor-carrying AppendColumn —
@@ -311,7 +315,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer
 	// reports true — a value-table attribute is then draggable AS a tablebox and its columns resolve as table
 	// columns, not standalone textboxes.
 	ibSourceExplorer& table =
-		m_sourceExplorer.Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, g_valueTableCLSID, /*tableSection*/true);
+		m_sourceExplorer.Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, GetSourceClassType(), /*tableSection*/true);
 	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
 		if (col == nullptr)
 			continue;
@@ -340,7 +344,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTable::GetSourceExplorer
 	return &m_sourceExplorer;
 }
 
-bool ibValueModelTable::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+bool ibValueModelTableBase::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
 	// A total — its synthetic id converted back to its column's: that column added up. A column it no longer has — none.
 	ibSourceId id = 0;
@@ -357,20 +361,20 @@ bool ibValueModelTable::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out
 
 // The value-table exposes no editable ibProperty of its own (its config IS its columns, edited through the
 // tablebox) — nothing to recompute when a property changes.
-void ibValueModelTable::OnPropertyChanged(ibProperty* /*property*/, const ibVariant& /*oldValue*/, const ibVariant& /*newValue*/)
+void ibValueModelTableBase::OnPropertyChanged(ibProperty* /*property*/, const ibVariant& /*oldValue*/, const ibVariant& /*newValue*/)
 {
 }
 
 // A column changed — edited in the inspector, the one place a column is renamed or given another type. The rows are
 // named after the columns and a new row is made of them, so both are made again at the next question; the news goes
 // on up to the holder.
-void ibValueModelTable::OnChildChanged()
+void ibValueModelTableBase::OnChildChanged()
 {
 	OnColumnsChanged();
 	ibPropertyObject::OnChildChanged();
 }
 
-void ibValueModelTable::DescribeNewRow(ibNewRowColumns& columns) const
+void ibValueModelTableBase::DescribeNewRow(ibNewRowColumns& columns) const
 {
 	for (auto& colData : m_tableColumnCollection->m_listColumnInfo) {
 		const ibTypeDescription type = colData->GetTypeDesc();   // the column's type as it stands now — a change forgets the row
@@ -378,7 +382,7 @@ void ibValueModelTable::DescribeNewRow(ibNewRowColumns& columns) const
 	}
 }
 
-bool ibValueModelTable::WriteProperty(ibDataNode& node) const
+bool ibValueModelTableBase::WriteProperty(ibDataNode& node) const
 {
 	// ⭐⭐ THE TABLE'S OWN IDENTITY, WRITTEN DOWN. It is minted in the ctor, so an unserialised table gets
 	// a fresh one every run — and anything that ADDRESSES the table by it then addresses a different
@@ -398,13 +402,13 @@ bool ibValueModelTable::WriteProperty(ibDataNode& node) const
 	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
 		if (col == nullptr)
 			continue;
-		ibDataNode& colNode = node.AddChild(g_valueTableCLSID, col->GetColumnID());
+		ibDataNode& colNode = node.AddChild(GetSourceClassType(), col->GetColumnID());
 		col->WriteProperty(colNode);
 	}
 	return true;
 }
 
-bool ibValueModelTable::ReadProperty(const ibDataNode& node)
+bool ibValueModelTableBase::ReadProperty(const ibDataNode& node)
 {
 	// …AND TAKEN BACK, so the table is the same table it was last time. Kept ONLY when something was
 	// written: an application saved before this existed carries no guid, and overwriting the minted one
@@ -432,16 +436,16 @@ bool ibValueModelTable::ReadProperty(const ibDataNode& node)
 //////////////////////////////////////////////////////////////////////
 
 
-ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnCollection(ibValueModelTable* ownerTable) : ibValueModelColumnCollection(),
+ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnCollection(ibValueModelTableBase* ownerTable) : ibValueModelColumnCollection(),
 m_ownerTable(ownerTable)
 {
 	m_members.Bind(this, &ibValueModelTableColumnCollection::FillMembers);
 }
 
-ibValueModelTable::ibValueModelTableColumnCollection::~ibValueModelTableColumnCollection() {
+ibValueModelTableBase::ibValueModelTableColumnCollection::~ibValueModelTableColumnCollection() {
 }
 
-void ibValueModelTable::ibValueModelTableColumnCollection::FillMembers(ibMemberTable& helper) const
+void ibValueModelTableBase::ibValueModelTableColumnCollection::FillMembers(ibMemberTable& helper) const
 {
 	// The verb's own name. An omitted type names no type: the cell keeps whatever is written.
 	helper.AppendFunc(ibT("AddColumn"), 4, ibT("AddColumn(name : string, type : typeDescription = any, caption, width)"));
@@ -450,7 +454,7 @@ void ibValueModelTable::ibValueModelTableColumnCollection::FillMembers(ibMemberT
 
 #include "valueType.h"
 
-bool ibValueModelTable::ibValueModelTableColumnCollection::CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray)
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray)
 {
 	switch (lMethodNum)
 	{
@@ -465,7 +469,7 @@ bool ibValueModelTable::ibValueModelTableColumnCollection::CallAsProc(const long
 	return false;
 }
 
-bool ibValueModelTable::ibValueModelTableColumnCollection::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	switch (lMethodNum)
 	{
@@ -501,12 +505,12 @@ bool ibValueModelTable::ibValueModelTableColumnCollection::CallAsFunc(const long
 	return ibValueModelColumnCollection::CallAsFunc(lMethodNum, pvarRetValue, paParams, lSizeArray);
 }
 
-bool ibValueModelTable::ibValueModelTableColumnCollection::SetAt(const ibValue& varKeyValue, const ibValue& varValue) // read-only column collection - no-op (writes are not supported)
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::SetAt(const ibValue& varKeyValue, const ibValue& varValue) // read-only column collection - no-op (writes are not supported)
 {
 	return false;
 }
 
-bool ibValueModelTable::ibValueModelTableColumnCollection::GetAt(const ibValue& varKeyValue, ibValue& pvarValue) // read a column-info entry by its index
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::GetAt(const ibValue& varKeyValue, ibValue& pvarValue) // read a column-info entry by its index
 {
 	unsigned int index = varKeyValue.GetUInteger();
 	if (index >= m_listColumnInfo.size()) {
@@ -524,10 +528,10 @@ bool ibValueModelTable::ibValueModelTableColumnCollection::GetAt(const ibValue& 
 //////////////////////////////////////////////////////////////////////
 
 
-ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ibValueModelTableColumnInfo() : ibValueModelColumnInfo() {
+ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ibValueModelTableColumnInfo() : ibValueModelColumnInfo() {
 }
 
-ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ibValueModelTableColumnInfo(unsigned int colID, const ibString& colName, const ibTypeDescription& typeDescription, const ibString& caption, int width) :
+ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ibValueModelTableColumnInfo(unsigned int colID, const ibString& colName, const ibTypeDescription& typeDescription, const ibString& caption, int width) :
 	ibValueModelColumnInfo(), m_columnID(colID), m_columnWidth(width) {
 	// The property variants ARE the storage (no parallel members) — seed them from the ctor args.
 	m_propertyName->SetValue(colName);
@@ -538,26 +542,26 @@ ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInf
 		m_propertyType->SetValue(typeDescription);
 }
 
-ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::~ibValueModelTableColumnInfo() {
+ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::~ibValueModelTableColumnInfo() {
 }
 
-const ibMetaData* ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::GetMetaData() const
+const ibMetaData* ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::GetMetaData() const
 {
 	// The column has no metaobject of its own — expose the active application so a reference-typed
-	// column resolves its targets (mirror ibValueModelTable::GetSourceMetaData / ibFormAttribute).
+	// column resolves its targets (mirror ibValueModelTableBase::GetSourceMetaData / ibFormAttribute).
 	return ibApplicationInstance::GetActiveMetaData();
 }
 
-void ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::OnPropertyChanged(ibProperty* /*property*/, const ibVariant& /*oldValue*/, const ibVariant& /*newValue*/)
+void ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::OnPropertyChanged(ibProperty* /*property*/, const ibVariant& /*oldValue*/, const ibVariant& /*newValue*/)
 {
 	// Nothing to sync: the property variants ARE the storage, so an inspector edit is already the live value
 	// every reader (GetColumnType / GetTypeDesc / GetSynonym / the source explorer) returns. A TYPE change is
 	// NOT swept over the rows here — the value-table coerces each cell to the column's CURRENT type LAZILY on
-	// read (ibValueModelTable::GetValueByMetaID / GetValueByRow), so a stale-typed cell reads back retyped with
+	// read (ibValueModelTableBase::GetValueByMetaID / GetValueByRow), so a stale-typed cell reads back retyped with
 	// no eager loop (there are usually no rows at design time anyway).
 }
 
-bool ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::WriteProperty(ibDataNode& node) const
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::WriteProperty(ibDataNode& node) const
 {
 	// Serialize through the UNIFIED property mechanism (each property writes itself via GetNodeValue —
 	// the same path ibFormAttribute uses, so the Type round-trips through ibPropertyType, not a hand-rolled
@@ -571,7 +575,7 @@ bool ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColu
 	return ibPropertyObject::WriteProperty(node);
 }
 
-bool ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ReadProperty(const ibDataNode& node)
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ReadProperty(const ibDataNode& node)
 {
 	m_columnID = (unsigned int)node.GetValue<std::int32_t>(ibT("id"));
 	m_columnWidth = node.GetValue<std::int32_t>(ibT("width"));
@@ -640,24 +644,28 @@ void ibCollectFilterDefaults(const std::vector<ibFilterNodeDescription>& nodes, 
 }
 }   // namespace
 
-long ibValueModelTable::AppendRow(unsigned int before, const ibDataViewItem& contextRow)
+// Grouped add: the new row inherits the dimension values of the group the user is INSIDE — the drilled-into
+// folder the front passes as the context — so it lands in that group instead of losing the value. At the
+// ROOT it inherits nothing and therefore forms an empty group of its own, which a person can step into and
+// fill; filling it re-folds the view on the spot. Ungrouped → no dims → no-op; a dotted dim is skipped.
+void ibValueModelTableBase::InheritRow(ibComposerNode& row, ibComposerNode& context)
+{
+	for (size_t i = 0; i < GetModelComposer().GroupCount(); ++i) {
+		ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
+		if (!GetModelComposer().GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
+		const ibMetaID col = GetColumnIDByName(field);
+		if (col != ibNOT_FOUND)
+			row.AppendTableValue(col, context.GetTableValue(col));
+	}
+}
+
+long ibValueModelTableBase::AppendRow(unsigned int before, const ibDataViewItem& contextRow)
 {
 	// A copy of the table's own empty row (ibValueModelStorage::NewRow) — made once, from the columns as they stand.
 	ibComposerNode* rowData = NewRow();
 
-	// Grouped add: the new row inherits the dimension values of the group the user is INSIDE — the drilled-into
-	// folder the front passes as the context — so it lands in that group instead of losing the value. At the
-	// ROOT it inherits nothing and therefore forms an empty group of its own, which a person can step into and
-	// fill; filling it re-folds the view on the spot. Ungrouped → no dims → no-op; a dotted dim is skipped.
-	if (ibComposerNode* ctx = GetViewData<ibComposerNode>(contextRow)) {
-		for (size_t i = 0; i < GetModelComposer().GroupCount(); ++i) {
-			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
-			if (!GetModelComposer().GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
-			const ibMetaID col = GetColumnIDByName(field);
-			if (col != ibNOT_FOUND)
-				rowData->AppendTableValue(col, ctx->GetTableValue(col));
-		}
-	}
+	if (ibComposerNode* ctx = GetViewData<ibComposerNode>(contextRow))
+		InheritRow(*rowData, *ctx);
 
 	// ⭐⭐ …AND WHAT THE FILTER IN FORCE HAS ALREADY DECIDED. Not a convenience: the new row is empty, the filter
 	// does not pass it, and the RAM composer drops it from the order in the same breath — the row a person just
@@ -679,7 +687,7 @@ long ibValueModelTable::AppendRow(unsigned int before, const ibDataViewItem& con
 	return ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
 }
 
-long ibValueModelTable::AppendRow(const std::vector<std::pair<ibMetaID, ibValue>>& values)
+long ibValueModelTableBase::AppendRow(const std::vector<std::pair<ibMetaID, ibValue>>& values)
 {
 	// The table's empty row first, as for a row a script adds: a column the values do not name holds its type's empty
 	// value rather than no value at all.
@@ -690,7 +698,7 @@ long ibValueModelTable::AppendRow(const std::vector<std::pair<ibMetaID, ibValue>
 	return ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
 }
 
-void ibValueModelTable::SortValue(const ibDataViewColumnItem& column, bool ascending)
+void ibValueModelTableBase::SortValue(const ibDataViewColumnItem& column, bool ascending)
 {
 	if (!ibBackendException::IsEvalMode())
 		SortRows(column, ascending);
@@ -776,14 +784,14 @@ void ibValueModelTable::GroupBy(const ibString& groupColumns, const ibString& su
 	RefetchAll();   // another set of rows, and of columns — the new rows' cells were written past the model (FillValues)
 }
 
-void ibValueModelTable::EditRow(const ibDataViewItem& row)
+void ibValueModelTableBase::EditRow(const ibDataViewItem& row)
 {
 	// Inline editing is opened by the TableBox on the control (front, OnItemActivated → EditItem) — the model no
 	// longer tells the control to start editing. (Was RowValueStartEdit → notifier StartEditing, now gone.)
 	(void)row;
 }
 
-void ibValueModelTable::CopyRow(const ibDataViewItem& row)
+void ibValueModelTableBase::CopyRow(const ibDataViewItem& row)
 {
 	ibDataViewItem currentItem = row;
 	if (!currentItem.IsOk())
@@ -793,10 +801,9 @@ void ibValueModelTable::CopyRow(const ibDataViewItem& row)
 	if (node == nullptr)
 		return;
 	ibComposerNode* rowData = new ibComposerNode();
-	for (auto& colData : m_tableColumnCollection->m_listColumnInfo) {
-		rowData->AppendTableValue(
-			colData->GetColumnID(), node->GetTableValue(colData->GetColumnID())
-		);
+	for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); ++i) {
+		const unsigned int col = m_tableColumnCollection->GetColumnInfo(i)->GetColumnID();
+		rowData->AppendTableValue(col, node->GetTableValue(col));
 	}
 	// Copy goes AFTER the source row so the original keeps its position; the new row lands at currentLine + 1 and
 	// the ItemInserted handler moves focus onto it via Select. (Mirrors the tabular section.)
@@ -809,7 +816,7 @@ void ibValueModelTable::CopyRow(const ibDataViewItem& row)
 	}
 }
 
-void ibValueModelTable::DeleteRow(const ibDataViewItem& row)
+void ibValueModelTableBase::DeleteRow(const ibDataViewItem& row)
 {
 	ibDataViewItem currentItem = row;
 	if (!currentItem.IsOk())
@@ -847,14 +854,23 @@ void ibValueModelTable::Clear()
 	ibValueModelStorage::Clear();
 }
 
+// THE COLUMNS A PERSON SETS — the two values of this family, whose columns are their own (ibValueModelTableBase): the
+// studio's attribute tree offers them Add column, MCP's form_set sets them. Any other model's columns are what it is — a
+// value list's, a dynamic list's — said and not set. Asked by the class the value is, as the studio always asked it.
+bool ibIsColumnsEditable(const ibValue& value)
+{
+	const ibClassID held = value.GetClassType();
+	return held == g_valueTableCLSID || held == g_valueTreeCLSID;
+}
+
 //**********************************************************************
 //*                       Runtime register                             *
 //**********************************************************************
 
 VALUE_TYPE_REGISTER(ibValueModelTable, "ValueTable", g_valueTableCLSID);
 
-SYSTEM_TYPE_REGISTER(ibValueModelTable::ibValueModelTableColumnCollection, "ValueTableColumns", system_to_clsid("VL_TCLM"));
-SYSTEM_TYPE_REGISTER(ibValueModelTable::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo, "ValueTableColumn", system_to_clsid("VL_TCLI"));
+SYSTEM_TYPE_REGISTER(ibValueModelTableBase::ibValueModelTableColumnCollection, "ValueTableColumns", system_to_clsid("VL_TCLM"));
+SYSTEM_TYPE_REGISTER(ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo, "ValueTableColumn", system_to_clsid("VL_TCLI"));
 SYSTEM_TYPE_REGISTER(ibValueModelTable::ibValueModelTableReturnLine, "ValueTableRow", system_to_clsid("VL_TROW"));
 // The parts of its setting, as tables a form shows.
 SYSTEM_TYPE_REGISTER(ibValueModelTableFilter,   "ValueTableFilter",   system_to_clsid("VL_VTFL"));

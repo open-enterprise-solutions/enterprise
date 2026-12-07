@@ -305,7 +305,7 @@ std::shared_ptr<ibProcUnit> ibValueFrame::GetFormProcUnit() const
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
 
-// A primitive edits itself, an enumeration offers its finite registered members, a metadata type answers
+// A primitive but a string edits itself, an enumeration offers its finite registered members, a metadata type answers
 // through its metaobject; anything else has no short list to offer. Declared in frame.h.
 bool HasQuickChoice(const ibCtorAbstractType* typeCtor)
 {
@@ -314,6 +314,10 @@ bool HasQuickChoice(const ibCtorAbstractType* typeCtor)
 
 	switch (typeCtor->GetObjectTypeCtor()) {
 	case ibCtorObjectType::ibCtorObjectType_object_primitive:
+		// …EXCEPT A STRING: what it holds is what was typed, so there is nothing short to offer. Asked, it offered the one
+		// value it found — its own empty text — and Select on a string column dropped a list of one blank line (2026-12-07,
+		// a value tree's String column on a document form).
+		return ibValue::GetVTByID(typeCtor->GetClassType()) != ibValueTypes::TYPE_STRING;
 	case ibCtorObjectType::ibCtorObjectType_object_enum:
 		return true;
 	case ibCtorObjectType::ibCtorObjectType_object_meta_value: {

@@ -889,11 +889,16 @@ public:
 	virtual std::shared_ptr<const ibBackendQueryColumn> GetSortColumn() const { return nullptr; }
 
 	// ⭐ MAY THIS USER READ IT — the facade the access policy asks of a source no metaobject stands behind; where one
-	// does, its own right answers (ibValueMetaObjectGenericData::AccessRight_Show, the same words). Such a source is
-	// only ever read, so this is its one right whatever the query does to the others. A refusal is the door's to
-	// raise, or under SELECT ALLOWED to read as no rows. True (the default): a table in memory, a temp table, a nested
-	// query — what they hold was allowed where it came from. (Appended last, for the reason above.)
-	virtual bool AccessRight_Show() const { return true; }
+	// does, its own right answers (ibValueMetaObjectGenericData::AccessRight_Show). Such a source is only ever read, so
+	// this is its one right whatever the query does to the others. A refusal is the door's to raise, or under SELECT
+	// ALLOWED to read as no rows. True (the default): a table in memory, a temp table, a nested query — what they hold
+	// was allowed where it came from. (Appended last, for the reason above.)
+	virtual bool CanRead() const { return true; }
+
+	// …AND WHETHER ITS ROWS (ComputeRows) MAY GO INTO THE BASE — a temp table of the base the read is sent to, where it
+	// can hold one (ibDataQueryBuilder::TrySemiJoin, ibTempTableManager::CanMaterialise). A table in memory told to stay
+	// there says no (ibTempTableMode::Ram): what its cells hold may be what no base holds. (Appended last, as above.)
+	virtual bool CanMaterialise() const { return true; }
 };
 
 // ==========================================================================
@@ -1142,7 +1147,8 @@ public:
 	virtual const class ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return m_origin->GetSourceMetaObject(); }
 	virtual ibHierarchyType GetHierarchyType()         const override { return m_origin->GetHierarchyType(); }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;   // out-of-line — the origin's rows under the twins' ids
-	virtual bool      AccessRight_Show()               const override { return m_origin->AccessRight_Show(); }
+	virtual bool      CanRead()                        const override { return m_origin->CanRead(); }
+	virtual bool      CanMaterialise()                 const override { return m_origin->CanMaterialise(); }
 
 private:
 	std::shared_ptr<const ibBackendQueryable>   m_origin;

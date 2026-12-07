@@ -425,6 +425,10 @@ namespace {
 // children pick up filter+sort consistency for free (their Get*Fetch
 // slices BuildVisibleView). DB-paged lists become script-iterable
 // without any per-class override.
+//
+// ⭐ EVERY ROW, NOT ONE LEVEL — the pages are asked with the flat-scan sentinel, as a List view asks: a walk over a
+// list is its rows in the current order, and the empty parent a Tree view asks with is the TOP level of a source
+// that knows its rows' parent (a catalog's tree, a value tree) — the rows under the first one would never be met.
 class ibValueModelPagedIteratorState : public ibValueIteratorState {
 public:
 	explicit ibValueModelPagedIteratorState(ibValueModel* model, int batchSize = 64)
@@ -434,7 +438,7 @@ public:
 	bool MoveNext(ibValue& current) override {
 		if (!m_started) {
 			m_started = true;
-			m_model->GetFirstFetch(ibDataViewItem(), ibDataViewItem(),
+			m_model->GetFirstFetch(s_constIgnoreParent, ibDataViewItem(),
 				m_batchSize, m_batch);
 			m_pos = 0;
 			if (m_batch.size() < static_cast<size_t>(m_batchSize))
@@ -447,7 +451,7 @@ public:
 					? ibDataViewItem()
 					: m_batch[m_batch.size() - 1];
 				ibDataViewItemArray nextBatch;
-				m_model->GetNextFetch(ibDataViewItem(), anchor,
+				m_model->GetNextFetch(s_constIgnoreParent, anchor,
 					m_batchSize, nextBatch);
 				if (nextBatch.empty()) {
 					m_exhausted = true;

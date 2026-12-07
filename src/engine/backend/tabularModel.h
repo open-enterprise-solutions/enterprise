@@ -1626,6 +1626,12 @@ public:
 	ibValueModel::ibValueModelColumnCollection* Columns() const { return m_columns; }
 	ibMetaID ColumnIdByName(const ibString& name) const;   // out-of-line (needs the column-collection type)
 
+	// ⭐ ITS TREE — the RAM half of what a queryable answers (GetHierarchyColumn and the self-reference): which cell of
+	// a row is its key and which holds its parent's key. A storage given none is flat (GetHierarchyColumn — ibNOT_FOUND).
+	void     SetHierarchy(ibMetaID keyColumn, ibMetaID parentColumn) { m_keyColumn = keyColumn; m_parentColumn = parentColumn; }
+	ibMetaID GetPrimaryKeyColumn() const { return m_keyColumn; }
+	ibMetaID GetHierarchyColumn() const { return m_parentColumn; }
+
 	// Field-path resolution over the stored rows (shared by the RAM composer's ComputeOrder AND the model's
 	// grouping): SplitField cuts a path on '.' → HEAD storage column + dotted TAIL; ResolveField reads ONE row's
 	// value, walking references down the tail (a reference cell IS-A source → GetSourceExplorer name→id →
@@ -1691,10 +1697,16 @@ public:
 		return true;
 	}
 
+	// THE ROW'S PLACE AS A CELL — what a row carries into a table folded elsewhere (a rung that unfolds a hierarchy,
+	// ibValueModel::RunStoragePage), so it comes back as the LIVE row. Outside every column's id: a column's is
+	// positive, a query's own negative from -1 down.
+	static constexpr ibMetaID kRowColumn = -0x7FFFFFFF;
 
 private:
 	mutable Row                                         m_root;              // the root — its children ARE the rows
 	mutable ibValueModel::ibValueModelColumnCollection* m_columns = nullptr; // the model's columns (re-pointed per fetch)
+	ibMetaID                                            m_keyColumn    = ibNOT_FOUND;   // the row's own key
+	ibMetaID                                            m_parentColumn = ibNOT_FOUND;   // its parent's key; empty at the top
 };
 
 class BACKEND_API ibValueModelCursor : public ibValueModel

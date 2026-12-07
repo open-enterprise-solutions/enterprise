@@ -145,7 +145,7 @@ private:
 	{
 		bool allowed = true;
 		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>& source, const ibValueMetaObjectGenericData* srcMeta) {
-			if (srcMeta != nullptr ? (srcMeta->*right)() : source->AccessRight_Show())
+			if (srcMeta != nullptr ? (srcMeta->*right)() : source->CanRead())
 				return true;
 			allowed = false;
 			return false;                                 // the first table that refuses ends the walk
@@ -158,7 +158,7 @@ private:
 	// what GetSources does), each visited ONCE even when joined twice under two aliases, and each
 	// handed over as what carries its RIGHTS. A source with nothing behind it — temp, computed, subquery,
 	// the registration journal — is handed over too, with NO metaobject: it may still answer for itself
-	// (AccessRight_Show, the table stage), while the row filter and the verdict have nothing to ask of it
+	// (CanRead, the table stage), while the row filter and the verdict have nothing to ask of it
 	// and pass it by. Each such source is its own (no table id to tell two of them apart by).
 	//
 	// All four operations and both stages go through here. Nobody else walks sources.

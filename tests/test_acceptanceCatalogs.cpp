@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -44,6 +45,7 @@
 #include "backend/query/queryHierarchy.h"
 #include "backend/query/provider/queryComposer.h"
 #include "backend/query/queryRamTable.h"
+#include "backend/query/querySelector.h"      // ibSelector::FoldedTree — the tree a composer's read is folded into
 #include "backend/query/queryable.h"          // ibSourceMetaDataScope — the application a query resolves its sources in
 #include "backend/query/queryableFactory.h"   // ibQueryableSourceDescriptor — the journal, found by its name
 #include "backend/query/queryConstructorModel.h"   // ibQueryConstructorModel::GetReferenceBranches — the field tree's [+]
@@ -491,6 +493,65 @@ TEST_F(AcceptanceCatalogs, TotalsByAReferencesHierarchyWalkAFolderBeforeWhatItHo
 	}
 }
 
+// A CATALOG BY ITS OWN REFERENCE, HIERARCHYONLY, IS ITS FOLDERS ALONE. A heading on the reference IS the row it names, so
+// no record stands under it; an element's one place is its record, so it is drawn nowhere — inside a folder, or at the top,
+// where it came out as a record under an empty heading. The list reads this fold too (RunComposerPage), and showed every
+// element while the sheet drew the folders (Max, 2026-12-07: "what is the difference in the list between hierarchy and
+// hierarchy only").
+TEST_F(AcceptanceCatalogs, HierarchyOnlyByItsReferenceIsTheFoldersAlone)
+{
+	if (!ready) return;
+	ibDataDBComposer composer;
+	composer.SetMetaData(cfg.get());
+	composer.FromSource(goods->GetQueryable());
+	composer.SetReadsEveryField(true);
+	composer.TotalBy(goods->GetDataReference()->GetName(), ibQueryDimUnfold::HierarchyOnly);
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+	bool hasTotals = false;
+	ibDataQueryResult result = composer.Execute(schema, hasTotals);
+	const std::shared_ptr<ibSelectorTree> folded = result.Select(ibSelectKind_ByGroups).FoldedTree();
+	ASSERT_NE(folded, nullptr);
+	ibMetaID refId = ibNOT_FOUND;
+	for (const ibQueryRamColumn& column : folded->Columns())
+		if (column.m_name == goods->GetDataReference()->GetName())
+			refId = column.m_id;
+	ASSERT_NE(refId, ibMetaID(ibNOT_FOUND));
+
+	// The key of every heading, and how many records stand anywhere.
+	std::vector<ibValue> headings;
+	size_t records = 0;
+	const std::function<void(const ibSelectorTree::Node&)> walk = [&](const ibSelectorTree::Node& node) {
+		for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children) {
+			if (child->m_kind == ibSelectorNodeKind::Detail) {
+				++records;
+				continue;
+			}
+			if (child->m_kind == ibSelectorNodeKind::Group) {
+				const ibValue* const key = child->m_values.find_value(refId);
+				headings.push_back(key != nullptr ? *key : ibValue());
+			}
+			walk(*child);
+		}
+	};
+	walk(folded->Root());
+	EXPECT_EQ(0u, records);
+	for (const ibValue& key : headings)
+		EXPECT_FALSE(key.IsEmpty());
+
+	// Drawn: what something stands under — a folder holding nothing names no level either.
+	std::set<ibString> holders;
+	for (const auto& node : fixture["goods"]["nodes"])
+		if (!AsWx(node["parent"]).IsEmpty())
+			holders.insert(AsWx(node["parent"]));
+	for (const auto& node : fixture["goods"]["nodes"]) {
+		const ibString code = AsWx(node["code"]);
+		const ibValue& ref = goodsRef.at(code);
+		const bool drawn = std::any_of(headings.begin(), headings.end(),
+			[&ref](const ibValue& key) { return key.CompareValueEQ(ref); });
+		EXPECT_EQ(holders.count(code) != 0, drawn) << code;
+	}
+}
+
 // A FOLDER OF A RUNG THAT UNFOLDS A TREE LIES UNDER THE RUNGS ABOVE IT. A list is opened along the line it stands on
 // (BuildAncestorBreadcrumb); a folder heading of the second rung was counted by its path alone and lost the heading of the
 // first (Max, 2026-12-04). The catalog grouped by IsFolder, then by `Parent HIERARCHY`: the folder GOODS lies in the
@@ -528,6 +589,49 @@ TEST_F(AcceptanceCatalogs, AFolderOfATreeRungLiesUnderTheRungAbove)
 	list.BuildAncestorBreadcrumb(folder, crumbs);
 	ASSERT_EQ(1u, crumbs.size()) << "the heading of the first rung";
 	EXPECT_TRUE(crumbs[0] == rung);
+}
+
+// A HEADING OF A TREE OVER ANOTHER REFERENCE OPENS ONTO WHAT THE FOLD HUNG UNDER IT. Under HIERARCHYONLY a folder holds the
+// records of the values it has no heading for; opened by `<rung> = <heading>`, it held only the records naming the folder
+// itself — a document list by its counterparty showed one document of 121 (Max, 2026-12-07). The catalog grouped by
+// `Parent HIERARCHYONLY`, alone and with a grouping under it: walked from the top, the list reaches every row, once.
+TEST_F(AcceptanceCatalogs, AHeadingOfATreeOverAReferenceOpensOntoWhatTheFoldHungUnderIt)
+{
+	if (!ready) return;
+	for (const bool groupedUnder : { false, true }) {
+		SCOPED_TRACE(groupedUnder ? "Parent, then IsFolder" : "Parent");
+		const ibSourceMetaDataScope application(cfg.get());
+		ibValueDynamicList list(goods->GetQueryable());
+		list.GetModelComposer().UserSettings().m_group.Append(wxT("Parent"), ibQueryDimUnfold::HierarchyOnly);
+		if (groupedUnder)
+			list.GetModelComposer().UserSettings().m_group.Append(goods->GetDataIsFolder()->GetName());
+
+		std::vector<ibValue> reached;
+		const std::function<void(const ibDataViewItem&, int)> walk = [&](const ibDataViewItem& parent, int depth) {
+			ASSERT_LT(depth, 16) << "a heading opened onto itself";
+			ibDataViewItemArray level;
+			list.RunComposerPage(parent, ibDataViewItem(), 1000, ibFetchDirection::Reset, level);
+			for (const ibDataViewItem& item : level) {
+				const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+				ASSERT_NE(node, nullptr);
+				if (node->IsGroup())
+					walk(item, depth + 1);
+				else if (!node->GetRowKey().empty())
+					reached.push_back(node->GetRowKey().front());
+			}
+		};
+		walk(ibDataViewItem(), 0);
+
+		size_t rows = 0;
+		for (const auto& node : fixture["goods"]["nodes"]) {
+			const ibString code = AsWx(node["code"]);
+			const ibValue& ref = goodsRef.at(code);
+			EXPECT_EQ(1, std::count_if(reached.begin(), reached.end(),
+				[&ref](const ibValue& key) { return key.CompareValueEQ(ref); })) << code;
+			++rows;
+		}
+		EXPECT_EQ(rows, reached.size());
+	}
 }
 
 // Disabled, not skipped on a mismatch: known gap #234 — the choice still offers an item
