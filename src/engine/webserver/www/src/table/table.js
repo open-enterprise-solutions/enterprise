@@ -182,8 +182,8 @@ class Table extends Control {
 		this.drawing = new Promise((resolve) => { this.drawn = resolve; });
 		/** a row activated with no cell the client may edit: the editor the server opens is opened here */
 		this.awaitEdit = false;
-		/** rows read anew while a cell's editor stood open: read again as it closes */
-		this.awaitReload = false;
+		/** @type {(() => void) | null} rows read anew while a cell's editor stood open: the read, done as it closes */
+		this.awaitReload = null;
 		/** @type {ProtocolNode | undefined} the table's standard commands, as its State offers them */
 		this.contextMenu = undefined;
 		this.host.addEventListener('pointerdown', (event) => {
@@ -277,10 +277,13 @@ class Table extends Control {
 			if (switched || left) {
 				// Another way of showing them: read from nothing, no folder stood in. The State's page is of the mode just
 				// left unless its Version moved with the switch.
+				// …and stood on the row the server names, else on its own: between a tree and a Hierarchical view the row is
+				// the same and the server says none (its AfterReset), as the thin client takes its row into the new mode (its
+				// SetViewMode). Read from the top, the row was lost (Max, 2026-12-07: "it is lost when you change the view").
 				this.crumbs = [];
 				const moved = state.Version !== this.version;
 				this.version = state.Version;
-				this.load(moved ? state.Rows : undefined, state.CurrentRow ?? 0);
+				this.load(moved ? state.Rows : undefined, state.CurrentRow ?? this.currentRow);
 			}
 			else if (state.Version !== this.version) {
 				const first = this.version === undefined;
@@ -288,7 +291,7 @@ class Table extends Control {
 				if (first)
 					this.load(state.Rows, state.CurrentRow ?? 0);
 				else
-					this.reload(state.Rows);
+					this.reload(state.Rows, state.CurrentRow ?? 0);
 			}
 			else if (state.CurrentRow)
 				this.select(state.CurrentRow);
@@ -1304,9 +1307,14 @@ class Table extends Control {
 	 * The rows read anew in place: around the row at the top of the window, which is put back where it stood — from
 	 * the State's page when it holds that row (the server reads around its current row, which the person was at),
 	 * else fetched with as many rows ahead of it.
+	 * And stood on the row the server named with them, the thin client's road (its SetPagedRestoreSelection): found in the
+	 * read, else in the folders it lies in, entered or opened. Left on the row it stood on, the client showed one row while
+	 * the server stood on another — a child added stood hidden in its folder, and the next one went under it (Max,
+	 * 2026-12-07: "the value tree glitches").
 	 * @param {ProtocolNode | undefined} rows
+	 * @param {number} [named] the row the server named with them (the State's CurrentRow)
 	 */
-	async reload(rows) {
+	async reload(rows, named = 0) {
 		if (this.table === null)
 			return;
 		const generation = ++this.generation;
@@ -1323,20 +1331,24 @@ class Table extends Control {
 			: { Direction: reset, Count: this.perPage() + slack, Before: 0 });
 		if (page === null || generation !== this.generation || this.table === null)
 			return;
+		const read = readPage(page);
 		// The grid draws its rows anew, and an editor among them would go, committing what was typed so far: the answer
-		// to one cell comes back while the person is already typing in the next.
+		// to one cell comes back while the person is already typing in the next. The row named is kept for that read: the
+		// server names it once.
 		if (this.host.querySelector('.cell-editor') !== null) {
-			this.awaitReload = true;
+			this.awaitReload = () => this.reload(undefined, read.current || named);
 			return;
 		}
-		const read = readPage(page);
 		await this.setRows(read.records, true);
 		this.take(read);
 		if (wasOpen.size > 0)
 			await this.reopen(read.records, wasOpen);
 		await this.putBack(top, place);
-		if (read.current !== 0)
-			this.select(read.current);
+		const at = read.current || named;
+		if (at !== 0) {
+			if (!this.select(at))
+				await this.around(at);
+		}
 		else if (this.currentRow !== 0)
 			this.select(this.currentRow, false);
 		this.updatePager();
@@ -1960,10 +1972,9 @@ function cellEditor(owner) {
 			cancel();
 			if (commit && typed !== begun)
 				owner.send(EventKind.Change, { Row: row, Column: part.id, Text: typed });
-			if (owner.awaitReload) {
-				owner.awaitReload = false;
-				owner.reload();
-			}
+			const reload = owner.awaitReload;
+			owner.awaitReload = null;
+			reload?.();
 		};
 		owner.awaitEdit = false;
 		owner.send(EventKind.Input, { Row: row, Column: part.id });
@@ -2015,10 +2026,9 @@ function boxEditor(owner, row, column, checked, onRendered, cancel) {
 		cancel();
 		if (commit && box.checked !== checked)
 			owner.send(EventKind.Toggle, { Row: row, Column: column, Checked: box.checked });
-		if (owner.awaitReload) {
-			owner.awaitReload = false;
-			owner.reload();
-		}
+		const reload = owner.awaitReload;
+		owner.awaitReload = null;
+		reload?.();
 	};
 	owner.awaitEdit = false;
 	owner.send(EventKind.Input, { Row: row, Column: column });

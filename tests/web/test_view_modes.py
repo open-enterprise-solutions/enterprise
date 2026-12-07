@@ -25,6 +25,10 @@ def crumbs(page):
     return [text.replace('\n', '').strip() for text in page.locator('.crumb').all_inner_texts()]
 
 
+def marked(page, text):
+    page.wait_for_function(f"document.querySelector('.current-row')?.textContent.includes('{text}')", timeout=5000)
+
+
 class TheQuestion(PageTest):
     def ask(self, mode):
         page = self.start(scenario(mode))
@@ -240,6 +244,62 @@ class Tree(PageTest):
         self.row('Bolt M8').wait_for(timeout=5000)
         page.keyboard.press('-')
         page.wait_for_function("!document.querySelector('.tabulator-tableholder').textContent.includes('Nut')", timeout=3000)
+
+
+class TheRowStoodOn(PageTest):
+    """Switched between a tree and a Hierarchical view the server names no row: the table stands on its own."""
+
+    def switch(self, mode):
+        self.page.locator('.command-bar wa-button', has_text='View mode').click()
+        self.page.wait_for_selector('wa-dialog .view-modes')
+        self.page.locator('.view-modes label', has_text=mode).click()
+        self.page.locator('wa-dialog wa-button', has_text='OK').click()
+
+    def test_in_the_tree_the_folders_it_lies_in_open(self):
+        page = self.start(scenario(HIERARCHY))
+        self.row('Fasteners').wait_for()
+        self.row('Fasteners').dblclick()
+        self.row('Nut').click()
+        marked(page, 'Nut')
+        self.switch('Tree')
+        page.locator('button.expander').first.wait_for(timeout=5000)
+        marked(page, 'Nut')
+        self.assertEqual(self.rows_text(), ['▾Fasteners', '▸Bolts', 'Nut|7', '▸Tools', 'Loose item|5'])
+
+    def test_in_the_hierarchy_the_folder_it_lies_in_is_entered(self):
+        page = self.start(scenario(TREE))
+        self.row('Fasteners').wait_for()
+        self.row('Fasteners').locator('.expander').click()
+        self.row('Nut').click()
+        marked(page, 'Nut')
+        self.switch('Hierarchy')
+        page.locator('.crumb').first.wait_for(timeout=5000)
+        marked(page, 'Nut')
+        self.assertEqual(crumbs(page), ['▾Fasteners'])
+
+
+class ARowNamedWithTheRowsReadAnew(PageTest):
+    """A row the server moves to as it reads the rows anew — a child added — is stood on where it lies."""
+
+    def add_a_washer_to_the_fasteners(self):
+        self.page.evaluate("""() => { const table = window.fake.tab().table;
+            table.rows.push({id: 12, parent: 1, cells: {'2': 'Washer', '3': '1'}});
+            table.version = 2; table.currentRow = 12; window.fake.push(); }""")
+
+    def test_in_the_hierarchy_its_folder_is_entered(self):
+        page = self.start(scenario(HIERARCHY))
+        self.row('Fasteners').wait_for()
+        self.add_a_washer_to_the_fasteners()
+        page.locator('.crumb').first.wait_for(timeout=5000)
+        marked(page, 'Washer')
+        self.assertEqual(crumbs(page), ['▾Fasteners'])
+
+    def test_in_the_tree_its_folder_opens(self):
+        page = self.start(scenario(TREE))
+        self.row('Fasteners').wait_for()
+        self.add_a_washer_to_the_fasteners()
+        marked(page, 'Washer')
+        self.assertEqual(self.rows_text(), ['▾Fasteners', '▸Bolts', 'Nut|7', 'Washer|1', '▸Tools', 'Loose item|5'])
 
 
 class TheFirstCell(PageTest):

@@ -491,6 +491,13 @@ class Lines(PageTest):
         page.wait_for_selector('.column-footer')
         self.assertGreaterEqual(page.locator('.column-footer').first.bounding_box()['height'], 2 * 16)
 
+    def test_an_empty_row_has_its_cells_a_line_high(self):
+        page = self.start({'tabs': [tab(rows=[row(1, 'Item 1', '10'), row(2, '', '')])]})
+        self.row('Item 1').wait_for()
+        heights = page.evaluate("""() => [...document.querySelectorAll('.tabulator-tableholder .tabulator-row')].map((row) =>
+            [...row.querySelectorAll('.tabulator-cell')].map((cell) => Math.round(cell.getBoundingClientRect().height)))""")
+        self.assertEqual(heights[1], heights[0])
+
 
 class GridLines(PageTest):
     """A table's lines between the rows (HorizontalLines) and between the columns (VerticalLines)."""

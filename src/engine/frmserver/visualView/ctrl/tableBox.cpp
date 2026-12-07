@@ -1511,9 +1511,13 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 		// (Ancestors). Forgotten by a read of the top already out when it was handed out, that question found no row, the
 		// client read the top, and a list grouped stood on nothing once its sort changed from a table of its setting (Max,
 		// 2026-12-01: "the problem with the grouping is still there"). It stays as it was handed out.
+		// …THE ROW BY THE NODE'S OWN RULE, as OnUpdate named it (FindRowHandle): a List switched to a tree or a Hierarchical
+		// view finds its line again by its key, another object than the row the List handed out. Asked for the same object,
+		// the top read forgot the row it had just named, and the folders asked for it next were none (Max, 2026-12-07: "it
+		// is lost when you change the view, from the hierarchy to the list or the tree").
 		const auto row = m_fetchedRows.find(handle);
 		if (parentHandle == 0 && currentHandle == 0 && current.IsOk() && row != m_fetchedRows.end()
-			&& row->second.m_item.GetID() == current.GetID()) {
+			&& row->second.m_item == current) {
 			m_topRows.push_back(handle);
 			continue;
 		}

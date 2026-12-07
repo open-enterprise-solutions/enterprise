@@ -673,9 +673,12 @@ oes-table .tabulator .tabulator-col.tabulator-moving {
 }
 
 /* A cell's text is not taken by a double click: a double click activates the row. A row 22 pixels and its rule, as the
-   thin client's at the desktop's size. */
+   thin client's at the desktop's size. An empty cell is a line high all the same: the grid gives a row's cells the
+   height it measures on them, and an empty one's is its padding alone — the mark a strip at the row's top, an editor
+   opened below the row (Max, 2026-12-07). */
 oes-table .tabulator .tabulator-cell {
 	padding: var(--oes-cell-padding-block) var(--oes-cell-padding-inline);
+	min-height: calc(1rem + 3px + 2 * var(--oes-cell-padding-block));
 	line-height: calc(1rem + 3px);
 	user-select: none;
 }

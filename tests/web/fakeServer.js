@@ -15,6 +15,8 @@
 	const messageRequest = 1;
 	const viewModeRequest = 7;
 	const viewModeCommand = 700;
+	// A read's Direction that asks the folders a row lies in (ibTable::ibDirection::Ancestors).
+	const ancestors = 2;
 	// What a tab's view shows when it is no form (ibView::ibKind): the start page.
 	const homePageKind = 16;
 	// A message's buttons, wx's flags and codes alike.
@@ -169,6 +171,16 @@
 
 		/** A read as the server's Fetch: its level, from its Anchor which way, the rows ahead when asked. */
 		fetch(table, request) {
+			// The folders the Anchor lies in, from the top (Ancestors) — no level read.
+			if (request.Direction === ancestors) {
+				const folders = [];
+				for (let at = table.rows.find((one) => one.id === request.Anchor); (at?.parent ?? 0) !== 0;) {
+					at = table.rows.find((one) => one.id === at.parent);
+					if (at !== undefined)
+						folders.unshift(at);
+				}
+				return { NodeChildren: folders.map((one) => this.rowNode(table, one)) };
+			}
 			const rows = this.rowsOf(table, request.Parent ?? 0);
 			const count = request.Count ?? 100;
 			let from = 0;
@@ -193,18 +205,23 @@
 				...(request.Direction === 0 || request.Direction === undefined ? { Before: Math.max(0, at) - from, ...(from === 0 ? { Begin: true } : {}) } : {}),
 				...(to >= rows.length ? { End: true } : {}),
 				...(table.answerCurrent !== undefined ? { CurrentRow: table.answerCurrent } : {}),
-				NodeChildren: page.map((row) => ({
-					NodeId: row.id,
-					Container: table.viewMode !== 2 && row.container === true,
-					ReadOnly: row.readOnly ?? true,
-					...(row.group ? { Group: row.group } : {}),
-					// A cell is its text, or its fields as the server writes them (a boolean's Checked beside its Text).
-					NodeChildren: Object.entries(row.cells).map(([column, cell]) => {
-						const fields = typeof cell === 'object' ? cell : { Text: cell };
-						return { NodeId: Number(column), ...fields,
-							...(row.readOnly === false ? { Value: { t: 'string', v: fields.Text } } : {}) };
-					}),
-				})),
+				NodeChildren: page.map((row) => this.rowNode(table, row)),
+			};
+		}
+
+		/** A row as a read hands it out: its handle, whether it is a folder, its cells. */
+		rowNode(table, row) {
+			return {
+				NodeId: row.id,
+				Container: table.viewMode !== 2 && row.container === true,
+				ReadOnly: row.readOnly ?? true,
+				...(row.group ? { Group: row.group } : {}),
+				// A cell is its text, or its fields as the server writes them (a boolean's Checked beside its Text).
+				NodeChildren: Object.entries(row.cells).map(([column, cell]) => {
+					const fields = typeof cell === 'object' ? cell : { Text: cell };
+					return { NodeId: Number(column), ...fields,
+						...(row.readOnly === false ? { Value: { t: 'string', v: fields.Text } } : {}) };
+				}),
 			};
 		}
 
