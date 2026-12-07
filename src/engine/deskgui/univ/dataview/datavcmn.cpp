@@ -919,7 +919,6 @@ void ibDataViewColumnBase::Init(ibDataViewRenderer* renderer,
 {
 	m_renderer = renderer;
 	m_model_column = model_column;
-	m_renderer->SetOwner((ibDataViewColumn*)this);
 }
 
 ibDataViewColumnBase::~ibDataViewColumnBase()

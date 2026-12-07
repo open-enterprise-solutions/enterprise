@@ -150,6 +150,8 @@ namespace
 
 void ibDataViewColumn::Init(int width, wxAlignment align, int flags)
 {
+	m_renderer->SetOwner(this);
+
 	m_width =
 		m_manuallySetWidth = width;
 	m_minWidth = 0;
@@ -4563,13 +4565,8 @@ void ibDataViewCtrl::Init()
 	// THE COLUMN STORE, BORN WITH THE CONTROL — so every reader can take it without asking
 	// whether it exists yet. Its behaviour is decided, not configured: horizontal (columns
 	// side by side, the ordinary table) and showing nothing of itself, ever.
-	//
-	// Made ONCE although Init runs TWICE — the default ctor calls it and so does Create. A
-	// second store would orphan whatever the first already held, and leak it.
-	if (m_rootGroup == nullptr) {
-		m_rootGroup = new ibDataViewColumnGroup(wxEmptyString, ibColumnGroupHorizontal);
-		m_rootGroup->SetOwner(this);
-	}
+	m_rootGroup = new ibDataViewColumnGroup(wxEmptyString, ibColumnGroupHorizontal);
+	m_rootGroup->SetOwner(this);
 
 	m_allowMultiColumnSort = false;
 
@@ -4627,8 +4624,6 @@ bool ibDataViewCtrl::Create(wxWindow* parent,
 	const wxValidator& validator,
 	const wxString& name)
 {
-	Init();
-
 	if (!ibControl::Create(parent, id, pos, size,
 		style | wxWANTS_CHARS, validator, name))
 		return false;

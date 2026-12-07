@@ -726,6 +726,7 @@ public:
 		const wxString& name = wxASCII_STR(ibDataViewCtrlNameStr))
 		: ibScrollHelper(this)
 	{
+		Init();
 		Create(parent, id, pos, size, style, validator, name);
 	}
 
