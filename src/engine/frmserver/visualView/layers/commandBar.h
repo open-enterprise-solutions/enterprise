@@ -92,9 +92,9 @@ public:
 
 	virtual ~ibValueCommandBarItem() {}
 
-	// ibFrontendCommandReceiver gate — a bar item IS-A command door, resolving its binding from its BAR's gate form
-	// (the owner frame's form). WalkCommand (the backend receiver's validate) is inherited from the door.
-	virtual ibValueForm* GetCommandGateForm() const override;
+	// ibFrontendCommandReceiver — a bar item IS-A command door running its BAR's commands (the owner frame's), its
+	// binding resolved from that frame's form. WalkCommand (the backend receiver's validate) is inherited from the door.
+	virtual ibValueFrame* GetCommandView() const override { return GetOwnerFrame(); }
 
 	void SetName(const ibString& name) { m_propertyName->SetValue(name); }
 	ibString GetCaption() const { return m_propertyCaption->GetValueAsTranslateString(); }
@@ -268,8 +268,9 @@ public:
 	virtual const ibValueCommandBar* GetBar() const override { return this; }
 	virtual bool IsLayerContainer() const override { return true; }
 
-	// ibFrontendCommandReceiver gate — the bar IS-A command door; the walk starts at the owner frame's form.
-	virtual ibValueForm* GetCommandGateForm() const override;
+	// ibFrontendCommandReceiver — the bar IS-A command door running its owner's commands (a table's, the form's); the
+	// walk starts at the owner's form.
+	virtual ibValueFrame* GetCommandView() const override { return m_owner; }
 
 	// Child COMMANDS and SUBMENUS — the bar's children (GetChild, GetChildCount, RemoveChild), a submenu's under it.
 	// Added via the studio; the manual set (AutoFill off). A new one goes last, under a name free on the whole bar.

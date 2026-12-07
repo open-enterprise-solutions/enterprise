@@ -14,8 +14,9 @@ ibValueButton::ibValueButton() : ibValueWindow()
 {
 }
 
-// The command door's gate — a button hops its command path from the form it lives on.
-ibValueForm* ibValueButton::GetCommandGateForm() const
+// Whose commands the door runs — a button is pressed on the form it lives on: its command path hops from that form,
+// and a typed command runs on the form's record.
+ibValueFrame* ibValueButton::GetCommandView() const
 {
 	return GetOwnerForm();
 }

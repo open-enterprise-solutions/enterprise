@@ -104,7 +104,9 @@ const ibArg& ArgClassToAdd()
 {
 	static const ibArg s_a(ibT("class"), ibArg::Kind::Text,
 		ibMcpText("The control's class: Field, Table, TableColumn, ColumnLayout, Pages, "
-			  "Page, Spreadsheet, Button, Layout... Not needed when `attribute` or `command` is given."));
+			  "Page, Spreadsheet, Button, Layout... Not needed when `attribute` or `command` is given. CommandBarItem puts "
+			  "a command on a COMMAND BAR instead: `parent` the table whose bar (omitted, the form's), `path` the command "
+			  "as form_bind names a button's."));
 	return s_a;
 }
 
@@ -415,6 +417,42 @@ ibFormCommandValue* CommandNamed(const ibValueForm* form, const ibString& name, 
 	refusal = ibString::Format(ibMcpText("This form has no command '%s'. It has: %s."),
 		name, known.IsEmpty() ? ibString(ibT("none")) : known);
 	return nullptr;
+}
+
+// …and a command to RUN, as a button's Command (form_bind) and a command bar's item (form_add) are wired to one: among
+// THE COMMANDS THE INSPECTOR OFFERS — the form's one gather (GatherFormCommands), the picker's and the navigator's: the
+// form's own, the standard actions of the form and of its tables, the application's. Named by its path, as the button's
+// cell shows it ('Form.Close', 'Form.<table>.Add'), or by its name in the tree; the first in the gather's order wins, the
+// form's own first. A list of its own here offered the form's commands and the object's alone (2026-11-02: "Update" -
+// "Available: none").
+//
+// ⭐ THE PLATFORM IS THE JUDGE. A stored path is just hops; walking them is what tells a live binding from a broken one,
+// and the receiver — the part that will run it, `who` — is what walks. Refusing on its answer rather than on my own is
+// the difference between a binding that works and one that merely looks right. `leaf` is the path as its cell shows it.
+bool OfferedCommandNamed(ibValueForm* form, const ibBackendCommandReceiver* receiver, const ibString& who,
+	const ibString& wanted, ibCommandDescription& command, ibString& leaf, ibString& refusal)
+{
+	ibString available;
+	for (const ibCommandSourceEntry& entry : GatherFormCommands(form)) {
+		const ibString& path = entry.fullName.IsEmpty() ? entry.label : entry.fullName;
+		available << (available.IsEmpty() ? ibT("") : ibT(", ")) << path;
+		if (!command.IsOk() && (path.IsSameAs(wanted, false) || entry.label.IsSameAs(wanted, false)))
+			command = entry.desc;
+	}
+
+	if (!command.IsOk()) {
+		refusal = ibString::Format(
+			ibMcpText("There is no command called '%s' here. Available: %s."),
+			wanted, available.IsEmpty() ? ibString(ibT("none")) : available);
+		return false;
+	}
+
+	if (receiver != nullptr && !receiver->WalkCommand(command, &leaf)) {
+		refusal = ibString::Format(
+			ibMcpText("'%s' cannot run '%s' - the path does not resolve from this control."), who, wanted);
+		return false;
+	}
+	return true;
 }
 
 // ⭐ THE COLUMNS OF THE MODEL AN ATTRIBUTE HOLDS, as ONE property of the attribute: `Columns`. Asked of the model — every
@@ -1004,14 +1042,15 @@ public:
 			"With `attribute` it adds an ATTRIBUTE instead, of the `type` given - a dynamic list, a data composition, "
 			"a value table or tree, an object - for controls to bind to (form_bind), a table's or tree's columns then "
 			"set by form_set as its `Columns`; with `command`, a form COMMAND, whose "
-			"Action form_set then names a procedure for. The form is SAVED afterwards, so a "
-			"generated layout becomes a stored one and stops following the object.");
+			"Action form_set then names a procedure for. Class CommandBarItem puts a command on a command bar, as a drop "
+			"onto it in the editor does: a table's (`parent`) or the form's, the command named by `path`. The form is "
+			"SAVED afterwards, so a generated layout becomes a stored one and stops following the object.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgClassToAdd(), ArgParent(), ArgName(),
-			ArgAttribute(), ArgType(), ArgCommand(), ibMcpMetaDataArgument() };
+			ArgAttribute(), ArgType(), ArgCommand(), ArgPath(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1053,6 +1092,15 @@ public:
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)into);
 				return false;
 			}
+		}
+
+		// ⭐ A COMMAND ON A BAR — no control: an item of the bar `parent` holds, stored with the form as a control is.
+		if (className.IsSameAs(ibT("CommandBarItem"), false)) {
+			if (!AddBarItem(form, parent, params, result, refusal)
+				|| !StoreForm(creator, form, result, refusal, ibMcpText("It was added")))
+				return false;
+			creator->GetMetaData()->Modify(true);
+			return true;
 		}
 
 		ibValueFrame* created = form->CreateControl(className, parent);
@@ -1139,6 +1187,37 @@ private:
 		result.AddField(ibT("added"), ibDataValue::Bool(true));
 		result.SetValue(ibT("command"), command->GetName());
 		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)command->GetId()));
+		return true;
+	}
+
+	// …and on a command bar, as a drop onto one in the editor (ibFormDesignView::CreateCommandButton): a new item of the
+	// bar of `owner` — a table's, the form's — wired by `path` as form_bind wires a button's Command. Its Caption is left
+	// unset, as the drop leaves it: the command supplies its look.
+	static bool AddBarItem(ibValueForm* form, ibValueFrame* owner, const ibDataNode& params, ibDataNode& result,
+		ibString& refusal)
+	{
+		if (!owner->HasCommandBar()) {
+			refusal = ibString::Format(ibMcpText("'%s' shows no command bar of its own - a table bound to the form's main "
+				"attribute is served by the form's: omit `parent`."), owner->GetControlName());
+			return false;
+		}
+
+		ibValueCommandBarItem* item = owner->GetCommandBar()->AddCommandItem();   // fresh unique name + SetBar
+		const ibString wanted = ArgPath().Text(params);
+		ibCommandDescription command;
+		ibString leaf;
+		if (!OfferedCommandNamed(form, item, owner->GetControlName(), wanted, command, leaf, refusal))
+			return false;
+		item->SetCommandDesc(command, leaf);
+
+		const ibString name = ArgName().Text(params);
+		if (!name.IsEmpty())
+			item->SetName(name);
+
+		result.AddField(ibT("added"), ibDataValue::Bool(true));
+		result.SetValue(ibT("bar"), owner->GetControlName());
+		result.SetValue(ibT("name"), item->GetName());
+		result.SetValue(ibT("command"), leaf.IsEmpty() ? wanted : leaf);
 		return true;
 	}
 };
@@ -1912,43 +1991,10 @@ public:
 			const ibString wanted = ArgPath().Text(params);
 
 			ibCommandDescription command;
-			ibString available;
-
-			// ⭐⭐ THE COMMANDS THE INSPECTOR OFFERS — the form's one gather (GatherFormCommands), the picker's and the
-			// navigator's: the form's own, the standard actions of the form and of its tables, the application's.
-			// Named by its path, as the button's cell shows it ('Form.Close', 'Form.<table>.Add'), or by its name in
-			// the tree; the first in the gather's order wins, the form's own first. A list of its own here offered the
-			// form's commands and the object's alone (2026-11-02: "Update" - "Available: none").
-			for (const ibCommandSourceEntry& entry : GatherFormCommands(form)) {
-				const ibString& path = entry.fullName.IsEmpty() ? entry.label : entry.fullName;
-				available << (available.IsEmpty() ? ibT("") : ibT(", ")) << path;
-				if (!command.IsOk() && (path.IsSameAs(wanted, false) || entry.label.IsSameAs(wanted, false)))
-					command = entry.desc;
-			}
-
-			if (!command.IsOk()) {
-				refusal = ibString::Format(
-					ibMcpText("There is no command called '%s' here. Available: %s."),
-					wanted, available.IsEmpty() ? ibString(ibT("none")) : available);
-				return false;
-			}
-
-			// ⭐ THE PLATFORM IS THE JUDGE. A stored path is just hops; walking them
-			// is what tells a live binding from a broken one, and the receiver — the
-			// button itself — is what walks. Refusing on its answer rather than on
-			// my own is the difference between a binding that works and one that
-			// merely looks right.
 			ibString leaf;
-			if (ibBackendCommandReceiver* receiver =
-					dynamic_cast<ibBackendCommandReceiver*>(control)) {
-
-				if (!receiver->WalkCommand(command, &leaf)) {
-					refusal = ibString::Format(
-						ibMcpText("'%s' cannot run '%s' - the path does not resolve from this control."),
-						control->GetControlName(), wanted);
-					return false;
-				}
-			}
+			if (!OfferedCommandNamed(form, dynamic_cast<ibBackendCommandReceiver*>(control), control->GetControlName(),
+					wanted, command, leaf, refusal))
+				return false;
 
 			wiring->SetValue(command, leaf);
 

@@ -207,6 +207,9 @@ public:
 	virtual const ibUniqueKey& GetGuid() const override;
 	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override;
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
+	// …and the record it stands on, named outside it — what a typed command of its form runs on: the current row's
+	// reference, as Select hands it back. No row, none.
+	virtual ibValue* GetSourceReference() const override;
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	// …and what a field under CurrentRow says: its model's column says it, as its row holds the value.
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
@@ -227,6 +230,8 @@ public:
 
 	//get form owner
 	virtual ibValueForm* GetOwnerForm() const { return m_formOwner; }
+	// …and the source view a command pressed on its bar runs on — the box itself, a source of its own (its current row).
+	virtual ibSourceDataObject* GetSourceView() const override { return const_cast<ibValueModelTableBox*>(this); }
 
 	//get metaData
 	virtual const ibMetaData* GetMetaData() const;

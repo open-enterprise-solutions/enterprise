@@ -51,6 +51,16 @@ ibStandardCommandSource* ibValueForm::GetCommandProvider()
 	return dynamic_cast<ibStandardCommandSource*>(ibValueForm::GetSourceObject());
 }
 
+// What a typed command of the form runs on, named as a source names its record — from where its commands are served:
+// the command view's source view (a table: the row it stands on), else the form's object.
+ibValue* ibValueForm::GetSourceReference() const
+{
+	if (const ibValueFrame* const view = FindMainCommandView(this))
+		return view->GetSourceView()->GetSourceReference();
+	const ibSourceDataObject* const source = ibValueForm::GetSourceObject();
+	return source != nullptr ? source->GetSourceReference() : nullptr;
+}
+
 ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormID& formType)
 {
 	ibStandardCommandSet actionData(this);

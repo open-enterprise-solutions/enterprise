@@ -673,9 +673,21 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   nothing. MCP:
   `form_set {control, property: "ChoiceParameters", value: {"Owner": "Counterparty"}}`, in the shape
   `metadata_set_choice` takes.
+- **MCP: `form_add` puts a command on a command bar**, as a drop onto the bar in the editor does - until now only
+  the editor could. `{class: "CommandBarItem", parent: <table>, path: "PrintInvoice"}` adds it to that table's bar,
+  without `parent` to the form's; the command is named as `form_bind` names a button's, and the item walks it before
+  the form is stored.
 
 ## Fixes
 
+- **A command pressed in a list runs on the row the list stands on.** A command whose Parameter type is a reference
+  got its `CommandParameter` from an object form, the object's reference, but from a list form nothing. It runs on
+  what the place it is pressed in stands on now: in a table's command bar that table's current row - its reference,
+  the value Select would return - however many tables the form holds; in the form's bar or on a button the form's
+  object, or a list form's list's current row; with no row on nothing. Nor does it take the value of whichever field
+  of the form holds its type any more: a command typed for another catalog runs on nothing there (#795). The designer
+  offers such a command where it gets its parameter: on a form of its object's type, and on any form with a table
+  whose rows are of its type - no longer on a form that only has a field of that type.
 - **A failure a script's Try takes is not reported.** A function without a Try of its own reported its failure at
   once - a dialog in the desktop client, Error and a line in the messages in the browser - and only then passed it to
   the caller whose Try took it: the script went on as written, behind a failure shown to the person. A failure is

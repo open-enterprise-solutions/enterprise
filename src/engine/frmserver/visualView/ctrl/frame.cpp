@@ -87,6 +87,12 @@ bool ibValueFrame::IsReadOnly() const
 	return handler != nullptr && handler->IsViewOnly();
 }
 
+// The source view — the form, itself one; a view that is a source of its own (a table) answers itself.
+ibSourceDataObject* ibValueFrame::GetSourceView() const
+{
+	return GetOwnerForm();
+}
+
 // The control is serialized as a node tree (header + per-type WriteData), rendered to
 // the form buffer by the binary provider — the same path metaobjects use.
 bool ibValueFrame::LoadControl(const ibValueMetaObjectFormBase* metaForm, ibReaderMemory& dataReader)

@@ -185,6 +185,10 @@ public:
 	*/
 	virtual ibValueForm* GetOwnerForm() const = 0;
 	virtual void SetOwnerForm(ibValueForm* ownerForm) {};
+	// …and the view that is the SOURCE a command pressed on it runs on: its form, itself one (#259) — a table answers
+	// itself, standing on its current row. What a typed command takes as CommandParameter (GetSourceReference) and what
+	// the command picker offers there. Body in frame.cpp, where the form is complete.
+	virtual ibSourceDataObject* GetSourceView() const;
 
 	/**
 	Sets whether the object is expanded in the object tree or not.

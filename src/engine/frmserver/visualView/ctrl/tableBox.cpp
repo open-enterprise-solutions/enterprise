@@ -493,6 +493,20 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplo
 	return &m_sourceExplorer;
 }
 
+// The record the box stands on is its current row, and what names it outside is what Select hands back: the line's
+// select value, which its model defines per table kind (a list's reference, a register's record key, a value table's
+// row itself). A typed command of the form the box is the main view of runs on it, as an object form's runs on its
+// object's reference. A reference is a cell of the row, and the row is held while the box stands on it
+// (m_tableCurrentLine): the object outlives the value it is read into here. What is not a reference — a register's
+// record key, made anew on each read, or a value table's row — names nothing outside, and no row names none.
+ibValue* ibValueModelTableBox::GetSourceReference() const
+{
+	if (m_tableCurrentLine == nullptr)
+		return nullptr;
+	const ibValue selectValue = m_tableCurrentLine->GetSelectValue();
+	return ::IsReference(selectValue.GetClassType()) ? selectValue.GetRef() : nullptr;
+}
+
 // CurrentRow is the box itself, as its form holds it — a field of the TableBox type, so the dot goes on through this
 // source; a field under it is the row the box stands on, and with none (the studio) the model's column. A field the row
 // has not is the object's above it: a cell of the row stands in both (GetChoiceHolder), so a link under Box.CurrentRow

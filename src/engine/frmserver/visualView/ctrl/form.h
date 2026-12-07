@@ -209,6 +209,9 @@ public:
 	virtual bool IsEmpty() const override { return false; }
 	virtual const ibUniqueKey& GetGuid() const override { return m_formKey; }
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
+	// …and the record it names outside it — what a typed command of its bar runs on: its command view's (a list form's
+	// table names its current row's), else its object's. Body in formAction.cpp, beside GetCommandProvider.
+	virtual ibValue* GetSourceReference() const override;
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override;
 

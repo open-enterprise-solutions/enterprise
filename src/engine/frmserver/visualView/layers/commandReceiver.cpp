@@ -1,53 +1,28 @@
 #include "commandReceiver.h"
 
 #include <vector>
-#include "frmserver/visualView/ctrl/frame.h"        // ibValueFrame — CallAsAction / GetStandardCommands / children
-#include "frmserver/visualView/ctrl/form.h"         // ibValueForm — GetMetaData / FindFormCommandById; IS-A ibBackendValueForm
+#include "frmserver/visualView/ctrl/frame.h"        // ibValueFrame — CallAsAction / GetStandardCommands / GetOwnerForm / GetSourceView
+#include "frmserver/visualView/ctrl/form.h"         // ibValueForm — the gate (CallAsEvent); IS-A ibBackendValueForm
 #include "frmserver/visualView/ctrl/formCommand.h"   // ibFormCommandValue — a form command resolved BY ID (caption / Action)
 #include "backend/metaCollection/metaCommandObject.h" // ibValueMetaObjectCommand — the leaf command
 #include "backend/metaCollection/metaObject.h"     // g_metaCommandCLSID
 #include "backend/backend_picture.h"                // ibBackendPicture::GetServerPicture (every command's picture)
-#include "backend/srcDataObject.h"                  // ibSourceDataObject::GetSourceReference — the form's main object (command parameter)
+#include "backend/srcDataObject.h"                  // ibSourceDataObject — a source view (GetSourceReference: the command parameter)
 #include "core/description/typeDescription.h"                // ibTypeDescription::GetClsidList (command parameter type)
 #include "backend/system/value/valueType.h"         // ibValueTypeDescription::AllowValue — a barrier parameter takes its members
 #include "backend/compiler/value.h"                 // ibValue (the resolved command parameter)
 #include "backend/backend_command.h"              // ibBackendCommandSender::ResolveCommandPath — the SERVER walk (starts on the form)
 #include "frmserver/visualView/layers/commandBar.h" // GatherFormCommands / ibCommandSourceEntry — reliable fallback for WalkCommand
 
-// A control's current value, taken if `paramType` admits it (AllowValue): its own type, or a barrier over it such
-// as `DocumentRef`. A tablebox yields its selected ROW, another control its own value. True + fills `out` on a match.
-static bool MatchControlValue(ibValueFrame* node, const ibTypeDescription& paramType, ibValue& out)
+// The command PARAMETER, resolved FROM WHERE IT WAS PRESSED — a "parameterizable" command (its Parameter type names a
+// reference) runs ON the record the SOURCE VIEW it was pressed on names (GetSourceView → GetSourceReference): a table's
+// bar its table's current row, the form's bar or a button the form's — its object's reference, or its main table's
+// current row's. Among tens of tables, each linked to the next, the one whose bar was pressed answers. A non-reference
+// (untyped) command takes no parameter. Returns true + fills `out`; the caller hands it to the command as
+// CommandParameter.
+static bool ResolveCommandParameter(const ibSourceDataObject* source, const ibValueMetaObjectCommand* cmd, ibValue& out)
 {
-	ibValue value;
-	if (node != nullptr && node->GetControlValue(value) && !value.IsEmpty()
-		&& ibValueTypeDescription::AllowValue(paramType, value.GetClassType())) {
-		out = value;
-		return true;
-	}
-	return false;
-}
-
-// Depth-first: the FIRST control on the form whose current value is of `paramType`. The fallback when no control
-// is focused. Door-internal, the (b) branch of the command-parameter resolve.
-static bool FindRowParameter(ibValueFrame* node, const ibTypeDescription& paramType, ibValue& out)
-{
-	if (node == nullptr)
-		return false;
-	if (MatchControlValue(node, paramType, out))
-		return true;
-	for (unsigned int i = 0; i < node->GetChildCount(); i++)
-		if (FindRowParameter(node->GetChild(i), paramType, out))
-			return true;
-	return false;
-}
-
-// The command PARAMETER, resolved FROM FORM CONTEXT — a "parameterizable" command (its Parameter type names a
-// reference) runs ON a value the form carries: the edited object's reference where its type matches (the object
-// form), else the current row of an active table / list of that type (the list form). A non-reference (untyped)
-// command takes no parameter. Returns true + fills `out`; the caller hands it to the command as CommandParameter.
-static bool ResolveCommandParameter(ibValueForm* form, const ibValueMetaObjectCommand* cmd, ibValue& out)
-{
-	if (form == nullptr || cmd == nullptr)
+	if (source == nullptr || cmd == nullptr)
 		return false;
 	const ibTypeDescription& paramType = cmd->GetParameterType();
 	bool wantsRef = false;
@@ -56,26 +31,22 @@ static bool ResolveCommandParameter(ibValueForm* form, const ibValueMetaObjectCo
 	if (!wantsRef)
 		return false;   // untyped / primitive-typed command — no parameter to deliver
 
-	// (a) the edited object's REFERENCE — the form's MAIN source names it itself (GetSourceReference), and the parameter
-	// type is asked of THAT value, as (b) asks it of a row. A source with no reference (a list) answers none: (b).
+	// The parameter type is asked of THAT value.
 	//
 	// ⚠ THE TYPE WAS ASKED OF ONE VALUE AND ANOTHER WAS HANDED: the reference type of the source's metaobject was
 	// checked, and the source itself went to the command. A list form handed the dynamic list whole (`Ref.Number`:
 	// "'Number' is a global function", 2026-09-15), an object form the document object, which a print query took
 	// as `&Ref` and asserted "GuidOf: the value carries no guid" (2026-11-26).
-	if (const ibSourceDataObject* src = form->GetSourceObject()) {
-		const ibValue ref = src->GetSourceReference();
-		if (ibValueTypeDescription::AllowValue(paramType, ref.GetClassType(), form->GetMetaData())) {
-			out = ref;
-			return true;
-		}
-	}
-
-	// (b) otherwise the current row of an active table / list carrying that type — the form's ACTIVE control wins
-	// (the list the user is in, as the client last reported it), else the first matching control on the form.
-	if (MatchControlValue(form->GetActiveControl(), paramType, out))
-		return true;
-	return FindRowParameter(form, paramType, out);
+	//
+	// ⚠ THE FORM'S SOURCE WAS ASKED, AND THEN ITS CONTROLS — not the place the command was pressed in. A list form's
+	// source is the dynamic list, which names no record; its controls were asked their values, a table's being the model
+	// it is bound to, so a command pressed in a list form ran with CommandParameter undefined (#795) — while a field's
+	// being its own, a command typed for another catalog ran on whichever field held one.
+	const ibValue ref = source->GetSourceReference();
+	if (!ibValueTypeDescription::AllowValue(paramType, ref.GetClassType(), source->GetSourceMetaData()))
+		return false;
+	out = ref;
+	return true;
 }
 
 // The front-end door is now THIN — it does NOT resolve command paths (that is the SERVER walk's job). It STARTS
@@ -83,6 +54,13 @@ static bool ResolveCommandParameter(ibValueForm* form, const ibValueMetaObjectCo
 // run it (execute), read its look (resolve), or expand it (sub-commands). The 5-case endpoint ladder is GONE — each
 // hop self-describes on the backend (form -> its command / an application command / a section / a tablebox's action),
 // exactly as a source path self-describes through GetValueBySourceHop.
+
+// The gate — the form of the frame whose commands the door runs.
+ibValueForm* ibFrontendCommandReceiver::GetCommandGateForm() const
+{
+	const ibValueFrame* const view = GetCommandView();
+	return view != nullptr ? view->GetOwnerForm() : nullptr;
+}
 
 // Start the SERVER walk on the form and RUN the resolved leaf.
 bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& desc) const
@@ -116,7 +94,7 @@ bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& d
 		bool hasParam = false;
 		ibValueMetaObjectCommand* cmd = nullptr;
 		if (leaf.ConvertToValue(cmd) && cmd != nullptr)
-			hasParam = ResolveCommandParameter(gate, cmd, cmdParam);
+			hasParam = ResolveCommandParameter(GetCommandView()->GetSourceView(), cmd, cmdParam);
 		item->Execute(desc.GetCommandType(), gate, hasParam ? &cmdParam : nullptr);
 		return true;
 	}

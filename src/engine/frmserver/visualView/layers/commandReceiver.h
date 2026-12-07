@@ -11,8 +11,8 @@
 // The FRONTEND command receiver — the full DOOR. It EXTENDS the backend receiver (ibBackendCommandReceiver), so the
 // inheritance reads as one chain: ibBackendCommandReceiver <- ibFrontendCommandReceiver <- the controls (a button /
 // the command bar / a bar item). A projection INHERITS this so it IS-A door: it HOPS a command id path from the form
-// gate and, at the leaf, RUNS or READS a command; it supplies its own gate form (GetCommandGateForm), so there is no
-// temporary door and no form passed twice. It stays on the FRONTEND (it hands out the look a client draws — the
+// gate and, at the leaf, RUNS or READS a command; it names whose commands it runs (GetCommandView), whose form is the
+// gate, so there is no temporary door and no form passed twice. It stays on the FRONTEND (it hands out the look a client draws — the
 // picture as described, sent by its id: ibBackendPicture::SendPicture); the backend base is the slice the
 // command-source variant casts to, and this door IMPLEMENTS its WalkCommand (a walk that reads the leaf).
 class FRMSERVER_API ibFrontendCommandReceiver : public ibBackendCommandReceiver {
@@ -27,6 +27,11 @@ public:
 	// ibBackendCommandReceiver — the commands of this door's form, as the form editor's command tree writes them
 	// (::WriteCommandTree over GetCommandGateForm): what the command-source picker offers. Nothing for no form.
 	virtual void WriteCommandTree(class ibDataNode& node) const override;
+
+	// The frame whose commands the door runs (as the form's main command view is the table its bar serves) — a button
+	// the form it lives on, the command bar its owner (a table, the form), a bar item its bar's: what a typed command
+	// pressed here runs on (ResolveCommandParameter), and whose form is the gate.
+	virtual class ibValueFrame* GetCommandView() const = 0;
 
 	// THE one command resolve — EVERY projection (button / bar / the inspector cell) calls this, so "does it exist +
 	// what's its look" is decided in ONE place, never guessed per-surface. Walk the path (ResolveValueByPath); where
@@ -59,10 +64,10 @@ public:
 	struct ibCommandSubItem { ibCommandDescription desc; ibString caption; ibPictureDescription picture; };
 	bool ResolveSubCommands(const ibCommandDescription& desc, std::vector<ibCommandSubItem>& out) const;
 
-	// The form gate the walk starts from (also the ExecuteParameters a command handler receives) — supplied by the
-	// projection that IS-A door: a button -> GetOwnerForm(), the command bar -> its owner frame's form. Public so a
-	// caller holding a door can reach its form WITHOUT knowing the concrete projection (the command-source picker).
-	virtual class ibValueForm* GetCommandGateForm() const = 0;
+	// The form gate the walk starts from (also the ExecuteParameters a command handler receives) — the form of the frame
+	// whose commands the door runs (GetCommandView). Public so a caller holding a door can reach its form WITHOUT
+	// knowing the concrete projection (the command-source picker).
+	class ibValueForm* GetCommandGateForm() const;
 };
 
 #endif

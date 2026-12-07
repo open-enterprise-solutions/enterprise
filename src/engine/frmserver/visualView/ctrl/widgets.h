@@ -88,9 +88,9 @@ private:
 		_("The command a press runs: a form command, a standard command of the form or of one of its tables, or a command of the application. A button has no click event of its own - the code goes into the command's handler."));
 
 public:
-	// ibFrontendCommandReceiver gate — the button IS-A command door; the walk starts at its owner form. WalkCommand
-	// (the backend receiver's validate) is inherited from the door — no per-control impl.
-	virtual ibValueForm* GetCommandGateForm() const override;
+	// ibFrontendCommandReceiver — the button IS-A command door running its owner form's commands: the walk starts
+	// there. WalkCommand (the backend receiver's validate) is inherited from the door — no per-control impl.
+	virtual ibValueFrame* GetCommandView() const override;
 	// the button's bound command-hop path (empty = none) — the click handler runs it.
 	const ibCommandDescription& GetCommandDesc() const { return m_propertyCommand->GetValueAsCommandDesc(); }
 	// Bind a command to this button (a command drop / the picker): desc = the hop path, display = its caption.

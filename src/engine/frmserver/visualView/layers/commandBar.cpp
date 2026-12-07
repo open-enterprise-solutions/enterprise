@@ -15,7 +15,7 @@
 #include "frmserver/visualView/ctrl/tableBox.h"  // g_controlTableBoxCLSID — the form's tables (their own commands)
 #include "frmserver/visualView/visualHost.h"    // IsStudioHost — who draws a command with nothing to run
 #include "backend/backend_picture.h"            // ibBackendPicture::SendPicture — every command's picture, by its id
-#include "backend/srcDataObject.h"              // ibSourceDataObject / ibSourceExplorer + IsReference — the form's data types (parameterized-command filter)
+#include "backend/srcDataObject.h"              // ibSourceDataObject::GetSourceMetaObject + IsReference — the form's data types (parameterized-command filter)
 #include "core/description/typeDescription.h"            // ibTypeDescription::GetClsidList — a command's parameter type
 #include "backend/tabularModel.h"               // ibValueModel::GetModelComposer — the setting a quick filter edits
 #include "backend/composition/dataComposer.h"   // the two settings sections + GetCurrentFilterDesc
@@ -50,18 +50,23 @@ std::vector<ibString> GetCommandSections()
 	return { _("Form commands"), _("Standard commands"), _("Global commands") };
 }
 
-// Collect the REFERENCE types present in a form's data — its primary source type + every explorer node
-// (recursively). This is the set a PARAMETERIZED command is matched against.
-static void CollectExplorerRefTypes(const ibSourceDataObject::ibSourceExplorer* node, std::set<ibClassID>& out)
+// …each view under `frame` that is a source of its own (GetSourceView: a table) — the reference its row is of.
+static void CollectSourceViewTypes(const ibValueForm* form, const ibValueFrame* frame, std::set<ibClassID>& out)
 {
-	if (node == nullptr)
-		return;
-	for (const ibClassID& c : node->GetClsidList())
-		if (IsReference(c))
-			out.insert(c);
-	for (unsigned int i = 0; i < node->GetHelperCount(); i++)
-		CollectExplorerRefTypes(node->GetHelper(i), out);
+	const ibSourceDataObject* const source = frame->GetSourceView();
+	const ibValueMetaObjectCompositeData* const obj =
+		source != nullptr && source != form ? source->GetSourceMetaObject() : nullptr;
+	if (obj != nullptr)
+		out.insert(reference_to_clsid(obj->GetMetaID(), clsid_metaclass(obj->GetClassType())));
+	for (unsigned int i = 0; i < frame->GetChildCount(); i++)
+		CollectSourceViewTypes(form, frame->GetChild(i), out);
 }
+
+// The REFERENCE types a form's source views name their records by — the set a PARAMETERIZED command is matched against.
+// It is what the press hands over (ResolveCommandParameter: GetSourceView → GetSourceReference), so a command offered
+// here gets its parameter: the form's object's reference, and each table's row's (#795) — a list of documents on a
+// catalog's form is offered the documents' commands. Not every reference among their fields: a command typed for one
+// was offered and ran with none.
 static std::set<ibClassID> CollectFormDataTypes(ibValueForm* form)
 {
 	std::set<ibClassID> types;
@@ -69,12 +74,10 @@ static std::set<ibClassID> CollectFormDataTypes(ibValueForm* form)
 	// source object below may not be populated yet).
 	if (const ibValueMetaObjectGenericData* obj = form->GetMetaObject())
 		types.insert(reference_to_clsid(obj->GetMetaID(), clsid_metaclass(obj->GetClassType())));
-	// Plus every reference type in the form's source data (primary + explorer nodes, recursively).
-	if (ibSourceDataObject* src = form->GetSourceObject()) {
+	if (ibSourceDataObject* src = form->GetSourceObject())
 		if (IsReference(src->GetSourceClassType()))
 			types.insert(src->GetSourceClassType());
-		CollectExplorerRefTypes(src->GetSourceExplorer(), types);
-	}
+	CollectSourceViewTypes(form, form, types);
 	return types;
 }
 
@@ -437,10 +440,10 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			// (it would stand on every form of the application). This is what puts a common «Print» of an
 			// invoice beside the invoice's own commands.
 			//
-			// ⚠ THE OBJECT'S OWN TYPE, not every reference the form's data carries. The picker's wider set
-			// (CollectFormDataTypes) holds each column's type too, and asked here it put a «Print price tag» typed
-			// for the goods catalog into the Print group of every invoice with a goods column — to run on the
-			// invoice with a parameter of the wrong kind (found by the audit, 2026-09-22).
+			// ⚠ THE OBJECT'S OWN TYPE, not every reference the form's data carries. The picker's set held each
+			// column's type then, and asked here it put a «Print price tag» typed for the goods catalog into the Print
+			// group of every invoice with a goods column — to run on the invoice with a parameter of the wrong kind
+			// (found by the audit, 2026-09-22). The picker's (CollectFormDataTypes) is still wider: each table's row.
 			if (const ibMetaData* metaData = obj->GetMetaData()) {
 				const std::set<ibClassID> formTypes = { reference_to_clsid(obj->GetMetaID(), clsid_metaclass(obj->GetClassType())) };
 				for (ibValueMetaObjectCommand* cmd : metaData->GetAnyArrayObject<ibValueMetaObjectCommand>({ g_metaSharedCommandCLSID }, /*use_child_filter*/ true)) {
@@ -546,20 +549,6 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			NumberEntry(m_commands.emplace_back(std::move(entry)), synthId);
 	}
 	return m_commands;
-}
-
-// The bar IS-A command door (ibFrontendCommandReceiver) — the walk's gate is the owner frame's form.
-ibValueForm* ibValueCommandBar::GetCommandGateForm() const
-{
-	return GetOwnerFrame() != nullptr ? GetOwnerFrame()->GetOwnerForm() : nullptr;
-}
-
-// ibFrontendCommandReceiver gate — a bar item is a door that resolves from its BAR's gate form (the owner frame's
-// form). The inherited ExecuteValueByPath / ResolveValueByPath / WalkCommand all start here; no per-item WalkCommand.
-ibValueForm* ibValueCommandBarItem::GetCommandGateForm() const
-{
-	const ibValueCommandBar* bar = GetBar();
-	return bar != nullptr ? bar->GetCommandGateForm() : nullptr;
 }
 
 
