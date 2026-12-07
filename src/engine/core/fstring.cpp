@@ -853,24 +853,6 @@ bool ibString::IsSameAs(const wchar_t* s, bool caseSensitive) const
 	return SameText(c_str(), Len(), units.data(), units.size(), caseSensitive);
 }
 
-// The order of a case-folded index (stringUtils' ibStringCaseFoldLess): folded only where the characters
-// differ, so names that share a long prefix compare at the price of the one character where they part.
-// ⚠ WALKED BY POINTER — a checked build checks every `view[i]`, and the shared prefix of two keys of one
-// index (`Cell_2_10304…`) is most of what a comparison reads (2026-11-16).
-int ibString::CmpNoCase(const ibString& o) const
-{
-	if (m_impl == o.m_impl) return 0;   // one text
-	const std::u16string_view a = View(), b = o.View();
-	const size_t n = a.size() < b.size() ? a.size() : b.size();
-	const ibChar* const pa = a.data();
-	const ibChar* const pb = b.data();
-	for (size_t i = 0; i < n; ++i) {
-		if (pa[i] == pb[i]) continue;
-		const ibChar x = ibToLower(pa[i]), y = ibToLower(pb[i]);
-		if (x != y) return x < y ? -1 : 1;
-	}
-	return a.size() == b.size() ? 0 : (a.size() < b.size() ? -1 : 1);
-}
 bool ibString::IsAscii() const noexcept
 {
 	for (ibChar c : View()) if (c > 0x7F) return false;

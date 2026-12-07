@@ -410,6 +410,7 @@ public:
 	// written as one character and as two, a soft hyphen) are told apart by the characters' numbers, so 0 is the same
 	// text and nothing else: a map's key stays one key. operator==, the hash and IsSameAs are the characters'.
 	CORE_API int  Cmp(const ibString& o) const;
+	// …and the same order without case (localization/collation.cpp): 0 is what IsSameAs(…, false) calls equal.
 	CORE_API int  CmpNoCase(const ibString& o) const;
 	CORE_API bool IsAscii() const noexcept;
 	// THE TEXT'S HASH — by its characters, the ones operator== compares (core/hash.h): a key of an unordered

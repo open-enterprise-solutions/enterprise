@@ -132,16 +132,8 @@ int wxCALLBACK CompareFunction(wxIntPtr item1, wxIntPtr item2, wxIntPtr sortData
 
 	if (sortInfo->m_sortOrder) {
 
-		wxString string1 = listCtrl->GetItemText(index1);
-		wxString string2 = listCtrl->GetItemText(index2);
-
-		if (string1.Cmp(string2) < 0) {
-			return -1;
-		}
-		else if (string1.Cmp(string2) > 0) {
-			return 1;
-		}
-
+		// in the core's order of text (ibString::Cmp, Unicode's), not by the characters' numbers
+		return ibString(listCtrl->GetItemText(index1)).Cmp(ibString(listCtrl->GetItemText(index2)));
 	}
 	else {
 
