@@ -932,8 +932,11 @@ void ibVisualEditorNotebook::ibVisualEditor::SetCurrentElement(ibPropertyObject*
 	m_selected = wxNOT_FOUND;
 	m_element = element;
 	m_visualEditor->ClearObjectSelect();
-	// SOFT: fills only an inspector already shown (the desktop's ibEditorSelection::Reveal), what it shows received anew.
-	objectInspector->SelectObject(element, true);
+	// SOFT: fills only an inspector already shown (the desktop's ibEditorSelection::Reveal). NOT FORCED — the one shown
+	// already is left as it is, as a control selected again (SelectObject): its rows made anew destroyed the one whose
+	// editor was still answering a window opened from it, the tree taking the focus back as that window closed (Max,
+	// 2026-12-07: OK in a list's settings crashed in SetValueInEvent). What the server says of it anew is the draw's.
+	objectInspector->SelectObject(element);
 }
 
 ibPropertyObject* ibVisualEditorNotebook::ibVisualEditor::GetCurrentElement() const

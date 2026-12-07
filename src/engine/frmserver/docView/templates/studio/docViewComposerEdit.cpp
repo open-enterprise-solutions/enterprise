@@ -57,6 +57,10 @@ void WriteListSourceFields(ibDataNode& into, ibMetaID mainTable, const ibString&
 	ibQueryableFactory* const factory = metaData != nullptr ? metaData->GetSourceFactory() : nullptr;
 	if (const ibQueryableSourceDescriptor* const descriptor = (factory != nullptr && mainTable != ibNOT_FOUND)
 		? factory->ResolveDescriptorById(mainTable) : nullptr) {
+		// …asked with no text, the query the main table writes for itself (Text): what "Arbitrary query" ticked over no
+		// text starts from in the list settings window (Max, 2026-12-07: ticked, the query was not generated).
+		if (text.IsEmpty())
+			into.SetValue(ibProtocol::ibView::ibComposer::Text, ibQueryTextOfSource(descriptor));
 		ibSourceDataObject::ibSourceExplorer explorer;
 		descriptor->FillSourceExplorer(explorer);
 		for (unsigned int i = 0; i < explorer.GetHelperCount(); ++i) {

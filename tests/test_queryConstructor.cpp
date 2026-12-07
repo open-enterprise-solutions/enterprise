@@ -199,6 +199,99 @@ TEST(QueryConstructorModel, WithNoApplicationTheCatalogueIsEmptyRatherThanAFailu
 }
 
 // ===========================================================================
+//  A LIST'S MAIN TABLE UNDER ITS QUERY (ibQueryTextOfSource) — the rows are the main table's and the rest of the
+//  query joins to them, so every field of it the query does not select is read as well; with no query, all of them
+//  (2026-12-07).
+// ===========================================================================
+
+#include "backend/query/tempColumn.h"   // ibTempColumn — a field of the main table, no metaobject behind it
+#include "core/query/queryRender.h"     // ibQueryOutputName / ibRenderQueryExpr — what the text reads back as
+
+namespace {
+
+// The main table as its descriptor gives it: the name the language knows it by, and the columns a query reads it by.
+class TestMainTable : public ibQueryableSourceDescriptor {
+public:
+	TestMainTable() {
+		for (const ibString& name : std::vector<ibString>{ wxT("Ref"), wxT("Number"), wxT("Date"), wxT("Company") })
+			m_cols.push_back(std::make_shared<ibTempColumn>(name, ibTypeDescription(), static_cast<ibMetaID>(m_cols.size() + 1),
+				nullptr));
+	}
+	ibString GetNamespace() const override { return wxT("Document"); }
+	ibString GetName() const override { return wxT("GoodsSale"); }
+	std::shared_ptr<const ibBackendQueryable> CreateQueryable(ibValue**, long,
+		const std::vector<ibQueryPredicatePtr>&, const ibQueryReadColumns&) override { return nullptr; }
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns(const std::vector<ibValue>&) const override {
+		return m_cols;
+	}
+private:
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
+};
+
+// What a text reads: each output's name, and what it is read off.
+std::vector<ibString> Outputs(const ibString& text)
+{
+	ibQueryParser parser;
+	const ibQuerySelectPtr select = parser.Parse(text);
+	std::vector<ibString> out;
+	if (select)
+		for (const ibQueryProjection& projection : select->m_projections)
+			out.push_back(ibQueryOutputName(projection) + ibT("=") + ibRenderQueryExpr(*projection.m_expr));
+	return out;
+}
+
+} // namespace
+
+// The query of #791: the document, and a nested fold joined to it. The fold is the nested table's; the rows are still
+// the documents one by one — so the document's other fields come too, read off it under the alias the query gives it,
+// and one the query selects, in any case, is not read twice.
+TEST(QueryTextOfSource, TheMainTableExpandsUnderAQueryJoinedToIt)
+{
+	TestMainTable table;
+	const ibString text = wxT("SELECT Doc.ref, Doc.Number, Tot.Amount AS Amount FROM Document.GoodsSale AS Doc ")
+		wxT("LEFT JOIN (SELECT R.Recorder AS Document, SUM(R.Amount) AS Amount FROM AccumulationRegister.Settlements AS R ")
+		wxT("GROUP BY R.Recorder) AS Tot ON Tot.Document = Doc.Ref");
+	EXPECT_EQ(Outputs(ibQueryTextOfSource(&table, text)), (std::vector<ibString>{ wxT("ref=Doc.ref"),
+		wxT("Number=Doc.Number"), wxT("Amount=Tot.Amount"), wxT("Date=Doc.Date"), wxT("Company=Doc.Company") }));
+}
+
+// No query yet: the main table alone, named by itself, every field read off it — the query the "Arbitrary query" box
+// starts from, written by the same body that expands an author's.
+TEST(QueryTextOfSource, NoQueryIsTheMainTableWithEveryField)
+{
+	TestMainTable table;
+	EXPECT_EQ(Outputs(ibQueryTextOfSource(&table)), (std::vector<ibString>{ wxT("Ref=GoodsSale.Ref"),
+		wxT("Number=GoodsSale.Number"), wxT("Date=GoodsSale.Date"), wxT("Company=GoodsSale.Company") }));
+}
+
+// A main table the query gives no alias answers to its own name, and is read off by it.
+TEST(QueryTextOfSource, AnUnaliasedMainTableIsReadByTheNameItAnswersTo)
+{
+	TestMainTable table;
+	EXPECT_EQ(Outputs(ibQueryTextOfSource(&table, wxT("SELECT Company FROM Document.GoodsSale"))),
+		(std::vector<ibString>{ wxT("Company=Company"), wxT("Ref=GoodsSale.Ref"), wxT("Number=GoodsSale.Number"),
+		wxT("Date=GoodsSale.Date") }));
+}
+
+// Rows that are not the main table's one by one — folded, distinct, stacked, a package — and a query that reads it
+// whole or reads another table are read as written; so is a text that does not parse yet.
+TEST(QueryTextOfSource, RowsThatAreNotTheMainTablesOneByOneAreReadAsWritten)
+{
+	TestMainTable table;
+	for (const ibString& text : std::vector<ibString>{
+		wxT("SELECT Doc.Company, SUM(Doc.Number) AS Total FROM Document.GoodsSale AS Doc GROUP BY Doc.Company"),
+		wxT("SELECT COUNT(Doc.Ref) AS Documents FROM Document.GoodsSale AS Doc"),
+		wxT("SELECT DISTINCT Doc.Company FROM Document.GoodsSale AS Doc"),
+		wxT("SELECT Doc.Ref FROM Document.GoodsSale AS Doc UNION ALL SELECT Doc.Ref FROM Document.GoodsReceipt AS Doc"),
+		wxT("SELECT Doc.Ref INTO Sales FROM Document.GoodsSale AS Doc; SELECT Sales.Ref FROM Sales"),
+		wxT("SELECT * FROM Document.GoodsSale"),
+		wxT("SELECT Doc.* FROM Document.GoodsSale AS Doc"),
+		wxT("SELECT Products.Code FROM Catalog.Products AS Products"),
+		wxT("SELECT Doc. FROM") })
+		EXPECT_EQ(ibQueryTextOfSource(&table, text), text);
+}
+
+// ===========================================================================
 //  WHERE A WRITTEN PATH STARTS — one rule for every holder of fields (WalkPath): the query's own
 //  sources, a composer's source, a settings window's list. They used to find the start each in its
 //  own way, and a line the settings window listed could be one the run left out.

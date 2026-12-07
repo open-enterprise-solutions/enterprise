@@ -2059,7 +2059,8 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 	// ⭐⭐ READING A REPORT HERE, because this is where data may be touched. What arrives is a SCHEMA
 	// — resolved in the studio, or assembled by the caller out of nothing — plus the settings
 	// section and the parameters. Nothing is looked up on this side; ibComposeRunSchema builds a composer
-	// out of what came and runs it, on a rented connection so nobody's window waits for it.
+	// out of what came and runs it, on a rented connection — and on the session's own thread (below), so the
+	// session's other work waits for the read, as it waits for any work of its.
 	else if (commandFromClient == CommandId_Compose) {
 
 		const std::uint32_t given = commandReader.r_u32();
@@ -2080,12 +2081,42 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 
 		// …FOR THE SESSION IT IS READ FOR (DebuggedSession): its root works out a computed parameter, and the read
 		// rents its policy.
+		//
+		// 🛑⭐⭐ ON THAT SESSION'S OWN THREAD, NEVER ON THIS ONE, and waited for: the answer has to be in hand before
+		// the reply is written. A session is worked by one thread at a time, and what it holds has no lock of its
+		// own: the read takes every reference the session has not read yet (ibReferenceRegistry::Unread), and acting
+		// for it from here took them from under its own thread while that thread was still making them — a
+		// reference freed in the middle of the read, 0xdddddde1 (2026-12-07: a report asked of an application
+		// drawing its start page).
+		//
+		// Which door, the session's state says. STOPPED at a breakpoint, it takes the debugger's work between two
+		// waits, as an evaluation is taken (RunInParkedSession); RUNNING, its pool runs it there, as the picture is
+		// taken above (Execute).
 		ibDataNode result;
 		ibString   refusal;
 		bool       answered = false;
 		if (const std::shared_ptr<ibSession> session = DebuggedSession(refusal)) {
+
 			const ibSessionScope actingFor(session.get());
-			answered = ibComposeRunSchema::Run(request, result, refusal);
+			const auto compose = [&]() {
+				answered = ibComposeRunSchema::Run(request, result, refusal);
+			};
+
+			try {
+				if (IsSessionParked(session->GetId())) {
+					if (!RunInParkedSession(session->GetId(), [&](ibRunContext*) { compose(); }))
+						refusal = _("The application left its stop before the report was read. Ask again.");
+				}
+				else if (ibWorkerPool* const pool = session->GetWorkerPool()) {
+					pool->Execute(session.get(), compose);
+				}
+				else {
+					compose();   // no pool — a host that runs everything on one thread anyway
+				}
+			}
+			catch (const ibCoreException& err) {
+				refusal = err.GetErrorDescription();
+			}
 		}
 
 		ibWriterMemory payload;

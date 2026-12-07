@@ -3136,6 +3136,10 @@ msgstr "Застосунок зупинено на точці зупинки, т
 msgid "The window could not be captured."
 msgstr "Не вдалося зробити знімок вікна."
 
+#: src/engine/backend/debugger/debugServer.cpp:2108
+msgid "The application left its stop before the report was read. Ask again."
+msgstr "Застосунок вийшов із зупинки раніше, ніж звіт було прочитано. Запитайте знову."
+
 #: src/engine/backend/debugger/debugServer.cpp:1912
 #, c-format
 msgid "The user allowed a picture of their window to be sent to the assistant (%u bytes). Reason given: %s"
@@ -15468,6 +15472,10 @@ msgstr "(застосовується до всіх виводів)"
 #: src/engine/frmclient/win/dlgs/settings/composer/composerSettings.cpp:4742
 msgid "This composition has no output to add a grouping to."
 msgstr "У цьому компонуванні немає виводу, до якого можна додати групування."
+
+#: src/engine/frmclient/win/dlgs/settings/list/listSettings.cpp:132
+msgid "Arbitrary query"
+msgstr "Довільний запит"
 
 #: src/engine/frmclient/win/dlgs/settings/list/listSettings.cpp:238
 msgid "Query text - what this list reads"

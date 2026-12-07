@@ -276,6 +276,11 @@ void ibFormEditDocument::DrawView(const ibProtocolNode& view, const ibProtocolNo
 	}
 
 	ibModuleEditDocument::DrawView(view, patch);
+
+	// …and a value chosen for a cell of a settings window over this tab (its "...", ChooseValue), handed to the cell that
+	// asked — as a composer's tab hands it.
+	if (ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame())
+		frame->TakeChosen(view.FindChild(ibProtocol::ibView::State));
 }
 
 wxCommandProcessor* ibFormEditDocument::OnCreateCommandProcessor()

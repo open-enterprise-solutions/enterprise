@@ -11,6 +11,7 @@
 
 #include "frmserver/docView/templates/studio/docViewModuleEdit.h"
 #include "frmserver/visualView/visualHost.h"
+#include "frmserver/win/dlgs/settings/settingsRequest.h"   // ibListSettingsChoosing — the cell a value is chosen for
 
 #include <functional>
 #include <set>
@@ -36,8 +37,9 @@ public:
 	// form the request carries; the module's requests by their Kind.
 	virtual bool Fetch(const ibDataNode& request, ibDataNode& response) override;
 	// ⭐ THE FORM HANDED BACK WHOLE (Change with Form) — loaded over the one held, as the desktop's editor kept it; the
-	// form tested (Command TestForm, with Form) — shown as the runtime shows it, the desktop's TestForm; the module's
-	// Input and Change, the module's.
+	// form tested (Command TestForm, with Form) — shown as the runtime shows it, the desktop's TestForm; Select — a
+	// settings window's Act Choose (an attribute's list settings, a filter value's "..."), chosen through the application
+	// and said back with the view (State Chosen), as a composer's tab does; the module's Input and Change, the module's.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 	virtual ibProtocol::ibView::ibKind GetViewKind() const override { return ibProtocol::ibView::ibKind::FormDesigner; }
 
@@ -114,6 +116,8 @@ private:
 
 	// Whether what the tab is opened with rode a frame already (OnDraw, State Opening) — once.
 	bool m_openingDrawn = false;
+
+	ibListSettingsChoosing m_choosing;   // the cell a value is being chosen for (Select), held while the tab is up
 };
 
 // Its document — the form metaobject's, a module document: saved and closed past the module's check, the form written

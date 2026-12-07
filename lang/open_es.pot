@@ -3098,6 +3098,10 @@ msgstr ""
 msgid "The window could not be captured."
 msgstr ""
 
+#: src/engine/backend/debugger/debugServer.cpp:2108
+msgid "The application left its stop before the report was read. Ask again."
+msgstr ""
+
 #: src/engine/backend/debugger/debugServer.cpp:1912
 #, c-format
 msgid "The user allowed a picture of their window to be sent to the assistant (%u bytes). Reason given: %s"
@@ -15373,6 +15377,10 @@ msgstr ""
 
 #: src/engine/frmclient/win/dlgs/settings/composer/composerSettings.cpp:4742
 msgid "This composition has no output to add a grouping to."
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/settings/list/listSettings.cpp:132
+msgid "Arbitrary query"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/settings/list/listSettings.cpp:238

@@ -379,8 +379,9 @@ const ibChar* const kPeriodUnitName = ibT("PeriodUnit");
 const ibChar* const kPeriodFromName = ibT("PeriodFrom");
 const ibChar* const kPeriodToName   = ibT("PeriodTo");
 
-// THE LIST'S OWN HALF — the main table, written only when there is one.
-const ibChar* const kMainTableName = ibT("MainTable");
+// THE LIST'S OWN HALF — the main table, written only when there is one; whether its query is read, only when it is.
+const ibChar* const kMainTableName      = ibT("MainTable");
+const ibChar* const kArbitraryQueryName = ibT("ArbitraryQuery");
 // …AND THE QUERY, which is the composition's real source. Kept under the name the composition's own
 // property already used, so a record written before this file existed reads back unchanged.
 const ibChar* const kQueryName     = ibT("Query");
@@ -643,6 +644,7 @@ bool ibCompositionDescriptionMemory::ReadNode(const ibDataNode& node, ibComposit
 	// picked" IS. Nothing is resolved here — that is the whole reason the id is stored at all.
 	composition.m_mainTable = ibNOT_FOUND;
 	node.GetValue<std::int32_t>(kMainTableName, composition.m_mainTable);   // …left as it is when the name is absent
+	composition.m_arbitraryQuery = node.GetValue<bool>(kArbitraryQueryName);
 	composition.m_query     = node.GetValue<ibString>(kQueryName);
 
 	// ⭐ THE VARIANTS ARE THE SETTINGS. A record with none is given one, empty — a record can say anything; the
@@ -671,6 +673,8 @@ bool ibCompositionDescriptionMemory::WriteNode(ibDataNode& node, const ibComposi
 	// legitimate, complete record rather than a missing field.
 	if (composition.HasMainTable())
 		node.SetValue<std::int32_t>(kMainTableName, static_cast<std::int32_t>(composition.m_mainTable));
+	if (composition.m_arbitraryQuery)
+		node.SetValue<bool>(kArbitraryQueryName, true);
 	node.SetValue<ibString>(kQueryName, composition.m_query);
 
 	// …and there is always at least one variant to write, so there is no second road out of here.

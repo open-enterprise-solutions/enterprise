@@ -115,13 +115,18 @@ BACKEND_API std::vector<ibQueryConstructorField> ibQueryFieldsOfColumns(
 
 // …AND THE OTHER WAY ROUND: THE QUERY A SOURCE WOULD WRITE FOR ITSELF — every field it lists spelled
 // out, `SELECT Products.Code, … FROM Catalog.Products AS Products`: what a list or a composition starts
-// from when its own query is switched on. Not a template with a hole in it — a real query over the real
+// from when its own query is switched on (no `text`). Not a template with a hole in it — a real query over the real
 // source, rendered by the renderer the constructor round-trips through, so it runs and opens in the
-// constructor on the spot. Empty for a source the language has no name for.
+// constructor on the spot. Empty for a source the language has no name for. The fields are the DESCRIPTOR's
+// (GetQueryColumns, no arguments): the text names the source with none, so these are the columns that text reads.
 //
-// One body for the two that wrote it (ibValueDynamicList::SeedArbitraryQuery, ibValueDataComposition::
-// SeedQuery), and the fields are the DESCRIPTOR's (GetQueryColumns, no arguments): the text names the
-// source with none, so these are the columns that text reads.
-BACKEND_API ibString ibQueryTextOfSource(const ibQueryableSourceDescriptor* source);
+// …AND OVER AN AUTHOR'S QUERY (`text`) the same fields go into it: every field of the source it does not select, read
+// off the source where the query reads it (`Doc.Company`, `Doc.Posted` …). The source is what the rows ARE — a dynamic
+// list's main table — and the rest of the query joins to it, so its fields are all there to filter, sort and show,
+// under their own names and ids, as they are with no query at all (Max, 2026-12-07). With no `text` it is the source
+// alone, nothing selected yet, and every field goes in: the seed and the expansion are one body. The text comes back
+// as it is where the rows are not the source's one by one: a fold (GROUP BY, HAVING, an aggregate, DISTINCT, TOTALS),
+// a union, a package, a star, or a FROM that is not the source.
+BACKEND_API ibString ibQueryTextOfSource(const ibQueryableSourceDescriptor* source, const ibString& text = ibEmptyString);
 
 #endif

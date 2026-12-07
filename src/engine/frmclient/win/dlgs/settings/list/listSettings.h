@@ -62,8 +62,8 @@ public:
 	// come from the query text the description carries, resolved in `metaData` — the same answer
 	// ibQueryFieldsOfText gives the composer's window.
 	//
-	// ⚠ THE QUERY IS THE TEXT ITSELF here. A dynamic list keeps "use an arbitrary query" as a
-	// property of its own, outside the description, so on this road the text's presence IS the flag.
+	// ⚠ THE QUERY IS THE TEXT ITSELF here, and whether a dynamic list reads it is the description's
+	// `m_arbitraryQuery` beside it — the author's road shows it as a box under the tabs.
 	// ⭐⭐ `fields` — THE FIELDS, DESCRIBED. A description that carries a query answers "what may be
 	// filtered by" out of its own text; one that carries none (a value table, a tabular section)
 	// cannot, and its fields arrive as DATA instead — name, id and type, which is all a picker ever
@@ -209,11 +209,13 @@ private:
 	std::vector<ibSettingsPlainField> m_plainFields;
 
 	// Query tab (dynamic-list only) — the arbitrary query that lives OVER the list's main table. Edits
-	// the list's own UseCustomQuery / CustomQuery properties (not the settings buffer). Applied AT ONCE
+	// the description's text (m_query), not the settings buffer. Applied AT ONCE
 	// rather than on OK, because every other tab's field picker depends on it: change the query and the
 	// filters, sorts and groupings must be offering the new fields before you walk over to them.
-	// (⛔ THE "ARBITRARY QUERY" CHECKBOX STOOD HERE — a second spelling of "the description carries a
-	//  query". See BuildQueryPage: the two disagreed, and the text won by accident.)
+	// ⭐ THE "ARBITRARY QUERY" BOX — under the tabs, the description's `m_arbitraryQuery` (the list's half of it). Ticked,
+	// the tab is there and the text is read; cleared, the tab goes, the text stays and the list reads its main table
+	// (Max, 2026-12-07). OK carries it with the rest of the description.
+	class ibCheckBox* m_arbitraryQueryBox = nullptr;
 	// The arbitrary query, in the SAME styled editor the constructor uses — one language, one look.
 	class ibStyledTextCtrl* m_queryText = nullptr;
 	class ibButton* m_queryBuild = nullptr;   // opens the query constructor ON this text and writes back into it

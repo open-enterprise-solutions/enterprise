@@ -36,6 +36,9 @@ FRMCLIENT_API void ibQueryFieldsForget(long long tabId);
 // and text. Off a tab: none.
 FRMCLIENT_API std::vector<struct ibSettingsPlainField> ibListSourceFields(ibMetaID mainTable, const ibString& text,
 	const ibMetaData* metaData, ibString* error = nullptr);
+// …and THE QUERY ITS MAIN TABLE WRITES FOR ITSELF — every field by name, as the server's ibQueryTextOfSource writes it;
+// said with the main table's fields (Text). What "Arbitrary query" turned on over no text starts from. Off a tab: none.
+FRMCLIENT_API ibString ibQueryTextOfSource(ibMetaID mainTable, const ibMetaData* metaData);
 
 // ⭐⭐ THE DESKTOP'S MODEL, UNDER ITS OWN NAME — the windows of win/dlgs/queryConstructor are the desktop's, ported whole,
 // and they ask this class what they ask there. What only the application answers is asked of the tab the window was

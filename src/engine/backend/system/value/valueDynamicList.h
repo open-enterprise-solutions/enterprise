@@ -8,7 +8,7 @@
 #include "backend/propertyManager/propertyObject.h"  // ibPropertyObject — the dynamic list IS a property object
 #include "backend/propertyManager/property/propertyDynamicSource.h"  // ibPropertyDynamicSource — the "Source" property
 #include "backend/propertyManager/property/propertyDynamicList.h"  // ibPropertyDynamicList — the "Settings" → "Open" action
-#include "backend/propertyManager/property/propertyBoolean.h"  // ibPropertyBoolean — the "arbitrary query" flag
+#include "backend/propertyManager/property/propertyBoolean.h"  // ibPropertyBoolean — the "Dynamic data read" switch
 #include "backend/propertyManager/property/propertyString.h"   // ibPropertyString — the custom query text
 #include "backend/createRequest.h"   // ibCreateRequest — what narrows a list, handed in at CREATION
 #include "backend/query/queryLowering.h"              // ibQueryLowering::ibQueryOutputColumn — what the arbitrary query produces
@@ -89,9 +89,9 @@ public:
 	// the list READS and therefore which columns it offers; what it cannot change is whose rows they
 	// are. Both are serialised, always, and neither replaces the other.
 	//
-	// Ticking the flag GENERATES a starting query over the main table (SeedArbitraryQuery), because
+	// Ticking the flag GENERATES a starting query over the main table (ibQueryTextOfSource), because
 	// an empty text is not a query and a person switching this on means "let me change what is read",
-	// not "let me start from a blank page". Unticking clears it — the main table alone is the read.
+	// not "let me start from a blank page". Unticking keeps it — the main table alone is the read.
 	// ⭐⭐ THE LIST AS A COMPOSER — the same pair a composition has, because it IS one, degenerately:
 	// a main table, a query and the same filter / sort / grouping, with the structure, resources and
 	// variants left empty. What a saved list consists of is stated in composition/
@@ -133,24 +133,22 @@ public:
 	// that field, not a rival to it.
 	//
 	// ⚠ AND THE MAIN TABLE IS THE DEGENERATE CASE OF THE SAME THING: technically it is
-	// `SELECT * FROM <table>` — which is literally what SeedArbitraryQuery writes below. The id is
+	// `SELECT * FROM <table>` — which is literally what ibQueryTextOfSource writes for it. The id is
 	// still kept beside the text because a list takes more than rows from its table (its commands,
 	// its icon, the value a choice hands back), and none of that survives a rendered `SELECT *`.
-	// ⭐⭐ THE QUERY IS THE DESCRIPTION'S, AND THERE IS NO FLAG BESIDE IT (2026-08-24). Having a query
-	// IS "this list runs an arbitrary query" — `HasQuery()` says it, and a text and a bool that mean
-	// the same thing can only ever start disagreeing.
+	// ⭐⭐ THE TEXT AND THE CHOICE TO READ IT ARE BOTH THE DESCRIPTION'S (Max, 2026-12-07) — `m_query` and
+	// `m_arbitraryQuery` beside it, the list's half of the description, so the settings window's OK carries both in
+	// one node. Read off `HasQuery()` the choice was a guess, and cleared it took the author's text with it. Off,
+	// the main table is the read and the text waits for it to be turned on again.
 	//
-	// 🛑 THEY DID. The settings window wrote `m_desc->m_query` while `RebuildSource` read the
-	// `CustomQuery` PROPERTY, and nothing bridged the two: a query typed in the window was saved and
-	// never read back. Three verbs around the flag — `SetArbitraryQuery`, `SeedArbitraryQuery`,
-	// `SetArbitraryQueryText` — had no callers at all, and `m_queryError` was write-only.
-	bool     IsArbitraryQuery() const { return GetCompositionDesc().HasQuery(); }
+	// 🛑 (2026-08-24) The settings window wrote `m_desc->m_query` while `RebuildSource` read a hidden
+	// `CustomQuery` PROPERTY, and nothing bridged the two: a query typed in the window was saved and never
+	// read back. The text has one home since — the description.
+	bool     IsArbitraryQuery() const { return GetCompositionDesc().m_arbitraryQuery; }
 	ibString GetArbitraryQueryText() const { return GetCompositionDesc().m_query; }
 
-	// THE QUERY THE MAIN TABLE WOULD WRITE FOR ITSELF — `SELECT <fields> FROM <the main table>`, a
-	// real query over the real source rather than a template with a hole in it. Kept for whoever
-	// offers "start me a query"; empty when there is no main table to write it over.
-	ibString SeedArbitraryQuery() const;
+	// (`SeedArbitraryQuery` STOOD HERE — a one-line `ibQueryTextOfSource(GetSourceDescriptor())` with no
+	//  callers. That line is what turning "Arbitrary query" on runs now, in OnPropertyChanged: 2026-12-07.)
 	// Re-apply the source (metaobject OR arbitrary query) onto the composer — the settings dialog's "Query" tab
 	// calls this after editing the flag / text (SetValue does not fire OnPropertyChanged).
 	void     ApplySource() { RebuildSource(); }
@@ -355,8 +353,8 @@ private:
 	// ibPGDynamicListProperty casts owner → dynamic list and opens the settings form.
 	ibPropertyDynamicList* m_propertySettings = ibPropertyObject::CreateProperty<ibPropertyDynamicList>(m_categoryList, ibT("Settings"), _("Settings"),
 		_("Opens the list's settings window: the arbitrary query (Query tab), and the default filter, order and appearance the user starts from."));
-	// Arbitrary-query mode: the flag switches the source from a picked metaobject to a QUERY TEXT (both serialised
-	// by ReadProperty/WriteProperty). The text is edited on the settings dialog's first "Query" tab.
+	// Arbitrary-query mode is the description's `m_arbitraryQuery`, beside the text — edited as the box under the
+	// settings window's tabs, carried by Settings (Max, 2026-12-07: no property of its own, it is inside already).
 	// (⛔ `UseCustomQuery` + `CustomQuery` PROPERTIES STOOD HERE — hidden from the inspector, still
 	//  serialised, and read by RebuildSource while the settings window wrote the DESCRIPTION. Two
 	//  stores for one fact, and the one that was written was not the one that was read.)

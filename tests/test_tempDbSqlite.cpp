@@ -39,6 +39,7 @@
 #include "backend/query/queryProvider.h"                      // ibQueryRamTable
 #include "backend/query/queryable.h"                          // ibBackendQueryable
 #include "backend/query/provider/database/tempTableManager.h" // ibTempTableManager
+#include "backend/query/tempColumn.h"                         // ibTempColumn — a copied source's columns
 #include "backend/query/dataQueryBuilder.h"                   // ibDataQueryBuilder / ibReadPageRequest
 #include "queryRoad.h"                                        // MeasureSent — the road a read took
 
@@ -133,6 +134,67 @@ TEST_F(TempDbSqliteFix, MaterialiseEmptyReturnsNull)
 	if (!ready) GTEST_SKIP();
 	ibQueryRamTable empty;
 	EXPECT_EQ(ibTempTableManager::Materialise(ibConnectionPool::ThreadHolder(), empty, nullptr), nullptr);
+}
+
+namespace {
+
+// A source copied into a base in memory — a table of the given columns, as a leaf of a join is.
+class CopiedSource : public ibBackendQueryable {
+public:
+	explicit CopiedSource(std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols) : m_cols(std::move(cols)) {}
+	ibString GetQueryTableName() const override { return wxT("copied"); }
+	ibMetaID GetQueryTableId()    const override { return 801; }
+	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
+	const ibMetaData* GetMetaData() const override { return nullptr; }
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_cols; }
+	bool ContainColumn(const std::shared_ptr<const ibBackendQueryColumn>& col) const override {
+		return std::find(m_cols.begin(), m_cols.end(), col) != m_cols.end();
+	}
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return {}; }
+private:
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
+	ibUniqueKey m_key;
+};
+
+} // namespace
+
+// ⭐ A COPY LISTS EVERY COLUMN OF ITS SOURCE — one laid over the fields of another too (#791). A document's point in
+// time is its date and its reference: the copy writes those fields once and still answers for the column, so a read
+// over the copy, and a join reading it under its output's name, find it. Listed only where it was laid, the moment
+// fell out of the copy, and a join to a nested query asked for a field nobody wrote.
+TEST_F(TempDbSqliteFix, ACopyListsAColumnLaidOverTheFieldsOfAnother)
+{
+	if (!ready) GTEST_SKIP();
+
+	const ibMetaID DATE = 201, MOMENT = 202;
+	const ibTypeDescription number(g_valueNumberCLSID);
+	const auto date   = std::make_shared<ibTempColumn>(ibString(wxT("Date")), number, DATE, nullptr);
+	// its one field is the date's, as a moment is read off its date
+	const auto moment = std::make_shared<ibTempColumn>(ibString(wxT("Moment")), ibString(wxT("Date")), number, MOMENT, nullptr);
+	const auto source = std::make_shared<CopiedSource>(std::vector<std::shared_ptr<const ibBackendQueryColumn>>{ date, moment });
+
+	ibQueryRamTable ram;
+	ram.AddColumn(DATE,   wxT("Date"),   number);
+	ram.AddColumn(MOMENT, wxT("Moment"), number);
+	const long row = ram.AppendRow();
+	ram.SetCell(row, DATE,   ibValue(ibNumber(7)));
+	ram.SetCell(row, MOMENT, ibValue(ibNumber(7)));
+
+	ibDatabaseConnectionHolder* holder = ibConnectionPool::ThreadHolder();
+	ASSERT_NE(holder, nullptr);
+	std::unique_ptr<ibTempTableManager> mgr = ibTempTableManager::Materialise(holder, ram, source);
+	ASSERT_NE(mgr, nullptr);
+	const std::shared_ptr<const ibBackendQueryable> copy = mgr->Queryable();
+	ASSERT_NE(copy, nullptr);
+	EXPECT_EQ(copy->GetQueryColumns().size(), 2u) << "the copy answers for every column it holds, laid or not";
+	EXPECT_TRUE(copy->ContainColumn(moment));
+
+	ibDataQueryBuilder q(holder);
+	q.From(copy);
+	q.Select(moment, ibEmptyString);
+	ibDataQueryResult sel = q.Execute(ibReadPageRequest{});
+	ASSERT_TRUE(sel.Next());
+	EXPECT_EQ(sel.GetValue(moment).GetInteger(), 7) << "read off the field it lies in";
 }
 
 // Value fidelity through the L3 READ door: the EXACT cell values written into the

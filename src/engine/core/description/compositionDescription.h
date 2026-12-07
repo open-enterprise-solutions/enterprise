@@ -1122,6 +1122,9 @@ struct ibVariantDescription {
 // --- THE COMPOSITION -------------------------------------------------------
 struct ibCompositionDescription {
 
+	// ⚠ THE LIST'S HALF — `m_mainTable` and `m_arbitraryQuery` are a DYNAMIC LIST's alone: a report fills neither and
+	// reads neither (Max, 2026-12-07).
+
 	// ⭐⭐ THE ANCHOR — the MAIN source, the one everything else joins onto (Max, 2026-08-24). A bare
 	// id, and this is where it LIVES: the Source property on a list is a view of this field, filled
 	// from it on load and read into it on save, exactly as the Query tab is a view of `m_query`.
@@ -1134,6 +1137,11 @@ struct ibCompositionDescription {
 	// A report leaves it alone — its sources are however many its queries name, and how many is none
 	// of its business.
 	ibMetaID m_mainTable = ibNOT_FOUND;
+
+	// ⭐ "ARBITRARY QUERY" — LIST ONLY (Max, 2026-12-07): on, the list reads `m_query` over its main table; off, the main
+	// table alone, and the text is kept for when it is turned on again. Edited as the box under the list settings
+	// window's tabs. A report reads its query always.
+	bool m_arbitraryQuery = false;
 
 	// THE COMPOSER HALF, shared by both. A LIST fills the query and the settings and leaves the rest
 	// empty; a REPORT uses all of it. One format, one reader, one writer — the difference is which
@@ -1271,6 +1279,7 @@ struct ibCompositionDescription {
 	// identical settings.
 	bool operator==(const ibCompositionDescription& o) const {
 		return m_mainTable == o.m_mainTable
+		    && m_arbitraryQuery == o.m_arbitraryQuery
 		    && m_query == o.m_query
 		    // (the settings are the FIRST VARIANT's, and the variants are compared below —
 		    //  comparing them again here would be comparing one fact twice)

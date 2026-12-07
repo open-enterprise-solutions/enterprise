@@ -6,7 +6,7 @@
 //  only for the deleted RunPage/ibDynamicListProvider; the fetch lives in the base RunComposerPage now.)
 #include "backend/query/queryColumn.h"               // ibBackendQueryColumn::GetColumnId
 #include "core/query/queryParser.h"               // the arbitrary query is READ by the engine's own parser
-#include "backend/query/queryConstructorModel.h"  // ibQueryTextOfSource — the seed query, written out
+#include "backend/query/queryConstructorModel.h"  // ibQueryTextOfSource — the main table, expanded under the query
 #include "backend/backend_exception.h"               // the engine's verdict on a query that will not resolve
 #include "backend/srcDataObject.h"                      // ibSourceExplorer
 #include "backend/metaCollection/metaGroups.h"         // ibMetaTypeCaption — the caption names the source's kind
@@ -280,13 +280,19 @@ void ibValueDynamicList::RebuildSource()
 	m_querySchema.clear();
 	m_sourceExplorer.Clear();   // the source or its query changed — described anew on the next read
 	if (IsArbitraryQuery()) {
-		m_composer.FromText(GetArbitraryQueryText());
+		// ⭐ …AND THE MAIN TABLE EXPANDS. The rows are its rows and the rest of the query joins to them, so what
+		// the list reads is the author's query with every field of the main table it does not select, read off
+		// that table (ibQueryTextOfSource): a reference, a number, a date stay there to show, filter and sort by,
+		// as with no query at all. Written over a document, a query used to leave the list its own outputs only,
+		// and nothing of the document to pick (Max, 2026-12-07, #791). The description keeps the author's text.
+		const ibString text = ibQueryTextOfSource(GetSourceDescriptor(), GetArbitraryQueryText());
+		m_composer.FromText(text);
 
 		// The names resolve against the SOURCE's application, the same one the composer was just handed.
 		const ibSourceMetaDataScope scope(GetSourceMetaData());
 		try {
 			ibQueryParser parser;
-			const ibQuerySelectPtr ast = parser.Parse(GetArbitraryQueryText());
+			const ibQuerySelectPtr ast = parser.Parse(text);
 			if (ast)
 				ibQueryLowering::DescribeOutput(*ast, {}, m_querySchema);
 		}
@@ -322,17 +328,9 @@ void ibValueDynamicList::SetCustomQuery(const ibString& queryText)
 	m_composer.FromText(queryText);   // the dynamic list's own DB composer (FromText is DB-only)
 }
 
-// THE QUERY THE MAIN TABLE WOULD WRITE FOR ITSELF — every column spelled out rather than `SELECT *`:
-// the point of switching this on is to CHANGE what is read, and changing a list of fields you can see is
-// an edit, while changing a star is a rewrite. (ibQueryTextOfSource — the composition's seed too.)
-ibString ibValueDynamicList::SeedArbitraryQuery() const
-{
-	return ibQueryTextOfSource(GetSourceDescriptor());
-}
-
 // (⛔ `SetArbitraryQuery(bool)` STOOD HERE — "ticking it seeds, unticking it clears". It had no
-//  callers, and the flag it drove is gone: HAVING a query is what says the list runs one. The seed
-//  it wrote lives on as `SeedArbitraryQuery` for whoever offers a "start me a query" button.)
+//  callers. The switch is the description's `m_arbitraryQuery` now; on over no text seeds (OnPropertyChanged), off
+//  keeps the text: 2026-12-07.)
 
 // DROP THE SETTINGS WHOSE FIELD THE LIST NO LONGER HAS.
 //
@@ -694,23 +692,31 @@ const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const
 	// shows, and a field a person can SEE in the list but cannot filter, sort or group by is the defect Max
 	// reported ("I add fields to the query and I do not see them in the filters").
 	//
-	// 🛑 …AND ONLY THAT. The main table's fields stood here too, "because the row is still a row of that
-	// table" — true while the list read the table, false since it reads `SELECT * FROM (<query>) AS
-	// AuthorQuery` (2026-08-27): a field the query does not select is not in what is read. Offered here, it
-	// was kept by the settings' prune as well, and the catalog's own folders-first sort put `ORDER BY
-	// IsFolder` on a query without it (2026-10-28). The main table's fields stay reachable through the
-	// query's reference to its row (`Ref.Code`).
+	// ⭐ …THE MAIN TABLE'S FIELDS AMONG THEM, AS THE MAIN TABLE SHOWS THEM. What is read is the query with the
+	// main table expanded (RebuildSource, ibQueryTextOfSource), so its fields are outputs like the query's own,
+	// under their own ids, and hidden where the main table hides them (a reference, a data version) — asked of
+	// the main table by that id (Max, 2026-12-07). A query that folds or stacks its rows is read as written and
+	// offers what it selects. (2026-10-28 they stood here BESIDE the outputs while the read held none of them:
+	// the settings' prune kept them, and a catalog's folders-first sort put `ORDER BY IsFolder` on a query
+	// without it — so the branch is the list's columns and nothing else.)
 	//
 	// Each output is the list's OWN column (ibValueDynamicListColumnCollection) — a column of the list as a source, as a value
 	// table's is: a field the query did not rename reads in the pickers exactly as the field does, any other
 	// (`Owner.Code AS Supplier`, a figure) by the query's name. (A name the query gives twice is offered once.)
-	else if (m_columns != nullptr)
+	else if (m_columns != nullptr) {
+		ibSourceExplorer mainTable;
+		if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
+			holder->FillSourceExplorer(mainTable);
 		for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 			const ibValueDynamicListColumnCollection::ibValueDynamicListColumnInfo* column = m_columns->GetColumnInfo(i);
 			if (column->GetName().IsEmpty() || m_sourceExplorer.FindByName(column->GetName()) != nullptr)
 				continue;
-			m_sourceExplorer.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one (valueTable.cpp)
+			const ibMetaID id = static_cast<ibMetaID>(column->GetColumnID());   // the id, said as one (valueTable.cpp)
+			const ibSourceExplorer* field = mainTable.FindById(id);
+			m_sourceExplorer.AppendColumn(column, id, /*enabled*/true, /*visible*/ field == nullptr || field->IsVisible(),
+				field != nullptr ? field->GetSourceGroup() : ibEmptyString);
 		}
+	}
 	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-11-30) — a form takes one out from under the
 	// list as a table box, and a person edits the list's setting right there (GetValueBySourceHop hands it over).
 	m_settingsTables.FillSourceExplorer(m_sourceExplorer);
@@ -774,8 +780,8 @@ const ibMetaData* ibValueDynamicList::GetSourceMetaData() const
 //  queryable to page through" — is answered by the MAIN TABLE being mandatory. The list always has its queryable;
 //  the arbitrary query changes what is READ, never whose rows they are. The composer wraps the author's text as a
 //  nested source when there are settings over it (ibDataDBComposer::RenderText), so the paged read is the ordinary
-//  one. What the query MUST carry for a row to be openable is the main table's key columns — which is why the
-//  seed (SeedArbitraryQuery) selects every column rather than a chosen few.)
+//  one. What a row needs to be openable is the main table's key columns — which the read carries wherever the
+//  rows are the main table's one by one, whatever the query selects: the main table expands (RebuildSource).)
 
 // --- settings surface -------------------------------------------------------
 
@@ -842,6 +848,12 @@ void ibValueDynamicList::OnPropertyChanged(ibProperty* property, const ibVariant
 		&& description.m_mainTable != m_propertySource->GetTableId())
 		m_propertySource->SetTableId(description.m_mainTable);
 
+	// ⭐ "ARBITRARY QUERY" ON OVER NO TEXT STARTS FROM THE MAIN TABLE'S OWN — every field of it, by name
+	// (ibQueryTextOfSource), so the Query tab opens on something to edit and the list reads what it read before.
+	// A text kept from an earlier time is left as it is; RebuildSource (OnChildChanged) reads it from here on.
+	if (IsArbitraryQuery() && !GetCompositionDesc().HasQuery())
+		GetCompositionDesc().SetQuery(ibQueryTextOfSource(GetSourceDescriptor()));
+
 	// The source/settings changed; re-commit the settings buffer onto the composer (L5).
 	RefreshComposerSettings();
 	// Toggling DynamicRead switches the fetch path (live keyset cursor ↔ whole-list RAM snapshot). Re-drive the fetch
@@ -890,9 +902,8 @@ bool ibValueDynamicList::ReadProperty(const ibDataNode& node)
 	m_view = (ibDynamicListView)node.GetValue<std::int32_t>(ibT("View"));
 	m_sourceExplorer.Clear();   // read anew — its source and its view with it
 
-	// DynamicRead — stored INVERTED (DynamicReadOff: 1 = static/RAM-snapshot, absent/0 = the default dynamic read), so
-	// a list blob written before this field loads as dynamic. (SetValue does not fire OnPropertyChanged.)
-	m_propertyDynamicRead->SetValue(node.GetValue<std::int32_t>(ibT("DynamicReadOff")) == 0);
+	// The list's own switch, under its own name (absent — the constructor's value stands).
+	m_propertyDynamicRead->SetNodeValue(node.GetProperty(m_propertyDynamicRead->GetName()));
 
 	// ⭐ …AND WHAT WAS READ IS BUILT, as an edit of the source or the settings builds it (OnChildChanged).
 	// A list read from a file kept its query in the description and nothing else: the composer had no
@@ -940,8 +951,8 @@ bool ibValueDynamicList::WriteProperty(ibDataNode& node) const
 	// Default view — written implicitly as a hidden intrinsic field (see ibDynamicListView).
 	node.SetValue<std::int32_t>(ibT("View"), (std::int32_t)m_view);
 
-	// DynamicRead — record only the DEVIATION from the default (1 = static/RAM snapshot; 0/absent = dynamic). See ReadProperty.
-	node.SetValue<std::int32_t>(ibT("DynamicReadOff"), IsDynamicRead() ? 0 : 1);
+	// The list's own switch, under its own name (see ReadProperty).
+	node.SetProperty(m_propertyDynamicRead->GetName(), m_propertyDynamicRead->GetNodeValue());
 	return true;
 }
 

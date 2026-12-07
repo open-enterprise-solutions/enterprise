@@ -19,6 +19,7 @@
 #include <wx/panel.h>
 #include <wx/sizer.h>
 #include "deskgui/univ/ctrl/button.h"
+#include "deskgui/univ/ctrl/checkBox.h"
 #include <wx/treectrl.h>
 #include "deskgui/univ/splitterWindow.h"
 #include <wx/menu.h>
@@ -122,9 +123,37 @@ void ibListSettingsPanel::BuildPages()
 	//
 	// THE QUERY TAB IS A DEVELOPER TOOL — writing the source query is configuring the form, not
 	// using it; an end user opening "Filter" has no business being offered it.
+	//
+	// ⭐ …AND IT IS THERE WHILE "ARBITRARY QUERY" IS ON (Max, 2026-12-07) — the description's `m_arbitraryQuery`, the box
+	// under the tabs: ticked, the tab is put in first; cleared, it is taken out, the text stays and the list reads its
+	// main table. The tab is built once.
 	if ((m_pages & Page_Query) != 0 && m_desc != nullptr && appData->StudioMode()) {
-		if (wxWindow* const query = BuildQueryPage(notebook))
-			notebook->AddPage(query, _("Query"), true, ibSettingsTabArt(ibSettingsTab::Query));
+		if (wxWindow* const query = BuildQueryPage(notebook)) {
+			m_arbitraryQueryBox = new ibCheckBox(this, wxID_ANY, _("Arbitrary query"));
+			m_arbitraryQueryBox->SetValue(m_desc->m_arbitraryQuery);
+			if (m_desc->m_arbitraryQuery)
+				notebook->AddPage(query, _("Query"), true, ibSettingsTabArt(ibSettingsTab::Query));
+			else
+				query->Hide();
+			m_arbitraryQueryBox->Bind(wxEVT_CHECKBOX, [this, notebook, query](wxCommandEvent&) {
+				m_desc->m_arbitraryQuery = m_arbitraryQueryBox->GetValue();
+				// Ticked over no text, the text starts as the main table's own — every field by name, written by the
+				// server (ibQueryTextOfSource), so the tab opens on something to edit (Max, 2026-12-07).
+				if (m_desc->m_arbitraryQuery && !m_desc->HasQuery() && m_desc->HasMainTable()) {
+					m_desc->SetQuery(ibQueryTextOfSource(m_desc->m_mainTable, SourceMetaData()));
+					if (m_queryText != nullptr)
+						m_queryText->SetText(m_desc->m_query);
+				}
+				if (m_desc->m_arbitraryQuery)
+					notebook->InsertPage(0, query, _("Query"), true, ibSettingsTabArt(ibSettingsTab::Query));
+				else {
+					notebook->RemovePage(0);   // the first tab while it is there
+					query->Hide();
+				}
+				ReloadFields();   // the query's fields are offered while it is read
+				MarkModified();
+			});
+		}
 	}
 
 	// ⭐ THE TWO SHARED EDITORS. Built, not written: the composer's window builds the very same
@@ -165,6 +194,8 @@ void ibListSettingsPanel::BuildPages()
 	}
 
 	mainSizer->Add(notebook, 1, wxEXPAND);
+	if (m_arbitraryQueryBox != nullptr)
+		mainSizer->Add(m_arbitraryQueryBox, 0, wxTOP, FromDIP(6));   // at the very bottom, under the tabs (Max, 2026-12-07)
 	SetSizer(mainSizer);
 
 	// ⭐ THE AUTHOR'S ROAD OPENS ON A COPY — the buffer this window can drop. A reader's road was
@@ -202,9 +233,12 @@ void ibListSettingsPanel::BindFieldSource()
 
 	// ⭐⭐ THE MAIN TABLE'S FIELDS, AND WHAT THE QUERY ADDS ON TOP — the desktop's answer, read where the application is:
 	// a list edited on a studio tab (a form attribute's) asks the tab (ibListSourceFields, Kind Source).
-	if (m_schema != nullptr && (m_schema->HasMainTable() || m_schema->HasQuery())
+	// The query adds its fields while the list reads it — while its "Arbitrary query" is on; off, the text it keeps adds
+	// nothing.
+	const ibString query = m_schema != nullptr && m_schema->m_arbitraryQuery ? m_schema->m_query : ibString();
+	if (m_schema != nullptr && (m_schema->HasMainTable() || !query.IsEmpty())
 		&& metaData != nullptr && metaData->GetTabId() != 0) {
-		m_fieldSource->SetPlainFields(ibListSourceFields(m_schema->m_mainTable, m_schema->m_query, metaData, &m_queryFault),
+		m_fieldSource->SetPlainFields(ibListSourceFields(m_schema->m_mainTable, query, metaData, &m_queryFault),
 			metaData);
 		return;
 	}
@@ -221,19 +255,16 @@ void ibListSettingsPanel::BindFieldSource()
 //  Page construction — the tabs this world owns
 // ===========================================================================
 
-// The FIRST tab (dynamic-list only) — arbitrary-query source: an enable flag + the query text. When off, the list
-// takes its picked metaobject source; when on, this TEXT is the source (composer.FromText). Edits the list's OWN
-// UseCustomQuery / CustomQuery properties (serialised), NOT the settings buffer; applied to the list on OK.
+// The FIRST tab (dynamic-list only, there while the "Arbitrary query" box is ticked — BuildPages) — the query the list
+// reads over its main table: the description's text (m_query), NOT the settings buffer; written into it as it changes.
 wxWindow* ibListSettingsPanel::BuildQueryPage(wxWindow* parent)
 {
 	ibPanel* page = new ibPanel(parent, wxID_ANY);
 	wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
 
-	// ⭐ NO "ARBITRARY QUERY" BOX. Having a query IS running one — the description says so by carrying
-	// text, and a checkbox beside it was a second spelling of the same fact. They disagreed: the box
-	// was set from `HasQuery()` while the editor was enabled unconditionally, so a source with no
-	// query opened with the box CLEAR and the text editable, and typing turned the list into a
-	// query-driven one without ever ticking anything (Max, 2026-08-24).
+	// ⭐ THE BOX IS UNDER THE TABS, AND IT IS THE DESCRIPTION'S `m_arbitraryQuery` (Max, 2026-12-07). The one that stood
+	// here once was set from `HasQuery()` while the editor was enabled unconditionally, so typing turned the list into a
+	// query-driven one without ever ticking anything (2026-08-24). This page is there only while the box is ticked.
 	wxBoxSizer* header = new wxBoxSizer(wxHORIZONTAL);
 	header->Add(new ibStaticText(page, wxID_ANY, _("Query text - what this list reads")),
 		0, wxALIGN_CENTER_VERTICAL);
@@ -487,8 +518,7 @@ wxWindow* ibListSettingsPanel::BuildGroupPage(wxWindow* parent)
 
 void ibListSettingsPanel::LoadFromSettings()
 {
-	// THE TEXT IS THE QUERY — nothing else to sync, and nothing to enable or disable by: an empty
-	// text is a list with no query of its own, which is a state and not a mode.
+	// THE TEXT IS THE QUERY — nothing else to sync: whether the list reads it is the "Arbitrary query" box.
 	if (m_schema != nullptr && m_queryText != nullptr)
 		m_queryText->SetText(m_schema->m_query);
 	// Every editor binds straight to its part of the copy (Filter / Order / Group) —

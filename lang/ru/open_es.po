@@ -3139,6 +3139,10 @@ msgstr "Приложение остановлено на точке остано
 msgid "The window could not be captured."
 msgstr "Не удалось сделать снимок окна."
 
+#: src/engine/backend/debugger/debugServer.cpp:2108
+msgid "The application left its stop before the report was read. Ask again."
+msgstr "Приложение вышло из остановки раньше, чем отчёт был прочитан. Запросите снова."
+
 #: src/engine/backend/debugger/debugServer.cpp:1912
 #, c-format
 msgid "The user allowed a picture of their window to be sent to the assistant (%u bytes). Reason given: %s"
@@ -15471,6 +15475,10 @@ msgstr "(применяется ко всем выводам)"
 #: src/engine/frmclient/win/dlgs/settings/composer/composerSettings.cpp:4742
 msgid "This composition has no output to add a grouping to."
 msgstr "В этой компоновке нет вывода, в который можно добавить группировку."
+
+#: src/engine/frmclient/win/dlgs/settings/list/listSettings.cpp:132
+msgid "Arbitrary query"
+msgstr "Произвольный запрос"
 
 #: src/engine/frmclient/win/dlgs/settings/list/listSettings.cpp:238
 msgid "Query text - what this list reads"

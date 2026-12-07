@@ -381,39 +381,81 @@ std::vector<ibQueryConstructorField> ibQueryFieldsOfColumns(const std::vector<st
 // ------------------------------------------------------------------------------------------------
 
 #include "core/query/queryRender.h"                 // ibRenderQuery / ibQueryColumnFromPath — the query, written out
+#include "core/query/queryRewrite.h"                // ibQueryMentionsAggregate — a projection that folds the rows
 
-ibString ibQueryTextOfSource(const ibQueryableSourceDescriptor* source)
+ibString ibQueryTextOfSource(const ibQueryableSourceDescriptor* source, const ibString& text)
 {
 	// THE NAME THE LANGUAGE KNOWS IT BY — `Catalog.Products`, the descriptor's own namespace and name,
 	// which is exactly what the lowering resolves a FROM against. Not the physical table: a query written
 	// against one is a query the application cannot be restructured under.
 	if (source == nullptr || source->GetName().IsEmpty())
-		return ibEmptyString;
-
-	ibQuerySelect select;
+		return text;
+	std::vector<ibString> path;
 	if (!source->GetNamespace().IsEmpty())
-		select.m_from.m_name.push_back(source->GetNamespace());
-	select.m_from.m_name.push_back(source->GetName());
+		path.push_back(source->GetNamespace());
+	path.push_back(source->GetName());
 
-	// ⚠ NAMED, AND EVERY FIELD QUALIFIED BY THAT NAME — `Catalog.Products AS Products`, then
-	// `Products.Code`. Not decoration: a bare `Code` is unambiguous only until a SECOND table joins,
-	// and at that moment EVERY field written before it becomes ambiguous at once. The engine then
-	// refuses them, the refresh drops what no longer resolves, and the whole field list disappears in
-	// one gesture that had nothing to do with those fields. (Seen live: adding one field from the
-	// catalogue collapsed a seeded query to `SELECT *`.) The same rule the query constructor holds to
-	// when IT adds a table — a starting query that breaks on the first edit is worse than none.
-	select.m_from.m_alias = source->GetName();
-	const ibString prefix = select.m_from.m_alias + ibT(".");
+	try {
+		ibQuerySelectPtr select;
+		if (text.IsEmpty()) {
+			// NO QUERY YET: THE SOURCE ALONE, and every field of it goes in below.
+			// ⚠ NAMED, AND EVERY FIELD QUALIFIED BY THAT NAME — `Catalog.Products AS Products`, then
+			// `Products.Code`. Not decoration: a bare `Code` is unambiguous only until a SECOND table joins,
+			// and at that moment EVERY field written before it becomes ambiguous at once. The engine then
+			// refuses them, the refresh drops what no longer resolves, and the whole field list disappears in
+			// one gesture that had nothing to do with those fields. (Seen live: adding one field from the
+			// catalogue collapsed a seeded query to `SELECT *`.) The same rule the query constructor holds to
+			// when IT adds a table — a starting query that breaks on the first edit is worse than none.
+			select = std::make_shared<ibQuerySelect>();
+			select->m_from.m_name = path;
+			select->m_from.m_alias = source->GetName();
+		}
+		else {
+			ibQueryPackage package = ibQueryParser().ParsePackage(text);
+			select = package.m_links.empty() ? package.SingleSelect() : nullptr;
+			if (!select)
+				return text;
 
-	for (const std::shared_ptr<const ibBackendQueryColumn>& column : source->GetQueryColumns({})) {
-		if (column == nullptr || column->GetName().IsEmpty() || !column->IsAllowed())
-			continue;
-		ibQueryProjection projection;
-		projection.m_expr = ibQueryColumnFromPath(prefix + column->GetName());
-		select.m_projections.push_back(std::move(projection));
+			// THE ROWS ARE THE SOURCE'S ONE BY ONE: nothing folds them, stacks other rows under them or reads them whole.
+			if (select->m_selectAll || select->m_distinct || select->m_hasTotals || !select->m_groupBy.empty()
+				|| select->m_having != nullptr || !select->m_unions.empty() || !select->m_intoTemp.IsEmpty())
+				return text;
+			for (const ibQueryProjection& projection : select->m_projections)
+				if (projection.m_star || ibQueryMentionsAggregate(projection.m_expr))
+					return text;
+
+			// …AND THEY ARE READ FROM IT: the head of the FROM is the source, by the name the language knows it by.
+			const ibQuerySource& from = select->m_from;
+			if (from.m_parameter || !std::equal(path.begin(), path.end(), from.m_name.begin(), from.m_name.end(),
+					[](const ibString& a, const ibString& b) { return a.IsSameAs(b, false); }))
+				return text;
+		}
+
+		// A field goes in under its own name, so a name the query already gives an output keeps that output.
+		std::vector<ibString> taken;
+		for (const ibQueryProjection& projection : select->m_projections)
+			taken.push_back(ibQueryOutputName(projection));
+		const auto isTaken = [&taken](const ibString& name) {
+			return std::any_of(taken.begin(), taken.end(), [&name](const ibString& t) { return t.IsSameAs(name, false); });
+		};
+
+		// Read off the source where the query reads it — `Doc.Company`, `Products.Code`.
+		const ibString prefix = ibQuerySourceName(select->m_from) + ibT(".");
+		const size_t written = select->m_projections.size();
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : source->GetQueryColumns({})) {
+			if (column == nullptr || column->GetName().IsEmpty() || !column->IsAllowed() || isTaken(column->GetName()))
+				continue;
+			ibQueryProjection projection;
+			projection.m_expr = ibQueryColumnFromPath(prefix + column->GetName());
+			select->m_projections.push_back(std::move(projection));
+		}
+		if (!text.IsEmpty() && select->m_projections.size() == written)
+			return text;   // nothing to add: the author's text as it was written
+		if (select->m_projections.empty())
+			select->m_selectAll = true;   // a source that vends no columns: read it whole rather than read nothing
+		return ibRenderQuery(*select);
 	}
-	if (select.m_projections.empty())
-		select.m_selectAll = true;   // a source that vends no columns: read it whole rather than read nothing
-
-	return ibRenderQuery(select);
+	catch (const ibCoreException&) {
+		return text;   // half-typed: the read meets it as written and says what is wrong with it
+	}
 }

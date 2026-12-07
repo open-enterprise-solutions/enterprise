@@ -56,6 +56,10 @@ void ibFormDesignView::OnDraw(ibDataNode& frame)
 	ibDataNode* const state = &frame.Child(ibProtocol::ibView::State);   // the one there
 	state->SetValue(ibProtocol::ibView::ibFormDesigner::Caption, caption);
 
+	// …and the value chosen for a cell of a settings window over this tab (Select), as a composer's tab says it.
+	if (m_choosing.m_choice != nullptr)
+		m_choosing.m_choice->WriteChosen(*state);
+
 	// ⭐ WHAT THE TAB IS OPENED WITH RIDES THE FRAME THAT OPENS IT — once (Opening): the form, the classes and the module's
 	// text, as its Text fetch answers them. The client makes the editor without asking.
 	if (m_openingDrawn)
@@ -430,6 +434,14 @@ void ibFormDesignView::WriteRows(ibValueFrame* control, ibDataNode& controls)
 
 bool ibFormDesignView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
+	// A SETTINGS WINDOW'S "..." — a filter value of an attribute's list settings, opened over this tab: the cell's choice,
+	// made through the application here, as a composer's tab makes it (2026-12-07: the "..." opened nothing).
+	if (event == ibProtocol::ibEvent::ibKind::Select) {
+		const ibValueMetaObject* const metaObject = GetDocument()->GetMetaObject();
+		ibChooseSettingsValue(args, metaObject != nullptr ? metaObject->GetMetaData() : nullptr, m_choosing.m_choice);
+		return true;
+	}
+
 	const auto form = args.FindChild(ibProtocol::ibView::ibFormDesigner::Form);
 	if (!form)
 		return ibModuleTextView::OnClientEvent(event, args);

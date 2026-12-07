@@ -64,13 +64,18 @@ public:
 		if (m_editor != nullptr)
 			m_editor->TypeFieldOperands();
 
+		// EACH COLUMN ITS OWN: the left a field, the right a value of the left field's type, a comparison and a display
+		// mode the enumeration they hold. Answered with the left field's type for all three, the comparison and the
+		// display mode opened under that type's mask — a date's skeleton over "Normal" (Max, 2026-12-07).
 		const ibFilterNodeDescription* item = GetSelectedItem();
 		if (item == nullptr)
 			m_typeDesc = ibTypeDescription();
 		else if (m_side == kFilterColLeft)
 			m_typeDesc = ibTypeDescription(g_compositionFieldCLSID);
-		else
+		else if (m_side == kFilterColRight)
 			m_typeDesc = item->m_left.m_type;
+		else
+			m_typeDesc = ibTypeDescription(SideValue(item).GetClassType());
 		return m_typeDesc;
 	}
 
@@ -261,9 +266,10 @@ public:
 		// applied twice — this call went through the cell's own factory, which is the very same door
 		// (ibValueTypeDescription::AdjustValue), so a value was adjusted, handed on, and adjusted again.
 		//
-		// 🛑 AND THE SECOND ONE ASKED THE WRONG DESCRIPTION. This cell answers GetTypeDesc with the LEFT
-		// FIELD's types whichever column it is, so a COMPARISON or a DISPLAY MODE — an enumeration member,
-		// neither of them a value of the field — was run through a description that cannot contain it.
+		// 🛑 AND THE SECOND ONE ASKED THE WRONG DESCRIPTION. This cell answered GetTypeDesc with the LEFT
+		// FIELD's types whichever column it was (each column answers its own since 2026-12-07), so a COMPARISON
+		// or a DISPLAY MODE — an enumeration member, neither of them a value of the field — was run through a
+		// description that cannot contain it.
 		//
 		// A test stood in front of it ("…but a value the row already admits goes straight through"),
 		// written when re-choosing a composite value cleared it. That clearing came from somewhere else

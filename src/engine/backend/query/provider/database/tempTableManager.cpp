@@ -198,6 +198,10 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 	// was refused as ambiguous ("Column 'fld1006_RTRef' is ambiguous", 2026-11-19). Said once, on the copy of a table
 	// only, the rows of a source computed in memory went past it ("Column 'Ref_RTRef' is ambiguous", a journal of no
 	// document, 2026-11-24).
+	// ⭐ …AND EVERY COLUMN LISTED. Laid out by none of its own, it is still the copy's, as it is the table's: a read over
+	// the copy names it, and a join reads it under its output's name off the fields it lies in. Laid out and not listed,
+	// a document's point in time joined to a nested query left the copy without it and the join without a twin of it,
+	// and the read asked for a field nobody wrote (`Field 'out_5e7c2593_D' not found in the resultset`, #791).
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> laid;
 	std::vector<ibString> given;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns) {
@@ -208,11 +212,7 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 		given.insert(given.end(), fields.begin(), fields.end());
 		laid.push_back(col);
 	}
-	columns = std::move(laid);
-	std::erase_if(keys, [&columns](const std::shared_ptr<const ibBackendQueryColumn>& key) {
-		return std::find(columns.begin(), columns.end(), key) == columns.end();
-	});
-	if (columns.empty())
+	if (laid.empty())
 		return nullptr;
 
 	// Pin the holder's connection for the table's whole life — the temp table lives on THIS connection
@@ -237,8 +237,8 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 	std::vector<ibColumnSlot> slots;      // flattened spread over all columns
 	std::vector<int>          fieldsOf;   // …how many of them each column binds
 	std::vector<ibDdlColumn>  ddlCols;    // …and what each is created as
-	fieldsOf.reserve(columns.size());
-	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns) {
+	fieldsOf.reserve(laid.size());
+	for (const std::shared_ptr<const ibBackendQueryColumn>& col : laid) {
 		std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
 		fieldsOf.push_back(static_cast<int>(layout.size()));
 		for (ibColumnSlot& s : layout) {
@@ -276,9 +276,9 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 		bool       refused = false;
 		for (long r = 0; r < total && !refused; ++r) {
 			int position = 1;
-			for (std::size_t c = 0; c < columns.size(); ++c) {
+			for (std::size_t c = 0; c < laid.size(); ++c) {
 				const int first = position;
-				columns[c]->BindValue(batch, metaData, rows.GetCell(r, columns[c]->GetColumnId()), position);
+				laid[c]->BindValue(batch, metaData, rows.GetCell(r, laid[c]->GetColumnId()), position);
 				// ONE VALUE PER FIELD, EXACTLY — the bind is positional: a column that binds another number of values
 				// than it declares fields moves every value after it into somebody else's field (the register writes
 				// keep the same rule, dbTableProvider.cpp).

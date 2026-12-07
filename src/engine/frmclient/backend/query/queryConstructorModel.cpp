@@ -72,37 +72,57 @@ void ibQueryFieldsForget(long long tabId)
 	KnownListFields().erase(tabId);
 }
 
+namespace {
+
+// THE TAB'S ANSWER FOR A DYNAMIC LIST (Kind Source {Id, Text}) — asked once per main table and text, kept by the tab.
+bool FetchListSource(ibMetaID mainTable, const ibString& text, const ibMetaData* metaData, ibProtocolNode& answer)
+{
+	if (metaData == nullptr || metaData->GetTabId() == 0)
+		return false;
+	if (mainTable == wxNOT_FOUND && ibString(text).Trim(true).Trim(false).IsEmpty())
+		return false;
+
+	const long long tabId = metaData->GetTabId();
+	const auto known = KnownListFields().find(tabId);
+	if (known != KnownListFields().end() && known->second.m_mainTable == mainTable && known->second.m_text == text) {
+		answer = known->second.m_answer;
+		return true;
+	}
+	ibProtocolNode request;
+	request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Source))
+		.SetValue(ibProtocol::ibView::ibComposer::Text, text);
+	if (mainTable != wxNOT_FOUND)
+		request.SetValue(ibProtocol::ibView::ibComposer::Id, static_cast<long long>(mainTable));
+	if (!metaData->Fetch(request, answer))
+		return false;
+	KnownListFields()[tabId] = ibKnownListFields{ mainTable, text, answer };
+	return true;
+}
+
+} // namespace
+
 std::vector<ibSettingsPlainField> ibListSourceFields(ibMetaID mainTable, const ibString& text, const ibMetaData* metaData,
 	ibString* error)
 {
 	if (error != nullptr)
 		error->clear();
 
-	if (metaData == nullptr || metaData->GetTabId() == 0)
-		return {};
-	if (mainTable == wxNOT_FOUND && ibString(text).Trim(true).Trim(false).IsEmpty())
-		return {};
-
-	const long long tabId = metaData->GetTabId();
 	ibProtocolNode answer;
-	const auto known = KnownListFields().find(tabId);
-	if (known != KnownListFields().end() && known->second.m_mainTable == mainTable && known->second.m_text == text) {
-		answer = known->second.m_answer;
-	}
-	else {
-		ibProtocolNode request;
-		request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Source))
-			.SetValue(ibProtocol::ibView::ibComposer::Text, text);
-		if (mainTable != wxNOT_FOUND)
-			request.SetValue(ibProtocol::ibView::ibComposer::Id, static_cast<long long>(mainTable));
-		if (!metaData->Fetch(request, answer))
-			return {};
-		KnownListFields()[tabId] = ibKnownListFields{ mainTable, text, answer };
-	}
+	if (!FetchListSource(mainTable, text, metaData, answer))
+		return {};
 	ibValueReferenceDataObject::ReadReferences(answer.FindChild(ibProtocol::ibView::ibComposer::References));
 	if (error != nullptr)
 		*error = answer.GetString(ibProtocol::ibView::ibComposer::Error);
 	return ibReadSettingsFields(answer.FindChild(ibProtocol::ibView::ibComposer::Fields));
+}
+
+ibString ibQueryTextOfSource(ibMetaID mainTable, const ibMetaData* metaData)
+{
+	// …the same answer, for the main table alone: the server writes its query with the fields (Text).
+	ibProtocolNode answer;
+	if (mainTable == wxNOT_FOUND || !FetchListSource(mainTable, ibString(), metaData, answer))
+		return ibString();
+	return answer.GetString(ibProtocol::ibView::ibComposer::Text);
 }
 
 std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text, const ibMetaData* metaData, ibString* error)

@@ -466,9 +466,9 @@ public:
 			"natural guess: debug_sandbox and debug_evaluate both need the runtime STOPPED, so a "
 			"caller reasonably assumes everything on this wire does. This does not. It asks for a "
 			"rented read - a connection of its own - and a running application can start one at any "
-			"moment. Nobody has to be parked, nobody's window waits, and the person keeps working "
-			"while the figures are read. Set no breakpoint for this; if one is already set, it "
-			"changes nothing either way.");
+			"moment, as its session's next piece of work. Nobody has to be parked. Set no breakpoint "
+			"for this; if the application is already stopped at one, the read is done on the stopped "
+			"thread, as an evaluation is.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
