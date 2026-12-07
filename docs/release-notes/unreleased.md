@@ -569,6 +569,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   its title a line of the header over its columns'; its columns were dropped. An in-cell group's header is its own
   caption, one cell whether its title is shown or not, as on the desktop; it was its columns' captions, and with its
   title shown the caption stood over them as well.
+- **The columns of a group drawn as one stand in a grid**, as on the desktop. The lines of a vertical group whose lines are
+  side by side put their columns under each other: the second column of every line one width, the widths shared in
+  proportion to what the columns ask, the last column of a shorter line taking what is left. Each column has a header
+  cell of its own over it, its footer under it, and a rule between it and the next, none inside an in-cell group. They
+  stood one after another, each as wide as its text, under one header of their captions joined.
 
 ## Metadata
 

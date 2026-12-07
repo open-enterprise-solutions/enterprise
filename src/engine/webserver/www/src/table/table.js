@@ -323,7 +323,12 @@ class Table extends Control {
 				? parseFloat(touch) * (touch.endsWith('rem') ? rem : 1)
 				: parseFloat(getComputedStyle(this.host).fontSize);
 			const lead = Math.ceil(expander + 0.2 * rem + (this.rowPictures ? 16 + 0.2 * rem : 0));
-			first.formatterParams = { ...first.formatterParams, first: true };
+			// …a group drawn as one: on its first track, the first line's first column's (formatCell), as the desktop's
+			// expander is its first column's and the lead is on the slot that holds it.
+			const laid = first.formatterParams.placed;
+			const placed = laid === undefined ? undefined
+				: { ...laid, tracks: laid.tracks.map((track, n) => n === 0 ? track + lead : track) };
+			first.formatterParams = { ...first.formatterParams, first: true, ...(placed !== undefined ? { placed } : {}) };
 			first.minWidth += lead;
 			first.widthGrow += lead;
 		}
@@ -1144,6 +1149,11 @@ class Table extends Control {
 			return [];
 		const id = child.ControlId;
 		const sortable = state.Sortable === true;
+		// The width it asks for: its own, in pixels, or the characters its type needs (Chars) in the grid's font — a "0"
+		// each — with the cell's two 0.3rem paddings and its rule (form.css).
+		const asked = child.Width > 0 ? child.Width
+			: (state.Chars ?? 0) * textWidth('0', getComputedStyle(this.host))
+				+ Math.ceil(0.6 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 1;
 		/** @type {Part} */
 		const part = {
 			id,
@@ -1156,12 +1166,8 @@ class Table extends Control {
 			password: child.PasswordMode === true,
 			multiline: child.MultilineMode === true,
 			mask: InputMask.parse(state.Mask ?? ''),
+			width: Math.max(asked, 40),
 		};
-		// The width it asks for: its own, in pixels, or the characters its type needs (Chars) in the grid's font — a "0"
-		// each — with the cell's two 0.3rem paddings and its rule (form.css).
-		const asked = child.Width > 0 ? child.Width
-			: (state.Chars ?? 0) * textWidth('0', getComputedStyle(this.host))
-				+ Math.ceil(0.6 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 1;
 		/** @type {any} */
 		const definition = {
 			title: part.title,
@@ -1169,7 +1175,7 @@ class Table extends Control {
 			visible: state.Visible !== false && child.Visible !== false,
 			// The width asked for is the column's floor, not its width, and its share: the columns share the table's width
 			// in proportion to what they ask for, as the desktop's do.
-			minWidth: Math.max(asked, 40),
+			minWidth: part.width,
 			widthGrow: asked,
 			headerSort: false,
 			headerHozAlign: alignOf(child.HeaderAlign ?? 0),
@@ -1200,11 +1206,12 @@ class Table extends Control {
 	}
 
 	/**
-	 * A group drawn as one column of the grid: its columns' parts one under the other, or side by side in one cell, and the
-	 * footer. The header: a stack's, its parts' titles one under the other; an in-cell group's, its own caption, shown or
-	 * not — one cell, as the desktop draws it (ibDataViewColumnLayout::OwnsHeaderCell). A group inside it stays one part,
-	 * laid as it says — an in-cell group under a column of a vertical one is one line of it; one whose columns stand side
-	 * by side is drawn side by side in its line.
+	 * A group drawn as one column of the grid: its columns placed in a grid of their own (placed) — the header a cell over
+	 * each column, an in-cell group's one, its own caption, shown or not, as the desktop draws it
+	 * (ibDataViewColumnLayout::OwnsHeaderCell); the cells and the footer each column's under its title. A group inside
+	 * it stays one part, laid as it says — an in-cell group under a column of a vertical one is one line of it; one whose
+	 * columns stand side by side stands side by side in its line. It asks for its tracks' widths together, as columns
+	 * side by side do.
 	 * @param {ProtocolNode} group
 	 * @param {any[][]} members each child's definitions, in order
 	 * @param {number} grouping
@@ -1213,32 +1220,34 @@ class Table extends Control {
 	joined(group, members, grouping, table) {
 		/** @type {(Part | Joined)[]} */
 		const parts = members.map(memberOf);
-		const columns = members.flat();
-		const footers = table.Footer === true ? members.map(footerMemberOf) : undefined;
-		return {
+		const title = grouping === inCell ? this.state(group).Caption ?? '' : titleOf(parts, grouping);
+		const laid = placed({ parts, grouping, title });
+		const width = laid.tracks.reduce((sum, track) => sum + track, 0);
+		const footers = table.Footer === true ? Object.assign({}, ...members.flat().map(footersOf)) : undefined;
+		const kind = kindOf(grouping);
+		// The header and the footer are placed as its cells, read when they are drawn: the first column's track widened
+		// too (drawColumns).
+		/** @type {any} */
+		const definition = {
 			...(footers !== undefined ? {
 				bottomCalc: () => '',
-				bottomCalcFormatter: (cell, drawn) => drawFooters(this, drawn),
-				bottomCalcFormatterParams: { footers, grouping },
+				bottomCalcFormatter: (cell, drawn) => drawFooters(this, drawn, definition.formatterParams.placed, kind),
+				bottomCalcFormatterParams: { footers },
 			} : {}),
-			title: grouping === inCell ? this.state(group).Caption ?? '' : titleOf(parts, grouping),
+			title,
 			field: `g${group.ControlId}`,
-			minWidth: Math.max(...columns.map((column) => column.minWidth ?? 40)),
-			widthGrow: Math.max(...columns.map((column) => column.widthGrow ?? 1)),
+			minWidth: width,
+			widthGrow: width,
 			headerSort: false,
 			headerHozAlign: alignOf(group.HeaderAlign ?? 0),
-			titleFormatter: (cell) => {
-				const header = document.createElement('span');
-				header.className = 'column-header joined';
-				header.textContent = cell.getValue();
-				return header;
-			},
+			titleFormatter: () => drawTitles(definition.formatterParams.placed, kind),
 			resizable: group.Resizable !== false ? 'header' : false,
 			formatter: (cell, drawn) => formatCell(this, cell, drawn),
-			formatterParams: { parts, grouping },
+			formatterParams: { parts, grouping, placed: laid },
 			editor: cellEditor(this),
 			editable: (cell) => mayEdit(cell, this.pressedColumn),
 		};
+		return definition;
 	}
 
 	/**
@@ -1646,14 +1655,24 @@ function headerOf(owner, caption, header) {
 /**
  * A table column as a column of the grid draws it: its id, what its cells are for (its View: typed into, a box, shown),
  * its caption, whether its editor takes typing, and its editor's buttons and kind as it was saved with them, the mask its
- * cells are typed through (the server's resolved).
+ * cells are typed through (the server's resolved), the width it asks for.
  * @typedef {{id: number, view: number, title: string, typed: boolean, select: boolean, open: boolean, clear: boolean,
- *   password: boolean, multiline: boolean, mask: InputMask}} Part
+ *   password: boolean, multiline: boolean, mask: InputMask, width: number}} Part
  */
 
 /**
- * A group inside a group drawn as one column of the grid: its own parts, laid as its Grouping says, and its title.
- * @typedef {{parts: (Part | Joined)[], grouping: number, title: string}} Joined
+ * A group inside a group drawn as one column of the grid: its own parts, laid as its Grouping says, and its title — the
+ * caption of a group showing it, when it shows it over its columns.
+ * @typedef {{parts: (Part | Joined)[], grouping: number, title: string, caption?: string}} Joined
+ */
+
+/**
+ * Where a group drawn as one column puts its columns: the tracks across, each the width it asks for; the cells, each a
+ * column's — or a stack's inside a line, laid out in its own — in its line from its track, the last of a line on to the
+ * end, merged with the next inside an in-cell group; and the header's titles, each over its lines and tracks.
+ * @typedef {{tracks: number[], lines: number, headerLines: number,
+ *   cells: {part: Part | Joined, inner?: Placed, line: number, track: number, last: boolean, merged: boolean}[],
+ *   titles: {title: string, inner?: Placed, line: number, lines: number, track: number, span: number, last: boolean}[]}} Placed
  */
 
 /**
@@ -1667,12 +1686,16 @@ function headerOf(owner, caption, header) {
 function memberOf(definitions) {
 	if (definitions.length > 1) {
 		const parts = definitions.map((definition) => memberOf([definition]));
-		return { parts, grouping: inCell, title: titleOf(parts, inCell) };
+		return { parts, grouping: sideBySide, title: titleOf(parts, sideBySide) };
 	}
 	const [definition] = definitions;
 	if (definition.columns !== undefined) {
 		const held = memberOf(definition.columns);
-		return { parts: [held], grouping: oneUnderAnother, title: `${definition.title}\n${held.title}` };
+		const title = `${definition.title}\n${held.title}`;
+		// …its caption over what it holds: a line's or a stack's own, a column or an in-cell group held in a line of its own
+		return 'parts' in held && held.grouping !== inCell && held.caption === undefined
+			? { ...held, caption: definition.title, title }
+			: { parts: [held], grouping: sideBySide, caption: definition.title, title };
 	}
 	const drawn = definition.formatterParams;
 	return drawn.parts.length === 1 && !('parts' in drawn.parts[0]) ? drawn.parts[0]
@@ -1680,14 +1703,165 @@ function memberOf(definitions) {
 }
 
 /**
- * …and its footer: a column's, or a group's footers laid as the group.
- * @param {any[]} definitions
+ * …and the footers of its columns, by their ids: a column's own, a group's drawn as one, a titled group's columns'.
+ * @param {any} definition
+ * @returns {Object<number, {text: string, picture: string, align: string}>}
  */
-function footerMemberOf(definitions) {
-	if (definitions.length > 1)
-		return { footers: definitions.map((definition) => footerMemberOf([definition])), grouping: inCell };
-	const [definition] = definitions;
-	return definition.columns !== undefined ? footerMemberOf(definition.columns) : definition.bottomCalcFormatterParams;
+function footersOf(definition) {
+	if (definition.columns !== undefined)
+		return Object.assign({}, ...definition.columns.map(footersOf));
+	const params = definition.bottomCalcFormatterParams;
+	if (params === undefined)
+		return {};
+	return 'footers' in params ? params.footers : { [idOf(definition.field)]: params };
+}
+
+/**
+ * Where a group drawn as one column of the grid puts its columns, as the desktop's layout does (datavlayout.cpp,
+ * MeasureNode and PlaceNode) — in tracks across and lines down rather than pixels. The lines of a stack are its children;
+ * the columns of a line, through groups side by side and in one cell at any depth, stand in tracks one after another. The
+ * k-th column of every line stands in the k-th track, as wide as the widest of them asks (ibDataViewCtrl::ForEachWidthPeer,
+ * a stack's slot), and the last column of a shorter line takes the tracks left, as PlaceNode's last child takes the width
+ * left. A stack inside a line is one column of it, a stack inside the stack a line across it, each laid out the same way
+ * inside, with slots of its own. The header: a title over each column, its lines the line's; an in-cell group's one, its
+ * caption, over all its columns (OwnsHeaderCell); a group showing its title, a line with its caption over its columns'
+ * titles.
+ * @param {Joined} group
+ * @returns {Placed}
+ */
+function placed(group) {
+	/** @type {Placed} */
+	const laid = { tracks: [], lines: 0, headerLines: 0, cells: [], titles: [] };
+	/** @param {Part | Joined} node @returns {boolean} drawn as one column of a line: a column, a stack inside it */
+	const single = (node) => !('parts' in node) || node.grouping === oneUnderAnother;
+	/** @param {Part | Joined} node @returns {number} the columns of a line it stands in */
+	const width = (node) => single(node) ? 1 : node.parts.reduce((sum, part) => sum + width(part), 0);
+	/** @param {Part | Joined} node @returns {number} the header's lines it takes */
+	const depth = (node) => single(node) || node.grouping === inCell ? 1
+		: Math.max(...node.parts.map(depth)) + (node.caption !== undefined ? 1 : 0);
+	/**
+	 * A line's titles from a track, over the header's lines given — a column's alone takes them all, a stack's is laid
+	 * out as its cell is.
+	 * @param {Part | Joined} node @param {number} track @param {number} line @param {number} lines
+	 * @param {{inner?: Placed}[]} columns the line's
+	 */
+	const title = (node, track, line, lines, columns) => {
+		const span = width(node);
+		const last = track + span === columns.length;
+		if (!('parts' in node) || node.grouping === inCell)
+			laid.titles.push({ title: node.title, line, lines, track, span, last });
+		else if (node.grouping === oneUnderAnother)
+			laid.titles.push({ title: node.title, inner: columns[track].inner, line, lines, track, span, last });
+		else {
+			const titled = node.caption !== undefined;
+			if (titled)
+				laid.titles.push({ title: node.caption, line, lines: 1, track, span, last });
+			let at = track;
+			for (const part of node.parts) {
+				title(part, at, titled ? line + 1 : line, titled ? Math.max(lines - 1, 1) : lines, columns);
+				at += width(part);
+			}
+		}
+	};
+	// The width a stack inside the stack asks for across the line.
+	let whole = 0;
+	/** @param {Part | Joined} node */
+	const lay = (node) => {
+		if ('parts' in node && node.grouping === oneUnderAnother) {
+			if (node === group) {
+				if (node.caption !== undefined)
+					laid.titles.push({ title: node.caption, line: laid.headerLines++, lines: 1, track: 0, span: 1, last: true });
+				node.parts.forEach(lay);
+				return;
+			}
+			// A stack inside the stack: a line of its own, laid out inside it — its columns line up among themselves, as a
+			// stack's slots are its own (ForEachWidthPeer), and it takes the whole line, as PlaceNode gives it.
+			const inner = placed(node);
+			laid.cells.push({ part: node, inner, line: laid.lines++, track: 0, last: true, merged: false });
+			laid.titles.push({ title: node.title, inner, line: laid.headerLines++, lines: 1, track: 0, span: 1, last: true });
+			whole = Math.max(whole, inner.tracks.reduce((sum, track) => sum + track, 0));
+			return;
+		}
+		/** @type {{part: Part | Joined, inner?: Placed, merged: boolean}[]} */
+		const columns = [];
+		/** @param {Part | Joined} one @param {boolean} merged inside an in-cell group already */
+		const collect = (one, merged) => {
+			if (single(one)) {
+				columns.push('parts' in one ? { part: one, inner: placed(one), merged: false } : { part: one, merged: false });
+				return;
+			}
+			const from = columns.length;
+			one.parts.forEach((part) => collect(part, merged || one.grouping === inCell));
+			// An in-cell group's columns are one cell: none of them but its last draws a rule at its end.
+			if (one.grouping === inCell && !merged)
+				columns.slice(from, -1).forEach((column) => { column.merged = true; });
+		};
+		collect(node, false);
+		columns.forEach((column, track) => {
+			const asked = column.inner !== undefined ? column.inner.tracks.reduce((sum, one) => sum + one, 0)
+				: /** @type {Part} */ (column.part).width;
+			laid.tracks[track] = Math.max(laid.tracks[track] ?? 0, asked);
+			laid.cells.push({ ...column, line: laid.lines, track, last: track + 1 === columns.length });
+		});
+		laid.lines++;
+		const lines = depth(node);
+		title(node, 0, laid.headerLines, lines, columns);
+		laid.headerLines += lines;
+	};
+	lay(group);
+	// A stack inside it wider than the columns' lines: what is left goes to the last track, as PlaceNode's last child
+	// takes it.
+	const asked = laid.tracks.reduce((sum, track) => sum + track, 0);
+	if (whole > asked)
+		laid.tracks[Math.max(laid.tracks.length - 1, 0)] = (laid.tracks.at(-1) ?? 0) + whole - asked;
+	return laid;
+}
+
+/** A group's class by its Grouping. @param {number} grouping */
+function kindOf(grouping) {
+	return grouping === oneUnderAnother ? 'one-under-another' : grouping === inCell ? 'in-cell' : 'side-by-side';
+}
+
+/**
+ * A group's grid: its tracks sharing its width as the table's columns share the table's, in proportion to what each
+ * asks for — and a cell for each of the places given, standing in its lines and tracks, the last of a line on to the end.
+ * @template T
+ * @param {Placed} laid
+ * @param {string} kind
+ * @param {(T & {line: number, track: number, last: boolean})[]} places
+ * @param {(element: HTMLElement, place: T & {line: number, track: number, last: boolean}) => void} fill
+ * @returns {HTMLElement}
+ */
+function gridOf(laid, kind, places, fill) {
+	const holder = document.createElement('div');
+	holder.className = `joined ${kind}`;
+	holder.style.gridTemplateColumns = laid.tracks.map((track) => `minmax(0, ${track}fr)`).join(' ');
+	for (const place of places) {
+		const element = document.createElement('div');
+		const { lines = 1, span = 1 } = /** @type {any} */ (place);
+		element.style.gridRow = `${place.line + 1} / span ${lines}`;
+		element.style.gridColumn = place.last ? `${place.track + 1} / -1` : `${place.track + 1} / span ${span}`;
+		fill(element, place);
+		holder.append(element);
+	}
+	return holder;
+}
+
+/**
+ * A group's header: a cell for each title, a rule at its end and under it where another stands there.
+ * @param {Placed} laid
+ * @param {string} kind
+ * @returns {HTMLElement}
+ */
+function drawTitles(laid, kind) {
+	return gridOf(laid, `titles ${kind}`, laid.titles, (element, title) => {
+		element.classList.toggle('ruled', !title.last);
+		element.classList.toggle('over', title.line + title.lines < laid.headerLines);
+		if (title.inner !== undefined)
+			element.append(drawTitles(title.inner, 'one-under-another'));
+		else
+			element.textContent = title.title;
+	});
 }
 
 /**
@@ -1865,11 +2039,12 @@ function boxEditor(owner, row, column, checked, onRendered, cancel) {
 
 /**
  * A cell drawn as text — never as markup, whatever the text holds — with its look and a flag's mark; a group's drawn
- * as one, each of its columns' parts one under the other or side by side, each marked with its column. A group's row is
- * its caption alone, in the first column, running on over the others. The first column has the row's own before it.
+ * as one, each of its columns in its place, each marked with its column. A group's row is its caption alone, in the
+ * first column, running on over the others. The first column has the row's own before it — a group's, its first line's
+ * first column.
  * @param {Table} owner
  * @param {any} cell
- * @param {{parts: (Part | Joined)[], grouping: number, first?: boolean}} drawn
+ * @param {{parts: (Part | Joined)[], grouping: number, placed?: Placed, first?: boolean}} drawn
  */
 function formatCell(owner, cell, drawn) {
 	const record = cell.getRow().getData();
@@ -1885,32 +2060,35 @@ function formatCell(owner, cell, drawn) {
 	else if (single !== null)
 		content = drawPart(owner, element, record, single);
 	else
-		content = drawJoined(owner, record, drawn);
+		return drawJoined(owner, record, /** @type {Placed} */ (drawn.placed), kindOf(drawn.grouping),
+			drawn.first === true ? (inner) => firstCell(owner, cell, record, inner) : undefined);
 	return drawn.first === true ? firstCell(owner, cell, record, content) : content;
 }
 
 /**
- * A group's parts in one cell, one under the other or side by side, each marked with its column — a group inside drawn
- * the same way in its place.
+ * A group's columns in one cell, each in its place (placed) and marked with its column — a stack inside a line drawn the
+ * same way in its place.
  * @param {Table} owner
  * @param {any} record
- * @param {{parts: (Part | Joined)[], grouping: number}} drawn
+ * @param {Placed} laid
+ * @param {string} kind
+ * @param {(content: Node) => Node} [first] what the first line's first column has before it, in the grid's first column
  * @returns {HTMLElement}
  */
-function drawJoined(owner, record, drawn) {
-	const holder = document.createElement('div');
-	holder.className = drawn.grouping === oneUnderAnother ? 'joined one-under-another' : 'joined in-cell';
-	for (const part of drawn.parts) {
-		const line = document.createElement('div');
-		if ('parts' in part)
-			line.append(drawJoined(owner, record, part));
+function drawJoined(owner, record, laid, kind, first) {
+	return gridOf(laid, kind, laid.cells, (element, cell) => {
+		element.classList.toggle('ruled', !cell.merged && !cell.last);
+		/** @type {Node} */
+		let content;
+		if (cell.inner !== undefined)
+			content = drawJoined(owner, record, cell.inner, 'one-under-another');
 		else {
-			line.dataset.column = String(part.id);
-			line.append(drawPart(owner, line, record, part));
+			const part = /** @type {Part} */ (cell.part);
+			element.dataset.column = String(part.id);
+			content = drawPart(owner, element, record, part);
 		}
-		holder.append(line);
-	}
-	return holder;
+		element.append(first !== undefined && cell.line === 0 && cell.track === 0 ? first(content) : content);
+	});
 }
 
 /**
@@ -2058,16 +2236,24 @@ function footerOf(owner, footer) {
 }
 
 /**
- * A group's footers in one cell, laid as the group lays its columns — a group inside the same way in its place.
+ * A group's footers in one cell, each under its column (placed) — a stack inside a line the same way in its place.
  * @param {Table} owner
- * @param {{footers: any[], grouping: number}} drawn
+ * @param {{footers: Object<number, {text: string, picture: string, align: string}>}} drawn
+ * @param {Placed} laid
+ * @param {string} kind
  * @returns {HTMLElement}
  */
-function drawFooters(owner, drawn) {
-	const holder = document.createElement('div');
-	holder.className = drawn.grouping === oneUnderAnother ? 'joined one-under-another' : 'joined in-cell';
-	holder.append(...drawn.footers.map((footer) => 'footers' in footer ? drawFooters(owner, footer) : footerOf(owner, footer)));
-	return holder;
+function drawFooters(owner, drawn, laid, kind) {
+	return gridOf(laid, kind, laid.cells, (element, cell) => {
+		element.classList.toggle('ruled', !cell.merged && !cell.last);
+		if (cell.inner !== undefined)
+			element.append(drawFooters(owner, drawn, cell.inner, 'one-under-another'));
+		else {
+			const footer = drawn.footers[/** @type {Part} */ (cell.part).id];
+			if (footer !== undefined)
+				element.append(footerOf(owner, footer));
+		}
+	});
 }
 
 /** A header's alignment for the grid, from wx's flags. @param {number} flags */
