@@ -676,6 +676,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **The studio draws its frame in one pass (#682).** Each row of a context menu in the application tree copied the
+  whole frame drawn so far, so a frame cost the square of the application: about half a second at 900 metadata
+  objects, paid on every click in the studio and on every call of an assistant through MCP - each call waited for the
+  frame the call before had asked for, and a form of a few hundred controls rebuilt through MCP took from forty
+  minutes to hours. A row is written where it lies now, as are the rows of the property inspector's lists and of the
+  role, interface, option and shared attribute editors, which were written the same way.
 - **A bold caption is bold in the desktop client too.** A control's font that names a weight, a style or underlining
   but no size of its own - "the same, but bold" - was dropped whole by the desktop client, and the control took its
   parent's font. Such a font is a font now, its size the usual one: a control takes what the text names with its
@@ -1012,14 +1018,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **MCP: a search of the pattern corpus is a fifth faster.** Its entries are cut into topics once, when the corpus
   is built, rather than on every search - `pattern_read` with a query, `mcp_search`, and the first call of each tool
   family, whose reminder searches the corpus.
-
-- **The desktop client draws a burst of changes once (#682).** Every change the server makes by itself - an assistant's
-  call through MCP, work nobody called - tells the client so, and the client drew its frame anew each time: in the
-  studio, every row of the application. An assistant's calls waited for those draws one after another, and the window
-  stopped answering: a form of a few hundred controls rebuilt through MCP took from forty minutes to hours, and now
-  takes seconds. The frame is now asked for once the changes have gone quiet for 150 ms, and at the latest a second
-  after the first of them, so a long run is still seen as it goes. The person's own actions are drawn as before, with
-  the answer to each.
 
 - **MCP: a search's regular expression ignores case in every alphabet**, whatever locale the server runs in:
   `склад` finds *СКЛАДЕ*, `ґанок` *Ґанок*, and `\p{L}` is a letter of any alphabet. The expression is ICU's.

@@ -56,7 +56,8 @@ ibDataNode& ibInterfaceCompositionView::GroupFor(ibDataNode& root, const ibClass
 		return root;
 
 	// A group row is named by its place: it carries no object.
-	ibDataNode& group = root.AddChild(0, -static_cast<ibMetaID>(root.Children().size() + 1));
+	const ibMetaID place = -static_cast<ibMetaID>(root.Children().size() + 1);
+	ibDataNode& group = root.AddChild(0, place);
 	const ibString caption = ibMetaGroupCaption(clsid);
 	group.SetValue(ibProtocol::ibView::ibCheckTree::Title, caption.IsEmpty() ? typeCtor->GetClassName() : caption);
 	group.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(clsid));

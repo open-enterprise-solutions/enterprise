@@ -114,7 +114,8 @@ bool ibPropertyType::GetProtocolValue(ibDataNode& row, ibReader reader)
 			? metaData->GetAvailableCtor(clsid) : ibValue::GetAvailableCtor(clsid);
 		if (so == nullptr)
 			continue;
-		ibDataNode& type = row.AddChild(0, static_cast<ibMetaID>(row.Children().size() + 1));
+		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		ibDataNode& type = row.AddChild(0, place);
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Title, so->GetClassName());
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Picture, ibBackendPicture::SendPicture(clsid));

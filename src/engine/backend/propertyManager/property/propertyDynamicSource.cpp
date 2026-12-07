@@ -99,7 +99,8 @@ bool ibPropertyDynamicSource::GetProtocolValue(ibDataNode& row, ibReader reader)
 		const ibMetaID tableId = queryable != nullptr ? queryable->GetQueryTableId() : 0;
 		if (tableId == 0 || tableId == ibNOT_FOUND)
 			continue;   // a source with no table id (temp, computed) cannot be stored
-		ibDataNode& choice = row.AddChild(0, static_cast<ibMetaID>(row.Children().size() + 1));
+		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		ibDataNode& choice = row.AddChild(0, place);
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(tableId));
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Title, descriptor->GetNamespace() + ibT(".") + descriptor->GetName());
 		// …drawn as the desktop's drop-down draws it: the picture of the metaobject behind the source (its class's, as

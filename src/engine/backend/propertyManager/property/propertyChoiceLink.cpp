@@ -120,7 +120,8 @@ namespace {
 // One item — its Id, its Title (a name, as the desktop's windows named it) and its Picture.
 ibDataNode& AppendItem(ibDataNode& parent, const ibPropertyChoiceList& list, unsigned int index, const ibMetaData* metaData)
 {
-	ibDataNode& item = parent.AddChild(0, static_cast<ibMetaID>(parent.Children().size() + 1));
+	const ibMetaID place = static_cast<ibMetaID>(parent.Children().size() + 1);
+	ibDataNode& item = parent.AddChild(0, place);
 	item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(list.GetId(index)));
 	item.SetValue(ibProtocol::ibSchema::ibProperties::Title, list.GetName(index));
 	const ibPictureDescription& picture = list.GetPicture(index);
@@ -212,7 +213,8 @@ bool ibPropertyChoiceParameters::GetProtocolValue(ibDataNode& row, ibReader read
 		if (obvious != 0)
 			source.SetValue(ibProtocol::ibSchema::ibProperties::Default, static_cast<std::int32_t>(obvious));
 		for (const ibMetaID& fit : fits) {
-			ibDataNode& item = source.AddChild(0, static_cast<ibMetaID>(source.Children().size() + 1));
+			const ibMetaID place = static_cast<ibMetaID>(source.Children().size() + 1);
+			ibDataNode& item = source.AddChild(0, place);
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(fit));
 		}
 	}

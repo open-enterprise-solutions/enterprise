@@ -129,7 +129,8 @@ bool FileKindOf(const ibClassID& clsid, ibFileKind& kind)
 // extension.
 void AppendFileItem(ibDataNode& menu, const ibString& name, const ibString& caption, ibFileKind kind)
 {
-	ibDataNode& row = menu.AddChild(0, static_cast<ibMetaID>(menu.Children().size() + 1));
+	const ibMetaID place = static_cast<ibMetaID>(menu.Children().size() + 1);
+	ibDataNode& row = menu.AddChild(0, place);
 	row.SetValue(ibProtocol::ibSchema::ibMetaData::Kind, static_cast<std::int32_t>(ibMetaMenuKind::Editor));
 	row.SetValue(ibProtocol::ibSchema::ibMetaData::Name, name);
 	row.SetValue(ibProtocol::ibSchema::ibMetaData::Title, caption);
@@ -452,7 +453,8 @@ void ibMetaTreeBase::AppendMenu(ibDataNode& item, ibValueMetaObject* metaObject)
 		menu.SetValue(ibProtocol::ibSchema::ibMetaData::Standard, false);
 
 	for (const ibMetaMenuItem& entry : items) {
-		ibDataNode& row = menu.AddChild(0, static_cast<ibMetaID>(menu.Children().size() + 1));
+		const ibMetaID place = static_cast<ibMetaID>(menu.Children().size() + 1);
+		ibDataNode& row = menu.AddChild(0, place);
 		row.SetValue(ibProtocol::ibSchema::ibMetaData::Kind, static_cast<std::int32_t>(entry.m_kind));
 		row.SetValue(ibProtocol::ibSchema::ibMetaData::Name, entry.m_name);
 		row.SetValue(ibProtocol::ibSchema::ibMetaData::Title, entry.m_caption);
@@ -830,7 +832,8 @@ void ibApplicationTree::FillData(ibDataNode& root)
 	for (const ibClassID& clsid : m_frame->GetDocumentManager()->GetMetaTemplateClasses()) {
 		if (clsid == 0)
 			continue;   // a template of no metaobject's (a text, a spreadsheet)
-		ibDataNode& editor = editors.AddChild(0, static_cast<ibMetaID>(editors.Children().size() + 1));
+		const ibMetaID place = static_cast<ibMetaID>(editors.Children().size() + 1);
+		ibDataNode& editor = editors.AddChild(0, place);
 		editor.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(clsid));
 	}
 	AppendMenu(root, rootObject);
@@ -843,7 +846,8 @@ void ibApplicationTree::FillData(ibDataNode& root)
 
 		// A FOLDER — written as Common is: its title, by its place, and the groups nested under it.
 		if (def->m_row == ibMetaRow::Folder) {
-			ibDataNode& folder = parent.AddChild(0, -static_cast<ibMetaID>(parent.Children().size() + 1));
+			const ibMetaID place = -static_cast<ibMetaID>(parent.Children().size() + 1);
+			ibDataNode& folder = parent.AddChild(0, place);
 			folder.SetValue(ibProtocol::ibSchema::ibMetaData::Title, ibMetaGroupCaption(def->m_clsid));
 			for (const ibMetaTreeGroupDef* nested : rows) {
 				if (nested->m_owner == def->m_clsid)

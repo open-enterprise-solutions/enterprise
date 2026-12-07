@@ -1,7 +1,6 @@
 #ifndef _FRMCLIENT_MAIN_FRAME_H__
 #define _FRMCLIENT_MAIN_FRAME_H__
 
-#include <chrono>
 #include <deque>
 #include <functional>
 #include <map>
@@ -13,7 +12,6 @@
 #include <wx/wx.h>
 #include "deskgui/univ/aui/aui.h"
 #include <wx/splash.h>
-#include <wx/timer.h>                      // wxTimer — the frame asked for once the server's changes go quiet
 #ifdef __WXOSX__
 #include <wx/modalhook.h>                  // the splash stepping aside while a modal asks — see ibProcessSplashScreen
 #endif
@@ -354,9 +352,6 @@ private:
 	void CallSettled();
 	// The first call posted, made — unless a call is under way: that one makes it when it has settled.
 	void CallPosted();
-	// The server says the frame changed by itself: the frame asked for once its changes go quiet (ChangedQuiet), and
-	// at the latest ChangedAtMost after the first of them.
-	void Changed();
 
 	// The document whose tab is that page of the notebook.
 	ibTabDocument* DocumentAt(int page) const;
@@ -402,8 +397,6 @@ private:
 	std::map<int, ibMenuItem>             m_menuItems;     // the server's commands and schemas, by their wx ids (MenuIdOf)
 	ibString                              m_menuShape;     // the server's menu as last built, less what is enabled
 	std::deque<ibPostedCall>              m_posted;        // the calls posted, not made yet
-	wxTimer                               m_changed;       // the server's changes going quiet (Changed)
-	std::chrono::steady_clock::time_point m_changedSince;  // …the first of them not drawn yet; none: the epoch
 	std::set<long long>                   m_tabsClosing;   // the tabs a close was posted for and not answered yet
 	std::map<long long, ibTabDocument*>   m_documents;   // the tabs' documents the frame raised (DrawTabs), by their ids
 	std::size_t                           m_calling = 0;             // calls under way — a posted call waits for them

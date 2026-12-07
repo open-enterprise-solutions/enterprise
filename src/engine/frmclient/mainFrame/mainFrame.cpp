@@ -833,13 +833,8 @@ bool ibFrontendMainFrame::Show(bool show)
 
 	// WHAT THE SERVER SAYS UNASKED — the frame changed by itself (a report composed, a question asked by work nobody
 	// called): the frame asked for, after whatever the window is doing; told on another thread, made on this one.
-	m_changed.SetOwner(this);
-	Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
-		m_changedSince = {};
-		Post(ibProtocol::ibMethod::Frame, ibProtocolNode());
-	}, m_changed.GetId());
 	m_communicator->Listen([this]() {
-		CallAfter(&ibFrontendMainFrame::Changed);
+		CallAfter([this]() { Post(ibProtocol::ibMethod::Frame, ibProtocolNode()); });
 	});
 
 	SetClientSize(FromDIP(wxSize(800, 600)));
@@ -959,31 +954,6 @@ void ibFrontendMainFrame::CallSettled()
 	// whatever loop came round first — a modal's, over a call still on the stack (#715).
 	if (m_calling == m_asking.size() && !m_posted.empty())
 		CallAfter(&ibFrontendMainFrame::CallPosted);
-}
-
-// ⭐ A BURST OF CHANGES IS DRAWN ONCE. Every change ends in the server telling the client so, and the frame it asks for
-// is drawn whole - in the studio, every row of the application. An assistant's tool calls come one after another, each
-// a change, and the frame drawn between two of them made the next wait: a form of a few hundred controls, a thousand
-// calls, took forty minutes, nearly all of it frames nobody saw. The frame is asked for once the changes have gone
-// quiet, and at the latest a second after the first of them, so a long run is still seen as it goes. The person's own
-// calls wait for nothing: the answer to a call carries its frame, and the server tells nothing while it answers one.
-namespace {
-constexpr int ChangedQuiet = 150;   // ms without a change: the burst is over
-constexpr std::chrono::milliseconds ChangedAtMost(1000);
-}
-
-void ibFrontendMainFrame::Changed()
-{
-	const auto now = std::chrono::steady_clock::now();
-	if (m_changedSince == std::chrono::steady_clock::time_point{})
-		m_changedSince = now;
-	if (now - m_changedSince < ChangedAtMost) {
-		m_changed.StartOnce(ChangedQuiet);
-		return;
-	}
-	m_changed.Stop();
-	m_changedSince = {};
-	Post(ibProtocol::ibMethod::Frame, ibProtocolNode());
 }
 
 void ibFrontendMainFrame::Post(ibProtocol::ibMethod method, const ibProtocolNode& params)
