@@ -67,10 +67,10 @@ ibHttpResponse Run(ibSession* session, const ibValueMetaObjectHttpService* servi
 	// EVERY REFUSAL BELOW THROWS: the caller is told 500 and the journal why.
 	ibValueModuleManagerRuntimeApplication* const manager = session->GetManagerModule();
 	if (manager == nullptr)
-		ibBackendCoreException::Error(_("the session has no runtime"));
+		ibBackendException::Error(_("the session has no runtime"));
 	ibValueModuleManager::ibValueModuleUnit* const unit = manager->FindSharedModule(service->GetServiceModule());
 	if (unit == nullptr)
-		ibBackendCoreException::Error(_("the module of the HTTP service '%s' is not registered in this session"), service->GetName());
+		ibBackendException::Error(_("the module of the HTTP service '%s' is not registered in this session"), service->GetName());
 
 	const ibValuePtr<ibValueHttpServiceRequest> asked(new ibValueHttpServiceRequest(request, prefix, rest, parameters));
 	ibValue given = asked, answer;
@@ -80,7 +80,7 @@ ibHttpResponse Run(ibSession* session, const ibValueMetaObjectHttpService* servi
 	// function and says nothing, so the sentence names both.
 	ibValueHttpServiceResponse* response = nullptr;
 	if (!answer.ConvertToValue(response) || response == nullptr)
-		ibBackendCoreException::Error(_("the handler '%s' of the HTTP service '%s' gave no HTTPServiceResponse - a function of that name in the service module returns one"),
+		ibBackendException::Error(_("the handler '%s' of the HTTP service '%s' gave no HTTPServiceResponse - a function of that name in the service module returns one"),
 			method->GetHandler(), service->GetName());
 	return response->ToResponse();
 }
@@ -98,7 +98,7 @@ public:
 	virtual void Check(const ibServedAddress& address) const override
 	{
 		if (FindService(ibApplicationInstance::GetActiveMetaData(), address.m_object) == nullptr)
-			ibBackendCoreException::Error(_("The web address %s '%s' is not registered: the application has no HTTP service %s."),
+			ibBackendException::Error(_("The web address %s '%s' is not registered: the application has no HTTP service %s."),
 				address.m_kind, address.m_path, address.m_object.str());
 	}
 

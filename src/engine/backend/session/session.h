@@ -382,7 +382,7 @@ public:
 	// session releases or closes.
 	//
 	// SetSingleUser(true)  — submits SetSingleUser@Normal, waits for the
-	//                       registry handler. Throws ibBackendCoreException
+	//                       registry handler. Throws ibBackendRuntimeException
 	//                       on rejection: another session already holds
 	//                       the mode, or other live sessions are still
 	//                       attached to the registry (acquisition needs
@@ -1295,7 +1295,7 @@ private:
 
 // ses_query — symmetric to db_query but routes through the active
 // session's holder so the work joins the session's TX/scope-bound
-// connection. Throws ibBackendCoreException if no session is
+// connection. Throws ibBackendRuntimeException if no session is
 // current or the session has no bound connection — explicit failure
 // instead of silent fall-through. Use in descriptor / runtime code
 // that must be transactionally cohesive with the outer document

@@ -11,7 +11,7 @@
 
 #include <windows.h>
 
-#include "core/exception.h"               // ibSysErrorMsgStr
+#include "core/core_exception.h"               // ibSysErrorMsgStr
 #include "core/server/clusterControl.h"   // ibClusterControl::ServiceName
 
 namespace {

@@ -440,7 +440,7 @@ bool ibValueSpreadsheetDocument::CallAsFunc(const long lMethodNum, ibValue& pvar
 		const int row = paParams[0]->GetInteger();
 		const int col = lSizeArray > 1 ? paParams[1]->GetInteger() : 0;
 		if (row < 0 || col < 0)
-			ibBackendCoreException::Error(_("Cells are counted from 0 - a row or a column cannot be negative"));
+			ibBackendRuntimeException::Error(_("Cells are counted from 0 - a row or a column cannot be negative"));
 		pvarRetValue = new ibValueSpreadsheetDocumentArea(m_spreadsheetDoc, row, col);
 		return true;
 	}

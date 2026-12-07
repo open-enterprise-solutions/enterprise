@@ -29,7 +29,7 @@ template <class T> class ibValuePtr;
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "core/memory/memoryStream.h"
-#include "frmclient/backend/backend_exception.h"   // ibBackendCoreException — a cell that is not what it is asked for raises
+#include "frmclient/backend/backend_exception.h"   // ibBackendRuntimeException — a cell that is not what it is asked for raises
 #include "core/propertyChoiceMode.h"               // ibPropertyChoiceMode — how many of the choices are held
 
 #include <concepts>   // std::derived_from — what CreateProperty and CreateEvent make

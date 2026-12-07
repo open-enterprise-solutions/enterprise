@@ -30,7 +30,7 @@
 #include "settings/mcpsettingspanel.h"
 
 
-#include "core/exception.h"   // ibCoreException — the engine's exception a fetch was refused with
+#include "core/core_exception.h"   // ibCoreException — the engine's exception a fetch was refused with
 #include "frmclient/backend/appData.h"
 #include "frmclient/backend/mcp/mcpServer.h"   // the assistant's port, up and down with the window
 #include "deskgui/docview/docManager.h"

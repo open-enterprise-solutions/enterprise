@@ -28,7 +28,7 @@ namespace ibLockKey {
 // exact; for no fields it is the whole-table sentinel a lock header is
 // kept under.
 //
-// Throws ibBackendCoreException if a value type isn't supported as a
+// Throws ibBackendRuntimeException if a value type isn't supported as a
 // key. (Add new types here as call sites need them.)
 BACKEND_API ibString Hash(const std::vector<std::pair<ibString, ibValue>>& keyFields);
 

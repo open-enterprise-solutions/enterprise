@@ -31,6 +31,8 @@
 #include "backend/backend_exception.h"
 #include "backend/utils/dataVersion.hpp"
 #include "backend/lock/lockManager.h"
+#include "backend/lock/lockException.h"   // ibBackendLockException — the version changed under the write
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no base open to read or write
 
 bool ibValueRecordDataObjectRef::ReadData()
 {
@@ -92,7 +94,7 @@ bool ibValueRecordDataObjectRef::TryLock(ibLockMode mode)
 	// incompatible lock; the caller decides what a refusal means.
 	auto* lm = ibApplicationInstance::GetLockManager();
 	if (lm == nullptr)
-		ibBackendCoreException::Error(_("Lock manager not initialised"));
+		ibBackendLockException::Throw(ibBackendLockException::Kind::NoManager, _("Lock manager not initialised"));
 	m_lockHandle = lm->Acquire({
 		ibLockItem::ForRef(m_metaObject->GetDocPath(), ibValue(GetSourceReference()), mode, m_metaObject->GetSynonym())
 	});
@@ -197,7 +199,7 @@ bool ibValueRecordDataObjectRef::BeginWriteScope(ibConnectionScope& scope)
 {
 	if (appData->StudioMode())          return false;   // studio skip
 	if (!scope || !scope->IsOpen())
-		ibBackendCoreException::Error(_("Database is not open!"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 	// ⭐ A WATCH MAY NOT WRITE; THE SANDBOX MUST. Eval mode covered both, so a document written from
 	// the debugger's sandbox came back with an empty Ref, unposted, and with nothing said — the
@@ -224,7 +226,7 @@ bool ibValueRecordDataObjectRef::BeginDeleteScope(ibConnectionScope& scope)
 {
 	if (appData->StudioMode())          return false;
 	if (!scope || !scope->IsOpen())
-		ibBackendCoreException::Error(_("Database is not open!"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 	// …and the same for a delete — see the write scope above.
 	if (ibBackendException::IsEvalMode()
@@ -343,7 +345,7 @@ bool ibValueRecordDataObjectRef::SaveData()
 	// that says something went wrong and nothing about what to do. Raising here puts the names in
 	// the dialog the user is already looking at.
 	if (!fillCheck) {
-		ibBackendCoreException::Error(_("%s: required fields are not filled: %s"),
+		ibBackendException::Error(_("%s: required fields are not filled: %s"),
 			GetSourceCaption(), unfilled);
 		return false;
 	}

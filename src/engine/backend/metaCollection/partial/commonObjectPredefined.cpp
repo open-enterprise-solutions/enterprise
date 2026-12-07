@@ -73,24 +73,24 @@ ibPredefinedCellDescription NextPredefinedCode(const ibValueMetaObjectRecordData
 void CheckPlace(const ibValueMetaObjectRecordDataHierarchyMutableRef& owner, const ibPredefinedItemDescription& item)
 {
 	if (item.m_folder && !owner.HasFolders())
-		ibBackendCoreException::Error(_("'%s': '%s' keeps no folders"), item.m_name, owner.GetName());
+		ibBackendException::Error(_("'%s': '%s' keeps no folders"), item.m_name, owner.GetName());
 	if (!item.m_folder && owner.HasFolders())
 		for (const ibPredefinedItemDescription& held : owner.GetPredefinedValueArray())
 			if (held.m_parent == item.m_guid)
-				ibBackendCoreException::Error(_("'%s' holds '%s', so it stays a folder"), item.m_name, held.m_name);
+				ibBackendException::Error(_("'%s' holds '%s', so it stays a folder"), item.m_name, held.m_name);
 
 	if (!item.m_parent.isValid())
 		return;
 	if (!owner.HasParentLink())
-		ibBackendCoreException::Error(_("'%s': the items of '%s' do not stand under one another"), item.m_name, owner.GetName());
+		ibBackendException::Error(_("'%s': the items of '%s' do not stand under one another"), item.m_name, owner.GetName());
 	const ibPredefinedItemDescription* const parent = owner.FindPredefinedValue(item.m_parent);
 	if (parent == nullptr)
-		ibBackendCoreException::Error(_("'%s': '%s' has no predefined item to sit under"), item.m_name, owner.GetName());
+		ibBackendException::Error(_("'%s': '%s' has no predefined item to sit under"), item.m_name, owner.GetName());
 	if (owner.HasFolders() && !parent->m_folder)
-		ibBackendCoreException::Error(_("'%s' is not a folder, so nothing can sit under it"), parent->m_name);
+		ibBackendException::Error(_("'%s' is not a folder, so nothing can sit under it"), parent->m_name);
 	for (const ibPredefinedItemDescription* above = parent; above != nullptr; above = owner.FindPredefinedValue(above->m_parent))
 		if (above->m_guid == item.m_guid)
-			ibBackendCoreException::Error(_("'%s' cannot sit under itself"), item.m_name);
+			ibBackendException::Error(_("'%s' cannot sit under itself"), item.m_name);
 }
 
 // ONE VALUE OF A CLOSED SET, as the form offers it: how it reads, the value, packed as every value travels, and the
@@ -199,19 +199,19 @@ void CheckDeclaredValue(const ibMetaData* metaData, const ibString& item, const 
 		closed = true;
 	}
 	if (closed)
-		ibBackendCoreException::Error(_("'%s': '%s' is not a value '%s' may be given"), item, value.GetString(), attribute.m_name);
+		ibBackendException::Error(_("'%s': '%s' is not a value '%s' may be given"), item, value.GetString(), attribute.m_name);
 
 	ibValueTypeDescription* type = nullptr;
 	if (value.ConvertToValue(type) && type != nullptr && !attribute.m_offered.empty()) {
 		for (const ibClassID& clsid : type->GetTypeDesc().GetClsidList())
 			if (std::find(attribute.m_offered.begin(), attribute.m_offered.end(), clsid) == attribute.m_offered.end())
-				ibBackendCoreException::Error(_("'%s': '%s' may not name the type '%s'"), item, attribute.m_name,
+				ibBackendException::Error(_("'%s': '%s' may not name the type '%s'"), item, attribute.m_name,
 					ibValue::GetNameObjectFromID(clsid));
 		return;
 	}
 
 	if (!attribute.m_type.ContainType(value.GetClassType()) && !attribute.m_type.ContainType(value.GetType()))
-		ibBackendCoreException::Error(_("'%s': '%s' takes no value of the type '%s'"), item, attribute.m_name, value.GetClassName());
+		ibBackendException::Error(_("'%s': '%s' takes no value of the type '%s'"), item, attribute.m_name, value.GetClassName());
 }
 
 // ⭐ WHAT AN ITEM DECLARES, AGAINST THE COLUMNS ITS KIND OFFERS: every value of an attribute or of a section's column the
@@ -243,16 +243,16 @@ void CheckGiven(const ibMetaData* metaData, const ibString& owner, const ibPrede
 {
 	for (const auto& cell : item.m_row)
 		if (described.FindAttribute(cell.first) == nullptr)
-			ibBackendCoreException::Error(_("'%s': a predefined item of '%s' declares no attribute #%d"), item.m_name, owner, cell.first);
+			ibBackendException::Error(_("'%s': a predefined item of '%s' declares no attribute #%d"), item.m_name, owner, cell.first);
 
 	for (const auto& table : item.m_tables) {
 		const ibPredefinedTableDescription* section = described.FindTable(table.first);
 		if (section == nullptr)
-			ibBackendCoreException::Error(_("'%s': a predefined item of '%s' declares no section #%d"), item.m_name, owner, table.first);
+			ibBackendException::Error(_("'%s': a predefined item of '%s' declares no section #%d"), item.m_name, owner, table.first);
 		for (const auto& line : table.second)
 			for (const auto& cell : line)
 				if (section->FindAttribute(cell.first) == nullptr)
-					ibBackendCoreException::Error(_("'%s': '%s' has no column #%d"), item.m_name, section->m_name, cell.first);
+					ibBackendException::Error(_("'%s': '%s' has no column #%d"), item.m_name, section->m_name, cell.first);
 	}
 
 	CheckDeclaredItem(metaData, item.m_name, described, item);
@@ -412,7 +412,7 @@ bool ibValueMetaObjectRecordDataHierarchyMutableRef::ReadData(const ibDataNode& 
 	// that declare nothing, and the next apply would stop asserting what they declared.
 	const ibDataValue predefined = node.GetProperty(ibT("Predefined"));
 	if (predefined.Kind() != ibDataKind::Empty && !ibPredefinedDescriptionMemory::ReadNode(predefined, m_predefinedDesc))
-		ibBackendCoreException::Error(_("'%s': its predefined items cannot be read"), GetName());
+		ibBackendException::Error(_("'%s': its predefined items cannot be read"), GetName());
 
 	m_propertyAttributePredefined->SetNodeValue(node.GetProperty(m_propertyAttributePredefined->GetName()));
 	m_propertyAttributeCode->SetNodeValue(node.GetProperty(m_propertyAttributeCode->GetName()));

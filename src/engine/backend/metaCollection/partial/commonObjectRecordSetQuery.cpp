@@ -23,6 +23,8 @@
 
 #include "backend/system/systemManager.h"
 #include "backend/backend_exception.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no base open to read
+#include "backend/lock/lockException.h"         // ibBackendLockException — the set's rows could not be locked
 
 #include <algorithm>
 
@@ -77,7 +79,7 @@ bool ibValueRecordSetObject::LockByKeys()
 		while (selection.Next()) {}
 	}
 	catch (...) {
-		ibBackendCoreException::Error(_("Failed to acquire register lock"));
+		ibBackendLockException::Throw(ibBackendLockException::Kind::RowLockTimeout, _("Failed to acquire register lock"));
 	}
 	return true;
 }
@@ -92,7 +94,7 @@ bool ibValueRecordSetObject::BeginRecordSetWriteScope(ibConnectionScope& scope)
 {
 	if (appData->StudioMode())          return false;
 	if (!scope || !scope->IsOpen())
-		ibBackendCoreException::Error(_("Database is not open!"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 	// ⭐ THE QUESTION IS NOT "is this an evaluation" BUT "may this evaluation write". A watch may
 	// not — that is what eval mode is for. The debugger's sandbox may, and must: it exists to write,
@@ -120,7 +122,7 @@ bool ibValueRecordSetObject::BeginRecordSetDeleteScope(ibConnectionScope& scope)
 {
 	if (appData->StudioMode())          return false;
 	if (!scope || !scope->IsOpen())
-		ibBackendCoreException::Error(_("Database is not open!"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 	// …and the same for a delete: see the note on the write scope above.
 	if (ibBackendException::IsEvalMode()
@@ -277,8 +279,9 @@ bool ibValueRecordSetObject::ReadData()
 			m_selected = ibSelection::Selected;
 		}
 	}
-	catch (const ibBackendLockException&) { throw; }   // a set somebody holds is said so, not read as an empty one
-	catch (const ibBackendCoreException&) { throw; }   // …and a read refused (LockForUpdate outside a transaction)
+	// An engine refusal is said so, not read as an empty set: a set somebody holds, a read refused (LockForUpdate outside
+	// a transaction), a field the query cannot name.
+	catch (const ibBackendException&) { throw; }
 	catch (...) { return false; }
 
 	return GetRowCount() > 0;
@@ -329,7 +332,7 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 	}
 
 	if (!fillCheck)
-		ibBackendCoreException::Error(ibT("%s"), fillErrors);   // an assembled sentence is DATA, not a format
+		ibBackendException::Error(ibT("%s"), fillErrors);   // an assembled sentence is DATA, not a format
 
 	ibNumber numberLine = 1, oldNumberLine = 1;
 
@@ -477,7 +480,7 @@ bool ibValueRecordSetObject::DeleteData()
 	// Deleting NOTHING stays success — Delete() answers `affected >= 0`, and a set addressed by its
 	// key may legitimately have no stored rows.
 	if (!q.Delete())
-		ibBackendCoreException::Error(_("Register '%s': failed to clear the stored records"),
+		ibBackendException::Error(_("Register '%s': failed to clear the stored records"),
 			m_metaObject->GetSynonym());
 
 	m_selected = ibSelection::NotSelected; // the record set no longer exists in the DB

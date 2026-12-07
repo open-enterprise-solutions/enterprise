@@ -33,6 +33,7 @@
 
 #include "backend/appData.h"
 #include "backend/backend_exception.h"
+#include "backend/lock/lockException.h"
 #include "backend/compiler/compileCode.h"
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"
@@ -1012,9 +1013,9 @@ TEST_F(AcceptanceAccumulation, TheManagersBalanceIsCutToTheDimensionsAndResource
 		ExpectNear(byWarehouse->TotalOf(wxT("Quantity")).GetNumber(), wxT("130.18"), wxT("by warehouse"));
 	}
 
-	EXPECT_THROW(balance({ after, ibValue(), ibValue(ibString(wxT("Shelf"))) }), ibBackendCoreException)
+	EXPECT_THROW(balance({ after, ibValue(), ibValue(ibString(wxT("Shelf"))) }), ibBackendRuntimeException)
 		<< "a name that is not a dimension refuses";
-	EXPECT_THROW(balance({ after, ibValue(), ibValue(), ibValue(ibString(wxT("Weight"))) }), ibBackendCoreException)
+	EXPECT_THROW(balance({ after, ibValue(), ibValue(), ibValue(ibString(wxT("Weight"))) }), ibBackendRuntimeException)
 		<< "nor a resource";
 }
 

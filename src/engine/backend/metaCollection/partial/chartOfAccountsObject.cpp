@@ -46,7 +46,7 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 					// has to change is either this table or the declaration.
 					const unsigned int maxCount = metaRef->GetMaxAccountDimensionCount();
 					if (!load && rows->GetRowCount() > static_cast<long>(maxCount))
-						ibBackendCoreException::Error(
+						ibBackendException::Error(
 							_("Account \"%s\" declares %i analytics, but the chart of accounts allows %i"),
 							GetString(), (int)rows->GetRowCount(), (int)maxCount);
 
@@ -67,7 +67,7 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 								continue;   // emptiness is the FILL check's complaint, not this one
 							for (const ibValue& earlier : seen) {
 								if (earlier.CompareValueEQ(kind))
-									ibBackendCoreException::Error(
+									ibBackendException::Error(
 										_("Account \"%s\": the analytics kind \"%s\" is declared more than once"),
 										GetString(), kind.GetString());
 							}

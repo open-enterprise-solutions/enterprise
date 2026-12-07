@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "core/serialize/provider/fileProvider.h"
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/fileSystem.h"
 #include "backend/compiler/value.h"
 #include "backend/metadataApplication.h"

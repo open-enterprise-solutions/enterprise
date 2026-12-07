@@ -22,10 +22,11 @@
 #include "backend/lock/lockManager.h"
 
 #include "backend/appData.h"
-#include "backend/backend_exception.h"
+#include "backend/lock/lockException.h"   // ibBackendLockException — a holder met
 #include "backend/lock/lockFile.h"
 #include "backend/lock/lockKeyHash.h"        // two keys meeting
 #include "backend/session/session.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no session to hold the lock for
 #include "backend/session/sessionRegistry.h"   // HolderOf - the program a holder without a user is named by
 #include "backend/session/sessionSnapshot.h"
 #include "backend/userInfo.h"
@@ -111,7 +112,7 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 	else {
 		ibSession* const session = ibSession::Current();
 		if (session == nullptr) {
-			ibBackendCoreException::Error(
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoSession,
 				_("ibLockManager::Acquire requires an active session or a custom holder."));
 		}
 		ownerGuid     = session->Identity().m_guid;

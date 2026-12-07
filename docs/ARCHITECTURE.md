@@ -344,7 +344,7 @@ Two header-only helpers of the desktop library (`deskgui/app.h`, `deskgui/consol
 ### Exception taxonomy
 
 ```
-ibCoreException : std::exception          ─── core/exception.h. The base of every
+ibCoreException : std::exception          ─── core/core_exception.h. The base of every
   │                                            refusal; thrown by the core itself
   │                                            (read past a block's end, wrong value
   │                                            kind, malformed JSON). frmclient's
@@ -378,24 +378,35 @@ ibCoreException : std::exception          ─── core/exception.h. The base o
     │
     ├── ibBackendSessionException         ─── The SESSION refuses. Kind:
     │                                          SingleUserHeld / OthersActive /
-    │                                          NoSession / NoConnection.
+    │                                          NoSession / NoConnection /
+    │                                          LoginThrottled / RegistryRefused /
+    │                                          WrongPhase.
     │                                          (session/sessionException.h)
     │
-    ├── ibBackendLockException            ─── Optimistic-write conflict.
-    │                                          Kind: VersionChanged / …
+    ├── ibBackendLockException            ─── The LOCKS refuse: a holder met,
+    │                                          or the lock file. Kind:
+    │                                          VersionChanged / RowLockTimeout /
+    │                                          LockConflict / Deadlock / LockFile /
+    │                                          UnsupportedKey / NoManager.
+    │                                          (lock/lockException.h)
     │
     ├── ibBackendAccessException          ─── A right was refused; `subject`
     │                                          names WHAT, when affordable.
     │
-    ├── ibBackendCoreException            ─── Everything the engine states in
-    │                                          its own voice (static Error()).
+    ├── ibBackendScriptException          ─── A failure of a module's code: carries
+    │   │                                      its module and its line.
+    │   ├── ibBackendCompileException     ─── Refused before it ran — born placed
+    │   │                                      and said (ProcessError, compile).
+    │   └── ibBackendRuntimeException     ─── The run's own refusal (static
+    │                                          Error()).
     │
     └── ibBackendInterruptException       ─── The user stopped the program.
 ```
 
-A handler that only tells a person what went wrong catches `ibCoreException`. The script runtime's `Try` meets a core
-refusal as the engine's own (re-raised as `ibBackendCoreException`, then the same `Try` / `ProcessError` path);
-`ibWxApp`'s main-loop handler shows it and continues.
+A handler that only tells a person what went wrong catches `ibCoreException`. A script's `Try` takes any refusal; one
+no `Try` takes is said with the module and the line the run met it at (`ProcessError`), whatever refused. The core
+knows no line: the run's place is a refusal's place, and only the script family carries its own. What reaches
+`ibWxApp`'s main loop is journalled, and the loop continues.
 
 ⭐ **Each subsystem owns its exception TYPE; `Kind` says what went wrong inside it.** One type
 plus a string would make every handler match on message TEXT. The division is by WHO refused,
@@ -604,7 +615,7 @@ Each opcode has type-specialised variants selected by adding `TYPE_DELTA1` (numb
 
 ### Execution Model
 
-`ibProcUnit` maintains a linked list of parent `ibProcUnit` objects representing the module scope chain. Each call creates an `ibRunContext` holding the local variable array. Exceptions are thrown by value and caught by const reference (standard C++): `throw ibBackendInterruptException();` (often through static `Error()` helpers like `ibBackendCoreException::Error(_("..."))`) caught as `catch (const ibBackendException& err)`. `ibBackendException` has a virtual destructor so catching by base preserves dynamic type for `dynamic_cast`. Rethrow uses bare `throw;`. The previous throw-by-pointer / `catch(const ibBackendException*)` pattern is fully removed.
+`ibProcUnit` maintains a linked list of parent `ibProcUnit` objects representing the module scope chain. Each call creates an `ibRunContext` holding the local variable array. Exceptions are thrown by value and caught by const reference (standard C++): `throw ibBackendInterruptException();` (often through static `Error()` helpers like `ibBackendRuntimeException::Error(_("..."))`) caught as `catch (const ibBackendException& err)`. `ibBackendException` has a virtual destructor so catching by base preserves dynamic type for `dynamic_cast`. Rethrow uses bare `throw;`. The previous throw-by-pointer / `catch(const ibBackendException*)` pattern is fully removed.
 
 ### Keyword Inventory
 

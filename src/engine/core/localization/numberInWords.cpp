@@ -17,7 +17,7 @@
 #include "unicode/unumberformatter.h"  // unumf_* - the number written in full
 #include "unicode/upluralrules.h"      // uplrules_* - the plural category
 
-#include "core/exception.h"                 // ibCoreException - the refusals
+#include "core/core_exception.h"                 // ibCoreException - the refusals
 #include "core/formatString.h"              // ibFormatString - the subject's pairs, read as a format's
 #include "core/localization/dictionary.h"   // _() - the refusals' words
 #include "core/localization/locale.h"       // ibLanguageOf - a language ICU has data for

@@ -1,6 +1,6 @@
 #include "firebirdParameterCollection.h"
 
-#include "backend/backend_exception.h"
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException — a parameter the statement cannot take
 
 #include <cstring>
 
@@ -41,8 +41,9 @@ XSQLVAR* ibDatabaseParameterFirebirdCollection::DescribedSlot(int nPosition)
 {
 	// A position the statement does not have addresses memory past its descriptor — refused, not written.
 	if (m_FirebirdParameters == nullptr || nPosition < 1 || nPosition > m_FirebirdParameters->sqld)
-		ibBackendCoreException::Error(_("Firebird: parameter %d was bound, the statement has %d"),
-			nPosition, m_FirebirdParameters != nullptr ? static_cast<int>(m_FirebirdParameters->sqld) : 0);
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
+			_("Firebird: parameter %d was bound, the statement has %d"),
+			nPosition, m_FirebirdParameters != nullptr ? static_cast<int>(m_FirebirdParameters->sqld) : 0));
 	XSQLVAR* pVar = &m_FirebirdParameters->sqlvar[nPosition - 1];
 	if (nPosition >= 1 && (size_t)nPosition <= m_described.size()) {
 		pVar->sqltype = m_described[nPosition - 1].first;
@@ -209,9 +210,9 @@ void ibDatabaseParameterFirebirdCollection::AllocateParameterSpace()
 			// for is a statement that cannot be bound, and here is the last point where that is
 			// still the plain truth: one step on it is a corrupt write or a crash inside the CRT
 			// with nothing left connecting it to its cause.
-			ibBackendCoreException::Error(
+			ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
 				_("Firebird: no room can be made for a parameter of SQL type %d"),
-				(int)(pVar->sqltype & ~1));
+				(int)(pVar->sqltype & ~1)));
 			break;
 		}
 	}

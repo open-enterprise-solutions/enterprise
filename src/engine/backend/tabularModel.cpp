@@ -123,17 +123,17 @@ void ibValueModel::ibValueModelReturnLine::DispatchLinqMethod(ibLinqMethod metho
 	}
 	const ibValue* const named = (n >= 1 && args != nullptr) ? args[0] : nullptr;
 	if (named == nullptr)
-		ibBackendCoreException::Error(_("A table's rows are aggregated by a column: name it, as Sum(\"Amount\")"));
+		ibBackendRuntimeException::Error(_("A table's rows are aggregated by a column: name it, as Sum(\"Amount\")"));
 	const ibValueModelColumnCollection* const columns = GetOwnerModel()->GetColumnCollection();
 	const ibValueModelColumnCollection::ibValueModelColumnInfo* const column =
 		columns != nullptr ? columns->GetColumnByName(named->GetString()) : nullptr;
 	if (column == nullptr)
-		ibBackendCoreException::Error(_("The row has no column '%s' to aggregate by"), named->GetString());
+		ibBackendRuntimeException::Error(_("The row has no column '%s' to aggregate by"), named->GetString());
 	GetValueByMetaID(column->GetColumnID(), ret);
 	// Min and Max compare whatever the column holds; Sum and Average add, and an item, a date or a text is not added up.
 	if ((method == ibLinqMethod::Sum || method == ibLinqMethod::Average)
 		&& !ret.IsEmpty() && ret.GetType() != ibValueTypes::TYPE_NUMBER)
-		ibBackendCoreException::Error(_("The column '%s' holds %s, which is not added up: Sum and Average take a column of numbers"),
+		ibBackendRuntimeException::Error(_("The column '%s' holds %s, which is not added up: Sum and Average take a column of numbers"),
 			column->GetColumnName(), ret.GetClassName());
 }
 
@@ -185,7 +185,7 @@ ibValue ibValueModelStorage::TotalOf(const ibString& column) const
 	const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
 		columns != nullptr ? columns->GetColumnByName(column) : nullptr;
 	if (colInfo == nullptr)
-		ibBackendCoreException::Error(_("Table column '%s' not found"), column);
+		ibBackendRuntimeException::Error(_("Table column '%s' not found"), column);
 
 	const ibMetaID id = static_cast<ibMetaID>(colInfo->GetColumnID());
 	ibNumber total(0);
@@ -200,7 +200,7 @@ ibValue ibValueModelStorage::TotalOf(const ibString& column) const
 		}
 		if (cell.IsEmpty())
 			continue;   // nothing there adds nothing
-		ibBackendCoreException::Error(_("Table column '%s' holds a value that is not a number (row %d); a column added without a type holds text - declare it as a Number"),
+		ibBackendRuntimeException::Error(_("Table column '%s' holds a value that is not a number (row %d); a column added without a type holds text - declare it as a Number"),
 			column, static_cast<int>(row + 1));
 	}
 	return ibValue(total);
@@ -231,7 +231,7 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 	// "not one of these".
 	ibValueMap* filter = nullptr;
 	if (!argument.ConvertToValue(filter))
-		ibBackendCoreException::Error(_("FindRows expects a Structure of column = value"));
+		ibBackendRuntimeException::Error(_("FindRows expects a Structure of column = value"));
 
 	// The filter's columns are resolved FIRST: a name that is not a column is a mistake worth seeing, and
 	// "no rows" would be the wrong way to say it.
@@ -243,7 +243,7 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
 			columns != nullptr ? columns->GetColumnByName(name) : nullptr;
 		if (colInfo == nullptr)
-			ibBackendCoreException::Error(_("Table column '%s' not found"), name);
+			ibBackendRuntimeException::Error(_("Table column '%s' not found"), name);
 		terms.push_back({ static_cast<ibMetaID>(colInfo->GetColumnID()), entry.value, colInfo->IsColumnIndexed() });
 	}
 
@@ -724,7 +724,7 @@ bool ibValueModel::ibValueModelColumnCollection::CallAsFunc(const long lMethodNu
 		// A forgotten name is refused by name: the slot would be handed over empty, and Undefined is this
 		// method's word for "no such column".
 		if (lSizeArray < 1 || paParams == nullptr)
-			ibBackendCoreException::Error(_("Find: the column name to look for is not given"));
+			ibBackendRuntimeException::Error(_("Find: the column name to look for is not given"));
 		if (ibValueModelColumnInfo* const colInfo = GetColumnByName(paParams[0]->GetString()))
 			pvarRetValue = colInfo;
 		else

@@ -482,7 +482,7 @@ bool ibMetaDataApplicationStorage::OnAfterSaveDatabase(bool roolback, int flags)
 		// last, with the apply's own state written: the apply is done, the base still works in the one before.
 		if (read && published->IsOpen() && m_applicationInstance != nullptr
 			&& !m_applicationInstance->ReplaceActiveMetaData())
-			ibBackendCoreException::Error(_("The application was applied, but the base could not read it: the sessions "
+			ibBackendException::Error(_("The application was applied, but the base could not read it: the sessions "
 				"to come work in the one before."));
 	}
 	else {

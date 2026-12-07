@@ -15,98 +15,6 @@
 
 #include "backend_mainFrame.h"
 
-#include <mutex>
-#include <thread>
-#include <unordered_map>
-
-namespace {
-// Per-thread error history, kept in ONE process-wide registry keyed by thread
-// id — deliberately not a thread_local.
-//
-// A thread_local with a non-trivial destructor is constructed by __dyn_tls_init
-// at DLL_THREAD_ATTACH, for every thread, whether it ever raises an error or
-// not, and each one costs an 8-byte destructor-registration node. A thread that
-// is still running at process exit is killed without TLS teardown, so that node
-// is never returned: measured 2026-07-30 as six leaked blocks, one per thread
-// outliving shutdown. Per-thread state has no owner, and nothing without an
-// owner can be cleaned up.
-//
-// A static registry has one: the CRT destroys it during exit, and the whole
-// class of leak goes with it. The cost is a lock on the error path, which is by
-// definition not hot.
-//
-// The chain is bounded to keep a runaway-throw loop (compile-side runaway, an
-// FB error inside a reconnect-retry loop) from growing without limit; 64
-// entries cover any startup or login sequence we want to surface to the user.
-constexpr std::size_t kErrorChainMax = 64;
-
-// Same shape as the current-session binding in session.cpp: a namespace-scope
-// lock plus a map keyed by thread id. Trivially destructible flag declared
-// FIRST, so it outlives the map — a thread still running during shutdown reads
-// it, sees the registry is gone, and drops its error rather than touching a
-// destroyed container. That window is not hypothetical here: threads outliving
-// exit are exactly what this registry exists to survive.
-bool s_errorsAlive = false;
-
-std::mutex s_errorMutex;
-std::unordered_map<std::thread::id, std::vector<ibString>> s_errorsByThread;
-
-struct ibErrorsLifetime {
-	ibErrorsLifetime() { s_errorsAlive = true; }
-	~ibErrorsLifetime() { s_errorsAlive = false; }
-} s_errorsLifetime;
-} // namespace
-
-void ibBackendException::PushLastError(const ibString& description)
-{
-	if (description.IsEmpty() || !s_errorsAlive) return;
-
-	std::lock_guard<std::mutex> lock(s_errorMutex);
-	std::vector<ibString>& chain = s_errorsByThread[std::this_thread::get_id()];
-	if (chain.size() >= kErrorChainMax)
-		chain.erase(chain.begin());
-	chain.push_back(description);
-}
-
-ibString ibBackendException::GetLastError()
-{
-	// Drain semantics preserved for legacy callers (mainApp's
-	// appDataCreate* failure path). Returns the most recent entry and
-	// clears the chain — same one-string surface as before.
-	if (!s_errorsAlive) return ibEmptyString;
-
-	std::lock_guard<std::mutex> lock(s_errorMutex);
-	auto found = s_errorsByThread.find(std::this_thread::get_id());
-	if (found == s_errorsByThread.end() || found->second.empty()) return ibEmptyString;
-	ibString last = found->second.back();
-	// Drop the whole entry, not just its contents: the map is then bounded by
-	// threads holding a PENDING error, not by every thread ever seen.
-	s_errorsByThread.erase(found);
-	return last;
-}
-
-std::vector<ibString> ibBackendException::DrainLastErrors()
-{
-	std::vector<ibString> out;
-	if (!s_errorsAlive) return out;
-
-	std::lock_guard<std::mutex> lock(s_errorMutex);
-	auto found = s_errorsByThread.find(std::this_thread::get_id());
-	if (found != s_errorsByThread.end()) {
-		out.swap(found->second);
-		s_errorsByThread.erase(found);
-	}
-	return out;
-}
-
-std::vector<ibString> ibBackendException::PeekLastErrors()
-{
-	if (!s_errorsAlive) return {};
-
-	std::lock_guard<std::mutex> lock(s_errorMutex);
-	auto found = s_errorsByThread.find(std::this_thread::get_id());
-	return found != s_errorsByThread.end() ? found->second : std::vector<ibString>();
-}
 
 //////////////////////////////////////////////////////////////////////
 //					List of error messages							//
@@ -249,7 +157,7 @@ static_assert(sizeof(gs_listErrorString) / sizeof(gs_listErrorString[0]) == ibSc
 //////////////////////////////////////////////////////////////////////
 
 ibBackendException::ibBackendException(const ibString& strErrorDescription)
-	: ibCoreException(strErrorDescription), m_errorHandled(false)
+	: ibCoreException(strErrorDescription)
 {
 #ifdef DEBUG
 	// "thrown", said as such: a line per exception MADE — every level a cancel walks out of makes one — and
@@ -261,20 +169,12 @@ ibBackendException::ibBackendException(const ibString& strErrorDescription)
 	// events, and an error that goes only to the log pane cannot be lined up against the statement
 	// that caused it. Written at CONSTRUCTION rather than at the catch site, so it records the ones
 	// that are handled and swallowed too — which is exactly the class of thing this trace exists for.
-
-	if (auto* puState = ibSession::GetPUState())
-		puState->Raise();
-
-	// Append to the calling thread's chain so consumers can see the
-	// full sequence of failures that produced the visible one. Previous
-	// single-string ms_strError dropped every prior failure on the next
-	// throw, leaving the user with a misleading "last in wins" message.
-	PushLastError(strErrorDescription);
+	// (The chain of the thread's refusals is the base's: ibCoreException's ctor pushes this one.)
 }
 
 #include "backend/metaCollection/metaModuleObject.h"
 
-void ibBackendException::ProcessError(const ibBackendException& err, const ibByteUnit& error)
+void ibBackendException::ProcessError(const ibCoreException& err, const ibByteUnit& error)
 {
 	const bool isEvalMode = ibBackendException::IsEvalMode();
 
@@ -282,7 +182,7 @@ void ibBackendException::ProcessError(const ibBackendException& err, const ibByt
 	const ibString& strModuleName = error.m_strModuleName;
 	const ibString& strDocPath = error.m_strDocPath;
 
-	if (!err.m_errorHandled) {
+	if (!err.IsErrorHandled()) {
 
 		if (activeMetaData != nullptr) {
 
@@ -324,7 +224,7 @@ void ibBackendException::ProcessError(const ibBackendException& err, const ibByt
 			const ibString strCodeError = isEvalMode ? ibString(ibEmptyString) :
 				ibBackendException::FindErrorCodeLine(strModuleData, error.m_numString);
 
-			ibBackendException::ProcessExceptionError(strFileName,
+			ProcessExceptionError(strFileName,
 				strModuleName, strDocPath,
 				error.m_numString, isEvalMode ? error.m_numLine : error.m_numLine + 1,
 				strCodeError, ibNOT_FOUND, err.GetErrorDescription(),
@@ -350,7 +250,7 @@ void ibBackendException::ProcessError(const ibBackendException& err, const ibByt
 		}
 		else {
 
-			ibBackendException::ProcessExceptionError(strFileName,
+			ProcessExceptionError(strFileName,
 				strModuleName, strDocPath,
 				error.m_numString, error.m_numLine + 1,
 				ibEmptyString, ibNOT_FOUND, err.GetErrorDescription(),
@@ -358,9 +258,7 @@ void ibBackendException::ProcessError(const ibBackendException& err, const ibByt
 			);
 		}
 
-		err.m_errorModule  = strModuleName;
-		err.m_errorLine    = error.m_numLine + 1;   // 1-based, as the journal line above writes it
-		err.m_errorHandled = true;
+		err.SetErrorHandled();   // where it was, the frame it happened in has already put on it (ibProcUnit::ExecuteFrame)
 	}
 
 	// The caller rethrows, and it rethrows after its catch has returned.
@@ -391,9 +289,13 @@ void ibBackendException::ProcessError(const ibString& strFileName,
 	// enough, and an application written in Russian or Ukrainian hits it the same way — which is how
 	// it was found: by bisecting a whole imported application down to one manager module that crashed the
 	// compiler at base open (2026-08-24).
-	ibBackendCoreException::Error(ibT("%s"),
-		ibBackendException::ProcessExceptionError(strFileName, strModuleName, strDocPath, currPos, currLine, strCodeError, codeError, strErrorDesc,
-			ibDiagnosticKind::Compile));
+	const ibBackendCompileException err(Format(ibT("%s"),
+		ProcessExceptionError(strFileName, strModuleName, strDocPath, currPos, currLine, strCodeError, codeError, strErrorDesc,
+			ibDiagnosticKind::Compile)));
+	// Born where it was refused, and as said: a run it is met in neither places it again nor says it twice.
+	err.SetErrorPlace(strModuleName, currLine);
+	err.SetErrorHandled();
+	throw err;
 }
 
 ////////////////////////////////////////////////////////////////////
@@ -448,7 +350,9 @@ ibString ibBackendException::ProcessExceptionError(const ibString& strFileName,
 	ibDiagnostics::Publish(diagnostic);
 
 	ibString strErrorMessage;
-	strErrorMessage += ibT("{") + strModuleName + ibT("(") + (isEvalMode ? ibString(ibT(" ")) : ibString::Format(ibT("%i"), currLine)) + ibT(")}: ");
+	// The place, where there is one: an evaluated expression is no module, and `{(1)}` named nothing.
+	if (!strModuleName.IsEmpty())
+		strErrorMessage += ibT("{") + strModuleName + ibT("(") + (isEvalMode ? ibString(ibT(" ")) : ibString::Format(ibT("%i"), currLine)) + ibT(")}: ");
 	strErrorMessage += diagnostic.m_message + ibT("\n");
 	strErrorMessage += diagnostic.m_codeLine;
 
@@ -671,55 +575,7 @@ void ibBackendFormException::Error(const ibString& subject)
 			  "(asked for %s)."), subject));
 }
 
-void ibBackendLockException::VersionChangedThrow(const ibString& objectSynonym,
-                                                  const ibString& expected,
-                                                  const ibString& actual)
-{
-	const ibString msg = ibString::Format(
-		_("%s: data was changed by another user. Please reload (expected version %s, found %s)."),
-		objectSynonym, expected, actual);
-	throw ibBackendLockException(Kind::VersionChanged, msg);
-}
-
-void ibBackendLockException::RowLockTimeoutThrow(const ibString& objectSynonym)
-{
-	const ibString msg = ibString::Format(
-		_("%s is currently being edited by another user. Please try again."),
-		objectSynonym);
-	throw ibBackendLockException(Kind::RowLockTimeout, msg);
-}
-
-// ⭐ WHAT, WHO, SINCE WHEN, AND WHAT FREES IT. It said "<guid> is locked by another session." - an identity nobody
-// knows, and no holder a person could find (a session without a user has no name): a lock met while loading a demo base
-// over MCP could not be traced to the window holding it (2026-11-19). The holder is a user, or the program on its
-// computer; what frees a lock is its holder letting it go, or its session ended. (It said "open for editing … closed
-// there" — a form's words, in an engine that knows no form, read over a LOCK's wait and a write's too, 2026-11-26.)
-void ibBackendLockException::LockConflictThrow(const ibString& objectName,
-                                                const ibString& blockingUser,
-                                                const ibDateTime& since)
-{
-	const ibString holder = blockingUser.IsEmpty() ? ibString(_("another session")) : blockingUser;
-	const ibString msg = since.IsEmpty()
-		? ibString::Format(
-			_("%s is locked by %s. It is free when that session lets it go or ends."),
-			objectName, holder)
-		: ibString::Format(
-			_("%s is locked by %s since %s. It is free when that session lets it go or ends."),
-			objectName, holder, since.ToString());
-	throw ibBackendLockException(Kind::LockConflict, msg, objectName, blockingUser);
-}
-
-// …AND WHY NOT WAITED: the holder waits for this session, so the wait would end only at its timeout, in both.
-void ibBackendLockException::DeadlockThrow(const ibString& objectName, const ibString& blockingUser)
-{
-	const ibString holder = blockingUser.IsEmpty() ? ibString(_("another session")) : blockingUser;
-	const ibString msg = ibString::Format(
-		_("%s is locked by %s, which waits for a lock this session holds: neither could go on, so this one is "
-		  "refused. Run it again."),
-		objectName, holder);
-	throw ibBackendLockException(Kind::Deadlock, msg, objectName, blockingUser);
-}
-
+// ibBackendLockException's in backend/lock/lockException.cpp, beside the lock manager.
 // ibBackendDatabaseException + ibDatabaseLayerException implementations
 // live in backend/databaseLayer/databaseLayerException.cpp, next to the
 // rest of the database layer.

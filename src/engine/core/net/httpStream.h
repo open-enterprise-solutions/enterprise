@@ -12,7 +12,7 @@
 
 #include <asio/ip/tcp.hpp>
 
-#include "core/exception.h"   // ibErrorText — why a socket failed, as a refusal here says it
+#include "core/core_exception.h"   // ibErrorText — why a socket failed, as a refusal here says it
 
 class ibHttpStream {
 public:

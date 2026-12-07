@@ -80,13 +80,13 @@ bool ibValueManagerDataObjectCatalog::CallAsFunc(const long lMethodNum, ibValue&
 		}
 		if (lSizeArray > 0 && paParams[0]->GetType() != ibValueTypes::TYPE_EMPTY) {
 			if (!m_metaObject->HasParentLink())
-				ibBackendCoreException::Error(_("Select: '%s' has no hierarchy - there is no parent to select by"), m_metaObject->GetName());
+				ibBackendRuntimeException::Error(_("Select: '%s' has no hierarchy - there is no parent to select by"), m_metaObject->GetName());
 			filter->Insert(m_metaObject->GetDataParent()->GetName(), *paParams[0]);
 		}
 		if (lSizeArray > 1 && paParams[1]->GetType() != ibValueTypes::TYPE_EMPTY) {
 			const ibValueMetaObjectAttributePredefined* owner = m_metaObject->GetCatalogOwner();
 			if (owner == nullptr || owner->GetClsidCount() == 0)
-				ibBackendCoreException::Error(_("Select: '%s' has no list owner - there is no owner to select by"), m_metaObject->GetName());
+				ibBackendRuntimeException::Error(_("Select: '%s' has no list owner - there is no owner to select by"), m_metaObject->GetName());
 			filter->Insert(owner->GetName(), *paParams[1]);
 		}
 		pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject, ibValue(filter));

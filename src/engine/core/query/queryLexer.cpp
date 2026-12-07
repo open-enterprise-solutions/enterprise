@@ -4,7 +4,7 @@
 
 #include "queryLexer.h"
 
-#include "core/exception.h"       // ibCoreException — a lexer refusal is still one
+#include "core/core_exception.h"       // ibCoreException — a lexer refusal is still one
 #include "core/query/queryRefusal.h"   // ibQueryRefusal — the text does not read: where and why, as data
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words

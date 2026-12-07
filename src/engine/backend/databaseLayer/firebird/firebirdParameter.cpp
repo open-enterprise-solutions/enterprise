@@ -10,8 +10,8 @@ void ibDatabaseParameterFirebird::RequireParameterBuffer() const
 {
 	if (m_pParameter != nullptr && m_pParameter->sqldata != nullptr)
 		return;
-	ibBackendCoreException::Error(
-		_("Firebird: parameter buffer is not allocated (the prepared statement has no such parameter) - the table structure is likely out of date"));
+	ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
+		_("Firebird: parameter buffer is not allocated (the prepared statement has no such parameter) - the table structure is likely out of date")));
 }
 
 // ctor
@@ -152,9 +152,9 @@ void ibDatabaseParameterFirebird::Set(const ibNumber& dblValue)
 	const auto storedInteger = [](const ibNumber& stored, int64_t low, int64_t high, const ibChar* what) {
 		int64_t out = 0;
 		if (stored.ToInt(out) != 0 || out < low || out > high) {
-			ibBackendCoreException::Error(
+			ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Constraint, ibBackendDatabaseException::Format(
 				_("Firebird: the value does not fit the %s column it is written to (scaled: %s)"),
-				what, stored.ToString());
+				what, stored.ToString()));
 		}
 		return out;
 	};
@@ -199,9 +199,9 @@ void ibDatabaseParameterFirebird::Set(const ibNumber& dblValue)
 		if (m_numValue.ToInt(int64val) != 0) {
 			unsigned long long bits = 0;
 			if (m_numValue.ToInt(bits) != 0) {
-				ibBackendCoreException::Error(
+				ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Constraint, ibBackendDatabaseException::Format(
 					_("Firebird: the value does not fit the BIGINT column it is written to (scaled: %s)"),
-					m_numValue.ToString());
+					m_numValue.ToString()));
 			}
 			int64val = std::bit_cast<int64_t>(bits);
 		}
@@ -229,9 +229,9 @@ void ibDatabaseParameterFirebird::Set(const ibNumber& dblValue)
 		//
 		// The SQL type is in the message because it is the whole diagnosis: it says what the
 		// statement wanted, and the caller knows what it sent.
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
 			_("Firebird: a number was bound to a parameter the statement declares as SQL type %d"),
-			nType);
+			nType));
 	}
 
 	m_nNullFlag = 0;
@@ -256,8 +256,8 @@ void ibDatabaseParameterFirebird::Set(int nValue)
 		return;
 	}
 	if (nType != SQL_LONG)
-		ibBackendCoreException::Error(
-			_("Firebird: an integer was bound to a parameter the statement declares as SQL type %d"), nType);
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
+			_("Firebird: an integer was bound to a parameter the statement declares as SQL type %d"), nType));
 
 	m_nParameterType = ibDatabaseParameterFirebird::PARAM_INT;
 	m_nValue = nValue;
@@ -287,9 +287,9 @@ void ibDatabaseParameterFirebird::Set(double dblValue)
 	else
 	{
 		// Raises for the same reason the number branch above does — see the note there.
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
 			_("Firebird: a double was bound to a parameter the statement declares as SQL type %d"),
-			nType);
+			nType));
 	}
 
 	m_nNullFlag = 0;
@@ -352,9 +352,9 @@ void ibDatabaseParameterFirebird::Set(const ibDateTimeParts& date)
 	else
 	{
 		// Raises for the same reason the number branch above does — see the note there.
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
 			_("Firebird: a date was bound to a parameter the statement declares as SQL type %d"),
-			nType);
+			nType));
 	}
 
 	m_nNullFlag = 0;
@@ -418,9 +418,9 @@ void ibDatabaseParameterFirebird::Set(const void* pData, long nDataLength)
 		// Raises for the same reason the number branch above does. Left to fall through, the slot kept no data
 		// and was marked set, and the engine refused the whole statement far from here: bytes of a reference bound
 		// to a TIMESTAMP read "empty pointer to data at SQLVAR index 13" (2026-11-19).
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
 			_("Firebird: bytes were bound to a parameter the statement declares as SQL type %d"),
-			nType);
+			nType));
 	}
 
 	m_nNullFlag = 0;

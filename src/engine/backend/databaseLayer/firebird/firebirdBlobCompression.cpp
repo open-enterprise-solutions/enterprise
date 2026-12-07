@@ -1,6 +1,6 @@
 #include "firebirdBlobCompression.h"
 
-#include "backend/backend_exception.h"
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException — a corrupt value refused
 #include "core/diagnostics/journal.h"   // ibJournal — this TU does not pull in backend_core.h
 #include "core/memory/compression.h"   // ibZlibDeflate / ibZlibInflate
 
@@ -104,9 +104,9 @@ ibMemoryBuffer ibFirebirdBlobCompression::Unwrap(const void* data, size_t size) 
 	// refusing, because refusing is visible.
 	ibMemoryBuffer out;
 	if (!ibZlibInflate(body, bodyN, out)) {
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Driver, ibBackendDatabaseException::Format(
 			_("Firebird: the compressed value is corrupt (%llu bytes read before the error)"),
-			(unsigned long long)out.GetDataLen());
+			(unsigned long long)out.GetDataLen()));
 	}
 
 	return out;

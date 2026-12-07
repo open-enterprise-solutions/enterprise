@@ -348,7 +348,7 @@ bool ibValueMap::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValu
 		// `c.Get()` would answer Undefined - which is this method's word for "the key is not
 		// there" and would say it about a key nobody asked about.
 		if (lSizeArray < 1 || paParams == nullptr)
-			ibBackendCoreException::Error(_("Get: the key to look for is not given"));
+			ibBackendRuntimeException::Error(_("Get: the key to look for is not given"));
 		// Through Property, which is the lookup that does not raise -- and which a Structure
 		// overrides to refuse a key that is not a field name, so Get refuses it there too.
 		// A key that is not there leaves the value untouched, and it starts empty: Undefined.
@@ -399,7 +399,7 @@ void ibValueMap::Insert(const ibValue& varKeyValue, const ibValue& cValue)
 	const size_t hash = HashOf(varKeyValue);
 	// A repeat is refused, in every process: an owner for whom a repeat is no error says so with SetAt.
 	if (FindWithHash(varKeyValue, hash) >= 0) {
-		ibBackendCoreException::Error(_("Key '%s' is already using!"), varKeyValue.GetString());
+		ibBackendRuntimeException::Error(_("Key '%s' is already using!"), varKeyValue.GetString());
 		return;
 	}
 	m_listValue.emplace_back(varKeyValue, cValue, hash);
@@ -444,7 +444,7 @@ bool ibValueMap::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 		pvarValue = m_listValue[idx].value;
 		return true;
 	}
-	ibBackendCoreException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
+	ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
 	return false;
 }
 
@@ -463,7 +463,7 @@ bool ibValueStructure::Init(ibValue** paParams, const long lSizeArray)
 	// First arg must be a string with comma-separated field names.
 	const ibValue* fieldsArg = paParams[0];
 	if (fieldsArg == nullptr || fieldsArg->GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(
+		ibBackendRuntimeException::Error(
 			_("Structure ctor: first argument must be a comma-separated field name string"));
 		return false;
 	}
@@ -511,7 +511,7 @@ bool ibValueStructure::Init(ibValue** paParams, const long lSizeArray)
 bool ibValueStructure::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
 	if (varKeyValue.GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(st_error_conversion);
+		ibBackendRuntimeException::Error(st_error_conversion);
 		return false;
 	}
 	return ibValueMap::GetAt(varKeyValue, pvarValue);
@@ -520,7 +520,7 @@ bool ibValueStructure::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 bool ibValueStructure::SetAt(const ibValue& varKeyValue, const ibValue& cValue)
 {
 	if (varKeyValue.GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(st_error_conversion);
+		ibBackendRuntimeException::Error(st_error_conversion);
 		return false;
 	}
 
@@ -530,7 +530,7 @@ bool ibValueStructure::SetAt(const ibValue& varKeyValue, const ibValue& cValue)
 void ibValueStructure::Delete(const ibValue& varKeyValue)
 {
 	if (varKeyValue.GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(st_error_conversion);
+		ibBackendRuntimeException::Error(st_error_conversion);
 		return;
 	}
 
@@ -540,7 +540,7 @@ void ibValueStructure::Delete(const ibValue& varKeyValue)
 void ibValueStructure::Insert(const ibValue& varKeyValue, const ibValue& cValue)
 {
 	if (varKeyValue.GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(st_error_conversion);
+		ibBackendRuntimeException::Error(st_error_conversion);
 		return;
 	}
 
@@ -550,7 +550,7 @@ void ibValueStructure::Insert(const ibValue& varKeyValue, const ibValue& cValue)
 bool ibValueStructure::Property(const ibValue& varKeyValue, ibValue& cValueFound)
 {
 	if (varKeyValue.GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(st_error_conversion);
+		ibBackendRuntimeException::Error(st_error_conversion);
 		return false;
 	}
 

@@ -20,7 +20,7 @@
 #include "appstudio/mainFrame/metaTree/treeApplication.h"
 #include "appstudio/backend/metaCollection/metaDiff.h"
 #include "appstudio/docManager/templates/docViewApplicationCompare.h"
-#include "core/exception.h"   // ibCoreException — a directory of files refused on this computer, said here
+#include "core/core_exception.h"   // ibCoreException — a directory of files refused on this computer, said here
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibMetaData, ibProtocol::ibSchema::ibApplicationCompare
 
 // Common shape for the three places that save the application before

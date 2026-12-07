@@ -431,7 +431,7 @@ ibValueMetaObject* ibMetaData::CreateMetaObject(const ibClassID& clsidIn, ibValu
 	// mean "the owner has no opinion — build it anyway"; in ibValueMetaObject::Init, four lines of
 	// FilterChild away, the same zero means "refused". So a child its owner had already declined
 	// was built, attached, refused on attachment, destroyed, and the refusal came back as
-	// ibBackendCoreException *"Error initializing object 'Dimension'"* — an exception raised for an
+	// ibBackendRuntimeException *"Error initializing object 'Dimension'"* — an exception raised for an
 	// ordinary answer, journalled at exception level, and surfaced to the person as a modal warning
 	// carrying a truncated number. Pasting a register's contents onto a document produced six.
 	//

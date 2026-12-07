@@ -1,6 +1,6 @@
 #include "backend/lock/lockFile.h"
 
-#include "backend/backend_exception.h"
+#include "backend/lock/lockException.h"   // ibBackendLockException — the file refused, or the key
 #include "core/diagnostics/crashGuard.h"   // CurrentPidPortable — whose slot it is
 #include "core/diagnostics/journal.h"
 #include "core/fileSystem.h"               // ibPathOf / ibTextOf — the file named once in the process
@@ -143,7 +143,8 @@ void Append(std::vector<unsigned char>& out, const ibLockFile::ibRow& row)
 	const std::string ns = row.m_namespace.ToUtf8(), hash = row.m_keyHash.ToUtf8(), key = row.m_keyData.ToUtf8();
 	const std::size_t bytes = sizeof(ibRowHead) + ns.size() + hash.size() + key.size();
 	if (bytes > 0xFFFF)
-		ibBackendCoreException::Error(_("A key of %s is too long to be held"), row.m_namespace);
+		ibBackendLockException::Throw(ibBackendLockException::Kind::UnsupportedKey,
+			ibBackendLockException::Format(_("A key of %s is too long to be held"), row.m_namespace));
 	ibRowHead head{};
 	head.bytes = static_cast<std::uint16_t>(bytes);
 	std::memcpy(head.lockGuid, row.m_lockGuid.bytes().data(), 16);
@@ -423,14 +424,14 @@ ibLockFile::~ibLockFile()
 void ibLockFile::Open()
 {
 	if (!m_file.IsOpen())
-		ibBackendCoreException::Error(_("The lock file %s cannot be opened"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be opened"), m_file.GetPath()));
 	ibHeader header{};
 	if (m_file.ReadAt(0, &header, sizeof(header)) && IsValid(header))
 		return;
 	std::lock_guard<std::recursive_mutex> serialised(m_share->m_mtx);
 	const ibFileByteLock whole(m_file, kFileByte, ibFileByteLock::ibMode::Exclusive, kHoldWaitMs);
 	if (!whole.HoldsByte())
-		ibBackendCoreException::Error(_("The lock file %s stayed held by another process"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s stayed held by another process"), m_file.GetPath()));
 	if (m_file.ReadAt(0, &header, sizeof(header)) && IsValid(header))
 		return;   // another process made it meanwhile
 	// A new file, or one laid out otherwise: made anew — the directory and the slots empty, no region made yet.
@@ -444,7 +445,7 @@ void ibLockFile::Open()
 	header.end     = kRegionsAt;
 	const std::vector<unsigned char> zeros(static_cast<std::size_t>(kRegionsAt - kDirectoryAt), 0);
 	if (!m_file.WriteAt(kDirectoryAt, zeros.data(), zeros.size()) || !m_file.WriteAt(0, &header, sizeof(header)))
-		ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 	m_file.Truncate(kRegionsAt);   // what the file of before held past it is nobody's
 }
 
@@ -465,14 +466,14 @@ int ibLockFile::RegionOf(const ibString& ns)
 		const std::uint64_t at = kDirectoryAt + region * sizeof(ibRegionEntry);
 		ibRegionEntry entry{};
 		if (!m_file.ReadAt(at, &entry, sizeof(entry)))
-			ibBackendCoreException::Error(_("The lock file %s cannot be read"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be read"), m_file.GetPath()));
 		if (entry.name == name)
 			return m_share->m_regionOf[ns] = region;
 		if (entry.name != 0)
 			continue;
 		const ibFileByteLock whole(m_file, kFileByte, ibFileByteLock::ibMode::Exclusive, kHoldWaitMs);
 		if (!whole.HoldsByte())
-			ibBackendCoreException::Error(_("The lock file %s stayed held by another process"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s stayed held by another process"), m_file.GetPath()));
 		m_file.ReadAt(at, &entry, sizeof(entry));
 		if (entry.name == name)
 			return m_share->m_regionOf[ns] = region;
@@ -480,7 +481,7 @@ int ibLockFile::RegionOf(const ibString& ns)
 			continue;   // another table's since
 		entry.name = name;
 		if (!m_file.WriteAt(at, &entry, sizeof(entry)))
-			ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 		return m_share->m_regionOf[ns] = region;
 	}
 	return m_share->m_regionOf[ns] = first;
@@ -491,7 +492,7 @@ ibLockFile::ibCachedRegion& ibLockFile::ReadRegion(int region)
 	ibCachedRegion& cached = m_share->m_regions[region];
 	ibRegionEntry entry{};
 	if (!m_file.ReadAt(kDirectoryAt + region * sizeof(ibRegionEntry), &entry, sizeof(entry)))
-		ibBackendCoreException::Error(_("The lock file %s cannot be read"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be read"), m_file.GetPath()));
 	if (entry.offset == 0) {
 		cached.Clear();
 		cached.m_generation = 0;
@@ -501,7 +502,7 @@ ibLockFile::ibCachedRegion& ibLockFile::ReadRegion(int region)
 		return cached;   // nobody wrote it since this process did, or read it
 	std::vector<unsigned char> bytes(entry.used);
 	if (!bytes.empty() && !m_file.ReadAt(entry.offset, bytes.data(), bytes.size()))
-		ibBackendCoreException::Error(_("The lock file %s cannot be read"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be read"), m_file.GetPath()));
 	cached.Load(std::move(bytes));
 	cached.m_generation = entry.generation;
 	return cached;
@@ -527,7 +528,7 @@ void ibLockFile::WriteRegion(int region, ibCachedRegion& cached)
 	const std::uint64_t at = kDirectoryAt + region * sizeof(ibRegionEntry);
 	ibRegionEntry entry{};
 	if (!m_file.ReadAt(at, &entry, sizeof(entry)))
-		ibBackendCoreException::Error(_("The lock file %s cannot be read"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be read"), m_file.GetPath()));
 	if (cached.m_goneBytes > 0 && cached.m_goneBytes * 2 > cached.m_bytes.size())
 		cached.Compact();
 	if (cached.m_marks.size() > 8) {
@@ -545,7 +546,7 @@ void ibLockFile::WriteRegion(int region, ibCachedRegion& cached)
 		const ibFileByteLock whole(m_file, kFileByte, ibFileByteLock::ibMode::Exclusive, kHoldWaitMs);
 		ibHeader header{};
 		if (!whole.HoldsByte() || !m_file.ReadAt(0, &header, sizeof(header)))
-			ibBackendCoreException::Error(_("The lock file %s stayed held by another process"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s stayed held by another process"), m_file.GetPath()));
 		header.left   += entry.offset != 0 ? entry.capacity : 0;
 		entry.offset   = header.end;
 		entry.capacity = capacity;
@@ -553,18 +554,18 @@ void ibLockFile::WriteRegion(int region, ibCachedRegion& cached)
 		cached.m_bytesAt = 0;   // a new room: all of it written
 		cached.m_marks.clear();
 		if (!m_file.WriteAt(0, &header, sizeof(header)))
-			ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 	}
 	for (const std::size_t mark : cached.m_marks)
 		if (!m_file.WriteAt(entry.offset + mark, cached.m_bytes.data() + mark, 1))
-			ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 	const std::size_t from = cached.m_bytesAt;
 	entry.used       = static_cast<std::uint32_t>(cached.m_bytes.size());
 	entry.generation = entry.generation != 0 ? entry.generation + 1 : FirstGeneration();
 	if ((cached.m_bytes.size() > from
 	     && !m_file.WriteAt(entry.offset + from, cached.m_bytes.data() + from, cached.m_bytes.size() - from))
 	    || !m_file.WriteAt(at, &entry, sizeof(entry)))
-		ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 	cached.m_generation = entry.generation;
 	cached.Begin();
 }
@@ -673,7 +674,7 @@ void ibLockFile::Change(const std::vector<ibString>& namespaces, const std::func
 			for (const int region : regions) {
 				held.emplace_back(m_file, RegionByte(region), ibFileByteLock::ibMode::Exclusive, kHoldWaitMs);
 				if (!held.back().HoldsByte())
-					ibBackendCoreException::Error(_("The lock file %s stayed held by another process"), m_file.GetPath());
+					ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s stayed held by another process"), m_file.GetPath()));
 				ibCachedRegion& cached = ReadRegion(region);
 				cached.Begin();
 				std::vector<int> dead;   // a slot asked once a change, not once a row
@@ -707,7 +708,8 @@ void ibLockFile::ibBatch::EachOfKey(const ibString& ns, std::uint64_t fieldsHash
 {
 	const auto known = m_regionOf.find(ns);
 	if (known == m_regionOf.end())
-		ibBackendCoreException::Error(ibT("ibLockFile: the rows of '%s' were asked of a batch that did not name it"), ns);
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile,
+			ibBackendLockException::Format(ibT("ibLockFile: the rows of '%s' were asked of a batch that did not name it"), ns));
 	const ibCachedRegion& cached = *known->second;
 	const auto [from, to] = cached.m_byKey.equal_range(KeyOf(ns, keyData));
 	for (auto at = from; at != to; ++at) {
@@ -732,7 +734,8 @@ void ibLockFile::ibBatch::Add(ibRow row)
 {
 	const auto known = m_regionOf.find(row.m_namespace);
 	if (known == m_regionOf.end())
-		ibBackendCoreException::Error(ibT("ibLockFile: a row of '%s' was added to a batch that did not name it"), row.m_namespace);
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile,
+			ibBackendLockException::Format(ibT("ibLockFile: a row of '%s' was added to a batch that did not name it"), row.m_namespace));
 	known->second->Add(std::move(row));
 }
 
@@ -778,7 +781,7 @@ void ibLockFile::EachRegion(const std::function<bool(std::vector<ibRow>&)>& chan
 			continue;
 		const ibFileByteLock held(m_file, RegionByte(region), ibFileByteLock::ibMode::Exclusive, kHoldWaitMs);
 		if (!held.HoldsByte())
-			ibBackendCoreException::Error(_("The lock file %s stayed held by another process"), m_file.GetPath());
+			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s stayed held by another process"), m_file.GetPath()));
 		try {
 			std::vector<ibRow> rows = ReadRegion(region).LiveRows();
 			const bool dropped = std::erase_if(rows, [this](const ibRow& row) { return !IsAlive(row.m_slot); }) > 0;
@@ -873,7 +876,7 @@ void ibLockFile::MakeSlotPage(int page)
 	std::uint64_t made = 0;
 	const std::uint64_t entry = kSlotPagesAt + page * sizeof(std::uint64_t);
 	if (!whole.HoldsByte() || !m_file.ReadAt(0, &header, sizeof(header)) || !m_file.ReadAt(entry, &made, sizeof(made)))
-		ibBackendCoreException::Error(_("The lock file %s stayed held by another process"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s stayed held by another process"), m_file.GetPath()));
 	if (made != 0)
 		return;
 	const std::vector<unsigned char> zeros(static_cast<std::size_t>(kSlotPageBytes), 0);
@@ -881,7 +884,7 @@ void ibLockFile::MakeSlotPage(int page)
 	header.end += kSlotPageBytes;
 	if (!m_file.WriteAt(at, zeros.data(), zeros.size()) || !m_file.WriteAt(entry, &at, sizeof(at))
 	    || !m_file.WriteAt(0, &header, sizeof(header)))
-		ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 }
 
 int ibLockFile::TakeSlot(const ibGuid& owner, const ibString& user, const ibString& computer)
@@ -921,7 +924,7 @@ int ibLockFile::TakeSlot(const ibGuid& owner, const ibString& user, const ibStri
 			PutText(record.user, sizeof(record.user), user);
 			PutText(record.computer, sizeof(record.computer), computer);
 			if (!m_file.WriteAt(at, &record, sizeof(record)))
-				ibBackendCoreException::Error(_("The lock file %s cannot be written"), m_file.GetPath());
+				ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 			m_share->m_slots.insert(slot);
 			m_slots.emplace(slot, std::move(hold));
 			m_share->m_nextSlot = slot + 1;   // the next owner looks past it, not again through what is held
@@ -931,7 +934,7 @@ int ibLockFile::TakeSlot(const ibGuid& owner, const ibString& user, const ibStri
 			break;
 		MakeSlotPage(made / kSlotsPerPage);
 	}
-	ibBackendCoreException::Error(_("The lock file %s has no free slot for another owner"), m_file.GetPath());
+	ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s has no free slot for another owner"), m_file.GetPath()));
 	return -1;
 }
 

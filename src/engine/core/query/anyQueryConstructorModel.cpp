@@ -4,7 +4,7 @@
 
 #include "anyQueryConstructorModel.h"
 
-#include "core/exception.h"     // ibCoreException — a half-typed text keeps its roles
+#include "core/core_exception.h"     // ibCoreException — a half-typed text keeps its roles
 #include "core/query/queryParser.h"   // ibQueryCastType / ibQueryMakeCast — a primitive CAST, both ways
 #include "core/query/queryRender.h"   // ibRenderQueryExpr — an unaliased projection is named by its own text
 

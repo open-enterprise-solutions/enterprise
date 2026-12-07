@@ -6,5 +6,5 @@
 // which is what an index into the empty collection it built deserves anyway (census, 2026-10-01).
 void ThrowErrorIndexBeyond()
 {
-	ibBackendCoreException::Error(_("Index goes beyond array"));
+	ibBackendRuntimeException::Error(_("Index goes beyond array"));
 }

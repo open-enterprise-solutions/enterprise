@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/xml/xmlDocument.h"
 
 namespace {

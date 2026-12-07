@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 #include "core/formatString.h"
-#include "core/exception.h"   // ibCoreException - a language ICU has no data for
+#include "core/core_exception.h"   // ibCoreException - a language ICU has no data for
 #include "core/description/typeDescription.h"   // ibTypeDescription — what FromTypeDesc is asked
 #include "backend/compiler/value.h"
 

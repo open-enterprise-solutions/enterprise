@@ -34,7 +34,7 @@
 #include "backend/served/servedAddressRegistry.h" // ibServedAddressRegistry (owned via GetServedAddressRegistry)
 #include "core/server/serverConfig.h"      // a server reads where its base lives itself
 
-#include "backend/backend_exception.h"        // ibBackendCoreException — a build with no driver says so
+#include "backend/backend_exception.h"        // ibBackendException — a build with no driver says so
 #include "backend/utils/passwordHash.hpp"
 
 #include "backend/moduleManager/moduleManager.h"
@@ -219,7 +219,7 @@ ibApplicationInstance* ibApplicationInstance::Get(bool required)
 		return nullptr;
 	std::wostringstream thread;
 	thread << std::this_thread::get_id();
-	ibBackendCoreException::Error(_("Thread %s works for no base: it has no session and no base bound to it."),
+	ibBackendException::Error(_("Thread %s works for no base: it has no session and no base bound to it."),
 		ibString(thread.str()));
 	return nullptr;
 }
@@ -726,17 +726,17 @@ ibApplicationInstance* ibApplicationInstance::CreateAppDataEnv(const ibServerIns
 {
 	ibServerConfig config(request.m_folder);
 	if (!config.HasConf())
-		ibBackendCoreException::Error(ibT("no config at %s"), config.GetConfPath());
+		ibBackendException::Error(ibT("no config at %s"), config.GetConfPath());
 	ibString error;
 	if (!config.LoadKey(error))
-		ibBackendCoreException::Error(ibT("%s"), error);
+		ibBackendException::Error(ibT("%s"), error);
 
 	std::vector<ibConfiguredInstance> instances = config.ReadInstances();
 	config.AssignIds(instances);   // its folder is named by its Id
 	const auto base = std::find_if(instances.begin(), instances.end(),
 		[&request](const ibConfiguredInstance& instance) { return instance.m_name == request.m_name; });
 	if (base == instances.end())
-		ibBackendCoreException::Error(ibT("the config %s has no base '%s'"), config.GetConfPath(), request.m_name);
+		ibBackendException::Error(ibT("the config %s has no base '%s'"), config.GetConfPath(), request.m_name);
 
 	ibInstanceStorage storage;
 	storage.m_directory = base->m_path;
@@ -747,11 +747,11 @@ ibApplicationInstance* ibApplicationInstance::CreateAppDataEnv(const ibServerIns
 		storage.m_database = base->m_database;
 		ibString password;
 		if (!config.OpenSecret(base->m_name, ibT("Password"), base->m_password, password, error))
-			ibBackendCoreException::Error(ibT("%s"), error);
+			ibBackendException::Error(ibT("%s"), error);
 		storage.m_password = password;
 	}
 	else if (base->m_kind != ibT("firebird"))
-		ibBackendCoreException::Error(ibT("unknown Kind '%s' - expected firebird or postgresql"), base->m_kind);
+		ibBackendException::Error(ibT("unknown Kind '%s' - expected firebird or postgresql"), base->m_kind);
 	return Open(ibRunMode::eSERVER_MODE, request, storage, false);
 }
 
@@ -773,7 +773,7 @@ ibApplicationInstance* ibApplicationInstance::Open(ibRunMode runMode, const ibIn
 		// (the Release ItemDefinitionGroups had lost `%(PreprocessorDefinitions)`, so nothing was
 		// inherited from ApplicationDefs.props) — and the only symptom anyone could see was an
 		// infobase that would not open, with no reason given, in Release but never in Debug.
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("This build has no Firebird driver (OES_USE_FIREBIRD is not defined), and a base kept in a folder is a Firebird one."));
 		return nullptr;
 #else
@@ -786,7 +786,7 @@ ibApplicationInstance* ibApplicationInstance::Open(ibRunMode runMode, const ibIn
 		// (2026-10-06). Whether to create is this opening's word, said once.
 		const ibString database = storage.m_directory + ibFILE_SEP_PATH + sys_db;
 		if (!create && !ibFileExists(database))
-			ibBackendCoreException::Error(_("There is no base in %s (no %s), and this opening does not create one."),
+			ibBackendException::Error(_("There is no base in %s (no %s), and this opening does not create one."),
 				storage.m_directory, sys_db);
 
 		std::shared_ptr<ibDatabaseLayerFirebird> db(new ibDatabaseLayerFirebird());
@@ -816,7 +816,7 @@ ibApplicationInstance* ibApplicationInstance::Open(ibRunMode runMode, const ibIn
 	// The PostgreSQL base — same silence, same reason, same cure as the Firebird one above.
 	// A build missing this driver would otherwise refuse every server connection with no cause
 	// given, and the search would go to the network and the credentials, where nothing is wrong.
-	ibBackendCoreException::Error(
+	ibBackendException::Error(
 		_("This build has no PostgreSQL driver (OES_USE_POSTGRESQL is not defined), and a base on a database server is a PostgreSQL one."));
 	return nullptr;
 #else
@@ -906,7 +906,7 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		// asked only at the first session, after the bring-up below had written into a base somebody held.
 		ibString heldBy;
 		if (TableAlreadyCreated() && !ibServiceExclusivePolicy::CanOpen(runMode, heldBy))
-			ibBackendCoreException::Error(ibT("%s"), heldBy);
+			ibBackendException::Error(ibT("%s"), heldBy);
 
 		// ⭐ A NEW BASE GETS EVERY TABLE, AND ONLY A NEW ONE. An existing base is opened as it stands: one an earlier
 		// engine shaped is not healed here — the format is not frozen, and such a base is made anew.
@@ -928,7 +928,7 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		// A base with no tables is not opened empty — and says so: a bare refusal left its caller nothing to report
 		// ("did not open: no reason given").
 		else if (!TableAlreadyCreated())
-			ibBackendCoreException::Error(_("The base %s is empty (it has no system tables), and this opening does not create them."),
+			ibBackendException::Error(_("The base %s is empty (it has no system tables), and this opening does not create them."),
 				applicationInstance->GetDatabaseDescription());
 
 		if (!SetLocaleAppDataEnv(request.m_locale))
@@ -967,7 +967,7 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		// works in one of its own (ibSession::AcquireMetaData). An application that does not come up refuses the base.
 		applicationInstance->m_loadMetadataFlags = request.m_loadMetadataFlags;
 		if (!CreateActiveMetaData(applicationInstance, request.m_loadMetadataFlags))
-			ibBackendCoreException::Error(_("The application of the base %s could not be loaded."),
+			ibBackendException::Error(_("The application of the base %s could not be loaded."),
 				applicationInstance->GetDatabaseDescription());
 
 		// …THEN THE DOOR THE SESSIONS COME IN BY — the registry, its policies and its thread. It too used to start with

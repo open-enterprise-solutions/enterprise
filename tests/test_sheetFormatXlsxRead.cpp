@@ -15,7 +15,7 @@
 
 #include "backend/sheetFormat/sheetFormatXlsx.h"
 #include "core/description/spreadsheetDescription.h"
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/fnumber.h"
 
 namespace {

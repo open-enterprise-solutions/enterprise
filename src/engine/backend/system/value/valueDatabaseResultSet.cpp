@@ -46,7 +46,7 @@ bool ibValueResultSet::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	// buffer holds what the allocation left there — a text field's length read from it wrote past the buffer, and
 	// a script that read `rs.A` before `rs.Next()` took the whole application down (2026-11-14).
 	if (m_resultSet == nullptr || !m_onRow)
-		ibBackendCoreException::Error(_("the result set stands on no row: read a field after Next() answers True"));
+		ibBackendRuntimeException::Error(_("the result set stands on no row: read a field after Next() answers True"));
 
 	ibResultSetMetaData* resultSetMetaData = m_resultSet->GetMetaData();
 	if (resultSetMetaData != nullptr) {

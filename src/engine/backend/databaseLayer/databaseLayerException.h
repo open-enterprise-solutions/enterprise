@@ -59,6 +59,11 @@ public:
 		// closed its transaction. The books disagree somewhere; not retryable.
 		NoTransaction,
 
+		// The driver could not do with a value what it was given to: bind it, render it, decode it, or read back
+		// a stored one that is corrupt. Not the server refusing — it was never asked, or what it gave could not be
+		// read. Not retryable: the same value meets the same driver.
+		Driver,
+
 		// Could not classify from native code. Caller treats as
 		// non-retryable by default; rich-text Kind classification can
 		// be added per-driver over time without changing the catch

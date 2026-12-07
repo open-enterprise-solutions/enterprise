@@ -32,7 +32,7 @@
 #include "backend/eventDispatcher.h"   // ibValueFunction IS-A dispatcher — a lambda dispatches by running its own body
 
 #include <memory>   // std::unique_ptr — the string buffer and the object a destination lets go of
-// ibBackendCoreException reaches us transitively via compileCode.h's chain.
+// ibBackendRuntimeException reaches us transitively via compileCode.h's chain.
 
 #pragma region iterator_support
 
@@ -198,15 +198,15 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	{
 		const auto* bfn = GetFunction();
 		if (bfn == nullptr)
-			ibBackendCoreException::Error(_("Cannot call: function value is not initialised"));
+			ibBackendRuntimeException::Error(_("Cannot call: function value is not initialised"));
 
 		ibProcUnitState* const state = ibSession::GetPUState();
 		if (state == nullptr)
-			ibBackendCoreException::Error(_("Cannot call function value without interpreter state"));
+			ibBackendException::Error(_("Cannot call function value without interpreter state"));
 
 		ibProcUnit* runtime = state->GetLambdaRuntime();
 		if (runtime == nullptr)
-			ibBackendCoreException::Error(_("No runtime available for function-value call"));
+			ibBackendException::Error(_("No runtime available for function-value call"));
 
 		// Swap m_pByteCode to the lambda's parent for the dispatch
 		// duration. Execute snapshots m_pByteCode at entry, so nested

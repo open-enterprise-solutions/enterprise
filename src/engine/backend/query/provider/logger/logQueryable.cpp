@@ -12,7 +12,7 @@
 #include "backend/metaCollection/partial/reference/reference.h"  // ibValueReferenceDataObject — the Object of a row
 #include "backend/compiler/typeCtor.h"                           // ibCtorAbstractType::GetClassType — the AnyRef family
 #include "backend/objCtor.h"                                     // ibOpenBarriers — the references the Object may be
-#include "backend/backend_exception.h"                           // ibBackendCoreException — a period that is not a date
+#include "backend/query/queryException.h"                         // ibBackendQuerySyntaxException — a period that is not a date
 #include "backend/metadataSerialization.h"                       // ibDeserializeValue — an event's details, as written
 #include "core/serialize/dataBuilder.h"                          // ibDataNode + ibBinaryProvider — the details payload
 #include "core/memory/memoryStream.h"                            // ibReaderMemory — the payload's bytes, read
@@ -236,7 +236,7 @@ static ibDateTime PeriodMoment(const ibValue& argument, const ibString& slot)
 	if (argument.GetType() == ibValueTypes::TYPE_EMPTY || argument.GetType() == ibValueTypes::TYPE_NULL)
 		return ibDateTime();
 	if (argument.GetType() != ibValueTypes::TYPE_DATE)
-		ibBackendCoreException::Error(_("'%s.%s' takes a date as %s"), ibString(g_logNamespace), ibString(g_logName), slot);
+		ibBackendQuerySyntaxException::Error(_("'%s.%s' takes a date as %s"), ibString(g_logNamespace), ibString(g_logName), slot);
 	return argument.GetDate();
 }
 

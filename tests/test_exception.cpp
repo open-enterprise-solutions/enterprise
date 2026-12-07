@@ -27,7 +27,7 @@
 TEST(BackendException, IsAStdException) {
 	static_assert(std::is_base_of_v<std::exception, ibBackendException>,
 		"a generic boundary catches std::exception — a project exception that is not one is invisible there");
-	static_assert(std::is_base_of_v<ibBackendException, ibBackendCoreException>, "");
+	static_assert(std::is_base_of_v<ibBackendException, ibBackendRuntimeException>, "");
 	static_assert(std::is_base_of_v<ibBackendException, ibBackendInterruptException>, "");
 	static_assert(std::is_base_of_v<ibBackendException, ibBackendAccessException>, "");
 	SUCCEED();
@@ -44,7 +44,7 @@ TEST(BackendException, WhatIsNoexcept) {
 // --- the text survives the trip through the standard base ---------------------
 TEST(BackendException, WhatCarriesTheDescription) {
 	try {
-		ibBackendCoreException::Error(_("Object '%s' is not exist"), wxT("ConstantObject.Rate"));
+		ibBackendRuntimeException::Error(_("Object '%s' is not exist"), wxT("ConstantObject.Rate"));
 		FAIL() << "Error() must throw";
 	}
 	catch (const ibBackendException& err) {
@@ -63,7 +63,7 @@ TEST(BackendException, IsCaughtByAGenericHandler) {
 	ibString whatText;
 
 	try {
-		ibBackendCoreException::Error(wxT("registry thread failed"));
+		ibBackendRuntimeException::Error(wxT("registry thread failed"));
 	}
 	catch (const std::exception& e) {          // no knowledge of the project's types
 		caughtAsStd = true;
@@ -112,7 +112,7 @@ TEST(BackendException, DerivedHandlerWinsOverTheStandardBase) {
 	enum class Landed { None, Project, Std } landed = Landed::None;
 
 	try {
-		ibBackendCoreException::Error(wxT("boom"));
+		ibBackendRuntimeException::Error(wxT("boom"));
 	}
 	catch (const ibBackendException&) { landed = Landed::Project; }
 	catch (const std::exception&)     { landed = Landed::Std; }
@@ -127,7 +127,7 @@ TEST(BackendException, BareRethrowPreservesTheDescription) {
 	ibString seen;
 	try {
 		try {
-			ibBackendCoreException::Error(wxT("inner failure"));
+			ibBackendRuntimeException::Error(wxT("inner failure"));
 		}
 		catch (const ibBackendException&) {
 			throw;                       // same object, not a copy of a new one

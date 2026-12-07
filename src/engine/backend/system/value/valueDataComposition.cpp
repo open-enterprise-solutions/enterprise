@@ -266,7 +266,7 @@ void ibValueDataComposition::RebuildSource()
 			// Refused OUT LOUD, in the query error, rather than ignored: a clause that is silently
 			// dropped looks like a clause that did not work.
 			if (ast && (!ast->m_totalsBy.empty() || !ast->m_totalsAggregates.empty() || ast->m_totalsOverall))
-				ibBackendCoreException::Error(
+				ibBackendRuntimeException::Error(
 					_("A composition does not take TOTALS: its totals are the resources and its levels are the groupings"));
 			// ⭐ …AND THE PARAMETERS GO WITH IT. Describing a query resolves its names, and a name it
 			// cannot resolve is a parameter nobody has set — which is exactly what an unfilled `&Ref`
@@ -505,7 +505,7 @@ void ibValueDataComposition::SyncParametersWithQuery()
 // without a word (the same silence that made the syntax check pass everything). So when there is no
 // current frame, the root module's own is used: its ProcUnit, its bytecode, its names.
 // ⭐⭐ AND IT SAYS WHETHER IT WORKED. `ibProcUnit::Evaluate` is the DEBUGGER'S door: on any failure it
-// swallows the exception, writes the reason INTO the result as `<error: …>` and returns false —
+// swallows the exception, writes the reason INTO the result and returns false —
 // which is right for a watch row and silent everywhere else. A report took the "result", adjusted it
 // to the parameter's declared type (an error string adjusted to a date is an EMPTY date) and
 // composed on nothing, saying nothing (Max, 2026-08-28: "an expression with an error — it did not
@@ -560,7 +560,7 @@ std::map<ibString, ibValue> ibValueDataComposition::EvaluatedParameterValues() c
 		// under the name of the parameter that could not be worked out.
 		ibValue produced;
 		if (!ibEvaluateInRoot(parameter.m_expression, produced, GetSourceMetaData())) {
-			ibBackendCoreException::Error(_("Parameter '%s' could not be evaluated: %s"),
+			ibBackendRuntimeException::Error(_("Parameter '%s' could not be evaluated: %s"),
 				parameter.m_name, produced.GetString());
 		}
 
@@ -703,7 +703,7 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 	// a query the engine had refused did nothing at all: no rows, no message, no clue — "I press
 	// compose and it quietly dies" (Max, 2026-08-20). The engine's own words are the message.
 	if (!m_queryError.IsEmpty())
-		ibBackendCoreException::Error(m_queryError);
+		ibBackendRuntimeException::Error(m_queryError);
 
 	// THE PARAMETERS ARE SETTLED FIRST — the same door the fetch uses (PrepareParametersForRun):
 	// expressions evaluated once, values handed to the composer, and only then the read.

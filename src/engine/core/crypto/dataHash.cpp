@@ -1,6 +1,6 @@
 #include "dataHash.h"
 
-#include "core/exception.h"                 // a digest Mbed TLS could not compute is refused, never handed over short
+#include "core/core_exception.h"                 // a digest Mbed TLS could not compute is refused, never handed over short
 #include "core/localization/dictionary.h"   // _() — the refusal's words
 
 #include <cstring>

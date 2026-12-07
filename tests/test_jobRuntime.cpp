@@ -167,7 +167,7 @@ TEST_F(JobRuntimeFix, ABackgroundJobThatThrowsIsFailedAndSaysWhy)
 	ibJobManager manager(ib::AppDataCtorToken{});
 
 	auto run = JobLaunchAccess::Launch(manager, [](ibSession*) -> ibValue {
-			ibBackendCoreException::Error(wxT("the warehouse did not answer"));
+			ibBackendRuntimeException::Error(wxT("the warehouse did not answer"));
 			return ibValue();
 		}, Request(wxT("broken")));
 

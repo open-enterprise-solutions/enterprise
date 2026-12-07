@@ -4,6 +4,7 @@
 #include "backend/metadataApplication.h"   // activeMetaData
 #include "backend/session/session.h"
 #include "backend/backend_exception.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no session to set it in
 
 //***********************************************************************
 //*              ONE parameter — the unit that owns the value           *
@@ -38,7 +39,7 @@ void ibValueSessionParameter::SetValue(const ibVariant& value)
 
 	ibSession* const session = ibSession::Current();
 	if (session == nullptr)
-		ibBackendCoreException::Error(_("There is no session to set a session parameter in"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoSession, _("There is no session to set a session parameter in"));
 
 	// THROUGH THE DECLARATION. What may be stored is what the metaobject's type
 	// says, and AdjustValue is the one door that decides it — a scale, a date
@@ -112,7 +113,7 @@ bool ibValueSessionParameters::SetPropVal(const long lPropNum, const ibValue& va
 
 	ibSession* const session = ibSession::Current();
 	if (session == nullptr)
-		ibBackendCoreException::Error(_("There is no session to set a session parameter in"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoSession, _("There is no session to set a session parameter in"));
 
 	// THROUGH THE DECLARATION: what may be stored is what the metaobject's type says,
 	// and AdjustValue is the door that decides it. The session refuses the write

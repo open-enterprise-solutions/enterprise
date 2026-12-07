@@ -55,18 +55,18 @@ ibDateTime ibValueSystemFunction::Date(int year, int month, int day, int hour, i
 	// January of the next year — a date nobody wrote, in a figure somebody will reconcile against.
 	// The month is named because that is the one people get wrong by writing the day first.
 	if (month < 1 || month > 12)
-		ibBackendCoreException::Error(_("Date: '%s' is not a month"), ibString::Format(ibT("%d"), month));
+		ibBackendRuntimeException::Error(_("Date: '%s' is not a month"), ibString::Format(ibT("%d"), month));
 
 	if (year < 1 || year > 9999)
-		ibBackendCoreException::Error(_("Date: '%s' is not a year"), ibString::Format(ibT("%d"), year));
+		ibBackendRuntimeException::Error(_("Date: '%s' is not a year"), ibString::Format(ibT("%d"), year));
 
 	if (day < 1 || day > static_cast<int>(ibDateTime::DaysInMonth(year, static_cast<unsigned>(month))))
-		ibBackendCoreException::Error(_("Date: %s has no day %s"),
+		ibBackendRuntimeException::Error(_("Date: %s has no day %s"),
 			ibDateTime::MonthName(static_cast<unsigned>(month)) + ibString::Format(ibT(" %d"), year),
 			ibString::Format(ibT("%d"), day));
 
 	if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59)
-		ibBackendCoreException::Error(_("Date: '%s' is not a time of day"),
+		ibBackendRuntimeException::Error(_("Date: '%s' is not a time of day"),
 			ibString::Format(ibT("%d:%02d:%02d"), hour, minute, second));
 
 	// The reading of these parts (fdatetime.h) - the same on every machine, `Date(1, 1, 1)` the empty
@@ -165,7 +165,7 @@ ibValue ibValueSystemFunction::Sqrt(const ibValue& cValue)
 	// reject only a negative argument (no real root) and return the root.
 	ibNumber fNumber = cValue.GetNumber();
 	if (fNumber.IsSign())
-		ibBackendCoreException::Error(_("Incorrect argument value for built-in function (Sqrt)"));
+		ibBackendRuntimeException::Error(_("Incorrect argument value for built-in function (Sqrt)"));
 	return ibValue(fNumber.Sqrt());
 }
 
@@ -303,7 +303,7 @@ std::vector<ibValue> ibValueSystemFunction::StrSplit(const ibValue& cSource, con
 ibString ibValueSystemFunction::StrTemplate(ibValue** paParams, const long lSizeArray)
 {
 	if (lSizeArray < 1)
-		ibBackendCoreException::Error(_("StrTemplate takes a template and the values of its places"));
+		ibBackendRuntimeException::Error(_("StrTemplate takes a template and the values of its places"));
 
 	const ibString text = paParams[0]->GetString();
 	ibString result;
@@ -330,7 +330,7 @@ ibString ibValueSystemFunction::StrTemplate(ibValue** paParams, const long lSize
 		}
 		const size_t after = end + (bracketed ? 1 : 0);
 		if (number == 0 || number >= static_cast<size_t>(lSizeArray))
-			ibBackendCoreException::Error(_("StrTemplate: the place %s has no value - %s given"),
+			ibBackendRuntimeException::Error(_("StrTemplate: the place %s has no value - %s given"),
 				text.substr(pos, after - pos), ibString::Format(ibT("%ld"), lSizeArray - 1));
 		result += String(*paParams[number]);
 		pos = after;
@@ -344,7 +344,7 @@ ibString ibValueSystemFunction::StrConcat(const ibValue& cSource, const ibString
 {
 	ibValueArray* parts = nullptr;
 	if (!cSource.ConvertToValue(parts) || parts == nullptr)
-		ibBackendCoreException::Error(_("StrConcat joins an array, and was given %s"), cSource.GetClassName());
+		ibBackendRuntimeException::Error(_("StrConcat joins an array, and was given %s"), cSource.GetClassName());
 
 	ibString result;
 	bool first = true;
@@ -816,7 +816,7 @@ void ibValueSystemFunction::SetError(const ibString& strError)
 	if (ErrorsAreSilencedHere())
 		return;
 
-	ibBackendCoreException::Error(strError);
+	ibBackendRuntimeException::Error(strError);
 }
 
 void ibValueSystemFunction::Raise(const ibString& strError)
@@ -824,9 +824,7 @@ void ibValueSystemFunction::Raise(const ibString& strError)
 	if (ErrorsAreSilencedHere())
 		return;
 
-	if (auto* puState = ibSession::GetPUState())
-		puState->Raise();
-	ibBackendCoreException::Error(strError);
+	ibBackendRuntimeException::Error(strError);
 }
 
 ibString ibValueSystemFunction::ErrorDescription()
@@ -902,13 +900,13 @@ void ibValueSystemFunction::FillPropertyValues(ibValue& receiver, ibValue& sourc
 					type = _("this value");
 				}
 				const ibString similarNames = ibSimilarNames(name, lacking);
-				ibBackendCoreException::Error(ibScriptError_MemberNotFound, name, similarNames.IsEmpty() ? type
+				ibBackendRuntimeException::Error(ibScriptError_MemberNotFound, name, similarNames.IsEmpty() ? type
 					: ibString::Format(_("%s - a member with a similar name: %s"), type, similarNames));
 			}
 			if (!source.IsPropReadable(from))
-				ibBackendCoreException::Error(ibScriptError_PropNotReadable, name);
+				ibBackendRuntimeException::Error(ibScriptError_PropNotReadable, name);
 			if (!receiver.IsPropWritable(to))
-				ibBackendCoreException::Error(ibScriptError_PropNotWritable, name);
+				ibBackendRuntimeException::Error(ibScriptError_PropNotWritable, name);
 			copy(from, to);
 		}
 		return;
@@ -946,7 +944,7 @@ ibString ibValueSystemFunction::JSONString(const ibValue& cData)
 	// THE APPLICATION IS THE RUNNING ONE — the same one every other function in this file asks
 	// for. A value's references mean nothing without it: their types exist in its registry alone.
 	if (activeMetaData == nullptr || !activeMetaData->IsOpen())
-		ibBackendCoreException::Error(_("There is no open application to write this value against"));
+		ibBackendRuntimeException::Error(_("There is no open application to write this value against"));
 
 	ibDataNode node;
 	ibSerializeValue(cData, node);   // raises on a value that cannot travel
@@ -956,7 +954,7 @@ ibString ibValueSystemFunction::JSONString(const ibValue& cData)
 
 	ibWriterMemory writer;
 	if (!provider.Write(node, writer))
-		ibBackendCoreException::Error(_("This value could not be written as JSON"));
+		ibBackendRuntimeException::Error(_("This value could not be written as JSON"));
 
 	return ibString::FromUTF8(reinterpret_cast<const char*>(writer.pointer()), writer.size());
 }
@@ -974,7 +972,7 @@ ibString ibValueSystemFunction::JSONString(const ibValue& cData)
 ibValue ibValueSystemFunction::JSONValue(const ibString& strJson)
 {
 	if (activeMetaData == nullptr || !activeMetaData->IsOpen())
-		ibBackendCoreException::Error(_("There is no open application to read this value against"));
+		ibBackendRuntimeException::Error(_("There is no open application to read this value against"));
 
 	ibJsonProvider provider;
 	provider.SetTypeLookup(LookupType);
@@ -987,7 +985,7 @@ ibValue ibValueSystemFunction::JSONValue(const ibString& strJson)
 
 	ibDataNode node;
 	if (!provider.Read(reader, node))
-		ibBackendCoreException::Error(_("This text is not JSON a value can be read from"));
+		ibBackendRuntimeException::Error(_("This text is not JSON a value can be read from"));
 
 	return ibDeserializeValue(node, activeMetaData);
 }
@@ -1003,7 +1001,7 @@ ibValue ibValueSystemFunction::JSONValue(const ibString& strJson)
 ibString ibValueSystemFunction::XMLString(const ibValue& value)
 {
 	if (activeMetaData == nullptr || !activeMetaData->IsOpen())
-		ibBackendCoreException::Error(_("There is no open application to write this value against"));
+		ibBackendRuntimeException::Error(_("There is no open application to write this value against"));
 
 	ibDataNode node;
 	ibSerializeValue(value, node);   // raises on a value that cannot travel
@@ -1021,7 +1019,7 @@ ibString ibValueSystemFunction::XMLString(const ibValue& value)
 ibValue ibValueSystemFunction::XMLValue(const ibString& text)
 {
 	if (activeMetaData == nullptr || !activeMetaData->IsOpen())
-		ibBackendCoreException::Error(_("There is no open application to read this value against"));
+		ibBackendRuntimeException::Error(_("There is no open application to read this value against"));
 
 	ibXmlProvider provider;
 	provider.SetTypeLookup(LookupType);
@@ -1069,13 +1067,13 @@ ibString ibValueSystemFunction::Format(ibValue& cData, const ibString& fmt)
 ibValue ibValueSystemFunction::Type(const ibValue& cTypeName)
 {
 	if (cTypeName.GetType() != ibValueTypes::TYPE_STRING) {
-		ibBackendCoreException::Error(_("Cannot convert value"));
+		ibBackendRuntimeException::Error(_("Cannot convert value"));
 		return ibValue();
 	}
 
 	const ibString& strTypeName = cTypeName.GetString();
 	if (!activeMetaData->IsRegisterCtor(strTypeName))
-		ibBackendCoreException::Error(_("Type not found '%s'"), strTypeName);
+		ibBackendRuntimeException::Error(_("Type not found '%s'"), strTypeName);
 
 	return new ibValueType(strTypeName);
 }
@@ -1105,7 +1103,7 @@ ibString ibValueSystemFunction::ArgValue(int n)//ArgValue
 {
 	const std::vector<ibString> args = ibCommandLineArguments();
 	if (n < 0 || n >= static_cast<int>(args.size()))
-		ibBackendCoreException::Error(_("Invalid argument index"));
+		ibBackendRuntimeException::Error(_("Invalid argument index"));
 	return args[n];
 }
 
@@ -1147,11 +1145,11 @@ bool ibValueSystemFunction::SingleUserMode() {
 
 void ibValueSystemFunction::SetSingleUserMode(bool on) {
 	// Acquire/release single-user mode for the calling session. Throws
-	// ibBackendCoreException with a localized reason on rejection — the
+	// ibBackendRuntimeException with a localized reason on rejection — the
 	// script's try/except is the natural retry point.
 	auto* s = ibSession::Current();
 	if (s == nullptr)
-		ibBackendCoreException::Error(_("No active session"));
+		ibBackendRuntimeException::Error(_("No active session"));
 	s->SetSingleUser(on);
 }
 
@@ -1214,7 +1212,7 @@ ibValue ibValueSystemFunction::GetSharedForm(const ibFormRequest& request, ibBac
 			return creator->GetObjectForm(ibFormRequest(ibString(), unique ? ((ibGuid)*unique) : ibGuid()), ownerControl);
 	}
 
-	ibBackendCoreException::Error(_("Shared form not found '%s'"), request.m_formName);
+	ibBackendRuntimeException::Error(_("Shared form not found '%s'"), request.m_formName);
 	return ibEmptyValue;
 }
 
@@ -1255,7 +1253,7 @@ ibValue ibValueSystemFunction::GetSharedTemplate(const ibString& strTemplateName
 	if (ibBackendException::IsEvalComplete())
 		return new ibValueSpreadsheetDocument();
 
-	ibBackendCoreException::Error(_("Shared template not found '%s'"), strTemplateName);
+	ibBackendRuntimeException::Error(_("Shared template not found '%s'"), strTemplateName);
 	return ibEmptyValue;
 }
 
@@ -1328,7 +1326,7 @@ ibValue ibValueSystemFunction::RunBackground(const ibString& strProcedureName, i
 
 	ibJobManager* const manager = ibApplicationInstance::GetJobManager();
 	if (manager == nullptr)
-		ibBackendCoreException::Error(_("Background job: the application is not running"));
+		ibBackendRuntimeException::Error(_("Background job: the application is not running"));
 
 	// Flatten the Array into positional arguments. Anything else non-empty is a
 	// caller mistake worth naming — silently treating it as "no arguments" would
@@ -1337,7 +1335,7 @@ ibValue ibValueSystemFunction::RunBackground(const ibString& strProcedureName, i
 	if (pArgs != nullptr && !pArgs->IsEmpty()) {
 		ibValueArray* const array = pArgs->ConvertToType<ibValueArray>();
 		if (array == nullptr)
-			ibBackendCoreException::Error(_("Background job: the second argument must be an Array"));
+			ibBackendRuntimeException::Error(_("Background job: the second argument must be an Array"));
 
 		ibValue count;
 		array->CallAsFunc(array->FindMethod(ibT("Count")), count, nullptr, 0);

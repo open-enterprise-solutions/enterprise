@@ -45,7 +45,7 @@ bool ibValuePreparedStatement::CallAsFunc(const long lMethodNum, ibValue& pvarRe
 		if (m_preparedStatement != nullptr) {
 			ibDatabaseResultSet* resultSet = m_preparedStatement->RunQueryWithResults();
 			if (resultSet == nullptr) {
-				ibBackendCoreException::Error(ibBackendCoreException::GetLastError());
+				ibBackendRuntimeException::Error(ibBackendRuntimeException::GetLastError());
 				return false;
 			}
 			pvarRetValue = new ibValueResultSet(resultSet);
@@ -65,7 +65,7 @@ bool ibValuePreparedStatement::CallAsProc(const long lMethodNum, ibValue** paPar
 	{
 		const int position = paParams[0]->GetInteger();
 		if (position == 0 || position > m_preparedStatement->GetParameterCount()) {
-			ibBackendCoreException::Error(_("Index goes beyond statement"));
+			ibBackendRuntimeException::Error(_("Index goes beyond statement"));
 			return false;
 		}
 

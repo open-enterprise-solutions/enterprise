@@ -564,7 +564,7 @@ void ibValueQueryable::DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibV
 	using M = ibLinqMethod;
 
 	if (m_queryable == nullptr)
-		ibBackendCoreException::Error(_("Queryable: the source is not initialised"));
+		ibBackendRuntimeException::Error(_("Queryable: the source is not initialised"));
 
 	// ⭐ ONE STATE OF THE DATA FOR THE WHOLE PIPELINE. A terminal here is rarely one read: a join the
 	// server would not take is stitched from two, a computed source is materialised, an untranslatable
@@ -581,7 +581,7 @@ void ibValueQueryable::DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibV
 	case M::Where: {
 		ibValueFunction* fn = LambdaOf(args, n);
 		if (fn == nullptr)
-			ibBackendCoreException::Error(_("Queryable.Where: a function argument is required"));
+			ibBackendRuntimeException::Error(_("Queryable.Where: a function argument is required"));
 		if (std::shared_ptr<ibQueryAstExpr> ast = AstOf(fn)) {
 			std::map<ibString, ibValue> captured;
 			if (CollectCaptured(*ast, fn, captured)) {
@@ -626,10 +626,10 @@ void ibValueQueryable::DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibV
 
 	case M::Take: {
 		if (n < 1 || args == nullptr || args[0] == nullptr)
-			ibBackendCoreException::Error(_("Queryable.Take: a row count is required"));
+			ibBackendRuntimeException::Error(_("Queryable.Take: a row count is required"));
 		const long count = args[0]->GetInteger();
 		if (count <= 0)
-			ibBackendCoreException::Error(_("Queryable.Take: the row count must be positive"));
+			ibBackendRuntimeException::Error(_("Queryable.Take: the row count must be positive"));
 		ibValueQueryable* link = CloneLink();
 		link->m_take = (m_take > 0 && m_take < count) ? m_take : count;
 		link->m_ops.push_back(ibString::Format(ibT("Take %ld"), count));
@@ -856,7 +856,7 @@ void ibValueQueryable::LockByInstructions(const ibByteCode& byteCode, long from,
 	ibQuerySelect& held = *lock.m_select;
 	held.m_from.m_name = ibStringTokenize(m_sourceName, ibT("."));
 	if (m_queryable == nullptr || held.m_from.m_name.size() < 2)
-		ibBackendCoreException::Error(_("lock holds tables of the base, and '%s' is not one"), m_sourceName);
+		ibBackendRuntimeException::Error(_("lock holds tables of the base, and '%s' is not one"), m_sourceName);
 
 	// No `where` before it: nothing narrows the key, and the table is held whole — as a LOCK with no WHERE.
 	std::map<ibString, ibValue> captured;
@@ -864,10 +864,10 @@ void ibValueQueryable::LockByInstructions(const ibByteCode& byteCode, long from,
 		ibString refused;
 		held.m_where = ibBuildQueryAstFromRange(byteCode, from, to, rowSlot, resultSlot, &refused);
 		if (!held.m_where)
-			ibBackendCoreException::Error(_("lock is keyed by the where before it, and that where does not read as a query's condition: %s"),
+			ibBackendRuntimeException::Error(_("lock is keyed by the where before it, and that where does not read as a query's condition: %s"),
 				refused.IsEmpty() ? ibString(ibT("(no reason)")) : refused);
 		if (!CollectCaptured(*held.m_where, frame, captured))
-			ibBackendCoreException::Error(_("lock is keyed by the where before it, and a value that where reads is not "
+			ibBackendRuntimeException::Error(_("lock is keyed by the where before it, and a value that where reads is not "
 				"a plain variable of this procedure"));
 	}
 
@@ -967,7 +967,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 {
 	using M = ibLinqMethod;
 	if (m_source == nullptr || m_target == nullptr)
-		ibBackendCoreException::Error(_("QueryDecorator: not initialised"));
+		ibBackendRuntimeException::Error(_("QueryDecorator: not initialised"));
 
 	// The decorator is a pipeline door of its own, so it needs the same guarantee — see the note in
 	// ibValueQueryable::DispatchLinqMethod. Nested: whichever door is entered first opens it and the
@@ -981,7 +981,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 		// against the decorated SOURCE (its columns), same as the classic queryable's Where.
 		ibValueFunction* fn = LambdaOf(args, n);
 		if (fn == nullptr)
-			ibBackendCoreException::Error(_("QueryDecorator.Where: a function argument is required"));
+			ibBackendRuntimeException::Error(_("QueryDecorator.Where: a function argument is required"));
 		std::shared_ptr<ibQueryAstExpr> ast = AstOf(fn);
 		std::map<ibString, ibValue> captured;
 		if (ast && CollectCaptured(*ast, fn, captured)) {
@@ -992,7 +992,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 				return;
 			}
 		}
-		ibBackendCoreException::Error(_("QueryDecorator.Where: the condition cannot be lowered to SQL"));
+		ibBackendRuntimeException::Error(_("QueryDecorator.Where: the condition cannot be lowered to SQL"));
 		return;
 	}
 
@@ -1005,7 +1005,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 		// Where/folds ride along) OR a computed value table (a pre-selected set: "execute a query
 		// then join its data"), read in a base in memory. The query still pages.
 		if (n < 2 || args == nullptr || args[0] == nullptr || args[1] == nullptr)
-			ibBackendCoreException::Error(_("QueryDecorator.Join: expects (source, onCond) or (source, leftKey, rightKey [, op])"));
+			ibBackendRuntimeException::Error(_("QueryDecorator.Join: expects (source, onCond) or (source, leftKey, rightKey [, op])"));
 
 		std::shared_ptr<const ibBackendQueryable> innerBase;     // right-key lowers against this
 		std::shared_ptr<const ibBackendQueryable> innerSource;   // the source we join
@@ -1016,7 +1016,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 		} else {
 			ibValueModelTable* tbl = nullptr;
 			if (!args[0]->ConvertToValue(tbl) || tbl == nullptr)
-				ibBackendCoreException::Error(_("QueryDecorator.Join: the first argument must be a Data source or a value table"));
+				ibBackendRuntimeException::Error(_("QueryDecorator.Join: the first argument must be a Data source or a value table"));
 			innerSource = std::make_shared<ibTempTableQueryable>(*args[0]);   // computed set -> DB temp table
 			innerBase   = innerSource;
 		}
@@ -1029,19 +1029,19 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 			ibValueFunction* onFn = nullptr; args[1]->ConvertToValue(onFn);
 			std::shared_ptr<ibQueryAstExpr> onAst = onFn ? AstOf(onFn) : nullptr;
 			if (!onAst || onAst->m_kind != ibQueryAstExprKind::Compare || !onAst->m_lhs || !onAst->m_rhs)
-				ibBackendCoreException::Error(_("QueryDecorator.Join: the ON must be an `s.k <op> a.k` comparison"));
+				ibBackendRuntimeException::Error(_("QueryDecorator.Join: the ON must be an `s.k <op> a.k` comparison"));
 			leftAst  = onAst->m_lhs;                                     // s.k  — lowers vs source
 			rightAst = onAst->m_rhs;                                     // a.k  — lowers vs inner
 			op       = JoinOpFromCompare(onAst->m_cmp);
 		} else {
 			if (args[2] == nullptr)
-				ibBackendCoreException::Error(_("QueryDecorator.Join: expects (source, leftKey, rightKey [, op])"));
+				ibBackendRuntimeException::Error(_("QueryDecorator.Join: expects (source, leftKey, rightKey [, op])"));
 			ibValueFunction* leftFn  = nullptr; args[1]->ConvertToValue(leftFn);
 			ibValueFunction* rightFn = nullptr; args[2]->ConvertToValue(rightFn);
 			leftAst  = leftFn  ? AstOf(leftFn)  : nullptr;
 			rightAst = rightFn ? AstOf(rightFn) : nullptr;
 			if (!leftAst || !rightAst)
-				ibBackendCoreException::Error(_("QueryDecorator.Join: key selectors must be simple field lambdas"));
+				ibBackendRuntimeException::Error(_("QueryDecorator.Join: key selectors must be simple field lambdas"));
 			op = (n >= 4 && args[3] != nullptr && !args[3]->IsEmpty())
 				? JoinOpFromString(args[3]->GetString()) : ibJoinCompareOp::Eq;
 		}
@@ -1049,7 +1049,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> lcols = ibQueryLowering::LowerLambdaColumnPath(m_source, *leftAst);
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> rcols = ibQueryLowering::LowerLambdaColumnPath(innerBase, *rightAst);
 		if (lcols.size() != 1 || rcols.size() != 1 || lcols.front() == nullptr || rcols.front() == nullptr)
-			ibBackendCoreException::Error(_("QueryDecorator.Join: each key must be exactly one column - for a multi-hop key restrict with Where(x => x.Ref.Field = ...) instead"));
+			ibBackendRuntimeException::Error(_("QueryDecorator.Join: each key must be exactly one column - for a multi-hop key restrict with Where(x => x.Ref.Field = ...) instead"));
 
 		// DISPATCH by inner kind (docs/private/access-policy-rls.md — semi-join):
 		if (innerQ != nullptr && innerQ->IsSingleSource()) {
@@ -1086,7 +1086,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 	}
 
 	default:
-		ibBackendCoreException::Error(_("QueryDecorator: only Join and Where are available on a decorator"));
+		ibBackendRuntimeException::Error(_("QueryDecorator: only Join and Where are available on a decorator"));
 		return;
 	}
 }

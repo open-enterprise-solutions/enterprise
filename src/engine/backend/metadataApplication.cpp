@@ -91,12 +91,12 @@ bool ibMetaDataApplicationBase::LoadApplicationFromFiles(const ibString& directo
 bool ibMetaDataApplicationBase::LoadApplicationFromFiles(const ibDataNode& files)
 {
 	if (!IsEditable())
-		ibBackendCoreException::Error(_("This application is open for reading only."));
+		ibBackendException::Error(_("This application is open for reading only."));
 	ibDataNode root;
 	if (!ApplicationFiles().Read(files, root))
 		return false;
 	if (root.GetClsid() != g_metaApplicationMetadataCLSID)
-		ibBackendCoreException::Error(_("The directory does not contain an application."));
+		ibBackendException::Error(_("The directory does not contain an application."));
 
 	// Enter through the same detached-root load as an application file. Parsing all
 	// files finishes before that door closes editors or replaces any live metadata.
@@ -457,7 +457,7 @@ bool ibMetaDataApplicationFile::LoadRootTree(const ibClassID& clsid, ibReaderMem
 	// "Update database" would have written over the real one (2026-09-28, a base of
 	// 2026-09-27). Raised, it reaches the start's message box and every menu's error window.
 	const auto unreadable = []() {
-		ibBackendCoreException::Error(_("This application is stored in a format this build cannot read: "
+		ibBackendException::Error(_("This application is stored in a format this build cannot read: "
 			"it was written by an older or a different build. Nothing was loaded."));
 	};
 	{
@@ -607,7 +607,7 @@ bool ibMetaDataApplicationStorage::OnInitialize(const int flags)
 	if (!AccessRight_Administration()) {
 
 		try {
-			ibBackendCoreException::Error(_("Not enough access rights for this user!"));
+			ibBackendAccessException::Error();
 		}
 		catch (...) {
 		}
@@ -693,7 +693,7 @@ bool ibMetaDataApplicationStorage::RestoreDataFromBuffer(const ibMemoryBuffer& b
 		form = readerForm.r_u32();
 	}
 	if (form != static_cast<std::uint32_t>(ibDataMover::DateForm::DateTime))
-		ibBackendCoreException::Error(_("The data was saved by another build (date form %u) that this build cannot read. Nothing was loaded."), form);
+		ibBackendException::Error(_("The data was saved by another build (date form %u) that this build cannot read. Nothing was loaded."), form);
 
 	//common data
 	ibMemoryBuffer bufferData;

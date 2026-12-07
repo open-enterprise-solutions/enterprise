@@ -2,7 +2,7 @@
 
 #include "backend/metaData.h"
 #include "backend/metaCollection/metaLanguageObject.h"
-#include "core/exception.h"   // ibCoreException — a tab that shows no application, the person's refusal
+#include "core/core_exception.h"   // ibCoreException — a tab that shows no application, the person's refusal
 #include "core/serialize/dataBuilder.h"
 
 #include "frmserver/schema/studio/metaData.h"   // the tab's application — as the tree's doors find it

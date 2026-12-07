@@ -1,6 +1,6 @@
 #include "valueZip.h"
 
-#include "backend/backend_exception.h"              // ibBackendCoreException - a refusal said to the script
+#include "backend/backend_exception.h"              // ibBackendRuntimeException - a refusal said to the script
 #include "backend/system/value/valueArray.h"        // ibValueArray - the entries a reader lists
 #include "backend/system/value/valueBinaryData.h"   // ibValueBinaryData - an archive's bytes; a file read whole
 
@@ -49,7 +49,7 @@ std::filesystem::path TargetOf(const ibString& folder, const ibString& name)
 	const std::filesystem::path inside = ibPathOf(name).lexically_normal();
 	if (inside.empty() || inside.has_root_name() || inside.has_root_directory()
 		|| *inside.begin() == std::filesystem::path("..")) {
-		ibBackendCoreException::Error(_("ZipFileReader: the entry '%s' names a place outside the folder it is extracted to"),
+		ibBackendRuntimeException::Error(_("ZipFileReader: the entry '%s' names a place outside the folder it is extracted to"),
 			name);
 	}
 	return ibPathOf(folder) / inside;
@@ -63,22 +63,22 @@ void WriteEntry(const ibString& folder, const ibString& name, const ibMemoryBuff
 	if (name.EndsWith(ibT("/"))) {
 		std::filesystem::create_directories(target, error);
 		if (error)
-			ibBackendCoreException::Error(_("ZipFileReader: cannot make the folder '%s'"), ibTextOf(target));
+			ibBackendRuntimeException::Error(_("ZipFileReader: cannot make the folder '%s'"), ibTextOf(target));
 		return;
 	}
 	std::filesystem::create_directories(target.parent_path(), error);
 	if (error)
-		ibBackendCoreException::Error(_("ZipFileReader: cannot make the folder '%s'"), ibTextOf(target.parent_path()));
+		ibBackendRuntimeException::Error(_("ZipFileReader: cannot make the folder '%s'"), ibTextOf(target.parent_path()));
 
 	std::ofstream file(target, std::ios::binary | std::ios::trunc);
 	if (!file)
-		ibBackendCoreException::Error(_("ZipFileReader: cannot open the file '%s' for writing"), ibTextOf(target));
+		ibBackendRuntimeException::Error(_("ZipFileReader: cannot open the file '%s' for writing"), ibTextOf(target));
 	const std::size_t length = bytes.GetDataLen();
 	if (length > 0)
 		file.write(static_cast<const char*>(bytes.GetData()), static_cast<std::streamsize>(length));
 	file.close();
 	if (file.fail())
-		ibBackendCoreException::Error(_("ZipFileReader: writing to the file '%s' failed"), ibTextOf(target));
+		ibBackendRuntimeException::Error(_("ZipFileReader: writing to the file '%s' failed"), ibTextOf(target));
 }
 
 } // namespace
@@ -110,7 +110,7 @@ bool ibValueZipFileWriter::Init(ibValue** paParams, const long lSizeArray)
 		return false;
 	m_fileName = paParams[0]->GetString();
 	if (m_fileName.IsEmpty())
-		ibBackendCoreException::Error(_("ZipFileWriter: the archive needs a file name"));
+		ibBackendRuntimeException::Error(_("ZipFileWriter: the archive needs a file name"));
 	return true;
 }
 
@@ -157,7 +157,7 @@ void ibValueZipFileWriter::Add(const ibString& path, ibZIPStorePathMode storePat
 		files.push_back(path);
 	}
 	else
-		ibBackendCoreException::Error(_("ZipFileWriter: there is no file or folder '%s'"), path);
+		ibBackendRuntimeException::Error(_("ZipFileWriter: there is no file or folder '%s'"), path);
 
 	// In the order of their names, so the same folder makes the same archive.
 	std::sort(files.begin(), files.end());
@@ -184,7 +184,7 @@ void ibValueZipFileWriter::Write() const
 
 	std::ofstream file(ibPathOf(m_fileName), std::ios::binary | std::ios::trunc);
 	if (!file)
-		ibBackendCoreException::Error(_("ZipFileWriter: cannot open the file '%s' for writing"), m_fileName);
+		ibBackendRuntimeException::Error(_("ZipFileWriter: cannot open the file '%s' for writing"), m_fileName);
 
 	ibZipWriter zip(file);
 	for (const Entry& entry : m_entries) {
@@ -193,16 +193,16 @@ void ibValueZipFileWriter::Write() const
 		ibMemoryBuffer bytes;
 		ibValueBinaryData::ReadWholeFile(entry.m_path, ibT("ZipFileWriter"), bytes);
 		if (!zip.PutNextEntry(entry.m_name) || !zip.Write(bytes.GetData(), bytes.GetDataLen()))
-			ibBackendCoreException::Error(_("ZipFileWriter: writing to the file '%s' failed"), m_fileName);
+			ibBackendRuntimeException::Error(_("ZipFileWriter: writing to the file '%s' failed"), m_fileName);
 	}
 	if (!zip.Close())
-		ibBackendCoreException::Error(_("ZipFileWriter: writing to the file '%s' failed"), m_fileName);
+		ibBackendRuntimeException::Error(_("ZipFileWriter: writing to the file '%s' failed"), m_fileName);
 
 	// ⚠ CLOSED EXPLICITLY and its answer read, as a sheet's file is: a stream merely destructed can leave a file that
 	// exists, has a size, and is missing its last block.
 	file.close();
 	if (file.fail())
-		ibBackendCoreException::Error(_("ZipFileWriter: writing to the file '%s' failed"), m_fileName);
+		ibBackendRuntimeException::Error(_("ZipFileWriter: writing to the file '%s' failed"), m_fileName);
 }
 
 //*********************************************************************************************************************
@@ -232,7 +232,7 @@ template <class Take>
 void ibValueZipFileReader::Walk(Take take) const
 {
 	if (m_closed)
-		ibBackendCoreException::Error(_("ZipFileReader: the archive is closed"));
+		ibBackendRuntimeException::Error(_("ZipFileReader: the archive is closed"));
 
 	ibBytesBuffer buffer(m_data.GetData(), m_data.GetDataLen());
 	std::istream bytes(&buffer);
@@ -240,7 +240,7 @@ void ibValueZipFileReader::Walk(Take take) const
 	if (!m_fileName.IsEmpty()) {
 		file.open(ibPathOf(m_fileName), std::ios::binary);
 		if (!file)
-			ibBackendCoreException::Error(_("ZipFileReader: cannot open the file '%s' for reading"), m_fileName);
+			ibBackendRuntimeException::Error(_("ZipFileReader: cannot open the file '%s' for reading"), m_fileName);
 	}
 
 	ibZipReader zip(m_fileName.IsEmpty() ? bytes : static_cast<std::istream&>(file));
@@ -248,7 +248,7 @@ void ibValueZipFileReader::Walk(Take take) const
 	while (zip.GetNextEntry(name)) {
 		ibMemoryBuffer entry;
 		if (!zip.ReadEntry(entry))
-			ibBackendCoreException::Error(_("ZipFileReader: the entry '%s' cannot be read - the archive is damaged, encrypted, or packed by a method other than stored and deflated"),
+			ibBackendRuntimeException::Error(_("ZipFileReader: the entry '%s' cannot be read - the archive is damaged, encrypted, or packed by a method other than stored and deflated"),
 				name);
 		if (!take(name, entry))
 			return;
@@ -266,7 +266,7 @@ bool ibValueZipFileReader::Init(ibValue** paParams, const long lSizeArray)
 	else {
 		m_fileName = paParams[0]->GetString();
 		if (m_fileName.IsEmpty())
-			ibBackendCoreException::Error(_("ZipFileReader: the archive needs a file name or its bytes"));
+			ibBackendRuntimeException::Error(_("ZipFileReader: the archive needs a file name or its bytes"));
 	}
 
 	const ibValuePtr<ibValueArray> items(new ibValueArray());   // born held
@@ -287,7 +287,7 @@ bool ibValueZipFileReader::Init(ibValue** paParams, const long lSizeArray)
 			empty = HoldsNoEntries(input);
 		}
 		if (!empty)
-			ibBackendCoreException::Error(_("ZipFileReader: '%s' is not a ZIP archive"),
+			ibBackendRuntimeException::Error(_("ZipFileReader: '%s' is not a ZIP archive"),
 				m_fileName.IsEmpty() ? ibString(ibT("BinaryData")) : m_fileName);
 	}
 
@@ -339,7 +339,7 @@ void ibValueZipFileReader::Extract(const ibString& name, const ibString& folder)
 		return false;
 	});
 	if (!found)
-		ibBackendCoreException::Error(_("ZipFileReader: there is no entry '%s' in the archive"), name);
+		ibBackendRuntimeException::Error(_("ZipFileReader: there is no entry '%s' in the archive"), name);
 }
 
 void ibValueZipFileReader::ExtractAll(const ibString& folder) const

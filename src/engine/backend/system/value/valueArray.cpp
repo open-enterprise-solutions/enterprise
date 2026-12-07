@@ -39,7 +39,7 @@ bool ibValueArray::Init(ibValue** paParams, const long lSizeArray)
 void ibValueArray::Insert(unsigned int index, const ibValue& varValue)
 {
 	if (index > m_listValue.size()) {
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 		return;
 	}
 	m_listValue.insert(m_listValue.begin() + index, varValue);
@@ -156,7 +156,7 @@ ibValue ibValueArray::SumWithSelector(ibValue& selector) const
 	for (const auto& v : m_listValue) {
 		ibValue elem = v;   // CallLambdaWithArg expects mutable ref
 		if (!InvokeLambdaWithArg(selector, elem, projected))
-			ibBackendCoreException::Error(_("Sum(selector): expected a function value as selector"));
+			ibBackendRuntimeException::Error(_("Sum(selector): expected a function value as selector"));
 		if (first) { acc = projected; first = false; }
 		else       { acc = acc + projected; }
 	}
@@ -171,7 +171,7 @@ ibValue ibValueArray::MinWithSelector(ibValue& selector) const
 	for (const auto& v : m_listValue) {
 		ibValue elem = v;
 		if (!InvokeLambdaWithArg(selector, elem, projected))
-			ibBackendCoreException::Error(_("Min(selector): expected a function value as selector"));
+			ibBackendRuntimeException::Error(_("Min(selector): expected a function value as selector"));
 		if (first || projected < best) { best = projected; first = false; }
 	}
 	return best;
@@ -185,7 +185,7 @@ ibValue ibValueArray::MaxWithSelector(ibValue& selector) const
 	for (const auto& v : m_listValue) {
 		ibValue elem = v;
 		if (!InvokeLambdaWithArg(selector, elem, projected))
-			ibBackendCoreException::Error(_("Max(selector): expected a function value as selector"));
+			ibBackendRuntimeException::Error(_("Max(selector): expected a function value as selector"));
 		if (first || best < projected) { best = projected; first = false; }
 	}
 	return best;
@@ -223,11 +223,11 @@ void ibValueArray::DispatchLinqMethod(ibLinqMethod method, ibValue& ret,
 		case M::ElementAtOrDefault:
 		{
 			if (n < 1 || args == nullptr || args[0] == nullptr)
-				ibBackendCoreException::Error(_("LINQ: ElementAt requires an index"));
+				ibBackendRuntimeException::Error(_("LINQ: ElementAt requires an index"));
 			const long idx = (long)args[0]->GetNumber().ToInt64();
 			if (idx < 0 || idx >= (long)m_listValue.size()) {
 				if (method == M::ElementAt)
-					ibBackendCoreException::Error(_("LINQ: ElementAt - index out of range"));
+					ibBackendRuntimeException::Error(_("LINQ: ElementAt - index out of range"));
 				CopyValue(ret, ibValue());
 				return;
 			}
@@ -237,7 +237,7 @@ void ibValueArray::DispatchLinqMethod(ibLinqMethod method, ibValue& ret,
 		case M::Contains: // linear via ibValue::operator==
 		{
 			if (n < 1 || args == nullptr || args[0] == nullptr)
-				ibBackendCoreException::Error(_("LINQ: Contains requires a value"));
+				ibBackendRuntimeException::Error(_("LINQ: Contains requires a value"));
 			const ibValue& target = *args[0];
 			for (const auto& v : m_listValue) {
 				if (v == target) { SetTypeBoolean(ret, true); return; }
@@ -250,7 +250,7 @@ void ibValueArray::DispatchLinqMethod(ibLinqMethod method, ibValue& ret,
 		{
 			if (m_listValue.empty()) {
 				if (method == M::Last)
-					ibBackendCoreException::Error(_("LINQ: Last() on empty sequence"));
+					ibBackendRuntimeException::Error(_("LINQ: Last() on empty sequence"));
 				CopyValue(ret, ibValue());
 				return;
 			}
@@ -262,7 +262,7 @@ void ibValueArray::DispatchLinqMethod(ibLinqMethod method, ibValue& ret,
 		{
 			if (m_listValue.empty()) {
 				if (method == M::First)
-					ibBackendCoreException::Error(_("LINQ: First() on empty sequence"));
+					ibBackendRuntimeException::Error(_("LINQ: First() on empty sequence"));
 				CopyValue(ret, ibValue());
 				return;
 			}

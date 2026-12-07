@@ -11,7 +11,7 @@
 #include <wx/utils.h>   // wxLaunchDefaultBrowser, wxYieldIfNeeded
 #include <wx/file.h>    // the list's file, read and written whole
 
-#include "core/exception.h"         // ibCoreException — a list that is not well-formed
+#include "core/core_exception.h"         // ibCoreException — a list that is not well-formed
 #include "core/xml/xmlDocument.h"   // ibXmlDocument — the list as read
 #include "core/xml/xmlText.h"       // ibXmlWriter — the list as written
 

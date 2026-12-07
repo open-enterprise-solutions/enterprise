@@ -14,6 +14,7 @@
 #include "backend/logger/logger.h"                  // ibLog — the registration journal
 #include "backend/backend_exception.h"              // an engine refusal arrives as an exception
 #include "backend/query/queryException.h"           // …and the query family says WHERE
+#include "backend/lock/lockException.h"             // …the locks' says WHO holds it
 #include "backend/debugger/debugClient.h"           // the bridge list — we ride along on a session
 #include "frmserver/mcp/mcpDebugBridge.h"
 #include "backend/rpc/rpcMessage.h"

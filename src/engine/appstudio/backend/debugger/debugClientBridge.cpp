@@ -1,7 +1,7 @@
 #include "debugClientBridge.h"
 #include "debugClient.h"
 
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/guid.h"
 
 // MINTED HERE AND BY NOBODY ELSE — see GetBridgeId. A bridge cannot be constructed without one, and

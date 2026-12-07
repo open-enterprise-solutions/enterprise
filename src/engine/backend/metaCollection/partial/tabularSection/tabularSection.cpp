@@ -161,7 +161,7 @@ bool ibValueTabularSectionDataObjectBase::GetAt(const ibValue& varKeyValue, ibVa
 {
 	long index = varKeyValue.GetUInteger();
 	if (index >= GetRowCount() && !appData->StudioMode()) {
-		ibBackendCoreException::Error(_("Array index out of bounds"));
+		ibBackendRuntimeException::Error(_("Array index out of bounds"));
 		return false;
 	}
 
@@ -586,7 +586,7 @@ bool ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectColumnC
 	// — the condition already meant "out of range AND not in the studio". Spelled out;
 	// the studio-mode exemption is preserved, not introduced (see docs/portability.md).
 	if (index >= m_listColumnInfo.size() && !appData->StudioMode()) {
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 		return false;
 	}
 	auto it = m_listColumnInfo.begin();

@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-#include "core/exception.h"                                    // ibCoreException — the engine's refusal of a sheet
+#include "core/core_exception.h"                                    // ibCoreException — the engine's refusal of a sheet
 
 #include "frmclient/visualView/commandBar.h"
 #include "frmclient/backend/serialize/dataProtocol.h"           // the sheet as the wire brought it

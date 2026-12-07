@@ -9,7 +9,7 @@
 #include "core/compiler/codeDef.h"   // the error message numbers — the translator in the core raises them too
 
 #include "backend/backend.h"
-#include "core/exception.h"   // ibCoreException — the refusal this one is, and the one a handler that only tells catches
+#include "core/core_exception.h"   // ibCoreException — the refusal this one is, and the one a handler that only tells catches
 
 // Forward-declared rather than included: this is a wide header, and the failure
 // RECORD (diagnostic.h) is only named here, never used by value.
@@ -38,8 +38,15 @@ public:
 
 	// Thrown by value, caught by const reference. Virtual destructor keeps
 	// polymorphic dynamic-cast/catch-by-base behaviour well-defined across
-	// ibBackendCoreException / ibBackendInterruptException / ibBackendAccessException.
+	// ibBackendRuntimeException / ibBackendInterruptException / ibBackendAccessException.
 	virtual ~ibBackendException() = default;
+
+	// THE ENGINE'S OWN REFUSAL — not the run's (ibBackendRuntimeException), not a family's of its own (a lock, a
+	// session, a query, the database). A run that meets it places it and says it as any other.
+	template <class... Args>
+	[[noreturn]] static void Error(const ibString& format, const Args&... args) {
+		throw ibBackendException(Format(format, args...));
+	}
 
 	// The format is translated, then filled; in an evaluation the message is one line. A code instead of
 	// a format is its message's (codeDef.h).
@@ -59,47 +66,18 @@ public:
 	// and the refusal hands its (empty) description all the same.
 	static ibString Format(int codeError, const ibString& errorDesc);
 
-	// ⭐ HAS THE PERSON ALREADY BEEN TOLD? Nothing new is remembered here — m_errorHandled is set
-	// the moment ProcessError reports, and rides the rethrow. It was simply never READABLE from
-	// outside, so every outer handler reported again (three windows for one script failure,
-	// 2026-09-01). Not to be confused with IsErrorOutputProcessing(), which asks whether a report
-	// is on screen RIGHT NOW and is false again by the time the exception reaches the main loop.
-	bool IsErrorHandled() const { return m_errorHandled; }
-	// …AND WHERE IT WAS — the module and the 1-based line ProcessError found the failure at, riding the rethrow
-	// the same way. A reader told only the message (a background run's status, read later) could not say where to
-	// look. Empty / 0 = not a script's failure, or not reported yet.
-	const ibString& GetErrorModule() const { return m_errorModule; }
-	unsigned int GetErrorLine() const { return m_errorLine; }
+	static ibString FindErrorCodeLine(const ibString& sBuffer, unsigned int currPos);
 
-	//error from proc unit/compile module
-	static void ProcessError(const ibBackendException& err, const struct ibByteUnit& error);
-	static void ProcessError(const ibString& strFileName,
+	static bool IsErrorOutputProcessing();
+
+	// A failure leaving a run, whatever refused, said from the unit it was met at (ibProcUnit::ExecuteFrame).
+	static void ProcessError(const ibCoreException& err, const struct ibByteUnit& error);
+	// A refusal of the compiled text: said, and thrown as ibBackendCompileException.
+	[[noreturn]] static void ProcessError(const ibString& strFileName,
 		const ibString& strModuleName, const ibString& strDocPath,
 		const unsigned int currPos, const unsigned int currLine,
 		const ibString& strCodeLineError, const int codeError, const ibString& strErrorDesc // error code from compile module
 	);
-
-	static ibString FindErrorCodeLine(const ibString& sBuffer, unsigned int currPos);
-
-	// Returns the most recent error description and clears it. Kept for
-	// the legacy callers (mainApp.cpp's startup `appDataCreate*` failure
-	// path); new code should prefer GetLastErrorChain / DrainLastErrors
-	// to see the whole sequence of failures that led to the visible one.
-	static ibString GetLastError();
-
-	// Per-thread error chain. Every ibBackendException ctor pushes its
-	// message onto the calling thread's chain; readers drain it after
-	// a failed startup / login / metadata-load attempt to display ALL
-	// recorded reasons, not just the last one. Previous single-string
-	// ms_strError lost information whenever a catch (...) {} site
-	// constructed a fresh wrapped exception, masking the root cause.
-	static std::vector<ibString> DrainLastErrors();
-
-	// Read-only peek — does not clear. Useful for diagnostics dialogs
-	// that want to surface the chain without consuming it.
-	static std::vector<ibString> PeekLastErrors();
-
-	static bool IsErrorOutputProcessing();
 
 	// ⭐ THE KIND, NOT A YES/NO. `eval_none` is zero, so `if (IsEvalMode())` keeps its old meaning
 	// while a caller that needs to know WHICH kind can ask the same question (backend_core.h).
@@ -143,19 +121,11 @@ public:
 		const ibEvalMode m_previous;
 	};
 
-protected:
-
-	// Push a freshly-constructed error onto the calling thread's chain.
-	// Called from ibBackendException's ctor — every thrown exception
-	// adds itself to the per-thread history. The chain is bounded
-	// (oldest entries dropped beyond the cap) to keep memory predictable
-	// when a runaway loop keeps throwing.
-	static void PushLastError(const ibString& description);
-
 private:
 
 	//error handling routines
 	static const ibString& GetErrorDesc(int codeError);
+
 	// Builds the diagnostic (see diagnostic.h), publishes it to whoever
 	// subscribed, and returns the human-facing text ASSEMBLED FROM IT — the
 	// text is a projection of the record, never the other way round.
@@ -169,26 +139,60 @@ private:
 		const ibString& strCodeLineError, const int codeError, const ibString& strErrorDesc, // error code from compile module
 		const ibDiagnosticKind kind
 	);
-
-	mutable bool         m_errorHandled;
-	mutable ibString     m_errorModule;      // set where m_errorHandled is (ProcessError)
-	mutable unsigned int m_errorLine = 0;
 };
 
 #pragma region _exception_h_
 
-class BACKEND_API ibBackendCoreException : public ibBackendException {
+// A FAILURE OF THE SCRIPT — of its text, or of its run: it carries the module and the 1-based line it happened at, put
+// on it by the frame it happened in (ibProcUnit::ExecuteFrame); a compile's is born with it. It rides the rethrow, so
+// the frames above see it placed. A refusal of any other kind has no line of its own: the run says it from where it
+// met it (ibProcUnitState::m_errorPlace). Not placed = no run met it yet.
+class BACKEND_API ibBackendScriptException : public ibBackendException {
 protected:
-	ibBackendCoreException(const ibString& strErrorDescription) : ibBackendException(strErrorDescription) {}
+	ibBackendScriptException(const ibString& strErrorDescription) : ibBackendException(strErrorDescription) {}
+public:
+
+	bool IsErrorPlaced() const { return m_errorLine != 0; }
+	const ibString& GetErrorModule() const { return m_errorModule; }
+	unsigned int GetErrorLine() const { return m_errorLine; }
+	void SetErrorPlace(const ibString& module, unsigned int line) const {
+		m_errorModule = module;
+		m_errorLine   = line;
+	}
+
+private:
+
+	mutable ibString     m_errorModule;
+	mutable unsigned int m_errorLine = 0;
+};
+
+// THE TEXT WAS REFUSED BEFORE IT RAN. A refusal of the text (ProcessError's compile side) is born where it was refused
+// and as said: a run it is met in passes it on as it is. The compiler's own (Error) is placed by the run that met it.
+class BACKEND_API ibBackendCompileException : public ibBackendScriptException {
+	friend class ibBackendException;   // ProcessError's compile side makes it placed and said
+	ibBackendCompileException(const ibString& strErrorDescription) : ibBackendScriptException(strErrorDescription) {}
 public:
 
 	template <class... Args>
 	[[noreturn]] static void Error(const ibString& format, const Args&... args) {
-		throw ibBackendCoreException(Format(format, args...));
+		throw ibBackendCompileException(Format(format, args...));
+	}
+};
+
+// A RUN'S FAILURE — the engine refused at a line of a running module, or the script raised; placed by the frame it
+// happened in.
+class BACKEND_API ibBackendRuntimeException : public ibBackendScriptException {
+protected:
+	ibBackendRuntimeException(const ibString& strErrorDescription) : ibBackendScriptException(strErrorDescription) {}
+public:
+
+	template <class... Args>
+	[[noreturn]] static void Error(const ibString& format, const Args&... args) {
+		throw ibBackendRuntimeException(Format(format, args...));
 	}
 	template <class... Args>
 	[[noreturn]] static void Error(int codeError, const Args&... args) {
-		throw ibBackendCoreException(Format(codeError, args...));
+		throw ibBackendRuntimeException(Format(codeError, args...));
 	}
 };
 
@@ -240,81 +244,7 @@ public:
 	static void Error(const ibString& subject = ibEmptyString);
 };
 
-// Concurrent-write protection failures surfaced by the Write-time
-// DataVersion check or the DB-side row-lock acquisition.
-// See docs/private/record-locks.md.
-class BACKEND_API ibBackendLockException : public ibBackendException {
-public:
-	enum class Kind {
-		// DataVersion stored on the row does not match the version
-		// the caller loaded — somebody else wrote between this
-		// caller's Read and Write. UI: "Object was changed by
-		// another user, please reload".
-		VersionChanged,
-
-		// SELECT ... FOR UPDATE / WITH LOCK acquisition timed out
-		// or returned a NOWAIT lock-conflict. UI: "Object is being
-		// edited by another user, try again later".
-		RowLockTimeout,
-
-		// A lock-file acquire failed — another owner holds a
-		// conflicting lock on the same (namespace, key). Long-held
-		// pessimistic lock (an object's own, a LOCK's, a write's).
-		// UI: "Object is locked by user X".
-		LockConflict,
-
-		// …and that session waits for a lock this one holds: neither
-		// can go on, so the one asking is refused at once rather than
-		// after the wait (ibLockManager::WaitsForItself). Run again.
-		Deadlock,
-	};
-
-	Kind GetKind() const { return m_kind; }
-
-	// Identity of the session/user blocking us. Populated only on
-	// Kind::LockConflict and Kind::Deadlock — empty for VersionChanged / RowLockTimeout.
-	// Soft-lock UI uses this to render the form-caption badge without
-	// parsing the message string.
-	const ibString& GetBlockingUser() const { return m_blockingUser; }
-	const ibString& GetObjectName()   const { return m_objectName; }
-
-	// Throw a VersionChanged kind. Message is formatted as
-	// "<objectSynonym>: data version changed (expected <expected>,
-	// found <actual>)" — caller may show the synonym to user, the
-	// version strings are diagnostic-only.
-	[[noreturn]] static void VersionChangedThrow(const ibString& objectSynonym,
-	                                              const ibString& expected,
-	                                              const ibString& actual);
-
-	// Throw a RowLockTimeout kind. Message includes the synonym; the
-	// DB driver-level reason (timeout / NOWAIT conflict) is logged
-	// via ibBackendException::ProcessError chain.
-	[[noreturn]] static void RowLockTimeoutThrow(const ibString& objectSynonym);
-
-	// Throw a LockConflict kind. Used by ibLockManager::Acquire when
-	// another owner holds a conflicting lock on the same
-	// (namespace, key). The message names what is locked, who holds it
-	// (a user, else the program on its computer) and since when, and
-	// what frees it — the UI surfaces it directly.
-	[[noreturn]] static void LockConflictThrow(const ibString& objectName,
-	                                            const ibString& blockingUser,
-	                                            const ibDateTime& since);
-	// Throw a Deadlock kind — the holder waits for this session (ibLockManager::Acquire).
-	[[noreturn]] static void DeadlockThrow(const ibString& objectName,
-	                                        const ibString& blockingUser);
-
-private:
-	ibBackendLockException(Kind kind, const ibString& msg)
-		: ibBackendException(msg), m_kind(kind) {}
-	ibBackendLockException(Kind kind, const ibString& msg,
-	                       const ibString& objectName,
-	                       const ibString& blockingUser)
-		: ibBackendException(msg), m_kind(kind),
-		  m_objectName(objectName), m_blockingUser(blockingUser) {}
-	Kind m_kind;
-	ibString m_objectName;
-	ibString m_blockingUser;
-};
+// The locks' own family (ibBackendLockException) lives in backend/lock/lockException.h, beside the lock manager.
 
 // DB-tier exception classes (ibBackendDatabaseException +
 // ibDatabaseLayerException) live in

@@ -43,7 +43,7 @@ void AddressesOf(const ibValue& list, std::vector<std::string>& addresses)
 		return;
 	for (const ibValue& one : array->Values()) {
 		if (one.GetType() != ibValueTypes::TYPE_STRING)
-			ibBackendCoreException::Error(_("InternetMailMessage: an address is a string - 'address' or 'Name <address>': '%s' is not one"), one.GetString());
+			ibBackendRuntimeException::Error(_("InternetMailMessage: an address is a string - 'address' or 'Name <address>': '%s' is not one"), one.GetString());
 		addresses.push_back(Utf8(one.GetString()));
 	}
 }
@@ -147,7 +147,7 @@ bool ibValueInternetMailProfile::SetPropVal(const long lPropNum, const ibValue& 
 	case enSMTPPort: {
 		const long long port = varPropVal.GetInteger();
 		if (port < 0 || port > 65535)
-			ibBackendCoreException::Error(_("InternetMailProfile: a port is a number from 1 to 65535, or 0 for the one the security says: %d was given"), static_cast<int>(port));
+			ibBackendRuntimeException::Error(_("InternetMailProfile: a port is a number from 1 to 65535, or 0 for the one the security says: %d was given"), static_cast<int>(port));
 		m_port = static_cast<int>(port);
 		return true;
 	}
@@ -160,9 +160,9 @@ bool ibValueInternetMailProfile::SetPropVal(const long lPropNum, const ibValue& 
 	case enTimeout: {
 		const long long seconds = varPropVal.GetInteger();
 		if (seconds < 1)
-			ibBackendCoreException::Error(_("InternetMailProfile: the time allowed is a number of seconds, 1 or more - never 'forever': %d was given"), static_cast<int>(seconds));
+			ibBackendRuntimeException::Error(_("InternetMailProfile: the time allowed is a number of seconds, 1 or more - never 'forever': %d was given"), static_cast<int>(seconds));
 		if (seconds > kMaxTimeout)
-			ibBackendCoreException::Error(_("InternetMailProfile: the time allowed is at most %d s, a day: %d was given"), kMaxTimeout, static_cast<int>(seconds));
+			ibBackendRuntimeException::Error(_("InternetMailProfile: the time allowed is at most %d s, a day: %d was given"), kMaxTimeout, static_cast<int>(seconds));
 		m_timeout = static_cast<int>(seconds);
 		return true;
 	}
@@ -175,7 +175,7 @@ bool ibValueInternetMailProfile::SetPropVal(const long lPropNum, const ibValue& 
 			m_secure = secure;
 			return true;
 		}
-		ibBackendCoreException::Error(_("InternetMailProfile: SecureConnection is a SecureConnection value, or Undefined for a connection in the clear"));
+		ibBackendRuntimeException::Error(_("InternetMailProfile: SecureConnection is a SecureConnection value, or Undefined for a connection in the clear"));
 	}
 	return false;
 }
@@ -326,7 +326,7 @@ bool ibValueInternetMailAttachments::CallAsFunc(const long lMethodNum, ibValue& 
 			name = ibTextOf(ibPathOf(path).filename());
 	}
 	else
-		ibBackendCoreException::Error(_("InternetMailAttachments: an attachment is BinaryData or a file's name"));
+		ibBackendRuntimeException::Error(_("InternetMailAttachments: an attachment is BinaryData or a file's name"));
 
 	const ibValuePtr<ibValueInternetMailAttachment> attachment(new ibValueInternetMailAttachment(name, bytes));
 	m_listValue.push_back(attachment);
@@ -464,7 +464,7 @@ bool ibValueInternetMail::CallAsProc(const long lMethodNum, ibValue** paParams, 
 			return false;
 		const ibValueInternetMailProfile* const profile = dynamic_cast<ibValueInternetMailProfile*>(paParams[0]->GetRef());
 		if (profile == nullptr)
-			ibBackendCoreException::Error(_("InternetMail: Logon takes an InternetMailProfile"));
+			ibBackendRuntimeException::Error(_("InternetMail: Logon takes an InternetMailProfile"));
 		Logon(*profile);
 		return true;
 	}
@@ -473,7 +473,7 @@ bool ibValueInternetMail::CallAsProc(const long lMethodNum, ibValue** paParams, 
 			return false;
 		const ibValueInternetMailMessage* const message = dynamic_cast<ibValueInternetMailMessage*>(paParams[0]->GetRef());
 		if (message == nullptr)
-			ibBackendCoreException::Error(_("InternetMail: Send takes an InternetMailMessage"));
+			ibBackendRuntimeException::Error(_("InternetMail: Send takes an InternetMailMessage"));
 		Send(*message);
 		return true;
 	}
@@ -490,7 +490,7 @@ void ibValueInternetMail::Logon(const ibValueInternetMailProfile& profile)
 {
 	Logoff();
 	if (profile.GetServer().IsEmpty())
-		ibBackendCoreException::Error(_("InternetMail: the profile names no server - SMTPServerAddress is empty"));
+		ibBackendRuntimeException::Error(_("InternetMail: the profile names no server - SMTPServerAddress is empty"));
 
 	const int port = profile.GetPort();
 	m_server = ibString::Format(ibT("%s:%d"), profile.GetServer(), port);
@@ -509,13 +509,13 @@ void ibValueInternetMail::Logon(const ibValueInternetMailProfile& profile)
 		case ibSmtpError::None:
 			break;
 		case ibSmtpError::Certificate:
-			ibBackendCoreException::Error(_("InternetMail: the certificate file '%s' could not be read - not a PEM, or the key's password is wrong"),
+			ibBackendRuntimeException::Error(_("InternetMail: the certificate file '%s' could not be read - not a PEM, or the key's password is wrong"),
 				mine != nullptr ? mine->Path() : ibString());
 			break;
 		default:
 			if (trusted != nullptr)
-				ibBackendCoreException::Error(_("InternetMail: the trusted certificates could not be read from the certificate file '%s' - not a PEM"), trusted->Path());
-			ibBackendCoreException::Error(_("InternetMail: the platform's trusted certificates could not be read - %s; name the authority's file in TrustedCertificates"),
+				ibBackendRuntimeException::Error(_("InternetMail: the trusted certificates could not be read from the certificate file '%s' - not a PEM"), trusted->Path());
+			ibBackendRuntimeException::Error(_("InternetMail: the platform's trusted certificates could not be read - %s; name the authority's file in TrustedCertificates"),
 				ibString::FromUTF8(error));
 		}
 	}
@@ -524,7 +524,7 @@ void ibValueInternetMail::Logon(const ibValueInternetMailProfile& profile)
 	const ibSmtpError result = client->Logon(Utf8(profile.GetUser()), Utf8(profile.GetPassword()),
 		std::chrono::seconds(m_timeout), error);
 	if (result != ibSmtpError::None)
-		ibBackendCoreException::Error(_("InternetMail: logging on to %s failed: %s"), m_server, Why(result, error, m_timeout));
+		ibBackendRuntimeException::Error(_("InternetMail: logging on to %s failed: %s"), m_server, Why(result, error, m_timeout));
 	m_client = std::move(client);
 }
 
@@ -534,7 +534,7 @@ void ibValueInternetMail::Send(const ibValueInternetMailMessage& message)
 {
 	if (!m_client || !m_client->IsLoggedOn()) {
 		m_client.reset();
-		ibBackendCoreException::Error(_("InternetMail: not logged on - Logon(profile) first"));
+		ibBackendRuntimeException::Error(_("InternetMail: not logged on - Logon(profile) first"));
 	}
 	ibMailMessage mail;
 	message.Fill(mail);
@@ -542,7 +542,7 @@ void ibValueInternetMail::Send(const ibValueInternetMailMessage& message)
 	std::string error;
 	const ibSmtpError result = m_client->Send(mail, std::chrono::seconds(m_timeout), error);
 	if (result != ibSmtpError::None)
-		ibBackendCoreException::Error(_("InternetMail: the message was not sent through %s: %s"), m_server, Why(result, error, m_timeout));
+		ibBackendRuntimeException::Error(_("InternetMail: the message was not sent through %s: %s"), m_server, Why(result, error, m_timeout));
 }
 
 void ibValueInternetMail::Logoff()

@@ -5,7 +5,7 @@
 
 #include "accountingRegister.h"
 
-#include "backend/backend_exception.h"                            // ibBackendCoreException — a missing side stops the apply
+#include "backend/backend_exception.h"                            // ibBackendException — a missing side stops the apply
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/query/queryColumn.h"
 #include "backend/query/columnLayout.h"                          // DescribeColumnLayout -- physical fields WITH their canonical types
@@ -171,7 +171,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 		// (The credit side is only ever asked for when correspondence is on — see the two calls at the
 		// end of this function — so there is no legitimate "this side does not exist" case to allow.)
 		if (totals == nullptr || account == nullptr)
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("Accounting register '%s': the %s side declares no %s - the application is inconsistent"),
 				GetName(),
 				creditSide ? _("credit") : _("debit"),

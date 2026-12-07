@@ -2,7 +2,7 @@
 
 #include "core/diagnostics/crashGuard.h"   // CurrentPidPortable — the manifest's name
 #include "core/diagnostics/journal.h"
-#include "core/exception.h"    // ibErrorText
+#include "core/core_exception.h"    // ibErrorText
 #include "core/fileSystem.h"   // ibRemoveFile
 
 #include <atomic>

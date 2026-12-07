@@ -28,7 +28,7 @@ bool ibValueGuid::Init(ibValue** paParams, const long lSizeArray)
 		// Only text that is not a GUID is refused.
 		const ibString text = paParams[0]->GetString();
 		if (!ibGuid::parse(text, m_guid))
-			ibBackendCoreException::Error(_("New Guid: '%s' is not a GUID"), text);
+			ibBackendRuntimeException::Error(_("New Guid: '%s' is not a GUID"), text);
 		return true;
 	}
 	return false;
@@ -49,7 +49,7 @@ ibGuid GuidOf(const ibValue& value)
 	// as an empty table with no word of why — a typed command handed a print query the document OBJECT
 	// as `&Ref` (2026-11-26).
 	if (!ibGuid::parse(text, parsed) && !text.IsEmpty())
-		ibBackendCoreException::Error(_("%s '%s' is neither a reference nor a GUID"), value.GetClassName(), text);
+		ibBackendRuntimeException::Error(_("%s '%s' is neither a reference nor a GUID"), value.GetClassName(), text);
 
 	return parsed;
 }

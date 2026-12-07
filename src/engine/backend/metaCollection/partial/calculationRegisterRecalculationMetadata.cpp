@@ -303,7 +303,7 @@ static void InsertMarks(const ibValueMetaObjectCalculationRegister* reg, const s
 		{ ibQueryProjItem{ ibCol(ibT("t"), fields.front()), fields.front() } }), /*negated*/ true);
 	ibDatabaseQueryBuilder insert;
 	if (insert.Execute(ibInsertSelect(table, fields, ibProject(ibFilter(ibSubquery(rows, ibT("v")), absent), projection))) < 0)
-		ibBackendCoreException::Error(_("Register '%s': failed to mark records for the recalculation"), reg->GetSynonym());
+		ibBackendException::Error(_("Register '%s': failed to mark records for the recalculation"), reg->GetSynonym());
 }
 
 // The registers whose recalculation `written` leads, each with its reading narrowed to `written` as the one leader.
@@ -367,7 +367,7 @@ void ibRecalculationAnswerBy(const ibValueMetaObjectCalculationRegister* reg, co
 		{ ibQueryProjItem{ ibCol(ibT("s"), spec.m_mark.front()), spec.m_mark.front() } }));
 	ibDatabaseQueryBuilder clear;
 	if (clear.Execute(ibDelete(marks, answered)) < 0)
-		ibBackendCoreException::Error(_("Register '%s': failed to clear the recalculation of what this recorder corrects"),
+		ibBackendException::Error(_("Register '%s': failed to clear the recalculation of what this recorder corrects"),
 			reg->GetSynonym());
 }
 
@@ -381,7 +381,7 @@ void ibRecalculationAnswerOwn(const ibValueMetaObjectCalculationRegister* reg, c
 	clear.WithAccessPolicy(nullptr);   // which records are stale is a fact of the payroll, not of the one posting
 	clear.Where(reg->GetRegisterRecorder()->GetQueryColumn(), recorder);
 	if (!clear.Delete())   // deleting nothing is success; a refused statement is not
-		ibBackendCoreException::Error(_("Register '%s': failed to clear the recalculation of this recorder"), reg->GetSynonym());
+		ibBackendException::Error(_("Register '%s': failed to clear the recalculation of this recorder"), reg->GetSynonym());
 }
 
 void ibRecalculationMarkReversed(const ibValueMetaObjectCalculationRegister* reg, const ibValue& recorder)

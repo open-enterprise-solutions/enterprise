@@ -10,7 +10,7 @@
 #include "backend/compiler/procUnit.h"
 #include "core/query/queryParser.h"
 #include "backend/session/session.h"
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/fiber/fiber.h"
 #include "core/memory/memoryStream.h"
 #include "core/serialize/dataBuilder.h"

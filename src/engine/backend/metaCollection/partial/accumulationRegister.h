@@ -1072,7 +1072,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceAndTurnov
 	// answered with the wider shape. (Silently returning more than was asked for is as wrong as
 	// returning less; it just looks harmless until somebody sums the column.)
 	if (fill.GetType() == TYPE_STRING && stringUtils::IsSameAs(fill.GetString(), ibT("Movements")))
-		ibBackendCoreException::Error(
+		ibBackendRuntimeException::Error(
 			_("fill method 'Movements' drops the opening and closing balance rows, which this table "
 			  "does not do yet: leave it out for movements and period boundaries"));
 

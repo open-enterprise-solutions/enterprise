@@ -62,7 +62,7 @@ public:
 	ibQueryLexer() : ibTranslateCode(CODE_CES) {}
 
 	// Tokenize the whole query text into a token vector terminated by one
-	// End token. Throws ibBackendCoreException (line / position) on a lex error.
+	// End token. Throws ibBackendRuntimeException (line / position) on a lex error.
 	std::vector<ibQueryToken> Tokenize(const ibString& queryText);
 
 	// IS THIS A NAME THE LANGUAGE CAN CARRY? Asked of the LEXER, because what an identifier is is

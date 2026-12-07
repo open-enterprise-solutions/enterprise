@@ -37,7 +37,7 @@
 #endif
 #include "backend/served/servedAddressRegistry.h"   // the browser's assistant at its web address
 #include "core/crypto/sessionToken.h"
-#include "core/exception.h"
+#include "core/core_exception.h"
 
 #include "frmserver/client/clientHost.h"
 

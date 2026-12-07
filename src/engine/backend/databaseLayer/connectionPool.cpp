@@ -3,7 +3,7 @@
 #include "core/fiber/fiberLocals.h"
 #include "backend/appData.h"
 #include "backend/appHost.h"             // Holds — is a holder's pool still standing
-#include "backend/backend_exception.h"   // ibBackendCoreException on pool-exhaustion timeout
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException on pool-exhaustion timeout
 #include "connectionHolder.h"
 #include "connectionScope.h"
 #include "databaseLayer.h"
@@ -575,9 +575,9 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::millise
 		if (std::chrono::steady_clock::now() >= deadline) {
 			// The wait is the CALLER'S (see Checkout's declaration), so the message
 			// names the bound that actually expired rather than the default one.
-			ibBackendCoreException::Error(
+			ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Timeout, ibBackendDatabaseException::Format(
 				_("Database connection pool exhausted: all %d connections are busy and none became free within %d ms. Try again later or raise the pool size."),
-				(int)m_maxSize, (int)wait.count());
+				(int)m_maxSize, (int)wait.count()));
 		}
 		const auto waiting = measured.m_measured ? ibDatabaseProfiler::ibClock::now() : ibDatabaseProfiler::ibClock::time_point();
 		m_cv.wait_until(lock, deadline);

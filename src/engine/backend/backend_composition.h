@@ -47,7 +47,7 @@ BACKEND_API ibString ibVariantCaption(const ibVariantDescription& variant);
 
 // ⭐ SETTINGS THAT CANNOT BE APPLIED ARE REFUSED, not silently dropped. A condition with no field,
 // or a value whose type the field cannot hold, would either narrow the list by nothing or make the
-// query lie — so this RAISES (ibBackendCoreException) rather than answering false.
+// query lie — so this RAISES (ibBackendRuntimeException) rather than answering false.
 //
 // ONE CHECK, TWO FACES: the runtime gets an exception it can catch; a settings window catches the
 // same one and shows the message as a warning instead of closing. Nothing is validated twice.

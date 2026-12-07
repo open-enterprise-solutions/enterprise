@@ -211,7 +211,7 @@ void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionID id, const i
 		}
 		}
 	}
-	// The BASE, not ibBackendCoreException — an access deny / lock conflict is an ibBackendException
+	// The BASE, not ibBackendRuntimeException — an access deny / lock conflict is an ibBackendException
 	// as well, and catching only Core sent those into the catch(...) below: the command failed and
 	// the user was told nothing. (Same fix in every command / show entry point in this file.)
 	//

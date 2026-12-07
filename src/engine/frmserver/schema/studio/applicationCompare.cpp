@@ -7,7 +7,7 @@
 #include "backend/temp/tempStorage.h"
 #include "backend/backend_mainFrame.h"   // ibBackendDocFrame — the person told how the merge went
 #include "core/diagnostics/journal.h"    // the merge's refusals
-#include "core/exception.h"              // ibCoreException — a walk that cannot be made is refused
+#include "core/core_exception.h"              // ibCoreException — a walk that cannot be made is refused
 #include "core/memory/memoryStream.h"
 #include "core/serialize/dataBuilder.h"
 

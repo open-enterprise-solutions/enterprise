@@ -21,7 +21,7 @@
 #include "backend/query/queryableFactory.h"         // ibQueryableFactory — Data.From by a source's name
 #include "backend/system/value/valueTable.h"        // ibValueModelTable — the From argument
 #include "backend/system/value/valueQueryable.h"    // ibValueQueryable — the vended leaf
-#include "backend/backend_exception.h"              // ibBackendCoreException — From argument validation
+#include "backend/backend_exception.h"              // ibBackendRuntimeException — From argument validation
 #include "backend/metaCollection/metaGroups.h"      // ibMetaGroupOrder — the kinds in the order an application is read
 
 #include <algorithm>  // std::find — a namespace named once; std::stable_sort — the kinds in their order
@@ -48,7 +48,7 @@ std::shared_ptr<const ibBackendQueryable> QueryableNamed(const ibMetaData* metaD
 	const std::shared_ptr<const ibBackendQueryable> source = descriptor != nullptr
 		? descriptor->CreateQueryable(paParams, lSizeArray) : nullptr;
 	if (source == nullptr)
-		ibBackendCoreException::Error(_("Data.From: there is no source '%s' - name it as a query does, e.g. Journal.Events or AccumulationRegister.Stock.Turnovers"), name);
+		ibBackendRuntimeException::Error(_("Data.From: there is no source '%s' - name it as a query does, e.g. Journal.Events or AccumulationRegister.Stock.Turnovers"), name);
 	return source;
 }
 
@@ -143,7 +143,7 @@ public:
 			return ibValueCollection::GetAt(varKeyValue, pvarValue);
 		const long at = FindProp(varKeyValue.GetString());
 		if (at == ibNOT_FOUND)
-			ibBackendCoreException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
+			ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
 		pvarValue = ElementValue(m_listValue[at]);
 		return true;
 	}
@@ -251,7 +251,7 @@ bool ibValueModuleManager::ibValueDataUnit::CallAsFunc(const long lMethodNum, ib
 	{
 	case 0: {   // From(valueTable) | From(sourceName, arguments…)
 		if (lSizeArray < 1 || paParams == nullptr || paParams[0] == nullptr)
-			ibBackendCoreException::Error(_("Data.From: a value table or a source name is required"));
+			ibBackendRuntimeException::Error(_("Data.From: a value table or a source name is required"));
 		if (paParams[0]->GetType() == ibValueTypes::TYPE_STRING) {
 			const ibString name = paParams[0]->GetString();
 			pvarRetValue = new ibValueQueryable(QueryableNamed(m_metaData, name, paParams + 1, lSizeArray - 1), name);
@@ -259,7 +259,7 @@ bool ibValueModuleManager::ibValueDataUnit::CallAsFunc(const long lMethodNum, ib
 		}
 		ibValueModelTable* rows = nullptr;
 		if (!paParams[0]->ConvertToValue(rows) || rows == nullptr)
-			ibBackendCoreException::Error(_("Data.From: the argument must be a value table"));
+			ibBackendRuntimeException::Error(_("Data.From: the argument must be a value table"));
 		// The wrapper copies the table reference (the held ibValue keeps it alive);
 		// the Queryable holds the wrapper and shares it across chain links.
 		pvarRetValue = new ibValueQueryable(

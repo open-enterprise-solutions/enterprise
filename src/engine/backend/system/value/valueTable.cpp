@@ -241,7 +241,7 @@ bool ibValueModelTable::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
 		ibDataViewColumnItem column;
 		column.m_name = paParams[0]->GetString();
 		if (m_tableColumnCollection->GetColumnByName(column.m_name) == nullptr)
-			ibBackendCoreException::Error(_("Table column '%s' not found"), column.m_name);
+			ibBackendRuntimeException::Error(_("Table column '%s' not found"), column.m_name);
 		// (⚠ It read paParams[1] whenever there was ANY argument - `Sort("A")` looked one past what was given.)
 		SortValue(column, lSizeArray > 1 ? paParams[1]->GetBoolean() : true);
 		return true;
@@ -276,7 +276,7 @@ bool ibValueModelTable::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 	// No studio exemption, here or for the columns below: only the running indexer reaches these, and the
 	// studio runs none — its caret walk reads a table through a sample row (census, 2026-10-01).
 	if (index >= GetRowCount()) {
-		ibBackendCoreException::Error(_("Array index out of bounds"));
+		ibBackendRuntimeException::Error(_("Array index out of bounds"));
 		return false;
 	}
 	pvarValue = new ibValueModelTableReturnLine(this, GetItem(index));
@@ -514,7 +514,7 @@ bool ibValueModelTableBase::ibValueModelTableColumnCollection::GetAt(const ibVal
 {
 	unsigned int index = varKeyValue.GetUInteger();
 	if (index >= m_listColumnInfo.size()) {
-		ibBackendCoreException::Error(_("Index goes beyond array")); 
+		ibBackendRuntimeException::Error(_("Index goes beyond array")); 
 		return false;
 	}
 	auto it = m_listColumnInfo.begin();
@@ -717,7 +717,7 @@ std::vector<ibMetaID> ibValueModelTable::ColumnsOf(const ibString& names) const
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
 			m_tableColumnCollection != nullptr ? m_tableColumnCollection->GetColumnByName(name) : nullptr;
 		if (colInfo == nullptr)
-			ibBackendCoreException::Error(_("Table column '%s' not found"), name);
+			ibBackendRuntimeException::Error(_("Table column '%s' not found"), name);
 		ids.push_back(static_cast<ibMetaID>(colInfo->GetColumnID()));
 	}
 	return ids;
@@ -733,7 +733,7 @@ void ibValueModelTable::GroupBy(const ibString& groupColumns, const ibString& su
 	const std::vector<ibMetaID> sums = ColumnsOf(sumColumns);
 	for (const ibMetaID id : sums)
 		if (std::find(groups.begin(), groups.end(), id) != groups.end())
-			ibBackendCoreException::Error(_("GroupBy: a column cannot be both grouped and summed"));
+			ibBackendRuntimeException::Error(_("GroupBy: a column cannot be both grouped and summed"));
 
 	// A row finds its group by the group cells - their hash and `==`, the one key policy (value.h) - not by a walk
 	// of every group found so far.

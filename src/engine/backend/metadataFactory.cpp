@@ -82,7 +82,7 @@ ibValue ibMetaData::CreateObject(const ibClassID& clsid, ibValue** paParams, con
 			succes = newObject.Init();
 
 		if (!succes)
-			ibBackendCoreException::Error(_("Error initializing object '%s'"), typeCtor->GetClassName());
+			ibBackendException::Error(_("Error initializing object '%s'"), typeCtor->GetClassName());
 
 		// Name surface builds lazily on first GetPMethods() — no eager populate.
 		return newObject;
@@ -104,7 +104,7 @@ void ibMetaData::RegisterCtor(ibCtorMetaValueType* typeCtor)
 			// (ibValue's path is covered by value_register's catch — the metadata macros have none.)
 			const ibString className = typeCtor->GetClassName();
 			delete typeCtor;
-			ibBackendCoreException::Error(_("Object '%s' is exist"), className);
+			ibBackendException::Error(_("Object '%s' is exist"), className);
 			return;
 		}
 
@@ -143,7 +143,7 @@ void ibMetaData::UnRegisterCtor(ibCtorMetaValueType*& typeCtor)
 	}
 	else {
 		// typeCtor may BE the null here — say so instead of dereferencing it to build the message.
-		ibBackendCoreException::Error(_("Object '%s' is not exist"),
+		ibBackendException::Error(_("Object '%s' is not exist"),
 			typeCtor != nullptr ? typeCtor->GetClassName() : ibString(ibT("<null>")));
 	}
 }
@@ -152,7 +152,7 @@ void ibMetaData::UnRegisterCtor(const ibString& className)
 {
 	ibCtorMetaValueType* typeCtor = GetTypeCtor(className);
 	if (typeCtor == nullptr) {
-		ibBackendCoreException::Error(_("Object '%s' is not exist"), className);
+		ibBackendException::Error(_("Object '%s' is not exist"), className);
 		return;
 	}
 
@@ -163,7 +163,7 @@ void ibMetaData::UnRegisterCtor(const ibClassID& clsid)
 {
 	ibCtorMetaValueType* typeCtor = GetTypeCtor(clsid);
 	if (typeCtor == nullptr) {
-		ibBackendCoreException::Error(_("Object with id '%llu' is not exist"), clsid);
+		ibBackendException::Error(_("Object with id '%llu' is not exist"), clsid);
 		return;
 	}
 

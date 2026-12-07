@@ -174,10 +174,10 @@ bool ibValueRecordDataObjectParameterizedJob::ExecuteJob()
 	// A folder is not a job: it groups them. Refusing loudly beats running a handler with a
 	// reference that carries none of the requisites it will read.
 	if (m_objMode != ibObjectMode::OBJECT_ITEM)
-		ibBackendCoreException::Error(_("a group cannot be executed"));
+		ibBackendRuntimeException::Error(_("a group cannot be executed"));
 
 	if (!metaJob->AccessRight_Execute())
-		ibBackendCoreException::Error(_("insufficient rights to execute the job"));
+		ibBackendAccessException::Error(_("executing the job"));
 
 	// QUEUED, NOT RUN HERE. "Execute" asks the manager to run this job now; it does not execute
 	// the handler on the caller's thread.
@@ -193,7 +193,7 @@ bool ibValueRecordDataObjectParameterizedJob::ExecuteJob()
 	//     handler in place could only ever work on a fat client over a file base.
 	ibJobManager* const manager = ibApplicationInstance::GetJobManager();
 	if (manager == nullptr)
-		ibBackendCoreException::Error(_("scheduled jobs are not available in this context"));
+		ibBackendException::Error(_("scheduled jobs are not available in this context"));
 
 	// A BACKGROUND RUN — always, whatever the switch says.
 	//

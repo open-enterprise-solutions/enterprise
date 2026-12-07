@@ -33,6 +33,8 @@
 #include "core/stringUtils.h"             // IsSameAs — the one case-insensitive name comparison
 #include "backend/query/queryableFactory.h"  // ibQuerySourceParameter — what a virtual table DECLARES it takes
 #include "backend/session/session.h"         // ses_query — the session's channel; ibRequireOpenBase asks it
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no base open to read
+#include "backend/query/queryException.h"       // a filter or a periodicity naming nothing; a condition a reading cannot hold
 
 // --- the boundary a reading was asked to stand at --------------------------------------------------
 // ⭐⭐ A BOUNDARY IS A DATE, OR A DATE AND THE DOCUMENT AT IT.
@@ -184,7 +186,7 @@ inline ibRegFold ibReadRegisterFold(const ibValue& given)
 		}
 	}
 
-	ibBackendCoreException::Error(
+	ibBackendQueryNameException::Error(
 		_("periodicity '%s' is not one of: Period, Record, Recorder, Auto, Second..Year"), word);
 }
 
@@ -988,8 +990,8 @@ inline ibQueryPredicatePtr ibRegFilterPredicate(const TRegister* reg, const ibVa
 		}
 		if (col == nullptr) {
 			if (over == ibRegFilterOver::Records)
-				ibBackendCoreException::Error(_("filter names '%s', which is not a field of '%s'"), name, reg->GetName());
-			ibBackendCoreException::Error(
+				ibBackendQueryNameException::Error(_("filter names '%s', which is not a field of '%s'"), name, reg->GetName());
+			ibBackendQueryNameException::Error(
 				_("filter names '%s', which is not a dimension of '%s' - this reading folds the records and is filtered by dimensions only"),
 				name, reg->GetName());
 		}
@@ -1187,7 +1189,7 @@ inline ibQueryPredicatePtr ibRegBothConditions(const ibQueryPredicatePtr& a, con
 // widen the answer — more rows than were asked for, and nothing to say so.
 inline void ibRegRefuseConditionColumn(const std::shared_ptr<const ibBackendQueryColumn>& named)
 {
-	ibBackendCoreException::Error(
+	ibBackendQuerySyntaxException::Error(
 		_("'%s' cannot select the rows of this reading: a condition inside a virtual table narrows what is "
 		  "folded, so it may name what the rows are kept by - the dimensions, and on an accounting register "
 		  "the accounts and their breakdown. A figure is known only after the fold and a period is the "
@@ -1258,7 +1260,7 @@ inline ibQueryPredicatePtr ibRegConditionOn(const std::shared_ptr<const ibBacken
 	case ibQueryPredicateKind::Leaf: {
 		ibQueryCondition& leaf = here->m_leaf;
 		if (leaf.m_semiJoin)
-			ibBackendCoreException::Error(_("a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"));
+			ibBackendQuerySyntaxException::Error(_("a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"));
 		if (leaf.m_expr) {
 			leaf.m_expr      = ibRegConditionExprOn(source, leaf.m_expr, selects);
 			leaf.m_valueExpr = ibRegConditionExprOn(source, leaf.m_valueExpr, selects);
@@ -1289,7 +1291,7 @@ inline ibQueryPredicatePtr ibRegConditionOn(const std::shared_ptr<const ibBacken
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType:
 		if (here->m_expr)
-			ibBackendCoreException::Error(_("a reading's condition tests a field, not a computed value"));
+			ibBackendQuerySyntaxException::Error(_("a reading's condition tests a field, not a computed value"));
 		if (here->m_path.size() > 1)
 			here->m_path.front() = find(here->m_path.front());
 		else
@@ -1326,7 +1328,7 @@ inline ibString ibRegPhysicalOf(const std::shared_ptr<const ibBackendQueryable>&
 inline void ibRequireOpenBase()
 {
 	if (ses_query == nullptr || !ses_query->IsOpen())
-		ibBackendCoreException::Error(_("Database is not open!"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 }
 
 // ==================================================================================================

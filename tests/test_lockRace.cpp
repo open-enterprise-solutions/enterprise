@@ -18,6 +18,7 @@
 #include "backend/appData.h"
 #include "backend/appHost.h"
 #include "backend/backend_exception.h"
+#include "backend/lock/lockException.h"
 #include "backend/lock/lockFile.h"
 #include "backend/lock/lockHolder.h"
 #include "backend/lock/lockKeyHash.h"

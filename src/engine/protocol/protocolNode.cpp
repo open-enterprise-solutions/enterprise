@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "core/exception.h"                // ibCoreException — bytes or a text that are no node
+#include "core/core_exception.h"                // ibCoreException — bytes or a text that are no node
 #include "core/serialize/provider/jsonProvider.h"   // the JSON view — a node's text, and the text of a value that is not one
 
 namespace {

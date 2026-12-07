@@ -396,7 +396,7 @@ add_executable(oes_string_tests
     "${CMAKE_SOURCE_DIR}/src/engine/core/memory/memoryPool.cpp"
     "${CMAKE_SOURCE_DIR}/src/engine/core/localization/collation.cpp"
     "${CMAKE_SOURCE_DIR}/src/engine/core/localization/character.cpp"
-    "${CMAKE_SOURCE_DIR}/src/engine/core/exception.cpp"
+    "${CMAKE_SOURCE_DIR}/src/engine/core/core_exception.cpp"
     assertFailureStub.cpp   # ibAssertFailure - its home, the crash guard, is more than this target links
 )
 target_compile_definitions(oes_string_tests PRIVATE CORE_EXPORTS)

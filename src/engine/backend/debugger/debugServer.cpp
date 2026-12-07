@@ -1682,7 +1682,7 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 					ran = ibProcUnit::Evaluate(code, runContext, vResult, /*compileBlock*/ true, eval_sandbox);
 
 					// 🛑 THE REASON IS IN THE VALUE, and it was being thrown away. A failed
-					// evaluation writes `<error: …>` into the result slot rather than raising
+					// evaluation writes the reason into the result slot rather than raising
 					// (procUnit.cpp, so the watch row can show it) — so reading the result only on
 					// success meant every refusal arrived as an empty answer, and "it did not
 					// compile" was indistinguishable from "it ran and produced nothing"

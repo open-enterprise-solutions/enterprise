@@ -28,6 +28,7 @@
 #include "backend/query/provider/database/tempTableManager.h"         // ibTempTableManager — a source copied into a base in memory, a semi-join's keys into a temp
 #include "backend/query/provider/composedQueryable.h"                 // ibComposedQueryable — a join or a union read as one source
 #include "backend/query/queryException.h"                             // ibBackendQueryException — a named hierarchy refused over rows in memory
+#include "backend/databaseLayer/databaseLayerException.h"             // ibBackendDatabaseException — a division by zero, as the server refuses it
 #include "backend/query/queryHierarchy.h"                             // ibQueryHierarchyScope — «IN HIERARCHY» resolved where rows are filtered in memory
 #include "backend/databaseLayer/databaseMemoryBase.h"                 // ibMemorySpace — where a read its own base cannot write runs
 
@@ -1943,7 +1944,8 @@ ibValue EvalColumnExprRow(const ibQueryColumnExprPtr& e, const ibQueryRow& row)
 				case ibQueryColumnArithOp::Div:
 				case ibQueryColumnArithOp::Mod:
 					if (b.IsZero())
-						ibBackendCoreException::Error(ibScriptError_DivideByZero);
+						ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Unknown,
+							ibBackendDatabaseException::Format(ibScriptError_DivideByZero));
 					return ibValue(e->m_arith == ibQueryColumnArithOp::Div ? a / b : a % b);
 			}
 			return ibValue();

@@ -2531,7 +2531,7 @@ protected:
 	// Begin*Scope returns true to proceed, false to skip silently
 	// (studio / eval mode). Throws ibBackendAccessException on
 	// access denial; ibBackendLockException on lock conflict /
-	// version mismatch; ibBackendCoreException on DB-not-open.
+	// version mismatch; ibBackendRuntimeException on DB-not-open.
 	//
 	// Commit*Scope assumes the middle completed without throwing. If
 	// the middle threw, scope's RAII rollback fires automatically and

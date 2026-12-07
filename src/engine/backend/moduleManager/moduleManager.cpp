@@ -354,7 +354,7 @@ bool ibValueModuleManagerRuntimeApplication::CreateMainModule()
 		if (rootCompiled && moduleValue->IsGlobalModule())
 			continue;
 		if (!moduleValue->CreateSharedModule())
-			ibBackendCoreException::Error(_("Shared module '%s' did not compile - the session cannot start"),
+			ibBackendCompileException::Error(_("Shared module '%s' did not compile - the session cannot start"),
 				moduleValue->GetObjectModule()->GetName());
 	}
 

@@ -187,7 +187,7 @@ ibJobManager* RunningJobManager()
 {
 	ibJobManager* const manager = ibApplicationInstance::GetJobManager();
 	if (manager == nullptr)
-		ibBackendCoreException::Error(_("Background job: the application is not running"));
+		ibBackendRuntimeException::Error(_("Background job: the application is not running"));
 	return manager;
 }
 
@@ -200,7 +200,7 @@ ibGuid UUIDOf(const ibValue& value, const ibString& verb)
 	ibGuid parsed;
 	if (value.GetType() == ibValueTypes::TYPE_STRING && ibGuid::parse(value.GetString(), parsed))
 		return parsed;
-	ibBackendCoreException::Error(_("%s: '%s' is not a UUID"), verb, value.GetString());
+	ibBackendRuntimeException::Error(_("%s: '%s' is not a UUID"), verb, value.GetString());
 	return ibGuid();
 }
 
@@ -254,7 +254,7 @@ bool ibValueBackgroundJobsManager::CallAsFunc(const long lMethodNum, ibValue& pv
 		ibValueStructure* filter = nullptr;
 		if (lSizeArray > 0 && !paParams[0]->IsEmpty()
 			&& (!paParams[0]->ConvertToValue(filter) || filter == nullptr))
-			ibBackendCoreException::Error(_("GetBackgroundJobs: the filter must be a Structure"));
+			ibBackendRuntimeException::Error(_("GetBackgroundJobs: the filter must be a Structure"));
 
 		// The fields are found ONCE, by name, among the job's properties; every run is then compared by number.
 		std::vector<ibRunFilterField> fields;
@@ -264,7 +264,7 @@ bool ibValueBackgroundJobsManager::CallAsFunc(const long lMethodNum, ibValue& pv
 				const ibString name = entry.key.GetString();
 				const long prop = probe->FindProp(name);
 				if (prop == ibNOT_FOUND)
-					ibBackendCoreException::Error(_("GetBackgroundJobs: a background job has no property '%s' to filter by"), name);
+					ibBackendRuntimeException::Error(_("GetBackgroundJobs: a background job has no property '%s' to filter by"), name);
 				if (prop == enUUID)
 					UUIDOf(entry.value, ibT("GetBackgroundJobs"));   // refused here, whether or not any job is held
 				fields.push_back({ prop, entry.value });
@@ -283,7 +283,7 @@ bool ibValueBackgroundJobsManager::CallAsFunc(const long lMethodNum, ibValue& pv
 	case enFindByUUID:
 	{
 		if (lSizeArray < 1)
-			ibBackendCoreException::Error(_("FindByUUID: no UUID given"));
+			ibBackendRuntimeException::Error(_("FindByUUID: no UUID given"));
 		// Not found is an answer — Undefined — not an error: a job that ended a long time ago is let go.
 		const std::shared_ptr<ibBackgroundRun> run =
 			RunningJobManager()->FindBackgroundJob(UUIDOf(*paParams[0], ibT("FindByUUID")));

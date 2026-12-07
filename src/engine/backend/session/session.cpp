@@ -867,14 +867,14 @@ void ibSession::SetSingleUser(bool on)
 	// layer. Granted == success path (acquire AND release).
 	ibSessionRegistry* const regPtr = RegistryOf(*this);
 	if (regPtr == nullptr)
-		ibBackendCoreException::Error(_("Session registry not initialised"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("Session registry not initialised"));
 	const ibSingleUserResult r = regPtr->SetSingleUser(this, on);
 	switch (r) {
 	case ibSingleUserResult::Granted:
 		return;
 	// ⭐⭐ THE SESSION'S OWN VARIETY, because these are not malfunctions and the caller can act on them.
 	//
-	// Both used to be ibBackendCoreException — "something went wrong" — which is the one thing they
+	// Both used to be ibBackendRuntimeException — "something went wrong" — which is the one thing they
 	// are not: nothing is broken, somebody else is simply in the base. The TYPE now says who refused
 	// and the Kind says which of the two situations it is, so a caller can wait, or offer to ask the
 	// other user to leave, or (the restructuring's case) explain that the apply needs the base to
@@ -891,7 +891,8 @@ void ibSession::SetSingleUser(bool on)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::OthersActive,
 			_("Cannot acquire single-user mode while a job is running. Try again when it finishes."));
 	case ibSingleUserResult::Pending:
-		ibBackendCoreException::Error(_("Single-user mode request did not complete"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused,
+			_("Single-user mode request did not complete"));
 	}
 }
 
@@ -1091,8 +1092,8 @@ void ibSession::RefuseQuestionFromRoleHandler() const
 	// including SetSessionParameters, is unchanged.
 	if (m_roleHandler == nullptr || m_roleHandler->IsEmpty())
 		return;
-	ibBackendCoreException::Error(
-		_("Role handler '%s' cannot ask the user"), *m_roleHandler);
+	ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase, ibBackendSessionException::Format(
+		_("Role handler '%s' cannot ask the user"), *m_roleHandler));
 }
 
 const ibAccessPolicy* ibSession::GetAccessPolicy() const
@@ -1703,6 +1704,7 @@ std::shared_ptr<ibDatabaseLayer> ibSession::DatabaseLayer()
 	// fresh Checkout (auto-bound as scope). See connectionHolder.h.
 	auto conn = sess->EnsureConnection();
 	if (!conn || !conn->IsOpen())
-		ibBackendCoreException::Error(_("ses_query: session failed to acquire a database connection"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
+			_("ses_query: session failed to acquire a database connection"));
 	return conn;
 }

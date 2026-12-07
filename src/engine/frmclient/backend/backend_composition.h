@@ -21,7 +21,7 @@ FRMCLIENT_API ibDataNode ibStoreValue(const ibValue& value);   // …the node it
 // caption: handed straight to a menu it put that whole line in front of the reader (2026-09-16).
 FRMCLIENT_API ibString ibVariantCaption(const ibVariantDescription& variant);
 
-// ⭐ SETTINGS THAT CANNOT BE APPLIED ARE REFUSED, not silently dropped — RAISED (ibBackendCoreException), so a
+// ⭐ SETTINGS THAT CANNOT BE APPLIED ARE REFUSED, not silently dropped — RAISED (ibBackendRuntimeException), so a
 // settings window catches it and shows the message as a warning instead of closing.
 FRMCLIENT_API void ibValidateSettings(const ibSettingsDescription& settings);
 

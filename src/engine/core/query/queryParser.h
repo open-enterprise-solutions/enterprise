@@ -44,7 +44,7 @@
 // tail only (a computed expression across a JOIN's leaves, a computed column over aggregates, a
 // dot-walk leaf inside a boolean WHERE over a non-co-located JOIN). See docs/private/query-language-arc.md §23.4.
 //
-// Throws ibBackendCoreException (line / position) on a syntax error.
+// Throws ibBackendRuntimeException (line / position) on a syntax error.
 //
 // See docs/private/query-language-arc.md §14 / §23.
 

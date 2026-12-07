@@ -92,13 +92,13 @@ ibValue ibValue::CreateObject(const ibClassID& clsid, ibValue** paParams, const 
 			else
 				succes = created.Init();
 			if (!succes)
-				ibBackendCoreException::Error(_("Error initializing object '%s'"), typeCtor->GetClassName());
+				ibBackendException::Error(_("Error initializing object '%s'"), typeCtor->GetClassName());
 			// Name surface builds lazily on first GetPMethods() — no eager populate.
 		}
 		return created;
 	}
 	else {
-		ibBackendCoreException::Error(_("Error creating object '%llu'"), clsid);
+		ibBackendException::Error(_("Error creating object '%llu'"), clsid);
 	}
 
 	return ibEmptyValue;
@@ -109,10 +109,10 @@ void ibValue::RegisterCtor(ibCtorAbstractType* typeCtor)
 	if (typeCtor != nullptr) {
 
 		if (ibValue::IsRegisterCtor(typeCtor->GetClassType())) {
-			ibBackendCoreException::Error(_("Object '%s' is exist"), typeCtor->GetClassName());
+			ibBackendException::Error(_("Object '%s' is exist"), typeCtor->GetClassName());
 		}
 		else if (ibValue::IsRegisterCtor(typeCtor->GetClassName())) {
-			ibBackendCoreException::Error(_("Object '%s' is exist"), typeCtor->GetClassName());
+			ibBackendException::Error(_("Object '%s' is exist"), typeCtor->GetClassName());
 		}
 
 #ifdef DEBUG
@@ -148,7 +148,7 @@ void ibValue::UnRegisterCtor(ibCtorAbstractType*& typeCtor)
 		typeCtor = nullptr;
 	}
 	else if (typeCtor != nullptr) {
-		ibBackendCoreException::Error(_("Object '%s' is not register"), typeCtor->GetClassName());
+		ibBackendException::Error(_("Object '%s' is not register"), typeCtor->GetClassName());
 	}
 	// No "delete it once it is empty" here any more: empty is not the same as finished, and the
 	// registry's own destructor already covers the finished case.
@@ -164,7 +164,7 @@ void ibValue::UnRegisterCtor(const ibString& className)
 		// drifted (the registry indexes by the NAME held at registration time, so a rename that
 		// does not re-register leaves the entry behind under the old string). Swallowing it here
 		// would leave the type registry quietly wrong and move the symptom somewhere unrelated.
-		ibBackendCoreException::Error(_("Object '%s' is not exist"), className);
+		ibBackendException::Error(_("Object '%s' is not exist"), className);
 		return;
 	}
 
@@ -234,7 +234,7 @@ ibClassID ibValue::GetIDObjectFromString(const ibString& className)
 	const ibCtorAbstractType* typeCtor = GetAvailableCtor(className);
 	if (typeCtor != nullptr)
 		return typeCtor->GetClassType();
-	ibBackendCoreException::Error(_("Object '%s' is not exist"), className);
+	ibBackendException::Error(_("Object '%s' is not exist"), className);
 	return 0;
 }
 
@@ -246,7 +246,7 @@ ibString ibValue::GetNameObjectFromID(const ibClassID& clsid, bool upper)
 			typeCtor->GetClassName();
 	}
 
-	ibBackendCoreException::Error(_("Object with id '%llu' is not exist"), clsid);
+	ibBackendException::Error(_("Object with id '%llu' is not exist"), clsid);
 	return ibEmptyString;
 }
 

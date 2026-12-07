@@ -62,7 +62,7 @@ bool ibValueDatabaseLayer::CallAsFunc(const long lMethodNum, ibValue& pvarRetVal
 		{
 			ibPreparedStatement* preparedStatement = ses_query->PrepareStatement(ibT("%s"), paParams[0]->GetString());
 			if (preparedStatement == nullptr) {
-				ibBackendCoreException::Error(ibBackendCoreException::GetLastError());
+				ibBackendRuntimeException::Error(ibBackendRuntimeException::GetLastError());
 				return false;
 			}
 			pvarRetValue = new ibValuePreparedStatement(preparedStatement);
@@ -84,7 +84,7 @@ bool ibValueDatabaseLayer::CallAsFunc(const long lMethodNum, ibValue& pvarRetVal
 		{
 			ibDatabaseResultSet* resultSet = ses_query->RunQueryWithResults(ibT("%s"), paParams[0]->GetString());
 			if (resultSet == nullptr) {
-				ibBackendCoreException::Error(ses_query->GetErrorMessage());
+				ibBackendRuntimeException::Error(ses_query->GetErrorMessage());
 				return false;
 			}
 			pvarRetValue = new ibValueResultSet(resultSet);

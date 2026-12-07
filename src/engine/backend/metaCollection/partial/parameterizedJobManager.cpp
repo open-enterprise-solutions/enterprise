@@ -90,9 +90,9 @@ bool ibValueManagerDataObjectJob::CallAsFunc(const long lMethodNum, ibValue& pva
 		// session boundary, and the only thing a job is ever started with.
 		ibValueReferenceDataObject* reference = lSizeArray > 0 ? paParams[0]->ConvertToType<ibValueReferenceDataObject>() : nullptr;
 		if (reference == nullptr)
-			ibBackendCoreException::Error(_("a job reference is required"));
+			ibBackendRuntimeException::Error(_("a job reference is required"));
 		if (!m_metaObject->AccessRight_Execute())
-			ibBackendCoreException::Error(_("insufficient rights to execute the job"));
+			ibBackendAccessException::Error(_("executing the job"));
 		pvarRetValue = m_metaObject->RunJobByReference(reference->GetGuid());
 		return true;
 	}
@@ -100,7 +100,7 @@ bool ibValueManagerDataObjectJob::CallAsFunc(const long lMethodNum, ibValue& pva
 		// The row's guid IS its job's key (parameterizedJobRegistration.cpp), so the manager is asked by it.
 		ibValueReferenceDataObject* reference = lSizeArray > 0 ? paParams[0]->ConvertToType<ibValueReferenceDataObject>() : nullptr;
 		if (reference == nullptr)
-			ibBackendCoreException::Error(_("a job reference is required"));
+			ibBackendRuntimeException::Error(_("a job reference is required"));
 		if (!m_metaObject->AccessRight_Read())
 			ibBackendAccessException::Error(ibString::Format(_("reading '%s'"), m_metaObject->GetSynonym()));
 		ibJobManager* const manager = ibApplicationInstance::GetJobManager();

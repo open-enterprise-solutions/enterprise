@@ -26,8 +26,10 @@
 #include "backend/databaseLayer/connectionScope.h"   // ibConnectionScope — a read's holder asked what its driver can do
 #include "backend/appData.h"                         // db_query — the driver in hand, where no read's holder is
 #include "backend/lock/lockManager.h"                // ExecuteLock — the base's lock manager holds a LOCK's keys
+#include "backend/lock/lockException.h"              // ibBackendLockException — no lock manager to hold them
 
 #include "backend/databaseLayer/databaseLayer.h"
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException — a LOCK with no transaction to hold it
 #include "backend/valueInfo.h"                                    // ibReference (physical reference blob, GetQueryTableId source)
 #include "core/fnumber.h"                                      // ibNumber — the _RTRef type (clsid) keyset tiebreak const
 #include "backend/metaData.h"                                     // ibMetaData (threaded through reads/writes)
@@ -2840,8 +2842,8 @@ static void ibHoldRead(ibDbTableProvider& provider, const ibDataQuerySpec& spec)
 	// hold it, and it is refused rather than read unheld.
 	if (*spec.m_lock == ibLockMode::Exclusive)
 		if (ibConnectionScope scope(spec.m_holder); !scope || !scope->IsActiveTransaction())
-			ibBackendCoreException::Error(_("LockForUpdate holds the set until the transaction ends, and no transaction is "
-			                                "open: begin one before Read"));
+			ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::NoTransaction,
+				_("LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"));
 	if (!ibHoldsForTransaction(spec))
 		return;
 	ibLockItem key = ibLockItem::ForNamespace(ibEmptyString, *spec.m_lock);
@@ -5259,13 +5261,14 @@ std::shared_ptr<void> ibDbTableProvider::ExecuteLock(const ibDataQuerySpec& spec
 		transactionIsTheLock = inTransaction && scope->GetDialect().m_rowLockSuffix.IsEmpty();
 	}
 	if (spec.m_lock && !inTransaction)
-		ibBackendCoreException::Error(_("LOCK holds until the transaction ends, and no transaction is open: begin one "
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::NoTransaction,
+			_("LOCK holds until the transaction ends, and no transaction is open: begin one "
 			"before the query that locks, or hand the query a TempDataManager to hold it"));
 	if (transactionIsTheLock)
 		return std::make_shared<ibLockHandle>();   // holds nothing: the transaction does
 	ibLockManager* const manager = ibApplicationInstance::GetLockManager();
 	if (manager == nullptr)
-		ibBackendCoreException::Error(_("Lock manager not initialised"));
+		ibBackendLockException::Throw(ibBackendLockException::Kind::NoManager, _("Lock manager not initialised"));
 
 	std::vector<ibLockItem> items = keys;
 	for (ibLockItem& item : items) {
@@ -5347,7 +5350,8 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 			// Firebird's UPDATE OR INSERT takes no SELECT source; UPDATE and DELETE address rows by
 			// key. Saying so is better than writing the first row and reporting success for N.
 			if (kind != WriteKind::Insert)
-				ibBackendCoreException::Error(_("Only an insert can write several rows in one statement"));
+				ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
+					_("Only an insert can write several rows in one statement"));
 
 			// COMPARED BY FIELD NAME WHERE THE POINTER CANNOT SAY.
 			//
@@ -5360,12 +5364,14 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 			// laid out to be compared.
 			for (const ibWriteRow& row : writeRows) {
 				if (row.size() != firstRow.size())
-					ibBackendCoreException::Error(_("A batched write has rows with different column counts"));
+					ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+						_("A batched write has rows with different column counts"));
 				for (std::size_t c = 0; c < row.size(); ++c) {
 					if (row[c].first == firstRow[c].first)
 						continue;
 					if (ColumnFieldNames(*row[c].first) != fieldsOf[c])
-						ibBackendCoreException::Error(_("A batched write has rows naming different columns"));
+						ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+							_("A batched write has rows naming different columns"));
 				}
 			}
 		}
@@ -5481,9 +5487,9 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 				// statement went out looking perfectly well-formed. Counted by the positions the bind CONSUMED:
 				// the capture is laid out by the fields, so its own size says nothing about what was bound.
 				if (cp - 1 != static_cast<int>(fields.size()))
-					ibBackendCoreException::Error(
+					ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibBackendQueryException::Format(
 						_("A batched write captured %d values for a column declaring %d fields"),
-						cp - 1, static_cast<int>(fields.size()));
+						cp - 1, static_cast<int>(fields.size())));
 				for (size_t i = 0; i < fields.size(); ++i)
 					out.push_back(consts[i] ? consts[i] : ibConst(ibValue()));
 			}
@@ -5534,9 +5540,9 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 						row[c].first->BindValue(batch, metaData, row[c].second, position);
 						// ONE VALUE PER FIELD, EXACTLY — the rule rowAsValues above keeps, for the reason written there.
 						if (position - first != static_cast<int>(fieldsOf[c].size()))
-							ibBackendCoreException::Error(
+							ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibBackendQueryException::Format(
 								_("A batched write captured %d values for a column declaring %d fields"),
-								position - first, static_cast<int>(fieldsOf[c].size()));
+								position - first, static_cast<int>(fieldsOf[c].size())));
 					}
 					const long n = batch.RunQuery();
 					if (n < 0) return -1;   // a refused row stops the set — the caller's TX rolls back

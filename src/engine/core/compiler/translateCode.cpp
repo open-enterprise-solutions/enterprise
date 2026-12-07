@@ -5,7 +5,7 @@
 
 #include "translateCode.h"
 
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/fboolean.h"   // g_booleanTrue / g_booleanFalse — the words of the boolean type
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words

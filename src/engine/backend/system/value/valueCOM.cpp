@@ -80,7 +80,7 @@ void ibValueCOM::FromVariant(const VARIANT& oleVariant, ibValue& value, const ib
 		::VariantInit(&direct);
 		const HRESULT hr = ::VariantCopyInd(&direct, const_cast<VARIANT*>(&oleVariant));
 		if (FAILED(hr))
-			ibBackendCoreException::Error(_("COM object \"%s\" returned a value that cannot be read: %s"), objectName, ibSysErrorMsgStr(hr));
+			ibBackendRuntimeException::Error(_("COM object \"%s\" returned a value that cannot be read: %s"), objectName, ibSysErrorMsgStr(hr));
 		try {
 			FromVariant(direct, value, objectName);
 		}
@@ -159,7 +159,7 @@ void ibValueCOM::FromVariant(const VARIANT& oleVariant, ibValue& value, const ib
 		::VariantInit(&text);
 		const HRESULT hr = ::VariantChangeTypeEx(&text, const_cast<VARIANT*>(&oleVariant), LOCALE_INVARIANT, 0, VT_BSTR);
 		if (FAILED(hr))
-			ibBackendCoreException::Error(_("COM object \"%s\" returned a value that cannot be read: %s"), objectName, ibSysErrorMsgStr(hr));
+			ibBackendRuntimeException::Error(_("COM object \"%s\" returned a value that cannot be read: %s"), objectName, ibSysErrorMsgStr(hr));
 		const ibString digits = FromBSTR(text.bstrVal);
 		::VariantClear(&text);
 		value = ibNumber(digits);
@@ -173,7 +173,7 @@ void ibValueCOM::FromVariant(const VARIANT& oleVariant, ibValue& value, const ib
 		// (fdatetime.h): the parts cross over as they are, nothing asks the machine's clock.
 		SYSTEMTIME st = {};
 		if (!::VariantTimeToSystemTime(oleVariant.date, &st))
-			ibBackendCoreException::Error(_("COM object \"%s\" returned a date that cannot be read"), objectName);
+			ibBackendRuntimeException::Error(_("COM object \"%s\" returned a date that cannot be read"), objectName);
 		value = ibValue(ibDateTime(st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, st.wMilliseconds));
 		return;
 	}
@@ -192,13 +192,13 @@ void ibValueCOM::FromVariant(const VARIANT& oleVariant, ibValue& value, const ib
 		}
 		ComPtr<IDispatch> dispatch;
 		if (FAILED(oleVariant.punkVal->QueryInterface(IID_IDispatch, reinterpret_cast<void**>(dispatch.GetAddressOf()))) || dispatch == nullptr)
-			ibBackendCoreException::Error(_("COM object \"%s\" returned an interface that cannot be called by name"), objectName);
+			ibBackendRuntimeException::Error(_("COM object \"%s\" returned an interface that cannot be called by name"), objectName);
 		value = new ibValueCOM(CLSID_NULL, dispatch.Get(), InterfaceName(dispatch.Get(), objectName));
 		return;
 	}
 	}
 
-	ibBackendCoreException::Error(_("COM object \"%s\" returned a value of a kind the language does not have (VARTYPE %d)"),
+	ibBackendRuntimeException::Error(_("COM object \"%s\" returned a value of a kind the language does not have (VARTYPE %d)"),
 		objectName, static_cast<int>(oleVariant.vt));
 }
 
@@ -283,7 +283,7 @@ void ibValueCOM::FromValue(const ibValue& value, VARIANT& oleVariant)
 			return;
 		}
 		if (!::SystemTimeToVariantTime(&st, &oleVariant.date))
-			ibBackendCoreException::Error(_("The date %s cannot be passed to a COM object"), value.GetString());
+			ibBackendRuntimeException::Error(_("The date %s cannot be passed to a COM object"), value.GetString());
 		oleVariant.vt = VT_DATE;
 		return;
 	}
@@ -304,7 +304,7 @@ void ibValueCOM::FromValue(const ibValue& value, VARIANT& oleVariant)
 		const ibMemoryBuffer& bytes = binaryData->GetBuffer();
 		SAFEARRAY* psa = ::SafeArrayCreateVector(VT_UI1, 0, static_cast<ULONG>(bytes.GetDataLen()));
 		if (psa == nullptr)
-			ibBackendCoreException::Error(_("An array of %d elements cannot be passed to a COM object"), static_cast<int>(bytes.GetDataLen()));
+			ibBackendRuntimeException::Error(_("An array of %d elements cannot be passed to a COM object"), static_cast<int>(bytes.GetDataLen()));
 		if (!bytes.IsEmpty())
 			std::memcpy(psa->pvData, bytes.GetData(), bytes.GetDataLen());
 		oleVariant.vt = VT_ARRAY | VT_UI1;
@@ -325,7 +325,7 @@ void ibValueCOM::FromValue(const ibValue& value, VARIANT& oleVariant)
 		return;
 	}
 
-	ibBackendCoreException::Error(_("A value of type \"%s\" cannot be passed to a COM object"), value.GetClassName());
+	ibBackendRuntimeException::Error(_("A value of type \"%s\" cannot be passed to a COM object"), value.GetClassName());
 }
 
 // The value a handler or a by-reference argument left, written where the VARIANT points.
@@ -580,7 +580,7 @@ private:
 			// handler's own error is, from the call the event came in.
 			const std::shared_ptr<ibProcUnit> runtime = handler->second.m_runtime.lock();
 			if (named != nullptr && runtime == nullptr)
-				ibBackendCoreException::Error(_("The module that handles event \"%s\" of COM object \"%s\" is gone"),
+				ibBackendRuntimeException::Error(_("The module that handles event \"%s\" of COM object \"%s\" is gone"),
 					EventName(dispid), m_objectName);
 			ibValue cancel;
 			dispatcher->Dispatch(runtime.get(), argPtrs.data(), static_cast<long>(count), cancel);
@@ -680,29 +680,29 @@ void ibValueCOM::AddEventHandler(const ibString& eventName, const ibValue& handl
 		ibProcUnitState* const state = ibSession::GetPUState();
 		ibProcUnit* const module = state != nullptr ? state->GetCurrentRunModule() : nullptr;
 		if (module == nullptr)
-			ibBackendCoreException::Error(_("Procedure or function \"%s\" not found!"), procName);
+			ibBackendRuntimeException::Error(_("Procedure or function \"%s\" not found!"), procName);
 		module->FindMethod(procName, /*bError*/ true);
 		runtime = module->weak_from_this();
 		dispatcher = named != nullptr ? handler : ibValue::CreateObjectValue<ibValueEvent>(procName);
 	}
 	else {
-		ibBackendCoreException::Error(_("The handler of event \"%s\" must be a function or a procedure name"), eventName);
+		ibBackendRuntimeException::Error(_("The handler of event \"%s\" must be a function or a procedure name"), eventName);
 	}
 
 	if (m_eventSink == nullptr) {
 		IID iid = IID_NULL;
 		const ComPtr<ITypeInfo> sourceInfo = FindSourceInterface(m_dispatch.Get(), m_clsId, iid);
 		if (sourceInfo == nullptr)
-			ibBackendCoreException::Error(_("COM object \"%s\" has no events"), m_objectName);
+			ibBackendRuntimeException::Error(_("COM object \"%s\" has no events"), m_objectName);
 		std::unique_ptr<ibComEventSink, ibComEventSinkRelease> sink(new ibComEventSink(iid, sourceInfo.Get(), m_objectName));
 		if (!sink->Advise(m_dispatch.Get()))
-			ibBackendCoreException::Error(_("COM object \"%s\" has no events"), m_objectName);
+			ibBackendRuntimeException::Error(_("COM object \"%s\" has no events"), m_objectName);
 		m_eventSink = std::move(sink);
 	}
 
 	const DISPID dispid = m_eventSink->EventId(eventName);
 	if (dispid == DISPID_UNKNOWN)
-		ibBackendCoreException::Error(_("COM object \"%s\" has no event \"%s\""), m_objectName, eventName);
+		ibBackendRuntimeException::Error(_("COM object \"%s\" has no event \"%s\""), m_objectName, eventName);
 	m_eventSink->SetHandler(dispid, dispatcher, runtime);
 }
 
@@ -743,7 +743,7 @@ IDispatch* ibValueCOM::DoCreateInstance()
 		IID_IDispatch, (void**)&pDispatch);
 
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("COM object \"%s\" could not be created: %s"), m_objectName, ibSysErrorMsgStr(hr));
+		ibBackendRuntimeException::Error(_("COM object \"%s\" could not be created: %s"), m_objectName, ibSysErrorMsgStr(hr));
 
 	return pDispatch;
 }
@@ -778,7 +778,7 @@ bool ibValueCOM::Init(ibValue** paParams, const long lSizeArray)
 
 	const ibString& strOleName = paParams[0]->GetString();
 	if (!Create(strOleName))
-		ibBackendCoreException::Error(_("No COM class is registered as \"%s\""), strOleName);
+		ibBackendRuntimeException::Error(_("No COM class is registered as \"%s\""), strOleName);
 	return true;
 }
 
@@ -807,7 +807,7 @@ bool ibValueCOM::Create(const ibString& strOleName)
 	return m_dispatch != nullptr;
 #else
 	// The type is here so that a module which creates one compiles on every platform; the object is not.
-	ibBackendCoreException::Error(_("COM objects are available on Windows only"));
+	ibBackendRuntimeException::Error(_("COM objects are available on Windows only"));
 #endif
 }
 
@@ -971,7 +971,7 @@ long ibValueCOM::FindProp(const ibString& strPropName) const
 	// Any other failure is the server's answer, not "no such member": one that rejected the call — busy, a dialog of its
 	// own open — is named with its reason (2026-11-03: an Excel behind its activation wizard read as "field not found").
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("COM object \"%s\", member \"%s\": %s"), m_objectName, strPropName, ibSysErrorMsgStr(hr));
+		ibBackendRuntimeException::Error(_("COM object \"%s\", member \"%s\": %s"), m_objectName, strPropName, ibSysErrorMsgStr(hr));
 	m_memberNames[dispid] = strPropName;
 	return dispid;
 #else
@@ -1045,7 +1045,7 @@ void ibValueCOM::Invoke(const long dispid, unsigned short flags, DISPPARAMS& par
 	::SysFreeString(excepInfo.bstrDescription);
 	::SysFreeString(excepInfo.bstrHelpFile);
 
-	ibBackendCoreException::Error(_("COM object \"%s\", member \"%s\": %s"), m_objectName, MemberName(dispid), description);
+	ibBackendRuntimeException::Error(_("COM object \"%s\", member \"%s\": %s"), m_objectName, MemberName(dispid), description);
 }
 
 static HRESULT PutProperty(
@@ -1114,7 +1114,7 @@ bool ibValueCOM::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 		::SysFreeString(excepInfo.bstrSource);
 		::SysFreeString(excepInfo.bstrDescription);
 		::SysFreeString(excepInfo.bstrHelpFile);
-		ibBackendCoreException::Error(_("COM object \"%s\", member \"%s\": %s"), m_objectName, MemberName(lPropNum), description);
+		ibBackendRuntimeException::Error(_("COM object \"%s\", member \"%s\": %s"), m_objectName, MemberName(lPropNum), description);
 	}
 	return true;
 #else
@@ -1337,7 +1337,7 @@ std::shared_ptr<ibValueIteratorState> ibValueCOM::CreateIterator()
 	::VariantClear(&result);
 
 	if (enumerator == nullptr)
-		ibBackendCoreException::Error(_("COM object \"%s\" cannot be walked with For Each"), m_objectName);
+		ibBackendRuntimeException::Error(_("COM object \"%s\" cannot be walked with For Each"), m_objectName);
 	return std::make_shared<ibComEnumState>(enumerator, m_objectName);
 #else
 	return nullptr;

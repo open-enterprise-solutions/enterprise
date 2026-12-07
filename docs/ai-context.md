@@ -149,7 +149,7 @@ if not document.Valid() then
 endif
 
 // In C++ (you should not be writing this, but if reading it):
-//   throw ibBackendCoreException(...);
+//   throw ibBackendRuntimeException(...);
 //   catch (const ibBackendException& err) { ... }
 ```
 

@@ -5,7 +5,7 @@
 
 #include "databaseMaterializeBuilder.h"
 
-#include "backend/backend_exception.h"
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException — a period the engine cannot cut
 #include "backend/query/queryException.h"   // ibBackendQueryException — a bundle that will not install is OURS
 #include "databaseQueryBuilder.h"           // ibRenderOverClause — the OVER (…) spelling is L2-1's, shared, not copied here
 #include "databaseErrorCodes.h"   // DATABASE_LAYER_QUERY_RESULT_ERROR — a failed CREATE is real
@@ -93,7 +93,8 @@ ibString Truncate(const ibDialectDictionary& dialect, ibTotalsPeriod unit, const
 {
 	const auto it = dialect.m_periodTrunc.find(unit);
 	if (it == dialect.m_periodTrunc.end())
-		ibBackendCoreException::Error(_("The database engine cannot truncate a period to '%s'"), UnitSuffix(unit));
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Syntax, ibBackendDatabaseException::Format(
+			_("The database engine cannot truncate a period to '%s'"), UnitSuffix(unit)));
 	return Fill(it->second, ibT("expr"), expr);
 }
 

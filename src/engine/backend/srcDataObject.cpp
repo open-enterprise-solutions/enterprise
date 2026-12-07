@@ -156,9 +156,9 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 			const ibString at = !written.IsEmpty() ? written
 				: explorer != nullptr ? explorer->GetSourceName() : ibString();
 			if (offered.IsEmpty())
-				ibBackendCoreException::Error(_("'%s' holds a value - nothing unfolds from it, so '%s' cannot follow"),
+				ibBackendRuntimeException::Error(_("'%s' holds a value - nothing unfolds from it, so '%s' cannot follow"),
 					at, segment);
-			ibBackendCoreException::Error(_("'%s' has no field called '%s'. It offers: %s"), at, segment, offered);
+			ibBackendRuntimeException::Error(_("'%s' has no field called '%s'. It offers: %s"), at, segment, offered);
 		}
 
 		// A REFERENCE IS STEPPED INTO BY ITS TYPE: a table has no row to answer with, and steps into its column by that

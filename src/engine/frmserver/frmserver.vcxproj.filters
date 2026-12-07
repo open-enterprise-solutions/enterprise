@@ -664,6 +664,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="frmserver.h" />
+    <ClInclude Include="frmserver_exception.h" />
     <ClInclude Include="client\clientChildFrame.h">
       <Filter>client</Filter>
     </ClInclude>

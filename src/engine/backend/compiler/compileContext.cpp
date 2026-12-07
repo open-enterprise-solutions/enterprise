@@ -1,7 +1,7 @@
 ﻿#include "compileContext.h"
 #include "compileCode.h"
 
-#include "backend/backend_exception.h"   // ibBackendCoreException
+#include "backend/backend_exception.h"   // ibBackendCompileException
 
 ////////////////////////////////////////////////////////////////////////
 // ibCompileContext ibCompileContext ibCompileContext ibCompileContext//
@@ -109,7 +109,7 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 		// hop (compile-context walk and bc walk).
 		auto guardRecursion = [&]() {
 			if (numParent > 2 * MAX_OBJECTS_LEVEL)
-				ibBackendCoreException::Error(_("Recursive call of modules!"));
+				ibBackendCompileException::Error(_("Recursive call of modules!"));
 		};
 
 		// Closure capture state declared before tryEmit so the lambda

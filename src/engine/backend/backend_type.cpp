@@ -534,9 +534,9 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 			if (holder != nullptr)
 				heads << (heads.IsEmpty() ? ibT("") : ibT(", ")) << holder->GetName();
 		if (heads.IsEmpty())
-			ibBackendCoreException::Error(_("'%s' is not where this control can start a path, and it has nowhere to start "
+			ibBackendRuntimeException::Error(_("'%s' is not where this control can start a path, and it has nowhere to start "
 				"one"), first);
-		ibBackendCoreException::Error(_("'%s' is not where this control can start a path - it starts at: %s"), first, heads);
+		ibBackendRuntimeException::Error(_("'%s' is not where this control can start a path - it starts at: %s"), first, heads);
 	}
 
 	ibSourceDescription walk(head->GetId());
@@ -546,12 +546,12 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 		source->WalkColumns(rest, named ? head->GetName() : ibString(), walk, held);
 	}
 	else if (!rest.IsEmpty())
-		ibBackendCoreException::Error(_("'%s' holds a value - nothing unfolds from it, so '%s' cannot follow"),
+		ibBackendRuntimeException::Error(_("'%s' holds a value - nothing unfolds from it, so '%s' cannot follow"),
 			head->GetName(), rest.BeforeFirst(ibT('.')));
 
 	// The MAIN head alone is not a binding — it is the form holding the object.
 	if (walk.GetHopCount() < 2 && !named)
-		ibBackendCoreException::Error(_("Nothing to bind to - the path names no field and no attribute"));
+		ibBackendRuntimeException::Error(_("Nothing to bind to - the path names no field and no attribute"));
 
 	// ⭐ …AND WHAT ONLY OPENS IS NOT TAKEN WHOLE — a table by a control that is no table, what has fields of its own by
 	// one that takes a field: asked of the binding's own gate (WalkSource above), the one the picker and a stored binding
@@ -559,7 +559,7 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 	bool whole = false;
 	WalkSource(walk, &whole);
 	if (!whole)
-		ibBackendCoreException::Error(_("'%s' is not taken whole by this control - its path goes on through it to one of "
+		ibBackendRuntimeException::Error(_("'%s' is not taken whole by this control - its path goes on through it to one of "
 			"its fields"), path);
 
 	return walk;

@@ -9,7 +9,7 @@
 #include "core/diagnostics/crashGuard.h"  // ibJournal — the technology journal
 #include "valueArray.h"                  // ibValueArray — a package answers with results BY POSITION
 #include "backend/compiler/typeCtor.h"   // VALUE_TYPE_REGISTER / SYSTEM_TYPE_REGISTER / ENUM_TYPE_REGISTER
-#include "backend/backend_exception.h"   // ibBackendCoreException — a wrong TempDataManager is told, not ignored
+#include "backend/backend_exception.h"   // ibBackendRuntimeException — a wrong TempDataManager is told, not ignored
 #include "backend/session/session.h"     // ibSession::Current — the session knows WHICH application it was opened for
 #include "backend/moduleManager/moduleManager.h"  // GetMetaManager()->GetMetaData() — that application, held
 
@@ -266,7 +266,7 @@ bool ibValueQueryExec::SetPropVal(const long lPropNum, const ibValue& varPropVal
 	// them would otherwise fail much later, at a statement that reads a name nothing filled.
 	ibValueTempDataManager* manager = nullptr;
 	if (!varPropVal.ConvertToValue(manager) || manager == nullptr)
-		ibBackendCoreException::Error(_("TempDataManager expects a TempDataManager value"));
+		ibBackendRuntimeException::Error(_("TempDataManager expects a TempDataManager value"));
 
 	m_tempData = varPropVal;
 	return true;
@@ -339,7 +339,7 @@ bool ibValueQueryResult::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue
 			// to give, and handing back an empty table would look exactly like "the query found nothing" - the
 			// two are told apart only by saying so. (Select() has always answered an empty selection here; a
 			// walk that ends at once is at least a walk.)
-			ibBackendCoreException::Error(_("The query result has already been read: run the query again to unload it"));
+			ibBackendRuntimeException::Error(_("The query result has already been read: run the query again to unload it"));
 		}
 		pvarRetValue = new ibValueQuerySelect();
 		return true;
@@ -357,7 +357,7 @@ bool ibValueQueryResult::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue
 		// different meaning - and pressing that into a flat table would invent a layout nobody asked for. Refused
 		// where it is asked for, before the cursor is touched (the result stays readable).
 		if (kind != ibSelectKind::ibSelectKind_Direct)
-			ibBackendCoreException::Error(_("Unload() gives the records as a table: only the Direct traversal can be unloaded; use Select(...) to walk grouped results"));
+			ibBackendRuntimeException::Error(_("Unload() gives the records as a table: only the Direct traversal can be unloaded; use Select(...) to walk grouped results"));
 		pvarRetValue = MakeSelection(kind, ibString())->ToTable();
 		return true;
 	}

@@ -190,7 +190,7 @@ ibValue ibValueValueList::Add(const ibValue& value, const ibString& presentation
 ibValue ibValueValueList::Insert(unsigned int index, const ibValue& value, const ibString& presentation, bool check, const ibValue& picture)
 {
 	if (index > static_cast<unsigned int>(GetRowCount()))
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	ibComposerNode* row = NewRow();
 	row->SetValue(eValue, value);
 	// An item given no presentation takes its value's text as one: the sort by presentation reads the cell, so an
@@ -211,7 +211,7 @@ ibValue ibValueValueList::Insert(unsigned int index, const ibValue& value, const
 ibValue ibValueValueList::Get(unsigned int index)
 {
 	if (index >= static_cast<unsigned int>(GetRowCount()))
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	return GetRowAt(GetItem(index));
 }
 
@@ -229,14 +229,14 @@ ibValueModel::ibComposerNode* ibValueValueList::RowOf(const ibValue& item) const
 	if (item.ConvertToValue(line)) {
 		const long at = IndexOf(item);
 		if (at < 0)
-			ibBackendCoreException::Error(_("The item is not in the list"));
+			ibBackendRuntimeException::Error(_("The item is not in the list"));
 		return Storage().GetNode(at);
 	}
 	if (item.GetType() != ibValueTypes::TYPE_NUMBER)
-		ibBackendCoreException::Error(_("Expected an item or an index"));
+		ibBackendRuntimeException::Error(_("Expected an item or an index"));
 	const unsigned int index = item.GetUInteger();
 	if (index >= static_cast<unsigned int>(GetRowCount()))
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	return Storage().GetNode(index);
 }
 
@@ -251,7 +251,7 @@ void ibValueValueList::Move(const ibValue& item, long offset)
 	ibComposerNode* node = RowOf(item);
 	const long to = Storage().IndexOf(node) + offset;
 	if (to < 0 || to >= GetRowCount())
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	if (offset != 0)
 		ibValueModelStorage::Move(node, static_cast<int>(offset), !ibBackendException::IsEvalMode());
 }
@@ -279,7 +279,7 @@ void ibValueValueList::LoadValues(const ibValue& source)
 {
 	ibValueArray* values = nullptr;
 	if (!source.ConvertToValue(values))
-		ibBackendCoreException::Error(_("LoadValues: the argument is not an array"));
+		ibBackendRuntimeException::Error(_("LoadValues: the argument is not an array"));
 	ibValueModelStorage::Clear(!ibBackendException::IsEvalMode());
 	for (const ibValue& value : values->Values())
 		Add(value, ibString(), false, ibValue());

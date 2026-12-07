@@ -18,7 +18,7 @@
 #include "backend/sheetFormat/sheetFormatPdf.h"
 #include "backend/backend_localization.h"   // a caption goes out in one language
 
-#include "core/exception.h"         // ibCoreException — no font to write in
+#include "core/core_exception.h"         // ibCoreException — no font to write in
 #include "core/fileSystem.h"        // ibProgramSubfolder, ibPathOf — the fonts the program ships
 #include "core/system.h"            // ibSystemFontFolders — …and the ones the machine keeps
 #include "core/pdf/pdfDocument.h"

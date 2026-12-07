@@ -91,7 +91,7 @@ bool ibValueMetaObject::SaveNode(ibDataNode& node) const
 	std::vector<ibString> names;
 	for (const auto& field : node.Fields()) {
 		if (std::any_of(names.begin(), names.end(), [&field](const ibString& name) { return name == field.first; }))
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("'%s' writes the field '%s' twice - a property named like one of the object's own fields "
 				  "reads the other one back"), GetName(), field.first);
 		names.push_back(field.first);
@@ -217,7 +217,7 @@ bool ibValueMetaObject::ApplyDataNode(const ibDataNode& node)
 		// not a quiet create"). A skip would let a writer keep making this mistake behind a warning
 		// nobody reads; the refusal names the id, and the id says which writer it was.
 		if (!IsMetadata(childNode.GetClsid()))
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("Node of '%s' holds a child that is not metadata (class id %lld) - a metaobject's "
 				  "children ARE metaobjects; its own data belongs in a named sub-node"),
 				GetName(), (long long)childNode.GetClsid());
@@ -228,7 +228,7 @@ bool ibValueMetaObject::ApplyDataNode(const ibDataNode& node)
 		const ibValuePtr<ibValueMetaObject> newMetaObject =
 			ibValue::CreateObject(clsid, ppParams, 1);   // this node's child vector keeps it
 		if (newMetaObject == nullptr)
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("Unknown metadata class id %lld while loading subtree of '%s'"),
 				(long long)childNode.GetClsid(), GetName());
 		newMetaObject->SetMetaData(m_metaData);
@@ -236,9 +236,9 @@ bool ibValueMetaObject::ApplyDataNode(const ibDataNode& node)
 	}
 
 	if (!LoadNode(node))
-		ibBackendCoreException::Error(_("Failed to load metadata fields for '%s'"), GetName());
+		ibBackendException::Error(_("Failed to load metadata fields for '%s'"), GetName());
 	if (!OnLoadMetaObject(m_metaData))
-		ibBackendCoreException::Error(_("OnLoadMetaObject failed for '%s'"), GetName());
+		ibBackendException::Error(_("OnLoadMetaObject failed for '%s'"), GetName());
 
 	return true;
 }

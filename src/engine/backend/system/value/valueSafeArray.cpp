@@ -52,7 +52,7 @@ static VARTYPE ElementType(const ibString& name)
 		if (name.IsSameAs(entry.m_name, false))
 			return entry.m_type;
 	}
-	ibBackendCoreException::Error(_("ComSafeArray: \"%s\" is not an element type"), name);
+	ibBackendRuntimeException::Error(_("ComSafeArray: \"%s\" is not an element type"), name);
 }
 
 static ibString ElementTypeName(const VARTYPE type)
@@ -68,12 +68,12 @@ static ibString ElementTypeName(const VARTYPE type)
 static void GetBounds(const VARIANT& array, const long dimension, LONG& lower, LONG& upper)
 {
 	if (dimension < 0 || dimension >= static_cast<long>(::SafeArrayGetDim(array.parray)))
-		ibBackendCoreException::Error(_("ComSafeArray: the array has no dimension %d"), static_cast<int>(dimension));
+		ibBackendRuntimeException::Error(_("ComSafeArray: the array has no dimension %d"), static_cast<int>(dimension));
 	HRESULT hr = ::SafeArrayGetLBound(array.parray, static_cast<UINT>(dimension) + 1, &lower);
 	if (SUCCEEDED(hr))
 		hr = ::SafeArrayGetUBound(array.parray, static_cast<UINT>(dimension) + 1, &upper);
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
+		ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
 }
 
 // A size a script gives: a whole number, 0 or more.
@@ -82,7 +82,7 @@ static ULONG GetSize(const ibValue& size)
 	const ibNumber number = size.GetNumber();
 	unsigned long count = 0;
 	if (size.GetType() != ibValueTypes::TYPE_NUMBER || number != number.Round() || number < ibNumber(0) || number.ToInt(count) != 0)
-		ibBackendCoreException::Error(_("ComSafeArray: a size is a whole number, 0 or more"));
+		ibBackendRuntimeException::Error(_("ComSafeArray: a size is a whole number, 0 or more"));
 	return count;
 }
 
@@ -106,7 +106,7 @@ static std::vector<LONG> GetIndices(const VARIANT& array, ibValue** paParams, co
 {
 	const UINT dims = ::SafeArrayGetDim(array.parray);
 	if (count != static_cast<long>(dims))
-		ibBackendCoreException::Error(_("ComSafeArray: the array has %d dimensions, and %d indices were given"), static_cast<int>(dims), static_cast<int>(count));
+		ibBackendRuntimeException::Error(_("ComSafeArray: the array has %d dimensions, and %d indices were given"), static_cast<int>(dims), static_cast<int>(count));
 	std::vector<LONG> indices;
 	for (long i = 0; i < count; i++)
 		indices.push_back(static_cast<LONG>(paParams[i]->GetInteger()));
@@ -120,7 +120,7 @@ static ibValue ReadValue(const VARIANT& array, LONG* indices)
 {
 	const VARTYPE elementType = array.vt & VT_TYPEMASK;
 	if (elementType == VT_RECORD)
-		ibBackendCoreException::Error(_("COM object \"%s\" returned an array of structures, which the language does not have"), ibString(ibT("ComSafeArray")));
+		ibBackendRuntimeException::Error(_("COM object \"%s\" returned an array of structures, which the language does not have"), ibString(ibT("ComSafeArray")));
 
 	VARIANT element;
 	::VariantInit(&element);
@@ -139,9 +139,9 @@ static ibValue ReadValue(const VARIANT& array, LONG* indices)
 		element.vt = elementType;
 	}
 	if (hr == DISP_E_BADINDEX)
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
+		ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
 
 	ibValue value;
 	try {
@@ -181,9 +181,9 @@ static void PutValue(VARIANT& array, LONG* indices, const ibValue& value)
 	}
 	::VariantClear(&element);
 	if (hr == DISP_E_BADINDEX)
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("ComSafeArray: a value of type \"%s\" cannot be stored as %s"), value.GetClassName(), ElementTypeName(elementType));
+		ibBackendRuntimeException::Error(_("ComSafeArray: a value of type \"%s\" cannot be stored as %s"), value.GetClassName(), ElementTypeName(elementType));
 }
 
 // Dimension `dimension` (0 = the left-most, the outer array) from `values`: an array for each item of the others,
@@ -193,7 +193,7 @@ static void PutValues(VARIANT& array, const ibValueArray* values, const size_t d
 	LONG lower = 0, upper = -1;
 	GetBounds(array, static_cast<long>(dimension), lower, upper);
 	if (static_cast<LONG>(values->Count()) != upper - lower + 1)
-		ibBackendCoreException::Error(_("ComSafeArray: the array does not have the sizes given"));
+		ibBackendRuntimeException::Error(_("ComSafeArray: the array does not have the sizes given"));
 
 	LONG i = lower;
 	for (const ibValue& item : values->Values()) {
@@ -201,7 +201,7 @@ static void PutValues(VARIANT& array, const ibValueArray* values, const size_t d
 		if (dimension + 1 < indices.size()) {
 			ibValueArray* row = nullptr;
 			if (!item.ConvertToValue(row))
-				ibBackendCoreException::Error(_("ComSafeArray: the array does not have the sizes given"));
+				ibBackendRuntimeException::Error(_("ComSafeArray: the array does not have the sizes given"));
 			PutValues(array, row, dimension + 1, indices);
 			continue;
 		}
@@ -246,7 +246,7 @@ ibValueSafeArray::ibValueSafeArray(const VARIANT& oleVariant) : ibValueStaticMem
 {
 	const HRESULT hr = ::VariantCopy(&m_array, &oleVariant);
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
+		ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
 }
 #endif
 
@@ -288,12 +288,12 @@ bool ibValueSafeArray::Init(ibValue** paParams, const long lSizeArray)
 		return false;
 	m_array.parray = ::SafeArrayCreate(elementType, static_cast<UINT>(bounds.size()), bounds.data());
 	if (m_array.parray == nullptr)
-		ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(E_OUTOFMEMORY));
+		ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(E_OUTOFMEMORY));
 	m_array.vt = VT_ARRAY | elementType;
 	return true;
 #else
 	// The type is here so that a module which makes one compiles on every platform; the array is not.
-	ibBackendCoreException::Error(_("COM objects are available on Windows only"));
+	ibBackendRuntimeException::Error(_("COM objects are available on Windows only"));
 #endif
 }
 
@@ -320,7 +320,7 @@ bool ibValueSafeArray::CallAsProc(const long lMethodNum, ibValue** paParams, con
 		SAFEARRAYBOUND bound = { GetSize(*paParams[0]), lower };
 		const HRESULT hr = ::SafeArrayRedim(m_array.parray, &bound);
 		if (FAILED(hr))
-			ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
+			ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
 		return true;
 	}
 	}
@@ -403,7 +403,7 @@ void ibValueSafeArray::CopyTo(VARIANT& oleVariant) const
 	::VariantInit(&oleVariant);
 	const HRESULT hr = ::VariantCopy(&oleVariant, &m_array);
 	if (FAILED(hr))
-		ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
+		ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(hr));
 }
 
 VARIANT ibValueSafeArray::FromValueArray(const ibValueArray* values, const VARTYPE elementType, std::vector<SAFEARRAYBOUND> bounds)
@@ -435,7 +435,7 @@ VARIANT ibValueSafeArray::FromValueArray(const ibValueArray* values, const VARTY
 	::VariantInit(&array);
 	array.parray = ::SafeArrayCreate(elementType, static_cast<UINT>(bounds.size()), bounds.data());
 	if (array.parray == nullptr)
-		ibBackendCoreException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(E_OUTOFMEMORY));
+		ibBackendRuntimeException::Error(_("ComSafeArray: %s"), ibSysErrorMsgStr(E_OUTOFMEMORY));
 	array.vt = VT_ARRAY | elementType;
 	std::vector<LONG> indices(bounds.size(), 0);
 	try {

@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "core/serialize/provider/xmlProvider.h"
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/core.h"            // kValueFieldClsid / kValueFieldData, the primitives' class ids
 
 namespace {

@@ -18,7 +18,7 @@
 #include "backend/metadataSerialization.h"                            // ibDeserializeValue - a declared value, read with this application
 #include "backend/system/value/composition/valueComposerField.h"      // ibMaterializeCompositionValue - a declared value made live
 #include "backend/system/value/valueGuid.h"                           // ibValueGuid - a declared line's owner, its key
-#include "backend/backend_exception.h"                                // ibBackendCoreException - a section that cannot take its lines
+#include "backend/backend_exception.h"                                // ibBackendException - a section that cannot take its lines
 #include "backend/query/columnLayout.h"                               // ibOwnerRefColumn / ibFieldSuffix - the scaffold + field names
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot / ibSchemaTable - what a declaration is
 #include "backend/restructureInfo.h"                                  // ibRestructureInfo - where a predefined item's refusal is said
@@ -409,7 +409,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 			const std::shared_ptr<const ibBackendQueryable> queryable = table->GetQueryable();   // the one the base declared the section by
 			ibSchemaTable& lines = out.Shared(queryable->GetQueryTableId(), queryable->GetQueryTableName());
 			if (lines.m_seedKey.empty())
-				ibBackendCoreException::Error(_("%s: the declared lines cannot be written - the table names no owner"),
+				ibBackendException::Error(_("%s: the declared lines cannot be written - the table names no owner"),
 					table->GetName());
 
 			// A cell into its column out of the list the section's table was built from (a chart of accounts' breakdown

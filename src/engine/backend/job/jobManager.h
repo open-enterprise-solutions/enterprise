@@ -554,7 +554,7 @@ public:
 	// of the first value that refused, or -1 when the whole array may travel.
 	static int FindNonTransferable(const std::vector<class ibValue>& args);
 
-	// Same check, but THROWS ibBackendCoreException naming the offending argument
+	// Same check, but THROWS ibBackendRuntimeException naming the offending argument
 	// and its class. This is what a submission path calls: passing a mutable value
 	// to a job is a programming error in the application, and the author has to
 	// see it — at the call, on their own stack, with the script's try/except as

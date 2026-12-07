@@ -43,6 +43,14 @@ public:
 		// A login came again too soon (ibAuthThrottle), and its password was not looked at. The person waits as
 		// long as the message says, and is asked again: not a wrong password, not a server that is down.
 		LoginThrottled,
+
+		// The session registry did not do what it was asked: it is not there, a request did not complete, or it
+		// refused the session (a policy, a login) — the message says which.
+		RegistryRefused,
+
+		// Asked of the session where it is not done: a session parameter set outside the session module, a
+		// question asked of the user from a role handler.
+		WrongPhase,
 	};
 
 	Kind GetKind() const { return m_kind; }

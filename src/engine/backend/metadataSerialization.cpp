@@ -49,7 +49,7 @@ void ibSerializeValue(const ibValue& value, ibDataNode& node)
 	// and its own contents. A refusal here is IsTransferable saying no (a form,
 	// an open object, a lambda) or a type with no packed form at all.
 	if (!value.Serialize(node))
-		ibBackendCoreException::Error(_("The value '%s' cannot be serialized"),
+		ibBackendRuntimeException::Error(_("The value '%s' cannot be serialized"),
 			value.GetClassName());
 }
 
@@ -80,7 +80,7 @@ ibValue ibMetaData::Deserialize(const ibDataNode& node) const
 		throw;
 	}
 	catch (...) {
-		ibBackendCoreException::Error(_("Failed to create a value of type '%s'"),
+		ibBackendException::Error(_("Failed to create a value of type '%s'"),
 			ibValue::GetNameObjectFromID(classType));
 	}
 
@@ -88,7 +88,7 @@ ibValue ibMetaData::Deserialize(const ibDataNode& node) const
 	// guid, an array its elements. This layer never learns what they contain,
 	// only whether they managed.
 	if (!createdValue.Deserialize(node))
-		ibBackendCoreException::Error(_("Failed to read the contents of a value of type '%s'"),
+		ibBackendException::Error(_("Failed to read the contents of a value of type '%s'"),
 			ibValue::GetNameObjectFromID(classType));
 
 	return createdValue;

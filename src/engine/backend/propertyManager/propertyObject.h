@@ -30,7 +30,7 @@ template <class T> class ibValuePtr;
 #include "core/memory/memoryStream.h"
 #include "core/description/pictureDescription.h"   // ibPictureDescription — a choice's picture, by its id
 #include "core/propertyChoiceMode.h"               // ibPropertyChoiceMode — how many of the choices are held
-#include "backend/backend_exception.h"   // ibBackendCoreException — a cell that is not what it is asked for raises
+#include "backend/backend_exception.h"   // ibBackendException — a cell that is not what it is asked for raises
 
 #include <cassert>
 #include <concepts>   // std::derived_from — what CreateProperty and CreateEvent make
@@ -289,7 +289,7 @@ public:
 	inline cast_type* get_cell_variant(const ibVariant& val) const {
 		cast_type* ret_type = find_cell_variant<cast_type>(val);
 		if (ret_type == nullptr)
-			ibBackendCoreException::Error(_("Property '%s': its value is not of the expected kind"), GetName());
+			ibBackendException::Error(_("Property '%s': its value is not of the expected kind"), GetName());
 		return ret_type;
 	}
 

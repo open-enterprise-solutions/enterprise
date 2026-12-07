@@ -7,6 +7,7 @@
 #include "form.h"
 #include "frmserver/visualView/visualHost.h"   // ibFormVisualDocument — the test form's document runs no command
 #include "backend/compiler/procUnit.h"
+#include "frmserver/frmserver_exception.h"   // ibFrmServerException — what the property's owner refused
 #include "core/serialize/dataBuilder.h"   // ibDataNode / ibDataBuilder / ibBinaryProvider
 #include "backend/metaCollection/metaFormObject.h"   // ibValueMetaObjectFormBase — IsCopyMode / IsPasteMode mark
 
@@ -398,7 +399,7 @@ bool ibValueFrame::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 		property->SetValue(oldValue);
 		ibString refusal;
 		if (!ibPropertyGate::SetValue(nullptr, property, newValue, &refusal))
-			ibBackendCoreException::Error(ibT("%s"), refusal);
+			ibFrmServerException::Error(ibT("%s"), refusal);
 	}
 
 	// Nothing is poked: the next frame the form writes reads the property as it now is, and the client

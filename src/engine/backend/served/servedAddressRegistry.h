@@ -5,7 +5,7 @@
 // answered by their kinds: servedKind.h). Held by
 // ibApplicationInstance as the job manager is, reached through ibApplicationInstance::GetServedAddressRegistry.
 //
-// ⭐ ONE DOOR. Register / Unregister do their job or throw ibBackendCoreException naming the entry — its kind and its
+// ⭐ ONE DOOR. Register / Unregister do their job or throw ibBackendRuntimeException naming the entry — its kind and its
 // path. The administration's form, the MCP tools and a session asking for an address of its own all come through it,
 // and none of them decides anything on its own.
 //

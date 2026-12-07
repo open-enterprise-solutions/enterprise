@@ -31,7 +31,7 @@
 
 #include <cpp-httplib/httplib.h>
 
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/fileConfig.h"
 #include "core/net/httpClient.h"
 #include "core/net/httpServer.h"

@@ -75,7 +75,7 @@ ibValue ibValueManagerDataObjectCalculationRegister::GetBase(const ibValue& cFil
 	ibRegFlatLeaves(filter, leaves);
 	const std::shared_ptr<const ibBackendQueryColumn> recorder = m_metaObject->GetRegisterRecorder()->GetQueryColumn();
 	if (std::none_of(leaves.begin(), leaves.end(), [&recorder](const auto& leaf) { return leaf.first == recorder; }))
-		ibBackendCoreException::Error(_("GetBase: the filter must name the recorder"));
+		ibBackendRuntimeException::Error(_("GetBase: the filter must name the recorder"));
 
 	return ibCalcReadBase(m_metaObject, ibCalcBaseAskedOf(m_metaObject, cResources, cDimensions, cSections), filter);
 }

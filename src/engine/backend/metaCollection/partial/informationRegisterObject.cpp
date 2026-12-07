@@ -3,6 +3,7 @@
 #include "backend/appData.h"
 #include "backend/metaData.h"   // GetFactoryCountChanges — the version an explorer is built at
 #include "backend/session/session.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no base open to write the record
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/system/systemManager.h"
 
@@ -139,7 +140,7 @@ bool ibValueRecordManagerObjectInformationRegister::WriteRegister(bool replace)
 		ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 
 		if (!scope || !scope->IsOpen())
-			ibBackendCoreException::Error(_("Database is not open!"));
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 		if (!ibBackendException::IsEvalMode())
 		{
@@ -160,7 +161,7 @@ bool ibValueRecordManagerObjectInformationRegister::WriteRegister(bool replace)
 
 				if (!SaveData(replace)) {   // Write(False) adds and nothing else — SaveData refuses a taken key
 					scope.SafeRollBackTransaction();
-					ibBackendCoreException::Error(_("Register '%s': failed to store the record"),
+					ibBackendException::Error(_("Register '%s': failed to store the record"),
 						m_metaObject != nullptr ? m_metaObject->GetSynonym() : ibString());
 					return false;
 				}
@@ -197,7 +198,7 @@ bool ibValueRecordManagerObjectInformationRegister::DeleteRegister()
 		ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 
 		if (!scope || !scope->IsOpen())
-			ibBackendCoreException::Error(_("Database is not open!"));
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 		if (!ibBackendException::IsEvalMode())
 		{
@@ -210,7 +211,7 @@ bool ibValueRecordManagerObjectInformationRegister::DeleteRegister()
 					TruncateLinePeriod(m_metaObject, m_recordLine);   // deleted by the month it is kept under
 					if (!DeleteData()) {
 						scope.SafeRollBackTransaction();
-						ibBackendCoreException::Error(_("Register '%s': failed to delete the record"),
+						ibBackendException::Error(_("Register '%s': failed to delete the record"),
 							m_metaObject != nullptr ? m_metaObject->GetSynonym() : ibString());
 						return false;
 					}

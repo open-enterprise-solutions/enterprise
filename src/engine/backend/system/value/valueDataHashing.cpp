@@ -29,7 +29,7 @@ ibDataHash::Function CoreFunction(ibHashFunction function)
 {
 	ibDataHash::Function made = ibDataHash::Function::SHA256;
 	if (!CoreFunctionOf(function, made))
-		ibBackendCoreException::Error(_("DataHashing: the hash function is a HashFunction value - HashFunction.SHA256, for one"));
+		ibBackendRuntimeException::Error(_("DataHashing: the hash function is a HashFunction value - HashFunction.SHA256, for one"));
 	return made;
 }
 
@@ -66,7 +66,7 @@ ibValueDataHashing::~ibValueDataHashing() {}
 
 bool ibValueDataHashing::Init()
 {
-	ibBackendCoreException::Error(_("DataHashing: the hash function is said when the object is built - New DataHashing(HashFunction.SHA256)"));
+	ibBackendRuntimeException::Error(_("DataHashing: the hash function is said when the object is built - New DataHashing(HashFunction.SHA256)"));
 }
 
 bool ibValueDataHashing::Init(ibValue** paParams, const long lSizeArray)
@@ -104,7 +104,7 @@ void ibValueDataHashing::Start(ibHashFunction function, const void* key, size_t 
 void ibValueDataHashing::Append(const ibValue& data)
 {
 	if (m_hash == nullptr)
-		ibBackendCoreException::Error(_("DataHashing: no hash function is set"));
+		ibBackendRuntimeException::Error(_("DataHashing: no hash function is set"));
 	std::string bytes;
 	BytesOf(data, bytes);
 	m_hash->Append(bytes.data(), bytes.size());
@@ -113,7 +113,7 @@ void ibValueDataHashing::Append(const ibValue& data)
 void ibValueDataHashing::AppendFile(const ibString& fileName)
 {
 	if (m_hash == nullptr)
-		ibBackendCoreException::Error(_("DataHashing: no hash function is set"));
+		ibBackendRuntimeException::Error(_("DataHashing: no hash function is set"));
 	ibMemoryBuffer bytes;
 	ibValueBinaryData::ReadWholeFile(fileName, ibT("DataHashing"), bytes);
 	m_hash->Append(bytes.GetData(), bytes.GetDataLen());
@@ -122,7 +122,7 @@ void ibValueDataHashing::AppendFile(const ibString& fileName)
 ibMemoryBuffer ibValueDataHashing::GetHashSum() const
 {
 	if (m_hash == nullptr)
-		ibBackendCoreException::Error(_("DataHashing: no hash function is set"));
+		ibBackendRuntimeException::Error(_("DataHashing: no hash function is set"));
 	return m_hash->GetSum();
 }
 

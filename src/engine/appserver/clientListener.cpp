@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-#include "core/exception.h"                   // ibCoreException — the listener refused, with the reason
+#include "core/core_exception.h"                   // ibCoreException — the listener refused, with the reason
 #include "core/net/webSocketFrame.h"         // ibWebSocketClose — what a socket that did not log in is told
 #include "core/server/listener.h"            // ibListenerOptions — the one door every listener opens through
 

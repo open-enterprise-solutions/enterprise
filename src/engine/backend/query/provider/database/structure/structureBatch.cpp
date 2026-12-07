@@ -6,7 +6,7 @@
 #include "backend/query/provider/database/columnCodec.h"             // BindWriteValue — a field's DEFAULT is the column's write of a fresh value
 #include "backend/databaseLayer/databaseQueryBuilder.h"              // L2 door — ibUpdate / ibDelete / Execute (the type-removal data cleanups)
 #include "backend/restructureInfo.h"                                 // RequireSingleUserForDDL — demanded here, by the code that writes DDL
-#include "backend/backend_exception.h"                               // ibBackendCoreException — a refused write stops the apply
+#include "backend/databaseLayer/databaseLayerException.h"            // ibBackendDatabaseException — a refused write stops the apply
 
 #include <set>
 #include <algorithm>   // std::find — an index's value fields first, then the rest (CreateIndex)
@@ -287,8 +287,8 @@ int ibStructureBatch::Flush(ibSchemaBuilder& schema)
 	// reports for real in the post-commit drain, where the transaction is already gone.
 	for (std::function<bool()>& write : m_inserts)
 		if (!schema.RunOrDefer(m_table, write))
-			ibBackendCoreException::Error(
-				_("Failed to write the data of %s - the restructuring was rolled back"), m_table);
+			ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Unknown, ibBackendDatabaseException::Format(
+				_("Failed to write the data of %s - the restructuring was rolled back"), m_table));
 
 	m_steps.clear();
 	m_inserts.clear();

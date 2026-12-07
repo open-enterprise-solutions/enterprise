@@ -3,7 +3,7 @@
 #include "appData.h"   // user_table macro
 #include "databaseLayer/databaseQueryBuilder.h"   // L2 door — the whole sys_user DAO rides this (no raw ibDatabaseLayer / result set)
 #include "databaseLayer/databaseErrorCodes.h"
-#include "backend_exception.h"   // ibBackendCoreException — a save refused for its name
+#include "backend_exception.h"   // ibBackendException — a save refused for its name
 #include "core/memory/memoryStream.h"
 
 namespace {
@@ -211,10 +211,10 @@ bool ibUserInfo::Save(const ibUserInfo& info)
 	// ⭐ A NAME NOBODY ELSE HOLDS, OR NONE IS SAVED — refused with the reason, which the person can act on: no name,
 	// or one another account is known by. The account itself may keep its name or spell it anew ("admin" → "Admin").
 	if (info.m_strUserName.TrimAll().IsEmpty())
-		ibBackendCoreException::Error(_("A user must have a name."));
+		ibBackendException::Error(_("A user must have a name."));
 	const ibUserInfo holder = Read(info.m_strUserName);
 	if (holder.IsOk() && ibGuid(holder.m_strUserGuid) != ibGuid(info.m_strUserGuid))
-		ibBackendCoreException::Error(_("A user named \"%s\" already exists."), holder.m_strUserName);
+		ibBackendException::Error(_("A user named \"%s\" already exists."), holder.m_strUserName);
 
 	// The default-ctor builder resolves to CurrentHolder = the db_query channel's thread holder —
 	// the dedicated channel for infra-level writes that must stay out of any user session's TX

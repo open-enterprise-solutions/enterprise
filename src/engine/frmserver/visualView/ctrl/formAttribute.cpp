@@ -19,7 +19,7 @@
 #include "backend/metadataApplication.h"                     // ibMetaDataApplicationBase : ibMetaData (upcast)
 #include "core/clsid.h"
 #include "backend/metaCollection/metaFormObject.h"            // ibValueMetaObjectFormBase::SaveFormData — the live form back into its blob
-#include "backend/backend_exception.h"                       // ibBackendCoreException — a module asked for an attribute it cannot have
+#include "frmserver/frmserver_exception.h"                    // ibFrmServerException — a module asked for an attribute it cannot have
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibFormDesigner
 
 
@@ -107,12 +107,12 @@ ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibCl
 ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibTypeDescription& typeDesc)
 {
 	if (name.IsEmpty() || stringUtils::FindFirstNotOfName(name) != ibNOT_FOUND || (name[0] >= ibT('0') && name[0] <= ibT('9'))) {
-		ibBackendCoreException::Error(_("'%s' cannot be the name of a form attribute: it takes letters, digits and "
+		ibFrmServerException::Error(_("'%s' cannot be the name of a form attribute: it takes letters, digits and "
 			"the symbol \"_\", and does not start with a digit"), name);
 		return nullptr;
 	}
 	if (const ibFormAttributeValue* taken = GetAttribute(name)) {
-		ibBackendCoreException::Error(_("The form already has an attribute '%s'"), taken->GetName());
+		ibFrmServerException::Error(_("The form already has an attribute '%s'"), taken->GetName());
 		return nullptr;
 	}
 
@@ -212,17 +212,17 @@ void ibValueForm::DeleteAttribute(unsigned int idx)
 void ibValueForm::RemoveAttribute(ibFormAttributeValue* entry)
 {
 	if (std::find(m_attributes.begin(), m_attributes.end(), entry) == m_attributes.end()) {
-		ibBackendCoreException::Error(_("The form has no attribute '%s'"), entry->GetName());
+		ibFrmServerException::Error(_("The form has no attribute '%s'"), entry->GetName());
 		return;
 	}
 	if (!entry->IsAddedByModule()) {
-		ibBackendCoreException::Error(_("'%s' is an attribute the form was designed with - only one the module "
+		ibFrmServerException::Error(_("'%s' is an attribute the form was designed with - only one the module "
 			"added with Attributes.Add can be removed"), entry->GetName());
 		return;
 	}
 	// …and not from under a control that shows it: it would go on holding the id of nothing.
 	if (const ibValueControl* control = FindControlByAttributeId(entry->GetId())) {
-		ibBackendCoreException::Error(_("'%s' is shown by the control '%s' - unbind the control first"),
+		ibFrmServerException::Error(_("'%s' is shown by the control '%s' - unbind the control first"),
 			entry->GetName(), control->GetControlName());
 		return;
 	}

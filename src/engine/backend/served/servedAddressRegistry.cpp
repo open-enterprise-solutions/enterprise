@@ -118,11 +118,11 @@ void ibServedAddressRegistry::WriteKept(const std::vector<ibServedAddress>& kept
 {
 	ibSettingsStorage* const storage = ibApplicationInstance::GetSettingsStorage(m_applicationInstance);
 	if (storage == nullptr)
-		ibBackendCoreException::Error(_("the base has no settings storage"));
+		ibBackendException::Error(_("the base has no settings storage"));
 	ibDataNode row;
 	ibServedAddressMemory::WriteNode(row, kept, revision);
 	if (!storage->Save(AddressesKey(), row))
-		ibBackendCoreException::Error(_("the base's web addresses were not written"));
+		ibBackendException::Error(_("the base's web addresses were not written"));
 }
 
 ibGuid ibServedAddressRegistry::Register(const ibServedAddress& given)
@@ -133,10 +133,10 @@ ibGuid ibServedAddressRegistry::Register(const ibServedAddress& given)
 
 	ibString why;
 	if (!ibServedAddress::IsPath(address.m_path, why))
-		ibBackendCoreException::Error(_("The web address %s '%s' is not registered: %s."), address.m_kind, address.m_path, why);
+		ibBackendException::Error(_("The web address %s '%s' is not registered: %s."), address.m_kind, address.m_path, why);
 	const ibServedKind* const kind = ibServedKind::Find(address.m_kind);
 	if (kind == nullptr)
-		ibBackendCoreException::Error(_("The web address %s '%s' is not registered: no kind of that name answers."),
+		ibBackendException::Error(_("The web address %s '%s' is not registered: no kind of that name answers."),
 			address.m_kind, address.m_path);
 	kind->Check(address);
 
@@ -144,10 +144,10 @@ ibGuid ibServedAddressRegistry::Register(const ibServedAddress& given)
 	const auto taken = [&address](const std::vector<ibServedAddress>& entries) {
 		for (const ibServedAddress& entry : entries) {
 			if (entry.m_id == address.m_id)
-				ibBackendCoreException::Error(_("The web address %s '%s' is not registered: its id is registered already."),
+				ibBackendException::Error(_("The web address %s '%s' is not registered: its id is registered already."),
 					address.m_kind, address.m_path);
 			if (SamePath(entry.m_path, address.m_path))
-				ibBackendCoreException::Error(_("The web address %s '%s' is not registered: %s answers there already."),
+				ibBackendException::Error(_("The web address %s '%s' is not registered: %s answers there already."),
 					address.m_kind, address.m_path, entry.m_kind);
 		}
 	};
@@ -166,7 +166,7 @@ ibGuid ibServedAddressRegistry::Register(const ibServedAddress& given)
 	// ⭐ A KEPT ENTRY — written under the lock every process of the base takes, the row read again first.
 	ibLockManager* const locks = ibApplicationInstance::GetLockManager(m_applicationInstance);
 	if (locks == nullptr)
-		ibBackendCoreException::Error(_("The web address %s '%s' is not registered: the base is not open."), address.m_kind, address.m_path);
+		ibBackendException::Error(_("The web address %s '%s' is not registered: the base is not open."), address.m_kind, address.m_path);
 	ibSingleLockHolder holder(ibT("Web addresses"));
 	ibLockHandle claim = locks->Acquire({ ibLockItem::ForNamespace(kAddressesLock) }, {}, &holder);
 
@@ -203,7 +203,7 @@ void ibServedAddressRegistry::Unregister(const ibGuid& id)
 
 	ibLockManager* const locks = ibApplicationInstance::GetLockManager(m_applicationInstance);
 	if (locks == nullptr)
-		ibBackendCoreException::Error(_("The web address %s is not unregistered: the base is not open."), id.str());
+		ibBackendException::Error(_("The web address %s is not unregistered: the base is not open."), id.str());
 	ibSingleLockHolder holder(ibT("Web addresses"));
 	ibLockHandle claim = locks->Acquire({ ibLockItem::ForNamespace(kAddressesLock) }, {}, &holder);
 
@@ -212,7 +212,7 @@ void ibServedAddressRegistry::Unregister(const ibGuid& id)
 	ReadKept(kept, revision);
 	const auto found = std::find_if(kept.begin(), kept.end(), [&id](const ibServedAddress& entry) { return entry.m_id == id; });
 	if (found == kept.end())
-		ibBackendCoreException::Error(_("The web address %s is not unregistered: no entry has that id."), id.str());
+		ibBackendException::Error(_("The web address %s is not unregistered: no entry has that id."), id.str());
 	kept.erase(found);
 	WriteKept(kept, revision + 1);
 	TakeKept(std::move(kept), revision + 1);

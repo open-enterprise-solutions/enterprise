@@ -20,7 +20,7 @@
 #include "backend/query/querySelector.h"      // ibSelector — the TOTALS pre-order walk
 #include "backend/appData.h"                  // ibApplicationInstance::GetQueryableFactory
 #include "backend/metaData.h"                 // ibMetaData::GetSourceFactory
-#include "backend/backend_exception.h"        // ibBackendCoreException
+#include "backend/backend_exception.h"        // ibBackendException
 #include "backend/query/queryReadState.h"     // ibQueryReadState — one build, one state of the data
 #include "core/query/queryRender.h"        // ibQueryColumnFromPath
 #include "core/query/queryKeywords.h"         // ibQueryKeywordText
@@ -1024,7 +1024,7 @@ ibDataQueryResult* ibDataDBComposer::SharedReadFor(const Output& output,
 		std::map<ibString, ibQuerySelectPtr> named;
 		ibQuerySelectPtr ast = ParseComposed(text, package, named);
 		if (ast == nullptr)
-			ibBackendCoreException::Error(_("Composer: the rendered query of the shared read failed to parse"));
+			ibBackendException::Error(_("Composer: the rendered query of the shared read failed to parse"));
 
 		// ⭐⭐ …AND THE FILTER IN FORCE, which the text does not carry (see AndWhere). It is the
 		// REPORT'S own — "applies to every output" — and a read shared by every output is exactly
@@ -1189,7 +1189,7 @@ ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 	std::map<ibString, ibQuerySelectPtr> named;
 	ibQuerySelectPtr ast = ParseComposed(text, package, named);
 	if (ast == nullptr)
-		ibBackendCoreException::Error(_("Composer: the rendered query of an output failed to parse"));
+		ibBackendException::Error(_("Composer: the rendered query of an output failed to parse"));
 
 	// The output's own tree condition, ANDed into what the text already asks — the same rule the
 	// first output follows in EnsureAst, and for the same reason: a condition built as an expression

@@ -16,7 +16,6 @@
 
 #include <algorithm>
 #include <exception>   // std::exception_ptr — a refusal is rethrown after the catch, not inside it
-#include <optional>    // std::optional — whether the core refused, apart from what it said
 #include <utility>   // std::forward — the variadic Raise below
 
 // Operand resolution for the bytecode interpreter. Three slot kinds:
@@ -68,7 +67,7 @@ inline ibValue* SlotOfFrame(ibRunContext* frame, int idx)
 // optimisation, which inlined ibNumber::Compare in the same function.
 //
 // They carried `inline` and were ignored, because a body containing
-// ibBackendCoreException::Error (varargs formatting + gettext) is far past
+// ibBackendRuntimeException::Error (varargs formatting + gettext) is far past
 // any inliner's budget, and the /GS stack-cookie prologue that came with it
 // made the frame bigger still. The common case, meanwhile, is ONE line: a
 // slot in the current frame. Every operand of every opcode paid a call with
@@ -98,7 +97,7 @@ ibValue& ResolveWriteOuter(int slot, int idx, ibRunContext** ppArrayContext, boo
 			if (const ibRunContext* rc = state->GetCurrentRunContext())
 				lAtOpcode = rc->m_lCurLine;
 
-		ibBackendCoreException::Error(
+		ibBackendRuntimeException::Error(
 			_("Attempt to write to a constant value (const index %d, at opcode %ld)"),
 			idx, lAtOpcode);
 	}
@@ -106,7 +105,7 @@ ibValue& ResolveWriteOuter(int slot, int idx, ibRunContext** ppArrayContext, boo
 	ibRunContext* frame = ResolveOuterFrame(slot, ppArrayContext, bDelta);
 	ibValue* pSlot = SlotOfFrame(frame, idx);
 	if (pSlot == nullptr) {
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("Outer frame not bound at depth %d / idx %d (the frame holds %d slots)"),
 			slot + (bDelta ? 1 : 0), idx, frame != nullptr ? (int)frame->GetLocalCount() : -1);
 	}
@@ -118,7 +117,7 @@ const ibValue& ResolveReadOuter(int slot, int idx, ibRunContext** ppArrayContext
 	ibRunContext* frame = ResolveOuterFrame(slot, ppArrayContext, bDelta);
 	ibValue* pSlot = SlotOfFrame(frame, idx);
 	if (pSlot == nullptr) {
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("Outer frame not bound at depth %d / idx %d (the frame holds %d slots)"),
 			slot + (bDelta ? 1 : 0), idx, frame != nullptr ? (int)frame->GetLocalCount() : -1);
 	}
@@ -137,7 +136,7 @@ const ibValue& ResolveReadOuter(int slot, int idx, ibRunContext** ppArrayContext
 // reach it rather than being copied.
 
 // --- raise helpers ---------------------------------------------------------
-// Every ibBackendCoreException::Error(_("…"), arg) expands, at the call site,
+// Every ibBackendRuntimeException::Error(_("…"), arg) expands, at the call site,
 // into wxString + wxFormatString construction and destruction. Inside
 // ibProcUnit::Execute that added up to ~163 wx calls scattered through the
 // interpreting loop — code that never runs in a healthy execution but is
@@ -160,7 +159,7 @@ const ibValue& ResolveReadOuter(int slot, int idx, ibRunContext** ppArrayContext
 template <class... Args>
 IB_NOINLINE void Raise(int code, Args&&... args)
 {
-	ibBackendCoreException::Error(code, std::forward<Args>(args)...);
+	ibBackendRuntimeException::Error(code, std::forward<Args>(args)...);
 }
 
 // Takes the value AS IS on purpose, and the reason is measured rather than
@@ -171,7 +170,7 @@ IB_NOINLINE void Raise(int code, Args&&... args)
 // (29328 -> 30928, 613 -> 657 wx-side 112 -> 120).
 IB_NOINLINE void Raise(int code, const ibValue& value)
 {
-	ibBackendCoreException::Error(code, value.GetString());
+	ibBackendRuntimeException::Error(code, value.GetString());
 }
 
 // The same entry for a message that has NO code: the template itself is the argument. Written as
@@ -187,7 +186,7 @@ IB_NOINLINE void Raise(int code, const ibValue& value)
 template <class... Args>
 IB_NOINLINE void RaiseText(const char* text, Args&&... args)
 {
-	ibBackendCoreException::Error(ibGetTranslation(text), std::forward<Args>(args)...);   // what `_()` expands to
+	ibBackendRuntimeException::Error(ibGetTranslation(text), std::forward<Args>(args)...);   // what `_()` expands to
 }
 
 // …and at the call site in one word: `RuntimeError("…", args)` is RaiseText with its literal marked for the
@@ -312,17 +311,6 @@ ibProcUnit* ibProcUnitState::GetLambdaRuntime()
 	return m_currentRunModule;
 }
 
-const ibByteCode* ibProcUnitState::GetCurrentByteCode() const
-{
-	const ibRunContext* rc = GetCurrentRunContext();
-	return rc != nullptr ? rc->GetByteCode() : nullptr;
-}
-
-void ibProcUnitState::Raise()
-{
-	m_errorPlace.Reset();
-	m_errorPlace.m_skipByteCode = GetCurrentByteCode();
-}
 
 void ibProcUnit::Reset()
 {
@@ -503,7 +491,7 @@ IB_NOINLINE void RaiseWithCallStack(ibProcUnitState* state, const ibString& reas
 	// argument, and a frame carries names the author wrote — a per cent sign in one of them
 	// is a conversion specifier `FormatV` then reads a missing argument for. Same shape as
 	// the compile-error site in backend_exception.cpp; passed as an argument here too.
-	ibBackendCoreException::Error(ibT("%s"), reason + strError);
+	ibBackendRuntimeException::Error(ibT("%s"), reason + strError);
 }
 
 // The count a script sees (MAX_REC_COUNT).
@@ -549,8 +537,7 @@ struct ibProcStackGuard {
 		// It used to be stored per opcode and never taken back, so it outlived the
 		// interpreter it named: after the unit died the ambient state still
 		// pointed at it, and the next exception CONSTRUCTED anywhere on this
-		// thread read the corpse (ibBackendException's ctor calls
-		// GetPUState()->Raise()). Saved and put back here, nothing can outlive the
+		// thread read the corpse. Saved and put back here, nothing can outlive the
 		// run — including a run that leaves by throwing.
 		// The run context already carries the interpreter running it, so the
 		// guard asks it rather than being handed the same thing twice.
@@ -855,7 +842,7 @@ inline void SubValue(ibValue& cValue1, const ibValue& cValue2, const ibValue& cV
 		}
 	}
 	else {
-		ibBackendCoreException::Error(_("Subtraction operation cannot be applied for this type (%s)"), cValue2.GetClassName());
+		ibBackendRuntimeException::Error(_("Subtraction operation cannot be applied for this type (%s)"), cValue2.GetClassName());
 	}
 }
 
@@ -879,7 +866,7 @@ inline void MultValue(ibValue& cValue1, const ibValue& cValue2, const ibValue& c
 		}
 	}
 	else {
-		ibBackendCoreException::Error(_("Multiplication operation cannot be applied for this type (%s)"), cValue2.GetClassName());
+		ibBackendRuntimeException::Error(_("Multiplication operation cannot be applied for this type (%s)"), cValue2.GetClassName());
 	}
 }
 
@@ -899,7 +886,7 @@ inline void DivValue(ibValue& cValue1, const ibValue& cValue2, const ibValue& cV
 		MakeNumberValue(cValue1, numResult);
 	}
 	else {
-		ibBackendCoreException::Error(_("Division operation cannot be applied for this type (%s)"), cValue2.GetClassName());
+		ibBackendRuntimeException::Error(_("Division operation cannot be applied for this type (%s)"), cValue2.GetClassName());
 	};
 }
 
@@ -916,7 +903,7 @@ inline void ModValue(ibValue& cValue1, const ibValue& cValue2, const ibValue& cV
 		MakeNumberValue(cValue1, num2 % num3);
 	}
 	else {
-		ibBackendCoreException::Error(_("Modulo operation cannot be applied for this type (%s)"), cValue2.GetClassName());
+		ibBackendRuntimeException::Error(_("Modulo operation cannot be applied for this type (%s)"), cValue2.GetClassName());
 	}
 }
 
@@ -1114,7 +1101,7 @@ inline ibValue GetValue(const ibValue& cValue1)
 //						Construction/Destruction                    //
 //////////////////////////////////////////////////////////////////////
 
-// Out of line, and kept small. ExecuteBody's prologue commits that whole
+// Out of line, and kept small. ExecuteFrame's prologue commits that whole
 // frame before any of its checks run; on MSVC that commit is _chkstk, and
 // the page past the reserve becomes a stack overflow the check never
 // reaches. Asking here, the refusal still has kStackSlack under it.
@@ -1124,10 +1111,10 @@ IB_NOINLINE void ibProcUnit::Execute(ibRunContext* pContext, ibValue* pvarRetVal
 {
 	if (ibFiber::StackLow())
 		RaiseStackLimit(ibSession::PUStateOf(ibSession::Current()));
-	ExecuteBody(pContext, pvarRetValue, bDelta);
+	ExecuteFrame(pContext, pvarRetValue, bDelta);
 }
 
-IB_NOINLINE void ibProcUnit::ExecuteBody(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta)
+IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta)
 {
 	struct ibTryLabel {
 
@@ -1204,45 +1191,38 @@ IB_NOINLINE void ibProcUnit::ExecuteBody(ibRunContext* pContext, ibValue* pvarRe
 	constexpr unsigned kCancelPoll = 1024;   // power of two -> mask test, not modulo
 	unsigned opTick = 0;
 
-	// A FAILURE MET IN THIS MODULE'S RUN — taken by its innermost Try (true: the run goes on at `lCodeLine`), or its place
-	// kept for the modules above and the failure said. The same exception is rethrown after this catch has
-	// returned: a throw inside the handler is another frame on MSVC, and a chain of them overflows the slack.
+	// A FAILURE MET IN THIS MODULE'S RUN — taken by its innermost Try (the run goes on at `lCodeLine`), or placed and
+	// said. The same exception is rethrown after the catch has returned: a throw inside the handler is another frame on
+	// MSVC, and a chain of them overflows the slack.
 	std::exception_ptr propagate;
-	// Present when the core refused. Its text may be empty, so the text is not the sign.
-	std::optional<ibString> coreRefusal;
-	const auto catchError = [&](const ibBackendException& err) -> bool {
+	// Any failure, of any kind: the innermost Try of this module takes it.
+	const auto tryTakes = [&]() -> bool {
 
 		const long trySize = tryList.size() - 1;
-		if (trySize >= 0) {
+		if (trySize < 0)
+			return false;
 
-			if (auto* puState = ibSession::GetPUState())
-				puState->m_errorPlace.Reset(); //Error is handled in this module - erase the error location
+		state->m_errorPlace.Reset(); //Error is handled in this module - erase the error location
 
-			const long tryCodeLine = tryList[trySize].m_lEndLine;
-			tryList.resize(trySize);
-			lCodeLine = tryCodeLine;
-			return true;
+		const long tryCodeLine = tryList[trySize].m_lEndLine;
+		tryList.resize(trySize);
+		lCodeLine = tryCodeLine;
+		return true;
+	};
+	// Said as it leaves the run — by the run's first frame, from where the run met it. Said in the frame it happened in,
+	// a failure a caller's Try takes reached the person as one, and the run went on behind it (#794). Thrown after the
+	// catch, from this frame, not from the handler.
+	// (An evaluation says it at every frame; the first said it, and the place it said it from is gone.)
+	const auto report = [&](const ibCoreException& err) {
+		if ((evalMode || state->GetCountRunContext() == state->m_runContextBase + 1) && !state->m_errorPlace.IsEmpty()) {
+			const ibErrorPlace& place = state->m_errorPlace;
+			ibBackendException::ProcessError(err, place.m_byteCode->m_listCode[place.m_errorLine]);
+			state->m_errorPlace.Reset();
 		}
-
-		//there is no handler in this module - save the error location for the following modules
-		//But we don't throw an error right away, because we don't know if there are any handlers further
-		if (auto* puState = ibSession::GetPUState()) {
-			if (puState->m_errorPlace.m_byteCode == nullptr && m_pByteCode != puState->m_errorPlace.m_skipByteCode) { //the Error system function throws an exception only for child modules
-
-				//previously saved the original error location (i.e. the error didn't occur in this module)
-				puState->m_errorPlace.m_byteCode = m_pByteCode;
-				puState->m_errorPlace.m_errorLine = lCodeLine;
-			}
-		}
-
-		// Said here. Thrown after the catch, from this frame, not from the handler.
-		ibBackendException::ProcessError(err, m_pByteCode->m_listCode[lCodeLine]);
-		return false;
 	};
 
 start_label:
 	propagate = nullptr;
-	coreRefusal.reset();
 
 	// 🛑 NO SCRATCH BUFFERS LIVE HERE, and the attempt that put four of them here is
 	// worth recording rather than repeating.
@@ -2078,7 +2058,7 @@ start_label:
 			case OPER_TRY:
 				tryList.emplace_back(lCodeLine, index1);
 				break; //transition on error
-			case OPER_RAISE: ibBackendCoreException::Error(ibBackendException::GetLastError()); break;
+			case OPER_RAISE: ibBackendRuntimeException::Error(ibBackendException::GetLastError()); break;
 			// 🛑 THE OPERAND IS A SLOT, NOT A CONST-POOL INDEX. `Raise(<expr>)` compiles its argument
 			// with GetExpression — which yields the SLOT the computed value landed in — and this read
 			// `m_listConst[index1]`, i.e. it took that slot NUMBER as a position in the constant pool.
@@ -2089,7 +2069,7 @@ start_label:
 			//
 			// Read like every other operand in this switch — through ResolveRead, which knows the
 			// difference between a frame slot and a constant because the operand says which it is.
-			case OPER_RAISE_T: ibBackendCoreException::Error(ibT("%s"), cvariable1.GetString()); break;   // the script's text is DATA, not a format
+			case OPER_RAISE_T: ibBackendRuntimeException::Error(ibT("%s"), cvariable1.GetString()); break;   // the script's text is DATA, not a format
 			case OPER_RET:
 				if (index1 != DEF_VAR_NORET) {
 					if (pvarRetValue == nullptr)
@@ -2593,28 +2573,32 @@ start_label:
 			puState->m_errorPlace.Reset(); //Error is handled in this module - erase the error location
 
 	}
-	catch (const ibBackendException& err) {
-		if (catchError(err))
+	// A FAILURE OF THE SCRIPT no Try here took: the module and the line go with it.
+	catch (const ibBackendScriptException& err) {
+		if (tryTakes())
 			goto start_label;
+
+		//there is no handler in this module - save the error location for the following modules
+		//But we don't throw an error right away, because we don't know if there are any handlers further
+		// The frame it happened in is the first to meet it unplaced: where goes with the failure, the unit stays here.
+		if (!err.IsErrorPlaced()) {
+			const ibByteUnit& unit = m_pByteCode->m_listCode[lCodeLine];
+			err.SetErrorPlace(unit.m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
+			state->m_errorPlace.Set(m_pByteCode, lCodeLine);
+		}
+		report(err);
 		propagate = std::current_exception();
 	}
-	// …AND A REFUSAL OF THE CORE BELOW — a read that could not go on — is the module's failure like any other: met as the
-	// engine's own (ibBackendCoreException), so a Try takes it and the error is placed where it happened.
-	// The conversion is thrown after this handler returns. Throwing it here would be a second frame
-	// above the one that already failed.
-	catch (const ibCoreException& core) {
-		coreRefusal = core.GetErrorDescription();
-	}
+	// Every other refusal — the engine's, the core's below, an access, a lock, a query: it has no line of its own, the
+	// run's place is its place. The frame it happened in is the first to meet it, the place still empty.
+	catch (const ibCoreException& err) {
+		if (tryTakes())
+			goto start_label;
 
-	if (coreRefusal) {
-		try {
-			ibBackendCoreException::Error(ibT("%s"), *coreRefusal);
-		}
-		catch (const ibBackendException& err) {
-			if (catchError(err))
-				goto start_label;
-			propagate = std::current_exception();
-		}
+		if (state->m_errorPlace.IsEmpty())
+			state->m_errorPlace.Set(m_pByteCode, lCodeLine);
+		report(err);
+		propagate = std::current_exception();
 	}
 	if (propagate)
 		std::rethrow_exception(propagate);
@@ -2660,7 +2644,7 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 	Reset();
 
 	if (!cByteCode.m_bCompile)
-		ibBackendCoreException::Error(_("Module: %s not compiled!"), cByteCode.m_strModuleName);
+		ibBackendException::Error(_("Module: %s not compiled!"), cByteCode.m_strModuleName);
 
 	auto* state = ibSession::GetPUState();
 	ibASSERT(state != nullptr);
@@ -2682,13 +2666,13 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 		const ibString parentOfUnit = GetParent()->m_pByteCode != nullptr
 			? GetParent()->m_pByteCode->m_strModuleName : ibString(ibT("(nothing executed yet)"));
 		m_pByteCode = nullptr;
-		ibBackendCoreException::Error(_("System error - compilation failed (#1)\nModule:%s\nParent1:%s\nParent2:%s"),
+		ibBackendException::Error(_("System error - compilation failed (#1)\nModule:%s\nParent1:%s\nParent2:%s"),
 			cByteCode.m_strModuleName, parentOfCode, parentOfUnit
 		);
 	}
 	else if (!GetParent() && m_pByteCode->m_parent) {
 		m_pByteCode = nullptr;
-		ibBackendCoreException::Error(_("System error - compilation failed (#2)\nModule1:%s\nParent1:%s"),
+		ibBackendException::Error(_("System error - compilation failed (#2)\nModule1:%s\nParent1:%s"),
 			cByteCode.m_strModuleName,
 			cByteCode.m_parent->m_strModuleName
 		);
@@ -2730,7 +2714,7 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 			if (v.IsExternal()) continue;
 			// CONTEXT (ThisObject / ThisForm): a required, typed self-handle —
 			// it must be wired before the module runs.
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("Required binding not provided: '%s' (slot %zu)"),
 				v.m_strRealName, slot);
 		}
@@ -2741,7 +2725,7 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 		// not, this type or that — no difference to the script, so the check is
 		// pointless there.
 		if (v.IsContext() && v.m_clsid != 0 && val->GetClassType() != v.m_clsid) {
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("Binding type mismatch for '%s': expected clsid %u, got %u"),
 				v.m_strRealName,
 				(unsigned)v.m_clsid,
@@ -2810,7 +2794,7 @@ long ibProcUnit::FindMethod(const ibString& strMethodName, bool bError, int bExp
 {
 	if (m_pByteCode == nullptr ||
 		!m_pByteCode->m_bCompile) {
-		ibBackendCoreException::Error(_("Module not compiled!"));
+		ibBackendException::Error(_("Module not compiled!"));
 	}
 
 	long lCodeLine = bExportOnly ?
@@ -2818,7 +2802,7 @@ long ibProcUnit::FindMethod(const ibString& strMethodName, bool bError, int bExp
 		m_pByteCode->FindMethod(strMethodName);
 
 	if (bError && lCodeLine < 0)
-		ibBackendCoreException::Error(_("Procedure or function \"%s\" not found!"), strMethodName);
+		ibBackendException::Error(_("Procedure or function \"%s\" not found!"), strMethodName);
 
 	if (lCodeLine >= 0) {
 		return lCodeLine;
@@ -2838,7 +2822,7 @@ long ibProcUnit::FindFunction(const ibString& strMethodName, bool bError, int bE
 {
 	if (m_pByteCode == nullptr ||
 		!m_pByteCode->m_bCompile) {
-		ibBackendCoreException::Error(_("Module not compiled!"));
+		ibBackendException::Error(_("Module not compiled!"));
 	}
 
 	long lCodeLine = bExportOnly ?
@@ -2846,7 +2830,7 @@ long ibProcUnit::FindFunction(const ibString& strMethodName, bool bError, int bE
 		m_pByteCode->FindFunction(strMethodName);
 
 	if (bError && lCodeLine < 0)
-		ibBackendCoreException::Error(_("Function \"%s\" not found!"), strMethodName);
+		ibBackendException::Error(_("Function \"%s\" not found!"), strMethodName);
 
 	if (lCodeLine >= 0)
 		return lCodeLine;
@@ -2866,7 +2850,7 @@ long ibProcUnit::FindProcedure(const ibString& strMethodName, bool bError, int b
 {
 	if (m_pByteCode == nullptr ||
 		!m_pByteCode->m_bCompile) {
-		ibBackendCoreException::Error(_("Module not compiled!"));
+		ibBackendException::Error(_("Module not compiled!"));
 	}
 
 	long lCodeLine = bExportOnly ?
@@ -2874,7 +2858,7 @@ long ibProcUnit::FindProcedure(const ibString& strMethodName, bool bError, int b
 		m_pByteCode->FindProcedure(strMethodName);
 
 	if (bError && lCodeLine < 0)
-		ibBackendCoreException::Error(_("Procedure \"%s\" not found!"), strMethodName);
+		ibBackendException::Error(_("Procedure \"%s\" not found!"), strMethodName);
 
 	if (lCodeLine >= 0) {
 		return lCodeLine;
@@ -2923,12 +2907,12 @@ bool ibProcUnit::CallAsFunc(const ibString& funcName, ibValue& pvarRetValue, ibV
 void ibProcUnit::CallAsProc(const long lCodeLine, ibValue** ppParams, const long lSizeArray)
 {
 	if (m_pByteCode == nullptr || !m_pByteCode->m_bCompile)
-		ibBackendCoreException::Error(_("Module not compiled!"));
+		ibBackendException::Error(_("Module not compiled!"));
 
 	const long lCodeSize = m_pByteCode->m_listCode.size();
 	if (lCodeLine >= lCodeSize) {
 		if (!GetParent())
-			ibBackendCoreException::Error(_("Error calling module procedure!"));
+			ibBackendException::Error(_("Error calling module procedure!"));
 		// Delegate to the parent module's PU and RETURN — without the
 		// early return we fall through to `m_listCode[lCodeLine]` below
 		// with an out-of-range index and crash on debug-bounds-check.
@@ -2968,12 +2952,12 @@ void ibProcUnit::CallAsProc(const long lCodeLine, ibValue** ppParams, const long
 void ibProcUnit::CallAsFunc(const long lCodeLine, ibValue& pvarRetValue, ibValue** ppParams, const long lSizeArray)
 {
 	if (m_pByteCode == nullptr || !m_pByteCode->m_bCompile)
-		ibBackendCoreException::Error(_("Module not compiled!"));
+		ibBackendException::Error(_("Module not compiled!"));
 
 	const long lCodeSize = m_pByteCode->m_listCode.size();
 	if (lCodeLine >= lCodeSize) {
 		if (!GetParent())
-			ibBackendCoreException::Error(_("Error calling module function!"));
+			ibBackendException::Error(_("Error calling module function!"));
 		// Same missing-return bug as CallAsProc — delegate to parent
 		// and bail out before indexing m_listCode with an out-of-range
 		// lCodeLine.
@@ -3125,11 +3109,10 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	// rolled back. Nothing is decided here; the scope simply is what it was told (backend_core.h).
 	ibBackendException::ibEvalModeScope evalScope(evalMode);
 
-	// Helper — render an exception into the watch result slot so the
-	// debugger panel can show *what* went wrong instead of an empty
-	// row + silent `false` return. Watch handler in the studio prints
-	// the result via ibValue::ToString; a string-typed ibValue with
-	// "<error: msg>" reads naturally.
+	// Helper — the reason into the result slot, as it is, so the debugger panel can show *what* went wrong instead of
+	// an empty row + silent `false` return. The watch row marks it an error in its type column (debugServer.cpp); a
+	// caller that raises with it (Evaluate, Execute) says it as it was said — a `<error: …>` wrapped round it here went
+	// into the script's ErrorDescription() as well.
 	//
 	// ⭐ THE FAILURE IS ANSWERED HERE, AND ONLY HERE: taken off the thread's error chain as it goes into the value,
 	// so the value is the one place a caller reads it. The compile road always took it off (GetLastError below);
@@ -3137,7 +3120,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	// watch that did not compile showed `<error>` and no reason (Max, 2026-11-19: `2 and 3` in a CES application).
 	auto reportFailure = [&pvarRetValue](const ibString& msg) {
 		ibBackendException::DrainLastErrors();
-		pvarRetValue = ibValue(ibString(ibT("<error: ")) + msg + ibT(">"));
+		pvarRetValue = ibValue(msg);
 	};
 
 	// A SANDBOX IS NOT AN EXPRESSION, so it is neither looked up here nor kept below: the text is a

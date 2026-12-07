@@ -15,9 +15,10 @@
 #include "backend/backend_exception.h"   // ibBackendException — a value the application cannot make
 #include "backend/backend_localization.h"   // the session's language — said with the frame
 #include "backend/backend_picture.h"   // ibBackendPicture::GetServerPicture — a picture asked for by its id
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/fdatetime.h"           // ibDateTime — a detached session's end, as this clock reads it
 #include "core/formatString.h"        // ibFormatString — a value presented through Format()'s codes
+#include "frmserver/frmserver_exception.h"   // ibFrmServerException — an address the base has not registered
 #include "frmserver/mcp/mcpServer.h"      // the person's assistant server
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaFormObject.h"   // ibBackendCommandItem::Execute
@@ -2010,7 +2011,7 @@ public:
 	virtual void Check(const ibServedAddress& address) const override
 	{
 		if (address.IsKept() || !address.m_path.StartsWith(ibT("mcp/")))
-			ibBackendCoreException::Error(_("The web address %s '%s' is not registered: an assistant's address is a "
+			ibFrmServerException::Error(_("The web address %s '%s' is not registered: an assistant's address is a "
 				"person's, under mcp/, registered from their client's assistant access."), address.m_kind, address.m_path);
 	}
 };
@@ -2374,23 +2375,17 @@ void ibClientHost::Settle(Client& client)
 			const std::shared_future<void> work = client.unsettled;
 			client.unsettled = std::shared_future<void>();
 			// A FAILURE OF THE WORK IS TOLD TO THE PERSON ONCE, in the frame's messages, which the client receives with
-			// the frame: a script's told itself where it happened (ProcessError); the engine's own refusal under a
-			// command did not — a document posted while another session holds it (2026-11-15: Post pressed, nothing
-			// said) — nor did the core's.
-			const auto tell = [&client](const ibCoreException& err, bool reported) {
-				ibClientFrame* const frame = client.instance->GetFrame();
-				if (!reported && frame != nullptr)
-					frame->Message(err.GetErrorDescription(), ibStatusMessage_Error);
-				ibJournalInfo(ibT("client"), ibT("the client's work ended with an exception: %s"), err.GetErrorDescription());
-			};
+			// the frame: one a run met was said by it, where it happened (ProcessError); one no run met — a refusal under
+			// a command with no code of the application in it, a document posted while another session holds it
+			// (2026-11-15: Post pressed, nothing said) — is said here.
 			try {
 				work.get();
 			}
-			catch (const ibBackendException& err) {
-				tell(err, err.IsErrorHandled());
-			}
 			catch (const ibCoreException& err) {
-				tell(err, false);
+				ibClientFrame* const frame = client.instance->GetFrame();
+				if (!err.IsErrorHandled() && frame != nullptr)
+					frame->Message(err.GetErrorDescription(), ibStatusMessage_Error);
+				ibJournalInfo(ibT("client"), ibT("the client's work ended with an exception: %s"), err.GetErrorDescription());
 			}
 			// …and anything else told nobody — the worker refused the task, and it never ran (no room for a stack,
 			// 2026-10-31): it goes to the caller, or the client is answered a frame as if the work were done.

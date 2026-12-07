@@ -9,7 +9,7 @@
 #include "core/query/queryRewrite.h"   // ibQueryFlattenAnd / ibQueryFoldAnd — the AND chain, in one place
 #include "core/query/queryParser.h"   // a condition typed into a cell is read by the ENGINE
 
-#include "core/exception.h"   // ibCoreException — what a refused condition throws
+#include "core/core_exception.h"   // ibCoreException — what a refused condition throws
 
 
 void ibQueryConditionModel::SetContent(const ibQuerySelectPtr& select)

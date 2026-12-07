@@ -12,7 +12,7 @@
 #include "backend/query/querySelector.h"      // ibSelector — the TOTALS pre-order walk
 #include "backend/appData.h"                  // ibApplicationInstance::GetQueryableFactory
 #include "backend/metaData.h"                 // ibMetaData::GetSourceFactory — resolve by-name sources per-application
-#include "backend/backend_exception.h"        // ibBackendCoreException
+#include "backend/backend_exception.h"        // ibBackendException
 #include "backend/query/queryReadState.h"  // ibQueryReadState — one build, one state of the data
 #include "core/query/queryRender.h"        // ibQueryColumnFromPath — a dotted path becomes a column, once
 #include "core/query/queryKeywords.h"         // ibQueryKeywordText — a grouping line is written in the query's own words
@@ -51,7 +51,7 @@ ibDataDBComposer& ibDataDBComposer::FromSource(const ibString& ns, const ibStrin
 ibDataDBComposer& ibDataDBComposer::FromSource(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	if (queryable == nullptr)
-		ibBackendCoreException::Error(_("Composer: a null queryable was given as the source"));
+		ibBackendException::Error(_("Composer: a null queryable was given as the source"));
 
 	// FROM resets the source set — the verbatim text, the factory sources, AND the transient registry.
 	m_sourceText.Clear();
@@ -1333,7 +1333,7 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 	}
 
 	if (m_sources.empty())
-		ibBackendCoreException::Error(_("Composer: no source is set"));
+		ibBackendException::Error(_("Composer: no source is set"));
 	// (RESOURCES WITH NO GROUPING ARE NO LONGER REFUSED. They are a grand total, and the clause
 	//  writer says so with `BY OVERALL` — see AppendSettingsClauses. Refusing them was a rule about
 	//  what the RENDERER could write, stated as if it were a rule about what a report may ask for.)
@@ -1370,7 +1370,7 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 		// No explicit selection: ALL the (single) source's columns — READ-ONLY
 		// reflection through the factory; execution still flows through the text.
 		if (proj.IsEmpty() && m_sources.size() > 1)
-			ibBackendCoreException::Error(_("Composer: joined sources need an explicit Select list"));
+			ibBackendException::Error(_("Composer: joined sources need an explicit Select list"));
 
 		const Source& s0 = m_sources.front();
 
@@ -1390,11 +1390,11 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 			if (factory == nullptr)
 				factory = ibApplicationInstance::GetQueryableFactory();
 			if (factory == nullptr)
-				ibBackendCoreException::Error(_("Composer: the query engine is not available (no application data)"));
+				ibBackendException::Error(_("Composer: the query engine is not available (no application data)"));
 			descriptor = factory->FindDescriptor(s0.m_namespace, s0.m_name);
 		}
 		if (direct == nullptr && descriptor == nullptr)
-			ibBackendCoreException::Error(_("Composer: unknown source '%s.%s'"), s0.m_namespace, s0.m_name);
+			ibBackendException::Error(_("Composer: unknown source '%s.%s'"), s0.m_namespace, s0.m_name);
 
 		// ⚠ A SWITCHED-OFF FIELD IS NOT READ. The source still vends it (the record's own load asks for it),
 		// but the find by name does not answer it — so spelling it here refused the whole read: a chart of
@@ -1408,7 +1408,7 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 			proj += col->GetName();
 		}
 		if (proj.IsEmpty())
-			ibBackendCoreException::Error(_("Composer: source '%s.%s' exposes no columns"), s0.m_namespace, s0.m_name);
+			ibBackendException::Error(_("Composer: source '%s.%s' exposes no columns"), s0.m_namespace, s0.m_name);
 
 		// ⭐ …AND WHAT A RULE LOOKS AT THROUGH A REFERENCE (`Recorder.Supplier`). Every field of the source is read here,
 		// a walk from one is not — and a rule that cannot see its field cannot hold: a list's rule on a document's
@@ -1832,7 +1832,7 @@ void ibDataDBComposer::SplitSourceText() const
 			continue;
 		if (i == last && package.m_links.empty())
 			continue;   // …the one exception: with no links the LAST statement IS the result
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("Composer: a query of several selections has one that is neither named nor a temporary "
 			  "table. Name it with ONTO - without a name nothing can read it, and it is left out of "
 			  "the answer."));
@@ -2033,7 +2033,7 @@ void ibDataDBComposer::EnsureAst()
 
 	m_rendered.m_ast = ParseComposed(text, m_rendered.m_package, m_rendered.m_named);
 	if (m_rendered.m_ast == nullptr)
-		ibBackendCoreException::Error(_("Composer: the rendered query failed to parse"));
+		ibBackendException::Error(_("Composer: the rendered query failed to parse"));
 
 	// ⭐ THE USER'S FILTER IS BUILT HERE, out of the section they set — and it REPLACES the
 	// composition's own condition rather than joining it. A setting is one thing: half of theirs

@@ -25,8 +25,8 @@ void ThrowErrorTypeOperation(const ibVariant* fromValue, const std::type_info& t
 		}
 
 		if (className.empty())
-			ibBackendCoreException::Error(_("A value of type '%s' does not support this operation"), fromType);
-		ibBackendCoreException::Error(_("A value of type '%s' is not a '%s'"), fromType, className);
+			ibBackendRuntimeException::Error(_("A value of type '%s' does not support this operation"), fromType);
+		ibBackendRuntimeException::Error(_("A value of type '%s' is not a '%s'"), fromType, className);
 	}
 }
 #endif

@@ -6,7 +6,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "core/serialize/dataBuilder.h"
-#include "core/exception.h"              // ibCoreException — a kind mismatch, a packet refused
+#include "core/core_exception.h"              // ibCoreException — a kind mismatch, a packet refused
 #include "core/fiber/fiber.h"            // StackLow — the check descends a native frame a node
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words

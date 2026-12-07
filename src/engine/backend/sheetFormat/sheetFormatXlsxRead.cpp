@@ -15,7 +15,7 @@
 
 #include "backend/sheetFormat/sheetFormatXlsx.h"
 #include "core/xml/xmlDocument.h"   // ibXmlDocument - a part read whole
-#include "core/exception.h"         // ibCoreException - what a part that does not parse is refused with
+#include "core/core_exception.h"         // ibCoreException - what a part that does not parse is refused with
 #include "core/diagnostics/journal.h"   // ibJournalStopwatch / ibJournalInfo — what a read of a book cost, step by step
 
 #include "core/zip/zip.h"                // ibZipReader - the package, entry by entry

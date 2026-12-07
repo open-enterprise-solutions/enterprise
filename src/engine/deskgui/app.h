@@ -30,7 +30,7 @@
 
 #include "core/diagnostics/crashGuard.h"
 #include "core/diagnostics/journal.h"   // ibJournalError — what the loop says of a refusal
-#include "core/exception.h"             // ibCoreException — the refusal it says and goes on
+#include "core/core_exception.h"             // ibCoreException — the refusal it says and goes on
 #include "core/fileSystem.h"            // ibTextOf — the file a wx line came from, by its name alone
 #include "deskgui/univ/messageDialog.h"   // ibLogGui — wx's log window in the theme's box
 
@@ -273,10 +273,9 @@ public:
 		// A refusal (ibCoreException — the engine's among them) is the only "show and
 		// continue" class — known business / DB error. Everything else lets the loop unwind.
 		//
-		// (A script failure the engine had already reported — ProcessError names the module and the line,
-		//  then lets it propagate — was told apart here by ibBackendException::IsErrorHandled, so its window
-		//  was not shown twice. In the core that type is not known; the two programs on this base catch
-		//  a script's refusal themselves, and none reaches the loop.)
+		// (Whether a run has already said it — ProcessError, with the module and the line — is the refusal's own
+		//  mark, IsErrorHandled; the two programs on this base catch a run's refusal themselves, and none reaches
+		//  the loop.)
 		try {
 			throw;
 		}

@@ -255,7 +255,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::StartBackground(const ibBackgroun
 
 	const ibString procedureName = request.m_method;
 	if (procedureName.IsEmpty())
-		ibBackendCoreException::Error(_("Background job: no procedure name given"));
+		ibBackendRuntimeException::Error(_("Background job: no procedure name given"));
 
 	// Everything a background run IS — its own session, the initiator's identity,
 	// the error capture, the handle — belongs to the general form below. What is
@@ -271,15 +271,15 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::StartBackground(const ibBackgroun
 			// where it was written.
 			ibValueModuleManagerRuntimeApplication* const mm = session->GetManagerModule();
 			if (mm == nullptr)
-				ibBackendCoreException::Error(_("Background job: the session has no runtime"));
+				ibBackendException::Error(_("Background job: the session has no runtime"));
 
 			std::shared_ptr<ibProcUnit> unit = mm->GetProcUnit();
 			if (!unit)
-				ibBackendCoreException::Error(_("Background job: the session has no runtime"));
+				ibBackendException::Error(_("Background job: the session has no runtime"));
 
 			const int dot = procedureName.Find('.', /*fromEnd*/ true);
 			if (dot == ibNOT_FOUND) {
-				ibBackendCoreException::Error(
+				ibBackendRuntimeException::Error(
 					_("Background job: '%s' must name the module - ModuleName.MethodName"),
 					procedureName);
 			}
@@ -309,7 +309,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::StartBackground(const ibBackgroun
 						moduleValue = ibValue(found);
 			}
 			if (moduleValue.IsEmpty())
-				ibBackendCoreException::Error(_("Background job: shared module '%s' not found"), moduleName);
+				ibBackendRuntimeException::Error(_("Background job: shared module '%s' not found"), moduleName);
 
 			// Only PUBLIC methods are on a module value's surface at all — that is
 			// what a module value exposes ("exports are the whole surface",
@@ -318,7 +318,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::StartBackground(const ibBackgroun
 			// without a second check: a Private method is simply not there.
 			const long methodNum = moduleValue.FindMethod(methodName);
 			if (methodNum == ibNOT_FOUND) {
-				ibBackendCoreException::Error(
+				ibBackendRuntimeException::Error(
 					_("Background job: '%s' has no public method '%s'"), moduleName, methodName);
 			}
 
@@ -355,13 +355,13 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
                                                       const ibString& activity, ibJobTenancy tenancy)
 {
 	if (!body)
-		ibBackendCoreException::Error(_("Background job: nothing to run"));
+		ibBackendException::Error(_("Background job: nothing to run"));
 
 	// The run works in this manager's base — its registry, its pool — not in the base the calling thread
 	// happens to stand in.
 	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(m_applicationInstance);
 	if (registry == nullptr)
-		ibBackendCoreException::Error(_("Background job: the application is not running"));
+		ibBackendException::Error(_("Background job: the application is not running"));
 
 	auto launch = std::make_shared<ibBackgroundLaunch>();
 	launch->m_registry = registry;
@@ -378,7 +378,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 	if (tenant) {
 		ibSession* const current = ibSession::Current();
 		if (current == nullptr)
-			ibBackendCoreException::Error(_("Background job: a rented run needs the session that starts it"));
+			ibBackendException::Error(_("Background job: a rented run needs the session that starts it"));
 
 		// ANY HOST WILL DO. A tenant is not a property of how the process was
 		// started — it is a connection plus a policy, borrowed for the length of one
@@ -409,7 +409,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 		// for good. A run accepted now would be work on a database being torn down, holding a
 		// session nobody is left to close.
 		if (m_stopped)
-			ibBackendCoreException::Error(_("Background job: the schedule is shutting down"));
+			ibBackendException::Error(_("Background job: the schedule is shutting down"));
 
 		// ONE ACTIVE RUN PER KEY AND METHOD. The key is the caller's name for the work; a second start of it
 		// while the first runs is the double click this exists for, and it is named rather than let through.
@@ -419,7 +419,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 					continue;
 				std::lock_guard<std::mutex> runLk(held->m_mtx);   // the tick's order: the manager's lock, then the run's
 				if (held->m_request.m_key == request.m_key && held->m_request.m_method == request.m_method)
-					ibBackendCoreException::Error(_("Background job: '%s' with the key '%s' is already running"),
+					ibBackendException::Error(_("Background job: '%s' with the key '%s' is already running"),
 						request.m_method, request.m_key);
 			}
 		}
@@ -479,7 +479,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 	}
 
 	if (!holder)
-		ibBackendCoreException::Error(_("Background job: session could not be created"));
+		ibBackendException::Error(_("Background job: session could not be created"));
 
 	ibSession* const session = holder.Get();
 	{
@@ -647,11 +647,12 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 			std::lock_guard<std::mutex> lk(run->m_mtx);
 			run->m_error = _("the run was cancelled");
 		}
-		// ⭐ A SCRIPT'S FAILURE SAYS WHERE — the module and the line its run stopped at (ProcessError), so a status
+		// ⭐ A SCRIPT'S FAILURE SAYS WHERE — the module and the line it happened at (ibProcUnit::ExecuteFrame), so a status
 		// read later points at the code rather than only quoting what it said.
-		catch (const ibBackendException& err) {
-			const ibString said = err.GetErrorModule().IsEmpty() ? err.GetErrorDescription()
-				: ibString::Format(_("%s (module %s, line %u)"), err.GetErrorDescription(), err.GetErrorModule(), err.GetErrorLine());
+		catch (const ibBackendScriptException& err) {
+			const ibString said = err.IsErrorPlaced()
+				? ibString::Format(_("%s (module %s, line %u)"), err.GetErrorDescription(), err.GetErrorModule(), err.GetErrorLine())
+				: err.GetErrorDescription();
 			Journal(ibString::Format(_("Background job FAILED: %s - %s"), l.m_activity, said), ibStatusMessage_Error);
 
 			std::lock_guard<std::mutex> lk(run->m_mtx);
@@ -710,7 +711,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 			future.get();
 		}
 		catch (...) {
-			ibBackendCoreException::Error(_("Background job: the worker pool did not take the run"));
+			ibBackendException::Error(_("Background job: the worker pool did not take the run"));
 		}
 	}
 

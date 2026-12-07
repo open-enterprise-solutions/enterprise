@@ -131,7 +131,7 @@ void ibValueMetaObjectDocument::CallAsCommand(ibActionID id, const ibUniqueKey& 
 				}
 			}
 		}
-		// Catch the BASE, not ibBackendCoreException: a denied right and a lock conflict are
+		// Catch the BASE, not ibBackendRuntimeException: a denied right and a lock conflict are
 		// ibBackendException too, and catching only Core dropped them into the catch(...) below —
 		// posting refused for lack of rights, and the user saw nothing but a line in the log.
 		catch (const ibBackendInterruptException&) {}   // the user stopped it — nothing to report

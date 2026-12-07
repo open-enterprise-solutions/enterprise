@@ -1823,7 +1823,8 @@ ibMemoryCell Statement::Eval(const ibQueryExprPtr& ptr, const Scope& s)
 		case ibQueryBinOp::Div:
 		case ibQueryBinOp::Mod:
 			if (y.IsZero())
-				ibBackendCoreException::Error(ibScriptError_DivideByZero);
+				ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Unknown,
+					ibBackendDatabaseException::Format(ibScriptError_DivideByZero));
 			return NumberCell(e.m_binOp == ibQueryBinOp::Div ? x / y : x % y);
 		default:
 			break;

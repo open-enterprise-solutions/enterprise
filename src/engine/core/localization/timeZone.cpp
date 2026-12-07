@@ -8,7 +8,7 @@
 // ICU's C interface - the IANA rules as ICU's data carries them, inside core.dll (core.vcxproj, core/CMakeLists.txt).
 #include "unicode/ucal.h"   // a calendar on a zone: its offsets, its changes; the zone a name is, the host's zone
 
-#include "core/exception.h"                 // ibCoreException - a reading the rules cannot tell
+#include "core/core_exception.h"                 // ibCoreException - a reading the rules cannot tell
 #include "core/localization/dictionary.h"   // _() - its words
 
 namespace {

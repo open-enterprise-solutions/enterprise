@@ -184,7 +184,7 @@
     <ClCompile Include="diagnostics\crashGuard.cpp" />
     <ClCompile Include="diagnostics\journal.cpp" />
     <ClCompile Include="diagnostics\leakTracker.cpp" />
-    <ClCompile Include="exception.cpp" />
+    <ClCompile Include="core_exception.cpp" />
     <ClCompile Include="fboolean.cpp" />
     <ClCompile Include="fdatetime.cpp" />
     <ClCompile Include="fdatetimeParse.cpp" />
@@ -365,7 +365,7 @@
     <ClInclude Include="diagnostics\debugTrace.h" />
     <ClInclude Include="diagnostics\journal.h" />
     <ClInclude Include="diagnostics\leakTracker.h" />
-    <ClInclude Include="exception.h" />
+    <ClInclude Include="core_exception.h" />
     <ClInclude Include="fboolean.h" />
     <ClInclude Include="fdatetime.h" />
     <ClInclude Include="fiber\fiber.h" />

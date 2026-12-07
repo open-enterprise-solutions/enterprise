@@ -63,7 +63,7 @@ public:
 	// ---- single-user-mode gate -------------------------------------------------
 	// Acquires single-user (monopoly) mode for the current session if not
 	// already held — blocks new connections for the remainder of the apply.
-	// Throws ibBackendCoreException if other sessions are connected and
+	// Throws ibBackendRuntimeException if other sessions are connected and
 	// acquisition fails. If this call auto-acquired the mode,
 	// ReleaseAutoSingleUser() will drop it later; if the caller already held
 	// the mode explicitly, it stays held.

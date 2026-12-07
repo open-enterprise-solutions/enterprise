@@ -21,7 +21,7 @@ ibValueCertificateFile* ibSecureCertificateOrNone(const ibValue& value, const ib
 		return nullptr;
 	ibValueCertificateFile* const file = ibSecureHeld<ibValueCertificateFile>(value);
 	if (file == nullptr)
-		ibBackendCoreException::Error(_("SecureConnection: %s is a CertificateFile, or Undefined"), ibString(what));
+		ibBackendRuntimeException::Error(_("SecureConnection: %s is a CertificateFile, or Undefined"), ibString(what));
 	return file;
 }
 
@@ -59,7 +59,7 @@ void ibValueCertificateFile::Open(const ibString& path, const ibString& password
 	// The file has to be there NOW - a wrong path is found at the desk, not at the bank's door. What is in it
 	// is read by the library, when a connection is made, and refused there by this name.
 	if (path.empty() || !ibFileExists(path))
-		ibBackendCoreException::Error(_("CertificateFile: there is no file '%s'"), path);
+		ibBackendRuntimeException::Error(_("CertificateFile: there is no file '%s'"), path);
 	m_path = path;
 	m_password = password;
 }
@@ -141,7 +141,7 @@ bool ibValueSecureConnection::SetPropVal(const long lPropNum, const ibValue& var
 	case enVerifyServerCertificate:
 		// A Boolean and nothing else: "yes" or 1 read as true would switch a check off by a typo.
 		if (varPropVal.GetType() != ibValueTypes::TYPE_BOOLEAN)
-			ibBackendCoreException::Error(_("SecureConnection: VerifyServerCertificate is True or False"));
+			ibBackendRuntimeException::Error(_("SecureConnection: VerifyServerCertificate is True or False"));
 		m_verify = varPropVal.GetBoolean();
 		return true;
 	}

@@ -46,7 +46,7 @@ ibTextEncoding ibTextEncodingAt(ibValue** paParams, const long lSizeArray, const
 	case ibCodePage::kCp866:       return ibTextEncoding_Cp866;
 	case ibCodePage::kUnknown:
 	default:
-		ibBackendCoreException::Error(_("The encoding '%s' is not supported; supported: %s"), name, ibCodePage::Supported());
+		ibBackendRuntimeException::Error(_("The encoding '%s' is not supported; supported: %s"), name, ibCodePage::Supported());
 	}
 }
 
@@ -91,7 +91,7 @@ void ibValueTextReader::Open(const ibString& fileName, ibTextEncoding encoding)
 	// Bytes that do not spell text in this encoding decode to NOTHING - and an empty text out of a file that
 	// is not empty would read as "the file has no lines", which is a different thing.
 	if (!ibCodePageOf(encoding).Decode(bytes, m_text))
-		ibBackendCoreException::Error(_("TextReader: the file '%s' cannot be read in the encoding given"), fileName);
+		ibBackendRuntimeException::Error(_("TextReader: the file '%s' cannot be read in the encoding given"), fileName);
 
 	// Where every line begins, found ONCE: ReadLine walks this index and GetLine jumps into it, so the two
 	// cannot disagree about what a line is. A break at the very end ENDS the last line - it opens none after it.
@@ -119,7 +119,7 @@ ibString ibValueTextReader::LineAt(size_t index) const
 bool ibValueTextReader::ReadLine(ibString& line)
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("TextReader: no file is open"));
+		ibBackendRuntimeException::Error(_("TextReader: no file is open"));
 	if (m_next >= m_lineStarts.size())
 		return false;
 	line = LineAt(m_next++);
@@ -129,7 +129,7 @@ bool ibValueTextReader::ReadLine(ibString& line)
 ibString ibValueTextReader::ReadRest()
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("TextReader: no file is open"));
+		ibBackendRuntimeException::Error(_("TextReader: no file is open"));
 	const ibString rest = m_next < m_lineStarts.size() ? m_text.Mid(m_lineStarts[m_next]) : ibString();
 	m_next = m_lineStarts.size();
 	return rest;
@@ -138,14 +138,14 @@ ibString ibValueTextReader::ReadRest()
 size_t ibValueTextReader::LineCount() const
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("TextReader: no file is open"));
+		ibBackendRuntimeException::Error(_("TextReader: no file is open"));
 	return m_lineStarts.size();
 }
 
 bool ibValueTextReader::GetLine(size_t number, ibString& line) const
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("TextReader: no file is open"));
+		ibBackendRuntimeException::Error(_("TextReader: no file is open"));
 	if (number < 1 || number > m_lineStarts.size())
 		return false;
 	line = LineAt(number - 1);
@@ -248,7 +248,7 @@ void ibValueTextWriter::Open(const ibString& fileName, ibTextEncoding encoding, 
 	const std::filesystem::path path = ibPathOf(fileName);
 	auto file = std::make_unique<std::ofstream>(path, std::ios::binary | (append ? std::ios::app : std::ios::trunc));
 	if (!file->is_open())
-		ibBackendCoreException::Error(_("TextWriter: cannot open the file '%s' for writing"), fileName);
+		ibBackendRuntimeException::Error(_("TextWriter: cannot open the file '%s' for writing"), fileName);
 
 	m_file = std::move(file);
 	m_page = ibCodePageOf(encoding);
@@ -260,22 +260,22 @@ void ibValueTextWriter::Open(const ibString& fileName, ibTextEncoding encoding, 
 	if (m_page.Kind() == ibCodePage::kUtf16 && (!append || std::filesystem::file_size(path, error) == 0)) {
 		const char mark[2] = { '\xFF', '\xFE' };
 		if (!m_file->write(mark, sizeof(mark)))
-			ibBackendCoreException::Error(_("TextWriter: writing to the file '%s' failed"), m_fileName);
+			ibBackendRuntimeException::Error(_("TextWriter: writing to the file '%s' failed"), m_fileName);
 	}
 }
 
 void ibValueTextWriter::Write(const ibString& text)
 {
 	if (!IsOpen())
-		ibBackendCoreException::Error(_("TextWriter: no file is open"));
+		ibBackendRuntimeException::Error(_("TextWriter: no file is open"));
 	if (text.empty())
 		return;
 
 	ibMemoryBuffer bytes;
 	if (!m_page.Encode(text, bytes))
-		ibBackendCoreException::Error(_("TextWriter: the text cannot be written to '%s' in the encoding given"), m_fileName);
+		ibBackendRuntimeException::Error(_("TextWriter: the text cannot be written to '%s' in the encoding given"), m_fileName);
 	if (!m_file->write(static_cast<const char*>(bytes.GetData()), static_cast<std::streamsize>(bytes.GetDataLen())))
-		ibBackendCoreException::Error(_("TextWriter: writing to the file '%s' failed"), m_fileName);
+		ibBackendRuntimeException::Error(_("TextWriter: writing to the file '%s' failed"), m_fileName);
 }
 
 // ⚠ THE TEXT IS ON DISK WHEN THE FILE CLOSED, NOT WHEN Write ANSWERED. The stream is buffered: a full disk, a
@@ -294,7 +294,7 @@ void ibValueTextWriter::Close()
 	file->clear();
 	file->close();
 	if (file->fail())
-		ibBackendCoreException::Error(_("TextWriter: the file '%s' could not be written to the end"), m_fileName);
+		ibBackendRuntimeException::Error(_("TextWriter: the file '%s' could not be written to the end"), m_fileName);
 }
 
 bool ibValueTextWriter::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)

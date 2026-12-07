@@ -72,7 +72,7 @@ bool ibValueManagerDataObjectExternalDataTool::CallAsFunc(const long lMethodNum,
 			pvarRetValue = moduleManager->GetObjectValue();
 			return true;
 		}
-		ibBackendCoreException::Error(_("Failed to load data tool '%s'"), paParams[0]->GetString());
+		ibBackendException::Error(_("Failed to load data tool '%s'"), paParams[0]->GetString());
 		return false;
 	}
 	}

@@ -209,7 +209,7 @@ ibSessionHolder ibSessionRegistry::CreateSessionOfKind(ibRunMode runMode,
 		// catch shows something better than the generic "Failed to create
 		// session" wrapper in FinishCreateSession.
 		if (!result.m_reason.IsEmpty())
-			ibBackendCoreException::Error(result.m_reason);
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, result.m_reason);
 		return ibSessionHolder();
 	}
 	// Hand the thread of life to the caller. Until it is moved into an
@@ -250,7 +250,7 @@ ibSessionHolder ibSessionRegistry::CreateSessionWithFactory(ibRunMode runMode,
 	auto result = Connect(req);
 	if (result.m_code != ibConnectResult::Ok) {
 		if (!result.m_reason.IsEmpty())
-			ibBackendCoreException::Error(result.m_reason);
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, result.m_reason);
 		return ibSessionHolder();
 	}
 	return std::move(result.m_holder);

@@ -26,7 +26,7 @@
 #include "sequence.h"
 
 #include "backend/metaData.h"
-#include "backend/backend_exception.h"                               // ibBackendCoreException — a refusal says who refused
+#include "backend/backend_exception.h"                               // ibBackendException — a refusal says who refused
 #include "backend/databaseLayer/databaseQueryBuilder.h"
 #include "backend/metaCollection/dimension/metaDimensionObject.h"
 #include "backend/query/provider/database/registerQueryLowering.h"   // ibRegCompositeIR, ibRegFieldOfRole
@@ -344,13 +344,13 @@ void PostAgain(const ibValue& recorder)
 	ibValueReferenceDataObject* reference = nullptr;
 	ibValue value = recorder;
 	if (!value.ConvertToValue(reference) || reference == nullptr)
-		ibBackendCoreException::Error(_("%s is not a document"), recorder.GetString());
+		ibBackendException::Error(_("%s is not a document"), recorder.GetString());
 	ibValuePtr<ibValueRecordDataObjectRef> object = reference->GetObject();
 	ibValueRecordDataObjectRecorderRef* document = nullptr;
 	if (object == nullptr || !object->ConvertToValue(document) || document == nullptr)
-		ibBackendCoreException::Error(_("%s cannot be read"), recorder.GetString());
+		ibBackendException::Error(_("%s cannot be read"), recorder.GetString());
 	if (!document->WriteObject(ibDocumentWriteMode::ibDocumentWriteMode_Posting, ibDocumentPostingMode::ibDocumentPostingMode_Regular))
-		ibBackendCoreException::Error(_("%s was not posted"), recorder.GetString());
+		ibBackendException::Error(_("%s was not posted"), recorder.GetString());
 }
 
 } // namespace
@@ -438,7 +438,7 @@ void ibSequenceBorderSet(const ibValueMetaObjectSequence* seq, const std::vector
 		? set.Execute(ibDelete(table, SameKey(seq, key, ibEmptyString))) >= 0 && set.Execute(ibInsert(table, assignments)) >= 0
 		: set.Execute(ibUpsert(table, assignments, matchKeys)) >= 0;
 	if (!moved)
-		ibBackendCoreException::Error(_("Sequence '%s': failed to move the border"), seq->GetSynonym());
+		ibBackendException::Error(_("Sequence '%s': failed to move the border"), seq->GetSynonym());
 }
 
 ibValue ibSequenceBorderGet(const ibValueMetaObjectSequence* seq, const std::vector<ibValue>& key)
@@ -524,7 +524,7 @@ size_t ibSequenceRestore(const ibValueMetaObjectSequence* seq, const ibValue& bo
 			throw;   // the user stopped it — the border stands where the last document left it
 		}
 		catch (const ibCoreException& err) {
-			ibBackendCoreException::Error(_("Sequence '%s': restoring stopped at %s - %s"),
+			ibBackendException::Error(_("Sequence '%s': restoring stopped at %s - %s"),
 				seq->GetName(), recorder.GetString(), err.GetErrorDescription());
 		}
 		++posted;

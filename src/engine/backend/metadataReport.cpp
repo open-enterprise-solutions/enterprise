@@ -416,7 +416,7 @@ bool ibMetaDataReport::LoadRootTree(ibValueMetaObjectReport* root, const ibClass
 	// studio's File → Open the same — a report saved before the kind-typed ids keeps its tree under an id this build
 	// does not look for (2026-11-15, ExternalReport1.orp of 2026-08-24).
 	const auto unreadable = [this]() {
-		ibBackendCoreException::Error(_("'%s' is stored in a format this build cannot read: it was written by an older or "
+		ibBackendException::Error(_("'%s' is stored in a format this build cannot read: it was written by an older or "
 			"a different build. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
 	};
 	{

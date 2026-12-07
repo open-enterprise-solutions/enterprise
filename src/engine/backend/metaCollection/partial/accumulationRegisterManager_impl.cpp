@@ -43,7 +43,7 @@ std::vector<const TField*> NamedAmong(const ibValue& list, const std::vector<TFi
 		const auto found = std::find_if(declared.begin(), declared.end(),
 			[&name](const TField* field) { return field != nullptr && stringUtils::IsSameAs(name, field->GetName()); });
 		if (found == declared.end())
-			ibBackendCoreException::Error(refusal, name);
+			ibBackendRuntimeException::Error(refusal, name);
 		named.push_back(*found);
 	}
 	return named;

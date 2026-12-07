@@ -1,6 +1,6 @@
 #include "backend/lock/lockKeyHash.h"
 
-#include "backend/backend_exception.h"
+#include "backend/lock/lockException.h"   // ibBackendLockException — a value a key does not take
 #include "core/crypto/sha256.hpp"
 #include "core/hash.h"   // FieldsHash — the mixer every value hash folds through
 
@@ -88,7 +88,7 @@ void EncodeValue(std::vector<std::uint8_t>& buf, const ibValue& v)
 		}
 		break;
 	default:
-		ibBackendCoreException::Error(
+		ibBackendLockException::Throw(ibBackendLockException::Kind::UnsupportedKey,
 			_("Lock key contains an unsupported value type"));
 	}
 }

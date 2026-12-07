@@ -52,7 +52,7 @@ bool ibValueMetaObjectCollection::GetAt(const ibValue& varKeyValue, ibValue& pva
 		return ibValueCollection::GetAt(varKeyValue, pvarValue);
 	const long at = FindProp(varKeyValue.GetString());
 	if (at == ibNOT_FOUND)
-		ibBackendCoreException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
+		ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
 	pvarValue = ElementValue(m_listValue[at]);
 	return true;
 }

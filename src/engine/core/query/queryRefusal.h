@@ -17,7 +17,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////
 
-#include "core/exception.h"   // ibCoreException
+#include "core/core_exception.h"   // ibCoreException
 
 class CORE_API ibQueryRefusal : public ibCoreException {
 public:

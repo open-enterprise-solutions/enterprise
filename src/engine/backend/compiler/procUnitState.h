@@ -41,20 +41,20 @@ inline bool ibRunCancelled(const std::atomic<ibRunState>* run) noexcept {
 	return run != nullptr && run->load(std::memory_order_relaxed) == ibRunState::Cancelled;
 }
 
-// Where the most recently-raised script exception originated. Mirrored
-// from procUnit.cpp where the file-static `s_errorPlace` lives; the
-// definition is published here so the worker boundary save/restore can
-// move the value between session and TLS.
+// Where the script exception travelling now originated — the first frame it left without a Try (ibProcUnit::
+// ExecuteFrame). The outermost frame says it from here as it leaves the run; a Try on the way forgets it.
 struct ibErrorPlace {
-	long              m_errorLine    = ibNOT_FOUND;
-	const ibByteCode* m_byteCode     = nullptr;
-	const ibByteCode* m_skipByteCode = nullptr;
+	long              m_errorLine = ibNOT_FOUND;
+	const ibByteCode* m_byteCode  = nullptr;
 
 	bool IsEmpty() const { return m_errorLine == ibNOT_FOUND; }
+	void Set(const ibByteCode* byteCode, long errorLine) {
+		m_byteCode  = byteCode;
+		m_errorLine = errorLine;
+	}
 	void Reset() {
-		m_byteCode     = nullptr;
-		m_skipByteCode = nullptr;
-		m_errorLine    = ibNOT_FOUND;
+		m_byteCode  = nullptr;
+		m_errorLine = ibNOT_FOUND;
 	}
 };
 
@@ -160,6 +160,11 @@ struct ibProcUnitState {
 	// MAX_REC_COUNT in procUnit.cpp.
 	short                       m_recCount = 0;
 
+	// The frames of m_runContext beneath the run going on now: none, or the script a wait for the person runs its
+	// session's work on top of (ibWorkerPool::Await). The run's first frame is the next one — the one that says a
+	// failure leaving the run (ibProcUnit::ExecuteFrame).
+	unsigned int                m_runContextBase = 0;
+
 	// ⭐ THE RUN AND ITS CANCEL, one value (ibRunState). The guard of the stack at empty makes it Running as a
 	// script starts and Idle as the last frame leaves (ibProcStackGuard), and so does a wait for the person that no
 	// script is under (ibWorkerPool::Await) — each lowers only what it raised; ibSession::Cancel, from any thread,
@@ -209,17 +214,6 @@ struct ibProcUnitState {
 		return m_runContext.size() <= idx ? nullptr : m_runContext[idx];
 	}
 	void          BackRunContext()              { m_runContext.pop_back(); }
-
-	// Convenience: bytecode of the currently-executing frame (top of
-	// the runContext stack). Out-of-line because ibRunContext::GetByteCode
-	// needs the full type and the forward decl above isn't enough.
-	const ibByteCode* GetCurrentByteCode() const;
-
-	// Compound: reset error site + remember the byteCode the throw
-	// originated in (for the cross-module rethrow check in Execute's
-	// catch block). Public — ibBackendException::ProcessError calls
-	// this through GetPUState() before the throw propagates.
-	void          Raise();
 };
 
 #endif

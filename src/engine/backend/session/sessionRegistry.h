@@ -595,7 +595,7 @@ public:
 	// given session. Submits SetSingleUser@Normal through the queue and
 	// blocks the caller until ProcessSetSingleUser runs and writes the
 	// outcome back. Returns the verdict; ibSession::SetSingleUser (the
-	// script-facing path) maps this to ibBackendCoreException for
+	// script-facing path) maps this to ibBackendRuntimeException for
 	// non-Granted results.
 	//
 	//   on=true  → Granted iff this session is the sole live one and no

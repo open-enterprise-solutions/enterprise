@@ -85,7 +85,7 @@ ibValue::ibValue(const ibVariant& variant)
 	// brought it, and an empty value would carry that mistake on unseen. GetRef() is a static_cast on this.
 	const ibVariant* held = variant.GetRef();
 	if (held->m_typeClass >= ibValueTypes::TYPE_REFFER && dynamic_cast<const ibValue*>(held) == nullptr)
-		ibBackendCoreException::Error(_("The value is not a value of the runtime"));
+		ibBackendException::Error(_("The value is not a value of the runtime"));
 	Copy(variant);
 	DEBUG_VALUE_CREATE();
 }
@@ -159,7 +159,7 @@ ibString ibValue::GetClassName() const
 	if (m_pRef != nullptr && IsReference())
 		return GetRef()->GetClassName();
 	const ibClassID& clsid = GetClassType();
-	if (clsid == 0) ibBackendCoreException::Error(_("Class not registered"));
+	if (clsid == 0) ibBackendException::Error(_("Class not registered"));
 	return ibValue::GetNameObjectFromID(clsid);
 }
 
@@ -365,7 +365,7 @@ bool ibValue::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 	// caller loudly in Debug; the Error keeps Release graceful.
 	ibASSERT_MSG(!IsConstReference(), ibT("SetPropVal on a const reference (TYPE_CONST_REFFER)"));
 	if (m_typeClass == ibValueTypes::TYPE_CONST_REFFER)
-		ibBackendCoreException::Error(_("Attempt to write to a field of a read-only (const) object"));
+		ibBackendRuntimeException::Error(_("Attempt to write to a field of a read-only (const) object"));
 	if (m_pRef != nullptr && m_typeClass == ibValueTypes::TYPE_REFFER)
 		return GetRef()->SetPropVal(lPropNum, varPropVal);
 	return false;

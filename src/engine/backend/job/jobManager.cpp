@@ -67,7 +67,7 @@ void ibJobManager::CheckTransferable(const std::vector<ibValue>& args)
 	// Name the position AND the class: "argument 2" alone sends the author
 	// counting, and the class is what tells them WHY — a form, an object, a record
 	// set. The remedy follows from the class, so it is worth the lookup.
-	ibBackendCoreException::Error(
+	ibBackendRuntimeException::Error(
 		_("Passing a mutable value to a job is not allowed: argument %d (%s). Pass a reference or a plain value instead."),
 		bad + 1,   // 1-based: script counts arguments from one
 		args[static_cast<std::size_t>(bad)].GetClassName());
@@ -638,7 +638,7 @@ bool ibJobManager::Register(ibJobDescription desc)
 			// declaring one. Raising on NoBase turned "there is nothing to seed yet" into a failed
 			// bring-up — which is the same conflation this used to make in the other direction.
 			if (WriteSharedSettings(seed) == ibWriteOutcome::Refused)
-				ibBackendCoreException::Error(
+				ibBackendException::Error(
 					_("the scheduled job '%s' could not be recorded in the base"), desc.m_name);
 		}
 	}

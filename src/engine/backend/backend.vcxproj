@@ -53,6 +53,7 @@
     <ClInclude Include="lock\lockHolder.h" />
     <ClInclude Include="lock\lockKeyHash.h" />
     <ClInclude Include="lock\lockManager.h" />
+    <ClInclude Include="lock\lockException.h" />
     <ClInclude Include="job\jobManager.h" />
     <ClInclude Include="job\jobRunByteCode.h" />
     <ClInclude Include="httpService\httpServiceCall.h" />
@@ -471,6 +472,7 @@
     <ClCompile Include="lock\lockHolder.cpp" />
     <ClCompile Include="lock\lockKeyHash.cpp" />
     <ClCompile Include="lock\lockManager.cpp" />
+    <ClCompile Include="lock\lockException.cpp" />
     <ClCompile Include="job\jobManager.cpp" />
     <ClCompile Include="rpc\rpcMessage.cpp" />
     <ClCompile Include="job\jobBackground.cpp" />

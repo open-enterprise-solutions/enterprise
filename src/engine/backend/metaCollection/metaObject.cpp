@@ -366,7 +366,7 @@ bool ibValueMetaObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	return false;
 }
 
-#include "backend/backend_exception.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — the base is not to itself
 #include "backend/session/sessionRegistry.h"
 
 namespace {
@@ -409,7 +409,12 @@ void ibRestructureInfo::RequireSingleUserForDDL()
 		: verdict == ibSession::ibSingleUserResult::Pending    ? _("The session registry did not answer in time.")
 		: verdict == ibSession::ibSingleUserResult::JobRunning ? _("A job is running - try again when it finishes.")
 		:                                                       _("Other sessions are connected - disconnect them and try again.");
-	ibBackendCoreException::Error(ibString::Format(
+	// …and the kind says it too, as ibSession::SetSingleUser does: held by another, not answered, or others in the base.
+	const ibBackendSessionException::Kind kind =
+		verdict == ibSession::ibSingleUserResult::HeldByOther ? ibBackendSessionException::Kind::SingleUserHeld
+		: verdict == ibSession::ibSingleUserResult::Pending   ? ibBackendSessionException::Kind::RegistryRefused
+		:                                                       ibBackendSessionException::Kind::OthersActive;
+	ibBackendSessionException::Throw(kind, ibString::Format(
 		_("Structure (DDL) changes require single-user mode. %s "
 		  "Code-only changes (modules, forms) can be saved without it."), why));
 }

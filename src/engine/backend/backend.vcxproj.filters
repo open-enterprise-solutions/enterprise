@@ -921,6 +921,9 @@
     <ClInclude Include="lock\lockManager.h">
       <Filter>lock</Filter>
     </ClInclude>
+    <ClInclude Include="lock\lockException.h">
+      <Filter>lock</Filter>
+    </ClInclude>
     <ClInclude Include="job\jobManager.h">
       <Filter>job</Filter>
     </ClInclude>
@@ -2253,6 +2256,9 @@
       <Filter>lock</Filter>
     </ClCompile>
     <ClCompile Include="lock\lockManager.cpp">
+      <Filter>lock</Filter>
+    </ClCompile>
+    <ClCompile Include="lock\lockException.cpp">
       <Filter>lock</Filter>
     </ClCompile>
     <ClCompile Include="job\jobManager.cpp">

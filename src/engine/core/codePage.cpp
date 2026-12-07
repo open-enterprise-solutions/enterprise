@@ -1,5 +1,5 @@
 #include "core/codePage.h"
-#include "core/exception.h"                 // ibCoreException - a character with no byte, refused
+#include "core/core_exception.h"                 // ibCoreException - a character with no byte, refused
 #include "core/localization/dictionary.h"   // _() - the refusals' words
 
 #include <array>

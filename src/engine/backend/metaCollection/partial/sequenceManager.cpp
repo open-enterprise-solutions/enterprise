@@ -5,7 +5,7 @@
 #include "sequenceManager.h"
 
 #include "backend/metaData.h"
-#include "backend/backend_exception.h"        // ibBackendCoreException — a refusal says WHO refused
+#include "backend/backend_exception.h"        // ibBackendRuntimeException — a refusal says WHO refused
 #include "backend/system/value/valueMap.h"    // ibValueStructure — the key is said by name
 #include "backend/metaCollection/dimension/metaDimensionObject.h"
 #include "commonObject.h"
@@ -66,7 +66,7 @@ static ibSequenceKeyFilter NamedDimensions(const ibValueMetaObjectSequence* seq,
 				break;
 			}
 		if (found == nullptr)
-			ibBackendCoreException::Error(_("the key names '%s', which is not a dimension of '%s'"), name, seq->GetName());
+			ibBackendRuntimeException::Error(_("the key names '%s', which is not a dimension of '%s'"), name, seq->GetName());
 		ibValue value;
 		structure->GetPropVal(at, value);
 		named.emplace_back(found, value);

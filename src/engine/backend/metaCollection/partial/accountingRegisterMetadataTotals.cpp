@@ -60,7 +60,7 @@
 #include "backend/query/queryRamTable.h"                           // FoldBalancesForward — the running step, shared with the accumulation register
 #include "core/query/queryAST.h"                                // ibQueryDimUnfold — «in» / «in hierarchy» / «hierarchy only», the language's own three words
 #include "backend/query/queryHierarchy.h"                          // ibQueryHierarchyScope — the operator that resolves those three words into values
-#include "backend/query/queryException.h"                          // ibBackendQueryNameException — a breakdown field the register does not have
+#include "backend/query/queryException.h"                          // a breakdown field the register does not have; a condition a reading cannot hold
 #include "backend/databaseLayer/databaseLayer.h"                   // ibDateTime::BeginOfPeriod / BeginOfNextPeriod (fdatetime.h) — the GRAIN, in RAM terms
 #include "backend/system/value/valueArray.h"                        // ibValueArray — a requested breakdown may be a LIST
 #include "backend/system/value/valueType.h"                         // ibValueTypeDescription::AdjustValue — a column's typed empty
@@ -477,7 +477,7 @@ ibQueryHierarchyScope ScopeFromAccountCondition(const std::shared_ptr<const ibBa
 		// AND composes; anything else (OR, NOT, IS NULL) is a shape this slot does not admit — an
 		// account condition is a list of accounts, however it was written.
 		if (node->m_kind != ibQueryPredicateKind::And)
-			ibBackendCoreException::Error(
+			ibBackendQuerySyntaxException::Error(
 				_("the account condition takes comparisons on the account joined by AND - put anything else in Condition"));
 		for (const ibQueryPredicatePtr& child : node->m_children)
 			walk(child);
@@ -495,7 +495,7 @@ ibQueryHierarchyScope ScopeFromAccountCondition(const std::shared_ptr<const ibBa
 			return column != nullptr && leaf->m_col->GetColumnId() == column->GetColumnId();
 		};
 		if (leaf->m_col == nullptr || !(names(accountCol) || names(published)))
-			ibBackendCoreException::Error(
+			ibBackendQuerySyntaxException::Error(
 				_("the account condition may only name the account - put anything else in Condition"));
 		if (leaf->m_unfold != ibQueryDimUnfold::Elements)
 			unfold = leaf->m_unfold;
@@ -550,7 +550,7 @@ ibQueryPredicatePtr AccountDimensionCondition(const ibValueMetaObjectAccountingR
 	for (const auto& entry : pairs->Values()) {
 		if (kindType == nullptr || entry.key.IsEmpty() || entry.key.GetType() == TYPE_STRING
 			|| (kindType->GetClsidCount() > 0 && !kindType->ContainType(entry.key.GetClassType())))
-			ibBackendCoreException::Error(_("filter names '%s', which is not an account dimension kind of '%s' - a Map is "
+			ibBackendQueryNameException::Error(_("filter names '%s', which is not an account dimension kind of '%s' - a Map is "
 				"keyed by the kinds, a dimension is named in a Structure"), entry.key.GetString(), reg->GetName());
 
 		ibQueryPredicatePtr perKind;
@@ -830,7 +830,7 @@ ibQueryPredicatePtr ConditionOnPass(const ibValueMetaObjectAccountingRegister* r
 	case ibQueryPredicateKind::Leaf: {
 		ibQueryCondition leaf = condition->m_leaf;
 		if (leaf.m_semiJoin)
-			ibBackendCoreException::Error(_("a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"));
+			ibBackendQuerySyntaxException::Error(_("a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"));
 
 		if (leaf.m_expr) {
 			leaf.m_expr      = ConditionExprOnPass(reg, source, shape, creditSide, kindsDr, kindsCr, leaf.m_expr);
@@ -867,7 +867,7 @@ ibQueryPredicatePtr ConditionOnPass(const ibValueMetaObjectAccountingRegister* r
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType: {
 		if (condition->m_expr)
-			ibBackendCoreException::Error(_("a reading's condition tests a field, not a computed value"));
+			ibBackendQuerySyntaxException::Error(_("a reading's condition tests a field, not a computed value"));
 		const bool walks = condition->m_path.size() > 1;
 		const bool isNull = condition->m_kind == ibQueryPredicateKind::IsNull && !condition->m_negated;
 		return over(walks ? condition->m_path.front() : condition->m_col, isNull,
@@ -3526,7 +3526,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 		const std::vector<ibDateTime> calendar = ibRegCalendarOf(ibValue(firstPeriod), end.m_date, fold.m_unit, /*maxPeriods*/ 0);
 		// …to its ceiling (ibRegMaxLiveRows): every key in every period, counted before any of them is made.
 		if (!calendar.empty() && byKey.size() > ibRegMaxLiveRows / calendar.size())
-			ibBackendCoreException::Error(_("%s: the balance and turnovers by period would make %llu rows (%zu keys over "
+			ibBackendRuntimeException::Error(_("%s: the balance and turnovers by period would make %llu rows (%zu keys over "
 				"%zu periods), more than a reading folded in memory may hold (%zu). Narrow the interval, read by a longer "
 				"period, or filter by the dimensions."), GetSynonym(),
 				static_cast<unsigned long long>(byKey.size()) * calendar.size(), byKey.size(), calendar.size(), ibRegMaxLiveRows);

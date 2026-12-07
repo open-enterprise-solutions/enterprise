@@ -56,7 +56,7 @@
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — what it hands out
 #include "backend/objCtor.h"   // ibCtorMetaValueType — a catalog's reference class
 #include "core/description/typeDescription.h"
-#include "core/exception.h"   // ibCoreException — the journal's refusal of a period that is no date
+#include "core/core_exception.h"   // ibCoreException — the journal's refusal of a period that is no date
 #include "core/clsid.h"
 
 namespace {

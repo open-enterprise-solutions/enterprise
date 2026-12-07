@@ -1,7 +1,7 @@
 #include "backend_composition.h"
 
 #include "backend/metaData.h"                      // ibMetaData::Deserialize — the door a caller HANDS IN
-#include "backend/backend_exception.h"             // ibBackendCoreException — a setting that cannot apply is refused
+#include "backend/backend_exception.h"             // ibBackendException — a setting that cannot apply is refused
 #include "backend/backend_localization.h"          // a variant's caption is read in the application's language
 #include "backend/compiler/valueSerialization.h"    // ibReadNodeType — whose value is in this node
 #include "backend/metadataSerialization.h"          // ibDeserializeValue — a stored value through the application
@@ -174,7 +174,7 @@ void ibValidateFilterNodes(const std::vector<ibFilterNodeDescription>& nodes)
 
 		// A CONDITION NEEDS A LEFT-HAND SIDE. Without one there is nothing to compare.
 		if (!item.m_left.IsField() && item.m_left.m_value.Fields().empty())
-			ibBackendCoreException::Error(_("A filter condition has no field chosen"));
+			ibBackendException::Error(_("A filter condition has no field chosen"));
 
 		// AND A VALUE THE FIELD CAN HOLD. Nothing stored is legal (it compares against the empty value
 		// of that type); a value of another type is not. Asked of the packed value's own type — nothing
@@ -188,7 +188,7 @@ void ibValidateFilterNodes(const std::vector<ibFilterNodeDescription>& nodes)
 			const std::vector<ibClassID>& allowed = expected.GetClsidList();
 			const ibClassID held = ibReadNodeType(right);
 			if (std::none_of(allowed.begin(), allowed.end(), [held](const ibClassID& type) { return clsid_admits(type, held); }))
-				ibBackendCoreException::Error(
+				ibBackendException::Error(
 					_("The value of condition '%s' does not fit the field's type"), item.m_left.m_path);
 		}
 	}
@@ -202,8 +202,8 @@ void ibValidateSettings(const ibSettingsDescription& settings)
 	// A SORT OR A GROUPING WITHOUT A FIELD is the same kind of half-written line.
 	for (const ibSortLineDescription& line : settings.m_sort.m_lines)
 		if (line.m_path.IsEmpty())
-			ibBackendCoreException::Error(_("A sort line has no field chosen"));
+			ibBackendException::Error(_("A sort line has no field chosen"));
 	for (const ibGroupLineDescription& line : settings.m_group.m_lines)
 		if (line.m_path.IsEmpty())
-			ibBackendCoreException::Error(_("A grouping line has no field chosen"));
+			ibBackendException::Error(_("A grouping line has no field chosen"));
 }

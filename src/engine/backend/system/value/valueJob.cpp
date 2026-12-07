@@ -162,7 +162,7 @@ void ibValueSchedule::ShowValue()
 	// all, stays on the other side of this call.
 	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 	if (frame == nullptr)
-		ibBackendCoreException::Error(_("a schedule cannot be opened without an interactive context"));
+		ibBackendRuntimeException::Error(_("a schedule cannot be opened without an interactive context"));
 
 	// Edited IN PLACE. Nothing is notified afterwards and nothing needs to be: whoever displays a
 	// schedule displays its sentence, and the sentence is generated from these very fields — a
@@ -286,7 +286,7 @@ bool ibValueJobRow::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibV
 		// to" is just as much a lie to them as "the base refused" — the setting is
 		// not stored either way, and the live half below would outlive it by one session.
 		if (ibJobManager::WriteSharedSettings(settings) != ibJobManager::ibWriteOutcome::Written)
-			ibBackendCoreException::Error(
+			ibBackendRuntimeException::Error(
 				_("the schedule of '%s' could not be written to the base"), m_jobName);
 
 		if (ibJobManager* const manager = ibApplicationInstance::GetJobManager())

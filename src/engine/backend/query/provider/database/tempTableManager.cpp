@@ -283,8 +283,8 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 				// than it declares fields moves every value after it into somebody else's field (the register writes
 				// keep the same rule, dbTableProvider.cpp).
 				if (position - first != fieldsOf[c])
-					ibBackendCoreException::Error(
-						_("A batched write captured %d values for a column declaring %d fields"), position - first, fieldsOf[c]);
+					ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibBackendQueryException::Format(
+						_("A batched write captured %d values for a column declaring %d fields"), position - first, fieldsOf[c]));
 			}
 			refused = batch.RunQuery() < 0;
 		}

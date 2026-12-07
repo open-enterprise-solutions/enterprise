@@ -144,11 +144,11 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::SetAt(
 		return false;
 
 	if (varKeyValue.IsEmpty())
-		ibBackendCoreException::Error(_("an account dimension is addressed by its KIND, and none was given"));
+		ibBackendRuntimeException::Error(_("an account dimension is addressed by its KIND, and none was given"));
 
 	const ibValue account = LineAccount();
 	if (account.IsEmpty())
-		ibBackendCoreException::Error(_("the line names no account yet: set the account first - it decides which slot the kind \"%s\" goes to"),
+		ibBackendRuntimeException::Error(_("the line names no account yet: set the account first - it decides which slot the kind \"%s\" goes to"),
 			varKeyValue.GetString());
 
 	const std::vector<std::pair<ibString, ibValue>> kinds = DeclaredKinds();
@@ -157,13 +157,13 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::SetAt(
 		if (kinds[idx].second == varKeyValue) { target = static_cast<long>(idx); break; }
 
 	if (target == ibNOT_FOUND)
-		ibBackendCoreException::Error(_("account %s keeps no analytics by \"%s\" - its kinds table does not list it"),
+		ibBackendRuntimeException::Error(_("account %s keeps no analytics by \"%s\" - its kinds table does not list it"),
 			account.GetString(), varKeyValue.GetString());
 
 	if (target >= static_cast<long>(meta->GetAccountDimensionCount())) {
 		// The number of slots is declared by the chart of accounts, so "no room" is an application
 		// statement the author can act on.
-		ibBackendCoreException::Error(_("the kind \"%s\" is number %ld on account %s, and the chart of accounts declares %u account dimension slots"),
+		ibBackendRuntimeException::Error(_("the kind \"%s\" is number %ld on account %s, and the chart of accounts declares %u account dimension slots"),
 			varKeyValue.GetString(), target + 1, account.GetString(), meta->GetAccountDimensionCount());
 		return false;
 	}
@@ -759,9 +759,9 @@ void ibValueRecordSetObjectAccountingRegister::CheckDoubleEntry() const
 			// One side named, and legitimate only if THAT side is off-balance.
 			const ibValue named = debitAccount.IsEmpty() ? creditAccount : debitAccount;
 			if (named.IsEmpty())
-				ibBackendCoreException::Error(_("a posting names no account at line %ld"), row + 1);
+				ibBackendException::Error(_("a posting names no account at line %ld"), row + 1);
 			if (!IsOffBalanceAccount(named, offBalanceCache))
-				ibBackendCoreException::Error(
+				ibBackendException::Error(
 					_("an entry on '%s' names only one side: an ordinary account requires both debit and credit"),
 					named.GetString());
 		}
@@ -828,7 +828,7 @@ void ibValueRecordSetObjectAccountingRegister::CheckDoubleEntry() const
 		// ⚠ NAMED, NOT "the posting is wrong". The author needs the resource and the difference to find
 		// the line that is off; a message that only says something is unbalanced is a message that
 		// costs an hour.
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("the entry does not balance in '%s': debit %s, credit %s, difference %s"),
 			resource->GetName(), dr.ToString(), cr.ToString(), (dr - cr).ToString());
 	}

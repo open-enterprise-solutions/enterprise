@@ -216,7 +216,7 @@ void ibValueJsonReader::SetText(const ibString& text)
 		failure = ibJsonParserText(error.what());
 	}
 	if (!parsed)
-		ibBackendCoreException::Error(_("JSONReader: the text is not JSON: %s"), failure);
+		ibBackendRuntimeException::Error(_("JSONReader: the text is not JSON: %s"), failure);
 
 	m_tokens.swap(tokens);
 	m_at = 0;
@@ -228,7 +228,7 @@ void ibValueJsonReader::SetText(const ibString& text)
 bool ibValueJsonReader::Read()
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("JSONReader: no text is set"));
+		ibBackendRuntimeException::Error(_("JSONReader: no text is set"));
 	if (!m_started)
 		m_started = true;
 	else if (m_at < m_tokens.size())
@@ -252,7 +252,7 @@ ibValue ibValueJsonReader::CurrentValue() const
 void ibValueJsonReader::Skip()
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("JSONReader: no text is set"));
+		ibBackendRuntimeException::Error(_("JSONReader: no text is set"));
 	if (!m_started || m_at >= m_tokens.size())
 		return;
 	m_taken = true;   // stepped over is as good as handed over: ReadValue() after it takes what FOLLOWS
@@ -279,7 +279,7 @@ void ibValueJsonReader::Skip()
 ibValue ibValueJsonReader::ReadValue()
 {
 	if (!m_loaded)
-		ibBackendCoreException::Error(_("JSONReader: no text is set"));
+		ibBackendRuntimeException::Error(_("JSONReader: no text is set"));
 
 	const auto opensValue = [](ibJsonValueType type) {
 		return type != ibJsonValueType_PropertyName && type != ibJsonValueType_ObjectEnd
@@ -293,11 +293,11 @@ ibValue ibValueJsonReader::ReadValue()
 	if (!(m_started && !m_taken && m_at < m_tokens.size() && opensValue(m_tokens[m_at].m_type))) {
 		from = m_started ? m_at + 1 : 0;
 		if (from >= m_tokens.size())
-			ibBackendCoreException::Error(_("JSONReader: nothing is left to read"));
+			ibBackendRuntimeException::Error(_("JSONReader: nothing is left to read"));
 		if (m_tokens[from].m_type == ibJsonValueType_PropertyName)
-			ibBackendCoreException::Error(_("JSONReader: what follows is a property name, not a value - Read() it, then ReadValue() takes its value"));
+			ibBackendRuntimeException::Error(_("JSONReader: what follows is a property name, not a value - Read() it, then ReadValue() takes its value"));
 		if (!opensValue(m_tokens[from].m_type))
-			ibBackendCoreException::Error(_("JSONReader: what follows is the end of an object or an array, not a value"));
+			ibBackendRuntimeException::Error(_("JSONReader: what follows is the end of an object or an array, not a value"));
 	}
 
 	const size_t at = m_at;
@@ -326,7 +326,7 @@ ibValue ibValueJsonReader::BuildValue(int depth)
 
 	if (token.m_type == ibJsonValueType_ObjectStart) {
 		if (depth >= kMaxDepth)
-			ibBackendCoreException::Error(_("JSONReader: the value nests deeper than %d levels"), kMaxDepth);
+			ibBackendRuntimeException::Error(_("JSONReader: the value nests deeper than %d levels"), kMaxDepth);
 
 		// Born held (development.md, "A new value is born owned") - and let go of by itself, whatever is raised below.
 		const ibValuePtr<ibValueStructure> object(new ibValueStructure());
@@ -352,7 +352,7 @@ ibValue ibValueJsonReader::BuildValue(int depth)
 			if (matched >= 0) {
 				const ibString held = object->Values()[static_cast<size_t>(matched)].key.GetString();
 				if (held != spelled)
-					ibBackendCoreException::Error(_("JSONReader: the object has the keys '%s' and '%s', which differ only in case - a Structure cannot hold both; walk it with Read() instead"),
+					ibBackendRuntimeException::Error(_("JSONReader: the object has the keys '%s' and '%s', which differ only in case - a Structure cannot hold both; walk it with Read() instead"),
 						held, spelled);
 			}
 			object->SetAt(name, member);
@@ -362,7 +362,7 @@ ibValue ibValueJsonReader::BuildValue(int depth)
 
 	if (token.m_type == ibJsonValueType_ArrayStart) {
 		if (depth >= kMaxDepth)
-			ibBackendCoreException::Error(_("JSONReader: the value nests deeper than %d levels"), kMaxDepth);
+			ibBackendRuntimeException::Error(_("JSONReader: the value nests deeper than %d levels"), kMaxDepth);
 
 		const ibValuePtr<ibValueArray> list(new ibValueArray());   // born held
 		for (++m_at; m_tokens[m_at].m_type != ibJsonValueType_ArrayEnd; ++m_at)
@@ -455,7 +455,7 @@ bool ibValueJsonWriter::Init(ibValue** paParams, const long lSizeArray)
 		if (paParams[0]->GetType() == ibValueTypes::TYPE_ENUM)
 			formatting = paParams[0]->ConvertToEnumValue<ibJsonFormatting>();
 		if (formatting != ibJsonFormatting_Compact && formatting != ibJsonFormatting_Indented)
-			ibBackendCoreException::Error(_("JSONWriter: the formatting is a JSONFormatting value - JSONFormatting.Compact or JSONFormatting.Indented"));
+			ibBackendRuntimeException::Error(_("JSONWriter: the formatting is a JSONFormatting value - JSONFormatting.Compact or JSONFormatting.Indented"));
 		m_formatting = formatting;
 	}
 	return true;
@@ -473,7 +473,7 @@ void ibValueJsonWriter::BeginValue()
 {
 	if (m_open.empty()) {
 		if (m_rootWritten)
-			ibBackendCoreException::Error(_("JSONWriter: a document holds ONE value, and it is already written"));
+			ibBackendRuntimeException::Error(_("JSONWriter: a document holds ONE value, and it is already written"));
 		m_rootWritten = true;
 		return;
 	}
@@ -481,7 +481,7 @@ void ibValueJsonWriter::BeginValue()
 	ibFrame& top = m_open.back();
 	if (top.m_object) {
 		if (!top.m_nameWritten)
-			ibBackendCoreException::Error(_("JSONWriter: a value inside an object needs its name first - WritePropertyName"));
+			ibBackendRuntimeException::Error(_("JSONWriter: a value inside an object needs its name first - WritePropertyName"));
 		top.m_nameWritten = false;
 		return;
 	}
@@ -512,11 +512,11 @@ void ibValueJsonWriter::EndContainer(bool object)
 {
 	if (m_open.empty() || m_open.back().m_object != object) {
 		if (object)
-			ibBackendCoreException::Error(_("JSONWriter: WriteEndObject, and the thing open is not an object"));
-		ibBackendCoreException::Error(_("JSONWriter: WriteEndArray, and the thing open is not an array"));
+			ibBackendRuntimeException::Error(_("JSONWriter: WriteEndObject, and the thing open is not an object"));
+		ibBackendRuntimeException::Error(_("JSONWriter: WriteEndArray, and the thing open is not an array"));
 	}
 	if (m_open.back().m_nameWritten)
-		ibBackendCoreException::Error(_("JSONWriter: a property name is written and its value is not"));
+		ibBackendRuntimeException::Error(_("JSONWriter: a property name is written and its value is not"));
 
 	const bool hadMembers = m_open.back().m_hasMembers;
 	m_open.pop_back();
@@ -531,11 +531,11 @@ void ibValueJsonWriter::WriteEndArray()  { EndContainer(false); }
 void ibValueJsonWriter::WritePropertyName(const ibString& name)
 {
 	if (m_open.empty() || !m_open.back().m_object)
-		ibBackendCoreException::Error(_("JSONWriter: a property name belongs inside an object - WriteStartObject first"));
+		ibBackendRuntimeException::Error(_("JSONWriter: a property name belongs inside an object - WriteStartObject first"));
 
 	ibFrame& top = m_open.back();
 	if (top.m_nameWritten)
-		ibBackendCoreException::Error(_("JSONWriter: a property name is written and its value is not"));
+		ibBackendRuntimeException::Error(_("JSONWriter: a property name is written and its value is not"));
 
 	if (top.m_hasMembers)
 		m_text += ibT(',');
@@ -581,11 +581,11 @@ void ibValueJsonWriter::WriteAny(const ibValue& value, int depth)
 
 	if (const ibValueMap* const map = object ? dynamic_cast<const ibValueMap*>(target) : nullptr) {
 		if (depth >= kMaxDepth)
-			ibBackendCoreException::Error(_("JSONWriter: the value nests deeper than %d levels"), kMaxDepth);
+			ibBackendRuntimeException::Error(_("JSONWriter: the value nests deeper than %d levels"), kMaxDepth);
 		WriteStartObject();
 		for (const auto& entry : map->Values()) {
 			if (entry.key.GetType() != ibValueTypes::TYPE_STRING)
-				ibBackendCoreException::Error(_("JSONWriter: the names in a JSON object are strings, and this one has a key of type '%s'"),
+				ibBackendRuntimeException::Error(_("JSONWriter: the names in a JSON object are strings, and this one has a key of type '%s'"),
 					entry.key.GetClassName());
 			WritePropertyName(entry.key.GetString());
 			WriteAny(entry.value, depth + 1);
@@ -596,7 +596,7 @@ void ibValueJsonWriter::WriteAny(const ibValue& value, int depth)
 
 	if (const ibValueArray* const list = object ? dynamic_cast<const ibValueArray*>(target) : nullptr) {
 		if (depth >= kMaxDepth)
-			ibBackendCoreException::Error(_("JSONWriter: the value nests deeper than %d levels"), kMaxDepth);
+			ibBackendRuntimeException::Error(_("JSONWriter: the value nests deeper than %d levels"), kMaxDepth);
 		WriteStartArray();
 		for (const ibValue& item : list->Values())
 			WriteAny(item, depth + 1);
@@ -645,18 +645,18 @@ void ibValueJsonWriter::WriteAny(const ibValue& value, int depth)
 
 	// A reference, a table, an enumeration member: nothing here knows what should stand for it in somebody
 	// else's system - a code, a description, a Guid - and guessing is how an exchange goes quietly wrong.
-	ibBackendCoreException::Error(_("JSONWriter: a value of type '%s' has no JSON form - write what stands for it (a code, a description, a Guid)"),
+	ibBackendRuntimeException::Error(_("JSONWriter: a value of type '%s' has no JSON form - write what stands for it (a code, a description, a Guid)"),
 		target->GetClassName());
 }
 
 ibString ibValueJsonWriter::Close()
 {
 	if (!m_open.empty())
-		ibBackendCoreException::Error(_("JSONWriter: %u object(s) or array(s) are still open"), static_cast<unsigned>(m_open.size()));
+		ibBackendRuntimeException::Error(_("JSONWriter: %u object(s) or array(s) are still open"), static_cast<unsigned>(m_open.size()));
 	// Nothing written is not a document either: an empty text does not parse, and a branch that forgot to
 	// write would send it as a body. What Close() hands over always parses.
 	if (!m_rootWritten)
-		ibBackendCoreException::Error(_("JSONWriter: nothing is written - a document holds one value"));
+		ibBackendRuntimeException::Error(_("JSONWriter: nothing is written - a document holds one value"));
 
 	ibString text;
 	text.swap(m_text);

@@ -211,12 +211,20 @@ at the exact moment something decided to stop. `what()` returns the description 
 `ibString`. It has a virtual destructor so catching by the base class preserves the
 dynamic type for `dynamic_cast` and downstream re-catches.
 
-Since 2026-10-08 the base of every refusal is **`ibCoreException`** (`core/exception.h`,
+Since 2026-10-08 the base of every refusal is **`ibCoreException`** (`core/core_exception.h`,
 `: std::exception`, static `Error(format, …)`): `ibBackendException` derives from it, and
 frmclient's `ibBackendException` is an alias of it. The core throws it itself (fs read past a
 block's end, wrong value kind, malformed JSON). A handler that only tells a person what went
-wrong catches `ibCoreException`; the script runtime's `Try` meets a core refusal as
-`ibBackendCoreException` (same `ProcessError` path).
+wrong catches `ibCoreException`. The core's carries its text, and the thread's chain of texts
+(`GetLastError` — a script's `ErrorDescription()` — `DrainLastErrors`): the base's ctor pushes it.
+
+Whatever refused — the run, the engine, the core, a lock, a query — a script's `Try` takes it, or the run says it
+with the module and the line it met it at, from its first frame as it leaves (`ibBackendException::ProcessError`;
+`IsErrorHandled` on `ibCoreException` = said). The core knows no module and no line: the run's place
+(`ibProcUnitState::m_errorPlace`) is a refusal's place. Only the script family carries its own —
+`ibBackendScriptException` (`GetErrorModule` / `GetErrorLine`), with `ibBackendCompileException` (born placed
+and said) and `ibBackendRuntimeException` (placed by the frame it happened in); `ibBackendException::Error`
+is the engine's own refusal.
 
 Since it derives, **handler order is required, not preferred**: derived before base
 (`ibBackendException` before `ibCoreException` before `std::exception`), always. And the description is DATA — `ibJournalError(source, ibT("%s"), …)`,
@@ -224,7 +232,7 @@ never as the format string. Full rules: [docs/private/exceptions.md](docs/privat
 
 ```cpp
 // throw (usually through a static Error() helper that formats the message)
-ibBackendCoreException::Error(_("..."), arg);         // internally: throw ibBackendCoreException(msg);
+ibBackendRuntimeException::Error(_("..."), arg);         // internally: throw ibBackendRuntimeException(msg);
 throw ibBackendInterruptException();
 
 // catch (generic)
@@ -240,8 +248,8 @@ catch (const ibBackendException& err)       { ... }
 ```
 
 `ibBackendException::ProcessError` is called from inside the procUnit catch
-block; it formats/dispatches the error and then uses bare `throw;` to
-propagate the same exception object.
+block; it formats/dispatches the error, and the catch rethrows the same
+exception object after it has returned (`std::current_exception`).
 
 ### 6. Metadata CLSID System
 
@@ -600,7 +608,7 @@ A value packs itself into an **`ibDataNode`** — the same tree metadata is writ
 - `compiler/value.h` — `Serialize(node)` / `Deserialize(node)` write and read the HEADER (the `IsTransferable` gate, then the type); the virtual `DoSerialize` / `DoDeserialize` are the CHILD's contents. The default knows the primitives only; composites override and ask their elements the same question.
 - `compiler/valueSerialization.cpp` — `ibValue::FromNode(node)`, THE mechanism for turning a node into a value: read the type, create through the value registry, hand over the whole node.
 - `metadataSerialization.cpp` — `ibMetaData::Serialize(value, node)` / `Deserialize(node)`, the DOOR. It creates the types only an application has (references, enum members — ids derived from metaIDs) and redirects everything else to `ibValue::FromNode`. A value is blind to metadata.
-- **Failure raises** (`ibBackendCoreException`): a type nobody has, a value that cannot be created or read, a value with no packed form. Never a quiet empty — that is indistinguishable from a legitimately empty value.
+- **Failure raises** (`ibBackendRuntimeException`): a type nobody has, a value that cannot be created or read, a value with no packed form. Never a quiet empty — that is indistinguishable from a legitimately empty value.
 - Bytes are the provider's choice at the callsite (`ibBinaryProvider` / `ibJsonProvider`), not a second pair of methods.
 
 See `docs/private/serialization-io.md` §4a.

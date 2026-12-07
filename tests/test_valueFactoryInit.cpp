@@ -25,7 +25,7 @@ public:
 	virtual bool Init() { return true; }
 	virtual bool Init(ibValue** paParams, const long) {
 		if (paParams[0]->GetBoolean())
-			ibBackendCoreException::Error(wxT("refused, and this is why"));
+			ibBackendRuntimeException::Error(wxT("refused, and this is why"));
 		return false;   // the quiet refusal, which the factory has always cleaned up after
 	}
 };

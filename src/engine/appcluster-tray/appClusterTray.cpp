@@ -13,7 +13,7 @@
 #endif
 
 #include "core/diagnostics/crashGuard.h"   // ibCrashGuard::Install — the process's journal and dumps
-#include "core/exception.h"                // ibSysErrorMsgStr — the service manager's refusals
+#include "core/core_exception.h"                // ibSysErrorMsgStr — the service manager's refusals
 #include "core/net/httpClient.h"
 #include "core/fileSystem.h"
 #include "core/server/listener.h"   // ibTlsFiles — whether the cluster's port speaks TLS

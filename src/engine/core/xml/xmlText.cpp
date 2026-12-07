@@ -1,5 +1,5 @@
 #include "core/xml/xmlText.h"
-#include "core/exception.h"                 // ibCoreException - the parser's refusals
+#include "core/core_exception.h"                 // ibCoreException - the parser's refusals
 #include "core/localization/dictionary.h"   // _() - the refusals' words
 
 #include <expat.h>

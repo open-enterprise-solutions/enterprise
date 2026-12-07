@@ -7,7 +7,7 @@
 #include "backend/session/sessionRegistry.h"
 #include "backend/temp/tempStorage.h"
 #include "frmserver/client/clientFrame.h"   // ibClientFrame::CloseAll — the open tabs, closed before a clear
-#include "core/exception.h"   // ibCoreException — a restore refused on the way
+#include "core/core_exception.h"   // ibCoreException — a restore refused on the way
 #include "core/fileKind.h"
 #include "core/serialize/dataBuilder.h"
 #include "protocol/protocol.h"   // ibStyle - a message's buttons and picture, and the one pressed

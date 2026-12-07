@@ -756,13 +756,13 @@ const ibValueMetaObjectCalculationRegister* ibCalcBaseRegisterOf(const ibValueMe
 {
 	const int dot = path.Find(ibT('.'));
 	if (dot == ibNOT_FOUND)
-		ibBackendCoreException::Error(_("GetBase: '%s' is not written as 'Register.Field'"), path);
+		ibBackendRuntimeException::Error(_("GetBase: '%s' is not written as 'Register.Field'"), path);
 	const ibString name = path.Left(dot);
 	field = path.Mid(dot + 1);
 	for (const ibValueMetaObjectCalculationRegister* related : reg->GetRelatedRegisters())
 		if (name.IsSameAs(related->GetName(), false))
 			return related;
-	ibBackendCoreException::Error(_("GetBase: '%s' is not a register '%s' takes a base from"), name, reg->GetName());
+	ibBackendRuntimeException::Error(_("GetBase: '%s' is not a register '%s' takes a base from"), name, reg->GetName());
 	return nullptr;
 }
 
@@ -784,7 +784,7 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 
 	ibValueArray* figures = nullptr;
 	if (!resources.ConvertToValue(figures) || figures == nullptr)
-		ibBackendCoreException::Error(_("GetBase: the resources are an array of strings 'Register.Resource'"));
+		ibBackendRuntimeException::Error(_("GetBase: the resources are an array of strings 'Register.Resource'"));
 	for (unsigned int i = 0; i < figures->Count(); ++i) {
 		ibValue item;
 		figures->GetAt(ibValue(static_cast<int>(i)), item);
@@ -794,7 +794,7 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 			const ibValueMetaObjectCalculationRegister* base = ibCalcBaseRegisterOf(reg, path, name);
 			const ibValueMetaObjectResource* resource = ibCalcNamed<ibValueMetaObjectResource>(base->GetResourceArrayObject(), name);
 			if (resource == nullptr)
-				ibBackendCoreException::Error(_("GetBase: register '%s' has no resource '%s'"), base->GetName(), name);
+				ibBackendRuntimeException::Error(_("GetBase: register '%s' has no resource '%s'"), base->GetName(), name);
 			if (figure.m_name.IsEmpty())
 				figure.m_name = resource->GetName();
 			figure.m_resources.push_back({ base, resource });
@@ -805,13 +805,13 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 
 	ibValueStructure* pairs = nullptr;
 	if (!dimensions.ConvertToValue(pairs) || pairs == nullptr)
-		ibBackendCoreException::Error(_("GetBase: the dimensions are a structure of this register's dimensions"));
+		ibBackendRuntimeException::Error(_("GetBase: the dimensions are a structure of this register's dimensions"));
 	for (long key = 0; key < pairs->GetNProps(); ++key) {
 		ibCalcBaseAsked::ibPairing pairing;
 		const ibString& own = pairs->GetPropName(key);
 		pairing.m_own = ibCalcNamed<ibValueMetaObjectDimension>(reg->GetDimensionArrayObject(), own);
 		if (pairing.m_own == nullptr)
-			ibBackendCoreException::Error(_("GetBase: '%s' is not a dimension of '%s'"), own, reg->GetName());
+			ibBackendRuntimeException::Error(_("GetBase: '%s' is not a dimension of '%s'"), own, reg->GetName());
 		ibValue value;
 		pairs->GetPropVal(key, value);
 		for (const ibString& path : ibCalcBaseItemsOf(value.GetString())) {
@@ -819,7 +819,7 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 			const ibValueMetaObjectCalculationRegister* base = ibCalcBaseRegisterOf(reg, path, name);
 			const ibValueMetaObjectDimension* dimension = ibCalcNamed<ibValueMetaObjectDimension>(base->GetDimensionArrayObject(), name);
 			if (dimension == nullptr)
-				ibBackendCoreException::Error(_("GetBase: register '%s' has no dimension '%s'"), base->GetName(), name);
+				ibBackendRuntimeException::Error(_("GetBase: register '%s' has no dimension '%s'"), base->GetName(), name);
 			pairing.m_base.push_back({ base, dimension });
 		}
 		asked.m_dimensions.push_back(std::move(pairing));
@@ -834,7 +834,7 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 			const ibValueMetaObjectCalculationRegister* base = ibCalcBaseRegisterOf(reg, item.GetString().TrimAll(), name);
 			const ibValueMetaObjectAttributeBase* field = ibCalcNamed<ibValueMetaObjectAttributeBase>(base->GetGenericAttributeArrayObject(), name);
 			if (field == nullptr)
-				ibBackendCoreException::Error(_("GetBase: register '%s' has no field '%s'"), base->GetName(), name);
+				ibBackendRuntimeException::Error(_("GetBase: register '%s' has no field '%s'"), base->GetName(), name);
 			asked.m_sections.push_back({ base, field });
 		}
 	}
@@ -893,7 +893,7 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 	const ibValueMetaObjectCalculationTypeRelationTable* feeds = chart != nullptr ? chart->GetBaseTable() : nullptr;
 	const ibBaseDependence dependence = chart != nullptr ? chart->GetBaseDependence() : ibBaseDependence::eBaseNone;
 	if (dependence == ibBaseDependence::eBaseNone)
-		ibBackendCoreException::Error(_("Register '%s': its chart of calculation types takes no base - set the chart's 'Base dependence'"),
+		ibBackendException::Error(_("Register '%s': its chart of calculation types takes no base - set the chart's 'Base dependence'"),
 			reg->GetSynonym());
 
 	// The records' base periods as days, and the span of them all. An empty base period (the year-1 date the
@@ -952,7 +952,7 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 		for (const ibValueMetaObjectCalculationRegister* base : bases) {
 			const bool byAction = dependence == ibBaseDependence::eBaseByActionPeriod;
 			if (byAction && !base->IsUseActionPeriod())
-				ibBackendCoreException::Error(_("Register '%s' takes its base by action period, but the base register '%s' keeps no action periods"),
+				ibBackendException::Error(_("Register '%s' takes its base by action period, but the base register '%s' keeps no action periods"),
 					reg->GetSynonym(), base->GetSynonym());
 
 			// This register's pairings as they reach this base register, its sections, its resources a figure.
@@ -974,7 +974,7 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 					if (field != nullptr)
 						for (const ibString& physical : ibRegFieldsOf(field))
 							if (std::find(carried.begin(), carried.end(), physical) == carried.end())
-								ibBackendCoreException::Error(_("GetBase: register '%s' is read by action period, which carries no '%s' to break the base down by"),
+								ibBackendRuntimeException::Error(_("GetBase: register '%s' is read by action period, which carries no '%s' to break the base down by"),
 									base->GetSynonym(), field->GetName());
 			}
 			std::vector<std::vector<const ibValueMetaObjectResource*>> figureResources(asked.m_figures.size());
@@ -1320,16 +1320,16 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 	if (baseNames.empty())
 		baseNames = names;
 	if (baseNames.size() != names.size())
-		ibBackendCoreException::Error(_("%s: %zu dimension(s) of the register are paired with %zu of the base register - name as many of each"),
+		ibBackendRuntimeException::Error(_("%s: %zu dimension(s) of the register are paired with %zu of the base register - name as many of each"),
 			table, names.size(), baseNames.size());
 	for (size_t i = 0; i < names.size(); ++i) {
 		ibCalcBaseAsked::ibPairing pairing;
 		pairing.m_own = ibCalcNamed<const ibValueMetaObjectDimension>(reg->GetDimensionArrayObject(), names[i]);
 		if (pairing.m_own == nullptr)
-			ibBackendCoreException::Error(_("%s: '%s' is not a dimension of '%s'"), table, names[i], reg->GetName());
+			ibBackendRuntimeException::Error(_("%s: '%s' is not a dimension of '%s'"), table, names[i], reg->GetName());
 		const ibValueMetaObjectDimension* dimension = ibCalcNamed<const ibValueMetaObjectDimension>(base->GetDimensionArrayObject(), baseNames[i]);
 		if (dimension == nullptr)
-			ibBackendCoreException::Error(_("%s: '%s' is not a dimension of '%s'"), table, baseNames[i], base->GetName());
+			ibBackendRuntimeException::Error(_("%s: '%s' is not a dimension of '%s'"), table, baseNames[i], base->GetName());
 		pairing.m_base.push_back({ base, dimension });
 		asked.m_dimensions.push_back(std::move(pairing));
 	}
@@ -1338,7 +1338,7 @@ ibCalcBaseAsked ibCalcBaseAskedOf(const ibValueMetaObjectCalculationRegister* re
 	for (const ibString& name : ibCalcBaseItemsOf(sections)) {
 		const ibValueMetaObjectAttributeBase* field = ibCalcNamed<const ibValueMetaObjectAttributeBase>(fields, name);
 		if (field == nullptr)
-			ibBackendCoreException::Error(_("%s: the base is not broken down by '%s' - a section is a dimension, an attribute or a record's registration, recorder, line, type or month of '%s'"),
+			ibBackendRuntimeException::Error(_("%s: the base is not broken down by '%s' - a section is a dimension, an attribute or a record's registration, recorder, line, type or month of '%s'"),
 				table, name, base->GetName());
 		asked.m_sections.push_back({ base, field });
 	}
@@ -1492,7 +1492,7 @@ std::shared_ptr<const ibBackendQueryable> ibCalcBaseSourceDescriptor::CreateQuer
 	const ibValue actionTo = ibRegArg(paParams, lSizeArray, ibCalcBaseArg::EndOfActionPeriod);
 	// Days of action asked of records that keep none would read nothing, and say nothing of why.
 	if (!m_meta->IsUseActionPeriod() && (!actionFrom.IsEmpty() || !actionTo.IsEmpty()))
-		ibBackendCoreException::Error(_("%s: register '%s' keeps no action periods - leave BeginOfActionPeriod and EndOfActionPeriod out"),
+		ibBackendRuntimeException::Error(_("%s: register '%s' keeps no action periods - leave BeginOfActionPeriod and EndOfActionPeriod out"),
 			GetName(), m_meta->GetName());
 	return std::make_shared<ibCalcBaseQueryable>(m_meta, m_base,
 		ibCalcBaseAskedOf(m_meta, m_base, ibRegArg(paParams, lSizeArray, ibCalcBaseArg::Dimensions),

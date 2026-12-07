@@ -82,7 +82,7 @@ bool ibValueBinaryData::Init(ibValue** paParams, const long lSizeArray)
 	// encodings have one.
 	if (lSizeArray > 1) {
 		if (paParams[0]->GetType() != ibValueTypes::TYPE_STRING)
-			ibBackendCoreException::Error(_("BinaryData: the text is a string"));
+			ibBackendRuntimeException::Error(_("BinaryData: the text is a string"));
 		const ibCodePage page = ibCodePageOf(ibTextEncodingAt(paParams, lSizeArray, 1));
 		ibMemoryBuffer bytes;
 		if (lSizeArray > 2 && paParams[2]->GetBoolean()) {
@@ -92,7 +92,7 @@ bool ibValueBinaryData::Init(ibValue** paParams, const long lSizeArray)
 				bytes.AppendData("\xFF\xFE", 2);
 		}
 		if (!page.Encode(paParams[0]->GetString(), bytes))
-			ibBackendCoreException::Error(_("BinaryData: the text cannot be written in the encoding given"));
+			ibBackendRuntimeException::Error(_("BinaryData: the text cannot be written in the encoding given"));
 		m_data = std::move(bytes);
 		return true;
 	}
@@ -102,7 +102,7 @@ bool ibValueBinaryData::Init(ibValue** paParams, const long lSizeArray)
 	// empty: bytes nobody can reconstruct are not the same thing as no bytes.
 	if (paParams[0]->GetType() == ibValueTypes::TYPE_STRING) {
 		if (!ibBase64::Read(WithoutWhitespace(paParams[0]->GetString()), m_data))
-			ibBackendCoreException::Error(_("BinaryData: the text is not base64"));
+			ibBackendRuntimeException::Error(_("BinaryData: the text is not base64"));
 		return true;
 	}
 
@@ -115,7 +115,7 @@ void ibValueBinaryData::ReadWholeFile(const ibString& fileName, const ibString& 
 {
 	std::ifstream file(ibPathOf(fileName), std::ios::binary);
 	if (!file)
-		ibBackendCoreException::Error(_("%s: cannot open the file '%s' for reading"), who, fileName);
+		ibBackendRuntimeException::Error(_("%s: cannot open the file '%s' for reading"), who, fileName);
 
 	file.seekg(0, std::ios::end);
 	const std::streamoff length = file.tellg();
@@ -130,7 +130,7 @@ void ibValueBinaryData::ReadWholeFile(const ibString& fileName, const ibString& 
 	// room the heap does not have is std::bad_alloc from the buffer, said here in the platform's words.
 	const size_t size = static_cast<size_t>(length);
 	if (static_cast<std::streamoff>(size) != length)
-		ibBackendCoreException::Error(_("%s: the file '%s' is too large to be read whole"), who, fileName);
+		ibBackendRuntimeException::Error(_("%s: the file '%s' is too large to be read whole"), who, fileName);
 
 	ibMemoryBuffer whole;
 	void* place = nullptr;
@@ -138,11 +138,11 @@ void ibValueBinaryData::ReadWholeFile(const ibString& fileName, const ibString& 
 		place = whole.GetWriteBuf(size);
 	}
 	catch (const std::bad_alloc&) {
-		ibBackendCoreException::Error(_("%s: the file '%s' is too large to be read whole"), who, fileName);
+		ibBackendRuntimeException::Error(_("%s: the file '%s' is too large to be read whole"), who, fileName);
 	}
 
 	if (!file.read(static_cast<char*>(place), static_cast<std::streamsize>(size)))
-		ibBackendCoreException::Error(_("%s: reading the file '%s' failed"), who, fileName);
+		ibBackendRuntimeException::Error(_("%s: reading the file '%s' failed"), who, fileName);
 	whole.UngetWriteBuf(size);
 	bytes = whole;
 }
@@ -158,16 +158,16 @@ void ibValueBinaryData::WriteFile(const ibString& fileName) const
 {
 	std::ofstream file(ibPathOf(fileName), std::ios::binary | std::ios::trunc);
 	if (!file)
-		ibBackendCoreException::Error(_("BinaryData: cannot open the file '%s' for writing"), fileName);
+		ibBackendRuntimeException::Error(_("BinaryData: cannot open the file '%s' for writing"), fileName);
 	const size_t length = m_data.GetDataLen();
 	if (length > 0 && !file.write(static_cast<const char*>(m_data.GetData()), static_cast<std::streamsize>(length)))
-		ibBackendCoreException::Error(_("BinaryData: writing to the file '%s' failed"), fileName);
+		ibBackendRuntimeException::Error(_("BinaryData: writing to the file '%s' failed"), fileName);
 
 	// The bytes are on disk when the file CLOSED, not when write answered: the stream is buffered, and a full
 	// disk or a share that dropped is reported by the close.
 	file.close();
 	if (!file)
-		ibBackendCoreException::Error(_("BinaryData: writing to the file '%s' failed"), fileName);
+		ibBackendRuntimeException::Error(_("BinaryData: writing to the file '%s' failed"), fileName);
 }
 
 bool ibValueBinaryData::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
@@ -191,7 +191,7 @@ bool ibValueBinaryData::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
 			return false;
 		ibString text;
 		if (!ibCodePageOf(ibTextEncodingAt(paParams, lSizeArray, 0)).Decode(m_data, text))
-			ibBackendCoreException::Error(_("BinaryData: the bytes are not text in the encoding given"));
+			ibBackendRuntimeException::Error(_("BinaryData: the bytes are not text in the encoding given"));
 		pvarRetValue = text;
 		return true;
 	}
@@ -231,14 +231,14 @@ ibValue ibValueBinaryData::HexValue(const ibString& text)
 {
 	const ibString digits = WithoutWhitespace(text);
 	if (digits.length() % 2 != 0)
-		ibBackendCoreException::Error(_("HexValue: the text is not hex - its digits do not pair into bytes"));
+		ibBackendRuntimeException::Error(_("HexValue: the text is not hex - its digits do not pair into bytes"));
 
 	std::string bytes;
 	bytes.reserve(digits.length() / 2);
 	for (size_t i = 0; i < digits.length(); i += 2) {
 		const int high = HexDigit(digits[i]), low = HexDigit(digits[i + 1]);
 		if (high < 0 || low < 0)
-			ibBackendCoreException::Error(_("HexValue: the text is not hex"));
+			ibBackendRuntimeException::Error(_("HexValue: the text is not hex"));
 		bytes += static_cast<char>((high << 4) | low);
 	}
 	const ibValuePtr<ibValueBinaryData> made(new ibValueBinaryData(bytes.data(), bytes.size()));
@@ -254,7 +254,7 @@ ibValue ibValueBinaryData::Base64Value(const ibString& text)
 {
 	const ibValuePtr<ibValueBinaryData> made(new ibValueBinaryData());
 	if (!ibBase64::Read(WithoutWhitespace(text), made->m_data))
-		ibBackendCoreException::Error(_("Base64Value: the text is not base64"));
+		ibBackendRuntimeException::Error(_("Base64Value: the text is not base64"));
 	return made;
 }
 

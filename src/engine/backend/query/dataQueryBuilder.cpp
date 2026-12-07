@@ -18,6 +18,7 @@
 #include "queryProfiler.h"                                           // ibQueryProfiler — what goes through the door is told to a measurement
 #include "backend/session/session.h"                                 // ibSession::Current()->Holder()
 #include "backend/backend_exception.h"                               // ibBackendAccessException
+#include "backend/query/queryException.h"                             // ibBackendQueryException — the row to rewrite is not there
 
 // NOTE: this TU intentionally includes NO L2 (databaseQueryBuilder.h) and NO
 // field-machinery (metaAttributeObject.h) — the door speaks columns + the provider
@@ -1201,10 +1202,10 @@ void ibDataQueryBuilder::RaiseIfKeyedRewriteMissed(long affected) const
 		}
 	}
 
-	ibBackendCoreException::Error(
+	ibBackendQueryException::Throw(ibBackendQueryException::Kind::RowNotFound, ibBackendQueryException::Format(
 		_("'%s': the row to rewrite was not found by its key%s - nothing was written"),
 		m_spec.m_queryable != nullptr ? m_spec.m_queryable->GetQueryName() : ibString(ibT("?")),
-		strKey.IsEmpty() ? ibString() : ibT(" ") + strKey);
+		strKey.IsEmpty() ? ibString() : ibT(" ") + strKey));
 }
 
 bool ibDataQueryBuilder::Update() const

@@ -1,6 +1,6 @@
 #include "postgresParameter.h"
 #include "backend/databaseLayer/databaseLayer.h"
-#include "backend/backend_exception.h"
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException — a kind it cannot render
 
 #include <cstring>
 
@@ -104,9 +104,9 @@ const void* ibDatabaseParameterPostgres::GetDataPtr()
 		// Unreachable today: every constructor sets a known kind. It is written anyway because the
 		// Firebird driver's equivalent default was unreachable too, right up until a caller reached
 		// it, and it cost a day of looking for a phantom (docs/private/query-engine-layers.md).
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Driver, ibBackendDatabaseException::Format(
 			_("PostgreSQL: a parameter of kind %d cannot be rendered for binding"),
-			(int)m_nParameterType);
+			(int)m_nParameterType));
 		break;
 	};
 

@@ -17,6 +17,8 @@
 #include <memory>
 
 #include "backend/backend_exception.h"
+#include "frmserver/frmserver_exception.h"   // ibFrmServerException — what a form's attribute list refuses
+#include "backend/backend_diagnostic.h"   // ibDiagnosticSink — what a failure reports, counted
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/procUnit.h"
 #include "backend/compiler/procUnitLambda.h"   // ibValueFunction — what a lambda took, read off it
@@ -1011,7 +1013,7 @@ TEST(RuntimeTest, AnOmittedArgumentTakesTheDeclaredDefault) {
 
 	// The second parameter has no default. The call is refused, rather than
 	// answered with Undefined.
-	EXPECT_THROW(pu.CallAsFunc(wxT("Need"), ret, one), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsFunc(wxT("Need"), ret, one), ibBackendRuntimeException);
 
 	ASSERT_TRUE(pu.CallAsProc(wxT("Stamp")));
 	ibValue kept;
@@ -1113,7 +1115,146 @@ TEST_F(BuiltInRuntime, ASharedModuleUnitFillsAHoleInTheMiddle) {
 	ibValue ret;
 	ibValue one(1);
 	ibValue* args[] = { &one };
-	EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Need")), ret, args, 1), ibBackendCoreException);
+	EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Need")), ret, args, 1), ibBackendRuntimeException);
+}
+
+// A FAILURE A TRY OF THE CALLERS TAKES IS NOT SAID (#794). The innermost frame without a Try used to report
+// the failure at once — the dialog in the desktop client, Error in the web client — and only then send it up
+// to the caller whose Try took it: the script went on, and the person was shown a failure that was not one.
+// Each road the script calls by is held here: a function of the module, a lambda, a shared module's method,
+// and a frame without a Try between the Try and the failure. A failure nobody takes is said once, with its stack.
+namespace {
+class ReportedFailures : public ibDiagnosticSink {
+public:
+	ReportedFailures() { ibDiagnostics::Subscribe(this); }
+	~ReportedFailures() override { ibDiagnostics::Unsubscribe(this); }
+	virtual void OnDiagnostic(const ibDiagnostic& diagnostic) override {
+		if (diagnostic.m_kind == ibDiagnosticKind::Runtime)
+			m_seen.push_back(diagnostic);
+	}
+	std::vector<ibDiagnostic> m_seen;
+};
+} // namespace
+
+TEST_F(BuiltInRuntime, AFailureACallersTryTakesIsNotReported) {
+	ibSession session(wxT("caller-try"), ibSessionKind::Workspace);
+	ibSessionScope scope(&session);
+
+	struct StyleGuard {
+		const short saved = ibCompileCode::GetCodeStyle();
+		~StyleGuard() { ibCompileCode::SetCodeStyle(saved); }
+	} guard;
+	ibCompileCode::SetCodeStyle(CODE_CES);
+
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* root = cfg.GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	auto* mod = dynamic_cast<ibValueMetaObjectSharedModule*>(
+		cfg.CreateMetaObject(g_metaSharedModuleCLSID, root, false));
+	ASSERT_NE(mod, nullptr);
+	// No Try of its own: what leaves it is the caller's.
+	mod->SetModuleText(wxT("Function Helper(s) Public { return s[\"No\"]; }\n"));
+
+	ibValueModuleManagerStudio manager(&cfg, root);
+	ASSERT_TRUE(manager.Compile());
+	ASSERT_TRUE(manager.AddSharedModule(mod));
+	ibValueModuleManager::ibValueModuleUnit* unit = manager.FindSharedModule(mod);
+	ASSERT_NE(unit, nullptr);
+	ASSERT_TRUE(unit->Compile());
+	manager.InitializeRuntime();
+	manager.Run(false);
+	unit->InitializeRuntime();
+	unit->Run(false);
+	unit->InvalidateNames();
+
+	// Each road by itself, so a road that still reports is named.
+	const struct { const wxChar* road; const wxChar* src; } roads[] = {
+		{ wxT("a shared module's method"),
+			wxT("function Read(s) { try { return Lib.Helper(s); } except { return 7; } }\n") },
+		{ wxT("a frame without a Try between"),
+			wxT("function Pass(s) { return Lib.Helper(s); }\n")
+			wxT("function Read(s) { try { return Pass(s); } except { return 7; } }\n") },
+		{ wxT("a function of the module"),
+			wxT("function Near(s) { return s[\"No\"]; }\n")
+			wxT("function Read(s) { try { return Near(s); } except { return 7; } }\n") },
+		{ wxT("a lambda"),
+			wxT("function Read(s) { var f = Function(x) { return x[\"No\"]; }; try { return f(s); } except { return 7; } }\n") },
+		{ wxT("a lambda the engine calls (Where)"),
+			wxT("function Read(s) { var a = New Array; a.Add(s);\n")
+			wxT("  try { return a.Where(Function(x) { return x[\"No\"]; }).Count(); } except { return 7; } }\n") },
+	};
+	for (const auto& road : roads) {
+		const std::string name = ibString(road.road).ToStdString();
+		ReportedFailures reported;
+		ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+		caller.AddContextVariable(wxT("Lib"), unit, false);
+		ASSERT_TRUE(TryCompile(caller,
+			ibString(wxT("var r public;\n")) + road.src + wxT("r = Read(New Structure(\"A\", 1));\n"))) << name;
+
+		ibProcUnit callerUnit;
+		ibString error;
+		ASSERT_TRUE(RunBound(caller, callerUnit, error)) << name << ": " << error.ToStdString();
+
+		ibValue v;
+		ASSERT_TRUE(callerUnit.GetPropVal(wxT("r"), v)) << name;
+		EXPECT_EQ(v.GetInteger(), 7) << name;
+		EXPECT_TRUE(reported.m_seen.empty())
+			<< name << ": a failure a Try took was reported: " << reported.m_seen.front().m_message.ToStdString();
+	}
+
+	// What the Try reads is the failure's own text, as for one raised in the Try itself: the module and the line
+	// came in front of it only because the failure had been reported on its way.
+	{
+		ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+		caller.AddContextVariable(wxT("Lib"), unit, false);
+		ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // ErrorDescription()
+		caller.AddContextVariable(wxT("System"), valueSystem, true);
+		ASSERT_TRUE(TryCompile(caller,
+			wxT("var r public;\n")
+			wxT("function Read(s) { try { return Lib.Helper(s); } except { return ErrorDescription(); } }\n")
+			wxT("r = Read(New Structure(\"A\", 1));\n")));
+		ibProcUnit callerUnit;
+		ibString error;
+		ASSERT_TRUE(RunBound(caller, callerUnit, error)) << error.ToStdString();
+		ibValue v;
+		ASSERT_TRUE(callerUnit.GetPropVal(wxT("r"), v));
+		EXPECT_EQ(v.GetString(), wxT("Key 'No' not found!"));
+	}
+
+	// Nobody takes it: said once, where it happened, with the frames it left.
+	{
+		ReportedFailures reported;
+		ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+		caller.AddContextVariable(wxT("Lib"), unit, false);
+		ASSERT_TRUE(TryCompile(caller,
+			wxT("var r public;\n")
+			wxT("function Pass(s) { return Lib.Helper(s); }\n")
+			wxT("r = Pass(New Structure(\"A\", 1));\n")));
+
+		ibProcUnit callerUnit;
+		ibString error;
+		EXPECT_FALSE(RunBound(caller, callerUnit, error));
+		ASSERT_EQ(reported.m_seen.size(), 1u);
+		EXPECT_EQ(reported.m_seen.front().m_line, 1u);   // where it happened: Helper's line, not Pass's call of it
+	}
+
+	// The engine's own call has no Try above it to leave the failure to.
+	{
+		ReportedFailures reported;
+		ibValue ret;
+		ibValue s;
+		{
+			ibCompileCode maker(wxT("maker"), wxT("memory"), false);
+			ASSERT_TRUE(TryCompile(maker, wxT("var s public; s = New Structure(\"A\", 1);\n")));
+			ibProcUnit makerUnit;
+			ibString error;
+			ASSERT_TRUE(RunBound(maker, makerUnit, error)) << error.ToStdString();
+			ASSERT_TRUE(makerUnit.GetPropVal(wxT("s"), s));
+		}
+		ibValue* args[] = { &s };
+		EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Helper")), ret, args, 1), ibBackendException);
+		EXPECT_EQ(reported.m_seen.size(), 1u);
+	}
 }
 
 TEST(RuntimeTest, RecursiveFactorial) {
@@ -3541,7 +3682,7 @@ TEST_F(BuiltInRuntime, EvaluateComputesAConstantExpression) {
 	ibValue v;
 	ASSERT_TRUE(pu.GetPropVal(wxT("a"), v));
 
-	// A failed eval comes back as the string "<error: …>" (ibProcUnit::Evaluate's
+	// A failed eval comes back as its reason, a string (ibProcUnit::Evaluate's
 	// reportFailure), so print the value rather than only its number — "expected
 	// 4, actual 0" would hide the reason the engine already knows.
 	EXPECT_EQ(v.GetType(), ibValueTypes::TYPE_NUMBER)
@@ -4479,20 +4620,20 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 
 	// A name the form has already, in any case, a name that is not one, and a type that is not a description.
 	ibValue name(ibT("flag"));
-	EXPECT_THROW(pu.CallAsProc(wxT("AddAgain"), name), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsProc(wxT("AddAgain"), name), ibFrmServerException);
 	ibValue notAName(ibT("2nd"));
-	EXPECT_THROW(pu.CallAsProc(wxT("AddAgain"), notAName), ibBackendCoreException);
-	EXPECT_THROW(pu.CallAsProc(wxT("AddUntyped")), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsProc(wxT("AddAgain"), notAName), ibFrmServerException);
+	EXPECT_THROW(pu.CallAsProc(wxT("AddUntyped")), ibBackendRuntimeException);
 	EXPECT_EQ(form->GetAttributeCount(), 2u);
 
 	// The designed one stays; the added one goes, and a second time there is nothing to remove.
 	ibValue designed(ibT("Designed"));
-	EXPECT_THROW(pu.CallAsProc(wxT("Remove"), designed), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsProc(wxT("Remove"), designed), ibFrmServerException);
 	ibValue added(ibT("Flag"));
 	ASSERT_TRUE(pu.CallAsProc(wxT("Remove"), added));
 	EXPECT_EQ(form->GetAttribute(wxT("Flag")), nullptr);
 	EXPECT_NE(form->GetAttribute(wxT("Designed")), nullptr);
-	EXPECT_THROW(pu.CallAsProc(wxT("Remove"), added), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsProc(wxT("Remove"), added), ibBackendRuntimeException);
 
 	// The table is bound by the path the script wrote, and what it shows is the attribute's own table, row and all.
 	// The table is made as ThisForm.Controls.CreateControl makes it: `Type("Table")` would ask an application,
@@ -4520,12 +4661,12 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	EXPECT_GT(prices->GetId(), flagId);
 
 	// A path that names nothing there raises - and the binding stays the one the table had.
-	EXPECT_THROW(pu.CallAsProc(wxT("BindNowhere"), shown), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsProc(wxT("BindNowhere"), shown), ibBackendRuntimeException);
 	EXPECT_EQ(table->GetSourceDesc().GetHopCount(), 1u);
 
 	// An attribute a control shows is not taken from under it.
 	ibValue shownByTable(ibT("Prices"));
-	EXPECT_THROW(pu.CallAsProc(wxT("Remove"), shownByTable), ibBackendCoreException);
+	EXPECT_THROW(pu.CallAsProc(wxT("Remove"), shownByTable), ibFrmServerException);
 	EXPECT_NE(form->GetAttribute(wxT("Prices")), nullptr);
 
 	// What the module added is not part of what the form was designed with: it is not written with it.

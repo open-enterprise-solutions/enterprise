@@ -22,7 +22,7 @@ public:
 	// the request's own path continues. What goes wrong is a status, as a web server says it; it never throws.
 	virtual ibHttpResponse Answer(const ibServedAddress& address, const ibHttpRequest& request, const ibString& prefix) const = 0;
 
-	// An entry this kind cannot answer, refused before it is registered: throws ibBackendCoreException naming why (an
+	// An entry this kind cannot answer, refused before it is registered: throws ibBackendRuntimeException naming why (an
 	// object that is not in the application). The default takes every entry.
 	virtual void Check(const ibServedAddress& address) const;
 

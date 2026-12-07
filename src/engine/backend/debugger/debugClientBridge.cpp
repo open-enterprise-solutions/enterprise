@@ -17,8 +17,8 @@ void ibDebuggerClientBridge::SetDebuggerClientBridge(ibDebuggerClientBridge* bri
 	// metadataCreate had constructed debugClient, so OnEnterLoop /
 	// OnSessionStart fired into the void and F5 looked broken.
 	if (bridge == nullptr)
-		ibBackendCoreException::Error(_("SetDebuggerClientBridge: bridge is null"));
+		ibBackendException::Error(_("SetDebuggerClientBridge: bridge is null"));
 	if (debugClient == nullptr)
-		ibBackendCoreException::Error(_("SetDebuggerClientBridge: debugClient is null (call after metadataCreate)"));
+		ibBackendException::Error(_("SetDebuggerClientBridge: debugClient is null (call after metadataCreate)"));
 	debugClient->SetBridge(bridge);
 }

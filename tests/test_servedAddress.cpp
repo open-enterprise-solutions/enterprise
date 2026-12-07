@@ -76,7 +76,7 @@ public:
 	void Check(const ibServedAddress& address) const override
 	{
 		if (address.m_path.EndsWith(ibT("refused")))
-			ibBackendCoreException::Error(ibT("the test kind refuses %s"), address.m_path);
+			ibBackendRuntimeException::Error(ibT("the test kind refuses %s"), address.m_path);
 	}
 
 	std::vector<ibServedAddress> Offer() const override

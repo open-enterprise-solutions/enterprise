@@ -1,6 +1,6 @@
 #include "templateDescription.h"
 
-#include "core/exception.h"                 // ibCoreException — the other kind's schema asked for
+#include "core/core_exception.h"                 // ibCoreException — the other kind's schema asked for
 #include "core/serialize/dataBuilder.h"     // ibDataNode / ibDataValue
 #include "core/localization/dictionary.h"   // _()
 

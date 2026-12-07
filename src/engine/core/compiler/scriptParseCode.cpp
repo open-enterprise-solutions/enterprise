@@ -5,7 +5,7 @@
 
 #include "scriptParseCode.h"
 
-#include "core/exception.h"
+#include "core/core_exception.h"
 
 #pragma warning(disable : 4018)
 

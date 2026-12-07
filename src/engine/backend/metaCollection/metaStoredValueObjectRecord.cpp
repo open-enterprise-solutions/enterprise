@@ -11,7 +11,9 @@
 #include "backend/appData.h"
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/session/session.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no base open to read or write
 #include "backend/lock/lockManager.h"
+#include "backend/lock/lockException.h"         // ibBackendLockException — no lock manager to hold the constant
 
 // --- vended queryable — the constant's single-row (sys_const) table navigation ---
 // The constant HAS one column, and LISTS it under the name that column reports — `Value`: a query reads a
@@ -246,7 +248,7 @@ ibValue ibValueRecordDataObjectConstant::GetConstValue() const
 
 		ibDatabaseQueryBuilder dbq;   // L2 door for the open gate (no raw ibDatabaseLayer)
 		if (!dbq.IsOpen())
-			ibBackendCoreException::Error(_("Database is not open!"));
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 		if (!m_metaObject->AccessRight_Read()) {
 			ibBackendAccessException::Error(ibString::Format(_("reading constant '%s'"),
@@ -302,7 +304,7 @@ bool ibValueRecordDataObjectConstant::TryLock(ibLockMode mode)
 	// shape so call sites stay clean.
 	auto* lm = ibApplicationInstance::GetLockManager();
 	if (lm == nullptr)
-		ibBackendCoreException::Error(_("Lock manager not initialised"));
+		ibBackendLockException::Throw(ibBackendLockException::Kind::NoManager, _("Lock manager not initialised"));
 	m_lockHandle = lm->Acquire({
 		ibLockItem::ForNamespace(m_metaObject->GetDocPath(), mode, m_metaObject->GetSynonym())
 	});
@@ -326,7 +328,7 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 	// rolls back any uncommitted TX on early return / exception.
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 	if (!scope || !scope->IsOpen())
-		ibBackendCoreException::Error(_("Database is not open!"));
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 	const ibString& tableName = m_metaObject->GetPhysicalTableName();
 	// Told afterwards if there is anybody to tell — see ibFormToNotify (backend_form.h).
@@ -360,7 +362,7 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		ExecAsEvent(ibT("BeforeWrite"), cancel);
 		if (cancel.GetBoolean()) {
 			rollback();
-			ibBackendCoreException::Error(_("Constant '%s': writing cancelled by the BeforeWrite handler"),
+			ibBackendException::Error(_("Constant '%s': writing cancelled by the BeforeWrite handler"),
 				m_metaObject->GetSynonym());
 			return false;
 		}
@@ -387,7 +389,7 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		.SetValue(m_metaObject->GetValueColumn()->GetQueryColumn(), m_constValue)                        // the value column
 		.Upsert()) {
 		rollback();
-		ibBackendCoreException::Error(_("Constant '%s': failed to store the value"),
+		ibBackendException::Error(_("Constant '%s': failed to store the value"),
 			m_metaObject->GetSynonym());
 		return false;
 	}
@@ -397,7 +399,7 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		ExecAsEvent(ibT("OnWrite"), cancel);
 		if (cancel.GetBoolean()) {
 			rollback();
-			ibBackendCoreException::Error(_("Constant '%s': writing cancelled by the OnWrite handler"),
+			ibBackendException::Error(_("Constant '%s': writing cancelled by the OnWrite handler"),
 				m_metaObject->GetSynonym());
 			return false;
 		}

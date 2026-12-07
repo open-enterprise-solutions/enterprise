@@ -319,7 +319,7 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 					lSizeArray > 4 ? (int)paParams[4]->GetInteger() : 0,
 					lSizeArray > 5 ? (int)paParams[5]->GetInteger() : 0);
 			else if (lSizeArray == 2)
-				ibBackendCoreException::Error(
+				ibBackendRuntimeException::Error(
 					_("Date takes one value to convert, or a year, a month and a day"));
 			else if (lSizeArray == 1)
 				pvarRetValue = Date(*paParams[0]);
@@ -396,14 +396,14 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enReadJSON: {
 			ibValueJsonReader* const reader = lSizeArray > 0 ? dynamic_cast<ibValueJsonReader*>(paParams[0]->GetRef()) : nullptr;
 			if (reader == nullptr)
-				ibBackendCoreException::Error(_("ReadJSON: the argument is a JSONReader"));
+				ibBackendRuntimeException::Error(_("ReadJSON: the argument is a JSONReader"));
 			pvarRetValue = reader->ReadValue();
 			return true;
 		}
 		case enWriteJSON: {
 			ibValueJsonWriter* const writer = lSizeArray > 1 ? dynamic_cast<ibValueJsonWriter*>(paParams[0]->GetRef()) : nullptr;
 			if (writer == nullptr)
-				ibBackendCoreException::Error(_("WriteJSON: the arguments are a JSONWriter and the value to write"));
+				ibBackendRuntimeException::Error(_("WriteJSON: the arguments are a JSONWriter and the value to write"));
 			writer->WriteValue(*paParams[1]);
 			return true;
 		}

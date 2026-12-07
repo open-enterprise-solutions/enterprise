@@ -5,6 +5,8 @@
 
 #include "form.h"
 #include "formAttribute.h"
+#include "frmserver/frmserver_exception.h"   // ibFrmServerException — an element the form cannot have
+#include "backend/lock/lockException.h"     // ibBackendLockException — the object somebody holds
 #include "frmserver/settings/formSettings.h"   // the person's own arrangement, replayed on open
 #include "backend/appData.h"
 #include "core/stringUtils.h"   // FindFirstNotOfName - the name an idle handler's procedure may have
@@ -400,7 +402,7 @@ ibValue ibValueForm::CreateControl(const ibValueType* clsControl, const ibValue&
 		return ibValue();
 
 	if (!ibValue::IsRegisterCtor(clsControl->GetString(), ibCtorObjectType::ibCtorObjectType_object_control)) {
-		ibBackendCoreException::Error(_("Error occurred while trying to create a form element!"));
+		ibFrmServerException::Error(_("Error occurred while trying to create a form element!"));
 	}
 
 	//get parent obj
@@ -785,7 +787,7 @@ void ibValueForm::AttachIdleHandler(const ibString& procedureName, int interval,
 		return;
 
 	if (stringUtils::FindFirstNotOfName(procedureName) != ibNOT_FOUND)
-		ibBackendCoreException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
+		ibFrmServerException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
 	// Recorded, not started: the client's tick runs it when it is due (RunIdleHandlers). Attaching one that is
 	// attached already changes nothing, as it did when each was a timer of its own.
@@ -804,7 +806,7 @@ void ibValueForm::DetachIdleHandler(const ibString& procedureName)
 		return;
 
 	if (stringUtils::FindFirstNotOfName(procedureName) != ibNOT_FOUND)
-		ibBackendCoreException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
+		ibFrmServerException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
 	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true))
 		m_idleHandlerArray.erase(procedureName);

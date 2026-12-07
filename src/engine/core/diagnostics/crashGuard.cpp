@@ -1,7 +1,7 @@
 #include "crashGuard.h"
 
 #include "journal.h"                 // the technology journal opens with the guard, before anything else
-#include "core/exception.h"         // ibCoreException — a refusal, named as such in the dump's reason
+#include "core/core_exception.h"         // ibCoreException — a refusal, named as such in the dump's reason
 #include "core/fileSystem.h"        // crashdumps/ sits with the journal, in the diagnostic folder
 
 #include "core/fdatetime.h"         // ibDateTime — the stamp a dump and a log line carry

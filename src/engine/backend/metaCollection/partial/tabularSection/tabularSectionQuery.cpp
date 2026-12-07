@@ -4,7 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "tabularSection.h"
-#include "backend/backend_exception.h"    // ibBackendCoreException — a failed clear says it was the clear
+#include "backend/backend_exception.h"    // ibBackendRuntimeException — a failed clear says it was the clear
 #include "backend/query/columnLayout.h"   // ibOwnerRefColumn — the owner reference, named in one place
 
 #include "backend/metaCollection/partial/commonObject.h"
@@ -251,7 +251,7 @@ bool ibValueTabularSectionDataObjectRef::DeleteData()
 		.From(m_metaTable->GetQueryable())
 		.Where(ibOwnerRefColumn(), ibValue(m_objectValue->GetGuid()))
 		.Delete())
-		ibBackendCoreException::Error(_("Tabular section '%s': failed to clear the stored rows"),
+		ibBackendRuntimeException::Error(_("Tabular section '%s': failed to clear the stored rows"),
 			m_metaTable->GetSynonym());
 
 	return true;

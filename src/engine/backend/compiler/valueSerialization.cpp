@@ -77,14 +77,14 @@ ibValue ibValue::CloneValue() const
 	// things a session owns — say no here, and say it through the reffer hop, so
 	// an alias to one cannot answer on its behalf.
 	if (!IsTransferable()) {
-		ibBackendCoreException::Error(
+		ibBackendRuntimeException::Error(
 			_("A value of type \"%s\" cannot be copied - it belongs to its session"),
 			GetClassName());
 	}
 
 	ibDataNode node;
 	if (!Serialize(node)) {
-		ibBackendCoreException::Error(
+		ibBackendRuntimeException::Error(
 			_("A value of type \"%s\" cannot be copied - it has no packed form"),
 			GetClassName());
 	}
@@ -245,7 +245,7 @@ ibValue ibValue::FromNode(const ibDataNode& node)
 	// would look like a legitimately empty value and surface far away as a blank
 	// field nobody can explain.
 	if (!ibValue::IsRegisterCtor(classType))
-		ibBackendCoreException::Error(_("Unknown value type '%llu' in the data"),
+		ibBackendException::Error(_("Unknown value type '%llu' in the data"),
 			(unsigned long long)classType);
 
 	ibValue created;
@@ -256,7 +256,7 @@ ibValue ibValue::FromNode(const ibDataNode& node)
 		throw;
 	}
 	catch (...) {
-		ibBackendCoreException::Error(_("Failed to create a value of type '%s'"),
+		ibBackendException::Error(_("Failed to create a value of type '%s'"),
 			ibValue::GetNameObjectFromID(classType));
 	}
 
@@ -264,7 +264,7 @@ ibValue ibValue::FromNode(const ibDataNode& node)
 	// business. This layer never learns what any of them contain, only whether
 	// they managed.
 	if (!created.Deserialize(node))
-		ibBackendCoreException::Error(_("Failed to read the contents of a value of type '%s'"),
+		ibBackendException::Error(_("Failed to read the contents of a value of type '%s'"),
 			ibValue::GetNameObjectFromID(classType));
 
 	return created;

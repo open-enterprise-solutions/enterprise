@@ -5,7 +5,7 @@
 #include "backend/session/session.h"
 #include "core/serialize/dataBuilder.h"
 
-#include "core/exception.h"   // ibCoreException — no such object to read
+#include "core/core_exception.h"   // ibCoreException — no such object to read
 #include "frmserver/client/clientFrame.h"         // the rows after an edit, shown with its answer
 #include "frmserver/client/propertyInspector.h"   // the rows, as the inspector writes them
 #include "frmserver/schema/studio/metaData.h"     // the tab's tree, and its object by id — as its doors find them

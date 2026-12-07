@@ -177,7 +177,7 @@ ibApplicationHost* ibApplicationHost::Ensure(ibRunMode runMode)
 	// base decides its pool, who may share the base with it and what its first session is — a default picking one
 	// would pick it silently. Every opener comes through here first, before a database is touched.
 	if (runMode == eUNKNOWN_MODE) {
-		ibBackendCoreException::Error(_("The process did not say how it holds the base: the run mode is unknown."));
+		ibBackendException::Error(_("The process did not say how it holds the base: the run mode is unknown."));
 		return nullptr;
 	}
 
@@ -193,7 +193,7 @@ ibApplicationHost* ibApplicationHost::Ensure(ibRunMode runMode)
 	// before a database is touched: an opener asks this first.
 	const std::size_t bases = s_applicationHost->m_configBases;
 	if (bases > 0 && s_instanceCount.load(std::memory_order_acquire) >= bases) {
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("This process already holds %u base(s) - as many as its configuration allows (backend.conf, Bases)."),
 			static_cast<unsigned>(bases));
 		return nullptr;
@@ -486,7 +486,7 @@ bool ibApplicationHost::InitLocale(const ibString& locale)
 	if (set.IsEmpty())
 		set = ibSetLocale(ibT("en_US"));
 	if (set.IsEmpty()) {
-		ibBackendCoreException::Error(_("The locale %s cannot be set on this machine; the base was not opened."),
+		ibBackendException::Error(_("The locale %s cannot be set on this machine; the base was not opened."),
 			!wanted.IsEmpty() ? wanted : ibString(ibT("(default)")));
 	}
 	if (!wanted.IsEmpty() && granted.IsEmpty())

@@ -217,10 +217,10 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 	{
 		// A row gone from the tree has nothing to stand under: a row put there would hang under a key no row holds.
 		if (m_parent.IsOk() && !m_parent.GetID()->IsAttached())
-			ibBackendCoreException::Error(_("The row has been deleted from the tree"));
+			ibBackendRuntimeException::Error(_("The row has been deleted from the tree"));
 		const long at = lMethodNum == enInsert ? paParams[0]->GetInteger() : count;
 		if (at < 0 || at > count)
-			ibBackendCoreException::Error(_("Index goes beyond array"));
+			ibBackendRuntimeException::Error(_("Index goes beyond array"));
 		// The row now at that place, read before the tree changes (the index is the tree as it stands).
 		ibComposerNode* const before = at < count ? tree->GetViewData<ibComposerNode>((*rows)[at]) : nullptr;
 		ibComposerNode* const node = tree->Storage().GetNode(tree->AppendRow(0, m_parent));
@@ -319,7 +319,7 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsProc(const long lMet
 				item = (*rows)[at];
 		}
 		if (!item.IsOk())
-			ibBackendCoreException::Error(_("The row does not stand among these rows"));
+			ibBackendRuntimeException::Error(_("The row does not stand among these rows"));
 		tree->DeleteValue(item);
 		return true;
 	}
@@ -349,7 +349,7 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::GetAt(const ibValue& varKe
 	const std::vector<ibDataViewItem>* const rows = tree != nullptr ? tree->GetChildRows(m_parent) : nullptr;
 	const long index = varKeyValue.GetInteger();
 	if (rows == nullptr || index < 0 || index >= static_cast<long>(rows->size()))
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	pvarValue = tree->GetRowAt((*rows)[index]);
 	return true;
 }

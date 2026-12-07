@@ -916,7 +916,7 @@ bool ibCompileCode::CompileDeclaration(ibCompileContext* context)
 			if (numParent > MAX_OBJECTS_LEVEL) {
 				ibValueSystemFunction::Message(pCurContext->m_compileModule->GetModuleName());
 				if (numParent > 2 * MAX_OBJECTS_LEVEL) {
-					ibBackendCoreException::Error(_("Recursive call of modules!"));
+					ibBackendCompileException::Error(_("Recursive call of modules!"));
 				}
 			}
 			// Dup-check via direct map find — going through FindVariable

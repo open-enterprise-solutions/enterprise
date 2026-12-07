@@ -20,7 +20,7 @@
 #include "session.h"
 
 #include "backend/appData.h"
-#include "backend/backend_exception.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — set outside the session module
 #include "backend/metadataApplication.h"                   // the session's application (GetMetaData)
 #include "backend/metaCollection/metaObjectMetadata.h"     // GetSessionModule
 #include "backend/metaCollection/metaModuleObject.h"       // ibValueMetaObjectManagerModule
@@ -39,8 +39,8 @@ ibValue ibSession::GetSessionParameter(const ibString& name) const
 void ibSession::SetSessionParameter(const ibString& name, const ibValue& value)
 {
 	if (!m_sessionParametersOpen) {
-		ibBackendCoreException::Error(
-			_("Session parameter '%s' can only be set from the session module"), name);
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase, ibBackendSessionException::Format(
+			_("Session parameter '%s' can only be set from the session module"), name));
 	}
 	m_sessionParameters[name] = value;
 }

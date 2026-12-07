@@ -48,6 +48,7 @@ public:
 		//  work on" is the SESSION refusing, not this tier failing at its job, and leaving the kind
 		//  here as well would have been two names for one refusal with nothing to choose between them.)
 		PoolExhausted,       // leak / saturation (carries pool attribution later)
+		RowNotFound,         // a row the write was to rewrite is not there by its key — nothing was written
 	};
 
 	Kind GetKind() const { return m_kind; }
@@ -63,7 +64,7 @@ private:
 };
 
 // The lowering / parser raise through Error(), which takes the FORMAT and its arguments the way
-// every other variety in this codebase does (ibBackendCoreException::Error). Formatting at the
+// every other variety in this codebase does (ibBackendRuntimeException::Error). Formatting at the
 // callsite and passing a finished string would work, but it reads differently from every neighbour
 // and loses the compile-time format checking wx's vararg machinery gives.
 
@@ -126,6 +127,12 @@ public:
 	template <class... Args>
 	[[noreturn]] static void ErrorAt(unsigned int line, unsigned int col, const ibString& format, const Args&... args) {
 		throw ibBackendQuerySyntaxException(ibString::Format(format, args...), line, col);
+	}
+
+	// No position known — as the name variety's: no span is printed rather than line 0 offered as a place.
+	template <class... Args>
+	[[noreturn]] static void Error(const ibString& format, const Args&... args) {
+		throw ibBackendQuerySyntaxException(ibString::Format(format, args...), 0, 0);
 	}
 
 	// The core parser's refusal (core/query/queryRefusal.h), raised at the engine's door: its span and its words.

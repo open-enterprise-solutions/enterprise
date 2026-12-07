@@ -55,17 +55,17 @@ bool RunScheduledJobBody(ibSession* session, const ibValueMetaObjectScheduledJob
 	// the middle — losing exactly the part that says what went wrong.
 	const ibValueMetaObjectManagerModule* jobModule = metaJob->GetJobModule();
 	if (jobModule == nullptr)
-		ibBackendCoreException::Error(_("the job module is missing"));
+		ibBackendException::Error(_("the job module is missing"));
 
 	// The session's runtime root. A scheduled session is authenticated and therefore builds one, so
 	// a null here means the run has no runtime at all and there is nothing to call into.
 	ibValueModuleManagerRuntimeApplication* const mm = session->GetManagerModule();
 	if (mm == nullptr)
-		ibBackendCoreException::Error(_("the session has no runtime"));
+		ibBackendException::Error(_("the session has no runtime"));
 
 	ibValueModuleManager::ibValueModuleUnit* const unit = mm->FindSharedModule(jobModule);
 	if (unit == nullptr)
-		ibBackendCoreException::Error(_("the job module is not registered in this session"));
+		ibBackendException::Error(_("the job module is not registered in this session"));
 
 	// Throwing is allowed and expected to travel: the worker's promise captures it, the manager
 	// logs it and the run is journalled as failed. Swallowing it here would make a broken job look

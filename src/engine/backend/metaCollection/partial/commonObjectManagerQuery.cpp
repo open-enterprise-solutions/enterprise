@@ -183,7 +183,7 @@ bool ibValueRecordManagerObject::SaveData(bool replace)
 	// ⚠ AND ADDING IS WHAT IS ASKED UNLESS REPLACING IS SAID: the form and a bare `Write()` both write False
 	// (2026-09-24). With True as the default a record given another one's dimensions overwrote it silently.
 	if (!replace && ExistData()) {
-		ibBackendCoreException::Error(
+		ibBackendException::Error(
 			_("Register '%s': a record with these key values already exists. Write(True) replaces it."),
 			m_metaObject != nullptr ? m_metaObject->GetSynonym() : ibString());
 		return false;

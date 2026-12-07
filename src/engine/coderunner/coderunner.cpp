@@ -1,7 +1,7 @@
 #include "coderunner.h"
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/procUnit.h"
-#include "core/exception.h"   // ibCoreException — what a refused compile or run throws
+#include "core/core_exception.h"   // ibCoreException — what a refused compile or run throws
 #include "deskgui/artProvider.h"
 #include "coderunner/mainFrame/settings/editorsettings.h"
 #include "coderunner/mainFrame/settings/fontcolorsettings.h"

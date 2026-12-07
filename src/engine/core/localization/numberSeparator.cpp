@@ -7,7 +7,7 @@
 // ICU's C interface - one of localization's ICU doors (core.vcxproj, core/CMakeLists.txt).
 #include "unicode/unum.h"   // unum_open, unum_getSymbol - the symbols CLDR has for a number
 
-#include "core/exception.h"                 // ibCoreException - the refusals
+#include "core/core_exception.h"                 // ibCoreException - the refusals
 #include "core/localization/dictionary.h"   // _() - the refusals' words
 #include "core/localization/locale.h"       // ibLanguageOf - a language ICU has data for
 

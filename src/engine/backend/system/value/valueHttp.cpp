@@ -61,7 +61,7 @@ std::string ibHttpEncode(const ibString& text, ibTextEncoding encoding)
 {
 	ibMemoryBuffer bytes;
 	if (!ibCodePageOf(encoding).Encode(text, bytes))
-		ibBackendCoreException::Error(_("HTTPRequest: the text cannot be written in this encoding"));
+		ibBackendRuntimeException::Error(_("HTTPRequest: the text cannot be written in this encoding"));
 	return std::string(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen());
 }
 
@@ -71,7 +71,7 @@ ibString ibHttpDecode(const std::string& body, ibTextEncoding encoding, const ib
 {
 	ibString text;
 	if (!ibCodePageOf(encoding).Decode(ibMemoryBuffer(body.data(), body.size()), text))
-		ibBackendCoreException::Error(_("%s: the body is not text in this encoding - take it with GetBodyAsBinaryData()"), ibString(who));
+		ibBackendRuntimeException::Error(_("%s: the body is not text in this encoding - take it with GetBodyAsBinaryData()"), ibString(who));
 	return text;
 }
 
@@ -250,11 +250,11 @@ void ibValueHttpRequest::SetResourceAddress(const ibString& resource)
 		return;
 	}
 	if (resource[0] != ibT('/'))
-		ibBackendCoreException::Error(_("HTTPRequest: a resource address starts with '/' - the host and the port are the connection's: '%s'"), resource);
+		ibBackendRuntimeException::Error(_("HTTPRequest: a resource address starts with '/' - the host and the port are the connection's: '%s'"), resource);
 	if (ibHttpHoldsControl(resource))
-		ibBackendCoreException::Error(_("HTTPRequest: a resource address holds no line breaks and no control characters"));
+		ibBackendRuntimeException::Error(_("HTTPRequest: a resource address holds no line breaks and no control characters"));
 	if (resource.Contains(ibT("#")))
-		ibBackendCoreException::Error(_("HTTPRequest: a fragment (#...) is never sent to a server - leave it out, or spell a '#' in a query as %%23: '%s'"), resource);
+		ibBackendRuntimeException::Error(_("HTTPRequest: a fragment (#...) is never sent to a server - leave it out, or spell a '#' in a query as %%23: '%s'"), resource);
 	m_resource = resource;
 }
 
@@ -262,7 +262,7 @@ void ibValueHttpRequest::SetHeaders(const ibValue& headers)
 {
 	ibValueStructure* const given = ibHttpHeld<ibValueStructure>(headers);
 	if (given == nullptr)
-		ibBackendCoreException::Error(_("HTTPRequest: the headers are a Structure - a name and its value"));
+		ibBackendRuntimeException::Error(_("HTTPRequest: the headers are a Structure - a name and its value"));
 	m_headers = given;                                         // shared with whoever gave it, as any value assigned is
 }
 
@@ -315,7 +315,7 @@ bool ibValueHttpRequest::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue
 			return false;
 		const ibValueBinaryData* const data = ibHttpHeld<ibValueBinaryData>(*paParams[0]);
 		if (data == nullptr)
-			ibBackendCoreException::Error(_("HTTPRequest: SetBodyFromBinaryData takes a BinaryData"));
+			ibBackendRuntimeException::Error(_("HTTPRequest: SetBodyFromBinaryData takes a BinaryData"));
 		SetBodyBytes(data->GetBuffer().GetData(), data->GetLength());
 		return true;
 	}
@@ -439,17 +439,17 @@ void ibValueHttpConnection::Open(const ibString& host, int port, const ibString&
 {
 	if (host.empty() || host.Contains(ibT("://")) || host.Contains(ibT("/")) || host.Contains(ibT("\\")) || host.Contains(ibT("@"))
 		|| host.Contains(ibT("?")) || host.Contains(ibT("#")) || host.Contains(ibT(" ")) || ibHttpHoldsControl(host))
-		ibBackendCoreException::Error(_("HTTPConnection: the host is a name - 'api.example' - not an address: the path goes into the request's ResourceAddress, and 'https' is the SecureConnection property: '%s'"), host);
+		ibBackendRuntimeException::Error(_("HTTPConnection: the host is a name - 'api.example' - not an address: the path goes into the request's ResourceAddress, and 'https' is the SecureConnection property: '%s'"), host);
 	if (!ibHttpIsAscii(host))
-		ibBackendCoreException::Error(_("HTTPConnection: a host name is given in its ASCII form - an international name as its punycode (xn--...): '%s'"), host);
+		ibBackendRuntimeException::Error(_("HTTPConnection: a host name is given in its ASCII form - an international name as its punycode (xn--...): '%s'"), host);
 	// A ':' is a port unless the host is an IPv6 address, which has at least two; the brackets an address
 	// wears in a URL are the URL's, not the name's (the library puts them on the Host header itself).
 	if (host.Contains(ibT("[")) || host.Contains(ibT("]")) || host.Freq(ibT(':')) == 1)
-		ibBackendCoreException::Error(_("HTTPConnection: the port is the second argument, not a part of the host, and an IPv6 address is given bare - '::1', not '[::1]': '%s'"), host);
+		ibBackendRuntimeException::Error(_("HTTPConnection: the port is the second argument, not a part of the host, and an IPv6 address is given bare - '::1', not '[::1]': '%s'"), host);
 	if (user.Contains(ibT(":")))
-		ibBackendCoreException::Error(_("HTTPConnection: a user name for Basic authorization cannot hold ':' - that is what parts it from the password"));
+		ibBackendRuntimeException::Error(_("HTTPConnection: a user name for Basic authorization cannot hold ':' - that is what parts it from the password"));
 	if (port < 1 || port > 65535)
-		ibBackendCoreException::Error(_("HTTPConnection: the port is 1 to 65535, and %d was given"), port);
+		ibBackendRuntimeException::Error(_("HTTPConnection: the port is 1 to 65535, and %d was given"), port);
 	SetTimeout(timeoutSeconds);
 
 	m_host = host;
@@ -473,7 +473,7 @@ void ibValueHttpConnection::SetSecureConnection(const ibValue& value)
 	else {
 		ibValueSecureConnection* const secure = dynamic_cast<ibValueSecureConnection*>(value.GetRef());
 		if (secure == nullptr)
-			ibBackendCoreException::Error(_("HTTPConnection: SecureConnection is a SecureConnection value, or Undefined for plain http://"));
+			ibBackendRuntimeException::Error(_("HTTPConnection: SecureConnection is a SecureConnection value, or Undefined for plain http://"));
 		m_secure = secure;
 	}
 	m_transport.reset();                                       // the next request speaks the new way
@@ -482,9 +482,9 @@ void ibValueHttpConnection::SetSecureConnection(const ibValue& value)
 void ibValueHttpConnection::SetTimeout(int seconds)
 {
 	if (seconds < 1)
-		ibBackendCoreException::Error(_("HTTPConnection: the time allowed is a number of seconds, 1 or more - never 'forever': %d was given"), seconds);
+		ibBackendRuntimeException::Error(_("HTTPConnection: the time allowed is a number of seconds, 1 or more - never 'forever': %d was given"), seconds);
 	if (seconds > kMaxTimeout)
-		ibBackendCoreException::Error(_("HTTPConnection: the time allowed is at most %d s, a day: %d was given"), kMaxTimeout, seconds);
+		ibBackendRuntimeException::Error(_("HTTPConnection: the time allowed is at most %d s, a day: %d was given"), kMaxTimeout, seconds);
 	m_timeout = seconds;
 	m_transport.reset();                                       // the next request is made with the new bound
 }
@@ -494,9 +494,9 @@ ibValue ibValueHttpConnection::Send(ibHttpMethod method, const ibValueHttpReques
 {
 	const char* const name = ibHttpMethodName(method);
 	if (name == nullptr)
-		ibBackendCoreException::Error(_("HTTPConnection: the method is an HTTPMethod value - HTTPMethod.Get, for one"));
+		ibBackendRuntimeException::Error(_("HTTPConnection: the method is an HTTPMethod value - HTTPMethod.Get, for one"));
 	if (m_host.empty())
-		ibBackendCoreException::Error(_("HTTPConnection: no host is set"));
+		ibBackendRuntimeException::Error(_("HTTPConnection: no host is set"));
 
 	ibHttpRequest message;
 	message.m_method = name;
@@ -514,17 +514,17 @@ ibValue ibValueHttpConnection::Send(ibHttpMethod method, const ibValueHttpReques
 		const ibString key = entry.key.GetString();
 		const std::string field = ibHttpUtf8(key);
 		if (!ibHttpIsToken(field))
-			ibBackendCoreException::Error(_("HTTPConnection: '%s' is not a header name"), key);
+			ibBackendRuntimeException::Error(_("HTTPConnection: '%s' is not a header name"), key);
 		for (const ibChar* const owned : kOwnedHeaders) {
 			if (key.IsSameAs(owned, false))
-				ibBackendCoreException::Error(_("HTTPConnection: the header '%s' says how the message is carried, and that is not a script's to set"), key);
+				ibBackendRuntimeException::Error(_("HTTPConnection: the header '%s' says how the message is carried, and that is not a script's to set"), key);
 		}
 		const ibValueTypes kind = entry.value.GetType();
 		if (kind != ibValueTypes::TYPE_STRING && kind != ibValueTypes::TYPE_NUMBER)
-			ibBackendCoreException::Error(_("HTTPConnection: the value of the header '%s' is a string or a number"), key);
+			ibBackendRuntimeException::Error(_("HTTPConnection: the value of the header '%s' is a string or a number"), key);
 		const ibString value = ibHttpTrimmed(entry.value.GetPString());   // a number goes on the wire as its digits, never `1 234`
 		if (ibHttpHoldsControl(value))
-			ibBackendCoreException::Error(_("HTTPConnection: the value of the header '%s' holds a line break or a control character"), key);
+			ibBackendRuntimeException::Error(_("HTTPConnection: the value of the header '%s' holds a line break or a control character"), key);
 		message.m_headers.emplace_back(field, ibHttpUtf8(value));
 		if (key.IsSameAs(ibT("Authorization"), false))
 			authorized = true;
@@ -564,24 +564,24 @@ ibValue ibValueHttpConnection::Send(ibHttpMethod method, const ibValueHttpReques
 			// on unless a script said otherwise.
 			std::string trustedPem, certificatePem;
 			if (trusted != nullptr && !ibHttpReadPem(trustedPath, trustedPem))
-				ibBackendCoreException::Error(_("HTTPConnection: the trusted certificates could not be read from the certificate file '%s'"), trustedPath);
+				ibBackendRuntimeException::Error(_("HTTPConnection: the trusted certificates could not be read from the certificate file '%s'"), trustedPath);
 			if (mine != nullptr && !ibHttpReadPem(certificatePath, certificatePem))
-				ibBackendCoreException::Error(_("HTTPConnection: the certificate file '%s' could not be read"), certificatePath);
+				ibBackendRuntimeException::Error(_("HTTPConnection: the certificate file '%s' could not be read"), certificatePath);
 			std::string error;
 			switch (made->m_client.Secure(trustedPem, certificatePem, ibHttpUtf8(certificatePassword), verify, error)) {
 			case ibHttpClientError::None:
 				break;
 			case ibHttpClientError::Trusted:
 				if (trusted != nullptr)
-					ibBackendCoreException::Error(_("HTTPConnection: the trusted certificates could not be read from the certificate file '%s' - not a PEM"), trustedPath);
-				ibBackendCoreException::Error(_("HTTPConnection: the platform's trusted certificates could not be read - %s; name the authority's file in TrustedCertificates"),
+					ibBackendRuntimeException::Error(_("HTTPConnection: the trusted certificates could not be read from the certificate file '%s' - not a PEM"), trustedPath);
+				ibBackendRuntimeException::Error(_("HTTPConnection: the platform's trusted certificates could not be read - %s; name the authority's file in TrustedCertificates"),
 					ibString::FromUTF8(error));
 				break;
 			case ibHttpClientError::Certificate:
-				ibBackendCoreException::Error(_("HTTPConnection: the certificate file '%s' could not be read - not a PEM, or the key's password is wrong"), certificatePath);
+				ibBackendRuntimeException::Error(_("HTTPConnection: the certificate file '%s' could not be read - not a PEM, or the key's password is wrong"), certificatePath);
 				break;
 			default:
-				ibBackendCoreException::Error(_("HTTPConnection: a secure connection could not be prepared - %s"), ibString::FromUTF8(error));
+				ibBackendRuntimeException::Error(_("HTTPConnection: a secure connection could not be prepared - %s"), ibString::FromUTF8(error));
 			}
 		}
 		made->m_secure = secure;
@@ -607,7 +607,7 @@ ibValue ibValueHttpConnection::Send(ibHttpMethod method, const ibValueHttpReques
 		// socket's state is least known - an answer read part-way leaves its tail on a kept-alive socket, and the
 		// next request would read it as its own headers.
 		m_transport.reset();
-		ibBackendCoreException::Error(_("HTTPConnection: %s %s://%s:%d%s failed - %s"),
+		ibBackendRuntimeException::Error(_("HTTPConnection: %s %s://%s:%d%s failed - %s"),
 			ibString::FromUTF8(name), ibString(secure ? ibT("https") : ibT("http")), m_host, Port(), request.ResourceAddress(), ibString::FromUTF8(failure.what()));
 	}
 	if (error != ibHttpClientError::None) {
@@ -645,7 +645,7 @@ ibValue ibValueHttpConnection::Send(ibHttpMethod method, const ibValueHttpReques
 		default:
 			why = ibString::FromUTF8(detail);   // the client's own word for the rest
 		}
-		ibBackendCoreException::Error(_("HTTPConnection: %s %s://%s:%d%s was not answered: %s"),
+		ibBackendRuntimeException::Error(_("HTTPConnection: %s %s://%s:%d%s was not answered: %s"),
 			ibString::FromUTF8(name), ibString(secure ? ibT("https") : ibT("http")), m_host, Port(), request.ResourceAddress(), why);
 	}
 
@@ -715,7 +715,7 @@ bool ibValueHttpConnection::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 	// type like any other. Returning false instead handed the script Undefined and no sentence at all.
 	const ibValueHttpRequest* const request = ibHttpHeld<ibValueHttpRequest>(*paParams[requestAt]);
 	if (request == nullptr)
-		ibBackendCoreException::Error(_("HTTPConnection: what is sent is an HTTPRequest"));
+		ibBackendRuntimeException::Error(_("HTTPConnection: what is sent is an HTTPRequest"));
 
 	pvarRetValue = Send(method, *request);
 	return true;
@@ -827,12 +827,12 @@ ibValueHttpServiceResponse::~ibValueHttpServiceResponse() {}
 bool ibValueHttpServiceResponse::Init(ibValue** paParams, const long lSizeArray)
 {
 	if (!ibHttpGiven(paParams, lSizeArray, 0))
-		ibBackendCoreException::Error(_("HTTPServiceResponse: a response says its status code - New HTTPServiceResponse(200)"));
+		ibBackendRuntimeException::Error(_("HTTPServiceResponse: a response says its status code - New HTTPServiceResponse(200)"));
 	SetStatusCode(static_cast<long>(paParams[0]->GetInteger()));
 	if (ibHttpGiven(paParams, lSizeArray, 1)) {
 		ibValueStructure* const given = ibHttpHeld<ibValueStructure>(*paParams[1]);
 		if (given == nullptr)
-			ibBackendCoreException::Error(_("HTTPServiceResponse: the headers are a Structure - a name and its value"));
+			ibBackendRuntimeException::Error(_("HTTPServiceResponse: the headers are a Structure - a name and its value"));
 		m_headers = given;
 	}
 	return true;
@@ -841,7 +841,7 @@ bool ibValueHttpServiceResponse::Init(ibValue** paParams, const long lSizeArray)
 void ibValueHttpServiceResponse::SetStatusCode(long status)
 {
 	if (status < 100 || status > 599)
-		ibBackendCoreException::Error(_("HTTPServiceResponse: a status code is from 100 to 599: %d was given"), static_cast<int>(status));
+		ibBackendRuntimeException::Error(_("HTTPServiceResponse: a status code is from 100 to 599: %d was given"), static_cast<int>(status));
 	m_status = static_cast<int>(status);
 }
 
@@ -855,17 +855,17 @@ ibHttpResponse ibValueHttpServiceResponse::ToResponse() const
 		const ibString key = entry.key.GetString();
 		const std::string field = ibHttpUtf8(key);
 		if (!ibHttpIsToken(field))
-			ibBackendCoreException::Error(_("HTTPServiceResponse: '%s' is not a header name"), key);
+			ibBackendRuntimeException::Error(_("HTTPServiceResponse: '%s' is not a header name"), key);
 		for (const ibChar* const owned : kOwnedHeaders) {
 			if (key.IsSameAs(owned, false))
-				ibBackendCoreException::Error(_("HTTPServiceResponse: the header '%s' says how the message is carried, and that is not a script's to set"), key);
+				ibBackendRuntimeException::Error(_("HTTPServiceResponse: the header '%s' says how the message is carried, and that is not a script's to set"), key);
 		}
 		const ibValueTypes kind = entry.value.GetType();
 		if (kind != ibValueTypes::TYPE_STRING && kind != ibValueTypes::TYPE_NUMBER)
-			ibBackendCoreException::Error(_("HTTPServiceResponse: the value of the header '%s' is a string or a number"), key);
+			ibBackendRuntimeException::Error(_("HTTPServiceResponse: the value of the header '%s' is a string or a number"), key);
 		const ibString value = ibHttpTrimmed(entry.value.GetPString());   // a number goes on the wire as its digits, never `1 234`
 		if (ibHttpHoldsControl(value))
-			ibBackendCoreException::Error(_("HTTPServiceResponse: the value of the header '%s' holds a line break or a control character"), key);
+			ibBackendRuntimeException::Error(_("HTTPServiceResponse: the value of the header '%s' holds a line break or a control character"), key);
 		response.m_headers.emplace_back(field, ibHttpUtf8(value));
 	}
 	return response;
@@ -893,7 +893,7 @@ bool ibValueHttpServiceResponse::SetPropVal(const long lPropNum, const ibValue& 
 	case enHeaders: {
 		ibValueStructure* const given = ibHttpHeld<ibValueStructure>(varPropVal);
 		if (given == nullptr)
-			ibBackendCoreException::Error(_("HTTPServiceResponse: the headers are a Structure - a name and its value"));
+			ibBackendRuntimeException::Error(_("HTTPServiceResponse: the headers are a Structure - a name and its value"));
 		m_headers = given;
 		return true;
 	}
@@ -914,7 +914,7 @@ bool ibValueHttpServiceResponse::CallAsFunc(const long lMethodNum, ibValue& pvar
 			return false;
 		const ibValueBinaryData* const data = ibHttpHeld<ibValueBinaryData>(*paParams[0]);
 		if (data == nullptr)
-			ibBackendCoreException::Error(_("HTTPServiceResponse: SetBodyFromBinaryData takes a BinaryData"));
+			ibBackendRuntimeException::Error(_("HTTPServiceResponse: SetBodyFromBinaryData takes a BinaryData"));
 		m_body.assign(static_cast<const char*>(data->GetBuffer().GetData()), data->GetLength());
 		return true;
 	}

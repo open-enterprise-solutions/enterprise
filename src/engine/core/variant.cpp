@@ -1,6 +1,6 @@
 #include "core/variant.h"
 
-#include "core/exception.h"            // ibCoreException — a write denied, a text that is no number
+#include "core/core_exception.h"            // ibCoreException — a write denied, a text that is no number
 #include "core/formatString.h"         // ibFormatString — a number's text is its presentation
 #include "core/serialize/dataBuilder.h"   // ibDataNode — a value written, and read back
 

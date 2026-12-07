@@ -5,7 +5,7 @@
 #include "core/build.h"                    // GetBuildId, OES_VERSION_* — what is running, said first
 #include "core/fileSystem.h"               // journal/ sits with the dumps, in the diagnostic folder
 
-#include "core/exception.h"                // ibErrorText — the system's words for a code
+#include "core/core_exception.h"                // ibErrorText — the system's words for a code
 #include "core/fdatetime.h"                // ibDateTime — the run's stamp and each line's time
 #include "core/localization/locale.h"      // ibSystemLanguage — the machine's language, in the opening lines
 #include "core/system.h"                   // ibHostName, ibUserName, ibOsDescription — the machine, in the opening lines

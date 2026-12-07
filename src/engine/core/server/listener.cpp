@@ -4,7 +4,7 @@
 
 #include "core/server/listener.h"
 
-#include "core/exception.h"   // a listener refused is an exception with the reason
+#include "core/core_exception.h"   // a listener refused is an exception with the reason
 #include "core/fileConfig.h"  // ibFileConfig - backend.conf
 #include "core/fileSystem.h"  // ibFileExists
 

@@ -10,7 +10,7 @@
 #include "core/query/queryParser.h"  // a field picked for a branch is read by the ENGINE
 #include "core/query/queryRewrite.h" // ibQueryEnsureUniqueName — what to call a field with no natural name
 
-#include "core/exception.h"   // ibCoreException — what a refused field throws
+#include "core/core_exception.h"   // ibCoreException — what a refused field throws
 
 // ---------------------------------------------------------------------------
 //  The branches

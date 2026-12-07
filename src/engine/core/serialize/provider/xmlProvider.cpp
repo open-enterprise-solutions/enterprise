@@ -3,7 +3,7 @@
 #include "core/xml/xmlText.h"                // ibXmlWriter / ibCodePage — the engine's XML, written
 #include "core/xml/xmlDocument.h"            // ibXmlDocument — …and read, whole
 #include "core/utils/base64.h"               // ibBase64 — a binary's text and a string XML cannot hold
-#include "core/exception.h"                  // ibCoreException — the refusals
+#include "core/core_exception.h"                  // ibCoreException — the refusals
 #include "core/localization/dictionary.h"    // _() — their words
 
 #include <memory>

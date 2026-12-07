@@ -161,7 +161,7 @@ void ibRunContext::Enter(const ibByteCode::ibByteFunction* function, const ibByt
 			continue;
 		m_pRefLocVars[i] = &m_pLocVars[i];
 		if (bytecode == nullptr || !bytecode->GetParamDefValue((long)*function, i, m_pLocVars[i]))
-			ibBackendCoreException::Error(_("Missing required argument '%s'"),
+			ibBackendRuntimeException::Error(_("Missing required argument '%s'"),
 				function->m_listParam[static_cast<size_t>(i)].m_strName);
 	}
 

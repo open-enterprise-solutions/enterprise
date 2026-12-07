@@ -6,7 +6,7 @@
 #include "backend/query/provider/database/columnCodec.h"              // BindWriteValue (seed cell spread)
 #include "backend/databaseLayer/databaseQueryBuilder.h"               // ibDropIndex / ibQueryStatement (the seed upsert + uuid delete)
 #include "backend/restructureInfo.h"                                       // ibRestructureInfo — the apply-change ledger
-#include "backend/backend_exception.h"                                     // ibBackendCoreException — a refusal stops the apply
+#include "backend/databaseLayer/databaseLayerException.h"                  // ibBackendDatabaseException — a refusal stops the apply
 #include "backend/query/queryColumn.h"                                // ibBackendQueryColumn::GetName (friendly column name)
 #include "backend/query/queryable.h"                                       // ibBackendQueryable::GetQueryName / GetQueryTableName
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"     // L2-2 RenderMaterialization — derived-state triggers + view
@@ -894,9 +894,9 @@ static void ApplyMaterialization(ibSchemaBuilder& schema, ibDatabaseConnectionHo
 			ibApplyMaterialization(deferred.Connection(), spec, hasOld ? &was : nullptr);
 			return true;   // a refusal RAISES from L2-2 (docs/private/exceptions.md §5a)
 		}))
-		ibBackendCoreException::Error(
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Unknown, ibBackendDatabaseException::Format(
 			_("Failed to install the totals maintenance for %s - the restructuring was rolled back"),
-			LedgerName(t));
+			LedgerName(t)));
 
 	// ⚠ REPORTED ONLY WHEN THE DECLARATION ACTUALLY CHANGED — the intent stated at the top of this
 	// function, which had never been carried out. Every apply announced a rebuild for EVERY register
@@ -1212,9 +1212,9 @@ int DiffSnapshots(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& targ
 			// BOTH tables gate this: the rebuild reads the movements and writes the totals, and either
 			// one being new in this transaction makes it unreadable until the DDL commit.
 			if (!schema.RunOrDefer(sourceTable, cur.m_name, [table = cur, holder]() { return ibDerivedState::Regenerate(table, holder); }))
-				ibBackendCoreException::Error(
+				ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Unknown, ibBackendDatabaseException::Format(
 					_("Failed to rebuild the totals for %s - the restructuring was rolled back"),
-					LedgerName(cur));
+					LedgerName(cur)));
 		}
 	}
 

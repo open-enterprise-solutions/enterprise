@@ -824,7 +824,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 		const std::vector<ibDateTime> calendar = ibRegCalendarOf(ibValue(firstPeriod), endDate, cFold.m_unit, /*maxPeriods*/ 0);
 		// …to its ceiling (ibRegMaxLiveRows): every key in every period, counted before any of them is made.
 		if (!calendar.empty() && groups.size() > ibRegMaxLiveRows / calendar.size())
-			ibBackendCoreException::Error(_("%s: the balance and turnovers by period would make %llu rows (%zu keys over "
+			ibBackendRuntimeException::Error(_("%s: the balance and turnovers by period would make %llu rows (%zu keys over "
 				"%zu periods), more than a reading folded in memory may hold (%zu). Narrow the interval, read by a longer "
 				"period, or filter by the dimensions."), GetSynonym(),
 				static_cast<unsigned long long>(groups.size()) * calendar.size(), groups.size(), calendar.size(), ibRegMaxLiveRows);

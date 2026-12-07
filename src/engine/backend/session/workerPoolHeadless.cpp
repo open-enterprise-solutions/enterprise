@@ -1,6 +1,7 @@
 ﻿#include "workerPoolHeadless.h"
 
 #include "core/fiber/fiber.h"
+#include "core/scopeGuard.h"   // ibON_BLOCK_EXIT_SET — the wait's run base, put back however it ends
 
 #include "backend/session/session.h"   // ibSessionScope
 #include "backend/backend_exception.h" // ibBackendException
@@ -442,9 +443,17 @@ void ibWorkerPoolHeadless::Await(ibSession* session, const std::function<bool()>
 	// for what runs, passed it by: a client's exit then ran its teardown INSIDE the wait, and the frame the question
 	// stood in was gone when the wait woke (2026-10-23). Raised only from Idle — under a script the run is the
 	// script's — and lowered on the way out by the wait that raised it, as ibProcStackGuard lowers its own.
-	std::atomic<ibRunState>& run = ibSession::PUStateOf(session)->m_runState;
+	ibProcUnitState* const state = ibSession::PUStateOf(session);
+	
+	std::atomic<ibRunState>& run = state->m_runState;
 	ibRunState idle = ibRunState::Idle;
 	const bool raised = run.compare_exchange_strong(idle, ibRunState::Running);
+
+	// ⭐ THE WORK RUN WHILE THIS WAITS IS A RUN OF ITS OWN, on top of the script that asked: a failure that leaves it is
+	// said by its first frame, not by the first on the stack — the script beneath never sees it (ibProcUnit::
+	// ExecuteFrame). Put back on every exit, the cancel's too.
+	ibON_BLOCK_EXIT_SET(state->m_runContextBase, state->m_runContextBase);
+	state->m_runContextBase = state->GetCountRunContext();
 
 	for (;;) {
 		// The cancel BEFORE the next task, and done() under this lock: a flag read, nothing that calls

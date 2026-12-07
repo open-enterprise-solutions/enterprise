@@ -68,7 +68,7 @@ public:
 	// LockConflict if any item collides with another owner's lock —
 	// their keys meet (ibLockKey::Overlap) and either is Exclusive — at
 	// once, or after opts.timeoutMs of asking again when that is given;
-	// throws ibBackendCoreException when the lock file cannot be used.
+	// throws ibBackendRuntimeException when the lock file cannot be used.
 	//
 	// Owner identity (the holder) decides what counts as same-owner
 	// re-entry:

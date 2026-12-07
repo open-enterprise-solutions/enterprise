@@ -1,7 +1,7 @@
 #include "clusterRoute.h"
 
 #include "core/crypto/sessionToken.h"
-#include "core/exception.h"
+#include "core/core_exception.h"
 #include "core/serialize/dataBuilder.h"   // ibBinaryProvider — the first packet read where it lies
 #include "protocol/protocol.h"
 #include "protocol/protocolStudio.h"   // ibProtocol::ibDebug

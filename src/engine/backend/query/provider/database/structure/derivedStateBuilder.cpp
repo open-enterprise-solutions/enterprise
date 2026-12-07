@@ -11,9 +11,8 @@
 #include "backend/query/provider/database/structure/schemaBuilder.h"
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"   // ibCanMaterialize — the capability question belongs to L2-2
 #include "backend/restructureInfo.h"
-#include "backend/backend_exception.h"                // ibBackendCoreException — a rebuild refused aloud
 #include "backend/databaseLayer/connectionScope.h"    // the holder's own transaction scope (no L1 named here)
-#include "backend/databaseLayer/databaseLayerException.h"   // a fold slice a writer holds is a conflict, not a failure
+#include "backend/databaseLayer/databaseLayerException.h"   // a rebuild refused aloud; a fold slice a writer holds is a conflict, not a failure
 #include "backend/databaseLayer/databaseQueryBuilder.h" // L2 — the rebuild's INSERT … SELECT
 #include "backend/query/columnLayout.h"                 // ColumnFieldNames / ibSqlAliasOf — the read's output names
 
@@ -211,8 +210,8 @@ bool Regenerate(const ibSchemaTable& derived, ibDatabaseConnectionHolder* holder
 	for (const ibTotalsPeriod unit : spec.m_periodUnits) {
 		const ibQueryRelPtr folded = ReadAt(unit);
 		if (!folded)
-			ibBackendCoreException::Error(_("The derived table '%s' cannot be rebuilt: its source is not read from the database"),
-			                              derived.m_name);
+			ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Unknown, ibBackendDatabaseException::Format(
+				_("The derived table '%s' cannot be rebuilt: its source is not read from the database"), derived.m_name));
 		std::vector<ibString> columns;
 		std::vector<ibQueryProjItem> values;
 		const auto take = [&](const ibString& column, const ibString& output) {

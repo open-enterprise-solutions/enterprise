@@ -9,7 +9,7 @@
 // ICU's C interface - one of localization's ICU doors (core.vcxproj, core/CMakeLists.txt).
 #include "unicode/udat.h"   // udat_open, udat_getSymbols - the names CLDR has
 
-#include "core/exception.h"                 // ibCoreException - a language refused
+#include "core/core_exception.h"                 // ibCoreException - a language refused
 #include "core/localization/dictionary.h"   // _() - the refusal's words
 #include "core/localization/locale.h"       // ibLanguageOf - a language ICU has data for
 

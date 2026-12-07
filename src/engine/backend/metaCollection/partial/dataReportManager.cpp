@@ -75,7 +75,7 @@ bool ibValueManagerDataObjectExternalReport::CallAsFunc(const long lMethodNum, i
 			pvarRetValue = moduleManager->GetObjectValue();
 			return true;
 		}
-		ibBackendCoreException::Error(_("Failed to load report '%s'"), paParams[0]->GetString());
+		ibBackendException::Error(_("Failed to load report '%s'"), paParams[0]->GetString());
 	}
 	}
 	return false;

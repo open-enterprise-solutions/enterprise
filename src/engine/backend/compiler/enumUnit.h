@@ -2,7 +2,7 @@
 #define __ENUM_UNIT_H__
 
 #include "value.h"
-#include "core/exception.h"               // ibCoreException - a number no member has is refused in words
+#include "core/core_exception.h"               // ibCoreException - a number no member has is refused in words
 #include "core/serialize/dataBuilder.h"   // ibDataNode - the enum writes its member into one
 
 #include <memory>

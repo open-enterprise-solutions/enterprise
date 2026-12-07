@@ -83,7 +83,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(c
 		creator = FindFormObjectByFilter(request.m_formName, form_id);
 
 		if (creator == nullptr) {
-			ibBackendCoreException::Error(_("Form not found '%s'"), request.m_formName);
+			ibBackendRuntimeException::Error(_("Form not found '%s'"), request.m_formName);
 			return nullptr;
 		}
 	}
@@ -117,7 +117,7 @@ ibValue ibValueMetaObjectGenericData::GetTemplate(const ibString& strTemplateNam
 		creator = FindTemplateObjectByFilter(strTemplateName);
 
 		if (creator == nullptr) {
-			ibBackendCoreException::Error(_("Template not found '%s'"), strTemplateName);
+			ibBackendRuntimeException::Error(_("Template not found '%s'"), strTemplateName);
 			return ibValue();
 		}
 
@@ -125,7 +125,7 @@ ibValue ibValueMetaObjectGenericData::GetTemplate(const ibString& strTemplateNam
 		return creator->GetTemplateProvider().GetDataValue(creator->GetTemplateDesc(), creator->GetMetaData());
 	}
 
-	ibBackendCoreException::Error(_("Template not found!"));
+	ibBackendRuntimeException::Error(_("Template not found!"));
 	return ibValue();
 }
 
@@ -1676,7 +1676,7 @@ static long ibModuleMethodNum(const ibValue& unit, const ibString& methodName)
 {
 	const long found = unit.FindMethod(methodName);
 	if (found == ibNOT_FOUND)
-		ibBackendCoreException::Error(_("The manager module has no Public method '%s'"), methodName);
+		ibBackendRuntimeException::Error(_("The manager module has no Public method '%s'"), methodName);
 	return found;
 }
 
@@ -2753,12 +2753,12 @@ bool ibValueRecordDataObjectHierarchyRef::SetValueByMetaID(const ibMetaID& id, c
 	ibASSERT(valueMetaObject);
 
 	if (valueMetaObject->IsDataParent(id) && varMetaVal == GetSourceReference() && !varMetaVal.IsEmpty()) {
-		ibBackendCoreException::Error(_("You can't change your parent to yourself!"));
+		ibBackendException::Error(_("You can't change your parent to yourself!"));
 		return false;
 	}
 
 	if (valueMetaObject->IsDataPredefinedName(id)) {
-		ibBackendCoreException::Error(_("You cannot change predefined value!"));
+		ibBackendException::Error(_("You cannot change predefined value!"));
 		return false;
 	}
 
@@ -2916,7 +2916,7 @@ void CheckPredefinedTables(const ibValueRecordDataObjectHierarchyRef& object)
 					kept = value.CompareValueEQ(ibMaterializeCompositionValue(ibDeserializeValue(cell->second.m_value, metaData), metaData));
 			}
 			if (!kept)
-				ibBackendCoreException::Error(_("%s: line %i of the %s list is declared by the application and cannot be removed, moved or changed"),
+				ibBackendException::Error(_("%s: line %i of the %s list is declared by the application and cannot be removed, moved or changed"),
 					object.GetSourceCaption(), static_cast<int>(idx) + 1, table->GetSynonym());
 		}
 	}
@@ -2942,7 +2942,7 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 	// stopped the write and on which object, and a script cancel reads as a cancel. A refusal is the
 	// exception and nothing else: the connection scope rolls back, the object scope puts the object back.
 	const auto refuse = [this](const ibString& stage) -> bool {
-		ibBackendCoreException::Error(stage, GetSourceCaption());
+		ibBackendException::Error(stage, GetSourceCaption());
 		return false;
 	};
 
@@ -2988,7 +2988,7 @@ bool ibValueRecordDataObjectHierarchyRef::DeleteObject()
 		ibASSERT(valueMetaObject);
 		const ibGuid& objGuid = GetGuid();
 		if (valueMetaObject->FindPredefinedValue(objGuid) != nullptr) {
-			ibBackendCoreException::Error(_("%s cannot be deleted: it is a predefined element"),
+			ibBackendException::Error(_("%s cannot be deleted: it is a predefined element"),
 				GetSourceCaption());
 			return false;
 		}
@@ -3006,7 +3006,7 @@ bool ibValueRecordDataObjectHierarchyRef::DeleteObject()
 		ExecAsEvent(ibT("BeforeDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("%s: deletion cancelled by the BeforeDelete handler"),
+			ibBackendException::Error(_("%s: deletion cancelled by the BeforeDelete handler"),
 				GetSourceCaption());
 			return false;
 		}
@@ -3014,7 +3014,7 @@ bool ibValueRecordDataObjectHierarchyRef::DeleteObject()
 
 	if (!DeleteData()) {
 		scope.SafeRollBackTransaction();
-		ibBackendCoreException::Error(_("%s: failed to delete the object data"), GetSourceCaption());
+		ibBackendException::Error(_("%s: failed to delete the object data"), GetSourceCaption());
 		return false;
 	}
 
@@ -3023,7 +3023,7 @@ bool ibValueRecordDataObjectHierarchyRef::DeleteObject()
 		ExecAsEvent(ibT("OnDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("%s: deletion cancelled by the OnDelete handler"),
+			ibBackendException::Error(_("%s: deletion cancelled by the OnDelete handler"),
 				GetSourceCaption());
 			return false;
 		}
@@ -3099,7 +3099,7 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::WriteRecordSet()
 		// the whole point of this pass is that the user learns WHICH register refused and WHY.
 		// The write scope's dtor rolls back the unmatched Begin, so leaving through a throw is safe.
 		if (!record->WriteRecordSet())
-			ibBackendCoreException::Error(_("Failed to write the movements of register '%s'"),
+			ibBackendException::Error(_("Failed to write the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
 	}
 	return true;
@@ -3114,7 +3114,7 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::DeleteRecordSet()
 		// Same as WriteRecordSet — the register speaks for itself; this only names the one that
 		// returned a plain false without saying anything.
 		if (!record->DeleteRecordSet())
-			ibBackendCoreException::Error(_("Failed to clear the movements of register '%s'"),
+			ibBackendException::Error(_("Failed to clear the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
 	}
 	return true;
@@ -3137,7 +3137,7 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::DeleteRecordSet(ibD
 		if (record->IsModified())
 			continue;
 		if (!record->DeleteRecordSet())
-			ibBackendCoreException::Error(_("Failed to clear the movements of register '%s'"),
+			ibBackendException::Error(_("Failed to clear the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
 	}
 	return true;
@@ -3285,7 +3285,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	    && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
 	    && GetValueByMetaID(*GetMetaObject()->GetDataDeletionMark()).GetBoolean())
 	{
-		ibBackendCoreException::Error(_("%s cannot be posted: it is marked for deletion"),
+		ibBackendException::Error(_("%s cannot be posted: it is marked for deletion"),
 			GetSourceCaption());
 		return false;
 	}
@@ -3315,7 +3315,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// unwinds, and the object scope puts the object back. (Each branch used to reset the number and roll back by hand
 	// before raising - twelve copies, and every road that left by an exception of its own missed both.)
 	const auto refuse = [this](const ibString& stage) -> bool {
-		ibBackendCoreException::Error(stage, GetSourceCaption());
+		ibBackendException::Error(stage, GetSourceCaption());
 		return false;
 	};
 
@@ -3482,7 +3482,7 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 		ExecAsEvent(ibT("BeforeDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("%s: deletion cancelled by the BeforeDelete handler"),
+			ibBackendException::Error(_("%s: deletion cancelled by the BeforeDelete handler"),
 				GetSourceCaption());
 			return false;
 		}
@@ -3490,7 +3490,7 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 
 	if (!m_registerRecords->DeleteRecordSet()) {
 		scope.SafeRollBackTransaction();
-		ibBackendCoreException::Error(_("%s: failed to clear the register movements"),
+		ibBackendException::Error(_("%s: failed to clear the register movements"),
 			GetSourceCaption());
 		return false;
 	}
@@ -3498,7 +3498,7 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 	// sends its sequence's border back before its rows go.
 	if (!m_sequenceRecords->DeleteRecordSet()) {
 		scope.SafeRollBackTransaction();
-		ibBackendCoreException::Error(_("%s: failed to clear the sequence registrations"),
+		ibBackendException::Error(_("%s: failed to clear the sequence registrations"),
 			GetSourceCaption());
 		return false;
 	}
@@ -3508,7 +3508,7 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 		ExecAsEvent(ibT("OnDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("%s: deletion cancelled by the OnDelete handler"),
+			ibBackendException::Error(_("%s: deletion cancelled by the OnDelete handler"),
 				GetSourceCaption());
 			return false;
 		}
@@ -3516,7 +3516,7 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 
 	if (!DeleteData()) {
 		scope.SafeRollBackTransaction();
-		ibBackendCoreException::Error(_("%s: failed to delete the object data"), GetSourceCaption());
+		ibBackendException::Error(_("%s: failed to delete the object data"), GetSourceCaption());
 		return false;
 	}
 
@@ -4035,7 +4035,7 @@ bool ibValueRecordSetObject::WriteRecordSet(bool replace, bool clearTable)
 		ExecAsEvent(ibT("BeforeWrite"), cancel, replacing);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("Register '%s': writing cancelled by the BeforeWrite handler"),
+			ibBackendException::Error(_("Register '%s': writing cancelled by the BeforeWrite handler"),
 				m_metaObject->GetSynonym());
 			return false;
 		}
@@ -4045,7 +4045,7 @@ bool ibValueRecordSetObject::WriteRecordSet(bool replace, bool clearTable)
 	// this names the register whose rows could not be stored.
 	if (!SaveData(replace, clearTable)) {
 		scope.SafeRollBackTransaction();
-		ibBackendCoreException::Error(_("Register '%s': failed to store the records"),
+		ibBackendException::Error(_("Register '%s': failed to store the records"),
 			m_metaObject->GetSynonym());
 		return false;
 	}
@@ -4055,7 +4055,7 @@ bool ibValueRecordSetObject::WriteRecordSet(bool replace, bool clearTable)
 		ExecAsEvent(ibT("OnWrite"), cancel, replacing);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("Register '%s': writing cancelled by the OnWrite handler"),
+			ibBackendException::Error(_("Register '%s': writing cancelled by the OnWrite handler"),
 				m_metaObject->GetSynonym());
 			return false;
 		}
@@ -4075,7 +4075,7 @@ bool ibValueRecordSetObject::DeleteRecordSet()
 		ExecAsEvent(ibT("BeforeDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("Register '%s': deletion cancelled by the BeforeDelete handler"),
+			ibBackendException::Error(_("Register '%s': deletion cancelled by the BeforeDelete handler"),
 				m_metaObject->GetSynonym());
 			return false;
 		}
@@ -4083,7 +4083,7 @@ bool ibValueRecordSetObject::DeleteRecordSet()
 
 	if (!DeleteData()) {
 		scope.SafeRollBackTransaction();
-		ibBackendCoreException::Error(_("Register '%s': failed to delete the records"),
+		ibBackendException::Error(_("Register '%s': failed to delete the records"),
 			m_metaObject->GetSynonym());
 		return false;
 	}
@@ -4093,7 +4093,7 @@ bool ibValueRecordSetObject::DeleteRecordSet()
 		ExecAsEvent(ibT("OnDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
-			ibBackendCoreException::Error(_("Register '%s': deletion cancelled by the OnDelete handler"),
+			ibBackendException::Error(_("Register '%s': deletion cancelled by the OnDelete handler"),
 				m_metaObject->GetSynonym());
 			return false;
 		}
@@ -4107,7 +4107,7 @@ bool ibValueRecordSetObject::GetAt(const ibValue& varKeyValue, ibValue& pvarValu
 {
 	long index = varKeyValue.GetUInteger();
 	if (index >= GetRowCount() && !appData->StudioMode()) {
-		ibBackendCoreException::Error(_("Array index out of bounds"));
+		ibBackendRuntimeException::Error(_("Array index out of bounds"));
 		return false;
 	}
 	pvarValue = new ibValueRecordSetObjectRegisterReturnLine(this, GetItem(index));
@@ -4377,7 +4377,7 @@ bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterColumnCollection::Get
 	// — the condition already meant "out of range AND not in the studio". Spelled out;
 	// the studio-mode exemption is preserved, not introduced (see docs/portability.md).
 	if (index >= m_listColumnInfo.size() && !appData->StudioMode()) {
-		ibBackendCoreException::Error(_("Index goes beyond array"));
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 		return false;
 	}
 

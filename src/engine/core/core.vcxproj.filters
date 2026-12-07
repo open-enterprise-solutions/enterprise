@@ -168,7 +168,7 @@
     <ClCompile Include="diagnostics\leakTracker.cpp">
       <Filter>diagnostics</Filter>
     </ClCompile>
-    <ClCompile Include="exception.cpp" />
+    <ClCompile Include="core_exception.cpp" />
     <ClCompile Include="fboolean.cpp" />
     <ClCompile Include="fdatetime.cpp" />
     <ClCompile Include="fdatetimeParse.cpp" />
@@ -474,7 +474,7 @@
     <ClInclude Include="diagnostics\leakTracker.h">
       <Filter>diagnostics</Filter>
     </ClInclude>
-    <ClInclude Include="exception.h" />
+    <ClInclude Include="core_exception.h" />
     <ClInclude Include="fboolean.h" />
     <ClInclude Include="fdatetime.h" />
     <ClInclude Include="fiber\fiber.h">

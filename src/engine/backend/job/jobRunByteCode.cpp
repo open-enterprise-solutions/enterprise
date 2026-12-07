@@ -12,6 +12,7 @@
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/databaseLayer/databaseLayer.h"
 #include "backend/backend_exception.h"
+#include "backend/session/sessionException.h"   // ibBackendSessionException — no connection to write through
 #include "backend/logger/logger.h"          // the journal the warning is written to before the run moves
 #include "backend/compiler/compileCode.h"   // the code is COMPILED here, against this application
 #include "backend/compiler/compileModule.h" // ...parented to the root, which is what it must see
@@ -196,12 +197,12 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 	{
 		std::shared_ptr<ibDatabaseLayer> layer = session != nullptr ? session->EnsureConnection() : nullptr;
 		if (!layer)
-			ibBackendCoreException::Error(_("Running code: the session has no connection to write through"));
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Running code: the session has no connection to write through"));
 
 		ibValueModuleManagerRuntimeApplication* const mm = session->GetManagerModule();
 		std::shared_ptr<ibProcUnit> unit = mm != nullptr ? mm->GetProcUnit() : nullptr;
 		if (!unit)
-			ibBackendCoreException::Error(_("Running code: the session has no runtime"));
+			ibBackendException::Error(_("Running code: the session has no runtime"));
 
 		// ⭐⭐ COMPILED HERE, PARENTED ON THIS APPLICATION'S OWN ROOT. That parent is the whole of
 		// what makes the code able to do anything: `Catalogs`, `Documents`, the metatype collections,
@@ -218,7 +219,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 		// diverge… this way it is guaranteed to pull exactly what is needed"*).
 		const ibByteCode* const root = mm->GetByteCode();
 		if (root == nullptr)
-			ibBackendCoreException::Error(
+			ibBackendException::Error(
 				_("Running code: this session has no root module to compile against"));
 
 		// 🛑⭐⭐ THE ROOT UNIT HAS TO BE RUNNING THE ROOT BYTECODE, or the pair below cannot match.
@@ -235,7 +236,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 		// (moduleManager.cpp).
 		if (unit->GetByteCode() != root) {
 			if (!root->m_bCompile)
-				ibBackendCoreException::Error(
+				ibBackendException::Error(
 					_("Running code: this application's root module is not compiled, so there is "
 					  "nothing for the code to resolve names against"));
 			unit->Execute(*root, /*delta*/ false);
@@ -245,7 +246,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 		ibCompileCode compiler(ibT("JobCode"), ibT("JobCode"));
 		compiler.SetParent(root);
 		if (!compiler.Compile(text))
-			ibBackendCoreException::Error(
+			ibBackendCompileException::Error(
 				_("Running code: it did not compile here. The running application is not the one it was "
 				  "written against."));
 

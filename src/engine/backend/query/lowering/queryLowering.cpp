@@ -21,7 +21,6 @@
 #include "backend/query/queryProvider.h"                          // ibBackendQueryProvider — what a source's provider is asked (CanDeclareNamedQuery, ResolveReferenceTarget…)
 #include "backend/appData.h"                                      // ibApplicationInstance::GetQueryableFactory
 #include "backend/tabularModel.h"     // ibComparisonType
-#include "backend/backend_exception.h"                            // ibBackendCoreException
 #include "core/fiber/fiber.h"                                     // StackLow — a nested query is native recursion with no count
 #include "backend/system/value/valueType.h"   // ibValueTypeDescription::AdjustValue — a field's empty value, for a NULL key
 #include "core/query/queryAggregates.h"                           // ibQueryAggregatesFor — CheckNames refuses what a type does not admit

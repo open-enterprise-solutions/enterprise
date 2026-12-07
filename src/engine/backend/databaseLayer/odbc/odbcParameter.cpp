@@ -1,6 +1,6 @@
 #include "odbcParameter.h"
 #include "backend/databaseLayer/databaseLayer.h"
-#include "backend/backend_exception.h"
+#include "backend/databaseLayer/databaseLayerException.h"   // ibBackendDatabaseException — a kind it cannot describe
 
 #include <sqlext.h>
 #include <cstring>
@@ -90,8 +90,8 @@ void ibDatabaseParameterODBC::RequireDescribable() const
 	case PARAM_DATETIME: case PARAM_BOOL: case PARAM_BLOB: case PARAM_NULL:
 		return;
 	}
-	ibBackendCoreException::Error(
-		_("ODBC: a parameter of kind %d cannot be described for binding"), m_nParameterType);
+	ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Driver, ibBackendDatabaseException::Format(
+		_("ODBC: a parameter of kind %d cannot be described for binding"), m_nParameterType));
 }
 
 void* ibDatabaseParameterODBC::GetDataPtr()

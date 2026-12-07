@@ -55,9 +55,9 @@ bool RunParameterizedRowBody(ibSession* session, const ibValueMetaObjectParamete
 	// broken job indistinguishable from a finished one: Succeeded in the list, a line in the
 	// journal, and nothing executed.
 	if (session == nullptr || metaJob == nullptr)
-		ibBackendCoreException::Error(_("the job has no session"));
+		ibBackendException::Error(_("the job has no session"));
 	if (!rowGuid.isValid())
-		ibBackendCoreException::Error(_("the job row is missing"));
+		ibBackendException::Error(_("the job row is missing"));
 
 	// LOAD ONCE, run, stamp — on the object that was loaded. A second copy would move the row's
 	// data version behind this one's back, and the next write against it would be refused as
@@ -66,7 +66,7 @@ bool RunParameterizedRowBody(ibSession* session, const ibValueMetaObjectParamete
 		metaJob->CreateObjectValue(ibObjectMode::OBJECT_ITEM, rowGuid));
 
 	if (object == nullptr)
-		ibBackendCoreException::Error(_("the job row could not be read"));
+		ibBackendException::Error(_("the job row could not be read"));
 
 	// STILL ACTIVE? The row may have been switched off between the tick's decision and now, and a
 	// switched-off row must not run on a schedule. Its entry is withdrawn on the next write; this
@@ -107,7 +107,7 @@ bool ibValueMetaObjectParameterizedJob::RunHandler(const ibGuid& objGuid) const
 	// Swallowing it here would make a broken job look like one that did nothing.
 	ibValue* params[] = { &jobReference };
 	if (!ibRuntimeModuleDataObject::ExecAsManagerEvent(this, ibT("JobProcessing"), params, 1))
-		ibBackendCoreException::Error(_("the job module is not registered in this session"));
+		ibBackendException::Error(_("the job module is not registered in this session"));
 	return true;
 }
 

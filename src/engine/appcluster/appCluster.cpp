@@ -9,7 +9,7 @@
 #include <wx/cmdline.h>
 
 #include "core/diagnostics/crashGuard.h"   // ibCrashGuard::Install — the process's journal and dumps
-#include "core/exception.h"                // ibCoreException — the listener refused, with the reason
+#include "core/core_exception.h"                // ibCoreException — the listener refused, with the reason
 #include "core/fileSystem.h"               // ibBackendConfPath — the certificate the port speaks TLS over
 #include "core/server/clusterControl.h"
 #include "core/server/listener.h"

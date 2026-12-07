@@ -181,7 +181,7 @@ private:
 	// prologue, which on a tight fiber is the overflow; Execute asks
 	// StackLow first, from a frame small enough to still raise.
 	void Execute(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta);
-	void ExecuteBody(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta);
+	void ExecuteFrame(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta);
 public:
 
 	// `evalMode` says WHAT this evaluation is, and everything else follows from it (backend_core.h):

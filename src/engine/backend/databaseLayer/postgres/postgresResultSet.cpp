@@ -84,7 +84,7 @@ ibString ibDatabaseResultSetPostgres::GetResultString(int nField)
 		// Nothing turns binary mode on today (m_bBinaryResults is never set), so
 		// this raises only if somebody enables it before implementing the decode.
 		ibDatabaseLayerException::Throw(
-			ibBackendDatabaseException::Kind::Unknown,
+			ibBackendDatabaseException::Kind::Driver,
 			DATABASE_LAYER_ERROR,
 			/*sqlState*/ ibEmptyString,
 			ibT("PostgreSQL: binary result decoding is not implemented"));
@@ -117,7 +117,7 @@ long long ibDatabaseResultSetPostgres::GetResultLong(int nField)
 		// Nothing turns binary mode on today (m_bBinaryResults is never set), so
 		// this raises only if somebody enables it before implementing the decode.
 		ibDatabaseLayerException::Throw(
-			ibBackendDatabaseException::Kind::Unknown,
+			ibBackendDatabaseException::Kind::Driver,
 			DATABASE_LAYER_ERROR,
 			/*sqlState*/ ibEmptyString,
 			ibT("PostgreSQL: binary result decoding is not implemented"));
@@ -151,7 +151,7 @@ bool ibDatabaseResultSetPostgres::GetResultBool(int nField)
 		// Nothing turns binary mode on today (m_bBinaryResults is never set), so
 		// this raises only if somebody enables it before implementing the decode.
 		ibDatabaseLayerException::Throw(
-			ibBackendDatabaseException::Kind::Unknown,
+			ibBackendDatabaseException::Kind::Driver,
 			DATABASE_LAYER_ERROR,
 			/*sqlState*/ ibEmptyString,
 			ibT("PostgreSQL: binary result decoding is not implemented"));
@@ -228,7 +228,7 @@ double ibDatabaseResultSetPostgres::GetResultDouble(int nField)
 		// Nothing turns binary mode on today (m_bBinaryResults is never set), so
 		// this raises only if somebody enables it before implementing the decode.
 		ibDatabaseLayerException::Throw(
-			ibBackendDatabaseException::Kind::Unknown,
+			ibBackendDatabaseException::Kind::Driver,
 			DATABASE_LAYER_ERROR,
 			/*sqlState*/ ibEmptyString,
 			ibT("PostgreSQL: binary result decoding is not implemented"));
@@ -259,7 +259,7 @@ ibNumber ibDatabaseResultSetPostgres::GetResultNumber(int nField)
 		// Nothing turns binary mode on today (m_bBinaryResults is never set), so
 		// this raises only if somebody enables it before implementing the decode.
 		ibDatabaseLayerException::Throw(
-			ibBackendDatabaseException::Kind::Unknown,
+			ibBackendDatabaseException::Kind::Driver,
 			DATABASE_LAYER_ERROR,
 			/*sqlState*/ ibEmptyString,
 			ibT("PostgreSQL: binary result decoding is not implemented"));

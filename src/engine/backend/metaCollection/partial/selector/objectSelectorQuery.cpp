@@ -4,6 +4,7 @@
 
 #include "backend/appData.h"
 #include "backend/session/session.h"
+#include "backend/query/queryException.h"   // ibBackendQueryNameException — a filter naming no field
 #include "backend/query/dataQueryBuilder.h"   // L3 door — selector reads
 #include "backend/system/value/valueMap.h"    // ibValueStructure — the filter a record's Select is given
 
@@ -40,7 +41,7 @@ void ibValueSelectorRecordDataObject::ApplyFilter(ibDataQueryBuilder& query) con
 			const ibString name = filter->GetPropName(key);
 			const std::shared_ptr<const ibBackendQueryColumn> col = GetQueryable()->ResolveColumnByName(name);
 			if (col == nullptr)
-				ibBackendCoreException::Error(_("filter names '%s', which is not a field of '%s'"), name, m_metaObject->GetName());
+				ibBackendQueryNameException::Error(_("filter names '%s', which is not a field of '%s'"), name, m_metaObject->GetName());
 			ibValue value;
 			filter->GetPropVal(key, value);
 			query.Where(col, value);

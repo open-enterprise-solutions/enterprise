@@ -85,7 +85,7 @@ void ibValueMetaObjectParameterizedJob::CallAsCommand(ibActionID id, const ibUni
 				if (srcForm != nullptr) srcForm->UpdateForm();
 			}
 		}
-		// Catch the BASE, not ibBackendCoreException: a denied right and a lock conflict are
+		// Catch the BASE, not ibBackendRuntimeException: a denied right and a lock conflict are
 		// ibBackendException too, and catching only Core would drop them into catch(...) — the run
 		// refused for lack of rights, with nothing but a line in the log to say so.
 		catch (const ibBackendInterruptException&) {}

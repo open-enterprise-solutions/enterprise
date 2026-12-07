@@ -105,8 +105,8 @@ bool ibValueXmlNamespaceContext::CallAsFunc(const long lMethodNum, ibValue& pvar
 			return paParams[0]->GetString();
 		const ibString type = lSizeArray < 1 ? ibString(ibT("Undefined")) : paParams[0]->GetClassName();
 		if (prefix)
-			ibBackendCoreException::Error(_("XMLNamespaceContext: a prefix is a string, not a value of the type '%s'"), type);
-		ibBackendCoreException::Error(_("XMLNamespaceContext: a namespace URI is a string, not a value of the type '%s'"), type);
+			ibBackendRuntimeException::Error(_("XMLNamespaceContext: a prefix is a string, not a value of the type '%s'"), type);
+		ibBackendRuntimeException::Error(_("XMLNamespaceContext: a namespace URI is a string, not a value of the type '%s'"), type);
 		return ibString();
 	};
 
@@ -227,7 +227,7 @@ void ibValueXmlReader::OpenFile(const ibString& path)
 
 	auto file = std::make_unique<std::ifstream>(ibPathOf(path), std::ios::binary);
 	if (!file->is_open())
-		ibBackendCoreException::Error(_("XMLReader: cannot open the file '%s' for reading"), path);
+		ibBackendRuntimeException::Error(_("XMLReader: cannot open the file '%s' for reading"), path);
 
 	m_parser = std::make_unique<ibXmlParser>(ibT("XMLReader"), ibXmlParser::kBytes);
 	m_parser->SetCdataSectionAsText(m_cdataAsText);
@@ -269,7 +269,7 @@ void ibValueXmlReader::SetCdataSectionAsText(bool asText)
 	if (asText == m_cdataAsText)
 		return;
 	if (m_begun)
-		ibBackendCoreException::Error(_("XMLReader: CDATASectionAsText is set before the first Read - the reading has begun"));
+		ibBackendRuntimeException::Error(_("XMLReader: CDATASectionAsText is set before the first Read - the reading has begun"));
 	m_cdataAsText = asText;
 	if (m_parser != nullptr)
 		m_parser->SetCdataSectionAsText(asText);
@@ -281,7 +281,7 @@ void ibValueXmlReader::SetIgnoreDocumentType(bool ignore)
 	if (ignore == m_ignoreDocumentType)
 		return;
 	if (m_begun)
-		ibBackendCoreException::Error(_("XMLReader: IgnoreDocumentType is set before the first Read - the reading has begun"));
+		ibBackendRuntimeException::Error(_("XMLReader: IgnoreDocumentType is set before the first Read - the reading has begun"));
 	m_ignoreDocumentType = ignore;
 	if (m_parser != nullptr)
 		m_parser->SetDocumentTypeAsNode(!ignore);
@@ -306,7 +306,7 @@ bool ibValueXmlReader::Fill()
 			m_file->read(m_chunk.data(), static_cast<std::streamsize>(ibXmlParser::kChunk));
 			const size_t size = static_cast<size_t>(m_file->gcount());
 			if (m_file->bad())
-				ibBackendCoreException::Error(_("XMLReader: reading the file '%s' failed"), m_fileName);
+				ibBackendRuntimeException::Error(_("XMLReader: reading the file '%s' failed"), m_fileName);
 			m_parser->Feed(m_chunk.data(), size, size < ibXmlParser::kChunk, m_fileName);
 		}
 		else {
@@ -337,14 +337,14 @@ bool ibValueXmlReader::Fill()
 bool ibValueXmlReader::Read()
 {
 	if (!m_open)
-		ibBackendCoreException::Error(_("XMLReader: no text or file is open"));
+		ibBackendRuntimeException::Error(_("XMLReader: no text or file is open"));
 
 	m_attribute = -1;
 	for (;;) {
 		while (m_queue.empty()) {
 			if (!m_failure.empty()) {
 				m_current = ibNode();
-				ibBackendCoreException::Error(ibT("%s"), m_failure);
+				ibBackendRuntimeException::Error(ibT("%s"), m_failure);
 			}
 			if (!Fill()) {
 				m_current = ibNode();
@@ -421,7 +421,7 @@ ibValue ibValueXmlReader::AttributeValue(const ibValue& indexOrName, const ibStr
 		return index < 0 ? ibValue() : ibValue(attributes[static_cast<size_t>(index)].m_value);
 	}
 	if (indexOrName.GetType() != ibValueTypes::TYPE_STRING)
-		ibBackendCoreException::Error(_("XMLReader: an attribute is found by its number or its name, not by a value of the type '%s'"),
+		ibBackendRuntimeException::Error(_("XMLReader: an attribute is found by its number or its name, not by a value of the type '%s'"),
 			indexOrName.GetClassName());
 	const ibString name = indexOrName.GetString();
 	for (const ibAttribute& attribute : attributes) {
@@ -613,7 +613,7 @@ bool ibValueXmlReader::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, 
 		if (lSizeArray < 1)
 			return false;
 		if (paParams[0]->GetType() != ibValueTypes::TYPE_NUMBER)
-			ibBackendCoreException::Error(_("XMLReader: an attribute is asked for by its number - a value of the type '%s' is not a number"),
+			ibBackendRuntimeException::Error(_("XMLReader: an attribute is asked for by its number - a value of the type '%s' is not a number"),
 				paParams[0]->GetClassName());
 		const long index = ibAttributeIndex(paParams[0]->GetNumber(), m_current.m_attributeArray.size());
 		if (index < 0) {
@@ -662,7 +662,7 @@ ibString ibXmlStringParam(ibValue** paParams, const long lSizeArray, long at, co
 	if (lSizeArray > at && paParams[at]->GetType() == ibValueTypes::TYPE_STRING)
 		return paParams[at]->GetString();
 	const ibString type = lSizeArray > at ? paParams[at]->GetClassName() : ibString(ibT("Undefined"));
-	ibBackendCoreException::Error(_("XMLWriter: %s is a string, not a value of the type '%s'"), what, type);
+	ibBackendRuntimeException::Error(_("XMLWriter: %s is a string, not a value of the type '%s'"), what, type);
 	return ibString();
 }
 
@@ -723,7 +723,7 @@ ibValueXmlWriter::~ibValueXmlWriter()
 ibXmlWriter& ibValueXmlWriter::Target()
 {
 	if (m_writer == nullptr)
-		ibBackendCoreException::Error(_("XMLWriter: no file or string is open - OpenFile or SetString first"));
+		ibBackendRuntimeException::Error(_("XMLWriter: no file or string is open - OpenFile or SetString first"));
 	return *m_writer;
 }
 
@@ -733,7 +733,7 @@ ibCodePage ibXmlPageNamed(const ibString& encoding)
 {
 	const ibCodePage page = ibCodePage::Find(encoding.IsEmpty() ? ibString(ibT("UTF-8")) : encoding);
 	if (page.Kind() == ibCodePage::kUnknown)
-		ibBackendCoreException::Error(_("XMLWriter: the encoding '%s' is not supported; supported: %s"),
+		ibBackendRuntimeException::Error(_("XMLWriter: the encoding '%s' is not supported; supported: %s"),
 			encoding, ibCodePage::Supported());
 	return page;
 }
@@ -753,7 +753,7 @@ void ibValueXmlWriter::OpenFile(const ibString& path, const ibString& encoding, 
 
 	auto file = std::make_unique<std::ofstream>(ibPathOf(path), std::ios::binary | std::ios::trunc);
 	if (!file->is_open())
-		ibBackendCoreException::Error(_("XMLWriter: cannot open the file '%s' for writing"), path);
+		ibBackendRuntimeException::Error(_("XMLWriter: cannot open the file '%s' for writing"), path);
 
 	Release();
 	m_page = page;
@@ -793,7 +793,7 @@ void ibValueXmlWriter::Flush()
 	if (m_bytes.GetDataLen() < ibXmlParser::kChunk)
 		return;
 	if (!m_file->write(static_cast<const char*>(m_bytes.GetData()), static_cast<std::streamsize>(m_bytes.GetDataLen())))
-		ibBackendCoreException::Error(_("XMLWriter: writing to the file '%s' failed"), m_fileName);
+		ibBackendRuntimeException::Error(_("XMLWriter: writing to the file '%s' failed"), m_fileName);
 	m_bytes.SetDataLen(0);
 }
 
@@ -817,7 +817,7 @@ void ibValueXmlWriter::Release()
 		static_cast<std::streamsize>(bytes.GetDataLen())));
 	file->close();
 	if (file->fail() || !written)
-		ibBackendCoreException::Error(_("XMLWriter: writing to the file '%s' failed"), fileName);
+		ibBackendRuntimeException::Error(_("XMLWriter: writing to the file '%s' failed"), fileName);
 }
 
 ibString ibValueXmlWriter::Close()
@@ -866,7 +866,7 @@ void ibValueXmlWriter::WriteCurrent(const ibValueXmlReader& reader)
 	case ibXmlNodeType_Attribute:
 		// The parts of a declaration or a document type stand as attributes for reading, and are not an element's.
 		if (node.m_type != ibXmlNodeType_StartElement)
-			ibBackendCoreException::Error(_("XMLWriter: WriteCurrent writes an element's attribute - '%s' is a part of the %s"),
+			ibBackendRuntimeException::Error(_("XMLWriter: WriteCurrent writes an element's attribute - '%s' is a part of the %s"),
 				reader.Name(), node.m_type == ibXmlNodeType_XMLDeclaration ? _("XML declaration") : _("document type"));
 		writer.WriteAttribute(reader.Name(), reader.NamespaceURI(), reader.Value());
 		break;
@@ -937,7 +937,7 @@ bool ibValueXmlWriter::SetPropVal(const long lPropNum, const ibValue& varPropVal
 		return true;
 	case enIndentString: {
 		if (varPropVal.GetType() != ibValueTypes::TYPE_STRING)
-			ibBackendCoreException::Error(_("XMLWriter: IndentString is a string, not a value of the type '%s'"),
+			ibBackendRuntimeException::Error(_("XMLWriter: IndentString is a string, not a value of the type '%s'"),
 				varPropVal.GetClassName());
 		const ibString indentString = varPropVal.GetString();
 		ibXmlWriter::CheckIndentString(ibT("XMLWriter"), indentString);
@@ -1014,7 +1014,7 @@ bool ibValueXmlWriter::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, 
 	case enWriteCurrent: {
 		const ibValueXmlReader* reader = lSizeArray > 0 ? dynamic_cast<const ibValueXmlReader*>(paParams[0]->GetRef()) : nullptr;
 		if (reader == nullptr)
-			ibBackendCoreException::Error(_("XMLWriter: WriteCurrent writes what an XMLReader stands on - not a value of the type '%s'"),
+			ibBackendRuntimeException::Error(_("XMLWriter: WriteCurrent writes what an XMLReader stands on - not a value of the type '%s'"),
 				lSizeArray > 0 ? paParams[0]->GetClassName() : ibString(ibT("Undefined")));
 		WriteCurrent(*reader);
 		break;
