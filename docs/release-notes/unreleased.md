@@ -680,6 +680,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A table bound to what is no table shows nothing.** A table whose binding led to something else - an object, a
+  string - took it for its table and called it as one, and the designer closed when it read such a form. It takes what
+  its binding gives only if it is a table now, as it takes any value; anything else leaves it empty (#787).
 - **A command pressed in a list runs on the row the list stands on.** A command whose Parameter type is a reference
   got its `CommandParameter` from an object form, the object's reference, but from a list form nothing. It runs on
   what the place it is pressed in stands on now: in a table's command bar that table's current row - its reference,

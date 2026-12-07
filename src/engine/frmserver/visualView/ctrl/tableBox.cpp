@@ -350,9 +350,12 @@ void ibValueModelTableBox::CreateModel(bool recreateModel)
 {
 	if (!m_propertySource->IsEmptyProperty()) {
 
-		if (!m_propertySource->IsEmptyProperty() && m_formOwner != nullptr &&
-			m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), m_tableModel)) {
-		}
+		// What the binding yields comes in through the door any value comes into the table by (SetControlValue), as a
+		// grid's does: a model only if it is one. Read straight into the model's holder, it was called as a model
+		// whatever it was - a form's object was, through another class's table of methods (#787).
+		ibValue bound;
+		if (m_formOwner != nullptr && m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), bound))
+			SetControlValue(bound);
 
 		CreateTable(false);
 	}

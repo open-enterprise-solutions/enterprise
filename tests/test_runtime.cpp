@@ -4747,6 +4747,38 @@ TEST_F(FormRuntime, ATableOverAValueTableNamesNoRecord) {
 	EXPECT_EQ(table->GetSourceReference(), nullptr);
 }
 
+// A TABLE TAKES A MODEL ONLY IF ITS BINDING YIELDS ONE (#787), through the door any value comes into it by
+// (SetControlValue). Read straight into the model's holder, what the binding yielded was called as a model whatever it
+// was: a table bound to a form's object called the object through another class's table of methods, and the designer
+// fell. Bound here to an attribute holding a structure: the table's value is never the structure, and its commands,
+// asked of a table that resolves its model through the binding, are asked of no structure - the call is the assertion.
+TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
+	auto session = std::make_shared<FramedSession>(wxT("form-table-no-model"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	ibValuePtr<ReadableForm> form(new ReadableForm());
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	ibValuePtr<ibValueStructure> object(new ibValueStructure());
+	ibFormAttributeValue* attr = form->AddAttribute(wxT("Src"), g_valueStructureCLSID, ibValue());
+	ASSERT_NE(attr, nullptr);
+	attr->SetHeldValue(ibValue(static_cast<ibValue*>(static_cast<ibValueStructure*>(object))));
+
+	ibValueModelTableBox* table = dynamic_cast<ibValueModelTableBox*>(form->CreateControl(ibT("Table"), form));
+	ASSERT_NE(table, nullptr);
+	table->SetSource(attr->GetId());
+
+	ibValue shown;
+	table->GetControlValue(shown);
+	ibValueStructure* held = nullptr;
+	EXPECT_FALSE(shown.ConvertToValue(held));
+
+	table->GetStandardCommands(form->GetTypeForm());
+}
+
 // A BUTTON AS A TILE - the representation a finger presses: the picture large over the caption and a note under
 // them. What the server says of it: the member of the button's own Representation, the note saved with the button,
 // and the state a client draws from - the note going with a tile alone. The buttons are made by a form born against
