@@ -241,7 +241,8 @@ ibString MakeTypeString(const ibMetaData* metaData, const ibTypeDescription& typ
 ibDataNode& AppendSource(ibDataNode& parent, const ibString& label, const std::vector<ibSourceHop>& path,
 	const std::vector<ibMetaID>& refTypes, bool tableSection)
 {
-	ibDataNode& row = parent.AddChild(0, static_cast<ibMetaID>(parent.Children().size() + 1));
+	const ibMetaID place = static_cast<ibMetaID>(parent.Children().size() + 1);
+	ibDataNode& row = parent.AddChild(0, place);
 	row.SetValue(ibProtocol::ibView::ibFormDesigner::Name, label);
 
 	std::vector<ibDataValue> hops;
@@ -359,7 +360,8 @@ bool ibPropertySource::GetProtocolValue(ibDataNode& row, ibReader reader)
 					? metaData->GetAvailableCtor(clsid) : ibValue::GetAvailableCtor(clsid);
 				if (ctor == nullptr)
 					continue;
-				ibDataNode& entry = named.AddChild(0, static_cast<ibMetaID>(named.Children().size() + 1));
+				const ibMetaID place = static_cast<ibMetaID>(named.Children().size() + 1);
+				ibDataNode& entry = named.AddChild(0, place);
 				entry.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 				entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());
 				entry.SetValue(ibProtocol::ibSchema::ibProperties::Picture, ibBackendPicture::SendPicture(clsid));

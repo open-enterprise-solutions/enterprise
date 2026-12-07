@@ -178,6 +178,24 @@ done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- '
   $n++;
 ')
 
+# 8. A node is not read in the statement that writes it (writing-code.md section 12): the range its Children() or
+# Fields() returns holds the packet's bytes until the statement ends, so the write copies the whole packet first. Every
+# row of the studio's context menus copied the frame it was drawn in (#682). Asked of the ADDED lines under src/engine
+# only, never of a comment.
+while IFS=$'\t' read -r file n; do
+  [ -n "$file" ] || continue
+  report "$file" "$n" "a node written with its own Children() or Fields() in the same statement - the range holds the packet's bytes until the statement ends, so the write copies the whole packet first. Count on a line of its own: const ibMetaID place = ...; then AddChild(0, place). See docs/writing-code.md section 12."
+done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- 'src/engine' "${exclude[@]}" | perl -ne '
+  if (/^\+\+\+ (?:b\/(.*)|\/dev\/null)$/) { $f = $1; next }
+  if (/^@@ -\S+ \+(\d+)/)                { $n = $1; next }
+  next unless defined $f && /^\+/;
+  my $l = substr($_, 1);
+  print "$f\t$n\n"
+    if $l !~ m{^\s*(?://|/?\*)}
+    && $l =~ m{^(?:(?!//).)*?\b(\w+)\s*(?:\.|->)\s*(?:AddChild|AddItem|AddField|SetField|SetValue|SetProperty|SetRawData|Child)\s*\((?:(?!//)[^;])*?\b\1\s*(?:\.|->)\s*(?:Children|Fields)\s*\(};
+  $n++;
+')
+
 range="$(git rev-parse --short "$base")..$(git rev-parse --short "$head")"
 if [ "$failures" -gt 0 ]; then
   echo "lint: $failures finding(s) in $range"

@@ -135,7 +135,8 @@ bool ibPropertyChoices::GetProtocolValue(ibDataNode& row, ibReader reader)
 	auto values = std::make_shared<ibDataNode>();
 	if (metaData != nullptr) {
 		for (const ibValue& value : ValuesOf(typeDesc, metaData)) {
-			ibDataNode& item = values->AddChild(0, static_cast<ibMetaID>(values->Children().size() + 1));
+			const ibMetaID place = static_cast<ibMetaID>(values->Children().size() + 1);
+			ibDataNode& item = values->AddChild(0, place);
 			ibSerializeValue(value, item.Child(ibProtocol::ibSchema::ibProperties::Value));
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Presentation, value.GetString());
 		}

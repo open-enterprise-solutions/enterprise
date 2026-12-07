@@ -87,7 +87,8 @@ void ibWriteSettingsClasses(ibDataNode& classes, const std::vector<ibTypeDescrip
 			const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(clsid);
 			if (ctor == nullptr)
 				continue;
-			ibDataNode& entry = classes.AddChild(0, static_cast<ibMetaID>(classes.Children().size() + 1));
+			const ibMetaID place = static_cast<ibMetaID>(classes.Children().size() + 1);
+			ibDataNode& entry = classes.AddChild(0, place);
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), (unsigned long long)clsid));
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Picture, ibBackendPicture::SendPicture(clsid));

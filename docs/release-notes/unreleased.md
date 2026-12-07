@@ -685,6 +685,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **The studio draws its frame in one pass (#682).** Each row of a context menu in the application tree copied the
+  whole frame drawn so far, so a frame cost the square of the application: about half a second at 900 metadata
+  objects, paid on every click in the studio and on every call of an assistant through MCP - each call waited for the
+  frame the call before had asked for, and a form of a few hundred controls rebuilt through MCP took from forty
+  minutes to hours. A row is written where it lies now, as are the rows of the property inspector's lists and of the
+  role, interface, option and shared attribute editors, which were written the same way.
 - **A table bound to what is no table shows nothing.** A table whose binding led to something else - an object, a
   string - took it for its table and called it as one, and the designer closed when it read such a form. It takes what
   its binding gives only if it is a table now, as it takes any value; anything else leaves it empty (#787).

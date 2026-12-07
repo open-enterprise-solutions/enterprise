@@ -31,7 +31,8 @@ void ibPropertyInspector::AppendProperty(ibDataNode& parent, ibBackendProperty* 
 		row.SetValue(ibProtocol::ibSchema::ibProperties::Multiple, true);
 	std::vector<std::uint64_t> classes;   // the classes the choices' data names, each once, in the order they first appear
 	for (unsigned int index = 0; index < choices.GetCount(); ++index) {
-		ibDataNode& choice = row.AddChild(0, static_cast<ibMetaID>(row.Children().size() + 1));
+		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		ibDataNode& choice = row.AddChild(0, place);
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(choices.GetId(index)));
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Title, choices.GetLabel(index));   // what a person reads; the answer is the Id
 		const ibPictureDescription& picture = choices.GetPicture(index);
@@ -53,7 +54,8 @@ void ibPropertyInspector::AppendProperty(ibDataNode& parent, ibBackendProperty* 
 			const ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(clsid);
 			if (ctor == nullptr)
 				continue;
-			ibDataNode& entry = named.AddChild(0, static_cast<ibMetaID>(named.Children().size() + 1));
+			const ibMetaID place = static_cast<ibMetaID>(named.Children().size() + 1);
+			ibDataNode& entry = named.AddChild(0, place);
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Picture, ibBackendPicture::SendPicture(clsid));

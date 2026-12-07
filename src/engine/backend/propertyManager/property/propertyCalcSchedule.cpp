@@ -149,7 +149,8 @@ bool ibPropertyCalcSchedule::GetProtocolValue(ibDataNode& row, ibReader reader)
 	auto lists = std::make_shared<ibDataNode>();
 	const auto append = [](ibDataNode& parent, std::int32_t kind, const ibPropertyChoiceList& list) {
 		for (unsigned int index = 0; index < list.GetCount(); ++index) {
-			ibDataNode& item = parent.AddChild(0, static_cast<ibMetaID>(parent.Children().size() + 1));
+			const ibMetaID place = static_cast<ibMetaID>(parent.Children().size() + 1);
+			ibDataNode& item = parent.AddChild(0, place);
 			if (kind != 0)
 				item.SetValue(ibProtocol::ibSchema::ibProperties::Kind, kind);
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(list.GetId(index)));
@@ -164,7 +165,8 @@ bool ibPropertyCalcSchedule::GetProtocolValue(ibDataNode& row, ibReader reader)
 	append(*lists, 2, dates);
 	GetScheduleLinkList(desc, links);
 	for (unsigned int index = 0; index < links.GetCount(); ++index) {
-		ibDataNode& link = lists->AddChild(0, static_cast<ibMetaID>(lists->Children().size() + 1));
+		const ibMetaID place = static_cast<ibMetaID>(lists->Children().size() + 1);
+		ibDataNode& link = lists->AddChild(0, place);
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Kind, static_cast<std::int32_t>(3));
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(links.GetId(index)));
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Title, links.GetName(index));

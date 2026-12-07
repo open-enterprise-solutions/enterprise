@@ -602,6 +602,10 @@ searched linearly is a vector.
 
 **An expensive argument is computed only in the branch that needs it.**
 
+**A node is not read in the statement that writes it.** In `parent.AddChild(0, parent.Children().size() + 1)` the
+range holds the packet's bytes until the statement ends, and a write to bytes another owner holds copies them first:
+the whole packet, for every row. Count on a line of its own (`.github/lint.sh` refuses the one-line form).
+
 **Keep hot functions small.** Cold error text goes out of line (`IB_NOINLINE`); a hot
 `thread_local` is a trivial type with no member initialisers.
 
