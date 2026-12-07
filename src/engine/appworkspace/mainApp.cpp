@@ -19,6 +19,10 @@
 
 #include "mainFrame/mainFrameWorkspace.h"
 
+#include "core/diagnostics/leakTracker.h"
+
+IB_LEAK_TRACKER_ARM();
+
 wxIMPLEMENT_APP(ibAppWorkspace);
 
 #if wxUSE_CMDLINE_PARSER

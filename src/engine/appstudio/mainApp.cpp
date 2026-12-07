@@ -22,6 +22,10 @@
 #include "mainFrame/mainFrameStudio.h"
 #include "mainFrame/debugger/debugClientImpl.h"
 
+#include "core/diagnostics/leakTracker.h"
+
+IB_LEAK_TRACKER_ARM();
+
 wxIMPLEMENT_APP(ibAppStudio);
 
 #if wxUSE_CMDLINE_PARSER

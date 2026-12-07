@@ -161,7 +161,7 @@ endif()
 # ---------------------------------------------------------------------------
 #
 # The leak hunt on Windows leans on the MSVC debug CRT: an exit dump of every
-# surviving block, plus the opt-in tracker in backend/diagnostics/leakTracker
+# surviving block, plus the opt-in tracker in core/diagnostics/leakTracker
 # that names who allocated them. Neither exists here, and neither is worth
 # reimplementing — LeakSanitizer already reports leaks with full stacks, and it
 # rides in with AddressSanitizer.

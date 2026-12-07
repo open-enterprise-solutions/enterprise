@@ -7,6 +7,9 @@
 
 #if defined(DEBUG) && defined(__IBMSW__)
 
+#include "core/fdatetime.h"         // ibDateTime — the stamp the leak file is keyed by, as the journal is
+#include "core/fileSystem.h"        // ibDiagnosticFolder — leaks/ beside journal/ and crashdumps/
+
 #include <windows.h>
 #include <crtdbg.h>
 #include <cstdlib>
@@ -42,6 +45,12 @@
 // ("116 bytes long"), the tracker keeps a stack for each such allocation, drops it again when
 // the block is freed, and prints whatever is left over — grouped by call site, biggest first.
 // No ordinals, no second run, no matching by hand.
+//
+// What is printed — the CRT's dump and this report alike — goes to a FILE as well as to the debugger:
+// leaks/<exe>_<stamp>_<pid>.log, beside journal/ and crashdumps/ and keyed as the run's journal is. The
+// Output window is gone with the debugging session; a file is read after it, by whoever looks next. That
+// copy is armed in every Debug run and costs a path until something is reported: a clean exit leaves no
+// file.
 
 namespace {
 
@@ -99,6 +108,13 @@ unsigned int  g_leakWantedCount = 0;
 unsigned long g_leakFreeSeen = 0;            // _HOOK_FREE invocations
 unsigned long g_leakFreeNoRequest = 0;       // …of those: the block carried request number 0
 unsigned long g_leakFreeUnknown = 0;         // …a good number, but nothing of ours matched it
+
+// The run's leak file. The path is made when the tracker is armed, the file on its first line. Its last
+// writer is the CRT's own dump, after every static destructor has run — which is why these are plain
+// arrays and a handle, and why nothing that writes the file touches an object.
+wchar_t       g_leakFolder[1024] = {};
+wchar_t       g_leakPath[1024] = {};             // empty = no file: none could be named, or none made
+HANDLE        g_leakFile = nullptr;
 
 // Reading the CRT's own block header is the only way to learn WHICH block is being freed. The
 // request number the hook receives on _HOOK_FREE is not the one it received on _HOOK_ALLOC, and
@@ -242,6 +258,44 @@ long ibLeakRequestOnFree(const void* userData)
 	return request;
 }
 
+// Adds text at the leak file's end, making the file on its first line.
+void ibLeakWriteFile(const char* text)
+{
+	if (g_leakPath[0] == L'\0')
+		return;
+
+	if (g_leakFile == nullptr) {
+		CreateDirectoryW(g_leakFolder, nullptr);
+		const HANDLE file = CreateFileW(g_leakPath, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+			OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (file == INVALID_HANDLE_VALUE) {
+			g_leakPath[0] = L'\0';               // no writable folder: the debugger alone, as before
+			return;
+		}
+		if (InterlockedCompareExchangePointer(&g_leakFile, file, nullptr) != nullptr)
+			CloseHandle(file);                   // another thread's line made it first
+	}
+
+	DWORD written = 0;
+	WriteFile(g_leakFile, text, static_cast<DWORD>(std::strlen(text)), &written, nullptr);
+}
+
+// Every line of the report goes out here: to the debugger, and to the leak file beside it.
+void ibLeakPrint(const char* text)
+{
+	OutputDebugStringA(text);
+	ibLeakWriteFile(text);
+}
+
+// The CRT's own reports, its leak dump among them: copied into the leak file, then left to the CRT
+// (FALSE), which prints them to the debugger as it always did.
+int __cdecl ibLeakReportHook(int reportType, char* message, int* /*returnValue*/)
+{
+	if (reportType == _CRT_WARN && message != nullptr)
+		ibLeakWriteFile(message);
+	return FALSE;
+}
+
 bool ibLeakFormatFrame(void* address, char* text, size_t textSize);
 
 // Tail mode's whole body: symbolise and print one allocation on the spot. Called from inside the
@@ -253,7 +307,7 @@ void ibLeakTailPrint(long request, size_t size)
 
 	char line[1024];
 	_snprintf_s(line, _TRUNCATE, "[leak-track tail] {%ld} %zu byte(s)\n", request, size);
-	OutputDebugStringA(line);
+	ibLeakPrint(line);
 
 	// RAW ADDRESSES ONLY — no dbghelp here, deliberately. Symbolising at this point kills the
 	// process: dbghelp runs against a CRT that exit() has already begun to dismantle, and it
@@ -263,7 +317,7 @@ void ibLeakTailPrint(long request, size_t size)
 	// records, and something that is still alive does the naming.
 	for (USHORT frame = 0; frame < frames; ++frame) {
 		_snprintf_s(line, _TRUNCATE, frame + 1 == frames ? "%p\n" : "%p ", stack[frame]);
-		OutputDebugStringA(line);
+		ibLeakPrint(line);
 	}
 }
 
@@ -370,8 +424,8 @@ bool ibLeakFormatFrame(void* address, char* text, size_t textSize)
 } // namespace
 
 // Prints what the CRT dump cannot: the call site behind every surviving block of a watched
-// size. Called from OnExit once the application data is gone, so anything still held here has
-// outlived the whole metadata tree and every session.
+// size. Called at exit (IB_LEAK_TRACKER_ARM registers it with atexit) once the application data is
+// gone, so anything still held here has outlived the whole metadata tree and every session.
 CORE_API void ibLeakTrackReport()
 {
 	if (!g_leakEnabled || g_leakTable == nullptr)
@@ -382,7 +436,7 @@ CORE_API void ibLeakTrackReport()
 	// must outlive all of them. Symbols stay loaded for the same reason — the SymCleanup calls
 	// below are skipped while the tail is live.
 	if (g_leakTail) {
-		OutputDebugStringA("\n=== leak-track: tail armed - every allocation from here is printed ===\n");
+		ibLeakPrint("\n=== leak-track: tail armed - every allocation from here is printed ===\n");
 
 		// The module table, printed while printing is still safe. Tail lines carry raw frame
 		// addresses and nothing else, so this table is what turns them back into names — subtract
@@ -399,7 +453,7 @@ CORE_API void ibLeakTrackReport()
 					char text[MAX_PATH + 64];
 					_snprintf_s(text, _TRUNCATE, "    module %p..%p  %s\n", info.lpBaseOfDll,
 						static_cast<unsigned char*>(info.lpBaseOfDll) + info.SizeOfImage, name);
-					OutputDebugStringA(text);
+					ibLeakPrint(text);
 				}
 			}
 		}
@@ -425,25 +479,25 @@ CORE_API void ibLeakTrackReport()
 				_snprintf_s(line, _TRUNCATE,
 					"\n=== leak-track {%ld}: not recorded (freed, untracked size, or allocated"
 					" before the hook was armed) ===\n", g_leakWanted[w]);
-				OutputDebugStringA(line);
+				ibLeakPrint(line);
 				continue;
 			}
 
 			_snprintf_s(line, _TRUNCATE, "\n=== leak-track {%ld} ===\n", g_leakWanted[w]);
-			OutputDebugStringA(line);
+			ibLeakPrint(line);
 
 			bool ours = false;
 			for (unsigned int frame = 0; frame < found->m_frames; ++frame) {
 				const bool isOurs = ibLeakFormatFrame(found->m_stack[frame], line, sizeof(line));
 				ours = ours || isOurs;
 				if (ours)
-					OutputDebugStringA(line);
+					ibLeakPrint(line);
 			}
 		}
 
 		if (!g_leakTail)
 			SymCleanup(GetCurrentProcess());
-		OutputDebugStringA("=== leak-track: end ===\n");
+		ibLeakPrint("=== leak-track: end ===\n");
 		return;
 	}
 
@@ -485,7 +539,7 @@ CORE_API void ibLeakTrackReport()
 		"(recorded %lu, released %lu%s) ===\n",
 		aliveCount, groupCount, g_leakRecorded, g_leakReleased,
 		g_leakRequestOffset != 0 ? "" : ", REQUEST OFFSET NOT DERIVED");
-	OutputDebugStringA(text);
+	ibLeakPrint(text);
 
 	// Never let the group cap truncate in silence: a report that looks complete and is not is
 	// worse than no report. If this is non-zero the listing below is partial — ask for the exact
@@ -495,17 +549,17 @@ CORE_API void ibLeakTrackReport()
 			"    PARTIAL: %u block(s) not listed - more than %u distinct call sites;"
 			" use OES_TRACK_ORDINAL=<n,n,...> to ask for specific blocks\n",
 			droppedBlocks, kLeakMaxGroups);
-		OutputDebugStringA(text);
+		ibLeakPrint(text);
 	}
 
 	_snprintf_s(text, _TRUNCATE,
 		"    request offset %d; frees seen %lu: no request %lu, not ours %lu, matched %lu\n",
 		g_leakRequestOffset, g_leakFreeSeen,
 		g_leakFreeNoRequest, g_leakFreeUnknown, g_leakReleased);
-	OutputDebugStringA(text);
+	ibLeakPrint(text);
 
 	if (aliveCount == 0) {
-		OutputDebugStringA("=== leak-track: nothing survived - clean teardown ===\n");
+		ibLeakPrint("=== leak-track: nothing survived - clean teardown ===\n");
 		return;
 	}
 
@@ -531,7 +585,7 @@ CORE_API void ibLeakTrackReport()
 		// holds {423758}?". With them all here it is a text search. Capped so a 1500-block
 		// group does not bury the stack that follows it.
 		_snprintf_s(text, _TRUNCATE, "  [%u]  %u block(s), ordinals:", i + 1, groups[i].m_count);
-		OutputDebugStringA(text);
+		ibLeakPrint(text);
 
 		unsigned int printed = 0;
 		for (unsigned int slot = 0; slot <= g_leakMask && printed < kLeakMaxOrdinals; ++slot) {
@@ -539,10 +593,10 @@ CORE_API void ibLeakTrackReport()
 			if (record.m_request <= 0 || ibLeakStackHash(record) != groups[i].m_hash)
 				continue;
 			_snprintf_s(text, _TRUNCATE, " {%ld}", record.m_request);
-			OutputDebugStringA(text);
+			ibLeakPrint(text);
 			++printed;
 		}
-		OutputDebugStringA(printed < groups[i].m_count ? " ...\n" : "\n");
+		ibLeakPrint(printed < groups[i].m_count ? " ...\n" : "\n");
 
 		// Stacks for the two ends only. Symbolising every one of a few thousand groups costs a
 		// dbghelp lookup per frame and would stretch exit into minutes for output nobody reads.
@@ -561,13 +615,13 @@ CORE_API void ibLeakTrackReport()
 				groups[i].m_sample->m_stack[frame], frameText, sizeof(frameText));
 			ours = ours || isOurs;
 			if (ours)
-				OutputDebugStringA(frameText);
+				ibLeakPrint(frameText);
 		}
 	}
 
 	if (!g_leakTail)
 		SymCleanup(GetCurrentProcess());
-	OutputDebugStringA("=== leak-track: end ===\n");
+	ibLeakPrint("=== leak-track: end ===\n");
 }
 
 // Called from IB_LEAK_TRACKER_ARM at static-init time — both hooks have to be armed before
@@ -575,6 +629,17 @@ CORE_API void ibLeakTrackReport()
 // the caller only registers a report when there is something to report.
 CORE_API bool ibLeakTrackArm()
 {
+	// The leak file's path, named now while naming it is safe; the CRT's reports go there from here on.
+	const ibString folder = ibDiagnosticFolder() + ibFILE_SEP_PATH + ibT("leaks");
+	const std::filesystem::path file = ibPathOf(folder + ibFILE_SEP_PATH + ibString::Format(ibT("%s_%s_%u.log"),
+		ibTextOf(ibPathOf(ibExecutablePath()).stem()), ibDateTime::Now().Format(ibT("%Y%m%dT%H%M%S")),
+		static_cast<unsigned>(GetCurrentProcessId())));
+	if (file.native().size() < _countof(g_leakPath)) {   // a path cut short would name another file
+		wcsncpy_s(g_leakFolder, ibPathOf(folder).c_str(), _TRUNCATE);
+		wcsncpy_s(g_leakPath, file.c_str(), _TRUNCATE);
+	}
+	_CrtSetReportHook2(_CRT_RPTHOOK_INSTALL, ibLeakReportHook);
+
 	{
 		if (const char* env = std::getenv("OES_BREAK_ALLOC")) {
 			const long alloc = std::strtol(env, nullptr, 10);
@@ -619,7 +684,7 @@ CORE_API bool ibLeakTrackArm()
 		// through it. Without the offset the free side is blind and every allocation would be
 		// reported as a leak — better to say so up front than to hand over a plausible lie.
 		if (!ibLeakDeriveRequestOffset())
-			OutputDebugStringA("[leak-track] request offset not derived - frees cannot be matched\n");
+			ibLeakPrint("[leak-track] request offset not derived - frees cannot be matched\n");
 
 		g_leakHeap = HeapCreate(0, 0, 0);
 		if (g_leakHeap == nullptr || !ibLeakRehash())

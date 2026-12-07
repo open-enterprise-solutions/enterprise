@@ -10,9 +10,9 @@
 
 // The debug CRT prints "Detected memory leaks!" on exit and names every surviving block by size
 // and by an allocation ordinal — never by WHO allocated it, which is the only thing worth knowing.
-// This module answers that, and it lives in backend so every binary that links backend gets it:
-// enterprise, studio, coderunner, launcher, webserver. Same layering rule as
-// ibCrashGuard next door — no wx UI, linkable from anything.
+// This module answers that, and it lives in core so every program has it: appstudio, appworkspace,
+// appserver, webserver, launcher, coderunner. Same layering rule as ibCrashGuard next door — no wx
+// UI, linkable from anything.
 //
 //     set OES_TRACK_SIZE=116,32,64   record a call stack for every allocation of these sizes
 //     set OES_TRACK_ALL=1            same for every size — complete, much slower
@@ -20,7 +20,9 @@
 //     set OES_TRACK_TAIL=1           print every allocation made AFTER the report (teardown)
 //     set OES_BREAK_ALLOC=4429052    break in the debugger on that allocation
 //
-// Nothing runs unless one of those is set, so an ordinary debug run pays nothing at all.
+// None of them runs unless it is set. What runs in every Debug run is the copy: the CRT's dump and
+// this report go to leaks/<exe>_<stamp>_<pid>.log beside journal/ as well as to the debugger, and a
+// clean exit makes no file.
 //
 // Platform: this is the MSVC debug heap (_CrtSetAllocHook) and dbghelp, so it is Windows-Debug
 // only and compiles to nothing everywhere else. The equivalent on Linux / macOS is not ours to
@@ -32,8 +34,8 @@
 
 #include <cstdlib>
 
-// Reads the environment and installs the hooks. Returns true when something was asked for and the
-// tracker is live — only then is a report worth registering.
+// Sends the CRT's reports to the leak file, reads the environment and installs the hooks. Returns true
+// when something was asked for and the tracker is live — only then is a report worth registering.
 CORE_API bool ibLeakTrackArm();
 
 // Prints the surviving blocks, grouped by call site. Must run from atexit: every atexit handler
