@@ -212,13 +212,18 @@ export function drawSheet(sheet, options) {
  * THE SHEET FILLED OUT TO WHAT IS SEEN of it — empty rows and columns past what it holds, until it covers the width and
  * the height given and one of each more, as the thin client's endless sheet (ibGridEditor::FillVisibleArea): a sheet
  * looks like one wherever its frame ends, and grows on as it is scrolled. What it is filled with is the screen's: paper
- * leaves it out (form.css, `filler`). False when it covered them already.
+ * leaves it out (form.css, `filler`). False when it covered them already, and when it is not laid out — its tab hidden:
+ * nothing is seen of it then, and it measures nothing, so every hide read as a frame to cover from nothing and grew it
+ * by a column and a row (2026-12-08: the home page's reports, a document opened over them and closed again ten times,
+ * took seconds to be shown again).
  * @param {HTMLTableElement} table drawn by drawSheet
  * @param {number} width
  * @param {number} height
  * @param {{gridLines: boolean}} options
  */
 export function growSheet(table, width, height, options) {
+	if (table.getClientRects().length === 0)
+		return false;
 	const columns = /** @type {HTMLTableColElement} */ (table.querySelector('colgroup'));
 	const labels = /** @type {HTMLTableRowElement} */ (table.querySelector('tr.labels'));
 	const outline = table.querySelector('tr.col-folds');

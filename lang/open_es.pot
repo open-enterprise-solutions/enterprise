@@ -17629,10 +17629,6 @@ msgstr ""
 msgid "No publication in the address: open /<publication>/."
 msgstr ""
 
-#: src/engine/webserver/www/src/main.js:33
-msgid "Connecting to the base"
-msgstr ""
-
 #: src/engine/webserver/www/src/main.js:46
 msgid "Logging in"
 msgstr ""

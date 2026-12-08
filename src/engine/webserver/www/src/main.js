@@ -21,9 +21,11 @@ const root = /** @type {HTMLElement} */ (document.getElementById('client'));
 const publication = location.pathname.split('/').filter(Boolean)[0] ?? '';
 
 async function start() {
-	// Until the base is reached the page speaks the browser's language — as the thin client speaks the machine's before it
-	// has a base — and is painted in the theme chosen in this browser, the splash too, as the thin client builds its
-	// window in the one chosen on its machine.
+	// Until the base is reached the page says in the browser's language only what it says with no base — an address
+	// without a publication, a base not reached — as the thin client speaks the machine's before it has a base. The
+	// splash says no word until the base names its language, as the thin client's has none: an English base's opening
+	// said Russian in a Russian browser (2026-12-08). The page is painted in the theme chosen in this browser, the splash
+	// too, as the thin client builds its window in the one chosen on its machine.
 	await readDictionary(navigator.language);
 	if (publication === '') {
 		root.textContent = _('No publication in the address: open /<publication>/.');
@@ -33,7 +35,6 @@ async function start() {
 	document.title = publication;
 	applyKeptTheme();
 	moveDialogs();
-	showSplash(_('Connecting to the base'));
 	const connection = Connection.beside(location);
 	// The application's client — appworkspace's in the browser: its documents are those docView/index.js registers.
 	const session = new Session(connection, Mode.Workspace);

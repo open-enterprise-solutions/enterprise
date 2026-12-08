@@ -18048,10 +18048,6 @@ msgstr "Этого представления в браузере пока не�
 msgid "No publication in the address: open /<publication>/."
 msgstr "В адресе нет публикации: откройте /<публикация>/."
 
-#: src/engine/webserver/www/src/main.js:33
-msgid "Connecting to the base"
-msgstr "Подключение к базе"
-
 #: src/engine/webserver/www/src/main.js:46
 msgid "Logging in"
 msgstr "Вход"

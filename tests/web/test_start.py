@@ -16,7 +16,7 @@ class Splash(PageTest):
 
     def test_says_the_stages_of_the_start(self):
         page = self.start({'tabs': [tab()], 'connectLatency': 300, 'loginLatency': 300, 'fetchLatency': 300}, wait=False)
-        for stage in ('Connecting to the base', 'Logging in', 'Opening the window'):
+        for stage in ('Logging in', 'Opening the window'):
             page.wait_for_function('(stage) => document.querySelector("#splash .stage").textContent === stage', arg=stage,
                                    timeout=5000)
 
@@ -81,6 +81,23 @@ class Login(PageTest):
         page.wait_for_function("document.querySelector('#splash .stage').textContent === 'Вхід'", timeout=5000)
         page.wait_for_selector('form.login', timeout=15000)
         self.assertEqual(page.evaluate("document.querySelector('form.login wa-button[type=submit]').textContent"), 'Увійти')
+
+    def test_says_no_word_of_the_browser_before_the_base_names_its_language(self):
+        # A browser in a language other than its base's: the demo's English base said «Подключение к базе» in a Russian
+        # browser until it answered (2026-12-08). The splash says nothing until the base names its language.
+        words = catalogue({'Connecting to the base': 'Підключення до бази', 'Logging in': 'Вхід',
+                           'Opening the window': 'Відкриття вікна'})
+
+        def before(page):
+            page.add_init_script("Object.defineProperty(navigator, 'language', { get: () => 'uk-UA' });"
+                                 "window.stages = [];"
+                                 "new MutationObserver(() => { const stage = document.querySelector('#splash .stage');"
+                                 " if (stage && window.stages.at(-1) !== stage.textContent) window.stages.push(stage.textContent); })"
+                                 ".observe(document, { subtree: true, childList: true, characterData: true });")
+            page.route('**/lang/uk/open_es.po', lambda route: route.fulfill(body=words))
+
+        page = self.start({'tabs': [tab()], 'locale': 'en_US', 'connectLatency': 300, 'loginLatency': 300}, before=before)
+        self.assertEqual([stage for stage in page.evaluate('window.stages') if stage], ['Logging in', 'Opening the window'])
 
     def test_a_change_told_before_the_login_is_answered_is_asked_for_after_it(self):
         page = self.start({'tabs': [tab()], 'title': 'Trade', 'changedAtLogin': 'Trade, started', 'loginLatency': 200})

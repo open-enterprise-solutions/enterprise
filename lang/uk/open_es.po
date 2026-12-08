@@ -18045,10 +18045,6 @@ msgstr "Цього подання в браузері ще немає."
 msgid "No publication in the address: open /<publication>/."
 msgstr "В адресі немає публікації: відкрийте /<публікація>/."
 
-#: src/engine/webserver/www/src/main.js:33
-msgid "Connecting to the base"
-msgstr "Підключення до бази"
-
 #: src/engine/webserver/www/src/main.js:46
 msgid "Logging in"
 msgstr "Вхід"

@@ -106,6 +106,40 @@ class ASheetCell(PageTest):
         self.assertEqual(placed['text'], '12.50')
 
 
+GROWN = """async (sheet) => {
+	const { drawSheet, growSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	const frame = document.createElement('div');
+	frame.style.cssText = 'width: 400px; height: 300px; overflow: auto';
+	document.body.append(frame);
+	const table = drawSheet(sheet, { gridLines: true, labels: true, onCell: () => {} });
+	frame.append(table);
+	const cells = () => table.querySelectorAll('td').length;
+	const fill = () => growSheet(table, frame.clientWidth, frame.clientHeight, { gridLines: true });
+	fill();
+	const shown = cells();
+	// Its tab hidden: the frame reads nothing wide and nothing high, as the spreadsheet's observer hands it on
+	// (spreadsheet.js, fill).
+	frame.hidden = true;
+	const grewHidden = fill();
+	const hidden = cells();
+	frame.hidden = false;
+	const grewShown = fill();
+	return { shown, grewHidden, hidden, grewShown, again: cells() };
+}"""
+
+
+class ASheetFilledOut(PageTest):
+    def test_hidden_it_does_not_grow_and_shown_again_it_is_as_it_was(self):
+        # The home page's reports grew by a column and a row each time a document was opened over them and closed:
+        # ten times, and they took seconds to be shown again (2026-12-08).
+        page = self.start({'tabs': [tab()]})
+        grown = page.evaluate(GROWN, sheet({}))
+        self.assertFalse(grown['grewHidden'])
+        self.assertEqual(grown['hidden'], grown['shown'])
+        self.assertFalse(grown['grewShown'])
+        self.assertEqual(grown['again'], grown['shown'])
+
+
 JOINED = """async ([sheet, part]) => {
 	const { joinSheet } = await import('/pub/src/spreadsheet/sheet.js');
 	return joinSheet(sheet, part);
