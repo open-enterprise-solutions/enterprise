@@ -26,6 +26,10 @@ class BACKEND_API ibDatabaseLayerFirebird : public ibDatabaseLayer
 	// created before the page size was written right is 4 KB for life. 0 = not read.
 	unsigned int m_maxIndexKeyBytes = 0;
 
+	// …and the strings' order the attached base reads (GetDialect): the driver's, or, where this Firebird lacks the ICU
+	// the base registered its UNICODE order under, the base's own, as before the kit carried ICU (Open).
+	ibDialectDictionary m_dialect = Dialect();
+
 public:
 	// ctor()
 	ibDatabaseLayerFirebird();

@@ -1249,23 +1249,28 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 	// and HasAny() came back false both for an empty table and for a
 	// query that threw. An empty list that was actually read is open
 	// access on every host, including the application server and the web
-	// server. A list that could not be read is a refusal.
-	if (strUserName.IsEmpty()) {
-		bool noUsers = false;
-		try {
+	// server. A list that could not be read is a refusal — and so is a user
+	// that could not be read: it said "reason=unknown" while the base refused
+	// every statement (#790).
+	bool noUsers = false;
+	try {
+		if (strUserName.IsEmpty())
 			noUsers = !ibUserInfo::HasAny();
-		}
-		catch (const ibBackendInterruptException&) {
-			throw;
-		}
-		catch (const ibCoreException& err) {
-			try {
-				if (ibLog) ibLog->Audit(ibT("auth"), ibT("login_failed"),
-				                        ibString::Format(ibT("reason=user_list_unreadable detail=%s"), err.GetErrorDescription()));
-			} catch (...) {}
-			return false;
-		}
+		else
+			outInfo = ibUserInfo::Read(strUserName);
+	}
+	catch (const ibBackendInterruptException&) {
+		throw;
+	}
+	catch (const ibCoreException& err) {
+		try {
+			if (ibLog) ibLog->Audit(ibT("auth"), ibT("login_failed"),
+			                        ibString::Format(ibT("reason=user_list_unreadable detail=%s"), err.GetErrorDescription()));
+		} catch (...) {}
+		return false;
+	}
 
+	if (strUserName.IsEmpty()) {
 		if (noUsers) {
 			try {
 				if (ibLog) ibLog->Audit(ibT("auth"), ibT("open_access"), ibT("reason=empty_user_list"));
@@ -1282,7 +1287,6 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 		return false;
 	}
 
-	outInfo = ibUserInfo::Read(strUserName);
 	if (!outInfo.IsOk()) {
 		// An unknown name refuses no sooner than a wrong password: refused before any hashing, it
 		// answered hundreds of milliseconds faster and told which names exist. Hash runs the same

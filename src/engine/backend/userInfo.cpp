@@ -144,14 +144,13 @@ ibUserInfo ibUserInfo::Read(const ibGuid& userGuid)
 	if (!userGuid.isValid())
 		return info;
 
-	try {
-		ibDatabaseQueryBuilder q;
-		ibQueryResult result = q.ExecuteIR(SysUserRowQuery(
-			ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("guid")), ibConst(ibValue(userGuid.str())))));
-		if (result.Next())
-			FillFromRow(result, info);
-	}
-	catch (...) { /* no table / passive scope — empty info */ }
+	// No catch, as HasAny and ListAll. A failed read came back as no such user: the login said "reason=unknown" while
+	// the base refused every statement (#790), and the studio's save took the empty password for the stored one.
+	ibDatabaseQueryBuilder q;
+	ibQueryResult result = q.ExecuteIR(SysUserRowQuery(
+		ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("guid")), ibConst(ibValue(userGuid.str())))));
+	if (result.Next())
+		FillFromRow(result, info);
 
 	return info;
 }
@@ -164,13 +163,10 @@ ibUserInfo ibUserInfo::Read(const ibString& userName)
 	if (userName.TrimAll().IsEmpty())
 		return ibUserInfo();
 
-	try {
-		for (const Brief& user : ListAll()) {
-			if (IsSameName(user.m_strUserName, userName))
-				return Read(ibGuid(user.m_strUserGuid));
-		}
+	for (const Brief& user : ListAll()) {
+		if (IsSameName(user.m_strUserName, userName))
+			return Read(ibGuid(user.m_strUserGuid));
 	}
-	catch (...) { /* no table / passive scope — empty info */ }
 
 	return ibUserInfo();
 }

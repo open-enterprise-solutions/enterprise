@@ -732,6 +732,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   a login window asks only for a name or a password refused. And the server says what refused it: a resume token
   the base would not store answered 409 "the token could not be stored" - a refusal to try again - whatever the base
   had said; the base's own words come back now, and only a row held by another write asks to try again.
+- **A Firebird without the kit's ICU opens a base as before, and says so; one older than 5 is refused.** A Firebird
+  that lacks the ICU a base registered its Unicode order under refused every statement comparing a string, and nobody
+  could sign in (#790). The base is asked that order once it is opened; where it is not read, strings are compared in
+  the base's own order, as before the kit carried ICU, and the journal says what is missing. A Firebird server older
+  than 5 is refused at the open with its version. A login whose user could not be read says the base's words in the
+  audit (`reason=user_list_unreadable`) rather than `reason=unknown`, and the session sweep says a refusal it used to
+  swallow.
 - **References sort as they read.** A table, a tabular section or an array sorted by a reference column came out in
   an order nobody chose - the references' guids. Catalogs come first now, then the charts, then documents, and
   enumerations last; within one kind a catalog orders by its description (or its code, where it is presented by it),

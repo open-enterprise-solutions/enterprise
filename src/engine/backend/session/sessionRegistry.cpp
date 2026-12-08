@@ -1691,16 +1691,32 @@ void ibSessionRegistry::JobSweepStale()
 		}
 		tx.Commit();
 	}
-	catch (...) {
-		return;  // transient DB error, or the table is locked by an apply — swallow, try again next tick
+	// The table locked by an apply is the next tick's; the base refusing the read is said (#790: every tick refused,
+	// and nothing said why).
+	catch (const ibBackendDatabaseException& err) {
+		if (!err.IsRetryable())
+			SESSION_LOG("[session sweep] sys_session not read: " << err.what());
+		return;
+	}
+	catch (const ibCoreException& err) {
+		SESSION_LOG("[session sweep] sys_session not read: " << err.what());
+		return;
 	}
 
 	if (!zombies.empty()) {
 		SESSION_LOG("[session sweep] removing " << zombies.size()
 		          << " zombie row(s) from sys_session");
 	}
+	// A row's DELETE refused leaves the rest to go; the next sweep asks again, and a refusal not to retry is said.
 	for (const ibString& g : zombies) {
-		try { DeleteSessionRow(m_writeHolder, g); } catch (...) { /* swallowed: per-row cleanup loop, keep going even if one row's DELETE fails (next sweep retries) */ }
+		try { DeleteSessionRow(m_writeHolder, g); }
+		catch (const ibBackendDatabaseException& err) {
+			if (!err.IsRetryable())
+				SESSION_LOG("[session sweep] row not removed: " << err.what());
+		}
+		catch (const ibCoreException& err) {
+			SESSION_LOG("[session sweep] row not removed: " << err.what());
+		}
 	}
 
 	// Cluster-wide sys_lock cleanup — hand over WHO IS ALIVE and let the lock

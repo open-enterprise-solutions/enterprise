@@ -252,7 +252,7 @@ const ibDialectDictionary& ibDatabaseLayerFirebird::Dialect()
 
 const ibDialectDictionary& ibDatabaseLayerFirebird::GetDialect() const
 {
-	return Dialect();
+	return m_dialect;
 }
 
 // Firebird materialisation — the default embedded engine, and the one that pays for the
@@ -837,11 +837,15 @@ bool ibDatabaseLayerFirebird::Open()
 	// THE BASE'S OWN PAGE, not the one this driver creates bases with: a base made before the page size was
 	// written right (the little-endian DPB above) is 4 KB for life, and its index keys end near 1 KB, not 4.
 	// The ceiling is a quarter of the page, kept as far under it as the dialect's is (32 KB -> 8096, 16 KB -> 4000).
+	// …AND THE ENGINE THAT SERVES IT, read in the same statement: a server base is served by whatever Firebird its
+	// server runs, and the platform runs on 5 or later.
 	m_maxIndexKeyBytes = 0;
+	ibString engineVersion;
 	ibPreparedStatement* pageStatement = nullptr;
 	ibDatabaseResultSet* pageResult = nullptr;
 	try {
-		pageStatement = DoPrepareStatement(ibT("SELECT MON$PAGE_SIZE FROM MON$DATABASE"));
+		pageStatement = DoPrepareStatement(
+			ibT("SELECT MON$PAGE_SIZE, RDB$GET_CONTEXT('SYSTEM', 'ENGINE_VERSION') FROM MON$DATABASE"));
 		if (pageStatement != nullptr)
 			pageResult = pageStatement->ExecuteQuery();
 		if (pageResult != nullptr && pageResult->Next()) {
@@ -852,6 +856,7 @@ bool ibDatabaseLayerFirebird::Open()
 				ibJournalInfo(ibT("db.firebird"), ibT("%s has %d-byte pages: an index key is kept under %u bytes ")
 					ibT("(a backup and restore at %d bytes lifts it)"), strDatabaseUrl, pageSize, m_maxIndexKeyBytes,
 					(int)m_pageSize);
+			engineVersion = pageResult->GetResultString(2);
 		}
 	}
 	catch (const ibCoreException&) {
@@ -861,6 +866,42 @@ bool ibDatabaseLayerFirebird::Open()
 		CloseResultSet(pageResult);
 	if (pageStatement != nullptr)
 		CloseStatement(pageStatement);
+
+	long engineMajor = 0;
+	if (engineVersion.BeforeFirst(ibT('.')).ToLong(&engineMajor) && engineMajor < 5) {
+		Close();
+		SetErrorCode(DATABASE_LAYER_ERROR);
+		SetErrorMessage(ibString::Format(_("Firebird %s is too old: the platform runs on Firebird 5 or later."), engineVersion));
+		ThrowDatabaseException();
+		return false;
+	}
+
+	// ⭐ THE STRINGS IN UNICODE'S ORDER, OR AS BEFORE THE KIT CARRIED ICU. A base keeps its UNICODE order under the ICU
+	// that registered it, and Firebird refuses that order under another at the first statement that sorts or compares
+	// in it, not at the attach (#790: a base made by the macOS kit, ICU 71.1, opened by Ubuntu's 74 - nobody signed in).
+	// So it is asked here, by the comparison the nightly asks the example bases (.github/nightly/read-bases.sh): a
+	// Firebird without the kit's ICU gets statements without COLLATE, the base's own order, and the reason is said.
+	m_dialect = Dialect();
+	ibPreparedStatement* orderStatement = nullptr;
+	ibDatabaseResultSet* orderResult = nullptr;
+	try {
+		orderStatement = DoPrepareStatement(
+			ibT("SELECT COUNT(*) FROM RDB$DATABASE WHERE _UTF8 'a' COLLATE UNICODE < _UTF8 'b'"));
+		if (orderStatement != nullptr)
+			orderResult = orderStatement->ExecuteQuery();
+		if (orderResult != nullptr)
+			orderResult->Next();
+	}
+	catch (const ibCoreException& err) {
+		m_dialect.m_stringCollateClause.clear();
+		ibTechJournal::Print(ibJournalMark::Warning, ibT("db.firebird"),
+			ibT("%s: this Firebird does not read Unicode's string order, and strings are compared as the base's own ")
+			ibT("(the kit's _fb carries the ICU it needs): %s"), strDatabaseUrl, err.GetErrorDescription());
+	}
+	if (orderResult != nullptr)
+		CloseResultSet(orderResult);
+	if (orderStatement != nullptr)
+		CloseStatement(orderStatement);
 
 	// Spin up the maintenance scheduler — ONLY for Standalone single-
 	// process embedded. Leader-mode (our own spawned firebird.exe

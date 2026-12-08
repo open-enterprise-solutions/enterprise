@@ -3013,6 +3013,11 @@ msgstr "В upsert у '%s' не вказано ключових колонок, �
 msgid "This database has no RETURNING clause, and emulating it would not be atomic."
 msgstr "У цій СУБД немає речення RETURNING, а його емуляція не була б атомарною."
 
+#: src/engine/backend/databaseLayer/firebird/firebirdDatabaseLayer.cpp:874
+#, c-format
+msgid "Firebird %s is too old: the platform runs on Firebird 5 or later."
+msgstr "Firebird %s застарий: платформа працює на Firebird 5 і новіших."
+
 #: src/engine/backend/databaseLayer/firebird/firebirdBlobCompression.cpp:108
 #, c-format
 msgid "Firebird: the compressed value is corrupt (%llu bytes read before the error)"
