@@ -836,6 +836,16 @@ void ibTopLevelWindow<W>::OnMouseMotion(wxMouseEvent& event)
 template <class W>
 void ibTopLevelWindow<W>::OnLeftDown(wxMouseEvent& event)
 {
+    // NOT OVER A MOUSE ANOTHER WINDOW HOLDS. A press delivered past its capture (an automation tool's click on a window
+    // in the background, #796) put this window over it in wx's capture stack; the other went while under it - only one
+    // holding the mouse gives it back (ibWindow::ReleaseHeldMouse) - and the release here handed the mouse to the freed one
+    const wxWindow* const holder = wxWindow::GetCapture();
+    if ( holder != nullptr && holder != this )
+    {
+        event.Skip();
+        return;
+    }
+
     // a button is pressed, the title bar moves the window and the border sizes it
     const long hit = HitTest(GetClientPoint(event));
     const bool button = (hit & wxHT_TOPLEVEL_ANY_BUTTON) != 0;
