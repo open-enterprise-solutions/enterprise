@@ -139,10 +139,12 @@ void ibValueGridBox::RefreshModel()
 	if (form != nullptr && !m_propertySource->IsEmptyProperty()) {
 		// The form walks its own attributes — this control neither knows nor stores the path's
 		// meaning. What comes back IS a model (a report's composer, a document attribute), and the
-		// ONE door takes it from here.
+		// ONE door takes it from here — asked first whether it is one (ConvertToValue): the door's cast
+		// refuses anything else outside the studio, and the box below would never be reached.
 		ibValue bound;
+		ibValueSpreadsheetModel* model = nullptr;
 		if (form->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), bound) &&
-			SetControlValue(bound))
+			bound.ConvertToValue(model) && SetControlValue(bound))
 			return;
 	}
 

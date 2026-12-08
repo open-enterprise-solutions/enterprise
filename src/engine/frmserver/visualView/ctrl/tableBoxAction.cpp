@@ -69,12 +69,13 @@ enum
 ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardCommands(const ibFormID& formType)
 {
 	// Resolve the model: the created one, or (unbound path) the bound form-attribute's - a model only if it is one, as
-	// the table takes it (SetControlValue).
+	// the table takes it (CreateModel): asked (ConvertToValue), not cast - the cast refuses anything else outside the
+	// studio.
 	ibValue resolved;
 	ibValueModel* model = m_tableModel;
 	if (model == nullptr && !m_propertySource->IsEmptyProperty() && m_formOwner != nullptr &&
 		m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), resolved))
-		model = resolved.ConvertToType<ibValueModel>();
+		resolved.ConvertToValue(model);
 
 	if (model == nullptr)
 		return ibStandardCommandSet();

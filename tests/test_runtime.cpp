@@ -4769,7 +4769,7 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 
 	ibValueModelTableBox* table = dynamic_cast<ibValueModelTableBox*>(form->CreateControl(ibT("Table"), form));
 	ASSERT_NE(table, nullptr);
-	table->SetSource(attr->GetId());
+	ASSERT_TRUE(table->SetPropVal(table->FindProp(ibT("Source")), ibValue(ibString(ibT("Src")))));
 
 	ibValue shown;
 	table->GetControlValue(shown);

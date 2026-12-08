@@ -352,9 +352,12 @@ void ibValueModelTableBox::CreateModel(bool recreateModel)
 
 		// What the binding yields comes in through the door any value comes into the table by (SetControlValue), as a
 		// grid's does: a model only if it is one. Read straight into the model's holder, it was called as a model
-		// whatever it was - a form's object was, through another class's table of methods (#787).
+		// whatever it was - a form's object was, through another class's table of methods (#787). Asked first
+		// (ConvertToValue): the door's cast refuses anything else outside the studio, and the form fell with it.
 		ibValue bound;
-		if (m_formOwner != nullptr && m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), bound))
+		ibValueModel* model = nullptr;
+		if (m_formOwner != nullptr && m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), bound)
+			&& bound.ConvertToValue(model))
 			SetControlValue(bound);
 
 		CreateTable(false);
@@ -502,12 +505,16 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplo
 // object's reference. A reference is a cell of the row, and the row is held while the box stands on it
 // (m_tableCurrentLine): the object outlives the value it is read into here. What is not a reference — a register's
 // record key, made anew on each read, or a value table's row — names nothing outside, and no row names none.
+// The object is asked of what holds it, not of the copy read here: a copy holding none answers itself (GetRef), and the
+// optimizer refuses a road on which a local's address could leave (GCC -O3, -Werror=return-local-addr).
 ibValue* ibValueModelTableBox::GetSourceReference() const
 {
 	if (m_tableCurrentLine == nullptr)
 		return nullptr;
 	const ibValue selectValue = m_tableCurrentLine->GetSelectValue();
-	return ::IsReference(selectValue.GetClassType()) ? selectValue.GetRef() : nullptr;
+	if (!::IsReference(selectValue.GetClassType()) || !selectValue.IsReference() || selectValue.m_pRef == nullptr)
+		return nullptr;
+	return static_cast<ibValue*>(selectValue.m_pRef->GetRef());
 }
 
 // CurrentRow is the box itself, as its form holds it — a field of the TableBox type, so the dot goes on through this
