@@ -178,19 +178,24 @@ TEST(FiberStack, Recursion_PastTheGuard_Raises)
 // The same refusal, reached early, is what a tight fiber must do.
 TEST(FiberStack, Recursion_OnATightReserve_Raises)
 {
-	// Below the depth counter. A 1 MB reserve still reaches the count of 200
-	// in Release before the stack check, so the refusal then says "recursive"
-	// and proves nothing about StackLow. 384 KB leaves about 256 KB under
-	// the 128 KB slack — a few frames, not 200.
-	const std::size_t tight = 384u * 1024u;
-	int shallow = -1;
-	RunOnFiber([&] { RunDepth(4, shallow); }, tight);
-	EXPECT_EQ(shallow, 4);
+	// BELOW THE DEPTH COUNTER, AND HOW FAR BELOW IS THE BUILD'S. A reserve whose 200 frames fit reaches the count first,
+	// and the refusal then says "recursive" and proves nothing about StackLow: 1 MB does in any Release, and 384 KB
+	// does in an arm64 Release (#782), whose frames are under 1.3 KB. So the reserve narrows until the stack refuses
+	// first - 384 KB is already tight in Debug - and every one of them still runs a shallow call, so the refusal is
+	// the depth's, not a fiber too small to start. At 160 KB, 32 KB above the slack, no build fits 200 frames.
+	ibString why;
+	for (std::size_t tight = 384u * 1024u; tight > ibFiber::kStackSlack; tight -= 32u * 1024u) {
+		int shallow = -1;
+		RunOnFiber([&] { RunDepth(4, shallow); }, tight);
+		ASSERT_EQ(shallow, 4) << "reserve " << tight;
 
-	const ibString why = Refusal([&] {
-		int ignored = 0;
-		RunDepth(400, ignored);
-	}, tight);
+		why = Refusal([&] {
+			int ignored = 0;
+			RunDepth(400, ignored);
+		}, tight);
+		if (why.Find(wxT("recursive")) == wxNOT_FOUND)
+			break;
+	}
 	EXPECT_NE(why.Find(wxT("native stack")), wxNOT_FOUND) << why.ToStdString();
 	ExpectCleanInterpreter();
 }
