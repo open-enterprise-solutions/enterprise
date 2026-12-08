@@ -11,6 +11,11 @@ edit. Every rule below came up in review more than once. Where this file and the
 the code is right and this file is stale; say so in a pull request. A rule that needs no
 judgement belongs in `.github/lint.sh`, not here.
 
+**Where this file is silent on a name or the shape of a class, do as wxWidgets does in its
+headers.** The engine's vocabulary and layout came from there; what differs on purpose
+(exceptions, `virtual … override`, `…Array` fields) is written below, and formatting is the file's
+around it.
+
 ---
 
 ## 1. Before the first line
@@ -67,15 +72,66 @@ are the neighbours.
 `kind`, not `firstLogin`; `CanOpen` beside `CanAdd`, not `ForNewInstance`. A name promises exactly
 what the body does, no less and no more.
 
+**Take the verb from wx's vocabulary before inventing one;** each means what it means there.
+
+| Verb | Means | wx |
+|---|---|---|
+| `GetX` / `SetX` | read and write what the object holds; a search is `Find`, a new object `Create` | `GetLabel` |
+| `IsX` / `HasX` / `CanX` | a question: a state, a part, an ability | `IsShown`, `HasFlag`, `CanUndo` |
+| `EnableX(bool enable = true)` / `DisableX()` | a switch and its shortcut; its question names what it gives: `CanX`, `IsX`, else `XEnabled()` | `EnableDragRowSize` / `CanDragRowSize`, `EnableEditing` / `IsEditable` |
+| `Show(bool show = true)` / `Hide()` / `IsShown()` | visibility | `wxWindow` |
+| `Append` / `Prepend` / `Insert(pos, …)` | put in: at the end, at the start, at a place | `wxMenu` |
+| `Remove` | take out and hand back: the caller owns it now | `wxMenu::Remove` |
+| `Detach` | take out; it lives on where it is owned | `wxSizer::Detach` |
+| `Delete` | take out and destroy | `wxMenu::Delete` |
+| `Clear` | empty the whole container | `wxSizer::Clear` |
+| `FindX` | look up: a pointer or `nullptr`, an index or `ibNOT_FOUND`; absent is an answer, not a refusal | `FindItem` |
+| `GetXCount` | how many | `GetItemCount` |
+| `CalcX` | compute what is not held | `CalcDimensions` |
+| `XToY` | convert | `XToCol`, `XYToCell` |
+| `BeginX` / `EndX`, `Freeze` / `Thaw` | a counted pair around a batch | `BeginBatch` |
+| `Create` / `Destroy` | the second phase of construction and its end | `wxWindow` |
+| `DoX` | the one body behind the public forms of `X` (§3) | `DoMoveCursor`, `DoSetColSize` |
+| `OnX` | an event handler | `OnPaint` |
+
+**A name is a verb from the table, the noun the family works on, then its variant:** `Get` +
+`Selected` + `Rows`, `MoveCursor` + `Up` + `Block`, `CanDrag` + `RowSize`. Not a preposition in
+place of the verb (`ErrorCodeOf`, `ForNewInstance`), not a participle (`HeldRows`), not an
+invented verb with a state for a holder (`DrainPendingRedraws`). Read the new name in the list of
+the wx class nearest in kind: if it looks foreign there, it is wrong here.
+
+**Twins are named by one template.** `InsertRows` / `AppendRows` / `DeleteRows` beside `InsertCols`
+/ `AppendCols` / `DeleteCols`; `MoveCursorUp`, `Down`, `Left`, `Right`, each with its `…Block`. A
+missing twin then shows in the list.
+
+**The common base of a family is `<Name>Base`,** and its members name themselves by what they add:
+`wxGridTableBase` under `wxGridStringTable`; `ibValueModelTableBase` under `ibValueModelTable` and
+`ibValueModelTree`.
+
+**A word has one spelling in a family, and a parameter one name in every signature.** `wxGrid`'s
+method names say `Col` 105 times, its signatures `row`, `col`, `pos`, `enable` and never another
+name for them; where `Column` crept in later (13 names), the reader has to guess which spelling a
+function took.
+
+**A `bool` field reads as the question it answers:** `m_canDragRowSize`, `m_hasUserCellBg`,
+`m_editable`, `m_isDragging`. The switch sets it, the question returns it under the same words.
+
+**A condition asked in several places is a named question.** `ShouldRefresh()` is
+`!GetBatchCount() && IsShownOnScreen()`, asked 25 times in the grid.
+
 **No `own`, `Own` or `owner` decoration.** Wanting it means a second copy of a fact, or a split the
 reference does not make. `SetRowOwnSize` and `m_ownRowSizes` were removed: the box that applies a
 band sets the rows it names.
 
-**No plurals.** A collection is `<singular>Array` — `m_updatedControlArray` beside `m_pageArray`,
-not `m_pendingRedraws`. The verb is `UpdateControl`, not `DrainPendingRedraws`.
+**A plural names several of what the family works on, never a mechanism of its own.**
+`GetSelectedRows`, `InsertRows(pos, numRows)` and `AutoSizeColumns` are wx's and fine. A plural
+invented in place of the neighbour's verb is not: the verb is `UpdateControl`, not
+`DrainPendingRedraws`. A field that holds a collection is `<singular>Array` —
+`m_updatedControlArray` beside `m_pageArray`, not `m_pendingRedraws`.
 
 **No `bool` that changes what a call means.** Two meanings are two names: `TakeWorkersLocked(bool)`
-is two functions.
+is two functions. A `bool` that is the state being set is not such a flag: `Enable(bool enable =
+true)`, with `Disable()` beside it.
 
 **One name per meaning.** Merge names into one verb only where every reader asks the same
 question. Six "hidden" predicates became `IsAvailable`, while "the source is missing" stayed
@@ -123,6 +179,28 @@ body moves to its group in both files.
 **Every override is `virtual R F(...) override`.** Both words, always: `override` says it
 overrides, `virtual` says it may be overridden again, and a three-level metatype hierarchy is read
 without opening the base.
+
+**A verb with several public forms has one body, `DoX`.** The forms read what the caller means (a
+special value, a direction, an overload's argument) and call it; the body checks and does the work,
+once. `MoveCursorUp` / `Down` / `Left` / `Right` call `DoMoveCursor(direction)`; `SetColSize`
+handles `-1` (fit) and `0` (hide), `DoSetColSize` checks the index and sets the width. `DoX` is
+`virtual` only where an heir changes it (2 of the grid's 51): the heir overrides it once and hides
+no form (no `using Base::X`), as four `SetSize` share `DoSetSize`.
+
+**Code that works on rows and on columns is written once, over an axis.** `ibGridOperations`
+(`deskgui/univ/grid/gridextprivate.h`, from wx) answers for rows or for columns, and
+`ibGridForwardOperations` / `ibGridBackwardOperations` for a direction, so one `DoMoveCursor`
+walks four ways. Twins that call different members pass the member:
+`DoModifyLines(&ibGridTableBase::InsertRows, …)`.
+
+**A batch is a counter and a scope guard.** `BeginBatch` / `EndBatch` count, `wxGridUpdateLocker`
+holds the pair for a scope, and drawing asks `ShouldRefresh()`.
+
+**A shortcut calls the full form inline; it is never a second body.** `Hide() { return
+Show(false); }`, `DisableDragRowSize() { EnableDragRowSize(false); }`, `Delete(int id) { return
+Delete(FindChildItem(id)); }`.
+
+**Class-level macros (`wxDECLARE_*`) stand last in the class,** after the data.
 
 **What is reached only through a door is `private`;** what nobody calls any more is deleted.
 
@@ -620,6 +698,9 @@ the line in. "Regression or not" is an A/B under identical conditions through th
 ±5% on rows you did not touch is code layout. The technology journal does not exist in Release:
 subtract it from a Debug profile, never optimise it.
 
+**Keep only what differs from the default.** The grid's `m_colWidths` stays empty while every
+column has the default width, and is made at the first change (`InitColWidths`).
+
 ---
 
 ## 13. Tests
@@ -719,6 +800,13 @@ of its own, not into a "later" list.
 that no caller's condition narrows it back. A fact declared in one place is swept through every
 walker of its kind: count the mentions of a working neighbouring fact, and the new one needs as
 many.
+
+**A switch that must answer every enumerator names them all and has no `default`:** the compiler
+(`-Wswitch`) then names each switch a new enumerator was forgotten in. A switch that answers a few
+keeps its `default`.
+
+**A change adds no warning to our code** (`/W4`, `-Wall`, [portability.md §1.9](portability.md)):
+a warning is read only while the log is short.
 
 **Do not add what nobody asked for,** and finish the current stage before starting the next. Do not
 start a wide rework inside a batch that has not landed.
