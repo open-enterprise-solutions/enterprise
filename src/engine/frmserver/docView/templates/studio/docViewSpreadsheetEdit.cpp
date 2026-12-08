@@ -13,11 +13,12 @@
 
 void ibSpreadsheetTemplateView::OnDraw(ibDataNode& frame)
 {
-	// A GRIDBOX'S NODE, as the file document's view draws it — its grid lines shown, and its areas: the desktop's
-	// editor showed them for a template (ibSpreadsheetEditView::OnCreate).
+	// A GRIDBOX'S NODE, as the file document's view draws it — its grid lines and the labels round it shown, and its
+	// areas: the desktop's editor showed them for a template (ibSpreadsheetEditView::OnCreate).
 	frame.SetClsid(g_controlGridBoxCLSID);
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, true);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, true);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridArea, true);
 }
 

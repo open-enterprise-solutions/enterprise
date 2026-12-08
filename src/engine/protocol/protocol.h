@@ -1587,7 +1587,8 @@ namespace ibProtocol {
 			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
 			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet has
 			inline constexpr const char* ComposeState = "ComposeState";   // the State's: the sheet to its report (ibComposeState)
-			inline constexpr const char* GridLines    = "GridLines";      // the State's: its grid lines shown — a document's
+			inline constexpr const char* GridLines    = "GridLines";      // the State's: its grid lines shown — a document's, as its sheet says
+			inline constexpr const char* Headers      = "Headers";        // the State's: the labels round it shown — a document's, as its sheet says
 			inline constexpr const char* GridArea     = "GridArea";       // the State's: its areas shown — a template's
 
 			// What the sheet on show is to the report behind it.

@@ -28,6 +28,8 @@ public:
 	virtual ~ibSpreadsheetNotifier() {}
 	virtual void ClearSpreadsheet() = 0;
 	virtual void EnableEditing(bool editable) = 0;
+	virtual void EnableGridLines(bool enable) = 0;
+	virtual void EnableHeaders(bool enable) = 0;
 
 	//size
 	virtual void SetRowSize(int row, int height = 0) = 0;
@@ -100,6 +102,13 @@ public:
 	//
 	bool IsEditable() const { return m_editable; }
 	void EnableEditing(bool edit);
+
+	// How the sheet is shown on its own — its grid lines, and the labels round it: the document's, as its editing is;
+	// not kept with its cells.
+	bool GridLinesEnabled() const { return m_gridLines; }
+	void EnableGridLines(bool enable);
+	bool HeadersEnabled() const { return m_headers; }
+	void EnableHeaders(bool enable);
 
 	//lang
 	const ibString& GetLangCode() const { return m_docLangCode; }
@@ -311,6 +320,9 @@ private:
 
 	// read only
 	bool m_editable;
+
+	// shown on its own — its grid lines, its labels
+	bool m_gridLines = true, m_headers = true;
 
 	//cell desc
 	ibSpreadsheetDescription m_spreadsheetDesc;

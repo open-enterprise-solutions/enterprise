@@ -94,6 +94,8 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 				m_view->GetTable()->SetAttrProvider(new ibGridEditorAttrProvider(m_view));
 		}
 		virtual void EnableEditing(bool edit) { m_view->EnableEditing(edit); }
+		virtual void EnableGridLines(bool enable) { m_view->EnableGridLines(enable); }
+		virtual void EnableHeaders(bool enable) { m_view->EnableGridHeader(enable); }
 
 		//size 
 		virtual void SetRowSize(int row, int height = 0) { m_view->SetRowSize(row, height); }
@@ -450,22 +452,12 @@ public:
 
 #pragma endregion
 
+	// The labels round the sheet — the rows' numbers and the columns' — and its areas with them.
+	void EnableGridHeader(bool enable);
 	bool GridHeaderEnabled() const { return m_rowLabelWidth > 0 || m_colLabelHeight > 0; }
 
 	void ShowCells() { ibGrid::EnableGridLines(!m_gridLinesEnabled); }
-
-	void ShowHeader() {
-		if (m_rowLabelWidth > 0) {
-			ibGrid::EnableGridArea(false);
-			ibGrid::SetRowLabelSize(0);
-			ibGrid::SetColLabelSize(0);
-		}
-		else {
-			ibGrid::EnableGridArea(true);
-			ibGrid::SetRowLabelSize(WXGRID_DEFAULT_ROW_LABEL_WIDTH - 42);
-			ibGrid::SetColLabelSize(WXGRID_MIN_COL_WIDTH);
-		}
-	}
+	void ShowHeader() { EnableGridHeader(!GridHeaderEnabled()); }
 
 	void ShowArea() { ibGrid::EnableGridArea(!m_areaEnabled); }
 

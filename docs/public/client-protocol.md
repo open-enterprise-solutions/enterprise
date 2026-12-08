@@ -106,8 +106,9 @@ journal's rows are fetched by the tab, newest first: `fetch {Tab, Request}` with
 epoch, 0 — no bound), `Level`, `User`, `Session`, `Source`, `Event`, `Ref`, `Search` (a part of the message), `Offset`,
 `Count`; each row `Time`, `Level`, `Session`, `User`, `Host`, `Source`, `Event`, `Message`, `Ref`, `RefMeta`. A row's
 object is opened by event `Open {Ref, RefMeta}`. A spreadsheet document's
-`View` is a gridbox's node — its `State` with `GridLines` set: a document's sheet, drawn with its grid lines and the
-labels round it; a form's gridbox sets none and is drawn with nothing at its sides — and its sheet is fetched by the
+`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says: drawn with its grid lines
+where `GridLines` is set, and with the labels round it where `Headers` is (a template being edited sets both); a form's
+gridbox sets neither and is drawn with nothing at its sides — and its sheet is fetched by the
 tab (`fetch {Tab}`);
 with no `Version` the sheet is read once. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
 stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,

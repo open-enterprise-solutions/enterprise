@@ -175,6 +175,13 @@ void ibGridEditor::DeleteArea()
 	ibGrid::ForceRefresh();
 }
 
+void ibGridEditor::EnableGridHeader(bool enable)
+{
+	ibGrid::EnableGridArea(enable);
+	ibGrid::SetRowLabelSize(enable ? WXGRID_DEFAULT_ROW_LABEL_WIDTH - 42 : 0);
+	ibGrid::SetColLabelSize(enable ? WXGRID_MIN_COL_WIDTH : 0);
+}
+
 void ibGridEditor::MergeCells()
 {
 	if (!ibGrid::IsEditable())

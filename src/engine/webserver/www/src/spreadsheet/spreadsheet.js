@@ -53,6 +53,7 @@ class Spreadsheet extends Control {
 		/** @type {HTMLTableElement | undefined} …drawn */
 		this.table = undefined;
 		this.gridLines = false;
+		this.headers = false;
 		this.readOnly = true;
 		// Filled out to the frame as it — or the sheet — is sized, and half a frame past what is seen as it is scrolled on.
 		this.resized = new ResizeObserver(() => this.fill(0));
@@ -88,7 +89,7 @@ class Spreadsheet extends Control {
 		if (this.reportState !== ComposeState.Composing && !(this.read && state.Version === this.version)) {
 			this.read = true;
 			this.version = state.Version;
-			this.drawing = this.load(state.Version, state.GridLines === true);
+			this.drawing = this.load(state.Version, state.GridLines === true, state.Headers === true);
 		}
 		this.showComposeState(this.loading ? ComposeState.Composing : this.reportState);
 	}
@@ -97,8 +98,9 @@ class Spreadsheet extends Control {
 	 * The sheet read a part after another, and drawn whole — unless another came while it was on its way.
 	 * @param {number | undefined} version
 	 * @param {boolean} gridLines
+	 * @param {boolean} headers
 	 */
-	async load(version, gridLines) {
+	async load(version, gridLines, headers) {
 		// ⭐ THE PARTS ONE AFTER ANOTHER — each a short task in the server's queue: a report's sheet is megabytes, and one
 		// fetch of it held the queue (2026-12-03). The first says the version the sheet came at; one that came at another
 		// ends the read — composed again on its way, and the frame that says so reads it anew. Drawn when the last lands:
@@ -133,7 +135,7 @@ class Spreadsheet extends Control {
 			return;
 		this.loading = false;
 		if (sheet !== undefined)
-			this.draw(sheet, gridLines, readOnly);
+			this.draw(sheet, gridLines, headers, readOnly);
 		this.showComposeState(this.reportState);
 	}
 
@@ -141,12 +143,14 @@ class Spreadsheet extends Control {
 	 * A sheet on show, nothing taken on it but its first cell.
 	 * @param {any} sheet
 	 * @param {boolean} gridLines
+	 * @param {boolean} headers
 	 * @param {boolean} readOnly
 	 */
-	draw(sheet, gridLines, readOnly) {
+	draw(sheet, gridLines, headers, readOnly) {
 		// One to be edited is the box's own copy: the frame keeps the node as the server sent it.
 		this.sheet = readOnly ? sheet : structuredClone(sheet);
 		this.gridLines = gridLines;
+		this.headers = headers;
 		this.readOnly = readOnly;
 		this.editor.editable = !readOnly;
 		this.drawTable();
@@ -165,11 +169,11 @@ class Spreadsheet extends Control {
 	drawTable() {
 		this.editor.close(false);
 		const { scrollLeft, scrollTop, clientWidth, clientHeight } = this.host;
-		// The labels round it a document's sheet shows, as it shows its grid lines; a form's sheet is a report to read,
-		// nothing at its sides (Max, 2026-11-25).
+		// The labels round it a document's sheet shows where it says so, as its grid lines; a form's sheet is a report to
+		// read, nothing at its sides (Max, 2026-11-25).
 		const table = drawSheet(this.sheet, {
 			gridLines: this.gridLines,
-			labels: this.gridLines,
+			labels: this.headers,
 			onCell: (row, col) => this.send(EventKind.Cell, { Row: row, Col: col }),
 		});
 		// An editable sheet's current cell is framed wider, as the thin client's.

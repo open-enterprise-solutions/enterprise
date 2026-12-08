@@ -22,6 +22,7 @@
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "backend/compiler/value.h"   // ibValue — what a test puts into a parameter and reads back
 #include "backend/backend_localization.h"
+#include "backend/system/value/valueSpreadsheet.h"   // ibValueSpreadsheetDocument — the sheet as a script holds it
 
 namespace {
 
@@ -44,6 +45,7 @@ std::shared_ptr<ibSpreadsheetObject> MakeDocument() {
 class ibCountingNotifier : public ibSpreadsheetNotifier {
 public:
 	int m_cleared = 0, m_values = 0, m_rowFreeze = -1, m_areasPut = 0;
+	bool m_gridLines = true, m_headers = true;
 
 	void ClearSpreadsheet() override { ++m_cleared; }
 	void EnableEditing(bool) override {}
@@ -51,6 +53,8 @@ public:
 	void SetColSize(int, int) override {}
 	void SetRowFreeze(int row) override { m_rowFreeze = row; }
 	void SetColFreeze(int) override {}
+	void EnableGridLines(bool enable) override { m_gridLines = enable; }
+	void EnableHeaders(bool enable) override { m_headers = enable; }
 	void SetCellBackgroundColour(int, int, const ibColour&) override {}
 	void SetCellTextColour(int, int, const ibColour&) override {}
 	void SetCellTextOrient(int, int, const int) override {}
@@ -946,10 +950,14 @@ TEST(SpreadsheetDocument, Notifier_HearsWritesAndClears)
 
 	doc->SetCellValue(0, 0, wxT("x"));
 	doc->SetRowFreeze(1);
+	doc->EnableGridLines(false);
+	doc->EnableHeaders(false);
 	doc->ClearSpreadsheet();
 
 	EXPECT_EQ(1, counter->m_values);
 	EXPECT_EQ(1, counter->m_rowFreeze);
+	EXPECT_FALSE(counter->m_gridLines);
+	EXPECT_FALSE(counter->m_headers);
 	EXPECT_EQ(1, counter->m_cleared);
 }
 
@@ -1415,4 +1423,59 @@ TEST(SpreadsheetDescription, Cells_KeepTheirAddressesAcrossEveryBlockBoundary)
 	desc.ClearSpreadsheet();
 	EXPECT_EQ(0, desc.GetCellCount());
 	EXPECT_EQ(copy.GetCellByIdx(999)->m_value, wxT("r999"));   // the copy outlives the original's cells
+}
+
+// ---------------------------------------------------------------------------
+//  How the sheet is shown on its own
+// ---------------------------------------------------------------------------
+
+// A script that composes a page says so on the document — GridLines and Headers, both shown until it says otherwise —
+// and what it says is the document's, where Show() reads it and its views are told, not the value's that holds it.
+TEST(SpreadsheetDocument, GridLinesAndHeaders_AScriptSaysThemOnTheDocument)
+{
+	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+	auto doc = MakeDocument();
+	document->SetSpreadsheetDocument(doc);
+	auto notifier = doc->AddNotifier<ibCountingNotifier>();
+	ibCountingNotifier* counter = static_cast<ibCountingNotifier*>(notifier.get());
+
+	const long gridLines = sheet.FindProp(wxT("GridLines")), headers = sheet.FindProp(wxT("Headers"));
+	ASSERT_NE(ibNOT_FOUND, gridLines);
+	ASSERT_NE(ibNOT_FOUND, headers);
+
+	ibValue read;
+	ASSERT_TRUE(sheet.GetPropVal(gridLines, read));
+	EXPECT_TRUE(read.GetBoolean());
+	ASSERT_TRUE(sheet.GetPropVal(headers, read));
+	EXPECT_TRUE(read.GetBoolean());
+
+	ASSERT_TRUE(sheet.SetPropVal(gridLines, ibValue(false)));
+	EXPECT_FALSE(doc->GridLinesEnabled());
+	EXPECT_FALSE(counter->m_gridLines);
+	EXPECT_TRUE(doc->HeadersEnabled());   // one question, one property
+
+	ASSERT_TRUE(sheet.SetPropVal(headers, ibValue(false)));
+	EXPECT_FALSE(doc->HeadersEnabled());
+	EXPECT_FALSE(counter->m_headers);
+	ASSERT_TRUE(sheet.GetPropVal(gridLines, read));
+	EXPECT_FALSE(read.GetBoolean());
+	ASSERT_TRUE(sheet.GetPropVal(headers, read));
+	EXPECT_FALSE(read.GetBoolean());
+}
+
+// Clear empties the sheet of what it holds, not of how it is shown: a script that says it first and fills it after
+// keeps what it said.
+TEST(SpreadsheetDocument, Clear_KeepsHowTheSheetIsShown)
+{
+	auto doc = MakeDocument();
+	doc->EnableGridLines(false);
+	doc->EnableHeaders(false);
+	doc->SetCellValue(0, 0, wxT("x"));
+
+	doc->ClearSpreadsheet();
+	EXPECT_EQ(0, doc->GetSpreadsheetDesc().GetCellCount());
+	EXPECT_FALSE(doc->GridLinesEnabled());
+	EXPECT_FALSE(doc->HeadersEnabled());
 }
