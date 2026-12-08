@@ -85,9 +85,9 @@ private:
 	wxDECLARE_NO_COPY_CLASS(ibApplicationCompareDocument);
 };
 
-class ibApplicationCompareView : public ibFrontendView {
+class ibApplicationCompareView : public ibMetaView {
 public:
-	ibApplicationCompareView() : ibFrontendView() {}
+	ibApplicationCompareView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnUpdate(ibFrontendView* sender, wxObject* hint) override;

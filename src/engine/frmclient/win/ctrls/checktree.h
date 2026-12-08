@@ -120,17 +120,10 @@ public:
 	void Uncheck(const wxTreeItemId& item);
 	void MakeCheckable(const wxTreeItemId& item, bool state = false);
 
-	// get the item currently selected, only if a single item is selected
-	wxTreeItemId GetSelection() const override {
-		if (m_checkedItems.size() == 0)
-			return wxTreeItemId(nullptr);
-		for (auto sel : m_checkedItems) {
-			if (sel.second) {
-				return sel.first;
-			}
-		}
-		return wxTreeItemId(nullptr);
-	}
+	// ⚠ GetSelection IS THE TREE'S — the row selected. It answered the first row checked here, and the tree asks it at
+	// idle (ibTreeCtrl::OnInternalIdle): with none checked through Check — an editor sets the boxes' states — it found
+	// nothing selected, selected the root and scrolled up to it; every click on a row of the sections' editor jumped
+	// to its top (2026-12-08, Max). The editors keep the row selected across a rebuild by it, too.
 
 	// get all the items currently selected, return count of items
 	size_t GetSelections(wxArrayTreeItemIds& array) const override {

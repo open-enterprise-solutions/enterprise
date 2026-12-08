@@ -46,7 +46,7 @@ bool ibTabDocument::OnCloseDocument()
 	if (documentManager != nullptr && documentParent != nullptr)
 		documentManager->ActivateView(documentParent->GetFirstView());
 
-	return ibFrontendDocument::OnCloseDocument();
+	return ibMetaDocument::OnCloseDocument();
 }
 
 bool ibTabDocument::IsCloseOnOwnerClose() const
@@ -67,7 +67,7 @@ bool ibTabDocument::Close()
 		frame->CloseTab(m_tabId);
 		return false;
 	}
-	return ibFrontendDocument::Close();
+	return ibMetaDocument::Close();
 }
 
 bool ibTabDocument::Save()

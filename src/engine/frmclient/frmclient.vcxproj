@@ -150,6 +150,7 @@
   <ItemGroup>
     <ClCompile Include="frmclient.cpp" />
     <ClCompile Include="communicator.cpp" />
+    <ClCompile Include="docView\docView.cpp" />
     <ClCompile Include="docView\tabDocument.cpp" />
     <ClCompile Include="docView\docViewAssistant.cpp" />
     <ClCompile Include="docView\templates\docViewText.cpp" />

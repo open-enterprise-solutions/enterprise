@@ -139,6 +139,13 @@ public:
     virtual void SetWindowStyleFlag(long style) override;
 
 #ifdef __WXMSW__
+    // ⭐ THE SYSTEM'S OWN MINIMIZE AND RESTORE, the taskbar's and Win+Down's road: wx keeps the focus on it alone
+    // (SC_MINIMIZE - wxTopLevelWindowMSW::DoSaveLastFocus) and gives it back on SC_RESTORE. W's went past it, and the
+    // deactivation comes when the window is already minimized and saves nothing: the window came back with the focus it
+    // had when last left, a control on another page, and the notebook turned to that page
+    // (ibAuiNotebook::OnChildFocusNotebook) - "the active page jumps" (Max, 2026-12-08). A hidden window, or one already
+    // so, is W's: the command would show the one and save no focus over the other
+    virtual void Iconize(bool iconize = true) override;
     // W's, a dialog a popup still - wx makes every dialog one (wxTopLevelWindowMSW::CreateDialog), and its styles made
     // again for the caption and the frame (Create, SetWindowStyleFlag) took it off: hidden, an overlapped window does not
     // hand the activation to its owner, the system gave it to the window under it - another program's (2026-11-12,

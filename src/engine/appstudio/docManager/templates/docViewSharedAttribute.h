@@ -9,11 +9,11 @@
 
 #include "frmclient/docView/tabDocument.h"
 
-class ibSharedAttributeEditView : public ibFrontendView {
+class ibSharedAttributeEditView : public ibMetaView {
 	class ibSharedAttributeCompositionEditor* m_compositionEditor = nullptr;
 public:
 
-	ibSharedAttributeEditView() : ibFrontendView() {}
+	ibSharedAttributeEditView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnDraw(wxDC* dc) override;

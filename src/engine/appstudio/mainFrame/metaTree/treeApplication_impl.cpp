@@ -403,6 +403,13 @@ void ibMetaTreeBase::EditItem()
 	if (id == 0 || !ibOpensEditor(m_root, GetRow(selection)->m_row))
 		return;
 
+	// ⭐ THE ROW'S OBJECT IN THE INSPECTOR BEFORE ITS EDITOR IS MADE, as the desktop's selection showed it before
+	// OpenObjectForm: the editor made with the answer holds what the inspector holds (ibCodeEditor), and a row selected
+	// in the same event is shown only at the next idle (ActivateTree) — a form just created came up with an empty Code
+	// page (2026-12-08).
+	if (ibObjectInspector* const inspector = objectInspector)
+		inspector->SelectObject(m_object.get());
+
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::Id, id);
 	Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Open, args);

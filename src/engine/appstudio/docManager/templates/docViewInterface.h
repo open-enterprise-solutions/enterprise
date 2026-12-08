@@ -7,11 +7,11 @@
 // section is the server's document (frmserver ibInterfaceCompositionDocument) — its composition kept in the objects,
 // saved with the application there; this one shows it in the editor, the rows its view brings (DrawView).
 
-class ibInterfaceEditView : public ibFrontendView {
+class ibInterfaceEditView : public ibMetaView {
 	class ibInterfaceEditor* m_interfaceEditor = nullptr;
 public:
 
-	ibInterfaceEditView() : ibFrontendView() {}
+	ibInterfaceEditView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnDraw(wxDC* dc) override;

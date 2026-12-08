@@ -18,7 +18,7 @@
 // ----------------------------------------------------------------------------
 
 // The view using a standard wxTextCtrl to show its contents
-class ibFormEditView : public ibFrontendView {
+class ibFormEditView : public ibMetaView {
 
 	void OnCopy(wxCommandEvent& WXUNUSED(event)) { m_visualNotebook->Copy(); }
 	void OnPaste(wxCommandEvent& WXUNUSED(event)) { m_visualNotebook->Paste(); }
@@ -34,7 +34,7 @@ public:
 
 public:
 
-	ibFormEditView() : ibFrontendView(), m_visualNotebook(nullptr) {}
+	ibFormEditView() : ibMetaView(), m_visualNotebook(nullptr) {}
 
 	virtual wxPrintout* OnCreatePrintout() override;
 	virtual void OnCreateToolbar(ibAuiToolBar* toolbar) override;

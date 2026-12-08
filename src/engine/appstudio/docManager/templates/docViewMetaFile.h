@@ -10,10 +10,10 @@
 // ibApplicationTree (read-only), not the frame's (tab 0).
 
 // The view using a standard wxTextCtrl to show its contents
-class ibMetadataEditView : public ibFrontendView {
+class ibMetadataEditView : public ibMetaView {
 public:
 
-	ibMetadataEditView() : ibFrontendView() {}
+	ibMetadataEditView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnActivateView(bool activate, ibFrontendView* activeView, ibFrontendView* deactiveView) override;

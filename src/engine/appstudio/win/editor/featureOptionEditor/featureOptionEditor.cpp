@@ -57,7 +57,12 @@ void ibFeatureOptionEditor::RefreshMembers(const ibProtocolNode& view)
 			m_keepSelId = d->GetMetaId();
 	m_keepSelNode = wxTreeItemId();
 	m_keepTopId = 0;
-	if (const wxTreeItemId top = m_membersCtrl->GetFirstVisibleItem(); top.IsOk())
+	// …the first row WHOLE in the view: one the view cuts at its top ScrollTo lays at a unit's start, and every tick
+	// drawn back raised the tree a little (2026-12-08, Max); a whole one ScrollTo leaves where it is.
+	wxTreeItemId top = m_membersCtrl->GetFirstVisibleItem();
+	if (wxRect rect; top.IsOk() && m_membersCtrl->GetBoundingRect(top, rect) && rect.y < 0)
+		top = m_membersCtrl->GetNextVisible(top);
+	if (top.IsOk())
 		if (const ibTreeItemObject* d = dynamic_cast<ibTreeItemObject*>(m_membersCtrl->GetItemData(top)))
 			m_keepTopId = d->GetMetaId();
 	m_keepTopNode = wxTreeItemId();

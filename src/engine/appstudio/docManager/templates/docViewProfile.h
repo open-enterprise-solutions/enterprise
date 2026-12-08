@@ -19,10 +19,10 @@
 // nearest one drawn, and the same thing met twice there is summed into one row — the SQL alone is every statement of
 // the measurement, the heaviest first. A plan and the values are a statement's: with the SQL off they are not drawn.
 
-class ibProfileView : public ibFrontendView {
+class ibProfileView : public ibMetaView {
 public:
 
-	ibProfileView() : ibFrontendView() {}
+	ibProfileView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnDraw(wxDC* dc) override;

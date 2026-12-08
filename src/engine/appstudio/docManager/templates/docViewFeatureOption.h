@@ -9,11 +9,11 @@
 
 #include "frmclient/docView/tabDocument.h"
 
-class ibFeatureOptionEditView : public ibFrontendView {
+class ibFeatureOptionEditView : public ibMetaView {
 	class ibFeatureOptionEditor* m_membersEditor = nullptr;
 public:
 
-	ibFeatureOptionEditView() : ibFrontendView() {}
+	ibFeatureOptionEditView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnDraw(wxDC* dc) override;

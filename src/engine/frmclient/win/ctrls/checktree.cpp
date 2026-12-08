@@ -616,8 +616,10 @@ void ibCheckTree::On_Tree_Focus_Set(wxFocusEvent& event)
 
 void ibCheckTree::On_Tree_Focus_Lost(wxFocusEvent& event)
 {
+	// ⚠ THE KEYBOARD'S MARK GOES, THE ROW STAYS SELECTED. The desktop's unselected it too, over the system's tree, which
+	// stays with none; the library's selects its root at the next idle (ibTreeCtrl::OnInternalIdle) and scrolls up to
+	// it — the sections' editor jumped to its top (2026-12-08, Max).
 	unhighlight(last_kf);
-	Unselect();
 
 	event.Skip();
 }

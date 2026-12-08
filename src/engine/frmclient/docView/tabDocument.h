@@ -14,7 +14,7 @@
 // journal (ibAuditLogDocument), the studio's own in the studio.
 // ----------------------------------------------------------------------------
 
-class FRMCLIENT_API ibTabDocument : public ibFrontendDocument {
+class FRMCLIENT_API ibTabDocument : public ibMetaDocument {
 public:
 
 	explicit ibTabDocument(long long tabId);
@@ -29,6 +29,10 @@ public:
 	virtual wxString GetUniqueIdentifier() const override;
 
 	virtual bool OnCloseDocument() override;
+
+	// A child when the server raised it under a form (SetDocParent) — the doc manager's answer, not a metadata document's
+	// "always".
+	virtual bool IsChildDocument() const override { return ibFrontendDocument::IsChildDocument(); }
 
 	// Closed with the form that owns it when the server closed it too — its tab is gone from the frame; one the server
 	// kept goes on under the doc manager.

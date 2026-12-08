@@ -407,6 +407,15 @@ void ibTopLevelWindow<W>::SetWindowStyleFlag(long style)
 #ifdef __WXMSW__
 
 template <class W>
+void ibTopLevelWindow<W>::Iconize(bool iconize)
+{
+    if ( !this->IsShown() || iconize == this->IsIconized() )
+        W::Iconize(iconize);
+    else
+        ::SendMessage(GetHwndOf(this), WM_SYSCOMMAND, iconize ? SC_MINIMIZE : SC_RESTORE, 0);
+}
+
+template <class W>
 WXDWORD ibTopLevelWindow<W>::MSWGetStyle(long flags, WXDWORD *exstyle) const
 {
     WXDWORD msflags = W::MSWGetStyle(flags, exstyle);

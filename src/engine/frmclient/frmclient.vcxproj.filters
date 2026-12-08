@@ -53,6 +53,9 @@
   <ItemGroup>
     <ClCompile Include="frmclient.cpp" />
     <ClCompile Include="communicator.cpp" />
+    <ClCompile Include="docView\docView.cpp">
+      <Filter>docView</Filter>
+    </ClCompile>
     <ClCompile Include="docView\tabDocument.cpp">
       <Filter>docView</Filter>
     </ClCompile>

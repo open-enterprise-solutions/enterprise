@@ -7,11 +7,11 @@
 // server's document (frmserver ibRoleRightsDocument) — its rights kept in the objects, saved with the application
 // there; this one shows them in the editor, the rows its view brings (DrawView).
 
-class ibRoleEditView : public ibFrontendView {
+class ibRoleEditView : public ibMetaView {
 	class ibRoleEditor* m_roleEditor = nullptr;
 public:
 
-	ibRoleEditView() : ibFrontendView() {}
+	ibRoleEditView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnDraw(wxDC* dc) override;

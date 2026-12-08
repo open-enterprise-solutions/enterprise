@@ -7,10 +7,10 @@
 // Report): the file is the server's document (frmserver ibReportEditDocument) — made, opened, saved and
 // closed there; this one shows its tree, the rows its view brings (DrawView).
 
-class ibReportEditView : public ibFrontendView {
+class ibReportEditView : public ibMetaView {
 public:
 
-	ibReportEditView() : ibFrontendView() {}
+	ibReportEditView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnActivateView(bool activate, ibFrontendView* activeView, ibFrontendView* deactiveView) override;

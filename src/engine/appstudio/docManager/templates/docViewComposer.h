@@ -11,12 +11,12 @@
 #include "frmclient/docView/tabDocument.h"
 #include "core/description/compositionDescription.h"   // the description the panel edits
 
-class ibComposerEditView : public ibFrontendView {
+class ibComposerEditView : public ibMetaView {
 	class ibComposerTabEditor* m_composerPanel = nullptr;
 	ibCompositionDescription m_composition;   // what the panel edits in place — the view's, built once
 	ibMetaData m_metaData;                    // the tab's application: the fields of a text are asked of it
 public:
-	ibComposerEditView() : ibFrontendView() {}
+	ibComposerEditView() : ibMetaView() {}
 
 	// The panel over the composition the view brought, built on its first draw; read-only as the view's State says.
 	void Build(const ibProtocolNode& view);

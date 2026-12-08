@@ -12,10 +12,10 @@
 // frmserver, loaded into this process for a file base, registers its own pair.
 
 // The view using a standard wxTextCtrl to show its contents
-class ibModuleEditView : public ibFrontendView {
+class ibModuleEditView : public ibMetaView {
 public:
 
-	ibModuleEditView() : ibFrontendView(), m_codeEditor(nullptr) {}
+	ibModuleEditView() : ibMetaView(), m_codeEditor(nullptr) {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnActivateView(bool activate, ibFrontendView* activeView, ibFrontendView* deactiveView) override;

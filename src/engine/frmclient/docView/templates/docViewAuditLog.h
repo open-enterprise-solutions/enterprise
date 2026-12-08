@@ -136,9 +136,9 @@ private:
 	std::unique_ptr<ibLoggerReader> m_reader;
 };
 
-class FRMCLIENT_API ibAuditLogView : public ibFrontendView {
+class FRMCLIENT_API ibAuditLogView : public ibMetaView {
 public:
-	ibAuditLogView() : ibFrontendView() {}
+	ibAuditLogView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnUpdate(ibFrontendView* sender, wxObject* hint) override;

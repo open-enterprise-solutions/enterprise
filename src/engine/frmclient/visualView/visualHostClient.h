@@ -174,7 +174,7 @@ private:
 // — the grid box, the text box), the form hands that view the menu, the toolbar, the commands, activation, printing,
 // saving and undo, as a view that shows it would. A form's tab has one host (ibFormVisualEditView); the start page one in
 // each of its cells (ibHomePageView).
-class FRMCLIENT_API ibVisualHostView : public ibFrontendView {
+class FRMCLIENT_API ibVisualHostView : public ibMetaView {
 public:
 
 	// Its hosts made, a derived view's OnCreate calls this: the focus is watched, and every command passes by.

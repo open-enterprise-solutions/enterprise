@@ -37,10 +37,10 @@ private:
 	wxDECLARE_NO_COPY_CLASS(ibAssistantDocument);
 };
 
-class ibAssistantView : public ibFrontendView {
+class ibAssistantView : public ibMetaView {
 public:
 
-	ibAssistantView() : ibFrontendView() {}
+	ibAssistantView() : ibMetaView() {}
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual void OnDraw(wxDC* dc) override;
