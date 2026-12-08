@@ -181,6 +181,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetDocument.Write",
+      "name_local": "Write",
+      "name_en": "Write",
+      "kind": "procedure",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Write(fileName : string)",
+      "description": "Writes the sheet to a file, in the format the file's name says: .xlsx (Excel), .pdf, .docx (Word) or .oxl (the platform's own) — the formats the client's Save as offers. What goes into the file is the sheet as it is shown and printed: a parameter or a template cell by its text. A PDF has the printout's pages and is drawn in the server's fonts. It runs on the server too, with no window: a background or a scheduled job can write a PDF and mail it. A name no format writes, or a write that fails, raises an error naming the file.",
+      "syntax_block": "Write(fileName : string)",
+      "parameters": "fileName — the full path of the file; its extension chooses the format.",
+      "return_descr": "Nothing.",
+      "example": "Path = GetTempFileName(\"pdf\");\nSheet.Write(Path);\nMail.Attachments.Add(Path, \"Invoice.pdf\");",
+      "availability": "Client, Server",
+      "see_also": ["fn.SaveFile", "fn.GetTempFileName", "cls.SpreadsheetDocument.Print"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.PrinterName",
       "name_local": "PrinterName",
       "name_en": "PrinterName",

@@ -484,3 +484,45 @@ TEST(SheetFormatPdf, AMaskedTextTooWideIsWrittenAsHashes)
 	ASSERT_FALSE(masked.IsEmpty());
 	EXPECT_EQ(masked, ibString(ibChar('#'), masked.Len()));
 }
+
+// ---------------------------------------------------------------------------
+//  A script's sheet written as PDF (SpreadsheetDocument.Write, #802)
+// ---------------------------------------------------------------------------
+
+#include <filesystem>
+
+#include "backend/compiler/value.h"
+#include "backend/system/value/valueSpreadsheet.h"
+#include "core/spreadsheet/spreadsheetObject.h"
+
+// THE SCRIPT'S WRITE IS THIS FORMAT, chosen by the name: the printout's pages, a parameter by its value.
+TEST(SheetFormatPdf, AScriptsWriteGivesThePagesOfTheSheetAsShown)
+{
+	ibValue sheet = ibValue::CreateObject(ibT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+	const std::shared_ptr<ibSpreadsheetObject> doc = document->GetSpreadsheetDocument();
+	doc->SetCellValue(0, 0, ibT("Invoice"));
+	doc->SetCellValue(1, 0, ibT("Total"));
+	doc->SetCellFillType(1, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	doc->SetParameter(ibT("Total"), ibValue(ibT("42.50")));
+
+	const std::filesystem::path path = std::filesystem::temp_directory_path() / "oes-sheet-write-test.pdf";
+	ibValue name(ibTextOf(path));
+	ibValue* params[] = { &name };
+	const long method = sheet.FindMethod(ibT("Write"));
+	ASSERT_NE(ibNOT_FOUND, method);
+	ASSERT_TRUE(sheet.CallAsProc(method, params, 1));
+
+	std::ifstream file(path, std::ios::binary);
+	const std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	file.close();
+	std::error_code ignored;
+	std::filesystem::remove(path, ignored);
+
+	PdfReader reader(bytes);
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 1u);
+	EXPECT_EQ(reader.Text(pages[0]), ibString(ibT("Invoice\n42.50")));
+}

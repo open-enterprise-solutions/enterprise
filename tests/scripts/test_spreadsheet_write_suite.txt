@@ -1,0 +1,56 @@
+// ============================================================================
+// A sheet written to a file from a script, and a file handed to the person - 2026-12-08 (#802)
+//
+// SpreadsheetDocument.Write(fileName), GetTempFileName(extension), SaveFile(source, name). The suite CHECKS ITSELF:
+// a mismatch raises, and a corpus script that raises fails its run.
+//
+//   1. A temporary name ends with the extension asked, with or without its dot; without one it is .tmp.
+//   2. The name's extension chooses the format: an .xlsx is a zip, a .pdf a PDF, and each is read back by bytes.
+//   3. A name no format writes is refused, naming the file.
+//   4. The file written is what a mail attachment takes.
+//   5. Handing a file to the person needs a window: here there is none, and it is refused, naming the file.
+// ============================================================================
+
+// 1
+var xlsx = GetTempFileName("xlsx");
+if (Right(xlsx, 5) != ".xlsx") { Raise("a temporary name for xlsx ends with " + Right(xlsx, 5)); }
+var pdf = GetTempFileName(".pdf");
+if (Right(pdf, 4) != ".pdf") { Raise("a leading dot is the same extension: " + Right(pdf, 4)); }
+var plain = GetTempFileName();
+if (Right(plain, 4) != ".tmp") { Raise("without an extension the name is .tmp: " + Right(plain, 4)); }
+FileDelete(plain);
+
+// 2
+var sheet = New SpreadsheetDocument();
+sheet.Area(0, 0).Value = "Invoice";
+sheet.Area(1, 0).Value = "Tea";
+sheet.Area(1, 1).Value = "12.50";
+
+sheet.Write(xlsx);
+var workbook = New BinaryData();
+workbook.Read(xlsx);
+if (Left(HexString(workbook), 8) != "504B0304") { Raise("an .xlsx is a zip, it begins " + Left(HexString(workbook), 8)); }
+
+sheet.Write(pdf);
+var document = New BinaryData();
+document.Read(pdf);
+if (Left(HexString(document), 8) != "25504446") { Raise("a .pdf begins %PDF, it begins " + Left(HexString(document), 8)); }
+
+// 3
+var refusal = "";
+try { sheet.Write(GetTempDir() + "/invoice.txt"); } except { refusal = ErrorDescription(); }
+if (Find(refusal, "invoice.txt") == 0) { Raise("a name no format writes is refused naming the file, said: " + refusal); }
+
+// 4
+var message = New InternetMailMessage();
+var attached = message.Attachments.Add(pdf, "Invoice.pdf");
+if (attached.Name != "Invoice.pdf" || attached.Data.Size() != document.Size()) { Raise("the PDF written is the attachment"); }
+
+// 5
+refusal = "";
+try { SaveFile(xlsx, "Invoice.xlsx"); } except { refusal = ErrorDescription(); }
+if (Find(refusal, "Invoice.xlsx") == 0) { Raise("SaveFile with no window is refused naming the file, said: " + refusal); }
+
+FileDelete(xlsx);
+FileDelete(pdf);
+Message("written: xlsx " + workbook.Size() + " bytes, pdf " + document.Size() + " bytes");

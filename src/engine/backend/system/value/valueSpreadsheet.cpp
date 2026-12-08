@@ -327,6 +327,7 @@ enum
 	eEndRowGroup,
 	eBeginColGroup,
 	eEndColGroup,
+	eWrite,
 };
 
 void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
@@ -360,6 +361,7 @@ void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const 
 	helper.AppendProc(ibT("EndRowGroup"), ibT("EndRowGroup()"));
 	helper.AppendProc(ibT("BeginColGroup"), ibT("BeginColGroup()"));
 	helper.AppendProc(ibT("EndColGroup"), ibT("EndColGroup()"));
+	helper.AppendProc(ibT("Write"), 1, ibT("Write(fileName : string)"));
 }
 
 
@@ -434,7 +436,27 @@ bool ibValueSpreadsheetDocument::GetPropVal(const long lPropNum, ibValue& pvarPr
 }
 
 #include "core/stringTokenizer.h"
+#include "core/spreadsheet/sheetFormat.h"   // ibSheetFormatFor — the format a file's name means
 #include "backend/backend_exception.h"
+
+// ⭐ THE SHEET AS IT IS SHOWN AND PRINTED — each cell's text as the document gives it (ComputeStringValueFromParameters):
+// a parameter by its value, a template filled in, a caption in the document's language, as the client's fetch sends
+// it (ibFetchSpreadsheet). A sheet put together area by area holds that text already (PutArea); a template area written
+// as it is would otherwise put its parameters' names into the file. The document itself is not changed.
+static ibSpreadsheetDescription ShownDescription(const ibSpreadsheetObject& document)
+{
+	ibSpreadsheetDescription shown = document.GetSpreadsheetDesc();
+	for (int idx = 0; idx < shown.GetCellCount(); idx++) {
+		const ibSpreadsheetCellDescription* const stored = shown.GetCellByIdx(idx);
+		const ibString text = document.ComputeStringValueFromParameters(stored->m_value, stored->m_fillSetType);
+		if (text == stored->m_value && stored->m_fillSetType == ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)
+			continue;
+		ibSpreadsheetCellDescription* const cell = shown.GetOrCreateCell(stored->m_row, stored->m_col);
+		cell->m_value = text;
+		cell->m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
+	}
+	return shown;
+}
 
 bool ibValueSpreadsheetDocument::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
@@ -571,6 +593,18 @@ bool ibValueSpreadsheetDocument::CallAsProc(const long lMethodNum, ibValue** paP
 		if (valueSpreadsheet)
 			m_spreadsheetDoc->JoinArea(valueSpreadsheet->GetSpreadsheetDocument(), groupLevel,
 				ibBackendLocalization::GetUserLanguage());
+		return true;
+	}
+	else if (lMethodNum == eWrite) {
+		// THE FORMAT IS THE NAME'S — the registry the client's Save as asks (core/spreadsheet/sheetFormat.h), so a format
+		// registered later is written with no change here. A name no format writes, and a write that did not finish, are
+		// refusals naming the file: a script told nothing would mail an empty attachment.
+		const ibString fileName = paParams[0]->GetString();
+		const ibSheetFormat* const format = ibSheetFormatFor(fileName);
+		if (format == nullptr || !format->CanWrite())
+			ibBackendRuntimeException::Error(_("SpreadsheetDocument: no format writes the file '%s'"), fileName);
+		if (!format->WriteFile(fileName, ShownDescription(*m_spreadsheetDoc)))
+			ibBackendRuntimeException::Error(_("SpreadsheetDocument: writing to the file '%s' failed"), fileName);
 		return true;
 	}
 	else if (lMethodNum == eBeginRowGroup) { m_spreadsheetDoc->BeginRowGroup(); return true; }

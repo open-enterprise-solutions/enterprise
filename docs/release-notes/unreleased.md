@@ -202,6 +202,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   server's fonts: the face a cell names, else the one its metrics were copied for — the program ships Liberation
   Sans, Serif and Mono, Arial's, Times New Roman's and Courier New's twins — so lines break where they break on screen.
   The text stays text: a reader finds and copies it.
+- **A script writes a sheet to a file and hands a file to the person.** `SpreadsheetDocument.Write(fileName)` writes
+  the sheet in the format its name says — `.xlsx`, `.pdf`, `.docx`, `.oxl` — as it is shown and printed, on the
+  server too, with no window: a scheduled job can write a PDF and attach it to a letter. A name no format writes, or
+  a write that fails, is an error naming the file. `GetTempFileName(extension)` gives a temporary file whose name ends
+  with it. `SaveFile(source, name)` — the source `BinaryData` or a server file — puts the file where the person keeps
+  it: the desktop's save dialog, the browser's save, and True when saved, False when cancelled; where there is no
+  window it is the error printing raises. The desktop's save dialog now offers the file's name, as the browser's did.
 - **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or

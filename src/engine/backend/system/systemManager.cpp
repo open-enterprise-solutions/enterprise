@@ -72,6 +72,7 @@ enum
 	enFileDelete,
 	enGetTempDir,
 	enGetTempFileName,
+	enSaveFile,
 	//--- JSON:
 	enReadJSON,
 	enWriteJSON,
@@ -212,13 +213,14 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("GetDayOfWeek"), 1, ibT("GetDayOfWeek(d : date)"));
 	helper.AppendFunc(ibT("GetQuartOfYear"), 1, ibT("GetQuartOfYear(d : date)"));
 	//--- File operations:
-	// Order MUST match the enFileCopy..enGetTempFileName enum block above —
+	// Order MUST match the enFileCopy..enSaveFile enum block above —
 	// the method number is the index into this table (ibValue::ibMemberTable::
 	// FindMethod), so a swap here calls the wrong case in CallAsFunc.
 	helper.AppendFunc(ibT("FileCopy"), 2, ibT("FileCopy(fileSrcName : string, fileDstName : string)"));
 	helper.AppendFunc(ibT("FileDelete"), 1, ibT("FileDelete(fileName : string)"));
 	helper.AppendFunc(ibT("GetTempDir"), ibT("GetTempDir()"));
-	helper.AppendFunc(ibT("GetTempFileName"), ibT("GetTempFileName()"));
+	helper.AppendFunc(ibT("GetTempFileName"), 1, ibT("GetTempFileName(extension : string = \"\")"));
+	helper.AppendFunc(ibT("SaveFile"), 2, ibT("SaveFile(source : BinaryData | string, name : string = \"\") : boolean"));
 	//--- JSON: the reference system's spelling of JSONReader.ReadValue() / JSONWriter.WriteValue(value).
 	// Order MUST match enReadJSON..enWriteJSON above.
 	helper.AppendFunc(ibT("ReadJSON"), 1, ibT("ReadJSON(reader : JSONReader)"));
@@ -391,7 +393,8 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enFileCopy: pvarRetValue = CopyFile(paParams[0]->GetString(), paParams[1]->GetString()); return true;
 		case enFileDelete: pvarRetValue = DeleteFile(paParams[0]->GetString()); return true;
 		case enGetTempDir: pvarRetValue = GetTempDir(); return true;
-		case enGetTempFileName: pvarRetValue = GetTempFileName(); return true;
+		case enGetTempFileName: pvarRetValue = GetTempFileName(lSizeArray > 0 ? paParams[0]->GetString() : ibString()); return true;
+		case enSaveFile: pvarRetValue = SaveFile(*paParams[0], lSizeArray > 1 ? paParams[1]->GetString() : ibString()); return true;
 			//--- JSON:
 		case enReadJSON: {
 			ibValueJsonReader* const reader = lSizeArray > 0 ? dynamic_cast<ibValueJsonReader*>(paParams[0]->GetRef()) : nullptr;

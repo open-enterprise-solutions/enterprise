@@ -8471,6 +8471,24 @@ msgstr "Загальний шаблон \"%s\" не знайдено"
 msgid "Background job: the second argument must be an Array"
 msgstr "Фонове завдання: другий аргумент має бути масивом"
 
+#: src/engine/backend/system/systemManagerFunc.cpp
+msgid "SaveFile: the source is BinaryData or a file's name"
+msgstr "SaveFile: джерело - це BinaryData або ім'я файлу"
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "saving the file '%s' where the person keeps it"
+msgstr "збереження файлу '%s' у користувача"
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "SaveFile: the file '%s' could not be put into the session's temporary storage"
+msgstr "SaveFile: файл '%s' не вдалося покласти до тимчасового сховища сеансу"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Save file"
+msgstr "Зберегти файл"
+
 #: src/engine/backend/system/value/composition/valueComposerSettings.h:58
 #: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:60
 msgid "And"
@@ -9355,6 +9373,16 @@ msgstr "SecureConnection: VerifyServerCertificate - це True або False"
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:433
 msgid "Cells are counted from 0 - a row or a column cannot be negative"
 msgstr "Клітинки рахуються від 0 - рядок і колонка не можуть бути від'ємними"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: no format writes the file '%s'"
+msgstr "SpreadsheetDocument: жоден формат не записує файл '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: writing to the file '%s' failed"
+msgstr "SpreadsheetDocument: не вдалося записати файл '%s'"
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:514
 msgid "printing a spreadsheet"
@@ -17984,8 +18012,6 @@ msgstr "Усі файли зображень"
 #~ msgstr "Сеанс втрачено. Сервер перезапущено або час сеансу минув."
 #~ msgid "Reload page"
 #~ msgstr "Оновити сторінку"
-#~ msgid "Save file"
-#~ msgstr "Зберегти файл"
 #~ msgid "Connection established"
 #~ msgstr "З'єднання встановлено"
 #~ msgid "Could not connect with these settings"

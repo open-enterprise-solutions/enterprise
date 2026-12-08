@@ -753,6 +753,9 @@ private:
 	friend class ibSessionRegistry;
 	friend class ibSessionHolder;   // releasing the holder tears us down
 	friend class ibJobManager;      // mints an unlisted session for a rented read
+#ifdef OES_TESTING
+	friend struct FileSchemaAccess;  // the file request test gives its unlisted session the guid its files are kept under
+#endif
 
 	// WAS THIS SESSION EVER TAKEN IN BY THE REGISTRY?
 	//

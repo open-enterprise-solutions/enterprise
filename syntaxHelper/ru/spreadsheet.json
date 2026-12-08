@@ -181,6 +181,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetDocument.Write",
+      "name_local": "Write",
+      "name_en": "Write",
+      "kind": "procedure",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Write(fileName : string)",
+      "description": "Записывает лист в файл в формате, который называет имя файла: .xlsx (Excel), .pdf, .docx (Word) или .oxl (собственный формат платформы) — те же форматы, что предлагает «Сохранить как» в клиенте. В файл попадает лист таким, каким он показывается и печатается: ячейка параметра или шаблона — своим текстом. В PDF страницы печати, нарисованные шрифтами сервера. Работает и на сервере, без окна: фоновое или регламентное задание может записать PDF и отправить его почтой. Имя, которое не записывает ни один формат, и неудавшаяся запись вызывают ошибку с именем файла.",
+      "syntax_block": "Write(fileName : string)",
+      "parameters": "fileName — полный путь к файлу; его расширение выбирает формат.",
+      "return_descr": "Ничего.",
+      "example": "Path = GetTempFileName(\"pdf\");\nSheet.Write(Path);\nMail.Attachments.Add(Path, \"Invoice.pdf\");",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.SaveFile", "fn.GetTempFileName", "cls.SpreadsheetDocument.Print"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.PrinterName",
       "name_local": "PrinterName",
       "name_en": "PrinterName",

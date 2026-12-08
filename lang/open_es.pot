@@ -8422,6 +8422,24 @@ msgstr ""
 msgid "Background job: the second argument must be an Array"
 msgstr ""
 
+#: src/engine/backend/system/systemManagerFunc.cpp
+msgid "SaveFile: the source is BinaryData or a file's name"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "saving the file '%s' where the person keeps it"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "SaveFile: the file '%s' could not be put into the session's temporary storage"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Save file"
+msgstr ""
+
 #: src/engine/backend/system/value/composition/valueComposerSettings.h:58
 #: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:60
 msgid "And"
@@ -9305,6 +9323,16 @@ msgstr ""
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:433
 msgid "Cells are counted from 0 - a row or a column cannot be negative"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: no format writes the file '%s'"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: writing to the file '%s' failed"
 msgstr ""
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:514
