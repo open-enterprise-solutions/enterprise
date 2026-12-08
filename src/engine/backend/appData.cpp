@@ -301,9 +301,20 @@ static std::size_t ReadInfobaseConnections(const ibString& folder, std::size_t b
 
 // ⭐ ASKED OF THE SESSION DOING THE WORK. A person's session says what it works in, whatever process hosts it — a
 // studio and a workspace live in one application server side by side, and a file base has its studio and its
-// workspace as a server does. A session nobody sits at (a job) goes by the process's own session in the base
-// — the studio's in a file base, the server's login (the registry's fallback): a job in the studio's base
-// builds no runtime.
+// workspace as a server does.
+//
+// ⭐⭐ A SESSION NOBODY SITS AT IS IN THE MODE OF THE PERSON IT WORKS FOR. A report's read is rented
+// (ibJobTenancy::Tenant) — a job's session hosted by the person's (Server()), reading in their application, their
+// language and under their rights, and so in their mode.
+//
+// ⭐⭐ …AND WITH NOBODY TO ANSWER FOR, A JOB OR AN HTTP SERVICE RUNS THE APPLICATION. Each has a runtime of its own:
+// the studio is the one kind without (ibValueModuleRuntimeManager::AttachRuntime). Both went by the process's
+// own session instead, and in a file base that is the STUDIO's whenever a studio is let in: a report on somebody's
+// page drew its references as the studio writes them, `ChartOfCalculationTypesRef.Accruals.Bonus` over a column,
+// and a job's every system function answered nothing (Max, 2026-12-08).
+//
+// What is neither — the server's own login, a thread nobody bound — goes by the process's own session in the base
+// (the registry's fallback).
 bool ibApplicationInstance::StudioMode() const
 {
 	if (const ibSession* const session = ibSession::Current()) {
@@ -311,11 +322,20 @@ bool ibApplicationInstance::StudioMode() const
 			return true;
 		if (session->GetKind() == ibSessionKind::Workspace)
 			return false;
+		if (const std::shared_ptr<ibSession> host = session->Server()) {
+			if (host->GetKind() == ibSessionKind::Studio)
+				return true;
+			if (host->GetKind() == ibSessionKind::Workspace)
+				return false;
+		}
+		if (IsJobSessionKind(session->GetKind()) || session->GetKind() == ibSessionKind::HttpService)
+			return false;
 	}
 	const ibSession* const own = m_sessionRegistry != nullptr ? m_sessionRegistry->GetFallback() : nullptr;
 	return own != nullptr && own->GetKind() == ibSessionKind::Studio;
 }
 
+// The same sessions asked, in the same order, as StudioMode.
 bool ibApplicationInstance::WorkspaceMode() const
 {
 	if (const ibSession* const session = ibSession::Current()) {
@@ -323,6 +343,14 @@ bool ibApplicationInstance::WorkspaceMode() const
 			return true;
 		if (session->GetKind() == ibSessionKind::Studio)
 			return false;
+		if (const std::shared_ptr<ibSession> host = session->Server()) {
+			if (host->GetKind() == ibSessionKind::Workspace)
+				return true;
+			if (host->GetKind() == ibSessionKind::Studio)
+				return false;
+		}
+		if (IsJobSessionKind(session->GetKind()) || session->GetKind() == ibSessionKind::HttpService)
+			return true;
 	}
 	const ibSession* const own = m_sessionRegistry != nullptr ? m_sessionRegistry->GetFallback() : nullptr;
 	return (own == nullptr || own->GetKind() != ibSessionKind::Studio) && GetActiveMetaData(this) != nullptr;

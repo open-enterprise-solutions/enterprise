@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include "backend/session/session.h"
+#include "backend/session/sessionRegistry.h"   // ibSessionRegistry - the process's own session, the fallback
 #include "backend/databaseLayer/connectionHolder.h"
 #include "backend/appData.h"
 #include "backend/metadataApplication.h"
@@ -164,6 +165,59 @@ TEST_F(SessionParameterRead, AWriteOutsideTheSessionModuleIsRefused) {
 	catch (const ibBackendException& err) {
 		EXPECT_NE(wxNOT_FOUND, ibString(err.GetErrorDescription()).Find(wxT("session module")));
 	}
+}
+
+// A report's read is rented: a job's session, hosted by the session of the person it reads for (Server()). In a file
+// base the process's own session is the studio's whenever a studio is let in, and asked of that the read drew its
+// references as the studio writes them — `ChartOfCalculationTypesRef.Accruals.Bonus` over a column (2026-12-08). It is
+// in its person's mode; a job and an HTTP service that work for nobody run the application; only what is neither
+// goes by the process's own session.
+TEST(SessionMode, ASessionNobodySitsAtIsInTheModeOfWhomItWorksFor) {
+	if (!ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+		GTEST_SKIP() << "appData env unavailable";
+	struct Leave {
+		~Leave() {
+			if (ibApplicationInstance::Get(false) != nullptr)
+				ibApplicationInstance::DestroyAppDataEnv();
+		}
+	} leave;
+	ibApplicationInstance* const base = ibApplicationInstance::Get(false);
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	ASSERT_NE(base, nullptr);
+	ASSERT_NE(registry, nullptr);
+
+	const auto studio = std::make_shared<ibSession>(wxT("studio"), ibSessionKind::Studio);
+	const auto person = std::make_shared<ibSession>(wxT("person"), ibSessionKind::Workspace);
+	const auto read = std::make_shared<ibSession>(wxT("read"), ibSessionKind::BackgroundJob);
+	const auto request = std::make_shared<ibSession>(wxT("request"), ibSessionKind::HttpService);
+	const auto login = std::make_shared<ibSession>(wxT("login"), ibSessionKind::Service);
+	registry->SetFallback(studio.get());
+	read->SetServer(person.get());
+
+	{
+		ibSessionScope scope(read.get());
+		EXPECT_FALSE(base->StudioMode());
+		EXPECT_TRUE(base->WorkspaceMode());
+
+		read->SetServer(studio.get());   // the studio's own read reads as the studio
+		EXPECT_TRUE(base->StudioMode());
+		EXPECT_FALSE(base->WorkspaceMode());
+
+		read->SetServer(nullptr);        // a job for nobody runs the application
+		EXPECT_FALSE(base->StudioMode());
+		EXPECT_TRUE(base->WorkspaceMode());
+	}
+	{
+		ibSessionScope scope(request.get());
+		EXPECT_FALSE(base->StudioMode());
+		EXPECT_TRUE(base->WorkspaceMode());
+	}
+	{
+		ibSessionScope scope(login.get());   // neither: the process's own session answers
+		EXPECT_TRUE(base->StudioMode());
+		EXPECT_FALSE(base->WorkspaceMode());
+	}
+	registry->ClearFallback();
 }
 
 // The registry thread heartbeats and sweeps sys_session, and Add waits behind that thread.
