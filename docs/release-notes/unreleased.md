@@ -736,6 +736,16 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor could. `{class: "CommandBarItem", parent: <table>, path: "PrintInvoice"}` adds it to that table's bar,
   without `parent` to the form's; the command is named as `form_bind` names a button's, and the item walks it before
   the form is stored.
+- **MCP: a command bar is built through the form verbs (#723)**, as the studio's tree builds it - until now an
+  assistant could add a command to a bar and nothing more. `bar` names whose bar: a control's id (`form_get` says
+  `commandBar: true` of a control that has one) or 0 for the form's; `entry` a command or a submenu on it, by its name -
+  one name on the whole bar; `under` a submenu. `form_add {bar, class: "CommandBarSubmenu"}` adds a submenu and
+  `{bar, class: "CommandBarItem", under, path}` a command, `name` naming either; `form_bind {bar, entry, path}` binds a
+  command as a button's; `form_set {bar, property: "AutoFill"}` sets the bar's AutoFill and ShowSearch, and with
+  `entry` an entry's Name, Caption, Picture, Representation, Visible and the rest; `form_move {bar, entry, position}`
+  moves one among its siblings, with `under` into a submenu or onto the bar; `form_remove {bar, entry}` takes one off,
+  a submenu with what it holds. `form_control {bar}` reads a bar's AutoFill and ShowSearch and its entries as a tree,
+  hidden ones and ones bound to nothing among them, and `form_get` names each entry put on the bar.
 
 ## Fixes
 

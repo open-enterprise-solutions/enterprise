@@ -104,9 +104,10 @@ const ibArg& ArgClassToAdd()
 {
 	static const ibArg s_a(ibT("class"), ibArg::Kind::Text,
 		ibMcpText("The control's class: Field, Table, TableColumn, ColumnLayout, Pages, "
-			  "Page, Spreadsheet, Button, Layout... Not needed when `attribute` or `command` is given. CommandBarItem puts "
-			  "a command on a COMMAND BAR instead: `parent` the table whose bar (omitted, the form's), `path` the command "
-			  "as form_bind names a button's."));
+			  "Page, Spreadsheet, Button, Layout... Not needed when `attribute` or `command` is given. CommandBarItem (a "
+			  "command) or CommandBarSubmenu (a submenu) puts an entry on a COMMAND BAR instead: `bar` whose (or `parent`, "
+			  "the control whose bar; neither, the form's), `under` the submenu it goes into, `name` its name; a command's "
+			  "`path` binds it as form_bind names a button's command, or form_bind binds it later."));
 	return s_a;
 }
 
@@ -158,7 +159,8 @@ const ibArg& ArgProperty()
 const ibArg& ArgPropertyToBind()
 {
 	static const ibArg s_a(ibT("property"), ibArg::Kind::Text,
-		ibMcpText("Which binding property. Omitted: Source - what a field or a table shows. A Button's is Command, and "
+		ibMcpText("Which binding property. Omitted: Source - what a field or a table shows; a command bar's `entry`, "
+			  "BoundCommand. A Button's is Command, and "
 			  "`path` names the command as the studio's picker offers it: a standard action 'Form.Close', a table's "
 			  "'Form.<table>.Add', a form command or an application's command by its name."));
 	return s_a;
@@ -184,6 +186,33 @@ const ibArg& ArgPath()
 			  "what it points at, 'Products.Product.Supplier' on through every reference after it - "
 			  "as deep as it is written. Omit for the top level. It starts at the form's MAIN attribute; opened "
 			  "with another attribute's name ('Prices.Price', 'Report') it starts at that one instead."));
+	return s_a;
+}
+
+// ⭐ A COMMAND BAR — the form's own or a table's — and the entries the author put on it: the bar addressed by the id of
+// the control it belongs to, an entry by NAME, as the attributes and the commands are: the bar's names are one namespace
+// (ibValueCommandBar::HasItemName), so a name finds one entry wherever it stands.
+const ibArg& ArgBar()
+{
+	static const ibArg s_a(ibT("bar"), ibArg::Kind::Whole,
+		ibMcpText("A COMMAND BAR: the id of the control whose bar it is, from form_get (a control with one says "
+			  "`commandBar: true`), or 0 for the form's own. Given instead of `control`, the verb acts on that bar - on "
+			  "its `entry` when one is named, else on the bar itself: its AutoFill and ShowSearch."));
+	return s_a;
+}
+
+const ibArg& ArgEntry()
+{
+	static const ibArg s_a(ibT("entry"), ibArg::Kind::Text,
+		ibMcpText("A command or a submenu the author put on that `bar`, by its name - one name on the whole bar, at any "
+			  "depth. form_control with `bar` lists them."));
+	return s_a;
+}
+
+const ibArg& ArgUnder()
+{
+	static const ibArg s_a(ibT("under"), ibArg::Kind::Text,
+		ibMcpText("The submenu of that `bar` the entry goes into, by its name. Omitted: the bar itself."));
 	return s_a;
 }
 
@@ -371,6 +400,10 @@ ibDataValue ControlEntry(ibValueFrame* control)
 
 	SayControl(control, *node);
 
+	// …and whether it has a command bar of its own — the ids a `bar` argument takes.
+	if (control->HasCommandBar())
+		node->AddField(ibT("commandBar"), ibDataValue::Bool(true));
+
 	std::vector<ibDataValue> children;
 	for (unsigned int index = 0; index < control->GetChildCount(); ++index) {
 		if (ibValueFrame* child = control->GetChild(index))
@@ -453,6 +486,87 @@ bool OfferedCommandNamed(ibValueForm* form, const ibBackendCommandReceiver* rece
 		return false;
 	}
 	return true;
+}
+
+// What an entry of a bar answers as its class — CommandBarItem, CommandBarSubmenu: asked of it as the value it is (the
+// property object answers the same name, and a layer object is both).
+ibString BarEntryClass(const ibValueLayerObject* entry)
+{
+	const ibValue* const value = entry;
+	return value->GetClassName();
+}
+
+// ⭐ THE BAR A CALLER NAMED, by the id of the control it belongs to — 0, or the form's own id, the form's. Refused with
+// what is wrong: no such control, or one that shows no bar of its own (a table bound to the form's main attribute is
+// served by the form's).
+ibValueCommandBar* BarNamed(ibValueForm* form, std::int64_t id, ibString& refusal)
+{
+	ibValueFrame* const owner = id == 0 || id == (std::int64_t)form->GetControlID()
+		? static_cast<ibValueFrame*>(form) : form->FindControlByID((ibFormID)id);
+	if (owner == nullptr) {
+		refusal = ibString::Format(ibMcpText("This form has no control with id %i. form_get lists them."), (int)id);
+		return nullptr;
+	}
+	if (!owner->HasCommandBar()) {
+		refusal = ibString::Format(ibMcpText("'%s' shows no command bar of its own - form_get says `commandBar: true` "
+			"of a control that does; a table bound to the form's main attribute is served by the form's: `bar` 0."),
+			owner->GetControlName());
+		return nullptr;
+	}
+	return owner->GetCommandBar();
+}
+
+// The entry of `bar` a caller NAMED — a command or a submenu, at any depth; refused with the names the bar has.
+ibValueLayerObject* EntryNamed(const ibValueCommandBar* bar, const ibString& name, ibString& refusal)
+{
+	ibValueLayerObject* found = nullptr;
+	ibString known;
+	const std::function<void(const ibValueLayerObject*)> walk = [&](const ibValueLayerObject* holder) {
+		for (unsigned int idx = 0; idx < holder->GetChildCount(); idx++) {
+			ibValueLayerObject* const child = holder->GetChild(idx);
+			known << (known.IsEmpty() ? ibT("") : ibT(", ")) << child->GetName();
+			if (found == nullptr && child->GetName() == name)
+				found = child;
+			if (child->IsLayerContainer())
+				walk(child);
+		}
+	};
+	walk(bar);
+
+	if (found == nullptr)
+		refusal = known.IsEmpty()
+			? ibString::Format(ibMcpText("This command bar has no entry '%s' - nothing was put on it yet."), name)
+			: ibString::Format(ibMcpText("This command bar has no entry '%s'. It has: %s."), name, known);
+	return found;
+}
+
+// …and the one an entry goes INTO: a submenu of `bar` by name — a command holds nothing.
+ibValueLayerObject* SubmenuNamed(const ibValueCommandBar* bar, const ibString& name, ibString& refusal)
+{
+	ibValueLayerObject* const found = EntryNamed(bar, name, refusal);
+	if (found != nullptr && !found->IsLayerContainer()) {
+		refusal = ibString::Format(ibMcpText("'%s' is a command, not a submenu - only a submenu holds entries."), name);
+		return nullptr;
+	}
+	return found;
+}
+
+// ⭐ THE BAR'S TREE AS THE STUDIO'S TREE SHOWS IT — each entry the author put there by its name and class, a submenu's
+// entries under it, to any depth; hidden ones and ones bound to nothing among them. What form_get's `commandBar` leaves
+// out, because a person never sees it, is still the author's to address.
+ibDataValue SayBarEntries(const ibValueLayerObject* holder)
+{
+	std::vector<ibDataValue> entries;
+	for (unsigned int idx = 0; idx < holder->GetChildCount(); idx++) {
+		const ibValueLayerObject* const child = holder->GetChild(idx);
+		auto node = std::make_shared<ibDataNode>();
+		node->SetValue(ibT("name"), child->GetName());
+		node->SetValue(ibT("class"), BarEntryClass(child));
+		if (child->IsLayerContainer())
+			node->AddField(ibT("entries"), SayBarEntries(child));
+		entries.push_back(ibDataValue::Child(node));
+	}
+	return ibDataValue::Array(entries);
 }
 
 // ⭐ THE COLUMNS OF THE MODEL AN ATTRIBUTE HOLDS, as ONE property of the attribute: `Columns`. Asked of the model — every
@@ -751,7 +865,9 @@ public:
 			"with its `submenu` - the object's commands filed under it and the shared commands typed "
 			"for the object this form shows; then the commands added to the bar by hand, and each "
 			"Submenu added there the same way: one entry, its `submenu` the entries under it, to any "
-			"depth.");
+			"depth. An entry added by hand says its `name`, what `entry` addresses it by; a control with a command bar "
+			"of its own says `commandBar: true` - its id is a `bar`. form_control with `bar` reads a bar whole: its "
+			"AutoFill and ShowSearch, and every entry put on it, hidden ones and ones bound to nothing among them.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -878,6 +994,9 @@ public:
 						continue;
 
 					std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
+					// An entry the author put there says its name — what `entry` addresses it by.
+					if (entry.item != nullptr)
+						node->SetValue(ibT("name"), entry.item->GetName());
 					node->SetValue(ibT("caption"), entry.caption);
 					node->SetValue(ibT("kind"), ibString(entry.kind == ibCommandEntryKind_Group ? ibT("group")
 						: entry.kind == ibCommandEntryKind_QuickFilter ? ibT("quickFilter") : ibT("command")));
@@ -932,13 +1051,16 @@ public:
 			"so both come back together - a control's behaviour is not a separate question "
 			"from its appearance. `attribute` or `command` instead of `control` reads that part the same "
 			"way - an attribute's `Settings` is its list's or composition's whole schema, its `Columns` the "
-			"columns of the value table, tree or list it holds, each with the `id` a control bound to it names.");
+			"columns of the value table, tree or list it holds, each with the `id` a control bound to it names. "
+			"`bar` reads a command bar - its AutoFill and ShowSearch, and its `entries` as the studio's tree shows "
+			"them: each one's `name` and `class` (CommandBarItem, CommandBarSubmenu), a submenu's `entries` under it; "
+			"with `entry`, that command or submenu - its Caption, Picture, Representation, BoundCommand and the rest.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgControl(), ArgAttribute(), ArgCommand(),
-			ibMcpMetaDataArgument() };
+			ArgBar(), ArgEntry(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -976,6 +1098,30 @@ public:
 			}
 
 			return part != nullptr;
+		}
+
+		// …and a command bar or an entry of it, the same walk — and a bar's or a submenu's entries as its tree.
+		if (ArgBar().Given(params)) {
+			ibValueCommandBar* const bar = BarNamed(form, ArgBar().Whole(params), refusal);
+			if (bar == nullptr)
+				return false;
+
+			const ibValueLayerObject* part = bar;
+			result.SetValue(ibT("bar"), bar->GetOwnerFrame()->GetControlName());
+			if (ArgEntry().Given(params)) {
+				part = EntryNamed(bar, ArgEntry().Text(params), refusal);
+				if (part == nullptr)
+					return false;
+				result.SetValue(ibT("entry"), part->GetName());
+				result.SetValue(ibT("class"), BarEntryClass(part));
+				if (part->GetParent() != bar)
+					result.SetValue(ibT("under"), part->GetParent()->GetName());
+			}
+
+			ibMcpSayProperties(part, result);
+			if (part->IsLayerContainer())
+				result.AddField(ibT("entries"), SayBarEntries(part));
+			return true;
 		}
 
 		ibValueFrame* control = form;
@@ -1042,15 +1188,19 @@ public:
 			"With `attribute` it adds an ATTRIBUTE instead, of the `type` given - a dynamic list, a data composition, "
 			"a value table or tree, an object - for controls to bind to (form_bind), a table's or tree's columns then "
 			"set by form_set as its `Columns`; with `command`, a form COMMAND, whose "
-			"Action form_set then names a procedure for. Class CommandBarItem puts a command on a command bar, as a drop "
-			"onto it in the editor does: a table's (`parent`) or the form's, the command named by `path`. The form is "
+			"Action form_set then names a procedure for. Class CommandBarItem puts a command on a COMMAND BAR, "
+			"CommandBarSubmenu a submenu, as the studio's tree adds them: on the bar `bar` names - a table's, or 0 for "
+			"the form's (`parent` names the control whose bar as well) - last, or last in the submenu `under` names; "
+			"`name` is its name, free on the whole bar, else the next CommandN or SubmenuN. A command's `path` binds it "
+			"as form_bind names a button's command; without one it runs nothing until form_bind binds it. Answers the "
+			"entry's `name`. The form is "
 			"SAVED afterwards, so a generated layout becomes a stored one and stops following the object.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgClassToAdd(), ArgParent(), ArgName(),
-			ArgAttribute(), ArgType(), ArgCommand(), ArgPath(), ibMcpMetaDataArgument() };
+			ArgAttribute(), ArgType(), ArgCommand(), ArgPath(), ArgBar(), ArgUnder(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1083,6 +1233,18 @@ public:
 			return false;
 		}
 
+		// ⭐ AN ENTRY OF A COMMAND BAR — no control: a command or a submenu of the bar `bar` names (or the bar of the
+		// control `parent` names, as a command was first put on one), stored with the form as a control is.
+		if (ArgBar().Given(params) || IsBarEntryClass(className)) {
+			ibValueCommandBar* const bar = BarNamed(form, ArgBar().Given(params) ? ArgBar().Whole(params)
+				: ArgParent().Whole(params), refusal);
+			if (bar == nullptr || !AddBarEntry(form, bar, className, params, result, refusal)
+				|| !StoreForm(creator, form, result, refusal, ibMcpText("It was added")))
+				return false;
+			creator->GetMetaData()->Modify(true);
+			return true;
+		}
+
 		ibValueFrame* parent = form;
 		const ibFormId into = ArgParent().Whole(params);
 		if (into.IsOk()) {
@@ -1092,15 +1254,6 @@ public:
 					ibMcpText("This form has no control with id %lld. form_get lists them."), static_cast<long long>(into.GetValue()));
 				return false;
 			}
-		}
-
-		// ⭐ A COMMAND ON A BAR — no control: an item of the bar `parent` holds, stored with the form as a control is.
-		if (className.IsSameAs(ibT("CommandBarItem"), false)) {
-			if (!AddBarItem(form, parent, params, result, refusal)
-				|| !StoreForm(creator, form, result, refusal, ibMcpText("It was added")))
-				return false;
-			creator->GetMetaData()->Modify(true);
-			return true;
 		}
 
 		ibValueFrame* created = form->CreateControl(className, parent);
@@ -1190,34 +1343,82 @@ private:
 		return true;
 	}
 
-	// …and on a command bar, as a drop onto one in the editor (ibFormDesignView::CreateCommandButton): a new item of the
-	// bar of `owner` — a table's, the form's — wired by `path` as form_bind wires a button's Command. Its Caption is left
-	// unset, as the drop leaves it: the command supplies its look.
-	static bool AddBarItem(ibValueForm* form, ibValueFrame* owner, const ibDataNode& params, ibDataNode& result,
-		ibString& refusal)
+	// The classes an entry of a command bar answers with (GetClassName) — a command and a submenu.
+	static bool IsBarEntryClass(const ibString& className)
 	{
-		if (!owner->HasCommandBar()) {
-			refusal = ibString::Format(ibMcpText("'%s' shows no command bar of its own - a table bound to the form's main "
-				"attribute is served by the form's: omit `parent`."), owner->GetControlName());
+		return className.IsSameAs(ibT("CommandBarItem"), false) || className.IsSameAs(ibT("CommandBarSubmenu"), false);
+	}
+
+	// …and on a command bar, as the studio's tree adds an entry (Add command, Add submenu) and a drop onto the bar a
+	// command (ibFormDesignView::CreateCommandButton): a new one of `bar` — the bar's two verbs, on the bar or on the
+	// submenu `under` names — last, under a name free on the whole bar; the one asked for is placed through the entry's
+	// own guard, which refuses a name the bar has. A command is wired by `path` as form_bind wires a button's Command,
+	// or left for form_bind; its Caption is left unset, as the studio leaves it: the command supplies its look.
+	static bool AddBarEntry(ibValueForm* form, ibValueCommandBar* bar, const ibString& className, const ibDataNode& params,
+		ibDataNode& result, ibString& refusal)
+	{
+		if (!IsBarEntryClass(className)) {
+			refusal = ibString::Format(ibMcpText("A %s is no entry of a command bar - CommandBarItem puts a command on "
+				"it, CommandBarSubmenu a submenu."), className);
 			return false;
 		}
 
-		ibValueCommandBarItem* item = owner->GetCommandBar()->AddCommandItem();   // fresh unique name + SetBar
-		const ibString wanted = ArgPath().Text(params);
-		ibCommandDescription command;
-		ibString leaf;
-		if (!OfferedCommandNamed(form, item, owner->GetControlName(), wanted, command, leaf, refusal))
+		const bool submenu = className.IsSameAs(ibT("CommandBarSubmenu"), false);
+		if (submenu && ArgPath().Given(params)) {
+			refusal = ibMcpText("A submenu runs nothing - `path` binds a CommandBarItem.");
 			return false;
-		item->SetCommandDesc(command, leaf);
+		}
+
+		// Into a submenu: asked as a container, and only then held as the submenu it is.
+		ibValueCommandBarSubmenu* into = nullptr;
+		const ibString under = ArgUnder().Text(params);
+		if (!under.IsEmpty()) {
+			ibValueLayerObject* const found = SubmenuNamed(bar, under, refusal);
+			if (found == nullptr)
+				return false;
+			into = found->ConvertToType<ibValueCommandBarSubmenu>();
+		}
+
+		ibValueCommandBarItem* item = nullptr;
+		ibValueLayerObject* added = nullptr;
+		if (submenu)
+			added = into != nullptr ? into->AddSubmenu() : bar->AddSubmenu();
+		else
+			added = item = into != nullptr ? into->AddCommandItem() : bar->AddCommandItem();
+
+		// A refusal takes it off again: the form is this call's working copy, and holds what the answer says it holds.
+		const auto refuse = [added]() {
+			added->GetParent()->RemoveChild(added);
+			return false;
+		};
 
 		const ibString name = ArgName().Text(params);
-		if (!name.IsEmpty())
-			item->SetName(name);
+		if (!name.IsEmpty() && name != added->GetName()
+			&& !ibPropertyGate::SetValue(added, added->GetProperty(ibString(ibT("Name"))), ibVariant(name), &refusal)) {
+			refusal = ibString::Format(ibMcpText("'%s' is not free on this command bar - another of its commands or "
+				"submenus has it, and a name is one on the whole bar."), name);
+			return refuse();
+		}
+
+		ibString leaf;
+		if (item != nullptr && ArgPath().Given(params)) {
+			const ibString wanted = ArgPath().Text(params);
+			ibCommandDescription command;
+			if (!OfferedCommandNamed(form, item, bar->GetOwnerFrame()->GetControlName(), wanted, command, leaf, refusal))
+				return refuse();
+			item->SetCommandDesc(command, leaf);
+			if (leaf.IsEmpty())
+				leaf = wanted;
+		}
 
 		result.AddField(ibT("added"), ibDataValue::Bool(true));
-		result.SetValue(ibT("bar"), owner->GetControlName());
-		result.SetValue(ibT("name"), item->GetName());
-		result.SetValue(ibT("command"), leaf.IsEmpty() ? wanted : leaf);
+		result.SetValue(ibT("bar"), bar->GetOwnerFrame()->GetControlName());
+		result.SetValue(ibT("name"), added->GetName());
+		result.SetValue(ibT("class"), BarEntryClass(added));
+		if (into != nullptr)
+			result.SetValue(ibT("under"), into->GetName());
+		if (!leaf.IsEmpty())
+			result.SetValue(ibT("command"), leaf);
 		return true;
 	}
 };
@@ -1258,13 +1459,17 @@ public:
 			"table's or tree's `Columns` - all of them, a list of {Name, Caption, Type, Indexing}: one with the `id` "
 			"form_control gave is that column, renamed when its Name differs; one without is the column of that Name, "
 			"or a new one - a String unless its Type says otherwise; a column the list leaves out goes, its cells "
-			"with it. A command's Caption, Picture, and its event `Action`.");
+			"with it. A command's Caption, Picture, and its event `Action`.\n"
+			"`bar` instead sets a COMMAND BAR's: AutoFill (off - the bar holds only what was put on it) and ShowSearch; "
+			"with `entry`, that command's or submenu's - Name (free on the whole bar), Caption, Picture, "
+			"Representation, Tooltip, Enabled, Visible, Default, FeatureOptions. A command's BoundCommand is bound by "
+			"form_bind.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgControl(), ArgAttribute(), ArgCommand(),
-			ArgProperty(), ArgValue(), ibMcpMetaDataArgument() };
+			ArgBar(), ArgEntry(), ArgProperty(), ArgValue(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1275,16 +1480,24 @@ public:
 		if (form == nullptr)
 			return false;
 
-		// WHICH PART: an attribute or a form command by name, else a control by its id - none, the form itself.
+		// WHICH PART: an attribute or a form command by name, a command bar or an entry of it, else a control by its id -
+		// none, the form itself.
 		ibValueFrame* control = nullptr;
 		ibFormAttributeValue* attribute = nullptr;
 		ibFormCommandValue* command = nullptr;
+		ibValueLayerObject* layer = nullptr;
 		ibPropertyObject* part = nullptr;
 
 		if (ArgAttribute().Given(params))
 			part = attribute = AttributeNamed(form, ArgAttribute().Text(params), refusal);
 		else if (ArgCommand().Given(params))
 			part = command = CommandNamed(form, ArgCommand().Text(params), refusal);
+		else if (ArgBar().Given(params)) {
+			ibValueCommandBar* const bar = BarNamed(form, ArgBar().Whole(params), refusal);
+			if (bar != nullptr)
+				layer = ArgEntry().Given(params) ? EntryNamed(bar, ArgEntry().Text(params), refusal) : bar;
+			part = layer;
+		}
 		else {
 			control = form;
 			const ibFormId wanted = ArgControl().Whole(params);
@@ -1369,7 +1582,9 @@ public:
 			refusal = ibString::Format(
 				ibMcpText("'%s' has no property or event called '%s'. form_control lists both."),
 				control != nullptr ? control->GetControlName()
-					: attribute != nullptr ? attribute->GetName() : command->GetName(), name);
+					: attribute != nullptr ? attribute->GetName()
+					: command != nullptr ? command->GetName()
+					: !layer->GetName().IsEmpty() ? layer->GetName() : layer->GetString(), name);
 			return false;
 		}
 
@@ -1402,13 +1617,14 @@ public:
 	{
 		return ibMcpText("Take a control off a form, with everything inside it - the other half of "
 			"form_add, so a wrong step can be undone without a person opening the editor. `attribute` or "
-			"`command` instead of `control` takes that off: the controls bound to it are left showing nothing.");
+			"`command` instead of `control` takes that off: the controls bound to it are left showing nothing. `bar` "
+			"and `entry` take a command or a submenu off a command bar, a submenu with everything under it.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgControl(), ArgAttribute(), ArgCommand(),
-			ibMcpMetaDataArgument() };
+			ArgBar(), ArgEntry(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1439,6 +1655,24 @@ public:
 				form->DetachAttribute(attribute);
 			else
 				form->DeleteFormCommand(name);
+		}
+		// …and an entry of a command bar, by its holder — the bar or a submenu — with all it holds. The bar itself is part
+		// of its control and goes only with it.
+		else if (ArgBar().Given(params)) {
+			ibValueCommandBar* const bar = BarNamed(form, ArgBar().Whole(params), refusal);
+			if (bar == nullptr)
+				return false;
+			if (!ArgEntry().Given(params)) {
+				refusal = ibMcpText("Which entry? A command bar is part of its control and goes only with it - name the "
+					"command or submenu to take off as `entry` (form_control with `bar` lists them).");
+				return false;
+			}
+			ibValueLayerObject* const entry = EntryNamed(bar, ArgEntry().Text(params), refusal);
+			if (entry == nullptr)
+				return false;
+
+			name = entry->GetName();
+			entry->GetParent()->RemoveChild(entry);
 		}
 		else {
 			const ibFormId wanted = ArgControl().Whole(params);
@@ -1482,8 +1716,17 @@ class ibMcpToolFormMove : public ibMcpTool {
 	{
 		static const ibArg s_a(ibT("position"), ibArg::Kind::Whole,
 			ibMcpText("Where the control goes among the controls of its group, counted from 0; in another "
-				"group, its count puts it last."),
+				"group, its count puts it last. A command bar's `entry` the same, among the entries of its holder."),
 			/*required*/ true);
+		return s_a;
+	}
+
+	// …and a command bar's entry's: the submenu it goes into, or the bar itself.
+	static const ibArg& ArgUnderToMove()
+	{
+		static const ibArg s_a(ibT("under"), ibArg::Kind::Text,
+			ibMcpText("With `bar` and `entry`: the submenu to move it into, by name; empty for the bar itself. "
+				"Omitted: it stays where it is."));
 		return s_a;
 	}
 
@@ -1512,13 +1755,14 @@ public:
 			"fields in a group, of the columns in a table, of the pages - or, with `parent`, move it into "
 			"another group: a field into a Layout, a Layout onto a Page. `position` is its place there, "
 			"from 0. The control stays the same one - its id, its name, its binding. Answers whether it "
-			"moved; form_get shows the order.");
+			"moved; form_get shows the order. `bar` and `entry` move a command or a submenu of a command bar the same "
+			"way: among its siblings, or with `under` into a submenu or onto the bar itself.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgControl(), ArgPosition(), ArgParentToMove(),
-			ibMcpMetaDataArgument() };
+			ArgBar(), ArgEntry(), ArgUnderToMove(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1528,6 +1772,9 @@ public:
 		const ibValuePtr<ibValueForm> form = OpenForm(params, refusal, nullptr, &creator);
 		if (form == nullptr)
 			return false;
+
+		if (ArgBar().Given(params))
+			return MoveEntry(creator, form, params, result, refusal);
 
 		const ibFormId wanted = ArgControl().Whole(params);
 		ibValueFrame* control = form->FindControlById(wanted);
@@ -1599,6 +1846,77 @@ public:
 		result.SetValue(ibT("name"), control->GetControlName());
 		result.AddField(ibT("moved"), ibDataValue::Bool(moved));
 
+		return true;
+	}
+
+private:
+
+	// ⭐ AN ENTRY OF A COMMAND BAR, moved as a control is: among its siblings (ibValueLayerObject::ChangeChildPosition), or
+	// into another holder — a submenu, the bar itself — taken off, added and placed, never into itself or a submenu of its
+	// own. Its name stays: one namespace on the whole bar.
+	static bool MoveEntry(ibValueMetaObjectFormBase* creator, ibValueForm* form, const ibDataNode& params,
+		ibDataNode& result, ibString& refusal)
+	{
+		ibValueCommandBar* const bar = BarNamed(form, ArgBar().Whole(params), refusal);
+		if (bar == nullptr)
+			return false;
+		if (!ArgEntry().Given(params)) {
+			refusal = ibMcpText("Which entry? Name the command or submenu of the bar to move as `entry` (form_control "
+				"with `bar` lists them).");
+			return false;
+		}
+		ibValueLayerObject* const entry = EntryNamed(bar, ArgEntry().Text(params), refusal);
+		if (entry == nullptr)
+			return false;
+
+		ibValueLayerObject* const holder = entry->GetParent();
+		ibValueLayerObject* into = holder;
+		if (ArgUnderToMove().Given(params)) {
+			const ibString under = ArgUnderToMove().Text(params);
+			into = under.IsEmpty() ? bar : SubmenuNamed(bar, under, refusal);
+			if (into == nullptr)
+				return false;
+			for (const ibValueLayerObject* up = into; up != nullptr; up = up->GetParent())
+				if (up == entry) {
+					refusal = ibString::Format(ibMcpText("'%s' cannot go inside itself."), entry->GetName());
+					return false;
+				}
+		}
+
+		// Among its own: a place it has. In another holder: one more — its count puts it last.
+		const std::int32_t position = (std::int32_t)ArgPosition().Whole(params);
+		const std::int32_t places = (std::int32_t)into->GetChildCount() + (into != holder ? 1 : 0);
+		if (position < 0 || position >= places) {
+			refusal = ibString::Format(
+				ibMcpText("Position %i is past the entries there. Nothing was moved."), (int)position);
+			return false;
+		}
+
+		bool moved = into != holder;
+		if (moved) {
+			// The SAME entry, held across the step: a child is owned by its holder's list.
+			const ibValuePtr<ibValueLayerObject> keep(entry);
+			holder->RemoveChild(entry);
+			entry->SetParent(into);
+			into->AddChild(entry);
+			into->ChangeChildPosition(entry, (unsigned int)position);
+		}
+		else {
+			moved = holder->GetChildPosition(entry) != (unsigned int)position;
+			holder->ChangeChildPosition(entry, (unsigned int)position);
+		}
+
+		if (moved) {
+			if (!StoreForm(creator, form, result, refusal, ibMcpText("The entry was moved")))
+				return false;
+			if (ibMetaData* const metaData = creator->GetMetaData())
+				metaData->Modify(true);
+		}
+
+		result.SetValue(ibT("name"), entry->GetName());
+		if (entry->GetParent() != bar)
+			result.SetValue(ibT("under"), entry->GetParent()->GetName());
+		result.AddField(ibT("moved"), ibDataValue::Bool(moved));
 		return true;
 	}
 };
@@ -1938,13 +2256,15 @@ public:
 			"('Goods.CurrentRow.Item'; on a list form 'DynamicList.CurrentRow.Company'): the field follows the "
 			"cursor. A table named like its section is the table here - write 'Object.Goods...' for the section. "
 			"What only opens - a table, a current row, a section - is no control's value but a table's: the path "
-			"names one of its fields, or the binding is refused.");
+			"names one of its fields, or the binding is refused.\n"
+			"`bar` and `entry` instead of `control` bind a command of a COMMAND BAR (its BoundCommand) as a "
+			"Button's Command is bound: `path` the command as the studio's picker offers it.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgControl(), ArgPath(), ArgPropertyToBind(),
-			ibMcpMetaDataArgument() };
+			ArgBar(), ArgEntry(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1954,6 +2274,10 @@ public:
 		const ibValuePtr<ibValueForm> form = OpenForm(params, refusal, nullptr, &creator);
 		if (form == nullptr)
 			return false;
+
+		// ⭐ A COMMAND OF A COMMAND BAR — the same command branch a button takes, its receiver the entry itself.
+		if (ArgBar().Given(params))
+			return BindEntry(creator, form, params, result, refusal);
 
 		// ⚠ "NO CONTROL WITH THAT ID" IS THE WRONG SENTENCE WHEN NO ID CAME. It says the form was
 		// searched and answers about a control the caller never named — so the caller goes looking
@@ -1988,35 +2312,12 @@ public:
 		if (ibPropertyCommandSource* wiring =
 				dynamic_cast<ibPropertyCommandSource*>(property)) {
 
-			const ibString wanted = ArgPath().Text(params);
-
-			ibCommandDescription command;
-			ibString leaf;
-			if (!OfferedCommandNamed(form, dynamic_cast<ibBackendCommandReceiver*>(control), control->GetControlName(),
-					wanted, command, leaf, refusal))
+			if (!BindCommand(creator, form, wiring, dynamic_cast<ibBackendCommandReceiver*>(control),
+					control->GetControlName(), params, result, refusal))
 				return false;
 
-			wiring->SetValue(command, leaf);
-
-			if (!StoreForm(creator, form, result, refusal, ibMcpText("The command was bound")))
-				return false;
-
-			creator->GetMetaData()->Modify(true);
-
-			result.AddField(ibT("bound"), ibDataValue::Bool(true));
 			SayControl(control, result);
 			result.SetValue(ibT("property"), name);
-			result.SetValue(ibT("command"), leaf.IsEmpty() ? wanted : leaf);
-
-			// …and the wiring as it is STORED, said by ibCommandDescriptionMemory — the same
-			// reading a form loads, so what a caller reads here is what the file holds.
-			ibDataValue described;
-			if (!ibCommandDescriptionMemory::WriteNode(described, command)) {
-				refusal = ibMcpText("The command was wired, but could not be read back to confirm it.");
-				return false;
-			}
-			result.AddField(ibT("wiring"), described);
-
 			return true;
 		}
 
@@ -2082,6 +2383,86 @@ public:
 		}
 		result.AddField(ibT("source"), described);
 
+		return true;
+	}
+
+private:
+
+	// The command `path` names, among those the form offers, walked by `receiver` — the part that will run it, `who` — and
+	// placed in `wiring`; the form stored. One branch for a button's Command and a bar's command's BoundCommand.
+	static bool BindCommand(ibValueMetaObjectFormBase* creator, ibValueForm* form, ibPropertyCommandSource* wiring,
+		const ibBackendCommandReceiver* receiver, const ibString& who, const ibDataNode& params, ibDataNode& result,
+		ibString& refusal)
+	{
+		const ibString wanted = ArgPath().Text(params);
+
+		ibCommandDescription command;
+		ibString leaf;
+		if (!OfferedCommandNamed(form, receiver, who, wanted, command, leaf, refusal))
+			return false;
+
+		wiring->SetValue(command, leaf);
+
+		if (!StoreForm(creator, form, result, refusal, ibMcpText("The command was bound")))
+			return false;
+
+		creator->GetMetaData()->Modify(true);
+
+		result.AddField(ibT("bound"), ibDataValue::Bool(true));
+		result.SetValue(ibT("command"), leaf.IsEmpty() ? wanted : leaf);
+
+		// …and the wiring as it is STORED, said by ibCommandDescriptionMemory — the same
+		// reading a form loads, so what a caller reads here is what the file holds.
+		ibDataValue described;
+		if (!ibCommandDescriptionMemory::WriteNode(described, command)) {
+			refusal = ibMcpText("The command was wired, but could not be read back to confirm it.");
+			return false;
+		}
+		result.AddField(ibT("wiring"), described);
+
+		return true;
+	}
+
+	// …a command of a command bar: its BoundCommand unless another binding property is named — a submenu runs nothing.
+	static bool BindEntry(ibValueMetaObjectFormBase* creator, ibValueForm* form, const ibDataNode& params,
+		ibDataNode& result, ibString& refusal)
+	{
+		ibValueCommandBar* const bar = BarNamed(form, ArgBar().Whole(params), refusal);
+		if (bar == nullptr)
+			return false;
+		if (!ArgEntry().Given(params)) {
+			refusal = ibMcpText("Which entry? Name the command of the bar to bind as `entry` (form_control with `bar` "
+				"lists them).");
+			return false;
+		}
+		ibValueLayerObject* const entry = EntryNamed(bar, ArgEntry().Text(params), refusal);
+		if (entry == nullptr)
+			return false;
+		if (entry->IsLayerContainer()) {
+			refusal = ibString::Format(ibMcpText("'%s' is a submenu - it runs nothing; bind the commands under it."),
+				entry->GetName());
+			return false;
+		}
+		// A leaf of the bar is a command, asked as one only now.
+		ibValueCommandBarItem* const item = entry->ConvertToType<ibValueCommandBarItem>();
+
+		ibString name = ArgPropertyToBind().Text(params);
+		if (name.IsEmpty())
+			name = ibT("BoundCommand");
+
+		ibPropertyCommandSource* const wiring = dynamic_cast<ibPropertyCommandSource*>(item->GetProperty(name));
+		if (wiring == nullptr) {
+			refusal = ibString::Format(
+				ibMcpText("'%s' has no binding called '%s'. form_control lists its properties."), item->GetName(), name);
+			return false;
+		}
+
+		if (!BindCommand(creator, form, wiring, item, item->GetName(), params, result, refusal))
+			return false;
+
+		result.SetValue(ibT("bar"), bar->GetOwnerFrame()->GetControlName());
+		result.SetValue(ibT("entry"), item->GetName());
+		result.SetValue(ibT("property"), name);
 		return true;
 	}
 };
