@@ -11,3 +11,8 @@ const ibMetaData* ibValueLayerObject::GetMetaData() const
 	ibValueFrame* owner = GetOwnerFrame();
 	return owner != nullptr ? owner->GetMetaData() : nullptr;
 }
+
+bool ibValueLayerObject::ChangeChildPosition(ibValueLayerObject* child, unsigned int pos)
+{
+	return ibPropertyObjectHelper::ChangeChildPosition(child, pos);
+}
