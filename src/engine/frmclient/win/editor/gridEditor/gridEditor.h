@@ -94,6 +94,8 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 				m_view->GetTable()->SetAttrProvider(new ibGridEditorAttrProvider(m_view));
 		}
 		virtual void EnableEditing(bool edit) { m_view->EnableEditing(edit); }
+		virtual void EnableGridLines(bool enable) { m_view->EnableGridLines(enable); }
+		virtual void EnableHeaders(bool enable) { m_view->EnableGridHeader(enable); }
 
 		//size 
 		virtual void SetRowSize(int row, int height = 0) { m_view->SetRowSize(row, height); }
@@ -450,34 +452,17 @@ public:
 
 #pragma endregion
 
+	// The labels round the sheet — the rows' numbers and the columns' — and its areas with them.
+	void EnableGridHeader(bool enable);
 	bool GridHeaderEnabled() const { return m_rowLabelWidth > 0 || m_colLabelHeight > 0; }
 
-	// Shown as the person says — and, where the sheet takes edits, kept with it (KeepShown).
-	void ShowCells() { ibGrid::EnableGridLines(!m_gridLinesEnabled); KeepShown(); }
-
-	void ShowHeader() {
-		if (m_rowLabelWidth > 0) {
-			ibGrid::EnableGridArea(false);
-			ibGrid::SetRowLabelSize(0);
-			ibGrid::SetColLabelSize(0);
-		}
-		else {
-			ibGrid::EnableGridArea(true);
-			ibGrid::SetRowLabelSize(WXGRID_DEFAULT_ROW_LABEL_WIDTH - 42);
-			ibGrid::SetColLabelSize(WXGRID_MIN_COL_WIDTH);
-		}
-		KeepShown();
-	}
+	void ShowCells() { ibGrid::EnableGridLines(!m_gridLinesEnabled); }
+	void ShowHeader() { EnableGridHeader(!GridHeaderEnabled()); }
 
 	void ShowArea() { ibGrid::EnableGridArea(!m_areaEnabled); }
 
 	void MergeCells();
 	void DockTable();
-
-	// HOW THE SHEET IS SHOWN ON ITS OWN IS THE SHEET'S (ibSpreadsheetDescription::EnableGridLines): its grid lines and
-	// labels as they stand now written into it where it takes edits — a template's said with the mouse in the studio, as
-	// its freeze is from the same menu — and handed to the server. A sheet that takes none is only looked at otherwise.
-	void KeepShown();
 
 	void Copy();
 	void Paste();

@@ -175,6 +175,13 @@ void ibGridEditor::DeleteArea()
 	ibGrid::ForceRefresh();
 }
 
+void ibGridEditor::EnableGridHeader(bool enable)
+{
+	ibGrid::EnableGridArea(enable);
+	ibGrid::SetRowLabelSize(enable ? WXGRID_DEFAULT_ROW_LABEL_WIDTH - 42 : 0);
+	ibGrid::SetColLabelSize(enable ? WXGRID_MIN_COL_WIDTH : 0);
+}
+
 void ibGridEditor::MergeCells()
 {
 	if (!ibGrid::IsEditable())
@@ -204,17 +211,6 @@ int ibGridEditor::GetLastContentRow() const
 int ibGridEditor::GetLastContentCol() const
 {
 	return m_spreadsheetObject != nullptr ? m_spreadsheetObject->GetSpreadsheetDesc().GetNumberCols() - 1 : -1;
-}
-
-void ibGridEditor::KeepShown()
-{
-	if (m_spreadsheetObject == nullptr || !ibGrid::IsEditable())
-		return;
-
-	m_spreadsheetObject->EnableGridLines(GridLinesEnabled());
-	m_spreadsheetObject->EnableHeaders(GridHeaderEnabled());
-	if (m_document != nullptr)
-		m_document->Modify(true);
 }
 
 void ibGridEditor::DockTable()

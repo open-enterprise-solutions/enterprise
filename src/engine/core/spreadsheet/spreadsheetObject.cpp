@@ -19,6 +19,18 @@ void ibSpreadsheetObject::EnableEditing(bool edit)
 	m_editable = edit;
 }
 
+void ibSpreadsheetObject::EnableGridLines(bool enable)
+{
+	spreadsheetNotify->EnableGridLines(enable);
+	m_gridLines = enable;
+}
+
+void ibSpreadsheetObject::EnableHeaders(bool enable)
+{
+	spreadsheetNotify->EnableHeaders(enable);
+	m_headers = enable;
+}
+
 //area 
 ibSpreadsheetDescription ibSpreadsheetObject::GetArea(int rowLeft, int rowRight, int colTop, int colBottom)
 {
