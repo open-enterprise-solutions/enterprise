@@ -306,6 +306,22 @@ TEST(DocumentJournal, HasAReadRightOfItsOwn) {
 	EXPECT_NE(journal->GetRole(wxT("Read")), nullptr);
 }
 
+// A journal has a manager module, as an enumeration has - its code is called as DocumentJournals.<Name>.<Function>() -
+// and the studio's menu offers to open it.
+TEST(DocumentJournal, HasAManagerModule) {
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectDocumentJournal* const journal =
+		dynamic_cast<ibValueMetaObjectDocumentJournal*>(cfg.CreateMetaObject(g_metaDocumentJournalCLSID, cfg.GetRootMetaObject(), false));
+	ASSERT_NE(journal, nullptr);
+	ASSERT_NE(journal->GetManagerModule(), nullptr);
+
+	std::vector<ibMetaMenuItem> items;
+	journal->CollectContextMenu(items);
+	ASSERT_EQ(items.size(), 1u);
+	EXPECT_EQ(items[0].m_kind, ibMetaMenuKind::Module);
+	EXPECT_EQ(items[0].m_metaObject, journal->GetManagerModule());
+}
+
 // The journal's columns are those every document has, each typed to hold every document's value: a reference
 // to either document, a number kept as text by one and as a number by the other.
 TEST_F(DocumentJournalFix, ItsColumnsHoldEveryDocumentsValue) {

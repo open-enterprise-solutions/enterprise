@@ -193,8 +193,18 @@ public:
 	// The journal's reading - what a query, the list and a selection read alike.
 	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const override { return m_queryable; }
 
+	// The journal's own code: its Public methods are its manager's, beside Select and the forms, and its
+	// FormGetProcessing is asked whenever a form of the journal is got.
+	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const override { return m_propertyManagerModule->GetMetaObject(); }
+
+	// …and the module in the context menu, where every kind with modules offers them.
+	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items) override;
+
+	virtual bool OnCreateMetaObject(ibMetaData* metaData, int flags) override;
+	virtual bool OnLoadMetaObject(ibMetaData* metaData) override;
 	// A journal of no document is not saved: it would have no rows, no column types and nothing to add.
 	virtual bool OnSaveMetaObject(int flags) override;
+	virtual bool OnDeleteMetaObject() override;
 
 	// Its reading made again - another list of documents, or one of them changed or deleted.
 	virtual bool OnReloadMetaObject() override;
@@ -250,6 +260,11 @@ private:
 		}
 		return true;
 	}
+
+	ibPropertyInnerModule<ibValueMetaObjectManagerModule>* m_propertyManagerModule = ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectManagerModule>>(
+		m_categoryContext, ibT("ManagerModule"), _("Manager module"),
+		_("Code of the journal: its exported procedures and functions are called on the manager, as "
+		  "DocumentJournals.<Name>.<Function>() - beside Select."));
 
 	ibPropertyCategory* m_categoryDocuments = ibPropertyObject::CreatePropertyCategory(ibT("Documents"), _("Documents"));
 	ibPropertyJournalDocuments* m_propertyDocuments = ibPropertyObject::CreateProperty<ibPropertyJournalDocuments>(m_categoryDocuments, ibT("RegisteredDocuments"), _("Registered documents"), _("The documents this journal lists. Its rows are theirs: one per written document of each kind listed, with the reference, date, number, posting flag and deletion mark every document has."));

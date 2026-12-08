@@ -692,6 +692,7 @@
     <ClCompile Include="metaCollection\partial\sequenceMetadata_res.cpp" />
     <ClCompile Include="metaCollection\partial\documentJournalManager.cpp" />
     <ClCompile Include="metaCollection\partial\documentJournalMetadata.cpp" />
+    <ClCompile Include="metaCollection\partial\documentJournalMetadataMenu.cpp" />
     <ClCompile Include="metaCollection\partial\documentJournalMetaQuery.cpp" />
     <ClCompile Include="metaCollection\partial\documentJournalMetadata_res.cpp" />
     <ClCompile Include="metaCollection\partial\calculationRegisterObject.cpp" />

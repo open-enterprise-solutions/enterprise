@@ -1531,6 +1531,9 @@
     <ClCompile Include="metaCollection\partial\documentJournalMetadata.cpp">
       <Filter>metaCollection\partial</Filter>
     </ClCompile>
+    <ClCompile Include="metaCollection\partial\documentJournalMetadataMenu.cpp">
+      <Filter>metaCollection\partial</Filter>
+    </ClCompile>
     <ClCompile Include="metaCollection\partial\documentJournalMetaQuery.cpp">
       <Filter>metaCollection\partial</Filter>
     </ClCompile>
