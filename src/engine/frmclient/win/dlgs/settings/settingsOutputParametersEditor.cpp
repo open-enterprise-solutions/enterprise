@@ -166,7 +166,7 @@ ibOutputParametersEditor::ibOutputParametersEditor(wxWindow* parent, ibOutputPar
 	m_view = new ibDataViewCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxDV_ROW_LINES | wxDV_SINGLE);
 	ibStyleSettingsGrid(m_view);
 	m_model = new ibOutputParametersModel(this);
-	m_view->AssociateModel(m_model);
+	m_view->AssociateModel(m_model.get());
 
 	m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
 		new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
@@ -187,6 +187,8 @@ ibOutputParametersEditor::ibOutputParametersEditor(wxWindow* parent, ibOutputPar
 	sizer->Add(m_view, 1, wxEXPAND | wxALL, FromDIP(4));
 	SetSizer(sizer);
 }
+
+ibOutputParametersEditor::~ibOutputParametersEditor() = default;
 
 void ibOutputParametersEditor::SetParameters(ibOutputParametersDescription* parameters, ibOutputParameterScope scope)
 {

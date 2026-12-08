@@ -29,6 +29,7 @@ public:
 	using MetaOf = std::function<const ibMetaData*()>;
 	ibOutputParametersEditor(wxWindow* parent, ibOutputParametersDescription* parameters,
 		ibOutputParameterScope scope, MetaOf metaOf);
+	~ibOutputParametersEditor();   // out of line — its model is held by a forward-declared type
 
 	// POINTED AT ANOTHER STOREY — the node selected, or the report. What it lists follows the storey.
 	void SetParameters(ibOutputParametersDescription* parameters, ibOutputParameterScope scope);
@@ -47,7 +48,7 @@ private:
 	MetaOf                         m_metaOf;
 	bool                           m_readOnly = false;
 	ibDataViewCtrl*                m_view = nullptr;
-	ibOutputParametersModel*       m_model = nullptr;
+	wxObjectDataPtr<ibOutputParametersModel> m_model;
 	std::function<void()>          m_changed;
 
 	friend class ibOutputParametersModel;

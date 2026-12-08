@@ -218,7 +218,7 @@ ibConditionalAppearanceEditor::ibConditionalAppearanceEditor(wxWindow* parent,
 	m_view = new ibDataViewCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxDV_ROW_LINES | wxDV_SINGLE);
 	ibStyleSettingsGrid(m_view);
 	m_model = new ibConditionalAppearanceModel(this);
-	m_view->AssociateModel(m_model);
+	m_view->AssociateModel(m_model.get());
 
 	m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
 		new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
@@ -291,6 +291,8 @@ ibConditionalAppearanceEditor::ibConditionalAppearanceEditor(wxWindow* parent,
 		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_UP, wxID_UP },
 		{ wxACCEL_CTRL | wxACCEL_SHIFT, WXK_DOWN, wxID_DOWN } });
 }
+
+ibConditionalAppearanceEditor::~ibConditionalAppearanceEditor() = default;
 
 void ibConditionalAppearanceEditor::SetConditionalAppearance(ibConditionalAppearanceDescription* rules)
 {

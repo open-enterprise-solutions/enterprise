@@ -1544,7 +1544,7 @@ void ibDialogQueryConstructor::OnRemoveIndexField(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_indexFields, m_indexModel);
+	const long index = SelectedRow(m_indexFields, m_indexModel.get());
 	if (index < 0 || static_cast<size_t>(index) >= select->m_indexBy.size())
 		return;
 	select->m_indexBy.erase(select->m_indexBy.begin() + index);

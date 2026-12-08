@@ -32,6 +32,7 @@ class ibDialogChoices : public ibDialog {
 public:
 
 	ibDialogChoices(wxWindow* parent, ibBackendProperty* property, const ibChoicesDescription& choices);
+	~ibDialogChoices();   // out of line — its model is held by a forward-declared type
 
 	// The edited items — read after ShowModal() returns wxID_OK.
 	const ibChoicesDescription& GetChoices() const { return m_choices; }
@@ -78,7 +79,7 @@ private:
 	wxArrayString          m_offeredWords;
 
 	ibDataViewCtrl*         m_rows = nullptr;
-	class ibQueryGridModel* m_rowsModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_rowsModel;
 	ibButton*               m_fill = nullptr;   // shown where there is something to lay in
 	ibButton*               m_up = nullptr;     // the order is the author's — the switch shows it
 	ibButton*               m_down = nullptr;

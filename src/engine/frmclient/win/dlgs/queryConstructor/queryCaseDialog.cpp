@@ -120,7 +120,7 @@ ibDialogQueryCase::ibDialogQueryCase(wxWindow* parent,
 	m_grid = new ibDataViewCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
 		wxDV_ROW_LINES | wxDV_SINGLE);
 	m_model->SetOnChanged([this] { ShowBranches(); });
-	m_grid->AssociateModel(m_model);
+	m_grid->AssociateModel(m_model.get());
 	m_grid->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(Kw(ibQueryKeyword::When),
 		new ibDataViewTextRenderer(ibDataViewTextRenderer::GetDefaultType(),
 			m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
@@ -188,6 +188,8 @@ ibDialogQueryCase::ibDialogQueryCase(wxWindow* parent,
 
 	ShowBranches();
 }
+
+ibDialogQueryCase::~ibDialogQueryCase() = default;
 
 long ibDialogQueryCase::SelectedRow() const
 {

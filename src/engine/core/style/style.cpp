@@ -163,8 +163,13 @@ const ibStyleValue& ibStyle::Get(ibStyleItem item, ibStyleLook look) const
 	const ibStyle& platform = Platform();
 	if (const ibStyleValue* const given = (dark ? platform.m_dark : platform.m_light).Find(item))
 		return *given;
-	static const ibStyleValue* const s_none = new ibStyleValue();   // never torn down, as the platform's
-	return *s_none;
+	// Kept as the platform's is (Platform).
+#if defined(_MSC_VER)
+	static const ibStyleValue s_none{};
+#else
+	static const ibStyleValue& s_none = *new ibStyleValue();
+#endif
+	return s_none;
 }
 
 namespace {
@@ -291,9 +296,8 @@ bool ibStyle::WriteNode(ibDataValue& value) const
 
 const ibStyle& ibStyle::Platform()
 {
-	static const ibStyle* const s_platform = [] {
-		ibStyle* const made = new ibStyle();   // never torn down: a client may ask it while the process ends
-		ibStyle& style = *made;
+	const auto make = [] {
+		ibStyle style;
 		// Each colour item: its light value and its dark one. The light look is what the screen shows — the forms' ink on
 		// a ground a step below white, the fields white on it (frmserver's default style; cream until 2026-11-13), the
 		// desktop's chrome, border, accent and buttons, which the Luna theme paints with from here
@@ -359,7 +363,15 @@ const ibStyle& ibStyle::Platform()
 			look->Set(ibStyleItem::ControlBorder, ibBorder(ibBorderKind::Line, 1));
 			look->Set(ibStyleItem::ButtonBorder, ibBorder(ibBorderKind::Rounded, 1));
 		}
-		return made;
-	}();
-	return *s_platform;
+		return style;
+	};
+	// Torn down with the library on Windows - every library that asks it (the Luna theme, the forms) is unloaded before
+	// this one, and the other threads are gone. Elsewhere never: exit() runs a library's statics while a thread may still
+	// be painting.
+#if defined(_MSC_VER)
+	static const ibStyle s_platform = make();
+#else
+	static const ibStyle& s_platform = *new ibStyle(make());
+#endif
+	return s_platform;
 }

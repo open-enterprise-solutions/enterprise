@@ -166,7 +166,7 @@ void ibDialogQueryConstructor::ShowStatement()
 void ibDialogQueryConstructor::OnStatementSelected(ibDataViewEvent& event)
 {
 	if (m_filling || m_statementModel == nullptr) { event.Skip(); return; }
-	const long row = SelectedRow(m_statements, m_statementModel);
+	const long row = SelectedRow(m_statements, m_statementModel.get());
 	if (row < 0)
 		return;
 	m_statement = static_cast<size_t>(row);
@@ -1441,7 +1441,7 @@ wxArrayString ibDialogQueryConstructor::LinkConditionChoices() const
 	// pairs at all (their two sides are RESULTS, whose fields belong to statements the row does not
 	// read), so this helper is once again about one statement's joins and nothing else.
 	ibDataViewCtrl* grid = m_links;
-	ibQueryLinkModel* model = m_linkModel;
+	ibQueryLinkModel* model = m_linkModel.get();
 	const ibQuerySelectPtr select = Current();
 	const size_t against = m_statement;
 	if (select == nullptr || grid == nullptr || model == nullptr)
@@ -2276,7 +2276,7 @@ void ibDialogQueryConstructor::OnRemoveField(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_fields, m_fieldModel);
+	const long index = SelectedRow(m_fields, m_fieldModel.get());
 	if (index < 0 || static_cast<size_t>(index) >= select->m_projections.size())
 		return;
 	select->m_projections.erase(select->m_projections.begin() + index);
@@ -2293,7 +2293,7 @@ void ibDialogQueryConstructor::OnMoveField(int delta)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_fields, m_fieldModel);
+	const long index = SelectedRow(m_fields, m_fieldModel.get());
 	const long target = index + delta;
 	if (index < 0 || target < 0 || static_cast<size_t>(index) >= select->m_projections.size()
 	    || static_cast<size_t>(target) >= select->m_projections.size())
@@ -2314,7 +2314,7 @@ void ibDialogQueryConstructor::OnEditFieldExpression(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_fields, m_fieldModel);
+	const long index = SelectedRow(m_fields, m_fieldModel.get());
 	if (index < 0 || static_cast<size_t>(index) >= select->m_projections.size())
 		return;
 
@@ -2491,7 +2491,7 @@ void ibDialogQueryConstructor::OnRemoveGrouping(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_grouping, m_groupingModel);
+	const long index = SelectedRow(m_grouping, m_groupingModel.get());
 	if (index < 0 || static_cast<size_t>(index) >= select->m_groupBy.size())
 		return;
 	select->m_groupBy.erase(select->m_groupBy.begin() + index);
@@ -2613,7 +2613,7 @@ void ibDialogQueryConstructor::OnRemoveAggregate(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_aggregates, m_aggregateModel);
+	const long index = SelectedRow(m_aggregates, m_aggregateModel.get());
 	// The grid shows a SUBSET of the projections, so the row is mapped back through the one place
 	// that decides which those are — deleting by grid index would delete somebody else's field.
 	const std::vector<size_t> rows = AggregateRows();
@@ -2754,7 +2754,7 @@ void ibDialogQueryConstructor::OnRemoveOrder(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_order, m_orderModel);
+	const long index = SelectedRow(m_order, m_orderModel.get());
 	if (index < 0 || static_cast<size_t>(index) >= select->m_orderBy.size())
 		return;
 	select->m_orderBy.erase(select->m_orderBy.begin() + index);
@@ -2769,7 +2769,7 @@ void ibDialogQueryConstructor::OnToggleOrderDirection(wxCommandEvent&)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_order, m_orderModel);
+	const long index = SelectedRow(m_order, m_orderModel.get());
 	if (index < 0 || static_cast<size_t>(index) >= select->m_orderBy.size())
 		return;
 	select->m_orderBy[index].m_ascending = !select->m_orderBy[index].m_ascending;
@@ -2785,7 +2785,7 @@ void ibDialogQueryConstructor::OnMoveOrder(int delta)
 	const ibQuerySelectPtr select = Current();
 	if (select == nullptr)
 		return;
-	const long index = SelectedRow(m_order, m_orderModel);
+	const long index = SelectedRow(m_order, m_orderModel.get());
 	const long target = index + delta;
 	if (index < 0 || target < 0 || static_cast<size_t>(index) >= select->m_orderBy.size()
 	    || static_cast<size_t>(target) >= select->m_orderBy.size())
@@ -2854,7 +2854,7 @@ void ibDialogQueryConstructor::OnEditTotalsAggregate(wxCommandEvent&)
 	if (!CanEdit())
 		return;
 	const ibQuerySelectPtr select = Current();
-	const long index = SelectedRow(m_totalsAggregates, m_totalsAggregateModel);
+	const long index = SelectedRow(m_totalsAggregates, m_totalsAggregateModel.get());
 	if (select == nullptr || index < 0 || static_cast<size_t>(index) >= select->m_totalsAggregates.size())
 		return;
 
@@ -2882,7 +2882,7 @@ void ibDialogQueryConstructor::OnRemoveTotalsAggregate(wxCommandEvent&)
 	if (!CanEdit())
 		return;
 	const ibQuerySelectPtr select = Current();
-	const long index = SelectedRow(m_totalsAggregates, m_totalsAggregateModel);
+	const long index = SelectedRow(m_totalsAggregates, m_totalsAggregateModel.get());
 	if (select == nullptr || index < 0 || static_cast<size_t>(index) >= select->m_totalsAggregates.size())
 		return;
 

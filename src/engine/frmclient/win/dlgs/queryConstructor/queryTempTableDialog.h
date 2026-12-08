@@ -62,6 +62,7 @@ public:
 	ibDialogQueryTempTable(wxWindow* parent, const wxString& name, std::vector<Field> fields,
 	                       const ibQueryConstructorModel& model, const ibMetaData* metaData,
 	                       bool readOnly = false);
+	~ibDialogQueryTempTable();   // out of line — its model is held by a forward-declared type
 
 	wxString                  GetTableName() const;
 	const std::vector<Field>& GetFields() const { return m_fields; }
@@ -89,7 +90,7 @@ private:
 
 	class ibTextCtrl*       m_nameBox = nullptr;
 	ibDataViewCtrl*         m_grid    = nullptr;
-	class ibQueryGridModel* m_rows    = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_rows;
 };
 
 #endif // __QUERY_TEMP_TABLE_DIALOG_H__

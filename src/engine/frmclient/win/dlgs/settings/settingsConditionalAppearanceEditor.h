@@ -31,6 +31,7 @@ public:
 	using MetaOf = std::function<const ibMetaData*()>;
 	ibConditionalAppearanceEditor(wxWindow* parent, ibConditionalAppearanceDescription* rules,
 		ibSettingsFieldTree* fields, MetaOf metaOf);
+	~ibConditionalAppearanceEditor();   // out of line — its model is held by a forward-declared type
 
 	// POINTED AT ANOTHER STOREY — the node selected, or the report.
 	void SetConditionalAppearance(ibConditionalAppearanceDescription* rules);
@@ -55,7 +56,7 @@ private:
 	MetaOf                              m_metaOf;
 	bool                                m_readOnly = false;
 	ibDataViewCtrl*                     m_view = nullptr;
-	ibConditionalAppearanceModel*       m_model = nullptr;
+	wxObjectDataPtr<ibConditionalAppearanceModel> m_model;
 	ibAuiToolBar*                       m_toolbar = nullptr;
 	std::function<void()>               m_changed;
 

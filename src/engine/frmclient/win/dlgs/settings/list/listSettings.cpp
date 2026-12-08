@@ -501,7 +501,7 @@ wxWindow* ibListSettingsPanel::BuildGroupPage(wxWindow* parent)
 	});
 
 	m_groupModel = new ibGroupModel(this);
-	m_groupView->AssociateModel(m_groupModel);
+	m_groupView->AssociateModel(m_groupModel.get());
 	m_groupView->Bind(ibEVT_DATAVIEW_ITEM_CONTEXT_MENU, &ibListSettingsPanel::OnListContextMenu, this);
 	m_groupModel->ResetFromList();
 

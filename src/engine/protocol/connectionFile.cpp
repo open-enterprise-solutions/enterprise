@@ -17,12 +17,15 @@ const ibDynamicLibrary* Library(ibString& path)
 	// libfileserver.dylib is shipped — not Contents/MacOS/, which is only the binary.
 	path = ibProgramFolder() + ibFILE_SEP_PATH
 		+ ibDynamicLibrary::CanonicalizeName(ibT("fileserver"));
-	static const ibDynamicLibrary* const s_library = [](const ibString& from) {
-		ibDynamicLibrary* const library = new ibDynamicLibrary;
-		library->Load(from);
-		return library;
-	}(path);
-	return s_library->IsLoaded() ? s_library : nullptr;
+	// Held where no destructor reaches it (a union's member is destroyed only by its union, and this one does not), not
+	// on the heap: kept on purpose, it is no leak, and the debug runtime's dump stays empty for a run that leaks nothing.
+	static union Kept {
+		ibDynamicLibrary library;
+		Kept() : library() {}
+		~Kept() {}
+	} s_kept;
+	static const bool s_loaded = s_kept.library.Load(path);
+	return s_loaded ? &s_kept.library : nullptr;
 }
 
 } // namespace

@@ -84,7 +84,7 @@ public:
 	// The cell asks these of its editor — the view it paints in, the model it
 	// notifies, the application a value is adjusted by, and who opens the field picker.
 	ibDataViewCtrl*    GetFilterView() const { return m_view; }
-	ibFilterTreeModel* GetFilterModel() const { return m_model; }
+	ibFilterTreeModel* GetFilterModel() const { return m_model.get(); }
 	const ibMetaData*  GetMetaData() const;
 	class ibValueCompositionField* ChooseField(wxWindow* parent, const wxString& held) const;
 
@@ -153,7 +153,7 @@ private:
 	bool m_authoring = true;
 
 	ibDataViewCtrl*    m_view      = nullptr;
-	ibFilterTreeModel* m_model     = nullptr;
+	wxObjectDataPtr<ibFilterTreeModel> m_model;
 	ibAuiToolBar*      m_toolbar   = nullptr;
 	// HELD so a reader's window can hide it — the author's decision about what the reader sees is
 	// not a cell the reader is offered. See SetAuthoring.

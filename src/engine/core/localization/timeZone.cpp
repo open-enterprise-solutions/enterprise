@@ -2,6 +2,7 @@
 
 #include <cstdlib>   // getenv - TZ, where it names a zone
 #include <map>
+#include <memory>    // std::unique_ptr - a zone's rules, kept
 #include <mutex>
 #include <string>
 
@@ -24,7 +25,7 @@ constexpr std::size_t kLongestName = 64;
 // A ZONE'S RULES: an ICU calendar on that zone, made once and kept for the process. A calendar is SET to a moment
 // before it is asked, so the zone's own is never set: each thread asks a copy of its own, made the first time it asks.
 struct ibTimeZone::Rules {
-	UCalendar* m_calendar = nullptr;
+	icu::LocalUCalendarPointer m_calendar;
 	ibString m_name;
 
 	// This thread's calendar on the zone.
@@ -34,7 +35,7 @@ struct ibTimeZone::Rules {
 		icu::LocalUCalendarPointer& calendar = t_calendars[this];
 		if (calendar.isNull()) {
 			UErrorCode status = U_ZERO_ERROR;
-			icu::LocalUCalendarPointer copy(ucal_clone(m_calendar, &status));
+			icu::LocalUCalendarPointer copy(ucal_clone(m_calendar.getAlias(), &status));
 			Check(status);
 			calendar = std::move(copy);
 		}
@@ -83,20 +84,28 @@ struct ibTimeZone::Rules {
 	}
 
 	// The rules of a name the database has - by any of its names: a zone renamed (Europe/Kiev, Europe/Kyiv) is one
-	// zone to ICU, as Windows names some by the old name and a stock Linux knows the new. Kept for the process, never
-	// torn down; null for a name that is no zone. Only a name found is kept: a name is what a client says at login, and
-	// names that are no zone are not to fill the process.
+	// zone to ICU, as Windows names some by the old name and a stock Linux knows the new. Kept for the process; null
+	// for a name that is no zone. Only a name found is kept: a name is what a client says at login, and names that are
+	// no zone are not to fill the process.
 	static const Rules* Of(const ibString& name)
 	{
 		if (name.IsEmpty() || name.length() > kLongestName)
 			return nullptr;
-		static auto* const s_lock = new std::mutex();   // never torn down, as what it guards
-		static auto* const s_found = new std::map<std::u16string, const Rules*>();
+		// Torn down with the library on Windows - the other threads are gone by then, and the calendars are closed
+		// before ICU's caches go (language.cpp). Elsewhere never: exit() runs a library's statics while a thread may
+		// still be reading a zone.
+#if defined(_MSC_VER)
+		static std::mutex s_lock;
+		static std::map<std::u16string, std::unique_ptr<const Rules>> s_found;
+#else
+		static std::mutex& s_lock = *new std::mutex();
+		static auto& s_found = *new std::map<std::u16string, std::unique_ptr<const Rules>>();
+#endif
 		const std::u16string id(name.c_str(), name.Len());
-		std::lock_guard<std::mutex> lock(*s_lock);
-		const auto kept = s_found->find(id);
-		if (kept != s_found->end())
-			return kept->second;
+		std::lock_guard<std::mutex> lock(s_lock);
+		const auto kept = s_found.find(id);
+		if (kept != s_found.end())
+			return kept->second.get();
 
 		UChar canonical[kLongestName + 1] = {};
 		UBool system = false;
@@ -104,14 +113,15 @@ struct ibTimeZone::Rules {
 		ucal_getCanonicalTimeZoneID(id.data(), static_cast<int32_t>(id.size()), canonical, kLongestName + 1, &system, &status);
 		if (U_FAILURE(status) || !system)
 			return nullptr;   // a custom "GMT+03:00" is ICU's, not the database's
-		UCalendar* const calendar = ucal_open(id.data(), static_cast<int32_t>(id.size()), "", UCAL_GREGORIAN, &status);
+		icu::LocalUCalendarPointer calendar(ucal_open(id.data(), static_cast<int32_t>(id.size()), "", UCAL_GREGORIAN, &status));
 		if (U_FAILURE(status))
 			return nullptr;
-		Rules* const made = new Rules();
-		made->m_calendar = calendar;
+		auto made = std::make_unique<Rules>();
+		made->m_calendar = std::move(calendar);
 		made->m_name = name;
-		(*s_found)[id] = made;
-		return made;
+		const Rules* const rules = made.get();
+		s_found[id] = std::move(made);
+		return rules;
 	}
 };
 

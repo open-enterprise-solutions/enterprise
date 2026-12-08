@@ -239,7 +239,7 @@ private:
 
 	// Group — Field, model-driven.
 	ibDataViewCtrl* m_groupView      = nullptr;
-	ibGroupModel*   m_groupModel     = nullptr;
+	wxObjectDataPtr<ibGroupModel> m_groupModel;
 	ibTreeCtrl*     m_groupFieldTree = nullptr;   // Group tab — available fields (left pane)
 
 	int m_pages = Page_All;   // which editors this panel was asked for

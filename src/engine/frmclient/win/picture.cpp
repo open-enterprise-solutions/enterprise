@@ -6,6 +6,7 @@
 #include <set>
 
 #include <wx/image.h>
+#include <wx/module.h>   // wxModule - the pictures emptied as wx exits
 #include <wx/mstream.h>
 
 #include "core/pictureRegistry.h"              // the engine's own pictures, as the core registered them
@@ -25,10 +26,14 @@ struct ibKeptPicture {
 
 // The pictures the client has — the engine's, read from the core once, and the server's, given once — by the picture
 // the wire names, the guid before its version: one named by another version is asked for anew and takes its place.
+// Made as it is first asked, deleted as wx exits (ibPictureCacheModule) - never with the library: a bitmap outliving wx
+// is not freed after it. Under the lock.
 std::mutex                              s_picturesLock;
+std::map<wxString, ibKeptPicture>*      s_pictures = nullptr;
 std::map<wxString, ibKeptPicture>&      Pictures()
 {
-	static std::map<wxString, ibKeptPicture>* const s_pictures = new std::map<wxString, ibKeptPicture>();   // never destroyed: a bitmap outliving wx at the process's end is not freed after it
+	if (s_pictures == nullptr)
+		s_pictures = new std::map<wxString, ibKeptPicture>();
 	return *s_pictures;
 }
 
@@ -44,6 +49,24 @@ void Keep(const ibKeptPicture& kept)
 {
 	Pictures()[kept.id.BeforeFirst(wxT('#'))] = kept;
 }
+
+// THE PICTURES GO AS wx EXITS, while their bitmaps can still be freed - not with the library, after wx is gone.
+class ibPictureCacheModule : public wxModule
+{
+public:
+	virtual bool OnInit() override { return true; }
+	virtual void OnExit() override
+	{
+		std::lock_guard<std::mutex> lock(s_picturesLock);
+		delete s_pictures;
+		s_pictures = nullptr;
+	}
+
+private:
+	wxDECLARE_DYNAMIC_CLASS(ibPictureCacheModule);
+};
+
+wxIMPLEMENT_DYNAMIC_CLASS(ibPictureCacheModule, wxModule);
 
 // A backend picture's number as the server writes it — a decimal: a std::uint64_t is past what a JSON number keeps.
 wxString IdOf(ibPictureID id)

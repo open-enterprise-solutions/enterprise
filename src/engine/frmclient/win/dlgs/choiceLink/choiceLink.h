@@ -34,6 +34,7 @@ public:
 
 	ibDialogChoiceLink(wxWindow* parent, ibBackendProperty* property,
 		const ibChoiceTypeLinkDescription& link);
+	~ibDialogChoiceLink();   // out of line — its model is held by a forward-declared type
 
 	const ibChoiceTypeLinkDescription& GetLink() const { return m_link; }
 
@@ -66,7 +67,7 @@ private:
 	wxIcon m_fieldIcon;
 
 	ibDataViewCtrl*         m_list  = nullptr;
-	class ibQueryGridModel* m_model = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_model;
 	ibStaticText*   m_says          = nullptr;   // what the field standing selected would decide
 	ibChoice*       m_governed      = nullptr;   // shown only where the field holds more than one type
 	ibStaticText*   m_governedLabel = nullptr;

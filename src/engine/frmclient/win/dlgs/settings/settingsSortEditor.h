@@ -37,6 +37,7 @@ public:
 	// `fields` — which fields may be picked (never owned here either; a host may
 	//            drive several editors with one).
 	ibSortEditor(wxWindow* parent, ibSortDescription* sort, ibSettingsFieldTree* fields);
+	~ibSortEditor();   // out of line — its model is held by a forward-declared type
 
 	// The sort was replaced or re-read (a variant switch, a fresh load) — start over on it.
 	void SetSort(ibSortDescription* sort);
@@ -80,7 +81,7 @@ private:
 	ibSettingsFieldTree* m_fieldSource = nullptr;
 
 	ibDataViewCtrl* m_view      = nullptr;
-	ibSortLineModel* m_model    = nullptr;
+	wxObjectDataPtr<ibSortLineModel> m_model;
 	ibTreeCtrl*     m_fieldCtrl = nullptr;
 	class ibAuiToolBar* m_toolbar  = nullptr;   // held so view-only can reach it, as the filter editor's is
 	bool            m_readOnly  = false;     // view only — see SetReadOnly

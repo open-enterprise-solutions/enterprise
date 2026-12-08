@@ -3,6 +3,8 @@
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/system/systemManager.h"
 
+#include "frmserver/client/clientFrame.h"   // IsClosingWindow — the client leaving vs a form's own close
+
 //********************************************************************************************
 //*                                       The registry                                       *
 //********************************************************************************************
@@ -390,7 +392,11 @@ bool ibFormVisualEditView::OnClose(bool deleteFrame)
 	if (document != nullptr && document->IsEmbedded() && !document->IsClosedByParent())
 		return false;
 
-	if (!deleteFrame) {
+	// THE CLIENT LEAVING is not asked about: its frame closes what is open unconditionally, as a forced CloseForm does —
+	// nobody is there to answer, and a form's "not now" would keep its document, its object and the manager's templates
+	// past the session.
+	const ibClientFrame* const frame = ibClientFrame::GetFrame();
+	if (!deleteFrame && (frame == nullptr || !frame->IsClosingWindow())) {
 		ibValueForm* const valueForm = GetValueForm();
 		if (valueForm != nullptr && !valueForm->CloseDocForm())
 			return false;

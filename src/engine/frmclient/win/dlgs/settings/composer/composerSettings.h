@@ -475,7 +475,7 @@ private:
 	// THE VARIANTS LIVE IN THE COMPOSITION, not here: this pane is a view onto them. Where a variant
 	// is chosen is what decides what "reload" means for everything to its right.
 	class ibDataViewCtrl*   m_variantView = nullptr;
-	class ibVariantModel*   m_variantModel = nullptr;
+	wxObjectDataPtr<class ibVariantModel> m_variantModel;
 	class ibAuiToolBar*        m_variantBar = nullptr;   // Add / Copy / Delete — Delete greys on the last one
 	// THE OTHER THREE BANDS, held for the same reason the first one is: view-only has to reach them.
 	// They were locals until then, which is exactly how a fourth one would go on being missed.
@@ -507,7 +507,7 @@ private:
 	// has to be read as one. A table with rows AND columns becomes nodes here; the ladder stays
 	// its degenerate case.
 	class ibDataViewCtrl*            m_structureView = nullptr;
-	class ibComposerStructureModel*  m_structureModel = nullptr;
+	wxObjectDataPtr<class ibComposerStructureModel> m_structureModel;
 
 	// ⭐⭐ THE PLATFORM'S FILTER AND SORT EDITORS, embedded — not a second, simpler pair written
 	// here, and NOT the dynamic list's settings window either. Those are two different worlds and
@@ -610,7 +610,7 @@ private:
 	wxWindow*                   m_readerParameterPage = nullptr;
 	ibTreeCtrl*                 m_groupingFieldTree = nullptr;   // available fields, the shared tree's view
 	class ibDataViewCtrl*       m_groupingView  = nullptr;
-	class ibGroupingFieldsModel* m_groupingModel = nullptr;
+	wxObjectDataPtr<class ibGroupingFieldsModel> m_groupingModel;
 
 	// ---- TWO FIELD-SET PAGES, one shape ----------------------------------------
 	//
@@ -626,7 +626,7 @@ private:
 		ibTreeCtrl*              m_sourceTree = nullptr;   // everything the source offers, to pick FROM
 		class ibAuiToolBar*      m_bar     = nullptr;      // shut with the others in view-only mode
 		class ibDataViewCtrl*    m_view    = nullptr;
-		class ibSelectedListModel* m_model = nullptr;
+		wxObjectDataPtr<class ibSelectedListModel> m_model;
 	};
 
 	wxWindow* BuildFieldSetPage(wxWindow* parent);
@@ -680,13 +680,13 @@ private:
 	// Resources on the same dataview everything else uses: two columns, field and expression.
 	// The parameters page: the composition owns the list, this is the view onto it.
 	class ibDataViewCtrl*     m_parameterView = nullptr;
-	class ibParameterModel*   m_parameterModel = nullptr;
+	wxObjectDataPtr<class ibParameterModel> m_parameterModel;
 	class ibDataViewCtrl*  m_resourceView = nullptr;
-	class ibResourceModel* m_resourceModel = nullptr;
+	wxObjectDataPtr<class ibResourceModel> m_resourceModel;
 	int SelectedResourceIndex() const;
 	// The fields page: the query's fields are the rows, the description's field entries what they say.
 	class ibDataViewCtrl* m_fieldView  = nullptr;
-	class ibFieldModel*   m_fieldModel = nullptr;
+	wxObjectDataPtr<class ibFieldModel> m_fieldModel;
 
 
 	// THE SAME STYLED EDITOR the query constructor and the list settings use: SQL lexer, the

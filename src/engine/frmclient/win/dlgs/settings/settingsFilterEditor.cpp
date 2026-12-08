@@ -750,7 +750,7 @@ ibFilterEditor::ibFilterEditor(wxWindow* parent, ibFilterDescription* filter, ib
 
 	m_model = new ibFilterTreeModel(m_fieldSource);
 	m_model->SetFilter(m_filter);
-	m_view->AssociateModel(m_model);
+	m_view->AssociateModel(m_model.get());
 	m_view->Bind(ibEVT_DATAVIEW_ITEM_CONTEXT_MENU, &ibFilterEditor::OnContextMenu, this);
 	m_view->Bind(ibEVT_DATAVIEW_ITEM_START_EDITING, &ibFilterEditor::OnStartEditing, this);
 	// THE OTHER HALF OF "IT CHANGED": a CELL edit writes the buffer without touching the tree's
@@ -1160,14 +1160,14 @@ void ibFilterEditor::OnFilterMoveUp(wxCommandEvent&)
 {
 	if (m_model == nullptr || m_view == nullptr)
 		return;
-	RefreshFilterTree(ibMoveSelectedFilterChild(m_model, m_view, -1));
+	RefreshFilterTree(ibMoveSelectedFilterChild(m_model.get(), m_view, -1));
 }
 
 void ibFilterEditor::OnFilterMoveDown(wxCommandEvent&)
 {
 	if (m_model == nullptr || m_view == nullptr)
 		return;
-	RefreshFilterTree(ibMoveSelectedFilterChild(m_model, m_view, +1));
+	RefreshFilterTree(ibMoveSelectedFilterChild(m_model.get(), m_view, +1));
 }
 
 void ibFilterEditor::OnFilterItemActivated(ibDataViewEvent& event)

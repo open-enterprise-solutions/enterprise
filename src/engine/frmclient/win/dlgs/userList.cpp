@@ -90,7 +90,8 @@ ibDialogUserList::ibDialogUserList(wxWindow* parent, wxWindowID id, const wxStri
 	m_dataEditor->GetRootColumnGroup()->AppendColumn(columnName);
 	m_dataEditor->GetRootColumnGroup()->AppendColumn(columnFullName);
 
-	m_dataEditor->AssociateModel(new ibUserListModel);
+	const wxObjectDataPtr<ibUserListModel> model(new ibUserListModel);
+	m_dataEditor->AssociateModel(model.get());
 
 	sizerList->Add(m_dataEditor, 1, wxALL | wxEXPAND, FromDIP(5));
 

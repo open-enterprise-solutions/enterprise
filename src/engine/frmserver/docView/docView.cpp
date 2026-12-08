@@ -28,7 +28,7 @@
 #include <ostream>
 #include <memory>
 #include <algorithm>
-#include <iterator>   // std::next - a list walked while what it holds closes
+#include <iterator>   // std::next - the templates' list walked while each is deleted
 
 // OES — a question to the person goes through the session's frame
 // (ibBackendDocFrame::ShowModalMessage): it hands the question to its client
@@ -763,18 +763,17 @@ bool ibDocManager::CloseDocument(ibDocument* doc, bool force)
 
 bool ibDocManager::CloseDocuments(bool force)
 {
-    for (auto node = m_docs.begin(); node != m_docs.end(); )
+    // UNTIL NONE IS LEFT, not over the list it started with: the documents are connected — one closed hands the manager
+    // the children it does not close with it (ibDocument::Close, at the list's end), a cascade deletes one the walk
+    // would have come to next. A walk over the first list misses the first and steps on the second; a document it
+    // leaves keeps its form and its object, and the manager's templates (Clear stops before them), past the session.
+    while (!m_docs.empty())
     {
-        ibDocument *doc = *node;
-        const auto next = std::next(node);
+        ibDocument* const doc = m_docs.front();
 
-        if (!CloseDocument(doc, force))
+        // One closed and still here did not go — refused all the same, and taken again it would never end.
+        if (!CloseDocument(doc, force) || std::ranges::find(m_docs, doc) != m_docs.end())
             return false;
-
-        // This assumes that documents are not connected in
-        // any way, i.e. deleting one document does NOT
-        // delete another.
-        node = next;
     }
     return true;
 }

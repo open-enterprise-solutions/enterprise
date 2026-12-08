@@ -37,6 +37,17 @@ std::error_code TlsFailure()
 	return std::make_error_code(std::errc::protocol_error);
 }
 
+#if defined(_MSC_VER)
+// PSA'S STATE GOES WITH THE LIBRARY on Windows, as the core's other process-lifetime objects do: by the time core.dll
+// unloads, ExitProcess has stopped every thread that could still hold a connection. Its key store and its random
+// generator's mutexes were in the debug runtime's dump of a client over TLS (2026-12-08). Elsewhere it is kept:
+// exit() runs this while other threads may still be at work. Made with the first psa_crypto_init — after the module's
+// mutexes (s_mbedThreading), so it goes before them, while the ones it frees can still be.
+struct ibPsaKept {
+	~ibPsaKept() { mbedtls_psa_crypto_free(); }
+};
+#endif
+
 #if defined(MBEDTLS_SSL_ALPN)
 // HTTP/1.1, said: a browser offers h2 first, and a server that names nothing leaves it guessing.
 const char* s_protocols[] = { "http/1.1", nullptr };
@@ -131,6 +142,9 @@ bool ibTlsContext::Prepare(const char* personal, std::string& error)
 {
 	// PSA's state is the process's: made before the first handshake.
 	const psa_status_t psa = psa_crypto_init();
+#if defined(_MSC_VER)
+	static const ibPsaKept s_psaKept{};   // what a failed start made goes too
+#endif
 	if (psa != PSA_SUCCESS) {
 		error = "the crypto library did not start (PSA " + std::to_string(psa) + ")";
 		return false;

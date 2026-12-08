@@ -48,6 +48,7 @@ public:
 
 	ibDialogChoiceParameters(wxWindow* parent, ibBackendProperty* property,
 		const ibChoiceParametersDescription& params);
+	~ibDialogChoiceParameters();   // out of line — its models are held by a forward-declared type
 
 	// The edited value — read after ShowModal() returns wxID_OK.
 	const ibChoiceParametersDescription& GetParameters() const { return m_params; }
@@ -147,7 +148,7 @@ private:
 	// left: THIS object's attributes not yet carried over — the SOURCE side, as the reference
 	// implementation has it. Held as indices into m_sources.
 	ibDataViewCtrl*         m_available      = nullptr;
-	class ibQueryGridModel* m_availableModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_availableModel;
 	std::vector<size_t>     m_availableSources;
 
 	// ⭐ AND WHEN THERE IS NOTHING TO OFFER, IT SAYS SO. An empty window explains nothing, and the
@@ -157,7 +158,7 @@ private:
 
 	// right: the rows, one line each — every cell but the name is edited where it stands
 	ibDataViewCtrl*         m_rows      = nullptr;
-	class ibQueryGridModel* m_rowsModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_rowsModel;
 	ibButton*               m_up        = nullptr;   // the order is the author's — it is what a reader sees
 	ibButton*               m_down      = nullptr;
 };

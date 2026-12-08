@@ -90,6 +90,8 @@ bool IsSessionParked(const ibString& sessionGuid)
 // photograph as somebody else.
 std::shared_ptr<ibSession> DebuggedSession(ibString& refusal)
 {
+	if (std::shared_ptr<ibSession> stopped = ParkedSession(ibString()))
+		return stopped;
 	if (ibSession* const current = ibSession::Current())
 		return current->shared_from_this();
 
@@ -1266,7 +1268,7 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 
 		ibWriterMemory commandChannel_SetConnectionType;
 		commandChannel_SetConnectionType.w_u16(CommandId_SetConnectionType);
-		commandChannel_SetConnectionType.w_u16(m_connectionType);
+		commandChannel_SetConnectionType.w_u16(static_cast<std::uint16_t>(m_connectionType));
 		SendCommand(commandChannel_SetConnectionType.pointer(), commandChannel_SetConnectionType.size());
 
 		ibWriterMemory commandChannel_VerifyConnection;
@@ -2192,10 +2194,12 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 	}
 	else if (commandFromClient == CommandId_Destroy) {
 
-		// THE SESSION TO TAKE DOWN — asked BEFORE the stops are woken. Out of its loop, a parked session is no longer
-		// what this thread's Current() answers: it answered the process's own session where there is one (the desktop's)
-		// and nothing in a thin client's process, whose session stayed stopped-and-woken with its window up.
-		const std::shared_ptr<ibSession> stopped = ParkedSession(ibString());
+		// THE SESSION TO TAKE DOWN — the one the debugger's other commands act for (DebuggedSession), asked BEFORE the
+		// stops are woken: out of its loop, a parked session is no longer the stopped one. Nothing stopped, this thread's
+		// Current() answers nobody in a workspace since it stopped being the process's own (2026-10-31), and the program
+		// ran on with only the debugger let go of (2026-12-08). Several people are not guessed between.
+		ibString refusal;
+		const std::shared_ptr<ibSession> target = DebuggedSession(refusal);
 
 		// (A desktop's stopped in its start, whom the sweep below does not reach, leaves its loop on the flag — see
 		// DoDebugLoop.)
@@ -2213,10 +2217,10 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		// out of its loop and takes the window down with it — desktop
 		// closes its main frame, a web tab kicks itself, a thin client is
 		// told to go (ibClientSession::OnClose → Exit).
-		if (stopped)
-			stopped->Close(true);
-		else if (auto* s = ibSession::Current())
-			s->Close(true);
+		if (target != nullptr)
+			target->Close(true);
+		else
+			ibJournalWarning(ibT("debugger"), ibT("stop the program: %s"), refusal);
 
 		// ⭐ DESTROY IS THE SESSION'S — and a process that lives for the debugger goes with it (Max, 2026-10-30: "a web
 		// server held from the studio goes; one started by itself, naturally, does not"). A studio's web server closed

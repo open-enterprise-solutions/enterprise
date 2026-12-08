@@ -71,8 +71,8 @@ public:
 	// ground, a yellow a dark olive, a dark green ink a light one, a navy a pale blue. No colour, none.
 	ibColour Get(const ibColour& colour, ibStyleLook look) const;
 
-	// THE PLATFORM'S STYLE - a value for every item in both looks; the default of every other. Never torn down: a
-	// client may ask it while the process ends.
+	// THE PLATFORM'S STYLE - a value for every item in both looks; the default of every other. Kept as long as the
+	// library: a client may ask it while the process ends.
 	static const ibStyle& Platform();
 
 	// A child node with the two sets, Light and Dark.

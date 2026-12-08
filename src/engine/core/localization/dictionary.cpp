@@ -1080,7 +1080,7 @@ private:
 
 namespace {
 
-// THE PROCESS'S SET. Never destroyed: _() is asked during static destruction too (a registrar's teardown
+// THE PROCESS'S SET. Kept as long as the library: _() is asked during static destruction too (a registrar's teardown
 // logs), and a registry that went first would be read after it was gone.
 struct ibDictionaryRegistry {
 	std::mutex                                    m_mutex;
@@ -1095,8 +1095,15 @@ struct ibDictionaryRegistry {
 
 ibDictionaryRegistry& TheRegistry()
 {
-	static ibDictionaryRegistry* const registry = new ibDictionaryRegistry;
-	return *registry;
+	// Torn down with the library on Windows - the registrars that log as they go live in the libraries above this one,
+	// unloaded first, no destructor of this library asks _(), and the other threads are gone. Elsewhere never: exit()
+	// runs a library's statics while a thread may still be translating.
+#if defined(_MSC_VER)
+	static ibDictionaryRegistry s_registry;
+#else
+	static ibDictionaryRegistry& s_registry = *new ibDictionaryRegistry;
+#endif
+	return s_registry;
 }
 
 // The folders the catalogs are looked for in, by default: the working folder's `lang`, the program folder's

@@ -151,7 +151,7 @@ public:
 			wxDV_ROW_LINES | wxDV_SINGLE);
 		ibStyleSettingsGrid(m_view);
 		m_model = new ibAppearanceModel(&m_edited, m_readOnly);
-		m_view->AssociateModel(m_model);
+		m_view->AssociateModel(m_model.get());
 
 		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
 			new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
@@ -286,7 +286,7 @@ private:
 	const ibMetaData*       m_metaData = nullptr;
 	bool                    m_readOnly = false;
 	ibDataViewCtrl*         m_view = nullptr;
-	ibAppearanceModel*      m_model = nullptr;
+	wxObjectDataPtr<ibAppearanceModel> m_model;
 };
 
 } // namespace

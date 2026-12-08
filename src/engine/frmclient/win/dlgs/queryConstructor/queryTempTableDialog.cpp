@@ -175,7 +175,7 @@ ibDialogQueryTempTable::ibDialogQueryTempTable(wxWindow* parent, const wxString&
 
 	m_grid = new ibDataViewCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxDV_ROW_LINES | wxDV_SINGLE);
 	m_rows->SetOnChanged([this] { ShowFields(); });
-	m_grid->AssociateModel(m_rows);
+	m_grid->AssociateModel(m_rows.get());
 	ibDataViewEditOnActivate(m_grid);
 	m_grid->GetRootColumnGroup()->AppendColumn(queryctor::TextColumn(_("Field name"), kTempColName,
 		FromDIP(200), !m_readOnly));
@@ -207,6 +207,8 @@ ibDialogQueryTempTable::ibDialogQueryTempTable(wxWindow* parent, const wxString&
 
 	ShowFields();
 }
+
+ibDialogQueryTempTable::~ibDialogQueryTempTable() = default;
 
 wxString ibDialogQueryTempTable::GetTableName() const
 {

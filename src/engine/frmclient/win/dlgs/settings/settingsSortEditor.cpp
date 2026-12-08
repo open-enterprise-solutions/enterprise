@@ -207,7 +207,7 @@ ibSortEditor::ibSortEditor(wxWindow* parent, ibSortDescription* sort, ibSettings
 	});
 
 	m_model = new ibSortLineModel(this);
-	m_view->AssociateModel(m_model);
+	m_view->AssociateModel(m_model.get());
 	m_view->Bind(ibEVT_DATAVIEW_ITEM_CONTEXT_MENU, &ibSortEditor::OnContextMenu, this);
 	m_view->Bind(ibEVT_DATAVIEW_ITEM_START_EDITING, &ibSortEditor::OnStartEditing, this);
 	// A CELL edit writes the buffer without changing the number of lines, so it never reaches
@@ -219,6 +219,8 @@ ibSortEditor::ibSortEditor(wxWindow* parent, ibSortDescription* sort, ibSettings
 	});
 	m_model->ResetFromList();
 }
+
+ibSortEditor::~ibSortEditor() = default;
 
 void ibSortEditor::SetSort(ibSortDescription* sort)
 {

@@ -159,7 +159,12 @@ public:
         wxArtProvider::Push(new ibStockArtProvider);
         return ibThemeEngine::CreateDefault();
     }
-    virtual void OnExit() override {}
+    // …and gone as wx exits, where the canon's wxAppBase::OnExit deleted it: its renderer holds wx's fonts and bitmaps
+    // (its art provider is wx's by then, CleanUpProviders deletes it)
+    virtual void OnExit() override
+    {
+        delete ibThemeEngine::Set(nullptr);
+    }
 
 private:
     wxDECLARE_DYNAMIC_CLASS(ibThemeModule);

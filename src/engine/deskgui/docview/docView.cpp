@@ -1046,19 +1046,16 @@ bool ibFrontendDocManager::CloseDocument(ibFrontendDocument* doc, bool force)
 
 bool ibFrontendDocManager::CloseDocuments(bool force)
 {
-    wxList::compatibility_iterator node = m_docs.GetFirst();
-    while (node)
+    // UNTIL NONE IS LEFT, not over the list it started with: the documents are connected — one closed hands the manager
+    // the children it does not close with it (ibFrontendDocument::Close, at the list's end), a cascade deletes one the
+    // walk would have come to next. The server's manager walks the same way (frmserver's ibDocManager::CloseDocuments).
+    while (wxList::compatibility_iterator node = m_docs.GetFirst())
     {
-        ibFrontendDocument *doc = (ibFrontendDocument *)node->GetData();
-        wxList::compatibility_iterator next = node->GetNext();
+        ibFrontendDocument* const doc = (ibFrontendDocument*)node->GetData();
 
-        if (!CloseDocument(doc, force))
+        // One closed and still here did not go — refused all the same, and taken again it would never end.
+        if (!CloseDocument(doc, force) || m_docs.Member(doc))
             return false;
-
-        // This assumes that documents are not connected in
-        // any way, i.e. deleting one document does NOT
-        // delete another.
-        node = next;
     }
     return true;
 }

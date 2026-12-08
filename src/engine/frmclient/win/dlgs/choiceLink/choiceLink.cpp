@@ -45,6 +45,8 @@ ibDialogChoiceLink::ibDialogChoiceLink(wxWindow* parent, ibBackendProperty* prop
 	ShowSelected();
 }
 
+ibDialogChoiceLink::~ibDialogChoiceLink() = default;
+
 // ⭐ ASKED ONCE, HELD. Both lists are the backend property's answer — which fields CARRY a type
 // (ibChoiceLinkResolver::CanGovern), and which of this field's own types a link may decide — so the
 // window offers exactly what the runtime can read, and the label, the picture and the reading of the
@@ -131,7 +133,7 @@ void ibDialogChoiceLink::BuildControls()
 	m_model->SetIconReader([this](unsigned int row) -> wxIcon {
 		return FieldPicture(row < m_fields.size() ? m_fields[row].m_icon : wxNullIcon, m_fieldIcon);
 	});
-	m_list->AssociateModel(m_model);
+	m_list->AssociateModel(m_model.get());
 	m_list->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 		new ibDataViewIconTextRenderer(ibDataViewIconTextRenderer::GetDefaultType(), wxDATAVIEW_CELL_INERT),
 		kGridCol1, FromDIP(500), wxAlignment::wxALIGN_LEFT));

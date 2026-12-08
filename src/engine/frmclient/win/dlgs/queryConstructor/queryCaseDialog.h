@@ -47,6 +47,7 @@ public:
 	ibDialogQueryCase(wxWindow* parent, const std::vector<ibQueryConstructorField>& fields,
 	                  const ibQueryAstExprPtr& existing,
 	                  const ibMetaData* metaData = nullptr, bool readOnly = false);
+	~ibDialogQueryCase();   // out of line — its model is held by a forward-declared type
 
 	// The CASE as it now stands. Null when every branch was removed — a CASE with no WHEN is not a
 	// CASE, and handing back an empty one would write `CASE END`, which the parser refuses.
@@ -83,7 +84,7 @@ private:
 	wxString            m_otherwise;   // the ELSE, empty when there is none
 
 	ibDataViewCtrl*          m_grid  = nullptr;
-	class ibQueryGridModel*  m_model = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_model;
 	class ibTextCtrl*        m_elseBox = nullptr;
 };
 

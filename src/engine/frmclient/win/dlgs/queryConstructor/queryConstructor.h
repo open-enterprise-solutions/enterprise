@@ -122,6 +122,7 @@ public:
 	ibDialogQueryConstructor(wxWindow* parent, const ibQueryPackage& package,
 	                         const ibMetaData* metaData, bool readOnly = false,
 	                         int exclude = ibQueryExclude_None);
+	~ibDialogQueryConstructor();   // out of line — its models are held by forward-declared types
 
 	// Does this application allow its structure to be changed? The answer lives on the metadata's
 	// own application (ibMetaData::IsEditable) — the same question the studio asks before it
@@ -226,7 +227,7 @@ private:
 	//  the PACKAGE'S OWN LINKS. Nothing has to ask which grid a cell belongs to.)
 
 	class ibDataViewCtrl*   m_selectionLinks     = nullptr;
-	class ibQuerySelectionLinkModel* m_selectionLinkModel = nullptr;   // over the PACKAGE's links, not a statement's joins
+	wxObjectDataPtr<class ibQuerySelectionLinkModel> m_selectionLinkModel;   // over the PACKAGE's links, not a statement's joins
 
 	wxWindow* BuildIndexPage   (wxWindow* parent);   // shown only for a create-temp-table statement
 	wxWindow* BuildPackagePage(wxWindow* parent);    // the statement list — its own tab, last
@@ -625,7 +626,7 @@ private:
 	wxString                 m_wantedTab;
 
 	class ibDataViewCtrl*   m_statements     = nullptr;   // the package — one row per statement
-	class ibQueryGridModel* m_statementModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_statementModel;
 	ibNotebook*    m_notebook   = nullptr;
 	// THE QUERY TEXT, in a real code editor (ibStyledTextCtrl) with the SQL lexer. The round trip IS
 	// the feature, so the text is on screen the whole time — and text that is on screen the whole time
@@ -681,10 +682,10 @@ private:
 	// The chosen fields — Field | Alias, both editable IN PLACE. Editing the field opens the
 	// arbitrary-expression editor, because a SELECT list takes expressions, not only columns.
 	class ibDataViewCtrl* m_fields = nullptr;
-	class ibQueryGridModel* m_fieldModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_fieldModel;
 
 	class ibDataViewCtrl*    m_links     = nullptr;   // the links GRID — edited in place
-	class ibQueryLinkModel* m_linkModel = nullptr;   // its model over m_joins
+	wxObjectDataPtr<class ibQueryLinkModel> m_linkModel;   // its model over m_joins
 	class ibQueryJoinDiagram* m_diagram = nullptr;   // the picture over the same m_joins
 
 	// EVERY TAB SHOWS WHAT THERE IS TO CHOOSE FROM, on its left. A tab that lists only what has
@@ -704,22 +705,22 @@ private:
 	// that mixture is what made the window read as several dialogs: different row heights, different
 	// grid lines, and — the part that matters — no way to edit a cell where it stands.
 	class ibDataViewCtrl* m_indexFields = nullptr;   // INDEX BY — the temp table this statement makes
-	class ibQueryGridModel* m_indexModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_indexModel;
 
 	class ibDataViewCtrl* m_grouping      = nullptr;   // Grouping field
-	class ibQueryGridModel* m_groupingModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_groupingModel;
 	class ibDataViewCtrl* m_aggregates    = nullptr;   // Summed field | Function
-	class ibQueryGridModel* m_aggregateModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_aggregateModel;
 	class ibDataViewCtrl*         m_conditions     = nullptr;   // # | Arbitrary | Condition
-	class ibQueryConditionModel*  m_conditionModel = nullptr;   // its model over the WHERE chain
+	wxObjectDataPtr<class ibQueryConditionModel> m_conditionModel;   // its model over the WHERE chain
 	class ibDataViewCtrl* m_order      = nullptr;   // Field | Direction
-	class ibQueryGridModel* m_orderModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_orderModel;
 	// TOTALS, in the two halves the clause has: the aggregates it computes, and the levels it
 	// computes them AT. Each level carries its own name — see ibQueryTotalDim::m_alias.
 	class ibDataViewCtrl* m_totalsAggregates = nullptr;   // Totals field | Expression
-	class ibQueryGridModel* m_totalsAggregateModel = nullptr;
+	wxObjectDataPtr<class ibQueryGridModel> m_totalsAggregateModel;
 	class ibDataViewCtrl* m_totalsDimensions = nullptr;   // Grouping field | Totals kind | Alias
-	class ibQueryTotalsTreeModel* m_totalsDimensionModel = nullptr;   // a TREE: a separator is a node, its groupings are its children
+	wxObjectDataPtr<class ibQueryTotalsTreeModel> m_totalsDimensionModel;   // a TREE: a separator is a node, its groupings are its children
 	ibCheckBox*  m_grandTotals = nullptr;   // what the root of a totals tree IS — see BuildTotalsPage
 	// ⭐ THE SELECTED LEVEL'S PERIODICITY, stated with a mouse. It belongs to ONE level, so it sits
 	// under the grid and follows the selection — the same place, and the same reading, a person is
@@ -739,9 +740,9 @@ private:
 	// drift. `ChangeValue` (how the panel fills itself) raises no event, so filling never sets it.
 	bool m_periodBoundsEdited = false;
 	class ibDataViewCtrl*          m_unions          = nullptr;   // the branches
-	class ibQueryUnionModel*       m_unionModel      = nullptr;
+	wxObjectDataPtr<class ibQueryUnionModel> m_unionModel;
 	class ibDataViewCtrl*          m_unionFields     = nullptr;   // the field map across branches
-	class ibQueryUnionFieldModel*  m_unionFieldModel = nullptr;
+	wxObjectDataPtr<class ibQueryUnionFieldModel> m_unionFieldModel;
 
 	ibCheckBox*  m_distinct   = nullptr;
 	ibCheckBox*  m_allowed    = nullptr;

@@ -71,6 +71,8 @@ ibDialogChoiceParameters::ibDialogChoiceParameters(wxWindow* parent, ibBackendPr
 	ShowSelection();
 }
 
+ibDialogChoiceParameters::~ibDialogChoiceParameters() = default;
+
 // ⭐ ASKED ONCE, HELD — see the note at the top of the header. Both panes, their labels and their
 // pictures come from here, so a row cannot be drawn by one answer and filtered by another.
 void ibDialogChoiceParameters::BuildCatalogue()
@@ -222,7 +224,7 @@ wxSizer* ibDialogChoiceParameters::BuildAvailablePane()
 		return FieldPicture(row < m_availableSources.size()
 			? m_sources[m_availableSources[row]].m_icon : wxNullIcon, m_fieldIcon);
 	});
-	m_available->AssociateModel(m_availableModel);
+	m_available->AssociateModel(m_availableModel.get());
 	m_available->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Attribute"),
 		new ibDataViewIconTextRenderer(ibDataViewIconTextRenderer::GetDefaultType(), wxDATAVIEW_CELL_INERT),
 		kGridCol1, FromDIP(178), wxAlignment::wxALIGN_LEFT));
@@ -247,7 +249,7 @@ wxSizer* ibDialogChoiceParameters::BuildRowsPane()
 		return SetRowCellText(row, col, text);
 	});
 
-	m_rows->AssociateModel(m_rowsModel);
+	m_rows->AssociateModel(m_rowsModel.get());
 
 	// ⚠ THE COLUMNS ARE SIZED TO FIT THEIR PANE, and that is why the numbers look arbitrary. A grid
 	// whose columns are wider than the space it was given draws a horizontal scrollbar the moment it

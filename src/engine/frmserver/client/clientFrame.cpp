@@ -512,7 +512,13 @@ ibClientFrame* ibClientFrame::GetFrame()
 void ibClientFrame::CloseDocuments()
 {
 	m_closingWindow = true;
-	m_docManager->CloseDocuments(true);
+	if (m_docManager->CloseDocuments(true))
+		return;
+
+	// …and what would not go is said: kept past the session with all it holds — its form, its object, the manager's
+	// templates — and seen otherwise only in a debug run's dump of what was never freed (2026-12-08).
+	for (const ibDocument* const document : m_docManager->GetDocumentsVector())
+		ibJournalWarning(ibT("client"), ibT("the client left, and '%s' did not close"), document->GetUserReadableName());
 }
 
 void ibClientFrame::LockTab(const ibDocChildFrameAnyBase* tab)

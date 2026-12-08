@@ -63,7 +63,7 @@ ibDialogChoices::ibDialogChoices(wxWindow* parent, ibBackendProperty* property, 
 	m_rowsModel->SetWriter([this](unsigned int row, unsigned int col, const wxString& text) {
 		return SetRowCellText(row, col, text);
 	});
-	m_rows->AssociateModel(m_rowsModel);
+	m_rows->AssociateModel(m_rowsModel.get());
 	// ⭐ A TYPED VALUE IS EDITED IN THE TYPE'S OWN CELL — a report parameter's Value (ibRowValueCellRenderer): a string
 	// within its length, a number in the mask of its digits and its scale (Number(15,2) takes no third digit after the
 	// point), a date in its fractions' with the calendar on "…", each shaped by the type as it is typed (Max, 2026-11-24:
@@ -127,6 +127,8 @@ ibDialogChoices::ibDialogChoices(wxWindow* parent, ibBackendProperty* property, 
 	ShowSelection();
 	CentreOnParent();
 }
+
+ibDialogChoices::~ibDialogChoices() = default;
 
 wxString ibDialogChoices::RowCellText(unsigned int row, unsigned int col) const
 {

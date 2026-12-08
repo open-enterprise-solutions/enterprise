@@ -1581,7 +1581,7 @@ public:
 		// selected. It asks for its level through a callback, so handing it another level is the
 		// whole of what this dialog had to do differently.
 		m_model = new ibGroupingFieldsModel([this]() -> ibLevelDescription* { return &m_node; });
-		m_view->AssociateModel(m_model);
+		m_view->AssociateModel(m_model.get());
 
 		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 			new ibRowValueCellRenderer(this, ibComposerFieldChooser(m_panel),
@@ -1825,7 +1825,7 @@ private:
 
 	ibComposerSettingsPanel*  m_panel = nullptr;
 	ibLevelDescription m_node;
-	ibGroupingFieldsModel*    m_model = nullptr;
+	wxObjectDataPtr<ibGroupingFieldsModel> m_model;
 	ibDataViewCtrl*           m_view  = nullptr;
 	ibStaticText*             m_hint  = nullptr;
 	// The BY PERIODS strip — one panel, so it is shown and hidden as one thing.
@@ -2549,7 +2549,7 @@ wxWindow* ibComposerSettingsPanel::BuildVariantPane(wxWindow* parent)
 		wxDV_ROW_LINES | wxDV_SINGLE | wxDV_NO_HEADER);
 	ibStyleSettingsGrid(m_variantView);
 	m_variantModel = new ibVariantModel([this] { return &m_edited.m_variants; });
-	m_variantView->AssociateModel(m_variantModel);
+	m_variantView->AssociateModel(m_variantModel.get());
 	// THE NAME IS EDITABLE IN PLACE — it is the whole of a variant a person sees, and renaming it
 	// somewhere else would be a dialog for one string.
 	ibDataViewColumn* variantColumn = m_variantView->GetRootColumnGroup()->AppendTextColumn(_("Variant"),
@@ -2690,7 +2690,7 @@ wxWindow* ibComposerSettingsPanel::BuildStructurePane(wxWindow* parent)
 	// THE MODEL READS THE STRUCTURE BUFFER — the outputs themselves, not a flattened ladder. That is
 	// what lets the tree show a second output, a column axis, and a level made of several fields.
 	m_structureModel = new ibComposerStructureModel([this] { return &Structure(); }, m_fieldSource.get());
-	m_structureView->AssociateModel(m_structureModel);
+	m_structureView->AssociateModel(m_structureModel.get());
 
 	// A DOUBLE-CLICK EDITS THE CELL under the cursor — the same gesture the settings grids use.
 	m_structureView->Bind(ibEVT_DATAVIEW_ITEM_ACTIVATED, [this](ibDataViewEvent& e) {
@@ -2785,7 +2785,7 @@ wxWindow* ibComposerSettingsPanel::BuildGroupingPage(wxWindow* parent)
 	m_groupingModel = new ibGroupingFieldsModel([this]() -> ibLevelDescription* {
 		return CurrentLevel();   // the remembered node — this model is read DURING a selection change
 	}, m_fieldSource.get());
-	m_groupingView->AssociateModel(m_groupingModel);
+	m_groupingView->AssociateModel(m_groupingModel.get());
 
 	// THE FIELD, as a VALUE — the same cell the structure tree uses, opening the same picker.
 	m_groupingView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
@@ -2918,7 +2918,7 @@ wxWindow* ibComposerSettingsPanel::BuildFieldSetPage(wxWindow* parent)
 		return CurrentFieldSet();
 	}, m_fieldSource.get());
 	page.m_model->SetOnChanged([this] { MarkSettingsTouched(); });
-	page.m_view->AssociateModel(page.m_model);
+	page.m_view->AssociateModel(page.m_model.get());
 
 	// ⭐ THE FIELD, AND THE TREE HANGS OFF IT. A field shows what it is called and a group says it is
 	// one; neither is edited in this column — the grid starts no edit in the expander's column (the
@@ -2962,7 +2962,7 @@ wxWindow* ibComposerSettingsPanel::BuildFieldSetPage(wxWindow* parent)
 	// still inside its own click when it raises this, and what follows tears down whatever was opened
 	// underneath it (dataviewEditOnActivate.h, four attempts).
 	page.m_view->Bind(ibEVT_DATAVIEW_ITEM_ACTIVATED, [this, titleColumn](ibDataViewEvent& event) {
-		ibSelectedListModel* model = m_selectedPage.m_model;
+		ibSelectedListModel* model = m_selectedPage.m_model.get();
 		const ibDataViewItem item = event.GetItem();
 		const std::vector<size_t> row = model != nullptr ? model->RowAt(item) : std::vector<size_t>();
 		const ibSelectedFieldDescription* at = model != nullptr ? model->DescriptionAt(row) : nullptr;
@@ -3100,7 +3100,7 @@ void ibComposerSettingsPanel::OnFieldSetGroup()
 // already written.
 bool ibComposerSettingsPanel::EditFieldSetTitle(wxString& text)
 {
-	ibSelectedListModel* model = m_selectedPage.m_model;
+	ibSelectedListModel* model = m_selectedPage.m_model.get();
 	const ibSelectedFieldDescription* said = model != nullptr ? model->DescriptionAt(SelectedFieldSetRow()) : nullptr;
 	if (said == nullptr || !said->IsGroup())
 		return false;
@@ -3186,7 +3186,7 @@ void ibComposerSettingsPanel::MoveFieldSetRow(int delta)
 void ibComposerSettingsPanel::MoveFieldSetRow(const std::vector<size_t>& from,
 	const std::vector<size_t>& parent, size_t at)
 {
-	ibSelectedListModel* model = m_selectedPage.m_model;
+	ibSelectedListModel* model = m_selectedPage.m_model.get();
 	if (m_readOnly || model == nullptr || from.empty())
 		return;
 	// A GROUP IS NEVER DROPPED INTO ITSELF, nor into anything under it — it would hang off a row it
@@ -3355,7 +3355,7 @@ void ibComposerSettingsPanel::ReloadFieldSets(const std::vector<size_t>& select)
 	// does not open, and a field added into a closed group reads as a field that was not added.
 	// Parent before child — a child does not exist for the view until its parent is open.
 	CallAfter([this, select] {
-		ibSelectedListModel* model = m_selectedPage.m_model;
+		ibSelectedListModel* model = m_selectedPage.m_model.get();
 		ibDataViewCtrl* view = m_selectedPage.m_view;
 		if (model == nullptr || view == nullptr)
 			return;
@@ -3694,7 +3694,7 @@ wxWindow* ibComposerSettingsPanel::BuildFieldPage(wxWindow* parent)
 	                                [this] { return &m_edited.m_selects; },
 	                                [this] { return GetEditedMetaData(); },
 	                                [this] { OnFieldDescribed(); });
-	m_fieldView->AssociateModel(m_fieldModel);
+	m_fieldView->AssociateModel(m_fieldModel.get());
 
 	// TWO LINES A FIELD (Max, 2026-09-29): the field and what it IS on the first — its name, type, role and
 	// appearance side by side — and under them what a reader sees, its title, the whole width.
@@ -3902,7 +3902,7 @@ wxWindow* ibComposerSettingsPanel::BuildResourcePage(wxWindow* parent)
 	ibStyleSettingsGrid(m_resourceView);
 	m_resourceModel = new ibResourceModel([this] { return &m_edited.m_resources; },
 	                                      [this] { return ResourceScopeNames(); });
-	m_resourceView->AssociateModel(m_resourceModel);
+	m_resourceView->AssociateModel(m_resourceModel.get());
 	m_resourceView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 		new ibDataViewTextRenderer(), ibResourceModel::kColField, FromDIP(150), wxAlignment::wxALIGN_LEFT));
 
@@ -4020,7 +4020,7 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 		const ibValue held = ibStoredValue(StoredParameterValue(name), GetEditedMetaData());
 		return appData->StudioMode() ? held : ibMaterializeCompositionValue(held, GetEditedMetaData());
 		});
-	m_parameterView->AssociateModel(m_parameterModel);
+	m_parameterView->AssociateModel(m_parameterModel.get());
 
 	m_parameterView->GetRootColumnGroup()->AppendTextColumn(_("Parameter"), ibParameterModel::kColName,
 		wxDATAVIEW_CELL_INERT, FromDIP(170), wxAlignment::wxALIGN_LEFT);

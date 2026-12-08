@@ -646,6 +646,8 @@ ibDialogQueryConstructor::ibDialogQueryConstructor(wxWindow* parent, const ibQue
 	//  measure that replaced.)
 }
 
+ibDialogQueryConstructor::~ibDialogQueryConstructor() = default;
+
 // THE PACKAGE IS A TAB, and the tabs edit whichever statement it has selected. It was a side strip
 // first, which cost every other tab a fifth of the window for a list that is usually one line long
 // — the package is a thing you visit, not a thing you watch.
@@ -695,7 +697,7 @@ wxWindow* ibDialogQueryConstructor::BuildPackagePage(wxWindow* parent)
 			return ibString::Format(_("selects as %s"), statement.m_select->m_ontoName);
 		return _("selects");
 	});
-	m_statements = MakeGrid(panel, m_statementModel, [this] { FillAll(); });
+	m_statements = MakeGrid(panel, m_statementModel.get(), [this] { FillAll(); });
 	AttachContextMenu(m_statements, bar);
 	m_statements->GetRootColumnGroup()->AppendColumn(TextColumn(_("Query"),  kGridCol1, FromDIP(160)));
 	m_statements->GetRootColumnGroup()->AppendColumn(TextColumn(_("Does"),   kGridCol2, FromDIP(520)));
@@ -886,7 +888,7 @@ wxWindow* ibDialogQueryConstructor::BuildTablesPage(wxWindow* parent)
 		ibQueryEnsureUniqueName(*select, select->m_projections[row]);
 		return true;
 	});
-	m_fields = MakeGrid(rightPane, m_fieldModel, [this] { FillAll(); });
+	m_fields = MakeGrid(rightPane, m_fieldModel.get(), [this] { FillAll(); });
 	// ⚠ NOT TYPED INTO. A field is an EXPRESSION, and an expression is written in the expression
 	// editor — with the fields to hand, the language palette beside it and the engine reading it.
 	// A one-line cell invites half of one, and half an expression is a lexical error shown back to
@@ -976,7 +978,7 @@ wxWindow* ibDialogQueryConstructor::BuildLinksPage(wxWindow* parent)
 	m_linkModel = new ibQueryLinkModel();
 	m_linkModel->SetOnChanged([this] { FillAll(); });
 	m_linkModel->SetOnError([this](const wxString& message) { ShowEngineError(message); });
-	m_links->AssociateModel(m_linkModel);
+	m_links->AssociateModel(m_linkModel.get());
 
 	// THE TABLES ARE CHOSEN, NOT TYPED. Which tables the query reads is the Tables tab's verb — a
 	// name typed here would have to invent adding or removing a source — but WHICH of the tables
@@ -1062,7 +1064,7 @@ wxWindow* ibDialogQueryConstructor::BuildSelectionLinksPage(wxWindow* parent)
 	m_selectionLinkModel = new ibQuerySelectionLinkModel();
 	m_selectionLinkModel->SetOnChanged([this] { FillAll(); });
 	m_selectionLinkModel->SetOnError([this](const wxString& message) { ShowEngineError(message); });
-	m_selectionLinks->AssociateModel(m_selectionLinkModel);
+	m_selectionLinks->AssociateModel(m_selectionLinkModel.get());
 
 	m_selectionLinks->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Selection 1"),
 		new ibRowChoiceRenderer([this]() -> wxArrayString { return NamedResultChoices(/*leftSide*/true); }),
@@ -1165,7 +1167,7 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_grouping = MakeGrid(keysPane, m_groupingModel, [this] { FillAll(); });
+	m_grouping = MakeGrid(keysPane, m_groupingModel.get(), [this] { FillAll(); });
 	m_groupingModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
 	m_groupingModel->SetIconReader([this](unsigned int row) -> wxIcon {
 		const ibQuerySelectPtr select = Current();
@@ -1285,7 +1287,7 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_aggregates = MakeGrid(aggPane, m_aggregateModel, [this] { FillAll(); });
+	m_aggregates = MakeGrid(aggPane, m_aggregateModel.get(), [this] { FillAll(); });
 	m_aggregateModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
 	// AN AGGREGATE WEARS ITS ARGUMENT PICTURE: what SUM(x) is about is x.
 	m_aggregateModel->SetIconReader([this](unsigned int row) -> wxIcon {
@@ -1303,7 +1305,7 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 		new ibRowChoiceRenderer([this]() -> wxArrayString {
 			wxArrayString words;
 			const ibQuerySelectPtr select = Current();
-			const long row = SelectedRow(m_aggregates, m_aggregateModel);
+			const long row = SelectedRow(m_aggregates, m_aggregateModel.get());
 			const std::vector<size_t> rows = AggregateRows();
 
 			ibTypeDescription type;   // unknown by default — and unknown offers everything
@@ -1398,7 +1400,7 @@ wxWindow* ibDialogQueryConstructor::BuildConditionsPage(wxWindow* parent)
 	// THE ENGINE'S OWN WORDS, on the verdict line under the text — not a dialog, because a cell
 	// being typed into is a place where a half-written condition is normal.
 	m_conditionModel->SetOnError([this](const wxString& message) { ShowEngineError(message); });
-	m_conditions->AssociateModel(m_conditionModel);
+	m_conditions->AssociateModel(m_conditionModel.get());
 
 	m_conditions->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxT("#"),
 		new ibDataViewTextRenderer(ibDataViewTextRenderer::GetDefaultType(), wxDATAVIEW_CELL_INERT),
@@ -1517,7 +1519,7 @@ wxWindow* ibDialogQueryConstructor::BuildIndexPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_indexFields = MakeGrid(rightPane, m_indexModel, [this] { FillAll(); });
+	m_indexFields = MakeGrid(rightPane, m_indexModel.get(), [this] { FillAll(); });
 	m_indexModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
 	m_indexModel->SetIconReader([this](unsigned int row) -> wxIcon {
 		const ibQuerySelectPtr select = Current();
@@ -1612,7 +1614,7 @@ wxWindow* ibDialogQueryConstructor::BuildOrderPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_order = MakeGrid(rightPane, m_orderModel, [this] { FillAll(); });
+	m_order = MakeGrid(rightPane, m_orderModel.get(), [this] { FillAll(); });
 	AttachContextMenu(m_order, bar);
 	m_orderModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
 	m_orderModel->SetIconReader([this](unsigned int row) -> wxIcon {
@@ -1912,7 +1914,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_totalsDimensions = MakeTreeGrid(dimPane, m_totalsDimensionModel, [this] { FillAll(); });
+	m_totalsDimensions = MakeTreeGrid(dimPane, m_totalsDimensionModel.get(), [this] { FillAll(); });
 	AttachContextMenu(m_totalsDimensions, dimBar);
 	// ⚠⚠ THE WIDTHS ADD UP TO LESS THAN THE PANE, and that is the whole bug behind "the ALIAS cell
 	// will not open". The three columns came to more than the grid is wide, so the LAST one hung off
@@ -2262,7 +2264,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_totalsAggregates = MakeGrid(aggPane, m_totalsAggregateModel, [this] { FillAll(); });
+	m_totalsAggregates = MakeGrid(aggPane, m_totalsAggregateModel.get(), [this] { FillAll(); });
 	AttachContextMenu(m_totalsAggregates, aggBar);
 	m_totalsAggregateModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
 	m_totalsAggregateModel->SetIconReader([this](unsigned int row) -> wxIcon {
@@ -2286,7 +2288,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 		new ibExpressionCellRenderer([this]() -> wxArrayString {
 			wxArrayString words;
 			const ibQuerySelectPtr select = Current();
-			const long row = SelectedRow(m_totalsAggregates, m_totalsAggregateModel);
+			const long row = SelectedRow(m_totalsAggregates, m_totalsAggregateModel.get());
 			if (select == nullptr || row < 0 || static_cast<size_t>(row) >= select->m_totalsAggregates.size())
 				return words;
 
@@ -2419,7 +2421,7 @@ wxWindow* ibDialogQueryConstructor::BuildUnionsPage(wxWindow* parent)
 		wxDV_ROW_LINES | wxDV_SINGLE);
 	m_unionModel = new ibQueryUnionModel();
 	m_unionModel->SetOnChanged([this] { FillAll(); });
-	m_unions->AssociateModel(m_unionModel);
+	m_unions->AssociateModel(m_unionModel.get());
 	m_unions->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Name"),
 		new ibDataViewTextRenderer(), kUnionColName, FromDIP(180), wxAlignment::wxALIGN_LEFT));
 	m_unions->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("No duplicates"),
@@ -2487,7 +2489,7 @@ wxWindow* ibDialogQueryConstructor::BuildUnionsPage(wxWindow* parent)
 	m_unionFieldModel->SetOnError([this](const wxString& message) {
 		ibMessageBox(message, _("Query constructor"), wxOK | wxICON_WARNING, this);
 	});
-	m_unionFields->AssociateModel(m_unionFieldModel);
+	m_unionFields->AssociateModel(m_unionFieldModel.get());
 	ibDataViewEditOnActivate(m_unionFields);   // the Alias cell — the one place an output field is named
 	AttachContextMenu(m_unionFields, fieldBar);
 	right->Add(m_unionFields, 1, wxEXPAND | wxALL, FromDIP(3));
