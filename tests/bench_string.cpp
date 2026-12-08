@@ -160,6 +160,35 @@ TEST(IbStringBench, DISABLED_Compare) {
         const double stl = TimeNsPerOp(N, [&](int){ g_sink += stlS.find(stlPat); g_sink += stlS.substr(4, 9).size(); });
         Row("find+mid", ib, wx, stl);
     }
+    // 8) order — ibString's is Unicode's root collation (localization/collation.cpp), wx's and std's the characters'
+    //    numbers, as ibString's own was. Two names a sorted map holds side by side: they part at the last character.
+    {
+        const ibString     ibA(L"Link_1520_7"),  ibB(L"Link_1520_8");
+        const wxString     wxA(L"Link_1520_7"),  wxB(L"Link_1520_8");
+        const std::wstring stlA(L"Link_1520_7"), stlB(L"Link_1520_8");
+        const double ib  = TimeNsPerOp(N, [&](int){ g_sink += (size_t)ibA.Cmp(ibB); });
+        const double wx  = TimeNsPerOp(N, [&](int){ g_sink += (size_t)wxA.Cmp(wxB); });
+        const double stl = TimeNsPerOp(N, [&](int){ g_sink += (size_t)stlA.compare(stlB); });
+        Row("cmp", ib, wx, stl);
+    }
+    // 9) …the same without case — a spreadsheet's parameters, a lock's keys (CmpNoCase); wx folds each character, as
+    //    ibString did before it went the collator's road (2026-12-07). The standard library has none.
+    {
+        const ibString ibA(L"Link_1520_7"), ibB(L"Link_1520_8");
+        const wxString wxA(L"Link_1520_7"), wxB(L"Link_1520_8");
+        const double ib = TimeNsPerOp(N, [&](int){ g_sink += (size_t)ibA.CmpNoCase(ibB); });
+        const double wx = TimeNsPerOp(N, [&](int){ g_sink += (size_t)wxA.CmpNoCase(wxB); });
+        Row("cmp no case", ib, wx, -1);
+    }
+    // 10) …and two names that differ only in case: the collator calls them equal and the tie is settled by the folded
+    //     characters, so this is both roads at once.
+    {
+        const ibString ibA(L"Counterparty"), ibB(L"COUNTERPARTY");
+        const wxString wxA(L"Counterparty"), wxB(L"COUNTERPARTY");
+        const double ib = TimeNsPerOp(N, [&](int){ g_sink += (size_t)ibA.CmpNoCase(ibB); });
+        const double wx = TimeNsPerOp(N, [&](int){ g_sink += (size_t)wxA.CmpNoCase(wxB); });
+        Row("cmp no case, equal", ib, wx, -1);
+    }
 
     EXPECT_NE(g_sink, 0xFFFFFFFFu);   // observe the sink
     SUCCEED();

@@ -2,8 +2,11 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <string>
+#include <vector>
 #include "core/spreadsheet/spreadsheetObject.h"
+#include "core/stringUtils.h"   // ibCaseFoldLess — the order a parameter is measured against
 #include "core/xml/xmlDocument.h"
 #include "backend/sheetFormat/sheetFormat.h"
 
@@ -33,6 +36,56 @@ TEST(SpreadsheetDocumentBench, DISABLED_FillCost)
 		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
 			std::chrono::steady_clock::now() - t0).count();
 		printf("%5d cells : %4lld ms\n", rows * 10, (long long)ms);
+	}
+}
+
+// ⚠ MEASUREMENT, not a check — DISABLED by default. Run with:
+//   oes_tests --gtest_also_run_disabled_tests --gtest_filter=*Spreadsheet*Bench*
+//
+// What it shows: what a parameter costs to file and to find. A composed sheet files a link per cell, named
+// `Link_<row>_<col>` in the order it writes them, and its reader finds them again by name; the map is ordered
+// without case (ibStringCaseFoldLess — CmpNoCase, Unicode's collation since 2026-12-07). Against it, the same map
+// ordered by the folded characters (ibCaseFoldLess), the road CmpNoCase took before.
+TEST(SpreadsheetDocumentBench, DISABLED_ParameterLookup)
+{
+	for (int rows : { 1000, 10000, 40000 }) {
+		const int count = rows * 10;
+		std::vector<ibString> names, asked;   // asked: the same names, each a text of its own, as a script hands one over
+		names.reserve(count);
+		asked.reserve(count);
+		for (int r = 1; r <= rows; ++r)
+			for (int c = 1; c <= 10; ++c) {
+				names.push_back(ibString::Format(wxT("Link_%d_%d"), r, c));
+				asked.push_back(ibString(names.back().c_str()));
+			}
+
+		std::shared_ptr<ibSpreadsheetObject> doc = std::make_shared<ibSpreadsheetObject>();
+		std::map<ibString, ibVariant, ibCaseFoldLess> folded;
+		size_t found = 0;
+
+		const auto t0 = std::chrono::steady_clock::now();
+		for (const ibString& name : names)
+			doc->SetParameter(name);
+		const auto t1 = std::chrono::steady_clock::now();
+		for (const ibString& name : names)
+			folded.insert_or_assign(folded.end(), name, ibVariant());
+		const auto t2 = std::chrono::steady_clock::now();
+		ibVariant value;
+		for (const ibString& name : asked)
+			found += doc->GetParameter(name, value);
+		const auto t3 = std::chrono::steady_clock::now();
+		for (const ibString& name : asked)
+			found += folded.find(name) != folded.end();
+		const auto t4 = std::chrono::steady_clock::now();
+
+		const auto perName = [count](std::chrono::steady_clock::time_point from, std::chrono::steady_clock::time_point to) {
+			return std::chrono::duration<double, std::nano>(to - from).count() / count;
+		};
+		const double setOes = perName(t0, t1), setFolded = perName(t1, t2);
+		const double getOes = perName(t2, t3), getFolded = perName(t3, t4);
+		printf("  file a parameter n=%d (ns/name)  oes=%10.1fns  native=%10.1fns  x%.1f\n", count, setOes, setFolded, setOes / setFolded);
+		printf("  find a parameter n=%d (ns/name)  oes=%10.1fns  native=%10.1fns  x%.1f\n", count, getOes, getFolded, getOes / getFolded);
+		EXPECT_EQ(found, size_t(count) * 2);
 	}
 }
 
