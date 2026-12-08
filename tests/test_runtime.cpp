@@ -4752,6 +4752,13 @@ TEST_F(FormRuntime, ATableOverAValueTableNamesNoRecord) {
 // was: a table bound to a form's object called the object through another class's table of methods, and the designer
 // fell. Bound here to an attribute holding a structure: the table's value is never the structure, and its commands,
 // asked of a table that resolves its model through the binding, are asked of no structure - the call is the assertion.
+// The form answers with an application, as one opened from it does: a table given no model makes the one its type makes
+// (CreateValue), and that asks the application.
+struct TableForm : ReadableForm {
+	const ibMetaData* m_metaData = nullptr;
+	const ibMetaData* GetMetaData() const override { return m_metaData; }
+};
+
 TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 	auto session = std::make_shared<FramedSession>(wxT("form-table-no-model"), ibSessionKind::Workspace);
 	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
@@ -4759,7 +4766,9 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 	session->Attach(&frame);
 	ibSessionScope scope(session.get());
 
-	ibValuePtr<ReadableForm> form(new ReadableForm());
+	ibMetaDataApplicationFile cfg;
+	ibValuePtr<TableForm> form(new TableForm());
+	form->m_metaData = &cfg;
 	ASSERT_TRUE(form->InitializeFormModule());
 
 	ibValuePtr<ibValueStructure> object(new ibValueStructure());
