@@ -106,14 +106,16 @@ journal's rows are fetched by the tab, newest first: `fetch {Tab, Request}` with
 epoch, 0 — no bound), `Level`, `User`, `Session`, `Source`, `Event`, `Ref`, `Search` (a part of the message), `Offset`,
 `Count`; each row `Time`, `Level`, `Session`, `User`, `Host`, `Source`, `Event`, `Message`, `Ref`, `RefMeta`. A row's
 object is opened by event `Open {Ref, RefMeta}`. A spreadsheet document's
-`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says: drawn with its grid lines
+`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says, and `ReadOnly` when it takes no
+edits now — said in every frame, so a sheet a module makes read-only or editable while it is on show turns so with
+the sheet the client holds, nothing fetched again (a form's gridbox and a template being edited the same): drawn with its grid lines
 where `GridLines` is set, and with the labels round it where `Headers` is (a template being edited sets both); a form's
 gridbox sets neither and is drawn with nothing at its sides — and its sheet is fetched by the
 tab (`fetch {Tab}`);
 with no `Version` the sheet is read once. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
 stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,
 `col` from 0, `value` as shown, `style` — its look's place in `styles`), `rows` and `cols` (`areas`, `breaks`, `sizes`,
-`groups`), `freeze` — its `Rows`, the `Version` it was read at, and `ReadOnly` when the document takes no edits; a cell
+`groups`), `freeze` — its `Rows` and the `Version` it was read at; a cell
 or a field absent is the default. Whole, or the part of its rows `{Anchor, Count}` asks for (`Anchor` from 0; no
 `Count` — to the end): the cells, heights and breaks in those rows and the areas and groups that start in them, with
 the sheet's end (its largest break), the columns' bands and `freeze` whatever the rows. A sheet edited on the client

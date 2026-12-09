@@ -16,13 +16,11 @@
 namespace {
 
 // THE ROWS [first, first + count) OF THE SHEET as the server gave them — their node (none: refused or not given), the
-// version they were read at, the rows the sheet has and whether it takes edits. Asked on the box's thread, a part after
-// another.
+// version they were read at and the rows the sheet has. Asked on the box's thread, a part after another.
 struct ibSheetRows {
 	std::shared_ptr<ibDataNode> sheet;
 	long long read = -1;
 	int rows = 0;
-	bool readOnly = true;
 };
 
 ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, int first, int count)
@@ -37,7 +35,6 @@ ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, in
 			fetched.sheet = std::make_shared<ibDataNode>();
 			ibReadProtocolNode(answer.FindChild(ibProtocol::ibForm::ibSpreadsheet::Sheet), *fetched.sheet);
 			fetched.rows = static_cast<int>(answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Rows));
-			fetched.readOnly = answer.GetBool(ibProtocol::ibForm::ibSpreadsheet::ReadOnly);
 			fetched.read = answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Version);
 		}
 	}
@@ -46,6 +43,16 @@ ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, in
 		fetched.sheet.reset();
 	}
 	return fetched;
+}
+
+// THE SHEET'S PARTS as the server has them, s_partRows rows each — what an edit is compared with, so it hands back only
+// the parts it changed.
+std::vector<ibDataValue> ibSheetParts(const ibSpreadsheetDescription& spreadsheetDesc, int partRows)
+{
+	std::vector<ibDataValue> parts(std::max((spreadsheetDesc.GetNumberRows() + partRows - 1) / partRows, 1));
+	for (std::size_t part = 0; part < parts.size(); ++part)
+		ibSpreadsheetDescriptionMemory::WriteNode(parts[part], spreadsheetDesc, static_cast<int>(part) * partRows, partRows);
+	return parts;
 }
 
 } // namespace
@@ -159,14 +166,15 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 		m_alive = std::make_shared<bool>(true);
 		if (m_fetchThread.joinable())
 			m_fetchThread.join();
-		m_fetchThread = std::thread([this, fetcher = m_fetcher, alive = std::weak_ptr<bool>(m_alive), version]() {
+		m_fetchThread = std::thread([this, fetcher = m_fetcher, alive = std::weak_ptr<bool>(m_alive), version,
+			readOnly = state.GetBool(ibProtocol::ibForm::ibSpreadsheet::ReadOnly)]() {
 			// ⭐ THE PARTS ONE AFTER ANOTHER — each a short task in the server's queue, the window's calls between them. The
 			// first says the version the sheet came at; one that came at another ends the read: composed again on its way,
 			// and the frame that says so reads it anew.
 			auto document = std::make_shared<ibSpreadsheetObject>();
 			ibSpreadsheetDescription& spreadsheetDesc = document->GetSpreadsheetDesc();
 			long long read = version;
-			bool readOnly = true, whole = false;
+			bool whole = false;
 			std::vector<ibDataValue> parts;
 			try {
 				for (int first = 0; !alive.expired(); first += s_partRows) {
@@ -175,7 +183,6 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 						break;
 					if (first == 0) {
 						read = fetched.read;
-						readOnly = fetched.readOnly;
 						ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(fetched.sheet), spreadsheetDesc);
 					}
 					else
@@ -186,12 +193,10 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 						break;
 					}
 				}
-				// …and a sheet that takes edits keeps its parts as they came, so an edit hands back only the ones it changed.
-				if (whole && !readOnly) {
-					parts.resize(std::max((spreadsheetDesc.GetNumberRows() + s_partRows - 1) / s_partRows, 1));
-					for (std::size_t part = 0; part < parts.size(); ++part)
-						ibSpreadsheetDescriptionMemory::WriteNode(parts[part], spreadsheetDesc, static_cast<int>(part) * s_partRows, s_partRows);
-				}
+				// …and a sheet that takes edits — as the State said when the read began — keeps its parts as they came, so an
+				// edit hands back only the ones it changed.
+				if (whole && !readOnly)
+					parts = ibSheetParts(spreadsheetDesc, s_partRows);
 			}
 			catch (const std::exception& err) {
 				// …and nothing out of the box's thread — an escape ends the process: a part that cannot be read (a value of
@@ -208,6 +213,10 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 			});
 		});
 	}
+
+	// …and whether it takes edits NOW — the State's, said in every frame: a script that turns editing on or off on the
+	// sheet on show is seen here, the sheet not read again.
+	EnableEditing(!state.GetBool(ibProtocol::ibForm::ibSpreadsheet::ReadOnly));
 
 	// What the sheet is to its report — «Composing…» over it until it is delivered and read whole, or the word to compose
 	// again once the setting changed since it was built.
@@ -245,10 +254,28 @@ void ibValueGridBox::OnSheetFetched(long long version, long long read, const std
 		m_version = read;
 		m_parts = std::move(parts);
 		m_gridDocument->SetSpreadsheetDocument(document);
+		// …edited or only read as the State says now — it may have said otherwise while the sheet was on its way.
+		EnableEditing(m_editable);
 	}
 	else
 		m_version = version;
 	gridWindow->ShowComposeState(m_composeState);
+}
+
+// THE SHEET ON SHOW EDITED OR ONLY READ — the document told, its editor with it (ibSpreadsheetNotifier::EnableEditing).
+// Not the box's own empty sheet shown till the server's comes: edited, it would be handed over in place of the server's.
+void ibValueGridBox::EnableEditing(bool editable)
+{
+	m_editable = editable;
+	ibGridEditor* const gridWindow = m_gridView->GetGridCtrl();
+	std::shared_ptr<ibSpreadsheetObject> document;
+	if (gridWindow == nullptr || m_version == -1 || !gridWindow->GetActiveDocument(document) || document == nullptr
+		|| document->IsEditable() == editable)
+		return;
+	// …a sheet that comes to take edits keeps its parts as they are now — the server's, nothing edited in it yet.
+	if (editable && m_parts.empty())
+		m_parts = ibSheetParts(document->GetSpreadsheetDesc(), s_partRows);
+	document->EnableEditing(editable);
 }
 
 // ⭐ THE SHEET CHANGED HERE IS HANDED TO THE SERVER — each part of it that is not as it was read, in the form it came

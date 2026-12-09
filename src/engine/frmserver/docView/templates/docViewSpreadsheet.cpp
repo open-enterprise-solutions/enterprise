@@ -21,6 +21,8 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, spreadsheet.GridLinesEnabled());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, spreadsheet.HeadersEnabled());
+	// …and whether it takes edits now, as a form's sheet says it (ibValueGridBox::OnUpdate).
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !spreadsheet.IsEditable());
 }
 
 bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)
