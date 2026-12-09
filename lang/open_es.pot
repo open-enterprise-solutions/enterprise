@@ -15744,6 +15744,14 @@ msgstr ""
 msgid "Read only"
 msgstr ""
 
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "By selected columns"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Whether the text is aligned across the run of cells beside it that are set the same, not across the cell alone: a heading written in a narrow first column and centred over the page. The run is laid out on the finished document, when the area is put into it. Off by default."
+msgstr ""
+
 #: src/engine/frmclient/win/editor/gridEditor/gridEditor.h:606
 msgid "Whether the user can edit the cell when the document is shown editable. Off by default."
 msgstr ""

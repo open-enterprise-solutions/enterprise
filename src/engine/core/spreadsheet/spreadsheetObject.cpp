@@ -229,6 +229,81 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetAreaByName(const ibString& strA
 	return spreadsheetDesc;
 }
 
+namespace {
+
+// ⭐ BY SELECTED COLUMNS, as the reference lays it out: a cell that says so is aligned across the run of cells around it
+// that say the same, not across itself. The run is a fact of the WHOLE row, and a row is whole only where an area lands
+// on the sheet — a print puts a heading's first columns, the optional ones and the last ones side by side, and only
+// then is the heading's run there. So it is laid out here, once per row put, and stated with what every reader of a
+// sheet already draws: the run becomes one merged cell holding the text, aligned as the text was. The screen, the
+// printout, the PDF and Excel then show it without knowing the rule.
+//
+// A run: cells side by side that say so, each a cell of its own (a merge is its author's and is left as it is). In a
+// run with several texts each takes the empty cells nearer to it, an even split to the left one. A piece is merged
+// only when it looks like one cell already — no rule between its cells, the same fill and the same rules above and
+// below as its text — else it stays as it is, the text in its own cell.
+void SpanSelectedColumns(ibSpreadsheetObject& sheet, int firstRow, int lastRow)
+{
+	const ibSpreadsheetDescription& desc = sheet.GetSpreadsheetDesc();
+	const int numberCols = desc.GetNumberCols();
+
+	const auto inRun = [&desc](int row, int col) {
+		const ibSpreadsheetCellDescription* cell = desc.GetCell(row, col);
+		return cell != nullptr && cell->m_bySelectedColumns && cell->m_row_size == 1 && cell->m_col_size == 1;
+	};
+
+	for (int row = firstRow; row <= lastRow; row++) {
+		for (int start = 0; start < numberCols; start++) {
+			if (!inRun(row, start))
+				continue;
+			int end = start;
+			while (end + 1 < numberCols && inRun(row, end + 1))
+				end++;
+
+			std::vector<int> texts;
+			for (int col = start; col <= end; col++)
+				if (!desc.GetCell(row, col)->m_value.IsEmpty())
+					texts.push_back(col);
+
+			for (size_t idx = 0; idx < texts.size(); idx++) {
+				const int text = texts[idx];
+				const int first = idx == 0 ? start : texts[idx - 1] + (text - texts[idx - 1]) / 2 + 1;
+				const int last = idx + 1 == texts.size() ? end : text + (texts[idx + 1] - text) / 2;
+				if (first == last)
+					continue;
+
+				const ibSpreadsheetCellDescription& owner = *desc.GetCell(row, text);
+				bool oneCell = true;
+				for (int col = first; col <= last && oneCell; col++) {
+					const ibSpreadsheetCellDescription& cell = *desc.GetCell(row, col);
+					oneCell = cell.m_backgroundColour == owner.m_backgroundColour
+						&& cell.m_borderAt[2] == owner.m_borderAt[2] && cell.m_borderAt[3] == owner.m_borderAt[3]
+						&& (col == last || (cell.m_borderAt[1].m_style == ibPenStyle_Transparent
+							&& desc.GetCell(row, col + 1)->m_borderAt[0].m_style == ibPenStyle_Transparent));
+				}
+				if (!oneCell)
+					continue;
+
+				// the text to the piece's first cell, with the rules of the piece's two ends
+				ibSpreadsheetCellDescription merged(owner);
+				merged.m_borderAt[0] = desc.GetCell(row, first)->m_borderAt[0];
+				merged.m_borderAt[1] = desc.GetCell(row, last)->m_borderAt[1];
+				if (text != first) {
+					ibSpreadsheetCellDescription emptied(owner);
+					emptied.m_value = ibString();
+					emptied.m_detailsParameter = ibString();
+					sheet.SetCell(row, text, emptied);
+				}
+				sheet.SetCell(row, first, merged);
+				sheet.SetCellSize(row, first, 1, last - first + 1);
+			}
+			start = end;
+		}
+	}
+}
+
+} // namespace
+
 void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& doc, unsigned int groupLevel,
 	const ibString& strReaderLangCode)
 {
@@ -307,6 +382,9 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 		m_spreadsheetDesc.AddRowGroup(
 			maxRowBrake, maxRowBrake + doc->GetNumberRows() - 1, groupLevel);
 	}
+
+	// the rows put are whole now — a cell aligned by selected columns finds its run among them
+	SpanSelectedColumns(*this, maxRowBrake, maxRowBrake + doc->GetNumberRows() - 1);
 }
 
 void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& doc, unsigned int groupLevel,

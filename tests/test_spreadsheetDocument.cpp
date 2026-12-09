@@ -526,6 +526,134 @@ TEST(SpreadsheetDocument, PutArea_KeepsThePageBreakAskedWhereItStarts)
 	EXPECT_EQ(2, doc->GetSpreadsheetDesc().GetBrakeNumberRows());
 }
 
+// ---------------------------------------------------------------------------
+//  By selected columns — the run is laid out where an area lands
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// A row's piece: `count` cells aligned by selected columns, `text` written in the one at `at` (none: -1).
+std::shared_ptr<ibSpreadsheetObject> SelectedPiece(int count, int at = -1, const wxChar* text = wxT(""))
+{
+	auto piece = MakeDocument();
+	for (int col = 0; col < count; col++) {
+		piece->SetCellValue(0, col, col == at ? text : wxT(""));
+		piece->GetSpreadsheetDesc().SetCellBySelectedColumns(0, col);
+	}
+	return piece;
+}
+
+// …and how far the cell at (row, col) reaches across, with what it says.
+int SpanCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
+{
+	int rows = 0, cols = 0;
+	doc->GetCellSize(row, col, &rows, &cols);
+	return cols;
+}
+
+} // namespace
+
+// ⭐ THE RUN IS THE WHOLE ROW'S. A print puts a heading's first columns, then joins the optional ones and the last
+// ones beside them; the heading is written in the first piece's narrow column and centred over all of them. Each
+// piece alone has no run to speak of — the row put has.
+TEST(SpreadsheetDocument, PutArea_ARowJoinedFromPiecesSpansItsSelectedColumns)
+{
+	auto first = MakeDocument();
+	first->SetCellValue(0, 0, wxT(""));                       // not aligned by selected columns: not in the run
+	first->SetCellValue(0, 1, wxT("Service station"));
+	first->SetCellAlignment(0, 1, ibAlignmentHorz_Center, ibAlignmentVert_Top);
+	first->GetSpreadsheetDesc().SetCellBySelectedColumns(0, 1);
+
+	auto row = MakeDocument();
+	row->PutArea(first);
+	row->JoinArea(SelectedPiece(2));
+	row->JoinArea(SelectedPiece(3));
+
+	auto doc = MakeDocument();
+	doc->PutArea(row);
+
+	EXPECT_EQ(6, SpanCols(doc, 0, 1));
+	EXPECT_EQ(wxT("Service station"), doc->GetCellValue(0, 1));
+	EXPECT_EQ(ibAlignmentHorz_Center, doc->GetSpreadsheetDesc().GetCell(0, 1)->m_alignHorz);
+	EXPECT_EQ(1, SpanCols(doc, 0, 0));
+}
+
+// A text in the middle of its run moves to the run's first cell: a merge is held by its first cell.
+TEST(SpreadsheetDocument, PutArea_ATextInTheMiddleOfItsRunMovesToTheRunsFirstCell)
+{
+	auto doc = MakeDocument();
+	doc->PutArea(SelectedPiece(5, 2, wxT("Title")));
+
+	EXPECT_EQ(5, SpanCols(doc, 0, 0));
+	EXPECT_EQ(wxT("Title"), doc->GetCellValue(0, 0));
+}
+
+// Two texts in one run each take the empty cells nearer to them, an even split to the left one.
+TEST(SpreadsheetDocument, PutArea_TwoTextsInOneRunShareItsEmptyCells)
+{
+	auto piece = SelectedPiece(7, 0, wxT("Left"));
+	piece->SetCellValue(0, 5, wxT("Right"));
+
+	auto doc = MakeDocument();
+	doc->PutArea(piece);
+
+	EXPECT_EQ(3, SpanCols(doc, 0, 0));                  // 0..2: the gap 1..4 split two and two, then 5..6
+	EXPECT_EQ(wxT("Right"), doc->GetCellValue(0, 3));
+	EXPECT_EQ(4, SpanCols(doc, 0, 3));
+}
+
+// A rule between two cells of a run keeps them two cells: merged, the rule would be gone from the page.
+TEST(SpreadsheetDocument, PutArea_ARuleInsideTheRunLeavesTheCellsAsTheyAre)
+{
+	auto piece = SelectedPiece(3, 0, wxT("Boxed"));
+	ibSpreadsheetBorderDescription rule;
+	rule.m_style = ibPenStyle_Solid;
+	piece->SetCellBorderRight(0, 1, rule);
+
+	auto doc = MakeDocument();
+	doc->PutArea(piece);
+
+	EXPECT_EQ(1, SpanCols(doc, 0, 0));
+	EXPECT_EQ(wxT("Boxed"), doc->GetCellValue(0, 0));
+}
+
+// …and a box drawn round the whole run is kept round the merged cell: its left side from the first, its right side
+// from the last.
+TEST(SpreadsheetDocument, PutArea_ABoxRoundTheRunIsKeptRoundTheMergedCell)
+{
+	auto piece = SelectedPiece(3, 0, wxT("Car"));
+	ibSpreadsheetBorderDescription rule;
+	rule.m_style = ibPenStyle_Solid;
+	for (int col = 0; col < 3; col++) {
+		piece->SetCellBorderTop(0, col, rule);
+		piece->SetCellBorderBottom(0, col, rule);
+	}
+	piece->SetCellBorderLeft(0, 0, rule);
+	piece->SetCellBorderRight(0, 2, rule);
+
+	auto doc = MakeDocument();
+	doc->PutArea(piece);
+
+	ASSERT_EQ(3, SpanCols(doc, 0, 0));
+	const ibSpreadsheetCellDescription* merged = doc->GetSpreadsheetDesc().GetCell(0, 0);
+	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[0].m_style);
+	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[1].m_style);
+	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[2].m_style);
+	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[3].m_style);
+}
+
+// The template keeps what its author wrote: the run is laid out in the document the area lands in, not in the area.
+TEST(SpreadsheetDocument, PutArea_LeavesTheAreaItPutAsItWas)
+{
+	auto piece = SelectedPiece(4, 0, wxT("Heading"));
+
+	auto doc = MakeDocument();
+	doc->PutArea(piece);
+
+	EXPECT_EQ(1, SpanCols(piece, 0, 0));
+	EXPECT_TRUE(piece->GetSpreadsheetDesc().IsCellBySelectedColumns(0, 3));
+}
+
 // ONE VERB PLACES A PAGE (Max, 2026-11-26: "that is not obvious"). On a sheet with no breaks the first one added
 // became the sheet's end and started no page, so every caller stood the end itself first. AddRowBrake does it now;
 // and a break is there or not: added twice — the grid hands back the one the document told it — it is one.

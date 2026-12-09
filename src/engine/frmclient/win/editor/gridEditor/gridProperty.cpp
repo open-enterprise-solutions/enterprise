@@ -90,6 +90,9 @@ void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnPropertyCreated(ibProperty
 	else if (m_propertyReadOnly == property) {
 		m_propertyReadOnly->SetValue(m_view->IsCellReadOnly(coords.GetTopRow(), coords.GetLeftCol()));
 	}
+	else if (m_propertyBySelectedColumns == property) {
+		m_propertyBySelectedColumns->SetValue(m_view->IsCellBySelectedColumns(coords.GetTopRow(), coords.GetLeftCol()));
+	}
 	else if (m_propertyFillType == property) {
 		if (m_view->GetTable()->CanGetValueAs(coords.GetTopRow(), coords.GetLeftCol(), s_strTypeTextOrString))
 			m_propertyFillType->SetValue(ibSpreadsheetFillType::ibSpreadsheetFillType_StrText);
@@ -171,6 +174,9 @@ void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnPropertyChanged(ibProperty
 	}
 	else if (m_propertyReadOnly == property) {
 		m_view->SetCellReadOnly(coords, m_propertyReadOnly->GetValueAsBoolean());
+	}
+	else if (m_propertyBySelectedColumns == property) {
+		m_view->SetCellBySelectedColumns(coords, m_propertyBySelectedColumns->GetValueAsBoolean());
 	}
 	else if (m_propertyFillType == property) {
 		ibSpreadsheetFillType type = m_propertyFillType->GetValueAsEnum();
