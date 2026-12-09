@@ -27,7 +27,7 @@ struct BACKEND_API ibUserInfo {
 	struct ibUserRole {
 		ibString m_strRoleGuid;
 		ibString m_strRoleName;
-		ibRoleId m_miRoleId = ibNOT_FOUND;
+		ibRoleId m_miRoleId;
 		// HOW this role combines with the user's others (ibRoleCompositionMode) — it travels WITH the
 		// membership, in the same chunk as the id, so a reader gets the identifier and how to compare
 		// it in one read and resolves nothing.

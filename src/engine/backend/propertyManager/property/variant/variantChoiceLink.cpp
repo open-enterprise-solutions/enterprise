@@ -64,7 +64,7 @@ const ibBackendSourceColumn* ColumnOf(const ibPropertyObject* owner)
 ibSourceDescription PathOf(const ibPropertyObject* owner)
 {
 	if (const ibValueMetaObjectAttributeBase* self = AttributeOf(owner))
-		return ibSourceDescription(self->GetMetaId());
+		return ibSourceDescription(self->GetAppMetaId());
 	const ibBackendTypeSourceFactory* control = ControlOf(owner);
 	return control != nullptr ? control->GetSourceDesc() : ibSourceDescription();
 }
@@ -211,7 +211,7 @@ std::vector<ibChoiceHolderField> ibChoiceHolderFields(const ibPropertyObject* ow
 {
 	std::vector<ibChoiceHolderField> out;
 	for (const ibValueMetaObjectAttributeBase* field : HolderAttributes(owner))
-		out.push_back(ibChoiceHolderField{ ibSourceDescription(field->GetMetaId()), field, NeighbourName(owner, field) });
+		out.push_back(ibChoiceHolderField{ ibSourceDescription(field->GetAppMetaId()), field, NeighbourName(owner, field) });
 
 	// The form's attributes, as the form lists them, and one step further, into what each holds.
 	const ibSourceDataObject* form = FormOf(owner);
@@ -246,20 +246,20 @@ void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHo
 	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious)
 {
 	if (obvious != nullptr)
-		*obvious = 0;
+		*obvious = ibAppMetaId();
 
 	// The field the value will come from — its name and what it holds are the two things asked about.
 	if (source.m_column == nullptr)
 		return;
 
-	ibAppMetaId byName = 0;
+	ibAppMetaId byName;
 
 	for (const ibValueMetaObjectRecordData* target : ReferencedObjects<ibValueMetaObjectRecordData>(owner)) {
 		for (const ibValueMetaObjectAttributeBase* field : target->GetGenericAttributeArrayObject()) {
 			if (field->IsDeleted() || !AcceptsAnyOf(field, source.m_column->GetTypeDesc()))
 				continue;
 
-			if (byName == 0 && field->GetName().IsSameAs(source.m_column->GetName(), false))
+			if (!byName.IsOk() && field->GetName().IsSameAs(source.m_column->GetName(), false))
 				byName = field->GetAppMetaId();
 			else
 				out.push_back(field->GetAppMetaId());
@@ -268,13 +268,13 @@ void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHo
 
 	// …and the one named the same goes first: it is the answer an author already gave by naming them
 	// alike, and it stays the answer when several others would also fit.
-	if (byName != 0)
+	if (byName.IsOk())
 		out.insert(out.begin(), byName);
 
 	// THE OBVIOUS ONE, said rather than left to be inferred: the field named the same, else the only
 	// candidate there is. Nothing when the answer is a real choice.
 	if (obvious != nullptr)
-		*obvious = byName != 0 ? byName : (out.size() == 1 ? out.front() : 0);
+		*obvious = byName.IsOk() ? byName : (out.size() == 1 ? out.front() : ibAppMetaId());
 }
 
 ibString ibChoiceHolderName(const ibPropertyObject* owner)
@@ -304,11 +304,13 @@ ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaI
 	return ibEmptyString;
 }
 
-// The types this field refers to, as a list to pick from — ReferencedObjects, said as rows.
+// The types this field refers to, as a list to pick from — ReferencedObjects, said as rows, each by the application's
+// metaId: what a field refers to may be a package's.
 void ibFieldReferenceTypes(const ibPropertyObject* owner, ibPropertyChoiceList& list)
 {
 	for (const ibValueMetaObject* named : ReferencedObjects<ibValueMetaObject>(owner))
-		list.Add(named->GetAppMetaId(), named->GetName(), named->GetSynonym(), ibVariant(named->GetMetaId()), named->GetClassType());
+		list.Add(named->GetAppMetaId(), named->GetName(), named->GetSynonym(),
+			ibVariant(named->GetAppMetaId()), named->GetClassType());
 }
 
 // ⭐ THE OWNER'S ROW — the whole of "link by owner", and the reason there is no property for it. Three
@@ -487,8 +489,10 @@ void ibVariantChoiceParameters::GetParameterList(const ibClassId& ofType, ibProp
 	if (target == nullptr)
 		return;
 
+	// Each by the application's metaId — the row's parameter (choiceLinkDescription.h): the target may be a package's.
 	for (const ibValueMetaObjectAttributeBase* field : target->GetGenericAttributeArrayObject()) {
 		if (!field->IsDeleted())
-			list.Add(field->GetAppMetaId(), field->GetName(), field->GetSynonym(), ibVariant(field->GetMetaId()), field->GetClassType());
+			list.Add(field->GetAppMetaId(), field->GetName(), field->GetSynonym(),
+				ibVariant(field->GetAppMetaId()), field->GetClassType());
 	}
 }

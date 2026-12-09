@@ -61,7 +61,7 @@ ibPGChoices ibPGCalcScheduleProperty::GetChoices(const std::vector<ibDataNode>& 
 	ibPGChoices choices;
 	choices.Add(_("<not set>"), 0);
 	for (const ibDataNode& item : items)
-		choices.Add(item.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title), item.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id));   // names, as the type row names its types
+		choices.Add(item.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title), item.GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id));   // names, as the type row names its types
 	return choices;
 }
 
@@ -109,7 +109,7 @@ ibPGCalcScheduleProperty::ibPGCalcScheduleProperty(ibBackendProperty* property, 
 	const std::vector<ibDataNode> links = GetItems(kListLink);
 	for (size_t idx = 0; idx < links.size(); idx++) {
 		const ibDataNode& link = links[idx];
-		const ibAppMetaId dimension = link.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id);
+		const ibAppMetaId dimension(link.GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id));
 		std::vector<ibDataNode> fields;
 		for (const ibDataNode& field : link.Children())
 			fields.push_back(field);
@@ -117,7 +117,7 @@ ibPGCalcScheduleProperty::ibPGCalcScheduleProperty(ibBackendProperty* property, 
 		const wxString rowLabel = links.size() == 1 ? _("Schedule link")
 			: wxString::Format(_("Schedule link %u"), static_cast<unsigned>(idx + 1));
 		ibPGChoices fieldChoices = GetChoices(fields);
-		ibEnumProperty* row = new ibEnumProperty(rowLabel, wxString::Format(wxT("link%li"), static_cast<long>(dimension)),
+		ibEnumProperty* row = new ibEnumProperty(rowLabel, wxString::Format(wxT("link%lld"), static_cast<long long>(dimension)),
 			fieldChoices, 0);
 		row->SetHelpString(ibString::Format(_("The field of the register that answers for the schedule's dimension '%s'."),
 			link.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title)));
@@ -140,27 +140,27 @@ wxString ibPGCalcScheduleProperty::ValueToString(ibVariant& value, ibPGPropValFo
 	const ibCalcScheduleDescription sd = ReadSchedule(value);
 	if (!sd.IsOk())
 		return wxEmptyString;
-	const int index = m_choices.Index(static_cast<int>(sd.GetRegister()));
+	const int index = m_choices.Index(sd.GetRegister().GetValue());
 	return index != wxNOT_FOUND ? m_choices.GetLabel(index) : wxString();
 }
 
 bool ibPGCalcScheduleProperty::IntToValue(ibVariant& value, int number, ibPGPropValFormatFlags flags) const
 {
 	ibCalcScheduleDescription sd = ReadSchedule(value);
-	sd.SetSchedule(m_choices.GetValue(number), 0, 0);
+	sd.SetSchedule(m_choices.GetValue(number), ibAppMetaId(), ibAppMetaId());
 	value = WriteSchedule(sd);
 	return true;
 }
 
 int ibPGCalcScheduleProperty::GetChoiceSelection() const
 {
-	return m_choices.Index(ReadSchedule(m_value).GetRegister());
+	return m_choices.Index(ReadSchedule(m_value).GetRegister().GetValue());
 }
 
 ibVariant ibPGCalcScheduleProperty::ChildChanged(ibVariant& thisValue, int childIndex, ibVariant& childValue) const
 {
 	ibCalcScheduleDescription sd = ReadSchedule(thisValue);
-	const ibAppMetaId id = childValue.GetInteger();
+	const ibAppMetaId id(childValue.GetNumber().ToInt64());
 	if (childIndex == 0) {
 		sd.SetSchedule(sd.GetRegister(), id, sd.GetDate());
 	}
@@ -183,10 +183,10 @@ void ibPGCalcScheduleProperty::RefreshChildren()
 	// The lists are the row's, for the register it was written for: another register or date is the server's to
 	// answer — the row's Set comes back with the rows, and those carry their lists.
 	const ibCalcScheduleDescription sd = ReadSchedule(m_value);
-	m_scheduleValue->SetValue(sd.GetValue());
+	m_scheduleValue->SetValue(sd.GetValue().GetValue());
 	m_scheduleValue->Enable(sd.IsOk());
-	m_scheduleDate->SetValue(sd.GetDate());
+	m_scheduleDate->SetValue(sd.GetDate().GetValue());
 	m_scheduleDate->Enable(sd.IsOk());
 	for (size_t idx = 0; idx < m_linkRows.size(); idx++)
-		m_linkRows[idx]->SetValue(sd.GetLinkedField(m_linkDimensions[idx]));
+		m_linkRows[idx]->SetValue(sd.GetLinkedField(m_linkDimensions[idx]).GetValue());
 }

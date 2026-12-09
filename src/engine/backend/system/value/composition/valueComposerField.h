@@ -101,7 +101,7 @@ public:
 	// and a legitimate thing to store — saying otherwise made it skipped on the way to the store, and
 	// the cell came back blank (journal, 2026-08-29: `store: '…EmptyRef' empty=1 packed=0`). Empty
 	// here means only "this declaration names nothing at all".
-	virtual bool IsEmpty() const override { return m_metaId == ibNOT_FOUND && m_written.IsEmpty(); }
+	virtual bool IsEmpty() const override { return !m_metaId.IsOk() && m_written.IsEmpty(); }
 
 	ibAppMetaId GetMetaId() const { return m_metaId; }
 	const ibGuid& GetGuid() const { return m_guid; }
@@ -111,7 +111,7 @@ protected:
 	virtual bool DoDeserialize(const class ibDataNode& node) override;
 
 private:
-	ibAppMetaId m_metaId = ibNOT_FOUND;   // the metaobject the value belongs to
+	ibAppMetaId m_metaId;     // the metaobject the value belongs to — the application's id, as a reference packs it
 	ibGuid   m_guid;                   // which of its declared values — empty = the empty reference
 	ibString m_written;                // how it reads: `CatalogRef.Goods.Chair`
 };

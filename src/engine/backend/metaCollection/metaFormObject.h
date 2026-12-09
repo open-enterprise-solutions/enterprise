@@ -212,7 +212,7 @@ public:
 	* Get type form
 	*/
 	virtual ibFormId GetTypeForm() const {
-		return m_properyFormType->GetValueAsInteger();
+		return static_cast<ibFormId>(m_properyFormType->GetValueAsInteger());   // a kind: the list holds ibFormId values
 	}
 
 #pragma region _form_builder_h_

@@ -1076,7 +1076,7 @@ void WriteCommandTree(ibDataNode& node, ibValueForm* form)
 		std::vector<ibDataValue> hops;
 		for (const ibCommandHop& hop : entry.desc.GetPath()) {
 			std::shared_ptr<ibDataNode> hopNode = std::make_shared<ibDataNode>();
-			hopNode->SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(hop.m_id));
+			hopNode->SetValue(ibProtocol::ibSchema::ibProperties::Id, hop.m_id);
 			hops.push_back(ibDataValue::Child(hopNode));
 		}
 		row.AddField(ibProtocol::ibSchema::ibProperties::CommandPath, ibDataValue::Array(std::move(hops)));

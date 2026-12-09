@@ -53,7 +53,7 @@ void ibValueMetaObjectChartOfCalculationTypes::ContributeTables(ibSchemaSnapshot
 				if (declared == item.m_tables.end())
 					continue;
 				for (std::size_t idx = 0; idx < declared->second.size(); idx++) {
-					const auto cell = declared->second[idx].find(column->GetMetaId());
+					const auto cell = declared->second[idx].find(column->GetAppMetaId());
 					if (cell != declared->second[idx].end() && declaredType(section, ibDeserializeValue(cell->second.m_value, m_metaData)))
 						continue;
 					if (report != nullptr)

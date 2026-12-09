@@ -517,10 +517,11 @@ bool ibMcpDebugBridge::Unfold(const ibString& expression, std::vector<Local>& me
 
 void ibMcpDebugBridge::Announce(const ibString& text) const
 {
-	// The wake-up road already exists: this is the same one a chat message
-	// travels, so a stop reaches the assistant's window without a mechanism of
-	// its own.
-	m_owner->Say(text);
+	// WHAT HAPPENED, NOT WHAT WAS ASKED: a runtime connected, stopped, failed. The note's road wakes
+	// the assistant as a message's does and hands the line over in `chat_take`'s `observed`; a
+	// message's would put it in the person's mouth — in their window, in the history, and as "the
+	// person wrote to you" on the assistant's next call.
+	m_owner->Note(text);
 }
 
 //---------------------------------------------------------------------------

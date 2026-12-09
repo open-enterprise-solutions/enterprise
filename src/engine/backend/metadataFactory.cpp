@@ -28,6 +28,10 @@ ibMetaImage::~ibMetaImage() = default;
 
 void ibMetaImage::RegisterCtor(ibCtorMetaValueType* typeCtor)
 {
+	// One byte of its class names its kind and its metaclass (clsid.h's blocks): a metaclass its kind does not list
+	// reads back as a plugin's, and every family and barrier of it would miss it.
+	ibASSERT_MSG(clsid_metaclass(typeCtor->GetClassType()) == clsid_metaclass(typeCtor->GetMetaObject()->GetClassType()),
+		ibT("a kind's list in core/clsid.h does not hold this metaclass"));
 	typeCtor->CallEvent(ibCtorObjectTypeEvent::ibCtorObjectTypeEvent_Register);
 	m_factoryCtors.Register(typeCtor);   // registry takes ownership (shared_ptr)
 }
@@ -212,7 +216,7 @@ bool ibMetaData::IsRegisterCtor(const ibString& className, ibCtorObjectType obje
 
 bool ibMetaData::IsRegisterCtor(const ibClassId& clsid) const
 {
-	if (m_image && m_image->HasCtor(clsid))
+	if (ibMetaData::GetTypeCtor(clsid) != nullptr)
 		return true;
 	return ibValue::IsRegisterCtor(clsid);
 }
@@ -243,7 +247,7 @@ ibClassId ibMetaData::GetIdObjectFromMetaId(const ibAppMetaId& metaId, ibCtorObj
 		if (result != 0) return;
 		const ibValueMetaObject* metaValue = typeCtor->GetMetaObject();
 		ibASSERT(metaValue);
-		if (refType == typeCtor->GetMetaTypeCtor() && metaId == metaValue->GetMetaId())
+		if (refType == typeCtor->GetMetaTypeCtor() && metaId == metaValue->GetAppMetaId())
 			result = typeCtor->GetClassType();
 	});
 
@@ -282,9 +286,8 @@ ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibString& className) cons
 
 ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibClassId& clsid) const
 {
-	if (m_image)
-		if (ibCtorMetaValueType* typeCtor = m_image->FindCtor(clsid))
-			return typeCtor;
+	if (ibCtorMetaValueType* typeCtor = ibMetaData::GetTypeCtor(clsid))
+		return typeCtor;
 	return ibValue::GetAvailableCtor(clsid);
 }
 

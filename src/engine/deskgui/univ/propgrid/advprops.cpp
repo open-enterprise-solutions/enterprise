@@ -972,7 +972,7 @@ int ibSystemColourProperty::ColToInd( const wxColour& colour ) const
     const unsigned int i_max = m_choices.GetCount();
     for ( unsigned int i=0; i<i_max; i++ )
     {
-        const int ind = m_choices[i].GetValue();
+        const int ind = static_cast<int>(m_choices[i].GetValue());   // a colour's type, an int (the entry holds 64 bits)
         // Skip custom colour
         if (ind == ibPG_COLOUR_CUSTOM)
             continue;
@@ -1177,7 +1177,7 @@ bool ibSystemColourProperty::QueryColourFromUser( ibVariant& variant ) const
 bool ibSystemColourProperty::IntToValue( ibVariant& variant, int number, ibPGPropValFormatFlags flags ) const
 {
     int index = number;
-    const int type = m_choices.GetValue(index);
+    const int type = static_cast<int>(m_choices.GetValue(index));
 
     if ( type == ibPG_COLOUR_CUSTOM )
     {
@@ -1298,7 +1298,7 @@ void ibSystemColourProperty::OnCustomPaint( wxDC& dc, const wxRect& rect,
          (paintdata.m_choiceItem != GetCustomColourIndex() ||
           !!(m_flags & ibPGPropertyFlags_HideCustomColour)) )
     {
-        int colInd = m_choices[paintdata.m_choiceItem].GetValue();
+        int colInd = static_cast<int>(m_choices[paintdata.m_choiceItem].GetValue());
         col = GetColour( colInd );
     }
     else if ( !IsValueUnspecified() )
@@ -1429,7 +1429,7 @@ bool ibSystemColourProperty::StringToValue( ibVariant& value, const wxString& te
             {
                 val.m_type = index;
                 if ( val.m_type < m_choices.GetCount() )
-                    val.m_type = m_choices[val.m_type].GetValue();
+                    val.m_type = static_cast<wxUint32>(m_choices[val.m_type].GetValue());
 
                 // Get proper colour for type.
                 val.m_colour = GetColour(val.m_type);

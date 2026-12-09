@@ -17,14 +17,14 @@ ibPG_IMPLEMENT_PROPERTY_CLASS(ibPGListProperty, ibPGProperty, ComboBoxAndButton)
 namespace {
 
 // The id a value holds — the chosen one's; none picked: wxNOT_FOUND…
-long ReadId(const ibVariant& value)
+std::int64_t ReadId(const ibVariant& value)
 {
 	const ibDataValue node = ibVariantSerializable::GetNodeValue(value);
-	return node.Kind() == ibDataKind::Number ? static_cast<long>(node.AsInt()) : wxNOT_FOUND;
+	return node.Kind() == ibDataKind::Number ? node.AsInt() : wxNOT_FOUND;
 }
 
 // …and the value of another: the same property's, named by the cell (ValueToString).
-ibVariant WriteId(long id)
+ibVariant WriteId(std::int64_t id)
 {
 	return ibVariant(new ibVariantSerializable(ibDataValue::Int(id), wxEmptyString));
 }
@@ -70,7 +70,7 @@ ibPGListProperty::ibPGListProperty(const wxString& label, const wxString& strNam
 
 wxString ibPGListProperty::ValueToString(ibVariant& value, ibPGPropValFormatFlags flags) const
 {
-	const long id = ReadId(value);
+	const std::int64_t id = ReadId(value);
 	for (unsigned int idx = 0; idx < m_choices.GetCount(); idx++) {
 		if (id == m_choices.GetValue(idx))
 			return m_choices.GetLabel(idx);
@@ -148,7 +148,7 @@ ibPGEditorDialogAdapter* ibPGListProperty::GetEditorDialog() const
 			lc->SetFocus();
 
 			const ibPGChoices& choices = dlgProp->GetChoices();
-			const long selected = ReadId(prop->GetValue());
+			const std::int64_t selected = ReadId(prop->GetValue());
 
 			int selectedRow = wxNOT_FOUND;
 			for (unsigned int idx = 0; idx < choices.GetCount(); idx++) {

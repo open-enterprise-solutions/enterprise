@@ -9,8 +9,10 @@ bool ibDialogGeneration::ShowModal(ibAppMetaId& id)
 	const int res = ibDialog::ShowModal();
 	if (res == wxID_OK) {
 		const long lSelectedItem = m_listData->GetNextItem(-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
-		if (lSelectedItem != wxNOT_FOUND) {
-			id = static_cast<ibMetaId>(m_listData->GetItemData(lSelectedItem));
+		const std::vector<ibProtocolNode> typeCtors = m_request.Children();
+		if (lSelectedItem != wxNOT_FOUND && lSelectedItem < static_cast<long>(typeCtors.size())) {
+			// Whole — the application's metaId (core/appMetaId.h), more than a row's data holds on a 32-bit build.
+			id = typeCtors[lSelectedItem].GetInt(ibProtocol::ibRequest::ibGeneration::Id);
 			return true;
 		}
 
@@ -21,7 +23,8 @@ bool ibDialogGeneration::ShowModal(ibAppMetaId& id)
 #define ICON_SIZE 16
 
 ibDialogGeneration::ibDialogGeneration(const ibProtocolNode& request) :
-	ibDialog(ibFrontendMainFrame::GetFrame(), wxID_ANY, _("Select generation"), wxDefaultPosition, wxSize(315, 300), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+	ibDialog(ibFrontendMainFrame::GetFrame(), wxID_ANY, _("Select generation"), wxDefaultPosition, wxSize(315, 300), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
+	m_request(request)
 {
 	ibDialog::SetSizeHints(wxDefaultSize, wxDefaultSize);
 
@@ -42,9 +45,8 @@ ibDialogGeneration::ibDialogGeneration(const ibProtocolNode& request) :
 	for (const ibProtocolNode& typeCtor : typeCtors) {
 		wxImageList* imageList = m_listData->GetImageList(wxIMAGE_LIST_SMALL);
 		const wxBitmap icon = ibProtocolPicture(typeCtor, ibProtocol::ibRequest::ibGeneration::Picture);
-		long lSelectedItem = m_listData->InsertItem(m_listData->GetItemCount(), typeCtor.GetString(ibProtocol::ibRequest::ibGeneration::Caption),
+		m_listData->InsertItem(m_listData->GetItemCount(), typeCtor.GetString(ibProtocol::ibRequest::ibGeneration::Caption),
 			icon.IsOk() ? imageList->Add(icon) : -1);
-		m_listData->SetItemData(lSelectedItem, static_cast<long>(typeCtor.GetInt(ibProtocol::ibRequest::ibGeneration::Id)));
 	}
 
 	// Connect Events

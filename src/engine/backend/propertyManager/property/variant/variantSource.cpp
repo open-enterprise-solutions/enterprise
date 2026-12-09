@@ -17,7 +17,7 @@ void ibVariantAttributeSource::DoSetFromMetaId(const ibAppMetaId& id)
 	// re-resolves the leaf type through the explorer, so the seed is corrected on read. The holder is asked through the
 	// gate a whole binding passes (WalkSource): a table the control takes none of whole seeds nothing — a field bound to
 	// a table box whole said "<not selected>" and kept the table's type (2026-12-02).
-	if (m_ownerSrcProperty != nullptr && id != ibNOT_FOUND) {
+	if (m_ownerSrcProperty != nullptr && id.IsOk()) {
 		if (const ibBackendSourceColumn* whole = m_ownerSrcProperty->WalkSource(ibSourceDescription(id))) {
 			m_typeDesc = whole->GetTypeDesc();
 			return;
@@ -63,24 +63,24 @@ void ibVariantAttributeSource::DoRefreshTypeDesc()
 
 ////////////////////////////////////////////////////////////////////////////
 
-// Resolve a column id / guid APPLICATION-WIDE through the metadata's own recursive search
-// (use_child_filter = true) — a dotted reference path's leaf (and its intermediate
-// references) live in OTHER metaobjects, so a source-scoped lookup would miss them and
-// the binding would read back as "<not selected>".
-template <typename TKey>
-static const ibValueMetaObject* ResolveMetaWide(const ibBackendTypeSourceFactory* owner, const TKey& key)
+// Resolve a guid APPLICATION-WIDE through the metadata's own recursive search (use_child_filter =
+// true) — a dotted reference path's leaf (and its intermediate references) live in OTHER
+// metaobjects, a package's among them, and a guid names one object wherever it is.
+static const ibValueMetaObject* ResolveMetaWide(const ibBackendTypeSourceFactory* owner, const ibGuid& guid)
 {
 	const ibMetaData* metaData = owner != nullptr ? owner->GetMetaData() : nullptr;
-	return metaData != nullptr ? metaData->FindAnyObjectByFilter(key, true) : nullptr;
+	return metaData != nullptr ? metaData->FindAnyObjectByFilter(guid, true) : nullptr;
 }
 
 // Each binding starts at a form ATTRIBUTE (the GATE), then resolves its deeper
 // hops in the metadata. The canonical split: path[0] is gated to the FORM's own
 // attribute table (a form-local id — scoped so a COPIED form binds its OWN
-// attribute, never application-wide); path[i>0] are real application field / reference
-// metaIds resolved APPLICATION-WIDE. The ids are application-unique and stored copy-aware
-// (copy-guids), so a metaobject COPY remaps the deeper hops here WITHOUT relying
-// on the attribute's stored Type (which a copy does not remap).
+// attribute, never application-wide); path[i>0] are the fields / references of the
+// metaobject the walk stands on before them, each by its application's metaId (a
+// package's as an application's own — the column's id). A copy carries them as guids (copy-guids,
+// ibPropertySource::CopyNodeValue) and a paste finds each wherever it lives, so a
+// metaobject COPY remaps the deeper hops WITHOUT relying on the attribute's stored Type
+// (which a copy does not remap).
 
 // The binding's GATE metaobject = the START attribute's TYPE metaobject (the object whose tabular
 // sections a section-binding references). Used to validate section types per BINDING attribute
@@ -117,16 +117,7 @@ ibSourceId ibVariantSource::GetIdByGuid(const ibGuid& guid) const
 {
 	if (!guid.isValid()) return ibNOT_FOUND;
 	const ibValueMetaObject* metaObject = ResolveMetaWide(m_ownerProperty, guid);
-	return metaObject != nullptr && metaObject->IsAllowed() ? metaObject->GetAppMetaId() : ibNOT_FOUND;
-}
-
-ibGuid ibVariantSource::GetGuidById(const ibMetaId& id) const
-{
-	if (id == ibNOT_FOUND) return ibNullGuid;
-	const ibValueMetaObject* metaObject = ResolveMetaWide(m_ownerProperty, id);
-	// GetCommonGuid auto-selects the right guid: the copy-guid while the metaobject is in copy mode, its plain guid
-	// otherwise — so a hop keyed on it round-trips on a normal reopen and re-homes to the copy after a paste.
-	return metaObject != nullptr && metaObject->IsAllowed() ? metaObject->GetCommonGuid() : ibNullGuid;
+	return metaObject != nullptr && metaObject->IsAllowed() ? metaObject->GetAppMetaId().GetValue() : ibNOT_FOUND;
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -228,7 +219,7 @@ ibTypeDescription& ibVariantSource::GetSourceTypeDesc(bool fillTypeDesc) const
 
 void ibVariantSource::ResetSource()
 {
-	m_attributeSource->SetFromMetaDesc(ibNOT_FOUND);
+	m_attributeSource->SetFromMetaDesc(ibAppMetaId());
 	m_sourceDesc.ClearSource();
 }
 

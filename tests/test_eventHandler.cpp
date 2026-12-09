@@ -62,9 +62,9 @@ TEST(EventHandler, AFamilyAdmitsItsMembersOnly)
 
 	// The metaclass is in the id (clsid.h) — the metaclass's own id: a document's object and a catalog's, and a
 	// document's reference.
-	const ibClassId member    = object_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
-	const ibClassId stranger  = object_to_clsid(4243, clsid_metaclass(g_metaCatalogCLSID));
-	const ibClassId reference = reference_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
+	const ibClassId member    = object_to_clsid(ibAppMetaId(0, 4242), clsid_metaclass(g_metaDocumentCLSID));
+	const ibClassId stranger  = object_to_clsid(ibAppMetaId(0, 4243), clsid_metaclass(g_metaCatalogCLSID));
+	const ibClassId reference = reference_to_clsid(ibAppMetaId(0, 4242), clsid_metaclass(g_metaDocumentCLSID));
 	const ibTypeDescription source(std::vector<ibClassId>{ family->GetClassType() });
 
 	EXPECT_TRUE(ibValueTypeDescription::AllowValue(source, member)) << "every document's object is a document's object";

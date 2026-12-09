@@ -604,22 +604,24 @@ constexpr int operator&(int a, ibPGFlags b)
 // -----------------------------------------------------------------------
 
 // Data of a single ibPGChoices choice.
+// SEAM vs wx: the value is 64 bits, not wx's int — a choice may be a metaobject, named by its application's metaId (a
+// package's past 32 bits, core/appMetaId.h), and the entry carries it as it is.
 class DESKGUI_API ibPGChoiceEntry : public ibPGCell
 {
 public:
     ibPGChoiceEntry();
     ibPGChoiceEntry(const ibPGChoiceEntry& other);
-    ibPGChoiceEntry(const wxString& label, int value = ibPG_INVALID_VALUE);
+    ibPGChoiceEntry(const wxString& label, std::int64_t value = ibPG_INVALID_VALUE);
 
     virtual ~ibPGChoiceEntry() = default;
 
-    void SetValue( int value ) { m_value = value; }
-    int GetValue() const { return m_value; }
+    void SetValue( std::int64_t value ) { m_value = value; }
+    std::int64_t GetValue() const { return m_value; }
 
     ibPGChoiceEntry& operator=(const ibPGChoiceEntry& other);
 
 protected:
-    int m_value;
+    std::int64_t m_value;
 };
 
 
@@ -761,12 +763,12 @@ public:
     // label - Label for added choice.
     // value - Value for added choice. If unspecified, index is used.
     ibPGChoiceEntry& Add( const wxString& label,
-                          int value = ibPG_INVALID_VALUE );
+                          std::int64_t value = ibPG_INVALID_VALUE );
 
     // Adds a single item, with bitmap.
     ibPGChoiceEntry& Add( const wxString& label,
                           const wxBitmapBundle& bitmap,
-                          int value = ibPG_INVALID_VALUE );
+                          std::int64_t value = ibPG_INVALID_VALUE );
 
     // Adds a single item with full entry information.
     ibPGChoiceEntry& Add( const ibPGChoiceEntry& entry )
@@ -776,7 +778,7 @@ public:
 
     // Adds a single item, sorted.
     ibPGChoiceEntry& AddAsSorted( const wxString& label,
-                                  int value = ibPG_INVALID_VALUE );
+                                  std::int64_t value = ibPG_INVALID_VALUE );
 
     // Assigns choices data, using reference counting. To create a real copy,
     // use Copy() member function instead.
@@ -822,7 +824,7 @@ public:
     }
 
     // Returns value of item.
-    int GetValue( unsigned int ind ) const { return Item(ind).GetValue(); }
+    std::int64_t GetValue( unsigned int ind ) const { return Item(ind).GetValue(); }
 
     // Returns array of values matching the given strings. Unmatching strings
     // result in ibPG_INVALID_VALUE entry in array.
@@ -836,12 +838,12 @@ public:
     // Returns index of item with given label.
     int Index( const wxString& str ) const;
     // Returns index of item with given value.
-    int Index( int val ) const;
+    int Index( std::int64_t val ) const;
 
     // Inserts a single item.
     ibPGChoiceEntry& Insert( const wxString& label,
                              int index,
-                             int value = ibPG_INVALID_VALUE );
+                             std::int64_t value = ibPG_INVALID_VALUE );
 
     // Inserts a single item with full entry information.
     ibPGChoiceEntry& Insert( const ibPGChoiceEntry& entry, int index );
@@ -1187,7 +1189,7 @@ public:
     virtual void OnValidationFailure( ibVariant& pendingValue );
 
     // Append a new choice to property's list of choices.
-    int AddChoice( const wxString& label, int value = ibPG_INVALID_VALUE )
+    int AddChoice( const wxString& label, std::int64_t value = ibPG_INVALID_VALUE )
     {
         return InsertChoice(label, wxNOT_FOUND, value);
     }
@@ -1400,7 +1402,7 @@ public:
     ibPGProperty* InsertChild( int index, ibPGProperty* childProperty );
 
     // Inserts a new choice to property's list of choices.
-    int InsertChoice( const wxString& label, int index, int value = ibPG_INVALID_VALUE );
+    int InsertChoice( const wxString& label, int index, std::int64_t value = ibPG_INVALID_VALUE );
 
     // Returns true if this property is actually a ibPGCategoryProperty.
     bool IsCategory() const { return !!(m_flags & ibPGFlags::Category); }

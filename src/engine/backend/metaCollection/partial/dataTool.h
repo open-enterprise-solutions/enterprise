@@ -28,7 +28,7 @@ class ibValueMetaObjectDataTool : public ibValueMetaObjectRecordDataExt {
 
 public:
 
-	ibFormId GetDefFormObject() const {
+	ibAppMetaId GetDefFormObject() const {
 		return m_propertyDefFormObject->GetValueAsInteger();
 	}
 
@@ -102,7 +102,7 @@ private:
 			if (eFormDataTool == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaId(),
+					object->GetAppMetaId(),
 					object->GetClassType(),
 					object);
 			}

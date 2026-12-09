@@ -225,6 +225,18 @@ TEST(JsonProvider, NodeType_KeptWordLookedUpAfter) {
 	EXPECT_FALSE(innerBack->Has(ibT("NodeType")));
 }
 
+// A node's id is 64 bits: a row of a package's object, named by its application's metaId (its package in the upper
+// bits), reads back whole from the text.
+TEST(JsonProvider, ANodesId_PastThirtyTwoBits_ComesBackWhole) {
+	const std::int64_t id = (std::int64_t(4096) << 20) | 1005;
+	ibDataNode node(1001, id);
+	node.AddChild(0, id + 1);
+	const ibDataNode read = Parse(Emit(node));
+	EXPECT_EQ(read.GetMetaId(), id);
+	ASSERT_EQ(read.Children().size(), 1u);
+	EXPECT_EQ(read.Children()[0].GetMetaId(), id + 1);
+}
+
 // The rule of a key, for a tree another reader made of the text (the thin client's): the one the text reader keeps — the
 // structural keys the node's own, a node a property, the rest fields; a structural key holding what it cannot refused.
 TEST(JsonProvider, ReadEntry_PlacesKeysAsTheTextReaderDoes) {
@@ -239,7 +251,7 @@ TEST(JsonProvider, ReadEntry_PlacesKeysAsTheTextReaderDoes) {
 	EXPECT_FALSE(provider.ReadEntry(node, wxT("NodeId"), ibDataValue::String(wxT("seven"))));
 
 	EXPECT_EQ(node.GetClsid(), (ibClassId)1001);
-	EXPECT_EQ(node.GetMetaId(), (ibMetaId)7);
+	EXPECT_EQ(node.GetMetaId(), 7);
 	EXPECT_FALSE(node.Has(ibT("TypeDesc")));
 	EXPECT_EQ(node.GetValue<ibString>(ibT("Name")), wxT("Nomenclature"));
 	EXPECT_TRUE(node.FindChild(ibT("Type")));

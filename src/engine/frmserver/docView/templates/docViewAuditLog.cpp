@@ -76,7 +76,7 @@ bool ibAuditLogView::Fetch(const ibDataNode& request, ibDataNode& response)
 		row.SetValue(ibProtocol::ibEvent::Event, entry.event_type);
 		row.SetValue(ibProtocol::ibView::ibAuditLog::Message, entry.message);
 		row.SetValue(ibProtocol::ibView::ibAuditLog::Ref, entry.ref_guid);
-		row.SetValue(ibProtocol::ibView::ibAuditLog::RefMeta, static_cast<std::int32_t>(entry.ref_meta_id));
+		row.SetValue(ibProtocol::ibView::ibAuditLog::RefMeta, entry.ref_meta_id);
 	}
 	return true;
 }
@@ -90,7 +90,7 @@ bool ibAuditLogView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDa
 
 	const ibGuid guid(ref);
 	const ibAppMetaId metaId = args.GetValue<ibAppMetaId>(ibProtocol::ibView::ibAuditLog::RefMeta);
-	if (metaId == 0) {
+	if (!metaId.IsOk()) {
 		// Convention from Phase 2g — system-table sys_user row. The desktop opened the User Admin dialog keyed by
 		// guid (sys_user is not a metaobject); that dialog is not the server's yet — the person is told so.
 		if (ibClientFrame* const client = ClientOf(this))

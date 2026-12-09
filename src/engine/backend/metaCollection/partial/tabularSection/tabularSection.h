@@ -173,7 +173,7 @@ public:
 	};
 
 	const ibValueMetaObjectTableData* GetMetaObject() const { return m_metaTable; }
-	ibMetaId GetMetaId() const { return m_metaTable ? m_metaTable->GetMetaId() : ibNOT_FOUND; }
+	ibAppMetaId GetMetaId() const { return m_metaTable != nullptr ? m_metaTable->GetAppMetaId() : ibAppMetaId(); }
 
 #pragma region _source_data_
 

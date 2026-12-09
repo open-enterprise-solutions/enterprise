@@ -67,7 +67,7 @@ ibPGEventToolProperty::ibPGEventToolProperty(const wxString& label, const wxStri
 	const ibStandardCommandDescription actionDesc = ReadAction(value);
 	if (actionDesc.GetSystemAction() != wxNOT_FOUND) {
 		for (unsigned int i = 0; i < m_choices.GetCount(); i++) {
-			const int val = m_choices.GetValue(i);
+			const ibActionId val = static_cast<ibActionId>(m_choices.GetValue(i));   // a choice here is an action
 			if (val == actionDesc.GetSystemAction()) {
 				m_flags &= ~(ibPGPropertyFlags_ActiveButton);
 				m_valueBitmapBundle = m_choices.Item(i).GetBitmap();
@@ -96,8 +96,7 @@ wxString ibPGEventToolProperty::ValueToString( ibVariant& value, ibPGPropValForm
 	const ibStandardCommandDescription actionDesc = ReadAction(value);
 
 	for (unsigned int i = 0; i < m_choices.GetCount(); i++) {
-		const int sel_val = m_choices.GetValue(i);
-		if (sel_val == actionDesc.GetSystemAction())
+		if (m_choices.GetValue(i) == actionDesc.GetSystemAction())
 			return m_choices.GetLabel(i);
 	}
 
@@ -127,11 +126,10 @@ bool ibPGEventToolProperty::StringToValue(ibVariant& variant,
 
 bool ibPGEventToolProperty::IntToValue(ibVariant& value, int number, ibPGPropValFormatFlags flags) const
 {
-	value = WriteAction(ibStandardCommandDescription(static_cast<ibActionId>(m_choices.GetValue(number))));
+	const ibActionId action = static_cast<ibActionId>(m_choices.GetValue(number));   // a choice here is an action
+	value = WriteAction(ibStandardCommandDescription(action));
 
-	m_actionData.SetNumber(
-		m_choices.GetValue(number)
-	);
+	m_actionData.SetNumber(action);
 
 	return true;
 }
@@ -145,8 +143,7 @@ void ibPGEventToolProperty::OnSetValue()
 	else {
 		m_valueBitmapBundle = wxNullBitmap;
 		for (unsigned int i = 0; i < m_choices.GetCount(); i++) {
-			const int val = m_choices.GetValue(i);
-			if (val == m_actionData.GetNumber()) {
+			if (m_choices.GetValue(i) == m_actionData.GetNumber()) {
 				m_valueBitmapBundle = m_choices.Item(i).GetBitmap();
 				break;
 			}

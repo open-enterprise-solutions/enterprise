@@ -317,7 +317,7 @@ struct BACKEND_API ibCompositionAttr {
 // where no rule held: a row with no conditional appearance carries nothing for it.
 struct ibCompositionRowAttr {
 	ibCompositionAttr                     m_line;
-	std::map<ibMetaId, ibCompositionAttr> m_columns;
+	std::map<ibModelId, ibCompositionAttr> m_columns;
 };
 
 // …A LINE OF THEM — the line's own, and those of the columns a rule of their own held on. The walk makes them per line

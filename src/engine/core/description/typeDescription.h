@@ -532,6 +532,8 @@ public:
 	static bool ReadBuffer(const void* data, size_t length, ibTypeDescription& typeDesc);
 };
 
+// THE METAOBJECTS A BINDING NAMES — an owner, a register, a chart: each by its application's metaId (appMetaId.h), so
+// a package's document posting into the application's register names it as (0, id) and not as its own.
 struct ibMetaDescription {
 	std::vector<ibAppMetaId> m_listMetaClass;
 public:
@@ -562,8 +564,8 @@ public:
 	}
 
 	ibAppMetaId GetByIdx(unsigned int idx) const {
-		if (idx > m_listMetaClass.size())
-			return ibNOT_FOUND;
+		if (idx >= m_listMetaClass.size())
+			return ibAppMetaId();
 		return m_listMetaClass[idx];
 	}
 
@@ -572,7 +574,7 @@ public:
 
 class CORE_API ibMetaDescriptionMemory {
 public:
-	// node form: an Array of raw metaIds, written as given. Every property holding an ibMetaDescription
+	// node form: an Array of the application's metaIds, written as given. Every property holding an ibMetaDescription
 	// (Owner, Generation, Record, the charts, FeatureOptions) saves through the side's
 	// ibBackendMetaDescriptionMemory::WriteNode, which drops the ids that no longer name an object, then calls this.
 	// metaId, NOT guid (unlike ibSourceDescription / ibTypeDescription): a meta-desc lives

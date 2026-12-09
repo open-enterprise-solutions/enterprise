@@ -261,14 +261,14 @@ void ibValueMetaObjectDataTool::OnCreateFormObject(ibValueMetaObjectFormBase* me
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDataTool::eFormDataTool
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormObject->SetValue(metaForm->GetAppMetaId());
 	}
 }
 
 void ibValueMetaObjectDataTool::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDataTool::eFormDataTool
-		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId())
+		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
 		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
 	}

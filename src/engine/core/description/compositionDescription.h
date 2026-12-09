@@ -1135,8 +1135,8 @@ struct ibCompositionDescription {
 	// with no source at all.
 	//
 	// A report leaves it alone — its sources are however many its queries name, and how many is none
-	// of its business.
-	ibAppMetaId m_mainTable = ibNOT_FOUND;
+	// of its business. The application's metaId: a package's table carries its package (appMetaId.h).
+	ibAppMetaId m_mainTable;
 
 	// ⭐ "ARBITRARY QUERY" — LIST ONLY (Max, 2026-12-07): on, the list reads `m_query` over its main table; off, the main
 	// table alone, and the text is kept for when it is turned on again. Edited as the box under the list settings
@@ -1268,10 +1268,10 @@ struct ibCompositionDescription {
 	void SetMainTable(const ibAppMetaId& id) { m_mainTable = id; }
 
 	bool HasQuery() const { return !m_query.IsEmpty(); }
-	bool HasMainTable() const { return m_mainTable != ibNOT_FOUND; }
+	bool HasMainTable() const { return m_mainTable.IsOk(); }
 
 	void ClearQuery() { m_query.Clear(); }
-	void ClearMainTable() { m_mainTable = ibNOT_FOUND; }
+	void ClearMainTable() { m_mainTable = ibAppMetaId(); }
 
 	// ⭐ EQUALITY IS WHAT IT DESCRIBES — the family's own rule (ibSourceDescription compares its id
 	// path, ibTypeDescription its clsid list). A property asks this to tell "changed" from "the

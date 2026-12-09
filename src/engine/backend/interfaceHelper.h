@@ -28,6 +28,7 @@ enum ibInterfaceCommandSection {
 class BACKEND_API ibInterfaceObject {
 public:
 
+	// By the section's application's metaId (core/appMetaId.h): an object of a package may be checked into the application's section.
 	void SetInterface(const ibAppMetaId& id, const bool& set = true) {
 		if (set) m_interfaces.emplace(id);
 		else m_interfaces.erase(id);
@@ -55,7 +56,7 @@ protected:
 
 	virtual void DoSetInterface(const ibAppMetaId& id, const bool& set = true) {}
 
-	//load & save subsystem in metaobject 
+	//load & save subsystem in metaobject
 	bool LoadInterface(ibReaderMemory& reader);
 	bool SaveInterface(ibWriterMemory& writer) const;
 

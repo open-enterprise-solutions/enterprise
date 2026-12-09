@@ -1042,7 +1042,7 @@ public:
 
 	virtual bool ValueChanged(const ibDataViewItem& item, ibModelId col) wxOVERRIDE
 	{
-		return m_tableAreaWin->ValueChanged(item, col);
+		return m_tableAreaWin->ValueChanged(item, static_cast<unsigned int>(col));
 	}
 
 	virtual bool Cleared() wxOVERRIDE

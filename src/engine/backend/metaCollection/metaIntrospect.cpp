@@ -94,10 +94,10 @@ ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibAppMetaId&
 	//
 	// Which meant every tool that addresses by id — read it, describe it, write a note on it —
 	// silently could not reach the one object a caller is most likely to be told to write on.
-	// Fixed HERE rather than in each of them: they all ask this one question.
-	if (ibValueMetaObject* root = metaData->GetRootMetaObject())
-		if (root->GetAppMetaId() == id)
-			return root;
+	// Fixed HERE rather than in each of them: they all ask this one question. (A package's root the search finds itself,
+	// by the package its id names.)
+	if (ibValueMetaObject* const root = metaData->GetRootMetaObject(); root != nullptr && root->CompareId(id))
+		return root;
 
 	// use_child_filter — walk INTO the objects, not only across the top level:
 	// an attribute and a tabular section have ids of their own, and a caller

@@ -116,7 +116,7 @@ private:
 	const ibValueMetaObjectApplication* m_metaObject;
 	class ibTreeCtrl* m_treeCtrl = nullptr;
 	ibButton* m_buttonOK = nullptr;
-	ibAppMetaId m_selectedForm = wxNOT_FOUND;
+	ibAppMetaId m_selectedForm;
 };
 
 #endif

@@ -42,7 +42,7 @@ ibPropertyChoiceMode ibPropertyCalcSchedule::GetValueList(ibPropertyChoiceList& 
 		if (schedule == nullptr || schedule->IsDeleted())
 			continue;
 		ibCalcScheduleDescription scheduleDesc;
-		scheduleDesc.SetSchedule(schedule->GetAppMetaId(), 0, 0);
+		scheduleDesc.SetSchedule(schedule->GetAppMetaId(), ibAppMetaId(), ibAppMetaId());
 		list.Add(schedule->GetAppMetaId(), schedule->GetName(), schedule->GetSynonym(),
 			ibVariant(new ibVariantCalcSchedule(owner, scheduleDesc)),
 			schedule->GetClassType());
@@ -91,14 +91,17 @@ void ibPropertyCalcSchedule::GetScheduleLinkList(const ibCalcScheduleDescription
 	}
 }
 
-void ibPropertyCalcSchedule::GetScheduleFieldList(ibMetaId dimension, ibPropertyChoiceList& list) const
+void ibPropertyCalcSchedule::GetScheduleFieldList(const ibCalcScheduleDescription& scheduleDesc, const ibAppMetaId& dimension, ibPropertyChoiceList& list) const
 {
 	const ibPropertyObject* owner = m_owner;
-	const ibMetaData* metaData = owner != nullptr ? owner->GetMetaData() : nullptr;
 	const ibValueMetaObjectRegisterData* calculation = dynamic_cast<const ibValueMetaObjectRegisterData*>(owner);   // the register declaring this property
-	const ibValueMetaObjectAttributeBase* scheduleDimension = metaData != nullptr
-		? metaData->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(dimension, true) : nullptr;
-	if (calculation == nullptr || scheduleDimension == nullptr)
+	const ibValueMetaObjectRegisterData* schedule = GetScheduleRegister(scheduleDesc);
+	if (calculation == nullptr || schedule == nullptr)
+		return;
+
+	// The dimension by its application's metaId — a package may add one to the schedule register.
+	const ibValueMetaObjectAttributeBase* scheduleDimension = schedule->FindAnyAttributeObjectByFilter(dimension);
+	if (scheduleDimension == nullptr)
 		return;
 
 	const ibTypeDescription& wanted = scheduleDimension->GetTypeDesc();
@@ -153,7 +156,7 @@ bool ibPropertyCalcSchedule::GetProtocolValue(ibDataNode& row, ibReader reader)
 			ibDataNode& item = parent.AddChild(0, place);
 			if (kind != 0)
 				item.SetValue(ibProtocol::ibSchema::ibProperties::Kind, kind);
-			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(list.GetId(index)));
+			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, list.GetId(index));
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Title, list.GetName(index));   // names, as the desktop's cell named them
 		}
 	};
@@ -168,10 +171,10 @@ bool ibPropertyCalcSchedule::GetProtocolValue(ibDataNode& row, ibReader reader)
 		const ibMetaId place = static_cast<ibMetaId>(lists->Children().size() + 1);
 		ibDataNode& link = lists->AddChild(0, place);
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Kind, static_cast<std::int32_t>(3));
-		link.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(links.GetId(index)));
+		link.SetValue(ibProtocol::ibSchema::ibProperties::Id, links.GetId(index));
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Title, links.GetName(index));
 		ibPropertyChoiceList fields;
-		GetScheduleFieldList(links.GetId(index), fields);
+		GetScheduleFieldList(desc, links.GetId(index), fields);
 		append(link, 0, fields);
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Schedule, ibDataValue::Child(lists));

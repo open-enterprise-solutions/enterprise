@@ -407,7 +407,7 @@ void ibWriteOperand(ibDataNode& node, const ibString& prefix, const ibFilterOper
 {
 	node.SetValue<ibString>(prefix + ibT("Path"), side.m_path);
 	node.SetValue<ibString>(prefix + ibT("Text"), side.m_presentation);
-	node.SetValue<std::int32_t>(prefix + ibT("Leaf"), static_cast<std::int32_t>(side.m_leafId));
+	node.SetValue<std::int64_t>(prefix + ibT("Leaf"), side.m_leafId);
 	// The TYPE is deliberately NOT packed — it is derived from the source the field is bound to, and
 	// a saved setting outlives the schema it was saved against. The value goes back as it was packed;
 	// nothing stored (Undefined) writes nothing.
@@ -419,7 +419,7 @@ void ibReadOperand(const ibDataNode& node, const ibString& prefix, ibFilterOpera
 {
 	side.m_path         = node.GetValue<ibString>(prefix + ibT("Path"));
 	side.m_presentation = node.GetValue<ibString>(prefix + ibT("Text"));
-	side.m_leafId       = static_cast<ibQueryId>(node.GetValue<std::int32_t>(prefix + ibT("Leaf")));
+	side.m_leafId       = node.GetValue<std::int64_t>(prefix + ibT("Leaf"));
 	side.m_type         = ibTypeDescription();
 	side.m_value        = ibDataNode();
 	if (auto value = node.FindChild(prefix + ibT("Value")))
@@ -640,9 +640,9 @@ bool ibSettingsDescriptionMemory::WriteNode(ibDataNode& node, const ibSettingsDe
 bool ibCompositionDescriptionMemory::ReadNode(const ibDataNode& node, ibCompositionDescription& composition)
 {
 	// THE MAIN TABLE IS A NUMBER, and its absence is a number too: a record written by a report (or
-	// by a list before one was picked) simply has no such property, and ibNOT_FOUND is what "nothing
+	// by a list before one was picked) simply has no such property, and an empty ibAppMetaId is what "nothing
 	// picked" IS. Nothing is resolved here — that is the whole reason the id is stored at all.
-	composition.m_mainTable = ibNOT_FOUND;
+	composition.m_mainTable = ibAppMetaId();
 	node.GetValue<ibAppMetaId>(kMainTableName, composition.m_mainTable);   // …left as it is when the name is absent
 	composition.m_arbitraryQuery = node.GetValue<bool>(kArbitraryQueryName);
 	composition.m_query     = node.GetValue<ibString>(kQueryName);
@@ -672,7 +672,7 @@ bool ibCompositionDescriptionMemory::WriteNode(ibDataNode& node, const ibComposi
 	// source IS the query"). So the table is written only when there is one, and its absence is a
 	// legitimate, complete record rather than a missing field.
 	if (composition.HasMainTable())
-		node.SetValue<ibAppMetaId>(kMainTableName, static_cast<std::int32_t>(composition.m_mainTable));
+		node.SetValue<ibAppMetaId>(kMainTableName, composition.m_mainTable);
 	if (composition.m_arbitraryQuery)
 		node.SetValue<bool>(kArbitraryQueryName, true);
 	node.SetValue<ibString>(kQueryName, composition.m_query);

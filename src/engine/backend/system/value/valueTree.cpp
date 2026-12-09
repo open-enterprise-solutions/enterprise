@@ -258,7 +258,7 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 			columns != nullptr ? columns->GetColumnByName(paParams[1]->GetString()) : nullptr;
 		if (colInfo == nullptr || rows == nullptr)
 			return true;
-		const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
+		const ibModelId id = colInfo->GetColumnId();
 		const ibValue& value = *paParams[0];
 		const std::vector<ibDataViewItem>* const candidates = colInfo->IsColumnIndexed()
 			? tree->GetRowsByValue(colInfo->GetColumnId(), value) : rows;
@@ -408,7 +408,7 @@ bool ibValueModelTree::ibValueModelTreeReturnLine::SetPropVal(const long lPropNu
 
 bool ibValueModelTree::ibValueModelTreeReturnLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const long id = m_ownerTree->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const std::int64_t id = m_ownerTree->m_methodHelperReturnLine.GetPropData(lPropNum);
 	switch (id)
 	{
 	case ePropRows:

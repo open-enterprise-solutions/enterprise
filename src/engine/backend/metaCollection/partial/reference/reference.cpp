@@ -208,8 +208,8 @@ ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibAppMetaId& id, con
 				std::lock_guard<std::mutex> lock(own->m_mtx);
 				size = own->m_live.size();
 			}
-			ibJournalInfo(ibT("reference"), ibT("miss %s <%i> table=%s/%u"),
-				ibGuid(objGuid).str(), static_cast<int>(id),
+			ibJournalInfo(ibT("reference"), ibT("miss %s <%lld> table=%s/%u"),
+				ibGuid(objGuid).str(), static_cast<long long>(id),
 				own ? ibT("yes") : ibT("no"), static_cast<unsigned>(size));
 		}
 		return nullptr;
@@ -224,7 +224,7 @@ ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibAppMetaId& id, con
 	// flushes a line to disk on every hit — measuring the thing by making it slower than it was.
 	static const bool s_traceRefs = ibDebugTraceEnabled("OES_TRACE_REFS");
 	if (s_traceRefs)
-		ibJournalInfo(ibT("reference"), ibT("hit %s <%i>"), ibGuid(objGuid).str(), static_cast<int>(id));
+		ibJournalInfo(ibT("reference"), ibT("hit %s <%lld>"), ibGuid(objGuid).str(), static_cast<long long>(id));
 	return it;
 }
 
@@ -549,8 +549,8 @@ int CompareTypes(const ibClassMetaclass lc, const ibValueMetaObjectRecordDataRef
 		return lk < rk ? -1 : 1;
 	if (lc != rc)
 		return lc < rc ? -1 : 1;
-	const ibMetaId lm = lo != nullptr ? lo->GetMetaId() : 0;
-	const ibMetaId rm = ro != nullptr ? ro->GetMetaId() : 0;
+	const std::int64_t lm = lo != nullptr ? lo->GetAppMetaId().GetValue() : 0;   // its package's too: two trees' 1005s are two types
+	const std::int64_t rm = ro != nullptr ? ro->GetAppMetaId().GetValue() : 0;
 	if (lm != rm)
 		return lm < rm ? -1 : 1;
 	return 0;
@@ -761,7 +761,7 @@ ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData*
 	// pays for resolving the metaobject, and only a miss needs one.
 	if (::IsReference(refClsid))   // the free clsid classifier — ibValue has a same-named member that hides it
 		if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(
-				static_cast<ibMetaId>(clsid_metaID(refClsid)), reference->m_guid))
+				clsid_appMetaId(refClsid), reference->m_guid))
 			return ReadAsAsked(live, load);
 
 	return Create(MetaObjectFromClsid(metaData, refClsid), reference->m_guid, load);
@@ -805,8 +805,9 @@ bool ibValueReferenceDataObject::GetValueByMetaId(const ibAppMetaId& id, ibValue
 // field's UNDEFINED resolves to the pinned twin, a field retyped away from the pin would not.
 bool ibValueReferenceDataObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const bool got = GetValueByMetaId(hop.m_id, out);
-	const ibValueMetaObjectAttributeBase* attribute = GetMetaObjectRef()->FindAnyAttributeObjectByFilter(hop.m_id);
+	const ibAppMetaId id(hop.m_id);
+	const bool got = GetValueByMetaId(id, out);
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObjectRef()->FindAnyAttributeObjectByFilter(id);
 	return CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
 
@@ -928,7 +929,7 @@ const ibSourceExplorer* ibValueReferenceDataObject::GetSourceExplorer() const
 	if (metaObject == nullptr)
 		return nullptr;   // unresolved / empty reference — no target type to describe, so the hop stops here
 	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), metaObject->GetMetaId(), GetClassType(), false, false))
+		ibT("Ref"), _("Ref"), metaObject->GetAppMetaId(), GetClassType(), false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	for (const auto object : metaObject->GetGenericAttributeArrayObject())
 		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
@@ -1082,7 +1083,7 @@ bool ibValueReferenceDataObject::GetPropVal(const long lPropNum, ibValue& pvarPr
 {
 	const long lPropAlias = m_members.GetPropAlias(lPropNum);
 	ibValueReferenceDataObject::PrepareRef();
-	const ibAppMetaId id = m_members.GetPropData(lPropNum);
+	const ibAppMetaId id(m_members.GetPropData(lPropNum));
 	if (!m_metaObject->IsDataReference(id)) {
 		if (lPropAlias == eTable && !GetValueByMetaId(id, pvarPropVal)) {
 			SetObjectValue(id, new ibValueTabularSectionDataObjectRef(this, m_metaObject->FindTableObjectByFilter(id), !m_newObject));
@@ -1190,7 +1191,7 @@ bool ibValueReferenceDataObject::DoSerialize(ibDataNode& node) const
 	// of this metaobject. The class id stays in the header for the fast path;
 	// this is what a reader consults when the fast path is not enough.
 	if (m_metaObject != nullptr)
-		node.SetValue(ibT("m"), (std::int32_t)m_metaObject->GetAppMetaId());
+		node.SetValue(ibT("m"), m_metaObject->GetAppMetaId());
 
 	node.SetValue(ibT("g"), m_reference_impl != nullptr
 		? ibGuid(m_reference_impl->m_guid).str()
@@ -1211,8 +1212,8 @@ bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 	//
 	// Absent (0) is not a mismatch: a value with no metaobject writes none
 	// (DoSerialize above), and the class id is all it has.
-	const ibAppMetaId storedMetaId = (ibMetaId)node.GetValue<ibAppMetaId>(ibT("m"));
-	if (storedMetaId != 0 && m_metaObject != nullptr
+	const ibAppMetaId storedMetaId = node.GetValue<ibAppMetaId>(ibT("m"));
+	if (storedMetaId.IsOk() && m_metaObject != nullptr
 		&& storedMetaId != m_metaObject->GetAppMetaId())
 		return false;
 

@@ -160,7 +160,7 @@ class BACKEND_API ibValueMetaObjectSharedAttributeColumn : public ibValueMetaObj
 		if (ibValueMetaObjectAttribute::IsDeleted())
 			return true;
 		const ibValueMetaObjectSharedAttribute* const src = GetSource();
-		return src != nullptr ? src->IsDeleted() : m_sourceMetaId == 0;
+		return src != nullptr ? src->IsDeleted() : !m_sourceMetaId.IsOk();
 	}
 
 	//support icons
@@ -196,11 +196,11 @@ class BACKEND_API ibValueMetaObjectSharedAttributeColumn : public ibValueMetaObj
 
 	private:
 
-	// The declaration, and its id. The id is what survives serialisation; the pointer
-	// is bound on load, because a metaobject is only reachable once the whole
-	// application is in memory.
+	// The declaration, and its id — global (core.h): a package's object may carry the application's shared
+	// attribute. The id is what survives serialisation; the pointer is bound on load, because a metaobject is
+	// only reachable once the whole application is in memory.
 	ibValuePtr<ibValueMetaObjectSharedAttribute> m_source;
-	ibAppMetaId m_sourceMetaId = 0;
+	ibAppMetaId m_sourceMetaId;
 
 	// Answered when the declaration is gone — never a null dereference, and never a
 	// silently wrong type.

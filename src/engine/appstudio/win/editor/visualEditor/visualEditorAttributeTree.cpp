@@ -320,7 +320,7 @@ void ibAttributeTree::AppendRows(const wxTreeItemId& parent, const ibProtocolNod
 		const std::vector<ibSourceHop> path = PathOf(row);
 		std::vector<ibAppMetaId> refTypes;
 		for (const ibProtocolNode& target : row.GetList(ibProtocol::ibView::ibFormDesigner::Targets))
-			refTypes.push_back(static_cast<ibMetaId>(target.AsInt()));
+			refTypes.push_back(target.AsInt());
 
 		// A ROOT row: the holder + head-of-path; a composition row: its path alone.
 		const auto found = row.GetId() != 0 ? m_entries.find(row.GetId()) : m_entries.end();
@@ -610,7 +610,7 @@ bool ibAttributeTree::PickSource(wxWindow* parent, const wxString& name,
 				continue;
 			std::vector<ibAppMetaId> refTypes;
 			for (const ibProtocolNode& target : row.GetList(ibProtocol::ibView::ibFormDesigner::Targets))
-				refTypes.push_back(static_cast<ibMetaId>(target.AsInt()));
+				refTypes.push_back(target.AsInt());
 			ibAttributeTreeItemData* const itemData = new ibAttributeTreeItemData(nullptr, PathOf(row), refTypes,
 				tableSection, 0, row.GetBool(ibProtocol::ibView::ibFormDesigner::UnderList));
 			const int image = imageOf(row);

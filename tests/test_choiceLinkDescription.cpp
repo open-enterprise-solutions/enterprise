@@ -52,7 +52,7 @@ TEST(ChoiceLinkDescription, ChoiceParameters_SurviveTheWire)
 {
 	ibChoiceParametersDescription params;
 	ibChoiceParameterRowDescription row;
-	row.m_parameter = 1008;
+	row.m_parameter = ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 1008);   // a package's field
 	row.m_source.AppendSource(1030);
 	row.m_onChange = ibChoiceParameterOnChange::Keep;
 	params.m_rows.push_back(row);
@@ -63,7 +63,7 @@ TEST(ChoiceLinkDescription, ChoiceParameters_SurviveTheWire)
 	ibChoiceParametersDescription read;
 	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::ReadNode(CrossTheWire(written), read));
 	ASSERT_EQ(read.m_rows.size(), 1u);
-	EXPECT_EQ(read.m_rows[0].m_parameter, (ibMetaId)1008);
+	EXPECT_EQ(read.m_rows[0].m_parameter, ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 1008));
 	EXPECT_EQ(read.m_rows[0].m_source.GetLeaf(), (ibSourceId)1030);
 	EXPECT_EQ(read.m_rows[0].m_onChange, ibChoiceParameterOnChange::Keep);
 	EXPECT_TRUE(read == params);

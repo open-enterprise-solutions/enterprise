@@ -134,7 +134,7 @@ std::vector<ibSourceId> ibValueTabularSectionDataObjectBase::GetLinked(const ibS
 	std::vector<ibSourceId> linked;
 	const ibSourceDescription changed(edited);
 	for (const auto& column : m_recordColumnCollection->m_listColumnInfo) {
-		const ibMetaId& id = column.first;
+		const ibSourceId id = column.first;
 		if (id != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(id), GetChoiceParameters(id), changed))
 			linked.push_back(id);
 	}
@@ -642,7 +642,7 @@ void ibValueTabularSectionDataObjectBase::DescribeNewRow(ibNewRowColumns& column
 {
 	for (const auto object : m_metaTable->GetGenericAttributeArrayObject())
 		if (!m_metaTable->IsLineNumber(object->GetAppMetaId()))
-			columns.push_back({ object->GetMetaId(), [object]() { return object->CreateValue(); } });
+			columns.push_back({ object->GetColumnId(), [object]() { return object->CreateValue(); } });
 }
 
 long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const ibDataViewItem& contextRow)
@@ -660,7 +660,7 @@ long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const i
 		for (size_t i = 0; i < GetModelComposer().GroupCount(); ++i) {
 			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
 			if (!GetModelComposer().GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
-			const ibMetaId col = GetColumnIdByName(field);
+			const ibModelId col = GetColumnIdByName(field);
 			if (col != ibNOT_FOUND)
 				rowData->AppendTableValue(col, ctx->GetTableValue(col));
 		}
@@ -674,7 +674,7 @@ long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const i
 	std::vector<std::pair<ibString, ibValue>> defaults;
 	ibCollectFilterDefaults(GetModelComposer().GetCurrentFilterDesc().m_nodes, GetModelComposer().GetMetaData(), defaults);
 	for (const std::pair<ibString, ibValue>& one : defaults) {
-		const ibMetaId col = GetColumnIdByName(one.first);
+		const ibModelId col = GetColumnIdByName(one.first);
 		if (col != ibNOT_FOUND)
 			rowData->AppendTableValue(col, one.second);
 	}

@@ -149,7 +149,7 @@ bool ibValueMetaObjectCommand::Execute(ibInterfaceCommandType /*cmdType*/, ibBac
 bool ibValueMetaObjectCommand::GetCommandByHop(const ibCommandHop& hop, ibValue& out)
 {
 	for (ibValueMetaObjectCommand* sub : GetSubCommands())
-		if (sub != nullptr && sub->CompareId(hop.m_id)) {
+		if (sub != nullptr && sub->GetAppMetaId() == hop.m_id) {
 			out = static_cast<const ibValue*>(sub);   // const-ref to the sub-command — itself command-capable
 			return true;
 		}
@@ -171,19 +171,21 @@ const ibValueMetaObjectCommandGroup* ibValueMetaObjectCommand::GetCommandGroup()
 {
 	if (m_metaData == nullptr)
 		return nullptr;
-	const long key = m_propertyGroup->GetValue().GetInteger();
+	long long key = ibNOT_FOUND;   // whole: a declared group's is its application's metaId
+	m_propertyGroup->GetValue().GetNumber().ToInt(key);
 	// A platform group — the usual case — is answered without looking anything up.
 	for (const ibInterfaceCommandSection area : g_platformCommandGroups)
 		if (key == area)
 			return nullptr;
 	const ibValueMetaObjectCommandGroup* group =
-		m_metaData->FindAnyObjectByFilter<ibValueMetaObjectCommandGroup>(static_cast<ibMetaId>(key), g_metaCommandGroupCLSID);
+		m_metaData->FindAnyObjectByFilter<ibValueMetaObjectCommandGroup>(key, g_metaCommandGroupCLSID);
 	return group != nullptr && !group->IsDeleted() ? group : nullptr;
 }
 
 ibInterfaceCommandSection ibValueMetaObjectCommand::GetCommandSection() const
 {
-	const long key = m_propertyGroup->GetValue().GetInteger();
+	long long key = ibNOT_FOUND;   // whole: a declared group's is its application's metaId
+	m_propertyGroup->GetValue().GetNumber().ToInt(key);
 	for (const ibInterfaceCommandSection area : g_platformCommandGroups)
 		if (key == area)
 			return area;
@@ -222,7 +224,7 @@ bool ibValueMetaObjectCommand::FillGroupList(ibPropertyList* prop)
 		if (group == nullptr || group->IsDeleted())
 			continue;
 		// The group's own picture when it has one — the one it will stand with; otherwise the kind's.
-		prop->AppendItem(group->GetName(), group->GetLabel(), group->GetMetaId(),
+		prop->AppendItem(group->GetName(), group->GetLabel(), group->GetAppMetaId(),
 			group->IsEmptyPicture() ? ibPictureDescription(group->GetClassType()) : group->GetPictureDesc(), group);
 	}
 	return true;

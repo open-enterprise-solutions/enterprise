@@ -13,7 +13,7 @@
 #include "core/fstring.h"   // ibString
 
 #include "frmserver/frmserver.h"
-#include "core/core.h"    // ibMetaId
+#include "core/core.h"
 #include "frmserver/visualView/ctrl/frame.h"       // ibControlFrame — the cell a value is chosen for
 #include "frmserver/visualView/ctrl/typeControl.h" // ibTypeControlFactory — …and the type it stands on
 
@@ -28,7 +28,7 @@ struct ibSettingsDescription;
 // none on a flat list, which the tree draws with the attribute picture. The field written is handed back, for what its
 // caller adds to it (a search's: what the current row holds in it).
 FRMSERVER_API ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const ibString& presentation,
-	ibMetaId id, const ibTypeDescription& type, bool available, const ibPictureDescription& picture,
+	std::int64_t id, const ibTypeDescription& type, bool available, const ibPictureDescription& picture,
 	const ibMetaData* metaData);
 
 // WHICH OF THESE TYPES ARE REFERENCES, AND TO WHAT — the answer the desktop's field tree asks the application for

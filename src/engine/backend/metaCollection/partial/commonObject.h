@@ -3084,7 +3084,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 		class ibValueRecordSetObjectRegisterKeyDescriptionValue : public ibValueDynamicMembers {
 	public:
 
-			ibValueRecordSetObjectRegisterKeyDescriptionValue(ibValueRecordSetObject* recordSet = nullptr, const ibAppMetaId& id = ibNOT_FOUND);
+			ibValueRecordSetObjectRegisterKeyDescriptionValue(ibValueRecordSetObject* recordSet = nullptr, const ibAppMetaId& id = ibAppMetaId());
 			virtual ~ibValueRecordSetObjectRegisterKeyDescriptionValue();
 
 			virtual bool IsEmpty() const { return false; }

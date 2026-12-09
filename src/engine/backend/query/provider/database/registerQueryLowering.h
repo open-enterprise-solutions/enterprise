@@ -1543,11 +1543,15 @@ inline bool ibRegisterFoldOffersColumn(const TReg* reg,
 // id then does not depend on what else a surface publishes before it, and two columns of one surface
 // cannot meet on one number (Max, 2026-09-16: "take the real metas and feed them into the generator").
 //
-// ⚠ ONE WRAP, AND THE BODY STAYS SMALL. The body is `owner × 32 + no`, stamped once: a metaId of 1400 comes
-// out near three million, and a further reading of the surface (an alias twin, one more digit) still fits
-// an `int` for metaIds up to about 130 000 (queryColumn.h, CanComposeSyntheticId). Wrapping twice to keep the
-// two families apart multiplied by eight more for nothing — `no` 0 already does.
+// ⚠ ONE WRAP. The body is `owner × 32 + no`, stamped once: the owner is the column's id — its application's
+// metaId, a package's below 2⁵⁶ — so the body fits the 64-bit `ibQueryId` (asserted below), and the stamp is
+// exact while it fits and a hash past it (queryColumn.h, SyntheticId): a further reading of the surface wraps it
+// again, at any depth. Wrapping twice
+// to keep the two families apart would spend a stamp for nothing — `no` 0 already does.
 inline constexpr unsigned int ibRegColumnsPerOwner = 32;
+static_assert(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1).GetValue()
+	<= (INT64_MAX - static_cast<ibQueryId>(ibRegColumnsPerOwner - 1)) / static_cast<ibQueryId>(ibRegColumnsPerOwner),
+	"the widest owner's body must fit an ibQueryId before it is stamped");
 inline ibQueryId ibRegDerivedColumnId(ibQueryId owner, unsigned int no = 0)
 {
 	ibASSERT(no < ibRegColumnsPerOwner);

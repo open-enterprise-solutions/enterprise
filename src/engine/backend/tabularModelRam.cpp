@@ -23,7 +23,7 @@ ibModelId ibRamValueStorage::ColumnIdByName(const ibString& name) const
 {
 	if (m_columns == nullptr) return ibNOT_FOUND;
 	const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = m_columns->GetColumnByName(name);
-	return info != nullptr ? static_cast<ibMetaId>(info->GetColumnId()) : ibModelId(ibNOT_FOUND);
+	return info != nullptr ? info->GetColumnId() : ibModelId(ibNOT_FOUND);
 }
 
 // ibRamValueStorage::SplitField — cut a field path on '.' → HEAD storage column id + the dotted TAIL (reference
@@ -586,7 +586,7 @@ unsigned int ibValueModelStorage::RunComposerPage(const ibDataViewItem& parent, 
 //
 // ⚠ THE ROWS ARE READ IN STORAGE ORDER, not in display order, and that is deliberate: a `Find` is
 // asked of the DATA. The first row a scan would have stopped on is the first row here.
-void ibValueModelStorage::ibColumnIndex::EnsureBuilt(const ibValueModelStorage* model, unsigned int columnId)
+void ibValueModelStorage::ibColumnIndex::EnsureBuilt(const ibValueModelStorage* model, ibModelId columnId)
 {
 	if (model == nullptr)
 		return;
@@ -600,7 +600,7 @@ void ibValueModelStorage::ibColumnIndex::EnsureBuilt(const ibValueModelStorage* 
 		const ibDataViewItem& item = model->GetItem(row);
 		ibComposerNode* node = model->GetViewData<ibComposerNode>(item);
 		if (node != nullptr)
-			m_rows[node->GetTableValue((ibModelId)columnId)].push_back(item);
+			m_rows[node->GetTableValue(columnId)].push_back(item);
 	}
 
 	m_builtAt = generation;

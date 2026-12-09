@@ -53,10 +53,10 @@ ibValueMetaObjectSection* FindSection(ibMetaData* metaData, const ibString& name
 	// The SAME finder answers both: its filter is a template, so a name and an id are two spellings
 	// of one question rather than two searches. The class filter stands either way, so a number that
 	// happens to be some other object's id finds nothing here instead of finding the wrong thing.
-	long asId = 0;
-	if (nameOrId.ToLong(&asId) && asId > 0)
+	long long asId = 0;   // the application's metaId (core/appMetaId.h), as the text writes it
+	if (nameOrId.ToLongLong(&asId) && asId > 0)
 		return metaData->FindAnyObjectByFilter<ibValueMetaObjectSection>(
-			static_cast<ibMetaId>(asId), g_metaSectionCLSID, /*use_child_filter*/ true);
+			asId, g_metaSectionCLSID, /*use_child_filter*/ true);
 
 	return metaData->FindAnyObjectByFilter<ibValueMetaObjectSection>(
 		nameOrId, g_metaSectionCLSID, /*use_child_filter*/ true);
@@ -122,7 +122,7 @@ bool ReadId(const ibDataValue& value, ibAppMetaId& id)
 	if (value.Kind() != ibDataKind::Number)
 		return false;
 
-	id = (ibMetaId)value.AsInt();
+	id = value.AsInt();
 	return true;
 }
 
@@ -255,14 +255,14 @@ public:
 		if (auto many = params.FindField(ArgIds().Name())) {
 			if (many->Kind() == ibDataKind::Array)
 				for (const ibDataValue& one : many->AsArray()) {
-					ibAppMetaId id = 0;
+					ibAppMetaId id;
 					if (ReadId(one, id))
 						wanted.push_back(id);
 				}
 		}
 
 		if (auto one = params.FindField(ArgId().Name())) {
-			ibAppMetaId id = 0;
+			ibAppMetaId id;
 			if (ReadId(*one, id))
 				wanted.push_back(id);
 		}
@@ -282,7 +282,7 @@ public:
 
 			if (object == nullptr || object->IsDeleted()) {
 				failed.push_back(ibDataValue::String(
-					ibString::Format(ibMcpText("#%d - no such object"), (int)id)));
+					ibString::Format(ibMcpText("#%lld - no such object"), static_cast<long long>(id))));
 				continue;
 			}
 
@@ -322,7 +322,7 @@ public:
 			metaData->Modify(true);
 
 		result.SetValue(ibT("section"), section->GetName());
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)section->GetAppMetaId()));
+		result.SetValue(ibT("id"), section->GetAppMetaId());
 		result.AddField(remove ? ibT("removed") : ibT("included"), ibDataValue::Array(done));
 
 		if (!failed.empty())
@@ -446,7 +446,7 @@ public:
 						std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 						entry->SetValue(ibT("name"), object->GetName());
 						entry->SetValue(ibT("kind"), object->GetClassName());
-						entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+						entry->SetValue(ibT("id"), object->GetAppMetaId());
 
 						const auto where = shownIn.find(object);
 						if (where != shownIn.end())
@@ -459,7 +459,7 @@ public:
 
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 				entry->SetValue(ibT("section"), here);
-				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)section->GetAppMetaId()));
+				entry->SetValue(ibT("id"), section->GetAppMetaId());
 				entry->AddField(ibT("count"), ibDataValue::Int((std::int64_t)items.size()));
 				entry->AddField(ibT("items"), ibDataValue::Array(items));
 
@@ -517,7 +517,7 @@ public:
 					std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 					entry->SetValue(ibT("name"), object->GetName());
 					entry->SetValue(ibT("kind"), object->GetClassName());
-					entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+					entry->SetValue(ibT("id"), object->GetAppMetaId());
 					homeless.push_back(ibDataValue::Child(entry));
 				}
 			}

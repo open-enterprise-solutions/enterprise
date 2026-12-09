@@ -155,11 +155,9 @@ void WriteRecords(const std::vector<ibMetaDiffRecord>& records, ibDataNode& resu
 						static_cast<unsigned long long>(any->GetClassType())));
 			}
 			if (rec.m_left != nullptr)
-				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::LeftId,
-					static_cast<std::int32_t>(rec.m_left->GetMetaId()));
+				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::LeftId, rec.m_left->GetAppMetaId());
 			if (rec.m_right != nullptr)
-				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::RightId,
-					static_cast<std::int32_t>(rec.m_right->GetMetaId()));
+				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::RightId, rec.m_right->GetAppMetaId());
 			// Side summaries for object rows (name on each side).
 			if (rec.m_left != nullptr)
 				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::Left, rec.m_left->GetName());
@@ -220,7 +218,7 @@ bool ApplyReplace(ibMetaData* targetMeta, ibMetaData* sourceMeta,
 
 ibValueMetaObject* FindById(ibMetaData* meta, const ibAppMetaId& id)
 {
-	return (meta != nullptr && id > 0) ? ibFindMetaObjectById(meta, id) : nullptr;
+	return (meta != nullptr && id.IsOk()) ? ibFindMetaObjectById(meta, id) : nullptr;
 }
 
 } // namespace
@@ -270,9 +268,9 @@ std::function<void()> ibSchemaApplicationCompare::Command(const ibSession& sessi
 
 	struct ibOpSpec {
 		ibOp op = ibOp::Add;
-		ibAppMetaId leftId = 0;
-		ibAppMetaId rightId = 0;
-		ibAppMetaId parentId = 0;
+		ibAppMetaId leftId;
+		ibAppMetaId rightId;
+		ibAppMetaId parentId;
 	};
 	// No ops — the rows chosen were all of a kind the tab does not send (a reorder): nothing applied, and said so, as the
 	// desktop's "applied to 0".

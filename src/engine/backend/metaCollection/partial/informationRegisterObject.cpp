@@ -47,7 +47,7 @@ bool ibValueRecordSetObjectInformationRegister::SaveData(bool replace, bool clea
 		const ibAppMetaId period = m_metaObject->GetRegisterPeriod()->GetAppMetaId();
 		for (long row = 0; row < GetRowCount(); row++)
 			if (ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(row)))
-				node->SetValue(period, TruncateToPeriod(node->GetTableValue(period), unit), true);
+				node->SetValue(period.GetValue(), TruncateToPeriod(node->GetTableValue(period.GetValue()), unit), true);
 		if (FindKeyValue(period))
 			SetKeyValue(period, TruncateToPeriod(GetKeyValue(period), unit));
 	}
@@ -59,7 +59,7 @@ bool ibValueRecordSetObjectInformationRegister::SaveData(bool replace, bool clea
 const ibSourceExplorer* ibValueRecordManagerObjectInformationRegister::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 

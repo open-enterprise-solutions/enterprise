@@ -45,8 +45,9 @@ private:
 
 	// ONE CANDIDATE — the field, as it is called and as it is drawn. Id 0 is "nothing governs it",
 	// which is a choice like any other and so stands in the same list rather than beside it as a button.
+	// The id is its list's: a type's application's metaId (core/appMetaId.h), a field's row.
 	struct ibCandidate {
-		ibMetaId            m_id = 0;
+		std::int64_t        m_id = 0;
 		ibSourceDescription m_path;   // a field's — the hops the link stores (a type's: none)
 		wxString            m_label;
 		wxIcon              m_icon;

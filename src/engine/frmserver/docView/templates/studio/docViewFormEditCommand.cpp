@@ -34,7 +34,7 @@ void ibFormDesignView::ReadPath(const ibDataNode& node, ibCommandDescription& de
 		return;
 	for (const ibDataValue& hop : hops->AsArray()) {
 		if (hop.Kind() == ibDataKind::Child)
-			desc.AppendCommand(static_cast<ibMetaId>(hop.AsChild()->GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Id)));
+			desc.AppendCommand(hop.AsChild()->GetValue<std::int64_t>(ibProtocol::ibView::ibFormDesigner::Id));
 	}
 	const std::int32_t kind = node.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Kind);
 	desc.SetCommandType(kind != 0 ? static_cast<ibInterfaceCommandType>(kind) : ibInterfaceCommandType_Default);

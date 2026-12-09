@@ -7,7 +7,7 @@
 #include "backend/propertyManager/propertyObject.h"   // ibPropertyObject::GetMetaData
 
 ibVariantDynamicSource::ibVariantDynamicSource(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibPropertyObject* owner)
-	: ibVariant(ibValueTypes::TYPE_VALUE), m_tableId(queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND),
+	: ibVariant(ibValueTypes::TYPE_VALUE), m_tableId(queryable != nullptr ? queryable->GetQueryTableId() : 0),
 	// Resolve the owner's SPECIFIC application ONCE, here, and keep the metadata — NOT the owner pointer (which, for a
 	// form-attribute's transient dynamic list, dangles once the list is re-materialised). (CONST owner: the non-const
 	// GetMetaData wxFAILs.)
@@ -28,7 +28,7 @@ std::shared_ptr<const ibBackendQueryable> ibVariantDynamicSource::GetQueryable()
 {
 	// Re-resolve LIVE every time — never a cached pointer. The descriptor by the id, THROUGH the owner's metadata
 	// factory (per-application → global), asked for its source as declared; null if the source was deleted.
-	if (m_tableId == ibNOT_FOUND)
+	if (m_tableId == 0)
 		return nullptr;
 	ibQueryableFactory* factory = ibVariantSourceFactory(m_metaData);
 	ibQueryableSourceDescriptor* const descriptor = factory != nullptr ? factory->ResolveDescriptorById(m_tableId) : nullptr;
@@ -39,7 +39,7 @@ const ibQueryableSourceDescriptor* ibVariantDynamicSource::GetDescriptor() const
 {
 	// Re-resolve LIVE, same id as GetQueryable, THROUGH the owner's metadata factory — the descriptor (its command +
 	// column surface, FillSourceExplorer) is the copy's OWN, so the columns are the copy's. Null when deleted.
-	if (m_tableId == ibNOT_FOUND)
+	if (m_tableId == 0)
 		return nullptr;
 	ibQueryableFactory* factory = ibVariantSourceFactory(m_metaData);
 	return factory != nullptr ? factory->ResolveDescriptorById(m_tableId) : nullptr;
@@ -47,7 +47,7 @@ const ibQueryableSourceDescriptor* ibVariantDynamicSource::GetDescriptor() const
 
 void ibVariantDynamicSource::SetQueryable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
-	m_tableId = queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND;
+	m_tableId = queryable != nullptr ? queryable->GetQueryTableId() : 0;
 }
 
 ibString ibVariantDynamicSource::GetString() const

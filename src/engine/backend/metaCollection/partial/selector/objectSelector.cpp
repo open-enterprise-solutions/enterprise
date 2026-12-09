@@ -225,7 +225,7 @@ bool ibValueSelectorRegisterDataObject::SetPropVal(const long lPropNum, const ib
 
 bool ibValueSelectorRegisterDataObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaId& id = m_members.GetPropData(lPropNum);
+	const ibAppMetaId id = m_members.GetPropData(lPropNum);
 	if (m_keyValues.empty()) {
 		if (!appData->StudioMode()) {
 			pvarPropVal = ibValue(ibValueTypes::TYPE_NULL);
@@ -274,7 +274,7 @@ bool ibValueSelectorDocumentJournalDataObject::SetPropVal(const long lPropNum, c
 
 bool ibValueSelectorDocumentJournalDataObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaId& id = m_members.GetPropData(lPropNum);
+	const ibAppMetaId id = m_members.GetPropData(lPropNum);
 	if (m_current.empty()) {
 		if (!appData->StudioMode()) {
 			pvarPropVal = ibValue(ibValueTypes::TYPE_NULL);

@@ -518,7 +518,7 @@ public:
 			// the journal navigable rather than merely readable.
 			if (!row.ref_guid.IsEmpty()) {
 				entry->SetValue(ibT("refGuid"), row.ref_guid);
-				entry->AddField(ibT("refMetaId"), ibDataValue::Int((std::int64_t)row.ref_meta_id));
+				entry->SetValue(ibT("refMetaId"), row.ref_meta_id);
 			}
 
 			rows.push_back(ibDataValue::Child(entry));

@@ -94,7 +94,7 @@ public:
 				const long r = t.AppendRow();
 				for (const std::shared_ptr<const ibBackendQueryColumn>& c : m_columns) {
 					ibValue v;
-					rows->GetValueByMetaId(rows->GetItem(i), static_cast<unsigned int>(c->GetColumnId()), v);
+					rows->GetValueByMetaId(rows->GetItem(i), c->GetColumnId(), v);
 					t.SetCell(r, c->GetColumnId(), v);
 				}
 			}

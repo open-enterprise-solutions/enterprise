@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-#include "core/clsid.h"
+#include "core/clsid.h"   // …and under it core/appMetaId.h — ibMetaId, ibPackageId, ibAppMetaId
 
 // The UNDEFINED value type's clsid — the canonical "no concrete type"; base-level so low-level code can name it.
 constexpr ibClassId g_valueUndefinedCLSID = primitive_to_clsid("VL_UNDF");
@@ -35,28 +35,37 @@ constexpr ibClassId g_valueListCLSID = value_to_clsid("VL_VLST");
 //*                                 Special structures                                      *
 //*******************************************************************************************
 
-typedef int ibMetaId;
-// THE APPLICATION'S METAID — a metaId as the application sees it: what its types' ids, its tables' names and every
-// registry by number key on. A distinct name so an id the application keys on reads apart from a bare metaId.
-typedef ibMetaId ibAppMetaId;
-// A ROLE'S ID — its application's metaId.
-typedef ibAppMetaId ibRoleId;
-// A metaId acting as a SOURCE-binding hop (an element of a control's binding
-// path: attribute id, then field / reference / column ids). A distinct name so a
-// binding chain reads as source ids, not as arbitrary metaIds.
-typedef int ibSourceId;
+// (ibMetaId, ibPackageId and ibAppMetaId — what a dynamic clsid is made of — are core/appMetaId.h's, under clsid.h.)
+
+// A SOURCE'S ID — a node of what a source offers and a hop of a control's binding path: attribute id, then field /
+// reference / column ids. A declared attribute's is its application's metaId as a number — two of one object, its own
+// and a package's added to it, are two ids — a synthetic one negative. A distinct name so a binding chain reads as
+// source ids, not as arbitrary metaIds.
+typedef std::int64_t ibSourceId;
 typedef int ibFormId;
 typedef int ibActionId;
 
 // THE QUERY LAYER'S OWN NUMBER — a queryable's table (ibBackendQueryable::GetQueryTableId) and a column within it
 // (ibBackendQueryColumn::GetColumnId), the key of a row it reads (ibRowMetaValues): a metaobject's and a declared
 // attribute's are their application's metaId as a number, a table with no metaobject behind it (temp, computed) 0, a
-// synthetic column negative. The query layer speaks no metadata.
-typedef int ibQueryId;
+// synthetic column negative. The query layer speaks no metadata; where it meets the metadata, the id is turned into
+// an ibAppMetaId in the open.
+typedef std::int64_t ibQueryId;
 
 // A MODEL'S COLUMN — a table's field: the number an ibDataViewModel / ibValueModel files a cell under and a view asks
 // it by. The model's own, beside the query field (ibQueryId) a column may have been made from.
-typedef int ibModelId;
+typedef std::int64_t ibModelId;
+
+// A ROLE'S ID — its application's metaId: an object keeps its rights by role, and the application's role 1005 and a
+// package's are two roles.
+typedef ibAppMetaId ibRoleId;
+
+// ⭐ A PACKAGE'S ID, FOLDED FROM ITS GUID — its root's, the one its blob is headed with: the same in every base it is
+// installed in, so its classes and its tables are named alike everywhere. FNV-1a over the guid's 16 bytes, spread over
+// [1, kPackageIdEnd) — 24 bits, 0 being the application's own; two packages of one application folding alike are
+// refused as the second joins (≈ n²/2^25 — 1.2·10⁻⁵ among twenty). The metaIds inside it are its own counter's, 32 bits
+// as the application's (Max, 2026-12-08, 2026-12-09).
+CORE_API ibPackageId make_packageId(const class ibGuid& guid);
 
 // A command's id carries THIS bit to say "after running me on the model, ALSO start the row's inline editor on
 // the front". A model BAKES it into its Edit id in the enum (`eEditValue = <n> | eStartEditingFlag`) — for the MODEL

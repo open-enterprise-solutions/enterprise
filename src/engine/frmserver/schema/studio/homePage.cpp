@@ -63,7 +63,7 @@ void ibSchemaHomePage::Build(const ibSession& session, const ibDataNode& args, i
 			continue;
 
 		ibDataNode& row = forms.AddChild(0, metaForm->GetAppMetaId());
-		row.SetValue(ibProtocol::ibSchema::ibHomePage::Id, static_cast<std::int32_t>(metaForm->GetAppMetaId()));
+		row.SetValue(ibProtocol::ibSchema::ibHomePage::Id, metaForm->GetAppMetaId());   // as the page holds it (core/appMetaId.h)
 		row.SetValue(ibProtocol::ibSchema::ibHomePage::Name, metaForm->GetName());
 		row.SetValue(ibProtocol::ibSchema::ibHomePage::FullName, metaForm->GetFullName());
 		row.SetValue(ibProtocol::ibSchema::ibHomePage::Picture, ibBackendPicture::SendPicture(metaForm->GetClassType()));
@@ -72,7 +72,7 @@ void ibSchemaHomePage::Build(const ibSession& session, const ibDataNode& args, i
 			continue;
 		}
 		if (const ibValueMetaObject* const owner = metaForm->GetParent()) {
-			row.SetValue(ibProtocol::ibSchema::ibHomePage::Owner, static_cast<std::int32_t>(owner->GetAppMetaId()));
+			row.SetValue(ibProtocol::ibSchema::ibHomePage::Owner, owner->GetAppMetaId());
 			row.SetValue(ibProtocol::ibSchema::ibHomePage::OwnerName, owner->GetFullName());
 			row.SetValue(ibProtocol::ibSchema::ibHomePage::OwnerPicture, ibBackendPicture::SendPicture(owner->GetClassType()));
 		}

@@ -257,7 +257,7 @@ public:
 	ibFormAttributeValue* GetAttribute(const ibString& name) const;
 	ibFormAttributeValue* GetAttribute(unsigned int idx) const;
 	// Path-head resolve: a binding stores the attribute's id at path[0].
-	ibFormAttributeValue* FindAttributeById(const ibMetaId& id) const;
+	ibFormAttributeValue* FindAttributeById(const ibSourceId& id) const;
 	// The main entry — found by the attribute's Main flag (single source of truth).
 	ibFormAttributeValue* GetMainAttribute() const;
 	// Make entry the SOLE main attribute (sets its flag, clears it on all others).
@@ -294,7 +294,7 @@ public:
 	ibFormCommandValue* AddFormCommand(const ibString& name, const ibString& procedure = ibEmptyString);
 	const std::vector<ibValuePtr<ibFormCommandValue>>& GetFormCommands() const { return m_formCommands; }
 	ibFormCommandValue* GetFormCommand(const ibString& name) const;
-	ibFormCommandValue* FindFormCommandById(const ibMetaId& id) const;
+	ibFormCommandValue* FindFormCommandById(const ibSourceId& id) const;
 
 	// ibBackendCommandSender — the form is the command SOURCE / entry hop: resolve an id to a command-capable
 	// value. Either the id is an application command / object command (a command metaobject, itself command-capable, which
@@ -500,7 +500,7 @@ public:
 	// script Controls collection + design-time name-conflict; the form tree is small.
 	std::vector<ibValueControl*> GetControlList() const;
 	// The control bound to the attribute `id` (its source path starts there) — null when none shows it.
-	ibValueControl* FindControlByAttributeId(const ibMetaId& id) const;
+	ibValueControl* FindControlByAttributeId(const ibSourceId& id) const;
 
 public:
 

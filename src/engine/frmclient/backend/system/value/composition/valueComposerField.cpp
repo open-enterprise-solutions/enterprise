@@ -34,14 +34,14 @@ bool ibValueCompositionField::CompareValueNE(const ibVariant& cParam) const {
 bool ibValueCompositionField::DoSerialize(ibDataNode& node) const {
 	node.SetValue(ibT("p"), m_path);
 	node.SetValue(ibT("n"), m_presentation);
-	node.SetValue(ibT("l"), (std::int32_t)m_leafId);
+	node.SetValue(ibT("l"), m_leafId);
 	return true;
 }
 
 bool ibValueCompositionField::DoDeserialize(const ibDataNode& node) {
 	m_path = node.GetValue<ibString>(ibT("p"));
 	m_presentation = node.GetValue<ibString>(ibT("n"));
-	m_leafId = (ibMetaId)node.GetValue<ibQueryId>(ibT("l"));
+	m_leafId = node.GetValue<ibQueryId>(ibT("l"));
 	m_typeDescription = ibTypeDescription();
 	return true;
 }
@@ -58,7 +58,7 @@ const ibString kPredefinedText   = ibT("n");    // how it reads — the engine's
 
 bool ibValueCompositionPredefined::DoSerialize(ibDataNode& node) const
 {
-	node.SetValue(kPredefinedMetaId, (std::int32_t)m_metaId);
+	node.SetValue(kPredefinedMetaId, m_metaId);
 	node.SetValue(kPredefinedGuid, m_guid.str());
 	node.SetValue(kPredefinedText, m_written);
 	return true;
@@ -66,7 +66,7 @@ bool ibValueCompositionPredefined::DoSerialize(ibDataNode& node) const
 
 bool ibValueCompositionPredefined::DoDeserialize(const ibDataNode& node)
 {
-	m_metaId  = (ibMetaId)node.GetValue<ibAppMetaId>(kPredefinedMetaId);
+	m_metaId  = node.GetValue<ibAppMetaId>(kPredefinedMetaId);
 	m_guid    = ibGuid(node.GetValue<ibString>(kPredefinedGuid));
 	m_written = node.GetValue<ibString>(kPredefinedText);
 	return true;

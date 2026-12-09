@@ -45,7 +45,7 @@ std::vector<ibAppMetaId> ibPGChartBindingProperty::IdsOf(const ibVariant& value)
 	if (node.Kind() != ibDataKind::Array)
 		return ids;
 	for (const ibDataValue& item : node.AsArray())
-		ids.push_back(static_cast<ibMetaId>(item.AsInt()));
+		ids.push_back(item.AsInt());
 	return ids;
 }
 
@@ -96,7 +96,7 @@ bool ibPGChartBindingProperty::IntToValue(ibVariant& value, int number, ibPGProp
 {
 	if (number < 0 || number >= static_cast<int>(m_choices.GetCount()))
 		return false;
-	value = ValueOf(value, std::vector<ibAppMetaId>{ static_cast<ibMetaId>(m_choices.GetValue(number)) });
+	value = ValueOf(value, std::vector<ibAppMetaId>{ m_choices.GetValue(number) });
 	return true;
 }
 
@@ -161,7 +161,7 @@ ibPGEditorDialogAdapter* ibPGChartBindingProperty::GetEditorDialog() const
 			wxImageList* imageList = tc->GetImageList();
 			const ibPGChoices& choices = dlgProp->GetChoices();
 			for (unsigned int idx = 0; idx < choices.GetCount(); idx++) {
-				const ibAppMetaId id = choices.GetValue(idx);
+				const ibAppMetaId id(choices.GetValue(idx));
 				const wxBitmapBundle& bitmap = choices.Item(idx).GetBitmap();
 				const int icon = bitmap.IsOk() ? imageList->Add(bitmap.GetBitmap(wxSize(icon_size, icon_size))) : -1;
 				const wxTreeItemId item = tc->AppendItem(tc->GetRootItem(), choices.GetLabel(idx),

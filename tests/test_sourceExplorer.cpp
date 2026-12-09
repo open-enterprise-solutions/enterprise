@@ -74,8 +74,8 @@ TEST(SourceExplorer, TableSectionResolvesNestedColumn) {
 // ---------------------------------------------------------------------------
 TEST(SourceExplorer, ReferenceVariantClassifiedFromClsid) {
     const ibTypeDescription str(g_valueStringCLSID);
-    const ibClassId refA = reference_to_clsid(1001);
-    const ibClassId refB = reference_to_clsid(1002);
+    const ibClassId refA = reference_to_clsid(ibAppMetaId(0, 1001));
+    const ibClassId refB = reference_to_clsid(ibAppMetaId(0, 1002));
 
     ibSourceExplorer root(wxT("Root"), 1, str);
     root.AppendColumn(wxT("Name"),  30, str);                                              // scalar

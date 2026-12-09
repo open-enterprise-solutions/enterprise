@@ -19,7 +19,7 @@ void ibValueMetaObjectStoredValue::ContributeTables(ibSchemaSnapshot& out) const
 	// (GetPhysicalTableName is static "sys_const"), and the table itself is owned by CreateConstantSQLTable
 	// (its DEFAULT '6' PRIMARY KEY single-row scaffold the snapshot can't model). So every constant
 	// merges its value column into the one external sys_const entry; the differ manages only the columns.
-	static const ibAppMetaId kSysConstTableId = (ibMetaId)0x40000001;   // sentinel — sys_const is not a single metaobject
+	static const ibAppMetaId kSysConstTableId(0, 0x40000001);   // sentinel — sys_const is not a single metaobject
 
 	// Shared find-or-create: the first constant marks it external + sets the handle; each constant Adds
 	// its VALUE COLUMN. No rows — a constant is structure only.
@@ -28,5 +28,7 @@ void ibValueMetaObjectStoredValue::ContributeTables(ibSchemaSnapshot& out) const
 	// very same column it recorded before the value column existed as an object of its own: no ALTER,
 	// no re-add, no migration. If it ever starts reporting an identity of its own, the differ reads
 	// that as "old column gone, new column added" — a DROP plus an ADD that empties every constant.
-	out.Shared(kSysConstTableId, GetPhysicalTableName()).External(GetQueryable()).Add(m_column->GetQueryColumn());
+	// …matched by the constant's application's metaId: every package's constants pour into this one table, and two packages'
+	// both number from 1000.
+	out.Shared(kSysConstTableId, GetPhysicalTableName()).External(GetQueryable()).Add(GetAppMetaId(), m_column->GetQueryColumn());
 }

@@ -58,7 +58,7 @@ struct ibLogEntry {
     // the admin can drill from a journal row into the object that
     // triggered it. Empty for system events (login, session.opened).
     ibString       ref_guid;       // string form of ibGuid; empty when no ref
-    ibAppMetaId            ref_meta_id = 0;// ibMetaId; 0 when no ref
+    ibAppMetaId    ref_meta_id;    // the application's metaId (core/appMetaId.h); none when no ref
 
     ibMemoryBuffer details;        // serialised ibValue (empty when unused)
 };

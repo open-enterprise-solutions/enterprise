@@ -51,7 +51,7 @@ void ContributeAttributeIndexes(ibSchemaTable& t,
 		const ibIndexingMode mode = attr->GetIndexingMode();
 		if (mode == ibIndexingMode::ibIndexingMode_DontIndex)
 			continue;
-		const ibString name = ibString::Format(ibT("%s_%i_IX"), t.m_name, (int)attr->GetColumnId());
+		const ibString name = ibString::Format(ibT("%s_%lld_IX"), t.m_name, static_cast<long long>(attr->GetColumnId()));
 		const std::shared_ptr<const ibBackendQueryColumn> own = attr->GetQueryColumn();
 		if (mode == ibIndexingMode::ibIndexingMode_IndexWithAdditionalOrder && !order.empty()
 		    && std::find(order.begin(), order.end(), own) == order.end()) {
@@ -407,7 +407,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 			if (table == nullptr)
 				continue;
 			const std::shared_ptr<const ibBackendQueryable> queryable = table->GetQueryable();   // the one the base declared the section by
-			ibSchemaTable& lines = out.Shared(queryable->GetQueryTableId(), queryable->GetQueryTableName());
+			ibSchemaTable& lines = out.Shared(table->GetAppMetaId(), queryable->GetQueryTableName());
 			if (lines.m_seedKey.empty())
 				ibBackendException::Error(_("%s: the declared lines cannot be written - the table names no owner"),
 					table->GetName());
@@ -423,7 +423,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 					.Set(table->GetLineNumber()->GetQueryColumn(), ibValue(number));
 				for (const auto& cell : line) {
 					const auto column = std::find_if(listed.begin(), listed.end(),
-						[&cell](const ibValueMetaObjectAttributeBase* attribute) { return attribute->GetMetaId() == cell.first; });
+						[&cell](const ibValueMetaObjectAttributeBase* attribute) { return attribute->GetAppMetaId() == cell.first; });
 					if (column != listed.end())
 						lineRow.Set((*column)->GetQueryColumn(),
 							ibMaterializeCompositionValue(ibDeserializeValue(cell.second.m_value, m_metaData), m_metaData));
@@ -442,7 +442,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 	// next one is taken when the base holds more lines than that.
 	for (const auto section : GetTableArrayObject()) {
 		const std::shared_ptr<const ibBackendQueryable> queryable = section->GetQueryable();
-		ibSchemaTable& lines = out.Shared(queryable->GetQueryTableId(), queryable->GetQueryTableName());
+		ibSchemaTable& lines = out.Shared(section->GetAppMetaId(), queryable->GetQueryTableName());
 		if (lines.m_seedKey.empty())
 			continue;
 		lines.m_beforeChange += [this, section, tableName = queryable->GetQueryTableName()](

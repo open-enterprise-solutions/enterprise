@@ -226,7 +226,7 @@ m_rootObject(nullptr)
 		commonLanguage->InvalidateNames();
 		// owned by m_rootObject's child vector (AddChild inside Init) — the holder here only covers the build
 
-		m_rootObject->SetLanguage(commonLanguage->GetMetaId());
+		m_rootObject->SetLanguage(commonLanguage->GetAppMetaId());
 	}
 }
 

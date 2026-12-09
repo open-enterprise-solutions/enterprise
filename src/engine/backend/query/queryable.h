@@ -689,15 +689,12 @@ public:
 	// Does THIS source contain the column? — column->leaf routing for multi-source composition
 	// (which leaf a Where / join-key / output column belongs to). Default: the column is one of
 	// OUR columns (by name, then the id), as a type description contains a type (ContainType). (docs §22.1)
-	virtual bool ContainColumn(const std::shared_ptr<const ibBackendQueryColumn>& col) const {
 		// Identity by model-id, NOT merely by name: two joined sources can each expose an attribute with
 		// the SAME name (e.g. "Reference"), and a name-only check would let BOTH claim the other's column —
 		// a join would then read a foreign field off this leaf's own SELECT * (fld<id>_TYPE not found).
-		// The model-id (attribute metaId) is application-unique, so each column belongs to exactly one.
-		if (col == nullptr) return false;
-		const std::shared_ptr<const ibBackendQueryColumn> mine = ResolveColumnByName(col->GetName());
-		return mine != nullptr && mine->GetColumnId() == col->GetColumnId();
-	}
+	// The model-id (attribute metaId) is unique within its package, and the column's package tells two
+	// packages' apart, so each column belongs to exactly one. (Body in queryable.cpp.)
+	virtual bool ContainColumn(const std::shared_ptr<const ibBackendQueryColumn>& col) const;
 
 	// What a column is called in THIS source's relation — the name its codec reads `<name><suffix>` under. Default: the
 	// column's own; a composite answers a leaf's column with its twin's, under which its relation projects the leaf's
@@ -770,8 +767,10 @@ public:
 	// physical table name (a temp / computed source has no friendlier name).
 	virtual ibString GetQueryName() const { return GetQueryTableName(); }
 
-	// This queryable's metaId (the parent-reference blob / tree filter needs it) — answered the same way:
-	// by the source that holds a metaobject, 0 by the base.
+	// This queryable's table id (the parent-reference blob / tree filter needs it) — answered the same way:
+	// by the source that holds a metaobject, 0 by the base. The query layer's own number (core.h): a metaobject's is
+	// its APPLICATION'S metaId (ibValueMetaObject::GetAppMetaId) — the application's factory and its schema hold every
+	// package's tables, and two packages both number from 1000.
 	virtual ibQueryId GetQueryTableId() const;
 	// The metadata context the DB provider needs to reconstruct a column's value WITHOUT the
 	// attribute: a reference column rebuilds its ibValueReferenceDataObject from (clsid, blob) via

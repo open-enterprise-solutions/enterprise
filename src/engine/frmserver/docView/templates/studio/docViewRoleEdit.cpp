@@ -126,7 +126,8 @@ void ibRoleRightsView::FillData(ibDataNode& root)
 	// own objects as the metadata gives them.
 	std::vector<ibValueMetaObject*> rightful;
 	for (ibValueMetaObject* object : metaData->GetAnyArrayObject()) {
-		if (object == nullptr || object->IsDeleted())
+		// …of its own application: a row is named by the bare metaId (the node's), which a package's objects repeat.
+		if (object == nullptr || object->IsDeleted() || object->GetMetaData() != metaData)
 			continue;
 		if (object->GetRoleCount() == 0)
 			continue;

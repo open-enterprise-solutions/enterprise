@@ -16,6 +16,7 @@ class ibDialogGeneration : public ibDialog {
 	ibListCtrl* m_listData;
 	ibButton* m_buttonOk;
 	ibButton* m_buttonCancel;
+	ibProtocolNode m_request;   // what the server sent — a row per child, in its order: a row's Id is its child's
 public:
 
 	bool ShowModal(ibAppMetaId& id);

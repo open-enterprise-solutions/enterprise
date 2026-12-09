@@ -213,7 +213,7 @@ std::vector<ibLogRow> ibLoggerReader::Query(const ibLogFilter& filter)
                 r.event_type  = rs->GetResultString(7);
                 r.message     = rs->GetResultString(8);
                 r.ref_guid    = rs->GetResultString(9);
-                r.ref_meta_id = rs->GetResultInt(10);
+                r.ref_meta_id = rs->GetResultLong(10);   // written as a whole number: a package's metaId passes 2^53
 
                 // …and the payload, read back as the bytes it was stored as. Asked for LAST because a blob
 

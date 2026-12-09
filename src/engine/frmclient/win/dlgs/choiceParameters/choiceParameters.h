@@ -68,10 +68,10 @@ public:
 private:
 
 	// ONE OFFERED THING — what it is called, what it is drawn as, and what it means. A parameter is
-	// named by id (a field of the target); a source by PATH, because a neighbour may be a column of a
-	// tabular section and a number would name the leaf while losing the way to it.
+	// named by id (a field of the target, its application's metaId — core/appMetaId.h); a source by PATH, because a neighbour may be
+	// a column of a tabular section and a number would name the leaf while losing the way to it (its id: its row).
 	struct ibOffered {
-		ibMetaId            m_id = 0;
+		std::int64_t        m_id = 0;
 		ibSourceDescription m_path;
 		wxString            m_label;
 		wxIcon              m_icon;
@@ -138,7 +138,7 @@ private:
 	wxString               m_holder;       // …and what the attributes belong to, for the column's title
 
 	// What each attribute could fill, asked once per attribute — see FitsOf.
-	mutable std::map<ibMetaId, std::vector<ibAppMetaId>> m_fits;
+	mutable std::map<std::int64_t, std::vector<ibAppMetaId>> m_fits;
 
 	// THE PICTURE AN ORDINARY FIELD CARRIES, taken from the lists themselves. A predefined field (Ref,
 	// Data version, Code, Parent) carries none, and drawn with none it came up as an EMPTY ROW — the

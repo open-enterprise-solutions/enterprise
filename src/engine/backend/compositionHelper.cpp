@@ -12,7 +12,7 @@ bool ibCompositionObject::LoadComposition(ibReaderMemory& dataReader)
 		std::shared_ptr<ibReaderMemory> dataCompositionReader(new ibReaderMemory(buf));
 		unsigned int countComposition = dataCompositionReader->r_u32(); m_compositions.clear();
 		for (unsigned int idx = 0; idx < countComposition; idx++) {
-			m_compositions.emplace(dataCompositionReader->r_s32());
+			m_compositions.emplace(dataCompositionReader->r_s64());
 		}
 		return true;
 	}
@@ -27,7 +27,7 @@ bool ibCompositionObject::SaveComposition(ibWriterMemory& dataWritter) const
 	ibWriterMemory dataCompositionWritter;
 	dataCompositionWritter.w_u32(m_compositions.size());
 	for (auto id : m_compositions) {
-		dataCompositionWritter.w_s32(id); // composition id
+		dataCompositionWritter.w_s64(id); // composition id — global
 	}
 	dataWritter.w_chunk(compositionBlock, dataCompositionWritter.buffer());
 	return true;

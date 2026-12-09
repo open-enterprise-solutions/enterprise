@@ -5,7 +5,7 @@
 ////////////////////////////////////////////////////////////////////////
 
 // A DUMB serializer: it writes / reads the hop path AS-IS, nothing else. No metadata, no copy awareness — the id
-// path is stored verbatim ([count : std::uint32_t][ id : std::uint32_t, type : std::uint64_t ] per hop). What the ids MEAN and how a paste
+// path is stored verbatim ([count : std::uint32_t][ id : std::int64_t, type : std::uint64_t ] per hop). What the ids MEAN and how a paste
 // transforms them is NOT its business: that contract lives in the OWNER (ibPropertySource::CopyNodeValue /
 // PasteNodeValue), which processes the path before writing / after reading.
 
@@ -27,13 +27,13 @@ bool ibSourceDescriptionMemory::LoadData(ibReaderMemory& reader, ibSourceDescrip
 
 	const unsigned int count = reader.r_u32();
 
-	// ONE HOP = id (std::uint32_t) + type (std::uint64_t). Ask before reading each, so a blob that ends early stops here
+	// ONE HOP = id (std::int64_t) + type (std::uint64_t). Ask before reading each, so a blob that ends early stops here
 	// with the hops it really had rather than fabricating the rest.
-	const int kHopBytes = static_cast<int>(sizeof(std::uint32_t) + sizeof(std::uint64_t));
+	const int kHopBytes = static_cast<int>(sizeof(std::int64_t) + sizeof(std::uint64_t));
 	for (unsigned int i = 0; i < count; i++) {
 		if (reader.elapsed() < kHopBytes)
 			break;
-		const ibSourceId id = (ibSourceId)reader.r_u32();
+		const ibSourceId id = reader.r_s64();
 		const ibClassId type = (ibClassId)reader.r_u64();   // expected type (undefined where the hop imposes none)
 		srcDesc.AppendSource(id, type);
 	}
@@ -45,7 +45,7 @@ bool ibSourceDescriptionMemory::SaveData(ibWriterMemory& writer, const ibSourceD
 	const std::vector<ibSourceHop>& path = srcDesc.GetPath();
 	writer.w_u32((unsigned int)path.size());
 	for (const ibSourceHop& hop : path) {
-		writer.w_u32((unsigned int)hop.m_id);
+		writer.w_s64(hop.m_id);
 		writer.w_u64((unsigned long long)hop.m_type);
 	}
 	return true;
@@ -104,7 +104,7 @@ bool ibSourceDescriptionMemory::ReadNode(const ibDataValue& value, ibSourceDescr
 		if (!entry)
 			continue;
 
-		const ibSourceId id = (ibSourceId)entry->GetValue<std::int32_t>(kHopId);
+		const ibSourceId id = entry->GetValue<std::int64_t>(kHopId);
 
 		// An absent type is the ABSENCE OF A CONSTRAINT, which is why it is not
 		// written and why reading it back as undefined is right.
@@ -126,7 +126,7 @@ bool ibSourceDescriptionMemory::WriteNode(ibDataValue& value, const ibSourceDesc
 	for (const ibSourceHop& hop : srcDesc.GetPath()) {
 
 		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-		entry->AddField(kHopId, ibDataValue::Int((std::int64_t)hop.m_id));
+		entry->AddField(kHopId, ibDataValue::Int(hop.m_id));
 
 		// Only where the hop imposes one — an undefined type is the absence of a
 		// constraint, and writing it would put a number where there is no fact.

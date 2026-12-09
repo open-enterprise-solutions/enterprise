@@ -43,7 +43,7 @@ bool ibFieldViewInput::GetChoiceForm(ibPropertyList* property)
 
 	if (metaObject != nullptr) {
 		for (auto form : metaObject->GetFormArrayObject())
-			property->AppendItem(form->GetSynonym(), form->GetMetaId(), form->GetClassType(), form);
+			property->AppendItem(form->GetSynonym(), form->GetAppMetaId(), form->GetClassType(), form);
 	}
 
 	return true;
@@ -299,9 +299,9 @@ void ibFieldViewInput::OnSelectButtonPressed()
 		return;
 
 	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the metaobject's own).
-	const ibMetaId& formId = m_propertyChoiceForm->GetValueAsInteger();
+	const ibAppMetaId formId = m_propertyChoiceForm->GetValueAsInteger();
 	const ibMetaData* const metaData = GetMetaData();
-	const ibValueMetaObject* choiceForm = (formId != ibNOT_FOUND && metaData != nullptr)
+	const ibValueMetaObject* choiceForm = (formId.IsOk() && metaData != nullptr)
 		? metaData->FindAnyObjectByFilter(formId) : nullptr;
 	ibTypeControlFactory::ChooseValue(field, choiceForm);
 }

@@ -265,6 +265,9 @@ constexpr uint32_t kAOTMagic         = 0x31434250u; // 'PBC1' little-endian
 // 🛑 39 -> 40 (2026-11-26): OPER_LINQ_LOCK joined the opcode list after OPER_LINQ_NARROW — a block's `lock`, whose
 //    place stands before the outermost loop of every block, filled in when the query says `lock`. Every opcode after
 //    OPER_LINQ_NARROW moves by one, TYPE_DELTA with them, and a v39 block has no such place.
+// 🛑 40 -> 41 (2026-12-09): a dynamic class id is laid out anew — one byte the code of its kind and its metaclass
+//    (core/clsid.h's blocks), the package 24 bits, the metaId 32. A class id is a constant of the blob (38), and a
+//    v40 one keeps its kind alone in the high byte and names its metaclass by 24 bits of its name's hash.
 // The constant itself is kAOTFormatVersion in byteCodeFormat.h. It moved out of this
 // file so the cache key can name the same number the blob header writes.
 [[maybe_unused]] constexpr uint16_t kAOTFlagPortable = 0x0001;   // reserved — host-endian today, no reader yet

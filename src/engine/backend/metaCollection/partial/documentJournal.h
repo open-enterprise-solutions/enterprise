@@ -256,7 +256,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormList == object->GetTypeForm())
-				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetAppMetaId(), object->GetClassType(), object);
 		}
 		return true;
 	}

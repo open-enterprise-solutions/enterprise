@@ -46,7 +46,7 @@ void ReadRoleChunk(const ibMemoryBuffer& buffer, ibUserInfo& info)
 		// the membership, exactly like the id. A role the application no longer has keeps its guid here, and
 		// downstream code resolves roles from m_roleArray, so an unknown guid degrades to "no access".
 		entry.m_strRoleGuid = reader.r_stringZ();
-		entry.m_miRoleId    = reader.r_s32();
+		entry.m_miRoleId    = ibRoleId(reader.r_s64());
 		entry.m_mode        = static_cast<ibRoleCompositionMode>(reader.r_s32());
 		info.m_roleArray.emplace_back(std::move(entry));
 	}
@@ -77,7 +77,7 @@ ibMemoryBuffer WriteRoleChunk(const ibUserInfo& info)
 	writer.w_u32(info.m_roleArray.size());
 	for (const auto& role : info.m_roleArray) {
 		writer.w_stringZ(role.m_strRoleGuid);
-		writer.w_s32(role.m_miRoleId);
+		writer.w_s64(role.m_miRoleId);   // the application's metaId
 		writer.w_s32(role.m_mode);
 	}
 	return writer.buffer();

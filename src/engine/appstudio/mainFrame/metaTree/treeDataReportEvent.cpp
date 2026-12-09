@@ -24,7 +24,7 @@ void ibDataReportTree::OnEditCaptionName(wxCommandEvent& WXUNUSED(event))
 
 	// …its synonym made from it by the server: a renamed object's (ibValueMetaObject::OnPropertyChanged).
 	m_nameValue->SetModified(false);
-	ibValueMetaObject(static_cast<ibMetaId>(m_root.GetId()), ibMetaData(GetTab()))
+	ibValueMetaObject(m_root.GetId(), ibMetaData(GetTab()))
 		.Send(wxT("Name"), ibDataValue::String(systemName));
 }
 
@@ -34,7 +34,7 @@ void ibDataReportTree::OnEditCaptionSynonym(wxCommandEvent& WXUNUSED(event))
 		return;
 
 	m_synonymValue->SetModified(false);
-	ibValueMetaObject(static_cast<ibMetaId>(m_root.GetId()), ibMetaData(GetTab()))
+	ibValueMetaObject(m_root.GetId(), ibMetaData(GetTab()))
 		.Send(wxT("Synonym"), ibDataValue::String(m_synonymValue->GetValue()));
 }
 
@@ -44,7 +44,7 @@ void ibDataReportTree::OnEditCaptionComment(wxCommandEvent& WXUNUSED(event))
 		return;
 
 	m_commentValue->SetModified(false);
-	ibValueMetaObject(static_cast<ibMetaId>(m_root.GetId()), ibMetaData(GetTab()))
+	ibValueMetaObject(m_root.GetId(), ibMetaData(GetTab()))
 		.Send(wxT("Comment"), ibDataValue::String(m_commentValue->GetValue()));
 }
 
@@ -53,7 +53,7 @@ void ibDataReportTree::OnChoiceDefForm(wxCommandEvent& event)
 	// The offer's id — none: <not selected>.
 	const long long id = static_cast<long long>(reinterpret_cast<intptr_t>(event.GetClientData()));
 
-	ibValueMetaObject(static_cast<ibMetaId>(m_root.GetId()), ibMetaData(GetTab()))
+	ibValueMetaObject(m_root.GetId(), ibMetaData(GetTab()))
 		.Send(wxT("DefaultFormObject"), ibDataValue::Int(id > 0 ? id : wxNOT_FOUND));
 }
 
@@ -62,7 +62,7 @@ void ibDataReportTree::OnChoiceDefComposer(wxCommandEvent& event)
 	// The offer's id — none: <not selected>.
 	const long long id = static_cast<long long>(reinterpret_cast<intptr_t>(event.GetClientData()));
 
-	ibValueMetaObject(static_cast<ibMetaId>(m_root.GetId()), ibMetaData(GetTab()))
+	ibValueMetaObject(m_root.GetId(), ibMetaData(GetTab()))
 		.Send(wxT("DefaultComposer"), ibDataValue::Int(id > 0 ? id : wxNOT_FOUND));
 }
 

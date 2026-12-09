@@ -29,7 +29,7 @@ ibValue ibValueMetaObjectFeatureOption::CreateValue() const
 ibAppMetaId ibValueMetaObjectFeatureOption::GetRequired() const
 {
 	const ibMetaDescription& required = m_propertyRequires->GetValueAsMetaDesc();
-	return required.GetTypeCount() > 0 ? required.GetByIdx(0) : ibNOT_FOUND;
+	return required.GetTypeCount() > 0 ? required.GetByIdx(0) : ibAppMetaId();
 }
 
 bool ibValueMetaObjectFeatureOption::ReadData(const ibDataNode& node)
@@ -56,8 +56,8 @@ bool ibValueMetaObjectFeatureOption::OnDeleteMetaObject()
 {
 	if (m_metaData != nullptr) {
 		for (ibValueMetaObject* object : m_metaData->GetAnyArrayObject(/*use_child_filter*/ true)) {
-			if (object->IsInFeatureOption(m_metaId))
-				object->SetFeatureOption(m_metaId, false);
+			if (object->IsInFeatureOption(GetAppMetaId()))
+				object->SetFeatureOption(GetAppMetaId(), false);
 		}
 	}
 	return ibValueMetaObjectStoredValue::OnDeleteMetaObject();

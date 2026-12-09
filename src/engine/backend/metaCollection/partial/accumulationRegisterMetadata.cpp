@@ -338,14 +338,14 @@ void ibValueMetaObjectAccumulationRegister::OnCreateFormObject(ibValueMetaObject
 	if (metaForm->GetTypeForm() == ibValueMetaObjectAccumulationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
 	}
 }
 
 void ibValueMetaObjectAccumulationRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectAccumulationRegister::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}

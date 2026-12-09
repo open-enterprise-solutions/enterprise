@@ -11,7 +11,7 @@ bool ibFeatureOptionObject::LoadFeatureOptions(ibReaderMemory& dataReader)
 		std::shared_ptr<ibReaderMemory> dataOptionReader(new ibReaderMemory(buf));
 		unsigned int countOption = dataOptionReader->r_u32(); m_featureOptions.clear();
 		for (unsigned int idx = 0; idx < countOption; idx++) {
-			m_featureOptions.emplace(dataOptionReader->r_s32());
+			m_featureOptions.emplace(dataOptionReader->r_s64());
 		}
 		return true;
 	}
@@ -26,7 +26,7 @@ bool ibFeatureOptionObject::SaveFeatureOptions(ibWriterMemory& dataWritter) cons
 	ibWriterMemory dataOptionWritter;
 	dataOptionWritter.w_u32(m_featureOptions.size());
 	for (auto id : m_featureOptions) {
-		dataOptionWritter.w_s32(id); // feature option id
+		dataOptionWritter.w_s64(id); // feature option id — global
 	}
 	dataWritter.w_chunk(featureOptionBlock, dataOptionWritter.buffer());
 	return true;

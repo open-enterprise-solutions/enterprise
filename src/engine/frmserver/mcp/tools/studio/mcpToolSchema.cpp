@@ -301,7 +301,7 @@ public:
 		// tree around it; replacing those with the incoming node's would leave a schema in the right
 		// place under the wrong name, which reads as the control having vanished.
 		const ibClassId clsid  = at->GetClsid();
-		const ibMetaId  metaId = at->GetMetaId();
+		const std::int64_t metaId = at->GetMetaId();
 		*at = *given;
 		at->SetClsid(clsid);
 		at->SetMetaId(metaId);

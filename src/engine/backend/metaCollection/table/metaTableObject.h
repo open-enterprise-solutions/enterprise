@@ -248,10 +248,10 @@ class BACKEND_API ibValueMetaObjectTableDataRef : public ibValueMetaObjectTableD
 	virtual ibString GetPhysicalTableName() const {
 		ibValueMetaObject* parentMeta = GetParent();
 		ibASSERT(parentMeta);
-		return ibString::Format(ibT("%s%i_VT%i"),
+		return ibString::Format(ibT("%s%lld_VT%lld"),
 			parentMeta->GetClassName(),
-			parentMeta->GetAppMetaId(),
-			GetAppMetaId()
+			static_cast<long long>(parentMeta->GetAppMetaId()),
+			static_cast<long long>(GetAppMetaId())
 		);
 	}
 

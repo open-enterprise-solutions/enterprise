@@ -9,7 +9,7 @@ class BACKEND_API ibBackendSourceColumn;   // srcColumn.h — neutral source-col
 
 class BACKEND_API ibVariantAttributeSource : public ibVariantAttribute {
 protected:
-	virtual void DoSetFromMetaId(const ibAppMetaId& id);
+	virtual void DoSetFromMetaId(const ibAppMetaId& id) override;
 	virtual void DoRefreshTypeDesc();
 public:
 
@@ -69,7 +69,7 @@ public:
 	/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	void SetSourceAttribute(ibVariantAttributeSource* data) {
-		m_attributeSource->SetFromMetaDesc(ibNOT_FOUND);
+		m_attributeSource->SetFromMetaDesc(ibAppMetaId());
 		m_attributeSource->SetFromTypeDesc(data->GetTypeDesc());
 	}
 
@@ -99,7 +99,6 @@ public:
 	//////////////////////////////////////////////////
 
 	void SetSourceGuid(const ibGuid& guid, bool fillTypeDesc = true);
-	ibGuid GetSourceGuid() const { return GetGuidById(m_sourceDesc.GetLeaf()); }
 
 	//////////////////////////////////////////////////
 
@@ -112,8 +111,7 @@ public:
 
 	//////////////////////////////////////////////////
 
-	ibMetaId GetIdByGuid(const ibGuid& guid) const;
-	ibGuid GetGuidById(const ibMetaId& id) const;   // == the metaobject's GetCommonGuid (its copy-guid while a copy is live)
+	ibSourceId GetIdByGuid(const ibGuid& guid) const;   // found wherever it lives; the hop is its application's metaId
 
 	//////////////////////////////////////////////////
 
@@ -137,7 +135,7 @@ public:
 	ibVariantSource(const ibBackendTypeSourceFactory* prop, const ibSourceId& id) : ibVariant(ibValueTypes::TYPE_VALUE),
 		m_ownerProperty(prop), m_attributeSource(nullptr) {
 
-		m_attributeSource = new ibVariantAttributeSource(prop, id);
+		m_attributeSource = new ibVariantAttributeSource(prop, ibAppMetaId(id));   // the hop: its field's application metaId
 		m_attributeSource->IncrRef();   // this value's own hold on it
 		if (id != ibNOT_FOUND) m_sourceDesc.SetDefaultSource(id);
 	}
@@ -146,7 +144,7 @@ public:
 		m_ownerProperty(prop), m_attributeSource(nullptr) {
 
 		const ibSourceId mid = GetIdByGuid(id);
-		m_attributeSource = new ibVariantAttributeSource(prop, fillTypeDesc ? mid : ibNOT_FOUND);
+		m_attributeSource = new ibVariantAttributeSource(prop, fillTypeDesc ? ibAppMetaId(mid) : ibAppMetaId());
 		m_attributeSource->IncrRef();   // this value's own hold on it
 		if (mid != ibNOT_FOUND) m_sourceDesc.SetDefaultSource(mid);
 	}
@@ -161,7 +159,7 @@ public:
 	ibVariantSource(const ibBackendTypeSourceFactory* prop, const ibSourceDescription& desc) : ibVariant(ibValueTypes::TYPE_VALUE),
 		m_sourceDesc(desc), m_ownerProperty(prop), m_attributeSource(nullptr) {
 
-		m_attributeSource = new ibVariantAttributeSource(prop, ibNOT_FOUND);
+		m_attributeSource = new ibVariantAttributeSource(prop, ibAppMetaId());
 		m_attributeSource->IncrRef();   // this value's own hold on it
 		RefreshTypeFromSource();   // resolve the leaf type from the explorer (not the metadata-seeded leaf id)
 	}

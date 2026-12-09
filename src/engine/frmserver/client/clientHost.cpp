@@ -227,7 +227,7 @@ void OfferResume(ibDataNode& result, const ibString& id, int protocol, const ibS
 // client's session works in, and executed as a command item (enterprise's OnMenuItemClicked). An object's own forms
 // are reached through the object: it hands out its form for the command type, the application's or the one the
 // form builder makes.
-const ibBackendCommandItem* FindCommand(const ibSession& session, ibMetaId metaId)
+const ibBackendCommandItem* FindCommand(const ibSession& session, const ibAppMetaId& metaId)
 {
 	const ibMetaDataApplicationBase* metaData = session.GetMetaData();
 	return metaData != nullptr ? dynamic_cast<const ibBackendCommandItem*>(metaData->FindAnyObjectByFilter(metaId)) : nullptr;
@@ -1359,7 +1359,7 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			else if (method == ibProtocol::ibMethod::Execute) {
 				// What the application does not have is refused here, to the client: an empty frame would say
 				// nothing happened.
-				const ibMetaId metaId = params.GetValue<std::int32_t>(ibProtocol::ibExecute::Command);
+				const ibAppMetaId metaId = params.GetValue<std::int64_t>(ibProtocol::ibExecute::Command);   // a package's passes 2^32
 				std::int32_t type = ibInterfaceCommandType::ibInterfaceCommandType_Default;
 				params.GetValue(ibProtocol::ibExecute::Type, type);
 				const std::shared_ptr<ibSession> session = client->instance->ShareSession();
@@ -1368,7 +1368,7 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 					refuse(ibProtocol::ibRefusal::NoSession, ibT("the client has no session"));
 				}
 				else if (command == nullptr) {
-					refuse(ibProtocol::ibRefusal::NotFound, ibString::Format(ibT("no command with id %d"), metaId));
+					refuse(ibProtocol::ibRefusal::NotFound, ibString::Format(ibT("no command with id %lld"), static_cast<long long>(metaId)));
 				}
 				else if (!refuseIfFull(&ibApplicationHost::IsMemoryLimitNear)) {
 					const ibInterfaceCommandType commandType = static_cast<ibInterfaceCommandType>(type);

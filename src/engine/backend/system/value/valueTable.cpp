@@ -55,7 +55,7 @@ ibDataViewItem ibValueModelTableBase::FindRowValue(const ibValue& varValue, cons
 			const ibDataViewItem& item = GetItem(row);
 			ibComposerNode* node = GetViewData<ibComposerNode>(item);
 			if (node != nullptr &&
-				varValue == node->GetTableValue((ibMetaId)colInfo->GetColumnId())) {
+				varValue == node->GetTableValue(colInfo->GetColumnId())) {
 				return item;
 			}
 		}
@@ -97,7 +97,7 @@ ibValuePtr<ibValueModelTable> ibValueModelTable::Clone() const
 		if (made == nullptr)
 			continue;
 		made->SetColumnIndexed(from->IsColumnIndexed());
-		columns.emplace_back(static_cast<ibMetaId>(from->GetColumnId()), static_cast<ibMetaId>(made->GetColumnId()));
+		columns.emplace_back(from->GetColumnId(), made->GetColumnId());
 	}
 
 	for (long row = 0; row < GetRowCount(); ++row) {
@@ -322,12 +322,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBase::GetSourceExpl
 		// The column-info IS the source-column descriptor: col (ibValuePtr) -> the column-info* (operator T*)
 		// -> its ibBackendSourceColumn base. id passed explicitly (a RAM source column has no query id of its own).
 		const ibBackendSourceColumn* descriptor = col;
-		// ⚠ THE ID IS SAID AS AN ID. `GetColumnId` answers unsigned, which converts equally well to
-		// `ibMetaId` and to `bool` — and since a deleted `(column, bool)` overload now guards against
-		// a FLAG being mistaken for an id (srcDataObject.h), an unsigned argument is ambiguous between
-		// the two. The cast is not ceremony: this parameter is the id, and saying so is what makes it
-		// impossible for the next reader to think it is the `enabled` flag.
-		table.AppendColumn(descriptor, static_cast<ibMetaId>(col->GetColumnId()));
+		table.AppendColumn(descriptor, col->GetColumnId());
 	}
 	// …then each column of numbers' total after them, a field.
 	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
@@ -566,7 +561,7 @@ bool ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTable
 	// Serialize through the UNIFIED property mechanism (each property writes itself via GetNodeValue —
 	// the same path ibFormAttribute uses, so the Type round-trips through ibPropertyType, not a hand-rolled
 	// ibTypeDescriptionMemory), plus the non-property id / width.
-	node.SetValue<std::int32_t>(ibT("id"), (std::int32_t)m_columnId);
+	node.SetValue<std::int64_t>(ibT("id"), m_columnId);
 	node.SetValue<std::int32_t>(ibT("width"), m_columnWidth);
 	node.SetProperty(m_propertyName->GetName(), m_propertyName->GetNodeValue());
 	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());
@@ -577,7 +572,7 @@ bool ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTable
 
 bool ibValueModelTableBase::ibValueModelTableColumnCollection::ibValueModelTableColumnInfo::ReadProperty(const ibDataNode& node)
 {
-	m_columnId = (unsigned int)node.GetValue<std::int32_t>(ibT("id"));
+	m_columnId = node.GetValue<std::int64_t>(ibT("id"));
 	m_columnWidth = node.GetValue<std::int32_t>(ibT("width"));
 	m_propertyName->SetNodeValue(node.GetProperty(m_propertyName->GetName()));
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
@@ -718,7 +713,7 @@ std::vector<ibModelId> ibValueModelTable::ColumnsOf(const ibString& names) const
 			m_tableColumnCollection != nullptr ? m_tableColumnCollection->GetColumnByName(name) : nullptr;
 		if (colInfo == nullptr)
 			ibBackendRuntimeException::Error(_("Table column '%s' not found"), name);
-		ids.push_back(static_cast<ibMetaId>(colInfo->GetColumnId()));
+		ids.push_back(colInfo->GetColumnId());
 	}
 	return ids;
 }
@@ -759,16 +754,16 @@ void ibValueModelTable::GroupBy(const ibString& groupColumns, const ibString& su
 	}
 
 	Clear();
-	std::vector<unsigned int> drop;
+	std::vector<ibModelId> drop;
 	for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); ++i) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo = m_tableColumnCollection->GetColumnInfo(i);
 		if (colInfo == nullptr)
 			continue;
-		const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
+		const ibModelId id = colInfo->GetColumnId();
 		if (std::find(groups.begin(), groups.end(), id) == groups.end() && std::find(sums.begin(), sums.end(), id) == sums.end())
 			drop.push_back(colInfo->GetColumnId());
 	}
-	for (const unsigned int id : drop)
+	for (const ibModelId id : drop)
 		m_tableColumnCollection->RemoveColumn(id);
 
 	for (const Group& group : found) {
@@ -836,7 +831,7 @@ void ibValueModelTable::FillValues(const ibValue& value, const ibString& columns
 	std::vector<ibModelId> ids = ColumnsOf(columns);
 	if (ids.empty())
 		for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); i++)
-			ids.push_back(static_cast<ibMetaId>(m_tableColumnCollection->GetColumnInfo(i)->GetColumnId()));
+			ids.push_back(m_tableColumnCollection->GetColumnInfo(i)->GetColumnId());
 	for (long row = 0; row < GetRowCount(); row++) {
 		ibComposerNode* const node = Storage().GetNode(row);
 		if (node == nullptr)

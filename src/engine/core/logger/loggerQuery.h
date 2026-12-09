@@ -9,7 +9,7 @@
 // asks it — the desktop's beside it, the client's through the tab that shows it. The question and the row
 // are one shape for both, so they live here.
 
-#include "core/core.h"
+#include "core/appMetaId.h"
 #include "core/memory/memoryBuffer.h"
 
 #include <cstddef>
@@ -27,7 +27,7 @@ struct ibLogRow {
     ibString     event_type;
     ibString     message;
     ibString     ref_guid;
-    ibAppMetaId          ref_meta_id = 0;
+    ibAppMetaId  ref_meta_id;   // the object's metaobject, by its application's metaId; none: no object
     // …AND THE STRUCTURED PAYLOAD THE ENTRY CARRIED, as it was stored: a node written by
     // ibBinaryProvider. Empty for the rows that carried none, which is most of them.
     //

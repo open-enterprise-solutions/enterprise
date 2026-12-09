@@ -23,8 +23,9 @@ ibDataNode RowOf(const ibBackendProperty* property)
 void AddItem(ibPropertyChoiceList& list, const ibDataNode& item)
 {
 	const ibString title = item.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title);
-	const std::int32_t id = item.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id);
-	list.Add(id, title, ibEmptyString, ibVariant((long)id),
+	// 64 bits: a target's and its fields' are application's metaIds (core/appMetaId.h); a source's, its row.
+	const std::int64_t id = item.GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id);
+	list.Add(id, title, ibEmptyString, ibVariant(id),
 		ibProtocolPicture(item, ibProtocol::ibSchema::ibProperties::Picture));
 }
 
@@ -94,7 +95,7 @@ ibString ibChoiceHolderName(const ibBackendProperty* property)
 	return sources ? sources->GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title) : ibString();
 }
 
-ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const ibMetaId& sourceId)
+ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const std::int64_t& sourceId)
 {
 	ibSourceDescription path;
 	const ibDataNode row = RowOf(property);
@@ -102,29 +103,27 @@ ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const 
 	if (!sources)
 		return path;
 	for (const ibDataNode& source : sources->Children()) {
-		if (source.GetValue<ibMetaId>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
+		if (source.GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
 			continue;
 		// The path it stores, by the path's own serialiser — as the server wrote it, and as the link's value carries it.
-		const auto written = source.FindField(ibProtocol::ibSchema::ibProperties::Value);
-		if (!written)
-			return ibSourceDescription(sourceId);   // an older server's: the Id is the field's
-		ibSourceDescriptionMemory::ReadNode(*written, path);
+		if (const auto written = source.FindField(ibProtocol::ibSchema::ibProperties::Value))
+			ibSourceDescriptionMemory::ReadNode(*written, path);
 		return path;
 	}
 	return path;
 }
 
-void ibChoiceParametersForSource(const ibBackendProperty* property, const ibMetaId& sourceId,
+void ibChoiceParametersForSource(const ibBackendProperty* property, const std::int64_t& sourceId,
 	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious)
 {
 	if (obvious != nullptr)
-		*obvious = 0;
+		*obvious = ibAppMetaId();
 	const ibDataNode row = RowOf(property);
 	const auto sources = row.FindChild(ibProtocol::ibSchema::ibProperties::Sources);
 	if (!sources)
 		return;
 	for (const ibDataNode& source : sources->Children()) {
-		if (source.GetValue<ibMetaId>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
+		if (source.GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
 			continue;
 		for (const ibDataNode& fit : source.Children())
 			out.push_back(fit.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Id));

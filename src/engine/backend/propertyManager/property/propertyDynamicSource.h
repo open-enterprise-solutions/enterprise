@@ -49,7 +49,7 @@ public:
 	// used to go into the cell the property was created with — made before it had an owner, so with
 	// no application at all: after a reopen the number was there, the list's query was there, and
 	// the Source showed nothing, because the id was asked of the empty global factory (Max, 2026-10-13).
-	void SetTableId(const ibMetaId& tableId) {
+	void SetTableId(const ibQueryId tableId) {
 		ibVariantDynamicSource* source = new ibVariantDynamicSource(nullptr, m_owner);
 		source->SetTableId(tableId);
 		m_propValue = source;
@@ -73,7 +73,7 @@ public:
 	// ⭐ EMPTY MEANS NOBODY PICKED ONE — not "it does not resolve just now". Asked of the ID, because
 	// a source that is registered later is a source that WAS picked, and answering "empty" for it is
 	// what made a load drop it (see ReadNodeValue).
-	virtual bool IsEmptyProperty() const override { return GetTableId() == ibNOT_FOUND; }
+	virtual bool IsEmptyProperty() const override { return GetTableId() == 0; }
 
 	virtual bool ReadNodeValue(const ibDataValue& value) override;
 	virtual bool WriteNodeValue(ibDataValue& value) const override;

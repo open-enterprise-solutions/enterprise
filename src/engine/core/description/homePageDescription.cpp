@@ -76,7 +76,7 @@ bool ibHomePageDescription::ReadNode(const ibDataValue& value)
 			if (!itemNode)
 				continue;
 			ibHomePageItem item;
-			item.m_formId = (ibMetaId)itemNode->GetValue<ibAppMetaId>(ibT("Form"));
+			item.m_formId = itemNode->GetValue<ibAppMetaId>(ibT("Form"));
 			item.m_height = (unsigned int)itemNode->GetValue<std::int32_t>(ibT("Height"));
 			item.m_visible = itemNode->GetValue<bool>(ibT("Visible"));
 			if (item.IsOk())
@@ -96,7 +96,7 @@ bool ibHomePageDescription::WriteNode(ibDataValue& value) const
 		std::vector<ibDataValue> items;
 		for (const ibHomePageItem& item : m_columns[idx]) {
 			auto itemNode = std::make_shared<ibDataNode>();
-			itemNode->SetValue(ibT("Form"), (std::int32_t)item.m_formId);
+			itemNode->SetValue(ibT("Form"), item.m_formId);
 			itemNode->SetValue(ibT("Height"), (std::int32_t)item.m_height);
 			itemNode->SetValue(ibT("Visible"), item.m_visible);
 			items.push_back(ibDataValue::Child(itemNode));

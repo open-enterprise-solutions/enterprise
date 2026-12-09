@@ -99,6 +99,8 @@ public:
 		: m_typeClass(ibValueTypes::TYPE_NUMBER), m_bReadOnly(false), m_refCount(0), m_dData() { m_fData = cParam; }
 	CORE_API ibVariant(long cParam);
 	CORE_API ibVariant(long long cParam);
+	// …a metaobject's application metaId, whole — the 64 bits it is (core/appMetaId.h), as a number.
+	ibVariant(const ibAppMetaId& cParam) : ibVariant(static_cast<long long>(cParam.GetValue())) {}
 	CORE_API ibVariant(double cParam);
 	ibVariant(const ibNumber& cParam) noexcept
 		: m_typeClass(ibValueTypes::TYPE_NUMBER), m_bReadOnly(false), m_refCount(0), m_dData() { m_fData = cParam; }

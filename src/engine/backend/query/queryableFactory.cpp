@@ -120,7 +120,7 @@ std::vector<ibQueryableSourceDescriptor*> ibQueryableFactory::GetDescriptors(ibQ
 // per visible row (2026-09-22). The index answers what the walk found first (the first key under that id); the
 // answer is checked before it is given — the same question the walk asks, of one descriptor — and an id the index
 // does not hold, or holds for a source whose id has moved since, still gets the walk, exactly as before.
-// ⚠ 0 IS NO TABLE'S ID — it is what a reading with no metaobject behind it answers (a virtual table's), so it would
+// ⚠ NONE IS NO TABLE'S ID — it is what a reading with no metaobject behind it answers (a virtual table's), so it would
 // find whichever of those came first, and hand a stored source a reading nobody keeps.
 ibQueryableSourceDescriptor* ibQueryableFactory::ResolveDescriptorById(const ibQueryId tableId) const
 {

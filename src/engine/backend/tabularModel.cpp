@@ -187,7 +187,7 @@ ibValue ibValueModelStorage::TotalOf(const ibString& column) const
 	if (colInfo == nullptr)
 		ibBackendRuntimeException::Error(_("Table column '%s' not found"), column);
 
-	const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
+	const ibModelId id = colInfo->GetColumnId();
 	ibNumber total(0);
 	for (long row = 0; row < GetRowCount(); ++row) {
 		ibComposerNode* const node = m_storage.GetNode(row);
@@ -216,7 +216,7 @@ ibValue ibValueModelStorage::UnloadColumn(const ibString& column) const
 	if (colInfo == nullptr)
 		return values;   // no such column: an empty array, not an error - the same answer Find gives
 
-	const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
+	const ibModelId id = colInfo->GetColumnId();
 	for (long row = 0; row < GetRowCount(); ++row) {
 		ibComposerNode* const node = m_storage.GetNode(row);
 		if (node != nullptr)
@@ -244,7 +244,7 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 			columns != nullptr ? columns->GetColumnByName(name) : nullptr;
 		if (colInfo == nullptr)
 			ibBackendRuntimeException::Error(_("Table column '%s' not found"), name);
-		terms.push_back({ static_cast<ibMetaId>(colInfo->GetColumnId()), entry.value, colInfo->IsColumnIndexed() });
+		terms.push_back({ colInfo->GetColumnId(), entry.value, colInfo->IsColumnIndexed() });
 	}
 
 	ibValuePtr<ibValueArray> found(new ibValueArray());   // born held (development.md)
@@ -564,7 +564,7 @@ bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, ibModelId 
 	const ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr)
 		return false;
-	if (const ibCompositionAttr* kept = node->GetCompositionAttr(static_cast<ibMetaId>(col))) {
+	if (const ibCompositionAttr* kept = node->GetCompositionAttr(col)) {
 		attr = *kept;
 		return !attr.IsDefault();
 	}
@@ -588,7 +588,7 @@ bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, ibModelId 
 	ibCompositionAttr own;
 	const bool held = ibCompositionSayRules(rules, composer.GetMetaData(), valueOf, composer.SubtreeOf(), attr,
 		[this, col, &own](const ibString& field, const ibCompositionAttr& said) {
-			if (GetColumnIdByName(field) == static_cast<ibMetaId>(col))
+			if (GetColumnIdByName(field) == col)
 				own.Say(said);
 		});
 	attr.Say(own);   // the column's own over the line's, as the walk lays them
@@ -650,7 +650,7 @@ void ibValueModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibMo
 		return;
 	ibValue value;
 	if (const ibComposerNode* node = GetViewData<ibComposerNode>(item))
-		node->GetValue(static_cast<ibMetaId>(col), value);
+		node->GetValue(col, value);
 	ibString text;
 	if (drawn.TextOf(value, text))
 		variant = ibValue(text);

@@ -366,7 +366,7 @@ bool ibValueForm::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND)
 		return ibValueFrame::SetPropVal(lPropNum, varPropVal);
 
-	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
+	if (const std::int64_t id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
 		// INTO THE VALUE THE ATTRIBUTE HOLDS — the cell the module's bare <name> writes through its bind.
 		// SetValue is the variant's own, inherited by the holder: it copied the value over the HOLDER, so
 		// `ThisForm.<name> = …` turned the entry into the primitive and the attribute never saw it.
@@ -400,7 +400,7 @@ bool ibValueForm::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND)
 		return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
 
-	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
+	if (const std::int64_t id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
 		ibFormAttributeValue* const attr = FindAttributeById(id);
 		if (attr == nullptr)
 			return false;

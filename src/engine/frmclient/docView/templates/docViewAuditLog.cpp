@@ -432,7 +432,7 @@ void ibAuditLogView::OnCommandMenu(wxCommandEvent& event)
 		// (ibAuditLogView::OnClientEvent there); what it opens comes as a tab of its own.
 		ibProtocolNode args, params;
 		args.SetValue(ibProtocol::ibView::ibAuditLog::Ref, r->ref_guid)
-			.SetValue(ibProtocol::ibView::ibAuditLog::RefMeta, r->ref_meta_id);
+			.SetValue(ibProtocol::ibView::ibAuditLog::RefMeta, static_cast<long long>(r->ref_meta_id));
 		params.SetValue(ibProtocol::ibEvent::Tab, m_auditDoc->GetTabId())
 			.SetValue(ibProtocol::ibEvent::Event, static_cast<int>(ibProtocol::ibEvent::ibKind::Open))
 			.SetValue(ibProtocol::ibEvent::Args, args);

@@ -492,7 +492,7 @@ void ibMetaTreeBase::SelectItem()
 	const long long id = GetObject(m_metaTreeCtrl->GetSelection());
 	std::shared_ptr<ibValueMetaObject> object;
 	if (id != 0)
-		object = std::make_shared<ibValueMetaObject>(static_cast<ibMetaId>(id), ibMetaData(m_tab));
+		object = std::make_shared<ibValueMetaObject>(id, ibMetaData(m_tab));
 	m_object = std::move(object);
 	ActivateTree();
 }
@@ -867,7 +867,7 @@ bool ibMetaTreeBase::AppendMetaMenu(ibMenu& menu, const ibProtocolNode& row)
 		// the file by its Extension); one this tree does not have: shown, shut.
 		if (object == 0) {
 			const wxString name = entry.GetString(ibProtocol::ibSchema::ibMetaData::Name);
-			const ibAppMetaId owner = static_cast<ibMetaId>(row.GetId());
+			const ibAppMetaId owner(row.GetId());
 			if (name == wxT("PredefinedValues")) {
 				menu.Bind(wxEVT_MENU, [this, owner](wxCommandEvent&) {
 					ibValueMetaObjectRecordDataHierarchyMutableRef metaObject(owner, ibMetaData(m_tab));

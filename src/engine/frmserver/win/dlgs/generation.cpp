@@ -24,7 +24,7 @@ bool ibDialogGeneration::ShowModal(ibAppMetaId& id)
 		if (typeCtor == nullptr)
 			continue;
 		ibDataNode& item = request.AddChild(0, 0);
-		item.SetValue(ibProtocol::ibRequest::ibGeneration::Id, static_cast<std::int32_t>(m_metaDesc.GetByIdx(idx)));
+		item.SetValue(ibProtocol::ibRequest::ibGeneration::Id, m_metaDesc.GetByIdx(idx));   // the application's metaId, as the description holds it
 		item.SetValue(ibProtocol::ibRequest::ibGeneration::Caption, typeCtor->GetSynonym());
 		item.SetValue(ibProtocol::ibRequest::ibGeneration::Picture, ibBackendPicture::SendPicture(typeCtor->GetClassType()));
 	}

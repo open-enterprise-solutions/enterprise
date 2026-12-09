@@ -354,7 +354,7 @@ TEST(PredefinedCells, ACatalogsOwnAttributeIsDeclaredAndWritten) {
 	const ibSchemaSeedRow* transit = SeedNamed(snapshot, catalog->GetAppMetaId(), wxT("Transit"));
 	ASSERT_NE(main, nullptr);
 	ASSERT_NE(transit, nullptr);
-	const auto* attribute = catalog->FindAnyAttributeObjectByFilter(address->GetMetaId());
+	const auto* attribute = catalog->FindAnyAttributeObjectByFilter(address->GetAppMetaId());
 	const ibValue* written = SeedCell(*main, attribute);
 	ASSERT_NE(written, nullptr);
 	EXPECT_EQ(written->GetString(), ibString(wxT("1 Harbour")));
@@ -399,7 +399,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	// {"name": "Code", "id": …}, so a type could not be read, changed and sent back (2026-11-05).
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetAppMetaId());
+		params.SetValue(ibT("id"), catalog->GetAppMetaId());   // an MCP id is the application's metaId (core/appMetaId.h)
 		ASSERT_TRUE(CallTool(wxT("metadata_get"), params, result, refusal)) << refusal.ToStdString();
 		bool found = false;
 		if (auto properties = result.FindField(ibT("properties")); properties && properties->Kind() == ibDataKind::Array)
@@ -414,7 +414,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 				ASSERT_TRUE(ibTypeDescriptionMemory::ReadNode(*entry->FindField(ibT("value")), shown));
 				EXPECT_EQ(shown.GetFirstClsid(), g_valueNumberCLSID);
 				EXPECT_EQ(static_cast<int>(shown.GetPrecision()), 3);
-				EXPECT_EQ(entry->GetValue<ibAppMetaId>(ibT("id")), (std::int32_t)catalog->GetDataCode()->GetAppMetaId());
+				EXPECT_EQ(entry->GetValue<ibAppMetaId>(ibT("id")), catalog->GetDataCode()->GetAppMetaId());
 			}
 		EXPECT_TRUE(found) << "metadata_get names the owner's Code";
 	}

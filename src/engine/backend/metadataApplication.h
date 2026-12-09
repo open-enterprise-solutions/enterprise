@@ -323,7 +323,7 @@ public:
 	virtual ibString GetApplicationName() const { return m_rootObject->GetName(); }
 	virtual ibGuid GetApplicationGuid() const { return m_metaGuid; }
 
-	//metaData 
+	//metaData
 	virtual bool LoadDatabase(int flags = defaultFlag);
 
 	//get application type

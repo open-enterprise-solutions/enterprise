@@ -52,8 +52,8 @@ ibTypeDescription Declares(const ibClassId& clsid) {
 
 // A document's reference and a catalog's — the metaclass is in the id (clsid.h), which is all a family's gate
 // reads: the metaclass's own id, as the platform registers it.
-const ibClassId kMember   = reference_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
-const ibClassId kStranger = reference_to_clsid(4243, clsid_metaclass(g_metaCatalogCLSID));
+const ibClassId kMember   = reference_to_clsid(ibAppMetaId(0, 4242), clsid_metaclass(g_metaDocumentCLSID));
+const ibClassId kStranger = reference_to_clsid(ibAppMetaId(0, 4243), clsid_metaclass(g_metaCatalogCLSID));
 
 } // namespace
 

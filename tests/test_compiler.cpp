@@ -1425,7 +1425,7 @@ private:
 } // namespace
 
 TEST(TypedEmpty, AReferenceOfTheApplicationIsMadeByTheApplication) {
-	const ibClassId catalogRef = reference_to_clsid(987654);
+	const ibClassId catalogRef = reference_to_clsid(ibAppMetaId(0, 987654));
 	ASSERT_FALSE(ibValue::IsRegisterCtor(catalogRef)) << "the value registry must not know it - that is the case";
 
 	MakingStandIn metaData(catalogRef);
@@ -1437,7 +1437,7 @@ TEST(TypedEmpty, AReferenceOfTheApplicationIsMadeByTheApplication) {
 TEST(TypedEmpty, ATypeNobodyHasIsTheEmptyValueNotARefusal) {
 	// The other half, kept: a type described but registered NOWHERE (an application built without its
 	// runtime objects) still answers with the untyped empty value rather than a raise.
-	const ibClassId catalogRef = reference_to_clsid(987655);
+	const ibClassId catalogRef = reference_to_clsid(ibAppMetaId(0, 987655));
 	StandInMetaData metaData;
 
 	ibValue empty(ibNumber(7));
@@ -1453,7 +1453,7 @@ TEST(TypedEmpty, ATypeNobodyHasIsTheEmptyValueNotARefusal) {
 // active one the reference came back as nothing. A column standing for it answers the same, and so does a raw reference
 // made with its target's.
 TEST(TypedEmpty, AColumnMakesItsValueByTheApplicationItIsAColumnOf) {
-	const ibClassId catalogRef = reference_to_clsid(987656);
+	const ibClassId catalogRef = reference_to_clsid(ibAppMetaId(0, 987656));
 	MakingStandIn metaData(catalogRef);
 	const ibString made(wxT("the catalog's empty reference"));
 

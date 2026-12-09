@@ -22,9 +22,9 @@
 // could no longer answer "as what". Same shape, different question, so — its own set,
 // its own chunk on disk, its own name.
 //
-// The ids in here are the metaIds of the things this object is part of. Nothing else is
-// stored: what the membership PRODUCES (a column, a menu entry, …) belongs to whoever
-// owns the set, not here.
+// The ids in here are the application's metaIds (core/appMetaId.h) of the things this object is part of — a package's
+// object may be in the application's shared attribute. Nothing else is stored: what the membership
+// PRODUCES (a column, a menu entry, …) belongs to whoever owns the set, not here.
 
 class BACKEND_API ibCompositionObject {
 public:

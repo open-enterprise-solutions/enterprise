@@ -47,7 +47,7 @@ void ibValueReferenceDataObject::ReadReferences(const ibProtocolNode& references
 			continue;
 		std::vector<ibAppMetaId> ids;
 		for (const ibProtocolNode& target : reference.GetList(ibProtocol::ibRequest::ibListSettings::Targets))
-			ids.push_back(static_cast<ibMetaId>(target.AsInt()));
+			ids.push_back(target.AsInt());
 		Targets()[static_cast<ibClassId>(clsid)] = std::move(ids);
 		const ibProtocolNode empty = reference.FindChild(ibProtocol::ibRequest::ibListSettings::Value);
 		if (empty.IsNode())

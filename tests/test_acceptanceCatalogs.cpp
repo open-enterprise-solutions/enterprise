@@ -634,6 +634,25 @@ TEST_F(AcceptanceCatalogs, AHeadingOfATreeOverAReferenceOpensOntoWhatTheFoldHung
 	}
 }
 
+// EVERY LIST IS ITS OWN. A form's key falls back to its source's identity; a list keyed by its catalog's table made a
+// choice opened over an open list come up as the list (Max, 2026-12-09). A list, a choice or not, is a window of its own
+// and never the table; what it reads is still the catalog, which its settings are kept by (SettingsObjectKey).
+TEST_F(AcceptanceCatalogs, EveryDynamicListIsItsOwn)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibUniqueKey& table = goods->GetQueryable()->GetQueryTableGuid();
+	ASSERT_TRUE(table.isValid());
+
+	const ibValueDynamicList list(goods->GetQueryable()), second(goods->GetQueryable()),
+		choice(goods->GetQueryable(), ibDynamicListView_Choice);
+	EXPECT_TRUE(list.GetGuid().isValid());
+	EXPECT_FALSE(list.GetGuid() == table);
+	EXPECT_FALSE(list.GetGuid() == second.GetGuid());
+	EXPECT_FALSE(choice.GetGuid() == list.GetGuid());
+	EXPECT_EQ(list.GetSourceMetaObject(), goods);
+}
+
 // Disabled, not skipped on a mismatch: known gap #234 — the choice still offers an item
 // marked for deletion. Enabled by the change that closes it.
 TEST_F(AcceptanceCatalogs, DISABLED_ADeletionMarkStaysInTheTreeAndTheChoiceStillShowsIt)

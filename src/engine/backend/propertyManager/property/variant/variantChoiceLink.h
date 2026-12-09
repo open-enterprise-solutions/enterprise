@@ -107,7 +107,7 @@ protected:
 //
 // Empty only when the field is genuinely gone; the caller then says so in its own words.
 BACKEND_API ibString ibChoiceHolderFieldName(const ibPropertyObject* owner, const ibSourceDescription& path);
-BACKEND_API ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaId& id);
+BACKEND_API ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaId& id);   // a row's parameter
 
 // ⭐⭐ A FIELD STANDING BESIDE THIS ONE — the PATH a row or a link stores, the COLUMN it is (its name, synonym, type and
 // picture are the column's: an attribute of the application, a form's own attribute and a field reached through one
@@ -149,8 +149,9 @@ BACKEND_API ibString ibChoiceHolderName(const ibPropertyObject* owner);
 // existed, so a `Code` carried over against a target that also has `Description` and `Article` matched
 // its own name and was dropped anyway (Max, 2026-09-23: "why did it not fill itself in?").
 //
-// It is the field NAMED THE SAME, else the only candidate there is, else 0 — an author who named two
+// It is the field NAMED THE SAME, else the only candidate there is, else none — an author who named two
 // fields alike has already answered, and that stays true however many others would also fit by type.
+// Each by the application's metaId, as a row holds its parameter.
 BACKEND_API void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHolderField& source,
 	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious = nullptr);
 

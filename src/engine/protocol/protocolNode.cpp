@@ -421,6 +421,11 @@ ibProtocolNode& ibProtocolNode::SetValue(const char* name, int number)
 	return SetValue(name, static_cast<long long>(number));
 }
 
+ibProtocolNode& ibProtocolNode::SetValue(const char* name, const ibAppMetaId& id)
+{
+	return SetValue(name, static_cast<long long>(id));
+}
+
 ibProtocolNode& ibProtocolNode::SetValue(const char* name, const ibMemoryBuffer& data)
 {
 	Set(name, ibDataValue::Binary(data));
@@ -706,7 +711,7 @@ void ibProtocolNode::Set(const ibString& name, const ibDataValue& value)
 		return;
 	}
 	if (IsWord(name, ibProtocol::ibNode::Id)) {
-		node->SetMetaId(value.Kind() == ibDataKind::Number ? static_cast<ibMetaId>(value.AsInt()) : 0);
+		node->SetMetaId(value.Kind() == ibDataKind::Number ? value.AsInt() : 0);
 		return;
 	}
 	if (IsWord(name, ibProtocol::ibNode::Raw)) {

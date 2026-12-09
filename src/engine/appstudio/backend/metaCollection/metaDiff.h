@@ -107,8 +107,9 @@ struct ibMetaDiffRecord {
 	// Filled from schema ApplicationCompare Records — the server's Walk has no live pointers on the client.
 	wxString m_name;
 	ibClassId m_iconClsid = 0;
-	ibMetaId m_leftId = 0;
-	ibMetaId m_rightId = 0;
+	// the application's metaId on each side (a package's object's has its package in it)
+	long long m_leftId = 0;
+	long long m_rightId = 0;
 
 	bool IsGroup() const { return m_groupClsid != 0; }
 	bool IsProperty() const { return !m_propertyName.IsEmpty(); }

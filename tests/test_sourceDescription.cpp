@@ -25,10 +25,10 @@
 // reference reads as a DIFFERENT hop (a broken binding), not a silent mis-hop.
 // ---------------------------------------------------------------------------
 TEST(SourceHop, EqualityByIdAndType) {
-    const ibSourceHop a{ 5, reference_to_clsid(1) };
-    const ibSourceHop b{ 5, reference_to_clsid(1) };
-    const ibSourceHop c{ 5, reference_to_clsid(2) };   // same id, DIFFERENT pinned branch
-    const ibSourceHop d{ 6, reference_to_clsid(1) };   // different id
+    const ibSourceHop a{ 5, reference_to_clsid(ibAppMetaId(0, 1)) };
+    const ibSourceHop b{ 5, reference_to_clsid(ibAppMetaId(0, 1)) };
+    const ibSourceHop c{ 5, reference_to_clsid(ibAppMetaId(0, 2)) };   // same id, DIFFERENT pinned branch
+    const ibSourceHop d{ 6, reference_to_clsid(ibAppMetaId(0, 1)) };   // different id
 
     EXPECT_TRUE(a == b);
     EXPECT_TRUE(a != c);
@@ -87,11 +87,11 @@ TEST(SourceDescription, MultiHopIsDotWalk) {
 TEST(SourceDescription, AppendCarriesExpectedType) {
     ibSourceDescription desc;
     desc.AppendSource(10);                              // undefined type
-    desc.AppendSource(20, reference_to_clsid(1001));   // pinned composite branch
+    desc.AppendSource(20, reference_to_clsid(ibAppMetaId(0, 1001)));   // pinned composite branch
 
     EXPECT_EQ(desc.GetHopCount(), 2u);
     EXPECT_EQ(desc.GetExpectedType(0), g_valueUndefinedCLSID);
-    EXPECT_EQ(desc.GetExpectedType(1), reference_to_clsid(1001));
+    EXPECT_EQ(desc.GetExpectedType(1), reference_to_clsid(ibAppMetaId(0, 1001)));
     EXPECT_EQ(desc.GetExpectedType(5), g_valueUndefinedCLSID);   // out of range -> undefined
 }
 
@@ -120,7 +120,7 @@ TEST(SourceDescription, ClearEmptiesPath) {
 TEST(SourceDescription, SerializeRoundTripPreservesIdAndType) {
     ibSourceDescription desc;
     desc.AppendSource(10);                              // plain hop
-    desc.AppendSource(20, reference_to_clsid(1001));   // pinned composite branch
+    desc.AppendSource(20, reference_to_clsid(ibAppMetaId(0, 1001)));   // pinned composite branch
     desc.AppendSource(30);
 
     ibWriterMemory w;
@@ -137,7 +137,7 @@ TEST(SourceDescription, SerializeRoundTripPreservesIdAndType) {
     EXPECT_EQ(loaded.GetByIdx(1), 20);
     EXPECT_EQ(loaded.GetByIdx(2), 30);
     EXPECT_EQ(loaded.GetExpectedType(0), g_valueUndefinedCLSID);
-    EXPECT_EQ(loaded.GetExpectedType(1), reference_to_clsid(1001));
+    EXPECT_EQ(loaded.GetExpectedType(1), reference_to_clsid(ibAppMetaId(0, 1001)));
     EXPECT_EQ(loaded.GetExpectedType(2), g_valueUndefinedCLSID);
     EXPECT_TRUE(desc.GetPath() == loaded.GetPath());   // full hop-vector equality
 }
@@ -162,7 +162,7 @@ TEST(SourceDescription, EmptySerializeRoundTrips) {
 // ---------------------------------------------------------------------------
 TEST(SourceDescription, NodeRoundTrip) {
     ibSourceDescription desc;
-    desc.AppendSource(5, reference_to_clsid(42));
+    desc.AppendSource(5, reference_to_clsid(ibAppMetaId(0, 42)));
     desc.AppendSource(6);
 
     ibDataValue node;
@@ -186,4 +186,30 @@ TEST(SourceDescription, NodeReadReplacesWhatWasThere) {
     ASSERT_TRUE(ibSourceDescriptionMemory::ReadNode(node, loaded));
     EXPECT_EQ(loaded.GetHopCount(), 1u);
     EXPECT_TRUE(desc.GetPath() == loaded.GetPath());
+}
+
+// ---------------------------------------------------------------------------
+// A package's field is its application metaId — 56 bits, the package above the
+// metaId. Its hop keeps every one of them, in the blob and in the node: cut to
+// 32, it named the application's field of that number (packages.md § 8).
+// ---------------------------------------------------------------------------
+TEST(SourceDescription, APackagesHop_KeepsItsWholeNumber) {
+    const ibAppMetaId field(ibAppMetaId::kPackageIdEnd - 1, 1005);
+    ibSourceDescription desc;
+    desc.AppendSource(3);                    // the form's own attribute
+    desc.AppendSource(field.GetValue());     // …then the package's field
+
+    ibWriterMemory w;
+    ASSERT_TRUE(ibSourceDescriptionMemory::SaveData(w, desc));
+    const ibMemoryBuffer buf = w.buffer();
+    ibReaderMemory r(buf);
+    ibSourceDescription loaded;
+    ASSERT_TRUE(ibSourceDescriptionMemory::LoadData(r, loaded));
+    EXPECT_EQ(loaded.GetLeaf(), field);
+
+    ibDataValue node;
+    ASSERT_TRUE(ibSourceDescriptionMemory::WriteNode(node, desc));
+    ibSourceDescription read;
+    ASSERT_TRUE(ibSourceDescriptionMemory::ReadNode(node, read));
+    EXPECT_EQ(read.GetLeaf(), field);
 }

@@ -138,15 +138,16 @@ class BACKEND_API ibValueMetaObjectCompositeData
 
 	virtual ~ibValueMetaObjectCompositeData() {}
 
-	//guid to id 
-	ibMetaId GetIdByGuid(const ibGuid& guid) const {
+	// guid to id — read back into a list (a default form, a composer): nothing found is the list's own none,
+	// ibNOT_FOUND, as a slot never set holds it; 0 would read back as a value the slot never had.
+	ibAppMetaId GetIdByGuid(const ibGuid& guid) const {
 		ibValueMetaObject* metaObject = FindAnyObjectByFilter(guid);
 		if (metaObject != nullptr)
-			return metaObject->GetMetaId();
-		return ibNOT_FOUND;
+			return metaObject->GetAppMetaId();
+		return std::int64_t{ ibNOT_FOUND };
 	}
 
-	ibGuid GetGuidById(const ibMetaId& id) const {
+	ibGuid GetGuidById(const ibAppMetaId& id) const {
 		ibValueMetaObject* metaObject = FindAnyObjectByFilter(id);
 		if (metaObject != nullptr)
 			return metaObject->GetGuid();

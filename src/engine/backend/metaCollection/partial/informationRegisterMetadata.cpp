@@ -298,24 +298,24 @@ void ibValueMetaObjectInformationRegister::OnCreateFormObject(ibValueMetaObjectF
 	if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormRecord
 		&& m_propertyDefFormRecord->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormRecord->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormRecord->SetValue(metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
 	}
 }
 
 void ibValueMetaObjectInformationRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormRecord
-		&& m_propertyDefFormRecord->GetValueAsInteger() == metaForm->GetMetaId())
+		&& m_propertyDefFormRecord->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
 		m_propertyDefFormRecord->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}

@@ -84,7 +84,7 @@ class FRMSERVER_API ibValueFrame : public ibValueDynamicMembers,
 	public ibStandardCommandSource {
 private:
 
-	ibValueFrame* DoFindControlById(const ibFormId& id, ibValueFrame* control) const;
+	ibValueFrame* DoFindControlById(const ibSourceId& id, ibValueFrame* control) const;
 	ibValueFrame* DoFindControlByName(const ibString& controlName, ibValueFrame* control) const;
 
 public:
@@ -178,7 +178,7 @@ public:
 	* Find by control id
 	*/
 	virtual ibValueFrame* FindControlByName(const ibString& controlName) const;
-	virtual ibValueFrame* FindControlById(const ibFormId& id) const;
+	virtual ibValueFrame* FindControlById(const ibSourceId& id) const;
 
 	/**
 	* Support form

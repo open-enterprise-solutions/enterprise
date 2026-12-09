@@ -1931,7 +1931,7 @@ public:
 	public:
 		// Builds on first use and whenever the model has changed since. One pass, no incremental
 		// maintenance — a rebuild is O(rows) and a wrong answer is unbounded.
-		void EnsureBuilt(const ibValueModelStorage* model, unsigned int columnId);
+		void EnsureBuilt(const ibValueModelStorage* model, ibModelId columnId);
 
 		// Every row whose cell equals `value`, in row order; null when there is none.
 		const std::vector<ibDataViewItem>* Rows(const ibValue& value) const;
@@ -1947,7 +1947,7 @@ public:
 	// THE LOOKUP, asked of the model rather than reached for. Every row whose `columnId` cell equals
 	// `value`, in row order — null when there is none. The caller decides WHETHER to ask (its column
 	// declared an index); this decides nothing and only answers.
-	const std::vector<ibDataViewItem>* GetRowsByValue(unsigned int columnId, const ibValue& value) const {
+	const std::vector<ibDataViewItem>* GetRowsByValue(ibModelId columnId, const ibValue& value) const {
 		ibColumnIndex& index = m_columnIndexes[columnId];
 		index.EnsureBuilt(this, columnId);
 		return index.Rows(value);
@@ -1955,7 +1955,7 @@ public:
 
 	// The FIRST row in row order whose cell equals `value` — the row a scan would have stopped on.
 	// Empty item when there is none.
-	ibDataViewItem GetRowByValue(unsigned int columnId, const ibValue& value) const {
+	ibDataViewItem GetRowByValue(ibModelId columnId, const ibValue& value) const {
 		const std::vector<ibDataViewItem>* const rows = GetRowsByValue(columnId, value);
 		return rows != nullptr && !rows->empty() ? rows->front() : ibDataViewItem(nullptr);
 	}
@@ -2005,7 +2005,7 @@ protected:
 	// columns declare no index carries an empty map and nothing else. Mutable because a lookup is a
 	// const question that may have to build its own answer, the same reason the member table's name
 	// index is mutable (value.h).
-	mutable std::map<unsigned int, ibColumnIndex> m_columnIndexes;
+	mutable std::map<ibModelId, ibColumnIndex> m_columnIndexes;
 
 	// The columns changed: the empty row is made again at the next new row — as a model whose columns change says
 	// so to the names of its rows (m_methodHelperReturnLine.Invalidate).

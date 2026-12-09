@@ -1150,7 +1150,7 @@ bool ibEnumProperty::ValueFromString_(ibVariant& value, int* pIndex, const wxStr
         if ( text.CmpNoCase(entryLabel) == 0 )
         {
             useIndex = (int)i;
-            useValue = m_choices.GetValue(i);
+            useValue = static_cast<long>(m_choices.GetValue(i));   // an enumeration's value, a long (the entry holds 64 bits)
             break;
         }
     }
@@ -1195,7 +1195,7 @@ bool ibEnumProperty::ValueFromInt_(ibVariant& value, int* pIndex, int intVal, ib
     if ( setAsNextIndex != -2 )
     {
         if ( !(flags & ibPGPropValFormatFlags::FullValue) )
-            intVal = m_choices.GetValue(intVal);
+            intVal = static_cast<int>(m_choices.GetValue(intVal));
 
         value = (long)intVal;
 
@@ -1323,7 +1323,7 @@ void ibFlagsProperty::Init(long value)
     {
         for ( unsigned int i = 0; i < GetItemCount(); i++ )
         {
-            m_allValueFlags |= m_choices.GetValue(i);
+            m_allValueFlags |= static_cast<long>(m_choices.GetValue(i));   // a flag's bit, a long (the entry holds 64 bits)
         }
 
         // Relay ibPG_BOOL_USE_CHECKBOX and ibPG_BOOL_USE_DOUBLE_CLICK_CYCLING
@@ -1441,7 +1441,7 @@ void ibFlagsProperty::OnSetValue()
         // Set child modified states
         for ( unsigned int i = 0; i < GetItemCount(); i++ )
         {
-            long flag = m_choices.GetValue(i);
+            long flag = static_cast<long>(m_choices.GetValue(i));
 
             if ( (newFlags & flag) != (m_oldValue & flag) )
                 Item(i)->ChangeFlag(ibPGFlags::Modified, true );
@@ -1524,7 +1524,7 @@ long ibFlagsProperty::IdToBit( const wxString& id ) const
     {
         if ( id == GetLabel(i) )
         {
-            return m_choices.GetValue(i);
+            return static_cast<long>(m_choices.GetValue(i));
         }
     }
     return -1;
@@ -1539,7 +1539,7 @@ void ibFlagsProperty::RefreshChildren()
     const ibPGChoices& choices = m_choices;
     for ( unsigned int i = 0; i < GetItemCount(); i++ )
     {
-        long flag = choices.GetValue(i);
+        long flag = static_cast<long>(choices.GetValue(i));
 
         long subVal = flags & flag;
         ibPGProperty* p = Item(i);
@@ -1559,7 +1559,7 @@ ibVariant ibFlagsProperty::ChildChanged( ibVariant& thisValue,
 {
     long oldValue = thisValue.GetInteger();
     long val = childValue.GetInteger();
-    unsigned long vi = m_choices.GetValue(childIndex);
+    unsigned long vi = static_cast<unsigned long>(m_choices.GetValue(childIndex));
 
     if ( val )
         return (long) (oldValue | vi);

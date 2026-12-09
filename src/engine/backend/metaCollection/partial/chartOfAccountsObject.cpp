@@ -104,7 +104,7 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 const ibSourceExplorer* ibValueRecordDataObjectChartOfAccounts::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(), false))
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(), false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	ibValueMetaObjectChartOfAccounts* metaRef = nullptr;
 

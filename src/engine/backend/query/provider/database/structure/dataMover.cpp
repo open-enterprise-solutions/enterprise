@@ -20,6 +20,7 @@
 #include "core/fnumber.h"                               // ibNumber (the wire codec round-trips it)
 #include "core/memory/memoryStream.h"                        // ibReaderMemory / ibWriterMemory (the binary wire)
 
+#include <algorithm>   // std::any_of — RidesAsColumn
 #include <map>
 
 namespace {
@@ -47,17 +48,6 @@ const std::uint64_t type_desc_chunk = 0x800062;
 const ibMetaData* MetaOf(const ibSchemaTable& table)
 {
 	return table.m_queryable != nullptr ? table.m_queryable->GetMetaData() : nullptr;
-}
-
-// The value columns to MOVE — the schema's logical columns (the same set the DDL differ diffs). The
-// owner-reference scaffold and the declared SEED are NOT data the mover writes.
-std::vector<std::shared_ptr<const ibBackendQueryColumn>> ColumnsOf(const ibSchemaTable& table)
-{
-	std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns;
-	columns.reserve(table.m_columns.size());
-	for (const ibSchemaColumn& c : table.m_columns)
-		columns.push_back(c.m_column);
-	return columns;
 }
 
 // The COLUMN a dumped row is matched by, read off the structure: the column a single-column UNIQUE
@@ -111,14 +101,19 @@ KeyInfo KeyOf(const ibSchemaTable& table)
 // value on the wire twice and, being written by a different mechanism than it is read by, differently.
 // A tabular section's owner reference and sys_const's RECORD_KEY are scaffold: they are NOT in the
 // column list, so they do need a chunk of their own.
-bool RidesAsColumn(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns,
+bool RidesAsColumn(const std::vector<ibSchemaColumn>& columns,
                    const std::shared_ptr<const ibBackendQueryColumn>& key)
 {
-	return key != nullptr && std::find(columns.begin(), columns.end(), key) != columns.end();
+	return key != nullptr && std::any_of(columns.begin(), columns.end(),
+		[&key](const ibSchemaColumn& c) { return c.m_column == key; });
 }
 
+// The value columns moved are the schema's logical columns (the same set the DDL differ diffs), each under the id the
+// differ matches it by — a shared table's column under the id it was given (sys_const: a constant's application's metaId, as
+// two packages' constants both number from 1000), any other's its own. The owner-reference scaffold and the declared
+// SEED are NOT data the mover writes.
 bool RunDump(const ibString& tableName, const ibMetaData* metaData,
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns,
+	const std::vector<ibSchemaColumn>& columns,
 	const std::shared_ptr<const ibBackendQueryColumn>& keyColumn, ibWriterMemory& out)
 {
 	// L2 read (ibQueryResult, RAII cursor) — SELECT * via the door on db_query's holder.
@@ -141,10 +136,10 @@ bool RunDump(const ibString& tableName, const ibMetaData* metaData,
 		}
 
 		// Sub-chunk = column id — that column's codec output.
-		for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns) {
+		for (const ibSchemaColumn& col : columns) {
 			ibWriterMemory cellWriter;
-			ibDataMover::BinaryFromResult(*col, metaData, cellWriter, result);
-			rowWriter.w_chunk(col->GetColumnId(), cellWriter.buffer());
+			ibDataMover::BinaryFromResult(*col.m_column, metaData, cellWriter, result);
+			rowWriter.w_chunk(static_cast<std::uint64_t>(col.m_id), cellWriter.buffer());
 		}
 
 		out.w_chunk(row++, rowWriter.buffer());
@@ -154,7 +149,7 @@ bool RunDump(const ibString& tableName, const ibMetaData* metaData,
 }
 
 bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns,
+	const std::vector<ibSchemaColumn>& columns,
 	const std::shared_ptr<const ibBackendQueryColumn>& keyColumn, bool upsert,
 	const ibReaderMemory& rows)
 {
@@ -173,13 +168,13 @@ bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
 	if (withKey)
 		columnNames = keyFields;
 
-	std::map<ibQueryId, int>                                         positionOf;
+	std::map<ibQueryId, int>                                         positionOf;   // by ibSchemaColumn::m_id
 	std::map<ibQueryId, std::shared_ptr<const ibBackendQueryColumn>> columnOf;
 	int position = withKey ? static_cast<int>(keyFields.size()) + 1 : 1;
-	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns) {
-		const std::vector<ibString> fields = ColumnFieldNames(*col);
-		positionOf.insert_or_assign(col->GetColumnId(), position);
-		columnOf.insert_or_assign(col->GetColumnId(), col);
+	for (const ibSchemaColumn& col : columns) {
+		const std::vector<ibString> fields = ColumnFieldNames(*col.m_column);
+		positionOf.insert_or_assign(col.m_id, position);
+		columnOf.insert_or_assign(col.m_id, col.m_column);
 		position += static_cast<int>(fields.size());
 		for (const ibString& f : fields)
 			columnNames.push_back(f);
@@ -216,7 +211,7 @@ bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
 			// used to be `columnOf[col]` — a std::map subscript, which INSERTS a null for the missing
 			// id and hands it on to be dereferenced. Its cell is skipped and said out loud instead: the
 			// row still restores, minus a column nothing here could hold anyway.
-			const auto known = (col > 0) ? columnOf.find(col) : columnOf.end();
+			const auto known = (col > 0) ? columnOf.find(static_cast<ibQueryId>(col)) : columnOf.end();
 			const std::shared_ptr<const ibBackendQueryColumn> column = (known != columnOf.end()) ? known->second : nullptr;
 
 			// ⭐⭐ ONE CHUNK IS ONE CELL — read once, not "until the stream ends".
@@ -234,7 +229,7 @@ bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
 						tableName, static_cast<unsigned long long>(col));
 				}
 				else {
-					int pos = positionOf[col];
+					int pos = positionOf[static_cast<ibQueryId>(col)];
 					ibDataMover::BinaryToStatement(*column, metaData, *colReader, &statement, pos);
 				}
 			}
@@ -269,7 +264,7 @@ bool ibDataMover::Dump(const ibSchemaTable& table, ibWriterMemory& out)
 		return true;
 	if (table.m_columns.empty())   // a pure scaffold / seed table (e.g. an enum) — no rows to move
 		return true;
-	return RunDump(table.m_name, MetaOf(table), ColumnsOf(table), KeyOf(table).col, out);
+	return RunDump(table.m_name, MetaOf(table), table.m_columns, KeyOf(table).col, out);
 }
 
 bool ibDataMover::Restore(const ibSchemaTable& table, const ibReaderMemory& rows)
@@ -282,7 +277,7 @@ bool ibDataMover::Restore(const ibSchemaTable& table, const ibReaderMemory& rows
 	if (table.m_columns.empty())
 		return true;
 	const KeyInfo key = KeyOf(table);
-	return RunRestore(table.m_name, MetaOf(table), ColumnsOf(table), key.col, key.unique, rows);
+	return RunRestore(table.m_name, MetaOf(table), table.m_columns, key.col, key.unique, rows);
 }
 
 // ==========================================================================

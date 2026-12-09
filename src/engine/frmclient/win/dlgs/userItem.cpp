@@ -138,7 +138,7 @@ ibDialogUserItem::ibDialogUserItem(wxWindow* parent, wxWindowID id, const wxStri
 		ibDataUserRole entry;
 		entry.m_strRoleGuid = role.m_strRoleGuid;
 		entry.m_strRoleName = role.m_strRoleName;
-		entry.m_miRoleId = wxNOT_FOUND;
+		entry.m_miRoleId = ibRoleId();
 		entry.m_mode = role.m_mode;
 		const wxTreeItemId& id = m_choiceRole->AppendItem(root, role.m_strRoleTitle, image, image);
 		m_choiceRole->SetItemState(id, ibCheckTree::UNCHECKED);

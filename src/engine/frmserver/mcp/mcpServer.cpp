@@ -132,7 +132,7 @@ public:
 
 			const bool rebuilt = paired && m_heldWord == _("removed");
 
-			m_heldId = 0;
+			m_heldId = ibAppMetaId();
 			m_heldLine.clear();
 			m_heldWord.clear();
 
@@ -164,10 +164,11 @@ private:
 		const ibValueMetaObject* const owner = object->GetParent();
 
 		return owner != nullptr
-			? ibString::Format(ibT("metadata: %s %s '%s' in '%s' (id %i)"),
-				said, object->GetClassName(), object->GetName(), owner->GetName(), (int)object->GetMetaId())
-			: ibString::Format(ibT("metadata: %s %s '%s' (id %i)"),
-				said, object->GetClassName(), object->GetName(), (int)object->GetAppMetaId());
+			? ibString::Format(ibT("metadata: %s %s '%s' in '%s' (id %lld)"),
+				said, object->GetClassName(), object->GetName(), owner->GetName(),
+				static_cast<long long>(object->GetAppMetaId()))
+			: ibString::Format(ibT("metadata: %s %s '%s' (id %lld)"),
+				said, object->GetClassName(), object->GetName(), static_cast<long long>(object->GetAppMetaId()));
 	}
 
 	// ⭐ EVERY STAGE BUT ONE. A stage is not only news, it is the ANSWER TO A COMMAND: ask for a
@@ -202,7 +203,7 @@ private:
 	std::shared_ptr<ibMetaData> m_watched;
 
 	// The stage not yet said, waiting to learn whether it stands alone — see MetaObjectChanged.
-	ibAppMetaId           m_heldId = 0;
+	ibAppMetaId        m_heldId;
 	ibString           m_heldWord;
 	ibString           m_heldLine;
 
@@ -491,7 +492,7 @@ void ibMcpServer::Note(const ibString& text)
 
 		ibDataNode& params = note.Child(ibT("params"));
 		params.SetValue(ibT("level"), ibString(ibT("info")));
-		params.SetValue(ibT("logger"), ibString(ibT("metadata")));
+		params.SetValue(ibT("logger"), ibString(ibT("observed")));   // chat_take's name for it
 		params.SetValue(ibT("data"), text);
 
 		Tell(ibRpcRenderNode(note));
@@ -1024,7 +1025,7 @@ void ibMcpDescribePlatform(const ibApplicationInstance* applicationInstance, ibD
 		// reports it: it appears in no listing (it is not of a listable KIND) and in no answer
 		// about anything else. Telling a caller to write on the root without this is telling them
 		// to address an object they have no way to name.
-		into.AddField(ibT("applicationId"), ibDataValue::Int((std::int64_t)root->GetAppMetaId()));
+		into.SetValue(ibT("applicationId"), root->GetAppMetaId());
 	}
 
 	// ⭐⭐ THE ONE A CALLER MUST RE-ASK. Everything else here drifts slowly; this can be flipped

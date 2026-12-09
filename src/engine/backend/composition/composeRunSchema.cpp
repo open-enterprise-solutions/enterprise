@@ -154,7 +154,7 @@ ibDataValue ColumnEntry(const ibComposedColumn& column)
 	if (!column.m_alias.IsEmpty())
 		out->SetValue(ibT("alias"), column.m_alias);
 	if (column.m_hasId)
-		out->SetValue(ibT("id"), (std::int32_t)column.m_id);
+		out->SetValue(ibT("id"), column.m_id);
 	return ibDataValue::Child(out);
 }
 

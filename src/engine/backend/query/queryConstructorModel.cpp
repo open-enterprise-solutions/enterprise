@@ -270,7 +270,7 @@ std::vector<ibAppMetaId> ibQueryConstructorModel::ConvertToMetaIds(const std::ve
 	for (const ibClassId& clsid : clsids) {
 		if (!IsReference(clsid) || clsid_is_any(clsid))
 			continue;
-		const ibAppMetaId table = static_cast<ibMetaId>(clsid_metaID(clsid));
+		const ibAppMetaId table = clsid_appMetaId(clsid);
 		if (factory->ResolveDescriptorById(table) != nullptr && std::find(tables.begin(), tables.end(), table) == tables.end())
 			tables.push_back(table);
 	}

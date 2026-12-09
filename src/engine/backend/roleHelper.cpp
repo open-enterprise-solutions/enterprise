@@ -143,7 +143,7 @@ bool ibAccessObject::LoadRole(ibReaderMemory& dataReader)
 		unsigned int countRole = dataRoleReader->r_u32(); m_valRoles.clear();
 		for (unsigned int idx = 0; idx < countRole; idx++) {
 			unsigned int countData = dataRoleReader->r_u32();
-			ibRoleId id = dataRoleReader->r_s32();
+			const ibRoleId id(dataRoleReader->r_s64());
 			for (unsigned int idc = 0; idc < countData; idc++) {
 				ibString roleName = dataRoleReader->r_stringZ();
 				bool roleValue = dataRoleReader->r_u8();
@@ -163,7 +163,7 @@ bool ibAccessObject::SaveRole(ibWriterMemory& dataWritter) const
 	dataRoleWritter.w_u32(m_valRoles.size());
 	for (auto role_id : m_valRoles) {
 		dataRoleWritter.w_u32(role_id.second.size());
-		dataRoleWritter.w_s32(role_id.first); // role id
+		dataRoleWritter.w_s64(role_id.first); // role id — the application's metaId
 		for (auto role_data : role_id.second) {
 			dataRoleWritter.w_stringZ(role_data.first); //strName role
 			dataRoleWritter.w_u8(role_data.second); // value true/false

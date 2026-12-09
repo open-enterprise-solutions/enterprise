@@ -118,7 +118,7 @@ private:
 	void OnItemCollapsing(ibDataViewEvent& event);
 
 	bool HasOnlyInAncestor(int recordIndex) const;
-	ibMetaId FindTargetParent(
+	long long FindTargetParent(
 		const ibMetaDiffRecord& rec, bool pull) const;
 
 	void ExpandAllRecursive(const ibDataViewItem& parent);

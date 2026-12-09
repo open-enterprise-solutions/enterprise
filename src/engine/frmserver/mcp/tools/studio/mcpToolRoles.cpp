@@ -293,7 +293,7 @@ public:
 					std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 					entry->SetValue(ibT("object"), here);
 					entry->SetValue(ibT("kind"), object->GetClassName());
-					entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+					entry->SetValue(ibT("id"), object->GetAppMetaId());
 
 					if (anyDiffering)
 						entry->AddField(ibT("differs"), ibDataValue::Bool(true));
@@ -472,7 +472,7 @@ public:
 					std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 					entry->SetValue(ibT("object"), here);
 					entry->SetValue(ibT("kind"), object->GetClassName());
-					entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+					entry->SetValue(ibT("id"), object->GetAppMetaId());
 
 					// ROW OR TABLE — the object's own answer, and it changes what a right MEANS:
 					// a register controls its whole table, a catalog element controls itself.
@@ -601,7 +601,7 @@ public:
 		}
 
 		const bool value = asked->AsBool();
-		const ibRoleId roleId = (ibRoleId)roleObject->GetAppMetaId();
+		const ibRoleId roleId = roleObject->GetAppMetaId();
 
 		const ibString only = ArgObject().Text(params);
 
@@ -880,7 +880,7 @@ public:
 		result.SetValue(ibT("text"), text);
 		if (roleObject != nullptr) {
 			result.SetValue(ibT("role"), roleObject->GetName());
-			result.AddField(ibT("roleId"), ibDataValue::Int((std::int64_t)roleObject->GetAppMetaId()));
+			result.SetValue(ibT("roleId"), roleObject->GetAppMetaId());
 		}
 
 		// The names the restriction binds, as the compiler read them — the half that says the

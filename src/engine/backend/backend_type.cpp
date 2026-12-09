@@ -226,8 +226,7 @@ ibTypeDescription& ibBackendTypeApplicationFactory::GetTypeValueDesc() const
 			typeCtor->GetMetaObject()->ConvertToValue(chart);
 	}
 	if (chart == nullptr)
-		chart = metaData->FindAnyObjectByFilter<ibValueMetaObjectChartOfCharacteristicTypes>(
-			static_cast<ibMetaId>(clsid_metaID(clsid)));
+		chart = metaData->FindAnyObjectByFilter<ibValueMetaObjectChartOfCharacteristicTypes>(clsid_appMetaId(clsid));
 	if (chart == nullptr)
 		return declared;
 
@@ -565,7 +564,7 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 	return walk;
 }
 
-ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibMetaId& id) const
+ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibSourceId& id) const
 {
 	std::vector<ibBackendSourceHolder*> holders;
 	GetSourceList(holders);

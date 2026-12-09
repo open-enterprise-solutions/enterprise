@@ -36,7 +36,7 @@ struct ibPredefinedChoiceDescription {
 
 // ONE ATTRIBUTE AN ITEM DECLARES — a cell of the item's own row, or a column of a section's row.
 struct ibPredefinedAttributeDescription {
-	ibAppMetaId          m_id = 0;   // the attribute: the key the item keeps the value under
+	ibAppMetaId       m_id;       // the attribute: the key the item keeps the value under
 	ibString          m_name;
 	ibString          m_title;    // its synonym, the caption
 	ibString          m_help;
@@ -63,7 +63,7 @@ struct ibPredefinedAttributeDescription {
 
 // A SECTION WHOSE ROWS AN ITEM OWNS — an account's analytics, a calculation type's leading types.
 struct ibPredefinedTableDescription {
-	ibAppMetaId     m_id = 0;
+	ibAppMetaId  m_id;
 	ibString     m_name;
 	ibString     m_title;
 	std::vector<ibPredefinedAttributeDescription> m_columns;   // every column but the line number: a row is its position

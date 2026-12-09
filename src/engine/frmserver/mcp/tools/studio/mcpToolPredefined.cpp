@@ -140,15 +140,15 @@ ibPredefinedOwner* Owner(const ibDataNode& params, ibString& refusal)
 		return nullptr;
 	}
 
-	const ibAppMetaId id = (std::int32_t)ArgObject().Whole(params);
-	if (id <= 0) {
+	const ibAppMetaId id(ArgObject().Whole(params));
+	if (!id.IsOk()) {
 		refusal = ibMcpText("Pass the object's NodeId - metadata_list gives it.");
 		return nullptr;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaId)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, id);
 	if (object == nullptr) {
-		refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id);
+		refusal = ibString::Format(ibMcpText("Nothing in this application has id %lld."), static_cast<long long>(id));
 		return nullptr;
 	}
 

@@ -123,8 +123,9 @@ void ibLoggerSinkSqlite::WriteBatch(const std::vector<ibLogEntry>& batch)
         }
         ibStatementGuard stmt(m_db, raw);
         for (const ibLogEntry& e : batch) {
-            // SQLite has no SetParamInt64 here; ms-resolution timestamps
-            // fit a double's 53-bit mantissa until year 285k.
+            // SQLite has no SetParamInt64 here; ms-resolution timestamps fit a double's 53-bit mantissa until year
+            // 285k. An application's metaId does not — a package's is up to 2^56 — so it goes as a number, which binds
+            // a whole number a double cannot carry as an integer.
             raw->SetParamDouble(1, static_cast<double>(e.ts_ms));
             raw->SetParamInt   (2, static_cast<int>(e.level));
             raw->SetParamString(3, e.session_id);
@@ -135,8 +136,8 @@ void ibLoggerSinkSqlite::WriteBatch(const std::vector<ibLogEntry>& batch)
             raw->SetParamString(8, e.message);
             if (e.ref_guid.IsEmpty()) raw->SetParamNull(9);
             else                      raw->SetParamString(9, e.ref_guid);
-            if (e.ref_meta_id == 0)   raw->SetParamNull(10);
-            else                      raw->SetParamInt(10, e.ref_meta_id);
+            if (!e.ref_meta_id.IsOk()) raw->SetParamNull(10);
+            else                       raw->SetParamNumber(10, ibNumber(e.ref_meta_id.GetValue()));
             if (e.details.GetDataLen() > 0)
                 raw->SetParamBlob(11, e.details);
             else

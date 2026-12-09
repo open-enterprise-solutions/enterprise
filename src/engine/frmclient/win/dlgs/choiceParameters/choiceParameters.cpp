@@ -84,7 +84,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 	const auto keep = [](std::vector<ibOffered>& into, const ibPropertyChoiceList& list,
 		unsigned int idx, const ibSourceDescription& path) {
 			ibOffered offered;
-			offered.m_id = (ibMetaId)list.GetId(idx);
+			offered.m_id = list.GetId(idx);
 			offered.m_path = path;
 			offered.m_label = list.GetName(idx);
 			const wxBitmap& picture = list.GetBitmap(idx);
@@ -105,7 +105,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 		// The fields of a type are the server property's answer (ibPropertyChoiceParameters::GetParameterList, asked
 		// with the class the application registered the type's reference under), brought on the row under the type.
 		ibPropertyChoiceList fields;
-		ibChoiceParameterList(m_property, (ibMetaId)targets.GetId(type), fields);
+		ibChoiceParameterList(m_property, targets.GetId(type), fields);
 		for (unsigned int idx = 0; idx < fields.GetCount(); idx++) {
 			keep(m_parameters, fields, idx, ibSourceDescription());
 			if (targets.GetCount() > 1)
@@ -122,7 +122,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 	ibPropertyChoiceList sources;
 	ibChoiceSourceList(m_property, sources);
 	for (unsigned int idx = 0; idx < sources.GetCount(); idx++) {
-		keep(m_sources, sources, idx, ibChoiceSourcePath(m_property, (ibMetaId)sources.GetId(idx)));
+		keep(m_sources, sources, idx, ibChoiceSourcePath(m_property, sources.GetId(idx)));
 		m_sourceWords.Add(m_sources.back().m_label);
 	}
 
@@ -300,11 +300,11 @@ wxString ibDialogChoiceParameters::RowCellText(unsigned int row, unsigned int co
 		// gone. It is SHOWN — as its id — rather than hidden: a row an author cannot see is a row
 		// they cannot delete. A row whose parameter is not chosen YET shows nothing, and the cell
 		// is where it is chosen.
-		if (line.m_parameter == 0)
+		if (!line.m_parameter.IsOk())
 			return wxString();
 		const ibOffered* parameter = ParameterOf(line.m_parameter);
 		return parameter != nullptr ? kFilter + parameter->m_label
-			: wxString(ibString::Format(_("Filter.<field %i is gone>"), (int)line.m_parameter));
+			: wxString(ibString::Format(_("Filter.<field %lld is gone>"), static_cast<long long>(line.m_parameter)));
 	}
 
 	if (col == kGridCol2) {
@@ -613,7 +613,7 @@ void ibDialogChoiceParameters::OnAdd(wxCommandEvent&)
 // Nothing is opened where the name was filled in: there is no question to ask.
 void ibDialogChoiceParameters::AskTheName(long line)
 {
-	if (line < 0 || (size_t)line >= m_params.m_rows.size() || m_params.m_rows[(size_t)line].m_parameter != 0)
+	if (line < 0 || (size_t)line >= m_params.m_rows.size() || m_params.m_rows[(size_t)line].m_parameter.IsOk())
 		return;
 
 	if (ibDataViewColumn* name = m_rows->GetColumn(0)) {
@@ -658,7 +658,7 @@ void ibDialogChoiceParameters::OnMoveDown(wxCommandEvent&)
 bool ibDialogChoiceParameters::Validate()
 {
 	for (size_t idx = 0; idx < m_params.m_rows.size(); idx++) {
-		if (m_params.m_rows[idx].m_parameter != 0)
+		if (m_params.m_rows[idx].m_parameter.IsOk())
 			continue;
 
 		const ibOffered* source = SourceOf(m_params.m_rows[idx].m_source);

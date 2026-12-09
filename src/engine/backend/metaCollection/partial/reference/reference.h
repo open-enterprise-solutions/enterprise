@@ -138,9 +138,9 @@ public:
 	static bool CoerceHopType(const ibSourceHop& hop, ibValue& out, const ibTypeDescription& filter, const ibMetaData* metaData);
 
 	// Reference clsids → their TARGET metaobject ids, resolved through the class factory (each clsid's type
-	// ctor must be a REFERENCE ctor; its metaobject's metaId is the target). metaData-driven — the kind-byte
-	// shortcut mis-classified composite branches. Non-reference clsids are skipped. Pickers call it to
-	// enumerate a COMPOSITE reference's branches.
+	// ctor must be a REFERENCE ctor; its metaobject's application metaId is the target — a package's carries its
+	// package). metaData-driven — the kind-byte shortcut mis-classified composite branches. Non-reference
+	// clsids are skipped. Pickers call it to enumerate a COMPOSITE reference's branches.
 	static std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids, const ibMetaData* metaData);
 
 	// ⭐⭐ …OR EVERY RAW ONE AT ONCE — Raw to Presentation, when a query's flat list is whole

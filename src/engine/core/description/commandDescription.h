@@ -39,6 +39,7 @@ struct ibCommandDescription {
 public:
 	ibCommandDescription() {}
 	ibCommandDescription(const ibSourceId& id) { AppendCommand(id); }
+	ibCommandDescription(const ibAppMetaId& id) { AppendCommand(id); }
 	ibCommandDescription(const std::vector<ibSourceId>& ids) { for (const ibSourceId& id : ids) AppendCommand(id); }
 public:
 
@@ -59,6 +60,8 @@ public:
 
 	void SetDefaultCommand(const ibSourceId& id) { ClearCommand(); AppendCommand(id); }
 	void AppendCommand(const ibSourceId& id) { m_listCommand.push_back({ id }); }
+	// …the hop a metaobject's: its application's metaId, whole (a package's as an application's own).
+	void AppendCommand(const ibAppMetaId& id) { AppendCommand(id.GetValue()); }
 	void ClearCommand() { m_listCommand.clear(); }
 
 	// The first hop is the entry point (form / source id); the leaf is the command actually run.
@@ -73,7 +76,7 @@ public:
 	const std::vector<ibCommandHop>& GetPath() const { return m_listCommand; }
 };
 
-// A DUMB serializer for a command id path — writes / reads the ids VERBATIM ([count : std::uint32_t][ id : std::uint32_t ] per hop),
+// A DUMB serializer for a command id path — writes / reads the ids VERBATIM ([count : std::uint32_t][ id : std::int64_t ] per hop),
 // no metadata, no copy awareness (the OWNER's contract, exactly like ibSourceDescriptionMemory).
 class CORE_API ibCommandDescriptionMemory {
 public:

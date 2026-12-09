@@ -1303,7 +1303,7 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 		try {
 			if (ibLog) ibLog->Audit(ibT("auth"), ibT("login_failed"),
 			                        ibString::Format(ibT("user=%s reason=bad_password"), strUserName),
-			                        outInfo.m_strUserGuid, /*refMetaId=*/0);
+			                        outInfo.m_strUserGuid, /*refMetaId=*/ibAppMetaId());
 		} catch (...) {}
 		return false;
 	}
@@ -1318,7 +1318,7 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 			(void)ibUserInfo::Save(outInfo);
 			if (ibLog) ibLog->Audit(ibT("auth"), ibT("password_rehash"),
 			                        ibString::Format(ibT("user=%s"), strUserName),
-			                        outInfo.m_strUserGuid, /*refMetaId=*/0);
+			                        outInfo.m_strUserGuid, /*refMetaId=*/ibAppMetaId());
 		} catch (...) {
 			// ignore — login already succeeded
 		}
@@ -1356,12 +1356,12 @@ bool ibApplicationInstance::Login(const ibString& strUserName,
 		InstallUser(outInfo, strUserPassword);
 		try {
 			if (ibLog) {
-				// ref_meta_id = 0 marks a system-table (sys_user) ref —
-				// viewer recognises 0 as "not a metadata object, drill via
+				// an empty ref_meta_id marks a system-table (sys_user) ref —
+				// viewer recognises it as "not a metadata object, drill via
 				// the User Admin form keyed by m_strUserGuid instead".
 				ibLog->Audit(ibT("auth"), ibT("login"),
 				             ibString::Format(ibT("user=%s"), strUserName),
-				             outInfo.m_strUserGuid, /*refMetaId=*/0);
+				             outInfo.m_strUserGuid, /*refMetaId=*/ibAppMetaId());
 			}
 		} catch (...) {}
 	}

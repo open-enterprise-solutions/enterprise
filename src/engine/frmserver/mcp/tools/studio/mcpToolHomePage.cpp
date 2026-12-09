@@ -58,8 +58,8 @@ const ibArg& ArgRight()
 	return s_a;
 }
 
-// Every form the page can show, by id: a shared form, or a form of any object - the list the studio's picker
-// offers (ibSchemaHomePage::Build), the forms the application allows.
+// Every form the page can show, by the application's metaId (core/appMetaId.h): a shared form, or a form of any object -
+// the list the studio's picker offers (ibSchemaHomePage::Build), the forms the application allows.
 std::map<ibAppMetaId, const ibValueMetaObjectFormBase*> PlaceableForms(const ibMetaDataApplicationBase* metaData)
 {
 	std::map<ibAppMetaId, const ibValueMetaObjectFormBase*> forms;
@@ -74,7 +74,7 @@ std::map<ibAppMetaId, const ibValueMetaObjectFormBase*> PlaceableForms(const ibM
 ibDataValue FormEntry(const ibAppMetaId& id, const std::map<ibAppMetaId, const ibValueMetaObjectFormBase*>& forms)
 {
 	std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-	entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
+	entry->SetValue(ibT("id"), id);
 	const auto found = forms.find(id);
 	if (found != forms.end())
 		entry->SetValue(ibT("name"), found->second->GetFullName());
@@ -191,10 +191,13 @@ public:
 			std::vector<ibHomePageItem>& items = page.GetColumn(which);
 			items.clear();
 			for (const ibDataValue& one : many->AsArray()) {
-				const ibMetaId id = one.Kind() == ibDataKind::Number ? (ibMetaId)one.AsInt() : ibNOT_FOUND;
-				if (id == ibNOT_FOUND || forms.find(id) == forms.end()) {
+				const bool number = one.Kind() == ibDataKind::Number;
+				ibAppMetaId id;
+				if (number)
+					id = one.AsInt();
+				if (!number || forms.find(id) == forms.end()) {
 					notForms += (notForms.IsEmpty() ? ibString() : ibString(ibT(", ")))
-						+ (id == ibNOT_FOUND ? ibString(ibT("?")) : ibString::Format(ibT("%d"), (int)id));
+						+ (!number ? ibString(ibT("?")) : ibString::Format(ibT("%lld"), static_cast<long long>(id)));
 					continue;
 				}
 				items.emplace_back(id);

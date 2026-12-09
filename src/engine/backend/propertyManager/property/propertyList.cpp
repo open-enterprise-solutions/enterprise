@@ -6,7 +6,7 @@
 bool ibPropertyList::SetDataValue(const ibValue& varPropVal)
 {
 	// Matched against the choices as the owner offers them now…
-	long id = ibNOT_FOUND;
+	std::int64_t id = ibNOT_FOUND;
 	bool found = false;
 	{
 		std::unique_lock<std::shared_mutex> lock(m_listMutex);
@@ -22,13 +22,13 @@ bool ibPropertyList::SetDataValue(const ibValue& varPropVal)
 	}
 	// …and set outside the lock: setting marks the list for its next fill (DoSetValue).
 	if (found)
-		SetValue(stringUtils::IntToStr(id));
+		SetValue(ibVariant(id));
 	return found;
 };
 
 bool ibPropertyList::GetDataValue(ibValue& pvarPropVal) const
 {
-	const long sel = GetValueAsInteger();   // the list filled, if it never was
+	const std::int64_t sel = GetValueAsInteger();   // the list filled, if it never was
 	std::shared_lock<std::shared_mutex> lock(m_listMutex);
 	if (!m_listOffered)
 		return false;
@@ -43,7 +43,7 @@ bool ibPropertyList::GetDataValue(ibValue& pvarPropVal) const
 
 bool ibPropertyList::ReadNodeValue(const ibDataValue& value)
 {
-	ibPropertyList::SetValue((long)value.AsInt());
+	ibPropertyList::SetValue(ibVariant(value.AsInt()));
 	return true;
 }
 

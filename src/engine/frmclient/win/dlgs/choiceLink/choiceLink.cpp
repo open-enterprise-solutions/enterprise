@@ -59,7 +59,7 @@ void ibDialogChoiceLink::BuildCatalogue()
 	// The picture comes drawn with the row's choice — the server sends it, the client reads it in.
 	const auto keep = [](std::vector<ibCandidate>& into, const ibPropertyChoiceList& list, unsigned int idx) {
 		ibCandidate candidate;
-		candidate.m_id = (ibMetaId)list.GetId(idx);
+		candidate.m_id = list.GetId(idx);
 		candidate.m_label = list.GetName(idx);
 		const wxBitmap& picture = list.GetBitmap(idx);
 		if (picture.IsOk())

@@ -128,7 +128,7 @@ void ibValueDataComposition::SetSource(const ibString& ns, const ibString& name)
 void ibValueDataComposition::SetSourceQueryable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	// The same source is the same table, never the same pointer (queryableFactory.h).
-	if ((queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND) == m_propertySource->GetTableId())
+	if ((queryable != nullptr ? queryable->GetQueryTableId() : 0) == m_propertySource->GetTableId())
 		return;   // same source — leave columns / composer / settings untouched
 	m_propertySource->SetQueryable(queryable);   // the queryable lives in the property, not here
 	RebuildSource();

@@ -40,7 +40,7 @@ std::vector<ibLogRow> ibLoggerReader::Query(const ibLogFilter& filter)
 		row.event_type = entry.GetString(ibProtocol::ibView::ibAuditLog::Event);
 		row.message = entry.GetString(ibProtocol::ibView::ibAuditLog::Message);
 		row.ref_guid = entry.GetString(ibProtocol::ibView::ibAuditLog::Ref);
-		row.ref_meta_id = static_cast<int>(entry.GetInt(ibProtocol::ibView::ibAuditLog::RefMeta));
+		row.ref_meta_id = entry.GetInt(ibProtocol::ibView::ibAuditLog::RefMeta);
 		rows.push_back(std::move(row));
 	}
 	return rows;

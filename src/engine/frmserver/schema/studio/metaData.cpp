@@ -24,7 +24,7 @@ namespace {
 bool FindPlace(ibMetaData* metaData, const ibDataNode& args, ibValueMetaObject*& parent,
 	ibClassId& clsid, ibProtocol::ibRefusal& refusal, ibString& error)
 {
-	parent = args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Parent) != 0
+	parent = args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Parent).IsOk()
 		? ibSchemaMetaData::FindObject(metaData, args, ibProtocol::ibSchema::ibMetaData::Parent, refusal, error)
 		: metaData->GetRootMetaObject();
 	if (parent == nullptr) {
@@ -182,7 +182,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 		const ibAppMetaId select = args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Select);
 		return [metaData, object, tabId, select]() {
 			metaData->RemoveMetaObject(object);
-			ibValueMetaObject* const selected = select > 0 ? ibFindMetaObjectById(metaData, select) : nullptr;
+			ibValueMetaObject* const selected = select.IsOk() ? ibFindMetaObjectById(metaData, select) : nullptr;
 			ibClientFrame* const frame = ibClientFrame::GetFrame();
 			if (selected != nullptr && !selected->IsDeleted() && frame != nullptr)
 				frame->ShowProperties(selected, tabId);
@@ -332,7 +332,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 	case ibProtocol::ibSchema::ibMetaData::ibCommand::LoadFiles: {
 		// …or a data tool or a report, from the file it is kept in apart (the desktop's tree's Replace and Insert):
 		// that one replaced by the one read (Id), or one read in under that object (Type, Parent).
-		if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id) != 0
+		if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id).IsOk()
 			|| !args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::Type).IsEmpty()) {
 			// The reader puts its object in before it reads — so the application's word is asked here, not at its door.
 			if (!metaData->IsEditable()) {
@@ -342,7 +342,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			}
 			ibValueMetaObject* replaced = nullptr;
 			ibClassId clsid = 0;
-			if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id) != 0) {
+			if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id).IsOk()) {
 				replaced = FindObject(metaData, args, ibProtocol::ibSchema::ibMetaData::Id, refusal, error);
 				if (replaced == nullptr)
 					return nullptr;
@@ -409,7 +409,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 	case ibProtocol::ibSchema::ibMetaData::ibCommand::Unload:
 	case ibProtocol::ibSchema::ibMetaData::ibCommand::UnloadFiles: {
 		// …or a data tool or a report, written as the file it is kept in apart (Id — the desktop's tree's Save).
-		if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id) != 0) {
+		if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id).IsOk()) {
 			ibValueMetaObject* const object = FindObject(metaData, args, ibProtocol::ibSchema::ibMetaData::Id, refusal, error);
 			if (object == nullptr)
 				return nullptr;
@@ -504,11 +504,11 @@ ibMetaData* ibSchemaMetaData::FindMetaData(const ibSession& session, const ibDat
 ibValueMetaObject* ibSchemaMetaData::FindObject(ibMetaData* metaData, const ibDataNode& args, const ibString& name,
 	ibProtocol::ibRefusal& refusal, ibString& error)
 {
-	const ibAppMetaId id = args.GetValue<ibAppMetaId>(name);
-	ibValueMetaObject* const object = id > 0 ? ibFindMetaObjectById(metaData, id) : nullptr;
+	const ibAppMetaId id = args.GetValue<ibAppMetaId>(name);   // the application's metaId (core/appMetaId.h)
+	ibValueMetaObject* const object = id.IsOk() ? ibFindMetaObjectById(metaData, id) : nullptr;
 	if (object == nullptr || object->IsDeleted()) {
 		refusal = ibProtocol::ibRefusal::NotFound;
-		error = ibString::Format(ibT("nothing in the application has id %d"), id);
+		error = ibString::Format(ibT("nothing in the application has id %lld"), static_cast<long long>(id));
 		return nullptr;
 	}
 	return object;

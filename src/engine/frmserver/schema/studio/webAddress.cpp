@@ -19,9 +19,9 @@ ibString ObjectTitle(const ibSession& session, const ibGuid& object)
 	const ibMetaDataApplicationBase* const metaData = session.GetMetaData();
 	if (metaData == nullptr)
 		return ibString();
-	const ibMetaId id = metaData->MetaIdByGuid(object);
-	const ibValueMetaObject* const metaObject = id != ibNOT_FOUND ? metaData->FindAnyObjectByFilter(id) : nullptr;
-	return metaObject != nullptr ? metaObject->GetFullName() : object.str();
+	// By its guid straight to the object — every package's tree answers a guid (metaData.h).
+	const ibValueMetaObject* const metaObject = metaData->FindAnyObjectByFilter(object, true);
+	return metaObject != nullptr && metaObject->IsAllowed() ? metaObject->GetFullName() : object.str();
 }
 
 void Describe(const ibSession& session, const ibServedAddress& address, ibDataNode& row)

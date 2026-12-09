@@ -175,7 +175,7 @@ public:
 
 		if (auto id = params.FindField(ArgId().Name()); id && id->Kind() == ibDataKind::Number) {
 
-			from = ibFindMetaObjectById(metaData, (ibMetaId)id->AsInt());
+			from = ibFindMetaObjectById(metaData, id->AsInt());
 			if (from == nullptr) {
 				refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 					id->AsNumber().ToString());
@@ -360,7 +360,7 @@ public:
 		for (const ibValueMetaObject* object : ibListMetaObjects(metaData, kind)) {
 
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+			entry->SetValue(ibT("id"), object->GetAppMetaId());
 			entry->SetValue(ibT("name"), object->GetName());
 
 			// The glance line and the flag that says there is more to read — the same two the map
@@ -449,8 +449,7 @@ public:
 		// what a rename changes.
 		if (auto id = params.FindField(ArgId().Name())) {
 			if (id->Kind() == ibDataKind::Number) {
-				const ibMetaId metaId = (ibMetaId)id->AsInt();
-				found = ibFindMetaObjectById(metaData, metaId);
+				found = ibFindMetaObjectById(metaData, id->AsInt());
 				if (found == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						id->AsNumber().ToString());
@@ -595,8 +594,8 @@ MCP_TOOL_REGISTER(ibMcpToolMetadataProperties);
 // register get filled from*. Nothing answered it, so the honest options were to read every object
 // or to guess (measured on this server, 2026-09-02, building a warehouse application blind).
 //
-// ⭐ AND IT IS EXACT WHERE IT MATTERS, because a dynamic type carries the metaId in the low bits of its
-// clsid (clsid.h — `clsid_metaID`). A reference to a catalogue is not a NAME stored somewhere:
+// ⭐ AND IT IS EXACT WHERE IT MATTERS, because a dynamic type carries the application's metaId in the low bits of its
+// clsid (clsid.h — `clsid_appMetaId`). A reference to a catalogue is not a NAME stored somewhere:
 // it is a number, so the type half of this answer is not a search at all. That is what makes the
 // difference between "these mention the word" and "these would stop compiling".
 //
@@ -643,22 +642,26 @@ public:
 		if (object == nullptr)
 			return false;
 
-		const ibAppMetaId target = (ibClassId)object->GetAppMetaId();
+		const ibAppMetaId target = object->GetAppMetaId();
 		const ibString name = object->GetName();
 
-		// Does this id name the object asked about, or something standing under it — a catalog's field goes
-		// where the catalog goes.
-		const auto namesIt = [metaData, object](ibMetaId id) {
-			for (const ibValueMetaObject* at = id > 0 ? metaData->FindAnyObjectByFilter(id, true) : nullptr;
-				 at != nullptr; at = at->GetParent()) {
+		// Is this the object asked about, or something standing under it — a catalog's field goes where the catalog goes.
+		const auto standsIn = [object](const ibValueMetaObject* at) {
+			for (; at != nullptr; at = at->GetParent()) {
 				if (at == object)
 					return true;
 			}
 			return false;
 		};
-		const auto pathNamesIt = [&namesIt](const ibSourceDescription& path) {
+		// …a row's parameter names a field by the application's metaId, and a path's hop by the same number — an
+		// attribute's path names its holder's fields (ibChoiceHolderFields).
+		const auto namesIt = [metaData, &standsIn](const ibAppMetaId& id) {
+			return id.IsOk() && standsIn(metaData->FindAnyObjectByFilter(id, true));
+		};
+		const auto pathNamesIt = [&standsIn](const ibValueMetaObject* holder, const ibSourceDescription& path) {
+			const ibMetaData* const within = holder->GetMetaData();
 			for (const ibSourceHop& hop : path.m_listSource) {
-				if (namesIt(hop.m_id))
+				if (within != nullptr && hop.m_id > 0 && standsIn(within->FindAnyObjectByFilter(hop.m_id, true)))
 					return true;
 			}
 			return false;
@@ -702,7 +705,7 @@ public:
 					if (clsid_kind(clsid) < ibClassKind_Reference)
 						continue;
 
-					if (clsid_metaID(clsid) != target)
+					if (clsid_appMetaId(clsid) != target)
 						continue;
 
 					std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
@@ -729,14 +732,14 @@ public:
 					links.push_back(ibDataValue::Child(entry));
 				};
 
-				if (pathNamesIt(column->GetTypeLink().m_source))
+				if (pathNamesIt(other, column->GetTypeLink().m_source))
 					say(ibMcpText("link by type"), ibString());
 
 				for (const ibChoiceParameterRowDescription& row : column->GetChoiceParameters().m_rows) {
 					const ibString parameter = ibChoiceTargetFieldName(column, row.m_parameter);
 					if (namesIt(row.m_parameter))
 						say(ibMcpText("choice parameter"), parameter);
-					else if (pathNamesIt(row.m_source))
+					else if (pathNamesIt(other, row.m_source))
 						say(ibMcpText("value of a choice parameter"), parameter);
 				}
 			}

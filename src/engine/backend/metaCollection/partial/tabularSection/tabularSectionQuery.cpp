@@ -38,12 +38,13 @@ std::shared_ptr<const ibBackendQueryColumn> ibTabularQueryable::OwnerRefColumn()
 		// by the column's ID, precisely because two sources can expose fields of the SAME name — and
 		// every section's owner field is called `Ref`. Left at zero (the scaffold id), two sections
 		// joined in one query would each claim the other's, and the read would take a field off the
-		// wrong leaf. Derived from the SECTION's own metaId, so it is unique by construction; the
-		// high bit keeps it clear of the attribute ids in the same table.
+		// wrong leaf. Minted over the SECTION's application's metaId, as a sort order is over its owner's
+		// (commonObjectMetaQuery.cpp): a synthetic id is negative, clear of the attribute ids in the same table.
 		//
 		// The id is safe to mint here because this column is VENDED, never DECLARED: the section's
 		// table contributes `uuid` as a scaffold, so the schema differ never sees this one.
-		const ibQueryId identity = m_meta != nullptr ? (m_meta->GetAppMetaId() | 0x20000000) : 0;
+		const ibQueryId identity = m_meta != nullptr
+			? ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Derived, m_meta->GetAppMetaId()) : 0;
 
 		m_ownerRef = ibBackendColumnRawDB::Reference(ibOwnerRefField(),
 			owner != nullptr ? reference_to_clsid(owner->GetAppMetaId(), clsid_metaclass(owner->GetClassType())) : 0,

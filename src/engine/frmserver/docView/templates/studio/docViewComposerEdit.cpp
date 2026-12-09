@@ -55,7 +55,7 @@ void WriteListSourceFields(ibDataNode& into, const ibAppMetaId& mainTable, const
 	std::vector<ibString> names;
 
 	ibQueryableFactory* const factory = metaData != nullptr ? metaData->GetSourceFactory() : nullptr;
-	if (const ibQueryableSourceDescriptor* const descriptor = (factory != nullptr && mainTable != ibNOT_FOUND)
+	if (const ibQueryableSourceDescriptor* const descriptor = (factory != nullptr && mainTable.IsOk())
 		? factory->ResolveDescriptorById(mainTable) : nullptr) {
 		// …asked with no text, the query the main table writes for itself (Text): what "Arbitrary query" ticked over no
 		// text starts from in the list settings window (Max, 2026-12-07: ticked, the query was not generated).
@@ -68,7 +68,7 @@ void WriteListSourceFields(ibDataNode& into, const ibAppMetaId& mainTable, const
 			if (!node || node->IsTableSection())
 				continue;
 			ibWriteSettingsField(fields, node->GetSourceName(), node->GetSourceSynonym(),
-				static_cast<ibMetaId>(node->GetSourceId()), node->GetTypeValueDesc(),
+				node->GetSourceId(), node->GetTypeValueDesc(),
 				node->GetColumn() == nullptr || node->GetColumn()->IsAvailable(), node->GetSourcePicture(), metaData);
 			types.push_back(node->GetTypeValueDesc());
 			names.push_back(node->GetSourceName());
@@ -176,7 +176,7 @@ bool ibFetchComposerRequest(const ibDataNode& request, ibDataNode& response, con
 		if (const auto listed = request.FindField(ibProtocol::ibView::ibComposer::Targets)) {
 			if (listed->Kind() == ibDataKind::Array)
 				for (const ibDataValue& id : listed->AsArray())
-					targets.push_back(static_cast<ibMetaId>(id.AsInt()));
+					targets.push_back(id.AsInt());
 		}
 		ibWriteSettingsTargetFields(response.Child(ibProtocol::ibView::ibComposer::Expanded), response.Child(ibProtocol::ibView::ibComposer::References),
 			targets, metaData);
@@ -184,7 +184,7 @@ bool ibFetchComposerRequest(const ibDataNode& request, ibDataNode& response, con
 	}
 	case ibProtocol::ibView::ibComposer::ibRequest::Source:
 		WriteListSourceFields(response, request.Has(ibProtocol::ibView::ibComposer::Id)
-			? static_cast<ibMetaId>(request.GetValue<ibAppMetaId>(ibProtocol::ibView::ibComposer::Id)) : static_cast<ibMetaId>(ibNOT_FOUND),
+			? request.GetValue<ibAppMetaId>(ibProtocol::ibView::ibComposer::Id) : ibAppMetaId(),
 			request.GetValue<ibString>(ibProtocol::ibView::ibComposer::Text), metaData);
 		return true;
 	case ibProtocol::ibView::ibComposer::ibRequest::Types: {

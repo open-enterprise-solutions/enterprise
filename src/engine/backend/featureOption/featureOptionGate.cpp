@@ -34,13 +34,13 @@ std::map<ibAppMetaId, bool> ibFeatureOptionGate::EffectiveValues(const std::map<
 		std::set<ibAppMetaId> seen;
 		// Up the chain of requirements, each one ANDed in, until it ends, leaves the application, or
 		// comes back to an option already walked.
-		for (ibAppMetaId step = option.first; step != ibNOT_FOUND && seen.insert(step).second; ) {
+		for (ibAppMetaId step = option.first; step.IsOk() && seen.insert(step).second; ) {
 			const auto value = own.find(step);
 			if (value == own.end())
 				break;
 			on = on && value->second;
 			const auto next = required.find(step);
-			step = next != required.end() ? next->second : ibNOT_FOUND;
+			step = next != required.end() ? next->second : ibAppMetaId();
 		}
 		effective[option.first] = on;
 	}
@@ -103,7 +103,7 @@ const ibFeatureOptionValues& ValuesOf(const ibMetaData* metaData)
 			metaData->GetAnyArrayObject<ibValueMetaObjectFeatureOption>(g_metaFeatureOptionCLSID)) {
 		own[option->GetAppMetaId()] = option->IsOn();
 		const ibAppMetaId parent = option->GetRequired();
-		if (parent != ibNOT_FOUND)
+		if (parent.IsOk())
 			required[option->GetAppMetaId()] = parent;
 	}
 
@@ -163,7 +163,7 @@ bool ibFeatureOptionGate::IsTypeAvailable(const ibMetaData* metaData, const ibTy
 		if (!IsMetaValue(clsid) || clsid_is_any(clsid) || IsCharacteristic(clsid)
 			|| kind == ibClassKind_ExternalObject || kind == ibClassKind_ExternalManager)
 			return true;
-		const ibValueMetaObject* object = metaData->FindAnyObjectByFilter(static_cast<ibMetaId>(clsid_metaID(clsid)));
+		const ibValueMetaObject* object = metaData->FindAnyObjectByFilter(clsid_appMetaId(clsid));
 		if (object == nullptr || IsAvailableUnder(object, read))
 			return true;
 	}

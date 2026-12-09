@@ -62,7 +62,7 @@ ibValueMetaObject* FindObject(ibMetaData* metaData, const ibDataNode& params,
 		return nullptr;
 	}
 
-	ibValueMetaObject* found = ibFindMetaObjectById(metaData, (ibMetaId)asked->AsInt());
+	ibValueMetaObject* found = ibFindMetaObjectById(metaData, asked->AsInt());
 
 	if (found == nullptr) {
 		refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
@@ -268,7 +268,7 @@ public:
 
 		if (auto parentId = params.FindField(ArgParentId().Name())) {
 			if (parentId->Kind() == ibDataKind::Number) {
-				parent = ibFindMetaObjectById(metaData, (ibMetaId)parentId->AsInt());
+				parent = ibFindMetaObjectById(metaData, parentId->AsInt());
 				if (parent == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						parentId->AsNumber().ToString());
@@ -318,13 +318,7 @@ public:
 		// navigator until it was reopened, because the second caller had not copied what the first
 		// one remembered to do. mcpTool.h warns about exactly this shape.
 
-		// ⚠ AddField WITH AN EXPLICIT Int, NOT SetValue. The node's SetValue
-		// dispatches through ibDataCodec<T>, and there is a specialization for
-		// std::int32_t and none for std::int64_t — on purpose, the undefined primary template is
-		// the guard. A `SetValue(name, (std::int64_t)x)` therefore fails to compile inside
-		// dataBuilder.h, far from the line that wrote it. Same trap as a bare
-		// string literal, which has no codec either.
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)created->GetAppMetaId()));
+		result.SetValue(ibT("id"), created->GetAppMetaId());
 		result.SetValue(ibT("name"), created->GetName());
 		result.SetValue(ibT("kind"), created->GetClassName());
 		result.SetValue(ibT("parent"), parent->GetName());

@@ -35,7 +35,7 @@ bool ibValueMetaObjectSection::GetInterfaceItemArrayObject(ibInterfaceCommandSec
 {
 	for (const auto object : m_metaData->GetAnyArrayObject()) {
 
-		if (!object->IsSetInterface(m_metaId))
+		if (!object->IsSetInterface(GetAppMetaId()))
 			continue;
 		// Filed under a group of its own, so in no platform area — the overload below takes it.
 		if (DeclaredGroupOf(object) != nullptr)
@@ -65,7 +65,7 @@ bool ibValueMetaObjectSection::GetInterfaceItemArrayObject(const ibValueMetaObje
 		return false;
 
 	for (const auto object : m_metaData->GetAnyArrayObject()) {
-		if (object->IsSetInterface(m_metaId) && DeclaredGroupOf(object) == group && ibFeatureOptionGate::IsAvailable(object))
+		if (object->IsSetInterface(GetAppMetaId()) && DeclaredGroupOf(object) == group && ibFeatureOptionGate::IsAvailable(object))
 			array.emplace_back(object);
 	}
 
@@ -104,17 +104,18 @@ std::vector<ibValueMetaObject*> ibValueMetaObjectSection::GetInterfaceItemArrayO
 // A section has NO runtime of its own — it only ROUTES (this hop); the leaf command carries the mini-runtime (Execute).
 bool ibValueMetaObjectSection::GetCommandByHop(const ibCommandHop& hop, ibValue& out)
 {
-	if (ibValueMetaObjectSection* sub = FindInterfaceObjectByFilter(hop.m_id)) {   // (a) a sub-section -> descend
+	const ibAppMetaId id(hop.m_id);   // every hop a section answers is a metaobject's
+	if (ibValueMetaObjectSection* sub = FindInterfaceObjectByFilter(id)) {   // (a) a sub-section -> descend
 		out = static_cast<const ibValue*>(sub);
 		return true;
 	}
-	for (ibValueMetaObjectCommand* cmd : GetCommandArrayObject())                  // (b) the section's OWN command
-		if (cmd != nullptr && cmd->CompareId(hop.m_id)) {
+	for (ibValueMetaObjectCommand* cmd : GetCommandArrayObject())            // (b) the section's OWN command
+		if (cmd != nullptr && cmd->CompareId(id)) {
 			out = static_cast<const ibValue*>(cmd);
 			return true;
 		}
-	for (ibValueMetaObject* item : GetInterfaceItemArrayObject())                  // (c) an interface ITEM (any group)
-		if (item != nullptr && item->CompareId(hop.m_id)) {
+	for (ibValueMetaObject* item : GetInterfaceItemArrayObject())            // (c) an interface ITEM (any group)
+		if (item != nullptr && item->CompareId(id)) {
 			out = static_cast<const ibValue*>(item);
 			return true;
 		}

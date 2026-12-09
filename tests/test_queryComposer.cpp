@@ -1166,22 +1166,21 @@ TEST(SyntheticId, ADeeperChainIsNotAShallowerOneOverAnotherColumn)
 	          Col::SyntheticId(Kind::Alias, 10));
 }
 
-// ⚠ THE CEILING IS ANSWERED BEFORE IT IS PASSED. An id is an `int` and every stamp multiplies it, so
-// a chain runs out — and an overflow would wrap the number into the positive half, where it reads as
-// a declared attribute's metaId. The guard is asked, so the chain ends by refusal, never by wrapping.
-TEST(SyntheticId, TheCeilingIsAskedRatherThanMet)
+// ⚠ ANY DEPTH STAYS IN THE NEGATIVE HALF. Past 2^62 a stamp is a hash, so a chain stops growing: the widest
+// id a package's attribute has, wrapped deeper than any query reads one table, is still minted and still new —
+// an overflow would have wrapped it into the positive half, where it reads as a declared attribute's metaId.
+TEST(SyntheticId, AnyDepthStaysInTheNegativeHalf)
 {
 	using Col  = ibBackendQueryColumn;
 	using Kind = ibBackendQueryColumn::SyntheticKind;
 
-	ibQueryId id = 10000;            // an ordinary attribute number, on the large side
-	int depth = 0;
-	while (Col::CanComposeSyntheticId(id)) {
+	ibQueryId id = ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1);   // a package's widest attribute
+	std::set<ibQueryId> seen{ id };
+	for (int depth = 0; depth < 64; ++depth) {
 		id = Col::SyntheticId(Kind::Alias, id);
 		EXPECT_TRUE(Col::IsSyntheticId(id)) << "wrapped at depth " << depth;
-		ASSERT_LT(++depth, 12);     // it must end by the guard, not by running away
+		EXPECT_TRUE(seen.insert(id).second) << "repeated at depth " << depth;
 	}
-	EXPECT_GE(depth, 4);            // …and the room is real: four readings of one table, and deeper
 }
 
 // ===========================================================================

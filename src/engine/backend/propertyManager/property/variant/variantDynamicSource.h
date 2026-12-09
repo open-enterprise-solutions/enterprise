@@ -46,7 +46,7 @@ public:
 	//
 	// Nothing has to resolve here. This variant resolves LAZILY — GetQueryable / GetDescriptor ask
 	// the factory every time — so keeping the number is keeping the source.
-	void SetTableId(const ibMetaId& tableId) { m_tableId = tableId; }
+	void SetTableId(const ibQueryId tableId) { m_tableId = tableId; }
 	ibQueryId GetTableId() const { return m_tableId; }
 
 	// Resolve the chosen source's DESCRIPTOR (holder) LIVE by the same id — the parallel path to
@@ -64,7 +64,7 @@ public:
 	virtual ibString GetString() const override;
 
 private:
-	ibQueryId m_tableId = ibNOT_FOUND;   // the chosen source's stable table id (queryable re-resolved on demand)
+	ibQueryId m_tableId;     // the chosen source's stable table id — the queryable's (core.h), a metaobject's application metaId (queryable re-resolved on demand)
 	const ibMetaData* m_metaData = nullptr;   // the SPECIFIC application this source lives in — resolved once from the owner
 };
 

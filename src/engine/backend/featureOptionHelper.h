@@ -19,8 +19,9 @@
 // command interface, a composition gives it a column, an option decides whether it is available at
 // all. Three questions, three sets, three chunks on disk.
 //
-// The ids are the metaIds of the options. Nothing else is stored: whether an option is on is the
-// base's fact, read at run time (featureOptionGate.h), never a mark on the object.
+// The ids are the application's metaIds of the options (core/appMetaId.h) — an object of a package may belong to the application's
+// option. Nothing else is stored: whether an option is on is the base's fact, read at run time
+// (featureOptionGate.h), never a mark on the object.
 
 class BACKEND_API ibFeatureOptionObject {
 public:

@@ -9,6 +9,7 @@
 #include "backend/backend_exception.h"
 #include "backend/compiler/byteCode.h"              // ibByteCode — a held row is read out into one
 #include "backend/compiler/cache/byteCodeCache.h"   // ibByteCodeCache — the table ibByteCodeStorage reads and saves through
+#include "backend/featureOption/featureOptionGate.h"  // ibFeatureOptionGate::Forget — the answers about a metadata let go
 #include "backend/metaCollection/metaModuleObject.h"
 #include "backend/metaCollection/metaFormObject.h"
 #include "backend/query/queryableFactory.h"                           // ibQueryableFactory::Register/Unregister — the per-application source registry
@@ -50,6 +51,9 @@ void ibMetaData::Dispose(ibMetaData* metaData)
 	catch (...) {
 		ibJournalWarning(ibT("metadata"), ibT("'%s' did not close"), name);
 	}
+	// What the gate answered of it goes with it: the next metadata made at this address is another application, and an
+	// application whose digest nobody computed (a file's) would be read the answers of this one.
+	ibFeatureOptionGate::Forget(metaData);
 	delete metaData;
 }
 
@@ -66,19 +70,23 @@ ibGuid ibMetaData::GuidByMetaId(const ibAppMetaId& id) const
 ibAppMetaId ibMetaData::MetaIdByGuid(const ibGuid& guid) const
 {
 	if (!guid.isValid())
-		return ibNOT_FOUND;
+		return ibAppMetaId();
 	const ibValueMetaObject* meta = FindAnyObjectByFilter(guid, true);
-	return meta != nullptr && meta->IsAllowed() ? meta->GetAppMetaId() : ibNOT_FOUND;
+	return meta != nullptr && meta->IsAllowed() ? meta->GetAppMetaId() : ibAppMetaId();
 }
 
 // The whole structure this application declares — see the header. The walk
 // itself belongs to the metaobjects (ibValueMetaObject::ContributeTables descends
 // its children); this only names WHERE it starts, which is the one thing every
 // caller was repeating.
+//
+// ⭐ …THE READY CONFIGURATION'S — its root holds every package's objects, a switched-off one's too: what a switched-off
+// package added stays in the schema and is only out of reach (ibFeatureOptionGate), so a switch is no DDL and a dump
+// keeps its rows (Max, 2026-12-08).
 ibSchemaSnapshot ibMetaData::BuildSchemaSnapshot() const
 {
 	ibSchemaSnapshot snapshot;
-	if (const ibValueMetaObject* rootObject = GetRootMetaObject())
+	if (const ibValueMetaObject* const rootObject = GetRootMetaObject())
 		rootObject->ContributeTables(snapshot);
 	return snapshot;
 }

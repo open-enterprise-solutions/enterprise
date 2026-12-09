@@ -2203,6 +2203,16 @@ msgstr "Поле об'єкта локальне для області видим
 msgid "No attribute or method found '%s' - a variable is not an aggregate object"
 msgstr "Реквізит або метод '%s' не знайдено — змінна не є агрегатним об'єктом"
 
+#: src/engine/backend/backend_exception.cpp:146
+#, c-format
+msgid "'%s' is a method of %s - not a property"
+msgstr "'%s' у %s - метод, а не властивість"
+
+#: src/engine/backend/backend_exception.cpp:147
+#, c-format
+msgid "'%s' is a property of %s - not a method"
+msgstr "'%s' у %s - властивість, а не метод"
+
 #: src/engine/backend/backend_exception.cpp:199
 #, c-format
 msgid "'%s' is not a member of %s"
@@ -6887,6 +6897,44 @@ msgstr "У теці немає застосунку."
 msgid "This application is stored in a format this build cannot read: it was written by an older or a different build. Nothing was loaded."
 msgstr "Цей застосунок збережено у форматі, який ця збірка не може прочитати: його записано старішою або іншою збіркою. Нічого не завантажено."
 
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" is stored under a number its guid does not give (%d)."
+msgstr "Пакет \"%s\" зберігається під номером, який не випливає з його guid (%d)."
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The packages \"%s\" and \"%s\" have one number (%d): one of them has to leave the application."
+msgstr "У пакетів \"%s\" і \"%s\" один номер (%d): один із них має залишити застосунок."
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package could not be read."
+msgstr "Пакет не вдалося прочитати."
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package could not be read: the technology journal says why."
+msgstr "Пакет не вдалося прочитати: причина — в технологічному журналі."
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" brings %s \"%s\", which \"%s\" already has: one name is one object."
+msgstr "Пакет \"%s\" приносить %s \"%s\", який уже є в \"%s\": одне ім'я — один об'єкт."
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" did not start: the technology journal says why."
+msgstr "Пакет \"%s\" не запустився: причина — в технологічному журналі."
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The application holds no package %u."
+msgstr "У застосунку немає пакета %u."
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" did not close: the technology journal says why."
+msgstr "Пакет \"%s\" не закрився: причина — в технологічному журналі."
+
 #: src/engine/backend/metadataDataTool.cpp:411
 #: src/engine/backend/metadataReport.cpp:419
 #, c-format
@@ -7224,10 +7272,10 @@ msgstr "неоднозначний реквізит '%s': він є в кіль�
 msgid "duplicate source alias '%s': each FROM / JOIN source needs a distinct alias"
 msgstr "повторюваний псевдонім джерела '%s': кожному джерелу FROM / JOIN потрібен свій псевдонім"
 
-#: src/engine/backend/query/queryLowering.cpp:761
+#: src/engine/backend/query/queryLowering.cpp:747
 #, c-format
-msgid "too many readings of one table in one query (at '%s'): a column id cannot carry another"
-msgstr "забагато читань однієї таблиці в одному запиті (на '%s'): ідентифікатор колонки не може вмістити ще одне"
+msgid "two columns of source '%s' share one id: '%s' and '%s'"
+msgstr "у двох колонок джерела '%s' один ідентифікатор: '%s' і '%s'"
 
 #: src/engine/backend/query/queryLowering.cpp:813
 #, c-format
@@ -13648,8 +13696,8 @@ msgstr "Під час зміни"
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:305
 #, c-format
-msgid "Filter.<field %i is gone>"
-msgstr "Filter.<поле %i видалено>"
+msgid "Filter.<field %lld is gone>"
+msgstr "Filter.<поле %lld видалено>"
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:664
 #, c-format
@@ -18960,3 +19008,33 @@ msgstr "Вертикальні лінії"
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:503
 msgid "Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."
 msgstr "Чи малюється лінія між двома колонками. Типово увімкнено. Якщо вимкнено, клітинки рядка стоять поруч без ліній — таблиці з однієї-двох колонок вони не потрібні; у шапки лишаються свої лінії, поточну клітинку і далі підсвічено."
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package or the configuration it goes into is not in this application."
+msgstr "Пакет або конфігурація, до якої його переносять, не входять до цього застосунку."
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package \"%s\" cannot extend itself or a package that extends it."
+msgstr "Пакет \"%s\" не може розширювати себе або пакет, що розширює його."
+
+#: src/engine/appstudio/mainFrame/metaTree/treeApplicationEvent.cpp
+msgid "New extension"
+msgstr "Нове розширення"
+
+#: src/engine/appstudio/mainFrame/metaTree/treeApplicationEvent.cpp
+msgid "Switch off"
+msgstr "Вимкнути"
+
+#: src/engine/appstudio/mainFrame/metaTree/treeApplicationEvent.cpp
+msgid "Switch on"
+msgstr "Увімкнути"
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" adds \"%s\" to \"%s\", which the configuration it would extend does not stand on."
+msgstr "Пакет \"%s\" додає \"%s\" до \"%s\", на якому не стоїть конфігурація, яку він розширював би."
+
+#: src/engine/backend/metaCollection/metaObjectSerialize.cpp
+#, c-format
+msgid "'%s' brings an object under one the configuration below has not (%lld)"
+msgstr "'%s' приносить об'єкт під той, якого немає в нижчій конфігурації (%lld)"

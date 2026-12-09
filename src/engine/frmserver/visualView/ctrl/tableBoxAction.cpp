@@ -297,7 +297,7 @@ void ibValueModelTableBox::Command_Find()
 	// reference («Ref.Supplier») is not the model's, and asked of the model it is empty.
 	ibValue value;
 	if (!ResolveCellValue(sel, column, value))
-		m_tableModel->GetValueByMetaId(sel, static_cast<unsigned int>(column->GetModelColumn()), value);
+		m_tableModel->GetValueByMetaId(sel, column->GetModelColumn(), value);
 	ibFilterNodeDescription condition;
 	condition.m_left.m_path = field;
 	condition.m_comparison = ibComparisonKind_Equal;
@@ -334,13 +334,13 @@ void ibValueModelTableBox::Command_FindAdvanced()
 		// …a field each, named for what its header says, numbered by the column — and what the current row holds in it,
 		// and how it reads: the window takes it as the column is picked, the cursor's first
 		ibDataNode& written = ibWriteSettingsField(fields, field, column->GetControlTitle(),
-			static_cast<ibMetaId>(column->GetControlId()), column->GetTypeDesc(), true, ibPictureDescription(), metaData);
+			column->GetControlId(), column->GetTypeDesc(), true, ibPictureDescription(), metaData);
 		types.push_back(column->GetTypeDesc());
 		if (!sel.IsOk())
 			continue;
 		ibValue value;
 		if (!ResolveCellValue(sel, column, value))
-			m_tableModel->GetValueByMetaId(sel, static_cast<unsigned int>(column->GetModelColumn()), value);
+			m_tableModel->GetValueByMetaId(sel, column->GetModelColumn(), value);
 		ibDataNode& held = written.Child(ibProtocol::ibRequest::ibSearch::Value);
 		value.Serialize(held);
 		held.SetValue(ibProtocol::ibRequest::ibListSettings::Presentation, ibString(value.GetString()));

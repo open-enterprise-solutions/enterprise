@@ -175,7 +175,8 @@ private:
 		for (const std::shared_ptr<const ibBackendQueryable>& source : sources) {
 			if (source == nullptr)
 				continue;
-			const ibValueMetaObjectGenericData* srcMeta = FindSourceMetaObject(source);
+			// The metaobject behind it — the source holds it; a temp / computed / subquery one has none.
+			const ibValueMetaObjectGenericData* srcMeta = source->GetSourceMetaObject();
 			if (srcMeta != nullptr) {
 				const ibQueryId tableId = source->GetQueryTableId();
 				if (std::find(seen.begin(), seen.end(), tableId) != seen.end())
@@ -259,15 +260,6 @@ private:
 		Succeeded,   // handler set Allowed=True -> trust what it folded (restriction or full-allow)
 	};
 
-	// The metaobject behind a source, or null for one that has none (temp / computed / subquery) —
-	// the only place a source is turned into metadata, which is why the door never has to.
-	const ibValueMetaObjectGenericData* FindSourceMetaObject(const std::shared_ptr<const ibBackendQueryable>& source) const
-	{
-		if (source == nullptr || m_metaData == nullptr)
-			return nullptr;
-		return m_metaData->FindAnyObjectByFilter<ibValueMetaObjectGenericData>(source->GetQueryTableId());
-	}
-
 	// One table, EVERY query (no cache — real-time). The module gets the SOURCE as a base decorator over
 	// `target`; its Source.Join(…) / Source.Where(…) (or the `restrict` keyword) fold the restriction
 	// STRAIGHT into `target` as a SIDE EFFECT — one builder, no subquery wrap. The real source stays the
@@ -299,7 +291,7 @@ private:
 		// The module identifies the source by its canonical FULL NAME ("Document.X" / "Catalog.X"),
 		// so pass GetFullName() (not the short GetQueryName()); fall back to the short name if the
 		// metaobject cannot be resolved.
-		const ibValueMetaObjectGenericData* srcMeta = FindSourceMetaObject(source);
+		const ibValueMetaObjectGenericData* srcMeta = source != nullptr ? source->GetSourceMetaObject() : nullptr;
 		const ibString sourceName = srcMeta != nullptr ? srcMeta->GetFullName() : source->GetQueryName();
 		const ibString handler = (operation == ibT("Read")) ? ibT("OnAccessRead") : ibT("OnAccessWrite");
 

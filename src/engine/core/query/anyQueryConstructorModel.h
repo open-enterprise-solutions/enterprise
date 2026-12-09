@@ -226,9 +226,10 @@ protected:
 	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibQuerySource& source) const = 0;
 	// …and by its id: the table a reference points at (ConvertToMetaIds), one level down the dot walk.
 	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibAppMetaId& table) const = 0;
-	// THE TABLES A TYPE REFERS TO — the ids of the tables behind its classes; none for a class no table stands behind.
-	// The question every side already answers under this name (ibValueReferenceDataObject::ConvertToMetaIds): the
-	// engine reads the class, the client the references the server described with what it sent.
+	// THE TABLES A TYPE REFERS TO — the application's metaIds of the tables behind its classes (a package's carries its
+	// package); none for a class no table stands behind. The question every side already answers under this name
+	// (ibValueReferenceDataObject::ConvertToMetaIds): the engine reads the class, the client the references the server
+	// described with what it sent.
 	virtual std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids) const = 0;
 };
 

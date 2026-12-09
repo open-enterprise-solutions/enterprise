@@ -33,6 +33,11 @@ void ibValueMetaObject::ResetId()
 	}
 }
 
+ibAppMetaId ibValueMetaObject::GetAppMetaId() const
+{
+	return ibAppMetaId(m_metaData != nullptr ? m_metaData->GetPackageId() : 0, m_metaId);
+}
+
 /////////////////////////////////////////////////////////////////////////////////////////
 
 bool ibValueMetaObject::BuildNewName()

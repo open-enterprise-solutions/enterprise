@@ -389,9 +389,9 @@ void ibApplicationCompareView::OnApplyMerge(wxCommandEvent& WXUNUSED(event))
 
 		ibProtocolNode row = ops.AddChild();
 		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::Op, static_cast<int>(opKind));
-		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::LeftId, static_cast<int>(rec.m_leftId));
-		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::RightId, static_cast<int>(rec.m_rightId));
-		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::ParentId, static_cast<int>(FindTargetParent(rec, pull)));
+		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::LeftId, rec.m_leftId);
+		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::RightId, rec.m_rightId);
+		row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::ParentId, FindTargetParent(rec, pull));
 	}
 
 	ibProtocolNode args;
@@ -473,7 +473,7 @@ bool ibApplicationCompareView::HasOnlyInAncestor(int recordIndex) const
 
 // The desktop's, by number: the nearest object above the row that the target side has (pull — the left), its id there;
 // 0 — none.
-ibMetaId ibApplicationCompareView::FindTargetParent(
+long long ibApplicationCompareView::FindTargetParent(
 	const ibMetaDiffRecord& rec, bool pull) const
 {
 	if (m_compareDoc == nullptr || m_compareDoc->GetModel() == nullptr)
@@ -483,7 +483,7 @@ ibMetaId ibApplicationCompareView::FindTargetParent(
 	while (p >= 0) {
 		const ibMetaDiffRecord& parentRec = records[p];
 		if (!parentRec.IsGroup() && !parentRec.IsProperty()) {
-			const ibMetaId candidate = pull
+			const long long candidate = pull
 				? parentRec.m_leftId
 				: parentRec.m_rightId;
 			if (candidate != 0) return candidate;

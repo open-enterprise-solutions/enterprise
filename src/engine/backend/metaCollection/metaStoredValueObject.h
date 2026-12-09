@@ -98,7 +98,7 @@ class BACKEND_API ibValueMetaObjectStoredValue :
 		virtual ibString GetPhysicalName() const override {
 			return m_owner != nullptr ? ibPhysicalFieldName(m_owner->GetAppMetaId()) : ibString();
 		}
-		virtual ibQueryId GetColumnId() const override { return m_owner != nullptr ? m_owner->GetAppMetaId() : 0; }
+		virtual ibQueryId GetColumnId() const override { return m_owner != nullptr ? m_owner->GetAppMetaId() : ibAppMetaId(); }
 		virtual ibTypeDescription& GetTypeDesc() const override { return m_owner->GetTypeDesc(); }
 		virtual bool FillCheck() const override { return m_owner != nullptr && m_owner->FillCheck(); }
 		// A fresh value of the stored value's kind — an option's initial value, which its column is created holding.

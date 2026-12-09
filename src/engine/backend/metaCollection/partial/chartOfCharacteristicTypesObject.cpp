@@ -32,7 +32,7 @@ ibValueRecordDataObjectChartOfCharacteristicTypes::ibValueRecordDataObjectChartO
 const ibSourceExplorer* ibValueRecordDataObjectChartOfCharacteristicTypes::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 

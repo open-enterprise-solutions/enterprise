@@ -78,7 +78,7 @@ void ibSchemaAllFunctions::Build(const ibSession& session, const ibDataNode& /*a
 
 		for (const ibValueMetaObjectGenericData* object : OfferedObjects(metaData, groups[i].clsid)) {
 			ibDataNode& item = group.AddChild(0, object->GetAppMetaId());
-			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Item, static_cast<std::int32_t>(object->GetAppMetaId()));
+			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Item, object->GetAppMetaId());   // the application's metaId (core/appMetaId.h)
 			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Title, object->GetSynonym());
 			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Icon, ibBackendPicture::SendPicture(object->GetClassType()));
 		}
@@ -116,6 +116,6 @@ std::function<void()> ibSchemaAllFunctions::Command(const ibSession& session, st
 	}
 
 	refusal = ibProtocol::ibRefusal::NotFound;
-	error = ibString::Format(ibT("All functions offers no item %d"), itemId);
+	error = ibString::Format(ibT("All functions offers no item %lld"), static_cast<long long>(itemId));
 	return nullptr;
 }

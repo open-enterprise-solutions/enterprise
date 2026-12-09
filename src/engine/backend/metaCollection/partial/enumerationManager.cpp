@@ -56,7 +56,7 @@ bool ibValueManagerDataObjectEnumeration::SetPropVal(const long lPropNum, const 
 bool ibValueManagerDataObjectEnumeration::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	const ibValueMetaObject* valueObject =
-		m_metaObject->FindEnumObjectByFilter<ibMetaId>(m_members.GetPropData(lPropNum));
+		m_metaObject->FindEnumObjectByFilter(m_members.GetPropData(lPropNum));
 
 	if (valueObject == nullptr)
 		return false;

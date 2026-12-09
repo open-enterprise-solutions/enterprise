@@ -1520,6 +1520,29 @@ TEST(RuntimeTest, AMemberTheValueHasNot_NamesItsTypeAndTheSimilarOnes) {
 	EXPECT_TRUE(why.Contains(wxT("a member with a similar name: Amount"))) << why.ToStdString();
 }
 
+// ⭐ A NAME THE VALUE HAS, OF THE OTHER KIND, IS SAID AS SUCH (2026-12-09). A property asked of a value whose METHOD
+// bears the name was refused "'Write' is not a member of … - a member with a similar name: Write" - the refusal
+// offering the very name it refused.
+TEST(RuntimeTest, ANameTheValueHasOfTheOtherKind_SaysWhichKindItIs) {
+	{
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		ASSERT_TRUE(TryCompile(cc, wxT("var s = New Structure(\"Amount\", 1);\ns.Insert = 1;\n")));
+		ibProcUnit pu;
+		ibString why;
+		EXPECT_FALSE(RunBound(cc, pu, why));
+		EXPECT_TRUE(why.Contains(wxT("'Insert' is a method of Structure - not a property"))) << why.ToStdString();
+		EXPECT_FALSE(why.Contains(wxT("similar name"))) << why.ToStdString();
+	}
+	{
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		ASSERT_TRUE(TryCompile(cc, wxT("var s = New Structure(\"Amount\", 1);\ns.Amount();\n")));
+		ibProcUnit pu;
+		ibString why;
+		EXPECT_FALSE(RunBound(cc, pu, why));
+		EXPECT_TRUE(why.Contains(wxT("'Amount' is a property of Structure - not a method"))) << why.ToStdString();
+	}
+}
+
 // ===========================================================================
 // LINQ block join — a key with SEVERAL matching inner rows fans out into one
 // result row per match, like the `.Join()` executor and SQL. This used to die
@@ -5349,7 +5372,7 @@ TEST(RuntimeTest, ValueListIsATableSourceWithTheKindsColumns) {
 	EXPECT_TRUE(shown.GetBoolean());
 	// An item given no picture holds an empty one, not Undefined.
 	ibValue picture;
-	ASSERT_TRUE(list->GetValueByMetaId(list->GetItem(0), ibValueValueList::ePicture, picture));
+	ASSERT_TRUE(list->GetValueByMetaId(list->GetItem(0), static_cast<std::int64_t>(ibValueValueList::ePicture), picture));
 	EXPECT_EQ(g_valuePictureCLSID, picture.GetClassType());
 	EXPECT_TRUE(picture.IsEmpty());
 }

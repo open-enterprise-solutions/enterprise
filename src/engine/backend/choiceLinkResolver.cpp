@@ -164,8 +164,8 @@ bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParametersDescription
 		if (parameter == nullptr || parameter->IsDeleted()) {
 			// A row naming a field the application no longer holds narrows nothing — and said nothing,
 			// which is how this arc spent an afternoon opening unnarrowed lists with no refusal anywhere.
-			ibJournalWarning(ibT("choice.param"), ibT("row names #%d, which this application has not - skipped"),
-				row.m_parameter);
+			ibJournalWarning(ibT("choice.param"), ibT("row names #%lld, which this application has not - skipped"),
+				static_cast<long long>(row.m_parameter));
 			continue;
 		}
 
@@ -178,13 +178,13 @@ bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParametersDescription
 		// (2026-09-24, on a copy of the owner demo).
 		ibValue value;
 		if (!holder.GetValue(row.m_source, value)) {
-			ibJournalWarning(ibT("choice.param"), ibT("'%s' takes its value from #%d, which this holder does not answer - skipped"),
-				parameter->GetName(), row.m_source.GetLeaf());
+			ibJournalWarning(ibT("choice.param"), ibT("'%s' takes its value from #%lld, which this holder does not answer - skipped"),
+				parameter->GetName(), static_cast<long long>(row.m_source.GetLeaf()));
 			continue;
 		}
 
-		ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (from #%d)"),
-			parameter->GetName(), value.GetString(), value.GetClassName(), row.m_source.GetLeaf());
+		ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (from #%lld)"),
+			parameter->GetName(), value.GetString(), value.GetClassName(), static_cast<long long>(row.m_source.GetLeaf()));
 
 		condition.m_parameters[parameter->GetName()] = value;
 	}
@@ -285,8 +285,8 @@ bool ibChoiceLinkResolver::Adjust(const ibChoiceHolder& holder, const ibChoiceTy
 	// reading code that looks right — hence a WARNING, with what was lost in it.
 	ibJournalIf {
 		if (!value.IsEmpty() && adjusted.IsEmpty())
-			ibJournalWarning(ibT("choice.adjust"), ibT("%s was not admitted under #%d - written empty"),
-				value.GetString(), link.m_source.GetLeaf());
+			ibJournalWarning(ibT("choice.adjust"), ibT("%s was not admitted under #%lld - written empty"),
+				value.GetString(), static_cast<long long>(link.m_source.GetLeaf()));
 	}
 
 	return true;

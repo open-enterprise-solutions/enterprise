@@ -34,7 +34,7 @@
 
 namespace {
 
-constexpr ibAppMetaId kGoodsTable = 0x7100;
+constexpr ibAppMetaId kGoodsTable(0, 0x7100);
 
 struct StoredColumn : ibBackendQueryColumn {
 	ibString                  physical;
@@ -236,8 +236,8 @@ TEST_P(TypeChangeLedger, ARemovedTypeIsCountedAndExactlyThoseRowsReadEmpty)
 // of the reference it held before. Removing that reference target must not touch the number.
 TEST_P(TypeChangeLedger, ARemovedTargetLeavesANumberThatStillCarriesItsClsid)
 {
-	const ibClassId kept = reference_to_clsid(11);
-	const ibClassId gone = reference_to_clsid(12);
+	const ibClassId kept = reference_to_clsid(ibAppMetaId(0, 11));
+	const ibClassId gone = reference_to_clsid(ibAppMetaId(0, 12));
 	StoredColumn was;
 	was.physical = wxT("Item");
 	was.type.AppendMetaType(kept);

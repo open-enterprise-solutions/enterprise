@@ -138,6 +138,13 @@ static ibString gs_listErrorString[] =
 	  "groups of an Into it has nothing to stand before. What a join locks is said by a query's LOCK."),//ibScriptError_LinqLockSource
 	_("Lock is keyed by the one Where written right before it: join its conditions with And, and write a Where "
 	  "that only filters after the Lock."),//ibScriptError_LinqLockWhere
+
+	// --- runtime, appended — lock-step with the enum ----
+	// THE NAME IS THE VALUE'S, OF THE OTHER KIND. `RegisterRecords.Stock.Write = true` was refused "'Write' is not a
+	// member of … - a member with a similar name: Write" (2026-12-09, a stand run): the refusal offered the very name
+	// it refused, because a property was asked and the value has a METHOD of that name. Said as what it is.
+	_("'%s' is a method of %s - not a property"),//ibScriptError_MemberIsMethod
+	_("'%s' is a property of %s - not a method"),//ibScriptError_MemberIsProperty
 };
 // A code an entry: a code appended without its message read the NEXT code's text, or past the end.
 static_assert(sizeof(gs_listErrorString) / sizeof(gs_listErrorString[0]) == ibScriptError_Count,

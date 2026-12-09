@@ -606,7 +606,7 @@ bool ibJsonProvider::ReadEntry(ibDataNode& node, const ibString& key, ibDataValu
 	}
 	if (key == kNodeId) {
 		if (value.Kind() != ibDataKind::Number) return false;
-		node.SetMetaId((ibMetaId)value.AsInt());
+		node.SetMetaId(value.AsInt());
 		return true;
 	}
 	if (key == kNodeRaw) {

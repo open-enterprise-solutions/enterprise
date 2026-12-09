@@ -79,7 +79,7 @@ wxString ibPGGenerationProperty::ValueToString(ibVariant& value, ibPGPropValForm
 	wxString strDescr;
 	const ibMetaDescription md = ReadMeta(value);
 	for (unsigned int idx = 0; idx < md.GetTypeCount(); idx++) {
-		const int index = m_choices.Index(static_cast<int>(md.GetByIdx(idx)));
+		const int index = m_choices.Index(md.GetByIdx(idx).GetValue());
 		if (index == wxNOT_FOUND)
 			continue;
 		strDescr = strDescr.IsEmpty() ? m_choices.GetLabel(index) : strDescr + wxT(", ") + m_choices.GetLabel(index);
@@ -124,7 +124,7 @@ ibPGEditorDialogAdapter* ibPGGenerationProperty::GetEditorDialog() const
 			wxASSERT(imageList);
 			std::map<ibClassId, wxTreeItemId> groups;   // one per kind, opened where the kind first appears
 			for (unsigned int idx = 0; idx < choices.GetCount(); idx++) {
-				const ibAppMetaId id = choices.GetValue(idx);
+				const ibAppMetaId id(choices.GetValue(idx));
 
 				const ibClassId clsid = choiceData[idx];
 				auto group = groups.find(clsid);

@@ -169,7 +169,7 @@ ibPropertyChoiceMode ibBackendProperty::CreateValueList(ibPropertyChoiceList& li
 		// METADESCRIPTION, built here while listing, so whoever picked this item places it as it
 		// stands and nothing downstream has to turn a number back into a relationship. Drawn as its
 		// class, and its class its data: the kind a window groups it under.
-		list.Add((long)object->GetAppMetaId(), object->GetName(), object->GetSynonym(),
+		list.Add(object->GetAppMetaId(), object->GetName(), object->GetSynonym(),
 			ibVariant(new ibVariantOwner(owner, ibMetaDescription(object->GetAppMetaId()))),
 			object->GetClassType(), object->GetClassType());
 	}

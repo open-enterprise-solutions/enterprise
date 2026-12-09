@@ -47,6 +47,8 @@ inline ibString ibSimilarNames(const ibString& name, const std::vector<ibString>
 		if (count >= 3)
 			break;
 		const ibString candidate = one.Upper();
+		if (candidate == asked)
+			continue;   // the name itself is no suggestion: a refusal offering it is the one it refused
 		const bool holds = candidate.Len() >= 3 && (asked.Contains(candidate) || candidate.Contains(asked));
 		if (holds || distance(asked, candidate) <= (asked.Len() >= 6 ? 2u : 1u)) {
 			found += (found.IsEmpty() ? ibString() : ibString(ibT(", "))) + one;

@@ -11,9 +11,9 @@
 // =============================================================================
 // ibRowValues<Key, T, Compare> — drop-in for std::map<Key, T> backed by ONE
 // sorted std::vector<pair<Key,T>>. The engine's "one row of values" container:
-// in practice the sole instantiation is ibRowValues<ibQueryId, ibValue> — the
-// keyed value set of a single record object / table row (see ibRowMetaValues in
-// backend_core.h), hence the name.
+// in practice ibRowValues<ibQueryId, ibValue> — the keyed value set of a row a
+// query reads (see ibRowMetaValues in backend_core.h), hence the name — and the
+// fields a data object holds by their ibAppMetaId (valueInfo.h).
 //
 // Why, vs std::map (red-black tree):
 //   - lookup: O(log n) but over CONTIGUOUS memory (binary search, no pointer

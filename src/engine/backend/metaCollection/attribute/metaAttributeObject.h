@@ -26,17 +26,19 @@ class ibStructureBatch;      // per-table DDL/seed batch — ProcessAttribute po
 // counted before anything is written, so the name is laid down at exactly its length, the digits from
 // the last one back, and handed to the string whole: one allocation, nothing appended (Max, 2026-09-12).
 // ⚠ A FIELD NAME HAS NO MINUS. A negative id is written by its unsigned 32-bit representation — it looks
-// positive, and it is only the spelling of the same value (Max, 2026-09-12: "-23456 -> fld + u32") —
-// so a name is at most ten digits long. One spelling for every column that is named by its metaId.
+// positive, and it is only the spelling of the same value (Max, 2026-09-12: "-23456 -> fld + u32").
+// ⭐ BY THE APPLICATION'S METAID (ibValueMetaObject::GetAppMetaId, appMetaId.h): the application's own columns
+// (package 0) are its metaId as that unsigned 32-bit, spelled exactly as before; a package's carry its number in the
+// bits above, a name of at most fifteen digits. One spelling for every column named by its metaId.
 inline ibString ibPhysicalFieldName(const ibAppMetaId& metaId)
 {
-	unsigned int v = static_cast<unsigned int>(metaId);
+	std::uint64_t v = static_cast<std::uint64_t>(metaId);
 	size_t digits = 1;
-	for (unsigned int rest = v; rest >= 10u; rest /= 10u)
+	for (std::uint64_t rest = v; rest >= 10u; rest /= 10u)
 		++digits;
 	const size_t length = 3 + digits;
 
-	ibChar text[3 + 10];   // "fld" and the ten digits a std::uint32_t can have
+	ibChar text[3 + 20];   // "fld" and the twenty digits a std::uint64_t can have
 	text[0] = ibT('f');
 	text[1] = ibT('l');
 	text[2] = ibT('d');
@@ -212,10 +214,10 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 	// questions, but the schema tier asks them of the ATTRIBUTE directly (an index name, a column
 	// being renamed) and it is right to: both are derived from the metaId, which is the attribute's
 	// own. The facade forwards to them, so there is still exactly one answer.
-	virtual ibString GetPhysicalName() const { return ibPhysicalFieldName(m_metaId); }
-	// The column's model/read id — for a DB attribute it IS the metaId (RAM tables key
+	virtual ibString GetPhysicalName() const { return ibPhysicalFieldName(GetAppMetaId()); }
+	// The column's model/read id — for a DB attribute it IS its application's metaId as a number (RAM tables key
 	// their rows by it; the DB path keys its fields off the same id via GetPhysicalName).
-	virtual ibQueryId GetColumnId() const      { return GetAppMetaId(); }
+	virtual ibQueryId GetColumnId() const     { return GetAppMetaId(); }
 
 	// (No GetValueFields here — the attribute is just a column; its value-field split is the tier free
 	//  function ColumnValueFields(col) over DescribeColumnLayout, metadata-free, asked by the provider.)

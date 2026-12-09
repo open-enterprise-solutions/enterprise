@@ -149,7 +149,7 @@ void ibPGColourProperty::OnSetValue()
 
 ibColour ibPGColourProperty::GetColour(int index) const
 {
-	const int value = m_choices.GetValue(index);
+	const std::int64_t value = m_choices.GetValue(index);
 	if (value < 0 || value >= (int)WXSIZEOF(gs_cp_es_normcolour_colours))
 		return ibColour();   // Custom — no colour of its own
 	return gs_cp_es_normcolour_colours[value];
@@ -160,9 +160,8 @@ int ibPGColourProperty::ColToInd(const ibColour& colour) const
 	const unsigned int i_max = m_choices.GetCount();
 	for (unsigned int i = 0; i < i_max; i++)
 	{
-		const int ind = m_choices[i].GetValue();
 		// Skip custom colour
-		if (ind == ibPG_COLOUR_CUSTOM)
+		if (m_choices[i].GetValue() == ibPG_COLOUR_CUSTOM)
 			continue;
 
 		if (colour == GetColour(i))

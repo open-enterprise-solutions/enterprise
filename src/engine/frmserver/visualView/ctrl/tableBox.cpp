@@ -324,9 +324,8 @@ void ibValueModelTableBox::CreateTable(bool recreateModel) {
 }
 
 // ⭐ THE ADDRESS OF THIS LIST'S SAVED SETTINGS — asked of the ATTRIBUTE this box is bound to, through
-// its own source. The source object answers with the guid of the metaobject it reads
-// (ibBackendQueryable::GetQueryTableGuid), so "my settings for the Products list" is one address
-// wherever that list is opened, and redrawing the control does not lose them.
+// its own source: the metaobject the source reads (GetSourceMetaObject), so "my settings for the Products
+// list" is one address however many windows show it, and redrawing the control does not lose them.
 ibGuid ibValueModelTableBox::SettingsObjectKey() const
 {
 	if (m_formOwner == nullptr || m_propertySource->IsEmptyProperty())
@@ -341,8 +340,11 @@ ibGuid ibValueModelTableBox::SettingsObjectKey() const
 	if (source == nullptr)
 		return ibNullGuid;   // an attribute holding no source shows nothing to configure
 
-	// THE SOURCE'S OWN IDENTITY — for anything that reads a table it IS the metaobject's guid, which
-	// is what the queryable answers with (ibBackendQueryable::GetQueryTableGuid).
+	// WHAT THE SOURCE READS, not which source it is: a dynamic list is its own in every window
+	// (ibValueDynamicList::GetGuid) and answers the catalog it lists; a tabular section answers its table. A
+	// source that reads no metaobject (a value table) keys by its own identity.
+	if (const ibValueMetaObjectCompositeData* const read = source->GetSourceMetaObject())
+		return read->GetGuid();
 	return source->GetGuid();
 }
 
@@ -494,7 +496,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplo
 	for (unsigned int idx = 0; columns != nullptr && idx < columns->GetColumnCount(); idx++) {
 		const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const column = columns->GetColumnInfo(idx);
 		if (column != nullptr)
-			row.AppendColumn(column, static_cast<ibMetaId>(column->GetColumnId()));   // the id, said as one
+			row.AppendColumn(column, column->GetColumnId());
 	}
 	return &m_sourceExplorer;
 }
@@ -1484,14 +1486,14 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 		bool rowEditable = false;
 		for (size_t col = 0; col < columns.size() && !rowEditable; col++)
 			rowEditable = columnEditable[col]
-				&& m_tableModel->EditableLine(item, static_cast<unsigned int>(columns[col]->GetModelColumn()));
+				&& m_tableModel->EditableLine(item, columns[col]->GetModelColumn());
 		if (!rowEditable)
 			row.SetValue(ibProtocol::ibForm::ibTable::ReadOnly, true);
 
 		for (size_t col = 0; col < columns.size(); col++) {
 			// A container's cells only where the model has a value — and always the first column shown, where the
 			// data view draws a folder's own (the desktop's expander column). A cell not written is drawn empty.
-			if (col != 0 && !m_tableModel->HasValue(item, static_cast<unsigned int>(columns[col]->GetModelColumn())))
+			if (col != 0 && !m_tableModel->HasValue(item, columns[col]->GetModelColumn()))
 				continue;
 			ibDataNode& cell = row.AddChild(0, columns[col]->GetControlId());
 			columns[col]->UpdateCell(item, cell, formats[col].has_value() ? &*formats[col] : nullptr, masks[col], !columnEditable[col]);
@@ -1704,7 +1706,7 @@ std::vector<ibString> ibValueModelTableBox::GetTextFields(const ibValueModelTabl
 		if (!::IsReference(clsid) || clsid_is_any(clsid))
 			continue;
 		const ibValueMetaObjectRecordDataRef* const kind =
-			metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataRef>(static_cast<ibMetaId>(clsid_metaID(clsid)));
+			metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataRef>(clsid_appMetaId(clsid));
 		if (kind == nullptr)
 			continue;
 		for (const ibValueMetaObjectAttributeBase* attribute : kind->GetSearchedAttributeObjectArray()) {
@@ -1768,7 +1770,7 @@ void ibValueModelTableBox::OnFind(const ibDataNode& args)
 		return false;
 	};
 	const auto cellHolds = [&](const ibDataViewItem& item, size_t col) {
-		if (col != 0 && !m_tableModel->HasValue(item, static_cast<unsigned int>(columns[col]->GetModelColumn())))
+		if (col != 0 && !m_tableModel->HasValue(item, columns[col]->GetModelColumn()))
 			return false;
 		ibDataNode cell;
 		columns[col]->UpdateCell(item, cell, formats[col].has_value() ? &*formats[col] : nullptr, masks[col], true);

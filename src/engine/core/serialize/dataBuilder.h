@@ -17,8 +17,8 @@
 //	it holds, so a reader goes by those marks and never looks for anything. The same buffer is the node in memory, in
 //	storage and on the wire: handing a node over is one more owner of its buffer.
 //
-//	   packet = "OES1" · version u16 · flags u16 · length u32 · 0 u32         — the root node at 16; version 2
-//	   node   = length u32 · fields' length u32 · fields u32 · children u32 · raw length u32 · metaId i32 · clsid u64
+//	   packet = "OES1" · version u16 · flags u16 · length u32 · 0 u32         — the root node at 16; version 3
+//	   node   = length u32 · fields' length u32 · fields u32 · children u32 · raw length u32 · metaId i64 · clsid u64
 //	            · raw (even) · fields · children
 //	   field  = kind u8 · 0 u8 · name (length u16, UTF-16LE) · value        — an even size
 //	   value  = Empty — · Bool u8 + 0 · Number (length u32, ibNumber's bytes, even) · a whole Number i64 · Date i64
@@ -208,6 +208,14 @@ template<> struct ibDataCodec<std::int32_t> {
 	static ibDataValue To(std::int32_t v) { return ibDataValue::Int(v); }
 	static std::int32_t         From(const ibDataValue& v) { return (std::int32_t)v.AsInt(); }
 };
+template<> struct ibDataCodec<std::int64_t> {
+	static ibDataValue  To(std::int64_t v) { return ibDataValue::Int(v); }
+	static std::int64_t From(const ibDataValue& v) { return v.AsInt(); }
+};
+template<> struct ibDataCodec<ibAppMetaId> {      // the application's metaId — its number whole (appMetaId.h)
+	static ibDataValue To(const ibAppMetaId& v) { return ibDataValue::Int(v); }
+	static ibAppMetaId From(const ibDataValue& v) { return v.AsInt(); }
+};
 template<> struct ibDataCodec<ibMemoryBuffer> {
 	static ibDataValue To(const ibMemoryBuffer& v) { return ibDataValue::Binary(v); }
 	static ibMemoryBuffer From(const ibDataValue& v) { return v.AsBinary(); }
@@ -269,7 +277,7 @@ struct ibDataKey {
 class ibDataNode {
 public:
 	ibDataNode() = default;
-	CORE_API ibDataNode(ibClassId clsid, ibMetaId metaId);
+	CORE_API ibDataNode(ibClassId clsid, std::int64_t metaId);
 	// A copy is the same bytes, one more owner of them; a change to either makes its own.
 	CORE_API ibDataNode(const ibDataNode& other);
 	CORE_API ibDataNode(ibDataNode&& other) noexcept;
@@ -278,10 +286,12 @@ public:
 	CORE_API ~ibDataNode();
 
 	// --- identity ---------------------------------------------------------
+	// Its id, 64 bits — a metaobject's metaId; a row a client is shown, its object's application metaId (a package's
+	// object's has its package in it) or a place.
 	CORE_API ibClassId GetClsid()  const noexcept;
-	CORE_API ibMetaId  GetMetaId() const noexcept;
+	CORE_API std::int64_t GetMetaId() const noexcept;
 	CORE_API void      SetClsid(ibClassId clsid);
-	CORE_API void      SetMetaId(ibMetaId metaId);
+	CORE_API void         SetMetaId(std::int64_t metaId);
 
 	// --- typed values, templated (explicit, readable) --------------------
 	// Save uses the non-const Set* (writes the node); Load uses the const Get*
@@ -361,7 +371,7 @@ public:
 	CORE_API std::optional<ibDataNode> FindChild(const ibDataKey& name) const;
 
 	// --- metaobject children (recursion over the object tree) ------------
-	CORE_API ibDataNode& AddChild(ibClassId clsid, ibMetaId metaId);
+	CORE_API ibDataNode& AddChild(ibClassId clsid, std::int64_t metaId);
 	// …and one made already, its bytes copied in (a reader's, ParseNode's).
 	CORE_API ibDataNode& AddChild(const ibDataNode& child);
 	CORE_API ibDataRange<ibDataNode> Children() const;

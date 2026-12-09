@@ -2178,6 +2178,16 @@ msgstr ""
 msgid "No attribute or method found '%s' - a variable is not an aggregate object"
 msgstr ""
 
+#: src/engine/backend/backend_exception.cpp:146
+#, c-format
+msgid "'%s' is a method of %s - not a property"
+msgstr ""
+
+#: src/engine/backend/backend_exception.cpp:147
+#, c-format
+msgid "'%s' is a property of %s - not a method"
+msgstr ""
+
 #: src/engine/backend/backend_exception.cpp:199
 #, c-format
 msgid "'%s' is not a member of %s"
@@ -6842,6 +6852,44 @@ msgstr ""
 msgid "This application is stored in a format this build cannot read: it was written by an older or a different build. Nothing was loaded."
 msgstr ""
 
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" is stored under a number its guid does not give (%d)."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The packages \"%s\" and \"%s\" have one number (%d): one of them has to leave the application."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package could not be read."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package could not be read: the technology journal says why."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" brings %s \"%s\", which \"%s\" already has: one name is one object."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" did not start: the technology journal says why."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The application holds no package %u."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" did not close: the technology journal says why."
+msgstr ""
+
 #: src/engine/backend/metadataDataTool.cpp:411
 #: src/engine/backend/metadataReport.cpp:419
 #, c-format
@@ -7179,9 +7227,9 @@ msgstr ""
 msgid "duplicate source alias '%s': each FROM / JOIN source needs a distinct alias"
 msgstr ""
 
-#: src/engine/backend/query/queryLowering.cpp:761
+#: src/engine/backend/query/queryLowering.cpp:747
 #, c-format
-msgid "too many readings of one table in one query (at '%s'): a column id cannot carry another"
+msgid "two columns of source '%s' share one id: '%s' and '%s'"
 msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:813
@@ -13588,7 +13636,7 @@ msgstr ""
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:305
 #, c-format
-msgid "Filter.<field %i is gone>"
+msgid "Filter.<field %lld is gone>"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:664
@@ -18324,4 +18372,34 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:503
 msgid "Whether a line is drawn between two columns. On by default. Off, the cells of a row stand side by side unlined - a table of one or two columns needs none; the header keeps its own lines, and the current cell keeps its highlight."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package or the configuration it goes into is not in this application."
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+msgid "The package \"%s\" cannot extend itself or a package that extends it."
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/metaTree/treeApplicationEvent.cpp
+msgid "New extension"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/metaTree/treeApplicationEvent.cpp
+msgid "Switch off"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/metaTree/treeApplicationEvent.cpp
+msgid "Switch on"
+msgstr ""
+
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The package \"%s\" adds \"%s\" to \"%s\", which the configuration it would extend does not stand on."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectSerialize.cpp
+#, c-format
+msgid "'%s' brings an object under one the configuration below has not (%lld)"
 msgstr ""

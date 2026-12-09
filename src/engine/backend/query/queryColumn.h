@@ -31,7 +31,6 @@
 #include "core/query/queryBalanceRole.h"            // ibBalanceRole — what a column is in a balance (GetBalanceRole)
 #include "backend/databaseLayer/columnType.h"     // ibColumnType — the canonical type a column's field declares
 
-#include <limits>   // numeric_limits — the ceiling a composed id may not pass (CanComposeSyntheticId)
 #include <memory>   // shared_ptr — a column is born held and handed out as it is held (see below)
 #include <vector>
 
@@ -164,7 +163,8 @@ public:
 	virtual ibPictureDescription GetColumnPicture() const;
 
 	// The column's id WITHIN its source/model — the key its source reads a value by.
-	// For a DB / attribute column this IS the metaId; for a computed / temp column it
+	// For a DB / attribute column this IS its application's metaId as a number (a package's
+	// attribute added to the application's object is told from the object's own); for a computed / temp column it
 	// is the source's own internal unique id ("source id") — whatever the queryable
 	// keys its rows by. The point: each column self-describes its read key, so a model
 	// (RAM) read is GetValueByMetaId(col->GetColumnId()) with NO attribute resolution —
@@ -183,7 +183,7 @@ public:
 	//
 	// 🛑 They used to be carved out of the POSITIVE space in bands (0x4000'0000 aggregates,
 	// 0x5000'0000 minted columns, 0x6000'0000 subquery folds, 0x7000'0000 stitch outputs), and that
-	// bookkeeping had already failed twice by 2026-09-06: one band held TWO tenants, `ibMetaId` is a
+	// bookkeeping had already failed twice by 2026-09-06: one band held TWO tenants, `ibMetaId` was a
 	// signed int so 0x7000'0000 was the last band there is, and I walked into an occupied one adding a
 	// fifth. A map of bands has to be READ before every addition, and nothing makes anybody read it.
 	// The sign does what the map was trying to do, structurally (Max, 2026-09-06).
@@ -211,77 +211,58 @@ public:
 		Subquery,     // what a nested query publishes for its own folds and walks
 		Derived,      // a register surface's own column — a figure, a coarser period projection
 
-		// 🛑 AND THAT IS THE LAST ONE. Kind 0 is the floor mark of a chain and the radix is 8, so the
-		// kinds are 1..7 and `Derived` is the seventh. A NEW KIND FROM HERE COSTS A WIDER RADIX, and
-		// widening it renumbers every id already composed — nothing persists them, so it is a
-		// recompile rather than a migration, but every hardcoded expectation in the tests moves with
-		// it. Before adding an eighth, ask whether the thing being numbered is really a new KIND or
-		// an existing one over a different body.
+		// 🛑 AND THAT IS THE LAST ONE. A minted id's lowest octal digit is its kind, and 0 is the floor
+		// mark of a chain (and a settings table's, valueComposerSettings.cpp), so the kinds are 1..7 and
+		// `Derived` is the seventh. AN EIGHTH COSTS A WIDER DIGIT, and that renumbers every id already
+		// composed — nothing persists them, so it is a recompile rather than a migration, but every
+		// hardcoded expectation in the tests moves with it. Before adding one, ask whether the thing
+		// being numbered is really a new KIND or an existing one over a different body.
 	};
-	// ⭐⭐ THE VALUE GOES IN AS IT IS — ordinary or already synthetic — AND A NEW ONE COMES OUT.
-	//
-	// The kind is the LOW digit and the value the high ones, so composing is a mixed radix rather
-	// than a bit field. That is what lets a synthetic id be fed back in: a field layout would mask the
-	// inner kind away and hand back the same number, while here the value simply grows
+	// ⭐⭐ THE VALUE GOES IN AS IT IS — ordinary or already synthetic — AND A NEW ONE COMES OUT
 	// (Max, 2026-09-06: *"you take the value, feed it into the kind as it is — synthetic or ordinary —
-	// and get a new one"*).
+	// and get a new one"*). Which is what a THIRD reading of one table needs: it wraps the second, the
+	// second wraps the first, and each link is a new number without anybody counting anything.
 	//
-	// Which is what a THIRD reading of one table needs: it wraps the second, the second wraps the
-	// first, and each link is a new number without anybody counting anything.
+	// ⭐⭐ EXACT WHILE IT FITS — a mixed radix, the kind the LOW digit and the value the high ones. A
+	// value already synthetic (negative) grows by one digit; an ordinary one gets a 0 digit first, the
+	// FLOOR MARK, since no kind is 0: `[body][0][kind₁][kind₂]…` reads one way only, and two equal
+	// numbers mean an equal body AND an equal chain. Without the mark the body's own low digit read as
+	// one more stamp — `Alias(Alias(col 2)) == Alias(col 18) == -146`, 2876 such pairs over ids 0..2000
+	// at depths 1..4, and a row is a `std::map<ibQueryId, ibValue>` (queryRamTable.h), so the second
+	// column simply landed in the first one's cell (Max, 2026-09-09: *"let it understand that this is
+	// the second group, and it just adds a third, so that we cannot have repeating numbers"*).
+	//
+	// ⭐⭐ …A HASH PAST IT (Max, 2026-12-09). Every exact stamp multiplies, so a chain has a ceiling, and a
+	// package's id (56 bits) meets it: a register's derived column over it (`owner × 32 + no`, then ×64)
+	// would overflow into the positive half, where a number reads as a declared attribute. So a stamp
+	// that would reach 2^62 is hashed instead — FNV-1a 64 over the value's eight bytes and the kind, a
+	// class id's hash (clsid.h) — into [2^62, 2^63): bit 62 set, which no exact id has. A hash does not
+	// grow: any depth, any body. Two numbers meet only there, and only by chance — one in 2^59 a pair of
+	// one kind. Either way the kind stays the lowest octal digit, so a settings table's id (a multiple of
+	// 8) stands clear of every minted one.
 	//
 	// ⚠ So `id + 1` is NOT "the next value of this kind" — it is another KIND. Whoever numbers a run
 	// of these composes each one (`SyntheticId(kind, i++)`), never increments a composed id.
-	//
-	// 🛑⭐⭐ …AND WHERE THE VALUE ENDS HAS TO BE WRITTEN DOWN, or two different columns get one number.
-	//
-	// Taking `|value|` threw away the one thing that says whether a chain is being STARTED or
-	// CONTINUED: the SIGN. Without it the digits read `[body][kind][kind]…` with no mark for where
-	// the body ends, so the body's own low digit was read as one more stamp:
-	//
-	//     Alias(Alias(col 2)) == Alias(col 18) == -146
-	//
-	// — a THIRD reading of one table colliding with the second reading of another column, and a row
-	// is a `std::map<ibQueryId, ibValue>` (queryRamTable.h), so the second column simply lands in the
-	// first one's cell. 2876 such pairs over ids 0..2000 at depths 1..4.
-	//
-	// So THE FLOOR OF A CHAIN CARRIES A 0 DIGIT. No kind is 0, so the first zero from the right IS
-	// the boundary: `[body][0][kind₁][kind₂]…` reads one way only, and two equal numbers mean an
-	// equal body AND an equal chain. A value that is already synthetic (negative) just grows by one
-	// digit, exactly as before — the sign was the question all along, it was simply not listened to
-	// (Max, 2026-09-09: *"let it understand that this is the second group, and it just adds a third,
-	// so that we cannot have repeating numbers"*).
-	//
-	// ⚠ The price is ONE octal digit, paid once at the floor: a body of 1000 takes six wrappings
-	// before an `int` runs out, a body of 10000 takes four. And KIND 0 IS SPOKEN FOR — the enum
-	// starts at 1 and there is room for seven kinds, not eight.
 	static constexpr unsigned kSyntheticKinds = 8;   // the radix: kinds 1..7, plus 0 as the floor mark
 	static constexpr ibQueryId SyntheticId(SyntheticKind kind, ibQueryId value) {
-		return value < 0
-			// already a chain — one more digit on top of it
-			? -(-value * static_cast<ibQueryId>(kSyntheticKinds) + static_cast<ibQueryId>(kind))
-			// an ordinary number — the floor mark (a 0 digit) first, then the kind
-			: -(value * static_cast<ibQueryId>(kSyntheticKinds) * static_cast<ibQueryId>(kSyntheticKinds)
-			    + static_cast<ibQueryId>(kind));
+		constexpr std::uint64_t hashed = std::uint64_t(1) << 62;   // the exact ids stay below it, the hashed ones above
+		const std::uint64_t digit = static_cast<std::uint64_t>(kind);
+		const std::uint64_t magnitude = value < 0 ? 0 - static_cast<std::uint64_t>(value) : static_cast<std::uint64_t>(value);
+		// already a chain — one more digit on top of it; an ordinary number — the floor mark first, then the kind
+		const std::uint64_t scale = value < 0 ? kSyntheticKinds : kSyntheticKinds * kSyntheticKinds;
+		if (magnitude <= (hashed - 1 - digit) / scale)
+			return -static_cast<ibQueryId>(magnitude * scale + digit);
+
+		std::uint64_t hash = 0xCBF29CE484222325ull;   // FNV-1a 64 — the offset and the prime of ib_clsid_hash
+		for (unsigned int i = 0; i < sizeof(value); ++i) {
+			hash ^= (static_cast<std::uint64_t>(value) >> (8 * i)) & 0xFFu;
+			hash *= 0x100000001B3ull;
+		}
+		hash ^= digit;
+		hash *= 0x100000001B3ull;
+		return -static_cast<ibQueryId>(hashed | ((hash >> 5) << 3) | digit);
 	}
 	static bool IsSyntheticId(ibQueryId id) { return id < 0; }
-
-	// ⚠⭐ WILL ANOTHER STAMP STILL FIT? Every stamp multiplies the number by the radix and an
-	// `ibQueryId` is an `int`, so a chain has a CEILING — and walking past it is the worst failure
-	// this whole scheme is built to avoid: the multiplication overflows, the number wraps into the
-	// POSITIVE half, and there it reads as the metaId of a DECLARED attribute. Silently.
-	//
-	// ⭐ ASKED BY WHOEVER GROWS THE CHAIN, not by this function: composing is arithmetic and has
-	// nobody to refuse to, while the place that mints a further reading has a query to name and a
-	// person to answer (queryLowering, `RequireAnotherReadingFits`). The room is real — a body of
-	// 1000 takes six wrappings, a table read four times uses three — so this is a guard, not a limit
-	// anybody is expected to meet.
-	static constexpr ibQueryId kMaxSyntheticKind = static_cast<ibQueryId>(kSyntheticKinds) - 1;
-	static constexpr bool CanComposeSyntheticId(ibQueryId value) {
-		return (value < 0 ? -value : value)
-		       <= (std::numeric_limits<ibQueryId>::max() - kMaxSyntheticKind)
-		          / (value < 0 ? static_cast<ibQueryId>(kSyntheticKinds)
-		                       : static_cast<ibQueryId>(kSyntheticKinds) * static_cast<ibQueryId>(kSyntheticKinds));
-	}
 
 	// (The column's value-field split — a composite / variant / reference column expands to several
 	// physical fields — is NOT a column method: it is the tier free function ColumnValueFields(col)

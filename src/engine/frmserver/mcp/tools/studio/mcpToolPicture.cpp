@@ -332,7 +332,7 @@ public:
 				// shape a picture property reads back in, and takes back through `value`, names it by that.
 				if (ibValueMetaObject* object =
 					ibFindMetaObject(activeMetaData, kPictureKind, name)) {
-					line->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+					line->SetValue(ibT("id"), object->GetAppMetaId());
 					line->SetValue(ibT("guid"), ibGuid(object->GetGuid()));
 
 					// ⭐ AND WHAT IT MEANS. A PNG cannot be read, and a shared picture is chosen by the next thing

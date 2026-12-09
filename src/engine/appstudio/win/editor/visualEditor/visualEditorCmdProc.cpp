@@ -1227,7 +1227,7 @@ bool ibValueLayerObject::ExecuteHolderMenu(const std::vector<unsigned int>& unde
 			if (formCommand == 0)
 				return true;
 			ibDataValue bound;
-			ibCommandDescriptionMemory::WriteNode(bound, ibCommandDescription(static_cast<ibMetaId>(formCommand)));
+			ibCommandDescriptionMemory::WriteNode(bound, ibCommandDescription(formCommand));
 			added.SetValue(ibProtocol::ibView::ibFormDesigner::BoundCommand, ibProtocolNode(*bound.AsChild()));
 		}
 	}

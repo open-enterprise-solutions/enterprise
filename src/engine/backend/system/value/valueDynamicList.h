@@ -334,6 +334,9 @@ private:
 	// the explorer's choice flag from it (see ibDynamicListView). Seeded by the ctor, overridden by the loaded value.
 	ibDynamicListView m_view = ibDynamicListView_Normal;
 
+	// THE LIST'S OWN IDENTITY — what GetGuid answers (see there). Minted with the list.
+	ibUniqueKey m_guid = ibNewUniqueGuid;
+
 	// --- property surface — the list's properties SURFACE onto the form attribute (like
 	// a control's ibSizerItem). CreateProperty right in the declaration (this / protected base).
 	// ⭐ THE INSPECTOR SHOWS SOURCE, SETTINGS AND DYNAMIC READ — and nothing else (Max, 2026-08-19).

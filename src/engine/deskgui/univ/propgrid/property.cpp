@@ -434,7 +434,7 @@ ibPGChoiceEntry::ibPGChoiceEntry(const ibPGChoiceEntry& other)
 {
 }
 
-ibPGChoiceEntry::ibPGChoiceEntry(const wxString& label, int value)
+ibPGChoiceEntry::ibPGChoiceEntry(const wxString& label, std::int64_t value)
     : ibPGCell()
     , m_value(value)
 {
@@ -1948,7 +1948,7 @@ wxValidator* ibPGProperty::DoGetValidator() const
     return nullptr;
 }
 
-int ibPGProperty::InsertChoice( const wxString& label, int index, int value )
+int ibPGProperty::InsertChoice( const wxString& label, int index, std::int64_t value )
 {
     ibPropertyGrid* pg = GetGrid();
     const int sel = GetChoiceSelection();
@@ -2052,7 +2052,7 @@ void ibPGProperty::SetChoiceSelection( int newValue )
     }
     else  // if ( valueType == ibValueTypes::TYPE_NUMBER )
     {
-        SetValue( m_choices.GetValue(newValue) );
+        SetValue( ibNumber(m_choices.GetValue(newValue)) );
     }
 }
 
@@ -2856,7 +2856,7 @@ void ibPGCategoryProperty::CalculateTextExtent(const wxWindow* wnd, const wxFont
 // ibPGChoices
 // -----------------------------------------------------------------------
 
-ibPGChoiceEntry& ibPGChoices::Add( const wxString& label, int value )
+ibPGChoiceEntry& ibPGChoices::Add( const wxString& label, std::int64_t value )
 {
     AllocExclusive();
 
@@ -2866,7 +2866,7 @@ ibPGChoiceEntry& ibPGChoices::Add( const wxString& label, int value )
 
 // -----------------------------------------------------------------------
 
-ibPGChoiceEntry& ibPGChoices::Add( const wxString& label, const wxBitmapBundle& bitmap, int value )
+ibPGChoiceEntry& ibPGChoices::Add( const wxString& label, const wxBitmapBundle& bitmap, std::int64_t value )
 {
     AllocExclusive();
 
@@ -2886,7 +2886,7 @@ ibPGChoiceEntry& ibPGChoices::Insert( const ibPGChoiceEntry& entry, int index )
 
 // -----------------------------------------------------------------------
 
-ibPGChoiceEntry& ibPGChoices::Insert( const wxString& label, int index, int value )
+ibPGChoiceEntry& ibPGChoices::Insert( const wxString& label, int index, std::int64_t value )
 {
     AllocExclusive();
 
@@ -2896,7 +2896,7 @@ ibPGChoiceEntry& ibPGChoices::Insert( const wxString& label, int index, int valu
 
 // -----------------------------------------------------------------------
 
-ibPGChoiceEntry& ibPGChoices::AddAsSorted( const wxString& label, int value )
+ibPGChoiceEntry& ibPGChoices::AddAsSorted( const wxString& label, std::int64_t value )
 {
     AllocExclusive();
 
@@ -3002,7 +3002,7 @@ int ibPGChoices::Index( const wxString& str ) const
 
 // -----------------------------------------------------------------------
 
-int ibPGChoices::Index( int val ) const
+int ibPGChoices::Index( std::int64_t val ) const
 {
     if ( IsOk() )
     {
@@ -3040,7 +3040,7 @@ wxArrayInt ibPGChoices::GetValuesForStrings( const wxArrayString& strings ) cons
         {
             int index = Index(str);
             if ( index >= 0 )
-                arr.Add(GetValue(index));
+                arr.Add(static_cast<int>(GetValue(index)));   // wx's array of ints: a multi-choice's own small numbers
             else
                 arr.Add(ibPG_INVALID_VALUE);
         }

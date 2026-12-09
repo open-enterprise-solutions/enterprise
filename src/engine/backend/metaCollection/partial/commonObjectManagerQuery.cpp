@@ -194,7 +194,7 @@ bool ibValueRecordManagerObject::SaveData(bool replace)
 	for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
 		ibValue retValue; m_recordLine->GetValueByMetaId(object->GetAppMetaId(), retValue);
 		m_recordSet->m_keyValues.insert_or_assign(
-			object->GetMetaId(), retValue
+			object->GetColumnId(), retValue
 		);
 	}
 	if (m_recordSet->WriteRecordSet(replace, false)) {

@@ -103,7 +103,7 @@ void ibValueMetaObjectEventHandler::PrepareModule()
 
 	// The chosen one among the events the source raises, by the number the property keeps: none chosen
 	// (ibNOT_FOUND) or one the source no longer raises finds nothing, and the module stays empty.
-	const long id = m_propertyEvent->GetValueAsInteger();
+	const std::int64_t id = m_propertyEvent->GetValueAsInteger();
 	for (const auto& event : GetSourceEvents()) {
 		if (EventId(event.first) != id)
 			continue;

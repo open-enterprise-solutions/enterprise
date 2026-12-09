@@ -10,7 +10,9 @@
 //
 // A metaId is an UNSIGNED 32-bit number: an int that reads negative is the upper
 // half of that range and is spelled as the std::uint32_t it is — there is no minus in a
-// field name (Max, 2026-09-12: "-23456 -> fld + u32"). Pure.
+// field name (Max, 2026-09-12: "-23456 -> fld + u32"). The name is the application's metaId's
+// (core/appMetaId.h, ibAppMetaId): the application's own, package 0, spelled as it always was,
+// a package's with its id in the high half. Pure.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -19,22 +21,30 @@
 #include "backend/metaCollection/attribute/metaAttributeObject.h"
 
 TEST(PhysicalFieldName, SpellsTheIdAfterThePrefix) {
-    EXPECT_EQ(ibPhysicalFieldName(1461), wxT("fld1461"));
-    EXPECT_EQ(ibPhysicalFieldName(7),    wxT("fld7"));
-    EXPECT_EQ(ibPhysicalFieldName(10),   wxT("fld10"));   // a carry into a second digit
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 1461)), wxT("fld1461"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 7)),    wxT("fld7"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 10)),   wxT("fld10"));   // a carry into a second digit
 }
 
 TEST(PhysicalFieldName, ZeroIsOneDigit) {
-    EXPECT_EQ(ibPhysicalFieldName(0), wxT("fld0"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 0)), wxT("fld0"));
 }
 
 TEST(PhysicalFieldName, TheTopOfTheIntRangeFits) {
-    EXPECT_EQ(ibPhysicalFieldName(2147483647), wxT("fld2147483647"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 2147483647)), wxT("fld2147483647"));
 }
 
 // Read as negative, spelled as the std::uint32_t it is: ten digits at most, and never a sign.
 TEST(PhysicalFieldName, ANegativeIntIsSpelledAsItsUnsignedValue) {
-    EXPECT_EQ(ibPhysicalFieldName(-23456),          wxT("fld4294943840"));
-    EXPECT_EQ(ibPhysicalFieldName(-1),              wxT("fld4294967295"));
-    EXPECT_EQ(ibPhysicalFieldName(-2147483647 - 1), wxT("fld2147483648"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, -23456)),          wxT("fld4294943840"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, -1)),              wxT("fld4294967295"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, -2147483647 - 1)), wxT("fld2147483648"));
+}
+
+// A package's column carries its package in front: package 1's metaId 1005 is (1 << 32) | 1005, and the root's 1005
+// stays fld1005 — two columns, never one.
+TEST(PhysicalFieldName, APackagesIdGoesInFront) {
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(1, 1005)), wxT("fld4294968301"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 1005)), wxT("fld1005"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1)), wxT("fld72057594037927935"));
 }

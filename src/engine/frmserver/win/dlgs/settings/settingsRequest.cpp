@@ -27,14 +27,14 @@
 #include <memory>
 #include <set>
 
-ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const ibString& presentation, ibMetaId id,
+ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const ibString& presentation, std::int64_t id,
 	const ibTypeDescription& type, bool available, const ibPictureDescription& picture, const ibMetaData* metaData)
 {
 	ibDataNode& field = fields.AddChild(0, 0);
 	field.SetValue(ibProtocol::ibRequest::ibListSettings::Name, name);
 	if (!presentation.IsEmpty())
 		field.SetValue(ibProtocol::ibRequest::ibListSettings::Presentation, presentation);
-	field.SetValue(ibProtocol::ibRequest::ibListSettings::Id, static_cast<std::int32_t>(id));
+	field.SetValue(ibProtocol::ibRequest::ibListSettings::Id, id);
 	field.SetValue(ibProtocol::ibRequest::ibListSettings::Available, available);
 	// A field's picture is its source's, of the application the fields were read from.
 	if (!picture.IsEmptyPicture())
@@ -154,7 +154,7 @@ void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::
 			const ibTypeDescription& type = united[col->GetSourceName()];
 			ibWriteSettingsField(expanded, col->GetSourceName(),
 				col->GetSourceSynonym().IsEmpty() ? col->GetSourceName() : col->GetSourceSynonym(),
-				static_cast<ibMetaId>(col->GetSourceId()), type, true, col->GetSourcePicture(), metaData);
+				col->GetSourceId(), type, true, col->GetSourcePicture(), metaData);
 			types.push_back(type);
 		}
 	ibWriteSettingsReferences(references, types, metaData);
@@ -167,7 +167,7 @@ void WriteExpanded(const ibDataNode& act, ibDataNode& request, const ibMetaData*
 	if (const auto listed = act.FindField(ibProtocol::ibRequest::ibListSettings::Targets)) {
 		if (listed->Kind() == ibDataKind::Array)
 			for (const ibDataValue& id : listed->AsArray())
-				targets.push_back(static_cast<ibMetaId>(id.AsInt()));
+				targets.push_back(id.AsInt());
 	}
 	WriteTargetFields(request.Child(ibProtocol::ibRequest::ibListSettings::Expanded),
 		request.Child(ibProtocol::ibRequest::ibListSettings::References), targets, metaData);
@@ -195,7 +195,7 @@ void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const ibV
 				if (node == nullptr || node->IsTableSection())
 					continue;
 				ibWriteSettingsField(fields, node->GetSourceName(), node->GetSourceSynonym(),
-					static_cast<ibMetaId>(node->GetSourceId()), node->GetTypeValueDesc(),
+					node->GetSourceId(), node->GetTypeValueDesc(),
 					node->GetColumn() == nullptr || node->GetColumn()->IsAvailable(), node->GetSourcePicture(), metaData);
 				types.push_back(node->GetTypeValueDesc());
 			}
@@ -207,7 +207,7 @@ void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const ibV
 			if (col == nullptr)
 				continue;
 			// …named by how it reads (its caption), as the reader's window speaks; the path stays its name.
-			ibWriteSettingsField(fields, col->GetColumnName(), col->GetColumnCaption(), static_cast<ibMetaId>(col->GetColumnId()),
+			ibWriteSettingsField(fields, col->GetColumnName(), col->GetColumnCaption(), col->GetColumnId(),
 				col->GetColumnTypeValue(), col->IsColumnAvailable(), ibPictureDescription(), metaData);
 			types.push_back(col->GetColumnTypeValue());
 		}

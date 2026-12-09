@@ -1156,7 +1156,7 @@ TEST(CompositionParameters, ADeclaredValueIsKeptThroughTheStore)
 {
 	const ibGuid element(ibString(wxT("6f9619ff-8b86-d011-b42d-00cf4fc964ff")));
 	const ibValue back = ibStoredValue(
-		ibStoreValue(ibValue(new ibValueCompositionPredefined(1005, element, wxT("CatalogRef.Goods.Chair")))), nullptr);
+		ibStoreValue(ibValue(new ibValueCompositionPredefined(ibAppMetaId(0, 1005), element, wxT("CatalogRef.Goods.Chair")))), nullptr);
 
 	ibValueCompositionPredefined* declared = nullptr;
 	ASSERT_TRUE(back.ConvertToValue(declared));

@@ -29,9 +29,9 @@ public:
 	void GetScheduleValueList(const ibCalcScheduleDescription& scheduleDesc, ibPropertyChoiceList& list) const;
 	void GetScheduleDateList(const ibCalcScheduleDescription& scheduleDesc, ibPropertyChoiceList& list) const;
 	void GetScheduleLinkList(const ibCalcScheduleDescription& scheduleDesc, ibPropertyChoiceList& list) const;
-	// The fields of the calculation register that can answer for a schedule dimension: its DIMENSIONS whose type
-	// meets the schedule dimension's — a dimension for a dimension.
-	void GetScheduleFieldList(ibMetaId dimension, ibPropertyChoiceList& list) const;
+	// The fields of the calculation register that can answer for a dimension of the schedule register `scheduleDesc`
+	// names: its DIMENSIONS whose type meets the schedule dimension's — a dimension for a dimension.
+	void GetScheduleFieldList(const ibCalcScheduleDescription& scheduleDesc, const ibAppMetaId& dimension, ibPropertyChoiceList& list) const;
 
 	ibPropertyCalcSchedule(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
 		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject())) {}

@@ -217,7 +217,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelSettings::GetSourceExplo
 		m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
 	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* column = m_columns->GetColumnInfo(i);
-		table.AppendColumn(column, static_cast<ibMetaId>(column->GetColumnId()));   // the id, said as one
+		table.AppendColumn(column, column->GetColumnId());
 	}
 	return &m_sourceExplorer;
 }
@@ -311,7 +311,7 @@ bool ibDataSettingsComposer::Run(ibCompositionDriver& driver)
 	std::vector<ibModelId> ids;
 	for (const ibString& field : fields) {
 		const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* column = columns->GetColumnByName(field);
-		ids.push_back(column != nullptr ? static_cast<ibMetaId>(column->GetColumnId()) : ibModelId(ibNOT_FOUND));
+		ids.push_back(column != nullptr ? column->GetColumnId() : ibModelId(ibNOT_FOUND));
 		ibQueryLowering::ibQueryOutputColumn output;
 		output.m_name    = field;
 		output.m_alias   = field;

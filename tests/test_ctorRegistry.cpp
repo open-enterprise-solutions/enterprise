@@ -45,8 +45,8 @@ private:
 
 // Identities as the engine builds them for metaobject types: kind in the high byte,
 // metaId as the body. Two different metaIds, so nothing collides.
-constexpr ibClassId kObjectOfMeta42 = object_to_clsid(42);
-constexpr ibClassId kObjectOfMeta43 = object_to_clsid(43);
+constexpr ibClassId kObjectOfMeta42 = object_to_clsid(ibAppMetaId(0, 42));
+constexpr ibClassId kObjectOfMeta43 = object_to_clsid(ibAppMetaId(0, 43));
 
 } // namespace
 
@@ -146,7 +146,7 @@ TEST(CtorRegistry, IdentityIsConstructiveFromMetaId) {
 	// Not a registry property, but the reason the registry can key on it: two kinds
 	// of the same metaobject are different ids, and the same kind of two objects
 	// never collides — no hashing, no names involved.
-	EXPECT_NE(object_to_clsid(42), manager_to_clsid(42));
-	EXPECT_NE(object_to_clsid(42), object_to_clsid(43));
-	EXPECT_EQ(object_to_clsid(42), kObjectOfMeta42);
+	EXPECT_NE(object_to_clsid(ibAppMetaId(0, 42)), manager_to_clsid(ibAppMetaId(0, 42)));
+	EXPECT_NE(object_to_clsid(ibAppMetaId(0, 42)), object_to_clsid(ibAppMetaId(0, 43)));
+	EXPECT_EQ(object_to_clsid(ibAppMetaId(0, 42)), kObjectOfMeta42);
 }

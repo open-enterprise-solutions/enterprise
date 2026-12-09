@@ -23,6 +23,7 @@
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h"
 #include "core/description/commandDescription.h"
+#include "core/memory/memoryStream.h"   // ibReaderMemory / ibWriterMemory — the blob a copy carries
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/mcp/mcpTool.h"
 #include "frmserver/visualView/ctrl/form.h"   // ibValueForm — what the frame makes
@@ -92,6 +93,28 @@ TEST(CommandDescriptionMemory, ReadNode_Nothing_IsWiredToNothing)
 	ibCommandDescription held;
 	EXPECT_TRUE(ibCommandDescriptionMemory::ReadNode(ibDataValue(), held));
 	EXPECT_FALSE(held.IsOk());
+}
+
+// A package's command is its application metaId — 56 bits, the package above the metaId. Its hop keeps every one of
+// them, in the blob a copy carries and in the node: cut to 32, it named the application's command of that number
+// (packages.md § 8).
+TEST(CommandDescriptionMemory, APackagesHop_KeepsItsWholeNumber)
+{
+	const ibAppMetaId command(ibAppMetaId::kPackageIdEnd - 1, 1005);
+	const ibCommandDescription written(command);
+
+	ibWriterMemory writer;
+	ASSERT_TRUE(ibCommandDescriptionMemory::SaveData(writer, written));
+	ibReaderMemory reader(writer.buffer());
+	ibCommandDescription loaded;
+	ASSERT_TRUE(ibCommandDescriptionMemory::LoadData(reader, loaded));
+	EXPECT_EQ(loaded.GetLeaf(), command);
+
+	ibDataValue value;
+	ASSERT_TRUE(ibCommandDescriptionMemory::WriteNode(value, written));
+	ibCommandDescription read;
+	ASSERT_TRUE(ibCommandDescriptionMemory::ReadNode(value, read));
+	EXPECT_EQ(read.GetLeaf(), command);
 }
 
 namespace {

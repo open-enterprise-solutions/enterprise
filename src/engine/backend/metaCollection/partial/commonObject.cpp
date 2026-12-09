@@ -1985,7 +1985,7 @@ const ibSourceExplorer* ibValueRecordDataObject::GetSourceExplorer() const
 	const ibValueMetaObjectRecordData* metaObject = GetMetaObject();
 
 	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), metaObject->GetMetaId(), GetClassType(),
+		ibT("Ref"), _("Ref"), metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -2074,8 +2074,9 @@ bool ibValueRecordDataObject::GetValueByMetaId(const ibAppMetaId& id, ibValue& p
 //
 bool ibValueRecordDataObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const bool got = GetValueByMetaId(hop.m_id, out);
-	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(hop.m_id);
+	const ibAppMetaId id(hop.m_id);
+	const bool got = GetValueByMetaId(id, out);
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return ibValueReferenceDataObject::CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
 
@@ -2121,12 +2122,13 @@ ibValue ibValueRecordDataObject::AdjustValue(const ibSourceId& id, const ibValue
 // id is found by a walk of its own: twice per field. Only what the finds find (IsAllowed).
 std::vector<ibSourceId> ibValueRecordDataObject::GetLinked(const ibSourceId& edited) const
 {
-	std::vector<ibMetaId> linked;
+	std::vector<ibSourceId> linked;
 	const ibSourceDescription changed(edited);
 	for (const ibValueMetaObjectAttributeBase* attribute : GetMetaObject()->GetGenericAttributeArrayObject()) {
-		if (attribute->IsAllowed() && attribute->GetMetaId() != edited
+		const ibSourceId field = attribute->GetAppMetaId();   // a field's hop: its application's metaId
+		if (attribute->IsAllowed() && field != edited
 			&& ibChoiceLinkResolver::IsLinked(attribute->GetTypeLink(), attribute->GetChoiceParameters(), changed))
-			linked.push_back(attribute->GetMetaId());
+			linked.push_back(field);
 	}
 	return linked;
 }
@@ -2225,7 +2227,7 @@ void ibValueRecordDataObject::FillDataTables(ibMemberTable& helper) const
 // An attribute's row is written, a tabular section's is not; every other row is its module's, and goes up to the base.
 bool ibValueRecordDataObject::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataAttributes); id != ibNOT_FOUND)
+	if (const ibAppMetaId id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataAttributes); id.IsOk())
 		return SetValueByMetaId(id, varPropVal);
 	if (m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataTables) != ibNOT_FOUND)
 		return false;
@@ -2234,9 +2236,9 @@ bool ibValueRecordDataObject::SetPropVal(const long lPropNum, const ibValue& var
 
 bool ibValueRecordDataObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataAttributes); id != ibNOT_FOUND)
+	if (const ibAppMetaId id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataAttributes); id.IsOk())
 		return GetValueByMetaId(id, pvarPropVal);
-	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataTables); id != ibNOT_FOUND)
+	if (const ibAppMetaId id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataTables); id.IsOk())
 		return GetValueByMetaId(id, pvarPropVal);
 	return ibValueModuleDataObject::GetPropVal(lPropNum, pvarPropVal);
 }
@@ -2547,7 +2549,7 @@ ibString ibValueRecordDataObjectRef::GetString() const
 const ibSourceExplorer* ibValueRecordDataObjectRef::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -2723,7 +2725,7 @@ ibValueRecordDataObjectHierarchyRef::~ibValueRecordDataObjectHierarchyRef()
 const ibSourceExplorer* ibValueRecordDataObjectHierarchyRef::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
@@ -2802,10 +2804,10 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject()
 	// IsFolder only where the arrangement lists it (FillArrayObjectByPredefinedAttribute)
 	if (metaFolder->HasFolders()) {
 		if (m_objMode == ibObjectMode::OBJECT_ITEM) {
-			SetObjectValue(*metaFolder->GetDataIsFolder(), false);
+			SetObjectValue(metaFolder->GetDataIsFolder()->GetAppMetaId(), false);
 		}
 		else if (m_objMode == ibObjectMode::OBJECT_FOLDER) {
-			SetObjectValue(*metaFolder->GetDataIsFolder(), true);
+			SetObjectValue(metaFolder->GetDataIsFolder()->GetAppMetaId(), true);
 		}
 	}
 	// table is collection values 
@@ -2856,10 +2858,10 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject(const ibValueRecord
 	// IsFolder only where the arrangement lists it (FillArrayObjectByPredefinedAttribute)
 	if (metaFolder->HasFolders()) {
 		if (m_objMode == ibObjectMode::OBJECT_ITEM) {
-			SetObjectValue(*metaFolder->GetDataIsFolder(), false);
+			SetObjectValue(metaFolder->GetDataIsFolder()->GetAppMetaId(), false);
 		}
 		else if (m_objMode == ibObjectMode::OBJECT_FOLDER) {
-			SetObjectValue(*metaFolder->GetDataIsFolder(), true);
+			SetObjectValue(metaFolder->GetDataIsFolder()->GetAppMetaId(), true);
 		}
 	}
 	// table is collection values 
@@ -3283,7 +3285,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// Posting pre-guard: a recorder marked for deletion is not posted.
 	if (!load && !appData->StudioMode()
 	    && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
-	    && GetValueByMetaId(*GetMetaObject()->GetDataDeletionMark()).GetBoolean())
+	    && GetValueByMetaId(GetMetaObject()->GetDataDeletionMark()->GetAppMetaId()).GetBoolean())
 	{
 		ibBackendException::Error(_("%s cannot be posted: it is marked for deletion"),
 			GetSourceCaption());
@@ -3324,7 +3326,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// posting keeps the date the document has — that is how one is posted back-dated.
 	if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
 	    && postingMode == ibDocumentPostingMode::ibDocumentPostingMode_RealTime)
-		SetValueByMetaId(*GetMetaObject()->GetDocumentDate(), ibValueSystemFunction::CurrentDate());
+		SetValueByMetaId(GetMetaObject()->GetDocumentDate()->GetAppMetaId(), ibValueSystemFunction::CurrentDate());
 
 	{
 		ibValue cancel = false;
@@ -3344,8 +3346,8 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// declares it beside the number), so no leaf is asked.
 	if (newObject && !load) {
 		ibValueMetaObjectAttributePredefined* const date = GetMetaObject()->GetDocumentDate();
-		if (GetValueByMetaId(*date).IsEmpty())
-			SetValueByMetaId(*date, ibValueSystemFunction::CurrentDate());
+		if (GetValueByMetaId(date->GetAppMetaId()).IsEmpty())
+			SetValueByMetaId(date->GetAppMetaId(), ibValueSystemFunction::CurrentDate());
 	}
 
 	if (!load && !IsSetUniqueIdentifier()) {
@@ -3429,7 +3431,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		const ibString refGuid = m_reference_impl
 			? ibGuid(m_reference_impl->m_guid).str() : ibString();
 		const ibAppMetaId refMetaId = m_metaObject != nullptr
-			? static_cast<int>(m_metaObject->GetAppMetaId()) : 0;   // type from the metaObject, not the key bytes
+			? m_metaObject->GetAppMetaId() : ibAppMetaId();   // type from the metaObject, not the key bytes
 		const ibString evt = (writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting)
 			? ibT("posted") : ibT("unposted");
 		ibLog->Audit(ibT("document"), evt, GetSourceCaption(), refGuid, refMetaId);
@@ -3699,7 +3701,7 @@ bool ibValueRecordManagerObject::IsEmpty() const
 const ibSourceExplorer* ibValueRecordManagerObject::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(), false, false))
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(), false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
@@ -3731,8 +3733,9 @@ bool ibValueRecordManagerObject::IsModified() const
 // a field retyped away from the pin does not. Empty type (attribute not found) skips the check.
 bool ibValueRecordManagerObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const bool got = GetValueByMetaId(hop.m_id, out);
-	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(hop.m_id);
+	const ibAppMetaId id(hop.m_id);
+	const bool got = GetValueByMetaId(id, out);
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return ibValueReferenceDataObject::CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
 
@@ -3846,7 +3849,7 @@ void ibValueRecordSetObject::CreateEmptyKey()
 		if (object->IsDeleted())
 			continue;
 		m_keyValues.insert_or_assign(
-			object->GetMetaId(), object->CreateValue()
+			object->GetColumnId(), object->CreateValue()
 		);
 	}
 }
@@ -4548,16 +4551,16 @@ bool ibValueRecordKeyObject::GetPropVal(const long lPropNum, ibValue& pvarPropVa
 
 bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	const ibMetaId& id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
-	if (id != ibNOT_FOUND)
+	const ibAppMetaId id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
+	if (id.IsOk())
 		return SetValueByMetaId(id, varPropVal);
 	return false;
 }
 
 bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaId& id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
-	if (id != ibNOT_FOUND) {
+	const ibAppMetaId id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
+	if (id.IsOk()) {
 		return GetValueByMetaId(id, pvarPropVal);
 	}
 	return false;
@@ -4607,8 +4610,8 @@ bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::SetPropVal(
 
 bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaId& id = m_members.GetPropData(lPropNum);
-	if (id != ibNOT_FOUND) {
+	const ibAppMetaId id = m_members.GetPropData(lPropNum);
+	if (id.IsOk()) {
 		pvarPropVal = new ibValueRecordSetObjectRegisterKeyDescriptionValue(m_recordSet, id);
 		return true;
 	}

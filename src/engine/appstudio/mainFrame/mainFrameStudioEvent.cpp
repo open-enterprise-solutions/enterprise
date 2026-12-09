@@ -191,8 +191,8 @@ std::vector<ibMetaDiffRecord> ReadCompareRecords(const ibProtocolNode& answer)
 			picture.ToULongLong(&clsid);
 			rec.m_iconClsid = static_cast<ibClassId>(clsid);
 		}
-		rec.m_leftId = static_cast<ibMetaId>(row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::LeftId));
-		rec.m_rightId = static_cast<ibMetaId>(row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::RightId));
+		rec.m_leftId = row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::LeftId);
+		rec.m_rightId = row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::RightId);
 		records.push_back(std::move(rec));
 	}
 	return records;

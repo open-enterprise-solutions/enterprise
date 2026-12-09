@@ -279,8 +279,8 @@ void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWr
 			? ibGuid(m_reference_impl->m_guid).str()
 			: ibString();
 		const ibAppMetaId refMetaId = m_metaObject != nullptr
-			? static_cast<int>(m_metaObject->GetAppMetaId())   // type from the metaObject, not the key bytes
-			: 0;
+			? m_metaObject->GetAppMetaId()   // type from the metaObject, not the key bytes
+			: ibAppMetaId();
 		ibLog->Audit(ibT("record"),
 		             newObject ? ibT("created") : ibT("saved"),
 		             GetSourceCaption(),
@@ -305,8 +305,8 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
 			? ibGuid(m_reference_impl->m_guid).str()
 			: ibString();
 		const ibAppMetaId refMetaId = m_metaObject != nullptr
-			? static_cast<int>(m_metaObject->GetAppMetaId())   // type from the metaObject, not the key bytes
-			: 0;
+			? m_metaObject->GetAppMetaId()   // type from the metaObject, not the key bytes
+			: ibAppMetaId();
 		ibLog->Audit(ibT("record"), ibT("deleted"),
 		             GetSourceCaption(), refGuid, refMetaId);
 	}
@@ -520,7 +520,7 @@ bool ibValueRecordDataObjectHierarchyRef::ReadData()
 		// Without folders there is no IsFolder to read (FillArrayObjectByPredefinedAttribute), and every record is an item.
 		ibValue isFolder;
 		if (metaFolder->HasFolders())
-			ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(*metaFolder->GetDataIsFolder(), isFolder);
+			ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(metaFolder->GetDataIsFolder()->GetAppMetaId(), isFolder);
 		if (isFolder.GetBoolean())
 			m_objMode = ibObjectMode::OBJECT_FOLDER;
 		else
@@ -538,7 +538,7 @@ bool ibValueRecordDataObjectHierarchyRef::ReadData(const ibGuid& srcGuid)
 		ibASSERT(metaFolder);
 		ibValue isFolder;   // …the same question as above
 		if (metaFolder->HasFolders())
-			ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(*metaFolder->GetDataIsFolder(), isFolder);
+			ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(metaFolder->GetDataIsFolder()->GetAppMetaId(), isFolder);
 		if (isFolder.GetBoolean())
 			m_objMode = ibObjectMode::OBJECT_FOLDER;
 		else
@@ -559,7 +559,7 @@ void ibValueRecordDataObjectRef::SetDeletionMark(bool deletionMark)
 	if (m_metaObject != nullptr) {
 		ibValueMetaObjectAttributePredefined* attributeDeletionMark = m_metaObject->GetDataDeletionMark();
 		ibASSERT(attributeDeletionMark);
-		ibValueRecordDataObjectRef::SetValueByMetaId(*attributeDeletionMark, deletionMark);
+		ibValueRecordDataObjectRef::SetValueByMetaId(attributeDeletionMark->GetAppMetaId(), deletionMark);
 	}
 
 	SaveModify();

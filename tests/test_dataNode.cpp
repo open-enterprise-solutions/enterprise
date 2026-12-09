@@ -192,7 +192,7 @@ TEST(DataNode, AGuidIsStoredAsItsSixteenBytes) {
 	EXPECT_EQ(read.GetValue<ibGuid>(ibT("key")), key);
 }
 
-// ⭐ THE PACKET IS VERSION 2, and that is the one read: a packet of any other version is refused, naming both.
+// ⭐ THE PACKET IS VERSION 3, and that is the one read: a packet of any other version is refused, naming both.
 TEST(DataNode, APacketOfAnotherVersionIsRefused) {
 	ibDataNode root(1001, 7);
 	root.AddField(ibT("name"), ibDataValue::String(wxT("Goods")));
@@ -200,19 +200,41 @@ TEST(DataNode, APacketOfAnotherVersionIsRefused) {
 	ASSERT_TRUE(ibBinaryProvider().Write(root, packet));
 	ASSERT_GE(packet.GetDataLen(), 6u);
 	const unsigned char* const written = static_cast<const unsigned char*>(packet.GetData());
-	EXPECT_EQ(written[4] | written[5] << 8, 2);
+	EXPECT_EQ(written[4] | written[5] << 8, 3);
 
 	ibDataNode read;
 	ASSERT_TRUE(ibBinaryProvider().Read(packet, read));
 	EXPECT_EQ(read.GetValue<ibString>(ibT("name")), wxT("Goods"));
 
 	ibMemoryBuffer older(packet.GetData(), packet.GetDataLen());   // a copy of its own, to write the version into
-	static_cast<unsigned char*>(older.GetData())[4] = 1;
+	static_cast<unsigned char*>(older.GetData())[4] = 2;
 	EXPECT_ANY_THROW(ibBinaryProvider().Read(older, read));
 
 	ibMemoryBuffer newer(packet.GetData(), packet.GetDataLen());
-	static_cast<unsigned char*>(newer.GetData())[4] = 3;
+	static_cast<unsigned char*>(newer.GetData())[4] = 4;
 	EXPECT_ANY_THROW(ibBinaryProvider().Read(newer, read));
+}
+
+// ⭐ A NODE'S ID IS 64 BITS (version 3): a row of a package's object is named by its application's metaId — the package
+// in its upper bits — and comes back whole through the packet (through the text: test_jsonProvider.cpp).
+TEST(DataNode, ANodesId_PastThirtyTwoBits_ComesBackWhole) {
+	const std::int64_t id = (std::int64_t(4096) << 20) | 1005;
+	ibDataNode root(1001, id);
+	ibDataNode& row = root.AddChild(0, id + 1);
+	row.SetValue(ibT("Title"), ibString(wxT("Contracts")));
+
+	ibMemoryBuffer packet;
+	ASSERT_TRUE(ibBinaryProvider().Write(root, packet));
+	ibDataNode read;
+	ASSERT_TRUE(ibBinaryProvider().Read(packet, read));
+	EXPECT_EQ(read.GetMetaId(), id);
+	ASSERT_EQ(read.Children().size(), 1u);
+	EXPECT_EQ(read.Children()[0].GetMetaId(), id + 1);
+	EXPECT_EQ(read.GetClsid(), (ibClassId)1001);
+
+	ibDataNode set;
+	set.SetMetaId(id);
+	EXPECT_EQ(set.GetMetaId(), id);
 }
 
 // Optimistic cursor: out-of-order access still resolves; absent name defaults.

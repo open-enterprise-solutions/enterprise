@@ -254,7 +254,7 @@ public:
 	// The source HOLDER whose id matches — the ONE lookup shared by the dot-walk and the
 	// path / type resolvers (instead of re-scanning GetSourceList at every site). Null = no such
 	// holder in this context.
-	ibBackendSourceHolder* FindSourceHolder(const ibMetaId& id) const;
+	ibBackendSourceHolder* FindSourceHolder(const ibSourceId& id) const;
 	// …and the one a written path opens with, by name (case-insensitively, as a module meets it).
 	ibBackendSourceHolder* FindSourceHolder(const ibString& name) const;
 };

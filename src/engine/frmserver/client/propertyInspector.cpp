@@ -33,7 +33,7 @@ void ibPropertyInspector::AppendProperty(ibDataNode& parent, ibBackendProperty* 
 	for (unsigned int index = 0; index < choices.GetCount(); ++index) {
 		const ibMetaId place = static_cast<ibMetaId>(row.Children().size() + 1);
 		ibDataNode& choice = row.AddChild(0, place);
-		choice.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(choices.GetId(index)));
+		choice.SetValue(ibProtocol::ibSchema::ibProperties::Id, choices.GetId(index));   // 64 bits: the application's metaId among them
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Title, choices.GetLabel(index));   // what a person reads; the answer is the Id
 		const ibPictureDescription& picture = choices.GetPicture(index);
 		if (!picture.IsEmptyPicture())

@@ -91,14 +91,15 @@ void ibValueForm::BuildForm(const ibFormId& formType)
 			const auto* report = dynamic_cast<const ibValueRecordDataObjectReport*>(sourceObject);
 			const ibValueMetaObjectReport* metaReport =
 				report != nullptr ? dynamic_cast<const ibValueMetaObjectReport*>(report->GetMetaObject()) : nullptr;
-			const ibMetaId defaultComposer = metaReport != nullptr ? metaReport->GetDefComposer() : ibNOT_FOUND;
+			const ibValueMetaObjectTemplate* defaultComposer =
+				metaReport != nullptr ? metaReport->FindComposerObjectByFilter(metaReport->GetDefComposer()) : nullptr;
 
-			if (defaultComposer != ibNOT_FOUND) {
+			if (defaultComposer != nullptr) {
 				ibValueGridBox* gridBox =
 					ibValueForm::CreateControl<ibValueGridBox>(g_controlGridBoxCLSID);
 				if (gridBox != nullptr) {
 					gridBox->SetControlName(sourceExplorer.GetSourceName());
-					gridBox->SetSource({ mainAttrId, defaultComposer });
+					gridBox->SetSource({ mainAttrId, defaultComposer->GetAppMetaId() });
 				}
 			}
 		}
@@ -673,7 +674,7 @@ bool ibValueForm::GenerateForm(ibValueRecordDataObjectRef* obj) const
 
 	ibDialogGeneration selectDataType(metaData, metaObject->GetGenerationDescription());
 
-	ibAppMetaId sel_id = 0;
+	ibAppMetaId sel_id;
 	if (selectDataType.ShowModal(sel_id)) {
 		const ibValueMetaObjectRecordDataMutableRef* meta = metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataMutableRef>(sel_id);
 		if (meta != nullptr) {

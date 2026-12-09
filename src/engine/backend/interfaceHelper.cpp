@@ -9,7 +9,7 @@ bool ibInterfaceObject::LoadInterface(ibReaderMemory& dataReader)
 		std::shared_ptr<ibReaderMemory> dataInterfaceReader(new ibReaderMemory(buf));
 		unsigned int countInterface = dataInterfaceReader->r_u32(); m_interfaces.clear();
 		for (unsigned int idx = 0; idx < countInterface; idx++) {
-			m_interfaces.emplace(dataInterfaceReader->r_s32());
+			m_interfaces.emplace(dataInterfaceReader->r_s64());
 		}
 		return true;
 	}
@@ -22,7 +22,7 @@ bool ibInterfaceObject::SaveInterface(ibWriterMemory& dataWritter) const
 	ibWriterMemory dataRoleWritter;
 	dataRoleWritter.w_u32(m_interfaces.size());
 	for (auto id : m_interfaces) {
-		dataRoleWritter.w_s32(id); // interface id
+		dataRoleWritter.w_s64(id); // interface id — global
 	}
 	dataWritter.w_chunk(interfaceBlock, dataRoleWritter.buffer());
 	return true;

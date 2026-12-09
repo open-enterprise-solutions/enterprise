@@ -36,11 +36,11 @@ class BACKEND_API ibValueMetaObjectReport : public ibValueMetaObjectRecordDataEx
 
 public:
 
-	ibFormId GetDefFormObject() const {
+	ibAppMetaId GetDefFormObject() const {
 		return m_propertyDefFormObject->GetValueAsInteger();
 	}
 
-	void SetDefFormObject(const ibFormId& id) const {
+	void SetDefFormObject(const ibAppMetaId& id) const {
 		m_propertyDefFormObject->SetValue(id);
 	}
 
@@ -68,11 +68,9 @@ public:
 	// (a grid over it plus its settings), and the object's Compose command exists BECAUSE it is
 	// set: with no default composer there is nothing for the platform to compose, and a button
 	// that composes nothing is worse than no button.
-	ibMetaId GetDefComposer() const {
-		return m_propertyDefComposer->GetValueAsInteger();
-	}
+	ibAppMetaId GetDefComposer() const { return m_propertyDefComposer->GetValueAsInteger(); }
 
-	void SetDefComposer(const ibMetaId& id) const {
+	void SetDefComposer(const ibAppMetaId& id) const {
 		m_propertyDefComposer->SetValue(id);
 	}
 
@@ -151,7 +149,7 @@ private:
 			if (eFormReport == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaId(),
+					object->GetAppMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -170,7 +168,7 @@ private:
 			if (!object->IsAllowed()) continue;
 			prop->AppendItem(
 				object->GetName(),
-				object->GetMetaId(),
+				object->GetAppMetaId(),
 				object->GetClassType(),
 				object);
 		}

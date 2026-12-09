@@ -64,16 +64,16 @@ enum class ibChoiceParameterOnChange : unsigned char {
 // ONE ROW of the choice parameters: which parameter of the target is filled, where its value comes
 // from, and what becomes of the value already chosen when that source changes.
 //
-// `m_parameter` is a FIELD OF THE TARGET, held by its metaId — the namespace (`Filter.`) is the shape
-// of the row, not part of its storage: a row of this table IS a condition over a field of the target,
-// and a parameter of another nature would be another table rather than another prefix here.
+// `m_parameter` is a FIELD OF THE TARGET, held by its application's metaId (appMetaId.h) — another object's, a package's maybe —
+// the namespace (`Filter.`) is the shape of the row, not part of its storage: a row of this table IS a condition over
+// a field of the target, and a parameter of another nature would be another table rather than another prefix here.
 struct ibChoiceParameterRowDescription {
 
-	ibAppMetaId                  m_parameter = 0;
+	ibAppMetaId               m_parameter;
 	ibSourceDescription       m_source;
 	ibChoiceParameterOnChange m_onChange = ibChoiceParameterOnChange::Clear;
 
-	bool IsOk() const { return m_parameter != 0 && m_source.IsOk(); }
+	bool IsOk() const { return m_parameter.IsOk() && m_source.IsOk(); }
 
 	bool operator==(const ibChoiceParameterRowDescription& other) const {
 		return m_parameter == other.m_parameter && m_source.m_listSource == other.m_source.m_listSource

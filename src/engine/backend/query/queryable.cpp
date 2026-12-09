@@ -66,6 +66,16 @@ ibQueryId ibBackendQueryable::GetQueryTableId() const
 	return 0;
 }
 
+// The column's package is in its id: an attribute's id is its application metaId (ibAppMetaId — the package above the
+// metaId), and a synthetic one is made over its owner's.
+bool ibBackendQueryable::ContainColumn(const std::shared_ptr<const ibBackendQueryColumn>& col) const
+{
+	if (col == nullptr)
+		return false;
+	const std::shared_ptr<const ibBackendQueryColumn> mine = ResolveColumnByName(col->GetName());
+	return mine != nullptr && mine->GetColumnId() == col->GetColumnId();
+}
+
 // ==========================================================================
 // ibAliasQueryable — the same table, read a second time (see queryable.h for why).
 // ==========================================================================

@@ -777,22 +777,22 @@ void RequireAliasFree(const std::vector<ibSourceBinding>& sources, const ibStrin
 			_("duplicate source alias '%s': each FROM / JOIN source needs a distinct alias"), alias));
 }
 
-// ⚠ HOW MANY TIMES ONE TABLE MAY BE READ IN ONE QUERY — asked HERE, because here is where a further
-// reading is minted, and here there is a query to name and a person to answer.
-//
-// Each reading stamps its kind onto the ids of the reading before it (queryColumn.h, SyntheticId),
-// and an id is an `int`. Past the ceiling the multiplication wraps into the POSITIVE half, where an
-// id means "a declared attribute" — a silently wrong answer of exactly the kind this whole scheme
-// exists to prevent. The room is deep (a table read four times uses three wrappings, an ordinary
-// attribute id carries six), so this refuses what nobody is expected to write, out loud rather than
-// by handing back a number that lies about what it is.
-void RequireAnotherReadingFits(const ibBackendQueryable& source, const ibString& alias, int line, int col)
+// ⚠ TWO COLUMNS OF ONE SOURCE ON ONE NUMBER — refused, because nothing below can tell them apart: a row is
+// keyed by column id, and a further reading (SharesColumnNumbers) stamps both alike. A minted id is exact
+// while it fits and a hash past it (queryColumn.h, SyntheticId), so two can meet only by chance — and then
+// the query is refused, rather than one column's value read out of the other's cell. One column published
+// twice is one column.
+void RequireDistinctColumnNumbers(const ibBackendQueryable& source, const ibString& alias, int line, int col)
 {
-	for (const std::shared_ptr<const ibBackendQueryColumn>& c : source.GetQueryColumns())
-		if (c != nullptr && !ibBackendQueryColumn::CanComposeSyntheticId(c->GetColumnId()))
+	std::map<ibQueryId, const ibBackendQueryColumn*> seen;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& c : source.GetQueryColumns()) {
+		if (c == nullptr)
+			continue;
+		const auto [it, added] = seen.emplace(c->GetColumnId(), c.get());
+		if (!added && it->second != c.get())
 			ThrowQueryException(line, col, ibString::Format(
-				_("too many readings of one table in one query (at '%s'): a column id cannot carry another"),
-				alias));
+				_("two columns of source '%s' share one id: '%s' and '%s'"), alias, it->second->GetName(), c->GetName()));
+	}
 }
 
 // ⭐⭐ THE NAME THE AUTHOR CALLS IT BY — for a refusal, which is read by whoever wrote the query and
@@ -1213,9 +1213,9 @@ std::shared_ptr<const ibBackendQueryColumn> ExpandDotWalkJoins(
 			const ibString alias = ibString::Format(ibT("wj%d"), aliasSeq++);
 			std::shared_ptr<const ibBackendQueryable> reading = tgtQ;
 			while (taken(reading)) {
-				RequireAnotherReadingFits(*reading, alias, e.m_line, e.m_col);
 				reading = std::make_shared<ibAliasQueryable>(reading, alias);
 			}
+			RequireDistinctColumnNumbers(*reading, alias, e.m_line, e.m_col);
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = reading->GetPrimaryKeyColumns();
 			b.Join(reading, refCol, keys.empty() ? tgtKeys.front() : keys.front(), ibQueryJoinKind::Left, alias);   // explicit keys — no ambiguity
 			joined[prefixKey] = reading;
@@ -1371,6 +1371,7 @@ void ExpandRefJoinAlias(ibDataQueryBuilder& b, std::vector<ibSourceBinding>& sou
 			ThrowQueryException(0, 0, ibString::Format(_("'%s' is not a single-target reference for a named ref-join (AS)"), segs[i]));
 		const bool last = (i + 1 == segs.size());
 		const ibString alias = last ? finalAlias : ibString::Format(ibT("_rj%d"), aliasSeq++);
+		RequireDistinctColumnNumbers(*tgtQ, alias, 0, 0);
 		b.Join(tgtQ, refCol, tgtKeys.front(), last ? kind : ibQueryJoinKind::Left, alias);
 		sources.push_back({ alias, tgtQ });
 		curQ = tgtQ;
@@ -5733,6 +5734,8 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 	// so it is the name the AUTHOR sees. Binding by `m_alias` alone made `BalanceAndTurnovers.Period`
 	// resolvable only when somebody had written `AS`, and unresolvable in the very text this product
 	// generates.
+	if (q0 != nullptr)
+		RequireDistinctColumnNumbers(*q0, ibQuerySourceName(ast.m_from), 0, 0);
 	sources.push_back({ ibQuerySourceName(ast.m_from), q0 });
 	b.From(q0, ast.m_from.m_alias);   // owning handle — see ResolveFrom
 
@@ -5775,15 +5778,14 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		std::shared_ptr<const ibBackendQueryable> qi = resolved;
 		if (prior != nullptr) {
 			const std::shared_ptr<const ibBackendQueryable> inner = prior->m_q;
-			RequireAnotherReadingFits(*inner, alias, 0, 0);   // …while the ids can still carry a stamp
 			qi = std::make_shared<const ibAliasQueryable>(inner, alias);
 		}
 		// …and a different source whose numbers are already taken gets the same cure, as many times as it
 		// takes: each wrap stamps the kind once more, so the numbers move until none is in use.
 		while (SharesColumnNumbers(sources, *qi)) {
-			RequireAnotherReadingFits(*qi, alias, 0, 0);
 			qi = std::make_shared<const ibAliasQueryable>(qi, alias);
 		}
+		RequireDistinctColumnNumbers(*qi, alias, 0, 0);
 		// 🛑⭐⭐ AND A TWIN IS A SOURCE THIS RUN OPENED — so the RUN owns it, not just the binding.
 		//
 		// The binding above holds it, and the binding dies with the lowering. What outlives the

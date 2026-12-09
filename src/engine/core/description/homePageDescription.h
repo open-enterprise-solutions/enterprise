@@ -1,7 +1,7 @@
 #ifndef __HOME_PAGE_DESCRIPTION_H__
 #define __HOME_PAGE_DESCRIPTION_H__
 
-#include "core/core.h"    // CORE_API, ibNOT_FOUND, ibMetaId
+#include "core/core.h"    // CORE_API, ibAppMetaId
 #include <vector>
 
 // Home-page workspace description — WHAT the start page shows and HOW it is split.
@@ -14,8 +14,9 @@
 // it and builds the splitters; a headless / web host can read the same description and lay
 // the same forms out its own way.
 //
-// A single item is a metaobject FORM id (ibValueMetaObjectFormBase — a shared form, or a
-// form of a Catalog / Document / Report / …). Opening a list form yields the list; opening
+// A single item is a metaobject FORM (ibValueMetaObjectFormBase — a shared form, or a form
+// of a Catalog / Document / Report / …), named by its application's metaId (appMetaId.h): a package's
+// form is placed as the application's is. Opening a list form yields the list; opening
 // an object form yields a form over a NEW object of that type — the same thing the
 // metaobject's own command does, so nothing here is form-kind aware.
 
@@ -36,7 +37,7 @@ enum ibHomePageColumn {
 // m_height is a PROPORTION (a weight), not pixels — 0 means "share the column equally with
 // the other zero-weight items", which is what the studio's "same height" checkbox writes.
 struct ibHomePageItem {
-	ibAppMetaId m_formId = ibNOT_FOUND;
+	ibAppMetaId m_formId;
 	unsigned int m_height = 0;
 	bool m_visible = true;
 
@@ -44,7 +45,7 @@ struct ibHomePageItem {
 	ibHomePageItem(const ibAppMetaId& formId, unsigned int height = 0, bool visible = true)
 		: m_formId(formId), m_height(height), m_visible(visible) {}
 
-	bool IsOk() const { return m_formId != ibNOT_FOUND; }
+	bool IsOk() const { return m_formId.IsOk(); }
 
 	bool operator==(const ibHomePageItem& o) const {
 		return m_formId == o.m_formId && m_height == o.m_height && m_visible == o.m_visible;

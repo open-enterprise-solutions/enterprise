@@ -3797,7 +3797,7 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 		if (resource == nullptr)
 			continue;
 		const ibMetaDescription& kind = resource->GetAccountingKind();
-		const ibAppMetaId kindId = kind.IsOk() ? kind.GetByIdx(0) : 0;
+		const ibAppMetaId kindId = kind.IsOk() ? kind.GetByIdx(0) : ibAppMetaId();   // a column of the chart's, read inside it
 		const ibValueMetaObjectAttributeBase* byBreakdown = BreakdownKindOf(this, resource);
 		const size_t thisResource = resourceNo++;
 		const auto add = [&](const ibString& suffix, ibAcctJudgedBy by, bool balance) {
@@ -3823,7 +3823,7 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 
 	std::map<ibAppMetaId, std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>> memory;
 	const auto keeps = [&](const ibValue& account, const ibAppMetaId& kind) {
-		return kind == 0 || IsAccountingKindKept(account, kind, memory[kind]);
+		return !kind.IsOk() || IsAccountingKindKept(account, kind, memory[kind]);
 	};
 
 	// ⭐⭐ KEPT BY A BREAKDOWN — the second half of a kind of accounting. The account says it keeps quantity; each

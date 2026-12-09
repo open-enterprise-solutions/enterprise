@@ -170,7 +170,7 @@ ibString ibValueRecordDataObjectConstant::GetString() const
 const ibSourceExplorer* ibValueRecordDataObjectConstant::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		m_metaObject->GetName(), m_metaObject->GetSynonym(), m_metaObject->GetMetaId(), GetClassType(),
+		m_metaObject->GetName(), m_metaObject->GetSynonym(), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, true))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -211,7 +211,7 @@ ibFormPtr<ibBackendValueForm> ibValueRecordDataObjectConstant::GetFormValue()
 
 bool ibValueRecordDataObjectConstant::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
-	if (id == m_metaObject->GetMetaId()) {
+	if (id == m_metaObject->GetAppMetaId()) {
 		// THE VALUE IS SET WHATEVER HAPPENS BELOW. This is modifiedness again wearing another name:
 		// the assignment is the operation, telling an open window is the afterthought. Through
 		// GetForm rather than the registry directly, so there is one road to catch on.
@@ -226,7 +226,7 @@ bool ibValueRecordDataObjectConstant::SetValueByMetaId(const ibAppMetaId& id, co
 
 bool ibValueRecordDataObjectConstant::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
-	if (id == m_metaObject->GetMetaId()) {
+	if (id == m_metaObject->GetAppMetaId()) {
 		pvarMetaVal = m_constValue;
 		return true;
 	}

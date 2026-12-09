@@ -507,7 +507,7 @@ bool ibValueModuleRuntimeManagerExternalReport::StartMainModule(const ibRuntimeR
 	// Gated on the composer, not offered unconditionally: with neither a form NOR a composer there
 	// is nothing to show, and an empty window would be a worse answer than none. Without this the
 	// module started and quietly died, which is the same outcome with no explanation.
-	else if (commonObject->GetDefComposer() != ibNOT_FOUND) {
+	else if (commonObject->GetDefComposer().IsOk()) {
 		// No key in the request — the form is generated, so it takes a fresh key of its own.
 		const ibFormPtr<ibBackendValueForm> valueForm =
 			ibBackendValueForm::CreateNewForm(formRequest, nullptr, nullptr, m_objectValue);

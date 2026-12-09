@@ -537,6 +537,10 @@ enum ibScriptError { //Error message numbers
 	ibScriptError_LinqLockSource,
 	ibScriptError_LinqLockWhere,
 
+	// --- runtime, appended ------
+	ibScriptError_MemberIsMethod,
+	ibScriptError_MemberIsProperty,
+
 	ibScriptError_Count
 };
 

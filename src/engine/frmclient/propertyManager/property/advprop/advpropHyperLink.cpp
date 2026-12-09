@@ -49,7 +49,7 @@ bool ibPGHyperLinkProperty::OnEvent(ibPropertyGrid* WXUNUSED(propgrid), wxWindow
 	if (event.GetEventType() == wxEVT_LEFT_DOWN) {
 		// THE LINK CARRIES ITS OBJECT — the one the server named, in the application its owner was opened from; the
 		// server opens it. Taken by value: the cell goes with the next selection.
-		if (m_metaId != 0) {
+		if (m_metaId.IsOk()) {
 
 			// ⚠ DEFERRED, because the click is still being dispatched: opening a document from
 			// inside the grid's own event tears down the cell that is handling it.

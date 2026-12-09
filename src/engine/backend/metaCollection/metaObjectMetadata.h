@@ -83,8 +83,8 @@ public:
 	void SetVersion(const ibVersionId& version) { m_propertyVersion->SetValue(static_cast<int>(version)); }
 	ibVersionId GetVersion() const { return m_propertyVersion->GetValueAsInteger(); }
 
-	void SetLanguage(const ibMetaId& id) { m_propertyDefLanguage->SetValue(id); }
-	ibMetaId GetLanguage() const { return m_propertyDefLanguage->GetValueAsInteger(); }
+	void SetLanguage(const ibAppMetaId& id) { m_propertyDefLanguage->SetValue(id); }
+	ibAppMetaId GetLanguage() const { return m_propertyDefLanguage->GetValueAsInteger(); }
 
 	// The start-page workspace — the forms every session opens FIRST, and how they are split.
 	// Read by the runtime composite (frontend ibHomePageDocument), written by the studio's
@@ -161,7 +161,7 @@ private:
 			for (const auto child : array) {
 				prop->AppendItem(
 					child->GetName(),
-					child->GetMetaId(),
+					child->GetAppMetaId(),
 					child->GetClassType(),
 					child);
 			}

@@ -44,7 +44,7 @@ bool ibValueRecordDataObjectDocument::IsPosted() const
 {
 	ibValueMetaObjectDocument* metaDocRef = nullptr;
 	if (m_metaObject->ConvertToValue(metaDocRef)) {
-		return GetValueByMetaId(*metaDocRef->GetDocumentPosted()).GetBoolean();
+		return GetValueByMetaId(metaDocRef->GetDocumentPosted()->GetAppMetaId()).GetBoolean();
 	}
 	return false;
 }
@@ -55,7 +55,7 @@ bool ibValueRecordDataObjectDocument::IsPosted() const
 const ibSourceExplorer* ibValueRecordDataObjectDocument::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -192,7 +192,7 @@ bool ibValueRecordDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue&
 		ibValueMetaObjectDocument* metaDocRef = nullptr;
 		ibDateTime when;
 		if (m_metaObject->ConvertToValue(metaDocRef) && metaDocRef != nullptr) {
-			const ibValue& date = GetValueByMetaId(*metaDocRef->GetDocumentDate());
+			const ibValue& date = GetValueByMetaId(metaDocRef->GetDocumentDate()->GetAppMetaId());
 			if (date.GetType() == ibValueTypes::TYPE_DATE)
 				when = date.GetDate();
 		}
@@ -231,7 +231,7 @@ ibValueRecordDataObjectRef::ibNumberSeriesKey ibValueRecordDataObjectDocument::N
 		return key;
 
 	// The write dates the document before it asks for a number. An empty date has no period.
-	const ibValue date = GetValueByMetaId(*meta->GetDocumentDate());
+	const ibValue date = GetValueByMetaId(meta->GetDocumentDate()->GetAppMetaId());
 	if (date.GetType() != ibValueTypes::TYPE_DATE || date.GetDate().IsEmpty())
 		return key;
 	const ibDateTime when = date.GetDate();

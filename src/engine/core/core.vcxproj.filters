@@ -385,6 +385,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="appMetaId.h" />
     <ClInclude Include="build.h" />
     <ClInclude Include="clsid.h" />
     <ClInclude Include="codePage.h" />

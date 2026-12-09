@@ -122,7 +122,7 @@ ibDataNode& AppendItem(ibDataNode& parent, const ibPropertyChoiceList& list, uns
 {
 	const ibMetaId place = static_cast<ibMetaId>(parent.Children().size() + 1);
 	ibDataNode& item = parent.AddChild(0, place);
-	item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(list.GetId(index)));
+	item.SetValue(ibProtocol::ibSchema::ibProperties::Id, list.GetId(index));   // 64 bits: the application's metaId
 	item.SetValue(ibProtocol::ibSchema::ibProperties::Title, list.GetName(index));
 	const ibPictureDescription& picture = list.GetPicture(index);
 	if (!picture.IsEmptyPicture())
@@ -140,7 +140,7 @@ void AppendTargets(ibDataNode& row, const ibPropertyObject* owner, const ibPrope
 	for (unsigned int index = 0; index < types.GetCount(); ++index) {
 		ibDataNode& target = AppendItem(*targets, types, index, metaData);
 		const ibClassId clsid = metaData != nullptr ? metaData->GetIdObjectFromMetaId(
-			static_cast<ibMetaId>(types.GetId(index)), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference) : 0;
+			types.GetId(index), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference) : 0;   // the application's metaId (ibFieldReferenceTypes)
 		target.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 		if (parameters == nullptr || clsid == 0)
 			continue;
@@ -207,15 +207,15 @@ bool ibPropertyChoiceParameters::GetProtocolValue(ibDataNode& row, ibReader read
 	ibMetaId id = 0;
 	for (const ibChoiceHolderField& field : ibChoiceHolderFields(m_owner)) {
 		ibDataNode& source = AppendSource(*sources, ++id, field, metaData);
-		std::vector<ibAppMetaId> fits;
-		ibAppMetaId obvious = 0;
+		std::vector<ibAppMetaId> fits;   // the application's, as a row holds its parameter
+		ibAppMetaId obvious;
 		ibChoiceParametersForSource(m_owner, field, fits, &obvious);
-		if (obvious != 0)
-			source.SetValue(ibProtocol::ibSchema::ibProperties::Default, static_cast<std::int32_t>(obvious));
+		if (obvious.IsOk())
+			source.SetValue(ibProtocol::ibSchema::ibProperties::Default, obvious);
 		for (const ibAppMetaId& fit : fits) {
 			const ibMetaId place = static_cast<ibMetaId>(source.Children().size() + 1);
 			ibDataNode& item = source.AddChild(0, place);
-			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(fit));
+			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, fit);
 		}
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Sources, ibDataValue::Child(sources));

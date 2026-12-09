@@ -27,7 +27,7 @@ void ibVariantAttribute::DoSetDefaultMetaType() {
 
 void ibVariantAttribute::DoSetFromMetaId(const ibAppMetaId& id)
 {
-	if (m_ownerProperty != nullptr && id != ibNOT_FOUND) {
+	if (m_ownerProperty != nullptr && id.IsOk()) {
 
 		// An attribute is found in an application; an owner that has none (see DoRefreshTypeDesc) finds none.
 		const ibMetaData* metaData = m_ownerProperty->GetMetaData();

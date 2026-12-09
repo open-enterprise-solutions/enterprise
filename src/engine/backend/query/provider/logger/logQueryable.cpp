@@ -195,7 +195,7 @@ ibQueryRamTable ibLogQueryable::ComputeRows(const std::vector<ibQueryCondition>&
 		rows.SetCell(r, m_event->GetColumnId(), ibValue(row.event_type));
 		rows.SetCell(r, m_message->GetColumnId(), ibValue(row.message));
 		// The object as a reference of this application — its key only, the row is read when it is asked for.
-		if (row.ref_meta_id != 0 && !row.ref_guid.IsEmpty())
+		if (row.ref_meta_id.IsOk() && !row.ref_guid.IsEmpty())
 			if (ibValueReferenceDataObject* const ref = ibValueReferenceDataObject::Create(m_metaData, row.ref_meta_id, ibGuid(row.ref_guid)))
 				rows.SetCell(r, m_object->GetColumnId(), ibValue(ref));
 		if (row.details.GetDataLen() > 0)

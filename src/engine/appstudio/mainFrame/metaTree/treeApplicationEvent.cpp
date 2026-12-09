@@ -192,7 +192,7 @@ void ibMetaTreeBase::OnEditHelp(wxCommandEvent& event)
 {
 	const long long id = GetObject(m_metaTreeCtrl->GetSelection());
 	if (id != 0) {
-		ibValueMetaObject metaObject(static_cast<ibMetaId>(id), ibMetaData(m_tab));
+		ibValueMetaObject metaObject(id, ibMetaData(m_tab));
 		metaObject.Fetch();
 		EditOneText(&metaObject, this, /*help*/ true);
 	}
@@ -204,7 +204,7 @@ void ibMetaTreeBase::OnEditNotes(wxCommandEvent& event)
 {
 	const long long id = GetObject(m_metaTreeCtrl->GetSelection());
 	if (id != 0) {
-		ibValueMetaObject metaObject(static_cast<ibMetaId>(id), ibMetaData(m_tab));
+		ibValueMetaObject metaObject(id, ibMetaData(m_tab));
 		metaObject.Fetch();
 		EditOneText(&metaObject, this, /*help*/ false);
 	}

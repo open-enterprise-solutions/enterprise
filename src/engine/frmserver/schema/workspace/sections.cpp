@@ -156,7 +156,7 @@ void ibSchemaSections::Build(const ibSession& session, const ibDataNode& /*args*
 			}
 			for (const ibValueMetaObject* object : block.items) {
 				ibDataNode& item = blockNode.AddChild(0, 0);
-				item.SetValue(ibProtocol::ibSchema::ibSections::Item, static_cast<std::int32_t>(object->GetAppMetaId()));
+				item.SetValue(ibProtocol::ibSchema::ibSections::Item, object->GetAppMetaId());   // the application's metaId (core/appMetaId.h)
 				item.SetValue(ibProtocol::ibSchema::ibSections::Title, object->GetSynonym());
 				item.SetValue(ibProtocol::ibSchema::ibSections::Type, static_cast<std::int32_t>(TypeOf(block.area)));
 				item.SetValue(ibProtocol::ibSchema::ibSections::Icon, ibBackendPicture::SendPicture(object->GetClassType()));
@@ -204,6 +204,6 @@ std::function<void()> ibSchemaSections::Command(const ibSession& session, std::i
 	}
 
 	refusal = ibProtocol::ibRefusal::NotFound;
-	error = ibString::Format(ibT("Sections offer no item %d"), itemId);
+	error = ibString::Format(ibT("Sections offer no item %lld"), static_cast<long long>(itemId));
 	return nullptr;
 }

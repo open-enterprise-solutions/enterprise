@@ -91,12 +91,12 @@ public:
 			return false;
 		}
 
-		const ibAppMetaId memberId = (ibMetaId)ArgId().Whole(params);
+		const ibAppMetaId memberId(ArgId().Whole(params));
 		ibValueMetaObject* const member = ibFindMetaObjectById(metaData, memberId);
 
 		if (member == nullptr) {
 			refusal = ibString::Format(
-				ibMcpText("Nothing in this application has the id %d."), (int)memberId);
+				ibMcpText("Nothing in this application has the id %lld."), static_cast<long long>(memberId));
 			return false;
 		}
 
@@ -117,7 +117,7 @@ public:
 			for (const ibAppMetaId& id : member->GetFeatureOptions()) {
 				ibValueMetaObject* const option = ibFindMetaObjectById(metaData, id);
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
+				entry->SetValue(ibT("id"), id);
 				entry->SetValue(ibT("name"), option != nullptr ? option->GetName() : ibString(ibT("?")));
 				in.push_back(ibDataValue::Child(entry));
 			}
@@ -125,17 +125,17 @@ public:
 			return true;
 		}
 
-		const ibAppMetaId optionId = (ibMetaId)ArgInto().Whole(params);
+		const ibAppMetaId optionId(ArgInto().Whole(params));
 		ibValueMetaObject* const option = ibFindMetaObjectById(metaData, optionId);
 
 		if (option == nullptr || option->GetClassType() != g_metaFeatureOptionCLSID) {
 			refusal = ibString::Format(
-				ibMcpText("%d is not a feature option of this application."), (int)optionId);
+				ibMcpText("%lld is not a feature option of this application."), static_cast<long long>(optionId));
 			return false;
 		}
 
 		const bool remove = ArgRemove().Flag(params);
-		member->SetFeatureOption(optionId, !remove);
+		member->SetFeatureOption(option->GetAppMetaId(), !remove);
 
 		result.SetValue(ibT("option"), option->GetName());
 		result.SetValue(ibT("included"), !remove);

@@ -92,8 +92,8 @@ bool ibValueRecordSetObjectSequence::CallAsFunc(const long lMethodNum, ibValue& 
 ibValue ibValueRecordSetObjectSequence::Recorder() const
 {
 	const ibValueMetaObjectSequence* seq = GetSequenceMetaObject();
-	const ibAppMetaId id = seq != nullptr ? seq->GetRegisterRecorder()->GetAppMetaId() : 0;
-	return id != 0 && FindKeyValue(id) ? GetKeyValue(id) : ibValue();
+	const ibAppMetaId id = seq != nullptr ? seq->GetRegisterRecorder()->GetAppMetaId() : ibAppMetaId();
+	return id.IsOk() && FindKeyValue(id) ? GetKeyValue(id) : ibValue();
 }
 
 // ⭐⭐ THE SET MOVES ITS OWN BORDER — FORWARD AFTER THE ROWS ARE WRITTEN. They are what the border

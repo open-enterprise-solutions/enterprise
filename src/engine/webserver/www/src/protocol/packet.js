@@ -5,7 +5,7 @@
 // lengths do not hold, a kind unknown, nesting past 256: it throws, and the packet is not read at all.
 //
 //   packet = "OES1" · version u16 · flags u16 · length u32 · 0 u32         — the root node at 16
-//   node   = length u32 · fields' length u32 · fields u32 · children u32 · raw length u32 · metaId i32 · clsid u64
+//   node   = length u32 · fields' length u32 · fields u32 · children u32 · raw length u32 · metaId i64 · clsid u64
 //            · raw (even) · fields · children
 //   field  = kind u8 · 0 u8 · name (length u16, UTF-16LE) · value          — an even size
 //
@@ -17,9 +17,11 @@
 // it whole), and a Uint8Array or an ArrayBuffer is written as one; a string is always text.
 
 const MAGIC = [0x4f, 0x45, 0x53, 0x31];   // "OES1"
-const VERSION = 2;   // 2: a guid has a kind of its own; 1 — its text then — is read as well, as the server reads it
+// 2: a guid has a kind of its own; 3: a node's id is 64 bits (a package's object's row carries its package in it). The
+// server's version only, as the server reads its own only.
+const VERSION = 3;
 const PACKET_HEADER = 16;
-const NODE_HEADER = 32;
+const NODE_HEADER = 36;
 const MAX_NESTING = 256;
 
 const Kind = Object.freeze({ Empty: 0, Bool: 1, Number: 2, Date: 3, String: 4, Binary: 5, Child: 6, Array: 7, Whole: 8, Guid: 9 });
@@ -29,6 +31,11 @@ const NODE_TYPE = 'NodeType';
 const NODE_ID = 'NodeId';
 const NODE_RAW = 'NodeRaw';
 const NODE_CHILDREN = 'NodeChildren';
+
+/** A whole number as it came: a Number while it holds it exactly, a BigInt past 2^53 — an id never rounds.
+ * @param {bigint} value */
+const exact = (value) => value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)
+	? Number(value) : value;
 // …and the root's dictionary of type names.
 const TYPES = 'types';
 
@@ -64,7 +71,7 @@ export function decode(buffer) {
 	if (bytes.length < PACKET_HEADER + NODE_HEADER || !isPacket(bytes))
 		throw new Error('OES-RPC: the bytes are no packet');
 	const version = reader.view.getUint16(4, true);
-	if (version < 1 || version > VERSION)
+	if (version !== VERSION)
 		throw new Error(`OES-RPC: the packet is version ${version}, this page reads ${VERSION}`);
 	if (reader.view.getUint32(8, true) !== bytes.length)
 		throw new Error('OES-RPC: the packet\'s length is not what it says');
@@ -108,8 +115,10 @@ class Reader {
 		const fieldCount = view.getUint32(at + 8, true);
 		const childCount = view.getUint32(at + 12, true);
 		const rawLength = view.getUint32(at + 16, true);
-		const metaId = view.getInt32(at + 20, true);
-		const clsid = view.getBigUint64(at + 24, true);
+		// An application's metaId is 56 bits — a package's 24 above its metaId's 32 (core/appMetaId.h): a Number while it
+		// holds it whole, a BigInt past that.
+		const metaId = exact(view.getBigInt64(at + 20, true));
+		const clsid = view.getBigUint64(at + 28, true);
 		const rawAt = at + NODE_HEADER;
 		const fieldsAt = rawAt + even(rawLength);
 		const childrenAt = fieldsAt + view.getUint32(at + 4, true);
@@ -121,7 +130,7 @@ class Reader {
 			object[NODE_TYPE] = undefined;   // its place first, its name once the packet's `types` is read
 			this.typed.push([object, clsid]);
 		}
-		if (metaId !== 0)
+		if (metaId !== 0 && metaId !== 0n)
 			object[NODE_ID] = metaId;
 
 		let place = fieldsAt;
@@ -180,7 +189,7 @@ class Reader {
 			return [this.bytes[at] !== 0, within(2)];
 		case Kind.Whole: {
 			const next = within(8);
-			return [Number(view.getBigInt64(at, true)), next];
+			return [exact(view.getBigInt64(at, true)), next];
 		}
 		case Kind.Date: {
 			const next = within(8);
@@ -367,7 +376,8 @@ class Writer {
 		const typed = typeof type === 'number' && Number.isFinite(type);
 		if (typed)
 			clsid = BigInt.asUintN(64, BigInt(Math.trunc(type)));
-		const metaId = typeof object[NODE_ID] === 'number' ? object[NODE_ID] | 0 : 0;
+		const id = object[NODE_ID];
+		const metaId = typeof id === 'bigint' ? id : typeof id === 'number' && Number.isFinite(id) ? BigInt(Math.trunc(id)) : 0n;
 
 		let rawLength = 0;
 		const raw = bytesOf(object[NODE_RAW]);
@@ -407,8 +417,8 @@ class Writer {
 		v.setUint32(at + 8, fieldCount, true);
 		v.setUint32(at + 12, childCount, true);
 		v.setUint32(at + 16, rawLength, true);
-		v.setInt32(at + 20, metaId, true);
-		v.setBigUint64(at + 24, clsid, true);
+		v.setBigInt64(at + 20, metaId, true);
+		v.setBigUint64(at + 28, clsid, true);
 	}
 
 	field(name, value, depth) {

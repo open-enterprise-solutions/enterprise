@@ -67,7 +67,7 @@ enum ibHierarchyType {
 	eItems      = 3,
 };
 
-// metaId -> ibValue set of one record object / table row.
+// column id -> ibValue set of one row a query reads.
 // ibRowValues (sorted vector) — same std::map API & sorted order, but one
 // allocation, contiguous lookup and no per-entry RB-node overhead. See rowValues.h.
 // (Alias only — ibValue is forward-declared inline; instantiated at member sites

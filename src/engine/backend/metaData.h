@@ -630,7 +630,7 @@ public:
 	virtual ibValueMetaObject* GetRootMetaObject() { return nullptr; }
 
 	// THE WHOLE STRUCTURE THIS APPLICATION DECLARES — every table of every
-	// metaobject in it, in one snapshot.
+	// metaobject of its root, in one snapshot.
 	//
 	// One door, because there is one answer. Five callers used to reach for the
 	// common object and ask it themselves (the DDL differ, the full rebuild, the
@@ -685,6 +685,7 @@ public:
 	virtual ibClassId GetIdObjectFromString(const ibString& className) const;
 	virtual ibString GetNameObjectFromId(const ibClassId& clsid, bool upper = false) const;
 
+	// By the application's metaId (appMetaId.h) — a package's object is found in the package its number names.
 	ibClassId GetIdObjectFromMetaId(const ibAppMetaId& metaId, enum ibCtorObjectMetaType refType) const;
 
 	virtual ibCtorMetaValueType* GetTypeCtor(const ibString& className) const;
@@ -700,6 +701,10 @@ public:
 
 	//get parent metadata 
 	virtual bool GetOwner(ibMetaData*& metaData) const { return false; }
+
+	// ⭐ THE PACKAGE THIS METADATA IS — 0 for the application and for whatever is no package (an external data tool, a
+	// report): what its objects' application's metaIds carry (ibValueMetaObject::GetAppMetaId, core/appMetaId.h).
+	virtual ibPackageId GetPackageId() const { return 0; }
 
 	//factory version 
 	virtual unsigned int GetFactoryCountChanges() const {
@@ -939,7 +944,7 @@ public:
 	// source- and meta-description memory serialisers (was a file-local duplicate). GetCommonGuid
 	// yields the COPY-guid mid-copy, so a binding inside a copied object points at the copy.
 	ibGuid  GuidByMetaId(const ibAppMetaId& id)  const;   // metaId -> stable guid (null if absent / not allowed)
-	ibAppMetaId MetaIdByGuid(const ibGuid& guid) const;   // guid -> live metaId (ibNOT_FOUND if unresolved)
+	ibAppMetaId MetaIdByGuid(const ibGuid& guid)    const;   // guid -> live metaId (not IsOk if unresolved)
 
 	// ⭐ A METAID IS HANDED OUT ONCE PER OPEN APPLICATION, AND NEVER AGAIN.
 	//
@@ -1056,9 +1061,8 @@ protected:
 			if (_T3* const found = rootObject->FindObjectByFilter<_T3>(id, filter, use_child_filter))
 				return found;
 		}
-		// ⭐ …AND NOT FOUND HERE, IN THE OWNER'S COMMON OBJECT, its root only: an external data tool or report declares no
-		// catalog and no document, and what its fields' types name is its application's (GetTypeCtor answers there
-		// already) — asked of its own tree only, a reference attribute of its form opened empty (2026-10-19).
+		// ⭐ …AND NOT FOUND HERE, IN ITS OWNER'S — as its types are: an external data tool's application (a reference
+		// attribute of its form opened empty, 2026-10-19), a package's the configuration it extends, and up from there.
 		ibMetaData* owner = nullptr;
 		if (GetOwner(owner) && owner != nullptr && owner != this) {
 			const auto ownerObject = owner->GetRootMetaObject();

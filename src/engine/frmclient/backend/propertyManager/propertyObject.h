@@ -134,14 +134,14 @@ class FRMCLIENT_API ibPropertyChoiceList {
 
 	// ⭐ FIVE THINGS, AND EACH ANSWERS A DIFFERENT QUESTION.
 	//
-	//   id       — WHICH ONE THIS IS. A long, always: an enumeration member's number, a metaobject's
-	//              metaId. It is what an ibPGChoices entry carries, what a dialog reads back, and the
-	//              steady way for a caller to point at a choice — words are two vocabularies and a
-	//              translation apart, a number is not.
+	//   id       — WHICH ONE THIS IS. A 64-bit number, always: an enumeration member's number, a metaobject's
+	//              application's metaId (core/appMetaId.h). It is what an ibPGChoices entry carries, what
+	//              a dialog reads back, and the steady way for a caller to point at a choice — words are two
+	//              vocabularies and a translation apart, a number is not.
 	//   name     — what it is called in code. This is what a script writes and what a caller names.
 	//   synonym  — what it is called to a person. Empty when there is nothing better than the name.
 	//   value    — WHAT THE PROPERTY BECOMES if this one is chosen.
-	//   data     — a std::uint64_t beside the id, for what a long does not hold: a metaobject's class, the kind a window groups
+	//   data     — a std::uint64_t beside the id, for what the id does not hold: a metaobject's class, the kind a window groups
 	//              it under. 0: none.
 	//
 	// ⭐⭐ THE ID IS A NUMBER AND THE VALUE IS A VARIANT, and they are not the same fact. The number
@@ -154,10 +154,10 @@ class FRMCLIENT_API ibPropertyChoiceList {
 	// the other is for reading and may be. Folding them left a caller unable to write what it had
 	// just been shown, or showing a person an identifier.
 	struct ibPropertyChoiceItem {
-		ibPropertyChoiceItem(long id, const ibString& name, const ibString& synonym,
+		ibPropertyChoiceItem(std::int64_t id, const ibString& name, const ibString& synonym,
 			const ibVariant& value, const wxBitmap& bmp, std::uint64_t data)
 			: m_id(id), m_name(name), m_synonym(synonym), m_value(value), m_bmp(bmp), m_data(data) {}
-		long      m_id;
+		std::int64_t m_id;
 		ibString  m_name;
 		ibString  m_synonym;
 		ibVariant m_value;
@@ -175,13 +175,13 @@ public:
 	}
 
 	// The full form — the number says which, the variant is what to place.
-	void Add(long id, const ibString& name, const ibString& synonym,
+	void Add(std::int64_t id, const ibString& name, const ibString& synonym,
 		const ibVariant& value, const wxBitmap& bmp = wxNullBitmap, std::uint64_t data = 0) {
 		m_items.emplace_back(id, name, synonym, value, bmp, data);
 	}
 
 	unsigned int GetCount() const { return (unsigned int)m_items.size(); }
-	long GetId(unsigned int idx) const { return m_items[idx].m_id; }
+	std::int64_t GetId(unsigned int idx) const { return m_items[idx].m_id; }
 	ibString GetName(unsigned int idx) const { return m_items[idx].m_name; }
 	ibString GetSynonym(unsigned int idx) const { return m_items[idx].m_synonym; }
 	const ibVariant& GetValue(unsigned int idx) const { return m_items[idx].m_value; }

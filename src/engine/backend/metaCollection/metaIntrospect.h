@@ -64,7 +64,8 @@ BACKEND_API std::vector<ibString> ibListMetaObjectNames(const ibMetaData* metaDa
 
 // FINDING. Null when the kind does not resolve or nothing carries that
 // name / id. The id form searches the whole tree, so it finds an attribute or a
-// tabular section as readily as the object that owns it.
+// tabular section as readily as the object that owns it — by the application's metaId (appMetaId.h): the
+// application's numbers are what they always were, a package's carry its number above them.
 BACKEND_API ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData,
 	const ibString& kind, const ibString& name);
 BACKEND_API ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibAppMetaId& id);

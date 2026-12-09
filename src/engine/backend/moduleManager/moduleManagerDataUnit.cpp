@@ -231,10 +231,9 @@ void ibValueModuleManager::ibValueDataUnit::FillMembers(ibMemberTable& helper) c
 	// `Data.From("Journal.Events", Begin, End)`. As many arguments as it is given (ibNOT_FOUND), at least one.
 	helper.AppendFunc("From", ibNOT_FOUND, "From(valueTable) / From(sourceName, arguments...)");
 
-	// clsid narrowed into the (long) tag slot on purpose — GetPropVal keys by ordinal and re-supplies
-	// the clsid, so only the tag identity matters; static_cast makes the std::uint64_t->long explicit (no C4305/C4309).
+	// The clsid rides whole in the property's data (64 bits) — GetPropVal keys by ordinal and re-supplies it.
 	for (const ibQueryableKind* kind : DataKinds())
-		helper.AppendProp(kind->m_name, true, false, static_cast<long>(kind->m_clsid));
+		helper.AppendProp(kind->m_name, true, false, static_cast<std::int64_t>(kind->m_clsid));
 	// …and after them, what the platform declares (ibValuePlatformSourceCollection) — the member past the kinds' table.
 	helper.AppendProp(ibT("Platform"), true, false, ibNOT_FOUND);
 }

@@ -42,7 +42,7 @@ public:
 
 	virtual ibPGEditorDialogAdapter* GetEditorDialog() const override;
 
-	// The ids a value holds, and the same property's value holding others.
+	// The ids a value holds — the application's metaIds (core/appMetaId.h) — and the same property's value holding others.
 	static std::vector<ibAppMetaId> IdsOf(const ibVariant& value);
 	static ibVariant ValueOf(const ibVariant& value, const std::vector<ibAppMetaId>& ids);
 

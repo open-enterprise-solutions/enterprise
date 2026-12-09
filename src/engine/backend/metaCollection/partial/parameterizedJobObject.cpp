@@ -38,7 +38,7 @@ ibFormId ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormId() const
 const ibSourceExplorer* ibValueRecordDataObjectParameterizedJob::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(), false))
+		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(), false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	ibValueMetaObjectParameterizedJob* metaRef = nullptr;
@@ -128,8 +128,8 @@ bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaId(const ibAppMetaId
 	// A FOLDER has neither (attribute usage = Items), so it answers the empty date — which is also
 	// what its card shows: a group is not a job.
 	if (m_metaObject->ConvertToValue(metaJob) && metaJob != nullptr
-		&& (id == metaJob->GetDataNextRun()->GetMetaId()
-			|| id == metaJob->GetDataLastRun()->GetMetaId())) {
+		&& (id == metaJob->GetDataNextRun()->GetAppMetaId()
+			|| id == metaJob->GetDataLastRun()->GetAppMetaId())) {
 
 		if (m_objMode != ibObjectMode::OBJECT_ITEM) {
 			pvarMetaVal = ibValue(ibValueTypes::TYPE_DATE);
@@ -138,7 +138,7 @@ bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaId(const ibAppMetaId
 
 		const ibDateTime lastRun = ibJobManager::ReadSharedLastRun(m_objGuid);
 
-		if (id == metaJob->GetDataLastRun()->GetMetaId()) {
+		if (id == metaJob->GetDataLastRun()->GetAppMetaId()) {
 			pvarMetaVal = !lastRun.IsEmpty() ? ibValue(lastRun) : ibValue(ibValueTypes::TYPE_DATE);
 			return true;
 		}

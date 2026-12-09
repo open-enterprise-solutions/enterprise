@@ -4,7 +4,23 @@
 #include <windows.h>   // DllMain's types
 #endif
 
+#include "core/guid.h"
 #include "core/memory/memoryPool.h"
+
+//*******************************************************************************************
+//*                                 A package's id											*
+//*******************************************************************************************
+
+ibPackageId make_packageId(const ibGuid& guid)
+{
+	// The bytes as they are, not a library's hash: the number must come out the same in every base, on every platform.
+	std::uint64_t hash = 14695981039346656037ull;
+	for (const unsigned char byte : guid.bytes()) {
+		hash ^= byte;
+		hash *= 1099511628211ull;
+	}
+	return 1 + static_cast<ibPackageId>(hash % static_cast<std::uint64_t>(ibAppMetaId::kPackageIdEnd - 1));
+}
 
 // The pool (texts' and buffers' blocks) is drained in THREE places, and each one earned its number:
 //   DestroyAppDataEnv (backend/appData.cpp) — the main thread of a process running the engine, which never gets

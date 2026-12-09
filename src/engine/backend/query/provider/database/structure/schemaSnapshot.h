@@ -56,7 +56,9 @@ class ibStructureBatch;
 // diff, DiffColumnInto, reads its type off this).
 struct ibSchemaColumn
 {
-	ibQueryId                   m_id     = 0;        // the column's model id (attribute metaId) — the match key
+	// The match key, never resolved to an object: the column's model id (an attribute's metaId, inside its table); in a
+	// SHARED table, the number it was given — sys_const's column of a constant, the constant's application's metaId.
+	ibQueryId                   m_id     = 0;
 	std::shared_ptr<const ibBackendQueryColumn> m_column;   // the live column (type source for the field diff)
 };
 
@@ -292,7 +294,7 @@ private:
 // One table's declared structure. Produced by a metaobject's DescribeTable(); consumed by DiffSnapshots.
 struct ibSchemaTable
 {
-	ibAppMetaId                                  m_id = 0;      // the metaobject's metaId — the table match key
+	ibAppMetaId                               m_id;          // the metaobject's application's metaId — the table match key (every package's tables in one snapshot)
 	ibString                                  m_name;        // physical table name
 	std::shared_ptr<const ibBackendQueryable> m_queryable;   // vends the metadata for the field diff (null for a pure drop)
 
@@ -364,6 +366,9 @@ struct ibSchemaTable
 	// Add a logical column — keyed by the column's own model id (== metaId for an attribute), so the diff
 	// matches columns across application instances by identity.
 	ibSchemaTable& Add(const std::shared_ptr<const ibBackendQueryColumn>& qc) { m_columns.push_back({ qc->GetColumnId(), qc }); return *this; }
+	// …and by the id it is given — a SHARED table's column, which several packages pour into: sys_const's column of a
+	// constant goes by the constant's application's metaId, as two packages' constants both number from 1000.
+	ibSchemaTable& Add(const ibAppMetaId& id, const std::shared_ptr<const ibBackendQueryColumn>& qc) { m_columns.push_back({ id, qc }); return *this; }
 	ibSchemaTable& Index(const ibString& name, std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols, bool unique = false) { m_indexes.push_back({ name, std::move(cols), unique }); return *this; }
 	// The index a list reads by, BOTH ways: `name` ascending, and `name` + "D" descending for an engine that walks
 	// an index forward only (ibDialectDictionary::m_descendingIndexWord; elsewhere the twin is never made).

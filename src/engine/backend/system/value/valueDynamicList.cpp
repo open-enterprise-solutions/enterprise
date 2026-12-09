@@ -122,10 +122,8 @@ public:
 	virtual unsigned int GetColumnCount() const override { return static_cast<unsigned int>(m_cols.size()); }
 
 private:
-	// The bodies a name is numbered within — as many as still take a kind (CanComposeSyntheticId).
+	// The bodies a name is numbered within.
 	static constexpr ibClassId s_nameBodies = ibClassId(1) << 25;
-	static_assert(ibBackendQueryColumn::CanComposeSyntheticId(static_cast<ibModelId>(s_nameBodies - 1)),
-		"a name's body must still take a kind");
 
 	std::vector<ibValueDynamicListColumnInfo*> m_cols;
 	std::shared_ptr<const ibBackendQueryable>  m_source;   // the reading the columns point into; none for a query's schema
@@ -239,7 +237,7 @@ void ibValueDynamicList::SetSource(const ibString& ns, const ibString& name)
 void ibValueDynamicList::SetSourceQueryable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	// The same source is the same table, never the same pointer (queryableFactory.h).
-	if ((queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND) == m_propertySource->GetTableId())
+	if ((queryable != nullptr ? queryable->GetQueryTableId() : 0) == m_propertySource->GetTableId())
 		return;   // same source — leave columns/composer/settings untouched
 	m_propertySource->SetQueryable(queryable);   // the queryable lives in the property, not here
 	RebuildSource();
@@ -524,13 +522,13 @@ ibValueModel::ibValueModelReturnLine* ibValueDynamicList::GetRowAt(const ibDataV
 	return new ibDynamicListReturnLine(this, line);
 }
 
+// ⭐ EVERY LIST IS ITS OWN (Max, 2026-12-09: "better two list forms than crutches all over the engine") — the identity a
+// form opened over it is keyed by (CreateFormUniqueKey, rule 3). It was its table's, so a choice opened over an open
+// list came up AS the list (a stand run, 2026-12-09); and a list cannot be told it is a choice in time — the "already
+// open" gate asks before the form, and its table's choice mode, exist. A list form opened twice is two windows.
 const ibUniqueKey& ibValueDynamicList::GetGuid() const
 {
-	if (const std::shared_ptr<const ibBackendQueryable> q = GetSourceQueryable())
-		return q->GetQueryTableGuid();   // the key its source's metaobject keeps
-
-	static const ibUniqueKey none;   // no source picked yet
-	return none;
+	return m_guid;
 }
 
 // The dynamic list creates its own row key (the cursor base makes none): the row's primary-key REFERENCE (guid),
@@ -711,7 +709,7 @@ const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const
 			const ibValueDynamicListColumnCollection::ibValueDynamicListColumnInfo* column = m_columns->GetColumnInfo(i);
 			if (column->GetName().IsEmpty() || m_sourceExplorer.FindByName(column->GetName()) != nullptr)
 				continue;
-			const ibModelId id = static_cast<ibMetaId>(column->GetColumnId());   // the id, said as one (valueTable.cpp)
+			const ibModelId id = column->GetColumnId();
 			const ibSourceExplorer* field = mainTable.FindById(id);
 			m_sourceExplorer.AppendColumn(column, id, /*enabled*/true, /*visible*/ field == nullptr || field->IsVisible(),
 				field != nullptr ? field->GetSourceGroup() : ibEmptyString);
@@ -845,7 +843,7 @@ void ibValueDynamicList::OnPropertyChanged(ibProperty* property, const ibVariant
 	// handed in with its main table left the Source empty, and RebuildSource wrote the empty one back.
 	const ibCompositionDescription& description = GetCompositionDesc();
 	if (m_propertySettings == property && description.HasMainTable()
-		&& description.m_mainTable != m_propertySource->GetTableId())
+		&& description.m_mainTable.GetValue() != m_propertySource->GetTableId())
 		m_propertySource->SetTableId(description.m_mainTable);
 
 	// ⭐ "ARBITRARY QUERY" ON OVER NO TEXT STARTS FROM THE MAIN TABLE'S OWN — every field of it, by name
@@ -893,7 +891,7 @@ bool ibValueDynamicList::ReadProperty(const ibDataNode& node)
 	// description (see WriteProperty); the Source property is its view, and it is filled here — as an
 	// ID, without resolving. Nothing is registered yet at load time, and resolving now is exactly
 	// what used to throw the value away (ibPropertyDynamicSource::ReadNodeValue).
-	if (given != ibNOT_FOUND)
+	if (given != 0)
 		GetCompositionDesc().m_mainTable = given;
 	else
 		m_propertySource->SetTableId(GetCompositionDesc().m_mainTable);

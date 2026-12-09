@@ -205,7 +205,7 @@ bool ibMetaDescriptionMemory::ReadNode(const ibDataValue& value, ibMetaDescripti
 {
 	metaDesc.ClearMetaType();
 	for (const ibDataValue& item : value.AsArray()) // empty when absent; throws on wrong kind
-		metaDesc.AppendMetaType((ibMetaId)item.AsInt());
+		metaDesc.AppendMetaType(item.AsInt());
 	return true;
 }
 

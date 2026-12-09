@@ -80,7 +80,7 @@ ibDataNode& AppendRow(ibDataNode& parent, ibMetaId id, const ibString& label, co
 	std::vector<ibDataValue> hops;
 	for (const ibSourceHop& hop : path) {
 		std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
-		node->SetValue(ibProtocol::ibView::ibFormDesigner::Id, static_cast<std::int32_t>(hop.m_id));
+		node->SetValue(ibProtocol::ibView::ibFormDesigner::Id, hop.m_id);
 		if (hop.m_type != g_valueUndefinedCLSID)
 			node->SetValue(ibProtocol::ibView::ibFormDesigner::Type, ClsidText(hop.m_type));
 		hops.push_back(ibDataValue::Child(node));
@@ -204,7 +204,7 @@ void ibFormDesignView::ReadPath(const ibDataNode& node, ibSourceDescription& des
 			continue;
 		unsigned long long type = 0;
 		hop.AsChild()->GetValue<ibString>(ibProtocol::ibView::ibFormDesigner::Type).ToULongLong(&type);
-		desc.AppendSource(static_cast<ibSourceId>(hop.AsChild()->GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Id)),
+		desc.AppendSource(hop.AsChild()->GetValue<ibSourceId>(ibProtocol::ibView::ibFormDesigner::Id),
 			type != 0 ? static_cast<ibClassId>(type) : g_valueUndefinedCLSID);
 	}
 }
@@ -219,7 +219,7 @@ bool ibFormDesignView::FetchComposition(const ibDataNode& request, ibDataNode& r
 	if (const auto targets = request.FindField(ibProtocol::ibView::ibFormDesigner::Targets)) {
 		if (targets->Kind() == ibDataKind::Array)
 			for (const ibDataValue& id : targets->AsArray())
-				refTypes.push_back(static_cast<ibMetaId>(id.AsInt()));
+				refTypes.push_back(id.AsInt());
 	}
 	const bool underList = request.GetValue<bool>(ibProtocol::ibView::ibFormDesigner::UnderList);
 	if (path.empty())

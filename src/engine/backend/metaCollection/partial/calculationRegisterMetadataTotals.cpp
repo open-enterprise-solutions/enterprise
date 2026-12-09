@@ -1368,7 +1368,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectCalculationRegister::
 		ibRegSignAttribute(shape, field);
 
 	return m_surfaces.Obtain(ibCalcBaseName + base->GetName(), shape,
-		ibString::Format(ibT("%s_%s%i"), GetPhysicalTableName(), ibCalcBaseName, base->GetAppMetaId()), GetMetaData(),
+		ibString::Format(ibT("%s_%s%lld"), GetPhysicalTableName(), ibCalcBaseName, static_cast<long long>(base->GetAppMetaId())), GetMetaData(),
 		[&](std::vector<ibTempColumn>& columns)
 	{
 		for (const ibValueMetaObjectAttributeBase* attribute : record)
@@ -1712,7 +1712,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	const ibCalcScheduleDescription& scheduleDesc = m_reg->GetScheduleDesc();
 	const ibValueMetaObjectRegisterData* schedule = ibCalcScheduleRegister(m_reg);
 	const ibValueMetaObjectAttributeBase* scheduleDate = schedule != nullptr
-		? metaData->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(scheduleDesc.GetDate(), true) : nullptr;
+		? schedule->FindAnyAttributeObjectByFilter(scheduleDesc.GetDate()) : nullptr;
 	if (!m_reg->IsUseActionPeriod() || schedule == nullptr || scheduleDate == nullptr)
 		return out;
 
@@ -1888,7 +1888,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	// The links: a record's field and the schedule dimension it answers for.
 	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, std::shared_ptr<const ibBackendQueryColumn>>> links;
 	for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks()) {
-		const ibValueMetaObjectAttributeBase* dimension = metaData->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(link.m_dimension, true);
+		const ibValueMetaObjectAttributeBase* dimension = schedule->FindAnyAttributeObjectByFilter(link.m_dimension);
 		const size_t at = std::find_if(record.begin(), record.end(),
 			[&link](const ibValueMetaObjectAttributeBase* one) { return one->GetAppMetaId() == link.m_field; }) - record.begin();
 		if (dimension != nullptr && at < record.size())

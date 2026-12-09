@@ -50,6 +50,6 @@ ibPGChoices ibPropertyRegistry::GetChoices(ibBackendProperty* property)
 	property->GetValueList(list);
 	ibPGChoices choices;
 	for (unsigned int index = 0; index < list.GetCount(); ++index)
-		choices.Add(list.GetLabel(index), static_cast<int>(list.GetId(index)));
+		choices.Add(list.GetLabel(index), list.GetId(index));
 	return choices;
 }

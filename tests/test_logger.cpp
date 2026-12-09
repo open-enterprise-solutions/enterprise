@@ -115,11 +115,12 @@ TEST(LoggerReader, AuditWithRef_RoundTrip) {
     const ibString dir = MakeTempLogDir(wxT("ref"));
     const ibString guidA = wxT("11111111-1111-1111-1111-111111111111");
     const ibString guidB = wxT("22222222-2222-2222-2222-222222222222");
+    const ibAppMetaId goods(ibAppMetaId::kPackageIdEnd - 1, 100);   // a package's: the widest id the journal keeps
     {
         ibLogger lg(dir);
-        lg.Audit(wxT("record"), wxT("saved"),    wxT("Catalog: ItemA"), guidA, 100);
-        lg.Audit(wxT("record"), wxT("saved"),    wxT("Catalog: ItemB"), guidB, 100);
-        lg.Audit(wxT("record"), wxT("deleted"),  wxT("Catalog: ItemA"), guidA, 100);
+        lg.Audit(wxT("record"), wxT("saved"),    wxT("Catalog: ItemA"), guidA, goods);
+        lg.Audit(wxT("record"), wxT("saved"),    wxT("Catalog: ItemB"), guidB, goods);
+        lg.Audit(wxT("record"), wxT("deleted"),  wxT("Catalog: ItemA"), guidA, goods);
         lg.Audit(wxT("auth"),   wxT("login"),    wxT("user=admin"));  // no ref
     }
     ibLoggerReader rd(dir);
@@ -134,7 +135,7 @@ TEST(LoggerReader, AuditWithRef_RoundTrip) {
     EXPECT_EQ(rows.size(), 2u);
     for (const auto& r : rows) {
         EXPECT_EQ(r.ref_guid, guidA);
-        EXPECT_EQ(r.ref_meta_id, 100);
+        EXPECT_EQ(r.ref_meta_id, goods);
     }
 
     ibLogFilter bySource;

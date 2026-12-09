@@ -303,8 +303,10 @@ public:
 	ibMetaId GetMetaId() const { return m_metaId; }
 	void SetMetaId(const ibMetaId& id) { m_metaId = id; }
 
-	// …AND AS THE APPLICATION SEES IT — what its types' ids, its tables' names and every registry by number key on.
-	ibAppMetaId GetAppMetaId() const { return m_metaId; }
+	// ⭐ …AND AS THE APPLICATION SEES IT — the package its metadata is, then its metaId (appMetaId.h): what its types'
+	// ids, its tables' names and every registry by number key on, as every package numbers from 1000. The
+	// application's own (package 0) is its metaId.
+	ibAppMetaId GetAppMetaId() const;
 
 	ibString GetName() const { return m_propertyName->GetValueAsString(); }
 	// THE ONE DOOR THE STORED NAME CHANGES THROUGH — so it is where the metadata registry is told
@@ -378,10 +380,8 @@ public:
 	}
 
 	inline bool CompareId(const ibMetaId& id) const { return m_metaId == id; }
+	inline bool CompareId(const ibAppMetaId& id) const { return m_metaId == id.GetMetaId() && GetAppMetaId() == id; }
 	inline bool CompareGuid(const ibGuid& guid) const { return m_metaGuid == guid; }
-
-	operator ibMetaId() const { return m_metaId; }
-
 
 public:
 
@@ -897,11 +897,11 @@ protected:
 	}
 
 	template<typename _T1>
-	_T1* FindObjectByFilter(const ibMetaId& id,
+	_T1* FindObjectByFilter(const ibAppMetaId& id,
 		const std::initializer_list<ibClassId> filter,
 		const bool use_child_filter = false) const
 	{
-		if (id <= 0)
+		if (!id.IsOk())
 			return nullptr;
 
 		for (ibValueMetaObject* child : m_children) {

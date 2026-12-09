@@ -36,9 +36,9 @@ public:
 		// given as the label alone, the translated label took the name's place — a form's kind was "Форма об'єкта" to
 		// the assistant in a Ukrainian studio, and the word it writes was nowhere (2026-11-14).
 		for (unsigned int idx = 0; idx < m_listPropValue.GetItemCount(); idx++) {
-			const long id = m_listPropValue.GetItemId(idx);
+			const std::int64_t id = m_listPropValue.GetItemId(idx);
 			list.Add(id, m_listPropValue.GetItemName(idx), m_listPropValue.GetItemLabel(idx),
-				ibVariant(static_cast<int>(id)), m_listPropValue.GetItemPicture(idx));
+				ibVariant(id), m_listPropValue.GetItemPicture(idx));
 		}
 		return ibPropertyChoiceMode::Single;
 	}
@@ -95,17 +95,17 @@ private:
 			{
 			}
 
-			ibPropertyOptionItem(const ibString& name, const long& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) :
+			ibPropertyOptionItem(const ibString& name, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) :
 				m_isOk(true), m_strName(name), m_strLabel(name), m_picture(p), m_id(l), m_value(v)
 			{
 			}
 
-			ibPropertyOptionItem(const ibString& name, const ibString& label, const long& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) :
+			ibPropertyOptionItem(const ibString& name, const ibString& label, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) :
 				m_isOk(true), m_strName(name), m_strLabel(label), m_picture(p), m_id(l), m_value(v)
 			{
 			}
 
-			ibPropertyOptionItem(const ibString& name, const ibString& label, const ibString& help, const long& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) :
+			ibPropertyOptionItem(const ibString& name, const ibString& label, const ibString& help, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) :
 				m_isOk(true), m_strName(name), m_strLabel(label), m_strHelp(help), m_picture(p), m_id(l), m_value(v)
 			{
 			}
@@ -125,14 +125,14 @@ private:
 				return *this;
 			}
 
-			operator const long() const { return m_id; }
+			operator std::int64_t() const { return m_id; }
 
 			bool m_isOk;
 			ibString m_strName;
 			ibString m_strLabel;
 			ibString m_strHelp;
 			ibPictureDescription m_picture;
-			long m_id;
+			std::int64_t m_id;   // a metaobject's: its application's metaId, whole (core/appMetaId.h)
 			ibPropertyOptionValue m_value;
 		};
 
@@ -146,15 +146,15 @@ private:
 
 		void ResetListItem() { m_listValue.clear(); }
 
-		void AppendItem(const ibString& name, const int& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) { (void)m_listValue.emplace_back(name, name, l, p, v); }
-		void AppendItem(const ibString& name, const ibString& label, const int& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) { (void)m_listValue.emplace_back(name, label, l, p, v); }
-		void AppendItem(const ibString& name, const ibString& label, const ibString& help, const int& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) { (void)m_listValue.emplace_back(name, label, help, l, p, v); }
+		void AppendItem(const ibString& name, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) { (void)m_listValue.emplace_back(name, name, l, p, v); }
+		void AppendItem(const ibString& name, const ibString& label, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) { (void)m_listValue.emplace_back(name, label, l, p, v); }
+		void AppendItem(const ibString& name, const ibString& label, const ibString& help, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v) { (void)m_listValue.emplace_back(name, label, help, l, p, v); }
 
 		ibString GetItemName(const unsigned int idx) const { return GetItemAt(idx).m_strName; }
 		ibString GetItemLabel(const unsigned int idx) const { return GetItemAt(idx).m_strLabel; }
 		ibString GetItemHelp(const unsigned int idx) const { return GetItemAt(idx).m_strHelp; }
 		const ibPictureDescription& GetItemPicture(const unsigned int idx) const { return GetItemAt(idx).m_picture; }
-		long GetItemId(const unsigned int idx) const { return GetItemAt(idx).m_id; }
+		std::int64_t GetItemId(const unsigned int idx) const { return GetItemAt(idx).m_id; }
 		ibValue* GetItemValue(const unsigned int idx) const { return GetItemAt(idx).m_value; }
 
 		unsigned int GetItemCount() const { return (unsigned int)m_listValue.size(); }
@@ -205,8 +205,9 @@ private:
 
 public:
 	// The value, when it is among the choices; ibNOT_FOUND otherwise. Reads — never fills a list that was filled.
-	int GetValueAsInteger() const {
-		const long sel = m_propValue.GetNumber().ToInt();
+	std::int64_t GetValueAsInteger() const {
+		long long sel = ibNOT_FOUND;   // whole: a metaobject's is its application's metaId, past 2^32 in a package
+		m_propValue.GetNumber().ToInt(sel);
 		EnsureList();
 		std::shared_lock<std::shared_mutex> lock(m_listMutex);
 		if (m_listOffered) {
@@ -226,9 +227,9 @@ public:
 	}
 
 #pragma region item 
-	void AppendItem(const ibString& name, const int& l, const ibPictureDescription& p, const ibPropertyOptionValue& v = ibPropertyOptionValue()) { (void)m_listPropValue.AppendItem(name, l, p, v); }
-	void AppendItem(const ibString& name, const ibString& label, const int& l, const ibPictureDescription& p, const ibPropertyOptionValue& v = ibPropertyOptionValue()) { (void)m_listPropValue.AppendItem(name, label, l, p, v); }
-	void AppendItem(const ibString& name, const ibString& label, const ibString& help, const int& l, const ibPictureDescription& p, const ibPropertyOptionValue& v = ibPropertyOptionValue()) { (void)m_listPropValue.AppendItem(name, label, help, l, p, v); }
+	void AppendItem(const ibString& name, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v = ibPropertyOptionValue()) { (void)m_listPropValue.AppendItem(name, l, p, v); }
+	void AppendItem(const ibString& name, const ibString& label, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v = ibPropertyOptionValue()) { (void)m_listPropValue.AppendItem(name, label, l, p, v); }
+	void AppendItem(const ibString& name, const ibString& label, const ibString& help, const std::int64_t& l, const ibPictureDescription& p, const ibPropertyOptionValue& v = ibPropertyOptionValue()) { (void)m_listPropValue.AppendItem(name, label, help, l, p, v); }
 #pragma endregion
 
 	template <typename optClass>

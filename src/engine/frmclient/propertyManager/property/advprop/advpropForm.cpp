@@ -16,7 +16,7 @@ public:
 			ibDataNode row;
 			property->GetProtocolValue(row);
 			const ibPropertyObject* const owner = property->GetPropertyObject();   // CONST: the non-const GetMetaData wxFAILs
-			return new ibPGHyperLinkProperty(static_cast<ibMetaId>(row.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Object)),
+			return new ibPGHyperLinkProperty(row.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Object),
 				*owner->GetMetaData(), property->GetLabel(), property->GetName(), property->GetValue());
 		});
 	}

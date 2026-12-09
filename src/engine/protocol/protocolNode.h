@@ -86,6 +86,7 @@ public:
 	ibProtocolNode& SetValue(const char* name, long long number);
 	ibProtocolNode& SetValue(const char* name, int number);
 	ibProtocolNode& SetValue(const char* name, const ibMemoryBuffer& data);
+	ibProtocolNode& SetValue(const char* name, const ibAppMetaId& id);   // its number whole (core/appMetaId.h)
 	// A flag is a bool itself, never what converts to one — a literal, a pointer, a wxString's text (wx converts it to
 	// one): each of those is a text.
 	template<std::same_as<bool> Flag>

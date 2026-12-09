@@ -1,7 +1,7 @@
 // =============================================================================
 // OES Enterprise — ibMetaDescription tests
 //
-// ibMetaDescription (core/description/typeDescription.h) is a list of metaIds — the
+// ibMetaDescription (core/description/typeDescription.h) is a list of application's metaIds (core/appMetaId.h) — the
 // metadata-side "allowed types" for the binding descriptions (Owner, Generation,
 // RegisterRecord, ChartOfAccounts, ChartOfCharacteristicTypes). metaId, not guid,
 // because it lives INSIDE the metadata tree (a guid->id resolve at load would hit
@@ -19,34 +19,34 @@ TEST(MetaDescription, DefaultIsNotOk) {
 }
 
 TEST(MetaDescription, SingleId) {
-    ibMetaDescription md(42);
+    ibMetaDescription md(ibAppMetaId(0, 42));
     EXPECT_TRUE(md.IsOk());
     EXPECT_EQ(md.GetTypeCount(), 1u);
-    EXPECT_TRUE(md.ContainMetaType(42));
-    EXPECT_FALSE(md.ContainMetaType(43));
-    EXPECT_EQ(md.GetByIdx(0), 42);
+    EXPECT_TRUE(md.ContainMetaType(ibAppMetaId(0, 42)));
+    EXPECT_FALSE(md.ContainMetaType(ibAppMetaId(0, 43)));
+    EXPECT_EQ(md.GetByIdx(0), ibAppMetaId(0, 42));
 }
 
 TEST(MetaDescription, MultipleIds) {
-    ibMetaDescription md(std::vector<ibAppMetaId>{ 1, 2, 3 });
+    ibMetaDescription md(std::vector<ibAppMetaId>{ ibAppMetaId(0, 1), ibAppMetaId(0, 2), ibAppMetaId(0, 3) });
     EXPECT_EQ(md.GetTypeCount(), 3u);
-    EXPECT_TRUE(md.ContainMetaType(2));
-    EXPECT_FALSE(md.ContainMetaType(9));
+    EXPECT_TRUE(md.ContainMetaType(ibAppMetaId(0, 2)));
+    EXPECT_FALSE(md.ContainMetaType(ibAppMetaId(0, 9)));
 }
 
 TEST(MetaDescription, AppendAndClear) {
     ibMetaDescription md;
-    md.AppendMetaType(10);
-    md.AppendMetaType(20);
+    md.AppendMetaType(ibAppMetaId(0, 10));
+    md.AppendMetaType(ibAppMetaId(0, 20));
     EXPECT_EQ(md.GetTypeCount(), 2u);
     md.ClearMetaType();
     EXPECT_FALSE(md.IsOk());
 }
 
 TEST(MetaDescription, SetDefaultReplaces) {
-    ibMetaDescription md(1);
-    md.SetDefaultMetaType(99);     // clears, then appends
+    ibMetaDescription md(ibAppMetaId(0, 1));
+    md.SetDefaultMetaType(ibAppMetaId(0, 99));     // clears, then appends
     EXPECT_EQ(md.GetTypeCount(), 1u);
-    EXPECT_TRUE(md.ContainMetaType(99));
-    EXPECT_FALSE(md.ContainMetaType(1));
+    EXPECT_TRUE(md.ContainMetaType(ibAppMetaId(0, 99)));
+    EXPECT_FALSE(md.ContainMetaType(ibAppMetaId(0, 1)));
 }

@@ -206,15 +206,15 @@ ibValuePtr<ibValueForm> OpenForm(const ibDataNode& params, ibString& refusal,
 	if (metaData == nullptr)
 		return nullptr;
 
-	const ibAppMetaId id = (std::int32_t)ArgForm().Whole(params);
-	if (id <= 0) {
+	const ibAppMetaId id(ArgForm().Whole(params));
+	if (!id.IsOk()) {
 		refusal = ibMcpText("Pass the form's NodeId - metadata_get on the owning object lists its forms.");
 		return nullptr;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, id);
 	if (object == nullptr) {
-		refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id);
+		refusal = ibString::Format(ibMcpText("Nothing in this application has id %lld."), static_cast<long long>(id));
 		return nullptr;
 	}
 
@@ -284,8 +284,8 @@ ibValuePtr<ibValueForm> OpenObjectForm(const ibDataNode& params, ibString& refus
 	if (metaData == nullptr)
 		return nullptr;
 
-	const ibAppMetaId id = (std::int32_t)ArgFormOrObject().Whole(params);
-	ibValueMetaObject* object = id > 0 ? ibFindMetaObjectById(metaData, (ibMetaId)id) : nullptr;
+	const ibAppMetaId id(ArgFormOrObject().Whole(params));
+	ibValueMetaObject* object = id.IsOk() ? ibFindMetaObjectById(metaData, id) : nullptr;
 	const ibValueMetaObjectRecordData* record =
 		object != nullptr ? object->ConvertToType<ibValueMetaObjectRecordData>() : nullptr;
 	if (record == nullptr)
@@ -623,7 +623,7 @@ bool SetColumns(ibFormAttributeValue* attribute, const ibDataNode& params, ibDat
 
 	// The columns that go are counted now and taken last: a column added gets the id after the greatest one there is, so
 	// it never takes the id of one that goes — a control bound to that one does not move onto it.
-	std::vector<unsigned int> gone;
+	std::vector<ibModelId> gone;
 	std::vector<ibDataValue> removed;
 	for (unsigned int index = 0; index < cols->GetColumnCount(); ++index) {
 		const ibValueModelColumnInfo* const column = cols->GetColumnInfo(index);
@@ -659,7 +659,7 @@ bool SetColumns(ibFormAttributeValue* attribute, const ibDataNode& params, ibDat
 			}
 		}
 	}
-	for (const unsigned int id : gone)
+	for (const ibModelId id : gone)
 		cols->RemoveColumn(id);
 
 	result.SetValue(ibT("property"), ibString(ibT("Columns")));

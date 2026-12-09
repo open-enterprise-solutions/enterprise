@@ -49,7 +49,7 @@ std::vector<ibValueControl*> ibValueForm::GetControlList() const
 
 #include "frmserver/visualView/ctrl/typeControl.h"
 
-ibValueControl* ibValueForm::FindControlByAttributeId(const ibMetaId& id) const
+ibValueControl* ibValueForm::FindControlByAttributeId(const ibSourceId& id) const
 {
 	for (ibValueControl* control : GetControlList()) {
 		const ibTypeControlFactory* factory = dynamic_cast<const ibTypeControlFactory*>(control);

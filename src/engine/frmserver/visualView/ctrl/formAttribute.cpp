@@ -329,7 +329,7 @@ ibFormCommandValue* ibValueForm::GetFormCommand(const ibString& name) const
 	return nullptr;
 }
 
-ibFormCommandValue* ibValueForm::FindFormCommandById(const ibMetaId& id) const
+ibFormCommandValue* ibValueForm::FindFormCommandById(const ibSourceId& id) const
 {
 	for (const auto& fc : m_formCommands)
 		if (fc->GetId() == id) return fc;
@@ -501,7 +501,7 @@ void ibValueForm::SetMainAttribute(ibFormAttributeValue* entry)
 		BindExportVariable(ibT("DataSource"), entry->GetBindValue());
 }
 
-ibFormAttributeValue* ibValueForm::FindAttributeById(const ibMetaId& id) const
+ibFormAttributeValue* ibValueForm::FindAttributeById(const ibSourceId& id) const
 {
 	for (const auto& av : m_attributes)
 		if (av->GetId() == id)
@@ -968,13 +968,13 @@ const ibSourceDataObject::ibSourceExplorer* ibValueForm::GetSourceExplorer() con
 		if (holder->m_attribute->GetSourceDataType() == ibSourceDataType::ibSourceDataType_table)
 			m_sourceExplorer.AppendTable(holder->GetName(), holder->GetSynonym(), holder->GetId(), holder->GetTypeDesc());
 		else
-			m_sourceExplorer.AppendColumn(holder, holder->GetId());
+			m_sourceExplorer.AppendColumn(holder, static_cast<ibSourceId>(holder->GetId()));   // a form's hop: its form-local id
 	}
 	// …and its elements that are sources themselves (a table box), each a column as an attribute is: the holder IS one.
 	for (ibValueControl* control : GetControlList()) {
 		const ibBackendSourceHolder* holder = nullptr;
 		if (control->ConvertToValue(holder))
-			m_sourceExplorer.AppendColumn(holder, holder->GetId());
+			m_sourceExplorer.AppendColumn(holder, static_cast<ibSourceId>(holder->GetId()));
 	}
 	return &m_sourceExplorer;
 }

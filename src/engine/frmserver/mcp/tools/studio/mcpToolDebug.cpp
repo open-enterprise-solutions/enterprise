@@ -185,15 +185,15 @@ ibString ModuleDocPath(const ibDataNode& params, ibString& moduleName, ibString&
 		return ibEmptyString;
 	}
 
-	const ibAppMetaId id = (std::int32_t)ArgModule().Whole(params);
-	if (id <= 0) {
+	const ibAppMetaId id(ArgModule().Whole(params));
+	if (!id.IsOk()) {
 		refusal = ibMcpText("Pass the module's NodeId - metadata_get on the owning object lists it.");
 		return ibEmptyString;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaId)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, id);
 	if (object == nullptr) {
-		refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id);
+		refusal = ibString::Format(ibMcpText("Nothing in this application has id %lld."), static_cast<long long>(id));
 		return ibEmptyString;
 	}
 
@@ -427,28 +427,27 @@ public:
 				node->SetValue(ibT("module"), module.first);
 
 				if (activeMetaData != nullptr && activeMetaData->IsOpen()) {
-					const ibMetaId id = activeMetaData->MetaIdByGuid(ibGuid(module.first));
-					if (id != ibNOT_FOUND) {
-						if (ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, id)) {
+					// By its guid straight to the object — every package's tree answers a guid (metaData.h).
+					const ibValueMetaObject* const object = activeMetaData->FindAnyObjectByFilter(ibGuid(module.first), true);
+					if (object != nullptr && object->IsAllowed()) {
 
-							// ⭐ THE WHOLE PATH, not the module's own name. Every document has an
-							// `ObjectModule`, so the name alone identifies nothing and costs a
-							// lookup to make sense of — which is exactly the errand this field
-							// exists to save (Max, 2026-09-04: *"decode it right there, so you do
-							// not spend time searching"*).
-							ibString path = object->GetName();
-							for (const ibValueMetaObject* owner = object->GetParent();
-							     owner != nullptr; owner = owner->GetParent()) {
+						// ⭐ THE WHOLE PATH, not the module's own name. Every document has an
+						// `ObjectModule`, so the name alone identifies nothing and costs a
+						// lookup to make sense of — which is exactly the errand this field
+						// exists to save (Max, 2026-09-04: *"decode it right there, so you do
+						// not spend time searching"*).
+						ibString path = object->GetName();
+						for (const ibValueMetaObject* owner = object->GetParent();
+						     owner != nullptr; owner = owner->GetParent()) {
 
-								const ibString step = owner->GetName();
-								if (step.IsEmpty())
-									break;               // the application root names nothing useful
-								path = step + ibT(".") + path;
-							}
-
-							node->SetValue(ibT("name"), path);
-							node->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
+							const ibString step = owner->GetName();
+							if (step.IsEmpty())
+								break;               // the application root names nothing useful
+							path = step + ibT(".") + path;
 						}
+
+						node->SetValue(ibT("name"), path);
+						node->SetValue(ibT("id"), object->GetAppMetaId());
 					}
 				}
 

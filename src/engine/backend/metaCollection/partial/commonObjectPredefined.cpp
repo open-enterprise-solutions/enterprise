@@ -243,16 +243,16 @@ void CheckGiven(const ibMetaData* metaData, const ibString& owner, const ibPrede
 {
 	for (const auto& cell : item.m_row)
 		if (described.FindAttribute(cell.first) == nullptr)
-			ibBackendException::Error(_("'%s': a predefined item of '%s' declares no attribute #%d"), item.m_name, owner, cell.first);
+			ibBackendException::Error(_("'%s': a predefined item of '%s' declares no attribute #%d"), item.m_name, owner, static_cast<long long>(cell.first));
 
 	for (const auto& table : item.m_tables) {
 		const ibPredefinedTableDescription* section = described.FindTable(table.first);
 		if (section == nullptr)
-			ibBackendException::Error(_("'%s': a predefined item of '%s' declares no section #%d"), item.m_name, owner, table.first);
+			ibBackendException::Error(_("'%s': a predefined item of '%s' declares no section #%d"), item.m_name, owner, static_cast<long long>(table.first));
 		for (const auto& line : table.second)
 			for (const auto& cell : line)
 				if (section->FindAttribute(cell.first) == nullptr)
-					ibBackendException::Error(_("'%s': '%s' has no column #%d"), item.m_name, section->m_name, cell.first);
+					ibBackendException::Error(_("'%s': '%s' has no column #%d"), item.m_name, section->m_name, static_cast<long long>(cell.first));
 	}
 
 	CheckDeclaredItem(metaData, item.m_name, described, item);
@@ -296,8 +296,9 @@ const ibPredefinedDescription& ibValueMetaObjectRecordDataHierarchyMutableRef::G
 	for (const ibSchemaTable& table : schema.Tables()) {
 		if (table.m_id == GetAppMetaId()) {
 			for (const ibSchemaColumn& column : table.m_columns) {
-				const ibValueMetaObjectAttributeBase* attribute = FindAnyAttributeObjectByFilter(column.m_id);
-				if (attribute == nullptr || IsReadOnlyAttribute(column.m_id)
+				const ibAppMetaId columnId(column.m_column->GetColumnId());
+				const ibValueMetaObjectAttributeBase* attribute = FindAnyAttributeObjectByFilter(columnId);
+				if (attribute == nullptr || IsReadOnlyAttribute(columnId)
 					|| std::find(fields.begin(), fields.end(), attribute) != fields.end())
 					continue;
 				ibPredefinedAttributeDescription& declarable = described.m_attributes.emplace_back(Describe(m_metaData, attribute));
@@ -317,16 +318,17 @@ const ibPredefinedDescription& ibValueMetaObjectRecordDataHierarchyMutableRef::G
 		if (section == nullptr || table.m_seedKey.empty())
 			continue;
 		ibPredefinedTableDescription& declarable = described.m_tables.emplace_back();
-		declarable.m_id = table.m_id;
+		declarable.m_id = section->GetAppMetaId();
 		declarable.m_name = section->GetName();
 		declarable.m_title = section->GetSynonym();
 		// Each column's attribute out of the list the section's table was built from — not a find among the section's
 		// own: a chart of accounts carries its breakdown kinds there, objects of the chart and columns of this table.
 		const std::vector<ibValueMetaObjectAttributeBase*> listed = section->GetGenericAttributeArrayObject();
 		for (const ibSchemaColumn& column : table.m_columns) {
+			const ibQueryId columnId = column.m_column->GetColumnId();
 			const auto attribute = std::find_if(listed.begin(), listed.end(),
-				[&column](const ibValueMetaObjectAttributeBase* object) { return object->GetColumnId() == column.m_id; });
-			if (attribute != listed.end() && column.m_id != section->GetLineNumber()->GetColumnId())
+				[columnId](const ibValueMetaObjectAttributeBase* object) { return object->GetColumnId() == columnId; });
+			if (attribute != listed.end() && columnId != section->GetLineNumber()->GetColumnId())
 				declarable.m_columns.push_back(Describe(m_metaData, *attribute));
 		}
 	}

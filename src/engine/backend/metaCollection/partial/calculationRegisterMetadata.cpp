@@ -18,9 +18,9 @@
 // restructuring rolled back. MEASURED 2026-09-10: a minimal calculation register applied once cleanly
 // and refused every apply afterwards, while an accounting register — same shape, chart-bound reference
 // attributes — survived, because it asks `GetTypeCtor(chart, Reference)` for the type.
-void ibValueMetaObjectCalculationRegister::SetChartOfCalculationTypes(const ibMetaId& chartMetaId)
+void ibValueMetaObjectCalculationRegister::SetChartOfCalculationTypes(const ibAppMetaId& chartMetaId)
 {
-	if (chartMetaId == ibNOT_FOUND || m_metaData == nullptr)
+	if (!chartMetaId.IsOk() || m_metaData == nullptr)
 		return;
 	const ibValueMetaObject* chart = m_metaData->FindAnyObjectByFilter(chartMetaId);
 	if (chart == nullptr)
@@ -63,7 +63,7 @@ void ibValueMetaObjectCalculationRegister::ApplyChartBinding()
 	const ibValueMetaObjectChartOfCalculationTypes* chart = GetChartOfCalculationTypes();
 	if (chart == nullptr)
 		return;
-	SetChartOfCalculationTypes(chart->GetMetaId());
+	SetChartOfCalculationTypes(chart->GetAppMetaId());
 }
 
 //***********************************************************************
@@ -260,7 +260,7 @@ bool ibValueMetaObjectCalculationRegister::OnSaveMetaObject(int flags)
 		}
 		const auto offers = [](const ibPropertyChoiceList& list, const ibAppMetaId& id) {
 			for (unsigned int idx = 0; idx < list.GetCount(); idx++)
-				if (id != 0 && list.GetId(idx) == id)
+				if (id.IsOk() && list.GetId(idx) == id)
 					return true;
 			return false;
 		};
@@ -280,11 +280,12 @@ bool ibValueMetaObjectCalculationRegister::OnSaveMetaObject(int flags)
 			else
 				for (unsigned int idx = 0; idx < links.GetCount(); idx++) {
 					ibPropertyChoiceList fields;
-					m_propertySchedule->GetScheduleFieldList(links.GetId(idx), fields);
+					const ibAppMetaId dimension(links.GetId(idx));   // a dimension of the schedule register
+					m_propertySchedule->GetScheduleFieldList(scheduleDesc, dimension, fields);
 					if (fields.GetCount() == 0)   // nothing of this register can answer for it: say so, there is nothing to choose
 						missing.push_back(ibString::Format(_("a schedule whose dimensions this register can link ('%s' has no dimension of its type here - add one)"),
 							links.GetName(idx)));
-					else if (!offers(fields, scheduleDesc.GetLinkedField(links.GetId(idx))))
+					else if (!offers(fields, scheduleDesc.GetLinkedField(dimension)))
 						missing.push_back(ibString::Format(_("the schedule link for '%s'"), links.GetName(idx)));
 				}
 		}
@@ -463,14 +464,14 @@ void ibValueMetaObjectCalculationRegister::OnCreateFormObject(ibValueMetaObjectF
 	if (metaForm->GetTypeForm() == ibValueMetaObjectCalculationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
 	}
 }
 
 void ibValueMetaObjectCalculationRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectCalculationRegister::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}

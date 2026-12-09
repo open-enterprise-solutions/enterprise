@@ -236,7 +236,7 @@ private:
 			if (eFormRecord == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaId(),
+					object->GetAppMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -250,7 +250,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaId(),
+					object->GetAppMetaId(),
 					object->GetClassType(),
 					object);
 			}

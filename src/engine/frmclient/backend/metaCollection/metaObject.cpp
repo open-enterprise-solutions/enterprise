@@ -89,7 +89,7 @@ bool ibValueMetaObject::Send(const ibString& name, const ibDataValue& value) con
 		return false;
 
 	ibDataNode args;
-	args.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(m_metaId));
+	args.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<long long>(m_metaId));
 	args.SetValue(ibProtocol::ibSchema::ibProperties::Name, name);
 	args.SetValue(ibProtocol::ibSchema::ibProperties::Tab, static_cast<std::int32_t>(m_metaData.GetTabId()));
 	if (value.Kind() == ibDataKind::Child)

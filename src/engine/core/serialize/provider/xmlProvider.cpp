@@ -170,7 +170,7 @@ public:
 		else if (node.GetClsid() != 0 && node.GetClsid() != valueType)
 			m_writer.WriteAttribute(ibT("Type"), ibString(), TypeName(node.GetClsid()));
 		if (node.GetMetaId() != 0)
-			m_writer.WriteAttribute(ibT("Id"), ibString(), ibString::Format(ibT("%d"), node.GetMetaId()));
+			m_writer.WriteAttribute(ibT("Id"), ibString(), ibString::Format(ibT("%lld"), static_cast<long long>(node.GetMetaId())));
 		if (valueType != 0 && WriteValueType(node, valueType)) {
 			m_writer.WriteEndElement();
 			return;
@@ -417,7 +417,7 @@ private:
 	{
 		CheckDepth(depth, start.GetLine());
 		ibClassId clsid = 0;
-		ibMetaId metaId = 0;
+		std::int64_t metaId = 0;
 		ibString type, id;
 		const bool typed = AttributeOf(start, m_typeName, type);
 		if (typed && !type.IsEmpty()) {   // empty: no type of its own
@@ -431,7 +431,7 @@ private:
 			long long number = 0;
 			if (!id.ToLongLong(&number))
 				ibCoreException::Error(_("ibXmlProvider: Id '%s' is no number, line %llu"), id, start.GetLine());
-			metaId = static_cast<ibMetaId>(number);
+			metaId = number;
 		}
 
 		// A value's type, said by xsi:type or xsi:nil, becomes its first field again, as the value writes it; with no

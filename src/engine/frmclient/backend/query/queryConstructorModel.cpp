@@ -25,7 +25,7 @@ struct ibKnownQueryFields {
 
 // …and a dynamic list's, by its main table and text.
 struct ibKnownListFields {
-	ibAppMetaId       m_mainTable = wxNOT_FOUND;
+	ibAppMetaId m_mainTable;
 	ibString       m_text;
 	ibProtocolNode m_answer;
 };
@@ -79,7 +79,7 @@ bool FetchListSource(ibAppMetaId mainTable, const ibString& text, const ibMetaDa
 {
 	if (metaData == nullptr || metaData->GetTabId() == 0)
 		return false;
-	if (mainTable == wxNOT_FOUND && ibString(text).Trim(true).Trim(false).IsEmpty())
+	if (!mainTable.IsOk() && ibString(text).Trim(true).Trim(false).IsEmpty())
 		return false;
 
 	const long long tabId = metaData->GetTabId();
@@ -91,8 +91,8 @@ bool FetchListSource(ibAppMetaId mainTable, const ibString& text, const ibMetaDa
 	ibProtocolNode request;
 	request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Source))
 		.SetValue(ibProtocol::ibView::ibComposer::Text, text);
-	if (mainTable != wxNOT_FOUND)
-		request.SetValue(ibProtocol::ibView::ibComposer::Id, static_cast<long long>(mainTable));
+	if (mainTable.IsOk())
+		request.SetValue(ibProtocol::ibView::ibComposer::Id, mainTable);
 	if (!metaData->Fetch(request, answer))
 		return false;
 	KnownListFields()[tabId] = ibKnownListFields{ mainTable, text, answer };
@@ -120,7 +120,7 @@ ibString ibQueryTextOfSource(ibAppMetaId mainTable, const ibMetaData* metaData)
 {
 	// …the same answer, for the main table alone: the server writes its query with the fields (Text).
 	ibProtocolNode answer;
-	if (mainTable == wxNOT_FOUND || !FetchListSource(mainTable, ibString(), metaData, answer))
+	if (!mainTable.IsOk() || !FetchListSource(mainTable, ibString(), metaData, answer))
 		return ibString();
 	return answer.GetString(ibProtocol::ibView::ibComposer::Text);
 }
@@ -429,7 +429,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(con
 		ibProtocolNode request, answer;
 		request.SetValue(ibProtocol::ibView::ibComposer::Kind,
 			static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Expand));
-		request.AddItem(ibProtocol::ibView::ibComposer::Targets, static_cast<long long>(table));
+		request.AddItem(ibProtocol::ibView::ibComposer::Targets, table.GetValue());
 		if (m_metaData == nullptr || !m_metaData->Fetch(request, answer))
 			answer = ibProtocolNode();
 		known = m_known->m_expanded.emplace(table, answer).first;

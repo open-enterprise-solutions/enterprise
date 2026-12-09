@@ -29,12 +29,13 @@
 #include "backend/query/provider/database/structure/structureBatch.h" // ibStructureBatch — per-table DDL/seed batch the Process* fill
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot / SnapshotOf — declarative structure (the differ's input)
 
+// By the APPLICATION'S metaId — the application's own (package 0) named as always, a package's with its id in front.
 ibString ibValueMetaObjectRecordDataRef::GetPhysicalTableName() const
 {
 	const ibString& className = GetClassName();
 	ibASSERT(m_metaId != 0);
-	return ibString::Format(ibT("%s%i"),
-		className, GetAppMetaId());
+	return ibString::Format(ibT("%s%lld"),
+		className, static_cast<long long>(GetAppMetaId()));
 }
 
 // --- value(<Kind>.<Name>.<Member>) resolution (L4-1 literal reference constant) ------------------------------
@@ -118,8 +119,8 @@ ibString ibValueMetaObjectRegisterData::GetPhysicalTableName() const
 {
 	const ibString& className = GetClassName();
 	ibASSERT(m_metaId != 0);
-	return ibString::Format(ibT("%s%i"),
-		className, GetAppMetaId());
+	return ibString::Format(ibT("%s%lld"),
+		className, static_cast<long long>(GetAppMetaId()));
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////

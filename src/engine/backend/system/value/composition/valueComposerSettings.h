@@ -395,7 +395,7 @@ public:
 			const ibValueModelSettingsColumnCollection* columns = part->GetColumnCollection();
 			for (unsigned int i = 0; i < columns->GetColumnCount(); ++i) {
 				const ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo* column = columns->GetColumnInfo(i);
-				table.AppendColumn(column, static_cast<ibMetaId>(column->GetColumnId()));   // the id, said as one
+				table.AppendColumn(column, column->GetColumnId());
 			}
 		};
 		append(ibT("Filter"), _("Filter"), g_settingsFilterId, m_filter);

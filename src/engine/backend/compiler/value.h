@@ -189,7 +189,7 @@ public:
 			// Flag-based ctor — primary entry point. Use for new
 			// callsites and any prop that needs eProp_Scoped or other
 			// non-readable/writable bits.
-			ibMemberTableProperty(const ibString& strPropName, unsigned int flags, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
+			ibMemberTableProperty(const ibString& strPropName, unsigned int flags, const long lPropAlias = ibNOT_FOUND, const std::int64_t lData = ibNOT_FOUND)
 				: m_fieldName(strPropName), m_lData(lData), m_lAlias((int16_t)lPropAlias), m_flags((uint8_t)flags),
 				  m_nameHash(static_cast<uint32_t>(strPropName.GetHashNoCase()))
 			{
@@ -199,7 +199,7 @@ public:
 			// into the flags word so existing AppendProp(bool, bool,
 			// ...) overloads keep working without touching every
 			// callsite. Old props default to non-scoped.
-			ibMemberTableProperty(const ibString& strPropName, bool readable, bool writable, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
+			ibMemberTableProperty(const ibString& strPropName, bool readable, bool writable, const long lPropAlias = ibNOT_FOUND, const std::int64_t lData = ibNOT_FOUND)
 				: m_fieldName(strPropName),
 				  m_lData(lData), m_lAlias((int16_t)lPropAlias),
 				  m_flags((uint8_t)((readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u))),
@@ -210,7 +210,7 @@ public:
 			// 3-bool ctor — same as legacy plus an explicit `scoped`
 			// argument. Readable for callsites that prefer bool args
 			// over OR'd flag literals (ThisObject / ThisForm / etc).
-			ibMemberTableProperty(const ibString& strPropName, bool readable, bool writable, bool scoped, const long lPropAlias = ibNOT_FOUND, const long lData = ibNOT_FOUND)
+			ibMemberTableProperty(const ibString& strPropName, bool readable, bool writable, bool scoped, const long lPropAlias = ibNOT_FOUND, const std::int64_t lData = ibNOT_FOUND)
 				: m_fieldName(strPropName),
 				  m_lData(lData), m_lAlias((int16_t)lPropAlias),
 				  m_flags((uint8_t)((readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u) | (scoped ? eProp_Scoped : 0u))),
@@ -225,18 +225,18 @@ public:
 			// WIDTH BY WHAT THE FIELD CARRIES, not by habit. These two were both
 			// `long` and are not the same kind of thing at all:
 			//
-			//   m_lData  — a METAID (SetValueByMetaId / IsDataReference read it).
-			//              Full width, stays.
+			//   m_lData  — an ID: an application's metaId's value (SetValueByMetaId reads it)
+			//              or a model's column (ibSourceId) — 64 bits, a package's is past 2^32.
 			//   m_lAlias — a small tag a class marks its own rows with (eProperty /
 			//              eTable / …). Sixteen bits with room to spare.
 			//
 			// One type serving both is why narrowing the flags alone bought nothing
 			// earlier: the saving vanished into the field beside it. Ordered wide to
 			// narrow, the whole tail now fits the pointer's own alignment slack —
-			// 8 + 4 + 2 + 1 = 15, so the record is 16 bytes where it was 24. The name's hash below makes it 24
-			// again on x64.
+			// 8 + 8 + 2 + 1 + 1 + 4 = 24 with the name's hash below — what it was with a 4-byte id
+			// and its padding on x64.
 			ibString m_fieldName;
-			long     m_lData;
+			std::int64_t m_lData;
 			int16_t  m_lAlias;
 			uint8_t  m_flags = eProp_Readable | eProp_Writable;
 			// The level of the binder that appended it (GetBinderLevel); ibNOT_FOUND on a table filled by hand.
@@ -619,14 +619,19 @@ public:
 		///////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 		inline long AppendProp(const ibString& strPropName) { return AppendProp(strPropName, true, true, ibNOT_FOUND, ibNOT_FOUND); }
-		inline long AppendProp(const ibString& strPropName, const long lPropNum) { return AppendProp(strPropName, true, true, lPropNum, ibNOT_FOUND); }
-		inline long AppendProp(const ibString& strPropName, const long lPropNum, const long lPropAlias) { return AppendProp(strPropName, true, true, lPropNum, lPropAlias); }
-		inline long AppendProp(const ibString& strPropName, bool readable, const long lPropNum, const long lPropAlias) { return AppendProp(strPropName, readable, true, lPropNum, lPropAlias); }
-		inline long AppendProp(const ibString& strPropName, bool readable, bool writable, const long lPropNum) { return AppendProp(strPropName, readable, writable, lPropNum, ibNOT_FOUND); }
+		inline long AppendProp(const ibString& strPropName, const std::int64_t lPropNum) { return AppendProp(strPropName, true, true, lPropNum, ibNOT_FOUND); }
+		inline long AppendProp(const ibString& strPropName, const ibAppMetaId& id) { return AppendProp(strPropName, id.GetValue()); }
+		inline long AppendProp(const ibString& strPropName, const std::int64_t lPropNum, const long lPropAlias) { return AppendProp(strPropName, true, true, lPropNum, lPropAlias); }
+		inline long AppendProp(const ibString& strPropName, bool readable, const std::int64_t lPropNum, const long lPropAlias) { return AppendProp(strPropName, readable, true, lPropNum, lPropAlias); }
+		inline long AppendProp(const ibString& strPropName, bool readable, bool writable, const std::int64_t lPropNum) { return AppendProp(strPropName, readable, writable, lPropNum, ibNOT_FOUND); }
+		inline long AppendProp(const ibString& strPropName, bool readable, bool writable, const ibAppMetaId& id) { return AppendProp(strPropName, readable, writable, id.GetValue()); }
 
-		inline long AppendProp(const ibString& strPropName, bool readable, bool writable, const long lPropNum, const long lPropAlias) {
+		inline long AppendProp(const ibString& strPropName, bool readable, bool writable, const std::int64_t lPropNum, const long lPropAlias) {
 			const unsigned int flags = (readable ? eProp_Readable : 0u) | (writable ? eProp_Writable : 0u);
 			return AppendProp(strPropName, flags, lPropNum, lPropAlias);
+		}
+		inline long AppendProp(const ibString& strPropName, bool readable, bool writable, const ibAppMetaId& id, const long lPropAlias) {
+			return AppendProp(strPropName, readable, writable, id.GetValue(), lPropAlias);
 		}
 
 		// 3-bool variant — same as legacy plus explicit `scoped`.
@@ -634,11 +639,11 @@ public:
 		// backend.dll for frmserver / other consumers (otherwise MSVC
 		// in Debug emits __imp_ stubs that the inline body can't
 		// satisfy across the DLL boundary).
-		long AppendProp(const ibString& strPropName, bool readable, bool writable, bool scoped, const long lPropNum, const long lPropAlias);
+		long AppendProp(const ibString& strPropName, bool readable, bool writable, bool scoped, const std::int64_t lPropNum, const long lPropAlias);
 
 		// Flag-based variant. Use eProp_Readable | eProp_Writable
 		// (or | eProp_Scoped for bc-local entries like ThisObject).
-		inline long AppendProp(const ibString& strPropName, unsigned int flags, const long lPropNum, const long lPropAlias) {
+		inline long AppendProp(const ibString& strPropName, unsigned int flags, const std::int64_t lPropNum, const long lPropAlias) {
 
 			//auto iterator = std::find_if(m_props.begin(), m_props.end(),
 			//	[strPropName](const auto& f) { return stringUtils::IsSameAs(f.m_fieldName, strPropName); });
@@ -692,7 +697,7 @@ public:
 			return m_props[lPropNum].m_lAlias;
 		}
 
-		long GetPropData(const long lPropNum) const {
+		std::int64_t GetPropData(const long lPropNum) const {
 			if (lPropNum < 0 || lPropNum >= GetNProps())
 				return ibNOT_FOUND;
 			return m_props[lPropNum].m_lData;
@@ -701,7 +706,7 @@ public:
 		// The row's data when that contributor appended it, ibNOT_FOUND for any other row — as GetMethodData.
 		template<class C, class M>
 			requires std::derived_from<C, M> && std::derived_from<M, ibValue>
-		long GetPropData(const long lPropNum, const C* obj, void (M::*fn)(ibMemberTable&) const) const {
+		std::int64_t GetPropData(const long lPropNum, const C* obj, void (M::*fn)(ibMemberTable&) const) const {
 			const long level = GetBinderLevel(obj, fn);
 			return level != ibNOT_FOUND && level == GetPropLevel(lPropNum) ? GetPropData(lPropNum) : ibNOT_FOUND;
 		}

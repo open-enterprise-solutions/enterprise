@@ -126,7 +126,7 @@ void ibValueMetaObjectSequence::ContributeTables(ibSchemaSnapshot& out) const
 	ibValueMetaObjectRegisterData::ContributeTables(out);
 	{
 		const std::shared_ptr<const ibBackendQueryable> own = GetQueryable();
-		ibSchemaTable& t = out.Shared(own->GetQueryTableId(), own->GetQueryTableName());
+		ibSchemaTable& t = out.Shared(GetAppMetaId(), own->GetQueryTableName());
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> byKey;
 		for (const ibValueMetaObjectDimension* dimension : GetDimensionArrayObject())
 			byKey.push_back(dimension->GetQueryColumn());

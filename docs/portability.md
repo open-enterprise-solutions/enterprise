@@ -552,7 +552,7 @@ Two lessons about *silencing* itself, both learned the hard way here:
   `-Wreorder` lines survived a setting meant to remove them. `#pragma GCC system_header` in the
   header is what works; it took the same class to 3.
 - Silence the vendor, fix ours. Of the same batch, `objinspect.h` and `toolBar.h` were **our**
-  headers, and one of them was re-reading `collection.GetID(i)` twice per loop iteration while
+  headers, and one of them was re-reading `collection.GetId(i)` twice per loop iteration while
   leaving the first read unused.
 
 Still open, in order of weight: ~~**the web is not built in CI**~~ and ~~`designer` compiles

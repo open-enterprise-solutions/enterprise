@@ -30,17 +30,17 @@ static_assert(sizeof(ibChar) == 2, "a name's and a text's character is two bytes
 static_assert(std::endian::native == std::endian::little, "OES-RPC reads its numbers where they lie: little-endian only");
 
 constexpr std::uint32_t kPacketHeader = 16;
-constexpr std::uint32_t kNodeHeader = 32;
-// 2: a guid has a kind of its own (ibDataKind::Guid). A packet of 1 — a base's, written before — holds its guids as
-// their text, which AsGuid reads, and is read as it is.
-constexpr std::uint16_t kVersion = 2;
+constexpr std::uint32_t kNodeHeader = 36;
+// 2: a guid has a kind of its own (ibDataKind::Guid). 3: a node's id is 64 bits — a row of a package's object names it
+// by its application's metaId (Max, 2026-12-09). A packet of another version is refused: nothing written before is read.
+constexpr std::uint16_t kVersion = 3;
 
 // A field's kind as its byte says it — ibDataKind's, and a Number written whole after them.
 constexpr unsigned char kWhole = 8;
 
 // The node's header, by its places (dataBuilder.h).
 constexpr std::uint32_t kLength = 0, kFieldsLength = 4, kFieldCount = 8, kChildCount = 12, kRawLength = 16,
-	kMetaId = 20, kClsid = 24;
+	kMetaId = 20, kClsid = 28;
 
 template<class T>
 T Rd(const unsigned char* base, std::uint32_t at) noexcept
@@ -163,11 +163,11 @@ unsigned char* Writable(ibMemoryBuffer& bytes)
 }
 
 // An empty node's header — what a node with no bytes reads as.
-void EmptyNode(unsigned char* at, ibClassId clsid = 0, ibMetaId metaId = 0) noexcept
+void EmptyNode(unsigned char* at, ibClassId clsid = 0, std::int64_t metaId = 0) noexcept
 {
 	std::memset(at, 0, kNodeHeader);
 	Wr(at, kLength, kNodeHeader);
-	Wr(at, kMetaId, static_cast<std::int32_t>(metaId));
+	Wr(at, kMetaId, metaId);
 	Wr(at, kClsid, static_cast<std::uint64_t>(clsid));
 }
 
@@ -475,7 +475,7 @@ ibDataValue ibDataValue::Array(std::vector<ibDataValue>&& items)
 // ibDataNode — the bytes, and where a change goes in them
 ////////////////////////////////////////////////////////////////////////////
 
-ibDataNode::ibDataNode(ibClassId clsid, ibMetaId metaId)
+ibDataNode::ibDataNode(ibClassId clsid, std::int64_t metaId)
 {
 	unsigned char* const at = static_cast<unsigned char*>(m_bytes.GetWriteBuf(kPacketHeader + kNodeHeader));
 	m_bytes.UngetWriteBuf(kPacketHeader + kNodeHeader);
@@ -671,9 +671,9 @@ ibClassId ibDataNode::GetClsid() const noexcept
 	return m_at != 0 ? static_cast<ibClassId>(Rd<std::uint64_t>(Base(), m_at + kClsid)) : 0;
 }
 
-ibMetaId ibDataNode::GetMetaId() const noexcept
+std::int64_t ibDataNode::GetMetaId() const noexcept
 {
-	return m_at != 0 ? static_cast<ibMetaId>(Rd<std::int32_t>(Base(), m_at + kMetaId)) : 0;
+	return m_at != 0 ? Rd<std::int64_t>(Base(), m_at + kMetaId) : 0;
 }
 
 std::optional<ibDataValue> ibDataNode::FindField(const ibDataKey& name) const
@@ -772,10 +772,10 @@ void ibDataNode::SetClsid(ibClassId clsid)
 	Wr(base, m_at + kClsid, static_cast<std::uint64_t>(clsid));
 }
 
-void ibDataNode::SetMetaId(ibMetaId metaId)
+void ibDataNode::SetMetaId(std::int64_t metaId)
 {
 	unsigned char* const base = Writable(Root().m_bytes);
-	Wr(base, m_at + kMetaId, static_cast<std::int32_t>(metaId));
+	Wr(base, m_at + kMetaId, metaId);
 }
 
 void ibDataNode::AddField(const ibDataKey& name, const ibDataValue& value)
@@ -903,7 +903,7 @@ ibDataNode& ibDataNode::Child(const ibDataKey& name)
 	return Handle(at + 4 + 2 * units, true);
 }
 
-ibDataNode& ibDataNode::AddChild(ibClassId clsid, ibMetaId metaId)
+ibDataNode& ibDataNode::AddChild(ibClassId clsid, std::int64_t metaId)
 {
 	Root();
 	const std::uint32_t at = NextNode(Base(), m_at);

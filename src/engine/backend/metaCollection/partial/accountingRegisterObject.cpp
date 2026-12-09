@@ -538,7 +538,7 @@ void ibValueRecordSetObjectAccountingRegister::DescribeReturnLine(ibMemberTable&
 
 bool ibValueRecordSetObjectAccountingRegister::ibValueAccountingLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaId& id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const std::int64_t id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
 	switch (id) {
 	case ePropAccountDimension:
 	case ePropAccountDimensionDr:
@@ -553,7 +553,7 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountingLine::GetPropVal
 
 bool ibValueRecordSetObjectAccountingRegister::ibValueAccountingLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	const ibMetaId& id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const std::int64_t id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
 
 	// ⭐⭐ THE BREAKDOWN IS A MAP, AND A WHOLE MAP MAY BE HANDED OVER.
 	//
@@ -862,12 +862,14 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountingKinds()
 	const auto judge = [&figures, meta](const ibValueMetaObjectAttributeBase* field, const ibMetaDescription& kind) {
 		const ibValueMetaObjectAttributeBase* debit  = meta->GetFieldSide(/*creditSide*/ false, field);
 		const ibValueMetaObjectAttributeBase* credit = meta->GetFieldSide(/*creditSide*/ true, field);
+		// The kind is a column of the account's chart, read inside it (IsAccountingKindKept).
+		const ibAppMetaId kindId = kind.GetByIdx(0);
 		if (debit == nullptr || credit == nullptr) {
-			figures.push_back({ field->GetAppMetaId(), kind.GetByIdx(0), ibAcctJudgedBy::EitherAccount });
+			figures.push_back({ field->GetAppMetaId(), kindId, ibAcctJudgedBy::EitherAccount });
 			return;
 		}
-		figures.push_back({ debit->GetAppMetaId(),  kind.GetByIdx(0), ibAcctJudgedBy::Account });
-		figures.push_back({ credit->GetAppMetaId(), kind.GetByIdx(0), ibAcctJudgedBy::CreditAccount });
+		figures.push_back({ debit->GetAppMetaId(),  kindId, ibAcctJudgedBy::Account });
+		figures.push_back({ credit->GetAppMetaId(), kindId, ibAcctJudgedBy::CreditAccount });
 	};
 
 	for (const ibValueMetaObjectDimension* dimension : meta->GetDimensionArrayObject()) {

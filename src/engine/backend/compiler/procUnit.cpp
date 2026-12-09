@@ -1025,6 +1025,17 @@ IB_NOINLINE void RaiseMemberNotFound(const ibValue& variable, const ibString& na
 	catch (const ibCoreException&) {
 		type = _("this value");
 	}
+
+	// ⭐ THE NAME IS THE VALUE'S, OF THE OTHER KIND: a property asked and a method of that name there, or a method asked
+	// (RaiseMethodNotFound ends here) and a property. `RegisterRecords.Stock.Write = true` was refused "'Write' is not a
+	// member of … - a member with a similar name: Write" (2026-12-09, a stand run) - the refusal offering the very name
+	// it refused. A member a module keeps to itself is not seen through the dot, and is not named here either.
+	const ibValue* const receiver = variable.GetRef();
+	if (const long method = receiver->FindMethod(name); method >= 0 && !receiver->IsMethodScoped(method))
+		Raise(ibScriptError_MemberIsMethod, name, type);
+	if (const long prop = receiver->FindProp(name); prop >= 0 && !receiver->IsPropScoped(prop))
+		Raise(ibScriptError_MemberIsProperty, name, type);
+
 	const ibString similarNames = ibSimilarNames(name, variable);
 	Raise(ibScriptError_MemberNotFound, name, similarNames.IsEmpty() ? type
 		: ibString::Format(_("%s - a member with a similar name: %s"), type, similarNames));

@@ -35,7 +35,7 @@ enum ibJournalColumn : ibMetaId {
 // …in the order a row lists them - the order of GetQueryColumns.
 const ibJournalColumn s_columns[] = { eJournalRef, eJournalDate, eJournalNumber, eJournalDocumentType, eJournalPosted, eJournalDeletionMark };
 
-ibMetaId JournalColumnId(ibJournalColumn which)
+ibQueryId JournalColumnId(ibJournalColumn which)
 {
 	return ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Derived, which);
 }
@@ -117,7 +117,7 @@ ibDocumentJournalQueryable::ibDocumentJournalQueryable(const ibValueMetaObjectDo
 //***********************************************************************
 
 ibDocumentJournalQueryable::ibTypeColumn::ibTypeColumn(const ibValueMetaObjectDocumentJournal* meta,
-	std::shared_ptr<const ibBackendQueryColumn> ref, ibMetaId id)
+	std::shared_ptr<const ibBackendQueryColumn> ref, ibQueryId id)
 	: m_meta(meta), m_ref(std::move(ref)), m_id(id)
 {
 	m_type.SetDefaultMetaType(g_valueTypeCLSID);
@@ -183,7 +183,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibDocumentJournalQuerya
 
 ibString ibDocumentJournalQueryable::GetQueryTableName() const
 {
-	return ibString::Format(ibT("%s%i"), m_meta->GetClassName(), m_meta->GetAppMetaId());
+	return ibString::Format(ibT("%s%lld"), m_meta->GetClassName(), static_cast<long long>(m_meta->GetAppMetaId()));
 }
 
 const ibUniqueKey& ibDocumentJournalQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
@@ -319,7 +319,7 @@ void ibDocumentJournalSource::FillSourceExplorer(ibSourceDataObject::ibSourceExp
 }
 
 // The reading's column of this id, asked afresh: the journal makes another reading when its documents change.
-static std::shared_ptr<const ibBackendQueryColumn> ReadingColumn(const ibValueMetaObjectDocumentJournal* meta, ibMetaId id)
+static std::shared_ptr<const ibBackendQueryColumn> ReadingColumn(const ibValueMetaObjectDocumentJournal* meta, ibQueryId id)
 {
 	for (const std::shared_ptr<const ibBackendQueryColumn>& column : meta->GetQueryable()->GetQueryColumns())
 		if (column->GetColumnId() == id)

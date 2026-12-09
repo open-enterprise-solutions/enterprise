@@ -125,7 +125,7 @@ void SayExternal(const ibMetaDataDocument* document, ibDataNode& result)
 	result.SetValue(ibT("file"), metaData->GetFileName());
 	if (root != nullptr) {
 		result.SetValue(ibT("name"), root->GetName());
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)root->GetAppMetaId()));
+		result.SetValue(ibT("id"), root->GetAppMetaId());
 	}
 	result.SetValue(ibT("modified"), document->IsModified());
 }

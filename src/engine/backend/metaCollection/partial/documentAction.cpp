@@ -44,7 +44,7 @@ namespace {
 // as the "save changes?" question of a closing form answers itself (docView.cpp).
 std::optional<ibDocumentPostingMode> AskPostingMode(const ibValueRecordDataObjectDocument& document)
 {
-	const ibDateTime date = document.GetValueByMetaId(*document.GetMetaObject()->GetDocumentDate()).GetDate();
+	const ibDateTime date = document.GetValueByMetaId(document.GetMetaObject()->GetDocumentDate()->GetAppMetaId()).GetDate();
 	const ibDateTime now = ibValueSystemFunction::CurrentDate().GetDate();
 	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 	if (frame == nullptr || date.BeginOfPeriod(ibTotalsPeriod::Day) != now.BeginOfPeriod(ibTotalsPeriod::Day))

@@ -159,7 +159,7 @@ public:
 			if (m_ownerTable == nullptr)
 				return nullptr;
 
-			unsigned int max_id = 0;
+			ibModelId max_id = 0;
 
 			for (auto& col : m_listColumnInfo) {
 				if (max_id < col->GetColumnId()) {

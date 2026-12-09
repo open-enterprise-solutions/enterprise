@@ -105,7 +105,8 @@ void ibFeatureOptionMembersView::FillData(ibDataNode& root)
 	// declared place (ibMetaGroupOrder); a stable sort leaves each group's own objects as the metadata gives them.
 	std::vector<ibValueMetaObject*> allowed;
 	for (ibValueMetaObject* object : metaData->GetAnyArrayObject()) {
-		if (object == nullptr || object->IsDeleted() || !object->IsFeatureOptionAllowed())
+		// …of its own application: a row is named by the bare metaId (the node's), which a package's objects repeat.
+		if (object == nullptr || object->IsDeleted() || object->GetMetaData() != metaData || !object->IsFeatureOptionAllowed())
 			continue;
 		allowed.push_back(object);
 	}

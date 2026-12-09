@@ -250,7 +250,7 @@ void ibDialogHomePageEditor::OnCommandMenu(wxCommandEvent& event)
 	if (event.GetId() == wxID_TOOL_ADD) {
 
 		ibDialogHomePageFormSelect dlg(this, m_metaObject);
-		if (dlg.ShowModal() == wxID_OK && dlg.GetSelectedForm() != wxNOT_FOUND) {
+		if (dlg.ShowModal() == wxID_OK && dlg.GetSelectedForm().IsOk()) {
 			// The same form MAY be attached twice: the runtime builds a form value per open
 			// (no compile cache outside the studio), so two cells are two independent forms
 			// — the same thing two tabs of one list would be.
@@ -463,7 +463,7 @@ void ibDialogHomePageFormSelect::FillTree()
 		}
 		else {
 			const ibAppMetaId owner = metaForm.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibHomePage::Owner);
-			if (owner == 0)
+			if (!owner.IsOk())
 				continue;
 			auto founded = groups.find(owner);
 			if (founded == groups.end()) {
@@ -484,7 +484,7 @@ void ibDialogHomePageFormSelect::FillTree()
 
 void ibDialogHomePageFormSelect::OnSelectionChanged(wxTreeEvent& event)
 {
-	m_selectedForm = wxNOT_FOUND;
+	m_selectedForm = ibAppMetaId();
 
 	const wxTreeItemId selection = event.GetItem();
 	if (selection.IsOk()) {
@@ -493,14 +493,14 @@ void ibDialogHomePageFormSelect::OnSelectionChanged(wxTreeEvent& event)
 			m_selectedForm = data->GetFormId();
 	}
 
-	m_buttonOK->Enable(m_selectedForm != wxNOT_FOUND);
+	m_buttonOK->Enable(m_selectedForm.IsOk());
 
 	event.Skip();
 }
 
 void ibDialogHomePageFormSelect::OnItemActivated(wxTreeEvent& event)
 {
-	if (m_selectedForm != wxNOT_FOUND)
+	if (m_selectedForm.IsOk())
 		EndModal(wxID_OK);
 
 	event.Skip();

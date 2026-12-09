@@ -20,9 +20,9 @@ bool ibCommandDescriptionMemory::LoadData(ibReaderMemory& reader, ibCommandDescr
 		return true;
 	const unsigned int count = reader.r_u32();
 	for (unsigned int i = 0; i < count; i++) {
-		if (reader.elapsed() < static_cast<int>(sizeof(std::uint32_t)))
+		if (reader.elapsed() < static_cast<int>(sizeof(std::int64_t)))
 			break;
-		cmdDesc.AppendCommand((ibMetaId)reader.r_u32());
+		cmdDesc.AppendCommand(reader.r_s64());
 	}
 	// Object-item command TYPE trails the id path (eof-guard: a pre-object-item blob leaves it Default).
 	if (!reader.eof())
@@ -35,7 +35,7 @@ bool ibCommandDescriptionMemory::SaveData(ibWriterMemory& writer, const ibComman
 	const std::vector<ibCommandHop>& path = cmdDesc.GetPath();
 	writer.w_u32((unsigned int)path.size());
 	for (const ibCommandHop& hop : path)
-		writer.w_u32((unsigned int)hop.m_id);
+		writer.w_s64(hop.m_id);
 	writer.w_u32((unsigned int)cmdDesc.GetCommandType());   // object-item command type (Default for real commands)
 	return true;
 }
@@ -100,7 +100,7 @@ bool ibCommandDescriptionMemory::ReadNode(const ibDataValue& value, ibCommandDes
 	for (const ibDataValue& hop : hops->AsArray()) {
 		if (hop.Kind() != ibDataKind::Number)
 			return false;
-		read.AppendCommand((ibMetaId)hop.AsInt());
+		read.AppendCommand(hop.AsInt());
 	}
 	read.SetCommandType(type);
 
@@ -114,7 +114,7 @@ bool ibCommandDescriptionMemory::WriteNode(ibDataValue& value, const ibCommandDe
 
 	std::vector<ibDataValue> hops;
 	for (const ibCommandHop& hop : cmdDesc.GetPath())
-		hops.push_back(ibDataValue::Int((std::int64_t)hop.m_id));
+		hops.push_back(ibDataValue::Int(hop.m_id));
 
 	node->AddField(kHopsField, ibDataValue::Array(hops));
 	node->AddField(kTypeField, ibDataValue::Int((std::int64_t)cmdDesc.GetCommandType()));

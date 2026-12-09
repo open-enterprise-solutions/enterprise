@@ -88,7 +88,7 @@ bool ibPropertyCommandSource::CopyNodeValue(ibDataValue& value) const
 			? metaData->FindAnyObjectByFilter<ibValueMetaObjectCommand>(hop.m_id, { g_metaSharedCommandCLSID, g_metaCommandCLSID }, true)
 			: nullptr;
 		if (command != nullptr) { writer.w_u8(kHopGuid); writer.w_stringZ(command->GetCommonGuid().str()); }
-		else                    { writer.w_u8(kHopRaw);  writer.w_u32((unsigned int)hop.m_id); }
+		else                    { writer.w_u8(kHopRaw);  writer.w_s64(hop.m_id); }
 	}
 	writer.w_u32((unsigned int)desc.GetCommandType());
 	value = ibDataValue::Binary(writer.buffer());
@@ -115,10 +115,10 @@ bool ibPropertyCommandSource::PasteNodeValue(const ibDataValue& value)
 			break;
 		if (reader.r_u8() == kHopGuid) {
 			const ibGuid guid(reader.r_stringZ());
-			desc.AppendCommand(metaData != nullptr ? metaData->MetaIdByGuid(guid) : ibAppMetaId(ibNOT_FOUND));   // the pasted command's
+			desc.AppendCommand(metaData != nullptr ? metaData->MetaIdByGuid(guid) : ibAppMetaId());   // the pasted command's
 		}
 		else {
-			desc.AppendCommand((ibMetaId)reader.r_u32());
+			desc.AppendCommand(reader.r_s64());
 		}
 	}
 	if (!reader.eof())

@@ -97,12 +97,12 @@ TEST(CalcScheduleDescription, TheRegisterIsWhatMakesASchedule)
 {
 	ibCalcScheduleDescription schedule;
 	EXPECT_FALSE(schedule.IsOk());
-	schedule.SetSchedule(10, 0, 0);
+	schedule.SetSchedule(ibAppMetaId(0, 10), ibAppMetaId(), ibAppMetaId());
 	EXPECT_TRUE(schedule.IsOk());
 	schedule.ClearSchedule();
 	EXPECT_FALSE(schedule.IsOk());
-	EXPECT_EQ(0, schedule.GetValue());
-	EXPECT_EQ(0, schedule.GetDate());
+	EXPECT_FALSE(schedule.GetValue().IsOk());
+	EXPECT_FALSE(schedule.GetDate().IsOk());
 }
 
 // A link names a dimension OF the register it was made for: another register takes the links away, while the same
@@ -110,27 +110,27 @@ TEST(CalcScheduleDescription, TheRegisterIsWhatMakesASchedule)
 TEST(CalcScheduleDescription, AnotherRegisterTakesTheLinksAway)
 {
 	ibCalcScheduleDescription schedule;
-	schedule.SetSchedule(10, 11, 12);
-	schedule.SetLink(20, 30);
-	schedule.SetSchedule(10, 13, 12);
-	EXPECT_EQ(30, schedule.GetLinkedField(20));
-	schedule.SetSchedule(40, 11, 12);
+	schedule.SetSchedule(ibAppMetaId(0, 10), ibAppMetaId(0, 11), ibAppMetaId(0, 12));
+	schedule.SetLink(ibAppMetaId(0, 20), ibAppMetaId(0, 30));
+	schedule.SetSchedule(ibAppMetaId(0, 10), ibAppMetaId(0, 13), ibAppMetaId(0, 12));
+	EXPECT_EQ(ibAppMetaId(0, 30), schedule.GetLinkedField(ibAppMetaId(0, 20)));
+	schedule.SetSchedule(ibAppMetaId(0, 40), ibAppMetaId(0, 11), ibAppMetaId(0, 12));
 	EXPECT_TRUE(schedule.GetLinks().empty());
-	EXPECT_EQ(0, schedule.GetLinkedField(20));
+	EXPECT_FALSE(schedule.GetLinkedField(ibAppMetaId(0, 20)).IsOk());
 }
 
 // One link per dimension of the schedule: set again it is replaced, set to nothing it is gone.
 TEST(CalcScheduleDescription, OneLinkPerDimension)
 {
 	ibCalcScheduleDescription schedule;
-	schedule.SetSchedule(10, 11, 12);
-	schedule.SetLink(20, 30);
-	schedule.SetLink(20, 31);
+	schedule.SetSchedule(ibAppMetaId(0, 10), ibAppMetaId(0, 11), ibAppMetaId(0, 12));
+	schedule.SetLink(ibAppMetaId(0, 20), ibAppMetaId(0, 30));
+	schedule.SetLink(ibAppMetaId(0, 20), ibAppMetaId(0, 31));
 	ASSERT_EQ(1u, schedule.GetLinks().size());
-	EXPECT_EQ(31, schedule.GetLinkedField(20));
-	schedule.SetLink(20, 0);
+	EXPECT_EQ(ibAppMetaId(0, 31), schedule.GetLinkedField(ibAppMetaId(0, 20)));
+	schedule.SetLink(ibAppMetaId(0, 20), ibAppMetaId());
 	EXPECT_TRUE(schedule.GetLinks().empty());
-	schedule.SetLink(0, 31);   // a link to no dimension is no link
+	schedule.SetLink(ibAppMetaId(), ibAppMetaId(0, 31));   // a link to no dimension is no link
 	EXPECT_TRUE(schedule.GetLinks().empty());
 }
 
@@ -138,16 +138,16 @@ TEST(CalcScheduleDescription, OneLinkPerDimension)
 TEST(CalcScheduleDescription, SurvivesItsNode)
 {
 	ibCalcScheduleDescription schedule;
-	schedule.SetSchedule(10, 11, 12);
-	schedule.SetLink(20, 30);
-	schedule.SetLink(21, 31);
+	schedule.SetSchedule(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 10), ibAppMetaId(0, 11), ibAppMetaId(0, 12));   // a package's register: all 56 bits
+	schedule.SetLink(ibAppMetaId(0, 20), ibAppMetaId(0, 30));
+	schedule.SetLink(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 21), ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 31));   // …and a package's fields
 
 	ibDataValue node;
 	ASSERT_TRUE(ibCalcScheduleDescriptionMemory::WriteNode(node, schedule));
 
 	ibCalcScheduleDescription read;
-	read.SetSchedule(99, 98, 97);   // whatever was there before is replaced, not merged
-	read.SetLink(96, 95);
+	read.SetSchedule(ibAppMetaId(0, 99), ibAppMetaId(0, 98), ibAppMetaId(0, 97));   // whatever was there before is replaced, not merged
+	read.SetLink(ibAppMetaId(0, 96), ibAppMetaId(0, 95));
 	ASSERT_TRUE(ibCalcScheduleDescriptionMemory::ReadNode(node, read));
 	EXPECT_EQ(schedule, read);
 }
@@ -156,8 +156,8 @@ TEST(CalcScheduleDescription, SurvivesItsNode)
 TEST(CalcScheduleDescription, NothingSavedIsNoSchedule)
 {
 	ibCalcScheduleDescription read;
-	read.SetSchedule(10, 11, 12);
-	read.SetLink(20, 30);
+	read.SetSchedule(ibAppMetaId(0, 10), ibAppMetaId(0, 11), ibAppMetaId(0, 12));
+	read.SetLink(ibAppMetaId(0, 20), ibAppMetaId(0, 30));
 	ASSERT_TRUE(ibCalcScheduleDescriptionMemory::ReadNode(ibDataValue(), read));
 	EXPECT_FALSE(read.IsOk());
 	EXPECT_TRUE(read.GetLinks().empty());

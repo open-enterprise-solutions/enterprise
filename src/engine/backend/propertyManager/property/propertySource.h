@@ -22,7 +22,6 @@ public:
 
 #pragma region _value_
 	ibSourceId GetValueAsSource() const;
-	ibGuid GetValueAsSourceGuid() const;
 	ibTypeDescription& GetValueAsTypeDesc(bool fillTypeDesc = true) const;
 
 	// The binding address — a single ordered metaId path stored in the variant. Returned

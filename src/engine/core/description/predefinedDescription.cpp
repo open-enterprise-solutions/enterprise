@@ -9,7 +9,7 @@ namespace {
 ibDataValue WriteAttribute(const ibPredefinedAttributeDescription& attribute)
 {
 	auto node = std::make_shared<ibDataNode>();
-	node->SetValue(ibT("Id"), (std::int32_t)attribute.m_id);
+	node->SetValue(ibT("Id"), attribute.m_id);
 	node->SetValue(ibT("Name"), attribute.m_name);
 	node->SetValue(ibT("Title"), attribute.m_title);
 	node->SetValue(ibT("Help"), attribute.m_help);
@@ -50,7 +50,7 @@ bool ReadAttribute(const ibDataValue& value, ibPredefinedAttributeDescription& a
 	if (!node)
 		return false;
 
-	attribute.m_id = (ibMetaId)node->GetValue<ibAppMetaId>(ibT("Id"));
+	attribute.m_id = node->GetValue<ibAppMetaId>(ibT("Id"));
 	attribute.m_name = node->GetValue<ibString>(ibT("Name"));
 	attribute.m_title = node->GetValue<ibString>(ibT("Title"));
 	attribute.m_help = node->GetValue<ibString>(ibT("Help"));
@@ -111,7 +111,7 @@ ibDataValue WriteCells(const ibPredefinedRowDescription& row)
 	std::vector<ibDataValue> cells;
 	for (const auto& cell : row) {
 		auto entry = std::make_shared<ibDataNode>();
-		entry->SetValue(ibT("Id"), (std::int32_t)cell.first);
+		entry->SetValue(ibT("Id"), cell.first);
 		WriteCell(*entry, cell.second);
 		cells.push_back(ibDataValue::Child(entry));
 	}
@@ -127,7 +127,7 @@ bool ReadCells(const ibDataValue& value, ibPredefinedRowDescription& row)
 		ibPredefinedCellDescription cell;
 		if (!read || !ReadCell(*read, cell))
 			return false;
-		row.insert_or_assign((ibMetaId)read->GetValue<ibAppMetaId>(ibT("Id")), std::move(cell));
+		row.insert_or_assign(read->GetValue<ibAppMetaId>(ibT("Id")), std::move(cell));
 	}
 	return true;
 }
@@ -184,7 +184,7 @@ bool ibPredefinedItemDescriptionMemory::WriteNode(ibDataValue& value, const ibPr
 				rows.push_back(ibDataValue::Child(row));
 			}
 			auto entry = std::make_shared<ibDataNode>();
-			entry->SetValue(ibT("Table"), (std::int32_t)table.first);
+			entry->SetValue(ibT("Table"), table.first);
 			entry->AddField(ibT("Rows"), ibDataValue::Array(std::move(rows)));
 			tables.push_back(ibDataValue::Child(entry));
 		}
@@ -218,7 +218,7 @@ bool ibPredefinedItemDescriptionMemory::ReadNode(const ibDataValue& value, ibPre
 			const auto rows = entry ? entry->FindField(ibT("Rows")) : std::nullopt;
 			if (!rows || rows->Kind() != ibDataKind::Array)
 				return false;
-			auto& lines = item.m_tables[(ibMetaId)entry->GetValue<ibAppMetaId>(ibT("Table"))];
+			auto& lines = item.m_tables[entry->GetValue<ibAppMetaId>(ibT("Table"))];
 			for (const ibDataValue& row : rows->AsArray()) {
 				const std::optional<ibDataNode> line = row.AsChild();
 				const auto cells = line ? line->FindField(ibT("Row")) : std::nullopt;
@@ -247,7 +247,7 @@ bool ibPredefinedDescriptionMemory::WriteNode(ibDataValue& value, const ibPredef
 	std::vector<ibDataValue> tables;
 	for (const ibPredefinedTableDescription& table : description.m_tables) {
 		auto node = std::make_shared<ibDataNode>();
-		node->SetValue(ibT("Id"), (std::int32_t)table.m_id);
+		node->SetValue(ibT("Id"), table.m_id);
 		node->SetValue(ibT("Name"), table.m_name);
 		node->SetValue(ibT("Title"), table.m_title);
 		std::vector<ibDataValue> columns;
@@ -308,7 +308,7 @@ bool ibPredefinedDescriptionMemory::ReadNode(const ibDataValue& value, ibPredefi
 			if (!node)
 				return false;
 			ibPredefinedTableDescription table;
-			table.m_id = (ibMetaId)node->GetValue<ibAppMetaId>(ibT("Id"));
+			table.m_id = node->GetValue<ibAppMetaId>(ibT("Id"));
 			table.m_name = node->GetValue<ibString>(ibT("Name"));
 			table.m_title = node->GetValue<ibString>(ibT("Title"));
 			if (const auto columns = node->FindField(ibT("Columns")); columns && columns->Kind() == ibDataKind::Array) {

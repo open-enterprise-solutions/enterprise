@@ -124,11 +124,12 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 
 	ibRequireOpenBase();
 
-	// L3's own table (no runtime ibValueModelTable) — keyed by metaId; the script egress
-	// (ibRegSelectionToTable) rebuilds the runtime table from the selection + the slice's columns.
+	// L3's own table (no runtime ibValueModelTable) — keyed by the application's metaId (a package's attribute of the
+	// register beside the register's own); the script egress (ibRegSelectionToTable) rebuilds the runtime table from
+	// the selection + the slice's columns.
 	ibQueryRamTable retTable;
 	for (const auto object : meta->GetGenericAttributeArrayObject())
-		retTable.AddColumn(object->GetMetaId(), object->GetName(), object->GetTypeDesc());
+		retTable.AddColumn(object->GetAppMetaId(), object->GetName(), object->GetTypeDesc());
 
 	if (meta->GetPeriodicity() != ibPeriodicity::eNonPeriodic ||
 		meta->GetWriteRegisterMode() == ibWriteRegisterMode::eSubordinateRecorder) {
@@ -440,7 +441,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 		// would be the one nobody looked at. A slice that cannot be computed is an error, and the
 		// caller is entitled to hear which.
 		// One buffer for every row, laid down whole (AppendRow, #646); a value that could not be read is not a cell.
-		std::vector<ibMetaId> ids;
+		std::vector<ibQueryId> ids;
 		std::vector<ibValue> cells;
 		ibQueryResult rs = ibDatabaseQueryBuilder().ExecuteIR(sliceIr);
 		while (rs.Next()) {
@@ -449,7 +450,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 			for (const auto object : meta->GetGenericAttributeArrayObject()) {
 				ibValue retValue;
 				if (ibDbTableProvider::GetValueAttribute(object, retValue, rs)) {
-					ids.push_back(object->GetMetaId());
+					ids.push_back(object->GetAppMetaId());
 					cells.push_back(std::move(retValue));
 				}
 			}

@@ -84,13 +84,13 @@ bool CallTool(const wxChar* name, const ibDataNode& params, ibDataNode& result, 
 	return tool != nullptr && tool->Call(params, result, refusal);
 }
 
-ibAppMetaId Create(const wxChar* kind, const wxChar* name, const ibAppMetaId& parent, const wxChar* formType = nullptr)
+ibAppMetaId Create(const wxChar* kind, const wxChar* name, const ibAppMetaId& parent = ibAppMetaId(), const wxChar* formType = nullptr)
 {
 	ibDataNode params, result;
 	params.SetValue(ibT("kind"), ibString(kind));
 	params.SetValue(ibT("name"), ibString(name));
-	if (parent > 0)
-		params.AddField(ibT("parentId"), ibDataValue::Int(parent));
+	if (parent.IsOk())
+		params.SetValue(ibT("parentId"), parent);
 	if (formType != nullptr) {
 		auto properties = std::make_shared<ibDataNode>();
 		properties->SetValue(ibT("FormType"), ibString(formType));
@@ -98,7 +98,7 @@ ibAppMetaId Create(const wxChar* kind, const wxChar* name, const ibAppMetaId& pa
 	}
 	ibString refusal;
 	EXPECT_TRUE(CallTool(wxT("metadata_create"), params, result, refusal)) << refusal.ToStdString();
-	return result.GetValue<ibAppMetaId>(ibT("id"));
+	return result.GetValue<ibAppMetaId>(ibT("id"));   // an MCP id is the application's metaId (core/appMetaId.h)
 }
 
 ibValueMetaObject* ChildNamed(ibValueMetaObject* parent, const ibClassId& clsid, const wxChar* name)
@@ -114,7 +114,7 @@ ibValueMetaObject* ChildNamed(ibValueMetaObject* parent, const ibClassId& clsid,
 bool NamesMetaId(const ibTypeDescription& type, const ibAppMetaId& id)
 {
 	for (const ibClassId clsid : type.GetClsidList())
-		if (IsMetaValue(clsid) && (ibMetaId)clsid_metaID(clsid) == id)
+		if (IsMetaValue(clsid) && clsid_appMetaId(clsid) == id)
 			return true;
 	return false;
 }
@@ -183,18 +183,18 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ASSERT_TRUE(cfg->RunDatabase());
 
 	// The original: an attribute, a command, an object form with a field on the attribute and a button on the command.
-	const ibAppMetaId toolId = Create(wxT("DataTool"), wxT("Mover"), 0);
-	ASSERT_GT(toolId, 0);
+	const ibAppMetaId toolId = Create(wxT("DataTool"), wxT("Mover"));
+	ASSERT_TRUE(toolId.IsOk());
 	const ibAppMetaId amountId = Create(wxT("Attribute"), wxT("Amount"), toolId);
 	const ibAppMetaId actId = Create(wxT("Command"), wxT("Act"), toolId);
 	const ibAppMetaId formId = Create(wxT("Form"), wxT("Main"), toolId, wxT("FormDataTool"));
-	ASSERT_GT(amountId, 0);
-	ASSERT_GT(actId, 0);
-	ASSERT_GT(formId, 0);
+	ASSERT_TRUE(amountId.IsOk());
+	ASSERT_TRUE(actId.IsOk());
+	ASSERT_TRUE(formId.IsOk());
 
 	auto add = [&](const wxChar* cls) {
 		ibDataNode params, result;
-		params.AddField(ibT("form"), ibDataValue::Int(formId));
+		params.SetValue(ibT("form"), formId);
 		params.SetValue(ibT("class"), ibString(cls));
 		ibString refusal;
 		EXPECT_TRUE(CallTool(wxT("form_add"), params, result, refusal)) << refusal.ToStdString();
@@ -202,7 +202,7 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	};
 	auto bind = [&](std::int64_t control, const wxChar* property, const wxChar* path) {
 		ibDataNode params, result;
-		params.AddField(ibT("form"), ibDataValue::Int(formId));
+		params.SetValue(ibT("form"), formId);
 		params.AddField(ibT("control"), ibDataValue::Int(control));
 		params.SetValue(ibT("property"), ibString(property));
 		params.SetValue(ibT("path"), ibString(path));
@@ -219,7 +219,7 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ibValueMetaObjectDataTool* original = nullptr;
 	ibValueMetaObject* const root = cfg->GetRootMetaObject();
 	for (unsigned int idx = 0; idx < root->GetChildCount() && original == nullptr; idx++)
-		if (root->GetChild(idx)->GetAppMetaId() == (ibMetaId)toolId)
+		if (root->GetChild(idx)->GetAppMetaId() == toolId)   // an MCP id is the application's metaId (core/appMetaId.h)
 			original = dynamic_cast<ibValueMetaObjectDataTool*>(root->GetChild(idx));
 	ASSERT_NE(original, nullptr);
 
@@ -239,15 +239,15 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ASSERT_NE(copy, nullptr);
 
 	// Every object of the copy has an id of its own: the root, the parts, the predefined children (its modules).
-	EXPECT_NE(copy->GetAppMetaId(), (ibMetaId)toolId);
+	EXPECT_NE(copy->GetAppMetaId(), toolId);
 	ibValueMetaObject* const amount = ChildNamed(copy, g_metaAttributeCLSID, wxT("Amount"));
 	ibValueMetaObject* const act = ChildNamed(copy, g_metaCommandCLSID, wxT("Act"));
 	auto* const form = dynamic_cast<ibValueMetaObjectFormBase*>(ChildNamed(copy, g_metaFormCLSID, wxT("Main")));
 	ASSERT_NE(amount, nullptr);
 	ASSERT_NE(act, nullptr);
 	ASSERT_NE(form, nullptr);
-	EXPECT_NE(amount->GetAppMetaId(), (ibMetaId)amountId);
-	EXPECT_NE(act->GetAppMetaId(), (ibMetaId)actId);
+	EXPECT_NE(amount->GetAppMetaId(), amountId);
+	EXPECT_NE(act->GetAppMetaId(), actId);
 	for (unsigned int idx = 0; idx < copy->GetChildCount(); idx++) {
 		ibValueMetaObject* const child = copy->GetChild(idx);
 		for (unsigned int other = 0; other < original->GetChildCount(); other++)
@@ -270,7 +270,7 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ASSERT_NE(command, nullptr);
 	const ibCommandDescription& commandDesc = command->GetValueAsCommandDesc();
 	ASSERT_EQ(commandDesc.m_listCommand.size(), 1u);
-	EXPECT_EQ(commandDesc.m_listCommand[0].m_id, act->GetAppMetaId());
+	EXPECT_EQ(commandDesc.m_listCommand[0].m_id, act->GetAppMetaId());   // a command's hop is its application metaId
 
 	// The field shows the copy's attribute: the head hop is the form's own attribute and stays, the next is Amount.
 	ibValueFrame* const field = valueForm->FindControlById((ibFormId)fieldId);
@@ -279,13 +279,13 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ASSERT_NE(source, nullptr);
 	const ibSourceDescription& sourceDesc = source->GetValueAsSourceDesc();
 	ASSERT_EQ(sourceDesc.m_listSource.size(), 2u);
-	EXPECT_EQ(sourceDesc.m_listSource[1].m_id, amount->GetAppMetaId());
+	EXPECT_EQ(sourceDesc.m_listSource[1].m_id, amount->GetAppMetaId());   // a field's hop is its application metaId
 
 	// The main attribute is typed by the copy itself: an object form's main is made from its object.
 	ibFormAttributeValue* const main = valueForm->GetMainAttribute();
 	ASSERT_NE(main, nullptr);
 	EXPECT_TRUE(NamesMetaId(main->GetTypeDesc(), copy->GetAppMetaId()));
-	EXPECT_FALSE(NamesMetaId(main->GetTypeDesc(), (ibMetaId)toolId));
+	EXPECT_FALSE(NamesMetaId(main->GetTypeDesc(), toolId));
 }
 
 // A file this build cannot read is refused in words that name it. A quiet false was a report opened in the application
@@ -335,21 +335,21 @@ TEST_F(MetadataMergeIds, AnExternalAnswersTheApplicationsReferenceByItsId)
 	}
 	ASSERT_TRUE(cfg->RunDatabase());
 
-	const ibAppMetaId documentId = Create(wxT("Document"), wxT("Asset"), 0);
-	const ibAppMetaId toolId = Create(wxT("DataTool"), wxT("Mover"), 0);
-	ASSERT_GT(documentId, 0);
-	ASSERT_GT(toolId, 0);
+	const ibAppMetaId documentId = Create(wxT("Document"), wxT("Asset"));
+	const ibAppMetaId toolId = Create(wxT("DataTool"), wxT("Mover"));
+	ASSERT_TRUE(documentId.IsOk());
+	ASSERT_TRUE(toolId.IsOk());
 
 	ibValueMetaObjectDataTool* original = nullptr;
 	ibValueMetaObject* const root = cfg->GetRootMetaObject();
 	for (unsigned int idx = 0; idx < root->GetChildCount() && original == nullptr; idx++)
-		if (root->GetChild(idx)->GetAppMetaId() == (ibMetaId)toolId)
+		if (root->GetChild(idx)->GetAppMetaId() == toolId)   // an MCP id is the application's metaId (core/appMetaId.h)
 			original = dynamic_cast<ibValueMetaObjectDataTool*>(root->GetChild(idx));
 	ASSERT_NE(original, nullptr);
 
-	const ibClassId reference = cfg->GetIdObjectFromMetaId((ibMetaId)documentId, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
+	const ibClassId reference = cfg->GetIdObjectFromMetaId(documentId, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
 	ASSERT_NE(reference, (ibClassId)0);
 
 	const auto external = std::make_shared<ibMetaDataDataTool>(cfg, original);
-	EXPECT_EQ(external->GetIdObjectFromMetaId((ibMetaId)documentId, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference), reference);
+	EXPECT_EQ(external->GetIdObjectFromMetaId(documentId, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference), reference);
 }

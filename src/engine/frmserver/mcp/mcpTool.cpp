@@ -318,7 +318,7 @@ std::vector<ibString> ibMcpRoleNames(const ibUserInfo& who)
 		const ibValueMetaObjectRole* const object = metaData != nullptr
 			? metaData->FindAnyObjectByFilter<ibValueMetaObjectRole>(role.m_miRoleId) : nullptr;
 		ibString name = object != nullptr ? object->GetName()
-			: ibString::Format(ibMcpText("role %d, no longer in the application"), static_cast<int>(role.m_miRoleId));
+			: ibString::Format(ibMcpText("role %lld, no longer in the application"), static_cast<long long>(role.m_miRoleId));
 		if (role.m_mode == ibRoleCompositionMode_Intersection)
 			name << ibMcpText(" (restricting)");
 		names.push_back(std::move(name));
@@ -449,16 +449,16 @@ const ibMcpTool* ibFindMcpTool(const ibString& name)
 ibString ibMcpNameOf(const ibDataNode& params, const ibString& field)
 {
 	const ibAppMetaId id = params.GetValue<ibAppMetaId>(field);
-	if (id <= 0)
+	if (!id.IsOk())
 		return ibEmptyString;
 
 	ibString refusal;
 	if (ibMetaData* const metaData = ibMcpMetaDataNamed(params, refusal)) {
-		if (ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id))
+		if (ibValueMetaObject* object = ibFindMetaObjectById(metaData, id))
 			return object->GetName();
 	}
 
-	return ibString::Format(ibT("#%i"), (int)id);
+	return ibString::Format(ibT("#%lld"), static_cast<long long>(id));
 }
 
 namespace {
@@ -889,11 +889,11 @@ int ibMcpSayObjectLinks(const ibString& text, ibMetaData* metaData,
 		if (last == first || last >= text.length() || text[last] != ibT(')'))
 			continue;
 
-		long id = 0;
-		if (!text.Mid(first, last - first).ToLong(&id))
+		long long id = 0;
+		if (!text.Mid(first, last - first).ToLongLong(&id))
 			continue;
 
-		if (!seen.insert((long long)id).second)
+		if (!seen.insert(id).second)
 			continue;      // the same object linked twice is one fact, not two
 
 		// The label is what the WRITER believed the id names, and comparing the two is the whole
@@ -910,11 +910,11 @@ int ibMcpSayObjectLinks(const ibString& text, ibMetaData* metaData,
 		}
 
 		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-		entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
+		entry->AddField(ibT("id"), ibDataValue::Int(id));
 		if (!label.IsEmpty())
 			entry->SetValue(ibT("label"), label);
 
-		ibValueMetaObject* target = ibFindMetaObjectById(metaData, (ibMetaId)id);
+		ibValueMetaObject* target = ibFindMetaObjectById(metaData, id);
 
 		if (target == nullptr) {
 			entry->AddField(ibT("broken"), ibDataValue::Bool(true));
@@ -952,7 +952,7 @@ void ibMcpSayObject(const ibValueMetaObject* object, ibDataNode& node, bool with
 
 	// Asked of the object, in the object's own words. Nothing here knows a storage key, so a
 	// metatype is free to change how it saves itself without changing what a caller reads.
-	node.AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
+	node.SetValue(ibT("id"), object->GetAppMetaId());   // the application's metaId (core/appMetaId.h)
 	node.SetValue(ibT("name"), object->GetName());
 	node.SetValue(ibT("kind"), object->GetClassName());
 
@@ -1114,10 +1114,11 @@ void ibMcpSayChoiceParameters(const ibPropertyObject* field, const ibChoiceParam
 
 namespace {
 
-// The id a name stands for in one of the property's lists, and every name the list offers — for the refusal.
-ibMetaId ChoiceNamed(const ibPropertyChoiceList& list, const ibString& asked, ibString& offered)
+// The id a name stands for in one of the property's lists, as the list holds it (the application's metaId among them), and every
+// name the list offers — for the refusal.
+std::int64_t ChoiceNamed(const ibPropertyChoiceList& list, const ibString& asked, ibString& offered)
 {
-	ibMetaId found = 0;
+	std::int64_t found = 0;
 	for (unsigned int idx = 0; idx < list.GetCount(); idx++) {
 		offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << list.GetName(idx);
 		if (list.GetName(idx).IsSameAs(asked, false))
@@ -1290,16 +1291,16 @@ bool ibMcpReadChoiceParameters(const ibPropertyObject* field, ibPropertyChoicePa
 		// The parameter, looked for in every type this field may hold: a composite field refers
 		// to more than one thing and they do not have the same fields.
 		ibString offeredParameters;
-		for (unsigned int type = 0; type < targets.GetCount() && row.m_parameter == 0; type++) {
+		for (unsigned int type = 0; type < targets.GetCount() && !row.m_parameter.IsOk(); type++) {
 			ibPropertyChoiceList fields;
-			property->GetParameterList(metaData->GetIdObjectFromMetaId((ibMetaId)targets.GetId(type), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference), fields);
+			property->GetParameterList(metaData->GetIdObjectFromMetaId(targets.GetId(type), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference), fields);
 			ibString ofThisType;
 			row.m_parameter = ChoiceNamed(fields, parameter, ofThisType);
 			if (!ofThisType.IsEmpty())
 				offeredParameters << (offeredParameters.IsEmpty() ? ibT("") : ibT(", ")) << ofThisType;
 		}
 
-		if (row.m_parameter == 0) {
+		if (!row.m_parameter.IsOk()) {
 			refusal = offeredParameters.IsEmpty()
 				? ibString::Format(ibMcpText("'%s' refers to nothing whose fields could be filtered - a choice "
 					"parameter narrows a list of something."), named)
@@ -1469,7 +1470,7 @@ void ibMcpSayProperties(const ibPropertyObject* object, ibDataNode& node,
 				if (everyChoice || words.size() < inlineLimit) {
 
 					auto item = std::make_shared<ibDataNode>();
-					item->SetValue(ibT("id"), (int)choices.GetId(choice));
+					item->SetValue(ibT("id"), choices.GetId(choice));   // 64 bits: the application's metaId among them
 					item->SetValue(ibT("name"), choices.GetName(choice));
 					if (!choices.GetSynonym(choice).IsEmpty())
 						item->SetValue(ibT("synonym"), choices.GetSynonym(choice));
@@ -1754,22 +1755,22 @@ ibValueMetaObject* ibMcpObjectNamed(const ibDataNode& params, ibString& refusal,
 		return nullptr;
 	}
 
-	const ibAppMetaId id = given->AsInt();
+	const ibAppMetaId id(given->AsInt());
 
-	if (id <= 0) {
+	if (!id.IsOk()) {
 		refusal = ibString::Format(
 			ibMcpText("`%s` must be a NodeId, and ids start at 1."), field);
 		return nullptr;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, id);
 
 	if (object == nullptr) {
 		const ibString external = params.GetValue<ibString>(ibMcpMetaDataArgument().Name());
 		refusal = external.IsEmpty()
-			? ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id)
-			: ibString::Format(ibMcpText("Nothing in '%s' has id %i - metadata_tree with the same `metadata` lists "
-				  "its own."), external, (int)id);
+			? ibString::Format(ibMcpText("Nothing in this application has id %lld."), static_cast<long long>(id))
+			: ibString::Format(ibMcpText("Nothing in '%s' has id %lld - metadata_tree with the same `metadata` lists "
+				  "its own."), external, static_cast<long long>(id));
 		return nullptr;
 	}
 
@@ -2314,7 +2315,7 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 		// read the list back can point at an entry by its id and be right whatever it is called.
 		auto asked = params.FindField(ibMcpValueArgument().Name());
 		const bool byNumber = asked && asked->Kind() == ibDataKind::Number;
-		const long askedId = byNumber ? (long)asked->AsNumber().ToInt() : 0;
+		const std::int64_t askedId = byNumber ? asked->AsInt() : 0;   // 64 bits, as a choice's id is
 
 		// …and the WORD only when a word came. Read as text unconditionally, a number was refused
 		// here as `ibDataValue: wrong value kind (expected 4, got 2)` before the id was ever looked
@@ -2361,7 +2362,7 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 					return false;
 				}
 
-				const long memberId = memberByNumber ? (long)member.AsNumber().ToInt() : 0;
+				const std::int64_t memberId = memberByNumber ? member.AsInt() : 0;
 				const ibString memberWord = memberByNumber ? ibString() : member.AsString();
 
 				unsigned int index = 0;
@@ -2373,11 +2374,11 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 
 				if (index == choices.GetCount()) {
 					refusal = ibString::Format(ibMcpText("'%s' has no choice '%s'."), name,
-						memberByNumber ? ibString::Format(ibT("%li"), memberId) : memberWord);
+						memberByNumber ? ibString::Format(ibT("%lld"), static_cast<long long>(memberId)) : memberWord);
 					return false;
 				}
 
-				const ibAppMetaId chosen = (ibMetaId)choices.GetId(index);
+				const ibAppMetaId chosen(choices.GetId(index));
 				if (!set.ContainMetaType(chosen))
 					set.AppendMetaType(chosen);
 			}

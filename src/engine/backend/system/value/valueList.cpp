@@ -353,7 +353,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueValueList::GetSourceExplorer(
 	m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, g_valueListCLSID, /*tableSection*/true);
 	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const col = m_columns->GetColumnInfo(i);
-		m_sourceExplorer.AppendColumn(col, static_cast<ibMetaId>(col->GetColumnId()), /*enabled*/true,
+		m_sourceExplorer.AppendColumn(col, col->GetColumnId(), /*enabled*/true,
 			/*visible*/col->GetColumnId() == eValue);
 	}
 	return &m_sourceExplorer;

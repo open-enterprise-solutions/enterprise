@@ -74,8 +74,9 @@ public:
 			"by itself, already collected, as `chat` in the answer to whatever you call next - so this "
 			"is for when you have nothing else to call.\n\n"
 			"THE TWO ANSWERS OBLIGE DIFFERENTLY. `messages` is what the person SAID: a request, "
-			"and it is addressed to you. `observed` is what the person DID - a metaobject created, "
-			"renamed, removed, an application saved or applied - forwarded as it happened. It is "
+			"and it is addressed to you. `observed` is what HAPPENED - a metaobject created, "
+			"renamed, removed, an application saved or applied, a runtime the debugger attached to "
+			"connected, stopped or reported a failure - forwarded as it happened. It is "
 			"information you may read and act on when it matters; it asks you for nothing, and "
 			"answering it as though it were a message means replying to somebody who said nothing.");
 	}

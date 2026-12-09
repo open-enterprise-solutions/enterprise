@@ -114,12 +114,12 @@ public:
 			return false;
 		}
 
-		const ibAppMetaId carrierId = (ibMetaId)ArgId().Whole(params);
+		const ibAppMetaId carrierId(ArgId().Whole(params));
 		ibValueMetaObject* const carrier = ibFindMetaObjectById(metaData, carrierId);
 
 		if (carrier == nullptr) {
 			refusal = ibString::Format(
-				ibMcpText("Nothing in this application has the id %d."), (int)carrierId);
+				ibMcpText("Nothing in this application has the id %lld."), static_cast<long long>(carrierId));
 			return false;
 		}
 
@@ -145,7 +145,7 @@ public:
 			for (const ibAppMetaId& id : composition->GetCompositions()) {
 				ibValueMetaObject* const declaration = ibFindMetaObjectById(metaData, id);
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
+				entry->SetValue(ibT("id"), id);
 				entry->SetValue(ibT("name"),
 					declaration != nullptr ? declaration->GetName() : ibString(ibT("?")));
 				in.push_back(ibDataValue::Child(entry));
@@ -154,12 +154,12 @@ public:
 			return true;
 		}
 
-		const ibAppMetaId declarationId = (ibMetaId)ArgInto().Whole(params);
+		const ibAppMetaId declarationId(ArgInto().Whole(params));
 		ibValueMetaObject* const declaration = ibFindMetaObjectById(metaData, declarationId);
 
 		if (declaration == nullptr) {
 			refusal = ibString::Format(
-				ibMcpText("Nothing in this application has the id %d."), (int)declarationId);
+				ibMcpText("Nothing in this application has the id %lld."), static_cast<long long>(declarationId));
 			return false;
 		}
 
@@ -177,7 +177,7 @@ public:
 			}
 		}
 		else {
-			composition->SetComposition(declarationId, !remove);
+			composition->SetComposition(declaration->GetAppMetaId(), !remove);
 		}
 
 		result.SetValue(ibT("declaration"), declaration->GetName());

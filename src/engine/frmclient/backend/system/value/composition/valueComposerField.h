@@ -26,7 +26,7 @@ public:
 
 	virtual ibClassId GetClassType() const override { return g_compositionPredefinedCLSID; }
 	virtual ibString GetString() const override { return m_written; }
-	virtual bool IsEmpty() const override { return m_metaId == wxNOT_FOUND && m_written.IsEmpty(); }
+	virtual bool IsEmpty() const override { return !m_metaId.IsOk() && m_written.IsEmpty(); }
 
 	ibAppMetaId GetMetaId() const { return m_metaId; }
 	const ibGuid& GetGuid() const { return m_guid; }
@@ -38,7 +38,7 @@ protected:
 
 private:
 
-	ibAppMetaId m_metaId = wxNOT_FOUND;   // the metaobject the value belongs to
+	ibAppMetaId m_metaId;   // the metaobject the value belongs to — the application's metaId, as a reference packs it
 	ibGuid   m_guid;                   // which of its declared values — empty = the empty reference
 	ibString m_written;                // how it reads: `CatalogRef.Goods.Chair`
 };

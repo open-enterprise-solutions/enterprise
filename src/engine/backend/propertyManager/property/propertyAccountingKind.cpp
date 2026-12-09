@@ -45,7 +45,7 @@ ibPropertyChoiceMode ibPropertyAccountingKind::GetValueList(ibPropertyChoiceList
 	const auto add = [&list, owner](const ibValueMetaObject* kind) {
 		if (kind == nullptr || kind->IsDeleted())
 			return;
-		list.Add((long)kind->GetAppMetaId(), kind->GetName(), kind->GetSynonym(),
+		list.Add(kind->GetAppMetaId(), kind->GetName(), kind->GetSynonym(),
 			ibVariant(new ibVariantOwner(owner, ibMetaDescription(kind->GetAppMetaId()))),
 			kind->GetClassType());
 	};

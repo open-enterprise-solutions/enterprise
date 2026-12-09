@@ -237,7 +237,7 @@ public:
 	bool HasRecalculation() const { return IsUseRecalculation() && m_recalculation->GetMetaId() != 0; }
 	// The marks' table — named after its identity's holder, as a derived table is, and identified by it.
 	ibString GetRecalculationTableName() const {
-		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetMetaId(), m_recalculation->GetName());
+		return ibString::Format(ibT("%s%lld_%s"), GetClassName(), static_cast<long long>(GetAppMetaId()), m_recalculation->GetName());
 	}
 	const ibValueMetaObjectRegisterTotals* GetRecalculationObject() const { return m_recalculation; }
 	std::shared_ptr<const ibRecalculationQueryable> GetRecalculationQueryable() const { return m_recalculationSource.GetQueryable(); }
@@ -255,7 +255,7 @@ public:
 	// are what displacement, the base and the recalculations are decided by. The register is BOUND to exactly one chart of calculation types;
 	// binding sets the CalculationType attribute's type to a reference into that chart.
 	ibValueMetaObjectAttributePredefined* GetCalculationType() const { return m_propertyAttributeCalculationType->GetMetaObject(); }
-	void SetChartOfCalculationTypes(const ibMetaId& chartMetaId);   // binds the register to a chart of calc types
+	void SetChartOfCalculationTypes(const ibAppMetaId& chartMetaId);   // binds the register to a chart of calc types
 
 	// The bound chart itself, resolved from the property. Null when nothing is chosen — and the save
 	// refuses that state, because every column below the binding is derived from it.
@@ -413,7 +413,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaId(),
+					object->GetAppMetaId(),
 					object->GetClassType(),
 					object);
 			}

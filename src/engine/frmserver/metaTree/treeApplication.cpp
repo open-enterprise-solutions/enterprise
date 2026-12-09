@@ -325,7 +325,7 @@ bool ibMetaTreeBase::AskTemplateKind(ibValueMetaObject* object)
 		const ibValueMetaObject* const owner = object->GetParent();
 		ibDialogSelectKind dlg(object, (owner != nullptr ? owner->GetSynonym() : ibString()) + _(" template wizard"));
 		for (unsigned int idx = 0; idx < kinds.GetCount(); idx++)
-			dlg.AppendKind(object->GetName(), kinds.GetLabel(idx), kinds.GetId(idx));
+			dlg.AppendKind(object->GetName(), kinds.GetLabel(idx), static_cast<int>(kinds.GetId(idx)));   // a kind, an int
 
 		int answer = ibNOT_FOUND;
 		m_askedObject = object;
@@ -461,7 +461,7 @@ void ibMetaTreeBase::AppendMenu(ibDataNode& item, ibValueMetaObject* metaObject)
 		// What it opens, by its id — and of what class, so a module no row shows (an object's inner module) is made
 		// on the far side, under the object whose row this is.
 		if (entry.m_metaObject != nullptr) {
-			row.SetValue(ibProtocol::ibSchema::ibMetaData::Object, static_cast<std::int32_t>(entry.m_metaObject->GetAppMetaId()));
+			row.SetValue(ibProtocol::ibSchema::ibMetaData::Object, entry.m_metaObject->GetAppMetaId());
 			row.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(entry.m_metaObject->GetClassType()));
 		}
 		// Its picture — of what it opens, else its own (the desktop's AppendMetaMenu).
@@ -789,6 +789,7 @@ void ibApplicationTree::ExpandMetaItem(ibValueMetaObject* metaItem, ibDataNode& 
 	// Anything else is a leaf row — a module, a form, a picture, a role, a language.
 }
 
+
 bool ibApplicationTree::TableColumns(ibValueMetaObject* table, ibClassId& columnClsid, std::vector<ibValueMetaObject*>& columns) const
 {
 	const ibClassId clsid = table->GetClassType();
@@ -888,6 +889,7 @@ void ibApplicationTree::FillData(ibDataNode& root)
 		if (def->m_owner == 0 && ibMetaGroupBandOf(def->m_clsid) == ibMetaGroupBand::Shared)
 			fillGroup(shared, def);
 	}
+
 	for (const ibMetaTreeGroupDef* def : rows) {
 		if (def->m_owner == 0 && ibMetaGroupBandOf(def->m_clsid) != ibMetaGroupBand::Shared)
 			fillGroup(root, def);

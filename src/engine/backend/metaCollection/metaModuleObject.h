@@ -70,7 +70,7 @@ public:
 	virtual bool GetProtocolValue(ibDataNode& row, ibReader reader) override {
 		if (!ibProperty::GetProtocolValue(row, reader))
 			return false;
-		row.SetValue(ibProtocol::ibSchema::ibProperties::Object, static_cast<std::int32_t>(m_metaObject->GetAppMetaId()));
+		row.SetValue(ibProtocol::ibSchema::ibProperties::Object, m_metaObject->GetAppMetaId());
 		return true;
 	}
 

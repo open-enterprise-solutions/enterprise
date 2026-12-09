@@ -198,16 +198,18 @@ bool ibValueMetaObjectAccountingRegister::ReadData(const ibDataNode& node)
 		for (const std::pair<ibString, ibDataValue>& entry : saved->Fields()) {
 			const bool credit = entry.first.StartsWith(ibT("Cr"));
 			long long field = 0;
-			// A metaId is an `int`: a number past it is not an id this application could have written.
+			// The field's application metaId, whole: a number past the widest package's is not an id this application
+			// could have written.
 			if ((!credit && !entry.first.StartsWith(ibT("Dr"))) || !entry.first.Mid(2).ToLongLong(&field)
-			    || field <= 0 || field > std::numeric_limits<ibMetaId>::max())
+			    || field <= 0 || field > ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1).GetValue())
 				continue;
 
+			const ibAppMetaId id = field;
 			auto found = std::find_if(m_fieldSides.begin(), m_fieldSides.end(),
-				[field](const ibFieldSides& sides) { return sides.m_field == static_cast<ibMetaId>(field); });
+				[&id](const ibFieldSides& sides) { return sides.m_field == id; });
 			if (found == m_fieldSides.end()) {
 				ibFieldSides sides;
-				sides.m_field = static_cast<ibMetaId>(field);
+				sides.m_field = id;
 				m_fieldSides.push_back(sides);
 				found = m_fieldSides.end() - 1;
 			}
@@ -306,7 +308,7 @@ bool ibValueMetaObjectAccountingRegister::WriteData(ibDataNode& node) const
 					continue;
 				auto child = std::make_shared<ibDataNode>();
 				side->SaveNode(*child);
-				sidesNode.SetProperty(ibString::Format(ibT("%s%d"), credit ? ibT("Cr") : ibT("Dr"), sides.m_field),
+				sidesNode.SetProperty(ibString::Format(ibT("%s%lld"), credit ? ibT("Cr") : ibT("Dr"), static_cast<long long>(sides.m_field)),
 					ibDataValue::Child(child));
 			}
 		}
@@ -531,19 +533,19 @@ void ibValueMetaObjectAccountingRegister::SyncFieldSides(const ibValueMetaObject
 	for (const auto resource : GetResourceArrayObject())
 		if (resource != nullptr && resource != leaving) fields.push_back(resource);
 
-	const auto sidesOf = [this](ibMetaId field) {
+	const auto sidesOf = [this](const ibAppMetaId& field) {
 		return std::find_if(m_fieldSides.begin(), m_fieldSides.end(),
 			[field](const ibFieldSides& sides) { return sides.m_field == field; });
 	};
 
 	for (const ibValueMetaObjectAttributeBase* field : fields) {
 		const bool perSide = IsKeptPerSide(field);
-		auto found = sidesOf(field->GetMetaId());
+		auto found = sidesOf(field->GetAppMetaId());
 		if (found == m_fieldSides.end()) {
 			if (!perSide || !createMissing)
 				continue;   // a side is made when it is first needed, and only by the copy that saves itself
 			ibFieldSides sides;
-			sides.m_field = field->GetMetaId();
+			sides.m_field = field->GetAppMetaId();
 			m_fieldSides.push_back(sides);
 			found = m_fieldSides.end() - 1;
 		}
@@ -571,7 +573,7 @@ void ibValueMetaObjectAccountingRegister::SyncFieldSides(const ibValueMetaObject
 	// The pairs whose field is gone.
 	for (auto it = m_fieldSides.begin(); it != m_fieldSides.end();) {
 		const bool alive = std::any_of(fields.begin(), fields.end(),
-			[&it](const ibValueMetaObjectAttributeBase* field) { return field->GetMetaId() == it->m_field; });
+			[&it](const ibValueMetaObjectAttributeBase* field) { return field->GetAppMetaId() == it->m_field; });
 		if (alive) {
 			++it;
 			continue;
@@ -987,12 +989,12 @@ bool ibValueMetaObjectAccountingRegister::OnAfterCloseMetaObject()
 void ibValueMetaObjectAccountingRegister::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
 }
 
 void ibValueMetaObjectAccountingRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
+	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 }
 

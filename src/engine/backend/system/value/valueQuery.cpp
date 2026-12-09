@@ -470,7 +470,7 @@ void ibValueQuerySelect::FillMembers(ibMemberTable& helper) const
 
 	// Output columns are read DIRECTLY as attributes (s.ColumnName) — no Field() accessor.
 	for (size_t i = 0; i < m_schema.size(); ++i)
-		helper.AppendProp(m_schema[i].m_name, true, false, static_cast<long>(i));
+		helper.AppendProp(m_schema[i].m_name, true, false, static_cast<std::int64_t>(i));
 }
 
 bool ibValueQuerySelect::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
@@ -559,7 +559,7 @@ bool ibValueQuerySelect::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue
 
 bool ibValueQuerySelect::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const long data = m_members.GetPropData(lPropNum);   // output column index — read the cell directly
+	const std::int64_t data = m_members.GetPropData(lPropNum);   // output column index — read the cell directly
 	if (data < 0 || static_cast<size_t>(data) >= m_schema.size())
 		return false;
 	pvarPropVal = ReadColumn(m_schema[static_cast<size_t>(data)]);

@@ -243,8 +243,8 @@ public:
 	// Resolve the DESCRIPTOR by its table id (queryable->GetQueryTableId()) — the stable id the dynamic-source
 	// property serializes; the dynamic list re-resolves this LIVE to reach the source's table (CreateQueryable) and
 	// its COMMAND surface (GetCommandCollection / CallAsCommand / ShowValueByKey / GetSelectValue / FillSourceExplorer).
-	// Non-owning, valid for the owner's life. Null when none — and 0 names none (a reading with no table answers it).
-	// VIRTUAL — the per-application subclass descends to the global factory on a local miss.
+	// Non-owning, valid for the owner's life. Null when none — and the empty id names none (a reading with no table
+	// answers it). VIRTUAL — the per-application subclass descends to the global factory on a local miss.
 	virtual ibQueryableSourceDescriptor* ResolveDescriptorById(const ibQueryId tableId) const;
 
 protected:

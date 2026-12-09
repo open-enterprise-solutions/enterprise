@@ -4,10 +4,12 @@
 
 namespace {
 
-ibAppMetaId IdOf(const ibDataNode& node, const ibString& field)
+ibAppMetaId AppIdOf(const ibDataNode& node, const ibString& field)
 {
 	auto id = node.FindField(field);
-	return (id && id->Kind() == ibDataKind::Number) ? (ibMetaId)id->AsInt() : 0;
+	if (id && id->Kind() == ibDataKind::Number)
+		return id->AsInt();
+	return ibAppMetaId();
 }
 
 }
@@ -19,13 +21,13 @@ bool ibCalcScheduleDescriptionMemory::ReadNode(const ibDataValue& value, ibCalcS
 		return true;   // nothing saved: no schedule
 
 	const ibDataNode node = *value.AsChild();
-	scheduleDesc.SetSchedule(IdOf(node, ibT("register")), IdOf(node, ibT("value")), IdOf(node, ibT("date")));
+	scheduleDesc.SetSchedule(AppIdOf(node, ibT("register")), AppIdOf(node, ibT("value")), AppIdOf(node, ibT("date")));
 
 	if (auto links = node.FindField(ibT("links"))) {
 		if (links->Kind() == ibDataKind::Array) {
 			for (const ibDataValue& one : links->AsArray()) {
 				if (one.Kind() == ibDataKind::Child && one.AsChild())
-					scheduleDesc.SetLink(IdOf(*one.AsChild(), ibT("dimension")), IdOf(*one.AsChild(), ibT("field")));
+					scheduleDesc.SetLink(AppIdOf(*one.AsChild(), ibT("dimension")), AppIdOf(*one.AsChild(), ibT("field")));
 			}
 		}
 	}

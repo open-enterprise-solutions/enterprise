@@ -120,24 +120,24 @@ public:
 	virtual void GetValue(ibVariant& variant,
 		const ibDataViewItem& item, ibModelId col) const wxOVERRIDE
 	{
-		GetValueByRow(variant, GetRow(item), col);
+		GetValueByRow(variant, GetRow(item), static_cast<unsigned int>(col));
 	}
 
 	virtual bool SetValue(const ibVariant& variant,
 		const ibDataViewItem& item, ibModelId col) wxOVERRIDE
 	{
-		return SetValueByRow(variant, GetRow(item), col);
+		return SetValueByRow(variant, GetRow(item), static_cast<unsigned int>(col));
 	}
 
 	virtual bool GetAttr(const ibDataViewItem& item, ibModelId col,
 		ibDataViewItemAttr& attr) const wxOVERRIDE
 	{
-		return GetAttrByRow(GetRow(item), col, attr);
+		return GetAttrByRow(GetRow(item), static_cast<unsigned int>(col), attr);
 	}
 
 	virtual bool IsEnabled(const ibDataViewItem& item, ibModelId col) const wxOVERRIDE
 	{
-		return IsEnabledByRow(GetRow(item), col);
+		return IsEnabledByRow(GetRow(item), static_cast<unsigned int>(col));
 	}
 
 

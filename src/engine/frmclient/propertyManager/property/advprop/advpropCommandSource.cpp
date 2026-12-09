@@ -34,7 +34,7 @@ ibCommandDescription ReadCommand(const ibDataNode& row)
 		return desc;
 	for (const ibDataValue& hop : hops->AsArray()) {
 		if (hop.Kind() == ibDataKind::Child)
-			desc.AppendCommand(static_cast<ibMetaId>(hop.AsChild()->GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id)));
+			desc.AppendCommand(hop.AsChild()->GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id));
 	}
 	const std::int32_t kind = row.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Kind);
 	desc.SetCommandType(kind != 0 ? static_cast<ibInterfaceCommandType>(kind) : ibInterfaceCommandType_Default);

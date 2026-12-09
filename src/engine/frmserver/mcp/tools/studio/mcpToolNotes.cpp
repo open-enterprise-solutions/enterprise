@@ -240,7 +240,7 @@ public:
 
 		if (auto asked = params.FindField(ArgId().Name())) {
 			if (asked->Kind() == ibDataKind::Number) {
-				from = ibFindMetaObjectById(metaData, (ibMetaId)asked->AsInt());
+				from = ibFindMetaObjectById(metaData, asked->AsInt());
 				if (from == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						asked->AsNumber().ToString());
@@ -333,7 +333,7 @@ public:
 			return false;
 		}
 
-		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)asked->AsInt());
+		ibValueMetaObject* object = ibFindMetaObjectById(metaData, asked->AsInt());
 		if (object == nullptr) {
 			refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 				asked->AsNumber().ToString());

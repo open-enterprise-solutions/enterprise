@@ -103,7 +103,7 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 					continue;
 				// Empty as the column's type is empty, where the row names no kind.
 				ibValue kind = column->CreateValue();
-				const auto cell = declared->second[idx].find(kindAttr->GetMetaId());
+				const auto cell = declared->second[idx].find(kindAttr->GetAppMetaId());
 				if (cell != declared->second[idx].end())
 					kind = ibMaterializeCompositionValue(ibDeserializeValue(cell->second.m_value, m_metaData), m_metaData);
 				row.Set(column->GetQueryColumn(), kind);
@@ -142,7 +142,7 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 				refuse(ibString::Format(_("%s.%s: %i analytics are declared, the chart takes %i"),
 					GetName(), item.m_name, static_cast<int>(declared->second.size()), static_cast<int>(ceiling)));
 			for (std::size_t idx = 0; idx < declared->second.size(); idx++) {
-				const auto cell = declared->second[idx].find(kindAttr->GetMetaId());
+				const auto cell = declared->second[idx].find(kindAttr->GetAppMetaId());
 				if (cell == declared->second[idx].end() || !declaredKind(ibDeserializeValue(cell->second.m_value, m_metaData)))
 					refuse(ibString::Format(_("%s.%s: analytics line %i names no kind its chart of characteristic types declares"),
 						GetName(), item.m_name, static_cast<int>(idx) + 1));

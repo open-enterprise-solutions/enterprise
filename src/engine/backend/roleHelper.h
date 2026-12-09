@@ -58,7 +58,7 @@ struct ibUserRoleEntry {
 
 	bool IsUnion() const { return m_mode == ibRoleCompositionMode_Union; }
 
-	ibRoleId m_id = ibNOT_FOUND;
+	ibRoleId m_id;
 	ibRoleCompositionMode m_mode = ibRoleCompositionMode_Union;
 };
 

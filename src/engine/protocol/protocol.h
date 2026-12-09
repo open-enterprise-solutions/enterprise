@@ -1099,7 +1099,7 @@ namespace ibProtocol {
 			inline constexpr const char* Host    = "Host";
 			inline constexpr const char* Message = "Message";
 			inline constexpr const char* Ref     = "Ref";       // …the object it is about: its guid
-			inline constexpr const char* RefMeta = "RefMeta";   // …and its metaobject's id — 0: a user (sys_user)
+			inline constexpr const char* RefMeta = "RefMeta";   // …and its metaobject's application metaId (core/appMetaId.h) — 0: a user (sys_user)
 
 		}
 

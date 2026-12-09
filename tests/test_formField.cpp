@@ -299,7 +299,7 @@ TEST(FormField, AnInputKeepsItsLinks)
 	link->SetValue(linkDesc);
 	ibChoiceParametersDescription paramsDesc;
 	ibChoiceParameterRowDescription row;
-	row.m_parameter = 41;
+	row.m_parameter = ibAppMetaId(0, 41);
 	row.m_source.AppendSource(3);
 	paramsDesc.SetRow(row);
 	rows->SetValue(paramsDesc);

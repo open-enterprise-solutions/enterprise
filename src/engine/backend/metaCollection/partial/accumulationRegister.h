@@ -158,7 +158,7 @@ public:
 	ibString GetRegisterTableNameDB(ibRegisterType rType) const {
 		ibASSERT(m_metaId != 0);
 		const ibValueMetaObjectTotals* totals = GetTotalsObject(rType);
-		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetAppMetaId(),
+		return ibString::Format(ibT("%s%lld_%s"), GetClassName(), static_cast<long long>(GetAppMetaId()),
 			totals != nullptr ? totals->GetName()
 			                  : ibString(rType == ibRegisterType::eBalances ? ibT("BalanceTotals") : ibT("TurnoverTotals")));
 	}
@@ -422,7 +422,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaId(),
+					object->GetAppMetaId(),
 					object->GetClassType(),
 					object
 				);

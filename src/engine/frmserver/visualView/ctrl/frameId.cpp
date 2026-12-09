@@ -49,7 +49,7 @@ ibFormId ibValueForm::GenerateNewId()
 	return m_nextId++;
 }
 
-ibValueFrame* ibValueFrame::DoFindControlById(const ibFormId& id, ibValueFrame* top) const
+ibValueFrame* ibValueFrame::DoFindControlById(const ibSourceId& id, ibValueFrame* top) const
 {
 	for (unsigned int idx = 0; idx < top->GetChildCount(); idx++) {
 		ibValueFrame* child = top->GetChild(idx);
@@ -67,7 +67,7 @@ ibValueFrame* ibValueFrame::DoFindControlById(const ibFormId& id, ibValueFrame* 
 	return nullptr;
 }
 
-ibValueFrame* ibValueFrame::FindControlById(const ibFormId& id) const
+ibValueFrame* ibValueFrame::FindControlById(const ibSourceId& id) const
 {
 	return DoFindControlById(id, GetOwnerForm());
 }

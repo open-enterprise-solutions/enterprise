@@ -69,11 +69,9 @@ ibValueModuleManager::ibValueMetadataUnit::~ibValueMetadataUnit()
 
 void ibValueModuleManager::ibValueMetadataUnit::FillMembers(ibMemberTable& helper) const
 {
-	// The clsid rides in the (long) property-tag slot only to distinguish these members; GetPropVal
-	// dispatches by ordinal and re-supplies the clsid itself, so the narrowing is intentional and
-	// lossless-in-practice. static_cast makes it explicit (silences C4305/C4309 on the std::uint64_t clsid).
+	// The clsid rides whole in the property's data (64 bits) — GetPropVal dispatches by ordinal and re-supplies it.
 	for (const ibMetadataKind& kind : s_metadataKinds)
-		helper.AppendProp(kind.m_name, true, false, static_cast<long>(kind.m_clsid));
+		helper.AppendProp(kind.m_name, true, false, static_cast<std::int64_t>(kind.m_clsid));
 }
 
 //****************************************************************************

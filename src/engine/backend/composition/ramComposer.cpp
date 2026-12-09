@@ -173,7 +173,7 @@ ibSelectorTree ibDataRamComposer::ComputeTree(const std::vector<long>& order)
 		if (!GetGroupAt(i, path, rung.m_kind) || path.IsEmpty() || !m_storage->SplitField(path, rung.m_col, rung.m_tail))
 			continue;
 		ibQueryConstructorField head;   // the head column, walked by its tail as WalkPath walks — in that application
-		if (const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = columns->GetColumnById(static_cast<unsigned int>(rung.m_col))) {
+		if (const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = columns->GetColumnById(rung.m_col)) {
 			head.m_name = info->GetColumnName();
 			head.m_type = info->GetColumnTypeValue();
 		}

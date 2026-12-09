@@ -86,8 +86,8 @@ ibValueDataComposition* ibValueRecordDataObjectReport::GetDefaultComposition() c
 	if (metaObject == nullptr)
 		return nullptr;
 
-	const ibMetaId defaultId = metaObject->GetDefComposer();
-	return defaultId != ibNOT_FOUND ? GetComposition(defaultId) : nullptr;
+	const ibAppMetaId defaultId = metaObject->GetDefComposer();
+	return defaultId.IsOk() ? GetComposition(defaultId) : nullptr;
 }
 
 //*********************************************************************************************
@@ -120,8 +120,8 @@ void ibValueRecordDataObjectReport::FillDataComposers(ibMemberTable& helper) con
 // append goes to the base. No write: the row is not writable, and SetValueByMetaId refuses a composition anyway.
 bool ibValueRecordDataObjectReport::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObjectReport::FillDataComposers);
-	if (id == ibNOT_FOUND)
+	const ibAppMetaId id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObjectReport::FillDataComposers);
+	if (!id.IsOk())
 		return ibValueRecordDataObjectExt::GetPropVal(lPropNum, pvarPropVal);
 	return GetValueByMetaId(id, pvarPropVal);
 }
@@ -150,7 +150,7 @@ const ibSourceExplorer* ibValueRecordDataObjectReport::GetSourceExplorer() const
 		// a DRAG of the composer build a gridbox: the drop asks the walk for the leaf first and
 		// created nothing when there was none (Max, 2026-08-20: "I drag it and drop does not work,
 		// though I can point at it by hand").
-		m_sourceExplorer.AppendColumn(metaComposer, metaComposer->GetAppMetaId());
+		m_sourceExplorer.AppendColumn(metaComposer, static_cast<ibSourceId>(metaComposer->GetAppMetaId()));   // a field's hop: its application metaId
 	}
 
 	return &m_sourceExplorer;

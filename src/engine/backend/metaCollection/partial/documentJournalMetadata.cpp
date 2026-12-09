@@ -162,12 +162,12 @@ void ibValueMetaObjectDocumentJournal::OnPropertyChanged(ibProperty* property, c
 void ibValueMetaObjectDocumentJournal::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
 }
 
 void ibValueMetaObjectDocumentJournal::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
+	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 }
 

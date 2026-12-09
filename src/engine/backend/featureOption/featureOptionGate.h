@@ -43,7 +43,8 @@ public:
 	//
 	// A member of no option is available. A member of options is available while ANY of them is on: a field
 	// two parts of the system use is needed while either of them is used. An option the application does
-	// not have (deleted since the member was saved) counts for nothing either way.
+	// not have (deleted since the member was saved) counts for nothing either way. Options are named by their global
+	// metaId (core.h): the application's and a package's are told apart.
 	static bool IsMemberAvailable(const std::set<ibAppMetaId>& memberOptions, const std::map<ibAppMetaId, bool>& optionValues);
 
 	// ⭐ AN OPTION WORKS ONLY UNDER THE ONE IT REQUIRES — pure as well. Its effective value is its own AND the

@@ -30,7 +30,7 @@ ibTypeDescription StringOf(unsigned short length)
 }
 
 // A catalog's reference, by its id alone: no application is needed to say how wide one is.
-constexpr ibClassId g_goodsRefCLSID = reference_to_clsid(42, clsid_metaclass(g_metaCatalogCLSID));
+constexpr ibClassId g_goodsRefCLSID = reference_to_clsid(ibAppMetaId(0, 42), clsid_metaclass(g_metaCatalogCLSID));
 
 } // namespace
 

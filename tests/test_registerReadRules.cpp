@@ -662,9 +662,14 @@ TEST(RegisterSurface, DerivedColumnIdsNeverMeetAndLeaveRoomForAnotherReading) {
         for (unsigned int no = 0; no < ibRegColumnsPerOwner; ++no)
             EXPECT_TRUE(ids.insert(ibRegDerivedColumnId(owner, no)).second) << "owner " << owner << " no " << no;
 
-    // …and an application's metaIds leave room for a further reading of the surface (an alias twin wraps
-    // the id once more — queryColumn.h, CanComposeSyntheticId), up to about 130 000.
-    EXPECT_TRUE(ibBackendQueryColumn::CanComposeSyntheticId(ibRegDerivedColumnId(130000, ibRegColumnsPerOwner - 1)));
+    // …and a package's widest owner is stamped as an application's is: in the negative half, and a further
+    // reading of the surface (an alias twin) wraps it again — queryColumn.h, SyntheticId: exact while it fits,
+    // a hash past it.
+    const ibQueryId widest = ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1);
+    const ibQueryId derived = ibRegDerivedColumnId(widest, ibRegColumnsPerOwner - 1);
+    EXPECT_TRUE(ibBackendQueryColumn::IsSyntheticId(derived));
+    EXPECT_TRUE(ibBackendQueryColumn::IsSyntheticId(
+        ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Alias, derived)));
 }
 
 // =============================================================================

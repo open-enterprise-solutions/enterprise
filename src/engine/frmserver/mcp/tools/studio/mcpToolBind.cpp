@@ -146,7 +146,7 @@ std::vector<ibDataValue> BoundNames(ibMetaData* metaData, const ibMetaDescriptio
 		// healthy while the application is not.
 		names.push_back(ibDataValue::String(bound != nullptr
 			? bound->GetName()
-			: ibString::Format(ibMcpText("#%i (missing)"), (int)id)));
+			: ibString::Format(ibMcpText("#%lld (missing)"), static_cast<long long>(id))));
 	}
 
 	return names;
@@ -155,7 +155,7 @@ std::vector<ibDataValue> BoundNames(ibMetaData* metaData, const ibMetaDescriptio
 // Kind.Name when the object is still there, the choice's own name when it is not.
 ibString CandidateLabel(ibMetaData* metaData, const ibAppMetaId& id, const ibString& name)
 {
-	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, id);
 	if (object == nullptr)
 		return name;
 	return object->GetClassName() + ibT(".") + object->GetName();
@@ -185,10 +185,10 @@ int ChooseCandidate(ibMetaData* metaData, const ibPropertyChoiceList& choices,
 	std::vector<unsigned int> hits;
 
 	for (unsigned int index = 0; index < choices.GetCount(); ++index) {
-		const ibAppMetaId id = choices.GetId(index);
+		const ibAppMetaId id(choices.GetId(index));
 		const ibString name = choices.GetName(index);
 		const ibString qualified = CandidateLabel(metaData, id, name);
-		const ibString idText = ibString::Format(ibT("%ld"), id);
+		const ibString idText = ibString::Format(ibT("%lld"), static_cast<long long>(id));
 		if (target.IsSameAs(idText, false) || target.IsSameAs(name, false) || target.IsSameAs(qualified, false))
 			hits.push_back(index);
 	}
@@ -202,7 +202,7 @@ int ChooseCandidate(ibMetaData* metaData, const ibPropertyChoiceList& choices,
 	for (unsigned int index : hits)
 		listed << (listed.IsEmpty() ? ibT("") : ibT(", "))
 			<< CandidateLabel(metaData, choices.GetId(index), choices.GetName(index))
-			<< ibString::Format(ibT(" (#%ld)"), choices.GetId(index));
+			<< ibString::Format(ibT(" (#%lld)"), static_cast<long long>(choices.GetId(index)));
 
 	refusal = ibString::Format(
 		ibMcpText("'%s' names more than one candidate of '%s': %s. Name the kind as well, or pass the id."),
@@ -315,10 +315,10 @@ public:
 
 		if (chosen >= 0) {
 			const unsigned int index = (unsigned int)chosen;
-			ibValueMetaObject* other = ibFindMetaObjectById(activeMetaData, (ibMetaId)choices.GetId(index));
+			ibValueMetaObject* other = ibFindMetaObjectById(activeMetaData, choices.GetId(index));
 			if (other == nullptr) {
 				refusal = ibString::Format(
-					ibMcpText("Nothing in this application has id %ld."), choices.GetId(index));
+					ibMcpText("Nothing in this application has id %lld."), static_cast<long long>(choices.GetId(index)));
 				return false;
 			}
 
@@ -347,7 +347,7 @@ public:
 			const bool replaces = ArgOnly().Flag(params) ||
 				(mode == ibPropertyChoiceMode::Single && !ArgRemove().Flag(params));
 			ibMetaDescription set = replaces ? ibMetaDescription() : *binding.held;
-			const ibAppMetaId id = other->GetAppMetaId();
+			const ibAppMetaId id = other->GetAppMetaId();   // as the binding holds it (core/appMetaId.h)
 
 			if (ArgRemove().Flag(params)) {
 

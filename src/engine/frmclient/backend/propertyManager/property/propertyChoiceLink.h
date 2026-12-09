@@ -18,7 +18,7 @@
 FRMCLIENT_API void ibFieldReferenceTypes(const ibBackendProperty* property, ibPropertyChoiceList& list);
 
 // The class a reference type is registered under — what a link keeps (the desktop's
-// ibMetaData::GetIdObjectFromMetaId) — by the type's metaobject; none: 0.
+// ibMetaData::GetIdObjectFromMetaId) — by the type's metaobject, its application's metaId (core/appMetaId.h); none: 0.
 FRMCLIENT_API ibClassId ibFieldReferenceClass(const ibBackendProperty* property, const ibAppMetaId& type);
 
 // The fields of one target type a parameter may fill (the desktop's ibPropertyChoiceParameters::GetParameterList),
@@ -27,7 +27,7 @@ FRMCLIENT_API void ibChoiceParameterList(const ibBackendProperty* property, cons
 FRMCLIENT_API void ibChoiceSourceList(const ibBackendProperty* property, ibPropertyChoiceList& list);
 // …and the path one of them stores, by its Id in that list — the hops a row or a link names it by: one for a neighbour of
 // an attribute, through the dot for what a control reaches (#616). The Id only says which row it is.
-FRMCLIENT_API ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const ibMetaId& sourceId);
+FRMCLIENT_API ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const std::int64_t& sourceId);
 
 // Whether the row brought the lists the parameters' window is built of — the window is opened only then.
 FRMCLIENT_API bool ibChoiceHasLists(const ibBackendProperty* property);
@@ -36,9 +36,10 @@ FRMCLIENT_API bool ibChoiceHasLists(const ibBackendProperty* property);
 // field: what it stands in (the object or the tabular section whose other fields are its neighbours), and which fields
 // of what it refers to an attribute could fill, the likeliest first, and the one that is obvious. The server answers
 // both on the row (its Sources — ibPropertyInspector), so they are asked of the property; a row without them answers
-// none: no holder named, nothing an attribute fills.
+// none: no holder named, nothing an attribute fills. A source by its Id in the list; what it fills by the parameter's
+// application's metaId, as a row holds it.
 FRMCLIENT_API ibString ibChoiceHolderName(const ibBackendProperty* property);
-FRMCLIENT_API void ibChoiceParametersForSource(const ibBackendProperty* property, const ibMetaId& sourceId,
+FRMCLIENT_API void ibChoiceParametersForSource(const ibBackendProperty* property, const std::int64_t& sourceId,
 	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious = nullptr);
 
 #endif

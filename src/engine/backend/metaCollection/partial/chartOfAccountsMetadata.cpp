@@ -477,20 +477,20 @@ bool ibValueMetaObjectChartOfAccounts::OnAfterCloseMetaObject()
 
 void ibValueMetaObjectChartOfAccounts::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
-	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolder->SetValue(metaForm->GetMetaId());
-	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormList->SetValue(metaForm->GetMetaId());
-	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormSelect->SetValue(metaForm->GetMetaId());
-	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaId());
+	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormObject->SetValue(metaForm->GetAppMetaId());
+	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolder->SetValue(metaForm->GetAppMetaId());
+	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
+	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormSelect->SetValue(metaForm->GetAppMetaId());
+	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolderSelect->SetValue(metaForm->GetAppMetaId());
 }
 
 void ibValueMetaObjectChartOfAccounts::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormObject->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormList->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
+	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetAppMetaId()) m_propertyDefFormObject->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetAppMetaId()) m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId()) m_propertyDefFormList->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetAppMetaId()) m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetAppMetaId()) m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
 }
 
 METADATA_TYPE_REGISTER(ibValueMetaObjectChartOfAccounts, "ChartOfAccounts", g_metaChartOfAccountsCLSID);

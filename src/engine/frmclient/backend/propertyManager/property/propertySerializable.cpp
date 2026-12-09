@@ -71,7 +71,8 @@ ibPropertySerializable::ibPropertySerializable(ibPropertyCategory* cat, ibDataNo
 		}
 		if (!choice.FindField(ibProtocol::ibSchema::ibProperties::Id))
 			continue;
-		const long id = choice.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id);
+		// The id whole — a metaobject's is its application's metaId (core/appMetaId.h).
+		const std::int64_t id = choice.GetValue<std::int64_t>(ibProtocol::ibSchema::ibProperties::Id);
 		m_choices.Add(id, choice.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title), ibEmptyString, ibVariant(id),
 			ibProtocolPicture(choice, ibProtocol::ibSchema::ibProperties::Picture), ReceiveU64(choice, ibProtocol::ibSchema::ibProperties::Data));
 	}

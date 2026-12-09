@@ -265,7 +265,7 @@ const ibSchemaTable* ibSchemaSnapshot::Find(const ibAppMetaId& id) const
 ibSchemaTable& ibSchemaSnapshot::CreateSchemaTable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	ibSchemaTable t;
-	t.m_id        = queryable->GetQueryTableId();
+	t.m_id        = queryable->GetQueryTableId();   // the query layer's number, the metaobject's application metaId
 	t.m_name      = queryable->GetQueryTableName();
 	t.m_queryable = queryable;
 	return m_tables.emplace_back(std::move(t));

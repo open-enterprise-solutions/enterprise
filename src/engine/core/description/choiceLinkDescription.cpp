@@ -10,6 +10,15 @@ ibMetaId IdOf(const ibDataNode& node, const ibString& field)
 	return (id && id->Kind() == ibDataKind::Number) ? (ibMetaId)id->AsInt() : 0;
 }
 
+// …and the target's field: another object's, the application's metaId.
+ibAppMetaId AppIdOf(const ibDataNode& node, const ibString& field)
+{
+	auto id = node.FindField(field);
+	if (id && id->Kind() == ibDataKind::Number)
+		return id->AsInt();
+	return ibAppMetaId();
+}
+
 // The path is written and read by the mechanism that owns it — a link's path IS a source description,
 // so its serialiser is the one already in the tree rather than a second spelling of the same hops.
 void ReadPath(const ibDataNode& node, ibSourceDescription& source)
@@ -72,7 +81,7 @@ bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceP
 
 		const ibDataNode node = *one.AsChild();
 		ibChoiceParameterRowDescription row;
-		row.m_parameter = IdOf(node, ibT("parameter"));
+		row.m_parameter = AppIdOf(node, ibT("parameter"));
 		ReadPath(node, row.m_source);
 
 		// ⚠ AN ANSWER THIS BUILD DOES NOT KNOW IS LEFT AT THE DEFAULT rather than cast. Clear is the one

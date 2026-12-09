@@ -275,7 +275,7 @@ void ibValueMetaObjectReport::OnCreateFormObject(ibValueMetaObjectFormBase* meta
 	if (metaForm->GetTypeForm() == ibValueMetaObjectReport::eFormReport
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
+		m_propertyDefFormObject->SetValue(metaForm->GetAppMetaId());
 	}
 }
 
@@ -285,19 +285,19 @@ void ibValueMetaObjectReport::OnCreateFormObject(ibValueMetaObjectFormBase* meta
 void ibValueMetaObjectReport::OnCreateComposerObject(ibValueMetaObjectTemplate* metaComposer)
 {
 	if (metaComposer != nullptr && m_propertyDefComposer->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefComposer->SetValue(metaComposer->GetMetaId());
+		m_propertyDefComposer->SetValue(metaComposer->GetAppMetaId());
 }
 
 void ibValueMetaObjectReport::OnRemoveComposerObject(ibValueMetaObjectTemplate* metaComposer)
 {
-	if (metaComposer != nullptr && m_propertyDefComposer->GetValueAsInteger() == metaComposer->GetMetaId())
+	if (metaComposer != nullptr && m_propertyDefComposer->GetValueAsInteger() == metaComposer->GetAppMetaId())
 		m_propertyDefComposer->SetValue(ibNOT_FOUND);
 }
 
 void ibValueMetaObjectReport::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectReport::eFormReport
-		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId())
+		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
 		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
 	}

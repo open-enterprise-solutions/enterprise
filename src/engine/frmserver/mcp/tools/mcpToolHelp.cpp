@@ -411,8 +411,8 @@ public:
 
 					refusal = ibString::Format(
 						ibMcpText("'%s' is an object of this application, not an article - it has no "
-						  "help text of its own. Read it with metadata_get {id: %i}, its fields with "
-						  "query_fields."), id, (int)object->GetAppMetaId());
+						  "help text of its own. Read it with metadata_get {id: %lld}, its fields with "
+						  "query_fields."), id, static_cast<long long>(object->GetAppMetaId()));
 					return false;
 				}
 			}

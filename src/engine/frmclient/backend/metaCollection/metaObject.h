@@ -9,6 +9,7 @@
 //ADVANCED OBJECTS
 constexpr ibClassId g_metaAttributeCLSID = metadata_to_clsid("MD_ATTR");
 constexpr ibClassId g_metaRoleCLSID = metadata_to_clsid("MD_ROLE");
+constexpr ibClassId g_metaApplicationMetadataCLSID = metadata_to_clsid("MD_MTD");   // an extension's root, the application's
 
 // ⭐ A METAOBJECT OF THE APPLICATION — the engine's ibValueMetaObject (backend/metaCollection/metaObject.h), as the
 // thin client holds it: ONE CLASS for every kind, no heir. What it is made of — its properties, how they read, what they
@@ -72,7 +73,7 @@ private:
 	// …each of its rows, the server's property (ibPropertySerializable).
 	virtual ibProperty* CreateProperty(ibPropertyCategory* cat, ibDataNode&& row) override;
 
-	const ibAppMetaId m_metaId;
+	const ibAppMetaId m_metaId;   // the application's metaId (core/appMetaId.h) — a package's object's too
 	ibMetaData m_metaData;
 };
 

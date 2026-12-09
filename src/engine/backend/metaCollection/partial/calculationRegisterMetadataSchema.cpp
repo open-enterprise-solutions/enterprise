@@ -44,7 +44,7 @@ void ibValueMetaObjectCalculationRegister::ContributeTables(ibSchemaSnapshot& ou
 	ibValueMetaObjectRegisterData::ContributeTables(out);
 	{
 		const std::shared_ptr<const ibBackendQueryable> own = GetQueryable();
-		ibSchemaTable& t = out.Shared(own->GetQueryTableId(), own->GetQueryTableName());
+		ibSchemaTable& t = out.Shared(GetAppMetaId(), own->GetQueryTableName());
 		ibDeclareLookupIndex(t, t.m_name + ibT("_DIX"), ibCalcLookupKey(this));
 		ibDeclareLookupIndex(t, t.m_name + ibT("_RIX"), { GetRegistrationPeriod()->GetQueryColumn() });
 	}

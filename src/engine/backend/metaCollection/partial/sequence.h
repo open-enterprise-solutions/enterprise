@@ -229,7 +229,7 @@ public:
 	// Its identity is held the way a derived table's is: a holder created with the sequence, saved with
 	// it and numbered with it, which is what gives the table a name and an id of its own.
 	ibString GetBordersTableName() const {
-		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetMetaId(), m_borders->GetName());
+		return ibString::Format(ibT("%s%lld_%s"), GetClassName(), static_cast<long long>(GetAppMetaId()), m_borders->GetName());
 	}
 	const ibValueMetaObjectRegisterTotals* GetBordersObject() const { return m_borders; }
 	std::shared_ptr<const ibSequenceBordersQueryable> GetBordersQueryable() const { return m_bordersSource.GetQueryable(); }
