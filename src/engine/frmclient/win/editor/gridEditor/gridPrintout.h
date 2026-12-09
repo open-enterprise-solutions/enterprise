@@ -30,6 +30,7 @@ public:
 
 	// FIT TO THE PAGE'S WIDTH: a table wider than the page is shrunk until it goes across in one page;
 	// a narrower one is left at its size. Rows follow the same scale, so more of them fit on a page.
+	// A printout starts fitted where its document says AutoScale.
 	virtual void SetFitToPageWidth(bool fit) override { m_fitToPageWidth = fit; }
 	virtual bool IsFitToPageWidth() const override { return m_fitToPageWidth; }
 

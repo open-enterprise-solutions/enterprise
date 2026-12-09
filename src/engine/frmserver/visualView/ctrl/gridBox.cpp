@@ -242,6 +242,9 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 	}
 
 	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, ibDataValue::Child(std::make_shared<ibDataNode>(std::move(written))));
+	// …and how it goes on paper, which is the document's as the sheet is.
+	if (document.AutoScaleEnabled())
+		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::AutoScale, true);
 	return true;
 }
 

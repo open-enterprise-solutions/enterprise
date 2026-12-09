@@ -101,7 +101,7 @@ ibString ibSheetFileDocument::GetSaveFilter() const
 
 bool ibSheetFileDocument::DoSaveDocument(const ibString& filename)
 {
-	return ibSheetFormatWriteTempFile(filename, m_spreadSheetDocument->GetSpreadsheetDesc());
+	return ibSheetFormatWriteTempFile(filename, GetSpreadsheet());
 }
 
 // ----------------------------------------------------------------------------

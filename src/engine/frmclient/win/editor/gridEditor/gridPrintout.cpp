@@ -27,6 +27,10 @@ ibGridEditorPrintout::ibGridEditorPrintout(const std::shared_ptr<ibSpreadsheetOb
 	m_doc = doc;
 	SetStyle(style);
 
+	// Fitted to the page's width from the start where the document says so (AutoScale) — the preview's box shows it
+	// ticked, and the session's choice adds to it, not takes it away (ibPrintPreviewFrame::ApplyFitToPageWidth).
+	m_fitToPageWidth = doc != nullptr && doc->AutoScaleEnabled();
+
 	m_minPage = 1;
 	m_maxPage = 1;
 	m_selPageFrom = 1;

@@ -17,13 +17,15 @@
 namespace {
 
 // THE ROWS [first, first + count) OF THE SHEET as the server gave them — their node (none: refused or not given), the
-// version they were read at and the rows the sheet has; with the first rows of a template's, the pictures a picture of it
-// is chosen from (Pictures, ClassPictures — a picture property's row's). Asked on the box's thread, a part after another.
+// version they were read at, the rows the sheet has and whether it is printed fitted to the page's width; with the
+// first rows of a template's, the pictures a picture of it is chosen from (Pictures, ClassPictures — a picture
+// property's row's). Asked on the box's thread, a part after another.
 struct ibSheetRows {
 	std::shared_ptr<ibDataNode> sheet;
 	ibDataNode pictures;
 	long long read = -1;
 	int rows = 0;
+	bool autoScale = false;
 };
 
 ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, int first, int count)
@@ -38,6 +40,7 @@ ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, in
 			fetched.sheet = std::make_shared<ibDataNode>();
 			ibReadProtocolNode(answer.FindChild(ibProtocol::ibForm::ibSpreadsheet::Sheet), *fetched.sheet);
 			fetched.rows = static_cast<int>(answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Rows));
+			fetched.autoScale = answer.GetBool(ibProtocol::ibForm::ibSpreadsheet::AutoScale);
 			fetched.read = answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Version);
 			for (const char* const name : { ibProtocol::ibSchema::ibProperties::Pictures, ibProtocol::ibSchema::ibProperties::ClassPictures }) {
 				ibDataValue list;
@@ -182,7 +185,7 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 			auto document = std::make_shared<ibSpreadsheetObject>();
 			ibSpreadsheetDescription& spreadsheetDesc = document->GetSpreadsheetDesc();
 			long long read = version;
-			bool whole = false;
+			bool autoScale = false, whole = false;
 			std::vector<ibDataValue> parts;
 			ibDataNode pictures;
 			try {
@@ -193,6 +196,7 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 					if (first == 0) {
 						read = fetched.read;
 						pictures = fetched.pictures;
+						autoScale = fetched.autoScale;
 						ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(fetched.sheet), spreadsheetDesc);
 					}
 					else
@@ -216,6 +220,7 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 				parts.clear();
 			}
 			document->EnableEditing(!readOnly);
+			document->EnableAutoScale(autoScale);   // the printout reads it
 			wxTheApp->CallAfter([this, alive, version, read, document = whole ? document : std::shared_ptr<ibSpreadsheetObject>(),
 				parts = std::move(parts), pictures = std::move(pictures)]() mutable {
 				if (alive.lock())

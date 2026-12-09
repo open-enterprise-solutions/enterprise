@@ -8,9 +8,11 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <regex>
 #include <sstream>
 #include <string>
@@ -24,6 +26,7 @@
 #include "core/memory/memoryBuffer.h"
 #include "core/pdf/pdfDocument.h"
 #include "core/spreadsheet/sheetFormat.h"
+#include "core/spreadsheet/spreadsheetObject.h"
 
 namespace {
 
@@ -202,6 +205,40 @@ std::string Written(const ibSpreadsheetDescription& sheet)
 	std::ostringstream out(std::ios::binary);
 	EXPECT_TRUE(ibSheetFormatPdf().Write(out, sheet));
 	return out.str();
+}
+
+// …and as a document holding the sheet is written — through the format a file's name finds, as Save as writes one.
+std::string WrittenDocument(const ibSpreadsheetDescription& sheet, bool autoScale)
+{
+	auto document = std::make_shared<ibSpreadsheetObject>();
+	document->GetSpreadsheetDesc() = sheet;
+	document->EnableAutoScale(autoScale);
+	const ibSheetFormat* format = ibSheetFormatFor(ibT("act.pdf"));
+	EXPECT_NE(format, nullptr);
+	std::ostringstream out(std::ios::binary);
+	EXPECT_TRUE(format != nullptr && format->WriteDocument(out, *document));
+	return out.str();
+}
+
+// The scale a page is drawn at: the matrix its drawing starts with (`a 0 0 d e f cm`), its `a`; 0 when there is none.
+double PageScale(const PdfReader& reader, int page)
+{
+	const std::string drawing = reader.Stream(PdfReader::Ref(reader.Object(page), "/Contents"));
+	std::smatch matrix;
+	if (!std::regex_search(drawing, matrix, std::regex(R"(([-\d.]+)\s+0\s+0\s+([-\d.]+)\s+[-\d.]+\s+[-\d.]+\s+cm)")))
+		return 0;
+	return std::stod(matrix[1]);
+}
+
+// A sheet of 15 columns of 70 — 1050 of the sheet's pixels across a page 693 wide — and `rows` rows, each named in its
+// first column; the last column says where the sheet ends.
+ibSpreadsheetDescription WideSheet(int rows)
+{
+	ibSpreadsheetDescription sheet;
+	for (int row = 0; row < rows; ++row)
+		sheet.SetCellValue(row, 0, ibString::Format(ibT("Row %d"), row));
+	sheet.SetCellValue(0, 14, ibT("Last"));
+	return sheet;
 }
 
 } // namespace
@@ -622,4 +659,133 @@ TEST(SheetFormatPdf, APictureOverTheCellsIsDrawnAsAnImage)
 	ibSpreadsheetDescription without;
 	without.SetCellValue(0, 0, ibT("Body diagram"));
 	EXPECT_EQ(std::string::npos, Written(without).find("/Subtype /Image"));
+}
+
+// ---------------------------------------------------------------------------
+//  AutoScale — the document's: shrunk to the page's width
+// ---------------------------------------------------------------------------
+
+// A sheet wider than the page goes across one page, every column on it, drawn at the page's width over the sheet's.
+TEST(SheetFormatPdf, AutoScale_AWideSheetGoesAcrossOnePage)
+{
+	ibSpreadsheetDescription sheet;
+	for (int col = 0; col < 15; ++col)
+		sheet.SetCellValue(0, col, ibString::Format(ibT("C%d"), col));
+
+	PdfReader reader(WrittenDocument(sheet, true));
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 1u);
+	EXPECT_EQ(reader.Text(pages[0]), ibString(ibT("C0\nC1\nC2\nC3\nC4\nC5\nC6\nC7\nC8\nC9\nC10\nC11\nC12\nC13\nC14")));
+	EXPECT_NEAR(PageScale(reader, pages[0]), 693.0 / 1050.0, 0.001);
+}
+
+// …and without it, the document's sheet is laid out as the sheet alone is: bands of columns, at its size.
+TEST(SheetFormatPdf, AutoScale_OffLaysTheDocumentOutAsTheSheet)
+{
+	ibSpreadsheetDescription sheet;
+	for (int col = 0; col < 15; ++col)
+		sheet.SetCellValue(0, col, ibString::Format(ibT("C%d"), col));
+
+	PdfReader document(WrittenDocument(sheet, false)), alone(Written(sheet));
+	ASSERT_TRUE(document.Read());
+	ASSERT_TRUE(alone.Read());
+	const std::vector<int> pages = document.Pages();
+	ASSERT_EQ(pages.size(), 2u);
+	ASSERT_EQ(alone.Pages().size(), 2u);
+	for (size_t page = 0; page < pages.size(); ++page) {
+		EXPECT_EQ(document.Text(pages[page]), alone.Text(alone.Pages()[page]));
+		EXPECT_DOUBLE_EQ(PageScale(document, pages[page]), 1.0);
+	}
+}
+
+// The rows follow the scale: a page 1022 high holds 1022 / (693 / 1050) = 1548 of the sheet's pixels — 103 rows of 15,
+// not 68 — and the 200 rows go on two pages, not three bands of rows times two of columns.
+TEST(SheetFormatPdf, AutoScale_TheRowsFollowTheScale)
+{
+	PdfReader reader(WrittenDocument(WideSheet(200), true));
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 2u);
+	EXPECT_TRUE(reader.Text(pages[0]).StartsWith(ibT("Row 0\nLast\nRow 1\n")));
+	EXPECT_TRUE(reader.Text(pages[0]).EndsWith(ibT("Row 102")));
+	EXPECT_TRUE(reader.Text(pages[1]).StartsWith(ibT("Row 103\n")));
+	EXPECT_TRUE(reader.Text(pages[1]).EndsWith(ibT("Row 199")));
+
+	PdfReader unscaled(WrittenDocument(WideSheet(200), false));
+	ASSERT_TRUE(unscaled.Read());
+	EXPECT_EQ(unscaled.Pages().size(), 6u);
+}
+
+// Only ever smaller: a sheet narrower than the page keeps its size, and its pages are the ones it had.
+TEST(SheetFormatPdf, AutoScale_ASheetNarrowerThanThePageKeepsItsSize)
+{
+	ibSpreadsheetDescription sheet;
+	for (int row = 0; row < 200; ++row)
+		sheet.SetCellValue(row, 0, ibString::Format(ibT("Row %d"), row));
+
+	PdfReader reader(WrittenDocument(sheet, true));
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 3u);
+	EXPECT_TRUE(reader.Text(pages[1]).StartsWith(ibT("Row 68\n")));
+	EXPECT_DOUBLE_EQ(PageScale(reader, pages[0]), 1.0);
+}
+
+// A title merged over the table from its second column on, the table wider than the page — a printed form with a narrow
+// margin column. Fitted, it is one page, the title whole over every column; at its size it is cut into bands.
+TEST(SheetFormatPdf, AutoScale_ATitleOverAWideTableIsOnePage)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetColSize(0, 20);
+	sheet.SetCellValue(0, 1, ibT("Act"));
+	sheet.SetCellSize(0, 1, 1, 14);
+	for (int col = 1; col < 15; ++col)
+		sheet.SetCellValue(1, col, ibString::Format(ibT("C%d"), col));
+
+	PdfReader reader(WrittenDocument(sheet, true));
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 1u);
+	EXPECT_EQ(reader.Text(pages[0]), ibString(ibT("Act\nC1\nC2\nC3\nC4\nC5\nC6\nC7\nC8\nC9\nC10\nC11\nC12\nC13\nC14")));
+
+	PdfReader unscaled(WrittenDocument(sheet, false));
+	ASSERT_TRUE(unscaled.Read());
+	EXPECT_GT(unscaled.Pages().size(), 1u);
+}
+
+// A break the sheet asks for still starts a page: the bands are the author's, the scale is the whole sheet's.
+TEST(SheetFormatPdf, AutoScale_ABreakTheSheetAsksForStillStartsAPage)
+{
+	ibSpreadsheetDescription sheet;
+	for (int col = 0; col < 15; ++col)
+		sheet.SetCellValue(0, col, ibString::Format(ibT("C%d"), col));
+	sheet.AddColBrake(5);
+
+	PdfReader reader(WrittenDocument(sheet, true));
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 2u);
+	EXPECT_EQ(reader.Text(pages[0]), ibString(ibT("C0\nC1\nC2\nC3\nC4")));
+	EXPECT_TRUE(reader.Text(pages[1]).StartsWith(ibT("C5\n")));
+	EXPECT_NEAR(PageScale(reader, pages[1]), 693.0 / 1050.0, 0.001);
+}
+
+// The document's own door: SaveToFile writes its PDF fitted as it says, through the format the name finds.
+TEST(SheetFormatPdf, AutoScale_SaveToFileWritesTheDocumentAsItSays)
+{
+	auto document = std::make_shared<ibSpreadsheetObject>();
+	for (int col = 0; col < 15; ++col)
+		document->GetSpreadsheetDesc().SetCellValue(0, col, ibString::Format(ibT("C%d"), col));
+	document->EnableAutoScale(true);
+
+	const std::filesystem::path file = std::filesystem::temp_directory_path() / "oes-autoscale-test.pdf";
+	ASSERT_TRUE(document->SaveToFile(ibTextOf(file)));
+	std::ifstream in(file, std::ios::binary);
+	std::string bytes{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+	in.close();
+	PdfReader reader(std::move(bytes));
+	std::filesystem::remove(file);
+	ASSERT_TRUE(reader.Read());
+	EXPECT_EQ(reader.Pages().size(), 1u);
 }

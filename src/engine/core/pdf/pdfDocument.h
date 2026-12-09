@@ -57,6 +57,12 @@ public:
 	void StartPage(double width, double height);
 	void EndPage();
 
+	// Where what is drawn lands on the page, as the DC's: (x, y) at the device origin plus (x, y) times the user scale,
+	// in points — so a printout shrunk to the page's width draws its sheet smaller between margins that stay. Each
+	// page from the next StartPage on; none set, a drawing's points are the page's.
+	void SetDeviceOrigin(double x, double y);
+	void SetUserScale(double xScale, double yScale);
+
 	// What is drawn after is cut to the rectangle, until the region is destroyed or the page ends.
 	void SetClippingRegion(double x, double y, double width, double height);
 	void DestroyClippingRegion();

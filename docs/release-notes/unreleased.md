@@ -226,6 +226,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   alike), and how it fills its box. An application's picture is read anew into its templates when the application is
   run, so the template's editor, a sheet taken from it and MCP show it as the application has it. Over MCP
   `sheet_drawing` puts and takes drawings away, and `sheet_get` lists them.
+- **A sheet wider than the page is printed across one page.** `SpreadsheetDocument.AutoScale`, False until a script
+  says otherwise: a sheet composed for paper — an act with forty narrow columns — turns it on, and its printout and its
+  PDF shrink it, only ever smaller, until its columns go across one page, the rows following the same scale; a sheet
+  narrower than the page keeps its size. On the desktop the preview opens with *Fit to page width* ticked for it, and
+  clearing the box prints it at its size. The document's, as `ReadOnly` is: not saved with the sheet.
 - **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
