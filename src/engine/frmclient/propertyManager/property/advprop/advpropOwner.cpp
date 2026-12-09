@@ -106,10 +106,10 @@ ibPGEditorDialogAdapter* ibPGOwnerProperty::GetEditorDialog() const
 	class ibPGEditorOwnerDialogAdapter : public ibPGEditorDialogAdapter {
 
 		class ibTreeItemPropertyData : public wxTreeItemData {
-			ibMetaID m_metaID;
+			ibAppMetaId m_metaId;
 		public:
-			ibTreeItemPropertyData(ibMetaID id) : wxTreeItemData(), m_metaID(id) {}
-			ibMetaID GetMetaID() const { return m_metaID; }
+			ibTreeItemPropertyData(ibAppMetaId id) : wxTreeItemData(), m_metaId(id) {}
+			ibAppMetaId GetAppMetaId() const { return m_metaId; }
 		};
 
 		// ⭐ WHAT THE PROPERTY OFFERS — the choices it was built with, one item each, under a group of their class as the
@@ -120,11 +120,11 @@ ibPGEditorDialogAdapter* ibPGOwnerProperty::GetEditorDialog() const
 
 			wxImageList* imageList = tc->GetImageList();
 			wxASSERT(imageList);
-			std::map<ibClassID, wxTreeItemId> groups;   // one per kind, opened where the kind first appears
+			std::map<ibClassId, wxTreeItemId> groups;   // one per kind, opened where the kind first appears
 			for (unsigned int idx = 0; idx < choices.GetCount(); idx++) {
-				const ibMetaID id = choices.GetValue(idx);
+				const ibAppMetaId id = choices.GetValue(idx);
 
-				const ibClassID clsid = choiceData[idx];
+				const ibClassId clsid = choiceData[idx];
 				auto group = groups.find(clsid);
 				if (group == groups.end()) {
 					const ibCtorAbstractType* so = ibValue::GetAvailableCtor(clsid);
@@ -208,7 +208,7 @@ ibPGEditorDialogAdapter* ibPGOwnerProperty::GetEditorDialog() const
 						if (dataItem && res == wxID_OK) {
 							ibTreeItemPropertyData* item = dynamic_cast<ibTreeItemPropertyData*>(dataItem);
 							wxASSERT(item);
-							metaDesc.AppendMetaType(item->GetMetaID());
+							metaDesc.AppendMetaType(item->GetAppMetaId());
 						}
 					}
 				}

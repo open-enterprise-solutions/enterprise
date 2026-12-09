@@ -109,7 +109,7 @@ ibPGCalcScheduleProperty::ibPGCalcScheduleProperty(ibBackendProperty* property, 
 	const std::vector<ibDataNode> links = GetItems(kListLink);
 	for (size_t idx = 0; idx < links.size(); idx++) {
 		const ibDataNode& link = links[idx];
-		const ibMetaID dimension = link.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id);
+		const ibAppMetaId dimension = link.GetValue<std::int32_t>(ibProtocol::ibSchema::ibProperties::Id);
 		std::vector<ibDataNode> fields;
 		for (const ibDataNode& field : link.Children())
 			fields.push_back(field);
@@ -160,7 +160,7 @@ int ibPGCalcScheduleProperty::GetChoiceSelection() const
 ibVariant ibPGCalcScheduleProperty::ChildChanged(ibVariant& thisValue, int childIndex, ibVariant& childValue) const
 {
 	ibCalcScheduleDescription sd = ReadSchedule(thisValue);
-	const ibMetaID id = childValue.GetInteger();
+	const ibAppMetaId id = childValue.GetInteger();
 	if (childIndex == 0) {
 		sd.SetSchedule(sd.GetRegister(), id, sd.GetDate());
 	}

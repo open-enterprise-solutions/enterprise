@@ -175,7 +175,7 @@ public:
 
 		if (auto id = params.FindField(ArgId().Name()); id && id->Kind() == ibDataKind::Number) {
 
-			from = ibFindMetaObjectById(metaData, (ibMetaID)id->AsInt());
+			from = ibFindMetaObjectById(metaData, (ibMetaId)id->AsInt());
 			if (from == nullptr) {
 				refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 					id->AsNumber().ToString());
@@ -207,7 +207,7 @@ public:
 		std::vector<ibDataValue> children;
 		Walk(from, depth, withDeleted, children);
 
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)from->GetMetaID()));
+		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)from->GetAppMetaId()));
 		result.SetValue(ibT("kind"), from->GetClassName());
 		result.SetValue(ibT("name"), from->GetName());
 
@@ -250,7 +250,7 @@ private:
 				continue;
 
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)child->GetMetaID()));
+			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)child->GetAppMetaId()));
 			entry->SetValue(ibT("kind"), child->GetClassName());
 			entry->SetValue(ibT("name"), child->GetName());
 
@@ -360,7 +360,7 @@ public:
 		for (const ibValueMetaObject* object : ibListMetaObjects(metaData, kind)) {
 
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetMetaID()));
+			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
 			entry->SetValue(ibT("name"), object->GetName());
 
 			// The glance line and the flag that says there is more to read — the same two the map
@@ -449,7 +449,7 @@ public:
 		// what a rename changes.
 		if (auto id = params.FindField(ArgId().Name())) {
 			if (id->Kind() == ibDataKind::Number) {
-				const ibMetaID metaId = (ibMetaID)id->AsInt();
+				const ibMetaId metaId = (ibMetaId)id->AsInt();
 				found = ibFindMetaObjectById(metaData, metaId);
 				if (found == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
@@ -595,7 +595,7 @@ MCP_TOOL_REGISTER(ibMcpToolMetadataProperties);
 // register get filled from*. Nothing answered it, so the honest options were to read every object
 // or to guess (measured on this server, 2026-09-02, building a warehouse application blind).
 //
-// ⭐ AND IT IS EXACT WHERE IT MATTERS, because a dynamic type carries the metaID in the low bits of its
+// ⭐ AND IT IS EXACT WHERE IT MATTERS, because a dynamic type carries the metaId in the low bits of its
 // clsid (clsid.h — `clsid_metaID`). A reference to a catalogue is not a NAME stored somewhere:
 // it is a number, so the type half of this answer is not a search at all. That is what makes the
 // difference between "these mention the word" and "these would stop compiling".
@@ -643,12 +643,12 @@ public:
 		if (object == nullptr)
 			return false;
 
-		const ibClassID target = (ibClassID)object->GetMetaID();
+		const ibAppMetaId target = (ibClassId)object->GetAppMetaId();
 		const ibString name = object->GetName();
 
 		// Does this id name the object asked about, or something standing under it — a catalog's field goes
 		// where the catalog goes.
-		const auto namesIt = [metaData, object](ibMetaID id) {
+		const auto namesIt = [metaData, object](ibMetaId id) {
 			for (const ibValueMetaObject* at = id > 0 ? metaData->FindAnyObjectByFilter(id, true) : nullptr;
 				 at != nullptr; at = at->GetParent()) {
 				if (at == object)
@@ -694,9 +694,9 @@ public:
 			const ibValueMetaObjectAttributeBase* column = nullptr;
 			if (other->ConvertToValue(column)) {
 
-				for (const ibClassID& clsid : column->GetTypeDesc().GetClsidList()) {
+				for (const ibClassId& clsid : column->GetTypeDesc().GetClsidList()) {
 
-					// ⚠ THE KIND FIRST. Only a CONSTRUCTIVE id carries a metaID; a static one's body
+					// ⚠ THE KIND FIRST. Only a CONSTRUCTIVE id carries a metaId; a static one's body
 					// is a name hash, and reading a hash as an id finds a match roughly never and
 					// wrongly once (clsid.h says exactly this).
 					if (clsid_kind(clsid) < ibClassKind_Reference)

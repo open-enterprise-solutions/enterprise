@@ -71,7 +71,7 @@ bool ibValueRecordSetObjectCalculationRegister::ibValueCalculationLine::CallAsFu
 
 	const ibCalcBaseRecord record = ibCalcBaseRecordOf(reg, asked, [this](const ibValueMetaObjectAttributeBase* field) {
 		ibValue value;
-		GetValueByMetaID(field->GetMetaID(), value);
+		GetValueByMetaId(field->GetAppMetaId(), value);
 		return value;
 	});
 	pvarRetValue = ibCalcReadBase(reg, asked, { record });
@@ -90,7 +90,7 @@ ibValue RecorderOfSet(const ibValueMetaObjectCalculationRegister* meta, const ib
 {
 	if (meta == nullptr || meta->GetRegisterRecorder() == nullptr)
 		return ibValue();
-	const auto found = keys.find(meta->GetRegisterRecorder()->GetMetaID());
+	const auto found = keys.find(meta->GetRegisterRecorder()->GetColumnId());
 	return found != keys.end() ? found->second : ibValue();
 }
 

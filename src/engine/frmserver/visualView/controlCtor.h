@@ -8,7 +8,7 @@ class ibCtorControlTypeBase : public ibCtorValueTypeBase {
 	ibString m_classType;
 public:
 
-	ibCtorControlTypeBase(const ibString& className, const ibString& classType, const std::type_info& typeInfo, const ibClassID& clsid)
+	ibCtorControlTypeBase(const ibString& className, const ibString& classType, const std::type_info& typeInfo, const ibClassId& clsid)
 		: ibCtorValueTypeBase(className, typeInfo, clsid), m_classType(classType) {
 	}
 
@@ -26,7 +26,7 @@ template <std::derived_from<ibValue> T>
 class ibCtorControlType : public ibCtorControlTypeBase {
 public:
 
-	ibCtorControlType(const ibString& className, const ibString& classType, const ibClassID& clsid)
+	ibCtorControlType(const ibString& className, const ibString& classType, const ibClassId& clsid)
 		: ibCtorControlTypeBase(className, classType, typeid(T), clsid) {
 	}
 
@@ -53,7 +53,7 @@ public:
 template <std::derived_from<ibValue> T>
 class ibCtorSystemControlType : public ibCtorControlType<T> {
 public:
-	ibCtorSystemControlType(const ibString& className, const ibString& classType, const ibClassID& clsid)
+	ibCtorSystemControlType(const ibString& className, const ibString& classType, const ibClassId& clsid)
 		: ibCtorControlType<T>(className, classType, clsid) {
 	}
 	virtual bool IsControlSystem() const override {

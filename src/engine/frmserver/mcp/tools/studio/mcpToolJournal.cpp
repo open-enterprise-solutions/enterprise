@@ -489,7 +489,7 @@ public:
 					// 🛑🛑 NOR IS `ibValue::FromNode` ON ITS OWN, AND THAT ONE MATTERS MORE. It reads the
 					// VALUE registry - the built-in classes, the ones that exist whether or not a
 					// application is open - and a REFERENCE is not among them: its clsid comes from
-					// a metaID no static table knows, so it THROWS. Which is exactly the payload worth
+					// a metaId no static table knows, so it THROWS. Which is exactly the payload worth
 					// journalling: "this document was written", "that item was retyped". Caught and
 					// reported as unreadable, the most valuable entries would have been the ones that
 					// never rendered (Max, 2026-09-09: *FromNode throws on a reference*).

@@ -61,7 +61,7 @@ const ibUniqueKey& ibBackendQueryable::GetQueryTableGuid() const
 	return none;
 }
 
-ibMetaID ibBackendQueryable::GetQueryTableId() const
+ibQueryId ibBackendQueryable::GetQueryTableId() const
 {
 	return 0;
 }
@@ -72,7 +72,7 @@ ibMetaID ibBackendQueryable::GetQueryTableId() const
 
 // ⭐⭐ THE TWINS' IDs ARE NEGATIVE, like every id nothing declared.
 //
-// A metaID is an application number — positive and small. An id minted for a column nobody declared
+// A metaId is an application number — positive and small. An id minted for a column nobody declared
 // says so BY ITS SIGN (ibBackendQueryColumn::IsSyntheticId), which is what replaced five hand-carved
 // bands in the positive space: bands have to be read before every addition, and nothing makes anyone
 // read them — I walked into an occupied one adding a sixth (2026-09-06).
@@ -167,7 +167,7 @@ ibQueryRamTable ibAliasQueryable::ComputeRows(const std::vector<ibQueryCondition
 	ibQueryRamTable computed = m_origin->ComputeRows(asked);
 
 	ibQueryRamTable rows;
-	std::vector<std::pair<ibMetaID, ibMetaID>> rekey;
+	std::vector<std::pair<ibQueryId, ibQueryId>> rekey;
 	for (const ibQueryRamColumn& held : computed.Columns())
 		for (const std::shared_ptr<ibAliasColumn>& c : m_published)
 			if (c->Origin()->GetColumnId() == held.m_id) {
@@ -178,7 +178,7 @@ ibQueryRamTable ibAliasQueryable::ComputeRows(const std::vector<ibQueryCondition
 	// …and the sort order's cell, where the origin's rows hold it under an id no published column takes (a cell is moved
 	// once: AppendRowsRekeyed).
 	if (m_sort != nullptr && std::none_of(rekey.begin(), rekey.end(),
-			[this](const std::pair<ibMetaID, ibMetaID>& k) { return k.first == m_sort->Origin()->GetColumnId(); }))
+			[this](const std::pair<ibQueryId, ibQueryId>& k) { return k.first == m_sort->Origin()->GetColumnId(); }))
 		rekey.emplace_back(m_sort->Origin()->GetColumnId(), m_sort->GetColumnId());
 	rows.AppendRowsRekeyed(std::move(computed), rekey);
 	return rows;

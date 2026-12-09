@@ -20,10 +20,10 @@ private:
 	ibPGChoices GetDateTime();
 public:
 
-	const std::vector<ibClassID>& GetTypeList() const { return m_listType; }
+	const std::vector<ibClassId>& GetTypeList() const { return m_listType; }
 	bool IsMultiple() const { return m_multiple; }
 
-	ibPGTypeProperty(const std::vector<ibClassID>& listType = std::vector<ibClassID>(), bool multiple = true,
+	ibPGTypeProperty(const std::vector<ibClassId>& listType = std::vector<ibClassId>(), bool multiple = true,
 		const wxString& label = ibPG_LABEL, const wxString& name = ibPG_LABEL, const ibVariant& value = ibVariant());
 
 	virtual wxString ValueToString(ibVariant& value, ibPGPropValFormatFlags flags = ibPGPropValFormatFlags::Null) const override { return value.GetString(); }
@@ -56,7 +56,7 @@ protected:
 	// The chosen type's own picture (a metaobject's, a family's metatype's, AnyRef's); none for several.
 	wxBitmapBundle GetValuePicture() const;
 
-	std::vector<ibClassID> m_listType;
+	std::vector<ibClassId> m_listType;
 	bool m_multiple = true;
 
 	ibUIntProperty* m_precision;
@@ -67,7 +67,7 @@ protected:
 	ibEnumProperty* m_allowedLength;
 	ibBoolProperty* m_unlimited;   // the length 0 (ibQualifierString): the length and the allowed length held
 
-	std::map<int, ibClassID> m_valChoices;
+	std::map<int, ibClassId> m_valChoices;
 };
 
 #endif

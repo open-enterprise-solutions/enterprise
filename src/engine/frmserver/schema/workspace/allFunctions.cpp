@@ -13,7 +13,7 @@ namespace {
 
 // One group of the tree — the objects of one kind.
 struct ibFunctionGroup {
-	ibClassID clsid;
+	ibClassId clsid;
 	ibString  title;
 };
 
@@ -45,7 +45,7 @@ std::vector<ibFunctionGroup> FunctionGroups()
 // What a group offers this person — one filter for the tree and for what may be opened from it: available (no
 // feature option has switched it off) and shown to them (AccessRight_Show).
 std::vector<const ibValueMetaObjectGenericData*> OfferedObjects(const ibMetaDataApplicationBase* metaData,
-	const ibClassID& clsid)
+	const ibClassId& clsid)
 {
 	std::vector<const ibValueMetaObjectGenericData*> offered;
 	for (const ibValueMetaObjectGenericData* object : metaData->GetAnyArrayObject<ibValueMetaObjectGenericData>(clsid)) {
@@ -72,13 +72,13 @@ void ibSchemaAllFunctions::Build(const ibSession& session, const ibDataNode& /*a
 	const std::vector<ibFunctionGroup> groups = FunctionGroups();
 	ibDataNode& nodes = tree.Child(ibProtocol::ibSchema::ibAllFunctions::Groups);
 	for (std::size_t i = 0; i < groups.size(); ++i) {
-		ibDataNode& group = nodes.AddChild(0, static_cast<ibMetaID>(i));
+		ibDataNode& group = nodes.AddChild(0, static_cast<ibMetaId>(i));
 		group.SetValue(ibProtocol::ibSchema::ibAllFunctions::Title, groups[i].title);
 		group.SetValue(ibProtocol::ibSchema::ibAllFunctions::Icon, ibBackendPicture::SendPicture(groups[i].clsid));
 
 		for (const ibValueMetaObjectGenericData* object : OfferedObjects(metaData, groups[i].clsid)) {
-			ibDataNode& item = group.AddChild(0, object->GetMetaID());
-			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Item, static_cast<std::int32_t>(object->GetMetaID()));
+			ibDataNode& item = group.AddChild(0, object->GetAppMetaId());
+			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Item, static_cast<std::int32_t>(object->GetAppMetaId()));
 			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Title, object->GetSynonym());
 			item.SetValue(ibProtocol::ibSchema::ibAllFunctions::Icon, ibBackendPicture::SendPicture(object->GetClassType()));
 		}
@@ -101,7 +101,7 @@ std::function<void()> ibSchemaAllFunctions::Command(const ibSession& session, st
 		return nullptr;
 	}
 
-	const ibMetaID itemId = args.GetValue<std::int32_t>(ibProtocol::ibSchema::ibAllFunctions::Item);
+	const ibAppMetaId itemId = args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibAllFunctions::Item);
 	std::int32_t type = ibInterfaceCommandType::ibInterfaceCommandType_Default;
 	args.GetValue(ibProtocol::ibSchema::ibAllFunctions::Type, type);
 	const ibInterfaceCommandType commandType = static_cast<ibInterfaceCommandType>(type);
@@ -110,7 +110,7 @@ std::function<void()> ibSchemaAllFunctions::Command(const ibSession& session, st
 	for (const ibFunctionGroup& group : FunctionGroups()) {
 		for (const ibValueMetaObjectGenericData* object : OfferedObjects(metaData, group.clsid)) {
 			// As the dialog's double click: the object executes what its kind answers to.
-			if (object->GetMetaID() == itemId)
+			if (object->GetAppMetaId() == itemId)
 				return [object, commandType]() { object->Execute(commandType); };
 		}
 	}

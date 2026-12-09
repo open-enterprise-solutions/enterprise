@@ -15,7 +15,7 @@ static std::vector<ibPictureEntry>& Registry()
 	return s_registry;
 }
 
-static std::vector<ibPictureEntry>::iterator FindRegistered(ibPictureID id)
+static std::vector<ibPictureEntry>::iterator FindRegistered(ibPictureId id)
 {
 	std::vector<ibPictureEntry>& registry = Registry();
 	return std::find_if(registry.begin(), registry.end(), [id](const ibPictureEntry& entry) { return entry.m_id == id; });
@@ -23,7 +23,7 @@ static std::vector<ibPictureEntry>::iterator FindRegistered(ibPictureID id)
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-bool ibPictureRegistry::RegisterPicture(const ibString& name, ibPictureID id, const ibString& svg)
+bool ibPictureRegistry::RegisterPicture(const ibString& name, ibPictureId id, const ibString& svg)
 {
 	const std::lock_guard<std::mutex> lock(s_registryLock);
 	if (FindRegistered(id) != Registry().end())
@@ -32,13 +32,13 @@ bool ibPictureRegistry::RegisterPicture(const ibString& name, ibPictureID id, co
 	return true;
 }
 
-bool ibPictureRegistry::IsRegisterPicture(ibPictureID id)
+bool ibPictureRegistry::IsRegisterPicture(ibPictureId id)
 {
 	const std::lock_guard<std::mutex> lock(s_registryLock);
 	return FindRegistered(id) != Registry().end();
 }
 
-ibPicture ibPictureRegistry::GetPicture(ibPictureID id)
+ibPicture ibPictureRegistry::GetPicture(ibPictureId id)
 {
 	const std::lock_guard<std::mutex> lock(s_registryLock);
 	const auto found = FindRegistered(id);
@@ -53,7 +53,7 @@ std::vector<ibPictureEntry> ibPictureRegistry::GetArrayPicture()
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-bool RegisterPicture(const ibString name, const ibPictureID& id, const ibString& svg)
+bool RegisterPicture(const ibString name, const ibPictureId& id, const ibString& svg)
 {
 	if (ibPictureRegistry::RegisterPicture(name, id, svg))
 		return true;

@@ -19,7 +19,7 @@ struct ibMenuItem;   // choiceRequest.h — what a click on a cell offers is put
 
 // NAMED WHERE THE CONTROL IS DECLARED, like the tablebox's — a class id belongs to the class, and
 // anything asking "is this a gridbox?" names the constant instead of repeating the registration key.
-constexpr ibClassID g_controlGridBoxCLSID = control_to_clsid("CT_GRID");
+constexpr ibClassId g_controlGridBoxCLSID = control_to_clsid("CT_GRID");
 
 // ---------------------------------------------------------------------------
 // ibValueGridBox — the spreadsheet control: a mini-Excel over a DOCUMENT.
@@ -86,8 +86,8 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	// composer but a spreadsheet document, rendering the commands is not required"). A box showing a
 	// plain document is a sheet — printing and saving belong to the document's own surface; a box
 	// showing a COMPOSITION is a report, and a report has two verbs: build it, and configure it.
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType) override;
-	virtual void CallAsAction(const ibActionID& lNumAction, class ibBackendValueForm* srcForm) override;
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) override;
+	virtual void CallAsAction(const ibActionId& lNumAction, class ibBackendValueForm* srcForm) override;
 
 	// The view of the document this box holds — the form's is a facade over it while the box is the active
 	// control (Save as, and the formats it offers).
@@ -140,9 +140,9 @@ public:
 	// ⚠ THE SETTER REFRESHES ITSELF, exactly as the tablebox's does: SetValue writes the property
 	// without firing OnPropertyChanged, so a binding set from code would otherwise leave the box
 	// showing whatever it held before.
-	void SetSource(const ibMetaID& id) { m_propertySource->SetValue(id); RefreshModel(); }
+	void SetSource(const ibSourceId& id) { m_propertySource->SetValue(id); RefreshModel(); }
 	void SetSource(const std::vector<ibSourceId>& path) { m_propertySource->SetValue(ibSourceDescription(path)); RefreshModel(); }
-	ibMetaID GetSource() const { return m_propertySource->GetValueAsSource(); }
+	ibSourceId GetSource() const { return m_propertySource->GetValueAsSource(); }
 
 	//methods & attributes
 	void FillControlMembers(ibMemberTable& helper) const;   // bound in ctor (was PrepareNames)

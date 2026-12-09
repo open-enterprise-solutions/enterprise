@@ -28,15 +28,15 @@ namespace {
 // attribute: exactly what a temp source already proves a column may be.
 class TestCol : public ibBackendQueryColumn {
 public:
-	TestCol(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	TestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()      const override { return m_id; }
+	ibQueryId           GetColumnId()      const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
@@ -51,7 +51,7 @@ private:
 
 TEST(QueryTotals, HierarchicalSubtotalsTree)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION,  wxT("region"),  ibTypeDescription());
@@ -81,7 +81,7 @@ TEST(QueryTotals, HierarchicalSubtotalsTree)
 
 	const ibSelectorTree tree = BuildTotalsTree(detail, groups, aggs);
 
-	const ibMetaID AGG0 = AMOUNT;        // aggregate rolls IN-PLACE into its own column (amount)
+	const ibQueryId AGG0 = AMOUNT;        // aggregate rolls IN-PLACE into its own column (amount)
 	const ibSelectorTree::Node& root = tree.Root();
 
 	// Grand total at the root (level 0), no group key.
@@ -117,7 +117,7 @@ TEST(QueryTotals, HierarchicalSubtotalsTree)
 // A leaf-less TOTALS (no group fields) collapses to a single grand-total root.
 TEST(QueryTotals, GrandTotalOnlyWhenNoGroups)
 {
-	const ibMetaID AMOUNT = 3;
+	const ibQueryId AMOUNT = 3;
 	ibQueryRamTable detail;
 	detail.AddColumn(AMOUNT, wxT("amount"), ibTypeDescription());
 	for (long a : { 4, 6, 11 }) { const long row = detail.AppendRow(); detail.SetCell(row, AMOUNT, ibValue(ibNumber(a))); }
@@ -128,7 +128,7 @@ TEST(QueryTotals, GrandTotalOnlyWhenNoGroups)
 
 	const ibSelectorTree tree = BuildTotalsTree(detail, {}, { sum });
 
-	const ibMetaID AGG0 = AMOUNT;   // SUM has a source column -> rolls IN-PLACE into it (not a synthetic key)
+	const ibQueryId AGG0 = AMOUNT;   // SUM has a source column -> rolls IN-PLACE into it (not a synthetic key)
 	EXPECT_TRUE(NumEq(tree.Root().m_values.at(AGG0), 21));   // 4 + 6 + 11
 	EXPECT_TRUE(tree.Root().m_children.empty());
 }
@@ -140,7 +140,7 @@ TEST(QueryTotals, GrandTotalOnlyWhenNoGroups)
 // instead, the openings of every day would be the answer — 30 here where the balance is 18.
 TEST(QueryTotals, ABalanceIsTakenAtEachKeysFirstAndLastPeriod)
 {
-	const ibMetaID ITEM = 1, STORE = 2, DAY = 3, OPENING = 4, CLOSING = 5;
+	const ibQueryId ITEM = 1, STORE = 2, DAY = 3, OPENING = 4, CLOSING = 5;
 	ibQueryRamTable detail;
 	for (const auto& c : { std::make_pair(ITEM, wxT("item")), std::make_pair(STORE, wxT("store")),
 	                       std::make_pair(DAY, wxT("day")), std::make_pair(OPENING, wxT("opening")),
@@ -204,7 +204,7 @@ TEST(QueryTotals, ABalanceIsTakenAtEachKeysFirstAndLastPeriod)
 //   └─ South = 7  → one DETAIL node (7)
 TEST(QueryTotals, EmptyLevelHangsTheDetailRows)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION,  wxT("region"),  ibTypeDescription());
@@ -236,7 +236,7 @@ TEST(QueryTotals, EmptyLevelHangsTheDetailRows)
 
 	const ibSelectorTree tree = BuildDimensionTree(detail, levels, { sum }, nullptr, nullptr);
 
-	const ibMetaID AGG0 = AMOUNT;   // the aggregate rolls in place, into its own column
+	const ibQueryId AGG0 = AMOUNT;   // the aggregate rolls in place, into its own column
 	const ibSelectorTree::Node& root = tree.Root();
 	EXPECT_TRUE(NumEq(root.m_values.at(AGG0), 25));
 	ASSERT_EQ(root.m_children.size(), 2u);
@@ -273,7 +273,7 @@ TEST(QueryTotals, EmptyLevelHangsTheDetailRows)
 // says the same thing.
 TEST(QueryTotals, AFigureMadeOfFiguresIsWorkedOutAtEveryHeading)
 {
-	const ibMetaID EMPLOYEE = 1, ACCRUED = 2, DEDUCTED = 3, TOPAY = 4;
+	const ibQueryId EMPLOYEE = 1, ACCRUED = 2, DEDUCTED = 3, TOPAY = 4;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(EMPLOYEE, wxT("employee"), ibTypeDescription());
@@ -318,7 +318,7 @@ TEST(QueryTotals, AFigureMadeOfFiguresIsWorkedOutAtEveryHeading)
 	ApplyDerivedAggregates(tree, aggs, derived);
 
 	// Declared ONCE, under the name it is read by.
-	ibMetaID NET = 0;
+	ibQueryId NET = 0;
 	int netColumns = 0;
 	for (const ibQueryRamColumn& c : tree.Columns())
 		if (c.m_name == wxT("Net")) { NET = c.m_id; ++netColumns; }
@@ -351,7 +351,7 @@ TEST(QueryTotals, AFigureMadeOfFiguresIsWorkedOutAtEveryHeading)
 // one level, not two nested ones. Two rows share a heading only when BOTH fields match.
 TEST(QueryTotals, TupleLevelGroupsByEveryFieldTogether)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION,  wxT("region"),  ibTypeDescription());
@@ -381,7 +381,7 @@ TEST(QueryTotals, TupleLevelGroupsByEveryFieldTogether)
 
 	const ibSelectorTree tree = BuildDimensionTree(detail, { pair }, { sum }, nullptr, nullptr);
 
-	const ibMetaID AGG0 = AMOUNT;
+	const ibQueryId AGG0 = AMOUNT;
 	const ibSelectorTree::Node& root = tree.Root();
 	EXPECT_TRUE(NumEq(root.m_values.at(AGG0), 25));
 	// THREE headings, ONE level deep — three distinct pairs, and nothing nested inside them.
@@ -409,7 +409,7 @@ TEST(QueryTotals, TupleLevelGroupsByEveryFieldTogether)
 // Pinned from BOTH sides, because the workaround is only right if the trap is real.
 TEST(QueryTotals, TwoAggregatesOverOneColumnNeedTwoColumns)
 {
-	const ibMetaID REGION = 1, AMOUNT = 2, AMOUNT_AGAIN = 3;
+	const ibQueryId REGION = 1, AMOUNT = 2, AMOUNT_AGAIN = 3;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION,       wxT("region"), ibTypeDescription());
@@ -477,7 +477,7 @@ namespace {
 // twice would say so here.
 class GeneratedRows : public ibQueryRowCursor {
 public:
-	GeneratedRows(long count, long regions, long products, ibMetaID region, ibMetaID product, ibMetaID amount)
+	GeneratedRows(long count, long regions, long products, ibQueryId region, ibQueryId product, ibQueryId amount)
 		: m_count(count), m_regions(regions), m_products(products)
 		, m_region(region), m_product(product), m_amount(amount)
 	{
@@ -488,7 +488,7 @@ public:
 
 	bool Next() override { ++(*m_reads); return ++m_row < m_count; }
 
-	ibValue Get(ibMetaID id) const override
+	ibValue Get(ibQueryId id) const override
 	{
 		if (id == m_region)  return ibValue(ibString::Format(wxT("R%ld"), m_row % m_regions));
 		if (id == m_product) return ibValue(ibString::Format(wxT("P%ld"), m_row % m_products));
@@ -509,7 +509,7 @@ public:
 
 private:
 	long     m_count, m_regions, m_products;
-	ibMetaID m_region, m_product, m_amount;
+	ibQueryId m_region, m_product, m_amount;
 	long     m_row   = -1;
 	std::shared_ptr<long> m_reads = std::make_shared<long>(0);
 	std::vector<ibQueryRamColumn> m_columns;
@@ -521,7 +521,7 @@ private:
 // (and the generator's one row index) ever existed.
 TEST(QueryTotals, StreamingFoldHoldsGroupsNotRows)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 	const long ROWS = 100000, REGIONS = 3, PRODUCTS = 4;
 
 	GeneratedRows rows(ROWS, REGIONS, PRODUCTS, REGION, PRODUCT, AMOUNT);
@@ -563,7 +563,7 @@ TEST(QueryTotals, StreamingFoldHoldsGroupsNotRows)
 // figures above them are unchanged. Small row count: this one deliberately holds rows.
 TEST(QueryTotals, StreamingFoldStampsDetailRowsFromACursor)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 	GeneratedRows rows(6, 2, 3, REGION, PRODUCT, AMOUNT);
 	const auto region = std::make_shared<TestCol>(wxT("region"), REGION);
 	const auto amount = std::make_shared<TestCol>(wxT("amount"), AMOUNT);
@@ -610,7 +610,7 @@ int MonthOf(const ibValue& v) { return static_cast<int>(v.GetDate().GetPart(ibDa
 
 TEST(QueryTotals, PeriodsLevelGroupsByMonthAndPadsTheQuietOne)
 {
-	const ibMetaID PERIOD = 1, AMOUNT = 2;
+	const ibQueryId PERIOD = 1, AMOUNT = 2;
 
 	// January twice, MARCH once — February is the month nothing happened in.
 	ibQueryRamTable detail;
@@ -656,7 +656,7 @@ TEST(QueryTotals, PeriodsLevelGroupsByMonthAndPadsTheQuietOne)
 
 TEST(QueryTotals, PeriodsBoundsPadOutwardsAndNeverFilter)
 {
-	const ibMetaID PERIOD = 1, AMOUNT = 2;
+	const ibQueryId PERIOD = 1, AMOUNT = 2;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(PERIOD, wxT("period"), ibTypeDescription());
@@ -706,7 +706,7 @@ TEST(QueryTotals, PeriodsBoundsPadOutwardsAndNeverFilter)
 //   region/store/product: North/S1/Apple 10 · North/S1/Pear 3 · North/S2/Apple 5 · South/S1/Apple 7
 TEST(QueryTotals, CrossTableHangsTheColumnsUnderEveryRowHeading)
 {
-	const ibMetaID REGION = 1, STORE = 2, PRODUCT = 3, AMOUNT = 4;
+	const ibQueryId REGION = 1, STORE = 2, PRODUCT = 3, AMOUNT = 4;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION,  wxT("region"),  ibTypeDescription());
@@ -789,7 +789,7 @@ TEST(QueryTotals, CrossTableHangsTheColumnsUnderEveryRowHeading)
 // fold's answer, and its number is past the last dimension so no column key shares it.
 TEST(QueryTotals, CrossTableDetailRecordsHangUnderTheRowHeadingWithTheirOwnCells)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION,  wxT("region"),  ibTypeDescription());
@@ -850,7 +850,7 @@ TEST(QueryTotals, CrossTableDetailRecordsHangUnderTheRowHeadingWithTheirOwnCells
 // it. The branch total equals the heading's, because a branch sees exactly the rows its parent does.
 TEST(QueryTotals, SplitFoldsTheSameRowsDownEveryBranch)
 {
-	const ibMetaID ITEM = 1, CHARACTERISTIC = 2, SERIES = 3, AMOUNT = 4;
+	const ibQueryId ITEM = 1, CHARACTERISTIC = 2, SERIES = 3, AMOUNT = 4;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(ITEM,           wxT("item"),   ibTypeDescription());
@@ -893,7 +893,7 @@ TEST(QueryTotals, SplitFoldsTheSameRowsDownEveryBranch)
 
 	const ibSelectorTree tree = BuildDimensionTree(detail, levels, { sum }, nullptr, nullptr);
 
-	const ibMetaID AGG0 = AMOUNT;
+	const ibQueryId AGG0 = AMOUNT;
 	const ibSelectorTree::Node& root = tree.Root();
 	EXPECT_TRUE(NumEq(root.m_values.at(AGG0), 19));
 	ASSERT_EQ(root.m_children.size(), 1u);                 // one common heading: Bolt
@@ -935,7 +935,7 @@ TEST(QueryTotals, SplitFoldsTheSameRowsDownEveryBranch)
 // two inside it, which is the opposite of what was asked.
 TEST(QueryTotals, SplitWithNothingInCommonForksAtTheRoot)
 {
-	const ibMetaID ITEM = 1, STORE = 2, AMOUNT = 3;
+	const ibQueryId ITEM = 1, STORE = 2, AMOUNT = 3;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(ITEM,   wxT("item"),   ibTypeDescription());
@@ -982,7 +982,7 @@ TEST(QueryTotals, SplitWithNothingInCommonForksAtTheRoot)
 // is unchanged" is a claim, and a claim about behaviour belongs here rather than in a comment.
 TEST(QueryTotals, WithoutSplitTheTreeHasNoForks)
 {
-	const ibMetaID REGION = 1, AMOUNT = 2;
+	const ibQueryId REGION = 1, AMOUNT = 2;
 
 	ibQueryRamTable detail;
 	detail.AddColumn(REGION, wxT("region"), ibTypeDescription());
@@ -1016,7 +1016,7 @@ TEST(QueryTotals, WithoutSplitTheTreeHasNoForks)
 // its branch WITHOUT touching the cursor again.
 TEST(QueryTotals, EveryBranchWalksOneFoldWithoutRereadingTheCursor)
 {
-	const ibMetaID REGION = 1, PRODUCT = 2, AMOUNT = 3;
+	const ibQueryId REGION = 1, PRODUCT = 2, AMOUNT = 3;
 	const long ROWS = 12, REGIONS = 2, PRODUCTS = 3;
 
 	const auto region  = std::make_shared<TestCol>(wxT("region"), REGION);
@@ -1084,7 +1084,7 @@ TEST(QueryTotals, EveryBranchWalksOneFoldWithoutRereadingTheCursor)
 // ============================================================================================
 TEST(QueryTotals, AggregateOverALevelStandsThereAndIsCarriedDown)
 {
-	const ibMetaID ITEM = 1, WAREHOUSE = 2, AMOUNT = 3;
+	const ibQueryId ITEM = 1, WAREHOUSE = 2, AMOUNT = 3;
 
 	// Bolt/Central 10, Bolt/North 15, Bolt/Central 5, Nut/Central 20  → Bolt = 30, Nut = 20
 	ibQueryRamTable detail;

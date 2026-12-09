@@ -25,15 +25,15 @@ const ibTypeDescription kNoType;
 
 class PolicyTestCol : public ibBackendQueryColumn {
 public:
-	PolicyTestCol(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	PolicyTestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
@@ -42,7 +42,7 @@ public:
 	void AddCol(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_cols.push_back(c); }
 
 	ibString GetQueryTableName() const override { return wxT("T"); }
-	ibMetaID GetQueryTableId()   const override { return 1; }
+	ibQueryId GetQueryTableId()   const override { return 1; }
 	const ibUniqueKey& GetQueryTableGuid() const override {
 		static const ibUniqueKey key = [] { ibGuidImpl impl{}; impl.m_data1 = 1; return ibGuid(impl); }();
 		return key;

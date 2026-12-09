@@ -89,7 +89,7 @@ bool ibAuditLogView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDa
 		return false;
 
 	const ibGuid guid(ref);
-	const ibMetaID metaId = args.GetValue<std::int32_t>(ibProtocol::ibView::ibAuditLog::RefMeta);
+	const ibAppMetaId metaId = args.GetValue<ibAppMetaId>(ibProtocol::ibView::ibAuditLog::RefMeta);
 	if (metaId == 0) {
 		// Convention from Phase 2g — system-table sys_user row. The desktop opened the User Admin dialog keyed by
 		// guid (sys_user is not a metaobject); that dialog is not the server's yet — the person is told so.

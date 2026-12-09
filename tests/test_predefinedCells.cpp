@@ -72,7 +72,7 @@ const ibValue* SeedCell(const ibSchemaSeedRow& row, const ibValueMetaObjectAttri
 	return found == row.m_values.end() ? nullptr : &found->second;
 }
 
-const ibSchemaSeedRow* SeedNamed(const ibSchemaSnapshot& snapshot, ibMetaID table, const ibString& name)
+const ibSchemaSeedRow* SeedNamed(const ibSchemaSnapshot& snapshot, const ibAppMetaId& table, const ibString& name)
 {
 	const ibSchemaTable* found = snapshot.Find(table);
 	if (found == nullptr)
@@ -128,7 +128,7 @@ TEST(PredefinedCells, ACharacteristicsTypeIsDeclaredSavedAndWritten) {
 	// The contour the Type is picked within, set through the property's door as the studio sets it: a string, a number.
 	ibDataValue contour;
 	ASSERT_TRUE(ibBackendTypeDescriptionMemory::WriteNode(contour,
-		ibTypeDescription(std::vector<ibClassID>{ g_valueStringCLSID, g_valueNumberCLSID }), cfg));
+		ibTypeDescription(std::vector<ibClassId>{ g_valueStringCLSID, g_valueNumberCLSID }), cfg));
 	ibString why;
 	ASSERT_TRUE(ibPropertyGate::SetValue(chart, chart->GetProperty(ibT("TypesOfCharacteristics")), contour, &why))
 		<< why.ToStdString();
@@ -137,7 +137,7 @@ TEST(PredefinedCells, ACharacteristicsTypeIsDeclaredSavedAndWritten) {
 	ibString refusal;
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("MainWarehouse")));
 		auto values = Node();
 		values->SetValue(ibT("Type"), ibString(wxT("String")));
@@ -148,7 +148,7 @@ TEST(PredefinedCells, ACharacteristicsTypeIsDeclaredSavedAndWritten) {
 	// …and changed afterwards, to a whole description: a number of fifteen digits, two after the point.
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("MainWarehouse")));
 		auto described = Node();
 		described->AddField(ibT("Types"), ibDataValue::Array({ ibDataValue::String(wxT("Number")) }));
@@ -162,7 +162,7 @@ TEST(PredefinedCells, ACharacteristicsTypeIsDeclaredSavedAndWritten) {
 
 	// The seed carries it — the cell the next apply writes.
 	const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
-	const ibSchemaSeedRow* row = SeedNamed(snapshot, chart->GetMetaID(), wxT("MainWarehouse"));
+	const ibSchemaSeedRow* row = SeedNamed(snapshot, chart->GetAppMetaId(), wxT("MainWarehouse"));
 	ASSERT_NE(row, nullptr);
 	const ibValue* cell = SeedCell(*row, chart->GetDataType());
 	ASSERT_NE(cell, nullptr);
@@ -182,7 +182,7 @@ TEST(PredefinedCells, ACharacteristicsTypeIsDeclaredSavedAndWritten) {
 	ASSERT_TRUE(loaded->LoadNode(saved));
 	ASSERT_EQ(loaded->GetPredefinedValueArray().size(), 1u);
 	const auto& declared = loaded->GetPredefinedValueArray().front().m_row;
-	const auto kept = declared.find(chart->GetDataType()->GetMetaID());
+	const auto kept = declared.find(chart->GetDataType()->GetAppMetaId());
 	ASSERT_NE(kept, declared.end());
 	const ibValue keptValue = ibDeserializeValue(kept->second.m_value, cfg);
 	ibValueTypeDescription* keptType = nullptr;
@@ -193,7 +193,7 @@ TEST(PredefinedCells, ACharacteristicsTypeIsDeclaredSavedAndWritten) {
 	// A word that is no type is refused, naming the word.
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("MainWarehouse")));
 		auto values = Node();
 		values->SetValue(ibT("Type"), ibString(wxT("NoSuchType")));
@@ -230,7 +230,7 @@ TEST(PredefinedCells, AnAccountsSideAndFlagsAreDeclaredAndWritten) {
 	ibString refusal;
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Capital")));
 		params.SetValue(ibT("code"), ibString(wxT("80")));
 		auto values = Node();
@@ -251,7 +251,7 @@ TEST(PredefinedCells, AnAccountsSideAndFlagsAreDeclaredAndWritten) {
 	}
 
 	const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
-	const ibSchemaSeedRow* row = SeedNamed(snapshot, chart->GetMetaID(), wxT("Capital"));
+	const ibSchemaSeedRow* row = SeedNamed(snapshot, chart->GetAppMetaId(), wxT("Capital"));
 	ASSERT_NE(row, nullptr);
 	const ibValue* side = SeedCell(*row, chart->GetAccountType());
 	const ibValue* offBalance = SeedCell(*row, chart->GetOffBalance());
@@ -264,7 +264,7 @@ TEST(PredefinedCells, AnAccountsSideAndFlagsAreDeclaredAndWritten) {
 	EXPECT_TRUE(flag->GetBoolean());
 
 	// Refusals name what was wrong: a side that is none, a flag the chart does not declare, a catalog.
-	const auto refused = [&](ibMetaID id, const ibString& field, const ibDataValue& value) {
+	const auto refused = [&](ibMetaId id, const ibString& field, const ibDataValue& value) {
 		ibDataNode params, result;
 		params.SetValue(ibT("id"), (std::int32_t)id);
 		params.SetValue(ibT("name"), ibString(wxT("Capital")));
@@ -272,18 +272,18 @@ TEST(PredefinedCells, AnAccountsSideAndFlagsAreDeclaredAndWritten) {
 		values->AddField(field, value);
 		params.AddField(ibT("values"), ibDataValue::Child(values));
 		ibString why;
-		EXPECT_FALSE(CallTool(id == chart->GetMetaID() ? wxT("predefined_set") : wxT("predefined_add"), params, result, why));
+		EXPECT_FALSE(CallTool(id == chart->GetMetaId() ? wxT("predefined_set") : wxT("predefined_add"), params, result, why));
 		return why;
 	};
-	EXPECT_TRUE(refused(chart->GetMetaID(), wxT("AccountType"), ibDataValue::String(wxT("Sideways"))).Contains(wxT("Sideways")));
-	EXPECT_TRUE(refused(chart->GetMetaID(), wxT("Currency"), ibDataValue::Bool(true)).Contains(wxT("Currency")));
-	EXPECT_TRUE(refused(catalog->GetMetaID(), wxT("AccountType"), ibDataValue::String(wxT("Active"))).Contains(wxT("Warehouses")));
+	EXPECT_TRUE(refused(chart->GetMetaId(), wxT("AccountType"), ibDataValue::String(wxT("Sideways"))).Contains(wxT("Sideways")));
+	EXPECT_TRUE(refused(chart->GetMetaId(), wxT("Currency"), ibDataValue::Bool(true)).Contains(wxT("Currency")));
+	EXPECT_TRUE(refused(catalog->GetMetaId(), wxT("AccountType"), ibDataValue::String(wxT("Active"))).Contains(wxT("Warehouses")));
 
 	// ⚠ `false` IS DECLARED, as surely as `true`: an account said not to be off-balance keeps the cell, and the seed
 	// writes it — taken for "not declared", the column would keep whatever the data holds.
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Capital")));
 		auto values = Node();
 		values->SetValue(ibT("OffBalance"), false);
@@ -291,7 +291,7 @@ TEST(PredefinedCells, AnAccountsSideAndFlagsAreDeclaredAndWritten) {
 		ASSERT_TRUE(CallTool(wxT("predefined_set"), params, result, refusal)) << refusal.ToStdString();
 	}
 	const ibSchemaSnapshot after = cfg->BuildSchemaSnapshot();
-	const ibSchemaSeedRow* capital = SeedNamed(after, chart->GetMetaID(), wxT("Capital"));
+	const ibSchemaSeedRow* capital = SeedNamed(after, chart->GetAppMetaId(), wxT("Capital"));
 	ASSERT_NE(capital, nullptr);
 	const ibValue* notOffBalance = SeedCell(*capital, chart->GetOffBalance());
 	ASSERT_NE(notOffBalance, nullptr);
@@ -300,7 +300,7 @@ TEST(PredefinedCells, AnAccountsSideAndFlagsAreDeclaredAndWritten) {
 	// An account added without a side is born with the chart's default one — whoever adds it.
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Cash")));
 		params.SetValue(ibT("code"), ibString(wxT("50")));
 		ASSERT_TRUE(CallTool(wxT("predefined_add"), params, result, refusal)) << refusal.ToStdString();
@@ -335,7 +335,7 @@ TEST(PredefinedCells, ACatalogsOwnAttributeIsDeclaredAndWritten) {
 	ibString refusal;
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Main")));
 		auto values = Node();
 		values->SetValue(ibT("Address"), ibString(wxT("1 Harbour")));
@@ -344,17 +344,17 @@ TEST(PredefinedCells, ACatalogsOwnAttributeIsDeclaredAndWritten) {
 	}
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Transit")));
 		ASSERT_TRUE(CallTool(wxT("predefined_add"), params, result, refusal)) << refusal.ToStdString();
 	}
 
 	const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
-	const ibSchemaSeedRow* main = SeedNamed(snapshot, catalog->GetMetaID(), wxT("Main"));
-	const ibSchemaSeedRow* transit = SeedNamed(snapshot, catalog->GetMetaID(), wxT("Transit"));
+	const ibSchemaSeedRow* main = SeedNamed(snapshot, catalog->GetAppMetaId(), wxT("Main"));
+	const ibSchemaSeedRow* transit = SeedNamed(snapshot, catalog->GetAppMetaId(), wxT("Transit"));
 	ASSERT_NE(main, nullptr);
 	ASSERT_NE(transit, nullptr);
-	const auto* attribute = catalog->FindAnyAttributeObjectByFilter(address->GetMetaID());
+	const auto* attribute = catalog->FindAnyAttributeObjectByFilter(address->GetMetaId());
 	const ibValue* written = SeedCell(*main, attribute);
 	ASSERT_NE(written, nullptr);
 	EXPECT_EQ(written->GetString(), ibString(wxT("1 Harbour")));
@@ -382,7 +382,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	const auto setType = [](const ibValueMetaObjectAttributeBase* attribute, const ibString& type, std::int32_t precision,
 		ibString& refusal) {
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)attribute->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)attribute->GetMetaId());
 		params.SetValue(ibT("type"), type);
 		params.SetValue(ibT("precision"), precision);
 		return CallTool(wxT("metadata_set_type"), params, result, refusal);
@@ -399,7 +399,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	// {"name": "Code", "id": …}, so a type could not be read, changed and sent back (2026-11-05).
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)catalog->GetAppMetaId());
 		ASSERT_TRUE(CallTool(wxT("metadata_get"), params, result, refusal)) << refusal.ToStdString();
 		bool found = false;
 		if (auto properties = result.FindField(ibT("properties")); properties && properties->Kind() == ibDataKind::Array)
@@ -414,7 +414,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 				ASSERT_TRUE(ibTypeDescriptionMemory::ReadNode(*entry->FindField(ibT("value")), shown));
 				EXPECT_EQ(shown.GetFirstClsid(), g_valueNumberCLSID);
 				EXPECT_EQ(static_cast<int>(shown.GetPrecision()), 3);
-				EXPECT_EQ(entry->GetValue<std::int32_t>(ibT("id")), (std::int32_t)catalog->GetDataCode()->GetMetaID());
+				EXPECT_EQ(entry->GetValue<ibAppMetaId>(ibT("id")), (std::int32_t)catalog->GetDataCode()->GetAppMetaId());
 			}
 		EXPECT_TRUE(found) << "metadata_get names the owner's Code";
 	}
@@ -424,7 +424,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	EXPECT_EQ(static_cast<int>(catalog->GetDataCode()->GetTypeDesc().GetPrecision()), 3) << "the refused one is not placed";
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetDataCode()->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)catalog->GetDataCode()->GetMetaId());
 		params.SetValue(ibT("type"), ibString(wxT("String")));
 		params.SetValue(ibT("length"), (std::int32_t)(MAX_LENGTH_STRING + 1));
 		EXPECT_FALSE(CallTool(wxT("metadata_set_type"), params, result, refusal));
@@ -432,7 +432,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	// …and through a whole description, the other road in: it placed 5000 characters and 36 digits (2026-11-05).
 	const auto setShape = [&](const ibString& type, std::int32_t length, std::int32_t precision) {
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetDataCode()->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)catalog->GetDataCode()->GetMetaId());
 		ibDataNode& shape = params.Child(ibT("description"));
 		shape.SetField(ibT("Types"), ibDataValue::Array(std::vector<ibDataValue>{ ibDataValue::String(type) }));
 		shape.SetValue(ibT("Length"), length);
@@ -469,7 +469,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	// A code is a value of that type whoever says it: `0042`, said over MCP, the number 42.
 	const auto add = [&](const ibString& name, const ibString& code) {
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)catalog->GetMetaId());
 		params.SetValue(ibT("name"), name);
 		params.SetValue(ibT("code"), code);
 		params.SetValue(ibT("description"), name);
@@ -483,7 +483,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 
 	const auto seeded = [&](const ibString& name) -> ibValue {
 		const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
-		const ibSchemaSeedRow* row = SeedNamed(snapshot, catalog->GetMetaID(), name);
+		const ibSchemaSeedRow* row = SeedNamed(snapshot, catalog->GetAppMetaId(), name);
 		const ibValue* cell = row != nullptr ? SeedCell(*row, catalog->GetDataCode()) : nullptr;
 		return cell != nullptr ? *cell : ibValue();
 	};
@@ -523,7 +523,7 @@ TEST(PredefinedCells, AnItemsCodeIsWrittenAsItsFieldHoldsIt) {
 	firms->AppendPredefinedValue(Item(wxT("Main"), wxT("000000001")));
 
 	const auto written = [&](const ibSchemaSnapshot& snapshot) -> ibValue {
-		const ibSchemaSeedRow* main = SeedNamed(snapshot, firms->GetMetaID(), wxT("Main"));
+		const ibSchemaSeedRow* main = SeedNamed(snapshot, firms->GetAppMetaId(), wxT("Main"));
 		const ibValue* cell = main != nullptr ? SeedCell(*main, firms->GetDataCode()) : nullptr;
 		return cell != nullptr ? *cell : ibValue();
 	};
@@ -548,7 +548,7 @@ TEST(PredefinedCells, AnItemsCodeIsWrittenAsItsFieldHoldsIt) {
 	EXPECT_EQ(kept->m_description.m_title.length(), 150u);
 
 	const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
-	const ibSchemaSeedRow* row = SeedNamed(snapshot, firms->GetMetaID(), wxT("Wordy"));
+	const ibSchemaSeedRow* row = SeedNamed(snapshot, firms->GetAppMetaId(), wxT("Wordy"));
 	ASSERT_NE(row, nullptr);
 	const ibValue* wordyCode = SeedCell(*row, firms->GetDataCode());
 	const ibValue* wordyDescription = SeedCell(*row, firms->GetDataDescription());
@@ -585,9 +585,9 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 	const ibValueMetaObjectRecordDataHierarchyMutableRef* now = declare(edited);
 	ASSERT_NE(was, nullptr);
 	ASSERT_NE(now, nullptr);
-	ASSERT_EQ(was->GetMetaID(), now->GetMetaID());
-	ASSERT_EQ(was->GetDataCode()->GetMetaID(), now->GetDataCode()->GetMetaID());
-	ASSERT_EQ(was->GetDataDescription()->GetMetaID(), now->GetDataDescription()->GetMetaID());
+	ASSERT_EQ(was->GetMetaId(), now->GetMetaId());
+	ASSERT_EQ(was->GetDataCode()->GetMetaId(), now->GetDataCode()->GetMetaId());
+	ASSERT_EQ(was->GetDataDescription()->GetMetaId(), now->GetDataDescription()->GetMetaId());
 
 	const auto text = [](const ibValueMetaObjectAttributeBase* attribute, unsigned short length) {
 		attribute->GetTypeDesc().ClearMetaType();
@@ -602,13 +602,13 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 		const ibSchemaSnapshot baseline = applied.BuildSchemaSnapshot();
 		const ibSchemaSnapshot target = edited.BuildSchemaSnapshot();
 		std::vector<ibString> said;
-		const ibSchemaTable* table = target.Find(changed->GetMetaID());
+		const ibSchemaTable* table = target.Find(changed->GetAppMetaId());
 		if (table == nullptr) {
 			said.push_back(ibT("no table"));
 			return said;
 		}
 		ibRestructureInfo report;
-		const bool passed = table->m_beforeChange(baseline.Find(declared->GetMetaID()), &report);
+		const bool passed = table->m_beforeChange(baseline.Find(declared->GetAppMetaId()), &report);
 		for (size_t idx = 0; idx < report.Count(); idx++)
 			said.push_back(report.At(idx).descr);
 		EXPECT_EQ(passed, said.empty());
@@ -660,8 +660,8 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 	ibValueMetaObjectRecordDataRecorderRef* invoiceNow = document(edited);
 	ASSERT_NE(invoiceWas, nullptr);
 	ASSERT_NE(invoiceNow, nullptr);
-	ASSERT_EQ(invoiceWas->GetMetaID(), invoiceNow->GetMetaID());
-	ASSERT_EQ(invoiceWas->GetDocumentNumber()->GetMetaID(), invoiceNow->GetDocumentNumber()->GetMetaID());
+	ASSERT_EQ(invoiceWas->GetMetaId(), invoiceNow->GetMetaId());
+	ASSERT_EQ(invoiceWas->GetDocumentNumber()->GetMetaId(), invoiceNow->GetDocumentNumber()->GetMetaId());
 	const auto invoiceNames = [invoiceNow](const std::vector<ibString>& said) {
 		return said.size() == 1 && said.front().Contains(wxT("Invoice"))
 			&& said.front().Contains(invoiceNow->GetDocumentNumber()->GetSynonym());
@@ -698,8 +698,8 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 	const ibValueMetaObjectAttributeBase* amountNow = field(edited, goodsNow, wxT("Amount"));
 	ASSERT_NE(amountWas, nullptr);
 	ASSERT_NE(amountNow, nullptr);
-	ASSERT_EQ(goodsWas->GetMetaID(), goodsNow->GetMetaID());
-	ASSERT_EQ(amountWas->GetMetaID(), amountNow->GetMetaID());
+	ASSERT_EQ(goodsWas->GetMetaId(), goodsNow->GetMetaId());
+	ASSERT_EQ(amountWas->GetMetaId(), amountNow->GetMetaId());
 	const auto number = [](const ibValueMetaObjectAttributeBase* attribute, unsigned char precision, unsigned char scale) {
 		attribute->GetTypeDesc().ClearMetaType();
 		attribute->GetTypeDesc().SetNumber(precision, scale);
@@ -728,7 +728,7 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 	const ibValueMetaObjectAttributeBase* commentNow = field(edited, invoiceNow, wxT("Comment"));
 	ASSERT_NE(commentWas, nullptr);
 	ASSERT_NE(commentNow, nullptr);
-	ASSERT_EQ(commentWas->GetMetaID(), commentNow->GetMetaID());
+	ASSERT_EQ(commentWas->GetMetaId(), commentNow->GetMetaId());
 	text(commentWas, 100);
 	text(commentNow, 100);
 	EXPECT_TRUE(refusalsOf(invoiceWas, invoiceNow).empty()) << "the same field narrows nothing";
@@ -761,7 +761,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	chart->SetName(wxT("Balance"));
 	// Bound through the property's door, as the studio binds it: the kinds column takes the chart's type there.
 	ibDataValue bound;
-	ASSERT_TRUE(ibBackendMetaDescriptionMemory::WriteNode(bound, ibMetaDescription(analytics->GetMetaID()), cfg));
+	ASSERT_TRUE(ibBackendMetaDescriptionMemory::WriteNode(bound, ibMetaDescription(analytics->GetAppMetaId()), cfg));
 	ibString why;
 	ASSERT_TRUE(ibPropertyGate::SetValue(chart, chart->GetChartOfCharacteristicTypes(), bound, &why)) << why.ToStdString();
 	chart->AppendPredefinedValue(Item(wxT("Settlements"), wxT("60")));
@@ -773,7 +773,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	ibString refusal;
 	const auto declare = [&](const ibString& kind, ibString& why) {
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Settlements")));
 		auto line = Node();
 		line->SetValue(ibT("AccountDimensionKind"), kind);
@@ -791,7 +791,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
 
 	// The section's row, the account's, at position 1 — the two cells its key is.
-	const ibSchemaTable* section = snapshot.Find(kinds->GetMetaID());
+	const ibSchemaTable* section = snapshot.Find(kinds->GetAppMetaId());
 	ASSERT_NE(section, nullptr);
 	ASSERT_EQ(section->m_seedKey.size(), 2u);
 	ASSERT_EQ(section->m_seed.size(), 1u);
@@ -815,7 +815,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	EXPECT_EQ(ibGuid(kindRef->GetGuid()), counterparties);
 
 	// …and unfolded into the account's first kind column.
-	const ibSchemaSeedRow* account = SeedNamed(snapshot, chart->GetMetaID(), wxT("Settlements"));
+	const ibSchemaSeedRow* account = SeedNamed(snapshot, chart->GetAppMetaId(), wxT("Settlements"));
 	ASSERT_NE(account, nullptr);
 	ASSERT_GT(chart->GetAccountDimensionKindColumnCount(), 0u);
 	const ibValue* unfolded = SeedCell(*account, chart->GetAccountDimensionKindColumn(0));
@@ -832,10 +832,10 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	ASSERT_NE(loaded, nullptr);
 	ASSERT_TRUE(loaded->LoadNode(saved));
 	const auto& keptTables = loaded->FindPredefinedValue(wxT("Settlements"))->m_tables;
-	const auto keptKinds = keptTables.find(kinds->GetMetaID());
+	const auto keptKinds = keptTables.find(kinds->GetAppMetaId());
 	ASSERT_NE(keptKinds, keptTables.end());
 	ASSERT_EQ(keptKinds->second.size(), 1u);
-	EXPECT_EQ(keptKinds->second.front().count(kinds->GetAccountDimensionKind()->GetMetaID()), 1u);
+	EXPECT_EQ(keptKinds->second.front().count(kinds->GetAccountDimensionKind()->GetAppMetaId()), 1u);
 
 	// A kind that is not a predefined item of the bound chart is refused, naming it.
 	refusal.clear();
@@ -846,7 +846,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	// accounts table's check before the update says it in the ledger, naming the account.
 	{
 		ibDataNode params, result;
-		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)chart->GetMetaId());
 		params.SetValue(ibT("name"), ibString(wxT("Settlements")));
 		std::vector<ibDataValue> rows;
 		for (unsigned int idx = 0; idx <= chart->GetMaxAccountDimensionCount(); idx++) {
@@ -861,7 +861,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 		ASSERT_TRUE(CallTool(wxT("predefined_set"), params, result, refusal)) << refusal.ToStdString();
 
 		const ibSchemaSnapshot overfull = cfg->BuildSchemaSnapshot();
-		const ibSchemaTable* accounts = overfull.Find(chart->GetMetaID());
+		const ibSchemaTable* accounts = overfull.Find(chart->GetAppMetaId());
 		ASSERT_NE(accounts, nullptr);
 		ibRestructureInfo report;
 		EXPECT_FALSE(accounts->m_beforeChange(nullptr, &report));
@@ -875,7 +875,7 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	// the accounts table's event before the update starts says it in the ledger, naming the account.
 	analytics->DeletePredefinedValue(counterparties);
 	const ibSchemaSnapshot stale = cfg->BuildSchemaSnapshot();
-	const ibSchemaTable* accounts = stale.Find(chart->GetMetaID());
+	const ibSchemaTable* accounts = stale.Find(chart->GetAppMetaId());
 	ASSERT_NE(accounts, nullptr);
 	ibRestructureInfo report;
 	EXPECT_FALSE(accounts->m_beforeChange(nullptr, &report));

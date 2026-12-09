@@ -5,11 +5,11 @@
 
 #include "dataTool.h"
 
-ibValueRecordDataObjectDataTool::ibStandardCommandSet ibValueRecordDataObjectDataTool::GetStandardCommands(const ibFormID &formType)
+ibValueRecordDataObjectDataTool::ibStandardCommandSet ibValueRecordDataObjectDataTool::GetStandardCommands(const ibFormId &formType)
 {
 	return ibStandardCommandSet(this);
 }
 
-void ibValueRecordDataObjectDataTool::CallAsAction(const ibActionID &action, ibBackendValueForm *srcForm)
+void ibValueRecordDataObjectDataTool::CallAsAction(const ibActionId &action, ibBackendValueForm *srcForm)
 {
 }

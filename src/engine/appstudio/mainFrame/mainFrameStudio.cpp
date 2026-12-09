@@ -154,7 +154,7 @@ bool ibFrontendMainFrameStudio::Debug(const ibProtocolNode& params, ibProtocolNo
 }
 #pragma endregion
 
-bool ibFrontendMainFrameStudio::OpenForm(ibMetaID id, const ibMetaData& metaData)
+bool ibFrontendMainFrameStudio::OpenForm(const ibAppMetaId& id, const ibMetaData& metaData)
 {
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::Id, static_cast<long long>(id));

@@ -290,7 +290,7 @@ public:
 		// but it does not need one: the ctor answers for itself.
 		// (The desktop asked the active application's ctor; on the client a number and a date have one — the calculator,
 		// the calendar — and a value that offers what it is picked among (a flag, an enumeration's member) has one too.)
-		const ibValueTypes vt = ibValue::GetVTByID(selValue.GetClassType());
+		const ibValueTypes vt = ibValue::GetVTById(selValue.GetClassType());
 		if (vt == ibValueTypes::TYPE_NUMBER || vt == ibValueTypes::TYPE_DATE)
 			return true;
 		std::vector<ibValue> offered;
@@ -316,7 +316,7 @@ private:
 		const ibDataViewItem item = EditedRow();
 		if (!item.IsOk())
 			return nullptr;
-		const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+		const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 		ibFilterNodeDescription* line = node != nullptr ? node->Resolve() : nullptr;
 		return (line != nullptr && line->m_kind == ibFilterNodeKind_Condition) ? line : nullptr;
 	}
@@ -335,7 +335,7 @@ private:
 		const ibDataViewItem item = EditedRow();
 		if (!item.IsOk() || m_side != kFilterColLeft)
 			return nullptr;
-		const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+		const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 		ibFilterNodeDescription* line = node != nullptr ? node->Resolve() : nullptr;
 		return (line != nullptr && line->m_kind == ibFilterNodeKind_Group) ? line : nullptr;
 	}
@@ -345,7 +345,7 @@ private:
 		const ibDataViewItem item = EditedRow();
 		if (!item.IsOk() || m_side != kFilterColLeft)
 			return nullptr;
-		const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+		const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 		return (node != nullptr && node->IsRoot()) ? m_editor->GetFilter() : nullptr;
 	}
 

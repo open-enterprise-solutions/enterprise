@@ -8,7 +8,7 @@
 // tree; the tree has NO flat rows. L3 names no runtime type but ibValue — turning the tree into a
 // runtime model is the RUNTIME's job. (docs/private/query-language-arc.md §22.1b)
 
-#include "queryRamTable.h"   // ibQueryRamColumn + ibValue + ibMetaID + ibTypeDescription (the snapshot it folds from)
+#include "queryRamTable.h"   // ibQueryRamColumn + ibValue + ibQueryId + ibTypeDescription (the snapshot it folds from)
 
 #include <map>
 #include <vector>
@@ -140,7 +140,7 @@ public:
 
 	// The columns the nodes carry (names/types for rendering) — the source snapshot's columns plus
 	// the aggregate columns the fold adds.
-	void AddColumn(ibMetaID id, const ibString& name, const ibTypeDescription& type) { m_columns.push_back({ id, name, type }); }
+	void AddColumn(ibQueryId id, const ibString& name, const ibTypeDescription& type) { m_columns.push_back({ id, name, type }); }
 	const std::vector<ibQueryRamColumn>& Columns() const { return m_columns; }
 
 private:

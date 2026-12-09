@@ -160,22 +160,22 @@ public:
 	ibFilterPath GetTargetPath(const ibDataViewItem& item) const;
 
 	// ---- ibDataViewModel ----
-	void GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const override;
-	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, unsigned int col) override;
+	void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override;
+	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override;
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override;
 	bool IsContainer(const ibDataViewItem& item) const override;
 
 	// WHICH CELLS A ROW ACTUALLY HAS. A group has a Use box and its caption, and
 	// nothing else — no comparison, no right-hand value. Saying so is what makes
 	// the grid give the caption their space instead of drawing empty cells.
-	bool HasValue(const ibDataViewItem& item, unsigned col) const override;
+	bool HasValue(const ibDataViewItem& item, ibModelId col) const override;
 
 	// 🛑 VIEW ONLY, AND THE ONLY DOOR THAT REACHES AN ACTIVATABLE CELL. The "Use" tick is toggled
 	// straight from the click and from Space, without the start-editing event the editor vetoes —
 	// the model's IsEnabled is the single gate the fork consults on both roads (final audit,
 	// 2026-08-20).
 	void SetReadOnly(bool readOnly) { m_readOnly = readOnly; }
-	bool IsEnabled(const ibDataViewItem&, unsigned int) const override { return !m_readOnly; }
+	bool IsEnabled(const ibDataViewItem&, ibModelId) const override { return !m_readOnly; }
 
 	unsigned int GetFirstFetch(const ibDataViewItem& parent, const ibDataViewItem& anchor,
 		int count, ibDataViewItemArray& out) const override;

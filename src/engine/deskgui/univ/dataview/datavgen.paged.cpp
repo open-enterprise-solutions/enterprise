@@ -608,7 +608,7 @@ void ibDataViewCtrl::OnPagedFetchResetComplete(ibPagedFetch& req)
 				static_cast<unsigned int>(m_topParentChain.GetCount());
 			bool found = false;
 			for (unsigned int i = 0; i < n && !found; ++i) {
-				if (items[i].GetID() == savedFocus.GetID()) {
+				if (items[i].GetId() == savedFocus.GetId()) {
 					const unsigned int row = crumbCount + i;
 					ChangeCurrentRow(row);
 					if (m_pagedRestoreFocusWasSelected)
@@ -1216,7 +1216,7 @@ void ibDataViewCtrl::DispatchPagedFetch(ibFetchDirection dir, int batch, ibDataV
 			// A PORTION OF A GROUP — read under another than the level — goes under that group, found in the tree as it
 			// stands by the item it was read under; shut or gone meanwhile, the portion has nowhere to go, and the group
 			// keeps its flags for the next scroll that finds its edge.
-			if (req->m_parent.GetID() != s->GetEffectiveFetchParent().GetID()) {
+			if (req->m_parent.GetId() != s->GetEffectiveFetchParent().GetId()) {
 				const int row = s->FindVisibleRowInTree(req->m_parent);
 				ibDataViewTreeNode* const group = row != wxNOT_FOUND ? s->GetTreeNodeByRow(static_cast<unsigned int>(row)) : nullptr;
 				if (group != nullptr && group->IsOpen()) {
@@ -1395,7 +1395,7 @@ void ibDataViewCtrl::OnPagedFetchForwardComplete(ibDataViewItemArray& items,
 		const bool keyedFR = GetModel() && GetModel()->HasKeyedRows();
 		for (unsigned int i = 0; i < n; ++i) {
 			if (keyedFR ? (items[i] == m_pagedRestoreFocus)
-			            : (items[i].GetID() == m_pagedRestoreFocus.GetID())) {
+			            : (items[i].GetId() == m_pagedRestoreFocus.GetId())) {
 				const unsigned row =
 					static_cast<unsigned>(crumbCountFR + dataInsertOffset)
 					+ i;
@@ -1478,7 +1478,7 @@ void ibDataViewCtrl::OnPagedFetchBackwardComplete(ibDataViewItemArray& items,
 		const bool keyedBR = GetModel() && GetModel()->HasKeyedRows();
 		for (unsigned int i = 0; i < n; ++i) {
 			if (keyedBR ? (items[i] == m_pagedRestoreFocus)
-			            : (items[i].GetID() == m_pagedRestoreFocus.GetID())) {
+			            : (items[i].GetId() == m_pagedRestoreFocus.GetId())) {
 				const unsigned row = static_cast<unsigned>(crumbCount) + i;
 				ChangeCurrentRow(row);
 				if (m_pagedRestoreFocusWasSelected)

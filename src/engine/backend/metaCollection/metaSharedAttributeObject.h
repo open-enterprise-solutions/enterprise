@@ -11,7 +11,7 @@
 // WHAT MAKES IT DIFFERENT is that it does not belong to one owner. A catalog's
 // attribute is a column of that catalog. This one is declared under Shared and then
 // APPEARS IN EVERY OBJECT checked into its composition — as a real child, with a
-// metaID of its own, a column of its own, and a place in that object's restructuring.
+// metaId of its own, a column of its own, and a place in that object's restructuring.
 // Nothing about it is virtual or resolved late: by the time the table is built it is
 // an attribute like any other.
 //
@@ -23,8 +23,8 @@
 // The copy DELEGATES its name and its type to the declaration and keeps only its own
 // identity. That is the design decision worth stating: a rename or a type change on
 // the declaration needs no propagation pass, because the copies never held a second
-// answer to begin with. What the copy does hold is its metaID — and the physical
-// column follows the metaID (fld<metaId>), so each object's column is its own.
+// answer to begin with. What the copy does hold is its metaId — and the physical
+// column follows the metaId (fld<metaId>), so each object's column is its own.
 //
 // Membership is NOT stored here, and NOT in the section mechanism either. It lives on
 // the object, in ibCompositionObject (compositionHelper.h) — a set of its own, with a
@@ -62,7 +62,7 @@ class BACKEND_API ibValueMetaObjectSharedAttribute : public ibValueMetaObjectAtt
 	//
 	// Named …CompositionObject, not SetComposition: this class is itself an
 	// ibCompositionObject, and an overload taking a metaobject would hide the primitive's
-	// SetComposition(ibMetaID) from every caller of this type.
+	// SetComposition(ibAppMetaId) from every caller of this type.
 	bool SetCompositionObject(class ibValueMetaObject* metaObject, bool set = true);
 	bool IsCompositionObject(const class ibValueMetaObject* metaObject) const;
 
@@ -105,12 +105,12 @@ class BACKEND_API ibValueMetaObjectSharedAttributeColumn : public ibValueMetaObj
 	public:
 
 	// Defaulted for the type registry; the source is bound when the copy is created
-	// and re-bound by metaID after an application is loaded.
+	// and re-bound by metaId after an application is loaded.
 	ibValueMetaObjectSharedAttributeColumn(ibValueMetaObjectSharedAttribute* source = nullptr);
 
 	ibValueMetaObjectSharedAttribute* GetSource() const { return m_source; }
-	ibMetaID GetSourceMetaID() const { return m_sourceMetaId; }
-	// Bound when the declaration creates the copy, and again by metaID after a load.
+	ibAppMetaId GetSourceMetaId() const { return m_sourceMetaId; }
+	// Bound when the declaration creates the copy, and again by metaId after a load.
 	void BindSource(ibValueMetaObjectSharedAttribute* source);
 
 	// THE TYPE comes from the declaration — never a copy of it, which is why a type
@@ -200,7 +200,7 @@ class BACKEND_API ibValueMetaObjectSharedAttributeColumn : public ibValueMetaObj
 	// is bound on load, because a metaobject is only reachable once the whole
 	// application is in memory.
 	ibValuePtr<ibValueMetaObjectSharedAttribute> m_source;
-	ibMetaID m_sourceMetaId = 0;
+	ibAppMetaId m_sourceMetaId = 0;
 
 	// Answered when the declaration is gone — never a null dereference, and never a
 	// silently wrong type.

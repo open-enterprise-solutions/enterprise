@@ -21,7 +21,7 @@ class ibValueEnumAccountingRegisterRecordType : public ibValueEnumeration<ibAcco
 		AddEnumeration(eCredit, ibT("Credit"), ibTRANSLATE("Credit"));
 	}
 };
-constexpr ibClassID g_enumAccountingRecordTypeCLSID = enum_to_clsid("EN_ARTP");
+constexpr ibClassId g_enumAccountingRecordTypeCLSID = enum_to_clsid("EN_ARTP");
 #pragma endregion
 
 #endif

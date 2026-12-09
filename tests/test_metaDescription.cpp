@@ -1,9 +1,9 @@
 // =============================================================================
 // OES Enterprise — ibMetaDescription tests
 //
-// ibMetaDescription (core/description/typeDescription.h) is a list of metaIDs — the
+// ibMetaDescription (core/description/typeDescription.h) is a list of metaIds — the
 // metadata-side "allowed types" for the binding descriptions (Owner, Generation,
-// RegisterRecord, ChartOfAccounts, ChartOfCharacteristicTypes). metaID, not guid,
+// RegisterRecord, ChartOfAccounts, ChartOfCharacteristicTypes). metaId, not guid,
 // because it lives INSIDE the metadata tree (a guid->id resolve at load would hit
 // not-yet-loaded refs). Pure — no DB.
 // =============================================================================
@@ -28,7 +28,7 @@ TEST(MetaDescription, SingleId) {
 }
 
 TEST(MetaDescription, MultipleIds) {
-    ibMetaDescription md(std::vector<ibMetaID>{ 1, 2, 3 });
+    ibMetaDescription md(std::vector<ibAppMetaId>{ 1, 2, 3 });
     EXPECT_EQ(md.GetTypeCount(), 3u);
     EXPECT_TRUE(md.ContainMetaType(2));
     EXPECT_FALSE(md.ContainMetaType(9));

@@ -36,11 +36,11 @@ class BACKEND_API ibValueMetaObjectReport : public ibValueMetaObjectRecordDataEx
 
 public:
 
-	ibFormID GetDefFormObject() const {
+	ibFormId GetDefFormObject() const {
 		return m_propertyDefFormObject->GetValueAsInteger();
 	}
 
-	void SetDefFormObject(const ibFormID& id) const {
+	void SetDefFormObject(const ibFormId& id) const {
 		m_propertyDefFormObject->SetValue(id);
 	}
 
@@ -68,11 +68,11 @@ public:
 	// (a grid over it plus its settings), and the object's Compose command exists BECAUSE it is
 	// set: with no default composer there is nothing for the platform to compose, and a button
 	// that composes nothing is worse than no button.
-	ibMetaID GetDefComposer() const {
+	ibMetaId GetDefComposer() const {
 		return m_propertyDefComposer->GetValueAsInteger();
 	}
 
-	void SetDefComposer(const ibMetaID& id) const {
+	void SetDefComposer(const ibMetaId& id) const {
 		m_propertyDefComposer->SetValue(id);
 	}
 
@@ -110,7 +110,7 @@ public:
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm);
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -136,7 +136,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectExt> CreateObjectExtValue() const;  //create object
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -151,7 +151,7 @@ private:
 			if (eFormReport == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -170,7 +170,7 @@ private:
 			if (!object->IsAllowed()) continue;
 			prop->AppendItem(
 				object->GetName(),
-				object->GetMetaID(),
+				object->GetMetaId(),
 				object->GetClassType(),
 				object);
 		}
@@ -227,7 +227,7 @@ public:
 	// ShowFormValue / GetFormValue inherited from base. Report has a
 	// single form-id.
 protected:
-	virtual ibFormID GetCurrentObjectFormID() const override {
+	virtual ibFormId GetCurrentObjectFormId() const override {
 		return ibValueMetaObjectReport::eFormReport;
 	}
 public:
@@ -240,7 +240,7 @@ public:
 	// BACKEND_API on the methods, not the class: these two are what the FRONTEND reaches (the
 	// gridbox resolves a report object to its default composer), and the class itself carries
 	// members no export boundary needs to see.
-	BACKEND_API ibValueDataComposition* GetComposition(const ibMetaID& id) const;
+	BACKEND_API ibValueDataComposition* GetComposition(const ibAppMetaId& id) const;
 	BACKEND_API ibValueDataComposition* GetDefaultComposition() const;
 
 	// No command surface of its own — the base already answers "no standard commands" and "nothing
@@ -258,14 +258,14 @@ public:
 
 	// A report's MAIN node is its DEFAULT composer — the one a generated form is built from, and the
 	// one whose control speaks for the whole form.
-	virtual bool IsMainSourceNode(const ibMetaID& id) const override;
+	virtual bool IsMainSourceNode(const ibSourceId& id) const override;
 
 	// The composers' rows — FillDataComposers appended them, so this class reads them; every other row is the base's.
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
-	// (GetValueByMetaID is NOT overridden: a composition is a FIELD of the object, so the base finds
+	// (GetValueByMetaId is NOT overridden: a composition is a FIELD of the object, so the base finds
 	//  it where it finds every other one.)
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal) override;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal) override;
 
 protected:
 

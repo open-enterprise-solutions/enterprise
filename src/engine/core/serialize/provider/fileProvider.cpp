@@ -158,7 +158,7 @@ void WriteFile(const fs::path& path, const ibMemoryBuffer& bytes, const ibString
 // THE TREE LAID OUT — each node into its folder.
 class ibLayout {
 public:
-	ibLayout(const ibJsonProvider& json, const std::function<ibString(ibClassID)>& resolveType)
+	ibLayout(const ibJsonProvider& json, const std::function<ibString(ibClassId)>& resolveType)
 		: m_json(json), m_resolveType(resolveType) {}
 
 	// The node's file: its entries as they are, a text of several lines and a binary set aside into files beside it —
@@ -288,7 +288,7 @@ private:
 	}
 
 	const ibJsonProvider& m_json;
-	const std::function<ibString(ibClassID)>& m_resolveType;
+	const std::function<ibString(ibClassId)>& m_resolveType;
 };
 
 // …AND READ BACK — from wherever the files are: the set, or a disk.
@@ -419,7 +419,7 @@ void CheckFormat(const ibDataNode& root)
 // would come in with no type at all.
 void CheckTypes(const ibDataNode& node)
 {
-	if (node.GetClsid() == ibClassID(0)) {
+	if (node.GetClsid() == ibClassId(0)) {
 		const auto word = node.FindField("NodeType");
 		if (word && word->Kind() == ibDataKind::String)
 			Refuse(ibString::Format(_("no type is named '%s' here"), word->AsString()));
@@ -435,7 +435,7 @@ bool ibFileProvider::Write(const ibDataNode& root, ibDataNode& files) const
 	// A type said by name only where the name reads back as the same type; elsewhere by its number.
 	ibJsonProvider json;
 	if (m_resolveType && m_lookupType) {
-		json.SetTypeResolver([this](ibClassID clsid) {
+		json.SetTypeResolver([this](ibClassId clsid) {
 			const ibString name = m_resolveType(clsid);
 			return !name.IsEmpty() && m_lookupType(name) == clsid ? name : ibString();
 		});

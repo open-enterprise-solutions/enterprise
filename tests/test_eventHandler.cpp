@@ -62,10 +62,10 @@ TEST(EventHandler, AFamilyAdmitsItsMembersOnly)
 
 	// The metaclass is in the id (clsid.h) — the metaclass's own id: a document's object and a catalog's, and a
 	// document's reference.
-	const ibClassID member    = object_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
-	const ibClassID stranger  = object_to_clsid(4243, clsid_metaclass(g_metaCatalogCLSID));
-	const ibClassID reference = reference_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
-	const ibTypeDescription source(std::vector<ibClassID>{ family->GetClassType() });
+	const ibClassId member    = object_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
+	const ibClassId stranger  = object_to_clsid(4243, clsid_metaclass(g_metaCatalogCLSID));
+	const ibClassId reference = reference_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
+	const ibTypeDescription source(std::vector<ibClassId>{ family->GetClassType() });
 
 	EXPECT_TRUE(ibValueTypeDescription::AllowValue(source, member)) << "every document's object is a document's object";
 	EXPECT_FALSE(ibValueTypeDescription::AllowValue(source, stranger)) << "a catalog's object is not";
@@ -75,7 +75,7 @@ TEST(EventHandler, AFamilyAdmitsItsMembersOnly)
 // 4 - the event source filter asks the application
 TEST(EventHandler, TheSourceFilterAsksTheApplication)
 {
-	std::vector<ibClassID> offered;
+	std::vector<ibClassId> offered;
 	ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType::ibSelectorDataType_eventSource, nullptr, offered);
 
 	EXPECT_TRUE(offered.empty()) << "what raises an event is asked of the application's own types - with none, nothing";

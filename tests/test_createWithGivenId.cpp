@@ -88,7 +88,7 @@ struct CreateWithGivenIdFix : ::testing::Test {
 		order->SetName(wxT("Order"));
 		role->SetName(wxT("Loader"));
 		// A role with administration grants everything and filters nothing.
-		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetMetaID(), false));
+		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 
@@ -144,7 +144,7 @@ struct CreateWithGivenIdFix : ::testing::Test {
 		user.m_strUserGuid = wxT("22222222-2222-2222-2222-222222222222");
 		user.m_strUserName = wxT("loader");
 		ibUserInfo::ibUserRole membership;
-		membership.m_miRoleId = role->GetMetaID();
+		membership.m_miRoleId = role->GetAppMetaId();
 		membership.m_strRoleName = wxT("Loader");
 		user.m_roleArray.push_back(membership);
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();

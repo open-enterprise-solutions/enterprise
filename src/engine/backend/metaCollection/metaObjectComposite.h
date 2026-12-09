@@ -92,7 +92,7 @@ class BACKEND_API ibPropertyPredefinedType : public ibPropertyPredefined<> {
 public:
 
 	ibPropertyPredefinedType(ibPropertyCategory* cat, ibValueMetaObjectAttributePredefined* metaObject,
-		std::vector<ibClassID> offered = { g_valueStringCLSID, g_valueNumberCLSID })
+		std::vector<ibClassId> offered = { g_valueStringCLSID, g_valueNumberCLSID })
 		: ibPropertyPredefined<>(cat, metaObject), m_offered(std::move(offered))
 	{
 	}
@@ -108,7 +108,7 @@ public:
 
 private:
 
-	std::vector<ibClassID> m_offered;   // the types it may be, one at a time - what its picker offers
+	std::vector<ibClassId> m_offered;   // the types it may be, one at a time - what its picker offers
 };
 
 #pragma endregion
@@ -139,14 +139,14 @@ class BACKEND_API ibValueMetaObjectCompositeData
 	virtual ~ibValueMetaObjectCompositeData() {}
 
 	//guid to id 
-	ibMetaID GetIdByGuid(const ibGuid& guid) const {
+	ibMetaId GetIdByGuid(const ibGuid& guid) const {
 		ibValueMetaObject* metaObject = FindAnyObjectByFilter(guid);
 		if (metaObject != nullptr)
-			return metaObject->GetMetaID();
+			return metaObject->GetMetaId();
 		return ibNOT_FOUND;
 	}
 
-	ibGuid GetGuidByID(const ibMetaID& id) const {
+	ibGuid GetGuidById(const ibMetaId& id) const {
 		ibValueMetaObject* metaObject = FindAnyObjectByFilter(id);
 		if (metaObject != nullptr)
 			return metaObject->GetGuid();
@@ -270,22 +270,22 @@ protected:
 	////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	ibValueMetaObjectAttributePredefined* CreateSpecialType(const ibString& name, const ibString& synonym, const ibString& comment,
-		const ibClassID& clsid, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
+		const ibClassId& clsid, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
 		return ibValueMetaObject::CreateMetaObjectAndSetParent<ibValueMetaObjectAttributePredefined>(name, synonym, comment, clsid, false, ibValue(), useItem, selectMode, indexingMode);
 	}
 
 	ibValueMetaObjectAttributePredefined* CreateSpecialType(const ibString& name, const ibString& synonym, const ibString& comment,
-		const ibClassID& clsid, const ibValue& defValue, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
+		const ibClassId& clsid, const ibValue& defValue, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
 		return ibValueMetaObject::CreateMetaObjectAndSetParent<ibValueMetaObjectAttributePredefined>(name, synonym, comment, clsid, false, defValue, useItem, selectMode, indexingMode);
 	}
 
 	ibValueMetaObjectAttributePredefined* CreateSpecialType(const ibString& name, const ibString& synonym, const ibString& comment,
-		const ibClassID& clsid, bool fillCheck, const ibValue& defValue, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
+		const ibClassId& clsid, bool fillCheck, const ibValue& defValue, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
 		return ibValueMetaObject::CreateMetaObjectAndSetParent<ibValueMetaObjectAttributePredefined>(name, synonym, comment, clsid, fillCheck, defValue, useItem, selectMode, indexingMode);
 	}
 
 	ibValueMetaObjectAttributePredefined* CreateSpecialType(const ibString& name, const ibString& synonym, const ibString& comment,
-		const ibClassID& clsid, const ibTypeDescription::ibTypeData& descr,
+		const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr,
 		bool fillCheck, const ibValue& defValue, ibItemMode useItem = ibItemMode::ibItemMode_Item, ibSelectMode selectMode = ibSelectMode::ibSelectMode_Items, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex) {
 		return ibValueMetaObject::CreateMetaObjectAndSetParent<ibValueMetaObjectAttributePredefined>(name, synonym, comment, clsid, descr, fillCheck, defValue, useItem, selectMode, indexingMode);
 	}

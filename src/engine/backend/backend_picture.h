@@ -39,12 +39,12 @@ public:
 	static ibDataValue SendPicture(const ibPictureDescription& pictureDesc, const class ibMetaData* metaData);
 	// …a backend picture by its number alone — no application names it: a decimal (a std::uint64_t is past what a JSON number
 	// keeps). 0: no picture.
-	static ibString SendPicture(const ibPictureID& id);
+	static ibString SendPicture(const ibPictureId& id);
 
 #pragma region __picture_factory_h__
-	static bool IsRegisterPicture(const ibPictureID& id);
+	static bool IsRegisterPicture(const ibPictureId& id);
 	// A backend picture by its number, its drawing: a registered one, else a class's icon.
-	static ibPicture GetPicture(const ibPictureID& id);
+	static ibPicture GetPicture(const ibPictureId& id);
 	// …and every one of them: the registered ones, the metadata's classes' and the controls'.
 	static std::vector<ibPictureEntry> GetArrayPicture();
 #pragma endregion

@@ -27,7 +27,7 @@ ibValue ibCtorMetaValueTypeCharacteristic::CreateObject() const
 // an ibValueTypeDescription — a value that already converts ("45.2" to a number, an empty reference
 // when nothing fits). Whoever has a kind in hand reads that type and asks IT; a second cutting rule on
 // this ctor would be the same conversion under another name.
-bool ibCtorMetaValueTypeCharacteristic::AllowValue(const ibClassID& clsid) const
+bool ibCtorMetaValueTypeCharacteristic::AllowValue(const ibClassId& clsid) const
 {
 	// EMPTY PASSES (class id 0), as everywhere: a declaration says what a value IS when there is one,
 	// never that there is one.
@@ -37,7 +37,7 @@ bool ibCtorMetaValueTypeCharacteristic::AllowValue(const ibClassID& clsid) const
 	// A chart may list a FAMILY — `AnyRef`, `CatalogRef`: "any reference" is the usual type of an analytics
 	// kind. It admits each of its members, read off the two ids as everywhere (clsid_admits); a single type
 	// is a range of one. Looked up as it stood, a family let no real value through.
-	const std::vector<ibClassID>& allowed = m_metaObject->GetTypesOfCharacteristics().GetClsidList();
+	const std::vector<ibClassId>& allowed = m_metaObject->GetTypesOfCharacteristics().GetClsidList();
 	return std::any_of(allowed.begin(), allowed.end(),
-		[&clsid](const ibClassID& type) { return clsid_admits(type, clsid); });
+		[&clsid](const ibClassId& type) { return clsid_admits(type, clsid); });
 }

@@ -18,7 +18,7 @@ class ibBackendQueryable;
 class ibBackendQueryColumn;
 class ibQueryableSourceDescriptor;
 
-constexpr ibClassID g_valueDataCompositionCLSID = value_to_clsid("VL_DCMPN");
+constexpr ibClassId g_valueDataCompositionCLSID = value_to_clsid("VL_DCMPN");
 
 // ---------------------------------------------------------------------------
 // ibValueDataComposition — the REPORT's data attribute: a source + a query + the
@@ -336,12 +336,12 @@ public:
 	//  cell carries its value as a document PARAMETER and the click ends in ibValue::ShowValue.)
 
 	// Command STORE — two verbs of its own (Compose, Settings), then the SOURCE's own set.
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
 	// …and ONE way to run one: the control hands back an id it took from this very store.
 	//
 	// (The TABULAR entry — CallAsCommand with a dataview row context — is gone with the table model
 	//  it belonged to. It did the same thing as this one, minus the row keys it could not supply.)
-	virtual void CallAsModelCommand(const ibActionID& id, class ibBackendValueForm* srcForm) override;
+	virtual void CallAsModelCommand(const ibActionId& id, class ibBackendValueForm* srcForm) override;
 
 	// (No Get*Fetch override: the fetch is the spreadsheet model's own — one run, one sheet.)
 
@@ -350,7 +350,7 @@ public:
 		const std::shared_ptr<const ibBackendQueryable> q = GetSourceQueryable();
 		return q != nullptr ? q->GetSourceMetaObject() : nullptr;
 	}
-	virtual ibClassID GetSourceClassType() const override { return g_valueDataCompositionCLSID; }
+	virtual ibClassId GetSourceClassType() const override { return g_valueDataCompositionCLSID; }
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual bool IsEmpty() const override { return false; }

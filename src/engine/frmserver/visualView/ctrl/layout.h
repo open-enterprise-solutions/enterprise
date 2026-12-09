@@ -12,7 +12,7 @@
 // The protocol names the meaning, not a widget: a node `Layout` with its `Grouping` and `Accent`, and each client lays it
 // out and draws it with what it has (ibProtocol::ibForm::ibProperty::ibLayoutGrouping, ibLayoutAccent).
 
-constexpr ibClassID g_controlLayoutCLSID = control_to_clsid("CT_LAYT");
+constexpr ibClassId g_controlLayoutCLSID = control_to_clsid("CT_LAYT");
 
 class ibValueLayout : public ibValueControl {
 public:
@@ -22,7 +22,7 @@ public:
 	virtual int GetComponentType() const override { return COMPONENT_TYPE_SIZER; }
 
 	// What it lays out.
-	virtual bool FilterChild(const ibClassID& clsid) const override { return IsPlaceableControl(clsid); }
+	virtual bool FilterChild(const ibClassId& clsid) const override { return IsPlaceableControl(clsid); }
 
 	// Its own title, when it has one.
 	virtual ibString GetControlTitle() const override;

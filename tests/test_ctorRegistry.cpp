@@ -4,7 +4,7 @@
 // A registered type has TWO keys, and they are not the same kind of thing:
 //
 //   * the clsid is its IDENTITY. For a metaobject type the body of that id IS the
-//     metaID (clsid.h, constructive), so it survives everything the user does to
+//     metaId (clsid.h, constructive), so it survives everything the user does to
 //     the object — including renaming it.
 //   * the name is a PRESENTATION. A metaobject ctor COMPUTES it from the object
 //     ("ConstantObject." + GetName()), so it changes the moment the object is
@@ -29,24 +29,24 @@ namespace {
 // reason it is computed in the real thing — the metaobject behind it gets renamed.
 class ibFakeCtor {
 public:
-	ibFakeCtor(ibClassID clsid, const ibString& name)
+	ibFakeCtor(ibClassId clsid, const ibString& name)
 		: m_clsid(clsid), m_name(name) {}
 
-	ibClassID             GetClassType() const { return m_clsid; }
+	ibClassId             GetClassType() const { return m_clsid; }
 	ibString              GetClassName() const { return m_name; }
 	const std::type_info& GetTypeInfo()  const { return typeid(void); }
 
 	void Rename(const ibString& name) { m_name = name; }
 
 private:
-	const ibClassID m_clsid;
+	const ibClassId m_clsid;
 	ibString        m_name;
 };
 
 // Identities as the engine builds them for metaobject types: kind in the high byte,
-// metaID as the body. Two different metaIDs, so nothing collides.
-constexpr ibClassID kObjectOfMeta42 = object_to_clsid(42);
-constexpr ibClassID kObjectOfMeta43 = object_to_clsid(43);
+// metaId as the body. Two different metaIds, so nothing collides.
+constexpr ibClassId kObjectOfMeta42 = object_to_clsid(42);
+constexpr ibClassId kObjectOfMeta43 = object_to_clsid(43);
 
 } // namespace
 
@@ -141,7 +141,7 @@ TEST(CtorRegistry, RebuildKeepsEveryOtherEntry) {
 	EXPECT_EQ(registry.Size(), 2u);
 }
 
-// --- the identity of a metaobject type carries its metaID ---------------------
+// --- the identity of a metaobject type carries its metaId ---------------------
 TEST(CtorRegistry, IdentityIsConstructiveFromMetaId) {
 	// Not a registry property, but the reason the registry can key on it: two kinds
 	// of the same metaobject are different ids, and the same kind of two objects

@@ -64,12 +64,12 @@ public:
 	bool Read(const ibString& text, ibDataNode& root) const;
 
 	// clsid <-> name, as ibJsonProvider's.
-	void SetTypeResolver(std::function<ibString(ibClassID)> fn) { m_resolveType = std::move(fn); }
-	void SetTypeLookup(std::function<ibClassID(const ibString&)> fn) { m_lookupType = std::move(fn); }
+	void SetTypeResolver(std::function<ibString(ibClassId)> fn) { m_resolveType = std::move(fn); }
+	void SetTypeLookup(std::function<ibClassId(const ibString&)> fn) { m_lookupType = std::move(fn); }
 
 private:
-	std::function<ibString(ibClassID)>       m_resolveType;
-	std::function<ibClassID(const ibString&)> m_lookupType;
+	std::function<ibString(ibClassId)>       m_resolveType;
+	std::function<ibClassId(const ibString&)> m_lookupType;
 };
 
 #endif // !__SERIALIZE_XML_PROVIDER_H__

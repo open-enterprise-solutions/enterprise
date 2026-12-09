@@ -1118,7 +1118,7 @@ void ibFrontendMainFrame::Draw(const ibProtocolNode& answer)
 	// THE INSPECTOR'S ROWS OF WHAT A DOOR ACTED ON (an edit, a new object, a tab opened over one) — received for the
 	// object before anything is drawn: the tree drawn below may select it, and its object takes them in instead of asking.
 	for (const ibProtocolNode& rows : answer.FindChild(ibProtocol::ibFrame::Properties).Children())
-		ibValueMetaObject::Receive(rows.GetInt(ibProtocol::ibFrame::Tab), static_cast<ibMetaID>(rows.GetId()), rows);
+		ibValueMetaObject::Receive(rows.GetInt(ibProtocol::ibFrame::Tab), static_cast<ibMetaId>(rows.GetId()), rows);
 
 	const ibProtocolNode& frame = m_communicator->GetFrame();
 
@@ -1728,7 +1728,7 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 	case ibProtocol::ibRequest::ibKind::Generation: {
 		// Cancelled — answered with no Id.
 		ibDialogGeneration dialog(request);
-		ibMetaID id = 0;
+		ibAppMetaId id = 0;
 		if (dialog.ShowModal(id))
 			response.SetValue(ibProtocol::ibRequest::ibGeneration::Id, static_cast<long long>(id));
 		break;
@@ -1771,11 +1771,11 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 		// question (Classes), the description edited is the answer; cancelled — none.
 		const ibProtocolNode classes = request.FindChild(ibProtocol::ibRequest::ibTypeSelector::Classes);
 		ibValue::ReadClasses(classes);
-		std::vector<ibClassID> offered;
+		std::vector<ibClassId> offered;
 		for (const ibProtocolNode& entry : classes.Children()) {
 			unsigned long long clsid = 0;
 			if (entry.GetString(ibProtocol::ibSchema::ibProperties::Type).ToULongLong(&clsid) && clsid != 0)
-				offered.push_back(static_cast<ibClassID>(clsid));
+				offered.push_back(static_cast<ibClassId>(clsid));
 		}
 		auto held = std::make_shared<ibDataNode>();
 		ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibTypeSelector::Value), *held);

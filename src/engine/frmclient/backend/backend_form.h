@@ -14,7 +14,7 @@ public:
 	virtual bool GetControlValue(ibValue& pvarControlVal) const = 0;
 	virtual ibGuid GetControlGuid() const = 0;
 	virtual ibBackendValueForm* GetBackendForm() const { return nullptr; }
-	virtual ibClassID GetClassType() const = 0;
+	virtual ibClassId GetClassType() const = 0;
 	virtual void ControlIncrRef() = 0;
 	virtual void ControlDecrRef() = 0;
 };

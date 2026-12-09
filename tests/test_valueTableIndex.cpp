@@ -63,8 +63,8 @@ protected:
             m_table->GetViewData<ibValueModel::ibComposerNode>(item);
         EXPECT_NE(node, nullptr);
         if (node != nullptr) {
-            node->SetValue((ibMetaID)m_code->GetColumnID(), ibValue(code));
-            node->SetValue((ibMetaID)m_name->GetColumnID(), ibValue(name));
+            node->SetValue((ibMetaId)m_code->GetColumnId(), ibValue(code));
+            node->SetValue((ibMetaId)m_name->GetColumnId(), ibValue(name));
         }
         return item;
     }
@@ -123,8 +123,8 @@ TEST_F(ValueTableIndex, SeesACellChangedAfterTheFirstLookup) {
     ibValueModel::ibComposerNode* node =
         m_table->GetViewData<ibValueModel::ibComposerNode>(row);
     ASSERT_NE(node, nullptr);
-    node->SetValue((ibMetaID)m_code->GetColumnID(), ibValue(ibString(wxT("NEW"))));
-    m_table->RowValueChanged(node, m_code->GetColumnID());
+    node->SetValue((ibMetaId)m_code->GetColumnId(), ibValue(ibString(wxT("NEW"))));
+    m_table->RowValueChanged(node, m_code->GetColumnId());
 
     EXPECT_EQ(m_table->FindRowValue(ibValue(ibString(wxT("NEW"))), wxT("Code")), row);
     EXPECT_FALSE(m_table->FindRowValue(ibValue(ibString(wxT("OLD"))), wxT("Code")).IsOk());

@@ -891,7 +891,7 @@ public:
 				bool reachable = false;
 				for (const ibValueMetaObjectSection* section : sections) {
 					if (section != nullptr && !section->IsDeleted()
-						&& object->IsSetInterface(section->GetMetaID())) {
+						&& object->IsSetInterface(section->GetAppMetaId())) {
 						reachable = true;
 						break;
 					}

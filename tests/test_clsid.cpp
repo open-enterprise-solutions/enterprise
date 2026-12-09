@@ -1,10 +1,10 @@
 // =============================================================================
 // OES Enterprise — CLSID kind-typing tests
 //
-// ibClassID = [63:56] kind (1 byte) | [55:0] body (56 bits), see clsid.h.
+// ibClassId = [63:56] kind (1 byte) | [55:0] body (56 bits), see clsid.h.
 //   * static types: body = ib_clsid_hash(name) & 56-bit, kind = the registrar family.
-//   * dynamic metaobject values: body = metaclass (55:32) | metaID (31:0), constructive; kind = the metatype.
-//     With no metaclass given (these tests), the body is the metaID itself.
+//   * dynamic metaobject values: body = metaclass (55:32) | metaId (31:0), constructive; kind = the metatype.
+//     With no metaclass given (these tests), the body is the metaId itself.
 // string_to_clsid is GONE — every callsite uses a per-kind generator (value_to_clsid, …).
 // =============================================================================
 
@@ -23,7 +23,7 @@ TEST(ClsidTest, HashIsDeterministic) {
 
 // --- make_clsid bakes the kind into the high byte; body = masked hash ---
 TEST(ClsidTest, MakeClsidPacksKindInHighByte) {
-    const ibClassID id = make_clsid("VL_NUMB", ibClassKind_Value);
+    const ibClassId id = make_clsid("VL_NUMB", ibClassKind_Value);
     EXPECT_EQ(clsid_kind(id), ibClassKind_Value);
     EXPECT_EQ(static_cast<unsigned char>(id >> 56),
               static_cast<unsigned char>(ibClassKind_Value));
@@ -57,16 +57,16 @@ TEST(ClsidTest, StatelessKindHelpers) {
     EXPECT_TRUE (IsMetadata(metadata_to_clsid("MD_X")));
 }
 
-// --- dynamic body is CONSTRUCTIVE (the metaID itself), zero collision possibility ---
-TEST(ClsidTest, DynamicBodyIsConstructiveMetaID) {
-    const ibClassID id = reference_to_clsid(12345);
+// --- dynamic body is CONSTRUCTIVE (the metaId itself), zero collision possibility ---
+TEST(ClsidTest, DynamicBodyIsConstructiveMetaId) {
+    const ibClassId id = reference_to_clsid(12345);
     EXPECT_EQ(clsid_kind(id), ibClassKind_Reference);
-    EXPECT_EQ(id & kIbClsidBodyMask, 12345u);             // body == metaID, no hash
+    EXPECT_EQ(id & kIbClsidBodyMask, 12345u);             // body == metaId, no hash
     EXPECT_NE(reference_to_clsid(1), reference_to_clsid(2));
-    // the O_/EO_ and M_/EM_ collision the External kinds resolve: same metaID, distinct ids.
+    // the O_/EO_ and M_/EM_ collision the External kinds resolve: same metaId, distinct ids.
     EXPECT_NE(object_to_clsid(7),  externalObject_to_clsid(7));
     EXPECT_NE(manager_to_clsid(7), externalManager_to_clsid(7));
-    // a reference and an object of the SAME metaID never collide (different kind).
+    // a reference and an object of the SAME metaId never collide (different kind).
     EXPECT_NE(reference_to_clsid(7), object_to_clsid(7));
 }
 
@@ -79,22 +79,22 @@ TEST(ClsidTest, SameNameDifferentKindDiffers) {
 
 // --- within ONE kind the known names stay unique (56-bit body) ---
 TEST(ClsidTest, WithinKindUniqueness) {
-    const ibClassID known[] = { primitive_to_clsid("VL_UNDF"), primitive_to_clsid("VL_BOOL"), primitive_to_clsid("VL_NUMB"),
+    const ibClassId known[] = { primitive_to_clsid("VL_UNDF"), primitive_to_clsid("VL_BOOL"), primitive_to_clsid("VL_NUMB"),
                                 primitive_to_clsid("VL_DATE"), primitive_to_clsid("VL_STRI"), primitive_to_clsid("VL_NULL") };
-    const std::set<ibClassID> ids(std::begin(known), std::end(known));
+    const std::set<ibClassId> ids(std::begin(known), std::end(known));
     EXPECT_EQ(ids.size(), std::size(known));
 }
 
 // --- the None kind leaves the top byte zero (pure body — synthetic / unregistered ids) ---
 TEST(ClsidTest, NoneKindLeavesTopByteZero) {
-    const ibClassID id = make_clsid("UI_X", ibClassKind_None);
+    const ibClassId id = make_clsid("UI_X", ibClassKind_None);
     EXPECT_EQ(clsid_kind(id), ibClassKind_None);
     EXPECT_EQ(static_cast<unsigned char>(id >> 56), 0u);
 }
 
 // --- clsid_to_string stays a debug hex of the id (no inverse) ---
 TEST(ClsidTest, ClsidToStringIsHex) {
-    const ibClassID id = value_to_clsid("VL_NUMB");
+    const ibClassId id = value_to_clsid("VL_NUMB");
     EXPECT_EQ(clsid_to_string(id),
               ibString::Format(wxT("0x%016llX"), static_cast<uint64_t>(id)));
     EXPECT_EQ(clsid_to_string(0), wxEmptyString);

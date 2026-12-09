@@ -1238,28 +1238,28 @@ public:
 	// The five the base leaves open. Nothing on the serialization path calls
 	// them — they are what makes a metadata a *application*, and this is not
 	// pretending to be one.
-	void SetVersion(const ibVersionID& version) override { m_version = version; }
-	ibVersionID GetVersion() const override { return m_version; }
+	void SetVersion(const ibVersionId& version) override { m_version = version; }
+	ibVersionId GetVersion() const override { return m_version; }
 	ibString GetLangCode() const override { return wxT("en"); }
 	bool RunDatabase(const ibRuntimeRequest& request = ibRuntimeRequest()) override { return true; }
 	bool CloseDatabase(const ibRuntimeRequest& request = ibRuntimeRequest()) override { return true; }
 
 	// THE APPLICATION'S OWN REGISTRY, stood in for: a real one holds the
-	// reference and enum types whose ids come from metaIDs. Claiming a class id
+	// reference and enum types whose ids come from metaIds. Claiming a class id
 	// here is the same shape of answer, without an application behind it.
 	//
 	// ADDS to the base rather than replacing it — the base is where the fall
 	// through to ibValue's registry lives, and an application that answered
 	// only for its own types would break every built-in one.
-	bool IsRegisterCtor(const ibClassID& clsid) const override {
+	bool IsRegisterCtor(const ibClassId& clsid) const override {
 		return (m_claimed != 0 && clsid == m_claimed) || ibMetaData::IsRegisterCtor(clsid);
 	}
 
-	void Claim(const ibClassID& clsid) { m_claimed = clsid; }
+	void Claim(const ibClassId& clsid) { m_claimed = clsid; }
 
 private:
-	ibVersionID m_version = 0;
-	ibClassID m_claimed = 0;
+	ibVersionId m_version = 0;
+	ibClassId m_claimed = 0;
 };
 
 } // namespace
@@ -1407,25 +1407,25 @@ namespace {
 // its catalog: a class id the value registry has never heard of.
 class MakingStandIn : public StandInMetaData {
 public:
-	explicit MakingStandIn(const ibClassID& own) : m_own(own) {}
+	explicit MakingStandIn(const ibClassId& own) : m_own(own) {}
 
-	bool IsRegisterCtor(const ibClassID& clsid) const override {
+	bool IsRegisterCtor(const ibClassId& clsid) const override {
 		return clsid == m_own || StandInMetaData::IsRegisterCtor(clsid);
 	}
-	ibValue CreateObject(const ibClassID& clsid, ibValue** paParams = nullptr, const long lSizeArray = 0) const override {
+	ibValue CreateObject(const ibClassId& clsid, ibValue** paParams = nullptr, const long lSizeArray = 0) const override {
 		if (clsid == m_own)
 			return ibValue(ibT("the catalog's empty reference"));
 		return StandInMetaData::CreateObject(clsid, paParams, lSizeArray);
 	}
 
 private:
-	ibClassID m_own;
+	ibClassId m_own;
 };
 
 } // namespace
 
 TEST(TypedEmpty, AReferenceOfTheApplicationIsMadeByTheApplication) {
-	const ibClassID catalogRef = reference_to_clsid(987654);
+	const ibClassId catalogRef = reference_to_clsid(987654);
 	ASSERT_FALSE(ibValue::IsRegisterCtor(catalogRef)) << "the value registry must not know it - that is the case";
 
 	MakingStandIn metaData(catalogRef);
@@ -1437,7 +1437,7 @@ TEST(TypedEmpty, AReferenceOfTheApplicationIsMadeByTheApplication) {
 TEST(TypedEmpty, ATypeNobodyHasIsTheEmptyValueNotARefusal) {
 	// The other half, kept: a type described but registered NOWHERE (an application built without its
 	// runtime objects) still answers with the untyped empty value rather than a raise.
-	const ibClassID catalogRef = reference_to_clsid(987655);
+	const ibClassId catalogRef = reference_to_clsid(987655);
 	StandInMetaData metaData;
 
 	ibValue empty(ibNumber(7));
@@ -1453,7 +1453,7 @@ TEST(TypedEmpty, ATypeNobodyHasIsTheEmptyValueNotARefusal) {
 // active one the reference came back as nothing. A column standing for it answers the same, and so does a raw reference
 // made with its target's.
 TEST(TypedEmpty, AColumnMakesItsValueByTheApplicationItIsAColumnOf) {
-	const ibClassID catalogRef = reference_to_clsid(987656);
+	const ibClassId catalogRef = reference_to_clsid(987656);
 	MakingStandIn metaData(catalogRef);
 	const ibString made(wxT("the catalog's empty reference"));
 

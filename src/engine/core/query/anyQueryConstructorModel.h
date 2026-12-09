@@ -43,7 +43,7 @@ struct ibQueryConstructorSource
 	bool                  m_lockable = false;
 	// What it is drawn with — its descriptor's answer (ibQueryableSourceDescriptor::GetPicture), on the engine's side;
 	// the client's draws a table by its kind's row of the server's answer instead. 0 = none.
-	ibPictureID           m_picture = 0;
+	ibPictureId           m_picture = 0;
 
 	// INLINE, not exported: the struct itself carries no CORE_API (it is a plain value each side
 	// copies), so a definition in the .cpp would be invisible across the DLL — which is exactly what
@@ -118,7 +118,7 @@ public:
 	// walked field with no source landed in a group of its own, away from its own table. The caller
 	// knows it (it is walking a node of that table), so it hands it in rather than being asked to
 	// re-derive it from a dotted path, which is exactly what a dot-walk makes ambiguous.
-	std::vector<ibQueryConstructorField> GetReferenceFields(ibClassID clsid,
+	std::vector<ibQueryConstructorField> GetReferenceFields(ibClassId clsid,
 	                                                        const ibString& sourceLabel = ibEmptyString) const;
 
 	// The same walk asked of a whole TYPE rather than of one target: every reference alternative is
@@ -183,7 +183,7 @@ public:
 	ibQueryConstructorField WalkPath(const std::vector<ibQueryConstructorField>& fields,
 	                                 const std::vector<ibString>& path) const;
 	// WHAT IT REFERS TO — 0 when the leaf is not a single-target reference.
-	ibClassID ReferenceOfPath(const ibQuerySelect& select, const std::vector<ibString>& path,
+	ibClassId ReferenceOfPath(const ibQuerySelect& select, const std::vector<ibString>& path,
 	                          const ibQueryPackage& package, size_t beforeStatement) const;
 	// WHAT IT HOLDS — empty when the path does not resolve, which is "unknown", never "no type".
 	// A host reads it to ask the engine which aggregates fit (ibQueryAggregatesFor).
@@ -214,10 +214,10 @@ public:
 	// ⭐ A TABLE'S OWN REFERENCE TYPE — what a CAST to it brings a value to (`CAST(x AS Catalog.Goods)`); 0 for a table
 	// no reference points at (a register, a virtual table). The application's answer, the side's — and asked outright:
 	// the server writes it into the catalogue it sends (request Sources).
-	virtual ibClassID ReferenceOfTable(const std::vector<ibString>& path) const = 0;
+	virtual ibClassId ReferenceOfTable(const std::vector<ibString>& path) const = 0;
 	// …AND THE OTHER WAY: the table a reference type names, as a query names it (`Catalog.Goods`); empty for a type
 	// no table stands behind (a report, a data tool).
-	virtual ibString TableOfReference(ibClassID reference) const = 0;
+	virtual ibString TableOfReference(ibClassId reference) const = 0;
 
 protected:
 
@@ -225,11 +225,11 @@ protected:
 	// arguments, which decide a virtual table's columns…
 	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibQuerySource& source) const = 0;
 	// …and by its id: the table a reference points at (ConvertToMetaIds), one level down the dot walk.
-	virtual std::vector<ibQueryConstructorField> GetTableFields(ibMetaID table) const = 0;
+	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibAppMetaId& table) const = 0;
 	// THE TABLES A TYPE REFERS TO — the ids of the tables behind its classes; none for a class no table stands behind.
 	// The question every side already answers under this name (ibValueReferenceDataObject::ConvertToMetaIds): the
 	// engine reads the class, the client the references the server described with what it sent.
-	virtual std::vector<ibMetaID> ConvertToMetaIds(const std::vector<ibClassID>& clsids) const = 0;
+	virtual std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids) const = 0;
 };
 
 // ⭐⭐ …AND NO ROLE THE TEXT SAYS. What a field is in a balance is a composition's word on its Fields page

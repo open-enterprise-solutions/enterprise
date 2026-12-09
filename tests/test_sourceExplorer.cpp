@@ -4,7 +4,7 @@
 // ibSourceExplorer (backend/srcDataObject.h) is the design-time source tree the
 // binding walks: each hop is a FindById on the current node's children, so a
 // bound path [attr, section, column] resolves node-by-node (the twin of the
-// runtime GetValueByMetaID). Its nodes are built from PLAIN VALUES — no
+// runtime GetValueByMetaId). Its nodes are built from PLAIN VALUES — no
 // metaobject, no DB — so the resolver is testable directly, no metadata bring-up.
 //
 // Guards: the per-hop FindById (hit / miss), the table-section flag that gates a
@@ -74,13 +74,13 @@ TEST(SourceExplorer, TableSectionResolvesNestedColumn) {
 // ---------------------------------------------------------------------------
 TEST(SourceExplorer, ReferenceVariantClassifiedFromClsid) {
     const ibTypeDescription str(g_valueStringCLSID);
-    const ibClassID refA = reference_to_clsid(1001);
-    const ibClassID refB = reference_to_clsid(1002);
+    const ibClassId refA = reference_to_clsid(1001);
+    const ibClassId refB = reference_to_clsid(1002);
 
     ibSourceExplorer root(wxT("Root"), 1, str);
     root.AppendColumn(wxT("Name"),  30, str);                                              // scalar
     root.AppendColumn(wxT("Owner"), 31, ibTypeDescription(refA));                          // single reference
-    root.AppendColumn(wxT("AnyOf"), 32, ibTypeDescription(std::vector<ibClassID>{ refA, refB })); // composite
+    root.AppendColumn(wxT("AnyOf"), 32, ibTypeDescription(std::vector<ibClassId>{ refA, refB })); // composite
 
     const ibSourceExplorer* name = root.FindById(30);
     ASSERT_NE(name, nullptr);
@@ -95,7 +95,7 @@ TEST(SourceExplorer, ReferenceVariantClassifiedFromClsid) {
     const ibSourceExplorer* anyOf = root.FindById(32);
     ASSERT_NE(anyOf, nullptr);
     EXPECT_EQ(anyOf->GetClsidList().size(), 2u);
-    for (const ibClassID& c : anyOf->GetClsidList())
+    for (const ibClassId& c : anyOf->GetClsidList())
         EXPECT_TRUE(IsReference(c));
 }
 
@@ -125,7 +125,7 @@ public:
     bool IsEmpty() const override { return false; }
     const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
     const ibMetaData* GetSourceMetaData() const override { return nullptr; }
-    ibClassID GetSourceClassType() const override { return 0; }
+    ibClassId GetSourceClassType() const override { return 0; }
     ibString GetSourceCaption() const override { return wxEmptyString; }
 };
 

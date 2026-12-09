@@ -48,7 +48,7 @@ public:
 		// heading standing over rows this output does not print HAS children and must not offer an
 		// expander. The consumers ask it to decide `isContainer`, so the name is now the question.
 		bool m_expandable = false;
-		// By the attribute metaID — in the node's own container, so the node built from the row takes it as it is
+		// By the attribute metaId — in the node's own container, so the node built from the row takes it as it is
 		// (ibComposerNode), and a row moves without a copy when the page's vector grows. As a std::map it was copied
 		// into the node entry by entry and copied whole on every growth: two fifths of a sort by a reference column
 		// over 100 000 rows (stack samples 2026-11-14).
@@ -83,7 +83,7 @@ public:
 			return *this;
 		}
 
-		ibValue GetValue(const ibMetaID& id) const {
+		ibValue GetValue(const ibModelId& id) const {
 			const ibValue* value = m_values.find_value(id);
 			return value != nullptr ? *value : ibValue();
 		}
@@ -101,7 +101,7 @@ public:
 	// columns carry numbers of their own — and a list reading every cell by its attribute's id found none of
 	// them: a grouped chart of accounts showed its headings as empty lines (journal `list.group`, 2026-09-29:
 	// "read under column 1067, ABSENT; carries -646 … -6").
-	using ColumnIdOf = std::function<ibMetaID(const ibString&)>;
+	using ColumnIdOf = std::function<ibModelId(const ibString&)>;
 	ibListFetchDriver(const ibReadPageRequest& page, ColumnIdOf idOf)
 		: m_paged(true), m_page(page), m_idOf(std::move(idOf)) {}
 
@@ -134,9 +134,9 @@ public:
 			const std::shared_ptr<const ibBackendQueryColumn>& col = m_schema[i].m_col;
 			if (col == nullptr)
 				continue;
-			ibMetaID id = col->GetColumnId();
+			ibModelId id = col->GetColumnId();
 			if (m_idOf) {
-				const ibMetaID own = m_idOf(m_schema[i].m_name);
+				const ibModelId own = m_idOf(m_schema[i].m_name);
 				if (own != ibNOT_FOUND)
 					id = own;
 				// ⚠ …AND A COLUMN ONLY THE QUERY HAS STAYS IN THE QUERY. Its id is synthetic — negative, the
@@ -220,7 +220,7 @@ private:
 
 	std::vector<ibQueryLowering::ibQueryOutputColumn> m_schema;
 	bool                                       m_whole = true;   // the output's answer, OnOutputBegin
-	std::vector<std::pair<ibMetaID, size_t>>   m_filedUnder;   // (the id a row files it under, its schema column), in id order
+	std::vector<std::pair<ibModelId, size_t>>   m_filedUnder;   // (the id a row files it under, its schema column), in id order
 	std::vector<Row>                           m_rows;
 };
 

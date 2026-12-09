@@ -42,7 +42,7 @@ ibValueMetaObjectParameterizedJob::~ibValueMetaObjectParameterizedJob()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectParameterizedJob::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectParameterizedJob::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormObject && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND)
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -79,7 +79,7 @@ ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectParameterizedJo
 	return ibValuePtr<ibValueRecordDataObjectHierarchyRef>(pDataRef);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectParameterizedJob::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectParameterizedJob::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -330,28 +330,28 @@ bool ibValueMetaObjectParameterizedJob::OnAfterCloseMetaObject()
 void ibValueMetaObjectParameterizedJob::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormObject->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
 	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormFolder->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormFolder->SetValue(metaForm->GetMetaId());
 	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormSelect->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormSelect->SetValue(metaForm->GetMetaId());
 	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaId());
 }
 
 void ibValueMetaObjectParameterizedJob::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaID())
+	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaID())
+	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaID())
+	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaID())
+	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
 }
 
@@ -362,7 +362,7 @@ void ibValueMetaObjectParameterizedJob::OnRemoveMetaForm(ibValueMetaObjectFormBa
 bool ibValueMetaObjectParameterizedJob::WriteData(ibDataNode& node) const
 {
 	// The job's own attributes are SERIALISED, like the catalog's Owner — an attribute that is not
-	// written comes back with a fresh metaID on the next load, and a column is addressed by that
+	// written comes back with a fresh metaId on the next load, and a column is addressed by that
 	// id: the stored Schedule / LastRun of every row would then belong to no requisite at all.
 	node.SetProperty(m_propertyAttributeActive->GetName(), m_propertyAttributeActive->GetNodeValue());
 	node.SetProperty(m_propertyAttributeSchedule->GetName(), m_propertyAttributeSchedule->GetNodeValue());
@@ -372,11 +372,11 @@ bool ibValueMetaObjectParameterizedJob::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyObjectModule->GetName(), m_propertyObjectModule->GetNodeValue());
 	node.SetProperty(m_propertyManagerModule->GetName(), m_propertyManagerModule->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidByID(m_propertyDefFormObject->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormFolder->GetName(), GetGuidByID(m_propertyDefFormFolder->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidByID(m_propertyDefFormSelect->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormFolderSelect->GetName(), GetGuidByID(m_propertyDefFormFolderSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidById(m_propertyDefFormObject->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormFolder->GetName(), GetGuidById(m_propertyDefFormFolder->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidById(m_propertyDefFormSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormFolderSelect->GetName(), GetGuidById(m_propertyDefFormFolderSelect->GetValueAsInteger()).str());
 
 	// Both sides in the same commit — a property declared and never serialised is "the one failure
 	// mode that looks like the feature working" (SplitTotals, docs/private/scheduled-jobs.md § 12).

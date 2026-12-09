@@ -8,19 +8,19 @@ void ThrowErrorTypeOperation(const ibVariant* fromValue, const std::type_info& t
 {
 	if (!appData->StudioMode()) {
 		// The type it was — a runtime value's or a property's, named by the class it answers with.
-		const ibString fromType = fromValue != nullptr ? ibValue::GetNameObjectFromID(fromValue->GetClassType()) : ibString();
+		const ibString fromType = fromValue != nullptr ? ibValue::GetNameObjectFromId(fromValue->GetClassType()) : ibString();
 		ibString className = ibEmptyString;
 
-		// Asked of the registry, not of GetTypeIDByRef, which asserts on a miss: the type asked for may have no name to
+		// Asked of the registry, not of GetTypeIdByRef, which asserts on a miss: the type asked for may have no name to
 		// say - the base an enumeration's member is cast to is registered under no class - and the refusal still goes.
 		const ibCtorAbstractType* const typeCtor = ibValue::GetAvailableCtor(typeInfo);
-		const ibClassID clsid = typeCtor != nullptr ? typeCtor->GetClassType() : 0;
+		const ibClassId clsid = typeCtor != nullptr ? typeCtor->GetClassType() : 0;
 		if (clsid != 0) {
 			if (auto* md = appEnv::ActiveMetaData()) {
-				className = md->GetNameObjectFromID(clsid);
+				className = md->GetNameObjectFromId(clsid);
 			}
 			else {
-				className = ibValue::GetNameObjectFromID(clsid);
+				className = ibValue::GetNameObjectFromId(clsid);
 			}
 		}
 

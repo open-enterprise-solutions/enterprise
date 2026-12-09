@@ -195,10 +195,10 @@ inline ibRegFold ibReadRegisterFold(const ibValue& given)
 // derived table lacked.
 //
 // The schema differ matches a table by id and never by name, so a totals table needs an id that
-// belongs to no one else. It used to be derived arithmetically from the register's own metaID: they
-// are small sequential integers, so `metaID ^ 1` was the NEIGHBOURING metaobject's id, and the totals
+// belongs to no one else. It used to be derived arithmetically from the register's own metaId: they
+// are small sequential integers, so `metaId ^ 1` was the NEIGHBOURING metaobject's id, and the totals
 // declaration poured its columns into an unrelated table. A metaobject answers both questions at once
-// — GenerateNewID walks every child in the tree, so the id is unique BY CONSTRUCTION rather than by a
+// — GenerateNewId walks every child in the tree, so the id is unique BY CONSTRUCTION rather than by a
 // range nobody has claimed yet, and it survives a save because the holder writes this object's whole
 // node inside the register's own.
 //
@@ -520,7 +520,7 @@ inline bool ibRegFillTotalsRows(ibMaterializeReadSpec& read, const TReg* reg, TS
 	reg->ContributeTables(declared);
 
 	const ibValueMetaObjectRegisterTotals* totals = reg->GetTotalsObject(side...);
-	const ibSchemaTable* table = (totals != nullptr) ? declared.Find(totals->GetMetaID()) : nullptr;
+	const ibSchemaTable* table = (totals != nullptr) ? declared.Find(totals->GetAppMetaId()) : nullptr;
 	if (table == nullptr || !table->m_derived)
 		return false;
 
@@ -1018,7 +1018,7 @@ inline void ibRegWhereKeyValue(ibDataQueryBuilder& q, const TRegister* reg,
 	const ibValueMetaObjectAttributeBase* object, const ibValue& value)
 {
 	const ibTotalsPeriod unit = reg->GetPeriodicityUnit();
-	if (unit != ibTotalsPeriod::Second && reg->IsRegisterPeriod(object->GetMetaID())
+	if (unit != ibTotalsPeriod::Second && reg->IsRegisterPeriod(object->GetAppMetaId())
 		&& value.GetType() == TYPE_DATE) {
 		const ibDateTime start = value.GetDate().BeginOfPeriod(unit);
 		q.WhereCompare(object->GetQueryColumn(), ibQueryFilterOp::GreaterEqual, ibValue(start));
@@ -1147,7 +1147,7 @@ std::function<bool(const std::shared_ptr<const ibBackendQueryColumn>&)> ibRegSel
 		if (reg == nullptr || column == nullptr)
 			return false;
 		for (const auto dimension : reg->GetDimensionArrayObject())
-			if (dimension != nullptr && dimension->GetMetaID() == column->GetColumnId())
+			if (dimension != nullptr && dimension->GetColumnId() == column->GetColumnId())
 				return true;
 		return false;
 	};
@@ -1537,22 +1537,22 @@ inline bool ibRegisterFoldOffersColumn(const TReg* reg,
 // find out, on a register column, in whatever they were building.
 //
 // ⭐⭐ …AND NUMBERED OVER WHAT THE APPLICATION DECLARED, not over a running count. A derived column is
-// OF something with a real metaID: a column standing for an attribute (a collapsed account, a breakdown
+// OF something with a real metaId: a column standing for an attribute (a collapsed account, a breakdown
 // slot, the correspondent's side of a dimension) is `no` 0 of that attribute; a column the attribute OWNS
 // (a figure of a resource, a coarser period of the period, a position of a date) is its `no` from 1. The
 // id then does not depend on what else a surface publishes before it, and two columns of one surface
 // cannot meet on one number (Max, 2026-09-16: "take the real metas and feed them into the generator").
 //
-// ⚠ ONE WRAP, AND THE BODY STAYS SMALL. The body is `owner × 32 + no`, stamped once: a metaID of 1400 comes
+// ⚠ ONE WRAP, AND THE BODY STAYS SMALL. The body is `owner × 32 + no`, stamped once: a metaId of 1400 comes
 // out near three million, and a further reading of the surface (an alias twin, one more digit) still fits
-// an `int` for metaIDs up to about 130 000 (queryColumn.h, CanComposeSyntheticId). Wrapping twice to keep the
+// an `int` for metaIds up to about 130 000 (queryColumn.h, CanComposeSyntheticId). Wrapping twice to keep the
 // two families apart multiplied by eight more for nothing — `no` 0 already does.
 inline constexpr unsigned int ibRegColumnsPerOwner = 32;
-inline ibMetaID ibRegDerivedColumnId(ibMetaID owner, unsigned int no = 0)
+inline ibQueryId ibRegDerivedColumnId(ibQueryId owner, unsigned int no = 0)
 {
 	ibASSERT(no < ibRegColumnsPerOwner);
 	return ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Derived,
-		owner * static_cast<ibMetaID>(ibRegColumnsPerOwner) + static_cast<ibMetaID>(no));
+		owner * static_cast<ibQueryId>(ibRegColumnsPerOwner) + static_cast<ibQueryId>(no));
 }
 
 // ⭐⭐ WHAT A SURFACE WAS BUILT FROM — names and types, in order.
@@ -1603,7 +1603,7 @@ public:
 		}
 
 		std::vector<ibTempColumn> columns;
-		// Each builder numbers its columns over the metaIDs they are of (ibRegDerivedColumnId) — no counter
+		// Each builder numbers its columns over the metaIds they are of (ibRegDerivedColumnId) — no counter
 		// is handed in, because none is needed.
 		build(columns);
 		const auto surface = std::make_shared<ibDbTempTableQueryable>(table, std::move(columns), metaData);
@@ -1670,11 +1670,11 @@ private:
 // other). Such a column is not the attribute, and says so with an id of its own (ibRegDerivedColumnId).
 inline ibTempColumn ibRegAttributeColumn(const ibValueMetaObjectAttributeBase* attribute,
                                          const ibString& published = ibString(), const ibString& publishedSynonym = ibString(),
-                                         ibMetaID columnId = 0)
+                                         ibQueryId columnId = 0)
 {
 	const ibString name    = published.IsEmpty() ? attribute->GetName() : published;
 	const ibString synonym = publishedSynonym.IsEmpty() ? attribute->GetSynonym() : publishedSynonym;
-	const ibMetaID id      = columnId != 0 ? columnId : attribute->GetMetaID();
+	const ibQueryId id      = columnId != 0 ? columnId : attribute->GetColumnId();
 	// [0] is the _TYPE tag; anything past [1] means the value itself needs more than one field.
 	const std::vector<ibString> fields = ColumnFieldNames(*attribute->GetQueryColumn());
 	const bool spreads = fields.size() > 2;
@@ -1714,11 +1714,11 @@ inline ibTempColumn ibRegAttributeColumn(const ibValueMetaObjectAttributeBase* a
 //
 // It carries an IDENTITY rather than being scaffold: turning the switch ADDS a physical column to a
 // table that already exists (and turning it back removes one), while scaffold columns are created
-// with their table and never migrated. The totals object's own metaID names it — there is exactly one
+// with their table and never migrated. The totals object's own metaId names it — there is exactly one
 // shard column per totals table, and it belongs to that table.
 // ⭐⭐ RETURNS WHETHER THE COLUMN IS ACTUALLY THERE, and the caller must ask the BUNDLE the same
 // question with the same answer. The column appears when `split` is on AND the totals object was
-// found (its metaID names the column); the maintenance used to be told about the shard from `split`
+// found (its metaId names the column); the maintenance used to be told about the shard from `split`
 // ALONE. One missing totals object was therefore enough to produce a table with no shard column and
 // triggers written as if it had one — "Column unknown T.SHARD_", at CREATE TRIGGER time, after every
 // preceding statement had reported success.
@@ -1730,7 +1730,7 @@ inline bool ibRegSplitIntoKey(ibSchemaTable& t, const ibValueMetaObjectRegisterT
 {
 	if (!split || totals == nullptr)
 		return false;
-	const std::shared_ptr<const ibBackendQueryColumn> shard = ibBackendColumnRawDB::Number(shardColumnName, totals->GetMetaID());
+	const std::shared_ptr<const ibBackendQueryColumn> shard = ibBackendColumnRawDB::Number(shardColumnName, totals->GetAppMetaId());
 	t.Add(shard);
 	keyCols.push_back(shard);
 	return true;
@@ -1800,8 +1800,8 @@ inline void ibRegWhereActive(ibDataQueryBuilder& b, const TReg* reg, const std::
 // (NUMERIC / DECIMAL) is the dialect's. Three sites had this arithmetic, and one of them was wrong.
 //
 // The id is the caller's: the columns of one resource have to be told apart — the first takes the
-// resource's metaID, the second a virtual column's (ibRegDerivedColumnId).
-inline std::shared_ptr<const ibBackendQueryColumn> ibRegAccumulatorColumn(ibSchemaTable& t, const ibString& name, ibMetaID id,
+// resource's metaId, the second a virtual column's (ibRegDerivedColumnId).
+inline std::shared_ptr<const ibBackendQueryColumn> ibRegAccumulatorColumn(ibSchemaTable& t, const ibString& name, ibQueryId id,
                                                                           const ibValueMetaObjectAttributeBase* resource)
 {
 	const ibTypeDescription& type = resource->GetTypeDesc();

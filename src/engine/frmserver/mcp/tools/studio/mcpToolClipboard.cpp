@@ -62,7 +62,7 @@ ibValueMetaObject* FindObject(ibMetaData* metaData, const ibDataNode& params,
 		return nullptr;
 	}
 
-	ibValueMetaObject* found = ibFindMetaObjectById(metaData, (ibMetaID)asked->AsInt());
+	ibValueMetaObject* found = ibFindMetaObjectById(metaData, (ibMetaId)asked->AsInt());
 
 	if (found == nullptr) {
 		refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
@@ -257,7 +257,7 @@ public:
 		if (kind.IsEmpty())
 			kind = slot.m_what;
 
-		const ibClassID clsid = ibResolveMetaKind(metaData, kind);
+		const ibClassId clsid = ibResolveMetaKind(metaData, kind);
 		if (clsid == 0) {
 			refusal = ibString::Format(
 				ibMcpText("'%s' is not a kind of metadata object in this application."), kind);
@@ -268,7 +268,7 @@ public:
 
 		if (auto parentId = params.FindField(ArgParentId().Name())) {
 			if (parentId->Kind() == ibDataKind::Number) {
-				parent = ibFindMetaObjectById(metaData, (ibMetaID)parentId->AsInt());
+				parent = ibFindMetaObjectById(metaData, (ibMetaId)parentId->AsInt());
 				if (parent == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						parentId->AsNumber().ToString());
@@ -324,7 +324,7 @@ public:
 		// the guard. A `SetValue(name, (std::int64_t)x)` therefore fails to compile inside
 		// dataBuilder.h, far from the line that wrote it. Same trap as a bare
 		// string literal, which has no codec either.
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)created->GetMetaID()));
+		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)created->GetAppMetaId()));
 		result.SetValue(ibT("name"), created->GetName());
 		result.SetValue(ibT("kind"), created->GetClassName());
 		result.SetValue(ibT("parent"), parent->GetName());

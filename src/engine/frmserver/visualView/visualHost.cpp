@@ -22,7 +22,7 @@ long long NowUs()
 }
 
 // That control's node in the view — its node's child, or one within; none: not drawn there.
-std::optional<ibDataNode> FindDrawn(const ibDataNode& node, ibFormID id)
+std::optional<ibDataNode> FindDrawn(const ibDataNode& node, ibFormId id)
 {
 	for (const ibDataNode& child : node.Children()) {
 		if (child.GetMetaId() == id)
@@ -35,7 +35,7 @@ std::optional<ibDataNode> FindDrawn(const ibDataNode& node, ibFormID id)
 
 // The view drawn again, that control's node drawn now in place of the one there. A node is its bytes: the nodes on the
 // way to it are written again, every other one copied as it is.
-ibDataNode Redrawn(const ibDataNode& node, ibFormID id, const ibDataNode& now)
+ibDataNode Redrawn(const ibDataNode& node, ibFormId id, const ibDataNode& now)
 {
 	ibDataNode redrawn(node.GetClsid(), node.GetMetaId());
 	if (node.HasRawData())
@@ -77,9 +77,9 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 
 	// ⭐ ONLY WHAT CHANGED IS DRAWN ANEW — the controls updated since the last frame (UpdateControl), in the frame as
 	// drawn then. The whole view the first time, when the form itself is updated, and when an updated control is gone.
-	std::set<ibFormID> updatedControlArray;
+	std::set<ibFormId> updatedControlArray;
 	updatedControlArray.swap(m_updatedControlArray);
-	bool whole = m_drawnFrame == nullptr || updatedControlArray.contains(form->GetControlID());
+	bool whole = m_drawnFrame == nullptr || updatedControlArray.contains(form->GetControlId());
 	if (!whole) {
 		ibDataNode drawn = *m_drawnFrame;
 		// ⭐ A CONTROL MADE MAY HAVE GIVEN THE FORM SOMETHING OF ITS OWN — a field from the palette, a fresh attribute
@@ -87,18 +87,18 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 		// Made in a control in the form, only that control was: the client kept the form's attributes without the new one
 		// and handed them back so — the field was left bound to none and hidden (2026-11-24: "a layout holds nothing").
 		bool formOwn = false;
-		for (const ibFormID id : updatedControlArray) {
+		for (const ibFormId id : updatedControlArray) {
 			// An updated one drawn anew, what is in it with it. ADDED SINCE (CreateControl) — not in the frame — the control
 			// it is in drawn again over its node as drawn: the new one made in it, the others in it as they were. The whole
 			// form was, at every control dropped on it: each control's state read again for one added (a Debug profile,
 			// 2026-10-26).
-			ibValueFrame* control = form->FindControlByID(id);
+			ibValueFrame* control = form->FindControlById(id);
 			std::optional<ibDataNode> over;
 			const bool added = control != nullptr && !FindDrawn(drawn, id);
 			if (added) {
 				do
 					control = control->GetParent();
-				while (control != nullptr && control != form && !(over = FindDrawn(drawn, control->GetControlID())));
+				while (control != nullptr && control != form && !(over = FindDrawn(drawn, control->GetControlId())));
 				if (control == form)
 					over = drawn;
 			}
@@ -106,23 +106,23 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 				whole = true;
 				break;
 			}
-			ibDataNode node(control->GetClassType(), control->GetControlID());
+			ibDataNode node(control->GetClassType(), control->GetControlId());
 			RefreshControl(control, node, over ? *over : ibDataNode());
-			drawn = control == form ? std::move(node) : Redrawn(drawn, control->GetControlID(), node);
+			drawn = control == form ? std::move(node) : Redrawn(drawn, control->GetControlId(), node);
 			formOwn = control != form && (formOwn || added);
 			// ⭐ …and the holders it stands in, below the form, over what is drawn: a layout's Stretch is asked of what is
 			// shown in it (GetAutoStretch) — a field turned to stretch, or hidden, changes the room the layouts above take.
 			for (ibValueFrame* holder = control->GetParent(); holder != nullptr && holder != form; holder = holder->GetParent()) {
-				const std::optional<ibDataNode> holderDrawn = FindDrawn(drawn, holder->GetControlID());
+				const std::optional<ibDataNode> holderDrawn = FindDrawn(drawn, holder->GetControlId());
 				if (!holderDrawn)
 					break;
-				ibDataNode holderNode(holder->GetClassType(), holder->GetControlID());
+				ibDataNode holderNode(holder->GetClassType(), holder->GetControlId());
 				RefreshControl(holder, holderNode, *holderDrawn);
-				drawn = Redrawn(drawn, holder->GetControlID(), holderNode);
+				drawn = Redrawn(drawn, holder->GetControlId(), holderNode);
 			}
 		}
 		if (!whole && formOwn) {
-			ibDataNode node(form->GetClassType(), form->GetControlID());
+			ibDataNode node(form->GetClassType(), form->GetControlId());
 			RefreshControl(form, node, drawn);
 			drawn = std::move(node);
 		}
@@ -131,7 +131,7 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 	}
 	if (whole) {
 		frame.SetClsid(form->GetClassType());
-		frame.SetMetaId(form->EnsureControlID());
+		frame.SetMetaId(form->EnsureControlId());
 		RefreshControl(form, frame);
 	}
 	ibJournalInfo(ibT("client"), ibT("      the view %s: %u controls drawn, properties written %lld ms, states %lld ms"),
@@ -163,7 +163,7 @@ void ibVisualHost::CreateControl(ibValueFrame* control, bool firstCreated)
 void ibVisualHost::UpdateControl(ibValueFrame* control)
 {
 	if (control != nullptr)
-		m_updatedControlArray.insert(control->GetControlID());
+		m_updatedControlArray.insert(control->GetControlId());
 }
 
 // Taken off, the next frame draws the form whole: where the others stand is new.
@@ -203,7 +203,7 @@ void ibVisualHost::RefreshControl(ibValueFrame* control, ibDataNode& node)
 void ibVisualHost::RefreshControl(ibValueFrame* control, ibDataNode& node, const ibDataNode& drawn)
 {
 	// The id is what an event comes back naming, so a control that never had one gets one now.
-	node.SetValue(ibProtocol::ibForm::ControlId, control->EnsureControlID());
+	node.SetValue(ibProtocol::ibForm::ControlId, control->EnsureControlId());
 	node.SetValue(ibProtocol::ibForm::Name, control->GetControlName());
 	// …and, for the studio, whether it is open in its tree — the header's last field: the form it edits is handed
 	// back as drawn and loaded by LoadNode, which reads it.
@@ -240,7 +240,7 @@ void ibVisualHost::RefreshControl(ibValueFrame* control, ibDataNode& node, const
 		ibValueFrame* const child = control->GetChild(idx);
 		if (child == nullptr)
 			continue;
-		const ibFormID childId = child->EnsureControlID();
+		const ibFormId childId = child->EnsureControlId();
 		std::optional<ibDataNode> was;
 		for (const ibDataNode& drawnChild : drawn.Children()) {
 			if (drawnChild.GetMetaId() == childId) {

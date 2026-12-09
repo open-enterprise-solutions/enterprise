@@ -21,7 +21,7 @@ public:
 	virtual ibViewCommandBar* GetCommandBar() const override;
 
 	// Its id is the view's — named as the view is drawn.
-	void SetControlID(long long controlId) { m_controlId = controlId; }
+	void SetControlId(long long controlId) { m_controlId = controlId; }
 
 	// Kept, never followed, until it is found among the form's own controls.
 	ibValueFrame* GetActiveControl() const;
@@ -36,7 +36,7 @@ public:
 	// it over its own form and draws it again, and its controls are described anew (ibRestoreFormSettings).
 	void UpdateForm();
 	// A control of the form by the id the server names it by — none: not among them.
-	ibValueFrame* FindControlByID(long long controlId) const;
+	ibValueFrame* FindControlById(long long controlId) const;
 
 	// Its controls let go of — the host's drawing begins again; the form itself stays, as the desktop's did.
 	void ClearChildren() { RemoveAllChildren(); m_activeControl = nullptr; }

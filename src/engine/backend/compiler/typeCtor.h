@@ -1,7 +1,7 @@
 #ifndef _TYPE_CTOR_H__
 #define _TYPE_CTOR_H__
 
-#include "backend/backend_core.h"   // ibClassID, ib_clsid_hash, g_valueUndefinedCLSID, ibCtorObjectType
+#include "backend/backend_core.h"   // ibClassId, ib_clsid_hash, g_valueUndefinedCLSID, ibCtorObjectType
 #include "backend/compiler/value.h"  // every ctor answers with the owner of what it made — a complete ibValue
 #include <concepts>             // std::derived_from — what a ctor makes, what a register holds
 #include <typeinfo>             // std::type_info — Phase 3 pilot (typeid registry)
@@ -52,7 +52,7 @@ public:
 	// override GetClassType() and never reach the typeid resolution path.
 	// See docs/private/value-audit.md Phase 3.
 	virtual const std::type_info& GetTypeInfo() const { return typeid(void); }
-	virtual ibClassID GetClassType() const = 0;
+	virtual ibClassId GetClassType() const = 0;
 
 	virtual ibPicture GetClassIcon() const { return ibPicture(); }
 
@@ -99,7 +99,7 @@ public:
 	// declaration says what the value IS when there is one; it does not promise
 	// there is one (script-language.md §4a) — refusing it would make `Number x;`
 	// a type error.
-	virtual bool AllowValue(const ibClassID& clsid) const {
+	virtual bool AllowValue(const ibClassId& clsid) const {
 		return clsid == g_valueUndefinedCLSID || clsid == GetClassType();
 	}
 };
@@ -143,16 +143,16 @@ value_register<typeCtor>::~value_register() {
 class ibCtorValueTypeBase : public ibCtorAbstractType {
 	ibString m_className;
 	const std::type_info* m_typeInfo;   // typeid(T) — registry runtime type key
-	ibClassID m_clsid;
+	ibClassId m_clsid;
 public:
 
 	virtual ~ibCtorValueTypeBase() {}
 
 	virtual ibString GetClassName() const { return m_className; }
 	virtual const std::type_info& GetTypeInfo() const { return *m_typeInfo; }
-	virtual ibClassID GetClassType() const { return m_clsid; }
+	virtual ibClassId GetClassType() const { return m_clsid; }
 
-	ibCtorValueTypeBase(const ibString& className, const std::type_info& typeInfo, const ibClassID& clsid)
+	ibCtorValueTypeBase(const ibString& className, const std::type_info& typeInfo, const ibClassId& clsid)
 		: m_className(className), m_typeInfo(&typeInfo), m_clsid(clsid) {
 	}
 
@@ -163,7 +163,7 @@ public:
 class ibCtorSingleType : public ibCtorValueTypeBase {
 public:
 
-	ibCtorSingleType(const ibString& className, const std::type_info& typeInfo, const ibClassID& clsid)
+	ibCtorSingleType(const ibString& className, const std::type_info& typeInfo, const ibClassId& clsid)
 		: ibCtorValueTypeBase(className, typeInfo, clsid)
 	{
 	}
@@ -178,7 +178,7 @@ class ibCtorPrimitiveType : public ibCtorSingleType {
 
 public:
 
-	ibCtorPrimitiveType(const ibString& className, ibValueTypes valType, const ibClassID& clsid) :
+	ibCtorPrimitiveType(const ibString& className, ibValueTypes valType, const ibClassId& clsid) :
 		ibCtorSingleType(className, typeid(T), clsid), m_valType(valType) {
 	}
 
@@ -209,7 +209,7 @@ class ibCtorValueType : public ibCtorValueTypeBase {
 
 public:
 
-	ibCtorValueType(const ibString& className, const ibClassID& clsid) :
+	ibCtorValueType(const ibString& className, const ibClassId& clsid) :
 		ibCtorValueTypeBase(className, typeid(T), clsid) {
 	}
 
@@ -243,7 +243,7 @@ class ibCtorSystemType : public ibCtorValueTypeBase {
 
 public:
 
-	ibCtorSystemType(const ibString& className, const ibClassID& clsid) :
+	ibCtorSystemType(const ibString& className, const ibClassId& clsid) :
 		ibCtorValueTypeBase(className, typeid(T), clsid) {
 	}
 
@@ -298,7 +298,7 @@ template <std::derived_from<ibValue> T>
 class ibCtorEnumType : public ibCtorSingleType {
 
 public:
-	ibCtorEnumType(const ibString& className, const ibClassID& clsid) :
+	ibCtorEnumType(const ibString& className, const ibClassId& clsid) :
 		ibCtorSingleType(className, typeid(T), clsid) {
 	}
 
@@ -341,7 +341,7 @@ ENUM_TYPE_REGISTER_3(class_info, class_name, enum_to_clsid(class_name))
 template <std::derived_from<ibValue> T>
 class ibCtorContextType : public ibCtorSingleType {
 public:
-	ibCtorContextType(const ibString& className, const ibClassID& clsid) :
+	ibCtorContextType(const ibString& className, const ibClassId& clsid) :
 		ibCtorSingleType(className, typeid(T), clsid) {
 	}
 

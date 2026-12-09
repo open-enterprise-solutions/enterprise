@@ -37,7 +37,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRecalculationQueryabl
 ibString ibRecalculationQueryable::GetQueryTableName() const { return m_reg->GetRecalculationTableName(); }
 const ibUniqueKey& ibRecalculationQueryable::GetQueryTableGuid() const { return m_reg->GetRecalculationObject()->GetGuid(); }
 ibString ibRecalculationQueryable::GetQueryName() const { return m_reg->GetRecalculationObject()->GetName(); }
-ibMetaID ibRecalculationQueryable::GetQueryTableId() const { return m_reg->GetRecalculationObject()->GetMetaID(); }
+ibQueryId ibRecalculationQueryable::GetQueryTableId() const { return m_reg->GetRecalculationObject()->GetAppMetaId(); }
 const ibMetaData* ibRecalculationQueryable::GetMetaData() const { return m_reg->GetMetaData(); }
 
 //***********************************************************************
@@ -46,7 +46,7 @@ const ibMetaData* ibRecalculationQueryable::GetMetaData() const { return m_reg->
 
 ibString ibRecalculationSourceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_meta->GetClassType());
+	return ibValue::GetNameObjectFromId(m_meta->GetClassType());
 }
 
 ibString ibRecalculationSourceDescriptor::GetName() const

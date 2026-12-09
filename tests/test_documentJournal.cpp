@@ -120,15 +120,15 @@ struct DocumentJournalFix : ::testing::Test {
 		nothing->SetName(wxT("Nothing"));
 		role->SetName(wxT("Clerk"));
 		// A role with administration grants everything and filters nothing.
-		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetMetaID(), false));
+		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
 
 		// The two documents number differently - one by text, one by a number - which is what makes the
 		// journal's Number a column of two kinds, read back by the tag beside it.
 		refund->GetDocumentNumber()->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_NUMBER);
 
 		// What binding the documents in the studio or over MCP does, said directly.
-		journal->GetRegisteredDocuments().AppendMetaType(invoice->GetMetaID());
-		journal->GetRegisteredDocuments().AppendMetaType(refund->GetMetaID());
+		journal->GetRegisteredDocuments().AppendMetaType(invoice->GetAppMetaId());
+		journal->GetRegisteredDocuments().AppendMetaType(refund->GetAppMetaId());
 
 		// ⭐ RUN IT. A reference read back from a row is created through the application's TYPE registry, and the
 		// journal's reading is typed by the documents it lists when it runs.
@@ -181,7 +181,7 @@ struct DocumentJournalFix : ::testing::Test {
 
 	// A written document: its row, as the document's own write lays it out.
 	ibValue Write(const ibValueMetaObjectDocument* doc, const ibDateTime& when, const ibValue& number) {
-		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		std::vector<ibDmlAssign> row;
 		Assign(row, doc->GetDataReference()->GetQueryColumn(), ref);
 		Assign(row, doc->GetDocumentDate()->GetQueryColumn(), ibValue(when));
@@ -222,7 +222,7 @@ struct DocumentJournalFix : ::testing::Test {
 		user.m_strUserGuid = wxT("22222222-2222-2222-2222-222222222222");
 		user.m_strUserName = wxT("clerk");
 		ibUserInfo::ibUserRole membership;
-		membership.m_miRoleId = role->GetMetaID();
+		membership.m_miRoleId = role->GetAppMetaId();
 		membership.m_strRoleName = wxT("Clerk");
 		user.m_roleArray.push_back(membership);
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
@@ -333,8 +333,8 @@ TEST_F(DocumentJournalFix, ItsColumnsHoldEveryDocumentsValue) {
 	EXPECT_EQ(names, (std::vector<ibString>{ wxT("Ref"), wxT("Date"), wxT("Number"), wxT("DocumentType"), wxT("Posted"), wxT("DeletionMark") }));
 
 	const ibTypeDescription& ref = rows->GetRefColumn()->GetTypeDesc();
-	EXPECT_TRUE(ref.ContainType(reference_to_clsid(invoice->GetMetaID(), clsid_metaclass(invoice->GetClassType()))));
-	EXPECT_TRUE(ref.ContainType(reference_to_clsid(refund->GetMetaID(), clsid_metaclass(refund->GetClassType()))));
+	EXPECT_TRUE(ref.ContainType(reference_to_clsid(invoice->GetAppMetaId(), clsid_metaclass(invoice->GetClassType()))));
+	EXPECT_TRUE(ref.ContainType(reference_to_clsid(refund->GetAppMetaId(), clsid_metaclass(refund->GetClassType()))));
 
 	const ibTypeDescription& number = rows->ResolveColumnByName(wxT("number"))->GetTypeDesc();
 	EXPECT_TRUE(number.ContainType(ibValueTypes::TYPE_STRING));
@@ -373,9 +373,9 @@ TEST_F(DocumentJournalFix, SelectionWalksBothDocuments) {
 
 	// …and a row's object is its document's object, opened as code opens one: in a session, the document's module run
 	// over the row its own read finds.
-	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), true));
+	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), true));
 	const std::shared_ptr<ibSession> session = SessionInRole(ibString());
 	ASSERT_NE(session, nullptr);
 	const RootCleared cleared{ session.get() };
@@ -513,7 +513,7 @@ TEST_F(DocumentJournalFix, TheListIsTheSameRowsAndARowIsItsDocument) {
 	EXPECT_EQ(source->CreateQueryable(nullptr, 0), journal->GetQueryable()) << "the source reads the journal's own reading";
 
 	const ibValue doc = Write(refund, kDay1, ibValue(ibNumber(7)));
-	const ibMetaID refId = Rows(journal)->GetRefColumn()->GetColumnId();
+	const ibMetaId refId = Rows(journal)->GetRefColumn()->GetColumnId();
 	ibRowMetaValues row;
 	row[refId] = doc;
 	EXPECT_TRUE(Same(source->GetSelectValue(row), doc));
@@ -540,7 +540,7 @@ TEST_F(DocumentJournalFix, ARowIsCommandedAndDrawnAsItsDocument) {
 		for (const std::shared_ptr<const ibBackendQueryColumn>& column : Rows(journal)->GetQueryColumns())
 			if (column->GetName() == name)
 				return column->GetColumnId();
-		return ibMetaID(0);
+		return ibMetaId(0);
 	};
 	ibRowMetaValues row;
 	row[idOf(ibT("Ref"))] = Write(refund, kDay1, ibValue(ibNumber(7)));
@@ -606,9 +606,9 @@ TEST_F(DocumentJournalFix, AJournalOfNothingHasNoRows) {
 TEST_F(DocumentJournalFix, ADocumentTheReaderMayNotReadIsLeftOut) {
 	const ibValue shown = Write(invoice, kDay1, ibValue(ibT("INV-1")));
 	Write(refund, kDay2, ibValue(ibNumber(7)));
-	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), false));
+	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), false));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(ibString());
 	ASSERT_NE(session, nullptr);
@@ -632,9 +632,9 @@ TEST_F(DocumentJournalFix, ADocumentTheReaderMayNotReadIsLeftOut) {
 TEST_F(DocumentJournalFix, NoDocumentTheReaderMayReadLeavesTheJournalEmpty) {
 	Write(invoice, kDay1, ibValue(ibT("INV-1")));
 	Write(refund, kDay2, ibValue(ibNumber(7)));
-	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), false));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), false));
+	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), false));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(ibString());
 	ASSERT_NE(session, nullptr);
@@ -650,9 +650,9 @@ TEST_F(DocumentJournalFix, NoDocumentTheReaderMayReadLeavesTheJournalEmpty) {
 // refused the journal - who may open it is said on it, as on any list in the interface.
 TEST_F(DocumentJournalFix, AJournalItsReaderMayNotReadIsRefused) {
 	Write(invoice, kDay1, ibValue(ibT("INV-1")));
-	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetMetaID(), false));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), true));
+	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), true));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(ibString());
 	ASSERT_NE(session, nullptr);
@@ -666,8 +666,8 @@ TEST_F(DocumentJournalFix, AJournalItsReaderMayNotReadIsRefused) {
 // read AS ALLOWED, it is a relation of no row - the branch of a union the reader may not read. It was null, and whoever
 // wanted a relation switched the policy off and asked the rights by hand.
 TEST_F(DocumentJournalFix, ARelationUnderAPolicyCarriesItsRights) {
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), false));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), false));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(ibString());
 	ASSERT_NE(session, nullptr);
@@ -694,8 +694,8 @@ TEST_F(DocumentJournalFix, ARelationUnderAPolicyCarriesItsRights) {
 TEST_F(DocumentJournalFix, ADeclaredQueryIsReadUnderItsReadersRights) {
 	Write(invoice, kDay1, ibValue(ibT("INV-1")));
 	Write(invoice, kDay2, ibValue(ibT("INV-2")));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), false));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), false));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(kOneInvoice);
 	ASSERT_NE(session, nullptr);
@@ -735,8 +735,8 @@ TEST_F(DocumentJournalFix, AnInSubqueryIsReadUnderItsReadersRights) {
 	Write(invoice, kDay2, ibValue(ibT("INV-2")));
 	Write(refund, kDay1, ibValue(ibNumber(7)));
 	Write(refund, kDay2, ibValue(ibNumber(8)));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), true));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), true));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(kOneInvoice);
 	ASSERT_NE(session, nullptr);
@@ -753,8 +753,8 @@ TEST_F(DocumentJournalFix, AnInSubqueryIsReadUnderItsReadersRights) {
 TEST_F(DocumentJournalFix, AllowedReachesAnInSubquery) {
 	Write(invoice, kDay1, ibValue(ibT("INV-1")));
 	Write(refund, kDay1, ibValue(ibNumber(7)));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), false));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), true));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), true));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(kOneInvoice);
 	ASSERT_NE(session, nullptr);
@@ -773,9 +773,9 @@ TEST_F(DocumentJournalFix, ARowFilterOnADocumentHoldsInTheJournal) {
 	const ibValue kept    = Write(invoice, kDay1, ibValue(ibT("INV-1")));
 	Write(invoice, kDay2, ibValue(ibT("INV-2")));
 	const ibValue another = Write(refund, kDay3, ibValue(ibNumber(7)));
-	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetMetaID(), true));
-	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetMetaID(), true));
+	ASSERT_TRUE(journal->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+	ASSERT_TRUE(refund->SetRight(wxT("Read"), role->GetAppMetaId(), true));
 
 	const std::shared_ptr<ibSession> session = SessionInRole(kOneInvoice);
 	ASSERT_NE(session, nullptr);
@@ -835,7 +835,7 @@ TEST(DocumentJournalOverMcp, IsCreatedAndBoundByTheTools) {
 	if (!cfg->IsOpen())
 		ASSERT_TRUE(cfg->RunDatabase());
 
-	const auto call = [](const ibString& tool, const std::vector<std::pair<ibString, ibString>>& args, ibMetaID id = 0) {
+	const auto call = [](const ibString& tool, const std::vector<std::pair<ibString, ibString>>& args, ibMetaId id = 0) {
 		const ibMcpTool* found = ibFindMcpTool(tool);
 		EXPECT_NE(found, nullptr) << tool.ToStdString();
 		ibDataNode params, result;
@@ -859,8 +859,8 @@ TEST(DocumentJournalOverMcp, IsCreatedAndBoundByTheTools) {
 			journal = dynamic_cast<ibValueMetaObjectDocumentJournal*>(object);
 	ASSERT_NE(journal, nullptr);
 
-	ASSERT_TRUE(call(ibT("metadata_bind"), { { ibT("property"), ibT("RegisteredDocuments") }, { ibT("target"), ibT("Invoice") } }, journal->GetMetaID()));
-	ASSERT_TRUE(call(ibT("metadata_bind"), { { ibT("property"), ibT("RegisteredDocuments") }, { ibT("target"), ibT("Document.Refund") } }, journal->GetMetaID()));
+	ASSERT_TRUE(call(ibT("metadata_bind"), { { ibT("property"), ibT("RegisteredDocuments") }, { ibT("target"), ibT("Invoice") } }, journal->GetMetaId()));
+	ASSERT_TRUE(call(ibT("metadata_bind"), { { ibT("property"), ibT("RegisteredDocuments") }, { ibT("target"), ibT("Document.Refund") } }, journal->GetMetaId()));
 
 	std::vector<ibString> listed;
 	for (const ibValueMetaObjectDocument* doc : journal->GetDocuments())

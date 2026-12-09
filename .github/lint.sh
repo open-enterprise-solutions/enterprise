@@ -184,7 +184,7 @@ done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- '
 # only, never of a comment.
 while IFS=$'\t' read -r file n; do
   [ -n "$file" ] || continue
-  report "$file" "$n" "a node written with its own Children() or Fields() in the same statement - the range holds the packet's bytes until the statement ends, so the write copies the whole packet first. Count on a line of its own: const ibMetaID place = ...; then AddChild(0, place). See docs/writing-code.md section 12."
+  report "$file" "$n" "a node written with its own Children() or Fields() in the same statement - the range holds the packet's bytes until the statement ends, so the write copies the whole packet first. Count on a line of its own: const ibMetaId place = ...; then AddChild(0, place). See docs/writing-code.md section 12."
 done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- 'src/engine' "${exclude[@]}" | perl -ne '
   if (/^\+\+\+ (?:b\/(.*)|\/dev\/null)$/) { $f = $1; next }
   if (/^@@ -\S+ \+(\d+)/)                { $n = $1; next }

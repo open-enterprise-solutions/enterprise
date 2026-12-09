@@ -58,7 +58,7 @@ public:
 	virtual ibString GetQueryTableName() const override;
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;
 	virtual ibString GetQueryName() const override;
-	virtual ibMetaID GetQueryTableId() const override;
+	virtual ibQueryId GetQueryTableId() const override;
 	virtual const ibMetaData* GetMetaData() const override;
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;
 
@@ -84,13 +84,13 @@ private:
 	// type's class there, and a read makes the type out of what is there.
 	class ibTypeColumn : public ibBackendQueryColumn {
 	public:
-		ibTypeColumn(const ibValueMetaObjectDocumentJournal* meta, std::shared_ptr<const ibBackendQueryColumn> ref, ibMetaID id);
+		ibTypeColumn(const ibValueMetaObjectDocumentJournal* meta, std::shared_ptr<const ibBackendQueryColumn> ref, ibQueryId id);
 
 		ibString GetName() const override;
 		ibString GetSynonym() const override;
 		ibString GetPhysicalName() const override;
 		ibTypeDescription& GetTypeDesc() const override { return m_type; }
-		ibMetaID GetColumnId() const override { return m_id; }
+		ibQueryId GetColumnId() const override { return m_id; }
 
 		Kind GetColumnKind() const override { return Kind::Synthetic; }
 		std::vector<ibColumnSlot> DescribeLayout() const override;
@@ -104,7 +104,7 @@ private:
 	private:
 		const ibValueMetaObjectDocumentJournal*     m_meta;
 		std::shared_ptr<const ibBackendQueryColumn> m_ref;
-		ibMetaID                                    m_id;
+		ibQueryId                                    m_id;
 		mutable ibTypeDescription                   m_type;   // the interface hands out a non-const reference
 	};
 
@@ -133,12 +133,12 @@ public:
 	ibValue GetSelectValue(const ibRowMetaValues& rowValues) const override;
 	ibUniqueKey GetItemKey(const ibRowMetaValues& rowValues) const override;
 	// The row's document's picture: posted, marked for deletion or neither, as its own list draws it.
-	ibPictureID GetRowPicture(const ibRowMetaValues& rowValues) const override;
+	ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
 
 	// The commands of a document's list. A row's is run by the row's document; Add asks which document, when
 	// the journal lists more than one.
-	void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	void CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 	void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 private:
@@ -148,14 +148,14 @@ private:
 	// live as long as the document.
 	class ibColumn : public ibBackendSourceColumn {
 	public:
-		ibColumn(const ibValueMetaObjectDocumentJournal* meta, ibMetaID id) : m_meta(meta), m_id(id) {}
+		ibColumn(const ibValueMetaObjectDocumentJournal* meta, ibQueryId id) : m_meta(meta), m_id(id) {}
 		ibString GetName() const override;
 		ibString GetSynonym() const override;
 		ibTypeDescription& GetTypeDesc() const override;
-		ibMetaID GetColumnId() const { return m_id; }
+		ibQueryId GetColumnId() const { return m_id; }
 	private:
 		const ibValueMetaObjectDocumentJournal* m_meta;
-		ibMetaID                                m_id;
+		ibQueryId                                m_id;
 	};
 
 	const ibValueMetaObjectDocumentJournal* m_meta;
@@ -218,7 +218,7 @@ public:
 
 	virtual void OnCreateFormObject(ibValueMetaObjectFormBase* metaForm) override;
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm) override;
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const override;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const override;
 
 	virtual std::vector<ibValueMetaObjectAttributeBase*> GetGenericAttributeArrayObject(
 		std::vector<ibValueMetaObjectAttributeBase*>& array) const override { return array; }
@@ -245,7 +245,7 @@ protected:
 	}
 
 	virtual ibValuePtr<ibValueManagerDataObject> CreateManagerDataObjectValue() const override;
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const override;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const override;
 
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
@@ -256,7 +256,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormList == object->GetTypeForm())
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 		}
 		return true;
 	}

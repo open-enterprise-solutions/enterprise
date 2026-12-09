@@ -26,11 +26,11 @@ protected:
 class BACKEND_API ibValueActionEvent : public ibValueEvent {
 	public:
 	ibValueActionEvent();
-	ibValueActionEvent(const ibString& eventName, ibActionID eventId);
+	ibValueActionEvent(const ibString& eventName, ibActionId eventId);
 private:
 	// Kept from the ctor, read by nobody yet — an action event is dispatched BY NAME today
 	// (ibValueEvent::m_eventName), and this id is the handle a caller would need to route one
 	// without the name. Marked rather than dropped, because dropping it loses the argument too.
-	[[maybe_unused]] ibActionID m_eventId;
+	[[maybe_unused]] ibActionId m_eventId;
 };
 #endif

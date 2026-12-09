@@ -69,18 +69,18 @@ public:
 
 	// A TABLE'S OWN REFERENCE TYPE — its metaobject's empty reference, asked of the queryable the factory resolves;
 	// 0 for a virtual table (a third segment) and for a table no reference points at.
-	virtual ibClassID ReferenceOfTable(const std::vector<ibString>& path) const override;
-	// …AND THE TABLE A REFERENCE NAMES — the descriptor the factory holds under the class's metaID.
-	virtual ibString TableOfReference(ibClassID reference) const override;
+	virtual ibClassId ReferenceOfTable(const std::vector<ibString>& path) const override;
+	// …AND THE TABLE A REFERENCE NAMES — the descriptor the factory holds under the class's metaId.
+	virtual ibString TableOfReference(ibClassId reference) const override;
 
 protected:
 
 	// A TABLE OF THE APPLICATION answers through its descriptor (GetQueryColumns) — the columns a query reads it by —
 	// asked with the arguments the FROM writes, by its id with none.
 	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibQuerySource& source) const override;
-	virtual std::vector<ibQueryConstructorField> GetTableFields(ibMetaID table) const override;
+	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibAppMetaId& table) const override;
 	// The engine reads the class itself (clsid.h — the kind is in the id): a reference with a descriptor behind it.
-	virtual std::vector<ibMetaID> ConvertToMetaIds(const std::vector<ibClassID>& clsids) const override;
+	virtual std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids) const override;
 
 private:
 	ibQueryableFactory* Factory() const;

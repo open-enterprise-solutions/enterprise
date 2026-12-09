@@ -36,7 +36,7 @@ void ibValueMetaObjectDocument::OnPropertyChanged(ibProperty* property, const ib
 		for (ibValueMetaObjectRegisterData* registerData : m_metaData->GetAnyArrayObject<ibValueMetaObjectRegisterData>()) {
 			ibValueMetaObjectAttributePredefined* infoRecorder = registerData->GetRegisterRecorder();
 			ibASSERT(infoRecorder);
-			if (movements.ContainMetaType(registerData->GetMetaID()) || sequences.ContainMetaType(registerData->GetMetaID()))
+			if (movements.ContainMetaType(registerData->GetAppMetaId()) || sequences.ContainMetaType(registerData->GetAppMetaId()))
 				infoRecorder->GetTypeDesc().AppendMetaType((*m_propertyAttributeReference)->GetTypeDesc());
 			else
 				infoRecorder->GetTypeDesc().ClearMetaType((*m_propertyAttributeReference)->GetTypeDesc());

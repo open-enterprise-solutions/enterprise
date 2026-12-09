@@ -39,7 +39,7 @@ ibTotalsPeriod ibValueMetaObjectInformationRegister::GetPeriodicityUnit() const
 	}
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectInformationRegister::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectInformationRegister::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormRecord && m_propertyDefFormRecord->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormRecord->GetValueAsInteger());
@@ -77,8 +77,8 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectInformationRegister::GetListForm(
 
 bool ibValueMetaObjectInformationRegister::WriteData(ibDataNode& node) const
 {
-	node.SetValue(m_propertyDefFormRecord->GetName(), GetGuidByID(m_propertyDefFormRecord->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormRecord->GetName(), GetGuidById(m_propertyDefFormRecord->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
 
 	node.SetProperty(m_propertyWriteMode->GetName(), m_propertyWriteMode->GetNodeValue());
 	node.SetProperty(m_propertyPeriodicity->GetName(), m_propertyPeriodicity->GetNodeValue());
@@ -298,24 +298,24 @@ void ibValueMetaObjectInformationRegister::OnCreateFormObject(ibValueMetaObjectF
 	if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormRecord
 		&& m_propertyDefFormRecord->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormRecord->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormRecord->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectInformationRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormRecord
-		&& m_propertyDefFormRecord->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormRecord->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormRecord->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}
@@ -353,7 +353,7 @@ ibValuePtr<ibValueRecordManagerObject> ibValueMetaObjectInformationRegister::Cre
 	return ibValuePtr<ibValueRecordManagerObject>(new ibValueRecordManagerObjectInformationRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectInformationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectInformationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{

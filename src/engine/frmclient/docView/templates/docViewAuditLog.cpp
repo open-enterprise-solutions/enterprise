@@ -95,7 +95,7 @@ const ibLogRow* ibAuditLogModel::RowAt(int index) const
 
 const ibLogRow* ibAuditLogModel::RowAt(const ibDataViewItem& item) const
 {
-	auto* obj = dynamic_cast<ibAuditLogRowObject*>(item.GetID());
+	auto* obj = dynamic_cast<ibAuditLogRowObject*>(item.GetId());
 	return obj != nullptr ? RowAt(obj->GetRowIndex()) : nullptr;
 }
 
@@ -166,7 +166,7 @@ unsigned int ibAuditLogModel::GetPrevFetch(
 	// `count` items immediately before the anchor's index.
 	if (count <= 0) count = kPageSize;
 	auto* anchorObj = anchor.IsOk()
-		? dynamic_cast<ibAuditLogRowObject*>(anchor.GetID())
+		? dynamic_cast<ibAuditLogRowObject*>(anchor.GetId())
 		: nullptr;
 	if (anchorObj == nullptr) return 0;
 
@@ -180,9 +180,9 @@ unsigned int ibAuditLogModel::GetPrevFetch(
 
 void ibAuditLogModel::GetValue(ibVariant& val,
                                 const ibDataViewItem& item,
-                                unsigned int col) const
+                                ibModelId col) const
 {
-	auto* obj = dynamic_cast<ibAuditLogRowObject*>(item.GetID());
+	auto* obj = dynamic_cast<ibAuditLogRowObject*>(item.GetId());
 	if (obj == nullptr) return;
 	const ibLogRow* r = RowAt(obj->GetRowIndex());
 	if (r == nullptr) return;

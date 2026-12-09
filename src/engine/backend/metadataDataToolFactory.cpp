@@ -27,30 +27,30 @@ bool ibMetaDataDataTool::IsRegisterCtor(const ibString& className, ibCtorObjectT
 	return true;
 }
 
-bool ibMetaDataDataTool::IsRegisterCtor(const ibClassID& clsid) const
+bool ibMetaDataDataTool::IsRegisterCtor(const ibClassId& clsid) const
 {
 	if (!ibMetaData::IsRegisterCtor(clsid))
 		return activeMetaData->IsRegisterCtor(clsid);
 	return true;
 }
 
-ibClassID ibMetaDataDataTool::GetIDObjectFromString(const ibString& className) const
+ibClassId ibMetaDataDataTool::GetIdObjectFromString(const ibString& className) const
 {
 	if (const ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(className) : nullptr))
 		return typeCtor->GetClassType();
 
-	return activeMetaData->GetIDObjectFromString(className);
+	return activeMetaData->GetIdObjectFromString(className);
 }
 
-ibString ibMetaDataDataTool::GetNameObjectFromID(const ibClassID& clsid, bool upper) const
+ibString ibMetaDataDataTool::GetNameObjectFromId(const ibClassId& clsid, bool upper) const
 {
 	if (const ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(clsid) : nullptr))
 		return upper ? typeCtor->GetClassName().Upper() : typeCtor->GetClassName();
 
-	return activeMetaData->GetNameObjectFromID(clsid, upper);
+	return activeMetaData->GetNameObjectFromId(clsid, upper);
 }
 
-ibCtorMetaValueType* ibMetaDataDataTool::GetTypeCtor(const ibClassID& clsid) const
+ibCtorMetaValueType* ibMetaDataDataTool::GetTypeCtor(const ibClassId& clsid) const
 {
 	if (ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(clsid) : nullptr))   // hot — O(1)
 		return typeCtor;
@@ -73,7 +73,7 @@ ibCtorAbstractType* ibMetaDataDataTool::GetAvailableCtor(const ibString& classNa
 	return activeMetaData->GetAvailableCtor(className);
 }
 
-ibCtorAbstractType* ibMetaDataDataTool::GetAvailableCtor(const ibClassID& clsid) const
+ibCtorAbstractType* ibMetaDataDataTool::GetAvailableCtor(const ibClassId& clsid) const
 {
 	if (ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(clsid) : nullptr))   // hot — O(1)
 		return typeCtor;
@@ -91,7 +91,7 @@ bool ibMetaDataDataTool::GetOwner(ibMetaData*& metaData) const
 	return true;
 }
 
-std::vector<ibCtorMetaValueType*> ibMetaDataDataTool::GetListCtorsByType(const ibClassID& clsid, ibCtorObjectMetaType refType) const
+std::vector<ibCtorMetaValueType*> ibMetaDataDataTool::GetListCtorsByType(const ibClassId& clsid, ibCtorObjectMetaType refType) const
 {
 	return activeMetaData->GetListCtorsByType(clsid, refType);
 }

@@ -1,7 +1,7 @@
 #ifndef __SOURCE_DESCRIPTION_H__
 #define __SOURCE_DESCRIPTION_H__
 
-#include "core/core.h"    // CORE_API, ibNOT_FOUND, ibMetaID, ibClassID (via clsid.h)
+#include "core/core.h"    // CORE_API, ibNOT_FOUND, ibMetaId, ibClassId (via clsid.h)
 #include <vector>
 #include <algorithm>
 
@@ -17,7 +17,7 @@
 // the live type, so a metadata drift (a reference retyped) reads as a broken binding, not a silent mis-hop.
 struct ibSourceHop {
 	ibSourceId m_id   = ibNOT_FOUND;
-	ibClassID  m_type = g_valueUndefinedCLSID;
+	ibClassId  m_type = g_valueUndefinedCLSID;
 	bool operator==(const ibSourceHop& o) const { return m_id == o.m_id && m_type == o.m_type; }
 };
 
@@ -41,7 +41,7 @@ public:
 		AppendSource(id);
 	}
 
-	void AppendSource(const ibSourceId& id, const ibClassID& type = g_valueUndefinedCLSID) { m_listSource.push_back({ id, type }); }
+	void AppendSource(const ibSourceId& id, const ibClassId& type = g_valueUndefinedCLSID) { m_listSource.push_back({ id, type }); }
 	void AppendSource(const std::vector<ibSourceId>& array) { for (auto& id : array) AppendSource(id); }
 
 	void ClearSource() { m_listSource.clear(); }
@@ -57,7 +57,7 @@ public:
 	size_t GetHopCount() const { return m_listSource.size(); }
 
 	// The type EXPECTED at hop idx (undefined = accept as is). The gate coerces a pinned composite hop to it.
-	ibClassID GetExpectedType(unsigned int idx) const { return idx < m_listSource.size() ? m_listSource[idx].m_type : g_valueUndefinedCLSID; }
+	ibClassId GetExpectedType(unsigned int idx) const { return idx < m_listSource.size() ? m_listSource[idx].m_type : g_valueUndefinedCLSID; }
 
 	// The full path, BY REF — {id, expected type} per hop. Callers navigate by .m_id and read the recorded
 	// .m_type where they must know it (the walk's gate, the drift check). The correspondence travels intact:

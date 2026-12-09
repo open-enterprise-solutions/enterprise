@@ -7,7 +7,7 @@
 #include "backend/propertyManager/propertyObject.h"   // ibPropertyObject::GetMetaData
 
 ibVariantDynamicSource::ibVariantDynamicSource(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibPropertyObject* owner)
-	: ibVariant(ibValueTypes::TYPE_VALUE), m_tableId(queryable != nullptr ? (ibMetaID)queryable->GetQueryTableId() : ibNOT_FOUND),
+	: ibVariant(ibValueTypes::TYPE_VALUE), m_tableId(queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND),
 	// Resolve the owner's SPECIFIC application ONCE, here, and keep the metadata — NOT the owner pointer (which, for a
 	// form-attribute's transient dynamic list, dangles once the list is re-materialised). (CONST owner: the non-const
 	// GetMetaData wxFAILs.)
@@ -47,7 +47,7 @@ const ibQueryableSourceDescriptor* ibVariantDynamicSource::GetDescriptor() const
 
 void ibVariantDynamicSource::SetQueryable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
-	m_tableId = queryable != nullptr ? (ibMetaID)queryable->GetQueryTableId() : ibNOT_FOUND;
+	m_tableId = queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND;
 }
 
 ibString ibVariantDynamicSource::GetString() const

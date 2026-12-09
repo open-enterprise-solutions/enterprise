@@ -46,7 +46,7 @@ ibValueMetaObjectDocument::~ibValueMetaObjectDocument()
 	//wxDELETE((*m_propertyAttributePosted));
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectDocument::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectDocument::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormObject && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -85,7 +85,7 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueMetaObjectDocument::CreateObjectRe
 	return ibValuePtr<ibValueRecordDataObjectRef>(pDataRef);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDocument::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDocument::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -142,9 +142,9 @@ bool ibValueMetaObjectDocument::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyObjectModule->GetName(), m_propertyObjectModule->GetNodeValue());
 	node.SetProperty(m_propertyManagerModule->GetName(), m_propertyManagerModule->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidByID(m_propertyDefFormObject->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidByID(m_propertyDefFormSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidById(m_propertyDefFormObject->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidById(m_propertyDefFormSelect->GetValueAsInteger()).str());
 
 	return ibValueMetaObjectRecordDataRecorderRef::WriteData(node);
 }
@@ -227,7 +227,7 @@ bool ibValueMetaObjectDocument::OnReloadMetaObject()
 {
 	// A journal listing this document reads it and is typed by it: retyped or deleted, the journal reads anew.
 	for (ibValueMetaObjectDocumentJournal* journal : m_metaData->GetAnyArrayObject<ibValueMetaObjectDocumentJournal>())
-		if (journal->GetRegisteredDocuments().ContainMetaType(GetMetaID()))
+		if (journal->GetRegisteredDocuments().ContainMetaType(GetAppMetaId()))
 			journal->OnReloadMetaObject();
 
 	if (auto* cc = m_metaData->GetCompileCache()) {
@@ -339,34 +339,34 @@ void ibValueMetaObjectDocument::OnCreateFormObject(ibValueMetaObjectFormBase* me
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormObject
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormSelect->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormSelect->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectDocument::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormObject
-		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormSelect
-		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
 	}

@@ -31,7 +31,7 @@
 // article's class_id is checked by it at load (the article names a class the build has, under the name it is about);
 // the registry is the side's — the core keeps none — so the side that has one passes it, and without it the class_id
 // is taken as written.
-using ibHelpClassName = std::function<ibString(ibClassID)>;
+using ibHelpClassName = std::function<ibString(ibClassId)>;
 
 // Current on-disk schema version the loader produces and accepts. Bump
 // rule: new optional field = no bump; rename / remove / semantics change

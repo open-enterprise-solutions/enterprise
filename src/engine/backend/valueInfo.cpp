@@ -4,7 +4,7 @@
 //               ibValueDataObject — what it holds by id              //
 //////////////////////////////////////////////////////////////////////
 
-bool ibValueDataObject::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueDataObject::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	ibValue* const field = std::get_if<ibValue>(m_listObjectValue.find_value(id));
 	if (field == nullptr)
@@ -13,7 +13,7 @@ bool ibValueDataObject::SetValueByMetaID(const ibMetaID& id, const ibValue& varM
 	return true;
 }
 
-bool ibValueDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueDataObject::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	const auto* const held = m_listObjectValue.find_value(id);
 	if (held == nullptr)
@@ -23,12 +23,12 @@ bool ibValueDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVa
 	return true;
 }
 
-void ibValueDataObject::SetObjectValue(const ibMetaID& id, const ibValue& value)
+void ibValueDataObject::SetObjectValue(const ibAppMetaId& id, const ibValue& value)
 {
 	m_listObjectValue.insert_or_assign(id, value);
 }
 
-const ibValue& ibValueDataObject::GetObjectValue(const ibMetaID& id) const
+const ibValue& ibValueDataObject::GetObjectValue(const ibAppMetaId& id) const
 {
 	static const ibValue s_absent;
 	const auto* const held = m_listObjectValue.find_value(id);

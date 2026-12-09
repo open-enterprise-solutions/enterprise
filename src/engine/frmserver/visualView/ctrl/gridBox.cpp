@@ -170,7 +170,7 @@ void ibValueGridBox::OnCleanup(ibVisualHost* host)
 }
 
 // ⭐ THE ADDRESS COMES FROM THE BINDING — the leaf of this box's source path, which for a report is
-// the COMPOSER's metaID. What a person arranged belongs to what is shown, not to the widget: the
+// the COMPOSER's metaId. What a person arranged belongs to what is shown, not to the widget: the
 // box can be deleted and drawn again and the shelf is still theirs.
 void ibValueGridBox::ApplyDefaultSettings()
 {

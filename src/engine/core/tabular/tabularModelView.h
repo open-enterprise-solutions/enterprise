@@ -7,7 +7,7 @@
 #include <mutex>
 #include <vector>
 
-#include "core/core.h"              // CORE_API, ibPictureID
+#include "core/core.h"              // CORE_API, ibPictureId
 #include "core/refCounter.h"        // ibRefCounter — an item's count and the model's
 #include "core/variant.h"            // ibVariant — a cell's value, the same on either side
 #include "core/graphics/colour.h"   // ibColour — an item's colours as data; each side converts them to its own
@@ -28,7 +28,7 @@ class CORE_API ibDataViewModel;
 //  ALL DELETED — the legacy view-layer filter/sort descriptors + per-model m_filterRow / m_sortOrder store.
 //  Filter / sort / group is L5 now: the composer holds them and controls the order by the PORTIONS it issues
 //  (add a sort → different page → different order). Any consumer that needs a column id resolves the composer's
-//  name-sort inline (GetSortAt + GetColumnIDByName) at its point of use.)
+//  name-sort inline (GetSortAt + GetColumnIdByName) at its point of use.)
 
 // Page DIRECTION for the universal paged fetch — shared by ibValueModel::RunComposerPage (the model layer) AND
 // ibReadPageRequest (the query layer, dataQueryBuilder.h). It lives HERE, the shared view/query-neutral header,
@@ -74,7 +74,7 @@ enum class ibFetchDirection : int8_t {
 //
 // Constructor still accepts void* for ABI back-compat with existing
 // callsites — they pass the row pointer (which IS an ibRefCounter
-// subclass in all real usages), we cast internally.  GetID() returns
+// subclass in all real usages), we cast internally.  GetId() returns
 // void* for legacy code.
 class CORE_API ibDataViewItem;
 
@@ -213,7 +213,7 @@ public:
 	}
 
 	bool              IsOk()  const { return m_id != nullptr; }
-	ibDataViewObject* GetID() const { return m_id; }
+	ibDataViewObject* GetId() const { return m_id; }
 	Mode              GetMode() const { return m_mode; }
 
 	// Boolean shortcuts so legacy `if (item)` / `if (!item)` keeps
@@ -334,7 +334,7 @@ public:
 	virtual bool ItemsAdded(const ibDataViewItem& parent, const ibDataViewItemArray& items);
 	virtual bool ItemsDeleted(const ibDataViewItem& parent, const ibDataViewItemArray& items);
 	virtual bool ItemsChanged(const ibDataViewItemArray& items);
-	virtual bool ValueChanged(const ibDataViewItem& item, unsigned int col) = 0;
+	virtual bool ValueChanged(const ibDataViewItem& item, ibModelId col) = 0;
 	virtual bool Cleared() = 0;
 
 	// The notifier is PURE PUSH now — the model tells the front WHAT CHANGED (Item* / ValueChanged / Before &
@@ -437,12 +437,12 @@ public:
 
 	// ⭐ A CELL'S VALUE IS A VARIANT — the engine's ibValue is one and goes in as it is, the client's is one too.
 	virtual void GetValue(ibVariant& value,
-		const ibDataViewItem& item, unsigned int col) const = 0;
+		const ibDataViewItem& item, ibModelId col) const = 0;
 
 	// return true if the given item has a value to display in the given
 	// column: this is always true except for container items which by default
 	// only show their label in the first column (but see HasContainerColumns())
-	virtual bool HasValue(const ibDataViewItem& item, unsigned col) const
+	virtual bool HasValue(const ibDataViewItem& item, ibModelId col) const
 	{
 		return col == 0 || !IsContainer(item) || HasContainerColumns(item);
 	}
@@ -453,18 +453,18 @@ public:
 	// be usually calling ChangeValue()
 	virtual bool SetValue(const ibVariant& value,
 		const ibDataViewItem& item,
-		unsigned int col) = 0;
+		ibModelId col) = 0;
 
 	bool ChangeValue(const ibVariant& value,
 		const ibDataViewItem& item,
-		unsigned int col)
+		ibModelId col)
 	{
 		return SetValue(value, item, col) && ValueChanged(item, col);
 	}
 
 	// Get text attribute, return false of default attributes should be used
 	virtual bool GetAttr(const ibDataViewItem& /*item*/,
-		unsigned int /*col*/,
+		ibModelId /*col*/,
 		ibDataViewItemAttr& /*attr*/) const
 	{
 		return false;
@@ -472,7 +472,7 @@ public:
 
 	// Override this if you want to disable specific items
 	virtual bool IsEnabled(const ibDataViewItem& /*item*/,
-		unsigned int /*col*/) const
+		ibModelId /*col*/) const
 	{
 		return true;
 	}
@@ -520,7 +520,7 @@ public:
 	bool ItemMoved(const ibDataViewItem& parent, const ibDataViewItem& from, const ibDataViewItem& to);
 	bool ItemChanged(const ibDataViewItem& item);
 	bool ItemsChanged(const ibDataViewItemArray& items);
-	bool ValueChanged(const ibDataViewItem& item, unsigned int col);
+	bool ValueChanged(const ibDataViewItem& item, ibModelId col);
 	bool Cleared();
 
 	// some platforms, such as GTK+, may need a two step procedure for ::Reset()
@@ -607,7 +607,7 @@ public:
 	// * Tree — tree-ness is whether the composer GROUPS (GetModelComposer().GroupCount() > 0).
 	// * RamFetch / DbFetch — fetch is uniform (IsPagedModel() true for every ibValueModel); the RAM-vs-keyed
 	//   distinction (restore by index vs by key) is HasKeyedRows(), derived from the source's primary key.
-	// * Folders / folderSortID — a List view already ignores the parent (it never groups, so RunComposerPage
+	// * Folders / folderSortId — a List view already ignores the parent (it never groups, so RunComposerPage
 	//   does not scope by it); folder-first ORDER is a composer-grouping concern. Both retired.
 	struct Features {
 		enum Flag : uint32_t {
@@ -632,7 +632,7 @@ public:
 	virtual Features           GetFeatures()  const { return Features{}; }
 
 	// (GetSortModels DELETED — the header arrows read the model's composer (GetModelComposer().GetSortAt +
-	//  GetColumnIDByName) directly now; sort is L5, by name. ibSortModel is gone.)
+	//  GetColumnIdByName) directly now; sort is L5, by name. ibSortModel is gone.)
 
 	// Build a breadcrumb chain of ancestor items above `fromRow`,
 	// ordered [direct parent, …, topmost ancestor].  Empty out when
@@ -692,7 +692,7 @@ public:
 	// The default order is the items' own: sorting by a value is the fetch's (the composer's ORDER BY), and the core
 	// reads no value to compare.
 	virtual int Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-		unsigned int column, bool ascending) const;
+		ibModelId column, bool ascending) const;
 	virtual bool HasDefaultCompare() const { return false; }
 
 	// internal
@@ -705,13 +705,13 @@ public:
 	// non-paged native model can rely on that.  Paged ibValueModel-
 	// derived models override this to also filter out system sorts
 	// (folders-on-top etc.) which the user must not flip.
-	virtual bool IsSortable(unsigned int col) const { (void)col; return true; }
+	virtual bool IsSortable(ibModelId col) const { (void)col; return true; }
 
 	// ⭐ THE ROW'S STATE PICTURE — a ROW's, not a cell's: the control asks once per row and draws it at the start
 	// of its first column, after the tree's expander, the way it draws the expander; the cell renderers never
 	// see it. Asked of a cell instead (the cell's attributes), it was asked once per COLUMN of every row on every
 	// paint, and scrolling a list slowed down (2026-09-22). 0 = the row shows none.
-	virtual ibPictureID GetRowPicture(const ibDataViewItem& /*item*/) const { return 0; }
+	virtual ibPictureId GetRowPicture(const ibDataViewItem& /*item*/) const { return 0; }
 
 protected:
 	// Dtor is protected because the objects of this class must not be deleted,

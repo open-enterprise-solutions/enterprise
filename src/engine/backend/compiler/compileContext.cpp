@@ -38,7 +38,7 @@ ibParamUnit ibCompileContext::CreateVariable(const ibString& strPrefix, long lon
 */
 
 ibParamUnit ibCompileContext::AddVariable(const ibString& strVarName,
-	const ibClassID& typeVar, bool exportVar, bool contextVar, bool tempVar)
+	const ibClassId& typeVar, bool exportVar, bool contextVar, bool tempVar)
 {
 
 	// Dup-check is OWN-scope only — direct find_if on m_listVariable.
@@ -380,7 +380,7 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 }
 
 void ibCompileContext::PushVariable(const ibString& strVarName, const ibString& strContextVar, unsigned int numVariable,
-	const ibClassID& typeVar, bool exportVar, bool contextVar, bool tempVar)
+	const ibClassId& typeVar, bool exportVar, bool contextVar, bool tempVar)
 {
 	// Entries are keyed by m_strRealName via case-insensitive find_if (no
 	// upper-normalization). Renderers (debugger / PrepareNames) show the

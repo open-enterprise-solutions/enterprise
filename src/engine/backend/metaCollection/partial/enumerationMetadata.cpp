@@ -31,7 +31,7 @@ ibValueMetaObjectEnumeration::~ibValueMetaObjectEnumeration()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectEnumeration::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectEnumeration::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -50,7 +50,7 @@ ibValuePtr<ibValueManagerDataObject> ibValueMetaObjectEnumeration::CreateManager
 	return ibValuePtr<ibValueManagerDataObject>(new ibValueManagerDataObjectEnumeration(this));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectEnumeration::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectEnumeration::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -92,8 +92,8 @@ bool ibValueMetaObjectEnumeration::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyManagerModule->GetName(), m_propertyManagerModule->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidByID(m_propertyDefFormSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidById(m_propertyDefFormSelect->GetValueAsInteger()).str());
 
 	return ibValueMetaObjectRecordDataEnumRef::WriteData(node);
 }
@@ -197,24 +197,24 @@ void ibValueMetaObjectEnumeration::OnCreateFormObject(ibValueMetaObjectFormBase*
 	if (metaForm->GetTypeForm() == ibValueMetaObjectEnumeration::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectEnumeration::eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormSelect->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormSelect->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectEnumeration::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectEnumeration::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectEnumeration::eFormSelect
-		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
 	}

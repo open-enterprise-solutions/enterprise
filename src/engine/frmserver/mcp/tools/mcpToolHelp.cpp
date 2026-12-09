@@ -412,7 +412,7 @@ public:
 					refusal = ibString::Format(
 						ibMcpText("'%s' is an object of this application, not an article - it has no "
 						  "help text of its own. Read it with metadata_get {id: %i}, its fields with "
-						  "query_fields."), id, (int)object->GetMetaID());
+						  "query_fields."), id, (int)object->GetAppMetaId());
 					return false;
 				}
 			}
@@ -439,7 +439,7 @@ public:
 		// The runtime class the article is about, named by the REGISTRY from the article's hidden class id
 		// (helpEntry.h) - the name `New` takes, whatever the article is called in this locale.
 		if (entry->classId != 0)
-			result.SetValue(ibT("class"), ibValue::GetNameObjectFromID(entry->classId));
+			result.SetValue(ibT("class"), ibValue::GetNameObjectFromId(entry->classId));
 
 		if (!entry->signature.IsEmpty())   result.SetValue(ibT("signature"), entry->signature);
 		if (!entry->description.IsEmpty()) result.SetValue(ibT("description"), entry->description);

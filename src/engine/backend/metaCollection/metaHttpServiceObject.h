@@ -80,7 +80,7 @@ public:
 	void PrepareModule();
 
 	// The child it hosts — a URL template.
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const override {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const override {
 		return clsid == g_metaUrlTemplateCLSID ? clsid : 0;
 	}
 
@@ -153,7 +153,7 @@ public:
 	static bool IsTemplate(const ibString& urlTemplate);
 
 	// The child it hosts — a method.
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const override {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const override {
 		return clsid == g_metaHttpServiceMethodCLSID ? clsid : 0;
 	}
 
@@ -193,7 +193,7 @@ public:
 	ibValueMetaObjectHttpService* GetService() const;
 
 	// Hosts no children.
-	virtual ibClassID ResolveChild(const ibClassID&) const override { return 0; }
+	virtual ibClassId ResolveChild(const ibClassId&) const override { return 0; }
 
 	//support icons
 	virtual ibPicture GetIcon() const;

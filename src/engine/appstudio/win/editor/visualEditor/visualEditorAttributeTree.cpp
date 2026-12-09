@@ -43,10 +43,10 @@ enum {
 namespace {
 
 // A clsid as the wire carries it — 64 bits as text; none: 0.
-ibClassID ClsidOf(const wxString& text)
+ibClassId ClsidOf(const wxString& text)
 {
 	unsigned long long clsid = 0;
-	return text.ToULongLong(&clsid) ? static_cast<ibClassID>(clsid) : 0;
+	return text.ToULongLong(&clsid) ? static_cast<ibClassId>(clsid) : 0;
 }
 
 // A row's hops, as the server wrote them (Path — items {Id, Type}).
@@ -54,7 +54,7 @@ std::vector<ibSourceHop> PathOf(const ibProtocolNode& row)
 {
 	std::vector<ibSourceHop> path;
 	for (const ibProtocolNode& hop : row.GetList(ibProtocol::ibView::ibFormDesigner::Path)) {
-		const ibClassID type = ClsidOf(hop.GetString(ibProtocol::ibView::ibFormDesigner::Type));
+		const ibClassId type = ClsidOf(hop.GetString(ibProtocol::ibView::ibFormDesigner::Type));
 		path.push_back({ static_cast<ibSourceId>(hop.GetInt(ibProtocol::ibView::ibFormDesigner::Id)), type != 0 ? type : g_valueUndefinedCLSID });
 	}
 	return path;
@@ -318,9 +318,9 @@ void ibAttributeTree::AppendRows(const wxTreeItemId& parent, const ibProtocolNod
 		}
 
 		const std::vector<ibSourceHop> path = PathOf(row);
-		std::vector<ibMetaID> refTypes;
+		std::vector<ibAppMetaId> refTypes;
 		for (const ibProtocolNode& target : row.GetList(ibProtocol::ibView::ibFormDesigner::Targets))
-			refTypes.push_back(static_cast<ibMetaID>(target.AsInt()));
+			refTypes.push_back(static_cast<ibMetaId>(target.AsInt()));
 
 		// A ROOT row: the holder + head-of-path; a composition row: its path alone.
 		const auto found = row.GetId() != 0 ? m_entries.find(row.GetId()) : m_entries.end();
@@ -528,7 +528,7 @@ bool ibAttributeTree::FetchComposition(const ibAttributeTreeItemData* data, ibPr
 	ibProtocolNode request;
 	request.SetValue(ibProtocol::ibView::ibFormDesigner::Kind, static_cast<int>(ibProtocol::ibView::ibFormDesigner::ibRequest::Composition));
 	ibVisualEditor::WritePath(request, data->GetPath());
-	for (const ibMetaID& target : data->GetRefTypes())
+	for (const ibAppMetaId& target : data->GetRefTypes())
 		request.AddItem(ibProtocol::ibView::ibFormDesigner::Targets, static_cast<long long>(target));
 	if (data->IsUnderList())
 		request.SetValue(ibProtocol::ibView::ibFormDesigner::UnderList, true);
@@ -608,9 +608,9 @@ bool ibAttributeTree::PickSource(wxWindow* parent, const wxString& name,
 			const bool tableSection = row.GetBool(ibProtocol::ibView::ibFormDesigner::TableSection);
 			if (composition && tableSection)
 				continue;
-			std::vector<ibMetaID> refTypes;
+			std::vector<ibAppMetaId> refTypes;
 			for (const ibProtocolNode& target : row.GetList(ibProtocol::ibView::ibFormDesigner::Targets))
-				refTypes.push_back(static_cast<ibMetaID>(target.AsInt()));
+				refTypes.push_back(static_cast<ibMetaId>(target.AsInt()));
 			ibAttributeTreeItemData* const itemData = new ibAttributeTreeItemData(nullptr, PathOf(row), refTypes,
 				tableSection, 0, row.GetBool(ibProtocol::ibView::ibFormDesigner::UnderList));
 			const int image = imageOf(row);

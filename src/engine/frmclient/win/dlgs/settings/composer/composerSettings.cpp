@@ -302,7 +302,7 @@ static int ibSelectedRow(ibDataViewCtrl* view)
 	const ibDataViewItem row = view->GetSelection();
 	if (!row.IsOk())
 		return wxNOT_FOUND;
-	const size_t id = reinterpret_cast<size_t>(row.GetID());
+	const size_t id = reinterpret_cast<size_t>(row.GetId());
 	return id > 0 ? (int)(id - 1) : wxNOT_FOUND;
 }
 
@@ -316,7 +316,7 @@ wxString ibDescribeTypes(const ibTypeDescription& typeDesc, const ibMetaData* me
 		return _("<any>");
 
 	wxString described;
-	for (const ibClassID& clsid : typeDesc.GetClsidList()) {
+	for (const ibClassId& clsid : typeDesc.GetClsidList()) {
 		const ibCtorAbstractType* typeCtor = metaData->GetAvailableCtor(clsid);   // one look-up: known, and its name
 		if (typeCtor == nullptr)
 			continue;
@@ -918,18 +918,18 @@ public:
 	}
 	// THE LEVEL A ROW STANDS FOR, or wxNOT_FOUND on anything that is not one.
 	int LevelAt(const ibDataViewItem& item) const {
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		return node != nullptr ? node->GetLevel() : wxNOT_FOUND;
 	}
 	// WHERE A ROW POINTS, whole — what the panel needs to edit the thing that was selected.
 	ibStructurePos PosAt(const ibDataViewItem& item) const {
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		return node != nullptr ? node->GetPos() : ibStructurePos();
 	}
 
 	// ---- ibDataViewModel ----
-	void GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const override {
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+	void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override {
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		if (node == nullptr)
 			return;
 		const ibStructurePos pos = node->GetPos();
@@ -1007,10 +1007,10 @@ public:
 	// WRITTEN BY THE CELL, not through here: both columns are VALUES, and the cell hands the
 	// chosen value straight to the ladder (a field through the picker, a kind through the quick
 	// choice). Text arriving here would only be a string that looks like one of them.
-	bool SetValue(const ibVariant&, const ibDataViewItem&, unsigned int) override { return false; }
+	bool SetValue(const ibVariant&, const ibDataViewItem&, ibModelId) override { return false; }
 
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override {
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		return node != nullptr ? node->GetParentItem() : ibDataViewItem();
 	}
 
@@ -1018,7 +1018,7 @@ public:
 		// The invisible root is a container, or the first fetch never happens.
 		if (!item.IsOk())
 			return true;
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		return node != nullptr && node->IsContainer();
 	}
 
@@ -1026,8 +1026,8 @@ public:
 	// beside it would invite a choice that means nothing.
 	// ONLY A LEVEL HAS A FIELD AND A KIND. The report, an output and an axis are places, not
 	// settings — drawing empty editable cells beside them would invite a choice that means nothing.
-	bool HasValue(const ibDataViewItem& item, unsigned col) const override {
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+	bool HasValue(const ibDataViewItem& item, ibModelId col) const override {
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		if (node == nullptr)
 			return true;
 		if (!node->GetPos().IsLevel())
@@ -1037,8 +1037,8 @@ public:
 
 	// ...AND THEY ARE NOT EDITED. Their captions say what the report and its outputs ARE, which is
 	// read off the structure, not typed over it.
-	bool IsEnabled(const ibDataViewItem& item, unsigned int) const override {
-		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetID());
+	bool IsEnabled(const ibDataViewItem& item, ibModelId) const override {
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		return node == nullptr || node->GetPos().IsLevel();
 	}
 
@@ -1050,7 +1050,7 @@ public:
 			out.Add(RootItem());
 			return 1;
 		}
-		ibStructureNode* node = static_cast<ibStructureNode*>(parent.GetID());
+		ibStructureNode* node = static_cast<ibStructureNode*>(parent.GetId());
 		if (node == nullptr)
 			return 0;
 		const ibStructurePos pos = node->GetPos();
@@ -1206,12 +1206,12 @@ public:
 		const ibSettingsFieldTree* fields = nullptr)
 		: m_list(std::move(list)), m_fields(fields) {}
 
-	void GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const override;
-	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, unsigned int col) override;
+	void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override;
+	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override;
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override;
 	// A GROUP'S TITLE AND PLACEMENT are a group's — no empty editable cell beside a field.
-	bool HasValue(const ibDataViewItem& item, unsigned col) const override;
-	bool IsEnabled(const ibDataViewItem& item, unsigned int col) const override { return HasValue(item, col); }
+	bool HasValue(const ibDataViewItem& item, ibModelId col) const override;
+	bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override { return HasValue(item, col); }
 	unsigned int GetFirstFetch(const ibDataViewItem& parent, const ibDataViewItem&,
 		int, ibDataViewItemArray& out) const override;
 
@@ -1319,7 +1319,7 @@ ibSelectedListModel::Row* ibSelectedListModel::RowFor(const std::vector<size_t>&
 
 std::vector<size_t> ibSelectedListModel::RowAt(const ibDataViewItem& item) const
 {
-	const Row* row = static_cast<const Row*>(item.GetID());
+	const Row* row = static_cast<const Row*>(item.GetId());
 	return row != nullptr ? row->GetRow() : std::vector<size_t>();
 }
 
@@ -1337,7 +1337,7 @@ wxArrayString ibSelectedListModel::PlacementWords()
 	return words;
 }
 
-void ibSelectedListModel::GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const
+void ibSelectedListModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const
 {
 	const ibSelectedFieldDescription* at = DescriptionAt(RowAt(item));
 	if (at == nullptr)
@@ -1368,7 +1368,7 @@ void ibSelectedListModel::GetValue(ibVariant& variant, const ibDataViewItem& ite
 		variant = m_fields != nullptr ? m_fields->GetFieldText(at->m_path) : at->m_path.ToWxString();
 }
 
-bool ibSelectedListModel::SetValue(const ibVariant& variant, const ibDataViewItem& item, unsigned int col)
+bool ibSelectedListModel::SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col)
 {
 	ibSelectedFieldDescription* at = DescriptionAt(RowAt(item));
 	if (at == nullptr || !at->IsGroup())
@@ -1403,11 +1403,11 @@ bool ibSelectedListModel::SetValue(const ibVariant& variant, const ibDataViewIte
 
 ibDataViewItem ibSelectedListModel::GetParent(const ibDataViewItem& item) const
 {
-	const Row* row = static_cast<const Row*>(item.GetID());
+	const Row* row = static_cast<const Row*>(item.GetId());
 	return row != nullptr ? row->GetParentItem() : ibDataViewItem();
 }
 
-bool ibSelectedListModel::HasValue(const ibDataViewItem& item, unsigned col) const
+bool ibSelectedListModel::HasValue(const ibDataViewItem& item, ibModelId col) const
 {
 	if (col != kColTitle && col != kColPlacement)
 		return true;
@@ -1474,11 +1474,11 @@ public:
 		return row < FieldCount() ? ibDataViewItem(RowFor(row)) : ibDataViewItem();
 	}
 	int RowAt(const ibDataViewItem& item) const {
-		const ibGroupingFieldRow* row = static_cast<const ibGroupingFieldRow*>(item.GetID());
+		const ibGroupingFieldRow* row = static_cast<const ibGroupingFieldRow*>(item.GetId());
 		return row != nullptr ? (int)row->GetRow() : wxNOT_FOUND;
 	}
 
-	void GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const override {
+	void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override {
 		const ibLevelDescription* level = Level();
 		const int row = RowAt(item);
 		if (level == nullptr || row == wxNOT_FOUND || (size_t)row >= level->m_settings.m_group.m_lines.size())
@@ -1492,7 +1492,7 @@ public:
 
 	// Written through the CELLS, which hand over values (a field through the picker, a kind through
 	// the runtime's quick choice) — text arriving here would be a string that looks like one.
-	bool SetValue(const ibVariant&, const ibDataViewItem&, unsigned int) override { return false; }
+	bool SetValue(const ibVariant&, const ibDataViewItem&, ibModelId) override { return false; }
 
 	ibDataViewItem GetParent(const ibDataViewItem&) const override { return ibDataViewItem(); }
 	bool IsContainer(const ibDataViewItem& item) const override { return !item.IsOk(); }
@@ -4268,7 +4268,7 @@ bool ibComposerSettingsPanel::EditParameterType(wxString& text)
 	// ⭐ THE REFERENCE FILTER, as asked (Max, 2026-08-28) — what may stand under it is the tab's to say: the desktop's
 	// picker asked its application, and the client has none — the picker asks the tab (Kind Types).
 	ibTypeDescription declared = m_edited.m_parameters[idx].m_type;
-	if (!ibShowTypeSelector(this, ibSelectorDataType::ibSelectorDataType_reference, std::vector<ibClassID>(),
+	if (!ibShowTypeSelector(this, ibSelectorDataType::ibSelectorDataType_reference, std::vector<ibClassId>(),
 			declared, GetEditedMetaData(), /*allowEdit*/true, /*single*/false))
 		return false;
 
@@ -4502,7 +4502,7 @@ void ibComposerSettingsPanel::BindFieldSource()
 	std::vector<ibSettingsPlainField> plain;
 	plain.reserve(m_fieldList.size());
 	for (const ibQueryConstructorField& field : m_fieldList)
-		// NO metaID — a field of a PARSED TEXT stands behind no metaobject attribute, and the type is
+		// NO metaId — a field of a PARSED TEXT stands behind no metaobject attribute, and the type is
 		// what says whether it unfolds anyway. wxNOT_FOUND is what "there is no such id" means here.
 		// ⭐ What the options of the base take away goes in too, marked: the query keeps the field, the
 		// pickers do not show it, and a line already on it is hidden, not dropped.

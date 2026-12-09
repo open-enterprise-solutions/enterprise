@@ -9,7 +9,7 @@
 // L3 in one line: built from a HOLDER (to execute) + METADATA (to resolve), it
 // generates L2 BY SUBSTITUTING NAMES — metadata names become physical names:
 //     metaobject         -> physical table          (GetPhysicalTableName)
-//     attribute (metaID)  -> physical SQL field(s)    (_N / _S / _R)
+//     attribute (metaId)  -> physical SQL field(s)    (_N / _S / _R)
 //     reference / parent  -> guidName / _RRRef blob
 // A metadata predicate "attribute X = value" becomes the L2 IR
 // "physical_field_X = Const". That name substitution IS L3's job; the resulting
@@ -289,7 +289,7 @@ struct ibReadPageRequest
 	std::shared_ptr<const ibBackendQueryColumn> m_hierarchyCol;   // the parent-ref attribute AS a column (provider derives the physical field)
 	ibValue   m_hierarchyKey;              // browsed parent node KEY — the parent reference VALUE (empty = top level).
 	                                       // A value, NOT a bare guid: the provider encodes it like any keyset key
-	                                       // (a reference self-describes its metaID; a non-reference hierarchy rides inline)
+	                                       // (a reference self-describes its metaId; a non-reference hierarchy rides inline)
 	bool      m_isTopLevel  = false;       // top-level rows (empty parent)
 	bool      m_flatScan    = false;       // flat-list view of a tree: skip the hierarchy filter
 };
@@ -412,7 +412,7 @@ public:
 
 	// A dot-walked dimension whose leaf is NOT one field: say under which alias PREFIX its spread was
 	// projected and which column reassembles from it. See m_objectReads.
-	void SetObjectRead(ibMetaID dimColumnId, const ibString& prefix, const std::shared_ptr<const ibBackendQueryColumn>& leaf);
+	void SetObjectRead(ibQueryId dimColumnId, const ibString& prefix, const std::shared_ptr<const ibBackendQueryColumn>& leaf);
 
 	// The stamped totals config — read by result.Select(kind) to configure the Selector's fold.
 	const std::vector<ibTotalLevel>&    TotalLevels()     const { return m_totalLevels; }
@@ -454,7 +454,7 @@ private:
 	// reassembles from those fields (Column(prefix, col)). The pair is stamped by the builder — the door
 	// knows it, the snapshot does not — keyed by the dimension column's own id.
 	struct ibObjectRead { ibString m_prefix; std::shared_ptr<const ibBackendQueryColumn> m_leaf; };
-	std::map<ibMetaID, ibObjectRead> m_objectReads;
+	std::map<ibQueryId, ibObjectRead> m_objectReads;
 	std::vector<ibTotalLevel>    m_totalLevels;              // totals dimensions (stamped by the door)
 	std::vector<ibAggregateItem> m_totalAggregates;          // common totals aggregate set
 	std::vector<ibDerivedAggregate> m_totalDerived;          // …and the figures made of them (ibDerivedAggregate)
@@ -896,13 +896,13 @@ public:
 	ibDataQueryBuilder& OrderByOutput(const ibString& alias, bool ascending);
 	// ⭐⭐ AN ID FOR A COLUMN NOTHING DECLARED — minted HERE, and always NEGATIVE.
 	//
-	// A metaID is an application number: positive, small, handed out by the metadata tree. A query
+	// A metaId is an application number: positive, small, handed out by the metadata tree. A query
 	// also needs ids for columns nobody declared — an aggregate's figure, a computed projection, a
 	// second reading of one table — and the SIGN is what tells the two apart, so a check is
 	// `id < 0` (ibBackendQueryColumn::IsSyntheticId) and never a range against a table of bands.
 	//
 	// 🛑 Bands are what this replaces, and they had already failed twice by 2026-09-06: five of them
-	// carved out of the positive space, one holding TWO tenants, `ibMetaID` a signed int so the last
+	// carved out of the positive space, one holding TWO tenants, `ibQueryId` a signed int so the last
 	// band was the last there is — and me walking into an occupied one adding a sixth.
 	//
 
@@ -1072,7 +1072,7 @@ public:
 	// Dot-walk dimension with a caller-owned SYNTHETIC dimension column: the provider joins the path and
 	// projects the leaf's scalar value under `alias` (collision-free vs the main table), and the fold groups
 	// by `dimCol` (which reads that alias) under its OWN unique model id — so a self-referential dimension
-	// (Parent.Code) does not clash by metaID with the row's own attribute.
+	// (Parent.Code) does not clash by metaId with the row's own attribute.
 	ibDataQueryBuilder& TotalByDotWalk(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path,
 		const std::shared_ptr<const ibBackendQueryColumn>& dimCol, const ibString& alias, ibDimensionKind dim);
 	// The same declaration WITHOUT a level of its own — the projection and the spread are registered
@@ -1156,7 +1156,7 @@ public:
 	std::size_t RowsStaged() const { return m_spec.m_writeRows.size(); }
 
 	// Effective sort order = user sort ++ the queryable's identity tail (deduped
-	// by metaID; the row-key sentinel kept once). This is the cursor's TOTAL
+	// by metaId; the row-key sentinel kept once). This is the cursor's TOTAL
 	// order — Select() uses it internally, and a caller that builds a keyset
 	// anchor iterates it to produce the per-column anchor values in EXACTLY the
 	// order BuildAnchorPredicate binds them.
@@ -1351,7 +1351,7 @@ private:
 	// The dot-walk dimensions whose leaf is NOT one field: {dimension column id, alias prefix, leaf}.
 	// Stamped onto the result (SetObjectRead) so the snapshot reassembles the value instead of asking
 	// for a field that was never projected on its own.
-	struct ibDimObjectRead { ibMetaID m_dimColumnId; ibString m_alias; std::shared_ptr<const ibBackendQueryColumn> m_leaf; };
+	struct ibDimObjectRead { ibQueryId m_dimColumnId; ibString m_alias; std::shared_ptr<const ibBackendQueryColumn> m_leaf; };
 	std::vector<ibDimObjectRead>  m_dimObjectReads;
 
 	// ⚠ ONE EXCEPTION, and it is the NAMED QUERY. A `.With(name, inner)` declaration is a whole door

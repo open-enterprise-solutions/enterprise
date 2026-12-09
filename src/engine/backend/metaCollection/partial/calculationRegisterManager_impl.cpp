@@ -94,7 +94,7 @@ std::vector<const ibValueMetaObjectCalculationRegister*> ibValueMetaObjectCalcul
 	for (const ibValueMetaObjectCalculationRegister* candidate :
 		m_metaData->GetAnyArrayObject<ibValueMetaObjectCalculationRegister>(g_metaCalculationRegisterCLSID)) {
 		const ibValueMetaObjectChartOfCalculationTypes* theirs = candidate->GetChartOfCalculationTypes();
-		if (theirs != nullptr && (theirs == chart || otherCharts.ContainMetaType(theirs->GetMetaID())))
+		if (theirs != nullptr && (theirs == chart || otherCharts.ContainMetaType(theirs->GetAppMetaId())))
 			out.push_back(candidate);
 	}
 	return out;

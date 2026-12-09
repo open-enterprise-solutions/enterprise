@@ -48,8 +48,8 @@ struct McpPersonNames : ::testing::Test {
 	ibSessionHolder m_holder;
 	std::optional<ibSessionScope> m_scope;
 
-	ibRoleID m_clerk = wxNOT_FOUND;
-	ibRoleID m_auditor = wxNOT_FOUND;
+	ibRoleId m_clerk = wxNOT_FOUND;
+	ibRoleId m_auditor = wxNOT_FOUND;
 	ibString m_languageGuid;
 
 	void SetUp() override {
@@ -95,8 +95,8 @@ struct McpPersonNames : ::testing::Test {
 		ASSERT_TRUE(cfg->RenameMetaObject(clerk, wxT("Clerk")));
 		ASSERT_TRUE(cfg->RenameMetaObject(auditor, wxT("Auditor")));
 		ASSERT_TRUE(cfg->RenameMetaObject(language, wxT("Ukrainian")));
-		m_clerk = clerk->GetMetaID();
-		m_auditor = auditor->GetMetaID();
+		m_clerk = clerk->GetAppMetaId();
+		m_auditor = auditor->GetAppMetaId();
 		m_languageGuid = language->GetDocPath();
 	}
 

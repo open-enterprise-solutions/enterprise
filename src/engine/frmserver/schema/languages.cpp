@@ -29,7 +29,7 @@ void ibSchemaLanguages::Build(const ibSession& session, const ibDataNode& args, 
 	// The application's own language (DefaultLanguage) is told by its code, as the desktop's user record finds it
 	// (activeMetaData->GetLangCode()).
 	const ibString defaultCode = owner->GetLangCode();
-	ibMetaID idx = 0;
+	ibMetaId idx = 0;
 	for (const auto object : owner->GetAnyArrayObject<ibValueMetaObjectLanguage>(g_metaLanguageCLSID)) {
 		ibDataNode& row = languages.AddChild(0, idx++);
 		row.SetValue(ibProtocol::ibSchema::ibLanguages::Guid, object->GetDocPath());

@@ -9,7 +9,7 @@
 
 ibPG_IMPLEMENT_PROPERTY_CLASS(ibPGHyperLinkProperty, ibPGProperty, HyperLink)
 
-ibPGHyperLinkProperty::ibPGHyperLinkProperty(ibMetaID id, const ibMetaData& metaData, const wxString& label,
+ibPGHyperLinkProperty::ibPGHyperLinkProperty(const ibAppMetaId& id, const ibMetaData& metaData, const wxString& label,
 	const wxString& name, const ibVariant& value) : ibPGProperty(label, name), m_metaId(id), m_metaData(metaData) {
 
 	ibPGProperty::SetFlagRecursively(ibPGFlags::ReadOnly, true);

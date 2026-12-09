@@ -49,7 +49,7 @@ ibValueActionEvent::ibValueActionEvent()
 {
 }
 
-ibValueActionEvent::ibValueActionEvent(const ibString& eventName, ibActionID eventId)
+ibValueActionEvent::ibValueActionEvent(const ibString& eventName, ibActionId eventId)
 	: ibValueEvent(eventName), m_eventId(eventId)
 {
 }

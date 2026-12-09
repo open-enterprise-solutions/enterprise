@@ -162,7 +162,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetConditionFields
 	return FieldsOfColumns(*this, descriptor->GetConditionColumns(slot));
 }
 
-ibClassID ibQueryConstructorModel::ReferenceOfTable(const std::vector<ibString>& path) const
+ibClassId ibQueryConstructorModel::ReferenceOfTable(const std::vector<ibString>& path) const
 {
 	if (path.size() != 2)
 		return 0;   // a virtual table — `AccumulationRegister.Stock.Balance` — is no table a reference points at
@@ -174,10 +174,10 @@ ibClassID ibQueryConstructorModel::ReferenceOfTable(const std::vector<ibString>&
 
 // Named as a query names the type (`Document.GoodsIssue`), which is both what a tree shows and what a
 // person would have to write to cast to it.
-ibString ibQueryConstructorModel::TableOfReference(ibClassID reference) const
+ibString ibQueryConstructorModel::TableOfReference(ibClassId reference) const
 {
 	ibQueryableFactory* const factory = Factory();
-	const std::vector<ibMetaID> tables = ConvertToMetaIds({ reference });
+	const std::vector<ibAppMetaId> tables = ConvertToMetaIds({ reference });
 	const ibQueryableSourceDescriptor* const descriptor =
 		factory != nullptr && tables.size() == 1 ? factory->ResolveDescriptorById(tables.front()) : nullptr;
 	return descriptor != nullptr ? descriptor->GetNamespace() + ibT(".") + descriptor->GetName() : ibString();
@@ -239,7 +239,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(con
 // ONE LEVEL DOWN A REFERENCE: the table the factory holds under the id the reference names. The walk stays
 // a walk (docs §4, rule 1): a metatype registered tomorrow unfolds the day it vends a descriptor, with
 // nothing edited here.
-std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(ibMetaID table) const
+std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(const ibAppMetaId& table) const
 {
 	ibQueryableFactory* factory = Factory();
 	if (factory == nullptr)
@@ -252,7 +252,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(ibM
 	return FieldsOfColumns(*this, descriptor->GetQueryColumns({}));
 }
 
-// No lookup table: a reference's clsid is CONSTRUCTIVE — the low 56 bits ARE the metaID of what it refers
+// No lookup table: a reference's clsid is CONSTRUCTIVE — the low 56 bits ARE the metaId of what it refers
 // to (clsid.h §dynamic) — so the table behind it is simply the one the factory already holds under that id.
 //
 // ⚠ WHAT CAN BE WALKED THROUGH, and it is NOT "the field has a type". Every typed attribute carries a
@@ -261,16 +261,16 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(ibM
 // The question is whether a class is a REFERENCE, which the id answers by its kind alone (the high byte IS
 // the kind, no metadata lookup). A barrier (`AnyRef`, `CatalogRef`) names no table: a field declared with
 // one holds its members (FieldOfColumn), and one with none to hold is a leaf.
-std::vector<ibMetaID> ibQueryConstructorModel::ConvertToMetaIds(const std::vector<ibClassID>& clsids) const
+std::vector<ibAppMetaId> ibQueryConstructorModel::ConvertToMetaIds(const std::vector<ibClassId>& clsids) const
 {
-	std::vector<ibMetaID> tables;
+	std::vector<ibAppMetaId> tables;
 	ibQueryableFactory* const factory = Factory();
 	if (factory == nullptr)
 		return tables;
-	for (const ibClassID& clsid : clsids) {
+	for (const ibClassId& clsid : clsids) {
 		if (!IsReference(clsid) || clsid_is_any(clsid))
 			continue;
-		const ibMetaID table = static_cast<ibMetaID>(clsid_metaID(clsid));
+		const ibAppMetaId table = static_cast<ibMetaId>(clsid_metaID(clsid));
 		if (factory->ResolveDescriptorById(table) != nullptr && std::find(tables.begin(), tables.end(), table) == tables.end())
 			tables.push_back(table);
 	}

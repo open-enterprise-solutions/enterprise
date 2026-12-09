@@ -14,7 +14,7 @@
 struct ibBackendPictureEntry {
 	ibString m_name;
 	wxBitmap m_data;
-	ibPictureID m_id;
+	ibPictureId m_id;
 };
 
 // A BACKEND PICTURE — the engine's ibBackendPicture (backend/backend_picture.h) as a window of the client's asks it: the
@@ -29,11 +29,11 @@ public:
 	// The pictures a picture property offers — the engine's, registered in the core.
 	static std::vector<ibBackendPictureEntry> GetArrayPicture();
 
-	static wxBitmap GetPicture(ibPictureID id) {
+	static wxBitmap GetPicture(ibPictureId id) {
 		return ibProtocolPictureById(id);
 	}
 
-	static wxIcon GetPictureAsIcon(ibClassID id) {
+	static wxIcon GetPictureAsIcon(ibClassId id) {
 		wxIcon icon;
 		const wxBitmap picture = GetPicture(id);
 		if (picture.IsOk())

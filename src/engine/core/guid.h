@@ -81,7 +81,7 @@ public:
 
 	// Mint a fresh guid in its STORAGE form (ibGuidImpl, the dupe): it flows implicitly into an ibGuid
 	// (`ibGuid g = ibGuid::newGuid();`). A reference key is just this guid — pure identity, no type baked in
-	// (the type is the _RTRef column); ibGuid stays a primitive that mints guids, it does not know metaIDs.
+	// (the type is the _RTRef column); ibGuid stays a primitive that mints guids, it does not know metaIds.
 	CORE_API static ibGuidImpl newGuid(short version = GUID_RANDOM);
 
 	// Read a guid from its text: 32 hex digits, hyphens anywhere. False, and `guid` untouched, when the text

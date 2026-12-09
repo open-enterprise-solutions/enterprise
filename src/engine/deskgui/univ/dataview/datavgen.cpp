@@ -1040,7 +1040,7 @@ public:
 		return m_tableAreaWin->ItemChanged(item);
 	}
 
-	virtual bool ValueChanged(const ibDataViewItem& item, unsigned int col) wxOVERRIDE
+	virtual bool ValueChanged(const ibDataViewItem& item, ibModelId col) wxOVERRIDE
 	{
 		return m_tableAreaWin->ValueChanged(item, col);
 	}
@@ -2288,7 +2288,7 @@ bool ibDataViewCtrl::DoItemInserted(const ibDataViewItem& parent, const ibDataVi
 			// position.  We need INSTANCE identity here.
 			int posInModel = wxNOT_FOUND;
 			for (int i = modelSiblingsSize - 1; i >= 0; --i) {
-				if (modelSiblings[i].GetID() == item.GetID()) {
+				if (modelSiblings[i].GetId() == item.GetId()) {
 					posInModel = i;
 					break;
 				}
@@ -2428,7 +2428,7 @@ bool ibDataViewCtrl::ItemDeleted(const ibDataViewItem& parent,
 			i != parentsChildren.end();
 			++i, ++itemPosInNode)
 		{
-			if ((*i)->GetItem().GetID() == item.GetID())
+			if ((*i)->GetItem().GetId() == item.GetId())
 			{
 				itemNode = *i;
 				break;
@@ -2596,7 +2596,7 @@ bool ibDataViewCtrl::DoItemChanged(const ibDataViewItem& item, int view_column)
 	return true;
 }
 
-bool ibDataViewCtrl::ValueChanged(const ibDataViewItem& item, unsigned int model_column)
+bool ibDataViewCtrl::ValueChanged(const ibDataViewItem& item, ibModelId model_column)
 {
 	int view_column = GetModelColumnIndex(model_column);
 	if (view_column == wxNOT_FOUND)
@@ -3115,11 +3115,11 @@ int ibDataViewCtrl::GetLineHeight(unsigned int row) const
 // THE PICTURE FOR AN ID, MADE ONCE. A row's state picture is one of a handful, repeated down the whole list, so each
 // is taken from the picture registry the first time a row shows it and kept here by its id; every row after draws
 // the same bitmap.
-const wxBitmap& ibDataViewCtrl::RowPictureBitmap(const ibPictureID& picture)
+const wxBitmap& ibDataViewCtrl::RowPictureBitmap(const ibPictureId& picture)
 {
 	if (picture == 0)
 		return wxNullBitmap;
-	std::map<ibPictureID, wxBitmap>::const_iterator it = m_rowPictures.find(picture);
+	std::map<ibPictureId, wxBitmap>::const_iterator it = m_rowPictures.find(picture);
 	if (it == m_rowPictures.end()) {
 		// …once it is there: a picture comes with the read that first shows it, kept when the answer is (the table's
 		// OnAnswered) — a row drawn before that kept an empty one for good (a folder without its picture, every other
@@ -3495,9 +3495,9 @@ ibDataViewCtrl::FindNode(const ibDataViewItem& item)
 			for (unsigned i = 0; i < nodes.size(); ++i)
 			{
 				ibDataViewTreeNode* currentNode = nodes[i];
-				if (currentNode->GetItem().GetID() == parentChain[iter].GetID())
+				if (currentNode->GetItem().GetId() == parentChain[iter].GetId())
 				{
-					if (currentNode->GetItem().GetID() == item.GetID())
+					if (currentNode->GetItem().GetId() == item.GetId())
 					{
 						result.m_node = currentNode;
 						return result;
@@ -3689,7 +3689,7 @@ namespace
 		// Maybe binary search will help to speed up this process
 		virtual int operator() (ibDataViewTreeNode* node) wxOVERRIDE
 		{
-			// Compare by pointer identity (GetID), NOT by value-equality
+			// Compare by pointer identity (GetId), NOT by value-equality
 			// (operator==).  After the refcount-aware ibDataViewItem
 			// refactor, operator== dispatches to ibDataViewObject::
 			// IsEqualTo, which on ibComposerNode compares m_nodeValues.
@@ -3699,13 +3699,13 @@ namespace
 			// of the actual instance.  We need INSTANCE identity here:
 			// "find this row pointer in the tree", not "find any row
 			// that looks the same".
-			if (node->GetItem().GetID() == m_item.GetID())
+			if (node->GetItem().GetId() == m_item.GetId())
 			{
 				return DoJob::DONE;
 			}
 
 			// Is this node the next (grand)parent of the item we're looking for?
-			if (node->GetItem().GetID() == m_iter->GetID())
+			if (node->GetItem().GetId() == m_iter->GetId())
 			{
 				// Search for the next (grand)parent now and skip this item itself.
 				++m_iter;
@@ -3747,7 +3747,7 @@ ibDataViewCtrl::GetRowByItem(const ibDataViewItem& item,
 
 	if (IsVirtualList())
 	{
-		return wxPtrToUInt(item.GetID()) - 1;
+		return wxPtrToUInt(item.GetId()) - 1;
 	}
 	else
 	{

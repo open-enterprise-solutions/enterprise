@@ -68,7 +68,7 @@ public:
 	virtual ibBackendValueForm* GetBackendForm() const { return nullptr; }
 
 	// Get reference class
-	virtual ibClassID GetClassType() const = 0;
+	virtual ibClassId GetClassType() const = 0;
 
 	// Counter reference
 	virtual void ControlIncrRef() = 0;
@@ -121,7 +121,7 @@ public:
 
 	///////////////////////////////////////////////////////////////////////////
 
-	virtual void BuildForm(const ibFormID& formType) = 0;
+	virtual void BuildForm(const ibFormId& formType) = 0;
 	virtual bool InitializeFormModule() = 0;
 
 	//notify

@@ -32,7 +32,7 @@ public:
 	virtual const ibMetaData* GetMetaData() const override;                      // metadata context for column-based value reads
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;   // = m_meta
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;   // …its key and number, off the same m_meta
-	virtual ibMetaID GetQueryTableId() const override;
+	virtual ibQueryId GetQueryTableId() const override;
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override;   // { RECORD_KEY } — the single-row UPSERT match
 private:
 	const ibValueMetaObjectStoredValue* m_meta;
@@ -73,7 +73,7 @@ class BACKEND_API ibValueMetaObjectStoredValue :
 		// constant is one row with one column, and naming that column after the table produced
 		// `Constant1.Constant1`: a path that says the same word twice and names the thing you are
 		// standing on rather than what you are reading off it. The table is the constant; the
-		// column is its value. (Physical storage is untouched — the field is still `fld<metaID>`,
+		// column is its value. (Physical storage is untouched — the field is still `fld<metaId>`,
 		// keyed on the constant's id, so nothing in the schema moves.)
 		static const ibChar* ValueColumnName() { return ibT("Value"); }
 		virtual ibString GetName() const { return ValueColumnName(); }
@@ -92,13 +92,13 @@ class BACKEND_API ibValueMetaObjectStoredValue :
 		// so the base would read its own empty name and the caption would vanish.)
 		virtual ibString GetSynonym() const override { return ValueColumnName(); }
 
-		// `fld<metaID>` — the SAME rule the attribute base applied when the constant itself was the
+		// `fld<metaId>` — the SAME rule the attribute base applied when the constant itself was the
 		// column, keyed on the CONSTANT's id. This is the second half of "sys_const does not move":
 		// the id decides which column the differ matches, the name decides which field it renders.
 		virtual ibString GetPhysicalName() const override {
-			return m_owner != nullptr ? ibPhysicalFieldName(m_owner->GetMetaID()) : ibString();
+			return m_owner != nullptr ? ibPhysicalFieldName(m_owner->GetAppMetaId()) : ibString();
 		}
-		virtual ibMetaID GetColumnId() const override { return m_owner != nullptr ? m_owner->GetMetaID() : 0; }
+		virtual ibQueryId GetColumnId() const override { return m_owner != nullptr ? m_owner->GetAppMetaId() : 0; }
 		virtual ibTypeDescription& GetTypeDesc() const override { return m_owner->GetTypeDesc(); }
 		virtual bool FillCheck() const override { return m_owner != nullptr && m_owner->FillCheck(); }
 		// A fresh value of the stored value's kind — an option's initial value, which its column is created holding.
@@ -109,7 +109,7 @@ class BACKEND_API ibValueMetaObjectStoredValue :
 	};
 
 	// A constant VENDS its queryable — the single-row sys_const table. ibConstantQueryable (a friend)
-	// owns the table navigation, built from the constant's primitives (GetName / GetMetaID /
+	// owns the table navigation, built from the constant's primitives (GetName / GetMetaId /
 	// GetPhysicalTableName), and resolves the one column to the value column above. So
 	// From(constant->GetQueryable()) reads the one row.
 	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const override { return m_queryable.GetQueryable(); }
@@ -152,7 +152,7 @@ class BACKEND_API ibValueMetaObjectStoredValue :
 	// Hosts no children of its own. A constant carries a module (a predefined child, not a tree
 	// node) and nothing else — no forms, no templates, no commands. Left at GenericData's default
 	// it would start admitting them, which changes the studio tree rather than fixing a cast.
-	virtual ibClassID ResolveChild(const ibClassID&) const override { return 0; }
+	virtual ibClassId ResolveChild(const ibClassId&) const override { return 0; }
 
 	// The form is built on the fly from the source (see GetObjectForm) — a constant has no form
 	// metaobject, so there is no form KIND to list either.
@@ -260,7 +260,7 @@ private:
 	ibPropertyInnerModule<ibValueMetaObjectModule>* m_propertyModule = ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectModule>>(m_categoryContext, ibT("RecordModule"), _("Record module"), _("Code that runs when the constant's value is written: its BeforeWrite and OnWrite handlers, from the constant's form or from code (Constants.<Name>.Set)."));
 
 	// The one column of sys_const — a predefined child, created with the constant and reachable only
-	// through it. No metaID of its own (it reports the constant's), so nothing to serialize.
+	// through it. No metaId of its own (it reports the constant's), so nothing to serialize.
 	ibValuePtr<ibValueMetaObjectConstantColumn> m_column;
 
 	// the L4 source descriptor — CONTAINS the vended queryable (stable for this constant's
@@ -329,7 +329,7 @@ public:
 	virtual const ibMetaData* GetSourceMetaData() const override { const auto* mo = GetMetaObject(); return mo != nullptr ? mo->GetMetaData() : nullptr; }
 
 	//Get ref class
-	virtual ibClassID GetSourceClassType() const final { return GetClassType(); };
+	virtual ibClassId GetSourceClassType() const final { return GetClassType(); };
 
 	//Get presentation
 	virtual ibString GetSourceCaption() const {
@@ -340,12 +340,12 @@ public:
 	virtual const ibSourceExplorer* GetSourceExplorer() const;
 
 	//support source set/get data
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 
 	// ibSourceDataObject hop gate — delegates to the id primitive above.
-	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(hop.m_id, value); }
-	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override { return GetValueByMetaID(hop.m_id, out); }
+	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaId(hop.m_id, value); }
+	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override { return GetValueByMetaId(hop.m_id, out); }
 
 	//counter
 	virtual void SourceIncrRef() { ibValue::IncrRef(); }
@@ -376,14 +376,14 @@ public:
 #pragma endregion
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 	//default showing
 	virtual void ShowValue() override { ShowFormValue(); }
 
 	//Get ref class
-	virtual ibClassID GetClassType() const;
+	virtual ibClassId GetClassType() const;
 	virtual ibString GetClassName() const;
 	virtual ibString GetString() const;
 

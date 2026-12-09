@@ -53,19 +53,19 @@ private:
 struct ibUserRoleEntry {
 
 	ibUserRoleEntry() {}
-	ibUserRoleEntry(const ibRoleID& id, const ibRoleCompositionMode& mode = ibRoleCompositionMode_Union)
+	ibUserRoleEntry(const ibRoleId& id, const ibRoleCompositionMode& mode = ibRoleCompositionMode_Union)
 		: m_id(id), m_mode(mode) {}
 
 	bool IsUnion() const { return m_mode == ibRoleCompositionMode_Union; }
 
-	ibRoleID m_id = ibNOT_FOUND;
+	ibRoleId m_id = ibNOT_FOUND;
 	ibRoleCompositionMode m_mode = ibRoleCompositionMode_Union;
 };
 
 struct ibRoleUserInfo {
 
 	ibRoleUserInfo() {}
-	ibRoleUserInfo(const ibRoleID& id) : m_arrayRole({ ibUserRoleEntry(id) }) {}
+	ibRoleUserInfo(const ibRoleId& id) : m_arrayRole({ ibUserRoleEntry(id) }) {}
 	ibRoleUserInfo(const std::vector<ibUserRoleEntry>& array) : m_arrayRole(array) {}
 
 	bool IsSetRole() const { return m_arrayRole.size() > 0; }
@@ -102,8 +102,8 @@ public:
 		return false;
 	}
 
-	bool SetRight(const ibRole* role, const ibRoleID& id, const bool& val);
-	bool SetRight(const ibString& strRoleName, const ibRoleID& id, const bool& val) {
+	bool SetRight(const ibRole* role, const ibRoleId& id, const bool& val);
+	bool SetRight(const ibString& strRoleName, const ibRoleId& id, const bool& val) {
 		if (!strRoleName.IsEmpty()) {
 			auto iterator = std::find_if(m_roles.begin(), m_roles.end(),
 				[strRoleName](const auto& pair) { return stringUtils::IsSameAs(strRoleName, pair.first); });
@@ -168,7 +168,7 @@ protected:
 		return new ibRole(this, std::forward<Args>(args)...);
 	}
 
-	std::map<ibRoleID,
+	std::map<ibRoleId,
 		std::map<ibString, bool>
 	> m_valRoles;
 

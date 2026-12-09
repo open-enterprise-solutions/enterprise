@@ -36,7 +36,7 @@ public:
 	virtual ibGuid GetControlGuid() const override { return ibGuid::newGuid(); }
 
 	virtual ibValueForm* GetOwnerForm() const { return nullptr; }
-	virtual ibClassID GetClassType() const override { return 0; }
+	virtual ibClassId GetClassType() const override { return 0; }
 	virtual ibTabDocument* GetVisualDocument() const { return nullptr; }
 
 	virtual bool HasQuickChoice() const = 0;
@@ -168,7 +168,7 @@ public:
 	virtual void RestoreEdit(const ibViewEdit& /*edit*/) {}
 
 	// Its id — what the server names it by.
-	long long GetControlID() const { return m_controlId; }
+	long long GetControlId() const { return m_controlId; }
 
 protected:
 
@@ -198,7 +198,7 @@ private:
 	ibValueFrame* DoFindControlByName(const wxString& controlName, ibValueFrame* top) const;
 
 	ibVisualHostClient& m_host;
-	long long           m_controlId;   // a form's — the view's, as it is drawn (ibValueForm::SetControlID)
+	long long           m_controlId;   // a form's — the view's, as it is drawn (ibValueForm::SetControlId)
 
 	wxString m_className;      // its node's type — the server's class name
 	wxString m_name;           // its node's Name (GetControlName)

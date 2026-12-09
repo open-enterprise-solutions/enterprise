@@ -114,7 +114,7 @@ public:
 			return false;
 		}
 
-		const ibMetaID carrierId = (ibMetaID)ArgId().Whole(params);
+		const ibAppMetaId carrierId = (ibMetaId)ArgId().Whole(params);
 		ibValueMetaObject* const carrier = ibFindMetaObjectById(metaData, carrierId);
 
 		if (carrier == nullptr) {
@@ -142,7 +142,7 @@ public:
 		// names beside the ids: an id alone would send the caller back for a second call.
 		if (!params.FindField(ArgInto().Name())) {
 			std::vector<ibDataValue> in;
-			for (const ibMetaID& id : composition->GetCompositions()) {
+			for (const ibAppMetaId& id : composition->GetCompositions()) {
 				ibValueMetaObject* const declaration = ibFindMetaObjectById(metaData, id);
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
@@ -154,7 +154,7 @@ public:
 			return true;
 		}
 
-		const ibMetaID declarationId = (ibMetaID)ArgInto().Whole(params);
+		const ibAppMetaId declarationId = (ibMetaId)ArgInto().Whole(params);
 		ibValueMetaObject* const declaration = ibFindMetaObjectById(metaData, declarationId);
 
 		if (declaration == nullptr) {

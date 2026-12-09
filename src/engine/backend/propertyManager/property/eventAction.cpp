@@ -12,8 +12,8 @@ ibVariant ibEventAction::CreateVariantData(const ibPropertyObject* property, con
 
 ////////////////////////////////////////////////////////////////////////
 
-ibActionID ibEventAction::GetValueAsInteger() const {
-	const ibActionID sel = GetValueAsActionDesc().GetSystemAction();
+ibActionId ibEventAction::GetValueAsInteger() const {
+	const ibActionId sel = GetValueAsActionDesc().GetSystemAction();
 	if (m_functor->Invoke(const_cast<ibEventAction*>(this))) {
 		for (unsigned int idx = 0; idx < m_listPropValue.GetItemCount(); idx++) {
 			if (m_listPropValue.GetItemId(idx) == sel) {

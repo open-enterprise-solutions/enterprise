@@ -114,7 +114,7 @@ struct ModelVerbs : ::testing::Test {
 
 		object = invoice->CreateRecordDataObjectValue();
 		ASSERT_TRUE(object);
-		lines = dynamic_cast<ibValueTabularSectionDataObjectBase*>(object->GetTableByMetaID(goods->GetMetaID()));
+		lines = dynamic_cast<ibValueTabularSectionDataObjectBase*>(object->GetTableByMetaId(goods->GetAppMetaId()));
 		ASSERT_NE(lines, nullptr);
 		set = prices->CreateRecordSetObjectValue(false);
 		ASSERT_NE(static_cast<ibValueRecordSetObject*>(set), nullptr);
@@ -134,22 +134,22 @@ struct ModelVerbs : ::testing::Test {
 	// One row of `model`: `name` and `number` into the two columns given, through the model's own write.
 	// (A template: a tabular section and a record set each declare their own AppendRow.)
 	template <class Model>
-	static void AddRow(Model* model, const ibMetaID& nameColumn, const ibString& name,
-		const ibMetaID& numberColumn, double number) {
+	static void AddRow(Model* model, const ibAppMetaId& nameColumn, const ibString& name,
+		const ibAppMetaId& numberColumn, double number) {
 		const ibDataViewItem row = model->GetItem(model->AppendRow());
 		ASSERT_TRUE(row.IsOk());
-		ASSERT_TRUE(static_cast<ibValueModel*>(model)->SetValueByMetaID(row, nameColumn, ibValue(name)));
-		ASSERT_TRUE(static_cast<ibValueModel*>(model)->SetValueByMetaID(row, numberColumn, ibValue(number)));
+		ASSERT_TRUE(static_cast<ibValueModel*>(model)->SetValueByMetaId(row, nameColumn, ibValue(name)));
+		ASSERT_TRUE(static_cast<ibValueModel*>(model)->SetValueByMetaId(row, numberColumn, ibValue(number)));
 	}
 
 	// Paper 2, Ink 5, Paper 3 - into the tabular section and into the record set alike.
 	void Fill() {
-		AddRow(lines, item->GetMetaID(), wxT("Paper"), qty->GetMetaID(), 2);
-		AddRow(lines, item->GetMetaID(), wxT("Ink"), qty->GetMetaID(), 5);
-		AddRow(lines, item->GetMetaID(), wxT("Paper"), qty->GetMetaID(), 3);
-		AddRow(static_cast<ibValueRecordSetObject*>(set), key->GetMetaID(), wxT("Paper"), value->GetMetaID(), 2);
-		AddRow(static_cast<ibValueRecordSetObject*>(set), key->GetMetaID(), wxT("Ink"), value->GetMetaID(), 5);
-		AddRow(static_cast<ibValueRecordSetObject*>(set), key->GetMetaID(), wxT("Paper"), value->GetMetaID(), 3);
+		AddRow(lines, item->GetAppMetaId(), wxT("Paper"), qty->GetAppMetaId(), 2);
+		AddRow(lines, item->GetAppMetaId(), wxT("Ink"), qty->GetAppMetaId(), 5);
+		AddRow(lines, item->GetAppMetaId(), wxT("Paper"), qty->GetAppMetaId(), 3);
+		AddRow(static_cast<ibValueRecordSetObject*>(set), key->GetAppMetaId(), wxT("Paper"), value->GetAppMetaId(), 2);
+		AddRow(static_cast<ibValueRecordSetObject*>(set), key->GetAppMetaId(), wxT("Ink"), value->GetAppMetaId(), 5);
+		AddRow(static_cast<ibValueRecordSetObject*>(set), key->GetAppMetaId(), wxT("Paper"), value->GetAppMetaId(), 3);
 	}
 
 	// A script's call: the method by its name, the arguments as given.
@@ -238,7 +238,7 @@ TEST_F(ModelVerbs, TabularSection_FindRows_AreTheSectionsOwnRows)
 	ASSERT_GE(prop, 0);
 	ASSERT_TRUE(row.SetPropVal(prop, ibValue(7.0)));
 	ibValue cell;
-	ASSERT_TRUE(lines->GetValueByMetaID(lines->GetItem(2), qty->GetMetaID(), cell));
+	ASSERT_TRUE(lines->GetValueByMetaId(lines->GetItem(2), qty->GetAppMetaId(), cell));
 	EXPECT_EQ(cell.GetNumber().ToInt(), 7);
 }
 

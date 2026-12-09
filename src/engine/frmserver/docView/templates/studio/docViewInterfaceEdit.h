@@ -24,7 +24,7 @@ public:
 private:
 
 	// A metatype's group row — the application's row itself for a metatype with no constructor, as the desktop's.
-	ibDataNode& GroupFor(ibDataNode& root, const ibClassID& clsid);
+	ibDataNode& GroupFor(ibDataNode& root, const ibClassId& clsid);
 
 	ibDataNode& AppendItem(ibDataNode& parent, ibValueMetaObject* metaObject);
 

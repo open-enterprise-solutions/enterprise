@@ -56,7 +56,7 @@ protected:
         ibValueModel::ibComposerNode* node =
             m_table->GetViewData<ibValueModel::ibComposerNode>(item);
         ASSERT_NE(node, nullptr);
-        node->SetValue((ibMetaID)m_code->GetColumnID(), ibValue(code));
+        node->SetValue((ibMetaId)m_code->GetColumnId(), ibValue(code));
     }
 
     // The one cell of a yielded row, read back by the column's own name — the

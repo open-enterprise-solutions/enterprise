@@ -110,7 +110,7 @@ BACKEND_API bool ibRpcParseResponse(const ibString& text, ibDataValue& id,
 // The envelope itself needs no resolver: it carries no types.
 // Written straight into the engine's text (ibJsonProvider::Write); bytes are the socket's to make.
 BACKEND_API ibString ibRpcRenderNode(const ibDataNode& node,
-	const std::function<ibString(ibClassID)>& typeResolver = {});
+	const std::function<ibString(ibClassId)>& typeResolver = {});
 
 // ⭐⭐ THE MIRROR OF THAT RESOLVER, installed on a provider that is about to READ. A node's type goes
 // out as a word; without this it comes back as clsid 0, and a schema read, edited and returned loses

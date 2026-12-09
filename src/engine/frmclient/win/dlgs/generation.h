@@ -6,7 +6,7 @@
 #include <wx/sizer.h>
 #include "deskgui/univ/dialog.h"
 
-#include "frmclient/backend/backend_core.h"   // ibMetaID
+#include "frmclient/backend/backend_core.h"   // ibAppMetaId
 #include "protocol/protocolNode.h"
 
 // THE OBJECT TO BASE A NEW ONE ON — the old desktop's ibDialogGeneration.What it lists
@@ -18,7 +18,7 @@ class ibDialogGeneration : public ibDialog {
 	ibButton* m_buttonCancel;
 public:
 
-	bool ShowModal(ibMetaID& id);
+	bool ShowModal(ibAppMetaId& id);
 
 	ibDialogGeneration(const ibProtocolNode& request);
 	virtual ~ibDialogGeneration();

@@ -17,19 +17,19 @@
 
 namespace {
 
-enum : ibMetaID { kA = 1, kB = 2, kC = 3, kX = 11, kY = 12 };
+enum : ibMetaId { kA = 1, kB = 2, kC = 3, kX = 11, kY = 12 };
 
-ibQueryRamTable Table(std::initializer_list<ibMetaID> ids)
+ibQueryRamTable Table(std::initializer_list<ibMetaId> ids)
 {
     ibQueryRamTable t;
-    for (const ibMetaID id : ids)
+    for (const ibMetaId id : ids)
         t.AddColumn(id, ibString::Format(wxT("c%d"), static_cast<int>(id)), ibTypeDescription());
     return t;
 }
 
-void Put(ibQueryRamTable& t, long row, ibMetaID id, const ibString& text) { t.SetCell(row, id, ibValue(text)); }
+void Put(ibQueryRamTable& t, long row, ibMetaId id, const ibString& text) { t.SetCell(row, id, ibValue(text)); }
 
-ibString Text(const ibQueryRamTable& t, long row, ibMetaID id) { return t.GetCell(row, id).GetString(); }
+ibString Text(const ibQueryRamTable& t, long row, ibMetaId id) { return t.GetCell(row, id).GetString(); }
 
 } // namespace
 
@@ -122,9 +122,9 @@ TEST(RamTableRows, HandedOnAfterWhatIsThere) {
 // A row laid down whole: each cell lands under its id whatever order the two came in — a figure numbered below the
 // keys among them, as a register numbers it — an id of 0 is not written, and of two under one id the later wins (#646).
 TEST(RamTableRows, LaidDownWholeInTheOrderOfTheIds) {
-    const ibMetaID kFigure = -5;
+    const ibMetaId kFigure = -5;
     ibQueryRamTable t = Table({ kA, kB, kFigure });
-    const std::vector<ibMetaID> ids = { kB, kA, 0, kFigure, kA };
+    const std::vector<ibMetaId> ids = { kB, kA, 0, kFigure, kA };
     std::vector<ibValue> cells;
     for (const ibString& s : { ibString(wxT("b")), ibString(wxT("a")), ibString(wxT("nobody")), ibString(wxT("figure")), ibString(wxT("a again")) })
         cells.emplace_back(s);

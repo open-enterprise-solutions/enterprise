@@ -282,7 +282,7 @@ void ibVisualEditorNotebook::ibVisualEditor::Receive(ibValueFrame* control)
 {
 	// Its rows as the server last wrote them — none yet, or an answer changed them: a control that stays keeps its
 	// properties. Every control's made anew at each door's answer was a quarter of a draw (2026-10-22).
-	const long long controlId = control->GetControlID();
+	const long long controlId = control->GetControlId();
 	const bool changed = m_rowsChanged.erase(controlId) != 0;
 	const auto found = m_rows.find(controlId);
 	if (found != m_rows.end() && (changed || control->GetPropertyCount() == 0))
@@ -298,7 +298,7 @@ void ibVisualEditorNotebook::ibVisualEditor::Receive(const ibProtocolNode& node)
 	const long long controlId = node.GetInt(ibProtocol::ibForm::ControlId);
 	if (m_rowsChanged.contains(controlId)) {
 		ibValueForm* const valueForm = GetValueForm();
-		ibValueFrame* const control = controlId == valueForm->GetControlID() ? valueForm : valueForm->FindControlByID(controlId);
+		ibValueFrame* const control = controlId == valueForm->GetControlId() ? valueForm : valueForm->FindControlById(controlId);
 		if (control != nullptr) {
 			Receive(control);
 			Receive(control, node);

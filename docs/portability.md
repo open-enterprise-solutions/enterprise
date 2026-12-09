@@ -22,7 +22,7 @@ even where all three are 64 bits wide. MSVC hides this: on Windows `int64_t`, `w
 `__int64` are all the same type, so mixing them is invisible. On LP64 (Linux, macOS) `int64_t` is
 `long` while `wxLongLong_t` is `long long`, and the two stop being interchangeable.
 
-- Every 64-bit id in the tree is `uint64_t`: `ibClassID`, `ibPictureID`, and the `s64` / `u64`
+- Every 64-bit id in the tree is `uint64_t`: `ibClassId`, `ibPictureId`, and the `s64` / `u64`
   the reader/writer layer speaks. Do not introduce an alias over `wxLongLong_t`.
 - A **value** can still convert, so this bites hardest on **references and pointers**: they bind
   to exactly one type. `ToInt(int64_t&)` simply cannot accept a `wxLongLong_t`, and

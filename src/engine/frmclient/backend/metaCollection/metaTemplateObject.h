@@ -33,6 +33,6 @@ public:
 };
 
 // The template's picture — by the engine's clsid (backend/metaCollection/metaObject.h).
-constexpr ibClassID g_metaSharedTemplateCLSID = metadata_to_clsid("MD_STMP");
+constexpr ibClassId g_metaSharedTemplateCLSID = metadata_to_clsid("MD_STMP");
 
 #endif

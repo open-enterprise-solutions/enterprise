@@ -570,7 +570,7 @@ protected:
 	// extending this beyond the five primitives cannot change what existing code
 	// means.
 	bool IsTypeVar(const ibString& sVariable = ibEmptyString);
-	ibClassID GetTypeVar(const ibString& sVariable = ibEmptyString);
+	ibClassId GetTypeVar(const ibString& sVariable = ibEmptyString);
 	void AddTypeSet(const ibParamUnit& sVariable);
 
 	const int GetConstString(const ibString& strConstName);

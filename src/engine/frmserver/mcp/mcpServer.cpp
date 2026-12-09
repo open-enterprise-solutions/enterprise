@@ -118,14 +118,14 @@ public:
 		if (object != nullptr) {
 
 			if (stage == ibMetaStage::Removed || stage == ibMetaStage::Renamed) {
-				m_heldId   = object->GetMetaID();
+				m_heldId   = object->GetAppMetaId();
 				m_heldWord = stage == ibMetaStage::Removed ? _("removed") : _("renamed");
 				m_heldLine = Line(m_heldWord, object);
 				return;
 			}
 
 			const bool paired =
-				stage == ibMetaStage::Created && m_heldId == object->GetMetaID();
+				stage == ibMetaStage::Created && m_heldId == object->GetAppMetaId();
 
 			if (!m_heldLine.IsEmpty() && !paired)
 				m_server->Note(m_heldLine);   // it stood on its own after all
@@ -165,9 +165,9 @@ private:
 
 		return owner != nullptr
 			? ibString::Format(ibT("metadata: %s %s '%s' in '%s' (id %i)"),
-				said, object->GetClassName(), object->GetName(), owner->GetName(), (int)object->GetMetaID())
+				said, object->GetClassName(), object->GetName(), owner->GetName(), (int)object->GetMetaId())
 			: ibString::Format(ibT("metadata: %s %s '%s' (id %i)"),
-				said, object->GetClassName(), object->GetName(), (int)object->GetMetaID());
+				said, object->GetClassName(), object->GetName(), (int)object->GetAppMetaId());
 	}
 
 	// ⭐ EVERY STAGE BUT ONE. A stage is not only news, it is the ANSWER TO A COMMAND: ask for a
@@ -202,7 +202,7 @@ private:
 	std::shared_ptr<ibMetaData> m_watched;
 
 	// The stage not yet said, waiting to learn whether it stands alone — see MetaObjectChanged.
-	ibMetaID           m_heldId = 0;
+	ibAppMetaId           m_heldId = 0;
 	ibString           m_heldWord;
 	ibString           m_heldLine;
 
@@ -1024,7 +1024,7 @@ void ibMcpDescribePlatform(const ibApplicationInstance* applicationInstance, ibD
 		// reports it: it appears in no listing (it is not of a listable KIND) and in no answer
 		// about anything else. Telling a caller to write on the root without this is telling them
 		// to address an object they have no way to name.
-		into.AddField(ibT("applicationId"), ibDataValue::Int((std::int64_t)root->GetMetaID()));
+		into.AddField(ibT("applicationId"), ibDataValue::Int((std::int64_t)root->GetAppMetaId()));
 	}
 
 	// ⭐⭐ THE ONE A CALLER MUST RE-ASK. Everything else here drifts slowly; this can be flipped

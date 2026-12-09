@@ -474,7 +474,7 @@ private:
 	{
 		if (node == nullptr)
 			return ibValue(ibValueTypes::TYPE_NULL);
-		ibMetaID id = 0;
+		ibQueryId id = 0;
 		if (key.m_col != nullptr)
 			id = key.m_col->GetColumnId();
 		else if (m_walk) {

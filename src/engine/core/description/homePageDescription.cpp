@@ -76,7 +76,7 @@ bool ibHomePageDescription::ReadNode(const ibDataValue& value)
 			if (!itemNode)
 				continue;
 			ibHomePageItem item;
-			item.m_formId = (ibMetaID)itemNode->GetValue<std::int32_t>(ibT("Form"));
+			item.m_formId = (ibMetaId)itemNode->GetValue<ibAppMetaId>(ibT("Form"));
 			item.m_height = (unsigned int)itemNode->GetValue<std::int32_t>(ibT("Height"));
 			item.m_visible = itemNode->GetValue<bool>(ibT("Visible"));
 			if (item.IsOk())

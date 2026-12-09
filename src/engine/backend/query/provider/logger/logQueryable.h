@@ -66,7 +66,7 @@ public:
 
 	virtual ibString GetNamespace() const override;
 	virtual ibString GetName() const override;
-	virtual ibPictureID GetPicture() const override;   // the journal window's own — no class stands behind `Journal`
+	virtual ibPictureId GetPicture() const override;   // the journal window's own — no class stands behind `Journal`
 	virtual std::shared_ptr<const ibBackendQueryable> CreateQueryable(ibValue** paParams, long lSizeArray,
 		const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& read) override;
 	// BeginOfPeriod, EndOfPeriod — the turnovers' words, in their order.

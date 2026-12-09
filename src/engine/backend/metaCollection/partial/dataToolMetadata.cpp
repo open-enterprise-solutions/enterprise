@@ -24,7 +24,7 @@ ibValueMetaObjectDataTool::~ibValueMetaObjectDataTool()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectDataTool::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectDataTool::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormDataTool && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -61,7 +61,7 @@ ibValuePtr<ibValueRecordDataObjectExt> ibValueMetaObjectDataTool::CreateObjectEx
 	return ibValuePtr<ibValueRecordDataObjectExt>(new ibValueRecordDataObjectDataTool(this));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDataTool::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDataTool::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -93,7 +93,7 @@ bool ibValueMetaObjectDataTool::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyObjectModule->GetName(), m_propertyObjectModule->GetNodeValue());
 	node.SetProperty(m_propertyManagerModule->GetName(), m_propertyManagerModule->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidByID(m_propertyDefFormObject->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidById(m_propertyDefFormObject->GetValueAsInteger()).str());
 
 	return true;
 }
@@ -261,14 +261,14 @@ void ibValueMetaObjectDataTool::OnCreateFormObject(ibValueMetaObjectFormBase* me
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDataTool::eFormDataTool
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectDataTool::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDataTool::eFormDataTool
-		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
 	}

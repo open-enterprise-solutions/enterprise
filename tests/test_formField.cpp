@@ -939,7 +939,7 @@ TEST_F(FieldOnAForm, TheViewsAllowedAreTheSourcesTypes)
 
 	FieldUnderTest composite = Field(ibFieldView_Input);
 	ASSERT_TRUE(composite.IsOk());
-	composite.m_factory->SetDefaultMetaType(std::vector<ibClassID>{ g_valueStringCLSID, g_valueNumberCLSID });
+	composite.m_factory->SetDefaultMetaType(std::vector<ibClassId>{ g_valueStringCLSID, g_valueNumberCLSID });
 	EXPECT_EQ(Allowed(composite), (Views{ ibFieldView_Input, ibFieldView_Label }));
 }
 

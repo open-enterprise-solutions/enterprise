@@ -136,7 +136,7 @@ void ibValueModelCursor::EnsureSnapshot() const
 		ibDataDBComposer& composer = m_composer;
 		const ibDataComposer::SettingsScope scope = composer.MarkScope();
 		const ibDataComposer::TakenGroups savedGroups = composer.TakeGroups();   // detail read
-		ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIDByName(name); });
+		ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIdByName(name); });
 		try {
 			composer.Run(driver);
 		}
@@ -365,7 +365,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		for (size_t i = 0; i < m_composer.SortCount(); ++i) {
 			ibString f; bool a;
 			if (!m_composer.GetSortAt(i, f, a)) continue;
-			if (GetColumnIDByName(f) == ibNOT_FOUND
+			if (GetColumnIdByName(f) == ibNOT_FOUND
 			 || q->GetProvider().ResolveReferenceSortColumn(q, q->ResolveColumnByName(f)) != nullptr) {
 				dotWalkSort = true;
 				break;
@@ -433,7 +433,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		ibRowMetaValues resolved;
 		if (a != nullptr && a->IsKeyOnlyAnchor())
 			resolved = ResolveAnchorByKey(anchor);
-		const auto anchorValue = [&](const ibMetaID col) -> ibValue {
+		const auto anchorValue = [&](const ibModelId col) -> ibValue {
 			if (!resolved.empty()) {
 				const auto it = resolved.find(col);
 				return it != resolved.end() ? it->second : ibValue();
@@ -446,7 +446,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 		for (size_t i = 0; i < m_composer.SortCount(); ++i) {
 			ibString field; bool asc;
 			if (!m_composer.GetSortAt(i, field, asc)) continue;
-			const ibMetaID col = GetColumnIDByName(field);
+			const ibModelId col = GetColumnIdByName(field);
 			if (col == ibNOT_FOUND) continue;
 			page.m_anchorSortValues.push_back(anchorValue(col));
 		}
@@ -460,7 +460,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			bool dup = false;
 			for (size_t j = 0; j < m_composer.SortCount(); ++j) {
 				ibString f; bool a2;
-				if (m_composer.GetSortAt(j, f, a2) && GetColumnIDByName(f) == pk->GetColumnId()) { dup = true; break; }
+				if (m_composer.GetSortAt(j, f, a2) && GetColumnIdByName(f) == pk->GetColumnId()) { dup = true; break; }
 			}
 			if (dup) continue;
 			page.m_anchorSortValues.push_back(anchorValue(pk->GetColumnId()));
@@ -549,7 +549,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 
 	// Run the composer onto the generic list-fetch sink — the driver carries the page
 	// envelope in and accumulates rows out, keyed by this model's own columns (asked by name).
-	ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIDByName(name); });
+	ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIdByName(name); });
 	try {
 		if (!reuseLevel)
 			composer.Run(driver);
@@ -670,8 +670,8 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// queryable's references — and a path that cannot be walked so (through a composite recorder) has no column
 	// to be drawn under, and the heading still carries its key and its caption.
 	// Resolve a possibly-dotted dimension field NAME to its leaf column id by walking the queryable's references;
-	// ibNOT_FOUND when it is not a resolvable dot-walk path. (A plain field is resolved by GetColumnIDByName.)
-	auto resolveDotWalkLeaf = [&](const ibString& field) -> ibMetaID {
+	// ibNOT_FOUND when it is not a resolvable dot-walk path. (A plain field is resolved by GetColumnIdByName.)
+	auto resolveDotWalkLeaf = [&](const ibString& field) -> ibModelId {
 		std::shared_ptr<const ibBackendQueryable> walk = q;
 		ibString rest = field;
 		std::shared_ptr<const ibBackendQueryColumn> leaf;
@@ -681,14 +681,14 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			if (leaf == nullptr) break;
 			if (!rest.IsEmpty()) walk = walk->GetProvider().ResolveReferenceTarget(walk, leaf);   // hop into the reference target
 		}
-		return (leaf != nullptr && rest.IsEmpty()) ? leaf->GetColumnId() : ibMetaID(ibNOT_FOUND);
+		return (leaf != nullptr && rest.IsEmpty()) ? leaf->GetColumnId() : ibModelId(ibNOT_FOUND);
 	};
 
-	const auto drawnUnder = [&](size_t rung) -> ibMetaID {
-		const ibMetaID col = GetColumnIDByName(dims[rung]);
+	const auto drawnUnder = [&](size_t rung) -> ibModelId {
+		const ibModelId col = GetColumnIdByName(dims[rung]);
 		return col != ibNOT_FOUND ? col : resolveDotWalkLeaf(dims[rung]);
 	};
-	const ibMetaID groupDimCol = atRung ? drawnUnder(depth) : ibMetaID(ibNOT_FOUND);
+	const ibModelId groupDimCol = atRung ? drawnUnder(depth) : ibModelId(ibNOT_FOUND);
 
 	// …and the key stands under the column that draws it, so a cell showing that field on the heading reads it (a dot-walk
 	// dimension arrives under an output column of its own, not the leaf's).
@@ -705,10 +705,10 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// with the cell of a rung above it empty, and was drawn so: a Warehouse heading under a Company showed no company,
 	// where the crumb of the same heading showed it (2026-12-07, the run over Goods sale by Company → Warehouse).
 	const auto stampHeading = [&](ibListFetchDriver::Row& r, size_t rung, const std::vector<ibValue>& path) {
-		if (const ibMetaID own = drawnUnder(rung); own != ibNOT_FOUND)
+		if (const ibModelId own = drawnUnder(rung); own != ibNOT_FOUND)
 			r.m_values[own] = r.m_key;
 		for (size_t k = 0; k < rung && k < path.size(); ++k)
-			if (const ibMetaID ancId = drawnUnder(k); ancId != ibNOT_FOUND)
+			if (const ibModelId ancId = drawnUnder(k); ancId != ibNOT_FOUND)
 				if (ibValue& held = r.m_values[ancId]; held.IsEmpty())
 					held = path[k];
 	};
@@ -975,7 +975,7 @@ ibRowMetaValues ibValueModel::ResolveAnchorByKey(const std::vector<ibValue>& row
 	page.m_count      = 2;        // 1 row + the probe row RunComposerPage's envelope keeps
 	page.m_flatScan   = true;
 	page.m_isTopLevel = true;
-	ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIDByName(name); });
+	ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIdByName(name); });
 	composer.Run(driver);
 
 	composer.PutGroups(savedGroups);
@@ -1031,7 +1031,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 
 	// THE ROW'S OWN IDENTITY COLUMN, needed by BOTH shapes below — the folder walk keys its point
 	// lookups by it, and the grouped shape has to be able to RECOGNISE it (see there).
-	const ibMetaID rowKeyCol = (!keyCols.empty() && keyCols.front() != nullptr)
+	const ibModelId rowKeyCol = (!keyCols.empty() && keyCols.front() != nullptr)
 		? keyCols.front()->GetColumnId() : ibNOT_FOUND;
 
 	// GROUPED (grouping is on): the ancestors are the HEADINGS the row stands under — its grouping values and, on a rung
@@ -1055,7 +1055,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 			// heading was given a folder the row does not lie in (Max, 2026-12-07: a list grouped by Ref put "Adhesive
 			// tape" under "Office electronics").
 			const bool treeRung = kind == ibQueryDimUnfold::Hierarchy || kind == ibQueryDimUnfold::HierarchyOnly;
-			if (rowKeyCol != ibNOT_FOUND && GetColumnIDByName(field) == rowKeyCol && treeRung && browsable
+			if (rowKeyCol != ibNOT_FOUND && GetColumnIdByName(field) == rowKeyCol && treeRung && browsable
 			 && identityAt == static_cast<size_t>(-1))
 				identityAt = dims.size();
 			dims.push_back(field);
@@ -1093,7 +1093,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 			size_t treeAt = rungs;
 			for (size_t k = 0; k < rungs && treeAt == rungs; ++k)
 				if ((kinds[k] == ibQueryDimUnfold::Hierarchy || kinds[k] == ibQueryDimUnfold::HierarchyOnly)
-				 && (GetColumnIDByName(dims[k]) != rowKeyCol || browsable))
+				 && (GetColumnIdByName(dims[k]) != rowKeyCol || browsable))
 					treeAt = k;
 			// ⚠ …NOR A ROW, WHERE THE SOURCE'S OWN TREE IS A RUNG: its own cells do not say where it stands — a folder stands
 			// under a unit because an element of it does. Read as the page reads it, it is found by its key at its place.
@@ -1118,7 +1118,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 				else {
 					for (size_t k = 0; k < rungs; ++k) {
 						ibValue cell;
-						node->GetValue(GetColumnIDByName(dims[k]), cell);
+						node->GetValue(GetColumnIdByName(dims[k]), cell);
 						composer.ScopeTo(dims[k], ibT("="), cell);
 					}
 				}
@@ -1139,7 +1139,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 				page.m_count      = 0;               // the whole fold — the row's branch alone
 				page.m_flatScan   = true;
 				page.m_isTopLevel = true;
-				ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIDByName(name); });
+				ibListFetchDriver driver(page, [this](const ibString& name) { return GetColumnIdByName(name); });
 				try {
 					composer.Run(driver);
 				}
@@ -1198,7 +1198,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 					}
 					const size_t k    = static_cast<size_t>(rung) - 1;
 					const bool   tree = (kinds[k] == ibQueryDimUnfold::Hierarchy || kinds[k] == ibQueryDimUnfold::HierarchyOnly)
-						&& (GetColumnIDByName(dims[k]) != rowKeyCol || browsable);
+						&& (GetColumnIdByName(dims[k]) != rowKeyCol || browsable);
 					if (tree) {
 						const size_t step = r.m_indent > base ? static_cast<size_t>(r.m_indent - base) : 0;
 						if (chain.size() > step)
@@ -1236,7 +1236,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 			// …and A FOLDER OF A TREE RUNG lies in the whole path its rung stands under and in the folders its chain names
 			// before itself: counted by its path alone, it lost the crumb of the rung above (Max, 2026-12-04).
 			if (node->IsGroup() && !node->GetSubPath().empty() && at.size() < dims.size()) {
-				const ibMetaID dimCol = GetColumnIDByName(dims[at.size()]);
+				const ibModelId dimCol = GetColumnIdByName(dims[at.size()]);
 				const std::vector<ibValue>& own = node->GetSubPath();
 				std::vector<ibValue> subPath;
 				for (size_t f = 0; f + 1 < own.size(); ++f) {
@@ -1262,7 +1262,7 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 		return;   // not a hierarchical source — no ancestors to walk
 	if (rowKeyCol == ibNOT_FOUND)
 		return;
-	const ibMetaID hCol = hierCol->GetColumnId();
+	const ibModelId hCol = hierCol->GetColumnId();
 
 	// The row's immediate parent reference. Prefer the node's own fetched value; if the hierarchy column is not in
 	// the projection (or the node is a key-only restore stub), resolve the row by its key to read it.

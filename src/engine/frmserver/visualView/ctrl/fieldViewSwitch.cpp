@@ -37,7 +37,7 @@ void ibFieldViewSwitch::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		ibValue value;
 		const bool made = GetChoiceValue(place, value);
 
-		ibDataNode& item = choices.AddChild(0, static_cast<ibMetaID>(place + 1));
+		ibDataNode& item = choices.AddChild(0, static_cast<ibMetaId>(place + 1));
 		item.SetValue(ibProtocol::ibForm::ibState::Caption,
 			ibChoiceCaption(m_propertyChoices->GetValueAsChoicesDesc().m_rows[place], GetMetaData()));
 		if (showValue && made && value == current)

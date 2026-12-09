@@ -40,7 +40,7 @@ namespace {
 // every control.
 class ibCtorAnyKind : public ibCtorValueTypeBase {
 public:
-	ibCtorAnyKind(const ibString& className, ibClassKind kind, const ibClassID& clsid, const ibChar* picture = nullptr)
+	ibCtorAnyKind(const ibString& className, ibClassKind kind, const ibClassId& clsid, const ibChar* picture = nullptr)
 		: ibCtorValueTypeBase(className, typeid(void), clsid), m_kind(kind), m_picture(picture) {
 	}
 
@@ -58,7 +58,7 @@ public:
 	// EMPTY PASSES (class id 0). A declared parameter nobody passed, a reference
 	// not yet filled in — the declaration says what the value IS when there is
 	// one; it does not promise there is one (script-language.md §4a).
-	bool AllowValue(const ibClassID& clsid) const override {
+	bool AllowValue(const ibClassId& clsid) const override {
 		return clsid == g_valueUndefinedCLSID || clsid_kind(clsid) == m_kind;
 	}
 
@@ -79,7 +79,7 @@ public:
 	ibCtorObjectType GetObjectTypeCtor() const override { return ibCtorObjectType::ibCtorObjectType_object_system; }
 	ibValue CreateObject() const override { return ibEmptyValue; }
 
-	bool AllowValue(const ibClassID&) const override { return true; }
+	bool AllowValue(const ibClassId&) const override { return true; }
 };
 
 } // namespace
@@ -93,12 +93,12 @@ static const ibChar s_anyRef_svg[] = ibT("<svg xmlns='http://www.w3.org/2000/svg
 
 GENERATE_REGISTER(ibT("Any"), s_cs_reg_any_all, new ibCtorAnyUnrestricted());
 // `AnyRef`, `AnyObject`, `AnyManager` are spelled in the bits of what they admit, as `CatalogRef` is
-// (metaCtor.h): their kind, no metaclass, any metaID (clsid.h) — so `AnyRef` is stored as a reference, the
+// (metaCtor.h): their kind, no metaclass, any metaId (clsid.h) — so `AnyRef` is stored as a reference, the
 // `_RTRef` / `_RRRef` pair, and a type test against it is the range of its kind. The others stay system ids —
 // none of them is a type a field is stored as.
-GENERATE_REGISTER(ibT("AnyRef"), s_cs_reg_any_ref, new ibCtorAnyKind(ibT("AnyRef"), ibClassKind_Reference, make_clsid_dynamic(kIbClsidAnyMetaID, ibClassKind_Reference), s_anyRef_svg));
-GENERATE_REGISTER(ibT("AnyObject"), s_cs_reg_any_obj, new ibCtorAnyKind(ibT("AnyObject"), ibClassKind_Object, make_clsid_dynamic(kIbClsidAnyMetaID, ibClassKind_Object)));
-GENERATE_REGISTER(ibT("AnyManager"), s_cs_reg_any_mgr, new ibCtorAnyKind(ibT("AnyManager"), ibClassKind_Manager, make_clsid_dynamic(kIbClsidAnyMetaID, ibClassKind_Manager)));
+GENERATE_REGISTER(ibT("AnyRef"), s_cs_reg_any_ref, new ibCtorAnyKind(ibT("AnyRef"), ibClassKind_Reference, make_clsid_dynamic(kIbClsidAnyMetaId, ibClassKind_Reference), s_anyRef_svg));
+GENERATE_REGISTER(ibT("AnyObject"), s_cs_reg_any_obj, new ibCtorAnyKind(ibT("AnyObject"), ibClassKind_Object, make_clsid_dynamic(kIbClsidAnyMetaId, ibClassKind_Object)));
+GENERATE_REGISTER(ibT("AnyManager"), s_cs_reg_any_mgr, new ibCtorAnyKind(ibT("AnyManager"), ibClassKind_Manager, make_clsid_dynamic(kIbClsidAnyMetaId, ibClassKind_Manager)));
 GENERATE_REGISTER(ibT("AnyControl"), s_cs_reg_any_ctl, new ibCtorAnyKind(ibT("AnyControl"), ibClassKind_Control, system_to_clsid("AnyControl")));
 GENERATE_REGISTER(ibT("AnyValue"), s_cs_reg_any_val, new ibCtorAnyKind(ibT("AnyValue"), ibClassKind_Value, system_to_clsid("AnyValue")));
 GENERATE_REGISTER(ibT("AnyEnum"), s_cs_reg_any_enm, new ibCtorAnyKind(ibT("AnyEnum"), ibClassKind_Enum, system_to_clsid("AnyEnum")));

@@ -69,7 +69,7 @@ public:
 			// …what it may be bound to, as the row says (an older server's says nothing: an attribute).
 			using ibSourceDataType = ibProtocol::ibSchema::ibProperties::ibSourceDataType;
 			ibSourceDataType filter = ibSourceDataType::Attribute;
-			std::vector<ibClassID> types;
+			std::vector<ibClassId> types;
 			ibVariant value = property->GetValue();
 			ibDataNode row;
 			if (property->GetProtocolValue(row)) {
@@ -80,7 +80,7 @@ public:
 					for (const ibDataNode& entry : classes->Children()) {
 						unsigned long long clsid = 0;
 						entry.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Type).ToULongLong(&clsid);
-						types.push_back(static_cast<ibClassID>(clsid));
+						types.push_back(static_cast<ibClassId>(clsid));
 					}
 				}
 				// …and the value as the server wrote it, both halves (the path, SourceType beside it), while it is the
@@ -99,7 +99,7 @@ public:
 
 ibPGDataSourceProperty::ibPGDataSourceProperty(const ibPropertyObject* property, const wxString& label,
 	const wxString& strName, const ibVariant& value, ibProtocol::ibSchema::ibProperties::ibSourceDataType filter,
-	const std::vector<ibClassID>& types) :
+	const std::vector<ibClassId>& types) :
 	ibPGProperty(label, strName), m_owner(property), m_filterSourceDataType(filter)
 {
 	// The Type row — the desktop's, over the type the binding holds (RefreshChildren), read only: its window offers the

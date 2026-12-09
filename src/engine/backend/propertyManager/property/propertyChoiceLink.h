@@ -80,7 +80,7 @@ public:
 	// The fields of what this one refers to — what a row may fill. A composite field answers per type,
 	// which is why the type is asked for rather than assumed. Where a row's value comes from is one of the
 	// fields beside this one (ibChoiceHolderFields, variant/variantChoiceLink.h).
-	void GetParameterList(const ibClassID& ofType, ibPropertyChoiceList& list) const;
+	void GetParameterList(const ibClassId& ofType, ibPropertyChoiceList& list) const;
 
 	ibPropertyChoiceParameters(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
 		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject())) {}

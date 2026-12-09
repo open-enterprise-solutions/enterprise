@@ -19,7 +19,7 @@ class ibValueManagerDataObjectConstant :
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray);
 
 	//Get ref class
-	virtual ibClassID GetClassType() const;
+	virtual ibClassId GetClassType() const;
 
 	//types
 	virtual ibString GetClassName() const;

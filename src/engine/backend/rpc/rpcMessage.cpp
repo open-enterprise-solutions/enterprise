@@ -27,10 +27,10 @@
 // FLOOR under it. Asking only one of the two is how a lookup exists and never fires.
 namespace {
 
-ibClassID LookupType(const ibString& name, const ibMetaData* metaData)
+ibClassId LookupType(const ibString& name, const ibMetaData* metaData)
 {
 	// ⚠ THE COMPOSITION'S OWN PARTS FIRST, AND NOT ONLY FOR SPEED. A lookup runs INSIDE the JSON
-	// parse, and `GetIDObjectFromString` does not answer 0 for a name it does not know — it
+	// parse, and `GetIdObjectFromString` does not answer 0 for a name it does not know — it
 	// THROWS ("Object '%s' is not exist"). Asked first, it threw on `CompositionVariant`, the
 	// parse unwound, and the error reply was then assembled with no request id: a MALFORMED
 	// ENVELOPE, which the far end reports as the server having broken rather than as a request
@@ -40,31 +40,31 @@ ibClassID LookupType(const ibString& name, const ibMetaData* metaData)
 	// 🛑 I WROTE "CHAINED, NOT CHOSEN" AND CHAINED THEM THE WRONG WAY ROUND. The order of a
 	// fallback chain is not a detail when one of its links can throw: the one that answers
 	// quietly goes first, and the one that raises is wrapped.
-	if (const ibClassID part = ibCompositionNodeClsid(name); part != ibClassID(0))
+	if (const ibClassId part = ibCompositionNodeClsid(name); part != ibClassId(0))
 		return part;
 
 	// ⭐⭐ AND IT IS THE METADATA'S LOOKUP, NOT THE VALUE FACTORY'S — the two are not
 	// interchangeable and the order between them is the point (Max, 2026-09-06). `ibMetaData::
-	// GetIDObjectFromString` searches the METAOBJECTS first and only then falls through to
-	// `ibValue::GetIDObjectFromString`: reference types live in the metaobjects, so asking the
+	// GetIdObjectFromString` searches the METAOBJECTS first and only then falls through to
+	// `ibValue::GetIdObjectFromString`: reference types live in the metaobjects, so asking the
 	// value factory alone finds no reference at all, and neither stage may be skipped.
 	if (metaData != nullptr) {
 		try {
-			return metaData->GetIDObjectFromString(name);
+			return metaData->GetIdObjectFromString(name);
 		}
 		catch (const ibCoreException&) {
 			// Neither stage knew it — which is where that call raises. A node keeps clsid 0 and
 			// is read as an untyped one, which is what an unknown name has always meant here.
 		}
 	}
-	return ibClassID(0);
+	return ibClassId(0);
 }
 
 } // namespace
 
 void ibRpcInstallTypeLookup(ibJsonProvider& provider)
 {
-	provider.SetTypeLookup([](const ibString& name) -> ibClassID { return LookupType(name, activeMetaData); });
+	provider.SetTypeLookup([](const ibString& name) -> ibClassId { return LookupType(name, activeMetaData); });
 }
 
 namespace {
@@ -79,7 +79,7 @@ namespace {
 // at all: every tool answer is rendered with the metadata resolver (mcpServer), which knows
 // registered types and says nothing about a composition's parts — the exact ids this exists for.
 // Written as "the caller's own resolver still wins" in the comment and as `? :` in the code.
-ibString TypeName(ibClassID clsid, const std::function<ibString(ibClassID)>& typeResolver)
+ibString TypeName(ibClassId clsid, const std::function<ibString(ibClassId)>& typeResolver)
 {
 	if (typeResolver) {
 		const ibString named = typeResolver(clsid);
@@ -96,9 +96,9 @@ ibString TypeName(ibClassID clsid, const std::function<ibString(ibClassID)>& typ
 }
 
 // The types a node's tree is of — its own, its values' nodes, its children's — once each.
-void TypesOf(const ibDataNode& node, std::set<ibClassID>& types);
+void TypesOf(const ibDataNode& node, std::set<ibClassId>& types);
 
-void TypesOf(const ibDataValue& value, std::set<ibClassID>& types)
+void TypesOf(const ibDataValue& value, std::set<ibClassId>& types)
 {
 	if (value.Kind() == ibDataKind::Child) {
 		if (const auto child = value.AsChild())
@@ -110,9 +110,9 @@ void TypesOf(const ibDataValue& value, std::set<ibClassID>& types)
 	}
 }
 
-void TypesOf(const ibDataNode& node, std::set<ibClassID>& types)
+void TypesOf(const ibDataNode& node, std::set<ibClassId>& types)
 {
-	if (node.GetClsid() != ibClassID(0))
+	if (node.GetClsid() != ibClassId(0))
 		types.insert(node.GetClsid());
 	for (const auto& field : node.Fields())
 		TypesOf(field.second, types);
@@ -122,12 +122,12 @@ void TypesOf(const ibDataNode& node, std::set<ibClassID>& types)
 
 } // namespace
 
-ibString ibRpcRenderNode(const ibDataNode& node, const std::function<ibString(ibClassID)>& typeResolver)
+ibString ibRpcRenderNode(const ibDataNode& node, const std::function<ibString(ibClassId)>& typeResolver)
 {
 	ibJsonProvider provider;
 	// A message on the wire is one line: a program reads it, and the readable view's breaks and indents were bytes.
 	provider.SetCompact(true);
-	provider.SetTypeResolver([typeResolver](ibClassID clsid) { return TypeName(clsid, typeResolver); });
+	provider.SetTypeResolver([typeResolver](ibClassId clsid) { return TypeName(clsid, typeResolver); });
 
 	ibString text;
 	if (!provider.Write(node, text))
@@ -137,12 +137,12 @@ ibString ibRpcRenderNode(const ibDataNode& node, const std::function<ibString(ib
 
 void ibRpcNameTypes(ibDataNode& answer)
 {
-	std::set<ibClassID> types;
+	std::set<ibClassId> types;
 	TypesOf(answer, types);
 	if (types.empty())
 		return;
 	ibDataNode& named = answer.Child(ibProtocol::ibRpc::Types);
-	for (const ibClassID clsid : types) {
+	for (const ibClassId clsid : types) {
 		const ibString name = TypeName(clsid, {});
 		if (!name.IsEmpty())
 			named.SetValue(ibString(ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid))), name);
@@ -223,9 +223,9 @@ bool ibRpcParseRequest(const ibString& text, ibRpcRequest& request, ibString& er
 	// By no application, not the thread's — a thread that works for no base has none to ask.
 	unknownType = false;
 	ibJsonProvider provider;
-	provider.SetTypeLookup([&unknownType](const ibString& name) -> ibClassID {
-		const ibClassID clsid = LookupType(name, nullptr);
-		if (clsid == ibClassID(0))
+	provider.SetTypeLookup([&unknownType](const ibString& name) -> ibClassId {
+		const ibClassId clsid = LookupType(name, nullptr);
+		if (clsid == ibClassId(0))
 			unknownType = true;
 		return clsid;
 	});
@@ -248,7 +248,7 @@ bool ibRpcParseRequest(const ibMemoryBuffer& packet, ibRpcRequest& request, ibSt
 void ibRpcLookupTypes(ibDataNode& node, const ibMetaData* metaData)
 {
 	ibJsonProvider provider;
-	provider.SetTypeLookup([metaData](const ibString& name) -> ibClassID { return LookupType(name, metaData); });
+	provider.SetTypeLookup([metaData](const ibString& name) -> ibClassId { return LookupType(name, metaData); });
 	provider.LookupTypes(node);
 }
 

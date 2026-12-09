@@ -27,7 +27,7 @@
 #include <memory>
 #include <set>
 
-ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const ibString& presentation, ibMetaID id,
+ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const ibString& presentation, ibMetaId id,
 	const ibTypeDescription& type, bool available, const ibPictureDescription& picture, const ibMetaData* metaData)
 {
 	ibDataNode& field = fields.AddChild(0, 0);
@@ -48,18 +48,18 @@ ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const
 void ibWriteSettingsReferences(ibDataNode& references, const std::vector<ibTypeDescription>& types,
 	const ibMetaData* metaData)
 {
-	std::set<ibClassID> seen;
+	std::set<ibClassId> seen;
 	for (const ibTypeDescription& type : types) {
-		for (const ibClassID& clsid : type.GetClsidList()) {
+		for (const ibClassId& clsid : type.GetClsidList()) {
 			if (!seen.insert(clsid).second)
 				continue;
-			const std::vector<ibMetaID> targets = ibValueReferenceDataObject::ConvertToMetaIds({ clsid }, metaData);
+			const std::vector<ibAppMetaId> targets = ibValueReferenceDataObject::ConvertToMetaIds({ clsid }, metaData);
 			if (targets.empty())
 				continue;
 			ibDataNode& reference = references.AddChild(0, 0);
 			reference.SetValue(ibProtocol::ibRequest::ibListSettings::Type, ibString::Format(ibT("%llu"), (unsigned long long)clsid));
 			std::vector<ibDataValue> ids;
-			for (const ibMetaID& target : targets)
+			for (const ibAppMetaId& target : targets)
 				ids.push_back(ibDataValue::Int(target));
 			reference.AddField(ibProtocol::ibRequest::ibListSettings::Targets, ibDataValue::Array(ids));
 			// …and its empty value, written as a value chosen is (WriteChosen): read as it reads here — in the studio
@@ -79,15 +79,15 @@ void ibWriteSettingsClasses(ibDataNode& classes, const std::vector<ibTypeDescrip
 {
 	if (metaData == nullptr)
 		return;
-	std::set<ibClassID> seen;
+	std::set<ibClassId> seen;
 	for (const ibTypeDescription& type : types) {
-		for (const ibClassID& clsid : type.GetClsidList()) {
+		for (const ibClassId& clsid : type.GetClsidList()) {
 			if (!seen.insert(clsid).second)
 				continue;
 			const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(clsid);
 			if (ctor == nullptr)
 				continue;
-			const ibMetaID place = static_cast<ibMetaID>(classes.Children().size() + 1);
+			const ibMetaId place = static_cast<ibMetaId>(classes.Children().size() + 1);
 			ibDataNode& entry = classes.AddChild(0, place);
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), (unsigned long long)clsid));
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());
@@ -109,7 +109,7 @@ bool ibFieldIsOfferable(const ibSourceDataObject::ibSourceExplorer* col)
 // THE FIELDS OF A REFERENCE'S TARGETS — the desktop's ExpandSourceFieldNode, answered here where the application is.
 // ⭐⭐ ONE NAME, ONE FIELD — AND ALL THE NAMES THERE ARE: a field several targets share is one field, COMPOSITE, its type
 // the union of what each declares; what is shown is the union of the names, in the order the targets declare them.
-void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::vector<ibMetaID>& targetIds,
+void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::vector<ibAppMetaId>& targetIds,
 	const ibMetaData* metaData)
 {
 	// The reference is only what VENDS the fields, and nothing is read to make one (ibReferenceLoad::OnDemand). It is held
@@ -119,7 +119,7 @@ void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::
 		const ibSourceDataObject::ibSourceExplorer* m_explorer = nullptr;
 	};
 	std::vector<ibTargetSource> targets;
-	for (const ibMetaID& target : targetIds) {
+	for (const ibAppMetaId& target : targetIds) {
 		ibTargetSource one;
 		one.m_ref = ibValueReferenceDataObject::Create(metaData, target);
 		ibSourceDataObject* refObj = nullptr;
@@ -138,7 +138,7 @@ void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::
 			if (!ibFieldIsOfferable(col))
 				continue;
 			ibTypeDescription& type = united[col->GetSourceName()];
-			for (const ibClassID& clsid : col->GetTypeValueDesc().GetClsidList())
+			for (const ibClassId& clsid : col->GetTypeValueDesc().GetClsidList())
 				if (!type.ContainType(clsid))
 					type.AppendMetaType(clsid);
 		}
@@ -154,7 +154,7 @@ void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::
 			const ibTypeDescription& type = united[col->GetSourceName()];
 			ibWriteSettingsField(expanded, col->GetSourceName(),
 				col->GetSourceSynonym().IsEmpty() ? col->GetSourceName() : col->GetSourceSynonym(),
-				static_cast<ibMetaID>(col->GetSourceId()), type, true, col->GetSourcePicture(), metaData);
+				static_cast<ibMetaId>(col->GetSourceId()), type, true, col->GetSourcePicture(), metaData);
 			types.push_back(type);
 		}
 	ibWriteSettingsReferences(references, types, metaData);
@@ -163,11 +163,11 @@ void WriteTargetFields(ibDataNode& expanded, ibDataNode& references, const std::
 // AN ACT EXPAND ANSWERED — the fields of the targets it names, put into the question asked again.
 void WriteExpanded(const ibDataNode& act, ibDataNode& request, const ibMetaData* metaData)
 {
-	std::vector<ibMetaID> targets;
+	std::vector<ibAppMetaId> targets;
 	if (const auto listed = act.FindField(ibProtocol::ibRequest::ibListSettings::Targets)) {
 		if (listed->Kind() == ibDataKind::Array)
 			for (const ibDataValue& id : listed->AsArray())
-				targets.push_back(static_cast<ibMetaID>(id.AsInt()));
+				targets.push_back(static_cast<ibMetaId>(id.AsInt()));
 	}
 	WriteTargetFields(request.Child(ibProtocol::ibRequest::ibListSettings::Expanded),
 		request.Child(ibProtocol::ibRequest::ibListSettings::References), targets, metaData);
@@ -195,7 +195,7 @@ void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const ibV
 				if (node == nullptr || node->IsTableSection())
 					continue;
 				ibWriteSettingsField(fields, node->GetSourceName(), node->GetSourceSynonym(),
-					static_cast<ibMetaID>(node->GetSourceId()), node->GetTypeValueDesc(),
+					static_cast<ibMetaId>(node->GetSourceId()), node->GetTypeValueDesc(),
 					node->GetColumn() == nullptr || node->GetColumn()->IsAvailable(), node->GetSourcePicture(), metaData);
 				types.push_back(node->GetTypeValueDesc());
 			}
@@ -207,7 +207,7 @@ void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const ibV
 			if (col == nullptr)
 				continue;
 			// …named by how it reads (its caption), as the reader's window speaks; the path stays its name.
-			ibWriteSettingsField(fields, col->GetColumnName(), col->GetColumnCaption(), static_cast<ibMetaID>(col->GetColumnID()),
+			ibWriteSettingsField(fields, col->GetColumnName(), col->GetColumnCaption(), static_cast<ibMetaId>(col->GetColumnId()),
 				col->GetColumnTypeValue(), col->IsColumnAvailable(), ibPictureDescription(), metaData);
 			types.push_back(col->GetColumnTypeValue());
 		}
@@ -215,7 +215,7 @@ void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& references, const ibV
 	ibWriteSettingsReferences(references, types, metaData);
 }
 
-void ibWriteSettingsTargetFields(ibDataNode& expanded, ibDataNode& references, const std::vector<ibMetaID>& targets,
+void ibWriteSettingsTargetFields(ibDataNode& expanded, ibDataNode& references, const std::vector<ibAppMetaId>& targets,
 	const ibMetaData* metaData)
 {
 	WriteTargetFields(expanded, references, targets, metaData);
@@ -281,7 +281,7 @@ void ibChooseSettingsValue(const ibDataNode& act, const ibMetaData* metaData, ib
 	if (type.GetClsidCount() == 0)
 		return;
 
-	const ibClassID clsid = type.GetFirstClsid();
+	const ibClassId clsid = type.GetFirstClsid();
 	if (type.GetClsidCount() == 1 && value.GetClassType() != clsid && metaData->IsRegisterCtor(clsid))
 		value = metaData->CreateObject(clsid);
 

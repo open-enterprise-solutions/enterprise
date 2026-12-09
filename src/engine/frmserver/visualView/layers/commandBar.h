@@ -3,7 +3,7 @@
 
 #include <vector>
 #include "frmserver/visualView/layerObject.h"   // ibValueLayerObject — the common runtime+property base
-#include "backend/standardCommand.h"          // ibActionID, ibPictureDescription, ibStandardCommandDescription
+#include "backend/standardCommand.h"          // ibActionId, ibPictureDescription, ibStandardCommandDescription
 #include "core/description/commandDescription.h"  //ibCommandDescription — the command-hop path a button binds to
 #include "backend/propertyManager/property/propertyCommandSource.h" // ibPropertyCommandSource — the button's command SOURCE property (real picker)
 #include "backend/backend_command.h"                                // ibBackendCommandReceiver — a bar item is a receiver (via the door it inherits)
@@ -20,7 +20,7 @@ class ibDataNode;   // serialize/dataBuilder.h — universal node (layer -> node
 
 // A submenu's node among the bar's children is of its type (ibValueCommandBar::WriteData) — what tells it from a command
 // when read back, here and in the studio.
-constexpr ibClassID g_commandBarSubmenuCLSID = system_to_clsid("CommandBarSubmenu");
+constexpr ibClassId g_commandBarSubmenuCLSID = system_to_clsid("CommandBarSubmenu");
 
 //********************************************************************************************
 //*                            Command bar STORE (a form LAYER)                              *
@@ -45,7 +45,7 @@ enum ibCommandEntryKind {
 };
 
 struct ibCommandEntry {
-	ibActionID              id;
+	ibActionId              id;
 	ibString                caption;
 	ibPictureDescription    picture;
 	ibRepresentation        representation;
@@ -75,7 +75,7 @@ struct ibCommandEntry {
 	ibString                shortcut;
 	ibCommandEntry() : id(ibNOT_FOUND), representation(ibRepresentation_Auto), enabled(true), isDefault(false),
 		item(nullptr), kind(ibCommandEntryKind_Command), filterLine(0) {}
-	ibCommandEntry(const ibActionID& i, const ibString& c, const ibPictureDescription& p, ibRepresentation r, bool en = true, const ibValueLayerObject* it = nullptr)
+	ibCommandEntry(const ibActionId& i, const ibString& c, const ibPictureDescription& p, ibRepresentation r, bool en = true, const ibValueLayerObject* it = nullptr)
 		: id(i), caption(c), picture(p), representation(r), enabled(en), isDefault(false), item(it),
 		  kind(ibCommandEntryKind_Command), filterLine(0) {}
 
@@ -303,7 +303,7 @@ public:
 	// Dispatch a command (by id) — routed to the owner's CallAsAction. This is the
 	// bar's OWN event hook, so the client need not know about the control. The id is the entry's wherever it stands —
 	// on the bar or in a submenu at any depth; a group runs nothing by itself.
-	void ExecuteCommand(const ibActionID& id, class ibBackendValueForm* form);
+	void ExecuteCommand(const ibActionId& id, class ibBackendValueForm* form);
 	// …and its search field typed into: the text handed to its owner, which looks for it (ibValueFrame::SetSearchText —
 	// a form passes it on to its command view). A bar showing no field takes nothing.
 	void Search(const ibString& text);
@@ -319,7 +319,7 @@ public:
 
 	// The entry built for this id, on the bar or in a submenu at any depth — what a click is resolved by (a group opens
 	// its submenu). nullptr when the id is not one of this bar's.
-	const ibCommandEntry* FindEntry(const ibActionID& id) const;
+	const ibCommandEntry* FindEntry(const ibActionId& id) const;
 
 	// Serialization — the AutoFill and ShowSearch flags + the children (each as a sub-node of its type: a submenu's
 	// g_commandBarSubmenuCLSID, holding its own).
@@ -340,7 +340,7 @@ private:
 	void BuildQuickFilters();
 	// …and the click on one: open the value chooser over that line, put the answer in the READER's
 	// setting, refetch. True when the entry was a quick filter (a command click falls through).
-	bool ExecuteQuickFilter(const ibActionID& id, class ibValueForm* form);
+	bool ExecuteQuickFilter(const ibActionId& id, class ibValueForm* form);
 	// The model whose setting the quick filters stand in for — null when this bar's owner has none
 	// (a form's own bar, a report's).
 	class ibValueModel* QuickFilterModel() const;

@@ -225,7 +225,7 @@ public:
 			// WIDTH BY WHAT THE FIELD CARRIES, not by habit. These two were both
 			// `long` and are not the same kind of thing at all:
 			//
-			//   m_lData  — a METAID (SetValueByMetaID / IsDataReference read it).
+			//   m_lData  — a METAID (SetValueByMetaId / IsDataReference read it).
 			//              Full width, stays.
 			//   m_lAlias — a small tag a class marks its own rows with (eProperty /
 			//              eTable / …). Sixteen bits with room to spare.
@@ -272,7 +272,7 @@ public:
 			bool HasReturn() const { return (m_flags & eMethod_HasReturn) != 0; }
 			bool IsScoped()  const { return (m_flags & eMethod_Scoped)    != 0; }
 
-			// Same split as the property record above: m_lData is a metaID and keeps
+			// Same split as the property record above: m_lData is a metaId and keeps
 			// its width, the rest are small tags. Declared arity in this whole tree
 			// tops out at FOUR, so a byte is not tight — it is three orders of
 			// magnitude of headroom. Wide to narrow: 8 + 8 + 4 + 2 + 1 + 1 = 24,
@@ -1043,18 +1043,18 @@ public:
 	static ibValue CreateObject(ibValue** paParams = nullptr, const long lSizeArray = 0) {
 		return CreateObject(typeid(T), paParams, lSizeArray);
 	}
-	BACKEND_API static ibValue CreateObject(const ibClassID& clsid, ibValue** paParams = nullptr, const long lSizeArray = 0);
+	BACKEND_API static ibValue CreateObject(const ibClassId& clsid, ibValue** paParams = nullptr, const long lSizeArray = 0);
 	static ibValue CreateObject(const std::type_info& typeInfo, ibValue** paParams = nullptr, const long lSizeArray = 0) {
-		const ibClassID& clsid = GetTypeIDByRef(typeInfo);
+		const ibClassId& clsid = GetTypeIdByRef(typeInfo);
 		return CreateObject(clsid, paParams, lSizeArray);
 	}
 	static ibValue CreateObject(const ibString& className, ibValue** paParams = nullptr, const long lSizeArray = 0) {
-		const ibClassID& clsid = GetIDObjectFromString(className);
+		const ibClassId& clsid = GetIdObjectFromString(className);
 		return CreateObject(clsid, paParams, lSizeArray);
 	}
 	template<std::derived_from<ibValue> T, typename... Args>
 	static ibValue CreateObjectValue(Args&&... args) {
-		const ibClassID& clsid = ibValue::GetTypeIDByRef(typeid(T));
+		const ibClassId& clsid = ibValue::GetTypeIdByRef(typeid(T));
 		if (ibValue::IsRegisterCtor(clsid))
 			return new T(args...);
 		ibASSERT_MSG(false, "CreateObjectValue: the type is not registered");
@@ -1075,23 +1075,23 @@ public:
 
 	BACKEND_API static bool IsRegisterCtor(const ibString& className);
 	BACKEND_API static bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType);
-	BACKEND_API static bool IsRegisterCtor(const ibClassID& clsid);
+	BACKEND_API static bool IsRegisterCtor(const ibClassId& clsid);
 
-	BACKEND_API static ibClassID GetTypeIDByRef(const std::type_info& typeInfo);
-	BACKEND_API static ibClassID GetTypeIDByRef(const ibValue* objectRef);
+	BACKEND_API static ibClassId GetTypeIdByRef(const std::type_info& typeInfo);
+	BACKEND_API static ibClassId GetTypeIdByRef(const ibValue* objectRef);
 
-	BACKEND_API static ibClassID GetIDObjectFromString(const ibString& className);
+	BACKEND_API static ibClassId GetIdObjectFromString(const ibString& className);
 	static bool CompareObjectName(const ibString& className, ibValueTypes valueType) {
 		return stringUtils::IsSameAs(className, GetNameObjectFromVT(valueType));
 	}
 
-	BACKEND_API static ibString GetNameObjectFromID(const ibClassID& clsid, bool upper = false);
+	BACKEND_API static ibString GetNameObjectFromId(const ibClassId& clsid, bool upper = false);
 	BACKEND_API static ibString GetNameObjectFromVT(ibValueTypes valueType, bool upper = false);
-	// A class's kind — an enumeration's or an object's, which only the factory tells apart (GetIDByVT is the variant's).
-	BACKEND_API static ibValueTypes GetVTByID(const ibClassID& clsid);
+	// A class's kind — an enumeration's or an object's, which only the factory tells apart (GetIdByVT is the variant's).
+	BACKEND_API static ibValueTypes GetVTById(const ibClassId& clsid);
 
 	BACKEND_API static ibCtorAbstractType* GetAvailableCtor(const ibString& className);
-	BACKEND_API static ibCtorAbstractType* GetAvailableCtor(const ibClassID& clsid);
+	BACKEND_API static ibCtorAbstractType* GetAvailableCtor(const ibClassId& clsid);
 	BACKEND_API static ibCtorAbstractType* GetAvailableCtor(const std::type_info& typeInfo);
 
 	// Static type-trait: do values of this class form a TABLE (a row source rendered as a
@@ -1144,7 +1144,7 @@ public:
 	//
 	// A metadata is a step in FRONT of this, not a copy of it: it creates the
 	// types only it has — a catalog reference, an enum member, whose ids come
-	// from metaIDs no static table knows — and redirects everything else here.
+	// from metaIds no static table knows — and redirects everything else here.
 	// One mechanism, reached from both doors.
 	//
 	// THROWS when the type is registered nowhere, when creation fails, or when
@@ -1158,7 +1158,7 @@ public:
 
 	// the variant's, answered by the registry (a class not registered raises)
 	BACKEND_API virtual ibString GetClassName() const override;
-	BACKEND_API virtual ibClassID GetClassType() const override;
+	BACKEND_API virtual ibClassId GetClassType() const override;
 
 	// Beside its overload with parameters, which would hide the variant's otherwise.
 	virtual bool Init() override {

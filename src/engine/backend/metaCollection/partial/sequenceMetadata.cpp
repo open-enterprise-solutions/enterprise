@@ -145,14 +145,14 @@ bool ibValueMetaObjectSequence::OnAfterCloseMetaObject()
 
 // No "default list form" property yet: a sequence opens the form generated from its own fields. The
 // property is a line of its own when somebody wants to pick a form (registers declare one each).
-ibValueMetaObjectFormBase* ibValueMetaObjectSequence::GetDefaultFormByID(const ibFormID& /*id*/) const
+ibValueMetaObjectFormBase* ibValueMetaObjectSequence::GetDefaultFormById(const ibFormId& /*id*/) const
 {
 	return nullptr;
 }
 
 // The list shows the REGISTRATIONS, ordered by the moment they carry — which is what a person opens
 // a sequence to look at: what is registered, for which key, and how far it has got.
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectSequence::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectSequence::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -175,7 +175,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectSequence::GetListForm(const ibFor
 }
 
 // The list's commands: the register's own (none — a registration belongs to its document), and Restore.
-void ibValueMetaObjectSequence::GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectSequence::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
 {
 	ibValueMetaObjectRegisterData::GetCommandCollection(formType, commands);
 	commands.emplace_back(eRestoreValue, ibT("Restore"), _("Restore"), g_picPostCLSID, true);
@@ -183,7 +183,7 @@ void ibValueMetaObjectSequence::GetCommandCollection(const ibFormID& formType, s
 
 // Restore from the list: every key, up to the end — `Sequences.<Name>.Restore()`. The person is told how
 // many documents went through, or where the run stopped and why.
-void ibValueMetaObjectSequence::CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectSequence::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
 {
 	if (id != eRestoreValue) {
 		ibValueMetaObjectRegisterData::CallAsCommand(id, anchor, key, srcForm);

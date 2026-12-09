@@ -12,7 +12,7 @@
 // ibQueryableSourceDescriptor
 //////////////////////////////////////////////////////////////////////
 
-ibPictureID ibQueryableSourceDescriptor::GetPicture() const
+ibPictureId ibQueryableSourceDescriptor::GetPicture() const
 {
 	const ibCtorAbstractType* const kind = ibValue::GetAvailableCtor(GetNamespace());
 	return kind != nullptr ? kind->GetClassType() : 0;
@@ -69,7 +69,7 @@ void ibQueryableFactory::IndexById(const ibString& key, ibQueryableSourceDescrip
 	const std::shared_ptr<const ibBackendQueryable> q = descriptor->CreateQueryable(nullptr, 0);
 	if (q == nullptr || q->GetQueryTableId() == 0)
 		return;   // no queryable without arguments, or no table behind it: nothing is found by its id
-	const ibMetaID tableId = q->GetQueryTableId();
+	const ibQueryId tableId = q->GetQueryTableId();
 	m_byTableId[tableId][key] = descriptor;
 	m_tableIdOfKey[key] = tableId;
 }
@@ -122,7 +122,7 @@ std::vector<ibQueryableSourceDescriptor*> ibQueryableFactory::GetDescriptors(ibQ
 // does not hold, or holds for a source whose id has moved since, still gets the walk, exactly as before.
 // ⚠ 0 IS NO TABLE'S ID — it is what a reading with no metaobject behind it answers (a virtual table's), so it would
 // find whichever of those came first, and hand a stored source a reading nobody keeps.
-ibQueryableSourceDescriptor* ibQueryableFactory::ResolveDescriptorById(ibMetaID tableId) const
+ibQueryableSourceDescriptor* ibQueryableFactory::ResolveDescriptorById(const ibQueryId tableId) const
 {
 	if (tableId == 0)
 		return nullptr;
@@ -183,7 +183,7 @@ ibQueryableSourceDescriptor* ibMetaQueryableFactory::FindDescriptor(const ibStri
 	return global != nullptr ? global->FindDescriptor(ns, objectName) : nullptr;
 }
 
-ibQueryableSourceDescriptor* ibMetaQueryableFactory::ResolveDescriptorById(ibMetaID tableId) const
+ibQueryableSourceDescriptor* ibMetaQueryableFactory::ResolveDescriptorById(const ibQueryId tableId) const
 {
 	if (ibQueryableSourceDescriptor* d = ibQueryableFactory::ResolveDescriptorById(tableId))
 		return d;

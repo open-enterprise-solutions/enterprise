@@ -31,55 +31,55 @@ class ibDataValue;  // serialize/dataBuilder.h — a node value (Child for a nes
 //*******************************************************************************
 
 //APPLICATION METADATA
-constexpr ibClassID g_metaApplicationMetadataCLSID = metadata_to_clsid("MD_MTD");
+constexpr ibClassId g_metaApplicationMetadataCLSID = metadata_to_clsid("MD_MTD");
 
 //SHARED OBJECTS
-constexpr ibClassID g_metaSharedModuleCLSID = metadata_to_clsid("MD_SMOD");
-constexpr ibClassID g_metaSharedFormCLSID = metadata_to_clsid("MD_SFRM");
-constexpr ibClassID g_metaSharedTemplateCLSID = metadata_to_clsid("MD_STMP");
-constexpr ibClassID g_metaSharedCommandCLSID = metadata_to_clsid("MD_SCMD");    // SHARED command (application-level, like SharedForm)
+constexpr ibClassId g_metaSharedModuleCLSID = metadata_to_clsid("MD_SMOD");
+constexpr ibClassId g_metaSharedFormCLSID = metadata_to_clsid("MD_SFRM");
+constexpr ibClassId g_metaSharedTemplateCLSID = metadata_to_clsid("MD_STMP");
+constexpr ibClassId g_metaSharedCommandCLSID = metadata_to_clsid("MD_SCMD");    // SHARED command (application-level, like SharedForm)
 // A COMMAND GROUP — a place in the command interface a command is filed under, beside the platform's own
 // (Important, Normal, Create, Reports, Service). It holds nothing; a command names it (metaCommandGroupObject.h).
-constexpr ibClassID g_metaCommandGroupCLSID = metadata_to_clsid("MD_CMDGR");
-constexpr ibClassID g_metaScheduledJobCLSID = metadata_to_clsid("MD_SJOB");   // PREDEFINED scheduled job — serves the application, one of it (docs/private/scheduled-jobs.md)
-constexpr ibClassID g_metaEventHandlerCLSID = metadata_to_clsid("MD_EHND");   // EVENT HANDLER — one event of the types it names, handled by its own module
+constexpr ibClassId g_metaCommandGroupCLSID = metadata_to_clsid("MD_CMDGR");
+constexpr ibClassId g_metaScheduledJobCLSID = metadata_to_clsid("MD_SJOB");   // PREDEFINED scheduled job — serves the application, one of it (docs/private/scheduled-jobs.md)
+constexpr ibClassId g_metaEventHandlerCLSID = metadata_to_clsid("MD_EHND");   // EVENT HANDLER — one event of the types it names, handled by its own module
 // A SESSION PARAMETER — an attribute whose owner is the session rather than a table. Declared
 // here beside the jobs because that is where it sits in the tree: application-level, no data
 // of its own, set once per session by the session module (docs/private/access-policy-rls.md).
-constexpr ibClassID g_metaSessionParameterCLSID = metadata_to_clsid("MD_SPRM");
+constexpr ibClassId g_metaSessionParameterCLSID = metadata_to_clsid("MD_SPRM");
 // A FEATURE OPTION — a Boolean stored value that also decides what the interface offers: one value per base,
 // and the objects and fields it governs. Switched off, they stay in the metadata and in every query, and are
 // simply not available (metaFeatureOptionObject.h).
-constexpr ibClassID g_metaFeatureOptionCLSID = metadata_to_clsid("MD_FOPT");
+constexpr ibClassId g_metaFeatureOptionCLSID = metadata_to_clsid("MD_FOPT");
 // AN HTTP SERVICE — the addresses an application answers under its root, and the module whose functions answer
 // them; its URL templates are its children, and each template's methods are the template's (metaHttpServiceObject.h).
-constexpr ibClassID g_metaHttpServiceCLSID = metadata_to_clsid("MD_HTTPS");
-constexpr ibClassID g_metaUrlTemplateCLSID = metadata_to_clsid("MD_HTTPT");
-constexpr ibClassID g_metaHttpServiceMethodCLSID = metadata_to_clsid("MD_HTTPM");
+constexpr ibClassId g_metaHttpServiceCLSID = metadata_to_clsid("MD_HTTPS");
+constexpr ibClassId g_metaUrlTemplateCLSID = metadata_to_clsid("MD_HTTPT");
+constexpr ibClassId g_metaHttpServiceMethodCLSID = metadata_to_clsid("MD_HTTPM");
 
-constexpr ibClassID g_metaRoleCLSID = metadata_to_clsid("MD_ROLE");
-constexpr ibClassID g_metaSectionCLSID = metadata_to_clsid("MD_SSYST");
-constexpr ibClassID g_metaPictureCLSID = metadata_to_clsid("MD_PICTR");
-constexpr ibClassID g_metaLanguageCLSID = metadata_to_clsid("MD_LANG");
+constexpr ibClassId g_metaRoleCLSID = metadata_to_clsid("MD_ROLE");
+constexpr ibClassId g_metaSectionCLSID = metadata_to_clsid("MD_SSYST");
+constexpr ibClassId g_metaPictureCLSID = metadata_to_clsid("MD_PICTR");
+constexpr ibClassId g_metaLanguageCLSID = metadata_to_clsid("MD_LANG");
 
 //ADVANCED OBJECTS
-constexpr ibClassID g_metaAttributeCLSID = metadata_to_clsid("MD_ATTR");
-constexpr ibClassID g_metaFormCLSID = metadata_to_clsid("MD_FRM");
-constexpr ibClassID g_metaTemplateCLSID = metadata_to_clsid("MD_TMPL");
-constexpr ibClassID g_metaCommandCLSID       = metadata_to_clsid("MD_OCMD");   // OBJECT command (under a business object, like Form)
-constexpr ibClassID g_metaModuleCLSID = metadata_to_clsid("MD_MOD");
-constexpr ibClassID g_metaManagerCLSID = metadata_to_clsid("MD_MNGR");
-constexpr ibClassID g_metaTableCLSID = metadata_to_clsid("MD_TBL");
-constexpr ibClassID g_metaTableRefCLSID = metadata_to_clsid("MD_TBLR");   // DB-backed tabular section (reference owner); MD_TBL stays RAM-only (data tools/reports)
+constexpr ibClassId g_metaAttributeCLSID = metadata_to_clsid("MD_ATTR");
+constexpr ibClassId g_metaFormCLSID = metadata_to_clsid("MD_FRM");
+constexpr ibClassId g_metaTemplateCLSID = metadata_to_clsid("MD_TMPL");
+constexpr ibClassId g_metaCommandCLSID       = metadata_to_clsid("MD_OCMD");   // OBJECT command (under a business object, like Form)
+constexpr ibClassId g_metaModuleCLSID = metadata_to_clsid("MD_MOD");
+constexpr ibClassId g_metaManagerCLSID = metadata_to_clsid("MD_MNGR");
+constexpr ibClassId g_metaTableCLSID = metadata_to_clsid("MD_TBL");
+constexpr ibClassId g_metaTableRefCLSID = metadata_to_clsid("MD_TBLR");   // DB-backed tabular section (reference owner); MD_TBL stays RAM-only (data tools/reports)
 // The KEY stays "MD_SKTB" deliberately: it is an opaque body key that stored applications and
 // DB rows already carry, not a name. Renaming it would change every id derived from it.
-constexpr ibClassID g_metaAccountDimensionKindsTableCLSID = metadata_to_clsid("MD_SKTB");
+constexpr ibClassId g_metaAccountDimensionKindsTableCLSID = metadata_to_clsid("MD_SKTB");
 // The relations of a chart of calculation types (Displacing, Base, Leading — one class, three
 // instances) — a predefined section of the same shape, declared HERE rather than beside the calculation
 // ids below, because what decides where an id must be written is the FAMILY it joins (a tabular section)
 // and not the subject it is about. The KEY stays "MD_DSTB" for the reason given for MD_SKTB just above:
 // the class began as the displacement table alone, and a stored chart already carries the key.
-constexpr ibClassID g_metaCalculationTypeRelationTableCLSID = metadata_to_clsid("MD_DSTB");
+constexpr ibClassId g_metaCalculationTypeRelationTableCLSID = metadata_to_clsid("MD_DSTB");
 
 // EVERY id whose class derives from ibValueMetaObjectTableData — the RAM and DB-backed variants plus
 // each PREDEFINED section registered under an id of its own. The metadata walks filter tabular
@@ -93,70 +93,70 @@ constexpr ibClassID g_metaCalculationTypeRelationTableCLSID = metadata_to_clsid(
 // cannot be redefined out from under a translation unit. It IS the walks' parameter type, so every
 // call site keeps its braces and this one passes by name — the backing array of a namespace-scope
 // initializer_list has static storage duration, so there is nothing to outlive.
-inline constexpr std::initializer_list<ibClassID> g_tabularSectionCLSIDs = {
+inline constexpr std::initializer_list<ibClassId> g_tabularSectionCLSIDs = {
 	g_metaTableCLSID, g_metaTableRefCLSID, g_metaAccountDimensionKindsTableCLSID,
 	g_metaCalculationTypeRelationTableCLSID
 };
-constexpr ibClassID g_metaEnumCLSID = metadata_to_clsid("MD_ENUM");
-constexpr ibClassID g_metaDimensionCLSID = metadata_to_clsid("MD_DMNT");
-constexpr ibClassID g_metaResourceCLSID = metadata_to_clsid("MD_RESS");
+constexpr ibClassId g_metaEnumCLSID = metadata_to_clsid("MD_ENUM");
+constexpr ibClassId g_metaDimensionCLSID = metadata_to_clsid("MD_DMNT");
+constexpr ibClassId g_metaResourceCLSID = metadata_to_clsid("MD_RESS");
 
 // THE KINDS OF ACCOUNTING A CHART DECLARES — a boolean field of the ACCOUNT ("is this account kept in
 // currency"), and a tick-box column of the account's dimension-kinds table ("is it kept in currency by
 // THIS breakdown"). Two ids because a register names them apart: a resource belongs to a kind of
 // accounting AND is kept by a breakdown's kind, and the two lists must not mix.
-constexpr ibClassID g_metaAccountingKindCLSID = metadata_to_clsid("MD_ACKD");
-constexpr ibClassID g_metaAccountDimensionAccountingKindCLSID = metadata_to_clsid("MD_ADKD");
+constexpr ibClassId g_metaAccountingKindCLSID = metadata_to_clsid("MD_ACKD");
+constexpr ibClassId g_metaAccountDimensionAccountingKindCLSID = metadata_to_clsid("MD_ADKD");
 
 //SPECIAL OBJECTS
-constexpr ibClassID g_metaPredefinedAttributeCLSID = metadata_to_clsid("MD_DATT");
+constexpr ibClassId g_metaPredefinedAttributeCLSID = metadata_to_clsid("MD_DATT");
 
 // A SHARED ATTRIBUTE — declared once under Shared, carried by many objects. Two ids, because
 // there are two things: the DECLARATION a person writes, and the COPY it puts inside every
-// object that is checked into its composition. The copy is a real child with its own metaID —
+// object that is checked into its composition. The copy is a real child with its own metaId —
 // that is what gives it a column of its own (fld<metaId>) and takes it through restructuring
 // with its owner, exactly as any attribute goes.
-constexpr ibClassID g_metaSharedAttributeCLSID = metadata_to_clsid("MD_SATT");
-constexpr ibClassID g_metaSharedAttributeColumnCLSID = metadata_to_clsid("MD_SATC");
+constexpr ibClassId g_metaSharedAttributeCLSID = metadata_to_clsid("MD_SATT");
+constexpr ibClassId g_metaSharedAttributeColumnCLSID = metadata_to_clsid("MD_SATC");
 
 //MAIN OBJECTS
-constexpr ibClassID g_metaConstantCLSID = metadata_to_clsid("MD_CONS");
-constexpr ibClassID g_metaCatalogCLSID = metadata_to_clsid("MD_CAT");
-constexpr ibClassID g_metaDocumentCLSID = metadata_to_clsid("MD_DOC");
-constexpr ibClassID g_metaEnumerationCLSID = metadata_to_clsid("MD_ENM");
-constexpr ibClassID g_metaDataToolCLSID = metadata_to_clsid("MD_DTL");
-constexpr ibClassID g_metaReportCLSID = metadata_to_clsid("MD_RPT");
-constexpr ibClassID g_metaInformationRegisterCLSID = metadata_to_clsid("MD_INFR");
-constexpr ibClassID g_metaAccumulationRegisterCLSID = metadata_to_clsid("MD_ACCR");
+constexpr ibClassId g_metaConstantCLSID = metadata_to_clsid("MD_CONS");
+constexpr ibClassId g_metaCatalogCLSID = metadata_to_clsid("MD_CAT");
+constexpr ibClassId g_metaDocumentCLSID = metadata_to_clsid("MD_DOC");
+constexpr ibClassId g_metaEnumerationCLSID = metadata_to_clsid("MD_ENM");
+constexpr ibClassId g_metaDataToolCLSID = metadata_to_clsid("MD_DTL");
+constexpr ibClassId g_metaReportCLSID = metadata_to_clsid("MD_RPT");
+constexpr ibClassId g_metaInformationRegisterCLSID = metadata_to_clsid("MD_INFR");
+constexpr ibClassId g_metaAccumulationRegisterCLSID = metadata_to_clsid("MD_ACCR");
 // PARAMETERIZED scheduled job — serves the DATA: a reference object whose ROWS are its instances,
 // beside the predefined kind above (docs/private/scheduled-jobs.md § 3). A main-branch object, not a
 // common one, precisely because it has a table, a reference and a card.
-constexpr ibClassID g_metaParameterizedJobCLSID = metadata_to_clsid("MD_PJOB");
+constexpr ibClassId g_metaParameterizedJobCLSID = metadata_to_clsid("MD_PJOB");
 
 //ACCOUNTING OBJECTS
-constexpr ibClassID g_metaChartOfCharacteristicTypesCLSID = metadata_to_clsid("MD_CHRC");
-constexpr ibClassID g_metaChartOfAccountsCLSID = metadata_to_clsid("MD_CHOA");
-constexpr ibClassID g_metaAccountingRegisterCLSID = metadata_to_clsid("MD_AREG");
+constexpr ibClassId g_metaChartOfCharacteristicTypesCLSID = metadata_to_clsid("MD_CHRC");
+constexpr ibClassId g_metaChartOfAccountsCLSID = metadata_to_clsid("MD_CHOA");
+constexpr ibClassId g_metaAccountingRegisterCLSID = metadata_to_clsid("MD_AREG");
 
 //CALCULATION OBJECTS
-constexpr ibClassID g_metaChartOfCalculationTypesCLSID = metadata_to_clsid("MD_CHCL");
-constexpr ibClassID g_metaCalculationRegisterCLSID = metadata_to_clsid("MD_CREG");
+constexpr ibClassId g_metaChartOfCalculationTypesCLSID = metadata_to_clsid("MD_CHCL");
+constexpr ibClassId g_metaCalculationRegisterCLSID = metadata_to_clsid("MD_CREG");
 
 // SEQUENCES — up to which point the documents of a key have been posted in order (sequence-arc.md)
-constexpr ibClassID g_metaSequenceCLSID = metadata_to_clsid("MD_SEQN");
+constexpr ibClassId g_metaSequenceCLSID = metadata_to_clsid("MD_SEQN");
 
 // DOCUMENT JOURNALS — one list over the documents of several kinds (partial/documentJournal.h)
-constexpr ibClassID g_metaDocumentJournalCLSID = metadata_to_clsid("MD_DJRN");
+constexpr ibClassId g_metaDocumentJournalCLSID = metadata_to_clsid("MD_DJRN");
 
 // EXTERNAL
-constexpr ibClassID g_metaExternalDataToolCLSID = metadata_to_clsid("MD_EDTL");
-constexpr ibClassID g_metaExternalReportCLSID = metadata_to_clsid("MD_ERPT");
+constexpr ibClassId g_metaExternalDataToolCLSID = metadata_to_clsid("MD_EDTL");
+constexpr ibClassId g_metaExternalReportCLSID = metadata_to_clsid("MD_ERPT");
 
 //*******************************************************************************
 //*                             ibValueMetaObject                                *
 //*******************************************************************************
 
-#define defaultMetaID 1000
+#define defaultMetaId 1000
 
 //flags metaobject event 
 enum metaObjectFlags {
@@ -236,7 +236,7 @@ struct ibMetaMenuItem {
 	// names one has nothing to state — GetIcon() is right there and cannot go stale; an item that
 	// names none says which picture it wants, so an icon is never lost for want of somewhere to put
 	// it. Empty means "ask the metaobject", which is the ordinary case.
-	ibClassID          m_picture = 0;
+	ibClassId          m_picture = 0;
 
 	ibMetaMenuItem() = default;
 
@@ -246,9 +246,9 @@ struct ibMetaMenuItem {
 	// out of the list — a toolbar button with a single meaning — because matching the name would
 	// be matching a string.
 	ibMetaMenuItem(ibMetaMenuKind kind, const ibString& name, const ibString& caption,
-		ibValueMetaObject* metaObject, const ibClassID& picture = 0, int id = ibNOT_FOUND)
+		ibValueMetaObject* metaObject, const ibClassId& picture = 0, int id = ibNOT_FOUND)
 		: m_kind(kind), m_name(name), m_caption(caption), m_id(id), m_metaObject(metaObject), m_picture(picture) {}
-	ibMetaMenuItem(const ibString& name, const ibString& caption, int id, const ibClassID& picture = 0)
+	ibMetaMenuItem(const ibString& name, const ibString& caption, int id, const ibClassId& picture = 0)
 		: m_kind(ibMetaMenuKind::Editor), m_name(name), m_caption(caption), m_id(id), m_picture(picture) {}
 };
 
@@ -300,8 +300,11 @@ public:
 	}
 
 	//system attributes
-	ibMetaID GetMetaID() const { return m_metaId; }
-	void SetMetaID(const ibMetaID& id) { m_metaId = id; }
+	ibMetaId GetMetaId() const { return m_metaId; }
+	void SetMetaId(const ibMetaId& id) { m_metaId = id; }
+
+	// …AND AS THE APPLICATION SEES IT — what its types' ids, its tables' names and every registry by number key on.
+	ibAppMetaId GetAppMetaId() const { return m_metaId; }
 
 	ibString GetName() const { return m_propertyName->GetValueAsString(); }
 	// THE ONE DOOR THE STORED NAME CHANGES THROUGH — so it is where the metadata registry is told
@@ -374,10 +377,10 @@ public:
 		}
 	}
 
-	inline bool CompareId(const ibMetaID& id) const { return m_metaId == id; }
+	inline bool CompareId(const ibMetaId& id) const { return m_metaId == id; }
 	inline bool CompareGuid(const ibGuid& guid) const { return m_metaGuid == guid; }
 
-	operator ibMetaID() const { return m_metaId; }
+	operator ibMetaId() const { return m_metaId; }
 
 
 public:
@@ -496,18 +499,18 @@ public:
 	ibString GetDocPath() const { return m_metaGuid.GetGuid().str(); }
 
 	// Resolve a child's clsid against THIS owner: returns the canonical clsid the owner hosts
-	// (possibly remapped) or 0 if it does not host this child. ibClassID is UNSIGNED, so 0 — not
+	// (possibly remapped) or 0 if it does not host this child. ibClassId is UNSIGNED, so 0 — not
 	// -1 — is the "not allowed" sentinel (a real clsid is always > 0, see CreateMetaObject's
 	// ibASSERT(clsid != 0)). This is the single "may I host this child, and as what" gate — it
 	// replaces the old bool FilterChild + a separate remap. A tabular section comes in two clsids
 	// of the same kind: RAM (MD_TBL, data tools/reports) and DB-backed reference (MD_TBLR,
 	// catalogs/documents); each owner maps either input to ITS variant, so a tabular section
 	// copy/pastes across owner kinds. CreateMetaObject builds the RETURNED clsid. Owners override.
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const { return 0; }
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const { return 0; }
 
 	// Bool view of ResolveChild for the many filter-only call sites (copy/serialize walkers):
 	// a resolved clsid is > 0; 0 means the child is not allowed.
-	bool FilterChild(const ibClassID& clsid) const { return ResolveChild(clsid) > 0; }
+	bool FilterChild(const ibClassId& clsid) const { return ResolveChild(clsid) > 0; }
 
 	// (May this object be part of a composition? — ibCompositionObject::IsCompositionAllowed,
 	// compositionHelper.h. The question lives with the mechanism that asks it.)
@@ -776,11 +779,11 @@ protected:
 protected:
 
 #pragma region interface_h
-	virtual void DoSetInterface(const ibMetaID& id, const bool& val = true) override;
+	virtual void DoSetInterface(const ibAppMetaId& id, const bool& val = true) override;
 #pragma endregion
 
 #pragma region feature_option_h
-	virtual void DoSetFeatureOption(const ibMetaID& id, const bool& val = true) override;
+	virtual void DoSetFeatureOption(const ibAppMetaId& id, const bool& val = true) override;
 #pragma endregion
 
 #pragma region role_h
@@ -798,7 +801,7 @@ protected:
 	template <typename _T1>
 	bool FillArrayObjectByFilter(
 		std::vector<_T1*>& array,
-		std::initializer_list<ibClassID> filter,
+		std::initializer_list<ibClassId> filter,
 		const bool use_child_filter = false) const
 	{
 		for (ibValueMetaObject* child : m_children) {
@@ -808,7 +811,7 @@ protected:
 
 			if (filter.size() > 0) {
 				bool success = false;
-				ibClassID child_clsid = child->GetClassType();
+				ibClassId child_clsid = child->GetClassType();
 				for (const auto filter_clsid : filter) {
 					if (child_clsid == filter_clsid) {
 						success = true;
@@ -836,7 +839,7 @@ protected:
 
 	template<typename _T1>
 	_T1* FindObjectByFilter(const ibString& name,
-		const std::initializer_list<ibClassID> filter,
+		const std::initializer_list<ibClassId> filter,
 		const bool use_child_filter = false) const
 	{
 		if (name.IsEmpty())
@@ -859,7 +862,7 @@ protected:
 				if (filter.size() == 0)
 					return dynamic_cast<_T1*>(child);
 
-				const ibClassID child_clsid = child->GetClassType();
+				const ibClassId child_clsid = child->GetClassType();
 				for (const auto filter_clsid : filter) {
 					if (child_clsid == filter_clsid)
 						return static_cast<_T1*>(child);
@@ -894,8 +897,8 @@ protected:
 	}
 
 	template<typename _T1>
-	_T1* FindObjectByFilter(const ibMetaID& id,
-		const std::initializer_list<ibClassID> filter,
+	_T1* FindObjectByFilter(const ibMetaId& id,
+		const std::initializer_list<ibClassId> filter,
 		const bool use_child_filter = false) const
 	{
 		if (id <= 0)
@@ -917,7 +920,7 @@ protected:
 				if (filter.size() > 0) {
 
 					bool success = false;
-					ibClassID child_clsid = child->GetClassType();
+					ibClassId child_clsid = child->GetClassType();
 					for (const auto filter_clsid : filter) {
 						if (child_clsid == filter_clsid) {
 							success = true;
@@ -948,7 +951,7 @@ protected:
 
 	template<typename _T1>
 	_T1* FindObjectByFilter(const ibGuid& id,
-		const std::initializer_list<ibClassID> filter,
+		const std::initializer_list<ibClassId> filter,
 		const bool use_child_filter = false) const
 	{
 		if (!id.isValid())
@@ -967,7 +970,7 @@ protected:
 				if (filter.size() > 0) {
 
 					bool success = false;
-					ibClassID child_clsid = child->GetClassType();
+					ibClassId child_clsid = child->GetClassType();
 					for (const auto filter_clsid : filter) {
 						if (child_clsid == filter_clsid) {
 							success = true;
@@ -1005,7 +1008,7 @@ protected:
 	mutable ibGuid m_metaCopyGuid, m_metaPasteGuid;
 
 	int m_metaFlags;
-	ibMetaID m_metaId;			//type id (default is undefined)
+	ibMetaId m_metaId;			//type id (default is undefined)
 	ibUniqueKey m_metaGuid;
 
 	ibMetaData* m_metaData;

@@ -37,10 +37,10 @@ void ibValueMetaObjectRecordDataRef::FillSourceExplorer(ibSourceDataObject::ibSo
 			//
 			// ⚠ IT COMPILED, because bool converts to an integer without a word. What it produced was
 			// a list whose every column header read the same and whose values could not be found at
-			// all — an assert deep in GetValueByMetaID, three tiers from here (Max, 2026-09-06,
+			// all — an assert deep in GetValueByMetaId, three tiers from here (Max, 2026-09-06,
 			// pointing straight at this line: "the id is lost here").
 			explorer.AppendColumn(a, a->GetColumnId(), /*enabled*/true,
-				/*visible*/ IsDataReference(a->GetMetaID()));
+				/*visible*/ IsDataReference(a->GetAppMetaId()));
 }
 
 // DOCUMENT variant — reference / deletion mark / data version hidden; number / date / posted / attributes visible.
@@ -48,7 +48,7 @@ void ibValueMetaObjectRecordDataMutableRef::FillSourceExplorer(ibSourceDataObjec
 {
 	for (const ibValueMetaObjectAttributeBase* a : GetGenericAttributeArrayObject()) {
 		if (a == nullptr) continue;
-		const ibMetaID id = a->GetMetaID();
+		const ibAppMetaId id = a->GetAppMetaId();
 		const bool hidden = IsDataReference(id) || IsDataDeletionMark(id) || IsDataVersion(id);
 		explorer.AppendColumn(a, a->GetColumnId(), /*enabled*/true, /*visible*/ !hidden);
 	}
@@ -74,7 +74,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::FillSourceExplorer(ibSource
 
 	for (const ibValueMetaObjectAttributeBase* a : GetGenericAttributeArrayObject()) {
 		if (a == nullptr) continue;
-		const ibMetaID id = a->GetMetaID();
+		const ibAppMetaId id = a->GetAppMetaId();
 		const bool hidden = IsDataReference(id) || IsDataDeletionMark(id) || IsDataVersion(id)
 		                 || IsDataPredefinedName(id) || IsDataFolder(id)
 		                 || (IsDataParent(id) && parentIsTheTree);
@@ -89,13 +89,13 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::FillSourceExplorer(ibSource
 }
 
 // SELECT value — a record's picker value = its REFERENCE cell, read from the row's DEFAULT columns by the
-// reference attribute's metaID (the metaobject knows it; the reference is always among the default columns). On the
+// reference attribute's metaId (the metaobject knows it; the reference is always among the default columns). On the
 // ref base, so catalog / document / enum / charts all get it. Lifted from the list models' GetItemSelectValue.
 ibValue ibValueMetaObjectRecordDataRef::GetSelectValue(const ibRowMetaValues& rowValues) const
 {
 	ibValue refVal;
 	if (const ibValueMetaObjectAttributePredefined* ref = GetDataReference()) {
-		const ibRowMetaValues::const_iterator it = rowValues.find(ref->GetMetaID());
+		const ibRowMetaValues::const_iterator it = rowValues.find(ref->GetColumnId());
 		if (it != rowValues.end())
 			refVal = it->second;
 	}
@@ -107,7 +107,7 @@ ibValue ibValueMetaObjectRecordDataRef::GetSelectValue(const ibRowMetaValues& ro
 ibUniqueKey ibValueMetaObjectRecordDataRef::GetItemKey(const ibRowMetaValues& rowValues) const
 {
 	if (const ibValueMetaObjectAttributePredefined* ref = GetDataReference()) {
-		const ibRowMetaValues::const_iterator it = rowValues.find(ref->GetMetaID());
+		const ibRowMetaValues::const_iterator it = rowValues.find(ref->GetColumnId());
 		if (it != rowValues.end()) {
 			ibValueReferenceDataObject* refObj = nullptr;
 			if (it->second.ConvertToValue(refObj) && refObj != nullptr)
@@ -128,16 +128,16 @@ static bool ibRowFlag(const ibRowMetaValues& rowValues, const ibValueMetaObjectA
 {
 	if (attribute == nullptr)
 		return false;
-	const ibRowMetaValues::const_iterator it = rowValues.find(attribute->GetMetaID());
+	const ibRowMetaValues::const_iterator it = rowValues.find(attribute->GetColumnId());
 	return it != rowValues.end() && it->second.GetBoolean();
 }
 
-ibPictureID ibValueMetaObjectRecordDataMutableRef::GetRowPicture(const ibRowMetaValues& rowValues) const
+ibPictureId ibValueMetaObjectRecordDataMutableRef::GetRowPicture(const ibRowMetaValues& rowValues) const
 {
 	return ibRowFlag(rowValues, GetDataDeletionMark()) ? g_picRowItemDeletedCLSID : g_picRowItemCLSID;
 }
 
-ibPictureID ibValueMetaObjectRecordDataHierarchyMutableRef::GetRowPicture(const ibRowMetaValues& rowValues) const
+ibPictureId ibValueMetaObjectRecordDataHierarchyMutableRef::GetRowPicture(const ibRowMetaValues& rowValues) const
 {
 	if (ibRowFlag(rowValues, GetDataIsFolder()))
 		return ibRowFlag(rowValues, GetDataDeletionMark()) ? g_picRowFolderDeletedCLSID : g_picRowFolderCLSID;
@@ -149,7 +149,7 @@ ibPictureID ibValueMetaObjectRecordDataHierarchyMutableRef::GetRowPicture(const 
 // metaobject so a metadata-blind dynamic list reaches it through the source descriptor. Execute is BY KEY (the
 // front-owned row's handle) + srcForm (parent / to refresh). Hierarchy adds AddFolder, Document adds Post.
 // ---------------------------------------------------------------------------------------------------------
-void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// ⭐ THE KEYS, the same in every list (Max, 2026-11-30): Insert adds, F9 copies, F2 changes, Delete takes the row away
 	// — here by MARKING it, which can be taken back; the record goes for good only with Shift+Delete.
@@ -173,7 +173,7 @@ static void ibFillFromTheList(ibSourceDataObject* obj, const ibBackendValueForm*
 	ibChoiceLinkResolver::Fill(holder, srcForm->GetFormRequest().m_create);
 }
 
-void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionID id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
 {
 	try {
 		switch (id)
@@ -249,7 +249,7 @@ void ibValueMetaObjectRecordDataMutableRef::ShowValueByKey(const ibUniqueKey& ke
 // column), so a flat catalog reaching here shows none. eAddFolder opens a NEW folder form; the rest goes to the
 // base. NOTE: parent-nesting (create inside the selected folder) is model-side (ResolveParentForNew reads the
 // node) — the key-only command interface creates at root for now; the opened form lets the user set parent.
-void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
 {
 	// AddFolder goes FIRST (as in the legacy folder list), then the writeable base set. Only the
 	// folders-and-items arrangement offers it: an ITEM hierarchy (a chart of accounts) is a flat list plus
@@ -261,7 +261,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const 
 	ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(formType, commands);   // Add/Copy/Edit/Delete/MarkAsDelete
 }
 
-void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
 {
 	if (id == eAddFolder || id == eAddValue) {
 		// CREATE always anchors on the ANCHOR (never the selected row): the front computed it per view mode — a
@@ -285,17 +285,17 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionID id
 					bool nestInsideAnchor = IsItemHierarchy();
 					if (!nestInsideAnchor && HasFolders()) {   // …and only folders have an IsFolder to ask
 						ibValue isFolder;
-						sel->GetValueByMetaID(GetDataIsFolder()->GetMetaID(), isFolder);
+						sel->GetValueByMetaId(GetDataIsFolder()->GetAppMetaId(), isFolder);
 						nestInsideAnchor = isFolder.GetBoolean();
 					}
-					sel->GetValueByMetaID(nestInsideAnchor ? GetDataReference()->GetMetaID() : GetDataParent()->GetMetaID(), parent);
+					sel->GetValueByMetaId(nestInsideAnchor ? GetDataReference()->GetAppMetaId() : GetDataParent()->GetAppMetaId(), parent);
 				}
 			}
 			const ibObjectMode mode = (id == eAddFolder) ? ibObjectMode::OBJECT_FOLDER : ibObjectMode::OBJECT_ITEM;
 			ibValuePtr<ibValueRecordDataObjectHierarchyRef> obj(CreateObjectValue(mode));
 			if (obj != nullptr) {
 				if (!parent.IsEmpty())
-					obj->SetValueByMetaID(GetDataParent()->GetMetaID(), parent);   // pre-fill the parent from the browsed folder
+					obj->SetValueByMetaId(GetDataParent()->GetAppMetaId(), parent);   // pre-fill the parent from the browsed folder
 				ibFillFromTheList(obj, srcForm);
 				obj->ShowFormValue(ibFormRequest(), dynamic_cast<ibBackendControlFrame*>(srcForm));
 			}
@@ -313,7 +313,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionID id
 // (document movements) shows none. Execute / open run through the RECORD MANAGER (by the row's key-pair). Select =
 // the composite record key. Lifted from ibValueListRegisterObject.
 // ---------------------------------------------------------------------------------------------------------
-void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	if (HasRecorder())   // recorder-based register (document movements) — no independent commands
 		return;
@@ -323,7 +323,7 @@ void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormID& /*formT
 	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));   // no mark: its only delete
 }
 
-void ibValueMetaObjectRegisterData::CallAsCommand(ibActionID id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectRegisterData::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
 {
 	if (!HasRecordManager())
 		return;
@@ -383,7 +383,7 @@ void ibValueMetaObjectRegisterData::ShowValueByKey(const ibUniqueKey& key, ibBac
 			if (metaRecorder == nullptr)
 				return;
 			const ibRowMetaValues& keyValues = key.GetKeyValues();
-			auto it = keyValues.find(metaRecorder->GetMetaID());
+			auto it = keyValues.find(metaRecorder->GetColumnId());
 			if (it != keyValues.end()) {
 				ibValue recorderVal = it->second;
 				recorderVal.ShowValue();
@@ -421,11 +421,11 @@ ibUniqueKey ibValueMetaObjectRegisterData::GetItemKey(const ibRowMetaValues& row
 
 // The record, or the same shaded when it is switched off. A register whose rows carry no activity cell (one
 // written without a recorder) has only active records.
-ibPictureID ibValueMetaObjectRegisterData::GetRowPicture(const ibRowMetaValues& rowValues) const
+ibPictureId ibValueMetaObjectRegisterData::GetRowPicture(const ibRowMetaValues& rowValues) const
 {
 	const ibValueMetaObjectAttributePredefined* const active = GetRegisterActive();
 	if (active != nullptr) {
-		const ibRowMetaValues::const_iterator it = rowValues.find(active->GetMetaID());
+		const ibRowMetaValues::const_iterator it = rowValues.find(active->GetColumnId());
 		if (it != rowValues.end() && !it->second.IsEmpty() && !it->second.GetBoolean())
 			return g_picRowRecordInactiveCLSID;
 	}

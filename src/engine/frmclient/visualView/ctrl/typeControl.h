@@ -38,7 +38,7 @@ public:
 
 private:
 
-	static bool SimpleChoice(ibControlFrame* ownerValue, const ibClassID& clsid, wxWindow* parent);
+	static bool SimpleChoice(ibControlFrame* ownerValue, const ibClassId& clsid, wxWindow* parent);
 	// False: nothing to offer.
 	static bool QuickChoice(ibControlFrame* ownerValue, const ibChooseValueRequest& request, wxWindow* parent);
 };

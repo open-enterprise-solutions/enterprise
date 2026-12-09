@@ -111,7 +111,7 @@ struct DataExchangeFix : ::testing::Test {
 		marked->SetName(wxT("Marked"));
 		role->SetName(wxT("Loader"));
 		// A role with administration grants everything and filters nothing.
-		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetMetaID(), false));
+		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
 
 		const ibValueMetaObjectModule* module = loaded->GetObjectModule();
 		ASSERT_NE(module, nullptr);
@@ -179,7 +179,7 @@ struct DataExchangeFix : ::testing::Test {
 		user.m_strUserGuid = wxT("33333333-3333-3333-3333-333333333333");
 		user.m_strUserName = wxT("loader");
 		ibUserInfo::ibUserRole membership;
-		membership.m_miRoleId = role->GetMetaID();
+		membership.m_miRoleId = role->GetAppMetaId();
 		membership.m_strRoleName = wxT("Loader");
 		user.m_roleArray.push_back(membership);
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();

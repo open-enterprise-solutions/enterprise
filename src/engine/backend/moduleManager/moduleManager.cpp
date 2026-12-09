@@ -678,7 +678,7 @@ SYSTEM_TYPE_REGISTER(ibValueModuleManagerRuntimeApplication, "ApplicationModuleM
 
 // The lightweight base unit (studio's compiled shared-module value) needs its
 // OWN factory registration: the studio puts it into the compile module's
-// context, and PrepareModuleData calls GetClassType() on it → GetTypeIDByRef
+// context, and PrepareModuleData calls GetClassType() on it → GetTypeIdByRef
 // asserts on an unregistered wxClassInfo. The runtime unit (SO_MODL) derives from
 // it but is a distinct type.
 SYSTEM_TYPE_REGISTER(ibValueModuleManager::ibValueModuleUnit, "ModuleUnit", system_to_clsid("SO_MODB"));

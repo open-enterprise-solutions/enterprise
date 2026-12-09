@@ -77,12 +77,12 @@ public:
 	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) override;
 	virtual ibValue GetEmptyRow() override;
 	// Add child first, then the table's — as a catalog's Add folder stands before its Add.
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override {
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {
 		commands.emplace_back(eAddChild, ibT("AddChild"), _("Add child"), g_picAddFolderCLSID, ibT("Ctrl+F9"), true);
 		ibValueModelTableBase::GetCommandCollection(formType, commands);
 	}
 	// Add child is Add with the selected row as the anchor: the new row goes after it, and inherits it as its parent.
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
 		if (lNumAction == eAddChild) {
 			AddValue(ctx.m_selection, ctx.m_selection);
 			return;
@@ -95,7 +95,7 @@ public:
 	virtual void DescribeReturnLine(ibMemberTable& helper) const override;   // the columns, then Rows, Parent, Level
 	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;    // + the two cells, empty
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;   // Columns, Rows
-	virtual ibClassID GetSourceClassType() const override { return g_valueTreeCLSID; }
+	virtual ibClassId GetSourceClassType() const override { return g_valueTreeCLSID; }
 	virtual ibPicture GetIcon() const override;
 
 	// The rows under `parent` (empty — the top), in row order; null when there are none. The index's own vector: a change

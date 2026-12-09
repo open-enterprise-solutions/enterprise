@@ -69,7 +69,7 @@ private:
 wxIMPLEMENT_DYNAMIC_CLASS(ibPictureCacheModule, wxModule);
 
 // A backend picture's number as the server writes it — a decimal: a std::uint64_t is past what a JSON number keeps.
-wxString IdOf(ibPictureID id)
+wxString IdOf(ibPictureId id)
 {
 	return wxString::Format(wxT("%llu"), static_cast<unsigned long long>(id));
 }
@@ -98,7 +98,7 @@ wxBitmap BitmapOf(const ibPicture& picture, int pixels)
 ibPicture EngineOf(const wxString& id)
 {
 	unsigned long long number = 0;
-	return id.ToULongLong(&number) ? ibPictureRegistry::GetPicture(static_cast<ibPictureID>(number)) : ibPicture();
+	return id.ToULongLong(&number) ? ibPictureRegistry::GetPicture(static_cast<ibPictureId>(number)) : ibPicture();
 }
 
 // THE PICTURE OF THAT ID, as it is kept — asked for the first time it is named; none: there is none of that id.
@@ -187,7 +187,7 @@ wxBitmap ibProtocolPicture(const wxString& id)
 	return KeptOf(id).bitmap;
 }
 
-wxBitmap ibProtocolPictureById(ibPictureID id)
+wxBitmap ibProtocolPictureById(ibPictureId id)
 {
 	return id != 0 ? ibProtocolPicture(IdOf(id)) : wxBitmap();
 }

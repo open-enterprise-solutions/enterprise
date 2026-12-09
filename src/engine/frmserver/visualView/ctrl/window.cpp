@@ -97,7 +97,7 @@ bool ibValueWindow::WriteData(ibDataNode& node) const
 bool ibValueWindowComposite::GetCommandByHop(const ibCommandHop& hop, ibValue& out)
 {
 	auto actions = GetStandardCommands(GetTypeForm());
-	if (!actions.GetNameByID((ibActionID)hop.m_id).IsEmpty()) {
+	if (!actions.GetNameById((ibActionId)hop.m_id).IsEmpty()) {
 		out = static_cast<const ibValue*>(this);   // this composite IS the action runtime; caller runs CallAsAction(id)
 		return true;
 	}

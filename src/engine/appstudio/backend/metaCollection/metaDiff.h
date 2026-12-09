@@ -32,14 +32,14 @@
 // generic folder art (wxART_COMMON_FOLDER) instead of looking up a
 // per-class glyph. Mirrors the m_treeSHARED umbrella in
 // treeApplication_impl.cpp (line 1473).
-inline constexpr ibClassID g_diffSharedUmbrellaClsid = make_clsid("UI_COMN", ibClassKind_None);   // header-defined: constexpr + ODR-safe
+inline constexpr ibClassId g_diffSharedUmbrellaClsid = make_clsid("UI_COMN", ibClassKind_None);   // header-defined: constexpr + ODR-safe
 
 // Sentinel CLSID for the synthetic "Properties" group node the walker
 // inserts under every paired metadata object. Contains one child row
 // per property (m_propertyName / m_leftValue / m_rightValue on the
 // child record); the comparison itself is property-by-property via
 // CompareObject, so this group makes the property-level delta visible.
-inline constexpr ibClassID g_diffPropertiesGroupClsid = make_clsid("UI_PROP", ibClassKind_None);   // header-defined: constexpr + ODR-safe
+inline constexpr ibClassId g_diffPropertiesGroupClsid = make_clsid("UI_PROP", ibClassKind_None);   // header-defined: constexpr + ODR-safe
 
 enum class ibMetaDiffStatus {
 	// CompareObject returned true and recursive children match: identical.
@@ -93,7 +93,7 @@ struct ibMetaDiffRecord {
 	// these between every pair node and its actual object children, so
 	// the diff tree mirrors the standard metadata-tree shape (see
 	// treeApplication_impl.cpp FillData).
-	ibClassID m_groupClsid = 0;
+	ibClassId m_groupClsid = 0;
 
 	// Property-row mode. When non-empty, this record represents a
 	// single ibProperty of the parent paired object — m_left/m_right
@@ -106,9 +106,9 @@ struct ibMetaDiffRecord {
 
 	// Filled from schema ApplicationCompare Records — the server's Walk has no live pointers on the client.
 	wxString m_name;
-	ibClassID m_iconClsid = 0;
-	ibMetaID m_leftId = 0;
-	ibMetaID m_rightId = 0;
+	ibClassId m_iconClsid = 0;
+	ibMetaId m_leftId = 0;
+	ibMetaId m_rightId = 0;
 
 	bool IsGroup() const { return m_groupClsid != 0; }
 	bool IsProperty() const { return !m_propertyName.IsEmpty(); }
@@ -119,7 +119,7 @@ struct ibMetaDiffRecord {
 		return m_left != nullptr ? m_left : m_right;
 	}
 
-	ibClassID GetIconClsid() const {
+	ibClassId GetIconClsid() const {
 		if (m_groupClsid != 0) return m_groupClsid;
 		return m_iconClsid;
 	}
@@ -165,7 +165,7 @@ public:
 	// unknown CLSIDs so the UI never shows an empty string.
 	// The two rows the comparison adds itself; a metatype's group caption (the engine's ibMetaGroupCaption) is the
 	// server's — its row would carry it, the raw symbol until then.
-	static wxString GroupLabelFor(ibClassID clsid) {
+	static wxString GroupLabelFor(ibClassId clsid) {
 		if (clsid == g_diffSharedUmbrellaClsid)             return ibGETTEXT_IN_CONTEXT("metadata branch", "Shared");
 		if (clsid == g_diffPropertiesGroupClsid)            return _("Properties");
 
@@ -180,7 +180,7 @@ public:
 	// shows them. Unknown CLSIDs sort after the known ones.
 	// The two rows the comparison adds itself ahead; a metatype's declared place (the engine's ibMetaGroupOrder) is the
 	// server's walk's.
-	static int GroupOrderRank(ibClassID clsid) {
+	static int GroupOrderRank(ibClassId clsid) {
 		if (clsid == g_diffSharedUmbrellaClsid)             return -2;
 		if (clsid == g_diffPropertiesGroupClsid)            return -1;
 		return 0;

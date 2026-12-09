@@ -29,6 +29,12 @@ ibVariant::ibVariant(long cParam)
 	m_fData = ibNumber(cParam);
 }
 
+ibVariant::ibVariant(long long cParam)
+	: m_typeClass(ibValueTypes::TYPE_NUMBER), m_bReadOnly(false), m_refCount(0), m_dData()
+{
+	m_fData = ibNumber(cParam);
+}
+
 // String ctors — the text goes into the union's word as it is (a copy of an ibString is one more owner, not the
 // characters); the empty string is the zeroed word itself.
 ibVariant::ibVariant(const char* cParam)
@@ -633,12 +639,12 @@ ibValueTypes ibVariant::GetType() const
 	return m_typeClass;
 }
 
-ibClassID ibVariant::GetClassType() const
+ibClassId ibVariant::GetClassType() const
 {
 	if (m_pRef != nullptr && IsReference())
 		return m_pRef->GetClassType();
 	if (m_typeClass < ibValueTypes::TYPE_REFFER)
-		return GetIDByVT(m_typeClass);
+		return GetIdByVT(m_typeClass);
 	return 0;   // an object that names no class of its own
 }
 
@@ -650,12 +656,12 @@ ibString ibVariant::GetClassName() const
 	return name != nullptr ? ibString(name) : ibString();          // …and an object that names none
 }
 
-ibClassID ibVariant::GetIDByVT(const ibValueTypes& valueType)
+ibClassId ibVariant::GetIdByVT(const ibValueTypes& valueType)
 {
-	return ::GetIDByVT(valueType);   // the core's table (core/core.h)
+	return ::GetIdByVT(valueType);   // the core's table (core/core.h)
 }
 
-ibValueTypes ibVariant::GetVTByID(const ibClassID& clsid)
+ibValueTypes ibVariant::GetVTById(const ibClassId& clsid)
 {
 	if (clsid == g_valueUndefinedCLSID)
 		return ibValueTypes::TYPE_EMPTY;
@@ -872,11 +878,11 @@ bool ibVariant::DoDeserialize(const ibDataNode& node)
 ibVariant ibVariant::FromNode(const ibDataNode& node)
 {
 	unsigned long long parsed = 0;
-	const ibClassID clsid = node.GetValue<ibString>(kValueFieldClsid).ToULongLong(&parsed) && parsed != 0
-		? static_cast<ibClassID>(parsed) : g_valueUndefinedCLSID;
+	const ibClassId clsid = node.GetValue<ibString>(kValueFieldClsid).ToULongLong(&parsed) && parsed != 0
+		? static_cast<ibClassId>(parsed) : g_valueUndefinedCLSID;
 	const auto data = node.FindField(kValueFieldData);
 
-	switch (GetVTByID(clsid)) {
+	switch (GetVTById(clsid)) {
 	case ibValueTypes::TYPE_NULL:    return ibVariant(ibValueTypes::TYPE_NULL);
 	case ibValueTypes::TYPE_BOOLEAN: return ibVariant(data && data->AsBool());
 	case ibValueTypes::TYPE_NUMBER:

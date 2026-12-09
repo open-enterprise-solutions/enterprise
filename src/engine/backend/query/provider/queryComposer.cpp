@@ -68,12 +68,12 @@ class ibSubqueryAggColumn final : public ibBackendColumnRawDB
 {
 public:
 	// `available` — whether what it folds may be shown (feature options), taken when it is made.
-	ibSubqueryAggColumn(const ibString& alias, ibMetaID id, bool available)
+	ibSubqueryAggColumn(const ibString& alias, ibQueryId id, bool available)
 		: ibBackendColumnRawDB(alias, RawType::Number), m_id(id), m_available(available) {}
-	ibMetaID GetColumnId() const override { return m_id; }
+	ibQueryId GetColumnId() const override { return m_id; }
 	bool IsAvailable() const override { return m_available; }
 private:
-	ibMetaID m_id;
+	ibQueryId m_id;
 	bool     m_available;
 };
 
@@ -99,7 +99,7 @@ public:
 	// `available` — what the road to `from` adds: a dot-walk's hops before its leaf (one of them hidden and
 	// the leaf goes with it).
 	// `role` — what the output is in a balance: the query's own `ROLE`, else the column's (the schema's answer).
-	ibSubqueryAliasColumn(const ibString& alias, const std::shared_ptr<const ibBackendQueryColumn>& from, ibMetaID id, bool available,
+	ibSubqueryAliasColumn(const ibString& alias, const std::shared_ptr<const ibBackendQueryColumn>& from, ibQueryId id, bool available,
 	                      ibBalanceRole role, int rank)
 		: m_alias(alias)
 		, m_physical(from != nullptr ? from->GetPhysicalName() : alias)
@@ -114,7 +114,7 @@ public:
 	ibString GetPhysicalName() const override { return m_physical; }
 	// The TYPE is the column's own — an alias renames, it does not re-type — taken at construction.
 	ibTypeDescription& GetTypeDesc() const override { return m_type; }
-	ibMetaID GetColumnId() const override { return m_id; }
+	ibQueryId GetColumnId() const override { return m_id; }
 	// …and so is whether it may be shown (feature options), for the same reason: taken, not pointed at.
 	bool IsAvailable() const override { return m_available; }
 	// …and what it is in a balance: a renamed opening balance is still one.
@@ -128,7 +128,7 @@ private:
 	ibString                  m_physical;
 	mutable ibTypeDescription m_type;   // GetTypeDesc returns a non-const ref (engine-wide signature)
 	const ibMetaData*         m_metaData;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	bool                      m_available;
 	ibBalanceRole             m_balanceRole;
 	int                       m_periodRank;
@@ -147,14 +147,14 @@ public:
 	// projection. Empty stays "unknown"; what is known travels. `available` — whether what it is
 	// computed from may be shown (feature options), taken when it is made: it keeps no inputs.
 	// `metaData` — the application whose values it holds (GetMetaData), the query's.
-	ibSubqueryExprColumn(const ibString& alias, ibMetaID id, const ibMetaData* metaData, const ibTypeDescription& type = ibTypeDescription(),
+	ibSubqueryExprColumn(const ibString& alias, ibQueryId id, const ibMetaData* metaData, const ibTypeDescription& type = ibTypeDescription(),
 	                     bool available = true, ibBalanceRole role = ibBalanceRole::None, int rank = 0)
 		: m_alias(alias), m_type(type), m_id(id), m_metaData(metaData), m_available(available), m_balanceRole(role), m_periodRank(rank) {}
 
 	ibString GetName() const override { return m_alias; }
 	ibString GetPhysicalName() const override { return m_alias; }
 	ibTypeDescription& GetTypeDesc() const override { return m_type; }
-	ibMetaID GetColumnId() const override { return m_id; }
+	ibQueryId GetColumnId() const override { return m_id; }
 	bool IsAvailable() const override { return m_available; }
 	// …and what the query SAID it is in a balance (`<expr> ROLE OPENING AS x`) — a computed field has no
 	// column of its own to say it.
@@ -165,7 +165,7 @@ public:
 private:
 	ibString                  m_alias;
 	mutable ibTypeDescription m_type;   // empty = unknown; GetTypeDesc returns a non-const ref
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	const ibMetaData*         m_metaData;
 	bool                      m_available;
 	ibBalanceRole             m_balanceRole;
@@ -365,7 +365,7 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 	// Month (slot 0 of M) beside its own Balance (slot 0 of Q): one key in the row, and the month read
 	// back the balance (a receivables report through the composer, 2026-09-11). So the ids of what is
 	// passed through are gathered first, and a minted one steps over them.
-	std::set<ibMetaID> passedThrough;
+	std::set<ibQueryId> passedThrough;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& g : m_inner->GetGroupBy())
 		if (g != nullptr) passedThrough.insert(g->GetColumnId());
 	for (const auto& sc : m_inner->GetSelectColumns())
@@ -375,7 +375,7 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 			if (c != nullptr) passedThrough.insert(c->GetColumnId());
 	size_t nextSlot = 0;
 	auto mintId = [&passedThrough, &nextSlot]() {
-		ibMetaID id;
+		ibQueryId id;
 		do { id = ibSynthSlotId(ibSynthKind::Subquery, nextSlot++); } while (passedThrough.contains(id));
 		return id;
 	};
@@ -489,7 +489,7 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 	// ⭐⭐ A MINTED NUMBER STEPS OVER EVERY ID HANDED IN — the derived ctor above says why: a column
 	// borrowed from another nested query carries an id minted there from the same zero, and two ids
 	// alike are one cell in the row.
-	std::set<ibMetaID> handedIn;
+	std::set<ibQueryId> handedIn;
 	for (const ibSubqueryOutput& out : outputs)
 		if (out.m_col != nullptr) handedIn.insert(out.m_col->GetColumnId());
 	size_t nextSlot = 0;
@@ -500,7 +500,7 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 
 		// The slot this output will occupy — taken BEFORE the borrowed column below is pushed, so a
 		// minted id names the output and never the thing it was handed.
-		ibMetaID mintedId;
+		ibQueryId mintedId;
 		do { mintedId = ibSynthSlotId(ibSynthKind::Subquery, nextSlot++); } while (handedIn.contains(mintedId));
 
 		// THE SIMPLE CASE: a real column that already answers to this name IS the published column —
@@ -695,18 +695,18 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 	// nested query copied 126 thousand rows here (2026-09-12).
 	const ibQueryRamTable* const inner = afterRead.empty() ? sel.GetTable() : nullptr;
 	if (inner != nullptr) {
-		const auto byName = [inner](const ibString& name, ibMetaID& id) {
+		const auto byName = [inner](const ibString& name, ibQueryId& id) {
 			for (const ibQueryRamColumn& c : inner->Columns())
 				if (c.m_name == name) { id = c.m_id; return true; }
 			return false;
 		};
-		std::vector<std::pair<ibMetaID, ibMetaID>> rekey;
+		std::vector<std::pair<ibQueryId, ibQueryId>> rekey;
 		bool plain = true;
 		for (size_t i = 0; i < m_columns.size() && plain; ++i) {
 			if (m_columns[i] == nullptr)
 				continue;   // nothing is published there, and nothing is read
 			const std::shared_ptr<const ibBackendQueryColumn> readFrom = i < m_readFrom.size() ? m_readFrom[i] : nullptr;
-			ibMetaID from = 0;
+			ibQueryId from = 0;
 			bool found = false;
 			if (i < m_readPrefix.size() && !m_readPrefix[i].IsEmpty() && readFrom != nullptr)
 				found = byName(m_readPrefix[i], from);          // GetColumn(prefix, col) -> Column(prefix)
@@ -718,7 +718,7 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 			}
 			if (!found)
 				continue;   // the read answers empty — and a cell nobody moves there reads empty too
-			for (const std::pair<ibMetaID, ibMetaID>& had : rekey)
+			for (const std::pair<ibQueryId, ibQueryId>& had : rekey)
 				plain = plain && had.first != from;
 			rekey.emplace_back(from, m_columns[i]->GetColumnId());
 		}
@@ -1286,7 +1286,7 @@ std::vector<ibValue> ReferencesIn(const ibQueryRamTable& rows, const std::shared
 // every kind for all of them.
 std::vector<ibValue> ReferencesOf(const std::vector<ibValue>& keys, const std::shared_ptr<const ibBackendQueryColumn>& targetKey)
 {
-	const std::vector<ibClassID>& kinds = targetKey->GetTypeDesc().GetClsidList();
+	const std::vector<ibClassId>& kinds = targetKey->GetTypeDesc().GetClsidList();
 	if (kinds.empty())
 		return keys;   // a key that says no type narrows nothing
 	std::vector<ibValue> own;
@@ -1369,7 +1369,7 @@ void GatherWalkKeys(const std::shared_ptr<const ibBackendQueryable>& owner, cons
 // a type (ExprIsAnsweredHere, ibTypeTestOf)? It is answered by the value, off the loaded object.
 bool AsksTheValue(const ibQueryCondition& c)
 {
-	ibClassID type = 0;
+	ibClassId type = 0;
 	return (ExprIsAnsweredHere(c.m_expr) || ExprIsAnsweredHere(c.m_valueExpr)) && ibTypeTestOf(c, type) == nullptr;
 }
 
@@ -1388,9 +1388,9 @@ bool PredicateAsksTheValue(const ibQueryPredicatePtr& p)
 // and each branch holds its own column of the name: such a column is read by its name. Any other is read as it is.
 class ibBranchRow : public ibQueryRow {
 public:
-	ibBranchRow(const ibQueryRamTable& table, long row, const std::map<ibMetaID, ibString>& names)
+	ibBranchRow(const ibQueryRamTable& table, long row, const std::map<ibQueryId, ibString>& names)
 		: m_row(table, row), m_names(names) {}
-	ibValue Get(ibMetaID id) const override {
+	ibValue Get(ibQueryId id) const override {
 		const auto it = m_names.find(id);
 		return it != m_names.end() ? m_row.Get(it->second) : m_row.Get(id);
 	}
@@ -1398,7 +1398,7 @@ public:
 
 private:
 	ibRamTableRow                       m_row;
-	const std::map<ibMetaID, ibString>& m_names;
+	const std::map<ibQueryId, ibString>& m_names;
 };
 
 } // namespace ibProvider
@@ -1678,7 +1678,7 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 	};
 	const auto narrow = [&](const std::vector<size_t>& branches, const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cols,
 	                        const std::function<bool(const ibQueryRow&)>& keeps) {
-		std::map<ibMetaID, ibString> names;
+		std::map<ibQueryId, ibString> names;
 		if (branches.size() > 1)
 			for (const std::shared_ptr<const ibBackendQueryColumn>& col : cols)
 				names.emplace(col->GetColumnId(), col->GetName());
@@ -2054,7 +2054,7 @@ public:
 	// A column the expression names, read the way the STATEMENT put it there: a primitive under its
 	// prefix as one field, a reference / enum reassembled from the spread under that prefix. An input
 	// with no prefix was never projected under one and is read as the source's own column.
-	ibValue Get(ibMetaID id) const override {
+	ibValue Get(ibQueryId id) const override {
 		for (const ibQueryColumnSelect::Input& in : m_inputs)
 			if (in.m_col != nullptr && in.m_col->GetColumnId() == id) {
 				if (in.m_prefix.IsEmpty()) return m_src.Value(in.m_col);
@@ -2417,10 +2417,10 @@ bool AggNeedsOwnSlot(const ibDataQueryBuilder::AggregateItem& agg)
 // out a second time somewhere else. Both sides call THIS, over the same list, so they cannot come to
 // different answers; the Aggregate kind is what keeps the slot clear of every other minted id
 // (Max, 2026-09-06: *"you just re-derive its id at the moment of access"*).
-ibMetaID AggSlotId(const std::vector<ibDataQueryBuilder::AggregateItem>& aggs, size_t i)
+ibQueryId AggSlotId(const std::vector<ibDataQueryBuilder::AggregateItem>& aggs, size_t i)
 {
 	return AggNeedsOwnSlot(aggs[i])
-		? ibSynthId(ibSynthKind::Aggregate, static_cast<ibMetaID>(i))
+		? ibSynthId(ibSynthKind::Aggregate, static_cast<ibQueryId>(i))
 		: aggs[i].m_col->GetColumnId();
 }
 
@@ -2456,7 +2456,7 @@ void ApplyScopedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryBu
 		const ibDataQueryBuilder::AggregateItem& agg = aggs[i];
 		if (agg.m_scopeDepth <= 0)
 			continue;                                   // area comes from the ladder — nothing to fix up
-		const ibMetaID slot = AggSlotId(aggs, i);
+		const ibQueryId slot = AggSlotId(aggs, i);
 		const ibString branch = agg.m_scopeBranch ? agg.m_scopeBranch->m_name : ibString();
 
 		// `carried` = the value of the nearest ancestor that WAS the area, or null while above it.
@@ -2500,7 +2500,7 @@ class ibTreeNodeRow : public ibQueryRow {
 public:
 	ibTreeNodeRow(const ibSelectorTree::Node& node, const std::vector<ibDataQueryBuilder::AggregateItem>& aggs)
 		: m_node(node), m_aggs(aggs) {}
-	ibValue Get(ibMetaID id) const override {
+	ibValue Get(ibQueryId id) const override {
 		const auto it = m_node.m_values.find(id);
 		return it != m_node.m_values.end() ? it->second : ibValue();
 	}
@@ -3448,7 +3448,7 @@ ibValue EmptyPeriodFigure(const ibDataQueryBuilder::AggregateItem& a)
 void PadPeriodChildren(ibSelectorTree::Node& parent, const ibTotalField& field, int childLevel,
                        const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates)
 {
-	const ibMetaID id = field.m_col->GetColumnId();
+	const ibQueryId id = field.m_col->GetColumnId();
 	const ibTotalPeriods& periods = *field.m_periods;
 
 	// ⚠ THE CHILDREN OF THIS LEVEL, and only those. A heading in a CROSS-TABLE stands over children
@@ -3503,7 +3503,7 @@ void PadPeriodChildren(ibSelectorTree::Node& parent, const ibTotalField& field, 
 		const ibDataQueryBuilder::AggregateItem& a = aggregates[i];
 		if (a.m_balance == ibBalanceRole::None)
 			continue;
-		const ibMetaID slot = AggSlotId(aggregates, i);
+		const ibQueryId slot = AggSlotId(aggregates, i);
 		const ibValue* carried = nullptr;
 		const auto visit = [&](const ibDateTime& at, ibSelectorTree::Node* node) {
 			if (have.contains(at)) {
@@ -3599,13 +3599,13 @@ bool LevelsUnfoldHierarchy(const std::vector<ibTotalLevel>& levels)
 bool CanFoldByKeysFirst(const std::vector<ibTotalLevel>& levels,
 	const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates, const std::shared_ptr<const ibBackendQueryable>& source)
 {
-	ibMetaID identity = 0;
+	ibQueryId identity = 0;
 	if (source != nullptr) {
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = source->GetPrimaryKeyColumns();
 		if (keys.size() == 1 && keys.front() != nullptr)
 			identity = keys.front()->GetColumnId();
 	}
-	std::vector<ibMetaID> taken;   // the key columns and the slots, each read by one thing only
+	std::vector<ibQueryId> taken;   // the key columns and the slots, each read by one thing only
 	for (const ibTotalLevel& level : levels) {
 		if (level.m_fields.empty())
 			return false;
@@ -3619,7 +3619,7 @@ bool CanFoldByKeysFirst(const std::vector<ibTotalLevel>& levels,
 		const ibDataQueryBuilder::AggregateItem& a = aggregates[i];
 		if (a.m_distinct || a.m_scopeDepth > 0 || a.m_balance != ibBalanceRole::None)
 			return false;
-		const ibMetaID slot = AggSlotId(aggregates, i);
+		const ibQueryId slot = AggSlotId(aggregates, i);
 		if (std::find(taken.begin(), taken.end(), slot) != taken.end())
 			return false;
 		taken.push_back(slot);
@@ -3640,7 +3640,7 @@ bool CanFoldByKeysFirst(const std::vector<ibTotalLevel>& levels,
 ibQueryRamTable FoldByKeysFirst(ibQueryRowCursor& rows, const std::vector<ibTotalLevel>& levels,
 	const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates, const std::shared_ptr<const ibBackendQueryable>& source,
 	std::vector<ibDataQueryBuilder::AggregateItem>& rolled,
-	std::vector<std::pair<ibMetaID, ibMetaID>>& averages, long& read)
+	std::vector<std::pair<ibQueryId, ibQueryId>>& averages, long& read)
 {
 	const ibMetaData* const metaData = source != nullptr ? source->GetMetaData() : nullptr;
 	ibQueryRamTable table;
@@ -3653,7 +3653,7 @@ ibQueryRamTable FoldByKeysFirst(ibQueryRowCursor& rows, const std::vector<ibTota
 		if (AggNeedsOwnSlot(aggregates[i])) {
 			// A COUNT(*) or a computed input has no column to fold in place: its part gets a column under the
 			// slot's own id, so the slot is the same one whichever fold wrote it.
-			const ibMetaID slot = AggSlotId(aggregates, i);
+			const ibQueryId slot = AggSlotId(aggregates, i);
 			table.AddColumn(slot, aggregates[i].m_alias, ibTypeDescription());
 			a.m_col = std::make_shared<ibSubqueryExprColumn>(aggregates[i].m_alias, slot, metaData);
 		}
@@ -3665,7 +3665,7 @@ ibQueryRamTable FoldByKeysFirst(ibQueryRowCursor& rows, const std::vector<ibTota
 	for (size_t i = 0; i < aggregates.size(); ++i) {
 		if (aggregates[i].m_fn != ibDataQueryBuilder::AggregateFn::Avg)
 			continue;
-		const ibMetaID counted = ibSynthId(ibSynthKind::Aggregate, static_cast<ibMetaID>(aggregates.size() + averaged.size()));
+		const ibQueryId counted = ibSynthId(ibSynthKind::Aggregate, static_cast<ibQueryId>(aggregates.size() + averaged.size()));
 		rolled[i].m_fn = ibDataQueryBuilder::AggregateFn::Sum;   // the sums of the parts…
 		ibDataQueryBuilder::AggregateItem count{ ibDataQueryBuilder::AggregateFn::Sum,
 		                                         std::make_shared<ibSubqueryExprColumn>(ibString(), counted, metaData), ibString() };
@@ -3674,7 +3674,7 @@ ibQueryRamTable FoldByKeysFirst(ibQueryRowCursor& rows, const std::vector<ibTota
 		averaged.push_back(i);
 	}
 
-	std::vector<ibMetaID> keyIds;
+	std::vector<ibQueryId> keyIds;
 	for (const ibTotalLevel& level : levels)
 		for (const ibTotalField& field : level.m_fields)
 			if (std::find(keyIds.begin(), keyIds.end(), field.m_col->GetColumnId()) == keyIds.end())
@@ -3706,7 +3706,7 @@ ibQueryRamTable FoldByKeysFirst(ibQueryRowCursor& rows, const std::vector<ibTota
 		++read;
 		std::vector<ibValue> key;
 		key.reserve(keyIds.size());
-		for (const ibMetaID id : keyIds)
+		for (const ibQueryId id : keyIds)
 			key.push_back(rows.Get(id));
 		const auto [found, inserted] = index.try_emplace(std::move(key), groups.size());
 		if (inserted) {
@@ -3736,9 +3736,9 @@ ibQueryRamTable FoldByKeysFirst(ibQueryRowCursor& rows, const std::vector<ibTota
 // …and each average made from its two parts, on every heading of the finished tree: the sum over the count,
 // or NULL where nothing was counted — what an average of no values is (ibAggAcc::Result). The count's cell is
 // taken away again; it was never a figure of the report.
-void DivideAverages(ibSelectorTree::Node& node, const std::vector<std::pair<ibMetaID, ibMetaID>>& averages)
+void DivideAverages(ibSelectorTree::Node& node, const std::vector<std::pair<ibQueryId, ibQueryId>>& averages)
 {
-	for (const std::pair<ibMetaID, ibMetaID>& average : averages) {
+	for (const std::pair<ibQueryId, ibQueryId>& average : averages) {
 		const auto counted = node.m_values.find(average.second);
 		if (counted == node.m_values.end())
 			continue;
@@ -3786,8 +3786,8 @@ void ApplyDerivedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryB
 		// The selected field's own column — or a slot past every aggregate's own, of the same kind, so it is clear
 		// of every other minted id, as theirs are.
 		const std::shared_ptr<const ibBackendQueryColumn>& field = derived[j].m_col;
-		const ibMetaID slot = field != nullptr ? field->GetColumnId()
-			: ibSynthId(ibSynthKind::Aggregate, static_cast<ibMetaID>(aggregates.size() + j));
+		const ibQueryId slot = field != nullptr ? field->GetColumnId()
+			: ibSynthId(ibSynthKind::Aggregate, static_cast<ibQueryId>(aggregates.size() + j));
 		// Declared once: a selection builds again on a tree that already has it (a shared read's branches).
 		const std::vector<ibQueryRamColumn>& columns = tree.Columns();
 		if (std::none_of(columns.begin(), columns.end(), [slot](const ibQueryRamColumn& c) { return c.m_id == slot; }))
@@ -4057,7 +4057,7 @@ struct DimCtx {
 	// ⭐ THE COLUMN THAT IS THE ROW'S IDENTITY — the source's reference key, 0 when it has none (a RAM
 	// table, a join). A level grouped BY it holds one row per group by construction, so its headings are
 	// the rows themselves; see AttachDimValue. Read once, here, rather than per node.
-	ibMetaID                                              identity = 0;
+	ibQueryId                                              identity = 0;
 	// ⭐ …AND THE TREES, ONE PER LEVEL FIELD, READ ONCE PER FOLD (HierarchyForField). A hierarchy level under another
 	// is folded once per heading above it, and every one of those folds read its catalog's whole tree again — all the
 	// goods, for each warehouse.
@@ -4663,7 +4663,7 @@ ibSelectorTree BuildDimensionTree(ibQueryRowCursor& rows,
 	if (LevelsUnfoldHierarchy(levels)) {
 		if (CanFoldByKeysFirst(levels, aggregates, source)) {
 			std::vector<ibDataQueryBuilder::AggregateItem> rolled;
-			std::vector<std::pair<ibMetaID, ibMetaID>> averages;   // an average's sum slot and its count's
+			std::vector<std::pair<ibQueryId, ibQueryId>> averages;   // an average's sum slot and its count's
 			long read = 0;
 			ibQueryRamTable grouped = FoldByKeysFirst(rows, levels, aggregates, source, rolled, averages, read);
 			ibJournalInfo(ibT("query.road"), ibT("RAM: folded %ld detail rows into %ld groups by their keys - a level unfolds a reference hierarchy"),

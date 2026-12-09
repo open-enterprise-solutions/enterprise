@@ -11,7 +11,7 @@
 // and what is the client's it asks of the client (ibClientFrame::DoCommand) — the field under the focus edited, a
 // file of the person's chosen.
 
-#include "core/core.h"      // ibPictureID
+#include "core/core.h"      // ibPictureId
 #include "core/fstring.h"   // ibString
 
 #include <cstdint>   // std::int32_t
@@ -42,7 +42,7 @@ enum class ibDocCommand : std::int32_t {
 struct ibDocCommandInfo {
 	ibString    title;
 	ibString    shortcut;
-	ibPictureID picture = 0;
+	ibPictureId picture = 0;
 };
 
 #endif

@@ -10,8 +10,8 @@ class ibValueNotebookPage;
 //********************************************************************************************
 
 //SHARED FORM
-constexpr ibClassID g_controlNotebookCLSID = control_to_clsid("CT_NTBK");
-constexpr ibClassID g_controlNotebookPageCLSID = control_to_clsid("CT_NTPG");
+constexpr ibClassId g_controlNotebookCLSID = control_to_clsid("CT_NTBK");
+constexpr ibClassId g_controlNotebookPageCLSID = control_to_clsid("CT_NTPG");
 
 //********************************************************************************************
 //*                                 Value Notebook                                           *
@@ -36,7 +36,7 @@ public:
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 
 	// Its pages.
-	virtual bool FilterChild(const ibClassID& clsid) const override { return clsid == g_controlNotebookPageCLSID; }
+	virtual bool FilterChild(const ibClassId& clsid) const override { return clsid == g_controlNotebookPageCLSID; }
 
 	//methods
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;       //method call
@@ -63,7 +63,7 @@ private:
 
 	// The user selected the page with this control id: it becomes the active page, and the form's
 	// OnPageChanged handler runs with it. An id that names none of this notebook's pages changes nothing.
-	void OnPageChanged(const ibFormID& pageId);
+	void OnPageChanged(const ibFormId& pageId);
 
 	// The user dragged the active page's tab to this position among the notebook's pages.
 	void OnEndDrag(unsigned int position);
@@ -113,7 +113,7 @@ public:
 
 	virtual bool CanDeleteControl() const;
 	// What its sizer lays out.
-	virtual bool FilterChild(const ibClassID& clsid) const override { return IsPlaceableControl(clsid); }
+	virtual bool FilterChild(const ibClassId& clsid) const override { return IsPlaceableControl(clsid); }
 
 	virtual int GetComponentType() const { return COMPONENT_TYPE_WINDOW; }
 

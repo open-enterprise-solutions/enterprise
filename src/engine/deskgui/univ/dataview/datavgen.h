@@ -471,7 +471,7 @@ public:
 		const int len = nodes.size();
 		for (int i = 0; i < len; i++)
 		{
-			if (nodes[i]->m_item.GetID() == item.GetID())
+			if (nodes[i]->m_item.GetId() == item.GetId())
 				return i;
 		}
 		return wxNOT_FOUND;
@@ -814,7 +814,7 @@ public:
 
 	// The bitmap of a row's state picture, by its id (ibDataViewModel::GetRowPicture) — none here: a data view has no
 	// pictures of its own; the one that shows a server's rows says them (ibTableViewCtrl).
-	virtual wxBitmap PictureById(const ibPictureID& picture) const { return wxBitmap(); }
+	virtual wxBitmap PictureById(const ibPictureId& picture) const { return wxBitmap(); }
 
 	// Open the List-Settings window (Filter / Sort / Group) for the model. Default
 	// returns false; ibTableViewCtrl overrides it to open ibDialogListSettings.
@@ -1304,7 +1304,7 @@ public:
 		return DoItemChanged(item, wxNOT_FOUND);
 	}
 
-	bool ValueChanged(const ibDataViewItem& item, unsigned int model_column);
+	bool ValueChanged(const ibDataViewItem& item, ibModelId model_column);
 	bool Cleared();
 	void Resort();
 
@@ -1431,7 +1431,7 @@ public:
 	int GetExpanderWidth() const { return FromDIP(16); }
 
 	// The bitmap of a row's state picture (ibDataViewModel::GetRowPicture), from m_rowPictures; null for 0.
-	const wxBitmap& RowPictureBitmap(const ibPictureID& picture);
+	const wxBitmap& RowPictureBitmap(const ibPictureId& picture);
 
 	ibDataViewTreeNode* GetTreeNodeByRow(unsigned int row) const;
 
@@ -1603,7 +1603,7 @@ private:
 
 	// THE ROW'S STATE PICTURES, one bitmap per picture id: made the first time a row shows it and reused for every
 	// row after — a list shows a handful of them down its whole length. See RowPictureBitmap.
-	std::map<ibPictureID, wxBitmap>  m_rowPictures;
+	std::map<ibPictureId, wxBitmap>  m_rowPictures;
 
 #if wxUSE_DRAG_AND_DROP
 	int                         m_dragCount;

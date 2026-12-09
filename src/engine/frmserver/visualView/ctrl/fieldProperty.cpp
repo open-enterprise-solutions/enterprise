@@ -45,8 +45,8 @@ void ibValueField::SetSource(const std::vector<ibSourceId>& path)
 // other an Input. Changed through the door every value goes through (ibPropertyGate), it sets off its own changes.
 void ibValueField::SetDefaultView()
 {
-	const std::vector<ibClassID>& types = GetTypeDesc().GetClsidList();
-	const ibClassID only = types.size() == 1 ? types.front() : 0;
+	const std::vector<ibClassId>& types = GetTypeDesc().GetClsidList();
+	const ibClassId only = types.size() == 1 ? types.front() : 0;
 	ibFieldView view = ibFieldView::ibFieldView_Input;
 	if (only == g_valueBooleanCLSID)
 		view = ibFieldView::ibFieldView_Flag;
@@ -60,8 +60,8 @@ void ibValueField::SetDefaultView()
 // or shown, nothing else.
 bool ibValueField::IsViewAllowed(ibFieldView view) const
 {
-	const std::vector<ibClassID>& types = GetTypeDesc().GetClsidList();
-	const ibClassID only = types.size() == 1 ? types.front() : 0;
+	const std::vector<ibClassId>& types = GetTypeDesc().GetClsidList();
+	const ibClassId only = types.size() == 1 ? types.front() : 0;
 	switch (view) {
 	case ibFieldView::ibFieldView_Input:
 	case ibFieldView::ibFieldView_Label:  return true;

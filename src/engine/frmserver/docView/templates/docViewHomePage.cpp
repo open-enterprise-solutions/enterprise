@@ -198,7 +198,7 @@ void ibHomePageView::DrawCell(const ibHomePageCell& cell, ibDataNode& node) cons
 	// to carry either.
 	const ibValueMetaObjectFormBase* const metaForm = cell.m_metaForm;
 	const ibValueMetaObject* const owner = metaForm != nullptr ? metaForm->GetParent() : nullptr;
-	const ibPictureID headerIcon = owner != nullptr ? owner->GetClassType()
+	const ibPictureId headerIcon = owner != nullptr ? owner->GetClassType()
 		: metaForm != nullptr ? metaForm->GetClassType() : g_picHomePageCLSID;
 	node.SetValue(ibProtocol::ibView::ibHomePage::Icon, ibBackendPicture::SendPicture(headerIcon));
 
@@ -227,9 +227,9 @@ void ibHomePageView::OnDraw(ibDataNode& frame)
 	// (NodeChildrenWhole) — every cell's form drawn anew on the client when one of them changed.
 	ibDataNode& columns = frame.Child(ibProtocol::ibView::ibHomePage::Columns);
 	for (std::size_t c = 0; c < m_columns.size(); ++c) {
-		ibDataNode& column = columns.AddChild(0, static_cast<ibMetaID>(c + 1));
+		ibDataNode& column = columns.AddChild(0, static_cast<ibMetaId>(c + 1));
 		for (std::size_t i = 0; i < m_columns[c].size(); ++i)
-			DrawCell(m_columns[c][i], column.AddChild(0, static_cast<ibMetaID>(i + 1)));
+			DrawCell(m_columns[c][i], column.AddChild(0, static_cast<ibMetaId>(i + 1)));
 	}
 }
 

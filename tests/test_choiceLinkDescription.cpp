@@ -44,7 +44,7 @@ TEST(ChoiceLinkDescription, LinkByType_SurvivesTheWire)
 	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::ReadNode(CrossTheWire(written), read));
 	EXPECT_TRUE(read.IsOk());
 	EXPECT_EQ(read.m_source.GetLeaf(), (ibSourceId)1050);
-	EXPECT_EQ(read.m_governedType, (ibClassID)12345);
+	EXPECT_EQ(read.m_governedType, (ibClassId)12345);
 	EXPECT_TRUE(read == link);
 }
 
@@ -63,7 +63,7 @@ TEST(ChoiceLinkDescription, ChoiceParameters_SurviveTheWire)
 	ibChoiceParametersDescription read;
 	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::ReadNode(CrossTheWire(written), read));
 	ASSERT_EQ(read.m_rows.size(), 1u);
-	EXPECT_EQ(read.m_rows[0].m_parameter, (ibMetaID)1008);
+	EXPECT_EQ(read.m_rows[0].m_parameter, (ibMetaId)1008);
 	EXPECT_EQ(read.m_rows[0].m_source.GetLeaf(), (ibSourceId)1030);
 	EXPECT_EQ(read.m_rows[0].m_onChange, ibChoiceParameterOnChange::Keep);
 	EXPECT_TRUE(read == params);

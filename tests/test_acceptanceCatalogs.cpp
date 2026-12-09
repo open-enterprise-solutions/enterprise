@@ -156,7 +156,7 @@ struct AcceptanceCatalogs : ::testing::Test {
 		// stored reference carries, so a later Owner = comparison can match the row.
 		auto* listOwner = dynamic_cast<ibPropertyOwner*>(contracts->GetProperty(ibT("ListOwner")));
 		ASSERT_NE(listOwner, nullptr);
-		listOwner->SetValue(ibMetaDescription(parties->GetMetaID()));
+		listOwner->SetValue(ibMetaDescription(parties->GetAppMetaId()));
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 		ASSERT_GT(contracts->GetCatalogOwner()->GetClsidCount(), 0u);
@@ -213,7 +213,7 @@ struct AcceptanceCatalogs : ::testing::Test {
 	}
 
 	ibValue NewRef(ibValueMetaObjectCatalog* catalog) const {
-		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), catalog->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), catalog->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 	}
 
 	void InsertRow(ibValueMetaObjectCatalog* catalog, const ibValue& self, const nlohmann::json& node,
@@ -381,7 +381,7 @@ struct AcceptanceCatalogs : ::testing::Test {
 		return codes;
 	}
 
-	static const ibSelectorTree::Node* FindNode(const ibSelectorTree::Node& node, ibMetaID refId, const ibValue& want) {
+	static const ibSelectorTree::Node* FindNode(const ibSelectorTree::Node& node, ibMetaId refId, const ibValue& want) {
 		if (const ibValue* key = node.m_values.find_value(refId))
 			if (key->CompareValueEQ(want))
 				return &node;
@@ -408,7 +408,7 @@ struct AcceptanceCatalogs : ::testing::Test {
 	}
 
 	std::set<ibString> ChoiceCodes(ibValueMetaObjectCatalog* catalog) {
-		ibValue holder(ibValueReferenceDataObject::Create(cfg.get(), catalog->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		ibValue holder(ibValueReferenceDataObject::Create(cfg.get(), catalog->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		ibValueReferenceDataObject* ref = holder.ConvertToType<ibValueReferenceDataObject>();
 		std::vector<ibValue> list;
 		if (ref != nullptr)
@@ -511,11 +511,11 @@ TEST_F(AcceptanceCatalogs, HierarchyOnlyByItsReferenceIsTheFoldersAlone)
 	ibDataQueryResult result = composer.Execute(schema, hasTotals);
 	const std::shared_ptr<ibSelectorTree> folded = result.Select(ibSelectKind_ByGroups).FoldedTree();
 	ASSERT_NE(folded, nullptr);
-	ibMetaID refId = ibNOT_FOUND;
+	ibMetaId refId = ibNOT_FOUND;
 	for (const ibQueryRamColumn& column : folded->Columns())
 		if (column.m_name == goods->GetDataReference()->GetName())
 			refId = column.m_id;
-	ASSERT_NE(refId, ibMetaID(ibNOT_FOUND));
+	ASSERT_NE(refId, ibMetaId(ibNOT_FOUND));
 
 	// The key of every heading, and how many records stand anywhere.
 	std::vector<ibValue> headings;
@@ -860,17 +860,17 @@ TEST_F(AcceptanceCatalogs, TheJournalsObjectHoldsTheApplicationsReferences)
 
 	const ibCtorMetaValueType* const contractRefCtor = cfg->GetTypeCtor(contracts, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
 	ASSERT_NE(contractRefCtor, nullptr);
-	const std::vector<ibClassID>& holds = object->GetTypeValueDesc().GetClsidList();
+	const std::vector<ibClassId>& holds = object->GetTypeValueDesc().GetClsidList();
 	EXPECT_NE(std::find(holds.begin(), holds.end(), contractRefCtor->GetClassType()), holds.end())
 		<< "a contract is one of the objects an event can be about";
 
 	// …and the tables a settings tree's [+] is answered by (ibWriteSettingsReferences): the reference's own, and the
 	// barrier's members. A loop over the opened type's list read a temporary that was gone and answered nothing — every
 	// [+] of every field tree vanished (2026-11-17).
-	const std::vector<ibMetaID> own = ibValueReferenceDataObject::ConvertToMetaIds({ contractRefCtor->GetClassType() }, cfg.get());
-	EXPECT_EQ(own, std::vector<ibMetaID>{ contracts->GetMetaID() });
-	const std::vector<ibMetaID> admitted = ibValueReferenceDataObject::ConvertToMetaIds(object->GetTypeDesc().GetClsidList(), cfg.get());
-	EXPECT_NE(std::find(admitted.begin(), admitted.end(), contracts->GetMetaID()), admitted.end());
+	const std::vector<ibAppMetaId> own = ibValueReferenceDataObject::ConvertToMetaIds({ contractRefCtor->GetClassType() }, cfg.get());
+	EXPECT_EQ(own, std::vector<ibAppMetaId>{ contracts->GetAppMetaId() });
+	const std::vector<ibAppMetaId> admitted = ibValueReferenceDataObject::ConvertToMetaIds(object->GetTypeDesc().GetClsidList(), cfg.get());
+	EXPECT_NE(std::find(admitted.begin(), admitted.end(), contracts->GetAppMetaId()), admitted.end());
 
 	const ibQueryConstructorModel model(cfg.get());
 	bool contractsBranch = false;

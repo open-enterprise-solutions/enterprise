@@ -60,7 +60,7 @@ public:
 
 	void SetPictureType(ibPictureType type) { m_pictureDesc.m_type = type; }
 
-	void SetFromBackendPicture(const ibClassID& id) { m_pictureDesc.m_class_identifier = id; }
+	void SetFromBackendPicture(const ibClassId& id) { m_pictureDesc.m_class_identifier = id; }
 	void SetFromApplication(const ibGuid& id) { m_pictureDesc.m_meta_guid = id; }
 	void SetFromExternalFile(const ibExternalPictureDescription& container) { m_pictureDesc.m_img_data = container; m_externalPicture->SetFromExternalFile(container); }
 
@@ -68,14 +68,14 @@ public:
 	const ibPropertyObject* GetOwner() { return m_ownerProperty; }
 
 	//set picture data 
-	ibVariantPicture(const ibPropertyObject* prop, const ibClassID& id) :
+	ibVariantPicture(const ibPropertyObject* prop, const ibClassId& id) :
 		ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop), m_pictureDesc(id)
 	{
 		m_externalPicture = new ibVariantExternalPicture();
 		m_externalPicture->IncrRef();   // this value's own hold on it
 	}
 
-	ibVariantPicture(const ibPropertyObject* prop, const ibMetaID& id) :
+	ibVariantPicture(const ibPropertyObject* prop, const ibMetaId& id) :
 		ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop), m_pictureDesc(id)
 	{
 		m_externalPicture = new ibVariantExternalPicture();

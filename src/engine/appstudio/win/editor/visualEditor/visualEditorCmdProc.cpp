@@ -228,7 +228,7 @@ void ibVisualEditorModifyPropertyCmd::SetValue(const ibVariant& value)
 {
 	ibValueForm* const valueForm = m_visualEditor->GetValueForm();
 	ibValueFrame* const control = valueForm == nullptr ? nullptr
-		: m_controlId == valueForm->GetControlID() ? valueForm : valueForm->FindControlByID(m_controlId);
+		: m_controlId == valueForm->GetControlId() ? valueForm : valueForm->FindControlById(m_controlId);
 	ibProperty* const property = control != nullptr ? control->GetProperty(m_name) : nullptr;
 	if (property == nullptr)
 		return;
@@ -303,7 +303,7 @@ void ibVisualEditorNotebook::ibVisualEditor::CreateBoundControl(ibValueFrame* pa
 	ibProtocolNode request;
 	request.SetValue(ibProtocol::ibView::ibFormDesigner::Kind, static_cast<int>(ibProtocol::ibView::ibFormDesigner::ibRequest::BoundControl));
 	if (parentHint != nullptr)
-		request.SetValue(ibProtocol::ibView::ibFormDesigner::Control, parentHint->GetControlID());
+		request.SetValue(ibProtocol::ibView::ibFormDesigner::Control, parentHint->GetControlId());
 	WritePath(request, desc.GetPath());
 	ibProtocolNode answer;
 	Execute(request, answer);
@@ -326,7 +326,7 @@ void ibVisualEditorNotebook::ibVisualEditor::CreateCommandButton(ibValueFrame* t
 		request.SetValue(ibProtocol::ibView::ibFormDesigner::CommandBar, true);
 	}
 	else if (target != nullptr)
-		request.SetValue(ibProtocol::ibView::ibFormDesigner::Control, target->GetControlID());
+		request.SetValue(ibProtocol::ibView::ibFormDesigner::Control, target->GetControlId());
 	ibProtocolNode command = request.Child(ibProtocol::ibView::ibFormDesigner::Value);
 	WritePath(command, desc);
 	ibProtocolNode answer;
@@ -375,7 +375,7 @@ void ibVisualEditorNotebook::ibVisualEditor::DoRemoveObject(ibValueFrame* obj, b
 
 	ibProtocolNode edited = m_formNode.Clone();
 	std::vector<ibProtocolNode> path;
-	if (!FindPath(edited, obj->GetControlID(), path) || path.size() < 2)
+	if (!FindPath(edited, obj->GetControlId(), path) || path.size() < 2)
 		return;
 
 	const size_t level = path.size() - 1;
@@ -398,7 +398,7 @@ void ibVisualEditorNotebook::ibVisualEditor::CopyObject(ibValueFrame* obj)
 
 	// How it sits in its sizer goes with it — its own node holds it.
 	std::vector<ibProtocolNode> path;
-	if (!FindPath(m_formNode, obj->GetControlID(), path))
+	if (!FindPath(m_formNode, obj->GetControlId(), path))
 		return;
 
 	// THE COPY — the node as the form holds it: what the server's Paste reads (its controls' rows come with the answer).
@@ -418,7 +418,7 @@ bool ibVisualEditorNotebook::ibVisualEditor::PasteObject(ibValueFrame* dstObject
 	// that can hold it: its ids given where every control's are (one numbering — two gave two controls one id,
 	// 2026-10-15), its names unique on the form; the answer brings it, and its controls' rows.
 	ibProtocolNode request = EntryRequest(ibProtocol::ibView::ibFormDesigner::ibRequest::Control, ibProtocol::ibView::ibFormDesigner::ibCommand::Paste,
-		ibProtocol::ibView::ibFormDesigner::Control, dstObject != nullptr ? dstObject->GetControlID() : 0);
+		ibProtocol::ibView::ibFormDesigner::Control, dstObject != nullptr ? dstObject->GetControlId() : 0);
 	request.SetValue(ibProtocol::ibView::ibFormDesigner::Value, copied);
 	ibProtocolNode answer;
 	return Execute(request, answer);
@@ -433,7 +433,7 @@ void ibVisualEditorNotebook::ibVisualEditor::MovePosition(ibValueFrame* obj, boo
 
 	ibProtocolNode edited = m_formNode.Clone();
 	std::vector<ibProtocolNode> path;
-	if (!FindPath(edited, obj->GetControlID(), path) || path.size() < 2)
+	if (!FindPath(edited, obj->GetControlId(), path) || path.size() < 2)
 		return;
 
 	const size_t level = path.size() - 1;
@@ -451,7 +451,7 @@ void ibVisualEditorNotebook::ibVisualEditor::MovePosition(ibValueFrame* obj, boo
 		children.erase(children.begin() + pos);
 		children.insert(children.begin() + to, moved);
 		SetChildren(parent, children);
-		Execute(new ibVisualEditorFormCmd(this, m_formNode, edited, ibProtocolNode(), m_selected, obj->GetControlID(),
+		Execute(new ibVisualEditorFormCmd(this, m_formNode, edited, ibProtocolNode(), m_selected, obj->GetControlId(),
 			m_trees, m_trees));
 	}
 }
@@ -462,7 +462,7 @@ void ibVisualEditorNotebook::ibVisualEditor::MovePosition(ibValueFrame* obj, ibV
 		return;
 
 	// Once the event that moved it is over: the form drawn anew builds anew the control that told it.
-	const long long controlId = obj->GetControlID(), parentId = parent->GetControlID();
+	const long long controlId = obj->GetControlId(), parentId = parent->GetControlId();
 	CallAfter([this, controlId, parentId, toPos]() {
 		ibProtocolNode edited = m_formNode.Clone();
 		std::vector<ibProtocolNode> path;
@@ -503,7 +503,7 @@ void ibVisualEditorNotebook::ibVisualEditor::ExpandObject(ibValueFrame* obj, boo
 
 	std::vector<ibProtocolNode> nodes;
 	std::vector<long long> path;
-	if (!FindPath(m_formNode, obj->GetControlID(), nodes) || !FindControlPath(m_formNode, obj->GetControlID(), path))
+	if (!FindPath(m_formNode, obj->GetControlId(), nodes) || !FindControlPath(m_formNode, obj->GetControlId(), path))
 		return;
 
 	// ⭐ ONE COMMAND, BY A PATCH OF THE FRAME — the desktop's were one an object (ExpandObject, PropagateExpansion): opened,
@@ -583,7 +583,7 @@ void ibVisualEditorNotebook::ibVisualEditor::ModifyProperty(ibProperty* prop, co
 		CallAfter([this, layer, name, value]() {
 			ibProtocolNode edited = m_formNode.Clone();
 			std::vector<ibProtocolNode> path;
-			if (!FindPath(edited, layer->GetControlID(), path))
+			if (!FindPath(edited, layer->GetControlId(), path))
 				return;
 			const ibProtocolNode node = layer->FindNode(path.back());
 			if (!node.IsNode())
@@ -609,7 +609,7 @@ void ibVisualEditorNotebook::ibVisualEditor::ModifyProperty(ibProperty* prop, co
 	// and another made in the old one's place took the value (2026-11-24: a column's width written into its Title, the
 	// form refused by the server, "wrong value kind"; undone, into its Source).
 	NotifyPropertyModified(prop);
-	const long long controlId = control->GetControlID();
+	const long long controlId = control->GetControlId();
 	CallAfter([this, controlId, name, oldValue, newValue]() {
 		Execute(new ibVisualEditorModifyPropertyCmd(this, controlId, name, oldValue, newValue));
 	});
@@ -623,8 +623,8 @@ void ibVisualEditorNotebook::ibVisualEditor::UpdateControl(ibValueFrame* control
 	// one; none — taken off the node.
 	std::vector<ibProtocolNode> nodes;
 	std::vector<long long> path;
-	if (control == nullptr || !FindPath(m_formNode, control->GetControlID(), nodes) ||
-		!FindControlPath(m_formNode, control->GetControlID(), path))
+	if (control == nullptr || !FindPath(m_formNode, control->GetControlId(), nodes) ||
+		!FindControlPath(m_formNode, control->GetControlId(), path))
 		return;
 
 	ibProtocolNode patch;
@@ -655,7 +655,7 @@ void ibVisualEditorNotebook::ibVisualEditor::UpdateControl(ibValueFrame* control
 	// and put in the same patch (a control made not enabled was drawn enabled, 2026-10-15).
 	ibProtocolNode request;
 	request.SetValue(ibProtocol::ibView::ibFormDesigner::Kind, static_cast<int>(ibProtocol::ibView::ibFormDesigner::ibRequest::Rows));
-	request.SetValue(ibProtocol::ibView::ibFormDesigner::Control, control->GetControlID());
+	request.SetValue(ibProtocol::ibView::ibFormDesigner::Control, control->GetControlId());
 	request.SetValue(ibProtocol::ibView::ibFormDesigner::Form, edited);
 	ibProtocolNode answer;
 	if (m_document->Fetch(request, answer)) {
@@ -900,12 +900,12 @@ bool ibVisualEditorNotebook::ibVisualEditor::SelectObject(ibValueFrame* obj, boo
 	// THE SAME ONE ACTIVATED AGAIN — its selection does not change, yet the inspector may show another's (the
 	// application's tree, clicked after it): its properties activated all the same, as the desktop's tree activated an
 	// item already selected (EVT_TREE_ITEM_ACTIVATED); the one shown — nothing.
-	if (obj->GetControlID() == m_selected && !force) {
+	if (obj->GetControlId() == m_selected && !force) {
 		objectInspector->SelectObject(obj);
 		return false;
 	}
 
-	m_selected = obj->GetControlID();
+	m_selected = obj->GetControlId();
 	m_visualEditor->SetObjectSelect(obj);   // the form -> the canvas highlight dropped
 	// SOFT: fills only an inspector already shown (the desktop's ibEditorSelection::Reveal).
 	objectInspector->SelectObject(obj, true);
@@ -920,7 +920,7 @@ ibValueFrame* ibVisualEditorNotebook::ibVisualEditor::GetSelectedObject() const
 	ibValueForm* const valueForm = GetValueForm();
 	if (valueForm == nullptr)
 		return nullptr;
-	ibValueFrame* const frame = valueForm->FindControlByID(m_selected);
+	ibValueFrame* const frame = valueForm->FindControlById(m_selected);
 	return frame != nullptr ? frame : valueForm;
 }
 
@@ -1227,7 +1227,7 @@ bool ibValueLayerObject::ExecuteHolderMenu(const std::vector<unsigned int>& unde
 			if (formCommand == 0)
 				return true;
 			ibDataValue bound;
-			ibCommandDescriptionMemory::WriteNode(bound, ibCommandDescription(static_cast<ibMetaID>(formCommand)));
+			ibCommandDescriptionMemory::WriteNode(bound, ibCommandDescription(static_cast<ibMetaId>(formCommand)));
 			added.SetValue(ibProtocol::ibView::ibFormDesigner::BoundCommand, ibProtocolNode(*bound.AsChild()));
 		}
 	}

@@ -80,7 +80,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibSequenceBordersQuerya
 ibString ibSequenceBordersQueryable::GetQueryTableName() const { return m_seq->GetBordersTableName(); }
 const ibUniqueKey& ibSequenceBordersQueryable::GetQueryTableGuid() const { return m_seq->GetBordersObject()->GetGuid(); }
 ibString ibSequenceBordersQueryable::GetQueryName() const { return m_seq->GetBordersObject()->GetName(); }
-ibMetaID ibSequenceBordersQueryable::GetQueryTableId() const { return m_seq->GetBordersObject()->GetMetaID(); }
+ibQueryId ibSequenceBordersQueryable::GetQueryTableId() const { return m_seq->GetBordersObject()->GetAppMetaId(); }
 const ibMetaData* ibSequenceBordersQueryable::GetMetaData() const { return m_seq->GetMetaData(); }
 
 //***********************************************************************
@@ -89,7 +89,7 @@ const ibMetaData* ibSequenceBordersQueryable::GetMetaData() const { return m_seq
 
 ibString ibSequenceBordersSourceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_meta->GetClassType());
+	return ibValue::GetNameObjectFromId(m_meta->GetClassType());
 }
 
 ibString ibSequenceBordersSourceDescriptor::GetName() const

@@ -45,7 +45,7 @@ ibMemoryBuffer Emit(const ibDataNode& node) {
 // Parse JSON text back into a node. `lookup` maps a type NAME to a clsid — the
 // inverse of the emitter's resolver; unset means a name-form NodeType stays 0.
 ibDataNode Parse(const ibMemoryBuffer& text,
-	std::function<ibClassID(const ibString&)> lookup = nullptr) {
+	std::function<ibClassId(const ibString&)> lookup = nullptr) {
 	ibJsonProvider provider;
 	if (lookup) provider.SetTypeLookup(std::move(lookup));
 	ibReaderMemory reader(text);
@@ -157,12 +157,12 @@ TEST(JsonProvider, Children_RecurseWithIdentity) {
 
 	const ibDataNode back = Parse(Emit(root));
 
-	EXPECT_EQ(back.GetMetaId(), (ibMetaID)1);
+	EXPECT_EQ(back.GetMetaId(), (ibMetaId)1);
 	ASSERT_EQ(back.Children().size(), (size_t)2);
-	EXPECT_EQ(back.Children()[0].GetMetaId(), (ibMetaID)2);
-	EXPECT_EQ(back.Children()[1].GetMetaId(), (ibMetaID)3);
+	EXPECT_EQ(back.Children()[0].GetMetaId(), (ibMetaId)2);
+	EXPECT_EQ(back.Children()[1].GetMetaId(), (ibMetaId)3);
 	ASSERT_EQ(back.Children()[0].Children().size(), (size_t)1);
-	EXPECT_EQ(back.Children()[0].Children()[0].GetMetaId(), (ibMetaID)4);
+	EXPECT_EQ(back.Children()[0].Children()[0].GetMetaId(), (ibMetaId)4);
 
 	const ibMemoryBuffer& rd = back.Children()[1].RawData();
 	ASSERT_EQ(rd.GetDataLen(), strlen("child-B"));
@@ -184,25 +184,25 @@ TEST(JsonProvider, ChildValue_ReturnsToPropertyArea) {
 // A name-form NodeType resolves only through the injected inverse lookup.
 TEST(JsonProvider, NodeType_NameFormNeedsLookup) {
 	ibJsonProvider provider;
-	provider.SetTypeResolver([](ibClassID) { return ibString(wxT("Catalog")); });
+	provider.SetTypeResolver([](ibClassId) { return ibString(wxT("Catalog")); });
 	ibWriterMemory w;
 	ibDataNode n(1001, 1);
 	provider.Write(n, w);
 
 	// no lookup -> the name cannot become a number again
-	EXPECT_EQ(Parse(w.buffer()).GetClsid(), (ibClassID)0);
+	EXPECT_EQ(Parse(w.buffer()).GetClsid(), (ibClassId)0);
 
 	// with the inverse -> identity restored
 	const ibDataNode back = Parse(w.buffer(),
-		[](const ibString& name) -> ibClassID { return name == wxT("Catalog") ? 1001 : 0; });
-	EXPECT_EQ(back.GetClsid(), (ibClassID)1001);
+		[](const ibString& name) -> ibClassId { return name == wxT("Catalog") ? 1001 : 0; });
+	EXPECT_EQ(back.GetClsid(), (ibClassId)1001);
 }
 
 // …and without one the word is kept, for whoever holds the application to look up after (LookupTypes) — a call is
 // read before its caller is known, and not read again. All the way down; the word gone once it is answered.
 TEST(JsonProvider, NodeType_KeptWordLookedUpAfter) {
 	ibJsonProvider provider;
-	provider.SetTypeResolver([](ibClassID) { return ibString(wxT("Catalog")); });
+	provider.SetTypeResolver([](ibClassId) { return ibString(wxT("Catalog")); });
 	ibWriterMemory w;
 	ibDataNode n(1001, 1);
 	ibDataNode& inner = n.Child(ibT("Inner"));
@@ -211,17 +211,17 @@ TEST(JsonProvider, NodeType_KeptWordLookedUpAfter) {
 	provider.Write(n, w);
 
 	ibDataNode back = Parse(w.buffer());
-	EXPECT_EQ(back.GetClsid(), (ibClassID)0);
+	EXPECT_EQ(back.GetClsid(), (ibClassId)0);
 	EXPECT_EQ(back.GetValue<ibString>(ibT("NodeType")), wxT("Catalog"));
 
 	ibJsonProvider lookup;
-	lookup.SetTypeLookup([](const ibString& name) -> ibClassID { return name == wxT("Catalog") ? 1001 : 0; });
+	lookup.SetTypeLookup([](const ibString& name) -> ibClassId { return name == wxT("Catalog") ? 1001 : 0; });
 	lookup.LookupTypes(back);
-	EXPECT_EQ(back.GetClsid(), (ibClassID)1001);
+	EXPECT_EQ(back.GetClsid(), (ibClassId)1001);
 	EXPECT_FALSE(back.Has(ibT("NodeType")));
 	const auto innerBack = back.FindChild(ibT("Inner"));
 	ASSERT_TRUE(innerBack);
-	EXPECT_EQ(innerBack->GetClsid(), (ibClassID)1001);
+	EXPECT_EQ(innerBack->GetClsid(), (ibClassId)1001);
 	EXPECT_FALSE(innerBack->Has(ibT("NodeType")));
 }
 
@@ -238,8 +238,8 @@ TEST(JsonProvider, ReadEntry_PlacesKeysAsTheTextReaderDoes) {
 	EXPECT_TRUE(provider.ReadEntry(node, wxT("Type"), ibDataValue::Child(std::make_shared<ibDataNode>())));
 	EXPECT_FALSE(provider.ReadEntry(node, wxT("NodeId"), ibDataValue::String(wxT("seven"))));
 
-	EXPECT_EQ(node.GetClsid(), (ibClassID)1001);
-	EXPECT_EQ(node.GetMetaId(), (ibMetaID)7);
+	EXPECT_EQ(node.GetClsid(), (ibClassId)1001);
+	EXPECT_EQ(node.GetMetaId(), (ibMetaId)7);
 	EXPECT_FALSE(node.Has(ibT("TypeDesc")));
 	EXPECT_EQ(node.GetValue<ibString>(ibT("Name")), wxT("Nomenclature"));
 	EXPECT_TRUE(node.FindChild(ibT("Type")));
@@ -285,7 +285,7 @@ TEST(JsonProvider, Guid_DegradesToString_ByDesign) {
 // drops it rather than inventing a key the writer never had.
 TEST(JsonProvider, TypeDesc_IsDroppedNotMaterialised) {
 	ibJsonProvider provider;
-	provider.SetTypeResolver([](ibClassID) { return ibString(wxT("String")); });
+	provider.SetTypeResolver([](ibClassId) { return ibString(wxT("String")); });
 	ibDataNode n;
 	n.AddField(ibT("typeId"), ibDataValue::UInt(777));
 	ibWriterMemory w;
@@ -487,11 +487,11 @@ namespace {
 ibJsonProvider NamingNumbers()
 {
 	ibJsonProvider provider;
-	provider.SetTypeResolver([](ibClassID clsid) {
+	provider.SetTypeResolver([](ibClassId clsid) {
 		return clsid == g_valueNumberCLSID ? ibString(ibT("Number")) : ibString();
 	});
 	provider.SetTypeLookup([](const ibString& name) {
-		return name == ibT("Number") ? g_valueNumberCLSID : ibClassID(0);
+		return name == ibT("Number") ? g_valueNumberCLSID : ibClassId(0);
 	});
 	return provider;
 }
@@ -546,7 +546,7 @@ TEST(JsonProvider, ALookupThatKnowsNoNameStillDropsTheNameBesideAValuesType)
 	ASSERT_TRUE(NamingNumbers().Write(AValueOfFive(), first));
 	int asked = 0;
 	ibJsonProvider knowingNothing;
-	knowingNothing.SetTypeLookup([&asked](const ibString&) { ++asked; return ibClassID(0); });
+	knowingNothing.SetTypeLookup([&asked](const ibString&) { ++asked; return ibClassId(0); });
 	ibDataNode read;
 	ASSERT_TRUE(knowingNothing.Read(first, read));
 	EXPECT_EQ(read.Fields().size(), 2u);

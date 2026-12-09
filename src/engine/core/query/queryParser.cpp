@@ -90,7 +90,7 @@ bool ReadCastPrimitive(const ibQueryAstExpr& cast, ibTypeDescription& type, ibSt
 			wrong = _("a Boolean takes no qualifier");
 		break;
 	}
-	type = ibTypeDescription(GetIDByVT(*vt), ibTypeDescription::ibTypeData(number, date, text));
+	type = ibTypeDescription(GetIdByVT(*vt), ibTypeDescription::ibTypeData(number, date, text));
 	return true;
 }
 
@@ -115,7 +115,7 @@ ibQueryAstExprPtr ibQueryMakeCast(ibQueryAstExprPtr value, const ibTypeDescripti
 	if (type.GetClsidCount() != 1)
 		return nullptr;
 	const ibValueTypes* const found = std::find_if(std::begin(s_castPrimitives), std::end(s_castPrimitives),
-		[&type](ibValueTypes t) { return GetIDByVT(t) == type.GetFirstClsid(); });
+		[&type](ibValueTypes t) { return GetIdByVT(t) == type.GetFirstClsid(); });
 	if (found == std::end(s_castPrimitives))
 		return nullptr;
 	const ibValueTypes vt = *found;

@@ -30,7 +30,7 @@ void ibSchemaActiveUser::Build(const ibSession& session, const ibDataNode& /*arg
 	if (ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(applicationInstance)) {
 		const ibSessionSnapshot snapshot = registry->GetClusterSnapshot();
 		for (unsigned int idx = 0; idx < snapshot.GetSessionCount(); idx++) {
-			ibDataNode& row = sessions.AddChild(0, static_cast<ibMetaID>(idx));
+			ibDataNode& row = sessions.AddChild(0, static_cast<ibMetaId>(idx));
 			row.SetValue(ibProtocol::ibSchema::ibActiveUser::User, snapshot.GetUserName(idx));
 			row.SetValue(ibProtocol::ibSchema::ibActiveUser::Program, snapshot.GetProgram(idx));
 			row.SetValue(ibProtocol::ibSchema::ibActiveUser::Type, snapshot.GetSessionKindDescr(idx));
@@ -54,7 +54,7 @@ void ibSchemaActiveUser::Build(const ibSession& session, const ibDataNode& /*arg
 	ibDataNode& locks = result.Child(ibProtocol::ibSchema::ibActiveUser::Locks);
 	for (std::size_t idx = 0; idx < rows.size(); idx++) {
 		const ibLockSnapshotRow& lock = rows[idx];
-		ibDataNode& row = locks.AddChild(0, static_cast<ibMetaID>(idx));
+		ibDataNode& row = locks.AddChild(0, static_cast<ibMetaId>(idx));
 		row.SetValue(ibProtocol::ibSchema::ibActiveUser::Namespace, lock.namespaceName);
 		row.SetValue(ibProtocol::ibSchema::ibActiveUser::Key, lock.keyData);
 		row.SetValue(ibProtocol::ibSchema::ibActiveUser::Mode, lock.lockMode == ibLockMode::Shared ? ibString(_("Shared")) : ibString(_("Exclusive")));

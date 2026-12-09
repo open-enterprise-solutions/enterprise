@@ -103,7 +103,7 @@ struct FirebirdTotalsFold : ::testing::Test {
 		// Typed LAST: a creation moves the application's version, a type is read again at the next one and keeps only
 		// what is registered — and a catalog never run (a shell, as here) registers no type, so typed before the resource
 		// the dimension lost its reference and was laid out as a string (2026-10-19).
-		dimension->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(catalog->GetMetaID(), clsid_metaclass(catalog->GetClassType())));
+		dimension->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(catalog->GetAppMetaId(), clsid_metaclass(catalog->GetClassType())));
 
 		reg->ContributeTables(snapshot);
 		for (const ibSchemaTable& t : snapshot.Tables())
@@ -163,7 +163,7 @@ struct FirebirdTotalsFold : ::testing::Test {
 		row.push_back({ Field(ibColumnRole::Discriminator),
 			ibConst(ibValue(static_cast<int>(typed ? ibFieldTypes_Reference : ibFieldTypes_Empty))) });
 		row.push_back({ Field(ibColumnRole::ReferenceType),
-			typed ? ibConst(ibValue(ibNumber(static_cast<long long>(reference_to_clsid(catalog->GetMetaID(), clsid_metaclass(catalog->GetClassType())))))) : ibConst(ibValue()) });
+			typed ? ibConst(ibValue(ibNumber(static_cast<long long>(reference_to_clsid(catalog->GetAppMetaId(), clsid_metaclass(catalog->GetClassType())))))) : ibConst(ibValue()) });
 		row.push_back({ Field(ibColumnRole::ReferenceId), typed ? ibConstBlob(zeroKey, sizeof(zeroKey)) : ibConst(ibValue()) });
 		row.push_back({ ShardColumnName(), ibConst(ibValue(ibNumber(shard))) });
 		for (size_t n = 0; n < totals.m_materialize.m_deltas.size(); n++)

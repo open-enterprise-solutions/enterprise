@@ -4,7 +4,7 @@
 #include "frmclient/backend/backend.h"   // FRMCLIENT_API — self-sufficient: srcDataObject.h includes this header FIRST,
                                // before anything else defines the export macro (the old srcExplorer.h got it
                                // transitively via queryColumn.h; this base header must not rely on include order).
-#include "core/clsid.h"     // ibClassID (GetSourceClassType) — same reason: don't rely on the includer.
+#include "core/clsid.h"     // ibClassId (GetSourceClassType) — same reason: don't rely on the includer.
 
 //********************************************************************************************
 //*                                     Defines                                              *
@@ -29,7 +29,7 @@ public:
 	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const = 0;
 	
 	//Get ref class 
-	virtual ibClassID GetSourceClassType() const = 0;
+	virtual ibClassId GetSourceClassType() const = 0;
 
 	//Get presentation 
 	virtual ibString GetSourceCaption() const = 0;
@@ -51,7 +51,7 @@ public:
 	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const = 0;
 
 	//Get ref class 
-	virtual ibClassID GetSourceClassType() const = 0;
+	virtual ibClassId GetSourceClassType() const = 0;
 };
 
 #endif 

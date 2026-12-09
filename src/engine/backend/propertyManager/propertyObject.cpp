@@ -142,7 +142,7 @@ bool SetEvent(ibPropertyObject* asked, ibEvent* event, const ibDataValue& newVal
 } // namespace ibPropertyGate
 
 ibPropertyChoiceMode ibBackendProperty::CreateValueList(ibPropertyChoiceList& list,
-	ibPropertyChoiceMode mode, const std::initializer_list<ibClassID> classes,
+	ibPropertyChoiceMode mode, const std::initializer_list<ibClassId> classes,
 	bool (*accept)(const ibPropertyObject*))
 {
 	// ⚠ THE CONST OWNER, deliberately. GetMetaData has an overload pair and the non-const one is a
@@ -162,15 +162,15 @@ ibPropertyChoiceMode ibBackendProperty::CreateValueList(ibPropertyChoiceList& li
 			continue;
 
 		// ⭐ THE VARIANT IS BUILT WHILE LISTING, so a caller that picked an item has nothing left to
-		// work out: it places this. One metaID per choice, because one choice is one relationship —
+		// work out: it places this. One metaId per choice, because one choice is one relationship —
 		// a Mult property composes the set out of the ones that were picked.
-		// ⭐ THE NUMBER SAYS WHICH, THE VARIANT IS WHAT TO PLACE. The metaID identifies the candidate
+		// ⭐ THE NUMBER SAYS WHICH, THE VARIANT IS WHAT TO PLACE. The metaId identifies the candidate
 		// — a wxPGChoices entry carries it and a caller points at it by that. The value is the
 		// METADESCRIPTION, built here while listing, so whoever picked this item places it as it
 		// stands and nothing downstream has to turn a number back into a relationship. Drawn as its
 		// class, and its class its data: the kind a window groups it under.
-		list.Add((long)object->GetMetaID(), object->GetName(), object->GetSynonym(),
-			ibVariant(new ibVariantOwner(owner, ibMetaDescription(object->GetMetaID()))),
+		list.Add((long)object->GetAppMetaId(), object->GetName(), object->GetSynonym(),
+			ibVariant(new ibVariantOwner(owner, ibMetaDescription(object->GetAppMetaId()))),
 			object->GetClassType(), object->GetClassType());
 	}
 

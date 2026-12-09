@@ -30,7 +30,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibConstantQueryable::Ge
 // The metaobject behind this source — and its key and number, read off the same m_meta.
 const ibValueMetaObjectGenericData* ibConstantQueryable::GetSourceMetaObject() const { return m_meta; }
 const ibUniqueKey& ibConstantQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
-ibMetaID ibConstantQueryable::GetQueryTableId() const { return m_meta->GetMetaID(); }
+ibQueryId ibConstantQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 
 ibString ibConstantQueryable::GetQueryTableName() const { return m_meta->GetPhysicalTableName(); }
 const ibMetaData* ibConstantQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
@@ -137,7 +137,7 @@ void ibValueRecordDataObjectConstant::Modify(bool mod)
 
 #include "backend/objCtor.h"
 
-ibClassID ibValueRecordDataObjectConstant::GetClassType() const
+ibClassId ibValueRecordDataObjectConstant::GetClassType() const
 {
 	const ibMetaData* metaData = m_metaObject->GetMetaData();
 	ibASSERT(metaData);
@@ -170,7 +170,7 @@ ibString ibValueRecordDataObjectConstant::GetString() const
 const ibSourceExplorer* ibValueRecordDataObjectConstant::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		m_metaObject->GetName(), m_metaObject->GetSynonym(), m_metaObject->GetMetaID(), GetClassType(),
+		m_metaObject->GetName(), m_metaObject->GetSynonym(), m_metaObject->GetMetaId(), GetClassType(),
 		false, true))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -209,9 +209,9 @@ ibFormPtr<ibBackendValueForm> ibValueRecordDataObjectConstant::GetFormValue()
 }
 #pragma endregion
 
-bool ibValueRecordDataObjectConstant::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueRecordDataObjectConstant::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
-	if (id == m_metaObject->GetMetaID()) {
+	if (id == m_metaObject->GetMetaId()) {
 		// THE VALUE IS SET WHATEVER HAPPENS BELOW. This is modifiedness again wearing another name:
 		// the assignment is the operation, telling an open window is the afterthought. Through
 		// GetForm rather than the registry directly, so there is one road to catch on.
@@ -224,9 +224,9 @@ bool ibValueRecordDataObjectConstant::SetValueByMetaID(const ibMetaID& id, const
 	return false;
 }
 
-bool ibValueRecordDataObjectConstant::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordDataObjectConstant::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
-	if (id == m_metaObject->GetMetaID()) {
+	if (id == m_metaObject->GetMetaId()) {
 		pvarMetaVal = m_constValue;
 		return true;
 	}

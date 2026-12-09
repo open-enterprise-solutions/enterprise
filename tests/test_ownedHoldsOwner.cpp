@@ -117,8 +117,8 @@ struct OwnedHoldsOwner : ::testing::Test {
 		dimension->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		resource->SetName(ibT("Quantity"));
 		reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
-			reference_to_clsid(doc->GetMetaID(), clsid_metaclass(doc->GetClassType())));
-		doc->GetRecordDescription(ibRecorderWrites::Movements).AppendMetaType(reg->GetMetaID());
+			reference_to_clsid(doc->GetAppMetaId(), clsid_metaclass(doc->GetClassType())));
+		doc->GetRecordDescription(ibRecorderWrites::Movements).AppendMetaType(reg->GetAppMetaId());
 
 		ASSERT_TRUE(cfg->RunDatabase());
 	}

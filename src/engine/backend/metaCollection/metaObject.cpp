@@ -29,7 +29,7 @@ void ibValueMetaObject::ResetGuid()
 void ibValueMetaObject::ResetId()
 {
 	if (m_metaData != nullptr) {
-		m_metaId = m_metaData->GenerateNewID();
+		m_metaId = m_metaData->GenerateNewId();
 	}
 }
 
@@ -43,7 +43,7 @@ bool ibValueMetaObject::BuildNewName()
 	request.m_clsid = GetClassType();
 	request.m_prefix = GetName();
 	request.m_forConstructor = true;
-	request.m_metaId = GetMetaID();   // already under GetParent() by now, and its own entry is no collision
+	request.m_metaId = GetMetaId();   // already under GetParent() by now, and its own entry is no collision
 	const ibString newName = m_metaData->GetNewName(GetParent(), request);
 	if (newName == GetName())
 		return true;
@@ -77,7 +77,7 @@ bool ibValueMetaObject::OnCreateMetaObject(ibMetaData* metaData, int flags)
 {
 	GenerateGuid();
 	ibASSERT(metaData);
-	m_metaId = metaData->GenerateNewID();
+	m_metaId = metaData->GenerateNewId();
 	m_metaData = metaData;
 
 	// WHO got which number, and under whom. The owner is the half that identifies a slot: six
@@ -89,7 +89,7 @@ bool ibValueMetaObject::OnCreateMetaObject(ibMetaData* metaData, int flags)
 	// reaches. The counter it exists for is still one variable away when it is needed.
 	static const bool s_traceIds = ibDebugTraceEnabled("OES_TRACE_METAIDS");
 	if (s_traceIds)
-		ibJournalInfo(ibT("metadata"), ibT("id %i -> %s"), GetMetaID(), GetClassName());
+		ibJournalInfo(ibT("metadata"), ibT("id %i -> %s"), GetMetaId(), GetClassName());
 	return true;
 }
 
@@ -116,13 +116,13 @@ bool ibValueMetaObject::OnAfterCloseMetaObject()
 }
 
 #pragma region interface_h
-void ibValueMetaObject::DoSetInterface(const ibMetaID& id, const bool& val)
+void ibValueMetaObject::DoSetInterface(const ibAppMetaId& id, const bool& val)
 {
 	m_metaData->Modify(true);
 }
 #pragma endregion
 #pragma region feature_option_h
-void ibValueMetaObject::DoSetFeatureOption(const ibMetaID& id, const bool& val)
+void ibValueMetaObject::DoSetFeatureOption(const ibAppMetaId& id, const bool& val)
 {
 	m_metaData->Modify(true);
 }
@@ -215,7 +215,7 @@ bool ibValueMetaObject::CompareObject(const ibValueMetaObject* compareObject) co
 			if (compareObject1->GetClassType() != compareObject2->GetClassType())
 				return false;
 
-			if (compareObject1->GetMetaID() != compareObject2->GetMetaID())
+			if (compareObject1->GetMetaId() != compareObject2->GetMetaId())
 				return false;
 
 			for (unsigned int idx = 0; idx < compareObject1->GetPropertyCount(); idx++) {

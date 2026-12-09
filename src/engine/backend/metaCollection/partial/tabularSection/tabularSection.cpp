@@ -40,49 +40,49 @@ public:
 // A row's column BY ID — among the section's own column list, not the table's children. The list carries what
 // the owner puts into the table as well: the account's kinds table shows a tick-box per breakdown accounting
 // kind its chart declares, and a column the list shows is a column a row has.
-static const ibValueMetaObjectAttributeBase* ibSectionColumnById(const ibValueMetaObjectTableData* table, const ibMetaID& id)
+static const ibValueMetaObjectAttributeBase* ibSectionColumnById(const ibValueMetaObjectTableData* table, const ibAppMetaId& id)
 {
 	for (const ibValueMetaObjectAttributeBase* attribute : table->GetGenericAttributeArrayObject())
-		if (attribute != nullptr && attribute->GetMetaID() == id)
+		if (attribute != nullptr && attribute->GetAppMetaId() == id)
 			return attribute;
 	return nullptr;
 }
 
 // What a column says — asked of the attribute the section's own column map holds (one lookup, no list built
 // per call: a row's clearing asks it of every column). One this section has not says nothing.
-const ibChoiceTypeLinkDescription& ibValueTabularSectionDataObjectBase::GetTypeLink(const ibMetaID& id) const
+const ibChoiceTypeLinkDescription& ibValueTabularSectionDataObjectBase::GetTypeLink(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
-const ibChoiceParametersDescription& ibValueTabularSectionDataObjectBase::GetChoiceParameters(const ibMetaID& id) const
+const ibChoiceParametersDescription& ibValueTabularSectionDataObjectBase::GetChoiceParameters(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetChoiceParameters() : ibSourceDataObject::GetChoiceParameters(id);
 }
 
-const ibTranslateString& ibValueTabularSectionDataObjectBase::GetFormat(const ibMetaID& id) const
+const ibTranslateString& ibValueTabularSectionDataObjectBase::GetFormat(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetFormat() : ibSourceDataObject::GetFormat(id);
 }
 
-ibString ibValueTabularSectionDataObjectBase::GetMask(const ibMetaID& id) const
+ibString ibValueTabularSectionDataObjectBase::GetMask(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetMask() : ibSourceDataObject::GetMask(id);
 }
 
-ibSelectMode ibValueTabularSectionDataObjectBase::GetSelectMode(const ibMetaID& id) const
+ibSelectMode ibValueTabularSectionDataObjectBase::GetSelectMode(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
-ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibMetaID& id, const ibValue& value) const
+ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
 }
 
@@ -91,7 +91,7 @@ ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibMetaID& id, con
 const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase::GetSourceExplorer() const
 {
 	ibSourceExplorer& table =
-		m_sourceExplorer.Reset(GetClassName(), GetClassName(), GetMetaID(), GetClassType(), /*tableSection*/true);
+		m_sourceExplorer.Reset(GetClassName(), GetClassName(), GetMetaId(), GetClassType(), /*tableSection*/true);
 	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
 		if (column != nullptr)
 			table.AppendColumn(column, id);
@@ -118,7 +118,7 @@ bool ibValueTabularSectionDataObjectBase::GetValueBySourceHop(const ibSourceHop&
 {
 	ibSourceId id = 0;
 	if (SyntheticValue(ibSyntheticKind::Total, hop.m_id, id)) {
-		const ibValueModelColumnCollection::ibValueModelColumnInfo* const column = GetColumnCollection()->GetColumnByID(id);
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* const column = GetColumnCollection()->GetColumnById(id);
 		if (column == nullptr)
 			return false;
 		out = TotalOf(column->GetColumnName());
@@ -129,12 +129,12 @@ bool ibValueTabularSectionDataObjectBase::GetValueBySourceHop(const ibSourceHop&
 
 // The columns linked to `edited`, in one walk over the section's own column map — as the record set answers
 // (ibValueRecordSetObject::GetLinked): taken by index, every column was a walk of this map from its start.
-std::vector<ibMetaID> ibValueTabularSectionDataObjectBase::GetLinked(const ibMetaID& edited) const
+std::vector<ibSourceId> ibValueTabularSectionDataObjectBase::GetLinked(const ibSourceId& edited) const
 {
-	std::vector<ibMetaID> linked;
+	std::vector<ibSourceId> linked;
 	const ibSourceDescription changed(edited);
 	for (const auto& column : m_recordColumnCollection->m_listColumnInfo) {
-		const ibMetaID& id = column.first;
+		const ibMetaId& id = column.first;
 		if (id != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(id), GetChoiceParameters(id), changed))
 			linked.push_back(id);
 	}
@@ -149,7 +149,7 @@ ibDataViewItem ibValueTabularSectionDataObjectBase::FindRowValue(const ibValue& 
 			const ibDataViewItem& item = GetItem(row);
 			ibComposerNode* node = GetViewData<ibComposerNode>(item);
 			if (node != nullptr &&
-				varValue == node->GetTableValue(colInfo->GetColumnID())) {
+				varValue == node->GetTableValue(colInfo->GetColumnId())) {
 				return item;
 			}
 		}
@@ -169,7 +169,7 @@ bool ibValueTabularSectionDataObjectBase::GetAt(const ibValue& varKeyValue, ibVa
 	return true;
 }
 
-ibClassID ibValueTabularSectionDataObjectBase::GetClassType() const
+ibClassId ibValueTabularSectionDataObjectBase::GetClassType() const
 {
 	const ibMetaData* metaData = m_metaTable->GetMetaData();
 	ibASSERT(metaData);
@@ -208,7 +208,7 @@ ibString ibValueTabularSectionDataObjectBase::GetString() const
 	return _("<deleted metaobject>");
 }
 
-bool ibValueTabularSectionDataObjectBase::SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueTabularSectionDataObjectBase::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	if (m_readOnly || m_metaTable->IsLineNumber(id))
 		return false;
@@ -248,7 +248,7 @@ bool ibValueTabularSectionDataObjectBase::SetValueByMetaID(const ibDataViewItem&
 	return false;
 }
 
-bool ibValueTabularSectionDataObjectBase::GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueTabularSectionDataObjectBase::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	if (m_metaTable->IsLineNumber(id)) {
 		// The SAME number the display reads — the row's place in what is shown (DisplayNumberOf). A group
@@ -263,7 +263,7 @@ bool ibValueTabularSectionDataObjectBase::GetValueByMetaID(const ibDataViewItem&
 	if (appData->StudioMode()) {
 		const ibValueMetaObjectAttributeBase* attribute = ibSectionColumnById(m_metaTable, id);
 		if (attribute == nullptr)
-			return false;   // not found, or switched off — as SetValueByMetaID above answers it
+			return false;   // not found, or switched off — as SetValueByMetaId above answers it
 		pvarMetaVal = attribute->CreateValue();
 		return true;
 	}
@@ -396,9 +396,9 @@ bool ibValueTabularSectionDataObjectBase::LoadDataFromTable(ibValueModel* srcTab
 		const ibDataViewItem& dstItem = GetItem(AppendRow());
 		for (auto colName : columnName) {
 			ibValue cRetValue;
-			if (srcTable->GetValueByMetaID(srcItem, srcTable->GetColumnIDByName(colName), cRetValue)) {
-				const ibMetaID& id = GetColumnIDByName(colName);
-				if (id != ibNOT_FOUND) SetValueByMetaID(dstItem, id, cRetValue);
+			if (srcTable->GetValueByMetaId(srcItem, srcTable->GetColumnIdByName(colName), cRetValue)) {
+				const ibModelId id = GetColumnIdByName(colName);
+				if (id != ibNOT_FOUND) SetValueByMetaId(dstItem, id, cRetValue);
 			}
 		}
 	}
@@ -418,7 +418,7 @@ ibValuePtr<ibValueModel> ibValueTabularSectionDataObjectBase::SaveDataToTable() 
 		ibValueModelColumnCollection::ibValueModelColumnInfo* newColInfo = colData->AddColumn(
 			colInfo->GetColumnName(), colInfo->GetColumnType(), colInfo->GetColumnCaption(), colInfo->GetColumnWidth()
 		);
-		newColInfo->SetColumnID(colInfo->GetColumnID());
+		newColInfo->SetColumnId(colInfo->GetColumnId());
 	}
 	valueTable->InvalidateNames();
 	for (long row = 0; row < GetRowCount(); row++) {
@@ -428,9 +428,9 @@ ibValuePtr<ibValueModel> ibValueTabularSectionDataObjectBase::SaveDataToTable() 
 			ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colData->GetColumnInfo(col);
 			ibASSERT(colInfo);
 			ibValue cRetValue;
-			if (GetValueByMetaID(srcItem, colInfo->GetColumnID(), cRetValue)) {
-				const ibMetaID& id = GetColumnIDByName(colInfo->GetColumnName());
-				if (id != ibNOT_FOUND) valueTable->SetValueByMetaID(dstItem, id, cRetValue);
+			if (GetValueByMetaId(srcItem, colInfo->GetColumnId(), cRetValue)) {
+				const ibModelId id = GetColumnIdByName(colInfo->GetColumnName());
+				if (id != ibNOT_FOUND) valueTable->SetValueByMetaId(dstItem, id, cRetValue);
 			}
 		}
 	}
@@ -438,7 +438,7 @@ ibValuePtr<ibValueModel> ibValueTabularSectionDataObjectBase::SaveDataToTable() 
 	return valueTable;
 }
 
-bool ibValueTabularSectionDataObjectRef::SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueTabularSectionDataObjectRef::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	// 🛑⭐ "DID IT CHANGE" IS ASKED OF WHAT WAS STORED, NOT OF WHAT WAS HANDED IN. This compared the RAW
 	// incoming value with the cell and returned before the write when they matched — ahead of the base,
@@ -449,22 +449,22 @@ bool ibValueTabularSectionDataObjectRef::SetValueByMetaID(const ibDataViewItem& 
 	// characteristics do not work at all"; the journal showed the clearing with no `choice.type` after it).
 	//
 	// The write always goes through the base; whether the OBJECT changed is read off the cell afterwards.
-	const ibValue before = ibValueTabularSectionDataObjectBase::GetValueByMetaID(item, id);
-	const bool result = ibValueTabularSectionDataObjectBase::SetValueByMetaID(item, id, varMetaVal);
+	const ibValue before = ibValueTabularSectionDataObjectBase::GetValueByMetaId(item, id);
+	const bool result = ibValueTabularSectionDataObjectBase::SetValueByMetaId(item, id, varMetaVal);
 
 	// A LINE THAT CHANGED CHANGES ITS OBJECT — through the object, the way AppendRow does it: its own Modify
 	// tells an open window too, and its flag is what the object's write asks before writing the lines
 	// again (ibValueRecordDataObjectRef::SaveData). Telling only the window left the object believing
 	// itself unchanged.
 	if (result && !ibBackendException::IsEvalMode()
-		&& !(before == ibValueTabularSectionDataObjectBase::GetValueByMetaID(item, id)))
+		&& !(before == ibValueTabularSectionDataObjectBase::GetValueByMetaId(item, id)))
 		m_objectValue->Modify(true);
 	return result;
 }
 
-bool ibValueTabularSectionDataObjectRef::GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueTabularSectionDataObjectRef::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
-	return ibValueTabularSectionDataObjectBase::GetValueByMetaID(item, id, pvarMetaVal);
+	return ibValueTabularSectionDataObjectBase::GetValueByMetaId(item, id, pvarMetaVal);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -495,23 +495,23 @@ void ibValueTabularSectionDataObjectBase::DescribeReturnLine(ibMemberTable& help
 		helper.AppendProp(
 			objectName,
 			true,
-			!m_metaTable->IsLineNumber(object->GetMetaID()),
-			object->GetMetaID()
+			!m_metaTable->IsLineNumber(object->GetAppMetaId()),
+			object->GetAppMetaId()
 		);
 	}
 }
 
 bool ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	return SetValueByMetaID(m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum), varPropVal);
+	return SetValueByMetaId(m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum), varPropVal);
 }
 
 bool ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	return GetValueByMetaID(m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum), pvarPropVal);
+	return GetValueByMetaId(m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum), pvarPropVal);
 }
 
-ibClassID ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::GetClassType() const
+ibClassId ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::GetClassType() const
 {
 	const ibValueMetaObject* metaTable = m_ownerTable->GetMetaObject();
 	const ibMetaData* metaData = metaTable->GetMetaData();
@@ -562,9 +562,9 @@ ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectColumnCollec
 	const ibValueMetaObjectTableData* metaTable = m_ownerTable->GetMetaObject();
 	ibASSERT(metaTable);
 	for (const auto object : metaTable->GetGenericAttributeArrayObject()) {
-		if (metaTable->IsLineNumber(object->GetMetaID()))
+		if (metaTable->IsLineNumber(object->GetAppMetaId()))
 			continue;
-		m_listColumnInfo.insert_or_assign(object->GetMetaID(),
+		m_listColumnInfo.insert_or_assign(object->GetColumnId(),
 			new ibValueTabularSectionColumnInfo(object)
 		);
 	}
@@ -641,8 +641,8 @@ void ibCollectFilterDefaults(const std::vector<ibFilterNodeDescription>& nodes, 
 void ibValueTabularSectionDataObjectBase::DescribeNewRow(ibNewRowColumns& columns) const
 {
 	for (const auto object : m_metaTable->GetGenericAttributeArrayObject())
-		if (!m_metaTable->IsLineNumber(object->GetMetaID()))
-			columns.push_back({ object->GetMetaID(), [object]() { return object->CreateValue(); } });
+		if (!m_metaTable->IsLineNumber(object->GetAppMetaId()))
+			columns.push_back({ object->GetMetaId(), [object]() { return object->CreateValue(); } });
 }
 
 long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const ibDataViewItem& contextRow)
@@ -660,7 +660,7 @@ long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const i
 		for (size_t i = 0; i < GetModelComposer().GroupCount(); ++i) {
 			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
 			if (!GetModelComposer().GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
-			const ibMetaID col = GetColumnIDByName(field);
+			const ibMetaId col = GetColumnIdByName(field);
 			if (col != ibNOT_FOUND)
 				rowData->AppendTableValue(col, ctx->GetTableValue(col));
 		}
@@ -674,7 +674,7 @@ long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const i
 	std::vector<std::pair<ibString, ibValue>> defaults;
 	ibCollectFilterDefaults(GetModelComposer().GetCurrentFilterDesc().m_nodes, GetModelComposer().GetMetaData(), defaults);
 	for (const std::pair<ibString, ibValue>& one : defaults) {
-		const ibMetaID col = GetColumnIDByName(one.first);
+		const ibMetaId col = GetColumnIdByName(one.first);
 		if (col != ibNOT_FOUND)
 			rowData->AppendTableValue(col, one.second);
 	}

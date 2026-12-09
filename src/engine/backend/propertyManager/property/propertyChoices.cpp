@@ -50,7 +50,7 @@ namespace {
 
 // A type whose values can be listed: a Boolean, an enumeration — of the application or of the engine. Not a reference
 // to a catalog: its values are the base's, and a switch is not a list form (a reference is a later phase).
-bool IsFinite(const ibClassID& clsid)
+bool IsFinite(const ibClassId& clsid)
 {
 	return clsid == g_valueBooleanCLSID || ::IsEnum(clsid)
 		|| (::IsReference(clsid) && clsid_metaclass(clsid) == clsid_metaclass(g_metaEnumerationCLSID));
@@ -61,7 +61,7 @@ bool IsFinite(const ibClassID& clsid)
 std::vector<ibValue> ValuesOf(const ibTypeDescription& typeDesc, const ibMetaData* metaData)
 {
 	std::vector<ibValue> values;
-	for (const ibClassID& clsid : typeDesc.GetClsidList()) {
+	for (const ibClassId& clsid : typeDesc.GetClsidList()) {
 		if (!IsFinite(clsid))
 			continue;
 		const ibValue made = metaData->CreateObject(clsid);
@@ -135,7 +135,7 @@ bool ibPropertyChoices::GetProtocolValue(ibDataNode& row, ibReader reader)
 	auto values = std::make_shared<ibDataNode>();
 	if (metaData != nullptr) {
 		for (const ibValue& value : ValuesOf(typeDesc, metaData)) {
-			const ibMetaID place = static_cast<ibMetaID>(values->Children().size() + 1);
+			const ibMetaId place = static_cast<ibMetaId>(values->Children().size() + 1);
 			ibDataNode& item = values->AddChild(0, place);
 			ibSerializeValue(value, item.Child(ibProtocol::ibSchema::ibProperties::Value));
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Presentation, value.GetString());
@@ -210,7 +210,7 @@ ibString ibChoiceCaption(const ibChoiceDescription& row, const ibMetaData* metaD
 	}
 }
 
-bool ibIsChoiceType(const ibClassID& clsid)
+bool ibIsChoiceType(const ibClassId& clsid)
 {
 	return clsid == g_valueNumberCLSID || clsid == g_valueStringCLSID || clsid == g_valueDateCLSID || IsFinite(clsid);
 }

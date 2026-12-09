@@ -102,22 +102,22 @@ ibFilterTreeNode* ibFilterTreeModel::NodeFor(const ibFilterPath& path, ibFilterT
 
 ibFilterNodeDescription* ibFilterTreeModel::GetNode(const ibDataViewItem& item) const
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	return node != nullptr ? node->Resolve() : nullptr;
 }
 
 ibFilterPath ibFilterTreeModel::GetPath(const ibDataViewItem& item) const
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	return node != nullptr ? node->GetPath() : ibFilterPath();
 }
 
 std::vector<ibFilterNodeDescription>* ibFilterTreeModel::GetOwnerChildren(const ibDataViewItem& item) const
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	if (node == nullptr || node->IsRoot())
 		return nullptr;   // THE ROOT IS OWNED BY NOTHING — undeletable, unmovable, by construction
-	const ibFilterTreeNode* parent = static_cast<const ibFilterTreeNode*>(node->GetParentItem().GetID());
+	const ibFilterTreeNode* parent = static_cast<const ibFilterTreeNode*>(node->GetParentItem().GetId());
 	return parent != nullptr ? parent->Children() : (m_filter != nullptr ? &m_filter->m_nodes : nullptr);
 }
 
@@ -126,7 +126,7 @@ std::vector<ibFilterNodeDescription>* ibFilterTreeModel::GetTargetChildren(const
 	// A new line goes INTO the selected group, or NEXT TO the selected condition
 	// (that is, into its owner's list). Nothing selected — into the top level,
 	// which is what the user sees as the "Filter" line.
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	if (node != nullptr) {
 		if (std::vector<ibFilterNodeDescription>* own = node->Children())
 			return own;
@@ -141,7 +141,7 @@ ibFilterPath ibFilterTreeModel::GetTargetPath(const ibDataViewItem& item) const
 	// The same three answers GetTargetChildren gives, said as a path: the selected
 	// group itself, its owner, or the root. Said in one place beside the other so
 	// the two cannot answer about different groups.
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	if (node == nullptr)
 		return ibFilterPath();
 	if (node->Children() != nullptr)
@@ -154,7 +154,7 @@ ibFilterPath ibFilterTreeModel::GetTargetPath(const ibDataViewItem& item) const
 
 ibDataViewItem ibFilterTreeModel::GetParent(const ibDataViewItem& item) const
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	return node != nullptr ? node->GetParentItem() : ibDataViewItem();
 }
 
@@ -163,13 +163,13 @@ bool ibFilterTreeModel::IsContainer(const ibDataViewItem& item) const
 	// The invisible root is a container, or the first fetch never happens.
 	if (!item.IsOk())
 		return true;
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	return node != nullptr && node->IsContainer();
 }
 
-bool ibFilterTreeModel::HasValue(const ibDataViewItem& item, unsigned col) const
+bool ibFilterTreeModel::HasValue(const ibDataViewItem& item, ibModelId col) const
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	if (node == nullptr)
 		return true;
 	if (!node->IsRoot()) {
@@ -213,9 +213,9 @@ wxString ibFilterSideText(const ibFilterOperandDescription& side, const ibFilter
 	return side.IsField() ? ibFieldText(side) : ibFilterValueText(ibStoredValue(side.m_value, nullptr), other);
 }
 
-void ibFilterTreeModel::GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const
+void ibFilterTreeModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	if (node == nullptr || m_filter == nullptr)
 		return;
 
@@ -269,9 +269,9 @@ void ibFilterTreeModel::GetValue(ibVariant& variant, const ibDataViewItem& item,
 	}
 }
 
-bool ibFilterTreeModel::SetValue(const ibVariant& variant, const ibDataViewItem& item, unsigned int col)
+bool ibFilterTreeModel::SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col)
 {
-	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetID());
+	const ibFilterTreeNode* node = static_cast<const ibFilterTreeNode*>(item.GetId());
 	if (node == nullptr || node->IsRoot())
 		// The root has no Use box (HasValue); refusing the write too means a stray
 		// column-wide toggle cannot switch the whole filter off behind the grid.
@@ -311,7 +311,7 @@ bool ibFilterTreeModel::SetValue(const ibVariant& variant, const ibDataViewItem&
 		//
 		// A reference is CHOSEN, and the choice writes the value itself (ChoiceProcessing → the
 		// operand). So the text is taken for the types that are typed in, and ignored for the rest.
-		const ibClassID declared = line->m_left.m_type.GetFirstClsid();
+		const ibClassId declared = line->m_left.m_type.GetFirstClsid();
 		if (line->m_left.m_type.GetClsidCount() == 1 && !IsPrimitive(declared))
 			return false;
 
@@ -355,7 +355,7 @@ unsigned int ibFilterTreeModel::GetFirstFetch(const ibDataViewItem& parent, cons
 	// had no parent row, which is the test the commands use for "this is the root"
 	// — so Delete, Move and Group were greyed on precisely the rows a user has most
 	// of. One visible root fixes the reading and the commands together.
-	ibFilterTreeNode* parentNode = parent.IsOk() ? static_cast<ibFilterTreeNode*>(parent.GetID()) : nullptr;
+	ibFilterTreeNode* parentNode = parent.IsOk() ? static_cast<ibFilterTreeNode*>(parent.GetId()) : nullptr;
 	if (parentNode == nullptr) {
 		if (m_filter == nullptr)
 			return 0;

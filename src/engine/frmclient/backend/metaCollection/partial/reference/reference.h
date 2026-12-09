@@ -19,18 +19,18 @@ class FRMCLIENT_API ibValueReferenceDataObject {
 public:
 
 	// The metaobjects these types point at — none for a type that is no reference (the engine's).
-	static std::vector<ibMetaID> ConvertToMetaIds(const std::vector<ibClassID>& clsids, const ibMetaData* metaData);
+	static std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids, const ibMetaData* metaData);
 	// …and the empty reference of one, as the server wrote it and reads it — `CatalogRef.Goods.EmptyRef` in the studio;
 	// Undefined for a type it said nothing of (the engine's managers' EmptyRef).
-	static ibValue EmptyRef(const ibClassID& clsid);
+	static ibValue EmptyRef(const ibClassId& clsid);
 
 	// …as the server answered for them: children Type (a class id as text), Targets and Value.
 	static void ReadReferences(const ibProtocolNode& references);
 
 private:
 
-	static std::map<ibClassID, std::vector<ibMetaID>>& Targets();
-	static std::map<ibClassID, ibDataNode>& EmptyRefs();
+	static std::map<ibClassId, std::vector<ibAppMetaId>>& Targets();
+	static std::map<ibClassId, ibDataNode>& EmptyRefs();
 };
 
 #endif

@@ -56,7 +56,7 @@ TEST(DialectDictionary, BaselineMoreTypes) {
     EXPECT_EQ(d.m_typeBigInt,        wxT("BIGINT"));     // reference _RTRef = clsid
     EXPECT_EQ(d.m_typeBlob,          wxT("BLOB"));
     EXPECT_EQ(d.m_typeCharPattern,   wxT("CHAR(%d)"));
-    EXPECT_EQ(d.m_typeBinaryPattern, wxT("BINARY(%d)")); // reference _RRRef = guid+metaID
+    EXPECT_EQ(d.m_typeBinaryPattern, wxT("BINARY(%d)")); // reference _RRRef = guid+metaId
 }
 
 TEST(DialectDictionary, BaselineFlags) {

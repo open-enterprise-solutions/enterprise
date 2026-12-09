@@ -46,8 +46,8 @@ public:
 	//
 	// Nothing has to resolve here. This variant resolves LAZILY — GetQueryable / GetDescriptor ask
 	// the factory every time — so keeping the number is keeping the source.
-	void SetTableId(const ibMetaID& tableId) { m_tableId = tableId; }
-	ibMetaID GetTableId() const { return m_tableId; }
+	void SetTableId(const ibMetaId& tableId) { m_tableId = tableId; }
+	ibQueryId GetTableId() const { return m_tableId; }
 
 	// Resolve the chosen source's DESCRIPTOR (holder) LIVE by the same id — the parallel path to
 	// GetQueryable, so the dynamic list reaches the source's command interface. Null / never stale.
@@ -64,7 +64,7 @@ public:
 	virtual ibString GetString() const override;
 
 private:
-	ibMetaID m_tableId = ibNOT_FOUND;   // the chosen source's stable table id (queryable re-resolved on demand)
+	ibQueryId m_tableId = ibNOT_FOUND;   // the chosen source's stable table id (queryable re-resolved on demand)
 	const ibMetaData* m_metaData = nullptr;   // the SPECIFIC application this source lives in — resolved once from the owner
 };
 

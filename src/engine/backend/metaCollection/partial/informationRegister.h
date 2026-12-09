@@ -137,7 +137,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -205,7 +205,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordManagerObject> CreateRecordManagerObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//get command section 
 	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Combined; }
@@ -236,7 +236,7 @@ private:
 			if (eFormRecord == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -250,7 +250,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -387,7 +387,7 @@ public:
 template <typename TSlice>
 ibString ibInfoRegisterSliceDescriptor<TSlice>::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_reg->GetClassType());
+	return ibValue::GetNameObjectFromId(m_reg->GetClassType());
 }
 
 template <typename TSlice>
@@ -546,8 +546,8 @@ class ibValueRecordManagerObjectInformationRegister : public ibValueRecordManage
 #pragma endregion
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
 	friend class ibValue;

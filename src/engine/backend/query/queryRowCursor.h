@@ -24,7 +24,7 @@
 // (EvalColumnExprRow), which likewise only ever read the CURRENT row through a (table, index) pair.
 // (docs/private/query-language-arc.md §22.1b)
 
-#include "queryRamTable.h"   // ibQueryRamTable / ibQueryRamColumn + ibValue + ibMetaID
+#include "queryRamTable.h"   // ibQueryRamTable / ibQueryRamColumn + ibValue + ibQueryId
 
 // One row, whoever holds it: a cell by column model id. `Get(col)` is the ordinary spelling —
 // the column object is what every caller has in hand.
@@ -32,7 +32,7 @@ class ibQueryRow
 {
 public:
 	virtual ~ibQueryRow() = default;
-	virtual ibValue Get(ibMetaID id) const = 0;
+	virtual ibValue Get(ibQueryId id) const = 0;
 	ibValue Get(const std::shared_ptr<const ibBackendQueryColumn>& col) const { return col != nullptr ? Get(col->GetColumnId()) : ibValue(); }
 
 	// ⭐⭐ …AND BY THE NAME A COLUMN WAS PUBLISHED UNDER. An aggregate's figure has no column object to
@@ -67,7 +67,7 @@ class ibRamTableRow : public ibQueryRow
 {
 public:
 	ibRamTableRow(const ibQueryRamTable& table, long row) : m_table(table), m_row(row) {}
-	ibValue Get(ibMetaID id) const override { return m_table.GetCell(m_row, id); }
+	ibValue Get(ibQueryId id) const override { return m_table.GetCell(m_row, id); }
 	// …and by name: the table already carries one per column (an aggregate's alias among them).
 	ibValue Get(const ibString& name) const override {
 		for (const ibQueryRamColumn& c : m_table.Columns())
@@ -89,7 +89,7 @@ public:
 	explicit ibRamTableCursor(const ibQueryRamTable& table) : m_table(table) {}
 
 	bool    Next() override                                   { return ++m_row < m_table.RowCount(); }
-	ibValue Get(ibMetaID id) const override                   { return m_table.GetCell(m_row, id); }
+	ibValue Get(ibQueryId id) const override                   { return m_table.GetCell(m_row, id); }
 	const std::vector<ibQueryRamColumn>& Columns() const override { return m_table.Columns(); }
 
 private:

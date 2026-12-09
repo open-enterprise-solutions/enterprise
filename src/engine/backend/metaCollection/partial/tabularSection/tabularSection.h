@@ -72,12 +72,12 @@ public:
 	virtual ibDataViewItem FindRowValue(const ibValue& varValue, const ibString& colName = ibEmptyString) const;
 
 	//set meta/get meta
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 
-	virtual ibValue GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id) const {
+	virtual ibValue GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id) const {
 		ibValue retValue;
-		if (GetValueByMetaID(item, id, retValue))
+		if (GetValueByMetaId(item, id, retValue))
 			return retValue;
 		return ibValue();
 	}
@@ -87,7 +87,7 @@ public:
 		class ibValueTabularSectionColumnInfo : public ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo {
 	public:
 
-			virtual unsigned int GetColumnID() const { return m_metaAttribute->GetMetaID(); }
+			virtual ibModelId GetColumnId() const { return m_metaAttribute->GetColumnId(); }
 			virtual ibString GetColumnName() const { return m_metaAttribute->GetName(); }
 			virtual ibString GetColumnCaption() const { return m_metaAttribute->GetSynonym(); }
 			virtual const ibTypeDescription GetColumnType() const { return m_metaAttribute->GetTypeDesc(); }
@@ -137,7 +137,7 @@ public:
 		virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue);
 
 		// The attribute a column is, by its id — out of this map, as the record set's collection answers.
-		const ibValueMetaObjectAttributeBase* GetAttributeByID(const ibMetaID& id) const {
+		const ibValueMetaObjectAttributeBase* GetAttributeById(const ibModelId& id) const {
 			const auto found = m_listColumnInfo.find(id);
 			return found != m_listColumnInfo.end() ? found->second->m_metaAttribute : nullptr;
 		}
@@ -147,7 +147,7 @@ public:
 	protected:
 
 		ibValueTabularSectionDataObjectBase* m_ownerTable;
-		std::map<ibMetaID, ibValuePtr<ibValueTabularSectionColumnInfo>> m_listColumnInfo;
+		std::map<ibModelId, ibValuePtr<ibValueTabularSectionColumnInfo>> m_listColumnInfo;
 	};
 
 	class ibValueTabularSectionDataObjectReturnLine : public ibValueModelReturnLine {
@@ -162,7 +162,7 @@ public:
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal); //attribute value
 
 		//Get ref class
-		virtual ibClassID GetClassType() const;
+		virtual ibClassId GetClassType() const;
 
 		virtual ibString GetClassName() const;
 		virtual ibString GetString() const;
@@ -173,7 +173,7 @@ public:
 	};
 
 	const ibValueMetaObjectTableData* GetMetaObject() const { return m_metaTable; }
-	ibMetaID GetMetaID() const { return m_metaTable ? m_metaTable->GetMetaID() : ibNOT_FOUND; }
+	ibMetaId GetMetaId() const { return m_metaTable ? m_metaTable->GetMetaId() : ibNOT_FOUND; }
 
 #pragma region _source_data_
 
@@ -188,7 +188,7 @@ public:
 	}
 
 	//Get ref class
-	virtual ibClassID GetSourceClassType() const { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const { return GetClassType(); }
 
 	// The source: its own columns and each column of numbers' total after them, a field — as a value table's.
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
@@ -197,13 +197,13 @@ public:
 	virtual const ibUniqueKey& GetGuid() const override;
 
 	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
-	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
-	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
-	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
-	virtual ibString GetMask(const ibMetaID& id) const override;
-	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
-	virtual ibValue AdjustValue(const ibMetaID& id, const ibValue& value) const override;
-	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const override;   // one walk over its column map
+	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
+	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
+	virtual ibString GetMask(const ibSourceId& id) const override;
+	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
+	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;   // one walk over its column map
 
 	// A column's total (SyntheticId) — the column added up; any other hop the table's.
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
@@ -236,9 +236,9 @@ public:
 	virtual ~ibValueTabularSectionDataObjectBase() {}
 
 	virtual void GetValueByRow(ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) const override;
+		const ibDataViewItem& row, ibModelId col) const override;
 	virtual bool SetValueByRow(const ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) override;
+		const ibDataViewItem& row, ibModelId col) override;
 
 	// ⭐⭐ THE NUMBER A PERSON READS — the row's place in WHAT IS SHOWN, 1-based; 0 when the row is not shown
 	// (a group header, a row outside the filter, a row of another table). It says how the rows stand one
@@ -254,7 +254,7 @@ public:
 	long DisplayNumberOf(const ibDataViewItem& row) const;
 
 	virtual bool AutoCreateColumn() const { return false; }
-	virtual bool EditableLine(const ibDataViewItem& item, unsigned int col) const {
+	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const {
 		return ibValueModel::EditableLine(item, col) && !m_metaTable->IsLineNumber(col);
 	}
 
@@ -275,7 +275,7 @@ public:
 	// them by id on the front-passed row (no shared base set — each model ships its own).
 	enum { eAddValue = 1, eCopyValue, eEditValue = 3 | eStartEditingFlag, eDeleteValue = 4,
 		eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };   // Edit's id carries the front-edit flag
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override {
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {
 		commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
 		commands.emplace_back(eCopyValue,    ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
 		commands.emplace_back(eEditValue,    ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
@@ -291,7 +291,7 @@ public:
 		commands.emplace_back(eSortDescValue, ibT("SortDesc"), _("Sort descending"), g_picSortDescCLSID);
 	}
 	// Flat tabular section: no hierarchy, so only the SELECTED row matters — m_anchor is ignored.
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
 		switch (lNumAction) {
 		case eAddValue:    AddValue(ctx.m_selection, ctx.m_anchor);   break;   // where it goes · what it inherits
 		case eCopyValue:   CopyValue(ctx.m_selection);   break;
@@ -327,7 +327,7 @@ public:
 	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue);
 
 	//Get ref class 
-	virtual ibClassID GetClassType() const;
+	virtual ibClassId GetClassType() const;
 
 	virtual ibString GetClassName() const;
 	virtual ibString GetString() const;
@@ -405,8 +405,8 @@ class BACKEND_API ibValueTabularSectionDataObjectRef : public ibValueTabularSect
 	virtual bool DeleteData();
 
 	//set meta/get meta
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 
 protected:
 	bool m_readAfter;

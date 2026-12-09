@@ -31,7 +31,7 @@ public:
 	void GetScheduleLinkList(const ibCalcScheduleDescription& scheduleDesc, ibPropertyChoiceList& list) const;
 	// The fields of the calculation register that can answer for a schedule dimension: its DIMENSIONS whose type
 	// meets the schedule dimension's — a dimension for a dimension.
-	void GetScheduleFieldList(ibMetaID dimension, ibPropertyChoiceList& list) const;
+	void GetScheduleFieldList(ibMetaId dimension, ibPropertyChoiceList& list) const;
 
 	ibPropertyCalcSchedule(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
 		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject())) {}

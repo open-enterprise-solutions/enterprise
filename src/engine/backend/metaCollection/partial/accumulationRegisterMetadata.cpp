@@ -15,7 +15,7 @@
 ibValueMetaObjectAccumulationRegister::ibValueMetaObjectAccumulationRegister() : ibValueMetaObjectRegisterData()
 {
 	// The two totals tables. Created HERE, as predefined children — which is what reserves their ids:
-	// GenerateNewID walks every child in the tree, so from this point on nothing else can be handed
+	// GenerateNewId walks every child in the tree, so from this point on nothing else can be handed
 	// the same number. They carry no state beyond that identity, so there is no property to hang them
 	// on; the reference is the whole of what the register needs.
 	m_totalsBalances = CreateMetaObjectAndSetParent<ibValueMetaObjectTotals>(ibT("BalanceTotals"), _("Balance totals"));
@@ -35,7 +35,7 @@ ibValueMetaObjectAccumulationRegister::~ibValueMetaObjectAccumulationRegister()
 	//wxDELETE((*m_propertyAttributeRecordType));
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectAccumulationRegister::GetDefaultFormByID(const ibFormID& id) const 
+ibValueMetaObjectFormBase* ibValueMetaObjectAccumulationRegister::GetDefaultFormById(const ibFormId& id) const 
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -63,14 +63,14 @@ bool ibValueMetaObjectAccumulationRegister::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyAttributeRecordType->GetName(), m_propertyAttributeRecordType->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
 
 	node.SetProperty(m_propertyRegisterType->GetName(), m_propertyRegisterType->GetNodeValue());
 
 	node.SetProperty(m_propertySplitTotals->GetName(), m_propertySplitTotals->GetNodeValue());
 
 	// The two totals tables are written for their IDENTITY alone: the sub-node carries each object's
-	// metaID, which is what makes the id survive a save and what the schema differ matches the
+	// metaId, which is what makes the id survive a save and what the schema differ matches the
 	// physical table by. Losing them here would hand every register the same (zero) id on the next
 	// load, and ibSchemaSnapshot::Shared would then pour one register's columns into another's table.
 	m_totalsBalances->SaveNode(node.Child(ibT("BalanceTotals")));
@@ -117,8 +117,8 @@ bool ibValueMetaObjectAccumulationRegister::OnCreateMetaObject(ibMetaData* metaD
 		return false;
 
 	// The totals tables are stamped HERE and only here: this is where a predefined child takes its
-	// metaID from the application's counter, which is also what reserves it against every later
-	// GenerateNewID. On a load the id comes from the saved sub-node instead, which is why both
+	// metaId from the application's counter, which is also what reserves it against every later
+	// GenerateNewId. On a load the id comes from the saved sub-node instead, which is why both
 	// directions of WriteData / ReadData carry them.
 	return (*m_propertyAttributeRecordType)->OnCreateMetaObject(metaData, flags) &&
 		m_totalsBalances->OnCreateMetaObject(metaData, flags) &&
@@ -338,14 +338,14 @@ void ibValueMetaObjectAccumulationRegister::OnCreateFormObject(ibValueMetaObject
 	if (metaForm->GetTypeForm() == ibValueMetaObjectAccumulationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectAccumulationRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectAccumulationRegister::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}
@@ -369,7 +369,7 @@ ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectAccumulationRegister::Create
 	return ibValuePtr<ibValueRecordSetObject>(new ibValueRecordSetObjectAccumulationRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectAccumulationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectAccumulationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{

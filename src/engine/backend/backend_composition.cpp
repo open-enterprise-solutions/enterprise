@@ -185,9 +185,9 @@ void ibValidateFilterNodes(const std::vector<ibFilterNodeDescription>& nodes)
 			// Each type of the field as a range (clsid_admits): a family - an account dimension of "any reference" -
 			// takes its members, and a single type is a range of one. Looked up as it stood, a value the
 			// family admits was refused.
-			const std::vector<ibClassID>& allowed = expected.GetClsidList();
-			const ibClassID held = ibReadNodeType(right);
-			if (std::none_of(allowed.begin(), allowed.end(), [held](const ibClassID& type) { return clsid_admits(type, held); }))
+			const std::vector<ibClassId>& allowed = expected.GetClsidList();
+			const ibClassId held = ibReadNodeType(right);
+			if (std::none_of(allowed.begin(), allowed.end(), [held](const ibClassId& type) { return clsid_admits(type, held); }))
 				ibBackendException::Error(
 					_("The value of condition '%s' does not fit the field's type"), item.m_left.m_path);
 		}

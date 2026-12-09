@@ -7,7 +7,7 @@
 //base property for "type"
 class BACKEND_API ibPropertyType : public ibProperty {
 	static ibVariant CreateVariantData(ibPropertyObject* property, const ibValueTypes type);
-	static ibVariant CreateVariantData(ibPropertyObject* property, const ibClassID& clsid);
+	static ibVariant CreateVariantData(ibPropertyObject* property, const ibClassId& clsid);
 	static ibVariant CreateVariantData(ibPropertyObject* property, const ibTypeDescription& typeDesc);
 public:
 
@@ -16,12 +16,12 @@ public:
 	void SetValue(const ibTypeDescription& val);
 
 	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibValueTypes type) : ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), type)) {}
-	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibClassID& clsid) : ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), clsid)) {}
+	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibClassId& clsid) : ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), clsid)) {}
 	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibValueTypes type) : ibProperty(cat, name, label, CreateVariantData(cat->GetPropertyObject(), type)) {}
 
-	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibClassID& clsid) : ibProperty(cat, name, label, CreateVariantData(cat->GetPropertyObject(), clsid)) {}
+	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibClassId& clsid) : ibProperty(cat, name, label, CreateVariantData(cat->GetPropertyObject(), clsid)) {}
 	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString, const ibValueTypes type) : ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject(), type)) {}
-	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString, const ibClassID& clsid) : ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject(), clsid)) {}
+	ibPropertyType(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString, const ibClassId& clsid) : ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject(), clsid)) {}
 
 	virtual bool IsEmptyProperty() const { return !GetValueAsTypeDesc().IsOk(); }
 

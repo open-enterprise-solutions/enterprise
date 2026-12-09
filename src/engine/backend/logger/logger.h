@@ -68,14 +68,14 @@ public:
     // Object-bound audit: viewer uses (refMetaId, refGuid) to drill
     // from the journal row back to the live record. refGuid is the
     // object's guid in string form (ibGuid::str()); refMetaId is the
-    // ibMetaID of the catalog/document type. Empty refGuid degrades
+    // ibMetaId of the catalog/document type. Empty refGuid degrades
     // to the non-ref overload — admins still see the row, just
     // without drill-down.
     void Audit(const ibString& source,
                const ibString& event_type,
                const ibString& message,
                const ibString& refGuid,
-               int             refMetaId);
+               const ibAppMetaId&             refMetaId);
 
     // Trace — technical events for the developer.
     void Info (const ibString& source, const ibString& event_type, const ibString& message);
@@ -100,7 +100,7 @@ private:
               const ibString& message,
               const ibValue*  details,
               const ibString* refGuid   = nullptr,
-              int             refMetaId = 0);
+              const ibAppMetaId&             refMetaId = 0);
 
     static long long NowMillis();
     static ibString     HostName();

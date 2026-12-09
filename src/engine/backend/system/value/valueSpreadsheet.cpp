@@ -92,14 +92,14 @@ private:
 
 };
 
-constexpr ibClassID g_valueSpreadsheetAreaCollectionCLSID = system_to_clsid("SY_SPAEA");
+constexpr ibClassId g_valueSpreadsheetAreaCollectionCLSID = system_to_clsid("SY_SPAEA");
 
 class ibValueSpreadsheetDocumentAreaCollection :
 	public ibValueStructure {
 	public:
 
 	// Its own id — the structure it derives from answers with the structure's (valueMap.h).
-	virtual ibClassID GetClassType() const override { return g_valueSpreadsheetAreaCollectionCLSID; }
+	virtual ibClassId GetClassType() const override { return g_valueSpreadsheetAreaCollectionCLSID; }
 
 public:
 

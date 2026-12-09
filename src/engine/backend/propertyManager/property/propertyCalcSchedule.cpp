@@ -29,7 +29,7 @@ void ibPropertyCalcSchedule::DoSetValue(const ibVariant& val)
 	ibProperty::DoSetValue(val);
 }
 
-// The information registers of this application: one entry per register, the metaID says WHICH, the variant is
+// The information registers of this application: one entry per register, the metaId says WHICH, the variant is
 // the schedule to place — a register chosen and nothing else of it yet.
 ibPropertyChoiceMode ibPropertyCalcSchedule::GetValueList(ibPropertyChoiceList& list)
 {
@@ -42,8 +42,8 @@ ibPropertyChoiceMode ibPropertyCalcSchedule::GetValueList(ibPropertyChoiceList& 
 		if (schedule == nullptr || schedule->IsDeleted())
 			continue;
 		ibCalcScheduleDescription scheduleDesc;
-		scheduleDesc.SetSchedule(schedule->GetMetaID(), 0, 0);
-		list.Add(schedule->GetMetaID(), schedule->GetName(), schedule->GetSynonym(),
+		scheduleDesc.SetSchedule(schedule->GetAppMetaId(), 0, 0);
+		list.Add(schedule->GetAppMetaId(), schedule->GetName(), schedule->GetSynonym(),
 			ibVariant(new ibVariantCalcSchedule(owner, scheduleDesc)),
 			schedule->GetClassType());
 	}
@@ -66,7 +66,7 @@ void ibPropertyCalcSchedule::GetScheduleValueList(const ibCalcScheduleDescriptio
 	if (const ibValueMetaObjectRegisterData* schedule = GetScheduleRegister(scheduleDesc)) {
 		for (const ibValueMetaObjectResource* resource : schedule->GetResourceArrayObject()) {
 			if (!resource->IsDeleted() && resource->GetTypeDesc().ContainType(g_valueNumberCLSID))
-				list.Add(resource->GetMetaID(), resource->GetName(), resource->GetSynonym(), ibVariant(resource->GetMetaID()), resource->GetClassType());
+				list.Add(resource->GetAppMetaId(), resource->GetName(), resource->GetSynonym(), ibVariant(resource->GetAppMetaId()), resource->GetClassType());
 		}
 	}
 }
@@ -76,7 +76,7 @@ void ibPropertyCalcSchedule::GetScheduleDateList(const ibCalcScheduleDescription
 	if (const ibValueMetaObjectRegisterData* schedule = GetScheduleRegister(scheduleDesc)) {
 		for (const ibValueMetaObjectDimension* dimension : schedule->GetDimensionArrayObject()) {
 			if (!dimension->IsDeleted() && dimension->GetTypeDesc().ContainType(g_valueDateCLSID))
-				list.Add(dimension->GetMetaID(), dimension->GetName(), dimension->GetSynonym(), ibVariant(dimension->GetMetaID()), dimension->GetClassType());
+				list.Add(dimension->GetAppMetaId(), dimension->GetName(), dimension->GetSynonym(), ibVariant(dimension->GetAppMetaId()), dimension->GetClassType());
 		}
 	}
 }
@@ -85,13 +85,13 @@ void ibPropertyCalcSchedule::GetScheduleLinkList(const ibCalcScheduleDescription
 {
 	if (const ibValueMetaObjectRegisterData* schedule = GetScheduleRegister(scheduleDesc)) {
 		for (const ibValueMetaObjectDimension* dimension : schedule->GetDimensionArrayObject()) {
-			if (!dimension->IsDeleted() && dimension->GetMetaID() != scheduleDesc.GetDate())
-				list.Add(dimension->GetMetaID(), dimension->GetName(), dimension->GetSynonym(), ibVariant(dimension->GetMetaID()), dimension->GetClassType());
+			if (!dimension->IsDeleted() && dimension->GetAppMetaId() != scheduleDesc.GetDate())
+				list.Add(dimension->GetAppMetaId(), dimension->GetName(), dimension->GetSynonym(), ibVariant(dimension->GetAppMetaId()), dimension->GetClassType());
 		}
 	}
 }
 
-void ibPropertyCalcSchedule::GetScheduleFieldList(ibMetaID dimension, ibPropertyChoiceList& list) const
+void ibPropertyCalcSchedule::GetScheduleFieldList(ibMetaId dimension, ibPropertyChoiceList& list) const
 {
 	const ibPropertyObject* owner = m_owner;
 	const ibMetaData* metaData = owner != nullptr ? owner->GetMetaData() : nullptr;
@@ -105,9 +105,9 @@ void ibPropertyCalcSchedule::GetScheduleFieldList(ibMetaID dimension, ibProperty
 	const auto add = [&list, &wanted](const ibValueMetaObjectAttributeBase* field) {
 		if (field->IsDeleted())
 			return;
-		for (const ibClassID& clsid : field->GetTypeDesc().GetClsidList()) {
+		for (const ibClassId& clsid : field->GetTypeDesc().GetClsidList()) {
 			if (wanted.ContainType(clsid)) {
-				list.Add(field->GetMetaID(), field->GetName(), field->GetSynonym(), ibVariant(field->GetMetaID()), field->GetClassType());
+				list.Add(field->GetAppMetaId(), field->GetName(), field->GetSynonym(), ibVariant(field->GetAppMetaId()), field->GetClassType());
 				return;
 			}
 		}
@@ -149,7 +149,7 @@ bool ibPropertyCalcSchedule::GetProtocolValue(ibDataNode& row, ibReader reader)
 	auto lists = std::make_shared<ibDataNode>();
 	const auto append = [](ibDataNode& parent, std::int32_t kind, const ibPropertyChoiceList& list) {
 		for (unsigned int index = 0; index < list.GetCount(); ++index) {
-			const ibMetaID place = static_cast<ibMetaID>(parent.Children().size() + 1);
+			const ibMetaId place = static_cast<ibMetaId>(parent.Children().size() + 1);
 			ibDataNode& item = parent.AddChild(0, place);
 			if (kind != 0)
 				item.SetValue(ibProtocol::ibSchema::ibProperties::Kind, kind);
@@ -165,7 +165,7 @@ bool ibPropertyCalcSchedule::GetProtocolValue(ibDataNode& row, ibReader reader)
 	append(*lists, 2, dates);
 	GetScheduleLinkList(desc, links);
 	for (unsigned int index = 0; index < links.GetCount(); ++index) {
-		const ibMetaID place = static_cast<ibMetaID>(lists->Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(lists->Children().size() + 1);
 		ibDataNode& link = lists->AddChild(0, place);
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Kind, static_cast<std::int32_t>(3));
 		link.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(links.GetId(index)));

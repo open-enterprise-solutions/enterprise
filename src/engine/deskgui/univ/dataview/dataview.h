@@ -118,24 +118,24 @@ public:
 
 	// and implement some others by forwarding them to our own ones
 	virtual void GetValue(ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) const wxOVERRIDE
+		const ibDataViewItem& item, ibModelId col) const wxOVERRIDE
 	{
 		GetValueByRow(variant, GetRow(item), col);
 	}
 
 	virtual bool SetValue(const ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) wxOVERRIDE
+		const ibDataViewItem& item, ibModelId col) wxOVERRIDE
 	{
 		return SetValueByRow(variant, GetRow(item), col);
 	}
 
-	virtual bool GetAttr(const ibDataViewItem& item, unsigned int col,
+	virtual bool GetAttr(const ibDataViewItem& item, ibModelId col,
 		ibDataViewItemAttr& attr) const wxOVERRIDE
 	{
 		return GetAttrByRow(GetRow(item), col, attr);
 	}
 
-	virtual bool IsEnabled(const ibDataViewItem& item, unsigned int col) const wxOVERRIDE
+	virtual bool IsEnabled(const ibDataViewItem& item, ibModelId col) const wxOVERRIDE
 	{
 		return IsEnabledByRow(GetRow(item), col);
 	}
@@ -179,7 +179,7 @@ public:
 
 private:
 	ibDataViewItemArray m_hash;
-	unsigned int m_nextFreeID;
+	unsigned int m_nextFreeId;
 	bool m_ordered;
 };
 
@@ -214,7 +214,7 @@ public:
 	// compare based on index
 
 	virtual int Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-		unsigned int column, bool ascending) const wxOVERRIDE;
+		ibModelId column, bool ascending) const wxOVERRIDE;
 	virtual bool HasDefaultCompare() const wxOVERRIDE;
 
 	// Virtual-list models are row-tag based; the dataview reads them
@@ -1481,9 +1481,9 @@ public:
 	// implement base methods
 
 	virtual void GetValue(ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) const wxOVERRIDE;
+		const ibDataViewItem& item, ibModelId col) const wxOVERRIDE;
 	virtual bool SetValue(const ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) wxOVERRIDE;
+		const ibDataViewItem& item, ibModelId col) wxOVERRIDE;
 	virtual ibDataViewItem GetParent(const ibDataViewItem& item) const wxOVERRIDE;
 	virtual bool IsContainer(const ibDataViewItem& item) const wxOVERRIDE;
 	virtual unsigned int GetFirstFetch(const ibDataViewItem& parent,
@@ -1491,7 +1491,7 @@ public:
 		ibDataViewItemArray& out) const wxOVERRIDE;
 
 	virtual int Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-		unsigned int column, bool ascending) const wxOVERRIDE;
+		ibModelId column, bool ascending) const wxOVERRIDE;
 
 	virtual bool HasDefaultCompare() const wxOVERRIDE
 	{

@@ -543,7 +543,7 @@ TEST(CompositionDescription, EveryPartWrittenHasAName)
 	ASSERT_TRUE(ibCompositionDescriptionMemory::WriteNode(node, written));
 
 	// Down every child, every sub-node under a name (a rule lies under ConditionalAppearance) and every node of a list.
-	std::set<ibClassID> parts;
+	std::set<ibClassId> parts;
 	std::function<void(const ibDataNode&)> walk;
 	std::function<void(const ibDataValue&)> walkValue = [&](const ibDataValue& value) {
 		if (value.Kind() == ibDataKind::Child)
@@ -565,7 +565,7 @@ TEST(CompositionDescription, EveryPartWrittenHasAName)
 
 	EXPECT_TRUE(parts.contains(ibCompositionNodeClsid(wxT("CompositionAppearanceRule"))));
 	EXPECT_TRUE(parts.contains(ibCompositionNodeClsid(wxT("CompositionOutputParameter"))));
-	for (const ibClassID clsid : parts) {
+	for (const ibClassId clsid : parts) {
 		const ibString name = ibCompositionNodeName(clsid);
 		EXPECT_FALSE(name.IsEmpty()) << "a part written with no name: " << clsid;
 		EXPECT_EQ(clsid, ibCompositionNodeClsid(name)) << name.ToStdString();
@@ -1161,7 +1161,7 @@ TEST(CompositionParameters, ADeclaredValueIsKeptThroughTheStore)
 	ibValueCompositionPredefined* declared = nullptr;
 	ASSERT_TRUE(back.ConvertToValue(declared));
 	EXPECT_EQ(wxT("CatalogRef.Goods.Chair"), back.GetString());
-	EXPECT_EQ(static_cast<ibMetaID>(1005), declared->GetMetaId());
+	EXPECT_EQ(static_cast<ibMetaId>(1005), declared->GetMetaId());
 	EXPECT_TRUE(element == declared->GetGuid());
 }
 

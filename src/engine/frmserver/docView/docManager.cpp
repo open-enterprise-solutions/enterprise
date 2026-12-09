@@ -219,8 +219,8 @@ ibMetaDocTemplate::ibMetaDocTemplate(ibDocManager* manager,
 	                docType, createDocument, createView, flags)
 	, m_guidTemplate(ibNewUniqueGuid)
 {
-	// m_clsid stays default-constructed; SetClassID populates it for
-	// metadata-keyed templates registered through AddDocTemplate(ibClassID,...).
+	// m_clsid stays default-constructed; SetClassId populates it for
+	// metadata-keyed templates registered through AddDocTemplate(ibClassId,...).
 }
 
 bool ibMetaDocTemplate::InitDocument(ibDocument* doc, const ibString& path, long flags)
@@ -351,7 +351,7 @@ void ibDocManager::RegisterSchema(ibProtocol::ibSchema::ibKind kind, std::unique
 }
 
 void ibDocManager::RegisterCommand(ibDocCommand command, const ibString& title, const ibString& shortcut,
-	ibPictureID picture)
+	ibPictureId picture)
 {
 	m_commands[command] = ibDocCommandInfo{ title, shortcut, picture };
 }
@@ -375,7 +375,7 @@ std::vector<ibProtocol::ibSchema::ibKind> ibDocManager::GetSchemaKinds() const
 // AssociateTemplate base path, just iterates the same m_templates).
 // ----------------------------------------------------------------------------
 
-void ibDocManager::AddDocTemplate(const ibPictureID& id,
+void ibDocManager::AddDocTemplate(const ibPictureId& id,
                                   const ibString& descr,
                                   const ibString& filter,
                                   const ibString& ext,
@@ -390,12 +390,12 @@ void ibDocManager::AddDocTemplate(const ibPictureID& id,
 		this, descr, filter, ibEmptyString, ext, docTypeName, viewTypeName,
 		docType, createDocument, createView, flags);
 
-	docTemplate->SetPictureID(id);
+	docTemplate->SetPictureId(id);
 
 	AssociateTemplate(docTemplate);
 }
 
-void ibDocManager::AddDocTemplate(const ibClassID& clsid,
+void ibDocManager::AddDocTemplate(const ibClassId& clsid,
                                   const std::type_index& docType,
                                   ibDocument* (*createDocument)(),
                                   ibView* (*createView)())
@@ -407,31 +407,31 @@ void ibDocManager::AddDocTemplate(const ibClassID& clsid,
 		docType, createDocument, createView,
 		ibTEMPLATE_INVISIBLE);
 
-	docTemplate->SetClassID(clsid);
-	docTemplate->SetPictureID(clsid);   // a class's picture is registered under its clsid
+	docTemplate->SetClassId(clsid);
+	docTemplate->SetPictureId(clsid);   // a class's picture is registered under its clsid
 
 	AssociateTemplate(docTemplate);
 }
 
-ibMetaDocTemplate* ibDocManager::FindMetaTemplate(const ibClassID& clsid) const
+ibMetaDocTemplate* ibDocManager::FindMetaTemplate(const ibClassId& clsid) const
 {
 	for (ibDocTemplate* t : m_templates)
 	{
 		auto* mt = dynamic_cast<ibMetaDocTemplate*>(t);
-		if (mt != nullptr && mt->GetClassID() == clsid)
+		if (mt != nullptr && mt->GetClassId() == clsid)
 			return mt;
 	}
 	return nullptr;
 }
 
-std::vector<ibClassID> ibDocManager::GetMetaTemplateClasses() const
+std::vector<ibClassId> ibDocManager::GetMetaTemplateClasses() const
 {
-	std::vector<ibClassID> classes;
+	std::vector<ibClassId> classes;
 	for (ibDocTemplate* t : m_templates)
 	{
 		auto* mt = dynamic_cast<ibMetaDocTemplate*>(t);
 		if (mt != nullptr)
-			classes.push_back(mt->GetClassID());
+			classes.push_back(mt->GetClassId());
 	}
 	return classes;
 }

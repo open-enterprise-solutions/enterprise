@@ -57,7 +57,7 @@ namespace {
 // the engine. A register that allocates to decide whether it can save you a database read is a
 // register that costs more than it saves. Sixteen bytes and a number, compared as they lie.
 struct ibRefKey {
-	ibMetaID    m_metaId;
+	ibAppMetaId    m_metaId;
 	ibGuidImpl  m_guid;
 
 	bool operator==(const ibRefKey& other) const {
@@ -161,11 +161,11 @@ std::shared_ptr<ibReferenceTable> TableOfCurrentSession(bool createIfMissing)
 
 // Is this identity already being read further up the stack? Defined further down with the read
 // guard's own storage — the same anonymous namespace, split only by where that storage sits.
-bool IsBeingRead(const ibMetaID& metaId, const ibGuid& guid);
+bool IsBeingRead(const ibAppMetaId& metaId, const ibGuid& guid);
 
 }   // namespace
 
-ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibMetaID& id, const ibGuidImpl& objGuid)
+ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibAppMetaId& id, const ibGuidImpl& objGuid)
 {
 	if (!NamesAnObject(objGuid))
 		return nullptr;
@@ -233,7 +233,7 @@ ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibValueMetaObjectRec
 {
 	if (metaObject == nullptr)
 		return nullptr;
-	return Find(static_cast<const ibValueMetaObject*>(metaObject)->GetMetaID(), objGuid);
+	return Find(static_cast<const ibValueMetaObject*>(metaObject)->GetAppMetaId(), objGuid);
 }
 
 // ⭐ THE REGISTER ALREADY KNOWS EVERY REFERENCE THE SESSION MADE, so a batch asks it rather than walking
@@ -306,7 +306,7 @@ void ibReferenceRegistry::Remember(ibValueReferenceDataObject* ref)
 		if (session != nullptr)
 			by = session->weak_from_this();
 		std::lock_guard<std::mutex> lock(table->m_mtx);
-		const auto filed = table->m_live.emplace(ibRefKey{ ref->m_metaObject->GetMetaID(), key },
+		const auto filed = table->m_live.emplace(ibRefKey{ ref->m_metaObject->GetAppMetaId(), key },
 			ibReferenceTable::ibFiled{ ref, std::move(by) });
 		if (filed.second) {
 			table->m_unread.push_back(filed.first->first);   // for the next batch (Unread)
@@ -345,7 +345,7 @@ void ibReferenceRegistry::Forget(const ibValueReferenceDataObject* ref)
 	// pointing at freed memory — the very failure the register is here to make impossible.
 	// Locked for the same reason as the insert — a guest may be reading this map.
 	std::lock_guard<std::mutex> lock(table->m_mtx);
-	const auto it = table->m_live.find(ibRefKey{ ref->m_metaObject->GetMetaID(), ref->m_objGuid });
+	const auto it = table->m_live.find(ibRefKey{ ref->m_metaObject->GetAppMetaId(), ref->m_objGuid });
 	if (it != table->m_live.end() && it->second.m_ref == ref)
 		table->m_live.erase(it);
 }
@@ -373,15 +373,15 @@ namespace {
 	// those levels, which is the same answer it gave before any of them were pushed.
 	constexpr std::size_t kRefReadDepthMax = 64;
 
-	thread_local std::pair<ibMetaID, ibGuid> g_refReadStack[kRefReadDepthMax];
+	thread_local std::pair<ibAppMetaId, ibGuid> g_refReadStack[kRefReadDepthMax];
 	thread_local std::size_t                 g_refReadDepth = 0;
 
 	struct ibRefReadGuard {
 		bool m_cycle = false;
 		bool m_pushed = false;
 
-		ibRefReadGuard(const ibMetaID& metaId, const ibGuid& guid) {
-			const std::pair<ibMetaID, ibGuid> key{ metaId, guid };
+		ibRefReadGuard(const ibAppMetaId& metaId, const ibGuid& guid) {
+			const std::pair<ibAppMetaId, ibGuid> key{ metaId, guid };
 			m_cycle = std::find(g_refReadStack, g_refReadStack + g_refReadDepth, key)
 				!= g_refReadStack + g_refReadDepth;
 			if (g_refReadDepth < kRefReadDepthMax) {
@@ -393,8 +393,8 @@ namespace {
 		bool Cycle() const { return m_cycle; }   // true == this identity is already being read up the stack
 	};
 
-	bool IsBeingRead(const ibMetaID& metaId, const ibGuid& guid) {
-		const std::pair<ibMetaID, ibGuid> key{ metaId, guid };
+	bool IsBeingRead(const ibAppMetaId& metaId, const ibGuid& guid) {
+		const std::pair<ibAppMetaId, ibGuid> key{ metaId, guid };
 		return std::find(g_refReadStack, g_refReadStack + g_refReadDepth, key)
 			!= g_refReadStack + g_refReadDepth;
 	}
@@ -478,21 +478,21 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 		for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 			if (object->IsDeleted())
 				continue;
-			if (!m_metaObject->IsDataReference(object->GetMetaID())) {
-				SetObjectValue(object->GetMetaID(), object->CreateValue());
+			if (!m_metaObject->IsDataReference(object->GetAppMetaId())) {
+				SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 			}
 		}
 		// table is collection values
 		for (const auto object : m_metaObject->GetTableArrayObject()) {
 			if (object->IsDeleted())
 				continue;
-			SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+			SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 		}
 	}
 	else {
 		// Break self / cyclic references: read this identity only if it is not already
 		// being read up the stack (otherwise leave it lazy — no infinite recursion).
-		ibRefReadGuard guard(m_metaObject->GetMetaID(), m_objGuid);
+		ibRefReadGuard guard(m_metaObject->GetAppMetaId(), m_objGuid);
 		if (!guard.Cycle() && ibValueReferenceDataObject::ReadData(createData)) {
 			m_foundedRef = true; m_newObject = false;
 		}
@@ -520,8 +520,8 @@ m_reference_impl(nullptr), m_foundedRef(false)
 	ibReferenceRegistry::Remember(this);
 }
 
-// GetHashKey is gone (2026-08-15). A reference's identity is carried by CompareValueEQ (metaID and
-// guid) and GetValueHash (the guid's bytes) — the same (metaID + guid) the database keys by, said
+// GetHashKey is gone (2026-08-15). A reference's identity is carried by CompareValueEQ (metaId and
+// guid) and GetValueHash (the guid's bytes) — the same (metaId + guid) the database keys by, said
 // once, in the two methods every hash container already asks. See the note in reference.h.
 
 namespace {
@@ -549,8 +549,8 @@ int CompareTypes(const ibClassMetaclass lc, const ibValueMetaObjectRecordDataRef
 		return lk < rk ? -1 : 1;
 	if (lc != rc)
 		return lc < rc ? -1 : 1;
-	const ibMetaID lm = lo != nullptr ? lo->GetMetaID() : 0;
-	const ibMetaID rm = ro != nullptr ? ro->GetMetaID() : 0;
+	const ibMetaId lm = lo != nullptr ? lo->GetMetaId() : 0;
+	const ibMetaId rm = ro != nullptr ? ro->GetMetaId() : 0;
 	if (lm != rm)
 		return lm < rm ? -1 : 1;
 	return 0;
@@ -561,7 +561,7 @@ int CompareTypes(const ibClassMetaclass lc, const ibValueMetaObjectRecordDataRef
 // ⭐⭐ FOUR QUESTIONS, ASKED IN ORDER, AND ONLY ONE OF THEM MAY ANSWER "THE SAME":
 //
 //   1. is the other side a reference AT ALL      → if not, they are ordered by KIND and never equal;
-//   2. do they name ONE metatype                 → if not, by the kind of reference, the family, the metaID;
+//   2. do they name ONE metatype                 → if not, by the kind of reference, the family, the metaId;
 //   3. do they name ONE row                      → the same reference;
 //   4. otherwise the metatype's own order over what is in hand — an enumeration's `Order`, a document's moment,
 //      a catalog's presentation — and the guid where nothing is.
@@ -608,7 +608,7 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 
 	// ⭐ AND THEN THE CAST IS STATIC, because the question it used to answer has already been answered.
 	// A Reference-kinded clsid is produced by this class and by nothing else (`GetClassType` above builds
-	// it constructively from the metaID), so the kind byte IS the proof of type — `dynamic_cast` would
+	// it constructively from the metaId), so the kind byte IS the proof of type — `dynamic_cast` would
 	// walk the RTTI graph to re-derive a fact the previous line already has.
 	ibValueReferenceDataObject* const rhs =
 		static_cast<ibValueReferenceDataObject*>(cParam.GetRef());
@@ -618,8 +618,8 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 	ibASSERT(rhs != nullptr);
 
 	// 2. TWO METATYPES HAVE NO COMMON ORDER — they are told apart by the TYPE, and that question belongs
-	// to nobody's metaobject: the kind of reference first, then the family, then the metaID (CompareTypes).
-	// (`m_metaObject` is complete in this TU, so `GetMetaID()` resolves.)
+	// to nobody's metaobject: the kind of reference first, then the family, then the metaId (CompareTypes).
+	// (`m_metaObject` is complete in this TU, so `GetMetaId()` resolves.)
 	const int byType = CompareTypes(m_metaclass, m_metaObject, rhs->m_metaclass, rhs->m_metaObject);
 	if (byType != 0)
 		return byType;
@@ -723,7 +723,7 @@ ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibValueMeta
 	return ReadAsAsked(new ibValueReferenceDataObject(metaObject, objGuid), load);
 }
 
-ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData* metaData, const ibMetaID& id,
+ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData* metaData, const ibAppMetaId& id,
                                                                const ibGuid& objGuid, ibReferenceLoad load)
 {
 	// ⭐ ASK BEFORE RESOLVING. The table is keyed by the identifier, which is what this caller holds,
@@ -739,7 +739,7 @@ ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData*
 
 // clsid (the _RTRef target type) -> its reference metaObject, through the class factory. The type comes
 // from the column, never from the key bytes (the _RRRef blob is pure identity now).
-static const ibValueMetaObjectRecordDataRef* MetaObjectFromClsid(const ibMetaData* metaData, const ibClassID& clsid)
+static const ibValueMetaObjectRecordDataRef* MetaObjectFromClsid(const ibMetaData* metaData, const ibClassId& clsid)
 {
 	const ibCtorMetaValueType* typeCtor = metaData != nullptr ? metaData->GetTypeCtor(clsid) : nullptr;
 	if (typeCtor == nullptr || typeCtor->GetMetaTypeCtor() != ibCtorObjectMetaType::ibCtorObjectMetaType_Reference)
@@ -747,7 +747,7 @@ static const ibValueMetaObjectRecordDataRef* MetaObjectFromClsid(const ibMetaDat
 	return dynamic_cast<const ibValueMetaObjectRecordDataRef*>(typeCtor->GetMetaObject());
 }
 
-ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData* metaData, const ibClassID& refClsid,
+ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData* metaData, const ibClassId& refClsid,
                                                                void* ptr, ibReferenceLoad load)
 {
 	const ibReference* const reference = static_cast<const ibReference*>(ptr);
@@ -755,24 +755,24 @@ ibValueReferenceDataObject* ibValueReferenceDataObject::Create(const ibMetaData*
 		return nullptr;
 
 	// ⭐⭐ THE CHEAPEST QUESTION THIS DOOR CAN ASK, and it is the one that runs once per reference cell
-	// of every list and report. A reference clsid is CONSTRUCTIVE — its body IS the metaID — and the
+	// of every list and report. A reference clsid is CONSTRUCTIVE — its body IS the metaId — and the
 	// _RRRef blob IS the raw key. So both halves of the table's key are already in hand, straight off
 	// the stored row: a hash probe, with no ibMetaData search and no type-ctor lookup. Only a miss
 	// pays for resolving the metaobject, and only a miss needs one.
 	if (::IsReference(refClsid))   // the free clsid classifier — ibValue has a same-named member that hides it
 		if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(
-				static_cast<ibMetaID>(clsid_metaID(refClsid)), reference->m_guid))
+				static_cast<ibMetaId>(clsid_metaID(refClsid)), reference->m_guid))
 			return ReadAsAsked(live, load);
 
 	return Create(MetaObjectFromClsid(metaData, refClsid), reference->m_guid, load);
 }
 
-bool ibValueReferenceDataObject::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueReferenceDataObject::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	return false;
 }
 
-bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueReferenceDataObject::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	// THE REFERENCE FIELD ITSELF IS THE IDENTITY — answered from the key, with nothing read: asking a
 	// reference for its own Ref is asking for what it already is.
@@ -788,7 +788,7 @@ bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& p
 	// A reference told what it says holds the fields its kind is said by (ReadBatch) — those answer
 	// without reading the rest, which is what lets GetString say it by the kind's own rule.
 	if (m_state == ibReferenceState::Presentation) {
-		if (ibValueDataObject::GetValueByMetaID(id, pvarMetaVal))
+		if (ibValueDataObject::GetValueByMetaId(id, pvarMetaVal))
 			return true;
 	}
 
@@ -797,7 +797,7 @@ bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& p
 	// it has run the map is empty, and "the field is not there" is not the truth about the object.
 	const_cast<ibValueReferenceDataObject*>(this)->PrepareRef();
 
-	return ibValueDataObject::GetValueByMetaID(id, pvarMetaVal);
+	return ibValueDataObject::GetValueByMetaId(id, pvarMetaVal);
 }
 
 // The reference's own hop gate — OUT-OF-LINE because it needs the referenced metaobject COMPLETE to look up the
@@ -805,7 +805,7 @@ bool ibValueReferenceDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& p
 // field's UNDEFINED resolves to the pinned twin, a field retyped away from the pin would not.
 bool ibValueReferenceDataObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const bool got = GetValueByMetaID(hop.m_id, out);
+	const bool got = GetValueByMetaId(hop.m_id, out);
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObjectRef()->FindAnyAttributeObjectByFilter(hop.m_id);
 	return CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
@@ -826,7 +826,7 @@ bool ibValueReferenceDataObject::CoerceHopType(const ibSourceHop& hop, ibValue& 
 	out.ConvertToValue<ibSourceDataObject>(live);
 	if (live != nullptr && live->GetSourceClassType() == hop.m_type)
 		return false;   // already the pinned type — never fabricate over a real value
-	const std::vector<ibMetaID> pin = ConvertToMetaIds({ hop.m_type }, metaData);   // metadata decode, NOT a body-mask
+	const std::vector<ibAppMetaId> pin = ConvertToMetaIds({ hop.m_type }, metaData);   // metadata decode, NOT a body-mask
 	if (pin.empty())
 		return false;   // pin is not a resolvable reference (no metaData / bad pin)
 	ibValue twin = ibValueReferenceDataObject::Create(metaData, pin.front());
@@ -839,7 +839,7 @@ bool ibValueReferenceDataObject::CoerceHopType(const ibSourceHop& hop, ibValue& 
 }
 
 // Reference clsids → their TARGET metaobject ids, resolved through the class factory: a clsid's type ctor must
-// be a REFERENCE ctor (GetMetaTypeCtor == _Reference); its metaobject's metaID is the target. metaData-driven —
+// be a REFERENCE ctor (GetMetaTypeCtor == _Reference); its metaobject's metaId is the target. metaData-driven —
 // the kind-byte shortcut mis-classified composite branches (a clsid that is not a constructive reference id).
 // Non-reference clsids (a list / object / primitive branch) are skipped. Pickers call it to enumerate a
 // COMPOSITE reference's branches.
@@ -848,20 +848,20 @@ bool ibValueReferenceDataObject::CoerceHopType(const ibSourceHop& hop, ibValue& 
 // the way a characteristic is seen as its chart's types: a filter, a field tree, a picker offers what can be
 // CHOSEN, and nothing is ever "a CatalogRef". The classes are read with their barriers opened (ibOpenBarriers),
 // so a type handed in on its own answers as a declared field does.
-std::vector<ibMetaID> ibValueReferenceDataObject::ConvertToMetaIds(const std::vector<ibClassID>& clsids, const ibMetaData* metaData)
+std::vector<ibAppMetaId> ibValueReferenceDataObject::ConvertToMetaIds(const std::vector<ibClassId>& clsids, const ibMetaData* metaData)
 {
-	std::vector<ibMetaID> targets;
+	std::vector<ibAppMetaId> targets;
 	if (metaData == nullptr)
 		return targets;
 	ibTypeDescription declared;
 	declared.SetDefaultMetaType(clsids);
-	for (const ibClassID& clsid : ibOpenBarriers(declared, metaData).GetClsidList()) {
+	for (const ibClassId& clsid : ibOpenBarriers(declared, metaData).GetClsidList()) {
 		const ibCtorMetaValueType* typeCtor = metaData->GetTypeCtor(clsid);
 		if (typeCtor == nullptr || typeCtor->GetMetaTypeCtor() != ibCtorObjectMetaType::ibCtorObjectMetaType_Reference)
 			continue;
 		const ibValueMetaObject* metaObj = typeCtor->GetMetaObject();
-		if (metaObj != nullptr && std::find(targets.begin(), targets.end(), metaObj->GetMetaID()) == targets.end())
-			targets.push_back(metaObj->GetMetaID());
+		if (metaObj != nullptr && std::find(targets.begin(), targets.end(), metaObj->GetAppMetaId()) == targets.end())
+			targets.push_back(metaObj->GetAppMetaId());
 	}
 	return targets;
 }
@@ -890,9 +890,9 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueReferenceDataObject::GetObject() c
 	return nullptr;
 }
 
-// ⭐⭐ A DYNAMIC VALUE'S CLSID IS CONSTRUCTIVE — kind, metaclass and metaID: `reference_to_clsid(metaID,
+// ⭐⭐ A DYNAMIC VALUE'S CLSID IS CONSTRUCTIVE — kind, metaclass and metaId: `reference_to_clsid(metaId,
 // metaclass)` IS the id the registry would have handed back, by the same construction that put it there
-// (`make_clsid_dynamic`, clsid.h). So it is composed here, bit by bit, from the metaobject's metaID and the
+// (`make_clsid_dynamic`, clsid.h). So it is composed here, bit by bit, from the metaobject's metaId and the
 // reference's family (m_metaclass): the one part a metaobject answers through the class registry (by its C++
 // type) is asked once, when the reference is made, and never per question (Max, 2026-09-27: keep the family,
 // compose the id).
@@ -901,11 +901,11 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueReferenceDataObject::GetObject() c
 // cheapest question in the engine expensive. And it IS the cheapest question: the KIND lives in the top
 // byte of the id, so `IsReference(clsid)` is a shift and a compare, no metadata and no RTTI. Anything
 // that wants to know "is this a reference" before paying for a cast asks that (Max, 2026-08-29).
-ibClassID ibValueReferenceDataObject::GetClassType() const
+ibClassId ibValueReferenceDataObject::GetClassType() const
 {
 	return m_metaObject != nullptr
-		? reference_to_clsid(m_metaObject->GetMetaID(), m_metaclass)
-		: ibClassID(0);
+		? reference_to_clsid(m_metaObject->GetAppMetaId(), m_metaclass)
+		: ibClassId(0);
 }
 
 const ibValueMetaObjectGenericData* ibValueReferenceDataObject::GetSourceGenericObject() const
@@ -928,7 +928,7 @@ const ibSourceExplorer* ibValueReferenceDataObject::GetSourceExplorer() const
 	if (metaObject == nullptr)
 		return nullptr;   // unresolved / empty reference — no target type to describe, so the hop stops here
 	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), metaObject->GetMetaID(), GetClassType(), false, false))
+		ibT("Ref"), _("Ref"), metaObject->GetMetaId(), GetClassType(), false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	for (const auto object : metaObject->GetGenericAttributeArrayObject())
 		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
@@ -974,7 +974,7 @@ ibString ibValueReferenceDataObject::GetString() const
 	if (m_newObject)
 		return ibEmptyString;
 	else if (!m_foundedRef)   // deleted, or refused by access policy — the same answer on purpose
-		return ibString::Format(ibT("%s <%i:%s>"), _("Not found"), m_metaObject->GetMetaID(), m_objGuid.GetGuid().str());
+		return ibString::Format(ibT("%s <%i:%s>"), _("Not found"), m_metaObject->GetMetaId(), m_objGuid.GetGuid().str());
 
 	ibASSERT(m_metaObject);
 	ibString desc;
@@ -1047,7 +1047,7 @@ void ibValueReferenceDataObject::FillMembers(ibMemberTable& helper) const
 				objectName,
 				true,
 				false,
-				object->GetMetaID(),
+				object->GetAppMetaId(),
 				eProperty
 			);
 		}
@@ -1062,7 +1062,7 @@ void ibValueReferenceDataObject::FillMembers(ibMemberTable& helper) const
 				objectName,
 				true,
 				false,
-				object->GetMetaID(),
+				object->GetAppMetaId(),
 				eTable
 			);
 		}
@@ -1082,12 +1082,12 @@ bool ibValueReferenceDataObject::GetPropVal(const long lPropNum, ibValue& pvarPr
 {
 	const long lPropAlias = m_members.GetPropAlias(lPropNum);
 	ibValueReferenceDataObject::PrepareRef();
-	const ibMetaID& id = m_members.GetPropData(lPropNum);
+	const ibAppMetaId id = m_members.GetPropData(lPropNum);
 	if (!m_metaObject->IsDataReference(id)) {
-		if (lPropAlias == eTable && !GetValueByMetaID(id, pvarPropVal)) {
+		if (lPropAlias == eTable && !GetValueByMetaId(id, pvarPropVal)) {
 			SetObjectValue(id, new ibValueTabularSectionDataObjectRef(this, m_metaObject->FindTableObjectByFilter(id), !m_newObject));
 		}
-		if (lPropAlias == eTable && GetValueByMetaID(id, pvarPropVal)) {
+		if (lPropAlias == eTable && GetValueByMetaId(id, pvarPropVal)) {
 			ibValueTabularSectionDataObjectRef* tabularSection = nullptr;
 			if (pvarPropVal.ConvertToValue(tabularSection)) {
 				// ONCE, WHILE THE READ IS STILL PENDING — the flag says whether the rows are here yet, and
@@ -1104,7 +1104,7 @@ bool ibValueReferenceDataObject::GetPropVal(const long lPropNum, ibValue& pvarPr
 			pvarPropVal.Reset();
 			return false;
 		}
-		return GetValueByMetaID(id, pvarPropVal);
+		return GetValueByMetaId(id, pvarPropVal);
 	}
 
 	if (!ibValueReferenceDataObject::IsEmpty()) {
@@ -1149,7 +1149,7 @@ bool ibValueReferenceDataObject::CallAsFunc(const long lMethodNum, ibValue& pvar
 		const ibValueMetaObjectRecordDataRecorderRef* recorder = nullptr;
 		if (!IsEmptyRef() && m_metaObject->ConvertToValue(recorder) && recorder != nullptr) {
 			ibValue date;
-			if (GetValueByMetaID(recorder->GetDocumentDate()->GetMetaID(), date) && date.GetType() == ibValueTypes::TYPE_DATE)
+			if (GetValueByMetaId(recorder->GetDocumentDate()->GetAppMetaId(), date) && date.GetType() == ibValueTypes::TYPE_DATE)
 				when = date.GetDate();
 		}
 		pvarRetValue = new ibValuePointInTime(when, GetValue(true));
@@ -1177,20 +1177,20 @@ bool ibValueReferenceDataObject::CallAsFunc(const long lMethodNum, ibValue& pvar
 
 bool ibValueReferenceDataObject::DoSerialize(ibDataNode& node) const
 {
-	// THE metaID, not only the class id.
+	// THE metaId, not only the class id.
 	//
-	// A reference's class id is DERIVED from the metaobject's metaID, so within
+	// A reference's class id is DERIVED from the metaobject's metaId, so within
 	// one application either identifies the type. Across applications they
 	// part company: the same catalog can carry a different id in a copy of the
 	// base, and a stored setting or an exchange parcel then restores a reference
 	// pointing at whatever type happens to hold that id — silently, and to the
 	// wrong table.
 	//
-	// Writing the metaID as well makes the identity say what it means: this type,
+	// Writing the metaId as well makes the identity say what it means: this type,
 	// of this metaobject. The class id stays in the header for the fast path;
 	// this is what a reader consults when the fast path is not enough.
 	if (m_metaObject != nullptr)
-		node.SetValue(ibT("m"), (std::int32_t)m_metaObject->GetMetaID());
+		node.SetValue(ibT("m"), (std::int32_t)m_metaObject->GetAppMetaId());
 
 	node.SetValue(ibT("g"), m_reference_impl != nullptr
 		? ibGuid(m_reference_impl->m_guid).str()
@@ -1203,7 +1203,7 @@ bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 	if (m_reference_impl == nullptr)
 		return false;
 
-	// THE metaID DECIDES, when it was written. We were created from the class id
+	// THE metaId DECIDES, when it was written. We were created from the class id
 	// in the header, which is the fast path and is enough within one base; this
 	// is the check that the type we were created as is the type that was stored.
 	// A mismatch means the id landed on a different metaobject in this base —
@@ -1211,9 +1211,9 @@ bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 	//
 	// Absent (0) is not a mismatch: a value with no metaobject writes none
 	// (DoSerialize above), and the class id is all it has.
-	const ibMetaID storedMetaId = (ibMetaID)node.GetValue<std::int32_t>(ibT("m"));
+	const ibAppMetaId storedMetaId = (ibMetaId)node.GetValue<ibAppMetaId>(ibT("m"));
 	if (storedMetaId != 0 && m_metaObject != nullptr
-		&& storedMetaId != m_metaObject->GetMetaID())
+		&& storedMetaId != m_metaObject->GetAppMetaId())
 		return false;
 
 	// The guid out of its text; "" and the nil guid's text are the empty reference, a text that

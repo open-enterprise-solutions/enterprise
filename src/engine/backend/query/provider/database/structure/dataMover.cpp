@@ -173,8 +173,8 @@ bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
 	if (withKey)
 		columnNames = keyFields;
 
-	std::map<ibMetaID, int>                                         positionOf;
-	std::map<ibMetaID, std::shared_ptr<const ibBackendQueryColumn>> columnOf;
+	std::map<ibQueryId, int>                                         positionOf;
+	std::map<ibQueryId, std::shared_ptr<const ibBackendQueryColumn>> columnOf;
 	int position = withKey ? static_cast<int>(keyFields.size()) + 1 : 1;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns) {
 		const std::vector<ibString> fields = ColumnFieldNames(*col);

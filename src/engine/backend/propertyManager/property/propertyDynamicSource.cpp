@@ -28,7 +28,7 @@ void ibPropertyDynamicSource::SetSource(const ibString& ns, const ibString& name
 	if (ibQueryableFactory* factory = ibDynamicSourceFactory(m_owner)) {
 		ibQueryableSourceDescriptor* const descriptor = factory->FindDescriptor(ns, name);
 		const std::shared_ptr<const ibBackendQueryable> source = descriptor != nullptr ? descriptor->CreateQueryable(nullptr, 0) : nullptr;
-		SetTableId(source != nullptr ? (ibMetaID)source->GetQueryTableId() : ibNOT_FOUND);
+		SetTableId(source != nullptr ? (ibMetaId)source->GetQueryTableId() : ibNOT_FOUND);
 	}
 }
 
@@ -38,7 +38,7 @@ bool ibPropertyDynamicSource::SetDataValue(const ibValue& varPropVal)
 	ibQueryableFactory* factory = ibDynamicSourceFactory(m_owner);
 	if (factory == nullptr)
 		return false;
-	const ibMetaID tableId = (ibMetaID)varPropVal.GetInteger();
+	const ibMetaId tableId = (ibMetaId)varPropVal.GetInteger();
 	const bool resolved = factory->ResolveDescriptorById(tableId) != nullptr;   // a source answering to this very id
 	SetTableId(resolved ? tableId : ibNOT_FOUND);
 	return resolved;
@@ -66,7 +66,7 @@ bool ibPropertyDynamicSource::ReadNodeValue(const ibDataValue& value)
 	// The variant resolves on demand, so nothing is lost by not resolving now — and a source that
 	// really has been deleted still answers null when it is next asked, which is the truth about it.
 	if (value.Kind() == ibDataKind::Number)
-		SetTableId((ibMetaID)value.AsInt());
+		SetTableId((ibMetaId)value.AsInt());
 	return true;
 }
 
@@ -76,7 +76,7 @@ bool ibPropertyDynamicSource::WriteNodeValue(ibDataValue& value) const
 	// so a list saved while its source could not be resolved right then wrote NOTHING — the same
 	// loss as the read half, from the other side. The id is what is stored; whether it resolves
 	// today is not a fact about the file.
-	const ibMetaID tableId = GetTableId();
+	const ibQueryId tableId = GetTableId();
 	if (tableId == ibNOT_FOUND)
 		return true;   // no source picked → nothing to write
 	value = ibDataValue::Int((int)tableId);
@@ -96,10 +96,10 @@ bool ibPropertyDynamicSource::GetProtocolValue(ibDataNode& row, ibReader reader)
 		if (descriptor == nullptr)
 			continue;
 		const std::shared_ptr<const ibBackendQueryable> queryable = descriptor->CreateQueryable(nullptr, 0);
-		const ibMetaID tableId = queryable != nullptr ? queryable->GetQueryTableId() : 0;
+		const ibQueryId tableId = queryable != nullptr ? queryable->GetQueryTableId() : 0;
 		if (tableId == 0 || tableId == ibNOT_FOUND)
 			continue;   // a source with no table id (temp, computed) cannot be stored
-		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(row.Children().size() + 1);
 		ibDataNode& choice = row.AddChild(0, place);
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(tableId));
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Title, descriptor->GetNamespace() + ibT(".") + descriptor->GetName());

@@ -98,6 +98,7 @@ public:
 	ibVariant(unsigned int cParam) noexcept
 		: m_typeClass(ibValueTypes::TYPE_NUMBER), m_bReadOnly(false), m_refCount(0), m_dData() { m_fData = cParam; }
 	CORE_API ibVariant(long cParam);
+	CORE_API ibVariant(long long cParam);
 	CORE_API ibVariant(double cParam);
 	ibVariant(const ibNumber& cParam) noexcept
 		: m_typeClass(ibValueTypes::TYPE_NUMBER), m_bReadOnly(false), m_refCount(0), m_dData() { m_fData = cParam; }
@@ -268,7 +269,7 @@ public:
 	bool IsNull() const { return GetType() == ibValueTypes::TYPE_NULL; }
 
 	// Its class — a primitive's by its kind, an object's its own (0 when it names none).
-	CORE_API virtual ibClassID GetClassType() const;
+	CORE_API virtual ibClassId GetClassType() const;
 	// …and its class's NAME, the same way: a primitive's by the core's table (GetNameObjectFromVT, core/core.h), an
 	// object's its own (empty when it names none). The engine's value answers by its registry (backend's ibValue).
 	CORE_API virtual ibString GetClassName() const;
@@ -308,8 +309,8 @@ public:
 	ibString GetPString() const { return GetType() == ibValueTypes::TYPE_NUMBER ? GetNumber().ToString() : GetString(); }
 
 	// The primitives' types by their class ids, both ways — the core's table (core/core.h).
-	CORE_API static ibClassID GetIDByVT(const ibValueTypes& valueType);
-	CORE_API static ibValueTypes GetVTByID(const ibClassID& clsid);
+	CORE_API static ibClassId GetIdByVT(const ibValueTypes& valueType);
+	CORE_API static ibValueTypes GetVTById(const ibClassId& clsid);
 
 	// A MEMBER OF AN ENUMERATION as a value — made by the side's enumeration, where T is complete.
 	template <class T, typename valT = typename T::valEnumType>

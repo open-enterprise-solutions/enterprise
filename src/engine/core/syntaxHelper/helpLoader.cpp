@@ -320,7 +320,7 @@ void ParseBucket(const std::string&            raw,
 				ibHelpLoadError warn;
 				warn.bucketPath = bucketPath;
 				warn.severity   = ibHelpLoadSeverity::kWarning;
-				const ibClassID asked = classIt->is_number_unsigned() ? classIt->get<ibClassID>() : 0;
+				const ibClassId asked = classIt->is_number_unsigned() ? classIt->get<ibClassId>() : 0;
 				const ibString registered = asked != 0 && className ? className(asked) : ibString();
 				if (asked == 0 || (className && registered.IsEmpty())) {
 					warn.message = ibString::Format(

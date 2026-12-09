@@ -4,7 +4,7 @@
 #include <initializer_list>
 #include <vector>
 
-#include "core/clsid.h"   // ibClassID
+#include "core/clsid.h"   // ibClassId
 #include "frmclient/frmclient.h"   // FRMCLIENT_API
 
 class ibCtorAbstractType;
@@ -27,7 +27,7 @@ public:
 
 	// A class as the server named it (ibValue::GetAvailableCtor) — the application's names are the server's, said with
 	// what shows them (a property's choices, a composer's Classes); one never said answers null.
-	ibCtorAbstractType* GetAvailableCtor(const ibClassID& clsid) const;
+	ibCtorAbstractType* GetAvailableCtor(const ibClassId& clsid) const;
 
 	// Whether what the tab shows may be changed — the server's word, said with the tab (ibFrame::ibTab::ReadOnly: its
 	// document's IsEditable); read off the frame as it stands, so it answers the tab's state now. No tab, or none said:
@@ -37,9 +37,9 @@ public:
 	// panel asks the tab it is on. No tab, or none open: false — nobody to ask.
 	bool Fetch(const ibProtocolNode& request, ibProtocolNode& answer) const;
 
-	std::vector<const ibValueMetaObject*> GetAnyArrayObject(const std::initializer_list<ibClassID> WXUNUSED(classes)) const { return {}; }
+	std::vector<const ibValueMetaObject*> GetAnyArrayObject(const std::initializer_list<ibClassId> WXUNUSED(classes)) const { return {}; }
 	template <class T>
-	std::vector<const T*> GetAnyArrayObject(const ibClassID& WXUNUSED(clsid)) const { return {}; }
+	std::vector<const T*> GetAnyArrayObject(const ibClassId& WXUNUSED(clsid)) const { return {}; }
 
 private:
 	long long m_tabId = 0;

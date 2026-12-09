@@ -45,7 +45,7 @@ void ibDataReportTree::FillData(ibDataNode& root)
 	ibValueMetaObjectReport* commonMetadata = m_metaData->GetReport();
 	ibASSERT(commonMetadata);
 
-	root.SetMetaId(commonMetadata->GetMetaID());
+	root.SetMetaId(commonMetadata->GetAppMetaId());
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Title, commonMetadata->GetName());
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Picture, ibBackendPicture::SendPicture(g_metaReportCLSID));
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(commonMetadata->GetClassType()));

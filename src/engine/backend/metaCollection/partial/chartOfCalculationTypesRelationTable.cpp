@@ -35,10 +35,10 @@ bool ibValueMetaObjectCalculationTypeRelationTable::StampIfNeverSaved(ibMetaData
 	if (metaData == nullptr)
 		return true;
 	// The whole section was absent: the create event stamps the table, its line number and the column.
-	if (GetMetaID() == 0)
+	if (GetMetaId() == 0)
 		return OnCreateMetaObject(metaData, 0);
 	// Only the column was absent (it was renamed): it asks for its own id, as a slot born late does.
-	if ((*m_propertyCalculationType)->GetMetaID() == 0)
+	if ((*m_propertyCalculationType)->GetMetaId() == 0)
 		return (*m_propertyCalculationType)->OnCreateMetaObject(metaData, 0);
 	return true;
 }

@@ -161,8 +161,8 @@ bool ibValueMetaObjectCommand::GetCommandByHop(const ibCommandHop& hop, ibValue&
 //***********************************************************************
 
 // ⭐ ONE NUMBER SAYS WHICH GROUP, AND IT IS A NUMBER THE GROUP ALREADY HAS. A platform group's is its area
-// (ibInterfaceCommandSection, 100 to 153); a declared group's is its metaID. The application root takes
-// defaultMetaID (1000) and every other object is numbered after it, so the two ranges cannot meet — and
+// (ibInterfaceCommandSection, 100 to 153); a declared group's is its metaId. The application root takes
+// defaultMetaId (1000) and every other object is numbered after it, so the two ranges cannot meet — and
 // ibPropertyChoiceList defines a choice's id as exactly these two kinds of number. Nothing is minted for it.
 //
 // The value is read RAW here, not through GetValueAsInteger: that one refills the whole list to check the
@@ -177,7 +177,7 @@ const ibValueMetaObjectCommandGroup* ibValueMetaObjectCommand::GetCommandGroup()
 		if (key == area)
 			return nullptr;
 	const ibValueMetaObjectCommandGroup* group =
-		m_metaData->FindAnyObjectByFilter<ibValueMetaObjectCommandGroup>(static_cast<ibMetaID>(key), g_metaCommandGroupCLSID);
+		m_metaData->FindAnyObjectByFilter<ibValueMetaObjectCommandGroup>(static_cast<ibMetaId>(key), g_metaCommandGroupCLSID);
 	return group != nullptr && !group->IsDeleted() ? group : nullptr;
 }
 
@@ -203,7 +203,7 @@ bool ibValueMetaObjectSharedCommand::IsInterfaceRequired() const
 	const ibValueMetaObjectCommandGroup* group = GetCommandGroup();
 	if (group == nullptr || group->GetCategory() != ibCommandGroupCategory_FormCommandBar)
 		return true;
-	for (const ibClassID& clsid : GetParameterType().GetClsidList())
+	for (const ibClassId& clsid : GetParameterType().GetClsidList())
 		if (::IsReference(clsid))   // the free clsid classifier — ibValue has a same-named member that hides it
 			return false;
 	return true;
@@ -222,7 +222,7 @@ bool ibValueMetaObjectCommand::FillGroupList(ibPropertyList* prop)
 		if (group == nullptr || group->IsDeleted())
 			continue;
 		// The group's own picture when it has one — the one it will stand with; otherwise the kind's.
-		prop->AppendItem(group->GetName(), group->GetLabel(), group->GetMetaID(),
+		prop->AppendItem(group->GetName(), group->GetLabel(), group->GetMetaId(),
 			group->IsEmptyPicture() ? ibPictureDescription(group->GetClassType()) : group->GetPictureDesc(), group);
 	}
 	return true;

@@ -163,7 +163,7 @@ void ibValueGridBox::RefreshModel()
 
 // ⭐ WHERE THIS BOX'S SAVED SETTINGS LIVE — the LEAF of its binding, as a stable guid. For a report
 // form that leaf is the COMPOSER, and a composer is a metaobject with a guid of its own; the
-// translation is the one every serialised binding in the tree already uses, because a metaID is
+// translation is the one every serialised binding in the tree already uses, because a metaId is
 // application-local and a guid is not.
 //
 // ⚠ NOT the source object's guid: a composition answers with the guid of the TABLE it reads, so two

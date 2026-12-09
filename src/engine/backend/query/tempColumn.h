@@ -13,12 +13,12 @@
 class ibTempColumn : public ibBackendQueryColumn
 {
 public:
-	ibTempColumn(const ibString& name, const ibTypeDescription& type, ibMetaID modelId, const ibMetaData* metaData)
+	ibTempColumn(const ibString& name, const ibTypeDescription& type, ibQueryId modelId, const ibMetaData* metaData)
 		: m_name(name), m_physical(name), m_type(type), m_modelId(modelId), m_metaData(metaData) {}
 	// …and one whose value is told apart from its declaration, as a declared field's is: `AnyRef` declared, the
 	// application's references held (ibOpenBarriers). The declaration is what it shows; what it holds is what a
 	// walk and a picker read (GetTypeValueDesc).
-	ibTempColumn(const ibString& name, const ibTypeDescription& type, const ibTypeDescription& typeValue, ibMetaID modelId,
+	ibTempColumn(const ibString& name, const ibTypeDescription& type, const ibTypeDescription& typeValue, ibQueryId modelId,
 	             const ibMetaData* metaData)
 		: m_name(name), m_physical(name), m_type(type), m_typeValue(typeValue), m_modelId(modelId), m_metaData(metaData) {}
 
@@ -34,7 +34,7 @@ public:
 	// with the generated table, and it must not drift), everybody who shows or resolves a field asks
 	// for the ordinary one.
 	ibTempColumn(const ibString& name, const ibString& physical,
-	             const ibTypeDescription& type, ibMetaID modelId, const ibMetaData* metaData,
+	             const ibTypeDescription& type, ibQueryId modelId, const ibMetaData* metaData,
 	             const ibString& synonym = ibEmptyString, Kind kind = Kind::Composite)
 		: m_name(name), m_physical(physical), m_type(type), m_modelId(modelId), m_metaData(metaData), m_synonym(synonym),
 		  m_kind(kind) {}
@@ -56,7 +56,7 @@ public:
 	ibString           GetPhysicalName() const override { return m_physical; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }   // interface returns a non-const ref
 	ibTypeDescription& GetTypeValueDesc() const override { return m_typeValue.GetClsidCount() > 0 ? m_typeValue : m_type; }
-	ibMetaID           GetColumnId()      const override { return m_modelId; }
+	ibQueryId           GetColumnId()      const override { return m_modelId; }
 
 	// ⭐ AND A THIRD NAME: THE ONE A PERSON READS. The two above are for the query and for the
 	// storage; neither is a caption. A derived surface publishes figures like `Resource1Balance`,
@@ -91,7 +91,7 @@ private:
 	ibString                  m_physical;   // == m_name unless the storage spells it differently
 	mutable ibTypeDescription m_type;     // mutable: GetTypeDesc() is const but returns a non-const ref
 	mutable ibTypeDescription m_typeValue;   // what it holds; empty = the declaration answers
-	ibMetaID                  m_modelId;
+	ibQueryId                  m_modelId;
 	const ibMetaData*         m_metaData;   // see GetMetaData
 	ibString                  m_synonym;    // empty = the name
 	Kind                      m_kind = Kind::Composite;   // see GetColumnKind

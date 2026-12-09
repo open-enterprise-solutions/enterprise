@@ -33,7 +33,7 @@ public:
 // than the studio's own, which is the quiet kind of wrong.
 inline ibPropertyChoiceMode CreateValueList(ibPropertyObject* owner, ibPropertyChoiceList& list,
                                             ibPropertyChoiceMode mode,
-                                            const std::initializer_list<ibClassID> classes,
+                                            const std::initializer_list<ibClassId> classes,
                                             const std::function<bool(ibValueMetaObject*)>& accept = nullptr)
 {
 	// The cast is at HOME here — this file is about this variant and knows what fills it. What was
@@ -52,10 +52,10 @@ inline ibPropertyChoiceMode CreateValueList(ibPropertyObject* owner, ibPropertyC
 			continue;
 
 		// ⭐ THE VARIANT IS BUILT WHILE LISTING, so a caller that picked an item has nothing left to
-		// work out: it places this. A single metaID, because one choice is one relationship — a
+		// work out: it places this. A single metaId, because one choice is one relationship — a
 		// Mult-mode property composes the set from the ones that were picked.
-		list.Add((long)object->GetMetaID(), object->GetName(), object->GetSynonym(),
-			ibVariant(new ibVariantOwner(factory, ibMetaDescription(object->GetMetaID()))),
+		list.Add((long)object->GetAppMetaId(), object->GetName(), object->GetSynonym(),
+			ibVariant(new ibVariantOwner(factory, ibMetaDescription(object->GetAppMetaId()))),
 			object->GetClassType());
 	}
 

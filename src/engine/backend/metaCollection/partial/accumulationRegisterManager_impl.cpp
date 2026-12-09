@@ -98,7 +98,7 @@ ibValue ibValueManagerDataObjectAccumulationRegister::Balance(const ibValue& cPe
 			continue;
 		b.GroupBy(column);
 		groups.push_back(column);
-		rows.AddColumn(static_cast<ibMetaID>(groups.size()), column->GetName(), column->GetTypeDesc(), column->GetSynonym());
+		rows.AddColumn(static_cast<ibMetaId>(groups.size()), column->GetName(), column->GetTypeDesc(), column->GetSynonym());
 	}
 	std::vector<ibString> sums;
 	for (const ibValueMetaObjectResource* resource : resources) {
@@ -107,7 +107,7 @@ ibValue ibValueManagerDataObjectAccumulationRegister::Balance(const ibValue& cPe
 			continue;
 		b.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, column, resource->GetName());
 		sums.push_back(resource->GetName());
-		rows.AddColumn(static_cast<ibMetaID>(groups.size() + sums.size()), resource->GetName(), column->GetTypeDesc(),
+		rows.AddColumn(static_cast<ibMetaId>(groups.size() + sums.size()), resource->GetName(), column->GetTypeDesc(),
 			resource->GetSynonym());
 	}
 
@@ -116,9 +116,9 @@ ibValue ibValueManagerDataObjectAccumulationRegister::Balance(const ibValue& cPe
 	while (selection.Next()) {
 		const long at = rows.AppendRow();
 		for (size_t i = 0; i < groups.size(); ++i)
-			rows.SetCell(at, static_cast<ibMetaID>(i + 1), selection.GetValue(groups[i]));
+			rows.SetCell(at, static_cast<ibMetaId>(i + 1), selection.GetValue(groups[i]));
 		for (size_t i = 0; i < sums.size(); ++i)
-			rows.SetCell(at, static_cast<ibMetaID>(groups.size() + i + 1), selection.GetColumn(sums[i]));
+			rows.SetCell(at, static_cast<ibMetaId>(groups.size() + i + 1), selection.GetColumn(sums[i]));
 	}
 	return std::move(rows).ToValueTable();
 }

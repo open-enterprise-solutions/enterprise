@@ -80,8 +80,8 @@ bool TypeNamed(const ibDataNode& params, ibTypeDescription& into, ibString& refu
 	}
 
 	const ibString name = ArgType().Text(params);
-	const ibClassID clsid = activeMetaData->GetIDObjectFromString(name);
-	if (clsid == ibClassID(0)) {
+	const ibClassId clsid = activeMetaData->GetIdObjectFromString(name);
+	if (clsid == ibClassId(0)) {
 		refusal = ibString::Format(
 			ibMcpText("'%s' is not a type in this application. type_list says what there is - and the "
 				  "vocabulary is this application's, not a general one."), name);
@@ -275,7 +275,7 @@ public:
 
 		// The type it turned out to BE - which is the question, and which a caller cannot answer by
 		// looking at the packed node without knowing this file's business.
-		const ibString named = activeMetaData->GetNameObjectFromID(read.GetClassType());
+		const ibString named = activeMetaData->GetNameObjectFromId(read.GetClassType());
 		if (!named.IsEmpty())
 			result.SetValue(ibT("type"), named);
 

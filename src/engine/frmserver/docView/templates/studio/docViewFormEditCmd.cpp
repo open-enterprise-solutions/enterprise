@@ -149,7 +149,7 @@ bool ibFormDesignView::FetchControl(const ibDataNode& request, ibDataNode& respo
 	// The desktop's palette (ibVisualEditor::CreateObject): made in the selected control — none selected: on the form —
 	// or, where that cannot hold it, in the first of its parents that can; its paste (Paste — the copy, Value) put so
 	// too. No control's rows: the client asks them of the one it shows (Rows).
-	ibValueFrame* const target = m_valueForm->FindControlByID(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const target = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
 	ibValueFrame* made = nullptr;
 	if (static_cast<ibProtocol::ibView::ibFormDesigner::ibCommand>(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Command)) ==
 		ibProtocol::ibView::ibFormDesigner::ibCommand::Paste) {
@@ -165,21 +165,21 @@ bool ibFormDesignView::FetchControl(const ibDataNode& request, ibDataNode& respo
 	if (made == nullptr)
 		return false;
 	WriteForm(response);
-	response.SetValue(ibProtocol::ibView::ibFormDesigner::Selected, static_cast<std::int32_t>(made->GetControlID()));
+	response.SetValue(ibProtocol::ibView::ibFormDesigner::Selected, static_cast<std::int32_t>(made->GetControlId()));
 	return true;
 }
 
 bool ibFormDesignView::FetchBoundControl(const ibDataNode& request, ibDataNode& response)
 {
 	// Dropped on a control — none named: on the form.
-	ibValueFrame* const target = m_valueForm->FindControlByID(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const target = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
 	ibSourceDescription desc;
 	ReadPath(request, desc);
 	ibValueFrame* const made = CreateBoundControl(target != nullptr ? target : GetValueForm(), desc);
 	if (made == nullptr)
 		return false;
 	WriteForm(response);
-	response.SetValue(ibProtocol::ibView::ibFormDesigner::Selected, static_cast<std::int32_t>(made->GetControlID()));
+	response.SetValue(ibProtocol::ibView::ibFormDesigner::Selected, static_cast<std::int32_t>(made->GetControlId()));
 	return true;
 }
 
@@ -187,7 +187,7 @@ bool ibFormDesignView::FetchCommandControl(const ibDataNode& request, ibDataNode
 {
 	// The command as the command tree's row has it (CommandPath, Kind) — under Value: the request's own Kind is the
 	// request's.
-	ibValueFrame* const target = m_valueForm->FindControlByID(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const target = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
 	const auto command = request.FindChild(ibProtocol::ibView::ibFormDesigner::Value);
 	if (!command)
 		return false;
@@ -201,7 +201,7 @@ bool ibFormDesignView::FetchCommandControl(const ibDataNode& request, ibDataNode
 	if (made == nullptr)
 		return false;
 	WriteForm(response);
-	response.SetValue(ibProtocol::ibView::ibFormDesigner::Selected, static_cast<std::int32_t>(made->GetControlID()));
+	response.SetValue(ibProtocol::ibView::ibFormDesigner::Selected, static_cast<std::int32_t>(made->GetControlId()));
 	return true;
 }
 
@@ -313,7 +313,7 @@ ibValueFrame* ibFormDesignView::CreateControlOfClass(ibValueFrame* parentHint, c
 	// Walk up until a parent that takes the control (a leaf takes none — climb to its container), and make it there. A
 	// name no class has is taken by none.
 	const ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(className);
-	const ibClassID clsid = ctor != nullptr ? ctor->GetClassType() : 0;
+	const ibClassId clsid = ctor != nullptr ? ctor->GetClassType() : 0;
 	ibValueFrame* parent = parentHint != nullptr ? parentHint : GetValueForm();
 	while (parent != nullptr && !parent->FilterChild(clsid))
 		parent = parent->GetParent();

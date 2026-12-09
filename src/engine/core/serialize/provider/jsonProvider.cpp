@@ -83,7 +83,7 @@ template<class Text> void PutBase64(Text& out, const ibMemoryBuffer& b)
 
 // The injected resolver's answer — the registry is the engine's (SetTypeResolver). Empty when there is none, or the
 // clsid is no registered type.
-ibString ibJsonProvider::ResolveType(ibClassID clsid) const
+ibString ibJsonProvider::ResolveType(ibClassId clsid) const
 {
 	return m_resolveType ? m_resolveType(clsid) : ibString();
 }
@@ -205,7 +205,7 @@ void ibJsonProvider::EmitNode(const ibDataNode& node, Text& out, int depth) cons
 				v.AsString().ToULongLong(&clsid);
 
 			if (clsid != 0) {
-				const ibString name = ResolveType((ibClassID)clsid);
+				const ibString name = ResolveType((ibClassId)clsid);
 				if (!name.IsEmpty()) { key("type"); Quote(out, name); }
 			}
 		}
@@ -229,7 +229,7 @@ void ibJsonProvider::EmitNode(const ibDataNode& node, Text& out, int depth) cons
 				EmitValue(v, out, inner);
 			}
 
-			const ibString name = ResolveType((ibClassID)clsid);
+			const ibString name = ResolveType((ibClassId)clsid);
 			if (!name.IsEmpty()) { key("TypeDesc"); Quote(out, name); }
 		}
 		else {
@@ -595,18 +595,18 @@ bool ibJsonProvider::ReadEntry(ibDataNode& node, const ibString& key, ibDataValu
 			// The emitter wrote the RESOLVED NAME. Turning it back into a clsid needs the
 			// same knowledge in reverse; without it the node keeps clsid 0 rather than
 			// inventing one — and the word, as its field, for a later lookup (LookupTypes).
-			const ibClassID clsid = m_lookupType ? m_lookupType(value.AsString()) : ibClassID(0);
-			if (clsid != ibClassID(0)) node.SetClsid(clsid);
+			const ibClassId clsid = m_lookupType ? m_lookupType(value.AsString()) : ibClassId(0);
+			if (clsid != ibClassId(0)) node.SetClsid(clsid);
 			else                       node.AddField(key, std::move(value));
 			return true;
 		}
 		if (value.Kind() != ibDataKind::Number) return false;
-		node.SetClsid((ibClassID)value.AsUInt());
+		node.SetClsid((ibClassId)value.AsUInt());
 		return true;
 	}
 	if (key == kNodeId) {
 		if (value.Kind() != ibDataKind::Number) return false;
-		node.SetMetaId((ibMetaID)value.AsInt());
+		node.SetMetaId((ibMetaId)value.AsInt());
 		return true;
 	}
 	if (key == kNodeRaw) {
@@ -645,7 +645,7 @@ ibDataValue ibJsonProvider::ReadString(const ibString& text)
 
 namespace {
 
-using ibTypeLookup = std::function<ibClassID(const ibString&)>;
+using ibTypeLookup = std::function<ibClassId(const ibString&)>;
 
 bool Kept(const ibDataNode& node);
 
@@ -666,7 +666,7 @@ bool Kept(const ibDataValue& value)
 // Whether a reading kept a word anywhere in the node — none (the common case) is nothing written again.
 bool Kept(const ibDataNode& node)
 {
-	if (node.GetClsid() == ibClassID(0)) {
+	if (node.GetClsid() == ibClassId(0)) {
 		const auto word = node.FindField("NodeType");
 		if (word && word->Kind() == ibDataKind::String)
 			return true;
@@ -699,13 +699,13 @@ ibDataValue LookupKept(const ibDataValue& value, const ibTypeLookup& lookupType)
 // A node is its bytes, so the node is written again with the answers, its parts copied as they are.
 ibDataNode LookupKept(const ibDataNode& node, const ibTypeLookup& lookupType)
 {
-	ibClassID clsid = node.GetClsid();
+	ibClassId clsid = node.GetClsid();
 	bool known = false;
-	if (clsid == ibClassID(0)) {
+	if (clsid == ibClassId(0)) {
 		const auto word = node.FindField("NodeType");
 		if (word && word->Kind() == ibDataKind::String) {
 			clsid = lookupType(word->AsString());
-			known = clsid != ibClassID(0);
+			known = clsid != ibClassId(0);
 		}
 	}
 	ibDataNode looked(clsid, node.GetMetaId());

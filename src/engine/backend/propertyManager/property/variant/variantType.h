@@ -11,7 +11,7 @@
 class BACKEND_API ibVariantAttribute : public ibVariant {
 protected:
 	virtual void DoSetDefaultMetaType();
-	virtual void DoSetFromMetaId(const ibMetaID& id);
+	virtual void DoSetFromMetaId(const ibAppMetaId& id);
 	virtual void DoSetFromTypeId(const ibTypeDescription& td);
 	virtual void DoRefreshTypeDesc();
 public:
@@ -37,7 +37,7 @@ public:
 
 	/////////////////////////////////////////////////////////////////////////////////////////
 
-	void SetFromMetaDesc(const ibMetaID& id) { DoSetFromMetaId(id); }
+	void SetFromMetaDesc(const ibAppMetaId& id) { DoSetFromMetaId(id); }
 	void SetFromTypeDesc(const ibTypeDescription& td) { DoSetFromTypeId(td); }
 
 	/////////////////////////////////////////////////////////////////////////////////////////
@@ -49,9 +49,9 @@ public:
 	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop) {}
 
 	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop, const ibValueTypes type) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop) { m_typeDesc.SetDefaultMetaType(type); }
-	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop, const ibClassID& clsid) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop) { m_typeDesc.SetDefaultMetaType(clsid); }
+	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop, const ibClassId& clsid) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop) { m_typeDesc.SetDefaultMetaType(clsid); }
 
-	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop, const ibMetaID& id) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop) { DoSetFromMetaId(id); }
+	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop, const ibAppMetaId& id) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop) { DoSetFromMetaId(id); }
 	ibVariantAttribute(const ibBackendTypeApplicationFactory* prop, const ibTypeDescription& typeDesc) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(prop), m_typeDesc(typeDesc) {}
 
 	ibVariantAttribute(const ibVariantAttribute& list) : ibVariant(ibValueTypes::TYPE_VALUE), m_ownerProperty(list.m_ownerProperty), m_typeDesc(list.m_typeDesc) {}

@@ -22,12 +22,12 @@ void ibValueSelectorRecordDataObject::Reset()
 	// studio values directly, so populate them up front.
 	if (appData->StudioMode()) {
 		for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
-			if (m_metaObject->IsDataReference(object->GetMetaID()))
+			if (m_metaObject->IsDataReference(object->GetAppMetaId()))
 				continue;
-			SetObjectValue(object->GetMetaID(), object->CreateValue());
+			SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 		}
 		for (const auto object : m_metaObject->GetTableArrayObject())
-			SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+			SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 	}
 }
 
@@ -91,18 +91,18 @@ void ibValueSelectorRecordDataObject::CaptureAnchor(const ibDataQueryResult& sel
 
 void ibValueSelectorRecordDataObject::MaterialiseRow(const ibDataQueryResult& selection)
 {
-	// Self reference (keyed by the object's metaID, the way GetPropVal expects) + every
+	// Self reference (keyed by the object's metaId, the way GetPropVal expects) + every
 	// non-reference attribute + the row's tabular sections.
 	ClearAll();
-	SetObjectValue(m_metaObject->GetMetaID(), selection.GetValue(m_metaObject->GetDataReference()->GetQueryColumn()));
+	SetObjectValue(m_metaObject->GetAppMetaId(), selection.GetValue(m_metaObject->GetDataReference()->GetQueryColumn()));
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
-		if (!m_metaObject->IsDataReference(object->GetMetaID()) && object->GetQueryColumn() != nullptr)
-			SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
+		if (!m_metaObject->IsDataReference(object->GetAppMetaId()) && object->GetQueryColumn() != nullptr)
+			SetObjectValue(object->GetAppMetaId(), selection.GetValue(object->GetQueryColumn()));
 	// The previous row's sections are let go here; one somebody still holds keeps this selector with it
 	// (valueInfo.h), and keeps the rows it was read with.
 	for (const auto object : m_metaObject->GetTableArrayObject()) {
 		auto* const table = new ibValueTabularSectionDataObjectRef(this, object);
-		SetObjectValue(object->GetMetaID(), table);
+		SetObjectValue(object->GetAppMetaId(), table);
 		table->LoadData(m_objGuid);
 	}
 }
@@ -147,17 +147,17 @@ void ibValueSelectorRegisterDataObject::MaterialiseRow(const ibDataQueryResult& 
 		ibValueMetaObjectAttributePredefined* attrRecorder = m_metaObject->GetRegisterRecorder();
 		ibValueMetaObjectAttributePredefined* attrLine     = m_metaObject->GetRegisterLineNumber();
 		ibASSERT(attrRecorder && attrLine);
-		m_keyValues[attrRecorder->GetMetaID()] = selection.GetValue(attrRecorder->GetQueryColumn());
-		m_keyValues[attrLine->GetMetaID()]     = selection.GetValue(attrLine->GetQueryColumn());
+		m_keyValues[attrRecorder->GetColumnId()] = selection.GetValue(attrRecorder->GetQueryColumn());
+		m_keyValues[attrLine->GetColumnId()]     = selection.GetValue(attrLine->GetQueryColumn());
 	}
 	else {
 		for (const auto object : m_metaObject->GetGenericDimensionArrayObject())
-			m_keyValues[object->GetMetaID()] = selection.GetValue(object->GetQueryColumn());
+			m_keyValues[object->GetColumnId()] = selection.GetValue(object->GetQueryColumn());
 	}
 
 	m_current.clear();
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
-		m_current[object->GetMetaID()] = selection.GetValue(object->GetQueryColumn());
+		m_current[object->GetColumnId()] = selection.GetValue(object->GetQueryColumn());
 }
 
 /////////////////////////////////////////////////////////////////////////

@@ -46,11 +46,11 @@ bool ibPropertyPredefinedType::GetProtocolValue(ibDataNode& row, ibReader reader
 	if (const ibCtorAbstractType* const held = typeDesc.GetClsidCount() == 1 ? ibValue::GetAvailableCtor(typeDesc.GetFirstClsid()) : nullptr)
 		row.SetField(ibProtocol::ibSchema::ibProperties::Presentation, ibDataValue::String(held->GetClassName()));
 	row.SetValue(ibProtocol::ibSchema::ibProperties::Multiple, false);
-	for (const ibClassID clsid : m_offered) {
+	for (const ibClassId clsid : m_offered) {
 		const ibCtorAbstractType* const so = ibValue::GetAvailableCtor(clsid);
 		if (so == nullptr)
 			continue;
-		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(row.Children().size() + 1);
 		ibDataNode& type = row.AddChild(0, place);
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Title, so->GetClassName());

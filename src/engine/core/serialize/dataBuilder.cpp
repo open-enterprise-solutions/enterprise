@@ -163,7 +163,7 @@ unsigned char* Writable(ibMemoryBuffer& bytes)
 }
 
 // An empty node's header — what a node with no bytes reads as.
-void EmptyNode(unsigned char* at, ibClassID clsid = 0, ibMetaID metaId = 0) noexcept
+void EmptyNode(unsigned char* at, ibClassId clsid = 0, ibMetaId metaId = 0) noexcept
 {
 	std::memset(at, 0, kNodeHeader);
 	Wr(at, kLength, kNodeHeader);
@@ -475,7 +475,7 @@ ibDataValue ibDataValue::Array(std::vector<ibDataValue>&& items)
 // ibDataNode — the bytes, and where a change goes in them
 ////////////////////////////////////////////////////////////////////////////
 
-ibDataNode::ibDataNode(ibClassID clsid, ibMetaID metaId)
+ibDataNode::ibDataNode(ibClassId clsid, ibMetaId metaId)
 {
 	unsigned char* const at = static_cast<unsigned char*>(m_bytes.GetWriteBuf(kPacketHeader + kNodeHeader));
 	m_bytes.UngetWriteBuf(kPacketHeader + kNodeHeader);
@@ -666,14 +666,14 @@ ibDataNode& ibDataNode::Handle(std::uint32_t at, bool inField)
 // ibDataNode — read where it lies
 ////////////////////////////////////////////////////////////////////////////
 
-ibClassID ibDataNode::GetClsid() const noexcept
+ibClassId ibDataNode::GetClsid() const noexcept
 {
-	return m_at != 0 ? static_cast<ibClassID>(Rd<std::uint64_t>(Base(), m_at + kClsid)) : 0;
+	return m_at != 0 ? static_cast<ibClassId>(Rd<std::uint64_t>(Base(), m_at + kClsid)) : 0;
 }
 
-ibMetaID ibDataNode::GetMetaId() const noexcept
+ibMetaId ibDataNode::GetMetaId() const noexcept
 {
-	return m_at != 0 ? static_cast<ibMetaID>(Rd<std::int32_t>(Base(), m_at + kMetaId)) : 0;
+	return m_at != 0 ? static_cast<ibMetaId>(Rd<std::int32_t>(Base(), m_at + kMetaId)) : 0;
 }
 
 std::optional<ibDataValue> ibDataNode::FindField(const ibDataKey& name) const
@@ -766,13 +766,13 @@ std::size_t ibDataNode::Weight() const noexcept
 
 // The bytes taken first: a new node gets them, and its place, from Root() — its place read in the same call was 0
 // (the order a call's arguments are worked out in is the compiler's), and a builder's root wrote its clsid over its counts.
-void ibDataNode::SetClsid(ibClassID clsid)
+void ibDataNode::SetClsid(ibClassId clsid)
 {
 	unsigned char* const base = Writable(Root().m_bytes);
 	Wr(base, m_at + kClsid, static_cast<std::uint64_t>(clsid));
 }
 
-void ibDataNode::SetMetaId(ibMetaID metaId)
+void ibDataNode::SetMetaId(ibMetaId metaId)
 {
 	unsigned char* const base = Writable(Root().m_bytes);
 	Wr(base, m_at + kMetaId, static_cast<std::int32_t>(metaId));
@@ -903,7 +903,7 @@ ibDataNode& ibDataNode::Child(const ibDataKey& name)
 	return Handle(at + 4 + 2 * units, true);
 }
 
-ibDataNode& ibDataNode::AddChild(ibClassID clsid, ibMetaID metaId)
+ibDataNode& ibDataNode::AddChild(ibClassId clsid, ibMetaId metaId)
 {
 	Root();
 	const std::uint32_t at = NextNode(Base(), m_at);

@@ -1,7 +1,7 @@
 #ifndef __PREDEFINED_DESCRIPTION_H__
 #define __PREDEFINED_DESCRIPTION_H__
 
-#include "core/core.h"                          // CORE_API, ibMetaID
+#include "core/core.h"                          // CORE_API, ibAppMetaId
 #include "core/guid.h"                          // ibGuid — an item, the item it stands under
 #include "core/description/typeDescription.h"   // ibTypeDescription — what an attribute holds
 #include "core/serialize/dataBuilder.h"         // ibDataNode — a choice's value, packed
@@ -36,7 +36,7 @@ struct ibPredefinedChoiceDescription {
 
 // ONE ATTRIBUTE AN ITEM DECLARES — a cell of the item's own row, or a column of a section's row.
 struct ibPredefinedAttributeDescription {
-	ibMetaID          m_id = 0;   // the attribute: the key the item keeps the value under
+	ibAppMetaId          m_id = 0;   // the attribute: the key the item keeps the value under
 	ibString          m_name;
 	ibString          m_title;    // its synonym, the caption
 	ibString          m_help;
@@ -54,7 +54,7 @@ struct ibPredefinedAttributeDescription {
 
 	// A TYPE THE ATTRIBUTE HOLDS NAMES ONE OF THESE — the types the application has, which a window cannot ask for
 	// itself: what its picker offers. Empty where the attribute holds no type.
-	std::vector<ibClassID> m_offered;
+	std::vector<ibClassId> m_offered;
 
 	// A CLOSED SET, when the attribute has one: an enumeration's members, the declared values of the references it
 	// admits. Empty: the value is typed in or ticked.
@@ -63,13 +63,13 @@ struct ibPredefinedAttributeDescription {
 
 // A SECTION WHOSE ROWS AN ITEM OWNS — an account's analytics, a calculation type's leading types.
 struct ibPredefinedTableDescription {
-	ibMetaID     m_id = 0;
+	ibAppMetaId     m_id = 0;
 	ibString     m_name;
 	ibString     m_title;
 	std::vector<ibPredefinedAttributeDescription> m_columns;   // every column but the line number: a row is its position
 
 	// The column of that id — null when none.
-	const ibPredefinedAttributeDescription* FindAttribute(const ibMetaID& id) const {
+	const ibPredefinedAttributeDescription* FindAttribute(const ibAppMetaId& id) const {
 		for (const ibPredefinedAttributeDescription& column : m_columns)
 			if (column.m_id == id)
 				return &column;
@@ -87,7 +87,7 @@ struct ibPredefinedCellDescription {
 };
 
 // A ROW OF THEM, by the attribute's id — absent: not declared; and the rows of a section, in order — a row is its position.
-typedef std::map<ibMetaID, ibPredefinedCellDescription> ibPredefinedRowDescription;
+typedef std::map<ibAppMetaId, ibPredefinedCellDescription> ibPredefinedRowDescription;
 typedef std::vector<ibPredefinedRowDescription> ibPredefinedRowDescriptionVector;
 
 // ONE ITEM — its fields, the item it stands under (none: the top), and what it declares beyond them: its row, and the rows
@@ -102,7 +102,7 @@ struct ibPredefinedItemDescription {
 	bool     m_folder = false;
 	ibGuid   m_parent;
 	ibPredefinedRowDescription m_row;
-	std::map<ibMetaID, ibPredefinedRowDescriptionVector> m_tables;
+	std::map<ibAppMetaId, ibPredefinedRowDescriptionVector> m_tables;
 };
 
 class CORE_API ibPredefinedItemDescriptionMemory {
@@ -128,13 +128,13 @@ struct ibPredefinedDescription {
 	std::vector<ibPredefinedItemDescription>      m_items;
 
 	// The attribute or the table of that id, among those declared — null when none.
-	const ibPredefinedAttributeDescription* FindAttribute(const ibMetaID& id) const {
+	const ibPredefinedAttributeDescription* FindAttribute(const ibAppMetaId& id) const {
 		for (const ibPredefinedAttributeDescription& attribute : m_attributes)
 			if (attribute.m_id == id)
 				return &attribute;
 		return nullptr;
 	}
-	const ibPredefinedTableDescription* FindTable(const ibMetaID& id) const {
+	const ibPredefinedTableDescription* FindTable(const ibAppMetaId& id) const {
 		for (const ibPredefinedTableDescription& table : m_tables)
 			if (table.m_id == id)
 				return &table;

@@ -116,7 +116,7 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 	// samples 2026-09-14, Debug).
 	bool hasBoolean = any, hasNumber = any, hasDate = any, hasString = any, hasEnum = false;
 	bool hasSchedule = false, hasTypeDescription = false, hasReference = any;
-	for (const ibClassID& clsid : td.GetClsidList()) {
+	for (const ibClassId& clsid : td.GetClsidList()) {
 		if      (clsid == g_valueBooleanCLSID)         hasBoolean = true;
 		else if (clsid == g_valueNumberCLSID)          hasNumber = true;
 		else if (clsid == g_valueDateCLSID)            hasDate = true;

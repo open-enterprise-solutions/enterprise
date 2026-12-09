@@ -175,7 +175,7 @@ std::optional<ibDataNode> ibDialogHomePageEditor::FindItemForm(const ibHomePageI
 	// Resolved on every read — a form deleted since it was attached reads as missing
 	// instead of quietly disappearing from the list.
 	for (const ibDataNode& form : m_metaObject->GetFormArray()) {
-		if (form.GetValue<std::int32_t>(ibProtocol::ibSchema::ibHomePage::Id) == item.m_formId)
+		if (form.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibHomePage::Id) == item.m_formId)
 			return form;
 	}
 	return std::nullopt;
@@ -413,10 +413,10 @@ namespace {
 // A tree row that stands for one form metaobject; a group row carries none.
 class ibHomePageFormItemData : public wxTreeItemData {
 public:
-	explicit ibHomePageFormItemData(const ibMetaID& formId) : m_formId(formId) {}
-	ibMetaID GetFormId() const { return m_formId; }
+	explicit ibHomePageFormItemData(const ibAppMetaId& formId) : m_formId(formId) {}
+	ibAppMetaId GetFormId() const { return m_formId; }
 private:
-	ibMetaID m_formId;
+	ibAppMetaId m_formId;
 };
 
 } // namespace
@@ -439,7 +439,7 @@ void ibDialogHomePageFormSelect::FillTree()
 	// Every form the application allows (the server listed them), grouped under its owner — a
 	// shared form has none, so it files under its own group. Grouping is by owner identity, so
 	// the tree follows the metadata tree without duplicating its walk.
-	std::map<std::int32_t, wxTreeItemId> groups;
+	std::map<ibAppMetaId, wxTreeItemId> groups;
 	wxTreeItemId commonGroup;
 
 	// Every form's picture and its owner's asked for at once — not a call per form.
@@ -462,7 +462,7 @@ void ibDialogHomePageFormSelect::FillTree()
 			parentNode = commonGroup;
 		}
 		else {
-			const std::int32_t owner = metaForm.GetValue<std::int32_t>(ibProtocol::ibSchema::ibHomePage::Owner);
+			const ibAppMetaId owner = metaForm.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibHomePage::Owner);
 			if (owner == 0)
 				continue;
 			auto founded = groups.find(owner);
@@ -476,7 +476,7 @@ void ibDialogHomePageFormSelect::FillTree()
 
 		const int formIcon = AppendIcon(FormIcon(metaForm, ibProtocol::ibSchema::ibHomePage::Picture));
 		m_treeCtrl->AppendItem(parentNode, metaForm.GetValue<ibString>(ibProtocol::ibSchema::ibHomePage::Name),
-			formIcon, formIcon, new ibHomePageFormItemData(metaForm.GetValue<std::int32_t>(ibProtocol::ibSchema::ibHomePage::Id)));
+			formIcon, formIcon, new ibHomePageFormItemData(metaForm.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibHomePage::Id)));
 	}
 
 	m_treeCtrl->ExpandAll();

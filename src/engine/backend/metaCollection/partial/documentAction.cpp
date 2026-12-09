@@ -21,7 +21,7 @@ enum action {
 	eMarkAsDelete,
 };
 
-ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDocument::GetStandardCommands(const ibFormID &formType)
+ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDocument::GetStandardCommands(const ibFormId &formType)
 {
 	ibStandardCommandSet documentActions(this);
 	documentActions.AddAction(ibT("PostAndClose"), _("Post and close"), g_picPostCLSID, true, eDefActionAndClose).SetDefault(true);
@@ -44,7 +44,7 @@ namespace {
 // as the "save changes?" question of a closing form answers itself (docView.cpp).
 std::optional<ibDocumentPostingMode> AskPostingMode(const ibValueRecordDataObjectDocument& document)
 {
-	const ibDateTime date = document.GetValueByMetaID(*document.GetMetaObject()->GetDocumentDate()).GetDate();
+	const ibDateTime date = document.GetValueByMetaId(*document.GetMetaObject()->GetDocumentDate()).GetDate();
 	const ibDateTime now = ibValueSystemFunction::CurrentDate().GetDate();
 	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 	if (frame == nullptr || date.BeginOfPeriod(ibTotalsPeriod::Day) != now.BeginOfPeriod(ibTotalsPeriod::Day))
@@ -64,7 +64,7 @@ std::optional<ibDocumentPostingMode> AskPostingMode(const ibValueRecordDataObjec
 
 }
 
-void ibValueRecordDataObjectDocument::CallAsAction(const ibActionID &action, ibBackendValueForm* srcForm)
+void ibValueRecordDataObjectDocument::CallAsAction(const ibActionId &action, ibBackendValueForm* srcForm)
 {
 	switch (action)
 	{
@@ -86,7 +86,7 @@ void ibValueRecordDataObjectDocument::CallAsAction(const ibActionID &action, ibB
 
 // Document metaobject COMMAND interface (source-command layer) — the writeable base set + Post / ClearPosting.
 // Post/UndoPosting load the document by key and WriteObject it in the posting mode; the rest goes to the base.
-void ibValueMetaObjectDocument::GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectDocument::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
 {
 	ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(formType, commands);   // Add/Copy/Edit/Delete/MarkAsDelete
 	commands.emplace_back(ePostValue,         ibT("Post"),         _("Post"),          g_picPostCLSID, true);
@@ -96,12 +96,12 @@ void ibValueMetaObjectDocument::GetCommandCollection(const ibFormID& formType, s
 // The document's row, in three states: marked for deletion, posted, or neither — each read off the row's own
 // cell, as the reference is (commonObjectAction.cpp). The mark is asked first: a row marked for deletion says
 // so whatever its posting.
-ibPictureID ibValueMetaObjectDocument::GetRowPicture(const ibRowMetaValues& rowValues) const
+ibPictureId ibValueMetaObjectDocument::GetRowPicture(const ibRowMetaValues& rowValues) const
 {
 	const auto flag = [&rowValues](const ibValueMetaObjectAttributePredefined* attribute) {
 		if (attribute == nullptr)
 			return false;
-		const ibRowMetaValues::const_iterator it = rowValues.find(attribute->GetMetaID());
+		const ibRowMetaValues::const_iterator it = rowValues.find(attribute->GetColumnId());
 		return it != rowValues.end() && it->second.GetBoolean();
 	};
 
@@ -110,7 +110,7 @@ ibPictureID ibValueMetaObjectDocument::GetRowPicture(const ibRowMetaValues& rowV
 	return flag(GetDocumentPosted()) ? g_picRowDocumentPostedCLSID : g_picRowDocumentCLSID;
 }
 
-void ibValueMetaObjectDocument::CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectDocument::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
 {
 	if (id == ePostValue || id == eClearPostingValue) {
 		if (!key.IsOk()) return;

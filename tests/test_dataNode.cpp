@@ -48,7 +48,7 @@ ibMemoryBuffer WriteFull(const ibDataNode& root) {
 
 // Peel the root's clsid + metaId framing (as the application container does), then
 // hand the INNER content to provider.Read.
-ibDataNode ReadFull(const ibMemoryBuffer& buf, ibClassID& clsidOut, ibMetaID& metaOut) {
+ibDataNode ReadFull(const ibMemoryBuffer& buf, ibClassId& clsidOut, ibMetaId& metaOut) {
 	ibReaderMemory reader(buf);
 	std::uint64_t clsid = 0;
 	ibReaderMemory* clsidChunk = reader.open_chunk_iterator(clsid);
@@ -56,9 +56,9 @@ ibDataNode ReadFull(const ibMemoryBuffer& buf, ibClassID& clsidOut, ibMetaID& me
 	std::uint64_t metaId = 0;
 	ibReaderMemory* metaChunk = clsidChunk->open_chunk_iterator(metaId);
 	EXPECT_TRUE(metaChunk != nullptr);
-	clsidOut = (ibClassID)clsid;
-	metaOut = (ibMetaID)metaId;
-	ibDataNode node((ibClassID)clsid, (ibMetaID)metaId);
+	clsidOut = (ibClassId)clsid;
+	metaOut = (ibMetaId)metaId;
+	ibDataNode node((ibClassId)clsid, (ibMetaId)metaId);
 	ibBinaryProvider().Read(*metaChunk, node);
 	metaChunk->close();
 	clsidChunk->close();
@@ -72,11 +72,11 @@ TEST(DataNode, BinaryProvider_RoundTrip_ByteIdentical) {
 	ibDataNode tree = MakeTree();
 	ibMemoryBuffer buf1 = WriteFull(tree);
 
-	ibClassID clsid = 0;
-	ibMetaID metaId = 0;
+	ibClassId clsid = 0;
+	ibMetaId metaId = 0;
 	ibDataNode tree2 = ReadFull(buf1, clsid, metaId);
-	EXPECT_EQ(clsid, (ibClassID)1001);
-	EXPECT_EQ(metaId, (ibMetaID)1);
+	EXPECT_EQ(clsid, (ibClassId)1001);
+	EXPECT_EQ(metaId, (ibMetaId)1);
 
 	ibMemoryBuffer buf2 = WriteFull(tree2);
 
@@ -87,15 +87,15 @@ TEST(DataNode, BinaryProvider_RoundTrip_ByteIdentical) {
 TEST(DataNode, BinaryProvider_RoundTrip_StructurePreserved) {
 	ibDataNode tree = MakeTree();
 	ibMemoryBuffer buf1 = WriteFull(tree);
-	ibClassID clsid = 0;
-	ibMetaID metaId = 0;
+	ibClassId clsid = 0;
+	ibMetaId metaId = 0;
 	ibDataNode t2 = ReadFull(buf1, clsid, metaId);
 
 	ASSERT_EQ(t2.Children().size(), (size_t)2);
-	EXPECT_EQ(t2.Children()[0].GetClsid(), (ibClassID)2002);
-	EXPECT_EQ(t2.Children()[0].GetMetaId(), (ibMetaID)2);
+	EXPECT_EQ(t2.Children()[0].GetClsid(), (ibClassId)2002);
+	EXPECT_EQ(t2.Children()[0].GetMetaId(), (ibMetaId)2);
 	ASSERT_EQ(t2.Children()[0].Children().size(), (size_t)1);
-	EXPECT_EQ(t2.Children()[0].Children()[0].GetClsid(), (ibClassID)3003);
+	EXPECT_EQ(t2.Children()[0].Children()[0].GetClsid(), (ibClassId)3003);
 
 	const ibMemoryBuffer& rd = t2.Children()[1].RawData();
 	ASSERT_EQ(rd.GetDataLen(), strlen("child-B"));
@@ -122,14 +122,14 @@ TEST(DataNode, ANewNodeKeepsTheIdentityItIsGiven) {
 	root.SetMetaId(1);
 	root.AddField(ibT("name"), ibDataValue::String(wxT("RootName")));
 	root.AddChild(2002, 2);
-	EXPECT_EQ(root.GetClsid(), (ibClassID)1001);
-	EXPECT_EQ(root.GetMetaId(), (ibMetaID)1);
+	EXPECT_EQ(root.GetClsid(), (ibClassId)1001);
+	EXPECT_EQ(root.GetMetaId(), (ibMetaId)1);
 
-	ibClassID clsid = 0;
-	ibMetaID metaId = 0;
+	ibClassId clsid = 0;
+	ibMetaId metaId = 0;
 	const ibDataNode read = ReadFull(WriteFull(root), clsid, metaId);
-	EXPECT_EQ(clsid, (ibClassID)1001);
-	EXPECT_EQ(metaId, (ibMetaID)1);
+	EXPECT_EQ(clsid, (ibClassId)1001);
+	EXPECT_EQ(metaId, (ibMetaId)1);
 	ASSERT_EQ(read.Children().size(), (size_t)1);
 	ASSERT_TRUE(read.Has(ibT("name")));
 	EXPECT_EQ(read.FindField(ibT("name"))->AsString(), wxT("RootName"));
@@ -154,7 +154,7 @@ TEST(DataNode, ADateIsStoredAsItself) {
 	written.AddField(ibT("is_empty"), ibDataValue::Date(ibDateTime()));
 	written.AddField(ibT("a_date"),   ibDataValue::Date(ibDateTime(2026, 3, 29, 2, 30)));
 
-	ibClassID clsid = 0; ibMetaID metaId = 0;
+	ibClassId clsid = 0; ibMetaId metaId = 0;
 	const ibDataNode read = ReadFull(WriteFull(written), clsid, metaId);
 	ASSERT_TRUE(read.Has(ibT("is_empty")));
 	EXPECT_TRUE(read.FindField(ibT("is_empty"))->AsDate().IsEmpty());
@@ -179,7 +179,7 @@ TEST(DataNode, AGuidIsStoredAsItsSixteenBytes) {
 	none.AddField(ibT("key"), ibDataValue());
 	EXPECT_EQ(WriteFull(written).GetDataLen() - WriteFull(none).GetDataLen(), 16u);
 
-	ibClassID clsid = 0; ibMetaID metaId = 0;
+	ibClassId clsid = 0; ibMetaId metaId = 0;
 	const ibDataNode read = ReadFull(WriteFull(written), clsid, metaId);
 	ASSERT_TRUE(read.Has(ibT("key")));
 	EXPECT_EQ(read.FindField(ibT("key"))->Kind(), ibDataKind::Guid);

@@ -65,7 +65,7 @@ static std::atomic<unsigned int> s_factoryCtorCountChanges = 0;
 //*                      Support dynamic object                                 *
 //*******************************************************************************
 
-ibValue ibValue::CreateObject(const ibClassID& clsid, ibValue** paParams, const long lSizeArray)
+ibValue ibValue::CreateObject(const ibClassId& clsid, ibValue** paParams, const long lSizeArray)
 {
 	const ibCtorAbstractType* typeCtor = GetAvailableCtor(clsid);
 
@@ -188,12 +188,12 @@ bool ibValue::IsRegisterCtor(const ibString& className, ibCtorObjectType objectT
 	return typeCtor != nullptr && objectType == typeCtor->GetObjectTypeCtor();
 }
 
-bool ibValue::IsRegisterCtor(const ibClassID& clsid)
+bool ibValue::IsRegisterCtor(const ibClassId& clsid)
 {
 	return CtorRegistry() != nullptr && CtorRegistry()->Find(clsid) != nullptr;
 }
 
-ibClassID ibValue::GetTypeIDByRef(const std::type_info& typeInfo)
+ibClassId ibValue::GetTypeIdByRef(const std::type_info& typeInfo)
 {
 	const ibCtorAbstractType* typeCtor = GetAvailableCtor(typeInfo);
 	ibASSERT(typeCtor);
@@ -201,18 +201,18 @@ ibClassID ibValue::GetTypeIDByRef(const std::type_info& typeInfo)
 		typeCtor->GetClassType() : 0;
 }
 
-ibClassID ibValue::GetTypeIDByRef(const ibValue* objectRef)
+ibClassId ibValue::GetTypeIdByRef(const ibValue* objectRef)
 {
 	// The object-reference tags resolve through the C++ type-id (typeid(*objectRef),
 	// matched against the registry's type_info key — the replacement for the old
 	// wxDECLARE_DYNAMIC_CLASS / wxClassInfo path). This is the ONLY caller path: base
 	// GetClassType() reaches here exactly for a non-reference object tag (primitives
-	// went through GetIDByVT, references delegated to m_pRef, Category-B metaobjects
+	// went through GetIdByVT, references delegated to m_pRef, Category-B metaobjects
 	// override GetClassType and never arrive).
 	//
 	// A tag NOT in this set is a programming error — a new object-shaped ibValueTypes
 	// was added without extending this switch. We must NOT fall back to
-	// objectRef->GetClassType(): that re-enters GetTypeIDByRef and spins into infinite
+	// objectRef->GetClassType(): that re-enters GetTypeIdByRef and spins into infinite
 	// recursion. Fail loudly in Debug, return 0 (Release-safe) instead.
 	switch (objectRef->m_typeClass) {
 	case ibValueTypes::TYPE_VALUE:
@@ -220,16 +220,16 @@ ibClassID ibValue::GetTypeIDByRef(const ibValue* objectRef)
 	case ibValueTypes::TYPE_ENUM:
 	case ibValueTypes::TYPE_FUNCTION:
 	case ibValueTypes::TYPE_ITERATOR:
-		return GetTypeIDByRef(typeid(*objectRef));
+		return GetTypeIdByRef(typeid(*objectRef));
 	default:
 		ibFAIL_MSG(ibString::Format(
-			ibT("GetTypeIDByRef: unhandled object tag %d - add it to the typeid switch"),
+			ibT("GetTypeIdByRef: unhandled object tag %d - add it to the typeid switch"),
 			static_cast<int>(objectRef->m_typeClass)));
 		return 0;
 	}
 }
 
-ibClassID ibValue::GetIDObjectFromString(const ibString& className)
+ibClassId ibValue::GetIdObjectFromString(const ibString& className)
 {
 	const ibCtorAbstractType* typeCtor = GetAvailableCtor(className);
 	if (typeCtor != nullptr)
@@ -238,7 +238,7 @@ ibClassID ibValue::GetIDObjectFromString(const ibString& className)
 	return 0;
 }
 
-ibString ibValue::GetNameObjectFromID(const ibClassID& clsid, bool upper)
+ibString ibValue::GetNameObjectFromId(const ibClassId& clsid, bool upper)
 {
 	const ibCtorAbstractType* typeCtor = GetAvailableCtor(clsid);
 	if (typeCtor != nullptr) {
@@ -260,7 +260,7 @@ ibString ibValue::GetNameObjectFromVT(ibValueTypes valueType, bool upper)
 	return upper ? result.Upper() : result;
 }
 
-ibValueTypes ibValue::GetVTByID(const ibClassID& clsid)
+ibValueTypes ibValue::GetVTById(const ibClassId& clsid)
 {
 	if (clsid == g_valueUndefinedCLSID)
 		return ibValueTypes::TYPE_EMPTY;
@@ -296,7 +296,7 @@ ibCtorAbstractType* ibValue::GetAvailableCtor(const ibString& className)
 	return CtorRegistry() != nullptr ? CtorRegistry()->Find(className) : nullptr;
 }
 
-ibCtorAbstractType* ibValue::GetAvailableCtor(const ibClassID& clsid)
+ibCtorAbstractType* ibValue::GetAvailableCtor(const ibClassId& clsid)
 {
 	return CtorRegistry() != nullptr ? CtorRegistry()->Find(clsid) : nullptr;
 }

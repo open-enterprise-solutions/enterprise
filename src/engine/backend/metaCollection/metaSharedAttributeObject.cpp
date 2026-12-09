@@ -76,7 +76,7 @@ bool ibValueMetaObjectSharedAttribute::SetCompositionObject(ibValueMetaObject* m
 			ref->SetSynonym(GetSynonym());
 		}
 
-		metaObject->SetComposition(GetMetaID(), true);
+		metaObject->SetComposition(GetAppMetaId(), true);
 		return true;
 	}
 
@@ -87,7 +87,7 @@ bool ibValueMetaObjectSharedAttribute::SetCompositionObject(ibValueMetaObject* m
 		metaData->RemoveMetaObject(ref, metaObject);
 	}
 
-	metaObject->SetComposition(GetMetaID(), false);
+	metaObject->SetComposition(GetAppMetaId(), false);
 	return true;
 }
 
@@ -120,7 +120,7 @@ std::vector<ibValueMetaObjectSharedAttributeColumn*> ibValueMetaObjectSharedAttr
 	// use_child_filter, and the copies live INSIDE objects — a top-level sweep sees none.
 	for (auto* ref : metaData->GetAnyArrayObject<ibValueMetaObjectSharedAttributeColumn>(
 			{ g_metaSharedAttributeColumnCLSID }, true)) {
-		if (ref != nullptr && ref->GetSourceMetaID() == GetMetaID())
+		if (ref != nullptr && ref->GetSourceMetaId() == GetAppMetaId())
 			array.emplace_back(ref);
 	}
 
@@ -175,7 +175,7 @@ bool ibValueMetaObjectSharedAttribute::OnDeleteMetaObject()
 		for (ibValueMetaObjectSharedAttributeColumn* ref : GetSharedAttributeColumnArrayObject()) {
 			ibValueMetaObject* const owner = ref->GetParent();
 			if (owner != nullptr)
-				owner->SetComposition(GetMetaID(), false);
+				owner->SetComposition(GetAppMetaId(), false);
 			ref->AllowRemoval();   // sanctioned: the declaration itself is going away
 			metaData->RemoveMetaObject(ref, owner);
 		}
@@ -193,14 +193,14 @@ ibTypeDescription ibValueMetaObjectSharedAttributeColumn::s_emptyTypeDesc;
 ibValueMetaObjectSharedAttributeColumn::ibValueMetaObjectSharedAttributeColumn(
 	ibValueMetaObjectSharedAttribute* source)
 	: ibValueMetaObjectAttribute(), m_source(source),
-	  m_sourceMetaId(source != nullptr ? source->GetMetaID() : 0)
+	  m_sourceMetaId(source != nullptr ? source->GetAppMetaId() : 0)
 {
 }
 
 void ibValueMetaObjectSharedAttributeColumn::BindSource(ibValueMetaObjectSharedAttribute* source)
 {
 	m_source = source;
-	m_sourceMetaId = source != nullptr ? source->GetMetaID() : 0;
+	m_sourceMetaId = source != nullptr ? source->GetAppMetaId() : 0;
 }
 
 ibTypeDescription& ibValueMetaObjectSharedAttributeColumn::GetTypeDesc() const
@@ -288,7 +288,7 @@ bool ibValueMetaObjectSharedAttributeColumn::OnBeforeRunMetaObject(int flags)
 
 bool ibValueMetaObjectSharedAttributeColumn::ReadData(const ibDataNode& node)
 {
-	m_sourceMetaId = node.GetValue<std::int32_t>(ibT("Source"));
+	m_sourceMetaId = node.GetValue<ibAppMetaId>(ibT("Source"));
 	return true;
 }
 
@@ -296,7 +296,7 @@ bool ibValueMetaObjectSharedAttributeColumn::WriteData(ibDataNode& node) const
 {
 	// ONLY THE LINK. Name, type and qualifiers are the declaration's, and writing a copy
 	// of them here would be a second truth that a later edit could contradict.
-	node.SetValue<std::int32_t>(ibT("Source"), m_sourceMetaId);
+	node.SetValue<ibAppMetaId>(ibT("Source"), m_sourceMetaId);
 	return true;
 }
 

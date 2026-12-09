@@ -15,7 +15,7 @@ void ibSchemaTypes::Build(const ibSession& /*session*/, const ibDataNode& args, 
 		ibMcpLanguageTypes(args.GetValue<ibString>(ibProtocol::ibSchema::ibTypes::Query), types);
 
 		ibDataNode& rows = result.Child(ibProtocol::ibSchema::ibTypes::Types);
-		ibMetaID idx = 0;
+		ibMetaId idx = 0;
 		for (const ibDataValue& type : types) {
 			if (const auto listed = type.AsChild())
 				rows.AddChild(0, idx++).SetValue(ibProtocol::ibSchema::ibTypes::Name, listed->GetValue<ibString>(ibT("name")));
@@ -37,7 +37,7 @@ void ibSchemaTypes::Build(const ibSession& /*session*/, const ibDataNode& args, 
 	}
 
 	ibDataNode& methods = result.Child(ibProtocol::ibSchema::ibTypes::Methods);
-	ibMetaID idx = 0;
+	ibMetaId idx = 0;
 	if (const auto listed = members.FindField(ibT("methods"))) {
 		for (const ibDataValue& method : listed->AsArray()) {
 			const auto one = method.AsChild();

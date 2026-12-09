@@ -61,7 +61,7 @@ protected:
 	ibEnumProperty* m_scheduleDate = nullptr;
 
 	// the link rows, child index 2 + position
-	std::vector<ibMetaID> m_linkDimensions;
+	std::vector<ibAppMetaId> m_linkDimensions;
 	std::vector<ibEnumProperty*> m_linkRows;
 };
 

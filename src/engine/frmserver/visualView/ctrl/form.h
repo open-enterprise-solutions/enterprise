@@ -34,7 +34,7 @@ class BACKEND_API ibBackendFormAttribute;
 //********************************************************************************************
 
 //SHARED FORM
-constexpr ibClassID g_controlFormCLSID = control_to_clsid("CT_FRME");
+constexpr ibClassId g_controlFormCLSID = control_to_clsid("CT_FRME");
 
 //********************************************************************************************
 //*                                      Value Frame                                         *
@@ -85,12 +85,12 @@ public:
 
 	virtual ibOrientation GetOrient() const override { return m_propertyOrient->GetValueAsEnum(); }
 
-	ibValueFrame* NewObject(const ibClassID& clsid, ibValueFrame* parentControl = nullptr, const ibValue& generateId = true);
+	ibValueFrame* NewObject(const ibClassId& clsid, ibValueFrame* parentControl = nullptr, const ibValue& generateId = true);
 	ibValueFrame* NewObject(const ibString& classControl, ibValueFrame* controlParent, const ibValue& generateId = true) {
-		const ibClassID& clsid = ibValue::GetIDObjectFromString(classControl);
+		const ibClassId& clsid = ibValue::GetIdObjectFromString(classControl);
 		if (clsid > 0) {
 			return NewObject(
-				ibValue::GetIDObjectFromString(classControl),
+				ibValue::GetIdObjectFromString(classControl),
 				controlParent,
 				generateId
 			);
@@ -99,7 +99,7 @@ public:
 	}
 
 	template <typename retType>
-	inline retType* NewObject(const ibClassID& clsid, ibValueFrame* parentControl = nullptr, const ibValue& generateId = true) {
+	inline retType* NewObject(const ibClassId& clsid, ibValueFrame* parentControl = nullptr, const ibValue& generateId = true) {
 		return dynamic_cast<retType*>(
 			NewObject(clsid, parentControl, generateId));
 	}
@@ -172,7 +172,7 @@ public:
 	//*                              Support form context                        *
 	//****************************************************************************
 
-	virtual void BuildForm(const ibFormID& formType);
+	virtual void BuildForm(const ibFormId& formType);
 	virtual void InitializeForm(const ibValueMetaObjectFormBase* creator, ibControlFrame* ownerControl,
 		ibSourceDataObject* srcObject, const ibUniqueKey& formGuid);
 
@@ -202,7 +202,7 @@ public:
 	// (#616): their paths are the form's, as its binding is. No metaobject, and counted as the form value is. Bodies in
 	// formAttribute.cpp.
 	virtual const ibMetaData* GetSourceMetaData() const override { return GetMetaData(); }
-	virtual ibClassID GetSourceClassType() const override { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const override { return GetClassType(); }
 	virtual ibString GetSourceCaption() const override { return GetCaption(); }
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
@@ -227,7 +227,7 @@ public:
 	// Registry CRUD — every accessor hands out the ENTRY (ibFormAttributeValue): the
 	// entity carrying the attribute (its hidden private description) AND its value. Never
 	// a raw attribute. An attribute is NEVER empty: name + Type + value.
-	ibFormAttributeValue* AddAttribute(const ibString& name, const ibClassID& type, const ibValue& value);
+	ibFormAttributeValue* AddAttribute(const ibString& name, const ibClassId& type, const ibValue& value);
 	// ⭐ …AND THE ONE A MODULE ADDS while the form is open — `ThisForm.Attributes.Add(name, type)`: a value table of
 	// columns only known at run time, a list a control is then bound to. Typed with the WHOLE description (a string's
 	// length, a number's digits), not only its first class, and marked as the module's (IsAddedByModule), so it is not
@@ -235,13 +235,13 @@ public:
 	// attribute already has.
 	ibFormAttributeValue* AddAttribute(const ibString& name, const ibTypeDescription& typeDesc);
 	// The MAIN entry (the source object lands here) — guards that no other main exists.
-	ibFormAttributeValue* AddMainAttribute(const ibString& name, const ibClassID& type, ibSourceDataObject* value);
+	ibFormAttributeValue* AddMainAttribute(const ibString& name, const ibClassId& type, ibSourceDataObject* value);
 
 	// Provision a fresh attribute — name = `name` made UNIQUE among the form's attributes, typed from
 	// `typeDesc` (the control's default type, already produced by the source-type generator) — and return
 	// its id. The auto-source the source controls' creation helper (ibValueControl::AutoBindNewSource)
 	// binds to. wxNOT_FOUND on failure.
-	ibMetaID AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc);
+	ibMetaId AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc);
 
 	// Command-friendly split of AddAttribute (lets the visual-editor undo stack co-own the exact
 	// entry across undo/redo — the holder is a ref-counted runtime value, held by ibValuePtr like a
@@ -250,14 +250,14 @@ public:
 	//            its own description;
 	//   ATTACH — the form co-owns the holder and module-wires it;
 	//   DETACH — the form drops its ref (undo), unbinding it first; the caller keeps it alive.
-	ibValuePtr<ibFormAttributeValue> MakeAttribute(const ibString& name, const ibClassID& type = 0, const ibValue& value = ibValue());
+	ibValuePtr<ibFormAttributeValue> MakeAttribute(const ibString& name, const ibClassId& type = 0, const ibValue& value = ibValue());
 	ibFormAttributeValue* AttachAttribute(ibValuePtr<ibFormAttributeValue> holder);
 	ibValuePtr<ibFormAttributeValue> DetachAttribute(ibFormAttributeValue* entry);
 
 	ibFormAttributeValue* GetAttribute(const ibString& name) const;
 	ibFormAttributeValue* GetAttribute(unsigned int idx) const;
 	// Path-head resolve: a binding stores the attribute's id at path[0].
-	ibFormAttributeValue* FindAttributeById(const ibMetaID& id) const;
+	ibFormAttributeValue* FindAttributeById(const ibMetaId& id) const;
 	// The main entry — found by the attribute's Main flag (single source of truth).
 	ibFormAttributeValue* GetMainAttribute() const;
 	// Make entry the SOLE main attribute (sets its flag, clears it on all others).
@@ -294,7 +294,7 @@ public:
 	ibFormCommandValue* AddFormCommand(const ibString& name, const ibString& procedure = ibEmptyString);
 	const std::vector<ibValuePtr<ibFormCommandValue>>& GetFormCommands() const { return m_formCommands; }
 	ibFormCommandValue* GetFormCommand(const ibString& name) const;
-	ibFormCommandValue* FindFormCommandById(const ibMetaID& id) const;
+	ibFormCommandValue* FindFormCommandById(const ibMetaId& id) const;
 
 	// ibBackendCommandSender — the form is the command SOURCE / entry hop: resolve an id to a command-capable
 	// value. Either the id is an application command / object command (a command metaobject, itself command-capable, which
@@ -306,7 +306,7 @@ public:
 	bool RenameFormCommand(ibFormCommandValue* entry, const ibString& newName);
 	ibString MakeUniqueFormCommandName(const ibString& base = ibT("Command")) const;
 	bool IsFormCommandNameUnique(const ibString& name, const ibFormCommandValue* except = nullptr) const;
-	ibMetaID NextFormCommandId() const;
+	ibMetaId NextFormCommandId() const;
 	ibFormCommandValue* PasteFormCommand(const ibDataNode& node);
 	bool ReadFormCommands(const ibDataNode& node);
 	bool WriteFormCommands(ibDataNode& node) const;
@@ -387,7 +387,7 @@ public:
 	/**
 	* Get type form
 	*/
-	virtual ibFormID GetTypeForm() const;
+	virtual ibFormId GetTypeForm() const;
 
 	/**
 	* Can delete object
@@ -395,7 +395,7 @@ public:
 	virtual bool CanDeleteControl() const { return false; }
 
 	// What its sizer lays out.
-	virtual bool FilterChild(const ibClassID& clsid) const override { return IsPlaceableControl(clsid); }
+	virtual bool FilterChild(const ibClassId& clsid) const override { return IsPlaceableControl(clsid); }
 
 	/**
 	* Is editable object?
@@ -482,13 +482,13 @@ public:
 public:
 
 	// A control of `clsid` made in `control` (the form when none), when it takes one (FilterChild); null otherwise.
-	ibValueFrame* CreateControl(const ibClassID& clsid, ibValueFrame* control = nullptr);
+	ibValueFrame* CreateControl(const ibClassId& clsid, ibValueFrame* control = nullptr);
 	// …by the class's name, as a script and MCP give it — turned into its id here, once; a name no class has is null.
 	ibValueFrame* CreateControl(const ibString& classControl, ibValueFrame* control = nullptr);
 
 	// …as the class it was asked by — the cast once here, as NewObject<retType> does it.
 	template <typename retType>
-	inline retType* CreateControl(const ibClassID& clsid, ibValueFrame* control = nullptr) {
+	inline retType* CreateControl(const ibClassId& clsid, ibValueFrame* control = nullptr) {
 		return dynamic_cast<retType*>(CreateControl(clsid, control));
 	}
 
@@ -500,7 +500,7 @@ public:
 	// script Controls collection + design-time name-conflict; the form tree is small.
 	std::vector<ibValueControl*> GetControlList() const;
 	// The control bound to the attribute `id` (its source path starts there) — null when none shows it.
-	ibValueControl* FindControlByAttributeId(const ibMetaID& id) const;
+	ibValueControl* FindControlByAttributeId(const ibMetaId& id) const;
 
 public:
 
@@ -569,11 +569,11 @@ public:
 	// the client was drawn from, so a client cannot do what it was not offered. Focus is the form's own: the
 	// control becomes the active one (the row a command acts on is the active table's). Every other event is
 	// the control's (ibValueFrame::OnClientEvent).
-	bool DispatchEvent(const ibFormID& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
+	bool DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
 
 	//actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 	// …and the search field of its bar — its command view's, as its commands are (a list form's table's).
 	virtual bool HasSearch() const override;
 	virtual const ibString& GetSearchText() const override;
@@ -595,9 +595,9 @@ public:
 	virtual ibPicture GetIcon() const;
 	static ibPicture GetIconGroup();
 
-	// The next id of the form's ONE numbering — an element stamps it as its own (ibValueFrame::GenerateNewID), an
+	// The next id of the form's ONE numbering — an element stamps it as its own (ibValueFrame::GenerateNewId), an
 	// attribute is made with it. Saved with the form's data (Read/WriteData).
-	virtual ibFormID GenerateNewID() override;
+	virtual ibFormId GenerateNewId() override;
 
 	//load & save object in control
 	virtual bool ReadData(const ibDataNode& node);
@@ -622,7 +622,7 @@ private:
 	ibValue					m_createdValue;
 	unsigned int			m_updateCount = 0;
 
-	ibFormID		m_formType;
+	ibFormId		m_formType;
 	ibUniqueKey				m_formKey;
 
 	bool					m_formModified;
@@ -651,8 +651,8 @@ private:
 	// one whose attribute carries the Main flag — no separate pointer (single source of
 	// truth = the flag).
 	std::vector<ibValuePtr<ibFormAttributeValue>> m_attributes;
-	// The next id the form gives out (GenerateNewID) — its elements' and its attributes', above its own. Saved with it.
-	ibFormID m_nextId = defaultFormId + 1;
+	// The next id the form gives out (GenerateNewId) — its elements' and its attributes', above its own. Saved with it.
+	ibFormId m_nextId = defaultFormId + 1;
 
 	// FORM COMMANDS — form-local events (NOT metaobjects), managed like m_attributes: each is an ibFormCommandValue
 	// property object, held ref-counted, serialized with the form data, listed in the navigator's "Form commands".

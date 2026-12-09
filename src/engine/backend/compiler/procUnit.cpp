@@ -732,11 +732,11 @@ static inline void MakeBooleanValue(ibValue& dest, bool flag)
 
 // The class id an OPER_NEW or an OPER_SET_TYPE names — a number in the const pool, the operand its index: an operand
 // is an int, an id 64 bits (compileCode.cpp, ClassIdConst).
-static inline ibClassID ClassIdOf(const ibValue& constant)
+static inline ibClassId ClassIdOf(const ibValue& constant)
 {
 	unsigned long long clsid = 0;
 	constant.m_fData.ToInt(clsid);
-	return static_cast<ibClassID>(clsid);
+	return static_cast<ibClassId>(clsid);
 }
 
 // ⭐ TWO NUMBERS ARE TAKEN WHERE THEY LIE — the commonest case of every arithmetic and comparison
@@ -1500,7 +1500,7 @@ start_label:
 				// whose `New` had arguments; `New Array` with none was fine, which is what made it
 				// look like a type problem rather than a cursor one). The name this replaces was
 				// read here for exactly the same reason.
-				const ibClassID classId = ClassIdOf(m_pByteCode->m_listConst[index3]);
+				const ibClassId classId = ClassIdOf(m_pByteCode->m_listConst[index3]);
 
 				//load parameters
 				for (long i = 0; i < cRunContext.m_lParamCount; i++) {
@@ -1530,7 +1530,7 @@ start_label:
 				}
 				// ⭐⭐ BY ID, AND THE COMPILER WROTE IT DOWN. This used to read the class NAME out of
 				// the const pool — a wxString built and destroyed per execution, through a DLL
-				// import — and hand it to `CreateObject(name, …)`, which is `GetIDObjectFromString`
+				// import — and hand it to `CreateObject(name, …)`, which is `GetIdObjectFromString`
 				// followed by the very call below. The compiler had already proved the name names a
 				// registered value ctor (compileCode.cpp refuses to emit otherwise), so the lookup
 				// was re-deciding at runtime, per `New`, a question already answered at compile time.
@@ -2412,11 +2412,11 @@ start_label:
 				// a plugin's type admitting whatever it likes — all answer the same
 				// question, so a family that grows later needs no edit in the
 				// interpreter. This used to be a chain of special cases; it is one call.
-				const ibClassID typeId = ClassIdOf(m_pByteCode->m_listConst[index2]);
+				const ibClassId typeId = ClassIdOf(m_pByteCode->m_listConst[index2]);
 				const ibCtorAbstractType* typeCtor = ibValue::GetAvailableCtor(typeId);
 				if (typeCtor == nullptr || !typeCtor->AllowValue(variable1.GetClassType()))
 					RuntimeError("Type mismatch: a value of type '%s' does not fit the declared type '%s'",
-						variable1.GetClassName(), ibValue::GetNameObjectFromID(typeId));
+						variable1.GetClassName(), ibValue::GetNameObjectFromId(typeId));
 				break;
 			}
 				//Operators for working with typed data
@@ -2764,7 +2764,7 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 		if (byte.m_numOper == OPER_ENDLFUNC) { if (lambdaDepth > 0) --lambdaDepth; continue; }
 		if (lambdaDepth == 0 && byte.m_numOper == OPER_SET_TYPE) {
 			ResolveWrite(byte.m_param1.m_numArray, byte.m_param1.m_numIndex, pRefLocVars, m_ppArrayContext, bDelta)
-				.SetType(ibValue::GetVTByID(ClassIdOf(m_pByteCode->m_listConst[byte.m_param2.m_numIndex])));
+				.SetType(ibValue::GetVTById(ClassIdOf(m_pByteCode->m_listConst[byte.m_param2.m_numIndex])));
 		}
 	}
 

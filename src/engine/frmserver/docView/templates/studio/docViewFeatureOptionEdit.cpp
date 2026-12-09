@@ -43,11 +43,11 @@ bool ibFeatureOptionMembersView::OnClientEvent(ibProtocol::ibEvent::ibKind event
 
 	// Written into the member — it keeps the options it belongs to (the desktop's OnCheckItem). Nothing else in the
 	// studio changes with it, so no other open editor has anything to re-read.
-	metaObject->SetFeatureOption(metaOption->GetMetaID(), args.GetValue<bool>(ibProtocol::ibView::ibCheckTree::Checked));
+	metaObject->SetFeatureOption(metaOption->GetAppMetaId(), args.GetValue<bool>(ibProtocol::ibView::ibCheckTree::Checked));
 	return true;
 }
 
-ibDataNode& ibFeatureOptionMembersView::GroupFor(ibDataNode& root, const ibClassID& clsid)
+ibDataNode& ibFeatureOptionMembersView::GroupFor(ibDataNode& root, const ibClassId& clsid)
 {
 	// THE ICON FROM THE TYPE REGISTRY, THE CAPTION FROM THE GROUP'S OWN ANSWER (ibMetaGroupCaption) — the one the
 	// application tree, the role editor and the section editor show.
@@ -56,7 +56,7 @@ ibDataNode& ibFeatureOptionMembersView::GroupFor(ibDataNode& root, const ibClass
 		return root;
 
 	// A group row is named by its place: it carries no object.
-	const ibMetaID place = -static_cast<ibMetaID>(root.Children().size() + 1);
+	const ibMetaId place = -static_cast<ibMetaId>(root.Children().size() + 1);
 	ibDataNode& group = root.AddChild(0, place);
 	const ibString caption = ibMetaGroupCaption(clsid);
 	group.SetValue(ibProtocol::ibView::ibCheckTree::Title, caption.IsEmpty() ? typeCtor->GetClassName() : caption);
@@ -68,10 +68,10 @@ ibDataNode& ibFeatureOptionMembersView::AppendItem(ibDataNode& parent, ibValueMe
 {
 	const ibValueMetaObject* const metaOption = GetDocument()->GetMetaObject();
 
-	ibDataNode& item = parent.AddChild(0, metaObject->GetMetaID());
+	ibDataNode& item = parent.AddChild(0, metaObject->GetAppMetaId());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Title, metaObject->GetName());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(metaObject->GetClassType()));
-	item.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaObject->IsInFeatureOption(metaOption->GetMetaID()));
+	item.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaObject->IsInFeatureOption(metaOption->GetAppMetaId()));
 	item.SetValue(ibProtocol::ibView::ibCheckTree::ReadOnly, !metaObject->IsEditable());
 	return item;
 }
@@ -97,7 +97,7 @@ void ibFeatureOptionMembersView::FillData(ibDataNode& root)
 
 	// The root wears the APPLICATION's icon, as the section and shared attribute editors'; the desktop's kept the
 	// word "Application" on it.
-	root.SetMetaId(rootObject->GetMetaID());
+	root.SetMetaId(rootObject->GetAppMetaId());
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Title, ibString(_("Application")));
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 
@@ -116,9 +116,9 @@ void ibFeatureOptionMembersView::FillData(ibDataNode& root)
 
 	// ⚠ A ROW IS WRITTEN WHOLE BEFORE ITS NEXT SIBLING — see the section editor's (docViewInterfaceEdit.cpp): the groups
 	// gathered first, in the order their first objects come, each written with its objects before the next.
-	std::vector<std::pair<ibClassID, std::vector<ibValueMetaObject*>>> groups;
+	std::vector<std::pair<ibClassId, std::vector<ibValueMetaObject*>>> groups;
 	for (ibValueMetaObject* object : allowed) {
-		const ibClassID clsid = object->GetClassType();
+		const ibClassId clsid = object->GetClassType();
 		auto found = std::find_if(groups.begin(), groups.end(),
 			[&clsid](const auto& group) { return group.first == clsid; });
 		if (found == groups.end())

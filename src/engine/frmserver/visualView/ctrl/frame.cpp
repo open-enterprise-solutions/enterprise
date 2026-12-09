@@ -44,7 +44,7 @@ ibValueFrame::~ibValueFrame()
 
 ibString ibValueFrame::GetClassName() const
 {
-	const ibClassID& clsid = GetClassType();
+	const ibClassId& clsid = GetClassType();
 	if (clsid == 0)
 		return _("Class not registered");
 
@@ -64,7 +64,7 @@ ibString ibValueFrame::GetObjectTypeName() const
 	return _("Class not registered");
 }
 
-bool ibValueFrame::IsPlaceableControl(const ibClassID& clsid)
+bool ibValueFrame::IsPlaceableControl(const ibClassId& clsid)
 {
 	const ibCtorControlTypeBase* const ctor = dynamic_cast<const ibCtorControlTypeBase*>(ibValue::GetAvailableCtor(clsid));
 	return ctor != nullptr && !ctor->IsControlSystem();
@@ -130,7 +130,7 @@ bool ibValueFrame::SaveControl(const ibValueMetaObjectFormBase* metaForm, ibWrit
 // the form is one transparent node tree (the provider frames each child in kChildBlock).
 bool ibValueFrame::LoadNode(const ibDataNode& node)
 {
-	m_controlId = (ibFormID)node.GetValue<std::int32_t>(ibProtocol::ibForm::ControlId);
+	m_controlId = (ibFormId)node.GetValue<std::int32_t>(ibProtocol::ibForm::ControlId);
 	SetControlName(node.GetValue<ibString>(ibProtocol::ibForm::Name));
 	m_expanded = node.GetValue<bool>(ibProtocol::ibForm::Expanded);
 	if (!ReadData(node))
@@ -172,7 +172,7 @@ bool ibValueFrame::SaveNode(ibDataNode& node) const
 		ibValueFrame* child = GetChild(idx);
 		if (child == nullptr)
 			continue;
-		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetControlID());
+		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetControlId());
 		if (!child->SaveNode(childNode))
 			return false;
 	}
@@ -217,7 +217,7 @@ bool ibValueFrame::CopyNode(ibDataNode& node) const
 		ibValueFrame* child = GetChild(idx);
 		if (child == nullptr)
 			continue;
-		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetControlID());
+		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetControlId());
 		if (!child->CopyNode(childNode))
 			return false;
 	}
@@ -226,7 +226,7 @@ bool ibValueFrame::CopyNode(ibDataNode& node) const
 
 bool ibValueFrame::PasteNode(const ibDataNode& node)
 {
-	m_controlId = (ibFormID)node.GetValue<std::int32_t>(ibProtocol::ibForm::ControlId);
+	m_controlId = (ibFormId)node.GetValue<std::int32_t>(ibProtocol::ibForm::ControlId);
 	SetControlName(node.GetValue<ibString>(ibProtocol::ibForm::Name));
 	m_expanded = node.GetValue<bool>(ibProtocol::ibForm::Expanded);
 
@@ -281,7 +281,7 @@ bool ibValueFrame::Init(ibValue** paParams, const long lSizeArray)
 		SetOwnerForm(ownerForm);
 		ownerForm->ResolveNameConflict(this);
 		if (paParams[2]->GetBoolean()) {
-			GenerateNewID();
+			GenerateNewId();
 		}
 		return true;
 	}
@@ -324,7 +324,7 @@ bool HasQuickChoice(const ibCtorAbstractType* typeCtor)
 		// …EXCEPT A STRING: what it holds is what was typed, so there is nothing short to offer. Asked, it offered the one
 		// value it found — its own empty text — and Select on a string column dropped a list of one blank line (2026-12-07,
 		// a value tree's String column on a document form).
-		return ibValue::GetVTByID(typeCtor->GetClassType()) != ibValueTypes::TYPE_STRING;
+		return ibValue::GetVTById(typeCtor->GetClassType()) != ibValueTypes::TYPE_STRING;
 	case ibCtorObjectType::ibCtorObjectType_object_enum:
 		return true;
 	case ibCtorObjectType::ibCtorObjectType_object_meta_value: {

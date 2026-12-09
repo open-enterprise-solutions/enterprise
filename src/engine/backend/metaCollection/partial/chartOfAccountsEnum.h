@@ -23,7 +23,7 @@ class ibValueEnumAccountType : public ibValueEnumeration<ibAccountType> {
 		AddEnumeration(ibAccountType::eActivePassive, ibT("ActivePassive"), ibTRANSLATE("Active/Passive"));
 	}
 };
-constexpr ibClassID g_enumAccountTypeCLSID = enum_to_clsid("EN_ACTP");
+constexpr ibClassId g_enumAccountTypeCLSID = enum_to_clsid("EN_ACTP");
 #pragma endregion
 
 #endif

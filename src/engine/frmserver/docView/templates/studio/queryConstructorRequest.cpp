@@ -54,7 +54,7 @@ void WriteSources(ibDataNode& response, const ibQueryConstructorModel& model)
 		row.SetValue(qc::Presentation, source.m_presentation);
 		// ⭐ ITS OWN REFERENCE TYPE — what a CAST to the table brings a value to and what a reference's branch is named
 		// by; the client's model answers both from this list (ReferenceOfTable, TableOfReference).
-		if (const ibClassID reference = model.ReferenceOfTable(source.m_path))
+		if (const ibClassId reference = model.ReferenceOfTable(source.m_path))
 			row.SetValue(qc::Reference, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(reference)));
 		if (source.m_platform)
 			row.SetValue(qc::Platform, true);
@@ -68,7 +68,7 @@ void WriteFields(ibDataNode& response, const std::vector<ibQueryConstructorField
 	ibDataNode& written = response.Child(qc::Fields);
 	std::vector<ibTypeDescription> types;
 	for (const ibQueryConstructorField& field : fields) {
-		ibWriteSettingsField(written, field.m_name, field.m_caption, static_cast<ibMetaID>(ibNOT_FOUND), field.m_type,
+		ibWriteSettingsField(written, field.m_name, field.m_caption, static_cast<ibMetaId>(ibNOT_FOUND), field.m_type,
 			field.m_available, field.m_picture, metaData);
 		types.push_back(field.m_type);
 	}

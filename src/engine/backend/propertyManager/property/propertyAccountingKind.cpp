@@ -40,13 +40,13 @@ ibPropertyChoiceMode ibPropertyAccountingKind::GetValueList(ibPropertyChoiceList
 	if (chart == nullptr)
 		return ibPropertyChoiceMode::None;
 
-	// One entry per kind, built the way the shared builder builds them: the metaID says WHICH, the
+	// One entry per kind, built the way the shared builder builds them: the metaId says WHICH, the
 	// variant is the relationship to place, so a caller that picked an item has nothing left to do.
 	const auto add = [&list, owner](const ibValueMetaObject* kind) {
 		if (kind == nullptr || kind->IsDeleted())
 			return;
-		list.Add((long)kind->GetMetaID(), kind->GetName(), kind->GetSynonym(),
-			ibVariant(new ibVariantOwner(owner, ibMetaDescription(kind->GetMetaID()))),
+		list.Add((long)kind->GetAppMetaId(), kind->GetName(), kind->GetSynonym(),
+			ibVariant(new ibVariantOwner(owner, ibMetaDescription(kind->GetAppMetaId()))),
 			kind->GetClassType());
 	};
 

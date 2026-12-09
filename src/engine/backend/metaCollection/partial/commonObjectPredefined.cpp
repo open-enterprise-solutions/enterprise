@@ -108,7 +108,7 @@ ibPredefinedChoiceDescription DescribeChoice(const ibValue& value, const ibStrin
 // declared values, and how it reads — written as the studio's selector writes it (selectPredefined.cpp).
 ibValue DeclaredValue(const ibValueMetaObjectRecordDataRef* recordRef, const ibGuid& guid, const ibString& name)
 {
-	return ibValue(new ibValueCompositionPredefined(recordRef->GetMetaID(), guid,
+	return ibValue(new ibValueCompositionPredefined(recordRef->GetAppMetaId(), guid,
 		ibDeclaredTypeName(recordRef) + ibT(".") + name));
 }
 
@@ -128,7 +128,7 @@ bool SameValue(const ibValue& given, const ibValue& offered)
 ibPredefinedAttributeDescription Describe(const ibMetaData* metaData, const ibValueMetaObjectAttributeBase* attribute)
 {
 	ibPredefinedAttributeDescription described;
-	described.m_id = attribute->GetMetaID();
+	described.m_id = attribute->GetAppMetaId();
 	described.m_name = attribute->GetName();
 	described.m_title = attribute->GetSynonym();
 	described.m_help = attribute->GetComment();
@@ -138,7 +138,7 @@ ibPredefinedAttributeDescription Describe(const ibMetaData* metaData, const ibVa
 		ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType::ibSelectorDataType_any, metaData, described.m_offered);
 	described.m_required = attribute->FillCheck();
 
-	for (const ibClassID& clsid : described.m_type.GetClsidList()) {
+	for (const ibClassId& clsid : described.m_type.GetClsidList()) {
 		if (IsEnum(clsid)) {
 			ibValue members = metaData->CreateObject(clsid);
 			for (long idx = 0; idx < members.GetNProps(); idx++) {
@@ -203,10 +203,10 @@ void CheckDeclaredValue(const ibMetaData* metaData, const ibString& item, const 
 
 	ibValueTypeDescription* type = nullptr;
 	if (value.ConvertToValue(type) && type != nullptr && !attribute.m_offered.empty()) {
-		for (const ibClassID& clsid : type->GetTypeDesc().GetClsidList())
+		for (const ibClassId& clsid : type->GetTypeDesc().GetClsidList())
 			if (std::find(attribute.m_offered.begin(), attribute.m_offered.end(), clsid) == attribute.m_offered.end())
 				ibBackendException::Error(_("'%s': '%s' may not name the type '%s'"), item, attribute.m_name,
-					ibValue::GetNameObjectFromID(clsid));
+					ibValue::GetNameObjectFromId(clsid));
 		return;
 	}
 
@@ -294,7 +294,7 @@ const ibPredefinedDescription& ibValueMetaObjectRecordDataHierarchyMutableRef::G
 	std::vector<ibValueMetaObjectAttributeBase*> kind;
 	FillArrayObjectByPredefinedAttribute(kind);
 	for (const ibSchemaTable& table : schema.Tables()) {
-		if (table.m_id == GetMetaID()) {
+		if (table.m_id == GetAppMetaId()) {
 			for (const ibSchemaColumn& column : table.m_columns) {
 				const ibValueMetaObjectAttributeBase* attribute = FindAnyAttributeObjectByFilter(column.m_id);
 				if (attribute == nullptr || IsReadOnlyAttribute(column.m_id)
@@ -306,7 +306,7 @@ const ibPredefinedDescription& ibValueMetaObjectRecordDataHierarchyMutableRef::G
 					declarable.m_default.reset();
 				}
 				else if (declarable.m_holdsType && characteristic != nullptr) {
-					std::erase_if(declarable.m_offered, [characteristic](const ibClassID& clsid) {
+					std::erase_if(declarable.m_offered, [characteristic](const ibClassId& clsid) {
 						return clsid == g_valueUndefinedCLSID || !characteristic->AllowValue(clsid);
 					});
 				}
@@ -325,8 +325,8 @@ const ibPredefinedDescription& ibValueMetaObjectRecordDataHierarchyMutableRef::G
 		const std::vector<ibValueMetaObjectAttributeBase*> listed = section->GetGenericAttributeArrayObject();
 		for (const ibSchemaColumn& column : table.m_columns) {
 			const auto attribute = std::find_if(listed.begin(), listed.end(),
-				[&column](const ibValueMetaObjectAttributeBase* object) { return object->GetMetaID() == column.m_id; });
-			if (attribute != listed.end() && column.m_id != section->GetLineNumber()->GetMetaID())
+				[&column](const ibValueMetaObjectAttributeBase* object) { return object->GetColumnId() == column.m_id; });
+			if (attribute != listed.end() && column.m_id != section->GetLineNumber()->GetColumnId())
 				declarable.m_columns.push_back(Describe(m_metaData, *attribute));
 		}
 	}

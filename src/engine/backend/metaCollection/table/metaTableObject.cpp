@@ -28,7 +28,7 @@ ibString ibTabularSourceDescriptor::GetNamespace() const
 {
 	// parent-qualified: the tabular section's namespace is its parent record/document's kind.
 	ibValueMetaObject* parent = m_meta->GetParent();
-	return parent != nullptr ? ibValue::GetNameObjectFromID(parent->GetClassType()) : ibString();
+	return parent != nullptr ? ibValue::GetNameObjectFromId(parent->GetClassType()) : ibString();
 }
 
 ibString ibTabularSourceDescriptor::GetName() const
@@ -70,7 +70,7 @@ void ibTabularSourceDescriptor::FillSourceExplorer(ibSourceDataObject::ibSourceE
 
 void ibValueMetaObjectTableData::FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const
 {
-	ibSourceDataObject::ibSourceExplorer& table = explorer.AppendTable(GetName(), GetSynonym(), GetMetaID(), GetTypeDesc());
+	ibSourceDataObject::ibSourceExplorer& table = explorer.AppendTable(GetName(), GetSynonym(), GetAppMetaId(), GetTypeDesc());
 	for (const ibValueMetaObjectAttributeBase* attribute : GetGenericAttributeArrayObject())
 		if (attribute != nullptr)
 			table.AppendColumn(attribute, attribute->GetColumnId());
@@ -78,7 +78,7 @@ void ibValueMetaObjectTableData::FillSourceExplorer(ibSourceDataObject::ibSource
 	// …then its totals in it: a FIELD each, not a column of its rows — the section adds the column up. Not its row
 	// number: the platform counts the rows with it, a sum of it says nothing.
 	for (const ibValueMetaObjectAttributeBase* attribute : GetGenericAttributeArrayObject()) {
-		if (attribute == nullptr || !attribute->IsAllowed() || IsLineNumber(attribute->GetMetaID()))
+		if (attribute == nullptr || !attribute->IsAllowed() || IsLineNumber(attribute->GetAppMetaId()))
 			continue;
 		const ibTypeDescription& type = attribute->GetTypeDesc();
 		if (type.GetClsidList().size() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER))

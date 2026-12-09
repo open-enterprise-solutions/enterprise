@@ -140,13 +140,13 @@ ibPredefinedOwner* Owner(const ibDataNode& params, ibString& refusal)
 		return nullptr;
 	}
 
-	const std::int32_t id = (std::int32_t)ArgObject().Whole(params);
+	const ibAppMetaId id = (std::int32_t)ArgObject().Whole(params);
 	if (id <= 0) {
 		refusal = ibMcpText("Pass the object's NodeId - metadata_list gives it.");
 		return nullptr;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaID)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaId)id);
 	if (object == nullptr) {
 		refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id);
 		return nullptr;
@@ -170,7 +170,7 @@ std::vector<ibString> Takes(const ibMetaData* metaData, const ibPredefinedAttrib
 {
 	std::vector<ibString> takes;
 	if (attribute.m_holdsType)
-		for (const ibClassID& clsid : attribute.m_offered)
+		for (const ibClassId& clsid : attribute.m_offered)
 			if (const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(clsid))
 				takes.push_back(ctor->GetClassName());
 	for (const ibPredefinedChoiceDescription& choice : attribute.m_choices)
@@ -248,7 +248,7 @@ bool ReadCell(const ibMetaData* metaData, const ibPredefinedAttributeDescription
 		}
 		// Only among the types offered — a characteristic's Type within its chart's types of characteristics.
 		if (!attribute.m_offered.empty())
-			for (const ibClassID& clsid : described.GetClsidList())
+			for (const ibClassId& clsid : described.GetClsidList())
 				if (std::find(attribute.m_offered.begin(), attribute.m_offered.end(), clsid) == attribute.m_offered.end()) {
 					const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(clsid);
 					refusal = ibString::Format(ibMcpText("'%s' may not name the type '%s' - it names: %s."), attribute.m_name,
@@ -284,8 +284,8 @@ bool ReadCell(const ibMetaData* metaData, const ibPredefinedAttributeDescription
 		// Where no plain value fits, the attribute is a closed set with nothing in it yet: a reference to an object that
 		// declares no item.
 		bool plain = false;
-		for (const ibClassID& clsid : attribute.m_type.GetClsidList()) {
-			const ibValueTypes held = ibValue::GetVTByID(clsid);
+		for (const ibClassId& clsid : attribute.m_type.GetClsidList()) {
+			const ibValueTypes held = ibValue::GetVTById(clsid);
 			plain = plain || held == ibValueTypes::TYPE_BOOLEAN || held == ibValueTypes::TYPE_NUMBER
 				|| held == ibValueTypes::TYPE_DATE || held == ibValueTypes::TYPE_STRING;
 		}

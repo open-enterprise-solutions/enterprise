@@ -3,7 +3,7 @@
 
 #include "backend/compiler/value.h"
 
-constexpr ibClassID g_valueArrayCLSID = value_to_clsid("VL_ARR");
+constexpr ibClassId g_valueArrayCLSID = value_to_clsid("VL_ARR");
 
 //Array support
 // Type-invariant contributor — free function (external linkage) so it can be a
@@ -52,7 +52,7 @@ public:
 	}
 
 	// Its own id, not the registry's (see the note beside the class ids in procUnitLINQ.cpp).
-	virtual ibClassID GetClassType() const override { return g_valueArrayCLSID; }
+	virtual ibClassId GetClassType() const override { return g_valueArrayCLSID; }
 
 	virtual bool Init();
 	virtual bool Init(ibValue** paParams, const long lSizeArray);

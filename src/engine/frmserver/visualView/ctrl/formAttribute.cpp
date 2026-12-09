@@ -98,7 +98,7 @@ void ibValueForm::WireAttribute(ibFormAttributeValue* entry)
 	m_formCollectionAttribute->InvalidateNames();
 }
 
-ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibClassID& type, const ibValue& value)
+ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibClassId& type, const ibValue& value)
 {
 	// Name + Type are mandatory — an attribute is never empty. Make + attach in one step.
 	return AttachAttribute(MakeAttribute(name, type, value));
@@ -127,7 +127,7 @@ ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibTy
 	return AttachAttribute(std::move(holder));
 }
 
-ibMetaID ibValueForm::AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc)
+ibMetaId ibValueForm::AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc)
 {
 	// Attribute name = the control's name, made UNIQUE among the form's attributes (a pre-existing
 	// same-named attribute gets a numeric suffix). Type = the control's default type desc (already
@@ -136,16 +136,16 @@ ibMetaID ibValueForm::AddAutoAttribute(const ibString& name, const ibTypeDescrip
 	for (unsigned int index = 0; GetAttribute(uniqueName) != nullptr; )
 		uniqueName = ibString::Format(ibT("%s%u"), name, ++index);
 	ibFormAttributeValue* entry = AddAttribute(uniqueName, typeDesc.GetFirstClsid(), ibValue());
-	return entry != nullptr ? entry->GetId() : ibMetaID(ibNOT_FOUND);
+	return entry != nullptr ? entry->GetId() : ibMetaId(ibNOT_FOUND);
 }
 
-ibValuePtr<ibFormAttributeValue> ibValueForm::MakeAttribute(const ibString& name, const ibClassID& type, const ibValue& value)
+ibValuePtr<ibFormAttributeValue> ibValueForm::MakeAttribute(const ibString& name, const ibClassId& type, const ibValue& value)
 {
 	// Build a holder UNOWNED by the form (no registry slot, no module bind yet) — the caller (the
 	// visual-editor InsertAttribute command) decides when to attach it. The holder builds its own
 	// description; we just configure it.
 	ibValuePtr<ibFormAttributeValue> holder(new ibFormAttributeValue(this));
-	holder->m_attribute->SetAttributeId(GenerateNewID());   // friend access to the private description
+	holder->m_attribute->SetAttributeId(GenerateNewId());   // friend access to the private description
 	holder->m_attribute->SetAttributeName(name);
 	if (type != 0)   // empty → keep the attribute's own default (String); the variant resolves it
 		holder->m_attribute->SetDefaultMetaType(type);
@@ -180,7 +180,7 @@ ibValuePtr<ibFormAttributeValue> ibValueForm::DetachAttribute(ibFormAttributeVal
 	return nullptr;
 }
 
-ibFormAttributeValue* ibValueForm::AddMainAttribute(const ibString& name, const ibClassID& type, ibSourceDataObject* value)
+ibFormAttributeValue* ibValueForm::AddMainAttribute(const ibString& name, const ibClassId& type, ibSourceDataObject* value)
 {
 	ibASSERT(GetMainAttribute() == nullptr);   // only ONE main per form
 
@@ -189,7 +189,7 @@ ibFormAttributeValue* ibValueForm::AddMainAttribute(const ibString& name, const 
 	// SetDefaultMetaType triggers a Type refresh that needs it, so seating the source AFTER it would
 	// be too late → null metadata → crash in DoRefreshTypeDesc.
 	ibValuePtr<ibFormAttributeValue> holder(new ibFormAttributeValue(this));   // builds its description
-	holder->m_attribute->SetAttributeId(GenerateNewID());   // friend access to the private description
+	holder->m_attribute->SetAttributeId(GenerateNewId());   // friend access to the private description
 	holder->m_attribute->SetAttributeName(name);
 	holder->m_attribute->SetMainAttribute(true);
 
@@ -279,13 +279,13 @@ ibString ibValueForm::MakeUniqueAttributeName(const ibString& base) const
 //*                          Form commands (form-local events)               *
 //****************************************************************************
 
-ibMetaID ibValueForm::NextFormCommandId() const
+ibMetaId ibValueForm::NextFormCommandId() const
 {
 	// Form-command ids live in a HIGH range so a form-command hop id can NEVER collide with a standard action id
-	// (~100+) or a metaobject/source metaID. The command walk probes an untyped hop id against the form's own
+	// (~100+) or a metaobject/source metaId. The command walk probes an untyped hop id against the form's own
 	// commands first (ExecuteValueByCommandHop case a0); a distinct id space keeps that probe unambiguous — an
 	// action's id is never mistaken for a form command's, and vice versa.
-	ibMetaID nextId = kFormCommandIdBase;
+	ibMetaId nextId = kFormCommandIdBase;
 	for (const auto& fc : m_formCommands)
 		if (fc->GetId() >= nextId)
 			nextId = fc->GetId() + 1;
@@ -329,7 +329,7 @@ ibFormCommandValue* ibValueForm::GetFormCommand(const ibString& name) const
 	return nullptr;
 }
 
-ibFormCommandValue* ibValueForm::FindFormCommandById(const ibMetaID& id) const
+ibFormCommandValue* ibValueForm::FindFormCommandById(const ibMetaId& id) const
 {
 	for (const auto& fc : m_formCommands)
 		if (fc->GetId() == id) return fc;
@@ -406,7 +406,7 @@ ibFormAttributeValue* ibValueForm::PasteAttribute(const ibDataNode& node)
 	                              // value is empty and the list never expands / reacts.
 	auto& attr = *holder->m_attribute;   // friend access to the private description
 	attr.SetMainAttribute(false);   // a paste is never the main — only one main per form
-	attr.SetAttributeId(GenerateNewID());   // fresh id so its bindings never collide
+	attr.SetAttributeId(GenerateNewId());   // fresh id so its bindings never collide
 	attr.SetAttributeName(MakeUniqueAttributeName(attr.GetName()));
 	return AttachAttribute(std::move(holder));
 }
@@ -501,7 +501,7 @@ void ibValueForm::SetMainAttribute(ibFormAttributeValue* entry)
 		BindExportVariable(ibT("DataSource"), entry->GetBindValue());
 }
 
-ibFormAttributeValue* ibValueForm::FindAttributeById(const ibMetaID& id) const
+ibFormAttributeValue* ibValueForm::FindAttributeById(const ibMetaId& id) const
 {
 	for (const auto& av : m_attributes)
 		if (av->GetId() == id)
@@ -538,7 +538,7 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSour
 			out.push_back(av);   // the HOLDER (IS-A ibBackendSourceHolder)
 	}
 	// …and its ELEMENTS that are sources themselves — the second kind of holder (Max, 2026-12-01). Their ids and the
-	// attributes' are one count (GenerateNewID). ⭐ A TABLE BOX IS A TABLE (its kind), and a FIELD walks through it to
+	// attributes' are one count (GenerateNewId). ⭐ A TABLE BOX IS A TABLE (its kind), and a FIELD walks through it to
 	// its current row: so it is offered to a field to start a path at, never to a table, and never taken whole — no
 	// table is a field's value (WalkSource refuses it, the picker offers it only to open). Offered by the same kind, a
 	// box had to call itself a field, and a field took a table whole (Max, 2026-12-02: «в поле ввода таблицу указать»).
@@ -566,7 +566,7 @@ bool ibValueForm::GetValueByAttributePath(const ibSourceDescription& desc, ibVal
 
 	// …or an element that is a source itself, read as the form reads any field of its own (GetValueBySourceHop): the
 	// head to the form, the rest to what it hands. A head that names neither is a stale binding. NEVER feed the
-	// form-local head to a record (it is not a record field → GetValueByMetaID asserts).
+	// form-local head to a record (it is not a record field → GetValueByMetaId asserts).
 	return ibSourceDataObject::GetValueByPath(path, result);
 }
 
@@ -922,7 +922,7 @@ bool ibFormAttributeValue::IsReferenceType() const
 	// decides its read-only look at build time, before any value is assigned.
 	// A COMPOSITE Type counts as a reference as soon as ONE branch is one: the walk past the head is only
 	// meaningful through that branch anyway. The kind is read straight from the clsid (clsid.h) — no metadata lookup.
-	for (const ibClassID& clsid : GetTypeDesc().GetClsidList()) {
+	for (const ibClassId& clsid : GetTypeDesc().GetClsidList()) {
 		if (::IsReference(clsid))
 			return true;
 	}
@@ -944,9 +944,9 @@ bool ibFormAttributeValue::SetValueByPath(const std::vector<ibSourceHop>& tail, 
 {
 	if (tail.empty()) { m_value = value; return true; }
 	// Only a DIRECT field is writable (the resolve gates deeper dot-walks read-only). The value IS a
-	// source object — write it by metaID straight through the source, BYPASSING metadata (no name
-	// lookup). Every source maps the id to its slot via SetValueByMetaID — a record by the attribute's
-	// metaID, a constant by its own.
+	// source object — write it by metaId straight through the source, BYPASSING metadata (no name
+	// lookup). Every source maps the id to its slot via SetValueByMetaId — a record by the attribute's
+	// metaId, a constant by its own.
 	ibSourceDataObject* src = GetValueAsSource();
 	return src != nullptr && src->SetValueBySourceHop(tail.front(), value);
 }
@@ -985,7 +985,7 @@ bool ibValueForm::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) cons
 {
 	if (const ibFormAttributeValue* attribute = FindAttributeById(hop.m_id))
 		return attribute->GetValueByPath({}, out);
-	const ibValue element(FindControlByID(hop.m_id));
+	const ibValue element(FindControlById(hop.m_id));
 	const ibBackendSourceHolder* holder = nullptr;
 	if (!element.ConvertToValue(holder))
 		return false;
@@ -1011,7 +1011,7 @@ ibSourceDataType ibFormAttributeValue::ibFormAttribute::GetSourceDataType() cons
 	const ibTypeDescription& typeDesc = GetTypeDesc();
 	if (typeDesc.GetClsidCount() == 1) {
 		const ibMetaData* metaData = GetMetaData();
-		const ibClassID clsid = typeDesc.GetFirstClsid();
+		const ibClassId clsid = typeDesc.GetFirstClsid();
 		const ibCtorAbstractType* typeCtor = metaData != nullptr
 			? metaData->GetAvailableCtor(clsid)
 			: ibValue::GetAvailableCtor(clsid);
@@ -1051,7 +1051,7 @@ bool ibFormAttributeValue::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 
 bool ibFormAttributeValue::ibFormAttribute::ReadProperty(const ibDataNode& node)
 {
-	m_attributeId = (ibMetaID)node.GetValue<std::int32_t>(ibT("AttributeId"));
+	m_attributeId = (ibMetaId)node.GetValue<std::int32_t>(ibT("AttributeId"));
 	m_isMain = node.GetValue<bool>(ibT("Main"));
 	m_propertyName->SetNodeValue(node.GetProperty(m_propertyName->GetName()));
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));

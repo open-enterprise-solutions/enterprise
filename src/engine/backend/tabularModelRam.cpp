@@ -19,17 +19,17 @@
 
 // ibRamValueStorage::ColumnIdByName — resolve a field name → column id via the model's column collection
 // (re-pointed each fetch by RunComposerPage). ibNOT_FOUND for an unknown / dot-walk path (the composer skips it).
-ibMetaID ibRamValueStorage::ColumnIdByName(const ibString& name) const
+ibModelId ibRamValueStorage::ColumnIdByName(const ibString& name) const
 {
 	if (m_columns == nullptr) return ibNOT_FOUND;
 	const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = m_columns->GetColumnByName(name);
-	return info != nullptr ? static_cast<ibMetaID>(info->GetColumnID()) : ibMetaID(ibNOT_FOUND);
+	return info != nullptr ? static_cast<ibMetaId>(info->GetColumnId()) : ibModelId(ibNOT_FOUND);
 }
 
 // ibRamValueStorage::SplitField — cut a field path on '.' → HEAD storage column id + the dotted TAIL (reference
 // hops). ibNOT_FOUND head (the first segment is not a storage column) → false, the caller drops this spec.
 // Shared by the RAM composer's ComputeOrder (filter/sort) AND the model's grouping (RunComposerPage dims).
-bool ibRamValueStorage::SplitField(const ibString& path, ibMetaID& headCol, std::vector<ibString>& tail) const
+bool ibRamValueStorage::SplitField(const ibString& path, ibModelId& headCol, std::vector<ibString>& tail) const
 {
 	const ibString head = path.BeforeFirst(ibT('.'));
 	headCol = ColumnIdByName(head.IsEmpty() ? path : head);
@@ -47,9 +47,9 @@ bool ibRamValueStorage::SplitField(const ibString& path, ibMetaID& headCol, std:
 // tail (the "simple implementation up to references", Max). The HEAD is the row's own cell; each further TAIL
 // segment hops into the previous value AS A SOURCE — a reference cell IS an ibSourceDataObject, so it self-
 // describes its columns through GetSourceExplorer (name → id) and fetches the next value by that id
-// (GetValueByMetaID, the very hop ResolvePath runs). A primitive mid-path / unknown segment ends the walk with
+// (GetValueByMetaId, the very hop ResolvePath runs). A primitive mid-path / unknown segment ends the walk with
 // an empty value (an unevaluable filter passes; an unevaluable sort key sorts as empty — never a crash).
-ibValue ibRamValueStorage::ResolveField(long row, ibMetaID headCol, const std::vector<ibString>& tail) const
+ibValue ibRamValueStorage::ResolveField(long row, ibModelId headCol, const std::vector<ibString>& tail) const
 {
 	ibValue current = GetCell(row, headCol);
 	for (const ibString& seg : tail) {
@@ -64,7 +64,7 @@ ibValue ibRamValueStorage::ResolveField(long row, ibMetaID headCol, const std::v
 		// case rule is the model layer's one rule (this loop used to compare exactly, and a segment
 		// written in another case silently ended the walk instead of resolving).
 		const ibSourceDataObject::ibSourceExplorer* child = explorer->FindByName(seg);
-		const ibMetaID segId = child != nullptr ? child->GetSourceId() : ibNOT_FOUND;
+		const ibSourceId segId = child != nullptr ? child->GetSourceId() : ibNOT_FOUND;
 		ibValue next;
 		if (segId == ibNOT_FOUND || !source->GetValueBySourceHop(ibSourceHop{ segId }, next))
 			return ibValue();
@@ -103,7 +103,7 @@ namespace {
 // the word its values unfold by. A field the storage does not hold is no rung (ibDataRamComposer::ComputeTree reads the
 // ladder by the same rule, so rung k here is rung k there).
 struct ibRamRung {
-	ibMetaID              m_col = ibMetaID(ibNOT_FOUND);
+	ibModelId              m_col = ibModelId(ibNOT_FOUND);
 	std::vector<ibString> m_tail;
 	ibQueryDimUnfold      m_kind = ibQueryDimUnfold::Elements;
 };
@@ -131,7 +131,7 @@ bool ibUnfoldsHierarchy(const std::vector<ibRamRung>& rungs)
 
 ibValue ibRungKeyOf(const ibSelectorTree::Node& node)
 {
-	const ibValue* key = node.m_values.find_value(static_cast<ibMetaID>(node.m_level));
+	const ibValue* key = node.m_values.find_value(static_cast<ibModelId>(node.m_level));
 	return key != nullptr ? *key : ibValue();
 }
 
@@ -385,8 +385,8 @@ unsigned int ibValueModel::RunStoragePage(ibRamValueStorage& storage, ibDataRamC
 	//      base's tree) — the level under the browsed row is the rows of the order whose parent cell holds its key,
 	//      the top level those whose cell is empty. A row is a container when a row of the order stands under it ----
 	if (dims.empty() && !flatView && tree) {
-		const ibMetaID keyCol = storage.GetPrimaryKeyColumn(), parentCol = storage.GetHierarchyColumn();
-		const auto cellOf = [](const ibComposerNode* node, ibMetaID col) {
+		const ibModelId keyCol = storage.GetPrimaryKeyColumn(), parentCol = storage.GetHierarchyColumn();
+		const auto cellOf = [](const ibComposerNode* node, ibModelId col) {
 			return node != nullptr && !node->IsEmptyValue(col) ? node->GetTableValue(col) : ibValue();
 		};
 		ibValue levelKey;   // the browsed row's key; empty — the top
@@ -528,7 +528,7 @@ unsigned int ibValueModel::RunStoragePage(ibRamValueStorage& storage, ibDataRamC
 
 	// ---- GROUP level: one synthetic group node per DISTINCT value of dims[depth] among the scoped rows, in the
 	//      (already sorted) scoped order. Each carries the parent path + its own dim value + a container flag ----
-	const ibMetaID dimCol = dims[depth].m_col;
+	const ibModelId dimCol = dims[depth].m_col;
 	const std::vector<ibString>& dimTail = dims[depth].m_tail;
 	std::vector<ibValue> groupValues;
 	for (const long idx : scoped) {
@@ -586,7 +586,7 @@ unsigned int ibValueModelStorage::RunComposerPage(const ibDataViewItem& parent, 
 //
 // ⚠ THE ROWS ARE READ IN STORAGE ORDER, not in display order, and that is deliberate: a `Find` is
 // asked of the DATA. The first row a scan would have stopped on is the first row here.
-void ibValueModelStorage::ibColumnIndex::EnsureBuilt(const ibValueModelStorage* model, unsigned int columnID)
+void ibValueModelStorage::ibColumnIndex::EnsureBuilt(const ibValueModelStorage* model, unsigned int columnId)
 {
 	if (model == nullptr)
 		return;
@@ -600,7 +600,7 @@ void ibValueModelStorage::ibColumnIndex::EnsureBuilt(const ibValueModelStorage* 
 		const ibDataViewItem& item = model->GetItem(row);
 		ibComposerNode* node = model->GetViewData<ibComposerNode>(item);
 		if (node != nullptr)
-			m_rows[node->GetTableValue((ibMetaID)columnID)].push_back(item);
+			m_rows[node->GetTableValue((ibModelId)columnId)].push_back(item);
 	}
 
 	m_builtAt = generation;
@@ -624,7 +624,7 @@ void ibValueModelStorage::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow,
 	if (m_composer.GroupCount() == 0) {
 		if (m_storage.GetHierarchyColumn() == ibNOT_FOUND)
 			return;
-		const ibMetaID keyCol = m_storage.GetPrimaryKeyColumn(), parentCol = m_storage.GetHierarchyColumn();
+		const ibModelId keyCol = m_storage.GetPrimaryKeyColumn(), parentCol = m_storage.GetHierarchyColumn();
 		const ibComposerNode* row = GetViewData<ibComposerNode>(fromRow);
 		// A parent is never made by hand (a row's Parent is read-only), so the walk cannot ring; it stops at the row
 		// count all the same.

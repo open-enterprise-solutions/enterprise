@@ -138,7 +138,7 @@ SYSTEM_TYPE_REGISTER(ibValueSessionParameters, "SessionParameters");
 
 // The UNIT is a value like any other, so it needs a ctor entry too — missing it is
 // not a missing feature but a crash waiting for the first question about the value's
-// type: GetClassName walks GetTypeIDByRef, which resolves through this registry and
+// type: GetClassName walks GetTypeIdByRef, which resolves through this registry and
 // asserts on a type that is not in it. The debugger asks exactly that question about
 // every value it shows, which is where it surfaced.
 //

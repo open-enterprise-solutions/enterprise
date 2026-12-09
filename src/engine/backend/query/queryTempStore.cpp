@@ -18,13 +18,13 @@ namespace {
 class ibTempStoreColumn : public ibBackendQueryColumn
 {
 public:
-	ibTempStoreColumn(const ibString& name, const ibTypeDescription& type, ibMetaID id, bool available, const ibMetaData* metaData)
+	ibTempStoreColumn(const ibString& name, const ibTypeDescription& type, ibQueryId id, bool available, const ibMetaData* metaData)
 		: m_name(name), m_type(type), m_id(id), m_available(available), m_metaData(metaData) {}
 
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	// ⭐ WHETHER WHAT IT WAS MADE FROM MAY BE SHOWN (feature options) — the select that made the table
 	// answered it (ibQueryOutputColumn::m_available), and the table keeps the answer. It answered yes for
 	// everything before, so a report reading a temp table showed what the base does not use.
@@ -35,7 +35,7 @@ public:
 private:
 	ibString                  m_name;
 	mutable ibTypeDescription m_type;   // mutable: GetTypeDesc() is const but the interface returns a non-const ref
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	bool                      m_available;
 	const ibMetaData*         m_metaData;
 };
@@ -135,7 +135,7 @@ public:
 	}
 
 	ibString GetQueryTableName() const override { return ibEmptyString; }
-	ibMetaID GetQueryTableId()   const override { return 0; }
+	ibQueryId GetQueryTableId()   const override { return 0; }
 
 	// ⭐ THE APPLICATION ITS REFERENCES BELONG TO — the query's, handed in when the table is stored, as the
 	// named query takes it (ibCteQueryable). With none, a reference column could not say which catalog it
@@ -148,7 +148,7 @@ private:
 	const ibMetaData*                                        m_metaData = nullptr;
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_columns;
 	// INDEXED BY: column id -> the value each row carries -> the rows carrying it.
-	std::map<ibMetaID, std::unordered_map<ibValue, std::vector<long>, ibValueHash, ibValueEqual>> m_indexes;
+	std::map<ibQueryId, std::unordered_map<ibValue, std::vector<long>, ibValueHash, ibValueEqual>> m_indexes;
 	static const std::vector<long> s_noRows;   // an indexed value nothing has — no rows, not all rows
 };
 

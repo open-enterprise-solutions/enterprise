@@ -30,7 +30,7 @@ public:
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return 1; }
+	ibQueryId           GetColumnId()     const override { return 1; }
 	Kind               GetColumnKind()   const override { return m_kind; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
@@ -48,7 +48,7 @@ public:
 	void AddCol(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_cols.push_back(c); }
 
 	ibString GetQueryTableName() const override { return wxT("T"); }
-	ibMetaID GetQueryTableId()   const override { return 1; }
+	ibQueryId GetQueryTableId()   const override { return 1; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_cols; }

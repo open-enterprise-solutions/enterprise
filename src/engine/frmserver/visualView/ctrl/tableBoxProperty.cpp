@@ -18,13 +18,13 @@ void ibValueModelTableBox::OnPropertyChanged(ibProperty* property, const ibVaria
 	// A NEW SOURCE, A NEW MODEL AND ITS COLUMNS — set in the inspector, by a script (ibValueFrame::SetPropVal) or by a
 	// drop in the studio (SetBoundSource).
 	if (m_propertySource == property) {
-		const ibClassID heldBefore = GetSourceClassType();
+		const ibClassId heldBefore = GetSourceClassType();
 		ibValueModelTableBox::RefreshModel(true);
 		ibValueModelTableBox::CreateColumnCollection();
 		// …and A TREE IS SHOWN AS A TREE, A VALUE LIST AS A LIST: bound to one the first time (it held another kind before),
 		// the box takes that view, through the door every value goes through, as a field takes the view its type gives
 		// (ibValueField::SetDefaultView). A box bound to another of the same kind keeps the view its author chose.
-		const ibClassID held = GetSourceClassType();
+		const ibClassId held = GetSourceClassType();
 		if (held != heldBefore && (held == g_valueTreeCLSID || held == g_valueListCLSID))
 			ibPropertyGate::SetValue(this, m_propertyViewMode,
 				ibVariant(ibNumber(held == g_valueTreeCLSID ? ibDataViewTree : ibDataViewList)));

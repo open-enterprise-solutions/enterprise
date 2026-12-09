@@ -30,7 +30,7 @@ ibTypeDescription StringOf(unsigned short length)
 }
 
 // A catalog's reference, by its id alone: no application is needed to say how wide one is.
-constexpr ibClassID g_goodsRefCLSID = reference_to_clsid(42, clsid_metaclass(g_metaCatalogCLSID));
+constexpr ibClassId g_goodsRefCLSID = reference_to_clsid(42, clsid_metaclass(g_metaCatalogCLSID));
 
 } // namespace
 
@@ -99,8 +99,8 @@ TEST(ColumnWidthByType, AReferenceIsOneWidthForAll)
 // A composite type asks for its widest member.
 TEST(ColumnWidthByType, CompositeTakesItsWidest)
 {
-	EXPECT_EQ(WidthOf(ibTypeDescription(std::vector<ibClassID>{ g_valueStringCLSID, g_goodsRefCLSID }, ibTypeDescription::ibTypeData(5))), 30u);
-	EXPECT_EQ(WidthOf(ibTypeDescription(std::vector<ibClassID>{ g_valueStringCLSID, g_valueDateCLSID }, ibTypeDescription::ibTypeData(5))), 10u)
+	EXPECT_EQ(WidthOf(ibTypeDescription(std::vector<ibClassId>{ g_valueStringCLSID, g_goodsRefCLSID }, ibTypeDescription::ibTypeData(5))), 30u);
+	EXPECT_EQ(WidthOf(ibTypeDescription(std::vector<ibClassId>{ g_valueStringCLSID, g_valueDateCLSID }, ibTypeDescription::ibTypeData(5))), 10u)
 		<< "a date alone, wider than String(5)";
 }
 

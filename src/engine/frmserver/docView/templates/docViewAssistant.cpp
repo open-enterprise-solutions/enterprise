@@ -53,7 +53,7 @@ void ibAssistantTranscriptView::OnDraw(ibDataNode& frame)
 	// An entry a row, named by its place: the transcript only grows, so what reaches a client is the new entries.
 	ibDataNode& rows = frame.Child(ibProtocol::ibView::ibAssistant::Rows);
 	for (std::size_t i = 0; i < m_transcript.size(); ++i)
-		rows.AddChild(0, static_cast<ibMetaID>(i + 1)).SetValue(ibProtocol::ibView::ibAssistant::Text, m_transcript[i]);
+		rows.AddChild(0, static_cast<ibMetaId>(i + 1)).SetValue(ibProtocol::ibView::ibAssistant::Text, m_transcript[i]);
 }
 
 bool ibAssistantTranscriptView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)

@@ -27,7 +27,7 @@
 
 #include "tableBox.h"
 
-void ibValueForm::BuildForm(const ibFormID& formType)
+void ibValueForm::BuildForm(const ibFormId& formType)
 {
 	m_formType = formType;
 
@@ -40,7 +40,7 @@ void ibValueForm::BuildForm(const ibFormID& formType)
 		// paths start with its id, then walk the metadata. The incoming source
 		// object is only used to lay the controls out, then copied into the main
 		// attribute (InitializeForm) and forgotten — reads go via the attribute.
-		const ibMetaID mainAttrId = mainAttr->GetId();
+		const ibMetaId mainAttrId = mainAttr->GetId();
 
 		// Form-level toolbar is now the form's command-bar chrome (m_commandBar,
 		// AutoFill from the same action collection) — no explicit MainToolbar.
@@ -91,7 +91,7 @@ void ibValueForm::BuildForm(const ibFormID& formType)
 			const auto* report = dynamic_cast<const ibValueRecordDataObjectReport*>(sourceObject);
 			const ibValueMetaObjectReport* metaReport =
 				report != nullptr ? dynamic_cast<const ibValueMetaObjectReport*>(report->GetMetaObject()) : nullptr;
-			const ibMetaID defaultComposer = metaReport != nullptr ? metaReport->GetDefComposer() : ibNOT_FOUND;
+			const ibMetaId defaultComposer = metaReport != nullptr ? metaReport->GetDefComposer() : ibNOT_FOUND;
 
 			if (defaultComposer != ibNOT_FOUND) {
 				ibValueGridBox* gridBox =
@@ -673,7 +673,7 @@ bool ibValueForm::GenerateForm(ibValueRecordDataObjectRef* obj) const
 
 	ibDialogGeneration selectDataType(metaData, metaObject->GetGenerationDescription());
 
-	ibMetaID sel_id = 0;
+	ibAppMetaId sel_id = 0;
 	if (selectDataType.ShowModal(sel_id)) {
 		const ibValueMetaObjectRecordDataMutableRef* meta = metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataMutableRef>(sel_id);
 		if (meta != nullptr) {
@@ -691,7 +691,7 @@ bool ibValueForm::GenerateForm(ibValueRecordDataObjectRef* obj) const
 //*                                   Other                                        *
 //**********************************************************************************
 
-ibValueFrame* ibValueForm::CreateControl(const ibClassID& clsid, ibValueFrame* control)
+ibValueFrame* ibValueForm::CreateControl(const ibClassId& clsid, ibValueFrame* control)
 {
 	// Made only in what takes it — the parent is asked.
 	ibValueFrame* const parentControl = control != nullptr ? control : this;

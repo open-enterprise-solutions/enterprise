@@ -25,7 +25,7 @@
 #include "deskgui/univ/ctrl/button.h"
 #include "deskgui/univ/ctrl/choice.h"
 
-constexpr ibClassID g_toolApplicationCompareCLSID = make_clsid("TL_CCMP", ibClassKind_None);   // tool/doc id — not a registered type
+constexpr ibClassId g_toolApplicationCompareCLSID = make_clsid("TL_CCMP", ibClassKind_None);   // tool/doc id — not a registered type
 
 class ibAuiToolBar;
 class ibButton;
@@ -118,7 +118,7 @@ private:
 	void OnItemCollapsing(ibDataViewEvent& event);
 
 	bool HasOnlyInAncestor(int recordIndex) const;
-	ibMetaID FindTargetParent(
+	ibMetaId FindTargetParent(
 		const ibMetaDiffRecord& rec, bool pull) const;
 
 	void ExpandAllRecursive(const ibDataViewItem& parent);

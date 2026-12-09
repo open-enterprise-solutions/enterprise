@@ -38,7 +38,7 @@ void ibValueModelTree::CopyRow(const ibDataViewItem& row)
 	// The cells a person sees and the parent; the key stays empty — the rows under the original stay under it.
 	ibComposerNode* const rowData = NewRow();
 	for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); ++i) {
-		const unsigned int col = m_tableColumnCollection->GetColumnInfo(i)->GetColumnID();
+		const ibModelId col = m_tableColumnCollection->GetColumnInfo(i)->GetColumnId();
 		rowData->AppendTableValue(col, node->GetTableValue(col));
 	}
 	rowData->AppendTableValue(eCellParent, node->GetTableValue(eCellParent));
@@ -216,7 +216,7 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 	case enInsert:
 	{
 		// A row gone from the tree has nothing to stand under: a row put there would hang under a key no row holds.
-		if (m_parent.IsOk() && !m_parent.GetID()->IsAttached())
+		if (m_parent.IsOk() && !m_parent.GetId()->IsAttached())
 			ibBackendRuntimeException::Error(_("The row has been deleted from the tree"));
 		const long at = lMethodNum == enInsert ? paParams[0]->GetInteger() : count;
 		if (at < 0 || at > count)
@@ -258,10 +258,10 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 			columns != nullptr ? columns->GetColumnByName(paParams[1]->GetString()) : nullptr;
 		if (colInfo == nullptr || rows == nullptr)
 			return true;
-		const ibMetaID id = static_cast<ibMetaID>(colInfo->GetColumnID());
+		const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
 		const ibValue& value = *paParams[0];
 		const std::vector<ibDataViewItem>* const candidates = colInfo->IsColumnIndexed()
-			? tree->GetRowsByValue(colInfo->GetColumnID(), value) : rows;
+			? tree->GetRowsByValue(colInfo->GetColumnId(), value) : rows;
 		if (candidates != nullptr)
 			for (const ibDataViewItem& item : *candidates) {
 				const ibComposerNode* const node = tree->GetViewData<ibComposerNode>(item);
@@ -403,7 +403,7 @@ ibValueModelTree::ibValueModelTreeReturnLine::~ibValueModelTreeReturnLine()
 
 bool ibValueModelTree::ibValueModelTreeReturnLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	return SetValueByMetaID(m_ownerTree->m_methodHelperReturnLine.GetPropData(lPropNum), varPropVal);
+	return SetValueByMetaId(m_ownerTree->m_methodHelperReturnLine.GetPropData(lPropNum), varPropVal);
 }
 
 bool ibValueModelTree::ibValueModelTreeReturnLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
@@ -425,7 +425,7 @@ bool ibValueModelTree::ibValueModelTreeReturnLine::GetPropVal(const long lPropNu
 	}
 	}
 
-	return GetValueByMetaID(id, pvarPropVal);
+	return GetValueByMetaId(id, pvarPropVal);
 }
 
 bool ibValueModelTree::ibValueModelTreeReturnLine::IsPropWritable(const long lPropNum) const

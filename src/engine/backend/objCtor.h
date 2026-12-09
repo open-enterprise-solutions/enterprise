@@ -64,14 +64,14 @@ class ibCtorMetaValueTypeReference :
 public:
 
 	ibCtorMetaValueTypeReference(ibValueMetaObjectRecordDataRef* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = reference_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = reference_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixReference + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_Reference; }
@@ -79,14 +79,14 @@ public:
 	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const override { return m_metaObject != nullptr ? m_metaObject->GetQueryable() : nullptr; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRecordDataRef* m_metaObject;
 };
 
 #define registerReference()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeReference(this))
 #define unregisterReference()\
-	m_metaData->UnRegisterCtor(reference_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(reference_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //object class
 class ibCtorMetaValueTypeObject :
@@ -94,7 +94,7 @@ class ibCtorMetaValueTypeObject :
 public:
 
 	ibCtorMetaValueTypeObject(ibValueMetaObjectRecordData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = object_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = object_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
@@ -102,14 +102,14 @@ public:
 			m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_Object; }
 	virtual const ibValueMetaObjectModuleBase* GetEventModule() const override { return m_metaObject->GetObjectModule(); }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRecordData* m_metaObject;
 };
 
@@ -122,7 +122,7 @@ public:
 	// every inherited accessor kept reading the base's. It worked only because GetClassType() was
 	// overridden to read the shadow; anything else added here would silently see the wrong values.
 	ibCtorMetaValueTypeExternalObject(ibValueMetaObjectRecordData* recordRef) : ibCtorMetaValueTypeObject(recordRef) {
-		m_classType = externalObject_to_clsid(recordRef->GetMetaID(), clsid_metaclass(recordRef->GetClassType()));
+		m_classType = externalObject_to_clsid(recordRef->GetAppMetaId(), clsid_metaclass(recordRef->GetClassType()));
 	}
 };
 
@@ -131,11 +131,11 @@ public:
 #define registerExternalObject()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeExternalObject(this))
 #define unregisterObject()\
-	m_metaData->UnRegisterCtor(object_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(object_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 // A ctor is dropped by the identity it was FILED under, and the external pair files itself under
 // a different KIND — so it needs its own unregister, not the ordinary one.
 #define unregisterExternalObject()\
-	m_metaData->UnRegisterCtor(externalObject_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(externalObject_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //manager class 
 class ibCtorMetaValueTypeManager :
@@ -143,21 +143,21 @@ class ibCtorMetaValueTypeManager :
 public:
 
 	ibCtorMetaValueTypeManager(ibValueMetaObjectGenericData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = manager_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = manager_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixManager + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_Manager; }
 	virtual const ibValueMetaObjectModuleBase* GetEventModule() const override { return m_metaObject->GetManagerModule(); }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectGenericData* m_metaObject;
 };
 
@@ -165,10 +165,10 @@ class ibCtorMetaValueTypeExternalManager : public ibCtorMetaValueTypeManager {
 public:
 
 	ibCtorMetaValueTypeExternalManager(ibValueMetaObjectGenericData* recordRef) :ibCtorMetaValueTypeManager(recordRef) {
-		m_classType = externalManager_to_clsid(recordRef->GetMetaID(), clsid_metaclass(recordRef->GetClassType()));
+		m_classType = externalManager_to_clsid(recordRef->GetAppMetaId(), clsid_metaclass(recordRef->GetClassType()));
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 };
 
 #define registerManager()\
@@ -176,9 +176,9 @@ public:
 #define registerExternalManager()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeExternalManager(this))
 #define unregisterManager()\
-	m_metaData->UnRegisterCtor(manager_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(manager_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 #define unregisterExternalManager()\
-	m_metaData->UnRegisterCtor(externalManager_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(externalManager_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //selection class
 class ibCtorMetaValueTypeSelection :
@@ -186,27 +186,27 @@ class ibCtorMetaValueTypeSelection :
 public:
 
 	ibCtorMetaValueTypeSelection(ibValueMetaObjectGenericData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = selection_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = selection_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixSelection + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const { return ibEmptyValue; }
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_Selection; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectGenericData* m_metaObject;
 };
 
 #define registerSelection()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeSelection(this))
 #define unregisterSelection()\
-	m_metaData->UnRegisterCtor(selection_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(selection_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //tabular section class
 class ibCtorMetaValueTypeTabularSection :
@@ -214,20 +214,20 @@ class ibCtorMetaValueTypeTabularSection :
 public:
 
 	ibCtorMetaValueTypeTabularSection(ibValueMetaObjectRecordData* recordRef, ibValueMetaObjectTableData* recordTable) : ibCtorMetaValueType(), m_metaTable(recordTable), m_metaObject(recordRef) {
-		m_classType = tabularSection_to_clsid(m_metaTable->GetMetaID(), clsid_metaclass(m_metaTable->GetClassType()));
+		m_classType = tabularSection_to_clsid(m_metaTable->GetAppMetaId(), clsid_metaclass(m_metaTable->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixTabSection + m_metaObject->GetName() + ibT(".") + m_metaTable->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const { return ibEmptyValue; }
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaTable; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectTableData* m_metaTable;
 	ibValueMetaObjectRecordData* m_metaObject;
 };
@@ -235,11 +235,11 @@ protected:
 #define registerTabularSection()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeTabularSection(metaObject, this))
 #define unregisterTabularSection()\
-	m_metaData->UnRegisterCtor(tabularSection_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(tabularSection_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //tabular section reference class — the DB-backed tabular owner (ibValueMetaObjectTableDataRef).
 //Same classType/name keying as the RAM variant (one tabular is EITHER RAM or Ref, never both,
-//so the "T_<metaID>" key never collides); kept a distinct type so reference-specific behaviour
+//so the "T_<metaId>" key never collides); kept a distinct type so reference-specific behaviour
 //(future: CreateObject / primary-key columns) has a home. GetMetaTypeCtor stays TabularSection —
 //both variants resolve through ibCtorObjectMetaType_TabularSection.
 class ibCtorMetaValueTypeTabularSectionReference :
@@ -260,20 +260,20 @@ public:
 	// Mind the order: this class declares m_metaObject before m_metaTable, the opposite of
 	// ibCtorMetaValueTypeTabularSection above. The lists differ because the declarations do.
 	ibCtorMetaValueTypeTabularSectionString(ibValueMetaObjectRecordData* recordRef, ibValueMetaObjectTableData* recordTable) : ibCtorMetaValueType(), m_metaObject(recordRef), m_metaTable(recordTable) {
-		m_classType = tabularSectionString_to_clsid(m_metaTable->GetMetaID(), clsid_metaclass(m_metaTable->GetClassType()));
+		m_classType = tabularSectionString_to_clsid(m_metaTable->GetAppMetaId(), clsid_metaclass(m_metaTable->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixTabSectionStr + m_metaObject->GetName() + ibT(".") + m_metaTable->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const { return ibEmptyValue; }
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaTable; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRecordData* m_metaObject;
 	ibValueMetaObjectTableData* m_metaTable;
 };
@@ -281,7 +281,7 @@ protected:
 #define registerTabularSection_String()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeTabularSectionString(metaObject, this))
 #define unregisterTabularSection_String()\
-	m_metaData->UnRegisterCtor(tabularSectionString_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(tabularSectionString_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //record key class
 class ibCtorMetaValueTypeRecord :
@@ -289,27 +289,27 @@ class ibCtorMetaValueTypeRecord :
 public:
 
 	ibCtorMetaValueTypeRecord(ibValueMetaObjectRegisterData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = recordKey_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = recordKey_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixRecordKey + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_RecordKey; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRegisterData* m_metaObject;
 };
 
 #define registerRecordKey()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeRecord(this))
 #define unregisterRecordKey()\
-	m_metaData->UnRegisterCtor(recordKey_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(recordKey_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //record manager class
 class ibCtorMetaValueTypeRecordManager :
@@ -317,27 +317,27 @@ class ibCtorMetaValueTypeRecordManager :
 public:
 
 	ibCtorMetaValueTypeRecordManager(ibValueMetaObjectRegisterData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = recordManager_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = recordManager_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixRecordManager + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_RecordManager; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRegisterData* m_metaObject;
 };
 
 #define registerRecordManager()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeRecordManager(this))
 #define unregisterRecordManager()\
-	m_metaData->UnRegisterCtor(recordManager_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(recordManager_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //record set class
 class ibCtorMetaValueTypeRecordSet :
@@ -345,28 +345,28 @@ class ibCtorMetaValueTypeRecordSet :
 public:
 
 	ibCtorMetaValueTypeRecordSet(ibValueMetaObjectRegisterData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = recordSet_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = recordSet_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixRecordSet + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_RecordSet; }
 	virtual const ibValueMetaObjectModuleBase* GetEventModule() const override { return m_metaObject->GetObjectModule(); }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRegisterData* m_metaObject;
 };
 
 #define registerRecordSet()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeRecordSet(this))
 #define unregisterRecordSet()\
-	m_metaData->UnRegisterCtor(recordSet_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(recordSet_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 //record set string class
 class ibCtorMetaValueTypeRecordSetString :
@@ -374,27 +374,27 @@ class ibCtorMetaValueTypeRecordSetString :
 public:
 
 	ibCtorMetaValueTypeRecordSetString(ibValueMetaObjectRegisterData* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = recordSetString_to_clsid(m_metaObject->GetMetaID(), clsid_metaclass(m_metaObject->GetClassType()));
+		m_classType = recordSetString_to_clsid(m_metaObject->GetAppMetaId(), clsid_metaclass(m_metaObject->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return m_metaObject->GetClassName() + prefixRecordSetStr + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const { return ibEmptyValue; }
 	virtual const ibValueMetaObject* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_RecordSet_String; }
 
 protected:
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectRegisterData* m_metaObject;
 };
 
 #define registerRecordSet_String()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeRecordSetString(this))
 #define unregisterRecordSet_String()\
-	m_metaData->UnRegisterCtor(recordSetString_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(recordSetString_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 // ⭐ A TYPE WITH ITS BARRIERS OPENED — `AnyRef`, `CatalogRef`, `DocumentRef` replaced by the references of `metaData`
 // they admit (clsid_admits), the way every picker opens one, so a reference added later is in it. A barrier with

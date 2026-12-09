@@ -86,7 +86,7 @@ ibDataValue ReadTypeList(const ibDataNode& root)
 	return typesVal;
 }
 
-ibClassID ReadTypeId(const ibDataNode& entry)
+ibClassId ReadTypeId(const ibDataNode& entry)
 {
 	// EITHER SPELLING OF THE ID. It is written as text now, so that it survives a trip
 	// through JSON (see WriteNode); an application written before that holds a number, and
@@ -98,10 +98,10 @@ ibClassID ReadTypeId(const ibDataNode& entry)
 	if (tid->Kind() == ibDataKind::String) {
 		unsigned long long parsed = 0;
 		if (tid->AsString().ToULongLong(&parsed))
-			return (ibClassID)parsed;
+			return (ibClassId)parsed;
 		return 0;
 	}
-	return (ibClassID)tid->AsInt();
+	return (ibClassId)tid->AsInt();
 }
 
 }
@@ -140,7 +140,7 @@ bool ibTypeDescriptionMemory::ReadNode(const ibDataValue& value, ibTypeDescripti
 			const auto entry = item.AsChild();
 			if (!entry)
 				continue;
-			const ibClassID clsid = ReadTypeId(*entry);
+			const ibClassId clsid = ReadTypeId(*entry);
 			if (clsid != 0)
 				typeDesc.AppendMetaType(clsid);
 		}
@@ -164,7 +164,7 @@ bool ibTypeDescriptionMemory::WriteNode(ibDataValue& value, const ibTypeDescript
 	// the type list — one entry per clsid, in the description's order, the id alone: what it names is
 	// asked of the application by whoever reads it.
 	std::vector<ibDataValue> types;
-	for (ibClassID clsid : typeDesc.GetClsidList()) {
+	for (ibClassId clsid : typeDesc.GetClsidList()) {
 		auto entry = std::make_shared<ibDataNode>();
 		// 🛑 AS TEXT, BECAUSE A CLASS ID IS 64 BITS AND A JSON NUMBER IS A DOUBLE. String's id is
 		// 125750747597698322 and comes back from JSON as 125750747597698320 — near enough to look
@@ -200,12 +200,12 @@ bool ibTypeDescriptionMemory::WriteNode(ibDataValue& value, const ibTypeDescript
 
 ////////////////////////////////////////////////////////////////////////
 
-// node form: Array[ metaID… ]. One source of truth for the meta-description list.
+// node form: Array[ metaId… ]. One source of truth for the meta-description list.
 bool ibMetaDescriptionMemory::ReadNode(const ibDataValue& value, ibMetaDescription& metaDesc)
 {
 	metaDesc.ClearMetaType();
 	for (const ibDataValue& item : value.AsArray()) // empty when absent; throws on wrong kind
-		metaDesc.AppendMetaType((ibMetaID)item.AsInt());
+		metaDesc.AppendMetaType((ibMetaId)item.AsInt());
 	return true;
 }
 
@@ -272,9 +272,9 @@ void ibTypeDescriptionMemory::WriteBuffer(ibMemoryBuffer& out, const ibTypeDescr
 	out.SetDataLen(0);
 	out.AppendByte(static_cast<char>(kTypeDescBufferVersion));
 
-	const std::vector<ibClassID>& list = typeDesc.GetClsidList();
+	const std::vector<ibClassId>& list = typeDesc.GetClsidList();
 	PutU32(out, static_cast<std::uint32_t>(list.size()));
-	for (const ibClassID& clsid : list)
+	for (const ibClassId& clsid : list)
 		PutU64(out, static_cast<std::uint64_t>(clsid));
 
 	// The three qualifiers, in declaration order. Fixed width each, so a reader that knows this
@@ -307,13 +307,13 @@ bool ibTypeDescriptionMemory::ReadBuffer(const void* data, size_t length, ibType
 	if (!reader.Take(count))
 		return false;
 
-	std::vector<ibClassID> list;
+	std::vector<ibClassId> list;
 	list.reserve(count);
 	for (std::uint32_t idx = 0; idx < count; idx++) {
 		std::uint64_t clsid = 0;
 		if (!reader.Take(clsid))
 			return false;
-		list.push_back(static_cast<ibClassID>(clsid));
+		list.push_back(static_cast<ibClassId>(clsid));
 	}
 
 	std::uint32_t precision = 0, scale = 0, nonNegative = 0, dateFractions = 0, strLength = 0, allowedLength = 0;

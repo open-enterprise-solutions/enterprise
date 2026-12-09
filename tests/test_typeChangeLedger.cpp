@@ -34,7 +34,7 @@
 
 namespace {
 
-constexpr ibMetaID kGoodsTable = 0x7100;
+constexpr ibAppMetaId kGoodsTable = 0x7100;
 
 struct StoredColumn : ibBackendQueryColumn {
 	ibString                  physical;
@@ -43,7 +43,7 @@ struct StoredColumn : ibBackendQueryColumn {
 	ibString GetName() const override { return physical; }
 	ibString GetPhysicalName() const override { return physical; }
 	ibTypeDescription& GetTypeDesc() const override { return type; }
-	ibMetaID GetColumnId() const override { return 1; }
+	ibQueryId GetColumnId() const override { return 1; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 };
 
@@ -212,7 +212,7 @@ TEST_P(TypeChangeLedger, ARemovedTypeIsCountedAndExactlyThoseRowsReadEmpty)
 	was.type.AppendMetaType(ibValueTypes::TYPE_STRING);
 	was.type.AppendMetaType(ibValueTypes::TYPE_NUMBER);
 	StoredColumn next = was;
-	next.type.ClearMetaType(ibValue::GetIDByVT(ibValueTypes::TYPE_STRING));
+	next.type.ClearMetaType(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
 
 	Create(was);
 	const ibString typeCol = FieldOf(was, ibColumnRole::Discriminator);
@@ -236,8 +236,8 @@ TEST_P(TypeChangeLedger, ARemovedTypeIsCountedAndExactlyThoseRowsReadEmpty)
 // of the reference it held before. Removing that reference target must not touch the number.
 TEST_P(TypeChangeLedger, ARemovedTargetLeavesANumberThatStillCarriesItsClsid)
 {
-	const ibClassID kept = reference_to_clsid(11);
-	const ibClassID gone = reference_to_clsid(12);
+	const ibClassId kept = reference_to_clsid(11);
+	const ibClassId gone = reference_to_clsid(12);
 	StoredColumn was;
 	was.physical = wxT("Item");
 	was.type.AppendMetaType(kept);
@@ -292,7 +292,7 @@ TEST_P(TypeChangeLedger, AThousandIsGrouped)
 	was.type.AppendMetaType(ibValueTypes::TYPE_STRING);
 	was.type.AppendMetaType(ibValueTypes::TYPE_NUMBER);
 	StoredColumn next = was;
-	next.type.ClearMetaType(ibValue::GetIDByVT(ibValueTypes::TYPE_STRING));
+	next.type.ClearMetaType(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
 
 	Create(was);
 	const ibString typeCol = FieldOf(was, ibColumnRole::Discriminator);

@@ -9,7 +9,7 @@
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
 
-ibClassID ibValueManagerDataObjectConstant::GetClassType() const
+ibClassId ibValueManagerDataObjectConstant::GetClassType() const
 {
 	const ibMetaData* metaData = m_metaObject->GetMetaData();
 	ibASSERT(metaData);

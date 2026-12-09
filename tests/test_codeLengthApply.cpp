@@ -128,7 +128,7 @@ TEST_F(FirebirdCodeLength, ALongerCodeAltersTheColumnAndKeepsTheCodes)
 	ibValueMetaObjectRecordDataHierarchyMutableRef* const now = Declare(edited, 9);
 	ASSERT_NE(was, nullptr);
 	ASSERT_NE(now, nullptr);
-	ASSERT_EQ(was->GetDataCode()->GetMetaID(), now->GetDataCode()->GetMetaID());
+	ASSERT_EQ(was->GetDataCode()->GetMetaId(), now->GetDataCode()->GetMetaId());
 	ASSERT_TRUE(applied.RunDatabase());   // run, as a saved one is: its references are typed on the run
 	ASSERT_TRUE(edited.RunDatabase());
 

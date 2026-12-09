@@ -37,10 +37,10 @@ public:
 	}
 	virtual ibValueModel* GetOwnerModel() const override { return m_owner; }
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override {
-		return GetValueByMetaID(DoGetPMethods()->GetPropData(lPropNum), pvarPropVal);
+		return GetValueByMetaId(DoGetPMethods()->GetPropData(lPropNum), pvarPropVal);
 	}
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override {
-		return SetValueByMetaID(DoGetPMethods()->GetPropData(lPropNum), varPropVal);
+		return SetValueByMetaId(DoGetPMethods()->GetPropData(lPropNum), varPropVal);
 	}
 private:
 	ibValueModelSettings* m_owner;
@@ -55,7 +55,7 @@ public:
 	virtual bool ItemInserted(const ibDataViewItem& /*parent*/, const ibDataViewItem& /*item*/) override { return true; }
 	virtual bool ItemDeleted(const ibDataViewItem& /*parent*/, const ibDataViewItem& /*item*/) override { return true; }
 	virtual bool ItemChanged(const ibDataViewItem& /*item*/) override { return true; }
-	virtual bool ValueChanged(const ibDataViewItem& /*item*/, unsigned int /*col*/) override { return true; }
+	virtual bool ValueChanged(const ibDataViewItem& /*item*/, ibModelId /*col*/) override { return true; }
 	// ⚠ …ITS LINES READ AGAIN, NOT ANOTHER SET OF THEM (NotifyReset, not RefetchAll): the table has no arrangement of its
 	// own a setting replaces, so its views keep the group they stand in — reset, every write in the Hierarchical view put
 	// the reader back at the top (Max, 2026-12-01: "the anchor gets reset").
@@ -130,7 +130,7 @@ ibTypeDescription TypeOfPath(const ibDataComposer& composer, const ibString& pat
 // for a line that names none yet, so the cell is of its type from the start. Named as its source calls it where the
 // line says nothing.
 ibValue FieldValue(const ibDataComposer& composer, const ibString& path, const ibString& presentation = ibString(),
-	const ibMetaID& leafId = ibNOT_FOUND, const ibTypeDescription& type = ibTypeDescription())
+	const ibQueryId& leafId = ibNOT_FOUND, const ibTypeDescription& type = ibTypeDescription())
 {
 	ibValueCompositionField* field = new ibValueCompositionField(path,
 		presentation.IsEmpty() && !path.IsEmpty() ? composer.SourceCaptionOf(path) : presentation);
@@ -217,7 +217,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelSettings::GetSourceExplo
 		m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
 	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* column = m_columns->GetColumnInfo(i);
-		table.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one
+		table.AppendColumn(column, static_cast<ibMetaId>(column->GetColumnId()));   // the id, said as one
 	}
 	return &m_sourceExplorer;
 }
@@ -308,10 +308,10 @@ bool ibDataSettingsComposer::Run(ibCompositionDriver& driver)
 	ibCompositionOutputInfo info;
 	info.m_kind = ibCompositionOutputKind::Grouping;
 	info.m_metaData = m_table->GetSourceMetaData();
-	std::vector<ibMetaID> ids;
+	std::vector<ibModelId> ids;
 	for (const ibString& field : fields) {
 		const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* column = columns->GetColumnByName(field);
-		ids.push_back(column != nullptr ? static_cast<ibMetaID>(column->GetColumnID()) : ibMetaID(ibNOT_FOUND));
+		ids.push_back(column != nullptr ? static_cast<ibMetaId>(column->GetColumnId()) : ibModelId(ibNOT_FOUND));
 		ibQueryLowering::ibQueryOutputColumn output;
 		output.m_name    = field;
 		output.m_alias   = field;
@@ -340,7 +340,7 @@ bool ibDataSettingsComposer::Run(ibCompositionDriver& driver)
 				continue;
 			std::vector<ibValue> values;
 			values.reserve(ids.size());
-			for (const ibMetaID id : ids) {
+			for (const ibModelId id : ids) {
 				const ibValue* const cell = cells.find_value(id);
 				values.push_back(cell != nullptr ? *cell : ibValue());
 			}
@@ -362,13 +362,13 @@ ibValueModel::ibValueModelReturnLine* ibValueModelSettings::GetRowAt(const ibDat
 	return line.IsOk() ? new ibValueModelSettingsLine(this, line) : nullptr;
 }
 
-bool ibValueModelSettings::GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueModelSettings::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	const ibComposerNode* node = GetViewData<ibComposerNode>(item);
 	return node != nullptr && node->GetValue(id, pvarMetaVal);
 }
 
-bool ibValueModelSettings::SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueModelSettings::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	const ibLinePath path = GetLinePath(item);
 	if (path.empty())
@@ -407,13 +407,13 @@ bool ibValueModelSettings::SetValueByMetaID(const ibDataViewItem& item, const ib
 	return true;
 }
 
-void ibValueModelSettings::GetValueByRow(ibVariant& variant, const ibDataViewItem& row, unsigned int col) const
+void ibValueModelSettings::GetValueByRow(ibVariant& variant, const ibDataViewItem& row, ibModelId col) const
 {
 	if (const ibComposerNode* node = GetViewData<ibComposerNode>(row))
 		node->GetValue(col, variant);
 }
 
-bool ibValueModelSettings::SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, unsigned int col)
+bool ibValueModelSettings::SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, ibModelId col)
 {
 	// A VALUE TYPED INTO THE CELL IS FOUND AS THE CELL FINDS ONE — by its text, among what the cell holds (a value list's
 	// cell does the same): a comparison typed as its word is that comparison, not the word.
@@ -426,7 +426,7 @@ bool ibValueModelSettings::SetValueByRow(const ibVariant& variant, const ibDataV
 			&& cell.FindValue(value.GetString(), ibChoiceCondition(), found) && !found.empty())
 			value = found.front();
 	}
-	return SetValueByMetaID(row, col, value);
+	return SetValueByMetaId(row, col, value);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -441,7 +441,7 @@ ibValueModelFilter::ibValueModelFilter(ibValueModel* owner)
 			ibTypeDescription(g_compositionFieldCLSID)),
 		// A condition compares by its kind; a group joins by its word — one cell, the word the row stands for.
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eComparison, ibT("Comparison"), _("Comparison"),
-			ibTypeDescription(std::vector<ibClassID>{ g_enumComparisonKindCLSID, g_enumFilterGroupKindCLSID })),
+			ibTypeDescription(std::vector<ibClassId>{ g_enumComparisonKindCLSID, g_enumFilterGroupKindCLSID })),
 		// The value is one of the owner's fields' — each line narrows it to its own field's (GetTypeLink).
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eValue, ibT("Value"), _("Right value"), owner),
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eDisplayMode, ibT("DisplayMode"), _("Display mode"),
@@ -449,7 +449,7 @@ ibValueModelFilter::ibValueModelFilter(ibValueModel* owner)
 {
 }
 
-void ibValueModelFilter::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueModelFilter::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's bar, word for word and key for key (settingsFilterEditor.cpp).
 	commands.emplace_back(eAddValue, ibT("Add"), _("New item"), g_picAddCLSID, ibT("Insert"), true);
@@ -465,7 +465,7 @@ void ibValueModelFilter::GetCommandCollection(const ibFormID& /*formType*/, std:
 }
 
 // The settings window's verbs (settingsFilterEditor.cpp), on the setting in force.
-void ibValueModelFilter::CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
+void ibValueModelFilter::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
 {
 	if (ibBackendException::IsEvalMode())
 		return;
@@ -567,7 +567,7 @@ void ibValueModelFilter::CallAsCommand(const ibActionID& lNumAction, const ibDat
 		GetDataViewModel()->ItemDeleted(last.GetParentItem(), last);
 }
 
-bool ibValueModelFilter::EditableLine(const ibDataViewItem& item, unsigned int col) const
+bool ibValueModelFilter::EditableLine(const ibDataViewItem& item, ibModelId col) const
 {
 	if (!IsContainer(item))
 		return true;
@@ -575,7 +575,7 @@ bool ibValueModelFilter::EditableLine(const ibDataViewItem& item, unsigned int c
 	return col == eComparison || (col == eUse && !IsRoot(GetLinePath(item)));
 }
 
-const ibChoiceTypeLinkDescription& ibValueModelFilter::GetTypeLink(const ibMetaID& id) const
+const ibChoiceTypeLinkDescription& ibValueModelFilter::GetTypeLink(const ibSourceId& id) const
 {
 	static const ibChoiceTypeLinkDescription s_byField = [] {
 		ibChoiceTypeLinkDescription link;
@@ -622,7 +622,7 @@ bool ibValueModelFilter::ReadLine(const ibLinePath& path, ibRowMetaValues& cells
 	return true;
 }
 
-bool ibValueModelFilter::WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value)
+bool ibValueModelFilter::WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value)
 {
 	// The root takes its word alone.
 	if (IsRoot(path)) {
@@ -688,7 +688,7 @@ ibValueModelSort::ibValueModelSort(ibValueModel* owner)
 {
 }
 
-void ibValueModelSort::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueModelSort::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's bar (settingsSortEditor.cpp).
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
@@ -698,7 +698,7 @@ void ibValueModelSort::GetCommandCollection(const ibFormID& /*formType*/, std::v
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID, ibT("Ctrl+Shift+Down"));
 }
 
-void ibValueModelSort::CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
+void ibValueModelSort::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
 {
 	if (ibBackendException::IsEvalMode())
 		return;
@@ -762,7 +762,7 @@ bool ibValueModelSort::ReadLine(const ibLinePath& path, ibRowMetaValues& cells, 
 	return true;
 }
 
-bool ibValueModelSort::WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value)
+bool ibValueModelSort::WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value)
 {
 	if (path.size() != 1 || path.back() >= GetSettingsComposer().GetCurrentSortDesc().m_lines.size())
 		return false;
@@ -791,7 +791,7 @@ ibValueModelGrouping::ibValueModelGrouping(ibValueModel* owner)
 {
 }
 
-void ibValueModelGrouping::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueModelGrouping::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's grouping bar (listSettings.cpp).
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
@@ -801,7 +801,7 @@ void ibValueModelGrouping::GetCommandCollection(const ibFormID& /*formType*/, st
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID, ibT("Ctrl+Shift+Down"));
 }
 
-void ibValueModelGrouping::CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
+void ibValueModelGrouping::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
 {
 	if (ibBackendException::IsEvalMode())
 		return;
@@ -864,7 +864,7 @@ bool ibValueModelGrouping::ReadLine(const ibLinePath& path, ibRowMetaValues& cel
 	return true;
 }
 
-bool ibValueModelGrouping::WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value)
+bool ibValueModelGrouping::WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value)
 {
 	if (path.size() != 1 || path.back() >= GetSettingsComposer().GetCurrentGroupDesc().m_lines.size())
 		return false;

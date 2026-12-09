@@ -44,7 +44,7 @@ std::vector<long long> IdsOf(const ibDataNode& patch, const char* name)
 // lies, a node it changes is made the same way.
 ibDataNode Applied(const ibDataNode& held, const ibDataNode& patch)
 {
-	ibDataNode made(patch.GetClsid() != ibClassID(0) ? patch.GetClsid() : held.GetClsid(),
+	ibDataNode made(patch.GetClsid() != ibClassId(0) ? patch.GetClsid() : held.GetClsid(),
 		patch.GetMetaId() != 0 ? patch.GetMetaId() : held.GetMetaId());
 	if (held.HasRawData())
 		made.SetRawData(held.RawData());

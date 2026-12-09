@@ -14,7 +14,7 @@ class ibValueMetadataCollection : public ibValueMetaObjectCollection {
 public:
 
 	ibValueMetadataCollection() : ibValueMetaObjectCollection(nullptr) {}
-	ibValueMetadataCollection(const ibClassID& clsid, ibMetaData* metaData) : ibValueMetaObjectCollection(metaData) {
+	ibValueMetadataCollection(const ibClassId& clsid, ibMetaData* metaData) : ibValueMetaObjectCollection(metaData) {
 		m_listValue = m_metaData->GetAnyArrayObject(clsid);
 	}
 
@@ -31,7 +31,7 @@ namespace {
 // number is its position here, so FillMembers and GetPropVal read one table.
 struct ibMetadataKind {
 	const ibChar* m_name;
-	ibClassID     m_clsid;
+	ibClassId     m_clsid;
 };
 
 constexpr ibMetadataKind s_metadataKinds[] = {

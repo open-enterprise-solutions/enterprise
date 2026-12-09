@@ -100,7 +100,7 @@ public:
 
 	ibDialogHomePageFormSelect(wxWindow* parent, const ibValueMetaObjectApplication* metaObject);
 
-	ibMetaID GetSelectedForm() const { return m_selectedForm; }
+	ibAppMetaId GetSelectedForm() const { return m_selectedForm; }
 
 protected:
 
@@ -116,7 +116,7 @@ private:
 	const ibValueMetaObjectApplication* m_metaObject;
 	class ibTreeCtrl* m_treeCtrl = nullptr;
 	ibButton* m_buttonOK = nullptr;
-	ibMetaID m_selectedForm = wxNOT_FOUND;
+	ibAppMetaId m_selectedForm = wxNOT_FOUND;
 };
 
 #endif

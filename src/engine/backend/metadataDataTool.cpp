@@ -400,7 +400,7 @@ bool ibMetaDataDataTool::SaveToBuffer(ibWriterMemory& writerData, const ibString
 	return true;
 }
 
-bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibClassID& clsid, ibReaderMemory& readerData)
+bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibClassId& clsid, ibReaderMemory& readerData)
 {
 	// Header (sign + version + guid) leads the tree blob in the same stream — read
 	// and validate it here so the common-tree blob stays self-describing (was the
@@ -441,7 +441,7 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 	// swap). ApplyDataNode throws
 	// ibBackendException on a factory miss / bad data — catch at this container
 	// boundary and report false (the caller discards the fresh root).
-	ibDataNode rootNode(root->GetClassType(), (ibMetaID)meta_id);
+	ibDataNode rootNode(root->GetClassType(), (ibMetaId)meta_id);
 	ibBinaryProvider provider;
 	provider.Read(*readerMetaMemory, rootNode);
 	try {
@@ -463,7 +463,7 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 	}
 }
 
-bool ibMetaDataDataTool::SaveRootTree(const ibClassID& clsid, ibWriterMemory& writerData, int flags)
+bool ibMetaDataDataTool::SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags)
 {
 	// Header (sign + version + guid) leads the tree blob (was the separate SaveHeader).
 	{
@@ -500,7 +500,7 @@ bool ibMetaDataDataTool::SaveRootTree(const ibClassID& clsid, ibWriterMemory& wr
 	return true;
 }
 
-bool ibMetaDataDataTool::DeleteRootTree(const ibClassID& clsid)
+bool ibMetaDataDataTool::DeleteRootTree(const ibClassId& clsid)
 {
 	// Deleted-node purge (runs during save/apply to drop IsDeleted nodes from
 	// tree + DB) is owned by the node (ibValueMetaObject::DeleteSubtree).

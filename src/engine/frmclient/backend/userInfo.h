@@ -21,7 +21,7 @@ struct FRMCLIENT_API ibUserInfo {
 	struct ibUserRole {
 		ibString m_strRoleGuid;
 		ibString m_strRoleName;
-		ibRoleID m_miRoleId = wxNOT_FOUND;
+		ibRoleId m_miRoleId = wxNOT_FOUND;
 		// HOW this role combines with the user's others (ibRoleCompositionMode) — the server writes what its
 		// application says; the guid is what it is found by.
 		ibRoleCompositionMode m_mode = ibRoleCompositionMode_Union;

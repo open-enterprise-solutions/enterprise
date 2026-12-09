@@ -36,7 +36,7 @@
 
 #pragma region iterator_support
 
-inline constexpr ibClassID g_valueIterator = system_to_clsid("SO_ITER");   // header-defined: constexpr + ODR-safe across DLLs
+inline constexpr ibClassId g_valueIterator = system_to_clsid("SO_ITER");   // header-defined: constexpr + ODR-safe across DLLs
 
 // Runtime holder for the @it_ slot. Wraps a shared_ptr to the
 // state and tracks whether the most recent transition into
@@ -59,7 +59,7 @@ class ibValueIterator : public ibValue {
 
 	// Its own id, not the registry's: OPER_FOREACH asks it on every turn of every loop, and the base answer
 	// goes through typeid and a hash of the type's name (the sampled profile, 2026-09-28).
-	virtual ibClassID GetClassType() const override { return g_valueIterator; }
+	virtual ibClassId GetClassType() const override { return g_valueIterator; }
 
 	// NOT transferable: a cursor is a position inside somebody else's collection,
 	// and advancing it from a second session would move it under the first.
@@ -86,7 +86,7 @@ private:
 
 #pragma region function_value_support
 
-inline constexpr ibClassID g_valueFunction = system_to_clsid("VL_FUNC");   // header-defined: constexpr + ODR-safe across DLLs
+inline constexpr ibClassId g_valueFunction = system_to_clsid("VL_FUNC");   // header-defined: constexpr + ODR-safe across DLLs
 
 // First-class callable value. Backs OES anonymous functions (lambdas).
 // Lives heap-allocated; regular ibValue holders carry it via TYPE_REFFER
@@ -109,7 +109,7 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	ibValueFunction() : ibValue(ibValueTypes::TYPE_FUNCTION) {}
 
 	// Its own id, not the registry's — see ibValueIterator above.
-	virtual ibClassID GetClassType() const override { return g_valueFunction; }
+	virtual ibClassId GetClassType() const override { return g_valueFunction; }
 
 	// ibEventDispatcher — a lambda IS its own dispatcher: run its own body with the args (+ trailing cancel). NOT const
 	// (the invoke may build a capture frame / mutate the chain the lambda holds). IsEmpty is false: a bound lambda is set.

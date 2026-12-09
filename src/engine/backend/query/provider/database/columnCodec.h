@@ -24,7 +24,7 @@ class ibValue;             // codec currency — named only by reference in the 
 //
 // It lives HERE, with the rest of the value <-> field codec, and not at the call site: assembling a
 // reference needs the reference class, which only the provider may reach for.
-BACKEND_API ibValue ReadSingleTargetReference(const ibMetaData* metaData, const ibClassID& target,
+BACKEND_API ibValue ReadSingleTargetReference(const ibMetaData* metaData, const ibClassId& target,
                                               const ibMemoryBuffer& keyBytes);
 
 // ⭐⭐ BIND A VALUE INTO A COLUMN — THE ONE DOOR, and the thing to call instead of the codec.

@@ -85,7 +85,7 @@ public:
 	}
 
 	// IDENTITY = type + guid, and it is expressed by the COMPARISON, not by a rendered key.
-	// CompareValueLS below orders by guid then by metaID (the _RTRef + _RRRef pair the database uses),
+	// CompareValueLS below orders by guid then by metaId (the _RTRef + _RRRef pair the database uses),
 	// and GetValueHash buckets by the guid — so grouping, join and dedup over a reference line up with
 	// the DB key exactly as they did through the old GetHashKey string, without building one.
 	// NOT the guid alone: a reference COLUMN can target several types, so the type disambiguates two
@@ -96,7 +96,7 @@ public:
 	virtual ~ibValueReferenceDataObject();
 
 	// ⭐ ONE WAY TO MAKE A REFERENCE, ASKED THREE WAYS. The overloads differ ONLY in how the caller
-	// happens to name the type — a metaobject in hand, a metaID, or the clsid stored in a row — and
+	// happens to name the type — a metaobject in hand, a metaId, or the clsid stored in a row — and
 	// they all end in the same body. How much is READ is the `load` argument, never the function name.
 	//
 	// There were five names before, and they encoded the two axes on top of each other: `CreateRaw`
@@ -106,14 +106,14 @@ public:
 	// open the body — which is what a name is for.
 	//
 	// The row is read HERE, at creation, and the getters find it already in hand — which is what lets
-	// GetString and GetValueByMetaID stay const without casting anything away. OnDemand is for the
+	// GetString and GetValueByMetaId stay const without casting anything away. OnDemand is for the
 	// callers that must not read yet (the value-ctor path, which would recurse) and for the ones that
 	// only ever wanted the key.
 	static ibValueReferenceDataObject* Create(const ibValueMetaObjectRecordDataRef* metaObject,
 	                                          const ibGuid& objGuid = ibNullGuid,
 	                                          ibReferenceLoad load = ibReferenceLoad::OnDemand);
 
-	static ibValueReferenceDataObject* Create(const ibMetaData* metaData, const ibMetaID& id,
+	static ibValueReferenceDataObject* Create(const ibMetaData* metaData, const ibAppMetaId& id,
 	                                          const ibGuid& objGuid = ibNullGuid,
 	                                          ibReferenceLoad load = ibReferenceLoad::OnDemand);
 
@@ -123,7 +123,7 @@ public:
 	// ⚠ NO DEFAULT LOAD HERE, deliberately. This overload used to read nothing while its two siblings
 	// read everything, all four under the name `Create` — so a caller reading the header saw one verb
 	// and got two behaviours. Its three callers now say which they want.
-	static ibValueReferenceDataObject* Create(const ibMetaData* metaData, const ibClassID& refClsid,
+	static ibValueReferenceDataObject* Create(const ibMetaData* metaData, const ibClassId& refClsid,
 	                                          void* ptr, ibReferenceLoad load);
 
 	// The pinned-type twin materialiser for the dot-walk — STATIC, on the REFERENCE (the side that knows how to
@@ -138,10 +138,10 @@ public:
 	static bool CoerceHopType(const ibSourceHop& hop, ibValue& out, const ibTypeDescription& filter, const ibMetaData* metaData);
 
 	// Reference clsids → their TARGET metaobject ids, resolved through the class factory (each clsid's type
-	// ctor must be a REFERENCE ctor; its metaobject's metaID is the target). metaData-driven — the kind-byte
+	// ctor must be a REFERENCE ctor; its metaobject's metaId is the target). metaData-driven — the kind-byte
 	// shortcut mis-classified composite branches. Non-reference clsids are skipped. Pickers call it to
 	// enumerate a COMPOSITE reference's branches.
-	static std::vector<ibMetaID> ConvertToMetaIds(const std::vector<ibClassID>& clsids, const ibMetaData* metaData);
+	static std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids, const ibMetaData* metaData);
 
 	// ⭐⭐ …OR EVERY RAW ONE AT ONCE — Raw to Presentation, when a query's flat list is whole
 	// (ibBackendQueryProvider::ReadReferences). The query made its references and they are in the
@@ -203,13 +203,13 @@ public:
 	virtual bool FindValue(const ibString& input, const ibChoiceCondition& condition, std::vector<ibValue>& out) const override;
 
 	//support source set/get data — ibValueDataObject value primitive (presentation + runtime read/copy)
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal) override;
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const override;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal) override;
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
 	
 	// ibSourceDataObject hop gate. Set just writes the id slot. Get honours the PINNED type via CoerceHopType:
 	// a COMPOSITE reference field resolves to UNDEFINED, so the shared helper hands back an empty typed TWIN of
 	// the pin (this reference's own metaData) — a reference returns a TYPE, not undefined, so the hop steps on.
-	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(hop.m_id, value); }
+	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaId(hop.m_id, value); }
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;   // out-of-line (reference.cpp): needs the referenced metaobject COMPLETE to filter the pin by the field's live type
 
 	// ⚠ OUT OF LINE, AND THAT IS THE POINT. The body was `(const ibValueMetaObjectRecordData*)m_metaObject`
@@ -226,7 +226,7 @@ public:
 
 	// --- ibSourceDataObject: a reference IS a source object. It vends its TARGET type's explorer,
 	// fueling the recursive dot-walk hop (value -> ConvertToValue<ibSourceDataObject> -> next explorer).
-	// GetValueByMetaID / SetValueByMetaID above already satisfy both bases; these resolve the rest.
+	// GetValueByMetaId / SetValueByMetaId above already satisfy both bases; these resolve the rest.
 	// GetGuid overrides BOTH ibValueDataObject's (concrete) and ibSourceDataObject's (pure).
 	virtual const ibUniqueKey& GetGuid() const override { return m_objGuid; }
 
@@ -238,7 +238,7 @@ protected:
 	virtual bool DoDeserialize(const class ibDataNode& node) override;
 
 public:
-	virtual ibClassID GetSourceClassType() const override { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const override { return GetClassType(); }
 	virtual ibString GetSourceCaption() const override { return GetString(); }
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
@@ -288,7 +288,7 @@ public:
 	//****************************************************************************
 
 	//Get ref class 
-	virtual ibClassID GetClassType() const;
+	virtual ibClassId GetClassType() const;
 
 	virtual ibString GetString() const;
 	virtual ibString GetClassName() const;
@@ -371,11 +371,11 @@ public:
 	// again to form the key. Callers holding an ibGuid still just pass it — the conversion to the
 	// storage form is implicit and is the same 16 bytes.
 	// ⭐ THE IDENTIFIER IS THE KEY, so this is the primitive and the metaobject overload forwards to
-	// it. It matters which way round that is: a caller holding a metaID or a reference clsid used to
+	// it. It matters which way round that is: a caller holding a metaId or a reference clsid used to
 	// have to SEARCH THE METADATA for the metaobject before it could ask a question the table answers
 	// off the identifier alone. On a hit the metaobject is never needed — the live reference already
 	// has it — so resolving it first was a metadata lookup spent to find something already in hand.
-	static ibValueReferenceDataObject* Find(const ibMetaID& id, const ibGuidImpl& objGuid);
+	static ibValueReferenceDataObject* Find(const ibAppMetaId& id, const ibGuidImpl& objGuid);
 
 	static ibValueReferenceDataObject* Find(const ibValueMetaObjectRecordDataRef* metaObject,
 	                                        const ibGuidImpl& objGuid);

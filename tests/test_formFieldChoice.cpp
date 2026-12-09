@@ -43,7 +43,7 @@
 namespace {
 
 // A row: `parameter` (a field of what is chosen) takes its value from `source` (an attribute of the form).
-ibChoiceParameterRowDescription Row(const ibMetaID& parameter, const ibMetaID& source,
+ibChoiceParameterRowDescription Row(const ibAppMetaId& parameter, const ibMetaId& source,
 	ibChoiceParameterOnChange onChange = ibChoiceParameterOnChange::Clear)
 {
 	ibChoiceParameterRowDescription row;
@@ -143,8 +143,8 @@ TEST_F(FormAttributeChoice, TheFormIsTheSourceAControlsRowsAreReadIn)
 	EXPECT_TRUE(fields->FindById(contract->GetId())->GetSourceName() == wxT("Contract"));
 
 	ibChoiceParametersDescription rows;
-	rows.SetRow(Row(contractCounterparty->GetMetaID(), counterparty->GetId()));
-	rows.SetRow(Row(contractOrganisation->GetMetaID(), organisation->GetId()));
+	rows.SetRow(Row(contractCounterparty->GetAppMetaId(), counterparty->GetId()));
+	rows.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId()));
 
 	ibChoiceCondition condition;
 	ibChoiceLinkResolver::ResolveParameters(rows, ibChoiceHolder(form), condition);
@@ -199,7 +199,7 @@ TEST_F(FormAttributeChoice, AControlsOwnRowEmptiesItsFieldWhenTheFieldItNamesCha
 	ASSERT_NE(OwnRows(contractField), nullptr);
 
 	ibChoiceParametersDescription clear;
-	clear.SetRow(Row(contractOrganisation->GetMetaID(), organisation->GetId()));
+	clear.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId()));
 	OwnRows(contractField)->SetValue(clear);
 
 	organisationField->SetControlValue(ibValue(ibString(wxT("Another firm"))));
@@ -210,7 +210,7 @@ TEST_F(FormAttributeChoice, AControlsOwnRowEmptiesItsFieldWhenTheFieldItNamesCha
 	EXPECT_TRUE(ValueOf(contract) == wxT("No. 9"));
 
 	ibChoiceParametersDescription keep;
-	keep.SetRow(Row(contractOrganisation->GetMetaID(), organisation->GetId(), ibChoiceParameterOnChange::Keep));
+	keep.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId(), ibChoiceParameterOnChange::Keep));
 	OwnRows(contractField)->SetValue(keep);
 	organisationField->SetControlValue(ibValue(ibString(wxT("Our firm"))));
 	EXPECT_TRUE(ValueOf(contract) == wxT("No. 9"));

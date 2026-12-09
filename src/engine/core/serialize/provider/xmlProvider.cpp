@@ -68,7 +68,7 @@ const ibChar* const kXsdUri = ibT("http://www.w3.org/2001/XMLSchema");
 // ⭐ A VALUE'S NODE, told by what a value writes first (ibValue::Serialize): its type, field `t`, as the digits of a
 // class id. Anything else with a field of that name - a number, a word, digits written another way, not first - is
 // not a value's node, and is written field by field like any other.
-ibClassID ValueTypeOf(const ibDataNode& node)
+ibClassId ValueTypeOf(const ibDataNode& node)
 {
 	const ibDataRange<std::pair<ibString, ibDataValue>> fields = node.Fields();
 	if (fields.size() == 0)
@@ -80,12 +80,12 @@ ibClassID ValueTypeOf(const ibDataNode& node)
 	unsigned long long clsid = 0;
 	if (!digits.ToULongLong(&clsid) || clsid == 0 || ibString::Format(ibT("%llu"), clsid) != digits)
 		return 0;
-	return static_cast<ibClassID>(clsid);
+	return static_cast<ibClassId>(clsid);
 }
 
 // The four kinds XML Schema names itself, and the primitive each is.
 struct ibSchemaType {
-	ibClassID     m_clsid;
+	ibClassId     m_clsid;
 	ibDataKind    m_kind;
 	const ibChar* m_local;
 };
@@ -96,7 +96,7 @@ const ibSchemaType kSchemaTypeArray[] = {
 	{ g_valueDateCLSID,    ibDataKind::Date,   ibT("dateTime") },
 };
 
-const ibSchemaType* SchemaTypeOf(ibClassID clsid)
+const ibSchemaType* SchemaTypeOf(ibClassId clsid)
 {
 	for (const ibSchemaType& type : kSchemaTypeArray)
 		if (type.m_clsid == clsid)
@@ -154,15 +154,15 @@ ibString SchemaDateOf(const ibDateTime& date)
 // THE TREE WRITTEN — a node an element, each entry a Field that says its kind (see the header).
 class ibXmlTreeWriting {
 public:
-	ibXmlTreeWriting(ibXmlWriter& writer, const std::function<ibString(ibClassID)>& resolveType,
-		const std::function<ibClassID(const ibString&)>& lookupType)
+	ibXmlTreeWriting(ibXmlWriter& writer, const std::function<ibString(ibClassId)>& resolveType,
+		const std::function<ibClassId(const ibString&)>& lookupType)
 		: m_writer(writer), m_resolveType(resolveType), m_lookupType(lookupType) {}
 
 	void WriteNode(const ibDataNode& node, int depth)
 	{
 		CheckDepth(depth, 0);
 		m_writer.WriteStartElement(ibT("Node"), ibString());
-		const ibClassID valueType = ValueTypeOf(node);
+		const ibClassId valueType = ValueTypeOf(node);
 		// The node's own type: the value's (an element of a list) is said once, by xsi:type; none, on a value's node
 		// (the root a value is packed into), is an empty Type - read without it, the node is of the value's type.
 		if (valueType != 0 && node.GetClsid() == 0)
@@ -203,7 +203,7 @@ public:
 
 private:
 	// A type by its name, or by its number where the resolver names none.
-	ibString TypeName(ibClassID clsid) const
+	ibString TypeName(ibClassId clsid) const
 	{
 		const ibString name = m_resolveType ? m_resolveType(clsid) : ibString();
 		return !name.IsEmpty() ? name : ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid));
@@ -212,7 +212,7 @@ private:
 	// ⭐ A VALUE SAYS ITS TYPE BY XML'S OWN MEANS: `xsi:type` - XML Schema's word for a primitive (xs:decimal,
 	// xs:string, xs:boolean, xs:dateTime), the type's name for the rest - and a Null `xsi:nil`. A primitive with
 	// nothing but its payload is that payload, as the element's text: true when the node is written whole here.
-	bool WriteValueType(const ibDataNode& node, ibClassID valueType)
+	bool WriteValueType(const ibDataNode& node, ibClassId valueType)
 	{
 		// Both namespaces on the outermost value, which everything inside it then shares - xs whether or not anything
 		// in it turns out a primitive: declared where one first needed it, every element of a list would carry its own.
@@ -269,7 +269,7 @@ private:
 
 	// A value's type by its name where that name reads back as the same type, by its number otherwise: a value's type
 	// is its identity, and two types answering to one name would read back as the wrong one.
-	ibString ValueTypeName(ibClassID clsid) const
+	ibString ValueTypeName(ibClassId clsid) const
 	{
 		const ibString name = m_resolveType ? m_resolveType(clsid) : ibString();
 		if (!name.IsEmpty() && (!m_lookupType || NameReadsBackAs(name, clsid)))
@@ -279,7 +279,7 @@ private:
 
 	// The question asked of the lookup is "is this the name of that type": one that refuses the name answers no, and
 	// the type is written by its number - nothing is lost, the number is the type.
-	bool NameReadsBackAs(const ibString& name, ibClassID clsid) const
+	bool NameReadsBackAs(const ibString& name, ibClassId clsid) const
 	{
 		try {
 			return m_lookupType(name) == clsid;
@@ -362,8 +362,8 @@ private:
 	void Kind(const ibChar* kind) { m_writer.WriteAttribute(ibT("Kind"), ibString(), kind); }
 
 	ibXmlWriter& m_writer;
-	const std::function<ibString(ibClassID)>& m_resolveType;
-	const std::function<ibClassID(const ibString&)>& m_lookupType;   // a value's type by name only where it reads back
+	const std::function<ibString(ibClassId)>& m_resolveType;
+	const std::function<ibClassId(const ibString&)>& m_lookupType;   // a value's type by name only where it reads back
 };
 
 // …AND READ BACK — walked over the document the core's parser read whole (ibXmlDocument: one road from XML text to a
@@ -371,7 +371,7 @@ private:
 // open is the parser's to refuse — the tree holds none.
 class ibXmlTreeReading {
 public:
-	explicit ibXmlTreeReading(const std::function<ibClassID(const ibString&)>& lookupType) : m_lookupType(lookupType) {}
+	explicit ibXmlTreeReading(const std::function<ibClassId(const ibString&)>& lookupType) : m_lookupType(lookupType) {}
 
 	ibDataNode ReadRoot(const ibXmlDocument& xml)
 	{
@@ -416,14 +416,14 @@ private:
 	ibDataNode ReadNode(const ibXmlNode& start, int depth)
 	{
 		CheckDepth(depth, start.GetLine());
-		ibClassID clsid = 0;
-		ibMetaID metaId = 0;
+		ibClassId clsid = 0;
+		ibMetaId metaId = 0;
 		ibString type, id;
 		const bool typed = AttributeOf(start, m_typeName, type);
 		if (typed && !type.IsEmpty()) {   // empty: no type of its own
 			unsigned long long number = 0;
 			if (type.ToULongLong(&number))
-				clsid = static_cast<ibClassID>(number);
+				clsid = static_cast<ibClassId>(number);
 			else
 				clsid = LookUp(type, start.GetLine());
 		}
@@ -431,13 +431,13 @@ private:
 			long long number = 0;
 			if (!id.ToLongLong(&number))
 				ibCoreException::Error(_("ibXmlProvider: Id '%s' is no number, line %llu"), id, start.GetLine());
-			metaId = static_cast<ibMetaID>(number);
+			metaId = static_cast<ibMetaId>(number);
 		}
 
 		// A value's type, said by xsi:type or xsi:nil, becomes its first field again, as the value writes it; with no
 		// Type of its own the node is of the value's type.
 		const ibSchemaType* schema = nullptr;
-		const ibClassID valueType = ReadValueType(start, schema);
+		const ibClassId valueType = ReadValueType(start, schema);
 		ibDataNode node(typed ? clsid : valueType, metaId);
 		if (valueType != 0)
 			node.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(valueType)));
@@ -482,7 +482,7 @@ private:
 
 	// xsi:nil="true" - a Null; xsi:type - XML Schema's primitive (`schema` then says which), or a type by its name or
 	// its number. 0: neither is there.
-	ibClassID ReadValueType(const ibXmlNode& start, const ibSchemaType*& schema) const
+	ibClassId ReadValueType(const ibXmlNode& start, const ibSchemaType*& schema) const
 	{
 		ibString word;
 		if (AttributeOf(start, m_xsiNilName, word)) {
@@ -519,15 +519,15 @@ private:
 		unsigned long long number = 0;
 		if (word.ToULongLong(&number) && number != 0
 			&& ibString::Format(ibT("%llu"), number) == word)
-			return static_cast<ibClassID>(number);
-		const ibClassID clsid = LookUp(word, start.GetLine());
+			return static_cast<ibClassId>(number);
+		const ibClassId clsid = LookUp(word, start.GetLine());
 		if (clsid == 0)
 			ibCoreException::Error(_("ibXmlProvider: no type is called '%s', line %llu"), word, start.GetLine());
 		return clsid;
 	}
 
 	// A type by its name; a lookup that refuses the name in its own words is refused here, at the text's line.
-	ibClassID LookUp(const ibString& name, unsigned long long line) const
+	ibClassId LookUp(const ibString& name, unsigned long long line) const
 	{
 		if (!m_lookupType)
 			return 0;
@@ -704,7 +704,7 @@ private:
 		ibCoreException::Error(_("ibXmlProvider: no kind is called '%s', line %llu"), kind, start.GetLine());
 	}
 
-	const std::function<ibClassID(const ibString&)>& m_lookupType;
+	const std::function<ibClassId(const ibString&)>& m_lookupType;
 	// The attributes' names, made once for the walk rather than for every lookup.
 	const ibString m_typeName = ibT("Type"), m_idName = ibT("Id"), m_fieldName = ibT("Name"),
 		m_kindName = ibT("Kind"), m_encodingName = ibT("Encoding"), m_xsiTypeName = ibT("xsi:type"),

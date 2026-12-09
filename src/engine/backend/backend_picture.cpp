@@ -148,7 +148,7 @@ ibDataValue ibBackendPicture::SendPicture(const ibPictureDescription& pictureDes
 	return ibDataValue::String(pictureDesc.m_meta_guid.str() + ibT('#') + picture->GetValueAsVersion().str());
 }
 
-ibString ibBackendPicture::SendPicture(const ibPictureID& id)
+ibString ibBackendPicture::SendPicture(const ibPictureId& id)
 {
 	return id != 0 ? ibString::Format(ibT("%llu"), static_cast<unsigned long long>(id)) : ibString();
 }
@@ -156,7 +156,7 @@ ibString ibBackendPicture::SendPicture(const ibPictureID& id)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma region __picture_factory_h__
-bool ibBackendPicture::IsRegisterPicture(const ibPictureID& id)
+bool ibBackendPicture::IsRegisterPicture(const ibPictureId& id)
 {
 	if (ibPictureRegistry::IsRegisterPicture(id))
 		return true;
@@ -168,7 +168,7 @@ bool ibBackendPicture::IsRegisterPicture(const ibPictureID& id)
 	return false;
 }
 
-ibPicture ibBackendPicture::GetPicture(const ibPictureID& id)
+ibPicture ibBackendPicture::GetPicture(const ibPictureId& id)
 {
 	const ibPicture registered = ibPictureRegistry::GetPicture(id);
 	if (registered.IsOk())

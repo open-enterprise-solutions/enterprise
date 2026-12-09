@@ -8,7 +8,7 @@
 // The document a GRIDBOX shows, and an attribute type in its own right: creating the control creates
 // the variable, and a composition composes INTO it. Named here so a window can offer the type without
 // re-deriving the id from its registration key.
-constexpr ibClassID g_valueSpreadsheetCLSID = value_to_clsid("VL_SPSTD");
+constexpr ibClassId g_valueSpreadsheetCLSID = value_to_clsid("VL_SPSTD");
 
 void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const ibValue* ctx);
 

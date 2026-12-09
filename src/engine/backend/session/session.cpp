@@ -171,13 +171,13 @@ private:
 	{
 		std::vector<std::shared_ptr<const ibBackendQueryable>> sources;
 		query.GetSources(sources);
-		std::vector<ibMetaID> seen;
+		std::vector<ibQueryId> seen;
 		for (const std::shared_ptr<const ibBackendQueryable>& source : sources) {
 			if (source == nullptr)
 				continue;
 			const ibValueMetaObjectGenericData* srcMeta = FindSourceMetaObject(source);
 			if (srcMeta != nullptr) {
-				const ibMetaID tableId = source->GetQueryTableId();
+				const ibQueryId tableId = source->GetQueryTableId();
 				if (std::find(seen.begin(), seen.end(), tableId) != seen.end())
 					continue;
 				seen.push_back(tableId);

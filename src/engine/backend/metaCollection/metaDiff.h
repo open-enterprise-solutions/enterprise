@@ -28,14 +28,14 @@
 // generic folder art (wxART_COMMON_FOLDER) instead of looking up a
 // per-class glyph. Mirrors the m_treeSHARED umbrella in
 // treeApplication_impl.cpp (line 1473).
-inline constexpr ibClassID g_diffSharedUmbrellaClsid = make_clsid("UI_COMN", ibClassKind_None);   // header-defined: constexpr + ODR-safe
+inline constexpr ibClassId g_diffSharedUmbrellaClsid = make_clsid("UI_COMN", ibClassKind_None);   // header-defined: constexpr + ODR-safe
 
 // Sentinel CLSID for the synthetic "Properties" group node the walker
 // inserts under every paired metadata object. Contains one child row
 // per property (m_propertyName / m_leftValue / m_rightValue on the
 // child record); the comparison itself is property-by-property via
 // CompareObject, so this group makes the property-level delta visible.
-inline constexpr ibClassID g_diffPropertiesGroupClsid = make_clsid("UI_PROP", ibClassKind_None);   // header-defined: constexpr + ODR-safe
+inline constexpr ibClassId g_diffPropertiesGroupClsid = make_clsid("UI_PROP", ibClassKind_None);   // header-defined: constexpr + ODR-safe
 
 enum class ibMetaDiffStatus {
 	// CompareObject returned true and recursive children match: identical.
@@ -89,7 +89,7 @@ struct BACKEND_API ibMetaDiffRecord {
 	// these between every pair node and its actual object children, so
 	// the diff tree mirrors the standard metadata-tree shape (see
 	// treeApplication_impl.cpp FillData).
-	ibClassID m_groupClsid = 0;
+	ibClassId m_groupClsid = 0;
 
 	// Property-row mode. When non-empty, this record represents a
 	// single ibProperty of the parent paired object — m_left/m_right
@@ -111,7 +111,7 @@ struct BACKEND_API ibMetaDiffRecord {
 
 	// Best CLSID for icon rendering — group's own class for synthetic
 	// rows, the wrapped object's class otherwise.
-	ibClassID GetIconClsid() const {
+	ibClassId GetIconClsid() const {
 		if (m_groupClsid != 0) return m_groupClsid;
 		const ibValueMetaObject* obj = GetAnyObject();
 		return obj != nullptr ? obj->GetClassType() : 0;
@@ -152,13 +152,13 @@ public:
 	// Attributes, ...). Mirrors the constants in
 	// treeApplication_impl.cpp. Returns a hex-formatted fallback for
 	// unknown CLSIDs so the UI never shows an empty string.
-	static ibString GroupLabelFor(ibClassID clsid);
+	static ibString GroupLabelFor(ibClassId clsid);
 
 	// Canonical sort rank for a group CLSID. Lower rank = appears first
 	// in the standard metadata tree (see treeApplication_impl.cpp).
 	// Used by the walker to emit groups in the same order the studio
 	// shows them. Unknown CLSIDs sort after the known ones.
-	static int GroupOrderRank(ibClassID clsid);
+	static int GroupOrderRank(ibClassId clsid);
 
 private:
 
@@ -177,7 +177,7 @@ private:
 	// the group record and then a pair record per matched-by-GUID child,
 	// plus OnlyInLeft / OnlyInRight for unmatched children.
 	static void WalkGroup(
-		ibClassID clsid,
+		ibClassId clsid,
 		ibValueMetaObject* leftParent,
 		ibValueMetaObject* rightParent,
 		int depth,

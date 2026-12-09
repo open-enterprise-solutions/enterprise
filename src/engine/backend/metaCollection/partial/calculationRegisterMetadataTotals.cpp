@@ -428,7 +428,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectCalculationRegister::
 			columns.push_back(ibRegAttributeColumn(resource));
 		// The two positions are positions OF the action period's start — numbered over it (ibRegDerivedColumnId).
 		const ibTypeDescription& day = GetActionPeriodStart()->GetTypeDesc();
-		const ibMetaID dayId = GetActionPeriodStart()->GetMetaID();
+		const ibQueryId dayId = GetActionPeriodStart()->GetColumnId();
 		columns.push_back(ibTempColumn(ibCalcFactColumn::PositionStart, ibCalcPositionFirst, day, ibRegDerivedColumnId(dayId, 1),
 			GetMetaData(), _("Position start"), ibBackendQueryColumn::Kind::Computed).StandsFor(GetActionPeriodStart()->GetQueryColumn()));
 		columns.push_back(ibTempColumn(ibCalcFactColumn::PositionEnd, ibCalcPositionLast, day, ibRegDerivedColumnId(dayId, 2),
@@ -478,17 +478,17 @@ ibCalcNarrowing ibCalcNarrowingOf(const ibValueMetaObjectCalculationRegister* re
 	//                Where the two days are the record's own (`pieces` false), they are the subject's, as its month is.
 	enum class Reach { Everywhere, Subject, PieceStart, PieceEnd };
 	struct Narrows { const ibValueMetaObjectAttributeBase* m_attribute; Reach m_reach; bool m_dated; };
-	std::map<ibMetaID, Narrows> narrows;
+	std::map<ibQueryId, Narrows> narrows;
 	for (const ibValueMetaObjectDimension* dimension : reg->GetDimensionArrayObject())
-		narrows[dimension->GetMetaID()] = { dimension, Reach::Everywhere, false };
-	narrows[reg->GetCalculationType()->GetMetaID()] = { reg->GetCalculationType(), Reach::Subject, false };
-	narrows[reg->GetActionPeriod()->GetMetaID()] = { reg->GetActionPeriod(), Reach::Subject, true };
-	narrows[reg->GetActionPeriodStart()->GetMetaID()] = { reg->GetActionPeriodStart(), pieces ? Reach::PieceStart : Reach::Subject, true };
-	narrows[reg->GetActionPeriodEnd()->GetMetaID()] = { reg->GetActionPeriodEnd(), pieces ? Reach::PieceEnd : Reach::Subject, true };
+		narrows[dimension->GetColumnId()] = { dimension, Reach::Everywhere, false };
+	narrows[reg->GetCalculationType()->GetColumnId()] = { reg->GetCalculationType(), Reach::Subject, false };
+	narrows[reg->GetActionPeriod()->GetColumnId()] = { reg->GetActionPeriod(), Reach::Subject, true };
+	narrows[reg->GetActionPeriodStart()->GetColumnId()] = { reg->GetActionPeriodStart(), pieces ? Reach::PieceStart : Reach::Subject, true };
+	narrows[reg->GetActionPeriodEnd()->GetColumnId()] = { reg->GetActionPeriodEnd(), pieces ? Reach::PieceEnd : Reach::Subject, true };
 	// …and what makes a row a record's: a payroll asks for its own records' days by the recorder.
-	narrows[reg->GetRegisterRecorder()->GetMetaID()] = { reg->GetRegisterRecorder(), Reach::Subject, false };
-	narrows[reg->GetRegisterLineNumber()->GetMetaID()] = { reg->GetRegisterLineNumber(), Reach::Subject, false };
-	narrows[reg->GetRegistrationPeriod()->GetMetaID()] = { reg->GetRegistrationPeriod(), Reach::Subject, true };
+	narrows[reg->GetRegisterRecorder()->GetColumnId()] = { reg->GetRegisterRecorder(), Reach::Subject, false };
+	narrows[reg->GetRegisterLineNumber()->GetColumnId()] = { reg->GetRegisterLineNumber(), Reach::Subject, false };
+	narrows[reg->GetRegistrationPeriod()->GetColumnId()] = { reg->GetRegistrationPeriod(), Reach::Subject, true };
 
 	struct Term { std::shared_ptr<const ibBackendQueryColumn> m_col; ibValue m_value; ibQueryBinOp m_op; bool m_everywhere; };
 	std::vector<Term> terms;
@@ -622,7 +622,7 @@ ibQueryRamTable ibCalcFactQueryable::ComputeRows(const std::vector<ibQueryCondit
 				ibRegConditionOn(surface, m_condition, [](const std::shared_ptr<const ibBackendQueryColumn>&) { return true; }), ibT("v")))
 			q.Where(exact);
 	// One buffer for every row, laid down whole (AppendRow, #646).
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	ids.reserve(columns.size());
 	for (const std::shared_ptr<const ibBackendQueryColumn>& column : columns)
 		ids.push_back(column->GetColumnId());
@@ -643,7 +643,7 @@ ibQueryRamTable ibCalcFactQueryable::ComputeRows(const std::vector<ibQueryCondit
 
 ibString ibCalcFactSourceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_meta->GetClassType());
+	return ibValue::GetNameObjectFromId(m_meta->GetClassType());
 }
 
 ibString ibCalcFactSourceDescriptor::GetName() const
@@ -1145,16 +1145,16 @@ ibValue ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ib
 	// The fast table the answer is filled into (ibQueryRamTable::ToValueTable loads it), its columns numbered in the
 	// order they stand: the line, a figure each, a section each.
 	ibQueryRamTable table;
-	const ibMetaID lineColumn = 1;
+	const ibQueryId lineColumn = 1;
 	table.AddColumn(lineColumn, ibT("LineNumber"), reg->GetRegisterLineNumber()->GetTypeDesc(),
 		reg->GetRegisterLineNumber()->GetSynonym());
-	std::vector<ibMetaID> figureColumns, sectionColumns;
+	std::vector<ibQueryId> figureColumns, sectionColumns;
 	for (const ibCalcBaseAsked::ibFigure& figure : asked.m_figures) {
-		table.AddColumn(figureColumns.emplace_back(static_cast<ibMetaID>(table.Columns().size() + 1)), figure.m_name, figure.m_resources.front().second->GetTypeDesc(),
+		table.AddColumn(figureColumns.emplace_back(static_cast<ibQueryId>(table.Columns().size() + 1)), figure.m_name, figure.m_resources.front().second->GetTypeDesc(),
 			figure.m_resources.front().second->GetSynonym());
 	}
 	for (const auto& section : asked.m_sections) {
-		table.AddColumn(sectionColumns.emplace_back(static_cast<ibMetaID>(table.Columns().size() + 1)), section.second->GetName(), section.second->GetTypeDesc(),
+		table.AddColumn(sectionColumns.emplace_back(static_cast<ibQueryId>(table.Columns().size() + 1)), section.second->GetName(), section.second->GetTypeDesc(),
 			section.second->GetSynonym());
 	}
 
@@ -1256,7 +1256,7 @@ static const ibChar* const ibCalcBaseName = ibT("Base");
 // …and a section's, after its field's: `EmployeeSection`.
 static const ibChar* const ibCalcBaseSectionName = ibT("Section");
 
-// The numbers a base column is derived by, over the metaID of what it is OF (ibRegDerivedColumnId): a figure over the
+// The numbers a base column is derived by, over the metaId of what it is OF (ibRegDerivedColumnId): a figure over the
 // base register's resource, a section over its field — so a register taking its base from itself publishes `Result`
 // and `ResultBase`, `Employee` and `EmployeeSection`, side by side.
 enum ibCalcBaseColumn {
@@ -1368,20 +1368,20 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectCalculationRegister::
 		ibRegSignAttribute(shape, field);
 
 	return m_surfaces.Obtain(ibCalcBaseName + base->GetName(), shape,
-		ibString::Format(ibT("%s_%s%i"), GetPhysicalTableName(), ibCalcBaseName, base->GetMetaID()), GetMetaData(),
+		ibString::Format(ibT("%s_%s%i"), GetPhysicalTableName(), ibCalcBaseName, base->GetAppMetaId()), GetMetaData(),
 		[&](std::vector<ibTempColumn>& columns)
 	{
 		for (const ibValueMetaObjectAttributeBase* attribute : record)
 			columns.push_back(ibRegAttributeColumn(attribute));
 		for (const ibValueMetaObjectResource* resource : resources) {
 			const ibString name = resource->GetName() + ibCalcBaseName;
-			columns.push_back(ibTempColumn(name, name, resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetMetaID(), ibCalcBaseColumn_Figure),
+			columns.push_back(ibTempColumn(name, name, resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetColumnId(), ibCalcBaseColumn_Figure),
 				GetMetaData(), ibRegColumnCaptionOf(resource->GetSynonym(), _("Base")),
 				ibBackendQueryColumn::Kind::Computed).StandsFor(resource->GetQueryColumn()));
 		}
 		for (const ibValueMetaObjectAttributeBase* field : sections)
 			columns.push_back(ibRegAttributeColumn(field, field->GetName() + ibCalcBaseSectionName,
-				ibRegColumnCaptionOf(field->GetSynonym(), _("Section")), ibRegDerivedColumnId(field->GetMetaID(), ibCalcBaseColumn_Section)));
+				ibRegColumnCaptionOf(field->GetSynonym(), _("Section")), ibRegDerivedColumnId(field->GetColumnId(), ibCalcBaseColumn_Section)));
 	});
 }
 
@@ -1428,22 +1428,22 @@ ibQueryRamTable ibCalcBaseQueryable::ComputeRows(const std::vector<ibQueryCondit
 		asking.push_back(ibCalcBaseRecordOf(m_reg, m_asked, record, one));
 
 	// ---- the base of each: a row a record and a section ----------------------------------------------------------
-	std::vector<ibMetaID> figureColumns, sectionColumns;
+	std::vector<ibQueryId> figureColumns, sectionColumns;
 	for (const ibCalcBaseAsked::ibFigure& figure : m_asked.m_figures)
-		figureColumns.push_back(ibRegDerivedColumnId(figure.m_resources.front().second->GetMetaID(), ibCalcBaseColumn_Figure));
+		figureColumns.push_back(ibRegDerivedColumnId(figure.m_resources.front().second->GetColumnId(), ibCalcBaseColumn_Figure));
 	for (const auto& section : m_asked.m_sections)
-		sectionColumns.push_back(ibRegDerivedColumnId(section.second->GetMetaID(), ibCalcBaseColumn_Section));
+		sectionColumns.push_back(ibRegDerivedColumnId(section.second->GetColumnId(), ibCalcBaseColumn_Section));
 
 	// One buffer for every row, laid down whole (AppendRow, #646): the figures and the sections are numbered below the
 	// record's own columns, and set cell by cell each went in ahead of them.
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	std::vector<ibValue> cells;
 	readBase.Resume();
 	ibCalcReadBase(m_reg, m_asked, asking, [&](size_t i, const std::vector<ibValue>& sections, const std::vector<ibNumber>& figures) {
 		ids.clear();
 		cells.clear();
 		for (size_t a = 0; a < record.size(); ++a) {
-			ids.push_back(record[a]->GetMetaID());
+			ids.push_back(record[a]->GetColumnId());
 			cells.push_back(records[i][a]);
 		}
 		for (size_t c = 0; c < figures.size(); ++c) {
@@ -1464,7 +1464,7 @@ ibQueryRamTable ibCalcBaseQueryable::ComputeRows(const std::vector<ibQueryCondit
 
 ibString ibCalcBaseSourceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_meta->GetClassType());
+	return ibValue::GetNameObjectFromId(m_meta->GetClassType());
 }
 
 ibString ibCalcBaseSourceDescriptor::GetName() const
@@ -1676,7 +1676,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectCalculationRegister::
 		for (const ibValueMetaObjectResource* resource : resources) {
 			for (const ibCalcSchedulePeriod period : periods) {
 				const ibString name = resource->GetName() + ibCalcSchedulePeriodName(period);
-				columns.push_back(ibTempColumn(name, name, resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetMetaID(), period),
+				columns.push_back(ibTempColumn(name, name, resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetColumnId(), period),
 					GetMetaData(), ibRegColumnCaptionOf(resource->GetSynonym(), ibCalcSchedulePeriodCaption(period)),
 					ibBackendQueryColumn::Kind::Computed).StandsFor(resource->GetQueryColumn()));
 			}
@@ -1787,7 +1787,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 			need(dimension);
 		for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks())
 			for (const ibValueMetaObjectAttributeBase* field : record)
-				if (field->GetMetaID() == link.m_field)
+				if (field->GetAppMetaId() == link.m_field)
 					need(field);
 		if (readsAction) {
 			need(m_reg->GetActionPeriodStart());
@@ -1890,7 +1890,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks()) {
 		const ibValueMetaObjectAttributeBase* dimension = metaData->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(link.m_dimension, true);
 		const size_t at = std::find_if(record.begin(), record.end(),
-			[&link](const ibValueMetaObjectAttributeBase* one) { return one->GetMetaID() == link.m_field; }) - record.begin();
+			[&link](const ibValueMetaObjectAttributeBase* one) { return one->GetAppMetaId() == link.m_field; }) - record.begin();
 		if (dimension != nullptr && at < record.size())
 			links.emplace_back(record[at]->GetQueryColumn(), dimension->GetQueryColumn());
 	}
@@ -2105,7 +2105,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		std::vector<const ibValueMetaObjectAttributeBase*> question;
 		for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks())
 			for (const ibValueMetaObjectAttributeBase* field : record)
-				if (field->GetMetaID() == link.m_field)
+				if (field->GetAppMetaId() == link.m_field)
 					question.push_back(field);
 		for (const Span& span : own) {
 			if (span.m_period == ibCalcSchedulePeriod_Action) {
@@ -2188,19 +2188,19 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	// ---- one row a record ----------------------------------------------------------------------------------------
 	// The sums that were asked for, by the ids their columns carry; a sum nobody asked for was not computed and its
 	// cell is not filled either.
-	std::vector<std::pair<size_t, ibMetaID>> filled;   // where in `sums`, and which column it is
+	std::vector<std::pair<size_t, ibQueryId>> filled;   // where in `sums`, and which column it is
 	for (size_t k = 0; k < resources.size(); ++k)
 		for (size_t p = 0; p < periods.size(); ++p)
 			if (std::find(asked.begin(), asked.end(), resources[k]->GetName() + ibCalcSchedulePeriodName(periods[p])) != asked.end())
-				filled.emplace_back(p * resources.size() + k, ibRegDerivedColumnId(resources[k]->GetMetaID(), periods[p]));
+				filled.emplace_back(p * resources.size() + k, ibRegDerivedColumnId(resources[k]->GetColumnId(), periods[p]));
 
 	// The ids a row lands under are the same for every row; one buffer serves them all, laid down whole (AppendRow,
 	// #646) — the sums are numbered below the record's own columns, and set cell by cell each went in ahead of them.
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	for (size_t a = 0; a < record.size(); ++a)
 		if (needed[a])
-			ids.push_back(record[a]->GetMetaID());
-	for (const std::pair<size_t, ibMetaID>& cell : filled)
+			ids.push_back(record[a]->GetColumnId());
+	for (const std::pair<size_t, ibQueryId>& cell : filled)
 		ids.push_back(cell.second);
 	std::vector<ibValue> cells;
 	cells.reserve(ids.size());
@@ -2212,7 +2212,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		for (size_t a = 0; a < record.size(); ++a)
 			if (needed[a])
 				cells.push_back(one[a]);
-		for (const std::pair<size_t, ibMetaID>& cell : filled)
+		for (const std::pair<size_t, ibQueryId>& cell : filled)
 			cells.emplace_back(sums[i][cell.first]);
 		out.AppendRow(ids, cells);
 	}
@@ -2226,7 +2226,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 
 ibString ibCalcScheduleDataSourceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_meta->GetClassType());
+	return ibValue::GetNameObjectFromId(m_meta->GetClassType());
 }
 
 ibString ibCalcScheduleDataSourceDescriptor::GetName() const

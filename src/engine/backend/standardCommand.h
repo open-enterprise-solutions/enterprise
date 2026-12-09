@@ -5,7 +5,7 @@
 #include "backend_picture.h"
 
 struct ibCommandItem {
-	ibActionID           m_actionId = ibNOT_FOUND;   // the action's id (ibNOT_FOUND = a separator)
+	ibActionId           m_actionId = ibNOT_FOUND;   // the action's id (ibNOT_FOUND = a separator)
 	ibString             m_name;
 	ibString             m_caption;
 	ibPictureDescription m_pictureDescription;
@@ -28,18 +28,18 @@ struct ibCommandItem {
 	ibString             m_shortcut;
 
 	ibCommandItem() {}
-	ibCommandItem(const ibActionID& actionId, const ibString& name, const ibString& caption,
+	ibCommandItem(const ibActionId& actionId, const ibString& name, const ibString& caption,
 		const ibPictureDescription& pictureDescription, bool pictureAndText = false, bool createInForm = false, ibValue* srcData = nullptr)
 		: m_actionId(actionId), m_name(name), m_caption(caption), m_pictureDescription(pictureDescription),
 		  m_pictureAndText(pictureAndText), m_createInForm(createInForm), m_srcData(srcData) {}
 	// …with its key, before the flags: `emplace_back(eEditValue, ibT("Edit"), _("Edit"), g_picEditCLSID, ibT("F2"))`.
-	ibCommandItem(const ibActionID& actionId, const ibString& name, const ibString& caption,
+	ibCommandItem(const ibActionId& actionId, const ibString& name, const ibString& caption,
 		const ibPictureDescription& pictureDescription, const ibString& shortcut, bool pictureAndText = false,
 		bool createInForm = false, ibValue* srcData = nullptr)
 		: ibCommandItem(actionId, name, caption, pictureDescription, pictureAndText, createInForm, srcData) { m_shortcut = shortcut; }
 	// …and the key written as a literal: without this one `ibT("F2")` goes to the flag of the first — a pointer converts
 	// to bool before it becomes a string.
-	ibCommandItem(const ibActionID& actionId, const ibString& name, const ibString& caption,
+	ibCommandItem(const ibActionId& actionId, const ibString& name, const ibString& caption,
 		const ibPictureDescription& pictureDescription, const ibChar* shortcut, bool pictureAndText = false,
 		bool createInForm = false, ibValue* srcData = nullptr)
 		: ibCommandItem(actionId, name, caption, pictureDescription, ibString(shortcut), pictureAndText, createInForm, srcData) {}
@@ -65,18 +65,18 @@ protected:
 	private:
 
 		// The single lookup primitive — every id-keyed accessor routes through here (nullptr on miss).
-		const ibCommandItem* FindByID(const ibActionID& lNumAction) const {
+		const ibCommandItem* FindById(const ibActionId& lNumAction) const {
 			auto iterator = std::find_if(m_vecAction.begin(), m_vecAction.end(), [lNumAction](const ibCommandItem& act) {
 				return lNumAction == act.m_actionId; });
 			return iterator != m_vecAction.end() ? &*iterator : nullptr;
 		}
 
-		bool ExistsAction(const ibActionID& lNumAction) const { return FindByID(lNumAction) != nullptr; }
+		bool ExistsAction(const ibActionId& lNumAction) const { return FindById(lNumAction) != nullptr; }
 
 		// The single construction/placement primitive — index < 0 appends at the end, otherwise inserts at
 		// index. All AddAction / InsertAction wrappers funnel through here (field order defined in ONE place),
 		// and it returns the placed item BY REF so a caller can chain a fluent setter right after.
-		ibCommandItem& EmplaceAction(int index, const ibActionID& lNumAction, const ibString& name, const ibString& caption,
+		ibCommandItem& EmplaceAction(int index, const ibActionId& lNumAction, const ibString& name, const ibString& caption,
 			const ibPictureDescription& pictureDescription, bool pictureAndText, bool createInForm, ibValue* srcData) {
 			ibASSERT(!ExistsAction(lNumAction));
 			ibValue* src = srcData ? srcData : m_srcData;
@@ -93,19 +93,19 @@ protected:
 
 		// ---- append at the end (returns the item BY REF — chain .SetModify(...) etc right after) -------------
 
-		ibCommandItem& AddAction(const ibString& name, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& AddAction(const ibString& name, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction(-1, lNumAction, name, ibEmptyString, ibPictureDescription(), false, createInForm, srcData);
 		}
 
-		ibCommandItem& AddAction(const ibString& name, const ibString& caption, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& AddAction(const ibString& name, const ibString& caption, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction(-1, lNumAction, name, caption, ibPictureDescription(), false, createInForm, srcData);
 		}
 
-		ibCommandItem& AddAction(const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& AddAction(const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction(-1, lNumAction, name, caption, pictureDescription, false, createInForm, srcData);
 		}
 
-		ibCommandItem& AddAction(const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, bool pictureAndText, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& AddAction(const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, bool pictureAndText, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction(-1, lNumAction, name, caption, pictureDescription, pictureAndText, createInForm, srcData);
 		}
 
@@ -113,25 +113,25 @@ protected:
 
 		// ---- insert at index (also returns the item BY REF) -------------------
 
-		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction((int)index, lNumAction, name, ibEmptyString, ibPictureDescription(), false, createInForm, srcData);
 		}
 
-		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibString& caption, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibString& caption, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction((int)index, lNumAction, name, caption, ibPictureDescription(), false, createInForm, srcData);
 		}
 
-		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction((int)index, lNumAction, name, caption, pictureDescription, false, createInForm, srcData);
 		}
 
-		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, bool pictureAndText, const ibActionID& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
+		ibCommandItem& InsertAction(unsigned int index, const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, bool pictureAndText, const ibActionId& lNumAction, bool createInForm = true, ibValue* srcData = nullptr) {
 			return EmplaceAction((int)index, lNumAction, name, caption, pictureDescription, pictureAndText, createInForm, srcData);
 		}
 
 		void InsertSeparator(unsigned int index) { m_vecAction.insert(m_vecAction.begin() + index, {}); }
 
-		void RemoveAction(const ibActionID& lNumAction) {
+		void RemoveAction(const ibActionId& lNumAction) {
 			auto iterator = std::find_if(m_vecAction.begin(), m_vecAction.end(), [lNumAction](const ibCommandItem& act) {
 				return lNumAction == act.m_actionId; });
 			if (iterator != m_vecAction.end()) m_vecAction.erase(iterator);
@@ -149,68 +149,68 @@ protected:
 
 		// ---- id-keyed accessors ----------------------------------------------
 
-		ibString GetNameByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		ibString GetNameById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			// wxString() rather than wxEmptyString: the two arms of ?: must agree, and
 			// wxEmptyString is a const wxChar* — MSVC converts, GCC calls it ambiguous.
 			return act != nullptr ? act->m_name : ibString();
 		}
 
-		ibString GetCaptionByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		ibString GetCaptionById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			if (act == nullptr)
 				return ibEmptyString;
 			return act->m_caption.Length() > 0 ? act->m_caption : act->m_name;
 		}
 
-		ibPictureDescription GetPictureByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		ibPictureDescription GetPictureById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_pictureDescription : ibPictureDescription();
 		}
 
-		bool IsCreatePictureAndText(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		bool IsCreatePictureAndText(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_pictureAndText : true;
 		}
 
-		bool IsCreateInForm(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		bool IsCreateInForm(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_createInForm : true;
 		}
 
-		bool IsDefault(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		bool IsDefault(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr && act->m_default;
 		}
 
-		bool IsEnabled(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		bool IsEnabled(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act == nullptr || act->m_enabled;
 		}
 
-		ibString GetGroupByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		ibString GetGroupById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_group : ibString();
 		}
 
-		ibString GetShortcutByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		ibString GetShortcutById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_shortcut : ibString();
 		}
 
-		ibValue* GetSourceDataByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		ibValue* GetSourceDataById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_srcData : nullptr;
 		}
 
 		// Does this action modify data? Unknown id → true (assume it does, so a view-only form greys it). Set at
 		// add time via the fluent AddAction(...).SetModify(false) — no separate id-keyed setter.
-		bool GetModifiesDataByID(const ibActionID& lNumAction) const {
-			const ibCommandItem* act = FindByID(lNumAction);
+		bool GetModifiesDataById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_modifiesData : true;
 		}
 
-		ibActionID GetID(unsigned int idx) const {
+		ibActionId GetId(unsigned int idx) const {
 			if (idx >= GetCount())
 				return ibNOT_FOUND;
 			return m_vecAction[idx].m_actionId;
@@ -227,10 +227,10 @@ public:
 	virtual ~ibStandardCommandSource() = default;
 
 	//support action
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType) = 0;
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) = 0;
 
 	// execute action
-	virtual void CallAsAction(const ibActionID& lNumAction, class ibBackendValueForm* srcForm) = 0;
+	virtual void CallAsAction(const ibActionId& lNumAction, class ibBackendValueForm* srcForm) = 0;
 };
 
 // A simplified, STANDALONE action-analog that lives ON THE MODEL — the model has NO ibStandardCommandSource of its
@@ -244,11 +244,11 @@ public:
 class ibStandardCommandTabular {
 public:
 	virtual ~ibStandardCommandTabular() {}
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const = 0;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const = 0;
 	// Runs the command by id against the CURRENT ROW; srcForm is the form that invoked it. (The Edit command DOES
 	// arrive here — its id still carries eStartEditingFlag, baked into the model's enum — so a list opens its object
 	// form; the front then ALSO opens the inline editor. See eStartEditingFlag above + the TableBox's CallAsAction.)
-	virtual void CallAsCommand(const ibActionID& lNumAction, const struct ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) = 0;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const struct ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) = 0;
 };
 
 #endif

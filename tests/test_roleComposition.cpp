@@ -45,12 +45,12 @@ public:
 
 // Role ids as a user carries them. Any distinct numbers will do: the fold looks
 // them up in the object's value map and never interprets them.
-constexpr ibRoleID kSales     = 1;
-constexpr ibRoleID kWarehouse = 2;
-constexpr ibRoleID kSeparator = 3;
+constexpr ibRoleId kSales     = 1;
+constexpr ibRoleId kWarehouse = 2;
+constexpr ibRoleId kSeparator = 3;
 
-ibUserRoleEntry Permitting(ibRoleID id)  { return ibUserRoleEntry(id, ibRoleCompositionMode_Union); }
-ibUserRoleEntry Restricting(ibRoleID id) { return ibUserRoleEntry(id, ibRoleCompositionMode_Intersection); }
+ibUserRoleEntry Permitting(ibRoleId id)  { return ibUserRoleEntry(id, ibRoleCompositionMode_Union); }
+ibUserRoleEntry Restricting(ibRoleId id) { return ibUserRoleEntry(id, ibRoleCompositionMode_Intersection); }
 
 ibRoleUserInfo Roles(std::vector<ibUserRoleEntry> entries) { return ibRoleUserInfo(entries); }
 

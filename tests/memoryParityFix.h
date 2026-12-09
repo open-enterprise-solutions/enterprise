@@ -29,7 +29,7 @@
 class ibTestRegionTable : public ibBackendQueryable
 {
 public:
-	static constexpr ibMetaID kRegion = 1, kQty = 2;
+	static constexpr ibMetaId kRegion = 1, kQty = 2;
 
 	ibTestRegionTable()
 	{
@@ -40,7 +40,7 @@ public:
 	}
 
 	ibString GetQueryTableName() const override { return ibT("t"); }
-	ibMetaID GetQueryTableId()   const override { return 100; }
+	ibQueryId GetQueryTableId()   const override { return 100; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_cols; }

@@ -87,7 +87,7 @@ private:
 	// its owner asked and told, as the inspector's door asks and tells it.
 	static bool SetProperty(ibPropertyObject* object, const ibDataNode& request);
 	// The column of that id of the value table an attribute holds — the property object its row shows; none: null.
-	static ibPropertyObject* FindColumnById(class ibFormAttributeValue* entry, ibMetaID id);
+	static ibPropertyObject* FindColumnById(class ibFormAttributeValue* entry, ibMetaId id);
 
 	// THE TREES BESIDE THE FORM — the desktop's (visualEditorAttributeTree.cpp, visualEditorCommandTree.cpp): the form's
 	// attributes, a row each; its commands in their three sections. A row's path read back as the client holds it.
@@ -107,7 +107,7 @@ private:
 		const std::function<void(ibValueFrame*)>& bind);
 	// THE DESKTOP EDITOR'S PASTE over the node the client copied (a control as the form draws it, its place in the sizer
 	// on its own node): put in the control pasted on, else in the first of its parents that can hold it, right after
-	// it — its ids this form's (the one numbering: GenerateNewID), its names unique on it. The control put, else none.
+	// it — its ids this form's (the one numbering: GenerateNewId), its names unique on it. The control put, else none.
 	ibValueFrame* PasteObject(ibValueFrame* dstObject, const ibDataNode& copied);
 	void InsertObject(ibValueFrame* object, ibValueFrame* parent, int pos = -1);
 	static int CalcPositionOfInsertion(ibValueFrame* selected, ibValueFrame* parent);

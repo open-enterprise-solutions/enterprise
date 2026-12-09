@@ -22,12 +22,12 @@ ibValue LoadValueTable(const std::vector<ibQueryRamColumn>& ramColumns, Rows& ra
 	const ibValue keep(table);
 
 	ibValueModelTable::ibValueModelColumnCollection* const columns = table->GetColumnCollection();
-	std::vector<ibMetaID> ids;   // each table column's id, in step with ramColumns
+	std::vector<ibQueryId> ids;   // each table column's id, in step with ramColumns
 	ids.reserve(ramColumns.size());
 	for (const ibQueryRamColumn& column : ramColumns) {
 		const auto* const added = columns->AddColumn(column.m_name, column.m_type,
 			column.m_caption.IsEmpty() ? column.m_name : column.m_caption);
-		ids.push_back(added != nullptr ? static_cast<ibMetaID>(added->GetColumnID()) : ibMetaID());
+		ids.push_back(added != nullptr ? static_cast<ibQueryId>(added->GetColumnId()) : ibQueryId());
 	}
 
 	// 🛑 THE ROWS GO IN WITHOUT A NOTIFY. AppendRow is the door a PERSON adds a row through: it notifies the
@@ -60,7 +60,7 @@ ibValue ibQueryRamTable::ToValueTable() &&
 	return LoadValueTable(m_columns, m_rows);
 }
 
-long ibQueryRamTable::AppendRow(const std::vector<ibMetaID>& ids, std::vector<ibValue>& cells)
+long ibQueryRamTable::AppendRow(const std::vector<ibQueryId>& ids, std::vector<ibValue>& cells)
 {
 	// By position and by pointer, never by iterator — a checked build registers each one under a global lock
 	// (rowValues.h).
@@ -71,7 +71,7 @@ long ibQueryRamTable::AppendRow(const std::vector<ibMetaID>& ids, std::vector<ib
 		if (ids[i] != 0)
 			order.push_back(i);
 	// By id, and of two under one id the earlier first — the later is laid over it below.
-	const ibMetaID* const id = ids.data();
+	const ibQueryId* const id = ids.data();
 	std::sort(order.data(), order.data() + order.size(),
 		[id](size_t a, size_t b) { return id[a] != id[b] ? id[a] < id[b] : a < b; });
 
@@ -89,8 +89,8 @@ long ibQueryRamTable::AppendRow(const std::vector<ibMetaID>& ids, std::vector<ib
 }
 
 void FoldBalancesForward(ibQueryRamTable& table,
-                         const std::vector<ibMetaID>& keyColumns,
-                         ibMetaID periodColumn,
+                         const std::vector<ibQueryId>& keyColumns,
+                         ibQueryId periodColumn,
                          const std::vector<ibBalanceFoldSlot>& slots,
                          const ibBalanceOpening& opening)
 {
@@ -106,14 +106,14 @@ void FoldBalancesForward(ibQueryRamTable& table,
 	auto keyOf = [&](long row) {
 		std::vector<ibValue> k;
 		k.reserve(keyColumns.size());
-		for (const ibMetaID id : keyColumns)
+		for (const ibQueryId id : keyColumns)
 			k.push_back(table.GetCell(row, id));
 		return k;
 	};
 
 	for (long r = 0; r < table.RowCount(); ++r) {
 		const std::vector<ibValue> key = keyOf(r);
-		std::map<ibMetaID, ibNumber>& carry = running[key];
+		std::map<ibQueryId, ibNumber>& carry = running[key];
 
 		for (const ibBalanceFoldSlot& s : slots) {
 			const ibNumber receipt = table.GetCell(r, s.m_receipt).GetNumber();

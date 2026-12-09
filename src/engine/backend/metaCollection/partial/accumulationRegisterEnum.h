@@ -38,7 +38,7 @@ class ibValueEnumAccumulationRegisterRecordType : public ibValueEnumeration<ibRe
 		AddEnumeration(eReceipt, ibT("Receipt"), ibTRANSLATE("Receipt"));
 	}
 };
-constexpr ibClassID g_enumRecordTypeCLSID = enum_to_clsid("EN_RETP");
+constexpr ibClassId g_enumRecordTypeCLSID = enum_to_clsid("EN_RETP");
 #pragma endregion 
 
 #endif

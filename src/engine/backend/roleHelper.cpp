@@ -51,7 +51,7 @@ bool ibAccessObject::AccessRight(const ibRole* role, const ibRoleUserInfo& roleI
 
 	// What THIS role says about the right, or nothing at all. "Never flipped in the editor" has no
 	// entry, and that silence is what both folds read as neutral.
-	const auto statedBy = [&](const ibRoleID& rid, bool& stated) -> bool {
+	const auto statedBy = [&](const ibRoleId& rid, bool& stated) -> bool {
 		stated = false;
 		const auto iterator_role = m_valRoles.find(rid);
 		if (iterator_role == m_valRoles.end())
@@ -98,7 +98,7 @@ bool ibAccessObject::AccessRight(const ibRole* role, const ibRoleUserInfo& roleI
 	return access;
 }
 
-bool ibAccessObject::SetRight(const ibRole* role, const ibRoleID& id, const bool& set)
+bool ibAccessObject::SetRight(const ibRole* role, const ibRoleId& id, const bool& set)
 {
 	if (role == nullptr)
 		return false;
@@ -143,7 +143,7 @@ bool ibAccessObject::LoadRole(ibReaderMemory& dataReader)
 		unsigned int countRole = dataRoleReader->r_u32(); m_valRoles.clear();
 		for (unsigned int idx = 0; idx < countRole; idx++) {
 			unsigned int countData = dataRoleReader->r_u32();
-			ibRoleID id = dataRoleReader->r_s32();
+			ibRoleId id = dataRoleReader->r_s32();
 			for (unsigned int idc = 0; idc < countData; idc++) {
 				ibString roleName = dataRoleReader->r_stringZ();
 				bool roleValue = dataRoleReader->r_u8();

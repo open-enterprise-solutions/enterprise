@@ -41,7 +41,7 @@ bool ibValueCompositionField::DoSerialize(ibDataNode& node) const {
 bool ibValueCompositionField::DoDeserialize(const ibDataNode& node) {
 	m_path = node.GetValue<ibString>(ibT("p"));
 	m_presentation = node.GetValue<ibString>(ibT("n"));
-	m_leafId = (ibMetaID)node.GetValue<std::int32_t>(ibT("l"));
+	m_leafId = (ibMetaId)node.GetValue<ibQueryId>(ibT("l"));
 	m_typeDescription = ibTypeDescription();
 	return true;
 }
@@ -66,7 +66,7 @@ bool ibValueCompositionPredefined::DoSerialize(ibDataNode& node) const
 
 bool ibValueCompositionPredefined::DoDeserialize(const ibDataNode& node)
 {
-	m_metaId  = (ibMetaID)node.GetValue<std::int32_t>(kPredefinedMetaId);
+	m_metaId  = (ibMetaId)node.GetValue<ibAppMetaId>(kPredefinedMetaId);
 	m_guid    = ibGuid(node.GetValue<ibString>(kPredefinedGuid));
 	m_written = node.GetValue<ibString>(kPredefinedText);
 	return true;

@@ -46,7 +46,7 @@ enum ibSegmentRank { ibSegmentRank_Literal = 0, ibSegmentRank_Parameter = 1, ibS
 
 // What every child of `owner` of the kind `clsid` is, the deleted ones aside.
 template <class T>
-std::vector<T*> Children(const ibValueMetaObject* owner, const ibClassID& clsid)
+std::vector<T*> Children(const ibValueMetaObject* owner, const ibClassId& clsid)
 {
 	std::vector<T*> children;
 	for (unsigned int idx = 0; idx < owner->GetChildCount(); idx++) {

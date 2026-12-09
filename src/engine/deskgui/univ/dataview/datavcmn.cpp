@@ -120,7 +120,7 @@ ibDataViewIndexListModel::ibDataViewIndexListModel(unsigned int initial_size)
 	unsigned int i;
 	for (i = 1; i < initial_size + 1; i++)
 		m_hash.Add(ibDataViewItem(wxUIntToPtr(i)));
-	m_nextFreeID = initial_size + 1;
+	m_nextFreeId = initial_size + 1;
 }
 
 void ibDataViewIndexListModel::Reset(unsigned int new_size)
@@ -137,7 +137,7 @@ void ibDataViewIndexListModel::Reset(unsigned int new_size)
 	for (i = 1; i < new_size + 1; i++)
 		m_hash.Add(ibDataViewItem(wxUIntToPtr(i)));
 
-	m_nextFreeID = new_size + 1;
+	m_nextFreeId = new_size + 1;
 
 	/* ibDataViewModel:: */ AfterReset();
 }
@@ -146,8 +146,8 @@ void ibDataViewIndexListModel::RowPrepended()
 {
 	m_ordered = false;
 
-	unsigned int id = m_nextFreeID;
-	m_nextFreeID++;
+	unsigned int id = m_nextFreeId;
+	m_nextFreeId++;
 
 	ibDataViewItem item(wxUIntToPtr(id));
 	m_hash.Insert(item, 0);
@@ -159,8 +159,8 @@ void ibDataViewIndexListModel::RowInserted(unsigned int before)
 {
 	m_ordered = false;
 
-	unsigned int id = m_nextFreeID;
-	m_nextFreeID++;
+	unsigned int id = m_nextFreeId;
+	m_nextFreeId++;
 
 	ibDataViewItem item(wxUIntToPtr(id));
 	m_hash.Insert(item, before);
@@ -169,8 +169,8 @@ void ibDataViewIndexListModel::RowInserted(unsigned int before)
 
 void ibDataViewIndexListModel::RowAppended()
 {
-	unsigned int id = m_nextFreeID;
-	m_nextFreeID++;
+	unsigned int id = m_nextFreeId;
+	m_nextFreeId++;
 
 	ibDataViewItem item(wxUIntToPtr(id));
 	m_hash.Add(item);
@@ -219,7 +219,7 @@ void ibDataViewIndexListModel::RowValueChanged(unsigned int row, unsigned int co
 unsigned int ibDataViewIndexListModel::GetRow(const ibDataViewItem& item) const
 {
 	if (m_ordered)
-		return wxPtrToUInt(item.GetID()) - 1;
+		return wxPtrToUInt(item.GetId()) - 1;
 
 	// assert for not found
 	return (unsigned int)m_hash.Index(item);
@@ -323,7 +323,7 @@ void ibDataViewVirtualListModel::RowValueChanged(unsigned int row, unsigned int 
 
 unsigned int ibDataViewVirtualListModel::GetRow(const ibDataViewItem& item) const
 {
-	return wxPtrToUInt(item.GetID()) - 1;
+	return wxPtrToUInt(item.GetId()) - 1;
 }
 
 ibDataViewItem ibDataViewVirtualListModel::GetItem(unsigned int row) const
@@ -338,11 +338,11 @@ bool ibDataViewVirtualListModel::HasDefaultCompare() const
 
 int ibDataViewVirtualListModel::Compare(const ibDataViewItem& item1,
 	const ibDataViewItem& item2,
-	unsigned int WXUNUSED(column),
+	ibModelId WXUNUSED(column),
 	bool ascending) const
 {
-	unsigned int pos1 = wxPtrToUInt(item1.GetID());  // -1 not needed here
-	unsigned int pos2 = wxPtrToUInt(item2.GetID());  // -1 not needed here
+	unsigned int pos1 = wxPtrToUInt(item1.GetId());  // -1 not needed here
+	unsigned int pos2 = wxPtrToUInt(item2.GetId());  // -1 not needed here
 
 	if (ascending)
 		return pos1 - pos2;
@@ -2811,7 +2811,7 @@ void ibDataViewTreeStore::DeleteAllItems()
 void
 ibDataViewTreeStore::GetValue(ibVariant& variant,
 	const ibDataViewItem& item,
-	unsigned int WXUNUSED(col)) const
+	ibModelId WXUNUSED(col)) const
 {
 	// if (col != 0) return;
 
@@ -2835,7 +2835,7 @@ ibDataViewTreeStore::GetValue(ibVariant& variant,
 bool
 ibDataViewTreeStore::SetValue(const ibVariant& variant,
 	const ibDataViewItem& item,
-	unsigned int WXUNUSED(col))
+	ibModelId WXUNUSED(col))
 {
 	// if (col != 0) return false;
 
@@ -2883,7 +2883,7 @@ unsigned int ibDataViewTreeStore::GetFirstFetch(const ibDataViewItem& parent,
 }
 
 int ibDataViewTreeStore::Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-	unsigned int WXUNUSED(column), bool WXUNUSED(ascending)) const
+	ibModelId WXUNUSED(column), bool WXUNUSED(ascending)) const
 {
 	ibDataViewTreeStoreNode* node1 = FindNode(item1);
 	ibDataViewTreeStoreNode* node2 = FindNode(item2);
@@ -2922,7 +2922,7 @@ ibDataViewTreeStoreNode* ibDataViewTreeStore::FindNode(const ibDataViewItem& ite
 	if (!item.IsOk())
 		return m_root;
 
-	return (ibDataViewTreeStoreNode*)item.GetID();
+	return (ibDataViewTreeStoreNode*)item.GetId();
 }
 
 ibDataViewTreeStoreContainerNode* ibDataViewTreeStore::FindContainerNode(const ibDataViewItem& item) const
@@ -2930,7 +2930,7 @@ ibDataViewTreeStoreContainerNode* ibDataViewTreeStore::FindContainerNode(const i
 	if (!item.IsOk())
 		return (ibDataViewTreeStoreContainerNode*)m_root;
 
-	ibDataViewTreeStoreNode* node = (ibDataViewTreeStoreNode*)item.GetID();
+	ibDataViewTreeStoreNode* node = (ibDataViewTreeStoreNode*)item.GetId();
 
 	if (!node->IsContainer())
 		return NULL;

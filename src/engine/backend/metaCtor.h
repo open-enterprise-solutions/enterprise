@@ -25,7 +25,7 @@
 // document's, and not the catalog's object.
 //
 // ⭐ ITS ID SAYS SO: kind | metaclass | ANY (clsid.h) — the kind of its members, the metaclass every value of
-// it carries, and a metaID that is none in particular. So the gate is the two ids compared (clsid_admits):
+// it carries, and a metaId that is none in particular. So the gate is the two ids compared (clsid_admits):
 // no membership to keep, nothing looked up, and a catalog added later is a member the moment it exists.
 class BACKEND_API ibCtorMetaAnyKind : public ibCtorValueTypeBase {
 public:
@@ -54,7 +54,7 @@ public:
 	// `CatalogRef` is stored as a reference (the `_RTRef` / `_RRRef` pair, columnSpread), with no second
 	// question asked anywhere. WHICH ones it admits is still its gate's answer, below.
 	ibCtorMetaAnyKind(const ibString& className, ibCtorObjectMetaType memberKind, ibClassMetaclass metaclass, const ibCtorAbstractType* metaClassCtor)
-		: ibCtorValueTypeBase(className, typeid(void), make_clsid_dynamic(kIbClsidAnyMetaID, metatype_to_kind(memberKind), metaclass)),
+		: ibCtorValueTypeBase(className, typeid(void), make_clsid_dynamic(kIbClsidAnyMetaId, metatype_to_kind(memberKind), metaclass)),
 		m_metaClassCtor(metaClassCtor) {
 	}
 
@@ -68,7 +68,7 @@ public:
 
 	// EMPTY PASSES (class id 0), as everywhere: a declaration says what a value
 	// IS when there is one, not that there is one.
-	virtual bool AllowValue(const ibClassID& clsid) const override {
+	virtual bool AllowValue(const ibClassId& clsid) const override {
 		return clsid == g_valueUndefinedCLSID || clsid_admits(GetClassType(), clsid);
 	}
 
@@ -79,7 +79,7 @@ private:
 // The family of one kind of a metaclass, by the metaclass's own name and the kind — `Catalog` and a
 // reference -> `CatalogRef`. Null when the metaclass has none (it has no types of that kind, or nothing
 // has registered yet), which callers treat as "nothing to tell". Asked where only the metaclass's name is
-// in hand; a member's family is its own id with the metaID left ANY (clsid_any_of, clsid.h).
+// in hand; a member's family is its own id with the metaId left ANY (clsid_any_of, clsid.h).
 inline ibCtorMetaAnyKind* ib_find_meta_any_kind(const ibString& metaClassName, ibCtorObjectMetaType memberKind) {
 	// A kind none is kept for (a selection, a tabular section) is not looked up: its name would be the
 	// metaclass's own.
@@ -94,7 +94,7 @@ template <class T>
 class ibCtorMetaClass : public ibCtorValueTypeBase {
 public:
 
-	ibCtorMetaClass(const ibString& className, const ibClassID& clsid) :ibCtorValueTypeBase(className, typeid(T), clsid) {}
+	ibCtorMetaClass(const ibString& className, const ibClassId& clsid) :ibCtorValueTypeBase(className, typeid(T), clsid) {}
 
 	virtual ibPicture GetClassIcon() const { return T::GetIconGroup(); }
 	virtual ibCtorObjectType GetObjectTypeCtor() const { return ibCtorObjectType::ibCtorObjectType_object_metadata; }

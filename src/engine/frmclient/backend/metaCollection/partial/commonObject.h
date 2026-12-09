@@ -54,7 +54,7 @@ public:
 		wxObjectDataPtr<ibPredefinedItem> GetPredefinedParent() const { return m_valueParent; }
 
 		const ibPredefinedRowDescription& GetPredefinedRow() const { return m_item.m_row; }
-		const std::map<ibMetaID, ibPredefinedRowDescriptionVector>& GetPredefinedTables() const { return m_item.m_tables; }
+		const std::map<ibAppMetaId, ibPredefinedRowDescriptionVector>& GetPredefinedTables() const { return m_item.m_tables; }
 
 		friend class ibValueMetaObjectRecordDataHierarchyMutableRef;
 

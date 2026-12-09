@@ -41,7 +41,7 @@ bool ibColumnViewInput::GetChoiceForm(ibPropertyList* property)
 
 	if (metaObject != nullptr) {
 		for (auto form : metaObject->GetFormArrayObject())
-			property->AppendItem(form->GetSynonym(), form->GetMetaID(), form->GetClassType(), form);
+			property->AppendItem(form->GetSynonym(), form->GetMetaId(), form->GetClassType(), form);
 	}
 
 	return true;
@@ -216,7 +216,7 @@ void ibColumnViewInput::OnSelectButtonPressed()
 		return;
 
 	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the metaobject's own).
-	const ibMetaID& formId = m_propertyChoiceForm->GetValueAsInteger();
+	const ibMetaId& formId = m_propertyChoiceForm->GetValueAsInteger();
 	const ibMetaData* const metaData = GetMetaData();
 	const ibValueMetaObject* choiceForm = (formId != ibNOT_FOUND && metaData != nullptr)
 		? metaData->FindAnyObjectByFilter(formId) : nullptr;
@@ -267,7 +267,7 @@ void ibColumnViewInput::OnPropertyRefresh()
 
 	// How a reference is picked — only where the column holds a reference.
 	bool hasReference = false;
-	for (const ibClassID& clsid : column->GetTypeDesc().GetClsidList())
+	for (const ibClassId& clsid : column->GetTypeDesc().GetClsidList())
 		hasReference = hasReference || ::IsReference(clsid);
 	HideProperty(m_propertyQuickChoice, !hasReference);
 	HideProperty(m_propertyChoiceFoldersAndItems, !hasReference);

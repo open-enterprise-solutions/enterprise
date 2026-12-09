@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "backend/moduleManager/moduleManager.h"
-#include "backend/backend_form.h"      // ibFormID, ibBackendMetaDocument — what a notifier is told about
+#include "backend/backend_form.h"      // ibFormId, ibBackendMetaDocument — what a notifier is told about
 #include "backend/value_ptr.h"
 #include "backend/ctorRegistry.h"
 #include "backend/restructureInfo.h"   // ibRestructureInfo — per-metadata restructure ledger (member below)
@@ -458,7 +458,7 @@ private:
 struct ibNameRequest {
 
 	// The kind whose names are compared.
-	ibClassID m_clsid = 0;
+	ibClassId m_clsid = 0;
 
 	// The name's stem; empty = "newItem".
 	ibString m_prefix;
@@ -468,7 +468,7 @@ struct ibNameRequest {
 
 	// Whom the name is for: its own entry under the parent is no collision (BuildNewName keeps an
 	// object's name through a paste or a merge while nobody else carries it). 0 — nobody.
-	ibMetaID m_metaId = 0;
+	ibMetaId m_metaId = 0;
 };
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -479,13 +479,13 @@ struct ibNameRequest {
 // works in it holds `shared_from_this()` for as long as it works — a session, a document, a tree, an external
 // object — and it goes with the last of them.
 class BACKEND_API ibMetaData : public std::enable_shared_from_this<ibMetaData> {
-	void DoGenerateNewID(ibMetaID& id, const ibValueMetaObject* top) const;
+	void DoGenerateNewId(ibMetaId& id, const ibValueMetaObject* top) const;
 
-	// The next id to hand out — see GenerateNewID. 0 = not seeded yet (the first call walks the tree
+	// The next id to hand out — see GenerateNewId. 0 = not seeded yet (the first call walks the tree
 	// once); reset to 0 whenever a new image is built, because a different application numbers
-	// from its own tree. Minting one is a write, so GenerateNewID is not const: every caller holds the
+	// from its own tree. Minting one is a write, so GenerateNewId is not const: every caller holds the
 	// metadata it adds an object to.
-	ibMetaID m_nextMetaId = 0;
+	ibMetaId m_nextMetaId = 0;
 public:
 
 	ibMetaData() :
@@ -615,8 +615,8 @@ public:
 		SayToNotifiers([](ibMetaDataNotifier* watching) { watching->MetaDataChanged(); });
 	}
 
-	virtual void SetVersion(const ibVersionID& version) = 0;
-	virtual ibVersionID GetVersion() const = 0;
+	virtual void SetVersion(const ibVersionId& version) = 0;
+	virtual ibVersionId GetVersion() const = 0;
 
 	// THE STATE OF THIS METADATA AS ONE VALUE — the MD5 of the serialised application, recomputed on
 	// every load and every save. An application answers with it; containers that have no such digest
@@ -644,9 +644,9 @@ public:
 
 	// runtime support — every factory answers with the OWNER, empty when nothing was made (see
 	// ibValue::CreateObject). A caller that needs the type asks the owner: `ibValuePtr<T> v = ...`.
-	virtual ibValue CreateObject(const ibClassID& clsid, ibValue** paParams = nullptr, const long lSizeArray = 0) const;
+	virtual ibValue CreateObject(const ibClassId& clsid, ibValue** paParams = nullptr, const long lSizeArray = 0) const;
 	virtual ibValue CreateObject(const ibString& className, ibValue** paParams = nullptr, const long lSizeArray = 0) const {
-		const ibClassID& clsid = GetIDObjectFromString(className);
+		const ibClassId& clsid = GetIdObjectFromString(className);
 		return CreateObject(clsid, paParams, lSizeArray);
 	}
 
@@ -667,10 +667,10 @@ public:
 	void UnRegisterCtor(const ibString& className);
 
 	// UNREGISTER BY IDENTITY — the door every metatype's teardown uses. A metaobject's clsid is
-	// CONSTRUCTIVE (its body IS the metaID), so it is the one key that a rename cannot move; the
+	// CONSTRUCTIVE (its body IS the metaId), so it is the one key that a rename cannot move; the
 	// by-name overload above computes its key from the CURRENT name, which is why teardown after a
 	// rename used to ask for a name nobody had registered and raise in the middle of a close.
-	void UnRegisterCtor(const ibClassID& clsid);
+	void UnRegisterCtor(const ibClassId& clsid);
 
 	// Mark the ctor NAME cache stale — see ibMetaImage::InvalidateCtorNames. Safe on a closed
 	// metadata (no image ⇒ nothing registered ⇒ nothing to recompute).
@@ -680,22 +680,22 @@ public:
 	virtual bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType) const;
 	virtual bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType, enum ibCtorObjectMetaType metaType) const;
 
-	virtual bool IsRegisterCtor(const ibClassID& clsid) const;
+	virtual bool IsRegisterCtor(const ibClassId& clsid) const;
 
-	virtual ibClassID GetIDObjectFromString(const ibString& className) const;
-	virtual ibString GetNameObjectFromID(const ibClassID& clsid, bool upper = false) const;
+	virtual ibClassId GetIdObjectFromString(const ibString& className) const;
+	virtual ibString GetNameObjectFromId(const ibClassId& clsid, bool upper = false) const;
 
-	ibClassID GetIDObjectFromMetaID(const ibMetaID& metaID, enum ibCtorObjectMetaType refType) const;
+	ibClassId GetIdObjectFromMetaId(const ibAppMetaId& metaId, enum ibCtorObjectMetaType refType) const;
 
 	virtual ibCtorMetaValueType* GetTypeCtor(const ibString& className) const;
-	virtual ibCtorMetaValueType* GetTypeCtor(const ibClassID& clsid) const;
+	virtual ibCtorMetaValueType* GetTypeCtor(const ibClassId& clsid) const;
 	virtual ibCtorMetaValueType* GetTypeCtor(const ibValueMetaObject* metaValue, enum ibCtorObjectMetaType refType) const;
 
 	virtual ibCtorAbstractType* GetAvailableCtor(const ibString& className) const;
-	virtual ibCtorAbstractType* GetAvailableCtor(const ibClassID& clsid) const;
+	virtual ibCtorAbstractType* GetAvailableCtor(const ibClassId& clsid) const;
 
 	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType() const;
-	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType(const ibClassID& clsid, enum ibCtorObjectMetaType refType) const;
+	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType(const ibClassId& clsid, enum ibCtorObjectMetaType refType) const;
 	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType(enum ibCtorObjectMetaType refType) const;
 
 	//get parent metadata 
@@ -832,7 +832,7 @@ public:
 	virtual bool CloseDatabase(const ibRuntimeRequest& request = ibRuntimeRequest()) = 0;
 
 	//metaobject
-	ibValueMetaObject* CreateMetaObject(const ibClassID& clsid,
+	ibValueMetaObject* CreateMetaObject(const ibClassId& clsid,
 		ibValueMetaObject* parentMetaObj, bool runObject = true);
 
 	// ⭐⭐ THE OTHER WAY AN OBJECT COMES INTO AN APPLICATION, AND IT IS A DOOR OF THE METADATA TOO
@@ -848,7 +848,7 @@ public:
 	// ⚠ AND A PASTE THAT FAILS LEAVES NOTHING BEHIND. Every call site carried that rule as its own
 	// two lines and one of them forgot, so a bad payload left a half-object standing in the
 	// application, invisible and saved with it. The rule belongs to the door.
-	ibValueMetaObject* PasteMetaObject(const ibClassID& clsid,
+	ibValueMetaObject* PasteMetaObject(const ibClassId& clsid,
 		ibValueMetaObject* parentMetaObj, class ibReaderMemory& reader);
 
 	// …and its opposite. Nothing is announced by a copy — nothing in the application changed —
@@ -877,7 +877,7 @@ public:
 
 	//any
 	template <std::derived_from<ibValueMetaObject> _T1 = ibValueMetaObject>
-	std::vector<_T1*> GetAnyArrayObject(const ibClassID& clsid, const bool use_child_filter = false) const {
+	std::vector<_T1*> GetAnyArrayObject(const ibClassId& clsid, const bool use_child_filter = false) const {
 		std::vector<_T1*> array;
 		FillArrayObjectByFilter<_T1, ibValueMetaObject>(array, { clsid });
 		return array;
@@ -885,7 +885,7 @@ public:
 
 	//any
 	template <std::derived_from<ibValueMetaObject> _T1 = ibValueMetaObject>
-	std::vector<_T1*> GetAnyArrayObject(const std::initializer_list<ibClassID> filter, const bool use_child_filter = false) const {
+	std::vector<_T1*> GetAnyArrayObject(const std::initializer_list<ibClassId> filter, const bool use_child_filter = false) const {
 		std::vector<_T1*> array;
 		FillArrayObjectByFilter<_T1, ibValueMetaObject>(array, filter, use_child_filter);
 		return array;
@@ -911,23 +911,23 @@ public:
 
 	//any
 	template <std::derived_from<ibValueMetaObject> _T1 = ibValueMetaObject, typename _T2>
-	const _T1* FindAnyObjectByFilter(const _T2& id, const ibClassID& clsid, const bool use_child_filter = false) const {
+	const _T1* FindAnyObjectByFilter(const _T2& id, const ibClassId& clsid, const bool use_child_filter = false) const {
 		return FindObjectByFilter<_T2, ibValueMetaObject, _T1>(id, { clsid }, use_child_filter);
 	}
 	template <std::derived_from<ibValueMetaObject> _T1 = ibValueMetaObject, typename _T2>
-	_T1* FindAnyObjectByFilter(const _T2& id, const ibClassID& clsid, const bool use_child_filter = false) {
+	_T1* FindAnyObjectByFilter(const _T2& id, const ibClassId& clsid, const bool use_child_filter = false) {
 		return FindObjectByFilter<_T2, ibValueMetaObject, _T1>(id, { clsid }, use_child_filter);
 	}
 
 	//any
 	template <std::derived_from<ibValueMetaObject> _T1 = ibValueMetaObject, typename _T2>
 	const _T1* FindAnyObjectByFilter(const _T2& id,
-		const std::initializer_list<ibClassID> filter, const bool use_child_filter = false) const {
+		const std::initializer_list<ibClassId> filter, const bool use_child_filter = false) const {
 		return FindObjectByFilter<_T2, ibValueMetaObject, _T1>(id, filter, use_child_filter);
 	}
 	template <std::derived_from<ibValueMetaObject> _T1 = ibValueMetaObject, typename _T2>
 	_T1* FindAnyObjectByFilter(const _T2& id,
-		const std::initializer_list<ibClassID> filter, const bool use_child_filter = false) {
+		const std::initializer_list<ibClassId> filter, const bool use_child_filter = false) {
 		return FindObjectByFilter<_T2, ibValueMetaObject, _T1>(id, filter, use_child_filter);
 	}
 
@@ -938,8 +938,8 @@ public:
 	// reference types) store the GUID and resolve back through these. One home for both the
 	// source- and meta-description memory serialisers (was a file-local duplicate). GetCommonGuid
 	// yields the COPY-guid mid-copy, so a binding inside a copied object points at the copy.
-	ibGuid  GuidByMetaId(const ibMetaID& id)  const;   // metaId -> stable guid (null if absent / not allowed)
-	ibMetaID MetaIdByGuid(const ibGuid& guid) const;   // guid -> live metaId (ibNOT_FOUND if unresolved)
+	ibGuid  GuidByMetaId(const ibAppMetaId& id)  const;   // metaId -> stable guid (null if absent / not allowed)
+	ibAppMetaId MetaIdByGuid(const ibGuid& guid) const;   // guid -> live metaId (ibNOT_FOUND if unresolved)
 
 	// ⭐ A METAID IS HANDED OUT ONCE PER OPEN APPLICATION, AND NEVER AGAIN.
 	//
@@ -962,7 +962,7 @@ public:
 	// Seeded lazily from the tree the first time it is asked (so an application just loaded
 	// continues after its highest id) and reset when a new image is built — a different
 	// application is a different numbering.
-	ibMetaID GenerateNewID();
+	ibMetaId GenerateNewId();
 
 	//generate new name
 	ibString GetNewName(ibValueMetaObject* parent, const ibNameRequest& request);
@@ -974,7 +974,7 @@ public:
 	//
 	// What only a metadata can do is turn a class id back into an instance of a
 	// APPLICATION type — a catalog reference, a document reference, an enum
-	// member — whose id is derived from a metaID no static table could know.
+	// member — whose id is derived from a metaId no static table could know.
 	// Everything else it REDIRECTS to the value level
 	// (compiler/valueSerialization.h), which owns the reading mechanism and the
 	// built-in classes. A type nobody has reads back empty: schema-on-read.
@@ -1016,7 +1016,7 @@ protected:
 	template <typename _T1 = ibValueMetaObject, typename _T2 = ibValueMetaObject>
 	bool FillArrayObjectByFilter(
 		std::vector<_T1*>& array,
-		const std::initializer_list<ibClassID> filter) const
+		const std::initializer_list<ibClassId> filter) const
 	{
 		const auto rootObject = GetRootMetaObject();
 		if (rootObject != nullptr)
@@ -1027,7 +1027,7 @@ protected:
 	template <typename _T1 = ibValueMetaObject, typename _T2 = ibValueMetaObject>
 	bool FillArrayObjectByFilter(
 		std::vector<_T1*>& array,
-		const std::initializer_list<ibClassID> filter,
+		const std::initializer_list<ibClassId> filter,
 		const bool use_child_filter) const
 	{
 		const auto rootObject = GetRootMetaObject();
@@ -1042,14 +1042,14 @@ protected:
 	template<typename _T1, typename _T2 = ibValueMetaObject, typename _T3 = ibValueMetaObject>
 	_T3* FindObjectByFilter(
 		const _T1& id,
-		const std::initializer_list<ibClassID> filter) const {
+		const std::initializer_list<ibClassId> filter) const {
 		return FindObjectByFilter<_T1, _T2, _T3>(id, filter, false);
 	}
 
 	template<typename _T1, typename _T2 = ibValueMetaObject, typename _T3 = ibValueMetaObject>
 	_T3* FindObjectByFilter(
 		const _T1& id,
-		const std::initializer_list<ibClassID> filter,
+		const std::initializer_list<ibClassId> filter,
 		const bool use_child_filter) const {
 		const auto rootObject = GetRootMetaObject();
 		if (rootObject != nullptr) {

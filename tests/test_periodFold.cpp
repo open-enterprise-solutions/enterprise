@@ -115,7 +115,7 @@ TEST(PeriodTruncate, IsIdempotent) {
 namespace {
 
 // Column ids for a one-resource, one-dimension fixture.
-enum : ibMetaID { kWarehouse = 1, kPeriod = 2, kIn = 10, kOut = 11, kTurn = 12, kOpen = 13, kClose = 14 };
+enum : ibMetaId { kWarehouse = 1, kPeriod = 2, kIn = 10, kOut = 11, kTurn = 12, kOpen = 13, kClose = 14 };
 
 ibBalanceFoldSlot OneSlot()
 {
@@ -146,7 +146,7 @@ void AddRow(ibQueryRamTable& t, const ibString& wh, int month, double in, double
     t.SetCell(r, kOut,       ibValue(out));
 }
 
-double Cell(const ibQueryRamTable& t, long row, ibMetaID id) { return t.GetCell(row, id).GetNumber().ToDouble(); }
+double Cell(const ibQueryRamTable& t, long row, ibMetaId id) { return t.GetCell(row, id).GetNumber().ToDouble(); }
 
 } // namespace
 

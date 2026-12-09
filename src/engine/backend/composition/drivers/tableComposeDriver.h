@@ -76,7 +76,7 @@ struct ibComposedColumn
 	ibString m_title;
 	ibString m_name;
 	ibString m_alias;
-	ibMetaID m_id    = 0;
+	ibMetaId m_id    = 0;
 	bool     m_hasId = false;   // …because 0 is a value
 };
 

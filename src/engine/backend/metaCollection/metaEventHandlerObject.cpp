@@ -33,7 +33,7 @@ long ibValueMetaObjectEventHandler::EventId(const ibString& eventName)
 	return static_cast<long>(ib_clsid_hash(eventName.ToUtf8().c_str()) & 0x7FFFFFFF);
 }
 
-bool ibValueMetaObjectEventHandler::Handles(const ibClassID& sourceType, long eventId) const
+bool ibValueMetaObjectEventHandler::Handles(const ibClassId& sourceType, long eventId) const
 {
 	// The number the property keeps, as it is kept: the door asks this on every event raised, and the
 	// property's own reading refills its list from the source first.

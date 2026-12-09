@@ -6,7 +6,7 @@
 #include "accountingRegister.h"
 
 #include <algorithm>   // std::find — the posting block is a handful of pointers
-#include <limits>      // std::numeric_limits — a saved field side's id must fit a metaID
+#include <limits>      // std::numeric_limits — a saved field side's id must fit a metaId
 #include <set>         // the fields laid out with the posting block, asked once per attribute
 #include "backend/metaCollection/dimension/metaDimensionObject.h"   // IsBalanceDimension — does this field split
 #include "backend/metaCollection/resource/metaResourceObject.h"     // IsBalanceResource  — the same question of a figure
@@ -58,7 +58,7 @@ ibValueMetaObjectAccountingRegister::~ibValueMetaObjectAccountingRegister()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectAccountingRegister::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectAccountingRegister::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND)
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -80,7 +80,7 @@ bool ibValueMetaObjectAccountingRegister::ReadData(const ibDataNode& node)
 	// THE SLOTS COME BACK FROM THE FILE, not from a count.
 	//
 	// Their number is the chart of accounts' business, but their IDS are theirs alone — an id is
-	// what the physical column is named after (fld<metaID>), so a slot rebuilt with a fresh one
+	// what the physical column is named after (fld<metaId>), so a slot rebuilt with a fresh one
 	// would point at a column holding no data. Read until the names run out: the file itself says
 	// how many were saved, and that is the only source that cannot disagree with what is stored.
 	// ⭐⭐ THE NAME MUST BE THE ONE THAT WAS WRITTEN — INCLUDING THE SIDE PREFIX.
@@ -90,7 +90,7 @@ bool ibValueMetaObjectAccountingRegister::ReadData(const ibDataNode& node)
 	// loop looked for the UNPREFIXED name only, so on a correspondence register it found nothing,
 	// broke on the first iteration, and left the debit slots to be re-created from scratch.
 	//
-	// Re-created means NEW METAIDS — and a metaID is what the physical column is named after. Every
+	// Re-created means NEW METAIDS — and a metaId is what the physical column is named after. Every
 	// load minted a fresh set: the saved application ended up holding slots the working one had
 	// never heard of, the id counter of each container marched on independently, and a dimension
 	// added afterwards was handed a number a slot in the other container already owned. The apply
@@ -198,16 +198,16 @@ bool ibValueMetaObjectAccountingRegister::ReadData(const ibDataNode& node)
 		for (const std::pair<ibString, ibDataValue>& entry : saved->Fields()) {
 			const bool credit = entry.first.StartsWith(ibT("Cr"));
 			long long field = 0;
-			// A metaID is an `int`: a number past it is not an id this application could have written.
+			// A metaId is an `int`: a number past it is not an id this application could have written.
 			if ((!credit && !entry.first.StartsWith(ibT("Dr"))) || !entry.first.Mid(2).ToLongLong(&field)
-			    || field <= 0 || field > std::numeric_limits<ibMetaID>::max())
+			    || field <= 0 || field > std::numeric_limits<ibMetaId>::max())
 				continue;
 
 			auto found = std::find_if(m_fieldSides.begin(), m_fieldSides.end(),
-				[field](const ibFieldSides& sides) { return sides.m_field == static_cast<ibMetaID>(field); });
+				[field](const ibFieldSides& sides) { return sides.m_field == static_cast<ibMetaId>(field); });
 			if (found == m_fieldSides.end()) {
 				ibFieldSides sides;
-				sides.m_field = static_cast<ibMetaID>(field);
+				sides.m_field = static_cast<ibMetaId>(field);
 				m_fieldSides.push_back(sides);
 				found = m_fieldSides.end() - 1;
 			}
@@ -312,7 +312,7 @@ bool ibValueMetaObjectAccountingRegister::WriteData(ibDataNode& node) const
 		}
 	}
 
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
 
 	node.SetProperty(m_propertyChartOfAccounts->GetName(), m_propertyChartOfAccounts->GetNodeValue());
 
@@ -322,7 +322,7 @@ bool ibValueMetaObjectAccountingRegister::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertySplitTotals->GetName(), m_propertySplitTotals->GetNodeValue());
 
 	// The two totals tables are written for their IDENTITY alone: the sub-node carries each object's
-	// metaID, which is what makes the id survive a save and what the schema differ matches the physical
+	// metaId, which is what makes the id survive a save and what the schema differ matches the physical
 	// table by.
 	m_totalsDr->SaveNode(node.Child(ibT("DebitTotals")));
 	m_totalsCr->SaveNode(node.Child(ibT("CreditTotals")));
@@ -531,19 +531,19 @@ void ibValueMetaObjectAccountingRegister::SyncFieldSides(const ibValueMetaObject
 	for (const auto resource : GetResourceArrayObject())
 		if (resource != nullptr && resource != leaving) fields.push_back(resource);
 
-	const auto sidesOf = [this](ibMetaID field) {
+	const auto sidesOf = [this](ibMetaId field) {
 		return std::find_if(m_fieldSides.begin(), m_fieldSides.end(),
 			[field](const ibFieldSides& sides) { return sides.m_field == field; });
 	};
 
 	for (const ibValueMetaObjectAttributeBase* field : fields) {
 		const bool perSide = IsKeptPerSide(field);
-		auto found = sidesOf(field->GetMetaID());
+		auto found = sidesOf(field->GetMetaId());
 		if (found == m_fieldSides.end()) {
 			if (!perSide || !createMissing)
 				continue;   // a side is made when it is first needed, and only by the copy that saves itself
 			ibFieldSides sides;
-			sides.m_field = field->GetMetaID();
+			sides.m_field = field->GetMetaId();
 			m_fieldSides.push_back(sides);
 			found = m_fieldSides.end() - 1;
 		}
@@ -571,7 +571,7 @@ void ibValueMetaObjectAccountingRegister::SyncFieldSides(const ibValueMetaObject
 	// The pairs whose field is gone.
 	for (auto it = m_fieldSides.begin(); it != m_fieldSides.end();) {
 		const bool alive = std::any_of(fields.begin(), fields.end(),
-			[&it](const ibValueMetaObjectAttributeBase* field) { return field->GetMetaID() == it->m_field; });
+			[&it](const ibValueMetaObjectAttributeBase* field) { return field->GetMetaId() == it->m_field; });
 		if (alive) {
 			++it;
 			continue;
@@ -587,7 +587,7 @@ void ibValueMetaObjectAccountingRegister::SyncFieldSides(const ibValueMetaObject
 // BRING THE SLOT SET IN LINE WITH THE CHART OF ACCOUNTS.
 //
 // The count is asked for, never stored here: the chart declares it, this register builds columns
-// from it. Slots are created once and REUSED — a metaID is the physical column name (fld<metaID>),
+// from it. Slots are created once and REUSED — a metaId is the physical column name (fld<metaId>),
 // so handing a slot a fresh id would point it at a column that does not hold its data. Lowering the
 // number therefore deactivates from the TAIL (the surplus stays alive, stops being contributed, and
 // its column drops at the next restructuring); raising it again finds the very same slots.
@@ -626,7 +626,7 @@ void ibValueMetaObjectAccountingRegister::SyncAccountDimensionSlots()
 			ibEmptyString, false, ibItemMode::ibItemMode_Item);
 
 		// The id is what makes each of them a column, and it is handed out by the create event — a
-		// slot born after the register's own creation has to ask for one itself. GenerateNewID is
+		// slot born after the register's own creation has to ask for one itself. GenerateNewId is
 		// monotonic, so a number it gets here can never be one a dropped slot used to own.
 		if (m_metaData != nullptr) {
 			kind->OnCreateMetaObject(m_metaData, 0);
@@ -649,7 +649,7 @@ void ibValueMetaObjectAccountingRegister::SyncAccountDimensionSlots()
 	// back off has to undo it just as plainly: with one side, the side is said by RecordType and the
 	// prefix would be noise.
 	//
-	// SAFE TO RENAME: a metaID is what names the physical column (fld<metaID>), and the id is
+	// SAFE TO RENAME: a metaId is what names the physical column (fld<metaId>), and the id is
 	// untouched here — this changes what the SCRIPT calls the field, which is exactly what the
 	// setting means. Applied on every Sync, so the names follow the setting in both directions,
 	// including for slots created under the previous one.
@@ -987,12 +987,12 @@ bool ibValueMetaObjectAccountingRegister::OnAfterCloseMetaObject()
 void ibValueMetaObjectAccountingRegister::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 }
 
 void ibValueMetaObjectAccountingRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 }
 
@@ -1014,7 +1014,7 @@ ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectAccountingRegister::CreateRe
 	return ibValuePtr<ibValueRecordSetObject>(new ibValueRecordSetObjectAccountingRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectAccountingRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectAccountingRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id) {
 	case eFormList: return ibSourcePtr<ibSourceDataObject>(ibCreateList(request, GetQueryable(), GetRegisterPeriod()->GetQueryColumn()));   // migrated onto the universal dynamic list

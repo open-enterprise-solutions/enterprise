@@ -208,7 +208,7 @@ public:
 		virtual void SelectControl(ibValueFrame* control) override { m_formHandler->SelectObject(control); }
 		// Its rows held or asked of the server, received with its values as its node has them.
 		virtual bool Fetch(ibValueFrame* control) override {
-			if (!m_formHandler->FetchRows(control->GetControlID()))
+			if (!m_formHandler->FetchRows(control->GetControlId()))
 				return false;
 			m_formHandler->Receive(m_formHandler->m_formNode);
 			return true;
@@ -465,7 +465,7 @@ public:
 		// through a reference-as-source"; m_loaded — its rows are there and not asked: written inline, or asked once by the
 		// source window, which lives for one choice.
 		ibVisualEditorAttributeTreeItemData(ibFormAttributeValue* entry, const std::vector<ibSourceHop>& path,
-			const std::vector<ibMetaID>& refTypes = {}, bool tableSection = false, ibClassID dropControl = 0,
+			const std::vector<ibAppMetaId>& refTypes = {}, bool tableSection = false, ibClassId dropControl = 0,
 			bool underList = false)
 			: m_entry(entry), m_path(path), m_refTypes(refTypes), m_tableSection(tableSection), m_dropControl(dropControl),
 			m_underList(underList) {}
@@ -477,20 +477,20 @@ public:
 		const ibCommandDescription& GetCommandDesc() const { return m_commandDesc; }
 		ibFormAttributeValue* GetEntry() const { return m_entry; }
 		const std::vector<ibSourceHop>& GetPath() const { return m_path; }
-		const std::vector<ibMetaID>& GetRefTypes() const { return m_refTypes; }
+		const std::vector<ibAppMetaId>& GetRefTypes() const { return m_refTypes; }
 		bool HasRef() const { return !m_refTypes.empty(); }
 		bool IsTableSection() const { return m_tableSection; }
 		bool IsLoaded() const { return m_loaded; }
 		void SetLoaded() { m_loaded = true; }
 		// The control-class CLSID this node maps to (0 = not draggable) — the server's, the drag's gate.
-		ibClassID GetDropControl() const { return m_dropControl; }
+		ibClassId GetDropControl() const { return m_dropControl; }
 		bool IsUnderList() const { return m_underList; }
 	private:
 		ibFormAttributeValue* m_entry = nullptr;
 		std::vector<ibSourceHop> m_path;
-		std::vector<ibMetaID> m_refTypes;
+		std::vector<ibAppMetaId> m_refTypes;
 		bool m_tableSection = false;
-		ibClassID m_dropControl = 0;
+		ibClassId m_dropControl = 0;
 		bool m_underList = false;
 		bool m_loaded = false;
 		ibCommandDescription m_commandDesc;
@@ -1087,7 +1087,7 @@ public:
 	virtual bool IsTreeExpanded() const { return true; }
 	virtual void SetTreeExpanded(bool value) {}
 
-	long long GetControlID() const { return m_controlId; }
+	long long GetControlId() const { return m_controlId; }
 	// Its node in the form as it is drawn — none: an empty node.
 	ibProtocolNode GetNode() const;
 

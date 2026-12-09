@@ -48,7 +48,7 @@ void WriteQueryFields(ibDataNode& into, const ibString& text, const ibMetaData* 
 
 // WHAT A DYNAMIC LIST OFFERS — the desktop's list settings window's answer (ibListSettingsPanel::BindFieldSource): the
 // fields of the table the list IS, and what its query adds on top; a name the table already offers is not added twice.
-void WriteListSourceFields(ibDataNode& into, ibMetaID mainTable, const ibString& text, const ibMetaData* metaData)
+void WriteListSourceFields(ibDataNode& into, const ibAppMetaId& mainTable, const ibString& text, const ibMetaData* metaData)
 {
 	ibDataNode& fields = into.Child(ibProtocol::ibView::ibComposer::Fields);
 	std::vector<ibTypeDescription> types;
@@ -68,7 +68,7 @@ void WriteListSourceFields(ibDataNode& into, ibMetaID mainTable, const ibString&
 			if (!node || node->IsTableSection())
 				continue;
 			ibWriteSettingsField(fields, node->GetSourceName(), node->GetSourceSynonym(),
-				static_cast<ibMetaID>(node->GetSourceId()), node->GetTypeValueDesc(),
+				static_cast<ibMetaId>(node->GetSourceId()), node->GetTypeValueDesc(),
 				node->GetColumn() == nullptr || node->GetColumn()->IsAvailable(), node->GetSourcePicture(), metaData);
 			types.push_back(node->GetTypeValueDesc());
 			names.push_back(node->GetSourceName());
@@ -172,11 +172,11 @@ bool ibFetchComposerRequest(const ibDataNode& request, ibDataNode& response, con
 		WriteQueryFields(response, request.GetValue<ibString>(ibProtocol::ibView::ibComposer::Text), metaData);
 		return true;
 	case ibProtocol::ibView::ibComposer::ibRequest::Expand: {
-		std::vector<ibMetaID> targets;
+		std::vector<ibAppMetaId> targets;
 		if (const auto listed = request.FindField(ibProtocol::ibView::ibComposer::Targets)) {
 			if (listed->Kind() == ibDataKind::Array)
 				for (const ibDataValue& id : listed->AsArray())
-					targets.push_back(static_cast<ibMetaID>(id.AsInt()));
+					targets.push_back(static_cast<ibMetaId>(id.AsInt()));
 		}
 		ibWriteSettingsTargetFields(response.Child(ibProtocol::ibView::ibComposer::Expanded), response.Child(ibProtocol::ibView::ibComposer::References),
 			targets, metaData);
@@ -184,17 +184,17 @@ bool ibFetchComposerRequest(const ibDataNode& request, ibDataNode& response, con
 	}
 	case ibProtocol::ibView::ibComposer::ibRequest::Source:
 		WriteListSourceFields(response, request.Has(ibProtocol::ibView::ibComposer::Id)
-			? static_cast<ibMetaID>(request.GetValue<std::int32_t>(ibProtocol::ibView::ibComposer::Id)) : static_cast<ibMetaID>(ibNOT_FOUND),
+			? static_cast<ibMetaId>(request.GetValue<ibAppMetaId>(ibProtocol::ibView::ibComposer::Id)) : static_cast<ibMetaId>(ibNOT_FOUND),
 			request.GetValue<ibString>(ibProtocol::ibView::ibComposer::Text), metaData);
 		return true;
 	case ibProtocol::ibView::ibComposer::ibRequest::Types: {
 		// What the desktop's type picker over a parameter offered — what a reference-shaped field may hold, asked of the
 		// application when the "..." is pressed; the client's picker shows only what the server offered.
-		std::vector<ibClassID> offered;
+		std::vector<ibClassId> offered;
 		ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType::ibSelectorDataType_reference, metaData, offered);
 		ibTypeDescription types;
 		std::vector<ibDataValue> ids;
-		for (const ibClassID& clsid : offered) {
+		for (const ibClassId& clsid : offered) {
 			types.AppendMetaType(clsid);
 			ids.push_back(ibDataValue::String(ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid))));
 		}

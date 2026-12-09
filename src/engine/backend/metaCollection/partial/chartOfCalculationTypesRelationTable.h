@@ -47,7 +47,7 @@ public:
 	// existed has no node for it, so the load leaves it at id 0 — and two such sections would then be
 	// ONE table name. The ids are handed out here, by the create event, exactly as a slot born after its
 	// register's creation asks for its own (accountingRegisterMetadata.cpp). Called from the chart's
-	// before-run, never from the load: GenerateNewID seeds itself ONCE from the tree it can see, and a
+	// before-run, never from the load: GenerateNewId seeds itself ONCE from the tree it can see, and a
 	// half-loaded tree would seed it below ids that are about to arrive.
 	//
 	// 🛑⭐ AND ONLY IN THE COPY THAT SAVES ITSELF. The schema is the diff of two snapshots and nothing
@@ -59,7 +59,7 @@ public:
 	// no table (the chart's list), no column (below), no relation a reading joins — until the edited copy,
 	// which did stamp it, is applied and saved.
 	bool StampIfNeverSaved(ibMetaData* metaData);
-	bool IsNeverSaved() const { return GetMetaID() == 0; }
+	bool IsNeverSaved() const { return GetMetaId() == 0; }
 
 	// …and the section SAYS it is not there, through the one question every metadata walk asks first
 	// (FillArrayObjectByFilter tests IsAllowed, which asks this) — so the schema, the object's sections
@@ -87,7 +87,7 @@ protected:
 	virtual bool FillArrayObjectByPredefinedAttribute(std::vector<ibValueMetaObjectAttributeBase*>& array) const override {
 		ibValueMetaObjectTableDataRef::FillArrayObjectByPredefinedAttribute(array);
 		// A column the saved section never carried is not a column of it yet — see StampIfNeverSaved.
-		if ((*m_propertyCalculationType)->GetMetaID() != 0)
+		if ((*m_propertyCalculationType)->GetMetaId() != 0)
 			array.push_back(m_propertyCalculationType->GetMetaObject());
 		return true;
 	}

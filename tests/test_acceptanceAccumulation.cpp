@@ -124,13 +124,13 @@ struct Movement {
 // projection in the statement's spelling, with an id of its own.
 class ProjectionHandle : public ibBackendColumnRawDB {
 public:
-	ProjectionHandle(const ibString& alias, ibMetaID id)
+	ProjectionHandle(const ibString& alias, ibQueryId id)
 		: ibBackendColumnRawDB(ibSqlAliasOf(alias), RawType::Number), m_id(SyntheticId(SyntheticKind::Output, id)) {}
 
-	ibMetaID GetColumnId() const override { return m_id; }
+	ibQueryId GetColumnId() const override { return m_id; }
 
 private:
-	ibMetaID m_id;
+	ibQueryId m_id;
 };
 
 struct AcceptanceAccumulation : ::testing::Test {
@@ -202,7 +202,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 		item->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 
 		reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
-			reference_to_clsid(document->GetMetaID(), clsid_metaclass(document->GetClassType())));
+			reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
 		ASSERT_TRUE(reg->HasMovementArm());
 		ASSERT_EQ(reg->GetTotalsPeriodUnit(), ibTotalsPeriod::Day);
@@ -363,7 +363,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 		if (found != recorders.end())
 			return found->second;
 		recorders[doc] = ibValue(ibValueReferenceDataObject::Create(
-			cfg.get(), document->GetMetaID(), ibGuid(ibGuid::newGuid())));
+			cfg.get(), document->GetMetaId(), ibGuid(ibGuid::newGuid())));
 		return recorders[doc];
 	}
 

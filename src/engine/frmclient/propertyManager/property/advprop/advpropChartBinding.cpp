@@ -38,22 +38,22 @@ public:
 } g_chartBindingLoader;
 
 // The row's value, its node form: an Array of ids; anything else (no value yet) holds none.
-std::vector<ibMetaID> ibPGChartBindingProperty::IdsOf(const ibVariant& value)
+std::vector<ibAppMetaId> ibPGChartBindingProperty::IdsOf(const ibVariant& value)
 {
-	std::vector<ibMetaID> ids;
+	std::vector<ibAppMetaId> ids;
 	const ibDataValue node = ibVariantSerializable::GetNodeValue(value);
 	if (node.Kind() != ibDataKind::Array)
 		return ids;
 	for (const ibDataValue& item : node.AsArray())
-		ids.push_back(static_cast<ibMetaID>(item.AsInt()));
+		ids.push_back(static_cast<ibMetaId>(item.AsInt()));
 	return ids;
 }
 
 // …named by the cell (ValueToString).
-ibVariant ibPGChartBindingProperty::ValueOf(const ibVariant& value, const std::vector<ibMetaID>& ids)
+ibVariant ibPGChartBindingProperty::ValueOf(const ibVariant& value, const std::vector<ibAppMetaId>& ids)
 {
 	std::vector<ibDataValue> items;
-	for (const ibMetaID id : ids)
+	for (const ibAppMetaId id : ids)
 		items.push_back(ibDataValue::Int(id));
 	return ibVariant(new ibVariantSerializable(ibDataValue::Array(items), wxEmptyString));
 }
@@ -74,7 +74,7 @@ ibPGChartBindingProperty::ibPGChartBindingProperty(const wxString& label, const 
 wxString ibPGChartBindingProperty::ValueToString(ibVariant& value, ibPGPropValFormatFlags WXUNUSED(flags)) const
 {
 	wxString text;
-	for (const ibMetaID id : IdsOf(value)) {
+	for (const ibAppMetaId id : IdsOf(value)) {
 		const int idx = m_choices.Index(id);
 		if (idx == wxNOT_FOUND)
 			continue;   // an id no choice names any more: the server drops it on the way out
@@ -96,7 +96,7 @@ bool ibPGChartBindingProperty::IntToValue(ibVariant& value, int number, ibPGProp
 {
 	if (number < 0 || number >= static_cast<int>(m_choices.GetCount()))
 		return false;
-	value = ValueOf(value, std::vector<ibMetaID>{ static_cast<ibMetaID>(m_choices.GetValue(number)) });
+	value = ValueOf(value, std::vector<ibAppMetaId>{ static_cast<ibMetaId>(m_choices.GetValue(number)) });
 	return true;
 }
 
@@ -105,10 +105,10 @@ ibPGEditorDialogAdapter* ibPGChartBindingProperty::GetEditorDialog() const
 	class ibPGEditorChartBindingDialogAdapter : public ibPGEditorDialogAdapter {
 
 		class ibTreeItemPropertyData : public wxTreeItemData {
-			ibMetaID m_metaId;
+			ibAppMetaId m_metaId;
 		public:
-			ibTreeItemPropertyData(ibMetaID id) : wxTreeItemData(), m_metaId(id) {}
-			ibMetaID GetMetaID() const { return m_metaId; }
+			ibTreeItemPropertyData(ibAppMetaId id) : wxTreeItemData(), m_metaId(id) {}
+			ibAppMetaId GetAppMetaId() const { return m_metaId; }
 		};
 
 	public:
@@ -118,7 +118,7 @@ ibPGEditorDialogAdapter* ibPGChartBindingProperty::GetEditorDialog() const
 			ibPGChartBindingProperty* dlgProp = wxDynamicCast(prop, ibPGChartBindingProperty);
 			wxCHECK_MSG(dlgProp, false, "Function called for incompatible property");
 
-			const std::vector<ibMetaID> held = IdsOf(dlgProp->GetValue());
+			const std::vector<ibAppMetaId> held = IdsOf(dlgProp->GetValue());
 
 			// launch editor dialog — titled by the property it edits, so one class serves every binding
 			ibDialog* dlg = new ibDialog(pg, wxID_ANY, dlgProp->GetLabel(), wxDefaultPosition, wxDefaultSize,
@@ -161,7 +161,7 @@ ibPGEditorDialogAdapter* ibPGChartBindingProperty::GetEditorDialog() const
 			wxImageList* imageList = tc->GetImageList();
 			const ibPGChoices& choices = dlgProp->GetChoices();
 			for (unsigned int idx = 0; idx < choices.GetCount(); idx++) {
-				const ibMetaID id = choices.GetValue(idx);
+				const ibAppMetaId id = choices.GetValue(idx);
 				const wxBitmapBundle& bitmap = choices.Item(idx).GetBitmap();
 				const int icon = bitmap.IsOk() ? imageList->Add(bitmap.GetBitmap(wxSize(icon_size, icon_size))) : -1;
 				const wxTreeItemId item = tc->AppendItem(tc->GetRootItem(), choices.GetLabel(idx),
@@ -175,7 +175,7 @@ ibPGEditorDialogAdapter* ibPGChartBindingProperty::GetEditorDialog() const
 
 			// 🛑 ONLY AN ACCEPTED DIALOG CHANGES THE VALUE.
 			if (res == wxID_OK) {
-				std::vector<ibMetaID> ids;
+				std::vector<ibAppMetaId> ids;
 				wxArrayTreeItemIds selected;
 				tc->GetSelections(selected);
 				// BY VALUE: wxArrayTreeItemIds stores void*, so a reference here binds to a per-iteration temporary.
@@ -183,7 +183,7 @@ ibPGEditorDialogAdapter* ibPGChartBindingProperty::GetEditorDialog() const
 					if (!selItem.IsOk())
 						continue;
 					if (ibTreeItemPropertyData* item = dynamic_cast<ibTreeItemPropertyData*>(tc->GetItemData(selItem)))
-						ids.push_back(item->GetMetaID());
+						ids.push_back(item->GetAppMetaId());
 				}
 				SetValue(ValueOf(dlgProp->GetValue(), ids));
 			}

@@ -122,7 +122,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 	// A FAMILY (`CatalogRef`, `AnyRef`) stands for every reference it admits: each is a branch of its own, as if it had
 	// been declared by hand - the way every picker opens a barrier (ibOpenBarriers). A family left with none is in no
 	// application's image and offers nothing.
-	for (const ibClassID& clsid : ibOpenBarriers(declared, metaData).GetClsidList()) {
+	for (const ibClassId& clsid : ibOpenBarriers(declared, metaData).GetClsidList()) {
 		if (IsReference(clsid) && clsid_is_any(clsid))
 			continue;
 		const ibCtorMetaValueType* so = metaData->GetTypeCtor(clsid);
@@ -139,7 +139,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 
 	offered.AppendMetaType(g_compositionPredefinedCLSID);
 
-	const ibClassID clsid = ibTypeControlFactory::ShowSelectType(metaData, offered);
+	const ibClassId clsid = ibTypeControlFactory::ShowSelectType(metaData, offered);
 	if (clsid == 0)
 		return false;   // the list was closed
 
@@ -181,7 +181,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 	// The runtime reference is made from it at execution, by the running composer
 	// (ibMaterializeCompositionValue).
 	const ibString written = ibDeclaredTypeName(chosen.m_ref) + ibT(".") + chosen.m_name;
-	ibValue value(new ibValueCompositionPredefined(chosen.m_ref->GetMetaID(), chosen.m_guid, written));
+	ibValue value(new ibValueCompositionPredefined(chosen.m_ref->GetAppMetaId(), chosen.m_guid, written));
 	ownerValue->ChoiceProcessing(value);
 	return true;
 }

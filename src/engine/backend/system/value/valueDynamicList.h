@@ -22,7 +22,7 @@ class ibValueDynamicListFilter;             // the parts of its setting, as tabl
 class ibValueDynamicListSort;
 class ibValueDynamicListGrouping;
 
-constexpr ibClassID g_valueDynamicListCLSID = value_to_clsid("VL_DLST");
+constexpr ibClassId g_valueDynamicListCLSID = value_to_clsid("VL_DLST");
 
 // View kind of the dynamic list — a regular list, or a selection (choice) list where activating a row picks the
 // value into the owner. It is the list's DEFAULT behaviour and is SERIALISED (implicitly — a hidden intrinsic
@@ -180,16 +180,16 @@ public:
 	std::shared_ptr<const ibBackendQueryColumn> GetFolderDisplayColumn() const override { return m_folderColumn; }
 
 	// --- ibValueModel / ibValueModelCursor --------------------------------
-	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& item, unsigned col) const override;
-	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& item, unsigned col) override;
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const override;
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) override { return false; }
+	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override;
+	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override;
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal) override { return false; }
 	
 
 	virtual ibValueModelColumnCollection* GetColumnCollection() const override;
 	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) override;
 	virtual Features GetFeatures() const override;
-	virtual bool EditableLine(const ibDataViewItem& item, unsigned int col) const override { return false; }
+	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const override { return false; }
 
 	// DynamicRead OFF → the base ibValueModelCursor serves the WHOLE list from its RAM snapshot instead of the live
 	// keyset cursor (EnsureSnapshot / RunStoragePage). Read straight off the studio property (default = live).
@@ -205,8 +205,8 @@ public:
 	// Command STORE — the list carries NO commands of its own; it forwards to the SOURCE's command interface
 	// (the metaobject's set, reached through the descriptor). The TableBox merges these into its bar and routes
 	// a click back here → we forward it with the row's key. No command interface (custom query) → empty / no-op.
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 
 	// Picker Choose — the list is a BRIDGE: it hands the row's value map (its default columns) to the source's
 	// command interface, which reads the right SELECT value per family (reference / record key). Metadata-blind.
@@ -222,7 +222,7 @@ public:
 		const std::shared_ptr<const ibBackendQueryable> q = GetSourceQueryable();
 		return q != nullptr ? q->GetSourceMetaObject() : nullptr;
 	}
-	virtual ibClassID GetSourceClassType() const override { return g_valueDynamicListCLSID; }
+	virtual ibClassId GetSourceClassType() const override { return g_valueDynamicListCLSID; }
 	virtual bool IsEmpty() const override { return false; }
 	virtual const ibUniqueKey& GetGuid() const override;
 
@@ -237,7 +237,7 @@ public:
 	// The row's STATE PICTURE — the same bridge as the key: the row's cells handed to the source descriptor, which
 	// knows which of them say the state. Asked by the control once per row. A custom query has no source to ask,
 	// and its rows show none.
-	virtual ibPictureID GetRowPicture(const ibDataViewItem& item) const override;
+	virtual ibPictureId GetRowPicture(const ibDataViewItem& item) const override;
 
 	// Selection-restore lookup (after a child-form save changes/creates a row): the identity VALUE →
 	// a stub carrying the ROW-KEY, matched against the fetched batch by m_rowKey. A row of this list gives the key

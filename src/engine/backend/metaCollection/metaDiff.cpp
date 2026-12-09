@@ -73,7 +73,7 @@ bool IsStructuralProperty(const ibProperty* prop) {
 // rows it inserts itself.
 
 // static
-ibString ibMetaDiffWalker::GroupLabelFor(ibClassID clsid)
+ibString ibMetaDiffWalker::GroupLabelFor(ibClassId clsid)
 {
 	if (clsid == g_diffSharedUmbrellaClsid)             return ibGETTEXT_IN_CONTEXT("metadata branch", "Shared");
 	if (clsid == g_diffPropertiesGroupClsid)            return _("Properties");
@@ -88,7 +88,7 @@ ibString ibMetaDiffWalker::GroupLabelFor(ibClassID clsid)
 }
 
 // static
-int ibMetaDiffWalker::GroupOrderRank(ibClassID clsid)
+int ibMetaDiffWalker::GroupOrderRank(ibClassId clsid)
 {
 	// The two rows the comparison adds itself stand ahead of every declared kind: the umbrella above
 	// what it gathers, and an object's properties before its children.
@@ -221,9 +221,9 @@ void ibMetaDiffWalker::WalkPair(
 	// then sort by GroupOrderRank so the resulting groups appear in
 	// the same sequence the standard metadata tree uses (Catalogs
 	// before Documents before Enumerations, etc.).
-	std::vector<ibClassID> clsids;
-	auto addClsid = [&](ibClassID c) {
-		for (ibClassID existing : clsids) {
+	std::vector<ibClassId> clsids;
+	auto addClsid = [&](ibClassId c) {
+		for (ibClassId existing : clsids) {
 			if (existing == c) return;
 		}
 		clsids.push_back(c);
@@ -244,7 +244,7 @@ void ibMetaDiffWalker::WalkPair(
 	}
 
 	std::sort(clsids.begin(), clsids.end(),
-		[](ibClassID a, ibClassID b) {
+		[](ibClassId a, ibClassId b) {
 			return GroupOrderRank(a) < GroupOrderRank(b);
 		});
 
@@ -257,8 +257,8 @@ void ibMetaDiffWalker::WalkPair(
 		// WHICH BAND A GROUP BELONGS TO IS THE GROUP'S OWN ANSWER (ibMetaGroupBandOf) — it used to be
 		// read out of the rank's number, "10..70 means common", a fact hidden in an arithmetic range
 		// that any renumbering would have broken silently.
-		std::vector<ibClassID> commonClsids, otherClsids;
-		for (ibClassID c : clsids) {
+		std::vector<ibClassId> commonClsids, otherClsids;
+		for (ibClassId c : clsids) {
 			if (ibMetaGroupBandOf(c) == ibMetaGroupBand::Shared)
 				commonClsids.push_back(c);
 			else
@@ -274,15 +274,15 @@ void ibMetaDiffWalker::WalkPair(
 			umb.m_status = ibMetaDiffStatus::Same;
 			out.emplace_back(umb);
 
-			for (ibClassID c : commonClsids)
+			for (ibClassId c : commonClsids)
 				WalkGroup(c, left, right, depth + 2, umbrellaIdx, out);
 		}
 
-		for (ibClassID c : otherClsids)
+		for (ibClassId c : otherClsids)
 			WalkGroup(c, left, right, depth + 1, myIndex, out);
 	}
 	else {
-		for (ibClassID clsid : clsids) {
+		for (ibClassId clsid : clsids) {
 			WalkGroup(clsid, left, right, depth + 1, myIndex, out);
 		}
 	}
@@ -290,7 +290,7 @@ void ibMetaDiffWalker::WalkPair(
 
 // static
 void ibMetaDiffWalker::WalkGroup(
-	ibClassID clsid,
+	ibClassId clsid,
 	ibValueMetaObject* leftParent,
 	ibValueMetaObject* rightParent,
 	int depth,
@@ -379,16 +379,16 @@ bool ibMetaDiffWalker::SubtreeHasDifference(
 // register built in the studio lists its analytics slots before the dimensions added after them, and the same
 // register read back from the base lists them after: database_diff answered "reordered" for every new register, and
 // the apply, rightly, had nothing to write (2026-11-19).
-static std::vector<std::pair<ibClassID, ibGuid>> AuthoredChildOrder(const ibValueMetaObject* parent)
+static std::vector<std::pair<ibClassId, ibGuid>> AuthoredChildOrder(const ibValueMetaObject* parent)
 {
-	std::vector<std::pair<ibClassID, ibGuid>> order;
+	std::vector<std::pair<ibClassId, ibGuid>> order;
 	for (unsigned int i = 0; i < parent->GetChildCount(); ++i) {
 		const ibValueMetaObject* child = parent->GetChild(i);
 		if (child != nullptr && child->GetClassType() != g_metaPredefinedAttributeCLSID)
 			order.emplace_back(child->GetClassType(), child->GetGuid());
 	}
 	std::stable_sort(order.begin(), order.end(),
-		[](const std::pair<ibClassID, ibGuid>& a, const std::pair<ibClassID, ibGuid>& b) { return a.first < b.first; });
+		[](const std::pair<ibClassId, ibGuid>& a, const std::pair<ibClassId, ibGuid>& b) { return a.first < b.first; });
 	return order;
 }
 
@@ -404,8 +404,8 @@ bool ibMetaDiffWalker::ChildOrderDiffers(
 	if (n != right->GetChildCount())
 		return false;
 
-	const std::vector<std::pair<ibClassID, ibGuid>> leftOrder = AuthoredChildOrder(left);
-	const std::vector<std::pair<ibClassID, ibGuid>> rightOrder = AuthoredChildOrder(right);
+	const std::vector<std::pair<ibClassId, ibGuid>> leftOrder = AuthoredChildOrder(left);
+	const std::vector<std::pair<ibClassId, ibGuid>> rightOrder = AuthoredChildOrder(right);
 	if (leftOrder.size() != rightOrder.size())
 		return false;
 

@@ -52,8 +52,8 @@ enum class ibMetaRow { Item, Group, Command, Folder };
 // What this tree knows about a group: how a member of it is rendered, and which group it nests under. The caption,
 // the band and the place are the group's own answer (backend/metaCollection/metaGroups.h).
 struct ibMetaTreeGroupDef {
-	ibClassID   m_clsid;
-	ibClassID   m_owner;   // 0 = straight in its band; otherwise the group it nests under
+	ibClassId   m_clsid;
+	ibClassId   m_owner;   // 0 = straight in its band; otherwise the group it nests under
 	ibMetaRow   m_row;
 };
 
@@ -114,7 +114,7 @@ std::vector<const ibMetaTreeGroupDef*> OrderedGroups()
 
 // THE FILE A DATA TOOL OR A REPORT IS KEPT IN apart from the application — the desktop's tree read one from it and
 // wrote it into one (ibApplicationTree::PrepareReplaceMenu, InsertItem). False: a kind kept in none.
-bool FileKindOf(const ibClassID& clsid, ibFileKind& kind)
+bool FileKindOf(const ibClassId& clsid, ibFileKind& kind)
 {
 	if (clsid == g_metaDataToolCLSID)
 		kind = ibFileKind::Tool;
@@ -129,7 +129,7 @@ bool FileKindOf(const ibClassID& clsid, ibFileKind& kind)
 // extension.
 void AppendFileItem(ibDataNode& menu, const ibString& name, const ibString& caption, ibFileKind kind)
 {
-	const ibMetaID place = static_cast<ibMetaID>(menu.Children().size() + 1);
+	const ibMetaId place = static_cast<ibMetaId>(menu.Children().size() + 1);
 	ibDataNode& row = menu.AddChild(0, place);
 	row.SetValue(ibProtocol::ibSchema::ibMetaData::Kind, static_cast<std::int32_t>(ibMetaMenuKind::Editor));
 	row.SetValue(ibProtocol::ibSchema::ibMetaData::Name, name);
@@ -159,7 +159,7 @@ public:
 	}
 };
 
-ibString ibMetaTreeBase::ClsidText(const ibClassID& clsid)
+ibString ibMetaTreeBase::ClsidText(const ibClassId& clsid)
 {
 	return ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid));
 }
@@ -401,10 +401,10 @@ ibMetaDocument* ibMetaTreeBase::GetDocument(ibValueMetaObject* metaObject) const
 //  The rows
 // ============================================================================
 
-ibDataNode& ibMetaTreeBase::AppendGroupItem(ibDataNode& parent, const ibClassID& clsid, const ibString& name)
+ibDataNode& ibMetaTreeBase::AppendGroupItem(ibDataNode& parent, const ibClassId& clsid, const ibString& name)
 {
 	// A group row is named by its place: it carries no object, and its place under its parent is fixed by the layout.
-	const ibMetaID place = -static_cast<ibMetaID>(parent.Children().size() + 1);
+	const ibMetaId place = -static_cast<ibMetaId>(parent.Children().size() + 1);
 	ibDataNode& item = parent.AddChild(0, place);
 	item.SetValue(ibProtocol::ibSchema::ibMetaData::Title, name);
 	item.SetValue(ibProtocol::ibSchema::ibMetaData::Picture, ibBackendPicture::SendPicture(clsid));
@@ -416,7 +416,7 @@ ibDataNode& ibMetaTreeBase::AppendGroupItem(ibDataNode& parent, const ibClassID&
 	return item;
 }
 
-ibDataNode& ibMetaTreeBase::AppendGroupItem(ibDataNode& parent, const ibClassID& clsid, ibValueMetaObject* metaObject)
+ibDataNode& ibMetaTreeBase::AppendGroupItem(ibDataNode& parent, const ibClassId& clsid, ibValueMetaObject* metaObject)
 {
 	ibDataNode& item = AppendItem(parent, metaObject);
 	item.SetValue(ibProtocol::ibSchema::ibMetaData::Group, ClsidText(clsid));
@@ -425,7 +425,7 @@ ibDataNode& ibMetaTreeBase::AppendGroupItem(ibDataNode& parent, const ibClassID&
 
 ibDataNode& ibMetaTreeBase::AppendItem(ibDataNode& parent, ibValueMetaObject* metaObject)
 {
-	ibDataNode& item = parent.AddChild(0, metaObject->GetMetaID());
+	ibDataNode& item = parent.AddChild(0, metaObject->GetAppMetaId());
 	item.SetValue(ibProtocol::ibSchema::ibMetaData::Title, metaObject->GetName());
 	// Every metaobject's icon is its class's.
 	item.SetValue(ibProtocol::ibSchema::ibMetaData::Picture, ibBackendPicture::SendPicture(metaObject->GetClassType()));
@@ -453,7 +453,7 @@ void ibMetaTreeBase::AppendMenu(ibDataNode& item, ibValueMetaObject* metaObject)
 		menu.SetValue(ibProtocol::ibSchema::ibMetaData::Standard, false);
 
 	for (const ibMetaMenuItem& entry : items) {
-		const ibMetaID place = static_cast<ibMetaID>(menu.Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(menu.Children().size() + 1);
 		ibDataNode& row = menu.AddChild(0, place);
 		row.SetValue(ibProtocol::ibSchema::ibMetaData::Kind, static_cast<std::int32_t>(entry.m_kind));
 		row.SetValue(ibProtocol::ibSchema::ibMetaData::Name, entry.m_name);
@@ -461,7 +461,7 @@ void ibMetaTreeBase::AppendMenu(ibDataNode& item, ibValueMetaObject* metaObject)
 		// What it opens, by its id — and of what class, so a module no row shows (an object's inner module) is made
 		// on the far side, under the object whose row this is.
 		if (entry.m_metaObject != nullptr) {
-			row.SetValue(ibProtocol::ibSchema::ibMetaData::Object, static_cast<std::int32_t>(entry.m_metaObject->GetMetaID()));
+			row.SetValue(ibProtocol::ibSchema::ibMetaData::Object, static_cast<std::int32_t>(entry.m_metaObject->GetAppMetaId()));
 			row.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(entry.m_metaObject->GetClassType()));
 		}
 		// Its picture — of what it opens, else its own (the desktop's AppendMetaMenu).
@@ -517,7 +517,7 @@ void ibApplicationTree::OnDraw(ibDataNode& root)
 
 // FILL ONE GROUP OF AN OBJECT — what its owner hosts of it.
 template <typename TArray>
-void ibApplicationTree::AppendObjectGroup(ibDataNode& parent, const ibClassID& groupClsid,
+void ibApplicationTree::AppendObjectGroup(ibDataNode& parent, const ibClassId& groupClsid,
 	const ibString& label, const TArray& objects)
 {
 	ibDataNode& group = AppendGroupItem(parent, groupClsid, label);
@@ -532,7 +532,7 @@ void ibApplicationTree::AppendObjectGroup(ibDataNode& parent, const ibClassID& g
 
 // TABLES — the one group whose rows are groups themselves: each table shows its own columns.
 template <typename TArray>
-void ibApplicationTree::AppendTableGroup(ibDataNode& parent, const ibClassID& tableClsid,
+void ibApplicationTree::AppendTableGroup(ibDataNode& parent, const ibClassId& tableClsid,
 	const ibString& label, const TArray& tables)
 {
 	ibDataNode& group = AppendGroupItem(parent, tableClsid, label);
@@ -540,7 +540,7 @@ void ibApplicationTree::AppendTableGroup(ibDataNode& parent, const ibClassID& ta
 		// A PREDEFINED section is not shown: its owner does not accept that clsid as a child.
 		if (!metaTable->IsAcceptedByParent())
 			continue;
-		ibClassID columnClsid = 0;
+		ibClassId columnClsid = 0;
 		std::vector<ibValueMetaObject*> columns;
 		TableColumns(metaTable, columnClsid, columns);
 		ibDataNode& hTable = AppendGroupItem(group, columnClsid, metaTable);
@@ -561,7 +561,7 @@ void ibApplicationTree::AppendCommandGroup(ibDataNode& parent, const ibString& l
 		AppendCommandNode(group, metaCommand);
 }
 
-void ibApplicationTree::AddInterfaceItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddInterfaceItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectSection* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectSection>();
 	ibASSERT(metaObjectValue);
@@ -570,111 +570,111 @@ void ibApplicationTree::AddInterfaceItem(ibValueMetaObject* metaObject, ibDataNo
 	for (auto commonInterface : metaObjectValue->GetInterfaceArrayObject()) {
 		if (commonInterface->IsDeleted())
 			continue;
-		ibDataNode& hSection = AppendGroupItem(hParentID, g_metaSectionCLSID, commonInterface);
+		ibDataNode& hSection = AppendGroupItem(hParentId, g_metaSectionCLSID, commonInterface);
 		AddInterfaceItem(commonInterface, hSection);
 	}
 
 	for (auto metaCommand : metaObjectValue->GetCommandArrayObject())   // a section owns its own commands
-		AppendCommandNode(hParentID, metaCommand);
+		AppendCommandNode(hParentId, metaCommand);
 }
 
 // A REFERENCE OBJECT — attributes, tabular sections, forms, commands, templates. Catalogs and documents render
 // identically, and so do the two charts and a parameterized job (ExpandMetaItem).
-void ibApplicationTree::AddCatalogItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddCatalogItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectRecordDataRef* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectRecordDataRef>();
 	ibASSERT(metaObjectValue);
 
-	AppendObjectGroup(hParentID, g_metaAttributeCLSID, objectAttributesName,
+	AppendObjectGroup(hParentId, g_metaAttributeCLSID, objectAttributesName,
 		metaObjectValue->GetAttributeArrayObject());
 	// A catalog / document is ALWAYS a reference, so its table is the DB-backed MD_TBLR.
-	AppendTableGroup(hParentID, g_metaTableRefCLSID, objectTablesName,
+	AppendTableGroup(hParentId, g_metaTableRefCLSID, objectTablesName,
 		metaObjectValue->GetTableArrayObject());
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		metaObjectValue->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, metaObjectValue->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, metaObjectValue->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		metaObjectValue->GetTemplateArrayObject());
 }
 
 // A CHART OF ACCOUNTS — a reference object with two branches of its own, standing between the attributes and the
 // tabular sections.
-void ibApplicationTree::AddChartOfAccountsItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddChartOfAccountsItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectChartOfAccounts* chart = metaObject->ConvertToType<ibValueMetaObjectChartOfAccounts>();
 	ibASSERT(chart);
 
-	AppendObjectGroup(hParentID, g_metaAttributeCLSID, objectAttributesName,
+	AppendObjectGroup(hParentId, g_metaAttributeCLSID, objectAttributesName,
 		chart->GetAttributeArrayObject());
-	AppendObjectGroup(hParentID, g_metaAccountingKindCLSID, objectAccountingKindsName,
+	AppendObjectGroup(hParentId, g_metaAccountingKindCLSID, objectAccountingKindsName,
 		chart->GetAccountingKindArrayObject());
-	AppendObjectGroup(hParentID, g_metaAccountDimensionAccountingKindCLSID, objectAccountDimensionAccountingKindsName,
+	AppendObjectGroup(hParentId, g_metaAccountDimensionAccountingKindCLSID, objectAccountDimensionAccountingKindsName,
 		chart->GetAccountDimensionAccountingKindArrayObject());
-	AppendTableGroup(hParentID, g_metaTableRefCLSID, objectTablesName,
+	AppendTableGroup(hParentId, g_metaTableRefCLSID, objectTablesName,
 		chart->GetTableArrayObject());
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		chart->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, chart->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, chart->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		chart->GetTemplateArrayObject());
 }
 
 // A DOCUMENT renders exactly as a catalog does.
-void ibApplicationTree::AddDocumentItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddDocumentItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
-	AddCatalogItem(metaObject, hParentID);
+	AddCatalogItem(metaObject, hParentId);
 }
 
 // A DOCUMENT JOURNAL — what a person opens it through. The documents it lists are a binding, shown
 // in its properties rather than as rows of its own.
-void ibApplicationTree::AddDocumentJournalItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddDocumentJournalItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectGenericData* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectGenericData>();
 	ibASSERT(metaObjectValue);
 
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		metaObjectValue->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, metaObjectValue->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, metaObjectValue->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		metaObjectValue->GetTemplateArrayObject());
 }
 
 // AN ENUMERATION has values where the others have attributes and tabular sections.
-void ibApplicationTree::AddEnumerationItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddEnumerationItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectRecordDataEnumRef* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectRecordDataEnumRef>();
 	ibASSERT(metaObjectValue);
 
-	AppendObjectGroup(hParentID, g_metaEnumCLSID, objectEnumerationsName,
+	AppendObjectGroup(hParentId, g_metaEnumCLSID, objectEnumerationsName,
 		metaObjectValue->GetEnumObjectArray());
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		metaObjectValue->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, metaObjectValue->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, metaObjectValue->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		metaObjectValue->GetTemplateArrayObject());
 }
 
 // A DATA TOOL — the same five groups as a catalog, its tabular sections in RAM (MD_TBL).
-void ibApplicationTree::AddDataToolItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddDataToolItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectRecordData* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectRecordData>();
 	ibASSERT(metaObjectValue);
 
-	AppendObjectGroup(hParentID, g_metaAttributeCLSID, objectAttributesName,
+	AppendObjectGroup(hParentId, g_metaAttributeCLSID, objectAttributesName,
 		metaObjectValue->GetAttributeArrayObject());
-	AppendTableGroup(hParentID, g_metaTableCLSID, objectTablesName,
+	AppendTableGroup(hParentId, g_metaTableCLSID, objectTablesName,
 		metaObjectValue->GetTableArrayObject());
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		metaObjectValue->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, metaObjectValue->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, metaObjectValue->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		metaObjectValue->GetTemplateArrayObject());
 }
 
 // AN HTTP SERVICE — its URL templates, each one the group of its methods, as a table is of its columns.
-void ibApplicationTree::AddHttpServiceItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddHttpServiceItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
-	ibDataNode& group = AppendGroupItem(hParentID, g_metaUrlTemplateCLSID, objectUrlTemplatesName);
+	ibDataNode& group = AppendGroupItem(hParentId, g_metaUrlTemplateCLSID, objectUrlTemplatesName);
 	for (unsigned int idx = 0; idx < metaObject->GetChildCount(); idx++) {
 		ibValueMetaObject* const urlTemplate = metaObject->GetChild(idx);
 		if (urlTemplate == nullptr || !urlTemplate->IsAcceptedByParent())
@@ -689,57 +689,57 @@ void ibApplicationTree::AddHttpServiceItem(ibValueMetaObject* metaObject, ibData
 }
 
 // A REGISTER — dimensions and resources where a reference object has tabular sections.
-void ibApplicationTree::AddInformationRegisterItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddInformationRegisterItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectRegisterData* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectRegisterData>();
 	ibASSERT(metaObjectValue);
 
-	AppendObjectGroup(hParentID, g_metaDimensionCLSID, objectDimensionsName,
+	AppendObjectGroup(hParentId, g_metaDimensionCLSID, objectDimensionsName,
 		metaObjectValue->GetDimensionArrayObject());
-	AppendObjectGroup(hParentID, g_metaResourceCLSID, objectResourcesName,
+	AppendObjectGroup(hParentId, g_metaResourceCLSID, objectResourcesName,
 		metaObjectValue->GetResourceArrayObject());
-	AppendObjectGroup(hParentID, g_metaAttributeCLSID, objectAttributesName,
+	AppendObjectGroup(hParentId, g_metaAttributeCLSID, objectAttributesName,
 		metaObjectValue->GetAttributeArrayObject());
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		metaObjectValue->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, metaObjectValue->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, metaObjectValue->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		metaObjectValue->GetTemplateArrayObject());
 }
 
-void ibApplicationTree::AddAccumulationRegisterItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddAccumulationRegisterItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
-	AddInformationRegisterItem(metaObject, hParentID);   // same shape — an accounting register too
+	AddInformationRegisterItem(metaObject, hParentId);   // same shape — an accounting register too
 }
 
 // A SEQUENCE UNFOLDS AS A REGISTER DOES, less the resources: it measures nothing.
-void ibApplicationTree::AddSequenceItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddSequenceItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
 	ibValueMetaObjectRegisterData* metaObjectValue = metaObject->ConvertToType<ibValueMetaObjectRegisterData>();
 	ibASSERT(metaObjectValue);
 
-	AppendObjectGroup(hParentID, g_metaDimensionCLSID, objectDimensionsName,
+	AppendObjectGroup(hParentId, g_metaDimensionCLSID, objectDimensionsName,
 		metaObjectValue->GetDimensionArrayObject());
-	AppendObjectGroup(hParentID, g_metaAttributeCLSID, objectAttributesName,
+	AppendObjectGroup(hParentId, g_metaAttributeCLSID, objectAttributesName,
 		metaObjectValue->GetAttributeArrayObject());
-	AppendObjectGroup(hParentID, g_metaFormCLSID, objectFormsName,
+	AppendObjectGroup(hParentId, g_metaFormCLSID, objectFormsName,
 		metaObjectValue->GetFormArrayObject());
-	AppendCommandGroup(hParentID, objectCommandsName, metaObjectValue->GetCommandArrayObject());
-	AppendObjectGroup(hParentID, g_metaTemplateCLSID, objectTemplatesName,
+	AppendCommandGroup(hParentId, objectCommandsName, metaObjectValue->GetCommandArrayObject());
+	AppendObjectGroup(hParentId, g_metaTemplateCLSID, objectTemplatesName,
 		metaObjectValue->GetTemplateArrayObject());
 }
 
 // A CALCULATION REGISTER — the same shape.
-void ibApplicationTree::AddCalculationRegisterItem(ibValueMetaObject* metaObject, ibDataNode& hParentID)
+void ibApplicationTree::AddCalculationRegisterItem(ibValueMetaObject* metaObject, ibDataNode& hParentId)
 {
-	AddInformationRegisterItem(metaObject, hParentID);
+	AddInformationRegisterItem(metaObject, hParentId);
 }
 
 // HOW A METAOBJECT UNFOLDS — the ONE dispatcher. A chart of characteristic types and a chart of calculation types
 // render AS a catalog, an accounting register AS an accumulation register, a parameterized job AS a catalog entry.
 void ibApplicationTree::ExpandMetaItem(ibValueMetaObject* metaItem, ibDataNode& item)
 {
-	const ibClassID clsid = metaItem->GetClassType();
+	const ibClassId clsid = metaItem->GetClassType();
 
 	if      (clsid == g_metaCatalogCLSID)                    AddCatalogItem(metaItem, item);
 	else if (clsid == g_metaDocumentCLSID)                   AddDocumentItem(metaItem, item);
@@ -776,7 +776,7 @@ void ibApplicationTree::ExpandMetaItem(ibValueMetaObject* metaItem, ibDataNode& 
 
 	// A TABLE shows its own columns.
 	else {
-		ibClassID columnClsid = 0;
+		ibClassId columnClsid = 0;
 		std::vector<ibValueMetaObject*> columns;
 		if (TableColumns(metaItem, columnClsid, columns)) {
 			for (auto column : columns) {
@@ -789,9 +789,9 @@ void ibApplicationTree::ExpandMetaItem(ibValueMetaObject* metaItem, ibDataNode& 
 	// Anything else is a leaf row — a module, a form, a picture, a role, a language.
 }
 
-bool ibApplicationTree::TableColumns(ibValueMetaObject* table, ibClassID& columnClsid, std::vector<ibValueMetaObject*>& columns) const
+bool ibApplicationTree::TableColumns(ibValueMetaObject* table, ibClassId& columnClsid, std::vector<ibValueMetaObject*>& columns) const
 {
-	const ibClassID clsid = table->GetClassType();
+	const ibClassId clsid = table->GetClassType();
 	if (clsid == g_metaTableCLSID || clsid == g_metaTableRefCLSID) {
 		ibValueMetaObjectTableData* metaTable = table->ConvertToType<ibValueMetaObjectTableData>();
 		ibASSERT(metaTable);
@@ -816,7 +816,7 @@ void ibApplicationTree::FillData(ibDataNode& root)
 	ibValueMetaObject* rootObject = m_metaData->GetRootMetaObject();
 	ibASSERT(rootObject);
 
-	root.SetMetaId(rootObject->GetMetaID());
+	root.SetMetaId(rootObject->GetAppMetaId());
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Title, m_metaData->GetApplicationName());
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(rootObject->GetClassType()));
@@ -829,10 +829,10 @@ void ibApplicationTree::FillData(ibDataNode& root)
 	// …and the kinds Open opens an editor of (ibDocManager::OpenForm): a catalog's or a document's row opens nothing,
 	// and the client does not ask for it.
 	ibDataNode& editors = root.Child(ibProtocol::ibSchema::ibMetaData::Editors);
-	for (const ibClassID& clsid : m_frame->GetDocumentManager()->GetMetaTemplateClasses()) {
+	for (const ibClassId& clsid : m_frame->GetDocumentManager()->GetMetaTemplateClasses()) {
 		if (clsid == 0)
 			continue;   // a template of no metaobject's (a text, a spreadsheet)
-		const ibMetaID place = static_cast<ibMetaID>(editors.Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(editors.Children().size() + 1);
 		ibDataNode& editor = editors.AddChild(0, place);
 		editor.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(clsid));
 	}
@@ -846,7 +846,7 @@ void ibApplicationTree::FillData(ibDataNode& root)
 
 		// A FOLDER — written as Common is: its title, by its place, and the groups nested under it.
 		if (def->m_row == ibMetaRow::Folder) {
-			const ibMetaID place = -static_cast<ibMetaID>(parent.Children().size() + 1);
+			const ibMetaId place = -static_cast<ibMetaId>(parent.Children().size() + 1);
 			ibDataNode& folder = parent.AddChild(0, place);
 			folder.SetValue(ibProtocol::ibSchema::ibMetaData::Title, ibMetaGroupCaption(def->m_clsid));
 			for (const ibMetaTreeGroupDef* nested : rows) {

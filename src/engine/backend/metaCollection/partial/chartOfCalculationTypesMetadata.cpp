@@ -34,7 +34,7 @@ ibValueMetaObjectChartOfCalculationTypes::~ibValueMetaObjectChartOfCalculationTy
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectChartOfCalculationTypes::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectChartOfCalculationTypes::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormObject && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -80,7 +80,7 @@ ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectChartOfCalculat
 	return ibValuePtr<ibValueRecordDataObjectHierarchyRef>(pDataRef);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectChartOfCalculationTypes::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectChartOfCalculationTypes::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -149,7 +149,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectChartOfCalculationTypes::GetFolde
 ibString ibValueMetaObjectChartOfCalculationTypes::GetDataPresentation(const ibValueDataObject* objValue) const
 {
 	ibValue vDescription;
-	if (objValue->GetValueByMetaID((*m_propertyAttributeDescription)->GetMetaID(), vDescription))
+	if (objValue->GetValueByMetaId((*m_propertyAttributeDescription)->GetAppMetaId(), vDescription))
 		return vDescription.GetString();
 	return ibEmptyString;
 }
@@ -169,11 +169,11 @@ bool ibValueMetaObjectChartOfCalculationTypes::WriteData(ibDataNode& node) const
 	for (auto* relation : GetRelationProperties())
 		node.SetProperty(relation->GetName(), relation->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidByID(m_propertyDefFormObject->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormFolder->GetName(), GetGuidByID(m_propertyDefFormFolder->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidByID(m_propertyDefFormSelect->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormFolderSelect->GetName(), GetGuidByID(m_propertyDefFormFolderSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidById(m_propertyDefFormObject->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormFolder->GetName(), GetGuidById(m_propertyDefFormFolder->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidById(m_propertyDefFormSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormFolderSelect->GetName(), GetGuidById(m_propertyDefFormFolderSelect->GetValueAsInteger()).str());
 
 	return ibValueMetaObjectRecordDataHierarchyMutableRef::WriteData(node);
 }
@@ -378,7 +378,7 @@ void ibValueMetaObjectChartOfCalculationTypes::TypeBaseAndLeading()
 	if (m_metaData == nullptr)
 		return;
 
-	std::vector<ibClassID> named;
+	std::vector<ibClassId> named;
 	const auto admit = [&](const ibValueMetaObject* chart) {
 		const ibCtorMetaValueType* ctor = chart != nullptr
 			? m_metaData->GetTypeCtor(chart, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference) : nullptr;
@@ -397,7 +397,7 @@ void ibValueMetaObjectChartOfCalculationTypes::TypeBaseAndLeading()
 		if (column == nullptr)
 			continue;
 		bool same = column->GetTypeDesc().GetClsidCount() == named.size();
-		for (const ibClassID clsid : named)
+		for (const ibClassId clsid : named)
 			same = same && column->ContainType(clsid);
 		if (!same)
 			column->SetDefaultMetaType(named);
@@ -454,54 +454,54 @@ void ibValueMetaObjectChartOfCalculationTypes::OnCreateFormObject(ibValueMetaObj
 	if (metaForm->GetTypeForm() == eFormObject
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormFolder
 		&& m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormFolder->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormFolder->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormSelect->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormSelect->SetValue(metaForm->GetMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormFolderSelect
 		&& m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectChartOfCalculationTypes::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormObject
-		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormFolder
-		&& m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormSelect
-		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormFolderSelect
-		&& m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
 	}

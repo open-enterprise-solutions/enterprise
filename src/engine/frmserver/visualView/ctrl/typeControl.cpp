@@ -43,7 +43,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 		if (appData->StudioMode() && ibShowPredefinedSelector(ownerValue, factory->GetTypeDesc(), metaData))
 			return true;
 
-		const ibClassID settled = ShowSelectType(metaData, factory->GetTypeValueDesc());
+		const ibClassId settled = ShowSelectType(metaData, factory->GetTypeValueDesc());
 		if (settled == 0 || metaData == nullptr || !metaData->IsRegisterCtor(settled))
 			return false;   // the person closed the type choice
 		current = metaData->CreateObject(settled);
@@ -52,7 +52,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 
 	// THE VALUE OF THAT TYPE: the built-in quick choice first (it knows a boolean,
 	// an enumeration, a reference), then the metaobject's own selection form.
-	const ibClassID clsid = current.GetClassType();
+	const ibClassId clsid = current.GetClassType();
 
 	// A FIELD is chosen in the field picker — the settings window's tree — among the fields of the model the cell's table
 	// shows the setting of.
@@ -72,7 +72,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 			offered = chart->GetTypesOfCharacteristics();
 		}
 		else if (metaData != nullptr) {
-			std::vector<ibClassID> shape;
+			std::vector<ibClassId> shape;
 			ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType::ibSelectorDataType_reference, metaData, shape);
 			offered.SetDefaultMetaType(shape);
 		}
@@ -132,7 +132,7 @@ void ibTypeControlFactory::ClearLinked(ibControlFrame* changed, const ibValue& b
 
 bool ibTypeControlFactory::SimpleChoice(ibControlFrame* ownerValue, const ibValue& current, const ibMetaData* metaData)
 {
-	const ibValueTypes valType = ibValue::GetVTByID(current.GetClassType());
+	const ibValueTypes valType = ibValue::GetVTById(current.GetClassType());
 	if (ownerValue == nullptr || (valType != ibValueTypes::TYPE_NUMBER && valType != ibValueTypes::TYPE_DATE))
 		return false;
 
@@ -197,12 +197,12 @@ ibChoiceCondition ibTypeControlFactory::GetChoiceCondition() const
 	return ibChoiceLinkResolver::Resolve(GetChoiceHolder(), GetSourceDesc().GetLeaf());
 }
 
-ibClassID ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const ibTypeDescription& typeDescription)
+ibClassId ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const ibTypeDescription& typeDescription)
 {
 	// WHAT CAN BE CHOSEN: an "any" among the types — `CatalogRef`, `AnyRef` — offers its facade, every reference
 	// its bits admit (ibOpenBarriers): nothing is ever "a CatalogRef", and a barrier left with none offers nothing.
-	std::vector<ibClassID> offered;
-	for (const ibClassID& clsid : ibOpenBarriers(typeDescription, metaData).GetClsidList())
+	std::vector<ibClassId> offered;
+	for (const ibClassId& clsid : ibOpenBarriers(typeDescription, metaData).GetClsidList())
 		if (!::IsReference(clsid) || !clsid_is_any(clsid))
 			offered.push_back(clsid);
 	if (offered.size() < 2) return offered.empty() ? 0 : offered.front();

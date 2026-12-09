@@ -38,15 +38,15 @@ std::shared_ptr<const ibBackendQueryColumn> ibTabularQueryable::OwnerRefColumn()
 		// by the column's ID, precisely because two sources can expose fields of the SAME name — and
 		// every section's owner field is called `Ref`. Left at zero (the scaffold id), two sections
 		// joined in one query would each claim the other's, and the read would take a field off the
-		// wrong leaf. Derived from the SECTION's own metaID, so it is unique by construction; the
+		// wrong leaf. Derived from the SECTION's own metaId, so it is unique by construction; the
 		// high bit keeps it clear of the attribute ids in the same table.
 		//
 		// The id is safe to mint here because this column is VENDED, never DECLARED: the section's
 		// table contributes `uuid` as a scaffold, so the schema differ never sees this one.
-		const ibMetaID identity = m_meta != nullptr ? (m_meta->GetMetaID() | 0x20000000) : 0;
+		const ibQueryId identity = m_meta != nullptr ? (m_meta->GetAppMetaId() | 0x20000000) : 0;
 
 		m_ownerRef = ibBackendColumnRawDB::Reference(ibOwnerRefField(),
-			owner != nullptr ? reference_to_clsid(owner->GetMetaID(), clsid_metaclass(owner->GetClassType())) : 0,
+			owner != nullptr ? reference_to_clsid(owner->GetAppMetaId(), clsid_metaclass(owner->GetClassType())) : 0,
 			owner != nullptr ? owner->GetMetaData() : nullptr,
 			ownerReference != nullptr ? ownerReference->GetName() : ibString(), identity);
 	});
@@ -78,11 +78,11 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibTabularQueryable::Get
 	return columns;
 }
 // ⚠ ANSWERED HERE, and it is not the duplicate the others were. Everywhere else the guid and the
-// metaID are read off GetSourceMetaObject (ibBackendQueryable::GetQueryTableGuid) — a tabular section
+// metaId are read off GetSourceMetaObject (ibBackendQueryable::GetQueryTableGuid) — a tabular section
 // cannot say that: its metaobject is a COMPOSITE, not the generic data metaobject that question is
 // typed on. It has an identity and no way to publish the thing carrying it, so it states it directly.
 const ibUniqueKey& ibTabularQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
-ibMetaID ibTabularQueryable::GetQueryTableId() const { return m_meta->GetMetaID(); }
+ibQueryId ibTabularQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 ibString ibTabularQueryable::GetQueryTableName() const { return m_meta->GetPhysicalTableName(); }
 ibString ibTabularQueryable::GetQueryName()      const { return m_meta->GetName(); }
 const ibMetaData* ibTabularQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
@@ -122,9 +122,9 @@ bool ibValueTabularSectionDataObjectRef::LoadData(const ibGuid& srcGuid, bool cr
 		while (selection.Next()) {
 			ibComposerNode* rowData = new ibComposerNode();
 			for (const auto object : attributes) {
-				if (m_metaTable->IsLineNumber(object->GetMetaID()))
+				if (m_metaTable->IsLineNumber(object->GetAppMetaId()))
 					continue;
-				rowData->AppendTableValue(object->GetMetaID()) = selection.GetValue(object->GetQueryColumn());
+				rowData->AppendTableValue(object->GetColumnId()) = selection.GetValue(object->GetQueryColumn());
 			}
 			ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
 		}
@@ -166,7 +166,7 @@ bool ibValueTabularSectionDataObjectRef::SaveData()
 		ibASSERT(node);
 		for (const auto object : attributes) {
 			if (object->FillCheck()) {
-				if (node->IsEmptyValue(object->GetMetaID())) {
+				if (node->IsEmptyValue(object->GetColumnId())) {
 					ibString fillError =
 						ibString::Format(_("The %s is required on line %ld of the %s list"), object->GetSynonym(), currLine, m_metaTable->GetSynonym());
 					ibValueSystemFunction::Message(fillError, ibStatusMessage::ibStatusMessage_Information);
@@ -207,8 +207,8 @@ bool ibValueTabularSectionDataObjectRef::SaveData()
 		const ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(row));   // the line, once
 		ibASSERT(node);
 		for (const auto object : attributes) {
-			if (!m_metaTable->IsLineNumber(object->GetMetaID())) {
-				q.SetValue(object->GetQueryColumn(), node->GetTableValue(object->GetMetaID()));
+			if (!m_metaTable->IsLineNumber(object->GetAppMetaId())) {
+				q.SetValue(object->GetQueryColumn(), node->GetTableValue(object->GetColumnId()));
 			}
 			else {
 				q.SetValue(object->GetQueryColumn(), ibValue(numberLine++));

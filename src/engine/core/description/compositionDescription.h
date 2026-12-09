@@ -6,7 +6,7 @@
 // value IS one here) and the type description (the parameter's declared type IS one, and it is a
 // description of the same family). Nothing from the composer, nothing from the model, no runtime value:
 // what a side runs is restored from this by the side (backend_composition.h, Max, 2026-10-12).
-#include "core/core.h"                // CORE_API, ibMetaID, ibNOT_FOUND, ibClassID
+#include "core/core.h"                // CORE_API, ibMetaId, ibNOT_FOUND, ibClassId
 #include "core/serialize/dataBuilder.h"   // ibDataNode — a stored value is a BLOB, never a runtime value
 #include "core/description/typeDescription.h"  // ibTypeDescription — the sibling description a parameter declares
 // ⭐ THE UNFOLD IS THE LANGUAGE'S OWN WORD, and this header exists so every tier can name it without
@@ -153,7 +153,7 @@ struct ibFilterOperandDescription {
 	ibString          m_path;                    // non-empty = a field; empty = the value below
 	ibDataNode        m_value;                   // the literal, PACKED, when this side is not a field — a blob like a
 	                                             // parameter's (below); the side restores it (ibStoredValue)
-	ibMetaID          m_leafId = ibNOT_FOUND;    // what the path resolved to, when it did
+	ibQueryId          m_leafId = ibNOT_FOUND;    // what the path resolved to, when it did
 	ibTypeDescription m_type;                    // …and its type — what makes the OTHER side editable
 	ibString          m_presentation;            // what the picker showed; empty = derive from the path
 
@@ -1136,7 +1136,7 @@ struct ibCompositionDescription {
 	//
 	// A report leaves it alone — its sources are however many its queries name, and how many is none
 	// of its business.
-	ibMetaID m_mainTable = ibNOT_FOUND;
+	ibAppMetaId m_mainTable = ibNOT_FOUND;
 
 	// ⭐ "ARBITRARY QUERY" — LIST ONLY (Max, 2026-12-07): on, the list reads `m_query` over its main table; off, the main
 	// table alone, and the text is kept for when it is turned on again. Edited as the box under the list settings
@@ -1265,7 +1265,7 @@ struct ibCompositionDescription {
 	// is a mode the rest of the code has to branch on; a list says the second, a report says the
 	// first, and both end up in the same description.
 	void SetQuery(const ibString& text) { m_query = text; }
-	void SetMainTable(const ibMetaID& id) { m_mainTable = id; }
+	void SetMainTable(const ibAppMetaId& id) { m_mainTable = id; }
 
 	bool HasQuery() const { return !m_query.IsEmpty(); }
 	bool HasMainTable() const { return m_mainTable != ibNOT_FOUND; }
@@ -1443,13 +1443,13 @@ public:
 //
 // The names exist — they are the literals the ids are made FROM, ten lines up from here. This hands
 // them back, so a reader of the tree sees `"NodeType": "CompositionOutput"`.
-CORE_API ibString ibCompositionNodeName(ibClassID clsid);
+CORE_API ibString ibCompositionNodeName(ibClassId clsid);
 
 // ⭐⭐ …AND BACK. The pair is what makes a schema READ, EDITED AND RETURNED possible at all: an answer
 // renders these types as words, and without this the reader turns an unknown word into clsid 0 — so
 // the parts a composition is made of arrive as untyped nodes and the description comes out empty,
 // with nothing failing anywhere. Empty for a name that is not one of these, which is the answer a
 // chained lookup needs. Same table as the name above, read the other way.
-CORE_API ibClassID ibCompositionNodeClsid(const ibString& name);
+CORE_API ibClassId ibCompositionNodeClsid(const ibString& name);
 
 #endif // !__COMPOSITION_DESCRIPTION_H__

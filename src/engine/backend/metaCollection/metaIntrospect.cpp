@@ -11,7 +11,7 @@
 #include "backend/objCtor.h"                  // ibCtorMetaValueType — full type, for the type resolver
 #include "core/serialize/provider/jsonProvider.h"
 
-ibClassID ibResolveMetaKind(const ibMetaData* metaData, const ibString& kind)
+ibClassId ibResolveMetaKind(const ibMetaData* metaData, const ibString& kind)
 {
 	if (metaData == nullptr || !metaData->IsOpen())
 		return 0;
@@ -37,7 +37,7 @@ std::vector<const ibValueMetaObject*> ibListMetaObjects(const ibMetaData* metaDa
 {
 	std::vector<const ibValueMetaObject*> objects;
 
-	const ibClassID clsid = ibResolveMetaKind(metaData, kind);
+	const ibClassId clsid = ibResolveMetaKind(metaData, kind);
 	if (clsid == 0)
 		return objects;
 
@@ -60,7 +60,7 @@ std::vector<ibString> ibListMetaObjectNames(const ibMetaData* metaData, const ib
 
 ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData, const ibString& kind, const ibString& name)
 {
-	const ibClassID clsid = ibResolveMetaKind(metaData, kind);
+	const ibClassId clsid = ibResolveMetaKind(metaData, kind);
 	if (clsid == 0)
 		return nullptr;
 
@@ -81,14 +81,14 @@ ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData, const ibString& kind, 
 	return metaData->FindAnyObjectByFilter<ibValueMetaObject>(name, clsid, true);
 }
 
-ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibMetaID& id)
+ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibAppMetaId& id)
 {
 	if (metaData == nullptr || !metaData->IsOpen())
 		return nullptr;
 
 	// 🛑 THE ROOT IS PART OF THE TREE AND IS NOT ONE OF ITS CHILDREN. The walk below starts AT the
 	// common object and descends, so the one object it can never return is the object it starts
-	// from — and the application root is a metaobject like any other: it has a metaID, it is
+	// from — and the application root is a metaobject like any other: it has a metaId, it is
 	// selectable in the studio's tree, it carries help and notes, and the notes on it are where
 	// the direction of the whole application belongs.
 	//
@@ -96,7 +96,7 @@ ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibMetaID& id
 	// silently could not reach the one object a caller is most likely to be told to write on.
 	// Fixed HERE rather than in each of them: they all ask this one question.
 	if (ibValueMetaObject* root = metaData->GetRootMetaObject())
-		if (root->GetMetaID() == id)
+		if (root->GetAppMetaId() == id)
 			return root;
 
 	// use_child_filter — walk INTO the objects, not only across the top level:
@@ -135,9 +135,9 @@ bool ibApplicationWritesInWords(const ibMetaData* metaData)
 	return application->GetCompileSyntax() == ibProgramSyntax::syntax_ves;
 }
 
-std::function<ibString(ibClassID)> ibMetaTypeResolver(const ibMetaData* metaData)
+std::function<ibString(ibClassId)> ibMetaTypeResolver(const ibMetaData* metaData)
 {
-	return [metaData](ibClassID clsid) -> ibString {
+	return [metaData](ibClassId clsid) -> ibString {
 
 		const ibCtorMetaValueType* typeCtor = metaData != nullptr
 			? metaData->GetTypeCtor(clsid) : nullptr;
@@ -151,7 +151,7 @@ std::function<ibString(ibClassID)> ibMetaTypeResolver(const ibMetaData* metaData
 		// Nobody reading `"t": "104754294576172486"` learns anything from it (measured 2026-09-02,
 		// the first value a sandbox serialized: the type of 42 came back as seventeen digits).
 		//
-		// ⚠ AND THE FALLBACK MUST NOT RAISE. Both `GetNameObjectFromID` overloads are assertions —
+		// ⚠ AND THE FALLBACK MUST NOT RAISE. Both `GetNameObjectFromId` overloads are assertions —
 		// they report "object with id … does not exist" rather than answering nothing, which is
 		// right where a missing type is a fault and wrong here: this is a RENDERING, called for
 		// whatever a value happens to be, and an unknown id is a line of output, not an error.

@@ -32,7 +32,7 @@ class FRMCLIENT_API ibValueEnumSpreadsheetHorizontalAlignment :
 	ibValueEnumSpreadsheetHorizontalAlignment() : ibValueEnumeration() {}
 
 	// The class the engine registers it by — what a member is written as (valueSpreadsheet.cpp).
-	virtual ibClassID GetClassType() const override { return enum_to_clsid("EN_SHOAL"); }
+	virtual ibClassId GetClassType() const override { return enum_to_clsid("EN_SHOAL"); }
 
 	virtual void CreateEnumeration() {
 		AddEnumeration(ibSpreadsheetAlignmentHorz::ibAlignmentHorz_Left, ibT("Left"), _("Left"));

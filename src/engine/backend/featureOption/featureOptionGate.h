@@ -31,7 +31,7 @@
 // it at its next start — no timer, so the moment a change arrives is one anybody can name. The studio
 // reads them at the start of each run it composes as the application (AsApplication, below).
 
-#include "backend/backend_core.h"   // ibMetaID
+#include "backend/backend_core.h"   // ibAppMetaId
 
 #include <map>
 #include <set>
@@ -44,14 +44,14 @@ public:
 	// A member of no option is available. A member of options is available while ANY of them is on: a field
 	// two parts of the system use is needed while either of them is used. An option the application does
 	// not have (deleted since the member was saved) counts for nothing either way.
-	static bool IsMemberAvailable(const std::set<ibMetaID>& memberOptions, const std::map<ibMetaID, bool>& optionValues);
+	static bool IsMemberAvailable(const std::set<ibAppMetaId>& memberOptions, const std::map<ibAppMetaId, bool>& optionValues);
 
 	// ⭐ AN OPTION WORKS ONLY UNDER THE ONE IT REQUIRES — pure as well. Its effective value is its own AND the
 	// effective value of what it requires, along the whole chain. A chain that comes back to itself stops
 	// there (the options in the loop are simply ANDed); a requirement the application does not have counts
 	// for nothing. `required` maps an option to the one it requires; an option absent from it requires none.
-	static std::map<ibMetaID, bool> EffectiveValues(const std::map<ibMetaID, bool>& own,
-		const std::map<ibMetaID, ibMetaID>& required);
+	static std::map<ibAppMetaId, bool> EffectiveValues(const std::map<ibAppMetaId, bool>& own,
+		const std::map<ibAppMetaId, ibAppMetaId>& required);
 
 	// ⭐ A FIELD WHOSE EVERY TYPE IS AN UNAVAILABLE OBJECT goes with them — the `Contract` of an invoice when the
 	// catalog of contracts is not used, with nobody listing the field itself. A type that names no single
@@ -62,13 +62,13 @@ public:
 	//
 	// ⚠ ASKED OF A METAOBJECT, never of a number. A binding's path is not a list of application ids: its
 	// first step is a FORM attribute, numbered 1, 2, 3 within the form, and a value table's columns are
-	// numbered within the table — either collides with an application metaID sooner or later. So a control
+	// numbered within the table — either collides with an application metaId sooner or later. So a control
 	// asks the column it is bound to, and the column asks its metaobject (ibBackendSourceColumn::IsAvailable).
 	static bool IsAvailable(const class ibValueMetaObject* object);
 
 	// An element of a form that names its options itself (ibPropertyFeatureOptions): available while any
 	// of them is on, by the same rule; an empty list is available whatever the options are.
-	static bool IsAvailable(const class ibMetaData* metaData, const std::set<ibMetaID>& options);
+	static bool IsAvailable(const class ibMetaData* metaData, const std::set<ibAppMetaId>& options);
 
 	// Whether anything at all is unavailable in this application — the cheap question a control asks
 	// before it walks its source for the column to ask the real one. False in the studio, but for a run.

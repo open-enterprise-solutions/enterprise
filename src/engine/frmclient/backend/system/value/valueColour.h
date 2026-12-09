@@ -15,7 +15,7 @@ public:
 	ibValueColour() : ibValue(ibValueTypes::TYPE_VALUE) {}
 	ibValueColour(const wxColour& colour) : ibValue(ibValueTypes::TYPE_VALUE), m_colour(colour) {}
 
-	virtual ibClassID GetClassType() const override { return value_to_clsid("VL_COLOR"); }
+	virtual ibClassId GetClassType() const override { return value_to_clsid("VL_COLOR"); }
 	virtual ibString GetString() const override;
 	virtual bool IsEmpty() const override { return !m_colour.IsOk(); }
 

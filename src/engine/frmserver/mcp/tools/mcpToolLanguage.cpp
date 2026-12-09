@@ -87,7 +87,7 @@ const ibArg& ArgName()
 // type_list answers with an `id` beside every name and there was no door that took one back. For a
 // application type that matters twice over: the NAME of a reference type carries the object's own
 // name (`CatalogRef.Goods`), so a rename breaks every note that quoted it, while the id does not
-// move (Max, 2026-09-09: *"a converter from classID to metaID, name, kind and so on"*).
+// move (Max, 2026-09-09: *"a converter from classId to metaId, name, kind and so on"*).
 //
 // And the id resolves to more than the type: through the ctor it names the METAOBJECT that declares
 // it and WHAT KIND of thing it is — a reference, a manager, an object — so one number answers
@@ -287,7 +287,7 @@ public:
 		if (auto asked = params.FindField(ArgTypeId().Name());
 			asked && asked->Kind() == ibDataKind::Number) {
 
-			const ibClassID clsid = (ibClassID)asked->AsUInt();
+			const ibClassId clsid = (ibClassId)asked->AsUInt();
 
 			if (activeMetaData != nullptr && activeMetaData->IsOpen())
 				if (const ibCtorMetaValueType* byId = activeMetaData->GetTypeCtor(clsid))

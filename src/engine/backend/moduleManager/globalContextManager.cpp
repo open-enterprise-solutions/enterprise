@@ -11,14 +11,14 @@
 #include "backend/objCtor.h"
 #include "metaObjectCollection.h"
 
-constexpr ibClassID g_valueManagerCollectionCLSID = system_to_clsid("MG_SYAM");
+constexpr ibClassId g_valueManagerCollectionCLSID = system_to_clsid("MG_SYAM");
 
 // Catalogs, Documents, … — the MANAGERS of one metatype, one per object that has one (metaObjectCollection.h).
 class ibValueManagerCollection : public ibValueMetaObjectCollection {
 public:
 
 	ibValueManagerCollection() : ibValueMetaObjectCollection(nullptr), m_clsid(0) {}
-	ibValueManagerCollection(const ibClassID& clsid, ibMetaData* metaData)
+	ibValueManagerCollection(const ibClassId& clsid, ibMetaData* metaData)
 		: ibValueMetaObjectCollection(metaData), m_clsid(clsid) {
 		for (const auto object : m_metaData->GetAnyArrayObject(clsid))
 			if (m_metaData->GetTypeCtor(object, ibCtorObjectMetaType::ibCtorObjectMetaType_Manager) != nullptr)
@@ -26,7 +26,7 @@ public:
 	}
 
 	// Its own id, not the registry's. Not m_clsid below: that is the kind of metadata it manages.
-	virtual ibClassID GetClassType() const override { return g_valueManagerCollectionCLSID; }
+	virtual ibClassId GetClassType() const override { return g_valueManagerCollectionCLSID; }
 
 	virtual ibString GetClassName() const override {
 		ibCtorAbstractType* so = m_metaData != nullptr ? m_metaData->GetAvailableCtor(m_clsid) : nullptr;
@@ -53,7 +53,7 @@ protected:
 
 private:
 
-	ibClassID m_clsid;
+	ibClassId m_clsid;
 };
 
 

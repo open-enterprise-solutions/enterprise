@@ -8,7 +8,7 @@
 #include "backend/backend_picture.h"   // ibBackendPicture::SendPicture — the pictures, by their ids
 #include "protocol/protocol.h"   // ibProtocol::ibRequest::ibKind::Generation
 
-bool ibDialogGeneration::ShowModal(ibMetaID& id)
+bool ibDialogGeneration::ShowModal(ibAppMetaId& id)
 {
 	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 	if (frame == nullptr)
@@ -36,7 +36,7 @@ bool ibDialogGeneration::ShowModal(ibMetaID& id)
 	// Cancelled — no Id; and only what was offered can come back.
 	if (!response.FindField(ibProtocol::ibRequest::ibGeneration::Id))
 		return false;
-	const ibMetaID chosen = response.GetValue<std::int32_t>(ibProtocol::ibRequest::ibGeneration::Id);
+	const ibAppMetaId chosen = response.GetValue<ibAppMetaId>(ibProtocol::ibRequest::ibGeneration::Id);
 	if (!m_metaDesc.ContainMetaType(chosen))
 		return false;
 	id = chosen;

@@ -93,7 +93,7 @@ TEST(ApplicationCheckRegisters, NamesWhatTheSaveWouldRefuseAndOnlyThat) {
 
 	ibValueMetaObject* document = cfg->CreateMetaObject(g_metaDocumentCLSID, root, false);
 	ASSERT_NE(document, nullptr);
-	const ibClassID documentRef = reference_to_clsid(document->GetMetaID(), clsid_metaclass(document->GetClassType()));
+	const ibClassId documentRef = reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType()));
 
 	// An information register with nothing in it: its table would have no column.
 	auto* empty = dynamic_cast<ibValueMetaObjectInformationRegister*>(cfg->CreateMetaObject(g_metaInformationRegisterCLSID, root, false));

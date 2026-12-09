@@ -17,10 +17,10 @@ namespace {
 constexpr int kMaxFetchCount = 500;
 
 // A picture's id as the wire writes it — a decimal string: a std::uint64_t is past what a JSON number keeps.
-ibPictureID PictureIdOf(const wxString& text)
+ibPictureId PictureIdOf(const wxString& text)
 {
 	unsigned long long id = 0;
-	return text.ToULongLong(&id) ? static_cast<ibPictureID>(id) : 0;
+	return text.ToULongLong(&id) ? static_cast<ibPictureId>(id) : 0;
 }
 
 } // namespace
@@ -96,7 +96,7 @@ ibViewTableModel::ibViewTableModel(ibViewFetcher fetcher, ibAnswered answered)
 
 const ibViewTableRow* ibViewTableModel::RowOf(const ibDataViewItem& item)
 {
-	return item.IsOk() ? static_cast<const ibViewTableRow*>(item.GetID()) : nullptr;
+	return item.IsOk() ? static_cast<const ibViewTableRow*>(item.GetId()) : nullptr;
 }
 
 long long ibViewTableModel::HandleOf(const ibDataViewItem& item)
@@ -121,7 +121,7 @@ wxString ibViewTableModel::GetCellEditText(const ibDataViewItem& item, long long
 	return !cell->editText.empty() ? cell->editText : cell->text;
 }
 
-void ibViewTableModel::GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const
+void ibViewTableModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const
 {
 	const ibViewTableRow* const row = RowOf(item);
 	const ibViewCell* const cell = row != nullptr ? row->FindCell(col) : nullptr;
@@ -129,13 +129,13 @@ void ibViewTableModel::GetValue(ibVariant& variant, const ibDataViewItem& item, 
 		variant = cell->checked.has_value() ? ibVariant(*cell->checked) : ibVariant(cell->text);
 }
 
-bool ibViewTableModel::HasValue(const ibDataViewItem& item, unsigned col) const
+bool ibViewTableModel::HasValue(const ibDataViewItem& item, ibModelId col) const
 {
 	const ibViewTableRow* const row = RowOf(item);
 	return row != nullptr && row->FindCell(col) != nullptr;
 }
 
-bool ibViewTableModel::GetAttr(const ibDataViewItem& item, unsigned int col, ibDataViewItemAttr& attr) const
+bool ibViewTableModel::GetAttr(const ibDataViewItem& item, ibModelId col, ibDataViewItemAttr& attr) const
 {
 	const ibViewTableRow* const row = RowOf(item);
 	const ibViewCell* const cell = row != nullptr ? row->FindCell(col) : nullptr;
@@ -159,7 +159,7 @@ bool ibViewTableModel::GetAttr(const ibDataViewItem& item, unsigned int col, ibD
 	return true;
 }
 
-bool ibViewTableModel::SetValue(const ibVariant& /*variant*/, const ibDataViewItem& /*item*/, unsigned int /*col*/)
+bool ibViewTableModel::SetValue(const ibVariant& /*variant*/, const ibDataViewItem& /*item*/, ibModelId /*col*/)
 {
 	// A cell is written by the server — a Change sent, the rows read again.
 	return false;
@@ -226,7 +226,7 @@ void ibViewTableModel::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, ib
 	ibJournalInfo(wxT("table"), wxT("the folders of %lld: %u"), handle, static_cast<unsigned int>(folders.GetCount()));
 }
 
-ibPictureID ibViewTableModel::GetRowPicture(const ibDataViewItem& item) const
+ibPictureId ibViewTableModel::GetRowPicture(const ibDataViewItem& item) const
 {
 	const ibViewTableRow* const row = RowOf(item);
 	return row != nullptr ? row->GetPicture() : 0;

@@ -46,7 +46,7 @@ void ibDataToolTree::FillData(ibDataNode& root)
 	ibValueMetaObjectDataTool* commonMetadata = m_metaData->GetDataTool();
 	ibASSERT(commonMetadata);
 
-	root.SetMetaId(commonMetadata->GetMetaID());
+	root.SetMetaId(commonMetadata->GetAppMetaId());
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Title, commonMetadata->GetName());
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Picture, ibBackendPicture::SendPicture(g_metaDataToolCLSID));
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(commonMetadata->GetClassType()));

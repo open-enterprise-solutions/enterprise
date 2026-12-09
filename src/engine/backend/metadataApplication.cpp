@@ -41,13 +41,13 @@ namespace {
 ibFileProvider ApplicationFiles()
 {
 	ibFileProvider provider;
-	provider.SetTypeResolver([](ibClassID clsid) {
+	provider.SetTypeResolver([](ibClassId clsid) {
 		const ibCtorAbstractType* ctor = ibValue::GetAvailableCtor(clsid);
 		return ctor != nullptr ? ctor->GetClassName() : ibString();
 	});
 	provider.SetTypeLookup([](const ibString& name) {
 		const ibCtorAbstractType* ctor = ibValue::GetAvailableCtor(name);
-		return ctor != nullptr ? ctor->GetClassType() : ibClassID(0);
+		return ctor != nullptr ? ctor->GetClassType() : ibClassId(0);
 	});
 	return provider;
 }
@@ -226,7 +226,7 @@ m_rootObject(nullptr)
 		commonLanguage->InvalidateNames();
 		// owned by m_rootObject's child vector (AddChild inside Init) — the holder here only covers the build
 
-		m_rootObject->SetLanguage(commonLanguage->GetMetaID());
+		m_rootObject->SetLanguage(commonLanguage->GetMetaId());
 	}
 }
 
@@ -443,7 +443,7 @@ ibValueMetaObjectApplication* ibMetaDataApplicationFile::BuildFreshRoot()
 	return root;
 }
 
-bool ibMetaDataApplicationFile::LoadRootTree(const ibClassID& clsid, ibReaderMemory& readerData)
+bool ibMetaDataApplicationFile::LoadRootTree(const ibClassId& clsid, ibReaderMemory& readerData)
 {
 	// Header (sign + application guid) leads the tree blob in the same stream — read and
 	// validate it here so the common-tree blob stays self-describing (was the
@@ -487,7 +487,7 @@ bool ibMetaDataApplicationFile::LoadRootTree(const ibClassID& clsid, ibReaderMem
 	ibValuePtr<ibValueMetaObjectApplication> fresh(BuildFreshRoot()); // adopt (refcount 0 -> 1)
 	if (!fresh)
 		return false;
-	ibDataNode rootNode(clsid, (ibMetaID)meta_id);
+	ibDataNode rootNode(clsid, (ibMetaId)meta_id);
 	ibBinaryProvider provider;
 	provider.Read(*readerMetaMemory, rootNode);
 
@@ -700,7 +700,7 @@ bool ibMetaDataApplicationStorage::RestoreDataFromBuffer(const ibMemoryBuffer& b
 
 	if (reader.r_chunk(1, bufferData)) {
 
-		// The SAME snapshot the dump used — read each table's rows back by its metaID and RESTORE through
+		// The SAME snapshot the dump used — read each table's rows back by its metaId and RESTORE through
 		// the L3-3 mover (UPSERT / INSERT / external-UPDATE chosen off the structure).
 		const ibSchemaSnapshot snapshot = m_applicationMetadata->BuildSchemaSnapshot();
 
@@ -750,7 +750,7 @@ bool ibMetaDataApplicationStorage::DumpDataToBuffer(ibMemoryBuffer& buffer)
 
 	// ONE source of truth: the whole application's structure — the SAME snapshot the DDL differ consumes —
 	// drives the data dump too. Every declared table SELECTs its rows through the L3-3 mover, framed by
-	// the table's metaID (a pure scaffold / seed table, e.g. an enum, is skipped).
+	// the table's metaId (a pure scaffold / seed table, e.g. an enum, is skipped).
 	const ibSchemaSnapshot snapshot = m_applicationMetadata->BuildSchemaSnapshot();
 	for (const ibSchemaTable& table : snapshot.Tables()) {
 		if (table.m_columns.empty())
@@ -777,7 +777,7 @@ bool ibMetaDataApplicationStorage::DumpDataToBuffer(ibMemoryBuffer& buffer)
 	return true;
 }
 
-bool ibMetaDataApplicationFile::SaveRootTree(const ibClassID& clsid, ibWriterMemory& writerData, int flags)
+bool ibMetaDataApplicationFile::SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags)
 {
 	// Header (sign + application guid) leads the tree blob (was the separate SaveHeader).
 	{
@@ -814,7 +814,7 @@ bool ibMetaDataApplicationFile::SaveRootTree(const ibClassID& clsid, ibWriterMem
 	return true;
 }
 
-bool ibMetaDataApplicationStorage::DeleteRootTree(const ibClassID& clsid)
+bool ibMetaDataApplicationStorage::DeleteRootTree(const ibClassId& clsid)
 {
 	// Deleted-node purge is owned by the node (ibValueMetaObject::DeleteSubtree).
 	return m_rootObject->DeleteSubtree();

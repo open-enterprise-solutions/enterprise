@@ -88,7 +88,7 @@ protected:
 	ibEditEnumProperty* m_propertyApplication;
 	ibPGExternalImageProperty* m_propertyFile;
 
-	std::map<int, ibClassID> m_valChoices;
+	std::map<int, ibClassId> m_valChoices;
 	std::map<int, ibGuid> m_applicationChoices;
 
 private:

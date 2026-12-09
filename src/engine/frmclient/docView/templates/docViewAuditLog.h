@@ -83,9 +83,9 @@ public:
 	// ---- ibDataViewModel overrides ----
 
 	void GetValue(ibVariant& variant, const ibDataViewItem& item,
-	              unsigned int col) const override;
+	              ibModelId col) const override;
 	bool SetValue(const ibVariant&, const ibDataViewItem&,
-	              unsigned int) override { return false; }
+	              ibModelId) override { return false; }
 	ibDataViewItem GetParent(const ibDataViewItem&) const override {
 		return ibDataViewItem();
 	}

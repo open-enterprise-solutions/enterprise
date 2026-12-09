@@ -98,12 +98,12 @@ bool ibValueMetaObjectAttributeBase::ContainType(const ibValueTypes& valType) co
 	return GetTypeDesc().ContainType(valType);
 }
 
-bool ibValueMetaObjectAttributeBase::ContainType(const ibClassID& clsid) const
+bool ibValueMetaObjectAttributeBase::ContainType(const ibClassId& clsid) const
 {
 	return GetTypeDesc().ContainType(clsid);
 }
 
-bool ibValueMetaObjectAttributeBase::EqualType(const ibClassID& clsid, const ibTypeDescription& rhs) const
+bool ibValueMetaObjectAttributeBase::EqualType(const ibClassId& clsid, const ibTypeDescription& rhs) const
 {
 	return GetTypeDesc().EqualType(clsid, rhs);
 }

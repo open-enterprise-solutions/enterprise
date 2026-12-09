@@ -19,11 +19,11 @@ namespace {
 ibXmlProvider Provider()
 {
 	ibXmlProvider provider;
-	provider.SetTypeResolver([](ibClassID clsid) {
+	provider.SetTypeResolver([](ibClassId clsid) {
 		return clsid == 1 ? ibString(ibT("Catalog")) : clsid == 2 ? ibString(ibT("Attribute")) : ibString();
 	});
 	provider.SetTypeLookup([](const ibString& name) {
-		return name == ibT("Catalog") ? ibClassID(1) : name == ibT("Attribute") ? ibClassID(2) : ibClassID(0);
+		return name == ibT("Catalog") ? ibClassId(1) : name == ibT("Attribute") ? ibClassId(2) : ibClassId(0);
 	});
 	return provider;
 }
@@ -100,7 +100,7 @@ TEST(XmlProvider, WriteRead_AllKinds_ComeBackAsThemselves)
 	EXPECT_EQ(array->AsArray()[2].AsString(), ibString(" "));
 	EXPECT_EQ(loaded.FindChild("nested")->FindField("value")->AsUInt(), 18446744073709551615ULL);
 	ASSERT_EQ(loaded.Children().size(), 1u);
-	EXPECT_EQ(loaded.Children()[0].GetClsid(), ibClassID(1));
+	EXPECT_EQ(loaded.Children()[0].GetClsid(), ibClassId(1));
 	EXPECT_EQ(loaded.Children()[0].GetMetaId(), 2);
 	EXPECT_EQ(loaded.Children()[0].GetValue<ibString>("Name"), ibString("Goods"));
 
@@ -166,14 +166,14 @@ TEST(XmlProvider, Write_Bytes_ReadBackTheSame)
 	ibReaderMemory reader(writer.buffer());
 	ibDataNode loaded;
 	ASSERT_TRUE(Provider().Read(reader, loaded));
-	EXPECT_EQ(loaded.GetClsid(), ibClassID(2));
+	EXPECT_EQ(loaded.GetClsid(), ibClassId(2));
 	EXPECT_EQ(loaded.GetValue<ibString>("Text"), root.GetValue<ibString>("Text"));
 }
 
 TEST(XmlProvider, Read_TypeNobodyKnows_StaysAWord)
 {
 	const ibDataNode node = ReadBack(ibT("<Node Type=\"Unknown\"><Field Name=\"x\">1</Field></Node>"));
-	EXPECT_EQ(node.GetClsid(), ibClassID(0));
+	EXPECT_EQ(node.GetClsid(), ibClassId(0));
 	EXPECT_EQ(node.GetValue<ibString>("NodeType"), ibString("Unknown"));
 	EXPECT_EQ(node.GetValue<ibString>("x"), ibString("1"));
 }
@@ -186,7 +186,7 @@ TEST(XmlProvider, Read_CommentsAndIndentation_AreNotData)
 	ASSERT_TRUE(x && x->Kind() == ibDataKind::Array && x->AsArray().size() == 1u);
 	EXPECT_EQ(x->AsArray()[0].AsInt(), 1);
 	ASSERT_EQ(node.Children().size(), 1u);
-	EXPECT_EQ(node.Children()[0].GetClsid(), ibClassID(1));
+	EXPECT_EQ(node.Children()[0].GetClsid(), ibClassId(1));
 }
 
 TEST(XmlProvider, Read_WhatIsNotTheLayout_Refuses)
@@ -225,7 +225,7 @@ TEST(XmlProvider, Read_NestingPastTheCeiling_Refuses)
 
 namespace {
 
-ibDataNode& Valued(ibDataNode& node, ibClassID clsid)
+ibDataNode& Valued(ibDataNode& node, ibClassId clsid)
 {
 	node.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 	return node;
@@ -249,7 +249,7 @@ ibDataNode AValueOfEveryForm()
 	return list;
 }
 
-ibString Digits(ibClassID clsid)
+ibString Digits(ibClassId clsid)
 {
 	return ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid));
 }
@@ -300,7 +300,7 @@ TEST(XmlProvider, Read_AValueComesBackWithItsTypeFirstAndWritesTheSameText)
 	// of no type of its own (the root here, and the last child) still of none.
 	EXPECT_TRUE(loaded == AValueOfEveryForm());
 	EXPECT_EQ(TypeField(loaded), ibString(ibT("1")));
-	EXPECT_EQ(loaded.GetClsid(), ibClassID(0));
+	EXPECT_EQ(loaded.GetClsid(), ibClassId(0));
 	EXPECT_EQ(loaded.GetValue<std::int32_t>("n"), 10);
 	const auto children = loaded.Children();
 	ASSERT_EQ(children.size(), 10u);
@@ -320,7 +320,7 @@ TEST(XmlProvider, Read_AValueComesBackWithItsTypeFirstAndWritesTheSameText)
 	EXPECT_TRUE(children[6].GetValue<ibDateTime>(kValueFieldData).IsEmpty());
 	EXPECT_EQ(children[7].GetValue<ibString>(kValueFieldData), ibString::FromUTF8("a\0b", 3));
 	EXPECT_EQ(TypeField(children[8]), ibString(ibT("7")));
-	EXPECT_EQ(children[9].GetClsid(), ibClassID(0));
+	EXPECT_EQ(children[9].GetClsid(), ibClassId(0));
 	EXPECT_EQ(children[9].GetMetaId(), 3);
 	EXPECT_EQ(TypeField(children[9]), ibString(ibT("2")));
 	EXPECT_EQ(children[9].GetValue<ibString>("Name"), ibString(ibT("Price")));
@@ -344,7 +344,7 @@ TEST(XmlProvider, WriteRead_ANumbersTrailingZerosAreNotKept)
 TEST(XmlProvider, WriteRead_APrimitiveWithNoPayloadIsSaidByItsType)
 {
 	// Only text is said by XML Schema's word: with nothing to write, the type goes by its number and reads back alone.
-	for (const ibClassID clsid : { g_valueNumberCLSID, g_valueStringCLSID, g_valueBooleanCLSID, g_valueDateCLSID }) {
+	for (const ibClassId clsid : { g_valueNumberCLSID, g_valueStringCLSID, g_valueBooleanCLSID, g_valueDateCLSID }) {
 		ibDataNode node;
 		Valued(node, clsid);
 		const ibString text = Written(node);
@@ -381,7 +381,7 @@ TEST(XmlProvider, WriteRead_OnlyAPrimitivesPayloadAloneIsItsText)
 TEST(XmlProvider, Write_ALookupThatRefusesTheNameLeavesTheTypeANumber)
 {
 	ibXmlProvider provider = Provider();
-	provider.SetTypeLookup([](const ibString& name) -> ibClassID {
+	provider.SetTypeLookup([](const ibString& name) -> ibClassId {
 		ibCoreException::Error(ibT("Object '%s' is not exist"), name);
 	});
 	ibDataNode node;
@@ -395,7 +395,7 @@ TEST(XmlProvider, Write_ANameThatReadsBackAsAnotherTypeIsNotUsed)
 {
 	// Type 5 answers to "Catalog" too, but "Catalog" reads back as type 1: the value's type is said by its number.
 	ibXmlProvider provider = Provider();
-	provider.SetTypeResolver([](ibClassID clsid) { return clsid == 1 || clsid == 5 ? ibString(ibT("Catalog")) : ibString(); });
+	provider.SetTypeResolver([](ibClassId clsid) { return clsid == 1 || clsid == 5 ? ibString(ibT("Catalog")) : ibString(); });
 	ibDataNode node;
 	Valued(node, 5);
 	ibString text;
@@ -406,7 +406,7 @@ TEST(XmlProvider, Write_ANameThatReadsBackAsAnotherTypeIsNotUsed)
 TEST(XmlProvider, Read_ALookupThatRefusesANameIsRefusedAtItsLine)
 {
 	ibXmlProvider provider;
-	provider.SetTypeLookup([](const ibString& name) -> ibClassID {
+	provider.SetTypeLookup([](const ibString& name) -> ibClassId {
 		ibCoreException::Error(ibT("Object '%s' is not exist"), name);
 	});
 	ibDataNode node;
@@ -464,7 +464,7 @@ TEST(XmlProvider, WriteRead_ANodeOfATypeOtherThanItsValuesSaysBoth)
 	EXPECT_TRUE(text.Contains(ibT("<Node Type=\"Attribute\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"Catalog\">")))
 		<< text;
 	const ibDataNode loaded = ReadBack(text);
-	EXPECT_EQ(loaded.GetClsid(), ibClassID(2));
+	EXPECT_EQ(loaded.GetClsid(), ibClassId(2));
 	EXPECT_EQ(TypeField(loaded), ibString(ibT("1")));
 	EXPECT_EQ(Written(loaded), text);
 }
@@ -472,7 +472,7 @@ TEST(XmlProvider, WriteRead_ANodeOfATypeOtherThanItsValuesSaysBoth)
 TEST(XmlProvider, Read_TheFormBeforeXsiTypeStillReads)
 {
 	const ibDataNode node = ReadBack(ibT("<Node Type=\"Catalog\"><Field Name=\"t\">1</Field><Field Name=\"v\" Kind=\"Number\">5</Field></Node>"));
-	EXPECT_EQ(node.GetClsid(), ibClassID(1));
+	EXPECT_EQ(node.GetClsid(), ibClassId(1));
 	EXPECT_EQ(TypeField(node), ibString(ibT("1")));
 	EXPECT_EQ(node.GetValue<ibNumber>(kValueFieldData).ToString(), ibString(ibT("5")));
 }
@@ -514,7 +514,7 @@ TEST(XmlProvider, Read_AValuesTypeThatCannotBeRead_Refuses)
 	EXPECT_NE(refusal(ibT("<Node ") + declared + ibT(" xsi:type=\"+5\"/>")).Find(ibT("no type is called '+5'")), wxNOT_FOUND);
 	// A Type nobody knows, by a lookup that refuses it: refused at its line.
 	ibXmlProvider refusing;
-	refusing.SetTypeLookup([](const ibString& name) -> ibClassID { ibCoreException::Error(ibT("Object '%s' is not exist"), name); });
+	refusing.SetTypeLookup([](const ibString& name) -> ibClassId { ibCoreException::Error(ibT("Object '%s' is not exist"), name); });
 	ibDataNode node;
 	try {
 		refusing.Read(ibString(ibT("<Node Type=\"Gone\"/>")), node);

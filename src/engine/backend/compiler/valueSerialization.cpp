@@ -220,10 +220,10 @@ bool ibValue::DoDeserialize(const ibDataNode& node)
 // this, not the other way round.
 ////////////////////////////////////////////////////////////////////////////
 
-ibClassID ibReadNodeType(const ibDataNode& node)
+ibClassId ibReadNodeType(const ibDataNode& node)
 {
 	// Parsed into wx's own type first: ToULongLong writes through an
-	// `unsigned long long*` and ibClassID is uint64_t — same width, different
+	// `unsigned long long*` and ibClassId is uint64_t — same width, different
 	// type on LP64, so its address does not fit the parameter.
 	// NO TYPE IN THE NODE READS AS UNDEFINED, not as zero. There is no such thing
 	// as a value with class id 0: a value whose type is nothing IS Undefined, and
@@ -232,12 +232,12 @@ ibClassID ibReadNodeType(const ibDataNode& node)
 	unsigned long long parsed = 0;
 	if (!node.GetValue<ibString>(kFieldClsid).ToULongLong(&parsed) || parsed == 0)
 		return g_valueUndefinedCLSID;
-	return static_cast<ibClassID>(parsed);
+	return static_cast<ibClassId>(parsed);
 }
 
 ibValue ibValue::FromNode(const ibDataNode& node)
 {
-	const ibClassID classType = ibReadNodeType(node);
+	const ibClassId classType = ibReadNodeType(node);
 
 	// THE END OF THE LINE. Either nobody asked an application at all, or one
 	// asked its own registry first and sent the type down here. If the value
@@ -257,7 +257,7 @@ ibValue ibValue::FromNode(const ibDataNode& node)
 	}
 	catch (...) {
 		ibBackendException::Error(_("Failed to create a value of type '%s'"),
-			ibValue::GetNameObjectFromID(classType));
+			ibValue::GetNameObjectFromId(classType));
 	}
 
 	// CREATED, THEN HANDED THE WHOLE NODE — how it reads itself is its own
@@ -265,7 +265,7 @@ ibValue ibValue::FromNode(const ibDataNode& node)
 	// they managed.
 	if (!created.Deserialize(node))
 		ibBackendException::Error(_("Failed to read the contents of a value of type '%s'"),
-			ibValue::GetNameObjectFromID(classType));
+			ibValue::GetNameObjectFromId(classType));
 
 	return created;
 }

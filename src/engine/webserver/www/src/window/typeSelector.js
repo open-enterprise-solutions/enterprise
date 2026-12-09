@@ -23,7 +23,7 @@ const maxPrecision = 32;
 const defaultLength = 10;
 
 // A class id read as the core reads it (core/clsid.h): its kind the high byte, a metaobject's value — a reference, an
-// object… — of the kinds 0x10–0x1D, its metaID the low 32 bits, ANY (0) in a family's.
+// object… — of the kinds 0x10–0x1D, its metaId the low 32 bits, ANY (0) in a family's.
 const metaIdMask = 0xFFFFFFFFn;
 /** @param {string} id */
 const kindOf = (id) => Number(BigInt(id) >> 56n);

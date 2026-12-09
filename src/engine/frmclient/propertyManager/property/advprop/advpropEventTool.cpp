@@ -127,7 +127,7 @@ bool ibPGEventToolProperty::StringToValue(ibVariant& variant,
 
 bool ibPGEventToolProperty::IntToValue(ibVariant& value, int number, ibPGPropValFormatFlags flags) const
 {
-	value = WriteAction(ibStandardCommandDescription(static_cast<ibActionID>(m_choices.GetValue(number))));
+	value = WriteAction(ibStandardCommandDescription(static_cast<ibActionId>(m_choices.GetValue(number))));
 
 	m_actionData.SetNumber(
 		m_choices.GetValue(number)

@@ -27,7 +27,7 @@
 //***********************************************************************
 
 // One traversal shared by every source kind. The first id is read off the
-// source itself (GetValueByMetaID, which each kind resolves its own way —
+// source itself (GetValueByMetaId, which each kind resolves its own way —
 // RAM / list / object / record set / manager). Each further id steps into the
 // previous reference value by attribute name: the source's metadata resolves the
 // id to its name (application-wide, so a nested reference's field is found) and member
@@ -53,7 +53,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateObjectForm(con
 	// question it then asked itself. Saying the kind outright is what lets the SELECT getters come
 	// through here too, instead of each spelling the same `ibCreateHierarchyList(...)` a second time
 	// in the same file (Max, 2026-09-23: "you gave it already — you have to change it all the way").
-	const ibFormID form_id = metaForm != nullptr ? metaForm->GetTypeForm() : defaultFormType;
+	const ibFormId form_id = metaForm != nullptr ? metaForm->GetTypeForm() : defaultFormType;
 
 	const ibSourcePtr<ibSourceDataObject> source = CreateSourceObject(request.m_create, form_id);   // held across the build
 
@@ -67,12 +67,12 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateObjectForm(con
 	);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectGenericData::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectGenericData::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	return nullptr;
 }
 
-ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormID& form_id, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
+ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormId& form_id, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
 {
 	const ibSourcePtr<ibSourceDataObject> sourceGuard(srcObject);   // held across the build
 
@@ -99,7 +99,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(c
 
 	return ibValueMetaObjectFormBase::CreateAndBuildForm(
 		request,
-		creator != nullptr ? creator : GetDefaultFormByID(form_id),
+		creator != nullptr ? creator : GetDefaultFormById(form_id),
 		form_id,
 		ownerControl, srcObject
 	);
@@ -202,8 +202,8 @@ int ibCompareByAttribute(const ibValueMetaObjectAttributePredefined* attribute,
 	if (lhs == nullptr || rhs == nullptr || attribute == nullptr)
 		return ibCompareByIdentity(lhs, rhs);
 	ibValue here, there;
-	const bool hasHere = lhs->GetValueByMetaID(attribute->GetMetaID(), here);
-	const bool hasThere = rhs->GetValueByMetaID(attribute->GetMetaID(), there);
+	const bool hasHere = lhs->GetValueByMetaId(attribute->GetAppMetaId(), here);
+	const bool hasThere = rhs->GetValueByMetaId(attribute->GetAppMetaId(), there);
 	if (hasHere != hasThere)
 		return hasHere ? 1 : -1;   // the one with nothing to say first
 	if (!hasHere)
@@ -457,7 +457,7 @@ bool ibValueMetaObjectRecordDataRef::GenerateDataDesc(const ibValueDataObject* o
 	if (!GenerateDataDesc(parameter) || parameter.m_first == nullptr)
 		return false;
 	ibValue field;
-	if (!objValue->GetValueByMetaID(parameter.m_first->GetMetaID(), field))
+	if (!objValue->GetValueByMetaId(parameter.m_first->GetAppMetaId(), field))
 		return false;
 	const ibString& first = field.GetString();
 	out = parameter.m_prefix;
@@ -465,7 +465,7 @@ bool ibValueMetaObjectRecordDataRef::GenerateDataDesc(const ibValueDataObject* o
 	out.append(first.c_str(), first.Len());
 	if (parameter.m_second == nullptr)
 		return true;
-	if (!objValue->GetValueByMetaID(parameter.m_second->GetMetaID(), field)) {
+	if (!objValue->GetValueByMetaId(parameter.m_second->GetAppMetaId(), field)) {
 		out.clear();
 		return false;
 	}
@@ -824,7 +824,7 @@ bool ibValueMetaObjectRecordDataRecorderRef::OnCreateMetaObject(ibMetaData* meta
 
 	// ⭐ THE MOMENT REGISTERS TOO — it is virtual, not anonymous. It never joins the predefined LIST
 	// (what it is built from is already stored), and that is about STORAGE; registration is about
-	// IDENTITY. Skipped once, the attribute carried metaID 0 and answered `fld0` when anything asked
+	// IDENTITY. Skipped once, the attribute carried metaId 0 and answered `fld0` when anything asked
 	// for its field name — a name no table has (2026-08-22).
 	return (*m_propertyAttributeNumber)->OnCreateMetaObject(metaData, flags)
 		&& (*m_propertyAttributeDate)->OnCreateMetaObject(metaData, flags)
@@ -1754,7 +1754,7 @@ bool ibValueManagerDataObject::IsMethodScoped(const long lMethodNum) const
 	return false;
 }
 
-ibClassID ibValueManagerDataObject::GetClassType() const
+ibClassId ibValueManagerDataObject::GetClassType() const
 {
 	const ibValueMetaObjectGenericData* valueMetaObject = GetMetaObject();
 	ibASSERT(valueMetaObject);
@@ -1906,7 +1906,7 @@ ibBackendValueForm* ibValueRecordDataObject::GetForm() const
 // Universal form-open trampolines (ShowFormValue / GetFormValue).
 // Promoted from the per-leaf duplicates in HierarchyRef, Document,
 // DataTool and Report. Per-leaf variation collapses to two
-// virtual hooks (GetCurrentObjectFormID + OnFormCreated). See header.
+// virtual hooks (GetCurrentObjectFormId + OnFormCreated). See header.
 //----------------------------------------------------------------------
 
 void ibValueRecordDataObject::ShowFormValue(const ibFormRequest& request, ibBackendControlFrame* ownerControl)
@@ -1936,7 +1936,7 @@ ibFormPtr<ibBackendValueForm> ibValueRecordDataObject::GetFormValue(const ibForm
 
 	const ibFormPtr<ibBackendValueForm> createdForm = GetMetaObject()->CreateAndBuildForm(
 		objectRequest,
-		GetCurrentObjectFormID(),
+		GetCurrentObjectFormId(),
 		ownerControl,
 		this
 	);
@@ -1949,7 +1949,7 @@ ibFormPtr<ibBackendValueForm> ibValueRecordDataObject::GetFormValue(const ibForm
 	return createdForm;
 }
 
-ibClassID ibValueRecordDataObject::GetClassType() const
+ibClassId ibValueRecordDataObject::GetClassType() const
 {
 	const ibValueMetaObjectRecordData* metaObject = GetMetaObject();
 	ibASSERT(metaObject);
@@ -1985,7 +1985,7 @@ const ibSourceExplorer* ibValueRecordDataObject::GetSourceExplorer() const
 	const ibValueMetaObjectRecordData* metaObject = GetMetaObject();
 
 	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), metaObject->GetMetaID(), GetClassType(),
+		ibT("Ref"), _("Ref"), metaObject->GetMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -2001,10 +2001,10 @@ const ibSourceExplorer* ibValueRecordDataObject::GetSourceExplorer() const
 
 #include "backend/metaCollection/partial/tabularSection/tabularSection.h"
 
-bool ibValueRecordDataObject::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueRecordDataObject::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	ibValue before;
-	const bool held = ibValueDataObject::GetValueByMetaID(id, before);
+	const bool held = ibValueDataObject::GetValueByMetaId(id, before);
 	ibASSERT(held);
 	if (held) {
 
@@ -2024,7 +2024,7 @@ bool ibValueRecordDataObject::SetValueByMetaID(const ibMetaID& id, const ibValue
 		ibValue settled;
 		if (!ibChoiceLinkResolver::Adjust(ibChoiceHolder(this), attribute->GetTypeLink(), varMetaVal, settled))
 			settled = attribute->AdjustValue(varMetaVal);
-		if (!ibValueDataObject::SetValueByMetaID(id, settled))
+		if (!ibValueDataObject::SetValueByMetaId(id, settled))
 			return false;
 		const bool changed = !(before == settled);
 
@@ -2061,9 +2061,9 @@ bool ibValueRecordDataObject::SetValueByMetaID(const ibMetaID& id, const ibValue
 // silenced or softened — when it fires, somebody asked the wrong object, and the fix belongs there.
 // A caller that WALKS a path does not reach here for somebody else's field: the walk steps INTO the
 // object that owns it (ibSourceDataObject::WalkColumns), so a table's column is asked of the table.
-bool ibValueRecordDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordDataObject::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
-	const bool held = ibValueDataObject::GetValueByMetaID(id, pvarMetaVal);
+	const bool held = ibValueDataObject::GetValueByMetaId(id, pvarMetaVal);
 	ibASSERT(held);
 	return held;
 }
@@ -2074,43 +2074,43 @@ bool ibValueRecordDataObject::GetValueByMetaID(const ibMetaID& id, ibValue& pvar
 //
 bool ibValueRecordDataObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const bool got = GetValueByMetaID(hop.m_id, out);
+	const bool got = GetValueByMetaId(hop.m_id, out);
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(hop.m_id);
 	return ibValueReferenceDataObject::CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
 
 // What a field says — asked of the attribute the write finds it by; one this object has not says nothing.
-const ibChoiceTypeLinkDescription& ibValueRecordDataObject::GetTypeLink(const ibMetaID& id) const
+const ibChoiceTypeLinkDescription& ibValueRecordDataObject::GetTypeLink(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
-const ibChoiceParametersDescription& ibValueRecordDataObject::GetChoiceParameters(const ibMetaID& id) const
+const ibChoiceParametersDescription& ibValueRecordDataObject::GetChoiceParameters(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetChoiceParameters() : ibSourceDataObject::GetChoiceParameters(id);
 }
 
-const ibTranslateString& ibValueRecordDataObject::GetFormat(const ibMetaID& id) const
+const ibTranslateString& ibValueRecordDataObject::GetFormat(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetFormat() : ibSourceDataObject::GetFormat(id);
 }
 
-ibString ibValueRecordDataObject::GetMask(const ibMetaID& id) const
+ibString ibValueRecordDataObject::GetMask(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetMask() : ibSourceDataObject::GetMask(id);
 }
 
-ibSelectMode ibValueRecordDataObject::GetSelectMode(const ibMetaID& id) const
+ibSelectMode ibValueRecordDataObject::GetSelectMode(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
-ibValue ibValueRecordDataObject::AdjustValue(const ibMetaID& id, const ibValue& value) const
+ibValue ibValueRecordDataObject::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
@@ -2119,21 +2119,21 @@ ibValue ibValueRecordDataObject::AdjustValue(const ibMetaID& id, const ibValue& 
 // The attributes linked to `edited`, in one walk over the list the write finds them in — each judged by
 // its own link and parameters. The source's road (ibSourceDataObject::GetLinked) asks by id, and here an
 // id is found by a walk of its own: twice per field. Only what the finds find (IsAllowed).
-std::vector<ibMetaID> ibValueRecordDataObject::GetLinked(const ibMetaID& edited) const
+std::vector<ibSourceId> ibValueRecordDataObject::GetLinked(const ibSourceId& edited) const
 {
-	std::vector<ibMetaID> linked;
+	std::vector<ibMetaId> linked;
 	const ibSourceDescription changed(edited);
 	for (const ibValueMetaObjectAttributeBase* attribute : GetMetaObject()->GetGenericAttributeArrayObject()) {
-		if (attribute->IsAllowed() && attribute->GetMetaID() != edited
+		if (attribute->IsAllowed() && attribute->GetMetaId() != edited
 			&& ibChoiceLinkResolver::IsLinked(attribute->GetTypeLink(), attribute->GetChoiceParameters(), changed))
-			linked.push_back(attribute->GetMetaID());
+			linked.push_back(attribute->GetMetaId());
 	}
 	return linked;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 
-ibValueModel* ibValueRecordDataObject::GetTableByMetaID(const ibMetaID& id) const
+ibValueModel* ibValueRecordDataObject::GetTableByMetaId(const ibAppMetaId& id) const
 {
 	const ibValue& cTable = GetObjectValue(id); ibValueModel* retTable = nullptr;
 	if (cTable.ConvertToValue(retTable))
@@ -2156,14 +2156,14 @@ void ibValueRecordDataObject::PrepareEmptyObject()
 	for (const auto object : metaObject->GetGenericAttributeArrayObject()) {
 		if (object->IsDeleted())
 			continue;
-		SetObjectValue(object->GetMetaID(), object->CreateValue());
+		SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 	}
 
 	// table is collection values 
 	for (const auto object : metaObject->GetGenericTableArrayObject()) {
 		if (object->IsDeleted())
 			continue;
-		SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObject(this, object));
+		SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObject(this, object));
 	}
 }
 
@@ -2179,7 +2179,7 @@ void ibValueRecordDataObject::FillBaseMethods(ibMemberTable& helper) const
 }
 
 // Shared data surface bound by the base ctor, after the module's names (ibValueModuleDataObject binds first): the
-// metaobject's attributes, a row's data its metaID. Attribute writability follows IsDataReference (a self-reference
+// metaobject's attributes, a row's data its metaId. Attribute writability follows IsDataReference (a self-reference
 // attribute is read-only; default false for non-reference metaobjects). ThisObject is bound via BindContextVariable
 // in InitializeObject — no manual AppendProp.
 void ibValueRecordDataObject::FillDataAttributes(ibMemberTable& helper) const
@@ -2198,8 +2198,8 @@ void ibValueRecordDataObject::FillDataAttributes(ibMemberTable& helper) const
 		helper.AppendProp(
 			objectName,
 			true,
-			!metaObject->IsReadOnlyAttribute(object->GetMetaID()),   // the reference is one of these
-			object->GetMetaID()
+			!metaObject->IsReadOnlyAttribute(object->GetAppMetaId()),   // the reference is one of these
+			object->GetAppMetaId()
 		);
 	}
 }
@@ -2218,7 +2218,7 @@ void ibValueRecordDataObject::FillDataTables(ibMemberTable& helper) const
 			continue;
 		if (!object->GetObjectNameAsString(objectName))
 			continue;
-		helper.AppendProp(objectName, true, false, object->GetMetaID());
+		helper.AppendProp(objectName, true, false, object->GetAppMetaId());
 	}
 }
 
@@ -2226,7 +2226,7 @@ void ibValueRecordDataObject::FillDataTables(ibMemberTable& helper) const
 bool ibValueRecordDataObject::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
 	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataAttributes); id != ibNOT_FOUND)
-		return SetValueByMetaID(id, varPropVal);
+		return SetValueByMetaId(id, varPropVal);
 	if (m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataTables) != ibNOT_FOUND)
 		return false;
 	return ibValueModuleDataObject::SetPropVal(lPropNum, varPropVal);
@@ -2235,9 +2235,9 @@ bool ibValueRecordDataObject::SetPropVal(const long lPropNum, const ibValue& var
 bool ibValueRecordDataObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataAttributes); id != ibNOT_FOUND)
-		return GetValueByMetaID(id, pvarPropVal);
+		return GetValueByMetaId(id, pvarPropVal);
 	if (const long id = m_members.GetPropData(lPropNum, this, &ibValueRecordDataObject::FillDataTables); id != ibNOT_FOUND)
-		return GetValueByMetaID(id, pvarPropVal);
+		return GetValueByMetaId(id, pvarPropVal);
 	return ibValueModuleDataObject::GetPropVal(lPropNum, pvarPropVal);
 }
 
@@ -2437,7 +2437,7 @@ bool ibValueRecordDataObjectRef::InitializeObject(const ibGuid& copyGuid)
 			if (succes) {
 				ibValueMetaObjectAttributeBase* codeAttribute = m_metaObject->GetAttributeForCode();
 				ibASSERT(codeAttribute);
-				SetObjectValue(codeAttribute->GetMetaID(), codeAttribute->CreateValue());
+				SetObjectValue(codeAttribute->GetAppMetaId(), codeAttribute->CreateValue());
 			}
 			m_objModified = true;
 		}
@@ -2526,7 +2526,7 @@ bool ibValueRecordDataObjectRef::InitializeObject(ibValueRecordDataObjectRef* so
 	return succes;
 }
 
-ibClassID ibValueRecordDataObjectRef::GetClassType() const
+ibClassId ibValueRecordDataObjectRef::GetClassType() const
 {
 	return ibValueRecordDataObject::GetClassType();
 }
@@ -2547,14 +2547,14 @@ ibString ibValueRecordDataObjectRef::GetString() const
 const ibSourceExplorer* ibValueRecordDataObjectRef::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
-		if (!m_metaObject->IsDataReference(object->GetMetaID())) {
+		if (!m_metaObject->IsDataReference(object->GetAppMetaId())) {
 			m_sourceExplorer.AppendColumn(object, object->GetColumnId(), object != attribute);
 		}
 	}
@@ -2606,14 +2606,14 @@ bool ibValueRecordDataObjectRef::Filling(ibValue cValue) const
 	return standartProcessing.GetBoolean();
 }
 
-bool ibValueRecordDataObjectRef::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueRecordDataObjectRef::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	// 🛑 WHETHER IT CHANGED IS READ OFF THE FIELD AFTER THE WRITE, not guessed from the raw value before
 	// it: the base narrows the value by its link, so "the same raw value" and "the same stored value" are
 	// different questions, and asking the first one skipped the narrowing of an empty field into the
 	// empty value of its settled type. See the same repair on the tabular section's own write.
-	const ibValue before = ibValueRecordDataObject::GetValueByMetaID(id);
-	if (!ibValueRecordDataObject::SetValueByMetaID(id, varMetaVal))
+	const ibValue before = ibValueRecordDataObject::GetValueByMetaId(id);
+	if (!ibValueRecordDataObject::SetValueByMetaId(id, varMetaVal))
 		return false;
 	// …compared with the value where it is stored, not with a second copy of it: this is every write.
 	if (!(before == GetObjectValue(id)))
@@ -2621,14 +2621,14 @@ bool ibValueRecordDataObjectRef::SetValueByMetaID(const ibMetaID& id, const ibVa
 	return true;
 }
 
-bool ibValueRecordDataObjectRef::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordDataObjectRef::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	if (m_metaObject->IsDataReference(id)) {
 		pvarMetaVal = GetSourceReference();
 		return true;
 	}
 
-	return ibValueRecordDataObject::GetValueByMetaID(id, pvarMetaVal);
+	return ibValueRecordDataObject::GetValueByMetaId(id, pvarMetaVal);
 }
 
 ibValuePtr<ibValueRecordDataObject> ibValueRecordDataObjectRef::CopyObjectValue()
@@ -2643,15 +2643,15 @@ void ibValueRecordDataObjectRef::PrepareEmptyObject()
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 		if (object->IsDeleted())
 			continue;
-		if (!m_metaObject->IsDataReference(object->GetMetaID())) {
-			SetObjectValue(object->GetMetaID(), object->CreateValue());
+		if (!m_metaObject->IsDataReference(object->GetAppMetaId())) {
+			SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 		}
 	}
 	// table is collection values 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
 		if (object->IsDeleted())
 			continue;
-		SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+		SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 	}
 	m_objModified = true;
 }
@@ -2667,14 +2667,14 @@ void ibValueRecordDataObjectRef::PrepareEmptyObject(const ibValueRecordDataObjec
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 		if (object->IsDeleted())
 			continue;
-		if (object != codeAttribute && !m_metaObject->IsDataReference(object->GetMetaID())) {
+		if (object != codeAttribute && !m_metaObject->IsDataReference(object->GetAppMetaId())) {
 			ibValue value;
-			source->GetValueByMetaID(object->GetMetaID(), value);
-			SetObjectValue(object->GetMetaID(), value);
+			source->GetValueByMetaId(object->GetAppMetaId(), value);
+			SetObjectValue(object->GetAppMetaId(), value);
 		}
 	}
 
-	SetObjectValue(codeAttribute->GetMetaID(), codeAttribute->CreateValue());
+	SetObjectValue(codeAttribute->GetAppMetaId(), codeAttribute->CreateValue());
 
 	// table is collection values 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
@@ -2682,9 +2682,9 @@ void ibValueRecordDataObjectRef::PrepareEmptyObject(const ibValueRecordDataObjec
 			continue;
 		// Held before it is filled; one the source has none of is not used here either.
 		ibValueTabularSectionDataObjectRef* const table = new ibValueTabularSectionDataObjectRef(this, object);
-		SetObjectValue(object->GetMetaID(), table);
-		if (!table->LoadDataFromTable(source->GetTableByMetaID(object->GetMetaID())))
-			SetObjectValue(object->GetMetaID(), ibValueTypes::TYPE_NULL);
+		SetObjectValue(object->GetAppMetaId(), table);
+		if (!table->LoadDataFromTable(source->GetTableByMetaId(object->GetAppMetaId())))
+			SetObjectValue(object->GetAppMetaId(), ibValueTypes::TYPE_NULL);
 	}
 	m_objModified = true;
 }
@@ -2723,12 +2723,12 @@ ibValueRecordDataObjectHierarchyRef::~ibValueRecordDataObjectHierarchyRef()
 const ibSourceExplorer* ibValueRecordDataObjectHierarchyRef::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
-		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetMetaID()))
+		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
 			m_sourceExplorer.AppendColumn(object, object->GetColumnId(), object != attribute);
 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject())
@@ -2743,9 +2743,9 @@ ibValuePtr<ibValueRecordDataObject> ibValueRecordDataObjectHierarchyRef::CopyObj
 	return GetMetaObject()->CreateObjectValue(m_objMode, this);
 }
 
-bool ibValueRecordDataObjectHierarchyRef::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueRecordDataObjectHierarchyRef::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
-	const ibValue& cOldValue = ibValueRecordDataObjectRef::GetValueByMetaID(id);
+	const ibValue& cOldValue = ibValueRecordDataObjectRef::GetValueByMetaId(id);
 	if (cOldValue.GetType() == TYPE_NULL)
 		return false;
 
@@ -2762,12 +2762,12 @@ bool ibValueRecordDataObjectHierarchyRef::SetValueByMetaID(const ibMetaID& id, c
 		return false;
 	}
 
-	return ibValueRecordDataObjectRef::SetValueByMetaID(id, varMetaVal);
+	return ibValueRecordDataObjectRef::SetValueByMetaId(id, varMetaVal);
 }
 
-bool ibValueRecordDataObjectHierarchyRef::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
-	return ibValueRecordDataObjectRef::GetValueByMetaID(id, pvarMetaVal);
+	return ibValueRecordDataObjectRef::GetValueByMetaId(id, pvarMetaVal);
 }
 
 void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject()
@@ -2781,19 +2781,19 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject()
 		if (m_objMode == ibObjectMode::OBJECT_ITEM) {
 			if (attrUse == ibItemMode::ibItemMode_Item ||
 				attrUse == ibItemMode::ibItemMode_Folder_Item) {
-				SetObjectValue(object->GetMetaID(), object->CreateValue());
+				SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 			}
 			else {
-				SetObjectValue(object->GetMetaID(), ibValueTypes::TYPE_NULL);
+				SetObjectValue(object->GetAppMetaId(), ibValueTypes::TYPE_NULL);
 			}
 		}
 		else {
 			if (attrUse == ibItemMode::ibItemMode_Folder ||
 				attrUse == ibItemMode::ibItemMode_Folder_Item) {
-				SetObjectValue(object->GetMetaID(), object->CreateValue());
+				SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 			}
 			else {
-				SetObjectValue(object->GetMetaID(), ibValueTypes::TYPE_NULL);
+				SetObjectValue(object->GetAppMetaId(), ibValueTypes::TYPE_NULL);
 			}
 		}
 	}
@@ -2816,19 +2816,19 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject()
 		if (m_objMode == ibObjectMode::OBJECT_ITEM) {
 			if (tableUse == ibItemMode::ibItemMode_Item ||
 				tableUse == ibItemMode::ibItemMode_Folder_Item) {
-				SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+				SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 			}
 			else {
-				SetObjectValue(object->GetMetaID(), ibValueTypes::TYPE_NULL);
+				SetObjectValue(object->GetAppMetaId(), ibValueTypes::TYPE_NULL);
 			}
 		}
 		else {
 			if (tableUse == ibItemMode::ibItemMode_Folder ||
 				tableUse == ibItemMode::ibItemMode_Folder_Item) {
-				SetObjectValue(object->GetMetaID(), new ibValueTabularSectionDataObjectRef(this, object));
+				SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 			}
 			else {
-				SetObjectValue(object->GetMetaID(), ibValueTypes::TYPE_NULL);
+				SetObjectValue(object->GetAppMetaId(), ibValueTypes::TYPE_NULL);
 			}
 		}
 	}
@@ -2840,15 +2840,15 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject(const ibValueRecord
 	ClearAll();
 	ibValueMetaObjectAttributeBase* codeAttribute = m_metaObject->GetAttributeForCode();
 	ibASSERT(codeAttribute);
-	SetObjectValue(codeAttribute->GetMetaID(), codeAttribute->CreateValue());
+	SetObjectValue(codeAttribute->GetAppMetaId(), codeAttribute->CreateValue());
 	//attributes can refValue 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 		if (object->IsDeleted())
 			continue;
-		if (object != codeAttribute && !m_metaObject->IsDataReference(object->GetMetaID())) {
+		if (object != codeAttribute && !m_metaObject->IsDataReference(object->GetAppMetaId())) {
 			ibValue value;
-			source->GetValueByMetaID(object->GetMetaID(), value);
-			SetObjectValue(object->GetMetaID(), value);
+			source->GetValueByMetaId(object->GetAppMetaId(), value);
+			SetObjectValue(object->GetAppMetaId(), value);
 		}
 	}
 	const ibValueMetaObjectRecordDataHierarchyMutableRef* metaFolder = GetMetaObject();
@@ -2868,9 +2868,9 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject(const ibValueRecord
 			continue;
 		// Held before it is filled; one the source has none of is not used here either.
 		ibValueTabularSectionDataObjectRef* const table = new ibValueTabularSectionDataObjectRef(this, object);
-		SetObjectValue(object->GetMetaID(), table);
-		if (!table->LoadDataFromTable(source->GetTableByMetaID(object->GetMetaID())))
-			SetObjectValue(object->GetMetaID(), ibValueTypes::TYPE_NULL);
+		SetObjectValue(object->GetAppMetaId(), table);
+		if (!table->LoadDataFromTable(source->GetTableByMetaId(object->GetAppMetaId())))
+			SetObjectValue(object->GetAppMetaId(), ibValueTypes::TYPE_NULL);
 	}
 	m_objModified = true;
 }
@@ -2903,16 +2903,16 @@ void CheckPredefinedTables(const ibValueRecordDataObjectHierarchyRef& object)
 	const ibMetaData* const metaData = metaObject->GetMetaData();
 	const auto& tables = predefined->m_tables;
 	for (const auto table : metaObject->GetGenericTableArrayObject()) {
-		const auto declared = tables.find(table->GetMetaID());
+		const auto declared = tables.find(table->GetAppMetaId());
 		ibValue held;
 		ibValueTabularSectionDataObjectBase* section = nullptr;
-		if (declared == tables.end() || !object.GetValueByMetaID(table->GetMetaID(), held) || !held.ConvertToValue(section))
+		if (declared == tables.end() || !object.GetValueByMetaId(table->GetAppMetaId(), held) || !held.ConvertToValue(section))
 			continue;
 		for (std::size_t idx = 0; idx < declared->second.size(); idx++) {
 			bool kept = static_cast<long>(idx) < section->GetRowCount();
 			for (auto cell = declared->second[idx].begin(); kept && cell != declared->second[idx].end(); ++cell) {
 				ibValue value;   // a column the application no longer has is not asked
-				if (section->GetValueByMetaID(section->GetItem(static_cast<long>(idx)), cell->first, value))
+				if (section->GetValueByMetaId(section->GetItem(static_cast<long>(idx)), cell->first, value))
 					kept = value.CompareValueEQ(ibMaterializeCompositionValue(ibDeserializeValue(cell->second.m_value, metaData), metaData));
 			}
 			if (!kept)
@@ -3064,10 +3064,10 @@ void ibValueRecordDataObjectRecorderRef::ibRecorderRegister::CreateRecordSet(boo
 		ibValueMetaObjectAttributePredefined* registerRecord = metaObject->GetRegisterRecorder();
 		ibASSERT(registerRecord);
 		ibValuePtr<ibValueRecordSetObject> recordSet(metaObject->CreateRecordSetObjectValue());
-		recordSet->SetKeyValue(registerRecord->GetMetaID(), m_recorder->GetSourceReference());
+		recordSet->SetKeyValue(registerRecord->GetAppMetaId(), m_recorder->GetSourceReference());
 		if (newRecorder)
 			recordSet->m_selected = ibValueRecordSetObject::ibSelection::NothingStored;
-		m_records.insert_or_assign(metaObject->GetMetaID(), recordSet);
+		m_records.insert_or_assign(metaObject->GetAppMetaId(), recordSet);
 	}
 
 	InvalidateNames();
@@ -3283,7 +3283,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// Posting pre-guard: a recorder marked for deletion is not posted.
 	if (!load && !appData->StudioMode()
 	    && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
-	    && GetValueByMetaID(*GetMetaObject()->GetDataDeletionMark()).GetBoolean())
+	    && GetValueByMetaId(*GetMetaObject()->GetDataDeletionMark()).GetBoolean())
 	{
 		ibBackendException::Error(_("%s cannot be posted: it is marked for deletion"),
 			GetSourceCaption());
@@ -3324,7 +3324,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// posting keeps the date the document has — that is how one is posted back-dated.
 	if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
 	    && postingMode == ibDocumentPostingMode::ibDocumentPostingMode_RealTime)
-		SetValueByMetaID(*GetMetaObject()->GetDocumentDate(), ibValueSystemFunction::CurrentDate());
+		SetValueByMetaId(*GetMetaObject()->GetDocumentDate(), ibValueSystemFunction::CurrentDate());
 
 	{
 		ibValue cancel = false;
@@ -3344,8 +3344,8 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// declares it beside the number), so no leaf is asked.
 	if (newObject && !load) {
 		ibValueMetaObjectAttributePredefined* const date = GetMetaObject()->GetDocumentDate();
-		if (GetValueByMetaID(*date).IsEmpty())
-			SetValueByMetaID(*date, ibValueSystemFunction::CurrentDate());
+		if (GetValueByMetaId(*date).IsEmpty())
+			SetValueByMetaId(*date, ibValueSystemFunction::CurrentDate());
 	}
 
 	if (!load && !IsSetUniqueIdentifier()) {
@@ -3428,8 +3428,8 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	{
 		const ibString refGuid = m_reference_impl
 			? ibGuid(m_reference_impl->m_guid).str() : ibString();
-		const int refMetaId = m_metaObject != nullptr
-			? static_cast<int>(m_metaObject->GetMetaID()) : 0;   // type from the metaObject, not the key bytes
+		const ibAppMetaId refMetaId = m_metaObject != nullptr
+			? static_cast<int>(m_metaObject->GetAppMetaId()) : 0;   // type from the metaObject, not the key bytes
 		const ibString evt = (writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting)
 			? ibT("posted") : ibT("unposted");
 		ibLog->Audit(ibT("document"), evt, GetSourceCaption(), refGuid, refMetaId);
@@ -3556,8 +3556,8 @@ m_metaObject(metaObject)
 	// map — the key keeps only its dimensions and is always COMPLETE, whatever the row carried.
 	if (metaObject != nullptr) {
 		for (const auto* attr : metaObject->GetGenericDimensionArrayObject()) {
-			const auto it = keyValues.find(attr->GetMetaID());
-			m_keyValues.insert_or_assign(attr->GetMetaID(), it != keyValues.end() ? it->second : attr->CreateValue());
+			const auto it = keyValues.find(attr->GetColumnId());
+			m_keyValues.insert_or_assign(attr->GetColumnId(), it != keyValues.end() ? it->second : attr->CreateValue());
 		}
 	}
 }
@@ -3577,7 +3577,7 @@ bool ibValueRecordKeyObject::IsEmpty() const
 	return true;
 }
 
-ibClassID ibValueRecordKeyObject::GetClassType() const
+ibClassId ibValueRecordKeyObject::GetClassType() const
 {
 	const ibCtorMetaValueType* clsFactory =
 		m_metaObject->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_RecordKey);
@@ -3699,7 +3699,7 @@ bool ibValueRecordManagerObject::IsEmpty() const
 const ibSourceExplorer* ibValueRecordManagerObject::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(), false, false))
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(), false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
@@ -3731,64 +3731,64 @@ bool ibValueRecordManagerObject::IsModified() const
 // a field retyped away from the pin does not. Empty type (attribute not found) skips the check.
 bool ibValueRecordManagerObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
-	const bool got = GetValueByMetaID(hop.m_id, out);
+	const bool got = GetValueByMetaId(hop.m_id, out);
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(hop.m_id);
 	return ibValueReferenceDataObject::CoerceHopType(hop, out, attribute != nullptr ? attribute->GetTypeDesc() : ibTypeDescription(), GetSourceMetaData()) || got;
 }
 
 // What a field says — as the record object answers (ibValueRecordDataObject::GetTypeLink), of the register's attribute.
-const ibChoiceTypeLinkDescription& ibValueRecordManagerObject::GetTypeLink(const ibMetaID& id) const
+const ibChoiceTypeLinkDescription& ibValueRecordManagerObject::GetTypeLink(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
-const ibChoiceParametersDescription& ibValueRecordManagerObject::GetChoiceParameters(const ibMetaID& id) const
+const ibChoiceParametersDescription& ibValueRecordManagerObject::GetChoiceParameters(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetChoiceParameters() : ibSourceDataObject::GetChoiceParameters(id);
 }
 
-const ibTranslateString& ibValueRecordManagerObject::GetFormat(const ibMetaID& id) const
+const ibTranslateString& ibValueRecordManagerObject::GetFormat(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetFormat() : ibSourceDataObject::GetFormat(id);
 }
 
-ibString ibValueRecordManagerObject::GetMask(const ibMetaID& id) const
+ibString ibValueRecordManagerObject::GetMask(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetMask() : ibSourceDataObject::GetMask(id);
 }
 
-ibSelectMode ibValueRecordManagerObject::GetSelectMode(const ibMetaID& id) const
+ibSelectMode ibValueRecordManagerObject::GetSelectMode(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
-ibValue ibValueRecordManagerObject::AdjustValue(const ibMetaID& id, const ibValue& value) const
+ibValue ibValueRecordManagerObject::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
 }
 
-bool ibValueRecordManagerObject::SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueRecordManagerObject::SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal)
 {
-	// Read off the record after the write, for the reason given at ibValueRecordDataObjectRef::SetValueByMetaID.
-	const ibValue before = ibValueRecordManagerObject::GetValueByMetaID(id);
-	const bool result = m_recordLine->SetValueByMetaID(id, varMetaVal);
-	if (!(before == ibValueRecordManagerObject::GetValueByMetaID(id)))
+	// Read off the record after the write, for the reason given at ibValueRecordDataObjectRef::SetValueByMetaId.
+	const ibValue before = ibValueRecordManagerObject::GetValueByMetaId(id);
+	const bool result = m_recordLine->SetValueByMetaId(id, varMetaVal);
+	if (!(before == ibValueRecordManagerObject::GetValueByMetaId(id)))
 		ibValueRecordManagerObject::Modify(true);
 	return result;
 }
 
-bool ibValueRecordManagerObject::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordManagerObject::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
-	return m_recordLine->GetValueByMetaID(id, pvarMetaVal);
+	return m_recordLine->GetValueByMetaId(id, pvarMetaVal);
 }
 
-ibClassID ibValueRecordManagerObject::GetClassType() const
+ibClassId ibValueRecordManagerObject::GetClassType() const
 {
 	const ibCtorMetaValueType* clsFactory =
 		m_metaObject->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_RecordManager);
@@ -3846,7 +3846,7 @@ void ibValueRecordSetObject::CreateEmptyKey()
 		if (object->IsDeleted())
 			continue;
 		m_keyValues.insert_or_assign(
-			object->GetMetaID(), object->CreateValue()
+			object->GetMetaId(), object->CreateValue()
 		);
 	}
 }
@@ -4114,7 +4114,7 @@ bool ibValueRecordSetObject::GetAt(const ibValue& varKeyValue, ibValue& pvarValu
 	return true;
 }
 
-ibClassID ibValueRecordSetObject::GetClassType() const
+ibClassId ibValueRecordSetObject::GetClassType() const
 {
 	const ibCtorMetaValueType* clsFactory =
 		m_metaObject->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_RecordSet);
@@ -4163,9 +4163,9 @@ bool ibValueRecordSetObject::LoadDataFromTable(ibValueModel* srcTable)
 		const ibDataViewItem& dstItem = GetItem(AppendRow());
 		for (auto colName : columnName) {
 			ibValue cRetValue;
-			if (srcTable->GetValueByMetaID(srcItem, srcTable->GetColumnIDByName(colName), cRetValue)) {
-				const ibMetaID& id = GetColumnIDByName(colName);
-				if (id != ibNOT_FOUND) SetValueByMetaID(dstItem, id, cRetValue);
+			if (srcTable->GetValueByMetaId(srcItem, srcTable->GetColumnIdByName(colName), cRetValue)) {
+				const ibModelId id = GetColumnIdByName(colName);
+				if (id != ibNOT_FOUND) SetValueByMetaId(dstItem, id, cRetValue);
 			}
 		}
 	}
@@ -4185,7 +4185,7 @@ ibValuePtr<ibValueModel> ibValueRecordSetObject::SaveDataToTable() const
 		ibValueModelColumnCollection::ibValueModelColumnInfo* newColInfo = colData->AddColumn(
 			colInfo->GetColumnName(), colInfo->GetColumnType(), colInfo->GetColumnCaption(), colInfo->GetColumnWidth()
 		);
-		newColInfo->SetColumnID(colInfo->GetColumnID());
+		newColInfo->SetColumnId(colInfo->GetColumnId());
 	}
 	valueTable->InvalidateNames();
 	for (long row = 0; row < GetRowCount(); row++) {
@@ -4195,9 +4195,9 @@ ibValuePtr<ibValueModel> ibValueRecordSetObject::SaveDataToTable() const
 			ibValue cRetValue;
 			ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colData->GetColumnInfo(col);
 			ibASSERT(colInfo);
-			if (GetValueByMetaID(srcItem, colInfo->GetColumnID(), cRetValue)) {
-				const ibMetaID& id = GetColumnIDByName(colInfo->GetColumnName());
-				if (id != ibNOT_FOUND) valueTable->SetValueByMetaID(dstItem, id, cRetValue);
+			if (GetValueByMetaId(srcItem, colInfo->GetColumnId(), cRetValue)) {
+				const ibModelId id = GetColumnIdByName(colInfo->GetColumnName());
+				if (id != ibNOT_FOUND) valueTable->SetValueByMetaId(dstItem, id, cRetValue);
 			}
 		}
 	}
@@ -4219,39 +4219,39 @@ const ibSourceDataObject::ibSourceExplorer* ibValueRecordSetObject::GetSourceExp
 }
 
 // What a column says — asked of the attribute the set's own column map holds, the one its write finds it by.
-const ibChoiceTypeLinkDescription& ibValueRecordSetObject::GetTypeLink(const ibMetaID& id) const
+const ibChoiceTypeLinkDescription& ibValueRecordSetObject::GetTypeLink(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
-const ibChoiceParametersDescription& ibValueRecordSetObject::GetChoiceParameters(const ibMetaID& id) const
+const ibChoiceParametersDescription& ibValueRecordSetObject::GetChoiceParameters(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetChoiceParameters() : ibSourceDataObject::GetChoiceParameters(id);
 }
 
-const ibTranslateString& ibValueRecordSetObject::GetFormat(const ibMetaID& id) const
+const ibTranslateString& ibValueRecordSetObject::GetFormat(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetFormat() : ibSourceDataObject::GetFormat(id);
 }
 
-ibString ibValueRecordSetObject::GetMask(const ibMetaID& id) const
+ibString ibValueRecordSetObject::GetMask(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetMask() : ibSourceDataObject::GetMask(id);
 }
 
-ibSelectMode ibValueRecordSetObject::GetSelectMode(const ibMetaID& id) const
+ibSelectMode ibValueRecordSetObject::GetSelectMode(const ibSourceId& id) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
-ibValue ibValueRecordSetObject::AdjustValue(const ibMetaID& id, const ibValue& value) const
+ibValue ibValueRecordSetObject::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
-	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
 }
 
@@ -4260,9 +4260,9 @@ ibValue ibValueRecordSetObject::AdjustValue(const ibMetaID& id, const ibValue& v
 // (ibValueModel::GetLinked) takes the columns by index, and an index into this map is a walk from its start: every
 // cell a posting pass wrote into a register line paid a square of map steps (2026-11-16, the sampler on a million
 // rows: 9 % of posting).
-std::vector<ibMetaID> ibValueRecordSetObject::GetLinked(const ibMetaID& edited) const
+std::vector<ibSourceId> ibValueRecordSetObject::GetLinked(const ibSourceId& edited) const
 {
-	std::vector<ibMetaID> linked;
+	std::vector<ibSourceId> linked;
 	const ibSourceDescription changed(edited);
 	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
 		const ibValueMetaObjectAttributeBase* attribute = column->GetAttribute();
@@ -4272,14 +4272,14 @@ std::vector<ibMetaID> ibValueRecordSetObject::GetLinked(const ibMetaID& edited) 
 	return linked;
 }
 
-bool ibValueRecordSetObject::SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueRecordSetObject::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	if (!appData->StudioMode()) {
 		ibComposerNode* node = GetViewData<ibComposerNode>(item);
 		if (node != nullptr) {
 			// The set's own column map, not a walk of the metaobject's children: a value set in a line is the
 			// commonest thing a posting does — 72 234 movements a payroll, several fields each.
-			const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeByID(id);
+			const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 			if (attribute != nullptr) {
 				// 🛑 A LINE THAT WAS CHANGED MAKES ITS SET CHANGED. The posting pass writes only the sets
 				// that say they are modified (ibRecorderRegister::WriteRecordSet — a set already written as
@@ -4320,7 +4320,7 @@ bool ibValueRecordSetObject::SetValueByMetaID(const ibDataViewItem& item, const 
 	return false;
 }
 
-bool ibValueRecordSetObject::GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordSetObject::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	if (appData->StudioMode()) {
 		const ibValueMetaObjectAttributeBase* attribute = m_metaObject->FindAnyAttributeObjectByFilter(id);
@@ -4356,7 +4356,7 @@ ibValueRecordSetObject::ibValueRecordSetObjectRegisterColumnCollection::ibValueR
 	ibASSERT(metaObject);
 
 	for (const auto object : metaObject->GetGenericAttributeArrayObject()) {
-		m_listColumnInfo.insert_or_assign(object->GetMetaID(),
+		m_listColumnInfo.insert_or_assign(object->GetColumnId(),
 			new ibValueRecordSetRegisterColumnInfo(object));
 	}
 }
@@ -4448,7 +4448,7 @@ void ibValueRecordSetObject::DescribeReturnLine(ibMemberTable& helper) const
 				continue;
 			helper.AppendProp(
 				objectName,
-				object->GetMetaID()
+				object->GetAppMetaId()
 			);
 		}
 	}
@@ -4472,7 +4472,7 @@ ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::~ibValueRecordSe
 //						ibValueRecordSetObjectRegisterKeyDescriptionValue		//
 //////////////////////////////////////////////////////////////////////
 
-ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::ibValueRecordSetObjectRegisterKeyDescriptionValue::ibValueRecordSetObjectRegisterKeyDescriptionValue(ibValueRecordSetObject* recordSet, const ibMetaID& id) : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE),
+ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::ibValueRecordSetObjectRegisterKeyDescriptionValue::ibValueRecordSetObjectRegisterKeyDescriptionValue(ibValueRecordSetObject* recordSet, const ibAppMetaId& id) : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE),
 m_metaId(id), m_recordSet(recordSet)
 {
 	m_members.Bind(this, &ibValueRecordSetObjectRegisterKeyDescriptionValue::FillMembers);
@@ -4548,24 +4548,24 @@ bool ibValueRecordKeyObject::GetPropVal(const long lPropNum, ibValue& pvarPropVa
 
 bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	const ibMetaID& id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const ibMetaId& id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
 	if (id != ibNOT_FOUND)
-		return SetValueByMetaID(id, varPropVal);
+		return SetValueByMetaId(id, varPropVal);
 	return false;
 }
 
 bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaID& id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const ibMetaId& id = m_ownerTable->m_methodHelperReturnLine.GetPropData(lPropNum);
 	if (id != ibNOT_FOUND) {
-		return GetValueByMetaID(id, pvarPropVal);
+		return GetValueByMetaId(id, pvarPropVal);
 	}
 	return false;
 }
 
 ////////////////////////////////////////////////////////////////////////////
 
-ibClassID ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine::GetClassType() const
+ibClassId ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine::GetClassType() const
 {
 	const ibValueMetaObject* metaTable = m_ownerTable->GetMetaObject();
 	const ibMetaData* metaData = metaTable->GetMetaData();
@@ -4607,7 +4607,7 @@ bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::SetPropVal(
 
 bool ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaID& id = m_members.GetPropData(lPropNum);
+	const ibMetaId& id = m_members.GetPropData(lPropNum);
 	if (id != ibNOT_FOUND) {
 		pvarPropVal = new ibValueRecordSetObjectRegisterKeyDescriptionValue(m_recordSet, id);
 		return true;
@@ -4634,7 +4634,7 @@ void ibValueRecordKeyObject::FillMembers(ibMemberTable& helper) const
 			continue;
 		helper.AppendProp(
 			objectName,
-			object->GetMetaID()
+			object->GetAppMetaId()
 		);
 	}
 }
@@ -4655,7 +4655,7 @@ void ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::FillMembers
 				continue;
 			helper.AppendProp(
 				objectName,
-				object->GetMetaID()
+				object->GetAppMetaId()
 			);
 		}
 	}

@@ -67,7 +67,7 @@ ibDataDBComposer& ibDataDBComposer::FromSource(const std::shared_ptr<const ibBac
 	// NO metadata round-trip. The caller was JUST handed a complete L3 queryable — it carries its own
 	// columns + provider + reconstruction context — so the composer has no business searching the metadata
 	// to recover a metaobject identity for it, then converting that to a "kind.name" the lowering only
-	// re-resolves to the very same queryable. Worse, the old recovery used ibValue::GetNameObjectFromID, a
+	// re-resolves to the very same queryable. Worse, the old recovery used ibValue::GetNameObjectFromId, a
 	// STATIC-registry lookup that returns nothing for a class registered in the METADATA (every dynamic
 	// catalog / document) — so it was outright broken for those. A named metaobject source, when one is
 	// genuinely wanted (readable text), is requested via FromSource(ns, name).
@@ -342,7 +342,7 @@ ibQueryAstExprPtr ibBuildFilledCondition(ibDataComposer& composer, const ibFilte
 		? composer.WalkPath(column->m_path).m_type : ibTypeDescription();
 	ibQueryAstExprPtr empty = ibQueryAstExpr::Make(ibQueryAstExprKind::In);
 	empty->m_lhs = ibBuildFilterSide(composer, item.m_left);
-	for (const ibClassID& clsid : type.GetClsidList()) {
+	for (const ibClassId& clsid : type.GetClsidList()) {
 		const ibValue emptyOfType = ibValueTypeDescription::AdjustValue(
 			ibTypeDescription(clsid, type.GetTypeData()), composer.GetMetaData());
 		if (emptyOfType.m_typeClass == ibValueTypes::TYPE_EMPTY)

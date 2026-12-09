@@ -38,7 +38,7 @@ TEST(ReferenceOrder, CatalogsComeFirstThenTheChartsThenDocumentsAndEnumerationsL
 
 	ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 	ASSERT_NE(root, nullptr);
-	// Made in the order the kinds do NOT go in, so the order of their metaIDs cannot pass for the kinds'.
+	// Made in the order the kinds do NOT go in, so the order of their metaIds cannot pass for the kinds'.
 	ibValueMetaObject* rates = cfg->CreateMetaObject(g_metaEnumerationCLSID, root, false);
 	ibValueMetaObject* sale = cfg->CreateMetaObject(g_metaDocumentCLSID, root, false);
 	ibValueMetaObject* accounts = cfg->CreateMetaObject(g_metaChartOfAccountsCLSID, root, false);
@@ -54,7 +54,7 @@ TEST(ReferenceOrder, CatalogsComeFirstThenTheChartsThenDocumentsAndEnumerationsL
 	ASSERT_TRUE(cfg->RunDatabase());
 
 	const auto referenceTo = [&](const ibValueMetaObject* metaObject) {
-		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), metaObject->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), metaObject->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 	};
 	const ibValue rate = referenceTo(rates), document = referenceTo(sale), account = referenceTo(accounts),
 		item = referenceTo(goods);

@@ -249,7 +249,7 @@ bool ibDataViewModel::ItemsChanged(const ibDataViewItemArray& items)
 	return ret;
 }
 
-bool ibDataViewModel::ValueChanged(const ibDataViewItem& item, unsigned int col)
+bool ibDataViewModel::ValueChanged(const ibDataViewItem& item, ibModelId col)
 {
 	bool ret = true;
 
@@ -345,11 +345,11 @@ void ibDataViewModel::RemoveNotifier(ibDataViewModelNotifier* notifier)
 }
 
 int ibDataViewModel::Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-	unsigned int /*column*/, bool ascending) const
+	ibModelId /*column*/, bool ascending) const
 {
 	// items must be different
-	const std::uintptr_t id1 = reinterpret_cast<std::uintptr_t>(item1.GetID()),
-		id2 = reinterpret_cast<std::uintptr_t>(item2.GetID());
+	const std::uintptr_t id1 = reinterpret_cast<std::uintptr_t>(item1.GetId()),
+		id2 = reinterpret_cast<std::uintptr_t>(item2.GetId());
 
 	// the sign of the difference, not the difference: on 64 bits it does not fit an int
 	const int order = (id1 > id2) - (id1 < id2);

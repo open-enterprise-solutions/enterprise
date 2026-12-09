@@ -33,7 +33,7 @@ public:
 	// variant and the only way to ask "is this already the value" or "did my write land", and both
 	// answered yes unconditionally.
 	//
-	// The value IS the metadescription: the same metaIDs in the same order is the same relationship.
+	// The value IS the metadescription: the same metaIds in the same order is the same relationship.
 	// The class is compared too, so an owner binding and a generation binding holding the same ids
 	// are still not the same value. Not GetType(): on a variant that is the kind, TYPE_VALUE for all three.
 	virtual bool CompareValueEQ(const ibVariant& data) const override

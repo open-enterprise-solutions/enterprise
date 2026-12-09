@@ -16,9 +16,9 @@ std::uint64_t ReceiveU64(const ibDataNode& node, const char* name)
 
 // A class as the server named and drew it (Type, Picture), registered under that name: what a picker, a cell and a
 // window read it by (ibValue::GetAvailableCtor).
-ibClassID RegisterCtor(const ibDataNode& entry, const ibString& name)
+ibClassId RegisterCtor(const ibDataNode& entry, const ibString& name)
 {
-	const ibClassID clsid = ReceiveU64(entry, ibProtocol::ibSchema::ibProperties::Type);
+	const ibClassId clsid = ReceiveU64(entry, ibProtocol::ibSchema::ibProperties::Type);
 	// Held already as the server names it — its picture is not made again: every property of every control drawn
 	// registered every type it offers, a GDI icon made of a bitmap each time (two thirds of a property's making,
 	// 2026-10-22).
@@ -65,7 +65,7 @@ ibPropertySerializable::ibPropertySerializable(ibPropertyCategory* cat, ibDataNo
 	for (const ibDataNode& choice : m_row.Children()) {
 		if (choice.Has(ibProtocol::ibSchema::ibProperties::Type)) {
 			const ibString title = choice.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title);
-			const ibClassID clsid = RegisterCtor(choice, title);
+			const ibClassId clsid = RegisterCtor(choice, title);
 			m_choices.Add(m_choices.GetCount(), title, ibEmptyString, ibVariant(ibNumber(clsid)));
 			continue;
 		}

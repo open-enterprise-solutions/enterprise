@@ -38,8 +38,8 @@ void ibMetaImage::UnregisterCtor(ibCtorMetaValueType* typeCtor)
 	m_factoryCtors.Unregister(typeCtor);   // registry owns it → freed here; typeCtor dangles after
 }
 
-// ⭐ BY THE ID THE PAIR SPELLS. A metaobject's type is registered under `kind | metaclass | metaID` (objCtor.h):
-// the kind of refType, the metaobject's metaclass — its class's id — and its metaID. So the id is built
+// ⭐ BY THE ID THE PAIR SPELLS. A metaobject's type is registered under `kind | metaclass | metaId` (objCtor.h):
+// the kind of refType, the metaobject's metaclass — its class's id — and its metaId. So the id is built
 // and looked up; this walked every type of the application instead, and was asked on every GetClassType of
 // an object, a record set, a manager — every event raised. An external data tool files its object and manager
 // under kinds of their own, the second probe. What is found is checked to be this metaobject's: an id names
@@ -48,17 +48,17 @@ ibCtorMetaValueType* ibMetaImage::FindCtor(const ibValueMetaObject* metaValue, i
 {
 	if (metaValue == nullptr)
 		return nullptr;
-	const ibClassID metaID = metaValue->GetMetaID();
+	const ibAppMetaId metaId = metaValue->GetAppMetaId();
 	const ibClassMetaclass metaclass = clsid_metaclass(metaValue->GetClassType());
-	ibCtorMetaValueType* typeCtor = m_factoryCtors.Find(make_clsid_dynamic(metaID, metatype_to_kind(refType), metaclass));
+	ibCtorMetaValueType* typeCtor = m_factoryCtors.Find(make_clsid_dynamic(metaId, metatype_to_kind(refType), metaclass));
 	if (typeCtor == nullptr && refType == ibCtorObjectMetaType::ibCtorObjectMetaType_Object)
-		typeCtor = m_factoryCtors.Find(externalObject_to_clsid(metaID, metaclass));
+		typeCtor = m_factoryCtors.Find(externalObject_to_clsid(metaId, metaclass));
 	else if (typeCtor == nullptr && refType == ibCtorObjectMetaType::ibCtorObjectMetaType_Manager)
-		typeCtor = m_factoryCtors.Find(externalManager_to_clsid(metaID, metaclass));
+		typeCtor = m_factoryCtors.Find(externalManager_to_clsid(metaId, metaclass));
 	return typeCtor != nullptr && typeCtor->GetMetaObject() == metaValue ? typeCtor : nullptr;
 }
 
-ibValue ibMetaData::CreateObject(const ibClassID& clsid, ibValue** paParams, const long lSizeArray) const
+ibValue ibMetaData::CreateObject(const ibClassId& clsid, ibValue** paParams, const long lSizeArray) const
 {
 	const ibCtorMetaValueType* typeCtor = GetTypeCtor(clsid);
 
@@ -159,7 +159,7 @@ void ibMetaData::UnRegisterCtor(const ibString& className)
 	UnRegisterCtor(typeCtor);
 }
 
-void ibMetaData::UnRegisterCtor(const ibClassID& clsid)
+void ibMetaData::UnRegisterCtor(const ibClassId& clsid)
 {
 	ibCtorMetaValueType* typeCtor = GetTypeCtor(clsid);
 	if (typeCtor == nullptr) {
@@ -210,40 +210,40 @@ bool ibMetaData::IsRegisterCtor(const ibString& className, ibCtorObjectType obje
 	return ibValue::IsRegisterCtor(className, objectType);
 }
 
-bool ibMetaData::IsRegisterCtor(const ibClassID& clsid) const
+bool ibMetaData::IsRegisterCtor(const ibClassId& clsid) const
 {
 	if (m_image && m_image->HasCtor(clsid))
 		return true;
 	return ibValue::IsRegisterCtor(clsid);
 }
 
-ibClassID ibMetaData::GetIDObjectFromString(const ibString& className) const
+ibClassId ibMetaData::GetIdObjectFromString(const ibString& className) const
 {
 	const ibCtorMetaValueType* typeCtor = GetTypeCtor(className);
 	if (typeCtor != nullptr)
 		return typeCtor->GetClassType();
-	return ibValue::GetIDObjectFromString(className);
+	return ibValue::GetIdObjectFromString(className);
 }
 
-ibString ibMetaData::GetNameObjectFromID(const ibClassID& clsid, bool upper) const
+ibString ibMetaData::GetNameObjectFromId(const ibClassId& clsid, bool upper) const
 {
 	const ibCtorMetaValueType* typeCtor = GetTypeCtor(clsid);
 	if (typeCtor != nullptr)
 		return upper ? typeCtor->GetClassName().Upper() : typeCtor->GetClassName();
-	return ibValue::GetNameObjectFromID(clsid, upper);
+	return ibValue::GetNameObjectFromId(clsid, upper);
 }
 
-ibClassID ibMetaData::GetIDObjectFromMetaID(const ibMetaID& metaID, ibCtorObjectMetaType refType) const
+ibClassId ibMetaData::GetIdObjectFromMetaId(const ibAppMetaId& metaId, ibCtorObjectMetaType refType) const
 {
-	// (metaID, refType) key — metadata-specific, kept linear (not the hot clsid path). A metaID not found is
-	// 0: it used to fall to ibValue::GetIDByVT, whose unsigned char took the metaID's low byte, so 1024 came
+	// (metaId, refType) key — metadata-specific, kept linear (not the hot clsid path). A metaId not found is
+	// 0: it used to fall to ibValue::GetIdByVT, whose unsigned char took the metaId's low byte, so 1024 came
 	// back Undefined and 1029 Null.
-	ibClassID result = 0;   // RegisterCtor guarantees GetClassType() > 0, so 0 = not-found
+	ibClassId result = 0;   // RegisterCtor guarantees GetClassType() > 0, so 0 = not-found
 	if (m_image) m_image->ForEachCtor([&](const ibCtorMetaValueType* typeCtor) {
 		if (result != 0) return;
 		const ibValueMetaObject* metaValue = typeCtor->GetMetaObject();
 		ibASSERT(metaValue);
-		if (refType == typeCtor->GetMetaTypeCtor() && metaID == metaValue->GetMetaID())
+		if (refType == typeCtor->GetMetaTypeCtor() && metaId == metaValue->GetMetaId())
 			result = typeCtor->GetClassType();
 	});
 
@@ -253,7 +253,7 @@ ibClassID ibMetaData::GetIDObjectFromMetaID(const ibMetaID& metaID, ibCtorObject
 	// DocumentRef (Max, 2026-11-24).
 	ibMetaData* owner = nullptr;
 	if (result == 0 && GetOwner(owner) && owner != nullptr && owner != this)
-		return owner->GetIDObjectFromMetaID(metaID, refType);
+		return owner->GetIdObjectFromMetaId(metaId, refType);
 	return result;
 }
 
@@ -262,7 +262,7 @@ ibCtorMetaValueType* ibMetaData::GetTypeCtor(const ibString& className) const
 	return m_image ? m_image->FindCtor(className) : nullptr;   // linear by name (see ctorRegistry.h)
 }
 
-ibCtorMetaValueType* ibMetaData::GetTypeCtor(const ibClassID& clsid) const
+ibCtorMetaValueType* ibMetaData::GetTypeCtor(const ibClassId& clsid) const
 {
 	return m_image ? m_image->FindCtor(clsid) : nullptr;       // hot — O(1)
 }
@@ -280,7 +280,7 @@ ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibString& className) cons
 	return ibValue::GetAvailableCtor(className);
 }
 
-ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibClassID& clsid) const
+ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibClassId& clsid) const
 {
 	if (m_image)
 		if (ibCtorMetaValueType* typeCtor = m_image->FindCtor(clsid))
@@ -307,7 +307,7 @@ std::vector<ibCtorMetaValueType*> ibMetaData::GetListCtorsByType() const
 	return retVector;
 }
 
-std::vector<ibCtorMetaValueType*> ibMetaData::GetListCtorsByType(const ibClassID& clsid, ibCtorObjectMetaType refType) const
+std::vector<ibCtorMetaValueType*> ibMetaData::GetListCtorsByType(const ibClassId& clsid, ibCtorObjectMetaType refType) const
 {
 	std::vector<ibCtorMetaValueType*> retVector;
 	// Note: clsid here is the METACLASS's id (g_metaCatalogCLSID), NOT a ctor's — shared across refType variants,

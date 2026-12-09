@@ -120,7 +120,7 @@ protected:
 	class ibValueEnumerationVariant : public ibValueEnumerationVariantBase<valType> {
 	public:
 
-		ibValueEnumerationVariant(const valType& v, const ibClassID& clsid, const std::shared_ptr<ibEnumerationList>& list) :
+		ibValueEnumerationVariant(const valType& v, const ibClassId& clsid, const std::shared_ptr<ibEnumerationList>& list) :
 			ibValueEnumerationVariantBase<valType>(), m_clsid(clsid), m_value(v), m_list(list) {}
 
 		virtual valT GetEnumValue() const override { return m_value; }
@@ -184,7 +184,7 @@ protected:
 		}
 
 		//get type id
-		virtual ibClassID GetClassType() const override { return m_clsid; }
+		virtual ibClassId GetClassType() const override { return m_clsid; }
 
 		// ⭐ BY THE SIGN, not by a member: a member number is non-negative whatever the declaration
 		// chose (backend_core.h), and the negative range is what "nothing chosen" is written in — the
@@ -194,7 +194,7 @@ protected:
 		virtual bool IsEmpty() const override { return static_cast<long>(m_value) <= emptyEnum; }
 
 		//type info
-		virtual ibString GetClassName() const override { return ibValue::GetNameObjectFromID(m_clsid); }
+		virtual ibString GetClassName() const override { return ibValue::GetNameObjectFromId(m_clsid); }
 
 		//type conversion
 		// THE DESCRIPTION IS WHAT A PERSON READS — the caption in their own
@@ -218,7 +218,7 @@ protected:
 		// Every member number is valid, so an uninitialised field is indistinguishable from a
 		// choice, and the one thing it can never be is caught. Starting at emptyEnum means the
 		// only way to hold a member is to have been given one.
-		ibClassID m_clsid = 0;
+		ibClassId m_clsid = 0;
 		valType m_value = static_cast<valType>(emptyEnum);
 		std::shared_ptr<ibEnumerationList> m_list;   // the type's: what the member number is called and reads as
 	};

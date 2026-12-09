@@ -20,4 +20,4 @@ ibValueRecordDataObjectDataTool::ibValueRecordDataObjectDataTool(const ibValueRe
 }
 
 // ShowFormValue / GetFormValue inherited from ibValueRecordDataObject.
-// GetCurrentObjectFormID is inline in dataTool.h.
+// GetCurrentObjectFormId is inline in dataTool.h.

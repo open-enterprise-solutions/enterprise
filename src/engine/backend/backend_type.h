@@ -33,19 +33,19 @@ public:
 
 	void SetDefaultMetaType(const ibValueTypes& valType = ibValueTypes::TYPE_EMPTY) { GetTypeDesc().SetDefaultMetaType(valType); }
 
-	void SetDefaultMetaType(const ibClassID& clsid) { GetTypeDesc().SetDefaultMetaType(clsid); }
-	void SetDefaultMetaType(const ibClassID& clsid, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(clsid); }
+	void SetDefaultMetaType(const ibClassId& clsid) { GetTypeDesc().SetDefaultMetaType(clsid); }
+	void SetDefaultMetaType(const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(clsid); }
 
-	void SetDefaultMetaType(const std::vector<ibClassID>& array) { GetTypeDesc().SetDefaultMetaType(array); }
-	void SetDefaultMetaType(const std::vector<ibClassID>& array, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(array, descr); }
-	void SetDefaultMetaType(const std::vector<ibClassID>& array, const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, ibQualifierString& qString) { GetTypeDesc().SetDefaultMetaType(array, qNumber, qDate, qString); }
+	void SetDefaultMetaType(const std::vector<ibClassId>& array) { GetTypeDesc().SetDefaultMetaType(array); }
+	void SetDefaultMetaType(const std::vector<ibClassId>& array, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(array, descr); }
+	void SetDefaultMetaType(const std::vector<ibClassId>& array, const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, ibQualifierString& qString) { GetTypeDesc().SetDefaultMetaType(array, qNumber, qDate, qString); }
 
 	void SetDefaultMetaType(const ibTypeDescription& typeDesc) { GetTypeDesc().SetDefaultMetaType(typeDesc); }
 
 	void ClearMetaType() { GetTypeDesc().ClearMetaType(); }
 
-	ibClassID GetFirstClsid() const { return GetTypeDesc().GetFirstClsid(); }
-	ibClassID GetByIdx(unsigned int idx) const { return GetTypeDesc().GetByIdx(idx); }
+	ibClassId GetFirstClsid() const { return GetTypeDesc().GetFirstClsid(); }
+	ibClassId GetByIdx(unsigned int idx) const { return GetTypeDesc().GetByIdx(idx); }
 
 	unsigned int GetClsidCount() const { return GetTypeDesc().GetClsidCount(); }
 
@@ -113,7 +113,7 @@ public:
 	// The default value type (clsid) for a filter kind: _boolean -> Boolean, _resource -> Number,
 	// _table -> value-table, _reference / else -> String. Static, keyed on the kind — the ONE mapping both
 	// ibVariantAttribute::DoSetDefaultMetaType and ibValueControl::AutoBindNewSource use, so they cannot drift.
-	static ibClassID GetDefaultTypeByFilter(ibSelectorDataType filterDataType);
+	static ibClassId GetDefaultTypeByFilter(ibSelectorDataType filterDataType);
 
 	// ⭐⭐ AND EVERY TYPE THAT KIND MAY TAKE — the same question as the default above, asked in full.
 	// What a field may hold is a fact about the FIELD, so it is answered here, beside the registry that
@@ -128,7 +128,7 @@ public:
 	//
 	// Two doors, one rule, and the rule was on the side that could not be asked from the other.
 	static void GetTypesByFilter(ibSelectorDataType filterDataType, const class ibMetaData* metaData,
-		std::vector<ibClassID>& out);
+		std::vector<ibClassId>& out);
 
 	// THE FORMAT A VALUE IS SHOWN WITH: `format` when written, else the one `type` gives
 	// (ibFormatString::FromTypeDesc) — for a table's
@@ -195,7 +195,7 @@ class BACKEND_API ibBackendSourceHolder : public ibBackendSourceColumn {
 public:
 	virtual ~ibBackendSourceHolder() = default;
 	virtual ibString GetName() const override = 0;
-	virtual ibMetaID GetId() const = 0;
+	virtual ibMetaId GetId() const = 0;
 	virtual ibSourceDataType GetSourceDataType() const = 0;
 
 	virtual bool IsMain() const = 0;
@@ -254,7 +254,7 @@ public:
 	// The source HOLDER whose id matches — the ONE lookup shared by the dot-walk and the
 	// path / type resolvers (instead of re-scanning GetSourceList at every site). Null = no such
 	// holder in this context.
-	ibBackendSourceHolder* FindSourceHolder(const ibMetaID& id) const;
+	ibBackendSourceHolder* FindSourceHolder(const ibMetaId& id) const;
 	// …and the one a written path opens with, by name (case-insensitively, as a module meets it).
 	ibBackendSourceHolder* FindSourceHolder(const ibString& name) const;
 };

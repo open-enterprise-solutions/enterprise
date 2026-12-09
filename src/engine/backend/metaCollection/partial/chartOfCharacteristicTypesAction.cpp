@@ -14,7 +14,7 @@ enum
 	eMarkAsDelete,
 };
 
-ibValueRecordDataObjectChartOfCharacteristicTypes::ibStandardCommandSet ibValueRecordDataObjectChartOfCharacteristicTypes::GetStandardCommands(const ibFormID& formType)
+ibValueRecordDataObjectChartOfCharacteristicTypes::ibStandardCommandSet ibValueRecordDataObjectChartOfCharacteristicTypes::GetStandardCommands(const ibFormId& formType)
 {
 	ibStandardCommandSet actions(this);
 	actions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);
@@ -26,7 +26,7 @@ ibValueRecordDataObjectChartOfCharacteristicTypes::ibStandardCommandSet ibValueR
 	return actions;
 }
 
-void ibValueRecordDataObjectChartOfCharacteristicTypes::CallAsAction(const ibActionID& action, ibBackendValueForm* srcForm)
+void ibValueRecordDataObjectChartOfCharacteristicTypes::CallAsAction(const ibActionId& action, ibBackendValueForm* srcForm)
 {
 	switch (action)
 	{

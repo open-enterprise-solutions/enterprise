@@ -19,21 +19,21 @@
 // command interface, a composition gives it a column, an option decides whether it is available at
 // all. Three questions, three sets, three chunks on disk.
 //
-// The ids are the metaIDs of the options. Nothing else is stored: whether an option is on is the
+// The ids are the metaIds of the options. Nothing else is stored: whether an option is on is the
 // base's fact, read at run time (featureOptionGate.h), never a mark on the object.
 
 class BACKEND_API ibFeatureOptionObject {
 public:
 
-	void SetFeatureOption(const ibMetaID& id, const bool& set = true) {
+	void SetFeatureOption(const ibAppMetaId& id, const bool& set = true) {
 		if (set) m_featureOptions.emplace(id);
 		else m_featureOptions.erase(id);
 		DoSetFeatureOption(id, set);
 	}
 
-	bool IsInFeatureOption(const ibMetaID& id) const { return m_featureOptions.contains(id); }
+	bool IsInFeatureOption(const ibAppMetaId& id) const { return m_featureOptions.contains(id); }
 
-	const std::set<ibMetaID>& GetFeatureOptions() const { return m_featureOptions; }
+	const std::set<ibAppMetaId>& GetFeatureOptions() const { return m_featureOptions; }
 
 	// MAY THIS BELONG TO A FEATURE OPTION AT ALL? Asked of the object, so the option's editor builds its
 	// tree by walking the metadata and MCP refuses what the editor would not offer — a metatype that arrives
@@ -48,13 +48,13 @@ public:
 protected:
 
 	// Hook for owners that need to react — the interface and composition mechanisms have the same one.
-	virtual void DoSetFeatureOption(const ibMetaID& id, const bool& set = true) {}
+	virtual void DoSetFeatureOption(const ibAppMetaId& id, const bool& set = true) {}
 
 	//load & save feature options in metaobject
 	bool LoadFeatureOptions(ibReaderMemory& reader);
 	bool SaveFeatureOptions(ibWriterMemory& writer) const;
 
-	std::set<ibMetaID> m_featureOptions;
+	std::set<ibAppMetaId> m_featureOptions;
 };
 
 #endif // !__FEATURE_OPTION_HELPER_H__

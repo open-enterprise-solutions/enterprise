@@ -41,7 +41,7 @@ bool ibChoiceHolder::GetValue(const ibSourceDescription& path, ibValue& value) c
 // ⚠ AND WRITING GOES TO THE ROW ONLY, where a row is what the holder is. Clearing follows an edit made
 // IN a row, and a column emptying a field of the object above it would reach across every other row —
 // what that field was chosen within is a question for the control standing on it.
-bool ibChoiceHolder::SetValue(const ibMetaID& id, const ibValue& value)
+bool ibChoiceHolder::SetValue(const ibSourceId& id, const ibValue& value)
 {
 	const ibSourceHop hop{ id };
 	if (m_table != nullptr)
@@ -74,7 +74,7 @@ Answer AskRowFirst(const ibChoiceHolder& holder, const Ask& ask, const Said& sai
 
 }
 
-const ibChoiceParametersDescription& ibChoiceHolder::GetChoiceParameters(const ibMetaID& id) const
+const ibChoiceParametersDescription& ibChoiceHolder::GetChoiceParameters(const ibSourceId& id) const
 {
 	static const ibChoiceParametersDescription s_none;
 	return AskRowFirst<const ibChoiceParametersDescription&>(*this,
@@ -82,7 +82,7 @@ const ibChoiceParametersDescription& ibChoiceHolder::GetChoiceParameters(const i
 		[](const ibChoiceParametersDescription& params) { return params.IsOk(); }, s_none);
 }
 
-const ibTranslateString& ibChoiceHolder::GetFormat(const ibMetaID& id) const
+const ibTranslateString& ibChoiceHolder::GetFormat(const ibSourceId& id) const
 {
 	static const ibTranslateString s_none;
 	return AskRowFirst<const ibTranslateString&>(*this,
@@ -90,14 +90,14 @@ const ibTranslateString& ibChoiceHolder::GetFormat(const ibMetaID& id) const
 		[](const ibTranslateString& format) { return !format.IsEmpty(); }, s_none);
 }
 
-ibString ibChoiceHolder::GetMask(const ibMetaID& id) const
+ibString ibChoiceHolder::GetMask(const ibSourceId& id) const
 {
 	return AskRowFirst<ibString>(*this,
 		[&id](const auto& level) { return level.GetMask(id); },
 		[](const ibString& mask) { return !mask.IsEmpty(); }, ibString());
 }
 
-ibSelectMode ibChoiceHolder::GetSelectMode(const ibMetaID& id) const
+ibSelectMode ibChoiceHolder::GetSelectMode(const ibSourceId& id) const
 {
 	return AskRowFirst<ibSelectMode>(*this,
 		[&id](const auto& level) { return level.GetSelectMode(id); },
@@ -232,14 +232,14 @@ void ibChoiceLinkResolver::Fill(ibChoiceHolder& holder, const ibCreateRequest& r
 	}
 }
 
-ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibMetaID& field)
+ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibSourceId& field)
 {
 	ibChoiceCondition condition;
 	ResolveParameters(holder.GetChoiceParameters(field), holder, condition);
 	return condition;
 }
 
-ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibMetaID& field,
+ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibSourceId& field,
 	const ibChoiceParametersDescription& params, const ibChoiceHolder& paramsHolder)
 {
 	ibChoiceCondition condition = Resolve(holder, field);
@@ -312,7 +312,7 @@ bool ibChoiceLinkResolver::IsLinked(const ibChoiceTypeLinkDescription& link, con
 // needs is already written down and asked of whoever holds it: the source says which of its fields are
 // linked to the edited one (GetLinked) and, by id, what governs each. No cast, no metaobject, and no
 // second idea of where the fields are — a row of a tabular section answers exactly as an object does.
-void ibChoiceLinkResolver::ClearLinked(ibChoiceHolder& holder, const ibMetaID& edited)
+void ibChoiceLinkResolver::ClearLinked(ibChoiceHolder& holder, const ibSourceId& edited)
 {
 	if (!holder.IsOk() || edited == 0)
 		return;
@@ -332,7 +332,7 @@ void ibChoiceLinkResolver::ClearLinked(ibChoiceHolder& holder, const ibMetaID& e
 	// object for its own field — in one walk over them (GetLinked). Asked here field by field, by id, an
 	// object looked every field up twice on every changed write. Each linked field takes the step below,
 	// in the holder it stands in: the edited one's, or a row of a table under it.
-	const auto clear = [&edited](ibChoiceHolder& owner, const auto& level, const ibMetaID& field) {
+	const auto clear = [&edited](ibChoiceHolder& owner, const auto& level, const ibSourceId& field) {
 		const ibChoiceTypeLinkDescription& link = level.GetTypeLink(field);
 
 		// ⭐ THE EMPTY VALUE OF ITS OWN TYPE, not a bare undefined: a field declared as one reference
@@ -370,12 +370,12 @@ void ibChoiceLinkResolver::ClearLinked(ibChoiceHolder& holder, const ibMetaID& e
 
 	// A ROW'S FIELDS ARE ITS TABLE'S COLUMNS, and a row has no tables below it.
 	if (holder.m_table != nullptr) {
-		for (const ibMetaID& field : holder.m_table->GetLinked(edited))
+		for (const ibSourceId& field : holder.m_table->GetLinked(edited))
 			clear(holder, *holder.m_table, field);
 		return;
 	}
 
-	for (const ibMetaID& field : holder.m_source->GetLinked(edited))
+	for (const ibSourceId& field : holder.m_source->GetLinked(edited))
 		clear(holder, *holder.m_source, field);
 
 	// 🛑⭐ A COLUMN MAY BE CHOSEN WITHIN A FIELD OF THE OBJECT ABOVE IT — a contract in a line, filtered by
@@ -404,14 +404,14 @@ void ibChoiceLinkResolver::ClearLinked(ibChoiceHolder& holder, const ibMetaID& e
 		if (!holder.m_source->GetValueBySourceHop(ibSourceHop{ node->GetSourceId() }, value) || !value.ConvertToValue(table))
 			continue;
 
-		const std::vector<ibMetaID> columns = table->GetLinked(edited);
+		const std::vector<ibSourceId> columns = table->GetLinked(edited);
 		if (columns.empty())
 			continue;
 
 		for (long row = 0; row < table->GetRowCount(); ++row) {
 			ibChoiceHolder line(table, table->GetItem(row));
 			line.m_source = holder.m_source;   // a cell's link may read the header, as GetValue reads it
-			for (const ibMetaID& column : columns)
+			for (const ibSourceId& column : columns)
 				clear(line, *table, column);
 		}
 	}

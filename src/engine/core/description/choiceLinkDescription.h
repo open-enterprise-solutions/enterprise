@@ -1,8 +1,8 @@
 #ifndef __CHOICE_LINK_DESCRIPTION_H__
 #define __CHOICE_LINK_DESCRIPTION_H__
 
-#include "core/core.h"                       // CORE_API, ibMetaID
-#include "core/clsid.h"                      // ibClassID — the type a link governs is a TYPE, never an ordinal
+#include "core/core.h"                       // CORE_API, ibMetaId
+#include "core/clsid.h"                      // ibClassId — the type a link governs is a TYPE, never an ordinal
 #include "core/description/sourceDescription.h" // ibSourceDescription — THE path in this tree, hop by hop
 
 #include <vector>
@@ -40,7 +40,7 @@
 struct ibChoiceTypeLinkDescription {
 
 	ibSourceDescription m_source;
-	ibClassID           m_governedType = 0;
+	ibClassId           m_governedType = 0;
 
 	bool IsOk() const { return m_source.IsOk(); }
 	void Clear() { m_source.ClearSource(); m_governedType = 0; }
@@ -64,12 +64,12 @@ enum class ibChoiceParameterOnChange : unsigned char {
 // ONE ROW of the choice parameters: which parameter of the target is filled, where its value comes
 // from, and what becomes of the value already chosen when that source changes.
 //
-// `m_parameter` is a FIELD OF THE TARGET, held by its metaID — the namespace (`Filter.`) is the shape
+// `m_parameter` is a FIELD OF THE TARGET, held by its metaId — the namespace (`Filter.`) is the shape
 // of the row, not part of its storage: a row of this table IS a condition over a field of the target,
 // and a parameter of another nature would be another table rather than another prefix here.
 struct ibChoiceParameterRowDescription {
 
-	ibMetaID                  m_parameter = 0;
+	ibAppMetaId                  m_parameter = 0;
 	ibSourceDescription       m_source;
 	ibChoiceParameterOnChange m_onChange = ibChoiceParameterOnChange::Clear;
 
@@ -113,7 +113,7 @@ struct ibChoiceParametersDescription {
 };
 
 // node form: a link is a Child { root, path: [ids], governedType }; the parameters are a Child
-// { rows: [{ parameter, root, path: [ids], onChange }] } — metaIDs and a class id, for the reason above.
+// { rows: [{ parameter, root, path: [ids], onChange }] } — metaIds and a class id, for the reason above.
 class CORE_API ibChoiceLinkDescriptionMemory {
 public:
 	static bool ReadNode(const class ibDataValue& value, ibChoiceTypeLinkDescription& linkDesc);

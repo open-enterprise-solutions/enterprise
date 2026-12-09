@@ -36,15 +36,15 @@ const ibTypeDescription kNoType;
 // Minimal metadata-free column (name + model-id read key).
 class TestCol : public ibBackendQueryColumn {
 public:
-	TestCol(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	TestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
@@ -52,7 +52,7 @@ private:
 // move-only, so the source can't hold + copy one).
 class ComputedQ : public ibBackendQueryable {
 public:
-	ComputedQ(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {
+	ComputedQ(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {
 		ibGuidImpl impl{}; impl.m_data1 = static_cast<unsigned long>(id); m_key = ibGuid(impl);
 	}
 	void AddCol(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_cols.push_back(c); }
@@ -68,19 +68,19 @@ public:
 		return false;
 	}
 	ibString GetQueryTableName() const override { return m_name; }
-	ibMetaID GetQueryTableId()   const override { return m_id; }
+	ibQueryId GetQueryTableId()   const override { return m_id; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 private:
 	ibString m_name;
-	ibMetaID m_id;
+	ibQueryId m_id;
 	ibUniqueKey m_key;   // its table guid, the id in the first word
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
 	std::function<ibQueryRamTable()> m_build;
 };
 
 // Column ids for the shared scenario.
-const ibMetaID BAL_ITEM = 20, BAL_QTY = 21, BAL_PRICE = 22;
+const ibQueryId BAL_ITEM = 20, BAL_QTY = 21, BAL_PRICE = 22;
 
 // source balance:  (item, qty, price)
 //   (K1, 100, 2), (K2, 50, 3), (K1, 30, 2)

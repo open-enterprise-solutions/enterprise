@@ -164,13 +164,13 @@ public:
 	virtual ibPictureDescription GetColumnPicture() const;
 
 	// The column's id WITHIN its source/model — the key its source reads a value by.
-	// For a DB / attribute column this IS the metaID; for a computed / temp column it
+	// For a DB / attribute column this IS the metaId; for a computed / temp column it
 	// is the source's own internal unique id ("source id") — whatever the queryable
 	// keys its rows by. The point: each column self-describes its read key, so a model
-	// (RAM) read is GetValueByMetaID(col->GetColumnId()) with NO attribute resolution —
+	// (RAM) read is GetValueByMetaId(col->GetColumnId()) with NO attribute resolution —
 	// and a non-metaobject temp column fits the same shape. UNIQUE PER COLUMN (a
-	// resource's Balance vs Turnover have distinct model ids, though one metaID).
-	virtual ibMetaID GetColumnId() const = 0;
+	// resource's Balance vs Turnover have distinct model ids, though one metaId).
+	virtual ibQueryId GetColumnId() const = 0;
 
 	// ⭐⭐ …AND AN ID NOTHING DECLARED IS A NEGATIVE ONE — the sign carries the classification.
 	//
@@ -183,7 +183,7 @@ public:
 	//
 	// 🛑 They used to be carved out of the POSITIVE space in bands (0x4000'0000 aggregates,
 	// 0x5000'0000 minted columns, 0x6000'0000 subquery folds, 0x7000'0000 stitch outputs), and that
-	// bookkeeping had already failed twice by 2026-09-06: one band held TWO tenants, `ibMetaID` is a
+	// bookkeeping had already failed twice by 2026-09-06: one band held TWO tenants, `ibMetaId` is a
 	// signed int so 0x7000'0000 was the last band there is, and I walked into an occupied one adding a
 	// fifth. A map of bands has to be READ before every addition, and nothing makes anybody read it.
 	// The sign does what the map was trying to do, structurally (Max, 2026-09-06).
@@ -241,7 +241,7 @@ public:
 	//     Alias(Alias(col 2)) == Alias(col 18) == -146
 	//
 	// — a THIRD reading of one table colliding with the second reading of another column, and a row
-	// is a `std::map<ibMetaID, ibValue>` (queryRamTable.h), so the second column simply lands in the
+	// is a `std::map<ibQueryId, ibValue>` (queryRamTable.h), so the second column simply lands in the
 	// first one's cell. 2876 such pairs over ids 0..2000 at depths 1..4.
 	//
 	// So THE FLOOR OF A CHAIN CARRIES A 0 DIGIT. No kind is 0, so the first zero from the right IS
@@ -255,32 +255,32 @@ public:
 	// before an `int` runs out, a body of 10000 takes four. And KIND 0 IS SPOKEN FOR — the enum
 	// starts at 1 and there is room for seven kinds, not eight.
 	static constexpr unsigned kSyntheticKinds = 8;   // the radix: kinds 1..7, plus 0 as the floor mark
-	static constexpr ibMetaID SyntheticId(SyntheticKind kind, ibMetaID value) {
+	static constexpr ibQueryId SyntheticId(SyntheticKind kind, ibQueryId value) {
 		return value < 0
 			// already a chain — one more digit on top of it
-			? -(-value * static_cast<ibMetaID>(kSyntheticKinds) + static_cast<ibMetaID>(kind))
+			? -(-value * static_cast<ibQueryId>(kSyntheticKinds) + static_cast<ibQueryId>(kind))
 			// an ordinary number — the floor mark (a 0 digit) first, then the kind
-			: -(value * static_cast<ibMetaID>(kSyntheticKinds) * static_cast<ibMetaID>(kSyntheticKinds)
-			    + static_cast<ibMetaID>(kind));
+			: -(value * static_cast<ibQueryId>(kSyntheticKinds) * static_cast<ibQueryId>(kSyntheticKinds)
+			    + static_cast<ibQueryId>(kind));
 	}
-	static bool IsSyntheticId(ibMetaID id) { return id < 0; }
+	static bool IsSyntheticId(ibQueryId id) { return id < 0; }
 
 	// ⚠⭐ WILL ANOTHER STAMP STILL FIT? Every stamp multiplies the number by the radix and an
-	// `ibMetaID` is an `int`, so a chain has a CEILING — and walking past it is the worst failure
+	// `ibQueryId` is an `int`, so a chain has a CEILING — and walking past it is the worst failure
 	// this whole scheme is built to avoid: the multiplication overflows, the number wraps into the
-	// POSITIVE half, and there it reads as the metaID of a DECLARED attribute. Silently.
+	// POSITIVE half, and there it reads as the metaId of a DECLARED attribute. Silently.
 	//
 	// ⭐ ASKED BY WHOEVER GROWS THE CHAIN, not by this function: composing is arithmetic and has
 	// nobody to refuse to, while the place that mints a further reading has a query to name and a
 	// person to answer (queryLowering, `RequireAnotherReadingFits`). The room is real — a body of
 	// 1000 takes six wrappings, a table read four times uses three — so this is a guard, not a limit
 	// anybody is expected to meet.
-	static constexpr ibMetaID kMaxSyntheticKind = static_cast<ibMetaID>(kSyntheticKinds) - 1;
-	static constexpr bool CanComposeSyntheticId(ibMetaID value) {
+	static constexpr ibQueryId kMaxSyntheticKind = static_cast<ibQueryId>(kSyntheticKinds) - 1;
+	static constexpr bool CanComposeSyntheticId(ibQueryId value) {
 		return (value < 0 ? -value : value)
-		       <= (std::numeric_limits<ibMetaID>::max() - kMaxSyntheticKind)
-		          / (value < 0 ? static_cast<ibMetaID>(kSyntheticKinds)
-		                       : static_cast<ibMetaID>(kSyntheticKinds) * static_cast<ibMetaID>(kSyntheticKinds));
+		       <= (std::numeric_limits<ibQueryId>::max() - kMaxSyntheticKind)
+		          / (value < 0 ? static_cast<ibQueryId>(kSyntheticKinds)
+		                       : static_cast<ibQueryId>(kSyntheticKinds) * static_cast<ibQueryId>(kSyntheticKinds));
 	}
 
 	// (The column's value-field split — a composite / variant / reference column expands to several
@@ -412,7 +412,7 @@ public:
 	// a column the schema differ can track, so it can be ADDED to or DROPPED from an existing
 	// table. A derived table's accumulating columns need that: they appear and disappear as the
 	// metaobject gains and loses resources, and without an identity the differ cannot see either.
-	ibBackendColumnRawDB(const ibString& field, RawType type, ibMetaID modelId = 0)
+	ibBackendColumnRawDB(const ibString& field, RawType type, ibQueryId modelId = 0)
 		: m_field(field), m_type(type), m_modelId(modelId) {}
 
 	// ⭐ TWO NAMES WHERE THEY DIFFER, one where they do not. A scaffold column is its own field and
@@ -423,7 +423,7 @@ public:
 	ibString              GetName()         const override { return m_name.IsEmpty() ? m_field : m_name; }
 	ibString              GetPhysicalName() const override { return m_field; }
 	ibTypeDescription&    GetTypeDesc()     const override { return m_typeDesc; }   // interface returns a non-const ref
-	ibMetaID              GetColumnId()      const override { return m_modelId; }   // 0 = scaffold, never diffed
+	ibQueryId              GetColumnId()      const override { return m_modelId; }   // 0 = scaffold, never diffed
 	Kind                  GetColumnKind()   const override { return Kind::Raw; }
 	// …and it IS one, which is the whole of the answer nobody else can give.
 	const ibBackendColumnRawDB* AsRawColumn() const override { return this; }
@@ -444,14 +444,14 @@ public:
 	// sizes an index key from the DECLARED length times the charset's bytes-per-character, so a
 	// VARCHAR(255) in UTF8 is 1020 bytes and passes the key-size ceiling (≈ page_size / 4) on its own —
 	// "key size exceeds implementation restriction", with nothing wrong but the declaration.
-	static std::shared_ptr<const ibBackendColumnRawDB> String(const ibString& field, ibMetaID id = 0, unsigned int length = 0) {
+	static std::shared_ptr<const ibBackendColumnRawDB> String(const ibString& field, ibQueryId id = 0, unsigned int length = 0) {
 		const std::shared_ptr<ibBackendColumnRawDB> col = std::make_shared<ibBackendColumnRawDB>(field, RawType::String, id);
 		col->m_length = length;
 		return col;
 	}
 	// The same for a number: a totals column has to carry the RESOURCE's own precision and scale, or a
 	// figure with kopecks is stored in a column that has none and the fraction is lost on the way in.
-	static std::shared_ptr<const ibBackendColumnRawDB> Number(const ibString& field, ibMetaID id = 0,
+	static std::shared_ptr<const ibBackendColumnRawDB> Number(const ibString& field, ibQueryId id = 0,
 	                                                          unsigned int precision = 0, unsigned int scale = 0) {
 		const std::shared_ptr<ibBackendColumnRawDB> col = std::make_shared<ibBackendColumnRawDB>(field, RawType::Number, id);
 		col->m_length = precision;
@@ -466,9 +466,9 @@ public:
 	// column repeating one constant a million times. The target rides on the column instead, and the
 	// codec reads a real reference out of the sixteen bytes it finds. `metaData` — the application the target is
 	// a type of (GetMetaData).
-	static std::shared_ptr<const ibBackendColumnRawDB> Reference(const ibString& field, const ibClassID& target,
+	static std::shared_ptr<const ibBackendColumnRawDB> Reference(const ibString& field, const ibClassId& target,
 	                                                             const ibMetaData* metaData,
-	                                                             const ibString& name = ibEmptyString, ibMetaID modelId = 0)
+	                                                             const ibString& name = ibEmptyString, ibQueryId modelId = 0)
 	{
 		const std::shared_ptr<ibBackendColumnRawDB> col = std::make_shared<ibBackendColumnRawDB>(field, RawType::Reference, modelId);
 		col->m_name     = name;
@@ -479,7 +479,7 @@ public:
 	}
 
 	// What this column points at — 0 when it is not a single-target reference.
-	ibClassID GetRawTarget() const { const auto& list = m_typeDesc.GetClsidList(); return list.empty() ? 0 : list.front(); }
+	ibClassId GetRawTarget() const { const auto& list = m_typeDesc.GetClsidList(); return list.empty() ? 0 : list.front(); }
 
 	// ⭐⭐ AND IT READS AND WRITES ITSELF — one field, its own declared type, no `_TYPE` tag to consult.
 	//
@@ -493,7 +493,7 @@ public:
 	               class ibValue& retValue, class ibQueryResult& result, bool createData = false) const override;
 	void BindValue(class ibQueryStatement& statement, const class ibMetaData* metaData,
 	               const class ibValue& value, int& position) const override;
-	static std::shared_ptr<const ibBackendColumnRawDB> Date   (const ibString& field, ibMetaID id = 0) { return std::make_shared<ibBackendColumnRawDB>(field, RawType::Date, id); }
+	static std::shared_ptr<const ibBackendColumnRawDB> Date   (const ibString& field, ibQueryId id = 0) { return std::make_shared<ibBackendColumnRawDB>(field, RawType::Date, id); }
 	static std::shared_ptr<const ibBackendColumnRawDB> Boolean(const ibString& field) { return std::make_shared<ibBackendColumnRawDB>(field, RawType::Boolean); }
 	static std::shared_ptr<const ibBackendColumnRawDB> Guid   (const ibString& field) { return std::make_shared<ibBackendColumnRawDB>(field, RawType::Guid); }
 	static std::shared_ptr<const ibBackendColumnRawDB> Blob   (const ibString& field) { return std::make_shared<ibBackendColumnRawDB>(field, RawType::Blob); }
@@ -504,7 +504,7 @@ private:
 	RawType                   m_type;
 	unsigned int              m_length = 0;   // string length / number precision; 0 = the tier's default
 	unsigned int              m_scale  = 0;   // number scale — the fraction a figure is stored with
-	ibMetaID                  m_modelId;   // 0 = scaffold: created with its table, never migrated
+	ibQueryId                  m_modelId;   // 0 = scaffold: created with its table, never migrated
 	mutable ibTypeDescription m_typeDesc;   // mutable: GetTypeDesc() is const but returns a non-const ref
 	const ibMetaData*         m_metaData = nullptr;   // a reference's — see GetMetaData
 };

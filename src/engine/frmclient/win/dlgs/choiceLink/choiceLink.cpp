@@ -24,12 +24,12 @@ wxIcon FieldPicture(const wxIcon& own, const wxIcon& ordinary)
 
 }
 
-// A type row names its metaobject by metaID; the link keeps the class of that object's REFERENCE — the id the
+// A type row names its metaobject by metaId; the link keeps the class of that object's REFERENCE — the id the
 // application registered it under, its metaclass included.
 //
-// The application's answer (ibMetaData::GetIDObjectFromMetaID), which the client has no application to ask: the
+// The application's answer (ibMetaData::GetIdObjectFromMetaId), which the client has no application to ask: the
 // server writes it beside each type on the row (ibFieldReferenceClass).
-static ibClassID ReferenceClassOf(const ibBackendProperty* property, ibMetaID id)
+static ibClassId ReferenceClassOf(const ibBackendProperty* property, ibAppMetaId id)
 {
 	return ibFieldReferenceClass(property, id);
 }
@@ -59,7 +59,7 @@ void ibDialogChoiceLink::BuildCatalogue()
 	// The picture comes drawn with the row's choice — the server sends it, the client reads it in.
 	const auto keep = [](std::vector<ibCandidate>& into, const ibPropertyChoiceList& list, unsigned int idx) {
 		ibCandidate candidate;
-		candidate.m_id = (ibMetaID)list.GetId(idx);
+		candidate.m_id = (ibMetaId)list.GetId(idx);
 		candidate.m_label = list.GetName(idx);
 		const wxBitmap& picture = list.GetBitmap(idx);
 		if (picture.IsOk())
@@ -194,7 +194,7 @@ void ibDialogChoiceLink::BuildControls()
 
 	m_governed->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
 		const int picked = m_governed->GetSelection();
-		// The row answers with the metaID of the type's own metaobject, and the description keeps the
+		// The row answers with the metaId of the type's own metaobject, and the description keeps the
 		// CLASS id — the reference kind of that object. One is the thing, the other is the thing's type.
 		m_link.m_governedType = (picked != wxNOT_FOUND && (size_t)picked < m_types.size())
 			? ReferenceClassOf(m_property, m_types[(size_t)picked].m_id) : 0;

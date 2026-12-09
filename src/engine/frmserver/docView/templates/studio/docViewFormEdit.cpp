@@ -149,10 +149,10 @@ bool ibFormDesignView::Fetch(const ibDataNode& request, ibDataNode& response)
 bool ibFormDesignView::FetchProperties(const ibDataNode& request, ibDataNode& response)
 {
 	// The rows of an attribute, of a form command, as the inspector writes them — the client's holder of it shows them.
-	const ibMetaID attributeId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Attribute);
-	const ibMetaID commandId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::FormCommand);
+	const ibMetaId attributeId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Attribute);
+	const ibMetaId commandId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::FormCommand);
 	// …and of a value table's column of an attribute (Column): the column is the property object.
-	const ibMetaID columnId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Column);
+	const ibMetaId columnId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Column);
 	ibPropertyObject* object = nullptr;
 	if (attributeId != 0 && columnId != 0)
 		object = FindColumnById(m_valueForm->FindAttributeById(attributeId), columnId);
@@ -173,14 +173,14 @@ bool ibFormDesignView::FetchProperties(const ibDataNode& request, ibDataNode& re
 
 bool ibFormDesignView::FetchRows(const ibDataNode& request, ibDataNode& response)
 {
-	ibValueFrame* const control = m_valueForm->FindControlByID(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const control = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
 	if (control == nullptr)
 		return false;
 	// …and the control as the form so edited draws it — its State is the server's (enabled with its form, shown where
 	// available and bound): what an edit of the client's changes there, the client does not decide. A class's shape
 	// (WriteClasses): Node, Controls.
 	ibDataNode& drawn = response.Child(ibProtocol::ibView::ibFormDesigner::Node);
-	drawn = ibDataNode(control->GetClassType(), control->GetControlID());
+	drawn = ibDataNode(control->GetClassType(), control->GetControlId());
 	RefreshControl(control, drawn);
 	// Its rows — its sizer item's among them, attached.
 	WriteRows(control, response.Child(ibProtocol::ibView::ibFormDesigner::Controls));
@@ -191,7 +191,7 @@ bool ibFormDesignView::FetchEditor(const ibDataNode& request, ibDataNode& respon
 {
 	// What a control's property's editor reads beside its row, as the editor opens — the property's to write, its editor
 	// the reader (GetProtocolValue); the row carries what the cell shows.
-	ibValueFrame* const control = m_valueForm->FindControlByID(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const control = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
 	ibProperty* const property = control != nullptr
 		? control->GetProperty(request.GetValue<ibString>(ibProtocol::ibView::ibFormDesigner::Name)) : nullptr;
 	return property != nullptr && property->GetProtocolValue(response, ibProperty::ibReader::Editor);
@@ -340,7 +340,7 @@ const ibControlMenuItem s_controlMenu[] = {
 
 // The rows of each command and submenu under `holder` (a bar, a submenu), at any depth, into `rows` — each by its name,
 // one namespace on the bar.
-void WriteCommandBarRows(const ibValueLayerObject* holder, ibFormID controlId, ibDataNode& rows)
+void WriteCommandBarRows(const ibValueLayerObject* holder, ibFormId controlId, ibDataNode& rows)
 {
 	for (unsigned int idx = 0; idx < holder->GetChildCount(); idx++) {
 		ibValueLayerObject* const child = holder->GetChild(idx);
@@ -356,7 +356,7 @@ void WriteCommandBarRows(const ibValueLayerObject* holder, ibFormID controlId, i
 
 // …and a new one's rows, `key` — those of `added`, which the bar makes to be written and takes off again — with the node
 // it is (Node), of its type: the client adds it in the control's node as it is.
-void WriteCommandBarTemplate(ibValueCommandBar* bar, ibValueLayerObject* added, ibFormID controlId, ibDataNode& described, const char* key)
+void WriteCommandBarTemplate(ibValueCommandBar* bar, ibValueLayerObject* added, ibFormId controlId, ibDataNode& described, const char* key)
 {
 	ibDataNode& rows = described.Child(key);
 	ibPropertyInspector inspector;
@@ -407,10 +407,10 @@ void ibFormDesignView::WriteRows(ibValueFrame* control, ibDataNode& controls)
 {
 	// What its state hides not sent (OnRefresh); no Tab: an edit of them is the client's.
 	ibDataNode& described = controls.AddChild(0, 0);
-	described.SetValue(ibProtocol::ibView::ibFormDesigner::Control, static_cast<std::int32_t>(control->GetControlID()));
+	described.SetValue(ibProtocol::ibView::ibFormDesigner::Control, static_cast<std::int32_t>(control->GetControlId()));
 	{
 		ibPropertyInspector inspector;
-		inspector.SelectObject(control, control->GetControlID(), 0);
+		inspector.SelectObject(control, control->GetControlId(), 0);
 		inspector.OnDraw(described);
 	}
 
@@ -423,12 +423,12 @@ void ibFormDesignView::WriteRows(ibValueFrame* control, ibDataNode& controls)
 		ibDataNode& barRows = described.Child(ibProtocol::ibView::ibFormDesigner::CommandBar);
 		{
 			ibPropertyInspector inspector;
-			inspector.SelectObject(bar, control->GetControlID(), 0);
+			inspector.SelectObject(bar, control->GetControlId(), 0);
 			inspector.OnDraw(barRows);
 		}
-		WriteCommandBarRows(bar, control->GetControlID(), barRows.Child(ibProtocol::ibView::ibFormDesigner::Items));
-		WriteCommandBarTemplate(bar, bar->AddCommandItem(), control->GetControlID(), described, ibProtocol::ibView::ibFormDesigner::CommandBarItem);
-		WriteCommandBarTemplate(bar, bar->AddSubmenu(), control->GetControlID(), described, ibProtocol::ibView::ibFormDesigner::CommandBarSubmenu);
+		WriteCommandBarRows(bar, control->GetControlId(), barRows.Child(ibProtocol::ibView::ibFormDesigner::Items));
+		WriteCommandBarTemplate(bar, bar->AddCommandItem(), control->GetControlId(), described, ibProtocol::ibView::ibFormDesigner::CommandBarItem);
+		WriteCommandBarTemplate(bar, bar->AddSubmenu(), control->GetControlId(), described, ibProtocol::ibView::ibFormDesigner::CommandBarSubmenu);
 	}
 }
 

@@ -158,18 +158,18 @@ ibString ibValue::GetClassName() const
 {
 	if (m_pRef != nullptr && IsReference())
 		return GetRef()->GetClassName();
-	const ibClassID& clsid = GetClassType();
+	const ibClassId& clsid = GetClassType();
 	if (clsid == 0) ibBackendException::Error(_("Class not registered"));
-	return ibValue::GetNameObjectFromID(clsid);
+	return ibValue::GetNameObjectFromId(clsid);
 }
 
-ibClassID ibValue::GetClassType() const
+ibClassId ibValue::GetClassType() const
 {
 	if (m_pRef != nullptr && IsReference())
 		return GetRef()->GetClassType();
 	if (m_typeClass < ibValueTypes::TYPE_REFFER)
-		return ibValue::GetIDByVT(m_typeClass);
-	return ibValue::GetTypeIDByRef(this);
+		return ibValue::GetIdByVT(m_typeClass);
+	return ibValue::GetTypeIdByRef(this);
 }
 
 //*************************************************************
@@ -560,7 +560,7 @@ bool ibValue::AdjustOutValue(const ibValue& varValue, ibValue& out) const
 	if (m_pRef != nullptr && IsReference())
 		return GetRef()->AdjustOutValue(varValue, out);
 
-	const ibClassID& limit = GetClassType();
+	const ibClassId& limit = GetClassType();
 	if (varValue.GetClassType() == limit) {
 		out = varValue;
 		return true;

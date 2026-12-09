@@ -207,7 +207,7 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 
 	const bool sameForm = !m_shape.empty() && m_formKey == view.GetString(ibProtocol::ibForm::Key);
 	m_formKey = view.GetString(ibProtocol::ibForm::Key);
-	m_valueForm->SetControlID(view.GetInt(ibProtocol::ibForm::ControlId));
+	m_valueForm->SetControlId(view.GetInt(ibProtocol::ibForm::ControlId));
 
 	// Held still while it is laid out again — and repainted whole when let go; so only when it is laid out again.
 	wxWindowUpdateLocker freeze;
@@ -387,7 +387,7 @@ void ibVisualHostClient::Build(const ibProtocolNode& form)
 	wxWindow* const window = GetBackgroundWindow();
 	wxWindow* const barParent = window == m_contentWindow ? this : window;
 	m_commandBar = std::make_unique<ibViewCommandBar>(barParent, *this, [this](ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) {
-		Send(m_valueForm->GetControlID(), event, args);
+		Send(m_valueForm->GetControlId(), event, args);
 	});
 	m_content = new ibBoxSizer(wxVERTICAL);
 	if (barParent == this) {

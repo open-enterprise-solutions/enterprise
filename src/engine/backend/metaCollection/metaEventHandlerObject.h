@@ -53,7 +53,7 @@ public:
 	// event raised. The event by its number (EventId — the door's, made once per event, not once per
 	// handler), the type by the source's own gates — a family admits its members
 	// (ibValueTypeDescription::AllowValue).
-	bool Handles(const ibClassID& sourceType, long eventId) const;
+	bool Handles(const ibClassId& sourceType, long eventId) const;
 
 	// An event's number — what the Event property keeps. The name's own hash, so it is the same
 	// whichever type the event is asked of, and it does not move when the list of events around it
@@ -78,7 +78,7 @@ public:
 	virtual ibMetaData* GetMetaData() override { return m_metaData; }
 
 	// Hosts no children — a handler is a choice plus its code.
-	virtual ibClassID ResolveChild(const ibClassID&) const override { return 0; }
+	virtual ibClassId ResolveChild(const ibClassId&) const override { return 0; }
 
 	//support icons
 	virtual ibPicture GetIcon() const;

@@ -615,7 +615,7 @@ void ibListSettingsPanel::OnListContextMenu(ibDataViewEvent&)
 // A virtual-list row id is 1-based, and the row shows the line the model maps it to.
 size_t ibListSettingsPanel::GroupIndexAt(const ibDataViewItem& row) const
 {
-	const size_t id = reinterpret_cast<size_t>(row.GetID());
+	const size_t id = reinterpret_cast<size_t>(row.GetId());
 	return id > 0 && m_groupModel != nullptr ? m_groupModel->LineAt(id - 1) : (size_t)-1;
 }
 
@@ -672,7 +672,7 @@ void ibListSettingsPanel::MoveGroupLine(int delta)
 	const ibDataViewItem& sel = m_groupView->GetSelection();
 	if (!sel.IsOk())
 		return;
-	const size_t index = reinterpret_cast<size_t>(sel.GetID());   // 1-based ROW
+	const size_t index = reinterpret_cast<size_t>(sel.GetId());   // 1-based ROW
 	if (m_groupModel == nullptr || index == 0 || index > m_groupModel->GetListedCount())
 		return;
 	const int target = static_cast<int>(index - 1) + delta;

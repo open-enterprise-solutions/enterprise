@@ -1,7 +1,7 @@
 #include "variantOwner.h"
 #include "backend/metaData.h"
 
-// ⭐⭐ THE WHOLE TREE, not the top level alone. What this variant holds is a list of metaIDs, and they
+// ⭐⭐ THE WHOLE TREE, not the top level alone. What this variant holds is a list of metaIds, and they
 // do not all name an object that stands at the top: a chart's ACCOUNTING KIND lives inside the chart.
 // Searched shallowly it resolves to nothing, and nothing is skipped here without a word — so the
 // inspector drew an EMPTY value for a property that was set, and a script reading it got an array with

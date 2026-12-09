@@ -1050,7 +1050,7 @@ void ibValueCOM::Invoke(const long dispid, unsigned short flags, DISPPARAMS& par
 
 static HRESULT PutProperty(
 	IDispatch* pDisp,
-	DISPID dwDispID,
+	DISPID dwDispId,
 	VARIANT* pVar,
 	EXCEPINFO* excepInfo)
 {
@@ -1064,7 +1064,7 @@ static HRESULT PutProperty(
 		|| (pVar->vt & VT_ARRAY)
 		|| (pVar->vt & VT_BYREF)) {
 		HRESULT hr = pDisp->Invoke(
-			dwDispID,
+			dwDispId,
 			IID_NULL,
 			LOCALE_USER_DEFAULT,
 			DISPATCH_PROPERTYPUTREF,
@@ -1078,7 +1078,7 @@ static HRESULT PutProperty(
 	}
 
 	return pDisp->Invoke(
-		dwDispID,
+		dwDispId,
 		IID_NULL,
 		LOCALE_USER_DEFAULT,
 		DISPATCH_PROPERTYPUT,

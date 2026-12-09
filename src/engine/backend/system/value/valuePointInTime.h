@@ -23,7 +23,7 @@ void ibValuePointInTime_BindNames(ibValue::ibMemberTable& helper, const ibValue*
 // The clsid the layout tier gates on — declared next to the value, the same arrangement as
 // g_valueScheduleCLSID and g_valueTypeDescriptionCLSID. A second place that knows the spelling is a
 // second place to get it wrong.
-constexpr ibClassID g_valuePointInTimeCLSID = value_to_clsid("PointInTime");
+constexpr ibClassId g_valuePointInTimeCLSID = value_to_clsid("PointInTime");
 
 class BACKEND_API ibValuePointInTime : public ibValueStaticMembers<&ibValuePointInTime_BindNames>
 {

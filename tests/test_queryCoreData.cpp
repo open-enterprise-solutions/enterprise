@@ -56,7 +56,7 @@ TEST(QueryCoreData, ThePrimitivesHaveOneTableOfNames)
 		ASSERT_NE(nullptr, GetNameObjectFromVT(vt)) << static_cast<int>(vt);
 		EXPECT_EQ(ibString(GetNameObjectFromVT(vt)), ibValue::GetNameObjectFromVT(vt));
 		// …and it is the name the class is REGISTERED by: the registry finds the primitive's clsid under it.
-		EXPECT_EQ(GetIDByVT(vt), ibValue::GetIDObjectFromString(GetNameObjectFromVT(vt))) << GetNameObjectFromVT(vt);
+		EXPECT_EQ(GetIdByVT(vt), ibValue::GetIdObjectFromString(GetNameObjectFromVT(vt))) << GetNameObjectFromVT(vt);
 	}
 	EXPECT_EQ(nullptr, GetNameObjectFromVT(ibValueTypes::TYPE_VALUE));
 }
@@ -67,7 +67,7 @@ TEST(QueryCoreData, ACastIsWrittenAndReadInThoseNames)
 	ASSERT_TRUE(expr);
 	ibTypeDescription type;
 	ASSERT_TRUE(ibQueryCastType(*expr, type));
-	EXPECT_EQ(GetIDByVT(ibValueTypes::TYPE_NUMBER), type.GetFirstClsid());
+	EXPECT_EQ(GetIdByVT(ibValueTypes::TYPE_NUMBER), type.GetFirstClsid());
 	EXPECT_EQ(15u, type.GetPrecision());
 	EXPECT_EQ(2u, type.GetScale());
 

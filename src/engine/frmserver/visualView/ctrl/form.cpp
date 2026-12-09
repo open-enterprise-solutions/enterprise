@@ -61,9 +61,9 @@ ibValueForm::~ibValueForm()
 	// docs/private/record-locks.md Phase B.3.
 }
 
-bool ibValueForm::DispatchEvent(const ibFormID& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
+bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
-	ibValueFrame* const control = controlId == GetControlID() ? this : FindControlByID(controlId);
+	ibValueFrame* const control = controlId == GetControlId() ? this : FindControlById(controlId);
 	if (control == nullptr)
 		return false;
 
@@ -128,7 +128,7 @@ bool ibValueForm::ReadData(const ibDataNode& node)
 
 	// The numbering goes on where it was saved — and never below what the ctor has given out already (an object form's
 	// main attribute), before anything read here asks it for one.
-	m_nextId = std::max<ibFormID>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
+	m_nextId = std::max<ibFormId>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
 	if (!ReadAttributes(node))
 		return false;
 	ReadFormCommands(node);
@@ -176,7 +176,7 @@ bool ibValueForm::CopyData(ibDataNode& node) const
 
 bool ibValueForm::PasteData(const ibDataNode& node)
 {
-	m_nextId = std::max<ibFormID>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
+	m_nextId = std::max<ibFormId>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
 	ReadAttributes(node);
 	return ReadFormCommands(node);
 }
@@ -214,7 +214,7 @@ const ibMetaData* ibValueForm::GetMetaData() const
 	return sourceObject != nullptr ? sourceObject->GetSourceMetaData() : nullptr;
 }
 
-ibFormID ibValueForm::GetTypeForm() const
+ibFormId ibValueForm::GetTypeForm() const
 {
 	return m_metaFormObject != nullptr ?
 		m_metaFormObject->GetTypeForm() :
@@ -351,7 +351,7 @@ void ibValueForm::FillFormMembers(ibMemberTable& helper) const
 
 // Form source attributes — ThisForm.<attrName>. Data = the attribute's STABLE id (not the
 // store index): the index shifts on delete, which would make ThisForm.<attr> resolve to a
-// different attribute (controls bind by GetControlID for the same reason).
+// different attribute (controls bind by GetControlId for the same reason).
 void ibValueForm::FillFormAttributes(ibMemberTable& helper) const
 {
 	for (const auto& av : m_attributes)

@@ -37,7 +37,7 @@ class ibMetaData;
 // this: its explorer is walked directly.
 struct ibSettingsPlainField {
 	wxString          m_name;
-	ibMetaID          m_id = wxNOT_FOUND;
+	ibMetaId          m_id = wxNOT_FOUND;
 	ibTypeDescription m_type;
 	// The column's own answer (feature options): an unavailable field is known to the tree — a line
 	// standing on it is recognised — and not put up.

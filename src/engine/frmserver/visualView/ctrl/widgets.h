@@ -11,7 +11,7 @@
 
 // ibValueButton's control clsid — kind-typed identity (mirror g_controlTableBoxCLSID), so a control's TYPE is
 // read from its clsid, never via dynamic_cast.
-constexpr ibClassID g_controlButtonCLSID = control_to_clsid("CT_BUTN");
+constexpr ibClassId g_controlButtonCLSID = control_to_clsid("CT_BUTN");
 
 class ibValueButton : public ibValueWindow, public ibFrontendCommandReceiver {
 	public:

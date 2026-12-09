@@ -34,7 +34,7 @@ ibString ibValueMetaObjectRecordDataRef::GetPhysicalTableName() const
 	const ibString& className = GetClassName();
 	ibASSERT(m_metaId != 0);
 	return ibString::Format(ibT("%s%i"),
-		className, GetMetaID());
+		className, GetAppMetaId());
 }
 
 // --- value(<Kind>.<Name>.<Member>) resolution (L4-1 literal reference constant) ------------------------------
@@ -60,7 +60,7 @@ bool ibValueMetaObjectGenericData::ResolveQueryConstant(const ibString& /*member
 bool ibValueMetaObjectGenericData::AdjustOutValue(const ibValueDataObject& /*element*/, const ibValue& varValue,
 	ibValue& out) const
 {
-	const ibTypeDescription mine(reference_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())));
+	const ibTypeDescription mine(reference_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())));
 	if (mine.ContainType(varValue.GetClassType())) {
 		out = varValue;
 		return true;
@@ -119,7 +119,7 @@ ibString ibValueMetaObjectRegisterData::GetPhysicalTableName() const
 	const ibString& className = GetClassName();
 	ibASSERT(m_metaId != 0);
 	return ibString::Format(ibT("%s%i"),
-		className, GetMetaID());
+		className, GetAppMetaId());
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -162,9 +162,9 @@ ibString ibBackendColumnSortOrder::GetPhysicalName() const { return GetName(); }
 
 // Nothing declared it, so its id is minted over what it belongs to: its kind's own number, which no other column of
 // any source carries (queryColumn.h, SyntheticId).
-ibMetaID ibBackendColumnSortOrder::GetColumnId() const
+ibQueryId ibBackendColumnSortOrder::GetColumnId() const
 {
-	return SyntheticId(SyntheticKind::Derived, m_owner->GetMetaID());
+	return SyntheticId(SyntheticKind::Derived, m_owner->GetAppMetaId());
 }
 
 // IT LIES IN THE FIELDS OF ITS PARTS, one after the other, and nothing else — the moment's rule
@@ -253,7 +253,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRecorderQueryable::Ge
 ibString ibRecorderQueryable::ibBackendColumnPointInTime::GetName()         const { return m_moment->GetName(); }
 ibString ibRecorderQueryable::ibBackendColumnPointInTime::GetSynonym()      const { return m_moment->GetSynonym(); }
 ibString ibRecorderQueryable::ibBackendColumnPointInTime::GetPhysicalName() const { return m_moment->GetPhysicalName(); }
-ibMetaID ibRecorderQueryable::ibBackendColumnPointInTime::GetColumnId()     const { return m_moment->GetColumnId(); }
+ibQueryId ibRecorderQueryable::ibBackendColumnPointInTime::GetColumnId()     const { return m_moment->GetColumnId(); }
 ibTypeDescription& ibRecorderQueryable::ibBackendColumnPointInTime::GetTypeDesc() const { return m_moment->GetTypeDesc(); }
 bool     ibRecorderQueryable::ibBackendColumnPointInTime::IsAvailable()     const { return m_moment->IsAvailable(); }
 ibValue  ibRecorderQueryable::ibBackendColumnPointInTime::CreateValue()     const { return m_moment->CreateValue(); }
@@ -357,7 +357,7 @@ void ibRecorderQueryable::ibBackendColumnPointInTime::BindValue(ibQueryStatement
 
 	// The reference pair, resolved once — the same two things the codec binds for a reference slot:
 	// WHICH type (the clsid, as a number) and WHICH row (the key blob). Read off the value itself.
-	ibClassID   refClsid = 0;
+	ibClassId   refClsid = 0;
 	const void* refBlob  = nullptr;
 	ibValueReferenceDataObject* refData = nullptr;
 	if (IsReference(reference.GetClassType()) && reference.ConvertToValue(refData) && refData != nullptr) {
@@ -414,7 +414,7 @@ std::shared_ptr<const ibBackendQueryColumn> ibValueMetaObjectRecordDataHierarchy
 // attribute reports IsPrimaryKey (it asks this record's IsDataReference).)
 // (Row-key + attribute materialisation moved to the DB provider — it receives the column,
 // static_casts it to the attribute, and calls GetValueAttribute; the row self-reference is
-// built from the row guid + this source's metaID. The queryable names no attribute / L1.)
+// built from the row guid + this source's metaId. The queryable names no attribute / L1.)
 
 // registers — no single row-key; composite identity (recorder+line / period?+dims),
 // carried as real attributes; the consumer assembles the row identity. No reference.
@@ -435,7 +435,7 @@ ibString ibRegisterDataQueryable::GetQueryName()      const { return m_meta->Get
 const ibMetaData* ibRegisterDataQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
 const ibValueMetaObjectGenericData* ibRegisterDataQueryable::GetSourceMetaObject() const { return m_meta; }   // the metaobject behind the source (front reads its icon)
 const ibUniqueKey& ibRegisterDataQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }       // …its key and number, off the same m_meta
-ibMetaID ibRegisterDataQueryable::GetQueryTableId() const { return m_meta->GetMetaID(); }
+ibQueryId ibRegisterDataQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 // Uniqueness key (UPSERT match): recorder + line number + period for a recorder-based register
 // (its dimensions are data); period + dimensions for an information register. The queryable is
 // the authority — no per-column / per-attribute flag. (docs/private/query-language-arc.md §22.1)

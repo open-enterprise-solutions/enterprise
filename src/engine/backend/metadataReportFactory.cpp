@@ -27,30 +27,30 @@ bool ibMetaDataReport::IsRegisterCtor(const ibString& className, ibCtorObjectTyp
 	return true;
 }
 
-bool ibMetaDataReport::IsRegisterCtor(const ibClassID& clsid) const
+bool ibMetaDataReport::IsRegisterCtor(const ibClassId& clsid) const
 {
 	if (!ibMetaData::IsRegisterCtor(clsid))
 		return activeMetaData->IsRegisterCtor(clsid);
 	return true;
 }
 
-ibClassID ibMetaDataReport::GetIDObjectFromString(const ibString& className) const
+ibClassId ibMetaDataReport::GetIdObjectFromString(const ibString& className) const
 {
 	if (const ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(className) : nullptr))
 		return typeCtor->GetClassType();
 
-	return activeMetaData->GetIDObjectFromString(className);
+	return activeMetaData->GetIdObjectFromString(className);
 }
 
-ibString ibMetaDataReport::GetNameObjectFromID(const ibClassID& clsid, bool upper) const
+ibString ibMetaDataReport::GetNameObjectFromId(const ibClassId& clsid, bool upper) const
 {
 	if (const ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(clsid) : nullptr))
 		return upper ? typeCtor->GetClassName().Upper() : typeCtor->GetClassName();
 
-	return activeMetaData->GetNameObjectFromID(clsid, upper);
+	return activeMetaData->GetNameObjectFromId(clsid, upper);
 }
 
-ibCtorMetaValueType* ibMetaDataReport::GetTypeCtor(const ibClassID& clsid) const
+ibCtorMetaValueType* ibMetaDataReport::GetTypeCtor(const ibClassId& clsid) const
 {
 	if (ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(clsid) : nullptr))   // hot — O(1)
 		return typeCtor;
@@ -73,7 +73,7 @@ ibCtorAbstractType* ibMetaDataReport::GetAvailableCtor(const ibString& className
 	return activeMetaData->GetAvailableCtor(className);
 }
 
-ibCtorAbstractType* ibMetaDataReport::GetAvailableCtor(const ibClassID& clsid) const
+ibCtorAbstractType* ibMetaDataReport::GetAvailableCtor(const ibClassId& clsid) const
 {
 	if (ibCtorMetaValueType* typeCtor = (m_image ? m_image->FindCtor(clsid) : nullptr))   // hot — O(1)
 		return typeCtor;
@@ -85,7 +85,7 @@ std::vector<ibCtorMetaValueType*> ibMetaDataReport::GetListCtorsByType() const
 	return activeMetaData->GetListCtorsByType();
 }
 
-std::vector<ibCtorMetaValueType*> ibMetaDataReport::GetListCtorsByType(const ibClassID& clsid, ibCtorObjectMetaType refType) const
+std::vector<ibCtorMetaValueType*> ibMetaDataReport::GetListCtorsByType(const ibClassId& clsid, ibCtorObjectMetaType refType) const
 {
 	return activeMetaData->GetListCtorsByType(clsid, refType);
 }

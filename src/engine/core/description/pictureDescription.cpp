@@ -47,7 +47,7 @@ bool ibPictureDescriptionMemory::ReadNode(const ibDataValue& value, ibPictureDes
 		// AsNumber) — the door's difficulty, kept at the door: this is the shape a picture is SAVED in,
 		// and a transport has no business in it.
 		if (auto id = root->FindField(ibT("ClassId")))
-			read.m_class_identifier = (ibPictureID)id->AsUInt();
+			read.m_class_identifier = (ibPictureId)id->AsUInt();
 	}
 	else if (read.m_type == ibPictureType::eFromApplication) {
 		read.m_meta_guid = root->GetValue<ibGuid>(ibT("Guid"));

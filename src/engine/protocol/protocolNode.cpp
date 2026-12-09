@@ -14,26 +14,26 @@ bool IsWord(const ibString& name, const char* word) { return name == word; }
 
 // A clsid's digits — the name of its field among the types.
 struct ibDigits {
-	explicit ibDigits(ibClassID clsid) { std::snprintf(m_text, sizeof(m_text), "%llu", static_cast<unsigned long long>(clsid)); }
+	explicit ibDigits(ibClassId clsid) { std::snprintf(m_text, sizeof(m_text), "%llu", static_cast<unsigned long long>(clsid)); }
 	char m_text[24];
 };
 
 // The name the types give a clsid — empty when they give none.
-ibString NameOf(const ibDataNode& types, ibClassID clsid)
+ibString NameOf(const ibDataNode& types, ibClassId clsid)
 {
 	const auto named = types.FindField(ibDigits(clsid).m_text);
 	return named && named->Kind() == ibDataKind::String ? named->AsString() : ibString();
 }
 
 // …and the clsid of a name — 0 when they have none of it.
-ibClassID ClsidOf(const ibDataNode& types, const ibString& name)
+ibClassId ClsidOf(const ibDataNode& types, const ibString& name)
 {
 	for (const auto& field : types.Fields()) {
 		unsigned long long clsid = 0;
 		if (field.second.Kind() == ibDataKind::String && field.second.AsString() == name && field.first.ToULongLong(&clsid))
-			return static_cast<ibClassID>(clsid);
+			return static_cast<ibClassId>(clsid);
 	}
-	return ibClassID(0);
+	return ibClassId(0);
 }
 
 // A value as the JSON view writes it — the text of one that is no text: a number, a flag, a date.
@@ -224,7 +224,7 @@ ibString ibProtocolNode::Write() const
 	ibJsonProvider provider;
 	provider.SetCompact(true);
 	const std::shared_ptr<ibProtocolTree> tree = m_tree;
-	provider.SetTypeResolver([tree](ibClassID clsid) { return tree ? NameOf(tree->m_types, clsid) : ibString(); });
+	provider.SetTypeResolver([tree](ibClassId clsid) { return tree ? NameOf(tree->m_types, clsid) : ibString(); });
 
 	ibString text;
 	switch (m_shape) {
@@ -257,7 +257,7 @@ bool ibProtocolNode::Has(const char* name) const
 	if (m_shape != ibShape::Node)
 		return false;
 	const ibDataNode& node = Held();
-	if (IsWord(name, ibProtocol::ibNode::Type) && node.GetClsid() != ibClassID(0))
+	if (IsWord(name, ibProtocol::ibNode::Type) && node.GetClsid() != ibClassId(0))
 		return true;
 	if (IsWord(name, ibProtocol::ibNode::Id) && node.GetMetaId() != 0)
 		return true;
@@ -270,7 +270,7 @@ ibString ibProtocolNode::GetString(const char* name, const ibString& otherwise) 
 {
 	if (m_shape != ibShape::Node)
 		return otherwise;
-	if (IsWord(name, ibProtocol::ibNode::Type) && Held().GetClsid() != ibClassID(0))
+	if (IsWord(name, ibProtocol::ibNode::Type) && Held().GetClsid() != ibClassId(0))
 		return GetType();
 	if (IsWord(name, ibProtocol::ibNode::Id) && Held().GetMetaId() != 0)
 		return JsonOf(ibDataValue::Int(Held().GetMetaId()));
@@ -345,7 +345,7 @@ std::vector<std::pair<ibString, ibProtocolNode>> ibProtocolNode::Entries() const
 		entry.m_value = said;
 		return entry;
 	};
-	if (node.GetClsid() != ibClassID(0)) {
+	if (node.GetClsid() != ibClassId(0)) {
 		const ibString name = NameOf(m_tree->m_types, node.GetClsid());
 		entries.emplace_back(ibProtocol::ibNode::Type,
 			value(name.IsEmpty() ? ibDataValue::UInt(node.GetClsid()) : ibDataValue::String(name)));
@@ -384,8 +384,8 @@ ibString ibProtocolNode::GetType() const
 	if (m_shape != ibShape::Node)
 		return ibString();
 	// Its clsid by the name the tree gives it, else by its number — as the JSON view writes it; none: the word kept.
-	const ibClassID clsid = Held().GetClsid();
-	if (clsid != ibClassID(0)) {
+	const ibClassId clsid = Held().GetClsid();
+	if (clsid != ibClassId(0)) {
 		const ibString name = NameOf(m_tree->m_types, clsid);
 		return !name.IsEmpty() ? name : ibString(ibDigits(clsid).m_text);
 	}
@@ -696,17 +696,17 @@ void ibProtocolNode::Set(const ibString& name, const ibDataValue& value)
 	// THE JSON VIEW'S NAMES, as its reader takes them (ibJsonProvider::ReadEntry): a type is the clsid — of a number,
 	// or of a name the tree knows; a name it does not stays its word, for the server to look up.
 	if (IsWord(name, ibProtocol::ibNode::Type)) {
-		const ibClassID clsid = value.Kind() == ibDataKind::Number ? static_cast<ibClassID>(value.AsUInt())
-			: value.Kind() == ibDataKind::String ? ClsidOf(m_tree->m_types, value.AsString()) : ibClassID(0);
+		const ibClassId clsid = value.Kind() == ibDataKind::Number ? static_cast<ibClassId>(value.AsUInt())
+			: value.Kind() == ibDataKind::String ? ClsidOf(m_tree->m_types, value.AsString()) : ibClassId(0);
 		node->SetClsid(clsid);
-		if (clsid != ibClassID(0) || value.Kind() != ibDataKind::String)
+		if (clsid != ibClassId(0) || value.Kind() != ibDataKind::String)
 			node->RemoveField(name);
 		else
 			node->SetField(name, value);
 		return;
 	}
 	if (IsWord(name, ibProtocol::ibNode::Id)) {
-		node->SetMetaId(value.Kind() == ibDataKind::Number ? static_cast<ibMetaID>(value.AsInt()) : 0);
+		node->SetMetaId(value.Kind() == ibDataKind::Number ? static_cast<ibMetaId>(value.AsInt()) : 0);
 		return;
 	}
 	if (IsWord(name, ibProtocol::ibNode::Raw)) {

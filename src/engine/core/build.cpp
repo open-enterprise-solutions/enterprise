@@ -32,7 +32,7 @@ static int days_in_month[12] = {
 	31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31
 };
 
-static unsigned int s_buildID = 0;
+static unsigned int s_buildId = 0;
 
 void CalculateBuildId()
 {
@@ -63,16 +63,16 @@ void CalculateBuildId()
 	for (int i = 0; i < start_month - 1; ++i)
 		build_id -= days_in_month[i];
 
-	s_buildID = build_id;
+	s_buildId = build_id;
 }
 
 unsigned int GetBuildId()
 {
 	// Computed from __DATE__, so every caller would compute the same number — the
-	// old `if (s_buildID == 0) CalculateBuildId();` raced only to the same answer.
+	// old `if (s_buildId == 0) CalculateBuildId();` raced only to the same answer.
 	// Still a check-then-fill on shared state; a function-local static gets the
 	// one-time, thread-safe initialisation from the language instead.
-	static const unsigned int s_id = [] { CalculateBuildId(); return s_buildID; }();
+	static const unsigned int s_id = [] { CalculateBuildId(); return s_buildId; }();
 	return s_id;
 }
 

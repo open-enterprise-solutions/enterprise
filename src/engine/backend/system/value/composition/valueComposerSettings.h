@@ -54,11 +54,11 @@
 
 // THEIR CLASS IDS, named once — a column of a settings table is typed by them, and a saved value is read back by them
 // (the registration says why they never move).
-constexpr ibClassID g_enumComparisonKindCLSID    = enum_to_clsid("EN_CMPK");
-constexpr ibClassID g_enumSortDirectionCLSID     = enum_to_clsid("EN_SDIR");
-constexpr ibClassID g_enumGroupKindCLSID         = enum_to_clsid("EN_GRPK");
-constexpr ibClassID g_enumFilterGroupKindCLSID   = enum_to_clsid("EN_FGRP");
-constexpr ibClassID g_enumFilterDisplayModeCLSID = enum_to_clsid("EN_FDSP");
+constexpr ibClassId g_enumComparisonKindCLSID    = enum_to_clsid("EN_CMPK");
+constexpr ibClassId g_enumSortDirectionCLSID     = enum_to_clsid("EN_SDIR");
+constexpr ibClassId g_enumGroupKindCLSID         = enum_to_clsid("EN_GRPK");
+constexpr ibClassId g_enumFilterGroupKindCLSID   = enum_to_clsid("EN_FGRP");
+constexpr ibClassId g_enumFilterDisplayModeCLSID = enum_to_clsid("EN_FDSP");
 
 class BACKEND_API ibValueEnumFilterGroupKind : public ibValueEnumeration<ibFilterGroupKind> {
 public:
@@ -142,7 +142,7 @@ public:
 	class ibValueModelSettingsColumnInfo : public ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo {
 	public:
 
-		virtual unsigned int GetColumnID() const override { return m_columnID; }
+		virtual ibModelId GetColumnId() const override { return m_columnId; }
 		virtual ibString GetColumnName() const override { return m_name; }
 		virtual ibString GetColumnCaption() const override { return m_caption; }
 		virtual const ibTypeDescription GetColumnType() const override { return GetTypeDesc(); }
@@ -152,15 +152,15 @@ public:
 		virtual ibTypeDescription& GetTypeDesc() const override;
 
 		ibValueModelSettingsColumnInfo() = default;
-		ibValueModelSettingsColumnInfo(unsigned int id, const ibString& name, const ibString& caption, const ibTypeDescription& type)
-			: m_columnID(id), m_name(name), m_caption(caption), m_type(type) {}
+		ibValueModelSettingsColumnInfo(ibModelId id, const ibString& name, const ibString& caption, const ibTypeDescription& type)
+			: m_columnId(id), m_name(name), m_caption(caption), m_type(type) {}
 		// …a column typed as the fields of `fieldsOf` are — a filter's value is one of them (Max, 2026-12-01: not Any).
-		ibValueModelSettingsColumnInfo(unsigned int id, const ibString& name, const ibString& caption, const ibValueModel* fieldsOf)
-			: m_columnID(id), m_name(name), m_caption(caption), m_fieldsOf(fieldsOf) {}
+		ibValueModelSettingsColumnInfo(ibModelId id, const ibString& name, const ibString& caption, const ibValueModel* fieldsOf)
+			: m_columnId(id), m_name(name), m_caption(caption), m_fieldsOf(fieldsOf) {}
 
 	private:
 
-		unsigned int m_columnID = 0;
+		ibModelId m_columnId = 0;
 		ibString m_name, m_caption;
 		mutable ibTypeDescription m_type;
 		const ibValueModel* m_fieldsOf = nullptr;   // the model whose fields' types this column takes; null — m_type, its own
@@ -241,17 +241,17 @@ public:
 	virtual bool HasKeyedRows() const override { return true; }
 	virtual ibValueModelSettingsColumnCollection* GetColumnCollection() const override { return m_columns; }
 	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) override;
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const override;
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) override;
-	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& row, unsigned int col) const override;
-	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, unsigned int col) override;
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal) override;
+	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& row, ibModelId col) const override;
+	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, ibModelId col) override;
 	// A line's place is its meaning — a sort's first line sorts first — so no heading reorders them.
-	virtual bool IsSortable(unsigned int /*col*/) const override { return false; }
+	virtual bool IsSortable(ibModelId /*col*/) const override { return false; }
 
 	// --- ibTabularDataObject ------------------------------------------------------------------
 	// The application the owner's setting is read against — what a value in it is chosen in.
 	virtual const ibMetaData* GetSourceMetaData() const override { return GetSettingsComposer().GetMetaData(); }
-	virtual ibClassID GetSourceClassType() const override { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const override { return GetClassType(); }
 	// The source: the part's own columns.
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 	// Its guid is its owner's — a part of a setting is no record of its own.
@@ -272,7 +272,7 @@ protected:
 	// whether lines stand under it), and a cell written into the READER's setting (GetSettingsComposer().UserSettings()).
 	virtual size_t GetLineCount(const ibLinePath& parent) const = 0;
 	virtual bool ReadLine(const ibLinePath& path, ibRowMetaValues& cells, bool& container) const = 0;
-	virtual bool WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value) = 0;
+	virtual bool WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value) = 0;
 
 	// The line a row stands for — empty for none (the top).
 	ibLinePath GetLinePath(const ibDataViewItem& item) const;
@@ -317,19 +317,19 @@ public:
 	enum { eAddValue = 1, eCopyValue = 2, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6,
 		eAddGroup = 9, eGroupValue, eUngroupValue };
 
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 	// A group's row takes its Use and its word; its field and value are a condition's.
-	virtual bool EditableLine(const ibDataViewItem& item, unsigned int col) const override;
+	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const override;
 	// ⭐ THE VALUE IS CHOSEN WITHIN THE FIELD ACROSS IT — a link by type, so a value is written as the field's type
 	// takes it and a field changed empties the value to that type's empty one (ibChoiceLinkResolver).
-	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
+	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
 
 protected:
 
 	virtual size_t GetLineCount(const ibLinePath& parent) const override;
 	virtual bool ReadLine(const ibLinePath& path, ibRowMetaValues& cells, bool& container) const override;
-	virtual bool WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value) override;
+	virtual bool WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value) override;
 
 	explicit ibValueModelFilter(ibValueModel* owner);
 };
@@ -341,14 +341,14 @@ public:
 	enum Column : unsigned int { eField = 1, eDirection };
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6 };
 
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 
 protected:
 
 	virtual size_t GetLineCount(const ibLinePath& parent) const override;
 	virtual bool ReadLine(const ibLinePath& path, ibRowMetaValues& cells, bool& container) const override;
-	virtual bool WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value) override;
+	virtual bool WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value) override;
 
 	explicit ibValueModelSort(ibValueModel* owner);
 };
@@ -360,14 +360,14 @@ public:
 	enum Column : unsigned int { eField = 1, eKind };
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6 };
 
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 
 protected:
 
 	virtual size_t GetLineCount(const ibLinePath& parent) const override;
 	virtual bool ReadLine(const ibLinePath& path, ibRowMetaValues& cells, bool& container) const override;
-	virtual bool WriteLine(const ibLinePath& path, const ibMetaID& col, const ibValue& value) override;
+	virtual bool WriteLine(const ibLinePath& path, ibModelId col, const ibValue& value) override;
 
 	explicit ibValueModelGrouping(ibValueModel* owner);
 };
@@ -395,7 +395,7 @@ public:
 			const ibValueModelSettingsColumnCollection* columns = part->GetColumnCollection();
 			for (unsigned int i = 0; i < columns->GetColumnCount(); ++i) {
 				const ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo* column = columns->GetColumnInfo(i);
-				table.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one
+				table.AppendColumn(column, static_cast<ibMetaId>(column->GetColumnId()));   // the id, said as one
 			}
 		};
 		append(ibT("Filter"), _("Filter"), g_settingsFilterId, m_filter);

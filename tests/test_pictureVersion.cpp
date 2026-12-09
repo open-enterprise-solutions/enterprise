@@ -145,7 +145,7 @@ TEST(ibBackendPicture, SendPicture_BackendPicture_NumberAlone)
 	EXPECT_EQ(ibBackendPicture::SendPicture(g_picErrorCLSID), number);
 	EXPECT_EQ(ibBackendPicture::SendPicture(ibPictureDescription(g_picErrorCLSID), &f.cfg).AsString(), number);
 	EXPECT_EQ(ibBackendPicture::SendPicture(ibPictureDescription(g_picErrorCLSID), nullptr).AsString(), number);
-	EXPECT_TRUE(ibBackendPicture::SendPicture(static_cast<ibPictureID>(0)).IsEmpty());
+	EXPECT_TRUE(ibBackendPicture::SendPicture(static_cast<ibPictureId>(0)).IsEmpty());
 }
 
 TEST(ibBackendPicture, SendPicture_FilePicture_ItsPngBytes)

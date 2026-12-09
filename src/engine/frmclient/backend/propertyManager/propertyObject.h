@@ -135,7 +135,7 @@ class FRMCLIENT_API ibPropertyChoiceList {
 	// ⭐ FIVE THINGS, AND EACH ANSWERS A DIFFERENT QUESTION.
 	//
 	//   id       — WHICH ONE THIS IS. A long, always: an enumeration member's number, a metaobject's
-	//              metaID. It is what an ibPGChoices entry carries, what a dialog reads back, and the
+	//              metaId. It is what an ibPGChoices entry carries, what a dialog reads back, and the
 	//              steady way for a caller to point at a choice — words are two vocabularies and a
 	//              translation apart, a number is not.
 	//   name     — what it is called in code. This is what a script writes and what a caller names.

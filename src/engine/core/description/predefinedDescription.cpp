@@ -28,7 +28,7 @@ ibDataValue WriteAttribute(const ibPredefinedAttributeDescription& attribute)
 	}
 
 	std::vector<ibDataValue> offered;
-	for (const ibClassID& clsid : attribute.m_offered)
+	for (const ibClassId& clsid : attribute.m_offered)
 		offered.push_back(ibDataValue::UInt(clsid));
 	node->AddField(ibT("Offered"), ibDataValue::Array(std::move(offered)));
 
@@ -50,7 +50,7 @@ bool ReadAttribute(const ibDataValue& value, ibPredefinedAttributeDescription& a
 	if (!node)
 		return false;
 
-	attribute.m_id = (ibMetaID)node->GetValue<std::int32_t>(ibT("Id"));
+	attribute.m_id = (ibMetaId)node->GetValue<ibAppMetaId>(ibT("Id"));
 	attribute.m_name = node->GetValue<ibString>(ibT("Name"));
 	attribute.m_title = node->GetValue<ibString>(ibT("Title"));
 	attribute.m_help = node->GetValue<ibString>(ibT("Help"));
@@ -72,7 +72,7 @@ bool ReadAttribute(const ibDataValue& value, ibPredefinedAttributeDescription& a
 
 	if (const auto offered = node->FindField(ibT("Offered")); offered && offered->Kind() == ibDataKind::Array)
 		for (const ibDataValue& clsid : offered->AsArray())
-			attribute.m_offered.push_back(static_cast<ibClassID>(clsid.AsUInt()));
+			attribute.m_offered.push_back(static_cast<ibClassId>(clsid.AsUInt()));
 
 	if (const auto choices = node->FindField(ibT("Choices")); choices && choices->Kind() == ibDataKind::Array) {
 		for (const ibDataValue& entry : choices->AsArray()) {
@@ -127,7 +127,7 @@ bool ReadCells(const ibDataValue& value, ibPredefinedRowDescription& row)
 		ibPredefinedCellDescription cell;
 		if (!read || !ReadCell(*read, cell))
 			return false;
-		row.insert_or_assign((ibMetaID)read->GetValue<std::int32_t>(ibT("Id")), std::move(cell));
+		row.insert_or_assign((ibMetaId)read->GetValue<ibAppMetaId>(ibT("Id")), std::move(cell));
 	}
 	return true;
 }
@@ -218,7 +218,7 @@ bool ibPredefinedItemDescriptionMemory::ReadNode(const ibDataValue& value, ibPre
 			const auto rows = entry ? entry->FindField(ibT("Rows")) : std::nullopt;
 			if (!rows || rows->Kind() != ibDataKind::Array)
 				return false;
-			auto& lines = item.m_tables[(ibMetaID)entry->GetValue<std::int32_t>(ibT("Table"))];
+			auto& lines = item.m_tables[(ibMetaId)entry->GetValue<ibAppMetaId>(ibT("Table"))];
 			for (const ibDataValue& row : rows->AsArray()) {
 				const std::optional<ibDataNode> line = row.AsChild();
 				const auto cells = line ? line->FindField(ibT("Row")) : std::nullopt;
@@ -308,7 +308,7 @@ bool ibPredefinedDescriptionMemory::ReadNode(const ibDataValue& value, ibPredefi
 			if (!node)
 				return false;
 			ibPredefinedTableDescription table;
-			table.m_id = (ibMetaID)node->GetValue<std::int32_t>(ibT("Id"));
+			table.m_id = (ibMetaId)node->GetValue<ibAppMetaId>(ibT("Id"));
 			table.m_name = node->GetValue<ibString>(ibT("Name"));
 			table.m_title = node->GetValue<ibString>(ibT("Title"));
 			if (const auto columns = node->FindField(ibT("Columns")); columns && columns->Kind() == ibDataKind::Array) {

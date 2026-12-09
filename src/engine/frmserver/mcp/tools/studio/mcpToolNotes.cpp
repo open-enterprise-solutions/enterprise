@@ -240,7 +240,7 @@ public:
 
 		if (auto asked = params.FindField(ArgId().Name())) {
 			if (asked->Kind() == ibDataKind::Number) {
-				from = ibFindMetaObjectById(metaData, (ibMetaID)asked->AsInt());
+				from = ibFindMetaObjectById(metaData, (ibMetaId)asked->AsInt());
 				if (from == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						asked->AsNumber().ToString());
@@ -333,7 +333,7 @@ public:
 			return false;
 		}
 
-		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)asked->AsInt());
+		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)asked->AsInt());
 		if (object == nullptr) {
 			refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 				asked->AsNumber().ToString());
@@ -367,7 +367,7 @@ public:
 		// resource, `Stock` opening a predefined attribute (measured 2026-09-09). Not one of them
 		// was broken; every one resolved, to the wrong thing, and read as perfectly normal.
 		//
-		// 🛑 AND THE IDS HAD NOT MOVED. `SetMetaID` has no callers anywhere in the tree: an id is
+		// 🛑 AND THE IDS HAD NOT MOVED. `SetMetaId` has no callers anywhere in the tree: an id is
 		// assigned once at creation and restored from storage on load, so a live object's number is
 		// stable. The drift was structural — 0, then +12, then +24, exactly one catalog's span each
 		// time — which is not ids sliding but a note written against a DIFFERENT BUILD of the

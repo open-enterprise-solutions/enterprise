@@ -10,7 +10,7 @@
 //***********************************************************************************
 
 void ibValueRecordSetObject::GetValueByRow(ibVariant& variant,
-	const ibDataViewItem& row, unsigned int col) const
+	const ibDataViewItem& row, ibModelId col) const
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr)
@@ -21,7 +21,7 @@ void ibValueRecordSetObject::GetValueByRow(ibVariant& variant,
 #include "backend/metaData.h"
 
 bool ibValueRecordSetObject::SetValueByRow(const ibVariant& variant,
-	const ibDataViewItem& row, unsigned int col)
+	const ibDataViewItem& row, ibModelId col)
 {
 	const ibString &strData = variant.GetString();
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);

@@ -124,11 +124,11 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 
 	ibRequireOpenBase();
 
-	// L3's own table (no runtime ibValueModelTable) — keyed by metaID; the script egress
+	// L3's own table (no runtime ibValueModelTable) — keyed by metaId; the script egress
 	// (ibRegSelectionToTable) rebuilds the runtime table from the selection + the slice's columns.
 	ibQueryRamTable retTable;
 	for (const auto object : meta->GetGenericAttributeArrayObject())
-		retTable.AddColumn(object->GetMetaID(), object->GetName(), object->GetTypeDesc());
+		retTable.AddColumn(object->GetMetaId(), object->GetName(), object->GetTypeDesc());
 
 	if (meta->GetPeriodicity() != ibPeriodicity::eNonPeriodic ||
 		meta->GetWriteRegisterMode() == ibWriteRegisterMode::eSubordinateRecorder) {
@@ -430,7 +430,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 
 		}   // end of the aggregate road
 
-		// Run through L2 (session holder) + materialise the slice table BY metaID — the
+		// Run through L2 (session holder) + materialise the slice table BY metaId — the
 		// columns read back the same way the door / record form read them.
 		//
 		// 🛑 NOT WRAPPED IN `catch (...) {}` ANY MORE. It was, and the comment ninety lines up says
@@ -440,7 +440,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 		// would be the one nobody looked at. A slice that cannot be computed is an error, and the
 		// caller is entitled to hear which.
 		// One buffer for every row, laid down whole (AppendRow, #646); a value that could not be read is not a cell.
-		std::vector<ibMetaID> ids;
+		std::vector<ibMetaId> ids;
 		std::vector<ibValue> cells;
 		ibQueryResult rs = ibDatabaseQueryBuilder().ExecuteIR(sliceIr);
 		while (rs.Next()) {
@@ -449,7 +449,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 			for (const auto object : meta->GetGenericAttributeArrayObject()) {
 				ibValue retValue;
 				if (ibDbTableProvider::GetValueAttribute(object, retValue, rs)) {
-					ids.push_back(object->GetMetaID());
+					ids.push_back(object->GetMetaId());
 					cells.push_back(std::move(retValue));
 				}
 			}

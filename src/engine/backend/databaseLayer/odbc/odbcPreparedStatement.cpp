@@ -217,18 +217,18 @@ int ibPreparedStatementODBC::RunQuery()
 
 		if (nRet == SQL_NEED_DATA)
 		{
-			PTR pParmID;
-			nRet = m_pInterface->GetSQLParamData()((SQLHSTMT)(*start), &pParmID);
+			PTR pParmId;
+			nRet = m_pInterface->GetSQLParamData()((SQLHSTMT)(*start), &pParmId);
 			while (nRet == SQL_NEED_DATA)
 			{
 				// Find the parameter
 				for (unsigned int i = 0; i < m_Parameters.size(); i++)
 				{
 					ibDatabaseParameterODBC* pParameter = m_Parameters[i];
-					if (pParmID == pParameter->GetDataPtr())
+					if (pParmId == pParameter->GetDataPtr())
 					{
 						// We found it.  Store the parameter.
-						nRet = m_pInterface->GetSQLPutData()((SQLHSTMT)(*start), pParmID, pParameter->GetDataLength());
+						nRet = m_pInterface->GetSQLPutData()((SQLHSTMT)(*start), pParmId, pParameter->GetDataLength());
 						if (nRet != SQL_SUCCESS)
 						{
 							InterpretErrorCodes(nRet, (SQLHSTMT)(*start));
@@ -238,7 +238,7 @@ int ibPreparedStatementODBC::RunQuery()
 						break;
 					}
 				}
-				nRet = m_pInterface->GetSQLParamData()((SQLHSTMT)(*start), &pParmID);
+				nRet = m_pInterface->GetSQLParamData()((SQLHSTMT)(*start), &pParmId);
 			}
 
 			// Check the last return code

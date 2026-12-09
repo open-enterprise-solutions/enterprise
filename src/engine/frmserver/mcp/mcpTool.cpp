@@ -448,13 +448,13 @@ const ibMcpTool* ibFindMcpTool(const ibString& name)
 
 ibString ibMcpNameOf(const ibDataNode& params, const ibString& field)
 {
-	const std::int32_t id = params.GetValue<std::int32_t>(field);
+	const ibAppMetaId id = params.GetValue<ibAppMetaId>(field);
 	if (id <= 0)
 		return ibEmptyString;
 
 	ibString refusal;
 	if (ibMetaData* const metaData = ibMcpMetaDataNamed(params, refusal)) {
-		if (ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)id))
+		if (ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id))
 			return object->GetName();
 	}
 
@@ -914,7 +914,7 @@ int ibMcpSayObjectLinks(const ibString& text, ibMetaData* metaData,
 		if (!label.IsEmpty())
 			entry->SetValue(ibT("label"), label);
 
-		ibValueMetaObject* target = ibFindMetaObjectById(metaData, (ibMetaID)id);
+		ibValueMetaObject* target = ibFindMetaObjectById(metaData, (ibMetaId)id);
 
 		if (target == nullptr) {
 			entry->AddField(ibT("broken"), ibDataValue::Bool(true));
@@ -952,7 +952,7 @@ void ibMcpSayObject(const ibValueMetaObject* object, ibDataNode& node, bool with
 
 	// Asked of the object, in the object's own words. Nothing here knows a storage key, so a
 	// metatype is free to change how it saves itself without changing what a caller reads.
-	node.AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetMetaID()));
+	node.AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
 	node.SetValue(ibT("name"), object->GetName());
 	node.SetValue(ibT("kind"), object->GetClassName());
 
@@ -1095,7 +1095,7 @@ void ibMcpSayChoiceLink(const ibPropertyObject* field, const ibChoiceTypeLinkDes
 
 	const ibMetaData* metaData = field != nullptr ? field->GetMetaData() : nullptr;
 	into.SetValue(ibT("governed_type"), linkDesc.m_governedType != 0 && metaData != nullptr
-		? metaData->GetNameObjectFromID(linkDesc.m_governedType) : ibString());
+		? metaData->GetNameObjectFromId(linkDesc.m_governedType) : ibString());
 }
 
 void ibMcpSayChoiceParameters(const ibPropertyObject* field, const ibChoiceParametersDescription& paramsDesc,
@@ -1115,9 +1115,9 @@ void ibMcpSayChoiceParameters(const ibPropertyObject* field, const ibChoiceParam
 namespace {
 
 // The id a name stands for in one of the property's lists, and every name the list offers — for the refusal.
-ibMetaID ChoiceNamed(const ibPropertyChoiceList& list, const ibString& asked, ibString& offered)
+ibMetaId ChoiceNamed(const ibPropertyChoiceList& list, const ibString& asked, ibString& offered)
 {
-	ibMetaID found = 0;
+	ibMetaId found = 0;
 	for (unsigned int idx = 0; idx < list.GetCount(); idx++) {
 		offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << list.GetName(idx);
 		if (list.GetName(idx).IsSameAs(asked, false))
@@ -1292,7 +1292,7 @@ bool ibMcpReadChoiceParameters(const ibPropertyObject* field, ibPropertyChoicePa
 		ibString offeredParameters;
 		for (unsigned int type = 0; type < targets.GetCount() && row.m_parameter == 0; type++) {
 			ibPropertyChoiceList fields;
-			property->GetParameterList(metaData->GetIDObjectFromMetaID((ibMetaID)targets.GetId(type), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference), fields);
+			property->GetParameterList(metaData->GetIdObjectFromMetaId((ibMetaId)targets.GetId(type), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference), fields);
 			ibString ofThisType;
 			row.m_parameter = ChoiceNamed(fields, parameter, ofThisType);
 			if (!ofThisType.IsEmpty())
@@ -1357,11 +1357,11 @@ bool ibMcpReadChoiceParameters(const ibPropertyObject* field, ibPropertyChoicePa
 		// ⭐ …AND A PARAMETER THAT CAN HOLD WHAT IT HOLDS. One that cannot writes a condition no row ever meets — an empty
 		// list and nothing saying why; the dialog does not offer such a pair, and this door refuses it with what the field
 		// does fill, by the dialog's own question (Max, 2026-11-09, `Parent ← Object.Counterparty` taken without a word).
-		std::vector<ibMetaID> fits;
+		std::vector<ibAppMetaId> fits;
 		ibChoiceParametersForSource(field, *source, fits);
 		if (std::find(fits.begin(), fits.end(), row.m_parameter) == fits.end()) {
 			ibString filled;
-			for (const ibMetaID& fit : fits)
+			for (const ibAppMetaId& fit : fits)
 				filled << (filled.IsEmpty() ? ibT("") : ibT(", ")) << ibChoiceTargetFieldName(field, fit);
 			refusal = filled.IsEmpty()
 				? ibString::Format(ibMcpText("'%s' holds nothing a field of what '%s' refers to can hold, so no parameter "
@@ -1754,7 +1754,7 @@ ibValueMetaObject* ibMcpObjectNamed(const ibDataNode& params, ibString& refusal,
 		return nullptr;
 	}
 
-	const std::int64_t id = given->AsInt();
+	const ibAppMetaId id = given->AsInt();
 
 	if (id <= 0) {
 		refusal = ibString::Format(
@@ -1762,7 +1762,7 @@ ibValueMetaObject* ibMcpObjectNamed(const ibDataNode& params, ibString& refusal,
 		return nullptr;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id);
 
 	if (object == nullptr) {
 		const ibString external = params.GetValue<ibString>(ibMcpMetaDataArgument().Name());
@@ -2377,7 +2377,7 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 					return false;
 				}
 
-				const ibMetaID chosen = (ibMetaID)choices.GetId(index);
+				const ibAppMetaId chosen = (ibMetaId)choices.GetId(index);
 				if (!set.ContainMetaType(chosen))
 					set.AppendMetaType(chosen);
 			}
@@ -2467,9 +2467,9 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 	if (asType != nullptr && value.Kind() == ibDataKind::String) {
 		const ibCtorAbstractType* const named = owner != nullptr
 			? owner->GetAvailableCtor(value.AsString()) : ibValue::GetAvailableCtor(value.AsString());
-		std::vector<ibClassID> offered;
+		std::vector<ibClassId> offered;
 		ibBackendTypeApplicationFactory::GetTypesByFilter(asType->GetFilterDataType(), owner, offered);
-		const std::vector<ibClassID>& held = asType->GetValueAsTypeDesc().GetClsidList();
+		const std::vector<ibClassId>& held = asType->GetValueAsTypeDesc().GetClsidList();
 		if (named == nullptr || (std::find(offered.begin(), offered.end(), named->GetClassType()) == offered.end()
 				&& std::find(held.begin(), held.end(), named->GetClassType()) == held.end())) {
 			refusal = ibString::Format(ibMcpText("'%s' is not a type '%s' may hold - type_list names the types, "
@@ -2503,7 +2503,7 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 		if (asType != nullptr) {
 
 			// ⚠ NAMED THROUGH THE ONE RESOLVER, which knows BOTH kinds of id. A REFERENCE type is
-			// constructive — its clsid's body is the metaID of the object it points at — and only
+			// constructive — its clsid's body is the metaId of the object it points at — and only
 			// the metadata can name it; a PRIMITIVE is registered with the value types and only the
 			// value registry can. `ibMetaTypeResolver` asks them in that order and raises for
 			// neither, which is why the rendering already uses it (metaIntrospect.h).
@@ -2514,7 +2514,7 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 			const auto named = ibMetaTypeResolver(owner);
 
 			ibString holds;
-			for (const ibClassID& clsid : asType->GetValueAsTypeDesc().GetClsidList()) {
+			for (const ibClassId& clsid : asType->GetValueAsTypeDesc().GetClsidList()) {
 				const ibString word = named(clsid);
 				if (word.IsEmpty())
 					continue;

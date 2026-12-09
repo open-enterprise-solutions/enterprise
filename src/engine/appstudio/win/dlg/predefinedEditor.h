@@ -35,12 +35,12 @@ class ibDialogPredefinedEditor : public ibDialog {
 
 		// and implement some others by forwarding them to our own ones
 		virtual void GetValue(ibVariant& variant,
-			const ibDataViewItem& item, unsigned int col) const override;
+			const ibDataViewItem& item, ibModelId col) const override;
 
 		// return true if the given item has a value to display in the given
 		// column: this is always true except for container items which by default
 		// only show their label in the first column (but see HasContainerColumns())
-		virtual bool HasValue(const ibDataViewItem& item, unsigned col) const override
+		virtual bool HasValue(const ibDataViewItem& item, ibModelId col) const override
 		{
 			if (HasContainerColumns(item))
 				return false;
@@ -48,17 +48,17 @@ class ibDialogPredefinedEditor : public ibDialog {
 		}
 
 		virtual bool SetValue(const ibVariant& variant,
-			const ibDataViewItem& item, unsigned int col) override {
+			const ibDataViewItem& item, ibModelId col) override {
 			return false;
 		}
 
-		virtual bool GetAttr(const ibDataViewItem& item, unsigned int col,
+		virtual bool GetAttr(const ibDataViewItem& item, ibModelId col,
 			ibDataViewItemAttr& attr) const override {
 
 			return false;
 		}
 
-		virtual bool IsEnabled(const ibDataViewItem& item, unsigned int col) const override
+		virtual bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override
 		{
 			return m_valueMetaObjectHierarchy->IsEditable();
 		}
@@ -69,7 +69,7 @@ class ibDialogPredefinedEditor : public ibDialog {
 				return ibDataViewItem(nullptr);
 
 			const ibPredefinedItem* predefined =
-				static_cast<const ibPredefinedItem*>(item.GetID());
+				static_cast<const ibPredefinedItem*>(item.GetId());
 			if (predefined == nullptr)
 				return ibDataViewItem(nullptr);
 
@@ -90,11 +90,11 @@ class ibDialogPredefinedEditor : public ibDialog {
 		virtual bool HasDefaultCompare() const override { return true; }
 
 		virtual int Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-			unsigned int col, bool ascending) const override {
+			ibModelId col, bool ascending) const override {
 
 			// items must be different
-			wxUIntPtr id1 = wxPtrToUInt(item1.GetID()),
-				id2 = wxPtrToUInt(item2.GetID());
+			wxUIntPtr id1 = wxPtrToUInt(item1.GetId()),
+				id2 = wxPtrToUInt(item2.GetId());
 			return ascending ? id1 - id2 : id2 - id1;
 		}
 
@@ -188,13 +188,13 @@ class ibDialogPredefinedEditor : public ibDialog {
 			const ibPredefinedRowDescription& row);
 		// The table of a section, on `parent`.
 		wxSizer* AppendSection(wxWindow* parent, const ibPredefinedTableDescription& table,
-			const std::map<ibMetaID, ibPredefinedRowDescriptionVector>& tables);
+			const std::map<ibAppMetaId, ibPredefinedRowDescriptionVector>& tables);
 		void EnableSection(ibSectionEditor& section);
 		void PickType(ibAttributeEditor& editor);
 
 		// What the window says — refused, with the person told why, where a required value is not given.
 		bool TakeRow(ibPredefinedRowDescription& row) const;
-		bool TakeTables(std::map<ibMetaID, ibPredefinedRowDescriptionVector>& tables) const;
+		bool TakeTables(std::map<ibAppMetaId, ibPredefinedRowDescriptionVector>& tables) const;
 
 		ibGuid m_itemGuid;
 		ibPredefinedDescription m_described;

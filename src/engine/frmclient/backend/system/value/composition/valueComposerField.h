@@ -10,25 +10,25 @@
 #include "core/description/typeDescription.h"
 
 // The field's own class id, named once — the engine's.
-constexpr ibClassID g_compositionFieldCLSID = value_to_clsid("VL_CFLD");
+constexpr ibClassId g_compositionFieldCLSID = value_to_clsid("VL_CFLD");
 
 // A DECLARED value — the studio's (CompositionPredefinedValue): which metaobject, which of its declared values, how it
 // reads. On the client it is one more value the server wrote; its class id is the engine's.
-constexpr ibClassID g_compositionPredefinedCLSID = system_to_clsid("VL_CPRV");
+constexpr ibClassId g_compositionPredefinedCLSID = system_to_clsid("VL_CPRV");
 
 class FRMCLIENT_API ibValueCompositionPredefined : public ibValue {
 public:
 
 	ibValueCompositionPredefined() : ibValue(ibValueTypes::TYPE_VALUE, true) {}
-	ibValueCompositionPredefined(const ibMetaID& metaId, const ibGuid& guid, const ibString& written)
+	ibValueCompositionPredefined(const ibAppMetaId& metaId, const ibGuid& guid, const ibString& written)
 		: ibValue(ibValueTypes::TYPE_VALUE, true), m_metaId(metaId), m_guid(guid), m_written(written) {
 	}
 
-	virtual ibClassID GetClassType() const override { return g_compositionPredefinedCLSID; }
+	virtual ibClassId GetClassType() const override { return g_compositionPredefinedCLSID; }
 	virtual ibString GetString() const override { return m_written; }
 	virtual bool IsEmpty() const override { return m_metaId == wxNOT_FOUND && m_written.IsEmpty(); }
 
-	ibMetaID GetMetaId() const { return m_metaId; }
+	ibAppMetaId GetMetaId() const { return m_metaId; }
 	const ibGuid& GetGuid() const { return m_guid; }
 
 protected:
@@ -38,7 +38,7 @@ protected:
 
 private:
 
-	ibMetaID m_metaId = wxNOT_FOUND;   // the metaobject the value belongs to
+	ibAppMetaId m_metaId = wxNOT_FOUND;   // the metaobject the value belongs to
 	ibGuid   m_guid;                   // which of its declared values — empty = the empty reference
 	ibString m_written;                // how it reads: `CatalogRef.Goods.Chair`
 };
@@ -58,7 +58,7 @@ public:
 		const ibString& presentation = ibEmptyString);
 	virtual ~ibValueCompositionField() {}
 
-	virtual ibClassID GetClassType() const override { return g_compositionFieldCLSID; }
+	virtual ibClassId GetClassType() const override { return g_compositionFieldCLSID; }
 	virtual bool IsEmpty() const override { return m_path.IsEmpty(); }
 	virtual ibString GetString() const override;
 
@@ -72,10 +72,10 @@ public:
 	const ibString& GetPresentation() const { return m_presentation; }
 	void SetPresentation(const ibString& presentation) { m_presentation = presentation; }
 
-	ibMetaID GetLeafId() const { return m_leafId; }
+	ibQueryId GetLeafId() const { return m_leafId; }
 	const ibTypeDescription& GetTypeDescription() const { return m_typeDescription; }
 
-	void SetTypeInfo(const ibMetaID& leafId, const ibTypeDescription& typeDesc) {
+	void SetTypeInfo(const ibQueryId& leafId, const ibTypeDescription& typeDesc) {
 		m_leafId = leafId; m_typeDescription = typeDesc;
 	}
 
@@ -88,7 +88,7 @@ private:
 
 	ibString          m_path;            // dot-path in the source's technical names
 	ibString          m_presentation;    // what a user sees
-	ibMetaID          m_leafId = wxNOT_FOUND;   // the queryable column id, against ONE source
+	ibQueryId          m_leafId = wxNOT_FOUND;   // the queryable column id, against ONE source
 	ibTypeDescription m_typeDescription;        // the field's type — for AdjustValue / choice
 };
 

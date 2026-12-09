@@ -136,7 +136,7 @@ class BACKEND_API ibPropertyChoiceList {
 	// ⭐ FIVE THINGS, AND EACH ANSWERS A DIFFERENT QUESTION.
 	//
 	//   id       — WHICH ONE THIS IS. A long, always: an enumeration member's number, a metaobject's
-	//              metaID. It is what a wxPGChoices entry carries, what a dialog reads back, and the
+	//              metaId. It is what a wxPGChoices entry carries, what a dialog reads back, and the
 	//              steady way for a caller to point at a choice — words are two vocabularies and a
 	//              translation apart, a number is not.
 	//   name     — what it is called in code. This is what a script writes and what a caller names.
@@ -362,7 +362,7 @@ protected:
 	// to express "one of the things I might be set to". The property that has a rule knows what it
 	// is looking at and narrows it there.
 	ibPropertyChoiceMode CreateValueList(ibPropertyChoiceList& list, ibPropertyChoiceMode mode,
-		const std::initializer_list<ibClassID> classes,
+		const std::initializer_list<ibClassId> classes,
 		bool (*accept)(const ibPropertyObject*) = nullptr);
 
 public:

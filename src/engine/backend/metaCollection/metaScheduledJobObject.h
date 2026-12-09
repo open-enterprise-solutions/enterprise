@@ -60,7 +60,7 @@ public:
 
 	// Hosts no children — a predefined job is code plus a schedule, and admitting forms or commands
 	// here would change the studio tree rather than add a feature.
-	virtual ibClassID ResolveChild(const ibClassID&) const override { return 0; }
+	virtual ibClassId ResolveChild(const ibClassId&) const override { return 0; }
 
 	//support icons
 	virtual ibPicture GetIcon() const;

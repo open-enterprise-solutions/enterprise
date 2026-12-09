@@ -134,7 +134,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibVa
 		// The ids the cells are published under, found once and not by name per figure per row (#646, as the
 		// turnovers below), and one buffer for every row — keys, then figures — laid down whole (AppendRow).
 		const size_t keyCount = keyCols.size();
-		std::vector<ibMetaID> ids;
+		std::vector<ibQueryId> ids;
 		ids.reserve(keyCount + figures.size());
 		for (const std::shared_ptr<const ibBackendQueryColumn>& key : keyCols)
 			ids.push_back(key->GetColumnId());
@@ -349,7 +349,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeTurnover(const ibV
 	}
 
 	// ⭐ AT MOVEMENT GRAIN THE MOVEMENT'S OWN IDENTITY IS PART OF THE KEY, which is what makes the row
-	// a document's worth rather than a period's. It is added exactly as a dimension is — same metaID
+	// a document's worth rather than a period's. It is added exactly as a dimension is — same metaId
 	// for its column id on both tables, so the row-writing below reaches it without knowing which
 	// table it came from.
 	if (atMovementGrain) {
@@ -463,7 +463,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeTurnover(const ibV
 		// the columns comparing names, and stood in 5% of a report over 100 000 turnovers (2026-11-04, Debug). A row is
 		// read into one buffer in the order it always was — keys, period, figures — and laid down whole (AppendRow).
 		const size_t keyCount = keyCols.size();
-		std::vector<ibMetaID> ids;
+		std::vector<ibQueryId> ids;
 		ids.reserve(keyCount + 1 + figures.size());
 		for (const std::shared_ptr<const ibBackendQueryColumn>& key : keyCols)
 			ids.push_back(key->GetColumnId());
@@ -539,7 +539,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 	// The period column is named after the register's OWN period attribute — the view names it that
 	// way, so every reader must ask rather than assume the word.
 	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
-	const ibMetaID periodId   = retTable.ColumnIdByName(periodName);
+	const ibQueryId periodId   = retTable.ColumnIdByName(periodName);
 
 	std::vector<ibBalanceFoldSlot> slots;
 	std::vector<ibValueMetaObjectAttributeBase*> resources;
@@ -615,7 +615,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 				std::vector<ibValue> keyValues;
 				for (const std::shared_ptr<const ibBackendQueryColumn>& key : keyOnView)
 					keyValues.push_back(sel.GetValue(key));
-				std::map<ibMetaID, ibNumber>& row = opening[std::move(keyValues)];
+				std::map<ibQueryId, ibNumber>& row = opening[std::move(keyValues)];
 				// ⚠ KEYED BY THE SLOT THE FOLD CARRIES ITS RUNNING TOTAL UNDER — the TURNOVER column, which
 				// is what FoldBalancesForward reads the seed back by (and what its header states). Keyed by
 				// the opening column instead, the seed was written where nothing ever looked: every key
@@ -687,8 +687,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 	const std::shared_ptr<const ibBackendQueryable> reading = fromMovements ? GetQueryable() : source;
 	const ibString recorderName = GetRegisterRecorder()   != nullptr ? GetRegisterRecorder()->GetName()   : ibString();
 	const ibString lineName     = GetRegisterLineNumber() != nullptr ? GetRegisterLineNumber()->GetName() : ibString();
-	const ibMetaID recorderId   = !recorderName.IsEmpty() ? retTable.ColumnIdByName(recorderName) : 0;
-	const ibMetaID lineId       = !lineName.IsEmpty() ? retTable.ColumnIdByName(lineName) : 0;
+	const ibQueryId recorderId   = !recorderName.IsEmpty() ? retTable.ColumnIdByName(recorderName) : 0;
+	const ibQueryId lineId       = !lineName.IsEmpty() ? retTable.ColumnIdByName(lineName) : 0;
 	if (reading != nullptr) {
 		ibDataQueryBuilder b;
 		const std::shared_ptr<const ibBackendQueryColumn> readPeriod = fromMovements ? reading->ResolveColumnByName(periodName) : periodCol;
@@ -849,7 +849,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 	// previous closing), and the order a GROUP BY answers in is the engine's business, not a promise.
 	// A row is put in one buffer and laid down whole (AppendRow, #646); the groups are not read again, so what a row
 	// carries is moved into it.
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	std::vector<ibValue> cells;
 	for (auto& group : groups) {
 		std::stable_sort(group.second.begin(), group.second.end(), [](const ibPeriodRow& a, const ibPeriodRow& b) {
@@ -874,7 +874,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 			for (const auto dimension : GetDimensionArrayObject()) {
 				if (dimension == nullptr || k >= group.first.size())
 					continue;
-				ids.push_back(dimension->GetMetaID());
+				ids.push_back(dimension->GetColumnId());
 				cells.push_back(group.first[k++]);
 			}
 			if (periodCol != nullptr) {
@@ -904,9 +904,9 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 	}
 
 	// --- 3. roll the openings forward through the periods --------------------------------------
-	std::vector<ibMetaID> keyCols;
+	std::vector<ibQueryId> keyCols;
 	for (const auto dimension : GetDimensionArrayObject())
-		keyCols.push_back(dimension->GetMetaID());
+		keyCols.push_back(dimension->GetColumnId());
 	FoldBalancesForward(retTable, keyCols, periodId, slots, opening);
 
 	// ⭐⭐ AND A KEY WITH NOTHING TO REPORT IS NOT A ROW — the same answer the balance and the turnover
@@ -921,7 +921,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 	for (long row = retTable.RowCount() - 1; row >= 0; --row) {
 		bool anyNonZero = false;
 		for (const auto& slot : slots)
-			for (const ibMetaID id : { slot.m_opening, slot.m_receipt, slot.m_expense,
+			for (const ibQueryId id : { slot.m_opening, slot.m_receipt, slot.m_expense,
 			                           slot.m_turnover, slot.m_closing })
 				if (!(retTable.GetCell(row, id).GetNumber() == ibNumber()))
 					anyNonZero = true;

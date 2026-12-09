@@ -34,7 +34,7 @@
 // this codec's, beside the provider that owns the metadata a value is assembled with.
 // ==========================================================================
 
-ibValue ReadSingleTargetReference(const ibMetaData* metaData, const ibClassID& target,
+ibValue ReadSingleTargetReference(const ibMetaData* metaData, const ibClassId& target,
                                   const ibMemoryBuffer& keyBytes)
 {
 	if (metaData == nullptr || target == 0 || keyBytes.GetDataLen() < sizeof(ibReference))
@@ -107,10 +107,10 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 
 	// Reference payload — resolved once, bound at the _RTRef/_RRRef slots. A non-reference value
 	// (or an unconvertible reffer) leaves it empty, so the pair binds 0 / NULL.
-	ibClassID   refClsid = 0;
+	ibClassId   refClsid = 0;
 	const void* refBlob  = nullptr;
 	if (tag == ibFieldTypes_Reference) {
-		const ibClassID& clsid = cValue.GetClassType();
+		const ibClassId& clsid = cValue.GetClassType();
 		ibASSERT(clsid > 0);
 		// Kind read straight from the clsid — no metadata lookup on this per-value hot path.
 		ibValueReferenceDataObject* refData = nullptr;
@@ -280,9 +280,9 @@ bool ReadFieldOf(ibCellFields& cell, ibColumnRole valueRole, int fieldType,
 		// The enum ctor is keyed by the ENUM clsid — taken from the column's type descriptor: its
 		// enumeration, not its first class, which for a column of a number or a string beside it is no
 		// enumeration at all. The error fallback yields an empty value (an unreadable enum degrades to empty).
-		const std::vector<ibClassID>& classes = col.GetTypeDesc().GetClsidList();
-		const auto enumeration = std::find_if(classes.begin(), classes.end(), [](const ibClassID& clsid) { return IsEnum(clsid); });
-		const ibClassID enumClsid = enumeration != classes.end() ? *enumeration : 0;
+		const std::vector<ibClassId>& classes = col.GetTypeDesc().GetClsidList();
+		const auto enumeration = std::find_if(classes.begin(), classes.end(), [](const ibClassId& clsid) { return IsEnum(clsid); });
+		const ibClassId enumClsid = enumeration != classes.end() ? *enumeration : 0;
 		const ibCtorAbstractType* so = metaData != nullptr ? metaData->GetAvailableCtor(enumClsid) : nullptr;
 
 		if (so != nullptr) {
@@ -311,7 +311,7 @@ bool ReadFieldOf(ibCellFields& cell, ibColumnRole valueRole, int fieldType,
 		ibASSERT(metaData);
 		if (metaData == nullptr)
 			return false;
-		const ibClassID refType = static_cast<ibClassID>(result.GetResultLong(cell.Field(ibColumnRole::ReferenceType)));
+		const ibClassId refType = static_cast<ibClassId>(result.GetResultLong(cell.Field(ibColumnRole::ReferenceType)));
 
 		// EMPTY, NOT DEFAULT: the driver hands its bytes over by assignment, and a default buffer
 		// allocates a kilobyte first only to drop it — once per reference cell of every row read.
@@ -339,7 +339,7 @@ bool ReadFieldOf(ibCellFields& cell, ibColumnRole valueRole, int fieldType,
 				ibASSERT(metaObject);
 
 				ibValuePtr<ibValueReferenceDataObject> created_reference(
-					ibValueReferenceDataObject::Create(metaData, metaObject->GetMetaID()));
+					ibValueReferenceDataObject::Create(metaData, metaObject->GetAppMetaId()));
 
 				retValue = created_reference;
 				return created_reference != nullptr;
@@ -456,7 +456,7 @@ bool ibColumnCodec::ReadTaggedValue(const ibString& fieldName,
 			retValue = ibValue(ibValueTypes::TYPE_NULL);
 			return true;
 		}
-		const ibFieldTypes tag = ibColumnSpread::TagForValueType(ibValue::GetVTByID(col.GetTypeDesc().GetByIdx(0)));
+		const ibFieldTypes tag = ibColumnSpread::TagForValueType(ibValue::GetVTById(col.GetTypeDesc().GetByIdx(0)));
 		return ReadFieldOf(cell, ibColumnRole::Raw, tag, col, metaData, retValue, createData);
 	}
 	// …AND ONE NOTHING TYPED, OR TYPED SEVERAL WAYS, IS READ AS THE FIELD HOLDS IT — by the type the base gives the field

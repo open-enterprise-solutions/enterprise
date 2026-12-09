@@ -91,7 +91,7 @@ public:
 			return false;
 		}
 
-		const ibMetaID memberId = (ibMetaID)ArgId().Whole(params);
+		const ibAppMetaId memberId = (ibMetaId)ArgId().Whole(params);
 		ibValueMetaObject* const member = ibFindMetaObjectById(metaData, memberId);
 
 		if (member == nullptr) {
@@ -114,7 +114,7 @@ public:
 		// READING - no `into` given. Which options this object belongs to, with the names beside the ids.
 		if (!params.FindField(ArgInto().Name())) {
 			std::vector<ibDataValue> in;
-			for (const ibMetaID& id : member->GetFeatureOptions()) {
+			for (const ibAppMetaId& id : member->GetFeatureOptions()) {
 				ibValueMetaObject* const option = ibFindMetaObjectById(metaData, id);
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
@@ -125,7 +125,7 @@ public:
 			return true;
 		}
 
-		const ibMetaID optionId = (ibMetaID)ArgInto().Whole(params);
+		const ibAppMetaId optionId = (ibMetaId)ArgInto().Whole(params);
 		ibValueMetaObject* const option = ibFindMetaObjectById(metaData, optionId);
 
 		if (option == nullptr || option->GetClassType() != g_metaFeatureOptionCLSID) {

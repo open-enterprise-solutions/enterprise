@@ -19,7 +19,7 @@ ibString ObjectTitle(const ibSession& session, const ibGuid& object)
 	const ibMetaDataApplicationBase* const metaData = session.GetMetaData();
 	if (metaData == nullptr)
 		return ibString();
-	const ibMetaID id = metaData->MetaIdByGuid(object);
+	const ibMetaId id = metaData->MetaIdByGuid(object);
 	const ibValueMetaObject* const metaObject = id != ibNOT_FOUND ? metaData->FindAnyObjectByFilter(id) : nullptr;
 	return metaObject != nullptr ? metaObject->GetFullName() : object.str();
 }
@@ -51,7 +51,7 @@ void ibSchemaWebAddress::Build(const ibSession& session, const ibDataNode& /*arg
 	ibDataNode& rows = result.Child(ibProtocol::ibSchema::ibWebAddress::Addresses);
 	for (std::size_t idx = 0; idx < addresses.size(); idx++) {
 		const ibServedAddress& address = addresses[idx];
-		ibDataNode& row = rows.AddChild(0, static_cast<ibMetaID>(idx));
+		ibDataNode& row = rows.AddChild(0, static_cast<ibMetaId>(idx));
 		row.SetValue(ibProtocol::ibSchema::ibWebAddress::Id, address.m_id.str());
 		Describe(session, address, row);
 		row.SetValue(ibProtocol::ibSchema::ibWebAddress::Kept, address.IsKept());
@@ -60,7 +60,7 @@ void ibSchemaWebAddress::Build(const ibSession& session, const ibDataNode& /*arg
 	// What is offered and not registered yet — an entry of that kind for that object, or at that path.
 	ibDataNode& offers = result.Child(ibProtocol::ibSchema::ibWebAddress::Offers);
 	ibDataNode& kinds = result.Child(ibProtocol::ibSchema::ibWebAddress::Kinds);
-	ibMetaID offered = 0, named = 0;
+	ibMetaId offered = 0, named = 0;
 	for (const ibString& name : ibServedKind::GetKindNames()) {
 		kinds.AddChild(0, named++).SetValue(ibProtocol::ibSchema::ibWebAddress::Name, name);
 		const ibServedKind* const kind = ibServedKind::Find(name);

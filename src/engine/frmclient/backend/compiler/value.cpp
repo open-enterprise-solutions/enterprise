@@ -35,11 +35,11 @@ static ibValue ReadObject(const ibDataNode& node)
 ibValue ibValue::FromNode(const ibDataNode& node)
 {
 	unsigned long long parsed = 0;
-	const ibClassID clsid = node.GetValue<ibString>(kValueFieldClsid).ToULongLong(&parsed) && parsed != 0
-		? static_cast<ibClassID>(parsed) : g_valueUndefinedCLSID;
+	const ibClassId clsid = node.GetValue<ibString>(kValueFieldClsid).ToULongLong(&parsed) && parsed != 0
+		? static_cast<ibClassId>(parsed) : g_valueUndefinedCLSID;
 
 	// A PRIMITIVE — the variant's own reading of it.
-	if (GetVTByID(clsid) != ibValueTypes::TYPE_VALUE)
+	if (GetVTById(clsid) != ibValueTypes::TYPE_VALUE)
 		return ibValue(ibVariant::FromNode(node));
 
 	// A FIELD OF A COMPOSITION — the client's own object (a condition's other side may be one): made and read, as the
@@ -101,20 +101,20 @@ bool ibValue::FindValue(const ibString& findData, std::vector<ibValue>& listValu
 }
 
 namespace {
-std::map<ibClassID, std::unique_ptr<ibCtorAbstractType>>& NamedTypes()
+std::map<ibClassId, std::unique_ptr<ibCtorAbstractType>>& NamedTypes()
 {
-	static std::map<ibClassID, std::unique_ptr<ibCtorAbstractType>> s_types;
+	static std::map<ibClassId, std::unique_ptr<ibCtorAbstractType>> s_types;
 	return s_types;
 }
 } // namespace
 
-ibCtorAbstractType* ibValue::GetAvailableCtor(const ibClassID& clsid)
+ibCtorAbstractType* ibValue::GetAvailableCtor(const ibClassId& clsid)
 {
 	const auto found = NamedTypes().find(clsid);
 	return found != NamedTypes().end() ? found->second.get() : nullptr;
 }
 
-void ibValue::RegisterCtor(const ibClassID& clsid, const ibString& className, const wxIcon& classIcon)
+void ibValue::RegisterCtor(const ibClassId& clsid, const ibString& className, const wxIcon& classIcon)
 {
 	if (clsid == 0 || className.IsEmpty())
 		return;
@@ -137,7 +137,7 @@ void ibValue::ReadClasses(const ibProtocolNode& classes)
 		wxIcon icon;
 		if (picture.IsOk())
 			icon.CopyFromBitmap(picture);
-		RegisterCtor(static_cast<ibClassID>(clsid), name, icon);
+		RegisterCtor(static_cast<ibClassId>(clsid), name, icon);
 	}
 }
 

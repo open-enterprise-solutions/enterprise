@@ -7,9 +7,9 @@
 #include <unordered_map>
 #include <string>
 
-constexpr ibClassID g_valueMapCLSID       = value_to_clsid("VL_MAP");
-constexpr ibClassID g_valueKeyValueCLSID  = system_to_clsid("VL_KEVAL");
-constexpr ibClassID g_valueStructureCLSID = value_to_clsid("VL_STRUT");
+constexpr ibClassId g_valueMapCLSID       = value_to_clsid("VL_MAP");
+constexpr ibClassId g_valueKeyValueCLSID  = system_to_clsid("VL_KEVAL");
+constexpr ibClassId g_valueStructureCLSID = value_to_clsid("VL_STRUT");
 
 // AN ENTRY of a container: the key, its value, and the key's HASH — taken once, when the entry is made. A
 // container below kIndexMin is walked, and an insert walks it for a repeat: with the hash at hand that walk
@@ -166,7 +166,7 @@ public:
 		static void BindNames(ibMemberTable& helper, const ibValue* ctx);
 
 		// Its own id, not the registry's — one is made per step of a walk over a map.
-		virtual ibClassID GetClassType() const override { return g_valueKeyValueCLSID; }
+		virtual ibClassId GetClassType() const override { return g_valueKeyValueCLSID; }
 
 		virtual bool SetPropVal(const long lPropNum, const ibValue& cValue) override;        //setting attribute
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);                   //attribute value
@@ -185,7 +185,7 @@ public:
 
 	// Its own id, not the registry's (see the note beside the class ids in procUnitLINQ.cpp). A
 	// structure answers with its own.
-	virtual ibClassID GetClassType() const override { return g_valueMapCLSID; }
+	virtual ibClassId GetClassType() const override { return g_valueMapCLSID; }
 
 	// KEY access. Resolved straight against the store — the member table carries
 	// only methods, so FindProp returns a key's entry index (or -1), and
@@ -254,7 +254,7 @@ class BACKEND_API ibValueStructure : public ibValueMap {
 
 	// Its own id — the map it derives from answers with the map's; a structure that is something more
 	// answers with its own (globalContextManager.cpp, valueSpreadsheet.cpp).
-	virtual ibClassID GetClassType() const override { return g_valueStructureCLSID; }
+	virtual ibClassId GetClassType() const override { return g_valueStructureCLSID; }
 
 	ibValueStructure() : ibValueMap(false, ibKeyKind::Name) {}
 	ibValueStructure(const std::map<ibString, ibValue>& structureValues) : ibValueMap(true, ibKeyKind::Name) {

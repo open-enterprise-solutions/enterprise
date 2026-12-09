@@ -33,7 +33,7 @@ wxBitmapBundle ibStockArtProvider::BundleOf(const ibPicture& picture, const wxSi
 wxBitmapBundle ibStockArtProvider::CreateBitmapBundle(const wxArtID& id, const wxArtClient& WXUNUSED(client),
 	const wxSize& size)
 {
-	static const struct { wxArtID id; ibPictureID picture; } s_stockPictures[] =
+	static const struct { wxArtID id; ibPictureId picture; } s_stockPictures[] =
 	{
 		{ wxART_NEW, g_picNewCLSID },
 		{ wxART_FILE_OPEN, g_picOpenCLSID },

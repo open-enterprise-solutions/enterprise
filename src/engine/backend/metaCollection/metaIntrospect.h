@@ -16,7 +16,7 @@
 // plugin capability promises a string.
 //
 // ⭐ AN OBJECT IS FOUND BY ITS ID. A name is what a person types and what a
-// rename changes; the identity is the metaID, and the rendered node carries it
+// rename changes; the identity is the metaId, and the rendered node carries it
 // (`NodeId`) — so an answer already holds the handle its own follow-up needs.
 // Finding by name stays, because a caller that has only read a list has only
 // names.
@@ -48,7 +48,7 @@ class ibValueMetaObject;
 // name is unknown, or the name belongs to something that is not a metatype (a
 // value class, a control) — asking for "Array" must not return every array in
 // the tree.
-BACKEND_API ibClassID ibResolveMetaKind(const ibMetaData* metaData, const ibString& kind);
+BACKEND_API ibClassId ibResolveMetaKind(const ibMetaData* metaData, const ibString& kind);
 
 // Every metaobject of a kind, in tree order. Empty when the kind does not resolve.
 //
@@ -67,7 +67,7 @@ BACKEND_API std::vector<ibString> ibListMetaObjectNames(const ibMetaData* metaDa
 // tabular section as readily as the object that owns it.
 BACKEND_API ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData,
 	const ibString& kind, const ibString& name);
-BACKEND_API ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibMetaID& id);
+BACKEND_API ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibAppMetaId& id);
 
 // THE OBJECT AS A NODE — its properties, its attributes with their types, its
 // tabular sections, its children. False when the object cannot describe itself.
@@ -88,7 +88,7 @@ BACKEND_API bool ibApplicationWritesInWords(const ibMetaData* metaData);
 // printing a number that means nothing outside this process. Bound to the
 // application it was asked about: the same id names different types in two
 // open trees.
-BACKEND_API std::function<ibString(ibClassID)> ibMetaTypeResolver(const ibMetaData* metaData);
+BACKEND_API std::function<ibString(ibClassId)> ibMetaTypeResolver(const ibMetaData* metaData);
 
 // The node, rendered. ⚠ READ ONLY: the JSON view is lossy BY DESIGN (see
 // serialize/provider/jsonProvider.h) — it is a readable rendering, not a way back in.

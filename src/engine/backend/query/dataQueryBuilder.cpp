@@ -997,7 +997,7 @@ static ibDataQueryResult MakeZeroAggregateResult(const std::vector<ibAggregateIt
                                                  const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	ibQueryRamTable table;
-	ibMetaID id = 1;
+	ibQueryId id = 1;
 	for (const ibAggregateItem& aggregate : aggregates)
 		table.AddColumn(id++, aggregate.m_alias, ibTypeDescription());
 
@@ -1169,7 +1169,7 @@ bool ibDataQueryBuilder::Upsert() const
 // visible half. The invisible half was worse: edits simply evaporated.
 //
 // It happens whenever the key bytes on hand do not match the key bytes stored. Live case: a table
-// created before ibReference lost its trailing metaID keeps 20-byte _RRRef values with the old tag,
+// created before ibReference lost its trailing metaId keeps 20-byte _RRRef values with the old tag,
 // the rewrite keys on that very column with today's 16-byte blob, and nothing matches — for those
 // rows the object could be read and deleted (DELETE keys off uuid) but never changed.
 //

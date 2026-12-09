@@ -1874,7 +1874,7 @@ TEST(RuntimeBench, DISABLED_StructBuildWidth) {
 // Two ways to ask, and the choice is not obvious from reading them. A
 // dynamic_cast walks RTTI. The class id looks like the cheap one — an integer
 // compare — but getting it is a virtual call that, for an object kind, ends in
-// GetTypeIDByRef, and what THAT costs decides the matter. Measured side by side
+// GetTypeIdByRef, and what THAT costs decides the matter. Measured side by side
 // on the same values rather than argued: x < 1 means the id is the cheaper ask
 // and the code as written is right; x > 1 means the cast should come back.
 TEST(RuntimeBench, DISABLED_TypeCheckCost) {

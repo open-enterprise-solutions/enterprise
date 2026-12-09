@@ -30,44 +30,44 @@ ibValueFrame* ibValueFrame::FindControlByName(const ibString& controlName) const
 	return DoFindControlByName(controlName, GetOwnerForm());
 }
 
-ibFormID ibValueFrame::GenerateNewID()
+ibFormId ibValueFrame::GenerateNewId()
 {
 	ibASSERT(m_controlId == 0);
 	ibValueForm* ownerForm = GetOwnerForm();
 	ibASSERT(ownerForm);
 
-	m_controlId = ownerForm->GenerateNewID();
+	m_controlId = ownerForm->GenerateNewId();
 	return m_controlId;
 }
 
 // ⭐⭐ ONE NUMBERING, THE FORM'S — its elements' and its attributes': an element that is a source itself is a holder
 // beside the attributes, and a path's first hop names one holder only (Max, 2026-12-01). A COUNTER, saved with the form
-// (Read/WriteData), the twin of ibMetaData::GenerateNewID: nothing is walked to find where it goes on, and an id freed by
+// (Read/WriteData), the twin of ibMetaData::GenerateNewId: nothing is walked to find where it goes on, and an id freed by
 // a removal is never handed out again, so a binding that still names it cannot land on a newcomer.
-ibFormID ibValueForm::GenerateNewID()
+ibFormId ibValueForm::GenerateNewId()
 {
 	return m_nextId++;
 }
 
-ibValueFrame* ibValueFrame::DoFindControlByID(const ibFormID& id, ibValueFrame* top) const
+ibValueFrame* ibValueFrame::DoFindControlById(const ibFormId& id, ibValueFrame* top) const
 {
 	for (unsigned int idx = 0; idx < top->GetChildCount(); idx++) {
 		ibValueFrame* child = top->GetChild(idx);
 		ibASSERT(child);
-		ibValueFrame* foundedMeta = DoFindControlByID(id, child);
+		ibValueFrame* foundedMeta = DoFindControlById(id, child);
 		if (foundedMeta) {
 			return foundedMeta;
 		}
 	}
 
-	if (id == top->GetControlID()) {
+	if (id == top->GetControlId()) {
 		return top;
 	}
 
 	return nullptr;
 }
 
-ibValueFrame* ibValueFrame::FindControlByID(const ibFormID& id) const
+ibValueFrame* ibValueFrame::FindControlById(const ibFormId& id) const
 {
-	return DoFindControlByID(id, GetOwnerForm());
+	return DoFindControlById(id, GetOwnerForm());
 }

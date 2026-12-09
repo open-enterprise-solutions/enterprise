@@ -54,21 +54,21 @@ enum class ibMetaGroupBand { Shared, Metadata, Inner };
 // A FOLDER OF GROUPS, not a kind — Integration holds what another system talks to the base through (HTTP services, and
 // the web services and exchanges to come). It has a caption, a band and a place like a group, and no metaobject is of
 // it: a tree draws it as it draws Shared, a title over the groups it holds.
-constexpr ibClassID g_metaIntegrationCLSID = make_clsid("MG_INTG", ibClassKind_None);
+constexpr ibClassId g_metaIntegrationCLSID = make_clsid("MG_INTG", ibClassKind_None);
 
 // The caption of the group `clsid` is listed under, translated for the session's language.
 // Empty for a metatype this table does not name.
-BACKEND_API ibString ibMetaGroupCaption(const ibClassID& clsid);
+BACKEND_API ibString ibMetaGroupCaption(const ibClassId& clsid);
 // What ONE metaobject of the kind `clsid` is called ("Catalog"), translated — the kind a caption names before a
 // synonym. A kind this table does not caption answers its registered name, spelled as words.
-BACKEND_API ibString ibMetaTypeCaption(const ibClassID& clsid);
+BACKEND_API ibString ibMetaTypeCaption(const ibClassId& clsid);
 
 // The band that group stands in. A kind this table does not name answers Inner — it is not put in
 // either of the application's two top bands by guesswork.
-BACKEND_API ibMetaGroupBand ibMetaGroupBandOf(const ibClassID& clsid);
+BACKEND_API ibMetaGroupBand ibMetaGroupBandOf(const ibClassId& clsid);
 
 // Where that group stands among the others — lower comes first. A metatype this table does not name
 // answers a rank past every declared one, so it lands at the end instead of at the front.
-BACKEND_API int ibMetaGroupOrder(const ibClassID& clsid);
+BACKEND_API int ibMetaGroupOrder(const ibClassId& clsid);
 
 #endif // !_META_GROUPS_H__

@@ -3,7 +3,7 @@
 
 #include "window.h"
 
-constexpr ibClassID g_controlTextBoxCLSID = control_to_clsid("CT_TEXT");
+constexpr ibClassId g_controlTextBoxCLSID = control_to_clsid("CT_TEXT");
 
 // A TEXT BOX — a multi-line text area on a form. It holds no text of its own: the text is the client's, as it
 // was the editor widget's, so on the server it is a window like any other.

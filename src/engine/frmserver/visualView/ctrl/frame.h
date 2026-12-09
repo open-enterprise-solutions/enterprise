@@ -55,7 +55,7 @@ public:
 	virtual ibValueForm* GetOwnerForm() const { return nullptr; }
 
 	//get ref class 
-	virtual ibClassID GetClassType() const { return 0; }
+	virtual ibClassId GetClassType() const { return 0; }
 
 	//get visual document
 	virtual ibFormVisualDocument* GetVisualDocument() const { return nullptr; }
@@ -84,7 +84,7 @@ class FRMSERVER_API ibValueFrame : public ibValueDynamicMembers,
 	public ibStandardCommandSource {
 private:
 
-	ibValueFrame* DoFindControlByID(const ibFormID& id, ibValueFrame* control) const;
+	ibValueFrame* DoFindControlById(const ibFormId& id, ibValueFrame* control) const;
 	ibValueFrame* DoFindControlByName(const ibString& controlName, ibValueFrame* control) const;
 
 public:
@@ -116,15 +116,15 @@ public:
 	/**
 	* Support generate id
 	*/
-	virtual ibFormID GenerateNewID();
+	virtual ibFormId GenerateNewId();
 
 	/**
 	* Support get/set object id
 	*/
-	virtual bool SetControlID(const ibFormID& id) {
+	virtual bool SetControlId(const ibFormId& id) {
 		if (id > 0) {
 			ibValueFrame* foundedControl =
-				FindControlByID(id);
+				FindControlById(id);
 			ibASSERT(foundedControl == nullptr);
 			if (foundedControl == nullptr) {
 				m_controlId = id;
@@ -138,19 +138,19 @@ public:
 		return false;
 	}
 
-	virtual ibFormID GetControlID() const { return m_controlId; }
+	virtual ibFormId GetControlId() const { return m_controlId; }
 
 	// If the id was never populated (typed-factory controls, demo
-	// forms, etc.), synthesise one via GenerateNewID. Idempotent after
+	// forms, etc.), synthesise one via GenerateNewId. Idempotent after
 	// the first call: once m_controlId is non-zero, returns it unchanged.
 	// The frame addresses a control by this id — an event comes back
 	// naming it — so every node the form writes must carry one.
 	//
 	// Leaves m_controlId == 0 when there is no owner form (a detached
-	// control): nothing could find it through form->FindControlByID anyway.
-	ibFormID EnsureControlID() {
+	// control): nothing could find it through form->FindControlById anyway.
+	ibFormId EnsureControlId() {
 		if (m_controlId == 0 && GetOwnerForm() != nullptr)
-			GenerateNewID();
+			GenerateNewId();
 		return m_controlId;
 	}
 
@@ -178,7 +178,7 @@ public:
 	* Find by control id
 	*/
 	virtual ibValueFrame* FindControlByName(const ibString& controlName) const;
-	virtual ibValueFrame* FindControlByID(const ibFormID& id) const;
+	virtual ibValueFrame* FindControlById(const ibFormId& id) const;
 
 	/**
 	* Support form
@@ -212,7 +212,7 @@ public:
 	// palette, a paste, a script, MCP), as a metaobject is asked (ibValueMetaObject::FilterChild): a form, a page and a
 	// sizer take what a sizer lays out (IsPlaceableControl), a notebook its pages, a table its columns; anything else
 	// takes none.
-	virtual bool FilterChild(const ibClassID& clsid) const { return false; }
+	virtual bool FilterChild(const ibClassId& clsid) const { return false; }
 
 	// Available by the feature options of this base — answered by an element of a form (control.h);
 	// anything else in the tree (a form) always is.
@@ -316,8 +316,8 @@ public:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType) override { return ibStandardCommandSet(); }
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm) override {}
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) override { return ibStandardCommandSet(); }
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm) override {}
 
 	// Command bar STORE, owned by this frame (created in the ctor of controls that
 	// carry one — form/table). HasCommandBar = it exists; the visual host reads it
@@ -404,7 +404,7 @@ public:
 	/**
 	* Get type form
 	*/
-	virtual ibFormID GetTypeForm() const = 0;
+	virtual ibFormId GetTypeForm() const = 0;
 
 	//counter
 	virtual void ControlIncrRef() { ibValue::IncrRef(); }
@@ -428,7 +428,7 @@ public:
 	virtual bool Init(ibValue** paParams, const long lSizeArray) final override;
 
 	//Get ref class 
-	virtual ibClassID GetClassType() const {
+	virtual ibClassId GetClassType() const {
 		return ibValue::GetClassType();
 	}
 
@@ -468,7 +468,7 @@ public:
 
 	// A control a sizer lays out — one the palette offers to place; a system child (a page, a column) only its own
 	// parent takes (ibCtorControlTypeBase::IsControlSystem). What a form, a page and a sizer answer FilterChild with.
-	static bool IsPlaceableControl(const ibClassID& clsid);
+	static bool IsPlaceableControl(const ibClassId& clsid);
 
 	// (de)serialize the whole control through the binary provider (form-blob entry)
 	bool LoadControl(const ibValueMetaObjectFormBase* metaForm, ibReaderMemory& dataReader);
@@ -505,7 +505,7 @@ protected:
 
 	bool m_expanded = true; // is expanded in the object tree, allows for saving to file
 
-	ibFormID	 m_controlId;
+	ibFormId	 m_controlId;
 	ibGuid				 m_controlGuid;
 
 	ibValuePtr<ibValueEventContainer> m_valEventContainer;

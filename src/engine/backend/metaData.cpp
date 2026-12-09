@@ -57,18 +57,18 @@ void ibMetaData::Dispose(ibMetaData* metaData)
 //*                          copy-aware identity resolve (metaId <-> guid)                          *
 //**************************************************************************************************
 
-ibGuid ibMetaData::GuidByMetaId(const ibMetaID& id) const
+ibGuid ibMetaData::GuidByMetaId(const ibAppMetaId& id) const
 {
 	const ibValueMetaObject* meta = FindAnyObjectByFilter(id, true);
 	return meta != nullptr && meta->IsAllowed() ? meta->GetCommonGuid() : ibNullGuid;
 }
 
-ibMetaID ibMetaData::MetaIdByGuid(const ibGuid& guid) const
+ibAppMetaId ibMetaData::MetaIdByGuid(const ibGuid& guid) const
 {
 	if (!guid.isValid())
 		return ibNOT_FOUND;
 	const ibValueMetaObject* meta = FindAnyObjectByFilter(guid, true);
-	return meta != nullptr && meta->IsAllowed() ? meta->GetMetaID() : ibNOT_FOUND;
+	return meta != nullptr && meta->IsAllowed() ? meta->GetAppMetaId() : ibNOT_FOUND;
 }
 
 // The whole structure this application declares — see the header. The walk
@@ -372,7 +372,7 @@ ibValue* ibCompileValueCache::FindCompileModuleRef(const ibValueMetaObject* modu
 //**************************************************************************************************
 
 //ID's 
-ibMetaID ibMetaData::GenerateNewID()
+ibMetaId ibMetaData::GenerateNewId()
 {
 	// SEED ONCE, THEN COUNT. The walk still decides where the numbering starts — an application
 	// just loaded must continue past its highest existing id — but it runs once per open image
@@ -380,8 +380,8 @@ ibMetaID ibMetaData::GenerateNewID()
 	if (m_nextMetaId == 0) {
 		const ibValueMetaObject* rootObject = GetRootMetaObject();
 		ibASSERT(rootObject);
-		ibMetaID id = rootObject->GetMetaID() + 1;
-		DoGenerateNewID(id, rootObject);
+		ibMetaId id = rootObject->GetMetaId() + 1;
+		DoGenerateNewId(id, rootObject);
 		m_nextMetaId = id;
 
 		// The seed is the whole question: it is the walk's answer about what the tree CURRENTLY holds,
@@ -394,20 +394,20 @@ ibMetaID ibMetaData::GenerateNewID()
 	return m_nextMetaId++;
 }
 
-void ibMetaData::DoGenerateNewID(ibMetaID& id, const ibValueMetaObject* top) const
+void ibMetaData::DoGenerateNewId(ibMetaId& id, const ibValueMetaObject* top) const
 {
 	for (unsigned int idx = 0; idx < top->GetChildCount(); idx++) {
 		ibValueMetaObject* child = top->GetChild(idx);
 		ibASSERT(child);
-		ibMetaID newID = child->GetMetaID() + 1;
-		if (newID > id) {
-			id = newID;
+		ibMetaId newId = child->GetMetaId() + 1;
+		if (newId > id) {
+			id = newId;
 		}
-		DoGenerateNewID(id, child);
+		DoGenerateNewId(id, child);
 	}
 }
 
-ibValueMetaObject* ibMetaData::CreateMetaObject(const ibClassID& clsidIn, ibValueMetaObject* parent, bool runObject)
+ibValueMetaObject* ibMetaData::CreateMetaObject(const ibClassId& clsidIn, ibValueMetaObject* parent, bool runObject)
 {
 	// ⭐ AN APPLICATION THAT MAY NOT BE EDITED IS NOT EDITED — asked at the DOOR, not at the
 	// command that happens to have a person behind it (Max, 2026-09-01: *"if the metadata is in
@@ -437,7 +437,7 @@ ibValueMetaObject* ibMetaData::CreateMetaObject(const ibClassID& clsidIn, ibValu
 	//
 	// One reading now: 0 is no, and nothing is built. The check in Init stays as the guard for the
 	// other creation roads — this is the door, not the only one.
-	const ibClassID clsid = parent->ResolveChild(clsidIn);
+	const ibClassId clsid = parent->ResolveChild(clsidIn);
 	if (clsid == 0)
 		return nullptr;
 
@@ -532,7 +532,7 @@ ibString ibMetaData::GetNewName(ibValueMetaObject* parent, const ibNameRequest& 
 		for (unsigned int idx = 0; idx < parent->GetChildCount(); idx++) {
 
 			auto child = parent->GetChild(idx);
-			if (request.m_metaId != 0 && child->GetMetaID() == request.m_metaId)
+			if (request.m_metaId != 0 && child->GetMetaId() == request.m_metaId)
 				continue;
 			if (request.m_clsid != child->GetClassType())
 				continue;
@@ -665,7 +665,7 @@ bool ibMetaData::CopyMetaObject(const ibValueMetaObject* object, ibWriterMemory&
 	return ibControlMemoryWriter::CopyObject(object, writer);
 }
 
-ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassID& clsid,
+ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassId& clsid,
 	ibValueMetaObject* parentMetaObj, ibReaderMemory& reader)
 {
 	if (!IsEditable())   // see CreateMetaObject — the rule lives in the door
@@ -681,7 +681,7 @@ ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassID& clsid,
 
 			std::shared_ptr <ibReaderMemory>readerHeaderMemory(reader.open_chunk(headerBlock));
 
-			/*const ibVersionID& version =*/ readerHeaderMemory->r_s32();
+			/*const ibVersionId& version =*/ readerHeaderMemory->r_s32();
 			pasteObject->m_metaGuid = ibGuid(readerHeaderMemory->r_stringZ());
 
 			// MARK the pasted object as pasted — its paste-guid equals its own guid (the source copy-guid it was
@@ -724,7 +724,7 @@ ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassID& clsid,
 
 			ibReaderMemory* prevReaderMemory = nullptr;
 			do {
-				ibClassID clsid = 0;
+				ibClassId clsid = 0;
 				ibReaderMemory* readerMemory = readerChildMemory->open_chunk_iterator(clsid, &*prevReaderMemory);
 				if (readerMemory == nullptr)
 					break;
@@ -759,7 +759,7 @@ ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassID& clsid,
 						// says WHAT it is — so the number identified nothing and matched nothing.
 						// The metadata knows the name; ask it.
 						ibJournalInfo(ibT("metadata"), ibT("PasteObject: '%s' is not hosted by '%s' - skipped"),
-							metaData->GetNameObjectFromID(clsid).c_str(), pasteObject->GetClassName().c_str());
+							metaData->GetNameObjectFromId(clsid).c_str(), pasteObject->GetClassName().c_str());
 					}
 				}
 				prevReaderMemory = readerMemory;
@@ -784,7 +784,7 @@ ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassID& clsid,
 
 			std::shared_ptr <ibReaderMemory>readerHeaderMemory(reader.open_chunk(headerBlock));
 
-			/*const ibVersionID& version =*/ readerHeaderMemory->r_s32();
+			/*const ibVersionId& version =*/ readerHeaderMemory->r_s32();
 			/*pasteObject->m_metaGuid =*/ readerHeaderMemory->r_stringZ();
 
 			// MARK the ROOT as pasted too — the SAME two-level rule the copy side already follows. On copy,

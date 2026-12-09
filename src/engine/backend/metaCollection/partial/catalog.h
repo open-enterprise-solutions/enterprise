@@ -73,7 +73,7 @@ public:
 	}
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -129,7 +129,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectRefValue(ibObjectMode mode, const ibGuid& guid = ibNullGuid) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -148,7 +148,7 @@ private:
 			if (eFormObject == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -162,7 +162,7 @@ private:
 			if (eFormFolder == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -176,7 +176,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -190,7 +190,7 @@ private:
 			if (eFormSelect == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -204,7 +204,7 @@ private:
 			if (eFormFolderSelect == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -271,10 +271,10 @@ public:
 	virtual const ibSourceExplorer* GetSourceExplorer() const;
 
 	// ShowFormValue / GetFormValue inherited from HierarchyRef.
-	// GetCurrentObjectFormID below picks Catalog's eFormObject /
+	// GetCurrentObjectFormId below picks Catalog's eFormObject /
 	// eFormFolder based on m_objMode.
 protected:
-	virtual ibFormID GetCurrentObjectFormID() const override {
+	virtual ibFormId GetCurrentObjectFormId() const override {
 		return m_objMode == ibObjectMode::OBJECT_ITEM
 			? ibValueMetaObjectCatalog::eFormObject
 			: ibValueMetaObjectCatalog::eFormFolder;
@@ -282,8 +282,8 @@ protected:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
 	friend class ibValue;

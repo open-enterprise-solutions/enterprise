@@ -33,27 +33,27 @@ namespace {
 // Stands in for a reference to some object: answers the class id it is given.
 class ibReferenceProbe : public ibValue {
 public:
-	explicit ibReferenceProbe(const ibClassID& clsid)
+	explicit ibReferenceProbe(const ibClassId& clsid)
 		: ibValue(ibValueTypes::TYPE_VALUE, false), m_clsid(clsid) {}
-	ibClassID GetClassType() const override { return m_clsid; }
+	ibClassId GetClassType() const override { return m_clsid; }
 private:
-	ibClassID m_clsid;
+	ibClassId m_clsid;
 };
 
 // A value that holds a reference to a heap probe — the shape an object's `Ref` has: TYPE_REFFER, and
 // GetClassType() answers the referenced object's class.
-ibValue ReferenceTo(const ibClassID& clsid) {
+ibValue ReferenceTo(const ibClassId& clsid) {
 	return ibValue(static_cast<ibValue*>(new ibReferenceProbe(clsid)));
 }
 
-ibTypeDescription Declares(const ibClassID& clsid) {
-	return ibTypeDescription(std::vector<ibClassID>{ clsid });
+ibTypeDescription Declares(const ibClassId& clsid) {
+	return ibTypeDescription(std::vector<ibClassId>{ clsid });
 }
 
 // A document's reference and a catalog's — the metaclass is in the id (clsid.h), which is all a family's gate
 // reads: the metaclass's own id, as the platform registers it.
-const ibClassID kMember   = reference_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
-const ibClassID kStranger = reference_to_clsid(4243, clsid_metaclass(g_metaCatalogCLSID));
+const ibClassId kMember   = reference_to_clsid(4242, clsid_metaclass(g_metaDocumentCLSID));
+const ibClassId kStranger = reference_to_clsid(4243, clsid_metaclass(g_metaCatalogCLSID));
 
 } // namespace
 
@@ -174,7 +174,7 @@ TEST(TypeFamilyAdjust, AFamilyIsOfItsMembersKind)
 // later included — and `AnyRef` closes the list.
 TEST(TypeFamilyAdjust, TheReferenceFilterOffersTheFamiliesAndAnyRef)
 {
-	std::vector<ibClassID> offered;
+	std::vector<ibClassId> offered;
 	ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType::ibSelectorDataType_reference, nullptr, offered);
 
 	const ibCtorMetaAnyKind* catalogRef = ib_find_meta_any_kind(wxT("Catalog"), ibCtorObjectMetaType_Reference);

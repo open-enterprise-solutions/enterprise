@@ -22,10 +22,10 @@ void ibValueMetaObjectChartOfCalculationTypes::ContributeTables(ibSchemaSnapshot
 {
 	ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(out);
 
-	out.Shared(GetMetaID(), GetPhysicalTableName()).m_beforeChange += [this](const ibSchemaTable*, ibRestructureInfo* report) -> bool {
+	out.Shared(GetAppMetaId(), GetPhysicalTableName()).m_beforeChange += [this](const ibSchemaTable*, ibRestructureInfo* report) -> bool {
 		bool passed = true;
-		const auto admits = [this](const ibValueMetaObjectCalculationTypeRelationTable* section, const ibMetaID& chart) {
-			if (chart == GetMetaID())
+		const auto admits = [this](const ibValueMetaObjectCalculationTypeRelationTable* section, const ibAppMetaId& chart) {
+			if (chart == GetAppMetaId())
 				return true;
 			if (section == GetDisplacingTable())
 				return false;
@@ -46,14 +46,14 @@ void ibValueMetaObjectChartOfCalculationTypes::ContributeTables(ibSchemaSnapshot
 			if (section == nullptr || !section->IsEnabled())   // a section never saved is not a table yet
 				continue;
 			const ibValueMetaObjectAttributePredefined* column = section->GetCalculationType();
-			if (column == nullptr || column->GetMetaID() == 0)
+			if (column == nullptr || column->GetMetaId() == 0)
 				continue;
 			for (const ibPredefinedItemDescription& item : m_predefinedDesc.m_items) {
-				const auto declared = item.m_tables.find(section->GetMetaID());
+				const auto declared = item.m_tables.find(section->GetAppMetaId());
 				if (declared == item.m_tables.end())
 					continue;
 				for (std::size_t idx = 0; idx < declared->second.size(); idx++) {
-					const auto cell = declared->second[idx].find(column->GetMetaID());
+					const auto cell = declared->second[idx].find(column->GetMetaId());
 					if (cell != declared->second[idx].end() && declaredType(section, ibDeserializeValue(cell->second.m_value, m_metaData)))
 						continue;
 					if (report != nullptr)

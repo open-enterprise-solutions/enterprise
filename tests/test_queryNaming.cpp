@@ -1524,14 +1524,14 @@ private:
 	{
 		ibValueModelTable* const table = new ibValueModelTable();
 		const ibValue held(table);
-		std::vector<ibMetaID> ids;
+		std::vector<ibMetaId> ids;
 		for (const auto& column : columns) {
 			ibTypeDescription type;
 			type.SetDefaultMetaType(column.second);
-			ids.push_back(table->GetColumnCollection()->AddColumn(column.first, type, column.first)->GetColumnID());
+			ids.push_back(table->GetColumnCollection()->AddColumn(column.first, type, column.first)->GetColumnId());
 		}
 		for (const std::vector<ibValue>& row : rows) {
-			std::vector<std::pair<ibMetaID, ibValue>> values;
+			std::vector<std::pair<ibMetaId, ibValue>> values;
 			for (size_t at = 0; at < row.size(); ++at)
 				values.emplace_back(ids[at], row[at]);
 			table->AppendRow(values);

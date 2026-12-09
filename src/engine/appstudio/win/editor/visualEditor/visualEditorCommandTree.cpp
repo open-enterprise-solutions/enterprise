@@ -40,7 +40,7 @@ ibCommandDescription CommandOf(const ibProtocolNode& row)
 {
 	ibCommandDescription desc;
 	for (const ibProtocolNode& hop : row.GetList(ibProtocol::ibView::ibFormDesigner::CommandPath))
-		desc.AppendCommand(static_cast<ibMetaID>(hop.GetInt(ibProtocol::ibView::ibFormDesigner::Id)));
+		desc.AppendCommand(static_cast<ibMetaId>(hop.GetInt(ibProtocol::ibView::ibFormDesigner::Id)));
 	const long long kind = row.GetInt(ibProtocol::ibView::ibFormDesigner::Kind);
 	desc.SetCommandType(kind != 0 ? static_cast<ibInterfaceCommandType>(kind) : ibInterfaceCommandType_Default);
 	return desc;
@@ -295,7 +295,7 @@ void ibCommandTree::SelectCommand(long long id)
 		if (data == nullptr)
 			continue;
 		const ibCommandDescription& desc = data->GetCommandDesc();
-		if (!desc.IsHop() && desc.IsOk() && desc.GetLeaf() == static_cast<ibMetaID>(id)) {
+		if (!desc.IsHop() && desc.IsOk() && desc.GetLeaf() == static_cast<ibMetaId>(id)) {
 			const bool rebuilding = m_rebuilding;
 			m_rebuilding = true;
 			m_tcCommands->SelectItem(item);

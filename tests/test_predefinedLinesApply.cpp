@@ -121,8 +121,8 @@ ibPredefinedItemDescription Main(const Shape& shape, const ibGuid& guid, const s
 	item.m_description = Text(wxT("Main"));
 	for (const ibString& phone : phones) {
 		ibPredefinedRowDescription line;
-		line.emplace(shape.m_phone->GetMetaID(), Text(phone));
-		item.m_tables[shape.m_contacts->GetMetaID()].push_back(line);
+		line.emplace(shape.m_phone->GetAppMetaId(), Text(phone));
+		item.m_tables[shape.m_contacts->GetAppMetaId()].push_back(line);
 	}
 	return item;
 }
@@ -174,7 +174,7 @@ TEST_P(PredefinedLinesApply, ALineDeclaredPastTheHeldOnesIsWrittenAndOneOverAHel
 	const Shape now = Declare(edited);
 	ASSERT_NE(was.m_phone, nullptr);
 	ASSERT_NE(now.m_phone, nullptr);
-	ASSERT_EQ(was.m_contacts->GetMetaID(), now.m_contacts->GetMetaID());
+	ASSERT_EQ(was.m_contacts->GetMetaId(), now.m_contacts->GetMetaId());
 	ASSERT_TRUE(applied.RunDatabase());   // run, as a saved one is: its references are typed on the run
 	ASSERT_TRUE(edited.RunDatabase());
 
@@ -186,7 +186,7 @@ TEST_P(PredefinedLinesApply, ALineDeclaredPastTheHeldOnesIsWrittenAndOneOverAHel
 	ibRestructureInfo created;
 	ASSERT_EQ(DiffSnapshots(nullptr, before, nullptr, &created), 1);
 	Settle();
-	const ibSchemaTable* section = before.Find(was.m_contacts->GetMetaID());
+	const ibSchemaTable* section = before.Find(was.m_contacts->GetAppMetaId());
 	ASSERT_NE(section, nullptr);
 	ASSERT_EQ(LinesIn(section->m_name), 1);
 
@@ -201,7 +201,7 @@ TEST_P(PredefinedLinesApply, ALineDeclaredPastTheHeldOnesIsWrittenAndOneOverAHel
 
 	// ⭐ Asked as if nothing had been declared before, the base's two lines stand where the item declares its first: the
 	// check refuses, naming the line.
-	const ibSchemaTable* lines = after.Find(now.m_contacts->GetMetaID());
+	const ibSchemaTable* lines = after.Find(now.m_contacts->GetAppMetaId());
 	ASSERT_NE(lines, nullptr);
 	ibRestructureInfo refused;
 	EXPECT_FALSE(lines->m_beforeChange(nullptr, &refused));

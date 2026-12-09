@@ -165,7 +165,7 @@ void ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorObjectTree::AddComman
 	if (!HasCommandBar(node))
 		return;
 
-	const long long controlId = obj->GetControlID();
+	const long long controlId = obj->GetControlId();
 	// Selecting it edits the bar's settings (AutoFill) — what it holds received as it is shown. Icon = the toolbar's.
 	std::unique_ptr<ibValueCommandBar>& bar = m_commandBars[controlId];
 	if (bar == nullptr)
@@ -397,8 +397,8 @@ ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorObjectTree::ibVisualEditor
 				ibValueForm* const valueForm = m_formHandler->GetValueForm();
 				if (target == nullptr && valueForm != nullptr)
 					if (ibValueLayerObject* const layer = data->GetLayerObject())
-						target = layer->GetControlID() == valueForm->GetControlID() ?
-							valueForm : valueForm->FindControlByID(layer->GetControlID());
+						target = layer->GetControlId() == valueForm->GetControlId() ?
+							valueForm : valueForm->FindControlById(layer->GetControlId());
 				return target;
 			},
 			[this](const ibFormDragItem& item, ibValueFrame* target) { item.ApplyDrop(m_formHandler, target); }));
@@ -547,13 +547,13 @@ void ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorObjectTree::OnEndDrag
 	// moves, and a paste refused puts the cut back.
 	ibVisualEditor* const handler = m_formHandler;
 	const bool copy = wxGetKeyState(WXK_CONTROL);
-	const long long fromId = from->GetControlID(), toId = to->GetControlID();
+	const long long fromId = from->GetControlId(), toId = to->GetControlId();
 	handler->CallAfter([handler, copy, fromId, toId]() {
 		const auto find = [handler](long long id) -> ibValueFrame* {
 			ibValueForm* const form = handler->GetValueForm();
 			if (form == nullptr)
 				return nullptr;
-			return form->GetControlID() == id ? form : form->FindControlByID(id);
+			return form->GetControlId() == id ? form : form->FindControlById(id);
 		};
 
 		if (copy) {

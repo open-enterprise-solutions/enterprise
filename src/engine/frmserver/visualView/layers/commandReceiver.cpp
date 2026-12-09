@@ -26,7 +26,7 @@ static bool ResolveCommandParameter(const ibSourceDataObject* source, const ibVa
 		return false;
 	const ibTypeDescription& paramType = cmd->GetParameterType();
 	bool wantsRef = false;
-	for (const ibClassID& c : paramType.GetClsidList())
+	for (const ibClassId& c : paramType.GetClsidList())
 		if (IsReference(c)) { wantsRef = true; break; }
 	if (!wantsRef)
 		return false;   // untyped / primitive-typed command — no parameter to deliver
@@ -101,7 +101,7 @@ bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& d
 	// (3) a STANDARD ACTION — the resolved FRAME (the form / a tablebox) is the action's runtime; run it there.
 	ibValueFrame* frame = nullptr;
 	if (leaf.ConvertToValue(frame) && frame != nullptr) {
-		frame->CallAsAction((ibActionID)desc.GetLeaf(), gate);
+		frame->CallAsAction((ibActionId)desc.GetLeaf(), gate);
 		return true;
 	}
 	return false;
@@ -161,17 +161,17 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 	ibValueFrame* frame = nullptr;
 	if (leaf.ConvertToValue(frame) && frame != nullptr) {
 		auto actions = frame->GetStandardCommands(frame->GetTypeForm());
-		outCaption = actions.GetCaptionByID((ibActionID)desc.GetLeaf());
-		outPicture = actions.GetPictureByID((ibActionID)desc.GetLeaf());
+		outCaption = actions.GetCaptionById((ibActionId)desc.GetLeaf());
+		outPicture = actions.GetPictureById((ibActionId)desc.GetLeaf());
 		if (outModifiesData != nullptr)
-			*outModifiesData = actions.GetModifiesDataByID((ibActionID)desc.GetLeaf());
+			*outModifiesData = actions.GetModifiesDataById((ibActionId)desc.GetLeaf());
 		// A standard action's OWN default display — Close / Update are picture-only, Add / Post picture+text.
 		if (outPictureAndText != nullptr)
-			*outPictureAndText = actions.IsCreatePictureAndText((ibActionID)desc.GetLeaf());
+			*outPictureAndText = actions.IsCreatePictureAndText((ibActionId)desc.GetLeaf());
 		// …and its key, where the action is the WINDOW's: the form's set holds those alone (ibValueForm::
 		// GetStandardCommands); another frame's — a table's verb — keeps its key to its view.
 		if (outShortcut != nullptr && frame == gate)
-			*outShortcut = actions.GetShortcutByID((ibActionID)desc.GetLeaf());
+			*outShortcut = actions.GetShortcutById((ibActionId)desc.GetLeaf());
 		return true;
 	}
 	return false;
@@ -194,7 +194,7 @@ bool ibFrontendCommandReceiver::ResolveSubCommands(const ibCommandDescription& d
 		return false;
 	for (ibValueMetaObject* sub : group->GetSubCommands()) {
 		ibCommandSubItem item;
-		item.desc    = ibCommandDescription(sub->GetMetaID());   // the sub-command is terminal on its own
+		item.desc    = ibCommandDescription(sub->GetAppMetaId());   // the sub-command is terminal on its own
 		item.caption = sub->GetSynonym().IsEmpty() ? sub->GetName() : sub->GetSynonym();   // rendered menu text = SYNONYM
 		item.picture = ibPictureDescription(sub->GetClassType());
 		out.push_back(item);

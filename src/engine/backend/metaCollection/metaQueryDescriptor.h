@@ -19,7 +19,7 @@ class ibMetaQueryDescriptor : public ibQueryableSourceDescriptor
 public:
 	explicit ibMetaQueryDescriptor(TMeta* meta) : m_meta(meta), m_queryable(std::make_shared<TQueryable>(meta)) {}
 
-	ibString GetNamespace() const override { return ibValue::GetNameObjectFromID(m_meta->GetClassType()); }
+	ibString GetNamespace() const override { return ibValue::GetNameObjectFromId(m_meta->GetClassType()); }
 	ibString GetName() const override { return m_meta->GetName(); }
 	// A table takes no arguments: its own queryable, shared.
 	std::shared_ptr<const ibBackendQueryable> CreateQueryable(ibValue** /*paParams*/, long /*lSizeArray*/,

@@ -1,7 +1,7 @@
 #ifndef __IMAGE_HELPER_H__
 #define __IMAGE_HELPER_H__
 
-#include "core/core.h"    // CORE_API, ibPictureID
+#include "core/core.h"    // CORE_API, ibPictureId
 #include "core/guid.h"    // ibGuid — an application's picture
 
 #include <string>
@@ -39,7 +39,7 @@ struct ibPictureDescription {
 	ibPictureType m_type;
 
 	ibPictureDescription() : m_type(eFromBackend) {}
-	ibPictureDescription(const ibPictureID& id) : m_type(eFromBackend), m_class_identifier(id) {}
+	ibPictureDescription(const ibPictureId& id) : m_type(eFromBackend), m_class_identifier(id) {}
 	ibPictureDescription(const ibGuid& id) : m_type(eFromApplication), m_meta_guid(id) {}
 	ibPictureDescription(const ibExternalPictureDescription& data) : m_type(eFromFile), m_img_data(data) {}
 	
@@ -74,7 +74,7 @@ struct ibPictureDescription {
 		return false;
 	}
 
-	ibPictureID m_class_identifier = 0;
+	ibPictureId m_class_identifier = 0;
 	ibGuid m_meta_guid;
 	ibExternalPictureDescription m_img_data;
 };

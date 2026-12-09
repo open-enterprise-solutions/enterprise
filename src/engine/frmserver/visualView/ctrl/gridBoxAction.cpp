@@ -60,7 +60,7 @@ void ibChooseVariant(ibDataComposer& composer)
 
 }   // namespace
 
-ibValueGridBox::ibStandardCommandSet ibValueGridBox::GetStandardCommands(const ibFormID& formType)
+ibValueGridBox::ibStandardCommandSet ibValueGridBox::GetStandardCommands(const ibFormId& formType)
 {
 	// The commands are the MODEL's — read straight off the field.
 	ibValueSpreadsheetModel* model = m_spreadsheetModel;
@@ -86,7 +86,7 @@ ibValueGridBox::ibStandardCommandSet ibValueGridBox::GetStandardCommands(const i
 	return actionData;
 }
 
-void ibValueGridBox::CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm)
+void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm)
 {
 	// ⭐ EVERYTHING GOES THROUGH THE MODEL. Whatever stands behind the source — a composer that reads
 	// and lays out a result, or a sheet that simply copies itself — answers the same call (Max,
@@ -227,7 +227,7 @@ void ibValueGridBox::CallAsAction(const ibActionID& lNumAction, ibBackendValueFo
 		// chosen variant are indistinguishable from here down. The sheet on show stays the one that
 		// was BUILT — a report is re-formed when the person says Compose.
 		//
-		// ⭐ ADDRESSED BY THE BINDING'S LEAF — the composer's metaID for a report. The composer itself
+		// ⭐ ADDRESSED BY THE BINDING'S LEAF — the composer's metaId for a report. The composer itself
 		// comes off the base model, so nothing is cast anywhere.
 		ibDialogSavedSettings::Show(model->GetModelComposer(), ibDialogSavedSettings::Mode::Restore,
 			ibSettingsCategory::Composer, SettingsObjectKey(), GetMetaData());

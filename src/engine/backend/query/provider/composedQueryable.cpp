@@ -23,7 +23,7 @@ std::shared_ptr<ibTypeDescription> Widened(const ibTypeDescription& own,
 	std::shared_ptr<ibTypeDescription> type;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& branch : branches) {
 		const ibTypeDescription& theirs = ((*branch).*typeOf)();
-		for (const ibClassID& clsid : theirs.GetClsidList()) {
+		for (const ibClassId& clsid : theirs.GetClsidList()) {
 			if ((type != nullptr ? *type : own).ContainType(clsid))
 				continue;
 			if (type == nullptr)
@@ -42,7 +42,7 @@ std::shared_ptr<ibTypeDescription> Widened(const ibTypeDescription& own,
 // add, and is laid out and read as a column of them all. A column that declares no type is the widest of them already
 // (DescribeLayout), and is left as it is.
 ibComposedQueryColumn::ibComposedQueryColumn(const std::shared_ptr<const ibBackendQueryColumn>& origin,
-                                             const std::shared_ptr<const ibBackendQueryable>& leaf, const ibString& name, ibMetaID id,
+                                             const std::shared_ptr<const ibBackendQueryable>& leaf, const ibString& name, ibQueryId id,
                                              const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& branches)
 	: m_origin(origin), m_leaf(leaf), m_name(name), m_id(id)
 {
@@ -160,11 +160,11 @@ ibComposedQueryable::ibComposedQueryable(const std::shared_ptr<ibQueryNode>& roo
 	// Its name — an output's alias as the statement spells it, else the origin's under the leaf's number.
 	// A union's twin is told the columns of its name the other branches give (the union's relation, dbTableProvider).
 	const auto mint = [this, isUnion](const std::shared_ptr<const ibBackendQueryColumn>& origin, size_t leaf, const ibString& alias) {
-		ibMetaID id = origin->GetColumnId();
+		ibQueryId id = origin->GetColumnId();
 		for (const std::shared_ptr<ibComposedQueryColumn>& t : m_twins)
 			if (t->GetColumnId() == id) {
 				id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output,
-				                                      static_cast<ibMetaID>(m_twins.size()));
+				                                      static_cast<ibQueryId>(m_twins.size()));
 				break;
 			}
 		const ibString name = !alias.IsEmpty() ? ibSqlAliasOf(alias)

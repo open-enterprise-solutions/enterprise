@@ -379,7 +379,7 @@ public:
 
 		auto id = params.FindField(ArgId().Name());
 		if (id && id->Kind() == ibDataKind::Number) {
-			ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaID)id->AsInt());
+			ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaId)id->AsInt());
 			module = ibMcpModuleOf(object, refusal);
 			if (module == nullptr)
 				return false;

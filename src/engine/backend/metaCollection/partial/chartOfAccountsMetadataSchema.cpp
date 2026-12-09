@@ -37,7 +37,7 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 	const unsigned int ceiling = GetMaxAccountDimensionCount();
 	const ibString chartName = GetName();
 
-	out.Shared(kindsTable->GetMetaID(), tableName).m_beforeChange +=
+	out.Shared(kindsTable->GetAppMetaId(), tableName).m_beforeChange +=
 		[tableName, ceiling, chartName](const ibSchemaTable*, ibRestructureInfo* report) -> bool {
 			// Rows per account, counted by the DATABASE; the comparison is done HERE. Filtering the
 			// aggregate in SQL would mean HAVING over an alias, which not every dialect renders — and a
@@ -89,9 +89,9 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 	if (kindAttr == nullptr)
 		return;
 
-	ibSchemaTable& accounts = out.Shared(GetMetaID(), GetPhysicalTableName());
+	ibSchemaTable& accounts = out.Shared(GetAppMetaId(), GetPhysicalTableName());
 	for (const ibPredefinedItemDescription& item : m_predefinedDesc.m_items) {
-		const auto declared = item.m_tables.find(kindsTable->GetMetaID());
+		const auto declared = item.m_tables.find(kindsTable->GetAppMetaId());
 		if (declared == item.m_tables.end())
 			continue;
 		for (ibSchemaSeedRow& row : accounts.m_seed) {
@@ -103,7 +103,7 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 					continue;
 				// Empty as the column's type is empty, where the row names no kind.
 				ibValue kind = column->CreateValue();
-				const auto cell = declared->second[idx].find(kindAttr->GetMetaID());
+				const auto cell = declared->second[idx].find(kindAttr->GetMetaId());
 				if (cell != declared->second[idx].end())
 					kind = ibMaterializeCompositionValue(ibDeserializeValue(cell->second.m_value, m_metaData), m_metaData);
 				row.Set(column->GetQueryColumn(), kind);
@@ -135,14 +135,14 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 			return false;
 		};
 		for (const ibPredefinedItemDescription& item : m_predefinedDesc.m_items) {
-			const auto declared = item.m_tables.find(kindsTable->GetMetaID());
+			const auto declared = item.m_tables.find(kindsTable->GetAppMetaId());
 			if (declared == item.m_tables.end())
 				continue;
 			if (declared->second.size() > ceiling)
 				refuse(ibString::Format(_("%s.%s: %i analytics are declared, the chart takes %i"),
 					GetName(), item.m_name, static_cast<int>(declared->second.size()), static_cast<int>(ceiling)));
 			for (std::size_t idx = 0; idx < declared->second.size(); idx++) {
-				const auto cell = declared->second[idx].find(kindAttr->GetMetaID());
+				const auto cell = declared->second[idx].find(kindAttr->GetMetaId());
 				if (cell == declared->second[idx].end() || !declaredKind(ibDeserializeValue(cell->second.m_value, m_metaData)))
 					refuse(ibString::Format(_("%s.%s: analytics line %i names no kind its chart of characteristic types declares"),
 						GetName(), item.m_name, static_cast<int>(idx) + 1));

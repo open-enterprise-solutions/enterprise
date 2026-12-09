@@ -257,7 +257,7 @@ void ibSortEditor::ReloadFields()
 // line the model maps it to — not the one at the same number, once a line is hidden.
 size_t ibSortEditor::IndexAt(const ibDataViewItem& row) const
 {
-	const size_t id = reinterpret_cast<size_t>(row.GetID());
+	const size_t id = reinterpret_cast<size_t>(row.GetId());
 	return id > 0 && m_model != nullptr ? m_model->LineAt(id - 1) : (size_t)-1;
 }
 
@@ -320,7 +320,7 @@ void ibSortEditor::MoveLine(int delta)
 	const ibDataViewItem& sel = m_view->GetSelection();
 	if (!sel.IsOk())
 		return;
-	const size_t index = reinterpret_cast<size_t>(sel.GetID());   // 1-based ROW
+	const size_t index = reinterpret_cast<size_t>(sel.GetId());   // 1-based ROW
 	if (index == 0 || index > m_model->GetListedCount())
 		return;
 	const int target = static_cast<int>(index - 1) + delta;

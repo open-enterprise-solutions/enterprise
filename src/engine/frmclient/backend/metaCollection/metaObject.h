@@ -7,8 +7,8 @@
 #include "core/clsid.h"
 
 //ADVANCED OBJECTS
-constexpr ibClassID g_metaAttributeCLSID = metadata_to_clsid("MD_ATTR");
-constexpr ibClassID g_metaRoleCLSID = metadata_to_clsid("MD_ROLE");
+constexpr ibClassId g_metaAttributeCLSID = metadata_to_clsid("MD_ATTR");
+constexpr ibClassId g_metaRoleCLSID = metadata_to_clsid("MD_ROLE");
 
 // ⭐ A METAOBJECT OF THE APPLICATION — the engine's ibValueMetaObject (backend/metaCollection/metaObject.h), as the
 // thin client holds it: ONE CLASS for every kind, no heir. What it is made of — its properties, how they read, what they
@@ -20,12 +20,12 @@ constexpr ibClassID g_metaRoleCLSID = metadata_to_clsid("MD_ROLE");
 class FRMCLIENT_API ibValueMetaObject : public ibPropertyObject {
 public:
 
-	ibValueMetaObject(ibMetaID id, const ibMetaData& metaData) : m_metaId(id), m_metaData(metaData) {}
+	ibValueMetaObject(const ibAppMetaId& id, const ibMetaData& metaData) : m_metaId(id), m_metaData(metaData) {}
 
 	template <typename T>
 	T* ConvertToType() const { return nullptr; }
 
-	ibMetaID GetMetaID() const { return m_metaId; }
+	ibAppMetaId GetAppMetaId() const { return m_metaId; }
 	ibString GetName() const;
 	ibString GetSynonym() const;
 	wxBitmap GetIcon() const { return wxNullBitmap; }
@@ -65,14 +65,14 @@ public:
 	// so an object shown again — clicked again, walked back to — takes them in instead of asking. By the tab and the id: a
 	// row of the tree makes its object anew each time it is selected. Taken in by its next Receive, not at once: an edit is
 	// sent from inside the grid's change, and taking rows in remakes the properties the grid is still editing.
-	static void Receive(long long tabId, ibMetaID metaId, const ibProtocolNode& rows);
+	static void Receive(long long tabId, const ibAppMetaId& metaId, const ibProtocolNode& rows);
 
 private:
 
 	// …each of its rows, the server's property (ibPropertySerializable).
 	virtual ibProperty* CreateProperty(ibPropertyCategory* cat, ibDataNode&& row) override;
 
-	const ibMetaID m_metaId;
+	const ibAppMetaId m_metaId;
 	ibMetaData m_metaData;
 };
 

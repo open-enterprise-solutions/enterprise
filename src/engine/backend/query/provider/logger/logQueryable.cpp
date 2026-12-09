@@ -65,7 +65,7 @@ ibLogQueryable::ibLogQueryable(const ibMetaData* metaData, const ibDateTime& beg
 	const ibCtorAbstractType* const anyRef = ibValue::GetAvailableCtor(ibT("AnyRef"));
 	const ibTypeDescription object = anyRef != nullptr ? ibTypeDescription(anyRef->GetClassType()) : ibTypeDescription();
 
-	ibMetaID place = 0;
+	ibQueryId place = 0;
 	const auto column = [this, &place](const ibString& name, const ibTypeDescription& type,
 	                                   const ibTypeDescription& typeValue = ibTypeDescription()) {
 		const std::shared_ptr<const ibBackendQueryColumn> made = std::make_shared<ibTempColumn>(name, type, typeValue,
@@ -148,7 +148,7 @@ ibQueryRamTable ibLogQueryable::ComputeRows(const std::vector<ibQueryCondition>&
 	for (const ibQueryCondition& c : extra) {
 		if (c.m_col == nullptr || !c.m_path.empty() || c.m_expr || c.m_valueExpr || c.m_semiJoin || c.m_asExists)
 			continue;
-		const ibMetaID id = c.m_col->GetColumnId();
+		const ibQueryId id = c.m_col->GetColumnId();
 		if (id == m_date->GetColumnId() && c.m_value.GetType() == ibValueTypes::TYPE_DATE) {
 			if (c.m_op == ibQueryFilterOp::Equal || c.m_op == ibQueryFilterOp::Greater || c.m_op == ibQueryFilterOp::GreaterEqual)
 				from(c.m_value.GetDate());
@@ -224,7 +224,7 @@ ibString ibLogQueryDescriptor::GetName() const
 }
 
 // The picture the journal's window wears (ibSchemaAuditLog), so the table and the window are known by one face.
-ibPictureID ibLogQueryDescriptor::GetPicture() const
+ibPictureId ibLogQueryDescriptor::GetPicture() const
 {
 	return g_picUserActiveCLSID;
 }

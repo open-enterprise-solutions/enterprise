@@ -30,7 +30,7 @@ void ibValueModelTableBoxColumn::OnPropertyChanged(ibProperty* property, const i
 // value goes through (ibPropertyGate), it sets off its own changes.
 void ibValueModelTableBoxColumn::SetDefaultView()
 {
-	const std::vector<ibClassID>& types = GetTypeDesc().GetClsidList();
+	const std::vector<ibClassId>& types = GetTypeDesc().GetClsidList();
 	const ibColumnView view = types.size() == 1 && types.front() == g_valueBooleanCLSID
 		? ibColumnView::ibColumnView_Flag : ibColumnView::ibColumnView_Input;
 	ibPropertyGate::SetValue(this, m_propertyView, ibVariant(static_cast<int>(view)));
@@ -39,7 +39,7 @@ void ibValueModelTableBoxColumn::SetDefaultView()
 // THE VIEWS A COLUMN TAKES (Max, 2026-11-23: "a flag, an input, a label"): Input and Label any type, a Flag one Boolean.
 bool ibValueModelTableBoxColumn::IsViewAllowed(ibColumnView view) const
 {
-	const std::vector<ibClassID>& types = GetTypeDesc().GetClsidList();
+	const std::vector<ibClassId>& types = GetTypeDesc().GetClsidList();
 	switch (view) {
 	case ibColumnView::ibColumnView_Input:
 	case ibColumnView::ibColumnView_Label: return true;

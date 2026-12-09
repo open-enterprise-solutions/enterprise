@@ -23,7 +23,7 @@ public:
 		const ibMetaData* metaData = nullptr);
 
 	// ⭐ DOES THE DESCRIPTION ADMIT A VALUE OF THIS CLASS — its classes, each as a range (a family takes its members).
-	static bool AllowValue(const ibTypeDescription& typeDescription, const ibClassID& clsid,
+	static bool AllowValue(const ibTypeDescription& typeDescription, const ibClassId& clsid,
 		const ibMetaData* metaData = nullptr);
 };
 

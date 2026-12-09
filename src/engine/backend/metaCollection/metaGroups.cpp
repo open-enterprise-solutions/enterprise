@@ -9,7 +9,7 @@ namespace {
 // is no rank number to keep in step with the position, and none to leave a hole in when a kind is
 // inserted between two others.
 struct ibMetaGroupRow {
-	ibClassID       m_clsid;
+	ibClassId       m_clsid;
 	// The SOURCE string, marked for extraction and left untranslated here: this table is static
 	// data, built before a locale is loaded (the same rule as core/fileKind.cpp). Translating at
 	// the point of use is what lets one table answer in whatever language the session runs in.
@@ -93,7 +93,7 @@ const ibMetaGroupRow s_groups[] = {
 	{ g_metaManagerCLSID,                        ibTRANSLATE("Manager modules"), ibMetaGroupBand::Inner },
 };
 
-const ibMetaGroupRow* RowFor(const ibClassID& clsid)
+const ibMetaGroupRow* RowFor(const ibClassId& clsid)
 {
 	for (const ibMetaGroupRow& row : s_groups) {
 		if (row.m_clsid == clsid)
@@ -104,22 +104,22 @@ const ibMetaGroupRow* RowFor(const ibClassID& clsid)
 
 } // namespace
 
-ibString ibMetaGroupCaption(const ibClassID& clsid)
+ibString ibMetaGroupCaption(const ibClassId& clsid)
 {
 	const ibMetaGroupRow* row = RowFor(clsid);
 	return row != nullptr ? ibGetTranslation(ibString::FromUTF8(row->m_caption)) : ibString();
 }
 
-ibString ibMetaTypeCaption(const ibClassID& clsid)
+ibString ibMetaTypeCaption(const ibClassId& clsid)
 {
 	// A kind this table does not caption — an external data tool, a plugin's — is called by the name it
 	// registered, spelled as words and translated where the catalog has it ("External report").
 	const ibMetaGroupRow* row = RowFor(clsid);
 	return ibGetTranslation(row != nullptr && row->m_one != nullptr ? ibString::FromUTF8(row->m_one)
-		: stringUtils::GenerateSynonym(ibValue::GetNameObjectFromID(clsid)));
+		: stringUtils::GenerateSynonym(ibValue::GetNameObjectFromId(clsid)));
 }
 
-int ibMetaGroupOrder(const ibClassID& clsid)
+int ibMetaGroupOrder(const ibClassId& clsid)
 {
 	// The position IS the order, and the count is what an unnamed kind answers: it sorts after every
 	// declared one instead of ahead of all of them.
@@ -132,7 +132,7 @@ int ibMetaGroupOrder(const ibClassID& clsid)
 	return at;
 }
 
-ibMetaGroupBand ibMetaGroupBandOf(const ibClassID& clsid)
+ibMetaGroupBand ibMetaGroupBandOf(const ibClassId& clsid)
 {
 	const ibMetaGroupRow* row = RowFor(clsid);
 	return row != nullptr ? row->m_band : ibMetaGroupBand::Inner;

@@ -133,7 +133,7 @@ void ibLogger::Audit(const ibString& source,
                      const ibString& event_type,
                      const ibString& message,
                      const ibString& refGuid,
-                     int             refMetaId)
+                     const ibAppMetaId& refMetaId)
 {
     Emit(ibLogLevel::Audit, source, event_type, message,
          /*details=*/nullptr, &refGuid, refMetaId);
@@ -160,7 +160,7 @@ void ibLogger::Emit(ibLogLevel level,
                     const ibString& message,
                     const ibValue*  details,
                     const ibString* refGuid,
-                    int             refMetaId)
+                    const ibAppMetaId&             refMetaId)
 {
     if (!m_queue) return;
     if (!IsEnabled(level)) return;

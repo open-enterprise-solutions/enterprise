@@ -60,14 +60,14 @@ bool ibValueRecordDataObjectRef::ReadData(const ibGuid& srcGuid)
 		succes = true;
 		//load other attributes
 		for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
-			if (!m_metaObject->IsDataReference(object->GetMetaID()))
-				SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
+			if (!m_metaObject->IsDataReference(object->GetAppMetaId()))
+				SetObjectValue(object->GetAppMetaId(), selection.GetValue(object->GetQueryColumn()));
 		}
 		// A section read again is put in place of the one read before; whoever still holds the old one keeps
 		// it, and this object with it (valueInfo.h). Held before it is read.
 		for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
 			ibValueTabularSectionDataObjectRef* const table = new ibValueTabularSectionDataObjectRef(this, object);
-			SetObjectValue(object->GetMetaID(), table);
+			SetObjectValue(object->GetAppMetaId(), table);
 			if (!table->LoadData(srcGuid)) succes = false;
 		}
 	}
@@ -112,7 +112,7 @@ bool ibValueRecordDataObjectRef::LockAndCheckDataVersion(bool bump)
 	if (dvAttr == nullptr)
 		return true;
 
-	const ibMetaID dvId = dvAttr->GetMetaID();
+	const ibAppMetaId dvId = dvAttr->GetAppMetaId();
 
 	// Existing rows only — new ones have no DB row to lock and no
 	// prior version to compare. The bump still fires below so the
@@ -183,7 +183,7 @@ void ibValueRecordDataObjectRef::CaptureLoadedDataVersion()
 	const auto dvAttr = m_metaObject != nullptr ? m_metaObject->GetDataVersion() : nullptr;
 	if (dvAttr == nullptr)
 		return;
-	m_loadedDataVersion = GetObjectValue(dvAttr->GetMetaID()).GetString();
+	m_loadedDataVersion = GetObjectValue(dvAttr->GetAppMetaId()).GetString();
 }
 
 //----------------------------------------------------------------------
@@ -278,8 +278,8 @@ void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWr
 		const ibString refGuid = m_reference_impl
 			? ibGuid(m_reference_impl->m_guid).str()
 			: ibString();
-		const int refMetaId = m_metaObject != nullptr
-			? static_cast<int>(m_metaObject->GetMetaID())   // type from the metaObject, not the key bytes
+		const ibAppMetaId refMetaId = m_metaObject != nullptr
+			? static_cast<int>(m_metaObject->GetAppMetaId())   // type from the metaObject, not the key bytes
 			: 0;
 		ibLog->Audit(ibT("record"),
 		             newObject ? ibT("created") : ibT("saved"),
@@ -304,8 +304,8 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
 		const ibString refGuid = m_reference_impl
 			? ibGuid(m_reference_impl->m_guid).str()
 			: ibString();
-		const int refMetaId = m_metaObject != nullptr
-			? static_cast<int>(m_metaObject->GetMetaID())   // type from the metaObject, not the key bytes
+		const ibAppMetaId refMetaId = m_metaObject != nullptr
+			? static_cast<int>(m_metaObject->GetAppMetaId())   // type from the metaObject, not the key bytes
 			: 0;
 		ibLog->Audit(ibT("record"), ibT("deleted"),
 		             GetSourceCaption(), refGuid, refMetaId);
@@ -330,7 +330,7 @@ bool ibValueRecordDataObjectRef::SaveData()
 		// (a characteristic's Type) is not part of a FOLDER, so demanding it there would make
 		// folders unsavable over a field their form never shows.
 		if (!ibItemModeFits(object->GetItemMode(), GetObjectMode())) continue;
-		if (GetObjectValue(object->GetMetaID()).IsEmpty()) {
+		if (GetObjectValue(object->GetAppMetaId()).IsEmpty()) {
 			ibString fillError =
 				ibString::Format(_("""%s"" is a required field"), object->GetSynonym());
 			ibValueSystemFunction::Message(fillError, ibStatusMessage::ibStatusMessage_Information);
@@ -367,7 +367,7 @@ bool ibValueRecordDataObjectRef::SaveData()
 	writer.From(m_metaObject->GetQueryable());
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 		ibValue value;
-		if (m_metaObject->IsDataReference(object->GetMetaID())) {
+		if (m_metaObject->IsDataReference(object->GetAppMetaId())) {
 			// The row's OWN reference, written in the SAME binary form (_RTRef = clsid +
 			// _RRRef = the pure guid) as any reference TO this row. That byte-identity is
 			// what makes a dot-walk JOIN equate source.fldX_RRRef = target.<selfref>_RRRef.
@@ -383,7 +383,7 @@ bool ibValueRecordDataObjectRef::SaveData()
 			value = object->CreateValue();
 		}
 		else {
-			value = GetObjectValue(object->GetMetaID());
+			value = GetObjectValue(object->GetAppMetaId());
 		}
 		writer.SetValue(object->GetQueryColumn(), value);
 	}
@@ -406,13 +406,13 @@ bool ibValueRecordDataObjectRef::SaveData()
 	if (!hasError && (m_newObject || m_objModified || ibBackendException::IsEvalMode())) {
 		for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
 			ibValueTabularSectionDataObjectBase* tabularSection = nullptr;
-			if (GetObjectValue(object->GetMetaID()).ConvertToValue(tabularSection)) {
+			if (GetObjectValue(object->GetAppMetaId()).ConvertToValue(tabularSection)) {
 				if (!tabularSection->SaveData()) {
 					hasError = true;
 					break;
 				}
 			}
-			else if (GetObjectValue(object->GetMetaID()).GetType() != TYPE_NULL) {
+			else if (GetObjectValue(object->GetAppMetaId()).GetType() != TYPE_NULL) {
 				hasError = true;
 				break;
 			}
@@ -433,11 +433,11 @@ bool ibValueRecordDataObjectRef::DeleteData()
 	//table parts
 	for (const auto object : m_metaObject->GetTableArrayObject()) {
 		ibValueTabularSectionDataObjectBase* tabularSection = nullptr;
-		if (GetObjectValue(object->GetMetaID()).ConvertToValue(tabularSection)) {
+		if (GetObjectValue(object->GetAppMetaId()).ConvertToValue(tabularSection)) {
 			if (!tabularSection->DeleteData())
 				return false;
 		}
-		else if (GetObjectValue(object->GetMetaID()).GetType() != TYPE_NULL)
+		else if (GetObjectValue(object->GetAppMetaId()).GetType() != TYPE_NULL)
 			return false;
 
 	}
@@ -486,7 +486,7 @@ bool ibValueRecordDataObjectRef::IsSetUniqueIdentifier() const
 {
 	const auto object = m_metaObject->GetAttributeForCode();
 	if (object != nullptr)
-		return !GetObjectValue(object->GetMetaID()).IsEmpty();
+		return !GetObjectValue(object->GetAppMetaId()).IsEmpty();
 	return false;
 }
 
@@ -494,7 +494,7 @@ bool ibValueRecordDataObjectRef::GenerateUniqueIdentifier(const ibString& strPre
 {
 	const auto object = m_metaObject->GetAttributeForCode();
 	if (object != nullptr && !IsSetUniqueIdentifier()) {
-		SetObjectValue(object->GetMetaID(), GenerateNextIdentifier(object, strPrefix));
+		SetObjectValue(object->GetAppMetaId(), GenerateNextIdentifier(object, strPrefix));
 		return true;
 	}
 	return false;
@@ -504,7 +504,7 @@ bool ibValueRecordDataObjectRef::ResetUniqueIdentifier()
 {
 	const auto object = m_metaObject->GetAttributeForCode();
 	if (object != nullptr && IsSetUniqueIdentifier()) {
-		SetObjectValue(object->GetMetaID(), object->CreateValue());
+		SetObjectValue(object->GetAppMetaId(), object->CreateValue());
 		return true;
 	}
 	return false;
@@ -520,7 +520,7 @@ bool ibValueRecordDataObjectHierarchyRef::ReadData()
 		// Without folders there is no IsFolder to read (FillArrayObjectByPredefinedAttribute), and every record is an item.
 		ibValue isFolder;
 		if (metaFolder->HasFolders())
-			ibValueRecordDataObjectHierarchyRef::GetValueByMetaID(*metaFolder->GetDataIsFolder(), isFolder);
+			ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(*metaFolder->GetDataIsFolder(), isFolder);
 		if (isFolder.GetBoolean())
 			m_objMode = ibObjectMode::OBJECT_FOLDER;
 		else
@@ -538,7 +538,7 @@ bool ibValueRecordDataObjectHierarchyRef::ReadData(const ibGuid& srcGuid)
 		ibASSERT(metaFolder);
 		ibValue isFolder;   // …the same question as above
 		if (metaFolder->HasFolders())
-			ibValueRecordDataObjectHierarchyRef::GetValueByMetaID(*metaFolder->GetDataIsFolder(), isFolder);
+			ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(*metaFolder->GetDataIsFolder(), isFolder);
 		if (isFolder.GetBoolean())
 			m_objMode = ibObjectMode::OBJECT_FOLDER;
 		else
@@ -559,7 +559,7 @@ void ibValueRecordDataObjectRef::SetDeletionMark(bool deletionMark)
 	if (m_metaObject != nullptr) {
 		ibValueMetaObjectAttributePredefined* attributeDeletionMark = m_metaObject->GetDataDeletionMark();
 		ibASSERT(attributeDeletionMark);
-		ibValueRecordDataObjectRef::SetValueByMetaID(*attributeDeletionMark, deletionMark);
+		ibValueRecordDataObjectRef::SetValueByMetaId(*attributeDeletionMark, deletionMark);
 	}
 
 	SaveModify();

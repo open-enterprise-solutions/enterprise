@@ -7,11 +7,11 @@
 class BACKEND_API ibValueType : public ibValue {
 	public:
 
-	ibClassID GetOwnerTypeClass() const { return m_clsid; }
+	ibClassId GetOwnerTypeClass() const { return m_clsid; }
 	// The type as a description with NO qualifier, which limits nothing (ibValueTypeDescription::Unqualified).
 	ibTypeDescription GetOwnerTypeDescription() const;
 
-	ibValueType(const ibClassID& clsid = 0);
+	ibValueType(const ibClassId& clsid = 0);
 	ibValueType(const ibValue& cObject);
 	ibValueType(const ibValueType& typeObject);
 
@@ -40,7 +40,7 @@ class BACKEND_API ibValueType : public ibValue {
 	virtual bool DoDeserialize(const class ibDataNode& node) override;
 
 private:
-	ibClassID m_clsid;
+	ibClassId m_clsid;
 };
 
 class BACKEND_API ibValueQualifierNumber : public ibValue {
@@ -102,9 +102,9 @@ void ibValueTypeDescription_BindNames(ibValue::ibMemberTable& helper, const ibVa
 // The clsid the column layout gates its blob slot on — declared next to the value so the tier does
 // not have to spell the string (the same arrangement as g_valueScheduleCLSID in valueJob.h). A
 // second place that knows the spelling is a second place to get it wrong.
-constexpr ibClassID g_valueTypeDescriptionCLSID = value_to_clsid("VL_TYPED");
+constexpr ibClassId g_valueTypeDescriptionCLSID = value_to_clsid("VL_TYPED");
 // …and the Type's, for a column whose values are types (a document journal's DocumentType).
-constexpr ibClassID g_valueTypeCLSID = value_to_clsid("VL_TYPE");
+constexpr ibClassId g_valueTypeCLSID = value_to_clsid("VL_TYPE");
 
 class BACKEND_API ibValueTypeDescription : public ibValueStaticMembers<&ibValueTypeDescription_BindNames> {
 public:
@@ -127,7 +127,7 @@ public:
 
 	// ⭐ DOES THE DESCRIPTION ADMIT A VALUE OF THIS CLASS — the question AdjustValue asks, and an event
 	// handler asks of its source. See the definition.
-	static bool AllowValue(const ibTypeDescription& typeDescription, const ibClassID& clsid,
+	static bool AllowValue(const ibTypeDescription& typeDescription, const ibClassId& clsid,
 		const class ibMetaData* source = nullptr);
 
 	// ⭐ WHAT A TYPE NAMED AT RUN TIME WITHOUT A QUALIFIER HOLDS: anything of that type — a number unrounded
@@ -142,8 +142,8 @@ public:
 
 	ibValueTypeDescription(const ibTypeDescription& typeDescription);
 
-	ibValueTypeDescription(const std::vector<ibClassID>& array);
-	ibValueTypeDescription(const std::vector<ibClassID>& array,
+	ibValueTypeDescription(const std::vector<ibClassId>& array);
+	ibValueTypeDescription(const std::vector<ibClassId>& array,
 		ibValueQualifierNumber* qNumber, ibValueQualifierDate* qDate, ibValueQualifierString* qString);
 
 	virtual ~ibValueTypeDescription();
@@ -163,7 +163,7 @@ public:
 
 	operator ibTypeDescription() const { return GetTypeDesc(); }
 
-	const std::vector<ibClassID>& GetClsidList() { return m_typeDesc.GetClsidList(); }
+	const std::vector<ibClassId>& GetClsidList() { return m_typeDesc.GetClsidList(); }
 	const ibTypeDescription& GetTypeDesc() const { return m_typeDesc; }
 
 	// WHAT IT IS MADE OF — the types it admits, by name, comma-separated. A description shown as

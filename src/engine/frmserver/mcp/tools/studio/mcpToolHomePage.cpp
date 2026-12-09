@@ -60,18 +60,18 @@ const ibArg& ArgRight()
 
 // Every form the page can show, by id: a shared form, or a form of any object - the list the studio's picker
 // offers (ibSchemaHomePage::Build), the forms the application allows.
-std::map<ibMetaID, const ibValueMetaObjectFormBase*> PlaceableForms(const ibMetaDataApplicationBase* metaData)
+std::map<ibAppMetaId, const ibValueMetaObjectFormBase*> PlaceableForms(const ibMetaDataApplicationBase* metaData)
 {
-	std::map<ibMetaID, const ibValueMetaObjectFormBase*> forms;
+	std::map<ibAppMetaId, const ibValueMetaObjectFormBase*> forms;
 	for (const ibValueMetaObjectFormBase* form :
 		metaData->GetAnyArrayObject<ibValueMetaObjectFormBase>({ g_metaSharedFormCLSID, g_metaFormCLSID }, true)) {
 		if (form != nullptr && form->IsAllowed())
-			forms.emplace(form->GetMetaID(), form);
+			forms.emplace(form->GetAppMetaId(), form);
 	}
 	return forms;
 }
 
-ibDataValue FormEntry(const ibMetaID& id, const std::map<ibMetaID, const ibValueMetaObjectFormBase*>& forms)
+ibDataValue FormEntry(const ibAppMetaId& id, const std::map<ibAppMetaId, const ibValueMetaObjectFormBase*>& forms)
 {
 	std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 	entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)id));
@@ -84,7 +84,7 @@ ibDataValue FormEntry(const ibMetaID& id, const std::map<ibMetaID, const ibValue
 }
 
 // The page as it stands: its template by word and each column's forms with their names.
-void AnswerPage(const ibHomePageDescription& page, const std::map<ibMetaID, const ibValueMetaObjectFormBase*>& forms,
+void AnswerPage(const ibHomePageDescription& page, const std::map<ibAppMetaId, const ibValueMetaObjectFormBase*>& forms,
 	ibDataNode& result)
 {
 	const size_t index = static_cast<size_t>(page.GetTemplate());
@@ -151,7 +151,7 @@ public:
 			return false;
 		}
 
-		const std::map<ibMetaID, const ibValueMetaObjectFormBase*> forms = PlaceableForms(metaData);
+		const std::map<ibAppMetaId, const ibValueMetaObjectFormBase*> forms = PlaceableForms(metaData);
 
 		// READING - nothing given. The page, and every form it can show.
 		if (!ArgTemplate().Given(params) && !ArgLeft().Given(params) && !ArgRight().Given(params)) {
@@ -191,7 +191,7 @@ public:
 			std::vector<ibHomePageItem>& items = page.GetColumn(which);
 			items.clear();
 			for (const ibDataValue& one : many->AsArray()) {
-				const ibMetaID id = one.Kind() == ibDataKind::Number ? (ibMetaID)one.AsInt() : ibNOT_FOUND;
+				const ibMetaId id = one.Kind() == ibDataKind::Number ? (ibMetaId)one.AsInt() : ibNOT_FOUND;
 				if (id == ibNOT_FOUND || forms.find(id) == forms.end()) {
 					notForms += (notForms.IsEmpty() ? ibString() : ibString(ibT(", ")))
 						+ (id == ibNOT_FOUND ? ibString(ibT("?")) : ibString::Format(ibT("%d"), (int)id));

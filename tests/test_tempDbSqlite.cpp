@@ -81,7 +81,7 @@ TEST_F(TempDbSqliteFix, MaterialiseScalarRoundTrip)
 {
 	if (!ready) GTEST_SKIP();
 
-	const ibMetaID ID = 101, NAME = 102;
+	const ibMetaId ID = 101, NAME = 102;
 	ibQueryRamTable ram;
 	ram.AddColumn(ID,   wxT("id"),   ibTypeDescription(g_valueNumberCLSID));
 	ram.AddColumn(NAME, wxT("name"), ibTypeDescription(g_valueStringCLSID));
@@ -143,7 +143,7 @@ class CopiedSource : public ibBackendQueryable {
 public:
 	explicit CopiedSource(std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols) : m_cols(std::move(cols)) {}
 	ibString GetQueryTableName() const override { return wxT("copied"); }
-	ibMetaID GetQueryTableId()    const override { return 801; }
+	ibQueryId GetQueryTableId()    const override { return 801; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_cols; }
@@ -166,7 +166,7 @@ TEST_F(TempDbSqliteFix, ACopyListsAColumnLaidOverTheFieldsOfAnother)
 {
 	if (!ready) GTEST_SKIP();
 
-	const ibMetaID DATE = 201, MOMENT = 202;
+	const ibMetaId DATE = 201, MOMENT = 202;
 	const ibTypeDescription number(g_valueNumberCLSID);
 	const auto date   = std::make_shared<ibTempColumn>(ibString(wxT("Date")), number, DATE, nullptr);
 	// its one field is the date's, as a moment is read off its date
@@ -206,7 +206,7 @@ TEST_F(TempDbSqliteFix, DoorReadsBackExactCellValues)
 {
 	if (!ready) GTEST_SKIP();
 
-	const ibMetaID ID = 201, NAME = 202, AMT = 203;
+	const ibMetaId ID = 201, NAME = 202, AMT = 203;
 	ibQueryRamTable ram;
 	ram.AddColumn(ID,   wxT("id"),   ibTypeDescription(g_valueNumberCLSID));
 	ram.AddColumn(NAME, wxT("name"), ibTypeDescription(g_valueStringCLSID));
@@ -228,7 +228,7 @@ TEST_F(TempDbSqliteFix, DoorReadsBackExactCellValues)
 	const std::shared_ptr<const ibBackendQueryable> temp = mgr->Queryable();
 	ASSERT_NE(temp, nullptr);
 
-	auto colById = [&](ibMetaID id) -> std::shared_ptr<const ibBackendQueryColumn> {
+	auto colById = [&](ibMetaId id) -> std::shared_ptr<const ibBackendQueryColumn> {
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : temp->GetQueryColumns())
 			if (c->GetColumnId() == id) return c;
 		return nullptr;
@@ -271,7 +271,7 @@ TEST_F(TempDbSqliteFix, WriteDoorInsertReadDeleteRoundTrip)
 {
 	if (!ready) GTEST_SKIP();
 
-	const ibMetaID ID = 301, NAME = 302;
+	const ibMetaId ID = 301, NAME = 302;
 	ibQueryRamTable ram;
 	ram.AddColumn(ID,   wxT("id"),   ibTypeDescription(g_valueNumberCLSID));
 	ram.AddColumn(NAME, wxT("name"), ibTypeDescription(g_valueStringCLSID));
@@ -289,7 +289,7 @@ TEST_F(TempDbSqliteFix, WriteDoorInsertReadDeleteRoundTrip)
 	const std::shared_ptr<const ibBackendQueryable> temp = mgr->Queryable();
 	ASSERT_NE(temp, nullptr);
 
-	auto colById = [&](ibMetaID id) -> std::shared_ptr<const ibBackendQueryColumn> {
+	auto colById = [&](ibMetaId id) -> std::shared_ptr<const ibBackendQueryColumn> {
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : temp->GetQueryColumns())
 			if (c->GetColumnId() == id) return c;
 		return nullptr;
@@ -337,7 +337,7 @@ namespace {
 // Build a 3-row temp { id, name, amt } and resolve its columns. Returns false
 // (skip) if the driver vends no temp dialect.
 struct DoorRows {
-	const ibMetaID ID = 401, NAME = 402, AMT = 403;
+	const ibMetaId ID = 401, NAME = 402, AMT = 403;
 	std::unique_ptr<ibTempTableManager>         mgr;
 	std::shared_ptr<const ibBackendQueryable>   temp;
 	std::shared_ptr<const ibBackendQueryColumn> cId;
@@ -490,7 +490,7 @@ struct KeyTable {
 	std::unique_ptr<ibTempTableManager>         mgr;
 	std::shared_ptr<const ibBackendQueryable>   temp;
 	std::shared_ptr<const ibBackendQueryColumn> k;
-	bool Build(ibDatabaseConnectionHolder* holder, ibMetaID keyId, const std::vector<long>& keys) {
+	bool Build(ibDatabaseConnectionHolder* holder, ibMetaId keyId, const std::vector<long>& keys) {
 		ibQueryRamTable ram;
 		ram.AddColumn(keyId, wxT("k"), ibTypeDescription(g_valueNumberCLSID));
 		for (long v : keys) { const long r = ram.AppendRow(); ram.SetCell(r, keyId, ibValue(ibNumber(v))); }

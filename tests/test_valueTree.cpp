@@ -217,7 +217,7 @@ TEST_F(ValueTree, TheView_OpensALevelAtATime_AWalkIsEveryRow)
     m_tree->GetFirstFetch(top[0], ibDataViewItem(), 50, under);
     ASSERT_EQ(under.GetCount(), 1u);
     ibValue cell;
-    m_tree->GetValueByMetaID(under[0], m_tree->GetColumnCollection()->GetColumnInfo(0)->GetColumnID(), cell);
+    m_tree->GetValueByMetaId(under[0], m_tree->GetColumnCollection()->GetColumnInfo(0)->GetColumnId(), cell);
     EXPECT_EQ(cell.GetString(), ibString(wxT("A1")));
 
     EXPECT_EQ(Names(m_holder), ibString(wxT("A,B,A1")));

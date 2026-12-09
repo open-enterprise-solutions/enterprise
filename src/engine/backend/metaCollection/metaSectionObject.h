@@ -31,7 +31,7 @@ public:
 	ibPictureDescription GetPictureDesc() const { return m_propertyPicture->GetValueAsPictureDesc(); }
 	bool IsEmptyPicture() const { return m_propertyPicture->IsEmptyProperty(); }
 
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaSectionCLSID ||
 			clsid == g_metaSharedCommandCLSID)   // a section owns its own commands (application-scope, shared command)
 			return clsid;

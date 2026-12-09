@@ -71,7 +71,7 @@ private:
 	// named by id (a field of the target); a source by PATH, because a neighbour may be a column of a
 	// tabular section and a number would name the leaf while losing the way to it.
 	struct ibOffered {
-		ibMetaID            m_id = 0;
+		ibMetaId            m_id = 0;
 		ibSourceDescription m_path;
 		wxString            m_label;
 		wxIcon              m_icon;
@@ -114,14 +114,14 @@ private:
 
 	// Which parameters this attribute could fill — the backend's answer, kept because the left pane
 	// asks it for every attribute on every refill.
-	const std::vector<ibMetaID>& FitsOf(size_t source) const;
+	const std::vector<ibAppMetaId>& FitsOf(size_t source) const;
 
 	// Open the Name cell of a row whose parameter was NOT obvious — the question, asked where it is
 	// answered. Does nothing for a row that came filled in.
 	void AskTheName(long line);
 
 	// What the catalogue says about an id / a path / a label; null when it says nothing.
-	const ibOffered* ParameterOf(const ibMetaID& id) const;
+	const ibOffered* ParameterOf(const ibAppMetaId& id) const;
 	const ibOffered* ParameterNamed(const wxString& label) const;
 	const ibOffered* SourceOf(const ibSourceDescription& path) const;
 	const ibOffered* SourceNamed(const wxString& label) const;
@@ -138,7 +138,7 @@ private:
 	wxString               m_holder;       // …and what the attributes belong to, for the column's title
 
 	// What each attribute could fill, asked once per attribute — see FitsOf.
-	mutable std::map<ibMetaID, std::vector<ibMetaID>> m_fits;
+	mutable std::map<ibMetaId, std::vector<ibAppMetaId>> m_fits;
 
 	// THE PICTURE AN ORDINARY FIELD CARRIES, taken from the lists themselves. A predefined field (Ref,
 	// Data version, Code, Parent) carries none, and drawn with none it came up as an EMPTY ROW — the

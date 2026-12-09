@@ -19,7 +19,7 @@
 //
 // See docs/private/query-language-arc.md §18 (name substitution) / §20 (this interface).
 
-#include "core/tabular/tabularModelView.h"   // ibMetaID (via core.h) — NOT tabularModel.h, so that one can hold
+#include "core/tabular/tabularModelView.h"   // ibQueryId (via core.h) — NOT tabularModel.h, so that one can hold
                                         // ibDataDBComposer BY VALUE (breaks the dataComposer→queryLowering→queryable→
                                         // model include cycle). (ibComparisonType is no longer used here — the
                                         // L3 condition op is ibQueryFilterOp now, defined below.)
@@ -151,7 +151,7 @@ BACKEND_API ibBackendQueryProvider& ibDbTableProviderInstance();
 // dynamic-list UI types (ibFilterRow / ibSortOrder): the list layer translates
 // those into the conditions / sorts below. Field identification is BY
 // ATTRIBUTE (already resolved; the L4 text parser converts a name string into
-// the attribute / metaID).
+// the attribute / metaId).
 // ==========================================================================
 
 // A query-native WHERE condition: a resolved COLUMN, a comparison, a value.
@@ -313,7 +313,7 @@ struct ibQueryPredicate
 	// RefType — the TARGET TYPE, as the clsid a reference to it carries. A clsid rather than a
 	// metaobject pointer: it is what is stored in the row and what a value answers with, so both
 	// roads compare the same thing and neither has to reach for the metadata to do it.
-	ibClassID                   m_refTypeClsid = 0;
+	ibClassId                   m_refTypeClsid = 0;
 
 	std::vector<ibQueryPredicatePtr> m_children;        // And / Or (N) · Not (1)
 
@@ -344,7 +344,7 @@ struct ibQueryPredicate
 	}
 	// `<col> [NOT] REFS <type>` — the type test. The TARGET travels as its clsid, which is what both
 	// roads compare against: the stored `_RTRef` in SQL, the value's own class in RAM.
-	static ibQueryPredicatePtr RefType(const std::shared_ptr<const ibBackendQueryColumn>& col, ibClassID target, bool negated,
+	static ibQueryPredicatePtr RefType(const std::shared_ptr<const ibBackendQueryColumn>& col, ibClassId target, bool negated,
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path = {}) {
 		auto p = std::make_shared<ibQueryPredicate>();
 		p->m_kind = ibQueryPredicateKind::RefType; p->m_col = col; p->m_negated = negated;
@@ -693,7 +693,7 @@ public:
 		// Identity by model-id, NOT merely by name: two joined sources can each expose an attribute with
 		// the SAME name (e.g. "Reference"), and a name-only check would let BOTH claim the other's column —
 		// a join would then read a foreign field off this leaf's own SELECT * (fld<id>_TYPE not found).
-		// The model-id (attribute metaID) is application-unique, so each column belongs to exactly one.
+		// The model-id (attribute metaId) is application-unique, so each column belongs to exactly one.
 		if (col == nullptr) return false;
 		const std::shared_ptr<const ibBackendQueryColumn> mine = ResolveColumnByName(col->GetName());
 		return mine != nullptr && mine->GetColumnId() == col->GetColumnId();
@@ -770,9 +770,9 @@ public:
 	// physical table name (a temp / computed source has no friendlier name).
 	virtual ibString GetQueryName() const { return GetQueryTableName(); }
 
-	// This queryable's metaID (the parent-reference blob / tree filter needs it) — answered the same way:
+	// This queryable's metaId (the parent-reference blob / tree filter needs it) — answered the same way:
 	// by the source that holds a metaobject, 0 by the base.
-	virtual ibMetaID GetQueryTableId() const;
+	virtual ibQueryId GetQueryTableId() const;
 	// The metadata context the DB provider needs to reconstruct a column's value WITHOUT the
 	// attribute: a reference column rebuilds its ibValueReferenceDataObject from (clsid, blob) via
 	// metaData->GetTypeCtor, an enum its variant via metaData->Create*. A metaobject-backed source
@@ -980,7 +980,7 @@ public:
 
 	// no metadata guid; a table name only where it is read on the server — what its derived table goes under.
 	ibString GetQueryTableName() const override;
-	ibMetaID GetQueryTableId()    const override { return 0; }
+	ibQueryId GetQueryTableId()    const override { return 0; }
 
 	// ⭐ BUT IT DOES KNOW WHICH APPLICATION IT READS — the inner query's own. Answering "no
 	// metadata" made every reference published by a subquery UNWALKABLE: resolving a reference to its
@@ -1057,7 +1057,7 @@ public:
 	const std::shared_ptr<const ibBackendQueryColumn>& Origin() const { return m_origin; }
 
 	// IDENTITY — the one thing that is this column's own. Everything below is the origin's.
-	ibMetaID GetColumnId() const override { return m_id; }
+	ibQueryId GetColumnId() const override { return m_id; }
 
 	ibString           GetName()          const override { return m_origin->GetName(); }
 	ibString           GetSynonym()       const override { return m_origin->GetSynonym(); }
@@ -1092,7 +1092,7 @@ public:
 
 private:
 	std::shared_ptr<const ibBackendQueryColumn> m_origin;
-	ibMetaID                    m_id;
+	ibQueryId                    m_id;
 };
 
 class BACKEND_API ibAliasQueryable : public ibBackendQueryable
@@ -1141,7 +1141,7 @@ public:
 	virtual ibString  GetQueryTableAlias()             const override { return m_sqlAlias; }
 	virtual ibQueryRelPtr GetSourceRelation(const ibString& alias) const override { return m_origin->GetSourceRelation(alias); }
 	virtual const ibUniqueKey& GetQueryTableGuid()     const override { return m_origin->GetQueryTableGuid(); }
-	virtual ibMetaID  GetQueryTableId()                const override { return m_origin->GetQueryTableId(); }
+	virtual ibQueryId  GetQueryTableId()                const override { return m_origin->GetQueryTableId(); }
 	virtual ibString  GetQueryName()                   const override { return m_origin->GetQueryName(); }
 	virtual const ibMetaData* GetMetaData()            const override { return m_origin->GetMetaData(); }
 	virtual const class ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return m_origin->GetSourceMetaObject(); }

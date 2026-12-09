@@ -52,7 +52,7 @@ public:
 	ibTableViewCtrl(wxWindow* parent, long style)
 		: ibDataViewCtrl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, style) {}
 
-	virtual wxBitmap PictureById(const ibPictureID& picture) const override { return ibProtocolPictureById(picture); }
+	virtual wxBitmap PictureById(const ibPictureId& picture) const override { return ibProtocolPictureById(picture); }
 
 	// The row read of that handle — none: not among the rows read.
 	ibDataViewItem FindRow(long long handle) const
@@ -683,7 +683,7 @@ void ibValueModelTableBox::OnColumnClick(ibDataViewEvent& event)
 
 	// The studio's: the column selected in its editor (the desktop's) — there are no rows to sort.
 	if (GetVisualHost().IsStudioHost()) {
-		GetVisualHost().SelectControl(GetVisualHost().GetValueForm()->FindControlByID(column->GetModelColumn()));
+		GetVisualHost().SelectControl(GetVisualHost().GetValueForm()->FindControlById(column->GetModelColumn()));
 		return;
 	}
 	if (!column->IsSortable())
@@ -715,7 +715,7 @@ void ibValueModelTableBox::OnColumnReordered(ibDataViewEvent& event)
 	std::function<void(ibValueFrame*)> find = [&](ibValueFrame* control) {
 		for (unsigned int idx = 0; idx < control->GetChildCount(); idx++) {
 			ibValueFrame* const child = control->GetChild(idx);
-			if (child->GetControlID() == static_cast<long long>(column->GetModelColumn()))
+			if (child->GetControlId() == static_cast<long long>(column->GetModelColumn()))
 				columnObject = child;
 			else if (child->GetColumnHolder() == holderGroup)
 				holder = child;
@@ -745,8 +745,8 @@ void ibValueModelTableBox::OnColumnReordered(ibDataViewEvent& event)
 		return;
 	}
 	ibProtocolNode args;
-	args.SetValue(ibProtocol::ibEvent::Column, columnObject->GetControlID())
-		.SetValue(ibProtocol::ibEvent::Holder, holder != this ? holder->GetControlID() : 0)
+	args.SetValue(ibProtocol::ibEvent::Column, columnObject->GetControlId())
+		.SetValue(ibProtocol::ibEvent::Holder, holder != this ? holder->GetControlId() : 0)
 		.SetValue(ibProtocol::ibEvent::Position, static_cast<long long>(at));
 	Send(ibProtocol::ibEvent::ibKind::Move, args);
 }
@@ -814,7 +814,7 @@ void ibValueModelTableBox::OnHeaderEndResize(ibHeaderGenericCtrlEvent& event)
 		// The studio's: the width the column's property in the form, and the column selected (the desktop's
 		// SetWidthColumn and SelectControl).
 		if (GetVisualHost().IsStudioHost()) {
-			ibValueFrame* const control = GetVisualHost().GetValueForm()->FindControlByID(column->GetModelColumn());
+			ibValueFrame* const control = GetVisualHost().GetValueForm()->FindControlById(column->GetModelColumn());
 			if (control == nullptr)
 				return;
 			ibPropertyGate::SetValue(control, control->GetProperty(ibProtocol::ibForm::ibTable::Width),

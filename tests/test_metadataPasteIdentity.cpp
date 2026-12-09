@@ -2,7 +2,7 @@
 // OES Enterprise — what a PASTED subtree must not inherit: an identity.
 //
 // A metaobject's inner module (ibPropertyInnerModule, metaCollection/metaModuleObject.h)
-// travels as its WHOLE node — code, guid and metaID together — because LoadNode
+// travels as its WHOLE node — code, guid and metaId together — because LoadNode
 // is a full deserialization. So the module ADOPTS both identities off the
 // payload, and the paste has to hand both back:
 //
@@ -14,7 +14,7 @@
 //     object's modules kept the SOURCE's ids — two objects in one application
 //     answering to the same number, with the copy shadowed
 //     (ibFindMetaObjectById returns the original for both). Not cosmetic: the
-//     physical column is named `fld<id>`, and ibMetaData::GenerateNewID never
+//     physical column is named `fld<id>`, and ibMetaData::GenerateNewId never
 //     re-issues one for exactly that reason.
 //
 // Both are safe to reset for the same reason: an ordinary metaobject re-homes
@@ -85,7 +85,7 @@ struct PasteFixture {
 } // namespace
 
 // ⚠ THE DEFECT, fixed 2026-08-31 by making the paste call ResetAll() where it
-// called ResetGuid(). Two objects in one application answering to one metaID
+// called ResetGuid(). Two objects in one application answering to one metaId
 // is a silent wrong answer, not a refusal — and the number names a column.
 TEST(PropertyInnerModule, PasteNodeValue_ModuleCopiedFromAnotherObject_TakesAFreshMetaId)
 {
@@ -100,8 +100,8 @@ TEST(PropertyInnerModule, PasteNodeValue_ModuleCopiedFromAnotherObject_TakesAFre
 
 	// Independently created objects already have distinct module ids — so a
 	// failure below is the PASTE's doing, not the creation's.
-	const ibMetaID sourceId = sourceModule->GetMetaID();
-	const ibMetaID targetIdBefore = targetModule->GetMetaID();
+	const ibMetaId sourceId = sourceModule->GetMetaId();
+	const ibMetaId targetIdBefore = targetModule->GetMetaId();
 	ASSERT_NE(sourceId, targetIdBefore);
 
 	ibProperty* from = ModuleProperty(f.source);
@@ -113,7 +113,7 @@ TEST(PropertyInnerModule, PasteNodeValue_ModuleCopiedFromAnotherObject_TakesAFre
 	ASSERT_TRUE(from->CopyNodeValue(payload));
 	ASSERT_TRUE(to->PasteNodeValue(payload));
 
-	const ibMetaID targetIdAfter = ObjectModuleOf(f.target)->GetMetaID();
+	const ibMetaId targetIdAfter = ObjectModuleOf(f.target)->GetMetaId();
 
 	// It did NOT keep the source's number…
 	EXPECT_NE(sourceId, targetIdAfter);
@@ -187,8 +187,8 @@ TEST(PropertyInnerModule, PasteNodeValue_APlainProperty_CarriesOnlyItsValue)
 	ASSERT_NE(nullptr, f.source);
 	ASSERT_NE(nullptr, f.target);
 
-	// The owner's own metaID is not touched by pasting one of its properties.
-	const ibMetaID targetOwnId = f.target->GetMetaID();
+	// The owner's own metaId is not touched by pasting one of its properties.
+	const ibMetaId targetOwnId = f.target->GetMetaId();
 
 	ibProperty* fromComment = f.source->GetProperty(ibT("Comment"));
 	ibProperty* toComment = f.target->GetProperty(ibT("Comment"));
@@ -202,5 +202,5 @@ TEST(PropertyInnerModule, PasteNodeValue_APlainProperty_CarriesOnlyItsValue)
 	ASSERT_TRUE(toComment->PasteNodeValue(payload));
 
 	EXPECT_EQ(wxT("copied comment"), f.target->GetComment());
-	EXPECT_EQ(targetOwnId, f.target->GetMetaID());
+	EXPECT_EQ(targetOwnId, f.target->GetMetaId());
 }

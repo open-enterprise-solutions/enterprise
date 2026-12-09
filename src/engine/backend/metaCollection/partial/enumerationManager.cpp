@@ -39,7 +39,7 @@ void ibValueManagerDataObjectEnumeration::FillManagerMethods(ibMemberTable& help
 		helper.AppendProp(
 			object->GetName(),
 			true, false,
-			object->GetMetaID(),
+			object->GetAppMetaId(),
 			ibNOT_FOUND
 		);
 	}
@@ -56,7 +56,7 @@ bool ibValueManagerDataObjectEnumeration::SetPropVal(const long lPropNum, const 
 bool ibValueManagerDataObjectEnumeration::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	const ibValueMetaObject* valueObject =
-		m_metaObject->FindEnumObjectByFilter<ibMetaID>(m_members.GetPropData(lPropNum));
+		m_metaObject->FindEnumObjectByFilter<ibMetaId>(m_members.GetPropData(lPropNum));
 
 	if (valueObject == nullptr)
 		return false;

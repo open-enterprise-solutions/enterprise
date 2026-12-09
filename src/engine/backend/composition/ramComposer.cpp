@@ -54,18 +54,18 @@ std::vector<long> ibDataRamComposer::ComputeOrder() const
 	// author declared exactly as a list does.
 	const ibSettingsDescription settings = GetCurrentSettingsDesc();
 
-	struct RamFilter { ibMetaID m_col; std::vector<ibString> m_tail; ibString m_op; ibValue m_value; };
+	struct RamFilter { ibModelId m_col; std::vector<ibString> m_tail; ibString m_op; ibValue m_value; };
 	std::vector<RamFilter> filters;
 	// WHAT THIS READ IS SCOPED TO — the engine's own, ANDed with the setting below. Never the
 	// reader's filter: that is a tree, and it comes through `settings.m_filter`.
 	for (size_t i = 0; i < ScopeCount(); ++i) {
 		ibString path, op; ibValue value;
 		if (!GetScopeAt(i, path, op, value)) continue;
-		ibMetaID col; std::vector<ibString> tail;
+		ibModelId col; std::vector<ibString> tail;
 		if (!m_storage->SplitField(path, col, tail)) continue;
 		filters.push_back({ col, std::move(tail), op, value });
 	}
-	struct RamSort { ibMetaID m_col; std::vector<ibString> m_tail; bool m_ascending; };
+	struct RamSort { ibModelId m_col; std::vector<ibString> m_tail; bool m_ascending; };
 	std::vector<RamSort> sorts;
 
 	// THE ORDER IN FORCE, and there is only one place it can come from. This had a SECOND road under
@@ -73,7 +73,7 @@ std::vector<long> ibDataRamComposer::ComputeOrder() const
 	// imperative `Sort()` wrote went there, so a RAM table with a sort setting ignored being sorted
 	// (2026-08-24). One store now: `Sort()` writes the reader's section, which is what this reads.
 	for (const ibSortLineDescription& line : settings.m_sort.m_lines) {
-		ibMetaID col; std::vector<ibString> tail;
+		ibModelId col; std::vector<ibString> tail;
 		if (line.m_path.IsEmpty() || !m_storage->SplitField(line.m_path, col, tail)) continue;
 		sorts.push_back({ col, std::move(tail), line.m_ascending });
 	}
@@ -87,7 +87,7 @@ std::vector<long> ibDataRamComposer::ComputeOrder() const
 	std::vector<ibString> filterPaths;
 	for (const ibFilterNodeDescription& node : filter.m_nodes)
 		AppendFilterFields(filterPaths, node);
-	struct RamField { ibMetaID m_col = ibNOT_FOUND; std::vector<ibString> m_tail; bool m_resolved = false; };
+	struct RamField { ibModelId m_col = ibNOT_FOUND; std::vector<ibString> m_tail; bool m_resolved = false; };
 	std::vector<RamField> filterFields(filterPaths.size());
 	for (size_t i = 0; i < filterPaths.size(); ++i)
 		filterFields[i].m_resolved = m_storage->SplitField(filterPaths[i], filterFields[i].m_col, filterFields[i].m_tail);
@@ -164,7 +164,7 @@ ibSelectorTree ibDataRamComposer::ComputeTree(const std::vector<long>& order)
 {
 	const ibMetaData* const metaData = m_metaData != nullptr ? m_metaData : ibApplicationInstance::GetActiveMetaData();
 	const ibValueModel::ibValueModelColumnCollection* columns = m_storage != nullptr ? m_storage->Columns() : nullptr;
-	struct Rung { ibMetaID m_col = ibNOT_FOUND; std::vector<ibString> m_tail; ibString m_name; ibQueryDimUnfold m_kind = ibQueryDimUnfold::Elements; };
+	struct Rung { ibModelId m_col = ibNOT_FOUND; std::vector<ibString> m_tail; ibString m_name; ibQueryDimUnfold m_kind = ibQueryDimUnfold::Elements; };
 	std::vector<Rung> rungs;
 	ibQueryRamTable table;
 	for (size_t i = 0; columns != nullptr && i < GroupCount(); ++i) {
@@ -173,22 +173,22 @@ ibSelectorTree ibDataRamComposer::ComputeTree(const std::vector<long>& order)
 		if (!GetGroupAt(i, path, rung.m_kind) || path.IsEmpty() || !m_storage->SplitField(path, rung.m_col, rung.m_tail))
 			continue;
 		ibQueryConstructorField head;   // the head column, walked by its tail as WalkPath walks — in that application
-		if (const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = columns->GetColumnByID(static_cast<unsigned int>(rung.m_col))) {
+		if (const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* info = columns->GetColumnById(static_cast<unsigned int>(rung.m_col))) {
 			head.m_name = info->GetColumnName();
 			head.m_type = info->GetColumnTypeValue();
 		}
 		rung.m_name = ibString::Format(ibT("Rung%u"), static_cast<unsigned int>(rungs.size() + 1));
-		table.AddColumn(static_cast<ibMetaID>(rungs.size() + 1), rung.m_name,
+		table.AddColumn(static_cast<ibQueryId>(rungs.size() + 1), rung.m_name,
 			ibQueryConstructorModel(metaData).WalkFrom(head, rung.m_tail).m_type);
 		rungs.push_back(std::move(rung));
 	}
 	const ibString place = ibT("Place");
-	const ibMetaID placeColumn = static_cast<ibMetaID>(rungs.size() + 1);
+	const ibQueryId placeColumn = static_cast<ibQueryId>(rungs.size() + 1);
 	table.AddColumn(placeColumn, place, ibTypeDescription(g_valueNumberCLSID));
 	for (const long index : order) {
 		const long row = table.AppendRow();
 		for (size_t k = 0; k < rungs.size(); ++k)
-			table.SetCell(row, static_cast<ibMetaID>(k + 1), m_storage->ResolveField(index, rungs[k].m_col, rungs[k].m_tail));
+			table.SetCell(row, static_cast<ibQueryId>(k + 1), m_storage->ResolveField(index, rungs[k].m_col, rungs[k].m_tail));
 		table.SetCell(row, placeColumn, ibValue(ibNumber(static_cast<int>(index))));
 	}
 
@@ -207,19 +207,19 @@ ibSelectorTree ibDataRamComposer::ComputeTree(const std::vector<long>& order)
 
 	// …and its cells under the ids the caller reads them by: the read keyed them by its own columns.
 	// Asked by the OUTPUT's name: the column behind it may be the one the read drained the rows into (ReadVisibleRows).
-	std::vector<std::pair<ibMetaID, ibMetaID>> rekey;   // the read's column → rung k + 1 / kRowColumn
+	std::vector<std::pair<ibQueryId, ibQueryId>> rekey;   // the read's column → rung k + 1 / kRowColumn
 	for (const ibQueryLowering::ibQueryOutputColumn& column : schema) {
 		if (column.m_col == nullptr)
 			continue;
 		for (size_t k = 0; k < rungs.size(); ++k)
 			if (column.m_name.IsSameAs(rungs[k].m_name, false))
-				rekey.emplace_back(column.m_col->GetColumnId(), static_cast<ibMetaID>(k + 1));
+				rekey.emplace_back(column.m_col->GetColumnId(), static_cast<ibQueryId>(k + 1));
 		if (column.m_name.IsSameAs(place, false))
 			rekey.emplace_back(column.m_col->GetColumnId(), ibRamValueStorage::kRowColumn);
 	}
 	const std::function<void(ibSelectorTree::Node&)> rekeyed = [&](ibSelectorTree::Node& node) {
 		ibRowMetaValues values;
-		for (const std::pair<ibMetaID, ibMetaID>& ids : rekey)
+		for (const std::pair<ibQueryId, ibQueryId>& ids : rekey)
 			if (const ibValue* cell = node.m_values.find_value(ids.first))
 				values[ids.second] = *cell;
 		node.m_values = std::move(values);
@@ -360,11 +360,11 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 	driver.OnOutputBegin(info);
 
 	// Split each field ONCE — the walk is per row, and the split is per field.
-	struct RamField { ibMetaID m_col; std::vector<ibString> m_tail; bool m_resolved; };
+	struct RamField { ibModelId m_col; std::vector<ibString> m_tail; bool m_resolved; };
 	std::vector<RamField> resolved;
 	resolved.reserve(fields.size());
 	for (const ibString& field : fields) {
-		ibMetaID col = ibNOT_FOUND; std::vector<ibString> tail;
+		ibModelId col = ibNOT_FOUND; std::vector<ibString> tail;
 		const bool ok = m_storage->SplitField(field, col, tail);
 		resolved.push_back({ col, std::move(tail), ok });
 	}
@@ -381,7 +381,7 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 	std::vector<RamField> keys;
 	keys.reserve(groupPaths.size());
 	for (const ibString& path : groupPaths) {
-		ibMetaID col = ibNOT_FOUND; std::vector<ibString> tail;
+		ibModelId col = ibNOT_FOUND; std::vector<ibString> tail;
 		const bool ok = m_storage->SplitField(path, col, tail);
 		keys.push_back({ col, std::move(tail), ok });
 	}
@@ -484,7 +484,7 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 				if (rung >= keyAt.size())
 					continue;
 				const ibValue above = keyAt[rung];
-				const ibValue* key = child->m_values.find_value(static_cast<ibMetaID>(child->m_level));
+				const ibValue* key = child->m_values.find_value(static_cast<ibQueryId>(child->m_level));
 				keyAt[rung] = key != nullptr ? *key : ibValue();
 				std::vector<ibValue> heading(fields.size(), ibValue(ibValueTypes::TYPE_NULL));
 				for (size_t f = 0; f < fields.size(); ++f)

@@ -79,7 +79,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 		const ibString registerName = GetName();
 		const unsigned int chartCount = m_propertyChartOfAccounts->GetValueAsMetaDesc().GetTypeCount();
 
-		out.Shared(GetMetaID(), GetPhysicalTableName()).m_beforeChange +=
+		out.Shared(GetAppMetaId(), GetPhysicalTableName()).m_beforeChange +=
 			[registerName, chartCount](const ibSchemaTable*, ibRestructureInfo* report) -> bool {
 				if (chartCount == 1)
 					return true;
@@ -178,7 +178,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 				totals == nullptr ? _("totals table") : _("account"));
 
 		const ibString totalsName = GetTotalsTableNameDB(creditSide);
-		ibSchemaTable& t = out.Shared(totals->GetMetaID(), totalsName);
+		ibSchemaTable& t = out.Shared(totals->GetAppMetaId(), totalsName);
 
 		// --- structure: the period, the account, its breakdown, the register's dimensions ----------
 		const std::shared_ptr<const ibBackendQueryColumn> periodCol = t.Scaffold(ibBackendColumnRawDB::Date(periodField));
@@ -186,7 +186,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 		// IDENTITY, as the shard column's (ibRegSplitIntoKey): a base built before it gets it by ALTER. Numbered over
 		// the period (ibRegDerivedColumnId), whose own number is free here: the period is scaffold.
 		const std::shared_ptr<const ibBackendQueryColumn> unitCol = ibBackendColumnRawDB::Number(PeriodUnitColumnName(),
-			ibRegDerivedColumnId(GetRegisterPeriod()->GetMetaID()), /*precision*/ 2);
+			ibRegDerivedColumnId(GetRegisterPeriod()->GetColumnId()), /*precision*/ 2);
 		t.Add(unitCol);
 		t.Add(account->GetQueryColumn());   // same physical fields as the movements, so a trigger reads NEW.<field> directly
 
@@ -237,7 +237,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 		//
 		// The column carries an IDENTITY rather than being scaffold: turning the switch ADDS a physical
 		// column to an existing table (and turning it back REMOVES one), and scaffold columns are
-		// created with their table and never migrated. The totals object's own metaID names it — there
+		// created with their table and never migrated. The totals object's own metaId names it — there
 		// is exactly one shard column per totals table and it belongs to that table.
 		const bool split = IsTotalsSplitEnabled();
 		const bool sharded = ibRegSplitIntoKey(t, totals, ShardColumnName(), split, keyCols);
@@ -252,10 +252,10 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 		// (§ above) as much as the value does — so the identity is carried by a hash column instead, and
 		// ibDeclareDerivedKey decides which of the two shapes this engine gets.
 		//
-		// The totals object's metaID names that column as a VIRTUAL column of it (ibRegDerivedColumnId) —
+		// The totals object's metaId names that column as a VIRTUAL column of it (ibRegDerivedColumnId) —
 		// an identity, as the shard column's one paragraph up is, and for the same reason: the column
 		// has to be ADDABLE to a table that already exists.
-		ibDeclareDerivedKey(t, totalsName, keyCols, ibRegDerivedColumnId(totals->GetMetaID()));
+		ibDeclareDerivedKey(t, totalsName, keyCols, ibRegDerivedColumnId(totals->GetAppMetaId()));
 
 		// ⭐⭐ AND THE INDEXES A READING OF ONE ACCOUNT RIDES — the account FIRST, the unit and the period after it.
 		//
@@ -391,13 +391,13 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 			const ibString resField = ibRegValueField(res);
 
 			// Accumulating columns carry an IDENTITY (not scaffold), so the differ can add and drop
-			// them as the register gains resources. The two ids derive from the resource's own metaID —
-			// the credit one a VIRTUAL column's, synthetic (ibRegDerivedColumnId): negative, so no metaID
-			// can be it. (It was the metaID with a high bit set, a range nobody had claimed yet rather than
+			// them as the register gains resources. The two ids derive from the resource's own metaId —
+			// the credit one a VIRTUAL column's, synthetic (ibRegDerivedColumnId): negative, so no metaId
+			// can be it. (It was the metaId with a high bit set, a range nobody had claimed yet rather than
 			// one nobody can; the id is not stored, both snapshots compute it, so the change moved no column.)
 			const auto declareColumn = [&](bool credit) {
 				const ibString name = resField + (credit ? ibT("_Cr") : ibT("_Dr"));
-				const ibMetaID id   = credit ? ibRegDerivedColumnId(res->GetMetaID()) : res->GetMetaID();
+				const ibQueryId id   = credit ? ibRegDerivedColumnId(res->GetColumnId()) : res->GetColumnId();
 				// The figure is stored in the RESOURCE's own precision (ibRegAccumulatorColumn) — declared
 				// flat, the column was NUMERIC(18,0) and a resource carrying kopecks lost them on the way
 				// INTO the totals, whatever the movements held.
@@ -671,7 +671,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 		columns.push_back(ibTempColumn(
 			figureName, ibAcctTurnoverField(ibRegValueField(resource), credit),
 			// Numbered over the resource, by side (ibRegDerivedColumnId).
-			resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetMetaID(), credit ? 2 : 1), GetMetaData(),
+			resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetColumnId(), credit ? 2 : 1), GetMetaData(),
 			// …and the caption, from the same pair the name is built from.
 			ibRegColumnCaptionOf(resource->GetSynonym(), ibRegSidedCaption(ibRegFigure::Turnover, credit)),
 			ibBackendQueryColumn::Kind::Computed)

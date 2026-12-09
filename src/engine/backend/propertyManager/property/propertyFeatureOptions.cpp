@@ -42,7 +42,7 @@ bool ibPropertyFeatureOptions::IsAvailable() const
 		return true;
 
 	const ibPropertyObject* owner = m_owner;   // CONST overload — the non-const one returns null (see propertyObject.h)
-	const std::set<ibMetaID> options(named.m_listMetaClass.begin(), named.m_listMetaClass.end());
+	const std::set<ibAppMetaId> options(named.m_listMetaClass.begin(), named.m_listMetaClass.end());
 	return ibFeatureOptionGate::IsAvailable(owner != nullptr ? owner->GetMetaData() : nullptr, options);
 }
 

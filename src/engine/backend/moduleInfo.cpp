@@ -49,7 +49,7 @@ void ibRuntimeModuleDataObject::ExecEventHandlers(const ibValueMetaObjectModuleB
 	// WHO TAKES THIS EVENT, asked first: by its number (its name's hash, a UTF-8 pass over it — made once, not
 	// once per handler) and by the value's type. Nobody — the event is over here, and nothing below is paid for.
 	const long eventId = ibValueMetaObjectEventHandler::EventId(strEventName);
-	const ibClassID sourceType = source->GetClassType();
+	const ibClassId sourceType = source->GetClassType();
 	std::vector<const ibValueMetaObjectEventHandler*> taking;
 	for (const ibValueMetaObjectEventHandler* handler : handlers)
 		if (handler != nullptr && !handler->IsDeleted() && handler->Handles(sourceType, eventId))

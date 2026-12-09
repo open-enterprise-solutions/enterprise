@@ -69,8 +69,8 @@ struct ibSourceBinding
 // A synthetic scalar column the totals lowering builds: it reads a value the door projected under a
 // distinct cursor alias (a computed measure `1 AS test`; a dot-walk dimension's leaf `Parent.Code`),
 // STRAIGHT off the cursor by that alias, under a UNIQUE synthetic model id. This is what lets the
-// metaID-keyed totals fold read it as a normal column — AND keeps a self-referential dimension
-// (Parent.Code, whose leaf shares a metaID with the row's own attribute) from clashing with the main
+// metaId-keyed totals fold read it as a normal column — AND keeps a self-referential dimension
+// (Parent.Code, whose leaf shares a metaId with the row's own attribute) from clashing with the main
 // table. The column stamps its own kind onto the ordinal it is handed, which is what makes the id
 // negative and distinct from every other minted one (ibBackendQueryColumn::SyntheticId).
 class ibSyntheticScalarColumn : public ibBackendColumnRawDB
@@ -78,11 +78,11 @@ class ibSyntheticScalarColumn : public ibBackendColumnRawDB
 public:
 	// Takes the ordinary running number and stamps its own kind on it inside, like every synthetic
 	// column here — the caller hands a plain ordinal and knows nothing about the layout.
-	ibSyntheticScalarColumn(const ibString& alias, ibMetaID id, RawType type = RawType::Number)
+	ibSyntheticScalarColumn(const ibString& alias, ibQueryId id, RawType type = RawType::Number)
 		: ibBackendColumnRawDB(alias, type), m_id(SyntheticId(SyntheticKind::Output, id)) {}
-	ibMetaID GetColumnId() const override { return m_id; }
+	ibQueryId GetColumnId() const override { return m_id; }
 private:
-	ibMetaID m_id;
+	ibQueryId m_id;
 };
 
 // The translation's (queryLowering.cpp), asked by the check and the package:

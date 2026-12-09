@@ -19,7 +19,7 @@ void ibValueMetaObjectStoredValue::ContributeTables(ibSchemaSnapshot& out) const
 	// (GetPhysicalTableName is static "sys_const"), and the table itself is owned by CreateConstantSQLTable
 	// (its DEFAULT '6' PRIMARY KEY single-row scaffold the snapshot can't model). So every constant
 	// merges its value column into the one external sys_const entry; the differ manages only the columns.
-	static const ibMetaID kSysConstTableId = (ibMetaID)0x40000001;   // sentinel — sys_const is not a single metaobject
+	static const ibAppMetaId kSysConstTableId = (ibMetaId)0x40000001;   // sentinel — sys_const is not a single metaobject
 
 	// Shared find-or-create: the first constant marks it external + sets the handle; each constant Adds
 	// its VALUE COLUMN. No rows — a constant is structure only.

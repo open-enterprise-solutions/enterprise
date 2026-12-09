@@ -40,12 +40,12 @@ struct SectionFix {
 			cfg.CreateMetaObject(g_metaSectionCLSID, root, /*runObject*/ false));
 	}
 
-	ibValueMetaObject* Include(const ibClassID& kind, const ibString& name, bool inSection = true) {
+	ibValueMetaObject* Include(const ibClassId& kind, const ibString& name, bool inSection = true) {
 		ibValueMetaObject* object = cfg.CreateMetaObject(kind, root, /*runObject*/ false);
 		if (object != nullptr) {
 			cfg.RenameMetaObject(object, name);
 			if (inSection)
-				object->SetInterface(section->GetMetaID(), true);
+				object->SetInterface(section->GetAppMetaId(), true);
 		}
 		return object;
 	}
@@ -146,7 +146,7 @@ TEST(SectionInterfaceItems, AnEmptySection_ShowsNothing)
 
 // =============================================================================
 // COMMAND GROUPS — a command names its group in Group: one of the platform's (the area) or one the
-// application declares (its metaID). The section files a command under a declared group there, and in
+// application declares (its metaId). The section files a command under a declared group there, and in
 // no platform area.
 // =============================================================================
 
@@ -168,7 +168,7 @@ TEST(SectionInterfaceItems, ACommandInADeclaredGroup_IsShownUnderThatGroupAndInN
 	ibValueMetaObjectCommandGroup* group = dynamic_cast<ibValueMetaObjectCommandGroup*>(
 		f.cfg.CreateMetaObject(g_metaCommandGroupCLSID, f.root, /*runObject*/ false));
 	ASSERT_NE(nullptr, group);
-	ibValueMetaObject* command = IncludeCommand(f, wxT("PrintAll"), group->GetMetaID());
+	ibValueMetaObject* command = IncludeCommand(f, wxT("PrintAll"), group->GetMetaId());
 	ASSERT_NE(nullptr, command);
 
 	std::vector<ibValueMetaObject*> inGroup, normal;
@@ -191,7 +191,7 @@ TEST(SectionInterfaceItems, ACommandInAFormCommandBarGroup_IsNotOnTheSectionPage
 	ASSERT_NE(nullptr, group);
 	group->GetProperty(ibT("Category"))->SetValue(ibVariant((long)ibCommandGroupCategory_FormCommandBar));
 	ASSERT_EQ(ibCommandGroupCategory_FormCommandBar, group->GetCategory());
-	ibValueMetaObject* command = IncludeCommand(f, wxT("PrintInvoice"), group->GetMetaID());
+	ibValueMetaObject* command = IncludeCommand(f, wxT("PrintInvoice"), group->GetMetaId());
 	ASSERT_NE(nullptr, command);
 
 	std::vector<ibValueMetaObject*> normal;

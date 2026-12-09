@@ -28,7 +28,7 @@ bool HoldsText(const ibTypeDescription& type)
 {
 	if (type.GetClsidCount() == 0 || type.ContainType(ibValueTypes::TYPE_STRING))
 		return true;
-	for (const ibClassID& clsid : type.GetClsidList()) {
+	for (const ibClassId& clsid : type.GetClsidList()) {
 		if (::IsReference(clsid))
 			return true;
 	}
@@ -52,7 +52,7 @@ ibDialogSearch::ibDialogSearch(wxWindow* parent, const ibProtocolNode& request)
 	ibValueReferenceDataObject::ReadReferences(request.FindChild(ibSearch::References));
 	m_fields = ibReadSettingsFields(request.FindChild(ibSearch::Fields));
 	m_column = new ibChoice(this, wxID_ANY);
-	const ibMetaID current = request.GetInt(ibSearch::Column);
+	const ibMetaId current = request.GetInt(ibSearch::Column);
 	for (const ibSettingsPlainField& field : m_fields) {
 		const int at = m_column->Append(field.m_presentation.IsEmpty() ? field.m_name : field.m_presentation);
 		if (field.m_id == current)
@@ -128,7 +128,7 @@ bool ibDialogSearch::HasQuickChoice() const
 {
 	// As a settings window's value cell answers (ibFilterValueRenderer): a number and a date have one — the calculator,
 	// the calendar — and a value that offers what it is picked among, a flag's or an enumeration's.
-	const ibValueTypes vt = ibValue::GetVTByID(m_held.GetClassType());
+	const ibValueTypes vt = ibValue::GetVTById(m_held.GetClassType());
 	if (vt == ibValueTypes::TYPE_NUMBER || vt == ibValueTypes::TYPE_DATE)
 		return true;
 	std::vector<ibValue> offered;
@@ -211,7 +211,7 @@ void ibDialogSearch::TakeField()
 		return;
 	}
 	// A number, a date, a text typed — read as the column's type; a reference is chosen, not typed.
-	const ibValueTypes vt = ibValue::GetVTByID(GetTypeDesc().GetFirstClsid());
+	const ibValueTypes vt = ibValue::GetVTById(GetTypeDesc().GetFirstClsid());
 	if (vt == ibValueTypes::TYPE_NUMBER || vt == ibValueTypes::TYPE_DATE || vt == ibValueTypes::TYPE_STRING
 		|| vt == ibValueTypes::TYPE_BOOLEAN)
 		m_held = ibValueTypeDescription::AdjustValue(GetTypeDesc(), ibValue(typed), GetMetaData());

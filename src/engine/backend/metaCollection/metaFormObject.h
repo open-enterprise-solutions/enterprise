@@ -71,7 +71,7 @@ public:
 	//
 	// The request is FIRST, as it is on the generic builder that calls this — one function name, one
 	// place for the same argument.
-	static ibFormPtr<ibBackendValueForm> CreateAndBuildForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator, const ibFormID& form_id,
+	static ibFormPtr<ibBackendValueForm> CreateAndBuildForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator, const ibFormId& form_id,
 		ibBackendControlFrame* ownerControl = nullptr,
 		ibSourceDataObject* srcObject = nullptr);
 
@@ -120,7 +120,7 @@ public:
 	/**
 	* Get type form
 	*/
-	virtual ibFormID GetTypeForm() const = 0;
+	virtual ibFormId GetTypeForm() const = 0;
 
 	//prepare menu for item
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items);
@@ -211,7 +211,7 @@ public:
 	/**
 	* Get type form
 	*/
-	virtual ibFormID GetTypeForm() const {
+	virtual ibFormId GetTypeForm() const {
 		return m_properyFormType->GetValueAsInteger();
 	}
 
@@ -297,7 +297,7 @@ class BACKEND_API ibValueMetaObjectSharedForm :
 	/**
 	* Get type form
 	*/
-	virtual ibFormID GetTypeForm() const { return defaultFormType; }
+	virtual ibFormId GetTypeForm() const { return defaultFormType; }
 
 #pragma region _form_builder_h_
 	//support form

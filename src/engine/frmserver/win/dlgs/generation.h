@@ -9,7 +9,7 @@
 class ibDialogGeneration {
 public:
 
-	bool ShowModal(ibMetaID& id);
+	bool ShowModal(ibAppMetaId& id);
 
 	ibDialogGeneration(const ibMetaData* metaData, const ibMetaDescription& metaType);
 

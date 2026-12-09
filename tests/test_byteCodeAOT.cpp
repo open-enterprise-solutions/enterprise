@@ -342,7 +342,7 @@ TEST(ByteCodeAOT, ListVarAllKinds) {
 	EXPECT_EQ(dst.m_listVar[4].m_strRealName, wxT("Catalogs"));
 	EXPECT_EQ(dst.m_listVar[4].m_strContext,  wxT("Manager"));
 	EXPECT_EQ(dst.m_listVar[4].m_parentRef,    3);
-	EXPECT_EQ(dst.m_listVar[4].m_clsid, (ibClassID)0x12345);
+	EXPECT_EQ(dst.m_listVar[4].m_clsid, (ibClassId)0x12345);
 }
 
 // An eval block's variables a lambda takes ride on the bytecode itself (v37) — the block's frame has no function to
@@ -432,7 +432,7 @@ TEST(ByteCodeAOT, ListFuncWithLocalsAndParams) {
 	EXPECT_EQ(a.m_lCodeLine,       100);
 	EXPECT_TRUE(a.m_bCodeRet);
 	EXPECT_EQ(a.m_lVarCount,       5);
-	EXPECT_EQ(a.m_returnClsid,     (ibClassID)0xABCDEF);
+	EXPECT_EQ(a.m_returnClsid,     (ibClassId)0xABCDEF);
 	EXPECT_EQ(a.m_kind,            ibFnKind::Export);
 	ASSERT_EQ(a.m_listCaptured.size(), 2u) << "what the function's lambdas take did not survive the round trip";
 	EXPECT_EQ(a.m_listCaptured[0].m_numArray, 0);
@@ -447,7 +447,7 @@ TEST(ByteCodeAOT, ListFuncWithLocalsAndParams) {
 	ASSERT_EQ(a.m_listParam.size(),         2u);
 	EXPECT_FALSE(a.m_listParam[0].m_bByValue);
 	EXPECT_TRUE(a.m_listParam[1].m_bByValue);
-	EXPECT_EQ(a.m_listParam[0].m_clsid, (ibClassID)0x111);
+	EXPECT_EQ(a.m_listParam[0].m_clsid, (ibClassId)0x111);
 	EXPECT_EQ(a.m_listParam[1].m_defaultValue.m_numArray, 5);
 	EXPECT_EQ(a.m_listParam[1].m_defaultValue.m_numIndex, 7);
 	EXPECT_EQ(a.m_listParam[0].m_strName, wxT("a"));

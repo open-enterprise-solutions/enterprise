@@ -95,12 +95,12 @@ bool FieldTypesOf(const ibMetaData* metaData, const ibValue& owner, const ibStri
 		if (attribute == nullptr || !stringUtils::IsSameAs(attribute->GetName(), field))
 			continue;
 
-		for (const ibClassID& clsid : attribute->GetTypeValueDesc().GetClsidList()) {
+		for (const ibClassId& clsid : attribute->GetTypeValueDesc().GetClsidList()) {
 
 			// TWO REGISTRIES, ASKED IN THE ORDER THAT MATTERS. An application type
 			// (CatalogRef.X, DocumentObject.Y) is the METADATA's and the platform has never heard
 			// of it; a String or a Date is the platform's. Asking the platform first is what
-			// `ibValue::GetNameObjectFromID` does, and it does not answer "no" — it throws.
+			// `ibValue::GetNameObjectFromId` does, and it does not answer "no" — it throws.
 			const ibCtorAbstractType* named = metaData->GetTypeCtor(clsid);
 			if (named == nullptr)
 				named = ibValue::GetAvailableCtor(clsid);
@@ -2690,7 +2690,7 @@ std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text, const ibValue
 		// Every branch an application's value, and none of them with the method.
 		bool judged = !receivers.empty();
 		for (const ibCaretValue& receiver : receivers) {
-			const ibClassID clsid = receiver.m_value.GetClassType();
+			const ibClassId clsid = receiver.m_value.GetClassType();
 			if ((!IsManager(clsid) && !IsObject(clsid) && !IsReference(clsid))
 				|| receiver.m_value.FindMethod(method) != ibNOT_FOUND) {
 				judged = false;

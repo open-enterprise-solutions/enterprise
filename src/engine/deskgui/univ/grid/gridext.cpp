@@ -2153,15 +2153,15 @@ bool ibGridStringTable::DeleteCols(size_t pos, size_t numCols)
 		return false;
 	}
 
-	int colID;
+	int colId;
 	if (GetView())
-		colID = GetView()->GetColAt(pos);
+		colId = GetView()->GetColAt(pos);
 	else
-		colID = pos;
+		colId = pos;
 
-	if (numCols > curNumCols - colID)
+	if (numCols > curNumCols - colId)
 	{
-		numCols = curNumCols - colID;
+		numCols = curNumCols - colId;
 	}
 
 	if (!m_colLabels.IsEmpty())
@@ -2169,9 +2169,9 @@ bool ibGridStringTable::DeleteCols(size_t pos, size_t numCols)
 		// m_colLabels stores just as many elements as it needs, e.g. if only
 		// the label of the first column had been set it would have only one
 		// element and not numCols, so account for it
-		int numRemaining = m_colLabels.size() - colID;
+		int numRemaining = m_colLabels.size() - colId;
 		if (numRemaining > 0)
-			m_colLabels.RemoveAt(colID, wxMin(numCols, numRemaining));
+			m_colLabels.RemoveAt(colId, wxMin(numCols, numRemaining));
 	}
 
 	if (numCols >= curNumCols)
@@ -2187,7 +2187,7 @@ bool ibGridStringTable::DeleteCols(size_t pos, size_t numCols)
 	{
 		for (row = 0; row < curNumRows; row++)
 		{
-			m_data[row].RemoveAt(colID, numCols);
+			m_data[row].RemoveAt(colId, numCols);
 		}
 
 		m_numCols -= numCols;
@@ -4073,7 +4073,7 @@ bool ibGrid::Redimension(ibGridTableMessage& msg)
 
 		if (!m_rowAt.IsEmpty())
 		{
-			int rowID = GetRowAt(pos);
+			int rowId = GetRowAt(pos);
 
 			m_rowAt.RemoveAt(pos, numRows);
 
@@ -4081,7 +4081,7 @@ bool ibGrid::Redimension(ibGridTableMessage& msg)
 			int rowPos;
 			for (rowPos = 0; rowPos < m_numRows; rowPos++)
 			{
-				if (m_rowAt[rowPos] > rowID)
+				if (m_rowAt[rowPos] > rowId)
 					m_rowAt[rowPos] -= numRows;
 			}
 		}
@@ -4205,7 +4205,7 @@ bool ibGrid::Redimension(ibGridTableMessage& msg)
 
 		if (!m_colAt.IsEmpty())
 		{
-			int colID = GetColAt(pos);
+			int colId = GetColAt(pos);
 
 			m_colAt.RemoveAt(pos, numCols);
 
@@ -4213,7 +4213,7 @@ bool ibGrid::Redimension(ibGridTableMessage& msg)
 			int colPos;
 			for (colPos = 0; colPos < m_numCols; colPos++)
 			{
-				if (m_colAt[colPos] > colID)
+				if (m_colAt[colPos] > colId)
 					m_colAt[colPos] -= numCols;
 			}
 		}

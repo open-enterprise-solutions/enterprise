@@ -16,7 +16,7 @@
 class ibPGHyperLinkProperty : public ibPGProperty {
 public:
 
-	ibPGHyperLinkProperty(ibMetaID id = 0, const ibMetaData& metaData = ibMetaData(), const wxString& label = ibPG_LABEL,
+	ibPGHyperLinkProperty(const ibAppMetaId& id = 0, const ibMetaData& metaData = ibMetaData(), const wxString& label = ibPG_LABEL,
 		const wxString& name = ibPG_LABEL, const ibVariant& value = ibVariant());
 	virtual ~ibPGHyperLinkProperty();
 
@@ -34,7 +34,7 @@ public:
 	virtual void RefreshChildren();
 
 protected:
-	ibMetaID m_metaId = 0;
+	ibAppMetaId m_metaId = 0;
 	ibMetaData m_metaData;
 private:
 	IB_PG_DECLARE_PROPERTY_CLASS(ibPGHyperLinkProperty);

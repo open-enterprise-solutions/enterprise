@@ -38,15 +38,15 @@ const ibTypeDescription kNoType;
 // Minimal column — name + model id (the row read key). No metaobject. For the fold below.
 class TestCol : public ibBackendQueryColumn {
 public:
-	TestCol(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	TestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
@@ -252,7 +252,7 @@ TEST_F(ParityFix, In_EmptySetMatchesNothing)
 // decimal vs SQLite float differ in representation (a separate numeric-tolerance concern).
 TEST(QueryParityAgg, AggregatesIgnoreNull)
 {
-	const ibMetaID KEY = 10, PARENT = 11, BONUS = 12;
+	const ibQueryId KEY = 10, PARENT = 11, BONUS = 12;
 	const auto key    = std::make_shared<TestCol>(wxT("k"), KEY);
 	const auto parent = std::make_shared<TestCol>(wxT("p"), PARENT);
 	const auto bonus  = std::make_shared<TestCol>(wxT("bonus"), BONUS);

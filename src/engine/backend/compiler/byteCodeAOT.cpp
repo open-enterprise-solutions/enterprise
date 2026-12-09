@@ -116,8 +116,8 @@ constexpr uint32_t kAOTMagic         = 0x31434250u; // 'PBC1' little-endian
 // writes the leading param-count std::int32_t nor the separate name block; each param's
 // name now rides inline in WriteParam/ReadParam. v14 blobs mis-align on the
 // dropped fields → bump rejects them → safe recompile + repopulate.
-// v16 (2026-06-28): ibClassID now carries a KIND in its high byte (clsid.h). Dynamic
-// metaobject ids changed from FNV("R_<metaID>"/…) to constructive (kind<<56 | metaID),
+// v16 (2026-06-28): ibClassId now carries a KIND in its high byte (clsid.h). Dynamic
+// metaobject ids changed from FNV("R_<metaId>"/…) to constructive (kind<<56 | metaId),
 // so every persisted/cached CLSID differs from v15. Bump rejects v15 → safe recompile +
 // repopulate (DB/application blobs holding old CLSIDs regenerate too).
 // v17 (2026-07-10): the `restrict` clause (KEY_RESTRICT) now records a pushdown AST for its
@@ -238,8 +238,8 @@ constexpr uint32_t kAOTMagic         = 0x31434250u; // 'PBC1' little-endian
 //    read the operand's field. Cached bytecode written by the old compiler holds that If; the new
 //    interpreter writes the comparison's answer with its tag, into another field, and the old If
 //    would read the one nobody wrote. And / Or answer a boolean by the same rule and move with it.
-// 🛑 33 -> 34 (2026-09-27): A DYNAMIC CLASS ID CARRIES ITS METACLASS (clsid.h: kind | metaclass | metaID), and
-//    `AnyRef` / `CatalogRef` are spelled in those bits (any metaID) instead of a name hash. A blob keeps the
+// 🛑 33 -> 34 (2026-09-27): A DYNAMIC CLASS ID CARRIES ITS METACLASS (clsid.h: kind | metaclass | metaId), and
+//    `AnyRef` / `CatalogRef` are spelled in those bits (any metaId) instead of a name hash. A blob keeps the
 //    class ids its code was compiled against — a declared type, a `New` — and a v33 one names classes that
 //    are registered under other ids now.
 // 🛑 34 -> 35 (2026-09-30): A DATE CONSTANT IS AN ibDateTime (fdatetime.h) - a wall-clock reading counted from the
@@ -450,7 +450,7 @@ bool WriteVarInfo(ibWriterMemory& w, const ibByteCode::ibByteCodeVarInfo& v) {
 
 void ReadVarInfo(const ibReaderMemory& r, ibByteCode::ibByteCodeVarInfo& v) {
 	v.m_slotIndex = (long)r.r_s32();
-	v.m_clsid     = (ibClassID)r.r_u64();
+	v.m_clsid     = (ibClassId)r.r_u64();
 	v.m_kind      = (ibVarKind)r.r_u8();
 	v.m_parentRef = (long)r.r_s32();
 	r.r_stringZ(v.m_strRealName);
@@ -468,7 +468,7 @@ bool WriteParam(ibWriterMemory& w, const ibByteCode::ibByteParam& p) {
 
 void ReadParam(const ibReaderMemory& r, ibByteCode::ibByteParam& p) {
 	p.m_bByValue = (r.r_u8() != 0);
-	p.m_clsid  = (ibClassID)r.r_u64();
+	p.m_clsid  = (ibClassId)r.r_u64();
 	ReadParamRun(r, p.m_defaultValue);
 	r.r_stringZ(p.m_strName);
 }
@@ -526,7 +526,7 @@ bool ReadFunction(const ibReaderMemory& r, ibByteCode::ibByteFunction& f) {
 	f.m_lCodeLine       = (long)r.r_s32();
 	f.m_bCodeRet        = (r.r_u8() != 0);
 	f.m_lVarCount       = (long)r.r_s32();
-	f.m_returnClsid     = (ibClassID)r.r_u64();
+	f.m_returnClsid     = (ibClassId)r.r_u64();
 	f.m_kind            = (ibFnKind)r.r_u8();
 	f.m_valueCached     = (r.r_u8() != 0);
 	f.m_valueVariadic   = (r.r_u8() != 0);   // v23
@@ -654,7 +654,7 @@ bool ibByteCode::DeserializeAOT(const ibReaderMemory& r)
 
 	if (!ReadGuid(r, m_id))      return false;
 	if (!ReadGuid(r, m_version)) return false;
-	m_descriptorClsid = (ibClassID)r.r_u64();
+	m_descriptorClsid = (ibClassId)r.r_u64();
 
 	m_lStartModule    = (long)r.r_s32();
 	m_lVarCount       = (long)r.r_s32();

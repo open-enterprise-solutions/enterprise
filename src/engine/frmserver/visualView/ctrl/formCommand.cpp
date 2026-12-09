@@ -62,7 +62,7 @@ bool ibFormCommandValue::WriteProperty(ibDataNode& node) const
 
 bool ibFormCommandValue::ReadProperty(const ibDataNode& node)
 {
-	m_commandId = (ibMetaID)node.GetValue<int>(ibT("CommandId"));
+	m_commandId = (ibMetaId)node.GetValue<int>(ibT("CommandId"));
 	m_propertyName->SetNodeValue(node.GetProperty(m_propertyName->GetName()));
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
 	m_propertyPicture->SetNodeValue(node.GetProperty(m_propertyPicture->GetName()));

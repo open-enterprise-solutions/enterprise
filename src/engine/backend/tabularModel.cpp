@@ -63,7 +63,7 @@ ibValueModel::ibComposerNode::ibComposerNode(ibRowMetaValues values,
 // LIVE storage rows THROUGH this (m_valueTable set → the storage IS updated + the model refreshes); a DB-list
 // COPY node (m_valueTable null, self-contained) just mirrors into the copy for the inline editor (the grid is
 // read-only — a real edit goes through the object form). No write-back source / backing index any more.
-bool ibValueModel::ibComposerNode::SetValue(unsigned int col, const ibValue& variant, bool notify)
+bool ibValueModel::ibComposerNode::SetValue(ibModelId col, const ibValue& variant, bool notify)
 {
 	auto iterator = m_nodeValues.find(col);
 	if (iterator == m_nodeValues.end())
@@ -129,7 +129,7 @@ void ibValueModel::ibValueModelReturnLine::DispatchLinqMethod(ibLinqMethod metho
 		columns != nullptr ? columns->GetColumnByName(named->GetString()) : nullptr;
 	if (column == nullptr)
 		ibBackendRuntimeException::Error(_("The row has no column '%s' to aggregate by"), named->GetString());
-	GetValueByMetaID(column->GetColumnID(), ret);
+	GetValueByMetaId(column->GetColumnId(), ret);
 	// Min and Max compare whatever the column holds; Sum and Average add, and an item, a date or a text is not added up.
 	if ((method == ibLinqMethod::Sum || method == ibLinqMethod::Average)
 		&& !ret.IsEmpty() && ret.GetType() != ibValueTypes::TYPE_NUMBER)
@@ -144,7 +144,7 @@ void ibValueModel::DescribeReturnLine(ibMemberTable& helper) const
 		return;
 	for (unsigned int idx = 0; idx < columns->GetColumnCount(); ++idx)
 		if (const ibValueModelColumnCollection::ibValueModelColumnInfo* column = columns->GetColumnInfo(idx))
-			helper.AppendProp(column->GetColumnName(), column->GetColumnID());
+			helper.AppendProp(column->GetColumnName(), column->GetColumnId());
 }
 
 ibComposerNode* ibValueModelStorage::NewRow() const
@@ -159,7 +159,7 @@ ibComposerNode* ibValueModelStorage::NewRow() const
 			// Shared only what no row can write into — a primitive, a reference, an enumeration value, asked of the
 			// value's kind. Anything else (an array, a structure, a table) is one of its own for each row: a row that
 			// wrote into a shared one wrote into every row's.
-			const ibClassID clsid = empty.GetClassType();
+			const ibClassId clsid = empty.GetClassType();
 			if (::IsPrimitive(clsid) || ::IsReference(clsid) || ::IsEnum(clsid))   // the clsid kinds, not ibValue's own
 				m_newRow->AppendTableValue(column.first, std::move(empty));
 			else
@@ -187,7 +187,7 @@ ibValue ibValueModelStorage::TotalOf(const ibString& column) const
 	if (colInfo == nullptr)
 		ibBackendRuntimeException::Error(_("Table column '%s' not found"), column);
 
-	const ibMetaID id = static_cast<ibMetaID>(colInfo->GetColumnID());
+	const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
 	ibNumber total(0);
 	for (long row = 0; row < GetRowCount(); ++row) {
 		ibComposerNode* const node = m_storage.GetNode(row);
@@ -216,7 +216,7 @@ ibValue ibValueModelStorage::UnloadColumn(const ibString& column) const
 	if (colInfo == nullptr)
 		return values;   // no such column: an empty array, not an error - the same answer Find gives
 
-	const ibMetaID id = static_cast<ibMetaID>(colInfo->GetColumnID());
+	const ibModelId id = static_cast<ibMetaId>(colInfo->GetColumnId());
 	for (long row = 0; row < GetRowCount(); ++row) {
 		ibComposerNode* const node = m_storage.GetNode(row);
 		if (node != nullptr)
@@ -236,7 +236,7 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 	// The filter's columns are resolved FIRST: a name that is not a column is a mistake worth seeing, and
 	// "no rows" would be the wrong way to say it.
 	ibValueModelColumnCollection* const columns = GetColumnCollection();
-	struct Term { ibMetaID m_id; ibValue m_value; bool m_indexed; };
+	struct Term { ibModelId m_id; ibValue m_value; bool m_indexed; };
 	std::vector<Term> terms;
 	for (const auto& entry : filter->Values()) {
 		const ibString name = entry.key.GetString();
@@ -244,7 +244,7 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 			columns != nullptr ? columns->GetColumnByName(name) : nullptr;
 		if (colInfo == nullptr)
 			ibBackendRuntimeException::Error(_("Table column '%s' not found"), name);
-		terms.push_back({ static_cast<ibMetaID>(colInfo->GetColumnID()), entry.value, colInfo->IsColumnIndexed() });
+		terms.push_back({ static_cast<ibMetaId>(colInfo->GetColumnId()), entry.value, colInfo->IsColumnIndexed() });
 	}
 
 	ibValuePtr<ibValueArray> found(new ibValueArray());   // born held (development.md)
@@ -369,7 +369,7 @@ void ibValueModel::CancelFetch()
 
 // (GetSortModels DELETED — ibSortModel is gone. The sort is L5 (the composer, by field NAME); the few
 //  consumers that needed a {col-id, asc} pair — the keyset anchor + the frontend header arrows — now read
-//  m_composer.GetSortAt + GetColumnIDByName inline, each at the point of use. Max: "ibSortModel is either part
+//  m_composer.GetSortAt + GetColumnIdByName inline, each at the point of use. Max: "ibSortModel is either part
 //  of L5, or removed entirely" — L5 is name-based, so it was removed.)
 
 void ibDataViewModelProvider::SubmitFetchAsync(std::function<void()> work)
@@ -559,12 +559,12 @@ bool ibValueModel::HasAttrByRow(const ibDataViewItem& row) const
 // (moved in from the fetch as it is), or, for a row that carries none while the setting declares rules (a table in
 // memory, a heading folded in memory), the rules asked of the row now. The grid's attribute and the cell's text are
 // both read off it.
-bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, unsigned int col, ibCompositionAttr& attr) const
+bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, ibModelId col, ibCompositionAttr& attr) const
 {
 	const ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr)
 		return false;
-	if (const ibCompositionAttr* kept = node->GetCompositionAttr(static_cast<ibMetaID>(col))) {
+	if (const ibCompositionAttr* kept = node->GetCompositionAttr(static_cast<ibMetaId>(col))) {
 		attr = *kept;
 		return !attr.IsDefault();
 	}
@@ -578,7 +578,7 @@ bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, unsigned i
 	const std::vector<ibCompositionRule> rules = ibCompositionRulesOf(composer.GetCurrentConditionalAppearanceDesc(), composer.GetMetaData());
 	std::deque<ibValue> read;   // what the engine is handed stays where it is while the condition is read
 	const ibCompositionValueOf valueOf = [this, node, &read](const ibString& path) -> const ibValue* {
-		const ibMetaID id = GetColumnIDByName(path);
+		const ibModelId id = GetColumnIdByName(path);
 		ibValue value;
 		if (id == ibNOT_FOUND || !node->GetValue(id, value))
 			return nullptr;
@@ -588,7 +588,7 @@ bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, unsigned i
 	ibCompositionAttr own;
 	const bool held = ibCompositionSayRules(rules, composer.GetMetaData(), valueOf, composer.SubtreeOf(), attr,
 		[this, col, &own](const ibString& field, const ibCompositionAttr& said) {
-			if (GetColumnIDByName(field) == static_cast<ibMetaID>(col))
+			if (GetColumnIdByName(field) == static_cast<ibMetaId>(col))
 				own.Say(said);
 		});
 	attr.Say(own);   // the column's own over the line's, as the walk lays them
@@ -628,7 +628,7 @@ ibDataViewItemAttr ibWidgetAttrOf(const ibCompositionAttr& drawn)
 } // namespace
 
 // ⭐ A ROW'S CONDITIONAL APPEARANCE, as the grid's attribute — see the header.
-bool ibValueModel::GetAttrByRow(const ibDataViewItem& row, unsigned int col, ibDataViewItemAttr& attr) const
+bool ibValueModel::GetAttrByRow(const ibDataViewItem& row, ibModelId col, ibDataViewItemAttr& attr) const
 {
 	if (!HasAttrByRow(row))
 		return false;   // no conditional appearance — nothing made to ask
@@ -639,7 +639,7 @@ bool ibValueModel::GetAttrByRow(const ibDataViewItem& row, unsigned int col, ibD
 	return !attr.IsDefault();
 }
 
-void ibValueModel::GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const
+void ibValueModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const
 {
 	GetValueByRow(variant, item, col);
 	if (!HasAttrByRow(item))
@@ -650,7 +650,7 @@ void ibValueModel::GetValue(ibVariant& variant, const ibDataViewItem& item, unsi
 		return;
 	ibValue value;
 	if (const ibComposerNode* node = GetViewData<ibComposerNode>(item))
-		node->GetValue(static_cast<ibMetaID>(col), value);
+		node->GetValue(static_cast<ibMetaId>(col), value);
 	ibString text;
 	if (drawn.TextOf(value, text))
 		variant = ibValue(text);
@@ -811,19 +811,19 @@ const ibFormatString& ibValueModel::ibValueModelColumnCollection::ibValueModelCo
 	return ibBackendTypeApplicationFactory::GetFormatFromColumn(s_none, GetColumnType());
 }
 
-const ibFormatString& ibValueModel::ibValueModelColumnCollection::GetColumnFormat(unsigned int col) const
+const ibFormatString& ibValueModel::ibValueModelColumnCollection::GetColumnFormat(ibModelId col) const
 {
 	static const ibFormatString s_none;
-	const ibValueModelColumnInfo* column = GetColumnByID(col);
+	const ibValueModelColumnInfo* column = GetColumnById(col);
 	return column != nullptr ? column->GetColumnFormat() : s_none;
 }
 
-ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* ibValueModel::ibValueModelColumnCollection::GetColumnByID(unsigned int col) const
+ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* ibValueModel::ibValueModelColumnCollection::GetColumnById(ibModelId col) const
 {
 	for (unsigned int idx = 0; idx < GetColumnCount(); idx++) {
 		ibValueModelColumnInfo* columnInfo = GetColumnInfo(idx);
 		ibASSERT(columnInfo);
-		if (col == columnInfo->GetColumnID())
+		if (col == columnInfo->GetColumnId())
 			return columnInfo;
 	}
 
@@ -846,9 +846,9 @@ ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* ibValueModel
 
 // The columns the collection holds, each judged by what this table says governs it: the table behind answers
 // for its own (a section and a record set, by their attributes), and a value table's columns say nothing.
-std::vector<ibMetaID> ibValueModel::GetLinked(const ibMetaID& edited) const
+std::vector<ibSourceId> ibValueModel::GetLinked(const ibSourceId& edited) const
 {
-	std::vector<ibMetaID> linked;
+	std::vector<ibModelId> linked;
 	ibValueModelColumnCollection* colCollection = GetColumnCollection();
 	if (colCollection == nullptr)
 		return linked;
@@ -857,7 +857,7 @@ std::vector<ibMetaID> ibValueModel::GetLinked(const ibMetaID& edited) const
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* columnInfo = colCollection->GetColumnInfo(idx);
 		if (columnInfo == nullptr)
 			continue;
-		const ibMetaID column = columnInfo->GetColumnID();
+		const ibModelId column = columnInfo->GetColumnId();
 		if (column != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(column), GetChoiceParameters(column), changed))
 			linked.push_back(column);
 	}

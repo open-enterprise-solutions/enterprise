@@ -66,13 +66,13 @@ public:
 	// (CatalogRef.X, DocumentRef.Y) and the built-in ones (Number, String) alike — so the
 	// caller injects a resolver over it (ibMetaTypeResolver: ibMetaData::GetTypeCtor, then
 	// the static registry). Without a resolver no type is named: the clsid alone is written.
-	void SetTypeResolver(std::function<ibString(ibClassID)> fn) { m_resolveType = std::move(fn); }
+	void SetTypeResolver(std::function<ibString(ibClassId)> fn) { m_resolveType = std::move(fn); }
 
 	// The INVERSE, for Read: type name -> clsid. Same asymmetry as above — a reference
 	// type's name only means something against the metadata that defined it, so the
 	// caller supplies the lookup. Unset (the default) leaves a name-form NodeType at
 	// clsid 0; a numeric NodeType needs no lookup and always resolves.
-	void SetTypeLookup(std::function<ibClassID(const ibString&)> fn) { m_lookupType = std::move(fn); }
+	void SetTypeLookup(std::function<ibClassId(const ibString&)> fn) { m_lookupType = std::move(fn); }
 	// …and after a reading, for the words it kept: each node's NodeType field the lookup knows becomes its clsid, all the
 	// way down. A text is read once by whoever does not hold the application yet (a call, before its caller is known),
 	// and its types looked up by whoever does — not read again.
@@ -88,10 +88,10 @@ private:
 	template<class Text> void EmitValue(const ibDataValue& value, Text& out, int depth) const;
 	// The indent of a line of the readable view; nothing in the compact one.
 	template<class Text> void Pad(Text& out, int depth) const;
-	ibString ResolveType(ibClassID clsid) const;
+	ibString ResolveType(ibClassId clsid) const;
 
-	std::function<ibString(ibClassID)>       m_resolveType;
-	std::function<ibClassID(const ibString&)> m_lookupType;
+	std::function<ibString(ibClassId)>       m_resolveType;
+	std::function<ibClassId(const ibString&)> m_lookupType;
 	bool                                      m_compact = false;
 };
 

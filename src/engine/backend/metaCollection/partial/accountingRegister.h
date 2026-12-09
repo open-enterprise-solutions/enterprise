@@ -646,7 +646,7 @@ public:
 	//  two columns under one attribute was a special case in each of them. Max, 2026-09-16: "keep two
 	//  hidden attributes with their own ids, as we did for the account dimensions".)
 	struct ibFieldSides {
-		ibMetaID                              m_field = 0;   // the dimension or resource they are the sides of
+		ibMetaId                              m_field = 0;   // the dimension or resource they are the sides of
 		ibValueMetaObjectAttributePredefined* m_dr = nullptr;
 		ibValueMetaObjectAttributePredefined* m_cr = nullptr;
 	};
@@ -660,7 +660,7 @@ public:
 		if (!IsKeptPerSide(field))
 			return nullptr;
 		for (const ibFieldSides& sides : m_fieldSides)
-			if (sides.m_field == field->GetMetaID())
+			if (sides.m_field == field->GetMetaId())
 				return creditSide ? sides.m_cr : sides.m_dr;
 		return nullptr;
 	}
@@ -708,7 +708,7 @@ public:
 	// kept figure that came to nothing, empty is a figure the account has no place for (Max, 2026-09-16).
 	// `kind` is the chart's flag attribute the field names; `cache` remembers each account's answer.
 	// Body in accountingRegisterObject.cpp.
-	static bool IsAccountingKindKept(const ibValue& account, const ibMetaID& kind,
+	static bool IsAccountingKindKept(const ibValue& account, const ibAppMetaId& kind,
 		std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>& cache);
 
 	// Bring the slot set in line with the chart of accounts — grow to its number, DELETE the tail
@@ -723,7 +723,7 @@ public:
 	ibString GetRegisterTableNameDB() const {
 		ibString className = GetClassName();
 		ibASSERT(m_metaId != 0);
-		return ibString::Format("%s%i_T", className, GetMetaID());
+		return ibString::Format("%s%i_T", className, GetMetaId());
 	}
 
 	// ============================================================================
@@ -767,7 +767,7 @@ public:
 		ibASSERT(m_metaId != 0);
 		const ibValueMetaObjectRegisterTotals* totals = GetTotalsObject(creditSide);
 		ibASSERT(totals != nullptr);   // a side without its totals object is refused before this (schema)
-		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetMetaID(),
+		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetAppMetaId(),
 			totals != nullptr ? totals->GetName() : ibString(creditSide ? ibT("CreditTotals") : ibT("DebitTotals")));
 	}
 
@@ -854,7 +854,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -947,7 +947,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -960,7 +960,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormList == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -1475,7 +1475,7 @@ class ibValueRecordSetObjectAccountingRegister : public ibValueRecordSetObject {
 		virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
-		// The synthetic property ids for the dimension collections — outside any metaID, because these
+		// The synthetic property ids for the dimension collections — outside any metaId, because these
 		// are not attributes: they are a VIEW over the slot pairs, which are.
 		enum {
 			ePropAccountDimension   = 0x51000001,

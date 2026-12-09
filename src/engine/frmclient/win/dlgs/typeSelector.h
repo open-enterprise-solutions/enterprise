@@ -17,7 +17,7 @@
 #include <vector>
 
 FRMCLIENT_API bool ibShowTypeSelector(class wxWindow* parent, ibSelectorDataType kind,
-	const std::vector<ibClassID>& filter, ibTypeDescription& inOut, const class ibMetaData* metaData,
+	const std::vector<ibClassId>& filter, ibTypeDescription& inOut, const class ibMetaData* metaData,
 	bool allowEdit = true, bool single = false);
 
 #endif

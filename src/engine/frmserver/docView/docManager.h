@@ -6,7 +6,7 @@
 // Purpose:     OES doc-manager extension types.
 //
 //   ibDocManager itself is declared in docView.h next to the wx-fork base
-//   it inherits from; the meta-template API (AddDocTemplate(ibClassID,…),
+//   it inherits from; the meta-template API (AddDocTemplate(ibClassId,…),
 //   OpenForm, FindMetaTemplate, …) is part of that class declaration.
 //
 //   This header is the home of additional types that complement
@@ -80,8 +80,8 @@ public:
 	// 2026-10-06), the picture itself asked for by that id (ibBackendPicture::GetServerPicture). An id, not a wxIcon:
 	// a wxIcon was made for every template of every session's manager — a wx object on a worker thread — where the
 	// client needs a number.
-	ibPictureID GetPictureID() const { return m_pictureID; }
-	void SetPictureID(const ibPictureID& id) { m_pictureID = id; }
+	ibPictureId GetPictureId() const { return m_pictureId; }
+	void SetPictureId(const ibPictureId& id) { m_pictureId = id; }
 
 	virtual bool FileMatchesTemplate(const ibString& path);
 
@@ -99,7 +99,7 @@ protected:
 	ibDocument*       (*m_createDocument)();
 	ibView*           (*m_createView)();
 
-	ibPictureID       m_pictureID = 0;
+	ibPictureId       m_pictureId = 0;
 
 	virtual ibDocument *DoCreateDocument();
 	virtual ibView *DoCreateView();
@@ -115,7 +115,7 @@ private:
 // Holds the OES-side keying that the wx-style file template doesn't have:
 // the metaobject CLSID and a per-template GUID.
 // Registered through the ibDocManager::AddDocTemplate<TDoc, TView>
-// overloads that take ibClassID / ibPictureID.
+// overloads that take ibClassId / ibPictureId.
 // Lives in the same m_templates list as plain ibDocTemplate; lookups by CLSID
 // iterate that list and dynamic_cast to ibMetaDocTemplate*.
 // ----------------------------------------------------------------------------
@@ -139,13 +139,13 @@ public:
 	                          const ibString& path,
 	                          long flags = 0) override;
 
-	const ibClassID& GetClassID()      const { return m_clsid; }
-	void             SetClassID(const ibClassID& clsid) { m_clsid = clsid; }
+	const ibClassId& GetClassId()      const { return m_clsid; }
+	void             SetClassId(const ibClassId& clsid) { m_clsid = clsid; }
 
 	const ibGuid&    GetGuidTemplate() const { return m_guidTemplate; }
 
 protected:
-	ibClassID   m_clsid;
+	ibClassId   m_clsid;
 	ibGuid      m_guidTemplate;
 };
 

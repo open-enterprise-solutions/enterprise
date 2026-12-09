@@ -10,7 +10,7 @@
 // Ephemeral: built at application-save, diffed, discarded. It holds LIVE pointers (queryable / columns /
 // metadata of the two in-memory applications), never owned — valid only for the duration of a save.
 //
-// Identity, not name, is the match key: a table is its metaID, a column its model id. So a renamed /
+// Identity, not name, is the match key: a table is its metaId, a column its model id. So a renamed /
 // retyped object is an ALTER (matched by id), and a vanished id is a DROP. (docs/private/query-language-arc.md)
 //
 // 🛑 THE DIFFER IS NOT WHERE A METADATA CASE IS FIXED. It compares two DECLARED snapshots — the old
@@ -56,7 +56,7 @@ class ibStructureBatch;
 // diff, DiffColumnInto, reads its type off this).
 struct ibSchemaColumn
 {
-	ibMetaID                    m_id     = 0;        // the column's model id (attribute metaID) — the match key
+	ibQueryId                   m_id     = 0;        // the column's model id (attribute metaId) — the match key
 	std::shared_ptr<const ibBackendQueryColumn> m_column;   // the live column (type source for the field diff)
 };
 
@@ -71,7 +71,7 @@ struct ibSchemaIndex
 
 // A DATA row of the table — a value-table row declared as schema. The STRUCTURE says "what columns" (the
 // table's m_columns); the SEED says "what rows must exist", each row a CELL MAP keyed by the SAME column
-// ids (m_values: column metaID -> value). An enum row carries only its uuid (empty cell map); a predefined
+// ids (m_values: column metaId -> value). An enum row carries only its uuid (empty cell map); a predefined
 // row carries its ~5 columns (name / code / description / isFolder / parent). The builder diffs two such
 // tables BY CELLS: a row present only in target is inserted, a row whose cells changed is updated, a row
 // gone from target is deleted — all written generically (resolve the column by id from m_columns, SetValue,
@@ -86,10 +86,10 @@ struct ibSchemaSeedRow
 	// and a value whose presentation is looked up BY GUID then finds nothing to show.
 	ibGuid                      m_id;      // identity (the row's guid) — the match key
 	ibString                    m_name;    // friendly name for the change ledger
-	std::map<ibMetaID, ibValue> m_values;  // cell map: column metaID -> value (empty for an enum: uuid only)
+	std::map<ibQueryId, ibValue> m_values;  // cell map: column metaId -> value (empty for an enum: uuid only)
 
 	// Fluent cell binding: row.Set(qc, value) — the link between a column and its value in this row. The
-	// cell is keyed by the column's model id (== metaID for an attribute), so baseline/target rows from
+	// cell is keyed by the column's model id (== metaId for an attribute), so baseline/target rows from
 	// two different application instances still compare cell-for-cell.
 	//
 	// A column the application does NOT have is skipped, not written: an arrangement can retire one of
@@ -292,7 +292,7 @@ private:
 // One table's declared structure. Produced by a metaobject's DescribeTable(); consumed by DiffSnapshots.
 struct ibSchemaTable
 {
-	ibMetaID                                  m_id = 0;      // the metaobject's metaID — the table match key
+	ibAppMetaId                                  m_id = 0;      // the metaobject's metaId — the table match key
 	ibString                                  m_name;        // physical table name
 	std::shared_ptr<const ibBackendQueryable> m_queryable;   // vends the metadata for the field diff (null for a pure drop)
 
@@ -361,7 +361,7 @@ struct ibSchemaTable
 
 	// Add a scaffold raw column (uuid / rowData) — handed back for index use.
 	std::shared_ptr<const ibBackendQueryColumn> Scaffold(const std::shared_ptr<const ibBackendQueryColumn>& col) { m_scaffold.push_back(col); return col; }
-	// Add a logical column — keyed by the column's own model id (== metaID for an attribute), so the diff
+	// Add a logical column — keyed by the column's own model id (== metaId for an attribute), so the diff
 	// matches columns across application instances by identity.
 	ibSchemaTable& Add(const std::shared_ptr<const ibBackendQueryColumn>& qc) { m_columns.push_back({ qc->GetColumnId(), qc }); return *this; }
 	ibSchemaTable& Index(const ibString& name, std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols, bool unique = false) { m_indexes.push_back({ name, std::move(cols), unique }); return *this; }
@@ -412,7 +412,7 @@ struct ibSchemaTable
 // which would leave a register that gained an analytic with a table shaped for the old key.
 BACKEND_API void ibDeclareDerivedKey(ibSchemaTable& table, const ibString& tableName,
                                      const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& keyCols,
-                                     ibMetaID hashColumnId);
+                                     ibQueryId hashColumnId);
 
 // A PLAIN (non-unique) index over the LEADING columns of `cols` that one index holds on this engine — a
 // column taken whole or not at all, because half a reference is not a comparison anything can ride. The
@@ -447,10 +447,10 @@ public:
 
 	// Find-or-create — for a SHARED table several metaobjects extend (sys_const: every constant is one of
 	// its columns). Returns the existing table if present, else a fresh one.
-	ibSchemaTable& Shared(ibMetaID id, const ibString& name);
+	ibSchemaTable& Shared(const ibAppMetaId& id, const ibString& name);
 
 	const std::deque<ibSchemaTable>& Tables() const { return m_tables; }
-	const ibSchemaTable*             Find(ibMetaID id) const;
+	const ibSchemaTable*             Find(const ibAppMetaId& id) const;
 
 private:
 	std::deque<ibSchemaTable> m_tables;

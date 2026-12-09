@@ -922,9 +922,9 @@ void ibValueSystemFunction::FillPropertyValues(ibValue& receiver, ibValue& sourc
 namespace {
 
 // A type's name in a text, as the running application knows it - what it does not know it refuses.
-ibClassID LookupType(const ibString& name)
+ibClassId LookupType(const ibString& name)
 {
-	return activeMetaData != nullptr ? activeMetaData->GetIDObjectFromString(name) : ibClassID(0);
+	return activeMetaData != nullptr ? activeMetaData->GetIdObjectFromString(name) : ibClassId(0);
 }
 
 } // namespace
@@ -1193,7 +1193,7 @@ bool ibValueSystemFunction::IsInRole(const ibValue& cData)
 
 	if (creator != nullptr) {
 		for (const auto& role : appData->GetUserRoleArray()) {
-			if (role.m_miRoleId == creator->GetMetaID())
+			if (role.m_miRoleId == creator->GetAppMetaId())
 				return true;
 		}
 	}

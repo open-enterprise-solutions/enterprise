@@ -4,13 +4,13 @@
 #include "protocol/protocol.h"
 #include "frmclient/win/picture.h"
 
-bool ibDialogGeneration::ShowModal(ibMetaID& id)
+bool ibDialogGeneration::ShowModal(ibAppMetaId& id)
 {
 	const int res = ibDialog::ShowModal();
 	if (res == wxID_OK) {
 		const long lSelectedItem = m_listData->GetNextItem(-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
 		if (lSelectedItem != wxNOT_FOUND) {
-			id = static_cast<ibMetaID>(m_listData->GetItemData(lSelectedItem));
+			id = static_cast<ibMetaId>(m_listData->GetItemData(lSelectedItem));
 			return true;
 		}
 

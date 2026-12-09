@@ -7,7 +7,7 @@
 #include <typeinfo>
 #include <memory>
 
-#include "core/clsid.h"               // ibClassID
+#include "core/clsid.h"               // ibClassId
 #include "core/stringUtils.h"         // stringUtils::IsSameAs (name lookup)
 #include "backend/compiler/typeCtor.h"   // ibCtorAbstractType — the key accessors
 
@@ -50,7 +50,7 @@ class ibCtorRegistry {
 	// no leak on a wholesale drop — destroying the registry frees every ctor. The
 	// deleter is captured at Register (complete T there), so the maps can hold
 	// shared_ptr<T> even where T is only forward-declared.
-	std::unordered_map<ibClassID, std::shared_ptr<T>>       m_byClsid;   // hot — primary store + index
+	std::unordered_map<ibClassId, std::shared_ptr<T>>       m_byClsid;   // hot — primary store + index
 	std::unordered_map<std::type_index, std::shared_ptr<T>> m_byType;    // hot — live-object self-id index
 
 	// THE NAME INDEX IS A CACHE OF A COMPUTED VALUE, not a store. A dynamic metatype's ctor derives
@@ -73,7 +73,7 @@ class ibCtorRegistry {
 	// and deliberately so: it runs on unregister and on rename — never on a lookup — while the
 	// alternative (recomputing the key from the ctor) is exactly what breaks when the name behind
 	// it has changed.
-	void EraseNameEntry(const ibClassID& clsid) {
+	void EraseNameEntry(const ibClassId& clsid) {
 		for (auto it = m_byName.begin(); it != m_byName.end(); ++it) {
 			if (it->second && it->second->GetClassType() == clsid) {
 				m_byName.erase(it);
@@ -103,7 +103,7 @@ public:
 		// erasing the last index entry drops the last reference and frees *ctor —
 		// touching it afterwards is a use-after-free. (typeInfo is a reference to a
 		// static std::type_info, so it stays valid after the ctor is gone.)
-		const ibClassID       clsid    = ctor->GetClassType();
+		const ibClassId       clsid    = ctor->GetClassType();
 		const std::type_info& typeInfo = ctor->GetTypeInfo();
 		if (typeInfo != typeid(void))
 			m_byType.erase(std::type_index(typeInfo));
@@ -149,7 +149,7 @@ public:
 
 	// --- lookup: one overload per key. Returns a RAW (non-owning) view; callers
 	// observe, they don't own — ownership stays with the registry. ---
-	T* Find(const ibClassID& clsid) const {
+	T* Find(const ibClassId& clsid) const {
 		const auto it = m_byClsid.find(clsid);
 		return it != m_byClsid.end() ? it->second.get() : nullptr;
 	}

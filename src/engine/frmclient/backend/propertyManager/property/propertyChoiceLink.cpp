@@ -29,11 +29,11 @@ void AddItem(ibPropertyChoiceList& list, const ibDataNode& item)
 }
 
 // The target of that type among the row's Targets; none: the row brings no such one.
-std::optional<ibDataNode> Target(const ibDataNode& row, const ibMetaID& type)
+std::optional<ibDataNode> Target(const ibDataNode& row, const ibAppMetaId& type)
 {
 	if (const auto targets = row.FindChild(ibProtocol::ibSchema::ibProperties::Targets)) {
 		for (const ibDataNode& target : targets->Children()) {
-			if (target.GetValue<ibMetaID>(ibProtocol::ibSchema::ibProperties::Id) == type)
+			if (target.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Id) == type)
 				return target;
 		}
 	}
@@ -51,7 +51,7 @@ void ibFieldReferenceTypes(const ibBackendProperty* property, ibPropertyChoiceLi
 	}
 }
 
-ibClassID ibFieldReferenceClass(const ibBackendProperty* property, const ibMetaID& type)
+ibClassId ibFieldReferenceClass(const ibBackendProperty* property, const ibAppMetaId& type)
 {
 	const ibDataNode row = RowOf(property);
 	const auto target = Target(row, type);
@@ -59,10 +59,10 @@ ibClassID ibFieldReferenceClass(const ibBackendProperty* property, const ibMetaI
 		return 0;
 	unsigned long long clsid = 0;
 	target->GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Type).ToULongLong(&clsid);
-	return static_cast<ibClassID>(clsid);
+	return static_cast<ibClassId>(clsid);
 }
 
-void ibChoiceParameterList(const ibBackendProperty* property, const ibMetaID& type, ibPropertyChoiceList& list)
+void ibChoiceParameterList(const ibBackendProperty* property, const ibAppMetaId& type, ibPropertyChoiceList& list)
 {
 	const ibDataNode row = RowOf(property);
 	if (const auto target = Target(row, type)) {
@@ -94,7 +94,7 @@ ibString ibChoiceHolderName(const ibBackendProperty* property)
 	return sources ? sources->GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title) : ibString();
 }
 
-ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const ibMetaID& sourceId)
+ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const ibMetaId& sourceId)
 {
 	ibSourceDescription path;
 	const ibDataNode row = RowOf(property);
@@ -102,7 +102,7 @@ ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const 
 	if (!sources)
 		return path;
 	for (const ibDataNode& source : sources->Children()) {
-		if (source.GetValue<ibMetaID>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
+		if (source.GetValue<ibMetaId>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
 			continue;
 		// The path it stores, by the path's own serialiser — as the server wrote it, and as the link's value carries it.
 		const auto written = source.FindField(ibProtocol::ibSchema::ibProperties::Value);
@@ -114,8 +114,8 @@ ibSourceDescription ibChoiceSourcePath(const ibBackendProperty* property, const 
 	return path;
 }
 
-void ibChoiceParametersForSource(const ibBackendProperty* property, const ibMetaID& sourceId,
-	std::vector<ibMetaID>& out, ibMetaID* obvious)
+void ibChoiceParametersForSource(const ibBackendProperty* property, const ibMetaId& sourceId,
+	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious)
 {
 	if (obvious != nullptr)
 		*obvious = 0;
@@ -124,12 +124,12 @@ void ibChoiceParametersForSource(const ibBackendProperty* property, const ibMeta
 	if (!sources)
 		return;
 	for (const ibDataNode& source : sources->Children()) {
-		if (source.GetValue<ibMetaID>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
+		if (source.GetValue<ibMetaId>(ibProtocol::ibSchema::ibProperties::Id) != sourceId)
 			continue;
 		for (const ibDataNode& fit : source.Children())
-			out.push_back(fit.GetValue<ibMetaID>(ibProtocol::ibSchema::ibProperties::Id));
+			out.push_back(fit.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Id));
 		if (obvious != nullptr)
-			*obvious = source.GetValue<ibMetaID>(ibProtocol::ibSchema::ibProperties::Default);
+			*obvious = source.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Default);
 		return;
 	}
 }

@@ -27,7 +27,7 @@ public:
 	// step with whatever the model's columns really are (a section's column info reads the attribute, a
 	// list's wraps the queryable column, a value-table's holds the edited type property). Empty default for
 	// an id the table does not have — and for any future table that is not a model.
-	virtual ibTypeDescription GetColumnTypeById(const ibMetaID& id) const { return ibTypeDescription(); }
+	virtual ibTypeDescription GetColumnTypeById(const ibSourceId& id) const { return ibTypeDescription(); }
 
 	// THE SOURCE'S HOP, ON A TABLE — the STRUCTURE step. A form under construction has no rows, and the walk
 	// does not want a datum anyway: it wants something OF THE COLUMN'S TYPE, to go on reading that source's

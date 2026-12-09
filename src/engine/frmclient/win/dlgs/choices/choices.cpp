@@ -20,7 +20,7 @@
 namespace {
 
 // The classes a value is typed in — a string, a number, a date; the others are picked.
-const ibClassID kTypedClasses[] = { g_valueNumberCLSID, g_valueDateCLSID, g_valueStringCLSID };
+const ibClassId kTypedClasses[] = { g_valueNumberCLSID, g_valueDateCLSID, g_valueStringCLSID };
 
 }
 
@@ -51,7 +51,7 @@ ibDialogChoices::ibDialogChoices(wxWindow* parent, ibBackendProperty* property, 
 	// The type's own cell where the type has a class a value is typed in, or names none (its "…" asks the type first, as
 	// a composite one's does); a type of finite classes alone is picked from what they offer.
 	bool typed = !m_type.IsOk();
-	for (const ibClassID& clsid : kTypedClasses)
+	for (const ibClassId& clsid : kTypedClasses)
 		typed = typed || std::find(m_type.GetClsidList().begin(), m_type.GetClsidList().end(), clsid) != m_type.GetClsidList().end();
 
 	wxBoxSizer* const outer = new wxBoxSizer(wxVERTICAL);

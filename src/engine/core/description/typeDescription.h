@@ -1,7 +1,7 @@
 #ifndef __TYPE_DESCRIPTION_H__
 #define __TYPE_DESCRIPTION_H__
 
-#include "core/core.h"    // CORE_API, ibNOT_FOUND; ibValueTypes, ibDateFractions — what a type is made of; GetIDByVT
+#include "core/core.h"    // CORE_API, ibNOT_FOUND; ibValueTypes, ibDateFractions — what a type is made of; GetIdByVT
 
 #include <algorithm>
 #include <vector>
@@ -143,7 +143,7 @@ struct ibTypeDescription {
 
 	bool IsOk() const { return m_listTypeClass.size() > 0; }
 
-	ibClassID GetFirstClsid() const {
+	ibClassId GetFirstClsid() const {
 		if (m_listTypeClass.size() == 0)
 			return 0;
 		auto it = m_listTypeClass.begin();
@@ -155,8 +155,8 @@ struct ibTypeDescription {
 	// `f().GetClsidList()` (f answering a description, as ibOpenBarriers does) read a list already destroyed —
 	// C++20 extends no temporary behind a member it returns — and ran zero times: every [+] of every field tree
 	// was lost to it (2026-11-17).
-	const std::vector<ibClassID>& GetClsidList() const & { return m_listTypeClass; }
-	std::vector<ibClassID> GetClsidList() const && { return m_listTypeClass; }
+	const std::vector<ibClassId>& GetClsidList() const & { return m_listTypeClass; }
+	std::vector<ibClassId> GetClsidList() const && { return m_listTypeClass; }
 
 	//get special data number 
 	unsigned char GetPrecision() const { return m_typeData.GetPrecision(); }
@@ -183,27 +183,27 @@ struct ibTypeDescription {
 		AppendMetaType(valType);
 	}
 
-	void SetDefaultMetaType(const ibClassID& clsid) {
+	void SetDefaultMetaType(const ibClassId& clsid) {
 		ClearMetaType();
 		AppendMetaType(clsid);
 	}
 
-	void SetDefaultMetaType(const ibClassID& clsid, const ibTypeDescription::ibTypeData& descr) {
+	void SetDefaultMetaType(const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr) {
 		ClearMetaType();
 		AppendMetaType(clsid, descr);
 	}
 
-	void SetDefaultMetaType(const std::vector<ibClassID>& array) {
+	void SetDefaultMetaType(const std::vector<ibClassId>& array) {
 		ClearMetaType();
 		AppendMetaType(array);
 	}
 
-	void SetDefaultMetaType(const std::vector<ibClassID>& array, const ibTypeDescription::ibTypeData& descr) {
+	void SetDefaultMetaType(const std::vector<ibClassId>& array, const ibTypeDescription::ibTypeData& descr) {
 		ClearMetaType();
 		AppendMetaType(array, descr.GetNumberQualifier(), descr.GetDateQualifier(), descr.GetStringQualifier());
 	}
 
-	void SetDefaultMetaType(const std::vector<ibClassID>& array,
+	void SetDefaultMetaType(const std::vector<ibClassId>& array,
 		const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, ibQualifierString& qString) {
 		ClearMetaType();
 		AppendMetaType(array, qNumber, qDate, qString);
@@ -217,34 +217,34 @@ struct ibTypeDescription {
 		if (valType == ibValueTypes::TYPE_DATE) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
 		if (valType == ibValueTypes::TYPE_STRING) m_typeData.SetString(10);
 
-		const ibClassID clsid = GetIDByVT(valType);
+		const ibClassId clsid = GetIdByVT(valType);
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(), clsid);
 		if (iterator == m_listTypeClass.end()) m_listTypeClass.emplace_back(clsid);
 	}
 
-	void AppendMetaType(const ibClassID& clsid) {
+	void AppendMetaType(const ibClassId& clsid) {
 
 		if (clsid == g_valueAnyCLSID) return;
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_NUMBER)) m_typeData.SetNumber(10, 0);
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_DATE)) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_STRING)) m_typeData.SetString(10);
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) m_typeData.SetNumber(10, 0);
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) m_typeData.SetString(10);
 
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(), clsid);
 		if (iterator == m_listTypeClass.end()) m_listTypeClass.emplace_back(clsid);
 	}
 
-	void AppendMetaType(const ibClassID& clsid, const ibTypeDescription::ibTypeData& descr) {
+	void AppendMetaType(const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr) {
 
 		if (clsid == g_valueAnyCLSID) return;
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_NUMBER)) {
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) {
 			m_typeData.SetNumber(descr.GetPrecision(), descr.GetScale(), descr.IsNonNegative());
 		}
 
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_DATE)) {
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) {
 			m_typeData.SetDate(descr.GetDateFraction());
 		}
 
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_STRING)) {
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) {
 			m_typeData.SetString(descr.GetLength(), descr.GetAllowedLength());
 		}
 
@@ -252,13 +252,13 @@ struct ibTypeDescription {
 		if (iterator == m_listTypeClass.end()) m_listTypeClass.emplace_back(clsid);
 	}
 
-	void AppendMetaType(const std::vector<ibClassID>& array) {
+	void AppendMetaType(const std::vector<ibClassId>& array) {
 
-		auto iterator_number = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_NUMBER));
+		auto iterator_number = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_NUMBER));
 		if (iterator_number != array.end()) m_typeData.SetNumber(10, 0);
-		auto iterator_date = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_DATE));
+		auto iterator_date = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_DATE));
 		if (iterator_date != array.end()) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
-		auto iterator_string = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_STRING));
+		auto iterator_string = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_STRING));
 		if (iterator_string != array.end()) m_typeData.SetString(10);
 
 		for (auto clsid : array) {
@@ -267,13 +267,13 @@ struct ibTypeDescription {
 		}
 	}
 
-	void AppendMetaType(const std::vector<ibClassID>& array, const ibTypeDescription::ibTypeData& descr) {
+	void AppendMetaType(const std::vector<ibClassId>& array, const ibTypeDescription::ibTypeData& descr) {
 
-		auto iterator_number = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_NUMBER));
+		auto iterator_number = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_NUMBER));
 		if (iterator_number != array.end()) m_typeData.SetNumber(descr.GetPrecision(), descr.GetScale(), descr.IsNonNegative());
-		auto iterator_date = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_DATE));
+		auto iterator_date = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_DATE));
 		if (iterator_date != array.end()) m_typeData.SetDate(descr.GetDateFraction());
-		auto iterator_string = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_STRING));
+		auto iterator_string = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_STRING));
 		if (iterator_string != array.end()) m_typeData.SetString(descr.GetLength(), descr.GetAllowedLength());
 
 		for (auto clsid : array) {
@@ -282,14 +282,14 @@ struct ibTypeDescription {
 		}
 	}
 
-	void AppendMetaType(const std::vector<ibClassID>& array,
+	void AppendMetaType(const std::vector<ibClassId>& array,
 		const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, const ibQualifierString& qString) {
 
-		auto iterator_number = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_NUMBER));
+		auto iterator_number = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_NUMBER));
 		if (iterator_number != array.end()) m_typeData.SetNumber(qNumber.m_precision, qNumber.m_scale);
-		auto iterator_date = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_DATE));
+		auto iterator_date = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_DATE));
 		if (iterator_date != array.end()) m_typeData.SetDate(qDate.m_dateTime);
-		auto iterator_string = std::find(array.begin(), array.end(), GetIDByVT(ibValueTypes::TYPE_STRING));
+		auto iterator_string = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_STRING));
 		if (iterator_string != array.end()) m_typeData.SetString(qString.m_length);
 
 		for (auto clsid : array) {
@@ -313,34 +313,34 @@ struct ibTypeDescription {
 
 	////////////////////////////////////////////////////////////////////////////////////////////////
 
-	void ClearMetaType(const ibClassID& clsid) {
+	void ClearMetaType(const ibClassId& clsid) {
 
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_NUMBER)) {
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) {
 			m_typeData.SetNumber(10, 0);
 		}
 
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_DATE)) {
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) {
 			m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
 		}
 
-		if (clsid == GetIDByVT(ibValueTypes::TYPE_STRING)) {
+		if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) {
 			m_typeData.SetString(10);
 		}
 
 		std::erase(m_listTypeClass, clsid);
 	}
 
-	void ClearMetaType(const std::vector<ibClassID>& array) {
+	void ClearMetaType(const std::vector<ibClassId>& array) {
 
 		for (const auto clsid : array) {
 
-			if (clsid == GetIDByVT(ibValueTypes::TYPE_NUMBER)) {
+			if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) {
 				m_typeData.SetNumber(10, 0);
 			}
-			if (clsid == GetIDByVT(ibValueTypes::TYPE_DATE)) {
+			if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) {
 				m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
 			}
-			if (clsid == GetIDByVT(ibValueTypes::TYPE_STRING)) {
+			if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) {
 				m_typeData.SetString(10);
 			}
 
@@ -357,25 +357,25 @@ struct ibTypeDescription {
 
 	void SetNumber(unsigned char precision, unsigned char scale, bool nonNegative = false) {
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(),
-			GetIDByVT(ibValueTypes::TYPE_NUMBER));
+			GetIdByVT(ibValueTypes::TYPE_NUMBER));
 		if (iterator == m_listTypeClass.end())
-			m_listTypeClass.emplace_back(GetIDByVT(ibValueTypes::TYPE_NUMBER));
+			m_listTypeClass.emplace_back(GetIdByVT(ibValueTypes::TYPE_NUMBER));
 		m_typeData.SetNumber(precision, scale, nonNegative);
 	}
 
 	void SetDate(ibDateFractions dateTime) {
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(),
-			GetIDByVT(ibValueTypes::TYPE_DATE));
+			GetIdByVT(ibValueTypes::TYPE_DATE));
 		if (iterator == m_listTypeClass.end())
-			m_listTypeClass.emplace_back(GetIDByVT(ibValueTypes::TYPE_DATE));
+			m_listTypeClass.emplace_back(GetIdByVT(ibValueTypes::TYPE_DATE));
 		m_typeData.SetDate(dateTime);
 	}
 
 	void SetString(unsigned short length, ibAllowedLength allowedLength = ibAllowedLength::ibAllowedLength_Variable) {
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(),
-			GetIDByVT(ibValueTypes::TYPE_STRING));
+			GetIdByVT(ibValueTypes::TYPE_STRING));
 		if (iterator == m_listTypeClass.end())
-			m_listTypeClass.emplace_back(GetIDByVT(ibValueTypes::TYPE_STRING));
+			m_listTypeClass.emplace_back(GetIdByVT(ibValueTypes::TYPE_STRING));
 		m_typeData.SetString(length, allowedLength);
 	}
 
@@ -391,7 +391,7 @@ struct ibTypeDescription {
 
 	//////////////////////////////////////////////////
 
-	ibClassID GetByIdx(unsigned int idx) const {
+	ibClassId GetByIdx(unsigned int idx) const {
 		if (idx > m_listTypeClass.size())
 			return ibNOT_FOUND;
 		return m_listTypeClass[idx];
@@ -406,12 +406,12 @@ struct ibTypeDescription {
 	ibTypeDescription() {}
 	// Made of classes alone, a type takes the qualifiers AppendMetaType gives them — a date WITH its time: the default
 	// data's date-only cut every moment of a type made so (the journal's Date, a date parameter's output, 2026-11-17).
-	ibTypeDescription(const ibClassID& clsid) { AppendMetaType(clsid); }
-	ibTypeDescription(const ibClassID& clsid, const ibTypeData& descr) : m_listTypeClass({ clsid }), m_typeData(descr) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
-	ibTypeDescription(const ibClassID& clsid, const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, const ibQualifierString& qString) : m_listTypeClass({ clsid }), m_typeData(qNumber, qDate, qString) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
-	ibTypeDescription(const std::vector<ibClassID>& array) { AppendMetaType(array); }
-	ibTypeDescription(const std::vector<ibClassID>& array, const ibTypeData& descr) : m_listTypeClass(array), m_typeData(descr) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
-	ibTypeDescription(const std::vector<ibClassID>& array, const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, const ibQualifierString& qString) : m_listTypeClass(array), m_typeData(qNumber, qDate, qString) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
+	ibTypeDescription(const ibClassId& clsid) { AppendMetaType(clsid); }
+	ibTypeDescription(const ibClassId& clsid, const ibTypeData& descr) : m_listTypeClass({ clsid }), m_typeData(descr) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
+	ibTypeDescription(const ibClassId& clsid, const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, const ibQualifierString& qString) : m_listTypeClass({ clsid }), m_typeData(qNumber, qDate, qString) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
+	ibTypeDescription(const std::vector<ibClassId>& array) { AppendMetaType(array); }
+	ibTypeDescription(const std::vector<ibClassId>& array, const ibTypeData& descr) : m_listTypeClass(array), m_typeData(descr) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
+	ibTypeDescription(const std::vector<ibClassId>& array, const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, const ibQualifierString& qString) : m_listTypeClass(array), m_typeData(qNumber, qDate, qString) { std::erase(m_listTypeClass, g_valueAnyCLSID); }
 
 	bool ContainType(const ibValueTypes& valType) const {
 		if (valType == ibValueTypes::TYPE_ENUM) {
@@ -425,19 +425,19 @@ struct ibTypeDescription {
 					return true;
 			return false;
 		}
-		return ContainType(GetIDByVT(valType));
+		return ContainType(GetIdByVT(valType));
 	}
 
 	// BY POSITION, not by iterator: asked for every value a column takes, and a checked build registers each iterator
 	// under one global lock — std::find here was 4.6 % of a posting (Debug, 2026-11-14).
-	bool ContainType(const ibClassID& clsid) const {
+	bool ContainType(const ibClassId& clsid) const {
 		for (size_t i = 0; i < m_listTypeClass.size(); ++i)
 			if (m_listTypeClass[i] == clsid)
 				return true;
 		return false;
 	}
 
-	bool EqualType(const ibClassID& clsid, const ibTypeDescription& rhs) const {
+	bool EqualType(const ibClassId& clsid, const ibTypeDescription& rhs) const {
 				if (clsid == g_valueNumberCLSID) {
 			bool result = GetPrecision() == rhs.GetPrecision() &&
 				GetScale() == rhs.GetScale() &&
@@ -500,7 +500,7 @@ private:
 	// The classes it admits. ANY IS NEVER LISTED: a list of nothing admits every value, and that is Any — so Any given
 	// to any door above is taken as nothing, and Any is never a second way to say the empty list. Private with its
 	// qualifiers, so nothing lists a class past the doors.
-	std::vector<ibClassID> m_listTypeClass;
+	std::vector<ibClassId> m_listTypeClass;
 	
 	ibTypeData m_typeData;
 };
@@ -533,16 +533,16 @@ public:
 };
 
 struct ibMetaDescription {
-	std::vector<ibMetaID> m_listMetaClass;
+	std::vector<ibAppMetaId> m_listMetaClass;
 public:
 	ibMetaDescription() {}
-	ibMetaDescription(const ibMetaID& id) : m_listMetaClass({ id }) {}
-	ibMetaDescription(const std::vector<ibMetaID>& array) : m_listMetaClass(array) {}
+	ibMetaDescription(const ibAppMetaId& id) : m_listMetaClass({ id }) {}
+	ibMetaDescription(const std::vector<ibAppMetaId>& array) : m_listMetaClass(array) {}
 public:
 
 	bool IsOk() const { return m_listMetaClass.size() > 0; }
 
-	void SetDefaultMetaType(const ibMetaID& id) {
+	void SetDefaultMetaType(const ibAppMetaId& id) {
 		ClearMetaType();
 		AppendMetaType(id);
 	}
@@ -552,16 +552,16 @@ public:
 		AppendMetaType(typeDesc.m_listMetaClass);
 	}
 
-	void AppendMetaType(const ibMetaID& id) { m_listMetaClass.emplace_back(id); }
-	void AppendMetaType(const std::vector<ibMetaID>& array) { for (auto& id : array) m_listMetaClass.emplace_back(id); }
+	void AppendMetaType(const ibAppMetaId& id) { m_listMetaClass.emplace_back(id); }
+	void AppendMetaType(const std::vector<ibAppMetaId>& array) { for (auto& id : array) m_listMetaClass.emplace_back(id); }
 
 	void ClearMetaType() { m_listMetaClass.clear(); }
-	bool ContainMetaType(const ibMetaID& id) const {
+	bool ContainMetaType(const ibAppMetaId& id) const {
 		auto iterator = std::find(m_listMetaClass.begin(), m_listMetaClass.end(), id);
 		return iterator != m_listMetaClass.end();
 	}
 
-	ibMetaID GetByIdx(unsigned int idx) const {
+	ibAppMetaId GetByIdx(unsigned int idx) const {
 		if (idx > m_listMetaClass.size())
 			return ibNOT_FOUND;
 		return m_listMetaClass[idx];

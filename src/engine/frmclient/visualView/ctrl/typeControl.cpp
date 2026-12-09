@@ -45,7 +45,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibChoos
 
 		if (factory == nullptr || type.GetClsidCount() == 0)
 			return false;   // no cell to settle, or one that admits nothing
-		const ibClassID only = type.GetFirstClsid();
+		const ibClassId only = type.GetFirstClsid();
 		if (type.GetClsidCount() == 1 && !(::IsReference(only) && clsid_is_any(only))) {
 			current = ibValueTypeDescription::AdjustValue(ibTypeDescription(only));
 			ownerValue->SetControlValue(current);   // the cell now stands on its settled type
@@ -98,9 +98,9 @@ protected:
 
 } // namespace
 
-bool ibTypeControlFactory::SimpleChoice(ibControlFrame* ownerValue, const ibClassID& clsid, wxWindow* parent) {
+bool ibTypeControlFactory::SimpleChoice(ibControlFrame* ownerValue, const ibClassId& clsid, wxWindow* parent) {
 
-	ibValueTypes valType = ibValue::GetVTByID(clsid);
+	ibValueTypes valType = ibValue::GetVTById(clsid);
 
 	if (valType == ibValueTypes::TYPE_NUMBER) {
 		// A NUMBER IS WORKED OUT MORE OFTEN THAN IT IS LOOKED UP, so its "..." opens a pocket calculator the way

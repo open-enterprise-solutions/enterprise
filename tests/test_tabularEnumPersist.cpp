@@ -11,7 +11,7 @@
 // (commonObjectSchema.cpp: `t.Add(object->GetQueryColumn())` for both).
 //
 // The actual defect is in how a GRID commits an edited cell:
-// ibComposerNode::SetValue(unsigned int col, const ibVariant& variant, bool)
+// ibComposerNode::SetValue(ibModelId col, const ibVariant& variant, bool)
 // (tabularModel.h) resolves the editor's committed text to a real value via
 // FindValue, then called `cValue.SetValue(cFoundedValue)` to store it. For a
 // reference-kind cell (TYPE_REFFER — any EnumRef/CatalogRef/DocumentRef),
@@ -23,7 +23,7 @@
 // on every reference/enum pick made through a tabular grid, and the edit
 // never reached the row. A header attribute's form control never goes
 // through this path — it builds the chosen value and calls
-// SetValueByMetaID(id, value) directly, which is why the identical type
+// SetValueByMetaId(id, value) directly, which is why the identical type
 // worked there. Fixed by assigning (`cValue = cFoundedValue`), which
 // repoints the wrapper instead of mutating the read-only referenced object.
 //
@@ -57,7 +57,7 @@ using ibComposerNode = ibValueModel::ibComposerNode;
 
 namespace {
 
-constexpr unsigned int kCellCol = 777;   // arbitrary — ibComposerNode is keyed by raw ibMetaID, no real attribute needed
+constexpr unsigned int kCellCol = 777;   // arbitrary — ibComposerNode is keyed by raw ibMetaId, no real attribute needed
 
 struct TabularEnumPersist : ::testing::Test {
 	wxInitializer m_wxInit;

@@ -12,7 +12,7 @@ enum
 	eCopy,
 };
 
-ibValueRecordManagerObjectInformationRegister::ibStandardCommandSet ibValueRecordManagerObjectInformationRegister::GetStandardCommands(const ibFormID &formType)
+ibValueRecordManagerObjectInformationRegister::ibStandardCommandSet ibValueRecordManagerObjectInformationRegister::GetStandardCommands(const ibFormId &formType)
 {
 	ibStandardCommandSet registerActions(this);
 
@@ -30,7 +30,7 @@ ibValueRecordManagerObjectInformationRegister::ibStandardCommandSet ibValueRecor
 // must be refused — I remove or change that record myself"). Broken on 2026-09-17, when SaveData learned
 // to replace on `Write(True)`. A record rewritten under its own key passes: SaveData takes the row it read
 // out first, and the probe asks by the key the fields hold now.
-void ibValueRecordManagerObjectInformationRegister::CallAsAction(const ibActionID &action, ibBackendValueForm* srcForm)
+void ibValueRecordManagerObjectInformationRegister::CallAsAction(const ibActionId &action, ibBackendValueForm* srcForm)
 {
 	switch (action)
 	{

@@ -93,17 +93,17 @@ void ibValueMetaObjectAccumulationRegister::ContributeTables(ibSchemaSnapshot& o
 		const ibRegisterType idleKind = (GetRegisterType() == ibRegisterType::eBalances)
 			? ibRegisterType::eTurnovers : ibRegisterType::eBalances;
 		if (const ibValueMetaObjectTotals* idle = GetTotalsObject(idleKind)) {
-			ibSchemaTable& idleTable = out.Shared(idle->GetMetaID(), GetRegisterTableNameDB(idleKind));
+			ibSchemaTable& idleTable = out.Shared(idle->GetAppMetaId(), GetRegisterTableNameDB(idleKind));
 			idleTable.Scaffold(ibBackendColumnRawDB::Date(periodField));
 			for (const auto dimension : GetDimensionArrayObject())
 				idleTable.Add(dimension->GetQueryColumn());
 		}
 	}
 
-	// The identity comes from the totals METAOBJECT of the active kind — a real metaID, unique by
+	// The identity comes from the totals METAOBJECT of the active kind — a real metaId, unique by
 	// construction, stable across saves.
 	const ibValueMetaObjectTotals* totals = GetTotalsObject();
-	ibSchemaTable& t = out.Shared(totals->GetMetaID(), totalsName);
+	ibSchemaTable& t = out.Shared(totals->GetAppMetaId(), totalsName);
 
 	// --- structure: the period, the dimensions, and a stored pair per resource -----------------
 	const std::shared_ptr<const ibBackendQueryColumn> periodCol = t.Scaffold(ibBackendColumnRawDB::Date(periodField));
@@ -111,7 +111,7 @@ void ibValueMetaObjectAccumulationRegister::ContributeTables(ibSchemaSnapshot& o
 	// rather than scaffold, for the shard column's reason (ibRegSplitIntoKey): a base built before it gets it by
 	// ALTER. Numbered over the period (ibRegDerivedColumnId), whose own number is free here: the period is scaffold.
 	const std::shared_ptr<const ibBackendQueryColumn> unitCol = ibBackendColumnRawDB::Number(PeriodUnitColumnName(),
-		ibRegDerivedColumnId(GetRegisterPeriod()->GetMetaID()), /*precision*/ 2);
+		ibRegDerivedColumnId(GetRegisterPeriod()->GetColumnId()), /*precision*/ 2);
 	t.Add(unitCol);
 	for (const auto dimension : GetDimensionArrayObject())
 		t.Add(dimension->GetQueryColumn());   // same physical fields as the movements, so a trigger reads NEW.<field> directly
@@ -136,7 +136,7 @@ void ibValueMetaObjectAccumulationRegister::ContributeTables(ibSchemaSnapshot& o
 	// are created with their table and never migrated. Without the id the differ would rebuild the
 	// key around a column it never created.
 	//
-	// The totals object's own metaID names it. There is exactly one shard column per totals table and
+	// The totals object's own metaId names it. There is exactly one shard column per totals table and
 	// it belongs to that table, so the table's identity IS the column's — a table id and a column id
 	// are matched in different places and cannot be confused for one another.
 	const bool split = IsTotalsSplitEnabled();
@@ -148,7 +148,7 @@ void ibValueMetaObjectAccumulationRegister::ContributeTables(ibSchemaSnapshot& o
 	// dimensions already pass Firebird's sixteen. Past the ceiling the identity moves into a hash
 	// column and the match still runs over the key columns themselves.
 	// The hash column, when there is one, is a virtual column of the totals object (ibRegDerivedColumnId).
-	ibDeclareDerivedKey(t, totalsName, keyCols, ibRegDerivedColumnId(totals->GetMetaID()));
+	ibDeclareDerivedKey(t, totalsName, keyCols, ibRegDerivedColumnId(totals->GetAppMetaId()));
 
 	// ⭐⭐ AND AN INDEX A READING CAN RIDE — the dimensions FIRST, the period after them.
 	//
@@ -256,15 +256,15 @@ void ibValueMetaObjectAccumulationRegister::ContributeTables(ibSchemaSnapshot& o
 		// Accumulating columns carry an IDENTITY (not scaffold), so the differ can add and drop them
 		// as the register gains resources or switches type. A scaffold field is created with its
 		// table and never migrated — which would mean a register whose resources changed kept a
-		// totals table shaped for the old ones. The two ids derive from the resource's own metaID,
+		// totals table shaped for the old ones. The two ids derive from the resource's own metaId,
 		// so they are stable across saves and unique within the table — the second one a VIRTUAL
-		// column's, synthetic (ibRegDerivedColumnId): negative, so no metaID can be it. (It was the
-		// metaID with a high bit set, a range nobody had claimed yet rather than one nobody can; the
+		// column's, synthetic (ibRegDerivedColumnId): negative, so no metaId can be it. (It was the
+		// metaId with a high bit set, a range nobody had claimed yet rather than one nobody can; the
 		// id is not stored, both snapshots compute it, so the change moved no column.)
 		// The figure is stored in the RESOURCE's own type (ibRegAccumulatorColumn) — declared flat it was
 		// NUMERIC(18,0), so a resource carrying a fraction lost it on the way INTO the totals.
-		const ibMetaID idIn  = res->GetMetaID();
-		const ibMetaID idOut = ibRegDerivedColumnId(res->GetMetaID());
+		const ibQueryId idIn  = res->GetColumnId();
+		const ibQueryId idOut = ibRegDerivedColumnId(res->GetColumnId());
 
 		if (!withSign) {
 			// No record type — nothing signs a movement, so there is no expense side to keep apart.
@@ -485,7 +485,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccumulationRegister:
 		// Numbered over the period (ibRegDerivedColumnId): the stored period first, each coarser unit after it.
 		// ⭐ …AND IT IS THE MOMENT a balance's first and last are counted by — as is each coarser unit below.
 		columns.push_back(ibTempColumn(periodName, periodField,
-		                               GetRegisterPeriod()->GetTypeDesc(), ibRegDerivedColumnId(GetRegisterPeriod()->GetMetaID(), 1),
+		                               GetRegisterPeriod()->GetTypeDesc(), ibRegDerivedColumnId(GetRegisterPeriod()->GetColumnId(), 1),
 		                               GetMetaData(), GetRegisterPeriod()->GetSynonym(),
 		                               ibBackendQueryColumn::Kind::Computed).StandsFor(GetRegisterPeriod()->GetQueryColumn())
 		                  .PlaysInBalance(ibBalanceRole::Moment, g_registerPeriodRank));
@@ -505,7 +505,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccumulationRegister:
 				columns.push_back(ibTempColumn(periodName + u.second,
 				                               periodField + ibT("_") + u.second,
 				                               GetRegisterPeriod()->GetTypeDesc(),
-				                               ibRegDerivedColumnId(GetRegisterPeriod()->GetMetaID(), 2 + static_cast<unsigned int>(u.first)),
+				                               ibRegDerivedColumnId(GetRegisterPeriod()->GetColumnId(), 2 + static_cast<unsigned int>(u.first)),
 				                               GetMetaData(), ibEmptyString, ibBackendQueryColumn::Kind::Computed).StandsFor(GetRegisterPeriod()->GetQueryColumn())
 				                  .PlaysInBalance(ibBalanceRole::Moment, g_registerPeriodRank));   // a grain of the same period
 	}
@@ -517,7 +517,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccumulationRegister:
 	for (const auto dimension : GetDimensionArrayObject())
 		columns.push_back(ibRegAttributeColumn(dimension).PlaysInBalance(ibBalanceRole::Dimension));
 
-	// The movement arm's own identity — published EXACTLY as a dimension is (its own metaID, its own
+	// The movement arm's own identity — published EXACTLY as a dimension is (its own metaId, its own
 	// type), because that is what it is on the source table: a real attribute of the register. Null
 	// on every stored row, which is also how a reader tells the two arms apart. Only the turnovers
 	// view carries them; a balance view has no arm to distinguish.
@@ -547,7 +547,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccumulationRegister:
 	auto add = [&](const ibValueMetaObjectAttributeBase* res, const ibString& suffix) {
 		columns.push_back(ibTempColumn(res->GetName() + suffix,
 		                               ibAccumFigureField(ibRegValueField(res), suffix),
-		                               res->GetTypeDesc(), ibRegDerivedColumnId(res->GetMetaID(), ++figureNo), GetMetaData(),
+		                               res->GetTypeDesc(), ibRegDerivedColumnId(res->GetColumnId(), ++figureNo), GetMetaData(),
 		                               ibRegColumnCaptionOf(res->GetSynonym(), ibRegFigureCaption(suffix)),
 		                               ibBackendQueryColumn::Kind::Computed).StandsFor(res->GetQueryColumn())
 		                  .PlaysInBalance(ibRegFigureBalanceRole(suffix)));

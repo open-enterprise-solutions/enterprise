@@ -19,7 +19,7 @@
 // The protocol names the meaning, not a widget: a node `Field` with its `View`, and each client draws the view with a
 // widget of its own (ibProtocol::ibForm::ibProperty::ibFieldView).
 
-constexpr ibClassID g_controlFieldCLSID = control_to_clsid("CT_FILD");
+constexpr ibClassId g_controlFieldCLSID = control_to_clsid("CT_FILD");
 
 class ibValueField;
 

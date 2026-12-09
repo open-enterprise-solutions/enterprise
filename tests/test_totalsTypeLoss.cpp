@@ -133,7 +133,7 @@ void Put(std::vector<ibDmlAssign>& row, const ibString& name, const ibValue& val
 	row.push_back({ name, ibConst(value) });
 }
 
-void PutRef(std::vector<ibDmlAssign>& row, const std::shared_ptr<const ibBackendQueryColumn>& col, ibClassID clsid, const ibGuid& id)
+void PutRef(std::vector<ibDmlAssign>& row, const std::shared_ptr<const ibBackendQueryColumn>& col, ibClassId clsid, const ibGuid& id)
 {
 	for (const ibColumnSlot& slot : DescribeColumnLayout(*col)) {
 		if (slot.m_role == ibColumnRole::Discriminator)
@@ -164,9 +164,9 @@ struct RegisterShape {
 	ibValueMetaObjectAccumulationRegister* reg = nullptr;
 	ibValueMetaObjectDimension* dimension = nullptr;
 	ibValueMetaObjectResource* resource = nullptr;
-	ibClassID refA = 0;
-	ibClassID refB = 0;
-	ibClassID refDoc = 0;
+	ibClassId refA = 0;
+	ibClassId refB = 0;
+	ibClassId refDoc = 0;
 };
 
 RegisterShape Declare(ibMetaDataApplicationFile& cfg)
@@ -197,9 +197,9 @@ RegisterShape Declare(ibMetaDataApplicationFile& cfg)
 	if (ibPropertyBoolean* split = dynamic_cast<ibPropertyBoolean*>(shape.reg->GetProperty(ibT("SplitTotals"))))
 		split->SetValue(false);
 
-	shape.refA = reference_to_clsid(shape.catalogA->GetMetaID(), clsid_metaclass(shape.catalogA->GetClassType()));
-	shape.refB = reference_to_clsid(shape.catalogB->GetMetaID(), clsid_metaclass(shape.catalogB->GetClassType()));
-	shape.refDoc = reference_to_clsid(shape.document->GetMetaID(), clsid_metaclass(shape.document->GetClassType()));
+	shape.refA = reference_to_clsid(shape.catalogA->GetAppMetaId(), clsid_metaclass(shape.catalogA->GetClassType()));
+	shape.refB = reference_to_clsid(shape.catalogB->GetAppMetaId(), clsid_metaclass(shape.catalogB->GetClassType()));
+	shape.refDoc = reference_to_clsid(shape.document->GetAppMetaId(), clsid_metaclass(shape.document->GetClassType()));
 	shape.dimension->GetTypeDesc().ClearMetaType();
 	shape.dimension->GetTypeDesc().AppendMetaType(shape.refA);
 	shape.dimension->GetTypeDesc().AppendMetaType(shape.refB);
@@ -295,7 +295,7 @@ TEST_P(TotalsTypeLossApply, ADimensionThatLosesATypeKeepsTotalsAtTheMovementSum)
 	const RegisterShape narrow = Declare(narrowCfg);
 	ASSERT_NE(wide.reg, nullptr);
 	ASSERT_NE(narrow.dimension, nullptr);
-	ASSERT_EQ(wide.dimension->GetMetaID(), narrow.dimension->GetMetaID());
+	ASSERT_EQ(wide.dimension->GetMetaId(), narrow.dimension->GetMetaId());
 	narrow.dimension->GetTypeDesc().ClearMetaType(narrow.refB);
 	ASSERT_TRUE(wideCfg.RunDatabase());     // run, as a saved one is: a catalog's Parent is typed on the run
 	ASSERT_TRUE(narrowCfg.RunDatabase());
@@ -335,26 +335,26 @@ TEST_P(TotalsTypeLossApply, ADimensionThatLosesATypeKeepsTotalsAtTheMovementSum)
 	const ibGuid recorder = ibGuid::newGuid();
 	const ibDateTime day(2026, 3, 2);
 	const int receipt = static_cast<int>(ibRecordType::eReceipt);
-	const auto line = [&](int number, ibClassID kind, const ibGuid& id, long long qty) {
+	const auto line = [&](int number, ibClassId kind, const ibGuid& id, long long qty) {
 		std::vector<ibDmlAssign> row;
 		for (const ibSchemaColumn& column : movements->m_columns) {
 			const std::shared_ptr<const ibBackendQueryColumn>& field = column.m_column;
 			if (field == nullptr)
 				continue;
-			const ibMetaID idOf = field->GetColumnId();
-			if (idOf == wide.dimension->GetMetaID())
+			const ibMetaId idOf = field->GetColumnId();
+			if (idOf == wide.dimension->GetMetaId())
 				PutRef(row, field, kind, id);
-			else if (idOf == wide.resource->GetMetaID())
+			else if (idOf == wide.resource->GetMetaId())
 				PutTagged(row, field, static_cast<int>(ibFieldTypes_Number), ibValue(ibNumber(qty)));
-			else if (idOf == wide.reg->GetRegisterRecorder()->GetMetaID())
+			else if (idOf == wide.reg->GetRegisterRecorder()->GetMetaId())
 				PutRef(row, field, wide.refDoc, recorder);
-			else if (idOf == wide.reg->GetRegisterLineNumber()->GetMetaID())
+			else if (idOf == wide.reg->GetRegisterLineNumber()->GetMetaId())
 				PutTagged(row, field, static_cast<int>(ibFieldTypes_Number), ibValue(ibNumber(static_cast<long long>(number))));
-			else if (idOf == wide.reg->GetRegisterPeriod()->GetMetaID())
+			else if (idOf == wide.reg->GetRegisterPeriod()->GetMetaId())
 				PutTagged(row, field, static_cast<int>(ibFieldTypes_Date), ibValue(day));
-			else if (idOf == wide.reg->GetRegisterActive()->GetMetaID())
+			else if (idOf == wide.reg->GetRegisterActive()->GetMetaId())
 				PutTagged(row, field, static_cast<int>(ibFieldTypes_Boolean), ibValue(true));
-			else if (wide.reg->GetRegisterRecordType() != nullptr && idOf == wide.reg->GetRegisterRecordType()->GetMetaID())
+			else if (wide.reg->GetRegisterRecordType() != nullptr && idOf == wide.reg->GetRegisterRecordType()->GetMetaId())
 				PutTagged(row, field, static_cast<int>(ibFieldTypes_Enum), ibValue(ibNumber(static_cast<long long>(receipt))));
 		}
 		ASSERT_EQ(ibDatabaseQueryBuilder().Execute(ibInsert(movements->m_name, row)), 1);

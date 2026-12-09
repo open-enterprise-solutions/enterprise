@@ -84,7 +84,7 @@ void ibPropertyChoiceParameters::DoSetValue(const ibVariant& val)
 	ibProperty::DoSetValue(val);
 }
 
-void ibPropertyChoiceParameters::GetParameterList(const ibClassID& ofType, ibPropertyChoiceList& list) const
+void ibPropertyChoiceParameters::GetParameterList(const ibClassId& ofType, ibPropertyChoiceList& list) const
 {
 	get_cell_variant<ibVariantChoiceParameters>()->GetParameterList(ofType, list);
 }
@@ -112,7 +112,7 @@ bool ibPropertyChoiceParameters::WriteNodeValue(ibDataValue& value) const
 
 #include "protocol/protocolStudio.h"         // ibProtocol::ibSchema::ibProperties — the row's keys
 #include "backend/backend_picture.h"   // ibBackendPicture::SendPicture — a type's, a field's picture, by its id
-#include "backend/metaData.h"          // GetIDObjectFromMetaID — the class a target's reference is registered under
+#include "backend/metaData.h"          // GetIdObjectFromMetaId — the class a target's reference is registered under
 #include "backend/choiceLinkResolver.h" // CanGovern — which fields beside it may govern a link
 
 namespace {
@@ -120,7 +120,7 @@ namespace {
 // One item — its Id, its Title (a name, as the desktop's windows named it) and its Picture.
 ibDataNode& AppendItem(ibDataNode& parent, const ibPropertyChoiceList& list, unsigned int index, const ibMetaData* metaData)
 {
-	const ibMetaID place = static_cast<ibMetaID>(parent.Children().size() + 1);
+	const ibMetaId place = static_cast<ibMetaId>(parent.Children().size() + 1);
 	ibDataNode& item = parent.AddChild(0, place);
 	item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(list.GetId(index)));
 	item.SetValue(ibProtocol::ibSchema::ibProperties::Title, list.GetName(index));
@@ -139,8 +139,8 @@ void AppendTargets(ibDataNode& row, const ibPropertyObject* owner, const ibPrope
 	ibFieldReferenceTypes(owner, types);
 	for (unsigned int index = 0; index < types.GetCount(); ++index) {
 		ibDataNode& target = AppendItem(*targets, types, index, metaData);
-		const ibClassID clsid = metaData != nullptr ? metaData->GetIDObjectFromMetaID(
-			static_cast<ibMetaID>(types.GetId(index)), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference) : 0;
+		const ibClassId clsid = metaData != nullptr ? metaData->GetIdObjectFromMetaId(
+			static_cast<ibMetaId>(types.GetId(index)), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference) : 0;
 		target.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 		if (parameters == nullptr || clsid == 0)
 			continue;
@@ -155,7 +155,7 @@ void AppendTargets(ibDataNode& row, const ibPropertyObject* owner, const ibPrope
 // ⭐ ONE FIELD BESIDE IT — its Id (which row of the list: a number says no more, two fields reached through the dot may
 // end in one id), Title, Picture and its Value, the path a row or a link naming it stores (#616) — by the path's own
 // serialiser, as the link's value carries it (choiceLinkDescription.cpp), not a spelling of the hops of its own.
-ibDataNode& AppendSource(ibDataNode& sources, const ibMetaID& id, const ibChoiceHolderField& field,
+ibDataNode& AppendSource(ibDataNode& sources, const ibMetaId& id, const ibChoiceHolderField& field,
 	const ibMetaData* metaData)
 {
 	ibDataNode& source = sources.AddChild(0, id);
@@ -185,7 +185,7 @@ bool ibPropertyChoiceLink::GetProtocolValue(ibDataNode& row, ibReader reader)
 
 	auto sources = std::make_shared<ibDataNode>();
 	sources->SetValue(ibProtocol::ibSchema::ibProperties::Title, ibChoiceHolderName(m_owner));
-	ibMetaID id = 0;
+	ibMetaId id = 0;
 	for (const ibChoiceHolderField& field : ibChoiceHolderFields(m_owner)) {
 		if (ibChoiceLinkResolver::CanGovern(field.m_column->GetTypeDesc()))
 			AppendSource(*sources, ++id, field, metaData);
@@ -204,16 +204,16 @@ bool ibPropertyChoiceParameters::GetProtocolValue(ibDataNode& row, ibReader read
 
 	auto sources = std::make_shared<ibDataNode>();
 	sources->SetValue(ibProtocol::ibSchema::ibProperties::Title, ibChoiceHolderName(m_owner));
-	ibMetaID id = 0;
+	ibMetaId id = 0;
 	for (const ibChoiceHolderField& field : ibChoiceHolderFields(m_owner)) {
 		ibDataNode& source = AppendSource(*sources, ++id, field, metaData);
-		std::vector<ibMetaID> fits;
-		ibMetaID obvious = 0;
+		std::vector<ibAppMetaId> fits;
+		ibAppMetaId obvious = 0;
 		ibChoiceParametersForSource(m_owner, field, fits, &obvious);
 		if (obvious != 0)
 			source.SetValue(ibProtocol::ibSchema::ibProperties::Default, static_cast<std::int32_t>(obvious));
-		for (const ibMetaID& fit : fits) {
-			const ibMetaID place = static_cast<ibMetaID>(source.Children().size() + 1);
+		for (const ibAppMetaId& fit : fits) {
+			const ibMetaId place = static_cast<ibMetaId>(source.Children().size() + 1);
 			ibDataNode& item = source.AddChild(0, place);
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(fit));
 		}

@@ -72,7 +72,7 @@ bool RunParameterizedRowBody(ibSession* session, const ibValueMetaObjectParamete
 	// switched-off row must not run on a schedule. Its entry is withdrawn on the next write; this
 	// is the guard for the window in between.
 	ibValue activeValue;
-	object->GetValueByMetaID(metaJob->GetDataActive()->GetMetaID(), activeValue);
+	object->GetValueByMetaId(metaJob->GetDataActive()->GetAppMetaId(), activeValue);
 	if (!activeValue.GetBoolean())
 		return false;
 

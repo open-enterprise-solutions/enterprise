@@ -31,7 +31,7 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 		if (kindsTable != nullptr && !kindsTable->IsDeleted()) {
 
 			ibValue tableValue;
-			if (GetValueByMetaID(kindsTable->GetMetaID(), tableValue)) {
+			if (GetValueByMetaId(kindsTable->GetAppMetaId(), tableValue)) {
 
 				ibValueModel* rows = nullptr;
 				if (tableValue.ConvertToValue(rows) && rows != nullptr) {
@@ -61,7 +61,7 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 						std::vector<ibValue> seen;
 						for (long line = 0; !load && line < rows->GetRowCount(); line++) {
 							ibValue kind;
-							if (!rows->GetValueByMetaID(rows->GetItem(line), kindAttr->GetMetaID(), kind))
+							if (!rows->GetValueByMetaId(rows->GetItem(line), kindAttr->GetAppMetaId(), kind))
 								continue;
 							if (kind.IsEmpty())
 								continue;   // emptiness is the FILL check's complaint, not this one
@@ -88,9 +88,9 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 
 							ibValue kind;
 							if (static_cast<long>(idx) < rows->GetRowCount())
-								rows->GetValueByMetaID(rows->GetItem(idx), kindAttr->GetMetaID(), kind);
+								rows->GetValueByMetaId(rows->GetItem(idx), kindAttr->GetAppMetaId(), kind);
 
-							SetValueByMetaID(column->GetMetaID(), kind);
+							SetValueByMetaId(column->GetAppMetaId(), kind);
 						}
 					}
 				}
@@ -104,7 +104,7 @@ bool ibValueRecordDataObjectChartOfAccounts::SaveData()
 const ibSourceExplorer* ibValueRecordDataObjectChartOfAccounts::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(), false))
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(), false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	ibValueMetaObjectChartOfAccounts* metaRef = nullptr;
 
@@ -148,7 +148,7 @@ const ibSourceExplorer* ibValueRecordDataObjectChartOfAccounts::GetSourceExplore
 	}
 	
 	for (const auto object : m_metaObject->GetAttributeArrayObject())
-		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetMetaID()))
+		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
 			m_sourceExplorer.AppendColumn(object, object->GetColumnId());
 
 	for (const auto object : m_metaObject->GetTableArrayObject())

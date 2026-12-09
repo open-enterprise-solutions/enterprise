@@ -462,9 +462,9 @@ bool                                        ExprIsAnsweredHere(const ibQueryColu
 // `ibTypeValueClsid` answers FALSE for a value that is not a type — a legitimate answer, and the one
 // a query needs when the other side of a comparison turns out to be a number.
 // ==========================================================================
-BACKEND_API ibValue ibTypeValueOf(const ibClassID& clsid);
+BACKEND_API ibValue ibTypeValueOf(const ibClassId& clsid);
 BACKEND_API ibValue ibTypeValueByName(const ibString& typeName);
-BACKEND_API bool    ibTypeValueClsid(const ibValue& value, ibClassID& outClsid);
+BACKEND_API bool    ibTypeValueClsid(const ibValue& value, ibClassId& outClsid);
 
 // ⭐ A VALUE AS A TYPE — what `CAST(x AS …)` answers, through the same door for the same reason. A primitive is
 // CONVERTED as a typed field converts what is written into it (AdjustValue: `Number(15, 2)` rounds, `String(10)`
@@ -474,7 +474,7 @@ BACKEND_API ibValue ibValueAsType(const ibValue& value, const ibTypeDescription&
 // ⭐ …AND A CONDITION THAT ASKS A FIELD ITS TYPE: `VALUETYPE(x) = TYPE(T)`, or `<>`. Unlike every other question put to a
 // value it has SQL — the field's stored tag, or `_RTRef` for a reference — so the statement asks it where the field is.
 // The field it tests, and the type in `type`; null for any other condition.
-BACKEND_API std::shared_ptr<const ibBackendQueryColumn> ibTypeTestOf(const ibQueryCondition& c, ibClassID& type);
+BACKEND_API std::shared_ptr<const ibBackendQueryColumn> ibTypeTestOf(const ibQueryCondition& c, ibClassId& type);
 
 // ⭐ THE FIELDS A CAST NARROWED, KEPT FOR ONE QUERY. CastLeaf makes a (table, field) pair's column once in the open
 // scope and hands the same one on every later ask, so a walk named twice in one query — grouped by and sorted by —

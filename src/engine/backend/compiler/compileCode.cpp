@@ -15,7 +15,7 @@
 // A CLASS ID AS A CONSTANT — how OPER_NEW and OPER_SET_TYPE carry one: an operand is an int and an id 64 bits, so the
 // id is a number in the const pool and the operand its index (byteCode.h, ibParamRunUnit). The interpreter reads it
 // back with ClassIdOf (procUnit.cpp).
-static ibValue ClassIdConst(const ibClassID clsid)
+static ibValue ClassIdConst(const ibClassId clsid)
 {
 	return ibValue(ibNumber(static_cast<unsigned long long>(clsid)));
 }
@@ -198,7 +198,7 @@ void ibCompileCode::PrepareModuleData()
 	// fills the slot at runtime; pre-flight verifies clsid match.
 	for (auto& externValue : m_binds.m_listExternValue) {
 		m_rootContext->AddVariable(externValue.first, 0, true);
-		const ibClassID clsid = externValue.second ? externValue.second->GetClassType() : ibClassID(0);
+		const ibClassId clsid = externValue.second ? externValue.second->GetClassType() : ibClassId(0);
 		stampOnContext(externValue.first, [&](ibCompileContext::ibVariable& v) {
 			v.m_kind  = ibVarKind::External;
 			v.m_clsid = clsid;
@@ -220,7 +220,7 @@ void ibCompileCode::PrepareModuleData()
 	// as required and resolve walks them visibility-aware.
 	for (auto& contextValue : m_binds.m_listContextValue) {
 		m_rootContext->AddVariable(contextValue.first, 0, true, true);
-		ibClassID clsid = 0;
+		ibClassId clsid = 0;
 		if (contextValue.second.m_value)
 			clsid = contextValue.second.m_value->GetClassType();
 		stampOnContext(contextValue.first, [&](ibCompileContext::ibVariable& v) {
@@ -846,7 +846,7 @@ bool ibCompileCode::IsTypeVar(const ibString& strType)
 	return ibValue::IsRegisterCtor(m_translateCode.GetLexAt(first).m_strData);
 }
 
-ibClassID ibCompileCode::GetTypeVar(const ibString& strType)
+ibClassId ibCompileCode::GetTypeVar(const ibString& strType)
 {
 	// THE ID, NOT THE NAME. Everything downstream — the gate, the typed-opcode
 	// choice, the bytecode — speaks class ids; handing back a name would only mean
@@ -857,7 +857,7 @@ ibClassID ibCompileCode::GetTypeVar(const ibString& strType)
 			Refuse(ibScriptError_TypeDef, strType);
 			return 0;
 		}
-		return ibValue::GetIDObjectFromString(strType);
+		return ibValue::GetIdObjectFromString(strType);
 	}
 
 	// The unnamed form follows IsTypeVar(), which already looked ahead and said
@@ -884,7 +884,7 @@ ibClassID ibCompileCode::GetTypeVar(const ibString& strType)
 		Refuse(ibScriptError_TypeDef, written.IsEmpty() ? name : written);
 		return 0;
 	}
-	return ibValue::GetIDObjectFromString(name);
+	return ibValue::GetIdObjectFromString(name);
 }
 
 /**
@@ -897,7 +897,7 @@ ibClassID ibCompileCode::GetTypeVar(const ibString& strType)
 
 bool ibCompileCode::CompileDeclaration(ibCompileContext* context)
 {
-	const ibLexem& lex = PreviewGetLexem(); ibClassID typeClsid = 0;
+	const ibLexem& lex = PreviewGetLexem(); ibClassId typeClsid = 0;
 	if (lex.m_lexType == IDENTIFIER) {
 		typeClsid = GetTypeVar(); // typed setting of variables
 	}
@@ -1614,7 +1614,7 @@ bool ibCompileCode::ParseFunctionSignature(ibCompileContext* context,
 		}
 
 		// check for typing
-		const ibClassID typeVar = IsTypeVar() ? GetTypeVar() : 0;
+		const ibClassId typeVar = IsTypeVar() ? GetTypeVar() : 0;
 
 		const ibString& strRealName = ExpectIdentifier(true);
 
@@ -2044,7 +2044,7 @@ void ibCompileCode::AddTypeSet(const ibParamUnit& variable)
 // instruction to choose and no class the compiler can know an expression by, so it is not compared here: it is
 // the runtime gate's (OPER_SET_TYPE, AllowValue) — at the declaration, at a parameter's entry, and after every
 // assignment to it. Compared here it refused every use: `Array rows; rows = New Array;` was "Bad value type".
-static inline bool HasTypedTier(const ibClassID& clsid)
+static inline bool HasTypedTier(const ibClassId& clsid)
 {
 	return clsid == g_valueNumberCLSID || clsid == g_valueStringCLSID
 		|| clsid == g_valueDateCLSID || clsid == g_valueBooleanCLSID;
@@ -2678,13 +2678,13 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 		// ⭐⭐ THE CLASS ID, DECIDED HERE — the guard above has just PROVED this name is a registered
 		// value ctor, and that answer used to be thrown away: the instruction carried the NAME and the
 		// runtime looked it up again on every execution (`CreateObject(className, …)` is literally
-		// `GetIDObjectFromString` followed by `CreateObject(clsid, …)`). GetTypeVar's own comment states
+		// `GetIdObjectFromString` followed by `CreateObject(clsid, …)`). GetTypeVar's own comment states
 		// the rule this restores: *"THE ID, NOT THE NAME. Everything downstream speaks class ids;
 		// handing back a name would only mean resolving it again, later, somewhere else."*
 		//
 		// The name stays in the const pool: a refusal has to be able to say which class it was.
 		// …and the id goes there too, the operand being its number: an operand is an int, an id is 64 bits.
-		code.m_param3.m_numIndex = FindConst(ClassIdConst(ibValue::GetIDObjectFromString(strRealName))).m_numIndex;
+		code.m_param3.m_numIndex = FindConst(ClassIdConst(ibValue::GetIdObjectFromString(strRealName))).m_numIndex;
 
 		variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 		code.m_param1 = variable;// variable into which the value is returned

@@ -25,7 +25,7 @@
 namespace {
 
 // A clsid as the wire carries it — 64 bits do not fit a JSON number.
-ibString ClsidText(const ibClassID& clsid)
+ibString ClsidText(const ibClassId& clsid)
 {
 	return ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid));
 }
@@ -35,7 +35,7 @@ ibString ClsidText(const ibClassID& clsid)
 // non-table, non-reference metaobject: e.g. the main object attribute) has no single control -> not draggable; drag
 // its fields instead. Returns the CLSID (kind-typed), not a class name: it is only the draggable gate now — the drop
 // side re-resolves the class from the path.
-ibClassID DropControlClass(bool isTable, const std::vector<ibMetaID>& refTypes, const ibTypeDescription& typeDesc)
+ibClassId DropControlClass(bool isTable, const std::vector<ibAppMetaId>& refTypes, const ibTypeDescription& typeDesc)
 {
 	if (isTable)
 		return g_controlTableBoxCLSID;
@@ -58,7 +58,7 @@ ibClassID DropControlClass(bool isTable, const std::vector<ibMetaID>& refTypes, 
 // Does this attribute have a composition to expand? A reference type expands metadata-only (targets
 // present); an object / list type expands through its live source's explorer (when materialised). A
 // primitive (neither) is a leaf. Cheap — the actual children are built lazily on first expand.
-bool HasComposition(ibFormAttributeValue* entry, const std::vector<ibMetaID>& refTypes)
+bool HasComposition(ibFormAttributeValue* entry, const std::vector<ibAppMetaId>& refTypes)
 {
 	if (!refTypes.empty())
 		return true;
@@ -71,8 +71,8 @@ bool HasComposition(ibFormAttributeValue* entry, const std::vector<ibMetaID>& re
 
 // ONE ROW — the desktop's tree item and what its item data held (the path from the attribute, the reference's
 // targets, the view flags); `id` the attribute's on a root row, none under it.
-ibDataNode& AppendRow(ibDataNode& parent, ibMetaID id, const ibString& label, const std::vector<ibSourceHop>& path,
-	const std::vector<ibMetaID>& refTypes, bool tableSection, ibClassID dropControl, bool underList)
+ibDataNode& AppendRow(ibDataNode& parent, ibMetaId id, const ibString& label, const std::vector<ibSourceHop>& path,
+	const std::vector<ibAppMetaId>& refTypes, bool tableSection, ibClassId dropControl, bool underList)
 {
 	ibDataNode& row = parent.AddChild(0, id);
 	row.SetValue(ibProtocol::ibView::ibFormDesigner::Name, label);
@@ -89,7 +89,7 @@ ibDataNode& AppendRow(ibDataNode& parent, ibMetaID id, const ibString& label, co
 
 	if (!refTypes.empty()) {
 		std::vector<ibDataValue> ids;
-		for (const ibMetaID& target : refTypes)
+		for (const ibAppMetaId& target : refTypes)
 			ids.push_back(ibDataValue::Int(target));
 		row.AddField(ibProtocol::ibView::ibFormDesigner::Targets, ibDataValue::Array(std::move(ids)));
 		row.SetValue(ibProtocol::ibView::ibFormDesigner::HasComposition, true);   // reference -> lazy [+]
@@ -124,7 +124,7 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 		childPath.push_back({ col->GetSourceId() });   // this column's hop (scalar — a reference pins its branch when ITS children descend)
 		// Branches come from what a value may BE, not from what is declared: a characteristic declares
 		// one class no value carries, and its branches are the chart's own references.
-		const std::vector<ibMetaID> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(col->GetTypeValueDesc().GetClsidList(), metaData);
+		const std::vector<ibAppMetaId> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(col->GetTypeValueDesc().GetClsidList(), metaData);
 		// The tree node is the column's IDENTITY — show its NAME, not its Caption/synonym (a control's
 		// header takes the synonym; the attribute tree stays name-keyed so a column is findable by name).
 		const ibString base = col->GetSourceName();
@@ -133,7 +133,7 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 		// tablebox bound to the SAME source it appends a bound column (CreateBoundControl's tablebox branch);
 		// dropped anywhere else it is declined (ResolveDropControlClass rejects a table column) so no broken
 		// scalar is created. Object / reference fields (parentIsList == false) still drop as scalar controls.
-		const ibClassID dropControl = DropControlClass(col->IsTableSection(), refTypes, col->GetTypeDesc());
+		const ibClassId dropControl = DropControlClass(col->IsTableSection(), refTypes, col->GetTypeDesc());
 		// …and a FIELD under it (a column's total) is no column of its rows: it drops as a scalar control.
 		ibDataNode& child = AppendRow(parent, 0, label, childPath, refTypes, col->IsTableSection(), dropControl,
 			parentIsList && !col->IsField());
@@ -156,13 +156,13 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 	const ibMetaData* metaData = m_valueForm->GetMetaData();
 	for (unsigned int idx = 0; idx < m_valueForm->GetAttributeCount(); idx++) {
 		ibFormAttributeValue* entry = m_valueForm->GetAttribute(idx);
-		const ibMetaID attrId = entry->GetId();
+		const ibMetaId attrId = entry->GetId();
 		// A reference-typed attribute expands metadata-only (through a reference-as-source); an
 		// object / list attribute expands through its live source's explorer (when materialised).
-		const std::vector<ibMetaID> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(entry->GetTypeDesc().GetClsidList(), metaData);
+		const std::vector<ibAppMetaId> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(entry->GetTypeDesc().GetClsidList(), metaData);
 		const ibSourceDataObject* src = entry->GetSourceValue();
 		const bool isTable = src != nullptr && src->IsTableSource();   // list-typed attribute -> a tablebox
-		const ibClassID dropControl = DropControlClass(isTable, refTypes, entry->GetTypeDesc());
+		const ibClassId dropControl = DropControlClass(isTable, refTypes, entry->GetTypeDesc());
 		ibDataNode& row = AppendRow(node, attrId, entry->GetName(), std::vector<ibSourceHop>{ { attrId } }, refTypes, isTable,
 			dropControl, false);   // ROOT: holder + head-of-path
 		if (entry->IsMain())
@@ -179,7 +179,7 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 	}
 }
 
-ibPropertyObject* ibFormDesignView::FindColumnById(ibFormAttributeValue* entry, ibMetaID id)
+ibPropertyObject* ibFormDesignView::FindColumnById(ibFormAttributeValue* entry, ibMetaId id)
 {
 	// The model the attribute holds, its column of that id — a value table's or tree's column IS the property object (the
 	// desktop's SelectColumnInInspector).
@@ -188,7 +188,7 @@ ibPropertyObject* ibFormDesignView::FindColumnById(ibFormAttributeValue* entry, 
 		return nullptr;
 	ibValueModel::ibValueModelColumnCollection* const cols = model->GetColumnCollection();
 	ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const ci =
-		cols != nullptr ? cols->GetColumnByID(static_cast<unsigned int>(id)) : nullptr;
+		cols != nullptr ? cols->GetColumnById(static_cast<unsigned int>(id)) : nullptr;
 	ibPropertyObject* column = nullptr;
 	return ci != nullptr && ci->ConvertToValue(column) ? column : nullptr;
 }
@@ -205,7 +205,7 @@ void ibFormDesignView::ReadPath(const ibDataNode& node, ibSourceDescription& des
 		unsigned long long type = 0;
 		hop.AsChild()->GetValue<ibString>(ibProtocol::ibView::ibFormDesigner::Type).ToULongLong(&type);
 		desc.AppendSource(static_cast<ibSourceId>(hop.AsChild()->GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Id)),
-			type != 0 ? static_cast<ibClassID>(type) : g_valueUndefinedCLSID);
+			type != 0 ? static_cast<ibClassId>(type) : g_valueUndefinedCLSID);
 	}
 }
 
@@ -215,11 +215,11 @@ bool ibFormDesignView::FetchComposition(const ibDataNode& request, ibDataNode& r
 	ibSourceDescription desc;
 	ReadPath(request, desc);
 	const std::vector<ibSourceHop>& path = desc.GetPath();
-	std::vector<ibMetaID> refTypes;
+	std::vector<ibAppMetaId> refTypes;
 	if (const auto targets = request.FindField(ibProtocol::ibView::ibFormDesigner::Targets)) {
 		if (targets->Kind() == ibDataKind::Array)
 			for (const ibDataValue& id : targets->AsArray())
-				refTypes.push_back(static_cast<ibMetaID>(id.AsInt()));
+				refTypes.push_back(static_cast<ibMetaId>(id.AsInt()));
 	}
 	const bool underList = request.GetValue<bool>(ibProtocol::ibView::ibFormDesigner::UnderList);
 	if (path.empty())
@@ -238,7 +238,7 @@ bool ibFormDesignView::FetchComposition(const ibDataNode& request, ibDataNode& r
 		// no live row needed) — the design-time twin of the runtime value hop. A COMPOSITE reference
 		// (several targets) expands every branch, target-name-disambiguated.
 		const bool multi = refTypes.size() > 1;
-		for (const ibMetaID& target : refTypes) {
+		for (const ibAppMetaId& target : refTypes) {
 			ibValue refValue = ibValueReferenceDataObject::Create(metaData, target);   // empty typed reference (ref-counted)
 			ibSourceDataObject* refSource = nullptr;
 			refValue.ConvertToValue(refSource);
@@ -271,19 +271,19 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 {
 	// The desktop's tree's handlers, on the form the client holds — not undoable here: the client takes the form answered
 	// as an edit of its own.
-	const ibMetaID id = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Attribute);
+	const ibMetaId id = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Attribute);
 	ibFormAttributeValue* const entry = id != 0 ? m_valueForm->FindAttributeById(id) : nullptr;
 	if (id != 0 && entry == nullptr)
 		return false;
 
 	// A value table's column of it — the row under the attribute (the desktop's SelectColumnInInspector).
-	const ibMetaID columnId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Column);
+	const ibMetaId columnId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Column);
 	ibPropertyObject* const column = columnId != 0 ? FindColumnById(entry, columnId) : nullptr;
 	if (columnId != 0 && column == nullptr)
 		return false;
 
 	ibFormAttributeValue* shown = entry;
-	ibMetaID shownColumn = columnId;
+	ibMetaId shownColumn = columnId;
 	switch (static_cast<ibProtocol::ibView::ibFormDesigner::ibCommand>(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Command))) {
 	case ibProtocol::ibView::ibFormDesigner::ibCommand::Create:
 		// Never empty: a unique name and the default type (String), the type changed in the inspector after — the
@@ -338,7 +338,7 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 			cols->AddColumn(name, ibTypeDescription(g_valueStringCLSID), name);
 		if (added == nullptr)
 			return false;
-		shownColumn = static_cast<ibMetaID>(added->GetColumnID());
+		shownColumn = static_cast<ibMetaId>(added->GetColumnId());
 		break;
 	}
 	case ibProtocol::ibView::ibFormDesigner::ibCommand::Set:

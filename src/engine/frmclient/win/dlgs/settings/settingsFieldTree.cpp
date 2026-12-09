@@ -36,9 +36,9 @@ struct ibSourceFieldNode : public wxTreeItemData {
 	// deep presented by its leaf alone ("Number") loses the only thing that says
 	// WHICH number it is — which is why a dot-walked field read as a plain one.
 	wxString              m_presentation;
-	ibMetaID              m_leafId = wxNOT_FOUND;
+	ibMetaId              m_leafId = wxNOT_FOUND;
 	ibTypeDescription     m_type;
-	std::vector<ibMetaID> m_refTypes;   // non-empty => reference field, lazy-expand
+	std::vector<ibMetaId> m_refTypes;   // non-empty => reference field, lazy-expand
 	bool                  m_loaded = false;
 };
 
@@ -87,7 +87,7 @@ static int ibSettingsResourceIcon(ibTreeCtrl* tree)
 
 // THE FIELDS OF A REFERENCE'S TARGETS — asked of the server, which holds the application (Act Expand): the window it
 // asked stays open, and it asks it again with them (Expanded), and says which of their types are references.
-static std::vector<ibSettingsPlainField> AskTargetFields(const std::vector<ibMetaID>& targets, const ibMetaData* metaData)
+static std::vector<ibSettingsPlainField> AskTargetFields(const std::vector<ibMetaId>& targets, const ibMetaData* metaData)
 {
 	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
 	if (frame == nullptr || targets.empty())
@@ -98,7 +98,7 @@ static std::vector<ibSettingsPlainField> AskTargetFields(const std::vector<ibMet
 	if (metaData != nullptr && metaData->GetTabId() != 0) {
 		ibProtocolNode request, answer;
 		request.SetValue(ibProtocol::ibRequest::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Expand));
-		for (const ibMetaID& target : targets)
+		for (const ibMetaId& target : targets)
 			request.AddItem(ibProtocol::ibRequest::ibListSettings::Targets, static_cast<long long>(target));
 		if (!metaData->Fetch(request, answer))
 			return {};
@@ -108,7 +108,7 @@ static std::vector<ibSettingsPlainField> AskTargetFields(const std::vector<ibMet
 
 	ibProtocolNode act;
 	act.SetValue(ibProtocol::ibRequest::ibListSettings::Act, static_cast<long long>(ibProtocol::ibRequest::ibListSettings::ibAct::Expand));
-	for (const ibMetaID& target : targets)
+	for (const ibMetaId& target : targets)
 		act.AddItem(ibProtocol::ibRequest::ibListSettings::Targets, static_cast<long long>(target));
 	if (!frame->Respond(act))
 		return {};
@@ -166,7 +166,7 @@ std::vector<ibSettingsPlainField> ibReadSettingsFields(const ibProtocolNode& fie
 		ibSettingsPlainField field;
 		field.m_name = described.GetString(ibProtocol::ibRequest::ibListSettings::Name);
 		field.m_presentation = described.GetString(ibProtocol::ibRequest::ibListSettings::Presentation);
-		field.m_id = static_cast<ibMetaID>(described.GetInt(ibProtocol::ibRequest::ibListSettings::Id, wxNOT_FOUND));
+		field.m_id = static_cast<ibMetaId>(described.GetInt(ibProtocol::ibRequest::ibListSettings::Id, wxNOT_FOUND));
 		auto type = std::make_shared<ibDataNode>();
 		ibReadProtocolNode(described.FindChild(ibProtocol::ibRequest::ibListSettings::Type), *type);
 		ibTypeDescriptionMemory::ReadNode(ibDataValue::Child(type), field.m_type);

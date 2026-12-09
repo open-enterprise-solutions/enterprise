@@ -227,7 +227,7 @@ void OfferResume(ibDataNode& result, const ibString& id, int protocol, const ibS
 // client's session works in, and executed as a command item (enterprise's OnMenuItemClicked). An object's own forms
 // are reached through the object: it hands out its form for the command type, the application's or the one the
 // form builder makes.
-const ibBackendCommandItem* FindCommand(const ibSession& session, ibMetaID metaId)
+const ibBackendCommandItem* FindCommand(const ibSession& session, ibMetaId metaId)
 {
 	const ibMetaDataApplicationBase* metaData = session.GetMetaData();
 	return metaData != nullptr ? dynamic_cast<const ibBackendCommandItem*>(metaData->FindAnyObjectByFilter(metaId)) : nullptr;
@@ -1359,7 +1359,7 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			else if (method == ibProtocol::ibMethod::Execute) {
 				// What the application does not have is refused here, to the client: an empty frame would say
 				// nothing happened.
-				const ibMetaID metaId = params.GetValue<std::int32_t>(ibProtocol::ibExecute::Command);
+				const ibMetaId metaId = params.GetValue<std::int32_t>(ibProtocol::ibExecute::Command);
 				std::int32_t type = ibInterfaceCommandType::ibInterfaceCommandType_Default;
 				params.GetValue(ibProtocol::ibExecute::Type, type);
 				const std::shared_ptr<ibSession> session = client->instance->ShareSession();
@@ -1474,7 +1474,7 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 							const ibString text = id.AsString();
 							unsigned long long number = 0;
 							const ibPictureDescription picture = text.ToULongLong(&number)
-								? ibPictureDescription(static_cast<ibPictureID>(number)) : ibPictureDescription(ibGuid(text.BeforeFirst(ibT('#'))));
+								? ibPictureDescription(static_cast<ibPictureId>(number)) : ibPictureDescription(ibGuid(text.BeforeFirst(ibT('#'))));
 							ibDataNode& sent = pictures.AddChild(0, 0);
 							sent.AddField(ibProtocol::ibPicture::Id, id);
 							sent.SetValue(ibProtocol::ibPicture::Picture, ibBackendPicture::GetServerPicture(picture, metaData).GetData());
@@ -1876,7 +1876,7 @@ bool ibClientHost::Fetch(Client& client, const ibDataNode& params, ibDataNode& r
 
 	ibClientFrame* const frame = client.instance->GetFrame();
 	const std::shared_ptr<ibSession> session = client.instance->ShareSession();
-	const ibFormID controlId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Control);
+	const ibFormId controlId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Control);
 	const auto found = params.FindChild(ibProtocol::ibFetch::Request);
 	const ibDataNode fetchRequest = found ? *found : ibDataNode();
 	const ibString formKey = params.GetValue<ibString>(ibProtocol::ibFetch::Form);
@@ -1896,7 +1896,7 @@ bool ibClientHost::Fetch(Client& client, const ibDataNode& params, ibDataNode& r
 				}
 				else {
 					ibValueForm* const form = FormOfCall(frame, formKey);
-					ibValueFrame* const control = form != nullptr ? form->FindControlByID(controlId) : nullptr;
+					ibValueFrame* const control = form != nullptr ? form->FindControlById(controlId) : nullptr;
 					done = control != nullptr && control->Fetch(fetchRequest, result);
 				}
 			}
@@ -2428,7 +2428,7 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 		node.SetValue(ibProtocol::ibFile::Title, temp->GetDescription());
 		node.SetValue(ibProtocol::ibFile::Mask, temp->GetFileFilter());
 		node.SetValue(ibProtocol::ibFile::Extension, temp->GetDefaultExtension());
-		node.SetValue(ibProtocol::ibFile::Picture, ibBackendPicture::SendPicture(temp->GetPictureID()));
+		node.SetValue(ibProtocol::ibFile::Picture, ibBackendPicture::SendPicture(temp->GetPictureId()));
 		if ((temp->GetFlags() & ibTEMPLATE_ONLY_OPEN) != 0)
 			node.SetValue(ibProtocol::ibFile::OnlyOpen, true);
 	}

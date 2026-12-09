@@ -49,12 +49,12 @@ public:
 	// used to go into the cell the property was created with — made before it had an owner, so with
 	// no application at all: after a reopen the number was there, the list's query was there, and
 	// the Source showed nothing, because the id was asked of the empty global factory (Max, 2026-10-13).
-	void SetTableId(const ibMetaID& tableId) {
+	void SetTableId(const ibMetaId& tableId) {
 		ibVariantDynamicSource* source = new ibVariantDynamicSource(nullptr, m_owner);
 		source->SetTableId(tableId);
 		m_propValue = source;
 	}
-	ibMetaID GetTableId() const {
+	ibQueryId GetTableId() const {
 		return get_cell_variant<ibVariantDynamicSource>()->GetTableId();
 	}
 

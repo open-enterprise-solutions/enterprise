@@ -246,7 +246,7 @@ TEST(MetadataSerialize, AVersionTheEnumerationHasNotRegisteredIsNotRead) {
 
 	ibMetaDataApplicationFile loaded;
 	ASSERT_TRUE(loaded.LoadApplicationFromBuffer(buffer));
-	EXPECT_EQ(static_cast<ibVersionID>(version_oes_last), loaded.GetVersion());
+	EXPECT_EQ(static_cast<ibVersionId>(version_oes_last), loaded.GetVersion());
 }
 
 // A blob that round-trips through file I/O (SaveApplicationToFile → LoadApplicationFromFile)

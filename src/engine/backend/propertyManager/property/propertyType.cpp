@@ -14,7 +14,7 @@ ibVariant ibPropertyType::CreateVariantData(ibPropertyObject* property, const ib
 	return ibVariant(new ibVariantAttribute(propFactory, type));
 }
 
-ibVariant ibPropertyType::CreateVariantData(ibPropertyObject* property, const ibClassID& clsid)
+ibVariant ibPropertyType::CreateVariantData(ibPropertyObject* property, const ibClassId& clsid)
 {
 	const ibBackendTypeApplicationFactory* propFactory = dynamic_cast<const ibBackendTypeApplicationFactory*>(property);
 	if (propFactory == nullptr)
@@ -101,20 +101,20 @@ bool ibPropertyType::GetProtocolValue(ibDataNode& row, ibReader reader)
 	const ibPropertyObject* const owner = m_owner;   // CONST: the non-const GetMetaData wxFAILs
 	const ibMetaData* const metaData = owner != nullptr ? owner->GetMetaData() : nullptr;
 
-	std::vector<ibClassID> offered;
+	std::vector<ibClassId> offered;
 	ibBackendTypeApplicationFactory::GetTypesByFilter(filter, metaData, offered);
-	for (const ibClassID& held : GetValueAsTypeDesc().GetClsidList()) {
+	for (const ibClassId& held : GetValueAsTypeDesc().GetClsidList()) {
 		if (std::find(offered.begin(), offered.end(), held) == offered.end())
 			offered.push_back(held);
 	}
 
 	row.SetValue(ibProtocol::ibSchema::ibProperties::Multiple, filter != ibSelectorDataType::ibSelectorDataType_table);
-	for (const ibClassID& clsid : offered) {
+	for (const ibClassId& clsid : offered) {
 		const ibCtorAbstractType* const so = metaData != nullptr
 			? metaData->GetAvailableCtor(clsid) : ibValue::GetAvailableCtor(clsid);
 		if (so == nullptr)
 			continue;
-		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(row.Children().size() + 1);
 		ibDataNode& type = row.AddChild(0, place);
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 		type.SetValue(ibProtocol::ibSchema::ibProperties::Title, so->GetClassName());

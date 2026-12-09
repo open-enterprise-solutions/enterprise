@@ -228,13 +228,13 @@ TEST(SharedAttribute, ReloadedCopyIsBoundOnTheRun) {
 	ibValueMetaObjectSharedAttributeColumn* const copy = ReloadedCopy(f, loaded);
 	ASSERT_NE(copy, nullptr);
 	EXPECT_EQ(copy->GetSource(), nullptr);
-	EXPECT_EQ(copy->GetSourceMetaID(), f.declaration->GetMetaID());
+	EXPECT_EQ(copy->GetSourceMetaId(), f.declaration->GetAppMetaId());
 	EXPECT_FALSE(copy->IsDeleted());
 
 	ASSERT_TRUE(loaded.RunDatabase()) << "the reloaded application did not run";
 
 	ASSERT_NE(copy->GetSource(), nullptr);
-	EXPECT_EQ(copy->GetSource()->GetMetaID(), f.declaration->GetMetaID());
+	EXPECT_EQ(copy->GetSource()->GetMetaId(), f.declaration->GetMetaId());
 	EXPECT_TRUE(copy->IsAllowed());
 
 	auto* const catalog = dynamic_cast<ibValueMetaObjectCatalog*>(copy->GetParent());
@@ -266,14 +266,14 @@ TEST(SharedAttribute, CopyWithoutItsDeclarationOnTheRunIsDeleted) {
 	ibValueMetaObjectSharedAttributeColumn* const copy = ReloadedCopy(f, loaded);
 	ASSERT_NE(copy, nullptr);
 	ibValueMetaObject* const declaration =
-		loaded.FindAnyObjectByFilter<ibValueMetaObject>(copy->GetSourceMetaID());
+		loaded.FindAnyObjectByFilter<ibValueMetaObject>(copy->GetSourceMetaId());
 	ASSERT_NE(declaration, nullptr);
 	declaration->MarkAsDeleted();
 
 	ASSERT_TRUE(loaded.RunDatabase()) << "the reloaded application did not run";
 
 	EXPECT_EQ(copy->GetSource(), nullptr);
-	EXPECT_EQ(copy->GetSourceMetaID(), 0);
+	EXPECT_EQ(copy->GetSourceMetaId(), 0);
 	EXPECT_TRUE(copy->IsDeleted());
 
 	loaded.CloseDatabase();
@@ -310,7 +310,7 @@ TEST(Composition, MembershipIsRecordedPerId) {
 	SharedAttributeFixture f;
 	ASSERT_NE(f.catalog, nullptr);
 
-	const ibMetaID id = f.declaration->GetMetaID();
+	const ibAppMetaId id = f.declaration->GetAppMetaId();
 	EXPECT_FALSE(f.catalog->IsInComposition(id));
 
 	f.catalog->SetComposition(id, true);
@@ -325,7 +325,7 @@ TEST(Composition, MembershipIsRecordedPerId) {
 // "as what".
 TEST(Composition, DoesNotShareItsSetWithSections) {
 	SharedAttributeFixture f;
-	const ibMetaID id = f.declaration->GetMetaID();
+	const ibAppMetaId id = f.declaration->GetAppMetaId();
 
 	f.catalog->SetComposition(id, true);
 	EXPECT_TRUE(f.catalog->IsInComposition(id));

@@ -49,7 +49,7 @@ public:
 	ibTypeDescription& GetTypesOfCharacteristics() const { return m_propertyTypesOfCharacteristics->GetValueAsTypeDesc(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataType() const { return m_propertyAttributeType->GetMetaObject(); }
-	virtual bool IsDataType(const ibMetaID& id) const { return id == (*m_propertyAttributeType)->GetMetaID(); }
+	virtual bool IsDataType(const ibAppMetaId& id) const { return id == (*m_propertyAttributeType)->GetAppMetaId(); }
 
 	// ⭐⭐ A KIND OF THIS CHART LIMITS WHAT ITS VALUE MAY BE, and here that is said to the runtime. The
 	// element is read for its own `Type` — the same reading a posting makes for an account dimension
@@ -94,7 +94,7 @@ public:
 	}
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -155,7 +155,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectRefValue(ibObjectMode mode, const ibGuid& guid = ibNullGuid) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -172,7 +172,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormObject == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -182,7 +182,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormFolder == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -192,7 +192,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormList == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -202,7 +202,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormSelect == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -212,7 +212,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormFolderSelect == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -281,7 +281,7 @@ public:
 
 	// ShowFormValue / GetFormValue inherited from HierarchyRef.
 protected:
-	virtual ibFormID GetCurrentObjectFormID() const override {
+	virtual ibFormId GetCurrentObjectFormId() const override {
 		return m_objMode == ibObjectMode::OBJECT_ITEM
 			? ibValueMetaObjectChartOfCharacteristicTypes::eFormObject
 			: ibValueMetaObjectChartOfCharacteristicTypes::eFormFolder;
@@ -289,8 +289,8 @@ protected:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
 	friend class ibValue;

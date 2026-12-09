@@ -6,7 +6,7 @@
 #include "accountingRegister.h"
 #include "chartOfAccounts.h"                   // the account's own OffBalance — the balance separator
 #include "chartOfCharacteristicTypes.h"        // the kind's own Type — what a value is adjusted to
-#include "reference/reference.h"               // ibValueReferenceDataObject::GetValueByMetaID — reading the kind
+#include "reference/reference.h"               // ibValueReferenceDataObject::GetValueByMetaId — reading the kind
 #include "backend/query/dataQueryBuilder.h"   // the account's kinds read as data (KindsOfAccount)
 #include "backend/metaCollection/resource/metaResourceObject.h"   // IsBalanceResource — which figure balances
 #include "backend/system/value/valueMap.h"      // ibValueMap — a breakdown handed over as a whole map
@@ -102,7 +102,7 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::CallAsF
 			no > 0 ? meta->GetAccountDimensionKindSlot(m_creditSide, no - 1) : nullptr;
 		if (kindSlot == nullptr)
 			return false;
-		return m_recordSet->GetValueByMetaID(m_line, kindSlot->GetMetaID(), pvarRetValue);
+		return m_recordSet->GetValueByMetaId(m_line, kindSlot->GetAppMetaId(), pvarRetValue);
 	}
 
 	case dimensionFunc::eDimensionClear:
@@ -178,10 +178,10 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::SetAt(
 		if (kindSlot == nullptr || slot == nullptr)
 			continue;
 		ibValue current;
-		m_recordSet->GetValueByMetaID(m_line, kindSlot->GetMetaID(), current);
+		m_recordSet->GetValueByMetaId(m_line, kindSlot->GetAppMetaId(), current);
 		if (!current.IsEmpty() && current == varKeyValue) {
-			m_recordSet->SetValueByMetaID(m_line, kindSlot->GetMetaID(), ibValue());
-			m_recordSet->SetValueByMetaID(m_line, slot->GetMetaID(), ibValue());
+			m_recordSet->SetValueByMetaId(m_line, kindSlot->GetAppMetaId(), ibValue());
+			m_recordSet->SetValueByMetaId(m_line, slot->GetAppMetaId(), ibValue());
 		}
 	}
 
@@ -190,7 +190,7 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::SetAt(
 	if (kindSlot == nullptr || slot == nullptr)
 		return false;
 
-	m_recordSet->SetValueByMetaID(m_line, kindSlot->GetMetaID(), varKeyValue);
+	m_recordSet->SetValueByMetaId(m_line, kindSlot->GetAppMetaId(), varKeyValue);
 
 	// ⭐⭐ THE KIND BRINGS THE VALUE, AND IT IS ASKED TO — one verb, the same one a link by type uses
 	// (ibValue::AdjustValue). This used to read the kind's `Type` here: two casts to find out what
@@ -206,7 +206,7 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::SetAt(
 	// cost of another copy per dimension of every line (Max, 2026-09-24).
 	ibValue narrowed;
 	varKeyValue.AdjustOutValue(varValue, narrowed);
-	m_recordSet->SetValueByMetaID(m_line, slot->GetMetaID(), narrowed);
+	m_recordSet->SetValueByMetaId(m_line, slot->GetAppMetaId(), narrowed);
 	return true;
 }
 
@@ -225,9 +225,9 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::GetAt(
 			continue;
 
 		ibValue current;
-		m_recordSet->GetValueByMetaID(m_line, kindSlot->GetMetaID(), current);
+		m_recordSet->GetValueByMetaId(m_line, kindSlot->GetAppMetaId(), current);
 		if (!current.IsEmpty() && current == varKeyValue)
-			return m_recordSet->GetValueByMetaID(m_line, slot->GetMetaID(), pvarValue);
+			return m_recordSet->GetValueByMetaId(m_line, slot->GetAppMetaId(), pvarValue);
 	}
 
 	// A kind this line does not carry reads as EMPTY, not as an error: asking a posting whether it has
@@ -249,8 +249,8 @@ void ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::Clear()
 	for (unsigned int idx = 0; idx < meta->GetAccountDimensionCount(); idx++) {
 		const ibValueMetaObjectAttributeBase* kindSlot = meta->GetAccountDimensionKindSlot(m_creditSide, idx);
 		const ibValueMetaObjectAttributeBase* slot     = meta->GetAccountDimensionSlot(m_creditSide, idx);
-		if (kindSlot != nullptr) m_recordSet->SetValueByMetaID(m_line, kindSlot->GetMetaID(), ibValue());
-		if (slot     != nullptr) m_recordSet->SetValueByMetaID(m_line, slot->GetMetaID(),     ibValue());
+		if (kindSlot != nullptr) m_recordSet->SetValueByMetaId(m_line, kindSlot->GetAppMetaId(), ibValue());
+		if (slot     != nullptr) m_recordSet->SetValueByMetaId(m_line, slot->GetAppMetaId(),     ibValue());
 	}
 }
 
@@ -269,11 +269,11 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::Delete(
 		if (kindSlot == nullptr)
 			continue;
 		ibValue current;
-		m_recordSet->GetValueByMetaID(m_line, kindSlot->GetMetaID(), current);
+		m_recordSet->GetValueByMetaId(m_line, kindSlot->GetAppMetaId(), current);
 		if (current.IsEmpty() || !(current == kind))
 			continue;
-		m_recordSet->SetValueByMetaID(m_line, kindSlot->GetMetaID(), ibValue());
-		if (slot != nullptr) m_recordSet->SetValueByMetaID(m_line, slot->GetMetaID(), ibValue());
+		m_recordSet->SetValueByMetaId(m_line, kindSlot->GetAppMetaId(), ibValue());
+		if (slot != nullptr) m_recordSet->SetValueByMetaId(m_line, slot->GetAppMetaId(), ibValue());
 		found = true;
 	}
 	return found;
@@ -292,10 +292,10 @@ std::shared_ptr<ibValueIteratorState> ibValueRecordSetObjectAccountingRegister::
 			if (kindSlot == nullptr || slot == nullptr)
 				continue;
 			ibValue kind, value;
-			m_recordSet->GetValueByMetaID(m_line, kindSlot->GetMetaID(), kind);
+			m_recordSet->GetValueByMetaId(m_line, kindSlot->GetAppMetaId(), kind);
 			if (kind.IsEmpty())
 				continue;
-			m_recordSet->GetValueByMetaID(m_line, slot->GetMetaID(), value);
+			m_recordSet->GetValueByMetaId(m_line, slot->GetAppMetaId(), value);
 			pairs.emplace_back(kind, value);
 		}
 	}
@@ -406,7 +406,7 @@ std::vector<std::pair<ibString, ibValue>> KindsOfAccount(const ibValue& account)
 			if (kindRef->GetMetaObject()->ConvertToValue(kindChart) && kindChart != nullptr
 				&& kindChart->GetDataDescription() != nullptr) {
 				ibValue description;
-				if (kindRef->GetValueByMetaID(kindChart->GetDataDescription()->GetMetaID(), description))
+				if (kindRef->GetValueByMetaId(kindChart->GetDataDescription()->GetAppMetaId(), description))
 					name = description.GetString();
 			}
 		}
@@ -446,7 +446,7 @@ ibValue ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::Line
 		return ibValue();
 
 	ibValue account;
-	m_recordSet->GetValueByMetaID(m_line, accountAttribute->GetMetaID(), account);
+	m_recordSet->GetValueByMetaId(m_line, accountAttribute->GetAppMetaId(), account);
 	return account;
 }
 
@@ -538,7 +538,7 @@ void ibValueRecordSetObjectAccountingRegister::DescribeReturnLine(ibMemberTable&
 
 bool ibValueRecordSetObjectAccountingRegister::ibValueAccountingLine::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const ibMetaID& id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const ibMetaId& id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
 	switch (id) {
 	case ePropAccountDimension:
 	case ePropAccountDimensionDr:
@@ -553,7 +553,7 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountingLine::GetPropVal
 
 bool ibValueRecordSetObjectAccountingRegister::ibValueAccountingLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	const ibMetaID& id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
+	const ibMetaId& id = m_ownerSet->m_methodHelperReturnLine.GetPropData(lPropNum);
 
 	// ⭐⭐ THE BREAKDOWN IS A MAP, AND A WHOLE MAP MAY BE HANDED OVER.
 	//
@@ -648,7 +648,7 @@ ibValue AppendPostingLine(ibValueRecordSetObjectAccountingRegister* recordSet,
 			recordSet, recordSet->GetItem(recordSet->AppendRow()));
 
 	if (sideGiven && meta != nullptr && !meta->IsCorrespondence() && meta->GetRegisterRecordType() != nullptr)
-		line->SetValueByMetaID(meta->GetRegisterRecordType()->GetMetaID(),
+		line->SetValueByMetaId(meta->GetRegisterRecordType()->GetAppMetaId(),
 			ibValue::CreateEnumObject<ibValueEnumAccountingRegisterRecordType>(
 				credit ? ibAccountingRecordType::eCredit : ibAccountingRecordType::eDebit));
 
@@ -684,7 +684,7 @@ bool IsOffBalanceAccount(const ibValue& account, std::unordered_map<ibValue, boo
 		if (reference->GetMetaObject()->ConvertToValue(chart) && chart != nullptr
 			&& chart->GetOffBalance() != nullptr) {
 			ibValue flag;
-			if (reference->GetValueByMetaID(chart->GetOffBalance()->GetMetaID(), flag))
+			if (reference->GetValueByMetaId(chart->GetOffBalance()->GetAppMetaId(), flag))
 				offBalance = flag.GetBoolean();
 		}
 	}
@@ -699,7 +699,7 @@ bool IsOffBalanceAccount(const ibValue& account, std::unordered_map<ibValue, boo
 // account, so the question goes to the account itself — the same shape, and the same memory, as the
 // off-balance answer above. An empty account keeps nothing; an account whose chart never declared the
 // kind answers no, which is the honest answer for a figure that has nothing to belong to.
-bool ibValueMetaObjectAccountingRegister::IsAccountingKindKept(const ibValue& account, const ibMetaID& kind,
+bool ibValueMetaObjectAccountingRegister::IsAccountingKindKept(const ibValue& account, const ibAppMetaId& kind,
 	std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>& cache)
 {
 	if (account.IsEmpty())
@@ -714,7 +714,7 @@ bool ibValueMetaObjectAccountingRegister::IsAccountingKindKept(const ibValue& ac
 	ibValueReferenceDataObject* reference = nullptr;
 	if (account.ConvertToValue(reference) && reference != nullptr) {
 		ibValue flag;
-		if (reference->GetValueByMetaID(kind, flag))
+		if (reference->GetValueByMetaId(kind, flag))
 			keeps = flag.GetBoolean();
 	}
 
@@ -750,8 +750,8 @@ void ibValueRecordSetObjectAccountingRegister::CheckDoubleEntry() const
 			const ibDataViewItem item = GetItem(row);
 
 			ibValue debitAccount, creditAccount;
-			GetValueByMetaID(item, account->GetMetaID(),   debitAccount);
-			GetValueByMetaID(item, accountCr->GetMetaID(), creditAccount);
+			GetValueByMetaId(item, account->GetAppMetaId(),   debitAccount);
+			GetValueByMetaId(item, accountCr->GetAppMetaId(), creditAccount);
 
 			if (!debitAccount.IsEmpty() && !creditAccount.IsEmpty())
 				continue;   // both sides named — an ordinary entry
@@ -775,7 +775,7 @@ void ibValueRecordSetObjectAccountingRegister::CheckDoubleEntry() const
 	const ibValue debitSide = ibValue::CreateEnumObject<ibValueEnumAccountingRegisterRecordType>(
 		ibAccountingRecordType::eDebit);
 
-	std::map<ibMetaID, ibNumber> debit, credit;
+	std::map<ibAppMetaId, ibNumber> debit, credit;
 
 	std::vector<const ibValueMetaObjectResource*> balancing;
 	for (const auto resource : meta->GetResourceArrayObject())
@@ -796,32 +796,32 @@ void ibValueRecordSetObjectAccountingRegister::CheckDoubleEntry() const
 
 		if (active != nullptr) {
 			ibValue inForce;
-			GetValueByMetaID(item, active->GetMetaID(), inForce);
+			GetValueByMetaId(item, active->GetAppMetaId(), inForce);
 			if (!inForce.GetBoolean())
 				continue;
 		}
 
 		ibValue accountValue;
-		GetValueByMetaID(item, account->GetMetaID(), accountValue);
+		GetValueByMetaId(item, account->GetAppMetaId(), accountValue);
 		if (IsOffBalanceAccount(accountValue, offBalanceCache))
 			continue;   // a separate circuit — it is not summed into the balance and needs no counterpart
 
 		ibValue side;
-		GetValueByMetaID(item, recordType->GetMetaID(), side);
+		GetValueByMetaId(item, recordType->GetAppMetaId(), side);
 		const bool isDebit = (side == debitSide);
 
 		for (const ibValueMetaObjectResource* resource : balancing) {
 			ibValue figure;
-			GetValueByMetaID(item, resource->GetMetaID(), figure);
+			GetValueByMetaId(item, resource->GetAppMetaId(), figure);
 			// ALGEBRAIC. A negative amount is a reversal and lowers its own side, which a plain sum
 			// already does — nothing is normalised into an entry on the other side.
-			(isDebit ? debit : credit)[resource->GetMetaID()] += figure.GetNumber();
+			(isDebit ? debit : credit)[resource->GetAppMetaId()] += figure.GetNumber();
 		}
 	}
 
 	for (const ibValueMetaObjectResource* resource : balancing) {
-		const ibNumber dr = debit[resource->GetMetaID()];
-		const ibNumber cr = credit[resource->GetMetaID()];
+		const ibNumber dr = debit[resource->GetAppMetaId()];
+		const ibNumber cr = credit[resource->GetAppMetaId()];
 		if (dr == cr)
 			continue;
 
@@ -857,17 +857,17 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountingKinds()
 	// SIDE judges it: a non-balance dimension holds a value per side, so its debit half answers to the
 	// debit account and its credit half to the credit one. Everything else is one value for the line,
 	// and one value is kept if either side keeps the kind.
-	struct ibFigureOfKind { ibMetaID m_field; ibMetaID m_kind; ibAcctJudgedBy m_by; };
+	struct ibFigureOfKind { ibAppMetaId m_field; ibAppMetaId m_kind; ibAcctJudgedBy m_by; };
 	std::vector<ibFigureOfKind> figures;
 	const auto judge = [&figures, meta](const ibValueMetaObjectAttributeBase* field, const ibMetaDescription& kind) {
 		const ibValueMetaObjectAttributeBase* debit  = meta->GetFieldSide(/*creditSide*/ false, field);
 		const ibValueMetaObjectAttributeBase* credit = meta->GetFieldSide(/*creditSide*/ true, field);
 		if (debit == nullptr || credit == nullptr) {
-			figures.push_back({ field->GetMetaID(), kind.GetByIdx(0), ibAcctJudgedBy::EitherAccount });
+			figures.push_back({ field->GetAppMetaId(), kind.GetByIdx(0), ibAcctJudgedBy::EitherAccount });
 			return;
 		}
-		figures.push_back({ debit->GetMetaID(),  kind.GetByIdx(0), ibAcctJudgedBy::Account });
-		figures.push_back({ credit->GetMetaID(), kind.GetByIdx(0), ibAcctJudgedBy::CreditAccount });
+		figures.push_back({ debit->GetAppMetaId(),  kind.GetByIdx(0), ibAcctJudgedBy::Account });
+		figures.push_back({ credit->GetAppMetaId(), kind.GetByIdx(0), ibAcctJudgedBy::CreditAccount });
 	};
 
 	for (const ibValueMetaObjectDimension* dimension : meta->GetDimensionArrayObject()) {
@@ -898,15 +898,15 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountingKinds()
 		meta->IsCorrespondence() ? meta->GetRegisterAccountCr() : nullptr;
 
 	// One memory per kind: account -> does it keep this kind.
-	std::map<ibMetaID, std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>> kept;
+	std::map<ibAppMetaId, std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>> kept;
 
 	for (long row = 0; row < GetRowCount(); row++) {
 		const ibDataViewItem item = GetItem(row);
 
 		ibValue debitAccount, creditAccount;
-		GetValueByMetaID(item, account->GetMetaID(), debitAccount);
+		GetValueByMetaId(item, account->GetAppMetaId(), debitAccount);
 		if (accountCr != nullptr)
-			GetValueByMetaID(item, accountCr->GetMetaID(), creditAccount);
+			GetValueByMetaId(item, accountCr->GetAppMetaId(), creditAccount);
 
 		for (const ibFigureOfKind& figure : figures) {
 			auto& memory = kept[figure.m_kind];
@@ -930,7 +930,7 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountingKinds()
 			}
 
 			if (!keeps)
-				SetValueByMetaID(item, figure.m_field, ibValue());
+				SetValueByMetaId(item, figure.m_field, ibValue());
 		}
 	}
 }
@@ -956,7 +956,7 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountDimensionKinds()
 		const ibDataViewItem item = GetItem(row);
 		for (const auto& [creditSide, accountAttribute] : sides) {
 			ibValue account;
-			GetValueByMetaID(item, accountAttribute->GetMetaID(), account);
+			GetValueByMetaId(item, accountAttribute->GetAppMetaId(), account);
 			if (account.IsEmpty())
 				continue;
 
@@ -968,19 +968,19 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountDimensionKinds()
 					continue;
 
 				ibValue kind;
-				GetValueByMetaID(item, kindSlot->GetMetaID(), kind);
+				GetValueByMetaId(item, kindSlot->GetAppMetaId(), kind);
 				if (kind.IsEmpty()) {
 					kind = kinds[idx].second;
-					SetValueByMetaID(item, kindSlot->GetMetaID(), kind);
+					SetValueByMetaId(item, kindSlot->GetAppMetaId(), kind);
 				}
 
 				ibValue value;
-				GetValueByMetaID(item, slot->GetMetaID(), value);
+				GetValueByMetaId(item, slot->GetAppMetaId(), value);
 				if (value.GetType() != ibValueTypes::TYPE_EMPTY)
 					continue;
 				ibValue narrowed;
 				kind.AdjustOutValue(value, narrowed);
-				SetValueByMetaID(item, slot->GetMetaID(), narrowed);
+				SetValueByMetaId(item, slot->GetAppMetaId(), narrowed);
 			}
 		}
 	}

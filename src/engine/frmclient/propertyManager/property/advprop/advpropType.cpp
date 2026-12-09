@@ -42,7 +42,7 @@ ibVariant WriteType(const ibVariant& value, const ibTypeDescription& typeDesc)
 			written->SetField(field.first, field.second);
 	const ibDataValue node = ibDataValue::Child(written);
 	wxString names;
-	for (const ibClassID clsid : typeDesc.GetClsidList()) {
+	for (const ibClassId clsid : typeDesc.GetClsidList()) {
 		const ibCtorAbstractType* const typeCtor = ibValue::GetAvailableCtor(clsid);
 		if (typeCtor != nullptr)
 			names = names.IsEmpty() ? typeCtor->GetClassName() : names + wxT(", ") + typeCtor->GetClassName();
@@ -63,9 +63,9 @@ public:
 		const auto editor = [](ibBackendProperty* property) -> ibPGProperty* {
 			ibPropertyChoiceList offered;
 			const bool multiple = property->GetValueList(offered) == ibPropertyChoiceMode::Mult;
-			std::vector<ibClassID> listType;
+			std::vector<ibClassId> listType;
 			for (unsigned int idx = 0; idx < offered.GetCount(); idx++) {
-				ibClassID clsid = 0;
+				ibClassId clsid = 0;
 				offered.GetValue(idx).GetNumber().ToInt(clsid);
 				listType.push_back(clsid);
 			}
@@ -87,7 +87,7 @@ ibPGChoices ibPGTypeProperty::GetDateTime()
 	return choices;
 }
 
-ibPGTypeProperty::ibPGTypeProperty(const std::vector<ibClassID>& listType, bool multiple, const wxString& label,
+ibPGTypeProperty::ibPGTypeProperty(const std::vector<ibClassId>& listType, bool multiple, const wxString& label,
 	const wxString& strName, const ibVariant& value) :
 	ibPGProperty(label, strName), m_listType(listType), m_multiple(multiple)
 {
@@ -115,7 +115,7 @@ ibPGTypeProperty::ibPGTypeProperty(const std::vector<ibClassID>& listType, bool 
 
 	// Each type it may hold, named and drawn as the server offered it — in the server's order (GetTypesByFilter there:
 	// the primitives, the containers, each family before its members, AnyRef last).
-	for (const ibClassID& clsid : m_listType) {
+	for (const ibClassId& clsid : m_listType) {
 		const ibCtorAbstractType* so = ibValue::GetAvailableCtor(clsid);
 		if (so == nullptr)
 			continue;
@@ -181,7 +181,7 @@ void ibPGTypeProperty::RefreshChildren()
 
 	// THE QUALIFIERS OF THE ONE TYPE IT HOLDS — none for several types, or for none; a string's length and allowed
 	// length held while it has no limit (the length 0)
-	const ibValueTypes held = td.GetClsidCount() == 1 ? ibValue::GetVTByID(td.GetFirstClsid()) : ibValueTypes::TYPE_EMPTY;
+	const ibValueTypes held = td.GetClsidCount() == 1 ? ibValue::GetVTById(td.GetFirstClsid()) : ibValueTypes::TYPE_EMPTY;
 	const auto show = [](ibPGProperty* child, bool shown) {
 		child->Hide(!shown);
 		child->SetExpanded(shown);
@@ -216,8 +216,8 @@ wxBitmapBundle ibPGTypeProperty::GetValuePicture() const
 	const ibTypeDescription td = ReadType(m_value);
 	if (td.GetClsidCount() != 1)
 		return wxBitmapBundle();
-	const ibClassID chosen = td.GetFirstClsid();
-	for (const std::pair<const int, ibClassID>& choice : m_valChoices) {
+	const ibClassId chosen = td.GetFirstClsid();
+	for (const std::pair<const int, ibClassId>& choice : m_valChoices) {
 		if (choice.second != chosen)
 			continue;
 		const int idx = m_choices.Index(choice.first);

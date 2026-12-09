@@ -23,7 +23,7 @@ void ibValueMetaObjectChartOfCharacteristicTypes::ContributeTables(ibSchemaSnaps
 {
 	ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(out);
 
-	out.Shared(GetMetaID(), GetPhysicalTableName()).m_beforeChange += [this](const ibSchemaTable*, ibRestructureInfo* report) -> bool {
+	out.Shared(GetAppMetaId(), GetPhysicalTableName()).m_beforeChange += [this](const ibSchemaTable*, ibRestructureInfo* report) -> bool {
 		bool passed = true;
 		const ibValueMetaObjectAttributePredefined* type = GetDataType();
 		if (type == nullptr)
@@ -37,14 +37,14 @@ void ibValueMetaObjectChartOfCharacteristicTypes::ContributeTables(ibSchemaSnaps
 		for (const ibPredefinedItemDescription& item : m_predefinedDesc.m_items) {
 			if (item.m_folder)
 				continue;
-			const auto cell = item.m_row.find(type->GetMetaID());
+			const auto cell = item.m_row.find(type->GetAppMetaId());
 			const ibValue declared = cell != item.m_row.end() ? ibDeserializeValue(cell->second.m_value, m_metaData) : ibValue();
 			ibValueTypeDescription* typeDesc = nullptr;
 			if (!declared.ConvertToValue(typeDesc) || typeDesc == nullptr || typeDesc->IsEmpty()) {
 				refuse(ibString::Format(_("%s.%s: the characteristic declares no Type"), GetName(), item.m_name));
 				continue;
 			}
-			for (const ibClassID& clsid : typeDesc->GetTypeDesc().GetClsidList())
+			for (const ibClassId& clsid : typeDesc->GetTypeDesc().GetClsidList())
 				if (clsid == g_valueUndefinedCLSID || !m_metaData->IsRegisterCtor(clsid)
 					|| (characteristic != nullptr && !characteristic->AllowValue(clsid))) {
 					refuse(ibString::Format(_("%s.%s: the characteristic's Type holds a type the chart does not take - pick it again among its Types of characteristics"),

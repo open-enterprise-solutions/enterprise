@@ -34,7 +34,7 @@ bool ibSourceDescriptionMemory::LoadData(ibReaderMemory& reader, ibSourceDescrip
 		if (reader.elapsed() < kHopBytes)
 			break;
 		const ibSourceId id = (ibSourceId)reader.r_u32();
-		const ibClassID type = (ibClassID)reader.r_u64();   // expected type (undefined where the hop imposes none)
+		const ibClassId type = (ibClassId)reader.r_u64();   // expected type (undefined where the hop imposes none)
 		srcDesc.AppendSource(id, type);
 	}
 	return true;
@@ -108,9 +108,9 @@ bool ibSourceDescriptionMemory::ReadNode(const ibDataValue& value, ibSourceDescr
 
 		// An absent type is the ABSENCE OF A CONSTRAINT, which is why it is not
 		// written and why reading it back as undefined is right.
-		ibClassID type = g_valueUndefinedCLSID;
+		ibClassId type = g_valueUndefinedCLSID;
 		if (auto stored = entry->FindField(kHopType))
-			type = (ibClassID)stored->AsUInt();
+			type = (ibClassId)stored->AsUInt();
 
 		srcDesc.AppendSource(id, type);
 	}

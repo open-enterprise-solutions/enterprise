@@ -29,10 +29,10 @@ static void TruncateLinePeriod(const TMeta* meta, ibValueModel::ibValueModelRetu
 	const ibTotalsPeriod unit = meta->GetPeriodicityUnit();
 	if (unit == ibTotalsPeriod::Second || line == nullptr || meta->GetRegisterPeriod() == nullptr)
 		return;
-	const ibMetaID period = meta->GetRegisterPeriod()->GetMetaID();
+	const ibAppMetaId period = meta->GetRegisterPeriod()->GetAppMetaId();
 	ibValue written;
-	line->GetValueByMetaID(period, written);
-	line->SetValueByMetaID(period, TruncateToPeriod(written, unit));
+	line->GetValueByMetaId(period, written);
+	line->SetValueByMetaId(period, TruncateToPeriod(written, unit));
 }
 
 // The key the manager's fields name (commonObjectManagerQuery.cpp).
@@ -44,7 +44,7 @@ bool ibValueRecordSetObjectInformationRegister::SaveData(bool replace, bool clea
 {
 	const ibTotalsPeriod unit = m_metaObject->GetPeriodicityUnit();
 	if (unit != ibTotalsPeriod::Second) {
-		const ibMetaID period = m_metaObject->GetRegisterPeriod()->GetMetaID();
+		const ibAppMetaId period = m_metaObject->GetRegisterPeriod()->GetAppMetaId();
 		for (long row = 0; row < GetRowCount(); row++)
 			if (ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(row)))
 				node->SetValue(period, TruncateToPeriod(node->GetTableValue(period), unit), true);
@@ -59,7 +59,7 @@ bool ibValueRecordSetObjectInformationRegister::SaveData(bool replace, bool clea
 const ibSourceExplorer* ibValueRecordManagerObjectInformationRegister::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -304,21 +304,21 @@ void ibValueRecordManagerObjectInformationRegister::FillMembers(ibMemberTable& h
 			continue;
 		helper.AppendProp(
 			objectName,
-			object->GetMetaID()
+			object->GetAppMetaId()
 		);
 	}
 }
 
 bool ibValueRecordManagerObjectInformationRegister::SetPropVal(const long lPropNum, const ibValue& varPropVal)       //setting attribute
 {
-	return SetValueByMetaID(
+	return SetValueByMetaId(
 		m_members.GetPropData(lPropNum), varPropVal
 	);
 }
 
 bool ibValueRecordManagerObjectInformationRegister::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	return GetValueByMetaID(
+	return GetValueByMetaId(
 		m_members.GetPropData(lPropNum), pvarPropVal
 	);
 }

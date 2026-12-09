@@ -56,7 +56,7 @@ ibValue MakeLayout()
 }
 
 // A control of that class made by its own ctor and put in the holder, as a form puts it: the holder holds it.
-ibValueFrame* Put(ibValueFrame* holder, ibClassID clsid)
+ibValueFrame* Put(ibValueFrame* holder, ibClassId clsid)
 {
 	ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(clsid);
 	if (ctor == nullptr)
@@ -215,13 +215,13 @@ TEST(FormLayout, ATableASheetAndTheirKinTakeTheRoomBothWays)
 	if (!wxInit.IsOk())
 		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
 
-	const ibClassID kin[] = { g_controlTableBoxCLSID, g_controlGridBoxCLSID, g_controlTextBoxCLSID,
+	const ibClassId kin[] = { g_controlTableBoxCLSID, g_controlGridBoxCLSID, g_controlTextBoxCLSID,
 		control_to_clsid("CT_HTML"), control_to_clsid("CT_CHRB"), g_controlNotebookCLSID };
 	for (const ibLayoutGrouping grouping : { ibLayoutGrouping_Vertical, ibLayoutGrouping_Horizontal }) {
 		LayoutUnderTest holder;
 		ASSERT_TRUE(holder.IsOk());
 		ASSERT_TRUE(holder.SetEnum(ibT("Grouping"), grouping));
-		for (const ibClassID clsid : kin) {
+		for (const ibClassId clsid : kin) {
 			const ibValueFrame* const control = Put(holder.m_frame, clsid);
 			ASSERT_NE(control, nullptr) << clsid;
 			EXPECT_EQ(Stretch(control), kBoth) << clsid << " in " << grouping;
@@ -237,7 +237,7 @@ TEST(FormLayout, AFieldAButtonAndATextKeepTheirOwnSize)
 
 	LayoutUnderTest column;
 	ASSERT_TRUE(column.IsOk());
-	for (const ibClassID clsid : { g_controlFieldCLSID, g_controlButtonCLSID, g_controlStaticCLSID }) {
+	for (const ibClassId clsid : { g_controlFieldCLSID, g_controlButtonCLSID, g_controlStaticCLSID }) {
 		const ibValueFrame* const control = Put(column.m_frame, clsid);
 		ASSERT_NE(control, nullptr) << clsid;
 		EXPECT_EQ(Stretch(control), 0) << clsid;

@@ -123,7 +123,7 @@ private:
 
 // The clsid the column layout gates its blob slot on and the type descriptor names — declared
 // next to the value so the tier does not have to spell the string.
-constexpr ibClassID g_valueScheduleCLSID = value_to_clsid("VL_SCHED");
+constexpr ibClassId g_valueScheduleCLSID = value_to_clsid("VL_SCHED");
 
 //////////////////////////////////////////////////////////////////////
 //  JobSettings — ONE predefined job's live settings, the element of ScheduledJobs.Predefined.
@@ -205,7 +205,7 @@ private:
 //    EndDo;
 //////////////////////////////////////////////////////////////////////
 
-constexpr ibClassID g_valuePredefinedJobsCLSID = value_to_clsid("VL_PJOBS");
+constexpr ibClassId g_valuePredefinedJobsCLSID = value_to_clsid("VL_PJOBS");
 
 class BACKEND_API ibValuePredefinedJobs : public ibValueCollection<ibValuePtr<ibValueJobRow>, &ibValuePredefinedJobs_BindNames> {
 public:
@@ -219,7 +219,7 @@ public:
 	virtual ibString GetClassName() const override { return ibT("PredefinedJobs"); }
 
 	// Its own id, not the registry's (see the note beside the class ids in procUnitLINQ.cpp).
-	virtual ibClassID GetClassType() const override { return g_valuePredefinedJobsCLSID; }
+	virtual ibClassId GetClassType() const override { return g_valuePredefinedJobsCLSID; }
 
 protected:
 

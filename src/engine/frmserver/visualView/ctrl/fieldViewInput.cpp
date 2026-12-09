@@ -43,7 +43,7 @@ bool ibFieldViewInput::GetChoiceForm(ibPropertyList* property)
 
 	if (metaObject != nullptr) {
 		for (auto form : metaObject->GetFormArrayObject())
-			property->AppendItem(form->GetSynonym(), form->GetMetaID(), form->GetClassType(), form);
+			property->AppendItem(form->GetSynonym(), form->GetMetaId(), form->GetClassType(), form);
 	}
 
 	return true;
@@ -299,7 +299,7 @@ void ibFieldViewInput::OnSelectButtonPressed()
 		return;
 
 	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the metaobject's own).
-	const ibMetaID& formId = m_propertyChoiceForm->GetValueAsInteger();
+	const ibMetaId& formId = m_propertyChoiceForm->GetValueAsInteger();
 	const ibMetaData* const metaData = GetMetaData();
 	const ibValueMetaObject* choiceForm = (formId != ibNOT_FOUND && metaData != nullptr)
 		? metaData->FindAnyObjectByFilter(formId) : nullptr;
@@ -350,7 +350,7 @@ void ibFieldViewInput::OnPropertyRefresh()
 
 	// How a reference is picked — only where the field holds a reference.
 	bool hasReference = false;
-	for (const ibClassID& clsid : field->GetTypeDesc().GetClsidList())
+	for (const ibClassId& clsid : field->GetTypeDesc().GetClsidList())
 		hasReference = hasReference || ::IsReference(clsid);
 	HideProperty(m_propertyQuickChoice, !hasReference);
 	HideProperty(m_propertyChoiceFoldersAndItems, !hasReference);
@@ -369,7 +369,7 @@ void ibFieldViewInput::OnViewChanged()
 	// …and the select button is the type's, as the form's builder gave it: none where one Boolean, Number or String is
 	// typed in — nothing to pick it from — and there where the value is picked (a reference, a date, several types).
 	const ibTypeDescription& typeDesc = GetField()->GetTypeDesc();
-	const ibClassID only = typeDesc.GetClsidCount() == 1 ? typeDesc.GetFirstClsid() : 0;
+	const ibClassId only = typeDesc.GetClsidCount() == 1 ? typeDesc.GetFirstClsid() : 0;
 	m_propertySelectButton->SetValue(only != g_valueBooleanCLSID && only != g_valueNumberCLSID && only != g_valueStringCLSID);
 }
 

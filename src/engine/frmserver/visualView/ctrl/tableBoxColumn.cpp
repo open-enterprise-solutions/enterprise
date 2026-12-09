@@ -342,7 +342,7 @@ void ibValueModelTableBoxColumn::UpdateCell(const ibDataViewItem& item, ibDataNo
 	if (model == nullptr)
 		return;
 
-	const unsigned int modelColumn = static_cast<unsigned int>(GetModelColumn());
+	const ibModelId modelColumn = GetModelColumn();
 
 	// HOW IT LOOKS — the conditional appearance the model gives the cell (GetAttr), what of it is set: the client lays
 	// it over the table's own look, as the data view did.
@@ -426,7 +426,7 @@ bool ibValueModelTableBoxColumn::IsCellEditable(const ibDataViewItem& item) cons
 		return false;
 	const ibValueModelTableBox* owner = GetOwner();
 	ibValueModel* model = owner != nullptr ? owner->GetTableModel() : nullptr;
-	return model != nullptr && model->EditableLine(item, static_cast<unsigned int>(GetModelColumn()));
+	return model != nullptr && model->EditableLine(item, GetModelColumn());
 }
 
 bool ibValueModelTableBoxColumn::CanDeleteControl() const
@@ -459,7 +459,7 @@ bool ibValueModelTableBoxColumn::SetControlValue(const ibValue& varControlVal)
 
 	ibValueModel::ibValueModelReturnLine* currentLine = GetCurrentLine();
 	if (currentLine != nullptr)
-		currentLine->SetValueByMetaID(GetModelColumn(), value);
+		currentLine->SetValueByMetaId(GetModelColumn(), value);
 
 	// …and into the cell's open editor, as the desktop's column wrote it there: the text the edit's end sends back — under
 	// a mask, the one the mask is typed over (a cleared date: its skeleton).
@@ -511,7 +511,7 @@ bool ibValueModelTableBoxColumn::GetControlValue(ibValue& pvarControlVal) const
 {
 	ibValueModel::ibValueModelReturnLine* currentLine = GetCurrentLine();
 	if (currentLine != nullptr) {
-		return currentLine->GetValueByMetaID(
+		return currentLine->GetValueByMetaId(
 			GetModelColumn(), pvarControlVal
 		);
 	}

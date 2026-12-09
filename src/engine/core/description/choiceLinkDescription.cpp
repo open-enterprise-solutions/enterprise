@@ -4,10 +4,10 @@
 
 namespace {
 
-ibMetaID IdOf(const ibDataNode& node, const ibString& field)
+ibMetaId IdOf(const ibDataNode& node, const ibString& field)
 {
 	auto id = node.FindField(field);
-	return (id && id->Kind() == ibDataKind::Number) ? (ibMetaID)id->AsInt() : 0;
+	return (id && id->Kind() == ibDataKind::Number) ? (ibMetaId)id->AsInt() : 0;
 }
 
 // The path is written and read by the mechanism that owns it — a link's path IS a source description,
@@ -40,7 +40,7 @@ bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceT
 
 	if (auto governed = node.FindField(ibT("governedType"))) {
 		if (governed->Kind() == ibDataKind::Number)
-			linkDesc.m_governedType = (ibClassID)governed->AsUInt();
+			linkDesc.m_governedType = (ibClassId)governed->AsUInt();
 	}
 
 	return true;
@@ -78,8 +78,8 @@ bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceP
 		// ⚠ AN ANSWER THIS BUILD DOES NOT KNOW IS LEFT AT THE DEFAULT rather than cast. Clear is the one
 		// reading that cannot quietly keep a value belonging to somebody else — which is also what a row
 		// stored as the dropped "pick again" (2) reads as: it always behaved as Clear.
-		const ibMetaID onChange = IdOf(node, ibT("onChange"));
-		if (onChange <= (ibMetaID)ibChoiceParameterOnChange::Keep)
+		const ibMetaId onChange = IdOf(node, ibT("onChange"));
+		if (onChange <= (ibMetaId)ibChoiceParameterOnChange::Keep)
 			row.m_onChange = (ibChoiceParameterOnChange)onChange;
 
 		paramsDesc.SetRow(row);

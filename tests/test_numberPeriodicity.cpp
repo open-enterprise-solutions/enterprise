@@ -123,12 +123,12 @@ public:
 		: ibValueRecordDataObjectDocument(meta) {}
 	void Prepare() { PrepareEmptyObject(); }
 	void SetWhen(const ibDateTime& when) {
-		SetValueByMetaID(GetMetaObject()->GetDocumentDate()->GetMetaID(), ibValue(when));
+		SetValueByMetaId(GetMetaObject()->GetDocumentDate()->GetAppMetaId(), ibValue(when));
 	}
 	ibString TakeNumber() {
 		EXPECT_TRUE(GenerateUniqueIdentifier(wxEmptyString));
 		ibValue number;
-		EXPECT_TRUE(GetValueByMetaID(GetMetaObject()->GetDocumentNumber()->GetMetaID(), number));
+		EXPECT_TRUE(GetValueByMetaId(GetMetaObject()->GetDocumentNumber()->GetAppMetaId(), number));
 		return number.GetString();
 	}
 };

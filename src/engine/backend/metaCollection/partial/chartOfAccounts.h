@@ -71,18 +71,18 @@ public:
 	}
 
 	// Bring the column set in line with the declared ceiling. Slots are created once and REUSED: a
-	// metaID is the physical column name (fld<metaID>), so a column that came back with a fresh id
+	// metaId is the physical column name (fld<metaId>), so a column that came back with a fresh id
 	// would be a different column with the old one's data unreachable.
 	void SyncAccountDimensionKindColumns();
 
 	// READ, NEVER WRITTEN — added to what the base already refuses (the object's own reference).
 	// The kinds live in the section; these columns are its copy, refreshed from it on every save, so
 	// an assignment here would be a second author for one fact and would vanish at the next write.
-	virtual bool IsReadOnlyAttribute(const ibMetaID& id) const override {
+	virtual bool IsReadOnlyAttribute(const ibAppMetaId& id) const override {
 		if (ibValueMetaObjectRecordDataHierarchyMutableRef::IsReadOnlyAttribute(id))
 			return true;
 		for (const ibValueMetaObjectAttributePredefined* column : m_accountDimensionKindColumns) {
-			if (column != nullptr && column->GetMetaID() == id)
+			if (column != nullptr && column->GetAppMetaId() == id)
 				return true;
 		}
 		return false;
@@ -111,7 +111,7 @@ public:
 
 	// The chart HOSTS both — which is what puts them in the tree under branches of their own, beside
 	// the attributes and the tabular sections.
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const override {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const override {
 		if (clsid == g_metaAccountingKindCLSID || clsid == g_metaAccountDimensionAccountingKindCLSID)
 			return clsid;
 		return ibValueMetaObjectRecordDataHierarchyMutableRef::ResolveChild(clsid);
@@ -169,7 +169,7 @@ public:
 	}
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -245,7 +245,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectRefValue(ibObjectMode mode, const ibGuid& guid = ibNullGuid) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -262,7 +262,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormObject == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -272,7 +272,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormFolder == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -282,7 +282,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormList == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -292,7 +292,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormSelect == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -302,7 +302,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (eFormFolderSelect == object->GetTypeForm()) {
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 			}
 		}
 		return true;
@@ -376,7 +376,7 @@ private:
 
 	// The kinds section unfolded — one attribute per position, count declared by MaxAccountDimensionCount.
 	// Created by SyncAccountDimensionKindColumns and never destroyed: lowering the ceiling deactivates
-	// from the tail, raising it again finds the very same columns (their metaIDs name real DB columns).
+	// from the tail, raising it again finds the very same columns (their metaIds name real DB columns).
 	std::vector<ibValueMetaObjectAttributePredefined*> m_accountDimensionKindColumns;
 
 	friend class ibValueRecordDataObjectChartOfAccounts;
@@ -419,7 +419,7 @@ public:
 
 	// ShowFormValue / GetFormValue inherited from HierarchyRef.
 protected:
-	virtual ibFormID GetCurrentObjectFormID() const override {
+	virtual ibFormId GetCurrentObjectFormId() const override {
 		return m_objMode == ibObjectMode::OBJECT_ITEM
 			? ibValueMetaObjectChartOfAccounts::eFormObject
 			: ibValueMetaObjectChartOfAccounts::eFormFolder;
@@ -427,8 +427,8 @@ protected:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
 	friend class ibValue;

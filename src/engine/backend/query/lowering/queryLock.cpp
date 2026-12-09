@@ -333,7 +333,7 @@ std::vector<std::vector<ibValue>> RowsOf(const ibQuerySelect& select, const std:
 		std::vector<ibValue> row;
 		row.reserve(columns);
 		for (size_t c = 0; c < columns; ++c)
-			row.push_back(rows.GetCell(r, static_cast<ibMetaID>(c + 1)));   // DrainIntoSnapshot numbers them 1..n
+			row.push_back(rows.GetCell(r, static_cast<ibQueryId>(c + 1)));   // DrainIntoSnapshot numbers them 1..n
 		out.push_back(std::move(row));
 	}
 	return out;

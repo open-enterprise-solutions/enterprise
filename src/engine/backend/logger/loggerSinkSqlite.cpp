@@ -106,7 +106,7 @@ void ibLoggerSinkSqlite::WriteBatch(const std::vector<ibLogEntry>& batch)
     // BeginTransaction() wrapper — the wrapper calls SetActiveTxConnection
     // which pushes this layer into the main ibConnectionPool's m_entries.
     // The pool then hands our SQLite conn back to ses_query callers,
-    // who run Firebird-named queries (Document<metaID>) against it —
+    // who run Firebird-named queries (Document<metaId>) against it —
     // "no such table: Document1058". Our SQLite is a private connection
     // that must stay outside the main pool's bookkeeping.
     bool inTx = false;

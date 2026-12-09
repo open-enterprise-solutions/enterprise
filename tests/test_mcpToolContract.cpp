@@ -1001,7 +1001,7 @@ TEST(MetadataBind, ASharedNameResolvesAmongTheBindingsCandidates) {
 	const auto bind = [&](auto setTarget, bool remove, ibString& refusal) {
 		ibDataNode params;
 		ibDataNode result;
-		params.SetValue(ibT("id"), (std::int32_t)document->GetMetaID());
+		params.SetValue(ibT("id"), (std::int32_t)document->GetMetaId());
 		params.SetValue(ibT("property"), ibString(wxT("ListRegisterRecord")));
 		setTarget(params);
 		if (remove)
@@ -1017,7 +1017,7 @@ TEST(MetadataBind, ASharedNameResolvesAmongTheBindingsCandidates) {
 
 	ibValueMetaObjectRegisterData* asRegister = dynamic_cast<ibValueMetaObjectRegisterData*>(registerOne);
 	ASSERT_NE(asRegister, nullptr);
-	const ibClassID documentRef = reference_to_clsid(document->GetMetaID(), clsid_metaclass(document->GetClassType()));
+	const ibClassId documentRef = reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType()));
 	EXPECT_TRUE(asRegister->GetRegisterRecorder()->GetTypeDesc().ContainType(documentRef));
 
 	refusal.clear();
@@ -1033,13 +1033,13 @@ TEST(MetadataBind, ASharedNameResolvesAmongTheBindingsCandidates) {
 	EXPECT_FALSE(bind([&](ibDataNode& params) {
 		params.SetValue(ibT("target"), ibString(wxT("Cars")));
 	}, false, refusal));
-	EXPECT_TRUE(refusal.Contains(ibString::Format(wxT("#%ld"), (long)registerOne->GetMetaID())));
-	EXPECT_TRUE(refusal.Contains(ibString::Format(wxT("#%ld"), (long)registerTwo->GetMetaID())));
+	EXPECT_TRUE(refusal.Contains(ibString::Format(wxT("#%ld"), (long)registerOne->GetMetaId())));
+	EXPECT_TRUE(refusal.Contains(ibString::Format(wxT("#%ld"), (long)registerTwo->GetMetaId())));
 	EXPECT_TRUE(refusal.Contains(wxT("AccumulationRegister.Cars")));
 
 	refusal.clear();
 	ASSERT_TRUE(bind([&](ibDataNode& params) {
-		params.SetValue(ibT("target"), ibString::Format(wxT("%ld"), (long)registerTwo->GetMetaID()));
+		params.SetValue(ibT("target"), ibString::Format(wxT("%ld"), (long)registerTwo->GetMetaId()));
 	}, false, refusal)) << refusal.ToStdString();
 
 	ibValueMetaObjectRegisterData* second = dynamic_cast<ibValueMetaObjectRegisterData*>(registerTwo);
@@ -1048,7 +1048,7 @@ TEST(MetadataBind, ASharedNameResolvesAmongTheBindingsCandidates) {
 
 	refusal.clear();
 	ASSERT_TRUE(bind([&](ibDataNode& params) {
-		params.SetValue(ibT("target"), (std::int32_t)registerTwo->GetMetaID());
+		params.SetValue(ibT("target"), (std::int32_t)registerTwo->GetMetaId());
 	}, true, refusal)) << refusal.ToStdString();
 	EXPECT_FALSE(second->GetRegisterRecorder()->GetTypeDesc().ContainType(documentRef));
 }

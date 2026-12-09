@@ -360,7 +360,7 @@ protected:
 // eight rows. Every average is whole, so the figures are compared exactly.
 TEST_F(PostgresRoads, AnAverageUnderHeadingsIsFoldedByRollup)
 {
-	const ibMetaID CAT = 801, ITEM = 802, QTY = 803;
+	const ibMetaId CAT = 801, ITEM = 802, QTY = 803;
 	ibQueryRamTable ram;
 	ram.AddColumn(CAT,  wxT("cat"),  ibTypeDescription(g_valueStringCLSID));
 	ram.AddColumn(ITEM, wxT("item"), ibTypeDescription(g_valueStringCLSID));

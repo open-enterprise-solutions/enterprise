@@ -41,9 +41,9 @@ struct ibFilterNodeDescription;   // …and one node of a filter — what a sear
 //********************************************************************************************
 
 //COMMON TABLE & COLUMN
-constexpr ibClassID g_controlTableBoxCLSID = control_to_clsid("CT_TABL");
-constexpr ibClassID g_controlTableBoxColumnCLSID = control_to_clsid("CT_TBLC");
-constexpr ibClassID g_controlTableBoxColumnGroupCLSID = control_to_clsid("CT_TBCG");
+constexpr ibClassId g_controlTableBoxCLSID = control_to_clsid("CT_TABL");
+constexpr ibClassId g_controlTableBoxColumnCLSID = control_to_clsid("CT_TBLC");
+constexpr ibClassId g_controlTableBoxColumnGroupCLSID = control_to_clsid("CT_TBCG");
 
 // The table box's field (ibValueModelTableBox::GetSourceExplorer): the current row. A table's own nodes are negative
 // multiples of 8 (g_settingsFilterId -8 … -24) — the next free one.
@@ -81,10 +81,10 @@ class ibValueModelTableBox : public ibValueWindowCompositeSearch,
 	public:
 
 	////////////////////////////////////////////////////////////////////////////////////////
-	void SetSource(const ibMetaID& id) { m_propertySource->SetValue(id); ibValueModelTableBox::RefreshModel(true); }
+	void SetSource(const ibSourceId& id) { m_propertySource->SetValue(id); ibValueModelTableBox::RefreshModel(true); }
 	// Full binding path [headAttrId, tableSection, ...] — the resolve walks the attribute.
 	void SetSource(const std::vector<ibSourceId>& path) { m_propertySource->SetValue(ibSourceDescription(path)); ibValueModelTableBox::RefreshModel(true); }
-	ibMetaID GetSource() const { return m_propertySource->GetValueAsSource(); }
+	ibSourceId GetSource() const { return m_propertySource->GetValueAsSource(); }
 	// This tablebox's own bound path ([headAttr, tableSection] or [headAttr]) — a child column's
 	// path is this prefix + its own field id(s); the row-relative tail is what the resolve walks.
 	const std::vector<ibSourceHop>& GetSourcePath() const { return m_propertySource->GetValueAsPath(); }
@@ -105,7 +105,7 @@ class ibValueModelTableBox : public ibValueWindowCompositeSearch,
 	void SetChoiceMode(bool on = true) { m_propertyChoiceMode->SetValue(on); }
 
 	// Single point: resolve a dot-path column's value for ONE row (asked per shown cell by the column's
-	// UpdateCell, and by Find for the value it looks for). First hop via the DUMB model (GetValueByMetaID),
+	// UpdateCell, and by Find for the value it looks for). First hop via the DUMB model (GetValueByMetaId),
 	// deeper hops walk the reference; a header column through the form. Returns false for a plain column
 	// (model resolves it).
 	bool ResolveCellValue(const ibDataViewItem& item, const class ibValueModelTableBoxColumn* column, ibValue& out) const;
@@ -199,7 +199,7 @@ public:
 	// not a table — leads to the row it stands on; what a row holds is read off the model's columns. Counted as the
 	// control value is; its metaobject is its model's. Bodies in tableBox.cpp.
 	virtual const ibMetaData* GetSourceMetaData() const override { return GetMetaData(); }
-	virtual ibClassID GetSourceClassType() const override;
+	virtual ibClassId GetSourceClassType() const override;
 	virtual ibString GetSourceCaption() const override { return GetString(); }
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
@@ -212,16 +212,16 @@ public:
 	virtual ibValue* GetSourceReference() const override;
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	// …and what a field under CurrentRow says: its model's column says it, as its row holds the value.
-	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
-	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
-	virtual ibString GetMask(const ibMetaID& id) const override;
-	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
+	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
+	virtual ibString GetMask(const ibSourceId& id) const override;
+	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
 
 	// ⭐ …AND A HOLDER OF ITS FORM'S, as the form's attributes are (ibBackendSourceHolder): a field binds through it. Its
 	// own name, its id from the form's one count, a TABLE's kind — what it is; a field walks through it to its current
 	// row and never takes it whole (ibValueForm::GetSourceList) — never the main one; the source it holds is itself.
 	virtual ibString GetName() const override { return GetControlName(); }
-	virtual ibMetaID GetId() const override { return GetControlID(); }
+	virtual ibMetaId GetId() const override { return GetControlId(); }
 	virtual ibSourceDataType GetSourceDataType() const override { return ibSourceDataType::ibSourceDataType_table; }
 	virtual bool IsMain() const override { return false; }
 	virtual const ibSourceDataObject* GetSourceValue() const override { return this; }
@@ -302,7 +302,7 @@ public:
 	virtual int GetComponentType() const { return COMPONENT_TYPE_WINDOW; }
 
 	// Its columns and their groups.
-	virtual bool FilterChild(const ibClassID& clsid) const override {
+	virtual bool FilterChild(const ibClassId& clsid) const override {
 		return clsid == g_controlTableBoxColumnCLSID || clsid == g_controlTableBoxColumnGroupCLSID;
 	}
 
@@ -336,12 +336,12 @@ public:
 	* Override actionData
 	*/
 
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
 	// The command bar calls this (generic id, form). The TableBox reads the rows a command runs against — its
 	// current row plus the create ANCHOR (resolved per view mode, see CallAsAction) — and either runs a view-state
 	// command DIRECTLY against the table (Command_*), or forwards the OBJECT command to the model as
 	// CallAsCommand(id, {selection, anchor, column}, form) — the ibStandardCommandTabular contract.
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 	//contol value
 	virtual bool HasValueInControl() const {
@@ -370,15 +370,15 @@ private:
 	// did, so the row named becomes the current line first (unless the script refuses it).
 	bool OnCellEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
 	// …and the column it stands on across — what the by-column verbs and the Edit command read.
-	void OnCurrentColumnChanged(const ibFormID& columnId);
+	void OnCurrentColumnChanged(const ibFormId& columnId);
 	// A header clicked: sort by that column's field — flipped when it already is the sole sort — and
 	// re-read. False when the model does not sort or the column has no field to sort by.
-	bool OnColumnClick(const ibFormID& columnId);
+	bool OnColumnClick(const ibFormId& columnId);
 	// A column dragged to another place, possibly into another group (`holderId` 0 = the table itself):
 	// the control tree is brought to the same story.
-	bool OnColumnMoved(const ibFormID& columnId, const ibFormID& holderId, unsigned int position);
+	bool OnColumnMoved(const ibFormId& columnId, const ibFormId& holderId, unsigned int position);
 	// A column's header edge dragged: the width the column ASKS for is recorded.
-	void OnColumnResized(const ibFormID& columnId, int width);
+	void OnColumnResized(const ibFormId& columnId, int width);
 	// The person switched list / tree / hierarchy.
 	void OnViewModeChanged(ibDataViewViewMode viewMode);
 	// …and the view the table shows NOW: the one its property holds, and while it is searched a flat List — a row
@@ -403,7 +403,7 @@ private:
 	// value (a list opens its object form). Then the script's OnActivateRow.
 	void OnRowActivated(std::int32_t rowHandle);
 	// May the client open its inline editor on this cell?
-	bool OnCellEditStarting(std::int32_t rowHandle, const ibFormID& columnId) const;
+	bool OnCellEditStarting(std::int32_t rowHandle, const ibFormId& columnId) const;
 
 	// What the model said happened to its rows — the model's view (ibTableModelView) calls these.
 	// A row appended or inserted becomes the current line and the script hears OnAddRow; a row deleted
@@ -444,12 +444,12 @@ private:
 	ibGuid SettingsObjectKey() const;
 
 	// The double-click's decision (see OnRowActivated); the column id to edit, 0 when none.
-	ibFormID ActivateRow(const ibDataViewItem& item);
+	ibFormId ActivateRow(const ibDataViewItem& item);
 	// The cell the inline editor opens on for `item`: the current column when its cell is editable, else
 	// the first shown column whose cell is. Null when no cell of the row is (a list row).
 	class ibValueModelTableBoxColumn* FindEditableColumn(const ibDataViewItem& item) const;
 	// This table's column with that control id, wherever it hangs (groups included); null when none.
-	class ibValueModelTableBoxColumn* FindColumn(const ibFormID& columnId) const;
+	class ibValueModelTableBoxColumn* FindColumn(const ibFormId& columnId) const;
 
 	// WHERE A NEW ELEMENT IS CREATED — the anchor a create command runs against, per view mode: the folder
 	// drilled into (Hierarchical), the folder the current row is or stands in (Tree), none (List).
@@ -557,24 +557,24 @@ private:
 	// back (Parent in the State) only while the client still stands in one. 0 = the top.
 	std::int32_t m_clientParent = 0;
 	// The column the cursor stands on across (OnCurrentColumnChanged); 0 = none said.
-	ibFormID m_currentColumn;
+	ibFormId m_currentColumn;
 	// The row the client's cursor stands on — as it told (OnCurrentRowChanged) or was told (CurrentRow): what the
 	// current row is not said back as. 0 = none yet.
 	std::int32_t m_clientRow;
 	// …and the column, the same way: told (OnCurrentColumnChanged) or told it (CurrentColumn — one Find moved to).
-	ibFormID m_clientColumn;
+	ibFormId m_clientColumn;
 	// ⭐ THE CELL WHOSE EDITOR IS OPEN — what the window's editor was: opened by a row activated, the Edit
 	// command or the client's own Input the table took; over with the text committed (Change) or the cursor
 	// moved off it (Row). 0 = none.
 	std::int32_t m_editRow;
-	ibFormID m_editColumn;
+	ibFormId m_editColumn;
 	// A sort changed the order: the next reset reads from the top instead of around the current row,
 	// whose position was a position in the OLD order.
 	bool m_fetchFromTop;
 	// ⭐ WHAT FIND AND ADVANCED SEARCH LOOK FOR — a condition per column (by its control id), a second on the same
 	// column in the first one's place. The search's, as its text is: ANDed with it (GetSearchCondition), never the
 	// reader's setting, gone with Cancel search.
-	std::map<ibFormID, ibFilterNodeDescription> m_searchConditions;
+	std::map<ibFormId, ibFilterNodeDescription> m_searchConditions;
 	// …and what the text typed looks for: an OR group, a line per field (Search) — read once as it is typed, since a
 	// reference is found by asking the base.
 	ibFilterNodeDescription m_searchTextCondition;
@@ -666,7 +666,7 @@ public:
 	virtual int GetComponentType() const { return COMPONENT_TYPE_ABSTRACT; }
 
 	// What a table takes — columns, and groups of their own.
-	virtual bool FilterChild(const ibClassID& clsid) const override {
+	virtual bool FilterChild(const ibClassId& clsid) const override {
 		return clsid == g_controlTableBoxColumnCLSID || clsid == g_controlTableBoxColumnGroupCLSID;
 	}
 
@@ -774,11 +774,11 @@ public:
 
 	////////////////////////////////////////////////////////////////////////////////////////
 
-	ibFormID GetModelColumn() const {
-		const ibFormID& id = m_model_id != ibNOT_FOUND ? m_model_id : GetSource();
+	ibModelId GetModelColumn() const {
+		const ibModelId id = m_model_id != ibNOT_FOUND ? m_model_id : GetSource();
 		return id != ibNOT_FOUND ? id : m_controlId;
 	}
-	void SetModelColumn(const ibFormID& id) { m_model_id = id; }
+	void SetModelColumn(const ibModelId& id) { m_model_id = id; }
 
 	////////////////////////////////////////////////////////////////////////////////////////
 
@@ -788,7 +788,7 @@ public:
 	void SetSource(const std::vector<ibSourceId>& path) { m_propertySource->SetValue(ibSourceDescription(path)); SetDefaultView(); }
 	// Type-carrying entry: the hops (with any pinned composite types) go in as-is — no id-stripping.
 	void SetSource(const ibSourceDescription& desc) { m_propertySource->SetValue(desc); SetDefaultView(); }
-	ibMetaID GetSource() const { return m_propertySource->GetValueAsSource(); }
+	ibSourceId GetSource() const { return m_propertySource->GetValueAsSource(); }
 	// The column's FULL binding path (tablebox prefix + the column's own field id(s)); the
 	// tablebox strips its own prefix to get the row-relative tail it walks per row.
 	const std::vector<ibSourceHop>& GetSourcePath() const { return m_propertySource->GetValueAsPath(); }
@@ -977,7 +977,7 @@ private:
 
 	std::unique_ptr<ibColumnViewProvider> m_provider;
 
-	ibFormID m_model_id;
+	ibModelId m_model_id;
 	// ⭐ THE TEXT A VALUE WRITTEN INTO THE CELL READS AS — what the desktop's column put into its open editor itself
 	// (SetControlValue): a choice, a clear. Said ONCE, in the next State (EditText), and gone; the client puts it into
 	// the cell's editor when one is open. Left in the editor as it stood, the old text went back with the edit's end and

@@ -134,7 +134,7 @@ class ibCastLeafColumn final : public ibAliasColumn
 public:
 	ibCastLeafColumn(const std::shared_ptr<const ibBackendQueryable>& target, const std::shared_ptr<const ibBackendQueryColumn>& leaf)
 		: ibAliasColumn(leaf), m_target(target) {}
-	ibMetaID GetColumnId() const override { return Origin()->GetColumnId(); }
+	ibQueryId GetColumnId() const override { return Origin()->GetColumnId(); }
 	const std::shared_ptr<const ibBackendQueryable>& Target() const { return m_target; }
 private:
 	std::shared_ptr<const ibBackendQueryable> m_target;
@@ -701,7 +701,7 @@ const ibSourceBinding* LatestReadingOf(const std::vector<ibSourceBinding>& sourc
 // row asks: is any number already taken.
 bool SharesColumnNumbers(const std::vector<ibSourceBinding>& sources, const ibBackendQueryable& q)
 {
-	std::set<ibMetaID> taken;
+	std::set<ibQueryId> taken;
 	for (const ibSourceBinding& s : sources)
 		if (s.m_q != nullptr)
 			for (const std::shared_ptr<const ibBackendQueryColumn>& c : s.m_q->GetQueryColumns())
@@ -723,7 +723,7 @@ bool SharesColumnNumbers(const std::vector<ibSourceBinding>& sources, const ibBa
 // METAID (registerQueryLowering.h does this deliberately, so a surface stays interchangeable with
 // the register as a source). Two of them in one query are two DIFFERENT objects with two different
 // origins, so LatestReadingOf above cannot see them, and both publish `Goods` as 1067. A row is a
-// `std::map<ibMetaID, ibValue>` (queryRamTable.h), so they are one cell.
+// `std::map<ibQueryId, ibValue>` (queryRamTable.h), so they are one cell.
 //
 // MEASURED 2026-09-09 on a live base, and it answers plausibly rather than failing — the worst kind:
 //
@@ -743,7 +743,7 @@ bool SharesColumnNumbers(const std::vector<ibSourceBinding>& sources, const ibBa
 // is numbering AND the surface stays the surface.
 //
 // WHERE THE CURE PROBABLY IS, for whoever takes this next: either a surface stamps the attributes it
-// republishes with an id of its own (SyntheticKind::Derived over the attribute's metaID, which keeps
+// republishes with an id of its own (SyntheticKind::Derived over the attribute's metaId, which keeps
 // the name and the type and changes only the number), or a row stops being keyed by column id alone.
 // The first is local to registerQueryLowering.h and does not touch the join at all.
 
@@ -1096,7 +1096,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolvePath(const std::
 // ⭐ THE REFERENCE TYPE OF A TABLE NAMED IN THE TEXT — `x REFS Catalog.Goods`, `CAST(x AS Catalog.Goods)`: resolved
 // as a FROM resolves it, and typed by what its provider says a reference to it is (its own empty reference, a word
 // this file never says). 0 = no reference points at that table; the caller says so in its own words.
-ibClassID ReferenceTypeOfTable(const std::vector<ibString>& path)
+ibClassId ReferenceTypeOfTable(const std::vector<ibString>& path)
 {
 	ibQuerySource target;
 	target.m_name = path;
@@ -1118,7 +1118,7 @@ ibTypeDescription CastTargetType(const ibQueryAstExpr& cast)
 		ThrowQueryException(cast.m_line, cast.m_col, ibString::Format(
 			_("CAST takes a primitive type (Number(15, 2), String(50), Date, Boolean) or a table a reference points at (%s); '%s' is neither"),
 			ibT("Catalog.Products"), named));
-	const ibClassID reference = ReferenceTypeOfTable(cast.m_path);
+	const ibClassId reference = ReferenceTypeOfTable(cast.m_path);
 	if (reference == 0)
 		ThrowQueryException(cast.m_line, cast.m_col, ibString::Format(
 			_("CAST takes a table a reference can point at; '%s' is not one"), named));
@@ -2055,7 +2055,7 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 				// …OR CARRIED AS A VALUE — a &parameter, a value(...) constant, `TYPE(Number)`. The type
 				// it denotes is read off it and the predicate is built directly: there is no metaobject
 				// PATH to write a REFS with, and inventing one would be a second answer to "which type".
-				ibClassID target = 0;
+				ibClassId target = 0;
 				if (!ibTypeValueClsid(EvalValue(*typeSide, params), target))   // the door — see queryLowering.h
 					ThrowQueryException(typeSide->m_line, typeSide->m_col,
 						_("the other side of VALUETYPE has to BE a type: TYPE(<Kind>.<Name>), or a parameter holding one"));
@@ -2307,14 +2307,14 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		// its id, which the provider writes as the range of the ids it admits (TypeTagTest), on the server. Made
 		// through the door `TYPE(CatalogRef)` is made through (ibTypeValueByName), so the two spellings are one.
 		if (e.m_path.size() == 1) {
-			ibClassID family = 0;
+			ibClassId family = 0;
 			if (ibTypeValueClsid(ibTypeValueByName(e.m_path.front()), family) && IsReference(family) && clsid_is_any(family))
 				return ibQueryPredicate::RefType(cols.back(), family, e.m_negated, cols);
 			ThrowQueryException(e.m_line, e.m_col, ibString::Format(
 				_("REFS takes a type: <Kind>.<Name>, or a family of them (CatalogRef, AnyRef); '%s' is neither"), e.m_path.front()));
 		}
 
-		const ibClassID reference = ReferenceTypeOfTable(e.m_path);
+		const ibClassId reference = ReferenceTypeOfTable(e.m_path);
 		if (reference == 0) {
 			ibString named;
 			for (const ibString& segment : e.m_path)
@@ -3035,7 +3035,7 @@ ibQueryColumnExprPtr BuildColumnExprFromAst(const std::vector<ibSourceBinding>& 
 // How far apart two NAMED QUERIES' column blocks stand (DeclareNamedResultAsCte). Wide enough that
 // a named query's whole output fits inside its own block; the blocks are numbered from the RUN's
 // source count, so they restart with every execution instead of climbing forever.
-const ibMetaID kCteColumnStride = 4096;
+const ibQueryId kCteColumnStride = 4096;
 
 // ⭐⭐ A HANDLE ON A PROJECTION READS THE STATEMENT'S SPELLING. What `b.SelectExpr(expr, alias)` projects
 // is written into the SQL as ibSqlAliasOf(alias) — `out_Twice` — and a raw column reads the result set by
@@ -3046,7 +3046,7 @@ const ibMetaID kCteColumnStride = 4096;
 // the payroll demo on 2026-09-10, where reports declaring one resource twice came back empty; the
 // composer's own reports had kept working only because they read such a field as a COLUMN of the
 // nested author query. The RAM road reads a column by its id, so the spelling asks nothing of it.
-std::shared_ptr<ibSyntheticScalarColumn> ProjectionHandle(const ibString& alias, ibMetaID id,
+std::shared_ptr<ibSyntheticScalarColumn> ProjectionHandle(const ibString& alias, ibQueryId id,
 	ibBackendColumnRawDB::RawType type = ibBackendColumnRawDB::RawType::Number)
 {
 	return std::make_shared<ibSyntheticScalarColumn>(ibSqlAliasOf(alias), id, type);
@@ -3078,14 +3078,14 @@ public:
 	// number and knows nothing about the layout; the class is what knows which kind it is.
 	// `available` — whether what it is computed from may be shown (IsExprAvailable), taken when it is minted.
 	// `metaData` — the application whose values it holds (GetMetaData), the query's.
-	ibSyntheticOutputColumn(const ibString& name, const ibTypeDescription& type, ibMetaID id, const ibMetaData* metaData,
+	ibSyntheticOutputColumn(const ibString& name, const ibTypeDescription& type, ibQueryId id, const ibMetaData* metaData,
 	                        bool available = true)
 		: m_name(name), m_type(type), m_id(SyntheticId(SyntheticKind::Output, id)), m_metaData(metaData), m_available(available) {}
 
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }   // the interface hands back a non-const ref
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	// COMPUTED: it exists in the result and nowhere else — minted for an output that has no column
 	// behind it, and read back by its alias.
 	Kind               GetColumnKind()   const override { return Kind::Computed; }
@@ -3095,7 +3095,7 @@ public:
 private:
 	ibString                  m_name;
 	mutable ibTypeDescription m_type;   // mutable: GetTypeDesc() is const and returns a non-const ref
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	const ibMetaData*         m_metaData;
 	bool                      m_available;
 };
@@ -3322,7 +3322,7 @@ std::shared_ptr<const ibBackendQueryable> ReadVisibleRows(ibDataQueryResult& row
 	for (size_t i = 0; i < schema.size(); ++i) {
 		ibQueryOutputColumn& oc = schema[i];
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : published)
-			if (c->GetColumnId() == static_cast<ibMetaID>(i + 1)) {   // DrainIntoSnapshot numbers the outputs from 1
+			if (c->GetColumnId() == static_cast<ibQueryId>(i + 1)) {   // DrainIntoSnapshot numbers the outputs from 1
 				oc.m_col = c;
 				break;
 			}
@@ -3929,7 +3929,7 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 	// position they are already walking. Only an output with nothing behind it has no such
 	// number, and one running ordinal over THIS query's outputs is the whole of what it needs — the
 	// synthetic column stamps its own kind onto it, which is what makes it negative and distinct.
-	ibMetaID outputOrdinal = 0;
+	ibQueryId outputOrdinal = 0;
 	auto nextOutputId = [&outputOrdinal]() { return ++outputOrdinal; };
 
 	// EVERY OUTPUT IS A COLUMN. Where a branch below found a real one (a plain read, or a non-scalar
@@ -4819,7 +4819,7 @@ public:
 	{
 		for (size_t i = 0; i < schema.size(); ++i)
 			m_columns.push_back(std::make_shared<ibTempColumn>(schema[i].m_name, schema[i].GetTypeDesc(),
-			                                                   static_cast<ibMetaID>(i + 1), metaData));
+			                                                   static_cast<ibQueryId>(i + 1), metaData));
 	}
 
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override
@@ -4840,7 +4840,7 @@ public:
 	ibBackendQueryProvider& GetProvider() const override { return ibComputedProviderInstance(); }
 	const ibMetaData* GetMetaData() const override { return m_metaData; }   // the query's, as a temp table's
 	ibString GetQueryTableName() const override { return ibEmptyString; }
-	ibMetaID GetQueryTableId()    const override { return 0; }
+	ibQueryId GetQueryTableId()    const override { return 0; }
 
 	ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const override
 	{
@@ -5434,7 +5434,7 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 			continue;
 		}
 		// ⚠ …AND ONE COLUMN IS PUBLISHED ONCE. Two outputs may stand over the SAME column — the same
-		// field asked for twice, under two names — and both would publish its physical `fld<metaID>`
+		// field asked for twice, under two names — and both would publish its physical `fld<metaId>`
 		// spread, which is one name twice in the statement (`-104 … specified multiple times`,
 		// 2026-08-24). The projection drops the second by the same rule (AttachNamedQueries), so the
 		// published set and the select list keep saying the same thing.
@@ -5445,13 +5445,13 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		if (std::any_of(fields.begin(), fields.end(), [&](const ibCteQueryable::Field& f) {
 				return f.m_name.IsSameAs(oc.m_name, false); }))
 			continue;
-		// A REPEATED COLUMN gets its spelling from the OUTPUT NAME: `fld<metaID>` is already taken by
+		// A REPEATED COLUMN gets its spelling from the OUTPUT NAME: `fld<metaId>` is already taken by
 		// the first projection of it, and one alias written twice is the `-104` this rule guards.
 		// AttachNamedQueries writes it as `out_<name>` (ibSqlAliasOf), and the field below says the same.
 		const bool repeated = oc.m_col != nullptr &&
 			std::any_of(fields.begin(), fields.end(), [&](const ibCteQueryable::Field& f) {
 				return f.m_physical.IsSameAs(oc.m_col->GetPhysicalName(), false); });
-		// …and the PHYSICAL name comes from the source column: `fld<metaID>`, unique per metatype, so
+		// …and the PHYSICAL name comes from the source column: `fld<metaId>`, unique per metatype, so
 		// the fields two sources publish cannot collide even when both are called `Ref` or
 		// `PointInTime`. Falls back to the output name where there is no column behind it (an
 		// aggregate, a computed projection) — those are already unique by their own alias.
@@ -5492,7 +5492,7 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		// A DOT-WALK output (`Product.Parent AS ProductGroup`) has a column behind it, but that column
 		// belongs to the JOINED table, not to this query's source: the statement writes it under the
 		// alias (`ProductGroup_RRRef`), because that is the only name the walk has out here. Publishing
-		// it as `fld<metaID>` said the leaf's own name instead, and then the two halves disagreed:
+		// it as `fld<metaId>` said the leaf's own name instead, and then the two halves disagreed:
 		// the declaration promised FLD1012_RRREF, the SELECT wrote ProductGroup_RRRef, and an outer
 		// ORDER BY over it answered `-206 Column unknown FLD1012_RRREF` (2026-08-31).
 		//
@@ -5601,9 +5601,9 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	              name, static_cast<unsigned>(fields.size()));
 	outer.With(name, inner);   // …and the declaration lands on the READER's statement
 
-	// ⚠ THE IDS ARE NUMBERED FROM THE RUN, not from a counter that keeps growing. `ibMetaID` is a
+	// ⚠ THE IDS ARE NUMBERED FROM THE RUN, not from a counter that keeps growing. `ibQueryId` is a
 	// 32-bit signed int, so a thread_local that only ever climbs eventually overflows and, long
-	// before that, walks into the range real metaIDs live in. What these ids have to be is UNIQUE
+	// before that, walks into the range real metaIds live in. What these ids have to be is UNIQUE
 	// AMONG THIS RUN'S SOURCES — and `owner` counts exactly those, resetting with every execution.
 	// The KIND is what keeps these clear of every other minted id, so nothing has to be offset away
 	// from anybody: the ordinal is simply this run's count of sources, times the block a named query
@@ -5613,7 +5613,7 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	// ⭐ WHAT GOES IN IS THE ORDINARY NUMBER — the declaration's place in this run. The KIND is
 	// stamped on by the column that is made, one composition per column, because a composed id
 	// cannot be counted from (queryColumn.h, SyntheticId).
-	const ibMetaID firstOrdinal = static_cast<ibMetaID>(owner.size()) * kCteColumnStride;
+	const ibQueryId firstOrdinal = static_cast<ibQueryId>(owner.size()) * kCteColumnStride;
 	std::shared_ptr<ibCteQueryable> source =
 		std::make_shared<ibCteQueryable>(name, fields, firstOrdinal, ibSourceMetaDataScope::Get());
 	owner.push_back(source);
@@ -6143,7 +6143,7 @@ ibDataQueryResult ibQueryLowering::ExecuteSourceless(const ibQuerySelect& ast,
 
 	ibQueryRamTable table;
 	std::vector<ibValue> values;
-	ibMetaID nextId = 0;
+	ibQueryId nextId = 0;
 
 	int index = 0;
 	for (const ibQueryProjection& projection : ast.m_projections) {
@@ -6210,7 +6210,7 @@ void ibQueryLowering::DescribeOutput(const ibQuerySelect& astIn,
 		if (ast.m_selectAll || ast.m_projections.empty())
 			ThrowQueryException(0, 0, _("SELECT * needs a table to read: name one after FROM"));
 
-		ibMetaID nextId = 0;
+		ibQueryId nextId = 0;
 		int index = 0;
 		for (const ibQueryProjection& projection : ast.m_projections) {
 			if (!projection.m_expr)
@@ -6407,7 +6407,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	outSchema.clear();
 	// Plain ordinals: the column class stamps its own kind on them (ibSyntheticOutputColumn), and the
 	// names below read the same ordinal.
-	ibMetaID nextSynthId = 0;
+	ibQueryId nextSynthId = 0;
 
 	// ⭐⭐ THE OUTPUT NAMES — WHAT THE RESULT CALLS ITS FIELDS, built BEFORE anything in TOTALS is
 	// resolved, because TOTALS are taken OVER THE RESULT and name its fields, not the tables'.
@@ -6479,7 +6479,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 		// ⭐⭐ …OR THE OUTPUT'S NAME, when the level groups by something READ BY ALIAS.
 		//
 		// A dot-walk output (`Product.Parent AS ProductGroup`) resolves to the walk's LEAF, and that
-		// column belongs to the joined table — sorting by the pointer names it as `fld<metaID>` on a
+		// column belongs to the joined table — sorting by the pointer names it as `fld<metaId>` on a
 		// source that has no such field (`-206 Column unknown FLD1012_RRREF`, 2026-08-31). Out here
 		// the value exists under the OUTPUT's own name, so the name is what to sort by; it is
 		// resolved against the query's source at the moment the sort is spent, which is the first
@@ -6695,19 +6695,19 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 			}
 
 			if (pathCols.size() == 1) {
-				level.m_fields.push_back(ibTotalField{ leaf, dim, {}, periods });   // plain dimension — group by the column's own metaID
+				level.m_fields.push_back(ibTotalField{ leaf, dim, {}, periods });   // plain dimension — group by the column's own metaId
 				oc.m_col = leaf;
 			}
 			else {
 				// DOT-WALK dimension — over the ONE source the statement is read as (WithSelectOneLevelDown):
 				//  - a SCALAR leaf (Parent.Code): SQL ROLLUP via a synthetic scalar projection (TotalByDotWalk) —
-				//    the DBMS folds, efficient. The synthetic's DISTINCT id avoids a self-reference metaID clash
+				//    the DBMS folds, efficient. The synthetic's DISTINCT id avoids a self-reference metaId clash
 				//    with the main table's same-named field.
 				// ⭐ A REFERENCE LEAF TAKES THE SAME ROAD AS A SCALAR ONE: the path is
 				// joined once and the leaf projected under the dimension's own alias — as a SPREAD, since a
 				// reference is not one field — and the fold groups by a synthetic column with an id of its
 				// own. Without that id the level was indistinguishable from the row's own attribute (a
-				// self-reference walks back to the SAME metaID), so two levels folded as one and the value
+				// self-reference walks back to the SAME metaId), so two levels folded as one and the value
 				// came back empty (2026-08-20: three groupings produced one blank row).
 				ibBackendColumnRawDB::RawType rt;
 				const bool scalarLeaf = ScalarRawType(leaf, rt);
@@ -6785,9 +6785,9 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 
 	// (`selectByName` — the output-name map the aggregates read below — is built ABOVE, before the
 	// dimensions, because both clauses name the RESULT'S fields: SELECT Price … TOTALS SUM(Price),
-	// SELECT 1 AS test … TOTALS SUM(test). A real column aggregates by its metaID; a COMPUTED /
+	// SELECT 1 AS test … TOTALS SUM(test). A real column aggregates by its metaId; a COMPUTED /
 	// constant field is projected by the door and aggregated through a SYNTHETIC measure column
-	// (below) — both readable by the metaID-keyed totals fold.)
+	// (below) — both readable by the metaId-keyed totals fold.)
 
 	// The TOTALS aggregate set is COMMON across all dimension levels (each level rolls them IN-PLACE, so
 	// the aggregate reads back off its own column — GetValue(col), same as a dimension).
@@ -6866,7 +6866,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	                           const ibString& outName) -> ibQueryOutputColumn {
 		RefuseUnloweredWindow(*agg);
 
-		std::shared_ptr<const ibBackendQueryColumn> col;       // the column the fold aggregates by metaID
+		std::shared_ptr<const ibBackendQueryColumn> col;       // the column the fold aggregates by metaId
 		ibTypeDescription                           argType;   // the type of what it folds — see TypeOfFold; empty = unknown
 		ibBalanceRole                               argRole = ibBalanceRole::None;   // …and what that is in a balance
 		if (!agg->m_star) {
@@ -6876,7 +6876,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 
 			if (pit != selectByName.end() && pit->second->m_expr->m_kind != ibQueryAstExprKind::Column) {
 				// COMPUTED / constant SELECT field — project the expression once, aggregate it through a
-				// synthetic measure column that reads the projected field (unique id for the metaID fold).
+				// synthetic measure column that reads the projected field (unique id for the metaId fold).
 				const ibString alias = pit->first;
 				auto mit = measureCol.find(alias);
 				if (mit != measureCol.end())
@@ -7024,7 +7024,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 		oc.m_available = IsExprAvailable(sources, agg);       // …available while what it folds is
 		// ⭐ ITS OWN TYPE, not its column's: m_col is what it FOLDS, and a count of amounts is not an amount.
 		oc.m_type = TypeOfFold(agg->m_func, argType);
-		if (col != nullptr) oc.m_col = col;                   // real OR synthetic column — keyed by metaID
+		if (col != nullptr) oc.m_col = col;                   // real OR synthetic column — keyed by metaId
 		else { oc.m_alias = outName; oc.m_byAlias = true; }   // COUNT(*), or an area folded here — read by name
 		return oc;
 	};
@@ -7097,7 +7097,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 		// claims nothing — empty is the honest "unknown".
 		try { oc.m_type = TypeOfExpr(sources, *figure, params); }
 		catch (const ibCoreException&) {}
-		if (field != nullptr) oc.m_col = field;                         // the field's own column — keyed by metaID
+		if (field != nullptr) oc.m_col = field;                         // the field's own column — keyed by metaId
 		else { oc.m_alias = resource.m_alias; oc.m_byAlias = true; }   // a slot of its own — read by name
 		return oc;
 	};

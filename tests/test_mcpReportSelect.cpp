@@ -106,7 +106,7 @@ TEST_F(McpReportSelect, AGroupIsAdded_ARowMovedIntoIt_RePlaced_TakenOut_TitledIn
 	composition.m_variants[0].m_settings.m_selected = { ibSelectedFieldDescription::Field(wxT("Code")),
 	                                                    ibSelectedFieldDescription::Field(wxT("Sum")) };
 	composer->SetTemplateDesc(composition);
-	const std::int64_t id = (std::int64_t)composer->GetMetaID();
+	const std::int64_t id = (std::int64_t)composer->GetMetaId();
 
 	// A GROUP — at the end of the top level, laid side by side.
 	{

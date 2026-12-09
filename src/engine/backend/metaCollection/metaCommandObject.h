@@ -82,7 +82,7 @@ public:
 	// HUB — a command may HOLD commands (recursion, exactly as a subsystem holds subsystems). It therefore accepts
 	// child commands; a command WITH children is a GROUP whose projection is a dropdown menu (its click opens the
 	// submenu of sub-commands), not a terminal run. A leaf command (no children) runs directly.
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const override {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const override {
 		return (clsid == g_metaSharedCommandCLSID || clsid == g_metaCommandCLSID) ? clsid : 0;
 	}
 	std::vector<ibValueMetaObjectCommand*> GetSubCommands(

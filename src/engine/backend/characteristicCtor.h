@@ -9,14 +9,14 @@ class ibCtorMetaValueTypeCharacteristic :
 public:
 
 	ibCtorMetaValueTypeCharacteristic(ibValueMetaObjectChartOfCharacteristicTypes* recordRef) : ibCtorMetaValueType(), m_metaObject(recordRef) {
-		m_classType = characteristic_to_clsid(GetMetaObject()->GetMetaID(), clsid_metaclass(GetMetaObject()->GetClassType()));
+		m_classType = characteristic_to_clsid(GetMetaObject()->GetAppMetaId(), clsid_metaclass(GetMetaObject()->GetClassType()));
 	}
 
 	virtual ibString GetClassName() const {
 		return prefixCharacteristic + m_metaObject->GetName();
 	}
 
-	virtual ibClassID GetClassType() const { return m_classType; }
+	virtual ibClassId GetClassType() const { return m_classType; }
 	virtual ibValue CreateObject() const;
 	virtual const ibValueMetaObjectRecordDataHierarchyMutableRef* GetMetaObject() const { return m_metaObject; }
 	virtual ibCtorObjectMetaType GetMetaTypeCtor() const { return ibCtorObjectMetaType::ibCtorObjectMetaType_Characteristic; }
@@ -29,17 +29,17 @@ public:
 	// Characteristic.<chart> passes" — and no real value ever has that class, so the type admitted
 	// nothing at all. The NARROWING by kind is a different question and is not asked here: a kind's own
 	// `Type` is an ibValueTypeDescription and already knows how to convert (see AdjustValue).
-	virtual bool AllowValue(const ibClassID& clsid) const override;
+	virtual bool AllowValue(const ibClassId& clsid) const override;
 
 protected:
 
-	ibClassID m_classType;
+	ibClassId m_classType;
 	ibValueMetaObjectChartOfCharacteristicTypes* m_metaObject;
 };
 
 #define registerCharacteristic()\
 	m_metaData->RegisterCtor(new ibCtorMetaValueTypeCharacteristic(this))
 #define unregisterCharacteristic()\
-	m_metaData->UnRegisterCtor(characteristic_to_clsid(GetMetaID(), clsid_metaclass(GetClassType())))
+	m_metaData->UnRegisterCtor(characteristic_to_clsid(GetAppMetaId(), clsid_metaclass(GetClassType())))
 
 #endif // !__CHAR_CTOR_H__

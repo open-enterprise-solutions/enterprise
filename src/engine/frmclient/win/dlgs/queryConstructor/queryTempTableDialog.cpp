@@ -243,7 +243,7 @@ bool ibDialogQueryTempTable::PickType(wxString& text)
 {
 	ibTypeDescription type;
 	ReadType(text, type);
-	if (!ibShowTypeSelector(this, ibSelectorDataType::ibSelectorDataType_reference, std::vector<ibClassID>(),
+	if (!ibShowTypeSelector(this, ibSelectorDataType::ibSelectorDataType_reference, std::vector<ibClassId>(),
 			type, m_metaData, !m_readOnly, /*single*/true))
 		return false;
 	const wxString written = TypeText(type);

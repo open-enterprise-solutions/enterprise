@@ -296,7 +296,7 @@
     <ClCompile Include="visualView\ctrl\form_res.cpp" />
     <ClCompile Include="visualView\ctrl\frame.cpp" />
     <ClCompile Include="visualView\ctrl\frameEvent.cpp" />
-    <ClCompile Include="visualView\ctrl\frameID.cpp" />
+    <ClCompile Include="visualView\ctrl\frameId.cpp" />
     <ClCompile Include="visualView\ctrl\frameProperty.cpp" />
     <ClCompile Include="visualView\ctrl\gridBox.cpp" />
     <ClCompile Include="visualView\ctrl\gridBoxAction.cpp" />

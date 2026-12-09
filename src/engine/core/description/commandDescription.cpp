@@ -22,7 +22,7 @@ bool ibCommandDescriptionMemory::LoadData(ibReaderMemory& reader, ibCommandDescr
 	for (unsigned int i = 0; i < count; i++) {
 		if (reader.elapsed() < static_cast<int>(sizeof(std::uint32_t)))
 			break;
-		cmdDesc.AppendCommand((ibMetaID)reader.r_u32());
+		cmdDesc.AppendCommand((ibMetaId)reader.r_u32());
 	}
 	// Object-item command TYPE trails the id path (eof-guard: a pre-object-item blob leaves it Default).
 	if (!reader.eof())
@@ -100,7 +100,7 @@ bool ibCommandDescriptionMemory::ReadNode(const ibDataValue& value, ibCommandDes
 	for (const ibDataValue& hop : hops->AsArray()) {
 		if (hop.Kind() != ibDataKind::Number)
 			return false;
-		read.AppendCommand((ibMetaID)hop.AsInt());
+		read.AppendCommand((ibMetaId)hop.AsInt());
 	}
 	read.SetCommandType(type);
 

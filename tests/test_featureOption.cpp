@@ -108,7 +108,7 @@ TEST(FeatureOption, TheSetAMemberKeepsSurvivesWriteAndRead)
 	ibFeatureOptionProbe read;
 	ASSERT_TRUE(read.Load(reader));
 
-	EXPECT_EQ(read.GetFeatureOptions(), (std::set<ibMetaID>{ 10, 30 }));
+	EXPECT_EQ(read.GetFeatureOptions(), (std::set<ibAppMetaId>{ 10, 30 }));
 	EXPECT_TRUE(read.IsInFeatureOption(10));
 	EXPECT_FALSE(read.IsInFeatureOption(20));
 }

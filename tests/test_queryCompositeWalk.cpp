@@ -153,8 +153,8 @@ struct QueryCompositeWalk : ::testing::Test {
 		key->SetName(wxT("Key"));
 		resource->SetName(wxT("Doc"));
 		key->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
-		resource->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetMetaID(), clsid_metaclass(docA->GetClassType())));
-		resource->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetMetaID(), clsid_metaclass(docB->GetClassType())));
+		resource->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
+		resource->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
 		ASSERT_EQ(resource->GetTypeDesc().GetClsidCount(), 2u);
 		ASSERT_TRUE(cfg->RunDatabase());
 
@@ -188,7 +188,7 @@ struct QueryCompositeWalk : ::testing::Test {
 		contractCounterparty->SetName(wxT("Counterparty"));
 		contractCounterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		contractOf->SetName(wxT("Contract"));
-		contractOf->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(contracts->GetMetaID(), clsid_metaclass(contracts->GetClassType())));
+		contractOf->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(contracts->GetAppMetaId(), clsid_metaclass(contracts->GetClassType())));
 		settlements = dynamic_cast<ibValueMetaObjectAccumulationRegister*>(
 			cfg->CreateMetaObject(g_metaAccumulationRegisterCLSID, root, false));
 		ASSERT_NE(settlements, nullptr);
@@ -203,10 +203,10 @@ struct QueryCompositeWalk : ::testing::Test {
 		amount->SetName(wxT("Amount"));
 		counterparty->SetName(wxT("Counterparty"));
 		counterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
-		settled->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetMetaID(), clsid_metaclass(docA->GetClassType())));
-		settled->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetMetaID(), clsid_metaclass(docB->GetClassType())));
+		settled->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
+		settled->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
 		settlements->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
-			reference_to_clsid(docA->GetMetaID(), clsid_metaclass(docA->GetClassType())));
+			reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
 
 		const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
@@ -238,7 +238,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	}
 
 	ibValue NewContract(const ibString& who) {
-		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), contracts->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), contracts->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(contracts->GetQueryable());
 		q.SetValue(contracts->GetDataReference()->GetQueryColumn(), ref);
@@ -266,7 +266,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	// A document row: its reference, its date and its number, through the door a write stands on.
 	ibValue NewDocument(ibValueMetaObjectRecordDataRecorderRef* doc, const ibDateTime& date, const ibString& number,
 	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue()) {
-		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(doc->GetQueryable());
 		q.SetValue(doc->GetDataReference()->GetQueryColumn(), ref);

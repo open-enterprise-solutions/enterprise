@@ -5,7 +5,7 @@
 // ⭐ A BINDING IS NOT A VALUE. `ListOwner` says which catalog a catalog is subordinate to;
 // `ListRegisterRecord` says which registers a document posts to; `ListGeneration` says what may be
 // generated from what. None of them holds a number or a word — each holds a set of METAOBJECTS
-// (ibMetaDescription, a list of metaIDs), and that is why metadata_set cannot express them: it
+// (ibMetaDescription, a list of metaIds), and that is why metadata_set cannot express them: it
 // refused with "wrong value kind (expected 7, got 4)", numbers of kinds where words should be.
 //
 // ⭐⭐ AND THE CONNECTION HAS TWO ENDS. Max, 2026-08-31: "when you add a property it changes two
@@ -138,7 +138,7 @@ std::vector<ibDataValue> BoundNames(ibMetaData* metaData, const ibMetaDescriptio
 
 	for (unsigned int index = 0; index < description.GetTypeCount(); ++index) {
 
-		const ibMetaID id = description.GetByIdx(index);
+		const ibAppMetaId id = description.GetByIdx(index);
 		ibValueMetaObject* bound = ibFindMetaObjectById(metaData, id);
 
 		// AN ID THAT RESOLVES TO NOTHING IS STILL REPORTED. A binding pointing at a deleted object
@@ -153,9 +153,9 @@ std::vector<ibDataValue> BoundNames(ibMetaData* metaData, const ibMetaDescriptio
 }
 
 // Kind.Name when the object is still there, the choice's own name when it is not.
-ibString CandidateLabel(ibMetaData* metaData, long id, const ibString& name)
+ibString CandidateLabel(ibMetaData* metaData, const ibAppMetaId& id, const ibString& name)
 {
-	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id);
 	if (object == nullptr)
 		return name;
 	return object->GetClassName() + ibT(".") + object->GetName();
@@ -185,7 +185,7 @@ int ChooseCandidate(ibMetaData* metaData, const ibPropertyChoiceList& choices,
 	std::vector<unsigned int> hits;
 
 	for (unsigned int index = 0; index < choices.GetCount(); ++index) {
-		const long id = choices.GetId(index);
+		const ibAppMetaId id = choices.GetId(index);
 		const ibString name = choices.GetName(index);
 		const ibString qualified = CandidateLabel(metaData, id, name);
 		const ibString idText = ibString::Format(ibT("%ld"), id);
@@ -315,7 +315,7 @@ public:
 
 		if (chosen >= 0) {
 			const unsigned int index = (unsigned int)chosen;
-			ibValueMetaObject* other = ibFindMetaObjectById(activeMetaData, (ibMetaID)choices.GetId(index));
+			ibValueMetaObject* other = ibFindMetaObjectById(activeMetaData, (ibMetaId)choices.GetId(index));
 			if (other == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("Nothing in this application has id %ld."), choices.GetId(index));
@@ -347,7 +347,7 @@ public:
 			const bool replaces = ArgOnly().Flag(params) ||
 				(mode == ibPropertyChoiceMode::Single && !ArgRemove().Flag(params));
 			ibMetaDescription set = replaces ? ibMetaDescription() : *binding.held;
-			const ibMetaID id = other->GetMetaID();
+			const ibAppMetaId id = other->GetAppMetaId();
 
 			if (ArgRemove().Flag(params)) {
 

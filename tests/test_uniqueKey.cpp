@@ -3,7 +3,7 @@
 //
 // ibUniqueKey (backend/uniqueKey.h) is GUID-based row identity AND the
 // form-instance identity every open form carries. ibUniqueKeyPair extends it
-// with a composite (metaID -> value) key for register records, while keeping a
+// with a composite (metaId -> value) key for register records, while keeping a
 // fresh per-instance GUID as the stable form-instance handle. Identity,
 // validity and equality here are load-bearing for record reads and for
 // FindFormBySourceUniqueKey. Pure — no DB.

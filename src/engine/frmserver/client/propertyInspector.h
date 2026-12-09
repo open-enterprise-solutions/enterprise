@@ -35,7 +35,7 @@ public:
 	// THE OBJECT SHOWN — the desktop's verb, which took any property object: registered on it, and asked which of its
 	// properties it hides. `id` — what the edit names it by (a metaobject's id, a form control's); `tabId` — the tab it
 	// is in (0: the application's tree), said on the rows.
-	void SelectObject(ibPropertyObject* object, ibMetaID id, std::int32_t tabId);
+	void SelectObject(ibPropertyObject* object, ibMetaId id, std::int32_t tabId);
 	// …a metaobject of a tree, by its own id.
 	void SelectObject(ibValueMetaObject* object, std::int32_t tabId);
 	// …alive, or none: the object's death clears the owner (ibPropertyObjectNotifier).
@@ -49,7 +49,7 @@ public:
 private:
 
 	ibPropertyObject* m_currentSel = nullptr;
-	ibMetaID m_currentId = 0;
+	ibMetaId m_currentId = 0;
 	std::int32_t m_tabId = 0;
 	std::set<const ibProperty*> m_hidden;
 };

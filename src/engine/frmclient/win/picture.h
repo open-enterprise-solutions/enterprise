@@ -8,7 +8,7 @@
 #include <wx/image.h>
 #include <wx/string.h>
 
-#include "core/core.h"    // ibPictureID — a backend picture's number, the id of a row's picture
+#include "core/core.h"    // ibPictureId — a backend picture's number, the id of a row's picture
 #include "frmclient/frmclient.h"
 
 class ibDataNode;
@@ -35,7 +35,7 @@ FRMCLIENT_API wxBitmap ibProtocolPicture(const ibDataValue& value);
 // …a picture by its id alone — one the client holds (a palette's, a list collected before it is drawn).
 FRMCLIENT_API wxBitmap ibProtocolPicture(const wxString& id);
 // …a backend picture by its number — a row's state picture (ibDataViewModel::GetRowPicture).
-FRMCLIENT_API wxBitmap ibProtocolPictureById(ibPictureID id);
+FRMCLIENT_API wxBitmap ibProtocolPictureById(ibPictureId id);
 // …and the pictures a list names, before it is drawn — a tree's, a palette's, a choice list's: those not kept yet asked
 // of the server in ONE call, and kept.
 FRMCLIENT_API void     ibProtocolPictureReceive(const std::vector<wxString>& ids);

@@ -58,22 +58,22 @@ namespace {
 // A number / string column with a REAL type descriptor (Materialise creates the temp column by role).
 class TypedCol : public ibBackendQueryColumn {
 public:
-	TypedCol(const ibString& name, ibMetaID id, ibTypeDescription type) : m_name(name), m_id(id), m_type(std::move(type)) {}
+	TypedCol(const ibString& name, ibQueryId id, ibTypeDescription type) : m_name(name), m_id(id), m_type(std::move(type)) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
 // A computed queryable, rows built by a builder each call (ibQueryRamTable is move-only).
 class ComputedQ : public ibBackendQueryable {
 public:
-	ComputedQ(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {
+	ComputedQ(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {
 		ibGuidImpl i{}; i.m_data1 = static_cast<unsigned long>(id); m_key = ibGuid(i);
 	}
 	void AddCol(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_cols.push_back(c); }
@@ -89,25 +89,25 @@ public:
 		return false;
 	}
 	ibString GetQueryTableName() const override { return m_name; }
-	ibMetaID GetQueryTableId()   const override { return m_id; }
+	ibQueryId GetQueryTableId()   const override { return m_id; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 private:
 	ibString m_name;
-	ibMetaID m_id;
+	ibQueryId m_id;
 	ibUniqueKey m_key;   // its table guid, the id in the first word
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
 	std::function<ibQueryRamTable()> m_build;
 };
 
-const ibMetaID S_ITEM = 20, S_QTY = 21;
+const ibQueryId S_ITEM = 20, S_QTY = 21;
 
 // A PHYSICAL source over a real DB table: it does NOT override GetProvider (inherits the DB provider, whose
 // IsComputedInRam() is false), so the door runs it as SERVER SQL -- a LINQ-lowered WHERE on it executes on
 // the DBMS (ibDbTableProvider::ExecuteRead), not a RAM fold.
 class PhysicalQ : public ibBackendQueryable {
 public:
-	PhysicalQ(const ibString& table, ibMetaID id) : m_table(table), m_id(id) {
+	PhysicalQ(const ibString& table, ibQueryId id) : m_table(table), m_id(id) {
 		ibGuidImpl i{}; i.m_data1 = static_cast<unsigned long>(id); m_key = ibGuid(i);
 	}
 	void AddCol(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_cols.push_back(c); }
@@ -117,12 +117,12 @@ public:
 		return false;
 	}
 	ibString GetQueryTableName() const override { return m_table; }
-	ibMetaID GetQueryTableId()   const override { return m_id; }
+	ibQueryId GetQueryTableId()   const override { return m_id; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 private:
 	ibString m_table;
-	ibMetaID m_id;
+	ibQueryId m_id;
 	ibUniqueKey m_key;   // its table guid, the id in the first word
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
 };
@@ -599,7 +599,7 @@ namespace {
 
 class MetaPhysicalQ : public PhysicalQ {
 public:
-	MetaPhysicalQ(const ibString& table, ibMetaID id, const ibMetaData* metaData) : PhysicalQ(table, id), m_metaData(metaData) {}
+	MetaPhysicalQ(const ibString& table, ibQueryId id, const ibMetaData* metaData) : PhysicalQ(table, id), m_metaData(metaData) {}
 	const ibMetaData* GetMetaData() const override { return m_metaData; }
 private:
 	const ibMetaData* m_metaData;
@@ -619,10 +619,10 @@ struct ReferenceSetFix {
 	bool Ready() const { return items != nullptr && units != nullptr; }
 
 	ibValue RefTo(const ibValueMetaObject* catalog) const {
-		return ibValue(ibValueReferenceDataObject::Create(&cfg, catalog->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		return ibValue(ibValueReferenceDataObject::Create(&cfg, catalog->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 	}
 	// `column IN (values)` over a table of this application, as the SQL the door writes for it.
-	ibString SqlOfSet(const std::shared_ptr<const ibBackendQueryColumn>& column, ibMetaID tableId, const std::vector<ibValue>& values) const {
+	ibString SqlOfSet(const std::shared_ptr<const ibBackendQueryColumn>& column, ibQueryId tableId, const std::vector<ibValue>& values) const {
 		const auto table = std::make_shared<MetaPhysicalQ>(wxT("T"), tableId, &cfg);
 		table->AddCol(column);
 		ibQueryCondition set;
@@ -650,7 +650,7 @@ TEST_F(ComputedServerFix, In_ReferencesOfOneTableSayTheTableOnce)
 	ReferenceSetFix f;
 	ASSERT_TRUE(f.Ready());
 
-	const auto item = std::make_shared<TypedCol>(wxT("item"), 340, ibTypeDescription(reference_to_clsid(f.items->GetMetaID(), clsid_metaclass(f.items->GetClassType()))));
+	const auto item = std::make_shared<TypedCol>(wxT("item"), 340, ibTypeDescription(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType()))));
 	const std::vector<ibString> fields = ColumnFieldNames(*item);
 	ASSERT_EQ(fields.size(), 3u) << "a single-target reference is expected to spread as _TYPE + _RTRef + _RRRef";
 
@@ -676,8 +676,8 @@ TEST_F(ComputedServerFix, In_ReferencesOfTwoTablesSayEachTableOnce)
 	ReferenceSetFix f;
 	ASSERT_TRUE(f.Ready());
 
-	ibTypeDescription both(reference_to_clsid(f.items->GetMetaID(), clsid_metaclass(f.items->GetClassType())));
-	both.AppendMetaType(reference_to_clsid(f.units->GetMetaID(), clsid_metaclass(f.units->GetClassType())));
+	ibTypeDescription both(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType())));
+	both.AppendMetaType(reference_to_clsid(f.units->GetAppMetaId(), clsid_metaclass(f.units->GetClassType())));
 	const auto subject = std::make_shared<TypedCol>(wxT("subject"), 341, both);
 
 	std::vector<ibValue> values;
@@ -699,7 +699,7 @@ TEST_F(ComputedServerFix, In_AnEmptyReferenceAmongTheValuesGoesPairByPair)
 	ReferenceSetFix f;
 	ASSERT_TRUE(f.Ready());
 
-	const auto item = std::make_shared<TypedCol>(wxT("item"), 342, ibTypeDescription(reference_to_clsid(f.items->GetMetaID(), clsid_metaclass(f.items->GetClassType()))));
+	const auto item = std::make_shared<TypedCol>(wxT("item"), 342, ibTypeDescription(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType()))));
 	const std::vector<ibValue> values{ f.RefTo(f.items), f.RefTo(f.items), ibValue(), f.RefTo(f.items) };
 
 	const ibString sql = f.SqlOfSet(item, 345, values);
@@ -718,7 +718,7 @@ TEST_F(ComputedServerFix, Equal_AnEmptyValueIsTheSpellingItIsWritten)
 	ReferenceSetFix f;
 	ASSERT_TRUE(f.Ready());
 
-	const auto item = std::make_shared<TypedCol>(wxT("item"), 346, ibTypeDescription(reference_to_clsid(f.items->GetMetaID(), clsid_metaclass(f.items->GetClassType()))));
+	const auto item = std::make_shared<TypedCol>(wxT("item"), 346, ibTypeDescription(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType()))));
 	const auto flag = std::make_shared<TypedCol>(wxT("flag"), 347, ibTypeDescription(g_valueBooleanCLSID));
 	const auto sqlOf = [&f](const std::shared_ptr<const ibBackendQueryColumn>& column, const ibValue& value) {
 		const auto table = std::make_shared<MetaPhysicalQ>(wxT("T"), 348, &f.cfg);
@@ -733,7 +733,7 @@ TEST_F(ComputedServerFix, Equal_AnEmptyValueIsTheSpellingItIsWritten)
 		return ibQueryRenderer(ibDatabaseLayerSQLite::Dialect()).Render(q.Build()).m_sql;
 	};
 
-	const ibString emptyRef = sqlOf(item, ibValue(ibValueReferenceDataObject::Create(&f.cfg, f.items->GetMetaID(), ibGuid())));
+	const ibString emptyRef = sqlOf(item, ibValue(ibValueReferenceDataObject::Create(&f.cfg, f.items->GetAppMetaId(), ibGuid())));
 	ASSERT_FALSE(emptyRef.IsEmpty());
 	EXPECT_EQ(ReferenceSetFix::CountOf(emptyRef, wxT(" IS NULL")), 0) << emptyRef;
 	EXPECT_EQ(ReferenceSetFix::CountOf(emptyRef, wxT(" OR ")), 0) << emptyRef;
@@ -745,8 +745,8 @@ TEST_F(ComputedServerFix, Equal_AnEmptyValueIsTheSpellingItIsWritten)
 
 	// …and UNDEFINED in a composite is the tag 0 it is written as (beside a NULL key), which the column reads back as
 	// Undefined: asked of the key, a ledger's unused dimension opened at its heading found nothing (2026-11-19).
-	ibTypeDescription both(reference_to_clsid(f.items->GetMetaID(), clsid_metaclass(f.items->GetClassType())));
-	both.AppendMetaType(reference_to_clsid(f.units->GetMetaID(), clsid_metaclass(f.units->GetClassType())));
+	ibTypeDescription both(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType())));
+	both.AppendMetaType(reference_to_clsid(f.units->GetAppMetaId(), clsid_metaclass(f.units->GetClassType())));
 	const auto subject = std::make_shared<TypedCol>(wxT("subject"), 349, both);
 	const ibString undefined = sqlOf(subject, ibValue());
 	ASSERT_FALSE(undefined.IsEmpty());

@@ -2145,7 +2145,7 @@ TEST(RuntimeTest, ModuleVariablePersistsAcrossCalls) {
 // Declared types at RUNTIME — the slot is adjusted through the type factory
 //
 // The compiler emits OPER_SET_TYPE for a typed declaration; the interpreter
-// used to answer it with SetType(GetVTByID(clsid)) — the primitive path. Since
+// used to answer it with SetType(GetVTById(clsid)) — the primitive path. Since
 // 2026-08-04 a NON-primitive declared type goes through
 // ibValueTypeDescription::AdjustValue instead, the same door a stored attribute
 // uses on write.
@@ -4588,7 +4588,7 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	ibValue held;
 	ASSERT_TRUE(flag->GetValue(held));
 	EXPECT_TRUE(held.GetBoolean());
-	const ibMetaID flagId = flag->GetId();
+	const ibMetaId flagId = flag->GetId();
 
 	// A Number is born 0: the entry is made a String first, and its "" is not converted into the number.
 	ibValue amount;
@@ -4674,7 +4674,7 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	form->WriteData(written);
 	const auto attributes = written.FindChild(ibProtocol::ibView::ibFormDesigner::Attributes);
 	ASSERT_TRUE(attributes.has_value());
-	std::vector<ibMetaID> stored;
+	std::vector<ibMetaId> stored;
 	for (const ibDataNode& one : attributes->Children())
 		stored.push_back(one.GetMetaId());
 	ASSERT_EQ(stored.size(), 1u);   // Designed only - not Prices
@@ -5349,7 +5349,7 @@ TEST(RuntimeTest, ValueListIsATableSourceWithTheKindsColumns) {
 	EXPECT_TRUE(shown.GetBoolean());
 	// An item given no picture holds an empty one, not Undefined.
 	ibValue picture;
-	ASSERT_TRUE(list->GetValueByMetaID(list->GetItem(0), ibValueValueList::ePicture, picture));
+	ASSERT_TRUE(list->GetValueByMetaId(list->GetItem(0), ibValueValueList::ePicture, picture));
 	EXPECT_EQ(g_valuePictureCLSID, picture.GetClassType());
 	EXPECT_TRUE(picture.IsEmpty());
 }
@@ -5434,7 +5434,7 @@ TEST(RuntimeTest, PictureLibNamesTheEnginesPicturesAndPictureApplicationLibTheAp
 		ASSERT_NE(bound, manager.GetGlobalVariables().end()) << name.ToStdString();
 		ASSERT_NE(bound->second, nullptr);
 		// The compiler asks every global for its type; one not registered asserts there.
-		EXPECT_NE(bound->second->GetClassType(), static_cast<ibClassID>(0)) << name.ToStdString();
+		EXPECT_NE(bound->second->GetClassType(), static_cast<ibClassId>(0)) << name.ToStdString();
 		cc.AddContextVariable(name, bound->second, false);
 	}
 	ASSERT_TRUE(TryCompile(cc,

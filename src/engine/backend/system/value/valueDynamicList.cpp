@@ -30,11 +30,11 @@ class ibValueDynamicListColumnCollection : public ibValueModelCursor::ibValueMod
 public:
 	class ibValueDynamicListColumnInfo : public ibValueModelColumnInfo {
 	public:
-		ibValueDynamicListColumnInfo(ibString name, const std::shared_ptr<const ibBackendQueryColumn>& col, ibMetaID id,
+		ibValueDynamicListColumnInfo(ibString name, const std::shared_ptr<const ibBackendQueryColumn>& col, ibModelId id,
 			const ibTypeDescription& type = ibTypeDescription(), bool walkAvailable = true)
 			: m_name(std::move(name)), m_col(col), m_id(id), m_type(type), m_walkAvailable(walkAvailable) {}
 
-		virtual unsigned int GetColumnID() const override { return m_id; }
+		virtual ibModelId GetColumnId() const override { return m_id; }
 		virtual ibString GetColumnName() const override { return GetName(); }
 		virtual ibString GetColumnCaption() const override { return GetSynonym(); }
 		virtual const ibTypeDescription GetColumnType() const override { return GetTypeDesc(); }
@@ -69,7 +69,7 @@ public:
 	private:
 		ibString                                    m_name;
 		std::shared_ptr<const ibBackendQueryColumn> m_col;
-		ibMetaID                                    m_id;
+		ibModelId                                    m_id;
 		mutable ibTypeDescription                   m_type;            // stated by the query; empty — its column's
 		bool                                        m_walkAvailable;
 	};
@@ -94,19 +94,19 @@ public:
 	// — the row's key, its folder flag and the commands read it by that id; every other output is numbered
 	// from its name.
 	explicit ibValueDynamicListColumnCollection(const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema) {
-		std::vector<ibMetaID> taken;
+		std::vector<ibModelId> taken;
 		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema) {
-			ibMetaID id = ibNOT_FOUND;
+			ibModelId id = ibNOT_FOUND;
 			if (oc.m_col != nullptr && !ibBackendQueryColumn::IsSyntheticId(oc.m_col->GetColumnId())
 			    && oc.m_col->GetName().IsSameAs(oc.m_name, false))
 				id = oc.m_col->GetColumnId();
 			else {
 				// (Body 0 would be -1, which every reader takes for "none" — so the bodies start at 1. Two names
 				//  of one hash — about one list in a hundred thousand — take the next body, not one cell.)
-				ibMetaID body = static_cast<ibMetaID>(ib_clsid_hash(oc.m_name.Lower()) % (s_nameBodies - 1)) + 1;
+				ibModelId body = static_cast<ibModelId>(ib_clsid_hash(oc.m_name.Lower()) % (s_nameBodies - 1)) + 1;
 				id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
 				while (std::find(taken.begin(), taken.end(), id) != taken.end()) {
-					body = body % static_cast<ibMetaID>(s_nameBodies - 1) + 1;
+					body = body % static_cast<ibModelId>(s_nameBodies - 1) + 1;
 					id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
 				}
 			}
@@ -123,8 +123,8 @@ public:
 
 private:
 	// The bodies a name is numbered within — as many as still take a kind (CanComposeSyntheticId).
-	static constexpr ibClassID s_nameBodies = ibClassID(1) << 25;
-	static_assert(ibBackendQueryColumn::CanComposeSyntheticId(static_cast<ibMetaID>(s_nameBodies - 1)),
+	static constexpr ibClassId s_nameBodies = ibClassId(1) << 25;
+	static_assert(ibBackendQueryColumn::CanComposeSyntheticId(static_cast<ibModelId>(s_nameBodies - 1)),
 		"a name's body must still take a kind");
 
 	std::vector<ibValueDynamicListColumnInfo*> m_cols;
@@ -155,7 +155,7 @@ namespace {
 
 // Script return-line over a row node: its columns are read as fields. Through GetRowValues, because the row a script holds
 // may be the stub `CurrentRow = reference` stood on, with the key and no cells; a read here is one script's, not the
-// drawing's, so the point lookup that takes is allowed (GetValueByMetaID, asked for every cell drawn, must not).
+// drawing's, so the point lookup that takes is allowed (GetValueByMetaId, asked for every cell drawn, must not).
 class ibDynamicListReturnLine : public ibValueModelCursor::ibValueModelReturnLine {
 public:
 	ibDynamicListReturnLine(ibValueDynamicList* owner, const ibDataViewItem& line)
@@ -230,7 +230,7 @@ ibValueDynamicList::~ibValueDynamicList() { CancelFetch(); }
 
 void ibValueDynamicList::SetSource(const ibString& ns, const ibString& name)
 {
-	const ibMetaID before = m_propertySource->GetTableId();
+	const ibQueryId before = m_propertySource->GetTableId();
 	m_propertySource->SetSource(ns, name);   // resolves the queryable INTO the property variant
 	if (m_propertySource->GetTableId() != before)   // only on a REAL change — re-picking the SAME source keeps columns/settings
 		RebuildSource();
@@ -239,7 +239,7 @@ void ibValueDynamicList::SetSource(const ibString& ns, const ibString& name)
 void ibValueDynamicList::SetSourceQueryable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	// The same source is the same table, never the same pointer (queryableFactory.h).
-	if ((queryable != nullptr ? (ibMetaID)queryable->GetQueryTableId() : ibNOT_FOUND) == m_propertySource->GetTableId())
+	if ((queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND) == m_propertySource->GetTableId())
 		return;   // same source — leave columns/composer/settings untouched
 	m_propertySource->SetQueryable(queryable);   // the queryable lives in the property, not here
 	RebuildSource();
@@ -493,20 +493,20 @@ ibValueModel::Features ibValueDynamicList::GetFeatures() const
 
 // --- marshalling (value out/in of the tree node) ----------------------------
 
-void ibValueDynamicList::GetValueByRow(ibVariant& variant, const ibDataViewItem& item, unsigned col) const
+void ibValueDynamicList::GetValueByRow(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const
 {
 	ibValueTreeNode* node = GetViewData<ibValueTreeNode>(item);
 	if (node != nullptr)
 		node->GetValue(col, variant);
 }
 
-bool ibValueDynamicList::SetValueByRow(const ibVariant& variant, const ibDataViewItem& item, unsigned col)
+bool ibValueDynamicList::SetValueByRow(const ibVariant& variant, const ibDataViewItem& item, ibModelId col)
 {
 	ibValueTreeNode* node = GetViewData<ibValueTreeNode>(item);
 	return node != nullptr && node->SetValue(col, variant);
 }
 
-bool ibValueDynamicList::GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueDynamicList::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	ibValueTreeNode* node = GetViewData<ibValueTreeNode>(item);
 	return node != nullptr && node->GetValue(id, pvarMetaVal);
@@ -583,7 +583,7 @@ ibUniqueKey ibValueDynamicList::GetItemKey(const ibDataViewItem& item) const
 // rows under it the way a folder does. It is no record of the source, so the source cannot answer for it, and with
 // no picture at all a grouped list read as a column of bare lines (Max, 2026-09-29: "there should be a picture here
 // too" — "take the folder's picture").
-ibPictureID ibValueDynamicList::GetRowPicture(const ibDataViewItem& item) const
+ibPictureId ibValueDynamicList::GetRowPicture(const ibDataViewItem& item) const
 {
 	ibValueModel::ibComposerNode* node = GetViewData<ibValueModel::ibComposerNode>(item);
 	if (node == nullptr || node->IsKeyOnlyAnchor())
@@ -643,7 +643,7 @@ void ibValueDynamicList::ActivateItem(const ibDataViewItem& row, ibBackendValueF
 
 // Forward the source's command SET to the TableBox (which merges it into the bar). Metadata-blind: whatever the
 // descriptor lists — the metaobject's set, forwarded — is what shows. Neutral surface → nothing.
-void ibValueDynamicList::GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const
+void ibValueDynamicList::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
 {
 	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
 		holder->GetCommandCollection(formType, commands);
@@ -653,7 +653,7 @@ void ibValueDynamicList::GetCommandCollection(const ibFormID& formType, std::vec
 // which forwards to the metaobject (opens a form / refreshes srcForm). key = the selected row (delete / edit
 // target, and the parent source for create when present); anchor = where the user stands in the tree, the
 // create fallback when nothing is selected so a new element lands in the browsed folder.
-void ibValueDynamicList::CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm)
+void ibValueDynamicList::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm)
 {
 	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
 		holder->CallAsCommand(lNumAction, GetItemKey(ctx.m_anchor), GetItemKey(ctx.m_selection), srcForm);
@@ -711,7 +711,7 @@ const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const
 			const ibValueDynamicListColumnCollection::ibValueDynamicListColumnInfo* column = m_columns->GetColumnInfo(i);
 			if (column->GetName().IsEmpty() || m_sourceExplorer.FindByName(column->GetName()) != nullptr)
 				continue;
-			const ibMetaID id = static_cast<ibMetaID>(column->GetColumnID());   // the id, said as one (valueTable.cpp)
+			const ibModelId id = static_cast<ibMetaId>(column->GetColumnId());   // the id, said as one (valueTable.cpp)
 			const ibSourceExplorer* field = mainTable.FindById(id);
 			m_sourceExplorer.AppendColumn(column, id, /*enabled*/true, /*visible*/ field == nullptr || field->IsVisible(),
 				field != nullptr ? field->GetSourceGroup() : ibEmptyString);
@@ -886,7 +886,7 @@ bool ibValueDynamicList::ReadProperty(const ibDataNode& node)
 	// ⭐ A LIST THAT HAS ITS SOURCE ALREADY KEEPS IT — the main list of an object form, made from the
 	// object the form was opened for (ibValueForm::ReadAttributes): the file brings its children, the
 	// query, the filter and the order, not whose rows they are.
-	const ibMetaID given = m_propertySource->GetTableId();
+	const ibQueryId given = m_propertySource->GetTableId();
 	ibBackendCompositionDescriptionMemory::ReadNode(node, GetCompositionDesc(), GetSourceMetaData());
 
 	// ⭐ …AND THE ANCHOR IS PUT BACK ON THE WIDGET THAT SHOWS IT. The main table lives in the
@@ -960,7 +960,7 @@ bool ibValueDynamicList::WriteProperty(ibDataNode& node) const
 VALUE_TYPE_REGISTER(ibValueDynamicList, "DynamicList", g_valueDynamicListCLSID);
 // The row / return-line type. When a choice has NO source-command handler (holder == null →
 // GetItemSelectValue empty), the base ibValueModelReturnLine::GetSelectValue falls back to the row's
-// OWN value (GetValue → this), so its C++ type MUST be in the ctor registry or GetTypeIDByRef asserts.
+// OWN value (GetValue → this), so its C++ type MUST be in the ctor registry or GetTypeIdByRef asserts.
 // Mirrors the value-table's VL_TROW registration — missed in the dynamic-list migration.
 SYSTEM_TYPE_REGISTER(ibDynamicListReturnLine, "DynamicListRow", system_to_clsid("VL_DLROW"));
 // The parts of its setting, as tables a form shows.

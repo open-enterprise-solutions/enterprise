@@ -140,7 +140,7 @@ static size_t ibIndexFieldByteWidth(const ibColumnType& t)
 
 void ibDeclareDerivedKey(ibSchemaTable& table, const ibString& tableName,
                          const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& keyCols,
-                         ibMetaID hashColumnId)
+                         ibQueryId hashColumnId)
 {
 	if (keyCols.empty())
 		return;
@@ -254,7 +254,7 @@ void ibDeclareLookupIndex(ibSchemaTable& table, const ibString& indexName,
 		table.Index(indexName, lookup, /*unique*/ false);
 }
 
-const ibSchemaTable* ibSchemaSnapshot::Find(ibMetaID id) const
+const ibSchemaTable* ibSchemaSnapshot::Find(const ibAppMetaId& id) const
 {
 	for (const ibSchemaTable& t : m_tables)
 		if (t.m_id == id)
@@ -271,14 +271,14 @@ ibSchemaTable& ibSchemaSnapshot::CreateSchemaTable(const std::shared_ptr<const i
 	return m_tables.emplace_back(std::move(t));
 }
 
-ibSchemaTable& ibSchemaSnapshot::Shared(ibMetaID id, const ibString& name)
+ibSchemaTable& ibSchemaSnapshot::Shared(const ibAppMetaId& id, const ibString& name)
 {
 	for (ibSchemaTable& t : m_tables)
 		if (t.m_id == id) {
 			// Same id, different NAME means two declarations collided in the id space — the caller
 			// gets somebody else's table and pours its columns into it, which surfaces much later
-			// as a duplicate field or an index over columns nobody added. Ids derived from a metaID
-			// must use a HIGH bit: metaIDs are small sequential integers, so a low-bit tweak IS the
+			// as a duplicate field or an index over columns nobody added. Ids derived from a metaId
+			// must use a HIGH bit: metaIds are small sequential integers, so a low-bit tweak IS the
 			// neighbouring metaobject's id.
 			ibASSERT_MSG(t.m_name.IsSameAs(name, false), ibT("schema table id collision: ") + t.m_name + ibT(" vs ") + name);
 			return t;
@@ -291,7 +291,7 @@ ibSchemaTable& ibSchemaSnapshot::Shared(ibMetaID id, const ibString& name)
 
 namespace {
 
-const ibSchemaColumn* FindColumn(const std::vector<ibSchemaColumn>& cols, ibMetaID id)
+const ibSchemaColumn* FindColumn(const std::vector<ibSchemaColumn>& cols, ibQueryId id)
 {
 	for (const ibSchemaColumn& c : cols)
 		if (c.m_id == id)

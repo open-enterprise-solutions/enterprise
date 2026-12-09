@@ -130,8 +130,8 @@ public:
 		return m_propertyAttributeRecordType->GetMetaObject();
 	}
 
-	bool IsRegisterRecordType(const ibMetaID& id) const {
-		return id == (*m_propertyAttributeRecordType)->GetMetaID();
+	bool IsRegisterRecordType(const ibAppMetaId& id) const {
+		return id == (*m_propertyAttributeRecordType)->GetAppMetaId();
 	}
 
 	///////////////////////////////////////////////////////////////////
@@ -158,7 +158,7 @@ public:
 	ibString GetRegisterTableNameDB(ibRegisterType rType) const {
 		ibASSERT(m_metaId != 0);
 		const ibValueMetaObjectTotals* totals = GetTotalsObject(rType);
-		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetMetaID(),
+		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetAppMetaId(),
 			totals != nullptr ? totals->GetName()
 			                  : ibString(rType == ibRegisterType::eBalances ? ibT("BalanceTotals") : ibT("TurnoverTotals")));
 	}
@@ -170,14 +170,14 @@ public:
 	// an IDENTITY, which is exactly what a derived table lacked.
 	//
 	// The schema differ matches a table by id and never by name, so the totals table needs an id that
-	// belongs to no one else. It used to be derived arithmetically from the register's own metaID,
-	// and that is what this replaces: metaIDs are small sequential integers, so `metaID ^ 1` was the
+	// belongs to no one else. It used to be derived arithmetically from the register's own metaId,
+	// and that is what this replaces: metaIds are small sequential integers, so `metaId ^ 1` was the
 	// id of the NEIGHBOURING metaobject — ibSchemaSnapshot::Shared matches on id alone and hands back
 	// whatever table already carries it, name ignored, so the totals declaration poured its columns
 	// into an unrelated table. Moving to a high bit made the collision unreachable but kept the
 	// shape: a private convention that every future totals table would need its own band of.
 	//
-	// A metaobject answers both questions at once. ibMetaData::GenerateNewID walks EVERY child in the
+	// A metaobject answers both questions at once. ibMetaData::GenerateNewId walks EVERY child in the
 	// tree — predefined children included, since CreateMetaObjectAndSetParent really does AddChild
 	// them — so the id is unique BY CONSTRUCTION rather than by a range nobody has claimed yet. And
 	// it is stable across saves, because the holder property writes this object's whole node (id
@@ -348,7 +348,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -407,7 +407,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -422,7 +422,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object
 				);
@@ -876,7 +876,7 @@ inline ibAccumRegisterBalanceDescriptor::~ibAccumRegisterBalanceDescriptor() = d
 
 inline ibString ibAccumRegisterBalanceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_reg->GetClassType());
+	return ibValue::GetNameObjectFromId(m_reg->GetClassType());
 }
 
 inline ibString ibAccumRegisterBalanceDescriptor::GetName() const
@@ -945,7 +945,7 @@ inline ibAccumRegisterTurnoverDescriptor::~ibAccumRegisterTurnoverDescriptor() =
 
 inline ibString ibAccumRegisterTurnoverDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_reg->GetClassType());
+	return ibValue::GetNameObjectFromId(m_reg->GetClassType());
 }
 
 inline ibString ibAccumRegisterTurnoverDescriptor::GetName() const
@@ -1033,7 +1033,7 @@ inline ibAccumRegisterBalanceAndTurnoverDescriptor::~ibAccumRegisterBalanceAndTu
 
 inline ibString ibAccumRegisterBalanceAndTurnoverDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_reg->GetClassType());
+	return ibValue::GetNameObjectFromId(m_reg->GetClassType());
 }
 
 inline ibString ibAccumRegisterBalanceAndTurnoverDescriptor::GetName() const

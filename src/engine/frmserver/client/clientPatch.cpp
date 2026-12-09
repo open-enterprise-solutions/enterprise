@@ -76,7 +76,7 @@ bool DiffEntries(const ibEntries& from, const ibEntries& to, ibDataNode& patch, 
 // Children named by their ids — every one has an id, and no two the same.
 bool Keyed(const std::vector<ibDataNode>& children)
 {
-	std::set<ibMetaID> ids;
+	std::set<ibMetaId> ids;
 	for (const ibDataNode& child : children) {
 		if (child.GetMetaId() == 0 || !ids.insert(child.GetMetaId()).second)
 			return false;
@@ -96,10 +96,10 @@ bool DiffChildren(const std::vector<ibDataNode>& from, const std::vector<ibDataN
 		return true;
 	}
 
-	std::map<ibMetaID, const ibDataNode*> was;
+	std::map<ibMetaId, const ibDataNode*> was;
 	for (const ibDataNode& child : from)
 		was[child.GetMetaId()] = &child;
-	std::set<ibMetaID> now;
+	std::set<ibMetaId> now;
 	for (const ibDataNode& child : to)
 		now.insert(child.GetMetaId());
 

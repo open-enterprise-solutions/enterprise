@@ -21,10 +21,10 @@
 // descriptor subclass whose CreateQueryable BUILDS a fresh configured queryable from the call
 // params (these are registered per concrete register / per external source). (docs §22.0 / §23.)
 
-#include "backend/backend_core.h"     // core prelude (wx set up first) — provides ibClassID + BACKEND_API in order
+#include "backend/backend_core.h"     // core prelude (wx set up first) — provides ibClassId + BACKEND_API in order
 #include "backend/appDataCtorToken.h" // ib::AppDataCtorToken (owner-only construction)
-#include "backend/compiler/value.h"   // ibValue::GetNameObjectFromID (the metaobject's registered name = the namespace token)
-#include "backend/standardCommand.h"        // ibCommandItem / ibFormID / ibActionID — the descriptor's command-surface signatures
+#include "backend/compiler/value.h"   // ibValue::GetNameObjectFromId (the metaobject's registered name = the namespace token)
+#include "backend/standardCommand.h"        // ibCommandItem / ibFormId / ibActionId — the descriptor's command-surface signatures
 #include "backend/srcDataObject.h"     // ibSourceDataObject::ibSourceExplorer — the columns the source fills
 #include "backend/uniqueKey.h"         // ibUniqueKey — GetItemKey returns one BY VALUE (default = empty)
 
@@ -72,7 +72,7 @@ public:
 	// A source descriptor is `this`-BOUND (it holds a back-pointer to its metaobject) — it must NEVER be copied,
 	// else a copy would keep the ORIGINAL's identifiers. So copy is DELETED: a metaobject holding one is thereby
 	// non-copy-constructible, which forces the correct paste-via-factory path (a FRESH object, freshly bound with
-	// its own new metaID / guid) — copying identifiers can never go wrong silently. (Max: verify id copy on paste.)
+	// its own new metaId / guid) — copying identifiers can never go wrong silently. (Max: verify id copy on paste.)
 	ibQueryableSourceDescriptor() = default;
 	ibQueryableSourceDescriptor(const ibQueryableSourceDescriptor&) = delete;
 	ibQueryableSourceDescriptor& operator=(const ibQueryableSourceDescriptor&) = delete;
@@ -83,7 +83,7 @@ public:
 	// WHAT IT IS DRAWN WITH — by default its kind's: the class registered under its namespace (a catalog's, a
 	// register's), so a table and its kind look alike. A source no class stands behind answers its own (the
 	// registration journal). 0 = none.
-	virtual ibPictureID GetPicture() const;
+	virtual ibPictureId GetPicture() const;
 
 	// ⭐⭐ THE READING OF THIS SOURCE, MADE FROM THESE ARGUMENTS — the one entrance.
 	//
@@ -134,7 +134,7 @@ public:
 	// The row's STATE PICTURE (what a list's first column shows at its left), read PER SOURCE off the row's cells —
 	// a record by its deletion mark, a document by that and its posting, a register's record by its activity. The
 	// kind knows which cells say it, as it knows which cell is the key. 0 = this source's rows carry none.
-	virtual ibPictureID GetRowPicture(const ibRowMetaValues& /*rowValues*/) const { return 0; }
+	virtual ibPictureId GetRowPicture(const ibRowMetaValues& /*rowValues*/) const { return 0; }
 	// The restore ROW-KEY (primary-key column VALUES) from a row's identity VALUE — the INVERSE of what the fetch
 	// stamps into a node's m_rowKey. The list's FindRowValue selection-restore forwards here: the stub carries this
 	// key, matched against the freshly-fetched batch by m_rowKey. Base (no queryable) = the value IS the key
@@ -187,11 +187,11 @@ public:
 
 	// ---- COMMAND INTERFACE: the command band (list the commands, run one by id). ----
 	// LIST the commands this source offers (Add / Copy / Edit / … — the TableBox merges them into its bar).
-	virtual void GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
+	virtual void GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
 	// RUN a command by id; `key` = the selected row (delete / edit target, and the parent source for create when
 	// present), `anchor` = where the user stands in the tree (the create fallback when nothing is selected so a
 	// new element lands in the browsed folder); `srcForm` is the form to open under / refresh.
-	virtual void CallAsCommand(ibActionID /*id*/, const ibUniqueKey& /*anchor*/, const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
+	virtual void CallAsCommand(ibActionId /*id*/, const ibUniqueKey& /*anchor*/, const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
 
 	// ---- ENTRY: open a row's value directly (the double-click / "enter" affordance, no command id). ----
 	virtual void ShowValueByKey(const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
@@ -245,7 +245,7 @@ public:
 	// its COMMAND surface (GetCommandCollection / CallAsCommand / ShowValueByKey / GetSelectValue / FillSourceExplorer).
 	// Non-owning, valid for the owner's life. Null when none — and 0 names none (a reading with no table answers it).
 	// VIRTUAL — the per-application subclass descends to the global factory on a local miss.
-	virtual ibQueryableSourceDescriptor* ResolveDescriptorById(ibMetaID tableId) const;
+	virtual ibQueryableSourceDescriptor* ResolveDescriptorById(const ibQueryId tableId) const;
 
 protected:
 	ibQueryableFactory() = default;   // per-application subclass (ibMetaQueryableFactory) — no appData token
@@ -263,8 +263,8 @@ private:
 	// without asking the descriptor that stood under it, which may already be gone.
 	void IndexById(const ibString& key, ibQueryableSourceDescriptor* descriptor);
 	void UnindexById(const ibString& key);
-	std::map<ibMetaID, std::map<ibString, ibQueryableSourceDescriptor*>> m_byTableId;   // non-owning
-	std::map<ibString, ibMetaID> m_tableIdOfKey;
+	std::map<ibQueryId, std::map<ibString, ibQueryableSourceDescriptor*>> m_byTableId;   // non-owning
+	std::map<ibString, ibQueryId> m_tableIdOfKey;
 };
 
 // ⭐ A SOURCE THE PLATFORM DECLARES IN EVERY APPLICATION — no metaobject's: the registration journal's events
@@ -296,7 +296,7 @@ public:
 	// Whoever lists them (the constructors, a list's source) takes them as they come.
 	// (Body in provider/database/dbTableProvider.cpp, beside GetSourceFactory: the order is the application's.)
 	virtual std::vector<ibQueryableSourceDescriptor*> GetDescriptors(ibQueryableSourceKind kind) const override;
-	virtual ibQueryableSourceDescriptor* ResolveDescriptorById(ibMetaID tableId) const override;
+	virtual ibQueryableSourceDescriptor* ResolveDescriptorById(const ibQueryId tableId) const override;
 	// Own registry first, then the global one — the same order ResolveDescriptorById keeps, for the same reason:
 	// an application's sources are its own, and a miss falls through to what is shared.
 	virtual ibQueryableSourceDescriptor* FindDescriptor(const ibString& ns, const ibString& objectName) const override;

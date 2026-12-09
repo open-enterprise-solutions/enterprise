@@ -521,15 +521,15 @@ private:
 // used before it is written down. The registration itself stays at the bottom with its neighbours.
 //
 // 🛑 WHY THE CLASSES ANSWER AT ALL, INSTEAD OF LETTING THE BASE ANSWER FOR THEM. `ibValue::
-// GetClassType()` for an object tag ends in `GetTypeIDByRef(this)`, which takes `typeid(*this)` and
+// GetClassType()` for an object tag ends in `GetTypeIdByRef(this)`, which takes `typeid(*this)` and
 // looks the result up in the ctor REGISTRY (valueFactory.cpp) — RTTI plus a map probe to learn a
 // number the class has known since it was compiled. These are the values a query is MADE of, and
 // the query itself, so that question is asked per row and, in a projection, per field.
-constexpr ibClassID g_valueLinqRows   = system_to_clsid("VL_LQRW");
-constexpr ibClassID g_valueLinqShape  = system_to_clsid("VL_LQSH");
-constexpr ibClassID g_valueLinqRecord = system_to_clsid("VL_LQRC");
-constexpr ibClassID g_valueLinqGroup  = system_to_clsid("VL_LQGR");
-constexpr ibClassID g_valueQuery      = system_to_clsid("VL_QRY");
+constexpr ibClassId g_valueLinqRows   = system_to_clsid("VL_LQRW");
+constexpr ibClassId g_valueLinqShape  = system_to_clsid("VL_LQSH");
+constexpr ibClassId g_valueLinqRecord = system_to_clsid("VL_LQRC");
+constexpr ibClassId g_valueLinqGroup  = system_to_clsid("VL_LQGR");
+constexpr ibClassId g_valueQuery      = system_to_clsid("VL_QRY");
 
 // ⭐ "IS THIS ONE OF OURS" — AN INTEGER COMPARE, NOT A TYPE WALK. Every wrapper below answers its
 // own id, so the question needs no `dynamic_cast`: ask the value what it is, and cast only once the
@@ -546,7 +546,7 @@ constexpr ibClassID g_valueQuery      = system_to_clsid("VL_QRY");
 // in RTTI plus a ctor-registry probe, and that is asked by the debugger's locals view, by a watch
 // and by `TypeOf`, not only here.
 template <class T>
-inline T* LinqCast(ibValue* held, ibClassID clsid)
+inline T* LinqCast(ibValue* held, ibClassId clsid)
 {
 	return (held != nullptr && held->GetClassType() == clsid) ? static_cast<T*>(held) : nullptr;
 }
@@ -569,7 +569,7 @@ public:
 		: ibValueStaticMembers(ibValueTypes::TYPE_VALUE), m_key(key), m_rows(rows) {}
 
 	// Its own id, not the registry's copy of it — see the note beside the constants.
-	virtual ibClassID GetClassType() const override { return g_valueLinqGroup; }
+	virtual ibClassId GetClassType() const override { return g_valueLinqGroup; }
 
 	// ⭐ AND ITS OWN ORDINALS, like the record's below. The shared member table still DESCRIBES the
 	// surface — a watch and a property grid enumerate it — but turning a name into a number is a
@@ -620,7 +620,7 @@ public:
 		}
 	}
 
-	virtual ibClassID GetClassType() const override { return g_valueLinqShape; }
+	virtual ibClassId GetClassType() const override { return g_valueLinqShape; }
 
 	virtual bool     IsEmpty()   const override { return m_fields.empty(); }
 	virtual ibString GetString() const override { return ibT("<row shape>"); }
@@ -694,7 +694,7 @@ public:
 		if (m_shape != nullptr) m_shape->DecrRef();
 	}
 
-	virtual ibClassID GetClassType() const override { return g_valueLinqRecord; }
+	virtual ibClassId GetClassType() const override { return g_valueLinqRecord; }
 
 	// A row EXISTS: it is not empty because a field of it happens to be.
 	virtual bool IsEmpty() const override { return m_count == 0; }
@@ -879,7 +879,7 @@ public:
 	}
 	virtual ~ibValueLinqRows() { if (m_owner != nullptr) m_owner->DecrRef(); }
 
-	virtual ibClassID GetClassType() const override { return g_valueLinqRows; }
+	virtual ibClassId GetClassType() const override { return g_valueLinqRows; }
 
 	// 🛑 EMPTY MEANS THIS COLLECTION HOLDS NOTHING — rows, BUCKETS or values seen — and it has to,
 	// because that is the question a JOIN asks it. The hash a join builds lives entirely in the
@@ -1643,7 +1643,7 @@ class ibValueQuery : public ibValueStaticMembers<&ibBindLinqMethods> {
 	virtual ~ibValueQuery() = default;
 
 	// Its own id, not the registry's copy of it — see the note beside the constants.
-	virtual ibClassID GetClassType() const override { return g_valueQuery; }
+	virtual ibClassId GetClassType() const override { return g_valueQuery; }
 
 	std::shared_ptr<ibValueIteratorState> CreateIterator() override {
 		if (m_state) m_state->Reset();
@@ -2341,7 +2341,7 @@ ibValue TableOfRows(ibValueLinqRows& kept, const std::vector<ibString>& columns,
 		// column holds whatever its expression produced, so it must DECLARE that: an empty type
 		// description admits anything, because AdjustValue hands the value back untouched when the
 		// description says nothing (valueType.cpp).
-		rows.AddColumn(static_cast<ibMetaID>(i + 1), columns[i], ibTypeDescription());
+		rows.AddColumn(static_cast<ibMetaId>(i + 1), columns[i], ibTypeDescription());
 
 	for (const ibValue& row : kept.Rows()) {
 		ibValue* const source = row.GetRef();
@@ -2363,13 +2363,13 @@ ibValue TableOfRows(ibValueLinqRows& kept, const std::vector<ibString>& columns,
 		else if (const ibValueLinqRecord* const projected =
 					LinqCast<ibValueLinqRecord>(source, g_valueLinqRecord)) {
 			for (size_t i = 0; i < columns.size(); ++i)
-				rows.SetCell(at, static_cast<ibMetaID>(i + 1), projected->ValueAt((long)i));
+				rows.SetCell(at, static_cast<ibMetaId>(i + 1), projected->ValueAt((long)i));
 		}
 		else {
 			for (size_t i = 0; i < columns.size(); ++i) {
 				ibValue cell;
 				source->GetPropVal((long)i, cell);                                // by ordinal on both sides
-				rows.SetCell(at, static_cast<ibMetaID>(i + 1), std::move(cell));  // absent reads land as an empty cell
+				rows.SetCell(at, static_cast<ibMetaId>(i + 1), std::move(cell));  // absent reads land as an empty cell
 			}
 		}
 	}
@@ -2579,14 +2579,14 @@ bool ibLinqNamedColumns(const ibValue& row, std::vector<ibString>& outNames)
 // ⭐ REGISTERED, AND IT HAS TO BE — being unreachable from script is not the same as being unknown
 // to the engine. This value lives in a FRAME SLOT, and frame slots are enumerated: the debugger
 // lists locals, a watch renders them, `TypeOf` can be asked. Every one of those asks the value what
-// type it is, and a type with no registration has no answer — `GetNameObjectFromID` raises on an id
+// type it is, and a type with no registration has no answer — `GetNameObjectFromId` raises on an id
 // nobody registered. So it is registered like its neighbours; what keeps it out of the language is
 // that nothing NAMES it and no ctor is published, not that the engine has never heard of it.
 // 🛑 …AND THE GROUP WAS THE ONE LEFT OUT, which cost an assert the day something finally asked it.
 // Three of the four were registered when this note was written; a group was not, because at that
 // point it never left the RUNTIME — it lived inside a grouped answer and nothing ever asked it what
 // it was. The moment a READER was handed one (`ibLinqGroupedSample`, so the caret can say what a
-// grouping will look like without running it) `ClassNameOf` asked, `GetTypeIDByRef` found no ctor,
+// grouping will look like without running it) `ClassNameOf` asked, `GetTypeIdByRef` found no ctor,
 // and the studio stopped on an assert.
 //
 // ⭐ THE RULE, and it is wider than this file: a value that never leaves the runtime can skip

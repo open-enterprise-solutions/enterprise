@@ -23,7 +23,7 @@ bool ibBackendMetaDescriptionMemory::WriteNode(ibDataValue& value, const ibMetaD
 
 	ibMetaDescription standing;
 	for (unsigned int idx = 0; idx < metaDesc.GetTypeCount(); idx++) {
-		const ibMetaID id = metaDesc.GetByIdx(idx);
+		const ibAppMetaId id = metaDesc.GetByIdx(idx);
 		// ⭐⭐ LOOKED FOR THROUGH THE WHOLE TREE, not among the top-level objects alone. Every
 		// binding this door had served named something that stands at the top — a register, a
 		// chart, a catalog — so a shallow search answered them all and nobody noticed it was
@@ -52,7 +52,7 @@ bool ibBackendTypeDescriptionMemory::WriteNode(ibDataValue& value, const ibTypeD
 		return ibTypeDescriptionMemory::WriteNode(value, typeDesc);
 
 	ibTypeDescription standing = typeDesc;
-	for (const ibClassID& clsid : typeDesc.GetClsidList()) {
+	for (const ibClassId& clsid : typeDesc.GetClsidList()) {
 		if (metaData->GetAvailableCtor(clsid) == nullptr)
 			standing.ClearMetaType(clsid);
 	}
@@ -68,7 +68,7 @@ ibValue ibBackendTypeFactory::CreateValue() const
 {
 	const ibTypeDescription& typeDesc = GetTypeDesc();
 	if (typeDesc.GetClsidCount() == 1) {
-		const ibClassID& clsid = typeDesc.GetFirstClsid();
+		const ibClassId& clsid = typeDesc.GetFirstClsid();
 		if (const ibCtorAbstractType* so = ibValue::GetAvailableCtor(clsid)) {
 			if (so->GetObjectTypeCtor() == ibCtorObjectType::ibCtorObjectType_object_enum) {
 				try {
@@ -219,7 +219,7 @@ ibTypeDescription& ibBackendTypeApplicationFactory::GetTypeValueDesc() const
 	if (metaData == nullptr || declared.GetClsidCount() != 1 || !IsCharacteristic(declared.GetFirstClsid()))
 		return declared;
 
-	const ibClassID clsid = declared.GetFirstClsid();
+	const ibClassId clsid = declared.GetFirstClsid();
 	const ibValueMetaObjectChartOfCharacteristicTypes* chart = nullptr;
 	if (const ibCtorMetaValueType* typeCtor = metaData->GetTypeCtor(clsid)) {
 		if (typeCtor->GetMetaObject() != nullptr)
@@ -227,7 +227,7 @@ ibTypeDescription& ibBackendTypeApplicationFactory::GetTypeValueDesc() const
 	}
 	if (chart == nullptr)
 		chart = metaData->FindAnyObjectByFilter<ibValueMetaObjectChartOfCharacteristicTypes>(
-			static_cast<ibMetaID>(clsid_metaID(clsid)));
+			static_cast<ibMetaId>(clsid_metaID(clsid)));
 	if (chart == nullptr)
 		return declared;
 
@@ -241,7 +241,7 @@ ibTypeDescription& ibBackendTypeApplicationFactory::GetTypeValueDesc() const
 
 // The one filter-kind -> default value clsid mapping. Static so both ibVariantAttribute::DoSetDefault-
 // MetaType and ibValueControl::AutoBindNewSource resolve the SAME default type for a given filter kind.
-ibClassID ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(ibSelectorDataType filterDataType)
+ibClassId ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(ibSelectorDataType filterDataType)
 {
 	switch (filterDataType) {
 	case ibSelectorDataType::ibSelectorDataType_boolean:  return g_valueBooleanCLSID;
@@ -264,7 +264,7 @@ ibClassID ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(ibSelectorData
 
 // Every metatype's family of one kind — `CatalogRef`, `DocumentRef`… for references — asked of the metatypes
 // themselves, so a new metatype brings its own.
-static void AppendMetaAnyKinds(ibCtorObjectMetaType kind, std::vector<ibClassID>& out)
+static void AppendMetaAnyKinds(ibCtorObjectMetaType kind, std::vector<ibClassId>& out)
 {
 	for (const ibCtorAbstractType* metaType : ibValue::GetListCtorsByType(ibCtorObjectType::ibCtorObjectType_object_metadata))
 		if (const ibCtorMetaAnyKind* family = ib_find_meta_any_kind(metaType->GetClassName(), kind))
@@ -278,7 +278,7 @@ static void AppendMetaAnyKinds(ibCtorObjectMetaType kind, std::vector<ibClassID>
 // function only that dialog could reach — which is why the MCP door, in this very library, could set a
 // type the studio does not offer. The type property now asks this (propertyType.cpp).
 void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filterDataType,
-	const ibMetaData* metaData, std::vector<ibClassID>& out)
+	const ibMetaData* metaData, std::vector<ibClassId>& out)
 {
 	// ⭐ AN EVENT'S SOURCE is nothing a field holds: an object, a manager, a record set of a metaobject that
 	// RAISES an event — its event module declares one. A report's object or a data tool's declares none,
@@ -288,15 +288,15 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 	if (filterDataType == ibSelectorDataType::ibSelectorDataType_eventSource) {
 		if (metaData == nullptr)
 			return;
-		std::vector<ibClassID> members;
+		std::vector<ibClassId> members;
 		for (const ibCtorObjectMetaType kind : g_eventSourceKinds) {
 			for (const ibCtorMetaValueType* so : metaData->GetListCtorsByType(kind)) {
 				const ibValueMetaObjectModuleBase* const module = so->GetEventModule();
 				if (module == nullptr || module->GetDefaultProcedureCount() == 0)
 					continue;
 				members.push_back(so->GetClassType());
-				// …and its family, the member's own id with the metaID left ANY — where its metaclass keeps one.
-				const ibClassID family = clsid_any_of(so->GetClassType());
+				// …and its family, the member's own id with the metaId left ANY — where its metaclass keeps one.
+				const ibClassId family = clsid_any_of(so->GetClassType());
 				if (ibValue::IsRegisterCtor(family) && std::find(out.begin(), out.end(), family) == out.end())
 					out.push_back(family);
 			}
@@ -314,21 +314,21 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 	// The primitives. A reference shape carries them too: a characteristic may be a number or a
 	// string just as well as a reference to something.
 	if (anyType || filterDataType == ibSelectorDataType::ibSelectorDataType_reference) {
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_BOOLEAN));
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_NUMBER));
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_DATE));
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_STRING));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_BOOLEAN));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_DATE));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
 	}
 	else if (filterDataType == ibSelectorDataType::ibSelectorDataType_boolean) {
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_BOOLEAN));
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_NUMBER));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_BOOLEAN));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
 	}
 	else if (filterDataType == ibSelectorDataType::ibSelectorDataType_resource) {
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_NUMBER));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
 	}
 
 	if (anyType)
-		out.push_back(ibValue::GetIDByVT(ibValueTypes::TYPE_NULL));
+		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NULL));
 
 	// ⭐ THE CONTAINER KINDS — what a field may BE when it holds ROWS rather than one value: a table, a
 	// dynamic list, a data composition. They need no metadata: they are registered value types, not
@@ -351,9 +351,9 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 	// objects"). Offered as an event's source is — the family first, the picker puts its members under it ("the
 	// objects are not grouped"); a value of the family itself is any of them.
 	if (anyType && metaData != nullptr) {
-		std::vector<ibClassID> members;
+		std::vector<ibClassId> members;
 		for (auto so : metaData->GetListCtorsByType(ibCtorObjectMetaType::ibCtorObjectMetaType_Object)) {
-			const ibClassID family = clsid_any_of(so->GetClassType());
+			const ibClassId family = clsid_any_of(so->GetClassType());
 			if (!ibValue::IsRegisterCtor(family))
 				continue;
 			if (std::find(out.begin(), out.end(), family) == out.end())
@@ -427,7 +427,7 @@ unsigned int ibBackendTypeApplicationFactory::GetWidthFromColumn(const ibFormatS
 	constexpr unsigned int stringLeast = 3, stringMost = 40, unboundedText = 30, numberUnbounded = 12;
 
 	unsigned int widest = 0;
-	for (const ibClassID& clsid : type.GetClsidList()) {
+	for (const ibClassId& clsid : type.GetClsidList()) {
 		unsigned int width = unboundedText;   // …the default, unless a simple type below measures itself
 		if (clsid == g_valueStringCLSID) {
 			const unsigned int length = type.GetLength();
@@ -485,7 +485,7 @@ const ibBackendSourceColumn* ibBackendTypeSourceFactory::WalkSource(
 
 	// Deeper hops delegate to THE shared structure-resolve hop — it walks each source's EXPLORER (the same
 	// self-describing structure the runtime value-hop steps), descending into each reference's OWN columns.
-	// No metaID -> name -> FindAnyObjectByFilter fallback: the reference-as-source explorer already holds the
+	// No metaId -> name -> FindAnyObjectByFilter fallback: the reference-as-source explorer already holds the
 	// target's columns, so a miss is a genuinely broken binding. ONE resolve path, the design-time twin of
 	// ResolvePath (which the tablebox renderer + GetValueByPath fetch values through).
 	const ibSourceDataObject* source = headHolder->GetSourceValue();
@@ -565,7 +565,7 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 	return walk;
 }
 
-ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibMetaID& id) const
+ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibMetaId& id) const
 {
 	std::vector<ibBackendSourceHolder*> holders;
 	GetSourceList(holders);

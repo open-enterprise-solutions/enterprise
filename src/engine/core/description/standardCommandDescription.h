@@ -1,20 +1,20 @@
 #ifndef __STANDARD_COMMAND_DESCRIPTION_H__
 #define __STANDARD_COMMAND_DESCRIPTION_H__
 
-#include "core/core.h"   // CORE_API, ibActionID, ibNOT_FOUND
+#include "core/core.h"   // CORE_API, ibActionId, ibNOT_FOUND
 
 // The action a tool runs — a standard command by its system id, or a custom handler by name. Which ids exist and
 // what they do is the side's (backend/standardCommand.h — ibStandardCommandSource); the schema keeps the choice.
 struct CORE_API ibStandardCommandDescription {
 
-	ibActionID m_lAction;
+	ibActionId m_lAction;
 	ibString m_strAction;
 
-	ibStandardCommandDescription(const ibActionID& lAction) : m_lAction(lAction), m_strAction() {}
+	ibStandardCommandDescription(const ibActionId& lAction) : m_lAction(lAction), m_strAction() {}
 	ibStandardCommandDescription(const ibString& strAction) : m_lAction(ibNOT_FOUND), m_strAction(strAction) {}
 
 	const ibString& GetCustomAction() const { return m_strAction; }
-	ibActionID GetSystemAction() const { return m_lAction; }
+	ibActionId GetSystemAction() const { return m_lAction; }
 
 	bool operator == (const ibStandardCommandDescription& rhs) const {
 		if (m_lAction == ibNOT_FOUND)

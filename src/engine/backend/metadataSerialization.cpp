@@ -31,7 +31,7 @@
 //
 // What only a metadata can do is turn a class id back into an instance of a
 // APPLICATION type — a catalog reference, a document reference, an enum
-// member — whose id is derived from a metaID no static table could know.
+// member — whose id is derived from a metaId no static table could know.
 //
 // Everything else it REDIRECTS to ibValue::FromNode, which is THE mechanism:
 // the same one a caller with no application in play reaches directly. This
@@ -60,7 +60,7 @@ void ibMetaData::Serialize(const ibValue& cValue, ibDataNode& node) const
 
 ibValue ibMetaData::Deserialize(const ibDataNode& node) const
 {
-	const ibClassID classType = ibReadNodeType(node);
+	const ibClassId classType = ibReadNodeType(node);
 
 	// MY OWN REGISTRY, asked directly — GetTypeCtor, not IsRegisterCtor, because
 	// the latter already answers for ibValue's registry too and would swallow
@@ -81,15 +81,15 @@ ibValue ibMetaData::Deserialize(const ibDataNode& node) const
 	}
 	catch (...) {
 		ibBackendException::Error(_("Failed to create a value of type '%s'"),
-			ibValue::GetNameObjectFromID(classType));
+			ibValue::GetNameObjectFromId(classType));
 	}
 
-	// CREATED, THEN HANDED THE WHOLE NODE — a reference sorts out its metaID and
+	// CREATED, THEN HANDED THE WHOLE NODE — a reference sorts out its metaId and
 	// guid, an array its elements. This layer never learns what they contain,
 	// only whether they managed.
 	if (!createdValue.Deserialize(node))
 		ibBackendException::Error(_("Failed to read the contents of a value of type '%s'"),
-			ibValue::GetNameObjectFromID(classType));
+			ibValue::GetNameObjectFromId(classType));
 
 	return createdValue;
 }

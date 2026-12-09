@@ -6,19 +6,19 @@
 bool ibValueNotebook::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	switch (event) {
-	case ibProtocol::ibEvent::ibKind::Page: OnPageChanged((ibFormID)args.GetValue<std::int32_t>(ibProtocol::ibEvent::Page)); return true;
+	case ibProtocol::ibEvent::ibKind::Page: OnPageChanged((ibFormId)args.GetValue<std::int32_t>(ibProtocol::ibEvent::Page)); return true;
 	case ibProtocol::ibEvent::ibKind::Move: OnEndDrag((unsigned int)args.GetValue<std::int32_t>(ibProtocol::ibEvent::Position)); return true;
 	default:                  return ibValueWindow::OnClientEvent(event, args);
 	}
 }
 
-void ibValueNotebook::OnPageChanged(const ibFormID& pageId)
+void ibValueNotebook::OnPageChanged(const ibFormId& pageId)
 {
 	ibValueNotebookPage* activePage = nullptr;
 	for (unsigned int i = 0; i < GetChildCount(); i++) {
 		ibValueNotebookPage* child = dynamic_cast<ibValueNotebookPage*>(GetChild(i));
 		ibASSERT(child);
-		if (child != nullptr && child->GetControlID() == pageId)
+		if (child != nullptr && child->GetControlId() == pageId)
 			activePage = child;
 	}
 

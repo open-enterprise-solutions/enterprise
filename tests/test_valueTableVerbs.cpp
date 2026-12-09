@@ -54,7 +54,7 @@ protected:
         ibValueModel::ibComposerNode* node = m_table->GetViewData<ibValueModel::ibComposerNode>(m_table->GetItem(row));
         ASSERT_NE(node, nullptr);
         for (size_t i = 0; i < cells.size(); ++i)
-            node->SetValue(static_cast<ibMetaID>(m_table->GetColumnCollection()->GetColumnInfo(i)->GetColumnID()), cells[i]);
+            node->SetValue(static_cast<ibMetaId>(m_table->GetColumnCollection()->GetColumnInfo(i)->GetColumnId()), cells[i]);
     }
 
     // A script's call: the method by its name, the arguments as given.
@@ -478,7 +478,7 @@ TEST_F(ValueTableVerbs, AStringColumn_NarrowsANumberToText)
     const long add = columns->FindMethod(wxT("AddColumn"));
     ASSERT_GE(add, 0);
     ibValue name = Text(wxT("Note"));
-    ibValueTypeDescription text(std::vector<ibClassID>{ g_valueStringCLSID });
+    ibValueTypeDescription text(std::vector<ibClassId>{ g_valueStringCLSID });
     ibValue made;
     ibValue* args[] = { &name, &text };
     ASSERT_TRUE(columns->CallAsFunc(add, made, args, 2));

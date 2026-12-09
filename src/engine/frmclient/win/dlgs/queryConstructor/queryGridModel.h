@@ -206,7 +206,7 @@ public:
 
 	static ibTotalsRow AtOf(const ibDataViewItem& item)
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetID());
+		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
 		return node != nullptr ? node->At() : ibTotalsRow();
 	}
 
@@ -231,7 +231,7 @@ public:
 				// A SEPARATOR IS ALWAYS A CONTAINER, even with nothing on it yet: it was added to be
 				// filled, and a node that stops being expandable the moment it empties would take its
 				// own expander away while somebody is still using it.
-				static_cast<ibQueryTotalsNode*>(item.GetID())->SetHasChild(true);
+				static_cast<ibQueryTotalsNode*>(item.GetId())->SetHasChild(true);
 				array.Add(item), ++added;
 			}
 			return added;
@@ -241,7 +241,7 @@ public:
 		if (!at.IsNodeHeader())
 			return 0;
 
-		ibQueryTotalsNode* head = static_cast<ibQueryTotalsNode*>(parent.GetID());
+		ibQueryTotalsNode* head = static_cast<ibQueryTotalsNode*>(parent.GetId());
 		const int mine = m_levelsOf ? m_levelsOf(at.m_node) : 0;
 		for (int level = 0; level < mine; ++level)
 			array.Add(ItemFor(ibTotalsRow{ at.m_node, level }, head)), ++added;
@@ -250,7 +250,7 @@ public:
 
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetID());
+		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
 		return node != nullptr ? node->GetParentItem() : ibDataViewItem();
 	}
 
@@ -267,9 +267,9 @@ public:
 	// without this it came up as an EMPTY ROW that expanded (seen live, 2026-08-27).
 	bool HasContainerColumns(const ibDataViewItem& /*item*/) const override { return true; }
 
-	void GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const override
+	void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetID());
+		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
 		if (node == nullptr || !m_reader)
 			return;
 
@@ -289,9 +289,9 @@ public:
 	//
 	// Refusing in the writer is not enough on its own: the refusal comes after a person has typed.
 	// Disabled, the cell never opens, which is the same answer given a moment earlier.
-	bool IsEnabled(const ibDataViewItem& item, unsigned int col) const override
+	bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetID());
+		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
 		if (node == nullptr)
 			return false;
 		if (node->At().IsNodeHeader())
@@ -299,9 +299,9 @@ public:
 		return true;
 	}
 
-	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, unsigned int col) override
+	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetID());
+		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
 		if (node == nullptr || !m_writer || !m_writer(node->At(), col, variant.GetString()))
 			return false;
 		if (m_onChanged)

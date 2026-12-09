@@ -27,8 +27,8 @@ class ibStructureBatch;      // per-table DDL/seed batch — ProcessAttribute po
 // the last one back, and handed to the string whole: one allocation, nothing appended (Max, 2026-09-12).
 // ⚠ A FIELD NAME HAS NO MINUS. A negative id is written by its unsigned 32-bit representation — it looks
 // positive, and it is only the spelling of the same value (Max, 2026-09-12: "-23456 -> fld + u32") —
-// so a name is at most ten digits long. One spelling for every column that is named by its metaID.
-inline ibString ibPhysicalFieldName(int metaId)
+// so a name is at most ten digits long. One spelling for every column that is named by its metaId.
+inline ibString ibPhysicalFieldName(const ibAppMetaId& metaId)
 {
 	unsigned int v = static_cast<unsigned int>(metaId);
 	size_t digits = 1;
@@ -90,7 +90,7 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 		bool     IsAvailable() const override     { return m_owner == nullptr || m_owner->IsAvailable(); }
 		ibPictureDescription GetColumnPicture() const override { return m_owner != nullptr ? m_owner->GetColumnPicture() : ibPictureDescription(); }
 		ibString GetPhysicalName() const override { return m_owner != nullptr ? m_owner->GetPhysicalName() : ibString(); }
-		ibMetaID GetColumnId() const override     { return m_owner != nullptr ? m_owner->GetColumnId() : 0; }
+		ibQueryId GetColumnId() const override     { return m_owner != nullptr ? m_owner->GetColumnId() : 0; }
 		// ⚠ A DETACHED COLUMN HAS NO TYPE, and the interface returns a REFERENCE — so it answers with
 		// a shared empty description rather than with a dangling one. Nothing may write through it,
 		// which is already true of every type description a column hands out.
@@ -138,10 +138,10 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 
 	//contain type
 	bool ContainType(const ibValueTypes& valType) const;
-	bool ContainType(const ibClassID& clsid) const;
+	bool ContainType(const ibClassId& clsid) const;
 
 	//equal type 
-	bool EqualType(const ibClassID& clsid, const ibTypeDescription& rhs) const;
+	bool EqualType(const ibClassId& clsid, const ibTypeDescription& rhs) const;
 
 	//ctor 
 	ibValueMetaObjectAttributeBase(const ibString& name = ibEmptyString, const ibString& synonym = ibEmptyString, const ibString& comment = ibEmptyString) :
@@ -210,12 +210,12 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 	virtual bool IsAvailable() const override;
 	// ⚠ NOT `override` ANY MORE, and deliberately still HERE. These two are the query face's
 	// questions, but the schema tier asks them of the ATTRIBUTE directly (an index name, a column
-	// being renamed) and it is right to: both are derived from the metaID, which is the attribute's
+	// being renamed) and it is right to: both are derived from the metaId, which is the attribute's
 	// own. The facade forwards to them, so there is still exactly one answer.
 	virtual ibString GetPhysicalName() const { return ibPhysicalFieldName(m_metaId); }
-	// The column's model/read id — for a DB attribute it IS the metaID (RAM tables key
+	// The column's model/read id — for a DB attribute it IS the metaId (RAM tables key
 	// their rows by it; the DB path keys its fields off the same id via GetPhysicalName).
-	virtual ibMetaID GetColumnId() const      { return GetMetaID(); }
+	virtual ibQueryId GetColumnId() const      { return GetAppMetaId(); }
 
 	// (No GetValueFields here — the attribute is just a column; its value-field split is the tier free
 	//  function ColumnValueFields(col) over DescribeColumnLayout, metadata-free, asked by the provider.)
@@ -259,7 +259,7 @@ class BACKEND_API ibValueMetaObjectAttribute : public ibValueMetaObjectAttribute
 	ibValueMetaObjectAttribute(const ibValueTypes& valType = ibValueTypes::TYPE_STRING) :
 		ibValueMetaObjectAttributeBase()
 	{
-		m_propertyType->SetValue(ibValue::GetIDByVT(valType));
+		m_propertyType->SetValue(ibValue::GetIdByVT(valType));
 	}
 
 	// A field a form binds to may belong to a feature option (the predefined ones are the object's
@@ -376,7 +376,7 @@ private:
 	}
 
 	ibValueMetaObjectAttributePredefined(const ibString& name, const ibString& synonym, const ibString& comment,
-		const ibClassID& clsid, bool fillCheck, const ibValue& defValue, ibItemMode itemMode, ibSelectMode selectMode, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex)
+		const ibClassId& clsid, bool fillCheck, const ibValue& defValue, ibItemMode itemMode, ibSelectMode selectMode, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex)
 		: ibValueMetaObjectAttributeBase(name, ibT(""), comment), m_itemMode(itemMode), m_selectMode(selectMode), m_strSynonym(synonym)
 	{
 		m_typeDesc.SetDefaultMetaType(clsid);
@@ -384,7 +384,7 @@ private:
 	}
 
 	ibValueMetaObjectAttributePredefined(const ibString& name, const ibString& synonym, const ibString& comment,
-		const ibClassID& clsid, const ibTypeDescription::ibTypeData& descr, bool fillCheck, const ibValue& defValue, ibItemMode itemMode, ibSelectMode selectMode, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex)
+		const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr, bool fillCheck, const ibValue& defValue, ibItemMode itemMode, ibSelectMode selectMode, ibIndexingMode indexingMode = ibIndexingMode::ibIndexingMode_DontIndex)
 		: ibValueMetaObjectAttributeBase(name, ibT(""), comment), m_itemMode(itemMode), m_selectMode(selectMode), m_strSynonym(synonym)
 	{
 		m_typeDesc.SetDefaultMetaType(clsid, descr);

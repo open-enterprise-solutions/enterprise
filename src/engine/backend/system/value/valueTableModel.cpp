@@ -10,12 +10,12 @@
 //***********************************************************************************
 
 void ibValueModelTableBase::GetValueByRow(ibVariant& variant,
-	const ibDataViewItem& row, unsigned int col) const
+	const ibDataViewItem& row, ibModelId col) const
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr)
 		return;
-	// Lazy retype (mirror GetValueByMetaID): render the cell as the column's CURRENT type, so a column whose
+	// Lazy retype (mirror GetValueByMetaId): render the cell as the column's CURRENT type, so a column whose
 	// Type was changed after its cells were written displays right without a one-off row sweep.
 	// AdjustValue answers a retyped value of its own, and the cell takes it as it is.
 	ibValue cell;
@@ -24,7 +24,7 @@ void ibValueModelTableBase::GetValueByRow(ibVariant& variant,
 }
 
 bool ibValueModelTableBase::SetValueByRow(const ibVariant& variant,
-	const ibDataViewItem& row, unsigned int col)
+	const ibDataViewItem& row, ibModelId col)
 {
 	const ibString& strData = variant.GetString();
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);

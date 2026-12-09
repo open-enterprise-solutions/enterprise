@@ -81,7 +81,7 @@ bool ibPropertyPicture::GetProtocolValue(ibDataNode& row, ibReader reader)
 
 	auto pictures = std::make_shared<ibDataNode>();
 	for (const ibValueMetaObjectPicture* const picture : source->GetAnyArrayObject<ibValueMetaObjectPicture>(g_metaPictureCLSID)) {
-		const ibMetaID place = static_cast<ibMetaID>(pictures->Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(pictures->Children().size() + 1);
 		ibDataNode& item = pictures->AddChild(0, place);
 		item.SetValue(ibProtocol::ibSchema::ibProperties::Name, picture->GetName());
 		const ibGuid guid = picture->GetGuid();
@@ -96,7 +96,7 @@ bool ibPropertyPicture::GetProtocolValue(ibDataNode& row, ibReader reader)
 	for (const ibPictureEntry& entry : ibBackendPicture::GetArrayPicture()) {
 		if (ibPictureRegistry::IsRegisterPicture(entry.m_id))
 			continue;   // the core's — the client registers those itself
-		const ibMetaID place = static_cast<ibMetaID>(classes->Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(classes->Children().size() + 1);
 		ibDataNode& item = classes->AddChild(0, place);
 		item.SetValue(ibProtocol::ibSchema::ibProperties::Name, entry.m_name);
 		item.SetValue(ibProtocol::ibSchema::ibProperties::Id, ibBackendPicture::SendPicture(entry.m_id));

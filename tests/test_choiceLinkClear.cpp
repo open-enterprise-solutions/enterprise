@@ -4,7 +4,7 @@
 //
 // A column of a tabular section may carry a choice-parameter row whose source is a field of the
 // object: `Goods.Contract`, filtered by the header's `Counterparty`, on change: Clear. The object's own
-// write (ibValueRecordDataObject::SetValueByMetaID) asked ibChoiceLinkResolver::ClearLinked to empty
+// write (ibValueRecordDataObject::SetValueByMetaId) asked ibChoiceLinkResolver::ClearLinked to empty
 // what was chosen within the changed field, and that pass walked only the object's own fields — the
 // header changed and every line kept a contract with the previous counterparty. Between two header
 // fields, and between two cells of one row, the same link worked.
@@ -62,11 +62,11 @@ struct ChoiceLinkClear : ::testing::Test {
 			attribute->SetName(name);
 		return attribute;
 	}
-	static ibClassID ReferenceTo(const ibValueMetaObject* catalog) {
-		return reference_to_clsid(catalog->GetMetaID(), clsid_metaclass(catalog->GetClassType()));
+	static ibClassId ReferenceTo(const ibValueMetaObject* catalog) {
+		return reference_to_clsid(catalog->GetAppMetaId(), clsid_metaclass(catalog->GetClassType()));
 	}
 	ibValue NewReference(const ibValueMetaObject* catalog) const {
-		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), catalog->GetMetaID(), ibGuid::newGuid()));
+		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), catalog->GetAppMetaId(), ibGuid::newGuid()));
 	}
 
 	void SetUp() override {
@@ -97,7 +97,7 @@ struct ChoiceLinkClear : ::testing::Test {
 		contractOwner->GetTypeDesc().SetDefaultMetaType(ReferenceTo(counterparties));
 
 		// The object: a data tool holds its values in memory, through the same object write a
-		// document's header goes through (ibValueRecordDataObject::SetValueByMetaID).
+		// document's header goes through (ibValueRecordDataObject::SetValueByMetaId).
 		invoice = dynamic_cast<ibValueMetaObjectRecordData*>(cfg->CreateMetaObject(g_metaDataToolCLSID, root, false));
 		ASSERT_NE(invoice, nullptr);
 		invoice->SetName(wxT("Invoice"));
@@ -119,8 +119,8 @@ struct ChoiceLinkClear : ::testing::Test {
 		// The parameter row, written as the studio writes it — through the attribute's own property.
 		ibChoiceParametersDescription params;
 		ibChoiceParameterRowDescription row;
-		row.m_parameter = contractOwner->GetMetaID();
-		row.m_source.AppendSource(counterparty->GetMetaID());
+		row.m_parameter = contractOwner->GetAppMetaId();
+		row.m_source.AppendSource(counterparty->GetMetaId());
 		row.m_onChange = ibChoiceParameterOnChange::Clear;
 		params.m_rows.push_back(row);
 		ibDataValue node;
@@ -134,7 +134,7 @@ struct ChoiceLinkClear : ::testing::Test {
 
 		object = invoice->CreateRecordDataObjectValue();
 		ASSERT_TRUE(object);
-		lines = dynamic_cast<ibValueTabularSectionDataObjectBase*>(object->GetTableByMetaID(goods->GetMetaID()));
+		lines = dynamic_cast<ibValueTabularSectionDataObjectBase*>(object->GetTableByMetaId(goods->GetAppMetaId()));
 		ASSERT_NE(lines, nullptr);
 	}
 
@@ -150,18 +150,18 @@ struct ChoiceLinkClear : ::testing::Test {
 
 	// The header set to A, and three lines with a contract of A each.
 	void FillWithContractsOf(const ibValue& counterpartyA) {
-		ASSERT_TRUE(object->SetValueByMetaID(counterparty->GetMetaID(), counterpartyA));
+		ASSERT_TRUE(object->SetValueByMetaId(counterparty->GetAppMetaId(), counterpartyA));
 		for (int i = 0; i < 3; ++i) {
 			const ibDataViewItem item = lines->GetItem(lines->AppendRow());
 			ASSERT_TRUE(item.IsOk());
-			ASSERT_TRUE(lines->SetValueByMetaID(item, contract->GetMetaID(), NewReference(contracts)));
+			ASSERT_TRUE(lines->SetValueByMetaId(item, contract->GetAppMetaId(), NewReference(contracts)));
 		}
 		ASSERT_EQ(lines->GetRowCount(), 3);
 	}
 
 	ibValue ContractIn(long row) const {
 		ibValue value;
-		EXPECT_TRUE(lines->GetValueByMetaID(lines->GetItem(row), contract->GetMetaID(), value));
+		EXPECT_TRUE(lines->GetValueByMetaId(lines->GetItem(row), contract->GetAppMetaId(), value));
 		return value;
 	}
 };
@@ -174,7 +174,7 @@ TEST_F(ChoiceLinkClear, HeaderFieldChanged_ColumnChosenWithinItIsEmptiedInEveryR
 	for (long row = 0; row < lines->GetRowCount(); ++row)
 		ASSERT_FALSE(ContractIn(row).IsEmpty()) << "row " << row << " was given a contract";
 
-	ASSERT_TRUE(object->SetValueByMetaID(counterparty->GetMetaID(), NewReference(counterparties)));
+	ASSERT_TRUE(object->SetValueByMetaId(counterparty->GetAppMetaId(), NewReference(counterparties)));
 
 	for (long row = 0; row < lines->GetRowCount(); ++row) {
 		const ibValue value = ContractIn(row);
@@ -190,7 +190,7 @@ TEST_F(ChoiceLinkClear, OtherHeaderFieldChanged_ColumnIsLeftAlone)
 	for (long row = 0; row < lines->GetRowCount(); ++row)
 		before.push_back(ContractIn(row));
 
-	ASSERT_TRUE(object->SetValueByMetaID(comment->GetMetaID(), ibValue(ibString(wxT("deliver by Friday")))));
+	ASSERT_TRUE(object->SetValueByMetaId(comment->GetAppMetaId(), ibValue(ibString(wxT("deliver by Friday")))));
 
 	for (long row = 0; row < lines->GetRowCount(); ++row) {
 		EXPECT_FALSE(ContractIn(row).IsEmpty()) << "row " << row;
@@ -203,7 +203,7 @@ TEST_F(ChoiceLinkClear, SameValueWrittenAgain_ColumnIsLeftAlone)
 	const ibValue counterpartyA = NewReference(counterparties);
 	FillWithContractsOf(counterpartyA);
 
-	ASSERT_TRUE(object->SetValueByMetaID(counterparty->GetMetaID(), counterpartyA));
+	ASSERT_TRUE(object->SetValueByMetaId(counterparty->GetAppMetaId(), counterpartyA));
 
 	for (long row = 0; row < lines->GetRowCount(); ++row)
 		EXPECT_FALSE(ContractIn(row).IsEmpty()) << "row " << row << " - nothing changed, nothing is stale";

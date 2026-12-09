@@ -24,7 +24,7 @@ ibString ibValueMetaObject::GetSynonym() const
 namespace {
 
 // The object's texts' params — its id, in its tree's tab — `args` filled.
-ibProtocolNode ObjectTextParams(ibMetaID id, const ibMetaData& metaData, ibProtocolNode args)
+ibProtocolNode ObjectTextParams(const ibAppMetaId& id, const ibMetaData& metaData, ibProtocolNode args)
 {
 	args.SetValue(ibProtocol::ibSchema::ibObjectText::Id, static_cast<long long>(id));
 	args.SetValue(ibProtocol::ibSchema::ibObjectText::Tab, metaData.GetTabId());
@@ -36,7 +36,7 @@ ibProtocolNode ObjectTextParams(ibMetaID id, const ibMetaData& metaData, ibProto
 }
 
 // …the one named, as the server has it now.
-ibString ReadObjectText(ibMetaID id, const ibMetaData& metaData, const char* name)
+ibString ReadObjectText(const ibAppMetaId& id, const ibMetaData& metaData, const char* name)
 {
 	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
 	ibProtocolNode answer;
@@ -46,7 +46,7 @@ ibString ReadObjectText(ibMetaID id, const ibMetaData& metaData, const char* nam
 }
 
 // …given. Refused: the person told why.
-void SaveObjectText(ibMetaID id, const ibMetaData& metaData, const char* name, const ibString& text)
+void SaveObjectText(const ibAppMetaId& id, const ibMetaData& metaData, const char* name, const ibString& text)
 {
 	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
 	if (frame == nullptr)
@@ -114,7 +114,7 @@ namespace {
 	// The rows received, and the frame they are true at: another frame drops them all.
 	struct ibReceivedRows {
 		long long frame = 0;
-		std::map<std::pair<long long, ibMetaID>, ibProtocolNode> rows;
+		std::map<std::pair<long long, ibAppMetaId>, ibProtocolNode> rows;
 	};
 
 	ibReceivedRows& ReceivedRows()
@@ -124,7 +124,7 @@ namespace {
 	}
 
 	// The rows of the object received at this frame, or none.
-	const ibProtocolNode* FindReceivedRows(long long tabId, ibMetaID metaId, long long frame)
+	const ibProtocolNode* FindReceivedRows(long long tabId, const ibAppMetaId& metaId, long long frame)
 	{
 		ibReceivedRows& received = ReceivedRows();
 		if (received.frame != frame)
@@ -134,7 +134,7 @@ namespace {
 	}
 }
 
-void ibValueMetaObject::Receive(long long tabId, ibMetaID metaId, const ibProtocolNode& rows)
+void ibValueMetaObject::Receive(long long tabId, const ibAppMetaId& metaId, const ibProtocolNode& rows)
 {
 	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
 	if (frame == nullptr || !rows.IsNode())

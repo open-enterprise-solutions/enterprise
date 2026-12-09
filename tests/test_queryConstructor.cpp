@@ -214,7 +214,7 @@ class TestMainTable : public ibQueryableSourceDescriptor {
 public:
 	TestMainTable() {
 		for (const ibString& name : std::vector<ibString>{ wxT("Ref"), wxT("Number"), wxT("Date"), wxT("Company") })
-			m_cols.push_back(std::make_shared<ibTempColumn>(name, ibTypeDescription(), static_cast<ibMetaID>(m_cols.size() + 1),
+			m_cols.push_back(std::make_shared<ibTempColumn>(name, ibTypeDescription(), static_cast<ibMetaId>(m_cols.size() + 1),
 				nullptr));
 	}
 	ibString GetNamespace() const override { return wxT("Document"); }

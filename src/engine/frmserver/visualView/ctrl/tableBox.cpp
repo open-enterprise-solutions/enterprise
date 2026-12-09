@@ -6,7 +6,7 @@
 #include "backend/system/value/valueTable.h"
 #include "backend/system/value/valueArray.h"   // the references a search's text finds, as one list
 #include "backend/metaCollection/partial/commonObject.h"
-#include "backend/metaData.h"                 // FindAnyObjectByFilter (dot-path metaID -> name)
+#include "backend/metaData.h"                 // FindAnyObjectByFilter (dot-path metaId -> name)
 #include "backend/featureOption/featureOptionGate.h"   // ibFeatureOptionGate::IsAvailable — a tabular section this base does not use
 #include "backend/settings/settingsComposer.h"          // the reader's shelf — the setting marked "restore on open" goes on here
 #include "backend/system/systemManager.h"               // ibValueSystemFunction::Message — a mark whose setting is gone is said
@@ -69,7 +69,7 @@ bool ibValueModelTableBox::IsForeignColumn(const ibValueModelTableBoxColumn* col
 	if (myPath.empty() || colPath.size() != myPath.size() + 1 || m_tableModel == nullptr)
 		return false;
 	const ibValueModel::ibValueModelColumnCollection* const columns = m_tableModel->GetColumnCollection();
-	return columns != nullptr && !columns->HasColumnID(colPath.back().m_id);
+	return columns != nullptr && !columns->HasColumnId(colPath.back().m_id);
 }
 
 bool ibValueModelTableBox::ResolveCellValue(const ibDataViewItem& item,
@@ -288,7 +288,7 @@ void ibValueModelTableBox::CreateColumnCollection()
 			column->SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		column->SetCaption(columnInfo->GetColumnCaption());
 		column->SetWidthColumn(columnInfo->GetColumnWidth());
-		column->SetModelColumn(columnInfo->GetColumnID());
+		column->SetModelColumn(columnInfo->GetColumnId());
 		// …of the view its type gives, as a column a builder binds (SetSource).
 		column->SetDefaultView();
 	}
@@ -317,7 +317,7 @@ void ibValueModelTableBox::CreateTable(bool recreateModel) {
 					columnTable->GetWidthColumn()
 				);
 
-				if (column_info != nullptr) column_info->SetColumnID(columnTable->GetControlID());
+				if (column_info != nullptr) column_info->SetColumnId(columnTable->GetControlId());
 			}
 		}
 	}
@@ -462,7 +462,7 @@ bool ibValueModelTableBox::IsAvailable() const
 
 // A box with no model yet — unbound, or its form still being built — is asked as its form's holder all the same, and
 // has nothing to answer with.
-ibClassID ibValueModelTableBox::GetSourceClassType() const
+ibClassId ibValueModelTableBox::GetSourceClassType() const
 {
 	if (m_tableModel == nullptr) return 0;
 	return m_tableModel->GetSourceClassType();
@@ -494,7 +494,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplo
 	for (unsigned int idx = 0; columns != nullptr && idx < columns->GetColumnCount(); idx++) {
 		const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const column = columns->GetColumnInfo(idx);
 		if (column != nullptr)
-			row.AppendColumn(column, static_cast<ibMetaID>(column->GetColumnID()));   // the id, said as one
+			row.AppendColumn(column, static_cast<ibMetaId>(column->GetColumnId()));   // the id, said as one
 	}
 	return &m_sourceExplorer;
 }
@@ -524,7 +524,7 @@ ibValue* ibValueModelTableBox::GetSourceReference() const
 bool ibValueModelTableBox::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
 	if (hop.m_id == g_tableBoxCurrentRowId) {
-		out = m_formOwner != nullptr ? ibValue(m_formOwner->FindControlByID(GetControlID())) : ibValue();
+		out = m_formOwner != nullptr ? ibValue(m_formOwner->FindControlById(GetControlId())) : ibValue();
 		return true;
 	}
 	ibValueModel::ibValueModelReturnLine* const line = GetCurrentLine();
@@ -538,22 +538,22 @@ bool ibValueModelTableBox::GetValueBySourceHop(const ibSourceHop& hop, ibValue& 
 
 // What a field under CurrentRow says is its model's to say — the row adds nothing to it, as a column's holder asks the
 // model too (ibChoiceHolder: the table first).
-const ibChoiceParametersDescription& ibValueModelTableBox::GetChoiceParameters(const ibMetaID& id) const
+const ibChoiceParametersDescription& ibValueModelTableBox::GetChoiceParameters(const ibSourceId& id) const
 {
 	return m_tableModel != nullptr ? m_tableModel->GetChoiceParameters(id) : ibSourceDataObject::GetChoiceParameters(id);
 }
 
-const ibTranslateString& ibValueModelTableBox::GetFormat(const ibMetaID& id) const
+const ibTranslateString& ibValueModelTableBox::GetFormat(const ibSourceId& id) const
 {
 	return m_tableModel != nullptr ? m_tableModel->GetFormat(id) : ibSourceDataObject::GetFormat(id);
 }
 
-ibString ibValueModelTableBox::GetMask(const ibMetaID& id) const
+ibString ibValueModelTableBox::GetMask(const ibSourceId& id) const
 {
 	return m_tableModel != nullptr ? m_tableModel->GetMask(id) : ibSourceDataObject::GetMask(id);
 }
 
-ibSelectMode ibValueModelTableBox::GetSelectMode(const ibMetaID& id) const
+ibSelectMode ibValueModelTableBox::GetSelectMode(const ibSourceId& id) const
 {
 	return m_tableModel != nullptr ? m_tableModel->GetSelectMode(id) : ibSourceDataObject::GetSelectMode(id);
 }
@@ -680,7 +680,7 @@ public:
 		m_table->OnRowsChanged();
 		return true;
 	}
-	virtual bool ValueChanged(const ibDataViewItem& /*item*/, unsigned int /*col*/) override {
+	virtual bool ValueChanged(const ibDataViewItem& /*item*/, ibModelId /*col*/) override {
 		m_table->OnRowsChanged();
 		return true;
 	}
@@ -1048,7 +1048,7 @@ std::int32_t ibValueModelTableBox::HandRow(const ibDataViewItem& item, std::int3
 	// A row already handed out keeps its handle — the client may hold it — and hangs where it is handed out now: one read
 	// at another level than before (the view switched to a list), the row a choice form opened on, handed out at the top
 	// before the folders it lies in were (Fetch, Ancestors).
-	const auto known = m_fetchedHandles.find(item.GetID());
+	const auto known = m_fetchedHandles.find(item.GetId());
 	if (known != m_fetchedHandles.end()) {
 		const std::int32_t handle = known->second;
 		ibFetchedRow& row = m_fetchedRows.at(handle);
@@ -1074,7 +1074,7 @@ std::int32_t ibValueModelTableBox::HandRow(const ibDataViewItem& item, std::int3
 		if (parent != m_fetchedRows.end())
 			parent->second.m_children.push_back(handle);
 	}
-	m_fetchedHandles[item.GetID()] = handle;
+	m_fetchedHandles[item.GetId()] = handle;
 	added = true;
 	return handle;
 }
@@ -1090,7 +1090,7 @@ std::int32_t ibValueModelTableBox::FindRowHandle(const ibDataViewItem& item) con
 	if (!item.IsOk())
 		return 0;
 
-	const auto known = m_fetchedHandles.find(item.GetID());
+	const auto known = m_fetchedHandles.find(item.GetId());
 	if (known != m_fetchedHandles.end())
 		return known->second;
 
@@ -1125,7 +1125,7 @@ void ibValueModelTableBox::ForgetRow(std::int32_t handle)
 		}
 	}
 
-	m_fetchedHandles.erase(found->second.m_item.GetID());
+	m_fetchedHandles.erase(found->second.m_item.GetId());
 	m_fetchedRows.erase(found);
 }
 
@@ -1386,7 +1386,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 			const ibDataViewItem& item = items[idx];
 			if (!item.IsOk())
 				continue;
-			const auto same = m_fetchedHandles.find(item.GetID());
+			const auto same = m_fetchedHandles.find(item.GetId());
 			if (same != m_fetchedHandles.end()) {
 				readAgain.insert(same->second);
 				continue;
@@ -1430,9 +1430,9 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 					continue;
 			}
 			ibFetchedRow& row = m_fetchedRows.at(handle);
-			m_fetchedHandles.erase(row.m_item.GetID());
+			m_fetchedHandles.erase(row.m_item.GetId());
 			row.m_item = item;
-			m_fetchedHandles[item.GetID()] = handle;
+			m_fetchedHandles[item.GetId()] = handle;
 			readAgain.insert(handle);
 		}
 	}
@@ -1463,7 +1463,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 		// becomes this row — the current line reads what was just read.
 		if (currentHandle == 0 && current.IsOk() && item == current) {
 			currentHandle = handle;
-			if (item.GetID() != current.GetID())
+			if (item.GetId() != current.GetId())
 				m_tableCurrentLine = m_tableModel->GetRowAt(item);
 		}
 
@@ -1475,7 +1475,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 			row.SetValue(ibProtocol::ibForm::ibTable::Group, groupCaption);
 
 		// The row's state picture, by its id — the picture itself the client loads apart.
-		const ibPictureID picture = m_tableModel->GetRowPicture(item);
+		const ibPictureId picture = m_tableModel->GetRowPicture(item);
 		if (picture != 0)
 			row.SetValue(ibProtocol::ibForm::ibTable::Picture, ibBackendPicture::SendPicture(picture));
 
@@ -1493,7 +1493,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 			// data view draws a folder's own (the desktop's expander column). A cell not written is drawn empty.
 			if (col != 0 && !m_tableModel->HasValue(item, static_cast<unsigned int>(columns[col]->GetModelColumn())))
 				continue;
-			ibDataNode& cell = row.AddChild(0, columns[col]->GetControlID());
+			ibDataNode& cell = row.AddChild(0, columns[col]->GetControlId());
 			columns[col]->UpdateCell(item, cell, formats[col].has_value() ? &*formats[col] : nullptr, masks[col], !columnEditable[col]);
 		}
 	}
@@ -1625,7 +1625,7 @@ void ibValueModelTableBox::Search(const ibString& text)
 				ibFilterDescription::Append(day.m_children, field, ibComparisonKind_Less, ibStoreValue(ibValue(date.AddDays(1))));
 			}
 			std::vector<ibValue> found;
-			for (const ibClassID clsid : type.GetClsidList()) {
+			for (const ibClassId clsid : type.GetClsidList()) {
 				if (metaData == nullptr || !::IsReference(clsid) || clsid_is_any(clsid))
 					continue;
 				std::vector<ibValue> ofKind;
@@ -1700,11 +1700,11 @@ std::vector<ibString> ibValueModelTableBox::GetTextFields(const ibValueModelTabl
 	const ibMetaData* const metaData = GetMetaData();
 	if (metaData == nullptr)
 		return fields;
-	for (const ibClassID clsid : type.GetClsidList()) {
+	for (const ibClassId clsid : type.GetClsidList()) {
 		if (!::IsReference(clsid) || clsid_is_any(clsid))
 			continue;
 		const ibValueMetaObjectRecordDataRef* const kind =
-			metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataRef>(static_cast<ibMetaID>(clsid_metaID(clsid)));
+			metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataRef>(static_cast<ibMetaId>(clsid_metaID(clsid)));
 		if (kind == nullptr)
 			continue;
 		for (const ibValueMetaObjectAttributeBase* attribute : kind->GetSearchedAttributeObjectArray()) {
@@ -1797,7 +1797,7 @@ void ibValueModelTableBox::OnFind(const ibDataNode& args)
 	if (current.IsOk()) {
 		size_t at = none;
 		for (size_t col = 0; col < columns.size(); col++) {
-			if (columns[col]->GetControlID() == m_currentColumn)
+			if (columns[col]->GetControlId() == m_currentColumn)
 				at = col;
 		}
 		if (at != none && (down ? at + 1 < columns.size() : at > 0)) {
@@ -1835,7 +1835,7 @@ void ibValueModelTableBox::OnFind(const ibDataNode& args)
 		ibValueSystemFunction::Alert(ibString::Format(_("\"%s\" not found!"), text));
 		return;
 	}
-	m_currentColumn = columns[foundColumn]->GetControlID();
+	m_currentColumn = columns[foundColumn]->GetControlId();
 	ApplyCurrentLine(m_tableModel->GetRowAt(found));
 }
 
@@ -1850,7 +1850,7 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 	switch (event) {
 	case ibProtocol::ibEvent::ibKind::Row: {
 		const std::int32_t rowHandle = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Row);
-		const ibFormID columnId = onCell ? args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column) : m_currentColumn;
+		const ibFormId columnId = onCell ? args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column) : m_currentColumn;
 		// The cursor moved off the cell being edited: its editor is closed, and what was typed and not
 		// committed (Change) is dropped.
 		if (rowHandle != m_editRow || columnId != m_editColumn)
@@ -1888,12 +1888,12 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 		// there, is not done.
 		if (m_formOwner == nullptr)
 			return false;
-		const ibActionID id = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Id);
+		const ibActionId id = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Id);
 		const ibStandardCommandSet actions = GetStandardCommands(m_formOwner->GetTypeForm());
 		bool offered = false;
 		for (unsigned int idx = 0; idx < actions.GetCount() && !offered; idx++)
-			offered = actions.GetID(idx) == id;
-		if (!offered || (m_formOwner->IsViewOnly() && actions.GetModifiesDataByID(id)))
+			offered = actions.GetId(idx) == id;
+		if (!offered || (m_formOwner->IsViewOnly() && actions.GetModifiesDataById(id)))
 			return false;
 		CallAsAction(id, m_formOwner);
 		return true;
@@ -1922,22 +1922,22 @@ bool ibValueModelTableBox::OnCellEvent(ibProtocol::ibEvent::ibKind event, const 
 	ibValueModelTableBoxColumn* const column = FindColumn(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column));
 	if (column == nullptr || !OnCurrentRowChanged(rowHandle))
 		return false;
-	OnCurrentColumnChanged(column->GetControlID());
+	OnCurrentColumnChanged(column->GetControlId());
 
 	switch (event) {
 	case ibProtocol::ibEvent::ibKind::Input:
 		// The client opened its editor on the cell — the table takes it, or the next frame (no Edit) closes it.
-		if (OnCellEditStarting(rowHandle, column->GetControlID())) {
+		if (OnCellEditStarting(rowHandle, column->GetControlId())) {
 			m_editRow = rowHandle;
-			m_editColumn = column->GetControlID();
+			m_editColumn = column->GetControlId();
 		}
-		else if (m_editRow == rowHandle && m_editColumn == column->GetControlID())
+		else if (m_editRow == rowHandle && m_editColumn == column->GetControlId())
 			m_editRow = 0;
 		return true;
 	case ibProtocol::ibEvent::ibKind::Toggle:
 		// A flag's box clicked — an edit begun and committed at once, so asked of the table as an editor is (a read-only
 		// column, a row the model does not let edit take none)…
-		if (!OnCellEditStarting(rowHandle, column->GetControlID()))
+		if (!OnCellEditStarting(rowHandle, column->GetControlId()))
 			return true;
 		[[fallthrough]];
 	case ibProtocol::ibEvent::ibKind::Change:
@@ -1984,13 +1984,13 @@ bool ibValueModelTableBox::OnCurrentRowChanged(std::int32_t rowHandle)
 	return true;
 }
 
-void ibValueModelTableBox::OnCurrentColumnChanged(const ibFormID& columnId)
+void ibValueModelTableBox::OnCurrentColumnChanged(const ibFormId& columnId)
 {
 	m_currentColumn = FindColumn(columnId) != nullptr ? columnId : 0;
 	m_clientColumn = m_currentColumn;
 }
 
-bool ibValueModelTableBox::OnColumnClick(const ibFormID& columnId)
+bool ibValueModelTableBox::OnColumnClick(const ibFormId& columnId)
 {
 	// Everything on the TABLE: its model's composer is poked and the rows re-read — the backend stays
 	// blind (no sort method / no dispatch). The same shape the settings window uses (the setting on the
@@ -2028,16 +2028,16 @@ bool ibValueModelTableBox::OnColumnClick(const ibFormID& columnId)
 // the same story: the column goes to that holder's control (a group, or the table itself — what "not in
 // any group" means on a form) at that place. Two answers to "who holds it" is precisely how the tree and
 // the form used to disagree.
-bool ibValueModelTableBox::OnColumnMoved(const ibFormID& columnId, const ibFormID& holderId, unsigned int position)
+bool ibValueModelTableBox::OnColumnMoved(const ibFormId& columnId, const ibFormId& holderId, unsigned int position)
 {
 	ibValueModelTableBoxColumn* column = FindColumn(columnId);
 	if (column == nullptr)
 		return false;
 
 	ibValueFrame* holder = this;
-	if (holderId != 0 && holderId != GetControlID()) {
+	if (holderId != 0 && holderId != GetControlId()) {
 		ibValueModelTableBoxColumnGroup* group =
-			m_formOwner != nullptr ? dynamic_cast<ibValueModelTableBoxColumnGroup*>(FindControlByID(holderId)) : nullptr;
+			m_formOwner != nullptr ? dynamic_cast<ibValueModelTableBoxColumnGroup*>(FindControlById(holderId)) : nullptr;
 		if (group == nullptr || group->GetOwner() != this)
 			return false;
 		holder = group;
@@ -2054,7 +2054,7 @@ bool ibValueModelTableBox::OnColumnMoved(const ibFormID& columnId, const ibFormI
 	return true;
 }
 
-void ibValueModelTableBox::OnColumnResized(const ibFormID& columnId, int width)
+void ibValueModelTableBox::OnColumnResized(const ibFormId& columnId, int width)
 {
 	// THE WIDTH THE COLUMN ASKS FOR, not the one it currently shows.
 	//
@@ -2105,7 +2105,7 @@ void ibValueModelTableBox::OnRowActivated(std::int32_t rowHandle)
 	if (!OnCurrentRowChanged(rowHandle))
 		return;
 
-	const ibFormID editColumn = ActivateRow(FindRow(rowHandle));
+	const ibFormId editColumn = ActivateRow(FindRow(rowHandle));
 	if (editColumn != 0) {
 		m_editRow = rowHandle;
 		m_editColumn = editColumn;
@@ -2119,7 +2119,7 @@ void ibValueModelTableBox::OnRowActivated(std::int32_t rowHandle)
 // Double-click / Enter dispatch: choice → SELECT; a row with an editable cell → the client's inline editor
 // (on the column answered); a read-only row → open its VALUE (the model's ActivateItem raises the object
 // form — a list / register recorder).
-ibFormID ibValueModelTableBox::ActivateRow(const ibDataViewItem& item)
+ibFormId ibValueModelTableBox::ActivateRow(const ibDataViewItem& item)
 {
 	if (!item.IsOk() || m_tableModel == nullptr)
 		return 0;
@@ -2130,13 +2130,13 @@ ibFormID ibValueModelTableBox::ActivateRow(const ibDataViewItem& item)
 	}
 
 	if (const ibValueModelTableBoxColumn* column = FindEditableColumn(item))
-		return column->GetControlID();               // editable cell → the client opens its editor there
+		return column->GetControlId();               // editable cell → the client opens its editor there
 
 	m_tableModel->ActivateItem(item, m_formOwner);  // none → open the row's value (a list opens its object form)
 	return 0;
 }
 
-bool ibValueModelTableBox::OnCellEditStarting(std::int32_t rowHandle, const ibFormID& columnId) const
+bool ibValueModelTableBox::OnCellEditStarting(std::int32_t rowHandle, const ibFormId& columnId) const
 {
 	// A cell whose column is read-only (a dot-path / header column, a view-only form) or whose row the model
 	// does not let edit (a group heading, a list row) takes no editor — the window's veto, said before it opens.
@@ -2165,7 +2165,7 @@ ibValueModelTableBoxColumn* ibValueModelTableBox::FindEditableColumn(const ibDat
 	return nullptr;
 }
 
-ibValueModelTableBoxColumn* ibValueModelTableBox::FindColumn(const ibFormID& columnId) const
+ibValueModelTableBoxColumn* ibValueModelTableBox::FindColumn(const ibFormId& columnId) const
 {
 	if (columnId == 0)
 		return nullptr;
@@ -2174,7 +2174,7 @@ ibValueModelTableBoxColumn* ibValueModelTableBox::FindColumn(const ibFormID& col
 	std::vector<ibValueModelTableBoxColumn*> columns;
 	CollectColumns(this, columns);
 	for (ibValueModelTableBoxColumn* column : columns) {
-		if (column->GetControlID() == columnId)
+		if (column->GetControlId() == columnId)
 			return column;
 	}
 	return nullptr;

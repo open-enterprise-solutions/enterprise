@@ -310,7 +310,7 @@ ibString BindAtCreation(ibValueMetaObject* created, const ibString& property, co
 
 	for (const ibString& target : targets) {
 		ibDataNode params;
-		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)created->GetMetaID()));
+		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)created->GetAppMetaId()));
 		params.AddField(ibT("property"), ibDataValue::String(property));
 		params.AddField(ibT("target"), ibDataValue::String(target));
 
@@ -377,7 +377,7 @@ void CollectNeighbours(const ibValueMetaObject* node, const ibValueMetaObject* s
 
 		if (NearlyTheSameName(name, child->GetName()) && into.size() < 8) {
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)child->GetMetaID()));
+			entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)child->GetAppMetaId()));
 			entry->SetValue(ibT("name"), child->GetName());
 			entry->SetValue(ibT("kind"), child->GetClassName());
 			// WHERE IT BELONGS — the half that turns "something similar exists" into a decision.
@@ -547,7 +547,7 @@ public:
 		// ⚠ A COMPOSER IS A TEMPLATE OF THE COMPOSER KIND since 2026-11-03 — the word stays, for whoever learnt it, and
 		// makes a template of that kind (its kind, set below).
 		const bool composerKind = kind.IsSameAs(ibT("Composer"), false);
-		const ibClassID clsid = composerKind ? g_metaTemplateCLSID : ibResolveMetaKind(metaData, kind);
+		const ibClassId clsid = composerKind ? g_metaTemplateCLSID : ibResolveMetaKind(metaData, kind);
 		if (clsid == 0) {
 			refusal = ibString::Format(
 				ibMcpText("'%s' is not a kind of metadata object in this application."), kind);
@@ -560,7 +560,7 @@ public:
 		ibValueMetaObject* parent = nullptr;
 		if (auto parentId = params.FindField(ArgParentId().Name())) {
 			if (parentId->Kind() == ibDataKind::Number) {
-				parent = ibFindMetaObjectById(metaData, (ibMetaID)parentId->AsInt());
+				parent = ibFindMetaObjectById(metaData, (ibMetaId)parentId->AsInt());
 				if (parent == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						parentId->AsNumber().ToString());
@@ -987,14 +987,14 @@ public:
 		// list of what it accepts."*
 		//
 		// ⚠ UNATTACHED IS THE WHOLE TRICK. Parent is null, so it is created through the value
-		// registry and never enters the application: no metaID is spent, no lifecycle event
+		// registry and never enters the application: no metaId is spent, no lifecycle event
 		// fires, the tree is told nothing and there is nothing to undo. It is a question, not a
 		// creation — which is why this does not go through ibMetaData::CreateMetaObject.
 		const ibString askedKind = ArgAcceptsKind().Text(params);
 
 		if (!askedKind.IsEmpty()) {
 
-			const ibClassID clsid = ibResolveMetaKind(metaData, askedKind);
+			const ibClassId clsid = ibResolveMetaKind(metaData, askedKind);
 			if (clsid == 0) {
 				refusal = ibString::Format(
 					ibMcpText("'%s' is not a kind of metadata object in this application."), askedKind);
@@ -1024,7 +1024,7 @@ public:
 			ibValueMetaObject* root = nullptr;
 
 			if (ArgParentId().Given(params)) {
-				root = ibFindMetaObjectById(metaData, (ibMetaID)ArgParentId().Whole(params));
+				root = ibFindMetaObjectById(metaData, (ibMetaId)ArgParentId().Whole(params));
 				if (root == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."),
 						(int)ArgParentId().Whole(params));
@@ -1093,7 +1093,7 @@ public:
 		ibValueMetaObject* object = nullptr;
 		if (auto id = params.FindField(ArgId().Name())) {
 			if (id->Kind() == ibDataKind::Number) {
-				object = ibFindMetaObjectById(metaData, (ibMetaID)id->AsInt());
+				object = ibFindMetaObjectById(metaData, (ibMetaId)id->AsInt());
 				if (object == nullptr) {
 					refusal = ibString::Format(ibMcpText("Nothing in this application has id %s."),
 						id->AsNumber().ToString());
@@ -1228,13 +1228,13 @@ public:
 		if (metaData == nullptr)
 			return false;
 
-		const std::int32_t asked = (std::int32_t)ArgId().Whole(params);
+		const ibAppMetaId asked = (std::int32_t)ArgId().Whole(params);
 		if (asked <= 0) {
 			refusal = ibMcpText("Pass the object's NodeId.");
 			return false;
 		}
 
-		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)asked);
+		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)asked);
 		if (object == nullptr) {
 			refusal = ibString::Format(
 				ibMcpText("Nothing in this application has id %i."), (int)asked);
@@ -1243,7 +1243,7 @@ public:
 
 		// SAID BEFORE IT IS TRUE, because afterwards there is nothing left to name.
 		const ibString name = object->GetName();
-		const std::int32_t      id = (std::int32_t)object->GetMetaID();
+		const ibAppMetaId      id = (std::int32_t)object->GetAppMetaId();
 
 		// AN APPLICATION IS NOT AN OBJECT, and deleting the root would take the
 		// whole tree with it. There is no legitimate caller for that here.
@@ -1300,13 +1300,13 @@ public:
 		if (metaData == nullptr)
 			return false;
 
-		const std::int32_t asked = (std::int32_t)ArgId().Whole(params);
+		const ibAppMetaId asked = (std::int32_t)ArgId().Whole(params);
 		if (asked <= 0) {
 			refusal = ibMcpText("Pass the object's NodeId.");
 			return false;
 		}
 
-		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)asked);
+		ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)asked);
 		if (object == nullptr) {
 			refusal = ibString::Format(
 				ibMcpText("Nothing in this application has id %i."), (int)asked);
@@ -1346,7 +1346,7 @@ public:
 		}
 
 		result.SetValue(ibT("name"), object->GetName());
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetMetaID()));
+		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
 		result.AddField(ibT("moved"), ibDataValue::Bool(parent->GetChildPosition(object) != from));
 
 		// WHAT THE ORDER IS NOW, of the objects of the same kind - the answer to "did that put it where
@@ -1503,7 +1503,7 @@ public:
 					  "the set and tells the other end of the relationship; pass `remove` to take "
 					  "one out, or `only` when replacing the set really is what you mean. Called "
 					  "without a target it reads back what is bound."),
-				name, (int)object->GetMetaID(), name);
+				name, (int)object->GetAppMetaId(), name);
 			return false;
 		}
 
@@ -1774,7 +1774,7 @@ public:
 					}
 					const ibString name = said.AsString();
 					const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(name);
-					const ibClassID named = ctor != nullptr ? ctor->GetClassType() : 0;
+					const ibClassId named = ctor != nullptr ? ctor->GetClassType() : 0;
 					if (named == 0) {
 						refusal = ibString::Format(
 							ibMcpText("'%s' in Types is not a type this application knows. type_list shows the names."), name);
@@ -1816,10 +1816,10 @@ public:
 			return true;
 		}
 
-		ibClassID clsid = 0;
+		ibClassId clsid = 0;
 		if (auto typeId = params.FindField(ArgTypeId().Name())) {
 			if (typeId->Kind() == ibDataKind::Number)
-				clsid = (ibClassID)typeId->AsUInt();
+				clsid = (ibClassId)typeId->AsUInt();
 		}
 
 		if (clsid == 0) {
@@ -1852,13 +1852,13 @@ public:
 		// ibBackendTypeApplicationFactory. Something that is not one cannot be asked, and is not refused for
 		// failing to answer a question it was never given.
 		const ibBackendTypeApplicationFactory* field = dynamic_cast<const ibBackendTypeApplicationFactory*>(object);
-		std::vector<ibClassID> allowed;
+		std::vector<ibClassId> allowed;
 		if (field != nullptr)
 			ibBackendTypeApplicationFactory::GetTypesByFilter(field->GetFilterDataType(), metaData, allowed);
 		if (!allowed.empty() && std::find(allowed.begin(), allowed.end(), clsid) == allowed.end()) {
 			ibString offered;
-			for (const ibClassID& may : allowed) {
-				const ibString name = metaData->GetNameObjectFromID(may);
+			for (const ibClassId& may : allowed) {
+				const ibString name = metaData->GetNameObjectFromId(may);
 				if (!name.IsEmpty())
 					offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << name;
 			}
@@ -1960,9 +1960,9 @@ namespace {
 
 // ONE ENTRY OF A LIST A PROPERTY ANSWERED, BY NAME — its id, or 0; `offered` gets every name the list has.
 // The verbs below name the parts of what they set this way, each part out of the property's own list.
-ibMetaID Named(const ibPropertyChoiceList& list, const ibString& asked, ibString& offered)
+ibMetaId Named(const ibPropertyChoiceList& list, const ibString& asked, ibString& offered)
 {
-	ibMetaID found = 0;
+	ibMetaId found = 0;
 	for (unsigned int idx = 0; idx < list.GetCount(); idx++) {
 		offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << list.GetName(idx);
 		if (list.GetName(idx).IsSameAs(asked, false))
@@ -2009,7 +2009,7 @@ class ibMcpToolMetadataSetSchedule : public ibMcpTool {
 	// The schedule as names, for the answer.
 	static void Say(const ibMetaData* metaData, const ibCalcScheduleDescription& scheduleDesc, ibDataNode& result)
 	{
-		const auto nameOf = [metaData](ibMetaID id) -> ibString {
+		const auto nameOf = [metaData](ibMetaId id) -> ibString {
 			const ibValueMetaObject* object = id != 0 ? metaData->FindAnyObjectByFilter(id, true) : nullptr;
 			return object != nullptr ? object->GetName() : ibString();
 		};
@@ -2078,7 +2078,7 @@ public:
 			ibString offered;
 			ibPropertyChoiceList registers;
 			property->GetValueList(registers);
-			const ibMetaID schedule = Named(registers, registerName, offered);
+			const ibAppMetaId schedule = Named(registers, registerName, offered);
 			if (schedule == 0) {
 				refusal = offered.IsEmpty()
 					? ibMcpText("This application has no information register to hold a schedule.")
@@ -2090,7 +2090,7 @@ public:
 			// ONE PART OF THE SCHEDULE BY NAME, among those the property offers — or the refusal that lists them.
 			const auto pick = [&refusal, &registerName](const ibPropertyChoiceList& list, const ibString& asked, const ibString& what) {
 				ibString fits;
-				const ibMetaID picked = Named(list, asked, fits);
+				const ibAppMetaId picked = Named(list, asked, fits);
 				if (picked == 0)
 					refusal = fits.IsEmpty()
 						? ibString::Format(ibMcpText("'%s' has no %s."), registerName, what)
@@ -2101,10 +2101,10 @@ public:
 			ibPropertyChoiceList values, dates;
 			property->GetScheduleValueList(scheduleDesc, values);
 			property->GetScheduleDateList(scheduleDesc, dates);
-			const ibMetaID value = pick(values, ArgScheduleValue().Text(params), ibMcpText("resource holding a number"));
+			const ibAppMetaId value = pick(values, ArgScheduleValue().Text(params), ibMcpText("resource holding a number"));
 			if (value == 0)
 				return false;
-			const ibMetaID date = pick(dates, ArgScheduleDate().Text(params), ibMcpText("dimension holding a date"));
+			const ibAppMetaId date = pick(dates, ArgScheduleDate().Text(params), ibMcpText("dimension holding a date"));
 			if (date == 0)
 				return false;
 			scheduleDesc.SetSchedule(schedule, value, date);
@@ -2115,7 +2115,7 @@ public:
 				for (const auto& link : links->Fields()) {
 
 					ibString linkable;
-					const ibMetaID dimension = Named(dimensions, link.first, linkable);
+					const ibAppMetaId dimension = Named(dimensions, link.first, linkable);
 					if (dimension == 0) {
 						refusal = ibString::Format(ibMcpText("'%s' is not a dimension of '%s' to link through (the date is not one). It has: %s."),
 							link.first, registerName, linkable);
@@ -2125,7 +2125,7 @@ public:
 					ibString fits;
 					ibPropertyChoiceList fields;
 					property->GetScheduleFieldList(dimension, fields);
-					const ibMetaID field = Named(fields, link.second.Kind() == ibDataKind::String ? link.second.AsString() : ibString(), fits);
+					const ibAppMetaId field = Named(fields, link.second.Kind() == ibDataKind::String ? link.second.AsString() : ibString(), fits);
 					if (field == 0) {
 						refusal = fits.IsEmpty()
 							? ibString::Format(ibMcpText("'%s' has no dimension whose type meets '%s' - a dimension of the schedule links to a dimension."), object->GetName(), link.first)
@@ -2291,7 +2291,7 @@ public:
 				ibString offered;
 				ibPropertyChoiceList fields;
 				linkProperty->GetValueList(fields);
-				const ibMetaID row = Named(fields, governing, offered);
+				const ibMetaId row = Named(fields, governing, offered);
 				const ibVariantChoiceLink* chosen = nullptr;
 				for (unsigned int idx = 0; row != 0 && idx < fields.GetCount(); idx++) {
 					if (fields.GetId(idx) == row)
@@ -2324,10 +2324,10 @@ public:
 				ibFieldReferenceTypes(object, types);
 
 				ibString offered;
-				std::vector<ibClassID> named;
+				std::vector<ibClassId> named;
 				for (unsigned int idx = 0; idx < types.GetCount(); idx++) {
-					const ibClassID clsid = metaData->GetIDObjectFromMetaID((ibMetaID)types.GetId(idx), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
-					const ibString typeName = metaData->GetNameObjectFromID(clsid);
+					const ibClassId clsid = metaData->GetIdObjectFromMetaId((ibMetaId)types.GetId(idx), ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
+					const ibString typeName = metaData->GetNameObjectFromId(clsid);
 					offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << typeName;
 					if (typeName.IsSameAs(governed, false) || types.GetName(idx).IsSameAs(governed, false))
 						named.push_back(clsid);
@@ -2443,15 +2443,15 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 			if (!section->GetParent()->ConvertToValue(data))
 				return false;
 			const ibValuePtr<ibValueRecordDataObject> object = data->CreateRecordDataObjectValue();
-			if (!object || !AddLine(object->GetTableByMetaID(section->GetMetaID()), into))
+			if (!object || !AddLine(object->GetTableByMetaId(section->GetAppMetaId()), into))
 				return false;
 			into.object = object;
 			into.holder.m_source = object;   // …and the header above the row, for a link that names it
 			into.write = [object, section, line = into.line](const ibValueMetaObjectAttributeBase* neighbour, const ibValue& value) {
 				ibValueModel::ibValueModelReturnLine* row = nullptr;
 				if (neighbour->GetParent() == section && line.ConvertToValue(row))
-					return row->SetValueByMetaID(neighbour->GetMetaID(), value);
-				return object->SetValueByMetaID(neighbour->GetMetaID(), value);
+					return row->SetValueByMetaId(neighbour->GetAppMetaId(), value);
+				return object->SetValueByMetaId(neighbour->GetAppMetaId(), value);
 			};
 			return true;
 		}
@@ -2462,7 +2462,7 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 				into.object = record;
 				into.holder = ibChoiceHolder(record);
 				into.write = [record](const ibValueMetaObjectAttributeBase* neighbour, const ibValue& value) {
-					return record->SetValueByMetaID(neighbour->GetMetaID(), value);
+					return record->SetValueByMetaId(neighbour->GetAppMetaId(), value);
 				};
 				return true;
 			}
@@ -2472,7 +2472,7 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 			into.object = set;
 			into.write = [line = into.line](const ibValueMetaObjectAttributeBase* neighbour, const ibValue& value) {
 				ibValueModel::ibValueModelReturnLine* row = nullptr;
-				return line.ConvertToValue(row) && row->SetValueByMetaID(neighbour->GetMetaID(), value);
+				return line.ConvertToValue(row) && row->SetValueByMetaId(neighbour->GetAppMetaId(), value);
 			};
 			return true;
 		}
@@ -2485,7 +2485,7 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 			into.object = object;
 			into.holder = ibChoiceHolder(object);
 			into.write = [object](const ibValueMetaObjectAttributeBase* neighbour, const ibValue& value) {
-				return object->SetValueByMetaID(neighbour->GetMetaID(), value);
+				return object->SetValueByMetaId(neighbour->GetAppMetaId(), value);
 			};
 			return true;
 		}
@@ -2612,7 +2612,7 @@ public:
 		}
 
 		// ---- the condition, as the control asks for it ------------------------------------------
-		const ibChoiceCondition condition = ibChoiceLinkResolver::Resolve(at.holder, field->GetMetaID());
+		const ibChoiceCondition condition = ibChoiceLinkResolver::Resolve(at.holder, field->GetMetaId());
 
 		// ⭐ WHAT A LINK BY TYPE SETTLES, ASKED THE WAY A WRITE ASKS IT. A condition used to carry a
 		// settled type description computed here a second way; it narrowed no list and this report was
@@ -2621,18 +2621,18 @@ public:
 		ibValue broughtIn;
 		if (!ibChoiceLinkResolver::Adjust(at.holder, field->GetTypeLink(), ibValue(), broughtIn))
 			broughtIn = field->AdjustValue(ibValue());   // the field's own adjustment, as the write falls back to
-		const ibClassID settled = field->GetTypeLink().IsOk() ? broughtIn.GetClassType() : 0;
+		const ibClassId settled = field->GetTypeLink().IsOk() ? broughtIn.GetClassType() : 0;
 
 		std::vector<ibDataValue> types;
-		std::vector<ibClassID> lists;
-		const auto offer = [&lists](const ibClassID& list) {
+		std::vector<ibClassId> lists;
+		const auto offer = [&lists](const ibClassId& list) {
 			if (std::find(lists.begin(), lists.end(), list) == lists.end())
 				lists.push_back(list);
 		};
-		for (const ibClassID& clsid : ibOpenBarriers(field->GetTypeValueDesc(), metaData).GetClsidList()) {
+		for (const ibClassId& clsid : ibOpenBarriers(field->GetTypeValueDesc(), metaData).GetClsidList()) {
 			if (settled != 0 && clsid != settled)
 				continue;   // the link has decided this field's type; the rest is not on offer
-			types.push_back(ibDataValue::String(metaData->GetNameObjectFromID(clsid)));
+			types.push_back(ibDataValue::String(metaData->GetNameObjectFromId(clsid)));
 			// A reference opens its list; an "any" — CatalogRef, AnyRef — any list of its facade, every reference
 			// its bits admit (ibOpenBarriers), as the picker offers them: nothing opens "a CatalogRef", and a barrier
 			// left with none opens nothing.
@@ -2649,12 +2649,12 @@ public:
 		result.AddField(ibT("parameters"), ibDataValue::Child(parameters));
 
 		// ---- which list opens -------------------------------------------------------------------
-		ibClassID chosen = lists.size() == 1 ? lists.front() : 0;
+		ibClassId chosen = lists.size() == 1 ? lists.front() : 0;
 		if (ArgList().Given(params)) {
 			chosen = 0;
 			ibString named;
-			for (const ibClassID& clsid : lists) {
-				const ibString name = metaData->GetNameObjectFromID(clsid);
+			for (const ibClassId& clsid : lists) {
+				const ibString name = metaData->GetNameObjectFromId(clsid);
 				named << (named.IsEmpty() ? ibT("") : ibT(", ")) << name;
 				if (name.IsSameAs(ArgList().Text(params), false))
 					chosen = clsid;
@@ -2679,10 +2679,10 @@ public:
 		ibValueMetaObjectRecordDataRef* reference = nullptr;
 		if (target == nullptr || !target->ConvertToValue(reference)) {
 			refusal = ibString::Format(ibMcpText("'%s' is not a list this application can open."),
-				metaData->GetNameObjectFromID(chosen));
+				metaData->GetNameObjectFromId(chosen));
 			return false;
 		}
-		result.SetValue(ibT("list"), metaData->GetNameObjectFromID(chosen));
+		result.SetValue(ibT("list"), metaData->GetNameObjectFromId(chosen));
 
 		// ⭐ THE LIST A CHOICE FORM OPENS — its creator, handed the request the control hands a form. The
 		// narrowing is the creator's (a filter per parameter); a hierarchy's tree is not, so the rows come
@@ -2710,7 +2710,7 @@ public:
 					const ibValueMetaObjectAttributeBase* filled =
 						creatable->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(parameter.first);
 					ibValue value;
-					if (filled != nullptr && born->GetValueByMetaID(filled->GetMetaID(), value))
+					if (filled != nullptr && born->GetValueByMetaId(filled->GetAppMetaId(), value))
 						with->SetValue(parameter.first, Spelled(value));
 				}
 				result.AddField(ibT("born_with"), ibDataValue::Child(with));

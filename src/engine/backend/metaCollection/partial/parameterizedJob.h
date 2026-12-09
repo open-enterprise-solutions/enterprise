@@ -110,8 +110,8 @@ public:
 		eExecuteValue = 28,
 	};
 
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 	// CALL THE HANDLER for one row — resolve the manager module and run JobProcessing(Ref). The one
 	// entry every initiator goes through; none of them brings a mechanism of its own.
@@ -165,7 +165,7 @@ public:
 	}
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -214,7 +214,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectRefValue(ibObjectMode mode, const ibGuid& guid = ibNullGuid) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 	virtual bool ReadData(const ibDataNode& node) override;
@@ -264,7 +264,7 @@ private:
 		for (auto object : GetFormArrayObject()) {
 			if (!object->IsAllowed()) continue;
 			if (formType == object->GetTypeForm())
-				prop->AppendItem(object->GetName(), object->GetMetaID(), object->GetClassType(), object);
+				prop->AppendItem(object->GetName(), object->GetMetaId(), object->GetClassType(), object);
 		}
 		return true;
 	}
@@ -308,7 +308,7 @@ private:
 		ibValueMetaObjectCompositeData::CreateDate(ibT("LastRun"), _("Last run"), _("When the row's job last started - written by the job manager; the next run is counted from it."), ibDateFractions::ibDateFractions_DateTime));
 	// NextRun is DERIVED — the column exists so the requisite has a name, a type and a place on a
 	// form, but nothing ever writes it: the value is generated when it is read (see the object's
-	// GetValueByMetaID). No index, therefore, and no ordering by it — there is nothing in the
+	// GetValueByMetaId). No index, therefore, and no ordering by it — there is nothing in the
 	// column to order by.
 	ibPropertyPredefined<>* m_propertyAttributeNextRun = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined,
 		ibValueMetaObjectCompositeData::CreateDate(ibT("NextRun"), _("Next run"), _("When the row's job is due next, worked out from its schedule and last run each time it is read. Nothing stores it, so it cannot be written, indexed or ordered by."), ibDateFractions::ibDateFractions_DateTime));
@@ -344,7 +344,7 @@ public:
 	// value is a pure function of (schedule, last run) generated at the moment it is asked. One
 	// interception, so every reader — the card, script, a control bound to the requisite — gets
 	// the same computed answer through the door they already use.
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const override;
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
 
 	// WRITE — the base write, then this row's own entry in the scheduler.
 	//
@@ -371,12 +371,12 @@ public:
 	bool ExecuteJob();
 
 protected:
-	virtual ibFormID GetCurrentObjectFormID() const override;
+	virtual ibFormId GetCurrentObjectFormId() const override;
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
 	friend class ibValue;

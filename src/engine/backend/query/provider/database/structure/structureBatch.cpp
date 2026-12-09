@@ -318,7 +318,7 @@ const ibColumnSlot* SlotByName(const std::vector<ibColumnSlot>& layout, const ib
 //  derived-table rebuild decision asks the identical question of a key column and must get the
 //  identical answer. An alter still fires here only when the physical type actually changes.)
 
-bool DescContainsClsid(const ibTypeDescription& td, const ibClassID& clsid)
+bool DescContainsClsid(const ibTypeDescription& td, const ibClassId& clsid)
 {
 	for (const auto& c : td.GetClsidList())
 		if (c == clsid) return true;
@@ -337,9 +337,9 @@ ibQueryExprPtr OfType(const ibString& fieldName, int typeTag)
 	return ibBinOp(ibQueryBinOp::Eq, ibCol(fieldName + ibFieldSuffix(ibColumnRole::Discriminator)), ibConst(ibValue(typeTag)));
 }
 
-ibQueryExprPtr OfTarget(const ibString& fieldName, ibClassID clsid)
+ibQueryExprPtr OfTarget(const ibString& fieldName, ibClassId clsid)
 {
-	// clsid is a 64-bit ibClassID — bind through ibNumber: ibValue has no 64-bit integer ctor.
+	// clsid is a 64-bit ibClassId — bind through ibNumber: ibValue has no 64-bit integer ctor.
 	return ibBinOp(ibQueryBinOp::And,
 		OfType(fieldName, ibPersistedTypeTag(ibColumnRole::ReferenceType)),
 		ibBinOp(ibQueryBinOp::Eq, ibCol(fieldName + ibFieldSuffix(ibColumnRole::ReferenceType)), ibConst(ibValue(ibNumber(clsid)))));
@@ -490,7 +490,7 @@ long long DiffColumnInto(ibStructureBatch& batch, const std::shared_ptr<const ib
 	// shared pair when a reference field merely RETARGETED, e.g. ref-A -> ref-B: createdRef={B}, removedRef
 	// ={A} hit the "all targets gone" DROP and skipped the "newly needed" ADD, so the next write hit
 	// "FLDxxxx_RTRef unknown".) Per-clsid still matters for CLEARING stale rows of a dropped target.
-	std::set<ibClassID> createdRef, currentRef, removedRef;
+	std::set<ibClassId> createdRef, currentRef, removedRef;
 	for (auto clsid : srcTypeDesc.GetClsidList())
 		if (!DescContainsClsid(dstTypeDesc, clsid) && IsReference(clsid))
 			createdRef.insert(clsid);

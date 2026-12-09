@@ -13,15 +13,15 @@ struct ibSourceHop;   // {id, expected type} — GetValueAsPath returns the hop 
 //base property for "source"
 class BACKEND_API ibPropertySource : public ibProperty {
 	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibValueTypes& type);
-	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibClassID& id);
+	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibClassId& id);
 	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibTypeDescription& typeDesc);
-	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibMetaID& id);
+	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibSourceId& id);
 	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibGuid& id, bool fillTypeDesc = true);
 	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibSourceDescription& desc);
 public:
 
 #pragma region _value_
-	ibMetaID GetValueAsSource() const;
+	ibSourceId GetValueAsSource() const;
 	ibGuid GetValueAsSourceGuid() const;
 	ibTypeDescription& GetValueAsTypeDesc(bool fillTypeDesc = true) const;
 
@@ -39,7 +39,7 @@ public:
 	// same string the studio shows and the composer's ORDER BY / Filter dot-walks. "<not selected>" when unbound.
 	ibString GetValueAsString() const;
 
-	void SetValue(const ibMetaID& val);
+	void SetValue(const ibSourceId& val);
 	void SetValue(const ibGuid& val, bool fillTypeDesc = true);
 	void SetValue(const ibTypeDescription& val);
 	void SetValue(const ibSourceDescription& val);
@@ -67,7 +67,7 @@ public:
 	{
 	}
 
-	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibClassID& clsid)
+	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibClassId& clsid)
 		: ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), clsid))
 	{
 	}
@@ -77,7 +77,7 @@ public:
 	{
 	}
 
-	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibClassID& clsid)
+	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibClassId& clsid)
 		: ibProperty(cat, name, label, CreateVariantData(cat->GetPropertyObject(), clsid))
 	{
 	}
@@ -87,7 +87,7 @@ public:
 	{
 	}
 
-	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString, const ibClassID& clsid)
+	ibPropertySource(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString, const ibClassId& clsid)
 		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject(), clsid))
 	{
 	}

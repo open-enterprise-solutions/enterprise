@@ -25,7 +25,7 @@ struct ibKnownQueryFields {
 
 // …and a dynamic list's, by its main table and text.
 struct ibKnownListFields {
-	ibMetaID       m_mainTable = wxNOT_FOUND;
+	ibAppMetaId       m_mainTable = wxNOT_FOUND;
 	ibString       m_text;
 	ibProtocolNode m_answer;
 };
@@ -75,7 +75,7 @@ void ibQueryFieldsForget(long long tabId)
 namespace {
 
 // THE TAB'S ANSWER FOR A DYNAMIC LIST (Kind Source {Id, Text}) — asked once per main table and text, kept by the tab.
-bool FetchListSource(ibMetaID mainTable, const ibString& text, const ibMetaData* metaData, ibProtocolNode& answer)
+bool FetchListSource(ibAppMetaId mainTable, const ibString& text, const ibMetaData* metaData, ibProtocolNode& answer)
 {
 	if (metaData == nullptr || metaData->GetTabId() == 0)
 		return false;
@@ -101,7 +101,7 @@ bool FetchListSource(ibMetaID mainTable, const ibString& text, const ibMetaData*
 
 } // namespace
 
-std::vector<ibSettingsPlainField> ibListSourceFields(ibMetaID mainTable, const ibString& text, const ibMetaData* metaData,
+std::vector<ibSettingsPlainField> ibListSourceFields(ibAppMetaId mainTable, const ibString& text, const ibMetaData* metaData,
 	ibString* error)
 {
 	if (error != nullptr)
@@ -116,7 +116,7 @@ std::vector<ibSettingsPlainField> ibListSourceFields(ibMetaID mainTable, const i
 	return ibReadSettingsFields(answer.FindChild(ibProtocol::ibView::ibComposer::Fields));
 }
 
-ibString ibQueryTextOfSource(ibMetaID mainTable, const ibMetaData* metaData)
+ibString ibQueryTextOfSource(ibAppMetaId mainTable, const ibMetaData* metaData)
 {
 	// …the same answer, for the main table alone: the server writes its query with the fields (Text).
 	ibProtocolNode answer;
@@ -179,7 +179,7 @@ struct ibQueryModelAnswers {
 	ibProtocolNode                         m_sources;
 	std::map<ibString, ibProtocolNode>     m_fields;       // by the source as written (and its slot)
 	std::map<ibString, ibProtocolNode>     m_parameters;   // by the source as written
-	std::map<ibMetaID, ibProtocolNode>     m_expanded;     // by a reference's target
+	std::map<ibAppMetaId, ibProtocolNode>     m_expanded;     // by a reference's target
 };
 
 namespace {
@@ -191,7 +191,7 @@ ibPictureDescription PictureOf(const ibDataValue& picture)
 	const ibString sent = picture.Kind() == ibDataKind::String ? ibString(picture.AsString()) : ibString();
 	unsigned long long id = 0;
 	if (!sent.IsEmpty() && sent.ToULongLong(&id))
-		return ibPictureDescription(static_cast<ibPictureID>(id));
+		return ibPictureDescription(static_cast<ibPictureId>(id));
 	const ibGuid guid(sent);
 	if (!sent.IsEmpty() && guid.isValid())
 		return ibPictureDescription(guid);
@@ -372,7 +372,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetConditionFields
 }
 
 // …A TABLE'S OWN REFERENCE TYPE, from the catalogue's answer (request Sources) — its row's Reference.
-ibClassID ibQueryConstructorModel::ReferenceOfTable(const std::vector<ibString>& path) const
+ibClassId ibQueryConstructorModel::ReferenceOfTable(const std::vector<ibString>& path) const
 {
 	GetSources();   // the answer it is read from
 	for (const ibProtocolNode& row : m_known->m_sources.FindChild(qc::Sources).Children()) {
@@ -384,18 +384,18 @@ ibClassID ibQueryConstructorModel::ReferenceOfTable(const std::vector<ibString>&
 			same = segments[i].AsString().IsSameAs(path[i], false);
 		unsigned long long clsid = 0;
 		if (same && row.GetString(qc::Reference).ToULongLong(&clsid))
-			return static_cast<ibClassID>(clsid);
+			return static_cast<ibClassId>(clsid);
 	}
 	return 0;
 }
 
 // …and the table a reference type names: the row whose Reference it is, its path joined.
-ibString ibQueryConstructorModel::TableOfReference(ibClassID reference) const
+ibString ibQueryConstructorModel::TableOfReference(ibClassId reference) const
 {
 	GetSources();   // the answer it is read from
 	for (const ibProtocolNode& row : m_known->m_sources.FindChild(qc::Sources).Children()) {
 		unsigned long long clsid = 0;
-		if (!row.GetString(qc::Reference).ToULongLong(&clsid) || static_cast<ibClassID>(clsid) != reference)
+		if (!row.GetString(qc::Reference).ToULongLong(&clsid) || static_cast<ibClassId>(clsid) != reference)
 			continue;
 		ibString name;
 		for (const ibProtocolNode& segment : row.GetList(qc::Path))
@@ -422,7 +422,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(con
 
 // ONE LEVEL DOWN A REFERENCE — the composer's Expand, asked of the same tab with the table (what the desktop's factory
 // resolves by its id).
-std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(ibMetaID table) const
+std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(const ibAppMetaId& table) const
 {
 	auto known = m_known->m_expanded.find(table);
 	if (known == m_known->m_expanded.end()) {
@@ -438,7 +438,7 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(ibM
 		ibProtocol::ibView::ibComposer::References);
 }
 
-std::vector<ibMetaID> ibQueryConstructorModel::ConvertToMetaIds(const std::vector<ibClassID>& clsids) const
+std::vector<ibAppMetaId> ibQueryConstructorModel::ConvertToMetaIds(const std::vector<ibClassId>& clsids) const
 {
 	return ibValueReferenceDataObject::ConvertToMetaIds(clsids, m_metaData);
 }

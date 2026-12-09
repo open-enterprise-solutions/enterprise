@@ -25,7 +25,7 @@ public:
 	virtual ibString GetQueryName() const override;   // the section's user-facing name (change ledger)
 	virtual const ibMetaData* GetMetaData() const override;                  // metadata context for column-based value reads
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;    // stated, not derived — see the body (its metaobject is a composite)
-	virtual ibMetaID GetQueryTableId() const override;
+	virtual ibQueryId GetQueryTableId() const override;
 	// The owner reference, as a field of the section — built on demand, kept because a column is
 	// known by its identity: one built anew per call would be another column each time.
 	std::shared_ptr<const ibBackendQueryColumn> OwnerRefColumn() const;
@@ -84,7 +84,7 @@ public:
 	ibItemMode GetTableUse() const { return m_propertyUse->GetValueAsEnum(); }
 
 	ibValueMetaObjectAttributePredefined* GetLineNumber() const { return m_propertyLineNumber->GetMetaObject(); }
-	bool IsLineNumber(const ibMetaID& id) const { return id == (*m_propertyLineNumber)->GetMetaID(); }
+	bool IsLineNumber(const ibAppMetaId& id) const { return id == (*m_propertyLineNumber)->GetAppMetaId(); }
 
 	//get table class
 	ibTypeDescription GetTypeDesc() const;
@@ -94,7 +94,7 @@ public:
 	// object that has sections (nine builders wrote it each). The explorer knows no metaobject.
 	void FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const;
 
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaAttributeCLSID)
 			return clsid;
 		return 0;
@@ -250,8 +250,8 @@ class BACKEND_API ibValueMetaObjectTableDataRef : public ibValueMetaObjectTableD
 		ibASSERT(parentMeta);
 		return ibString::Format(ibT("%s%i_VT%i"),
 			parentMeta->GetClassName(),
-			parentMeta->GetMetaID(),
-			GetMetaID()
+			parentMeta->GetAppMetaId(),
+			GetAppMetaId()
 		);
 	}
 

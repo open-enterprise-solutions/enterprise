@@ -11,10 +11,10 @@
 
 #include <mutex>
 
-bool ibFeatureOptionGate::IsMemberAvailable(const std::set<ibMetaID>& memberOptions, const std::map<ibMetaID, bool>& optionValues)
+bool ibFeatureOptionGate::IsMemberAvailable(const std::set<ibAppMetaId>& memberOptions, const std::map<ibAppMetaId, bool>& optionValues)
 {
 	bool belongsToAny = false;
-	for (const ibMetaID& option : memberOptions) {
+	for (const ibAppMetaId& option : memberOptions) {
 		const auto found = optionValues.find(option);
 		if (found == optionValues.end())
 			continue;   // an option the application no longer has
@@ -25,16 +25,16 @@ bool ibFeatureOptionGate::IsMemberAvailable(const std::set<ibMetaID>& memberOpti
 	return !belongsToAny;
 }
 
-std::map<ibMetaID, bool> ibFeatureOptionGate::EffectiveValues(const std::map<ibMetaID, bool>& own,
-	const std::map<ibMetaID, ibMetaID>& required)
+std::map<ibAppMetaId, bool> ibFeatureOptionGate::EffectiveValues(const std::map<ibAppMetaId, bool>& own,
+	const std::map<ibAppMetaId, ibAppMetaId>& required)
 {
-	std::map<ibMetaID, bool> effective;
+	std::map<ibAppMetaId, bool> effective;
 	for (const auto& option : own) {
 		bool on = true;
-		std::set<ibMetaID> seen;
+		std::set<ibAppMetaId> seen;
 		// Up the chain of requirements, each one ANDed in, until it ends, leaves the application, or
 		// comes back to an option already walked.
-		for (ibMetaID step = option.first; step != ibNOT_FOUND && seen.insert(step).second; ) {
+		for (ibAppMetaId step = option.first; step != ibNOT_FOUND && seen.insert(step).second; ) {
 			const auto value = own.find(step);
 			if (value == own.end())
 				break;
@@ -59,7 +59,7 @@ namespace {
 // and a switch that is rare and deliberate is better answered by a moment everyone can name.
 struct ibFeatureOptionValues {
 	ibString m_applicationMD5;
-	std::map<ibMetaID, bool> m_values;
+	std::map<ibAppMetaId, bool> m_values;
 	bool m_anyOff = false;
 };
 
@@ -97,14 +97,14 @@ const ibFeatureOptionValues& ValuesOf(const ibMetaData* metaData)
 	if (found != s_values.end() && found->second.m_applicationMD5 == configMD5)
 		return found->second;
 
-	std::map<ibMetaID, bool> own;
-	std::map<ibMetaID, ibMetaID> required;
+	std::map<ibAppMetaId, bool> own;
+	std::map<ibAppMetaId, ibAppMetaId> required;
 	for (const ibValueMetaObjectFeatureOption* option :
 			metaData->GetAnyArrayObject<ibValueMetaObjectFeatureOption>(g_metaFeatureOptionCLSID)) {
-		own[option->GetMetaID()] = option->IsOn();
-		const ibMetaID parent = option->GetRequired();
+		own[option->GetAppMetaId()] = option->IsOn();
+		const ibAppMetaId parent = option->GetRequired();
 		if (parent != ibNOT_FOUND)
-			required[option->GetMetaID()] = parent;
+			required[option->GetAppMetaId()] = parent;
 	}
 
 	ibFeatureOptionValues& read = s_values[metaData];
@@ -146,7 +146,7 @@ bool ibFeatureOptionGate::IsAvailable(const ibValueMetaObject* object)
 
 bool ibFeatureOptionGate::IsTypeAvailable(const ibMetaData* metaData, const ibTypeDescription& typeDesc)
 {
-	const std::vector<ibClassID>& types = typeDesc.GetClsidList();
+	const std::vector<ibClassId>& types = typeDesc.GetClsidList();
 	if (metaData == nullptr || types.empty() || !IsRuntime())
 		return true;
 
@@ -155,22 +155,22 @@ bool ibFeatureOptionGate::IsTypeAvailable(const ibMetaData* metaData, const ibTy
 	if (!read.m_anyOff)
 		return true;
 
-	for (const ibClassID& clsid : types) {
+	for (const ibClassId& clsid : types) {
 		// A type that names no single object of this application keeps the field: a primitive, a family
 		// (`CatalogRef` — any catalog), a characteristic (any of its chart's types), an external object
-		// (its id is its own file's). The id of the others carries the metaID of the object it is OF.
+		// (its id is its own file's). The id of the others carries the metaId of the object it is OF.
 		const ibClassKind kind = clsid_kind(clsid);
 		if (!IsMetaValue(clsid) || clsid_is_any(clsid) || IsCharacteristic(clsid)
 			|| kind == ibClassKind_ExternalObject || kind == ibClassKind_ExternalManager)
 			return true;
-		const ibValueMetaObject* object = metaData->FindAnyObjectByFilter(static_cast<ibMetaID>(clsid_metaID(clsid)));
+		const ibValueMetaObject* object = metaData->FindAnyObjectByFilter(static_cast<ibMetaId>(clsid_metaID(clsid)));
 		if (object == nullptr || IsAvailableUnder(object, read))
 			return true;
 	}
 	return false;   // every type it may hold is an object this base does not use
 }
 
-bool ibFeatureOptionGate::IsAvailable(const ibMetaData* metaData, const std::set<ibMetaID>& options)
+bool ibFeatureOptionGate::IsAvailable(const ibMetaData* metaData, const std::set<ibAppMetaId>& options)
 {
 	if (metaData == nullptr || options.empty() || !IsRuntime())
 		return true;

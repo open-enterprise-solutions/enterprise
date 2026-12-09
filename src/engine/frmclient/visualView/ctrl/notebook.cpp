@@ -75,7 +75,7 @@ void ibValueNotebook::SelectActivePage()
 {
 	for (unsigned int i = 0; i < GetChildCount(); i++) {
 		ibValueFrame* const child = GetChild(i);
-		if (child->GetControlID() != m_activePage)
+		if (child->GetControlId() != m_activePage)
 			continue;
 		const int pos = m_notebook->GetPageIndex(child->GetWindow());
 		// No event: the server chose it, the person did not.
@@ -96,9 +96,9 @@ void ibValueNotebook::OnPageChanged(ibAuiNotebookEvent& event)
 	wxWindow* const page = m_notebook->GetPage(event.GetSelection());
 	for (unsigned int i = 0; i < GetChildCount(); i++) {
 		ibValueFrame* const child = GetChild(i);
-		if (child->GetWindow() != page || child->GetControlID() == m_activePage)
+		if (child->GetWindow() != page || child->GetControlId() == m_activePage)
 			continue;
-		m_activePage = child->GetControlID();
+		m_activePage = child->GetControlId();
 
 		// The studio's: the page clicked is selected in its editor (the desktop's SelectControl) - nothing goes to
 		// the server.
@@ -198,7 +198,7 @@ void ibValueNotebookPage::OnSelected()
 	ibValueNotebook* const owner = GetNotebook();
 	if (owner == nullptr)
 		return;
-	owner->m_activePage = GetControlID();
+	owner->m_activePage = GetControlId();
 	owner->SelectActivePage();
 }
 

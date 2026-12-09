@@ -38,11 +38,11 @@ ibQueryRamTable Rows(const std::vector<ibString>& names, const std::vector<std::
 {
 	ibQueryRamTable table;
 	for (size_t i = 0; i < names.size(); ++i)
-		table.AddColumn(static_cast<ibMetaID>(i + 1), names[i], ibTypeDescription());
+		table.AddColumn(static_cast<ibMetaId>(i + 1), names[i], ibTypeDescription());
 	for (const std::vector<ibValue>& cells : rows) {
 		const long at = table.AppendRow();
 		for (size_t i = 0; i < cells.size(); ++i)
-			table.SetCell(at, static_cast<ibMetaID>(i + 1), cells[i]);
+			table.SetCell(at, static_cast<ibMetaId>(i + 1), cells[i]);
 	}
 	return table;
 }

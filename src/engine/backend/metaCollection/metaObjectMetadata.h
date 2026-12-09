@@ -38,7 +38,7 @@ public:
 	bool AccessRight_DataAssistant(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleDataAssistant, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
 #pragma endregion
 
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (
 			clsid == g_metaSharedModuleCLSID ||
 			clsid == g_metaSharedFormCLSID ||
@@ -80,11 +80,11 @@ public:
 	ibProgramSyntax GetCompileSyntax() const { return m_propertySyntax->GetValueAsEnum(); }
 
 	// As a number: a version read from a file may be no rung of the enumeration, and casting it to one is undefined.
-	void SetVersion(const ibVersionID& version) { m_propertyVersion->SetValue(static_cast<int>(version)); }
-	ibVersionID GetVersion() const { return m_propertyVersion->GetValueAsInteger(); }
+	void SetVersion(const ibVersionId& version) { m_propertyVersion->SetValue(static_cast<int>(version)); }
+	ibVersionId GetVersion() const { return m_propertyVersion->GetValueAsInteger(); }
 
-	void SetLanguage(const ibMetaID& id) { m_propertyDefLanguage->SetValue(id); }
-	ibMetaID GetLanguage() const { return m_propertyDefLanguage->GetValueAsInteger(); }
+	void SetLanguage(const ibMetaId& id) { m_propertyDefLanguage->SetValue(id); }
+	ibMetaId GetLanguage() const { return m_propertyDefLanguage->GetValueAsInteger(); }
 
 	// The start-page workspace — the forms every session opens FIRST, and how they are split.
 	// Read by the runtime composite (frontend ibHomePageDocument), written by the studio's
@@ -155,13 +155,13 @@ private:
 	// by the metaobject CLSID they collect. The thin FillRoleList/FillLanguageList
 	// delegates are kept because they're referenced by member-function-pointer in
 	// the ibPropertyList property declarations.
-	bool FillListByClsid(ibPropertyList* prop, const ibClassID& clsid) {
+	bool FillListByClsid(ibPropertyList* prop, const ibClassId& clsid) {
 		std::vector<ibValueMetaObject*> array;
 		if (FillArrayObjectByFilter(array, { clsid })) {
 			for (const auto child : array) {
 				prop->AppendItem(
 					child->GetName(),
-					child->GetMetaID(),
+					child->GetMetaId(),
 					child->GetClassType(),
 					child);
 			}

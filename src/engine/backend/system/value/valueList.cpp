@@ -35,12 +35,12 @@ ibValueValueList::ibValueValueListItem::ibValueValueListItem(ibValueValueList* o
 
 bool ibValueValueList::ibValueValueListItem::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
-	return SetValueByMetaID(m_ownerList->m_methodHelperReturnLine.GetPropData(lPropNum), varPropVal);
+	return SetValueByMetaId(m_ownerList->m_methodHelperReturnLine.GetPropData(lPropNum), varPropVal);
 }
 
 bool ibValueValueList::ibValueValueListItem::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	return GetValueByMetaID(m_ownerList->m_methodHelperReturnLine.GetPropData(lPropNum), pvarPropVal);
+	return GetValueByMetaId(m_ownerList->m_methodHelperReturnLine.GetPropData(lPropNum), pvarPropVal);
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -82,7 +82,7 @@ void ibValueValueList::FillMembers(ibMemberTable& helper) const
 
 // A cell of the kind's columns takes the kind's type: the presentation is text and the check a mark, whatever is
 // written into them. The value and the picture are kept as given.
-static ibValue ibValueListCell(const ibMetaID& id, const ibValue& value)
+static ibValue ibValueListCell(ibModelId id, const ibValue& value)
 {
 	switch (id) {
 	case ibValueValueList::ePresentation: return ibValue(value.GetString());
@@ -91,7 +91,7 @@ static ibValue ibValueListCell(const ibMetaID& id, const ibValue& value)
 	return value;
 }
 
-bool ibValueValueList::SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal)
+bool ibValueValueList::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(item);
 	if (node == nullptr)
@@ -99,7 +99,7 @@ bool ibValueValueList::SetValueByMetaID(const ibDataViewItem& item, const ibMeta
 	return node->SetValue(id, ibValueListCell(id, varMetaVal), true);
 }
 
-bool ibValueValueList::GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueValueList::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(item);
 	if (node == nullptr)
@@ -108,7 +108,7 @@ bool ibValueValueList::GetValueByMetaID(const ibDataViewItem& item, const ibMeta
 	return true;
 }
 
-void ibValueValueList::GetValueByRow(ibVariant& variant, const ibDataViewItem& row, unsigned int col) const
+void ibValueValueList::GetValueByRow(ibVariant& variant, const ibDataViewItem& row, ibModelId col) const
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr)
@@ -121,7 +121,7 @@ void ibValueValueList::GetValueByRow(ibVariant& variant, const ibDataViewItem& r
 	node->GetValue(col, variant);
 }
 
-bool ibValueValueList::SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, unsigned int col)
+bool ibValueValueList::SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, ibModelId col)
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr)
@@ -146,7 +146,7 @@ void ibValueValueList::DescribeNewRow(ibNewRowColumns& columns) const
 	columns.push_back({ ePicture, []() { return ibValue::CreateObjectValue<ibValuePicture>(); } });
 }
 
-void ibValueValueList::GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueValueList::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
 	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
@@ -158,7 +158,7 @@ void ibValueValueList::GetCommandCollection(const ibFormID& /*formType*/, std::v
 	commands.emplace_back(eSortDescValue, ibT("SortDesc"), _("Sort descending"), g_picSortDescCLSID);
 }
 
-void ibValueValueList::CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
+void ibValueValueList::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)
 {
 	if (ibBackendException::IsEvalMode())
 		return;
@@ -353,8 +353,8 @@ const ibSourceDataObject::ibSourceExplorer* ibValueValueList::GetSourceExplorer(
 	m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, g_valueListCLSID, /*tableSection*/true);
 	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const col = m_columns->GetColumnInfo(i);
-		m_sourceExplorer.AppendColumn(col, static_cast<ibMetaID>(col->GetColumnID()), /*enabled*/true,
-			/*visible*/col->GetColumnID() == eValue);
+		m_sourceExplorer.AppendColumn(col, static_cast<ibMetaId>(col->GetColumnId()), /*enabled*/true,
+			/*visible*/col->GetColumnId() == eValue);
 	}
 	return &m_sourceExplorer;
 }

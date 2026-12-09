@@ -163,12 +163,12 @@ BACKEND_API bool ibValueAtCaret(const ibString& text, unsigned int caret,
 // caller listing names cannot turn a class id into `CatalogRef.Counterparties` without the same
 // lookup, and the walk cannot make a value out of a name.
 //
-// 🛑 THE NAME IS ASKED OF WHOEVER REGISTERED THE TYPE. `ibValue::GetNameObjectFromID` goes through
+// 🛑 THE NAME IS ASKED OF WHOEVER REGISTERED THE TYPE. `ibValue::GetNameObjectFromId` goes through
 // the PLATFORM registry, which does not know application types at all — and it does not answer
 // "no", it THROWS (`Object with id '…' is not exist`, valueFactory.cpp). Measured 2026-09-08: it
 // took out every chain whose object had a reference attribute.
 struct ibFieldType {
-	ibClassID m_class = 0;
+	ibClassId m_class = 0;
 	ibString  m_name;
 };
 

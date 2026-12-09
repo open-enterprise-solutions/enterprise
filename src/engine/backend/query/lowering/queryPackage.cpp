@@ -27,11 +27,11 @@ ibQueryRamTable DrainIntoSnapshot(ibDataQueryResult& result,
                                   const std::vector<ibQueryOutputColumn>& schema)
 {
 	ibQueryRamTable table;
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	ids.reserve(schema.size());
 
 	for (size_t i = 0; i < schema.size(); ++i) {
-		const ibMetaID id = static_cast<ibMetaID>(i + 1);
+		const ibQueryId id = static_cast<ibQueryId>(i + 1);
 		ids.push_back(id);
 		// …with whether what it was made from may be shown, which the table keeps: its rows outlive the select.
 		table.AddColumn(id, schema[i].m_name, schema[i].GetTypeDesc(), ibString(), schema[i].m_available);

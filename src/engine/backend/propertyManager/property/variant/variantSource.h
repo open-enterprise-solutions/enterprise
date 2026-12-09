@@ -9,11 +9,11 @@ class BACKEND_API ibBackendSourceColumn;   // srcColumn.h — neutral source-col
 
 class BACKEND_API ibVariantAttributeSource : public ibVariantAttribute {
 protected:
-	virtual void DoSetFromMetaId(const ibMetaID& id);
+	virtual void DoSetFromMetaId(const ibAppMetaId& id);
 	virtual void DoRefreshTypeDesc();
 public:
 
-	ibVariantAttributeSource(const ibBackendTypeSourceFactory* prop, const ibMetaID& id)
+	ibVariantAttributeSource(const ibBackendTypeSourceFactory* prop, const ibAppMetaId& id)
 		: ibVariantAttribute(prop), m_ownerSrcProperty(prop)
 	{
 		SetFromMetaDesc(id);
@@ -59,7 +59,7 @@ public:
 
 	/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-	ibVariantAttributeSource* CloneSourceAttribute(const ibMetaID& id) const { return new ibVariantAttributeSource(m_ownerProperty, id); }
+	ibVariantAttributeSource* CloneSourceAttribute(const ibAppMetaId& id) const { return new ibVariantAttributeSource(m_ownerProperty, id); }
 	// Pull-on-get, exactly like the Type side (ibVariantAttribute::GetTypeDesc self-refreshes via
 	// DoRefreshTypeDesc): re-resolve the leaf type through the source explorer BEFORE cloning, so the clone
 	// carries the CURRENT type (a value-table column retyped in place keeps its leaf id). Folding the refresh
@@ -93,13 +93,13 @@ public:
 
 	//////////////////////////////////////////////////
 
-	void SetSource(const ibMetaID& id, bool fillTypeDesc = true);
-	ibMetaID GetSource() const { return m_sourceDesc.GetLeaf(); }   // the leaf — the column read/written
+	void SetSource(const ibSourceId& id, bool fillTypeDesc = true);
+	ibSourceId GetSource() const { return m_sourceDesc.GetLeaf(); }   // the leaf — the column read/written
 
 	//////////////////////////////////////////////////
 
 	void SetSourceGuid(const ibGuid& guid, bool fillTypeDesc = true);
-	ibGuid GetSourceGuid() const { return GetGuidByID(m_sourceDesc.GetLeaf()); }
+	ibGuid GetSourceGuid() const { return GetGuidById(m_sourceDesc.GetLeaf()); }
 
 	//////////////////////////////////////////////////
 
@@ -112,8 +112,8 @@ public:
 
 	//////////////////////////////////////////////////
 
-	ibMetaID GetIdByGuid(const ibGuid& guid) const;
-	ibGuid GetGuidByID(const ibMetaID& id) const;   // == the metaobject's GetCommonGuid (its copy-guid while a copy is live)
+	ibMetaId GetIdByGuid(const ibGuid& guid) const;
+	ibGuid GetGuidById(const ibMetaId& id) const;   // == the metaobject's GetCommonGuid (its copy-guid while a copy is live)
 
 	//////////////////////////////////////////////////
 
@@ -134,7 +134,7 @@ public:
 
 	/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-	ibVariantSource(const ibBackendTypeSourceFactory* prop, const ibMetaID& id) : ibVariant(ibValueTypes::TYPE_VALUE),
+	ibVariantSource(const ibBackendTypeSourceFactory* prop, const ibSourceId& id) : ibVariant(ibValueTypes::TYPE_VALUE),
 		m_ownerProperty(prop), m_attributeSource(nullptr) {
 
 		m_attributeSource = new ibVariantAttributeSource(prop, id);
@@ -145,7 +145,7 @@ public:
 	ibVariantSource(const ibBackendTypeSourceFactory* prop, const ibGuid& id, bool fillTypeDesc = true) : ibVariant(ibValueTypes::TYPE_VALUE),
 		m_ownerProperty(prop), m_attributeSource(nullptr) {
 
-		const ibMetaID mid = GetIdByGuid(id);
+		const ibSourceId mid = GetIdByGuid(id);
 		m_attributeSource = new ibVariantAttributeSource(prop, fillTypeDesc ? mid : ibNOT_FOUND);
 		m_attributeSource->IncrRef();   // this value's own hold on it
 		if (mid != ibNOT_FOUND) m_sourceDesc.SetDefaultSource(mid);

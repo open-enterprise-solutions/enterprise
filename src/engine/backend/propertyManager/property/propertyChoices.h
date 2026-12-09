@@ -53,6 +53,6 @@ BACKEND_API ibString ibChoiceCaption(const ibChoiceDescription& row, const ibMet
 
 // A TYPE THE ITEMS CAN BE OF — a number, a string, a date, a Boolean, an enumeration's member (the engine's or the
 // application's): what a switch is offered for, its type being one of these alone.
-BACKEND_API bool ibIsChoiceType(const ibClassID& clsid);
+BACKEND_API bool ibIsChoiceType(const ibClassId& clsid);
 
 #endif

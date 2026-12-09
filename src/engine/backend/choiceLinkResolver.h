@@ -30,16 +30,16 @@ struct BACKEND_API ibChoiceHolder {
 
 	// The value a link's path names, and the empty value written back into a field it governs.
 	bool GetValue(const ibSourceDescription& path, ibValue& value) const;
-	bool SetValue(const ibMetaID& id, const ibValue& value);
+	bool SetValue(const ibSourceId& id, const ibValue& value);
 
 	// ⭐⭐ WHAT A FIELD STANDING HERE SAYS — by id, the ROW FIRST and the object after it, as GetValue reads:
 	// a column is the row's, and a column may also be bound to a field of the object above it. The source
 	// answers for its own fields (ibSourceDataObject::GetChoiceParameters) and says nothing of one it has
 	// not; ids are the application's own, so a row saying nothing is a row not having the field.
-	const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const;
-	const ibTranslateString& GetFormat(const ibMetaID& id) const;
-	ibString GetMask(const ibMetaID& id) const;
-	ibSelectMode GetSelectMode(const ibMetaID& id) const;
+	const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const;
+	const ibTranslateString& GetFormat(const ibSourceId& id) const;
+	ibString GetMask(const ibSourceId& id) const;
+	ibSelectMode GetSelectMode(const ibSourceId& id) const;
 
 	const class ibMetaData* GetMetaData() const;
 };
@@ -85,12 +85,12 @@ public:
 	//
 	// A field the holder does not answer for — a control bound to nothing, a filter cell, a script's
 	// value — carries no condition, which is the honest answer there rather than a refusal.
-	static ibChoiceCondition Resolve(const ibChoiceHolder& holder, const ibMetaID& field);
+	static ibChoiceCondition Resolve(const ibChoiceHolder& holder, const ibSourceId& field);
 	// ⭐ …AND A CONTROL'S OWN PARAMETERS OVER THE FIELD'S (#616): a field reached through the dot has no attribute to
 	// declare them, so its control does — in the form's paths, read in `paramsHolder`. A parameter both name is narrowed
 	// by the control's, the nearer word. Asked by every road a control's value is found by — its choice form, its quick
 	// choice and the text typed into it — so typing finds no more than the form shows (Max, 2026-11-09).
-	static ibChoiceCondition Resolve(const ibChoiceHolder& holder, const ibMetaID& field,
+	static ibChoiceCondition Resolve(const ibChoiceHolder& holder, const ibSourceId& field,
 		const ibChoiceParametersDescription& params, const ibChoiceHolder& paramsHolder);
 
 	// ⭐⭐ A NEW RECORD MADE IN A NARROWED LIST IS BORN MATCHING IT. The list a person pressed Add in
@@ -126,7 +126,7 @@ public:
 	//
 	// ⭐ AND A HEADER FIELD REACHES THE ROWS: where the holder is the object, every row of a tabular section
 	// whose column is chosen within the edited field takes the same step, with the row as the holder.
-	static void ClearLinked(ibChoiceHolder& holder, const ibMetaID& edited);
+	static void ClearLinked(ibChoiceHolder& holder, const ibSourceId& edited);
 
 	// ⭐⭐ THE VALUE, ADJUSTED TO WHAT ITS LINK SETTLES ON — the ONE line a holder writes through. A
 	// field's CONTOUR (what it may ever hold) is the attribute's own answer and needs nobody's help;

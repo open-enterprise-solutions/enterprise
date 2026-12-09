@@ -35,7 +35,7 @@
 static std::vector<ibValueMetaObjectAttributeBase*> ibInIdOrder(std::vector<ibValueMetaObjectAttributeBase*> attributes)
 {
 	std::sort(attributes.begin(), attributes.end(),
-		[](const ibValueMetaObjectAttributeBase* a, const ibValueMetaObjectAttributeBase* b) { return a->GetMetaID() < b->GetMetaID(); });
+		[](const ibValueMetaObjectAttributeBase* a, const ibValueMetaObjectAttributeBase* b) { return a->GetColumnId() < b->GetColumnId(); });
 	return attributes;
 }
 
@@ -62,9 +62,9 @@ bool ibValueRecordSetObject::LockByKeys()
 		                                        // RLS is enforced at the write itself (guarded DELETE/UPDATE + Allowed).
 		bool anyKey = false;
 		for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-			if (!ibValueRecordSetObject::FindKeyValue(object->GetMetaID()))
+			if (!ibValueRecordSetObject::FindKeyValue(object->GetAppMetaId()))
 				continue;
-			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetMetaID()));
+			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetColumnId()));
 			anyKey = true;
 		}
 		// No key fields populated — nothing to scope the lock to; the UPSERT path catches any
@@ -161,9 +161,9 @@ bool ibValueRecordSetObject::ExistData()
 		q.WithAccessPolicy(nullptr);
 		q.From(m_metaObject->GetQueryable());
 		for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-			if (!ibValueRecordSetObject::FindKeyValue(object->GetMetaID()))
+			if (!ibValueRecordSetObject::FindKeyValue(object->GetAppMetaId()))
 				continue;
-			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetMetaID()));
+			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetColumnId()));
 		}
 		ibReadPageRequest page;
 		page.m_count = 1;
@@ -193,9 +193,9 @@ bool ibValueRecordSetObject::ExistData(ibNumber& lastNum)
 		q.WithAccessPolicy(nullptr);
 		q.From(m_metaObject->GetQueryable());
 		for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-			if (!ibValueRecordSetObject::FindKeyValue(object->GetMetaID()))
+			if (!ibValueRecordSetObject::FindKeyValue(object->GetAppMetaId()))
 				continue;
-			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetMetaID()));
+			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetColumnId()));
 		}
 		q.Max(m_metaObject->GetRegisterLineNumber()->GetQueryColumn(), ibT("maxLine"));
 		ibDataQueryResult selection = q.SelectAggregate();
@@ -223,9 +223,9 @@ bool ibValueRecordSetObject::ReadData(const ibUniqueKeyPair& key)
 		ibDataQueryBuilder q;
 		q.From(m_metaObject->GetQueryable());
 		for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-			if (!key.FindKey(object->GetMetaID()))
+			if (!key.FindKey(object->GetColumnId()))
 				continue;
-			ibRegWhereKeyValue(q, m_metaObject, object, key.GetKey(object->GetMetaID()));
+			ibRegWhereKeyValue(q, m_metaObject, object, key.GetKey(object->GetColumnId()));
 		}
 		ibReadPageRequest page;
 		page.m_count = 0;   // every matching line
@@ -236,7 +236,7 @@ bool ibValueRecordSetObject::ReadData(const ibUniqueKeyPair& key)
 		while (selection.Next()) {
 			ibComposerNode* rowData = new ibComposerNode();
 			for (const auto object : attributes)
-				rowData->AppendTableValue(object->GetMetaID()) = selection.GetValue(object->GetQueryColumn());
+				rowData->AppendTableValue(object->GetColumnId()) = selection.GetValue(object->GetQueryColumn());
 			ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
 			m_selected = ibSelection::Selected;
 		}
@@ -255,9 +255,9 @@ bool ibValueRecordSetObject::ReadData()
 		ibDataQueryBuilder q;
 		q.From(m_metaObject->GetQueryable());
 		for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-			if (!ibValueRecordSetObject::FindKeyValue(object->GetMetaID()))
+			if (!ibValueRecordSetObject::FindKeyValue(object->GetAppMetaId()))
 				continue;
-			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetMetaID()));
+			ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetColumnId()));
 		}
 		// ⭐ THE SET IS READ UNDER ITS KEY — shared, so a writer of the set waits for the transaction while other
 		// readers read; LockForUpdate holds it exclusive, so read, change and write are one stretch nobody writes into
@@ -274,7 +274,7 @@ bool ibValueRecordSetObject::ReadData()
 		while (selection.Next()) {
 			ibComposerNode* rowData = new ibComposerNode();
 			for (const auto object : attributes)
-				rowData->AppendTableValue(object->GetMetaID()) = selection.GetValue(object->GetQueryColumn());
+				rowData->AppendTableValue(object->GetColumnId()) = selection.GetValue(object->GetQueryColumn());
 			ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
 			m_selected = ibSelection::Selected;
 		}
@@ -313,11 +313,11 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 		ibASSERT(node);
 		for (const auto object : attributes) {
 			if (object->FillCheck()) {
-				if (node->IsEmptyValue(object->GetMetaID())) {
+				if (node->IsEmptyValue(object->GetColumnId())) {
 					// THE PERIOD SAYS WHAT IT WANTS: a register written by a document keeps each record's moment even
 					// without periodicity, and an author who declared none did not think to set it (2026-11-19, a
 					// non-periodic information register refusing a demo base's every acquisition).
-					ibString fillError = m_metaObject->IsRegisterPeriod(object->GetMetaID())
+					ibString fillError = m_metaObject->IsRegisterPeriod(object->GetAppMetaId())
 						? ibString::Format(_("The %s is required on line %ld of the %s - a record a document writes keeps its moment in every register, with periodicity or without: usually the document's Date"), object->GetSynonym(), currLine, m_metaObject->GetSynonym())
 						: ibString::Format(_("The %s is required on line %ld of the %s"), object->GetSynonym(), currLine, m_metaObject->GetSynonym());
 					ibValueSystemFunction::Message(fillError, ibStatusMessage::ibStatusMessage_Information);
@@ -369,13 +369,13 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 			// presence here (setting Use = True inserts the key, False erases it), so an entry with an
 			// empty value is a deliberate "records whose dimension is blank" and gets written as such.
 			// The question of WHICH keys are in the filter belongs to whoever built the set, not here.
-			auto foundedKey = m_keyValues.find(object->GetMetaID());
+			auto foundedKey = m_keyValues.find(object->GetColumnId());
 			if (foundedKey != m_keyValues.end())
 				q.SetValue(object->GetQueryColumn(), foundedKey->second);
-			else if (m_metaObject->IsRegisterLineNumber(object->GetMetaID()))
+			else if (m_metaObject->IsRegisterLineNumber(object->GetAppMetaId()))
 				q.SetValue(object->GetQueryColumn(), ibValue(numberLine++));
 			else {
-				q.SetValue(object->GetQueryColumn(), node->GetTableValue(object->GetMetaID()));
+				q.SetValue(object->GetQueryColumn(), node->GetTableValue(object->GetColumnId()));
 			}
 		}
 	};
@@ -441,9 +441,9 @@ bool ibValueRecordSetObject::DeleteData()
 
 	bool keyed = false;
 	for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-		if (!ibValueRecordSetObject::FindKeyValue(object->GetMetaID()))
+		if (!ibValueRecordSetObject::FindKeyValue(object->GetAppMetaId()))
 			continue;
-		ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetMetaID()));
+		ibRegWhereKeyValue(q, m_metaObject, object, m_keyValues.at(object->GetColumnId()));
 		keyed = true;
 	}
 

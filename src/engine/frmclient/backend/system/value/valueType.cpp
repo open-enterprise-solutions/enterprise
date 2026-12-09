@@ -11,9 +11,9 @@ namespace {
 
 // The empty value of one class — a primitive's own, a reference's as the server wrote it and reads it (References: in the
 // studio `CatalogRef.Goods.EmptyRef`), any other type of the server's as the engine writes an empty one ({t}).
-ibValue EmptyOf(const ibClassID& clsid)
+ibValue EmptyOf(const ibClassId& clsid)
 {
-	switch (ibValue::GetVTByID(clsid)) {
+	switch (ibValue::GetVTById(clsid)) {
 	case ibValueTypes::TYPE_EMPTY:   return ibValue();
 	case ibValueTypes::TYPE_BOOLEAN: return ibValue(false);
 	case ibValueTypes::TYPE_NUMBER:  return ibValue(ibNumber());
@@ -47,9 +47,9 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 
 	// OF THE TYPE ALREADY — shaped by its qualifiers, the engine's rule (ibTypeDescription::Adjust): a
 	// number to its scale and digits, a date to its fraction, a string to its length (0 is "no limit", not "empty").
-	const std::vector<ibClassID>& listed = typeDescription.GetClsidList();
+	const std::vector<ibClassId>& listed = typeDescription.GetClsidList();
 	if (std::find(listed.begin(), listed.end(), varValue.GetClassType()) != listed.end()) {
-		switch (ibValue::GetVTByID(varValue.GetClassType())) {
+		switch (ibValue::GetVTById(varValue.GetClassType())) {
 		case ibValueTypes::TYPE_NUMBER: return ibValue(typeDescription.Adjust(varValue.GetNumber()));
 		case ibValueTypes::TYPE_DATE:   return ibValue(typeDescription.Adjust(varValue.GetDate()));
 		case ibValueTypes::TYPE_STRING: return ibValue(typeDescription.Adjust(varValue.GetString()));
@@ -65,8 +65,8 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 	// the cell read as nothing — the client has no name of its own for a reference (2026-10-29).
 	ibValueCompositionPredefined* declared = nullptr;
 	if (varValue.ConvertToValue(declared)) {
-		for (const ibClassID& type : listed) {
-			if (ibValueReferenceDataObject::ConvertToMetaIds({ type }, metaData) != std::vector<ibMetaID>{ declared->GetMetaId() })
+		for (const ibClassId& type : listed) {
+			if (ibValueReferenceDataObject::ConvertToMetaIds({ type }, metaData) != std::vector<ibAppMetaId>{ declared->GetMetaId() })
 				continue;
 			ibDataNode named;
 			declared->Serialize(named);
@@ -77,13 +77,13 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 	}
 
 	// ⭐ NOT NAMED IS NOT REFUSED — a family admits its members; the empty value is not put to the gates.
-	const ibClassID clsid = varValue.GetClassType();
+	const ibClassId clsid = varValue.GetClassType();
 	if (clsid != g_valueUndefinedCLSID && AllowValue(typeDescription, clsid, metaData))
 		return varValue;
 
 	// …READ AS THE TYPE'S ONE CLASS — what a person typed, as a number, a date, a flag or a text.
 	if (typeDescription.GetClsidCount() == 1) {
-		switch (ibValue::GetVTByID(typeDescription.GetFirstClsid())) {
+		switch (ibValue::GetVTById(typeDescription.GetFirstClsid())) {
 		case ibValueTypes::TYPE_NUMBER: return ibValue(typeDescription.Adjust(varValue.GetNumber()));
 		case ibValueTypes::TYPE_DATE:   return ibValue(typeDescription.Adjust(varValue.GetDate()));
 		case ibValueTypes::TYPE_STRING: return ibValue(typeDescription.Adjust(varValue.GetString()));
@@ -97,9 +97,9 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 	return ibValue();
 }
 
-bool ibValueTypeDescription::AllowValue(const ibTypeDescription& typeDescription, const ibClassID& clsid,
+bool ibValueTypeDescription::AllowValue(const ibTypeDescription& typeDescription, const ibClassId& clsid,
 	const ibMetaData* WXUNUSED(metaData))
 {
-	const std::vector<ibClassID>& allowed = typeDescription.GetClsidList();
-	return std::any_of(allowed.begin(), allowed.end(), [clsid](const ibClassID& type) { return clsid_admits(type, clsid); });
+	const std::vector<ibClassId>& allowed = typeDescription.GetClsidList();
+	return std::any_of(allowed.begin(), allowed.end(), [clsid](const ibClassId& type) { return clsid_admits(type, clsid); });
 }

@@ -28,15 +28,15 @@ namespace {
 
 // One tree node's payload — the type it stands for, by its class id.
 class ibTypeItemData : public wxTreeItemData {
-	ibClassID m_clsid;
+	ibClassId m_clsid;
 public:
-	ibTypeItemData(const ibClassID& clsid) : wxTreeItemData(), m_clsid(clsid) {}
-	ibClassID GetClassType() const { return m_clsid; }
+	ibTypeItemData(const ibClassId& clsid) : wxTreeItemData(), m_clsid(clsid) {}
+	ibClassId GetClassType() const { return m_clsid; }
 };
 
 // A LEAF — one type offered directly. Returns its node (an event source's family is the heading of its
 // members as well).
-wxTreeItemId AppendType(ibCheckTree* tc, const wxTreeItemId& parent, const ibClassID& clsid, const ibCtorAbstractType* so,
+wxTreeItemId AppendType(ibCheckTree* tc, const wxTreeItemId& parent, const ibClassId& clsid, const ibCtorAbstractType* so,
 	const ibTypeDescription& current, bool allowEdit)
 {
 	if (so == nullptr)
@@ -61,12 +61,12 @@ wxTreeItemId AppendType(ibCheckTree* tc, const wxTreeItemId& parent, const ibCla
 } // namespace
 
 bool ibShowTypeSelector(wxWindow* parent, ibSelectorDataType kind,
-	const std::vector<ibClassID>& filter, ibTypeDescription& inOut, const ibMetaData* metaData,
+	const std::vector<ibClassId>& filter, ibTypeDescription& inOut, const ibMetaData* metaData,
 	bool allowEdit, bool single)
 {
 	// The offer is the server's (the header says why): the caller's, or — a reference-shaped one not given — asked of the
 	// tab the application is (fetch {Tab, Request: {Kind: Types}}), named as it names them (Classes).
-	std::vector<ibClassID> allowed = filter;
+	std::vector<ibClassId> allowed = filter;
 	if (allowed.empty() && kind == ibSelectorDataType::ibSelectorDataType_reference && metaData != nullptr) {
 		ibProtocolNode request, answer;
 		request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Types));
@@ -75,7 +75,7 @@ bool ibShowTypeSelector(wxWindow* parent, ibSelectorDataType kind,
 			for (const ibProtocolNode& type : answer.GetList(ibProtocol::ibView::ibComposer::Types)) {
 				unsigned long long clsid = 0;
 				if (type.AsString().ToULongLong(&clsid) && clsid != 0)
-					allowed.push_back(static_cast<ibClassID>(clsid));
+					allowed.push_back(static_cast<ibClassId>(clsid));
 			}
 		}
 	}
@@ -84,7 +84,7 @@ bool ibShowTypeSelector(wxWindow* parent, ibSelectorDataType kind,
 		return false;
 
 	// A type the value ALREADY holds survives either way — an editor must not silently drop what it was opened on.
-	for (const ibClassID& held : inOut.GetClsidList()) {
+	for (const ibClassId& held : inOut.GetClsidList()) {
 		if (std::find(allowed.begin(), allowed.end(), held) == allowed.end())
 			allowed.push_back(held);
 	}
@@ -247,8 +247,8 @@ bool ibShowTypeSelector(wxWindow* parent, ibSelectorDataType kind,
 	// Only the panel for the type standing under the cursor is shown — the same rule the metadata
 	// editor followed, kept because it is what makes the dialog readable: three rows of spin
 	// controls that mean nothing for a reference are noise, not information.
-	auto showQualifiersFor = [=](const ibClassID& clsid) {
-		const ibValueTypes vt = ibValue::GetVTByID(clsid);
+	auto showQualifiersFor = [=](const ibClassId& clsid) {
+		const ibValueTypes vt = ibValue::GetVTById(clsid);
 		for (unsigned int i = 0; i < numberSizer->GetItemCount(); i++) numberSizer->Show(i, vt == ibValueTypes::TYPE_NUMBER);
 		for (unsigned int i = 0; i < dateSizer->GetItemCount(); i++)   dateSizer->Show(i, vt == ibValueTypes::TYPE_DATE);
 		for (unsigned int i = 0; i < stringSizer->GetItemCount(); i++) stringSizer->Show(i, vt == ibValueTypes::TYPE_STRING);
@@ -278,12 +278,12 @@ bool ibShowTypeSelector(wxWindow* parent, ibSelectorDataType kind,
 	//
 	// ⭐ A FAMILY IS A TYPE AND A HEADING: `CatalogRef` is chosen as itself — a reference to any catalog, the
 	// ones added later included — and holds each catalog's reference below it. The families come first in
-	// what is offered, and each member finds its own by its id: the member's with the metaID left ANY
+	// what is offered, and each member finds its own by its id: the member's with the metaId left ANY
 	// (clsid_any_of). A reference whose family is not on offer (a table's shape) goes under a plain heading
 	// of the family's name — where the server named it; at the root otherwise, the client knowing no name of its own.
-	std::map<ibClassID, wxTreeItemId> headings;
+	std::map<ibClassId, wxTreeItemId> headings;
 
-	for (const ibClassID& clsid : allowed) {
+	for (const ibClassId& clsid : allowed) {
 		const ibCtorAbstractType* so = ibValue::GetAvailableCtor(clsid);
 		if (so == nullptr)
 			continue;
@@ -296,7 +296,7 @@ bool ibShowTypeSelector(wxWindow* parent, ibSelectorDataType kind,
 			continue;
 		}
 
-		const ibClassID family = clsid_any_of(clsid);
+		const ibClassId family = clsid_any_of(clsid);
 		auto heading = headings.find(family);
 		const ibCtorAbstractType* const familyType = ibValue::GetAvailableCtor(family);
 		if (heading == headings.end() && IsReference(clsid) && familyType != nullptr) {

@@ -46,7 +46,7 @@ ibValueMetaObjectApplication::ibValueMetaObjectApplication() : ibValueMetaObject
 	(*m_propertyModuleSession)->SetDefaultProcedure(ibT("SetSessionParameters"), ibContentHelper::eProcedureHelper);
 
 	//set def metaid
-	m_metaId = defaultMetaID;
+	m_metaId = defaultMetaId;
 }
 
 ibValueMetaObjectApplication::~ibValueMetaObjectApplication()

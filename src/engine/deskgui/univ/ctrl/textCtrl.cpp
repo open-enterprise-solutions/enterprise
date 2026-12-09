@@ -1937,7 +1937,7 @@ void ibTextCtrl::EnableClearButton(bool enable)
         m_buttonClear->Enable(enable);
 }
 
-wxBitmapBundle ibTextCtrl::GetButtonBitmap(const ibPictureID& picture, const wxWindow* button)
+wxBitmapBundle ibTextCtrl::GetButtonBitmap(const ibPictureId& picture, const wxWindow* button)
 {
     // In DIP, as a bundle is asked: drawn at the button's scale by the window that shows it (GetBitmapFor). The nearest
     // fourth of its drawing's 16 - 12, 16, 20 - where the dots of "…", a quarter apart, fall on the pixels' edges: at 14
@@ -3034,7 +3034,7 @@ void ibTextCtrl::UpdateTextRect()
     int xButton = rectTotal.GetRight() + 1;
     rectTotal.x += m_widthCustomPaint;
     rectTotal.width = wxMax(0, rectTotal.width - m_widthCustomPaint);
-    const std::pair<ibButton*, ibPictureID> buttons[] = { { m_buttonDropDown, g_picDropDownButtonCLSID },
+    const std::pair<ibButton*, ibPictureId> buttons[] = { { m_buttonDropDown, g_picDropDownButtonCLSID },
                                                           { m_buttonSelect, g_picSelectButtonCLSID },
                                                           { m_buttonClear, g_picClearButtonCLSID },
                                                           { m_buttonOpen, g_picOpenButtonCLSID } };

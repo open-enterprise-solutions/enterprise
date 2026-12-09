@@ -18,7 +18,7 @@
 #define _IB_HELP_ENTRY_H_
 
 #include "core/core.h"
-#include "core/clsid.h"   // ibClassID — the class an article is about
+#include "core/clsid.h"   // ibClassId — the class an article is about
 
                          // instead of defining its own (LNK2005 in core.dll; the backend's precompiled header had it)
 
@@ -125,7 +125,7 @@ struct CORE_API ibHelpEntry {
 	// without comparing names — a localised name is not an identity. The loader checks it against the
 	// type registry at load (helpLoader.cpp), so an article cannot drift from its class
 	// unnoticed. JSON `class_id`: the id as the registry holds it, a number. 0 = none.
-	ibClassID classId = 0;
+	ibClassId classId = 0;
 
 	// THE ARTICLE THIS ONE STANDS UNDER in the tree, by its id, where its own id does not say it (2026-11-13, Max: "an
 	// enum of the button's goes into the button's section") - `enum.ButtonView` under `cls.Button`. Empty: the article

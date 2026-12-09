@@ -93,7 +93,7 @@ public:
 	// object: its id and the application it is in (the tab); the server opens it as the tree's Edit does (schema
 	// MetaData, Open) and its document comes with the frame. False: not sent. Its message is the studio's protocol:
 	// the studio's window sends it (ibFrontendMainFrameStudio), the base sends nothing.
-	virtual bool OpenForm(ibMetaID WXUNUSED(id), const class ibMetaData& WXUNUSED(metaData)) { return false; }
+	virtual bool OpenForm(const ibAppMetaId& WXUNUSED(id), const class ibMetaData& WXUNUSED(metaData)) { return false; }
 	// …and A MODULE AT A LINE — where a script failed, its message's line double-clicked (the desktop's ibOutputWindow):
 	// `fileName` the external data tool's or report's it is in (none: the application's). The studio's window opens it
 	// in its tree (ibMetaTreeBase::EditModule), the base does nothing.

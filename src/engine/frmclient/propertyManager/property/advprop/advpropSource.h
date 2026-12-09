@@ -38,7 +38,7 @@ public:
 		const wxString& name = ibPG_LABEL,
 		const ibVariant& value = ibVariant(),
 		ibProtocol::ibSchema::ibProperties::ibSourceDataType filter = ibProtocol::ibSchema::ibProperties::ibSourceDataType::Attribute,
-		const std::vector<ibClassID>& types = std::vector<ibClassID>());
+		const std::vector<ibClassId>& types = std::vector<ibClassId>());
 
 	const ibPropertyObject* GetOwner() const { return m_owner; }
 	ibProtocol::ibSchema::ibProperties::ibSourceDataType GetFilterSourceDataType() const { return m_filterSourceDataType; }

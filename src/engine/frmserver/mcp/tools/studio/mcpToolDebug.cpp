@@ -185,13 +185,13 @@ ibString ModuleDocPath(const ibDataNode& params, ibString& moduleName, ibString&
 		return ibEmptyString;
 	}
 
-	const std::int32_t id = (std::int32_t)ArgModule().Whole(params);
+	const ibAppMetaId id = (std::int32_t)ArgModule().Whole(params);
 	if (id <= 0) {
 		refusal = ibMcpText("Pass the module's NodeId - metadata_get on the owning object lists it.");
 		return ibEmptyString;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaID)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, (ibMetaId)id);
 	if (object == nullptr) {
 		refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id);
 		return ibEmptyString;
@@ -427,7 +427,7 @@ public:
 				node->SetValue(ibT("module"), module.first);
 
 				if (activeMetaData != nullptr && activeMetaData->IsOpen()) {
-					const ibMetaID id = activeMetaData->MetaIdByGuid(ibGuid(module.first));
+					const ibMetaId id = activeMetaData->MetaIdByGuid(ibGuid(module.first));
 					if (id != ibNOT_FOUND) {
 						if (ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, id)) {
 

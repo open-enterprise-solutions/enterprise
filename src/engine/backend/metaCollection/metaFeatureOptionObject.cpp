@@ -26,7 +26,7 @@ ibValue ibValueMetaObjectFeatureOption::CreateValue() const
 	return ibValue(m_propertyInitialValue->GetValueAsBoolean());
 }
 
-ibMetaID ibValueMetaObjectFeatureOption::GetRequired() const
+ibAppMetaId ibValueMetaObjectFeatureOption::GetRequired() const
 {
 	const ibMetaDescription& required = m_propertyRequires->GetValueAsMetaDesc();
 	return required.GetTypeCount() > 0 ? required.GetByIdx(0) : ibNOT_FOUND;

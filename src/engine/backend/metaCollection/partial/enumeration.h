@@ -22,7 +22,7 @@ class ibValueMetaObjectEnumeration : public ibValueMetaObjectRecordDataEnumRef {
 
 public:
 
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaEnumCLSID)
 			return clsid;
 		return ibValueMetaObjectGenericData::ResolveChild(clsid);
@@ -56,7 +56,7 @@ public:
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm);
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -86,7 +86,7 @@ protected:
 	virtual ibValuePtr<ibValueManagerDataObject> CreateManagerDataObjectValue() const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -101,7 +101,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -115,7 +115,7 @@ private:
 			if (eFormSelect == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}

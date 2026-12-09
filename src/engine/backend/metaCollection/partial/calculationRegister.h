@@ -137,7 +137,7 @@ public:
 	virtual ibString GetQueryTableName() const override;
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;
 	virtual ibString GetQueryName() const override;
-	virtual ibMetaID GetQueryTableId() const override;
+	virtual ibQueryId GetQueryTableId() const override;
 	virtual const ibMetaData* GetMetaData() const override;
 	// What a mark is found by, and a clear deletes by: the recorder, the type, the dimensions, the month. All of them
 	// — every column is the key.
@@ -234,10 +234,10 @@ public:
 	// dimension its records cannot fill. Read as `CalculationRegister.<Register>.Recalculation`.
 	bool IsUseRecalculation() const { return m_propertyUseRecalculation->GetValueAsBoolean(); }
 	// …and it is there: switched on AND its holder numbered — the marks' table exists, and the source reads it.
-	bool HasRecalculation() const { return IsUseRecalculation() && m_recalculation->GetMetaID() != 0; }
+	bool HasRecalculation() const { return IsUseRecalculation() && m_recalculation->GetMetaId() != 0; }
 	// The marks' table — named after its identity's holder, as a derived table is, and identified by it.
 	ibString GetRecalculationTableName() const {
-		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetMetaID(), m_recalculation->GetName());
+		return ibString::Format(ibT("%s%i_%s"), GetClassName(), GetMetaId(), m_recalculation->GetName());
 	}
 	const ibValueMetaObjectRegisterTotals* GetRecalculationObject() const { return m_recalculation; }
 	std::shared_ptr<const ibRecalculationQueryable> GetRecalculationQueryable() const { return m_recalculationSource.GetQueryable(); }
@@ -255,7 +255,7 @@ public:
 	// are what displacement, the base and the recalculations are decided by. The register is BOUND to exactly one chart of calculation types;
 	// binding sets the CalculationType attribute's type to a reference into that chart.
 	ibValueMetaObjectAttributePredefined* GetCalculationType() const { return m_propertyAttributeCalculationType->GetMetaObject(); }
-	void SetChartOfCalculationTypes(const ibMetaID& chartMetaID);   // binds the register to a chart of calc types
+	void SetChartOfCalculationTypes(const ibMetaId& chartMetaId);   // binds the register to a chart of calc types
 
 	// The bound chart itself, resolved from the property. Null when nothing is chosen — and the save
 	// refuses that state, because every column below the binding is derived from it.
@@ -318,7 +318,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -388,7 +388,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//get command section
 	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Combined; }
@@ -413,7 +413,7 @@ private:
 			if (eFormList == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -444,7 +444,7 @@ private:
 		ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumCalcPeriodicity>>(m_categoryData, ibT("Periodicity"), _("Periodicity"), _("The grain of the registration period: day, month (the default), quarter or year. A record is registered for the start of its period; a reading as of a moment takes the periods up to the one the moment falls in, and a base without a base period spans the record's registration period at this grain."), ibCalcPeriodicity::eCalcPeriodMonth);
 
 	// Action period application + its standard attributes (predefined). The attributes exist for the
-	// life of the register (stable metaIDs -> stable fld<metaID> columns), but only enter the schema
+	// life of the register (stable metaIds -> stable fld<metaId> columns), but only enter the schema
 	// when UseActionPeriod is on (see FillArrayObjectByPredefinedAttribute).
 	// ⭐ THE PERIODS ARE DAYS, and an END IS INCLUSIVE: a sick leave 12.06–16.06 is five days (Max's
 	// example, 2026-09-10 — "12.06.2023 0:00:00 .. 16.06.2023 0:00:00", five calendar days). A calculation
@@ -833,7 +833,7 @@ public:
 
 		virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
 
-		// The method's id — outside any metaID, as the accounting line's collections are.
+		// The method's id — outside any metaId, as the accounting line's collections are.
 		enum { eMethodGetBase = 0x52000001 };
 
 	private:

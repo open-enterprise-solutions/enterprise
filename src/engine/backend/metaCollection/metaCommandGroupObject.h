@@ -51,7 +51,7 @@ BACKEND_API ibString ibCommandGroupCaption(ibInterfaceCommandSection area);
 BACKEND_API ibString ibCommandGroupCategoryCaption(ibCommandGroupCategory category);
 BACKEND_API ibString ibCommandGroupLabel(ibInterfaceCommandSection area);
 // …and a platform group's picture — the engine's, by its id (core/picturePredefined.h).
-BACKEND_API ibPictureID ibCommandGroupPicture(ibInterfaceCommandSection area);
+BACKEND_API ibPictureId ibCommandGroupPicture(ibInterfaceCommandSection area);
 
 //********************************************************************************************
 //*                         Command group — a place in the command interface                 *

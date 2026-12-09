@@ -4,7 +4,7 @@
 #include <vector>
 
 
-#include "core/clsid.h"                 // ibClassID (GetSourceClassType)
+#include "core/clsid.h"                 // ibClassId (GetSourceClassType)
 #include "core/description/sourceDescription.h"  // ibSourceHop — a binding path is {id, expected type} per hop
 #include "backend/backend.h"            // BACKEND_API — first, before anything else defines the export macro
 #include "backend/srcColumn.h"         // ibBackendSourceColumn / ibTypeDescription (a node's descriptor, nested ibSourceExplorer)
@@ -58,7 +58,7 @@ public:
 			ibString          m_srcSynonym;
 			// THE GROUP THIS COLUMN BELONGS WITH, by name — see GetSourceGroup.
 			ibString          m_srcGroup;
-			ibMetaID          m_mid = ibNOT_FOUND;
+			ibSourceId          m_mid = ibNOT_FOUND;
 			ibTypeDescription m_typeDesc;        // what the field IS — the declaration, shown as it was written
 			ibTypeDescription m_typeValueDesc;   // what a VALUE here may be — the declaration expanded (see below)
 			int               m_flags = eSrcEnabled | eSrcVisible | eSrcSelect;   // packed; default: enabled+visible+select
@@ -71,7 +71,7 @@ public:
 		ibSourceExplorer() {}
 
 		// The one value ctor — every node is built from plain values + flags, no metaobject.
-		ibSourceExplorer(const ibString& name, const ibString& synonym, const ibMetaID& id,
+		ibSourceExplorer(const ibString& name, const ibString& synonym, const ibSourceId& id,
 			const ibTypeDescription& typeDesc, bool tableSection = false, bool select = true,
 			bool enabled = true, bool visible = true)
 			: ibSourceExplorer(name, synonym, id, typeDesc, typeDesc, tableSection, select, enabled, visible) {
@@ -80,7 +80,7 @@ public:
 		// The same node, told BOTH answers: what the field IS and what a value here may BE. They differ
 		// for a declaration that stands for another type — a characteristic names its chart, and the
 		// chart's own references are what a branch walks into and what storage lays out.
-		ibSourceExplorer(const ibString& name, const ibString& synonym, const ibMetaID& id,
+		ibSourceExplorer(const ibString& name, const ibString& synonym, const ibSourceId& id,
 			const ibTypeDescription& typeDesc, const ibTypeDescription& typeValueDesc,
 			bool tableSection = false, bool select = true, bool enabled = true, bool visible = true) {
 			m_sourceInfo.m_srcName = name;
@@ -93,7 +93,7 @@ public:
 		}
 
 		// Queryable-style node: the name doubles as the synonym.
-		ibSourceExplorer(const ibString& name, const ibMetaID& id, const ibTypeDescription& typeDesc)
+		ibSourceExplorer(const ibString& name, const ibSourceId& id, const ibTypeDescription& typeDesc)
 			: ibSourceExplorer(name, name, id, typeDesc) {
 		}
 
@@ -111,7 +111,7 @@ public:
 		// dimensions, and twelve of them side by side is what makes a journal unreadable.
 		ibString GetSourceGroup()   const { return m_sourceInfo.m_srcGroup; }
 		void SetSourceGroup(const ibString& group) { m_sourceInfo.m_srcGroup = group; }
-		ibMetaID GetSourceId()      const { return m_sourceInfo.m_mid; }
+		ibSourceId GetSourceId()      const { return m_sourceInfo.m_mid; }
 		const ibTypeDescription& GetTypeDesc() const { return m_sourceInfo.m_typeDesc; }   // node's Type (structure-hop reads the reference target)	
 		
 		// ⭐ WHAT A VALUE HERE MAY BE. The declaration above says WHAT THE FIELD IS — a characteristic
@@ -146,19 +146,19 @@ public:
 		bool IsChoiceMode()   const { return (m_sourceInfo.m_flags & eSrcChoiceMode) != 0; }
 		void SetChoiceMode(bool on = true) { if (on) m_sourceInfo.m_flags |= eSrcChoiceMode; else m_sourceInfo.m_flags &= ~eSrcChoiceMode; }
 
-		const std::vector<ibClassID>& GetClsidList() const { return m_sourceInfo.m_typeDesc.GetClsidList(); }
+		const std::vector<ibClassId>& GetClsidList() const { return m_sourceInfo.m_typeDesc.GetClsidList(); }
 		bool ContainType(const ibValueTypes& valType) const { return m_sourceInfo.m_typeDesc.ContainType(valType); }
-		bool ContainType(const ibClassID& cid) const { return m_sourceInfo.m_typeDesc.ContainType(cid); }
+		bool ContainType(const ibClassId& cid) const { return m_sourceInfo.m_typeDesc.ContainType(cid); }
 
 		// Append a COLUMN by plain values (a column with no descriptor behind it).
-		void AppendColumn(const ibString& name, const ibMetaID& id, const ibTypeDescription& typeDesc) {
+		void AppendColumn(const ibString& name, const ibSourceId& id, const ibTypeDescription& typeDesc) {
 			m_arraySource.emplace_back(ibSourceExplorer{ name, id, typeDesc }).m_sourceInfo.m_owner = m_sourceInfo.m_owner;
 		}
 
 		// Append a COLUMN from its source-column descriptor + its id (an attribute's column id, a value table's
 		// column number). The descriptor is KEPT (m_col) so WalkColumns returns it as the leaf — the header /
 		// type resolve through it.
-		// 🛑⭐⭐ A FLAG IS NOT AN ID, and this overload exists to say so at COMPILE time. `ibMetaID` is an
+		// 🛑⭐⭐ A FLAG IS NOT AN ID, and this overload exists to say so at COMPILE time. `ibSourceId` is an
 		// integer, so `AppendColumn(col, /*enabled*/true, /*visible*/false)` on a plain source column
 		// binds to the overload below with `true` silently becoming id 1 — every column appended under
 		// the same id, the flags shifted one place along, and not a word from the compiler.
@@ -174,14 +174,14 @@ public:
 		// correct, because it took ONE argument and so failed to compile; the two-argument one beside
 		// it did not, and stayed.
 		//
-		// ⚠ ITS PRICE, so nobody removes it wondering: an id passed as anything but `ibMetaID` is now
+		// ⚠ ITS PRICE, so nobody removes it wondering: an id passed as anything but `ibSourceId` is now
 		// AMBIGUOUS rather than silently converted, and has to be said as one (valueTable.cpp). That
 		// is a cast at a call site against a class of defect that costs a day, and the cast makes the
 		// parameter read as what it is.
 		void AppendColumn(const ibBackendSourceColumn* col, bool enabled, bool visible = true,
 			const ibString& group = ibEmptyString) = delete;
 
-		void AppendColumn(const ibBackendSourceColumn* col, const ibMetaID& id, bool enabled = true, bool visible = true,
+		void AppendColumn(const ibBackendSourceColumn* col, const ibSourceId& id, bool enabled = true, bool visible = true,
 			const ibString& group = ibEmptyString) {
 			if (col == nullptr || !col->IsAllowed()) return;
 			m_arraySource.emplace_back(ibSourceExplorer{ col->GetName(), col->GetSynonym(), id,
@@ -193,7 +193,7 @@ public:
 
 		// Append a TABLE-SECTION node (tableSection = true). Returns a reference so the caller adds the
 		// section's own columns to it via AppendColumn (the form builder reads them as a sub-tablebox).
-		ibSourceExplorer& AppendTable(const ibString& name, const ibString& synonym, const ibMetaID& id,
+		ibSourceExplorer& AppendTable(const ibString& name, const ibString& synonym, const ibSourceId& id,
 			const ibTypeDescription& typeDesc) {
 			ibSourceExplorer& table = m_arraySource.emplace_back(ibSourceExplorer{ name, synonym, id, typeDesc, /*tableSection*/true });
 			table.m_sourceInfo.m_owner = m_sourceInfo.m_owner;
@@ -203,7 +203,7 @@ public:
 		// …and a FIELD node — one value, not a table, and under a table not a column of its rows (a column's total). It
 		// may have fields of its own, what it leads to (a table box's current row: the columns of its model). Returns a
 		// reference so the caller adds them via AppendColumn.
-		ibSourceExplorer& AppendField(const ibString& name, const ibString& synonym, const ibMetaID& id,
+		ibSourceExplorer& AppendField(const ibString& name, const ibString& synonym, const ibSourceId& id,
 			const ibTypeDescription& typeDesc) {
 			ibSourceExplorer& field = m_arraySource.emplace_back(ibSourceExplorer{ name, synonym, id, typeDesc });
 			field.m_sourceInfo.m_owner = m_sourceInfo.m_owner;
@@ -220,7 +220,7 @@ public:
 		unsigned int GetHelperCount() const { return static_cast<unsigned int>(m_arraySource.size()); }
 
 		// Find a direct child node by its SourceId — the per-hop lookup the structure walk uses (the
-		// design-time twin of GetValueByMetaID). A miss returns nullptr, so the caller tells "found"
+		// design-time twin of GetValueByMetaId). A miss returns nullptr, so the caller tells "found"
 		// from "broken binding" by null.
 		const ibSourceExplorer* FindById(const ibSourceId& id) const {
 			for (size_t i = 0; i < m_arraySource.size(); ++i)
@@ -253,7 +253,7 @@ public:
 		// Reset to a fresh ROOT with this info for an in-place rebuild — drops children (KEEPS capacity) and
 		// KEEPS the owner (bound at construction). A subclass calls this at the top of GetSourceExplorer,
 		// Appends its columns into *this, then returns *this (now a const& to the owner-bound member).
-		ibSourceExplorer& Reset(const ibString& name, const ibString& synonym, const ibMetaID& id,
+		ibSourceExplorer& Reset(const ibString& name, const ibString& synonym, const ibSourceId& id,
 			const ibTypeDescription& typeDesc, bool tableSection = false, bool select = true) {
 			ibSourceDataObject* owner = m_sourceInfo.m_owner;
 			m_arraySource.clear();
@@ -271,7 +271,7 @@ public:
 		// ⭐ …AT THE VERSION OF THE METADATA IT DESCRIBES (ibMetaData::GetFactoryCountChanges) — what a source the
 		// metadata describes resets with. Built at that version already: nothing is reset, false — read it as it is.
 		// Built at another: reset, true — fill it.
-		bool Reset(unsigned int sourceVersion, const ibString& name, const ibString& synonym, const ibMetaID& id,
+		bool Reset(unsigned int sourceVersion, const ibString& name, const ibString& synonym, const ibSourceId& id,
 			const ibTypeDescription& typeDesc, bool tableSection = false, bool select = true) {
 			if (m_sourceVersion == sourceVersion)
 				return false;
@@ -351,7 +351,7 @@ public:
 	virtual const class BACKEND_API ibValueMetaObjectCompositeData* GetSourceMetaObject() const;   // srcDataObject.cpp
 
 	//Get ref class
-	virtual ibClassID GetSourceClassType() const = 0;
+	virtual ibClassId GetSourceClassType() const = 0;
 
 	//Get presentation
 	virtual ibString GetSourceCaption() const = 0;
@@ -371,11 +371,11 @@ public:
 	// then serves its verbs and the control carries no second bar (Max, 2026-08-20: "when it is the
 	// main one it suppresses its own interface"). The control asks the SOURCE instead of knowing
 	// which kinds have a main node, exactly as it asks for columns rather than listing metatypes.
-	virtual bool IsMainSourceNode(const ibMetaID& id) const { return false; }
+	virtual bool IsMainSourceNode(const ibSourceId& id) const { return false; }
 
 	// THE hop gate — read/write a value addressed by a HOP (id + the type the path pinned) instead of a bare
 	// id. The dot-walk fetches THROUGH these; every other caller (runtime, object-to-object value copy) still
-	// uses the id-only primitives above, which these sit on. A hop is really {metaID, clsid}: the id-only call
+	// uses the id-only primitives above, which these sit on. A hop is really {metaId, clsid}: the id-only call
 	// never knew the target type, so it could not tell a COMPOSITE reference apart — this can. Gateway bool =
 	// did the hop RESOLVE, independent of whether `out` ends up undefined: true + undefined `out` means
 	// "resolved, legitimately empty, contract met" (a composite fork with no live value and no usable pin);
@@ -394,18 +394,18 @@ public:
 	//
 	// Answered by the OBJECT behind the source, for its own fields — a record and a record manager by their
 	// attributes. The base says nothing (srcDataObject.cpp): empty, and the value as it is.
-	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const;
-	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const;
-	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const;
-	virtual ibString GetMask(const ibMetaID& id) const;
-	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const;
-	virtual ibValue AdjustValue(const ibMetaID& id, const ibValue& value) const;
+	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const;
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const;
+	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const;
+	virtual ibString GetMask(const ibSourceId& id) const;
+	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const;
+	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const;
 
 	// …AND WHICH OF THEM ARE LINKED TO `edited` — the fields a value written there leaves stale
 	// (ibChoiceLinkResolver::ClearLinked). The source answers it off its explorer and the questions above
 	// (srcDataObject.cpp), so whatever answers those by id has it; an object that finds each field by a walk
 	// of its own says it in one walk over its fields instead (a record, by its attributes).
-	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const;
+	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const;
 
 	// Is this source a TABLE (renders as a tablebox) or a scalar object? A pure TYPE fact,
 	// answered by the class factory through the source's own CLSID — the metaobject ctor
@@ -416,8 +416,8 @@ public:
 	bool IsTableSource() const;
 
 	// Path access: the same source fed an ordered metaId path instead of a single id.
-	// The first id is read off the source itself (GetValueByMetaID); each further id
-	// steps into the previous reference value. A one-id path is just GetValueByMetaID.
+	// The first id is read off the source itself (GetValueByMetaId); each further id
+	// steps into the previous reference value. A one-id path is just GetValueByMetaId.
 	// The path is a plain lightweight vector — no property-side description type leaks
 	// into the source. The walker lives on the source so every kind (RAM / list /
 	// object / record set / manager) inherits one traversal — read-only navigation.
@@ -425,11 +425,11 @@ public:
 
 	// THE shared deep-hop — ONE code path for fetching data along a dotted source path. Each step's
 	// value IS a source object (a reference now inherits ibSourceDataObject), so it self-describes the
-	// next id: value -> ConvertToValue<ibSourceDataObject> -> GetValueByMetaID(id) -> next value. Static
+	// next id: value -> ConvertToValue<ibSourceDataObject> -> GetValueByMetaId(id) -> next value. Static
 	// because the starting value need not be THIS source — the tablebox renderer feeds the row's
 	// reference cell (resolved through its dumb model), GetValueByPath feeds its own first hop. Gateway
 	// boolean: false = a hop hit a non-source (a primitive mid-path) or a missing id; `out` is the final
-	// value only on true. Metadata-free — no metaID -> name -> FindProp round-trip.
+	// value only on true. Metadata-free — no metaId -> name -> FindProp round-trip.
 	static bool ResolvePath(const ibValue& start, const std::vector<ibSourceHop>& path, size_t from, ibValue& out)
 	{
 		ibValue current = start;

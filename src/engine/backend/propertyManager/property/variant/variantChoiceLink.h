@@ -66,7 +66,7 @@ public:
 
 	// The fields of what is chosen, per type — what a row may fill. Where its value comes from is one of the fields
 	// beside this one (ibChoiceHolderFields).
-	void GetParameterList(const ibClassID& ofType, ibPropertyChoiceList& list) const;
+	void GetParameterList(const ibClassId& ofType, ibPropertyChoiceList& list) const;
 
 	const ibPropertyObject* GetOwnerProperty() const { return m_ownerProperty; }
 
@@ -107,7 +107,7 @@ protected:
 //
 // Empty only when the field is genuinely gone; the caller then says so in its own words.
 BACKEND_API ibString ibChoiceHolderFieldName(const ibPropertyObject* owner, const ibSourceDescription& path);
-BACKEND_API ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibMetaID& id);
+BACKEND_API ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaId& id);
 
 // ⭐⭐ A FIELD STANDING BESIDE THIS ONE — the PATH a row or a link stores, the COLUMN it is (its name, synonym, type and
 // picture are the column's: an attribute of the application, a form's own attribute and a field reached through one
@@ -152,6 +152,6 @@ BACKEND_API ibString ibChoiceHolderName(const ibPropertyObject* owner);
 // It is the field NAMED THE SAME, else the only candidate there is, else 0 — an author who named two
 // fields alike has already answered, and that stays true however many others would also fit by type.
 BACKEND_API void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHolderField& source,
-	std::vector<ibMetaID>& out, ibMetaID* obvious = nullptr);
+	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious = nullptr);
 
 #endif

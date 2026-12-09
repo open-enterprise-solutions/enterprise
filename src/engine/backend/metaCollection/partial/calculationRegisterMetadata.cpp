@@ -5,12 +5,12 @@
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/objCtor.h"   // ibCtorMetaValueType — the type the metadata REGISTERED for the chart
 #include "core/clsid.h"   // reference_to_clsid — the calc-type attribute's type is a reference into the bound chart
-#include "chartOfCalculationTypes.h"   // the bound chart — resolved, asked for its metaID and for its relations
+#include "chartOfCalculationTypes.h"   // the bound chart — resolved, asked for its metaId and for its relations
 
 // Bind the register to a chart of calculation types: the CalculationType standard attribute becomes a
-// reference into that chart. Empty metaID leaves it untyped (no chart bound yet).
+// reference into that chart. Empty metaId leaves it untyped (no chart bound yet).
 //
-// 🛑⭐⭐ THE TYPE IS ASKED FOR, NOT COMPUTED. The import spelled this `reference_to_clsid(metaID)` —
+// 🛑⭐⭐ THE TYPE IS ASKED FOR, NOT COMPUTED. The import spelled this `reference_to_clsid(metaId)` —
 // building the class id from the metaobject's id by hand. That id is not the one the metadata REGISTERED
 // for the chart, and the difference is invisible until something derives a COLUMN LAYOUT from it: the
 // register's table was then created with one set of reference fields and re-declared with another, so
@@ -18,11 +18,11 @@
 // restructuring rolled back. MEASURED 2026-09-10: a minimal calculation register applied once cleanly
 // and refused every apply afterwards, while an accounting register — same shape, chart-bound reference
 // attributes — survived, because it asks `GetTypeCtor(chart, Reference)` for the type.
-void ibValueMetaObjectCalculationRegister::SetChartOfCalculationTypes(const ibMetaID& chartMetaID)
+void ibValueMetaObjectCalculationRegister::SetChartOfCalculationTypes(const ibMetaId& chartMetaId)
 {
-	if (chartMetaID == ibNOT_FOUND || m_metaData == nullptr)
+	if (chartMetaId == ibNOT_FOUND || m_metaData == nullptr)
 		return;
-	const ibValueMetaObject* chart = m_metaData->FindAnyObjectByFilter(chartMetaID);
+	const ibValueMetaObject* chart = m_metaData->FindAnyObjectByFilter(chartMetaId);
 	if (chart == nullptr)
 		return;
 	const ibCtorMetaValueType* ctor =
@@ -63,7 +63,7 @@ void ibValueMetaObjectCalculationRegister::ApplyChartBinding()
 	const ibValueMetaObjectChartOfCalculationTypes* chart = GetChartOfCalculationTypes();
 	if (chart == nullptr)
 		return;
-	SetChartOfCalculationTypes(chart->GetMetaID());
+	SetChartOfCalculationTypes(chart->GetMetaId());
 }
 
 //***********************************************************************
@@ -88,7 +88,7 @@ ibValueMetaObjectCalculationRegister::~ibValueMetaObjectCalculationRegister()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectCalculationRegister::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectCalculationRegister::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND)
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -114,14 +114,14 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectCalculationRegister::GetListForm(
 
 bool ibValueMetaObjectCalculationRegister::WriteData(ibDataNode& node) const
 {
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
 
 	node.SetProperty(m_propertyChartOfCalculationTypes->GetName(), m_propertyChartOfCalculationTypes->GetNodeValue());
 	node.SetProperty(m_propertySchedule->GetName(), m_propertySchedule->GetNodeValue());
 	node.SetProperty(m_propertyPeriodicity->GetName(), m_propertyPeriodicity->GetNodeValue());
 	node.SetProperty(m_propertyUseActionPeriod->GetName(), m_propertyUseActionPeriod->GetNodeValue());
 
-	// Action-period standard attributes — persist their identity (metaID) so column names stay stable.
+	// Action-period standard attributes — persist their identity (metaId) so column names stay stable.
 	node.SetProperty(m_propertyAttributeActionPeriod->GetName(),       m_propertyAttributeActionPeriod->GetNodeValue());
 	node.SetProperty(m_propertyAttributeActionPeriodStart->GetName(),  m_propertyAttributeActionPeriodStart->GetNodeValue());
 	node.SetProperty(m_propertyAttributeActionPeriodEnd->GetName(),    m_propertyAttributeActionPeriodEnd->GetNodeValue());
@@ -258,7 +258,7 @@ bool ibValueMetaObjectCalculationRegister::OnSaveMetaObject(int flags)
 				GetName()));
 			return false;
 		}
-		const auto offers = [](const ibPropertyChoiceList& list, ibMetaID id) {
+		const auto offers = [](const ibPropertyChoiceList& list, const ibAppMetaId& id) {
 			for (unsigned int idx = 0; idx < list.GetCount(); idx++)
 				if (id != 0 && list.GetId(idx) == id)
 					return true;
@@ -463,14 +463,14 @@ void ibValueMetaObjectCalculationRegister::OnCreateFormObject(ibValueMetaObjectF
 	if (metaForm->GetTypeForm() == ibValueMetaObjectCalculationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 	}
 }
 
 void ibValueMetaObjectCalculationRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == ibValueMetaObjectCalculationRegister::eFormList
-		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 	{
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 	}
@@ -496,7 +496,7 @@ ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectCalculationRegister::CreateR
 	return ibValuePtr<ibValueRecordSetObject>(new ibValueRecordSetObjectCalculationRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectCalculationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectCalculationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{

@@ -15,7 +15,7 @@ namespace {
 // The editor's params over `object` — its id, said in its tree's tab — `args` filled.
 ibProtocolNode PredefinedParams(const ibValueMetaObject* object, ibProtocolNode args)
 {
-	args.SetValue(ibProtocol::ibSchema::ibPredefined::Id, static_cast<long long>(object->GetMetaID()));
+	args.SetValue(ibProtocol::ibSchema::ibPredefined::Id, static_cast<long long>(object->GetAppMetaId()));
 	const long long tabId = object->GetMetaData()->GetTabId();
 	if (tabId != 0)
 		args.SetValue(ibProtocol::ibSchema::ibPredefined::Tab, tabId);

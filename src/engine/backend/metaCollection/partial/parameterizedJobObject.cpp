@@ -28,7 +28,7 @@ ibValueRecordDataObjectParameterizedJob::ibValueRecordDataObjectParameterizedJob
 	m_members.Bind(this, &ibValueRecordDataObjectParameterizedJob::FillMethods);
 }
 
-ibFormID ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormID() const
+ibFormId ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormId() const
 {
 	return m_objMode == ibObjectMode::OBJECT_ITEM
 		? ibValueMetaObjectParameterizedJob::eFormObject
@@ -38,7 +38,7 @@ ibFormID ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormID() const
 const ibSourceExplorer* ibValueRecordDataObjectParameterizedJob::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(), false))
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(), false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	ibValueMetaObjectParameterizedJob* metaRef = nullptr;
@@ -58,7 +58,7 @@ const ibSourceExplorer* ibValueRecordDataObjectParameterizedJob::GetSourceExplor
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject())
-		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetMetaID()))
+		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
 			m_sourceExplorer.AppendColumn(object, object->GetColumnId());
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
@@ -86,9 +86,9 @@ bool ibValueRecordDataObjectParameterizedJob::WriteObject()
 		&& m_metaObject->ConvertToValue(metaJob) && metaJob != nullptr) {
 
 		ibValue activeValue, scheduleValue, description;
-		GetValueByMetaID(metaJob->GetDataActive()->GetMetaID(), activeValue);
-		GetValueByMetaID(metaJob->GetDataSchedule()->GetMetaID(), scheduleValue);
-		GetValueByMetaID(metaJob->GetDataDescription()->GetMetaID(), description);
+		GetValueByMetaId(metaJob->GetDataActive()->GetAppMetaId(), activeValue);
+		GetValueByMetaId(metaJob->GetDataSchedule()->GetAppMetaId(), scheduleValue);
+		GetValueByMetaId(metaJob->GetDataDescription()->GetAppMetaId(), description);
 
 		ibValueSchedule* schedule = nullptr;
 		if (scheduleValue.ConvertToValue(schedule) && schedule != nullptr) {
@@ -114,7 +114,7 @@ bool ibValueRecordDataObjectParameterizedJob::DeleteObject()
 	return ibValueRecordDataObjectHierarchyRef::DeleteObject();
 }
 
-bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const
+bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	const ibValueMetaObjectParameterizedJob* metaJob = nullptr;
 
@@ -128,8 +128,8 @@ bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaID(const ibMetaID& i
 	// A FOLDER has neither (attribute usage = Items), so it answers the empty date — which is also
 	// what its card shows: a group is not a job.
 	if (m_metaObject->ConvertToValue(metaJob) && metaJob != nullptr
-		&& (id == metaJob->GetDataNextRun()->GetMetaID()
-			|| id == metaJob->GetDataLastRun()->GetMetaID())) {
+		&& (id == metaJob->GetDataNextRun()->GetMetaId()
+			|| id == metaJob->GetDataLastRun()->GetMetaId())) {
 
 		if (m_objMode != ibObjectMode::OBJECT_ITEM) {
 			pvarMetaVal = ibValue(ibValueTypes::TYPE_DATE);
@@ -138,13 +138,13 @@ bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaID(const ibMetaID& i
 
 		const ibDateTime lastRun = ibJobManager::ReadSharedLastRun(m_objGuid);
 
-		if (id == metaJob->GetDataLastRun()->GetMetaID()) {
+		if (id == metaJob->GetDataLastRun()->GetMetaId()) {
 			pvarMetaVal = !lastRun.IsEmpty() ? ibValue(lastRun) : ibValue(ibValueTypes::TYPE_DATE);
 			return true;
 		}
 
 		ibValue scheduleValue;
-		ibValueRecordDataObjectHierarchyRef::GetValueByMetaID(metaJob->GetDataSchedule()->GetMetaID(), scheduleValue);
+		ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(metaJob->GetDataSchedule()->GetAppMetaId(), scheduleValue);
 
 		ibValueSchedule* schedule = nullptr;
 		if (!scheduleValue.ConvertToValue(schedule) || schedule == nullptr) {
@@ -161,7 +161,7 @@ bool ibValueRecordDataObjectParameterizedJob::GetValueByMetaID(const ibMetaID& i
 		return true;
 	}
 
-	return ibValueRecordDataObjectHierarchyRef::GetValueByMetaID(id, pvarMetaVal);
+	return ibValueRecordDataObjectHierarchyRef::GetValueByMetaId(id, pvarMetaVal);
 }
 
 bool ibValueRecordDataObjectParameterizedJob::ExecuteJob()

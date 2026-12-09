@@ -5,7 +5,7 @@
 #include "backend/srcDataObject.h"       // ibSourceDataObject — a value list is a form's data source, as a table is
 #include "backend/srcColumn.h"          // ibBackendSourceColumn — a column of the list describes itself to a form
 
-constexpr ibClassID g_valueListItemCLSID = system_to_clsid("VL_VLIT");
+constexpr ibClassId g_valueListItemCLSID = system_to_clsid("VL_VLIT");
 
 // ⭐ A VALUE LIST IS A TABLE OF ONE KIND: its rows are the model's rows, kept where a value table keeps them
 // (ibValueModelStorage), and its columns are the kind's own — the value the list is about, and the presentation,
@@ -26,10 +26,10 @@ public:
 		class ibValueValueListColumnInfo : public ibValueModelColumnCollection::ibValueModelColumnInfo {
 		public:
 			ibValueValueListColumnInfo() = default;
-			ibValueValueListColumnInfo(unsigned int id, const ibString& name, const ibString& caption, const ibTypeDescription& type) :
-				m_columnID(id), m_name(name), m_caption(caption), m_type(type) {}
+			ibValueValueListColumnInfo(ibModelId id, const ibString& name, const ibString& caption, const ibTypeDescription& type) :
+				m_columnId(id), m_name(name), m_caption(caption), m_type(type) {}
 
-			virtual unsigned int GetColumnID() const override { return m_columnID; }
+			virtual ibModelId GetColumnId() const override { return m_columnId; }
 			virtual ibString GetColumnName() const override { return m_name; }
 			virtual ibString GetColumnCaption() const override { return m_caption; }
 			virtual const ibTypeDescription GetColumnType() const override { return m_type; }
@@ -39,7 +39,7 @@ public:
 			virtual ibTypeDescription& GetTypeDesc() const override { return m_type; }
 
 		private:
-			unsigned int m_columnID = 0;
+			ibModelId m_columnId = 0;
 			ibString m_name, m_caption;
 			mutable ibTypeDescription m_type;
 		};
@@ -74,16 +74,16 @@ public:
 	}
 	virtual ibValue GetEmptyRow() override { return new ibValueValueListItem(this, ibDataViewItem(nullptr)); }
 
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) override;
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const override;
-	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& row, unsigned int col) const override;
-	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, unsigned int col) override;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal) override;
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
+	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& row, ibModelId col) const override;
+	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, ibModelId col) override;
 	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;
 
 	// The table's commands, on the list's rows.
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override;
 	virtual Features GetFeatures() const override {
 		Features f;
 		f.flags |= Features::Filters | Features::Sorting;
@@ -110,7 +110,7 @@ public:
 	void Move(const ibValue& item, long offset);
 
 #pragma region _source_data_
-	virtual ibClassID GetSourceClassType() const override { return g_valueListCLSID; }
+	virtual ibClassId GetSourceClassType() const override { return g_valueListCLSID; }
 	virtual const ibMetaData* GetSourceMetaData() const override;
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 	virtual const ibUniqueKey& GetGuid() const override { return m_guid; }

@@ -83,7 +83,7 @@ static void Receive(ibValueForm* form)
 	if (frame == nullptr)
 		return;
 	for (const ibProtocolNode& described : frame->GetRequest().FindChild(ibProtocol::ibRequest::ibFormEditor::Controls).Children()) {
-		ibValueFrame* const control = form->FindControlByID(described.GetInt(ibProtocol::ibRequest::ibFormEditor::Control));
+		ibValueFrame* const control = form->FindControlById(described.GetInt(ibProtocol::ibRequest::ibFormEditor::Control));
 		if (control != nullptr)
 			control->Receive(described);
 	}
@@ -599,9 +599,9 @@ ibDialogFormEditor::ibDialogFormEditorItemPopupMenu::ibDialogFormEditorItemPopup
 
 void ibDialogFormEditor::ibDialogFormEditorItemPopupMenu::OnMenuEvent(wxCommandEvent& event)
 {
-	m_selID = event.GetId();
+	m_selId = event.GetId();
 
-	switch (m_selID)
+	switch (m_selId)
 	{
 	case MENU_MOVE_UP: m_handler->MovePosition(m_object, false); break;
 	case MENU_MOVE_DOWN: m_handler->MovePosition(m_object, true); break;

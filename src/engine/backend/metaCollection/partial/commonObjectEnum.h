@@ -38,7 +38,7 @@ class ibValueEnumHierarchyType : public ibValueEnumeration<ibHierarchyType> {
 		AddEnumeration(ibHierarchyType::eFolders, ibT("Folders"), ibTRANSLATE("Folders"));
 	}
 };
-constexpr ibClassID g_enumHierarchyTypeCLSID = enum_to_clsid("EN_HRTP");
+constexpr ibClassId g_enumHierarchyTypeCLSID = enum_to_clsid("EN_HRTP");
 
 // HOW A REFERENCE TO AN ITEM READS, wherever it is shown - a field, a list, a report: by its Description
 // or by its Code. A catalog is named by what it is called; a chart of accounts by its number, because

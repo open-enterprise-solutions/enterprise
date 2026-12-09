@@ -17,7 +17,7 @@
 // one process.
 
 #include "frmserver/frmserver.h"
-#include "backend/backend_core.h"   // ibFormID
+#include "backend/backend_core.h"   // ibFormId
 
 #include <memory>
 #include <set>
@@ -59,7 +59,7 @@ private:
 	// ⭐ THE FRAME AS DRAWN LAST, AND THE CONTROLS UPDATED SINCE — gathered as they change, never worked out by
 	// comparing: the next frame draws those anew and keeps the rest as drawn.
 	std::unique_ptr<class ibDataNode> m_drawnFrame;
-	std::set<ibFormID>                m_updatedControlArray;
+	std::set<ibFormId>                m_updatedControlArray;
 };
 
 //********************************************************************************************

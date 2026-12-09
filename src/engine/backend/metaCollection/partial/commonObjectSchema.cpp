@@ -37,7 +37,7 @@ namespace {
 // the attribute plus the ORDER A LIST READS THE ROWS IN (`order`): the row reference for an object, (Period,
 // Recorder, LineNumber) for a register a recorder writes. So a list filtered or grouped by the attribute
 // reads its rows straight off the index, in order. Non-unique — an attribute value repeats. Named
-// <table>_<attrId>_IX (metaID key: stable and short). With no list order (a tabular section, a register
+// <table>_<attrId>_IX (metaId key: stable and short). With no list order (a tabular section, a register
 // keyed by its dimensions) the ordered variant degrades to a plain index.
 //
 // ⭐ THE ORDERED VARIANT IS A LIST INDEX, BOTH WAYS. A list sorted by the attribute orders by (attribute,
@@ -295,9 +295,9 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 	// (ApplyHierarchyType) and Set passes over a column that is not allowed — the gate the columns are built by.
 	//
 	// The DATA-REFERENCE cell is the row's OWN reference (guid = its predefined guid = its uuid, this
-	// metaID): it (a) makes the predefined value referenceable by its key, and (b) gives each row a UNIQUE
+	// metaId): it (a) makes the predefined value referenceable by its key, and (b) gives each row a UNIQUE
 	// _RRRef so the data-reference unique index (_REF_UQ) does not see N rows colliding on the NULL default.
-	ibSchemaTable& t = out.Shared(GetMetaID(), GetPhysicalTableName());   // the main table the base just created
+	ibSchemaTable& t = out.Shared(GetAppMetaId(), GetPhysicalTableName());   // the main table the base just created
 
 	// ⭐ WHAT EVERY PREDEFINED ITEM MUST HAVE, WHATEVER ITS KIND — what it is presented by (DataPresentation: its Code
 	// for a chart of accounts, its Description for a catalog), filled in. The table's check before the update starts
@@ -423,7 +423,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 					.Set(table->GetLineNumber()->GetQueryColumn(), ibValue(number));
 				for (const auto& cell : line) {
 					const auto column = std::find_if(listed.begin(), listed.end(),
-						[&cell](const ibValueMetaObjectAttributeBase* attribute) { return attribute->GetMetaID() == cell.first; });
+						[&cell](const ibValueMetaObjectAttributeBase* attribute) { return attribute->GetMetaId() == cell.first; });
 					if (column != listed.end())
 						lineRow.Set((*column)->GetQueryColumn(),
 							ibMaterializeCompositionValue(ibDeserializeValue(cell.second.m_value, m_metaData), m_metaData));
@@ -450,7 +450,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 			// The items that declare more lines here than the applied application did, and how many it did.
 			std::vector<std::pair<const ibPredefinedItemDescription*, std::size_t>> anew;
 			for (const ibPredefinedItemDescription& item : m_predefinedDesc.m_items) {
-				const auto declared = item.m_tables.find(section->GetMetaID());
+				const auto declared = item.m_tables.find(section->GetAppMetaId());
 				if (declared == item.m_tables.end())
 					continue;
 				std::size_t before = 0;
@@ -506,7 +506,7 @@ void ibValueMetaObjectRecordDataRecorderRef::ContributeTables(ibSchemaSnapshot& 
 {
 	// STRUCTURE: the base builds the main record table (+ tabular sections) and Adds it to the snapshot.
 	ibValueMetaObjectRecordDataMutableRef::ContributeTables(out);
-	ibSchemaTable& t = out.Shared(GetMetaID(), GetPhysicalTableName());   // the main table the base just created
+	ibSchemaTable& t = out.Shared(GetAppMetaId(), GetPhysicalTableName());   // the main table the base just created
 
 	// ⭐ A DOCUMENT'S NUMBER IS NOT NARROWED (#414), as a catalog's code is not (#646): no shorter, no fewer digits, not
 	// turned from a string into a number or back. Made shorter - bound to the numerator of a shorter number (#661) - it

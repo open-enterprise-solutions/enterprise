@@ -28,13 +28,13 @@ enum ibInterfaceCommandSection {
 class BACKEND_API ibInterfaceObject {
 public:
 
-	void SetInterface(const ibMetaID& id, const bool& set = true) {
+	void SetInterface(const ibAppMetaId& id, const bool& set = true) {
 		if (set) m_interfaces.emplace(id);
 		else m_interfaces.erase(id);
 		DoSetInterface(id, set);
 	}
 
-	bool IsSetInterface(const ibMetaID& id) const { return m_interfaces.contains(id); }
+	bool IsSetInterface(const ibAppMetaId& id) const { return m_interfaces.contains(id); }
 
 	// MAY THIS BE CHECKED INTO A SECTION? Asked of the object, so the section editor builds
 	// its tree by walking the metadata instead of naming every branch by hand — a metatype
@@ -53,13 +53,13 @@ public:
 
 protected:
 
-	virtual void DoSetInterface(const ibMetaID& id, const bool& set = true) {}
+	virtual void DoSetInterface(const ibAppMetaId& id, const bool& set = true) {}
 
 	//load & save subsystem in metaobject 
 	bool LoadInterface(ibReaderMemory& reader);
 	bool SaveInterface(ibWriterMemory& writer) const;
 
-	std::set<ibMetaID> m_interfaces;
+	std::set<ibAppMetaId> m_interfaces;
 };
 
 #endif

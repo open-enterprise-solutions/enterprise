@@ -117,7 +117,7 @@ ibValueDataComposition::~ibValueDataComposition() { CancelFetch(); }
 
 void ibValueDataComposition::SetSource(const ibString& ns, const ibString& name)
 {
-	const ibMetaID before = m_propertySource->GetTableId();
+	const ibQueryId before = m_propertySource->GetTableId();
 	m_propertySource->SetSource(ns, name);   // resolves the queryable INTO the property variant
 	if (m_propertySource->GetTableId() != before) {   // only on a REAL change — re-picking the SAME source keeps the settings
 		RebuildSource();
@@ -128,7 +128,7 @@ void ibValueDataComposition::SetSource(const ibString& ns, const ibString& name)
 void ibValueDataComposition::SetSourceQueryable(const std::shared_ptr<const ibBackendQueryable>& queryable)
 {
 	// The same source is the same table, never the same pointer (queryableFactory.h).
-	if ((queryable != nullptr ? (ibMetaID)queryable->GetQueryTableId() : ibNOT_FOUND) == m_propertySource->GetTableId())
+	if ((queryable != nullptr ? (ibMetaId)queryable->GetQueryTableId() : ibNOT_FOUND) == m_propertySource->GetTableId())
 		return;   // same source — leave columns / composer / settings untouched
 	m_propertySource->SetQueryable(queryable);   // the queryable lives in the property, not here
 	RebuildSource();
@@ -915,7 +915,7 @@ void ibValueDataComposition::CancelFetch()
 	m_fetchRun.reset();
 }
 
-// (GetFeatures / GetValueByRow / GetValueByMetaID / GetRowAt are GONE with the list surface — a
+// (GetFeatures / GetValueByRow / GetValueByMetaId / GetRowAt are GONE with the list surface — a
 //  composition has no dataview rows to marshal a value out of. What it produces is a SHEET.)
 
 const ibUniqueKey& ibValueDataComposition::GetGuid() const
@@ -941,7 +941,7 @@ const ibUniqueKey& ibValueDataComposition::GetGuid() const
 //
 // They land in the FORM's own toolbar when the composition is the form's main view — the control
 // bound to it reports itself as such, and its bar is suppressed in favour of the form's.
-void ibValueDataComposition::GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const
+void ibValueDataComposition::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
 {
 	// COMPOSE changes what is SHOWN, not what is stored — live even on a view-only form. The report's default button,
 	// as Save and close is an object's (Max, 2026-11-12: "Compose is the main button too").
@@ -991,7 +991,7 @@ void ibValueDataComposition::GetCommandCollection(const ibFormID& formType, std:
 //
 // The gridbox hands back an id it took from this very store, so it goes straight to the source.
 // (A spreadsheet document has no store and never reaches here.)
-void ibValueDataComposition::CallAsModelCommand(const ibActionID& id, ibBackendValueForm* srcForm)
+void ibValueDataComposition::CallAsModelCommand(const ibActionId& id, ibBackendValueForm* srcForm)
 {
 	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
 		holder->CallAsCommand(id, ibUniqueKey(), ibUniqueKey(), srcForm);

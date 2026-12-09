@@ -489,7 +489,7 @@ public:
     // ------------------------------------------------------------------
     // OES meta-template API — see ibMetaDocTemplate in docManager.h.
     //
-    // AddDocTemplate<TDoc, TView>(ibPictureID/ibClassID,...) creates an
+    // AddDocTemplate<TDoc, TView>(ibPictureId/ibClassId,...) creates an
     // ibMetaDocTemplate that makes a TDoc and its TView (wx's CLASSINFO
     // pair), populates its CLSID + picture id, and associates it with the
     // same m_templates list as plain file templates. Lookups by CLSID
@@ -500,7 +500,7 @@ public:
     // ------------------------------------------------------------------
 
     template <std::derived_from<ibDocument> TDoc, std::derived_from<ibView> TView>
-    void AddDocTemplate(const ibPictureID& id,
+    void AddDocTemplate(const ibPictureId& id,
                         const ibString& descr,
                         const ibString& filter,
                         const ibString& ext,
@@ -513,7 +513,7 @@ public:
     }
 
     template <std::derived_from<ibDocument> TDoc, std::derived_from<ibView> TView>
-    void AddDocTemplate(const ibClassID& clsid)
+    void AddDocTemplate(const ibClassId& clsid)
     {
         AddDocTemplate(clsid, typeid(TDoc),
             []() -> ibDocument* { return new TDoc; }, []() -> ibView* { return new TView; });
@@ -531,9 +531,9 @@ public:
     // 2026-09-01).
     ibMetaDocument* OpenForm(ibValueMetaObject* metaObject, long flags = ibDOC_NEW);
 
-    ibMetaDocTemplate* FindMetaTemplate(const ibClassID& clsid) const;
+    ibMetaDocTemplate* FindMetaTemplate(const ibClassId& clsid) const;
     // The classes a metaobject's editor is registered for — what OpenForm opens; any other's opens nothing.
-    std::vector<ibClassID> GetMetaTemplateClasses() const;
+    std::vector<ibClassId> GetMetaTemplateClasses() const;
 
     // Helper: ibDocument* GetCurrentDocument() is the wx-style base accessor;
     // callers that need the metadata-aware downcast use this directly.
@@ -572,7 +572,7 @@ public:
 protected:
     // What AddDocTemplate<TDoc, TView> registers: the document's class and the two functions that make the document
     // and its view.
-    void AddDocTemplate(const ibPictureID& id,
+    void AddDocTemplate(const ibPictureId& id,
                         const ibString& descr,
                         const ibString& filter,
                         const ibString& ext,
@@ -583,14 +583,14 @@ protected:
                         ibView* (*createView)(),
                         long flags);
 
-    void AddDocTemplate(const ibClassID& clsid,
+    void AddDocTemplate(const ibClassId& clsid,
                         const std::type_index& docType,
                         ibDocument* (*createDocument)(),
                         ibView* (*createView)());
 
     void RegisterSchema(ibProtocol::ibSchema::ibKind kind, std::unique_ptr<ibClientSchema> schema);
     void RegisterCommand(ibDocCommand command, const ibString& title, const ibString& shortcut,
-        ibPictureID picture);
+        ibPictureId picture);
 
     std::map<ibProtocol::ibSchema::ibKind, std::unique_ptr<ibClientSchema>> m_schemas;
     std::map<ibDocCommand, ibDocCommandInfo>                       m_commands;

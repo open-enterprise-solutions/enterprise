@@ -80,7 +80,7 @@ TEST(MetadataTree, SeveralTypesCoexist) {
 namespace {
 
 struct ibMetaKindCandidate {
-	ibClassID   clsid;
+	ibClassId   clsid;
 	const char* name;
 };
 

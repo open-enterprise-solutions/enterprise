@@ -36,7 +36,7 @@ bool ibDialogSelectKind::ShowModal(int& chosen)
 	ibNameRequest nameRequest;
 	nameRequest.m_clsid = m_metaObject->GetClassType();
 	nameRequest.m_forConstructor = true;
-	nameRequest.m_metaId = m_metaObject->GetMetaID();
+	nameRequest.m_metaId = m_metaObject->GetMetaId();
 	for (const ibChoiceData& choice : m_listChoice) {
 		ibDataNode& item = request.AddChild(0, 0);
 		item.SetValue(ibProtocol::ibRequest::ibObjectKind::Id, static_cast<std::int32_t>(choice.m_value));

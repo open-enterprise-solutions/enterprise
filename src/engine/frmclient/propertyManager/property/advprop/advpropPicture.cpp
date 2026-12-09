@@ -132,7 +132,7 @@ ibPGPictureProperty::ibPGPictureProperty(const wxString& label,
 			ibPGChoiceEntry& entry = systemChoices.AddAsSorted(
 				item.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Name), system_value++);
 			entry.SetBitmap(ibProtocolPicture(id));
-			m_valChoices.insert_or_assign(entry.GetValue(), static_cast<ibPictureID>(clsid));
+			m_valChoices.insert_or_assign(entry.GetValue(), static_cast<ibPictureId>(clsid));
 		}
 	}
 

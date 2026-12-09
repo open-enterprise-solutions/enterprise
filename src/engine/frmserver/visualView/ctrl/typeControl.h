@@ -66,7 +66,7 @@ public:
 
 	// The type a value is created of, out of those a description admits — an "any" offers every reference it admits; asked
 	// of the person when there are several, 0 when the person closes the choice.
-	static ibClassID ShowSelectType(const ibMetaData* metadata, const ibTypeDescription& typeDescription);
+	static ibClassId ShowSelectType(const ibMetaData* metadata, const ibTypeDescription& typeDescription);
 
 protected:
 

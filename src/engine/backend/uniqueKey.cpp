@@ -21,12 +21,12 @@ bool ibUniqueKey::IsOk() const
 	return m_objGuid.isValid() || !m_keyValues.empty();
 }
 
-bool ibUniqueKey::FindKey(const ibMetaID& id) const
+bool ibUniqueKey::FindKey(const ibQueryId& id) const
 {
 	return m_keyValues.find(id) != m_keyValues.end();
 }
 
-ibValue ibUniqueKey::GetKey(const ibMetaID& id) const
+ibValue ibUniqueKey::GetKey(const ibQueryId& id) const
 {
 	const auto it = m_keyValues.find(id);
 	return (it != m_keyValues.end()) ? it->second : ibValue();

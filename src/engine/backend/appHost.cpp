@@ -21,7 +21,7 @@
 #include "backend/session/session.h"   // ibSession::CurrentCached — the journal's first question
 #include "backend/session/workerPoolHeadless.h"   // the process's worker pool
 #include "backend/databaseLayer/databaseMemoryBase.h"   // the process's queries' memory manager
-#include "backend/compiler/value.h"   // ibValue::IsRegisterCtor / GetNameObjectFromID — the registry the help corpus checks by
+#include "backend/compiler/value.h"   // ibValue::IsRegisterCtor / GetNameObjectFromId — the registry the help corpus checks by
 #include "core/syntaxHelper/helpService.h"
 
 // After the engine's headers: windows.h's GetClassName macro would otherwise rename ibValue's method in them.
@@ -506,8 +506,8 @@ bool ibApplicationHost::InitLocale(const ibString& locale)
 
 	// Syntax-helper corpus comes up here — locale is settled. An article's class_id is checked by the backend's
 	// registry of classes.
-	m_helpService.reset(new ibHelpService(m_locale, [](ibClassID id) {
-		return ibValue::IsRegisterCtor(id) ? ibValue::GetNameObjectFromID(id) : ibString();
+	m_helpService.reset(new ibHelpService(m_locale, [](ibClassId id) {
+		return ibValue::IsRegisterCtor(id) ? ibValue::GetNameObjectFromId(id) : ibString();
 	}));
 
 	return true;

@@ -544,7 +544,7 @@
     <ClCompile Include="visualView\ctrl\frameEvent.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
-    <ClCompile Include="visualView\ctrl\frameID.cpp">
+    <ClCompile Include="visualView\ctrl\frameId.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
     <ClCompile Include="visualView\ctrl\frameProperty.cpp">

@@ -84,7 +84,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 	const auto keep = [](std::vector<ibOffered>& into, const ibPropertyChoiceList& list,
 		unsigned int idx, const ibSourceDescription& path) {
 			ibOffered offered;
-			offered.m_id = (ibMetaID)list.GetId(idx);
+			offered.m_id = (ibMetaId)list.GetId(idx);
 			offered.m_path = path;
 			offered.m_label = list.GetName(idx);
 			const wxBitmap& picture = list.GetBitmap(idx);
@@ -105,7 +105,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 		// The fields of a type are the server property's answer (ibPropertyChoiceParameters::GetParameterList, asked
 		// with the class the application registered the type's reference under), brought on the row under the type.
 		ibPropertyChoiceList fields;
-		ibChoiceParameterList(m_property, (ibMetaID)targets.GetId(type), fields);
+		ibChoiceParameterList(m_property, (ibMetaId)targets.GetId(type), fields);
 		for (unsigned int idx = 0; idx < fields.GetCount(); idx++) {
 			keep(m_parameters, fields, idx, ibSourceDescription());
 			if (targets.GetCount() > 1)
@@ -122,7 +122,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 	ibPropertyChoiceList sources;
 	ibChoiceSourceList(m_property, sources);
 	for (unsigned int idx = 0; idx < sources.GetCount(); idx++) {
-		keep(m_sources, sources, idx, ibChoiceSourcePath(m_property, (ibMetaID)sources.GetId(idx)));
+		keep(m_sources, sources, idx, ibChoiceSourcePath(m_property, (ibMetaId)sources.GetId(idx)));
 		m_sourceWords.Add(m_sources.back().m_label);
 	}
 
@@ -446,7 +446,7 @@ ibChoiceParameterRowDescription ibDialogChoiceParameters::NewRow(size_t source) 
 	// not a count read off the list here: a name that matched used to be thrown away whenever anything
 	// else also fitted.
 	if (m_property != nullptr) {
-		std::vector<ibMetaID> fits;
+		std::vector<ibAppMetaId> fits;
 		ibChoiceParametersForSource(m_property, m_sources[source].m_id,
 			fits, &row.m_parameter);
 	}
@@ -456,9 +456,9 @@ ibChoiceParameterRowDescription ibDialogChoiceParameters::NewRow(size_t source) 
 
 // ⭐⭐ WHAT THIS ATTRIBUTE COULD FILL — asked of the backend, which has the types this window does not
 // carry, and CACHED, because the left pane asks it for every attribute every time it refills.
-const std::vector<ibMetaID>& ibDialogChoiceParameters::FitsOf(size_t source) const
+const std::vector<ibAppMetaId>& ibDialogChoiceParameters::FitsOf(size_t source) const
 {
-	static const std::vector<ibMetaID> s_none;
+	static const std::vector<ibAppMetaId> s_none;
 	if (source >= m_sources.size())
 		return s_none;
 
@@ -466,13 +466,13 @@ const std::vector<ibMetaID>& ibDialogChoiceParameters::FitsOf(size_t source) con
 	if (found != m_fits.end())
 		return found->second;
 
-	std::vector<ibMetaID> fits;
+	std::vector<ibAppMetaId> fits;
 	if (m_property != nullptr)
 		ibChoiceParametersForSource(m_property, m_sources[source].m_id, fits);
 	return m_fits.emplace(m_sources[source].m_id, std::move(fits)).first->second;
 }
 
-const ibDialogChoiceParameters::ibOffered* ibDialogChoiceParameters::ParameterOf(const ibMetaID& id) const
+const ibDialogChoiceParameters::ibOffered* ibDialogChoiceParameters::ParameterOf(const ibAppMetaId& id) const
 {
 	for (const ibOffered& offered : m_parameters)
 		if (offered.m_id == id)

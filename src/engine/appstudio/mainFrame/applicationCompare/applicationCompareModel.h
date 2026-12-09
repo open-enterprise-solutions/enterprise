@@ -86,13 +86,13 @@ public:
 	// --- ibDataViewModel overrides ---
 
 	virtual void GetValue(ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) const override;
+		const ibDataViewItem& item, ibModelId col) const override;
 
 	virtual bool SetValue(const ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) override;
+		const ibDataViewItem& item, ibModelId col) override;
 
 	virtual bool HasValue(const ibDataViewItem& item,
-		unsigned col) const override;
+		ibModelId col) const override;
 
 	// IsContainer + GetChildren intentionally not overridden — the
 	// ibDataViewModel base defaults route IsContainer through the
@@ -106,11 +106,11 @@ public:
 		const ibDataViewItem& anchor, int count,
 		ibDataViewItemArray& out) const override;
 
-	virtual bool GetAttr(const ibDataViewItem& item, unsigned int col,
+	virtual bool GetAttr(const ibDataViewItem& item, ibModelId col,
 		ibDataViewItemAttr& attr) const override;
 
 	virtual bool IsEnabled(const ibDataViewItem& item,
-		unsigned int col) const override;
+		ibModelId col) const override;
 
 	virtual bool HasDefaultCompare() const override { return false; }
 

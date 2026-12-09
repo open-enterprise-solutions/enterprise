@@ -44,7 +44,7 @@ bool ibValueRecordDataObjectDocument::IsPosted() const
 {
 	ibValueMetaObjectDocument* metaDocRef = nullptr;
 	if (m_metaObject->ConvertToValue(metaDocRef)) {
-		return GetValueByMetaID(*metaDocRef->GetDocumentPosted()).GetBoolean();
+		return GetValueByMetaId(*metaDocRef->GetDocumentPosted()).GetBoolean();
 	}
 	return false;
 }
@@ -55,7 +55,7 @@ bool ibValueRecordDataObjectDocument::IsPosted() const
 const ibSourceExplorer* ibValueRecordDataObjectDocument::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -78,7 +78,7 @@ const ibSourceExplorer* ibValueRecordDataObjectDocument::GetSourceExplorer() con
 
 // ShowFormValue / GetFormValue inherited from ibValueRecordDataObject;
 // CloseOnOwnerClose comes from ibValueRecordDataObjectRef::OnFormCreated.
-// GetCurrentObjectFormID is inline in document.h.
+// GetCurrentObjectFormId is inline in document.h.
 
 //***********************************************************************************************
 //*                       Document hook overrides for RecorderRef scaffold                       *
@@ -91,7 +91,7 @@ void ibValueRecordDataObjectDocument::SetPosted(bool posted)
 		return;
 	ibValueMetaObjectAttributePredefined* metaPosted = dataRef->GetDocumentPosted();
 	ibASSERT(metaPosted);
-	SetObjectValue(metaPosted->GetMetaID(), posted);
+	SetObjectValue(metaPosted->GetAppMetaId(), posted);
 }
 
 // What this document writes into, by list — the registers it posts movements to or the sequences it
@@ -192,7 +192,7 @@ bool ibValueRecordDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue&
 		ibValueMetaObjectDocument* metaDocRef = nullptr;
 		ibDateTime when;
 		if (m_metaObject->ConvertToValue(metaDocRef) && metaDocRef != nullptr) {
-			const ibValue& date = GetValueByMetaID(*metaDocRef->GetDocumentDate());
+			const ibValue& date = GetValueByMetaId(*metaDocRef->GetDocumentDate());
 			if (date.GetType() == ibValueTypes::TYPE_DATE)
 				when = date.GetDate();
 		}
@@ -231,7 +231,7 @@ ibValueRecordDataObjectRef::ibNumberSeriesKey ibValueRecordDataObjectDocument::N
 		return key;
 
 	// The write dates the document before it asks for a number. An empty date has no period.
-	const ibValue date = GetValueByMetaID(*meta->GetDocumentDate());
+	const ibValue date = GetValueByMetaId(*meta->GetDocumentDate());
 	if (date.GetType() != ibValueTypes::TYPE_DATE || date.GetDate().IsEmpty())
 		return key;
 	const ibDateTime when = date.GetDate();

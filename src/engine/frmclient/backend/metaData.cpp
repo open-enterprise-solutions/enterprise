@@ -5,7 +5,7 @@
 #include "frmclient/mainFrame/mainFrame.h"   // ibFrontendMainFrame::FindTab — the tab as the frame was last answered
 #include "protocol/protocol.h"
 
-ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibClassID& clsid) const
+ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibClassId& clsid) const
 {
 	return ibValue::GetAvailableCtor(clsid);
 }

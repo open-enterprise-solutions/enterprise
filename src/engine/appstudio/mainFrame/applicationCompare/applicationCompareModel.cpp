@@ -136,13 +136,13 @@ int ibDataViewMetaDiffModel::IndexFromItem(const ibDataViewItem& item) const
 	if (!item.IsOk())
 		return -1;
 
-	// item.GetID returns the wrapped pointer regardless of mode; we
+	// item.GetId returns the wrapped pointer regardless of mode; we
 	// dynamic_cast to confirm it's one of our row objects rather than
 	// trusting the raw pointer. In practice every refcounted item we
 	// hand out is a DiffRowObject, but defensive cast lets a stray
 	// item from another model fall through cleanly.
 	const ibDataViewDiffRowObject* obj =
-		dynamic_cast<const ibDataViewDiffRowObject*>(item.GetID());
+		dynamic_cast<const ibDataViewDiffRowObject*>(item.GetId());
 	if (obj == nullptr)
 		return -1;
 	return obj->GetRecordIndex();
@@ -212,7 +212,7 @@ wxString ibDataViewMetaDiffModel::SideSummary(const ibValueMetaObject* obj)
 // --- ibDataViewModel overrides ----------------------------------------
 
 void ibDataViewMetaDiffModel::GetValue(ibVariant& variant,
-	const ibDataViewItem& item, unsigned int col) const
+	const ibDataViewItem& item, ibModelId col) const
 {
 	const int idx = IndexFromItem(item);
 	if (idx < 0 || idx >= static_cast<int>(m_records.size())) {
@@ -244,7 +244,7 @@ void ibDataViewMetaDiffModel::GetValue(ibVariant& variant,
 		// Three row shapes: property row (m_propertyName set), synthetic
 		// group (m_groupClsid set), or paired/single object.
 		wxString name;
-		ibClassID iconClsid = 0;
+		ibClassId iconClsid = 0;
 		if (rec.IsProperty()) {
 			name = rec.m_propertyName;
 			// Properties show without an icon — the row sits inside the
@@ -315,7 +315,7 @@ void ibDataViewMetaDiffModel::GetValue(ibVariant& variant,
 }
 
 bool ibDataViewMetaDiffModel::SetValue(const ibVariant& variant,
-	const ibDataViewItem& item, unsigned int col)
+	const ibDataViewItem& item, ibModelId col)
 {
 	if (col != kColSelect)
 		return false;
@@ -347,7 +347,7 @@ bool ibDataViewMetaDiffModel::SetValue(const ibVariant& variant,
 }
 
 bool ibDataViewMetaDiffModel::HasValue(const ibDataViewItem& item,
-	unsigned col) const
+	ibModelId col) const
 {
 	const int idx = IndexFromItem(item);
 	if (idx < 0 || idx >= static_cast<int>(m_records.size()))
@@ -408,7 +408,7 @@ static ibColour StatusTint(unsigned char red, unsigned char green, unsigned char
 }
 
 bool ibDataViewMetaDiffModel::GetAttr(const ibDataViewItem& item,
-	unsigned int /*col*/, ibDataViewItemAttr& attr) const
+	ibModelId /*col*/, ibDataViewItemAttr& attr) const
 {
 	const int idx = IndexFromItem(item);
 	if (idx < 0 || idx >= static_cast<int>(m_records.size()))
@@ -434,7 +434,7 @@ bool ibDataViewMetaDiffModel::GetAttr(const ibDataViewItem& item,
 }
 
 bool ibDataViewMetaDiffModel::IsEnabled(const ibDataViewItem& item,
-	unsigned int col) const
+	ibModelId col) const
 {
 	const int idx = IndexFromItem(item);
 	if (col == kColSelect && idx >= 0

@@ -237,8 +237,8 @@ public:
 
 	virtual ibGuid GetApplicationGuid() const { return m_rootObject->GetDocPath(); }
 
-	virtual void SetVersion(const ibVersionID& version) { m_rootObject->SetVersion(version); }
-	virtual ibVersionID GetVersion() const { return m_rootObject->GetVersion(); }
+	virtual void SetVersion(const ibVersionId& version) { m_rootObject->SetVersion(version); }
+	virtual ibVersionId GetVersion() const { return m_rootObject->GetVersion(); }
 
 	//compare metaData
 	virtual bool CompareMetadata(ibMetaDataApplicationFile* dst) const {
@@ -277,8 +277,8 @@ public:
 protected:
 
 	//loader/saver/deleter: (header sign/guid read+written inside LoadRootTree/SaveRootTree)
-	bool LoadRootTree(const ibClassID& clsid, ibReaderMemory& readerData);
-	bool SaveRootTree(const ibClassID& clsid, ibWriterMemory& writerData, int flags = defaultFlag);
+	bool LoadRootTree(const ibClassId& clsid, ibReaderMemory& readerData);
+	bool SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags = defaultFlag);
 
 	// Build a detached, initialized application root for the detached-root
 	// load swap (LoadRootTree). Returned at refcount 0 — the caller's ibValuePtr
@@ -471,7 +471,7 @@ protected:
 	virtual bool OnDestroy();
 
 	//deleter: deleted-node purge (SaveRootTree moved down to File level)
-	bool DeleteRootTree(const ibClassID& clsid);
+	bool DeleteRootTree(const ibClassId& clsid);
 
 private:
 

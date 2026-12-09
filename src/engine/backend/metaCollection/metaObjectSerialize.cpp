@@ -104,7 +104,7 @@ bool ibValueMetaObject::LoadNode(const ibDataNode& node)
 {
 	// intrinsics ← fields
 	m_metaGuid = node.GetValue<ibGuid>(kTagGuid);
-	m_metaId = (ibMetaID)node.GetValue<std::int32_t>(kTagId);
+	m_metaId = (ibMetaId)node.GetValue<std::int32_t>(kTagId);
 	if (node.GetValue<bool>(kTagDeleted))
 		MarkAsDeleted();
 	m_strHelpContent = node.GetValue<ibString>(kTagHelp);
@@ -169,7 +169,7 @@ bool ibValueMetaObject::BuildDataNode(ibDataNode& node, int flags)
 	// any root object (application / data tool / report), with no hardcoded
 	// clsid at the call site. Children already get theirs via AddChild below.
 	node.SetClsid(GetClassType());
-	node.SetMetaId(GetMetaID());
+	node.SetMetaId(GetMetaId());
 
 	const bool saveToFile = (flags & saveToFileFlag) != 0;
 
@@ -185,7 +185,7 @@ bool ibValueMetaObject::BuildDataNode(ibDataNode& node, int flags)
 			continue;
 		if (child->IsDeleted())
 			continue;
-		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetMetaID());
+		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetMetaId());
 		if (!child->BuildDataNode(childNode, flags))
 			return false;
 	}
@@ -222,7 +222,7 @@ bool ibValueMetaObject::ApplyDataNode(const ibDataNode& node)
 				  "children ARE metaobjects; its own data belongs in a named sub-node"),
 				GetName(), (long long)childNode.GetClsid());
 
-		const ibClassID clsid = childNode.GetClsid();
+		const ibClassId clsid = childNode.GetClsid();
 
 		ibValue* ppParams[] = { this };
 		const ibValuePtr<ibValueMetaObject> newMetaObject =

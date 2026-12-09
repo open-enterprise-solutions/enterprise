@@ -27,9 +27,9 @@ class ibDataNode;
 class FRMSERVER_API ibValueForm;
 
 // Form-command ids are allocated from this HIGH base so a form-command hop id never collides with a standard action
-// id (~100+) or a metaobject / source metaID — the uniform command walk probes an untyped hop id against the form's
+// id (~100+) or a metaobject / source metaId — the uniform command walk probes an untyped hop id against the form's
 // own commands, and a distinct id space keeps that probe unambiguous (see ibValueForm::NextFormCommandId).
-constexpr ibMetaID kFormCommandIdBase = 0x40000000;
+constexpr ibMetaId kFormCommandIdBase = 0x40000000;
 
 class FRMSERVER_API ibFormCommandValue : public ibValueLayerObject {
 
@@ -73,11 +73,11 @@ public:
 	// Its key, as a menu writes it — pressed anywhere in the form, it runs the command where it stands (a bar, a button);
 	// empty: none.
 	ibString GetShortcut()      const { return m_propertyShortcut->GetValueAsString(); }
-	ibMetaID GetId() const { return m_commandId; }
+	ibMetaId GetId() const { return m_commandId; }
 
 	void SetCommandName(const ibString& name) { m_propertyName->SetValue(name); }
 	void SetProcedure(const ibString& proc)   { m_eventCommand->SetValue(proc); }
-	void SetCommandId(const ibMetaID& id)     { m_commandId = id; }
+	void SetCommandId(const ibMetaId& id)     { m_commandId = id; }
 
 	// One member per property — what GetPropVal reads (bound in ctor).
 	void FillMembers(ibMemberTable& helper) const;
@@ -91,7 +91,7 @@ public:
 private:
 
 	ibValueForm* m_ownerForm;
-	ibMetaID     m_commandId = ibNOT_FOUND;
+	ibMetaId     m_commandId = ibNOT_FOUND;
 
 	ibPropertyCategory* m_categoryCommon = ibPropertyObject::CreatePropertyCategory(ibT("Common"), _("General"));
 	ibPropertyUString* m_propertyName = ibPropertyObject::CreateProperty<ibPropertyUString>(m_categoryCommon, ibT("Name"), _("Name"), _("The command's name: how buttons and command bars on the form refer to it. Unique among the form's commands."), ibT(""));

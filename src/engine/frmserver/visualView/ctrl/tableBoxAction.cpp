@@ -66,7 +66,7 @@ enum
 	enTableFindCancel,
 };
 
-ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardCommands(const ibFormID& formType)
+ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardCommands(const ibFormId& formType)
 {
 	// Resolve the model: the created one, or (unbound path) the bound form-attribute's - a model only if it is one, as
 	// the table takes it (CreateModel): asked (ConvertToValue), not cast - the cast refuses anything else outside the
@@ -150,7 +150,7 @@ ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardComm
 	return actionData;
 }
 
-void ibValueModelTableBox::CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm)
+void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm)
 {
 	if (m_tableModel == nullptr || appData->StudioMode())
 		return;
@@ -193,7 +193,7 @@ void ibValueModelTableBox::CallAsAction(const ibActionID& lNumAction, ibBackendV
 		if ((lNumAction & eStartEditingFlag) != 0) {
 			if (const ibValueModelTableBoxColumn* const column = FindEditableColumn(ctx.m_selection)) {
 				m_editRow = FindRowHandle(ctx.m_selection);
-				m_editColumn = column->GetControlID();
+				m_editColumn = column->GetControlId();
 			}
 		}
 		break;
@@ -297,12 +297,12 @@ void ibValueModelTableBox::Command_Find()
 	// reference («Ref.Supplier») is not the model's, and asked of the model it is empty.
 	ibValue value;
 	if (!ResolveCellValue(sel, column, value))
-		m_tableModel->GetValueByMetaID(sel, static_cast<unsigned int>(column->GetModelColumn()), value);
+		m_tableModel->GetValueByMetaId(sel, static_cast<unsigned int>(column->GetModelColumn()), value);
 	ibFilterNodeDescription condition;
 	condition.m_left.m_path = field;
 	condition.m_comparison = ibComparisonKind_Equal;
 	condition.m_right.m_value = ibStoreValue(value);
-	m_searchConditions[column->GetControlID()] = condition;
+	m_searchConditions[column->GetControlId()] = condition;
 	Search(GetSearchText());
 }
 
@@ -334,13 +334,13 @@ void ibValueModelTableBox::Command_FindAdvanced()
 		// …a field each, named for what its header says, numbered by the column — and what the current row holds in it,
 		// and how it reads: the window takes it as the column is picked, the cursor's first
 		ibDataNode& written = ibWriteSettingsField(fields, field, column->GetControlTitle(),
-			static_cast<ibMetaID>(column->GetControlID()), column->GetTypeDesc(), true, ibPictureDescription(), metaData);
+			static_cast<ibMetaId>(column->GetControlId()), column->GetTypeDesc(), true, ibPictureDescription(), metaData);
 		types.push_back(column->GetTypeDesc());
 		if (!sel.IsOk())
 			continue;
 		ibValue value;
 		if (!ResolveCellValue(sel, column, value))
-			m_tableModel->GetValueByMetaID(sel, static_cast<unsigned int>(column->GetModelColumn()), value);
+			m_tableModel->GetValueByMetaId(sel, static_cast<unsigned int>(column->GetModelColumn()), value);
 		ibDataNode& held = written.Child(ibProtocol::ibRequest::ibSearch::Value);
 		value.Serialize(held);
 		held.SetValue(ibProtocol::ibRequest::ibListSettings::Presentation, ibString(value.GetString()));
@@ -416,9 +416,9 @@ void ibValueModelTableBox::Command_FindAdvanced()
 		given = !condition.m_children.empty() && (exact || !text.IsEmpty());
 	}
 	if (given)
-		m_searchConditions[column->GetControlID()] = condition;
+		m_searchConditions[column->GetControlId()] = condition;
 	else
-		m_searchConditions.erase(column->GetControlID());
+		m_searchConditions.erase(column->GetControlId());
 	Search(GetSearchText());
 }
 
@@ -445,17 +445,17 @@ void ibValueModelTableBox::UpdateContextMenu(ibDataNode& state)
 	ibDataNode& menu = state.Child(ibProtocol::ibForm::ibTable::ContextMenu);
 	std::map<ibString, ibDataNode*> groups;
 	for (unsigned int idx = 0; idx < actions.GetCount(); idx++) {
-		const ibActionID id = actions.GetID(idx);
+		const ibActionId id = actions.GetId(idx);
 		if (id == ibNOT_FOUND)
 			continue;
 		ibDataNode* under = &menu;
-		const ibString group = actions.GetGroupByID(id);
+		const ibString group = actions.GetGroupById(id);
 		if (!group.IsEmpty()) {
 			auto found = groups.find(group);
 			if (found == groups.end()) {
 				ibDataNode& entry = menu.AddChild(0, 0);
 				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Caption, group);
-				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureByID(id), GetMetaData()));
+				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureById(id), GetMetaData()));
 				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(ibProtocol::ibForm::ibCommandBar::ibKind::Group));
 				found = groups.emplace(group, &entry).first;
 			}
@@ -463,10 +463,10 @@ void ibValueModelTableBox::UpdateContextMenu(ibDataNode& state)
 		}
 		ibDataNode& entry = under->AddChild(0, 0);
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Id, static_cast<std::int32_t>(id));
-		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Caption, actions.GetCaptionByID(id));
-		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureByID(id), GetMetaData()));
-		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataByID(id)));
-		if (const ibString shortcut = actions.GetShortcutByID(id); !shortcut.IsEmpty())
+		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Caption, actions.GetCaptionById(id));
+		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureById(id), GetMetaData()));
+		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataById(id)));
+		if (const ibString shortcut = actions.GetShortcutById(id); !shortcut.IsEmpty())
 			entry.SetValue(ibProtocol::ibForm::ibCommandBar::Shortcut, shortcut);
 		if (id == enTableFind)
 			entry.SetValue(ibProtocol::ibForm::ibCommandBar::CurrentCell, true);

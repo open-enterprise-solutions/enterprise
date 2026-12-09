@@ -10,7 +10,7 @@
 // job — all but the plainest one, the value table a script is handed its rows in (ToValueTable).
 // (docs/private/query-language-arc.md §22.1, §22.1b)
 
-#include "queryColumn.h"                 // ibBackendQueryColumn / ibTypeDescription / ibMetaID
+#include "queryColumn.h"                 // ibBackendQueryColumn / ibTypeDescription / ibQueryId
 #include "backend/compiler/value.h"      // ibValue
 
 #include <algorithm>       // std::stable_sort — the re-keying list put in order once (AppendRowsRekeyed)
@@ -22,7 +22,7 @@
 // One column of the snapshot — keyed by its model id (the same GetColumnId the rows use).
 struct ibQueryRamColumn
 {
-	ibMetaID          m_id;
+	ibQueryId          m_id;
 	ibString          m_name;
 	ibTypeDescription m_type;
 	ibString          m_caption;   // what the column is shown as (a register's figure: `<resource> Balance`); empty = its name
@@ -46,7 +46,7 @@ public:
 	ibQueryRamTable(const ibQueryRamTable&) = delete;
 	ibQueryRamTable& operator=(const ibQueryRamTable&) = delete;
 
-	void AddColumn(ibMetaID id, const ibString& name, const ibTypeDescription& type,
+	void AddColumn(ibQueryId id, const ibString& name, const ibTypeDescription& type,
 	               const ibString& caption = ibString(), bool available = true)
 	                                                          { m_columns.push_back({ id, name, type, caption, available }); }
 	const std::vector<ibQueryRamColumn>& Columns() const { return m_columns; }
@@ -61,29 +61,29 @@ public:
 	// report over 100 000 turnovers (#646, 2026-11-04, Debug). Here the IDS are put in order, not the values — each
 	// value is moved once, to where it stays, and the buffer is left to be filled again. An id of 0 is a column the
 	// table does not declare and is not written; of two under one id the later wins, as it did cell by cell.
-	long    AppendRow(const std::vector<ibMetaID>& ids, std::vector<ibValue>& cells);
-	void    SetCell(long row, ibMetaID id, const ibValue& v)  { if (row >= 0 && row < RowCount()) m_rows[static_cast<size_t>(row)][id] = v; }
+	long    AppendRow(const std::vector<ibQueryId>& ids, std::vector<ibValue>& cells);
+	void    SetCell(long row, ibQueryId id, const ibValue& v)  { if (row >= 0 && row < RowCount()) m_rows[static_cast<size_t>(row)][id] = v; }
 	// A column's id by its NAME — 0 when the table declares no such column, which reads back as an empty
 	// cell and never as somebody else's. For derived columns read by alias (register balance / turnover
 	// X_Balance / X_Turnover…).
 	// ⚠ ASKED ONCE, BEFORE THE ROWS — it walks the columns comparing names. A setter by name asked it per cell
 	// per row, and in a register's turnovers stood in 5% of a report over 100 000 rows; it is gone (#646).
-	ibMetaID ColumnIdByName(const ibString& name) const {
+	ibQueryId ColumnIdByName(const ibString& name) const {
 	            for (const ibQueryRamColumn& c : m_columns) if (c.m_name == name) return c.m_id;
 	            return 0; }
 	// (The cells are found with find_value — the value where it lies, and no iterator made to reach it.)
-	ibValue GetCell(long row, ibMetaID id) const              { if (row < 0 || row >= RowCount()) return ibValue();
+	ibValue GetCell(long row, ibQueryId id) const              { if (row < 0 || row >= RowCount()) return ibValue();
 	                                                             const ibValue* v = m_rows[static_cast<size_t>(row)].find_value(id);
 	                                                             return v != nullptr ? *v : ibValue(); }
 	// The cell WHERE IT LIES, or null — for a reader that only looks, so looking costs no copy of the value
 	// (and tells a cell that is not there from one that is empty: how the tests see a move was a move).
-	const ibValue* FindCell(long row, ibMetaID id) const      { if (row < 0 || row >= RowCount()) return nullptr;
+	const ibValue* FindCell(long row, ibQueryId id) const      { if (row < 0 || row >= RowCount()) return nullptr;
 	                                                             return m_rows[static_cast<size_t>(row)].find_value(id); }
 	// ⭐ A CELL MOVED, NOT COPIED — for a stitch that is done with the table it reads from. Copying a value
 	// is not free (a reference is counted up here and down again when the source table dies), and a list
 	// passed from one table into the next paid that per cell, per table (2026-09-12).
-	void    SetCell(long row, ibMetaID id, ibValue&& v)       { if (row >= 0 && row < RowCount()) m_rows[static_cast<size_t>(row)][id] = std::move(v); }
-	ibValue TakeCell(long row, ibMetaID id)                   { if (row < 0 || row >= RowCount()) return ibValue();
+	void    SetCell(long row, ibQueryId id, ibValue&& v)       { if (row >= 0 && row < RowCount()) m_rows[static_cast<size_t>(row)][id] = std::move(v); }
+	ibValue TakeCell(long row, ibQueryId id)                   { if (row < 0 || row >= RowCount()) return ibValue();
 	                                                             ibValue* v = m_rows[static_cast<size_t>(row)].find_value(id);
 	                                                             return v != nullptr ? std::move(*v) : ibValue(); }
 	// ⭐⭐ …AND A ROW MOVED WHOLE, when the two tables key their cells alike: a reordering (the sort's
@@ -138,17 +138,17 @@ public:
 	// put in the order of their new ids here, and a row only merges them with its riders. Sorting each row's cells
 	// swapped the values themselves, a quarter of the cells' count squared per row: 17% of the samples of a report
 	// over 100 000 turnovers (2026-11-04, Debug).
-	void    AppendRowsRekeyed(ibQueryRamTable&& src, const std::vector<std::pair<ibMetaID, ibMetaID>>& rekey)
+	void    AppendRowsRekeyed(ibQueryRamTable&& src, const std::vector<std::pair<ibQueryId, ibQueryId>>& rekey)
 	{
 		if (!rekey.empty()) {
 			// The pairs by new id (stable: of two naming one id, the later stays later), and every id a pair names
 			// on either side — the ids no rider may stand on.
-			std::vector<std::pair<ibMetaID, ibMetaID>> byNewId(rekey);
+			std::vector<std::pair<ibQueryId, ibQueryId>> byNewId(rekey);
 			std::stable_sort(byNewId.begin(), byNewId.end(),
-				[](const std::pair<ibMetaID, ibMetaID>& a, const std::pair<ibMetaID, ibMetaID>& b) { return a.second < b.second; });
-			std::vector<ibMetaID> named;
+				[](const std::pair<ibQueryId, ibQueryId>& a, const std::pair<ibQueryId, ibQueryId>& b) { return a.second < b.second; });
+			std::vector<ibQueryId> named;
 			named.reserve(rekey.size() * 2);
-			for (const std::pair<ibMetaID, ibMetaID>& k : rekey) {
+			for (const std::pair<ibQueryId, ibQueryId>& k : rekey) {
 				named.push_back(k.first);
 				named.push_back(k.second);
 			}
@@ -191,17 +191,17 @@ private:
 	// next row is built in the memory this one gave back — a vector per row, and std::stable_sort's own
 	// buffer per row besides, made the re-keying of 120 thousand rows twice as slow as the tree's node
 	// moves it replaced (2026-09-12, Debug).
-	static void RekeyRow(Row& r, const std::vector<std::pair<ibMetaID, ibMetaID>>& byNewId,
-	                     const std::vector<ibMetaID>& named, Row::container_type& cells)
+	static void RekeyRow(Row& r, const std::vector<std::pair<ibQueryId, ibQueryId>>& byNewId,
+	                     const std::vector<ibQueryId>& named, Row::container_type& cells)
 	{
 		cells.clear();
 		cells.reserve(r.size() + byNewId.size());
 		Row::iterator rider = r.begin();
-		std::vector<ibMetaID>::const_iterator claim = named.begin();
+		std::vector<ibQueryId>::const_iterator claim = named.begin();
 		size_t k = 0;
 		for (;;) {
 			// The next named cell: of the pairs naming one new id, the last that brings a cell.
-			ibMetaID id = 0;
+			ibQueryId id = 0;
 			ibValue* brought = nullptr;
 			while (brought == nullptr && k < byNewId.size()) {
 				id = byNewId[k].second;
@@ -236,11 +236,11 @@ private:
 // The fold fills turnover / opening / closing from the receipt / expense pair.
 struct ibBalanceFoldSlot
 {
-	ibMetaID m_receipt  = 0;   // in  — already aggregated for the period
-	ibMetaID m_expense  = 0;   // out — already aggregated for the period
-	ibMetaID m_turnover = 0;   // filled: receipt - expense
-	ibMetaID m_opening  = 0;   // filled: the balance entering the period
-	ibMetaID m_closing  = 0;   // filled: opening + turnover
+	ibQueryId m_receipt  = 0;   // in  — already aggregated for the period
+	ibQueryId m_expense  = 0;   // out — already aggregated for the period
+	ibQueryId m_turnover = 0;   // filled: receipt - expense
+	ibQueryId m_opening  = 0;   // filled: the balance entering the period
+	ibQueryId m_closing  = 0;   // filled: opening + turnover
 };
 
 // The balance a key carried INTO the interval: key VALUES -> (turnover slot id -> amount).
@@ -250,7 +250,7 @@ struct ibBalanceFoldSlot
 // same values through GetHashKey — a text conversion per column per row, on both the side that
 // builds this map and the side that looks into it, to express something the values say themselves.
 using ibBalanceOpening = std::unordered_map<std::vector<ibValue>,
-                                            std::map<ibMetaID, ibNumber>,
+                                            std::map<ibQueryId, ibNumber>,
                                             ibValueSeqHash, ibValueSeqEqual>;
 
 // Roll per-period turnovers forward into per-period BALANCES, in place.
@@ -271,8 +271,8 @@ using ibBalanceOpening = std::unordered_map<std::vector<ibValue>,
 // The step is inherently sequential (a period's opening IS the previous closing), but it walks
 // PERIODS — tens of them — not movements, so its cost is independent of how deep the history goes.
 BACKEND_API void FoldBalancesForward(ibQueryRamTable& table,
-                                     const std::vector<ibMetaID>& keyColumns,
-                                     ibMetaID periodColumn,
+                                     const std::vector<ibQueryId>& keyColumns,
+                                     ibQueryId periodColumn,
                                      const std::vector<ibBalanceFoldSlot>& slots,
                                      const ibBalanceOpening& opening);
 

@@ -45,7 +45,7 @@ class ibValueSelectorDataObject : public TValue {
 	virtual const ibValueMetaObjectGenericData* GetMetaObject() const = 0;
 
 	//Get ref class
-	virtual ibClassID GetClassType() const override {
+	virtual ibClassId GetClassType() const override {
 		const ibCtorMetaValueType* clsFactory =
 			GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
 		ibASSERT(clsFactory);

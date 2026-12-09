@@ -22,7 +22,7 @@
 namespace {
 
 // The journal's columns. The ids are synthetic: nothing declared these columns, the journal publishes them.
-enum ibJournalColumn : ibMetaID {
+enum ibJournalColumn : ibMetaId {
 	eJournalRef = 1,
 	eJournalDate,
 	eJournalNumber,
@@ -35,7 +35,7 @@ enum ibJournalColumn : ibMetaID {
 // …in the order a row lists them - the order of GetQueryColumns.
 const ibJournalColumn s_columns[] = { eJournalRef, eJournalDate, eJournalNumber, eJournalDocumentType, eJournalPosted, eJournalDeletionMark };
 
-ibMetaID JournalColumnId(ibJournalColumn which)
+ibMetaId JournalColumnId(ibJournalColumn which)
 {
 	return ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Derived, which);
 }
@@ -117,7 +117,7 @@ ibDocumentJournalQueryable::ibDocumentJournalQueryable(const ibValueMetaObjectDo
 //***********************************************************************
 
 ibDocumentJournalQueryable::ibTypeColumn::ibTypeColumn(const ibValueMetaObjectDocumentJournal* meta,
-	std::shared_ptr<const ibBackendQueryColumn> ref, ibMetaID id)
+	std::shared_ptr<const ibBackendQueryColumn> ref, ibMetaId id)
 	: m_meta(meta), m_ref(std::move(ref)), m_id(id)
 {
 	m_type.SetDefaultMetaType(g_valueTypeCLSID);
@@ -149,7 +149,7 @@ bool ibDocumentJournalQueryable::ibTypeColumn::ReadValue(const ibString& fieldNa
 	const bool aliased = !fieldName.IsEmpty() && !fieldName.IsSameAs(GetPhysicalName(), false);
 	const ibString field = (aliased ? fieldName : m_ref->GetPhysicalName()) + ibFieldSuffix(ibColumnRole::ReferenceType);
 	try {
-		const ibClassID clsid = static_cast<ibClassID>(result.GetResultLong(field));
+		const ibClassId clsid = static_cast<ibClassId>(result.GetResultLong(field));
 		if (clsid != 0)
 			retValue = new ibValueType(clsid);
 		else
@@ -168,7 +168,7 @@ bool ibDocumentJournalQueryable::ibTypeColumn::ReadValue(const ibString& fieldNa
 void ibDocumentJournalQueryable::ibTypeColumn::BindValue(ibQueryStatement& statement, const ibMetaData* /*metaData*/,
 	const ibValue& value, int& position) const
 {
-	ibClassID clsid = 0;
+	ibClassId clsid = 0;
 	ibValueType* type = nullptr;
 	if (value.ConvertToValue(type) && type != nullptr)
 		clsid = type->GetOwnerTypeClass();
@@ -183,12 +183,12 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibDocumentJournalQuerya
 
 ibString ibDocumentJournalQueryable::GetQueryTableName() const
 {
-	return ibString::Format(ibT("%s%i"), m_meta->GetClassName(), m_meta->GetMetaID());
+	return ibString::Format(ibT("%s%i"), m_meta->GetClassName(), m_meta->GetAppMetaId());
 }
 
 const ibUniqueKey& ibDocumentJournalQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
 ibString ibDocumentJournalQueryable::GetQueryName() const { return m_meta->GetName(); }
-ibMetaID ibDocumentJournalQueryable::GetQueryTableId() const { return m_meta->GetMetaID(); }
+ibQueryId ibDocumentJournalQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 const ibMetaData* ibDocumentJournalQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
 const ibValueMetaObjectGenericData* ibDocumentJournalQueryable::GetSourceMetaObject() const { return m_meta; }
 
@@ -293,7 +293,7 @@ ibDocumentJournalSource::ibDocumentJournalSource(const ibValueMetaObjectDocument
 		m_columns.emplace_back(meta, JournalColumnId(which));
 }
 
-ibString ibDocumentJournalSource::GetNamespace() const { return ibValue::GetNameObjectFromID(m_meta->GetClassType()); }
+ibString ibDocumentJournalSource::GetNamespace() const { return ibValue::GetNameObjectFromId(m_meta->GetClassType()); }
 ibString ibDocumentJournalSource::GetName() const { return m_meta->GetName(); }
 
 std::shared_ptr<const ibBackendQueryable> ibDocumentJournalSource::CreateQueryable(ibValue** /*paParams*/, long /*lSizeArray*/,
@@ -319,7 +319,7 @@ void ibDocumentJournalSource::FillSourceExplorer(ibSourceDataObject::ibSourceExp
 }
 
 // The reading's column of this id, asked afresh: the journal makes another reading when its documents change.
-static std::shared_ptr<const ibBackendQueryColumn> ReadingColumn(const ibValueMetaObjectDocumentJournal* meta, ibMetaID id)
+static std::shared_ptr<const ibBackendQueryColumn> ReadingColumn(const ibValueMetaObjectDocumentJournal* meta, ibMetaId id)
 {
 	for (const std::shared_ptr<const ibBackendQueryColumn>& column : meta->GetQueryable()->GetQueryColumns())
 		if (column->GetColumnId() == id)
@@ -369,7 +369,7 @@ ibUniqueKey ibDocumentJournalSource::GetItemKey(const ibRowMetaValues& rowValues
 
 // …and is drawn as its document draws it: the document reads its marks by its own ids, so the row's are handed
 // over under them.
-ibPictureID ibDocumentJournalSource::GetRowPicture(const ibRowMetaValues& rowValues) const
+ibPictureId ibDocumentJournalSource::GetRowPicture(const ibRowMetaValues& rowValues) const
 {
 	ibUniqueKey documentKey;
 	const ibValueMetaObjectDocument* const document = DocumentOf(GetSelectValue(rowValues), documentKey);
@@ -378,13 +378,13 @@ ibPictureID ibDocumentJournalSource::GetRowPicture(const ibRowMetaValues& rowVal
 	ibRowMetaValues own;
 	for (const ibJournalColumn which : { eJournalPosted, eJournalDeletionMark })
 		if (const ibValue* value = rowValues.find_value(JournalColumnId(which)))
-			own[DocumentColumn(document, which)->GetMetaID()] = *value;
+			own[DocumentColumn(document, which)->GetColumnId()] = *value;
 	return document->GetRowPicture(own);
 }
 
 // A document's list's commands - every document's are the same, so the first one listed says them. Asked with the
 // journal's form id, which a document's set does not depend on.
-void ibDocumentJournalSource::GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const
+void ibDocumentJournalSource::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
 {
 	const std::vector<const ibValueMetaObjectDocument*> documents = m_meta->GetDocuments();
 	if (!documents.empty())
@@ -407,7 +407,7 @@ static const ibValueMetaObjectDocument* ChooseDocument(const std::vector<const i
 
 // ⭐ A ROW'S COMMAND IS RUN BY THE ROW'S DOCUMENT, as its own list runs it - opened, copied, posted, marked or
 // deleted there, by its key there. Add has no row yet: the document it adds is asked for first.
-void ibDocumentJournalSource::CallAsCommand(ibActionID id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibDocumentJournalSource::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
 {
 	if (id == ibValueMetaObjectDocument::eAddValue) {
 		if (const ibValueMetaObjectDocument* const document = ChooseDocument(m_meta->GetDocuments()))

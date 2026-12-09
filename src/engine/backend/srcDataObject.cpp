@@ -164,7 +164,7 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 		// A REFERENCE IS STEPPED INTO BY ITS TYPE: a table has no row to answer with, and steps into its column by that
 		// type alone (CoerceHopType). The path keeps the type only where it goes on through, as the picker pins the
 		// branch it opened; a reference the path ends on is written as the picker leaves it.
-		const ibClassID type = node->GetTypeDesc().GetFirstClsid();
+		const ibClassId type = node->GetTypeDesc().GetFirstClsid();
 		const ibSourceHop hop = { node->GetSourceId(), ::IsReference(type) ? type : g_valueUndefinedCLSID };
 		path.AppendSource(hop.m_id, segments.HasMoreTokens() ? hop.m_type : g_valueUndefinedCLSID);
 		written = written.IsEmpty() ? segment : written + ibT(".") + segment;
@@ -178,35 +178,35 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 
 // A field this source does not answer for says nothing: no link, no narrowing, no format, items, and the
 // value as it is. The object behind the source answers for its own fields.
-const ibChoiceTypeLinkDescription& ibSourceDataObject::GetTypeLink(const ibMetaID& /*id*/) const
+const ibChoiceTypeLinkDescription& ibSourceDataObject::GetTypeLink(const ibSourceId& /*id*/) const
 {
 	static const ibChoiceTypeLinkDescription s_none;
 	return s_none;
 }
 
-const ibChoiceParametersDescription& ibSourceDataObject::GetChoiceParameters(const ibMetaID& /*id*/) const
+const ibChoiceParametersDescription& ibSourceDataObject::GetChoiceParameters(const ibSourceId& /*id*/) const
 {
 	static const ibChoiceParametersDescription s_none;
 	return s_none;
 }
 
-const ibTranslateString& ibSourceDataObject::GetFormat(const ibMetaID& /*id*/) const
+const ibTranslateString& ibSourceDataObject::GetFormat(const ibSourceId& /*id*/) const
 {
 	static const ibTranslateString s_none;
 	return s_none;
 }
 
-ibString ibSourceDataObject::GetMask(const ibMetaID& /*id*/) const
+ibString ibSourceDataObject::GetMask(const ibSourceId& /*id*/) const
 {
 	return ibString();
 }
 
-ibSelectMode ibSourceDataObject::GetSelectMode(const ibMetaID& /*id*/) const
+ibSelectMode ibSourceDataObject::GetSelectMode(const ibSourceId& /*id*/) const
 {
 	return ibSelectMode::ibSelectMode_Items;
 }
 
-ibValue ibSourceDataObject::AdjustValue(const ibMetaID& /*id*/, const ibValue& value) const
+ibValue ibSourceDataObject::AdjustValue(const ibSourceId& /*id*/, const ibValue& value) const
 {
 	return value;
 }
@@ -215,9 +215,9 @@ ibValue ibSourceDataObject::AdjustValue(const ibMetaID& /*id*/, const ibValue& v
 
 // The fields the explorer lists, each judged by what this source says governs it. A table node is not a
 // field: its rows are the table's to answer.
-std::vector<ibMetaID> ibSourceDataObject::GetLinked(const ibMetaID& edited) const
+std::vector<ibSourceId> ibSourceDataObject::GetLinked(const ibSourceId& edited) const
 {
-	std::vector<ibMetaID> linked;
+	std::vector<ibSourceId> linked;
 	const ibSourceExplorer* fields = GetSourceExplorer();
 	if (fields == nullptr)
 		return linked;
@@ -226,7 +226,7 @@ std::vector<ibMetaID> ibSourceDataObject::GetLinked(const ibMetaID& edited) cons
 		const ibSourceExplorer* node = fields->GetHelper(idx);
 		if (node == nullptr || node->IsTableSection())
 			continue;
-		const ibMetaID field = node->GetSourceId();
+		const ibSourceId field = node->GetSourceId();
 		if (field != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(field), GetChoiceParameters(field), changed))
 			linked.push_back(field);
 	}

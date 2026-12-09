@@ -333,7 +333,7 @@ struct ArmCutFix {
         reg = dynamic_cast<ibValueMetaObjectAccumulationRegister*>(
             cfg.CreateMetaObject(g_metaAccumulationRegisterCLSID, root, /*runObject*/ false));
         if (document == nullptr || reg == nullptr || reg->GetRegisterRecorder() == nullptr) { reg = nullptr; return; }
-        reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(reference_to_clsid(document->GetMetaID(), clsid_metaclass(document->GetClassType())));
+        reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
     }
 
     ibMaterializeReadSpec CutAt(const ibDateTime& upTo, bool excluding) const {
@@ -643,26 +643,26 @@ TEST(RegisterSurface, AChangedShapeRebuildsAndTheOldPointerStaysAlive) {
 TEST(RegisterSurface, ADerivedColumnSaysByItsSignThatNobodyDeclaredIt) {
     // 🛑 It used to be a positive BAND, 0x50000000: the last of five hand-carved ranges to outlive
     // the sign scheme that replaced them (§ 31.2 of the query-language arc). A surface therefore
-    // published columns nobody declared under ids indistinguishable from an attribute's metaID —
+    // published columns nobody declared under ids indistinguishable from an attribute's metaId —
     // against the invariant `GetColumnId`'s own note calls structural. Pinned here as the RULE
     // rather than as the constant, so the next renumbering has to keep the property and not the
     // number.
-    const ibMetaID standing = ibRegDerivedColumnId(1087);      // a column standing for attribute 1087
-    const ibMetaID owned    = ibRegDerivedColumnId(1087, 1);   // …and one attribute 1087 owns
+    const ibQueryId standing = ibRegDerivedColumnId(1087);      // a column standing for attribute 1087
+    const ibQueryId owned    = ibRegDerivedColumnId(1087, 1);   // …and one attribute 1087 owns
     EXPECT_TRUE(ibBackendQueryColumn::IsSyntheticId(standing));
     EXPECT_TRUE(ibBackendQueryColumn::IsSyntheticId(owned));
     EXPECT_NE(standing, owned);
 }
 
 TEST(RegisterSurface, DerivedColumnIdsNeverMeetAndLeaveRoomForAnotherReading) {
-    // ⭐ Numbered over a declared metaID and a place (0 = the attribute itself, 1.. = a column it owns):
-    // every (metaID, place) pair is its own number, whatever the metaIDs are…
-    std::set<ibMetaID> ids;
-    for (ibMetaID owner = 0; owner < 512; ++owner)
+    // ⭐ Numbered over a declared metaId and a place (0 = the attribute itself, 1.. = a column it owns):
+    // every (metaId, place) pair is its own number, whatever the metaIds are…
+    std::set<ibQueryId> ids;
+    for (ibQueryId owner = 0; owner < 512; ++owner)
         for (unsigned int no = 0; no < ibRegColumnsPerOwner; ++no)
             EXPECT_TRUE(ids.insert(ibRegDerivedColumnId(owner, no)).second) << "owner " << owner << " no " << no;
 
-    // …and an application's metaIDs leave room for a further reading of the surface (an alias twin wraps
+    // …and an application's metaIds leave room for a further reading of the surface (an alias twin wraps
     // the id once more — queryColumn.h, CanComposeSyntheticId), up to about 130 000.
     EXPECT_TRUE(ibBackendQueryColumn::CanComposeSyntheticId(ibRegDerivedColumnId(130000, ibRegColumnsPerOwner - 1)));
 }
@@ -933,15 +933,15 @@ namespace {
 
 class ConditionColumn : public ibBackendQueryColumn {
 public:
-	ConditionColumn(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	ConditionColumn(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()     const override { return m_id; }
+	ibQueryId           GetColumnId()     const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
@@ -954,7 +954,7 @@ public:
 		return std::find(m_columns.begin(), m_columns.end(), column) != m_columns.end();
 	}
 	ibString GetQueryTableName() const override { return m_name; }
-	ibMetaID GetQueryTableId() const override { return 1; }
+	ibQueryId GetQueryTableId() const override { return 1; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 private:
@@ -963,7 +963,7 @@ private:
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_columns;
 };
 
-const ibMetaID kWarehouseId = 101, kItemId = 102, kQuantityId = 103, kCodeId = 201;
+const ibQueryId kWarehouseId = 101, kItemId = 102, kQuantityId = 103, kCodeId = 201;
 
 ibQueryPredicatePtr Equal(const std::shared_ptr<const ibBackendQueryColumn>& column, const ibValue& value,
                           const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path = {})

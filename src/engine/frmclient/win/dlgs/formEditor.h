@@ -86,7 +86,7 @@ protected:
 	class ibDialogFormEditorItemPopupMenu : public ibMenu {
 	public:
 
-		int GetSelectedID() const { return m_selID; }
+		int GetSelectedId() const { return m_selId; }
 
 		ibDialogFormEditorItemPopupMenu(ibDialogFormEditor* parent, ibValueFrame* obj);
 
@@ -97,7 +97,7 @@ protected:
 
 		ibDialogFormEditor* m_handler = nullptr;
 		ibValueFrame* m_object = nullptr;
-		int m_selID;
+		int m_selId;
 
 		wxDECLARE_EVENT_TABLE();
 	};
@@ -205,7 +205,7 @@ protected:
 	// them goes BEFORE the redraw, while they are still there (deleting the tree's selected item selects the next one
 	// and asks for its properties), and the control selected is found again by its id.
 	void UpdateForm() {
-		const long long selected = m_selectedControl != nullptr ? m_selectedControl->GetControlID() : 0;
+		const long long selected = m_selectedControl != nullptr ? m_selectedControl->GetControlId() : 0;
 
 		m_treeControl->DeleteAllItems();
 		m_listItem.clear();
@@ -215,7 +215,7 @@ protected:
 
 		m_owner->UpdateForm();
 
-		m_selectedControl = selected != 0 ? m_owner->FindControlByID(selected) : nullptr;
+		m_selectedControl = selected != 0 ? m_owner->FindControlById(selected) : nullptr;
 	}
 
 private:

@@ -117,12 +117,12 @@ public:
 	// ROW DATA / presentation
 	ibValue GetSelectValue(const ibRowMetaValues& rowValues) const override { return this->m_meta->GetSelectValue(rowValues); }
 	ibUniqueKey GetItemKey(const ibRowMetaValues& rowValues) const override { return this->m_meta->GetItemKey(rowValues); }
-	ibPictureID GetRowPicture(const ibRowMetaValues& rowValues) const override { return this->m_meta->GetRowPicture(rowValues); }
+	ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override { return this->m_meta->GetRowPicture(rowValues); }
 	// (FillSourceExplorer is INHERITED from the query descriptor — asking a source what it holds is
 	//  a query question, and a source that is not a list has it too.)
 	// COMMAND INTERFACE
-	void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override { this->m_meta->GetCommandCollection(formType, commands); }
-	void CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override { this->m_meta->CallAsCommand(id, anchor, key, srcForm); }
+	void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override { this->m_meta->GetCommandCollection(formType, commands); }
+	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override { this->m_meta->CallAsCommand(id, anchor, key, srcForm); }
 	// ENTRY
 	void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override { this->m_meta->ShowValueByKey(key, srcForm); }
 };
@@ -140,7 +140,7 @@ class BACKEND_API ibValueMetaObjectRecordData
 
 public:
 
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaAttributeCLSID)
 			return clsid;
 		// A shared attribute's copy — gated by the object's own answer, not by a list kept
@@ -203,7 +203,7 @@ public:
 	// value surface). Only reference metaobjects have one; default false lets the
 	// shared record data filler stay type-agnostic (ibValueRecordDataObjectRef
 	// overrides with the real test).
-	virtual bool IsDataReference(const ibMetaID& /*id*/) const { return false; }
+	virtual bool IsDataReference(const ibAppMetaId& /*id*/) const { return false; }
 
 	// ⭐ THE ONE QUESTION ABOUT WRITABILITY — "may this attribute be assigned?" — and the object's own
 	// reference is its FIRST answer, not a separate check beside it. Callers ask this and nothing else;
@@ -218,7 +218,7 @@ public:
 	// from it on every write. Assigning such a column would create a second author for one fact, and
 	// the write would overrule it without a word — a change that seems to work and is gone by the
 	// next save.
-	virtual bool IsReadOnlyAttribute(const ibMetaID& id) const { return IsDataReference(id); }
+	virtual bool IsReadOnlyAttribute(const ibAppMetaId& id) const { return IsDataReference(id); }
 
 #pragma endregion
 
@@ -407,7 +407,7 @@ public:
 	ibString GetName()         const override;
 	ibString GetSynonym()      const override;
 	ibString GetPhysicalName() const override;
-	ibMetaID GetColumnId()     const override;   // nothing declared it — a synthetic id over its kind's own
+	ibQueryId GetColumnId()     const override;   // nothing declared it — a synthetic id over its kind's own
 	ibTypeDescription& GetTypeDesc() const override { return m_typeDesc; }   // none: it holds a row of values
 
 	// WHERE IT LIES: in the fields of its parts, one after the other — without their type tags, as the moment.
@@ -494,7 +494,7 @@ public:
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return m_meta; }
 	// …its key and its number, read off the same metaobject.
 	virtual const ibUniqueKey& GetQueryTableGuid() const override { return m_meta->GetGuid(); }
-	virtual ibMetaID GetQueryTableId() const override { return m_meta->GetMetaID(); }
+	virtual ibQueryId GetQueryTableId() const override { return m_meta->GetAppMetaId(); }
 
 	// …and what its rows are ordered by — the column above (ibBackendColumnSortOrder), which a sort by a
 	// reference to this kind sorts by.
@@ -573,7 +573,7 @@ public:
 	virtual ibValueMetaObjectAttributePredefined* GetDataReference() const { return m_propertyAttributeReference->GetMetaObject(); }
 
 
-	virtual bool IsDataReference(const ibMetaID& id) const override { return id == (*m_propertyAttributeReference)->GetMetaID(); }
+	virtual bool IsDataReference(const ibAppMetaId& id) const override { return id == (*m_propertyAttributeReference)->GetAppMetaId(); }
 
 	// value(...) — a reference record vends its EMPTY reference (member "EmptyRef"); the hierarchy level below adds
 	// predefined items. False on an unknown member (the query engine throws). (Body in commonObjectMetaQuery.cpp.)
@@ -589,11 +589,11 @@ public:
 	virtual ibUniqueKey GetItemKey(const ibRowMetaValues& rowValues) const;                        // the row's REFERENCE guid
 	// The row's state picture — none here: an enumeration's value is declared, it has no state to show. The
 	// writeable levels answer by their own cells (commonObjectAction.cpp).
-	virtual ibPictureID GetRowPicture(const ibRowMetaValues& /*rowValues*/) const { return 0; }
+	virtual ibPictureId GetRowPicture(const ibRowMetaValues& /*rowValues*/) const { return 0; }
 	virtual void FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const;         // enum: reference VISIBLE, rest hidden
 	// COMMAND INTERFACE — the command band (the writeable levels override to fill these):
-	virtual void GetCommandCollection(const ibFormID& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
-	virtual void CallAsCommand(ibActionID /*id*/, const ibUniqueKey& /*anchor*/, const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
+	virtual void GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
+	virtual void CallAsCommand(ibActionId /*id*/, const ibUniqueKey& /*anchor*/, const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
 	// ENTRY — open a row's value directly (writeable levels override):
 	virtual void ShowValueByKey(const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
 
@@ -617,7 +617,7 @@ public:
 
 	//reference owners persist their tabular sections to the DB — they take the MD_TBLR variant
 	//(data tools/reports keep the RAM MD_TBL via the base RecordData::ResolveChild).
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaAttributeCLSID)
 			return clsid;
 		// Same gate as the RAM owner above — the object answers for itself.
@@ -756,7 +756,7 @@ protected:
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 	ibPropertyCategory* m_categoryPresentation = ibPropertyObject::CreatePropertyCategory(ibT("Presentation"), _("Presentation"));
 	ibPropertyBoolean* m_propertyQuickChoice = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryPresentation, ibT("QuickChoice"), _("Quick choice"), _("How an input field of this type is filled. On: typing in the field offers a drop-down of the matching items, and the item is picked there - meant for short lists of a few dozen items. Off (the default): the field opens the list form to choose from."), false);
-	ibPropertyPredefined<>* m_propertyAttributeReference = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateSpecialType(ibT("Ref"), _("Ref"), _("The reference to the object - its identity. Every link to it from other objects, tabular sections and registers stores this value; it never changes, whatever is renamed or edited in the object."), ibValue::GetIDByVT(ibValueTypes::TYPE_EMPTY)));
+	ibPropertyPredefined<>* m_propertyAttributeReference = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateSpecialType(ibT("Ref"), _("Ref"), _("The reference to the object - its identity. Every link to it from other objects, tabular sections and registers stores this value; it never changes, whatever is renamed or edited in the object."), ibValue::GetIdByVT(ibValueTypes::TYPE_EMPTY)));
 
 	// ⭐⭐ NO SOURCE DESCRIPTOR HERE — "a reference" is a base to MIX INTO, not a readable source.
 	//
@@ -808,7 +808,7 @@ protected:
 public:
 
 	ibValueMetaObjectAttributePredefined* GetDataOrder() const { return m_propertyAttributeOrder->GetMetaObject(); }
-	bool IsDataOrder(const ibMetaID& id) const { return id == (*m_propertyAttributeOrder)->GetMetaID(); }
+	bool IsDataOrder(const ibAppMetaId& id) const { return id == (*m_propertyAttributeOrder)->GetAppMetaId(); }
 
 	// ⭐ REACHED THROUGH THE FIELDS THAT HOLD IT — a section may list an enumeration, and nothing is lost when none does:
 	// its members are picked where a document or a catalog asks for one (the "in no section" audits ask this).
@@ -966,10 +966,10 @@ public:
 	ibMetaDescription& GetGenerationDescription() const { return m_propertyGeneration->GetValueAsMetaDesc(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataVersion() const { return m_propertyAttributeDataVersion->GetMetaObject(); }
-	bool IsDataVersion(const ibMetaID& id) const { return id == (*m_propertyAttributeDataVersion)->GetMetaID(); }
+	bool IsDataVersion(const ibAppMetaId& id) const { return id == (*m_propertyAttributeDataVersion)->GetAppMetaId(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataDeletionMark() const { return m_propertyAttributeDeletionMark->GetMetaObject(); }
-	bool IsDataDeletionMark(const ibMetaID& id) const { return id == (*m_propertyAttributeDeletionMark)->GetMetaID(); }
+	bool IsDataDeletionMark(const ibAppMetaId& id) const { return id == (*m_propertyAttributeDeletionMark)->GetAppMetaId(); }
 
 	// (THE POINT IN TIME MOVED DOWN, to ibValueMetaObjectRecordDataRecorderRef — the layer that has a
 	//  DATE. It used to be declared here, and from here a catalogue inherited it: a moment is a date
@@ -1022,10 +1022,10 @@ public:
 	// Add/Copy/Edit/Delete/MarkAsDelete (+AddFolder when the source has a folder column); CallAsCommand runs one
 	// by id against `key` (create/copy/open/delete/mark) and refreshes `srcForm`; ShowValueByKey opens the row's form.
 	// Bodies in objectList.cpp (next to the list models they were lifted from). Document overrides to add Post.
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
 	// The row's state picture: the record, or the record marked for deletion (commonObjectAction.cpp).
-	virtual ibPictureID GetRowPicture(const ibRowMetaValues& rowValues) const override;
-	virtual void CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 	virtual void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 	//create single object
@@ -1128,7 +1128,7 @@ public:
 		ibString GetName()         const override;
 		ibString GetSynonym()      const override;
 		ibString GetPhysicalName() const override;
-		ibMetaID GetColumnId()     const override;
+		ibQueryId GetColumnId()     const override;
 		ibTypeDescription& GetTypeDesc() const override;
 		bool     IsAvailable()     const override;   // the moment attribute's too — and so its owner's
 
@@ -1218,7 +1218,7 @@ public:
 	ibValueMetaObjectAttributePredefined* GetDocumentDate() const { return m_propertyAttributeDate->GetMetaObject(); }
 	// A document says which period its numbers restart in. Anything else that records a fact has one series.
 	virtual ibNumberPeriodicity GetNumberPeriodicity() const { return ibNumberPeriodicity::ibNumberPeriodicity_Nonperiodical; }
-	bool IsDocumentDate(const ibMetaID& id) const { return id == (*m_propertyAttributeDate)->GetMetaID(); }
+	bool IsDocumentDate(const ibAppMetaId& id) const { return id == (*m_propertyAttributeDate)->GetAppMetaId(); }
 
 	// ⚠ IT REACHES THE QUERY AND NOTHING ELSE. Deliberately absent from
 	// FillArrayObjectByPredefinedAttribute — the list that becomes columns, object members and form
@@ -1226,7 +1226,7 @@ public:
 	// It is a way to ASK, not a thing to keep: the date and the reference it is built from are already
 	// stored, and storing their pair again would be two answers to one question.
 	ibValueMetaObjectAttributePredefined* GetPointInTime() const { return m_propertyAttributePointInTime->GetMetaObject(); }
-	bool IsPointInTime(const ibMetaID& id) const { return id == (*m_propertyAttributePointInTime)->GetMetaID(); }
+	bool IsPointInTime(const ibAppMetaId& id) const { return id == (*m_propertyAttributePointInTime)->GetAppMetaId(); }
 
 	// (THE MOMENT AS A COLUMN lives in the QUERYABLE — ibRecorderQueryable, below. A metaobject holds
 	//  what it DECLARES, which is physical: the attributes and their properties. A column that is
@@ -1325,19 +1325,19 @@ class BACKEND_API ibValueMetaObjectRecordDataHierarchyMutableRef :
 	public:
 
 	ibValueMetaObjectAttributePredefined* GetDataPredefinedName() const { return m_propertyAttributePredefined->GetMetaObject(); }
-	virtual bool IsDataPredefinedName(const ibMetaID& id) const { return id == (*m_propertyAttributePredefined)->GetMetaID(); }
+	virtual bool IsDataPredefinedName(const ibAppMetaId& id) const { return id == (*m_propertyAttributePredefined)->GetAppMetaId(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataCode() const { return m_propertyAttributeCode->GetMetaObject(); }
-	virtual bool IsDataCode(const ibMetaID& id) const { return id == (*m_propertyAttributeCode)->GetMetaID(); }
+	virtual bool IsDataCode(const ibAppMetaId& id) const { return id == (*m_propertyAttributeCode)->GetAppMetaId(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataDescription() const { return m_propertyAttributeDescription->GetMetaObject(); }
-	virtual bool IsDataDescription(const ibMetaID& id) const { return id == (*m_propertyAttributeDescription)->GetMetaID(); }
+	virtual bool IsDataDescription(const ibAppMetaId& id) const { return id == (*m_propertyAttributeDescription)->GetAppMetaId(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataParent() const { return m_propertyAttributeParent->GetMetaObject(); }
-	virtual bool IsDataParent(const ibMetaID& id) const { return id == (*m_propertyAttributeParent)->GetMetaID(); }
+	virtual bool IsDataParent(const ibAppMetaId& id) const { return id == (*m_propertyAttributeParent)->GetAppMetaId(); }
 
 	ibValueMetaObjectAttributePredefined* GetDataIsFolder() const { return m_propertyAttributeIsFolder->GetMetaObject(); }
-	virtual bool IsDataFolder(const ibMetaID& id) const { return id == (*m_propertyAttributeIsFolder)->GetMetaID(); }
+	virtual bool IsDataFolder(const ibAppMetaId& id) const { return id == (*m_propertyAttributeIsFolder)->GetAppMetaId(); }
 
 	// What a parent may be here — THE declaration, and the one the query tier reads through the
 	// queryable (it overrides the base's `eNone`). Asked wherever a parent is CHOSEN or IMPLIED — the
@@ -1431,11 +1431,11 @@ class BACKEND_API ibValueMetaObjectRecordDataHierarchyMutableRef :
 	// source COMMANDS — the base writeable set PLUS AddFolder (gated by the source having a folder column, so a
 	// flat catalog reaching here shows no folder command). CallAsCommand handles eAddFolder (new folder) and
 	// delegates the rest to the base. Bodies in objectList.cpp.
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
 	// The row's state picture: a group is the folder, the rest the base's record — each marked for deletion or not.
 	// An arrangement without groups has no folder cell, and its rows are records (commonObjectAction.cpp).
-	virtual ibPictureID GetRowPicture(const ibRowMetaValues& rowValues) const override;
-	virtual void CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 	//process choice
 	virtual bool ProcessChoice(ibBackendControlFrame* ownerValue,
@@ -1645,7 +1645,7 @@ public:
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override;   // recorder+line+period / period+dims
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;   // = m_meta (body in .cpp — the metaobject type is complete there)
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;   // …its key and number, off the same m_meta
-	virtual ibMetaID GetQueryTableId() const override;
+	virtual ibQueryId GetQueryTableId() const override;
 private:
 	const ibValueMetaObjectRegisterData* m_meta;
 };
@@ -1701,13 +1701,13 @@ public:
 	IB_DECLARE_RWD_ROLE_TRIPLET()
 
 	ibValueMetaObjectAttributePredefined* GetRegisterActive() const { return m_propertyAttributeLineActive->GetMetaObject(); }
-	bool IsRegisterActive(const ibMetaID& id) const { return id == (*m_propertyAttributeLineActive)->GetMetaID(); }
+	bool IsRegisterActive(const ibAppMetaId& id) const { return id == (*m_propertyAttributeLineActive)->GetAppMetaId(); }
 	ibValueMetaObjectAttributePredefined* GetRegisterPeriod() const { return m_propertyAttributePeriod->GetMetaObject(); }
-	bool IsRegisterPeriod(const ibMetaID& id) const { return id == (*m_propertyAttributePeriod)->GetMetaID(); }
+	bool IsRegisterPeriod(const ibAppMetaId& id) const { return id == (*m_propertyAttributePeriod)->GetAppMetaId(); }
 	ibValueMetaObjectAttributePredefined* GetRegisterRecorder() const { return m_propertyAttributeRecorder->GetMetaObject(); }
-	bool IsRegisterRecorder(const ibMetaID& id) const { return id == (*m_propertyAttributeRecorder)->GetMetaID(); }
+	bool IsRegisterRecorder(const ibAppMetaId& id) const { return id == (*m_propertyAttributeRecorder)->GetAppMetaId(); }
 	ibValueMetaObjectAttributePredefined* GetRegisterLineNumber() const { return m_propertyAttributeLineNumber->GetMetaObject(); }
-	bool IsRegisterLineNumber(const ibMetaID& id) const { return id == (*m_propertyAttributeLineNumber)->GetMetaID(); }
+	bool IsRegisterLineNumber(const ibAppMetaId& id) const { return id == (*m_propertyAttributeLineNumber)->GetAppMetaId(); }
 
 	// (The register's uniqueness key — recorder+line+period / period+dimensions — is vended by
 	// its queryable, ibRegisterDataQueryable::GetPrimaryKeyColumns, not a per-attribute flag.)
@@ -1783,12 +1783,12 @@ public:
 
 	// Build a composite-key Pair seeded with this register's dimension
 	// list.  ibUniqueKeyPair itself is metadata-agnostic (just carries
-	// the metaID → ibValue map); these helpers are the canonical "make
+	// the metaId → ibValue map); these helpers are the canonical "make
 	// me a Pair from this register" entry points.
 	ibUniqueKeyPair CreateUniqueKeyPair() const {
 		ibRowMetaValues values;
 		for (const auto* attr : GetGenericDimensionArrayObject())
-			values.insert_or_assign(attr->GetMetaID(), attr->CreateValue());
+			values.insert_or_assign(attr->GetColumnId(), attr->CreateValue());
 		return ibUniqueKeyPair(values);
 	}
 
@@ -1797,9 +1797,9 @@ public:
 	ibUniqueKeyPair CreateUniqueKeyPair(const ibRowMetaValues& keyValues) const {
 		ibRowMetaValues values;
 		for (const auto* attr : GetGenericDimensionArrayObject()) {
-			const auto it = keyValues.find(attr->GetMetaID());
+			const auto it = keyValues.find(attr->GetColumnId());
 			if (it != keyValues.end())
-				values.insert_or_assign(attr->GetMetaID(), it->second);
+				values.insert_or_assign(attr->GetColumnId(), it->second);
 		}
 		return ibUniqueKeyPair(values);
 	}
@@ -1879,8 +1879,8 @@ public:
 	// record base), so these are FRESH virtuals. GetCommandCollection lists Add/Copy/Edit/Delete only for a register
 	// WITHOUT a recorder (an independent record-manager register); a recorder-based register (document movements)
 	// shows none. Execute / open run through the record manager (by the row's key). Bodies in objectList.cpp.
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const;
-	virtual void CallAsCommand(ibActionID id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const;
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const;
 	virtual void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const;
 	// SELECT value — a register has no single reference; its picker value IS the composite RECORD KEY built from
 	// the row's dimension cells (the whole value map). Body in objectList.cpp.
@@ -1889,11 +1889,11 @@ public:
 	// dimension cells (CreateUniqueKeyPair). commonObjectAction.cpp.
 	virtual ibUniqueKey GetItemKey(const ibRowMetaValues& rowValues) const;
 	// The row's state picture: the record, or the same shaded when it is not active. commonObjectAction.cpp.
-	virtual ibPictureID GetRowPicture(const ibRowMetaValues& rowValues) const;
+	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const;
 	// REGISTER variant — all columns (dimensions / resources / period …) visible by default. commonObjectAction.cpp.
 	virtual void FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const;
 
-	virtual ibClassID ResolveChild(const ibClassID& clsid) const {
+	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaDimensionCLSID ||
 			clsid == g_metaResourceCLSID ||
 			clsid == g_metaAttributeCLSID)
@@ -2070,7 +2070,7 @@ class BACKEND_API ibValueManagerDataObject : public ibValueManagerObject {
 	virtual bool IsMethodScoped(const long lMethodNum) const override;
 
 	//Get ref class
-	virtual ibClassID GetClassType() const;
+	virtual ibClassId GetClassType() const;
 
 	virtual ibString GetClassName() const;
 	virtual ibString GetString() const;
@@ -2144,8 +2144,8 @@ public:
 	virtual bool IsTransferable() const override { return false; }
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType) override { return ibStandardCommandSet(); }
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm) override {}
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) override { return ibStandardCommandSet(); }
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm) override {}
 
 	// Feed the record's data-object module into ibRuntimeModuleDataObject's
 	// lazy compile-module creation. Every record-data subclass has
@@ -2192,7 +2192,7 @@ public:
 	virtual const ibMetaData* GetSourceMetaData() const override { const auto* mo = GetMetaObject(); return mo != nullptr ? mo->GetMetaData() : nullptr; }
 
 	//Get ref class 
-	virtual ibClassID GetSourceClassType() const final { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const final { return GetClassType(); }
 
 	//Get presentation 
 	virtual ibString GetSourceCaption() const override {
@@ -2203,32 +2203,32 @@ public:
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 
 	//support source set/get data — id primitive
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal) override;
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const override;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal) override;
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
 
 	// ibSourceDataObject hop gate — resolve the id, then honour the pinned TYPE (CoerceHopType): a composite
 	// reference FIELD of this object seeds UNDEFINED, so the shared helper hands back an empty typed twin.
-	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(hop.m_id, value); }
+	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaId(hop.m_id, value); }
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;   // out-of-line (commonObject.cpp): filters the pin by the field's live declared type
 
 	// What a field of this object says about its value — its attribute's own answer (ibSourceDataObject).
-	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
-	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
-	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
-	virtual ibString GetMask(const ibMetaID& id) const override;
-	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
-	virtual ibValue AdjustValue(const ibMetaID& id, const ibValue& value) const override;
-	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const override;   // one walk over its attributes
+	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
+	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
+	virtual ibString GetMask(const ibSourceId& id) const override;
+	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
+	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;   // one walk over its attributes
 
-	ibValue GetValueByMetaID(const ibMetaID& id) const {
+	ibValue GetValueByMetaId(const ibAppMetaId& id) const {
 		ibValue retValue;
-		if (GetValueByMetaID(id, retValue))
+		if (GetValueByMetaId(id, retValue))
 			return retValue;
 		return ibValue();
 	}
 
 	//support tabular section
-	virtual ibValueModel* GetTableByMetaID(const ibMetaID& id) const;
+	virtual ibValueModel* GetTableByMetaId(const ibAppMetaId& id) const;
 
 	//counter
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
@@ -2247,7 +2247,7 @@ public:
 	// Universal form-open trampolines. Hoisted from per-leaf code that
 	// followed the same shape across HierarchyRef, RecorderRef (Document)
 	// and Ext (DataTool / Report). Variation per leaf collapses to
-	// two hooks: GetCurrentObjectFormID (form-id enum value) and
+	// two hooks: GetCurrentObjectFormId (form-id enum value) and
 	// OnFormCreated (post-creation tweak — e.g. CloseOnOwnerClose(false)
 	// on ref-flavour leaves, no-op on Ext). valueForm->Modify uses the
 	// virtual IsModified() — Ref leaves return m_objModified, Ext keeps
@@ -2259,7 +2259,7 @@ protected:
 	// Leaf-specific form-id enum value for the current object state.
 	// Hierarchy returns eFormObject / eFormFolder by m_objMode;
 	// Document / DataTool / Report return a single fixed id.
-	virtual ibFormID GetCurrentObjectFormID() const = 0;
+	virtual ibFormId GetCurrentObjectFormId() const = 0;
 public:
 
 #pragma endregion
@@ -2271,7 +2271,7 @@ public:
 	virtual bool SaveModify() override { return true; }
 
 	//Get ref class
-	virtual ibClassID GetClassType() const override;
+	virtual ibClassId GetClassType() const override;
 
 	virtual ibString GetClassName() const override;
 	virtual ibString GetString() const override;
@@ -2388,7 +2388,7 @@ public:
 	virtual bool DeleteObject() = 0;
 
 	//Get ref class 
-	virtual ibClassID GetClassType() const;
+	virtual ibClassId GetClassType() const;
 
 	virtual ibString GetClassName() const;
 	virtual ibString GetString() const;
@@ -2448,12 +2448,12 @@ public:
 	}
 
 	//support source set/get data
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 
-	ibValue GetValueByMetaID(const ibMetaID& id) const {
+	ibValue GetValueByMetaId(const ibAppMetaId& id) const {
 		ibValue retValue;
-		if (GetValueByMetaID(id, retValue))
+		if (GetValueByMetaId(id, retValue))
 			return retValue;
 		return ibValue();
 	}
@@ -2496,7 +2496,7 @@ protected:
 	//   Bump   — when `bump = true` (the default; pass false on Delete
 	//             where the row is going away), allocates a fresh
 	//             ibDataVersion::NewStamp() and writes it into
-	//             m_listObjectValue[DataVersion.MetaID] so the next
+	//             m_listObjectValue[DataVersion.MetaId] so the next
 	//             SaveData() picks it up in its UPSERT.
 	//
 	// New objects (m_newObject == true) skip both layers — there's
@@ -2661,12 +2661,12 @@ public:
 	virtual ibValuePtr<ibValueRecordDataObject> CopyObjectValue();
 
 	//support source set/get data
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 
-	ibValue GetValueByMetaID(const ibMetaID& id) const {
+	ibValue GetValueByMetaId(const ibAppMetaId& id) const {
 		ibValue retValue;
-		if (GetValueByMetaID(id, retValue))
+		if (GetValueByMetaId(id, retValue))
 			return retValue;
 		return ibValue();
 	}
@@ -2695,9 +2695,9 @@ public:
 	// Write takes (writeMode, postingMode).
 	virtual bool SaveModify() override { return WriteObject(); }
 
-	// ShowFormValue / GetFormValue + GetCurrentObjectFormID hook live
+	// ShowFormValue / GetFormValue + GetCurrentObjectFormId hook live
 	// on ibValueRecordDataObject (universal). Each leaf overrides
-	// GetCurrentObjectFormID with its m_objMode-aware pair (Hierarchy)
+	// GetCurrentObjectFormId with its m_objMode-aware pair (Hierarchy)
 	// or single id (Document / Ext).
 
 protected:
@@ -2768,7 +2768,7 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 		// WHICH OF THE RECORDER'S LISTS this holder is made of. One holder class, two instances —
 		// see ibRecorderWrites above for why that is a type.
 		ibRecorderWrites m_writes = ibRecorderWrites::Movements;
-		std::map<ibMetaID, ibValuePtr<ibValueRecordSetObject>> m_records;
+		std::map<ibAppMetaId, ibValuePtr<ibValueRecordSetObject>> m_records;
 	};
 
 protected:
@@ -2897,7 +2897,7 @@ class BACKEND_API ibValueRecordKeyObject : public ibValueDynamicMembers {
 	virtual const ibValueMetaObjectRegisterData* GetMetaObject() const { return m_metaObject; };
 
 	//Get ref class
-	virtual ibClassID GetClassType() const override;
+	virtual ibClassId GetClassType() const override;
 
 	virtual ibString GetClassName() const override;
 	virtual ibString GetString() const override;
@@ -2988,7 +2988,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 			ibValueRecordSetRegisterColumnInfo(ibValueMetaObjectAttributeBase* attribute);
 			virtual ~ibValueRecordSetRegisterColumnInfo();
 
-			virtual unsigned int GetColumnID() const { return m_metaAttribute->GetMetaID(); }
+			virtual ibModelId GetColumnId() const { return m_metaAttribute->GetColumnId(); }
 			virtual ibString GetColumnName() const { return m_metaAttribute->GetName(); }
 			virtual ibString GetColumnCaption() const { return m_metaAttribute->GetSynonym(); }
 			virtual const ibTypeDescription GetColumnType() const { return m_metaAttribute->GetTypeDesc(); }
@@ -3035,8 +3035,8 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 		}
 
 		// The collection IS the count: the ctor inserts every generic attribute, keyed by its (unique)
-		// metaID, with no filter. Asking the metaobject again rebuilt a vector on every call - and
-		// GetColumnByID calls this once per iteration, so an id lookup allocated once per column visited.
+		// metaId, with no filter. Asking the metaobject again rebuilt a vector on every call - and
+		// GetColumnById calls this once per iteration, so an id lookup allocated once per column visited.
 		virtual unsigned int GetColumnCount() const override { return m_listColumnInfo.size(); }
 
 		//array support
@@ -3044,7 +3044,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 		virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
 
 		// The attribute a column of the set is, by its id — out of this map; the metaobject is not walked for it.
-		const ibValueMetaObjectAttributeBase* GetAttributeByID(const ibMetaID& id) const {
+		const ibValueMetaObjectAttributeBase* GetAttributeById(const ibModelId& id) const {
 			const auto found = m_listColumnInfo.find(id);
 			return found != m_listColumnInfo.end() ? found->second->GetAttribute() : nullptr;
 		}
@@ -3053,7 +3053,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 
 	protected:
 		ibValueRecordSetObject* m_ownerTable;
-		std::map<ibMetaID, ibValuePtr<ibValueRecordSetRegisterColumnInfo>> m_listColumnInfo;
+		std::map<ibModelId, ibValuePtr<ibValueRecordSetRegisterColumnInfo>> m_listColumnInfo;
 	};
 
 	class ibValueRecordSetObjectRegisterReturnLine : public ibValueModelReturnLine {
@@ -3069,7 +3069,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal); //attribute value
 
 		//Get ref class
-		virtual ibClassID GetClassType() const;
+		virtual ibClassId GetClassType() const;
 
 		virtual ibString GetClassName() const;
 		virtual ibString GetString() const;
@@ -3084,7 +3084,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 		class ibValueRecordSetObjectRegisterKeyDescriptionValue : public ibValueDynamicMembers {
 	public:
 
-			ibValueRecordSetObjectRegisterKeyDescriptionValue(ibValueRecordSetObject* recordSet = nullptr, const ibMetaID& id = ibNOT_FOUND);
+			ibValueRecordSetObjectRegisterKeyDescriptionValue(ibValueRecordSetObject* recordSet = nullptr, const ibAppMetaId& id = ibNOT_FOUND);
 			virtual ~ibValueRecordSetObjectRegisterKeyDescriptionValue();
 
 			virtual bool IsEmpty() const { return false; }
@@ -3100,7 +3100,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 			virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);//attribute value
 
 		protected:
-			ibMetaID m_metaId;
+			ibAppMetaId m_metaId;
 			ibValueRecordSetObject* m_recordSet;
 		};
 	public:
@@ -3138,9 +3138,9 @@ public:
 	// export variables, InitializeObject.)
 	void FillRecordSetMembers(ibMemberTable& helper) const;
 
-	bool FindKeyValue(const ibMetaID& id) const { return m_keyValues.find(id) != m_keyValues.end(); }
+	bool FindKeyValue(const ibAppMetaId& id) const { return m_keyValues.find(id) != m_keyValues.end(); }
 	template <typename value>
-	void SetKeyValue(const ibMetaID& id, value&& cValue) {
+	void SetKeyValue(const ibAppMetaId& id, value&& cValue) {
 		// Not found is a key its register has switched off — kept as given, no assertion (FindObjectByFilter).
 		const ibValueMetaObjectAttributeBase* attribute = m_metaObject->FindAnyAttributeObjectByFilter(id);
 		m_keyValues.insert_or_assign(
@@ -3148,8 +3148,8 @@ public:
 		);
 	}
 
-	const ibValue& GetKeyValue(const ibMetaID& id) const { return m_keyValues.at(id); }
-	void EraseKeyValue(const ibMetaID& id) { m_keyValues.erase(id); }
+	const ibValue& GetKeyValue(const ibAppMetaId& id) const { return m_keyValues.at(id); }
+	void EraseKeyValue(const ibAppMetaId& id) { m_keyValues.erase(id); }
 
 	//copy new object — born owned (ibValueMetaObjectRecordData::CreateRecordDataObjectValue says why)
 	virtual ibValuePtr<ibValueRecordSetObject> CopyRegisterValue();
@@ -3193,7 +3193,7 @@ public:
 	}
 
 	//Get ref class
-	virtual ibClassID GetSourceClassType() const { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const { return GetClassType(); }
 
 	// The source: its columns, each its attribute's own descriptor (the column info is one).
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
@@ -3203,17 +3203,17 @@ public:
 	virtual const ibUniqueKey& GetGuid() const override { return m_guid; }
 
 	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
-	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
-	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
-	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
-	virtual ibString GetMask(const ibMetaID& id) const override;
-	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
-	virtual ibValue AdjustValue(const ibMetaID& id, const ibValue& value) const override;
-	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const override;   // one walk over its column map
+	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
+	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
+	virtual ibString GetMask(const ibSourceId& id) const override;
+	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
+	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;   // one walk over its column map
 #pragma endregion
 
 	virtual bool AutoCreateColumn() const { return false; }
-	virtual bool EditableLine(const ibDataViewItem& item, unsigned int col) const {
+	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const {
 		return false;
 	}
 
@@ -3224,9 +3224,9 @@ public:
 
 	// implementation of base class virtuals to define model
 	virtual void GetValueByRow(ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) const override;
+		const ibDataViewItem& row, ibModelId col) const override;
 	virtual bool SetValueByRow(const ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) override;
+		const ibDataViewItem& row, ibModelId col) override;
 
 	//support def. methods (in runtime)
 	virtual long AppendRow(unsigned int before = 0);
@@ -3248,7 +3248,7 @@ public:
 	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
 
 	//Get ref class
-	virtual ibClassID GetClassType() const override;
+	virtual ibClassId GetClassType() const override;
 
 	virtual ibString GetClassName() const override;
 	virtual ibString GetString() const override;
@@ -3326,8 +3326,8 @@ protected:
 protected:
 
 	//set meta/get meta
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) override;
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const override;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal) override;
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
 
 protected:
 
@@ -3389,7 +3389,7 @@ public:
 	virtual const ibMetaData* GetSourceMetaData() const override { const auto* mo = GetMetaObject(); return mo != nullptr ? mo->GetMetaData() : nullptr; }
 
 	//Get ref class
-	virtual ibClassID GetSourceClassType() const final { return GetClassType(); }
+	virtual ibClassId GetSourceClassType() const final { return GetClassType(); }
 
 	//Get presentation
 	virtual ibString GetSourceCaption() const override {
@@ -3431,25 +3431,25 @@ public:
 	virtual bool IsModified() const override;
 
 	//support source set/get data — id primitive
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 	
 	// ibSourceDataObject hop gate — resolve the id, then honour the pinned TYPE (CoerceHopType): a composite
 	// reference FIELD of this object seeds UNDEFINED, so the shared helper hands back an empty typed twin.
-	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(hop.m_id, value); }
+	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaId(hop.m_id, value); }
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;   // out-of-line (commonObject.cpp): filters the pin by the field's live declared type
 
 	// What a field of this object says about its value — its attribute's own answer (ibSourceDataObject).
-	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibMetaID& id) const override;
-	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibMetaID& id) const override;
-	virtual const ibTranslateString& GetFormat(const ibMetaID& id) const override;
-	virtual ibString GetMask(const ibMetaID& id) const override;
-	virtual ibSelectMode GetSelectMode(const ibMetaID& id) const override;
-	virtual ibValue AdjustValue(const ibMetaID& id, const ibValue& value) const override;
+	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
+	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
+	virtual ibString GetMask(const ibSourceId& id) const override;
+	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
 
-	ibValue GetValueByMetaID(const ibMetaID& id) const {
+	ibValue GetValueByMetaId(const ibAppMetaId& id) const {
 		ibValue retValue;
-		if (GetValueByMetaID(id, retValue))
+		if (GetValueByMetaId(id, retValue))
 			return retValue;
 		return ibValue();
 	}
@@ -3475,7 +3475,7 @@ public:
 	virtual void ShowValue() override { ShowFormValue(); }
 
 	//Get ref class
-	virtual ibClassID GetClassType() const override;
+	virtual ibClassId GetClassType() const override;
 
 	virtual ibString GetClassName() const override;
 	virtual ibString GetString() const override;

@@ -34,11 +34,11 @@ FRMCLIENT_API void ibQueryFieldsForget(long long tabId);
 // A DYNAMIC LIST'S FIELDS on a tab — those of its main table (wxNOT_FOUND: none) and what its query adds, as the desktop's
 // list settings window reads them; asked of the tab (fetch {Tab, Request: {Kind: Source, Id, Text}}) once per main table
 // and text. Off a tab: none.
-FRMCLIENT_API std::vector<struct ibSettingsPlainField> ibListSourceFields(ibMetaID mainTable, const ibString& text,
+FRMCLIENT_API std::vector<struct ibSettingsPlainField> ibListSourceFields(ibAppMetaId mainTable, const ibString& text,
 	const ibMetaData* metaData, ibString* error = nullptr);
 // …and THE QUERY ITS MAIN TABLE WRITES FOR ITSELF — every field by name, as the server's ibQueryTextOfSource writes it;
 // said with the main table's fields (Text). What "Arbitrary query" turned on over no text starts from. Off a tab: none.
-FRMCLIENT_API ibString ibQueryTextOfSource(ibMetaID mainTable, const ibMetaData* metaData);
+FRMCLIENT_API ibString ibQueryTextOfSource(ibAppMetaId mainTable, const ibMetaData* metaData);
 
 // ⭐⭐ THE DESKTOP'S MODEL, UNDER ITS OWN NAME — the windows of win/dlgs/queryConstructor are the desktop's, ported whole,
 // and they ask this class what they ask there. What only the application answers is asked of the tab the window was
@@ -85,17 +85,17 @@ public:
 
 	// A TABLE'S OWN REFERENCE TYPE and the table a reference names — the server's, written with the catalogue
 	// (request Sources: a table's Reference); 0 / empty: not one there.
-	virtual ibClassID ReferenceOfTable(const std::vector<ibString>& path) const override;
-	virtual ibString TableOfReference(ibClassID reference) const override;
+	virtual ibClassId ReferenceOfTable(const std::vector<ibString>& path) const override;
+	virtual ibString TableOfReference(ibClassId reference) const override;
 
 protected:
 
 	// A TABLE'S FIELDS, asked of the tab: by the source as written (request Fields, its arguments with it), by its id
 	// (the composer's Expand).
 	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibQuerySource& source) const override;
-	virtual std::vector<ibQueryConstructorField> GetTableFields(ibMetaID table) const override;
+	virtual std::vector<ibQueryConstructorField> GetTableFields(const ibAppMetaId& table) const override;
 	// What the server said of the references with what it sent (ibValueReferenceDataObject::ConvertToMetaIds).
-	virtual std::vector<ibMetaID> ConvertToMetaIds(const std::vector<ibClassID>& clsids) const override;
+	virtual std::vector<ibAppMetaId> ConvertToMetaIds(const std::vector<ibClassId>& clsids) const override;
 
 private:
 	const ibMetaData* m_metaData = nullptr;   // which application the question is for — the server answers it

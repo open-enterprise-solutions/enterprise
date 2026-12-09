@@ -18,8 +18,8 @@ public:
 	virtual ibValueMetaObjectReport* GetReport() const; // out-of-line: m_rootObject is ibValuePtr
 	virtual ibValueModuleRuntimeManagerExternalReport* GetManagerModule() const { return m_moduleManager; }
 
-	virtual void SetVersion(const ibVersionID& version) { m_version = version; }
-	virtual ibVersionID GetVersion() const { return m_version; }
+	virtual void SetVersion(const ibVersionId& version) { m_version = version; }
+	virtual ibVersionId GetVersion() const { return m_version; }
 
 	virtual ibString GetFileName() const { return m_fullPath; }
 
@@ -28,19 +28,19 @@ public:
 	virtual bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType) const;
 	virtual bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType, enum ibCtorObjectMetaType refType) const;
 
-	virtual bool IsRegisterCtor(const ibClassID& clsid) const;
+	virtual bool IsRegisterCtor(const ibClassId& clsid) const;
 
-	virtual ibClassID GetIDObjectFromString(const ibString& className) const;
-	virtual ibString GetNameObjectFromID(const ibClassID& clsid, bool upper = false) const;
+	virtual ibClassId GetIdObjectFromString(const ibString& className) const;
+	virtual ibString GetNameObjectFromId(const ibClassId& clsid, bool upper = false) const;
 
-	virtual ibCtorMetaValueType* GetTypeCtor(const ibClassID& clsid) const;
+	virtual ibCtorMetaValueType* GetTypeCtor(const ibClassId& clsid) const;
 	virtual ibCtorMetaValueType* GetTypeCtor(const ibValueMetaObject* metaValue, enum ibCtorObjectMetaType refType) const;
 
 	virtual ibCtorAbstractType* GetAvailableCtor(const ibString& className) const;
-	virtual ibCtorAbstractType* GetAvailableCtor(const ibClassID& clsid) const;
+	virtual ibCtorAbstractType* GetAvailableCtor(const ibClassId& clsid) const;
 
 	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType() const;
-	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType(const ibClassID& clsid, ibCtorObjectMetaType refType) const;
+	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType(const ibClassId& clsid, ibCtorObjectMetaType refType) const;
 	virtual std::vector<ibCtorMetaValueType*> GetListCtorsByType(enum ibCtorObjectMetaType refType) const;
 
 	//Get owner metadata 
@@ -86,9 +86,9 @@ public:
 protected:
 
 	//loader/saver/deleter: (header sign/version/guid read+written inside LoadRootTree/SaveRootTree)
-	bool LoadRootTree(ibValueMetaObjectReport* root, const ibClassID& clsid, ibReaderMemory& readerData);
-	bool SaveRootTree(const ibClassID& clsid, ibWriterMemory& writerData, int flags = defaultFlag);
-	bool DeleteRootTree(const ibClassID& clsid);
+	bool LoadRootTree(ibValueMetaObjectReport* root, const ibClassId& clsid, ibReaderMemory& readerData);
+	bool SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags = defaultFlag);
+	bool DeleteRootTree(const ibClassId& clsid);
 
 	// Build a detached external-report root for the start-from-file detached-root
 	// swap (LoadFromFile). nullptr on failure; otherwise refcount 1, caller owns it.
@@ -107,7 +107,7 @@ private:
 	ibValuePtr<ibValueModuleRuntimeManagerExternalReport> m_moduleManager; // owning handle; dtor runs DestroyMainModule (RAII)
 	ibValuePtr<ibValueMetaObjectReport> m_rootObject; 	//root metaobject — owning handle (ibValuePtr)
 	// open flag now lives in ibMetaData's open-image (IsOpen)
-	ibVersionID m_version;
+	ibVersionId m_version;
 };
 
 // A SCHEMA OPENED AS A REPORT: a fresh external report in memory holding a copy of it, and the form it generates — a

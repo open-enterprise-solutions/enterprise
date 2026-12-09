@@ -7,7 +7,7 @@
 
 enum { eDefActionAndClose = 1, eSave, eCopy, eGenerate, eMarkAsDelete };
 
-ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataObjectChartOfAccounts::GetStandardCommands(const ibFormID& formType)
+ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataObjectChartOfAccounts::GetStandardCommands(const ibFormId& formType)
 {
 	ibStandardCommandSet actions(this);
 	actions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);
@@ -19,7 +19,7 @@ ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataOb
 	return actions;
 }
 
-void ibValueRecordDataObjectChartOfAccounts::CallAsAction(const ibActionID& action, ibBackendValueForm* srcForm)
+void ibValueRecordDataObjectChartOfAccounts::CallAsAction(const ibActionId& action, ibBackendValueForm* srcForm)
 {
 	switch (action) {
 	case eDefActionAndClose: if (WriteObject()) srcForm->CloseForm(); break;

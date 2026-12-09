@@ -367,7 +367,7 @@ bool ibValueArray::DoDeserialize(const ibDataNode& node)
 // THE TYPE CHECK IS A dynamic_cast, AND THAT IS THE MEASURED CHOICE — do not
 // "optimise" it into a class-id compare. That was tried: the id looks like the
 // cheap question (one integer against another) but GETTING it is a virtual call
-// that ends in GetTypeIDByRef for an object kind, and the bench says
+// that ends in GetTypeIdByRef for an object kind, and the bench says
 //
 //     type check: id vs cast    id=59.7ns   cast=7.9ns   x7.6
 //

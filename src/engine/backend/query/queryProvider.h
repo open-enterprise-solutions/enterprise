@@ -157,7 +157,7 @@ public:
 	// table compare a value's type with. 0 when nothing references it. Asked of the source's OWN provider, unlike the
 	// two above: only a table of the base is referenced, and the DB provider says by what class; a source computed in
 	// memory is referenced by nothing, so every other inherits 0.
-	virtual ibClassID ResolveReferenceType(const std::shared_ptr<const ibBackendQueryable>& /*queryable*/) const { return 0; }
+	virtual ibClassId ResolveReferenceType(const std::shared_ptr<const ibBackendQueryable>& /*queryable*/) const { return 0; }
 	// A constant of `queryable` by name — the L4-1 literal `VALUE(Catalog.Goods.<member>)`: an empty reference, a
 	// predefined item. TRUE + the value in `out` when the member resolves; the same owner answers it, every other
 	// provider has none.

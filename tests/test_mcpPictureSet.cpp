@@ -134,7 +134,7 @@ TEST_F(McpPictureSet, FillsAnApplicationPictureFromDataOrSvg_AndTheApplicationKe
 
 	{
 		ibDataNode params, result;
-		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromData->GetMetaID()));
+		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromData->GetMetaId()));
 		params.SetValue(ibT("data"), base64);
 		params.SetValue(ibT("name"), ibString(wxT("Square")));
 		ibString refusal;
@@ -146,7 +146,7 @@ TEST_F(McpPictureSet, FillsAnApplicationPictureFromDataOrSvg_AndTheApplicationKe
 
 	{
 		ibDataNode params, result;
-		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromSvg->GetMetaID()));
+		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromSvg->GetMetaId()));
 		params.SetValue(ibT("svg"), ibString(kSquare));
 		params.SetValue(ibT("name"), ibString(wxT("Drawn")));
 		ibString refusal;
@@ -157,7 +157,7 @@ TEST_F(McpPictureSet, FillsAnApplicationPictureFromDataOrSvg_AndTheApplicationKe
 	// A shared picture holds an image; naming an engine one is refused, not copied.
 	{
 		ibDataNode params, result;
-		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromData->GetMetaID()));
+		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromData->GetMetaId()));
 		params.SetValue(ibT("engine"), ibString(wxT("Print")));
 		ibString refusal;
 		EXPECT_FALSE(CallTool(wxT("picture_set"), params, result, refusal));
@@ -168,7 +168,7 @@ TEST_F(McpPictureSet, FillsAnApplicationPictureFromDataOrSvg_AndTheApplicationKe
 	// …and bytes that are no PNG leave it as it was.
 	{
 		ibDataNode params, result;
-		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromData->GetMetaID()));
+		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)fromData->GetMetaId()));
 		params.SetValue(ibT("data"), ibString(wxT("bm90IGEgcG5n")));
 		params.SetValue(ibT("name"), ibString(wxT("Square")));
 		ibString refusal;

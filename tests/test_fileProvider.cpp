@@ -23,11 +23,11 @@ namespace fs = std::filesystem;
 ibFileProvider Provider()
 {
 	ibFileProvider provider;
-	provider.SetTypeResolver([](ibClassID clsid) {
+	provider.SetTypeResolver([](ibClassId clsid) {
 		return clsid == 1 ? ibString(ibT("Catalog")) : clsid == 2 ? ibString(ibT("Attribute")) : ibString();
 	});
 	provider.SetTypeLookup([](const ibString& name) {
-		return name == ibT("Catalog") ? ibClassID(1) : name == ibT("Attribute") ? ibClassID(2) : ibClassID(0);
+		return name == ibT("Catalog") ? ibClassId(1) : name == ibT("Attribute") ? ibClassId(2) : ibClassId(0);
 	});
 	return provider;
 }
@@ -132,7 +132,7 @@ TEST_F(FileProvider, WriteRead_AllKinds_ReadsBackAndWritesTheSameFiles)
 	ASSERT_EQ(loaded.RawData().GetDataLen(), 3u);
 	EXPECT_EQ(loaded.FindChild("nested")->FindField("value")->AsUInt(), 18446744073709551615ULL);
 	ASSERT_EQ(loaded.Children().size(), 1u);
-	EXPECT_EQ(loaded.Children()[0].GetClsid(), ibClassID(1));
+	EXPECT_EQ(loaded.Children()[0].GetClsid(), ibClassId(1));
 	EXPECT_EQ(loaded.Children()[0].GetMetaId(), 2);
 	EXPECT_EQ(loaded.Children()[0].GetValue<ibString>("Name"), ibString("Goods"));
 
@@ -256,7 +256,7 @@ TEST_F(FileProvider, Read_MissingFile_RefusesWithoutChangingRoot)
 	files.RemoveField("Module.txt");
 	ibDataNode loaded(999, 888);
 	EXPECT_THROW(Provider().Read(files, loaded), ibCoreException);
-	EXPECT_EQ(loaded.GetClsid(), ibClassID(999));
+	EXPECT_EQ(loaded.GetClsid(), ibClassId(999));
 }
 
 TEST_F(FileProvider, Read_FolderNamedTwice_Refuses)
@@ -289,7 +289,7 @@ TEST_F(FileProvider, Read_TypeNamedAndKnownToNobody_Refuses)
 	ibDataNode files, loaded;
 	ASSERT_TRUE(Provider().Write(root, files));
 	ibFileProvider stranger;   // a build that knows no Catalog
-	stranger.SetTypeLookup([](const ibString&) { return ibClassID(0); });
+	stranger.SetTypeLookup([](const ibString&) { return ibClassId(0); });
 	EXPECT_THROW(stranger.Read(files, loaded), ibCoreException);
 }
 
@@ -382,7 +382,7 @@ TEST_F(FileProvider, PublishCollect_UnicodeDirectory)
 TEST_F(FileProvider, SaveLoadFiles_MetadataIntoFreshApplication_IsIdempotent)
 {
 	ibMetaDataApplicationFile original;
-	for (const ibClassID type : {g_metaCatalogCLSID, g_metaDocumentCLSID, g_metaReportCLSID,
+	for (const ibClassId type : {g_metaCatalogCLSID, g_metaDocumentCLSID, g_metaReportCLSID,
 		g_metaInformationRegisterCLSID, g_metaEnumerationCLSID, g_metaSharedModuleCLSID,
 		g_metaConstantCLSID, g_metaAccumulationRegisterCLSID, g_metaAccountingRegisterCLSID,
 		g_metaChartOfCharacteristicTypesCLSID, g_metaChartOfAccountsCLSID, g_metaDataToolCLSID,
@@ -391,7 +391,7 @@ TEST_F(FileProvider, SaveLoadFiles_MetadataIntoFreshApplication_IsIdempotent)
 	auto* module = static_cast<ibValueMetaObjectSharedModule*>(original.GetAnyArrayObject(g_metaSharedModuleCLSID).front());
 	module->SetModuleText("Function Answer() {\n    Return 42;\n}\n");
 	ibValueMetaObject* catalog = original.GetAnyArrayObject(g_metaCatalogCLSID).front();
-	for (const ibClassID type : {g_metaAttributeCLSID, g_metaFormCLSID, g_metaTemplateCLSID, g_metaTableRefCLSID})
+	for (const ibClassId type : {g_metaAttributeCLSID, g_metaFormCLSID, g_metaTemplateCLSID, g_metaTableRefCLSID})
 		ASSERT_NE(original.CreateMetaObject(type, catalog, false), nullptr);
 	ibValueMetaObject* report = original.GetAnyArrayObject(g_metaReportCLSID).front();
 	ibValueMetaObject* composer = original.CreateMetaObject(g_metaTemplateCLSID, report, false);

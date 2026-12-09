@@ -36,15 +36,15 @@ namespace {
 // Minimal RAM-core column — name + model id (the row read key). No metaobject. (As in test_queryTotals.)
 class TestCol : public ibBackendQueryColumn {
 public:
-	TestCol(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	TestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()      const override { return m_id; }
+	ibQueryId           GetColumnId()      const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 
@@ -56,7 +56,7 @@ const ibTypeDescription kNoType;
 // a computed leaf sends the tree into a base in memory.
 class TestQueryable : public ibBackendQueryable {
 public:
-	TestQueryable(const ibString& table, ibMetaID metaId, bool computed = false)
+	TestQueryable(const ibString& table, ibQueryId metaId, bool computed = false)
 		: m_table(table), m_metaId(metaId), m_computed(computed) {
 		ibGuidImpl impl{}; impl.m_data1 = static_cast<unsigned long>(metaId); m_key = ibGuid(impl);
 	}
@@ -66,7 +66,7 @@ public:
 	void SetKey(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_keys.push_back(c); }
 
 	ibString GetQueryTableName() const override { return m_table; }
-	ibMetaID GetQueryTableId()    const override { return m_metaId; }
+	ibQueryId GetQueryTableId()    const override { return m_metaId; }
 	// A stable, table-distinct guid from the id, so identity logic still tells the two tables
 	// apart — made once and kept, because the source hands out the key its metaobject keeps (a reference).
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
@@ -83,7 +83,7 @@ public:
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return m_keys; }
 private:
 	ibString m_table;
-	ibMetaID m_metaId;
+	ibQueryId m_metaId;
 	bool     m_computed;
 	ibUniqueKey m_key;   // its table guid, the id in the first word
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
@@ -101,7 +101,7 @@ private:
 //     them (this one, and every register today) still comes back correctly filtered.
 class RecordingComputedQ : public ibBackendQueryable {
 public:
-	RecordingComputedQ(const ibString& table, ibMetaID metaId) : m_table(table), m_metaId(metaId) {
+	RecordingComputedQ(const ibString& table, ibQueryId metaId) : m_table(table), m_metaId(metaId) {
 		ibGuidImpl impl{}; impl.m_data1 = static_cast<unsigned long>(metaId); m_key = ibGuid(impl);
 	}
 	void AddCol(const std::shared_ptr<const ibBackendQueryColumn>& c) { m_cols.push_back(c); }
@@ -115,7 +115,7 @@ public:
 	}
 
 	ibString GetQueryTableName() const override { return m_table; }
-	ibMetaID GetQueryTableId()   const override { return m_metaId; }
+	ibQueryId GetQueryTableId()   const override { return m_metaId; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_key; }
 	const ibMetaData* GetMetaData() const override { return nullptr; }
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_cols; }
@@ -125,7 +125,7 @@ public:
 	}
 private:
 	ibString m_table;
-	ibMetaID m_metaId;
+	ibQueryId m_metaId;
 	ibUniqueKey m_key;   // its table guid, the id in the first word
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;
 	std::function<ibQueryRamTable()>                         m_build;
@@ -190,7 +190,7 @@ private:
 // A table of that connection.
 class RemoteQueryable : public TestQueryable {
 public:
-	RemoteQueryable(const ibString& table, ibMetaID metaId, RemoteProvider& provider)
+	RemoteQueryable(const ibString& table, ibQueryId metaId, RemoteProvider& provider)
 		: TestQueryable(table, metaId), m_provider(provider) {}
 	ibBackendQueryProvider& GetProvider() const override { return m_provider; }
 private:
@@ -198,7 +198,7 @@ private:
 };
 
 // One-column key table (model id `id`) holding `keys` — the driving side of the reductions below.
-ibQueryRamTable KeyRows(ibMetaID id, const ibString& name, const std::vector<long>& keys)
+ibQueryRamTable KeyRows(ibQueryId id, const ibString& name, const std::vector<long>& keys)
 {
 	ibQueryRamTable t;
 	t.AddColumn(id, name, kNoType);
@@ -436,7 +436,7 @@ TEST(QueryComposerRemote, Join_OfItsTables_ReadLeafByLeaf)
 TEST(QueryComposerRemote, Join_ToAnotherProvider_EachSideReadByItsOwn)
 {
 	RemoteProvider remote;
-	const ibMetaID AK = 1, BK = 2, BV = 3;
+	const ibQueryId AK = 1, BK = 2, BV = 3;
 	const auto aKey = std::make_shared<TestCol>(wxT("k"), AK);
 	const auto bKey = std::make_shared<TestCol>(wxT("k"), BK);
 	const auto bVal = std::make_shared<TestCol>(wxT("v"), BV);
@@ -740,8 +740,8 @@ TEST(QueryComposerGate, RollupTotals_SingleForeign_NotFolded)
 
 namespace {
 
-const ibMetaID KEY_ID = 1, HPARENT = 2, HAMT = 3;
-const ibMetaID AGG0 = HAMT;          // aggregate rolls IN-PLACE into its own column (amount), not a synthetic id
+const ibQueryId KEY_ID = 1, HPARENT = 2, HAMT = 3;
+const ibQueryId AGG0 = HAMT;          // aggregate rolls IN-PLACE into its own column (amount), not a synthetic id
 
 // F1(0) ─ E1(10), F2(0) ─ E2(5)      E3(7) top-level element
 ibQueryRamTable HierDetail()
@@ -962,7 +962,7 @@ TEST(QuerySelector, Exhausted_KeepsTheLastRow)
 
 namespace {
 
-const ibMetaID REGION_ID = 11, PRODUCT_ID = 12, GAMT_ID = 13;
+const ibQueryId REGION_ID = 11, PRODUCT_ID = 12, GAMT_ID = 13;
 
 // North(5) / South(10) / North(3) — two headings, and the smaller one arrives FIRST, so fold order
 // and "biggest figure first" are different sequences and a test can tell them apart.
@@ -993,7 +993,7 @@ ibQueryRamTable GroupDetail()
 // direct selection hands out, and an empty result is an empty walk.
 TEST(QuerySelector, ByGroupsWithoutAGroupingReadsTheRows)
 {
-	const ibMetaID A = 1;
+	const ibQueryId A = 1;
 	const auto twoRows = [&]() {
 		ibQueryRamTable rows;
 		rows.AddColumn(A, wxT("A"), ibTypeDescription());
@@ -1123,8 +1123,8 @@ TEST(SyntheticId, ChainsAndKindsNeverCollide)
 	using Col  = ibBackendQueryColumn;
 	using Kind = ibBackendQueryColumn::SyntheticKind;
 
-	std::map<ibMetaID, std::string> seen;
-	const auto claim = [&](ibMetaID id, const std::string& who) {
+	std::map<ibQueryId, std::string> seen;
+	const auto claim = [&](ibQueryId id, const std::string& who) {
 		EXPECT_TRUE(Col::IsSyntheticId(id)) << who << " is not negative: " << id;
 		const auto it = seen.find(id);
 		if (it != seen.end() && it->second != who)
@@ -1138,14 +1138,14 @@ TEST(SyntheticId, ChainsAndKindsNeverCollide)
 	for (unsigned k = 1; k <= 6; ++k) {
 		if (k == static_cast<unsigned>(Kind::Alias))
 			continue;
-		for (ibMetaID i = 0; i <= 3000; ++i)
+		for (ibQueryId i = 0; i <= 3000; ++i)
 			claim(Col::SyntheticId(static_cast<Kind>(k), i),
 			      "kind " + std::to_string(k) + "(" + std::to_string(i) + ")");
 	}
 
 	// …and the twin chains: a second reading over a column, a third over the second, and further.
-	for (ibMetaID body = 0; body <= 3000; ++body) {
-		ibMetaID id = body;
+	for (ibQueryId body = 0; body <= 3000; ++body) {
+		ibQueryId id = body;
 		for (int depth = 1; depth <= 4; ++depth) {
 			id = Col::SyntheticId(Kind::Alias, id);
 			claim(id, "Alias^" + std::to_string(depth) + "(col " + std::to_string(body) + ")");
@@ -1168,13 +1168,13 @@ TEST(SyntheticId, ADeeperChainIsNotAShallowerOneOverAnotherColumn)
 
 // ⚠ THE CEILING IS ANSWERED BEFORE IT IS PASSED. An id is an `int` and every stamp multiplies it, so
 // a chain runs out — and an overflow would wrap the number into the positive half, where it reads as
-// a declared attribute's metaID. The guard is asked, so the chain ends by refusal, never by wrapping.
+// a declared attribute's metaId. The guard is asked, so the chain ends by refusal, never by wrapping.
 TEST(SyntheticId, TheCeilingIsAskedRatherThanMet)
 {
 	using Col  = ibBackendQueryColumn;
 	using Kind = ibBackendQueryColumn::SyntheticKind;
 
-	ibMetaID id = 10000;            // an ordinary attribute number, on the large side
+	ibQueryId id = 10000;            // an ordinary attribute number, on the large side
 	int depth = 0;
 	while (Col::CanComposeSyntheticId(id)) {
 		id = Col::SyntheticId(Kind::Alias, id);
@@ -1206,7 +1206,7 @@ TEST(CteQueryable, MintsAFieldPerOutput)
 	}
 	ASSERT_NE(date, nullptr);                         // handed out held, so it outlives the declaration that minted it
 	EXPECT_EQ(date->GetPhysicalName(), wxT("fld1025"));
-	// …and the id it minted is SYNTHETIC — a declared attribute's metaID is positive, and a column
+	// …and the id it minted is SYNTHETIC — a declared attribute's metaId is positive, and a column
 	// nobody declared must never be mistaken for one (this is what `id++` over a composed base broke).
 	EXPECT_TRUE(ibBackendQueryColumn::IsSyntheticId(date->GetColumnId()));
 }
@@ -1222,7 +1222,7 @@ TEST(CteQueryable, EveryMintedIdIsSyntheticAndDistinct)
 
 	const auto cte = std::make_shared<ibCteQueryable>(wxT("q_sub0"), fields, 0);
 	ASSERT_EQ(cte->GetQueryColumns().size(), 10u);
-	std::set<ibMetaID> ids;
+	std::set<ibQueryId> ids;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& c : cte->GetQueryColumns()) {
 		EXPECT_TRUE(ibBackendQueryColumn::IsSyntheticId(c->GetColumnId())) << c->GetName();
 		ids.insert(c->GetColumnId());
@@ -1257,7 +1257,7 @@ TEST(CteQueryable, PublishesABorrowedColumnAsItself)
 
 TEST(QuerySemiJoin, InnerJoin_PushesDistinctKeysToTheOtherSide)
 {
-	const ibMetaID AK = 1, BK = 2, BV = 3;
+	const ibQueryId AK = 1, BK = 2, BV = 3;
 	const auto aKey = std::make_shared<TestCol>(wxT("k"), AK);
 	const auto bKey = std::make_shared<TestCol>(wxT("k"), BK);
 	const auto bVal = std::make_shared<TestCol>(wxT("v"), BV);
@@ -1298,7 +1298,7 @@ TEST(QuerySemiJoin, InnerJoin_PushesDistinctKeysToTheOtherSide)
 // left -> right. If the direction were flipped, A would lose its unmatched rows and this fails.
 TEST(QuerySemiJoin, LeftJoin_KeepsUnmatchedLeftRows)
 {
-	const ibMetaID AK = 1, BK = 2, BV = 3;
+	const ibQueryId AK = 1, BK = 2, BV = 3;
 	const auto aKey = std::make_shared<TestCol>(wxT("k"), AK);
 	const auto bKey = std::make_shared<TestCol>(wxT("k"), BK);
 	const auto bVal = std::make_shared<TestCol>(wxT("v"), BV);
@@ -1334,7 +1334,7 @@ TEST(QuerySemiJoin, LeftJoin_KeepsUnmatchedLeftRows)
 // says nothing about which right rows satisfy `>`. The gate must leave it alone.
 TEST(QuerySemiJoin, ThetaJoin_IsNotReduced)
 {
-	const ibMetaID AK = 1, BK = 2;
+	const ibQueryId AK = 1, BK = 2;
 	const auto aKey = std::make_shared<TestCol>(wxT("k"), AK);
 	const auto bKey = std::make_shared<TestCol>(wxT("k"), BK);
 
@@ -1361,7 +1361,7 @@ TEST(QuerySemiJoin, ThetaJoin_IsNotReduced)
 // simpler and the result is the same; this pins that choice).
 TEST(QuerySemiJoin, EmptyDrivingSidePushesNothing)
 {
-	const ibMetaID AK = 1, BK = 2;
+	const ibQueryId AK = 1, BK = 2;
 	const auto aKey = std::make_shared<TestCol>(wxT("k"), AK);
 	const auto bKey = std::make_shared<TestCol>(wxT("k"), BK);
 
@@ -1386,7 +1386,7 @@ TEST(QuerySemiJoin, EmptyDrivingSidePushesNothing)
 // the chain.
 TEST(QuerySemiJoin, InnerChainOfThree_ReducesDownTheChain)
 {
-	const ibMetaID AK = 1, BK = 2, CK = 3;
+	const ibQueryId AK = 1, BK = 2, CK = 3;
 	const auto aKey = std::make_shared<TestCol>(wxT("k"), AK);
 	const auto bKey = std::make_shared<TestCol>(wxT("k"), BK);
 	const auto cKey = std::make_shared<TestCol>(wxT("k"), CK);
@@ -1429,7 +1429,7 @@ TEST(QuerySemiJoin, InnerChainOfThree_ReducesDownTheChain)
 
 TEST(QueryComputedFilter, IgnoredConditionIsStillEnforced)
 {
-	const ibMetaID K = 1;
+	const ibQueryId K = 1;
 	const auto key = std::make_shared<TestCol>(wxT("k"), K);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 150);
 	src->AddCol(key);
@@ -1453,7 +1453,7 @@ TEST(QueryComputedFilter, IgnoredConditionIsStillEnforced)
 // The scalar ops go through the same enforcement — this is not an `In`-only patch.
 TEST(QueryComputedFilter, IgnoredEqualityIsStillEnforced)
 {
-	const ibMetaID K = 1;
+	const ibQueryId K = 1;
 	const auto key = std::make_shared<TestCol>(wxT("k"), K);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 151);
 	src->AddCol(key);
@@ -1476,7 +1476,7 @@ TEST(QueryComputedFilter, IgnoredEqualityIsStillEnforced)
 // by the enforcement (the source is the only one who could have meant it).
 TEST(QueryComputedFilter, ConditionOnUnvendedColumnDoesNotEmptyTheResult)
 {
-	const ibMetaID K = 1, OTHER = 99;
+	const ibQueryId K = 1, OTHER = 99;
 	const auto key    = std::make_shared<TestCol>(wxT("k"), K);
 	const auto absent = std::make_shared<TestCol>(wxT("absent"), OTHER);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 152);
@@ -1500,7 +1500,7 @@ TEST(QueryComputedFilter, ConditionOnUnvendedColumnDoesNotEmptyTheResult)
 // source's rows before they are copied into the base in memory, whose statement could only refuse it.
 TEST(QueryComputedFilter, AQuestionPutToTheValueIsAnsweredOverTheRows)
 {
-	const ibMetaID K = 1;
+	const ibQueryId K = 1;
 	const auto key = std::make_shared<TestCol>(wxT("k"), K);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 153);
 	src->AddCol(key);
@@ -1530,7 +1530,7 @@ TEST(QueryComputedFilter, AQuestionPutToTheValueIsAnsweredOverTheRows)
 namespace {
 
 // (month, amount) rows in an order no sort gives: the months out of turn, several rows to a month.
-ibQueryRamTable MonthRows(ibMetaID month, ibMetaID amount)
+ibQueryRamTable MonthRows(ibQueryId month, ibQueryId amount)
 {
 	ibQueryRamTable t;
 	t.AddColumn(month, wxT("m"), kNoType);
@@ -1548,7 +1548,7 @@ ibQueryRamTable MonthRows(ibMetaID month, ibMetaID amount)
 
 TEST(QueryComputedAggregate, GroupsComeInTheOrderAskedFor)
 {
-	const ibMetaID M = 1, A = 2;
+	const ibQueryId M = 1, A = 2;
 	const auto month  = std::make_shared<TestCol>(wxT("m"), M);
 	const auto amount = std::make_shared<TestCol>(wxT("a"), A);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 160);
@@ -1573,7 +1573,7 @@ TEST(QueryComputedAggregate, GroupsComeInTheOrderAskedFor)
 
 TEST(QueryComputedAggregate, TopTakesTheFirstGroupsInTheirOrder)
 {
-	const ibMetaID M = 1, A = 2;
+	const ibQueryId M = 1, A = 2;
 	const auto month  = std::make_shared<TestCol>(wxT("m"), M);
 	const auto amount = std::make_shared<TestCol>(wxT("a"), A);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 161);
@@ -1606,7 +1606,7 @@ TEST(QueryComputedAggregate, TopTakesTheFirstGroupsInTheirOrder)
 // list's groups by the least value of a field, then by the grouping field).
 TEST(QueryComputedAggregate, ATotalAheadOfAKeyComesFirst)
 {
-	const ibMetaID M = 1, A = 2;
+	const ibQueryId M = 1, A = 2;
 	const auto month  = std::make_shared<TestCol>(wxT("m"), M);
 	const auto amount = std::make_shared<TestCol>(wxT("a"), A);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 163);
@@ -1633,7 +1633,7 @@ TEST(QueryComputedAggregate, ATotalAheadOfAKeyComesFirst)
 // two values and kept it.
 TEST(QueryComputedAggregate, HavingDropsAGroupWhoseFigureIsNull)
 {
-	const ibMetaID M = 1, A = 2;
+	const ibQueryId M = 1, A = 2;
 	const auto month  = std::make_shared<TestCol>(wxT("m"), M);
 	const auto amount = std::make_shared<TestCol>(wxT("a"), A);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 162);
@@ -1671,7 +1671,7 @@ namespace {
 
 // A ⋈ B on k, both computed: k = 1..5 on each side, B carrying v = 10 * k.
 struct ComposedPair {
-	explicit ComposedPair(ibMetaID base) {
+	explicit ComposedPair(ibQueryId base) {
 		A = std::make_shared<RecordingComputedQ>(wxT("a"), base);     A->AddCol(aKey);
 		B = std::make_shared<RecordingComputedQ>(wxT("b"), base + 1); B->AddCol(bKey); B->AddCol(bVal);
 		A->SetRows([] { return KeyRows(1, wxT("k"), { 1, 2, 3, 4, 5 }); });
@@ -1823,7 +1823,7 @@ TEST(QueryComposedRead, AQuestionPutToAUnionOutputIsAskedOfEveryBranch)
 // provider could not fold came back as a tree with no level at all.
 TEST(QueryComputedTotals, SelectTotalsFoldsTheLevelsInMemory)
 {
-	const ibMetaID M = 1, A = 2;
+	const ibQueryId M = 1, A = 2;
 	const auto month  = std::make_shared<TestCol>(wxT("m"), M);
 	const auto amount = std::make_shared<TestCol>(wxT("a"), A);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 174);
@@ -1847,7 +1847,7 @@ TEST(QueryComputedTotals, SelectTotalsFoldsTheLevelsInMemory)
 // same query read by the server never gives.
 TEST(QueryComputedRead, DivisionByZeroIsRefused)
 {
-	const ibMetaID K = 1;
+	const ibQueryId K = 1;
 	const auto key = std::make_shared<TestCol>(wxT("k"), K);
 	const auto src = std::make_shared<RecordingComputedQ>(wxT("s"), 176);
 	src->AddCol(key);

@@ -42,8 +42,8 @@ bool ibValueReferenceDataObject::ReadData(bool createData)
 		ibDataQueryResult selection = q.Execute(page);
 		if (selection.Next()) {
 			for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
-				if (!m_metaObject->IsDataReference(object->GetMetaID()))
-					SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
+				if (!m_metaObject->IsDataReference(object->GetAppMetaId()))
+					SetObjectValue(object->GetAppMetaId(), selection.GetValue(object->GetQueryColumn()));
 
 			// ⭐ ONE LINE PER ROW ACTUALLY READ — the other half of the register's measurement, paired
 			// with the "hit" line and behind the same gate for the same reason: rendering a guid and
@@ -51,7 +51,7 @@ bool ibValueReferenceDataObject::ReadData(bool createData)
 			static const bool s_traceRefs = ibDebugTraceEnabled("OES_TRACE_REFS");
 			if (s_traceRefs)
 				ibJournalInfo(ibT("reference"), ibT("read %s <%i>"),
-					m_objGuid.GetGuid().str(), static_cast<int>(m_metaObject->GetMetaID()));
+					m_objGuid.GetGuid().str(), static_cast<int>(m_metaObject->GetMetaId()));
 			return true;
 		}
 		return false;   // NO SUCH ROW - a legitimate answer, and the only one this returns quietly
@@ -177,9 +177,9 @@ void ibValueReferenceDataObject::ReadPresentation(const ibValueMetaObjectAttribu
 	// WHAT IT SAYS: the fields its template names, laid into its own values, each made once, where the row is
 	// read. The kind's own rule says them when it is asked (GetString), and a full read later lays the rest
 	// beside them.
-	SetObjectValue(first->GetMetaID(), row.GetValue(first->GetQueryColumn()));
+	SetObjectValue(first->GetAppMetaId(), row.GetValue(first->GetQueryColumn()));
 	if (second != nullptr)
-		SetObjectValue(second->GetMetaID(), row.GetValue(second->GetQueryColumn()));
+		SetObjectValue(second->GetAppMetaId(), row.GetValue(second->GetQueryColumn()));
 	m_state = ibReferenceState::Presentation;
 }
 
@@ -224,8 +224,8 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 			// Every attribute except the row's own reference — that one IS this object, and reading it
 			// back into the value map would only restate the key the object already carries.
 			for (const auto object : metaObject->GetGenericAttributeArrayObject())
-				if (!metaObject->IsDataReference(object->GetMetaID()))
-					SetObjectValue(object->GetMetaID(), selection.GetValue(object->GetQueryColumn()));
+				if (!metaObject->IsDataReference(object->GetAppMetaId()))
+					SetObjectValue(object->GetAppMetaId(), selection.GetValue(object->GetQueryColumn()));
 		}
 
 		// Does this row answer to `findData`? The SEARCHED attributes first (a catalog's code and
@@ -236,7 +236,7 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		{
 			const ibString wanted = findData.Lower();
 			for (const auto object : m_metaObject->GetSearchedAttributeObjectArray()) {
-				if (GetObjectValue(object->GetMetaID()).GetString().Lower().Contains(wanted))
+				if (GetObjectValue(object->GetAppMetaId()).GetString().Lower().Contains(wanted))
 					return true;
 			}
 			ibString desc;

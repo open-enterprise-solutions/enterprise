@@ -61,7 +61,7 @@ ibValue* ibValueForm::GetSourceReference() const
 	return source != nullptr ? source->GetSourceReference() : nullptr;
 }
 
-ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormID& formType)
+ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormId& formType)
 {
 	ibStandardCommandSet actionData(this);
 
@@ -89,7 +89,7 @@ ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormI
 	return actionData;
 }
 
-void ibValueForm::CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm)
+void ibValueForm::CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm)
 {
 	if (appData->StudioMode()) {
 		return;

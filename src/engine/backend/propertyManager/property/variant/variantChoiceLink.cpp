@@ -64,7 +64,7 @@ const ibBackendSourceColumn* ColumnOf(const ibPropertyObject* owner)
 ibSourceDescription PathOf(const ibPropertyObject* owner)
 {
 	if (const ibValueMetaObjectAttributeBase* self = AttributeOf(owner))
-		return ibSourceDescription(self->GetMetaID());
+		return ibSourceDescription(self->GetMetaId());
 	const ibBackendTypeSourceFactory* control = ControlOf(owner);
 	return control != nullptr ? control->GetSourceDesc() : ibSourceDescription();
 }
@@ -161,9 +161,9 @@ void AppendFields(const ibSourceDataObject::ibSourceExplorer* fields, const ibSo
 
 // ⭐⭐ WHAT A REFERENCE TYPE NAMES — the metaobject of the kind asked, or none. One look-up, so "what counts
 // as a reference" and "what counts as gone" are said once for every question below. The type's own ctor holds
-// its metaobject: one probe by the id, where the tree was walked for the metaID the id carries.
+// its metaobject: one probe by the id, where the tree was walked for the metaId the id carries.
 template <typename T>
-const T* ReferencedObject(const ibMetaData* metaData, const ibClassID& clsid)
+const T* ReferencedObject(const ibMetaData* metaData, const ibClassId& clsid)
 {
 	if (metaData == nullptr || !IsReference(clsid))
 		return nullptr;
@@ -184,7 +184,7 @@ std::vector<const T*> ReferencedObjects(const ibPropertyObject* owner)
 	const ibBackendSourceColumn* self = ColumnOf(owner);
 	if (self == nullptr)
 		return out;
-	for (const ibClassID& clsid : self->GetTypeDesc().GetClsidList()) {
+	for (const ibClassId& clsid : self->GetTypeDesc().GetClsidList()) {
 		if (const T* target = ReferencedObject<T>(owner->GetMetaData(), clsid))
 			out.push_back(target);
 	}
@@ -195,7 +195,7 @@ std::vector<const T*> ReferencedObjects(const ibPropertyObject* owner)
 // hold what the other one holds would pair them into a condition that never matches.
 bool AcceptsAnyOf(const ibValueMetaObjectAttributeBase* field, const ibTypeDescription& other)
 {
-	for (const ibClassID& held : other.GetClsidList()) {
+	for (const ibClassId& held : other.GetClsidList()) {
 		if (field->GetTypeDesc().ContainType(held))
 			return true;
 	}
@@ -211,7 +211,7 @@ std::vector<ibChoiceHolderField> ibChoiceHolderFields(const ibPropertyObject* ow
 {
 	std::vector<ibChoiceHolderField> out;
 	for (const ibValueMetaObjectAttributeBase* field : HolderAttributes(owner))
-		out.push_back(ibChoiceHolderField{ ibSourceDescription(field->GetMetaID()), field, NeighbourName(owner, field) });
+		out.push_back(ibChoiceHolderField{ ibSourceDescription(field->GetMetaId()), field, NeighbourName(owner, field) });
 
 	// The form's attributes, as the form lists them, and one step further, into what each holds.
 	const ibSourceDataObject* form = FormOf(owner);
@@ -243,7 +243,7 @@ ibString ibChoiceHolderFieldName(const ibPropertyObject* owner, const ibSourceDe
 }
 
 void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHolderField& source,
-	std::vector<ibMetaID>& out, ibMetaID* obvious)
+	std::vector<ibAppMetaId>& out, ibAppMetaId* obvious)
 {
 	if (obvious != nullptr)
 		*obvious = 0;
@@ -252,7 +252,7 @@ void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHo
 	if (source.m_column == nullptr)
 		return;
 
-	ibMetaID byName = 0;
+	ibAppMetaId byName = 0;
 
 	for (const ibValueMetaObjectRecordData* target : ReferencedObjects<ibValueMetaObjectRecordData>(owner)) {
 		for (const ibValueMetaObjectAttributeBase* field : target->GetGenericAttributeArrayObject()) {
@@ -260,9 +260,9 @@ void ibChoiceParametersForSource(const ibPropertyObject* owner, const ibChoiceHo
 				continue;
 
 			if (byName == 0 && field->GetName().IsSameAs(source.m_column->GetName(), false))
-				byName = field->GetMetaID();
+				byName = field->GetAppMetaId();
 			else
-				out.push_back(field->GetMetaID());
+				out.push_back(field->GetAppMetaId());
 		}
 	}
 
@@ -290,13 +290,13 @@ ibString ibChoiceHolderName(const ibPropertyObject* owner)
 	return fields != nullptr ? fields->GetSourceName() : ibString();
 }
 
-ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibMetaID& id)
+ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibAppMetaId& id)
 {
 	// A composite field refers to more than one thing; the parameter belongs to one of them, and which
 	// one is answered by finding it rather than by asking the author to say again.
 	for (const ibValueMetaObjectRecordData* target : ReferencedObjects<ibValueMetaObjectRecordData>(owner)) {
 		for (const ibValueMetaObjectAttributeBase* field : target->GetGenericAttributeArrayObject()) {
-			if (field->GetMetaID() == id && !field->IsDeleted())
+			if (field->GetAppMetaId() == id && !field->IsDeleted())
 				return field->GetName();
 		}
 	}
@@ -308,7 +308,7 @@ ibString ibChoiceTargetFieldName(const ibPropertyObject* owner, const ibMetaID& 
 void ibFieldReferenceTypes(const ibPropertyObject* owner, ibPropertyChoiceList& list)
 {
 	for (const ibValueMetaObject* named : ReferencedObjects<ibValueMetaObject>(owner))
-		list.Add(named->GetMetaID(), named->GetName(), named->GetSynonym(), ibVariant(named->GetMetaID()), named->GetClassType());
+		list.Add(named->GetAppMetaId(), named->GetName(), named->GetSynonym(), ibVariant(named->GetMetaId()), named->GetClassType());
 }
 
 // ⭐ THE OWNER'S ROW — the whole of "link by owner", and the reason there is no property for it. Three
@@ -334,7 +334,7 @@ bool ibChoiceOwnerRow(const ibPropertyObject* owner, ibChoiceParameterRowDescrip
 			if (!AcceptsAnyOf(ownerField, neighbour.m_column->GetTypeDesc()))
 				continue;
 
-			row.m_parameter = ownerField->GetMetaID();
+			row.m_parameter = ownerField->GetAppMetaId();
 			row.m_source = neighbour.m_path;
 			row.m_onChange = ibChoiceParameterOnChange::Clear;
 			return true;
@@ -480,7 +480,7 @@ ibString ibVariantChoiceParameters::GetString() const
 // ⭐ THE FIELDS OF WHAT THIS ONE REFERS TO — asked PER TYPE, because a composite field refers to more
 // than one thing and they do not have the same fields. A row belongs to one type; offering the union
 // would let an author fill a parameter that half the list has never heard of.
-void ibVariantChoiceParameters::GetParameterList(const ibClassID& ofType, ibPropertyChoiceList& list) const
+void ibVariantChoiceParameters::GetParameterList(const ibClassId& ofType, ibPropertyChoiceList& list) const
 {
 	const ibValueMetaObjectRecordData* target = m_ownerProperty != nullptr
 		? ReferencedObject<ibValueMetaObjectRecordData>(m_ownerProperty->GetMetaData(), ofType) : nullptr;
@@ -489,6 +489,6 @@ void ibVariantChoiceParameters::GetParameterList(const ibClassID& ofType, ibProp
 
 	for (const ibValueMetaObjectAttributeBase* field : target->GetGenericAttributeArrayObject()) {
 		if (!field->IsDeleted())
-			list.Add(field->GetMetaID(), field->GetName(), field->GetSynonym(), ibVariant(field->GetMetaID()), field->GetClassType());
+			list.Add(field->GetAppMetaId(), field->GetName(), field->GetSynonym(), ibVariant(field->GetMetaId()), field->GetClassType());
 	}
 }

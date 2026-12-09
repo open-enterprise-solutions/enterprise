@@ -1868,7 +1868,7 @@ public:
 			if (!typeName.IsEmpty()) {
 
 				const ibCtorAbstractType* const named = metaData->GetAvailableCtor(typeName);
-				const ibClassID clsid = named != nullptr ? named->GetClassType() : 0;
+				const ibClassId clsid = named != nullptr ? named->GetClassType() : 0;
 
 				if (clsid == 0) {
 					refusal = ibString::Format(

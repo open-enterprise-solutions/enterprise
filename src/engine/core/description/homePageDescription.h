@@ -1,7 +1,7 @@
 #ifndef __HOME_PAGE_DESCRIPTION_H__
 #define __HOME_PAGE_DESCRIPTION_H__
 
-#include "core/core.h"    // CORE_API, ibNOT_FOUND, ibMetaID
+#include "core/core.h"    // CORE_API, ibNOT_FOUND, ibMetaId
 #include <vector>
 
 // Home-page workspace description — WHAT the start page shows and HOW it is split.
@@ -36,12 +36,12 @@ enum ibHomePageColumn {
 // m_height is a PROPORTION (a weight), not pixels — 0 means "share the column equally with
 // the other zero-weight items", which is what the studio's "same height" checkbox writes.
 struct ibHomePageItem {
-	ibMetaID m_formId = ibNOT_FOUND;
+	ibAppMetaId m_formId = ibNOT_FOUND;
 	unsigned int m_height = 0;
 	bool m_visible = true;
 
 	ibHomePageItem() {}
-	ibHomePageItem(const ibMetaID& formId, unsigned int height = 0, bool visible = true)
+	ibHomePageItem(const ibAppMetaId& formId, unsigned int height = 0, bool visible = true)
 		: m_formId(formId), m_height(height), m_visible(visible) {}
 
 	bool IsOk() const { return m_formId != ibNOT_FOUND; }

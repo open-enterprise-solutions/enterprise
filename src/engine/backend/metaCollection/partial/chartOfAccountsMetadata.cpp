@@ -38,7 +38,7 @@ ibValueMetaObjectChartOfAccounts::~ibValueMetaObjectChartOfAccounts()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectChartOfAccounts::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectChartOfAccounts::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormObject && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
 	else if (id == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() != ibNOT_FOUND) return FindFormObjectByFilter(m_propertyDefFormFolder->GetValueAsInteger());
@@ -71,7 +71,7 @@ ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectChartOfAccounts
 	return ibValuePtr<ibValueRecordDataObjectHierarchyRef>(pDataRef);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectChartOfAccounts::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectChartOfAccounts::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -125,11 +125,11 @@ bool ibValueMetaObjectChartOfAccounts::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyObjectModule->GetName(), m_propertyObjectModule->GetNodeValue());
 	node.SetProperty(m_propertyManagerModule->GetName(), m_propertyManagerModule->GetNodeValue());
 
-	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidByID(m_propertyDefFormObject->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormFolder->GetName(), GetGuidByID(m_propertyDefFormFolder->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidByID(m_propertyDefFormSelect->GetValueAsInteger()).str());
-	node.SetValue(m_propertyDefFormFolderSelect->GetName(), GetGuidByID(m_propertyDefFormFolderSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormObject->GetName(), GetGuidById(m_propertyDefFormObject->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormFolder->GetName(), GetGuidById(m_propertyDefFormFolder->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormSelect->GetName(), GetGuidById(m_propertyDefFormSelect->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormFolderSelect->GetName(), GetGuidById(m_propertyDefFormFolderSelect->GetValueAsInteger()).str());
 
 	node.SetProperty(m_propertyAttributeAccountType->GetName(), m_propertyAttributeAccountType->GetNodeValue());
 	node.SetProperty(m_propertyAttributeOffBalance->GetName(), m_propertyAttributeOffBalance->GetNodeValue());
@@ -377,8 +377,8 @@ void ibValueMetaObjectChartOfAccounts::ApplyAccountDimensionKindType()
 
 // ⭐ THE SECTION UNFOLDED — one attribute per position, as many as the chart declares.
 //
-// Created once and REUSED, exactly like the register's slots: a metaID names the physical column
-// (fld<metaID>), so handing a column a fresh id would point it at a column that does not hold its data.
+// Created once and REUSED, exactly like the register's slots: a metaId names the physical column
+// (fld<metaId>), so handing a column a fresh id would point it at a column that does not hold its data.
 // Lowering the ceiling therefore deactivates from the TAIL rather than destroying, and raising it again
 // finds the very same columns waiting.
 void ibValueMetaObjectChartOfAccounts::SyncAccountDimensionKindColumns()
@@ -397,7 +397,7 @@ void ibValueMetaObjectChartOfAccounts::SyncAccountDimensionKindColumns()
 			ibEmptyString, false, ibItemMode::ibItemMode_Item);
 
 		// The id is handed out by the create event — a column born after the chart's own creation has
-		// to ask for one itself. GenerateNewID is monotonic, so it can never reuse a dropped column's.
+		// to ask for one itself. GenerateNewId is monotonic, so it can never reuse a dropped column's.
 		if (m_metaData != nullptr)
 			column->OnCreateMetaObject(m_metaData, 0);
 
@@ -477,20 +477,20 @@ bool ibValueMetaObjectChartOfAccounts::OnAfterCloseMetaObject()
 
 void ibValueMetaObjectChartOfAccounts::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormObject->SetValue(metaForm->GetMetaID());
-	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolder->SetValue(metaForm->GetMetaID());
-	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormList->SetValue(metaForm->GetMetaID());
-	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormSelect->SetValue(metaForm->GetMetaID());
-	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaID());
+	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormObject->SetValue(metaForm->GetMetaId());
+	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolder->SetValue(metaForm->GetMetaId());
+	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormList->SetValue(metaForm->GetMetaId());
+	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormSelect->SetValue(metaForm->GetMetaId());
+	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND) m_propertyDefFormFolderSelect->SetValue(metaForm->GetMetaId());
 }
 
 void ibValueMetaObjectChartOfAccounts::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaID()) m_propertyDefFormObject->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaID()) m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID()) m_propertyDefFormList->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaID()) m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
-	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaID()) m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
+	if (metaForm->GetTypeForm() == eFormObject && m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormObject->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormFolder && m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormList->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormSelect && m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
+	else if (metaForm->GetTypeForm() == eFormFolderSelect && m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetMetaId()) m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
 }
 
 METADATA_TYPE_REGISTER(ibValueMetaObjectChartOfAccounts, "ChartOfAccounts", g_metaChartOfAccountsCLSID);

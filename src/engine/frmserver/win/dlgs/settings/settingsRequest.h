@@ -13,7 +13,7 @@
 #include "core/fstring.h"   // ibString
 
 #include "frmserver/frmserver.h"
-#include "core/core.h"    // ibMetaID
+#include "core/core.h"    // ibMetaId
 #include "frmserver/visualView/ctrl/frame.h"       // ibControlFrame — the cell a value is chosen for
 #include "frmserver/visualView/ctrl/typeControl.h" // ibTypeControlFactory — …and the type it stands on
 
@@ -28,7 +28,7 @@ struct ibSettingsDescription;
 // none on a flat list, which the tree draws with the attribute picture. The field written is handed back, for what its
 // caller adds to it (a search's: what the current row holds in it).
 FRMSERVER_API ibDataNode& ibWriteSettingsField(ibDataNode& fields, const ibString& name, const ibString& presentation,
-	ibMetaID id, const ibTypeDescription& type, bool available, const ibPictureDescription& picture,
+	ibMetaId id, const ibTypeDescription& type, bool available, const ibPictureDescription& picture,
 	const ibMetaData* metaData);
 
 // WHICH OF THESE TYPES ARE REFERENCES, AND TO WHAT — the answer the desktop's field tree asks the application for
@@ -51,7 +51,7 @@ FRMSERVER_API void ibWriteSettingsFields(ibDataNode& fields, ibDataNode& referen
 // the union of the targets'), `references` which of their types are references. For a door that asks no window (a
 // composer's tab, ibProtocol::ibView::ibComposer::ibRequest::Expand).
 FRMSERVER_API void ibWriteSettingsTargetFields(ibDataNode& expanded, ibDataNode& references,
-	const std::vector<ibMetaID>& targets, const ibMetaData* metaData);
+	const std::vector<ibAppMetaId>& targets, const ibMetaData* metaData);
 
 // THE CELL A VALUE IS CHOSEN FOR — the window's on the client (a condition's value), and here what the choice is made for:
 // the desktop's filter cell (ibFilterValueRenderer), the owner its quick choice and its choice form hand the value to.

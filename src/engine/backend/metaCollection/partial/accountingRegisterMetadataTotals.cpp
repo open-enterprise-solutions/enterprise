@@ -17,7 +17,7 @@
 // row is keyed by ONE account and the other was never stored beside it), and any fold FINER than the
 // stored grain of a day — an hour, a recorder, a line. Answering those from the totals would mean
 // ignoring the filter or replying at the wrong granularity, both of which produce a plausible wrong
-// number rather than an error. Both surfaces publish the same columns under the same metaIDs, so
+// number rather than an error. Both surfaces publish the same columns under the same metaIds, so
 // nothing above the reading learns which one answered.
 //
 // ⚠ AND THERE IS NO PARITY CHECK — deliberately, not pending. Nothing here re-aggregates the
@@ -169,7 +169,7 @@ unsigned int BreakdownWidth(const ibValueMetaObjectAccountingRegister* reg, cons
 // ⭐⭐ THE SAME ATTRIBUTE, ON WHICHEVER SURFACE THIS READING STANDS.
 //
 // A reading runs either over the MOVEMENTS (where an attribute IS the column) or over the totals VIEW
-// (where the same attribute is published under its own name and metaID — deliberately, so the view is
+// (where the same attribute is published under its own name and metaId — deliberately, so the view is
 // interchangeable with the register as a source rather than a parallel vocabulary). Asking the source
 // by name is what makes one body of code serve both, and it is why the view was built to keep those
 // ids in the first place.
@@ -619,17 +619,17 @@ ibAcctConditionColumn ConditionColumnOn(const ibValueMetaObjectAccountingRegiste
 	if (reg == nullptr || source == nullptr || named == nullptr)
 		return out;
 
-	const ibMetaID id = named->GetColumnId();
+	const ibQueryId id = named->GetColumnId();
 	const bool paired = PairedRow(reg, shape);
 	const bool bothSidesOnOneRow = shape == ibAcctShape::Records || shape == ibAcctShape::DrCrTurnovers;
 
 	const auto is = [id](const ibValueMetaObjectAttributeBase* attribute) {
-		return attribute != nullptr && id == attribute->GetMetaID();
+		return attribute != nullptr && id == attribute->GetColumnId();
 	};
 	// …or a column the shape composed over it (ibRegDerivedColumnId) — `Account` of both sides, `CorrAccount`,
 	// a breakdown column, `CurrencyCorr`.
 	const auto composedOver = [id](const ibValueMetaObjectAttributeBase* attribute) {
-		return attribute != nullptr && id == ibRegDerivedColumnId(attribute->GetMetaID());
+		return attribute != nullptr && id == ibRegDerivedColumnId(attribute->GetColumnId());
 	};
 	const auto found = [&](const std::shared_ptr<const ibBackendQueryColumn>& column, bool correspondent = false) {
 		out.m_column        = column;
@@ -1388,7 +1388,7 @@ int AccountTypeOf(const ibValue& account, ibAcctTypeCache& cache)
 		if (reference->GetMetaObject()->ConvertToValue(chart) && chart != nullptr
 			&& chart->GetAccountType() != nullptr) {
 			ibValue declared;
-			if (reference->GetValueByMetaID(chart->GetAccountType()->GetMetaID(), declared))
+			if (reference->GetValueByMetaId(chart->GetAccountType()->GetAppMetaId(), declared))
 				accountType = declared.GetInteger();
 		}
 	}
@@ -1592,7 +1592,7 @@ ibQueryExprPtr KindKeptOnServer(const ibValueMetaObjectAccountingRegister* reg, 
 		return nullptr;
 	if (const ibValueMetaObjectChartOfAccounts* chart = reg->GetChartOfAccounts())
 		for (const ibValueMetaObjectAccountingKind* flag : chart->GetAccountingKindArrayObject())
-			if (flag != nullptr && flag->GetMetaID() == kind.GetByIdx(0))
+			if (flag != nullptr && flag->GetAppMetaId() == kind.GetByIdx(0))
 				return ibRegCompositeIR(flag->GetQueryColumn(), reg->GetMetaData(), ibValue(true), ibQueryBinOp::Eq, chartAlias);
 	// Typed, because two bare parameters compared have no type to prepare (Firebird: -804).
 	return ibBinOp(ibQueryBinOp::Eq, ibCast(ibConst(ibValue(1)), ibTypeInteger()), ibCast(ibConst(ibValue(0)), ibTypeInteger()));
@@ -1624,7 +1624,7 @@ const ibValueMetaObjectAttributeBase* BreakdownKindOf(const ibValueMetaObjectAcc
 	if (!kind.IsOk() || chart == nullptr)
 		return nullptr;
 	for (const ibValueMetaObjectAccountDimensionAccountingKind* flag : chart->GetAccountDimensionAccountingKindArrayObject())
-		if (flag != nullptr && flag->GetMetaID() == kind.GetByIdx(0))
+		if (flag != nullptr && flag->GetAppMetaId() == kind.GetByIdx(0))
 			return flag;
 	return nullptr;
 }
@@ -1898,7 +1898,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	}
 
 	// --- the accounts -------------------------------------------------------------------------
-	// Under their own metaID, so a composed read reaches them by the attribute exactly as it would on
+	// Under their own metaId, so a composed read reaches them by the attribute exactly as it would on
 	// the movements table: a virtual table is interchangeable with the register as a source, never a
 	// parallel vocabulary.
 	const bool bothSides = PairedRow(this, shape);
@@ -1906,7 +1906,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	// ⭐⭐ …UNLESS THE COLUMN IS NOT THE ATTRIBUTE. A row about one account of a correspondence register
 	// reports `Account` filled from the debit account on one pass and from the credit account on the other:
 	// neither attribute, so it takes an id of its own — the attribute's type and fields, the reading's
-	// identity. Composed over the attribute's REAL metaID rather than a running ordinal: the same column
+	// identity. Composed over the attribute's REAL metaId rather than a running ordinal: the same column
 	// then has the same id in every shape and in the condition scope (ScopeFromAccountCondition), whatever
 	// the call's arguments put before it, and two such columns cannot meet on one number.
 	// The account, the analytics and the register's own dimensions are what keep one balance apart from
@@ -1915,7 +1915,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 		columns.push_back((bothSides || !correspondence
 			? ibRegAttributeColumn(GetRegisterAccount())
 			: ibRegAttributeColumn(GetRegisterAccount(), PublishedAccountName(this, shape), AccountColumnSynonym(ibEmptyString),
-			                       ibRegDerivedColumnId(GetRegisterAccount()->GetMetaID())))
+			                       ibRegDerivedColumnId(GetRegisterAccount()->GetColumnId())))
 			.PlaysInBalance(ibBalanceRole::Dimension));
 	if (bothSides && GetRegisterAccountCr() != nullptr)
 		columns.push_back(ibRegAttributeColumn(GetRegisterAccountCr()).PlaysInBalance(ibBalanceRole::Dimension));
@@ -1928,7 +1928,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	const bool withCorrespondent = shape == ibAcctShape::Turnovers && correspondence;
 	if (withCorrespondent && GetRegisterAccountCr() != nullptr)
 		columns.push_back(ibRegAttributeColumn(GetRegisterAccountCr(), CorrAccountColumnName(), _("Corresponding account"),
-		                                       ibRegDerivedColumnId(GetRegisterAccountCr()->GetMetaID())));
+		                                       ibRegDerivedColumnId(GetRegisterAccountCr()->GetColumnId())));
 
 	// --- the breakdown ------------------------------------------------------------------------
 	// Positional names, the caller's order. The TYPE is the slot's — the chart of characteristic
@@ -1944,7 +1944,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 				continue;
 			const ibString name = corr ? CorrAccountDimensionColumnName(no + 1) : AccountDimensionColumnName(prefix, no + 1);
 
-			// ⭐ NUMBERED OVER THE SLOT'S REAL metaID, like the account above — a slot has an id of its own,
+			// ⭐ NUMBERED OVER THE SLOT'S REAL metaId, like the account above — a slot has an id of its own,
 			// so the column's id is the same in every shape whatever stands before it.
 
 			// ⭐⭐ THE KIND IS PART OF THE KEY, SO IT IS PART OF THE ANSWER.
@@ -1962,7 +1962,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 			const ibValueMetaObjectAttributeBase* kindSlot = GetAccountDimensionKindSlot(creditSide, no);
 			if (kinds.empty() && kindSlot != nullptr)
 				columns.push_back(ibTempColumn(name + ibT("Kind"), name + ibT("Kind"),
-				                               kindSlot->GetTypeDesc(), ibRegDerivedColumnId(kindSlot->GetMetaID()), GetMetaData())
+				                               kindSlot->GetTypeDesc(), ibRegDerivedColumnId(kindSlot->GetColumnId()), GetMetaData())
 				                      .StandsFor(kindSlot->GetQueryColumn()));
 
 			// What the slot HOLDS (GetTypeValueDesc), not what it declares: the declaration is the chart's
@@ -1970,7 +1970,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 			// no chart to expand it through — typed by the declaration, it could not be opened in a field
 			// picker, offered no value to filter by, and adjusted every counterparty poured into it to
 			// nothing (2026-09-15).
-			columns.push_back(ibTempColumn(name, name, slot->GetTypeValueDesc(), ibRegDerivedColumnId(slot->GetMetaID()), GetMetaData())
+			columns.push_back(ibTempColumn(name, name, slot->GetTypeValueDesc(), ibRegDerivedColumnId(slot->GetColumnId()), GetMetaData())
 				.StandsFor(slot->GetQueryColumn()).PlaysInBalance(ibBalanceRole::Dimension));
 		}
 	};
@@ -2007,7 +2007,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 		for (const auto dimension : GetDimensionArrayObject())
 			if (const ibValueMetaObjectAttributeBase* credit = GetFieldSide(/*creditSide*/ true, dimension))
 				columns.push_back(ibRegAttributeColumn(credit, CorrFieldColumnName(dimension->GetName()),
-					dimension->GetSynonym() + ibT(" ") + _("corr."), ibRegDerivedColumnId(credit->GetMetaID())));
+					dimension->GetSynonym() + ibT(" ") + _("corr."), ibRegDerivedColumnId(credit->GetColumnId())));
 
 	// --- the figures --------------------------------------------------------------------------
 	//
@@ -2034,7 +2034,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	const auto addFigure = [&](const ibValueMetaObjectAttributeBase* resource, const ibString& figure, bool credit) {
 		const ibString suffix = ibRegSidedFigure(figure, credit);
 		columns.push_back(ibTempColumn(FigureName(resource, suffix), FigureField(resource, suffix),
-		                               resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetMetaID(), ++figureNo), GetMetaData(),
+		                               resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetColumnId(), ++figureNo), GetMetaData(),
 		                               ibRegColumnCaptionOf(resource->GetSynonym(), ibRegSidedCaption(figure, credit)),
 		                               ibBackendQueryColumn::Kind::Computed).StandsFor(resource->GetQueryColumn())
 		                  .PlaysInBalance(ibRegFigureBalanceRole(figure)));   // the figure's word, not the sided spelling
@@ -2044,7 +2044,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	// tell apart. Same pairing of the names, minus the side.
 	const auto addSidelessFigure = [&](const ibValueMetaObjectAttributeBase* resource, const ibString& figure) {
 		columns.push_back(ibTempColumn(FigureName(resource, figure), FigureField(resource, figure),
-		                               resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetMetaID(), ++figureNo), GetMetaData(),
+		                               resource->GetTypeDesc(), ibRegDerivedColumnId(resource->GetColumnId(), ++figureNo), GetMetaData(),
 		                               ibRegColumnCaptionOf(resource->GetSynonym(), ibRegFigureCaption(figure)),
 		                               ibBackendQueryColumn::Kind::Computed).StandsFor(resource->GetQueryColumn())
 		                  .PlaysInBalance(ibRegFigureBalanceRole(figure)));
@@ -2177,14 +2177,14 @@ void PourRows(ibQueryRamTable& table,
 	// ⭐ THE IDS THE NAMES LAND UNDER ARE FOUND ONCE (#646), not per cell per row: a lookup by name walks the table's
 	// columns comparing names, and in the accumulation register's turnovers it stood in 5% of a report over 100 000
 	// rows (2026-11-04, Debug). A pass's key names are known up front; a figure's, the first time it is met.
-	std::vector<std::vector<ibMetaID>> keyIds(layouts.size());
+	std::vector<std::vector<ibQueryId>> keyIds(layouts.size());
 	for (size_t l = 0; l < layouts.size(); ++l)
 		for (const ibString& name : layouts[l].m_columns)
 			keyIds[l].push_back(table.ColumnIdByName(name));
-	std::map<ibString, ibMetaID> figureIds;
+	std::map<ibString, ibQueryId> figureIds;
 	// One buffer for every row, laid down whole (AppendRow): the figures are numbered below the keys, and set cell by
 	// cell each went in ahead of them.
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	std::vector<ibValue> cells;
 
 	for (const auto& entry : rows) {
@@ -2199,7 +2199,7 @@ void PourRows(ibQueryRamTable& table,
 
 		// The names of the PASS that wrote this key, never the first pass's: two passes break down two
 		// different sides by two lists the caller chose, and those lists need not be the same length.
-		const std::vector<ibMetaID>& keyColumns = keyIds[entry.second.m_layout < layouts.size() ? entry.second.m_layout : 0];
+		const std::vector<ibQueryId>& keyColumns = keyIds[entry.second.m_layout < layouts.size() ? entry.second.m_layout : 0];
 
 		ids.clear();
 		cells.clear();
@@ -3635,17 +3635,17 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 			// never found and every key appears to start at zero: correct turnovers on top of balances
 			// that all begin at nothing.
 			for (long row = 0; row < opening.RowCount(); row++) {
-				std::map<ibMetaID, ibNumber>& seed = openingSeed[identityValuesOf(opening, row, keyColumns)];
+				std::map<ibQueryId, ibNumber>& seed = openingSeed[identityValuesOf(opening, row, keyColumns)];
 				seed[debit.m_turnover]  = cellByName(opening, row, FigureName(resource, ibAcctFigure::GrossBalanceDr)).GetNumber();   // gross, folded once at the end
 				seed[credit.m_turnover] = cellByName(opening, row, FigureName(resource, ibAcctFigure::GrossBalanceCr)).GetNumber();
 			}
 		}
 
-		std::vector<ibMetaID> foldKey;
+		std::vector<ibQueryId> foldKey;
 		for (const ibString& name : keyColumns)
 			foldKey.push_back(retTable.ColumnIdByName(name));
 
-		const ibMetaID periodId = retTable.ColumnIdByName(periodName);
+		const ibQueryId periodId = retTable.ColumnIdByName(periodName);
 
 		// The periods nothing moved in are already among the rows — filled before the ordering (see
 		// `everyPeriod` above), whatever fill method the call named: which of them is a row is decided by
@@ -3673,7 +3673,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 		if (orderedBorrowed[row] == nullptr)
 			continue;
 		for (const auto& lent : *orderedBorrowed[row])
-			if (const ibMetaID id = retTable.ColumnIdByName(lent.first))
+			if (const ibQueryId id = retTable.ColumnIdByName(lent.first))
 				retTable.SetCell(static_cast<long>(row), id, ibValue(retTable.GetCell(static_cast<long>(row), id).GetNumber() - lent.second));
 	}
 
@@ -3697,11 +3697,11 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 			// balance here (a turnovers-only breakdown) empties them all rather than showing zeros.
 			const auto foldPair = [&](const ibString& debitSuffix, const ibString& creditSuffix,
 				const ibString& grossDebitSuffix, const ibString& grossCreditSuffix, const ibString& netFigure) {
-				const ibMetaID debitId  = retTable.ColumnIdByName(FigureName(resource, debitSuffix));
-				const ibMetaID creditId = retTable.ColumnIdByName(FigureName(resource, creditSuffix));
-				const ibMetaID grossDebitId  = retTable.ColumnIdByName(FigureName(resource, grossDebitSuffix));
-				const ibMetaID grossCreditId = retTable.ColumnIdByName(FigureName(resource, grossCreditSuffix));
-				const ibMetaID netId = retTable.ColumnIdByName(FigureName(resource, netFigure));
+				const ibQueryId debitId  = retTable.ColumnIdByName(FigureName(resource, debitSuffix));
+				const ibQueryId creditId = retTable.ColumnIdByName(FigureName(resource, creditSuffix));
+				const ibQueryId grossDebitId  = retTable.ColumnIdByName(FigureName(resource, grossDebitSuffix));
+				const ibQueryId grossCreditId = retTable.ColumnIdByName(FigureName(resource, grossCreditSuffix));
+				const ibQueryId netId = retTable.ColumnIdByName(FigureName(resource, netFigure));
 				if (debitId == 0 || creditId == 0)
 					return;
 				if (!keepsBalanceHere) {
@@ -3730,9 +3730,9 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 
 			// The turnover has no fold and no gross form — it is what moved, per side — but it does
 			// have a sideless reading: what moved on balance.
-			const ibMetaID turnDrId  = retTable.ColumnIdByName(FigureName(resource, ibAcctFigure::TurnoverDr));
-			const ibMetaID turnCrId  = retTable.ColumnIdByName(FigureName(resource, ibAcctFigure::TurnoverCr));
-			const ibMetaID turnNetId = retTable.ColumnIdByName(FigureName(resource, ibRegFigure::Turnover));
+			const ibQueryId turnDrId  = retTable.ColumnIdByName(FigureName(resource, ibAcctFigure::TurnoverDr));
+			const ibQueryId turnCrId  = retTable.ColumnIdByName(FigureName(resource, ibAcctFigure::TurnoverCr));
+			const ibQueryId turnNetId = retTable.ColumnIdByName(FigureName(resource, ibRegFigure::Turnover));
 			if (turnDrId != 0 && turnCrId != 0 && turnNetId != 0)
 				retTable.SetCell(row, turnNetId, ibValue(
 					retTable.GetCell(row, turnDrId).GetNumber() - retTable.GetCell(row, turnCrId).GetNumber()));
@@ -3742,19 +3742,19 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	// ⚠ AND NOW A ROW WITH NOTHING TO REPORT IS NOT A ROW — the same rule PourRows applies for the
 	// other readings, said here because only now is it answerable: a key carried in with stock and
 	// untouched inside the interval has zeros in every movement figure and is a perfectly good row.
-	std::vector<ibMetaID> figureIds;
+	std::vector<ibQueryId> figureIds;
 	for (const auto resource : GetResourceArrayObject()) {
 		if (resource == nullptr)
 			continue;
 		for (const ibString& suffix : { ibAcctFigure::TurnoverDr, ibAcctFigure::TurnoverCr,
 		                                ibAcctFigure::OpeningBalanceDr, ibAcctFigure::OpeningBalanceCr,
 		                                ibAcctFigure::ClosingBalanceDr, ibAcctFigure::ClosingBalanceCr })
-			if (const ibMetaID id = retTable.ColumnIdByName(FigureName(resource, suffix)))
+			if (const ibQueryId id = retTable.ColumnIdByName(FigureName(resource, suffix)))
 				figureIds.push_back(id);
 	}
 	for (long row = retTable.RowCount() - 1; row >= 0 && !figureIds.empty(); --row) {
 		bool anyNonZero = false;
-		for (const ibMetaID id : figureIds)
+		for (const ibQueryId id : figureIds)
 			if (!(retTable.GetCell(row, id).GetNumber() == ibNumber()))
 				anyNonZero = true;
 		if (!anyNonZero)
@@ -3780,16 +3780,16 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 		return;   // a movement line is the resource itself, emptied at write already
 
 	const bool paired = PairedRow(this, shape);
-	const ibMetaID accountId   = table.ColumnIdByName(PublishedAccountName(this, shape));
-	const ibMetaID accountCrId = paired && GetRegisterAccountCr() != nullptr
+	const ibQueryId accountId   = table.ColumnIdByName(PublishedAccountName(this, shape));
+	const ibQueryId accountCrId = paired && GetRegisterAccountCr() != nullptr
 		? table.ColumnIdByName(GetRegisterAccountCr()->GetName()) : 0;
 	if (accountId == 0)
 		return;
 	// The correspondent of a turnover row — its figures are judged by IT, not by the row's account.
-	const ibMetaID corrAccountId = shape == ibAcctShape::Turnovers ? table.ColumnIdByName(CorrAccountColumnName()) : 0;
+	const ibQueryId corrAccountId = shape == ibAcctShape::Turnovers ? table.ColumnIdByName(CorrAccountColumnName()) : 0;
 
 	// `m_byBreakdown` — the tick of the kinds table this figure is kept BY (a breakdown's accounting kind), or null.
-	struct ibFigureCell { ibMetaID m_id; ibMetaID m_kind; ibAcctJudgedBy m_by; bool m_balance; size_t m_resource;
+	struct ibFigureCell { ibQueryId m_id; ibAppMetaId m_kind; ibAcctJudgedBy m_by; bool m_balance; size_t m_resource;
 	                      const ibValueMetaObjectAttributeBase* m_byBreakdown; };
 	std::vector<ibFigureCell> cells;
 	size_t resourceNo = 0;
@@ -3797,11 +3797,11 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 		if (resource == nullptr)
 			continue;
 		const ibMetaDescription& kind = resource->GetAccountingKind();
-		const ibMetaID kindId = kind.IsOk() ? kind.GetByIdx(0) : 0;
+		const ibAppMetaId kindId = kind.IsOk() ? kind.GetByIdx(0) : 0;
 		const ibValueMetaObjectAttributeBase* byBreakdown = BreakdownKindOf(this, resource);
 		const size_t thisResource = resourceNo++;
 		const auto add = [&](const ibString& suffix, ibAcctJudgedBy by, bool balance) {
-			if (const ibMetaID id = table.ColumnIdByName(FigureName(resource, suffix)))
+			if (const ibQueryId id = table.ColumnIdByName(FigureName(resource, suffix)))
 				cells.push_back({ id, kindId, by, balance, thisResource, byBreakdown });
 		};
 		add(ibAcctFigure::TurnoverDr, ibAcctJudgedBy::Account, false);
@@ -3821,8 +3821,8 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 	if (cells.empty())
 		return;
 
-	std::map<ibMetaID, std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>> memory;
-	const auto keeps = [&](const ibValue& account, ibMetaID kind) {
+	std::map<ibAppMetaId, std::unordered_map<ibValue, bool, ibValueHash, ibValueEqual>> memory;
+	const auto keeps = [&](const ibValue& account, const ibAppMetaId& kind) {
 		return kind == 0 || IsAccountingKindKept(account, kind, memory[kind]);
 	};
 
@@ -3832,7 +3832,7 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 	// pieces its movements carry — while the same figure by the ticked breakdown alone, or by the account whole,
 	// is there. A kind the account does not keep at all breaks nothing down on its row and is not asked about.
 	// Which kinds a row is broken down by: the call's list, or the kind each slot stands in on that row.
-	struct ibBreakdownCell { ibMetaID m_kindId; ibValue m_requested; };
+	struct ibBreakdownCell { ibQueryId m_kindId; ibValue m_requested; };
 	const auto breakdownOf = [&](bool creditSide, const std::vector<ibValue>& kinds) {
 		std::vector<ibAcctBreakdownColumn> layout;
 		DescribeBreakdown(this, shape, creditSide, kinds, layout);
@@ -3969,7 +3969,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeRecords(
 	if (IsCorrespondence())
 		AddBreakdown(b, this, movements, ibAcctShape::Records, /*creditSide*/ true, kindsCr, /*group*/ false, breakdownCr);
 
-	// Everything else the line carries, straight through — under the same metaIDs the shape published,
+	// Everything else the line carries, straight through — under the same metaIds the shape published,
 	// so a reader reaches them exactly as on the movements table.
 	// A field kept per side is carried as its two side attributes, each under its own id — which is also
 	// how the shape published them.
@@ -4000,17 +4000,17 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeRecords(
 	// The ids a breakdown lands under — its kind's (0: it carries none) and its value's — found once, not by name per
 	// row (#646, as PourRows).
 	const auto idsOf = [&retTable](const std::vector<ibAcctBreakdownColumn>& breakdown) {
-		std::vector<std::pair<ibMetaID, ibMetaID>> ids;
+		std::vector<std::pair<ibQueryId, ibQueryId>> ids;
 		for (const ibAcctBreakdownColumn& column : breakdown)
 			ids.emplace_back(BreakdownCarriesKind(column) ? retTable.ColumnIdByName(column.m_kindAlias) : 0,
 			                 retTable.ColumnIdByName(column.m_alias));
 		return ids;
 	};
-	const std::vector<std::pair<ibMetaID, ibMetaID>> idsDr = idsOf(breakdownDr), idsCr = idsOf(breakdownCr);
+	const std::vector<std::pair<ibQueryId, ibQueryId>> idsDr = idsOf(breakdownDr), idsCr = idsOf(breakdownCr);
 
 	// One buffer for every row, laid down whole (AppendRow): a breakdown is numbered below the line's own columns, and
 	// set cell by cell each went in ahead of them.
-	std::vector<ibMetaID> ids;
+	std::vector<ibQueryId> ids;
 	std::vector<ibValue> cells;
 	ibDataQueryResult sel = b.Execute(ibReadPageRequest{});
 	while (sel.Next()) {
@@ -4021,7 +4021,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeRecords(
 			cells.push_back(sel.GetValue(column));
 		}
 		const auto pourBreakdown = [&](const std::vector<ibAcctBreakdownColumn>& breakdown,
-		                               const std::vector<std::pair<ibMetaID, ibMetaID>>& breakdownIds) {
+		                               const std::vector<std::pair<ibQueryId, ibQueryId>>& breakdownIds) {
 			for (size_t i = 0; i < breakdown.size(); ++i) {
 				if (breakdownIds[i].first != 0) {
 					ids.push_back(breakdownIds[i].first);
@@ -4239,7 +4239,7 @@ std::vector<ibAcctServerKey> ServerCorrespondentKeys(const ibValueMetaObjectAcco
 // credit one), and the account condition as the accounts it names, on the side's own account column.
 //
 // The dimension is recognised by the COLUMN'S ID, which a published column keeps as its dimension's own
-// metaID — not by the name, which two things may share.
+// metaId — not by the name, which two things may share.
 //
 // ⭐⭐ THE WHOLE CONDITION, NOT ITS FLAT EQUALITIES. This took the leaves an AND of `=` holds and dropped the
 // rest without a word — a NOT, an OR, a walk through the account were simply not asked, and the read came
@@ -5760,7 +5760,7 @@ ibAcctSourceDescriptor::~ibAcctSourceDescriptor() = default;
 
 ibString ibAcctSourceDescriptor::GetNamespace() const
 {
-	return ibValue::GetNameObjectFromID(m_reg->GetClassType());
+	return ibValue::GetNameObjectFromId(m_reg->GetClassType());
 }
 
 namespace {
@@ -5786,7 +5786,7 @@ ibString ShapeWord(ibAcctShape shape)
 // same field unfolds one node up and refuses to unfold here.
 //
 // ⚠ SIX HAND-WRITTEN ACCESSORS AND TWO LOOPS USED TO STAND HERE, and the list was already one short:
-// nothing named the ANALYTICS SLOTS, which a `Records` reading publishes under their own metaIDs. The
+// nothing named the ANALYTICS SLOTS, which a `Records` reading publishes under their own metaIds. The
 // register knows its own attributes — every predefined one, the slots included — and it knows them
 // through the find it already answers a query's column names with, so nothing is listed and nothing is
 // allocated to ask. The neighbour had the same list with the same class of hole.
@@ -5983,8 +5983,8 @@ std::shared_ptr<const ibBackendQueryable> ibAcctSourceDescriptor::CreateQueryabl
 				return false;
 			if (leaf.m_op != ibQueryFilterOp::Equal && leaf.m_op != ibQueryFilterOp::In)
 				return false;
-			const ibMetaID id = leaf.m_col->GetColumnId();
-			return id == account->GetMetaID() || (published != nullptr && id == published->GetColumnId());
+			const ibQueryId id = leaf.m_col->GetColumnId();
+			return id == account->GetColumnId() || (published != nullptr && id == published->GetColumnId());
 		};
 		ibQueryPredicatePtr accounts, selection;
 		SplitAccountCondition(written, namesAccount, accounts, selection);

@@ -23,14 +23,14 @@ namespace ibProvider {
 // The KIND is what keeps them clear of every other minted id; nobody has to know anybody's range.
 // (ibBackendQueryColumn::SyntheticId — see there for what replaced the old band map.)
 using ibSynthKind = ibBackendQueryColumn::SyntheticKind;
-inline ibMetaID ibSynthId(ibSynthKind kind, ibMetaID value) {
+inline ibQueryId ibSynthId(ibSynthKind kind, ibQueryId value) {
 	return ibBackendQueryColumn::SyntheticId(kind, value);
 }
 // ⚠ THE ORDINAL IS WHAT ADVANCES, NOT THE ID. A composed id is a kind stamped onto a value, so
 // `id + 1` names ANOTHER KIND of the same value — never the next column. Everything below counts
 // the slot (the place the column already occupies in the list that holds it) and composes at use.
-inline ibMetaID ibSynthSlotId(ibSynthKind kind, size_t slot) {
-	return ibSynthId(kind, static_cast<ibMetaID>(slot));
+inline ibQueryId ibSynthSlotId(ibSynthKind kind, size_t slot) {
+	return ibSynthId(kind, static_cast<ibQueryId>(slot));
 }
 
 // The spec with every «IN HIERARCHY» named on rows filtered here resolved into its subtree — body in

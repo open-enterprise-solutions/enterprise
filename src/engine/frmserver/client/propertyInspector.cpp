@@ -17,7 +17,7 @@
 void ibPropertyInspector::AppendProperty(ibDataNode& parent, ibBackendProperty* property)
 {
 	// Filled apart and put in whole — a property with no row leaves its parent as it was.
-	ibDataNode row(0, static_cast<ibMetaID>(parent.Children().size() + 1));
+	ibDataNode row(0, static_cast<ibMetaId>(parent.Children().size() + 1));
 	if (!property->GetProtocolValue(row, ibBackendProperty::ibReader::Cell))
 		return;
 
@@ -31,7 +31,7 @@ void ibPropertyInspector::AppendProperty(ibDataNode& parent, ibBackendProperty* 
 		row.SetValue(ibProtocol::ibSchema::ibProperties::Multiple, true);
 	std::vector<std::uint64_t> classes;   // the classes the choices' data names, each once, in the order they first appear
 	for (unsigned int index = 0; index < choices.GetCount(); ++index) {
-		const ibMetaID place = static_cast<ibMetaID>(row.Children().size() + 1);
+		const ibMetaId place = static_cast<ibMetaId>(row.Children().size() + 1);
 		ibDataNode& choice = row.AddChild(0, place);
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Id, static_cast<std::int32_t>(choices.GetId(index)));
 		choice.SetValue(ibProtocol::ibSchema::ibProperties::Title, choices.GetLabel(index));   // what a person reads; the answer is the Id
@@ -54,7 +54,7 @@ void ibPropertyInspector::AppendProperty(ibDataNode& parent, ibBackendProperty* 
 			const ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(clsid);
 			if (ctor == nullptr)
 				continue;
-			const ibMetaID place = static_cast<ibMetaID>(named.Children().size() + 1);
+			const ibMetaId place = static_cast<ibMetaId>(named.Children().size() + 1);
 			ibDataNode& entry = named.AddChild(0, place);
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());
@@ -99,7 +99,7 @@ void AppendCategory(ibDataNode& parent, ibPropertyObject* object, const ibProper
 			if (nextCategory == nullptr || eventsOnly(nextCategory) != events)
 				continue;
 			// …put in only when it holds something.
-			ibDataNode row(0, static_cast<ibMetaID>(parent.Children().size() + 1));
+			ibDataNode row(0, static_cast<ibMetaId>(parent.Children().size() + 1));
 			row.SetValue(ibProtocol::ibSchema::ibProperties::Name, nextCategory->GetName());
 			row.SetValue(ibProtocol::ibSchema::ibProperties::Title, nextCategory->GetLabel());
 			AppendCategory(row, object, nextCategory, hidden, met);
@@ -126,7 +126,7 @@ bool ibPropertyInspector::PropertyHidden(const ibProperty* property, bool hide)
 	return true;
 }
 
-void ibPropertyInspector::SelectObject(ibPropertyObject* object, ibMetaID id, std::int32_t tabId)
+void ibPropertyInspector::SelectObject(ibPropertyObject* object, ibMetaId id, std::int32_t tabId)
 {
 	if (ibPropertyObject* const shown = GetSelectedObject())
 		shown->RemoveNotifier(this);
@@ -145,7 +145,7 @@ void ibPropertyInspector::SelectObject(ibPropertyObject* object, ibMetaID id, st
 
 void ibPropertyInspector::SelectObject(ibValueMetaObject* object, std::int32_t tabId)
 {
-	SelectObject(object, object != nullptr ? object->GetMetaID() : 0, tabId);
+	SelectObject(object, object != nullptr ? object->GetMetaId() : 0, tabId);
 }
 
 ibPropertyObject* ibPropertyInspector::GetSelectedObject() const

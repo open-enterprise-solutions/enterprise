@@ -9,7 +9,7 @@ static const ibValueMetaObject* ResolveGateMeta(const ibBackendTypeSourceFactory
 
 ////////////////////////////////////////////////////////////////////////////
 
-void ibVariantAttributeSource::DoSetFromMetaId(const ibMetaID& id)
+void ibVariantAttributeSource::DoSetFromMetaId(const ibAppMetaId& id)
 {
 	// The binding head is a FORM attribute (the gate): its Type IS the attribute's own Type, not a metadata
 	// field lookup. A whole-attribute binding's leaf id equals the attribute id (a form-local id). A deeper
@@ -40,7 +40,7 @@ void ibVariantAttributeSource::DoRefreshTypeDesc()
 		// gate no longer owns the stale section → it is cleared. Gate unknown → keep (can't validate).
 		const ibValueMetaObject* gateMeta = ResolveGateMeta(m_ownerSrcProperty, m_ownerSrcProperty->GetSourceDesc());
 
-		std::set<ibClassID> clear_list;
+		std::set<ibClassId> clear_list;
 		if (gateMeta != nullptr) {
 			for (auto clsid : m_typeDesc.GetClsidList()) {
 				if (!::IsTabularSection(clsid))
@@ -113,14 +113,14 @@ ibString ibVariantSource::GetString() const
 
 ////////////////////////////////////////////////////////////////////////////
 
-ibMetaID ibVariantSource::GetIdByGuid(const ibGuid& guid) const
+ibSourceId ibVariantSource::GetIdByGuid(const ibGuid& guid) const
 {
 	if (!guid.isValid()) return ibNOT_FOUND;
 	const ibValueMetaObject* metaObject = ResolveMetaWide(m_ownerProperty, guid);
-	return metaObject != nullptr && metaObject->IsAllowed() ? metaObject->GetMetaID() : ibNOT_FOUND;
+	return metaObject != nullptr && metaObject->IsAllowed() ? metaObject->GetAppMetaId() : ibNOT_FOUND;
 }
 
-ibGuid ibVariantSource::GetGuidByID(const ibMetaID& id) const
+ibGuid ibVariantSource::GetGuidById(const ibMetaId& id) const
 {
 	if (id == ibNOT_FOUND) return ibNullGuid;
 	const ibValueMetaObject* metaObject = ResolveMetaWide(m_ownerProperty, id);
@@ -185,7 +185,7 @@ void ibVariantSource::RefreshTypeFromSource() const
 		m_attributeSource->SetFromMetaDesc(m_sourceDesc.GetFirst());
 }
 
-void ibVariantSource::SetSource(const ibMetaID& id, bool fillTypeDesc)
+void ibVariantSource::SetSource(const ibSourceId& id, bool fillTypeDesc)
 {
 	// Selecting a direct source resets the path to a single leaf.
 	if (id != ibNOT_FOUND)

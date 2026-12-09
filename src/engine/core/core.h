@@ -11,38 +11,52 @@
 #include "core/clsid.h"
 
 // The UNDEFINED value type's clsid — the canonical "no concrete type"; base-level so low-level code can name it.
-constexpr ibClassID g_valueUndefinedCLSID = primitive_to_clsid("VL_UNDF");
+constexpr ibClassId g_valueUndefinedCLSID = primitive_to_clsid("VL_UNDF");
 
 // …and ANY's — the type that admits every value (typeAny.cpp): declared, never created.
-constexpr ibClassID g_valueAnyCLSID = system_to_clsid("VL_ANY");
+constexpr ibClassId g_valueAnyCLSID = system_to_clsid("VL_ANY");
 
 // …and the primitives' — what every value is (variant.h), named the same by the engine and the client.
-constexpr ibClassID g_valueBooleanCLSID = primitive_to_clsid("VL_BOOL");
-constexpr ibClassID g_valueNumberCLSID = primitive_to_clsid("VL_NUMB");
-constexpr ibClassID g_valueDateCLSID = primitive_to_clsid("VL_DATE");
-constexpr ibClassID g_valueStringCLSID = primitive_to_clsid("VL_STRI");
+constexpr ibClassId g_valueBooleanCLSID = primitive_to_clsid("VL_BOOL");
+constexpr ibClassId g_valueNumberCLSID = primitive_to_clsid("VL_NUMB");
+constexpr ibClassId g_valueDateCLSID = primitive_to_clsid("VL_DATE");
+constexpr ibClassId g_valueStringCLSID = primitive_to_clsid("VL_STRI");
 
-constexpr ibClassID g_valueNullCLSID = primitive_to_clsid("VL_NULL");
+constexpr ibClassId g_valueNullCLSID = primitive_to_clsid("VL_NULL");
 
 // …and the value table's — the one table a type selector offers (ibSelectorDataType_table), on both sides.
-constexpr ibClassID g_valueTableCLSID = value_to_clsid("VL_TABL");
+constexpr ibClassId g_valueTableCLSID = value_to_clsid("VL_TABL");
 // …and the value tree's — rows that know their parent, offered beside the table, on both sides.
-constexpr ibClassID g_valueTreeCLSID = value_to_clsid("VL_TREE");
+constexpr ibClassId g_valueTreeCLSID = value_to_clsid("VL_TREE");
 // …and the value list's — values with their presentations, offered beside them, on both sides.
-constexpr ibClassID g_valueListCLSID = value_to_clsid("VL_VLST");
+constexpr ibClassId g_valueListCLSID = value_to_clsid("VL_VLST");
 
 //*******************************************************************************************
 //*                                 Special structures                                      *
 //*******************************************************************************************
 
-typedef int ibRoleID;
-typedef int ibMetaID;
+typedef int ibMetaId;
+// THE APPLICATION'S METAID — a metaId as the application sees it: what its types' ids, its tables' names and every
+// registry by number key on. A distinct name so an id the application keys on reads apart from a bare metaId.
+typedef ibMetaId ibAppMetaId;
+// A ROLE'S ID — its application's metaId.
+typedef ibAppMetaId ibRoleId;
 // A metaId acting as a SOURCE-binding hop (an element of a control's binding
 // path: attribute id, then field / reference / column ids). A distinct name so a
 // binding chain reads as source ids, not as arbitrary metaIds.
 typedef int ibSourceId;
-typedef int ibFormID;
-typedef int ibActionID;
+typedef int ibFormId;
+typedef int ibActionId;
+
+// THE QUERY LAYER'S OWN NUMBER — a queryable's table (ibBackendQueryable::GetQueryTableId) and a column within it
+// (ibBackendQueryColumn::GetColumnId), the key of a row it reads (ibRowMetaValues): a metaobject's and a declared
+// attribute's are their application's metaId as a number, a table with no metaobject behind it (temp, computed) 0, a
+// synthetic column negative. The query layer speaks no metadata.
+typedef int ibQueryId;
+
+// A MODEL'S COLUMN — a table's field: the number an ibDataViewModel / ibValueModel files a cell under and a view asks
+// it by. The model's own, beside the query field (ibQueryId) a column may have been made from.
+typedef int ibModelId;
 
 // A command's id carries THIS bit to say "after running me on the model, ALSO start the row's inline editor on
 // the front". A model BAKES it into its Edit id in the enum (`eEditValue = <n> | eStartEditingFlag`) — for the MODEL
@@ -58,10 +72,10 @@ typedef int ibActionID;
 // FREE bit no real id band sets: model ids (1..27), form chrome (10000..10003), TableBox band (20000..20004) all
 // leave bit 12 clear, and `<n> | 0x1000` stays well under 32767 (e.g. eEditValue = 3 | 0x1000 = 4099). A new band
 // must likewise keep bit 12 clear.
-constexpr ibActionID eStartEditingFlag = 0x1000;
+constexpr ibActionId eStartEditingFlag = 0x1000;
 
-typedef uint64_t ibPictureID;   // same base as ibClassID / std::uint64_t — see the note in clsid.h
-typedef unsigned int ibVersionID;
+typedef uint64_t ibPictureId;   // same base as ibClassId / std::uint64_t — see the note in clsid.h
+typedef unsigned int ibVersionId;
 
 //*******************************************************************************************
 //*                                 Special enumeration                                     *
@@ -95,9 +109,9 @@ enum ibValueTypes : unsigned char {
 };
 
 // THE PRIMITIVE'S CLASS BY ITS VALUE TYPE — the constants above, asked by the kind; 0 for a kind that is no
-// primitive. One table for both sides: the engine's and the client's ibValue::GetIDByVT answer by it, and so
+// primitive. One table for both sides: the engine's and the client's ibValue::GetIdByVT answer by it, and so
 // does the type description, which the core keeps.
-constexpr ibClassID GetIDByVT(ibValueTypes valueType) {
+constexpr ibClassId GetIdByVT(ibValueTypes valueType) {
 	switch (valueType) {
 	case ibValueTypes::TYPE_EMPTY: return g_valueUndefinedCLSID;
 	case ibValueTypes::TYPE_BOOLEAN: return g_valueBooleanCLSID;

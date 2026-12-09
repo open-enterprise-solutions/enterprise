@@ -51,13 +51,13 @@ std::vector<ibString> GetCommandSections()
 }
 
 // …each view under `frame` that is a source of its own (GetSourceView: a table) — the reference its row is of.
-static void CollectSourceViewTypes(const ibValueForm* form, const ibValueFrame* frame, std::set<ibClassID>& out)
+static void CollectSourceViewTypes(const ibValueForm* form, const ibValueFrame* frame, std::set<ibClassId>& out)
 {
 	const ibSourceDataObject* const source = frame->GetSourceView();
 	const ibValueMetaObjectCompositeData* const obj =
 		source != nullptr && source != form ? source->GetSourceMetaObject() : nullptr;
 	if (obj != nullptr)
-		out.insert(reference_to_clsid(obj->GetMetaID(), clsid_metaclass(obj->GetClassType())));
+		out.insert(reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())));
 	for (unsigned int i = 0; i < frame->GetChildCount(); i++)
 		CollectSourceViewTypes(form, frame->GetChild(i), out);
 }
@@ -67,13 +67,13 @@ static void CollectSourceViewTypes(const ibValueForm* form, const ibValueFrame* 
 // here gets its parameter: the form's object's reference, and each table's row's (#795) — a list of documents on a
 // catalog's form is offered the documents' commands. Not every reference among their fields: a command typed for one
 // was offered and ran with none.
-static std::set<ibClassID> CollectFormDataTypes(ibValueForm* form)
+static std::set<ibClassId> CollectFormDataTypes(ibValueForm* form)
 {
-	std::set<ibClassID> types;
+	std::set<ibClassId> types;
 	// The form's PRIMARY object type from metadata — always available, incl. the studio (where the runtime
 	// source object below may not be populated yet).
 	if (const ibValueMetaObjectGenericData* obj = form->GetMetaObject())
-		types.insert(reference_to_clsid(obj->GetMetaID(), clsid_metaclass(obj->GetClassType())));
+		types.insert(reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())));
 	if (ibSourceDataObject* src = form->GetSourceObject())
 		if (IsReference(src->GetSourceClassType()))
 			types.insert(src->GetSourceClassType());
@@ -85,7 +85,7 @@ static std::set<ibClassID> CollectFormDataTypes(ibValueForm* form)
 // `DocumentRef` stands on every document's form, one for `AnyRef` on every form with a reference. Compared as
 // equal, a barrier matched no form at all. What a type admits is one range of ids (clsid_admitted_max), and
 // the form's types are an ordered set: one lookup.
-static bool AdmitsFormType(const ibClassID& parameterType, const std::set<ibClassID>& formTypes)
+static bool AdmitsFormType(const ibClassId& parameterType, const std::set<ibClassId>& formTypes)
 {
 	const auto first = formTypes.lower_bound(parameterType);
 	return first != formTypes.end() && *first <= clsid_admitted_max(parameterType);
@@ -94,10 +94,10 @@ static bool AdmitsFormType(const ibClassID& parameterType, const std::set<ibClas
 // A "parameterizable" command (its Parameter type names >= 1 REFERENCE type) is available ONLY where the form
 // carries data of a matching type — a TYPED command. A command with no reference parameter type is available
 // everywhere (returns false = not excluded).
-static bool CommandExcludedByType(const ibValueMetaObjectCommand* cmd, const std::set<ibClassID>& formTypes)
+static bool CommandExcludedByType(const ibValueMetaObjectCommand* cmd, const std::set<ibClassId>& formTypes)
 {
 	bool parameterized = false;
-	for (const ibClassID& t : cmd->GetParameterType().GetClsidList())
+	for (const ibClassId& t : cmd->GetParameterType().GetClsidList())
 		if (IsReference(t)) {
 			parameterized = true;
 			if (AdmitsFormType(t, formTypes))
@@ -108,9 +108,9 @@ static bool CommandExcludedByType(const ibValueMetaObjectCommand* cmd, const std
 
 // …the stricter question a form's OWN bar asks: is the command typed FOR this form's data? An untyped command
 // is available everywhere (above), but it does not stand on every form's bar.
-static bool CommandIsTypedFor(const ibValueMetaObjectCommand* cmd, const std::set<ibClassID>& formTypes)
+static bool CommandIsTypedFor(const ibValueMetaObjectCommand* cmd, const std::set<ibClassId>& formTypes)
 {
-	for (const ibClassID& t : cmd->GetParameterType().GetClsidList())
+	for (const ibClassId& t : cmd->GetParameterType().GetClsidList())
 		if (IsReference(t) && AdmitsFormType(t, formTypes))
 			return true;
 	return false;
@@ -159,13 +159,13 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 	{
 		auto actions = form->GetStandardCommands(form->GetTypeForm());
 		for (unsigned int i = 0; i < actions.GetCount(); i++) {
-			const ibActionID id = actions.GetID(i);
+			const ibActionId id = actions.GetId(i);
 			if (id != ibNOT_FOUND) {
-				const ibString caption = actions.GetCaptionByID(id);   // tree label — the readable action text
-				const ibString name    = actions.GetNameByID(id);
+				const ibString caption = actions.GetCaptionById(id);   // tree label — the readable action text
+				const ibString name    = actions.GetNameById(id);
 				// cell PATH = "Form.<action>" — by NAME (the configurator addresses by name), but a standard action
 				// with no name falls back to the caption so the path never ends up crooked ("Form." with an empty leaf).
-				out.push_back({ sStd, caption, ibCommandDescription(id), actions.GetPictureByID(id), _("Form"),
+				out.push_back({ sStd, caption, ibCommandDescription(id), actions.GetPictureById(id), _("Form"),
 				                ibT("Form.") + (name.IsEmpty() ? caption : name) });
 			}
 		}
@@ -187,17 +187,17 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 		auto actions = table->GetStandardCommands(table->GetTypeForm());
 		const ibString tableName = table->GetControlName();
 		for (unsigned int i = 0; i < actions.GetCount(); i++) {
-			const ibActionID id = actions.GetID(i);
+			const ibActionId id = actions.GetId(i);
 			if (id == ibNOT_FOUND)
 				continue;
 			ibCommandDescription desc;
 			desc.AppendCommand(srcPath.front().m_id);   // hop 1: the table's source
 			desc.AppendCommand(id);                     // leaf: the action on it (resolved at walk time)
-			const ibString caption = actions.GetCaptionByID(id);   // tree label — the readable action text
+			const ibString caption = actions.GetCaptionById(id);   // tree label — the readable action text
 			// cell PATH = "Form.<table>.<action NAME>" — the FULL route to the command by NAME (configurator uses
 			// names, not synonyms), so you can see WHERE a table command lives, not just its bare caption.
-			out.push_back({ sStd, caption, desc, actions.GetPictureByID(id), tableName,
-			                ibT("Form.") + tableName + ibT(".") + actions.GetNameByID(id) });
+			out.push_back({ sStd, caption, desc, actions.GetPictureById(id), tableName,
+			                ibT("Form.") + tableName + ibT(".") + actions.GetNameById(id) });
 		}
 	}
 
@@ -207,11 +207,11 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 	// activeMetaData; fall back to the form's metaData only when the form has no data object. A PARAMETERIZED command
 	// (reference Parameter type) shows ONLY where the form carries a matching data type; an untyped one always.
 	const ibMetaData* globalMeta = form->GetMetaObject() != nullptr ? form->GetMetaObject()->GetMetaData() : metaData;
-	const std::set<ibClassID> formTypes = CollectFormDataTypes(form);
+	const std::set<ibClassId> formTypes = CollectFormDataTypes(form);
 	if (globalMeta != nullptr)
 		for (ibValueMetaObjectCommand* cmd : globalMeta->GetAnyArrayObject<ibValueMetaObjectCommand>({ g_metaSharedCommandCLSID, g_metaCommandCLSID }, /*use_child_filter*/ true))
 			if (cmd != nullptr && !cmd->IsDeleted() && !CommandExcludedByType(cmd, formTypes))
-				out.push_back({ sGlobal, cmd->GetName(), ibCommandDescription(cmd->GetMetaID()), commandPicture(cmd), ibEmptyString, cmd->GetFullName() });
+				out.push_back({ sGlobal, cmd->GetName(), ibCommandDescription(cmd->GetAppMetaId()), commandPicture(cmd), ibEmptyString, cmd->GetFullName() });
 
 	// 4 — SECTION COMMANDS: the form sees sections EXACTLY as the runtime menu builder does (mainFrameWorkspaceInterface)
 	// — each section's items laid out by AREA through the SAME method, GetInterfaceItemArrayObject (membership by
@@ -229,7 +229,7 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 			for (ibValueMetaObject* item : items) {
 				if (item == nullptr || item->IsDeleted())
 					continue;
-				ibCommandDescription desc(item->GetMetaID());
+				ibCommandDescription desc(item->GetAppMetaId());
 				desc.SetCommandType(groupType);
 				// NAME only (the group is already known from the tree — no redundant "Class.Name"), but a CREATE-area
 				// item carries the ": Create" tag so the SAME object reads distinctly from its Normal-area "open list"
@@ -273,10 +273,10 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 // ⚠ THE TOOL-ID RANGE FOR QUICK FILTERS — below the object-command range (31000+) and the manual
 // synthetic ids (32000+), under the 32767 ceiling wxMenuItemBase asserts on. A range of its own so
 // the click can tell what it is looking at without a lookup.
-static const ibActionID g_quickFilterIdFirst = 30000;
-static const ibActionID g_quickFilterIdLast  = 30499;
+static const ibActionId g_quickFilterIdFirst = 30000;
+static const ibActionId g_quickFilterIdLast  = 30499;
 // …and the groups of standard actions (ibCommandItem::m_group), above them.
-static const ibActionID g_actionGroupIdFirst = 30500;
+static const ibActionId g_actionGroupIdFirst = 30500;
 
 // THE MODEL BEHIND THIS BAR — a tablebox has one; a form's own bar and a report's do not.
 ibValueModel* ibValueCommandBar::QuickFilterModel() const
@@ -322,7 +322,7 @@ void ibValueCommandBar::BuildQuickFilters()
 	// its setting, over its source (ibDataComposer::IsAvailable).
 	const ibDataComposer& composer = model->GetModelComposer();
 
-	ibActionID id = g_quickFilterIdFirst;
+	ibActionId id = g_quickFilterIdFirst;
 	for (size_t i = 0; i < filter.m_nodes.size() && id <= g_quickFilterIdLast; ++i) {
 		const ibFilterNodeDescription& node = filter.m_nodes[i];
 		// A GROUP IS NOT A QUICK FILTER — it has no value to edit, and «(A or B)» on a toolbar is a
@@ -346,7 +346,7 @@ void ibValueCommandBar::BuildQuickFilters()
 
 namespace {
 // An entry of the author's its id from `id` on, a group before what it holds — the bar's ids, wherever it stands.
-void NumberEntry(ibCommandEntry& entry, ibActionID& id)
+void NumberEntry(ibCommandEntry& entry, ibActionId& id)
 {
 	entry.id = id++;
 	for (ibCommandEntry& member : entry.members)
@@ -396,7 +396,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 		if (obj != nullptr) {
 			// object-command range: above any real action id, below the manual synthetic ids (32000+),
 			// under the 32767 tool-id ceiling wxMenuItemBase asserts on.
-			ibActionID cmdId = 31000;
+			ibActionId cmdId = 31000;
 			// Each command an entry of its own id, standing on the bar or filed under a group alike: its caption, its
 			// picture (the command determines it), greyed where a view-only form forbids a command that changes data,
 			// and the command it runs, by its metaId.
@@ -405,7 +405,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 				if (caption.IsEmpty()) caption = cmd->GetName();
 				ibCommandEntry entry(cmdId++, caption, ibPictureDescription(cmd->GetClassType()),
 					ibRepresentation_PictureAndText, !(viewOnly && cmd->GetModifiesData()));
-				entry.command = ibCommandDescription(cmd->GetMetaID());
+				entry.command = ibCommandDescription(cmd->GetAppMetaId());
 				entry.shortcut = cmd->GetShortcut();
 				return entry;
 			};
@@ -445,7 +445,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			// group of every invoice with a goods column — to run on the invoice with a parameter of the wrong kind
 			// (found by the audit, 2026-09-22). The picker's (CollectFormDataTypes) is still wider: each table's row.
 			if (const ibMetaData* metaData = obj->GetMetaData()) {
-				const std::set<ibClassID> formTypes = { reference_to_clsid(obj->GetMetaID(), clsid_metaclass(obj->GetClassType())) };
+				const std::set<ibClassId> formTypes = { reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())) };
 				for (ibValueMetaObjectCommand* cmd : metaData->GetAnyArrayObject<ibValueMetaObjectCommand>({ g_metaSharedCommandCLSID }, /*use_child_filter*/ true)) {
 					if (cmd == nullptr || cmd->IsDeleted() || !CommandIsTypedFor(cmd, formTypes) || !ibFeatureOptionGate::IsAvailable(cmd))
 						continue;
@@ -500,25 +500,25 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 		// standing where the first of them would: each action an entry under it, its id the action's own — pressed, it
 		// runs as it would standing by itself (CallAsAction).
 		std::map<ibString, size_t> actionGroups;   // a group's caption → its entry
-		ibActionID groupId = g_actionGroupIdFirst;
+		ibActionId groupId = g_actionGroupIdFirst;
 
 		for (unsigned int i = 0; i < actions.GetCount(); i++) {
 			if (i == dataVerbs)
 				placeGroups();
-			const ibActionID id = actions.GetID(i);
+			const ibActionId id = actions.GetId(i);
 			if (id == ibNOT_FOUND) {
 				m_commands.emplace_back();   // separator
 				continue;
 			}
-			const ibPictureDescription pic = actions.GetPictureByID(id);
+			const ibPictureDescription pic = actions.GetPictureById(id);
 			// Each command takes its default display mode from the action: no picture -> show
 			// text; otherwise honour the action's pictureAndText flag.
 			const ibRepresentation rep = pic.IsEmptyPicture()
 				? ibRepresentation_PictureAndText
 				: (actions.IsCreatePictureAndText(id) ? ibRepresentation_PictureAndText : ibRepresentation_Picture);
-			const bool enabled = actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataByID(id));   // greyed if it changes data
-			const ibString shortcut = ownerForm != nullptr ? actions.GetShortcutByID(id) : ibString();
-			const ibString group = actions.GetGroupByID(id);
+			const bool enabled = actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataById(id));   // greyed if it changes data
+			const ibString shortcut = ownerForm != nullptr ? actions.GetShortcutById(id) : ibString();
+			const ibString group = actions.GetGroupById(id);
 			if (!group.IsEmpty()) {
 				auto found = actionGroups.find(group);
 				if (found == actionGroups.end()) {
@@ -526,12 +526,12 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 					entry.kind = ibCommandEntryKind_Group;
 					found = actionGroups.emplace(group, m_commands.size() - 1).first;
 				}
-				ibCommandEntry& member = m_commands[found->second].members.emplace_back(id, actions.GetCaptionByID(id), pic, rep, enabled);
+				ibCommandEntry& member = m_commands[found->second].members.emplace_back(id, actions.GetCaptionById(id), pic, rep, enabled);
 				member.isDefault = actions.IsDefault(id);
 				member.shortcut = shortcut;
 				continue;
 			}
-			ibCommandEntry& entry = m_commands.emplace_back(id, actions.GetCaptionByID(id), pic, rep, enabled);
+			ibCommandEntry& entry = m_commands.emplace_back(id, actions.GetCaptionById(id), pic, rep, enabled);
 			entry.isDefault = actions.IsDefault(id);
 			entry.shortcut = shortcut;
 		}
@@ -542,7 +542,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	m_commands.insert(m_commands.end(), ownCommands.begin(), ownCommands.end());
 	// Manual commands and submenus, synthetic ids from here. Synthetic id stays < 32767 — the overflow dropdown builds
 	// a wxMenuItem from it and wxMenuItemBase asserts outside [0, 32767); sit under the ceiling, above any real id.
-	ibActionID synthId = 32000;
+	ibActionId synthId = 32000;
 	for (unsigned int idx = 0; idx < GetChildCount(); idx++) {
 		ibCommandEntry entry;
 		if (GetChild(idx)->GetCommandEntry(entry))
@@ -573,7 +573,7 @@ public:
 		ibStoreValue(m_node.m_right.m_value, value); m_node.m_right.m_path.Clear(); return true;
 	}
 	virtual ibValueForm* GetOwnerForm() const override { return m_form; }
-	virtual ibClassID GetClassType() const override { return ibStoredValue(m_node.m_right.m_value, m_metaData).GetClassType(); }
+	virtual ibClassId GetClassType() const override { return ibStoredValue(m_node.m_right.m_value, m_metaData).GetClassType(); }
 	// ⚠ THE METADATA IS HANDED IN, AND THERE IS NO FALLBACK. Several applications are open at once
 	// (the base, a compared one, one from a file), so reaching for the "active" one would quietly
 	// answer out of somebody else's — the filter cell still does exactly that. No metadata means no
@@ -598,7 +598,7 @@ private:
 };
 }   // namespace
 
-bool ibValueCommandBar::ExecuteQuickFilter(const ibActionID& id, ibValueForm* form)
+bool ibValueCommandBar::ExecuteQuickFilter(const ibActionId& id, ibValueForm* form)
 {
 	if (id < g_quickFilterIdFirst || id > g_quickFilterIdLast)
 		return false;
@@ -643,7 +643,7 @@ bool ibValueCommandBar::ExecuteQuickFilter(const ibActionID& id, ibValueForm* fo
 	return true;
 }
 
-void ibValueCommandBar::ExecuteCommand(const ibActionID& id, ibBackendValueForm* form)
+void ibValueCommandBar::ExecuteCommand(const ibActionId& id, ibBackendValueForm* form)
 {
 	if (m_owner == nullptr)
 		return;
@@ -668,7 +668,7 @@ void ibValueCommandBar::ExecuteCommand(const ibActionID& id, ibBackendValueForm*
 
 namespace {
 // The entry of this id among `entries` and under each group of them, to any depth.
-const ibCommandEntry* FindIn(const std::vector<ibCommandEntry>& entries, const ibActionID& id)
+const ibCommandEntry* FindIn(const std::vector<ibCommandEntry>& entries, const ibActionId& id)
 {
 	for (const ibCommandEntry& entry : entries) {
 		if (entry.id == id)
@@ -680,7 +680,7 @@ const ibCommandEntry* FindIn(const std::vector<ibCommandEntry>& entries, const i
 }
 }   // namespace
 
-const ibCommandEntry* ibValueCommandBar::FindEntry(const ibActionID& id) const
+const ibCommandEntry* ibValueCommandBar::FindEntry(const ibActionId& id) const
 {
 	return FindIn(m_commands, id);
 }

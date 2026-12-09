@@ -25,7 +25,7 @@ void ibVariantAttribute::DoSetDefaultMetaType() {
 		m_typeDesc.SetDefaultMetaType(ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(m_ownerProperty->GetFilterDataType()));
 }
 
-void ibVariantAttribute::DoSetFromMetaId(const ibMetaID& id)
+void ibVariantAttribute::DoSetFromMetaId(const ibAppMetaId& id)
 {
 	if (m_ownerProperty != nullptr && id != ibNOT_FOUND) {
 
@@ -87,7 +87,7 @@ void ibVariantAttribute::DoRefreshTypeDesc()
 			// The declaration loses a type no longer registered (over a copy of its list); what a value may be is the
 			// declaration with its barriers opened (ibOpenBarriers — a barrier stands for its members). Left empty when
 			// no barrier was replaced: the declaration answers then.
-			const std::vector<ibClassID> declared = m_typeDesc.GetClsidList();
+			const std::vector<ibClassId> declared = m_typeDesc.GetClsidList();
 			for (const auto clsid : declared)
 				if (!metaData->IsRegisterCtor(clsid))
 					m_typeDesc.ClearMetaType(clsid);

@@ -51,14 +51,14 @@ public:
 	// `branches` — a union's twin: the columns of its name in the other branches, whose types it takes on beside the
 	// origin's.
 	ibComposedQueryColumn(const std::shared_ptr<const ibBackendQueryColumn>& origin,
-	                      const std::shared_ptr<const ibBackendQueryable>& leaf, const ibString& name, ibMetaID id,
+	                      const std::shared_ptr<const ibBackendQueryable>& leaf, const ibString& name, ibQueryId id,
 	                      const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& branches = {});
 
 	const std::shared_ptr<const ibBackendQueryColumn>& Origin() const { return m_origin; }
 	const std::shared_ptr<const ibBackendQueryable>&   Leaf()   const { return m_leaf; }
 
 	// IDENTITY and FIELDS — this column's own. Everything else is the origin's, but for a union's TYPE.
-	ibMetaID GetColumnId()     const override { return m_id; }
+	ibQueryId GetColumnId()     const override { return m_id; }
 	ibString GetPhysicalName() const override { return m_name; }
 	std::vector<ibColumnSlot> DescribeLayout() const override;
 
@@ -102,7 +102,7 @@ private:
 	std::shared_ptr<const ibBackendQueryColumn> m_origin;
 	std::shared_ptr<const ibBackendQueryable>   m_leaf;
 	ibString                                    m_name;
-	ibMetaID                                    m_id;
+	ibQueryId                                    m_id;
 	// What a union's output may hold when its branches give it more than the origin's type — null otherwise.
 	std::shared_ptr<ibTypeDescription>          m_type;
 	std::shared_ptr<ibTypeDescription>          m_valueType;

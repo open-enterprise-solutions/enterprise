@@ -22,7 +22,7 @@
 namespace {
 
 // RAM table source — walks an ibQueryRamTable (L3's OWN table; NO runtime type). Value(col)
-// reads by the column's model id (register-slice dimensions self-describe their metaID; temp
+// reads by the column's model id (register-slice dimensions self-describe their metaId; temp
 // columns their source id); Column(alias) by the output column name (aggregates / derived
 // columns with no column object). EVERY RAM source rides on this — multi-source composition
 // AND a computed virtual table (slice / balance / turnover / temp), so neither produces a
@@ -148,7 +148,7 @@ void ibDataQueryResult::SetReadyTree(ibSelectorTree tree)
 	m_readyTree = std::make_shared<ibSelectorTree>(std::move(tree));
 }
 
-void ibDataQueryResult::SetObjectRead(ibMetaID dimColumnId, const ibString& prefix, const std::shared_ptr<const ibBackendQueryColumn>& leaf)
+void ibDataQueryResult::SetObjectRead(ibQueryId dimColumnId, const ibString& prefix, const std::shared_ptr<const ibBackendQueryColumn>& leaf)
 {
 	if (prefix.IsEmpty() || leaf == nullptr)
 		return;
@@ -183,7 +183,7 @@ class ibResultRowCursor : public ibQueryRowCursor
 public:
 	ibResultRowCursor(std::shared_ptr<ibDataResultSource> source,
 	                  const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cols,
-	                  std::map<ibMetaID, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> objectReads)
+	                  std::map<ibQueryId, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> objectReads)
 		: m_source(std::move(source)), m_objectReads(std::move(objectReads))
 	{
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : cols)
@@ -195,7 +195,7 @@ public:
 
 	bool Next() override { return m_source != nullptr && m_source->Next(); }
 
-	ibValue Get(ibMetaID id) const override
+	ibValue Get(ibQueryId id) const override
 	{
 		if (m_source == nullptr)
 			return ibValue();
@@ -218,7 +218,7 @@ private:
 	std::shared_ptr<ibDataResultSource>      m_source;    // shared with the result it came from — ONE scan
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_cols;      // the columns as the backing reads them
 	std::vector<ibQueryRamColumn>            m_columns;   // …and as the tree declares them
-	std::map<ibMetaID, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> m_objectReads;
+	std::map<ibQueryId, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> m_objectReads;
 };
 
 } // namespace
@@ -238,7 +238,7 @@ ibSelector ibDataQueryResult::Select(ibSelectKind mode)
 		return s;
 	}
 
-	std::map<ibMetaID, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> objectReads;
+	std::map<ibQueryId, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> objectReads;
 	for (const auto& kv : m_objectReads)
 		objectReads.emplace(kv.first, std::make_pair(kv.second.m_prefix, kv.second.m_leaf));
 

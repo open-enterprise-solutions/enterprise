@@ -30,7 +30,7 @@ TEST(TypeDescription, SingleClsidIsOk) {
 }
 
 TEST(TypeDescription, MultiTypeList) {
-    ibTypeDescription td(std::vector<ibClassID>{ g_valueNumberCLSID, g_valueStringCLSID });
+    ibTypeDescription td(std::vector<ibClassId>{ g_valueNumberCLSID, g_valueStringCLSID });
     EXPECT_EQ(td.GetClsidCount(), 2u);
     EXPECT_EQ(td.GetByIdx(0), g_valueNumberCLSID);
     EXPECT_TRUE(td.ContainType(g_valueNumberCLSID));
@@ -42,7 +42,7 @@ TEST(TypeDescription, MultiTypeList) {
 // (2026-11-17).
 TEST(TypeDescription, ADateMadeOfItsClassKeepsItsTime) {
     EXPECT_EQ(ibTypeDescription(g_valueDateCLSID).GetDateFraction(), ibDateFractions::ibDateFractions_DateTime);
-    EXPECT_EQ(ibTypeDescription(std::vector<ibClassID>{ g_valueStringCLSID, g_valueDateCLSID }).GetDateFraction(),
+    EXPECT_EQ(ibTypeDescription(std::vector<ibClassId>{ g_valueStringCLSID, g_valueDateCLSID }).GetDateFraction(),
         ibDateFractions::ibDateFractions_DateTime);
 
     ibTypeDescription appended;

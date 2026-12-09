@@ -15,7 +15,7 @@ namespace {
 void WriteControl(const ibValueFrame* control, long long position, ibProtocolNode controls)
 {
 	ibProtocolNode node = controls.AddChild();
-	node.SetValue(ibProtocol::ibRequest::ibFormEditor::Control, control->GetControlID())
+	node.SetValue(ibProtocol::ibRequest::ibFormEditor::Control, control->GetControlId())
 		.SetValue(ibProtocol::ibRequest::ibFormEditor::Position, position);
 
 	ibDataNode properties;
@@ -87,15 +87,15 @@ ibTabDocument* ibValueForm::GetVisualDocument() const
 	return frame != nullptr ? frame->FindDocument(m_host.GetTabId()) : nullptr;
 }
 
-ibValueFrame* ibValueForm::FindControlByID(long long controlId) const
+ibValueFrame* ibValueForm::FindControlById(long long controlId) const
 {
-	// The form itself among them, as the desktop's DoFindControlByID has it.
+	// The form itself among them, as the desktop's DoFindControlById has it.
 	std::function<ibValueFrame*(ibValueFrame*)> find = [&](ibValueFrame* top) -> ibValueFrame* {
 		for (unsigned int idx = 0; idx < top->GetChildCount(); idx++) {
 			if (ibValueFrame* const found = find(top->GetChild(idx)))
 				return found;
 		}
-		return top->GetControlID() == controlId ? top : nullptr;
+		return top->GetControlId() == controlId ? top : nullptr;
 	};
 	return find(const_cast<ibValueForm*>(this));
 }

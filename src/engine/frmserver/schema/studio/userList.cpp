@@ -58,7 +58,7 @@ void ibSchemaUserList::Build(const ibSession& session, const ibDataNode& args, i
 		ibDataNode& users = result.Child(ibProtocol::ibSchema::ibUserList::Users);
 		const std::vector<ibUserInfo::Brief> list = ibUserInfo::ListAll();
 		for (std::size_t idx = 0; idx < list.size(); idx++) {
-			ibDataNode& row = users.AddChild(0, static_cast<ibMetaID>(idx));
+			ibDataNode& row = users.AddChild(0, static_cast<ibMetaId>(idx));
 			row.SetValue(ibProtocol::ibSchema::ibUserList::Guid, list[idx].m_strUserGuid);
 			row.SetValue(ibProtocol::ibSchema::ibUserList::Name, list[idx].m_strUserName);
 			row.SetValue(ibProtocol::ibSchema::ibUserList::FullName, list[idx].m_strUserFullName);
@@ -69,7 +69,7 @@ void ibSchemaUserList::Build(const ibSession& session, const ibDataNode& args, i
 			return;
 
 		ibDataNode& roles = result.Child(ibProtocol::ibSchema::ibUserList::Roles);
-		ibMetaID idx = 0;
+		ibMetaId idx = 0;
 		for (const auto object : metaData->GetAnyArrayObject<ibValueMetaObjectRole>(g_metaRoleCLSID)) {
 			ibDataNode& row = roles.AddChild(0, idx++);
 			row.SetValue(ibProtocol::ibSchema::ibUserList::Guid, object->GetDocPath());
@@ -162,7 +162,7 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 				auto& entry = userInfo.m_roleArray.emplace_back();
 				entry.m_strRoleGuid = object->GetDocPath();
 				entry.m_strRoleName = object->GetName();
-				entry.m_miRoleId = object->GetMetaID();
+				entry.m_miRoleId = object->GetAppMetaId();
 				entry.m_mode = object->GetRoleCompositionMode();
 				// Parenthesised as it always behaved: a role grants the right only if it carries
 				// BOTH administration flags, and any one such role is enough for the user.

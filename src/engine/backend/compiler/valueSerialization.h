@@ -21,6 +21,6 @@ class ibDataNode;
 ////////////////////////////////////////////////////////////////////////////
 
 // The type out of the header — the one place that knows how it is spelled.
-BACKEND_API ibClassID ibReadNodeType(const ibDataNode& node);
+BACKEND_API ibClassId ibReadNodeType(const ibDataNode& node);
 
 #endif

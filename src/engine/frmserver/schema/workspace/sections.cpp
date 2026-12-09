@@ -135,7 +135,7 @@ void ibSchemaSections::Build(const ibSession& session, const ibDataNode& /*args*
 
 	ibDataNode& sections = result.Child(ibProtocol::ibSchema::ibSections::Sections);
 	for (const ibValueMetaObjectSection* section : UsedSections(metaData)) {
-		ibDataNode& node = sections.AddChild(0, section->GetMetaID());
+		ibDataNode& node = sections.AddChild(0, section->GetAppMetaId());
 		node.SetValue(ibProtocol::ibSchema::ibSections::Title, section->GetSynonym());
 		// Its own picture, or the application's — as its button drew it.
 		node.SetValue(ibProtocol::ibSchema::ibSections::Picture, ibBackendPicture::SendPicture(section->IsEmptyPicture()
@@ -156,7 +156,7 @@ void ibSchemaSections::Build(const ibSession& session, const ibDataNode& /*args*
 			}
 			for (const ibValueMetaObject* object : block.items) {
 				ibDataNode& item = blockNode.AddChild(0, 0);
-				item.SetValue(ibProtocol::ibSchema::ibSections::Item, static_cast<std::int32_t>(object->GetMetaID()));
+				item.SetValue(ibProtocol::ibSchema::ibSections::Item, static_cast<std::int32_t>(object->GetAppMetaId()));
 				item.SetValue(ibProtocol::ibSchema::ibSections::Title, object->GetSynonym());
 				item.SetValue(ibProtocol::ibSchema::ibSections::Type, static_cast<std::int32_t>(TypeOf(block.area)));
 				item.SetValue(ibProtocol::ibSchema::ibSections::Icon, ibBackendPicture::SendPicture(object->GetClassType()));
@@ -181,7 +181,7 @@ std::function<void()> ibSchemaSections::Command(const ibSession& session, std::i
 		return nullptr;
 	}
 
-	const ibMetaID itemId = args.GetValue<std::int32_t>(ibProtocol::ibSchema::ibSections::Item);
+	const ibAppMetaId itemId = args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibSections::Item);
 	std::int32_t type = ibInterfaceCommandType_Default;
 	args.GetValue(ibProtocol::ibSchema::ibSections::Type, type);
 
@@ -191,7 +191,7 @@ std::function<void()> ibSchemaSections::Command(const ibSession& session, std::i
 			if (static_cast<std::int32_t>(TypeOf(block.area)) != type)
 				continue;
 			for (const ibValueMetaObject* object : block.items) {
-				if (object->GetMetaID() != itemId)
+				if (object->GetAppMetaId() != itemId)
 					continue;
 				// As the panel's link: the object executes what its kind answers to.
 				const ibBackendCommandItem* const commandItem = dynamic_cast<const ibBackendCommandItem*>(object);

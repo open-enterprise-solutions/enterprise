@@ -70,7 +70,7 @@ public:
 	virtual bool GetProtocolValue(ibDataNode& row, ibReader reader) override {
 		if (!ibProperty::GetProtocolValue(row, reader))
 			return false;
-		row.SetValue(ibProtocol::ibSchema::ibProperties::Object, static_cast<std::int32_t>(m_metaObject->GetMetaID()));
+		row.SetValue(ibProtocol::ibSchema::ibProperties::Object, static_cast<std::int32_t>(m_metaObject->GetAppMetaId()));
 		return true;
 	}
 
@@ -83,9 +83,9 @@ public:
 	// owner's bytecode -> "Binding type mismatch for 'ThisObject'".
 	//
 	// ⚠ AND THE ID, which was the half left behind. A copied document's modules kept the SOURCE's
-	// metaIDs — two objects in one application answering to the same number, with the copy
+	// metaIds — two objects in one application answering to the same number, with the copy
 	// shadowed: ibFindMetaObjectById returned the original for both. It is not cosmetic, because
-	// the physical column is named `fld<id>` (see ibMetaData::GenerateNewID, which never re-issues
+	// the physical column is named `fld<id>` (see ibMetaData::GenerateNewId, which never re-issues
 	// one for exactly that reason). Found 2026-08-31 by copying a document through metadata_copy
 	// and reading the ids back — the studio's own Ctrl+C / Ctrl+V walks this same road.
 	//

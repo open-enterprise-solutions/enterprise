@@ -16,15 +16,15 @@ namespace {
 // Minimal column — only identity is needed (the factories store the share; they call no methods).
 class TestCol : public ibBackendQueryColumn {
 public:
-	TestCol(const ibString& name, ibMetaID id) : m_name(name), m_id(id) {}
+	TestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
 	ibString           GetName()         const override { return m_name; }
 	ibString           GetPhysicalName() const override { return m_name; }
 	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
-	ibMetaID           GetColumnId()      const override { return m_id; }
+	ibQueryId           GetColumnId()      const override { return m_id; }
 	const ibMetaData*  GetMetaData()     const override { return nullptr; }
 private:
 	ibString                  m_name;
-	ibMetaID                  m_id;
+	ibQueryId                  m_id;
 	mutable ibTypeDescription m_type;
 };
 

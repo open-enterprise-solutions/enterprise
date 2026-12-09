@@ -92,7 +92,7 @@ bool ibValueRecordSetObjectSequence::CallAsFunc(const long lMethodNum, ibValue& 
 ibValue ibValueRecordSetObjectSequence::Recorder() const
 {
 	const ibValueMetaObjectSequence* seq = GetSequenceMetaObject();
-	const ibMetaID id = seq != nullptr ? seq->GetRegisterRecorder()->GetMetaID() : 0;
+	const ibAppMetaId id = seq != nullptr ? seq->GetRegisterRecorder()->GetAppMetaId() : 0;
 	return id != 0 && FindKeyValue(id) ? GetKeyValue(id) : ibValue();
 }
 

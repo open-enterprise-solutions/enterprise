@@ -45,7 +45,7 @@ ibDataValue CommandNode(std::initializer_list<std::int64_t> hops, std::int64_t t
 
 TEST(CommandDescriptionMemory, ReadNode_WrittenShape_ReplacesWhatWasHeld)
 {
-	ibCommandDescription held(std::vector<ibMetaID>{ 7 });
+	ibCommandDescription held(std::vector<ibSourceId>{ 7 });
 
 	ASSERT_TRUE(ibCommandDescriptionMemory::ReadNode(CommandNode({ 5, 9 }, ibInterfaceCommandType_Create), held));
 
@@ -57,7 +57,7 @@ TEST(CommandDescriptionMemory, ReadNode_WrittenShape_ReplacesWhatWasHeld)
 
 TEST(CommandDescriptionMemory, ReadNode_RoundTripsWhatWriteNodeWrites)
 {
-	ibCommandDescription written(std::vector<ibMetaID>{ 12, 34 });
+	ibCommandDescription written(std::vector<ibSourceId>{ 12, 34 });
 	written.SetCommandType(ibInterfaceCommandType_Select);
 	ibDataValue value;
 	ASSERT_TRUE(ibCommandDescriptionMemory::WriteNode(value, written));
@@ -69,7 +69,7 @@ TEST(CommandDescriptionMemory, ReadNode_RoundTripsWhatWriteNodeWrites)
 
 TEST(CommandDescriptionMemory, ReadNode_AnotherShape_IsRefusedAndTheBindingStays)
 {
-	ibCommandDescription held(std::vector<ibMetaID>{ 7 });
+	ibCommandDescription held(std::vector<ibSourceId>{ 7 });
 
 	// A name is not a binding.
 	auto named = std::make_shared<ibDataNode>();
@@ -165,7 +165,7 @@ TEST_F(McpFormSetCommand, ANameForAButtonsCommand_IsRefusedWithTheVerbThatBindsI
 	cfg->RenameMetaObject(creator, wxT("Panel"));
 	ASSERT_TRUE(cfg->RunDatabase());
 
-	const std::int64_t formId = (std::int64_t)creator->GetMetaID();
+	const std::int64_t formId = (std::int64_t)creator->GetMetaId();
 
 	// A form command and a button, bound to it the way the studio binds one.
 	{

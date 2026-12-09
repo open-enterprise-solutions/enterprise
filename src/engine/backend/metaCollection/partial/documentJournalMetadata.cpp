@@ -162,16 +162,16 @@ void ibValueMetaObjectDocumentJournal::OnPropertyChanged(ibProperty* property, c
 void ibValueMetaObjectDocumentJournal::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormList->SetValue(metaForm->GetMetaID());
+		m_propertyDefFormList->SetValue(metaForm->GetMetaId());
 }
 
 void ibValueMetaObjectDocumentJournal::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
-	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaID())
+	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetMetaId())
 		m_propertyDefFormList->SetValue(ibNOT_FOUND);
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectDocumentJournal::GetDefaultFormByID(const ibFormID& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectDocumentJournal::GetDefaultFormById(const ibFormId& id) const
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND)
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -180,7 +180,7 @@ ibValueMetaObjectFormBase* ibValueMetaObjectDocumentJournal::GetDefaultFormByID(
 
 // The list shows the documents by date - what a journal is opened to look at - and reads the journal's
 // queryable, which sets each document's access up itself.
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDocumentJournal::CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDocumentJournal::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
 {
 	switch (form_id)
 	{
@@ -214,7 +214,7 @@ bool ibValueMetaObjectDocumentJournal::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyManagerModule->GetName(), m_propertyManagerModule->GetNodeValue());
 	node.SetProperty(m_propertyDocuments->GetName(), m_propertyDocuments->GetNodeValue());
-	node.SetValue(m_propertyDefFormList->GetName(), GetGuidByID(m_propertyDefFormList->GetValueAsInteger()).str());
+	node.SetValue(m_propertyDefFormList->GetName(), GetGuidById(m_propertyDefFormList->GetValueAsInteger()).str());
 	return ibValueMetaObjectGenericData::WriteData(node);
 }
 

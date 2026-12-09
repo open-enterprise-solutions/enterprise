@@ -22,7 +22,7 @@
 // A PICTURE BY ITS NUMBER — its name, its number, the picture.
 struct ibPictureEntry {
 	ibString m_name;
-	ibPictureID m_id;
+	ibPictureId m_id;
 	ibPicture m_picture;
 };
 
@@ -32,15 +32,15 @@ public:
 
 	// A picture under its number, as its SVG. One already there stays, and false says so: the sides of one process
 	// register the same ones (the studio opening a file base loads the backend beside the client).
-	static bool RegisterPicture(const ibString& name, ibPictureID id, const ibString& svg);
-	static bool IsRegisterPicture(ibPictureID id);
+	static bool RegisterPicture(const ibString& name, ibPictureId id, const ibString& svg);
+	static bool IsRegisterPicture(ibPictureId id);
 
 	// The picture of that number, its drawing — none: none registered.
-	static ibPicture GetPicture(ibPictureID id);
+	static ibPicture GetPicture(ibPictureId id);
 	static std::vector<ibPictureEntry> GetArrayPicture();
 };
 
 // Register an SVG written in the source under its number — a second time under one number asserts.
-extern CORE_API bool RegisterPicture(const ibString name, const ibPictureID& id, const ibString& svg);
+extern CORE_API bool RegisterPicture(const ibString name, const ibPictureId& id, const ibString& svg);
 
 #endif

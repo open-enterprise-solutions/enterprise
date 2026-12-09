@@ -27,9 +27,9 @@ enum
 };
 
 void ibDialogPredefinedEditor::ibDataViewPredefinedTreeStore::GetValue(ibVariant& variant,
-	const ibDataViewItem& item, unsigned int col) const
+	const ibDataViewItem& item, ibModelId col) const
 {
-	if (item.GetID() == (void*)1)
+	if (item.GetId() == (void*)1)
 	{
 		if (col == model_name)
 			variant = _("Predefined items");
@@ -38,7 +38,7 @@ void ibDialogPredefinedEditor::ibDataViewPredefinedTreeStore::GetValue(ibVariant
 	}
 
 	ibPredefinedItem* predefined =
-		static_cast<ibPredefinedItem*>(item.GetID());
+		static_cast<ibPredefinedItem*>(item.GetId());
 
 	if (predefined != nullptr) {
 		if (col == model_name)
@@ -52,11 +52,11 @@ void ibDialogPredefinedEditor::ibDataViewPredefinedTreeStore::GetValue(ibVariant
 
 bool ibDialogPredefinedEditor::ibDataViewPredefinedTreeStore::IsContainer(const ibDataViewItem& item) const
 {
-	if (item.GetID() == (void*)1)
+	if (item.GetId() == (void*)1)
 		return true;
 
 	ibPredefinedItem* predefined =
-		static_cast<ibPredefinedItem*>(item.GetID());
+		static_cast<ibPredefinedItem*>(item.GetId());
 
 	// A folder holds; so does any item another stands under — where the kind's items stand under one another (an
 	// account under an account).
@@ -83,7 +83,7 @@ unsigned int ibDialogPredefinedEditor::ibDataViewPredefinedTreeStore::GetFirstFe
 	// every call, which forced the tree to render everything at the root and
 	// never displayed folder nesting even though the backend stored it.
 	const ibPredefinedItem* parentObj = parent.IsOk()
-		? static_cast<const ibPredefinedItem*>(parent.GetID())
+		? static_cast<const ibPredefinedItem*>(parent.GetId())
 		: nullptr;
 
 	for (const auto& object : m_valueMetaObjectHierarchy->GetPredefinedValueArray()) {
@@ -117,8 +117,8 @@ bool IsPicked(const ibPredefinedAttributeDescription& attribute)
 {
 	if (attribute.m_holdsType || !attribute.m_choices.empty())
 		return true;
-	for (const ibClassID& clsid : attribute.m_type.GetClsidList()) {
-		const ibValueTypes held = ibValue::GetVTByID(clsid);
+	for (const ibClassId& clsid : attribute.m_type.GetClsidList()) {
+		const ibValueTypes held = ibValue::GetVTById(clsid);
 		if (held == ibValueTypes::TYPE_STRING || held == ibValueTypes::TYPE_NUMBER || held == ibValueTypes::TYPE_DATE)
 			return false;
 	}
@@ -159,7 +159,7 @@ ibVariant Shown(const ibPredefinedAttributeDescription& attribute, const std::op
 wxString DescribeTypes(const ibTypeDescription& type)
 {
 	wxString described;
-	for (const ibClassID& clsid : type.GetClsidList()) {
+	for (const ibClassId& clsid : type.GetClsidList()) {
 		const ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(clsid);
 		if (ctor == nullptr)
 			continue;
@@ -299,8 +299,8 @@ ibDialogPredefinedEditor::ibDialogPredefinedItem::ibDialogPredefinedItem(ibDialo
 	mainSizer->Add(fields, 0, wxEXPAND | wxALL, kPad * 2);
 
 	// …and the sections whose rows it owns: one in a frame of its own, several on pages.
-	const std::map<ibMetaID, ibPredefinedRowDescriptionVector> noTables;
-	const std::map<ibMetaID, ibPredefinedRowDescriptionVector>& tables = source != nullptr ? source->GetPredefinedTables() : noTables;
+	const std::map<ibAppMetaId, ibPredefinedRowDescriptionVector> noTables;
+	const std::map<ibAppMetaId, ibPredefinedRowDescriptionVector>& tables = source != nullptr ? source->GetPredefinedTables() : noTables;
 	if (m_described.m_tables.size() == 1) {
 		const ibPredefinedTableDescription& table = m_described.m_tables.front();
 		ibStaticBoxSizer<wxBoxSizer>* box = new ibStaticBoxSizer<wxBoxSizer>(wxVERTICAL, this, Caption(table.m_title, table.m_name));
@@ -403,7 +403,7 @@ void ibDialogPredefinedEditor::ibDialogPredefinedItem::AppendAttribute(wxWindow*
 // attribute chosen as an attribute's editor is. Rows are added up to the section's limit; where a row's place means
 // something (row N is dimension N) they move up and down.
 wxSizer* ibDialogPredefinedEditor::ibDialogPredefinedItem::AppendSection(wxWindow* parent,
-	const ibPredefinedTableDescription& table, const std::map<ibMetaID, ibPredefinedRowDescriptionVector>& tables)
+	const ibPredefinedTableDescription& table, const std::map<ibAppMetaId, ibPredefinedRowDescriptionVector>& tables)
 {
 	const int kPad = FromDIP(5);
 	auto section = std::make_unique<ibSectionEditor>();
@@ -569,7 +569,7 @@ bool ibDialogPredefinedEditor::ibDialogPredefinedItem::TakeRow(ibPredefinedRowDe
 	return true;
 }
 
-bool ibDialogPredefinedEditor::ibDialogPredefinedItem::TakeTables(std::map<ibMetaID, ibPredefinedRowDescriptionVector>& tables) const
+bool ibDialogPredefinedEditor::ibDialogPredefinedItem::TakeTables(std::map<ibAppMetaId, ibPredefinedRowDescriptionVector>& tables) const
 {
 	for (const auto& section : m_sections) {
 		if (!section->m_declared->GetValue())
@@ -769,7 +769,7 @@ void ibDialogPredefinedEditor::OnCommandMenu(wxCommandEvent& event)
 		if (selection.IsOk()) {
 
 			ibPredefinedItem* predefined =
-				static_cast<ibPredefinedItem*>(selection.GetID());
+				static_cast<ibPredefinedItem*>(selection.GetId());
 
 			ibDialogPredefinedItem dlg(this, ibNewUniqueGuid, predefined);
 			dlg.SetReadOnly(!m_tableModelStore->IsEnabled(selection, model_name));
@@ -780,7 +780,7 @@ void ibDialogPredefinedEditor::OnCommandMenu(wxCommandEvent& event)
 		if (selection.IsOk()) {
 
 			ibPredefinedItem* predefined =
-				static_cast<ibPredefinedItem*>(selection.GetID());
+				static_cast<ibPredefinedItem*>(selection.GetId());
 
 			ibDialogPredefinedItem dlg(this, predefined->GetPredefinedGuid(), predefined);
 			dlg.SetReadOnly(!m_tableModelStore->IsEnabled(selection, model_name));
@@ -791,7 +791,7 @@ void ibDialogPredefinedEditor::OnCommandMenu(wxCommandEvent& event)
 
 		if (selection.IsOk()) {
 			ibPredefinedItem* predefined =
-				static_cast<ibPredefinedItem*>(selection.GetID());
+				static_cast<ibPredefinedItem*>(selection.GetId());
 
 			DeletePredefinedValue(predefined->GetPredefinedGuid());
 			result = wxID_OK;
@@ -809,7 +809,7 @@ void ibDialogPredefinedEditor::OnItemActivated(ibDataViewEvent& event)
 		m_tableEditor->GetSelection();
 
 	ibPredefinedItem* predefined =
-		static_cast<ibPredefinedItem*>(selection.GetID());
+		static_cast<ibPredefinedItem*>(selection.GetId());
 	if (predefined == nullptr)
 		return;
 

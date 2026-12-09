@@ -145,7 +145,7 @@ ibString RowKeyField(const std::shared_ptr<const ibBackendQueryable>& queryable)
 // The reference twin of this is ReferenceKeyBlob further down; both produce the same storage byte
 // order, which is what makes `uuid = <ref>_RRRef` a real binary compare.
 // Encode a REFERENCE value into its physical _RRRef blob for a keyset compare — SELF-CONTAINED, no metadata:
-// the target metaID is the clsid BODY (dynamic reference clsid = kind|metaID), the guid comes off the value's
+// the target metaId is the clsid BODY (dynamic reference clsid = kind|metaId), the guid comes off the value's
 // own reference object, laid out + byte-swapped EXACTLY as the stored _RRRef (mirrors BuildParentRefPredicate).
 // So `_RRRef OP <blob>` is a real BINARY compare — same bytes the column stores, same order ORDER BY _RRRef
 // sorts. Returns nullptr when v is not a reference (a scalar rides inline).
@@ -262,7 +262,7 @@ ibQueryExprPtr ibColQ(const ibString& qualifier, const ibString& name)
 
 // The tag a primitive is stored under — the PERSISTED vocabulary (ibFieldTypes), the same the codec writes. Empty for a
 // type no tag is kept for.
-ibFieldTypes StoredTagOf(ibClassID target)
+ibFieldTypes StoredTagOf(ibClassId target)
 {
 	return target == g_valueBooleanCLSID ? ibFieldTypes_Boolean
 	     : target == g_valueNumberCLSID  ? ibFieldTypes_Number
@@ -283,7 +283,7 @@ ibFieldTypes StoredTagOf(ibClassID target)
 //
 // Returns the predicate, or NULL when the type asked about is one this column can never hold — the
 // caller then answers the whole test with a constant, which is what "it is not of that type" is.
-ibQueryExprPtr TypeTagTest(const std::shared_ptr<const ibBackendQueryColumn>& col, ibClassID target, const ibString& qual)
+ibQueryExprPtr TypeTagTest(const std::shared_ptr<const ibBackendQueryColumn>& col, ibClassId target, const ibString& qual)
 {
 	if (col == nullptr || target == 0)
 		return nullptr;
@@ -297,7 +297,7 @@ ibQueryExprPtr TypeTagTest(const std::shared_ptr<const ibBackendQueryColumn>& co
 		// ⭐ THE IDS A TYPE ADMITS ARE ONE RANGE (clsid.h), and the server compares it here. A barrier —
 		// `TYPE(CatalogRef)`, `TYPE(AnyRef)` — runs from its own id, which no row carries, to the last its members
 		// can have; a single type is a range of one, an equality. The RAM road asks the same bounds (clsid_admits).
-		const ibClassID last = clsid_admitted_max(target);
+		const ibClassId last = clsid_admitted_max(target);
 		if (last != target)
 			return ibBinOp(ibQueryBinOp::And,
 				ibBinOp(ibQueryBinOp::Ge, referenceType, ibConst(ibValue(ibNumber(static_cast<unsigned long long>(target))))),
@@ -331,7 +331,7 @@ ibQueryExprPtr RowKeyIndexPrefix(const std::shared_ptr<const ibBackendQueryColum
 	const auto& clsids = key->GetTypeDesc().GetClsidList();
 	if (clsids.size() != 1 || !IsReference(*clsids.begin()))
 		return nullptr;
-	const ibClassID own = *clsids.begin();
+	const ibClassId own = *clsids.begin();
 	ibString tagField, classField;
 	for (const ibColumnSlot& slot : DescribeColumnLayout(*key)) {
 		if (slot.m_role == ibColumnRole::Discriminator)      tagField   = slot.m_name;
@@ -916,10 +916,10 @@ std::vector<int> KindsOf(const ibBackendQueryColumn& col, const std::vector<ibCo
 	}
 	const ibTypeDescription& td = col.GetTypeDesc();
 	if (td.GetClsidCount() == 1) {
-		const ibClassID clsid = td.GetFirstClsid();
+		const ibClassId clsid = td.GetFirstClsid();
 		kinds.push_back(IsReference(clsid) ? ibFieldTypes_Reference
 		              : IsEnum(clsid)      ? ibFieldTypes_Enum
-		                                   : ibColumnSpread::TagForValueType(ibValue::GetVTByID(clsid)));
+		                                   : ibColumnSpread::TagForValueType(ibValue::GetVTById(clsid)));
 	}
 	return kinds;
 }
@@ -1236,9 +1236,9 @@ std::shared_ptr<const ibBackendQueryable> ColocatedOwner(const ColocatedLeaves& 
 	// reasoning is kept so the third attempt starts further along than the first two did.
 	//
 	// `ContainColumn` decides by MODEL-ID, on a premise written over it: *"the model-id (attribute
-	// metaID) is application-unique, so each column belongs to exactly one"*. True of attributes, and
+	// metaId) is application-unique, so each column belongs to exactly one"*. True of attributes, and
 	// FALSE of the sources that REPUBLISH them. A register's derived surfaces (Balance, Turnovers,
-	// the totals bundle) publish the register's attributes AS THEMSELVES, metaID included — and
+	// the totals bundle) publish the register's attributes AS THEMSELVES, metaId included — and
 	// deliberately so, because that id is the contract a composed `Value(dimension)` read arrives by
 	// (registerQueryLowering.h says it in as many words). Two surfaces in one query therefore each
 	// answer yes about the other's column.
@@ -1267,9 +1267,9 @@ std::shared_ptr<const ibBackendQueryable> ColocatedOwner(const ColocatedLeaves& 
 	// ⭐⭐ THE EXACT OBJECT FIRST, and only then the question that has to reason.
 	//
 	// `ContainColumn` decides by MODEL-ID, on a premise written over it: *"the model-id (attribute
-	// metaID) is application-unique, so each column belongs to exactly one"*. True of attributes, and
+	// metaId) is application-unique, so each column belongs to exactly one"*. True of attributes, and
 	// FALSE of the sources that REPUBLISH them — a register's derived surfaces (Balance, Turnovers,
-	// the totals bundle) publish the register's attributes AS THEMSELVES, metaID included, because
+	// the totals bundle) publish the register's attributes AS THEMSELVES, metaId included, because
 	// that id is the contract a composed `Value(dimension)` read arrives by. Two surfaces in one
 	// query therefore each answer yes about the other's column, and a first-match loop hands it to
 	// whichever came first.
@@ -1563,11 +1563,11 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 		const ibTypeDescription& td = col->GetTypeValueDesc();
 		if (td.GetClsidCount() == 0)
 			return nullptr;   // a column of no type is the widest composite already, and laid out as no other
-		for (const ibClassID& clsid : td.GetClsidList())
+		for (const ibClassId& clsid : td.GetClsidList())
 			if (!type.ContainType(clsid))
 				type.AppendMetaType(clsid, td.GetTypeData());
 	}
-	std::vector<ibClassID> brought;
+	std::vector<ibClassId> brought;
 	unsigned short length = 1;
 	unsigned char  scale  = 0;
 	for (const ibValue& value : values) {
@@ -1575,7 +1575,7 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 		if (tag != ibFieldTypes_Boolean && tag != ibFieldTypes_Number && tag != ibFieldTypes_Date && tag != ibFieldTypes_String
 		    && tag != ibFieldTypes_Enum && tag != ibFieldTypes_Reference)
 			return nullptr;   // an object no field of a column holds
-		const ibClassID clsid = value.GetClassType();
+		const ibClassId clsid = value.GetClassType();
 		if (type.ContainType(clsid))
 			continue;
 		if (std::find(brought.begin(), brought.end(), clsid) == brought.end())
@@ -1863,7 +1863,7 @@ ibQueryRelPtr ibSubqueryQueryable::GetSourceRelation(const ibString& alias) cons
 // ⚠ OUTSIDE the anonymous namespace above — they are declared with external linkage and callers in
 // other translation units link against them. Put inside it they compile as something else entirely
 // with the same name, which is what happened when I first wrote them (2026-09-06).
-ibValue ibTypeValueOf(const ibClassID& clsid)
+ibValue ibTypeValueOf(const ibClassId& clsid)
 {
 	if (clsid == 0)
 		return ibValue();
@@ -1881,7 +1881,7 @@ ibValue ibTypeValueByName(const ibString& typeName)
 	return type->GetOwnerTypeClass() != 0 ? ibValue(type) : ibValue();
 }
 
-bool ibTypeValueClsid(const ibValue& value, ibClassID& outClsid)
+bool ibTypeValueClsid(const ibValue& value, ibClassId& outClsid)
 {
 	const ibValueType* const type = CastValue<ibValueType>(value);
 	if (type == nullptr || type->GetOwnerTypeClass() == 0)
@@ -1892,9 +1892,9 @@ bool ibTypeValueClsid(const ibValue& value, ibClassID& outClsid)
 
 ibValue ibValueAsType(const ibValue& value, const ibTypeDescription& type)
 {
-	if (type.GetClsidCount() == 1 && ibValue::GetVTByID(type.GetFirstClsid()) < ibValueTypes::TYPE_REFFER) {
+	if (type.GetClsidCount() == 1 && ibValue::GetVTById(type.GetFirstClsid()) < ibValueTypes::TYPE_REFFER) {
 		// A number cast to a string is its digits, as the database's CAST gives them — not its presentation.
-		if (ibValue::GetVTByID(type.GetFirstClsid()) == ibValueTypes::TYPE_STRING && value.GetType() == ibValueTypes::TYPE_NUMBER)
+		if (ibValue::GetVTById(type.GetFirstClsid()) == ibValueTypes::TYPE_STRING && value.GetType() == ibValueTypes::TYPE_NUMBER)
 			return ibValueTypeDescription::AdjustValue(type, ibValue(value.GetPString()));
 		return ibValueTypeDescription::AdjustValue(type, value);
 	}
@@ -1904,7 +1904,7 @@ ibValue ibValueAsType(const ibValue& value, const ibTypeDescription& type)
 	return absent;
 }
 
-std::shared_ptr<const ibBackendQueryColumn> ibTypeTestOf(const ibQueryCondition& c, ibClassID& type)
+std::shared_ptr<const ibBackendQueryColumn> ibTypeTestOf(const ibQueryCondition& c, ibClassId& type)
 {
 	const ibQueryColumnExprPtr& asked = c.m_expr;
 	if (asked == nullptr || asked->m_kind != ibQueryColumnExprKind::ValueAsk || asked->m_valueAsk != ibQueryValueAsk::ValueType
@@ -1986,7 +1986,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const i
 		// ⭐ `VALUETYPE(x) = TYPE(T)` IS A QUESTION ABOUT A STORED FIELD — the tag, or `_RTRef` for a reference
 		// (TypeTagTest) — so, put to a field of the row, it is asked where the field is, as `x REFS T` is. Any other
 		// question put to a value has no SQL (below).
-		ibClassID type = 0;
+		ibClassId type = 0;
 		const std::shared_ptr<const ibBackendQueryColumn> tested = ibTypeTestOf(c, type);
 		if (tested != nullptr && queryable->ContainColumn(tested)) {
 			const ibQueryExprPtr test = TypeTagTest(tested, type, mainQual);
@@ -2582,7 +2582,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildColumnExpr(const std::shared_ptr<const ibBa
 //
 // A reference's identity is (guid, type). ColumnValueFields gives the _RRRef guid; the _RTRef type follows as the
 // tiebreak so an empty reference (all-zero guid) of type A orders distinctly from one of type B — in lockstep with
-// BuildAnchorPredicate and CompareValueLS (reference clsids order by metaID). A single-type / self-reference column
+// BuildAnchorPredicate and CompareValueLS (reference clsids order by metaId). A single-type / self-reference column
 // has a constant _RTRef, so this is a harmless no-op there. The fields are ColumnSortFields — the same an index is
 // built over (ibStructureBatch::CreateIndex), so the engine can walk the index instead of sorting.
 static std::vector<ibQueryExprPtr> SortFieldsOf(const std::shared_ptr<const ibBackendQueryColumn>& col, const ibString& qual)
@@ -2644,7 +2644,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildAnchorPredicate(const std::shared_ptr<const
 
 	// Flatten each sort column into its comparison KEYS: a scalar is one key; a REFERENCE is two — the
 	// _RRRef guid, then the _RTRef type (its clsid) as the tiebreak — matching BuildSortKeys' ORDER BY and
-	// CompareValueLS (reference clsids order by metaID). Both keys read the SAME anchor reference value.
+	// CompareValueLS (reference clsids order by metaId). Both keys read the SAME anchor reference value.
 	std::vector<ibQuerySortKey> keys;
 	std::vector<ibQueryExprPtr> operands;
 	size_t i = 0;
@@ -2661,7 +2661,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildAnchorPredicate(const std::shared_ptr<const
 		operands.push_back(operand(col, v));
 		if (IsReferenceValued(col)) {
 			ibValueReferenceDataObject* refObj = nullptr;
-			const ibClassID clsid = (v.ConvertToValue(refObj) && refObj != nullptr) ? refObj->GetClassType() : 0;
+			const ibClassId clsid = (v.ConvertToValue(refObj) && refObj != nullptr) ? refObj->GetClassType() : 0;
 			keys.push_back({ ibColQ(mainQual, col->GetPhysicalName() + ibFieldSuffix(ibColumnRole::ReferenceType)), dir });
 			operands.push_back(ibConst(ibValue(ibNumber(clsid))));
 		}
@@ -2739,9 +2739,9 @@ ibQueryExprPtr ibMetaIRBuilder::BuildParentRefPredicate(const std::shared_ptr<co
 	// ⚠ A THIRD SPELLING EXISTS IN OLD BASES, AND IT IS NOT THIS PREDICATE'S JOB TO ABSORB IT.
 	//
 	// Rows were found whose parent field holds neither NULL nor the sentinel this builds. Measured,
-	// not guessed: in a base created before `sizeof(ibReference)` went 20 → 16 (the metaID moved out
+	// not guessed: in a base created before `sizeof(ibReference)` went 20 → 16 (the metaId moved out
 	// to the _RTRef column), the column is still 20 bytes wide and every value written back then
-	// carries the metaID in its tail — an EMPTY parent reads `00…00 ec030000`, a real one
+	// carries the metaId in its tail — an EMPTY parent reads `00…00 ec030000`, a real one
 	// `<guid> ec030000`. Today's code binds 16 bytes, the server pads with zeroes, and the compare
 	// matches rows written since and none written before. Those rows are invisible in the tree,
 	// unwritable (the rewrite keys on the same column) and yet readable and deletable.
@@ -6053,7 +6053,7 @@ ibQueryIR ibDbTableProvider::BuildPageIR(const ibDataQuerySpec& spec, const ibRe
 		// (they dedupe by the SELECTED columns); only the physical read was asking the wrong question.
 		//
 		// The projection is the selected columns' own PHYSICAL fields under their own names — no
-		// aliases — so the read side is untouched: GetValue(col) goes on finding `fld<metaID>…`
+		// aliases — so the read side is untouched: GetValue(col) goes on finding `fld<metaId>…`
 		// exactly where it did. A reference dedupes by its type+id pair, which IS its identity.
 		if (spec.m_distinct) {
 			// 🛑⭐⭐ AND ONLY WHEN THE STATEMENT DOES NOT ALREADY PROJECT. The paragraph above is about
@@ -6245,7 +6245,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					//   * the role, because a COMPUTED column's fields belong to OTHER columns and
 					//     share no base with it (the moment's date field is the DATE column's), so
 					//     cutting a base off the field name would cut the wrong string;
-					//   * the physical name, because it is `fld<metaID>` — unique per metatype. Two
+					//   * the physical name, because it is `fld<metaId>` — unique per metatype. Two
 					//     sources both publishing `Ref` (or `PointInTime`) would otherwise write the
 					//     same alias twice, and the engine refuses the statement outright.
 					// The reader spells the same pair, since the declared column carries that physical
@@ -6267,7 +6267,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					// ⚠ …AND A COLUMN PROJECTED ONCE IS NOT PROJECTED AGAIN. The select list is a list of
 					// OUTPUTS, and two outputs may stand over ONE column — the same field asked for twice,
 					// under two names. Their aliases are built from the column's PHYSICAL name, so both
-					// spell `fld<metaID>_TYPE` and the engine refuses the statement:
+					// spell `fld<metaId>_TYPE` and the engine refuses the statement:
 					// `-104 … column FLD1667_TYPE was specified multiple times for derived table Q_SUB0`
 					// (measured 2026-08-24, a report that would not compose).
 					//
@@ -6292,7 +6292,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					// …and QUALIFIED by `innerQual` — the source's own name when it walks, empty otherwise. A join is
 					// one source here too, the composite, whose twins cannot collide.
 					//
-					// ⭐ A REPEATED COLUMN SPELLS ITS ALIAS FROM THE OUTPUT NAME, not from `fld<metaID>`:
+					// ⭐ A REPEATED COLUMN SPELLS ITS ALIAS FROM THE OUTPUT NAME, not from `fld<metaId>`:
 					// the physical name is already taken by the first projection of it, and two items of
 					// one name is the very refusal above. The publisher declares the same spelling for it,
 					// so the two sides keep agreeing.
@@ -6300,7 +6300,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					// it is asked there (DeclareNamedResultAsCte's `spelledByAlias`), because these two
 					// are the halves that must agree about a name.
 					//
-					// `fld<metaID>` was chosen as "unique per metatype", and that is true of ONE table.
+					// `fld<metaId>` was chosen as "unique per metatype", and that is true of ONE table.
 					// A declaration over a JOIN may read two tables of the SAME metatype — a sequence
 					// beside its own borders, a register beside its totals — and then both sides write
 					// `fld1563_D` into one select list: `-104 … column FLD1563_D was specified multiple
@@ -6496,7 +6496,7 @@ std::shared_ptr<const ibBackendQueryable> ibDbTableProvider::ResolveReferenceTar
 	const ibTypeDescription& td = refColumn->GetTypeValueDesc();
 	if (td.GetClsidList().size() != 1)
 		return nullptr;                                  // polymorphic / non-typed -> use ResolveReferenceTargets
-	const ibClassID clsid = td.GetFirstClsid();
+	const ibClassId clsid = td.GetFirstClsid();
 	if (!IsReference(clsid))
 		return nullptr;                                  // KIND straight off the clsid bits — skip non-refs, no metadata lookup
 	const ibMetaData* metaData = queryable->GetMetaData();
@@ -6532,7 +6532,7 @@ std::vector<std::shared_ptr<const ibBackendQueryable>> ReferenceTargetsOf(const 
 		return targets;
 	// ⭐ AN "ANY" — `CatalogRef`, `AnyRef` — names no table: it is every reference it admits, walked as the composite of
 	// them all — the type with its barriers opened (ibOpenBarriers).
-	for (const ibClassID& clsid : ibOpenBarriers(type, metaData).GetClsidList()) {
+	for (const ibClassId& clsid : ibOpenBarriers(type, metaData).GetClsidList()) {
 		if (!IsReference(clsid))
 			continue;                                    // a non-reference alternative of the composite type
 		// An application's reference has its own table.
@@ -6597,7 +6597,7 @@ std::vector<ibQueryableSourceDescriptor*> ibMetaQueryableFactory::GetDescriptors
 
 // What a reference TO this table is — the class of its own empty reference. The empty reference is a word of the
 // metaobject behind the source (ibRefMember), so this provider says it and nobody above has to.
-ibClassID ibDbTableProvider::ResolveReferenceType(const std::shared_ptr<const ibBackendQueryable>& queryable) const
+ibClassId ibDbTableProvider::ResolveReferenceType(const std::shared_ptr<const ibBackendQueryable>& queryable) const
 {
 	ibValue emptyRef;
 	return ResolveQueryConstant(queryable, ibRefMember::EmptyRef, emptyRef) ? emptyRef.GetClassType() : 0;

@@ -30,7 +30,7 @@ struct ibQueryConstructorField
 	// be unfolded", and it is also the key the fields behind it are asked for by — so the shell
 	// never has to look a type up, and a COMPOSITE reference (which the engine cannot dot-walk
 	// through) is simply left at zero and shown as a leaf.
-	ibClassID m_referenceClsid = 0;
+	ibClassId m_referenceClsid = 0;
 	// WHAT IT HOLDS. The explorer node already knows; carrying it here is what lets a host ask a
 	// type question (which aggregates fit this field?) without walking the metadata itself.
 	ibTypeDescription m_type;

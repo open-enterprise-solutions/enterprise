@@ -1,6 +1,6 @@
 #include "propertySource.h"
 #include "backend/backend_exception.h"   // a path that does not resolve raises
-#include "backend/propertyManager/property/variant/variantSource.h"   // GetGuidByID / GetIdByGuid — the hop <-> guid resolve
+#include "backend/propertyManager/property/variant/variantSource.h"   // GetGuidById / GetIdByGuid — the hop <-> guid resolve
 #include "core/serialize/dataBuilder.h"   // ibDataValue — node value (Binary)
 #include "core/description/sourceDescription.h"       // ibSourceDescription / ibSourceHop (the id path the variant holds)
 #include "core/memory/memoryStream.h"           // ibReaderMemory / ibWriterMemory — the guid-keyed node blob
@@ -11,10 +11,10 @@
 
 ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, const ibValueTypes& type)
 {
-	return CreateVariantData(property, ibTypeDescription(ibValue::GetIDByVT(type)));
+	return CreateVariantData(property, ibTypeDescription(ibValue::GetIdByVT(type)));
 }
 
-ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, const ibClassID& clsid)
+ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, const ibClassId& clsid)
 {
 	return CreateVariantData(property, ibTypeDescription(clsid));
 }
@@ -27,7 +27,7 @@ ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, 
 	return ibVariant(new ibVariantSource(propFactory, typeDesc));
 }
 
-ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, const ibMetaID& id)
+ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, const ibSourceId& id)
 {
 	const ibBackendTypeSourceFactory* propFactory = dynamic_cast<const ibBackendTypeSourceFactory*>(property);
 	if (propFactory == nullptr)
@@ -52,10 +52,10 @@ ibVariant ibPropertySource::CreateVariantData(const ibPropertyObject* property, 
 }
 
 ////////////////////////////////////////////////////////////////////////
-ibMetaID ibPropertySource::GetValueAsSource() const { return get_cell_variant<ibVariantSource>()->GetSource(); }
+ibSourceId ibPropertySource::GetValueAsSource() const { return get_cell_variant<ibVariantSource>()->GetSource(); }
 ibGuid ibPropertySource::GetValueAsSourceGuid() const { return get_cell_variant<ibVariantSource>()->GetSourceGuid(); }
 ibTypeDescription& ibPropertySource::GetValueAsTypeDesc(bool fillTypeDesc) const { return get_cell_variant<ibVariantSource>()->GetSourceTypeDesc(fillTypeDesc); }
-void ibPropertySource::SetValue(const ibMetaID& val) { m_propValue = CreateVariantData(m_owner, val); }
+void ibPropertySource::SetValue(const ibSourceId& val) { m_propValue = CreateVariantData(m_owner, val); }
 void ibPropertySource::SetValue(const ibGuid& val, bool fillTypeDesc) { m_propValue = CreateVariantData(m_owner, val, fillTypeDesc); }
 void ibPropertySource::SetValue(const ibTypeDescription& val) { m_propValue = CreateVariantData(m_owner, val); }
 void ibPropertySource::SetValue(const ibSourceDescription& val) { m_propValue = CreateVariantData(m_owner, val); }
@@ -134,7 +134,7 @@ bool ibPropertySource::WriteNodeValue(ibDataValue& value) const
 }
 
 // COPY / PASTE — their OWN binary of the source description: each metaobject hop rides its GUID instead of a raw id.
-// GetGuidByID == the metaobject's GetCommonGuid, which auto-picks the copy-guid while the object is marked for copy.
+// GetGuidById == the metaobject's GetCommonGuid, which auto-picks the copy-guid while the object is marked for copy.
 // PASTE resolves each guid back through GetIdByGuid → THIS application's live id: on a paste the mark landed on the NEW
 // object (paste-guid == copy-guid, ibControlPasteGuard), so it lands on IT, not the surviving original. HEAD (idx 0)
 // is a form-local attribute id → always raw. This format is TRANSIENT — it lives only in the clipboard / paste
@@ -150,13 +150,13 @@ bool ibPropertySource::CopyNodeValue(ibDataValue& value) const
 	writer.w_u32((unsigned int)path.size());
 	size_t idx = 0;
 	for (const ibSourceHop& hop : path) {
-		const ibGuid guid = (idx > 0) ? variant->GetGuidByID((ibMetaID)hop.m_id) : ibNullGuid;   // head is form-local -> raw
+		const ibGuid guid = (idx > 0) ? variant->GetGuidById((ibMetaId)hop.m_id) : ibNullGuid;   // head is form-local -> raw
 		if (guid.isValid()) { writer.w_u8(kHopGuid); writer.w_stringZ(guid.str()); }
 		else                { writer.w_u8(kHopRaw);  writer.w_u32((unsigned int)hop.m_id); }
-		const ibGuid typeGuid = IsMetaValue(hop.m_type) ? variant->GetGuidByID((ibMetaID)clsid_metaID(hop.m_type)) : ibNullGuid;
+		const ibGuid typeGuid = IsMetaValue(hop.m_type) ? variant->GetGuidById((ibMetaId)clsid_metaID(hop.m_type)) : ibNullGuid;
 		if (typeGuid.isValid()) {
 			writer.w_u8(kTypeMeta);
-			writer.w_u64((unsigned long long)clsid_any_of(hop.m_type));   // its kind and metaclass: the type less its metaID
+			writer.w_u64((unsigned long long)clsid_any_of(hop.m_type));   // its kind and metaclass: the type less its metaId
 			writer.w_stringZ(typeGuid.str());
 		}
 		else                    { writer.w_u8(kTypeRaw);  writer.w_u64((unsigned long long)hop.m_type); }
@@ -193,18 +193,18 @@ bool ibPropertySource::PasteNodeValue(const ibDataValue& value)
 		else {
 			id = (ibSourceId)reader.r_u32();
 		}
-		ibClassID type = g_valueUndefinedCLSID;
+		ibClassId type = g_valueUndefinedCLSID;
 		if (reader.eof()) {                 // id read, type missing — take the hop as typeless
 			desc.AppendSource(id, type);
 			break;
 		}
 		if (reader.r_u8() == kTypeMeta) {
-			const ibClassID any = (ibClassID)reader.r_u64();   // the type less its metaID — the pasted object's goes in
+			const ibClassId any = (ibClassId)reader.r_u64();   // the type less its metaId — the pasted object's goes in
 			const ibGuid typeGuid(reader.r_stringZ());
-			type = make_clsid_dynamic((ibClassID)variant->GetIdByGuid(typeGuid), clsid_kind(any), clsid_metaclass(any));
+			type = make_clsid_dynamic((ibClassId)variant->GetIdByGuid(typeGuid), clsid_kind(any), clsid_metaclass(any));
 		}
 		else {
-			type = (ibClassID)reader.r_u64();
+			type = (ibClassId)reader.r_u64();
 		}
 		desc.AppendSource(id, type);
 	}
@@ -228,7 +228,7 @@ namespace {
 ibString MakeTypeString(const ibMetaData* metaData, const ibTypeDescription& typeDesc)
 {
 	ibString strDescr;
-	for (const ibClassID& clsid : typeDesc.GetClsidList()) {
+	for (const ibClassId& clsid : typeDesc.GetClsidList()) {
 		const ibCtorAbstractType* const typeCtor = metaData->GetAvailableCtor(clsid);
 		if (typeCtor != nullptr)
 			strDescr = strDescr.IsEmpty() ? typeCtor->GetClassName() : strDescr + ibT(", ") + typeCtor->GetClassName();
@@ -239,9 +239,9 @@ ibString MakeTypeString(const ibMetaData* metaData, const ibTypeDescription& typ
 // …one of its rows, as the attribute tree's are written (docViewFormEditAttribute.cpp): the label, the path from the
 // attribute (none: not one to bind to), a reference's targets — opened as the tree opens it.
 ibDataNode& AppendSource(ibDataNode& parent, const ibString& label, const std::vector<ibSourceHop>& path,
-	const std::vector<ibMetaID>& refTypes, bool tableSection)
+	const std::vector<ibAppMetaId>& refTypes, bool tableSection)
 {
-	const ibMetaID place = static_cast<ibMetaID>(parent.Children().size() + 1);
+	const ibMetaId place = static_cast<ibMetaId>(parent.Children().size() + 1);
 	ibDataNode& row = parent.AddChild(0, place);
 	row.SetValue(ibProtocol::ibView::ibFormDesigner::Name, label);
 
@@ -257,7 +257,7 @@ ibDataNode& AppendSource(ibDataNode& parent, const ibString& label, const std::v
 
 	if (!refTypes.empty()) {
 		std::vector<ibDataValue> ids;
-		for (const ibMetaID& target : refTypes)
+		for (const ibAppMetaId& target : refTypes)
 			ids.push_back(ibDataValue::Int(target));
 		row.AddField(ibProtocol::ibView::ibFormDesigner::Targets, ibDataValue::Array(std::move(ids)));
 		row.SetValue(ibProtocol::ibView::ibFormDesigner::HasComposition, true);
@@ -348,19 +348,19 @@ bool ibPropertySource::GetProtocolValue(ibDataNode& row, ibReader reader)
 			// …and the classes the desktop's Type row offered (GetTypesByFilter by the control's shape, with what it
 			// holds), in that order (Classes — Type, Name, Picture), as the application names them: the client has none
 			// to name a type by, and the Type row and its window read them so.
-			std::vector<ibClassID> offered;
+			std::vector<ibClassId> offered;
 			ibBackendTypeApplicationFactory::GetTypesByFilter(shape, metaData, offered);
-			for (const ibClassID& clsid : GetValueAsTypeDesc().GetClsidList()) {
+			for (const ibClassId& clsid : GetValueAsTypeDesc().GetClsidList()) {
 				if (std::find(offered.begin(), offered.end(), clsid) == offered.end())
 					offered.push_back(clsid);
 			}
 			ibDataNode& named = row.Child(ibProtocol::ibSchema::ibProperties::Classes);
-			for (const ibClassID& clsid : offered) {
+			for (const ibClassId& clsid : offered) {
 				const ibCtorAbstractType* const ctor = metaData != nullptr
 					? metaData->GetAvailableCtor(clsid) : ibValue::GetAvailableCtor(clsid);
 				if (ctor == nullptr)
 					continue;
-				const ibMetaID place = static_cast<ibMetaID>(named.Children().size() + 1);
+				const ibMetaId place = static_cast<ibMetaId>(named.Children().size() + 1);
 				ibDataNode& entry = named.AddChild(0, place);
 				entry.SetValue(ibProtocol::ibSchema::ibProperties::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
 				entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());

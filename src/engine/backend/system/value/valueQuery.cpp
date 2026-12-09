@@ -437,14 +437,14 @@ ibQueryRamTable ibValueQuerySelect::ReadVisibleRows()
 	// Column i is the output column i, keyed by its ordinal from 1 (DrainIntoSnapshot, queryPackage.cpp).
 	ibQueryRamTable rows;
 	for (size_t i = 0; i < m_schema.size(); ++i)
-		rows.AddColumn(static_cast<ibMetaID>(i + 1), m_schema[i].m_name, m_schema[i].GetTypeDesc());
+		rows.AddColumn(static_cast<ibQueryId>(i + 1), m_schema[i].m_name, m_schema[i].GetTypeDesc());
 
 	// The same two reads a script does with `Next()` and `s.Column` - so the table holds exactly what a walk would show:
 	// the row the walk stands on, when it stands on one, and every row after it.
 	for (bool standing = m_row >= 0 && (m_count < 0 || m_row < m_count); standing || Next(); standing = false) {
 		const long at = rows.AppendRow();
 		for (size_t i = 0; i < m_schema.size(); ++i)
-			rows.SetCell(at, static_cast<ibMetaID>(i + 1), ReadColumn(m_schema[i]));
+			rows.SetCell(at, static_cast<ibQueryId>(i + 1), ReadColumn(m_schema[i]));
 	}
 	return rows;
 }

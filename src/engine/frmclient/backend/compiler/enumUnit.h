@@ -85,11 +85,11 @@ public:
 
 	using ibMembers = std::vector<std::pair<valT, ibString>>;
 
-	ibValueEnumerationVariant(const ibClassID& enumClass, const valT& v, const ibString& word,
+	ibValueEnumerationVariant(const ibClassId& enumClass, const valT& v, const ibString& word,
 		std::shared_ptr<const ibMembers> members)
 		: ibValue(ibValueTypes::TYPE_ENUM), m_classType(enumClass), m_member(v), m_word(word), m_members(std::move(members)) {}
 
-	virtual ibClassID GetClassType() const override { return m_classType; }
+	virtual ibClassId GetClassType() const override { return m_classType; }
 	virtual ibString GetString() const override { return m_word; }
 	virtual ibNumber GetNumber() const override { return ibNumber(static_cast<long>(m_member)); }
 	// The negative range is "no member" — the engine's.
@@ -121,7 +121,7 @@ protected:
 
 private:
 
-	ibClassID                        m_classType;
+	ibClassId                        m_classType;
 	valT                             m_member;
 	ibString                         m_word;
 	std::shared_ptr<const ibMembers> m_members;

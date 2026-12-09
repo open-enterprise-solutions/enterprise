@@ -169,7 +169,7 @@ ibQueryConstructorField ibAnyQueryConstructorModel::WalkFrom(const ibQueryConstr
 	return leaf;
 }
 
-ibClassID ibAnyQueryConstructorModel::ReferenceOfPath(const ibQuerySelect& select,
+ibClassId ibAnyQueryConstructorModel::ReferenceOfPath(const ibQuerySelect& select,
                                                       const std::vector<ibString>& path,
                                                       const ibQueryPackage& package,
                                                       size_t beforeStatement) const
@@ -364,7 +364,7 @@ std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetQualifiedFie
 }
 
 // ONE LEVEL DOWN A REFERENCE — the type of the one class, walked as the overload below walks every type.
-std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetReferenceFields(ibClassID clsid,
+std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetReferenceFields(ibClassId clsid,
                                                                                    const ibString& sourceLabel) const
 {
 	if (clsid == 0)
@@ -382,7 +382,7 @@ std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetReferenceFie
 {
 	std::vector<ibQueryConstructorField> out;
 
-	for (const ibMetaID table : ConvertToMetaIds(typeDesc.GetClsidList())) {
+	for (const ibAppMetaId& table : ConvertToMetaIds(typeDesc.GetClsidList())) {
 		for (ibQueryConstructorField& field : GetTableFields(table)) {
 			field.m_source = sourceLabel;   // the walk stays under the table it started from
 
@@ -399,7 +399,7 @@ std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetReferenceFie
 			// to be offered the fields of BOTH — which is exactly what this same function then does
 			// with the widened type. Dropping the duplicate would have quietly narrowed the walk to
 			// whichever branch happened to be enumerated first.
-			for (const ibClassID& alternative : field.m_type.GetClsidList())
+			for (const ibClassId& alternative : field.m_type.GetClsidList())
 				same->m_type.AppendMetaType(alternative);
 
 			// …and what each branch said of it stands for the union: walkable while either is, referring to one
@@ -416,8 +416,8 @@ std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetReferenceFie
 
 void ibAnyQueryConstructorModel::ResolveReference(ibQueryConstructorField& field) const
 {
-	const std::vector<ibClassID>& clsids = field.m_type.GetClsidList();
-	const std::vector<ibMetaID> tables = ConvertToMetaIds(clsids);
+	const std::vector<ibClassId>& clsids = field.m_type.GetClsidList();
+	const std::vector<ibAppMetaId> tables = ConvertToMetaIds(clsids);
 	field.m_reference      = !tables.empty();
 	field.m_referenceClsid = clsids.size() == 1 && tables.size() == 1 ? clsids.front() : 0;
 }
@@ -429,7 +429,7 @@ std::vector<ibQueryConstructorField> ibAnyQueryConstructorModel::GetReferenceBra
 {
 	std::vector<ibQueryConstructorField> out;
 
-	for (const ibClassID& clsid : typeDesc.GetClsidList()) {
+	for (const ibClassId& clsid : typeDesc.GetClsidList()) {
 		const ibString table = TableOfReference(clsid);
 		if (table.IsEmpty())
 			continue;   // no table behind it — a primitive, a barrier, a report or a data tool
@@ -496,7 +496,7 @@ ibTypeDescription ibAnyQueryConstructorModel::TypeOfCast(const ibQueryAstExpr& c
 	type = ibTypeDescription();
 	if (cast.m_kind != ibQueryAstExprKind::Cast || cast.m_path.size() < 2)
 		return type;
-	const ibClassID reference = ReferenceOfTable(cast.m_path);
+	const ibClassId reference = ReferenceOfTable(cast.m_path);
 	if (reference != 0)
 		type.SetDefaultMetaType(reference);
 	return type;

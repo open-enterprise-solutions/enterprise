@@ -473,7 +473,7 @@ bool ibApplicationCompareView::HasOnlyInAncestor(int recordIndex) const
 
 // The desktop's, by number: the nearest object above the row that the target side has (pull — the left), its id there;
 // 0 — none.
-ibMetaID ibApplicationCompareView::FindTargetParent(
+ibMetaId ibApplicationCompareView::FindTargetParent(
 	const ibMetaDiffRecord& rec, bool pull) const
 {
 	if (m_compareDoc == nullptr || m_compareDoc->GetModel() == nullptr)
@@ -483,7 +483,7 @@ ibMetaID ibApplicationCompareView::FindTargetParent(
 	while (p >= 0) {
 		const ibMetaDiffRecord& parentRec = records[p];
 		if (!parentRec.IsGroup() && !parentRec.IsProperty()) {
-			const ibMetaID candidate = pull
+			const ibMetaId candidate = pull
 				? parentRec.m_leftId
 				: parentRec.m_rightId;
 			if (candidate != 0) return candidate;

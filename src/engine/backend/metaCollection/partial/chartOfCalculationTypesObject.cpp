@@ -32,7 +32,7 @@ ibValueRecordDataObjectChartOfCalculationTypes::ibValueRecordDataObjectChartOfCa
 const ibSourceExplorer* ibValueRecordDataObjectChartOfCalculationTypes::GetSourceExplorer() const
 {
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
-		ibT("Ref"), _("Ref"), m_metaObject->GetMetaID(), GetClassType(),
+		ibT("Ref"), _("Ref"), m_metaObject->GetMetaId(), GetClassType(),
 		false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
@@ -45,7 +45,7 @@ const ibSourceExplorer* ibValueRecordDataObjectChartOfCalculationTypes::GetSourc
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject())
-		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetMetaID()))
+		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
 			m_sourceExplorer.AppendColumn(object, object->GetColumnId());
 
 	for (const auto object : m_metaObject->GetTableArrayObject())

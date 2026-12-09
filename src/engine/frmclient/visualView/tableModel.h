@@ -35,7 +35,7 @@ public:
 
 	long long GetHandle() const { return m_handle; }
 	const ibViewCell* FindCell(long long column) const;
-	ibPictureID GetPicture() const { return m_picture; }
+	ibPictureId GetPicture() const { return m_picture; }
 
 	// The row from its node of a fetch's answer.
 	void Read(const ibProtocolNode& row);
@@ -46,7 +46,7 @@ private:
 	const ibDataViewItem m_parent;   // the row it was fetched under — none: the top
 	bool                 m_container = false;
 	wxString             m_group;    // a group heading's caption
-	ibPictureID          m_picture = 0;
+	ibPictureId          m_picture = 0;
 
 	std::map<long long, ibViewCell> m_cells;
 };
@@ -77,10 +77,10 @@ public:
 	// A cell — the model's column is the column's id (ibValueModelTableBoxColumn builds it so): a boolean as itself, anything else
 	// as the text the server wrote it in; a number stands right by its look. It has a value where the server wrote one: a
 	// folder's only in the first column.
-	virtual void GetValue(ibVariant& variant, const ibDataViewItem& item, unsigned int col) const override;
-	virtual bool HasValue(const ibDataViewItem& item, unsigned col) const override;
-	virtual bool GetAttr(const ibDataViewItem& item, unsigned int col, ibDataViewItemAttr& attr) const override;
-	virtual bool SetValue(const ibVariant& variant, const ibDataViewItem& item, unsigned int col) override;
+	virtual void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override;
+	virtual bool HasValue(const ibDataViewItem& item, ibModelId col) const override;
+	virtual bool GetAttr(const ibDataViewItem& item, ibModelId col, ibDataViewItemAttr& attr) const override;
+	virtual bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override;
 	virtual ibDataViewItem GetParent(const ibDataViewItem& item) const override;
 
 	virtual unsigned int GetFirstFetch(const ibDataViewItem& parent, const ibDataViewItem& anchor, int count,
@@ -98,7 +98,7 @@ public:
 	virtual bool IsPagedModel() const override { return true; }
 	virtual bool HasKeyedRows() const override { return true; }
 
-	virtual ibPictureID GetRowPicture(const ibDataViewItem& item) const override;
+	virtual ibPictureId GetRowPicture(const ibDataViewItem& item) const override;
 
 private:
 

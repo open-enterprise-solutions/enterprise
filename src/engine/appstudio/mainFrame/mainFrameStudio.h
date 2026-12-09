@@ -116,7 +116,7 @@ public:
 	virtual bool Show(bool show = true) override;
 
 	// A metaobject opened on the server - the studio's schema MetaData, Open (ibFrontendMainFrame::OpenForm).
-	virtual bool OpenForm(ibMetaID id, const ibMetaData& metaData) override;
+	virtual bool OpenForm(const ibAppMetaId& id, const ibMetaData& metaData) override;
 	// …and a module at a failure's line - the tree's (ibMetaTreeBase::EditModule), not marked as the run line.
 	virtual void EditModule(const wxString& fileName, const ibGuid& moduleName, int line) override;
 

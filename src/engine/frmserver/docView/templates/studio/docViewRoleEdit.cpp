@@ -45,11 +45,11 @@ bool ibRoleRightsView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ib
 
 	// The desktop's OnCheckItem. Its pass over the open documents (UpdateAllViews, so read-only state and command
 	// greying re-evaluate against the new right) is not here: a view is drawn anew for every frame a client is sent.
-	metaObject->SetRight(role, metaRole->GetMetaID(), args.GetValue<bool>(ibProtocol::ibView::ibCheckTree::Checked));
+	metaObject->SetRight(role, metaRole->GetAppMetaId(), args.GetValue<bool>(ibProtocol::ibView::ibCheckTree::Checked));
 	return true;
 }
 
-ibDataNode& ibRoleRightsView::GroupFor(ibDataNode& root, const ibClassID& clsid)
+ibDataNode& ibRoleRightsView::GroupFor(ibDataNode& root, const ibClassId& clsid)
 {
 	// THE ICON FROM THE TYPE REGISTRY, THE CAPTION FROM THE GROUP'S OWN ANSWER (ibMetaGroupCaption) — the same one the
 	// application tree shows.
@@ -58,7 +58,7 @@ ibDataNode& ibRoleRightsView::GroupFor(ibDataNode& root, const ibClassID& clsid)
 		return root;
 
 	// A group row is named by its place: it carries no object.
-	const ibMetaID place = -static_cast<ibMetaID>(root.Children().size() + 1);
+	const ibMetaId place = -static_cast<ibMetaId>(root.Children().size() + 1);
 	ibDataNode& group = root.AddChild(0, place);
 	const ibString caption = ibMetaGroupCaption(clsid);
 	group.SetValue(ibProtocol::ibView::ibCheckTree::Title, caption.IsEmpty() ? typeCtor->GetClassName() : caption);
@@ -68,7 +68,7 @@ ibDataNode& ibRoleRightsView::GroupFor(ibDataNode& root, const ibClassID& clsid)
 
 ibDataNode& ibRoleRightsView::AppendItem(ibDataNode& parent, ibValueMetaObject* metaObject)
 {
-	ibDataNode& item = parent.AddChild(0, metaObject->GetMetaID());
+	ibDataNode& item = parent.AddChild(0, metaObject->GetAppMetaId());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Title, metaObject->GetName());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(metaObject->GetClassType()));
 	AppendRoles(item, metaObject);
@@ -87,7 +87,7 @@ void ibRoleRightsView::AppendRoles(ibDataNode& item, const ibValueMetaObject* me
 		ibDataNode& right = roles.AddChild(0, 0);
 		right.SetValue(ibProtocol::ibView::ibCheckTree::Name, role->GetName());
 		right.SetValue(ibProtocol::ibView::ibCheckTree::Title, role->GetLabel());
-		right.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaObject->AccessRight(role, metaRole->GetMetaID()));
+		right.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaObject->AccessRight(role, metaRole->GetAppMetaId()));
 		right.SetValue(ibProtocol::ibView::ibCheckTree::ReadOnly, !metaRole->IsEditable());
 	}
 }
@@ -116,7 +116,7 @@ void ibRoleRightsView::FillData(ibDataNode& root)
 	ibASSERT(rootObject);
 
 	// The application's row is its common object's — its rights are the application's own.
-	root.SetMetaId(rootObject->GetMetaID());
+	root.SetMetaId(rootObject->GetAppMetaId());
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Title, rootObject->GetName());
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 	AppendRoles(root, rootObject);
@@ -139,9 +139,9 @@ void ibRoleRightsView::FillData(ibDataNode& root)
 
 	// ⚠ A ROW IS WRITTEN WHOLE BEFORE ITS NEXT SIBLING — see the section editor's (docViewInterfaceEdit.cpp): the groups
 	// gathered first, in the order their first objects come, each written with its objects before the next.
-	std::vector<std::pair<ibClassID, std::vector<ibValueMetaObject*>>> groups;
+	std::vector<std::pair<ibClassId, std::vector<ibValueMetaObject*>>> groups;
 	for (ibValueMetaObject* object : rightful) {
-		const ibClassID clsid = object->GetClassType();
+		const ibClassId clsid = object->GetClassType();
 		auto found = std::find_if(groups.begin(), groups.end(),
 			[&clsid](const auto& group) { return group.first == clsid; });
 		if (found == groups.end())

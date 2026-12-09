@@ -56,7 +56,7 @@ ibValueMetaObjectSection* FindSection(ibMetaData* metaData, const ibString& name
 	long asId = 0;
 	if (nameOrId.ToLong(&asId) && asId > 0)
 		return metaData->FindAnyObjectByFilter<ibValueMetaObjectSection>(
-			static_cast<ibMetaID>(asId), g_metaSectionCLSID, /*use_child_filter*/ true);
+			static_cast<ibMetaId>(asId), g_metaSectionCLSID, /*use_child_filter*/ true);
 
 	return metaData->FindAnyObjectByFilter<ibValueMetaObjectSection>(
 		nameOrId, g_metaSectionCLSID, /*use_child_filter*/ true);
@@ -91,12 +91,12 @@ std::vector<ibString> AllSectionNames(ibMetaData* metaData)
 
 // The ids of every section, at every depth — so "does this object belong anywhere" is one set
 // lookup instead of a walk per object.
-void CollectSectionIds(ibValueMetaObjectSection* where, std::set<ibMetaID>& into)
+void CollectSectionIds(ibValueMetaObjectSection* where, std::set<ibAppMetaId>& into)
 {
 	if (where == nullptr || where->IsDeleted())
 		return;
 
-	into.insert(where->GetMetaID());
+	into.insert(where->GetAppMetaId());
 
 	for (ibValueMetaObjectSection* child : where->GetInterfaceArrayObject())
 		CollectSectionIds(child, into);
@@ -117,12 +117,12 @@ ibString ListNames(const std::vector<ibString>& names)
 
 // An id argument, read only when it really is a number — AsInt raises on anything else, and a
 // caller passing a name where an id belongs deserves a sentence rather than an exception.
-bool ReadId(const ibDataValue& value, ibMetaID& id)
+bool ReadId(const ibDataValue& value, ibAppMetaId& id)
 {
 	if (value.Kind() != ibDataKind::Number)
 		return false;
 
-	id = (ibMetaID)value.AsInt();
+	id = (ibMetaId)value.AsInt();
 	return true;
 }
 
@@ -250,19 +250,19 @@ public:
 		const bool remove = ArgRemove().Flag(params);
 
 		// ONE ID OR MANY, read into one list so the loop below is the only place that knows how.
-		std::vector<ibMetaID> wanted;
+		std::vector<ibAppMetaId> wanted;
 
 		if (auto many = params.FindField(ArgIds().Name())) {
 			if (many->Kind() == ibDataKind::Array)
 				for (const ibDataValue& one : many->AsArray()) {
-					ibMetaID id = 0;
+					ibAppMetaId id = 0;
 					if (ReadId(one, id))
 						wanted.push_back(id);
 				}
 		}
 
 		if (auto one = params.FindField(ArgId().Name())) {
-			ibMetaID id = 0;
+			ibAppMetaId id = 0;
 			if (ReadId(*one, id))
 				wanted.push_back(id);
 		}
@@ -276,7 +276,7 @@ public:
 		std::vector<ibDataValue> failed;
 		bool changed = false;
 
-		for (const ibMetaID& id : wanted) {
+		for (const ibAppMetaId& id : wanted) {
 
 			ibValueMetaObject* object = ibFindMetaObjectById(metaData, id);
 
@@ -307,12 +307,12 @@ public:
 
 			// ALREADY WHERE IT WAS ASKED TO BE — reported as done rather than as a change, so a
 			// caller repeating itself does not see the application go modified for nothing.
-			if (object->IsSetInterface(section->GetMetaID()) == !remove) {
+			if (object->IsSetInterface(section->GetAppMetaId()) == !remove) {
 				done.push_back(ibDataValue::String(object->GetName()));
 				continue;
 			}
 
-			object->SetInterface(section->GetMetaID(), !remove);
+			object->SetInterface(section->GetAppMetaId(), !remove);
 
 			done.push_back(ibDataValue::String(object->GetName()));
 			changed = true;
@@ -322,7 +322,7 @@ public:
 			metaData->Modify(true);
 
 		result.SetValue(ibT("section"), section->GetName());
-		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)section->GetMetaID()));
+		result.AddField(ibT("id"), ibDataValue::Int((std::int64_t)section->GetAppMetaId()));
 		result.AddField(remove ? ibT("removed") : ibT("included"), ibDataValue::Array(done));
 
 		if (!failed.empty())
@@ -441,12 +441,12 @@ public:
 
 				for (ibValueMetaObject* object : everything)
 					if (object != nullptr && !object->IsDeleted()
-						&& object->IsSetInterface(section->GetMetaID())) {
+						&& object->IsSetInterface(section->GetAppMetaId())) {
 
 						std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 						entry->SetValue(ibT("name"), object->GetName());
 						entry->SetValue(ibT("kind"), object->GetClassName());
-						entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetMetaID()));
+						entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
 
 						const auto where = shownIn.find(object);
 						if (where != shownIn.end())
@@ -459,7 +459,7 @@ public:
 
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 				entry->SetValue(ibT("section"), here);
-				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)section->GetMetaID()));
+				entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)section->GetAppMetaId()));
 				entry->AddField(ibT("count"), ibDataValue::Int((std::int64_t)items.size()));
 				entry->AddField(ibT("items"), ibDataValue::Array(items));
 
@@ -478,7 +478,7 @@ public:
 		// be a different question wearing the same word.
 		if (only.IsEmpty()) {
 
-			std::set<ibMetaID> everySection;
+			std::set<ibAppMetaId> everySection;
 
 			for (ibValueMetaObjectSection* object : metaData->GetAnyArrayObject<ibValueMetaObjectSection>(g_metaSectionCLSID))
 				CollectSectionIds(object, everySection);
@@ -507,7 +507,7 @@ public:
 
 				bool anywhere = false;
 
-				for (const ibMetaID& id : everySection)
+				for (const ibAppMetaId& id : everySection)
 					if (object->IsSetInterface(id)) {
 						anywhere = true;
 						break;
@@ -517,7 +517,7 @@ public:
 					std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 					entry->SetValue(ibT("name"), object->GetName());
 					entry->SetValue(ibT("kind"), object->GetClassName());
-					entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetMetaID()));
+					entry->AddField(ibT("id"), ibDataValue::Int((std::int64_t)object->GetAppMetaId()));
 					homeless.push_back(ibDataValue::Child(entry));
 				}
 			}

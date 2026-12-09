@@ -46,7 +46,7 @@ void ExpectApplied(const ibDataNode& from, const ibDataNode& to)
 	EXPECT_TRUE(held == drawn) << "made:  " << held.Write().ToUtf8() << "\ndrawn: " << drawn.Write().ToUtf8();
 }
 
-ibDataNode& Control(ibDataNode& parent, ibMetaID id, const ibString& caption)
+ibDataNode& Control(ibDataNode& parent, ibMetaId id, const ibString& caption)
 {
 	ibDataNode& control = parent.AddChild(0, id);
 	control.SetValue(ibT("Caption"), caption);

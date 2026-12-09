@@ -39,7 +39,7 @@ class ibDialogUserItem : public ibDialog {
 	struct ibDataUserRole {
 		wxString m_strRoleGuid;
 		wxString m_strRoleName;
-		ibRoleID m_miRoleId;
+		ibRoleId m_miRoleId;
 		// Read off the role metaobject beside its name, and written into the membership: the stored
 		// row then says both WHICH role and HOW it combines (ibRoleCompositionMode).
 		ibRoleCompositionMode m_mode = ibRoleCompositionMode_Union;

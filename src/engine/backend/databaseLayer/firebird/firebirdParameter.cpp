@@ -187,7 +187,7 @@ void ibDatabaseParameterFirebird::Set(const ibNumber& dblValue)
 	else if (nType == SQL_INT64)
 	{
 		// ⚠ THE RETURN CODE IS READ. On overflow ToInt leaves `out` UNTOUCHED, so ignoring it wrote a
-		// ZERO — and this branch carries more than money: `_RTRef` holds an ibClassID, an UNSIGNED
+		// ZERO — and this branch carries more than money: `_RTRef` holds an ibClassId, an UNSIGNED
 		// 64-bit value whose plugin range (0x80..0xFF) and raw-FNV ids have the top bit set. A reference
 		// whose type stored as 0 is a row whose identity cannot be read back.
 		//

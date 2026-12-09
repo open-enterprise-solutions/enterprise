@@ -46,7 +46,7 @@ using ibComposerNode = ibValueModelTableBase::ibComposerNode;
 // stub out everything that BuildVisibleView / Get*Fetch / GetRow / GetItem
 // / Insert / Append / Remove don't actually call.
 //
-// `GetValueByMetaID` IS exercised by BuildVisibleView's filter+sort
+// `GetValueByMetaId` IS exercised by BuildVisibleView's filter+sort
 // comparator — we read each row's stored ibValue out of its own
 // m_nodeValues map directly (which is exactly how ibComposerNode is
 // already laid out), so the stub forwards through the row.
@@ -63,15 +63,15 @@ public:
 	virtual ibValueModelColumnCollection* GetColumnCollection() const override {
 		return nullptr;
 	}
-	virtual bool SetValueByMetaID(const ibDataViewItem& item,
-	                              const ibMetaID& id,
+	virtual bool SetValueByMetaId(const ibDataViewItem& item,
+	                              const ibAppMetaId& id,
 	                              const ibValue& value) override {
 		auto* node = GetViewData<ibComposerNode>(item);
 		if (node == nullptr) return false;
 		return node->SetValue(id, value, /*notify*/false);
 	}
-	virtual bool GetValueByMetaID(const ibDataViewItem& item,
-	                              const ibMetaID& id,
+	virtual bool GetValueByMetaId(const ibDataViewItem& item,
+	                              const ibAppMetaId& id,
 	                              ibValue& out) const override {
 		auto* node = GetViewData<ibComposerNode>(item);
 		if (node == nullptr) return false;
@@ -83,14 +83,14 @@ public:
 	// === pure virtuals on ibValueModelTableBase ===================
 	virtual void GetValueByRow(ibVariant& variant,
 	                           const ibDataViewItem& item,
-	                           unsigned int col) const override {
+	                           ibModelId col) const override {
 		auto* node = GetViewData<ibComposerNode>(item);
 		if (node == nullptr) return;
 		if (node->HasColumnValue(col)) node->GetValue(col, variant);
 	}
 	virtual bool SetValueByRow(const ibVariant& variant,
 	                           const ibDataViewItem& item,
-	                           unsigned int col) override {
+	                           ibModelId col) override {
 		auto* node = GetViewData<ibComposerNode>(item);
 		if (node == nullptr) return false;
 		return node->SetValue(col, variant, /*notify*/false);
@@ -102,23 +102,23 @@ public:
 	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override {
 		return nullptr;
 	}
-	virtual ibClassID GetSourceClassType() const override {
-		return ibClassID();
+	virtual ibClassId GetSourceClassType() const override {
+		return ibClassId();
 	}
 };
 
 // Build a row with a single (col, value) pair — enough to exercise filter
 // and sort comparators.  Caller transfers ownership to the model via
 // Insert / Append (notify=false to skip m_modelProvider chain).
-ibComposerNode* MakeRow(const ibMetaID& col, const ibValue& v) {
+ibComposerNode* MakeRow(const ibMetaId& col, const ibValue& v) {
 	auto* row = new ibComposerNode();
 	row->AppendTableValue(col, v);
 	return row;
 }
 
-// Sentinel meta-id for our single test column.  Real metaIDs come from
+// Sentinel meta-id for our single test column.  Real metaIds come from
 // the metadata registry; for a unit test any unique non-zero int works.
-constexpr unsigned int kTestColID = 12345;
+constexpr unsigned int kTestColId = 12345;
 
 } // namespace
 
@@ -127,9 +127,9 @@ constexpr unsigned int kTestColID = 12345;
 // ===========================================================================
 TEST(PagingRamTable, GetRow_ReturnsRawIndex_NotViewPosition) {
 	TestRamModel m;
-	auto* r0 = MakeRow(kTestColID, ibValue(static_cast<int>(10)));
-	auto* r1 = MakeRow(kTestColID, ibValue(static_cast<int>(20)));
-	auto* r2 = MakeRow(kTestColID, ibValue(static_cast<int>(30)));
+	auto* r0 = MakeRow(kTestColId, ibValue(static_cast<int>(10)));
+	auto* r1 = MakeRow(kTestColId, ibValue(static_cast<int>(20)));
+	auto* r2 = MakeRow(kTestColId, ibValue(static_cast<int>(30)));
 	m.Append(r0, /*notify*/false);
 	m.Append(r1, /*notify*/false);
 	m.Append(r2, /*notify*/false);
@@ -140,9 +140,9 @@ TEST(PagingRamTable, GetRow_ReturnsRawIndex_NotViewPosition) {
 	EXPECT_EQ(m.GetRow(ibDataViewItem(r2)), 2L);
 
 	// GetItem mirrors the raw index — save loop relies on this round-trip.
-	EXPECT_EQ(m.GetItem(0).GetID(), r0);
-	EXPECT_EQ(m.GetItem(1).GetID(), r1);
-	EXPECT_EQ(m.GetItem(2).GetID(), r2);
+	EXPECT_EQ(m.GetItem(0).GetId(), r0);
+	EXPECT_EQ(m.GetItem(1).GetId(), r1);
+	EXPECT_EQ(m.GetItem(2).GetId(), r2);
 }
 
 // ===========================================================================
@@ -150,14 +150,14 @@ TEST(PagingRamTable, GetRow_ReturnsRawIndex_NotViewPosition) {
 // ===========================================================================
 TEST(PagingRamTable, Insert_AtIndex_PushesExistingDown) {
 	TestRamModel m;
-	auto* r0 = MakeRow(kTestColID, ibValue(static_cast<int>(1)));
-	auto* r1 = MakeRow(kTestColID, ibValue(static_cast<int>(2)));
-	auto* r2 = MakeRow(kTestColID, ibValue(static_cast<int>(3)));
+	auto* r0 = MakeRow(kTestColId, ibValue(static_cast<int>(1)));
+	auto* r1 = MakeRow(kTestColId, ibValue(static_cast<int>(2)));
+	auto* r2 = MakeRow(kTestColId, ibValue(static_cast<int>(3)));
 	m.Append(r0, false);
 	m.Append(r1, false);
 	m.Append(r2, false);
 
-	auto* inserted = MakeRow(kTestColID, ibValue(static_cast<int>(99)));
+	auto* inserted = MakeRow(kTestColId, ibValue(static_cast<int>(99)));
 	m.Insert(inserted, /*row*/1, false);
 
 	// Expected layout: [r0, inserted, r1, r2]
@@ -177,9 +177,9 @@ TEST(PagingRamTable, Insert_AtIndex_PushesExistingDown) {
 // ===========================================================================
 TEST(PagingRamTable, BuildVisibleView_NoFilterNoSort_IsIdentity) {
 	TestRamModel m;
-	auto* r0 = MakeRow(kTestColID, ibValue(static_cast<int>(10)));
-	auto* r1 = MakeRow(kTestColID, ibValue(static_cast<int>(20)));
-	auto* r2 = MakeRow(kTestColID, ibValue(static_cast<int>(30)));
+	auto* r0 = MakeRow(kTestColId, ibValue(static_cast<int>(10)));
+	auto* r1 = MakeRow(kTestColId, ibValue(static_cast<int>(20)));
+	auto* r2 = MakeRow(kTestColId, ibValue(static_cast<int>(30)));
 	m.Append(r0, false);
 	m.Append(r1, false);
 	m.Append(r2, false);

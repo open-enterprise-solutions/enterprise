@@ -53,7 +53,7 @@ class FRMCLIENT_API ibValueEnumFilterGroupKind : public ibValueEnumeration<ibFil
 public:
 	ibValueEnumFilterGroupKind() : ibValueEnumeration() {}
 	// The class the engine registers it by — what a member is written as (valueComposerSettings.cpp).
-	virtual ibClassID GetClassType() const override { return enum_to_clsid("EN_FGRP"); }
+	virtual ibClassId GetClassType() const override { return enum_to_clsid("EN_FGRP"); }
 	virtual void CreateEnumeration() override {
 		// Captions are the OPERATOR alone — the choice opens on a group's operator cell, and it
 		// must offer what it sets.
@@ -66,7 +66,7 @@ public:
 class FRMCLIENT_API ibValueEnumFilterDisplayMode : public ibValueEnumeration<ibFilterDisplayMode> {
 public:
 	ibValueEnumFilterDisplayMode() : ibValueEnumeration() {}
-	virtual ibClassID GetClassType() const override { return enum_to_clsid("EN_FDSP"); }
+	virtual ibClassId GetClassType() const override { return enum_to_clsid("EN_FDSP"); }
 	virtual void CreateEnumeration() override {
 		AddEnumeration(ibFilterDisplayMode_Normal,       ibT("Normal"),       _("Normal"));
 		AddEnumeration(ibFilterDisplayMode_QuickAccess,  ibT("QuickAccess"),  _("Quick access"));
@@ -79,7 +79,7 @@ public:
 class FRMCLIENT_API ibValueEnumGroupKind : public ibValueEnumeration<ibQueryDimUnfold> {
 public:
 	ibValueEnumGroupKind() : ibValueEnumeration() {}
-	virtual ibClassID GetClassType() const override { return enum_to_clsid("EN_GRPK"); }
+	virtual ibClassId GetClassType() const override { return enum_to_clsid("EN_GRPK"); }
 	virtual void CreateEnumeration() override {
 		AddEnumeration(ibQueryDimUnfold::Elements,      ibT("Elements"),      _("Elements"));
 		AddEnumeration(ibQueryDimUnfold::Hierarchy,     ibT("Hierarchy"),     _("Elements and hierarchy"));
@@ -90,7 +90,7 @@ public:
 class FRMCLIENT_API ibValueEnumComparisonKind : public ibValueEnumeration<ibComparisonKind> {
 public:
 	ibValueEnumComparisonKind() : ibValueEnumeration() {}
-	virtual ibClassID GetClassType() const override { return enum_to_clsid("EN_CMPK"); }
+	virtual ibClassId GetClassType() const override { return enum_to_clsid("EN_CMPK"); }
 	virtual void CreateEnumeration() override {
 		AddEnumeration(ibComparisonKind_Equal,        ibT("Equal"),        _("Equal"));
 		AddEnumeration(ibComparisonKind_NotEqual,     ibT("NotEqual"),     _("Not equal"));
@@ -111,7 +111,7 @@ public:
 class FRMCLIENT_API ibValueEnumSortDirection : public ibValueEnumeration<ibSortDirection> {
 public:
 	ibValueEnumSortDirection() : ibValueEnumeration() {}
-	virtual ibClassID GetClassType() const override { return enum_to_clsid("EN_SDIR"); }
+	virtual ibClassId GetClassType() const override { return enum_to_clsid("EN_SDIR"); }
 	virtual void CreateEnumeration() override {
 		AddEnumeration(ibSortDirection_Ascending,  ibT("Ascending"),  _("Ascending"));
 		AddEnumeration(ibSortDirection_Descending, ibT("Descending"), _("Descending"));

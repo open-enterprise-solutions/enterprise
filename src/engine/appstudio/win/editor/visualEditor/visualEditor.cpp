@@ -115,7 +115,7 @@ ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorHost::ibVisualEditorHost(i
 				// A command dropped on a command bar (the form's or a tablebox's) joins THAT bar — a new item, not a free
 				// button. Its control handed to CreateCommandButton; cleared when the drop is elsewhere.
 				const ibValueFrame* const barOwner = GetCommandBarOwner(hit);
-				m_formHandler->SetPendingDropBar(barOwner != nullptr ? barOwner->GetControlID() : 0);
+				m_formHandler->SetPendingDropBar(barOwner != nullptr ? barOwner->GetControlId() : 0);
 				return target;
 			},
 			[this](const ibFormDragItem& item, ibValueFrame* target) { item.ApplyDrop(m_formHandler, target); }));
@@ -158,7 +158,7 @@ bool ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorHost::OnLeftClickFrom
 		const ibViewCommandBar* const bar = barOwner->GetCommandBar();
 		const ibProtocolNode entry = bar->FindEntryByPosition(bar->GetWindow()->ScreenToClient(wxGetMousePosition()));
 		if (entry.Has(ibProtocol::ibForm::ibCommandBar::Position))
-			m_formHandler->GetObjectTree()->SelectCommandItem(barOwner->GetControlID(),
+			m_formHandler->GetObjectTree()->SelectCommandItem(barOwner->GetControlId(),
 				{ static_cast<unsigned int>(entry.GetInt(ibProtocol::ibForm::ibCommandBar::Position)) });
 		else
 			m_formHandler->SelectObject(barOwner);
@@ -188,7 +188,7 @@ bool ibVisualEditorNotebook::ibVisualEditor::ibVisualEditorHost::OnRightClickFro
 	// ON A COMMAND BAR — the bar's own menu (Add command, Paste), not its owner's (a table's "Add column"): the one its
 	// node in the tree pops, as the desktop's bar popped it (BuildCommandBarToolBar, wxEVT_RIGHT_DOWN).
 	if (const ibValueFrame* const barOwner = GetCommandBarOwner(currentWindow)) {
-		ibValueLayerObject* const layer = m_formHandler->GetObjectTree()->FindEntry(barOwner->GetControlID());
+		ibValueLayerObject* const layer = m_formHandler->GetObjectTree()->FindEntry(barOwner->GetControlId());
 		if (layer == nullptr)
 			return false;
 		ibMenu menu;

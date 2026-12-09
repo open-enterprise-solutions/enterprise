@@ -50,7 +50,7 @@ bool ibSharedAttributeCompositionView::OnClientEvent(ibProtocol::ibEvent::ibKind
 	return true;
 }
 
-ibDataNode& ibSharedAttributeCompositionView::GroupFor(ibDataNode& root, const ibClassID& clsid)
+ibDataNode& ibSharedAttributeCompositionView::GroupFor(ibDataNode& root, const ibClassId& clsid)
 {
 	// THE ICON FROM THE TYPE REGISTRY, THE CAPTION FROM THE GROUP'S OWN ANSWER (ibMetaGroupCaption) — the one the
 	// application tree shows.
@@ -59,7 +59,7 @@ ibDataNode& ibSharedAttributeCompositionView::GroupFor(ibDataNode& root, const i
 		return root;
 
 	// A group row is named by its place: it carries no object.
-	const ibMetaID place = -static_cast<ibMetaID>(root.Children().size() + 1);
+	const ibMetaId place = -static_cast<ibMetaId>(root.Children().size() + 1);
 	ibDataNode& group = root.AddChild(0, place);
 	const ibString caption = ibMetaGroupCaption(clsid);
 	group.SetValue(ibProtocol::ibView::ibCheckTree::Title, caption.IsEmpty() ? typeCtor->GetClassName() : caption);
@@ -72,7 +72,7 @@ ibDataNode& ibSharedAttributeCompositionView::AppendItem(ibDataNode& parent, ibV
 	const ibValueMetaObjectSharedAttribute* const metaSharedAttribute =
 		GetDocument()->ConvertMetaObjectToType<ibValueMetaObjectSharedAttribute>();
 
-	ibDataNode& item = parent.AddChild(0, metaObject->GetMetaID());
+	ibDataNode& item = parent.AddChild(0, metaObject->GetAppMetaId());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Title, metaObject->GetName());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(metaObject->GetClassType()));
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaSharedAttribute->IsCompositionObject(metaObject));
@@ -89,7 +89,7 @@ void ibSharedAttributeCompositionView::FillData(ibDataNode& root)
 	ibASSERT(rootObject);
 
 	// The root wears the APPLICATION's icon, as the section editor's; the desktop's kept the word "Application" on it.
-	root.SetMetaId(rootObject->GetMetaID());
+	root.SetMetaId(rootObject->GetAppMetaId());
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Title, ibString(_("Application")));
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 
@@ -110,9 +110,9 @@ void ibSharedAttributeCompositionView::FillData(ibDataNode& root)
 
 	// ⚠ A ROW IS WRITTEN WHOLE BEFORE ITS NEXT SIBLING — see the section editor's (docViewInterfaceEdit.cpp): the groups
 	// gathered first, in the order their first objects come, each written with its objects before the next.
-	std::vector<std::pair<ibClassID, std::vector<ibValueMetaObject*>>> groups;
+	std::vector<std::pair<ibClassId, std::vector<ibValueMetaObject*>>> groups;
 	for (ibValueMetaObject* object : allowed) {
-		const ibClassID clsid = object->GetClassType();
+		const ibClassId clsid = object->GetClassType();
 		auto found = std::find_if(groups.begin(), groups.end(),
 			[&clsid](const auto& group) { return group.first == clsid; });
 		if (found == groups.end())

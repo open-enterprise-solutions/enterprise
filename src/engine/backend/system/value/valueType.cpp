@@ -11,7 +11,7 @@
 
 //////////////////////////////////////////////////////////////////////
 
-ibValueType::ibValueType(const ibClassID& clsid) :
+ibValueType::ibValueType(const ibClassId& clsid) :
 	ibValue(ibValueTypes::TYPE_VALUE, true)
 {
 	m_clsid = clsid;
@@ -24,7 +24,7 @@ ibValueType::ibValueType(const ibClassID& clsid) :
 ibValueType::ibValueType(const ibString& typeName) :
 	ibValue(ibValueTypes::TYPE_VALUE, true)
 {
-	m_clsid = activeMetaData->GetIDObjectFromString(typeName);
+	m_clsid = activeMetaData->GetIdObjectFromString(typeName);
 }
 
 ibValueType::ibValueType(const ibValue& cObject) :
@@ -41,7 +41,7 @@ ibValueType::ibValueType(const ibValueType& cType) :
 
 ibString ibValueType::GetString() const
 {
-	return activeMetaData->GetNameObjectFromID(m_clsid);
+	return activeMetaData->GetNameObjectFromId(m_clsid);
 }
 
 // The empty type packs nothing, as the client's own empty one comes (Advanced search over a column of types).
@@ -75,10 +75,10 @@ bool ibValueType::DoDeserialize(const ibDataNode& node)
 ibString ibValueTypeDescription::GetString() const
 {
 	ibString presentation;
-	for (const ibClassID& clsid : m_typeDesc.GetClsidList()) {
+	for (const ibClassId& clsid : m_typeDesc.GetClsidList()) {
 		if (!presentation.IsEmpty())
 			presentation << ibT(", ");
-		presentation << activeMetaData->GetNameObjectFromID(clsid);
+		presentation << activeMetaData->GetNameObjectFromId(clsid);
 	}
 	return presentation;
 }
@@ -95,9 +95,9 @@ ibString ibValueTypeDescription::GetString() const
 // (`CatalogRef`, `AnyRef`) the classes its bits spell — clsid_admits, the comparison those gates make
 // themselves; the lookup was paid on every write of a reference and every event raised. A characteristic
 // admits the types of its chart, which no bit says: its gate is asked.
-bool ibValueTypeDescription::AllowValue(const ibTypeDescription& typeDescription, const ibClassID& clsid, const ibMetaData* source)
+bool ibValueTypeDescription::AllowValue(const ibTypeDescription& typeDescription, const ibClassId& clsid, const ibMetaData* source)
 {
-	for (const ibClassID& declared : typeDescription.GetClsidList()) {
+	for (const ibClassId& declared : typeDescription.GetClsidList()) {
 		if (IsMetaValue(declared) && !IsCharacteristic(declared)) {
 			if (clsid_admits(declared, clsid))
 				return true;
@@ -119,7 +119,7 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 
 	if (typeDescription.GetClsidCount() == 1) {
 
-		const ibClassID& clsid = typeDescription.GetFirstClsid();
+		const ibClassId& clsid = typeDescription.GetFirstClsid();
 
 		// 🛑 THE PROCESS MAY HAVE NO ACTIVE APPLICATION AT ALL - a headless tool before it opens one, a test.
 		// This went to `activeMetaData->` unasked, and the column codec reached here with the metadata it had
@@ -170,7 +170,7 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 		return varValue;
 
 	if (typeDescription.ContainType(varValue.GetClassType())) {
-		ibValueTypes vt = ibValue::GetVTByID(varValue.GetClassType());
+		ibValueTypes vt = ibValue::GetVTById(varValue.GetClassType());
 		if (vt < ibValueTypes::TYPE_REFFER) {
 			if (vt == ibValueTypes::TYPE_NUMBER)
 				return ibValue(typeDescription.Adjust(varValue.GetNumber()));
@@ -198,7 +198,7 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 	//
 	// The empty value is not put to the gates — every one lets it through — and becomes below the empty
 	// value of what is declared (0, an empty date, an empty reference).
-	const ibClassID clsid = varValue.GetClassType();
+	const ibClassId clsid = varValue.GetClassType();
 	if (clsid != g_valueUndefinedCLSID && AllowValue(typeDescription, clsid, source))
 		return varValue;
 
@@ -207,7 +207,7 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 		if (source != nullptr ? source->IsRegisterCtor(typeDescription.GetFirstClsid())
 			: ibValue::IsRegisterCtor(typeDescription.GetFirstClsid())) {
 
-			ibValueTypes vt = ibValue::GetVTByID(typeDescription.GetFirstClsid());
+			ibValueTypes vt = ibValue::GetVTById(typeDescription.GetFirstClsid());
 			if (vt < ibValueTypes::TYPE_REFFER) {
 				// 🛑 A VALUE THAT IS *NOT* OF THE TYPE reaches here, and is read as it first - an unlimited string
 				// handed back an Undefined as it came, where its siblings handed back a number and a date: a
@@ -279,11 +279,11 @@ ibValueTypeDescription::ibValueTypeDescription(const ibTypeDescription& typeDesc
 	: ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true), m_typeDesc(typeDescription){
 }
 
-ibValueTypeDescription::ibValueTypeDescription(const std::vector<ibClassID>& array) :
+ibValueTypeDescription::ibValueTypeDescription(const std::vector<ibClassId>& array) :
 	ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true), m_typeDesc(array, Unqualified()){
 }
 
-ibValueTypeDescription::ibValueTypeDescription(const std::vector<ibClassID>& array, ibValueQualifierNumber* qNumber, ibValueQualifierDate* qDate, ibValueQualifierString* qString) :
+ibValueTypeDescription::ibValueTypeDescription(const std::vector<ibClassId>& array, ibValueQualifierNumber* qNumber, ibValueQualifierDate* qDate, ibValueQualifierString* qString) :
 	ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true), m_typeDesc(array,
 		(qNumber ? *qNumber : Unqualified().GetNumberQualifier()), (qDate ? *qDate : Unqualified().GetDateQualifier()), (qString ? *qString : Unqualified().GetStringQualifier())){
 }
@@ -316,18 +316,18 @@ bool ibValueTypeDescription::Init(ibValue** paParams, const long lSizeArray)
 		// A name is asked of the application, which answers its own and the value registry's behind
 		// them (ibMetaData::IsRegisterCtor). A process with no base has the registry alone.
 		const ibMetaData* const metaData = ibApplicationInstance::GetActiveMetaData(ibApplicationInstance::Get(/*required*/ false));
-		std::vector<ibClassID> types;
+		std::vector<ibClassId> types;
 		for (ibString name : ibSplit(paParams[0]->GetString(), ibT(','), ibT('\0'))) {
 			name.Trim(true).Trim(false);
 			if (name.IsEmpty())
 				continue;
 			if (metaData != nullptr ? !metaData->IsRegisterCtor(name) : !ibValue::IsRegisterCtor(name))
 				return false;
-			types.push_back(metaData != nullptr ? metaData->GetIDObjectFromString(name) : ibValue::GetIDObjectFromString(name));
+			types.push_back(metaData != nullptr ? metaData->GetIdObjectFromString(name) : ibValue::GetIdObjectFromString(name));
 		}
 		if (types.empty())
 			return false;
-		for (const ibClassID clsid : types)
+		for (const ibClassId clsid : types)
 			m_typeDesc.AppendMetaType(clsid, qualifiers);
 		return true;
 	}
@@ -340,7 +340,7 @@ bool ibValueTypeDescription::Init(ibValue** paParams, const long lSizeArray)
 			ibASSERT(valType);
 			m_typeDesc.AppendMetaType(valType->GetOwnerTypeClass(), qualifiers);
 		}
-		/*std::sort(m_listTypeClass.begin(), m_listTypeClass.end(), [](const ibClassID& a, const ibClassID& b) {
+		/*std::sort(m_listTypeClass.begin(), m_listTypeClass.end(), [](const ibClassId& a, const ibClassId& b) {
 			return a < b; }
 		);*/
 		return true;
@@ -373,7 +373,7 @@ bool ibValueTypeDescription::AdjustOutValue(const ibValue& varValue, ibValue& ou
 	// A value one of the declared types ADMITS came out as it went in, and says so — the same gate
 	// AdjustValue passed it by.
 	out = AdjustValue(m_typeDesc, varValue);
-	const ibClassID clsid = varValue.GetClassType();
+	const ibClassId clsid = varValue.GetClassType();
 	return m_typeDesc.ContainType(clsid)
 		|| (clsid != g_valueUndefinedCLSID && AllowValue(m_typeDesc, clsid, activeMetaData));
 }

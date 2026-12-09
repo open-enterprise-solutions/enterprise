@@ -13,7 +13,7 @@
 // The protocol names the meaning, not a widget: a node `Static` with its `View`, and each client draws it with what it
 // has (ibProtocol::ibForm::ibProperty::ibStaticView).
 
-constexpr ibClassID g_controlStaticCLSID = control_to_clsid("CT_STAT");
+constexpr ibClassId g_controlStaticCLSID = control_to_clsid("CT_STAT");
 
 class ibValueStatic;
 

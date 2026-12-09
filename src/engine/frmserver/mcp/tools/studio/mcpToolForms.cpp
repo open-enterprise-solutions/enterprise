@@ -206,13 +206,13 @@ ibValuePtr<ibValueForm> OpenForm(const ibDataNode& params, ibString& refusal,
 	if (metaData == nullptr)
 		return nullptr;
 
-	const std::int32_t id = (std::int32_t)ArgForm().Whole(params);
+	const ibAppMetaId id = (std::int32_t)ArgForm().Whole(params);
 	if (id <= 0) {
 		refusal = ibMcpText("Pass the form's NodeId - metadata_get on the owning object lists its forms.");
 		return nullptr;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaID)id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, (ibMetaId)id);
 	if (object == nullptr) {
 		refusal = ibString::Format(ibMcpText("Nothing in this application has id %i."), (int)id);
 		return nullptr;
@@ -284,8 +284,8 @@ ibValuePtr<ibValueForm> OpenObjectForm(const ibDataNode& params, ibString& refus
 	if (metaData == nullptr)
 		return nullptr;
 
-	const std::int32_t id = (std::int32_t)ArgFormOrObject().Whole(params);
-	ibValueMetaObject* object = id > 0 ? ibFindMetaObjectById(metaData, (ibMetaID)id) : nullptr;
+	const ibAppMetaId id = (std::int32_t)ArgFormOrObject().Whole(params);
+	ibValueMetaObject* object = id > 0 ? ibFindMetaObjectById(metaData, (ibMetaId)id) : nullptr;
 	const ibValueMetaObjectRecordData* record =
 		object != nullptr ? object->ConvertToType<ibValueMetaObjectRecordData>() : nullptr;
 	if (record == nullptr)
@@ -316,7 +316,7 @@ void SayControl(ibValueFrame* control, ibDataNode& node)
 	if (control == nullptr)
 		return;
 
-	node.AddField(ibT("controlId"), ibDataValue::Int((std::int64_t)control->GetControlID()));
+	node.AddField(ibT("controlId"), ibDataValue::Int((std::int64_t)control->GetControlId()));
 	node.SetValue(ibT("class"), control->GetClassName());
 
 	// Only when it says something the class has not. An unnamed control answers with its class,
@@ -487,7 +487,7 @@ ibDataValue SayColumns(const ibValueModel::ibValueModelColumnCollection* cols)
 		if (column == nullptr)
 			continue;
 		auto entry = std::make_shared<ibDataNode>();
-		entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnID()));
+		entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnId()));
 		if (const ibPropertyObject* const properties = ColumnProperties(column)) {
 			ibDataNode walked;
 			ibMcpSayProperties(properties, walked);
@@ -581,7 +581,7 @@ bool SetColumns(ibFormAttributeValue* attribute, const ibDataNode& params, ibDat
 		ibWanted one{ *entry, entry->GetValue<ibString>(ibT("Name")) };
 		if (entry->Has(ibT("id"))) {
 			const std::int32_t id = entry->GetValue<std::int32_t>(ibT("id"));
-			one.m_column = cols->GetColumnByID(id);
+			one.m_column = cols->GetColumnById(id);
 			if (one.m_column == nullptr) {
 				refusal = ibString::Format(ibMcpText("'%s' has no column with id %i - form_control lists them."),
 					attribute->GetName(), id);
@@ -628,7 +628,7 @@ bool SetColumns(ibFormAttributeValue* attribute, const ibDataNode& params, ibDat
 	for (unsigned int index = 0; index < cols->GetColumnCount(); ++index) {
 		const ibValueModelColumnInfo* const column = cols->GetColumnInfo(index);
 		if (column != nullptr && !kept.contains(column)) {
-			gone.push_back(column->GetColumnID());
+			gone.push_back(column->GetColumnId());
 			removed.push_back(ibDataValue::String(column->GetColumnName()));
 		}
 	}
@@ -790,7 +790,7 @@ public:
 		const auto named = ibMetaTypeResolver(form->GetMetaData());
 		const auto says = [&named](const ibTypeDescription& type) {
 			ibString holds;
-			for (const ibClassID& clsid : type.GetClsidList()) {
+			for (const ibClassId& clsid : type.GetClsidList()) {
 				const ibString word = named(clsid);
 				if (!word.IsEmpty())
 					holds << (holds.IsEmpty() ? ibT("") : ibT(", ")) << word;
@@ -823,7 +823,7 @@ public:
 						if (column == nullptr)
 							continue;
 						auto entry = std::make_shared<ibDataNode>();
-						entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnID()));
+						entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnId()));
 						entry->SetValue(ibT("name"), column->GetColumnName());
 						if (const ibString holds = says(column->GetColumnType()); !holds.IsEmpty())
 							entry->SetValue(ibT("type"), holds);
@@ -982,7 +982,7 @@ public:
 
 		const std::int32_t wanted = (std::int32_t)ArgControl().Whole(params);
 		if (wanted > 0) {
-			control = form->FindControlByID((ibFormID)wanted);
+			control = form->FindControlById((ibFormId)wanted);
 			if (control == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)wanted);
@@ -1086,7 +1086,7 @@ public:
 		ibValueFrame* parent = form;
 		const std::int32_t into = (std::int32_t)ArgParent().Whole(params);
 		if (into > 0) {
-			parent = form->FindControlByID((ibFormID)into);
+			parent = form->FindControlById((ibFormId)into);
 			if (parent == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)into);
@@ -1289,7 +1289,7 @@ public:
 			control = form;
 			const std::int32_t wanted = (std::int32_t)ArgControl().Whole(params);
 			if (wanted > 0) {
-				control = form->FindControlByID((ibFormID)wanted);
+				control = form->FindControlById((ibFormId)wanted);
 				if (control == nullptr)
 					refusal = ibString::Format(
 						ibMcpText("This form has no control with id %i. form_get lists them."), (int)wanted);
@@ -1442,7 +1442,7 @@ public:
 		}
 		else {
 			const std::int32_t wanted = (std::int32_t)ArgControl().Whole(params);
-			ibValueFrame* control = form->FindControlByID((ibFormID)wanted);
+			ibValueFrame* control = form->FindControlById((ibFormId)wanted);
 			if (control == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)wanted);
@@ -1530,7 +1530,7 @@ public:
 			return false;
 
 		const std::int32_t wanted = (std::int32_t)ArgControl().Whole(params);
-		ibValueFrame* control = form->FindControlByID((ibFormID)wanted);
+		ibValueFrame* control = form->FindControlById((ibFormId)wanted);
 		if (control == nullptr) {
 			refusal = ibString::Format(
 				ibMcpText("This form has no control with id %i. form_get lists them."), (int)wanted);
@@ -1544,8 +1544,8 @@ public:
 		ibValueFrame* into = group;
 		if (ArgParentToMove().Given(params)) {
 			const std::int32_t intoId = (std::int32_t)ArgParentToMove().Whole(params);
-			into = intoId == 0 || intoId == (std::int32_t)form->GetControlID()
-				? static_cast<ibValueFrame*>(form) : form->FindControlByID((ibFormID)intoId);
+			into = intoId == 0 || intoId == (std::int32_t)form->GetControlId()
+				? static_cast<ibValueFrame*>(form) : form->FindControlById((ibFormId)intoId);
 			if (into == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)intoId);
@@ -1965,7 +1965,7 @@ public:
 			return false;
 		}
 
-		ibValueFrame* control = form->FindControlByID((ibFormID)wanted);
+		ibValueFrame* control = form->FindControlById((ibFormId)wanted);
 		if (control == nullptr) {
 			refusal = ibString::Format(
 				ibMcpText("This form has no control with id %i. form_get lists them."), (int)wanted);
@@ -2139,7 +2139,7 @@ public:
 
 		const std::int32_t wanted = (std::int32_t)ArgControl().Whole(params);
 
-		ibValueFrame* control = form->FindControlByID((ibFormID)wanted);
+		ibValueFrame* control = form->FindControlById((ibFormId)wanted);
 		if (control == nullptr) {
 			refusal = ibString::Format(
 				ibMcpText("This form has no control with id %i. form_get lists them."), (int)wanted);
@@ -2155,7 +2155,7 @@ public:
 		}
 
 		// How it sits in its sizer goes with it — its own node holds it (ibValueFrame::GetSizerItem).
-		ibDataNode copied(control->GetClassType(), control->GetControlID());
+		ibDataNode copied(control->GetClassType(), control->GetControlId());
 
 		if (!control->SaveNode(copied)) {
 			refusal = ibString::Format(ibMcpText("'%s' could not be copied."),
@@ -2230,7 +2230,7 @@ public:
 		ibValueFrame* parent = form;
 		const std::int32_t into = (std::int32_t)ArgParent().Whole(params);
 		if (into > 0) {
-			parent = form->FindControlByID((ibFormID)into);
+			parent = form->FindControlById((ibFormId)into);
 			if (parent == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)into);
@@ -2260,7 +2260,7 @@ public:
 
 		creator->GetMetaData()->Modify(true);
 
-		result.AddField(ibT("controlId"), ibDataValue::Int((std::int64_t)pasted->GetControlID()));
+		result.AddField(ibT("controlId"), ibDataValue::Int((std::int64_t)pasted->GetControlId()));
 		result.SetValue(ibT("class"), pasted->GetClassName());
 		result.SetValue(ibT("name"), pasted->GetControlName());
 		result.SetValue(ibT("copiedFrom"), slot.m_name);
@@ -2320,7 +2320,7 @@ public:
 		const std::int32_t into = (std::int32_t)ArgParent().Whole(params);
 
 		if (into > 0) {
-			parent = form->FindControlByID((ibFormID)into);
+			parent = form->FindControlById((ibFormId)into);
 			if (parent == nullptr) {
 				refusal = ibString::Format(
 					ibMcpText("This form has no control with id %i. form_get lists them."), (int)into);

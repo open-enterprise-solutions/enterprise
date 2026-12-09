@@ -105,7 +105,7 @@ const ibValueMetaObjectGenericData* ibValueForm::GetMetaObject() const
 	// the form's own application. Same resolve the attribute tree uses (ConvertToMetaIds) — metadata, not a live value.
 	const ibMetaData* metaData = GetMetaData();
 	if (metaData != nullptr) {
-		const std::vector<ibMetaID> targets = ibValueReferenceDataObject::ConvertToMetaIds(mainAttr->GetTypeDesc().GetClsidList(), metaData);
+		const std::vector<ibAppMetaId> targets = ibValueReferenceDataObject::ConvertToMetaIds(mainAttr->GetTypeDesc().GetClsidList(), metaData);
 		if (!targets.empty())
 			return metaData->FindAnyObjectByFilter<ibValueMetaObjectGenericData>(targets.front(), true);
 	}
@@ -151,7 +151,7 @@ bool ibValueForm::GetCommandByHop(const ibCommandHop& hop, ibValue& out)
 	}
 	// (5) a standard ACTION on the FORM's OWN bus — the form is the action's runtime (the caller runs CallAsAction).
 	auto actions = GetStandardCommands(GetTypeForm());
-	if (!actions.GetNameByID((ibActionID)hop.m_id).IsEmpty()) {
+	if (!actions.GetNameById((ibActionId)hop.m_id).IsEmpty()) {
 		out = static_cast<const ibValue*>(this);
 		return true;
 	}

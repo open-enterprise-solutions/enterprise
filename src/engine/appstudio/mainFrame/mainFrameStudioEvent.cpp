@@ -179,7 +179,7 @@ std::vector<ibMetaDiffRecord> ReadCompareRecords(const ibProtocolNode& answer)
 		if (!group.IsEmpty()) {
 			unsigned long long clsid = 0;
 			group.ToULongLong(&clsid);
-			rec.m_groupClsid = static_cast<ibClassID>(clsid);
+			rec.m_groupClsid = static_cast<ibClassId>(clsid);
 		}
 		rec.m_propertyName = row.GetString(ibProtocol::ibSchema::ibApplicationCompare::Property);
 		rec.m_leftValue = row.GetString(ibProtocol::ibSchema::ibApplicationCompare::Left);
@@ -189,10 +189,10 @@ std::vector<ibMetaDiffRecord> ReadCompareRecords(const ibProtocolNode& answer)
 		if (!picture.IsEmpty()) {
 			unsigned long long clsid = 0;
 			picture.ToULongLong(&clsid);
-			rec.m_iconClsid = static_cast<ibClassID>(clsid);
+			rec.m_iconClsid = static_cast<ibClassId>(clsid);
 		}
-		rec.m_leftId = static_cast<ibMetaID>(row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::LeftId));
-		rec.m_rightId = static_cast<ibMetaID>(row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::RightId));
+		rec.m_leftId = static_cast<ibMetaId>(row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::LeftId));
+		rec.m_rightId = static_cast<ibMetaId>(row.GetInt(ibProtocol::ibSchema::ibApplicationCompare::RightId));
 		records.push_back(std::move(rec));
 	}
 	return records;

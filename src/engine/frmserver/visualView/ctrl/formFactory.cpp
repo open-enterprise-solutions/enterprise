@@ -4,7 +4,7 @@
 
 #include <unordered_set>
 
-ibValueFrame* ibValueForm::NewObject(const ibClassID& clsid, ibValueFrame* controlParent, const ibValue& generateId)
+ibValueFrame* ibValueForm::NewObject(const ibClassId& clsid, ibValueFrame* controlParent, const ibValue& generateId)
 {
 	if (ibValue::IsRegisterCtor(clsid)) {
 		ibValuePtr<ibValueFrame> newControl;
@@ -74,7 +74,7 @@ void ibValueForm::ResolveNameConflict(ibValueFrame* control)
 	ibString strControlName;
 	for (const auto valueControl : control->GetOwnerForm()->GetControlList()) {
 
-		if (0 == valueControl->GetControlID())
+		if (0 == valueControl->GetControlId())
 			continue;
 		if (control == valueControl)
 			continue;
@@ -100,8 +100,8 @@ void GenerateId(ibValueFrame* object)
 {
 	for (unsigned int idx = 0; idx < object->GetChildCount(); idx++)
 		GenerateId(object->GetChild(idx));
-	if (object->GetControlID() == 0)
-		object->GenerateNewID();
+	if (object->GetControlId() == 0)
+		object->GenerateNewId();
 }
 
 // …and taken off — a pasted copy's were those of the form it was copied from (the desktop's ResetId).
@@ -109,7 +109,7 @@ void ResetId(ibValueFrame* object)
 {
 	for (unsigned int idx = 0; idx < object->GetChildCount(); idx++)
 		ResetId(object->GetChild(idx));
-	object->SetControlID(0);
+	object->SetControlId(0);
 }
 
 // The names of a control and of what is in it made unique on its form — a pasted copy's (the desktop's PasteObject).

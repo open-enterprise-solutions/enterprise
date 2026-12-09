@@ -105,7 +105,7 @@ bool ibValueRecordManagerObject::ExistData()
 			ibDataQueryBuilder q;
 			q.From(m_metaObject->GetQueryable());
 			for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-				ibValue retValue; m_recordLine->GetValueByMetaID(object->GetMetaID(), retValue);
+				ibValue retValue; m_recordLine->GetValueByMetaId(object->GetAppMetaId(), retValue);
 				ibRegWhereKeyValue(q, m_metaObject, object, retValue);
 			}
 			ibReadPageRequest page;
@@ -129,12 +129,12 @@ bool ibValueRecordManagerObject::ExistData()
 // record of the register (measured 2026-09-17: twenty deletes of one price each left a table of five rows).
 bool ibValueRecordManagerObject::ReadData(const ibUniqueKeyPair& key)
 {
-	std::vector<std::pair<ibMetaID, ibValue>> filled;
+	std::vector<std::pair<ibAppMetaId, ibValue>> filled;
 	if (m_recordLine != nullptr)
 		for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 			ibValue value;
-			m_recordLine->GetValueByMetaID(object->GetMetaID(), value);
-			filled.emplace_back(object->GetMetaID(), value);
+			m_recordLine->GetValueByMetaId(object->GetAppMetaId(), value);
+			filled.emplace_back(object->GetAppMetaId(), value);
 		}
 	m_recordLine = nullptr;   // the set is read afresh; the line it held goes with it
 
@@ -148,7 +148,7 @@ bool ibValueRecordManagerObject::ReadData(const ibUniqueKeyPair& key)
 	m_recordSet->m_selected = ibValueRecordSetObject::ibSelection::NotSelected;
 	PrepareEmptyObject(nullptr);
 	for (const auto& field : filled)
-		m_recordLine->SetValueByMetaID(field.first, field.second);
+		m_recordLine->SetValueByMetaId(field.first, field.second);
 	return false;
 }
 
@@ -160,8 +160,8 @@ ibUniqueKeyPair ibRecordKeyOf(const ibValueMetaObjectRegisterData* meta, ibValue
 	if (line != nullptr)
 		for (const auto object : meta->GetGenericDimensionArrayObject()) {
 			ibValue value;
-			line->GetValueByMetaID(object->GetMetaID(), value);
-			values.insert_or_assign(object->GetMetaID(), value);
+			line->GetValueByMetaId(object->GetAppMetaId(), value);
+			values.insert_or_assign(object->GetColumnId(), value);
 		}
 	key.SetKeyValues(values);
 	return key;
@@ -192,9 +192,9 @@ bool ibValueRecordManagerObject::SaveData(bool replace)
 	m_recordSet->m_keyValues.clear();
 	ibASSERT(m_recordLine);
 	for (const auto object : m_metaObject->GetGenericDimensionArrayObject()) {
-		ibValue retValue; m_recordLine->GetValueByMetaID(object->GetMetaID(), retValue);
+		ibValue retValue; m_recordLine->GetValueByMetaId(object->GetAppMetaId(), retValue);
 		m_recordSet->m_keyValues.insert_or_assign(
-			object->GetMetaID(), retValue
+			object->GetMetaId(), retValue
 		);
 	}
 	if (m_recordSet->WriteRecordSet(replace, false)) {

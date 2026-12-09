@@ -8,7 +8,7 @@
 // ibUniqueKey      — the ONE key object.  It holds EITHER a reference (a
 //                    single m_objGuid — Catalogs, Documents, Charts, Enums,
 //                    and the FORM-INSTANCE identity of any open form) OR a
-//                    composite (m_keyValues, a metaID → ibValue map — a
+//                    composite (m_keyValues, a metaId → ibValue map — a
 //                    register's recorder+line / period+dimensions).  A
 //                    model's GetItemKey(item) fills whichever fits its kind;
 //                    the caller reads GetGuid() or GetKeyValues() as needed.
@@ -47,8 +47,8 @@ public:
 	// the model's kind. Accessors live in the base so both key shapes share them.
 	const ibRowMetaValues& GetKeyValues() const { return m_keyValues; }
 	void SetKeyValues(const ibRowMetaValues& keys) { m_keyValues = keys; }
-	bool FindKey(const ibMetaID& id) const;
-	ibValue GetKey(const ibMetaID& id) const;
+	bool FindKey(const ibQueryId& id) const;
+	ibValue GetKey(const ibQueryId& id) const;
 
 	// Valid when the guid is non-zero OR the composite is populated. Pair overrides to require the composite.
 	virtual bool IsOk() const;

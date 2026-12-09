@@ -82,7 +82,7 @@ public:
 		const std::shared_ptr<const ibBackendQueryColumn>& refColumn) const override;
 	virtual std::vector<std::shared_ptr<const ibBackendQueryable>> ResolveReferenceTargets(const std::shared_ptr<const ibBackendQueryable>& queryable,
 		const std::shared_ptr<const ibBackendQueryColumn>& refColumn) const override;
-	virtual ibClassID ResolveReferenceType(const std::shared_ptr<const ibBackendQueryable>& queryable) const override;
+	virtual ibClassId ResolveReferenceType(const std::shared_ptr<const ibBackendQueryable>& queryable) const override;
 	virtual bool ResolveQueryConstant(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibString& member, ibValue& out) const override;
 
 	// The flat list read from this base is in hand: the references it made — this base's own — are told

@@ -156,10 +156,10 @@ void WriteRecords(const std::vector<ibMetaDiffRecord>& records, ibDataNode& resu
 			}
 			if (rec.m_left != nullptr)
 				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::LeftId,
-					static_cast<std::int32_t>(rec.m_left->GetMetaID()));
+					static_cast<std::int32_t>(rec.m_left->GetMetaId()));
 			if (rec.m_right != nullptr)
 				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::RightId,
-					static_cast<std::int32_t>(rec.m_right->GetMetaID()));
+					static_cast<std::int32_t>(rec.m_right->GetMetaId()));
 			// Side summaries for object rows (name on each side).
 			if (rec.m_left != nullptr)
 				row.SetValue(ibProtocol::ibSchema::ibApplicationCompare::Left, rec.m_left->GetName());
@@ -208,7 +208,7 @@ bool ApplyReplace(ibMetaData* targetMeta, ibMetaData* sourceMeta,
 		return false;
 	ibReaderMemory reader(writer.pointer(), writer.size());
 	const ibGuid sourceGuid = source->GetGuid();
-	const ibClassID sourceClsid = source->GetClassType();
+	const ibClassId sourceClsid = source->GetClassType();
 	if (!targetMeta->RemoveMetaObject(target, parent))
 		return false;
 	ibValueMetaObject* const newObj = targetMeta->PasteMetaObject(sourceClsid, parent, reader);
@@ -218,7 +218,7 @@ bool ApplyReplace(ibMetaData* targetMeta, ibMetaData* sourceMeta,
 	return true;
 }
 
-ibValueMetaObject* FindById(ibMetaData* meta, std::int32_t id)
+ibValueMetaObject* FindById(ibMetaData* meta, const ibAppMetaId& id)
 {
 	return (meta != nullptr && id > 0) ? ibFindMetaObjectById(meta, id) : nullptr;
 }
@@ -270,9 +270,9 @@ std::function<void()> ibSchemaApplicationCompare::Command(const ibSession& sessi
 
 	struct ibOpSpec {
 		ibOp op = ibOp::Add;
-		std::int32_t leftId = 0;
-		std::int32_t rightId = 0;
-		std::int32_t parentId = 0;
+		ibAppMetaId leftId = 0;
+		ibAppMetaId rightId = 0;
+		ibAppMetaId parentId = 0;
 	};
 	// No ops — the rows chosen were all of a kind the tab does not send (a reorder): nothing applied, and said so, as the
 	// desktop's "applied to 0".
@@ -281,9 +281,9 @@ std::function<void()> ibSchemaApplicationCompare::Command(const ibSession& sessi
 		for (const ibDataNode& node : opsNode->Children()) {
 			ibOpSpec spec;
 			spec.op = static_cast<ibOp>(node.GetValue<std::int32_t>(ibProtocol::ibSchema::ibApplicationCompare::Op));
-			spec.leftId = node.GetValue<std::int32_t>(ibProtocol::ibSchema::ibApplicationCompare::LeftId);
-			spec.rightId = node.GetValue<std::int32_t>(ibProtocol::ibSchema::ibApplicationCompare::RightId);
-			spec.parentId = node.GetValue<std::int32_t>(ibProtocol::ibSchema::ibApplicationCompare::ParentId);
+			spec.leftId = node.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibApplicationCompare::LeftId);
+			spec.rightId = node.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibApplicationCompare::RightId);
+			spec.parentId = node.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibApplicationCompare::ParentId);
 			specs.push_back(spec);
 		}
 	}

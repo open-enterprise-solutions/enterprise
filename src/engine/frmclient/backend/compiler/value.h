@@ -68,8 +68,8 @@ public:
 
 	// The types the server named — their NAMES and PICTURES as it wrote them with them (a type property's offer), what a
 	// type is offered by (the type picker). The client has no registry of types.
-	static ibCtorAbstractType* GetAvailableCtor(const ibClassID& clsid);
-	static void RegisterCtor(const ibClassID& clsid, const ibString& className, const wxIcon& classIcon = wxNullIcon);
+	static ibCtorAbstractType* GetAvailableCtor(const ibClassId& clsid);
+	static void RegisterCtor(const ibClassId& clsid, const ibString& className, const wxIcon& classIcon = wxNullIcon);
 	// …a list of them as the server writes it (Classes: Type, Name, Picture — a composer's view and its answers), each
 	// under its name; one held under that name already is not made again: its picture is a GDI icon each time.
 	static void ReadClasses(const ibProtocolNode& classes);
@@ -94,10 +94,10 @@ public:
 class ibValueSerializable : public ibValue {
 public:
 
-	ibValueSerializable(const ibClassID& clsid, const ibDataNode& node, const ibString& presentation)
+	ibValueSerializable(const ibClassId& clsid, const ibDataNode& node, const ibString& presentation)
 		: ibValue(ibValueTypes::TYPE_VALUE), m_classType(clsid), m_node(node), m_presentation(presentation) {}
 
-	virtual ibClassID GetClassType() const override { return m_classType; }
+	virtual ibClassId GetClassType() const override { return m_classType; }
 	virtual ibString GetString() const override { return m_presentation; }
 
 	// Two are the same when the server wrote them the same: their class, and their payloads as written — of any kind
@@ -111,7 +111,7 @@ protected:
 
 private:
 
-	ibClassID  m_classType;
+	ibClassId  m_classType;
 	ibDataNode m_node;
 	ibString   m_presentation;
 };

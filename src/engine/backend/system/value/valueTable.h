@@ -64,13 +64,13 @@ public:
 		public:
 
 			ibValueModelTableColumnInfo();
-			ibValueModelTableColumnInfo(unsigned int colId, const ibString& colName, const ibTypeDescription& typeDescription, const ibString& caption, int width);
+			ibValueModelTableColumnInfo(ibModelId colId, const ibString& colName, const ibTypeDescription& typeDescription, const ibString& caption, int width);
 			virtual ~ibValueModelTableColumnInfo();
 
 			// --- column accessors — name / caption / type read & write THROUGH the property variant (the
 			// single source of truth); id + width are plain identity / layout members. ------------------------
-			virtual unsigned int GetColumnID() const { return m_columnID; }
-			virtual void SetColumnID(unsigned int col) { m_columnID = col; }
+			virtual ibModelId GetColumnId() const { return m_columnId; }
+			virtual void SetColumnId(ibModelId col) { m_columnId = col; }
 			virtual ibString GetColumnName() const { return m_propertyName->GetValueAsString(); }
 			virtual void SetColumnName(const ibString& name) { m_propertyName->SetValue(name); }
 			virtual ibString GetColumnCaption() const { return m_propertyCaption->GetValueAsTranslateString(); }
@@ -127,8 +127,8 @@ public:
 			// SINGLE SOURCE OF TRUTH = the property variants (NOT a parallel member array): every accessor
 			// reads / writes THROUGH the property, exactly like ibFormAttribute — an inspector edit and a
 			// runtime / explorer read see the same value, nothing to mirror or drift. Only the identity
-			// (m_columnID) and the non-editable width are plain members. Members grouped last, per convention.
-			unsigned int m_columnID = 0;
+			// (m_columnId) and the non-editable width are plain members. Members grouped last, per convention.
+			ibModelId m_columnId = 0;
 			int m_columnWidth = 0;
 
 			ibPropertyCategory* m_categoryCommon = ibPropertyObject::CreatePropertyCategory(ibT("Common"), _("General"));
@@ -162,8 +162,8 @@ public:
 			unsigned int max_id = 0;
 
 			for (auto& col : m_listColumnInfo) {
-				if (max_id < col->GetColumnID()) {
-					max_id = col->GetColumnID();
+				if (max_id < col->GetColumnId()) {
+					max_id = col->GetColumnId();
 				}
 			}
 
@@ -183,7 +183,7 @@ public:
 			return m_listColumnInfo.emplace_back(colInfo);
 		}
 
-		virtual void RemoveColumn(unsigned int col) {
+		virtual void RemoveColumn(ibModelId col) {
 
 			// Same reason as AddColumn: dropping a column erases a cell from every row.
 			if (m_ownerTable == nullptr)
@@ -197,7 +197,7 @@ public:
 
 			auto it = std::find_if(m_listColumnInfo.begin(), m_listColumnInfo.end(),
 				[col](ibValueModelTableColumnInfo* colInfo) {
-					return col == colInfo->GetColumnID();
+					return col == colInfo->GetColumnId();
 				}
 			);
 
@@ -218,10 +218,10 @@ public:
 
 		// The column's type by id, as the column holds it — read per cell by the table, which a copy per cell
 		// (GetColumnType answers by value) made a share of reading a register into a table (MEASURED 2026-09-14).
-		const ibTypeDescription& GetColumnTypeDesc(unsigned int col) const {
+		const ibTypeDescription& GetColumnTypeDesc(ibModelId col) const {
 			static const ibTypeDescription none;
 			for (const auto& colInfo : m_listColumnInfo)
-				if (colInfo->GetColumnID() == col)
+				if (colInfo->GetColumnId() == col)
 					return colInfo->GetTypeDesc();
 			return none;
 		}
@@ -262,14 +262,14 @@ public:
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 
 	//set meta/get meta
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) {
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal) {
 		ibComposerNode* node = GetViewData<ibComposerNode>(item);
 		if (node == nullptr)
 			return false;
 		return node->SetValue(id, ibValueTypeDescription::AdjustValue(m_tableColumnCollection->GetColumnTypeDesc(id), varMetaVal), true);
 	}
 
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& pvarMetaVal) const {
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const {
 		ibComposerNode* node = GetViewData<ibComposerNode>(item);
 		if (node == nullptr)
 			return false;
@@ -291,9 +291,9 @@ public:
 
 	// implementation of base class virtuals to define model
 	virtual void GetValueByRow(ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) const override;
+		const ibDataViewItem& row, ibModelId col) const override;
 	virtual bool SetValueByRow(const ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) override;
+		const ibDataViewItem& row, ibModelId col) override;
 
 #pragma region _tabular_data_
 	// --- ibSourceDataObject — the value-table IS a form data SOURCE (a RAM table carries no metaobject) ---------
@@ -334,7 +334,7 @@ public:
 	// runs them by id on the front-passed row (no shared base set — each model ships its own).
 	enum { eAddValue = 1, eCopyValue, eEditValue = 3 | eStartEditingFlag, eDeleteValue = 4,
 		eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };   // Edit's id carries the front-edit flag
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override {
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {
 		commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
 		commands.emplace_back(eCopyValue,    ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
 		commands.emplace_back(eEditValue,    ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
@@ -352,7 +352,7 @@ public:
 	}
 
 	// Each command on the SELECTED row; Add also takes the anchor — the row a person is inside, what the new row inherits.
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override {
 		switch (lNumAction) {
 		case eAddValue:    AddValue(ctx.m_selection, ctx.m_anchor);   break;   // where it goes · what it inherits
 		case eCopyValue:   CopyValue(ctx.m_selection);   break;
@@ -376,7 +376,7 @@ public:
 	// of this table is, and the row appended once. What turns a reading into a table (a register's Get and GetBase,
 	// ToValueTable) used to add an empty row — every column's default made, a reference's through the registry — and then
 	// set each cell through a row object made and dropped for it (stack samples 2026-09-14, Debug).
-	long AppendRow(const std::vector<std::pair<ibMetaID, ibValue>>& values);
+	long AppendRow(const std::vector<std::pair<ibModelId, ibValue>>& values);
 
 	// The columns changed — added, removed, or one of them edited: the rows' names and the empty row a new row copies
 	// are both the columns', so both are made again at the next question. The one door every column change goes by.
@@ -487,7 +487,7 @@ public:
 	// wrappers did). RunComposerPage runs the RAM composer over ibRamValueStorage (the live nodes) in place.
 
 	//Get ref class
-	virtual ibClassID GetSourceClassType() const override { return g_valueTableCLSID; }
+	virtual ibClassId GetSourceClassType() const override { return g_valueTableCLSID; }
 
 	//support icons
 	virtual ibPicture GetIcon() const;
@@ -556,7 +556,7 @@ private:
 	};
 
 	// The columns a comma-separated list names (GroupBy, FillValues); a name that is not a column raises.
-	std::vector<ibMetaID> ColumnsOf(const ibString& names) const;
+	std::vector<ibModelId> ColumnsOf(const ibString& names) const;
 };
 
 #endif

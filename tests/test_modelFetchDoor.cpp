@@ -36,11 +36,11 @@ class ibStubFetchModel : public ibDataViewModel {
 public:
 	void GetValue(ibVariant& /*variant*/,
 	              const ibDataViewItem& /*item*/,
-	              unsigned int /*col*/) const override {}
+	              ibModelId /*col*/) const override {}
 
 	bool SetValue(const ibVariant& /*variant*/,
 	              const ibDataViewItem& /*item*/,
-	              unsigned int /*col*/) override { return false; }
+	              ibModelId /*col*/) override { return false; }
 
 	ibDataViewItem GetParent(const ibDataViewItem& /*item*/) const override {
 		return ibDataViewItem();

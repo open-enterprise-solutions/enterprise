@@ -36,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/core.h"                   // ibMetaID, ibClassID
+#include "core/core.h"                   // ibMetaId, ibClassId
 #include "core/fdatetime.h"              // ibDateTime — the Date scalar
 #include "core/fstring.h"                // ibString — the String scalar and every entry's name
 #include "core/guid.h"                   // ibGuid — codec specialization
@@ -269,7 +269,7 @@ struct ibDataKey {
 class ibDataNode {
 public:
 	ibDataNode() = default;
-	CORE_API ibDataNode(ibClassID clsid, ibMetaID metaId);
+	CORE_API ibDataNode(ibClassId clsid, ibMetaId metaId);
 	// A copy is the same bytes, one more owner of them; a change to either makes its own.
 	CORE_API ibDataNode(const ibDataNode& other);
 	CORE_API ibDataNode(ibDataNode&& other) noexcept;
@@ -278,10 +278,10 @@ public:
 	CORE_API ~ibDataNode();
 
 	// --- identity ---------------------------------------------------------
-	CORE_API ibClassID GetClsid()  const noexcept;
-	CORE_API ibMetaID  GetMetaId() const noexcept;
-	CORE_API void      SetClsid(ibClassID clsid);
-	CORE_API void      SetMetaId(ibMetaID metaId);
+	CORE_API ibClassId GetClsid()  const noexcept;
+	CORE_API ibMetaId  GetMetaId() const noexcept;
+	CORE_API void      SetClsid(ibClassId clsid);
+	CORE_API void      SetMetaId(ibMetaId metaId);
 
 	// --- typed values, templated (explicit, readable) --------------------
 	// Save uses the non-const Set* (writes the node); Load uses the const Get*
@@ -361,7 +361,7 @@ public:
 	CORE_API std::optional<ibDataNode> FindChild(const ibDataKey& name) const;
 
 	// --- metaobject children (recursion over the object tree) ------------
-	CORE_API ibDataNode& AddChild(ibClassID clsid, ibMetaID metaId);
+	CORE_API ibDataNode& AddChild(ibClassId clsid, ibMetaId metaId);
 	// …and one made already, its bytes copied in (a reader's, ParseNode's).
 	CORE_API ibDataNode& AddChild(const ibDataNode& child);
 	CORE_API ibDataRange<ibDataNode> Children() const;

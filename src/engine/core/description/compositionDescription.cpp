@@ -30,7 +30,7 @@
 namespace {
 // The node a variant is written into. Not a registered value type — a variant is a record inside
 // the composition, not something a script hands around.
-constexpr ibClassID g_variantNodeClsid = make_clsid("CompositionVariant", ibClassKind_None);
+constexpr ibClassId g_variantNodeClsid = make_clsid("CompositionVariant", ibClassKind_None);
 const ibString  kVariantName       = ibT("Name");
 // …AND WHAT A PICKER SHOWS. A variant is a name, a SYNONYM and a setting; the synonym is what a
 // person reads in the list, and empty means "derive it from the name" (the rule every metaobject's
@@ -48,9 +48,9 @@ const ibString  kVariantSynonym    = ibT("Synonym");
 // Without it everything the settings window builds lives until the file is closed and no further,
 // which is exactly what "external reports do not serialise their groupings" was.
 // ---------------------------------------------------------------------------
-constexpr ibClassID g_outputNodeClsid = make_clsid("CompositionOutput", ibClassKind_None);
-constexpr ibClassID g_levelNodeClsid = make_clsid("CompositionLevel", ibClassKind_None);
-constexpr ibClassID g_fieldNodeClsid = make_clsid("CompositionField", ibClassKind_None);
+constexpr ibClassId g_outputNodeClsid = make_clsid("CompositionOutput", ibClassKind_None);
+constexpr ibClassId g_levelNodeClsid = make_clsid("CompositionLevel", ibClassKind_None);
+constexpr ibClassId g_fieldNodeClsid = make_clsid("CompositionField", ibClassKind_None);
 const ibString  kStructureNode  = ibT("Structure");
 const ibString  kRowsNode       = ibT("Rows");
 const ibString  kColumnsNode    = ibT("Columns");
@@ -103,7 +103,7 @@ void WriteFieldList(ibDataNode& node, const ibString& name, const std::vector<ib
 		return;   // an empty set writes nothing — absence reads back as absence
 	ibDataNode& sub = node.Child(name);
 	for (size_t i = 0; i < list.size(); ++i)
-		sub.AddChild(g_fieldNodeClsid, static_cast<ibMetaID>(i)).SetValue<ibString>(kPathName, list[i]);
+		sub.AddChild(g_fieldNodeClsid, static_cast<ibMetaId>(i)).SetValue<ibString>(kPathName, list[i]);
 }
 
 void ReadFieldList(const ibDataNode& node, const ibString& name, std::vector<ibString>& list)
@@ -130,7 +130,7 @@ void WriteSelectedList(ibDataNode& node, const ibString& name,
 		return;   // an empty table writes nothing — absence reads back as absence, and absence inherits
 	ibDataNode& sub = node.Child(name);
 	for (size_t i = 0; i < list.size(); ++i) {
-		ibDataNode& row = sub.AddChild(g_fieldNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& row = sub.AddChild(g_fieldNodeClsid, static_cast<ibMetaId>(i));
 		row.SetValue<ibString>(kPathName, list[i].m_path);
 		// ⚠ `kKindName` is spelled on a node of ANOTHER class above (a filter group's); a field node
 		// has no kind of its own, so the word is free here and means what it says.
@@ -245,7 +245,7 @@ void WriteLevels(ibDataNode& parent, const ibString& name, const std::vector<ibL
 		return;
 	ibDataNode& axis = parent.Child(name);
 	for (size_t i = 0; i < levels.size(); ++i)
-		ibLevelDescriptionMemory::WriteNode(axis.AddChild(g_levelNodeClsid, static_cast<ibMetaID>(i)), levels[i]);
+		ibLevelDescriptionMemory::WriteNode(axis.AddChild(g_levelNodeClsid, static_cast<ibMetaId>(i)), levels[i]);
 }
 
 void ReadLevels(const ibDataNode& parent, const ibString& name, std::vector<ibLevelDescription>& levels)
@@ -314,7 +314,7 @@ bool ibStructureDescriptionMemory::WriteNode(ibDataNode& node, const std::vector
 		return true;
 	ibDataNode& structure = node.Child(kStructureNode);
 	for (size_t i = 0; i < outputs.size(); ++i)
-		ibOutputDescriptionMemory::WriteNode(structure.AddChild(g_outputNodeClsid, static_cast<ibMetaID>(i)), outputs[i]);
+		ibOutputDescriptionMemory::WriteNode(structure.AddChild(g_outputNodeClsid, static_cast<ibMetaId>(i)), outputs[i]);
 	return true;
 }
 
@@ -357,9 +357,9 @@ const ibChar* const kDirName   = ibT("Ascending");
 // line is a RECORD inside the composition, not a registered value type, so nothing spells a class
 // id of the runtime kind. (The sort line carried `value_to_clsid("VL_SORTI")` from the days its
 // storage was a script object; that id now belongs to nothing.)
-constexpr ibClassID g_filterNodeClsid = make_clsid("CompositionFilterNode", ibClassKind_None);
-constexpr ibClassID g_orderNodeClsid = make_clsid("CompositionOrderLine", ibClassKind_None);
-constexpr ibClassID g_groupNodeClsid = make_clsid("CompositionGroupLine", ibClassKind_None);
+constexpr ibClassId g_filterNodeClsid = make_clsid("CompositionFilterNode", ibClassKind_None);
+constexpr ibClassId g_orderNodeClsid = make_clsid("CompositionOrderLine", ibClassKind_None);
+constexpr ibClassId g_groupNodeClsid = make_clsid("CompositionGroupLine", ibClassKind_None);
 
 // …and the filter's own names, which every node carries: what the node IS, whether it applies, how
 // the user meets it, and the label they gave it. Nothing names a PARENT — a child is written under
@@ -419,7 +419,7 @@ void ibReadOperand(const ibDataNode& node, const ibString& prefix, ibFilterOpera
 {
 	side.m_path         = node.GetValue<ibString>(prefix + ibT("Path"));
 	side.m_presentation = node.GetValue<ibString>(prefix + ibT("Text"));
-	side.m_leafId       = static_cast<ibMetaID>(node.GetValue<std::int32_t>(prefix + ibT("Leaf")));
+	side.m_leafId       = static_cast<ibQueryId>(node.GetValue<std::int32_t>(prefix + ibT("Leaf")));
 	side.m_type         = ibTypeDescription();
 	side.m_value        = ibDataNode();
 	if (auto value = node.FindChild(prefix + ibT("Value")))
@@ -435,7 +435,7 @@ void ibWriteFilterNodes(ibDataNode& into, const std::vector<ibFilterNodeDescript
 {
 	for (size_t i = 0; i < nodes.size(); ++i) {
 		const ibFilterNodeDescription& item = nodes[i];
-		ibDataNode& line = into.AddChild(g_filterNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& line = into.AddChild(g_filterNodeClsid, static_cast<ibMetaId>(i));
 		line.SetValue<std::int32_t>(kNodeKindName, static_cast<std::int32_t>(item.m_kind));
 		line.SetValue<std::int32_t>(kUseName, item.m_use ? 1 : 0);
 		line.SetValue<std::int32_t>(kDisplayName, static_cast<std::int32_t>(item.m_display));
@@ -523,7 +523,7 @@ bool ibSortDescriptionMemory::WriteNode(ibDataNode& node, const ibSortDescriptio
 	for (size_t i = 0; i < sort.m_lines.size(); ++i) {
 		if (sort.m_lines[i].m_path.IsEmpty())
 			continue;
-		ibDataNode& line = sub.AddChild(g_orderNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& line = sub.AddChild(g_orderNodeClsid, static_cast<ibMetaId>(i));
 		line.SetValue<ibString>(kFieldName, sort.m_lines[i].m_path);
 		line.SetValue<std::int32_t>(kDirName, sort.m_lines[i].m_ascending ? 1 : 0);
 	}
@@ -565,7 +565,7 @@ bool ibGroupDescriptionMemory::WriteNode(ibDataNode& node, const ibGroupDescript
 	for (size_t i = 0; i < group.m_lines.size(); ++i) {
 		if (group.m_lines[i].m_path.IsEmpty())
 			continue;
-		ibDataNode& line = sub.AddChild(g_groupNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& line = sub.AddChild(g_groupNodeClsid, static_cast<ibMetaId>(i));
 		line.SetValue<ibString>(kFieldName, group.m_lines[i].m_path);
 		line.SetValue<std::int32_t>(kGroupKindName, static_cast<std::int32_t>(group.m_lines[i].m_kind));
 		// ⭐ THE PERIODICITY, WRITTEN ONLY WHEN THERE IS ONE — three empty properties on every
@@ -643,7 +643,7 @@ bool ibCompositionDescriptionMemory::ReadNode(const ibDataNode& node, ibComposit
 	// by a list before one was picked) simply has no such property, and ibNOT_FOUND is what "nothing
 	// picked" IS. Nothing is resolved here — that is the whole reason the id is stored at all.
 	composition.m_mainTable = ibNOT_FOUND;
-	node.GetValue<std::int32_t>(kMainTableName, composition.m_mainTable);   // …left as it is when the name is absent
+	node.GetValue<ibAppMetaId>(kMainTableName, composition.m_mainTable);   // …left as it is when the name is absent
 	composition.m_arbitraryQuery = node.GetValue<bool>(kArbitraryQueryName);
 	composition.m_query     = node.GetValue<ibString>(kQueryName);
 
@@ -672,7 +672,7 @@ bool ibCompositionDescriptionMemory::WriteNode(ibDataNode& node, const ibComposi
 	// source IS the query"). So the table is written only when there is one, and its absence is a
 	// legitimate, complete record rather than a missing field.
 	if (composition.HasMainTable())
-		node.SetValue<std::int32_t>(kMainTableName, static_cast<std::int32_t>(composition.m_mainTable));
+		node.SetValue<ibAppMetaId>(kMainTableName, static_cast<std::int32_t>(composition.m_mainTable));
 	if (composition.m_arbitraryQuery)
 		node.SetValue<bool>(kArbitraryQueryName, true);
 	node.SetValue<ibString>(kQueryName, composition.m_query);
@@ -700,7 +700,7 @@ bool ibCompositionDescriptionMemory::WriteNode(ibDataNode& node, const ibComposi
 // takes the ones it recognises, so parameters, variants and resources never disturb one another
 // though they all hang off the same parent.
 namespace {
-constexpr ibClassID g_parameterNodeClsid = make_clsid("CompositionParameter", ibClassKind_None);
+constexpr ibClassId g_parameterNodeClsid = make_clsid("CompositionParameter", ibClassKind_None);
 const ibString  kParamName       = ibT("Name");
 const ibString  kParamExpression = ibT("Expression");
 const ibString  kParamUser       = ibT("ForUser");
@@ -708,7 +708,7 @@ const ibString  kParamFromQuery  = ibT("FromQuery");
 const ibString  kParamValue      = ibT("Value");
 const ibString  kParamType       = ibT("Type");
 
-constexpr ibClassID g_resourceNodeClsid = make_clsid("CompositionResource", ibClassKind_None);
+constexpr ibClassId g_resourceNodeClsid = make_clsid("CompositionResource", ibClassKind_None);
 const ibString  kResourceFunc = ibT("Func");
 const ibString  kResourcePath = ibT("Path");
 const ibString  kResourceAlias = ibT("Alias");
@@ -724,11 +724,11 @@ const ibString  kResourceScope = ibT("Scope");
 // ⚠ ITS OWN CLSID, not the one the plain field LISTS use (g_fieldNodeClsid, one file up): those
 // nodes carry a path and nothing else, and a reader walking children by class must not meet two
 // different records answering to one name.
-constexpr ibClassID g_selectNodeClsid    = make_clsid("CompositionSelect", ibClassKind_None);
+constexpr ibClassId g_selectNodeClsid    = make_clsid("CompositionSelect", ibClassKind_None);
 const ibString  kSelectId   = ibT("Id");
 const ibString  kSelectName = ibT("Name");
 
-constexpr ibClassID g_fieldInfoNodeClsid = make_clsid("CompositionFieldInfo", ibClassKind_None);
+constexpr ibClassId g_fieldInfoNodeClsid = make_clsid("CompositionFieldInfo", ibClassKind_None);
 const ibString  kFieldInfoPath     = ibT("Path");
 const ibString  kFieldInfoName     = ibT("Name");
 const ibString  kFieldInfoTitle    = ibT("Title");
@@ -739,15 +739,15 @@ const ibString  kFieldInfoAppearance = ibT("Appearance");   // the sub-node the 
 
 // A LIST OF THE PLATFORM'S PARAMETERS — one child per parameter a person touched, under whoever holds it. Each
 // list is written under a class of its own, so a reader walking children by class meets only its own.
-constexpr ibClassID g_appearanceNodeClsid      = make_clsid("CompositionAppearance", ibClassKind_None);
-constexpr ibClassID g_outputParameterNodeClsid = make_clsid("CompositionOutputParameter", ibClassKind_None);
+constexpr ibClassId g_appearanceNodeClsid      = make_clsid("CompositionAppearance", ibClassKind_None);
+constexpr ibClassId g_outputParameterNodeClsid = make_clsid("CompositionOutputParameter", ibClassKind_None);
 const ibString  kAppearanceParameter = ibT("Parameter");
 const ibString  kAppearanceUse       = ibT("Use");
 const ibString  kAppearanceValue     = ibT("Value");
 
 // `known` — every parameter the platform defines on this list: a stored one it does not define shows nothing.
 template <class Parameter>
-void ReadParameterValues(const ibDataNode& node, ibClassID clsid, const std::vector<Parameter>& known,
+void ReadParameterValues(const ibDataNode& node, ibClassId clsid, const std::vector<Parameter>& known,
 	ibParameterValuesDescription<Parameter>& values)
 {
 	values.m_values.clear();
@@ -767,11 +767,11 @@ void ReadParameterValues(const ibDataNode& node, ibClassID clsid, const std::vec
 }
 
 template <class Parameter>
-void WriteParameterValues(ibDataNode& node, ibClassID clsid, const ibParameterValuesDescription<Parameter>& values)
+void WriteParameterValues(ibDataNode& node, ibClassId clsid, const ibParameterValuesDescription<Parameter>& values)
 {
 	for (size_t i = 0; i < values.m_values.size(); ++i) {
 		const ibParameterValueDescription<Parameter>& value = values.m_values[i];
-		ibDataNode& sub = node.AddChild(clsid, static_cast<ibMetaID>(i));
+		ibDataNode& sub = node.AddChild(clsid, static_cast<ibMetaId>(i));
 		sub.SetValue<std::int32_t>(kAppearanceParameter, static_cast<std::int32_t>(value.m_parameter));
 		sub.SetValue<bool>(kAppearanceUse, value.m_use);
 		sub.Child(kAppearanceValue) = value.m_value;
@@ -819,7 +819,7 @@ void WriteOutputParameters(ibDataNode& node, const ibOutputParametersDescription
 
 // ONE RULE PER CHILD — its tick, its condition through the filter's own pair, its fields as a field list and its
 // appearance through the appearance's. Nothing here knows how any of the three is written.
-constexpr ibClassID g_appearanceRuleNodeClsid = make_clsid("CompositionAppearanceRule", ibClassKind_None);
+constexpr ibClassId g_appearanceRuleNodeClsid = make_clsid("CompositionAppearanceRule", ibClassKind_None);
 const ibString  kRuleUse        = ibT("Use");
 const ibString  kRuleFields     = ibT("Fields");
 const ibString  kRuleAppearance = ibT("Appearance");
@@ -850,7 +850,7 @@ void WriteConditionalAppearance(ibDataNode& node, const ibConditionalAppearanceD
 	ibDataNode& sub = node.Child(kConditionalAppearanceNode);
 	for (size_t i = 0; i < appearance.m_rules.size(); ++i) {
 		const ibConditionalAppearanceRuleDescription& rule = appearance.m_rules[i];
-		ibDataNode& child = sub.AddChild(g_appearanceRuleNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& child = sub.AddChild(g_appearanceRuleNodeClsid, static_cast<ibMetaId>(i));
 		child.SetValue<bool>(kRuleUse, rule.m_use);
 		ibFilterDescriptionMemory::WriteNode(child, rule.m_condition);
 		WriteFieldList(child, kRuleFields, rule.m_fields);
@@ -895,7 +895,7 @@ bool ibParameterDescriptionMemory::WriteNode(ibDataNode& node,
 {
 	for (size_t i = 0; i < parameters.size(); ++i) {
 		const ibParameterDescription& parameter = parameters[i];
-		ibDataNode& sub = node.AddChild(g_parameterNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& sub = node.AddChild(g_parameterNodeClsid, static_cast<ibMetaId>(i));
 		sub.SetValue<ibString>(kParamName, parameter.m_name);
 		sub.SetValue<ibString>(kParamExpression, parameter.m_expression);
 		// …AND GOES BACK AS IT IS. It was packed by whoever put it there — the studio choosing a
@@ -1106,7 +1106,7 @@ bool ibResourceDescriptionMemory::WriteNode(ibDataNode& node, const std::vector<
 	for (size_t i = 0; i < resources.size(); ++i) {
 		if (resources[i].m_path.IsEmpty())
 			continue;
-		ibDataNode& sub = node.AddChild(g_resourceNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& sub = node.AddChild(g_resourceNodeClsid, static_cast<ibMetaId>(i));
 		sub.SetValue<ibString>(kResourceFunc, resources[i].m_func);   // empty = the path IS the expression
 		sub.SetValue<ibString>(kResourcePath, resources[i].m_path);
 		if (!resources[i].m_alias.IsEmpty())
@@ -1177,7 +1177,7 @@ void WriteSelectFields(ibDataNode& node, const std::vector<ibFieldDescription>& 
 	for (size_t i = 0; i < fields.size(); ++i) {
 		if (!SaysAnything(fields[i]))
 			continue;
-		ibDataNode& sub = node.AddChild(g_fieldInfoNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& sub = node.AddChild(g_fieldInfoNodeClsid, static_cast<ibMetaId>(i));
 		sub.SetValue<ibString>(kFieldInfoPath, fields[i].m_path);
 		if (!fields[i].m_name.IsEmpty())
 			sub.SetValue<ibString>(kFieldInfoName, fields[i].m_name);
@@ -1219,7 +1219,7 @@ bool ibSelectDescriptionMemory::WriteNode(ibDataNode& node, const std::vector<ib
 		// written: an id, once minted, is what every path refers to.
 		if (selects[i].m_name.IsEmpty() && !SaysAnything(selects[i].m_fields))
 			continue;
-		ibDataNode& sub = node.AddChild(g_selectNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& sub = node.AddChild(g_selectNodeClsid, static_cast<ibMetaId>(i));
 		if (!selects[i].m_id.IsEmpty())
 			sub.SetValue<ibString>(kSelectId, selects[i].m_id);
 		if (!selects[i].m_name.IsEmpty())
@@ -1259,7 +1259,7 @@ bool ibVariantDescriptionMemory::WriteNode(ibDataNode& node,
 	const std::vector<ibVariantDescription>& variants)
 {
 	for (size_t i = 0; i < variants.size(); ++i) {
-		ibDataNode& sub = node.AddChild(g_variantNodeClsid, static_cast<ibMetaID>(i));
+		ibDataNode& sub = node.AddChild(g_variantNodeClsid, static_cast<ibMetaId>(i));
 		sub.SetValue<ibString>(kVariantName, variants[i].m_name);
 		sub.SetValue<ibString>(kVariantSynonym, variants[i].m_synonym);
 		ibSettingsDescriptionMemory::WriteNode(sub, variants[i].m_settings);
@@ -1291,9 +1291,9 @@ bool ibCompositionDescriptionMemory::WriteNode(ibDataValue& value, const ibCompo
 // ⭐⭐ ONE TABLE, READ BOTH WAYS. A second list would be a second thing to keep in step, and the day
 // it fell behind the failure would be a node silently arriving as type 0 — which is exactly the
 // failure this pair exists to end.
-static const std::pair<ibClassID, const ibChar*>* ibCompositionNodeTable(size_t& count)
+static const std::pair<ibClassId, const ibChar*>* ibCompositionNodeTable(size_t& count)
 {
-	static const std::pair<ibClassID, const ibChar*> s_names[] = {
+	static const std::pair<ibClassId, const ibChar*> s_names[] = {
 		{ g_variantNodeClsid,   ibT("CompositionVariant")    },
 		{ g_outputNodeClsid,    ibT("CompositionOutput")     },
 		{ g_levelNodeClsid,     ibT("CompositionLevel")      },
@@ -1317,10 +1317,10 @@ static const std::pair<ibClassID, const ibChar*>* ibCompositionNodeTable(size_t&
 	return s_names;
 }
 
-ibString ibCompositionNodeName(ibClassID clsid)
+ibString ibCompositionNodeName(ibClassId clsid)
 {
 	size_t count = 0;
-	const std::pair<ibClassID, const ibChar*>* const names = ibCompositionNodeTable(count);
+	const std::pair<ibClassId, const ibChar*>* const names = ibCompositionNodeTable(count);
 
 	for (size_t i = 0; i < count; ++i)
 		if (names[i].first == clsid)
@@ -1338,17 +1338,17 @@ ibString ibCompositionNodeName(ibClassID clsid)
 //
 // ⚠ IT IS THE SAME TABLE. The names ARE the literals the ids are made from, so this cannot drift
 // from the writer without both being edited at once.
-ibClassID ibCompositionNodeClsid(const ibString& name)
+ibClassId ibCompositionNodeClsid(const ibString& name)
 {
 	if (name.IsEmpty())
-		return ibClassID(0);
+		return ibClassId(0);
 
 	size_t count = 0;
-	const std::pair<ibClassID, const ibChar*>* const names = ibCompositionNodeTable(count);
+	const std::pair<ibClassId, const ibChar*>* const names = ibCompositionNodeTable(count);
 
 	for (size_t i = 0; i < count; ++i)
 		if (name == names[i].second)
 			return names[i].first;
 
-	return ibClassID(0);
+	return ibClassId(0);
 }

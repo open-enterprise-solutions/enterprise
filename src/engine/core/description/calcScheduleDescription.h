@@ -1,7 +1,7 @@
 #ifndef __CALC_SCHEDULE_DESCRIPTION_H__
 #define __CALC_SCHEDULE_DESCRIPTION_H__
 
-#include "core/core.h"    // CORE_API, ibMetaID
+#include "core/core.h"    // CORE_API, ibMetaId
 
 #include <vector>
 
@@ -9,8 +9,8 @@
 // for. A record finds its schedule rows through its links; a complete schedule links every dimension of the
 // schedule register but its date (the register refuses to save one that does not).
 struct ibCalcScheduleLink {
-	ibMetaID m_dimension = 0;   // of the schedule register
-	ibMetaID m_field = 0;       // of the calculation register: a dimension
+	ibAppMetaId m_dimension = 0;   // of the schedule register
+	ibAppMetaId m_field = 0;       // of the calculation register: a dimension
 
 	bool operator==(const ibCalcScheduleLink& other) const {
 		return m_dimension == other.m_dimension && m_field == other.m_field;
@@ -26,22 +26,22 @@ struct ibCalcScheduleLink {
 // every part of it is a field OF the register named first. The links live here and not on the register's fields
 // themselves: all a schedule binding says is in one place, and nothing about it widens the attribute classes.
 //
-// Held by metaID, as every binding inside the tree is (ibMetaDescriptionMemory): an id survives a rename; a name
+// Held by metaId, as every binding inside the tree is (ibMetaDescriptionMemory): an id survives a rename; a name
 // does not.
 struct ibCalcScheduleDescription {
 
-	ibMetaID m_register = 0;
-	ibMetaID m_value = 0;
-	ibMetaID m_date = 0;
+	ibAppMetaId m_register = 0;
+	ibAppMetaId m_value = 0;
+	ibAppMetaId m_date = 0;
 	std::vector<ibCalcScheduleLink> m_links;
 
 	bool IsOk() const { return m_register != 0; }
 
-	ibMetaID GetRegister() const { return m_register; }
-	ibMetaID GetValue() const { return m_value; }
-	ibMetaID GetDate() const { return m_date; }
+	ibAppMetaId GetRegister() const { return m_register; }
+	ibAppMetaId GetValue() const { return m_value; }
+	ibAppMetaId GetDate() const { return m_date; }
 
-	void SetSchedule(ibMetaID scheduleRegister, ibMetaID value, ibMetaID date) {
+	void SetSchedule(const ibAppMetaId& scheduleRegister, const ibAppMetaId& value, const ibAppMetaId& date) {
 		if (scheduleRegister != m_register)
 			m_links.clear();   // links name dimensions of the register they were made for
 		m_register = scheduleRegister;
@@ -53,7 +53,7 @@ struct ibCalcScheduleDescription {
 	const std::vector<ibCalcScheduleLink>& GetLinks() const { return m_links; }
 
 	// The field linked to a schedule dimension, or 0.
-	ibMetaID GetLinkedField(ibMetaID dimension) const {
+	ibAppMetaId GetLinkedField(const ibAppMetaId& dimension) const {
 		for (const ibCalcScheduleLink& link : m_links)
 			if (link.m_dimension == dimension)
 				return link.m_field;
@@ -61,7 +61,7 @@ struct ibCalcScheduleDescription {
 	}
 
 	// One link per schedule dimension: set replaces, 0 removes.
-	void SetLink(ibMetaID dimension, ibMetaID field) {
+	void SetLink(const ibAppMetaId& dimension, const ibAppMetaId& field) {
 		for (auto it = m_links.begin(); it != m_links.end(); ++it) {
 			if (it->m_dimension != dimension)
 				continue;
@@ -79,7 +79,7 @@ struct ibCalcScheduleDescription {
 	}
 };
 
-// node form: a Child {register, value, date, links: [{dimension, field}]} of raw metaIDs — metaID and not guid
+// node form: a Child {register, value, date, links: [{dimension, field}]} of raw metaIds — metaId and not guid
 // for the reason ibMetaDescriptionMemory gives: a binding lives INSIDE the metadata tree, and a guid resolved at
 // load time would meet objects not loaded yet.
 class CORE_API ibCalcScheduleDescriptionMemory {

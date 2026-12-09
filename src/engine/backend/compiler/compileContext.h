@@ -148,7 +148,7 @@ struct ibCompileContext {
 		// type of the value an External / Context entry is bound to (stamped in
 		// PrepareModuleData from the live value's GetClassType(), read by the
 		// runtime pre-flight). Both answer "what is this slot".
-		ibClassID m_clsid = 0;
+		ibClassId m_clsid = 0;
 		ibString m_strRealName; // Real variable name (canonical identifier)
 		ibString m_strContext; //name of the context variable
 
@@ -205,7 +205,7 @@ struct ibCompileContext {
 
 			bool m_bByValue;
 			ibString m_strName; // Variable name
-			ibClassID m_clsid = 0;   // declared type; 0 = untyped
+			ibClassId m_clsid = 0;   // declared type; 0 = untyped
 			ibParamUnit m_puValue; // Default value
 		};
 
@@ -306,7 +306,7 @@ struct ibCompileContext {
 		bool m_valueVariadic = false;
 
 		ibString m_strRealName; //Function name (canonical)
-		ibClassID m_clsid = 0;   // declared return type; 0 = untyped
+		ibClassId m_clsid = 0;   // declared return type; 0 = untyped
 		ibString m_strContext; //name of the context variable
 
 		unsigned int m_lVarCount;// number of local variables
@@ -431,11 +431,11 @@ struct ibCompileContext {
 
 	ibParamUnit CreateVariable(long long numArray);
 	ibParamUnit CreateVariable(const ibString& strPrefix = ibT("@temp_"), long long numArray = DEF_VAR_TEMP_COPY);
-	ibParamUnit AddVariable(const ibString& strVarName, const ibClassID& typeClsid = 0, bool bExport = false, bool bContext = false, bool bTempVar = false);
+	ibParamUnit AddVariable(const ibString& strVarName, const ibClassId& typeClsid = 0, bool bExport = false, bool bContext = false, bool bTempVar = false);
 	ibParamUnit GetVariable(const ibString& strVarName, bool bFindInParent = true, bool bCheckError = false, bool bContext = false, bool bTempVar = false);
 
 	void PushVariable(const ibString& strVarName, const ibString& strContextVar, unsigned int numVariable,
-		const ibClassID& typeClsid = 0, bool exportVar = true, bool contextVar = true, bool tempVar = false);
+		const ibClassId& typeClsid = 0, bool exportVar = true, bool contextVar = true, bool tempVar = false);
 	void PushFunction(const ibString& strFuncName, const ibString& strContextVar, const ibString& strShortDescription, unsigned int numFunction,
 		bool hasRetVal = true, int argCount = 0);
 

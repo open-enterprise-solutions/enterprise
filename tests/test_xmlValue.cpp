@@ -132,11 +132,11 @@ TEST(XmlValueFunctions, EveryKindGoesToXmlAndComesBackAsItself)
 	const ibValue text = ibValue::CreateEnumObject<ibValueEnumXmlNodeType>(ibXmlNodeType_CDATASection);
 	EXPECT_TRUE(RoundTrip(text).CompareValueEQ(text));
 
-	ibValuePtr<ibValueReferenceDataObject> item(ibValueReferenceDataObject::Create(cfg.get(), goods->GetMetaID(), key));
+	ibValuePtr<ibValueReferenceDataObject> item(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId(), key));
 	EXPECT_TRUE(RoundTrip(item).CompareValueEQ(item));
-	ibValuePtr<ibValueReferenceDataObject> noItem(ibValueReferenceDataObject::Create(cfg.get(), goods->GetMetaID()));
+	ibValuePtr<ibValueReferenceDataObject> noItem(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId()));
 	EXPECT_TRUE(RoundTrip(noItem).IsEmpty());
-	ibValuePtr<ibValueReferenceDataObject> rate(ibValueReferenceDataObject::Create(cfg.get(), rates->GetMetaID(), vat20->GetGuid()));
+	ibValuePtr<ibValueReferenceDataObject> rate(ibValueReferenceDataObject::Create(cfg.get(), rates->GetAppMetaId(), vat20->GetGuid()));
 	EXPECT_TRUE(RoundTrip(rate).CompareValueEQ(rate));
 
 	// …copied, as a parameter passed by value is: the copy is the application's to make too.
@@ -180,7 +180,7 @@ TEST(XmlValueFunctions, EveryKindGoesToXmlAndComesBackAsItself)
 	ibValuePtr<ibValueMap> indexed(new ibValueMap());
 	std::vector<ibValue> keys;
 	for (int at = 0; at < 12; ++at) {
-		ibValuePtr<ibValueReferenceDataObject> key(ibValueReferenceDataObject::Create(cfg.get(), goods->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		ibValuePtr<ibValueReferenceDataObject> key(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		keys.push_back(key);
 		indexed->Insert(key, ibValue(at));
 	}
@@ -226,11 +226,11 @@ TEST(XmlValueFunctions, WhatIsNotAValuesXmlIsRefused)
 		.Find(ibT("'a' does not belong in the document")), wxNOT_FOUND);
 	// A field of another kind - what a text edited by hand would give - is a value that cannot read its contents.
 	ibDataNode bytesAsText;
-	bytesAsText.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)ibValue::GetIDObjectFromString(ibT("BinaryData"))));
+	bytesAsText.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)ibValue::GetIdObjectFromString(ibT("BinaryData"))));
 	bytesAsText.SetValue(kValueFieldData, ibString(ibT("AAEC")));
 	EXPECT_NE(Refusal([&] { cfg->Deserialize(bytesAsText); }).Find(ibT("Failed to read the contents")), wxNOT_FOUND);
 	ibDataNode guidAsNumber;
-	guidAsNumber.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)ibValue::GetIDObjectFromString(ibT("Guid"))));
+	guidAsNumber.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)ibValue::GetIdObjectFromString(ibT("Guid"))));
 	guidAsNumber.SetValue(kValueFieldData, ibNumber(5));
 	EXPECT_NE(Refusal([&] { cfg->Deserialize(guidAsNumber); }).Find(ibT("Failed to read the contents")), wxNOT_FOUND);
 	// A Guid goes as its text - a literal here, not produced by the writer under test - and a text that is no guid is
@@ -240,7 +240,7 @@ TEST(XmlValueFunctions, WhatIsNotAValuesXmlIsRefused)
 	ASSERT_EQ(broken.Replace(ibT("Kind=\"Guid\">0f8fad5b-d9cb-469f-a165-70867728950e<"), ibT("Kind=\"Guid\">not-a-guid<")), 1u);
 	EXPECT_NE(Refusal([&] { ibValueSystemFunction::XMLValue(broken); }).Find(ibT("'not-a-guid' is no Guid")), wxNOT_FOUND);
 	ibDataNode guidAsText;
-	guidAsText.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)ibValue::GetIDObjectFromString(ibT("Guid"))));
+	guidAsText.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)ibValue::GetIdObjectFromString(ibT("Guid"))));
 	guidAsText.SetValue(kValueFieldData, ibString(ibT("not-a-guid")));
 	EXPECT_NE(Refusal([&] { cfg->Deserialize(guidAsText); }).Find(ibT("'not-a-guid' is no guid")), wxNOT_FOUND);
 	// A value with no packed form - a number's qualifiers - is refused by the door, not written as nothing.

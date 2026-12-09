@@ -88,7 +88,7 @@ struct SequenceBorderFix : ::testing::Test {
 			ASSERT_EQ(seq->GetDimensionArrayObject().size(), 1u);
 			seq->GetDimensionArrayObject().front()->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		}
-		seq->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(reference_to_clsid(document->GetMetaID(), clsid_metaclass(document->GetClassType())));
+		seq->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
 		ASSERT_TRUE(seq->HasBorders()) << "the borders' holder is numbered with the sequence";
 
 		// ⭐ RUN IT. A reference read back from a row is created through the application's TYPE registry,
@@ -154,7 +154,7 @@ struct SequenceBorderFix : ::testing::Test {
 	}
 
 	ibValue NewDocument() const {
-		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), document->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), document->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 	}
 	static ibValue Moment(const ibDateTime& when, const ibValue& recorder) {
 		return ibValue(new ibValuePointInTime(when, recorder));
@@ -531,7 +531,7 @@ TEST(SequenceWithoutDimensions, SavesAndKeepsOneBorderWhileAnEmptyRegisterDoesNo
 	EXPECT_TRUE(namedTheRecorder);
 
 	seq->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
-		reference_to_clsid(document->GetMetaID(), clsid_metaclass(document->GetClassType())));
+		reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
 	ledger.Clear();
 	EXPECT_TRUE(seq->OnSaveMetaObject(0)) << "a sequence with a recorder and no dimensions is one border";
 	EXPECT_FALSE(ledger.HasErrors());

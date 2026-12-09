@@ -60,7 +60,7 @@ class ibValueQueryableCollection : public ibValueMetaObjectCollection {
 public:
 
 	ibValueQueryableCollection() : ibValueMetaObjectCollection(nullptr) {}
-	ibValueQueryableCollection(const ibClassID& clsid, const ibString& kindName, ibMetaData* metaData)
+	ibValueQueryableCollection(const ibClassId& clsid, const ibString& kindName, ibMetaData* metaData)
 		: ibValueMetaObjectCollection(metaData), m_kindName(kindName) {
 		if (m_metaData == nullptr)
 			return;
@@ -172,7 +172,7 @@ namespace {
 // records, registers, constants. Which kinds, not their order: the members stand as an application is read (DataKinds).
 struct ibQueryableKind {
 	const ibChar* m_name;
-	ibClassID     m_clsid;
+	ibClassId     m_clsid;
 };
 
 constexpr ibQueryableKind s_dataKinds[] = {

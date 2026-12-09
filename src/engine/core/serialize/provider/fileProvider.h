@@ -16,8 +16,8 @@ class CORE_API ibFileProvider {
 public:
 	// clsid <-> name, as ibJsonProvider's: a folder is named by the type (Catalog/Goods), and a node file says its type
 	// by name where the name reads back as the same type — by number where it does not, or nothing could read it back.
-	void SetTypeResolver(std::function<ibString(ibClassID)> fn) { m_resolveType = std::move(fn); }
-	void SetTypeLookup(std::function<ibClassID(const ibString&)> fn) { m_lookupType = std::move(fn); }
+	void SetTypeResolver(std::function<ibString(ibClassId)> fn) { m_resolveType = std::move(fn); }
+	void SetTypeLookup(std::function<ibClassId(const ibString&)> fn) { m_lookupType = std::move(fn); }
 
 	// The tree as files, and back.
 	bool Write(const ibDataNode& root, ibDataNode& files) const;
@@ -29,8 +29,8 @@ public:
 	static bool Collect(const ibString& directory, ibDataNode& files);
 
 private:
-	std::function<ibString(ibClassID)>       m_resolveType;
-	std::function<ibClassID(const ibString&)> m_lookupType;
+	std::function<ibString(ibClassId)>       m_resolveType;
+	std::function<ibClassId(const ibString&)> m_lookupType;
 };
 
 #endif // __SERIALIZE_FILE_PROVIDER_H__

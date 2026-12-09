@@ -4,10 +4,10 @@
 
 namespace {
 
-ibMetaID IdOf(const ibDataNode& node, const ibString& field)
+ibAppMetaId IdOf(const ibDataNode& node, const ibString& field)
 {
 	auto id = node.FindField(field);
-	return (id && id->Kind() == ibDataKind::Number) ? (ibMetaID)id->AsInt() : 0;
+	return (id && id->Kind() == ibDataKind::Number) ? (ibMetaId)id->AsInt() : 0;
 }
 
 }

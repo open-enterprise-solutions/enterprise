@@ -15,7 +15,7 @@ ibProtocolNode HomePageParams(const ibValueMetaObject* object)
 	ibProtocolNode params;
 	params.SetValue(ibProtocol::ibSchema::Schema, static_cast<long long>(ibProtocol::ibSchema::ibKind::HomePage));
 	ibProtocolNode args = params.Child(ibProtocol::ibSchema::Args);
-	args.SetValue(ibProtocol::ibSchema::ibHomePage::Id, static_cast<long long>(object->GetMetaID()));
+	args.SetValue(ibProtocol::ibSchema::ibHomePage::Id, static_cast<long long>(object->GetAppMetaId()));
 	args.SetValue(ibProtocol::ibSchema::ibHomePage::Tab, object->GetMetaData()->GetTabId());
 	return params;
 }

@@ -1776,7 +1776,7 @@ TEST(QueryRender, ATypeMadeIntoACastComesBackFromTheText)
 		EXPECT_TRUE(back.EqualType(type.GetFirstClsid(), type)) << written.ToStdString();
 	}
 	// A composite has no CAST to say it.
-	EXPECT_EQ(ibQueryMakeCast(nullptr, ibTypeDescription(std::vector<ibClassID>{ g_valueNumberCLSID, g_valueStringCLSID })), nullptr);
+	EXPECT_EQ(ibQueryMakeCast(nullptr, ibTypeDescription(std::vector<ibClassId>{ g_valueNumberCLSID, g_valueStringCLSID })), nullptr);
 }
 
 // ⭐⭐ `<expr> ROLE <word> [n] AS <name>` — what a field is in a balance, said between the expression and its

@@ -253,10 +253,10 @@ exception object after it has returned (`std::current_exception`).
 
 ### 6. Metadata CLSID System
 
-Every class in the metadata and value system is identified by an `ibClassID` (`uint64_t`). It is **KIND-TYPED**: the high byte is a class KIND (`ibClassKind` enum in `clsid.h`), the low 56 bits are the body. This lets stateless helpers — `IsReference(clsid)` / `IsObject` / `IsManager` / `IsEnum` / `IsControl` / `IsMetadata` / … — read a class's kind straight from the id, with **no `ibMetaData` lookup** (used heavily by L3 to classify columns by bit instead of pulling the metadata).
+Every class in the metadata and value system is identified by an `ibClassId` (`uint64_t`). It is **KIND-TYPED**: the high byte is a class KIND (`ibClassKind` enum in `clsid.h`), the low 56 bits are the body. This lets stateless helpers — `IsReference(clsid)` / `IsObject` / `IsManager` / `IsEnum` / `IsControl` / `IsMetadata` / … — read a class's kind straight from the id, with **no `ibMetaData` lookup** (used heavily by L3 to classify columns by bit instead of pulling the metadata).
 
 - **Static types**: body = `ib_clsid_hash(name)` (FNV-1a 64) masked to 56 bits; kind = the **registrar** (the `*_TYPE_REGISTER` macro family — `metadata_to_clsid` / `value_to_clsid` / `control_to_clsid` / `system_to_clsid` / `enum_to_clsid` / `context_to_clsid` / `primitive_to_clsid` / `picture_to_clsid`). The kind comes from WHERE a type is registered, **never** from the string prefix (a `"VL_TROW"` registered via `SYSTEM_TYPE_REGISTER` is System-kinded). The legacy `"XX_YYY"` string is kept only as an opaque unique KEY for the body; PascalCase names (`"Catalog"`, `"Number"`, `"Button"`) feed the 2-arg macro form (clsid = `<kind>_to_clsid(hash(name))`).
-- **Dynamic metaobject values**: body = the **metaID itself** (constructive, no hash → `(kind, metaID)` unique BY CONSTRUCTION); kind = the metatype (`reference_to_clsid(metaID)` / `object_to_clsid` / `manager_to_clsid` / `list_to_clsid` / … / `externalObject_to_clsid`, mirroring `ibCtorObjectMetaType`). The old `"R_42"` name-hash grammar is gone.
+- **Dynamic metaobject values**: body = the **metaId itself** (constructive, no hash → `(kind, metaId)` unique BY CONSTRUCTION); kind = the metatype (`reference_to_clsid(metaId)` / `object_to_clsid` / `manager_to_clsid` / `list_to_clsid` / … / `externalObject_to_clsid`, mirroring `ibCtorObjectMetaType`). The old `"R_42"` name-hash grammar is gone.
 - `string_to_clsid()` is **removed** — every callsite uses a per-kind generator. `make_clsid(name, kind)` is the common entry; `make_clsid(name, ibClassKind_None)` is the escape for synthetic, unregistered ids (application-compare umbrellas, tool ids).
 
 CLSIDs appear in serialised application files and the DB; the kind-typing changed every value, so the AOT cache version was bumped to `kAOTFormatVersion` = 16 (now 40 — the constant lives in `compiler/byteCodeFormat.h`, every bump is recorded with its reason in the version history of `byteCodeAOT.cpp`, and `tests/test_byteCodeFormat.cpp` fails when the opcode list moves without one) and persisted CLSID blobs regenerate. Uniqueness: dynamic is constructive (impossible to collide); static is hash-bodied but collision is only possible WITHIN a kind among the tens of names there (negligible) and is caught by the registry's duplicate-clsid check. Tests: `tests/test_clsid.cpp`.
@@ -489,7 +489,7 @@ The 13 business object types and their C++ classes (the registered set is `METAD
 | CalculationRegister | `ibValueMetaObjectCalculationRegister` | `metaCollection/partial/calculationRegister.h` |
 
 A **`SharedAttribute`** is declared once under Shared and then exists as a real attribute inside
-every object checked into its **composition** — its own metaID, its own column, its own place in
+every object checked into its **composition** — its own metaId, its own column, its own place in
 restructuring. The copy (`SharedAttributeColumn`) delegates its type to the declaration and cannot
 be edited where it sits. Membership rides `ibCompositionObject` (`backend/compositionHelper.h`) — a
 mechanism of its own, deliberately not the section one ([docs/private/shared-attributes.md](docs/private/shared-attributes.md)).
@@ -599,7 +599,7 @@ sections, forms (control tree + module code), object/manager modules, predefined
 values, default form assignments, MetaDescription bindings (Owner, Generation,
 RegisterRecord, ChartOfCharacteristicTypes, ChartOfAccounts), QuickChoice,
 WriteMode, Periodicity, RegisterType, dimensions, resources, enum values. CLSID
-stored as the 64-bit `ibClassID` hash.
+stored as the 64-bit `ibClassId` hash.
 
 ### ibValue Serialization
 
@@ -607,7 +607,7 @@ A value packs itself into an **`ibDataNode`** — the same tree metadata is writ
 
 - `compiler/value.h` — `Serialize(node)` / `Deserialize(node)` write and read the HEADER (the `IsTransferable` gate, then the type); the virtual `DoSerialize` / `DoDeserialize` are the CHILD's contents. The default knows the primitives only; composites override and ask their elements the same question.
 - `compiler/valueSerialization.cpp` — `ibValue::FromNode(node)`, THE mechanism for turning a node into a value: read the type, create through the value registry, hand over the whole node.
-- `metadataSerialization.cpp` — `ibMetaData::Serialize(value, node)` / `Deserialize(node)`, the DOOR. It creates the types only an application has (references, enum members — ids derived from metaIDs) and redirects everything else to `ibValue::FromNode`. A value is blind to metadata.
+- `metadataSerialization.cpp` — `ibMetaData::Serialize(value, node)` / `Deserialize(node)`, the DOOR. It creates the types only an application has (references, enum members — ids derived from metaIds) and redirects everything else to `ibValue::FromNode`. A value is blind to metadata.
 - **Failure raises** (`ibBackendRuntimeException`): a type nobody has, a value that cannot be created or read, a value with no packed form. Never a quiet empty — that is indistinguishable from a legitimately empty value.
 - Bytes are the provider's choice at the callsite (`ibBinaryProvider` / `ibJsonProvider`), not a second pair of methods.
 

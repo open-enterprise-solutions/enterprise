@@ -34,7 +34,7 @@ void ibFormDesignView::ReadPath(const ibDataNode& node, ibCommandDescription& de
 		return;
 	for (const ibDataValue& hop : hops->AsArray()) {
 		if (hop.Kind() == ibDataKind::Child)
-			desc.AppendCommand(static_cast<ibMetaID>(hop.AsChild()->GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Id)));
+			desc.AppendCommand(static_cast<ibMetaId>(hop.AsChild()->GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Id)));
 	}
 	const std::int32_t kind = node.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Kind);
 	desc.SetCommandType(kind != 0 ? static_cast<ibInterfaceCommandType>(kind) : ibInterfaceCommandType_Default);
@@ -48,7 +48,7 @@ bool ibFormDesignView::FetchFormCommand(const ibDataNode& request, ibDataNode& r
 {
 	// The desktop's tree's handlers, on the form the client holds. A form command is a form-LOCAL event (NOT a
 	// metaobject — nothing goes into the metadata tree).
-	const ibMetaID id = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::FormCommand);
+	const ibMetaId id = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::FormCommand);
 	ibFormCommandValue* const cmd = id != 0 ? m_valueForm->FindFormCommandById(id) : nullptr;
 	if (id != 0 && cmd == nullptr)
 		return false;

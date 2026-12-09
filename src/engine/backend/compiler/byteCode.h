@@ -1,7 +1,7 @@
 #ifndef __BYTE_CODE_H__
 #define __BYTE_CODE_H__
 
-#include "backend/compiler/value.h"     // ibValue::GetIDObjectFromString — the type registry
+#include "backend/compiler/value.h"     // ibValue::GetIdObjectFromString — the type registry
 
 // A TYPE NAME AS WRITTEN → its class id; nothing declared → no id.
 //
@@ -9,9 +9,9 @@
 // because a barrier IS a registered type. The registry RAISES on a name nobody
 // has, and that raise is the point — a declared type that does not exist must
 // fail at compile time rather than become an empty value at run time.
-inline ibClassID ib_type_clsid(const ibString& typeName)
+inline ibClassId ib_type_clsid(const ibString& typeName)
 {
-	return typeName.IsEmpty() ? 0 : ibValue::GetIDObjectFromString(typeName);
+	return typeName.IsEmpty() ? 0 : ibValue::GetIdObjectFromString(typeName);
 }
 
 //*******************************************************************************
@@ -105,8 +105,8 @@ struct ibParamUnit : ibParamRunUnit {
 	// for anything, and two spellings of the same type are two different strings.
 	// The id is what every consumer actually wants — the gate, the typed-opcode
 	// choice, the bytecode mirrors — and the name is spelled back from it
-	// (ibValue::GetNameObjectFromID) only when a human has to read it.
-	ibClassID    m_clsid = 0;
+	// (ibValue::GetNameObjectFromId) only when a human has to read it.
+	ibClassId    m_clsid = 0;
 };
 
 // ⭐⭐ THE LINQ SECTION OF THE COMPILER'S BYTECODE — included HERE because it is built out of
@@ -149,12 +149,12 @@ struct ibByteCode {
 		// name: the compiler wrote it at `Val` and the runtime copied on 1.
 		// Wire format is unchanged (one std::uint8_t), so no AOT version moves.
 		bool        m_bByValue     = false;
-		ibClassID   m_clsid        = 0;        // 0 = dynamic; for CHECK_TYPE
+		ibClassId   m_clsid        = 0;        // 0 = dynamic; for CHECK_TYPE
 		// The default-value DESCRIPTOR — slot coordinates only. It used to be an
 		// ibParamUnit, which drags a TYPE NAME along; the bytecode already has the
 		// type as m_clsid above, and the runtime reads nothing but m_numArray /
 		// m_numIndex here. A name is for a message to a human, and that one is
-		// spelled from the id (ibValue::GetNameObjectFromID) at the moment it is
+		// spelled from the id (ibValue::GetNameObjectFromId) at the moment it is
 		// needed — not carried in every parameter of every compiled function.
 		ibParamRunUnit m_defaultValue;          // m_numArray = DEF_VAR_SKIP if none
 		// Original-cased parameter name. Folded in from the former
@@ -171,7 +171,7 @@ struct ibByteCode {
 	// short-form callers (`(long)entry`) read the slot directly.
 	struct ibByteCodeVarInfo {
 		long      m_slotIndex = 0;
-		ibClassID m_clsid     = 0;       // 0 = dynamic, no CHECK_TYPE needed
+		ibClassId m_clsid     = 0;       // 0 = dynamic, no CHECK_TYPE needed
 		// Discriminator — see ibVarKind header comment. Sole "what is
 		// this entry" tag; legacy m_bContext / m_bExport mirrors are
 		// gone — readers that need them derive via IsContext() /
@@ -270,7 +270,7 @@ struct ibByteCode {
 		// Older bytecodes (pre-extension) leave these zero / empty;
 		// PushCallFunction's null/size checks still cover that case.
 		long      m_lVarCount    = 0;          // # of locals; for frame allocation
-		ibClassID m_returnClsid  = 0;          // 0 = dynamic; for return-value CHECK_TYPE
+		ibClassId m_returnClsid  = 0;          // 0 = dynamic; for return-value CHECK_TYPE
 		std::vector<ibByteParam> m_listParam;   // params (count = size(); name on each ibByteParam)
 
 		// Discriminator — sole "what is this entry" tag. m_bContext /
@@ -694,7 +694,7 @@ public:
 	//
 	// 0 (uninitialised) means "compiled before the field existed" —
 	// treated as "any kind" by validators; only opt-in checks fire.
-	ibClassID m_descriptorClsid = 0;
+	ibClassId m_descriptorClsid = 0;
 
 	// Per-compile fingerprint. Different from m_id (which is the
 	// stable descriptor identity) — m_version changes every time the

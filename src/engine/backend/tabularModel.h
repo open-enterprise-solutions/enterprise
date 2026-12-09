@@ -15,7 +15,7 @@
 
 // L5-1 declarative composer — held BY VALUE (mutable ibDataDBComposer m_composer). The cycle that used to
 // force a forward-decl + unique_ptr (dataComposer.h → queryLowering.h → queryable.h → tabularModel.h) is
-// broken: queryable.h now takes ibComparisonType/ibMetaID from tabularModelView.h (above), NOT tabularModel.h.
+// broken: queryable.h now takes ibComparisonType/ibMetaId from tabularModelView.h (above), NOT tabularModel.h.
 #include "backend/composition/ramComposer.h"   // ibDataRamComposer — ibValueModelStorage holds one BY VALUE
 
 // L3 navigation door a DB model vends over its own rows (the base GetSourceQueryable() return type).
@@ -122,14 +122,14 @@ class BACKEND_API ibValueModel : public ibValueDynamicMembers,
 
 		// get value into the engine's ibValue
 		virtual void GetValue(ibVariant& value,
-			const ibDataViewItem& item, unsigned int col) const override {
+			const ibDataViewItem& item, ibModelId col) const override {
 			return m_ownerModel->GetValue(value, item, col);
 		}
 
 		// return true if the given item has a value to display in the given
 		// column: this is always true except for container items which by default
 		// only show their label in the first column (but see HasContainerColumns())
-		virtual bool HasValue(const ibDataViewItem& item, unsigned col) const {
+		virtual bool HasValue(const ibDataViewItem& item, ibModelId col) const {
 			return m_ownerModel->HasValue(item, col);
 		}
 
@@ -139,25 +139,25 @@ class BACKEND_API ibValueModel : public ibValueDynamicMembers,
 		// be usually calling ChangeValue()
 		virtual bool SetValue(const ibVariant& value,
 			const ibDataViewItem& item,
-			unsigned int col) override {
+			ibModelId col) override {
 			return m_ownerModel->SetValue(value, item, col);
 		}
 
 		// Get text attribute, return false of default attributes should be used
 		virtual bool GetAttr(const ibDataViewItem& item,
-			unsigned int col,
+			ibModelId col,
 			ibDataViewItemAttr& attr) const {
 			return m_ownerModel->GetAttr(item, col, attr);
 		}
 
 		// Override this if you want to disable specific items
 		virtual bool IsEnabled(const ibDataViewItem& item,
-			unsigned int col) const {
+			ibModelId col) const {
 			return m_ownerModel->IsEnabled(item, col);
 		}
 
 		// The row's state picture — asked by the control once per row (see ibDataViewModel::GetRowPicture).
-		virtual ibPictureID GetRowPicture(const ibDataViewItem& item) const {
+		virtual ibPictureId GetRowPicture(const ibDataViewItem& item) const {
 			return m_ownerModel->GetRowPicture(item);
 		}
 
@@ -181,7 +181,7 @@ class BACKEND_API ibValueModel : public ibValueDynamicMembers,
 
 		// default compare function
 		virtual int Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-			unsigned int column, bool ascending) const {
+			ibModelId column, bool ascending) const {
 			return m_ownerModel->Compare(item1, item2, column, ascending);
 		}
 
@@ -212,7 +212,7 @@ class BACKEND_API ibValueModel : public ibValueDynamicMembers,
 
 		// Forward to ibValueModel — concrete models filter system
 		// sorts in their override (see ibValueModel::IsSortable).
-		virtual bool IsSortable(unsigned int col) const override {
+		virtual bool IsSortable(ibModelId col) const override {
 			return m_ownerModel->IsSortable(col);
 		}
 
@@ -281,8 +281,8 @@ public:
 		class ibValueModelColumnInfo : public ibValueDynamicMembers, public ibBackendSourceColumn {
 	public:
 
-			virtual unsigned int GetColumnID() const = 0;
-			virtual void SetColumnID(unsigned int col) {}
+			virtual ibModelId GetColumnId() const = 0;
+			virtual void SetColumnId(ibModelId col) {}
 
 			virtual ibString GetColumnName() const = 0;
 			virtual void SetColumnName(const ibString& name) {}
@@ -342,30 +342,30 @@ public:
 			return nullptr;
 		};
 
-		virtual void RemoveColumn(unsigned int col) {};
-		virtual bool HasColumnID(unsigned int col) const {
-			return GetColumnByID(col) != nullptr;
+		virtual void RemoveColumn(ibModelId col) {};
+		virtual bool HasColumnId(ibModelId col) const {
+			return GetColumnById(col) != nullptr;
 		}
 
-		virtual ibValueModelColumnInfo* GetColumnByID(unsigned int col) const;
+		virtual ibValueModelColumnInfo* GetColumnById(ibModelId col) const;
 		virtual ibValueModelColumnInfo* GetColumnByName(const ibString& colName) const;
 
-		// THE COLUMN'S TYPE BY ID — one body over GetColumnByID, and NOT virtual, because a column's type
+		// THE COLUMN'S TYPE BY ID — one body over GetColumnById, and NOT virtual, because a column's type
 		// is a property of the column and not of the collection holding it. It used to be written three
 		// times: the value-table's hand loop (same test, same order, same answer), and two map lookups on
 		// the section / register collections that had NO callers and would have THROWN on a miss — three
 		// bodies, two miss behaviours. A miss is empty, everywhere.
-		const ibTypeDescription GetColumnType(unsigned int col) const {
-			ibValueModelColumnInfo* colInfo = GetColumnByID(col);
+		const ibTypeDescription GetColumnType(ibModelId col) const {
+			ibValueModelColumnInfo* colInfo = GetColumnById(col);
 			return colInfo != nullptr ? colInfo->GetColumnType() : ibTypeDescription();
 		}
 
 		// …AND THE FORMAT A CELL OF IT IS SHOWN WITH, by the same id and for the same reason — what a table
 		// box's renderer shows a column with when the column has no format of its own.
-		const ibFormatString& GetColumnFormat(unsigned int col) const;
+		const ibFormatString& GetColumnFormat(ibModelId col) const;
 		// …and the mask written on it, the same way: what a table box's column takes when it has none of its own.
-		ibString GetColumnMask(unsigned int col) const {
-			const ibValueModelColumnInfo* column = GetColumnByID(col);
+		ibString GetColumnMask(ibModelId col) const {
+			const ibValueModelColumnInfo* column = GetColumnById(col);
 			return column != nullptr ? column->GetColumnMask() : ibString();
 		}
 
@@ -422,12 +422,12 @@ public:
 		ibDataViewItem GetLineItem() const { return m_lineItem; };
 
 		ibValueModelReturnLine(const ibDataViewItem& lineItem) : ibValue(ibValueTypes::TYPE_VALUE, true), m_lineItem(lineItem) {
-			ibRefCounter* refCounter = m_lineItem.GetID();
+			ibRefCounter* refCounter = m_lineItem.GetId();
 			if (refCounter != nullptr)
 				refCounter->IncRef();
 		}
 		virtual ~ibValueModelReturnLine() {
-			ibRefCounter* refCounter = m_lineItem.GetID();
+			ibRefCounter* refCounter = m_lineItem.GetId();
 			if (refCounter != nullptr)
 				refCounter->DecRef();
 			if (m_heldOwner != nullptr)
@@ -464,7 +464,7 @@ public:
 		// detaches the row) — read/write through a detached line
 		// must fail safely instead of poking at a dead model link.
 		bool IsLineAttached() const {
-			auto* obj = m_lineItem.GetID();
+			auto* obj = m_lineItem.GetId();
 			return obj != nullptr && obj->IsAttached();
 		}
 
@@ -483,18 +483,18 @@ public:
 		}
 
 		//set meta/get meta
-		virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal) {
+		virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal) {
 			if (!IsLineAttached()) return false;
-			return GetOwnerModel()->SetValueByMetaID(m_lineItem, id, varMetaVal);
+			return GetOwnerModel()->SetValueByMetaId(m_lineItem, id, varMetaVal);
 		}
 
-		virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const {
-			return GetOwnerModel()->GetValueByMetaID(m_lineItem, id, pvarMetaVal);
+		virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const {
+			return GetOwnerModel()->GetValueByMetaId(m_lineItem, id, pvarMetaVal);
 		}
 
 		//set hop/get hop — the row's SCALAR hop gate. A table cell reached mid dot-walk hops THROUGH the line:
 		//the line already pins the row, so it re-expresses the scalar {id,type} hop as the owner model's ROW
-		//hop (m_lineItem). Twin/composite handling stays on the model side. Mirrors Get/SetValueByMetaID above.
+		//hop (m_lineItem). Twin/composite handling stays on the model side. Mirrors Get/SetValueByMetaId above.
 		virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) {
 			if (!IsLineAttached()) return false;
 			return GetOwnerModel()->SetItemValueBySourceHop(m_lineItem, hop, value);
@@ -554,7 +554,7 @@ public:
 		if (!item.IsOk())
 			return nullptr;
 		try {
-			return static_cast<retType*>(item.GetID());
+			return static_cast<retType*>(item.GetId());
 		}
 		catch (...) {
 			return nullptr;
@@ -562,7 +562,7 @@ public:
 	}
 
 	// (GetSortModels DELETED — sort is L5 (the composer, by name). The keyset anchor + header arrows read
-	//  m_composer.GetSortAt + GetColumnIDByName inline. ibSortModel is gone.)
+	//  m_composer.GetSortAt + GetColumnIdByName inline. ibSortModel is gone.)
 
 	// Re-export the canonical Features type from ibDataViewModel so
 	// concrete ibValueModel-derived classes can keep saying `Features`
@@ -763,7 +763,7 @@ public:
 	// A CONTAINER row (a grouping header — its cell is the group's own dimension value, not a real data row) is
 	// never inline-editable; only a leaf row is. Subclasses compose this (AND their own rule). The one place the
 	// "you can't edit a group cell" rule lives.
-	virtual bool EditableLine(const ibDataViewItem& item, unsigned int col) const { return !IsContainer(item); }
+	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const { return !IsContainer(item); }
 
 	// (ActivateItem removed — the double-click is fully a FRONT concern now: the TableBox DECIDES choice → select /
 	// editable → edit the cell / read-only → ActivateRow. The model only EXECUTES the read-only open (per type),
@@ -772,7 +772,7 @@ public:
 	// Sortability is no longer gated by a per-column m_sortOrder entry (retired) — in the L5 world every
 	// bound data column is sortable; the data-view column carries its OWN IsSortable() gate (datavgen.cpp),
 	// and the header click drives the composer ORDER BY on the front (tablebox OnColumnClick). (col unused now.)
-	virtual bool IsSortable(unsigned int col) const { (void)col; return true; }
+	virtual bool IsSortable(ibModelId col) const { (void)col; return true; }
 
 	// --- Command store (ibStandardCommandTabular) ---------------------------------------------------------------
 	// The model is a STORE of commands: it lists its OWN set (GetCommandCollection) and executes one by id against the
@@ -781,8 +781,8 @@ public:
 	// concrete models ship their own (value table: Add/Copy/Edit/Delete; list: + MarkAsDelete; folder: + AddFolder).
 
 public:
-	virtual void GetCommandCollection(const ibFormID& formType, std::vector<ibCommandItem>& commands) const override {}
-	virtual void CallAsCommand(const ibActionID& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override {}
+	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {}
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override {}
 
 	// Double-click on a READ-ONLY row (a list) opens the row's OWN form — delegated here so each model opens it
 	// PER TYPE (object / folder / register recorder) through its existing CallAsCommand path (the SAME the Edit
@@ -821,50 +821,50 @@ public:
 	// the queryable column, a value-table's holds the type property the user edits. So the answer exists
 	// once, per model, where it is already synchronised — and asking it here means no model has to say it
 	// a second time. (It briefly WAS said a second time: three overrides re-scanning the same three
-	// collections by hand, which is the loop GetColumnByID already runs.)
-	virtual ibTypeDescription GetColumnTypeById(const ibMetaID& id) const override {
+	// collections by hand, which is the loop GetColumnById already runs.)
+	virtual ibTypeDescription GetColumnTypeById(const ibSourceId& id) const override {
 		ibValueModelColumnCollection* colCollection = GetColumnCollection();
 		return colCollection != nullptr ? colCollection->GetColumnType(id) : ibTypeDescription();
 	}
 
 	// …and which columns are linked to `edited` — off the same collection, each judged by what this table
 	// says governs it (ibSourceDataObject::GetTypeLink). Body in tabularModel.cpp.
-	virtual std::vector<ibMetaID> GetLinked(const ibMetaID& edited) const override;
+	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;
 
 	//set meta/get meta
-	virtual ibMetaID GetColumnIDByName(const ibString colName) const {
+	virtual ibModelId GetColumnIdByName(const ibString colName) const {
 		ibValueModelColumnCollection* colCollection = GetColumnCollection();
 		if (colCollection == nullptr)
 			return ibNOT_FOUND;
 		ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colCollection->GetColumnByName(colName);
 		if (colInfo == nullptr)
 			return ibNOT_FOUND;
-		return colInfo->GetColumnID();
+		return colInfo->GetColumnId();
 	};
 
-	// Reverse of GetColumnIDByName: resolve a column id to its NAME via the column
+	// Reverse of GetColumnIdByName: resolve a column id to its NAME via the column
 	// collection. Returns an empty string if no column carries that id (or there is
 	// no collection). Used to key the list-settings Filter (which is name-based) from
 	// a command that only knows the column id.
-	virtual ibString GetColumnNameByID(unsigned int colId) const {
+	virtual ibString GetColumnNameById(ibModelId colId) const {
 		ibValueModelColumnCollection* colCollection = GetColumnCollection();
 		if (colCollection == nullptr)
 			return ibEmptyString;
-		ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colCollection->GetColumnByID(colId);
+		ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = colCollection->GetColumnById(colId);
 		if (colInfo == nullptr)
 			return ibEmptyString;
 		return colInfo->GetColumnName();
 	};
 
-	virtual bool SetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, const ibValue& varMetaVal) = 0;
-	virtual bool GetValueByMetaID(const ibDataViewItem& item, const ibMetaID& id, ibValue& cVa) const = 0;
+	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal) = 0;
+	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& cVa) const = 0;
 
 
 	// THE row hop gate (ibTabularDataObject override) — a DIRECT translation: read the row cell by the hop's id.
 	// It only GETS the value; it does NOT hop. The transition tabular-object -> source-object (and the walk on)
 	// lives in GetItemValueByPath -> the source's own ResolvePath. Mirrors the scalar objectList gate.
-	virtual bool GetItemValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, ibValue& out) const override { return GetValueByMetaID(item, hop.m_id, out); }
-	virtual bool SetItemValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaID(item, hop.m_id, value); }
+	virtual bool GetItemValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, ibValue& out) const override { return GetValueByMetaId(item, hop.m_id, out); }
+	virtual bool SetItemValueBySourceHop(const ibDataViewItem& item, const ibSourceHop& hop, const ibValue& value) override { return SetValueByMetaId(item, hop.m_id, value); }
 
 	// A MODEL IS A SOURCE (ibTabularDataObject) — counted as the model value is, and called by its class.
 	virtual void SourceIncrRef() override { IncrRef(); }
@@ -882,7 +882,7 @@ public:
 	// return true if the given item has a value to display in the given
 	// column: this is always true except for container items which by default
 	// only show their label in the first column (but see HasContainerColumns())
-	virtual bool HasValue(const ibDataViewItem& item, unsigned col) const {
+	virtual bool HasValue(const ibDataViewItem& item, ibModelId col) const {
 		return col == 0 || !IsContainer(item) || HasContainerColumns(item);
 	}
 
@@ -1030,7 +1030,7 @@ public:
 		}
 
 		// --- composer-fetch ctors (out-of-line: they need ibBackendQueryable's full type / are non-trivial) ---
-		// DETAIL row (a DB-list fetch copy): the L5 driver row's metaID->value pairs become m_nodeValues as they are;
+		// DETAIL row (a DB-list fetch copy): the L5 driver row's metaId->value pairs become m_nodeValues as they are;
 		// `container` = the driver row's hasChildren (a drillable folder in a parent-ref tree — the SAME node
 		// serves a flat list AND a hierarchy); `rowKey` = the source's primary-key values (DB-list identity /
 		// FindRowValue match key). Self-contained copy (IsAttached -> true; the fetch is const, no const_cast).
@@ -1110,10 +1110,10 @@ public:
 		// value paid a copy of a refcounted `ibValue` for nothing, and the signature said the
 		// opposite of what the body did.
 		template <class varType>
-		inline void AppendTableValue(const ibMetaID& id, varType&& variant) {
+		inline void AppendTableValue(const ibModelId& id, varType&& variant) {
 			m_nodeValues.insert_or_assign(id, std::forward<varType>(variant));
 		}
-		inline ibValue& AppendTableValue(const ibMetaID& id) { return m_nodeValues[id]; }
+		inline ibValue& AppendTableValue(const ibModelId& id) { return m_nodeValues[id]; }
 
 		/////////////////////////////////////////////////////////////////////////////
 
@@ -1127,9 +1127,9 @@ public:
 		// (the grid is read-only — a real edit goes via the object form). Out-of-line (non-trivial).
 		// ⚠ EXPORTED BY ITSELF: a class nested in a BACKEND_API class is not exported with it on MSVC, and this one
 		// is defined out of line (tabularModel.cpp) — a caller outside the backend (test_tabularEnumPersist) did not link.
-		BACKEND_API virtual bool SetValue(unsigned int col, const ibValue& variant, bool notify = false);
+		BACKEND_API virtual bool SetValue(ibModelId col, const ibValue& variant, bool notify = false);
 
-		bool SetValue(unsigned int col, const ibVariant& variant, bool notify = false) {
+		bool SetValue(ibModelId col, const ibVariant& variant, bool notify = false) {
 			try {
 				ibValue& cValue = m_nodeValues.at(col);
 				std::vector<ibValue> listValue;
@@ -1154,7 +1154,7 @@ public:
 			return false;
 		}
 
-		bool IsEmptyValue(unsigned int col) const {
+		bool IsEmptyValue(ibModelId col) const {
 			auto iterator = m_nodeValues.find(col);
 			if (iterator == m_nodeValues.end())
 				return true;
@@ -1162,11 +1162,11 @@ public:
 			return cValue.IsEmpty();
 		}
 
-		bool HasColumnValue(unsigned int col) const {
+		bool HasColumnValue(ibModelId col) const {
 			return m_nodeValues.find(col) != m_nodeValues.end();
 		}
 
-		void EraseValue(unsigned int col) {
+		void EraseValue(ibModelId col) {
 			auto iterator = m_nodeValues.find(col);
 			if (iterator != m_nodeValues.end())
 				m_nodeValues.erase(col);
@@ -1176,13 +1176,13 @@ public:
 
 		////////////////////////////////////////////////////////////////////////
 
-		const ibValue& GetTableValue(unsigned int col) const {
+		const ibValue& GetTableValue(ibModelId col) const {
 			return m_nodeValues.at(col);
 		}
 
 		////////////////////////////////////////////////////////////////////////
 
-		bool GetValue(unsigned int col, ibVariant& variant) const {
+		bool GetValue(ibModelId col, ibVariant& variant) const {
 			try {
 				variant = GetTableValue(col);
 				return true;
@@ -1267,7 +1267,7 @@ public:
 		// Chain row construction over the RAM value-tree: node.AddRow().Set(col, v).Set(col2, v2)…. Set / AddRow
 		// return a node REFERENCE so the chain flows; AddRow appends a CHILD row under this node (a STORAGE
 		// value-tree level — downward links only; no per-op notify, a batch build resets the view once at the end).
-		ibComposerNode& Set(const ibMetaID& col, const ibValue& val) { SetValue(col, val, false); return *this; }
+		ibComposerNode& Set(const ibModelId& col, const ibValue& val) { SetValue(col, val, false); return *this; }
 		ibComposerNode& AddRow() {
 			ibComposerNode* child = new ibComposerNode();
 			Append(child, false);   // → m_children (Append sets the child's model back-link)
@@ -1319,7 +1319,7 @@ public:
 
 		// THE ATTRIBUTE OF ONE COLUMN — its own, else the row's; null where the row carries none. (Composition in the
 		// name, as the model's GetCompositionAttrByRow: a model's plain Attr is the grid's widget attribute.)
-		const ibCompositionAttr* GetCompositionAttr(const ibMetaID& id) const {
+		const ibCompositionAttr* GetCompositionAttr(const ibModelId& id) const {
 			if (m_compositionAttr == nullptr)
 				return nullptr;
 			const auto own = m_compositionAttr->m_columns.find(id);
@@ -1356,7 +1356,7 @@ public:
 		m_modelProvider->ItemChanged(ibDataViewItem(item));
 	}
 
-	void RowValueChanged(ibComposerNode* item, unsigned int col) const {
+	void RowValueChanged(ibComposerNode* item, ibModelId col) const {
 		BumpViewGeneration();   // a cell changed -> filter membership / sort order may differ
 		m_modelProvider->ValueChanged(ibDataViewItem(item), col);
 	}
@@ -1394,10 +1394,10 @@ public:
 		// derived classes should override these methods instead of
 	// {Get,Set}Value() and GetAttr() inherited from the base class
 	virtual void GetValueByRow(ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) const = 0;
+		const ibDataViewItem& row, ibModelId col) const = 0;
 
 	virtual bool SetValueByRow(const ibVariant& variant,
-		const ibDataViewItem& row, unsigned int col) = 0;
+		const ibDataViewItem& row, ibModelId col) = 0;
 
 	// ⭐ A ROW'S CONDITIONAL APPEARANCE, handed to the grid as the attribute it draws with — converted, value for value,
 	// from the composition's structure GetCompositionAttrByRow answers with: the one the walk made and the fetch moved
@@ -1405,16 +1405,16 @@ public:
 	// memory), the rules of this model's setting asked of the row now, by the walk's own reading of them
 	// (ibCompositionSayRules): the line's, then the column's own over it. Every model whose rows are composer nodes
 	// answers it here; one that draws otherwise overrides it.
-	virtual bool GetAttrByRow(const ibDataViewItem& row, unsigned int col, ibDataViewItemAttr& attr) const;
+	virtual bool GetAttrByRow(const ibDataViewItem& row, ibModelId col, ibDataViewItemAttr& attr) const;
 	// …and whether the row has one to ask at all — its node carries one, or the setting declares a rule. Asked first,
 	// so a list with no conditional appearance builds nothing per cell for it.
 	bool HasAttrByRow(const ibDataViewItem& row) const;
 	// …and what it draws a cell with in the composition's own structure (ibCompositionAttr) — what the grid's attribute
 	// is converted from, and what the cell's text is read off (GetValue).
-	bool GetCompositionAttrByRow(const ibDataViewItem& row, unsigned int col, ibCompositionAttr& attr) const;
+	bool GetCompositionAttrByRow(const ibDataViewItem& row, ibModelId col, ibCompositionAttr& attr) const;
 
 	virtual bool IsEnabledByRow(const ibDataViewItem& /*row*/,
-		unsigned int /*col*/) const {
+		ibModelId /*col*/) const {
 		return true;
 	}
 
@@ -1426,10 +1426,10 @@ public:
 	// …and what the cell SAYS under its conditional appearance — its text (GetCompositionAttrByRow), laid over
 	// what GetValueByRow read. Only what it shows: the row is untouched.
 	virtual void GetValue(ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) const;
+		const ibDataViewItem& item, ibModelId col) const;
 
 	virtual bool SetValue(const ibVariant& variant,
-		const ibDataViewItem& item, unsigned int col) {
+		const ibDataViewItem& item, ibModelId col) {
 		return SetValueByRow(variant, item, col);
 	}
 
@@ -1440,12 +1440,12 @@ public:
 	using ibValue::GetValue;
 	using ibValue::SetValue;
 
-	virtual bool GetAttr(const ibDataViewItem& item, unsigned int col,
+	virtual bool GetAttr(const ibDataViewItem& item, ibModelId col,
 		ibDataViewItemAttr& attr) const {
 		return GetAttrByRow(item, col, attr);
 	}
 
-	virtual bool IsEnabled(const ibDataViewItem& item, unsigned int col) const {
+	virtual bool IsEnabled(const ibDataViewItem& item, ibModelId col) const {
 		return IsEnabledByRow(item, col);
 	}
 
@@ -1496,7 +1496,7 @@ public:
 
 	// override sorting to always sort branches ascendingly
 	virtual int Compare(const ibDataViewItem& item1, const ibDataViewItem& item2,
-		unsigned int col, bool ascending) const {
+		ibModelId col, bool ascending) const {
 
 		ibASSERT(item1.IsOk() && item2.IsOk());
 
@@ -1504,8 +1504,8 @@ public:
 		// wxDVC never drives sorting through here. This override stays only to give a STABLE total order to a
 		// direct caller; the per-field value compare (the old ibSortModel / GetSortModels loop) is gone with
 		// the model-side sort store.
-		const std::uintptr_t id1 = reinterpret_cast<std::uintptr_t>(item1.GetID()),
-			id2 = reinterpret_cast<std::uintptr_t>(item2.GetID());
+		const std::uintptr_t id1 = reinterpret_cast<std::uintptr_t>(item1.GetId()),
+			id2 = reinterpret_cast<std::uintptr_t>(item2.GetId());
 		const int order = (id1 > id2) - (id1 < id2);   // the sign: on 64 bits the difference does not fit an int
 		return ascending ? order : -order;
 	}
@@ -1563,7 +1563,7 @@ public:
 	// (ibDataViewModel::GetRowPicture; the provider forwards here). The model that knows what its rows are
 	// answers — a dynamic list asks its source, which reads the row's cells; a model whose rows have no state
 	// (a table of values, a tabular section) answers 0 and nothing is drawn.
-	virtual ibPictureID GetRowPicture(const ibDataViewItem& /*item*/) const { return 0; }
+	virtual ibPictureId GetRowPicture(const ibDataViewItem& /*item*/) const { return 0; }
 
 #pragma endregion
 };
@@ -1611,7 +1611,7 @@ public:
 		return ibNOT_FOUND;
 	}
 	// A node's cell (friend of the node → reads its value map directly).
-	ibValue GetCell(long i, ibMetaID col) const {
+	ibValue GetCell(long i, ibModelId col) const {
 		const Row* n = GetNode(i);
 		if (n == nullptr) return ibValue();
 		const auto it = n->m_nodeValues.find(col);
@@ -1624,20 +1624,20 @@ public:
 	// Column resolution for the composer (name → id) via the model's column collection (re-pointed each fetch).
 	void     SetColumns(ibValueModel::ibValueModelColumnCollection* cols) const { m_columns = cols; }
 	ibValueModel::ibValueModelColumnCollection* Columns() const { return m_columns; }
-	ibMetaID ColumnIdByName(const ibString& name) const;   // out-of-line (needs the column-collection type)
+	ibModelId ColumnIdByName(const ibString& name) const;   // out-of-line (needs the column-collection type)
 
 	// ⭐ ITS TREE — the RAM half of what a queryable answers (GetHierarchyColumn and the self-reference): which cell of
 	// a row is its key and which holds its parent's key. A storage given none is flat (GetHierarchyColumn — ibNOT_FOUND).
-	void     SetHierarchy(ibMetaID keyColumn, ibMetaID parentColumn) { m_keyColumn = keyColumn; m_parentColumn = parentColumn; }
-	ibMetaID GetPrimaryKeyColumn() const { return m_keyColumn; }
-	ibMetaID GetHierarchyColumn() const { return m_parentColumn; }
+	void     SetHierarchy(ibModelId keyColumn, ibModelId parentColumn) { m_keyColumn = keyColumn; m_parentColumn = parentColumn; }
+	ibModelId GetPrimaryKeyColumn() const { return m_keyColumn; }
+	ibModelId GetHierarchyColumn() const { return m_parentColumn; }
 
 	// Field-path resolution over the stored rows (shared by the RAM composer's ComputeOrder AND the model's
 	// grouping): SplitField cuts a path on '.' → HEAD storage column + dotted TAIL; ResolveField reads ONE row's
 	// value, walking references down the tail (a reference cell IS-A source → GetSourceExplorer name→id →
-	// GetValueByMetaID). Out-of-line (ResolveField needs the source-object type). See tabularModelRam.cpp.
-	bool    SplitField(const ibString& path, ibMetaID& headCol, std::vector<ibString>& tail) const;
-	ibValue ResolveField(long row, ibMetaID headCol, const std::vector<ibString>& tail) const;
+	// GetValueByMetaId). Out-of-line (ResolveField needs the source-object type). See tabularModelRam.cpp.
+	bool    SplitField(const ibString& path, ibModelId& headCol, std::vector<ibString>& tail) const;
+	ibValue ResolveField(long row, ibModelId headCol, const std::vector<ibString>& tail) const;
 
 	// --- mutation (the RAM model's ops; take the model for the view notify) — target the root's children ---
 	// The model is CONST: notify=false just bumps the mutable view generation (BumpViewGeneration is const), so a
@@ -1700,13 +1700,13 @@ public:
 	// THE ROW'S PLACE AS A CELL — what a row carries into a table folded elsewhere (a rung that unfolds a hierarchy,
 	// ibValueModel::RunStoragePage), so it comes back as the LIVE row. Outside every column's id: a column's is
 	// positive, a query's own negative from -1 down.
-	static constexpr ibMetaID kRowColumn = -0x7FFFFFFF;
+	static constexpr ibQueryId kRowColumn = -0x7FFFFFFF;
 
 private:
 	mutable Row                                         m_root;              // the root — its children ARE the rows
 	mutable ibValueModel::ibValueModelColumnCollection* m_columns = nullptr; // the model's columns (re-pointed per fetch)
-	ibMetaID                                            m_keyColumn    = ibNOT_FOUND;   // the row's own key
-	ibMetaID                                            m_parentColumn = ibNOT_FOUND;   // its parent's key; empty at the top
+	ibModelId                                            m_keyColumn    = ibNOT_FOUND;   // the row's own key
+	ibModelId                                            m_parentColumn = ibNOT_FOUND;   // its parent's key; empty at the top
 };
 
 class BACKEND_API ibValueModelCursor : public ibValueModel
@@ -1872,7 +1872,7 @@ public:
 
 	// What a new row is made of — its columns, each with how its empty value is made; asked by NewRow once, at the
 	// first new row, and again after InvalidateNewRow. A model with no columns of its own describes nothing.
-	using ibNewRowColumns = std::vector<std::pair<ibMetaID, std::function<ibValue()>>>;
+	using ibNewRowColumns = std::vector<std::pair<ibModelId, std::function<ibValue()>>>;
 	virtual void DescribeNewRow(ibNewRowColumns& /*columns*/) const {}
 
 	// displayed-item → storage: the item IS a live storage node, so its index is its position in the storage.
@@ -1931,7 +1931,7 @@ public:
 	public:
 		// Builds on first use and whenever the model has changed since. One pass, no incremental
 		// maintenance — a rebuild is O(rows) and a wrong answer is unbounded.
-		void EnsureBuilt(const ibValueModelStorage* model, unsigned int columnID);
+		void EnsureBuilt(const ibValueModelStorage* model, unsigned int columnId);
 
 		// Every row whose cell equals `value`, in row order; null when there is none.
 		const std::vector<ibDataViewItem>* Rows(const ibValue& value) const;
@@ -1944,19 +1944,19 @@ public:
 		bool     m_built = false;
 	};
 
-	// THE LOOKUP, asked of the model rather than reached for. Every row whose `columnID` cell equals
+	// THE LOOKUP, asked of the model rather than reached for. Every row whose `columnId` cell equals
 	// `value`, in row order — null when there is none. The caller decides WHETHER to ask (its column
 	// declared an index); this decides nothing and only answers.
-	const std::vector<ibDataViewItem>* GetRowsByValue(unsigned int columnID, const ibValue& value) const {
-		ibColumnIndex& index = m_columnIndexes[columnID];
-		index.EnsureBuilt(this, columnID);
+	const std::vector<ibDataViewItem>* GetRowsByValue(unsigned int columnId, const ibValue& value) const {
+		ibColumnIndex& index = m_columnIndexes[columnId];
+		index.EnsureBuilt(this, columnId);
 		return index.Rows(value);
 	}
 
 	// The FIRST row in row order whose cell equals `value` — the row a scan would have stopped on.
 	// Empty item when there is none.
-	ibDataViewItem GetRowByValue(unsigned int columnID, const ibValue& value) const {
-		const std::vector<ibDataViewItem>* const rows = GetRowsByValue(columnID, value);
+	ibDataViewItem GetRowByValue(unsigned int columnId, const ibValue& value) const {
+		const std::vector<ibDataViewItem>* const rows = GetRowsByValue(columnId, value);
 		return rows != nullptr && !rows->empty() ? rows->front() : ibDataViewItem(nullptr);
 	}
 
@@ -1985,7 +1985,7 @@ public:
 	// The name door — what the script's Sort("Column") says. A plain column of this table, no hop: it must
 	// be one of ours, and then it resolves to the one road above.
 	bool SortRows(const ibString& colName, bool ascending) {
-		if (GetColumnIDByName(colName) == ibNOT_FOUND)
+		if (GetColumnIdByName(colName) == ibNOT_FOUND)
 			return false;
 		ibDataViewColumnItem column;
 		column.m_name = colName;

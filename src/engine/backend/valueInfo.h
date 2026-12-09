@@ -9,7 +9,7 @@
 //reference data — the _RRRef storage key is a PURE 16-byte object guid: identity only, NO type. The type
 //lives in the SEPARATE _RTRef (clsid) column beside it (query/columnLayout.cpp) and, at runtime, in the
 //reference's metaObject. So an empty reference is simply an all-zero guid — no special-casing, full 128-bit
-//uniqueness, and a retype touches only _RTRef, never this blob. (Earlier this baked the metaID into Data1,
+//uniqueness, and a retype touches only _RTRef, never this blob. (Earlier this baked the metaId into Data1,
 //which duplicated _RTRef and made an unset key look non-empty; that stamping is gone.) sizeof == 16.
 struct ibReference {
 
@@ -40,8 +40,8 @@ public:
 	// which. Get hands a section out counted (holding it holds this object), NULL for a section this kind does
 	// not use; false when nothing is held by the id. Set writes a field and refuses a section: its rows are
 	// written, it is not assigned.
-	virtual bool SetValueByMetaID(const ibMetaID& id, const ibValue& varMetaVal);
-	virtual bool GetValueByMetaID(const ibMetaID& id, ibValue& pvarMetaVal) const;
+	virtual bool SetValueByMetaId(const ibAppMetaId& id, const ibValue& varMetaVal);
+	virtual bool GetValueByMetaId(const ibAppMetaId& id, ibValue& pvarMetaVal) const;
 
 	//get unique identifier — the key as it lies; its raw guid is GetGuid().GetGuid()
 	virtual const ibUniqueKey& GetGuid() const { return m_objGuid; }
@@ -63,17 +63,17 @@ protected:
 
 	// THE PROJECTION IN MEMORY — what the object itself lays down by id, past the door: a field's value (any
 	// reference among them; NULL for a section this kind does not use)…
-	void SetObjectValue(const ibMetaID& id, const ibValue& value);
+	void SetObjectValue(const ibAppMetaId& id, const ibValue& value);
 	// …or a value it OWNS (ibValueHoldingOwner — a tabular section), held as its own: the hold counts
 	// that value alone, never this object, which would hold itself. The one that stood there is let go (whoever
 	// else holds it keeps it, and this object with it).
 	template <class Base>
-	void SetObjectValue(const ibMetaID& id, ibValueHoldingOwner<Base>* value) {
+	void SetObjectValue(const ibAppMetaId& id, ibValueHoldingOwner<Base>* value) {
 		m_listObjectValue.insert_or_assign(id, ibValueHoldPtr<ibValue>(value));
 	}
 	
 	// What lies by the id, as it lies — a field or an owned value alike, not counted; empty when nothing does.
-	const ibValue& GetObjectValue(const ibMetaID& id) const;
+	const ibValue& GetObjectValue(const ibAppMetaId& id) const;
 
 	// Everything held let go — before the object is filled again (prepared, read, copied, a selector's next row).
 	void ClearAll();
@@ -84,7 +84,7 @@ protected:
 private:
 
 	// ONE table by id: a field as its value, an owned value by the owner's hold (ibValueHoldPtr, value_holding_owner.h).
-	ibRowValues<ibMetaID, std::variant<ibValue, ibValueHoldPtr<ibValue>>> m_listObjectValue;
+	ibRowValues<ibAppMetaId, std::variant<ibValue, ibValueHoldPtr<ibValue>>> m_listObjectValue;
 };
 
 #define reference_size_t int(sizeof(ibReference))

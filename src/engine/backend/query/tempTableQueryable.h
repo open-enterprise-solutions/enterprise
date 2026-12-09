@@ -48,7 +48,7 @@ public:
 					if (info != nullptr)
 						m_columns.push_back(std::make_shared<ibTempColumn>(
 							info->GetColumnName(), info->GetColumnType(),
-							static_cast<ibMetaID>(info->GetColumnID()), metaData));
+							static_cast<ibQueryId>(info->GetColumnId()), metaData));
 				}
 		}
 	}
@@ -94,7 +94,7 @@ public:
 				const long r = t.AppendRow();
 				for (const std::shared_ptr<const ibBackendQueryColumn>& c : m_columns) {
 					ibValue v;
-					rows->GetValueByMetaID(rows->GetItem(i), static_cast<unsigned int>(c->GetColumnId()), v);
+					rows->GetValueByMetaId(rows->GetItem(i), static_cast<unsigned int>(c->GetColumnId()), v);
 					t.SetCell(r, c->GetColumnId(), v);
 				}
 			}
@@ -109,7 +109,7 @@ public:
 	// (No attribute resolution / DB-row materialisation here — a temp source is computed
 	//  in RAM, so those concerns do not exist; the base interface names none of them.)
 	ibString GetQueryTableName() const override { return ibEmptyString; }
-	ibMetaID GetQueryTableId()    const override { return 0; }
+	ibQueryId GetQueryTableId()    const override { return 0; }
 
 	// ⭐ THE APPLICATION ITS REFERENCES BELONG TO — handed in by whoever wraps the table (the query it is
 	// read by, the Data unit, the other side of a join). With none, a reference column could not say which
@@ -160,7 +160,7 @@ public:
 
 	ibString          GetQueryTableName() const override { return m_tableName; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_tableGuid; }
-	ibMetaID          GetQueryTableId()    const override { return 0; }                 // not a metaobject
+	ibQueryId          GetQueryTableId()    const override { return 0; }                 // not a metaobject
 	const ibMetaData* GetMetaData()       const override { return m_metaData; }        // reference / enum reconstruction context
 
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_columns; }
@@ -210,7 +210,7 @@ private:
 class ibSchemaTableQueryable : public ibBackendQueryable
 {
 public:
-	ibSchemaTableQueryable(ibString tableName, ibMetaID tableId,
+	ibSchemaTableQueryable(ibString tableName, const ibQueryId tableId,
 	                       std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns,
 	                       const ibMetaData* metaData = nullptr,
 	                       std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyColumns = {})
@@ -221,7 +221,7 @@ public:
 
 	ibString          GetQueryTableName() const override { return m_tableName; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_tableGuid; }
-	ibMetaID          GetQueryTableId()   const override { return m_tableId; }
+	ibQueryId          GetQueryTableId()   const override { return m_tableId; }
 	const ibMetaData* GetMetaData()       const override { return m_metaData; }
 	// No row key and no keyset: a derived table is addressed by its declared key columns, never
 	// scrolled. An identity sort would invent an ordering nothing stores.
@@ -237,7 +237,7 @@ public:
 private:
 	ibString                                 m_tableName;
 	ibUniqueKey                              m_tableGuid;
-	ibMetaID                                 m_tableId;
+	ibQueryId                                 m_tableId;
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_columns;    // shared with the schema table / the application
 	const ibMetaData*                        m_metaData;   // reference / enum reconstruction context
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_keyColumns; // what makes a row unique — the declared key
@@ -270,7 +270,7 @@ public:
 	// source for them: a CTE has no storage to ask.
 	// ⭐ TWO NAMES, and the second is what keeps a declaration collision-free. `m_name` is what a query
 	// WRITES (`Sales.PointInTime`); `m_physical` is what the fields are spelled from — and it comes
-	// from the source column, so it is `fld<metaID>`: unique per metatype by construction. Two
+	// from the source column, so it is `fld<metaId>`: unique per metatype by construction. Two
 	// documents joined into one declaration therefore spread into fld1672_* and fld9001_*, instead of
 	// two sets of PointInTime_* that no engine would accept.
 	// ⭐ …AND WHAT KIND OF COLUMN IT IS. A field over a real column spreads the way that column does;
@@ -318,12 +318,12 @@ public:
 	// `id++` over it. Composed ids do not sit next to each other — `base + 1` is the same value under
 	// ANOTHER KIND — so the first declaration's columns came out as Subquery(0), GroupKey(0),
 	// Aggregate(0), Stitch(0), Alias(0), Output(0), and then 0, 1, 2… : from the seventh field on,
-	// POSITIVE ids, indistinguishable from the metaIDs of declared attributes.
-	ibCteQueryable(ibString name, const std::vector<Field>& fields, ibMetaID firstOrdinal,
+	// POSITIVE ids, indistinguishable from the metaIds of declared attributes.
+	ibCteQueryable(ibString name, const std::vector<Field>& fields, ibQueryId firstOrdinal,
 	               const ibMetaData* metaData = nullptr)
 		: m_name(std::move(name)), m_guid(ibNewUniqueGuid), m_metaData(metaData)
 	{
-		ibMetaID ordinal = firstOrdinal;
+		ibQueryId ordinal = firstOrdinal;
 		for (const Field& field : fields) {
 			if (field.m_borrowed != nullptr) {
 				// Published as it stands — its id, its type and its layout are the source's, which is
@@ -350,7 +350,7 @@ public:
 
 	ibString          GetQueryTableName() const override { return m_name; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_guid; }
-	ibMetaID          GetQueryTableId()   const override { return 0; }          // not a metaobject
+	ibQueryId          GetQueryTableId()   const override { return 0; }          // not a metaobject
 	const ibMetaData* GetMetaData()       const override { return m_metaData; }
 
 	// ⭐⭐ WHICH COLUMN IS THE ROW — carried across the declaration instead of being lost at it.

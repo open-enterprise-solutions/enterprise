@@ -141,7 +141,7 @@ struct QueryRunFix : ::testing::Test {
 
 	// A written sale: its row, as the document's own write lays it out.
 	void Write(const ibDateTime& when, int number) {
-		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), sale->GetMetaID(), ibGuid(ibGuid::newGuid())));
+		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), sale->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		std::vector<ibDmlAssign> row;
 		Assign(row, sale->GetDataReference()->GetQueryColumn(), ref);
 		Assign(row, sale->GetDocumentDate()->GetQueryColumn(), ibValue(when));

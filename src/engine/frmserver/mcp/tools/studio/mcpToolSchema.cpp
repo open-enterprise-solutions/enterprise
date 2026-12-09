@@ -300,8 +300,8 @@ public:
 		// ⭐ THE NODE'S OWN IDENTITY STAYS. A control node is addressed by its clsid and id from the
 		// tree around it; replacing those with the incoming node's would leave a schema in the right
 		// place under the wrong name, which reads as the control having vanished.
-		const ibClassID clsid  = at->GetClsid();
-		const ibMetaID  metaId = at->GetMetaId();
+		const ibClassId clsid  = at->GetClsid();
+		const ibMetaId  metaId = at->GetMetaId();
 		*at = *given;
 		at->SetClsid(clsid);
 		at->SetMetaId(metaId);

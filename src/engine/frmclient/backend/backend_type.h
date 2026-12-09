@@ -20,8 +20,8 @@ public:
 
 	virtual ~ibBackendTypeFactory() = default;
 
-	ibClassID GetFirstClsid() const { return GetTypeDesc().GetFirstClsid(); }
-	ibClassID GetByIdx(unsigned int idx) const { return GetTypeDesc().GetByIdx(idx); }
+	ibClassId GetFirstClsid() const { return GetTypeDesc().GetFirstClsid(); }
+	ibClassId GetByIdx(unsigned int idx) const { return GetTypeDesc().GetByIdx(idx); }
 	unsigned int GetClsidCount() const { return GetTypeDesc().GetClsidCount(); }
 
 	virtual ibValue CreateValue() const;

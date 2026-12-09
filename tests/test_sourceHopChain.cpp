@@ -56,7 +56,7 @@ public:
 	const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
 	const ibSourceExplorer* GetSourceExplorer() const override { return nullptr; }
 	const ibMetaData* GetSourceMetaData() const override { return nullptr; }
-	ibClassID GetSourceClassType() const override { return 0; }
+	ibClassId GetSourceClassType() const override { return 0; }
 	ibString GetSourceCaption() const override { return wxEmptyString; }
 };
 
@@ -82,7 +82,7 @@ public:
 	const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
 	const ibSourceExplorer* GetSourceExplorer() const override { return nullptr; }
 	const ibMetaData* GetSourceMetaData() const override { return nullptr; }
-	ibClassID GetSourceClassType() const override { return 0; }
+	ibClassId GetSourceClassType() const override { return 0; }
 	ibString GetSourceCaption() const override { return wxEmptyString; }
 };
 

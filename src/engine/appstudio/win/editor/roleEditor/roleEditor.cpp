@@ -129,12 +129,12 @@ void ibRoleEditor::RefreshRole(const ibProtocolNode& view)
 	OnSelectedItem(selected);
 }
 
-void ibRoleEditor::AddInterfaceItem(const ibProtocolNode& row, const wxTreeItemId& hParentID)
+void ibRoleEditor::AddInterfaceItem(const ibProtocolNode& row, const wxTreeItemId& hParentId)
 {
 	// A section's sub-sections, as the server wrote them under its row.
 	for (const ibProtocolNode& commonInterface : row.Children()) {
 		AddInterfaceItem(commonInterface,
-			AppendItem(hParentID, commonInterface));
+			AppendItem(hParentId, commonInterface));
 	}
 }
 

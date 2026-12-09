@@ -43,11 +43,11 @@ bool ibInterfaceCompositionView::OnClientEvent(ibProtocol::ibEvent::ibKind event
 
 	// The desktop's OnCheckItem. Its pass over the open documents (UpdateAllViews, so an open form's navigator re-gathers
 	// the section) is not here: a view is drawn anew for every frame a client is sent.
-	metaObject->SetInterface(metaInterface->GetMetaID(), args.GetValue<bool>(ibProtocol::ibView::ibCheckTree::Checked));
+	metaObject->SetInterface(metaInterface->GetAppMetaId(), args.GetValue<bool>(ibProtocol::ibView::ibCheckTree::Checked));
 	return true;
 }
 
-ibDataNode& ibInterfaceCompositionView::GroupFor(ibDataNode& root, const ibClassID& clsid)
+ibDataNode& ibInterfaceCompositionView::GroupFor(ibDataNode& root, const ibClassId& clsid)
 {
 	// THE ICON FROM THE TYPE REGISTRY, THE CAPTION FROM THE GROUP'S OWN ANSWER (ibMetaGroupCaption) — the same one the
 	// application tree shows.
@@ -56,7 +56,7 @@ ibDataNode& ibInterfaceCompositionView::GroupFor(ibDataNode& root, const ibClass
 		return root;
 
 	// A group row is named by its place: it carries no object.
-	const ibMetaID place = -static_cast<ibMetaID>(root.Children().size() + 1);
+	const ibMetaId place = -static_cast<ibMetaId>(root.Children().size() + 1);
 	ibDataNode& group = root.AddChild(0, place);
 	const ibString caption = ibMetaGroupCaption(clsid);
 	group.SetValue(ibProtocol::ibView::ibCheckTree::Title, caption.IsEmpty() ? typeCtor->GetClassName() : caption);
@@ -69,10 +69,10 @@ ibDataNode& ibInterfaceCompositionView::AppendItem(ibDataNode& parent, ibValueMe
 	const ibValueMetaObject* const metaInterface = GetDocument()->GetMetaObject();
 
 	// Bare NAME (GetName) — the item already sits UNDER its type group, as on the desktop's.
-	ibDataNode& item = parent.AddChild(0, metaObject->GetMetaID());
+	ibDataNode& item = parent.AddChild(0, metaObject->GetAppMetaId());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Title, metaObject->GetName());
 	item.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(metaObject->GetClassType()));
-	item.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaObject->IsSetInterface(metaInterface->GetMetaID()));
+	item.SetValue(ibProtocol::ibView::ibCheckTree::Checked, metaObject->IsSetInterface(metaInterface->GetAppMetaId()));
 	item.SetValue(ibProtocol::ibView::ibCheckTree::ReadOnly, !metaObject->IsEditable());
 	return item;
 }
@@ -84,7 +84,7 @@ void ibInterfaceCompositionView::FillData(ibDataNode& root)
 	const ibValueMetaObject* rootObject = metaData->GetRootMetaObject();
 	ibASSERT(rootObject);
 
-	root.SetMetaId(rootObject->GetMetaID());
+	root.SetMetaId(rootObject->GetAppMetaId());
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Title, rootObject->GetName());
 	root.SetValue(ibProtocol::ibView::ibCheckTree::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 
@@ -107,9 +107,9 @@ void ibInterfaceCompositionView::FillData(ibDataNode& root)
 	// ⚠ A ROW IS WRITTEN WHOLE BEFORE ITS NEXT SIBLING — a node holds its children by value, so a group's reference does
 	// not survive the next group added beside it. So the groups are gathered first, in the order their first objects
 	// come (the desktop's made each then), and each is written with its objects before the next.
-	std::vector<std::pair<ibClassID, std::vector<ibValueMetaObject*>>> groups;
+	std::vector<std::pair<ibClassId, std::vector<ibValueMetaObject*>>> groups;
 	for (ibValueMetaObject* object : allowed) {
-		const ibClassID clsid = object->GetClassType();
+		const ibClassId clsid = object->GetClassType();
 		auto found = std::find_if(groups.begin(), groups.end(),
 			[&clsid](const auto& group) { return group.first == clsid; });
 		if (found == groups.end())

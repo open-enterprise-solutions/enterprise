@@ -28,11 +28,11 @@ class ibValueMetaObjectDataTool : public ibValueMetaObjectRecordDataExt {
 
 public:
 
-	ibFormID GetDefFormObject() const {
+	ibFormId GetDefFormObject() const {
 		return m_propertyDefFormObject->GetValueAsInteger();
 	}
 
-	void SetDefFormObject(const ibFormID& id) const {
+	void SetDefFormObject(const ibFormId& id) const {
 		m_propertyDefFormObject->SetValue(id);
 	}
 
@@ -64,7 +64,7 @@ public:
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm);
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormByID(const ibFormID& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
 
 #pragma region _form_builder_h_
 	//suppot form
@@ -87,7 +87,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectExt> CreateObjectExtValue() const;  //create object
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormID& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
 
 	//load & save metaData from DB
 
@@ -102,7 +102,7 @@ private:
 			if (eFormDataTool == object->GetTypeForm()) {
 				prop->AppendItem(
 					object->GetName(),
-					object->GetMetaID(),
+					object->GetMetaId(),
 					object->GetClassType(),
 					object);
 			}
@@ -146,14 +146,14 @@ public:
 	// has a single form-id (eFormDataTool) and no CloseOnOwnerClose
 	// behaviour (Ext branch keeps the default OnFormCreated no-op).
 protected:
-	virtual ibFormID GetCurrentObjectFormID() const override {
+	virtual ibFormId GetCurrentObjectFormId() const override {
 		return ibValueMetaObjectDataTool::eFormDataTool;
 	}
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormID& formType);
-	virtual void CallAsAction(const ibActionID& lNumAction, ibBackendValueForm* srcForm);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
 

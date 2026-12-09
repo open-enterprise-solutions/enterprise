@@ -40,7 +40,7 @@ long ibValueTabularSectionDataObjectBase::DisplayNumberOf(const ibDataViewItem& 
 }
 
 void ibValueTabularSectionDataObjectBase::GetValueByRow(ibVariant& variant,
-	const ibDataViewItem& row, unsigned int col) const
+	const ibDataViewItem& row, ibModelId col) const
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	if (node == nullptr) return;
@@ -68,7 +68,7 @@ void ibValueTabularSectionDataObjectBase::GetValueByRow(ibVariant& variant,
 #include "backend/metaData.h"
 
 bool ibValueTabularSectionDataObjectBase::SetValueByRow(const ibVariant& variant,
-	const ibDataViewItem& row, unsigned int col)
+	const ibDataViewItem& row, ibModelId col)
 {
 	ibComposerNode* node = GetViewData<ibComposerNode>(row);
 	
@@ -87,7 +87,7 @@ bool ibValueTabularSectionDataObjectBase::SetValueByRow(const ibVariant& variant
 			const ibValue& newValue = metaData->CreateObject(selValue.GetClassType());
 
 			// The write's own verdict is the answer. It was being dropped into an unread
-			// `ok` — and SetValueByMetaID says false for the cases that matter: the section
+			// `ok` — and SetValueByMetaId says false for the cases that matter: the section
 			// is READ-ONLY, the column is the line number, the attribute or node is gone.
 			// Reporting success there tells the view the cell took a value it never stored.
 			if (strData.Length() > 0) {
@@ -97,10 +97,10 @@ bool ibValueTabularSectionDataObjectBase::SetValueByRow(const ibVariant& variant
 				if (!found)
 					return false;
 
-				if (!SetValueByMetaID(row, col, listValue.at(0)))
+				if (!SetValueByMetaId(row, col, listValue.at(0)))
 					return false;
 			}
-			else if (!SetValueByMetaID(row, col, newValue)) {
+			else if (!SetValueByMetaId(row, col, newValue)) {
 				return false;
 			}
 		}
@@ -148,11 +148,11 @@ void ibValueTabularSectionDataObjectBase::CopyValue(const ibDataViewItem& row)
 	// section whose columns are ALL predefined — a chart of accounts' analytics kinds — therefore
 	// copied nothing at all: the new row arrived with a line number and four empty cells.
 	for (const auto object : m_metaTable->GetGenericAttributeArrayObject()) {
-		if (!m_metaTable->IsLineNumber(object->GetMetaID())) {
-			rowData->AppendTableValue(object->GetMetaID(), node->GetTableValue(object->GetMetaID()));
+		if (!m_metaTable->IsLineNumber(object->GetAppMetaId())) {
+			rowData->AppendTableValue(object->GetColumnId(), node->GetTableValue(object->GetColumnId()));
 		}
 		else {
-			rowData->AppendTableValue(object->GetMetaID(), ibValue());
+			rowData->AppendTableValue(object->GetColumnId(), ibValue());
 		}
 	}
 	// Copy goes AFTER the source row so the original keeps its

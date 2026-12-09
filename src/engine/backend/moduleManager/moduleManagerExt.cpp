@@ -147,7 +147,7 @@ bool ibValueModuleRuntimeManagerExternalDataTool::CreateMainModule()
 			// addressed after it was taken off the registry"). A value's class NAME is looked up in
 			// the ctor registry by its dynamic clsid, and the external pair is registered on RUN and
 			// dropped on CLOSE — so on the very path that reports a failed init the entry may be
-			// gone, `GetNameObjectFromID` raises, and the SECOND exception replaces the first:
+			// gone, `GetNameObjectFromId` raises, and the SECOND exception replaces the first:
 			// what reached the user was "Object with id '…' is not exist" instead of the real cause,
 			// and the create/open was aborted by the report rather than by the fault.
 			//
@@ -218,7 +218,7 @@ bool ibValueModuleRuntimeManagerExternalDataTool::StartMainModule(const ibRuntim
 
 	const ibValueMetaObjectRecordData* commonObject = m_objectValue->GetMetaObject();
 	ibASSERT(commonObject);
-	ibValueMetaObjectFormBase* defFormObject = commonObject->GetDefaultFormByID
+	ibValueMetaObjectFormBase* defFormObject = commonObject->GetDefaultFormById
 	(
 		ibValueMetaObjectDataTool::eFormDataTool
 	);
@@ -474,7 +474,7 @@ bool ibValueModuleRuntimeManagerExternalReport::StartMainModule(const ibRuntimeR
 	// directly: which form is the default one, and which composer is.
 	const ibValueMetaObjectReport* commonObject = m_objectValue->GetMetaObject();
 	ibASSERT(commonObject);
-	ibValueMetaObjectFormBase* defFormObject = commonObject->GetDefaultFormByID
+	ibValueMetaObjectFormBase* defFormObject = commonObject->GetDefaultFormById
 	(
 		ibValueMetaObjectReport::eFormReport
 	);
