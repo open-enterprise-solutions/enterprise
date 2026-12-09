@@ -263,6 +263,7 @@ void ibGridEditor::Paste()
 
 					SetCellFitMode(cell.m_row, cell.m_col, ibToGridFitMode(cell.m_fitMode), false);
 					SetCellReadOnly(cell.m_row, cell.m_col, cell.m_isReadOnly, false);
+					SetCellBySelectedColumns(ibGridBlockCoords(cell.m_row, cell.m_col, cell.m_row, cell.m_col), cell.m_bySelectedColumns);
 
 					if (cell.m_fillSetType == ibSpreadsheetFillType::ibSpreadsheetFillType_StrText) {
 						wxSharedPtr<wxString> ptr = wxSharedPtr<wxString>(new wxString(cell.m_value));

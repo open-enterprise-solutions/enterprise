@@ -340,6 +340,33 @@ void ibGridEditor::SetCellDetailsParameter(const ibGridBlockCoords& coords, cons
 	SetColBrake(coords.GetRightCol());
 }
 
+bool ibGridEditor::IsCellBySelectedColumns(int row, int col) const
+{
+	return m_spreadsheetObject != nullptr && m_spreadsheetObject->GetSpreadsheetDesc().IsCellBySelectedColumns(row, col);
+}
+
+void ibGridEditor::SetCellBySelectedColumns(const ibGridBlockCoords& coords, bool bySelectedColumns)
+{
+	ibValueMetaObjectTemplateBase* creator = m_document != nullptr
+		? m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>() : nullptr;
+
+	for (int row = coords.GetTopRow(); row <= coords.GetBottomRow(); row++) {
+		for (int col = coords.GetLeftCol(); col <= coords.GetRightCol(); col++) {
+			if (creator != nullptr)
+				creator->GetSpreadsheetDesc().SetCellBySelectedColumns(row, col, bySelectedColumns);
+			if (m_spreadsheetObject != nullptr)
+				m_spreadsheetObject->GetSpreadsheetDesc().SetCellBySelectedColumns(row, col, bySelectedColumns);
+		}
+	}
+
+	if (m_document != nullptr)
+		m_document->Modify(true);
+
+	// set new brake pos — as the details parameter (SetCellDetailsParameter)
+	SetRowBrake(coords.GetBottomRow());
+	SetColBrake(coords.GetRightCol());
+}
+
 #pragma region events
 
 #include "deskgui/artProvider.h"

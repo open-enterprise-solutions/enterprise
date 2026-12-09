@@ -72,6 +72,7 @@ void FillCell(ibSpreadsheetCellDescription& cell)
 	cell.SetSize(2, 3);
 	cell.m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
 	cell.m_isReadOnly = true;
+	cell.m_bySelectedColumns = true;
 	cell.m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrTemplate;
 }
 
@@ -198,9 +199,10 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNodeReadNode_EverySetField_RoundTrip
 	EXPECT_EQ(2, rows);
 	EXPECT_EQ(3, cols);
 
-	// fit mode and read-only
+	// fit mode, read-only and aligned by selected columns
 	EXPECT_EQ(ibSpreadsheetCellDescription::Mode_Clip, target.m_fitMode);
 	EXPECT_TRUE(target.m_isReadOnly);
+	EXPECT_TRUE(target.m_bySelectedColumns);
 }
 
 // The same trip with the DEFAULT font, so the type's own comparison can be used
@@ -249,6 +251,7 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNode_ADefaultCell_WritesNothingButSt
 	EXPECT_FALSE(node->Has(ibT("colSpan")));
 	EXPECT_FALSE(node->Has(ibT("fit")));
 	EXPECT_FALSE(node->Has(ibT("readOnly")));
+	EXPECT_FALSE(node->Has(ibT("bySelectedColumns")));
 	EXPECT_FALSE(node->Has(ibT("fill")));
 
 	ibSpreadsheetCellDescription target(1, 1);
