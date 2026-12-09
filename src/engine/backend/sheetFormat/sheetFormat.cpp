@@ -16,7 +16,7 @@ bool ibSheetFormatReadTempFile(const ibString& id, ibSpreadsheetDescription& she
 	return format->Read(input, sheet);
 }
 
-bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetDescription& sheet)
+bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetObject& document)
 {
 	ibTempFile file;
 	if (!file.Create(id, true))
@@ -27,5 +27,5 @@ bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetDescripti
 
 	ibTempFileWriter writer(file);
 	std::ostream output(&writer);
-	return format->Write(output, sheet) && writer.Finish();
+	return format->WriteDocument(output, document) && writer.Finish();
 }

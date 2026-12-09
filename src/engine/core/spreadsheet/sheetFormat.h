@@ -30,6 +30,8 @@
 #include <iosfwd>   // std::istream / std::ostream - the bytes a format reads and writes
 #include <vector>
 
+class ibSpreadsheetObject;   // a document written whole — its sheet and how it goes on paper
+
 // WHAT A FOREIGN TABLE CAN CARRY ACROSS. Stated here rather than discovered per
 // format, because it is the same answer for all of them and a person deserves to
 // be told it before they save, not after:
@@ -74,9 +76,15 @@ public:
 	virtual bool Read(std::istream& input, ibSpreadsheetDescription& sheet) const = 0;
 	virtual bool Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const = 0;
 
+	// ⭐ A DOCUMENT WRITTEN WHOLE — its sheet, and what the document says beside it about paper (AutoScale: shrunk to
+	// the page's width). A format that lays pages out reads both; a format of cells writes the sheet, which is all this
+	// does unless a format says otherwise. A template has no document, and its sheet goes out through Write.
+	virtual bool WriteDocument(std::ostream& output, const ibSpreadsheetObject& document) const;
+
 	// …and the same over a file on disk — false also when it cannot be opened, or (writing) closed whole.
 	bool ReadFile(const ibString& fileName, ibSpreadsheetDescription& sheet) const;
 	bool WriteFile(const ibString& fileName, const ibSpreadsheetDescription& sheet) const;
+	bool WriteDocumentFile(const ibString& fileName, const ibSpreadsheetObject& document) const;
 };
 
 // THE FORMAT A FILE NAME MEANS — null when nothing reads it. One place, so every

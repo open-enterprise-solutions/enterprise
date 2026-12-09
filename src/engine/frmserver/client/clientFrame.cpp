@@ -450,6 +450,7 @@ bool ibClientFrame::PrintSpreadsheetDocument(const std::shared_ptr<ibSpreadsheet
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::Print));
 	if (!doc || !ibFetchSpreadsheet(*doc, request))
 		return false;
+	request.SetValue(ibProtocol::ibRequest::ibPrint::AutoScale, doc->AutoScaleEnabled());
 
 	ibDataNode response;
 	return DoRequest(request, response) && response.GetValue<bool>(ibProtocol::ibRequest::ibPrint::Done);

@@ -261,6 +261,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetDocument.AutoScale",
+      "name_local": "АвтоМасштаб",
+      "name_en": "AutoScale",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "AutoScale",
+      "description": "Уменьшается ли лист на бумаге до ширины страницы: где его колонки вместе шире страницы, печать и PDF рисуют его мельче — только мельче — пока они не встанут на одну страницу в ширину, а строки следуют тому же масштабу, и на страницу их помещается больше. Лист уже страницы остаётся своего размера; поля не меняются; разрыв страницы, о котором просит лист, по-прежнему начинает страницу. Ложь, пока скрипт не скажет иначе. Лист, собранный для бумаги — акт или ведомость со многими узкими колонками, — включает его.\n\nВ настольном клиенте предпросмотр такого листа открывается с отмеченным «По ширине страницы», а снятая отметка печатает его в своём размере. На экране ничего не меняется. Свойство документа, как ReadOnly: с листом не сохраняется. В коде имя английское — AutoScale; русское название здесь для поиска.",
+      "syntax_block": "Sheet.AutoScale = fit;",
+      "parameters": "Нет.",
+      "return_descr": "Булево.",
+      "example": "Sheet.AutoScale = True;\nSheet.Print();   // одна страница в ширину",
+      "availability": "Клиент, Сервер",
+      "see_also": ["cls.SpreadsheetDocument.Print", "cls.SpreadsheetDocument.PutVerticalPageBreak"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.LanguageCode",
       "name_local": "LanguageCode",
       "name_en": "LanguageCode",

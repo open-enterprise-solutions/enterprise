@@ -5,7 +5,8 @@
 // ibSheetFormatPdf — the document written out as a PDF file, laid out on pages as the printout lays it out.
 //
 // ⭐⭐ THE PRINTOUT'S PAGES, ON THE SERVER. A4 upright, the printout's margins, its bands of columns and of rows, a
-// page break where the sheet asks for one and never through a merged cell, then the fills, the text and the rules —
+// page break where the sheet asks for one and never through a merged cell, then the fills, the text and the rules;
+// a document that says AutoScale shrunk to the page's width, as the printout fits it —
 // what a person gets on paper from the window (frmclient's gridPrintout.cpp) is what a scheduled job at four in the
 // morning gets in a file, with no window and no printer anywhere.
 //
@@ -31,6 +32,8 @@ public:
 
 	virtual bool Read(std::istream& input, ibSpreadsheetDescription& sheet) const override;
 	virtual bool Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const override;
+	// …and a document's, laid on the pages as it says: shrunk to the page's width where it says AutoScale.
+	virtual bool WriteDocument(std::ostream& output, const ibSpreadsheetObject& document) const override;
 };
 
 #endif // !__SHEET_FORMAT_PDF_H__

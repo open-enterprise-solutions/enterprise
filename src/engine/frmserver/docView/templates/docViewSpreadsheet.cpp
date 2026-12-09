@@ -24,8 +24,9 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, spreadsheet.GridLinesEnabled());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, spreadsheet.HeadersEnabled());
-	// …and whether it takes edits now, as a form's sheet says it (ibValueGridBox::OnUpdate).
+	// …and whether it takes edits now and is printed fitted, as a form's sheet says it (ibValueGridBox::OnUpdate).
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !spreadsheet.IsEditable());
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::AutoScale, spreadsheet.AutoScaleEnabled());
 }
 
 bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)
@@ -101,7 +102,7 @@ ibString ibSheetFileDocument::GetSaveFilter() const
 
 bool ibSheetFileDocument::DoSaveDocument(const ibString& filename)
 {
-	return ibSheetFormatWriteTempFile(filename, m_spreadSheetDocument->GetSpreadsheetDesc());
+	return ibSheetFormatWriteTempFile(filename, GetSpreadsheet());
 }
 
 // ----------------------------------------------------------------------------

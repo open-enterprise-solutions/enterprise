@@ -33,11 +33,26 @@ static bool s_fitToPageWidth = false;
 
 namespace {
 
-// The printout told whether to fit, when it can be; handed back either way.
-wxPrintout* FitPrintoutToPageWidth(wxPrintout* printout, bool fit)
+// A printout as one that can be fitted, null when it cannot: it is wx's class, with no door of ours to ask at.
+ibFitToPageWidthPrintout* GetFitToPageWidth(wxPrintout* printout)
 {
-	if (ibFitToPageWidthPrintout* fits = dynamic_cast<ibFitToPageWidthPrintout*>(printout))
+	return dynamic_cast<ibFitToPageWidthPrintout*>(printout);
+}
+
+// The printout told whether to fit, when it can be.
+void FitPrintoutToPageWidth(wxPrintout* printout, bool fit)
+{
+	if (ibFitToPageWidthPrintout* fits = GetFitToPageWidth(printout))
 		fits->SetFitToPageWidth(fit);
+}
+
+// ⭐ THE SESSION'S CHOICE ADDS, IT DOES NOT TAKE AWAY: a printout that comes fitted — its document asks for it, a sheet
+// composed to go across one page (AutoScale) — stays fitted whatever the session last chose; the others take that choice.
+// Only the box, ticked or cleared in the preview, says it for the printout on show. Handed back either way.
+wxPrintout* FitPrintoutAsTheSessionChose(wxPrintout* printout)
+{
+	if (ibFitToPageWidthPrintout* fits = GetFitToPageWidth(printout))
+		fits->SetFitToPageWidth(s_fitToPageWidth || fits->IsFitToPageWidth());
 	return printout;
 }
 
@@ -228,8 +243,8 @@ ibPrintPreview::ibPrintPreview(wxPrintPreviewBase* preview)
 
 	// The session's last choice, on the printouts - nothing is laid out yet (that waits for the first page to be
 	// rendered), so telling them now is in time.
-	FitPrintoutToPageWidth(GetPrintout(), s_fitToPageWidth);
-	FitPrintoutToPageWidth(GetPrintoutForPrinting(), s_fitToPageWidth);
+	FitPrintoutAsTheSessionChose(GetPrintout());
+	FitPrintoutAsTheSessionChose(GetPrintoutForPrinting());
 }
 
 void ibPrintPreview::SetCurrentPage(int pageNum)
@@ -921,7 +936,7 @@ bool ibPrintPreviewControlBar::IsZoomOutEnabled() const
 
 wxPrintout* ibPrintPreviewFrame::ApplyFitToPageWidth(wxPrintout* printout)
 {
-	return FitPrintoutToPageWidth(printout, s_fitToPageWidth);
+	return FitPrintoutAsTheSessionChose(printout);
 }
 
 ibPrintPreviewFrame::ibPrintPreviewFrame(wxPrintPreviewBase* preview, wxWindow* parent, const wxString& title)

@@ -121,6 +121,11 @@ public:
 	const ibString& GetPrinterName() const { return m_docPrinterName; }
 	void SetPrinterName(const ibString& strPrinterName) { m_docPrinterName = strPrinterName; }
 
+	// How the sheet goes on paper: shrunk, where it is wider than the page, until it goes across in one page — the
+	// printout and the PDF. The document's, as its printer is; not kept with its cells, and nothing on screen changes.
+	bool AutoScaleEnabled() const { return m_autoScale; }
+	void EnableAutoScale(bool enable) { m_autoScale = enable; }
+
 	//area
 	ibSpreadsheetDescription GetArea(int rowLeft, int rowRight, int colTop = -1, int colBottom = -1);
 	ibSpreadsheetDescription GetAreaByName(const ibString& strAreaLeftName, const ibString& strAreaTopName = ibString());
@@ -326,6 +331,9 @@ private:
 
 	//printer
 	ibString m_docPrinterName;
+
+	// on paper — fitted to the page's width
+	bool m_autoScale = false;
 
 	// assoc with unique id
 	ibGuid m_docGuid;

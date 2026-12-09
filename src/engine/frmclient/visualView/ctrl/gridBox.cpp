@@ -227,6 +227,8 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 	// …and whether it takes edits NOW — the State's, said in every frame: a script that turns editing on or off on the
 	// sheet on show is seen here, the sheet not read again.
 	EnableEditing(!state.GetBool(ibProtocol::ibForm::ibSpreadsheet::ReadOnly));
+	// …and whether it is printed fitted to the page's width, the same way.
+	EnableAutoScale(state.GetBool(ibProtocol::ibForm::ibSpreadsheet::AutoScale));
 
 	// What the sheet is to its report — «Composing…» over it until it is delivered and read whole, or the word to compose
 	// again once the setting changed since it was built.
@@ -267,6 +269,7 @@ void ibValueGridBox::OnSheetFetched(long long version, long long read, const std
 		m_gridDocument->SetSpreadsheetDocument(document);
 		// …edited or only read as the State says now — it may have said otherwise while the sheet was on its way.
 		EnableEditing(m_editable);
+		EnableAutoScale(m_autoScale);
 	}
 	else
 		m_version = version;
@@ -287,6 +290,16 @@ void ibValueGridBox::EnableEditing(bool editable)
 	if (editable && m_parts.empty())
 		m_parts = ibSheetParts(document->GetSpreadsheetDesc(), s_partRows);
 	document->EnableEditing(editable);
+}
+
+// THE SHEET ON SHOW PRINTED FITTED TO THE PAGE'S WIDTH, OR AT ITS SIZE — the document told: its printout asks it.
+void ibValueGridBox::EnableAutoScale(bool enable)
+{
+	m_autoScale = enable;
+	const ibGridEditor* const gridWindow = m_gridView->GetGridCtrl();
+	std::shared_ptr<ibSpreadsheetObject> document;
+	if (gridWindow != nullptr && gridWindow->GetActiveDocument(document) && document != nullptr)
+		document->EnableAutoScale(enable);
 }
 
 // ⭐ THE SHEET CHANGED HERE IS HANDED TO THE SERVER — each part of it that is not as it was read, in the form it came

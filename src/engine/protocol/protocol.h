@@ -851,11 +851,13 @@ namespace ibProtocol {
 
 		}
 
-		// The desktop's PrintSpreadsheetDocument over a script's sheet: Sheet — as a spreadsheet's fetch writes it → Done —
-		// whether it was printed (not: the print dialog cancelled, or the printer failed).
+		// The desktop's PrintSpreadsheetDocument over a script's sheet: Sheet — as a spreadsheet's fetch writes it, AutoScale —
+		// printed fitted to the page's width → Done — whether it was printed (not: the print dialog cancelled, or the printer
+		// failed).
 		namespace ibPrint {
 
 			inline constexpr const char* Sheet = "Sheet";
+			inline constexpr const char* AutoScale = "AutoScale";
 			inline constexpr const char* Done  = "Done";
 
 		}
@@ -1608,6 +1610,7 @@ namespace ibProtocol {
 			inline constexpr const char* Version      = "Version";
 			inline constexpr const char* Sheet        = "Sheet";
 			inline constexpr const char* ReadOnly     = "ReadOnly";       // the State's: the document takes no edits now
+			inline constexpr const char* AutoScale    = "AutoScale";      // the State's: the document is printed fitted to the page's width
 			inline constexpr const char* Anchor       = "Anchor";         // a part's: its first row, from 0
 			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
 			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet shows, on to its pictures

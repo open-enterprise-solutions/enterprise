@@ -1,6 +1,7 @@
 #include "core/spreadsheet/sheetFormat.h"
 
 #include "core/fileSystem.h"   // ibPathOf — std::filesystem reads the extension
+#include "core/spreadsheet/spreadsheetObject.h"   // a document written whole
 
 #include <fstream>
 
@@ -100,14 +101,31 @@ bool ibSheetFormat::ReadFile(const ibString& fileName, ibSpreadsheetDescription&
 	return file.is_open() && Read(file, sheet);
 }
 
-bool ibSheetFormat::WriteFile(const ibString& fileName, const ibSpreadsheetDescription& sheet) const
+bool ibSheetFormat::WriteDocument(std::ostream& output, const ibSpreadsheetObject& document) const
+{
+	return Write(output, document.GetSpreadsheetDesc());
+}
+
+// A file on disk opened for the bytes `write` puts into it.
+template <typename Writer>
+static bool WriteToFile(const ibString& fileName, Writer&& write)
 {
 	std::ofstream file(ibPathOf(fileName), std::ios::binary | std::ios::trunc);
-	if (!file.is_open() || !Write(file, sheet))
+	if (!file.is_open() || !write(file))
 		return false;
 
 	// ⚠ CLOSED EXPLICITLY and its answer read: a stream that is merely destructed can leave a file that exists, has a
 	// size, and is missing its last block.
 	file.close();
 	return !file.fail();
+}
+
+bool ibSheetFormat::WriteFile(const ibString& fileName, const ibSpreadsheetDescription& sheet) const
+{
+	return WriteToFile(fileName, [&](std::ostream& output) { return Write(output, sheet); });
+}
+
+bool ibSheetFormat::WriteDocumentFile(const ibString& fileName, const ibSpreadsheetObject& document) const
+{
+	return WriteToFile(fileName, [&](std::ostream& output) { return WriteDocument(output, document); });
 }

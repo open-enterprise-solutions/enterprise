@@ -8,7 +8,8 @@
 //   the rows       a row with a height of its own keeps it; one without is as tall as its text, measured as the
 //                  window measures it (ibSpreadsheetRowHeight) — in the font the page is drawn in
 //   the pages      A4 upright, 50 of the sheet's pixels of margin each side, bands of columns and of rows; a break
-//                  where the sheet asks for one, never inside a merged cell unless the cell is bigger than the page
+//                  where the sheet asks for one, never inside a merged cell unless the cell is bigger than the page;
+//                  a document that says AutoScale shrunk inside the margins until it goes across in one band
 //   each page      the fills, then the text, then the rules — so no fill covers a neighbour's text or rule
 //   a cell's text  its alignment and orientation, wrapped, cut with an ellipsis or let out over empty neighbours as
 //                  its placement says, clipped to what it may cover; after the first line, whole lines only
@@ -23,6 +24,7 @@
 #include "core/system.h"            // ibSystemFontFolders — …and the ones the machine keeps
 #include "core/graphics/fontFace.h" // ibReadFontFaces — what each of them holds
 #include "core/pdf/pdfDocument.h"
+#include "core/spreadsheet/spreadsheetObject.h"   // a document written whole — its AutoScale
 
 #include <algorithm>
 #include <cmath>
@@ -127,9 +129,10 @@ std::string FileBytes(const ibString& path)
 // THE PAGES
 /////////////////////////////////////////////////////////////////////////////
 
-// A position inside the margins, in the sheet's pixels, as the PDF's points on the page.
-double PageX(double x) { return (kMargin + x) * kPoint; }
-double PageY(double y) { return (kMargin + y) * kPoint; }
+// A position inside the margins, in the sheet's pixels, as the PDF's points from the margins' corner — the page's
+// device origin, past which the sheet is drawn at its scale (Print).
+double PageX(double x) { return x * kPoint; }
+double PageY(double y) { return y * kPoint; }
 
 ibString TextOf(const ibSpreadsheetCellDescription* cell)
 {
@@ -172,12 +175,17 @@ std::vector<double> DashesOf(ibSpreadsheetPenStyle style, int width)
 class Printout {
 public:
 
-	Printout(const ibSpreadsheetDescription& sheet, ibPdfDocument& pdf)
-		: m_sheet(sheet), m_pdf(pdf), m_rows(sheet.GetShownRows()), m_cols(sheet.GetShownCols()) {}
+	// `fitToPageWidth` — the document's AutoScale: a sheet wider than the page shrunk until it goes across in one band.
+	Printout(const ibSpreadsheetDescription& sheet, ibPdfDocument& pdf, bool fitToPageWidth)
+		: m_sheet(sheet), m_pdf(pdf), m_rows(sheet.GetShownRows()), m_cols(sheet.GetShownCols()),
+		  m_fitToPageWidth(fitToPageWidth) {}
 
 	void Print() {
 		MeasureRows();
 		Paginate();
+		// The margins are the page's and stay as they are, the scale or none; inside them the sheet is drawn at its scale.
+		m_pdf.SetDeviceOrigin(kMargin * kPoint, kMargin * kPoint);
+		m_pdf.SetUserScale(m_scale, m_scale);
 		// The printout's order: a band of rows, its bands of columns left to right, then the next band down.
 		for (size_t rowBand = 0; rowBand < m_rowsPerPage.size(); ++rowBand)
 			for (size_t colBand = 0; colBand < m_colsPerPage.size(); ++colBand)
@@ -390,8 +398,22 @@ private:
 	// whole sheet is walked; the largest break is the sheet's extent and not a break; a block wider or taller than
 	// the page is torn where the page ends; and a break is taken only if it moves.
 	void Paginate() {
-		const int roomWidth = static_cast<int>(kPageWidth / kPoint) - 2 * kMargin;
-		const int roomHeight = static_cast<int>(kPageHeight / kPoint) - 2 * kMargin;
+		const int pageWidth = static_cast<int>(kPageWidth / kPoint) - 2 * kMargin;
+		const int pageHeight = static_cast<int>(kPageHeight / kPoint) - 2 * kMargin;
+
+		// ⭐ FITTED TO THE PAGE'S WIDTH (AutoScale), as the printout fits it (gridPrintout's ArrangePage): only ever
+		// smaller — a sheet narrower than the page keeps its size. The whole sheet, its last column included, goes across
+		// in one band, and the room is the page over the scale, down the page too: more rows go on it. ⚠ The room is
+		// never rounded below the sheet's width, or its last column would go to a page of its own — the one thing
+		// fitting is asked to prevent.
+		int sheetWidth = 0;
+		for (int col = 0; col < m_cols; ++col)
+			sheetWidth += m_sheet.GetColSize(col);
+		m_scale = m_fitToPageWidth && sheetWidth > pageWidth ? static_cast<double>(pageWidth) / sheetWidth : 1.0;
+		int roomWidth = static_cast<int>(pageWidth / m_scale);
+		const int roomHeight = static_cast<int>(pageHeight / m_scale);
+		if (m_scale < 1.0 && roomWidth < sheetWidth)
+			roomWidth = sheetWidth;
 
 		m_colsPerPage.assign(1, 0);
 		const int colExtent = m_sheet.GetMaxColBrake();
@@ -648,6 +670,8 @@ private:
 	ibPdfDocument& m_pdf;
 	const int m_rows;
 	const int m_cols;
+	const bool m_fitToPageWidth;
+	double m_scale = 1.0;             // below 1 only while a sheet wider than the page is fitted to it
 
 	std::vector<int> m_rowHeights;
 	std::vector<int> m_colsPerPage;   // the first column of each band
@@ -668,7 +692,15 @@ bool ibSheetFormatPdf::Read(std::istream& /*input*/, ibSpreadsheetDescription& /
 bool ibSheetFormatPdf::Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const
 {
 	ibPdfDocument pdf(output);
-	Printout(sheet, pdf).Print();
+	Printout(sheet, pdf, false).Print();
+	return pdf.Close();
+}
+
+bool ibSheetFormatPdf::WriteDocument(std::ostream& output, const ibSpreadsheetObject& document) const
+{
+	// …the document's: its sheet, fitted to the page's width where it says so.
+	ibPdfDocument pdf(output);
+	Printout(document.GetSpreadsheetDesc(), pdf, document.AutoScaleEnabled()).Print();
 	return pdf.Close();
 }
 

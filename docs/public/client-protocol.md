@@ -127,8 +127,9 @@ journal's rows are fetched by the tab, newest first: `fetch {Tab, Request}` with
 epoch, 0 — no bound), `Level`, `User`, `Session`, `Source`, `Event`, `Ref`, `Search` (a part of the message), `Offset`,
 `Count`; each row `Time`, `Level`, `Session`, `User`, `Host`, `Source`, `Event`, `Message`, `Ref`, `RefMeta`. A row's
 object is opened by event `Open {Ref, RefMeta}`. A spreadsheet document's
-`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says, and `ReadOnly` when it takes no
-edits now — said in every frame, so a sheet a module makes read-only or editable while it is on show turns so with
+`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says, `ReadOnly` when it takes no
+edits now and `AutoScale` when it is printed shrunk to the page's width (the desktop's printout starts fitted) — said in
+every frame, so a sheet a module makes read-only or editable while it is on show turns so with
 the sheet the client holds, nothing fetched again (a form's gridbox and a template being edited the same): drawn with its grid lines
 where `GridLines` is set, and with the labels round it where `Headers` is (a template being edited sets both); a form's
 gridbox sets neither and is drawn with nothing at its sides — and its sheet is fetched by the
@@ -442,7 +443,7 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 12 SimpleChoice | `Value` — a field's number or date, with its type | `Value` — the one chosen; none — dismissed |
 | 13 ComposerSettings | a report's settings: `Settings` (the setting in force), `Composition` (what the report arranges, in its node form), `Fields` and `References` as ListSettings has them — the fields its query offers, no `Id`; `Error` | `Settings` — the setting edited; none — cancelled |
 | 14 Error | a script's failure: `Picture`, `Text` — the error with its call stack | `Act`: 1 close the window, 2 and send it to the studio debugging the base, 3 and close the client — each does the one before it too; none — 1 |
-| 15 Print | a script's sheet: `Sheet`, as a gridbox's `fetch` gives it | `Done` — printed; false — the print dialog cancelled, or the printer failed |
+| 15 Print | a script's sheet: `Sheet`, as a gridbox's `fetch` gives it, and `AutoScale` — printed shrunk to the page's width | `Done` — printed; false — the print dialog cancelled, or the printer failed |
 | 16 Schedule | a form's schedule: `Schedule`, in its stored form | `Schedule` — the one edited, and the form is modified; none — cancelled |
 | 17 ApplyChange | the restructure's ledger: `Picture` and items `Level`, `Text` | `Done` — applied; none — cancelled, rolled back |
 | 18 ObjectKind | a form or a template just made: `Caption` (the window's), `Name`, `Synonym`, `Comment` and items `Id`, `Caption`, `Name` — the kinds it is offered | `Id`, `Name`, `Synonym`, `Comment` — the kind chosen; none — cancelled, the object taken away |

@@ -49,7 +49,8 @@ public:
 	ibPrintPreviewControlBar* GetControlBar() const { return m_controlBar; }
 
 	// The session's choice, told to a printout printed WITHOUT the preview (File -> Print), so the paper is
-	// the page the preview was last left showing. A printout that cannot be fitted is handed back untouched.
+	// the page the preview was last left showing; a printout that comes fitted (its document's AutoScale) stays
+	// fitted. A printout that cannot be fitted is handed back untouched.
 	static wxPrintout* ApplyFitToPageWidth(wxPrintout* printout);
 
 private:

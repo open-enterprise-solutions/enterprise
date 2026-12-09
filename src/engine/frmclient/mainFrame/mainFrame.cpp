@@ -1632,6 +1632,7 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 		auto sheet = std::make_shared<ibDataNode>();
 		ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibPrint::Sheet), *sheet);
 		ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(sheet), document->GetSpreadsheetDesc());
+		document->EnableAutoScale(request.GetBool(ibProtocol::ibRequest::ibPrint::AutoScale));
 
 		wxScopedPtr<ibGridEditorPrintout> printout(new ibGridEditorPrintout(document));
 		ibPrintPreviewFrame::ApplyFitToPageWidth(printout.get());

@@ -4982,6 +4982,30 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	EXPECT_TRUE(m_form->IsModified());
 }
 
+// A SHEET THE MODULE COMPOSES TO GO ACROSS ONE PAGE WHILE IT IS ON SHOW: the box's State says AutoScale in every frame,
+// so the sheet a client holds is printed fitted with nothing fetched again.
+TEST_F(TileForm, AutoScaleSetByTheModuleIsSaidInTheNextFrame) {
+	ibValueFrame* const box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(box, nullptr);
+	ibValue sheet(ibValuePtr<ibValueSpreadsheetDocument>(new ibValueSpreadsheetDocument()));
+	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Value")), sheet));
+
+	const ibDataNode before = State(*box);
+	const auto atItsSize = before.FindField(ibProtocol::ibForm::ibSpreadsheet::AutoScale);
+	ASSERT_TRUE(atItsSize.has_value());
+	EXPECT_FALSE(atItsSize->AsBool());
+
+	ibValue shown;
+	ASSERT_TRUE(box->GetPropVal(box->FindProp(ibT("Value")), shown));
+	ASSERT_TRUE(shown.SetPropVal(shown.FindProp(ibT("AutoScale")), ibValue(true)));
+	const ibDataNode after = State(*box);
+	const auto fitted = after.FindField(ibProtocol::ibForm::ibSpreadsheet::AutoScale);
+	ASSERT_TRUE(fitted.has_value());
+	EXPECT_TRUE(fitted->AsBool());
+	EXPECT_EQ(after.FindField(ibProtocol::ibForm::ibSpreadsheet::Version)->AsInt(),
+		before.FindField(ibProtocol::ibForm::ibSpreadsheet::Version)->AsInt()) << "the sheet is not read again";
+}
+
 // A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says
 // ReadOnly in every frame, from the document as it is then, so a client turns its editor off or on with the sheet it
 // holds; the sheet's Version stays — nothing is fetched again.
