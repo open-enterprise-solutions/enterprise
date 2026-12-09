@@ -48,8 +48,8 @@ struct McpPersonNames : ::testing::Test {
 	ibSessionHolder m_holder;
 	std::optional<ibSessionScope> m_scope;
 
-	ibRoleId m_clerk = wxNOT_FOUND;
-	ibRoleId m_auditor = wxNOT_FOUND;
+	ibRoleId m_clerk;
+	ibRoleId m_auditor;
 	ibString m_languageGuid;
 
 	void SetUp() override {
@@ -197,7 +197,7 @@ TEST_F(McpPersonNames, ARoleTheApplicationNoLongerHas_IsSaidToBeGone)
 
 	ibUserInfo who;
 	ibUserInfo::ibUserRole gone;
-	gone.m_miRoleId = 99999;
+	gone.m_miRoleId = ibRoleId(0, 99999);
 	who.m_roleArray.push_back(gone);
 
 	const std::vector<ibString> names = ibMcpRoleNames(who);

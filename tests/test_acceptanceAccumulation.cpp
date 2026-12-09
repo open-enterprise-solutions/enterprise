@@ -363,7 +363,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 		if (found != recorders.end())
 			return found->second;
 		recorders[doc] = ibValue(ibValueReferenceDataObject::Create(
-			cfg.get(), document->GetMetaId(), ibGuid(ibGuid::newGuid())));
+			cfg.get(), document->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		return recorders[doc];
 	}
 

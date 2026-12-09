@@ -45,9 +45,9 @@ public:
 
 // Role ids as a user carries them. Any distinct numbers will do: the fold looks
 // them up in the object's value map and never interprets them.
-constexpr ibRoleId kSales     = 1;
-constexpr ibRoleId kWarehouse = 2;
-constexpr ibRoleId kSeparator = 3;
+constexpr ibRoleId kSales     = ibRoleId(0, 1);
+constexpr ibRoleId kWarehouse = ibRoleId(0, 2);
+constexpr ibRoleId kSeparator = ibRoleId(0, 3);
 
 ibUserRoleEntry Permitting(ibRoleId id)  { return ibUserRoleEntry(id, ibRoleCompositionMode_Union); }
 ibUserRoleEntry Restricting(ibRoleId id) { return ibUserRoleEntry(id, ibRoleCompositionMode_Intersection); }

@@ -1161,7 +1161,7 @@ TEST(CompositionParameters, ADeclaredValueIsKeptThroughTheStore)
 	ibValueCompositionPredefined* declared = nullptr;
 	ASSERT_TRUE(back.ConvertToValue(declared));
 	EXPECT_EQ(wxT("CatalogRef.Goods.Chair"), back.GetString());
-	EXPECT_EQ(static_cast<ibMetaId>(1005), declared->GetMetaId());
+	EXPECT_EQ(ibAppMetaId(0, 1005), declared->GetMetaId());
 	EXPECT_TRUE(element == declared->GetGuid());
 }
 

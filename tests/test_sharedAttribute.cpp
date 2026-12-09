@@ -273,7 +273,7 @@ TEST(SharedAttribute, CopyWithoutItsDeclarationOnTheRunIsDeleted) {
 	ASSERT_TRUE(loaded.RunDatabase()) << "the reloaded application did not run";
 
 	EXPECT_EQ(copy->GetSource(), nullptr);
-	EXPECT_EQ(copy->GetSourceMetaId(), 0);
+	EXPECT_EQ(copy->GetSourceMetaId(), ibAppMetaId());
 	EXPECT_TRUE(copy->IsDeleted());
 
 	loaded.CloseDatabase();

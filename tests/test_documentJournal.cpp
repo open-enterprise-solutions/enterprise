@@ -540,7 +540,7 @@ TEST_F(DocumentJournalFix, ARowIsCommandedAndDrawnAsItsDocument) {
 		for (const std::shared_ptr<const ibBackendQueryColumn>& column : Rows(journal)->GetQueryColumns())
 			if (column->GetName() == name)
 				return column->GetColumnId();
-		return ibMetaId(0);
+		return ibQueryId(0);
 	};
 	ibRowMetaValues row;
 	row[idOf(ibT("Ref"))] = Write(refund, kDay1, ibValue(ibNumber(7)));
