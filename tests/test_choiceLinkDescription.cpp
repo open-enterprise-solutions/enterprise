@@ -75,7 +75,7 @@ TEST(ChoiceLinkDescription, ChoiceParameters_AValueRowSurvivesTheWire)
 {
 	ibChoiceParametersDescription params;
 	ibChoiceParameterRowDescription row;
-	row.m_parameter = 1008;
+	row.m_parameter = ibAppMetaId(0, 1008);
 	row.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Goods")));
 	params.SetRow(row);
 	ASSERT_EQ(params.m_rows.size(), 1u);
@@ -99,12 +99,12 @@ TEST(ChoiceLinkDescription, SetRow_AValueAndAFieldReplaceEachOther)
 {
 	ibChoiceParametersDescription params;
 	ibChoiceParameterRowDescription fromField;
-	fromField.m_parameter = 1008;
+	fromField.m_parameter = ibAppMetaId(0, 1008);
 	fromField.m_source.AppendSource(1030);
 	params.SetRow(fromField);
 
 	ibChoiceParameterRowDescription fixed;
-	fixed.m_parameter = 1008;
+	fixed.m_parameter = ibAppMetaId(0, 1008);
 	fixed.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Goods")));
 	params.SetRow(fixed);
 	ASSERT_EQ(params.m_rows.size(), 1u);
@@ -116,7 +116,7 @@ TEST(ChoiceLinkDescription, SetRow_AValueAndAFieldReplaceEachOther)
 	EXPECT_FALSE(params.m_rows[0].HasValue());
 
 	ibChoiceParameterRowDescription neither;
-	neither.m_parameter = 1008;
+	neither.m_parameter = ibAppMetaId(0, 1008);
 	params.SetRow(neither);
 	EXPECT_TRUE(params.m_rows.empty());
 }

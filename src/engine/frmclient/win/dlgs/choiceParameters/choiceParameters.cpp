@@ -391,7 +391,7 @@ wxString ibDialogChoiceParameters::ValueText(const ibChoiceParameterRowDescripti
 
 ibTypeDescription ibDialogChoiceParameters::FixedTypeOf(const ibChoiceParameterRowDescription& line) const
 {
-	const ibOffered* parameter = line.m_parameter != 0 ? ParameterOf(line.m_parameter) : nullptr;
+	const ibOffered* parameter = line.m_parameter.IsOk() ? ParameterOf(line.m_parameter) : nullptr;
 	return parameter != nullptr ? parameter->m_type : ibTypeDescription();
 }
 
@@ -771,15 +771,15 @@ bool ibDialogChoiceParameters::Validate()
 		// none fixed (a reference to data): it would narrow nothing, as a row with no name. Its Attribute cell is where the
 		// answer goes.
 		const ibOffered* source = SourceOf(row.m_source);
-		const ibOffered* parameter = row.m_parameter != 0 ? ParameterOf(row.m_parameter) : nullptr;
+		const ibOffered* parameter = row.m_parameter.IsOk() ? ParameterOf(row.m_parameter) : nullptr;
 		ibString said;
 		unsigned int column = 0;
-		if (row.m_parameter == 0 && source != nullptr)
+		if (!row.m_parameter.IsOk() && source != nullptr)
 			said = ibString::Format(
 				_("The row taking its value from '%s' has no parameter name.\n\n"
 				  "Choose one in the Name column - it says WHICH field of the chosen object this narrows - "
 				  "or remove the row."), source->m_label);
-		else if (row.m_parameter == 0)
+		else if (!row.m_parameter.IsOk())
 			said = _("A row has no parameter name.\n\n"
 				"Choose one in the Name column - it says WHICH field of the chosen object this narrows - "
 				"or remove the row.");
