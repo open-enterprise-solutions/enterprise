@@ -29,7 +29,7 @@ void ibValueMetaObjectDocumentNumerator::RefuseDelete() const
 {
 	const std::vector<ibValueMetaObjectDocument*> members = GetMembers();
 	if (!members.empty()) {
-		ibBackendCoreException::Error(_("The document numerator '%s' cannot be deleted: the document '%s' numbers from it. Clear the document's Numerator property first."),
+		ibBackendException::Error(_("The document numerator '%s' cannot be deleted: the document '%s' numbers from it. Clear the document's Numerator property first."),
 			GetName(), members.front()->GetName());
 	}
 }
