@@ -10,7 +10,8 @@
 //     wherever it stands; a hidden submenu goes with all it holds;
 //   * a command bound to nothing is an entry that runs nothing, greyed under its name, on the bar and in a submenu;
 //   * a script reaches every entry by name as a member of the bar, and its properties as its members (#804), the names
-//     of a bar read back with its form among them.
+//     of a bar read back with its form among them; an entry drawn pressed (Checked) goes with the form and into the
+//     entry a client is sent.
 //
 // DB-FREE AND UI-FREE: a bar made by its own ctor, outside any form.
 // =============================================================================
@@ -276,6 +277,12 @@ TEST(CommandBarScript, AnEntrysPropertiesAreItsMembersWrittenThroughTheGate)
 	ibValueCommandBarItem* const command = bar->AddCommandItem();
 	ibValueCommandBarSubmenu* const submenu = bar->AddSubmenu();
 
+	EXPECT_FALSE(command->IsChecked()) << "born not pressed";
+	EXPECT_FALSE(Read(command, ibT("Checked")).GetBoolean());
+	ASSERT_TRUE(Write(command, ibT("Checked"), ibValue(true)));
+	EXPECT_TRUE(command->IsChecked());
+	EXPECT_TRUE(Read(command, ibT("Checked")).GetBoolean());
+
 	ASSERT_TRUE(Write(command, ibT("Enabled"), ibValue(false)));
 	EXPECT_FALSE(Read(command, ibT("Enabled")).GetBoolean());
 	ASSERT_TRUE(Write(submenu, ibT("Visible"), ibValue(false)));
@@ -317,5 +324,47 @@ TEST(CommandBarScript, ABarReadWithItsFormAnswersItsOwnNames)
 	ASSERT_TRUE(first != nullptr && second != nullptr);
 	// The names a script reaches are the read bar's own.
 	EXPECT_EQ(MemberOf(read, ibT("Command1")), first);
+	EXPECT_EQ(MemberOf(read, ibT("Command2")), second);
+}
+
+// AN ENTRY DRAWN PRESSED (Checked): born not pressed, written as a member, kept with the form, said in the entry a
+// client is sent.
+TEST(CommandBarScript, CheckedGoesWithTheFormAndComesBack)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibValue held = MakeBar();
+	ibValueCommandBar* const bar = BarOf(held);
+	ASSERT_NE(bar, nullptr);
+	ibValueCommandBarItem* const pressed = bar->AddCommandItem();
+	bar->AddCommandItem();
+	ASSERT_TRUE(ibPropertyGate::SetValue(pressed, pressed->GetProperty(ibString(ibT("Checked"))), ibVariant(true)));
+
+	ibDataNode written;
+	ASSERT_TRUE(bar->WriteData(written));
+	ibMemoryBuffer bytes;
+	ibBinaryProvider().Write(written, bytes);
+	ibDataNode node;
+	ibBinaryProvider().Read(bytes, node);
+
+	const ibValue readHeld = MakeBar();
+	ibValueCommandBar* const read = BarOf(readHeld);
+	ASSERT_NE(read, nullptr);
+	ASSERT_TRUE(read->ReadData(node));
+	ASSERT_EQ(read->GetChildCount(), 2u);
+	const ibValueCommandBarItem* const first = dynamic_cast<const ibValueCommandBarItem*>(read->GetChild(0));
+	const ibValueCommandBarItem* const second = dynamic_cast<const ibValueCommandBarItem*>(read->GetChild(1));
+	ASSERT_TRUE(first != nullptr && second != nullptr);
+	EXPECT_TRUE(first->IsChecked());
+	EXPECT_FALSE(second->IsChecked());
+
+	// The entry a client is sent says it — built from the item, not from its command.
+	const std::vector<ibCommandEntry>& entries = read->BuildCommands();
+	ASSERT_EQ(entries.size(), 2u);
+	EXPECT_TRUE(entries[0].checked);
+	EXPECT_FALSE(entries[1].checked);
+	// …and the names a script reaches are the read bar's own.
 	EXPECT_EQ(MemberOf(read, ibT("Command2")), second);
 }

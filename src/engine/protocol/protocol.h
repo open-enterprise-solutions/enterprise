@@ -1419,6 +1419,8 @@ namespace ibProtocol {
 			inline constexpr const char* Tooltip    = "Tooltip";
 			inline constexpr const char* Enabled    = "Enabled";
 			inline constexpr const char* Default    = "Default";    // the bar's default command: drawn standing out
+			inline constexpr const char* Checked    = "Checked";    // a command drawn pressed: the mode it turns on and off
+			                                                        // is on (an item's Checked); absent — not pressed
 			inline constexpr const char* Kind       = "Kind";       // ibKind
 			inline constexpr const char* Position   = "Position";   // a command or submenu of the bar's own: its place
 			                                                        // among the bar's children (the studio selects it by it)

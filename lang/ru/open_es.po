@@ -17548,6 +17548,14 @@ msgstr "Кнопка по умолчанию"
 msgid "Whether the item is the bar's default command: drawn standing out, in the accent's colours, as a dialog's default button."
 msgstr "Является ли элемент командой панели по умолчанию: выделяется цветами акцента, как кнопка диалога по умолчанию."
 
+#: src/engine/frmserver/visualView/layers/commandBar.h:179
+msgid "Checked"
+msgstr "Нажата"
+
+#: src/engine/frmserver/visualView/layers/commandBar.h:180
+msgid "Whether the item is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the item runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."
+msgstr "Нарисован ли элемент нажатым: команда, которая включает и выключает режим, показывает, что режим включён. Нажатие на элемент выполняет его команду и этого не меняет; код формы устанавливает это, когда режим меняется. Заданное здесь — то, как форма открывается."
+
 #: src/engine/frmserver/visualView/layers/commandBar.h:168
 msgid "The command the item runs: a form command, a standard command of the form or of one of its tables, or a command of the form's object or of the application."
 msgstr "Команда, которую выполняет элемент: команда формы, стандартная команда формы или одной из её таблиц либо команда объекта формы или приложения."

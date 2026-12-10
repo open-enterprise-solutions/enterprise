@@ -17545,6 +17545,14 @@ msgstr "Кнопка за замовчуванням"
 msgid "Whether the item is the bar's default command: drawn standing out, in the accent's colours, as a dialog's default button."
 msgstr "Чи є елемент командою панелі за замовчуванням: виділяється кольорами акценту, як кнопка діалогу за замовчуванням."
 
+#: src/engine/frmserver/visualView/layers/commandBar.h:179
+msgid "Checked"
+msgstr "Натиснута"
+
+#: src/engine/frmserver/visualView/layers/commandBar.h:180
+msgid "Whether the item is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the item runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."
+msgstr "Чи намальовано елемент натиснутим: команда, яка вмикає і вимикає режим, показує, що режим увімкнено. Натискання на елемент виконує його команду і цього не змінює; код форми встановлює це, коли режим змінюється. Задане тут — те, як форма відкривається."
+
 #: src/engine/frmserver/visualView/layers/commandBar.h:168
 msgid "The command the item runs: a form command, a standard command of the form or of one of its tables, or a command of the form's object or of the application."
 msgstr "Команда, яку виконує елемент: команда форми, стандартна команда форми або однієї з її таблиць чи команда об'єкта форми або застосунку."

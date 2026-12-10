@@ -6,6 +6,9 @@
 // ONE LINE, AND WHAT DOES NOT FIT GOES UNDER », as on the thin client's bar (wxAuiToolBar's overflow button): the
 // entries past the bar's end are hidden and offered in the menu of its last button, in their order.
 //
+// A COMMAND DRAWN PRESSED (its Checked) turns a mode on and off and shows the mode is on: the server says so in every
+// frame, and a press only sends the command — the state is the server's to change.
+//
 // …AND A SEARCH FIELD AT ITS END when the State's CommandBar says Search (its text): what it holds goes back as the
 // owner's event Search {Text} at every change of it. The entries end where the field begins.
 
@@ -242,6 +245,7 @@ export class CommandBar {
 			const item = document.createElement('wa-dropdown-item');
 			item.textContent = entry.Caption || entry.Tooltip || '';
 			item.toggleAttribute('disabled', entry.Enabled === false);
+			CommandBar.checkItem(item, entry);
 			if (entry.Kind === group) {
 				for (const member of CommandBar.groupItems(entry.NodeChildren ?? [])) {
 					member.slot = 'submenu';
@@ -252,6 +256,18 @@ export class CommandBar {
 				/** @type {any} */ (item).value = String(entry.Id);
 			return item;
 		});
+	}
+
+	/**
+	 * A menu's line for a command drawn pressed: ticked, as a menu shows a mode that is on.
+	 * @param {HTMLElement} item
+	 * @param {ProtocolNode} entry
+	 */
+	static checkItem(item, entry) {
+		if (entry.Checked !== true)
+			return;
+		item.setAttribute('type', 'checkbox');
+		item.toggleAttribute('checked', true);
 	}
 
 	/** The » at the bar's end, its menu filled by fit(). */
@@ -324,6 +340,7 @@ export class CommandBar {
 		}
 		item.append(entry.Caption || entry.Tooltip || '');
 		item.toggleAttribute('disabled', entry.Enabled === false);
+		CommandBar.checkItem(item, entry);
 		if (command !== undefined)
 			item.value = JSON.stringify(command);
 		return item;
@@ -337,6 +354,10 @@ export class CommandBar {
 		button.toggleAttribute('disabled', entry.Enabled === false);
 		// The bar's default command stands out (form.css) — a form's «… and close», or the item the author marked.
 		button.classList.toggle('default', entry.Default === true);
+		// …and a command whose mode is on stands pressed, and says so to a reader of the screen.
+		button.classList.toggle('checked', entry.Checked === true);
+		if (entry.Checked === true)
+			button.setAttribute('aria-pressed', 'true');
 		const picture = this.owner.context.picture(entry.Picture);
 		if (picture) {
 			const image = document.createElement('img');
