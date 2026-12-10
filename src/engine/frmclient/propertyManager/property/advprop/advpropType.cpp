@@ -97,9 +97,9 @@ public:
 		ibPropertyRegistry::Register(wxT("ibPropertyPredefinedType"), [](ibBackendProperty* property) -> ibPGProperty* {
 			ibPropertyChoiceList offered;
 			const bool multiple = property->GetValueList(offered) == ibPropertyChoiceMode::Mult;
-			std::vector<ibClassID> listType;
+			std::vector<ibClassId> listType;
 			for (unsigned int idx = 0; idx < offered.GetCount(); idx++) {
-				ibClassID clsid = 0;
+				ibClassId clsid = 0;
 				offered.GetValue(idx).GetNumber().ToInt(clsid);
 				listType.push_back(clsid);
 			}
