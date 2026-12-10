@@ -138,7 +138,7 @@ std::function<void()> ibSchemaSearch::Command(const ibSession& session, std::int
 	return [metaObject, guid]() {
 		const ibValuePtr<ibValueRecordDataObjectRef> object = metaObject->CreateObjectValue(guid);
 		if (!object)
-			ibBackendCoreException::Error(_("Find: %s %s could not be read"), metaObject->GetFullName(), guid.str());
+			ibBackendException::Error(_("Find: %s %s could not be read"), metaObject->GetFullName(), guid.str());
 		object->ShowFormValue();
 	};
 }
