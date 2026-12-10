@@ -277,6 +277,13 @@ const ibArg& ArgFontSize()
 	return s_a;
 }
 
+const ibArg& ArgFontFace()
+{
+	static const ibArg s_a(ibT("fontFace"), ibArg::Kind::Text,
+		ibMcpText("The face the text is drawn in, by its name - a barcode face, say. Empty: the sheet's own face."));
+	return s_a;
+}
+
 const ibArg& ArgValign()
 {
 	static const ibArg s_a(ibT("valign"), ibArg::Kind::Text,
@@ -830,7 +837,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ibMcpMetaDataArgument() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgFontFace(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1018,11 +1025,16 @@ public:
 		// the stored font and the last would win.
 		if (params.Has(ArgItalic().Name())
 			|| params.Has(ArgBold().Name())
-			|| params.Has(ArgFontSize().Name())) {
+			|| params.Has(ArgFontSize().Name())
+			|| params.Has(ArgFontFace().Name())) {
 
 			// A cell that carries no font of its own is shown in the sheet's default
 			// one, so that is what "make it bold" starts from.
 			ibFont font = cell->m_font.Over(ibDefaultSpreadsheetFont());
+
+			// The face by its name as given; empty is the sheet's own (the default font names none).
+			if (params.Has(ArgFontFace().Name()))
+				font.m_faceName = ArgFontFace().Text(params).Strip(ibString::both);
 
 			if (params.Has(ArgItalic().Name()))
 				font.m_style = ArgItalic().Flag(params)
@@ -1178,6 +1190,9 @@ public:
 		default:
 			break;
 		}
+		// The face, where it names one: a face the sheet does not have is the one a caller cannot see otherwise.
+		if (!cell->m_font.m_faceName.IsEmpty())
+			result.SetValue(ibT("fontFace"), cell->m_font.m_faceName);
 
 		return true;
 	}
