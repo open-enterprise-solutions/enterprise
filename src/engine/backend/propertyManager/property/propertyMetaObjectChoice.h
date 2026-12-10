@@ -16,7 +16,7 @@ class BACKEND_API ibPropertyMetaObjectChoice : public ibProperty {
 public:
 
 	ibPropertyMetaObjectChoice(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString,
-		const ibClassID& kind)
+		const ibClassId& kind)
 		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject())), m_kind(kind) {}
 
 	// set/get property data
@@ -36,7 +36,7 @@ public:
 	ibMetaDescription& GetValueAsMetaDesc() const;
 	void SetValue(const ibMetaDescription& val);
 
-	const ibClassID& GetKind() const { return m_kind; }
+	const ibClassId& GetKind() const { return m_kind; }
 
 protected:
 
@@ -46,7 +46,7 @@ protected:
 
 private:
 
-	const ibClassID m_kind;
+	const ibClassId m_kind;
 };
 
 #endif

@@ -57,7 +57,7 @@ void Bind(ibValueMetaObjectDocument* doc, const ibValueMetaObjectDocumentNumerat
 {
 	auto* prop = dynamic_cast<ibPropertyMetaObjectChoice*>(doc->GetProperty(ibT("Numerator")));
 	ASSERT_NE(prop, nullptr);
-	prop->SetValue(numerator != nullptr ? ibMetaDescription(numerator->GetMetaID()) : ibMetaDescription());
+	prop->SetValue(numerator != nullptr ? ibMetaDescription(numerator->GetAppMetaId()) : ibMetaDescription());
 }
 
 void SetPeriod(ibValueMetaObjectDocumentNumerator* numerator, ibNumberPeriodicity period)
@@ -89,15 +89,15 @@ public:
 		: ibValueRecordDataObjectDocument(meta) {}
 	void Prepare() { PrepareEmptyObject(); }
 	void SetWhen(const ibDateTime& when) {
-		SetValueByMetaID(GetMetaObject()->GetDocumentDate()->GetMetaID(), ibValue(when));
+		SetValueByMetaId(GetMetaObject()->GetDocumentDate()->GetAppMetaId(), ibValue(when));
 	}
 	void PutNumber(const ibString& number) {
-		SetValueByMetaID(GetMetaObject()->GetDocumentNumber()->GetMetaID(), ibValue(number));
+		SetValueByMetaId(GetMetaObject()->GetDocumentNumber()->GetAppMetaId(), ibValue(number));
 	}
 	ibString TakeNumber() {
 		EXPECT_TRUE(GenerateUniqueIdentifier(wxEmptyString));
 		ibValue number;
-		EXPECT_TRUE(GetValueByMetaID(GetMetaObject()->GetDocumentNumber()->GetMetaID(), number));
+		EXPECT_TRUE(GetValueByMetaId(GetMetaObject()->GetDocumentNumber()->GetAppMetaId(), number));
 		return number.GetString();
 	}
 	void Refuse(bool generated) { RefuseTakenNumber(generated); }
@@ -294,7 +294,7 @@ struct NumeratorSeries : ::testing::Test {
 	void Plant(ibValueMetaObjectDocument* doc, const ibDateTime& when, int n) {
 		std::vector<ibDmlAssign> row;
 		Assign(row, doc->GetDataReference()->GetQueryColumn(),
-			ibValue(ibValueReferenceDataObject::Create(cfg.get(), doc->GetMetaID(), ibGuid(ibGuid::newGuid()))));
+			ibValue(ibValueReferenceDataObject::Create(cfg.get(), doc->GetAppMetaId(), ibGuid(ibGuid::newGuid()))));
 		Assign(row, doc->GetDocumentDate()->GetQueryColumn(), ibValue(when));
 		Assign(row, doc->GetDocumentNumber()->GetQueryColumn(), ibValue(Padded(doc, n)));
 		ibDatabaseQueryBuilder insert;

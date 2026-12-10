@@ -276,7 +276,7 @@ void ibValueRecordDataObjectDocument::RefuseTakenNumber(bool generated)
 	if (numerator == nullptr || !numerator->IsCheckUnique())
 		return;
 
-	const ibValue number = GetValueByMetaID(*meta->GetDocumentNumber());
+	const ibValue number = GetValueByMetaId(meta->GetDocumentNumber()->GetAppMetaId());
 	if (number.IsEmpty())
 		return;   // nothing to compare — and a write with no number is the handler's own business
 
