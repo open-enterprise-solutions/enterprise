@@ -166,7 +166,7 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 	cfg->RenameMetaObject(creator, wxT("Panel"));
 	ASSERT_TRUE(cfg->RunDatabase());
 
-	const std::int64_t formId = (std::int64_t)creator->GetMetaID();
+	const std::int64_t formId = (std::int64_t)creator->GetMetaId();
 
 	// A form command to run, and a table: a control with a bar of its own, as form_get says.
 	{

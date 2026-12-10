@@ -501,8 +501,8 @@ ibString BarEntryClass(const ibValueLayerObject* entry)
 // served by the form's).
 ibValueCommandBar* BarNamed(ibValueForm* form, std::int64_t id, ibString& refusal)
 {
-	ibValueFrame* const owner = id == 0 || id == (std::int64_t)form->GetControlID()
-		? static_cast<ibValueFrame*>(form) : form->FindControlByID((ibFormID)id);
+	ibValueFrame* const owner = id == 0 || id == (std::int64_t)form->GetControlId()
+		? static_cast<ibValueFrame*>(form) : form->FindControlById((ibFormId)id);
 	if (owner == nullptr) {
 		refusal = ibString::Format(ibMcpText("This form has no control with id %i. form_get lists them."), (int)id);
 		return nullptr;
