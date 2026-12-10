@@ -486,6 +486,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A sheet a form's code makes read-only or editable changes at once.** `ReadOnly` set on a spreadsheet document on
   show turned the sheet's editing neither off nor on until the sheet was replaced; now each client follows it with the
   sheet it holds, nothing read again.
+- **A form's code reaches its command bar.** The form's new `CommandBar` names every item and submenu of its bar by
+  name, at any depth - `CommandBar.Print.Visible = False`, `CommandBar.Post.Caption = "Post and close"` - and a table's
+  bar is reached through the table (`Controls.List.CommandBar`): `Name`, `Caption`, `Tooltip`, `Visible`, `Enabled` and
+  the rest of what the inspector shows, a taken name refused as there. A form that hides, disables or retitles a bar
+  entry by name no longer fails to open.
 - **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
   off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
   table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell

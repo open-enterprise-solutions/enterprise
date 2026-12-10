@@ -36,6 +36,7 @@ m_valEventContainer(new ibValueEventContainer(this))
 {
 	m_members.Bind(this, &ibValueFrame::FillFrameProperties);
 	m_members.Bind(this, &ibValueFrame::FillFrameEvents);
+	m_members.Bind(this, &ibValueFrame::FillFrameLayers);
 }
 
 ibValueFrame::~ibValueFrame()
@@ -386,6 +387,16 @@ void ibValueFrame::FillFrameEvents(ibMemberTable& helper) const
 	helper.AppendProp(ibT("Events"), true, false, 0);
 }
 
+// ⭐ ITS COMMAND BAR, A VALUE OF ITS OWN (#804) — the form's and a table's: its entries are its members by their names, one
+// namespace on the bar as they are named there (ibValueCommandBar), so `CommandBar.Print.Visible = false` and a table's
+// `Controls.Rows.CommandBar.Print.Enabled = false` name the entries the studio's tree shows. Its entries are not
+// controls: a name on a bar is free beside the form's controls and beside another bar's entries.
+void ibValueFrame::FillFrameLayers(ibMemberTable& helper) const
+{
+	if (m_commandBar != nullptr)
+		helper.AppendProp(ibT("CommandBar"), true, false, 0);
+}
+
 bool ibValueFrame::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
 	// The member's property — the control's own or an attached child's (its sizer item, a field's view), in the walk
@@ -394,17 +405,12 @@ bool ibValueFrame::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 	const long idx = m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties);
 	ibProperty* const property = idx != ibNOT_FOUND ? GetProperty(idx) : nullptr;
 
-	// ⭐ THROUGH THE ONE DOOR (ibPropertyGate), as the inspector and MCP write it: the script's value read as the property
-	// holds one (SetDataValue), the one before it put back, and the value read handed to the door — its owner asked first
-	// (the control, or the object attached to it, and the control after it), set, told. What the owner refuses is refused
-	// to the script, said (2026-11-23: a script's write asked no veto, and a field took a view its type does not allow).
+	// ⭐ THROUGH THE ONE DOOR (ibSetPropertyMember), as the inspector and MCP write it — its owner asked first (the control,
+	// or the object attached to it, and the control after it), set, told. What the owner refuses is refused to the script,
+	// said (2026-11-23: a script's write asked no veto, and a field took a view its type does not allow).
 	if (property != nullptr) {
-		const ibVariant oldValue = property->GetValue();
-		property->SetDataValue(varPropVal);
-		const ibVariant newValue = property->GetValue();
-		property->SetValue(oldValue);
 		ibString refusal;
-		if (!ibPropertyGate::SetValue(nullptr, property, newValue, &refusal))
+		if (!ibSetPropertyMember(property, varPropVal, &refusal))
 			ibFrmServerException::Error(ibT("%s"), refusal);
 	}
 
@@ -417,6 +423,10 @@ bool ibValueFrame::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND) {
 		pvarPropVal = m_valEventContainer;
+		return true;
+	}
+	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameLayers) != ibNOT_FOUND) {
+		pvarPropVal = m_commandBar;
 		return true;
 	}
 	const long idx = m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties);

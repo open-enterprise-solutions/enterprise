@@ -260,6 +260,9 @@ private:
 class FRMSERVER_API ibValueCommandBar : public ibValueLayerObject, public ibFrontendCommandReceiver {
 public:
 
+	// ⭐ A SCRIPT'S VALUE OF ITS OWN (#804) — `CommandBar` of the form and of a table (ibValueFrame::FillFrameLayers): its
+	// members are its commands and submenus by their names, found at any depth, in place of its own properties.
+	ibValueCommandBar();
 	virtual ~ibValueCommandBar() {}
 
 	// The control that owns this bar — its action collection feeds AutoFill.
@@ -331,8 +334,13 @@ public:
 	virtual ibString GetClassName() const override { return ibT("CommandBar"); }
 	virtual ibString GetObjectTypeName() const override { return ibT("CommandBar"); }
 	virtual bool IsEditable() const override { return true; }
+	// …a member is an entry, by the name its row was appended under: none — one gone since (taken off in the studio).
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 private:
+
+	// Its entries as members, a row each under its name, to any depth.
+	void FillEntryMembers(ibMemberTable& helper) const;
 
 	// ⭐ THE QUICK-ACCESS FILTER LINES AS TOOLS — one per line the author marked, prepended to the
 	// bar by BuildCommands. Reads the SETTING IN FORCE every time; nothing is stored on the bar, so
