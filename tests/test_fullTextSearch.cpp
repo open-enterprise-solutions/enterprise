@@ -353,7 +353,7 @@ struct FullTextIndexBase : ::testing::Test {
 	ibGuid Insert(const ibString& description, const ibString& note, const ibString& article = ibString()) {
 		const ibGuid guid(ibGuid::newGuid());
 		std::vector<ibDmlAssign> row;
-		Assign(row, m_goods->GetDataReference()->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(m_cfg.get(), m_goods->GetMetaID(), guid)));
+		Assign(row, m_goods->GetDataReference()->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(m_cfg.get(), m_goods->GetAppMetaId(), guid)));
 		Assign(row, m_goods->GetDataDeletionMark()->GetQueryColumn(), ibValue(false));
 		Assign(row, m_goods->GetDataCode()->GetQueryColumn(), ibValue(guid.str().Left(9)));
 		Assign(row, m_goods->GetDataDescription()->GetQueryColumn(), ibValue(description));
@@ -367,7 +367,7 @@ struct FullTextIndexBase : ::testing::Test {
 
 	void SetNote(const ibGuid& guid, const ibString& note) {
 		std::vector<ibDmlAssign> key, value;
-		Assign(key, m_goods->GetDataReference()->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(m_cfg.get(), m_goods->GetMetaID(), guid)));
+		Assign(key, m_goods->GetDataReference()->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(m_cfg.get(), m_goods->GetAppMetaId(), guid)));
 		Assign(value, m_note->GetQueryColumn(), ibValue(note));
 		ibQueryExprPtr where;
 		for (const ibDmlAssign& one : key) {

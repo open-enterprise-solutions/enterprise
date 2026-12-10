@@ -58,34 +58,40 @@ ibString RecordKey(const ibValueRecordDataObjectRef& object)
 // The attributes as the state row keeps them: their ids, sorted, joined by commas.
 ibString Signature(const std::vector<const ibValueMetaObjectAttributeBase*>& attributes)
 {
-	std::vector<ibMetaID> ids;
+	std::vector<ibAppMetaId> ids;
 	ids.reserve(attributes.size());
 	for (const ibValueMetaObjectAttributeBase* attribute : attributes)
-		ids.push_back(attribute->GetMetaID());
+		ids.push_back(attribute->GetAppMetaId());
 	std::sort(ids.begin(), ids.end());
 	ibString signature;
-	for (const ibMetaID id : ids) {
+	for (const ibAppMetaId id : ids) {
 		if (!signature.IsEmpty())
 			signature << ibT(",");
-		signature << ibString::Format(ibT("%d"), id);
+		signature << ibString::Format(ibT("%lld"), static_cast<long long>(id.GetValue()));
 	}
 	return signature;
 }
 
-ibQueryExprPtr RecordPredicate(ibMetaID metaId, const ibString& recordKey)
+// The application's metaId as the tables keep it: 64 bits, its package above the metaId.
+ibQueryExprPtr MetaIdConst(const ibAppMetaId& metaId)
+{
+	return ibConst(ibValue(ibNumber(static_cast<long long>(metaId.GetValue()))));
+}
+
+ibQueryExprPtr RecordPredicate(ibAppMetaId metaId, const ibString& recordKey)
 {
 	return ibBinOp(ibQueryBinOp::And,
-		ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("metaId")), ibConst(ibValue(static_cast<signed int>(metaId)))),
+		ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("metaId")), MetaIdConst(metaId)),
 		ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("recordKey")), ibConst(ibValue(recordKey))));
 }
 
-ibQueryExprPtr MetaPredicate(ibMetaID metaId)
+ibQueryExprPtr MetaPredicate(ibAppMetaId metaId)
 {
-	return ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("metaId")), ibConst(ibValue(static_cast<signed int>(metaId))));
+	return ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("metaId")), MetaIdConst(metaId));
 }
 
 // The words of a text, counted per (word, attribute).
-void Collect(const ibValue& value, ibMetaID attributeId, std::map<std::pair<ibString, ibMetaID>, int>& hits)
+void Collect(const ibValue& value, ibAppMetaId attributeId, std::map<std::pair<ibString, ibAppMetaId>, int>& hits)
 {
 	if (value.GetType() != ibValueTypes::TYPE_STRING)
 		return;
@@ -139,9 +145,9 @@ struct ibStateRow {
 	ibDateTime m_changed;
 };
 
-std::map<ibMetaID, ibStateRow> ReadStates()
+std::map<ibAppMetaId, ibStateRow> ReadStates()
 {
-	std::map<ibMetaID, ibStateRow> states;
+	std::map<ibAppMetaId, ibStateRow> states;
 	ibDatabaseQueryBuilder q;
 	ibQueryResult rs = q.From(search_state_table)
 		.Select({ ibT("metaId"), ibT("attributes"), ibT("complete"), ibT("cursorKey"), ibT("indexed"), ibT("changed") })
@@ -155,16 +161,16 @@ std::map<ibMetaID, ibStateRow> ReadStates()
 		const ibValue changed = rs.GetValue(6);
 		if (!changed.IsNull() && !changed.IsEmpty())
 			row.m_changed = changed.GetDate();
-		states[static_cast<ibMetaID>(rs.GetValue(1).GetInteger())] = row;
+		states[ibAppMetaId(rs.GetValue(1).GetNumber().ToInt64())] = row;
 	}
 	return states;
 }
 
-void WriteState(ibMetaID metaId, const ibStateRow& row)
+void WriteState(ibAppMetaId metaId, const ibStateRow& row)
 {
 	ibDatabaseQueryBuilder q;
 	q.Execute(ibUpsert(search_state_table, {
-		{ ibT("metaId"),     ibConst(ibValue(static_cast<signed int>(metaId))) },
+		{ ibT("metaId"),     MetaIdConst(metaId) },
 		{ ibT("attributes"), ibConst(ibValue(row.m_attributes)) },
 		{ ibT("complete"),   ibConst(ibValue(static_cast<signed int>(row.m_complete ? 1 : 0))) },
 		{ ibT("cursorKey"),  ibConst(ibValue(row.m_cursorKey)) },
@@ -173,7 +179,7 @@ void WriteState(ibMetaID metaId, const ibStateRow& row)
 	}, { ibT("metaId") }));
 }
 
-void DropMeta(ibMetaID metaId)
+void DropMeta(ibAppMetaId metaId)
 {
 	ibDatabaseQueryBuilder q;
 	q.Execute(ibDelete(search_entry_table, MetaPredicate(metaId)));
@@ -221,9 +227,9 @@ void ibFullTextIndex::CreateTables()
 	if (!q.TableExists(search_entry_table)) {
 		q.Execute(ibCreateTable(search_entry_table, {
 			{ ibT("word"),        ibTypeString(static_cast<int>(ibFullTextTokenizer::kMaxWordLength)), true, true, nullptr },
-			{ ibT("metaId"),      ibTypeInteger(),    true, true,  nullptr },
+			{ ibT("metaId"),      ibTypeBigInt(),     true, true,  nullptr },   // the application's metaId: its package's too
 			{ ibT("recordKey"),   ibTypeString(36),   true, true,  nullptr },   // the record's guid
-			{ ibT("attributeId"), ibTypeInteger(),    true, true,  nullptr },
+			{ ibT("attributeId"), ibTypeBigInt(),     true, true,  nullptr },
 			{ ibT("hits"),        ibTypeInteger(),    true, false, nullptr },   // how many times the word stands there
 		}));
 		// A write replaces one record's rows: found by the record, not by the word the key starts with.
@@ -231,7 +237,7 @@ void ibFullTextIndex::CreateTables()
 	}
 	if (!q.TableExists(search_state_table)) {
 		q.Execute(ibCreateTable(search_state_table, {
-			{ ibT("metaId"),     ibTypeInteger(),    true,  true,  nullptr },
+			{ ibT("metaId"),     ibTypeBigInt(),     true,  true,  nullptr },
 			{ ibT("attributes"), ibTypeString(1024), true,  false, nullptr },   // the attribute ids it was built with
 			{ ibT("complete"),   ibTypeInteger(),    true,  false, nullptr },
 			{ ibT("cursorKey"),  ibTypeString(36),   true,  false, ibConst(ibValue(ibString())) },       // the last record a build indexed
@@ -318,23 +324,23 @@ void ibFullTextIndex::IndexRecord(const ibValueRecordDataObjectRef& object)
 	if (GetMode() != ibFullTextSearchMode_Enable)
 		return;
 
-	std::map<std::pair<ibString, ibMetaID>, int> hits;
+	std::map<std::pair<ibString, ibAppMetaId>, int> hits;
 	for (const ibValueMetaObjectAttributeBase* attribute : own)
-		Collect(object.GetValueByMetaID(attribute->GetMetaID()), attribute->GetMetaID(), hits);
+		Collect(object.GetValueByMetaId(attribute->GetAppMetaId()), attribute->GetAppMetaId(), hits);
 	for (const auto& [table, columns] : tables) {
 		ibValueTabularSectionDataObjectBase* section = nullptr;
-		if (!object.GetValueByMetaID(table->GetMetaID()).ConvertToValue(section) || section == nullptr)
+		if (!object.GetValueByMetaId(table->GetAppMetaId()).ConvertToValue(section) || section == nullptr)
 			continue;
 		for (long row = 0; row < section->GetRowCount(); ++row) {
 			const ibComposerNode* node = section->GetViewData<ibComposerNode>(section->GetItem(row));
 			if (node == nullptr)
 				continue;
 			for (const ibValueMetaObjectAttributeBase* attribute : columns)
-				Collect(node->GetTableValue(attribute->GetMetaID()), attribute->GetMetaID(), hits);
+				Collect(node->GetTableValue(attribute->GetAppMetaId()), attribute->GetAppMetaId(), hits);
 		}
 	}
 
-	const ibMetaID metaId = metaObject->GetMetaID();
+	const ibAppMetaId metaId = metaObject->GetAppMetaId();
 	const ibString recordKey = RecordKey(object);
 
 	ibDatabaseQueryBuilder q;
@@ -350,9 +356,9 @@ void ibFullTextIndex::IndexRecord(const ibValueRecordDataObjectRef& object)
 	ibBatchInsert batch(search_entry_table, { ibT("word"), ibT("metaId"), ibT("recordKey"), ibT("attributeId"), ibT("hits") });
 	for (const auto& [key, count] : hits) {
 		batch.SetParamString(1, key.first);
-		batch.SetParamInt(2, metaId);
+		batch.SetParamNumber(2, ibNumber(static_cast<long long>(metaId.GetValue())));
 		batch.SetParamString(3, recordKey);
-		batch.SetParamInt(4, key.second);
+		batch.SetParamNumber(4, ibNumber(static_cast<long long>(key.second.GetValue())));
 		batch.SetParamInt(5, count);
 		if (batch.RunQuery() < 0)
 			ibBackendCoreException::Error(_("%s: the full-text index of the record was not written"), object.GetSourceCaption());
@@ -387,7 +393,7 @@ void ibFullTextIndex::DropRecord(const ibValueMetaObjectRecordDataMutableRef* me
 		return;
 	// Not asked whether the metaobject has indexed attributes now: rows written while it had are dropped as well.
 	ibDatabaseQueryBuilder q;
-	q.Execute(ibDelete(search_entry_table, RecordPredicate(metaObject->GetMetaID(), key.str())));
+	q.Execute(ibDelete(search_entry_table, RecordPredicate(metaObject->GetAppMetaId(), key.str())));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -398,10 +404,10 @@ bool ibFullTextIndex::IsIndexTrue(const ibMetaData* metaData)
 		return false;
 	const auto metaObjects = IndexedMetaObjects(metaData);
 	const auto states = ReadStates();
-	std::set<ibMetaID> wanted;
+	std::set<ibAppMetaId> wanted;
 	for (const auto& [metaObject, attributes] : metaObjects) {
-		wanted.insert(metaObject->GetMetaID());
-		const auto it = states.find(metaObject->GetMetaID());
+		wanted.insert(metaObject->GetAppMetaId());
+		const auto it = states.find(metaObject->GetAppMetaId());
 		if (it == states.end() || !it->second.m_complete || it->second.m_attributes != Signature(attributes))
 			return false;
 	}
@@ -426,9 +432,9 @@ ibFullTextIndex::ibProgress ibFullTextIndex::Update(const ibMetaData* metaData, 
 	{
 		ibConnectionScope scope;   // the calling session's connection, as the write's own
 		scope.SafeBeginTransaction();
-		std::set<ibMetaID> wanted;
+		std::set<ibAppMetaId> wanted;
 		for (const auto& [metaObject, attributes] : metaObjects)
-			wanted.insert(metaObject->GetMetaID());
+			wanted.insert(metaObject->GetAppMetaId());
 		for (auto it = states.begin(); it != states.end();) {
 			if (wanted.count(it->first) == 0) {
 				DropMeta(it->first);
@@ -440,20 +446,20 @@ ibFullTextIndex::ibProgress ibFullTextIndex::Update(const ibMetaData* metaData, 
 		// …and one built with other attributes starts again.
 		for (const auto& [metaObject, attributes] : metaObjects) {
 			const ibString signature = Signature(attributes);
-			const auto it = states.find(metaObject->GetMetaID());
+			const auto it = states.find(metaObject->GetAppMetaId());
 			if (it != states.end() && it->second.m_attributes == signature)
 				continue;
-			ibDatabaseQueryBuilder().Execute(ibDelete(search_entry_table, MetaPredicate(metaObject->GetMetaID())));
+			ibDatabaseQueryBuilder().Execute(ibDelete(search_entry_table, MetaPredicate(metaObject->GetAppMetaId())));
 			ibStateRow row;
 			row.m_attributes = signature;
-			WriteState(metaObject->GetMetaID(), row);
-			states[metaObject->GetMetaID()] = row;
+			WriteState(metaObject->GetAppMetaId(), row);
+			states[metaObject->GetAppMetaId()] = row;
 		}
 		scope.SafeCommitTransaction();
 	}
 
 	for (const auto& [metaObject, attributes] : metaObjects) {
-		ibStateRow& state = states[metaObject->GetMetaID()];
+		ibStateRow& state = states[metaObject->GetAppMetaId()];
 		while (!state.m_complete) {
 			// THE NEXT PORTION, after the last record indexed - by the record's key, so a record written meanwhile is
 			// either still ahead (and read) or behind (and indexed by its own write).
@@ -488,7 +494,7 @@ ibFullTextIndex::ibProgress ibFullTextIndex::Update(const ibMetaData* metaData, 
 				state.m_complete = true;
 				state.m_changed = ibDateTime::Now();
 			}
-			WriteState(metaObject->GetMetaID(), state);
+			WriteState(metaObject->GetAppMetaId(), state);
 			scope.SafeCommitTransaction();
 
 			if (portion)
@@ -505,7 +511,7 @@ ibFullTextIndex::ibProgress ibFullTextIndex::GetProgress(const ibMetaData* metaD
 	for (const auto& [metaObject, attributes] : IndexedMetaObjects(metaData)) {
 		const long long total = CountRecords(metaObject);
 		progress.m_total += total;
-		const auto it = states.find(metaObject->GetMetaID());
+		const auto it = states.find(metaObject->GetAppMetaId());
 		if (it == states.end() || it->second.m_attributes != Signature(attributes))
 			continue;
 		progress.m_indexed += it->second.m_complete ? total : std::min(total, it->second.m_indexed);
@@ -548,7 +554,7 @@ struct ibWordMatch {
 };
 
 // Per record: the hits of one query word.
-using ibRecordHits = std::map<std::pair<ibMetaID, ibString>, long long>;
+using ibRecordHits = std::map<std::pair<ibAppMetaId, ibString>, long long>;
 
 void SumHits(const std::set<ibString>& words, const std::vector<ibQueryExprPtr>& metaIds, long long weight, ibRecordHits& hits)
 {
@@ -569,7 +575,7 @@ void SumHits(const std::set<ibString>& words, const std::vector<ibQueryExprPtr>&
 			.GroupBy(ibCol(ibT("recordKey")))
 			.Execute();
 		while (rs.Next()) {
-			const std::pair<ibMetaID, ibString> key(static_cast<ibMetaID>(rs.GetValue(1).GetInteger()), rs.GetValue(2).GetString());
+			const std::pair<ibAppMetaId, ibString> key(ibAppMetaId(rs.GetValue(1).GetNumber().ToInt64()), rs.GetValue(2).GetString());
 			hits[key] += weight * static_cast<long long>(rs.GetValue(3).GetInteger());
 		}
 		chunk.clear();
@@ -600,13 +606,13 @@ std::vector<ibFullTextIndex::ibHit> ibFullTextIndex::Search(const ibMetaData* me
 		ibBackendCoreException::Error(_("FullTextSearch: \"%s\" has no word to search by"), text);
 
 	// THE AREA: the metaobjects with indexed attributes the person may read.
-	std::map<ibMetaID, const ibValueMetaObjectRecordDataMutableRef*> area;
+	std::map<ibAppMetaId, const ibValueMetaObjectRecordDataMutableRef*> area;
 	std::vector<ibQueryExprPtr> metaIds;
 	for (const auto& [metaObject, attributes] : IndexedMetaObjects(metaData)) {
 		if (!metaObject->AccessRight_Read())
 			continue;
-		area[metaObject->GetMetaID()] = metaObject;
-		metaIds.push_back(ibConst(ibValue(static_cast<signed int>(metaObject->GetMetaID()))));
+		area[metaObject->GetAppMetaId()] = metaObject;
+		metaIds.push_back(MetaIdConst(metaObject->GetAppMetaId()));
 	}
 	std::vector<ibHit> found;
 	if (area.empty())
@@ -678,10 +684,10 @@ std::vector<ibFullTextIndex::ibHit> ibFullTextIndex::Search(const ibMetaData* me
 	}
 
 	// WHAT THE PERSON MAY READ of them: each metaobject's keys read back through its row-level access.
-	std::map<ibMetaID, std::vector<ibGuid>> keys;
+	std::map<ibAppMetaId, std::vector<ibGuid>> keys;
 	for (const auto& [key, rank] : total)
 		keys[key.first].push_back(ibGuid(key.second));
-	std::set<std::pair<ibMetaID, ibString>> readable;
+	std::set<std::pair<ibAppMetaId, ibString>> readable;
 	for (const auto& [metaId, guids] : keys) {
 		const ibValueMetaObjectRecordDataMutableRef* const metaObject = area[metaId];
 		const std::shared_ptr<const ibBackendQueryColumn> referenceColumn = metaObject->GetDataReference()->GetQueryColumn();

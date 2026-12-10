@@ -102,10 +102,10 @@ void ibSchemaSearch::Build(const ibSession& session, const ibDataNode& args, ibD
 	for (std::size_t idx = 0; idx < shown; idx++) {
 		const ibFullTextIndex::ibHit& hit = hits[idx];
 		const ibValuePtr<ibValueReferenceDataObject> reference(ibValueReferenceDataObject::Create(hit.m_metaObject, hit.m_key));
-		ibDataNode& row = rows.AddChild(0, static_cast<ibMetaID>(idx));
+		ibDataNode& row = rows.AddChild(0, static_cast<ibAppMetaId>(idx));
 		row.SetValue(ibProtocol::ibSchema::ibFullTextSearch::Title, reference->GetString());
 		row.SetValue(ibProtocol::ibSchema::ibFullTextSearch::Metadata, hit.m_metaObject->GetSynonym());
-		row.SetValue(ibProtocol::ibSchema::ibFullTextSearch::MetaId, static_cast<std::int32_t>(hit.m_metaObject->GetMetaID()));
+		row.SetValue(ibProtocol::ibSchema::ibFullTextSearch::MetaId, hit.m_metaObject->GetAppMetaId());
 		row.SetValue(ibProtocol::ibSchema::ibFullTextSearch::Key, hit.m_key.str());
 	}
 }
@@ -120,7 +120,7 @@ std::function<void()> ibSchemaSearch::Command(const ibSession& session, std::int
 	}
 
 	const ibMetaDataApplicationBase* const metaData = session.GetMetaData();
-	std::int32_t metaId = 0;
+	ibAppMetaId metaId;
 	ibString key;
 	args.GetValue(ibProtocol::ibSchema::ibFullTextSearch::MetaId, metaId);
 	args.GetValue(ibProtocol::ibSchema::ibFullTextSearch::Key, key);
@@ -131,7 +131,7 @@ std::function<void()> ibSchemaSearch::Command(const ibSession& session, std::int
 	const ibGuid guid(key);
 	if (metaObject == nullptr || ibFullTextIndex::GetIndexedAttributes(metaObject).empty() || !metaObject->AccessRight_Read() || !guid.isValid()) {
 		refusal = ibProtocol::ibRefusal::NotFound;
-		error = ibString::Format(ibT("Find offers no record %s of %d"), key, metaId);
+		error = ibString::Format(ibT("Find offers no record %s of %lld"), key, static_cast<long long>(metaId.GetValue()));
 		return nullptr;
 	}
 
