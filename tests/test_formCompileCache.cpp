@@ -99,7 +99,7 @@ TEST_F(FormCompileCache, AFormStepKeepsTheValueItSaved_AnotherCopySavedRebuildsI
 	ibCompileValueCache* const cache = cfg->GetCompileCache();
 	ASSERT_NE(cache, nullptr);
 
-	const std::int64_t formId = (std::int64_t)creator->GetMetaID();
+	const std::int64_t formId = (std::int64_t)creator->GetMetaId();
 
 	// A button, then its title: two form steps, each stored.
 	std::int64_t buttonId = 0;
@@ -117,7 +117,7 @@ TEST_F(FormCompileCache, AFormStepKeepsTheValueItSaved_AnotherCopySavedRebuildsI
 	// The value the step edited is the one the cache still holds - the form just stored, not one rebuilt from it.
 	ibValueForm* held = nullptr;
 	ASSERT_TRUE(cache->FindCompileModule(creator, held));
-	ASSERT_NE(held->FindControlByID((ibFormID)buttonId), nullptr);
+	ASSERT_NE(held->FindControlById((ibFormId)buttonId), nullptr);
 	const ibValuePtr<ibValueForm> keep(held);   // held here too, so a value rebuilt later cannot take its address
 
 	{
@@ -137,15 +137,15 @@ TEST_F(FormCompileCache, AFormStepKeepsTheValueItSaved_AnotherCopySavedRebuildsI
 	// …and what it holds is what was stored: a form read from the blob has the same button by the same name.
 	const ibValuePtr<ibValueForm> stored(new ibValueForm(ibFormRequest(), creator, nullptr));
 	ASSERT_TRUE(creator->LoadFormData(stored));
-	const ibValueFrame* const button = stored->FindControlByID((ibFormID)buttonId);
+	const ibValueFrame* const button = stored->FindControlById((ibFormId)buttonId);
 	ASSERT_NE(button, nullptr);
 	EXPECT_EQ(button->GetControlName(), ibString(wxT("Run")));
-	EXPECT_EQ(again->FindControlByID((ibFormID)buttonId)->GetControlName(), ibString(wxT("Run")));
+	EXPECT_EQ(again->FindControlById((ibFormId)buttonId)->GetControlName(), ibString(wxT("Run")));
 
 	// A form saved from ANOTHER copy - not the one the cache lent - leaves the cache's value behind: it is rebuilt.
 	ASSERT_TRUE(creator->SaveFormData(stored));
 	ibValueForm* rebuilt = nullptr;
 	ASSERT_TRUE(cache->FindCompileModule(creator, rebuilt));
 	EXPECT_NE(rebuilt, held);
-	ASSERT_NE(rebuilt->FindControlByID((ibFormID)buttonId), nullptr);
+	ASSERT_NE(rebuilt->FindControlById((ibFormId)buttonId), nullptr);
 }
