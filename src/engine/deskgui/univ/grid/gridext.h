@@ -2997,6 +2997,11 @@ protected:
 	// the sheet before the first paint (ibGridEditor). The grid itself sizes nothing here.
 	virtual void FitAutoRowHeights(int WXUNUSED(fromRow), int WXUNUSED(toRow)) {}
 
+	// ⭐ WHAT STANDS OVER THE CELLS — drawn after the cells, the grid lines and the cells' borders, before the selection's
+	// outline, in each of the grid's windows on the DC it paints with (its origin the window's scroll already). Not a
+	// cell's: the grid itself has nothing there; the sheet's editor draws its pictures (ibGridEditor).
+	virtual void DrawOverCells(wxDC& WXUNUSED(dc), ibGridWindow* WXUNUSED(gridWindow)) {}
+
 	// WHERE THE SHEET'S CONTENT ENDS — the last row (column) that holds anything, which a page break stands the sheet's
 	// end on (AddRowBrake). The grid knows its table, rows added to fill the window included; whoever shows a document
 	// answers by the document (ibGridEditor).

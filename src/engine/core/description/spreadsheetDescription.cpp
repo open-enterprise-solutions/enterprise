@@ -12,6 +12,7 @@
 #define cell_block		0x14000
 #define area_block		0x16000
 #define data_block		0x18000
+#define picture_block	0x1a000   // optional: a sheet copied with no pictures has none
 
 ////////////////////////////////////////////////////////////////////////////////
 // A FONT AND A COLOUR are written in their own text (ibFont / ibColour ToString), the form the sheets were
@@ -211,6 +212,32 @@ bool ibSpreadsheetDescriptionMemory::LoadData(ibReaderMemory& reader, ibSpreadsh
 
 	spreadsheetDesc.SetRowFreeze(dataReader.r_s32());
 	spreadsheetDesc.SetColFreeze(dataReader.r_s32());
+
+	ibMemoryBuffer pictureBuffer;
+	if (mainReader.r_chunk(picture_block, pictureBuffer)) {
+		ibReaderMemory pictureReader(pictureBuffer);
+		const size_t capacity = pictureReader.r_u64();
+		for (std::uint64_t c = 0; c < capacity; c++) {
+			ibSpreadsheetPictureDescription picture;
+			picture.m_name = pictureReader.r_stringZ();
+			for (ibSpreadsheetAnchor* anchor : { &picture.m_from, &picture.m_to }) {
+				anchor->m_row = pictureReader.r_s32(), anchor->m_col = pictureReader.r_s32();
+				anchor->m_rowOffset = pictureReader.r_s32(), anchor->m_colOffset = pictureReader.r_s32();
+			}
+			switch (pictureReader.r_s32()) {
+			case ibPictureSize_Proportional: picture.m_size = ibPictureSize_Proportional; break;
+			case ibPictureSize_Natural:      picture.m_size = ibPictureSize_Natural; break;
+			default:                         picture.m_size = ibPictureSize_Stretch; break;
+			}
+			std::vector<char> bytes(pictureReader.r_u32());
+			if (!bytes.empty())
+				pictureReader.r(bytes.data(), (int)bytes.size());
+			ibMemoryBuffer data;
+			data.AppendData(bytes.data(), bytes.size());
+			picture.m_picture = ibPicture(data);
+			spreadsheetDesc.AddPicture(picture);
+		}
+	}
 	return true;
 }
 
@@ -291,6 +318,25 @@ bool ibSpreadsheetDescriptionMemory::SaveData(ibWriterMemory& writer, const ibSp
 	dataWriter.w_s32(spreadsheetDesc.GetColFreeze());
 
 	mainWriter.w_chunk(data_block, dataWriter.buffer());
+
+	if (spreadsheetDesc.GetPictureCount() > 0) {
+		ibWriterMemory pictureWriter;
+		pictureWriter.w_u64(spreadsheetDesc.GetPictureCount());
+		for (int idx = 0; idx < spreadsheetDesc.GetPictureCount(); idx++) {
+			const ibSpreadsheetPictureDescription* picture = spreadsheetDesc.GetPictureByIdx(idx);
+			pictureWriter.w_stringZ(picture->m_name);
+			for (const ibSpreadsheetAnchor* anchor : { &picture->m_from, &picture->m_to }) {
+				pictureWriter.w_s32(anchor->m_row), pictureWriter.w_s32(anchor->m_col);
+				pictureWriter.w_s32(anchor->m_rowOffset), pictureWriter.w_s32(anchor->m_colOffset);
+			}
+			pictureWriter.w_s32(picture->m_size);
+			const ibMemoryBuffer& data = picture->m_picture.GetData();
+			pictureWriter.w_u32((std::uint32_t)data.GetDataLen());
+			if (data.GetDataLen() > 0)
+				pictureWriter.w(data.GetData(), (std::uint32_t)data.GetDataLen());
+		}
+		mainWriter.w_chunk(picture_block, pictureWriter.buffer());
+	}
 
 	writer.w_chunk(grid_block, mainWriter.buffer());
 	return true;
@@ -437,6 +483,65 @@ bool ReadPlace(const ibDataValue& entry, int& row, int& col)
 	return true;
 }
 
+
+// ⭐ A PICTURE OVER THE CELLS — its corners, how it fills its place, its name when it has one, and its bytes. The corners'
+// offsets only where they are not 0, and the default fill not at all: a sheet's node says what was set.
+const ibChar* const kSheetPictures = ibT("pictures");
+
+void WriteAnchor(ibDataNode& into, const ibChar* name, const ibSpreadsheetAnchor& anchor)
+{
+	ibDataNode& node = into.Child(name);
+	node.AddField(ibT("row"), ibDataValue::Int((std::int64_t)anchor.m_row));
+	node.AddField(ibT("col"), ibDataValue::Int((std::int64_t)anchor.m_col));
+	if (anchor.m_rowOffset != 0)
+		node.AddField(ibT("rowOffset"), ibDataValue::Int((std::int64_t)anchor.m_rowOffset));
+	if (anchor.m_colOffset != 0)
+		node.AddField(ibT("colOffset"), ibDataValue::Int((std::int64_t)anchor.m_colOffset));
+}
+
+void ReadAnchor(const ibDataNode& from, const ibChar* name, ibSpreadsheetAnchor& anchor)
+{
+	if (const auto node = from.FindChild(name)) {
+		anchor.m_row = node->GetValue<std::int32_t>(ibT("row"));
+		anchor.m_col = node->GetValue<std::int32_t>(ibT("col"));
+		anchor.m_rowOffset = node->GetValue<std::int32_t>(ibT("rowOffset"));
+		anchor.m_colOffset = node->GetValue<std::int32_t>(ibT("colOffset"));
+	}
+}
+
+ibDataValue WritePicture(const ibSpreadsheetPictureDescription& picture)
+{
+	std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
+	if (!picture.m_name.IsEmpty())
+		node->SetValue(ibT("name"), picture.m_name);
+	WriteAnchor(*node, ibT("from"), picture.m_from);
+	WriteAnchor(*node, ibT("to"), picture.m_to);
+	if (picture.m_size != ibPictureSize_Stretch)
+		node->AddField(ibT("size"), ibDataValue::Int((std::int64_t)picture.m_size));
+	node->AddField(ibT("picture"), ibDataValue::Binary(picture.m_picture.GetData()));
+	return ibDataValue::Child(node);
+}
+
+// …and read back. A fill the sheet does not know is refused rather than drawn as another one.
+bool ReadPicture(const ibDataValue& entry, ibSpreadsheetPictureDescription& picture)
+{
+	const auto node = entry.AsChild();
+	if (!node)
+		return false;
+	picture.m_name = node->GetValue<ibString>(ibT("name"));
+	ReadAnchor(*node, ibT("from"), picture.m_from);
+	ReadAnchor(*node, ibT("to"), picture.m_to);
+	switch (node->GetValue<std::int32_t>(ibT("size"))) {
+	case ibPictureSize_Stretch:      picture.m_size = ibPictureSize_Stretch; break;
+	case ibPictureSize_Proportional: picture.m_size = ibPictureSize_Proportional; break;
+	case ibPictureSize_Natural:      picture.m_size = ibPictureSize_Natural; break;
+	default: return false;
+	}
+	if (const auto bytes = node->FindField(ibT("picture")))
+		picture.m_picture = ibPicture(bytes->AsBinary());
+	return true;
+}
+
 } // namespace
 
 //----------------------------------------------------------------------
@@ -574,6 +679,14 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 		}
 	}
 
+	if (auto pictures = sheet->FindField(kSheetPictures)) {
+		for (const ibDataValue& entry : pictures->AsArray()) {
+			ibSpreadsheetPictureDescription picture;
+			if (ReadPicture(entry, picture))
+				spreadsheetDesc.AddPicture(picture);
+		}
+	}
+
 	// Rows and columns carry the same three things — an area is named, a break is
 	// a position, a size is a measurement — so they are read by one helper each
 	// side rather than two copies that could disagree.
@@ -705,6 +818,8 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 		spreadsheetDesc.DeleteRowArea(name);
 	for (const auto& [from, to] : groups)
 		spreadsheetDesc.DeleteRowGroup(from, to);
+	// …and the pictures standing in them
+	spreadsheetDesc.DeleteRowPictures(first, count);
 
 	// …the columns' bands whole, as every part carries them.
 	sizes.clear(), breaks.clear(), areas.clear();
@@ -772,6 +887,16 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 
 	sheet->AddField(kSheetStyles, ibDataValue::Array(styles));
 	sheet->AddField(kSheetCells, ibDataValue::Array(cells));
+
+	// The pictures whose top left corner stands in the part's rows — the part a picture starts in carries it whole.
+	std::vector<ibDataValue> pictures;
+	for (int idx = 0; idx < spreadsheetDesc.GetPictureCount(); ++idx) {
+		const ibSpreadsheetPictureDescription* picture = spreadsheetDesc.GetPictureByIdx(idx);
+		if (picture != nullptr && inRows(picture->m_from.m_row))
+			pictures.push_back(WritePicture(*picture));
+	}
+	if (!pictures.empty())
+		sheet->AddField(kSheetPictures, ibDataValue::Array(pictures));
 
 	auto writeBand = [&](const ibChar* which, bool rows) {
 

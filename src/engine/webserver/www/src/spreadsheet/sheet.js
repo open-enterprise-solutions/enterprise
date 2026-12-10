@@ -1,7 +1,9 @@
 // A SHEET drawn — a spreadsheet document in the form a template is stored in (ibSpreadsheetDescriptionMemory::
 // WriteNode): `styles` (a look each — font, colours, alignment, borders, fit — written once for all its cells),
 // `cells` (`row`, `col` from 0, `value` as shown, `style` — its look's place among `styles`, `rowSpan`/`colSpan` on the
-// cell that spans — a cell spanned says 0 or less), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`), `freeze`.
+// cell that spans — a cell spanned says 0 or less), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`), `freeze`,
+// `pictures` (over the cells, each held by its corners `from` and `to` — `row`, `col`, `rowOffset`, `colOffset` — filling
+// the place between them as its `size` says, its bytes in `picture`; drawPictures).
 // A cell or a field absent is the default. Drawn as a table: the rows and columns frozen stay in view as it
 // scrolls, a group of rows or of columns folds away, and a cell's text runs on over the empty cells beside it or breaks
 // onto further lines, as the desktop's grid places it (placeText). Round it the labels — the rows' numbers down the
@@ -62,6 +64,9 @@ export function joinSheet(sheet, part) {
 	if (sheet.rows?.breaks !== undefined || part.rows?.breaks !== undefined)
 		rows.breaks = [...new Set([...(sheet.rows?.breaks ?? []), ...(part.rows?.breaks ?? [])])].sort((a, b) => a - b);
 	const joined = { ...sheet, ...part, cells: [...cellsOf(sheet), ...cellsOf(part)], rows };
+	// A part carries the pictures whose top left corner stands in its rows (ibSpreadsheetDescriptionMemory::WriteNode).
+	if (sheet.pictures !== undefined || part.pictures !== undefined)
+		joined.pictures = [...(sheet.pictures ?? []), ...(part.pictures ?? [])];
 	delete joined.styles;
 	return joined;
 }
@@ -78,8 +83,15 @@ export function drawSheet(sheet, options) {
 	const cells = (sheet.cells ?? []).map((cell) => cell.style === undefined ? cell : { ...styles[cell.style], ...cell });
 	const rowSizes = sizesOf(sheet.rows);
 	const colSizes = sizesOf(sheet.cols);
-	const rowCount = Math.max(0, ...cells.map((cell) => cell.row + 1), ...[...rowSizes.keys()].map((at) => at + 1));
-	const colCount = Math.max(0, ...cells.map((cell) => cell.col + 1), ...[...colSizes.keys()].map((at) => at + 1));
+	// What is shown runs on to a picture's bottom right corner, as the server's printout does (GetShownRows).
+	const pictureEnds = (sheet.pictures ?? []).map((picture) => ({
+		row: Math.max((picture.from?.row ?? 0) + 1, (picture.to?.row ?? 0) + ((picture.to?.rowOffset ?? 0) > 0 ? 1 : 0)),
+		col: Math.max((picture.from?.col ?? 0) + 1, (picture.to?.col ?? 0) + ((picture.to?.colOffset ?? 0) > 0 ? 1 : 0)),
+	}));
+	const rowCount = Math.max(0, ...cells.map((cell) => cell.row + 1), ...[...rowSizes.keys()].map((at) => at + 1),
+		...pictureEnds.map((end) => end.row));
+	const colCount = Math.max(0, ...cells.map((cell) => cell.col + 1), ...[...colSizes.keys()].map((at) => at + 1),
+		...pictureEnds.map((end) => end.col));
 	const folds = foldsOf(sheet.rows?.groups ?? []).filter((fold) => fold.end < rowCount);
 	const folding = folds.length > 0;
 	const pane = folding ? Math.max(...folds.map((fold) => fold.level)) * laneWidth + paneMargin : 0;
@@ -160,6 +172,8 @@ export function drawSheet(sheet, options) {
 	breaks.delete(Math.max(...breaks));
 	/** @type {HTMLTableRowElement[]} */
 	const rows = [];
+	/** @type {Map<string, HTMLTableCellElement>} */
+	const drawn = new Map();
 	for (let row = 0; row < rowCount; row++) {
 		const line = document.createElement('tr');
 		const height = rowSizes.get(row);
@@ -193,15 +207,18 @@ export function drawSheet(sheet, options) {
 				element.style.left = `${lefts[col]}px`;
 			}
 			line.append(element);
+			drawn.set(`${row}:${col}`, element);
 		}
 		(row < (sheet.freeze?.row ?? 0) ? head : body).append(line);
 		rows.push(line);
 	}
+	const pictures = drawPictures(sheet.pictures ?? [], drawn, cover, lefts.map((left) => left - pane - labelsWidth), colSizes);
 	drawFolds(folds, rows, rowSizes);
 	drawColFolds(colFolds, colPanes, colSizes, table, width);
 	// A masked text is measured once it is laid out, and again whenever the sheet changes its size — shown from a
 	// hidden tab, grown (maskText); so is Auto free to run on, against the room to the sheet's end (placeText).
 	new ResizeObserver(() => {
+		placePictures(pictures, rows);
 		table.querySelectorAll('td[data-fit="mask"]').forEach(maskText);
 		table.querySelectorAll('td[data-fit="auto"][data-free]').forEach((cell) => placeText(cell, true));
 	}).observe(table);
@@ -688,4 +705,82 @@ function railOf(x) {
 	rail.className = 'rail';
 	rail.style.left = `${x}px`;
 	return rail;
+}
+
+// How a picture fills its place (ibSpreadsheetPictureSize): over the whole of it, as large as it lets with its own sides
+// kept, at its own size from its top left corner and cut at its edges.
+const pictureFits = { 0: 'fill', 1: 'contain', 2: 'none' };
+
+/**
+ * THE PICTURES OVER THE CELLS — each in the cell its top left corner stands in (the merged cell over it, when it is
+ * covered), lifted out of the cell's bounds (form.css, `pictured`): a picture is not cut at the cell it starts in, and it
+ * moves with the rows and columns under it as they grow. Across the columns its place is known from their widths; down
+ * the rows it is measured once they are laid out (placePictures), a row of automatic height being as high as its text.
+ * @param {SheetNode[]} pictures
+ * @param {Map<string, HTMLTableCellElement>} drawn the cells drawn, by `row:col`
+ * @param {Map<string, SheetNode>} cover the cell over each place a merged cell covers, by `row:col`
+ * @param {number[]} lefts each column's left edge from the first's
+ * @param {Map<number, number>} colSizes
+ * @returns {{image: HTMLImageElement, cell: HTMLTableCellElement, from: SheetNode, to: SheetNode, top: number}[]}
+ */
+function drawPictures(pictures, drawn, cover, lefts, colSizes) {
+	const leftOf = (/** @type {number} */ col) => col < lefts.length ? lefts[col]
+		: (lefts.length > 0 ? lefts[lefts.length - 1] + (colSizes.get(lefts.length - 1) ?? defaultWidth) : 0)
+			+ [...Array(Math.max(0, col - lefts.length)).keys()].reduce((sum, at) => sum + (colSizes.get(lefts.length + at) ?? defaultWidth), 0);
+	const placed = [];
+	for (const picture of pictures) {
+		const bytes = bytesOf(picture.picture);
+		const from = picture.from ?? {}, to = picture.to ?? {};
+		const fromRow = from.row ?? 0, fromCol = from.col ?? 0;
+		const spanning = cover.get(`${fromRow}:${fromCol}`);
+		const ownerRow = spanning?.row ?? fromRow, ownerCol = spanning?.col ?? fromCol;
+		const cell = drawn.get(`${ownerRow}:${ownerCol}`);
+		if (bytes === undefined || cell === undefined)
+			continue;
+		const image = document.createElement('img');
+		image.className = 'picture';
+		image.alt = picture.name ?? '';
+		image.src = URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 0x89 ? 'image/png' : 'image/svg+xml' }));
+		image.style.objectFit = pictureFits[picture.size ?? 0] ?? 'fill';
+		if (picture.size === 2)
+			image.style.objectPosition = 'left top';
+		const left = leftOf(fromCol) + (from.colOffset ?? 0);
+		image.style.left = `${left - leftOf(ownerCol)}px`;
+		image.style.width = `${Math.max(0, leftOf(to.col ?? 0) + (to.colOffset ?? 0) - left)}px`;
+		cell.classList.add('pictured');
+		cell.append(image);
+		placed.push({ image, cell, from, to, top: ownerRow });
+	}
+	return placed;
+}
+
+/**
+ * …and down the rows, from where the rows stand once laid out: the place's top and bottom are its corners' rows' tops and
+ * their offsets, a row past the last drawn its height on from the last.
+ * @param {{image: HTMLImageElement, cell: HTMLTableCellElement, from: SheetNode, to: SheetNode, top: number}[]} pictures
+ * @param {HTMLTableRowElement[]} rows
+ */
+function placePictures(pictures, rows) {
+	const topOf = (/** @type {number} */ row) => row < rows.length ? rows[row].offsetTop
+		: (rows.length > 0 ? rows[rows.length - 1].offsetTop + rows[rows.length - 1].offsetHeight : 0) + (row - rows.length) * defaultHeight;
+	for (const { image, from, to, top } of pictures) {
+		const start = topOf(from.row ?? 0) + (from.rowOffset ?? 0);
+		image.style.top = `${start - topOf(top)}px`;
+		image.style.height = `${Math.max(0, topOf(to.row ?? 0) + (to.rowOffset ?? 0) - start)}px`;
+	}
+}
+
+/**
+ * A picture's bytes as the sheet's node brings them: bytes over the wire, the text of their base64 through a JSON door.
+ * @param {any} value
+ * @returns {Uint8Array | undefined}
+ */
+function bytesOf(value) {
+	if (value instanceof Uint8Array)
+		return value.length > 0 ? value : undefined;
+	if (value instanceof ArrayBuffer)
+		return value.byteLength > 0 ? new Uint8Array(value) : undefined;
+	if (typeof value === 'string' && value !== '')
+		return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+	return undefined;
 }

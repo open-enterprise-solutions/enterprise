@@ -21,6 +21,7 @@
 
 #include "core/core.h"
 #include "core/graphics/colour.h"
+#include "core/graphics/picture.h"   // a picture drawn on the page (DrawPicture)
 
 #include <iosfwd>
 #include <memory>
@@ -66,6 +67,11 @@ public:
 	// The text's top left at (x, y), as the DC's; …and turned `angle` degrees anticlockwise about that corner.
 	void DrawText(const ibString& text, double x, double y);
 	void DrawRotatedText(const ibString& text, double x, double y, double angle);
+
+	// A picture — a PNG, or an SVG drawn at twice the size it takes — into the rectangle given, stretched to it, its
+	// transparency kept. One picture drawn again (the same bytes) is the document's one image named again. Nothing for
+	// bytes that are neither.
+	void DrawPicture(const ibPicture& picture, double x, double y, double width, double height);
 
 	// The file, written into the stream: false when libharu refused something drawn, or the stream did not take it.
 	bool Close();

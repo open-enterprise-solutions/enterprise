@@ -331,7 +331,7 @@ class Printout {
 public:
 
 	Printout(const ibSpreadsheetDescription& sheet, ibPdfDocument& pdf)
-		: m_sheet(sheet), m_pdf(pdf), m_rows(sheet.GetNumberRows()), m_cols(sheet.GetNumberCols()) {}
+		: m_sheet(sheet), m_pdf(pdf), m_rows(sheet.GetShownRows()), m_cols(sheet.GetShownCols()) {}
 
 	void Print() {
 		MeasureRows();
@@ -631,7 +631,54 @@ private:
 				}
 			}
 		}
+		DrawPictures(fromRow, toRow, fromCol, toCol, colX, rowY);
 		m_pdf.EndPage();
+	}
+
+	// ⭐ THE PICTURES OVER THE CELLS, after them, on every page their place crosses — each cut to the page's band, so a
+	// picture torn by the pagination continues on the next page as a table does. Its place is its corners: a row's top
+	// and its offset, a column's left and its offset; a row or a column past the band's is measured on from its edge.
+	void DrawPictures(int fromRow, int toRow, int fromCol, int toCol,
+		const std::vector<double>& colX, const std::vector<double>& rowY) {
+		const auto left = [&](int col) {
+			double at = 0;
+			if (col >= fromCol)
+				for (int c = fromCol; c < col; ++c) at += c < toCol ? colX[c - fromCol + 1] - colX[c - fromCol] : m_sheet.GetColSize(c);
+			else
+				for (int c = col; c < fromCol; ++c) at -= m_sheet.GetColSize(c);
+			return at;
+		};
+		const auto top = [&](int row) {
+			double at = 0;
+			if (row >= fromRow)
+				for (int r = fromRow; r < row; ++r) at += r < toRow ? rowY[r - fromRow + 1] - rowY[r - fromRow] : RowHeight(r);
+			else
+				for (int r = row; r < fromRow; ++r) at -= RowHeight(r);
+			return at;
+		};
+		const double bandWidth = colX.back(), bandHeight = rowY.back();
+		for (int idx = 0; idx < m_sheet.GetPictureCount(); ++idx) {
+			const ibSpreadsheetPictureDescription* picture = m_sheet.GetPictureByIdx(idx);
+			const double x = left(picture->m_from.m_col) + picture->m_from.m_colOffset;
+			const double y = top(picture->m_from.m_row) + picture->m_from.m_rowOffset;
+			const double w = left(picture->m_to.m_col) + picture->m_to.m_colOffset - x;
+			const double h = top(picture->m_to.m_row) + picture->m_to.m_rowOffset - y;
+			if (x >= bandWidth || y >= bandHeight || x + w <= 0 || y + h <= 0)
+				continue;   // not on this page
+			ibRect drawn;
+			if (!picture->GetDrawRect(ibSize((int)std::lround(w), (int)std::lround(h)), drawn))
+				continue;
+			// cut to the place (a picture at its own size larger than it) and to the page's band
+			const double clipX = std::max(0.0, x), clipY = std::max(0.0, y);
+			const double clipW = std::min(bandWidth, x + w) - clipX, clipH = std::min(bandHeight, y + h) - clipY;
+			m_pdf.SetClippingRegion(PageX(clipX), PageY(clipY), clipW * kPoint, clipH * kPoint);
+			m_pdf.DrawPicture(picture->m_picture, PageX(x + drawn.m_x), PageY(y + drawn.m_y), drawn.m_width * kPoint, drawn.m_height * kPoint);
+			m_pdf.DestroyClippingRegion();
+		}
+	}
+
+	int RowHeight(int row) const {
+		return row < m_rows ? m_rowHeights[row] : (m_sheet.HasRowSize(row) ? m_sheet.GetRowSize(row) : s_defaultRowHeight);
 	}
 
 	// The page is white already: a fill is drawn only where a cell has a colour of its own.

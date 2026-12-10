@@ -80,6 +80,9 @@ public:
 	// Default = no-op so existing notifiers keep compiling.
 	virtual void RowAreaAdded(unsigned int start, unsigned int end, unsigned int level) {}
 	virtual void ColAreaAdded(unsigned int start, unsigned int end, unsigned int level) {}
+
+	// A picture over the cells was added, changed or taken away — what shows the sheet draws its pictures anew.
+	virtual void PicturesChanged() {}
 };
 
 class CORE_API ibSpreadsheetObject {
@@ -274,6 +277,12 @@ public:
 
 	void GetCellDetailsParameter(int row, int col, ibString& s) const { m_spreadsheetDesc.GetCellDetailsParameter(row, col, s); }
 	void SetCellDetailsParameter(int row, int col, const ibString& s);
+
+	// ------ pictures over the cells (ibSpreadsheetPictureDescription), by their place in the drawing order
+	//
+	void AddPicture(const ibSpreadsheetPictureDescription& picture);
+	void SetPicture(int idx, const ibSpreadsheetPictureDescription& picture);
+	void DeletePicture(int idx);
 
 
 #pragma region __fs_h__

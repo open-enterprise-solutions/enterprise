@@ -2787,6 +2787,7 @@ void ibGridWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 		m_owner->DrawFrozenBorder(dc, this);
 
 	m_owner->DrawBorders(dc, storage);
+	m_owner->DrawOverCells(dc, this);
 	m_owner->DrawHighlight(dc, dirtyCells);
 }
 

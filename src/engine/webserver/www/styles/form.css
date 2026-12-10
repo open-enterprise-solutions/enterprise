@@ -1070,6 +1070,19 @@ oes-spreadsheet .selection-summary {
 }
 
 /* A text runs on over the empty cell beside it, as the desktop's grid draws it — a report's title is one cell. */
+/* A cell a picture starts in lets it out over the cells after it (sheet.js, drawPictures): it is placed from the cell's
+   corner, over what the cells hold, and takes no click from them. */
+.sheet td.pictured {
+	position: relative;
+	overflow: visible;
+}
+
+.sheet td.pictured > img.picture {
+	position: absolute;
+	z-index: 1;
+	pointer-events: none;
+}
+
 .sheet td.spills {
 	overflow: visible;
 }

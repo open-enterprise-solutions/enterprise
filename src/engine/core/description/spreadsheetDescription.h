@@ -5,6 +5,7 @@
 #include "core/fstring.h"
 #include "core/graphics/colour.h"
 #include "core/graphics/font.h"
+#include "core/graphics/picture.h"   // a picture over the cells is its bytes (ibSpreadsheetPictureDescription)
 #include "core/localization/localization.h"   // a cell's text holds every language (IsEmptyCell)
 
 #include <functional>      // the width a text takes, measured by whoever lays it out (IsCellWrapped)
@@ -13,6 +14,7 @@
 #include <new>             // …and each cell is made in place inside its block
 #include <vector>
 #include <cstdint>
+#include <cstring>         // a picture compared by its bytes
 #include <algorithm>
 
 ////////////////////////////////////////
@@ -356,6 +358,82 @@ struct ibSpreadsheetColSizeDescription
 	unsigned int m_width = 0;
 };
 
+// ⭐ HOW A PICTURE FILLS ITS PLACE — the rectangle between its two corners (ibSpreadsheetPictureDescription). The number is
+// what a sheet stores: appended, never inserted.
+enum ibSpreadsheetPictureSize {
+	ibPictureSize_Stretch = 0,        // over the whole place, its sides as the place's
+	ibPictureSize_Proportional = 1,   // as large as the place lets it with its own sides kept, in the middle of it
+	ibPictureSize_Natural = 2         // at its own size from the place's top left corner, cut at the place's edges
+};
+
+// A point of the sheet: a cell's top left corner and how far past it, in the sheet's pixels — the units of its row heights
+// and column widths. An offset larger than its cell runs on into the next ones: the point is where the sum ends.
+struct ibSpreadsheetAnchor {
+	int m_row = 0, m_col = 0;
+	int m_rowOffset = 0, m_colOffset = 0;
+
+	bool operator == (const ibSpreadsheetAnchor& rhs) const {
+		return m_row == rhs.m_row && m_col == rhs.m_col
+			&& m_rowOffset == rhs.m_rowOffset && m_colOffset == rhs.m_colOffset;
+	}
+};
+
+// ⭐ A PICTURE OVER THE CELLS, held by its two corners — the top left one (`m_from`) and the bottom right one (`m_to`), each a
+// cell and an offset into it — so it moves and grows with the rows and columns it stands on, as a workbook's anchored
+// drawing does (xdr:twoCellAnchor). It belongs to no cell: the cells under it keep what they hold, and an area taken out
+// of the sheet takes the pictures whose top left corner is inside it (ibSpreadsheetObject::GetArea).
+//
+// THE PICTURE IS ITS BYTES — a PNG, or an SVG's text (ibPicture) — not a reference to one: a sheet is a result that
+// travels whole, to a file, to paper, to a browser, as a workbook carries its media.
+struct ibSpreadsheetPictureDescription {
+
+	bool operator == (const ibSpreadsheetPictureDescription& rhs) const {
+		return m_name == rhs.m_name && m_from == rhs.m_from && m_to == rhs.m_to
+			&& m_size == rhs.m_size
+			&& m_picture.GetData().GetDataLen() == rhs.m_picture.GetData().GetDataLen()
+			&& (m_picture.GetData().GetDataLen() == 0
+				|| std::memcmp(m_picture.GetData().GetData(), rhs.m_picture.GetData().GetData(), m_picture.GetData().GetDataLen()) == 0);
+	}
+
+	// The picture moved by whole rows and columns — an area put below or joined to the right.
+	void Move(int rows, int cols) {
+		m_from.m_row += rows, m_to.m_row += rows;
+		m_from.m_col += cols, m_to.m_col += cols;
+	}
+
+	// ⭐ WHERE THE PICTURE GOES INSIDE ITS PLACE, ONE ANSWER for every side that draws it (the grid, paper, PDF): the place's
+	// width and height in, the rectangle the picture is drawn into out, relative to the place's corner. Natural can be
+	// larger than the place — the drawer cuts it at the place's edges. False: nothing to draw (no picture, no place).
+	bool GetDrawRect(const ibSize& place, ibRect& drawn) const {
+		const ibSize own = m_picture.GetSize();
+		if (place.m_width <= 0 || place.m_height <= 0 || !m_picture.IsOk())
+			return false;
+		drawn = ibRect(0, 0, place.m_width, place.m_height);
+		if (own.m_width <= 0 || own.m_height <= 0)
+			return true;   // a drawing with no size of its own fills its place whatever it is asked
+		switch (m_size) {
+		case ibPictureSize_Stretch:
+			break;
+		case ibPictureSize_Proportional:
+			if ((long long)own.m_width * place.m_height > (long long)own.m_height * place.m_width)
+				drawn.m_height = std::max(1, (int)((long long)place.m_width * own.m_height / own.m_width));
+			else
+				drawn.m_width = std::max(1, (int)((long long)place.m_height * own.m_width / own.m_height));
+			drawn.m_x = (place.m_width - drawn.m_width) / 2, drawn.m_y = (place.m_height - drawn.m_height) / 2;
+			break;
+		case ibPictureSize_Natural:
+			drawn.m_width = own.m_width, drawn.m_height = own.m_height;
+			break;
+		}
+		return true;
+	}
+
+	ibString m_name;               // how a script or a person finds it among the sheet's pictures; may be empty
+	ibSpreadsheetAnchor m_from, m_to;
+	ibPicture m_picture;
+	ibSpreadsheetPictureSize m_size = ibPictureSize_Stretch;
+};
+
 struct ibSpreadsheetDescription {
 
 	void ClearSpreadsheet(int count = 0) {
@@ -374,6 +452,8 @@ struct ibSpreadsheetDescription {
 
 		m_rowAreaAt.clear();
 		m_colAreaAt.clear();
+
+		m_pictureAt.clear();
 	}
 
 	// …AND ROOM FOR WHAT IS COMING, with nothing cleared. A writer that knows how many lines and cells it
@@ -391,7 +471,8 @@ struct ibSpreadsheetDescription {
 		return GetCellCount() == 0 &&
 			GetBrakeNumberRows() == 0 && GetBrakeNumberCols() == 0 &&
 			GetSizeNumberRows() == 0 && GetSizeNumberCols() == 0 &&
-			GetAreaNumberRows() == 0 && GetAreaNumberCols() == 0;
+			GetAreaNumberRows() == 0 && GetAreaNumberCols() == 0 &&
+			GetPictureCount() == 0;
 	}
 
 	// ⚠ FOUND BY ITS ADDRESS, NOT BY SCANNING. Both lookups used to be a linear
@@ -464,6 +545,47 @@ struct ibSpreadsheetDescription {
 		if (idx >= m_colBrakeAt.size())
 			return 0;
 		return m_colBrakeAt[idx];
+	}
+
+	//picture — over the cells, in the order they are drawn: a later one over an earlier one
+	void AddPicture(const ibSpreadsheetPictureDescription& picture) { m_pictureAt.push_back(picture); }
+	bool SetPicture(size_t idx, const ibSpreadsheetPictureDescription& picture) {
+		if (idx >= m_pictureAt.size())
+			return false;
+		m_pictureAt[idx] = picture;
+		return true;
+	}
+
+	// ⭐ WHAT IS SHOWN RUNS ON TO A PICTURE'S BOTTOM RIGHT CORNER (the line it ends in, when it ends inside it): a picture
+	// below the last text is printed and written with the sheet. Not the sheet's size — `GetNumberRows` is where the
+	// next area is put, and a picture running on past its area lies over the next one, as it does in the template.
+	int GetShownRows() const {
+		int rows = GetNumberRows();
+		for (const ibSpreadsheetPictureDescription& picture : m_pictureAt)
+			rows = std::max({ rows, picture.m_from.m_row + 1, picture.m_to.m_row + (picture.m_to.m_rowOffset > 0 ? 1 : 0) });
+		return rows;
+	}
+	int GetShownCols() const {
+		int cols = GetNumberCols();
+		for (const ibSpreadsheetPictureDescription& picture : m_pictureAt)
+			cols = std::max({ cols, picture.m_from.m_col + 1, picture.m_to.m_col + (picture.m_to.m_colOffset > 0 ? 1 : 0) });
+		return cols;
+	}
+	int GetPictureCount() const { return (int)m_pictureAt.size(); }
+	const ibSpreadsheetPictureDescription* GetPictureByIdx(size_t idx) const {
+		return idx < m_pictureAt.size() ? &m_pictureAt[idx] : nullptr;
+	}
+	ibSpreadsheetPictureDescription* GetPictureByIdx(size_t idx) {
+		return idx < m_pictureAt.size() ? &m_pictureAt[idx] : nullptr;
+	}
+	void DeletePicture(size_t idx) {
+		if (idx < m_pictureAt.size())
+			m_pictureAt.erase(m_pictureAt.begin() + idx);
+	}
+	// …and every picture whose top left corner stands in the rows given — a part of the rows read anew in their place.
+	void DeleteRowPictures(int first, int count) {
+		std::erase_if(m_pictureAt, [first, count](const ibSpreadsheetPictureDescription& picture) {
+			return picture.m_from.m_row >= first && picture.m_from.m_row - first < count; });
 	}
 
 	int GetBrakeNumberRows() const { return m_rowBrakeAt.size(); }
@@ -1230,6 +1352,9 @@ struct ibSpreadsheetDescription {
 		if (m_rowGroupAt != rhs.m_rowGroupAt || m_colGroupAt != rhs.m_colGroupAt)
 			return false;
 
+		if (m_pictureAt != rhs.m_pictureAt)
+			return false;
+
 		return m_freezeRow == rhs.m_freezeRow &&
 			m_freezeCol == rhs.m_freezeCol;
 	}
@@ -1398,6 +1523,8 @@ private:
 
 	std::vector<ibSpreadsheetGroupDescription> m_rowGroupAt;
 	std::vector<ibSpreadsheetGroupDescription> m_colGroupAt;
+
+	std::vector<ibSpreadsheetPictureDescription> m_pictureAt;
 };
 
 class CORE_API ibSpreadsheetDescriptionMemory {

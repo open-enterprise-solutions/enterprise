@@ -31,6 +31,10 @@
 #include "backend/sheetFormat/sheetFormat.h"   // a format registers itself and says what it reads
 #include "core/description/spreadsheetDescription.h"
 #include "core/fileSystem.h"   // ibFileExists
+#include "core/utils/base64.h"   // a picture handed over as its bytes (sheet_picture)
+
+#include <fstream>
+#include <iterator>
 
 namespace {
 
@@ -1524,6 +1528,240 @@ public:
 };
 
 MCP_TOOL_REGISTER_STUDIO(ibMcpToolSheetSize);
+
+//---------------------------------------------------------------------------
+//
+// ⭐ A PICTURE OVER THE CELLS — a logo in a header, a diagram a person marks on paper. It belongs to no cell: it is held
+// by its two corners, each a cell and how far into it (ibSpreadsheetPictureDescription), so it moves and grows with the
+// rows and columns under it, and an area the module takes out of the template takes the pictures that start in it.
+//
+// The picture is its bytes - a PNG, or an SVG's text - as `data` (base64) or from a `file`; a sheet travels whole, to
+// paper, to a PDF, to a browser, and holds what it shows.
+//
+namespace {
+
+const ibArg& ArgPictureRowOffset()
+{
+	static const ibArg s_a(ibT("rowOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far below the top of `row` the picture's top edge is, in the sheet's pixels (a row's height is in "
+			  "the same units). 0 or omitted: on the row's top line."));
+	return s_a;
+}
+
+const ibArg& ArgPictureColOffset()
+{
+	static const ibArg s_a(ibT("colOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far right of the left of `col` the picture's left edge is, in the sheet's pixels."));
+	return s_a;
+}
+
+const ibArg& ArgPictureToRow()
+{
+	static const ibArg s_a(ibT("toRow"), ibArg::Kind::Whole,
+		ibMcpText("Row, 1-based, the picture's BOTTOM edge is measured from: its top line plus `toRowOffset`. A picture "
+			  "that ends on a row's top line gives that row and no offset."), /*required*/ true);
+	return s_a;
+}
+
+const ibArg& ArgPictureToCol()
+{
+	static const ibArg s_a(ibT("toCol"), ibArg::Kind::Whole,
+		ibMcpText("Column, 1-based, the picture's RIGHT edge is measured from: its left line plus `toColOffset`."),
+			/*required*/ true);
+	return s_a;
+}
+
+const ibArg& ArgPictureToRowOffset()
+{
+	static const ibArg s_a(ibT("toRowOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far below the top of `toRow` the bottom edge is, in the sheet's pixels."));
+	return s_a;
+}
+
+const ibArg& ArgPictureToColOffset()
+{
+	static const ibArg s_a(ibT("toColOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far right of the left of `toCol` the right edge is, in the sheet's pixels."));
+	return s_a;
+}
+
+const ibArg& ArgPictureSizing()
+{
+	static const ibArg s_a(ibT("sizing"), ibArg::Kind::Text,
+		ibMcpText("How the picture fills its place: `stretch` (the default) over the whole of it; `proportional`, as "
+			  "large as it fits with its own sides kept, in the middle; `natural`, at its own size from the top "
+			  "left corner, cut at the place's edges."),
+			/*required*/ false, { ibT("stretch"), ibT("proportional"), ibT("natural") });
+	return s_a;
+}
+
+const ibArg& ArgPictureName()
+{
+	static const ibArg s_a(ibT("name"), ibArg::Kind::Text,
+		ibMcpText("What the picture is called among the sheet's - how it is found again (and removed, with `remove`). "
+			  "May be omitted."));
+	return s_a;
+}
+
+const ibArg& ArgPictureData()
+{
+	static const ibArg s_a(ibT("data"), ibArg::Kind::Text,
+		ibMcpText("Base64 bytes of a PNG, or of an SVG's text. Or give `file`."));
+	return s_a;
+}
+
+const ibArg& ArgPictureFile()
+{
+	static const ibArg s_a(ibT("file"), ibArg::Kind::Text,
+		ibMcpText("Full path to a PNG or an SVG file on the server's side. Or give `data`."));
+	return s_a;
+}
+
+const ibArg& ArgPictureRemove()
+{
+	static const ibArg s_a(ibT("remove"), ibArg::Kind::Flag,
+		ibMcpText("Take away the pictures called `name` instead of adding one; with no name, every picture of the "
+			  "sheet."));
+	return s_a;
+}
+
+ibString SizingWord(ibSpreadsheetPictureSize size)
+{
+	switch (size) {
+	case ibPictureSize_Stretch:      return ibT("stretch");
+	case ibPictureSize_Proportional: return ibT("proportional");
+	case ibPictureSize_Natural:      return ibT("natural");
+	}
+	return ibT("stretch");
+}
+
+} // namespace
+
+class ibMcpToolSheetPicture : public ibMcpTool {
+public:
+
+	ibString GetName() const override { return ibT("sheet_picture"); }
+
+	ibString GetActivity(const ibDataNode& params) const override
+	{
+		return ibString::Format(ibMcpText("placing a picture on the template '%s'"), ibMcpNameOf(params));
+	}
+
+	ibString GetDescription() const override
+	{
+		return ibMcpText("Place a PICTURE over the template's cells - a logo, a diagram to be marked on paper - held by "
+			"its top left corner (`row`, `col` and the offsets into that cell) and its bottom right corner (`toRow`, "
+			"`toCol` and theirs), so it moves with the rows and columns under it. An area taken out of the template "
+			"takes the pictures whose top left corner is inside it. Or take pictures away with `remove`.");
+	}
+
+	const std::vector<ibMcpArgument>& Arguments() const override
+	{
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgRow(), ArgCol(), ArgPictureRowOffset(),
+			ArgPictureColOffset(), ArgPictureToRow(), ArgPictureToCol(), ArgPictureToRowOffset(), ArgPictureToColOffset(),
+			ArgPictureSizing(), ArgPictureName(), ArgPictureData(), ArgPictureFile(), ArgPictureRemove(),
+			ibMcpMetaDataArgument() };
+		return s_arguments;
+	}
+
+	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
+	{
+		ibValueMetaObjectTemplateBase* sheet = FindTemplate(params, refusal);
+		if (sheet == nullptr)
+			return false;
+
+		ibSpreadsheetDescription desc = sheet->GetTemplateDesc().GetSpreadsheetDesc();
+		const ibString name = ArgPictureName().Text(params);
+
+		if (ArgPictureRemove().Flag(params)) {
+			int removed = 0;
+			for (int idx = desc.GetPictureCount() - 1; idx >= 0; --idx) {
+				if (name.IsEmpty() || desc.GetPictureByIdx(idx)->m_name.IsSameAs(name, false)) {
+					desc.DeletePicture(idx);
+					removed++;
+				}
+			}
+			if (removed == 0) {
+				refusal = name.IsEmpty() ? ibString::Format(ibMcpText("'%s' has no pictures."), sheet->GetName())
+					: ibString::Format(ibMcpText("'%s' has no picture called '%s'."), sheet->GetName(), name);
+				return false;
+			}
+			sheet->SetTemplateDesc(desc);
+			sheet->GetMetaData()->Modify(true);
+			result.AddField(ibT("removed"), ibDataValue::Int((std::int64_t)removed));
+			return true;
+		}
+
+		// THE PICTURE ITSELF, from one of the two places - and refused by name when it is neither a PNG nor an SVG, rather
+		// than kept as bytes nothing will draw.
+		ibMemoryBuffer bytes;
+		if (ArgPictureData().Given(params) == ArgPictureFile().Given(params)) {
+			refusal = ibMcpText("Give the picture as `data` (base64) or as `file` - one of the two.");
+			return false;
+		}
+		if (ArgPictureData().Given(params)) {
+			if (!ibBase64::Read(ArgPictureData().Text(params), bytes)) {
+				refusal = ibMcpText("`data` is not base64.");
+				return false;
+			}
+		}
+		else {
+			const ibString path = ArgPictureFile().Text(params);
+			std::ifstream file(path.ToUtf8(), std::ios::binary);
+			if (!file) {
+				refusal = ibString::Format(ibMcpText("The file '%s' cannot be read."), path);
+				return false;
+			}
+			const std::string read((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			bytes.AppendData(read.data(), read.size());
+		}
+		const ibPicture picture(bytes);
+		const ibSize own = picture.GetSize();
+		if (own.m_width <= 0 || own.m_height <= 0) {
+			refusal = ibMcpText("The picture is neither a PNG nor an SVG - nothing would draw it.");
+			return false;
+		}
+
+		const std::int32_t rowSaid = (std::int32_t)ArgRow().Whole(params), colSaid = (std::int32_t)ArgCol().Whole(params);
+		const std::int32_t toRowSaid = (std::int32_t)ArgPictureToRow().Whole(params);
+		const std::int32_t toColSaid = (std::int32_t)ArgPictureToCol().Whole(params);
+		if (rowSaid < 1 || colSaid < 1 || toRowSaid < 1 || toColSaid < 1) {
+			refusal = ibMcpText("A picture needs both its corners: `row`, `col`, `toRow` and `toCol`, each 1 or more.");
+			return false;
+		}
+
+		ibSpreadsheetPictureDescription placed;
+		placed.m_name = name;
+		placed.m_picture = picture;
+		placed.m_from.m_row = rowSaid - 1, placed.m_from.m_col = colSaid - 1;
+		placed.m_from.m_rowOffset = (int)ArgPictureRowOffset().Whole(params);
+		placed.m_from.m_colOffset = (int)ArgPictureColOffset().Whole(params);
+		placed.m_to.m_row = toRowSaid - 1, placed.m_to.m_col = toColSaid - 1;
+		placed.m_to.m_rowOffset = (int)ArgPictureToRowOffset().Whole(params);
+		placed.m_to.m_colOffset = (int)ArgPictureToColOffset().Whole(params);
+		if (placed.m_from.m_rowOffset < 0 || placed.m_from.m_colOffset < 0
+			|| placed.m_to.m_rowOffset < 0 || placed.m_to.m_colOffset < 0) {
+			refusal = ibMcpText("An offset is 0 or more - it is measured from the cell's top left corner.");
+			return false;
+		}
+		const ibString sizing = ArgPictureSizing().Given(params) ? ArgPictureSizing().Text(params) : ibString(ibT("stretch"));
+		if (sizing.IsSameAs(ibT("proportional"), false))  placed.m_size = ibPictureSize_Proportional;
+		else if (sizing.IsSameAs(ibT("natural"), false))  placed.m_size = ibPictureSize_Natural;
+		else                                               placed.m_size = ibPictureSize_Stretch;
+
+		desc.AddPicture(placed);
+		sheet->SetTemplateDesc(desc);
+		sheet->GetMetaData()->Modify(true);
+
+		result.AddField(ibT("picture"), ibDataValue::Int((std::int64_t)desc.GetPictureCount()));
+		result.AddField(ibT("width"), ibDataValue::Int((std::int64_t)own.m_width));
+		result.AddField(ibT("height"), ibDataValue::Int((std::int64_t)own.m_height));
+		result.SetValue(ibT("sizing"), SizingWord(placed.m_size));
+		return true;
+	}
+};
+
+MCP_TOOL_REGISTER_STUDIO(ibMcpToolSheetPicture);
 
 //---------------------------------------------------------------------------
 // sheet_band
