@@ -309,7 +309,7 @@ void ibValueRecordDataObjectDocument::RefuseTakenNumber(bool generated)
 		page.m_count = 1;
 		ibDataQueryResult rs = b.Execute(page);
 		if (rs.Next()) {
-			ibBackendCoreException::Error(_("%s: the number %s is already taken by %s %s from %s (document numerator %s)"),
+			ibBackendException::Error(_("%s: the number %s is already taken by %s %s from %s (document numerator %s)"),
 				GetSourceCaption(), number.GetString(), member->GetSynonym(), number.GetString(),
 				rs.GetValue(dateCol).GetString(), numerator->GetName());
 		}
