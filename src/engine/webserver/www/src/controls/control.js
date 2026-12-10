@@ -557,7 +557,8 @@ export function readSize(text) {
 export function applyFont(element, text) {
 	const font = readFont(text);
 	// The stored face is a Windows name for "the UI font" — Segoe UI, which no Mac or Linux has. Named alone it
-	// matches nothing there and the browser falls back to a serif; the theme's own font stands behind it.
+	// matches nothing there and the browser falls back to a serif; the theme's own font stands behind it. A face the
+	// server holds is found by this name too, whatever this machine has (fonts/fonts.css, index.html).
 	element.style.fontFamily = font?.face ? `"${font.face.replace(/"/g, '')}", var(--oes-font-ui)` : '';
 	element.style.fontSize = font && font.size > 0 ? `${font.size}pt` : '';
 	element.style.fontWeight = font && font.weight !== 400 ? String(font.weight) : '';
