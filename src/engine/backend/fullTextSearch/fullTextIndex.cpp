@@ -46,7 +46,7 @@ ibSettingsStorage& Storage()
 {
 	ibSettingsStorage* const storage = ibApplicationInstance::GetSettingsStorage();
 	if (storage == nullptr)
-		ibBackendCoreException::Error(_("FullTextSearch: no base is open, so there is no full-text search mode to read or set"));
+		ibBackendRuntimeException::Error(_("FullTextSearch: no base is open, so there is no full-text search mode to read or set"));
 	return *storage;
 }
 
@@ -258,19 +258,19 @@ ibFullTextSearchMode ibFullTextIndex::GetMode()
 	std::int32_t number = 0;
 	row.GetValue(kModeField, number);
 	if (!IsMode(number))
-		ibBackendCoreException::Error(_("FullTextSearch: the base keeps a full-text search mode this build does not know (%d)"), number);
+		ibBackendRuntimeException::Error(_("FullTextSearch: the base keeps a full-text search mode this build does not know (%d)"), number);
 	return static_cast<ibFullTextSearchMode>(number);
 }
 
 void ibFullTextIndex::SetMode(ibFullTextSearchMode mode)
 {
 	if (!IsMode(mode))
-		ibBackendCoreException::Error(_("FullTextSearch.SetFullTextSearchMode: the mode is a FullTextSearchMode value - FullTextSearchMode.Enable or FullTextSearchMode.Disable"));
+		ibBackendRuntimeException::Error(_("FullTextSearch.SetFullTextSearchMode: the mode is a FullTextSearchMode value - FullTextSearchMode.Enable or FullTextSearchMode.Disable"));
 
 	ibDataNode row;
 	row.SetValue(kModeField, static_cast<std::int32_t>(mode));
 	if (!Storage().Save(ibSettingsKey(ibSettingsCategory::Search, ModeObjectKey()), row))
-		ibBackendCoreException::Error(_("FullTextSearch.SetFullTextSearchMode: the mode was not saved in the base (the technology journal says why)"));
+		ibBackendRuntimeException::Error(_("FullTextSearch.SetFullTextSearchMode: the mode was not saved in the base (the technology journal says why)"));
 
 	// Switched off, no write keeps the index from now on - so what it holds would only grow wrong.
 	if (mode == ibFullTextSearchMode_Disable)
@@ -361,10 +361,10 @@ void ibFullTextIndex::IndexRecord(const ibValueRecordDataObjectRef& object)
 		batch.SetParamNumber(4, ibNumber(static_cast<long long>(key.second.GetValue())));
 		batch.SetParamInt(5, count);
 		if (batch.RunQuery() < 0)
-			ibBackendCoreException::Error(_("%s: the full-text index of the record was not written"), object.GetSourceCaption());
+			ibBackendException::Error(_("%s: the full-text index of the record was not written"), object.GetSourceCaption());
 	}
 	if (batch.Flush() < 0)
-		ibBackendCoreException::Error(_("%s: the full-text index of the record was not written"), object.GetSourceCaption());
+		ibBackendException::Error(_("%s: the full-text index of the record was not written"), object.GetSourceCaption());
 }
 
 void ibFullTextIndex::IndexStoredRecord(const ibValueMetaObjectRecordDataMutableRef* metaObject, const ibGuid& key)
@@ -373,7 +373,7 @@ void ibFullTextIndex::IndexStoredRecord(const ibValueMetaObjectRecordDataMutable
 	// that is not there any more (deleted since its key was read) has nothing to index, and its rows are dropped.
 	const ibValuePtr<ibValueRecordDataObjectRef> object = metaObject->CreateObjectRefValue(key);
 	if (!object)
-		ibBackendCoreException::Error(_("FullTextSearch.UpdateIndex: %s %s could not be made to read its words"),
+		ibBackendRuntimeException::Error(_("FullTextSearch.UpdateIndex: %s %s could not be made to read its words"),
 			metaObject->GetFullName(), key.str());
 	if (object->ReadData())
 		IndexRecord(*object);
@@ -421,9 +421,9 @@ bool ibFullTextIndex::IsIndexTrue(const ibMetaData* metaData)
 ibFullTextIndex::ibProgress ibFullTextIndex::Update(const ibMetaData* metaData, bool portion)
 {
 	if (GetMode() != ibFullTextSearchMode_Enable)
-		ibBackendCoreException::Error(_("FullTextSearch.UpdateIndex: the full-text search of this base is switched off - there is no index to build"));
+		ibBackendRuntimeException::Error(_("FullTextSearch.UpdateIndex: the full-text search of this base is switched off - there is no index to build"));
 	if (metaData == nullptr)
-		ibBackendCoreException::Error(_("FullTextSearch.UpdateIndex: no configuration is open, so there is nothing to index"));
+		ibBackendRuntimeException::Error(_("FullTextSearch.UpdateIndex: no configuration is open, so there is nothing to index"));
 
 	const auto metaObjects = IndexedMetaObjects(metaData);
 	auto states = ReadStates();
@@ -593,17 +593,17 @@ void SumHits(const std::set<ibString>& words, const std::vector<ibQueryExprPtr>&
 std::vector<ibFullTextIndex::ibHit> ibFullTextIndex::Search(const ibMetaData* metaData, const ibString& text, int fuzzyThreshold)
 {
 	if (GetMode() != ibFullTextSearchMode_Enable)
-		ibBackendCoreException::Error(_("FullTextSearch: the full-text search of this base is switched off"));
+		ibBackendRuntimeException::Error(_("FullTextSearch: the full-text search of this base is switched off"));
 	if (metaData == nullptr)
-		ibBackendCoreException::Error(_("FullTextSearch: no configuration is open, so there is nothing to search in"));
+		ibBackendRuntimeException::Error(_("FullTextSearch: no configuration is open, so there is nothing to search in"));
 	if (fuzzyThreshold < 0 || fuzzyThreshold > 50)
-		ibBackendCoreException::Error(_("FullTextSearch: the fuzzy threshold is a share of a word's letters from 0 to 50 percent, not %d"), fuzzyThreshold);
+		ibBackendRuntimeException::Error(_("FullTextSearch: the fuzzy threshold is a share of a word's letters from 0 to 50 percent, not %d"), fuzzyThreshold);
 
 	std::vector<ibString> query = ibFullTextTokenizer::Split(text);
 	std::sort(query.begin(), query.end());
 	query.erase(std::unique(query.begin(), query.end()), query.end());
 	if (query.empty())
-		ibBackendCoreException::Error(_("FullTextSearch: \"%s\" has no word to search by"), text);
+		ibBackendRuntimeException::Error(_("FullTextSearch: \"%s\" has no word to search by"), text);
 
 	// THE AREA: the metaobjects with indexed attributes the person may read.
 	std::map<ibAppMetaId, const ibValueMetaObjectRecordDataMutableRef*> area;

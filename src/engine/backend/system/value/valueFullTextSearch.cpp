@@ -20,7 +20,7 @@ void RequireDataAdministration(const ibString& method)
 {
 	const ibMetaDataApplicationBase* const metaData = activeMetaData;
 	if (metaData != nullptr && !metaData->AccessRight_DataAdministration())
-		ibBackendCoreException::Error(_("FullTextSearch.%s: the full-text index is the base's, and changing it needs the Data administration right"), method);
+		ibBackendRuntimeException::Error(_("FullTextSearch.%s: the full-text index is the base's, and changing it needs the Data administration right"), method);
 }
 
 // An optional Boolean argument: left out - the default; anything but a Boolean - refused with its name, since a
@@ -30,7 +30,7 @@ bool FlagArgument(ibValue** paParams, const long lSizeArray, long index, const i
 	if (index >= lSizeArray || paParams[index]->GetType() == ibValueTypes::TYPE_EMPTY)
 		return false;
 	if (paParams[index]->GetType() != ibValueTypes::TYPE_BOOLEAN)
-		ibBackendCoreException::Error(_("FullTextSearch.%s: %s is a Boolean"), method, name);
+		ibBackendRuntimeException::Error(_("FullTextSearch.%s: %s is a Boolean"), method, name);
 	return paParams[index]->GetBoolean();
 }
 
@@ -95,12 +95,12 @@ bool ibValueFullTextSearchManager::CallAsProc(const long lMethodNum, ibValue** p
 	switch (lMethodNum) {
 	case enSetFullTextSearchMode:
 		if (lSizeArray < 1)
-			ibBackendCoreException::Error(_("FullTextSearch.SetFullTextSearchMode: the mode is a FullTextSearchMode value - FullTextSearchMode.Enable or FullTextSearchMode.Disable"));
+			ibBackendRuntimeException::Error(_("FullTextSearch.SetFullTextSearchMode: the mode is a FullTextSearchMode value - FullTextSearchMode.Enable or FullTextSearchMode.Disable"));
 		SetMode(paParams[0]->ConvertToEnumValue<ibFullTextSearchMode>());
 		return true;
 	case enUpdateIndex:
 		if (lSizeArray > 1 && paParams[1]->GetType() != ibValueTypes::TYPE_EMPTY)
-			ibBackendCoreException::Error(_("FullTextSearch.UpdateIndex takes one argument, portion: the index is merged by every write, so there is no merge argument. A call written as UpdateIndex(merge, portion) would read its first argument as portion - write UpdateIndex(portion)"));
+			ibBackendRuntimeException::Error(_("FullTextSearch.UpdateIndex takes one argument, portion: the index is merged by every write, so there is no merge argument. A call written as UpdateIndex(merge, portion) would read its first argument as portion - write UpdateIndex(portion)"));
 		UpdateIndex(FlagArgument(paParams, lSizeArray, 0, ibT("UpdateIndex"), ibT("portion")));
 		return true;
 	case enClearIndex:
@@ -127,7 +127,7 @@ bool ibValueFullTextSearchManager::CallAsFunc(const long lMethodNum, ibValue& pv
 		int portionSize = ibValueFullTextSearchList::kDefaultPortionSize;
 		if (lSizeArray > 1 && paParams[1]->GetType() != ibValueTypes::TYPE_EMPTY) {
 			if (paParams[1]->GetType() != ibValueTypes::TYPE_NUMBER || paParams[1]->GetInteger() < 1)
-				ibBackendCoreException::Error(_("FullTextSearch.CreateList: portionSize is a number of records, at least 1"));
+				ibBackendRuntimeException::Error(_("FullTextSearch.CreateList: portionSize is a number of records, at least 1"));
 			portionSize = paParams[1]->GetInteger();
 		}
 		pvarRetValue = ibValue(new ibValueFullTextSearchList(text, portionSize));
@@ -199,7 +199,7 @@ ibValueFullTextSearchList::ibValueFullTextSearchList(const ibString& searchStrin
 void ibValueFullTextSearchList::Searched() const
 {
 	if (!m_searched)
-		ibBackendCoreException::Error(_("FullTextSearchList: nothing is searched yet - FirstPart searches \"%s\""), m_searchString);
+		ibBackendRuntimeException::Error(_("FullTextSearchList: nothing is searched yet - FirstPart searches \"%s\""), m_searchString);
 }
 
 void ibValueFullTextSearchList::FirstPart()
@@ -213,7 +213,7 @@ void ibValueFullTextSearchList::NextPart()
 {
 	Searched();
 	if (m_start + m_portionSize >= static_cast<long>(m_hits.size()))
-		ibBackendCoreException::Error(_("FullTextSearchList.NextPart: the part shown is the last of %ld records found"), static_cast<long>(m_hits.size()));
+		ibBackendRuntimeException::Error(_("FullTextSearchList.NextPart: the part shown is the last of %ld records found"), static_cast<long>(m_hits.size()));
 	m_start += m_portionSize;
 }
 
@@ -221,7 +221,7 @@ void ibValueFullTextSearchList::PreviousPart()
 {
 	Searched();
 	if (m_start == 0)
-		ibBackendCoreException::Error(_("FullTextSearchList.PreviousPart: the part shown is the first"));
+		ibBackendRuntimeException::Error(_("FullTextSearchList.PreviousPart: the part shown is the first"));
 	m_start = std::max(0L, m_start - m_portionSize);
 }
 
@@ -241,7 +241,7 @@ ibValue ibValueFullTextSearchList::Get(long index) const
 {
 	Searched();
 	if (index < 0 || index >= Count())
-		ibBackendCoreException::Error(_("FullTextSearchList.Get: the part holds %ld records, so there is none at %ld"), Count(), index);
+		ibBackendRuntimeException::Error(_("FullTextSearchList.Get: the part holds %ld records, so there is none at %ld"), Count(), index);
 	const ibFullTextIndex::ibHit& hit = m_hits[static_cast<std::size_t>(m_start + index)];
 	ibValuePtr<ibValueReferenceDataObject> reference(ibValueReferenceDataObject::Create(hit.m_metaObject, hit.m_key));
 	const ibString presentation = hit.m_metaObject->GetSynonym() + ibT(": ") + reference->GetString();
@@ -278,7 +278,7 @@ bool ibValueFullTextSearchList::CallAsFunc(const long lMethodNum, ibValue& pvarR
 		return true;
 	case enGet:
 		if (lSizeArray < 1 || paParams[0]->GetType() != ibValueTypes::TYPE_NUMBER)
-			ibBackendCoreException::Error(_("FullTextSearchList.Get: the index is a number"));
+			ibBackendRuntimeException::Error(_("FullTextSearchList.Get: the index is a number"));
 		pvarRetValue = Get(paParams[0]->GetInteger());
 		return true;
 	}
