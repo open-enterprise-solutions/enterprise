@@ -469,12 +469,21 @@ ibValue ibValueQuerySelect::ToTree()
 	// 🛑 Held while its rows are made, as a table is (LoadValueTable, queryRamTable.cpp).
 	const ibValue keep(tree);
 
-	// The columns ToTable gives: one per output column, by its name and type.
+	// The columns ToTable gives: one per output column, by its name and type — and NULL besides. A group row holds
+	// a value only in its own grouping, the groupings above it and the totals; every other column of it is NULL, as the
+	// walk reads it (ibSelector::GetValue), and a script tells a group row from a record by it. Shaped to the column's
+	// type alone, that NULL became the type's empty value — an empty reference, Undefined for several types (#830).
 	std::vector<ibModelId> ids;
+	std::vector<ibTypeDescription> types;
 	ids.reserve(m_schema.size());
+	types.reserve(m_schema.size());
 	for (const ibQueryLowering::ibQueryOutputColumn& oc : m_schema) {
-		const auto* const added = tree->GetColumnCollection()->AddColumn(oc.m_name, oc.GetTypeDesc(), oc.m_name);
+		ibTypeDescription type = oc.GetTypeDesc();
+		if (type.GetClsidCount() > 0)
+			type.AppendMetaType(g_valueNullCLSID);
+		const auto* const added = tree->GetColumnCollection()->AddColumn(oc.m_name, type, oc.m_name);
 		ids.push_back(added != nullptr ? added->GetColumnId() : ibModelId());
+		types.push_back(type);
 	}
 
 	// A row for the node `node` stands on (null — the one this selection stands on), under `parent` (null — the top). Made
@@ -483,7 +492,7 @@ ibValue ibValueQuerySelect::ToTree()
 	const auto append = [&](const ibSelector* node, ibComposerNode* parent) {
 		ibComposerNode* const row = tree->NewRow();
 		for (size_t i = 0; i < m_schema.size(); ++i)
-			row->AppendTableValue(ids[i], ibValueTypeDescription::AdjustValue(m_schema[i].GetTypeDesc(),
+			row->AppendTableValue(ids[i], ibValueTypeDescription::AdjustValue(types[i],
 				node != nullptr ? ReadColumn(*node, m_schema[i]) : ReadColumn(m_schema[i])));
 		if (parent != nullptr)
 			tree->InheritRow(*row, *parent);
