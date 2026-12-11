@@ -641,7 +641,7 @@ void ibValueDynamicList::ActivateItem(const ibDataViewItem& row, ibBackendValueF
 
 // Forward the source's command SET to the TableBox (which merges it into the bar). Metadata-blind: whatever the
 // descriptor lists — the metaobject's set, forwarded — is what shows. Neutral surface → nothing.
-void ibValueDynamicList::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibValueDynamicList::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
 		holder->GetCommandCollection(formType, commands);

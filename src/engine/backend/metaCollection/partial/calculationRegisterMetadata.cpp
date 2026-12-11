@@ -88,7 +88,7 @@ ibValueMetaObjectCalculationRegister::~ibValueMetaObjectCalculationRegister()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectCalculationRegister::GetDefaultFormById(const ibFormId& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectCalculationRegister::GetDefaultFormById(const ibFormType& id) const
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND)
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -464,7 +464,7 @@ void ibValueMetaObjectCalculationRegister::OnCreateFormObject(ibValueMetaObjectF
 	if (metaForm->GetTypeForm() == ibValueMetaObjectCalculationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, metaForm->GetAppMetaId());
 	}
 }
 
@@ -473,7 +473,7 @@ void ibValueMetaObjectCalculationRegister::OnRemoveMetaForm(ibValueMetaObjectFor
 	if (metaForm->GetTypeForm() == ibValueMetaObjectCalculationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormList->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, ibNOT_FOUND);
 	}
 }
 
@@ -497,7 +497,7 @@ ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectCalculationRegister::CreateR
 	return ibValuePtr<ibValueRecordSetObject>(new ibValueRecordSetObjectCalculationRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectCalculationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectCalculationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id)
 	{

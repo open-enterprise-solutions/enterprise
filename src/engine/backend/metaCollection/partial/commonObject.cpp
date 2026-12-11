@@ -53,7 +53,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateObjectForm(con
 	// question it then asked itself. Saying the kind outright is what lets the SELECT getters come
 	// through here too, instead of each spelling the same `ibCreateHierarchyList(...)` a second time
 	// in the same file (Max, 2026-09-23: "you gave it already — you have to change it all the way").
-	const ibFormId form_id = metaForm != nullptr ? metaForm->GetTypeForm() : defaultFormType;
+	const ibFormType form_id = metaForm != nullptr ? metaForm->GetTypeForm() : defaultFormType;
 
 	const ibSourcePtr<ibSourceDataObject> source = CreateSourceObject(request.m_create, form_id);   // held across the build
 
@@ -67,12 +67,12 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateObjectForm(con
 	);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectGenericData::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectGenericData::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	return nullptr;
 }
 
-ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormId& form_id, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
+ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormType& form_id, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
 {
 	const ibSourcePtr<ibSourceDataObject> sourceGuard(srcObject);   // held across the build
 

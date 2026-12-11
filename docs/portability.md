@@ -31,6 +31,10 @@ even where all three are 64 bits wide. MSVC hides this: on Windows `int64_t`, `w
   (`int`, `long`, `long long` and unsigned twins), not over `<cstdint>` aliases. No two of those
   collide on any platform we target, so one set of declarations binds everywhere — this is what
   `ibNumber` does.
+- The other way round, a **template keyed on the type** has a specialization for `std::int64_t`
+  alone — a data node's `SetValue` / `GetValue` (`ibDataCodec`): a `long long` handed to it
+  compiles on Windows and is an incomplete type on LP64. Spell a 64-bit number as `std::int64_t`
+  or its id family (`ibQueryId`, `ibAppMetaId`, …), never `long long` (2026-12-09).
 - Converting ms to `wxDateTime` goes through `wxLongLong`, never implicitly.
 
 #### ⚠ A DEBT THIS RULE ALREADY NAMES — the Firebird status vector, walked as `long*`

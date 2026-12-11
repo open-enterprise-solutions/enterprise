@@ -19,32 +19,47 @@ class ibQueryResult;         // L2 cursor — GetBinaryData reads through it (du
 class ibQueryStatement;      // L2 statement — SetBinaryData binds through it (restore); no raw L1 here
 class ibStructureBatch;      // per-table DDL/seed batch — ProcessAttribute pours its column DDL into it
 
-// "fld<id>" — the physical name of a metadata column, written without a format string. It is asked for
-// once per CELL of every read (the column codec reads each value by its field's name), and a Format
-// parsing "fld%i" there stood in the stack samples of every read of a report (MEASURED 2026-09-12).
-// ⭐ THE LENGTH FIRST, THEN THE NAME IN ONE PASS: the prefix is three characters and the digits are
-// counted before anything is written, so the name is laid down at exactly its length, the digits from
-// the last one back, and handed to the string whole: one allocation, nothing appended (Max, 2026-09-12).
-// ⚠ A FIELD NAME HAS NO MINUS. A negative id is written by its unsigned 32-bit representation — it looks
-// positive, and it is only the spelling of the same value (Max, 2026-09-12: "-23456 -> fld + u32").
-// ⭐ BY THE APPLICATION'S METAID (ibValueMetaObject::GetAppMetaId, appMetaId.h): the application's own columns
-// (package 0) are its metaId as that unsigned 32-bit, spelled exactly as before; a package's carry its number in the
-// bits above, a name of at most fifteen digits. One spelling for every column named by its metaId.
+// ⭐ AN ID AS A PHYSICAL NAME SPELLS IT, after its prefix — a column's "fld", a table's class, a tabular section's
+// "<table>_VT", an index's "<table>_": the metaId, and a package's number after it — "<prefix><metaId>_<package>"; the
+// application's own, package 0, has none, so every name a base has today is spelled as it always was (Max, 2026-12-11:
+// the number first, then the package — shorter than the 64 bits spelled whole). One spelling for every name made of an
+// application's metaId.
+// ⚠ A NAME HAS NO MINUS. A negative id is written by its unsigned 32-bit representation — it looks positive, and it is
+// only the spelling of the same value (Max, 2026-09-12: "-23456 -> fld + u32").
+// ⭐ THE LENGTH FIRST, THEN THE NAME IN ONE PASS: the digits are counted before anything is written, so the name is laid
+// down at exactly its length, the digits from the last one back, and handed to the string whole: one allocation,
+// nothing appended (Max, 2026-09-12).
+inline ibString ibPhysicalName(const ibString& prefix, const ibAppMetaId& id)
+{
+	const auto digits = [](std::uint32_t v) { size_t n = 1; for (; v >= 10u; v /= 10u) ++n; return n; };
+	const auto spell = [](ibChar* end, std::uint32_t v) { do { *--end = static_cast<ibChar>(ibT('0') + v % 10u); v /= 10u; } while (v != 0u); };
+	const std::uint32_t metaId = static_cast<std::uint32_t>(id.GetMetaId());
+	const std::uint32_t package = static_cast<std::uint32_t>(id.GetPackage());
+	const size_t head = prefix.length() + digits(metaId);
+	const size_t length = package != 0 ? head + 1 + digits(package) : head;
+
+	constexpr size_t kRoom = 128;   // past every name an engine takes (63) — a longer prefix is spelled apart and joined
+	if (length > kRoom)
+		return prefix + ibPhysicalName(ibString(), id);
+	ibChar text[kRoom];
+	const ibChar* const from = prefix.c_str();
+	for (size_t at = 0; at < prefix.length(); ++at)
+		text[at] = from[at];
+	spell(text + head, metaId);
+	if (package != 0) {
+		text[head] = ibT('_');
+		spell(text + length, package);
+	}
+	return ibString(text, length);
+}
+
+// "fld<id>" — the physical name of a metadata column. It is asked for once per CELL of every read (the column codec
+// reads each value by its field's name), and a Format parsing "fld%i" there stood in the stack samples of every read of
+// a report (MEASURED 2026-09-12) — hence the one pass above.
 inline ibString ibPhysicalFieldName(const ibAppMetaId& metaId)
 {
-	std::uint64_t v = static_cast<std::uint64_t>(metaId);
-	size_t digits = 1;
-	for (std::uint64_t rest = v; rest >= 10u; rest /= 10u)
-		++digits;
-	const size_t length = 3 + digits;
-
-	ibChar text[3 + 20];   // "fld" and the twenty digits a std::uint64_t can have
-	text[0] = ibT('f');
-	text[1] = ibT('l');
-	text[2] = ibT('d');
-	for (size_t at = length; at > 3; v /= 10u)
-		text[--at] = static_cast<ibChar>(ibT('0') + v % 10u);
-	return ibString(text, length);
+	static const ibString s_prefix(ibT("fld"));
+	return ibPhysicalName(s_prefix, metaId);
 }
 
 // ⭐⭐ AN ATTRIBUTE IS A DESCRIPTIVE COLUMN AND *HOLDS* A QUERY ONE.

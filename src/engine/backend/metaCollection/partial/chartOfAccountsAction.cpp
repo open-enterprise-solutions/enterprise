@@ -7,7 +7,7 @@
 
 enum { eDefActionAndClose = 1, eSave, eCopy, eGenerate, eMarkAsDelete };
 
-ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataObjectChartOfAccounts::GetStandardCommands(const ibFormId& formType)
+ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataObjectChartOfAccounts::GetStandardCommands(const ibFormType& formType)
 {
 	ibStandardCommandSet actions(this);
 	actions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);

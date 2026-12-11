@@ -21,7 +21,7 @@ enum action {
 	eMarkAsDelete,
 };
 
-ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDocument::GetStandardCommands(const ibFormId &formType)
+ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDocument::GetStandardCommands(const ibFormType &formType)
 {
 	ibStandardCommandSet documentActions(this);
 	documentActions.AddAction(ibT("PostAndClose"), _("Post and close"), g_picPostCLSID, true, eDefActionAndClose).SetDefault(true);
@@ -86,7 +86,7 @@ void ibValueRecordDataObjectDocument::CallAsAction(const ibActionId &action, ibB
 
 // Document metaobject COMMAND interface (source-command layer) — the writeable base set + Post / ClearPosting.
 // Post/UndoPosting load the document by key and WriteObject it in the posting mode; the rest goes to the base.
-void ibValueMetaObjectDocument::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectDocument::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(formType, commands);   // Add/Copy/Edit/Delete/MarkAsDelete
 	commands.emplace_back(ePostValue,         ibT("Post"),         _("Post"),          g_picPostCLSID, true);

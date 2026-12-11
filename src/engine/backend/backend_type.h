@@ -195,7 +195,7 @@ class BACKEND_API ibBackendSourceHolder : public ibBackendSourceColumn {
 public:
 	virtual ~ibBackendSourceHolder() = default;
 	virtual ibString GetName() const override = 0;
-	virtual ibMetaId GetId() const = 0;
+	virtual ibFormId GetId() const = 0;
 	virtual ibSourceDataType GetSourceDataType() const = 0;
 
 	virtual bool IsMain() const = 0;

@@ -781,7 +781,7 @@ public:
 	// concrete models ship their own (value table: Add/Copy/Edit/Delete; list: + MarkAsDelete; folder: + AddFolder).
 
 public:
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {}
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override {}
 	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override {}
 
 	// Double-click on a READ-ONLY row (a list) opens the row's OWN form — delegated here so each model opens it

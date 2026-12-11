@@ -20,6 +20,29 @@ static void Refuse(ibString* refusal, const ibString& text)
 		*refusal = text;
 }
 
+// A VETO IS AN ANSWER, not a failure — an object refusing a value knows something the caller
+// does not, and it is the same refusal a person meets in the inspector.
+static bool AskChange(ibPropertyObject* asked, ibProperty* property, const ibVariant& newValue, ibString* refusal)
+{
+	if (asked->OnPropertyChanging(property, newValue))
+		return true;
+	Refuse(refusal, ibString::Format(
+		_("'%s' would not accept that value - the object refused the change."),
+		property->GetName()));
+	return false;
+}
+
+// …and a handler's.
+static bool AskChange(ibPropertyObject* asked, ibEvent* event, const ibVariant& newValue, ibString* refusal)
+{
+	if (asked->OnEventChanging(event, newValue))
+		return true;
+	Refuse(refusal, ibString::Format(
+		_("'%s' would not accept that handler - the object refused the change."),
+		event->GetName()));
+	return false;
+}
+
 bool SetValue(ibPropertyObject* asked, ibProperty* property, const ibVariant& newValue, ibString* refusal)
 {
 	if (property == nullptr)
@@ -38,14 +61,8 @@ bool SetValue(ibPropertyObject* asked, ibProperty* property, const ibVariant& ne
 
 	const ibVariant oldValue = property->GetValue();
 
-	// A VETO IS AN ANSWER, not a failure — an object refusing a value knows something the caller
-	// does not, and it is the same refusal a person meets in the inspector.
-	if (!asked->OnPropertyChanging(property, newValue)) {
-		Refuse(refusal, ibString::Format(
-			_("'%s' would not accept that value - the object refused the change."),
-			property->GetName()));
+	if (!AskChange(asked, property, newValue, refusal))
 		return false;
-	}
 
 	property->SetValue(newValue);
 	asked->OnPropertyChanged(property, oldValue, newValue);
@@ -68,6 +85,7 @@ static bool SetNodeValue(ibPropertyObject* asked, typeProperty* property, const 
 		return false;
 
 	const ibVariant oldValue = property->GetValue();
+	const ibDataValue oldNode = property->GetNodeValue();
 	if (!property->SetNodeValue(newValue)) {
 		Refuse(refusal, ibString::Format(_("'%s' would not take that value."), property->GetName()));
 		return false;
@@ -78,12 +96,19 @@ static bool SetNodeValue(ibPropertyObject* asked, typeProperty* property, const 
 		return door(asked, property, readValue, refusal);
 	}
 
-	// …A CELL READ IN PLACE: the value before it is the value after it, and there is nothing to put before the owner as
-	// what is coming — the veto cannot be offered. What can be honoured is the telling.
+	// …A CELL READ IN PLACE: the value before it is the value after it. What it held is put back as it was, so the owner
+	// is asked with the property as it stands, as for any value, and reads what it held while it is asked; what was read
+	// is put in again once it says yes.
 	if (asked == nullptr)
 		asked = property->GetPropertyObject();
-	if (asked != nullptr)
+	if (asked != nullptr) {
+		const ibDataValue readNode = property->GetNodeValue();
+		property->SetNodeValue(oldNode);
+		if (!AskChange(asked, property, readValue, refusal))
+			return false;
+		property->SetNodeValue(readNode);
 		telling(asked, property, oldValue, readValue);
+	}
 	if (ibPropertyObject* owner = property->GetPropertyObject())
 		owner->OnChildChanged();
 	return true;
@@ -114,12 +139,8 @@ bool SetEvent(ibPropertyObject* asked, ibEvent* event, const ibVariant& newValue
 
 	const ibVariant oldValue = event->GetValue();
 
-	if (!asked->OnEventChanging(event, newValue)) {
-		Refuse(refusal, ibString::Format(
-			_("'%s' would not accept that handler - the object refused the change."),
-			event->GetName()));
+	if (!AskChange(asked, event, newValue, refusal))
 		return false;
-	}
 
 	event->SetValue(newValue);
 	asked->OnEventChanged(event, oldValue, newValue);

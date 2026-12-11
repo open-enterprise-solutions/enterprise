@@ -334,7 +334,7 @@ public:
 	// runs them by id on the front-passed row (no shared base set — each model ships its own).
 	enum { eAddValue = 1, eCopyValue, eEditValue = 3 | eStartEditingFlag, eDeleteValue = 4,
 		eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };   // Edit's id carries the front-edit flag
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override {
 		commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
 		commands.emplace_back(eCopyValue,    ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
 		commands.emplace_back(eEditValue,    ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));

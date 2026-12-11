@@ -149,22 +149,22 @@ bool ibFormDesignView::Fetch(const ibDataNode& request, ibDataNode& response)
 bool ibFormDesignView::FetchProperties(const ibDataNode& request, ibDataNode& response)
 {
 	// The rows of an attribute, of a form command, as the inspector writes them — the client's holder of it shows them.
-	const ibMetaId attributeId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Attribute);
-	const ibMetaId commandId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::FormCommand);
+	const ibFormId attributeId = request.GetValue<ibFormId>(ibProtocol::ibView::ibFormDesigner::Attribute);
+	const ibFormId commandId = request.GetValue<ibFormId>(ibProtocol::ibView::ibFormDesigner::FormCommand);
 	// …and of a value table's column of an attribute (Column): the column is the property object.
 	const ibMetaId columnId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Column);
 	ibPropertyObject* object = nullptr;
-	if (attributeId != 0 && columnId != 0)
+	if (attributeId.IsOk() && columnId != 0)
 		object = FindColumnById(m_valueForm->FindAttributeById(attributeId), columnId);
-	else if (attributeId != 0)
+	else if (attributeId.IsOk())
 		object = m_valueForm->FindAttributeById(attributeId);
-	else if (commandId != 0)
+	else if (commandId.IsOk())
 		object = m_valueForm->FindFormCommandById(commandId);
 	if (object == nullptr)
 		return false;
 
 	ibPropertyInspector inspector;
-	inspector.SelectObject(object, attributeId != 0 ? attributeId : commandId, 0);
+	inspector.SelectObject(object, attributeId.IsOk() ? attributeId : commandId, 0);
 	inspector.OnDraw(response);
 	if (columnId != 0)
 		response.SetValue(ibProtocol::ibView::ibFormDesigner::Column, static_cast<std::int32_t>(columnId));
@@ -173,7 +173,7 @@ bool ibFormDesignView::FetchProperties(const ibDataNode& request, ibDataNode& re
 
 bool ibFormDesignView::FetchRows(const ibDataNode& request, ibDataNode& response)
 {
-	ibValueFrame* const control = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const control = m_valueForm->FindControlById(request.GetValue<ibFormId>(ibProtocol::ibView::ibFormDesigner::Control));
 	if (control == nullptr)
 		return false;
 	// …and the control as the form so edited draws it — its State is the server's (enabled with its form, shown where
@@ -191,7 +191,7 @@ bool ibFormDesignView::FetchEditor(const ibDataNode& request, ibDataNode& respon
 {
 	// What a control's property's editor reads beside its row, as the editor opens — the property's to write, its editor
 	// the reader (GetProtocolValue); the row carries what the cell shows.
-	ibValueFrame* const control = m_valueForm->FindControlById(request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Control));
+	ibValueFrame* const control = m_valueForm->FindControlById(request.GetValue<ibFormId>(ibProtocol::ibView::ibFormDesigner::Control));
 	ibProperty* const property = control != nullptr
 		? control->GetProperty(request.GetValue<ibString>(ibProtocol::ibView::ibFormDesigner::Name)) : nullptr;
 	return property != nullptr && property->GetProtocolValue(response, ibProperty::ibReader::Editor);
@@ -407,7 +407,7 @@ void ibFormDesignView::WriteRows(ibValueFrame* control, ibDataNode& controls)
 {
 	// What its state hides not sent (OnRefresh); no Tab: an edit of them is the client's.
 	ibDataNode& described = controls.AddChild(0, 0);
-	described.SetValue(ibProtocol::ibView::ibFormDesigner::Control, static_cast<std::int32_t>(control->GetControlId()));
+	described.SetValue(ibProtocol::ibView::ibFormDesigner::Control, control->GetControlId());
 	{
 		ibPropertyInspector inspector;
 		inspector.SelectObject(control, control->GetControlId(), 0);

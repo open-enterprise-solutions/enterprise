@@ -51,3 +51,37 @@ TEST(SchemaIndex, AWiderStringIsNotTheSameIndex)
     EXPECT_FALSE(ibSameSchemaIndex(IndexOver(ibBackendColumnRawDB::String(wxT("D"), 7, 10)),
                                    IndexOver(ibBackendColumnRawDB::String(wxT("D"), 7, 50))));
 }
+
+// --- an index's name is held to the 63 bytes the engines take: one that fits as it is, a longer one cut and marked
+//     with its hash, so two alike at the start stay two ---
+namespace {
+
+ibString Repeated(ibChar c, int count)
+{
+    ibString text;
+    for (int at = 0; at < count; ++at)
+        text += c;
+    return text;
+}
+
+} // namespace
+
+TEST(SchemaIndex, ANameThatFitsStaysAsItIs)
+{
+    const ibString fits = Repeated(ibT('A'), 63);
+    EXPECT_EQ(ibFitPhysicalName(fits), fits);
+    EXPECT_EQ(ibFitPhysicalName(wxT("Catalog1460_VT1461_1462_IX")), wxT("Catalog1460_VT1461_1462_IX"));
+}
+
+TEST(SchemaIndex, ALongerNameIsCutAndMarkedWithItsHash)
+{
+    const ibString longer = Repeated(ibT('A'), 60) + ibT("_1_IX");
+    const ibString fitted = ibFitPhysicalName(longer);
+    EXPECT_EQ(fitted.length(), 63u);
+    EXPECT_EQ(fitted.Left(54), longer.Left(54));
+    EXPECT_EQ(fitted[54], ibT('_'));
+    EXPECT_EQ(fitted, ibFitPhysicalName(longer));   // the same in every base
+
+    const ibString twin = Repeated(ibT('A'), 60) + ibT("_2_IX");
+    EXPECT_NE(ibFitPhysicalName(twin), fitted);
+}

@@ -145,14 +145,14 @@ bool ibValueMetaObjectSequence::OnAfterCloseMetaObject()
 
 // No "default list form" property yet: a sequence opens the form generated from its own fields. The
 // property is a line of its own when somebody wants to pick a form (registers declare one each).
-ibValueMetaObjectFormBase* ibValueMetaObjectSequence::GetDefaultFormById(const ibFormId& /*id*/) const
+ibValueMetaObjectFormBase* ibValueMetaObjectSequence::GetDefaultFormById(const ibFormType& /*id*/) const
 {
 	return nullptr;
 }
 
 // The list shows the REGISTRATIONS, ordered by the moment they carry — which is what a person opens
 // a sequence to look at: what is registered, for which key, and how far it has got.
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectSequence::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectSequence::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id)
 	{
@@ -175,7 +175,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectSequence::GetListForm(const ibFor
 }
 
 // The list's commands: the register's own (none — a registration belongs to its document), and Restore.
-void ibValueMetaObjectSequence::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectSequence::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	ibValueMetaObjectRegisterData::GetCommandCollection(formType, commands);
 	commands.emplace_back(eRestoreValue, ibT("Restore"), _("Restore"), g_picPostCLSID, true);

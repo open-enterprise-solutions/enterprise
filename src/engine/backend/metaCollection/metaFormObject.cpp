@@ -92,7 +92,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(cons
 		creator != nullptr ? creator->GetTypeForm() : defaultFormType, ownerControl, srcObject);
 }
 
-ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator, const ibFormId& form_id,
+ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator, const ibFormType& form_id,
 	ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject)
 {
 	// HELD FROM THE START — the studio cache's form, or a new one born owned. A form that fails below goes with

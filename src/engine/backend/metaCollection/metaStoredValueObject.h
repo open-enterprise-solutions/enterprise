@@ -376,7 +376,7 @@ public:
 #pragma endregion
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 	//default showing

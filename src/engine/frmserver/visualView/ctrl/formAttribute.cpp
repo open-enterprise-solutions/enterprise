@@ -127,7 +127,7 @@ ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibTy
 	return AttachAttribute(std::move(holder));
 }
 
-ibMetaId ibValueForm::AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc)
+ibFormId ibValueForm::AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc)
 {
 	// Attribute name = the control's name, made UNIQUE among the form's attributes (a pre-existing
 	// same-named attribute gets a numeric suffix). Type = the control's default type desc (already
@@ -136,7 +136,7 @@ ibMetaId ibValueForm::AddAutoAttribute(const ibString& name, const ibTypeDescrip
 	for (unsigned int index = 0; GetAttribute(uniqueName) != nullptr; )
 		uniqueName = ibString::Format(ibT("%s%u"), name, ++index);
 	ibFormAttributeValue* entry = AddAttribute(uniqueName, typeDesc.GetFirstClsid(), ibValue());
-	return entry != nullptr ? entry->GetId() : ibMetaId(ibNOT_FOUND);
+	return entry != nullptr ? entry->GetId() : ibFormId();
 }
 
 ibValuePtr<ibFormAttributeValue> ibValueForm::MakeAttribute(const ibString& name, const ibClassId& type, const ibValue& value)
@@ -279,7 +279,7 @@ ibString ibValueForm::MakeUniqueAttributeName(const ibString& base) const
 //*                          Form commands (form-local events)               *
 //****************************************************************************
 
-ibMetaId ibValueForm::NextFormCommandId() const
+ibFormId ibValueForm::NextFormCommandId() const
 {
 	// Form-command ids live in a HIGH range so a form-command hop id can NEVER collide with a standard action id
 	// (~100+) or a metaobject/source metaId. The command walk probes an untyped hop id against the form's own
@@ -287,9 +287,9 @@ ibMetaId ibValueForm::NextFormCommandId() const
 	// action's id is never mistaken for a form command's, and vice versa.
 	ibMetaId nextId = kFormCommandIdBase;
 	for (const auto& fc : m_formCommands)
-		if (fc->GetId() >= nextId)
-			nextId = fc->GetId() + 1;
-	return nextId;
+		if (fc->GetId().GetMetaId() >= nextId)
+			nextId = fc->GetId().GetMetaId() + 1;
+	return ibFormId(0, nextId);
 }
 
 bool ibValueForm::IsFormCommandNameUnique(const ibString& name, const ibFormCommandValue* except) const
@@ -329,7 +329,7 @@ ibFormCommandValue* ibValueForm::GetFormCommand(const ibString& name) const
 	return nullptr;
 }
 
-ibFormCommandValue* ibValueForm::FindFormCommandById(const ibSourceId& id) const
+ibFormCommandValue* ibValueForm::FindFormCommandById(const ibFormId& id) const
 {
 	for (const auto& fc : m_formCommands)
 		if (fc->GetId() == id) return fc;
@@ -501,7 +501,7 @@ void ibValueForm::SetMainAttribute(ibFormAttributeValue* entry)
 		BindExportVariable(ibT("DataSource"), entry->GetBindValue());
 }
 
-ibFormAttributeValue* ibValueForm::FindAttributeById(const ibSourceId& id) const
+ibFormAttributeValue* ibValueForm::FindAttributeById(const ibFormId& id) const
 {
 	for (const auto& av : m_attributes)
 		if (av->GetId() == id)
@@ -1051,7 +1051,7 @@ bool ibFormAttributeValue::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 
 bool ibFormAttributeValue::ibFormAttribute::ReadProperty(const ibDataNode& node)
 {
-	m_attributeId = (ibMetaId)node.GetValue<std::int32_t>(ibT("AttributeId"));
+	m_attributeId = node.GetValue<ibFormId>(ibT("AttributeId"));
 	m_isMain = node.GetValue<bool>(ibT("Main"));
 	m_propertyName->SetNodeValue(node.GetProperty(m_propertyName->GetName()));
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
@@ -1064,7 +1064,7 @@ bool ibFormAttributeValue::ibFormAttribute::ReadProperty(const ibDataNode& node)
 
 bool ibFormAttributeValue::ibFormAttribute::WriteProperty(ibDataNode& node) const
 {
-	node.SetValue(ibT("AttributeId"), (std::int32_t)m_attributeId);
+	node.SetValue(ibT("AttributeId"), m_attributeId);
 	node.SetValue(ibT("Main"), m_isMain);
 	node.SetProperty(m_propertyName->GetName(), m_propertyName->GetNodeValue());
 	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());

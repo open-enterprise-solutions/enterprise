@@ -941,7 +941,7 @@ const ibUniqueKey& ibValueDataComposition::GetGuid() const
 //
 // They land in the FORM's own toolbar when the composition is the form's main view — the control
 // bound to it reports itself as such, and its bar is suppressed in favour of the form's.
-void ibValueDataComposition::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibValueDataComposition::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	// COMPOSE changes what is SHOWN, not what is stored — live even on a view-only form. The report's default button,
 	// as Save and close is an object's (Max, 2026-11-12: "Compose is the main button too").

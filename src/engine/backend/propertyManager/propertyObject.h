@@ -1026,8 +1026,7 @@ namespace ibPropertyGate {
 		const ibVariant& newValue, ibString* refusal = nullptr);
 
 	// …A VALUE AS THE PROPERTY'S NODE HOLDS IT (GetNodeValue) — what arrives from a wire: the property reads it, and what
-	// it read is placed as above. A cell the property reads in place leaves nothing to ask the owner about first; it is
-	// told only.
+	// it read is placed as above. A cell the property reads in place is put back as it was while the owner is asked.
 	BACKEND_API bool SetValue(ibPropertyObject* asked, ibProperty* property,
 		const ibDataValue& newValue, ibString* refusal = nullptr);
 

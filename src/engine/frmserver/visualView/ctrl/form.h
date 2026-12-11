@@ -172,7 +172,7 @@ public:
 	//*                              Support form context                        *
 	//****************************************************************************
 
-	virtual void BuildForm(const ibFormId& formType);
+	virtual void BuildForm(const ibFormType& formType);
 	virtual void InitializeForm(const ibValueMetaObjectFormBase* creator, ibControlFrame* ownerControl,
 		ibSourceDataObject* srcObject, const ibUniqueKey& formGuid);
 
@@ -241,7 +241,7 @@ public:
 	// `typeDesc` (the control's default type, already produced by the source-type generator) — and return
 	// its id. The auto-source the source controls' creation helper (ibValueControl::AutoBindNewSource)
 	// binds to. wxNOT_FOUND on failure.
-	ibMetaId AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc);
+	ibFormId AddAutoAttribute(const ibString& name, const ibTypeDescription& typeDesc);
 
 	// Command-friendly split of AddAttribute (lets the visual-editor undo stack co-own the exact
 	// entry across undo/redo — the holder is a ref-counted runtime value, held by ibValuePtr like a
@@ -257,7 +257,7 @@ public:
 	ibFormAttributeValue* GetAttribute(const ibString& name) const;
 	ibFormAttributeValue* GetAttribute(unsigned int idx) const;
 	// Path-head resolve: a binding stores the attribute's id at path[0].
-	ibFormAttributeValue* FindAttributeById(const ibSourceId& id) const;
+	ibFormAttributeValue* FindAttributeById(const ibFormId& id) const;
 	// The main entry — found by the attribute's Main flag (single source of truth).
 	ibFormAttributeValue* GetMainAttribute() const;
 	// Make entry the SOLE main attribute (sets its flag, clears it on all others).
@@ -294,7 +294,7 @@ public:
 	ibFormCommandValue* AddFormCommand(const ibString& name, const ibString& procedure = ibEmptyString);
 	const std::vector<ibValuePtr<ibFormCommandValue>>& GetFormCommands() const { return m_formCommands; }
 	ibFormCommandValue* GetFormCommand(const ibString& name) const;
-	ibFormCommandValue* FindFormCommandById(const ibSourceId& id) const;
+	ibFormCommandValue* FindFormCommandById(const ibFormId& id) const;
 
 	// ibBackendCommandSender — the form is the command SOURCE / entry hop: resolve an id to a command-capable
 	// value. Either the id is an application command / object command (a command metaobject, itself command-capable, which
@@ -306,7 +306,7 @@ public:
 	bool RenameFormCommand(ibFormCommandValue* entry, const ibString& newName);
 	ibString MakeUniqueFormCommandName(const ibString& base = ibT("Command")) const;
 	bool IsFormCommandNameUnique(const ibString& name, const ibFormCommandValue* except = nullptr) const;
-	ibMetaId NextFormCommandId() const;
+	ibFormId NextFormCommandId() const;
 	ibFormCommandValue* PasteFormCommand(const ibDataNode& node);
 	bool ReadFormCommands(const ibDataNode& node);
 	bool WriteFormCommands(ibDataNode& node) const;
@@ -387,7 +387,7 @@ public:
 	/**
 	* Get type form
 	*/
-	virtual ibFormId GetTypeForm() const;
+	virtual ibFormType GetTypeForm() const;
 
 	/**
 	* Can delete object
@@ -500,7 +500,7 @@ public:
 	// script Controls collection + design-time name-conflict; the form tree is small.
 	std::vector<ibValueControl*> GetControlList() const;
 	// The control bound to the attribute `id` (its source path starts there) — null when none shows it.
-	ibValueControl* FindControlByAttributeId(const ibSourceId& id) const;
+	ibValueControl* FindControlByAttributeId(const ibFormId& id) const;
 
 public:
 
@@ -572,7 +572,7 @@ public:
 	bool DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
 
 	//actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 	// …and the search field of its bar — its command view's, as its commands are (a list form's table's).
 	virtual bool HasSearch() const override;
@@ -622,7 +622,7 @@ private:
 	ibValue					m_createdValue;
 	unsigned int			m_updateCount = 0;
 
-	ibFormId		m_formType;
+	ibFormType		m_formType;
 	ibUniqueKey				m_formKey;
 
 	bool					m_formModified;
@@ -651,8 +651,9 @@ private:
 	// one whose attribute carries the Main flag — no separate pointer (single source of
 	// truth = the flag).
 	std::vector<ibValuePtr<ibFormAttributeValue>> m_attributes;
-	// The next id the form gives out (GenerateNewId) — its elements' and its attributes', above its own. Saved with it.
-	ibFormId m_nextId = defaultFormId + 1;
+	// The next number the form gives out (GenerateNewId) — its elements' and its attributes', above its own; an id is
+	// made of it and whose the element is. Saved with it.
+	ibMetaId m_nextId = defaultFormId + 1;
 
 	// FORM COMMANDS — form-local events (NOT metaobjects), managed like m_attributes: each is an ibFormCommandValue
 	// property object, held ref-counted, serialized with the form data, listed in the navigator's "Form commands".

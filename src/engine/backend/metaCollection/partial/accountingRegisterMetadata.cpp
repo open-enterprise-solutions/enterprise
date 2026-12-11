@@ -58,7 +58,7 @@ ibValueMetaObjectAccountingRegister::~ibValueMetaObjectAccountingRegister()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectAccountingRegister::GetDefaultFormById(const ibFormId& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectAccountingRegister::GetDefaultFormById(const ibFormType& id) const
 {
 	if (id == eFormList && m_propertyDefFormList->GetValueAsInteger() != ibNOT_FOUND)
 		return FindFormObjectByFilter(m_propertyDefFormList->GetValueAsInteger());
@@ -989,13 +989,13 @@ bool ibValueMetaObjectAccountingRegister::OnAfterCloseMetaObject()
 void ibValueMetaObjectAccountingRegister::OnCreateFormObject(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
-		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, metaForm->GetAppMetaId());
 }
 
 void ibValueMetaObjectAccountingRegister::OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm)
 {
 	if (metaForm->GetTypeForm() == eFormList && m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
-		m_propertyDefFormList->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, ibNOT_FOUND);
 }
 
 #include "accountingRegisterManager.h"
@@ -1016,7 +1016,7 @@ ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectAccountingRegister::CreateRe
 	return ibValuePtr<ibValueRecordSetObject>(new ibValueRecordSetObjectAccountingRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectAccountingRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectAccountingRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id) {
 	case eFormList: return ibSourcePtr<ibSourceDataObject>(ibCreateList(request, GetQueryable(), GetRegisterPeriod()->GetQueryColumn()));   // migrated onto the universal dynamic list

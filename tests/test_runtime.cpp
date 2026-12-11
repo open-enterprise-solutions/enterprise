@@ -4613,7 +4613,7 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	ibValue held;
 	ASSERT_TRUE(flag->GetValue(held));
 	EXPECT_TRUE(held.GetBoolean());
-	const ibMetaId flagId = flag->GetId();
+	const ibFormId flagId = flag->GetId();
 
 	// A Number is born 0: the entry is made a String first, and its "" is not converted into the number.
 	ibValue amount;
@@ -4699,7 +4699,7 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	form->WriteData(written);
 	const auto attributes = written.FindChild(ibProtocol::ibView::ibFormDesigner::Attributes);
 	ASSERT_TRUE(attributes.has_value());
-	std::vector<ibMetaId> stored;
+	std::vector<ibFormId> stored;
 	for (const ibDataNode& one : attributes->Children())
 		stored.push_back(one.GetMetaId());
 	ASSERT_EQ(stored.size(), 1u);   // Designed only - not Prices

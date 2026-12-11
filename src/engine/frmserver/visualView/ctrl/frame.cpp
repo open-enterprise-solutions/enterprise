@@ -31,7 +31,7 @@ const ibChoiceParametersDescription& ibControlFrame::GetChoiceParameters() const
 //*************************************************************************
 
 ibValueFrame::ibValueFrame() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE),
-m_controlId(0), m_controlGuid(ibGuid::newGuid()),
+m_controlId(), m_controlGuid(ibGuid::newGuid()),
 m_valEventContainer(new ibValueEventContainer(this))
 {
 	m_members.Bind(this, &ibValueFrame::FillFrameProperties);
@@ -130,7 +130,7 @@ bool ibValueFrame::SaveControl(const ibValueMetaObjectFormBase* metaForm, ibWrit
 // the form is one transparent node tree (the provider frames each child in kChildBlock).
 bool ibValueFrame::LoadNode(const ibDataNode& node)
 {
-	m_controlId = (ibFormId)node.GetValue<std::int32_t>(ibProtocol::ibForm::ControlId);
+	m_controlId = node.GetValue<ibFormId>(ibProtocol::ibForm::ControlId);
 	SetControlName(node.GetValue<ibString>(ibProtocol::ibForm::Name));
 	m_expanded = node.GetValue<bool>(ibProtocol::ibForm::Expanded);
 	if (!ReadData(node))
@@ -161,7 +161,7 @@ bool ibValueFrame::LoadNode(const ibDataNode& node)
 
 bool ibValueFrame::SaveNode(ibDataNode& node) const
 {
-	node.SetValue(ibProtocol::ibForm::ControlId, (std::int32_t)m_controlId);
+	node.SetValue(ibProtocol::ibForm::ControlId, m_controlId);
 	node.SetValue(ibProtocol::ibForm::Name,      GetControlName());
 	node.SetValue(ibProtocol::ibForm::Expanded,  m_expanded);
 	if (!WriteData(node))
@@ -203,7 +203,7 @@ bool ibValueFrame::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibData
 // source property rides its hops on guids and re-homes them onto the pasted object. Children recurse the same pair.
 bool ibValueFrame::CopyNode(ibDataNode& node) const
 {
-	node.SetValue(ibProtocol::ibForm::ControlId, (std::int32_t)m_controlId);
+	node.SetValue(ibProtocol::ibForm::ControlId, m_controlId);
 	node.SetValue(ibProtocol::ibForm::Name,      GetControlName());
 	node.SetValue(ibProtocol::ibForm::Expanded,  m_expanded);
 
@@ -226,7 +226,7 @@ bool ibValueFrame::CopyNode(ibDataNode& node) const
 
 bool ibValueFrame::PasteNode(const ibDataNode& node)
 {
-	m_controlId = (ibFormId)node.GetValue<std::int32_t>(ibProtocol::ibForm::ControlId);
+	m_controlId = node.GetValue<ibFormId>(ibProtocol::ibForm::ControlId);
 	SetControlName(node.GetValue<ibString>(ibProtocol::ibForm::Name));
 	m_expanded = node.GetValue<bool>(ibProtocol::ibForm::Expanded);
 

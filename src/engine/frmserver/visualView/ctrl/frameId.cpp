@@ -32,7 +32,7 @@ ibValueFrame* ibValueFrame::FindControlByName(const ibString& controlName) const
 
 ibFormId ibValueFrame::GenerateNewId()
 {
-	ibASSERT(m_controlId == 0);
+	ibASSERT(!m_controlId.IsOk());
 	ibValueForm* ownerForm = GetOwnerForm();
 	ibASSERT(ownerForm);
 
@@ -46,10 +46,10 @@ ibFormId ibValueFrame::GenerateNewId()
 // a removal is never handed out again, so a binding that still names it cannot land on a newcomer.
 ibFormId ibValueForm::GenerateNewId()
 {
-	return m_nextId++;
+	return ibFormId(0, m_nextId++);
 }
 
-ibValueFrame* ibValueFrame::DoFindControlById(const ibSourceId& id, ibValueFrame* top) const
+ibValueFrame* ibValueFrame::DoFindControlById(const ibFormId& id, ibValueFrame* top) const
 {
 	for (unsigned int idx = 0; idx < top->GetChildCount(); idx++) {
 		ibValueFrame* child = top->GetChild(idx);
@@ -67,7 +67,7 @@ ibValueFrame* ibValueFrame::DoFindControlById(const ibSourceId& id, ibValueFrame
 	return nullptr;
 }
 
-ibValueFrame* ibValueFrame::FindControlById(const ibSourceId& id) const
+ibValueFrame* ibValueFrame::FindControlById(const ibFormId& id) const
 {
 	return DoFindControlById(id, GetOwnerForm());
 }

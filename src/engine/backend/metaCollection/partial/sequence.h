@@ -199,8 +199,8 @@ public:
 	// …and the two of them in the context menu, where every kind with modules offers them.
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items) override;
 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const override;
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const override;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const override;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const override;
 
 	//support form
 	virtual ibFormPtr<ibBackendValueForm> GetListForm(const ibFormRequest& request = ibFormRequest(),
@@ -211,7 +211,7 @@ public:
 	enum {
 		eRestoreValue = 5,
 	};
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 	// ⭐ WHO TAKES THE BORDER BACK. On (the default) the platform does it itself, by the rows the
@@ -229,7 +229,7 @@ public:
 	// Its identity is held the way a derived table's is: a holder created with the sequence, saved with
 	// it and numbered with it, which is what gives the table a name and an id of its own.
 	ibString GetBordersTableName() const {
-		return ibString::Format(ibT("%s%lld_%s"), GetClassName(), static_cast<long long>(GetAppMetaId()), m_borders->GetName());
+		return ibPhysicalName(GetClassName(), GetAppMetaId()) + ibT("_") + m_borders->GetName();
 	}
 	const ibValueMetaObjectRegisterTotals* GetBordersObject() const { return m_borders; }
 	std::shared_ptr<const ibSequenceBordersQueryable> GetBordersQueryable() const { return m_bordersSource.GetQueryable(); }

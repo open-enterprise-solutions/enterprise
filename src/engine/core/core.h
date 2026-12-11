@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include "core/clsid.h"   // …and under it core/appMetaId.h — ibMetaId, ibPackageId, ibAppMetaId
+#include "core/formId.h"  // ibFormId — a form's element's id, made of the same two
 
 // The UNDEFINED value type's clsid — the canonical "no concrete type"; base-level so low-level code can name it.
 constexpr ibClassId g_valueUndefinedCLSID = primitive_to_clsid("VL_UNDF");
@@ -42,7 +43,9 @@ constexpr ibClassId g_valueListCLSID = value_to_clsid("VL_VLST");
 // and a package's added to it, are two ids — a synthetic one negative. A distinct name so a binding chain reads as
 // source ids, not as arbitrary metaIds.
 typedef std::int64_t ibSourceId;
-typedef int ibFormId;
+// A FORM'S KIND — an object's, a list's, a choice's… (a metaobject's GetFormType lists them): what a form is built as.
+// Its elements' ids are ibFormId (core/formId.h).
+typedef int ibFormType;
 typedef int ibActionId;
 
 // THE QUERY LAYER'S OWN NUMBER — a queryable's table (ibBackendQueryable::GetQueryTableId) and a column within it
@@ -62,9 +65,11 @@ typedef ibAppMetaId ibRoleId;
 
 // ⭐ A PACKAGE'S ID, FOLDED FROM ITS GUID — its root's, the one its blob is headed with: the same in every base it is
 // installed in, so its classes and its tables are named alike everywhere. FNV-1a over the guid's 16 bytes, spread over
-// [1, kPackageIdEnd) — 24 bits, 0 being the application's own; two packages of one application folding alike are
-// refused as the second joins (≈ n²/2^25 — 1.2·10⁻⁵ among twenty). The metaIds inside it are its own counter's, 32 bits
-// as the application's (Max, 2026-12-08, 2026-12-09).
+// [1, kPackageIdEnd) — 21 bits, 0 being the application's own; two packages of one application folding alike are
+// refused as the second joins (≈ n²/2^22 — 10⁻⁴ among twenty). The metaIds inside it are its own counter's, 32 bits
+// as the application's (Max, 2026-12-08, 2026-12-09). Folded and not counted by the base: the number is inside the
+// package's own file — its types' classes, its forms' elements — so a number given at install would be rewritten in
+// every one of them on every install, and a field missed is a reference spoilt in silence (Max, 2026-12-11).
 CORE_API ibPackageId make_packageId(const class ibGuid& guid);
 
 // A command's id carries THIS bit to say "after running me on the model, ALSO start the row's inline editor on

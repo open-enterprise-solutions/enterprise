@@ -46,7 +46,7 @@ ibValueMetaObjectDocument::~ibValueMetaObjectDocument()
 	//wxDELETE((*m_propertyAttributePosted));
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectDocument::GetDefaultFormById(const ibFormId& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectDocument::GetDefaultFormById(const ibFormType& id) const
 {
 	if (id == eFormObject && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -85,7 +85,7 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueMetaObjectDocument::CreateObjectRe
 	return ibValuePtr<ibValueRecordDataObjectRef>(pDataRef);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDocument::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDocument::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id)
 	{
@@ -339,17 +339,17 @@ void ibValueMetaObjectDocument::OnCreateFormObject(ibValueMetaObjectFormBase* me
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormObject
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormObject, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormSelect->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormSelect, metaForm->GetAppMetaId());
 	}
 }
 
@@ -358,17 +358,17 @@ void ibValueMetaObjectDocument::OnRemoveMetaForm(ibValueMetaObjectFormBase* meta
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormObject
 		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormObject, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormList->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectDocument::eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormSelect, ibNOT_FOUND);
 	}
 }
 

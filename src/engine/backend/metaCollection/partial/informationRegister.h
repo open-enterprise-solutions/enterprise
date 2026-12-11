@@ -137,7 +137,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -205,7 +205,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordManagerObject> CreateRecordManagerObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//get command section 
 	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Combined; }
@@ -546,7 +546,7 @@ class ibValueRecordManagerObjectInformationRegister : public ibValueRecordManage
 #pragma endregion
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:

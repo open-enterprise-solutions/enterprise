@@ -71,6 +71,13 @@ struct ibSchemaIndex
 	bool                                     m_descending = false;   // the twin a backward read walks
 };
 
+// ⭐ A NAME THE ENGINES TAKE — 63 bytes is where Firebird refuses a name and PostgreSQL cuts one short in silence, so an
+// index's name is held to it where it is declared (ibSchemaTable::Index, ListIndex), not by each declaration: one that
+// fits stays as it is (every name a base has today), a longer one keeps its first characters to 54 bytes and ends with
+// "_" and eight hex digits of its whole hash (ib_clsid_hash, the same in every base), so two long names alike at the
+// start stay two (Max, 2026-12-11: a package's indexed tabular-section attribute reached 65).
+BACKEND_API ibString ibFitPhysicalName(const ibString& name);
+
 // A DATA row of the table — a value-table row declared as schema. The STRUCTURE says "what columns" (the
 // table's m_columns); the SEED says "what rows must exist", each row a CELL MAP keyed by the SAME column
 // ids (m_values: column metaId -> value). An enum row carries only its uuid (empty cell map); a predefined
@@ -369,12 +376,12 @@ struct ibSchemaTable
 	// …and by the id it is given — a SHARED table's column, which several packages pour into: sys_const's column of a
 	// constant goes by the constant's application's metaId, as two packages' constants both number from 1000.
 	ibSchemaTable& Add(const ibAppMetaId& id, const std::shared_ptr<const ibBackendQueryColumn>& qc) { m_columns.push_back({ id, qc }); return *this; }
-	ibSchemaTable& Index(const ibString& name, std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols, bool unique = false) { m_indexes.push_back({ name, std::move(cols), unique }); return *this; }
+	ibSchemaTable& Index(const ibString& name, std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols, bool unique = false) { m_indexes.push_back({ ibFitPhysicalName(name), std::move(cols), unique }); return *this; }
 	// The index a list reads by, BOTH ways: `name` ascending, and `name` + "D" descending for an engine that walks
 	// an index forward only (ibDialectDictionary::m_descendingIndexWord; elsewhere the twin is never made).
 	ibSchemaTable& ListIndex(const ibString& name, std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols) {
-		m_indexes.push_back({ name, cols, false });
-		m_indexes.push_back({ name + ibT("D"), std::move(cols), false, true });
+		m_indexes.push_back({ ibFitPhysicalName(name), cols, false });
+		m_indexes.push_back({ ibFitPhysicalName(name + ibT("D")), std::move(cols), false, true });
 		return *this;
 	}
 

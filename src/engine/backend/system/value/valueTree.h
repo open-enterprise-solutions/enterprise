@@ -77,7 +77,7 @@ public:
 	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) override;
 	virtual ibValue GetEmptyRow() override;
 	// Add child first, then the table's — as a catalog's Add folder stands before its Add.
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override {
 		commands.emplace_back(eAddChild, ibT("AddChild"), _("Add child"), g_picAddFolderCLSID, ibT("Ctrl+F9"), true);
 		ibValueModelTableBase::GetCommandCollection(formType, commands);
 	}

@@ -108,7 +108,7 @@ public:
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm);
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -134,7 +134,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectExt> CreateObjectExtValue() const;  //create object
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//load & save metaData from DB
 
@@ -225,7 +225,7 @@ public:
 	// ShowFormValue / GetFormValue inherited from base. Report has a
 	// single form-id.
 protected:
-	virtual ibFormId GetCurrentObjectFormId() const override {
+	virtual ibFormType GetCurrentObjectFormId() const override {
 		return ibValueMetaObjectReport::eFormReport;
 	}
 public:

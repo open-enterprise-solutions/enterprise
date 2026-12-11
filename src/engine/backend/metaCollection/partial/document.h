@@ -56,7 +56,7 @@ public:
 
 	// source COMMANDS — the writeable-ref base set PLUS Post / ClearPosting. CallAsCommand loads the document by
 	// key and writes it in the posting / undo-posting mode; the rest delegates to the base. Bodies in documentAction.cpp.
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	// The row's state picture: the document marked for deletion, posted, or neither (documentAction.cpp).
 	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
 	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
@@ -95,7 +95,7 @@ public:
 	// (the attribute a "code" means here — the NUMBER — is answered by the recorder base)
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -127,7 +127,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectRef> CreateObjectRefValue(const ibGuid& objGuid = ibNullGuid) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//load & save metaData from DB
 
@@ -247,7 +247,7 @@ class BACKEND_API ibValueRecordDataObjectDocument : public ibValueRecordDataObje
 	// ShowFormValue / GetFormValue inherited from base. Document has
 	// a single form-id (no folder/item branching) — hook below.
 protected:
-	virtual ibFormId GetCurrentObjectFormId() const override {
+	virtual ibFormType GetCurrentObjectFormId() const override {
 		return ibValueMetaObjectDocument::eFormObject;
 	}
 
@@ -256,7 +256,7 @@ protected:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 	// SetDeletionMark inherited from ibValueRecordDataObjectRecorderRef

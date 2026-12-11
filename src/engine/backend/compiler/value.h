@@ -1010,7 +1010,9 @@ public:
 	// GetValueHash — declared with GetHashKey, near GetString: the two are the
 	// value's two IDENTITIES and belong together. See the note there.
 
-	// The object held as a class of the runtime — null when it is not one (CastValue); a member of an enumeration as its
+	// The object held as a class of the runtime, NARROWED (CastValue): it is one, or it RAISES — everywhere but the
+	// studio, where it answers null, so a test of what it returns passes there and refuses in the client. To ASK what a
+	// value is, ConvertToValue (the variant's; writing-code.md section 4, lint rule 9). A member of an enumeration as its
 	// enumerator.
 	template <typename valueType> inline valueType* ConvertToType() const {
 		return CastValue<valueType>(this);

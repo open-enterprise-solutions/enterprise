@@ -51,7 +51,7 @@ void ContributeAttributeIndexes(ibSchemaTable& t,
 		const ibIndexingMode mode = attr->GetIndexingMode();
 		if (mode == ibIndexingMode::ibIndexingMode_DontIndex)
 			continue;
-		const ibString name = ibString::Format(ibT("%s_%lld_IX"), t.m_name, static_cast<long long>(attr->GetColumnId()));
+		const ibString name = ibPhysicalName(t.m_name + ibT("_"), ibAppMetaId(attr->GetColumnId())) + ibT("_IX");
 		const std::shared_ptr<const ibBackendQueryColumn> own = attr->GetQueryColumn();
 		if (mode == ibIndexingMode::ibIndexingMode_IndexWithAdditionalOrder && !order.empty()
 		    && std::find(order.begin(), order.end(), own) == order.end()) {

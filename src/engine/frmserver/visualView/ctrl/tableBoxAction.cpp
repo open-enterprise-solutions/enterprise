@@ -66,7 +66,7 @@ enum
 	enTableFindCancel,
 };
 
-ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardCommands(const ibFormId& formType)
+ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardCommands(const ibFormType& formType)
 {
 	// Resolve the model: the created one, or (unbound path) the bound form-attribute's - a model only if it is one, as
 	// the table takes it (CreateModel): asked (ConvertToValue), not cast - the cast refuses anything else outside the
@@ -351,7 +351,7 @@ void ibValueModelTableBox::Command_FindAdvanced()
 
 	// Where the cursor stands: its column, and how a column of that type is looked in first — a text by a part of it,
 	// anything else by its value.
-	request.SetValue(ibProtocol::ibRequest::ibSearch::Column, static_cast<std::int32_t>(m_currentColumn));
+	request.SetValue(ibProtocol::ibRequest::ibSearch::Column, m_currentColumn);
 	const ibValueModelTableBoxColumn* const current = FindColumn(m_currentColumn);
 	const bool text = current == nullptr || current->GetTypeDesc().GetClsidCount() == 0
 		|| current->GetTypeDesc().ContainType(ibValueTypes::TYPE_STRING);
@@ -380,7 +380,7 @@ void ibValueModelTableBox::Command_FindAdvanced()
 	if (!response.FindField(ibProtocol::ibRequest::ibSearch::Column))
 		return;   // closed
 
-	const ibValueModelTableBoxColumn* const column = FindColumn(response.GetValue<std::int32_t>(ibProtocol::ibRequest::ibSearch::Column));
+	const ibValueModelTableBoxColumn* const column = FindColumn(response.GetValue<ibFormId>(ibProtocol::ibRequest::ibSearch::Column));
 	const ibString field = column != nullptr ? column->GetSourceFieldName() : ibString();
 	if (field.IsEmpty())
 		return;

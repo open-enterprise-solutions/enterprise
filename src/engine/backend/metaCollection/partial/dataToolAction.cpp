@@ -5,7 +5,7 @@
 
 #include "dataTool.h"
 
-ibValueRecordDataObjectDataTool::ibStandardCommandSet ibValueRecordDataObjectDataTool::GetStandardCommands(const ibFormId &formType)
+ibValueRecordDataObjectDataTool::ibStandardCommandSet ibValueRecordDataObjectDataTool::GetStandardCommands(const ibFormType &formType)
 {
 	return ibStandardCommandSet(this);
 }

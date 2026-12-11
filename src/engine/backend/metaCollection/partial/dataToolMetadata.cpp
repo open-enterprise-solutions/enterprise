@@ -24,7 +24,7 @@ ibValueMetaObjectDataTool::~ibValueMetaObjectDataTool()
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectDataTool::GetDefaultFormById(const ibFormId& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectDataTool::GetDefaultFormById(const ibFormType& id) const
 {
 	if (id == eFormDataTool && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -61,7 +61,7 @@ ibValuePtr<ibValueRecordDataObjectExt> ibValueMetaObjectDataTool::CreateObjectEx
 	return ibValuePtr<ibValueRecordDataObjectExt>(new ibValueRecordDataObjectDataTool(this));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDataTool::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectDataTool::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id)
 	{
@@ -261,7 +261,7 @@ void ibValueMetaObjectDataTool::OnCreateFormObject(ibValueMetaObjectFormBase* me
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDataTool::eFormDataTool
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormObject, metaForm->GetAppMetaId());
 	}
 }
 
@@ -270,7 +270,7 @@ void ibValueMetaObjectDataTool::OnRemoveMetaForm(ibValueMetaObjectFormBase* meta
 	if (metaForm->GetTypeForm() == ibValueMetaObjectDataTool::eFormDataTool
 		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormObject, ibNOT_FOUND);
 	}
 }
 

@@ -158,9 +158,9 @@ public:
 	ibString GetRegisterTableNameDB(ibRegisterType rType) const {
 		ibASSERT(m_metaId != 0);
 		const ibValueMetaObjectTotals* totals = GetTotalsObject(rType);
-		return ibString::Format(ibT("%s%lld_%s"), GetClassName(), static_cast<long long>(GetAppMetaId()),
-			totals != nullptr ? totals->GetName()
-			                  : ibString(rType == ibRegisterType::eBalances ? ibT("BalanceTotals") : ibT("TurnoverTotals")));
+		return ibPhysicalName(GetClassName(), GetAppMetaId()) + ibT("_")
+			+ (totals != nullptr ? totals->GetName()
+			                     : ibString(rType == ibRegisterType::eBalances ? ibT("BalanceTotals") : ibT("TurnoverTotals")));
 	}
 
 	ibString GetRegisterTableNameDB() const { return GetRegisterTableNameDB(GetRegisterType()); }
@@ -348,7 +348,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -407,7 +407,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//load & save metaData from DB
 

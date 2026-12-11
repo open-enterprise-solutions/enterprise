@@ -248,11 +248,7 @@ class BACKEND_API ibValueMetaObjectTableDataRef : public ibValueMetaObjectTableD
 	virtual ibString GetPhysicalTableName() const {
 		ibValueMetaObject* parentMeta = GetParent();
 		ibASSERT(parentMeta);
-		return ibString::Format(ibT("%s%lld_VT%lld"),
-			parentMeta->GetClassName(),
-			static_cast<long long>(parentMeta->GetAppMetaId()),
-			static_cast<long long>(GetAppMetaId())
-		);
+		return ibPhysicalName(ibPhysicalName(parentMeta->GetClassName(), parentMeta->GetAppMetaId()) + ibT("_VT"), GetAppMetaId());
 	}
 
 	//events — register the reference value-ctor in its own run event; (un)register the L4 source.

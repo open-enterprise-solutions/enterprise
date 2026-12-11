@@ -10,7 +10,7 @@
 
 ibFormCommandValue::ibFormCommandValue(ibValueForm* ownerForm)
 	: m_ownerForm(ownerForm),
-	  m_commandId(ownerForm != nullptr ? ownerForm->NextFormCommandId() : 0)
+	  m_commandId(ownerForm != nullptr ? ownerForm->NextFormCommandId() : ibFormId())
 {
 	// A form command is RUN by name (its Action event); what a script reads of it is its STRUCTURE (ThisForm.Commands).
 	m_members.Bind(this, &ibFormCommandValue::FillMembers);
@@ -50,7 +50,7 @@ bool ibFormCommandValue::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 
 bool ibFormCommandValue::WriteProperty(ibDataNode& node) const
 {
-	node.SetValue(ibT("CommandId"), (int)m_commandId);   // form-unique id (not a property)
+	node.SetValue(ibT("CommandId"), m_commandId);   // form-unique id (not a property)
 	// Each own property + the Action event by hand — the base only serializes ATTACHED objects.
 	node.SetProperty(m_propertyName->GetName(),    m_propertyName->GetNodeValue());
 	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());
@@ -62,7 +62,7 @@ bool ibFormCommandValue::WriteProperty(ibDataNode& node) const
 
 bool ibFormCommandValue::ReadProperty(const ibDataNode& node)
 {
-	m_commandId = (ibMetaId)node.GetValue<int>(ibT("CommandId"));
+	m_commandId = node.GetValue<ibFormId>(ibT("CommandId"));
 	m_propertyName->SetNodeValue(node.GetProperty(m_propertyName->GetName()));
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
 	m_propertyPicture->SetNodeValue(node.GetProperty(m_propertyPicture->GetName()));

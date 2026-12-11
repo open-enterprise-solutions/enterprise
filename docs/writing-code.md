@@ -263,7 +263,8 @@ non-const original. Hiding it in a member (`m_self = this`) is the same mistake.
 throws and unwraps references. Use `ConvertToType<T>()` or `CastValue<T>` only where a mismatch is
 an error, and never `dynamic_cast<T*>(v->GetRef())`. A walk, a render, serialisation or an audit
 over mixed objects uses the non-throwing sibling; the asserting one looks fine until it runs in
-another process.
+another process. `.github/lint.sh` refuses a test of what a narrowing door returns (compared with
+`nullptr`, negated, or taken in a condition).
 
 **Identify a type by its class id, never by its registered name:** `GetClassType() == g_<x>CLSID`,
 not `GetClassName() == wxT("Page")`. A global id is a `constexpr` in a header, not a map

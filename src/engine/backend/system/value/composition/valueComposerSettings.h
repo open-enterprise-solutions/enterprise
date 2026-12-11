@@ -317,7 +317,7 @@ public:
 	enum { eAddValue = 1, eCopyValue = 2, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6,
 		eAddGroup = 9, eGroupValue, eUngroupValue };
 
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 	// A group's row takes its Use and its word; its field and value are a condition's.
 	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const override;
@@ -341,7 +341,7 @@ public:
 	enum Column : unsigned int { eField = 1, eDirection };
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6 };
 
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 
 protected:
@@ -360,7 +360,7 @@ public:
 	enum Column : unsigned int { eField = 1, eKind };
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6 };
 
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 
 protected:

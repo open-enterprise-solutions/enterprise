@@ -73,11 +73,11 @@ public:
 	// Its key, as a menu writes it — pressed anywhere in the form, it runs the command where it stands (a bar, a button);
 	// empty: none.
 	ibString GetShortcut()      const { return m_propertyShortcut->GetValueAsString(); }
-	ibMetaId GetId() const { return m_commandId; }
+	ibFormId GetId() const { return m_commandId; }
 
 	void SetCommandName(const ibString& name) { m_propertyName->SetValue(name); }
 	void SetProcedure(const ibString& proc)   { m_eventCommand->SetValue(proc); }
-	void SetCommandId(const ibMetaId& id)     { m_commandId = id; }
+	void SetCommandId(const ibFormId& id)     { m_commandId = id; }
 
 	// One member per property — what GetPropVal reads (bound in ctor).
 	void FillMembers(ibMemberTable& helper) const;
@@ -91,7 +91,7 @@ public:
 private:
 
 	ibValueForm* m_ownerForm;
-	ibMetaId     m_commandId = ibNOT_FOUND;
+	ibFormId     m_commandId;
 
 	ibPropertyCategory* m_categoryCommon = ibPropertyObject::CreatePropertyCategory(ibT("Common"), _("General"));
 	ibPropertyUString* m_propertyName = ibPropertyObject::CreateProperty<ibPropertyUString>(m_categoryCommon, ibT("Name"), _("Name"), _("The command's name: how buttons and command bars on the form refer to it. Unique among the form's commands."), ibT(""));

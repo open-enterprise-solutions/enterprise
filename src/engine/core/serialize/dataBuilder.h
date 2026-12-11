@@ -216,6 +216,10 @@ template<> struct ibDataCodec<ibAppMetaId> {      // the application's metaId �
 	static ibDataValue To(const ibAppMetaId& v) { return ibDataValue::Int(v); }
 	static ibAppMetaId From(const ibDataValue& v) { return v.AsInt(); }
 };
+template<> struct ibDataCodec<ibFormId> {         // a form's element's id — its number whole (formId.h)
+	static ibDataValue To(const ibFormId& v) { return ibDataValue::Int(v); }
+	static ibFormId    From(const ibDataValue& v) { return v.AsInt(); }
+};
 template<> struct ibDataCodec<ibMemoryBuffer> {
 	static ibDataValue To(const ibMemoryBuffer& v) { return ibDataValue::Binary(v); }
 	static ibMemoryBuffer From(const ibDataValue& v) { return v.AsBinary(); }
@@ -387,7 +391,8 @@ public:
 	// --- a part it holds already, to fill where it lies ---------------------
 	// A node read out of this one as it is now — a sub-node under a name (FindChild), a child (Children), a node in a
 	// list — as a handle, as Child, AddChild and AddItem give one. This one a root or a handle; a handle to a part a
-	// change took out is an empty node of its own.
+	// change took out is an empty node of its own. A node read out itself is made a root by its first handle — and what
+	// was read out of it before, the rest of a walk over its children, is found where it lies all the same.
 	CORE_API ibDataNode& Handle(const ibDataNode& part);
 
 private:
@@ -416,6 +421,7 @@ private:
 
 	ibMemoryBuffer m_bytes;                      // a root's, or the bytes a node read out is in
 	std::uint32_t  m_at = 0;                     // its place there; 0 — no bytes yet (a new, empty node)
+	std::uint32_t  m_readAt = 0;                 // a node read out made a root: its place in the bytes it was read from
 	ibDataNode*    m_root = nullptr;             // a handle's: the root whose bytes it is filled in
 	ibDataNode*    m_parent = nullptr;           // …and the node it is in, whose length grows with it
 	bool           m_inField = false;            // …in its fields (a Child) or its children

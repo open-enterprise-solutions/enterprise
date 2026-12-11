@@ -10,14 +10,16 @@
 typedef int ibMetaId;
 // A PACKAGE'S ID — an application's package numbers its objects as an application does, from 1000 up, and this
 // tells its numbers from everybody else's. The application itself is package 0; a package's is folded from its guid
-// (make_packageId, core.h), so it is the same in every base (docs/private/packages.md § 8).
+// (make_packageId, core.h), so it is the same in every base.
 typedef int ibPackageId;
 
-// ⭐ THE APPLICATION'S METAID — a metaId as the application sees it, every package's told apart: one number of 56 bits,
-// the low 56 of a dynamic clsid (clsid.h), a table's and a column's name, an id on the wire. The metaId keeps its 32
-// bits whole, in every configuration (Max, 2026-12-09: a catalog of fifty attributes and tens of tables takes hundreds,
-// an ERP of many modules would reach a million — the metaId is looked at for decades); the package takes the 24 above
-// it, the application's own being 0, so `>> 32` alone tells whose an id is.
+// ⭐ THE APPLICATION'S METAID — a metaId as the application sees it, every package's told apart: one number of 53 bits,
+// inside the 56 of a dynamic clsid's body (clsid.h), a table's and a column's name, an id on the wire. The metaId keeps
+// its 32 bits whole, in every configuration (Max, 2026-12-09: a catalog of fifty attributes and tens of tables takes
+// hundreds, an ERP of many modules would reach a million — the metaId is looked at for decades); the package takes the
+// 21 above it, the application's own being 0, so `>> 32` alone tells whose an id is. 21 and not 24, so that every id is
+// a number a double holds exactly — a browser's, a JSON reader's (Max, 2026-12-11: at 24, seven packages in eight gave
+// ids past 2^53, a BigInt in the browser).
 //
 // 🛑 A STRUCTURE, NOT A NUMBER: a bare metaId does not turn into one by itself, nor one into a bare metaId — counted
 // in its own tree, a bare one names the application's object of that number from wherever it is asked, a package's
@@ -26,7 +28,7 @@ typedef int ibPackageId;
 class ibAppMetaId {
 public:
 	static constexpr int kMetaIdBits = 32;                               // the metaId, whole
-	static constexpr ibPackageId kPackageIdEnd = 1 << 24;                // a package's number, 1 … 2^24 - 1, above it
+	static constexpr ibPackageId kPackageIdEnd = 1 << 21;                // a package's number, 1 … 2^21 - 1, above it
 
 	constexpr ibAppMetaId() = default;   // 0 — no metaobject's
 
@@ -79,7 +81,7 @@ static_assert(ibAppMetaId(0, -5).GetPackage() == 0 && ibAppMetaId(0, -5).GetMeta
 	"…a synthetic object's negative one too");
 static_assert(ibAppMetaId(1, 0x7FFFFFFF).GetPackage() == 1 && ibAppMetaId(1, 0x7FFFFFFF).GetMetaId() == 0x7FFFFFFF,
 	"a package's gives back its package and its metaId, all 32 bits of it");
-static_assert(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1).GetValue() < (std::int64_t(1) << 56),
-	"…all of it inside the 56 bits a clsid gives it");
+static_assert(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1).GetValue() < (std::int64_t(1) << 53),
+	"…all of it a number a double holds exactly, and so inside the 56 bits a clsid gives it");
 
 #endif

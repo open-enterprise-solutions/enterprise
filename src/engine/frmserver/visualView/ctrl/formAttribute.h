@@ -105,7 +105,7 @@ class FRMSERVER_API ibFormAttributeValue :
 		// Added by the form's MODULE while it is open (ibValueForm::AddAttribute(name, typeDesc)) rather than designed:
 		// not stored with the form, and the only kind a module may remove.
 		bool     IsAddedByModule() const { return m_isAddedByModule; }
-		ibMetaId GetId() const { return m_attributeId; }
+		ibFormId GetId() const { return m_attributeId; }
 
 		// Holder-only (NOT on the interface) — reached through friendship from the holder / form:
 		ibSourceDataType GetSourceDataType() const; // table (List type) / attribute
@@ -117,7 +117,7 @@ class FRMSERVER_API ibFormAttributeValue :
 		void SetOwnerForm(ibValueForm* ownerForm) { m_ownerForm = ownerForm; }
 		virtual bool ReadProperty(const ibDataNode& node) override;
 		virtual bool WriteProperty(ibDataNode& node) const override;
-		void SetAttributeId(const ibMetaId& id) { m_attributeId = id; }
+		void SetAttributeId(const ibFormId& id) { m_attributeId = id; }
 		// ⭐ WHAT THIS ATTRIBUTE ASKS OF ITS FILLING — and it comes back as the KIND, not as the
 		// index of a row in a picker. The list's two entries and the number they store are one fact
 		// with two spellings; a caller that has to know 1 means "show an error" is a caller reading
@@ -137,7 +137,7 @@ class FRMSERVER_API ibFormAttributeValue :
 		ibValueForm* m_ownerForm;
 		bool         m_isMain = false;
 		bool         m_isAddedByModule = false;
-		ibMetaId     m_attributeId = ibNOT_FOUND;
+		ibFormId     m_attributeId;
 
 		ibPropertyCategory* m_categoryCommon = ibPropertyObject::CreatePropertyCategory(ibT("Common"), _("General"));
 		ibPropertyUString* m_propertyName = ibPropertyObject::CreateProperty<ibPropertyUString>(m_categoryCommon, ibT("Name"), _("Name"), _("The attribute's name: how the form module reads and writes it (by bare name) and how a control's data path names it. Unique on the form."), ibT(""));
@@ -205,7 +205,7 @@ public:
 	ibString GetName() const override { return m_attribute->GetName(); }
 	ibString GetSynonym() const override { return m_attribute->GetSynonym(); }
 	ibString GetComment() const override { return m_attribute->GetComment(); }
-	ibMetaId GetId() const override { return m_attribute->GetId(); }
+	ibFormId GetId() const override { return m_attribute->GetId(); }
 	ibSourceDataType GetSourceDataType() const override { return m_attribute->GetSourceDataType(); }
 	bool     IsMain() const override { return m_attribute->IsMain(); }
 	ibTypeDescription& GetTypeDesc() const override { return m_attribute->GetTypeDesc(); }

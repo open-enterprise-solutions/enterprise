@@ -1368,7 +1368,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectCalculationRegister::
 		ibRegSignAttribute(shape, field);
 
 	return m_surfaces.Obtain(ibCalcBaseName + base->GetName(), shape,
-		ibString::Format(ibT("%s_%s%lld"), GetPhysicalTableName(), ibCalcBaseName, static_cast<long long>(base->GetAppMetaId())), GetMetaData(),
+		ibPhysicalName(GetPhysicalTableName() + ibT("_") + ibCalcBaseName, base->GetAppMetaId()), GetMetaData(),
 		[&](std::vector<ibTempColumn>& columns)
 	{
 		for (const ibValueMetaObjectAttributeBase* attribute : record)

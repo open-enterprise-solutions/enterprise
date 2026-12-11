@@ -355,7 +355,7 @@ void DispatchEvent(ibClientFrame* frame, const ibDataNode& call)
 		}
 	}
 	else if (ibValueForm* const form = FormOfCall(frame, call.GetValue<ibString>(ibProtocol::ibEvent::Form)))
-		form->DispatchEvent(call.GetValue<std::int32_t>(ibProtocol::ibEvent::Control), event, args);
+		form->DispatchEvent(call.GetValue<ibFormId>(ibProtocol::ibEvent::Control), event, args);
 }
 
 // ⭐ WHERE THE PERSON IS, held by the client (protocol 3, Pending) — the latest of each, in the order it came, done on its
@@ -399,9 +399,9 @@ void KeepCommitted(ibDataNode& base, const ibDataNode& drawn, const ibDataNode& 
 {
 	const auto args = call.FindChild(ibProtocol::ibEvent::Args);
 	const std::optional<ibDataValue> typed = args ? args->FindField(ibProtocol::ibEvent::Text) : std::nullopt;
-	const std::int32_t control = call.GetValue<std::int32_t>(ibProtocol::ibEvent::Control);
+	const ibFormId control = call.GetValue<ibFormId>(ibProtocol::ibEvent::Control);
 	const auto event = static_cast<ibProtocol::ibEvent::ibKind>(call.GetValue<std::int32_t>(ibProtocol::ibEvent::Event));
-	if (!typed || control == 0 || event != ibProtocol::ibEvent::ibKind::Change)
+	if (!typed || !control.IsOk() || event != ibProtocol::ibEvent::ibKind::Change)
 		return;
 	const ibString form = call.GetValue<ibString>(ibProtocol::ibEvent::Form);
 
@@ -1876,7 +1876,7 @@ bool ibClientHost::Fetch(Client& client, const ibDataNode& params, ibDataNode& r
 
 	ibClientFrame* const frame = client.instance->GetFrame();
 	const std::shared_ptr<ibSession> session = client.instance->ShareSession();
-	const ibFormId controlId = params.GetValue<std::int32_t>(ibProtocol::ibFetch::Control);
+	const ibFormId controlId = params.GetValue<ibFormId>(ibProtocol::ibFetch::Control);
 	const auto found = params.FindChild(ibProtocol::ibFetch::Request);
 	const ibDataNode fetchRequest = found ? *found : ibDataNode();
 	const ibString formKey = params.GetValue<ibString>(ibProtocol::ibFetch::Form);

@@ -336,7 +336,7 @@ public:
 	//  cell carries its value as a document PARAMETER and the click ends in ibValue::ShowValue.)
 
 	// Command STORE — two verbs of its own (Compose, Settings), then the SOURCE's own set.
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	// …and ONE way to run one: the control hands back an id it took from this very store.
 	//
 	// (The TABULAR entry — CallAsCommand with a dataview row context — is gone with the table model

@@ -566,7 +566,7 @@ ibSelectMode ibValueModelTableBox::GetSelectMode(const ibSourceId& id) const
 
 ibValueModelTableBox::ibValueModelTableBox() : ibValueWindowCompositeSearch(), ibTypeControlFactory(),
 m_tableModel(nullptr), m_tableCurrentLine(nullptr),
-m_modelView(nullptr), m_nextRowHandle(1), m_currentColumn(0), m_clientRow(0), m_clientColumn(0), m_editRow(0), m_editColumn(0), m_fetchFromTop(false)
+m_modelView(nullptr), m_nextRowHandle(1), m_currentColumn(), m_clientRow(0), m_clientColumn(), m_editRow(0), m_editColumn(), m_fetchFromTop(false)
 {
 	m_members.Bind(this, &ibValueModelTableBox::FillControlMembers);
 
@@ -1026,8 +1026,8 @@ void ibValueModelTableBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		m_clientRow = currentRow;
 	}
 	// …and the column, the same way: one the server moved to (Find), not the client's own said back.
-	if (m_currentColumn != 0 && m_currentColumn != m_clientColumn) {
-		state.SetValue(ibProtocol::ibForm::ibTable::CurrentColumn, static_cast<std::int32_t>(m_currentColumn));
+	if (m_currentColumn.IsOk() && m_currentColumn != m_clientColumn) {
+		state.SetValue(ibProtocol::ibForm::ibTable::CurrentColumn, m_currentColumn);
 		m_clientColumn = m_currentColumn;
 	}
 
@@ -1035,7 +1035,7 @@ void ibValueModelTableBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	if (m_editRow != 0 && m_fetchedRows.contains(m_editRow)) {
 		ibDataNode& edit = state.Child(ibProtocol::ibForm::ibTable::Edit);
 		edit.SetValue(ibProtocol::ibForm::ibTable::Row, m_editRow);
-		edit.SetValue(ibProtocol::ibForm::ibTable::Column, static_cast<std::int32_t>(m_editColumn));
+		edit.SetValue(ibProtocol::ibForm::ibTable::Column, m_editColumn);
 	}
 
 	UpdateContextMenu(state);
@@ -1852,7 +1852,7 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 	switch (event) {
 	case ibProtocol::ibEvent::ibKind::Row: {
 		const std::int32_t rowHandle = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Row);
-		const ibFormId columnId = onCell ? args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column) : m_currentColumn;
+		const ibFormId columnId = onCell ? args.GetValue<ibFormId>(ibProtocol::ibEvent::Column) : m_currentColumn;
 		// The cursor moved off the cell being edited: its editor is closed, and what was typed and not
 		// committed (Change) is dropped.
 		if (rowHandle != m_editRow || columnId != m_editColumn)
@@ -1874,13 +1874,13 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 	case ibProtocol::ibEvent::ibKind::Clear:
 		return OnCellEvent(event, args);
 	case ibProtocol::ibEvent::ibKind::Sort:
-		OnColumnClick(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column));
+		OnColumnClick(args.GetValue<ibFormId>(ibProtocol::ibEvent::Column));
 		return true;
 	case ibProtocol::ibEvent::ibKind::Move:
-		return OnColumnMoved(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column), args.GetValue<std::int32_t>(ibProtocol::ibEvent::Holder),
+		return OnColumnMoved(args.GetValue<ibFormId>(ibProtocol::ibEvent::Column), args.GetValue<ibFormId>(ibProtocol::ibEvent::Holder),
 			static_cast<unsigned int>(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Position)));
 	case ibProtocol::ibEvent::ibKind::Resize:
-		OnColumnResized(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column), args.GetValue<std::int32_t>(ibProtocol::ibEvent::Width));
+		OnColumnResized(args.GetValue<ibFormId>(ibProtocol::ibEvent::Column), args.GetValue<std::int32_t>(ibProtocol::ibEvent::Width));
 		return true;
 	case ibProtocol::ibEvent::ibKind::Find:
 		OnFind(args);
@@ -1921,7 +1921,7 @@ bool ibValueModelTableBox::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
 bool ibValueModelTableBox::OnCellEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	const std::int32_t rowHandle = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Row);
-	ibValueModelTableBoxColumn* const column = FindColumn(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Column));
+	ibValueModelTableBoxColumn* const column = FindColumn(args.GetValue<ibFormId>(ibProtocol::ibEvent::Column));
 	if (column == nullptr || !OnCurrentRowChanged(rowHandle))
 		return false;
 	OnCurrentColumnChanged(column->GetControlId());
@@ -1988,7 +1988,7 @@ bool ibValueModelTableBox::OnCurrentRowChanged(std::int32_t rowHandle)
 
 void ibValueModelTableBox::OnCurrentColumnChanged(const ibFormId& columnId)
 {
-	m_currentColumn = FindColumn(columnId) != nullptr ? columnId : 0;
+	m_currentColumn = FindColumn(columnId) != nullptr ? columnId : ibFormId();
 	m_clientColumn = m_currentColumn;
 }
 
@@ -2037,7 +2037,7 @@ bool ibValueModelTableBox::OnColumnMoved(const ibFormId& columnId, const ibFormI
 		return false;
 
 	ibValueFrame* holder = this;
-	if (holderId != 0 && holderId != GetControlId()) {
+	if (holderId.IsOk() && holderId != GetControlId()) {
 		ibValueModelTableBoxColumnGroup* group =
 			m_formOwner != nullptr ? dynamic_cast<ibValueModelTableBoxColumnGroup*>(FindControlById(holderId)) : nullptr;
 		if (group == nullptr || group->GetOwner() != this)
@@ -2108,7 +2108,7 @@ void ibValueModelTableBox::OnRowActivated(std::int32_t rowHandle)
 		return;
 
 	const ibFormId editColumn = ActivateRow(FindRow(rowHandle));
-	if (editColumn != 0) {
+	if (editColumn.IsOk()) {
 		m_editRow = rowHandle;
 		m_editColumn = editColumn;
 	}
@@ -2124,18 +2124,18 @@ void ibValueModelTableBox::OnRowActivated(std::int32_t rowHandle)
 ibFormId ibValueModelTableBox::ActivateRow(const ibDataViewItem& item)
 {
 	if (!item.IsOk() || m_tableModel == nullptr)
-		return 0;
+		return ibFormId();
 
 	if (IsChoiceMode()) {
 		Command_Choose(m_formOwner);
-		return 0;
+		return ibFormId();
 	}
 
 	if (const ibValueModelTableBoxColumn* column = FindEditableColumn(item))
 		return column->GetControlId();               // editable cell → the client opens its editor there
 
 	m_tableModel->ActivateItem(item, m_formOwner);  // none → open the row's value (a list opens its object form)
-	return 0;
+	return ibFormId();
 }
 
 bool ibValueModelTableBox::OnCellEditStarting(std::int32_t rowHandle, const ibFormId& columnId) const
@@ -2169,7 +2169,7 @@ ibValueModelTableBoxColumn* ibValueModelTableBox::FindEditableColumn(const ibDat
 
 ibValueModelTableBoxColumn* ibValueModelTableBox::FindColumn(const ibFormId& columnId) const
 {
-	if (columnId == 0)
+	if (!columnId.IsOk())
 		return nullptr;
 
 	// Walked, not looked up on the form: a column of ANOTHER table carrying the id is not this table's.

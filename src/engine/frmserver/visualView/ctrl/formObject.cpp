@@ -27,7 +27,7 @@
 
 #include "tableBox.h"
 
-void ibValueForm::BuildForm(const ibFormId& formType)
+void ibValueForm::BuildForm(const ibFormType& formType)
 {
 	m_formType = formType;
 
@@ -40,7 +40,7 @@ void ibValueForm::BuildForm(const ibFormId& formType)
 		// paths start with its id, then walk the metadata. The incoming source
 		// object is only used to lay the controls out, then copied into the main
 		// attribute (InitializeForm) and forgotten — reads go via the attribute.
-		const ibMetaId mainAttrId = mainAttr->GetId();
+		const ibFormId mainAttrId = mainAttr->GetId();
 
 		// Form-level toolbar is now the form's command-bar chrome (m_commandBar,
 		// AutoFill from the same action collection) — no explicit MainToolbar.
@@ -71,7 +71,7 @@ void ibValueForm::BuildForm(const ibFormId& formType)
 			// The MAIN attribute IS the list (its Type is CatalogList.<X>) — its source is
 			// just the attribute itself, shown as "List". The extra source-id hop (the row
 			// catalog) was redundant here and rendered "List.Catalog1".
-			mainTableBox->SetSource({ mainAttrId });
+			mainTableBox->SetSource(mainAttrId.GetValue());
 		}
 
 		// ⭐⭐ A REPORT IS SHOWN BY A GRID (Max, 2026-08-20: "we know we are looking at a report

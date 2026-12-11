@@ -489,6 +489,7 @@
     </ClInclude>
     <ClInclude Include="fnumber.h" />
     <ClInclude Include="formatString.h" />
+    <ClInclude Include="formId.h" />
     <ClInclude Include="inputMask.h" />
     <ClInclude Include="fstring.h" />
     <ClInclude Include="graphics\border.h">

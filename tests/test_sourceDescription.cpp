@@ -191,7 +191,7 @@ TEST(SourceDescription, NodeReadReplacesWhatWasThere) {
 // ---------------------------------------------------------------------------
 // A package's field is its application metaId — 56 bits, the package above the
 // metaId. Its hop keeps every one of them, in the blob and in the node: cut to
-// 32, it named the application's field of that number (packages.md § 8).
+// 32, it named the application's field of that number.
 // ---------------------------------------------------------------------------
 TEST(SourceDescription, APackagesHop_KeepsItsWholeNumber) {
     const ibAppMetaId field(ibAppMetaId::kPackageIdEnd - 1, 1005);

@@ -393,7 +393,7 @@ bool ibDataViewRendererBase::StartEditing(const ibDataViewItem& item, wxRect lab
 	// Remember the item being edited for use in FinishEditing() later.
 	m_item = item;
 
-	unsigned int col = GetOwner()->GetModelColumn();
+	const ibModelId col = GetOwner()->GetModelColumn();
 	const ibVariant& value = CheckedGetValue(dv_ctrl->GetModel(), item, col);
 
 	wxWindow* parent = (wxWindow*)dv_ctrl->CellToDataViewWindow(item, column);
@@ -498,7 +498,7 @@ ibDataViewRendererBase::DoHandleEditingDone(ibVariant* value)
 
 	ibDataViewColumn* const column = GetOwner();
 	ibDataViewCtrl* const dv_ctrl = column->GetOwner();
-	unsigned int col = column->GetModelColumn();
+	const ibModelId col = column->GetModelColumn();
 
 	// Now we should send Editing Done event
 	ibDataViewEvent event(ibEVT_DATAVIEW_ITEM_EDITING_DONE, dv_ctrl, column, m_item);
@@ -915,7 +915,7 @@ bool ibDataViewEditorCtrlEvtHandler::IsEditorSubControl(wxWindow* win) const
 // ---------------------------------------------------------
 
 void ibDataViewColumnBase::Init(ibDataViewRenderer* renderer,
-	unsigned int model_column)
+	ibModelId model_column)
 {
 	m_renderer = renderer;
 	m_model_column = model_column;

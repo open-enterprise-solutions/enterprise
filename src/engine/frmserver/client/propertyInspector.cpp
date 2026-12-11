@@ -126,7 +126,7 @@ bool ibPropertyInspector::PropertyHidden(const ibProperty* property, bool hide)
 	return true;
 }
 
-void ibPropertyInspector::SelectObject(ibPropertyObject* object, ibMetaId id, std::int32_t tabId)
+void ibPropertyInspector::SelectObject(ibPropertyObject* object, std::int64_t id, std::int32_t tabId)
 {
 	if (ibPropertyObject* const shown = GetSelectedObject())
 		shown->RemoveNotifier(this);

@@ -84,7 +84,7 @@ class FRMSERVER_API ibValueFrame : public ibValueDynamicMembers,
 	public ibStandardCommandSource {
 private:
 
-	ibValueFrame* DoFindControlById(const ibSourceId& id, ibValueFrame* control) const;
+	ibValueFrame* DoFindControlById(const ibFormId& id, ibValueFrame* control) const;
 	ibValueFrame* DoFindControlByName(const ibString& controlName, ibValueFrame* control) const;
 
 public:
@@ -122,7 +122,7 @@ public:
 	* Support get/set object id
 	*/
 	virtual bool SetControlId(const ibFormId& id) {
-		if (id > 0) {
+		if (id.IsOk()) {
 			ibValueFrame* foundedControl =
 				FindControlById(id);
 			ibASSERT(foundedControl == nullptr);
@@ -149,7 +149,7 @@ public:
 	// Leaves m_controlId == 0 when there is no owner form (a detached
 	// control): nothing could find it through form->FindControlById anyway.
 	ibFormId EnsureControlId() {
-		if (m_controlId == 0 && GetOwnerForm() != nullptr)
+		if (!m_controlId.IsOk() && GetOwnerForm() != nullptr)
 			GenerateNewId();
 		return m_controlId;
 	}
@@ -178,7 +178,7 @@ public:
 	* Find by control id
 	*/
 	virtual ibValueFrame* FindControlByName(const ibString& controlName) const;
-	virtual ibValueFrame* FindControlById(const ibSourceId& id) const;
+	virtual ibValueFrame* FindControlById(const ibFormId& id) const;
 
 	/**
 	* Support form
@@ -316,7 +316,7 @@ public:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) override { return ibStandardCommandSet(); }
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType) override { return ibStandardCommandSet(); }
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm) override {}
 
 	// Command bar STORE, owned by this frame (created in the ctor of controls that
@@ -404,7 +404,7 @@ public:
 	/**
 	* Get type form
 	*/
-	virtual ibFormId GetTypeForm() const = 0;
+	virtual ibFormType GetTypeForm() const = 0;
 
 	//counter
 	virtual void ControlIncrRef() { ibValue::IncrRef(); }

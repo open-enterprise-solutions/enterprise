@@ -264,7 +264,7 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ASSERT_NE(valueForm, nullptr);
 
 	// The button runs the copy's command — not the original's, whose id the file carried.
-	ibValueFrame* const button = valueForm->FindControlById((ibFormId)buttonId);
+	ibValueFrame* const button = valueForm->FindControlById(buttonId);
 	ASSERT_NE(button, nullptr);
 	auto* const command = dynamic_cast<ibPropertyCommandSource*>(button->GetProperty(ibT("Command")));
 	ASSERT_NE(command, nullptr);
@@ -273,7 +273,7 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	EXPECT_EQ(commandDesc.m_listCommand[0].m_id, act->GetAppMetaId());   // a command's hop is its application metaId
 
 	// The field shows the copy's attribute: the head hop is the form's own attribute and stays, the next is Amount.
-	ibValueFrame* const field = valueForm->FindControlById((ibFormId)fieldId);
+	ibValueFrame* const field = valueForm->FindControlById(fieldId);
 	ASSERT_NE(field, nullptr);
 	auto* const source = dynamic_cast<ibPropertySource*>(field->GetProperty(ibT("Source")));
 	ASSERT_NE(source, nullptr);

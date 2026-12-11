@@ -497,6 +497,7 @@ ibDataNode::ibDataNode(ibDataNode&& other) noexcept
 		return;
 	}
 	m_bytes = std::move(other.m_bytes);
+	m_readAt = other.m_readAt;
 	m_handles = std::move(other.m_handles);
 	other.m_at = 0;
 	// The handles it gave out are this one's now: their root and the node they are in moved here.
@@ -533,6 +534,7 @@ ibDataNode& ibDataNode::operator=(const ibDataNode& other)
 	m_handles.reset();
 	m_bytes = bytes;
 	m_at = other.m_at;
+	m_readAt = 0;
 	return *this;
 }
 
@@ -544,6 +546,7 @@ ibDataNode& ibDataNode::operator=(ibDataNode&& other) noexcept
 		return *this = static_cast<const ibDataNode&>(other);
 	m_bytes = std::move(other.m_bytes);
 	m_at = other.m_at;
+	m_readAt = other.m_readAt;
 	m_handles = std::move(other.m_handles);
 	other.m_at = 0;
 	if (m_handles) {
@@ -579,6 +582,7 @@ ibDataNode& ibDataNode::Root()
 		PacketHeader(at, kPacketHeader + length);
 		std::memcpy(at + kPacketHeader, Base() + m_at, length);
 		m_bytes = std::move(own);
+		m_readAt = m_at;
 		m_at = kPacketHeader;
 	}
 	return *this;
@@ -1003,12 +1007,13 @@ void ibDataNode::AddItem(const ibDataKey& name, const ibDataValue& value)
 ibDataNode& ibDataNode::Handle(const ibDataNode& part)
 {
 	// Where it lies in this one: among its children, else in its fields — a sub-node's value, or a list's item, whose
-	// list grows with it. Its place is in the bytes it was read from; this one, read out of them too, is a packet of its
-	// own once Root copies it out, and the place moves with it.
-	const std::uint32_t was = m_at;
-	Root();
+	// list grows with it. Its place is in the bytes it was read from: these, or, read out before this one's root was a
+	// packet of its own — the first handle Root copies it out for — the bytes that one was read out of, where it lay
+	// in them. The rest of a walk over its children is still of those (2026-12-11: the second child of a form read out
+	// was taken at the first one's offset, and its handle read past the bytes).
+	ibDataNode& root = Root();
 	const unsigned char* const b = Base();
-	const std::uint32_t at = part.m_at - was + m_at;
+	const std::uint32_t at = part.Base() == b || root.m_readAt == 0 ? part.m_at : part.m_at - root.m_readAt + root.m_at;
 	if (at >= ChildrenOf(b, m_at))
 		return Handle(at, false);
 	std::uint32_t field = FieldsOf(b, m_at);

@@ -196,6 +196,28 @@ done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- '
   $n++;
 ')
 
+# 9. A value is ASKED what it is with ConvertToValue, never with a door that narrows it (writing-code.md section 4):
+# ConvertToType, CastValue and GetParentAsType raise on a miss everywhere but the studio, so a question put through them
+# - its answer compared with nullptr, negated, or taken in a condition - refuses in the client what the studio let pass.
+# Seven such questions in one change left an application unloadable in the client this way (2026-12-11). Asked of the
+# ADDED lines under src/engine only, never of a comment.
+while IFS=$'\t' read -r file n; do
+  [ -n "$file" ] || continue
+  report "$file" "$n" "a question put through a door that narrows - ConvertToType, CastValue and GetParentAsType raise on a miss everywhere but the studio, so testing what they return refuses in the client what the studio let pass. Ask instead: T* p = nullptr; if (value->ConvertToValue(p)) ... See docs/writing-code.md section 4."
+done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- 'src/engine' "${exclude[@]}" | perl -ne '
+  if (/^\+\+\+ (?:b\/(.*)|\/dev\/null)$/) { $f = $1; next }
+  if (/^@@ -\S+ \+(\d+)/)                { $n = $1; next }
+  next unless defined $f && /^\+/;
+  my $l = substr($_, 1);
+  my $narrow = qr{(?:ConvertToType|GetParentAsType)\s*<[^;()]*>\s*\(\s*\)|CastValue\s*<[^;()]*>\s*\((?:[^()]|\([^()]*\))*\)};
+  print "$f\t$n\n"
+    if $l !~ m{^\s*(?://|/?\*)}
+    && ($l =~ m{^(?:(?!//).)*?$narrow\s*(?:[!=]=\s*nullptr|\?)}
+     || $l =~ m{^(?:(?!//).)*?!\s*(?:[\w.>\-]|\(\))*?$narrow}
+     || $l =~ m{^(?:(?!//).)*?\b(?:if|while)\s*\(\s*[^;()]*?(?<![=!<>])=(?!=)[^;]*?$narrow});
+  $n++;
+')
+
 range="$(git rev-parse --short "$base")..$(git rev-parse --short "$head")"
 if [ "$failures" -gt 0 ]; then
   echo "lint: $failures finding(s) in $range"
