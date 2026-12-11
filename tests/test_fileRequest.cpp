@@ -36,9 +36,12 @@
 // given its own.
 struct FileSchemaAccess {
 	static void CreateTableFile() { ibApplicationInstance::CreateTableFile(); }
+	// A fresh identity, not a copy of the session's: nobody filled the identity of a session the test made, and its
+	// run mode has no default (ibSessionIdentity::m_appMode), so a copy would read a value never set.
 	static void GiveGuid(ibSession& session) {
-		ibSessionIdentity identity = session.Identity();
+		ibSessionIdentity identity;
 		identity.m_guid = ibNewUniqueGuid;
+		identity.m_appMode = ibRunMode::eFILE_MODE;
 		session.SetIdentity(identity);
 	}
 };
