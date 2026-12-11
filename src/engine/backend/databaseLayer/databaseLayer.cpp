@@ -135,10 +135,12 @@ void ibDatabaseLayer::Commit()
 	m_txDepth = 0;
 	m_txAborted = false;
 	m_txAbortedBy.Clear();
-	// The tickets go now the transaction has ended — after the commit, so whoever waited for one reads what was
-	// kept. Taken out first: below the pin's release nothing touches `this`.
+	// The tickets are told and go now the transaction has ended — after the commit, so whoever waited for one reads
+	// what was kept. Taken out first: below the pin's release nothing touches `this`.
 	std::vector<std::shared_ptr<ibTransactionTicket>> tickets;
 	tickets.swap(m_txTickets);
+	for (const std::shared_ptr<ibTransactionTicket>& ticket : tickets)
+		ticket->Commit();
 	// Release the holder's TX pin LAST: the layer stays alive through whatever other shared_ptr the
 	// caller holds (scope, pool entry after drop, etc.), and nothing below this line touches `this`.
 	ibConnectionPool::ClearActiveTxConnection(shared_from_this());
@@ -182,9 +184,11 @@ void ibDatabaseLayer::RollBack()
 	m_txDepth = 0;
 	m_txAborted = false;
 	m_txAbortedBy.Clear();
-	// The tickets go after the rollback — or with it, if the driver refuses.
+	// The tickets are told, and go after the rollback — or with it, if the driver refuses.
 	std::vector<std::shared_ptr<ibTransactionTicket>> tickets;
 	tickets.swap(m_txTickets);
+	for (const std::shared_ptr<ibTransactionTicket>& ticket : tickets)
+		ticket->RollBack();
 	ibConnectionPool::ClearActiveTxConnection(shared_from_this());
 	MeasuredStep(this, ibT("ROLLBACK"), [this] { DoRollBack(); });
 }

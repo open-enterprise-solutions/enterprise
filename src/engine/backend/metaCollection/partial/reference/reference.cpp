@@ -349,6 +349,23 @@ void ibReferenceRegistry::Forget(const ibValueReferenceDataObject* ref)
 	if (it != table->m_live.end() && it->second.m_ref == ref)
 		table->m_live.erase(it);
 }
+
+void ibReferenceTicket::RollBack()
+{
+	// Asked of the session rolling back - the one the write was in; none, nothing to let go. What it meets is
+	// swallowed: a rollback is not to be stopped by a reference.
+	try {
+		if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(m_id, m_objGuid))
+			live->InvalidateData();
+	}
+	catch (...) {}
+}
+
+ibReferenceTicket::ibReferenceTicket(const ibAppMetaId& id, const ibGuidImpl& objGuid)
+	: m_id(id), m_objGuid(objGuid)
+{
+}
+
 // Re-entrancy guard for the eager reference read. A self / cyclic reference (a document
 // field pointing at the same record, or A -> B -> A) makes ReadData recurse: it reads a
 // reference field, whose eager PrepareRef calls ReadData again, forever -> stack overflow.

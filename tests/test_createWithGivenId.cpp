@@ -11,7 +11,8 @@
 // the row under it; a creator given nothing or the nil identifier mints an identity as before; an
 // identifier a row is already written under is refused by the write, the table's key; and text that is
 // no GUID is refused by the creator. And a reference that has read its object reads it again once the object is
-// written or deleted - durably: a write refused after the reference was asked leaves it as the base holds it.
+// written or deleted - durably: a write refused after the reference was asked leaves it as the base holds it, and so
+// does a write committed inside a transaction that is rolled back.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -465,6 +466,42 @@ TEST_F(CreateWithGivenIdFix, Write_RefusedAfterTheReferenceWasAsked_ItReadsWhatT
 	EXPECT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the reference held across the refusal";
 	EXPECT_EQ(Get(RefOf(products, kKnownId), wxT("Description")).GetString(), ibString(wxT("Bolt")))
 		<< "a reference made after the refusal";
+}
+
+// …and a write committed inside a transaction that is then rolled back: its commit only counted the level down, so
+// the reference that read the written row inside goes back to what the base holds once the transaction is gone.
+TEST_F(CreateWithGivenIdFix, Write_InATransactionRolledBack_TheReferenceReadsWhatTheBaseHolds)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(products), wxT("CreateItem"), { GuidValue(kKnownId) });
+	Set(item, wxT("Code"), ibValue(ibString(wxT("P-1"))));
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
+	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+
+	const ibValue ref = RefOf(products, kKnownId);
+	ASSERT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the reference has read the row";
+
+	// Nothing between the two ends the test early: the transaction is rolled back whatever was found inside it.
+	ses_query->BeginTransaction();
+	ibValue opened = Call(ref, wxT("GetObject"));
+	Set(opened, wxT("Description"), ibValue(ibString(wxT("Bolt M6"))));
+	EXPECT_EQ(Refusal([&] { Call(opened, wxT("Write")); }), std::string());
+	EXPECT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt M6"))) << "inside, the row as written";
+	ses_query->RollBack();
+
+	EXPECT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the transaction gave the row back";
+	EXPECT_EQ(Get(RefOf(products, kKnownId), wxT("Description")).GetString(), ibString(wxT("Bolt")))
+		<< "a reference made after the rollback";
+
+	// Committed, the outer transaction keeps the write, and the reference reads it.
+	ses_query->BeginTransaction();
+	opened = Call(ref, wxT("GetObject"));
+	Set(opened, wxT("Description"), ibValue(ibString(wxT("Bolt M8"))));
+	EXPECT_EQ(Refusal([&] { Call(opened, wxT("Write")); }), std::string());
+	ses_query->Commit();
+
+	EXPECT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt M8"))) << "the transaction kept the row";
 }
 
 // …and once the object is deleted, it no longer reads the row that is gone. A document: deleting a catalog item also

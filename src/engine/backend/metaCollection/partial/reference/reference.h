@@ -5,6 +5,7 @@
 #include "backend/valueInfo.h"
 #include "backend/srcDataObject.h"   // ibSourceDataObject base — a reference IS a source object (vends its target's explorer)
 #include "core/description/typeDescription.h"   // ibTypeDescription — CoerceHopType validates the pin against a field's CURRENT type filter
+#include "backend/databaseLayer/transactionTicket.h"   // ibTransactionTicket — ibReferenceTicket lives until a transaction ends
 
 //********************************************************************************************
 //*                                     Defines                                              *
@@ -94,9 +95,10 @@ public:
 	void PrepareRef(bool createData = true);
 
 	// What it read is let go and it is raw again: the next question reads the row afresh. Asked when what it read is
-	// no longer what the base holds — its object was written or deleted, once the row is durable
-	// (ibValueRecordDataObjectRef::CommitWriteScope / CommitDeleteScope) — and when it takes another identity
-	// (DoDeserialize). A section handed out keeps what it holds; the next one asked for is built and read anew.
+	// no longer what the base holds — its object was written or deleted, once the write is committed
+	// (ibValueRecordDataObjectRef::CommitWriteScope / CommitDeleteScope), and again when an outer transaction it was
+	// committed in is rolled back (ibReferenceTicket) — and when it takes another identity (DoDeserialize). A section handed out
+	// keeps what it holds; the next one asked for is built and read anew.
 	void InvalidateData();
 
 	virtual ~ibValueReferenceDataObject();
@@ -406,6 +408,23 @@ public:
 	// value can travel and be released elsewhere. Erasing from "whatever session is current now"
 	// would leave the original table pointing at freed memory.
 	static void Forget(const ibValueReferenceDataObject* ref);
+};
+
+// ⭐ THE REFERENCE LET GO OF AGAIN WHEN THE TRANSACTION IS ROLLED BACK. A write or a delete committed inside an outer
+// transaction is not the base's yet: its commit only counted the level down (ibDatabaseLayer::Commit), and the reference
+// that read the row again since read what the outer one may still roll back — a script's BeginTransaction(), a write,
+// the reference asked, RollbackTransaction(): it went on presenting the row that never was. Held by that transaction
+// (ibDatabaseLayer::AddTicket); its rollback tells it, and the reference of that object in the current session, if
+// there is one, reads the row afresh the next time it is asked. A commit keeps what was read: it is the base's now.
+class ibReferenceTicket : public ibTransactionTicket {
+public:
+	virtual void RollBack() override;
+
+	ibReferenceTicket(const ibAppMetaId& id, const ibGuidImpl& objGuid);
+
+private:
+	ibAppMetaId m_id;
+	ibGuidImpl  m_objGuid;
 };
 
 #endif

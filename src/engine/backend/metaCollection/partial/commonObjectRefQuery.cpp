@@ -275,6 +275,10 @@ void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWr
 	// between would read the row that never was. The current session's only — another's read under its own rights.
 	if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(m_metaObject, m_objGuid.GetGuid()))
 		live->InvalidateData();
+	// …and once more if an outer transaction is rolled back: this commit only counted its level down, and what the
+	// reference reads until then the outer one may still take back (ibReferenceTicket).
+	if (scope->IsActiveTransaction())
+		scope->AddTicket(std::make_shared<ibReferenceTicket>(m_metaObject->GetAppMetaId(), m_objGuid.GetGuid()));
 
 	// Audit AFTER SafeCommitTransaction — the row is durable. If the
 	// commit threw, RAII rollback fires and we never get here. Source
@@ -307,9 +311,12 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
 {
 	scope.SafeCommitTransaction();
 
-	// …and one that read it does not go on presenting a row that is gone (CommitWriteScope).
+	// …and one that read it does not go on presenting a row that is gone, nor one an outer transaction gives back
+	// (CommitWriteScope).
 	if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(m_metaObject, m_objGuid.GetGuid()))
 		live->InvalidateData();
+	if (scope->IsActiveTransaction())
+		scope->AddTicket(std::make_shared<ibReferenceTicket>(m_metaObject->GetAppMetaId(), m_objGuid.GetGuid()));
 
 	if (ibLog && ibLog->IsEnabled(ibLogLevel::Audit)) {
 		const ibString refGuid = m_reference_impl
