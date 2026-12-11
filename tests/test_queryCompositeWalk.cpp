@@ -678,3 +678,19 @@ TEST_F(QueryCompositeWalk, ASumOfAFigureOfACompositeReference_IsOfItsNumber)
 	EXPECT_EQ(std::vector<ibString>{ ibValue(ibNumber(15)).GetString() },
 		Keys(wxT("SELECT SUM(T.Doc.Amount) AS Key FROM InformationRegister.Payments AS T")));
 }
+
+// A BalanceAndTurnovers joined on the right is read as the derived table it is, as the one on the left: it was scanned by
+// the name of its shape, a table no schema creates (#832: "no such table …_BalanceAndTurnovers"). A Latin alias and a
+// Cyrillic one alike.
+TEST_F(QueryCompositeWalk, AVirtualTableOnTheRightOfAJoinIsReadAsItsDerivedTable)
+{
+	FillSettlements();
+	for (const ibString& alias : { ibString(wxT("Ost")), ibString(wxT("Остатки")) }) {
+		const ibString query =
+			wxT("SELECT O.Recorder.Number AS N, SUM(ISNULL(") + alias + wxT(".AmountClosingBalance, 0)) AS S ")
+			wxT("FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS O ")
+			wxT("LEFT JOIN AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To) AS ") + alias +
+			wxT(" ON O.Doc = ") + alias + wxT(".Doc GROUP BY O.Recorder.Number ORDER BY N");
+		EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-2") }), Column(query, wxT("N"), Interval())) << alias.ToStdString();
+	}
+}
