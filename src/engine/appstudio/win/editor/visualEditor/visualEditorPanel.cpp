@@ -173,7 +173,7 @@ bool ibVisualEditorNotebook::ibVisualEditor::LoadForm(const ibProtocolNode& answ
 }
 
 void ibVisualEditorNotebook::ibVisualEditor::Draw(const ibProtocolNode& form, const ibProtocolNode& trees,
-	const ibProtocolNode& patch, long long selected)
+	const ibProtocolNode& patch, long long selected, long long attribute, long long column)
 {
 	// The trees first — a holder whose row is gone is let go of before the form's controls are.
 	m_trees = trees;
@@ -223,9 +223,16 @@ void ibVisualEditorNotebook::ibVisualEditor::Draw(const ibProtocolNode& form, co
 
 	// No control current — an attribute, a command, a layer is (SetCurrentElement): shown again where it is shown, what
 	// the server says of it received anew (the desktop's RefreshCurrentElement); one whose row is gone went with it.
+	// ⭐ …THE ATTRIBUTE THE ANSWER SHOWS made current first (a Type set, one added, pasted): another one is filled as it
+	// is selected, the one shown already received anew here — once either way. It was selected after the draw, the one
+	// before let go of so that the draw filled none (a paste filled the inspector twice, 2026-10-22), and selected again
+	// as the one shown it kept the rows it had: a Type made a dynamic list showed no Source until selected again.
 	if (m_selected == wxNOT_FOUND) {
+		ibPropertyObject* const shown = objectInspector->GetSelectedObject();
+		if (attribute != 0)
+			m_attributeTree->SelectAttribute(attribute, column);
 		ibPropertyObject* const element = GetCurrentElement();
-		if (element != nullptr && objectInspector->GetSelectedObject() == element)
+		if (element != nullptr && element == shown)
 			objectInspector->SelectObject(element, true);
 		return;
 	}

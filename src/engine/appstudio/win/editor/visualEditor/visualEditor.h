@@ -712,8 +712,10 @@ public:
 	// THE FORM AS A COMMAND LEAVES IT — drawn (by what `patch` changed; none: whole), each control built anew reading
 	// its rows and every one its values from its node, the selection the control with that id; its attributes' and its
 	// commands' trees as the server's last answer about it wrote them (`trees`: AttributeTree, CommandTree). Handed to
-	// the server as it is drawn (SaveForm) — a command's, an undo's, a redo's alike.
-	void Draw(const ibProtocolNode& form, const ibProtocolNode& trees, const ibProtocolNode& patch, long long selected);
+	// the server as it is drawn (SaveForm) — a command's, an undo's, a redo's alike. No control selected — the attribute
+	// the answer shows the current element (`attribute`, a column of it: `column`; none: 0).
+	void Draw(const ibProtocolNode& form, const ibProtocolNode& trees, const ibProtocolNode& patch, long long selected,
+		long long attribute = 0, long long column = 0);
 	// …and a control drawn as its properties say, the desktop's (ibVisualHost::UpdateControl): what of them its node does
 	// not hold put in it.
 	void UpdateControl(ibValueFrame* control);
