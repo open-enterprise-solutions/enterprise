@@ -30,6 +30,7 @@ bool ibRequestSaveFile(const ibMemoryBuffer& bytes, const ibString& name)
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::File));
 	request.SetValue(ibProtocol::ibRequest::ibFile::Caption, ibString(_("Save file")));
 	request.SetValue(ibProtocol::ibRequest::ibFile::File, id);
+	request.SetValue(ibProtocol::ibRequest::ibFile::Name, name);
 
 	// Cancelled, or not taken down — answered with no Done.
 	ibDataNode response;

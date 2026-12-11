@@ -9317,8 +9317,39 @@ msgstr ""
 msgid "SecureConnection: VerifyServerCertificate is True or False"
 msgstr ""
 
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a drawing is placed from its first cell to its last - row, col, toRow and toCol, the last not before the first"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: the drawing is no longer in the sheet"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a drawing's place is counted from the sheet's top left corner - Left, Top, Width and Height cannot be negative"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: the sheet has no drawing '%s'"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: a drawing is found by its number or its name, not by a value of the type '%s'"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: the sheet has no area or drawing '%s', and it is no address of cells in R1C1 - R2C5, R2C2:R3C5, R2, R2:R4, C4 or C4:C5, the last not before the first"
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: an area is taken from its first cell to its last - row, col, toRow and toCol, the last not before the first"
+msgstr ""
+
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:433
-msgid "Cells are counted from 0 - a row or a column cannot be negative"
+msgid "SpreadsheetDocument: cells are counted from 0 - a row or a column cannot be negative"
 msgstr ""
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp
@@ -18432,15 +18463,51 @@ msgstr ""
 msgid "Insert picture..."
 msgstr ""
 
-#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
-msgid "Insert picture"
+#: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp
+msgid "Picture..."
 msgstr ""
 
-#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
-msgid "Pictures (*.png;*.svg)|*.png;*.svg"
+#: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp
+msgid "Drawings"
 msgstr ""
 
-#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
-#, c-format
-msgid "The file '%s' is neither a PNG nor an SVG picture."
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Stretch"
+msgstr ""
+
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Proportional"
+msgstr ""
+
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Natural size"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How a script or a person finds the drawing among the sheet's drawings. Put with D and the first number no other is called by."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Size"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How the picture fills its place. Stretch: over the whole place. Proportional: as large as the place lets it with its sides kept, in the middle. Natural size: at its own size from the top left corner, cut at the place's edges."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgctxt "drawing border"
+msgid "Line"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "The line drawn round the drawing's box: none (the default), solid, dotted or dashed. Printed as shown."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "The colour of the line round the drawing's box. Unset: the default line colour."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridProperty.cpp
+msgid "The picture shown: one of the engine's, one of the application's (read anew where the template is taken out of it, so a change to it shows), or one from a file, kept in the template."
 msgstr ""

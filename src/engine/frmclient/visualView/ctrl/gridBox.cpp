@@ -12,13 +12,16 @@
 #include "frmclient/visualView/commandBar.h"
 #include "frmclient/backend/serialize/dataProtocol.h"           // the sheet as the wire brought it
 #include "frmclient/docView/templates/docViewSpreadsheet.h"    // the document it holds, and its view
+#include "protocol/protocolStudio.h"                            // ibProtocol::ibSchema::ibProperties — a template's pictures
 
 namespace {
 
 // THE ROWS [first, first + count) OF THE SHEET as the server gave them — their node (none: refused or not given), the
-// version they were read at and the rows the sheet has. Asked on the box's thread, a part after another.
+// version they were read at and the rows the sheet has; with the first rows of a template's, the pictures a picture of it
+// is chosen from (Pictures, ClassPictures — a picture property's row's). Asked on the box's thread, a part after another.
 struct ibSheetRows {
 	std::shared_ptr<ibDataNode> sheet;
+	ibDataNode pictures;
 	long long read = -1;
 	int rows = 0;
 };
@@ -36,6 +39,11 @@ ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, in
 			ibReadProtocolNode(answer.FindChild(ibProtocol::ibForm::ibSpreadsheet::Sheet), *fetched.sheet);
 			fetched.rows = static_cast<int>(answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Rows));
 			fetched.read = answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Version);
+			for (const char* const name : { ibProtocol::ibSchema::ibProperties::Pictures, ibProtocol::ibSchema::ibProperties::ClassPictures }) {
+				ibDataValue list;
+				if (ibReadProtocolValue(answer, name, list))
+					fetched.pictures.SetProperty(name, list);
+			}
 		}
 	}
 	catch (const ibCoreException&) {
@@ -49,7 +57,7 @@ ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, in
 // the parts it changed.
 std::vector<ibDataValue> ibSheetParts(const ibSpreadsheetDescription& spreadsheetDesc, int partRows)
 {
-	std::vector<ibDataValue> parts(std::max((spreadsheetDesc.GetNumberRows() + partRows - 1) / partRows, 1));
+	std::vector<ibDataValue> parts(std::max((spreadsheetDesc.GetShownRows() + partRows - 1) / partRows, 1));
 	for (std::size_t part = 0; part < parts.size(); ++part)
 		ibSpreadsheetDescriptionMemory::WriteNode(parts[part], spreadsheetDesc, static_cast<int>(part) * partRows, partRows);
 	return parts;
@@ -176,6 +184,7 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 			long long read = version;
 			bool whole = false;
 			std::vector<ibDataValue> parts;
+			ibDataNode pictures;
 			try {
 				for (int first = 0; !alive.expired(); first += s_partRows) {
 					const ibSheetRows fetched = ibFetchSheetRows(fetcher, version, first, s_partRows);
@@ -183,6 +192,7 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 						break;
 					if (first == 0) {
 						read = fetched.read;
+						pictures = fetched.pictures;
 						ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(fetched.sheet), spreadsheetDesc);
 					}
 					else
@@ -207,9 +217,9 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 			}
 			document->EnableEditing(!readOnly);
 			wxTheApp->CallAfter([this, alive, version, read, document = whole ? document : std::shared_ptr<ibSpreadsheetObject>(),
-				parts = std::move(parts)]() mutable {
+				parts = std::move(parts), pictures = std::move(pictures)]() mutable {
 				if (alive.lock())
-					OnSheetFetched(version, read, document, std::move(parts));
+					OnSheetFetched(version, read, document, std::move(parts), pictures);
 			});
 		});
 	}
@@ -241,7 +251,7 @@ wxWindow* ibValueGridBox::GetWindow() const
 //*******************************************************************
 
 void ibValueGridBox::OnSheetFetched(long long version, long long read, const std::shared_ptr<ibSpreadsheetObject>& document,
-	std::vector<ibDataValue> parts)
+	std::vector<ibDataValue> parts, const ibDataNode& pictures)
 {
 	ibGridEditor* const gridWindow = m_gridView->GetGridCtrl();
 	if (gridWindow == nullptr)
@@ -253,6 +263,7 @@ void ibValueGridBox::OnSheetFetched(long long version, long long read, const std
 	if (document != nullptr) {
 		m_version = read;
 		m_parts = std::move(parts);
+		gridWindow->SetPictureChoices(pictures);
 		m_gridDocument->SetSpreadsheetDocument(document);
 		// …edited or only read as the State says now — it may have said otherwise while the sheet was on its way.
 		EnableEditing(m_editable);
@@ -280,10 +291,10 @@ void ibValueGridBox::EnableEditing(bool editable)
 
 // ⭐ THE SHEET CHANGED HERE IS HANDED TO THE SERVER — each part of it that is not as it was read, in the form it came
 // in: the server's rows from then on, and a document's tab marked modified by the server. Rows past the sheet the server
-// has are parts of their own, empty there.
+// has are parts of their own, empty there — on to the pictures' corners, as the server counts them (GetShownRows).
 void ibValueGridBox::OnSheetModified(const ibSpreadsheetDescription& spreadsheetDesc)
 {
-	const std::size_t parts = static_cast<std::size_t>((spreadsheetDesc.GetNumberRows() + s_partRows - 1) / s_partRows);
+	const std::size_t parts = static_cast<std::size_t>((spreadsheetDesc.GetShownRows() + s_partRows - 1) / s_partRows);
 	if (parts > m_parts.size())
 		m_parts.resize(parts);
 

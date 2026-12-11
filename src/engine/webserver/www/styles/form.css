@@ -203,9 +203,11 @@ oes-clientform [disabled] {
 	display: none !important;
 }
 
+/* An application's picture comes as it is kept, a logo or a seal of hundreds: each place its icon stands in says 16. */
 .command-bar wa-button img,
 oes-button wa-button img,
-wa-tab img {
+wa-tab img,
+wa-dropdown-item img[slot='icon'] {
 	width: 16px;
 	height: 16px;
 }
@@ -996,11 +998,13 @@ oes-spreadsheet {
 	padding: 0.25rem 0.5rem 0.5rem;
 }
 
+/* What is seen is kept in place by the sheet itself as the rows drawn change (sheet.js, SheetGrid.fill). */
 oes-spreadsheet .sheet-host {
 	flex: 1 1 auto;
 	min-height: 8rem;
 	contain: size;   /* its height is the form's, as a table's is */
 	overflow: auto;
+	overflow-anchor: none;
 	background: var(--oes-sheet-bg);
 	border: 1px solid var(--oes-border);
 }
@@ -1060,6 +1064,12 @@ oes-spreadsheet .selection-summary {
 	height: 15px;
 }
 
+/* The rows above and below those drawn, a row each as high as they are (sheet.js, SheetGrid.setSpacers): one cell, no
+   lines, nothing in it. */
+.sheet tr.spacer > td {
+	padding: 0;
+}
+
 /* The text 2px off the cell's sides — the grid's margin and its renderer's pixel (gridEditorDoc.cpp, chromeWrapping). */
 .sheet td {
 	padding: 1px 2px 0;
@@ -1070,14 +1080,14 @@ oes-spreadsheet .selection-summary {
 }
 
 /* A text runs on over the empty cell beside it, as the desktop's grid draws it — a report's title is one cell. */
-/* A cell a picture starts in lets it out over the cells after it (sheet.js, drawPictures): it is placed from the cell's
+/* A cell a drawing starts in lets its box out over the cells after it (sheet.js, SheetGrid): it is placed from the cell's
    corner, over what the cells hold, and takes no click from them. */
-.sheet td.pictured {
+.sheet td.anchored {
 	position: relative;
 	overflow: visible;
 }
 
-.sheet td.pictured > img.picture {
+.sheet td.anchored > .drawing {
 	position: absolute;
 	z-index: 1;
 	pointer-events: none;
@@ -1373,7 +1383,8 @@ oes-spreadsheet .selection-summary {
 
 	.sheet tr.labels,
 	.sheet tr.col-folds,
-	.sheet tr.filler {
+	.sheet tr.filler,
+	.sheet tr.spacer {
 		display: none;
 	}
 

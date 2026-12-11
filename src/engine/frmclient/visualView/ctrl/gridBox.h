@@ -39,9 +39,10 @@ public:
 private:
 
 	// The sheet of a version read whole — `read` the version it came at, its parts as the server has them (kept for a
-	// sheet that takes edits); none: refused, not given, or composed again on its way — put on show on the window's thread.
+	// sheet that takes edits), the pictures a picture of it is chosen from (a template's); none: refused, not given, or
+	// composed again on its way — put on show on the window's thread.
 	void OnSheetFetched(long long version, long long read, const std::shared_ptr<ibSpreadsheetObject>& document,
-		std::vector<ibDataValue> parts);
+		std::vector<ibDataValue> parts, const ibDataNode& pictures);
 	// The document changed — each part of it that changed, as the editor left it, handed over.
 	void OnSheetModified(const struct ibSpreadsheetDescription& spreadsheetDesc);
 	void OnCellLeftClick(ibGridEvent& event);

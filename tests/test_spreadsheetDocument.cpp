@@ -1593,7 +1593,8 @@ TEST(SpreadsheetDocument, Write_ANameNoFormatWritesIsRefusedByName)
 }
 
 ////////////////////////////////////////////////////////////////////////////
-// PICTURES OVER THE CELLS — held by two corners, stored with the sheet, taken out with an area and put with it.
+// DRAWINGS OVER THE CELLS — a box held by two corners, showing what its type says (a picture), stored with the sheet,
+// taken out with an area and put with it.
 ////////////////////////////////////////////////////////////////////////////
 
 #include "core/memory/memoryStream.h"     // ibWriterMemory / ibReaderMemory — the clipboard's form
@@ -1610,20 +1611,20 @@ ibPicture TestPicture()
 		ibT("<rect width=\"4\" height=\"2\" fill=\"red\"/></svg>"));
 }
 
-ibSpreadsheetPictureDescription PictureAt(int fromRow, int fromCol, int toRow, int toCol, const ibString& name = ibString())
+ibSpreadsheetDrawingDescription DrawingAt(int fromRow, int fromCol, int toRow, int toCol, const ibString& name = ibString())
 {
-	ibSpreadsheetPictureDescription picture;
-	picture.m_name = name;
-	picture.m_picture = TestPicture();
-	picture.m_from.m_row = fromRow, picture.m_from.m_col = fromCol, picture.m_from.m_rowOffset = 3, picture.m_from.m_colOffset = 5;
-	picture.m_to.m_row = toRow, picture.m_to.m_col = toCol, picture.m_to.m_rowOffset = 7;
-	picture.m_size = ibPictureSize_Proportional;
-	return picture;
+	ibSpreadsheetDrawingDescription drawing;
+	drawing.m_name = name;
+	drawing.m_picture.m_picture = TestPicture();
+	drawing.m_from.m_row = fromRow, drawing.m_from.m_col = fromCol, drawing.m_from.m_rowOffset = 3, drawing.m_from.m_colOffset = 5;
+	drawing.m_to.m_row = toRow, drawing.m_to.m_col = toCol, drawing.m_to.m_rowOffset = 7;
+	drawing.m_picture.m_size = ibPictureSize_Proportional;
+	return drawing;
 }
 
-// Told of the pictures and of nothing else.
-struct PictureCounting : ibSpreadsheetNotifier {
-	explicit PictureCounting(int* told) : m_told(told) {}
+// Told of the drawings and of nothing else.
+struct DrawingCounting : ibSpreadsheetNotifier {
+	explicit DrawingCounting(int* told) : m_told(told) {}
 	void ClearSpreadsheet() override {}
 	void EnableEditing(bool) override {}
 	void EnableGridLines(bool) override {}
@@ -1653,37 +1654,37 @@ struct PictureCounting : ibSpreadsheetNotifier {
 	void SetCellValue(int, int, const ibString&) override {}
 	void PutArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
 	void JoinArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
-	void PicturesChanged() override { ++*m_told; }
+	void DrawingsChanged() override { ++*m_told; }
 	int* m_told;
 };
 
 } // namespace
 
-TEST(SpreadsheetDocument, Picture_TheNodeKeepsItsCornersItsFillItsNameAndItsBytes)
+TEST(SpreadsheetDocument, Drawing_TheNodeKeepsItsCornersItsFillItsNameAndItsBytes)
 {
 	ibSpreadsheetDescription source;
 	source.SetCellValue(0, 0, wxT("Body diagram"));
-	source.AddPicture(PictureAt(1, 2, 6, 8, wxT("Diagram")));
+	source.AddDrawing(DrawingAt(1, 2, 6, 8, wxT("Diagram")));
 
 	ibDataValue node;
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(node, source));
 	ibSpreadsheetDescription read;
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(node, read));
 
-	ASSERT_EQ(1, read.GetPictureCount());
-	EXPECT_TRUE(*read.GetPictureByIdx(0) == *source.GetPictureByIdx(0));
-	EXPECT_TRUE(read == source) << "a sheet with a picture compares by it";
+	ASSERT_EQ(1, read.GetDrawingCount());
+	EXPECT_TRUE(*read.GetDrawingByIdx(0) == *source.GetDrawingByIdx(0));
+	EXPECT_TRUE(read == source) << "a sheet with a drawing compares by it";
 	EXPECT_FALSE(read.IsEmptySpreadsheet());
 
 	read.ClearSpreadsheet();
-	EXPECT_EQ(0, read.GetPictureCount()) << "a cleared sheet has no pictures";
+	EXPECT_EQ(0, read.GetDrawingCount()) << "a cleared sheet has no drawings";
 }
 
-TEST(SpreadsheetDocument, Picture_TheClipboardsFormKeepsItToo)
+TEST(SpreadsheetDocument, Drawing_TheClipboardsFormKeepsItToo)
 {
 	ibSpreadsheetDescription source;
 	source.SetCellValue(0, 0, wxT("x"));
-	source.AddPicture(PictureAt(0, 0, 2, 2, wxT("Logo")));
+	source.AddDrawing(DrawingAt(0, 0, 2, 2, wxT("Logo")));
 
 	ibWriterMemory writer;
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, source));
@@ -1693,13 +1694,58 @@ TEST(SpreadsheetDocument, Picture_TheClipboardsFormKeepsItToo)
 	EXPECT_TRUE(read == source);
 }
 
-TEST(SpreadsheetDocument, Picture_APartOfTheRowsCarriesThePicturesThatStartInIt)
+// ⭐ ONE PUT WITH NO NAME IS NAMED D AND THE FIRST NUMBER FREE — the case not minded, a name given kept, a number freed
+// taken again.
+TEST(SpreadsheetDocument, Drawing_OneWithNoNameIsNamedDAndTheFirstNumberFree)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.AddDrawing(DrawingAt(0, 0, 1, 1));
+	sheet.AddDrawing(DrawingAt(0, 0, 1, 1, wxT("d2")));
+	sheet.AddDrawing(DrawingAt(0, 0, 1, 1));
+	ASSERT_EQ(3, sheet.GetDrawingCount());
+	EXPECT_EQ(wxT("D1"), sheet.GetDrawingByIdx(0)->m_name);
+	EXPECT_EQ(wxT("d2"), sheet.GetDrawingByIdx(1)->m_name) << "a name given is kept";
+	EXPECT_EQ(wxT("D3"), sheet.GetDrawingByIdx(2)->m_name) << "d2 is D2's, whatever its case";
+
+	sheet.DeleteDrawing(0);
+	sheet.AddDrawing(DrawingAt(0, 0, 1, 1));
+	EXPECT_EQ(wxT("D1"), sheet.GetDrawingByIdx(2)->m_name) << "the number freed is taken again";
+}
+
+// ⭐ A TYPE A BUILD DOES NOT KNOW IS STEPPED OVER, in both forms — its content behind its length in the clipboard's, its
+// own child in the node — and the drawings after it read as they were: a type added later (a chart) asks no new format.
+TEST(SpreadsheetDocument, Drawing_ATypeItDoesNotKnowIsSteppedOver)
+{
+	ibSpreadsheetDescription source;
+	source.SetCellValue(0, 0, wxT("x"));
+	ibSpreadsheetDrawingDescription later = DrawingAt(0, 0, 1, 1, wxT("Chart"));
+	later.m_type = static_cast<ibSpreadsheetDrawingType>(7);
+	source.AddDrawing(later);
+	source.AddDrawing(DrawingAt(2, 0, 4, 2, wxT("Logo")));
+
+	ibWriterMemory writer;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, source));
+	ibReaderMemory reader(writer.buffer());
+	ibSpreadsheetDescription fromData;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::LoadData(reader, fromData));
+	ASSERT_EQ(1, fromData.GetDrawingCount());
+	EXPECT_TRUE(*fromData.GetDrawingByIdx(0) == *source.GetDrawingByIdx(1)) << "the clipboard's form";
+
+	ibDataValue node;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(node, source));
+	ibSpreadsheetDescription fromNode;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(node, fromNode));
+	ASSERT_EQ(1, fromNode.GetDrawingCount());
+	EXPECT_TRUE(*fromNode.GetDrawingByIdx(0) == *source.GetDrawingByIdx(1)) << "the node";
+}
+
+TEST(SpreadsheetDocument, Drawing_APartOfTheRowsCarriesTheDrawingsThatStartInIt)
 {
 	ibSpreadsheetDescription source;
 	for (int row = 0; row < 10; row++)
 		source.SetCellValue(row, 0, wxT("line"));
-	source.AddPicture(PictureAt(2, 0, 4, 1, wxT("early")));
-	source.AddPicture(PictureAt(7, 0, 12, 1, wxT("late")));   // runs on past the sheet's last row
+	source.AddDrawing(DrawingAt(2, 0, 4, 1, wxT("early")));
+	source.AddDrawing(DrawingAt(7, 0, 12, 1, wxT("late")));   // runs on past the sheet's last row
 
 	ibDataValue first, second;
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(first, source, 0, 5));
@@ -1707,30 +1753,30 @@ TEST(SpreadsheetDocument, Picture_APartOfTheRowsCarriesThePicturesThatStartInIt)
 
 	ibSpreadsheetDescription read;
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(first, read, 0, 5));
-	ASSERT_EQ(1, read.GetPictureCount());
-	EXPECT_EQ(wxT("early"), read.GetPictureByIdx(0)->m_name);
+	ASSERT_EQ(1, read.GetDrawingCount());
+	EXPECT_EQ(wxT("early"), read.GetDrawingByIdx(0)->m_name);
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(second, read, 5, 5));
-	ASSERT_EQ(2, read.GetPictureCount());
+	ASSERT_EQ(2, read.GetDrawingCount());
 
-	// …and the first part read again takes the place of what stood in its rows: one picture there, not two
+	// …and the first part read again takes the place of what stood in its rows: one drawing there, not two
 	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(first, read, 0, 5));
-	EXPECT_EQ(2, read.GetPictureCount());
+	EXPECT_EQ(2, read.GetDrawingCount());
 }
 
-// ⭐ THE TEMPLATE'S WAY: an area taken out takes the pictures whose top left corner stands in it, moved to the area's
+// ⭐ THE TEMPLATE'S WAY: an area taken out takes the drawings whose top left corner stands in it, moved to the area's
 // origin; put below and joined to the right, they move with its cells.
-TEST(SpreadsheetDocument, Picture_AnAreaTakesThePicturesStartingInItAndPutsThemWithItsCells)
+TEST(SpreadsheetDocument, Drawing_AnAreaTakesTheDrawingsStartingInItAndPutsThemWithItsCells)
 {
 	auto templateDoc = MakeDocument();
 	for (int row = 0; row < 8; row++)
 		templateDoc->SetCellValue(row, 0, wxT("t"));
 	templateDoc->GetSpreadsheetDesc().AddRowArea(wxT("Diagram"), 3, 5);
-	templateDoc->AddPicture(PictureAt(4, 1, 9, 3, wxT("inside")));    // runs on below the area
-	templateDoc->AddPicture(PictureAt(1, 1, 2, 2, wxT("outside")));
+	templateDoc->AddDrawing(DrawingAt(4, 1, 9, 3, wxT("inside")));    // runs on below the area
+	templateDoc->AddDrawing(DrawingAt(1, 1, 2, 2, wxT("outside")));
 
 	auto area = std::make_shared<ibSpreadsheetObject>(templateDoc->GetAreaByName(wxT("Diagram"), wxEmptyString));
-	ASSERT_EQ(1, area->GetSpreadsheetDesc().GetPictureCount());
-	const ibSpreadsheetPictureDescription taken = *area->GetSpreadsheetDesc().GetPictureByIdx(0);
+	ASSERT_EQ(1, area->GetSpreadsheetDesc().GetDrawingCount());
+	const ibSpreadsheetDrawingDescription taken = *area->GetSpreadsheetDesc().GetDrawingByIdx(0);
 	EXPECT_EQ(wxT("inside"), taken.m_name);
 	EXPECT_EQ(1, taken.m_from.m_row) << "row 4 of the template is row 1 of an area starting at row 3";
 	EXPECT_EQ(6, taken.m_to.m_row);
@@ -1739,38 +1785,94 @@ TEST(SpreadsheetDocument, Picture_AnAreaTakesThePicturesStartingInItAndPutsThemW
 	auto result = MakeDocument();
 	result->PutArea(area);
 	result->PutArea(area);
-	ASSERT_EQ(2, result->GetSpreadsheetDesc().GetPictureCount());
-	EXPECT_EQ(1, result->GetSpreadsheetDesc().GetPictureByIdx(0)->m_from.m_row);
-	EXPECT_EQ(4, result->GetSpreadsheetDesc().GetPictureByIdx(1)->m_from.m_row) << "the second copy three rows down";
+	ASSERT_EQ(2, result->GetSpreadsheetDesc().GetDrawingCount());
+	EXPECT_EQ(1, result->GetSpreadsheetDesc().GetDrawingByIdx(0)->m_from.m_row);
+	EXPECT_EQ(4, result->GetSpreadsheetDesc().GetDrawingByIdx(1)->m_from.m_row) << "the second copy three rows down";
 
 	const int colsBefore = result->GetNumberCols();
 	result->JoinArea(area);
-	ASSERT_EQ(3, result->GetSpreadsheetDesc().GetPictureCount());
-	EXPECT_EQ(1 + colsBefore, result->GetSpreadsheetDesc().GetPictureByIdx(2)->m_from.m_col) << "joined to the right";
+	ASSERT_EQ(3, result->GetSpreadsheetDesc().GetDrawingCount());
+	EXPECT_EQ(1 + colsBefore, result->GetSpreadsheetDesc().GetDrawingByIdx(2)->m_from.m_col) << "joined to the right";
 
 	// …and by coordinates the same: the rectangle's rows and columns
 	const ibSpreadsheetDescription byPlace = templateDoc->GetArea(4, 5, 1, 2);
-	ASSERT_EQ(1, byPlace.GetPictureCount());
-	EXPECT_EQ(0, byPlace.GetPictureByIdx(0)->m_from.m_row);
-	EXPECT_EQ(0, byPlace.GetPictureByIdx(0)->m_from.m_col);
+	ASSERT_EQ(1, byPlace.GetDrawingCount());
+	EXPECT_EQ(0, byPlace.GetDrawingByIdx(0)->m_from.m_row);
+	EXPECT_EQ(0, byPlace.GetDrawingByIdx(0)->m_from.m_col);
 }
 
-TEST(SpreadsheetDocument, Picture_AVerbTellsWhatShowsTheSheet)
+// ⭐ WHERE A PICTURE COMES FROM AND THE LINE ROUND ITS BOX GO WITH IT — the engine's by its id, the application's by its
+// guid, a file's with its bytes — through the node a sheet travels in and the clipboard's form alike.
+TEST(SpreadsheetDocument, Drawing_ItsPicturesSourceAndItsLineTravelInBothForms)
+{
+	ibPictureDescription file;
+	file.m_type = ibPictureType::eFromFile;
+	file.m_img_data.m_img_name = "logo.svg";
+	const ibPictureDescription sources[] = { ibPictureDescription(ibPictureId(42)), ibPictureDescription(ibGuid(ibGuid::newGuid())), file };
+	for (const ibPictureDescription& source : sources) {
+		ibSpreadsheetDescription sheet;
+		sheet.SetCellValue(0, 0, wxT("x"));
+		ibSpreadsheetDrawingDescription drawing = DrawingAt(0, 0, 2, 2, wxT("Logo"));
+		drawing.m_picture.SetPicture(source, TestPicture());
+		drawing.m_border.m_style = ibPenStyle_Dot;
+		drawing.m_border.m_width = 2;
+		drawing.m_border.m_colour = ibColour(255, 0, 0);
+		sheet.AddDrawing(drawing);
+
+		ibDataValue node;
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(node, sheet));
+		ibSpreadsheetDescription fromNode;
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(node, fromNode));
+		ASSERT_EQ(1, fromNode.GetDrawingCount());
+		EXPECT_TRUE(*fromNode.GetDrawingByIdx(0) == drawing) << "the node, a source of type " << source.m_type;
+
+		ibWriterMemory writer;
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, sheet));
+		ibReaderMemory reader(writer.buffer());
+		ibSpreadsheetDescription fromData;
+		ASSERT_TRUE(ibSpreadsheetDescriptionMemory::LoadData(reader, fromData));
+		ASSERT_EQ(1, fromData.GetDrawingCount());
+		EXPECT_TRUE(*fromData.GetDrawingByIdx(0) == drawing) << "the clipboard's form, a source of type " << source.m_type;
+	}
+}
+
+// …A FILE'S SOURCE CARRIES THE PICTURE'S BYTES AND ITS SIZE, set with it: what it says and what is drawn are one.
+TEST(SpreadsheetDocument, Picture_AFilesSourceIsThePictureItself)
+{
+	ibPictureDescription source;
+	source.m_type = ibPictureType::eFromFile;
+	source.m_img_data.m_img_name = "logo.svg";
+	ibSpreadsheetPictureDescription picture;
+	picture.SetPicture(source, TestPicture());
+
+	const ibMemoryBuffer& bytes = picture.m_picture.GetData();
+	EXPECT_EQ(std::string(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen()), picture.m_pictureDesc.m_img_data.m_img_buffer);
+	EXPECT_EQ(4u, picture.m_pictureDesc.m_img_data.m_width);
+	EXPECT_EQ(2u, picture.m_pictureDesc.m_img_data.m_height);
+	EXPECT_EQ("logo.svg", picture.m_pictureDesc.m_img_data.m_img_name);
+
+	// …and the engine's names it alone: the bytes are what it was read as
+	picture.SetPicture(ibPictureDescription(ibPictureId(42)), TestPicture());
+	EXPECT_TRUE(picture.m_pictureDesc.m_img_data.m_img_buffer.empty());
+	EXPECT_EQ(ibPictureId(42), picture.m_pictureDesc.m_class_identifier);
+}
+
+TEST(SpreadsheetDocument, Drawing_AVerbTellsWhatShowsTheSheet)
 {
 	int told = 0;
 	auto doc = MakeDocument();
-	auto notifier = doc->AddNotifier<PictureCounting>(&told);
-	doc->AddPicture(PictureAt(0, 0, 1, 1));
-	doc->SetPicture(0, PictureAt(0, 0, 2, 2));
-	doc->DeletePicture(0);
-	doc->DeletePicture(0);   // nothing there: nothing told
+	auto notifier = doc->AddNotifier<DrawingCounting>(&told);
+	doc->AddDrawing(DrawingAt(0, 0, 1, 1));
+	doc->SetDrawing(0, DrawingAt(0, 0, 2, 2));
+	doc->DeleteDrawing(0);
+	doc->DeleteDrawing(0);   // nothing there: nothing told
 	EXPECT_EQ(3, told);
-	EXPECT_EQ(0, doc->GetSpreadsheetDesc().GetPictureCount());
+	EXPECT_EQ(0, doc->GetSpreadsheetDesc().GetDrawingCount());
 }
 
-TEST(SpreadsheetDocument, Picture_ItFillsItsPlaceAsItsSizeSays)
+TEST(SpreadsheetDocument, Picture_ItFillsItsBoxAsItsSizeSays)
 {
-	ibSpreadsheetPictureDescription picture = PictureAt(0, 0, 1, 1);   // 4 x 2
+	ibSpreadsheetPictureDescription picture = DrawingAt(0, 0, 1, 1).m_picture;   // 4 x 2
 	ibRect drawn;
 
 	picture.m_size = ibPictureSize_Stretch;
@@ -1790,11 +1892,33 @@ TEST(SpreadsheetDocument, Picture_ItFillsItsPlaceAsItsSizeSays)
 	EXPECT_FALSE(picture.GetDrawRect(ibSize(10, 10), drawn)) << "no picture, nothing to draw";
 }
 
+// AN OFFSET LARGER THAN ITS CELL RUNS ON INTO THE NEXT ONES — the point is where the sum ends, a hidden row passed over,
+// and the sheet is shown on to it: a drawing there is printed whole, not cut at the row its corner names.
+TEST(SpreadsheetDocument, Drawing_AnOffsetPastItsCellRunsOnIntoTheNextOnes)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, wxT("Body diagram"));
+	sheet.SetRowSize(7, 0);   // hidden
+	ibSpreadsheetDrawingDescription drawing = DrawingAt(1, 0, 5, 1);
+	drawing.m_to.m_rowOffset = 100;   // rows of the default height from row 5 on: six of them and 10 into the next
+	drawing.m_to.m_colOffset = s_defaultColWidth + 5;
+	sheet.AddDrawing(drawing);
+
+	const ibSpreadsheetAnchor point = sheet.GetAnchorPoint(drawing.m_to);
+	EXPECT_EQ(12, point.m_row) << "rows 5, 6, 8, 9, 10, 11 passed, the hidden 7 among them";
+	EXPECT_EQ(10, point.m_rowOffset);
+	EXPECT_EQ(2, point.m_col);
+	EXPECT_EQ(5, point.m_colOffset);
+
+	EXPECT_EQ(13, sheet.GetShownRows()) << "on to the row the corner ends inside";
+	EXPECT_EQ(3, sheet.GetShownCols());
+}
+
 TEST(SpreadsheetDocument, Write_AnXlsxCarriesAPictureAsTheSheetsDrawing)
 {
 	ibSpreadsheetDescription sheet;
 	sheet.SetCellValue(0, 0, wxT("Body diagram"));
-	sheet.AddPicture(PictureAt(1, 0, 6, 4, wxT("Diagram")));
+	sheet.AddDrawing(DrawingAt(1, 0, 6, 4, wxT("Diagram")));
 
 	const ibSheetFormat* const format = ibSheetFormatFor(wxT("sheet.xlsx"));
 	ASSERT_NE(nullptr, format);
@@ -1809,4 +1933,336 @@ TEST(SpreadsheetDocument, Write_AnXlsxCarriesAPictureAsTheSheetsDrawing)
 	ibSpreadsheetDescription read;
 	ASSERT_TRUE(format->Read(in, read));
 	EXPECT_EQ(wxT("Body diagram"), read.GetCellValue(0, 0));
+}
+
+////////////////////////////////////////////////////////////////////////////
+// A SCRIPT'S DRAWINGS (SpreadsheetDocument.Drawings) — added, placed over cells, found by number or name, filled by
+// their type's own members and taken away, each change going into the sheet itself.
+////////////////////////////////////////////////////////////////////////////
+
+#include "backend/system/value/valuePicture.h"   // ibValuePicture — a drawing's picture as a script gives it
+
+namespace {
+
+ibValue Number(int number) { return ibValue(ibNumber(number)); }
+ibValue Text(const ibString& text) { return ibValue(text); }
+
+// A member of the sheet's runtime, read and written and called the way a script's statement reaches it.
+ibValue Member(const ibValue& owner, const ibString& name)
+{
+	ibValue answer;
+	ibValue* const held = owner.GetRef();
+	EXPECT_TRUE(held->GetPropVal(held->FindProp(name), answer)) << name;
+	return answer;
+}
+
+void SetMember(const ibValue& owner, const ibString& name, const ibValue& value)
+{
+	ibValue* const held = owner.GetRef();
+	EXPECT_TRUE(held->SetPropVal(held->FindProp(name), value)) << name;
+}
+
+ibValue Called(const ibValue& owner, const ibString& name, std::vector<ibValue> args)
+{
+	std::vector<ibValue*> params;
+	for (ibValue& arg : args)
+		params.push_back(&arg);
+	ibValue answer;
+	ibValue* const held = owner.GetRef();
+	EXPECT_TRUE(held->CallAsFunc(held->FindMethod(name), answer, params.data(), static_cast<long>(params.size()))) << name;
+	return answer;
+}
+
+void Did(const ibValue& owner, const ibString& name, std::vector<ibValue> args)
+{
+	std::vector<ibValue*> params;
+	for (ibValue& arg : args)
+		params.push_back(&arg);
+	ibValue* const held = owner.GetRef();
+	EXPECT_TRUE(held->CallAsProc(held->FindMethod(name), params.data(), static_cast<long>(params.size()))) << name;
+}
+
+ibValue PictureType() { return ibValue::CreateEnumObject<ibValueEnumSpreadsheetDrawingType>(ibDrawingType_Picture); }
+
+} // namespace
+
+TEST(SpreadsheetDocument, Drawing_AScriptAddsOneNamedDAndPlacesItOverTheCellsItNames)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue drawings = Member(ibValue(document), wxT("Drawings"));
+	const ibValue logo = Called(drawings, wxT("Add"), { PictureType() });
+
+	const ibSpreadsheetDescription& sheet = document->GetSpreadsheetDesc();
+	ASSERT_EQ(1, sheet.GetDrawingCount());
+	EXPECT_EQ(wxT("D1"), sheet.GetDrawingByIdx(0)->m_name) << "named as one inserted in the editor is";
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_to == (ibSpreadsheetAnchor{ 1, 1, 0, 0 })) << "on the first cell till placed";
+	EXPECT_EQ(wxT("D1"), Member(logo, wxT("Name")).GetString());
+	EXPECT_EQ(ibDrawingType_Picture, Member(logo, wxT("Type")).ConvertToEnumValue<ibSpreadsheetDrawingType>());
+
+	// …over rows 1 to 4 and columns 2 and 3, both ends included: its bottom right corner is the one after the last cell
+	Did(logo, wxT("Place"), { Number(1), Number(2), Number(4), Number(3) });
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_from == (ibSpreadsheetAnchor{ 1, 2, 0, 0 }));
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_to == (ibSpreadsheetAnchor{ 5, 4, 0, 0 }));
+	EXPECT_EQ(1, Called(drawings, wxT("Count"), {}).GetInteger());
+
+	EXPECT_THROW(Did(logo, wxT("Place"), { Number(-1), Number(0), Number(1), Number(1) }), ibBackendRuntimeException);
+	EXPECT_THROW(Did(logo, wxT("Place"), { Number(3), Number(0), Number(2), Number(1) }), ibBackendRuntimeException)
+		<< "the last cell before the first";
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_from == (ibSpreadsheetAnchor{ 1, 2, 0, 0 })) << "a refused place changes nothing";
+}
+
+// ⭐ WHAT A DRAWING SHOWS IS ITS TYPE'S — a picture has Picture and PictureSize, and a file's picture is kept at its own
+// size: through the server's picture door it came out at an icon's 16 x 16.
+TEST(SpreadsheetDocument, Drawing_APictureTakesItsPictureAtItsOwnSizeAndHowItFillsItsBox)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue logo = Called(Member(ibValue(document), wxT("Drawings")), wxT("Add"), { PictureType() });
+	ASSERT_NE(ibNOT_FOUND, logo.GetRef()->FindProp(wxT("Picture")));
+	ASSERT_NE(ibNOT_FOUND, logo.GetRef()->FindProp(wxT("PictureSize")));
+
+	ibPictureDescription file;
+	file.m_type = ibPictureType::eFromFile;
+	file.m_img_data.m_img_name = "logo.svg";
+	const ibPicture picture = TestPicture();
+	const ibMemoryBuffer& bytes = picture.GetData();
+	file.m_img_data.m_img_buffer.assign(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen());
+	SetMember(logo, wxT("Picture"), ibValue::CreateObjectValue<ibValuePicture>(file));
+	SetMember(logo, wxT("PictureSize"), ibValue::CreateEnumObject<ibValueEnumSpreadsheetPictureSize>(ibPictureSize_Natural));
+	SetMember(logo, wxT("Name"), Text(wxT("Logo")));
+
+	const ibSpreadsheetDrawingDescription& drawn = *document->GetSpreadsheetDesc().GetDrawingByIdx(0);
+	EXPECT_EQ(wxT("Logo"), drawn.m_name);
+	EXPECT_EQ(wxT("Logo"), logo.GetString()) << "String(drawing) is its name";
+	EXPECT_EQ(ibPictureSize_Natural, drawn.m_picture.m_size);
+	EXPECT_EQ(4, drawn.m_picture.m_picture.GetSize().m_width) << "the file's picture at its own size";
+	EXPECT_EQ(2, drawn.m_picture.m_picture.GetSize().m_height);
+	EXPECT_EQ(ibPictureType::eFromFile, drawn.m_picture.m_pictureDesc.m_type);
+
+	const ibValuePicture* const read = Member(logo, wxT("Picture")).ConvertToType<ibValuePicture>();
+	ASSERT_NE(nullptr, read);
+	EXPECT_EQ("logo.svg", read->GetPictureDesc().m_img_data.m_img_name);
+	EXPECT_EQ(ibPictureSize_Natural, Member(logo, wxT("PictureSize")).ConvertToEnumValue<ibSpreadsheetPictureSize>());
+}
+
+TEST(SpreadsheetDocument, Drawing_AScriptFindsOneByItsNumberOrItsNameAndTakesItAway)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue drawings = Member(ibValue(document), wxT("Drawings"));
+	const ibValue logo = Called(drawings, wxT("Add"), { PictureType() });
+	SetMember(logo, wxT("Name"), Text(wxT("Logo")));
+	Called(drawings, wxT("Add"), { PictureType() });   // D1: no other is called so now
+
+	EXPECT_EQ(wxT("D1"), Member(Called(drawings, wxT("Get"), { Number(1) }), wxT("Name")).GetString());
+	EXPECT_EQ(wxT("Logo"), Member(Called(drawings, wxT("Get"), { Text(wxT("LOGO")) }), wxT("Name")).GetString()) << "case aside";
+	EXPECT_EQ(ibValueTypes::TYPE_EMPTY, Called(drawings, wxT("Get"), { Text(wxT("Seal")) }).GetType()) << "none such: Undefined";
+	EXPECT_EQ(ibValueTypes::TYPE_EMPTY, Called(drawings, wxT("Get"), { Number(2) }).GetType());
+	EXPECT_THROW(Called(drawings, wxT("Get"), { ibValue(true) }), ibBackendRuntimeException) << "neither a number nor a name";
+
+	Did(drawings, wxT("Delete"), { Text(wxT("Seal")) });   // none such: nothing taken away
+	const ibValuePtr<ibValueSpreadsheetDocument> other(new ibValueSpreadsheetDocument());
+	Did(drawings, wxT("Delete"), { Called(Member(ibValue(other), wxT("Drawings")), wxT("Add"), { PictureType() }) });   // another sheet's
+	EXPECT_EQ(2, Called(drawings, wxT("Count"), {}).GetInteger());
+
+	Did(drawings, wxT("Delete"), { logo });   // …the drawing itself
+	ASSERT_EQ(1, document->GetSpreadsheetDesc().GetDrawingCount());
+	EXPECT_EQ(wxT("D1"), document->GetSpreadsheetDesc().GetDrawingByIdx(0)->m_name);
+	Did(drawings, wxT("Delete"), { Number(0) });
+	EXPECT_EQ(0, document->GetSpreadsheetDesc().GetDrawingCount());
+
+	EXPECT_THROW(Member(logo, wxT("Name")), ibBackendRuntimeException) << "one the sheet has no more";
+}
+
+// ⭐ A DRAWING A SCRIPT HOLDS STAYS THAT DRAWING — held by the key its sheet gave it, not by its number: one before it
+// taken away, it is still itself, and one added in its place after it went is not it.
+TEST(SpreadsheetDocument, Drawing_OneAScriptHoldsStaysItselfWhenOneBeforeItIsTakenAway)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue drawings = Member(ibValue(document), wxT("Drawings"));
+	const ibValue first = Called(drawings, wxT("Add"), { PictureType() });
+	const ibValue logo = Called(drawings, wxT("Add"), { PictureType() });
+	SetMember(logo, wxT("Name"), Text(wxT("Logo")));
+
+	Did(drawings, wxT("Delete"), { first });
+	EXPECT_EQ(wxT("Logo"), Member(logo, wxT("Name")).GetString()) << "its number moved, it did not";
+	EXPECT_EQ(0, Called(drawings, wxT("Index"), { logo }).GetInteger());
+	SetMember(logo, wxT("Left"), Number(10));   // …and a change keeps it the same drawing
+	EXPECT_EQ(10, document->GetSpreadsheetDesc().GetDrawingByIdx(0)->m_from.m_colOffset);
+	EXPECT_EQ(wxT("Logo"), Member(logo, wxT("Name")).GetString());
+
+	Did(drawings, wxT("Delete"), { logo });
+	Called(drawings, wxT("Add"), { PictureType() });   // in its place, at the number it had
+	EXPECT_THROW(Member(logo, wxT("Name")), ibBackendRuntimeException) << "one added since is not it";
+	EXPECT_THROW(Member(first, wxT("Name")), ibBackendRuntimeException);
+}
+
+// ⭐ AT A POSITION — Left, Top, Width and Height in the sheet's units (rows 15 high and columns 70 wide unless set), read
+// from the cells it stands over; set, each corner is anchored anew in the cell its point falls in.
+TEST(SpreadsheetDocument, Drawing_AScriptReadsAndSetsItsPlaceInTheSheetsUnits)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue logo = Called(Member(ibValue(document), wxT("Drawings")), wxT("Add"), { PictureType() });
+	Did(logo, wxT("Place"), { Number(1), Number(2), Number(4), Number(3) });   // rows 1 to 4, columns 2 and 3
+	EXPECT_EQ(140, Member(logo, wxT("Left")).GetInteger());
+	EXPECT_EQ(15, Member(logo, wxT("Top")).GetInteger());
+	EXPECT_EQ(140, Member(logo, wxT("Width")).GetInteger());
+	EXPECT_EQ(60, Member(logo, wxT("Height")).GetInteger());
+
+	// …moved, its size kept: 5 into column 1 and 10 into row 6, the far corner as far on
+	SetMember(logo, wxT("Left"), Number(75));
+	SetMember(logo, wxT("Top"), Number(100));
+	const ibSpreadsheetDescription& sheet = document->GetSpreadsheetDesc();
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_from == (ibSpreadsheetAnchor{ 6, 1, 10, 5 }));
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_to == (ibSpreadsheetAnchor{ 10, 3, 10, 5 }));
+	EXPECT_EQ(140, Member(logo, wxT("Width")).GetInteger());
+	EXPECT_EQ(60, Member(logo, wxT("Height")).GetInteger());
+
+	// …sized from that corner, which stays
+	SetMember(logo, wxT("Width"), Number(35));
+	SetMember(logo, wxT("Height"), Number(5));
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_from == (ibSpreadsheetAnchor{ 6, 1, 10, 5 }));
+	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_to == (ibSpreadsheetAnchor{ 7, 1, 0, 40 }));
+
+	EXPECT_THROW(SetMember(logo, wxT("Left"), Number(-1)), ibBackendRuntimeException);
+	EXPECT_EQ(75, Member(logo, wxT("Left")).GetInteger()) << "a refused place changes nothing";
+}
+
+// ⭐ THE DRAWINGS AS A COLLECTION — For Each walks them in the drawing order, [number] takes one from 0, and a named one is
+// a property by its name, answered from the sheet when asked: renamed through the drawing itself, it is reached through
+// the collection taken before at once.
+TEST(SpreadsheetDocument, Drawing_AScriptWalksTheDrawingsAndTakesOneByNumberOrAsAPropertyByItsName)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue drawings = Member(ibValue(document), wxT("Drawings"));
+	Called(drawings, wxT("Add"), { PictureType() });   // D1
+	const ibValue logo = Called(drawings, wxT("Add"), { PictureType() });
+	SetMember(logo, wxT("Name"), Text(wxT("Logo")));
+
+	EXPECT_EQ(wxT("Logo"), Member(Member(drawings, wxT("Logo")), wxT("Name")).GetString()) << "renamed since";
+	EXPECT_EQ(wxT("Logo"), Member(Member(drawings, wxT("LOGO")), wxT("Name")).GetString()) << "case aside";
+	EXPECT_EQ(ibNOT_FOUND, drawings.GetRef()->FindProp(wxT("Seal")));
+
+	std::vector<ibString> walked;
+	const std::shared_ptr<ibValueIteratorState> state = drawings.GetRef()->CreateIterator();
+	ASSERT_NE(nullptr, state);
+	EXPECT_EQ(2, state->Remaining());
+	for (ibValue drawing; state->MoveNext(drawing);)
+		walked.push_back(Member(drawing, wxT("Name")).GetString());
+	EXPECT_TRUE((std::vector<ibString>{ wxT("D1"), wxT("Logo") }) == walked) << "in the drawing order";
+
+	ibValue taken;
+	ASSERT_TRUE(drawings.GetRef()->GetAt(Number(1), taken));
+	EXPECT_EQ(wxT("Logo"), Member(taken, wxT("Name")).GetString());
+	EXPECT_THROW(drawings.GetRef()->GetAt(Number(2), taken), ibBackendRuntimeException) << "none past the last";
+
+	EXPECT_EQ(1, Called(drawings, wxT("Index"), { logo }).GetInteger());
+	const ibValuePtr<ibValueSpreadsheetDocument> other(new ibValueSpreadsheetDocument());
+	EXPECT_EQ(-1, Called(drawings, wxT("Index"), { Called(Member(ibValue(other), wxT("Drawings")), wxT("Add"), { PictureType() }) }).GetInteger())
+		<< "another sheet's";
+
+	Did(drawings, wxT("Clear"), {});
+	EXPECT_EQ(0, document->GetSpreadsheetDesc().GetDrawingCount());
+	EXPECT_EQ(ibNOT_FOUND, drawings.GetRef()->FindProp(wxT("Logo"))) << "taken away: no property by its name";
+}
+
+// ⭐ A SHEET'S NAMED PLACES HOLD ITS NAMED DRAWINGS — a print form's logo is reached by name as its header is; a name an
+// area has stays the area's.
+TEST(SpreadsheetDocument, Drawing_TheSheetsAreasHoldItsNamedDrawingsAnAreasNameStayingTheAreas)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	document->GetSpreadsheetDesc().AddRowArea(wxT("Header"), 0, 2);
+	const ibValue drawings = Member(ibValue(document), wxT("Drawings"));
+	SetMember(Called(drawings, wxT("Add"), { PictureType() }), wxT("Name"), Text(wxT("Logo")));
+	SetMember(Called(drawings, wxT("Add"), { PictureType() }), wxT("Name"), Text(wxT("Header")));
+
+	const ibValue areas = Member(ibValue(document), wxT("Areas"));
+	const ibValue logo = Member(areas, wxT("Logo"));
+	EXPECT_EQ(wxT("SpreadsheetDrawing"), logo.GetClassName());
+	EXPECT_EQ(wxT("Logo"), Member(logo, wxT("Name")).GetString());
+	EXPECT_EQ(wxT("SpreadsheetAreaRange"), Member(areas, wxT("Header")).GetClassName()) << "the area's name stays the area's";
+}
+
+////////////////////////////////////////////////////////////////////////////
+// A SCRIPT'S CELLS (SpreadsheetDocument.Area) — one cell or a rectangle of them, by their numbers from 0 or by a name: a
+// named area, a drawing, an address in R1C1 counted from 1.
+////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+ibString ValueAt(const ibValuePtr<ibValueSpreadsheetDocument>& document, int row, int col)
+{
+	return Member(Called(ibValue(document), wxT("Area"), { Number(row), Number(col) }), wxT("Value")).GetString();
+}
+
+} // namespace
+
+// ⭐ A RECTANGLE — what is written goes into each of its cells and a border along its outer edge; it reads as its first.
+TEST(SpreadsheetDocument, Area_ARectangleTakesAValueInEachCellAndABorderAlongItsOuterEdge)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue area = Called(ibValue(document), wxT("Area"), { Number(1), Number(1), Number(2), Number(3) });
+	SetMember(area, wxT("Value"), Text(wxT("x")));
+	for (int row = 0; row <= 3; row++) {
+		for (int col = 0; col <= 4; col++)
+			EXPECT_EQ(row >= 1 && row <= 2 && col >= 1 && col <= 3 ? wxT("x") : wxT(""), ValueAt(document, row, col)) << row << ", " << col;
+	}
+	EXPECT_EQ(wxT("x"), Member(area, wxT("Value")).GetString());
+
+	const ibValuePtr<ibValueSpreadsheetDocumentBorder> line(new ibValueSpreadsheetDocumentBorder(ibPenStyle_Solid));
+	SetMember(area, wxT("BorderLeft"), line);
+	SetMember(area, wxT("BorderBottom"), line);
+	const ibSpreadsheetDescription& sheet = document->GetSpreadsheetDesc();
+	EXPECT_EQ(ibPenStyle_Solid, sheet.GetCellBorderLeft(1, 1).m_style);
+	EXPECT_EQ(ibPenStyle_Solid, sheet.GetCellBorderLeft(2, 1).m_style);
+	EXPECT_EQ(ibPenStyle_Transparent, sheet.GetCellBorderLeft(1, 2).m_style) << "inside: no line";
+	EXPECT_EQ(ibPenStyle_Solid, sheet.GetCellBorderBottom(2, 3).m_style);
+	EXPECT_EQ(ibPenStyle_Transparent, sheet.GetCellBorderBottom(1, 3).m_style);
+
+	// …and an enumeration's own member, as a script names it: the setter cast it to the enumeration's base and refused
+	SetMember(area, wxT("AlignHorizontal"),
+		ibValue::CreateEnumObject<ibValueEnumSpreadsheetHorizontalAlignment>(ibAlignmentHorz_Center));
+	EXPECT_EQ(ibAlignmentHorz_Center, Member(Called(ibValue(document), wxT("Area"), { Number(2), Number(3) }), wxT("AlignHorizontal"))
+		.ConvertToEnumValue<ibSpreadsheetAlignmentHorz>());
+
+	EXPECT_THROW(Called(ibValue(document), wxT("Area"), { Number(2), Number(0), Number(1), Number(0) }), ibBackendRuntimeException)
+		<< "the last before the first";
+}
+
+// ⭐ BY A NAME — a named area (of rows, the whole width; "Rows|Columns" where two cross), a drawing, else an address in
+// R1C1: "R3C2", "R4C1:R4C2", whole rows and columns; none of these is refused.
+TEST(SpreadsheetDocument, Area_ByANameIsANamedAreaADrawingOrAnAddressInR1C1)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	document->GetSpreadsheetDesc().AddRowArea(wxT("Header"), 0, 1);
+	document->GetSpreadsheetDesc().AddColArea(wxT("Amount"), 2, 2);
+	SetMember(Called(ibValue(document), wxT("Area"), { Number(4), Number(3) }), wxT("Value"), Text(wxT("end")));   // 5 rows, 4 columns
+
+	SetMember(Called(ibValue(document), wxT("Area"), { Text(wxT("Header")) }), wxT("Value"), Text(wxT("h")));
+	EXPECT_EQ(wxT("h"), ValueAt(document, 1, 3)) << "the whole width";
+	EXPECT_EQ(wxT(""), ValueAt(document, 2, 0));
+	SetMember(Called(ibValue(document), wxT("Area"), { Text(wxT("Header|Amount")) }), wxT("Value"), Text(wxT("i")));
+	EXPECT_EQ(wxT("i"), ValueAt(document, 0, 2));
+	EXPECT_EQ(wxT("i"), ValueAt(document, 1, 2));
+	EXPECT_EQ(wxT("h"), ValueAt(document, 0, 1));
+	SetMember(Called(ibValue(document), wxT("Area"), { Text(wxT("Header|")) }), wxT("Value"), Text(wxT("w")));
+	EXPECT_EQ(wxT("w"), ValueAt(document, 1, 2)) << "\"Rows|\": the rows, the whole width, as GetArea takes it";
+
+	SetMember(Called(ibValue(document), wxT("Area"), { Text(wxT("R3C2")) }), wxT("Value"), Text(wxT("a")));
+	EXPECT_EQ(wxT("a"), ValueAt(document, 2, 1)) << "counted from 1 as R1C1 is written";
+	SetMember(Called(ibValue(document), wxT("Area"), { Text(wxT("r4c1:R4C2")) }), wxT("Value"), Text(wxT("b")));
+	EXPECT_EQ(wxT("b"), ValueAt(document, 3, 0));
+	EXPECT_EQ(wxT("b"), ValueAt(document, 3, 1));
+	EXPECT_EQ(wxT(""), ValueAt(document, 3, 2));
+	SetMember(Called(ibValue(document), wxT("Area"), { Text(wxT("C4")) }), wxT("Value"), Text(wxT("c")));
+	EXPECT_EQ(wxT("c"), ValueAt(document, 0, 3)) << "the whole height";
+	EXPECT_EQ(wxT("c"), ValueAt(document, 4, 3));
+
+	const ibValue logo = Called(Member(ibValue(document), wxT("Drawings")), wxT("Add"), { PictureType() });
+	SetMember(logo, wxT("Name"), Text(wxT("Logo")));
+	const ibValue drawn = Called(ibValue(document), wxT("Area"), { Text(wxT("logo")) });
+	EXPECT_EQ(wxT("SpreadsheetDrawing"), drawn.GetClassName());
+	EXPECT_EQ(wxT("Logo"), Member(drawn, wxT("Name")).GetString());
+
+	for (const ibString& wrong : { ibString(wxT("Seal")), ibString(wxT("Header|Seal")), ibString(wxT("R0C1")), ibString(wxT("R2:C4")),
+			ibString(wxT("R3C5:R2C2")), ibString(wxT("R2C")) })
+		EXPECT_THROW(Called(ibValue(document), wxT("Area"), { Text(wrong) }), ibBackendRuntimeException) << wrong;
 }

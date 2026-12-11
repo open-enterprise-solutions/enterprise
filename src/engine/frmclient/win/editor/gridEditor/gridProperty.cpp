@@ -249,6 +249,8 @@ void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnSelectCell(ibGridEvent& ev
 		ibGridBlockCoords coords(event.GetRow(), event.GetCol(),
 			event.GetRow(), event.GetCol());
 		m_selection.push_back(coords);
+		// …a cell come to — by the keyboard too — is no drawing picked: Delete is the cells' again
+		m_view->SelectDrawing(ibNOT_FOUND);
 	}
 	else {
 		m_selection.clear();
@@ -279,5 +281,113 @@ void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnSelectCells(ibGridRangeSel
 		objectInspector->SelectObject(this, true);
 
 	event.Skip();
+}
+
+//*******************************************************************
+//*                    ibPropertyGridEditorDrawing                  *
+//*******************************************************************
+
+#include "frmclient/backend/backend_picture.h"                                        // ibBackendPicture — the picture a source names
+#include "frmclient/backend/propertyManager/property/variant/variantSerializable.h"   // the picture property's value — its node
+#include "protocol/protocolStudio.h"                                                  // ibProtocol::ibSchema::ibProperties — its row's keys
+
+const ibSpreadsheetDrawingDescription* ibGridEditor::ibPropertyGridEditorDrawing::GetDrawing() const
+{
+	return m_idx != ibNOT_FOUND && m_view->m_spreadsheetObject != nullptr ? m_view->m_spreadsheetObject->GetSpreadsheetDesc().GetDrawingByIdx(m_idx) : nullptr;
+}
+
+void ibGridEditor::ibPropertyGridEditorDrawing::ShowInspector()
+{
+	if (!objectInspector->IsShownInspector())
+		objectInspector->ShowInspector();
+	objectInspector->SelectObject(this, true);
+}
+
+void ibGridEditor::ibPropertyGridEditorDrawing::OnPropertyCreated(ibProperty* property)
+{
+	const ibSpreadsheetDrawingDescription* const drawing = GetDrawing();
+	if (drawing == nullptr)
+		return;
+	if (m_propertyName == property)
+		m_propertyName->SetValue(drawing->m_name);
+	else if (m_propertyBorder == property)
+		m_propertyBorder->SetValue(drawing->m_border.m_style);
+	else if (m_propertyColourBorder == property)
+		m_propertyColourBorder->SetValue(typeConv::ColourToWxColour(drawing->m_border.m_colour));
+}
+
+void ibGridEditor::ibPropertyGridEditorDrawing::OnPropertyChanged(ibProperty* property, const ibVariant& WXUNUSED(oldValue), const ibVariant& WXUNUSED(newValue))
+{
+	const ibSpreadsheetDrawingDescription* const shown = GetDrawing();
+	if (shown == nullptr)
+		return;
+	ibSpreadsheetDrawingDescription drawing = *shown;
+	if (m_propertyName == property)
+		drawing.m_name = m_propertyName->GetValueAsString();
+	else if (m_propertyBorder == property || m_propertyColourBorder == property) {
+		// …a colour unset is the line's default, kept so: what draws it draws a colour
+		const wxColour colour = m_propertyColourBorder->GetValueAsColour();
+		drawing.m_border.m_style = m_propertyBorder->GetValueAsEnum();
+		drawing.m_border.m_colour = colour.IsOk() ? typeConv::WxColourToColour(colour) : ibSpreadsheetBorderDescription().m_colour;
+	}
+	else
+		return;
+	m_view->SetDrawing(m_idx, drawing);
+}
+
+//*******************************************************************
+//*                    ibPropertyGridEditorPicture                  *
+//*******************************************************************
+
+ibDataNode ibGridEditor::ibPropertyGridEditorPicture::GetPictureRow() const
+{
+	ibDataNode row;
+	row.SetValue(ibProtocol::ibSchema::ibProperties::Name, ibString(ibT("Picture")));
+	row.SetValue(ibProtocol::ibSchema::ibProperties::Title, ibString(_("Picture")));
+	row.SetValue(ibProtocol::ibSchema::ibProperties::Help, ibString(_("The picture shown: one of the engine's, one of the application's (read anew where the template is taken out of it, so a change to it shows), or one from a file, kept in the template.")));
+	row.SetValue(ibProtocol::ibSchema::ibProperties::Class, ibString(ibT("ibPropertyPicture")));
+	if (const ibSpreadsheetDrawingDescription* const drawing = GetDrawing()) {
+		ibDataValue value;
+		ibPictureDescriptionMemory::WriteNode(value, drawing->m_picture.m_pictureDesc);
+		row.SetProperty(ibProtocol::ibSchema::ibProperties::Value, value);
+	}
+	for (const char* const name : { ibProtocol::ibSchema::ibProperties::Pictures, ibProtocol::ibSchema::ibProperties::ClassPictures }) {
+		if (const auto list = m_view->m_pictureChoices.FindProperty(name))
+			row.SetProperty(name, *list);
+	}
+	return row;
+}
+
+void ibGridEditor::ibPropertyGridEditorPicture::OnPropertyCreated(ibProperty* property)
+{
+	const ibSpreadsheetDrawingDescription* const drawing = GetDrawing();
+	if (drawing == nullptr)
+		return;
+	if (m_propertySize == property)
+		m_propertySize->SetValue(drawing->m_picture.m_size);
+	else
+		ibPropertyGridEditorDrawing::OnPropertyCreated(property);
+}
+
+void ibGridEditor::ibPropertyGridEditorPicture::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+{
+	const ibSpreadsheetDrawingDescription* const shown = GetDrawing();
+	if (shown == nullptr)
+		return;
+	ibSpreadsheetDrawingDescription drawing = *shown;
+	if (m_propertyPicture == property) {
+		// …where its picture comes from, and the picture itself as this client has it from there
+		ibPictureDescription source;
+		ibPictureDescriptionMemory::ReadNode(ibVariantSerializable::GetNodeValue(newValue), source);
+		drawing.m_picture.SetPicture(source, ibBackendPicture::GetServerPicture(source));
+	}
+	else if (m_propertySize == property)
+		drawing.m_picture.m_size = m_propertySize->GetValueAsEnum();
+	else {
+		// …the box's own, its name and its line
+		ibPropertyGridEditorDrawing::OnPropertyChanged(property, oldValue, newValue);
+		return;
+	}
+	m_view->SetDrawing(m_idx, drawing);
 }
 

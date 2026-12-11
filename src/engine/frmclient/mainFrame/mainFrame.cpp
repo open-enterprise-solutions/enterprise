@@ -1710,17 +1710,8 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 		// A file of the server's named — taken down where the person chooses (the desktop's save dialog); none — one of
 		// the person's chosen and uploaded (its open dialog).
 		const wxString taken = request.GetString(ibProtocol::ibRequest::ibFile::File);
-		// …offered under its own name, read first as the browser reads it (download, part 0). Not read — offered with
-		// none: the download that follows meets the same refusal and says it.
-		wxString offered;
-		if (!taken.IsEmpty()) {
-			ibProtocolNode params, answer;
-			params.SetValue(ibProtocol::ibFile::File, taken).SetValue(ibProtocol::ibFile::Part, 0);
-			ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
-			ibString error;
-			if (m_communicator->Call(ibProtocol::ibMethod::Download, params, answer, refusal, error))
-				offered = answer.GetString(ibProtocol::ibFile::Name);
-		}
+		// …offered under the name the request gives it.
+		const wxString offered = !taken.IsEmpty() ? request.GetString(ibProtocol::ibRequest::ibFile::Name) : ibString();
 		wxFileDialog dialog(parent, request.GetString(ibProtocol::ibRequest::ibFile::Caption), wxEmptyString, offered,
 			!wildcard.IsEmpty() ? wildcard : wxString(wxFileSelectorDefaultWildcardStr),
 			taken.IsEmpty() ? (wxFD_OPEN | wxFD_FILE_MUST_EXIST) : (wxFD_SAVE | wxFD_OVERWRITE_PROMPT));

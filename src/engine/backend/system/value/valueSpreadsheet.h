@@ -153,21 +153,61 @@ class BACKEND_API ibValueEnumSpreadsheetFillType :
 private:
 
 };
-#pragma endregion 
 
+// What a drawing over the cells shows (ibSpreadsheetDrawingType) — what SpreadsheetDocument.Drawings.Add is given.
+class BACKEND_API ibValueEnumSpreadsheetDrawingType :
+	public ibValueEnumeration<ibSpreadsheetDrawingType> {
+	public:
+
+	ibValueEnumSpreadsheetDrawingType() : ibValueEnumeration() {}
+
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibSpreadsheetDrawingType::ibDrawingType_Picture, ibT("Picture"), ibTRANSLATE("Picture"));
+	}
+
+private:
+
+};
+
+// …and how a drawing's picture fills its box (ibSpreadsheetPictureDescription), as the client's inspector offers it.
+class BACKEND_API ibValueEnumSpreadsheetPictureSize :
+	public ibValueEnumeration<ibSpreadsheetPictureSize> {
+	public:
+
+	ibValueEnumSpreadsheetPictureSize() : ibValueEnumeration() {}
+
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibSpreadsheetPictureSize::ibPictureSize_Stretch, ibT("Stretch"), ibTRANSLATE("Stretch"));
+		AddEnumeration(ibSpreadsheetPictureSize::ibPictureSize_Proportional, ibT("Proportional"), ibTRANSLATE("Proportional"));
+		AddEnumeration(ibSpreadsheetPictureSize::ibPictureSize_Natural, ibT("Natural"), ibTRANSLATE("Natural size"));
+	}
+
+private:
+
+};
+#pragma endregion
+
+// ⭐ CELLS OF A SHEET, AS A SCRIPT HOLDS THEM (SpreadsheetDocument.Area) — a rectangle from its first cell to its last,
+// both included: one cell, or many. What is written goes into each of its cells, a border along its outer edge and a
+// size (the cells its first cell spans) into its first cell; what is read is its first cell's. A last row or column
+// ibNOT_FOUND runs to the sheet's end — whole rows, whole columns — as far as the sheet has rows or columns when the
+// area is written, and takes in its first one at least.
 class BACKEND_API ibValueSpreadsheetDocumentArea :
 	public ibValueDynamicMembers {
 	public:
 
-	ibValueSpreadsheetDocumentArea() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE), m_row(-1), m_col(-1), m_spreadsheetDoc() {
+	ibValueSpreadsheetDocumentArea() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE), m_row(-1), m_col(-1), m_toRow(-1), m_toCol(-1), m_spreadsheetDoc() {
 		m_members.Bind(this, &ibValueSpreadsheetDocumentArea::FillMembers);
 	}
 	ibValueSpreadsheetDocumentArea(std::shared_ptr<ibSpreadsheetObject>& spreadsheetDoc, int row, int col) :
-		ibValueDynamicMembers(ibValueTypes::TYPE_VALUE), m_row(row), m_col(col), m_spreadsheetDoc(spreadsheetDoc) {
+		ibValueSpreadsheetDocumentArea(spreadsheetDoc, row, col, row, col) {
+	}
+	ibValueSpreadsheetDocumentArea(std::shared_ptr<ibSpreadsheetObject>& spreadsheetDoc, int row, int col, int toRow, int toCol) :
+		ibValueDynamicMembers(ibValueTypes::TYPE_VALUE), m_row(row), m_col(col), m_toRow(toRow), m_toCol(toCol), m_spreadsheetDoc(spreadsheetDoc) {
 		m_members.Bind(this, &ibValueSpreadsheetDocumentArea::FillMembers);
 	}
 
-	virtual bool IsEmpty() const { return m_spreadsheetDoc->IsEmptyCell(m_row, m_col); }
+	virtual bool IsEmpty() const;
 
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal);        //setting attribute
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);                   //attribute value
@@ -180,6 +220,7 @@ class BACKEND_API ibValueSpreadsheetDocumentArea :
 private:
 
 	int m_row, m_col;
+	int m_toRow, m_toCol;   // its last cell, included; ibNOT_FOUND — to the sheet's end
 	std::shared_ptr<ibSpreadsheetObject> m_spreadsheetDoc;
 
 };

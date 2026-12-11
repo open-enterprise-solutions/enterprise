@@ -23,7 +23,7 @@
 #include "core/zip/zip.h"                    // ibZipWriter - the package
 
 #include <algorithm>
-#include <functional>   // a band's sizes, asked as a picture's corner is walked (Walk)
+#include <functional>   // a band's sizes, asked as a picture's place is measured (Drawing)
 #include <map>
 #include <vector>
 
@@ -295,19 +295,85 @@ ibString WorkbookRels()
 // --- the pictures over the cells ----------------------------------------------
 //
 // ⭐ A PICTURE IS A WORKBOOK'S ANCHORED DRAWING (xdr:twoCellAnchor) — two corners, each a cell and an offset in EMU, as
-// ours are a cell and an offset in pixels (9525 EMU to the pixel at 96 dpi). A workbook stretches a picture over its
-// anchors, so it is anchored where ours DRAWS it inside its place (ibSpreadsheetPictureDescription::GetDrawRect). An
-// offset past its cell is walked on into the next ones — a workbook reads it inside the cell it names; a drawing goes as
-// the PNG it draws at twice its size.
-constexpr long long kEmuPerPixel = 9525;
+// ours are a cell and an offset in the sheet's units. Those are measured as the workbook measures the lines they stand
+// on: a column's width goes as characters of 7 pixels, so across the columns a unit is a pixel (9525 EMU at 96 dpi); a
+// row's height goes as points (ht), so down the rows a unit is a point (12700 EMU). A workbook stretches a picture over
+// its anchors, so it is anchored where ours DRAWS it inside its box (ibSpreadsheetPictureDescription::GetDrawRect). An
+// offset past its cell is walked on into the next ones (ibSpreadsheetDescription::GetAnchorPoint) — a workbook reads it
+// inside the cell it names; a picture goes as the PNG of it at twice the size it is drawn at, or at its own when that is
+// larger (ibPicture::Scale) — as a PDF takes it (ibPdfDocument::DrawPicture).
+constexpr long long kEmuPerPixel = 9525;    // across the columns
+constexpr long long kEmuPerPoint = 12700;   // down the rows
 
-struct PictureCorner { int line = 0; long long offset = 0; };
-
-PictureCorner Walk(int line, int offset, const std::function<int(int)>& sizeOf)
+// The corners of an anchor, as the workbook's drawing writes them.
+ibString DrawingCorners(const ibSpreadsheetAnchor& from, const ibSpreadsheetAnchor& to)
 {
-	while (offset > 0 && sizeOf(line) > 0 && offset >= sizeOf(line))
-		offset -= sizeOf(line), line++;
-	return { line, (long long)std::max(0, offset) * kEmuPerPixel };
+	return ibString::Format(ibT("<xdr:from><xdr:col>%d</xdr:col><xdr:colOff>%lld</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%lld</xdr:rowOff></xdr:from>")
+		ibT("<xdr:to><xdr:col>%d</xdr:col><xdr:colOff>%lld</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%lld</xdr:rowOff></xdr:to>"),
+		from.m_col, from.m_colOffset * kEmuPerPixel, from.m_row, from.m_rowOffset * kEmuPerPoint,
+		to.m_col, to.m_colOffset * kEmuPerPixel, to.m_row, to.m_rowOffset * kEmuPerPoint);
+}
+
+// A PICTURE OF THE DRAWING — anchored where it is drawn in its box (`place`, the sheet's units), its PNG put in `media`;
+// none: nothing of it is drawn.
+ibString DrawingPicture(const ibSpreadsheetDescription& sheet, const ibSpreadsheetDrawingDescription& drawing, const ibSize& place,
+	size_t id, std::vector<ibMemoryBuffer>& media)
+{
+	const ibSpreadsheetPictureDescription& picture = drawing.m_picture;
+	ibRect drawn;
+	if (!picture.GetDrawRect(place, drawn) || drawn.m_width <= 0 || drawn.m_height <= 0)
+		return ibString();
+	const ibSize own = picture.m_picture.GetSize(), twice(drawn.m_width * 2, drawn.m_height * 2);
+	const ibPicture png = picture.m_picture.Scale(own.m_width >= twice.m_width && own.m_height >= twice.m_height ? own : twice);
+	// …and the part of it inside its place: one at its own size larger than the place is cut at the place's right and
+	// bottom edges, as the screen and the PDF cut it — a workbook crops a picture by the share of it left out
+	// (a:srcRect, in thousandths of a percent) and stretches the rest over its anchors.
+	const int shownWidth = std::min(drawn.m_width, place.m_width - std::max(0, drawn.m_x));
+	const int shownHeight = std::min(drawn.m_height, place.m_height - std::max(0, drawn.m_y));
+	if (!png.IsOk() || shownWidth <= 0 || shownHeight <= 0)
+		return ibString();
+	const long long cutRight = (long long)(drawn.m_width - shownWidth) * 100000 / drawn.m_width;
+	const long long cutBottom = (long long)(drawn.m_height - shownHeight) * 100000 / drawn.m_height;
+	media.push_back(png.GetData());
+	// The corners of what is drawn: from the box's top left corner, on by where it is drawn and by its size.
+	ibSpreadsheetAnchor from = drawing.m_from, to = drawing.m_from;
+	from.m_colOffset += drawn.m_x, from.m_rowOffset += drawn.m_y;
+	to.m_colOffset += drawn.m_x + shownWidth, to.m_rowOffset += drawn.m_y + shownHeight;
+	const size_t number = media.size();
+	const ibString cut = cutRight > 0 || cutBottom > 0
+		? ibString::Format(ibT("<a:srcRect r=\"%lld\" b=\"%lld\"/>"), cutRight, cutBottom) : ibString();
+	return ibT("<xdr:twoCellAnchor editAs=\"twoCell\">") + DrawingCorners(sheet.GetAnchorPoint(from), sheet.GetAnchorPoint(to))
+		+ ibString::Format(ibT("<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"%zu\" name=\"%s\"/><xdr:cNvPicPr/></xdr:nvPicPr>")
+			ibT("<xdr:blipFill><a:blip r:embed=\"rId%zu\"/>%s<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
+			ibT("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr>")
+			ibT("</xdr:pic><xdr:clientData/></xdr:twoCellAnchor>"),
+			id, XmlText(drawing.m_name.IsEmpty() ? ibString::Format(ibT("Picture %zu"), number) : drawing.m_name), number,
+			cut, (long long)shownWidth * kEmuPerPixel, (long long)shownHeight * kEmuPerPoint);
+}
+
+// …AND THE LINE ROUND ITS BOX, over it, with nothing in it too — a rectangle of no fill over the whole box, its line
+// dashed as the drawing names a dash (a:prstDash); none: it has no line.
+ibString DrawingBorder(const ibSpreadsheetDescription& sheet, const ibSpreadsheetDrawingDescription& drawing, const ibSize& place, size_t id)
+{
+	const ibSpreadsheetBorderDescription& border = drawing.m_border;
+	if (border.m_style == ibPenStyle_Transparent)
+		return ibString();
+	const ibChar* dash = ibT("solid");
+	switch (border.m_style) {
+	case ibPenStyle_Dot:       dash = ibT("sysDot"); break;
+	case ibPenStyle_ShortDash: dash = ibT("sysDash"); break;
+	case ibPenStyle_DotDash:   dash = ibT("dashDot"); break;
+	case ibPenStyle_LongDash:  dash = ibT("lgDash"); break;
+	default: break;
+	}
+	const ibColour colour = border.m_colour.IsOk() ? border.m_colour : ibDefaultSpreadsheetTextColour();
+	return ibT("<xdr:twoCellAnchor editAs=\"twoCell\">") + DrawingCorners(sheet.GetAnchorPoint(drawing.m_from), sheet.GetAnchorPoint(drawing.m_to))
+		+ ibString::Format(ibT("<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"%zu\" name=\"Line %zu\"/><xdr:cNvSpPr/></xdr:nvSpPr>")
+			ibT("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>")
+			ibT("<a:ln w=\"%lld\"><a:solidFill><a:srgbClr val=\"%02X%02X%02X\"/></a:solidFill><a:prstDash val=\"%s\"/></a:ln></xdr:spPr>")
+			ibT("</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"),
+			id, id, (long long)place.m_width * kEmuPerPixel, (long long)place.m_height * kEmuPerPoint,
+			(long long)std::max(border.m_width, 1) * kEmuPerPixel, colour.m_red, colour.m_green, colour.m_blue, dash);
 }
 
 // The drawing part, and the pictures' PNGs in their order — `xl/media/image<N>.png`.
@@ -324,39 +390,20 @@ ibString Drawing(const ibSpreadsheetDescription& sheet, std::vector<ibMemoryBuff
 		ibT("<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\"")
 		ibT(" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"")
 		ibT(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
-	for (int idx = 0; idx < sheet.GetPictureCount(); idx++) {
-		const ibSpreadsheetPictureDescription& picture = *sheet.GetPictureByIdx(idx);
-		const int x = lineStart(picture.m_from.m_col, colSize) + picture.m_from.m_colOffset;
-		const int y = lineStart(picture.m_from.m_row, rowSize) + picture.m_from.m_rowOffset;
-		const int w = lineStart(picture.m_to.m_col, colSize) + picture.m_to.m_colOffset - x;
-		const int h = lineStart(picture.m_to.m_row, rowSize) + picture.m_to.m_rowOffset - y;
-		ibRect drawn;
-		if (!picture.GetDrawRect(ibSize(w, h), drawn))
-			continue;
-		drawn.m_width = std::min(drawn.m_width, w - std::max(0, drawn.m_x)), drawn.m_height = std::min(drawn.m_height, h - std::max(0, drawn.m_y));
-		const unsigned char* bytes = static_cast<const unsigned char*>(picture.m_picture.GetData().GetData());
-		ibPicture png = picture.m_picture;
-		if (picture.m_picture.GetData().GetDataLen() > 0 && bytes[0] == '<')
-			png = ibPicture::FromSvg(ibString::FromUTF8(reinterpret_cast<const char*>(bytes), picture.m_picture.GetData().GetDataLen()),
-				ibSize(std::max(1, drawn.m_width * 2), std::max(1, drawn.m_height * 2)));
-		if (!png.IsOk() || drawn.m_width <= 0 || drawn.m_height <= 0)
-			continue;
-		media.push_back(png.GetData());
-		const PictureCorner fromCol = Walk(picture.m_from.m_col, picture.m_from.m_colOffset + drawn.m_x, colSize);
-		const PictureCorner fromRow = Walk(picture.m_from.m_row, picture.m_from.m_rowOffset + drawn.m_y, rowSize);
-		const PictureCorner toCol = Walk(picture.m_from.m_col, picture.m_from.m_colOffset + drawn.m_x + drawn.m_width, colSize);
-		const PictureCorner toRow = Walk(picture.m_from.m_row, picture.m_from.m_rowOffset + drawn.m_y + drawn.m_height, rowSize);
-		const size_t number = media.size();
-		body += ibString::Format(ibT("<xdr:twoCellAnchor editAs=\"twoCell\">")
-			ibT("<xdr:from><xdr:col>%d</xdr:col><xdr:colOff>%lld</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%lld</xdr:rowOff></xdr:from>")
-			ibT("<xdr:to><xdr:col>%d</xdr:col><xdr:colOff>%lld</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%lld</xdr:rowOff></xdr:to>"),
-			fromCol.line, fromCol.offset, fromRow.line, fromRow.offset, toCol.line, toCol.offset, toRow.line, toRow.offset);
-		body += ibString::Format(ibT("<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"%zu\" name=\"%s\"/><xdr:cNvPicPr/></xdr:nvPicPr>")
-			ibT("<xdr:blipFill><a:blip r:embed=\"rId%zu\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
-			ibT("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr>")
-			ibT("</xdr:pic><xdr:clientData/></xdr:twoCellAnchor>"),
-			number + 1, XmlText(picture.m_name.IsEmpty() ? ibString::Format(ibT("Picture %zu"), number) : picture.m_name), number,
-			(long long)drawn.m_width * kEmuPerPixel, (long long)drawn.m_height * kEmuPerPixel);
+	size_t id = 0;   // each drawn thing's in the part — the pictures' and the lines round the boxes
+	for (int idx = 0; idx < sheet.GetDrawingCount(); idx++) {
+		const ibSpreadsheetDrawingDescription& drawing = *sheet.GetDrawingByIdx(idx);
+		const int x = lineStart(drawing.m_from.m_col, colSize) + drawing.m_from.m_colOffset;
+		const int y = lineStart(drawing.m_from.m_row, rowSize) + drawing.m_from.m_rowOffset;
+		const ibSize place(lineStart(drawing.m_to.m_col, colSize) + drawing.m_to.m_colOffset - x,
+			lineStart(drawing.m_to.m_row, rowSize) + drawing.m_to.m_rowOffset - y);
+		// …what it shows, by its type
+		const ibString drawn = drawing.m_type == ibDrawingType_Picture ? DrawingPicture(sheet, drawing, place, id + 1, media) : ibString();
+		if (!drawn.IsEmpty())
+			body += drawn, id++;
+		const ibString line = DrawingBorder(sheet, drawing, place, id + 1);
+		if (!line.IsEmpty())
+			body += line, id++;
 	}
 	return body + ibT("</xdr:wsDr>");
 }
@@ -783,7 +830,7 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 
 	// --- the pictures over the cells: the sheet's drawing ---------------------------
 	std::vector<ibMemoryBuffer> media;
-	const ibString drawing = sheet.GetPictureCount() > 0 ? Drawing(sheet, media) : ibString();
+	const ibString drawing = sheet.GetDrawingCount() > 0 ? Drawing(sheet, media) : ibString();
 	if (!media.empty())
 		body += ibT("<drawing r:id=\"rId1\"/>");
 

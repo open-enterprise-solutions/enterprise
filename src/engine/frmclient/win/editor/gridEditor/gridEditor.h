@@ -7,9 +7,11 @@
 #include "frmclient/backend/propertyManager/propertyManager.h"
 #include "frmclient/backend/system/value/valueSpreadsheet.h"
 
-#include "protocol/protocol.h"
-#include <map>     // the pictures drawn, by their bytes and size (m_pictureBitmaps)
-#include <tuple>   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
+#include "protocol/protocol.h"   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
+
+#include <map>      // the pictures drawn, by their bytes and size (m_pictureBitmaps)
+#include <memory>   // the drawing picked, as the inspector shows it (m_propertyDrawing)
+#include <tuple>    // …the key they are known by
 
 static const wxArrayString wxEmptyArrayString;
 
@@ -159,10 +161,11 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		virtual void RowAreaAdded(unsigned int start, unsigned int end, unsigned int level) override {
 			m_view->AppendRowOutlineGroup(start, end, level);
 		}
-		virtual void PicturesChanged() override { m_view->ForgetPictures(); m_view->Refresh(false); }
 		virtual void ColAreaAdded(unsigned int start, unsigned int end, unsigned int level) override {
 			m_view->AppendColOutlineGroup(start, end, level);
 		}
+
+		virtual void DrawingsChanged() override { m_view->ForgetPictures(); m_view->Refresh(false); }
 
 	private:
 
@@ -423,9 +426,88 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 			_("The colour of the cell's border lines. Unset: the default line colour."), wxNullColour);
 	};
 
+	// ⭐ …AND A DRAWING OVER THE CELLS, picked (SelectDrawing): what the inspector shows of it and changes in it (SetDrawing).
+	// This is its BOX's — its name, first, and the line round it; what it shows is its TYPE's, shown by the type's own
+	// inspector made from this one (ibPropertyGridEditorPicture…), its set of properties and their order its own: a
+	// type's are not a picture's. Made for the drawing picked by its type, gone with it.
+	class ibPropertyGridEditorDrawing :
+		public ibPropertyObject {
+	public:
+
+		ibPropertyGridEditorDrawing(ibGridEditor* view, int idx) : m_view(view), m_idx(idx) {}
+
+		virtual bool IsEditable() const override { return m_view->IsEditable(); }
+
+		//system override
+		virtual ibString GetObjectTypeName() const override { return GetClassName(); }
+		virtual ibString GetClassName() const override { return wxT("propertySpreadsheetDrawing"); }
+
+		/**
+		* Property events — the box's; a type's inspector takes its own and hands the rest here.
+		*/
+		virtual void OnPropertyCreated(ibProperty* property) override;
+		virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
+
+		// The inspector shown, with this in it — as the cells' is (ibPropertyGridEditorSpreadsheet::ShowInspector).
+		void ShowInspector();
+
+	protected:
+
+		// The drawing it shows, as the sheet has it now — none: the sheet has it no more.
+		const ibSpreadsheetDrawingDescription* GetDrawing() const;
+
+		ibGridEditor* m_view;
+		int m_idx;
+
+		// …where a type puts its own properties after the name, as it orders them
+		ibPropertyCategory* m_categoryGeneral = ibPropertyObject::CreatePropertyCategory(ibT("General"), _("General"));
+
+	private:
+
+		ibPropertyUString* m_propertyName = ibPropertyObject::CreateProperty<ibPropertyUString>(m_categoryGeneral, ibT("Name"), _("Name"),
+			_("How a script or a person finds the drawing among the sheet's drawings. Put with D and the first number no other is called by."), ibEmptyString);
+
+		ibPropertyCategory* m_categoryBorder = ibPropertyObject::CreatePropertyCategory(ibT("Border"), _("Border"));
+		ibPropertyEnum<ibValueEnumSpreadsheetBorder>* m_propertyBorder = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSpreadsheetBorder>>(m_categoryBorder, ibT("Border"), ibGETTEXT_IN_CONTEXT("drawing border", "Line"),
+			_("The line drawn round the drawing's box: none (the default), solid, dotted or dashed. Printed as shown."), ibSpreadsheetPenStyle::ibPenStyle_Transparent);
+		ibPropertyColour* m_propertyColourBorder = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryBorder, ibT("Border_colour"), _("Colour"),
+			_("The colour of the line round the drawing's box. Unset: the default line colour."), wxNullColour);
+	};
+
+	// …A PICTURE'S (ibDrawingType_Picture): the picture itself, chosen as a control's picture is (ibPropertyPicture: the
+	// engine's, the application's — SetPictureChoices — or a file), and how it fills the box.
+	class ibPropertyGridEditorPicture :
+		public ibPropertyGridEditorDrawing {
+	public:
+
+		ibPropertyGridEditorPicture(ibGridEditor* view, int idx) : ibPropertyGridEditorDrawing(view, idx) {}
+
+		//system override
+		virtual ibString GetClassName() const override { return wxT("propertySpreadsheetPicture"); }
+
+		/**
+		* Property events
+		*/
+		virtual void OnPropertyCreated(ibProperty* property) override;
+		virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
+
+	private:
+
+		// The picture's row, as a control's picture property's comes from the server (ibPropertyPicture::GetProtocolValue):
+		// where the picture comes from, and the pictures it may be chosen from.
+		ibDataNode GetPictureRow() const;
+
+		ibPropertySerializable* m_propertyPicture = ibPropertyObject::CreateProperty<ibPropertySerializable>(m_categoryGeneral, GetPictureRow());
+		ibPropertyEnum<ibValueEnumSpreadsheetPictureSize>* m_propertySize = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSpreadsheetPictureSize>>(m_categoryGeneral, ibT("Size"), _("Size"),
+			_("How the picture fills its place. Stretch: over the whole place. Proportional: as large as the place lets it with its sides kept, in the middle. Natural size: at its own size from the top left corner, cut at the place's edges."),
+			ibSpreadsheetPictureSize::ibPictureSize_Proportional);
+	};
+
 public:
 
 	void ActivateEditor();
+	// The inspector shown, with what is picked in it: the drawing, the cells when none is.
+	void ShowInspector();
 
 	void SendPropertyModify() {
 		ibGrid::SendEvent(ibEVT_GRID_EDITOR_HIDDEN, m_currentCellCoords);
@@ -466,12 +548,19 @@ public:
 
 	void MergeCells();
 
-	// ⭐ A PICTURE OVER THE CELLS, by the mouse: one chosen from a file (a PNG or an SVG) over the selected cells — its
-	// corners the block's top left corner and the corner past its bottom right cell, filling it with its sides kept — and
-	// the pictures that start in the selected cells taken away with them (Delete).
-	void InsertPicture();
-	void DeleteSelectedPictures();
+	// ⭐ A DRAWING OVER THE CELLS, BY THE MOUSE, as a workbook's: one of a type is put at once, empty, at the current cell
+	// and picked — what it shows chosen in the inspector; a click on one picks it — the inspector shows it — dragging it
+	// moves it, dragging a handle round it sizes it (ProcessOverCellsMouseEvent); Delete takes the one picked away.
+	void InsertDrawing(ibSpreadsheetDrawingType type);
+	void DeleteSelectedDrawing();
 	void ForgetPictures() { m_pictureBitmaps.clear(); }
+	// The drawing picked, by its place in the sheet's drawings — ibNOT_FOUND: none, the cells shown in the inspector.
+	void SelectDrawing(int idx);
+	int GetSelectedDrawing() const { return m_drawingSelected; }
+	// …a drawing changed — in the template the sheet is of and in the document shown, as an edit of either.
+	void SetDrawing(int idx, const ibSpreadsheetDrawingDescription& drawing);
+	// The pictures a picture of the sheet is chosen from — a template's (Pictures, ClassPictures: ibPropertyPicture::SendPictures).
+	void SetPictureChoices(const ibDataNode& pictures) { m_pictureChoices = pictures; }
 	void DockTable();
 
 	void Copy();
@@ -535,11 +624,11 @@ protected:
 	// height of its own and stays automatic, however far its worked-out height is from the default.
 	virtual void FitAutoRowHeights(int fromRow, int toRow) override;
 
-	// The sheet's pictures, over the cells (ibSpreadsheetPictureDescription): each where its corners put it at the grid's
-	// zoom, filling its place as it says, cut at it.
+	// The sheet's drawings, over the cells (ibSpreadsheetDrawingDescription): each box where its corners put it at the
+	// grid's zoom, what it shows cut at it, the line round it.
 	virtual void DrawOverCells(wxDC& dc, ibGridWindow* gridWindow) override;
-	// A picture's place in the grid's own pixels at its zoom.
-	wxRect PicturePlace(const ibSpreadsheetPictureDescription& picture) const;
+	// …and the mouse over them: a drawing picked, moved or sized — no cell's click.
+	virtual bool ProcessOverCellsMouseEvent(wxMouseEvent& event, ibGridWindow* gridWindow) override;
 
 	// ⭐ THE SHEET ASKS NO ROOM OF WHAT IT SHOWS — its labels, its scrollbars and its border alone, as a scrolled window
 	// asks along the way it scrolls (ibScrolled::DoGetBestSize). It fills itself with rows and columns to the room it is
@@ -560,6 +649,14 @@ protected:
 	void SetCellDetailsParameter(const ibGridBlockCoords& coords, const wxString& s, bool sendUndoCommand = true);
 
 	bool SaveSpreadsheet(ibSpreadsheetDescription& spreadsheetDesc) const;
+
+	// A drawing's box in the grid's own pixels at its zoom (DrawOverCells).
+	wxRect DrawingPlace(const ibSpreadsheetDrawingDescription& drawing) const;
+	// …and back: the corner a point of them is — the cell it is in and how far into it, at no zoom.
+	ibSpreadsheetAnchor XYToAnchor(const wxPoint& pos) const;
+	// The drawing under a point — the picked one's handles first, `edges` the sides a handle moves (wxLEFT, wxTOP…), then
+	// the topmost drawing, wxALL: moved whole; ibNOT_FOUND: none.
+	int XYToDrawing(const wxPoint& pos, int& edges) const;
 
 	//events:
 	void OnMouseLeftDown(ibGridEvent& event);
@@ -646,8 +743,18 @@ private:
 	std::shared_ptr<ibSpreadsheetNotifier> m_notifier;
 
 	// A picture as it was last drawn — its bytes and the size it was drawn at — so a paint does not decode and scale it
-	// again; forgotten when the pictures change (PicturesChanged).
+	// again; forgotten when the drawings change (DrawingsChanged).
 	std::map<std::tuple<const void*, int, int>, wxBitmap> m_pictureBitmaps;
+
+	// The drawing picked and what the inspector shows of it (SelectDrawing); while the mouse holds it, the sides it moves
+	// (wxALL: all of it — XYToDrawing), where it was taken and where it is being moved to — nothing changed till it is let go.
+	std::unique_ptr<ibPropertyGridEditorDrawing> m_propertyDrawing;
+	int m_drawingSelected = ibNOT_FOUND;
+	int m_drawingEdges = 0;
+	wxPoint m_drawingGrabbed;
+	wxRect m_drawingDragged;
+	// The pictures a picture is chosen from (SetPictureChoices).
+	ibDataNode m_pictureChoices;
 
 	// The plate over the sheet — see ShowComposeState. Created on first use, kept hidden after: its spinner turns
 	// while composing, its text says which.

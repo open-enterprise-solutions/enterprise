@@ -608,11 +608,11 @@ TEST(SheetFormatPdf, APictureOverTheCellsIsDrawnAsAnImage)
 {
 	ibSpreadsheetDescription sheet;
 	sheet.SetCellValue(0, 0, ibT("Body diagram"));
-	ibSpreadsheetPictureDescription picture;
-	picture.m_picture = ibPicture::FromSvg(ibT("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\">")
+	ibSpreadsheetDrawingDescription drawing;
+	drawing.m_picture.m_picture = ibPicture::FromSvg(ibT("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\">")
 		ibT("<rect width=\"4\" height=\"2\" fill=\"red\"/></svg>"));
-	picture.m_from.m_row = 1, picture.m_to.m_row = 5, picture.m_to.m_col = 3;
-	sheet.AddPicture(picture);
+	drawing.m_from.m_row = 1, drawing.m_to.m_row = 5, drawing.m_to.m_col = 3;
+	sheet.AddDrawing(drawing);
 
 	const std::string bytes = Written(sheet);
 	PdfReader reader(bytes);

@@ -36,6 +36,9 @@ public:
 	//prepare menu for item
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items) override;
 
+	//events — the provider of its kind's once the application is run, a shared template's too (a sheet's pictures)
+	virtual bool OnAfterRunMetaObject(int flags) override;
+
 	// ⭐ WHAT IT HOLDS, by reference — its schema is edited in place, the other kind's asked for raises. Set, it is
 	// a new cell (ibPropertyTemplate::SetValue) and nobody is told: a kind chosen goes through the property.
 	ibTemplateDescription& GetTemplateDesc() const { return m_propertyTemplate->GetValueAsTemplateDesc(); }
@@ -83,7 +86,6 @@ public:
 	virtual bool OnCreateMetaObject(ibMetaData* metaData, int flags) override;
 	virtual bool OnDeleteMetaObject() override;
 	virtual bool OnSaveMetaObject(int flags) override;
-	virtual bool OnAfterRunMetaObject(int flags) override;
 	virtual bool OnReloadMetaObject() override;
 
 	// THE KIND CHOSEN — the provider of the kind it was lets it go, the provider of the kind it is takes it.
@@ -119,7 +121,7 @@ public:
 	virtual bool OnCreateMetaObject(ibValueMetaObjectTemplate* metaTemplate, int flags) const { return true; }
 	virtual bool OnDeleteMetaObject(ibValueMetaObjectTemplate* metaTemplate) const { return true; }
 	virtual bool OnSaveMetaObject(ibValueMetaObjectTemplate* metaTemplate, int flags) const { return true; }
-	virtual bool OnAfterRunMetaObject(ibValueMetaObjectTemplate* metaTemplate, int flags) const { return true; }
+	virtual bool OnAfterRunMetaObject(ibValueMetaObjectTemplateBase* metaTemplate, int flags) const { return true; }
 	virtual bool OnReloadMetaObject(ibValueMetaObjectTemplate* metaTemplate) const { return true; }
 
 	//prepare menu for item
@@ -129,7 +131,7 @@ public:
 	// one road: a fresh value of the kind over a copy of its schema, made in the application the template belongs to.
 	virtual ibValue GetDataValue(ibTemplateDescription& templateDesc, const ibMetaData* metaData) const = 0;
 
-	// The kind's — one with none chosen yet has nothing of its own, as a spreadsheet has not.
+	// The kind's — one with none chosen yet is answered by a spreadsheet's, which leaves a template of no kind alone.
 	static const ibTemplateProvider& Get(ibTemplateType type);
 };
 

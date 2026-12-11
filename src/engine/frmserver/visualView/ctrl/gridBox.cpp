@@ -229,8 +229,8 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 		for (const ibDataValue& entry : cells->AsArray()) {
 			ibDataNode node = *entry.AsChild();
 			const ibSpreadsheetCellDescription* const cell = desc.GetCell(node.GetValue<std::int32_t>(ibT("row")), node.GetValue<std::int32_t>(ibT("col")));
-			const ibString text = cell != nullptr ? document.ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType) : ibString();
-			if (cell != nullptr && (text != cell->m_value || cell->m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)) {
+			ibString text;
+			if (cell != nullptr && document.GetShownValue(*cell, text)) {
 				node.SetField(ibT("value"), ibDataValue::String(text));
 				node.SetField(ibT("fill"), ibDataValue::Int(static_cast<std::int64_t>(ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)));
 				shown.push_back(ibDataValue::Child(std::make_shared<ibDataNode>(std::move(node))));
@@ -258,8 +258,9 @@ bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const i
 		return false;
 
 	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, sheet);
-	// …and how long it is, the rows a part does not bring included.
-	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Rows, static_cast<std::int32_t>(spreadsheetDesc.GetNumberRows()));
+	// …and how long it is, the rows a part does not bring included — on to its pictures' corners (GetShownRows): a part
+	// carries the pictures that start in it, and a picture below the last cell starts in a part the client reads too.
+	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Rows, static_cast<std::int32_t>(spreadsheetDesc.GetShownRows()));
 	return true;
 }
 

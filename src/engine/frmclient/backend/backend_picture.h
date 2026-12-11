@@ -55,6 +55,10 @@ public:
 		return icon;
 	}
 
+	// …and THE PICTURE A DESCRIPTION SAYS as the data itself — the server's (backend/backend_picture.h) as this client has
+	// it, for a side that draws it at a size of its own (a sheet's picture chosen in the editor). None: it says none.
+	static ibPicture GetServerPicture(const ibPictureDescription& pictureDesc, const class ibMetaData* metaData = nullptr);
+
 	// A PICTURE IN THE SOURCE — its SVG (the splash's), drawn by the core at the size it is shown — none: the text draws
 	// nothing.
 	static wxImage GetImageFromSvg(const ibString& svg, const wxSize& size);

@@ -74,8 +74,22 @@ wxEND_EVENT_TABLE()
 
 void ibGridEditor::ActivateEditor()
 {
-	if (m_enableProperty)
+	// …the drawing picked, when one is — the cells otherwise (OnProperties): the sheet shown here took the inspector from
+	// a drawing still picked.
+	if (!m_enableProperty)
+		return;
+	if (m_propertyDrawing != nullptr)
+		objectInspector->SelectObject(m_propertyDrawing.get(), true);
+	else
 		objectInspector->SelectObject(m_propertySpreadsheet, true);
+}
+
+void ibGridEditor::ShowInspector()
+{
+	if (m_propertyDrawing != nullptr)
+		m_propertyDrawing->ShowInspector();
+	else
+		m_propertySpreadsheet->ShowInspector();
 }
 
 // ctor and Create() create the grid window, as with the other controls
@@ -443,6 +457,12 @@ void ibGridEditor::OnMouseRightDown(ibGridEvent& event)
 void ibGridEditor::OnKeyDown(wxKeyEvent& event)
 {
 	const int code = event.GetKeyCode();
+
+	// Esc lets the drawing picked go.
+	if (code == WXK_ESCAPE && m_drawingSelected != ibNOT_FOUND) {
+		SelectDrawing(ibNOT_FOUND);
+		return;
+	}
 
 	if (code == WXK_DOWN || code == WXK_UP || code == WXK_LEFT || code == WXK_RIGHT ||
 		code == WXK_NUMPAD_DOWN || code == WXK_NUMPAD_UP || code == WXK_NUMPAD_LEFT || code == WXK_NUMPAD_RIGHT) {
@@ -1247,7 +1267,11 @@ void ibGridEditor::FindText(const wxString& findString, int wxflags)
 
 void ibGridEditor::OnDelete(wxCommandEvent& event)
 {
-	DeleteSelectedPictures();
+	// A drawing picked is what is deleted — the cells under it keep what they hold.
+	if (m_drawingSelected != ibNOT_FOUND) {
+		DeleteSelectedDrawing();
+		return;
+	}
 	for (auto cell : ibGrid::GetSelectedBlocks()) {
 		for (int col = cell.GetLeftCol(); col <= cell.GetRightCol(); col++) {
 			for (int row = cell.GetTopRow(); row <= cell.GetBottomRow(); row++) {
@@ -1468,7 +1492,7 @@ void ibGridEditor::OnShowCell(wxCommandEvent& event)
 
 void ibGridEditor::OnProperties(wxCommandEvent& event)
 {
-	m_propertySpreadsheet->ShowInspector();
+	ShowInspector();
 }
 
 // ---------- outline grouping (called from ibSpreadsheetEditView menu) ----
@@ -1544,21 +1568,93 @@ void ibGridEditor::UngroupSelectedCols()
 }
 
 #pragma endregion
-#pragma region pictures
+#pragma region drawings
 
 #include "frmclient/win/picture.h"   // ibProtocolImage — a PNG's bytes as the window's image
 
-#include <wx/filedlg.h>
-#include <wx/ffile.h>
+#include <wx/settings.h>   // wxSystemSettings — an empty picture's frame in the system's grey
+
+#include <array>
+
+namespace {
+
+// THE HANDLES ROUND A PICKED DRAWING'S BOX — its corners and the middles of its sides, a square each, with the sides each
+// moves (wxLEFT, wxTOP…).
+constexpr int s_drawingHandle = 7;
+
+struct ibDrawingHandle {
+	wxRect m_rect;
+	int m_edges = 0;
+};
+
+std::array<ibDrawingHandle, 8> DrawingHandles(const wxRect& place)
+{
+	const int xs[3] = { place.x, place.x + place.width / 2, place.x + place.width };
+	const int ys[3] = { place.y, place.y + place.height / 2, place.y + place.height };
+	const int across[3] = { wxLEFT, 0, wxRIGHT }, down[3] = { wxTOP, 0, wxBOTTOM };
+	std::array<ibDrawingHandle, 8> handles;
+	size_t made = 0;
+	for (int x = 0; x < 3; x++) {
+		for (int y = 0; y < 3; y++) {
+			if (x != 1 || y != 1)
+				handles[made++] = { wxRect(xs[x] - s_drawingHandle / 2, ys[y] - s_drawingHandle / 2, s_drawingHandle, s_drawingHandle), across[x] | down[y] };
+		}
+	}
+	return handles;
+}
+
+// …the cursor over what moves them: the box itself, a side, a corner; over one the mouse takes nothing of (a sheet only
+// looked at), the arrow.
+wxCursor DrawingCursor(int edges)
+{
+	if (edges == 0)
+		return *wxSTANDARD_CURSOR;
+	if (edges == wxALL)
+		return wxCursor(wxCURSOR_SIZING);
+	const bool across = (edges & (wxLEFT | wxRIGHT)) != 0, down = (edges & (wxTOP | wxBOTTOM)) != 0;
+	if (across && down) {
+		const bool falling = ((edges & wxLEFT) != 0) == ((edges & wxTOP) != 0);   // top left or bottom right
+		return wxCursor(falling ? wxCURSOR_SIZENWSE : wxCURSOR_SIZENESW);
+	}
+	return wxCursor(across ? wxCURSOR_SIZEWE : wxCURSOR_SIZENS);
+}
+
+// …and the picked one drawn so: a dashed frame round its box — its handles on it while the sheet is edited (DrawOverCells).
+void DrawSelectionFrame(wxDC& dc, const wxRect& place)
+{
+	dc.SetBrush(*wxTRANSPARENT_BRUSH);
+	dc.SetPen(wxPen(*wxBLACK, 1, wxPENSTYLE_SHORT_DASH));
+	dc.DrawRectangle(place);
+}
+
+// THE BOX A DRAWING HELD BY THE MOUSE IS TAKEN TO — the sides it moves (wxALL: all of it) by the way the mouse went,
+// none past the sheet's top or left edge, and a pixel across at least.
+wxRect DragDrawing(const wxRect& place, int edges, const wxPoint& moved)
+{
+	if (edges == wxALL)
+		return wxRect(std::max(0, place.x + moved.x), std::max(0, place.y + moved.y), place.width, place.height);
+	int left = place.x, top = place.y, right = place.x + place.width, bottom = place.y + place.height;
+	if ((edges & wxLEFT) != 0)
+		left = std::max(0, std::min(left + moved.x, right - 1));
+	if ((edges & wxRIGHT) != 0)
+		right = std::max(right + moved.x, left + 1);
+	if ((edges & wxTOP) != 0)
+		top = std::max(0, std::min(top + moved.y, bottom - 1));
+	if ((edges & wxBOTTOM) != 0)
+		bottom = std::max(bottom + moved.y, top + 1);
+	return wxRect(left, top, right - left, bottom - top);
+}
+
+} // namespace
 
 void ibGridEditor::OnInsertPicture(wxCommandEvent& event)
 {
-	InsertPicture();
+	InsertDrawing(ibDrawingType_Picture);
 }
 
-// The picture's place in the grid's own (unscrolled) pixels at its zoom: its corners, each a line's start and its offset —
+// The drawing's box in the grid's own (unscrolled) pixels at its zoom: its corners, each a line's start and its offset —
 // a row or a column past the grid's last measured on from it at the default size.
-wxRect ibGridEditor::PicturePlace(const ibSpreadsheetPictureDescription& picture) const
+wxRect ibGridEditor::DrawingPlace(const ibSpreadsheetDrawingDescription& drawing) const
 {
 	const ibGridEditor& grid = *this;
 	const int numRows = m_numRows, numCols = m_numCols, defaultRow = GetDefaultRowSize(), defaultCol = GetDefaultColSize();
@@ -1573,11 +1669,68 @@ wxRect ibGridEditor::PicturePlace(const ibSpreadsheetPictureDescription& picture
 			return row < numRows ? grid.GetRowTop(row, zoom) : row * ibCalcGridScale(defaultRow, zoom);
 		return grid.GetRowBottom(numRows - 1, zoom) + (row - numRows) * ibCalcGridScale(defaultRow, zoom);
 	};
-	const int x = left(picture.m_from.m_col) + ibCalcGridScale(picture.m_from.m_colOffset, zoom);
-	const int y = top(picture.m_from.m_row) + ibCalcGridScale(picture.m_from.m_rowOffset, zoom);
-	const int right = left(picture.m_to.m_col) + ibCalcGridScale(picture.m_to.m_colOffset, zoom);
-	const int bottom = top(picture.m_to.m_row) + ibCalcGridScale(picture.m_to.m_rowOffset, zoom);
+	const int x = left(drawing.m_from.m_col) + ibCalcGridScale(drawing.m_from.m_colOffset, zoom);
+	const int y = top(drawing.m_from.m_row) + ibCalcGridScale(drawing.m_from.m_rowOffset, zoom);
+	const int right = left(drawing.m_to.m_col) + ibCalcGridScale(drawing.m_to.m_colOffset, zoom);
+	const int bottom = top(drawing.m_to.m_row) + ibCalcGridScale(drawing.m_to.m_rowOffset, zoom);
 	return wxRect(x, y, std::max(0, right - x), std::max(0, bottom - y));
+}
+
+ibSpreadsheetAnchor ibGridEditor::XYToAnchor(const wxPoint& pos) const
+{
+	// The line a coordinate is in and how far into it, at no zoom — the first of the grid's lines that ends past it, or
+	// past its last measured on from it at the default size, as DrawingPlace measures them.
+	const float zoom = GetGridZoom();
+	const auto lineAt = [zoom](int coord, int count, int defaultSize, const auto& lineStart, const auto& lineEnd) {
+		coord = std::max(coord, 0);
+		const int past = count > 0 ? lineEnd(count - 1) : 0;
+		if (coord >= past) {
+			const int step = std::max(ibCalcGridScale(defaultSize, zoom), 1);
+			return std::make_pair(count + (coord - past) / step, static_cast<int>((coord - past) % step / zoom + 0.5f));
+		}
+		int first = 0, last = count - 1;
+		while (first < last) {
+			const int middle = first + (last - first) / 2;
+			if (lineEnd(middle) > coord)
+				last = middle;
+			else
+				first = middle + 1;
+		}
+		return std::make_pair(first, static_cast<int>((coord - lineStart(first)) / zoom + 0.5f));
+	};
+	const auto rows = lineAt(pos.y, m_numRows, GetDefaultRowSize(),
+		[this, zoom](int line) { return GetRowTop(line, zoom); }, [this, zoom](int line) { return GetRowBottom(line, zoom); });
+	const auto cols = lineAt(pos.x, m_numCols, GetDefaultColSize(),
+		[this, zoom](int line) { return GetColLeft(line, zoom); }, [this, zoom](int line) { return GetColRight(line, zoom); });
+	ibSpreadsheetAnchor anchor;
+	anchor.m_row = rows.first, anchor.m_rowOffset = rows.second;
+	anchor.m_col = cols.first, anchor.m_colOffset = cols.second;
+	return anchor;
+}
+
+int ibGridEditor::XYToDrawing(const wxPoint& pos, int& edges) const
+{
+	edges = 0;
+	if (m_spreadsheetObject == nullptr)
+		return ibNOT_FOUND;
+	const ibSpreadsheetDescription& desc = m_spreadsheetObject->GetSpreadsheetDesc();
+	// …the handles of the one picked, those drawn round it: while the sheet is edited (DrawOverCells)
+	if (const ibSpreadsheetDrawingDescription* const picked = IsEditable() && m_drawingSelected != ibNOT_FOUND ? desc.GetDrawingByIdx(m_drawingSelected) : nullptr) {
+		for (const ibDrawingHandle& handle : DrawingHandles(DrawingPlace(*picked))) {
+			if (handle.m_rect.Contains(pos)) {
+				edges = handle.m_edges;
+				return m_drawingSelected;
+			}
+		}
+	}
+	// …the one drawn last is the one on top
+	for (int idx = desc.GetDrawingCount() - 1; idx >= 0; idx--) {
+		if (DrawingPlace(*desc.GetDrawingByIdx(idx)).Contains(pos)) {
+			edges = wxALL;
+			return idx;
+		}
+	}
+	return ibNOT_FOUND;
 }
 
 void ibGridEditor::DrawOverCells(wxDC& dc, ibGridWindow* gridWindow)
@@ -1585,98 +1738,242 @@ void ibGridEditor::DrawOverCells(wxDC& dc, ibGridWindow* gridWindow)
 	if (m_spreadsheetObject == nullptr)
 		return;
 	const ibSpreadsheetDescription& desc = m_spreadsheetObject->GetSpreadsheetDesc();
-	for (int idx = 0; idx < desc.GetPictureCount(); idx++) {
-		const ibSpreadsheetPictureDescription& picture = *desc.GetPictureByIdx(idx);
-		const wxRect place = PicturePlace(picture);
+	for (int idx = 0; idx < desc.GetDrawingCount(); idx++) {
+		const ibSpreadsheetDrawingDescription& drawing = *desc.GetDrawingByIdx(idx);
+		// ⭐ THE ONE THE MOUSE MOVES WHOLE IS DRAWN WHERE IT IS BEING MOVED TO, what it shows with it — its picture the
+		// bitmap it had, at the same size. Left where it was under a frame that went on alone, it jumped when let go.
+		const bool moved = idx == m_drawingSelected && m_drawingEdges == wxALL && !m_drawingDragged.IsEmpty();
+		const wxRect place = moved ? m_drawingDragged : DrawingPlace(drawing);
+		// …what it shows, by its type, cut to its box
+		const ibSpreadsheetPictureDescription& picture = drawing.m_picture;
 		ibRect drawn;
-		if (!picture.GetDrawRect(ibSize(place.width, place.height), drawn) || drawn.m_width <= 0 || drawn.m_height <= 0)
-			continue;
-		const auto key = std::make_tuple(picture.m_picture.GetData().GetData(), drawn.m_width, drawn.m_height);
-		auto known = m_pictureBitmaps.find(key);
-		if (known == m_pictureBitmaps.end()) {
-			// a drawing drawn at the size it takes, a PNG read and scaled to it
-			const unsigned char* bytes = static_cast<const unsigned char*>(picture.m_picture.GetData().GetData());
-			ibPicture png = picture.m_picture;
-			if (picture.m_picture.GetData().GetDataLen() > 0 && bytes[0] == '<')
-				png = ibPicture::FromSvg(ibString::FromUTF8(reinterpret_cast<const char*>(bytes), picture.m_picture.GetData().GetDataLen()),
-					ibSize(drawn.m_width, drawn.m_height));
-			wxImage image = ibProtocolImage(png.GetData());
-			if (image.IsOk() && (image.GetWidth() != drawn.m_width || image.GetHeight() != drawn.m_height))
-				image.Rescale(drawn.m_width, drawn.m_height, wxIMAGE_QUALITY_HIGH);
-			known = m_pictureBitmaps.emplace(key, image.IsOk() ? wxBitmap(image) : wxBitmap()).first;
+		if (drawing.m_type == ibDrawingType_Picture
+			&& picture.GetDrawRect(ibSize(place.width, place.height), drawn) && drawn.m_width > 0 && drawn.m_height > 0) {
+			wxDCClipper clip(dc, place);
+			const auto key = std::make_tuple(picture.m_picture.GetData().GetData(), drawn.m_width, drawn.m_height);
+			auto known = m_pictureBitmaps.find(key);
+			if (known == m_pictureBitmaps.end()) {
+				// the picture at the size it takes: a drawing drawn at it, a PNG scaled to it (ibPicture::Scale)
+				const wxImage image = ibProtocolImage(picture.m_picture.Scale(ibSize(drawn.m_width, drawn.m_height)).GetData());
+				known = m_pictureBitmaps.emplace(key, image.IsOk() ? wxBitmap(image) : wxBitmap()).first;
+			}
+			if (known->second.IsOk())
+				dc.DrawBitmap(known->second, place.x + drawn.m_x, place.y + drawn.m_y, true);
 		}
-		if (!known->second.IsOk())
-			continue;
-		wxDCClipper clip(dc, place);
-		dc.DrawBitmap(known->second, place.x + drawn.m_x, place.y + drawn.m_y, true);
+		// …and the line round its box, with nothing in it too — as a cell's edge is drawn
+		const ibSpreadsheetBorderDescription& border = drawing.m_border;
+		if (border.m_style != ibPenStyle_Transparent) {
+			dc.SetPen(wxPen(typeConv::ColourToWxColour(border.m_colour), border.m_width, static_cast<wxPenStyle>(border.m_style)));
+			dc.SetBrush(*wxTRANSPARENT_BRUSH);
+			dc.DrawRectangle(place);
+		}
+		// …an empty one with no line of its own, while the sheet is edited, a dotted frame: put at once with nothing in it
+		// (InsertDrawing), it is found again by it
+		else if (drawing.m_type == ibDrawingType_Picture && !picture.m_picture.IsOk() && IsEditable()) {
+			dc.SetPen(wxPen(wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT), 1, wxPENSTYLE_DOT));
+			dc.SetBrush(*wxTRANSPARENT_BRUSH);
+			dc.DrawRectangle(place);
+		}
+	}
+	// …and the one picked: its frame and, while the sheet is edited, the handles that size it — where the mouse is taking
+	// it; one sized stays as it was under the frame till it is let go (a picture drawn at every size it is dragged through
+	// is a bitmap kept for each). On a sheet only looked at it is only clicked: picked, with nothing to take it by.
+	if (m_drawingSelected != ibNOT_FOUND && m_drawingSelected < desc.GetDrawingCount()) {
+		const wxRect place = m_drawingDragged.IsEmpty() ? DrawingPlace(*desc.GetDrawingByIdx(m_drawingSelected)) : m_drawingDragged;
+		DrawSelectionFrame(dc, place);
+		if (IsEditable()) {
+			dc.SetPen(*wxBLACK_PEN);
+			dc.SetBrush(*wxWHITE_BRUSH);
+			for (const ibDrawingHandle& handle : DrawingHandles(place))
+				dc.DrawRectangle(handle.m_rect);
+		}
 	}
 }
 
-void ibGridEditor::InsertPicture()
+bool ibGridEditor::ProcessOverCellsMouseEvent(wxMouseEvent& event, ibGridWindow* gridWindow)
+{
+	if (m_spreadsheetObject == nullptr)
+		return false;
+	const wxPoint pos = CalcGridWindowUnscrolledPosition(event.GetPosition(), gridWindow);
+
+	// ⭐ ONE HELD by the mouse goes where it is dragged — moved, or sized by a handle — and is changed when it is let go:
+	// the button up, or up where this window did not hear it (the next press, a move with it up). The mouse leaving the
+	// window it is captured by lets nothing go.
+	if (m_drawingEdges != 0) {
+		const ibSpreadsheetDrawingDescription* const held = m_spreadsheetObject->GetSpreadsheetDesc().GetDrawingByIdx(m_drawingSelected);
+		if (held != nullptr && event.LeftIsDown() && !event.LeftDown() && !event.LeftUp()) {
+			if (event.Dragging()) {
+				// ⭐ ONLY WHERE IT WAS AND WHERE IT GOES are drawn again, its handles round both: the whole grid drawn at
+				// every step of the mouse fell behind it.
+				const wxRect was = m_drawingDragged.IsEmpty() ? DrawingPlace(*held) : m_drawingDragged;
+				m_drawingDragged = DragDrawing(DrawingPlace(*held), m_drawingEdges, pos - m_drawingGrabbed);
+				for (const wxRect& place : { was, m_drawingDragged }) {
+					const wxRect shown(CalcGridWindowScrolledPosition(place.GetTopLeft(), gridWindow), place.GetSize());
+					gridWindow->RefreshRect(wxRect(shown).Inflate(s_drawingHandle + 1), false);
+				}
+			}
+			return true;
+		}
+		const wxRect dragged = m_drawingDragged;
+		const int edges = m_drawingEdges;
+		m_drawingEdges = 0, m_drawingDragged = wxRect();
+		if (m_gridWin->HasCapture())
+			m_gridWin->ReleaseMouse();
+		if (held != nullptr && !dragged.IsEmpty()) {
+			ibSpreadsheetDrawingDescription drawing = *held;
+			drawing.m_from = XYToAnchor(dragged.GetTopLeft());
+			if (edges == wxALL) {
+				// ⭐ MOVED WHOLE, IT KEEPS ITS SIZE to the point: its far corner is its near one and the height and width it
+				// had on the sheet (GetAnchorPoint), not a second corner rounded from pixels — at a zoom it came out a
+				// pixel off, and the box changed its size as it was moved.
+				const ibSpreadsheetDescription& desc = m_spreadsheetObject->GetSpreadsheetDesc();
+				const auto span = [](int from, int fromOffset, int to, int toOffset, const auto& lineSize) {
+					int length = toOffset - fromOffset;
+					for (int line = from; line < to; line++)
+						length += lineSize(line);
+					return length;
+				};
+				ibSpreadsheetAnchor end = drawing.m_from;
+				end.m_rowOffset += span(held->m_from.m_row, held->m_from.m_rowOffset, held->m_to.m_row, held->m_to.m_rowOffset,
+					[&desc](int row) { return desc.GetRowSize(row); });
+				end.m_colOffset += span(held->m_from.m_col, held->m_from.m_colOffset, held->m_to.m_col, held->m_to.m_colOffset,
+					[&desc](int col) { return desc.GetColSize(col); });
+				drawing.m_to = desc.GetAnchorPoint(end);
+			}
+			else {
+				drawing.m_to = XYToAnchor(wxPoint(dragged.x + dragged.width, dragged.y + dragged.height));
+			}
+			SetDrawing(m_drawingSelected, drawing);
+		}
+		gridWindow->Refresh(false);
+		if (event.LeftUp())
+			return true;
+	}
+
+	int edges = 0;
+	const int hit = XYToDrawing(pos, edges);
+	// ⭐ ON A SHEET ONLY LOOKED AT, A DRAWING IS ONLY CLICKED — picked, the inspector showing it — and the mouse takes
+	// nothing of it: nothing moves it or sizes it. Where the sheet was not edited, a click on one was the cells' under it.
+	if (!IsEditable())
+		edges = 0;
+
+	// A click on one picks it and takes hold of what the mouse takes of it — the box itself or a handle of the one picked;
+	// a click past every drawing lets the one picked go, and is the cells'.
+	if (event.LeftDown() || event.LeftDClick()) {
+		SelectDrawing(hit);
+		if (hit == ibNOT_FOUND)
+			return false;
+		if (IsCellEditControlEnabled())
+			DisableCellEditControl();
+		m_drawingEdges = edges, m_drawingGrabbed = pos, m_drawingDragged = wxRect();
+		if (edges != 0 && !m_gridWin->HasCapture())
+			m_gridWin->CaptureMouse();
+		return true;
+	}
+
+	// …a right click on one picks it too, and offers what is done with a drawing
+	if (event.RightDown() && hit != ibNOT_FOUND) {
+		SelectDrawing(hit);
+		if (m_enableProperty) {
+			ibMenu menuPopup;
+			wxMenuItem* item = menuPopup.Append(wxID_DELETE, _("Delete"));
+			item->SetBitmap(wxArtProvider::GetBitmapBundle(wxART_DELETE, wxART_MENU));
+			menuPopup.Enable(wxID_DELETE, IsEditable());
+			menuPopup.AppendSeparator();
+			item = menuPopup.Append(wxID_PROPERTIES, _("Properties"));
+			item->SetBitmap(wxArtProvider::GetBitmapBundle(wxART_PROPERTY, wxART_SERVICE));
+			ibGrid::PopupMenu(&menuPopup);
+		}
+		return true;
+	}
+
+	// The cursor says what the mouse would take: the box, a side, a corner; past them, the cells' own.
+	if (hit != ibNOT_FOUND)
+		gridWindow->SetCursor(DrawingCursor(edges));
+	else if (m_cursorMode == WXGRID_CURSOR_SELECT_CELL)
+		gridWindow->SetCursor(*wxSTANDARD_CURSOR);
+	return hit != ibNOT_FOUND;
+}
+
+void ibGridEditor::InsertDrawing(ibSpreadsheetDrawingType type)
 {
 	if (m_spreadsheetObject == nullptr || !IsEditable())
 		return;
-	wxFileDialog dialog(this, _("Insert picture"), wxEmptyString, wxEmptyString,
-		_("Pictures (*.png;*.svg)|*.png;*.svg"), wxFD_OPEN | wxFD_FILE_MUST_EXIST);
-	if (dialog.ShowModal() != wxID_OK)
-		return;
-	wxFFile file(dialog.GetPath(), wxT("rb"));
-	ibMemoryBuffer bytes;
-	if (file.IsOpened()) {
-		std::vector<char> read(static_cast<size_t>(std::max<wxFileOffset>(0, file.Length())));
-		if (!read.empty() && file.Read(read.data(), read.size()) == read.size())
-			bytes.AppendData(read.data(), read.size());
-	}
-	const ibPicture picture(bytes);
-	if (picture.GetSize().m_width <= 0 || picture.GetSize().m_height <= 0) {
-		ibMessageBox(wxString::Format(_("The file '%s' is neither a PNG nor an SVG picture."), dialog.GetPath()),
-			_("Insert picture"), wxOK | wxICON_WARNING, this);
-		return;
-	}
 
-	// Over the selected block — the current cell when nothing is selected — filling it with its sides kept.
-	int top = GetGridCursorRow(), left = GetGridCursorCol(), bottom = top, right = left;
-	const ibGridBlocks blocks = GetSelectedBlocks();
-	for (const ibGridBlockCoords& block : blocks) {
-		top = block.GetTopRow(), left = block.GetLeftCol(), bottom = block.GetBottomRow(), right = block.GetRightCol();
-		break;
-	}
-	ibSpreadsheetPictureDescription placed;
-	placed.m_picture = picture;
-	placed.m_size = ibPictureSize_Proportional;
-	placed.m_from.m_row = top, placed.m_from.m_col = left;
-	placed.m_to.m_row = bottom + 1, placed.m_to.m_col = right + 1;
-
+	// ⭐ PUT AT ONCE, EMPTY, AT THE CURRENT CELL — a box two columns by four rows from it, of the type asked (a picture
+	// filling it with its sides kept), named D and a number (ibSpreadsheetDescription::AddDrawing), and picked: what it
+	// shows is chosen in the inspector (ibPropertyGridEditorDrawing), as a control's is, and the mouse moves and sizes it
+	// as any other.
+	ibSpreadsheetDrawingDescription placed;
+	placed.m_type = type;
+	placed.m_from.m_row = std::max(GetGridCursorRow(), 0), placed.m_from.m_col = std::max(GetGridCursorCol(), 0);
+	placed.m_to.m_row = placed.m_from.m_row + 4, placed.m_to.m_col = placed.m_from.m_col + 2;
+	placed.m_picture.m_size = ibPictureSize_Proportional;
 	if (m_document != nullptr) {
 		if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
-			creator->GetSpreadsheetDesc().AddPicture(placed);
+			creator->GetSpreadsheetDesc().AddDrawing(placed);
 		m_document->Modify(true);
 	}
-	m_spreadsheetObject->AddPicture(placed);
+	m_spreadsheetObject->AddDrawing(placed);
+	SelectDrawing(m_spreadsheetObject->GetSpreadsheetDesc().GetDrawingCount() - 1);
 }
 
-void ibGridEditor::DeleteSelectedPictures()
+void ibGridEditor::DeleteSelectedDrawing()
+{
+	const int idx = m_drawingSelected;
+	if (m_spreadsheetObject == nullptr || !IsEditable() || idx == ibNOT_FOUND || idx >= m_spreadsheetObject->GetSpreadsheetDesc().GetDrawingCount())
+		return;
+	SelectDrawing(ibNOT_FOUND);
+	if (m_document != nullptr) {
+		if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
+			creator->GetSpreadsheetDesc().DeleteDrawing(idx);
+		m_document->Modify(true);
+	}
+	m_spreadsheetObject->DeleteDrawing(idx);
+}
+
+void ibGridEditor::SelectDrawing(int idx)
+{
+	// ⭐ ONE PICKED AGAIN IS SHOWN AGAIN — clicked once more while the inspector showed something else (the sheet the view
+	// came back to, an object of the tree), as a cell clicked is (OnSelectCell). Picked already, it stayed where it was
+	// and the inspector with it: a click on the box did not bring its properties back.
+	if (idx == m_drawingSelected) {
+		if (m_enableProperty && m_propertyDrawing != nullptr)
+			objectInspector->SelectObject(m_propertyDrawing.get());
+		return;
+	}
+	m_drawingSelected = idx;
+	m_drawingEdges = 0, m_drawingDragged = wxRect();
+	// The inspector shows the drawing picked, the cells when none is; the drawing shown before goes once it shows another.
+	// ⭐ …BY ITS TYPE'S OWN INSPECTOR: what a drawing shows has its own set of properties in its own order — a type added
+	// adds its inspector here, the box's name and line coming with it (ibPropertyGridEditorDrawing).
+	const std::unique_ptr<ibPropertyGridEditorDrawing> shown = std::move(m_propertyDrawing);
+	const ibSpreadsheetDrawingDescription* const picked = idx != ibNOT_FOUND && m_spreadsheetObject != nullptr ?
+		m_spreadsheetObject->GetSpreadsheetDesc().GetDrawingByIdx(idx) : nullptr;
+	if (m_enableProperty && picked != nullptr) {
+		switch (picked->m_type) {
+		case ibDrawingType_Picture:
+			m_propertyDrawing = std::make_unique<ibPropertyGridEditorPicture>(this, idx);
+			break;
+		}
+	}
+	ActivateEditor();
+	m_gridWin->Refresh(false);
+}
+
+void ibGridEditor::SetDrawing(int idx, const ibSpreadsheetDrawingDescription& drawing)
 {
 	if (m_spreadsheetObject == nullptr || !IsEditable())
 		return;
-	const ibGridBlocks blocks = GetSelectedBlocks();
-	const auto selected = [&](const ibSpreadsheetPictureDescription& picture) {
-		for (const ibGridBlockCoords& block : blocks)
-			if (block.Contains(ibGridCellCoords(picture.m_from.m_row, picture.m_from.m_col)))
-				return true;
-		return false;
-	};
-	const ibSpreadsheetDescription& desc = m_spreadsheetObject->GetSpreadsheetDesc();
-	for (int idx = desc.GetPictureCount() - 1; idx >= 0; idx--) {
-		if (!selected(*desc.GetPictureByIdx(idx)))
-			continue;
-		if (m_document != nullptr) {
-			if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
-				creator->GetSpreadsheetDesc().DeletePicture(idx);
-			m_document->Modify(true);
-		}
-		m_spreadsheetObject->DeletePicture(idx);
+	const ibSpreadsheetDrawingDescription* const shown = idx != ibNOT_FOUND ? m_spreadsheetObject->GetSpreadsheetDesc().GetDrawingByIdx(idx) : nullptr;
+	if (shown == nullptr || *shown == drawing)
+		return;
+	if (m_document != nullptr) {
+		if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
+			creator->GetSpreadsheetDesc().SetDrawing(idx, drawing);
+		m_document->Modify(true);
 	}
+	m_spreadsheetObject->SetDrawing(idx, drawing);
 }
 
 #pragma endregion

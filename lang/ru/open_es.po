@@ -9369,9 +9369,40 @@ msgstr "CertificateFile: файл '%s' не существует"
 msgid "SecureConnection: VerifyServerCertificate is True or False"
 msgstr "SecureConnection: VerifyServerCertificate - это True или False"
 
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a drawing is placed from its first cell to its last - row, col, toRow and toCol, the last not before the first"
+msgstr "SpreadsheetDocument: рисунок ставится от первой ячейки до последней - row, col, toRow и toCol, последняя не раньше первой"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: the drawing is no longer in the sheet"
+msgstr "SpreadsheetDocument: этого рисунка в листе больше нет"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a drawing's place is counted from the sheet's top left corner - Left, Top, Width and Height cannot be negative"
+msgstr "SpreadsheetDocument: место рисунка считается от левого верхнего угла листа - Left, Top, Width и Height не могут быть отрицательными"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: the sheet has no drawing '%s'"
+msgstr "SpreadsheetDocument: в листе нет рисунка '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: a drawing is found by its number or its name, not by a value of the type '%s'"
+msgstr "SpreadsheetDocument: рисунок находят по номеру или имени, а не по значению типа '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: the sheet has no area or drawing '%s', and it is no address of cells in R1C1 - R2C5, R2C2:R3C5, R2, R2:R4, C4 or C4:C5, the last not before the first"
+msgstr "SpreadsheetDocument: в листе нет области или рисунка '%s', и это не адрес ячеек в R1C1 - R2C5, R2C2:R3C5, R2, R2:R4, C4 или C4:C5, последняя не раньше первой"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: an area is taken from its first cell to its last - row, col, toRow and toCol, the last not before the first"
+msgstr "SpreadsheetDocument: область берут от первой ячейки до последней - row, col, toRow и toCol, последняя не раньше первой"
+
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:433
-msgid "Cells are counted from 0 - a row or a column cannot be negative"
-msgstr "Ячейки считаются от 0 - строка и колонка не могут быть отрицательными"
+msgid "SpreadsheetDocument: cells are counted from 0 - a row or a column cannot be negative"
+msgstr "SpreadsheetDocument: ячейки считаются от 0 - строка и колонка не могут быть отрицательными"
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp
 #, c-format
@@ -19068,16 +19099,51 @@ msgstr "'%s' приносит объект под тот, которого не�
 msgid "Insert picture..."
 msgstr "Вставить картинку..."
 
-#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
-msgid "Insert picture"
-msgstr "Вставка картинки"
+#: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp
+msgid "Picture..."
+msgstr "Картинка..."
 
-#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
-msgid "Pictures (*.png;*.svg)|*.png;*.svg"
-msgstr "Картинки (*.png;*.svg)|*.png;*.svg"
+#: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp
+msgid "Drawings"
+msgstr "Рисунки"
 
-#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
-#, c-format
-msgid "The file '%s' is neither a PNG nor an SVG picture."
-msgstr "Файл '%s' не является картинкой PNG или SVG."
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Stretch"
+msgstr "Растянуть"
 
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Proportional"
+msgstr "Пропорционально"
+
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Natural size"
+msgstr "Реальный размер"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How a script or a person finds the drawing among the sheet's drawings. Put with D and the first number no other is called by."
+msgstr "Имя, по которому скрипт или человек находит рисунок среди рисунков листа. При вставке — D и первый номер, не занятый другим."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Size"
+msgstr "Размер"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How the picture fills its place. Stretch: over the whole place. Proportional: as large as the place lets it with its sides kept, in the middle. Natural size: at its own size from the top left corner, cut at the place's edges."
+msgstr "Как картинка заполняет своё место. Растянуть: на всё место. Пропорционально: насколько позволяет место, с сохранением сторон, по центру. Реальный размер: в собственном размере от левого верхнего угла, с обрезкой по краям места."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgctxt "drawing border"
+msgid "Line"
+msgstr "Линия"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "The line drawn round the drawing's box: none (the default), solid, dotted or dashed. Printed as shown."
+msgstr "Линия вокруг рамки рисунка: нет (по умолчанию), сплошная, пунктирная или штриховая. Печатается так же, как отображается."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "The colour of the line round the drawing's box. Unset: the default line colour."
+msgstr "Цвет линии вокруг рамки рисунка. Если не задан, используется цвет линий по умолчанию."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridProperty.cpp
+msgid "The picture shown: one of the engine's, one of the application's (read anew where the template is taken out of it, so a change to it shows), or one from a file, kept in the template."
+msgstr "Показываемая картинка: платформенная, из приложения (читается заново, когда макет берётся из приложения, поэтому её изменение видно) или из файла, хранимая в макете."

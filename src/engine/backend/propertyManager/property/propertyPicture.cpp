@@ -73,9 +73,14 @@ bool ibPropertyPicture::GetProtocolValue(ibDataNode& row, ibReader reader)
 		return false;
 
 	const ibPropertyObject* const owner = m_owner;   // CONST: the non-const GetMetaData wxFAILs
-	const ibMetaData* const metaData = owner != nullptr ? owner->GetMetaData() : nullptr;
+	SendPictures(row, owner != nullptr ? owner->GetMetaData() : nullptr);
+	return true;
+}
+
+void ibPropertyPicture::SendPictures(ibDataNode& row, const ibMetaData* metaData)
+{
 	if (metaData == nullptr)
-		return true;
+		return;
 	ibMetaData* metaDataOwner = nullptr;
 	const ibMetaData* const source = metaData->GetOwner(metaDataOwner) && metaDataOwner != nullptr ? metaDataOwner : metaData;
 
@@ -102,5 +107,4 @@ bool ibPropertyPicture::GetProtocolValue(ibDataNode& row, ibReader reader)
 		item.SetValue(ibProtocol::ibSchema::ibProperties::Id, ibBackendPicture::SendPicture(entry.m_id));
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::ClassPictures, ibDataValue::Child(classes));
-	return true;
 }

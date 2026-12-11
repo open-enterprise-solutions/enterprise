@@ -209,13 +209,23 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   with it. `SaveFile(source, name)` — the source `BinaryData` or a server file — puts the file where the person keeps
   it: the desktop's save dialog, the browser's save, and True when saved, False when cancelled; where there is no
   window it is the error printing raises. The desktop's save dialog now offers the file's name, as the browser's did.
-- **A sheet holds pictures over its cells.** A picture — PNG or SVG — stands on two corners, each a cell and an offset
-  in pixels inside it, and fills its place stretched, proportionally (its sides kept, in the middle) or at its own
-  size. It is stored with the sheet and drawn over the cells on the desktop, in the browser, in the printout, in a
-  PDF and in an XLSX (an anchored drawing). A template's area takes the pictures whose top left corner stands in it,
-  and `Put` and `Join` place them with its cells, so a print form's diagram or logo comes out where the template has
-  it. In the template editor *Insert picture...* in a cell's menu puts one over the selected cells, *Delete* takes
-  the selected cells' pictures away; over MCP `sheet_picture` does both.
+- **A sheet holds drawings over its cells.** A drawing is a box of a type — a picture now, PNG or SVG — that stands on
+  two corners, each a cell and an offset in pixels inside it; a picture fills its box stretched, proportionally (its
+  sides kept, in the middle) or at its own size. A type added later is stepped over by a build that does not know it,
+  so the format takes new types as they come. A drawing is stored with the sheet and drawn over the cells on the
+  desktop, in the browser, in the printout, in a PDF and in an XLSX (an anchored drawing). A template's area takes the
+  drawings whose top left corner stands in it, and `Put` and `Join` place them with its cells, so a print form's
+  diagram or logo comes out where the template has it. In a sheet's editor *Spreadsheet → Drawings → Picture...* (or
+  *Insert picture...* in a cell's menu) puts an empty box at the current cell at once, picked, its picture then chosen
+  in the inspector; a drawing put with no name is named D and the first number free (D1, D2…); an empty one shows a
+  dotted frame while the sheet is edited. A click picks a drawing and shows it in the inspector: while the sheet is
+  edited, dragging it moves it at its size, its handles size it, *Delete* takes it away; on a sheet only looked at, a
+  click picks it and nothing moves or sizes it. The inspector shows the box's name and the line round it, drawn and
+  printed where the cells' lines are, and then what its type has, in the type's own order — a picture's picture,
+  chosen as a control's picture is (the engine's, the application's or a file, in a template and in a sheet of a file
+  alike), and how it fills its box. An application's picture is read anew into its templates when the application is
+  run, so the template's editor, a sheet taken from it and MCP show it as the application has it. Over MCP
+  `sheet_drawing` puts and takes drawings away, and `sheet_get` lists them.
 - **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
@@ -254,6 +264,23 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   does: `Goods.FindRows(New Structure("Item", Item))` returns the section's own rows, `RecordSet.Total("Amount")` adds
   a column of the movements. A record set answered none of the three and a tabular section only `Total`; asking meant
   copying the rows into a value table with `Unload` first.
+- **A script puts drawings on a sheet.** `SpreadsheetDocument.Drawings.Add(SpreadsheetDrawingType.Picture)` adds a
+  drawing named D and the first free number, standing on the first cell till its `Place(row, col, toRow, toCol)` puts
+  it over the cells given, both ends included, counted from 0 as `Area` counts them; `Left`, `Top`, `Width` and
+  `Height` read and set its box in the sheet's units, from the sheet's top left corner. `For Each` walks the drawings
+  in the drawing order, `Drawings[0]` takes the first, and a named one is a property by its name (`Drawings.Logo`);
+  `Get` finds one by its number, its name or itself, `Index` tells its number, `Count` counts them, `Delete` takes one
+  away and `Clear` all; a drawing taken stays that drawing when one before it is deleted, and `String(drawing)` is its
+  name. `Areas` holds the named drawings beside the named areas, an area keeping its name. A drawing has `Name`, `Type`
+  and `Border`, and what its type has: a picture's `Picture` takes a `StoragePicture` — the engine's, the
+  application's or a file's — kept in the sheet at its own size, and `PictureSize` (`SpreadsheetPictureSize`) says how
+  it fills its box.
+- **`SpreadsheetDocument.Area` takes a rectangle of cells and a name.** `Area(row, col, toRow, toCol)` is the cells
+  from one to another, both included, counted from 0; what is written goes into each of them, a border along the
+  rectangle's outer edge and `Size` into its first cell, and what is read is the first cell's. `Area(name)` takes a
+  named area of rows or of columns, `"Rows|Columns"` where two cross (`"Rows|"` the rows alone), a drawing by its
+  name, or an address in R1C1 —
+  `"R2C5"`, `"R2C2:R3C5"`, whole rows `"R2:R4"`, whole columns `"C4:C5"` — counted from 1 as R1C1 is written.
 - **`StrSplit(string, separators, includeBlank = true)`** cuts a string into an Array of its parts. Each
   character of `separators` is a separator; with `includeBlank` false the empty parts are left out.
 - **`StrTemplate(template, value1, …)`** puts its values into `%1` … `%N` (`%(N)` where a digit follows, `%%` for a
@@ -718,6 +745,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   frame the call before had asked for, and a form of a few hundred controls rebuilt through MCP took from forty
   minutes to hours. A row is written where it lies now, as are the rows of the property inspector's lists and of the
   role, interface, option and shared attribute editors, which were written the same way.
+- **A picture read from a file, or an application's, goes at its own size.** The server made a file's picture and an
+  application's anew at an icon's 16 x 16 before it was drawn or sent: a control's picture given as
+  `New StoragePicture(file)` reached the client shrunk, and `PictureApplicationLib.Seal` put into a sheet printed as a
+  blur of an icon. Each is its bytes as they are now; a window draws it at the size it shows it, an icon's place - a
+  menu, a bar, a tab - at 16.
+- **A script aligns and turns a sheet's text.** `Area(…).AlignHorizontal = SpreadsheetHorizontalAlignment.Center`,
+  `AlignVertical` and `TextOrient` were refused: the cell took none of the enumerations' own members. They read and
+  write as the rest of a cell does.
 - **A table bound to what is no table shows nothing.** A table whose binding led to something else - an object, a
   string - took it for its table and called it as one, and the designer closed when it read such a form. It takes what
   its binding gives only if it is a table now, as it takes any value; anything else leaves it empty (#787).
@@ -725,10 +760,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   got its `CommandParameter` from an object form, the object's reference, but from a list form nothing. It runs on
   what the place it is pressed in stands on now: in a table's command bar that table's current row - its reference,
   the value Select would return - however many tables the form holds; in the form's bar or on a button the form's
-  object, or a list form's list's current row; with no row on nothing. Nor does it take the value of whichever field
-  of the form holds its type any more: a command typed for another catalog runs on nothing there (#795). The designer
-  offers such a command where it gets its parameter: on a form of its object's type, and on any form with a table
-  whose rows are of its type - no longer on a form that only has a field of that type.
+  object, or a list form's list's current row. With no row it is not run at all - pressed, it does nothing, where its
+  handler was handed Undefined. Nor does it take the value of whichever field of the form holds its type any more: a
+  command typed for another catalog is not run there (#795). The designer offers such a command where it gets its
+  parameter: on a form of its object's type, and on any form with a table whose rows are of its type - no longer on a
+  form that only has a field of that type.
 - **A failure a script's Try takes is not reported.** A function without a Try of its own reported its failure at
   once - a dialog in the desktop client, Error and a line in the messages in the browser - and only then passed it to
   the caller whose Try took it: the script went on as written, behind a failure shown to the person. A failure is
@@ -1270,3 +1306,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
   machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
   compiled as UTF-8 now.
+- **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
+  end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
+  under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a
+  hundred parts. Scrolled to its end, where it grows on with empty rows, it indexed every cell for the selection and
+  measured every text again at each step - most of a second a step at 5 000 rows - and its first scroll down filled it
+  out across with half a frame of empty columns in every row. And the browser laid out every row of the sheet at each
+  change: 20 000 rows took seven seconds to be shown. Now the end is counted cell by cell, a part is joined to the cells
+  before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
+  goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
+  Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.

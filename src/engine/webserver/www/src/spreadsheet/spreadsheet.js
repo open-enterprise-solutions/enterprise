@@ -4,8 +4,9 @@
 // composing — the old sheet stays on show under the word until the new one is read; outdated — the settings changed,
 // and it waits for the person to compose.
 // A double click on a cell is the report's to answer (Cell {Row, Col}, from 1) — a drill-down, a document opened.
-// Cells are taken, copied and summed as in a spreadsheet program (selection.js). The sheet is filled out with empty
-// cells to its frame, and on as it is scrolled to its edge — the thin client's endless sheet (sheet.js, growSheet).
+// Cells are taken, copied and summed as in a spreadsheet program (selection.js). The rows its frame shows are drawn, and
+// those it comes to as it is scrolled; the sheet is filled out with empty cells to its frame, and on as it is scrolled to
+// its edge — the thin client's endless sheet (sheet.js, fillSheet). Printed, it is drawn whole.
 //
 // A sheet whose State is not ReadOnly is edited as the thin client's: a cell's text typed in place (cellEditor.js);
 // Delete clears the cells taken, their text and their look; Ctrl+V pastes a text from the current cell, a line a row, a
@@ -16,7 +17,7 @@ import { Control, EventKind, defineControl } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
 import { Command } from '../docView/tabDocument.js';
 import { _ } from '../localization.js';
-import { drawSheet, growSheet, joinSheet, setCellText } from './sheet.js';
+import { drawSheet, fillSheet, joinSheet, setCellText } from './sheet.js';
 import { CellSelection } from './selection.js';
 import { CellEditor } from './cellEditor.js';
 
@@ -184,16 +185,18 @@ class Spreadsheet extends Control {
 		this.selection.take(anchor, focus, kept);
 	}
 
-	/** The table drawn from the sheet held, filled out to the frame where it is scrolled to. */
+	/** The table drawn from the sheet held, its rows where it is scrolled to drawn, filled out to the frame there. */
 	drawTable() {
 		this.editor.close(false);
-		const { scrollLeft, scrollTop, clientWidth, clientHeight } = this.host;
+		const { scrollLeft, scrollTop } = this.host;
 		// The labels round it a document's sheet shows where it says so, as its grid lines; a form's sheet is a report to
 		// read, nothing at its sides (Max, 2026-11-25).
 		const table = drawSheet(this.sheet, {
 			gridLines: this.gridLines,
 			labels: this.headers,
 			onCell: (row, col) => this.send(EventKind.Cell, { Row: row, Col: col }),
+			picture: (bytes) => this.context.picture(bytes),
+			frame: this.host,
 		});
 		// An editable sheet's current cell is framed wider, as the thin client's.
 		table.classList.toggle('editable', !this.readOnly);
@@ -203,9 +206,10 @@ class Spreadsheet extends Control {
 			this.resized.unobserve(this.table);
 		this.resized.observe(table);
 		this.table = table;
-		growSheet(table, scrollLeft + clientWidth, scrollTop + clientHeight, { gridLines: this.gridLines });
+		// …scrolled where it was first: the rows drawn are those seen there
 		this.host.scrollLeft = scrollLeft;
 		this.host.scrollTop = scrollTop;
+		fillSheet(table, 0);
 	}
 
 	/**
@@ -309,16 +313,15 @@ class Spreadsheet extends Control {
 	}
 
 	/**
-	 * The sheet filled out to what its frame shows and a part of a frame past it.
+	 * The sheet drawn to what its frame shows and a part of a frame round it, filled out past it along the way it is
+	 * scrolled on: a sheet scrolled down is not filled out across, a column more being a cell more in each of its rows (a
+	 * second at a report's first scroll, 2026-12-11). The cells drawn anew are marked as taken — a fold turned changes the
+	 * sheet's height, and its observer brings it here. Infinity draws it whole, the page printed.
 	 * @param {number} ahead how much of a frame past what is seen
 	 */
 	fill(ahead) {
-		if (this.table === undefined)
-			return;
-		const { scrollLeft, scrollTop, clientWidth, clientHeight } = this.host;
-		if (growSheet(this.table, scrollLeft + clientWidth * (1 + ahead), scrollTop + clientHeight * (1 + ahead),
-			{ gridLines: this.gridLines }))
-			this.selection.grown();
+		if (this.table !== undefined && fillSheet(this.table, ahead))
+			this.selection.mark();
 	}
 
 	dispose() {
@@ -338,5 +341,16 @@ class Spreadsheet extends Control {
 			: _('The settings have changed. Press Compose to build the report.'));
 	}
 }
+
+// The page printed — by the menu's Print or the browser's own: every sheet drawn whole, as paper shows it, and drawn to
+// its frame again after.
+addEventListener('beforeprint', () => {
+	for (const box of /** @type {NodeListOf<Spreadsheet>} */ (document.querySelectorAll('oes-spreadsheet')))
+		box.fill(Infinity);
+});
+addEventListener('afterprint', () => {
+	for (const box of /** @type {NodeListOf<Spreadsheet>} */ (document.querySelectorAll('oes-spreadsheet')))
+		box.fill(0);
+});
 
 defineControl('Spreadsheet', Spreadsheet);

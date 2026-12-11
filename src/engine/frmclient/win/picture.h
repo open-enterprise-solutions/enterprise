@@ -14,6 +14,7 @@
 class ibDataNode;
 class ibDataValue;
 class ibMemoryBuffer;
+class ibPicture;
 class ibProtocolNode;
 
 // ⭐ A PICTURE AS THE WIRE NAMES IT — a field of a node: its id, a String — a backend picture's number in decimal, a
@@ -36,6 +37,11 @@ FRMCLIENT_API wxBitmap ibProtocolPicture(const ibDataValue& value);
 FRMCLIENT_API wxBitmap ibProtocolPicture(const wxString& id);
 // …a backend picture by its number — a row's state picture (ibDataViewModel::GetRowPicture).
 FRMCLIENT_API wxBitmap ibProtocolPictureById(ibPictureId id);
+// …and a picture by its id as it is kept — the data itself, a drawing or a PNG as it came, for a side that draws it at
+// a size of its own (a sheet's picture, ibBackendPicture::GetServerPicture); none: there is none of that id.
+FRMCLIENT_API ibPicture ibProtocolPictureData(const wxString& id);
+// …a backend picture's by its number, as ibProtocolPictureById draws it.
+FRMCLIENT_API ibPicture ibProtocolPictureData(ibPictureId id);
 // …and the pictures a list names, before it is drawn — a tree's, a palette's, a choice list's: those not kept yet asked
 // of the server in ONE call, and kept.
 FRMCLIENT_API void     ibProtocolPictureReceive(const std::vector<wxString>& ids);

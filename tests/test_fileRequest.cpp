@@ -139,6 +139,8 @@ TEST_F(FileRequestFix, TheFileIsOfferedUnderItsNameAndSaved)
 	EXPECT_EQ(static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::File),
 		frame->m_request.GetValue<std::int32_t>(ibProtocol::ibRequest::Kind));
 	EXPECT_FALSE(frame->m_request.GetValue<ibString>(ibProtocol::ibRequest::ibFile::Caption).IsEmpty());
+	EXPECT_EQ(ibString(ibT("Invoice 15.xlsx")), frame->m_request.GetValue<ibString>(ibProtocol::ibRequest::ibFile::Name))
+		<< "the request says the name, so a client offers it without reading the file first";
 	EXPECT_EQ(ibString(ibT("Invoice 15.xlsx")), frame->m_name);
 	EXPECT_EQ(std::string("PK\x03\x04 a workbook"), frame->m_bytes);
 }

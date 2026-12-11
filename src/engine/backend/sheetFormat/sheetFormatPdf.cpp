@@ -499,22 +499,32 @@ private:
 			return at;
 		};
 		const double bandWidth = colX.back(), bandHeight = rowY.back();
-		for (int idx = 0; idx < m_sheet.GetPictureCount(); ++idx) {
-			const ibSpreadsheetPictureDescription* picture = m_sheet.GetPictureByIdx(idx);
-			const double x = left(picture->m_from.m_col) + picture->m_from.m_colOffset;
-			const double y = top(picture->m_from.m_row) + picture->m_from.m_rowOffset;
-			const double w = left(picture->m_to.m_col) + picture->m_to.m_colOffset - x;
-			const double h = top(picture->m_to.m_row) + picture->m_to.m_rowOffset - y;
+		for (int idx = 0; idx < m_sheet.GetDrawingCount(); ++idx) {
+			const ibSpreadsheetDrawingDescription* drawing = m_sheet.GetDrawingByIdx(idx);
+			const double x = left(drawing->m_from.m_col) + drawing->m_from.m_colOffset;
+			const double y = top(drawing->m_from.m_row) + drawing->m_from.m_rowOffset;
+			const double w = left(drawing->m_to.m_col) + drawing->m_to.m_colOffset - x;
+			const double h = top(drawing->m_to.m_row) + drawing->m_to.m_rowOffset - y;
 			if (x >= bandWidth || y >= bandHeight || x + w <= 0 || y + h <= 0)
 				continue;   // not on this page
-			ibRect drawn;
-			if (!picture->GetDrawRect(ibSize((int)std::lround(w), (int)std::lround(h)), drawn))
-				continue;
-			// cut to the place (a picture at its own size larger than it) and to the page's band
+			// cut to the box (a picture at its own size larger than it) and to the page's band
 			const double clipX = std::max(0.0, x), clipY = std::max(0.0, y);
 			const double clipW = std::min(bandWidth, x + w) - clipX, clipH = std::min(bandHeight, y + h) - clipY;
 			m_pdf.SetClippingRegion(PageX(clipX), PageY(clipY), clipW * kPoint, clipH * kPoint);
-			m_pdf.DrawPicture(picture->m_picture, PageX(x + drawn.m_x), PageY(y + drawn.m_y), drawn.m_width * kPoint, drawn.m_height * kPoint);
+			// …what it shows, by its type
+			ibRect drawn;
+			if (drawing->m_type == ibDrawingType_Picture
+				&& drawing->m_picture.GetDrawRect(ibSize((int)std::lround(w), (int)std::lround(h)), drawn))
+				m_pdf.DrawPicture(drawing->m_picture.m_picture, PageX(x + drawn.m_x), PageY(y + drawn.m_y), drawn.m_width * kPoint, drawn.m_height * kPoint);
+			m_pdf.DestroyClippingRegion();
+			// ⭐ …and the line round its box, with nothing in it too — as a cell's edges are drawn — cut to the page's band
+			// only, wide by the line: cut to the box, the line standing on its edge lost its outer half.
+			const double pad = std::max(drawing->m_border.m_width, 1);
+			m_pdf.SetClippingRegion(PageX(-pad), PageY(-pad), (bandWidth + 2 * pad) * kPoint, (bandHeight + 2 * pad) * kPoint);
+			const double edges[4][4] = {
+				{ x, y, x, y + h }, { x + w, y, x + w, y + h }, { x, y, x + w, y }, { x, y + h, x + w, y + h } };
+			for (const auto& edge : edges)
+				DrawRule(drawing->m_border, edge[0], edge[1], edge[2], edge[3]);
 			m_pdf.DestroyClippingRegion();
 		}
 	}
@@ -536,14 +546,17 @@ private:
 	void DrawRules(const ibSpreadsheetCellDescription* cell, double x, double y, double w, double h) {
 		const double edges[4][4] = {
 			{ x, y, x, y + h }, { x + w, y, x + w, y + h }, { x, y, x + w, y }, { x, y + h, x + w, y + h } };
-		for (int i = 0; i < 4; ++i) {
-			const ibSpreadsheetBorderDescription& border = cell->m_borderAt[i];
-			if (border.m_style == ibPenStyle_Transparent)
-				continue;
-			m_pdf.SetPen(border.m_colour.IsOk() ? border.m_colour : ibDefaultSpreadsheetTextColour(),
-				std::max(border.m_width, 1) * kPoint, DashesOf(border.m_style, border.m_width));
-			m_pdf.DrawLine(PageX(edges[i][0]), PageY(edges[i][1]), PageX(edges[i][2]), PageY(edges[i][3]));
-		}
+		for (int i = 0; i < 4; ++i)
+			DrawRule(cell->m_borderAt[i], edges[i][0], edges[i][1], edges[i][2], edges[i][3]);
+	}
+
+	// …one of them, a cell's or a picture's: nothing where it is not drawn.
+	void DrawRule(const ibSpreadsheetBorderDescription& border, double x1, double y1, double x2, double y2) {
+		if (border.m_style == ibPenStyle_Transparent)
+			return;
+		m_pdf.SetPen(border.m_colour.IsOk() ? border.m_colour : ibDefaultSpreadsheetTextColour(),
+			std::max(border.m_width, 1) * kPoint, DashesOf(border.m_style, border.m_width));
+		m_pdf.DrawLine(PageX(x1), PageY(y1), PageX(x2), PageY(y2));
 	}
 
 	// ⭐ A CELL'S TEXT AS ibGrid::DrawTextRectangle PLACES IT, in the rectangle the printout gives it (its left
@@ -641,7 +654,7 @@ private:
 	std::vector<int> m_rowsPerPage;   // the first row of each band
 
 	std::map<std::string, int> m_fontOf;          // a sheet's font → the document's
-	std::map<const ibFontFace*, int> m_faceOf;      // a face → the document's font made of it, ibNOT_FOUND if it would not read
+	std::map<const ibFontFace*, int> m_faceOf;    // a face → the document's font made of it, ibNOT_FOUND if it would not read
 };
 
 } // namespace

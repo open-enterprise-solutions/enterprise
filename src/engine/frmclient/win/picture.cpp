@@ -74,15 +74,8 @@ wxString IdOf(ibPictureId id)
 	return wxString::Format(wxT("%llu"), static_cast<unsigned long long>(id));
 }
 
-// A picture as a bitmap at its own size — a drawing drawn at the size it gives itself, a PNG as it is; none for none.
-wxBitmap BitmapOf(const ibPicture& picture)
-{
-	const wxImage image = ibProtocolImage(picture.Scale(picture.GetSize()).GetData());
-	return image.IsOk() ? wxBitmap(image) : wxBitmap();
-}
-
-// …fitted into a square of `pixels`, its proportions kept — a drawing drawn at that size, a PNG scaled to it, by the
-// core; none for none.
+// A picture as a bitmap fitted into a square of `pixels`, its proportions kept — a drawing drawn at that size, a PNG
+// scaled to it, by the core; none for none.
 wxBitmap BitmapOf(const ibPicture& picture, int pixels)
 {
 	const ibSize size = picture.GetSize();
@@ -91,6 +84,18 @@ wxBitmap BitmapOf(const ibPicture& picture, int pixels)
 	const int longest = wxMax(size.m_width, size.m_height);
 	const ibPicture fitted = picture.Scale(ibSize(wxMax(1, size.m_width * pixels / longest), wxMax(1, size.m_height * pixels / longest)));
 	const wxImage image = ibProtocolImage(fitted.GetData());
+	return image.IsOk() ? wxBitmap(image) : wxBitmap();
+}
+
+// …where its reader names no size: an icon's place — a menu, a bar, a tab, a list's row — the 16 of the engine's own.
+// One no larger at its own size, a larger one fitted into it: an application's picture comes as it is kept
+// (ibBackendPicture::GetServerPicture), a logo or a seal of hundreds, where it had come scaled to 16 by the server.
+wxBitmap BitmapOf(const ibPicture& picture)
+{
+	const ibSize size = picture.GetSize();
+	if (size.m_width > 16 || size.m_height > 16)
+		return BitmapOf(picture, 16);
+	const wxImage image = ibProtocolImage(picture.Scale(size).GetData());
 	return image.IsOk() ? wxBitmap(image) : wxBitmap();
 }
 
@@ -190,6 +195,16 @@ wxBitmap ibProtocolPicture(const wxString& id)
 wxBitmap ibProtocolPictureById(ibPictureId id)
 {
 	return id != 0 ? ibProtocolPicture(IdOf(id)) : wxBitmap();
+}
+
+ibPicture ibProtocolPictureData(const wxString& id)
+{
+	return KeptOf(id).picture;
+}
+
+ibPicture ibProtocolPictureData(ibPictureId id)
+{
+	return id != 0 ? ibProtocolPictureData(IdOf(id)) : ibPicture();
 }
 
 void ibProtocolPictureReceive(const std::vector<wxString>& ids)

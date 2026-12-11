@@ -296,18 +296,15 @@ export class Questions {
 
 	/**
 	 * A FILE, as the thin client's file dialog asks it. With File — that one of the server's put where the person keeps
-	 * it: its name read first, the place asked as Save is pressed (the browser's save dialog opens from a press alone),
-	 * answered Done. Without — one of the person's chosen, by the masks offered, put in the session's temporary storage
-	 * and answered with its id (File). Cancelled — neither.
+	 * it, offered under the request's Name: the place asked as Save is pressed (the browser's save dialog opens from a
+	 * press alone), answered Done. Without — one of the person's chosen, by the masks offered, put in the session's
+	 * temporary storage and answered with its id (File). Cancelled — neither.
 	 * @param {ProtocolNode} request
 	 */
 	async file(request) {
 		const taken = request.File ?? '';
 		if (taken !== '') {
-			const first = await this.session.call('download', { File: taken, Part: 0 }).catch(() => null);
-			if (this.asked !== request.Id)
-				return;
-			const name = first?.Name ?? taken;
+			const name = request.Name || taken;
 			this.dialog(request.Caption ?? _('Save'), name, [
 				{ caption: _('Save'), preferred: true,
 					answer: async () => await saveFile(() => downloadFile(this.session, taken), name) ? { Done: true } : null },
@@ -585,7 +582,8 @@ export class Questions {
 	print(request) {
 		const sheet = document.createElement('div');
 		sheet.className = 'print-sheet';
-		sheet.append(drawSheet(request.Sheet ?? {}, { gridLines: false, labels: false, onCell: () => {} }));
+		sheet.append(drawSheet(request.Sheet ?? {},
+			{ gridLines: false, labels: false, onCell: () => {}, picture: (bytes) => this.pictures.url(bytes) }));
 		document.body.append(sheet);
 		document.body.classList.add('printing');
 		let printed = false;

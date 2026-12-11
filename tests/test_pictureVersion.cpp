@@ -164,3 +164,24 @@ TEST(ibBackendPicture, SendPicture_FilePicture_ItsPngBytes)
 	ASSERT_GE(png.GetDataLen(), 8u);
 	EXPECT_EQ(std::memcmp(png.GetData(), "\x89PNG\r\n\x1a\n", 8), 0);
 }
+
+TEST(ibBackendPicture, GetServerPicture_ApplicationPicture_AtItsOwnSize)
+{
+	// The bytes it keeps, as a file's are: made through CreatePicture it was scaled to an icon's 16 x 16, and a seal put
+	// into a sheet (SpreadsheetDrawing.Picture = PictureApplicationLib.Seal) printed as a blur of one.
+	const ibPicture drawn = ibPicture::FromSvg(
+		wxT("<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><rect width='40' height='20'/></svg>"),
+		ibSize(40, 20));
+	ASSERT_TRUE(drawn.IsOk());
+	const ibMemoryBuffer& file = drawn.GetData();
+	PictureFixture f;
+	ASSERT_NE(f.first, nullptr);
+	ASSERT_TRUE(PictureFixture::Set(f.first, Image(std::string(static_cast<const char*>(file.GetData()), file.GetDataLen()), 40, 20)));
+
+	const ibPictureDescription desc(PictureFixture::Guid(f.first));
+	const ibSize size = ibBackendPicture::GetServerPicture(desc, &f.cfg).GetSize();
+	EXPECT_EQ(size.m_width, 40);
+	EXPECT_EQ(size.m_height, 20);
+	// …and none where there is no application to read it in.
+	EXPECT_FALSE(ibBackendPicture::GetServerPicture(desc, nullptr).IsOk());
+}

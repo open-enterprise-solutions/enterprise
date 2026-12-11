@@ -619,14 +619,16 @@ namespace ibProtocol {
 
 		}
 
-		// Caption and children Title, Mask — a file of the person's chosen, uploaded → File; none — cancelled. With File —
-		// that one of the server's taken down where the person chose → Done; none — cancelled.
+		// Caption and children Title, Mask — a file of the person's chosen, uploaded → File; none — cancelled. With File and
+		// its Name — that one of the server's taken down where the person chose, offered under that name → Done; none —
+		// cancelled.
 		namespace ibFile {
 
 			inline constexpr const char* Caption = "Caption";
 			inline constexpr const char* Title   = "Title";
 			inline constexpr const char* Mask    = "Mask";
 			inline constexpr const char* File    = "File";
+			inline constexpr const char* Name    = "Name";      // with File: the name it is offered under
 			inline constexpr const char* Done    = "Done";
 
 		}
@@ -1585,7 +1587,7 @@ namespace ibProtocol {
 			inline constexpr const char* ReadOnly     = "ReadOnly";       // the State's: the document takes no edits now
 			inline constexpr const char* Anchor       = "Anchor";         // a part's: its first row, from 0
 			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
-			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet has
+			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet shows, on to its pictures
 			inline constexpr const char* ComposeState = "ComposeState";   // the State's: the sheet to its report (ibComposeState)
 			inline constexpr const char* GridLines    = "GridLines";      // the State's: its grid lines shown — a document's, as its sheet says
 			inline constexpr const char* Headers      = "Headers";        // the State's: the labels round it shown — a document's, as its sheet says

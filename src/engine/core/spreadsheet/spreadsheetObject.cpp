@@ -1,7 +1,8 @@
-#include <limits>   // an axis an area does not narrow (TakePictures)
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "core/spreadsheet/sheetFormat.h"   // a table that came from somewhere else (Excel today)
 #include "core/localization/localization.h"   // ibLocalization — a caption, a template, a value in the language asked for
+
+#include <limits>   // an axis an area does not narrow (TakeDrawings)
 
 #define spreadsheetNotify \
 	for (auto notify : m_spreadsheetNotifiers) notify
@@ -35,20 +36,20 @@ void ibSpreadsheetObject::EnableHeaders(bool enable)
 //area 
 namespace {
 
-// ⭐ AN AREA TAKES THE PICTURES WHOSE TOP LEFT CORNER STANDS IN IT, whole and moved with it to its origin — a picture that
+// ⭐ AN AREA TAKES THE DRAWINGS WHOSE TOP LEFT CORNER STANDS IN IT, whole and moved with it to its origin — a drawing that
 // runs on past the area's edge runs on past it where the area is put, as it did in the template. The rows and columns
 // are inclusive; an axis the area does not narrow is asked with its whole range and the origin 0.
-void TakePictures(const ibSpreadsheetDescription& from, ibSpreadsheetDescription& into,
+void TakeDrawings(const ibSpreadsheetDescription& from, ibSpreadsheetDescription& into,
 	int firstRow, int lastRow, int firstCol, int lastCol, int originRow, int originCol)
 {
-	for (int idx = 0; idx < from.GetPictureCount(); idx++) {
-		const ibSpreadsheetPictureDescription* picture = from.GetPictureByIdx(idx);
-		if (picture->m_from.m_row < firstRow || picture->m_from.m_row > lastRow
-			|| picture->m_from.m_col < firstCol || picture->m_from.m_col > lastCol)
+	for (int idx = 0; idx < from.GetDrawingCount(); idx++) {
+		const ibSpreadsheetDrawingDescription* drawing = from.GetDrawingByIdx(idx);
+		if (drawing->m_from.m_row < firstRow || drawing->m_from.m_row > lastRow
+			|| drawing->m_from.m_col < firstCol || drawing->m_from.m_col > lastCol)
 			continue;
-		ibSpreadsheetPictureDescription taken(*picture);
+		ibSpreadsheetDrawingDescription taken(*drawing);
 		taken.Move(-originRow, -originCol);
-		into.AddPicture(taken);
+		into.AddDrawing(taken);
 	}
 }
 
@@ -90,7 +91,7 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetArea(int rowLeft, int rowRight,
 		// IsEmptySpreadsheet() from ever being true for such a fragment, and was serialised.
 		// GetAreaByName states the same fact correctly (`m_end - m_start`), so the two halves of
 		// one file disagreed.
-		TakePictures(m_spreadsheetDesc, spreadsheetDesc, rowLeft, rowRight - 1, colTop, colBottom - 1, rowLeft, colTop);
+		TakeDrawings(m_spreadsheetDesc, spreadsheetDesc, rowLeft, rowRight - 1, colTop, colBottom - 1, rowLeft, colTop);
 		spreadsheetDesc.SetRowBrake(std::max(0, rowRight - rowLeft - 1));
 		spreadsheetDesc.SetColBrake(std::max(0, colBottom - colTop - 1));
 	}
@@ -114,7 +115,7 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetArea(int rowLeft, int rowRight,
 			spreadsheetDesc.SetColSize(col, m_spreadsheetDesc.GetColSize(col));
 
 		// Its own last row (exclusive range → −1); the column side is the sheet's, unnarrowed.
-		TakePictures(m_spreadsheetDesc, spreadsheetDesc, rowLeft, rowRight - 1, 0, kWholeAxis, rowLeft, 0);
+		TakeDrawings(m_spreadsheetDesc, spreadsheetDesc, rowLeft, rowRight - 1, 0, kWholeAxis, rowLeft, 0);
 		spreadsheetDesc.SetRowBrake(std::max(0, rowRight - rowLeft - 1));
 		spreadsheetDesc.SetColBrake(lastCol);
 	}
@@ -134,7 +135,7 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetArea(int rowLeft, int rowRight,
 		for (int col = colTop; col < colBottom; col++)
 			spreadsheetDesc.SetColSize(col - colTop, m_spreadsheetDesc.GetColSize(col));
 
-		TakePictures(m_spreadsheetDesc, spreadsheetDesc, 0, kWholeAxis, colTop, colBottom - 1, 0, colTop);
+		TakeDrawings(m_spreadsheetDesc, spreadsheetDesc, 0, kWholeAxis, colTop, colBottom - 1, 0, colTop);
 		spreadsheetDesc.SetRowBrake(lastRow);
 		spreadsheetDesc.SetColBrake(std::max(0, colBottom - colTop - 1));
 	}
@@ -179,7 +180,7 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetAreaByName(const ibString& strA
 		for (int col = c->m_start; col <= (int)c->m_end; col++)
 			spreadsheetDesc.SetColSize(col - c->m_start, m_spreadsheetDesc.GetColSize(col));
 
-		TakePictures(m_spreadsheetDesc, spreadsheetDesc, r->m_start, r->m_end, c->m_start, c->m_end, r->m_start, c->m_start);
+		TakeDrawings(m_spreadsheetDesc, spreadsheetDesc, r->m_start, r->m_end, c->m_start, c->m_end, r->m_start, c->m_start);
 		spreadsheetDesc.SetRowBrake(r->m_end - r->m_start);
 		spreadsheetDesc.SetColBrake(c->m_end - c->m_start);
 	}
@@ -201,7 +202,7 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetAreaByName(const ibString& strA
 		// The fragment's own edges, the way the symmetric branch above states them — its last row
 		// and its last column. Passing the SOURCE's break through put the mark at column 0 on a
 		// sheet that declared none, which is a page break drawn before the first column.
-		TakePictures(m_spreadsheetDesc, spreadsheetDesc, r->m_start, r->m_end, 0, kWholeAxis, r->m_start, 0);
+		TakeDrawings(m_spreadsheetDesc, spreadsheetDesc, r->m_start, r->m_end, 0, kWholeAxis, r->m_start, 0);
 		spreadsheetDesc.SetRowBrake(r->m_end - r->m_start);
 		spreadsheetDesc.SetColBrake(lastCol);
 	}
@@ -220,7 +221,7 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetAreaByName(const ibString& strA
 		for (int col = c->m_start; col <= (int)c->m_end; col++)
 			spreadsheetDesc.SetColSize(col - c->m_start, m_spreadsheetDesc.GetColSize(col));
 
-		TakePictures(m_spreadsheetDesc, spreadsheetDesc, 0, kWholeAxis, c->m_start, c->m_end, 0, c->m_start);
+		TakeDrawings(m_spreadsheetDesc, spreadsheetDesc, 0, kWholeAxis, c->m_start, c->m_end, 0, c->m_start);
 		spreadsheetDesc.SetRowBrake(lastRow);
 		spreadsheetDesc.SetColBrake(c->m_end - c->m_start);
 	}
@@ -280,15 +281,15 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 	for (int col = 0; col < doc->GetNumberCols(); col++)
 		SetColSize(col, doc->GetColSize(col));
 
-	// ⭐ A PAGE BREAK ASKED WHERE THIS AREA STARTS STAYS ONE: PutHorizontalPageBreak stood the sheet's end on this row,
-	// and the end moves on past it now (valueSpreadsheet.cpp)
-	// …and its pictures, as far down as its cells went
-	for (int idx = 0; idx < doc->GetSpreadsheetDesc().GetPictureCount(); idx++) {
-		ibSpreadsheetPictureDescription picture(*doc->GetSpreadsheetDesc().GetPictureByIdx(idx));
-		picture.Move(maxRowBrake, 0);
-		AddPicture(picture);
+	// …and its drawings, as far down as its cells went
+	for (int idx = 0; idx < doc->GetSpreadsheetDesc().GetDrawingCount(); idx++) {
+		ibSpreadsheetDrawingDescription drawing(*doc->GetSpreadsheetDesc().GetDrawingByIdx(idx));
+		drawing.Move(maxRowBrake, 0);
+		AddDrawing(drawing);
 	}
 
+	// ⭐ A PAGE BREAK ASKED WHERE THIS AREA STARTS STAYS ONE: PutHorizontalPageBreak stood the sheet's end on this row,
+	// and the end moves on past it now (valueSpreadsheet.cpp)
 	const bool rowPage = maxRowBrake > 0 && IsRowBrake(maxRowBrake);
 	const bool colPage = maxColBrake > 0 && IsColBrake(maxColBrake);
 
@@ -352,11 +353,11 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 	for (int col = 0; col < doc->GetNumberCols(); col++)
 		SetColSize(maxColBrake + col, doc->GetColSize(col));
 
-	// …and its pictures, as far right as its cells went
-	for (int idx = 0; idx < doc->GetSpreadsheetDesc().GetPictureCount(); idx++) {
-		ibSpreadsheetPictureDescription picture(*doc->GetSpreadsheetDesc().GetPictureByIdx(idx));
-		picture.Move(0, maxColBrake);
-		AddPicture(picture);
+	// …and its drawings, as far right as its cells went
+	for (int idx = 0; idx < doc->GetSpreadsheetDesc().GetDrawingCount(); idx++) {
+		ibSpreadsheetDrawingDescription drawing(*doc->GetSpreadsheetDesc().GetDrawingByIdx(idx));
+		drawing.Move(0, maxColBrake);
+		AddDrawing(drawing);
 	}
 
 	// a page break asked where this area starts stays one — see PutArea
@@ -699,7 +700,15 @@ ibString ibSpreadsheetObject::ComputeStringValueFromParameters(const ibString& s
 	return ibLocalization::GetTranslateGetRawLocText(strLangCode, strValue);
 }
 
-#pragma endregion 
+bool ibSpreadsheetObject::GetShownValue(const ibSpreadsheetCellDescription& cell, ibString& value) const
+{
+	// A caption in the document's language, a parameter by its value, a template filled in — a plain text the same in
+	// every language is shown as it is stored.
+	value = ComputeStringValueFromParameters(cell.m_value, cell.m_fillSetType);
+	return value != cell.m_value || cell.m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
+}
+
+#pragma endregion
 
 void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibString& s)
 {
@@ -712,6 +721,28 @@ void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibStri
 //  sheet that also knew how to open things was a door in front of a door, and the door belonged to
 //  the value: `ibValue::ShowValue` resolves through references and wrappers on its own.)
 
+// ----- drawings over the cells -------------------------------------------
+
+void ibSpreadsheetObject::AddDrawing(const ibSpreadsheetDrawingDescription& drawing)
+{
+	m_spreadsheetDesc.AddDrawing(drawing);
+	spreadsheetNotify->DrawingsChanged();
+}
+
+void ibSpreadsheetObject::SetDrawing(int idx, const ibSpreadsheetDrawingDescription& drawing)
+{
+	if (idx >= 0 && m_spreadsheetDesc.SetDrawing(idx, drawing))
+		spreadsheetNotify->DrawingsChanged();
+}
+
+void ibSpreadsheetObject::DeleteDrawing(int idx)
+{
+	if (idx >= 0 && idx < m_spreadsheetDesc.GetDrawingCount()) {
+		m_spreadsheetDesc.DeleteDrawing(idx);
+		spreadsheetNotify->DrawingsChanged();
+	}
+}
+
 #pragma region __fs_h__
 
 // ⭐⭐ WHICH FORMAT READS THIS NAME — one question, and OUR OWN LAYOUT IS ONE OF THE
@@ -721,28 +752,6 @@ void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibStri
 //
 // ⚠ THE READER FILLS A COPY and this document is replaced only once it succeeded: a
 // caller told `false` must be free to keep the document it had.
-// ----- pictures over the cells -------------------------------------------
-
-void ibSpreadsheetObject::AddPicture(const ibSpreadsheetPictureDescription& picture)
-{
-	m_spreadsheetDesc.AddPicture(picture);
-	spreadsheetNotify->PicturesChanged();
-}
-
-void ibSpreadsheetObject::SetPicture(int idx, const ibSpreadsheetPictureDescription& picture)
-{
-	if (idx >= 0 && m_spreadsheetDesc.SetPicture(idx, picture))
-		spreadsheetNotify->PicturesChanged();
-}
-
-void ibSpreadsheetObject::DeletePicture(int idx)
-{
-	if (idx >= 0 && idx < m_spreadsheetDesc.GetPictureCount()) {
-		m_spreadsheetDesc.DeletePicture(idx);
-		spreadsheetNotify->PicturesChanged();
-	}
-}
-
 bool ibSpreadsheetObject::LoadFromFile(const ibString& strFileName)
 {
 	const ibSheetFormat* format = ibSheetFormatFor(strFileName);

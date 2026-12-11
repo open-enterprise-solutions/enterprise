@@ -447,6 +447,11 @@ bool ibGridEditor::AssociateDocument(const std::shared_ptr<ibSpreadsheetObject>&
 		if (m_spreadsheetObject != nullptr)
 			m_spreadsheetObject->RemoveNotifier(m_notifier);
 
+		// Another document: no drawing of it picked, none of the pictures drawn known — their bytes are known by where
+		// they lie, and the new one's may lie where the old one's did.
+		SelectDrawing(ibNOT_FOUND);
+		ForgetPictures();
+
 		m_spreadsheetObject = doc;
 		m_notifier = m_spreadsheetObject->AddNotifier<ibGenericSpreadsheetNotifier>(this);
 	}
@@ -540,8 +545,10 @@ bool ibGridEditor::LoadDocument(const ibSpreadsheetDescription& spreadsheetDesc)
 
 bool ibGridEditor::LoadDocument(const std::shared_ptr<ibSpreadsheetObject>& doc)
 {
-	// The document first: the table reads the cells there (ibGridEditorTable).
+	// The document first: the table reads the cells there (ibGridEditorTable). The pictures drawn for the sheet before are
+	// forgotten — they are known by their bytes' address, and the sheet read anew may hold other bytes there.
 	const bool associated = AssociateDocument(doc);
+	ForgetPictures();
 	const ibSpreadsheetDescription& spreadsheetDesc = doc->GetSpreadsheetDesc();
 
 	// ⚠ THE SHEET COMES UP WHOLE — the window held still while it is read in, and the grid in a batch. A column's

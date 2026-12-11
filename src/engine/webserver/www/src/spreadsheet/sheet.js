@@ -2,13 +2,15 @@
 // WriteNode): `styles` (a look each — font, colours, alignment, borders, fit — written once for all its cells),
 // `cells` (`row`, `col` from 0, `value` as shown, `style` — its look's place among `styles`, `rowSpan`/`colSpan` on the
 // cell that spans — a cell spanned says 0 or less), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`), `freeze`,
-// `pictures` (over the cells, each held by its corners `from` and `to` — `row`, `col`, `rowOffset`, `colOffset` — filling
-// the place between them as its `size` says, its bytes in `picture`; drawPictures).
+// `drawings` (over the cells, each a box held by its corners `from` and `to` — `row`, `col`, `rowOffset`, `colOffset` —
+// the line round it in `border`, what it shows by its `type` in `content`: a picture — none or 0 — its bytes in `picture`
+// filling the box as its `size` says; SheetGrid).
 // A cell or a field absent is the default. Drawn as a table: the rows and columns frozen stay in view as it
 // scrolls, a group of rows or of columns folds away, and a cell's text runs on over the empty cells beside it or breaks
 // onto further lines, as the desktop's grid places it (placeText). Round it the labels — the rows' numbers down the
 // left, the columns' along the top — a document's sheet's; a form's has nothing at its sides (`labels`) — and past what
-// it holds empty cells as far as it is seen (growSheet): the thin client's sheet, on the screen; paper has neither.
+// it holds empty cells as far as it is seen (fillSheet): the thin client's sheet, on the screen; paper has neither. On
+// the screen only the rows its frame shows are drawn (fillSheet); what reads the sheet reads it whole (SheetGrid).
 
 import { applyFont, colour } from '../controls/control.js';
 
@@ -53,10 +55,13 @@ const penStyles = { 100: 'solid', 101: 'dotted', 102: 'dashed', 103: 'dashed', 1
  * @returns {SheetNode}
  */
 export function joinSheet(sheet, part) {
-	const cellsOf = (/** @type {SheetNode} */ node) => (node.cells ?? []).map((/** @type {SheetNode} */ cell) => {
-		const { style, ...own } = cell;
-		return style === undefined ? own : { ...node.styles?.[style], ...own };
-	});
+	// …a node's cells with their looks taken in — the sheet joined so far has none left to take: its cells are kept as
+	// they are, or each part made every cell before it again (a report of a hundred parts, seconds: 2026-12-11)
+	const cellsOf = (/** @type {SheetNode} */ node) => node.styles === undefined ? node.cells ?? []
+		: (node.cells ?? []).map((/** @type {SheetNode} */ cell) => {
+			const { style, ...own } = cell;
+			return style === undefined ? own : { ...node.styles?.[style], ...own };
+		});
 	const rows = /** @type {SheetNode} */ ({});
 	for (const band of ['sizes', 'groups', 'areas'])
 		if (sheet.rows?.[band] !== undefined || part.rows?.[band] !== undefined)
@@ -64,238 +69,768 @@ export function joinSheet(sheet, part) {
 	if (sheet.rows?.breaks !== undefined || part.rows?.breaks !== undefined)
 		rows.breaks = [...new Set([...(sheet.rows?.breaks ?? []), ...(part.rows?.breaks ?? [])])].sort((a, b) => a - b);
 	const joined = { ...sheet, ...part, cells: [...cellsOf(sheet), ...cellsOf(part)], rows };
-	// A part carries the pictures whose top left corner stands in its rows (ibSpreadsheetDescriptionMemory::WriteNode).
-	if (sheet.pictures !== undefined || part.pictures !== undefined)
-		joined.pictures = [...(sheet.pictures ?? []), ...(part.pictures ?? [])];
+	// A part carries the drawings whose top left corner stands in its rows (ibSpreadsheetDescriptionMemory::WriteNode).
+	if (sheet.drawings !== undefined || part.drawings !== undefined)
+		joined.drawings = [...(sheet.drawings ?? []), ...(part.drawings ?? [])];
 	delete joined.styles;
 	return joined;
 }
 
+/** @type {WeakMap<HTMLTableElement, SheetGrid>} each sheet drawn, by its table */
+const grids = new WeakMap();
+
 /**
  * @param {SheetNode} sheet
- * @param {{gridLines: boolean, labels: boolean, onCell: (row: number, col: number) => void}} options `labels` — round it;
- * none: laid out with no width and not shown (form.css, `bare`), so what reads them finds them still
+ * @param {{gridLines: boolean, labels: boolean, onCell: (row: number, col: number) => void,
+ *   picture: (bytes: Uint8Array) => string, frame?: HTMLElement}} options `labels` — round it; none: laid out with no
+ *   width and not shown (form.css, `bare`), so what reads them finds them still; `picture` — a picture's bytes as the
+ *   URL it is drawn from, the page's (Pictures.url): made once for the bytes, however often the sheet is drawn again;
+ *   `frame` — the frame it scrolls in: only the rows it shows are drawn, as it is filled (fillSheet); none — a sheet for
+ *   paper — every row
  * @returns {HTMLTableElement}
  */
 export function drawSheet(sheet, options) {
-	// Each cell as it looks: its style's fields, then its own.
-	const styles = sheet.styles ?? [];
-	const cells = (sheet.cells ?? []).map((cell) => cell.style === undefined ? cell : { ...styles[cell.style], ...cell });
-	const rowSizes = sizesOf(sheet.rows);
-	const colSizes = sizesOf(sheet.cols);
-	// What is shown runs on to a picture's bottom right corner, as the server's printout does (GetShownRows).
-	const pictureEnds = (sheet.pictures ?? []).map((picture) => ({
-		row: Math.max((picture.from?.row ?? 0) + 1, (picture.to?.row ?? 0) + ((picture.to?.rowOffset ?? 0) > 0 ? 1 : 0)),
-		col: Math.max((picture.from?.col ?? 0) + 1, (picture.to?.col ?? 0) + ((picture.to?.colOffset ?? 0) > 0 ? 1 : 0)),
-	}));
-	const rowCount = Math.max(0, ...cells.map((cell) => cell.row + 1), ...[...rowSizes.keys()].map((at) => at + 1),
-		...pictureEnds.map((end) => end.row));
-	const colCount = Math.max(0, ...cells.map((cell) => cell.col + 1), ...[...colSizes.keys()].map((at) => at + 1),
-		...pictureEnds.map((end) => end.col));
-	const folds = foldsOf(sheet.rows?.groups ?? []).filter((fold) => fold.end < rowCount);
-	const folding = folds.length > 0;
-	const pane = folding ? Math.max(...folds.map((fold) => fold.level)) * laneWidth + paneMargin : 0;
-	const colFolds = foldsOf(sheet.cols?.groups ?? []).filter((fold) => fold.end < colCount);
-	/** @type {Map<string, SheetNode>} */
-	const byPlace = new Map(cells.map((cell) => [`${cell.row}:${cell.col}`, cell]));
-	const cover = coverOf(cells);
-
-	// A frozen column stays at its place from the left edge: the outline pane, the labels and the widths before it.
-	const frozenCols = sheet.freeze?.col ?? 0;
-	const labelsWidth = options.labels ? labelWidth : 0;
-	const lefts = [];
-	let width = 0;
-	const columns = document.createElement('colgroup');
-	if (folding)
-		columns.append(columnOf(pane, 'fold'));
-	columns.append(columnOf(labelsWidth, 'label'));
-	for (let col = 0; col < colCount; col++) {
-		lefts.push(pane + labelsWidth + width);
-		const size = colSizes.get(col) ?? defaultWidth;
-		const column = columnOf(size);
-		// Its place, for a fold of columns to take it away (drawColFolds) and the cells taken to pass it (selection.js).
-		column.dataset.col = String(col);
-		columns.append(column);
-		width += size;
-	}
-
-	const table = document.createElement('table');
-	table.className = 'sheet';
-	table.classList.toggle('bare', !options.labels);
-	// As wide as what it holds: the pane's, the labels' column and the empty ones it is filled with widen it on the
-	// screen — a fixed table is the wider of its width and its columns' — and are taken off on paper (form.css). The row
-	// labels stand past the pane.
-	table.style.width = `${width}px`;
-	table.style.setProperty('--oes-sheet-pane', `${pane}px`);
-	// Where the sheet ends among the columns it is filled out with (growSheet): no text runs on past it (placeText).
-	table.dataset.cols = String(colCount);
-	const head = document.createElement('thead');
-	const body = document.createElement('tbody');
-	table.append(columns, head, body);
-	// A double click on a cell is the report's — a drill-down, a document opened.
-	table.addEventListener('dblclick', (event) => {
-		const cell = /** @type {HTMLElement} */ (event.target).closest('td[data-row]');
-		if (cell instanceof HTMLTableCellElement)
-			options.onCell(Number(cell.dataset.row) + 1, Number(cell.dataset.col) + 1);
-	});
-
-	// The columns' outline over their labels, as the rows' beside theirs (ibGrid::DrawColOutline): a lane a level, its
-	// corner the panes' and the labels'.
-	/** @type {HTMLTableCellElement[]} */
-	const colPanes = [];
-	if (colFolds.length > 0) {
-		const outline = document.createElement('tr');
-		outline.className = 'col-folds';
-		outline.style.height = `${Math.max(...colFolds.map((fold) => fold.level)) * laneWidth + paneMargin}px`;
-		if (folding)
-			outline.append(paneOf());
-		outline.append(labelOf());
-		for (let col = 0; col < colCount; col++)
-			colPanes.push(colPaneOf());
-		outline.append(...colPanes);
-		head.append(outline);
-	}
-
-	// The column labels lead the head, the corner over the row labels; the pane runs on beside them.
-	const labels = document.createElement('tr');
-	labels.className = 'labels';
-	if (folding)
-		labels.append(paneOf());
-	labels.append(labelOf());
-	for (let col = 0; col < colCount; col++)
-		labels.append(labelOf('col', col));
-	head.append(labels);
-
-	// A page starts at a row's print break, and is broken above it, where the desktop's grid draws its dashed line. The
-	// list's largest is the sheet's end, its last row, and breaks nothing.
-	const breaks = new Set(sheet.rows?.breaks ?? []);
-	breaks.delete(Math.max(...breaks));
-	/** @type {HTMLTableRowElement[]} */
-	const rows = [];
-	/** @type {Map<string, HTMLTableCellElement>} */
-	const drawn = new Map();
-	for (let row = 0; row < rowCount; row++) {
-		const line = document.createElement('tr');
-		const height = rowSizes.get(row);
-		if (height !== undefined)
-			line.style.height = `${height}px`;
-		line.classList.toggle('page-break', breaks.has(row));
-		if (folding)
-			line.append(paneOf());
-		line.append(labelOf('row', row));
-		for (let col = 0; col < colCount; col++) {
-			const cell = byPlace.get(`${row}:${col}`);
-			if ((cell?.rowSpan ?? 1) <= 0 || (cell?.colSpan ?? 1) <= 0)
-				continue;
-			const element = cellOf(cell, row, col, height !== undefined);
-			for (const [side, line] of Object.entries(linesOf(cell, row, col, cover, options.gridLines))) {
-				if (line !== undefined)
-					element.style[`border${side}`] = line;
-			}
-			// The cell after it — under a block from a row above, the block's owner
-			// (ibSpreadsheetDescription::IsCellWrapped).
-			const next = col + Math.max(1, cell?.colSpan ?? 1);
-			let after = byPlace.get(`${row}:${next}`);
-			if ((after?.rowSpan ?? 1) < 0)
-				after = byPlace.get(`${row + after.rowSpan}:${next}`);
-			// …and the room it has from its left to the sheet's end, should nothing after it be written (placeText).
-			if (element.dataset.fit === 'auto')
-				element.dataset.room = String(width - (lefts[col] - pane - labelsWidth));
-			placeText(element, next < colCount && !after?.value);
-			if (col < frozenCols) {
-				element.classList.add('frozen');
-				element.style.left = `${lefts[col]}px`;
-			}
-			line.append(element);
-			drawn.set(`${row}:${col}`, element);
-		}
-		(row < (sheet.freeze?.row ?? 0) ? head : body).append(line);
-		rows.push(line);
-	}
-	const pictures = drawPictures(sheet.pictures ?? [], drawn, cover, lefts.map((left) => left - pane - labelsWidth), colSizes);
-	drawFolds(folds, rows, rowSizes);
-	drawColFolds(colFolds, colPanes, colSizes, table, width);
-	// A masked text is measured once it is laid out, and again whenever the sheet changes its size — shown from a
-	// hidden tab, grown (maskText); so is Auto free to run on, against the room to the sheet's end (placeText). A face
-	// the server holds (fonts/fonts.css) is fetched once a cell is drawn in it, and is measured in the one standing in
-	// for it until then: measured again once it is here.
-	const measureText = () => {
-		table.querySelectorAll('td[data-fit="mask"]').forEach(maskText);
-		table.querySelectorAll('td[data-fit="auto"][data-free]').forEach((cell) => placeText(cell, true));
-		if (document.fonts.status === 'loading')
-			document.fonts.ready.then(measureText);
-	};
-	new ResizeObserver(() => {
-		placePictures(pictures, rows);
-		measureText();
-	}).observe(table);
-	return table;
+	return new SheetGrid(sheet, options).table;
 }
 
 /**
- * THE SHEET FILLED OUT TO WHAT IS SEEN of it — empty rows and columns past what it holds, until it covers the width and
- * the height given and one of each more, as the thin client's endless sheet (ibGridEditor::FillVisibleArea): a sheet
- * looks like one wherever its frame ends, and grows on as it is scrolled. What it is filled with is the screen's: paper
- * leaves it out (form.css, `filler`). False when it covered them already, and when it is not laid out — its tab hidden:
- * nothing is seen of it then, and it measures nothing, so every hide read as a frame to cover from nothing and grew it
- * by a column and a row (2026-12-08: the home page's reports, a document opened over them and closed again ten times,
- * took seconds to be shown again).
+ * THE SHEET DRAWN AS FAR AS ITS FRAME SHOWS IT (drawSheet's `frame`): the rows the frame shows and `ahead` of a frame
+ * round them drawn, those further away taken out — a report of thousands of rows drawn whole took seconds to be shown and
+ * most of a second a scroll, Chrome laying every row out again at each (2026-12-11) — and empty rows and columns past
+ * what it holds, until it covers the frame and one of each more, as the thin client's endless sheet (ibGridEditor::
+ * FillVisibleArea): a sheet looks like one wherever its frame ends, and grows on as it is scrolled — by `ahead` along
+ * the way it is scrolled. What it is filled with is the screen's: paper leaves it out (form.css, `filler`). `ahead`
+ * Infinity draws every row: the page printed. Nothing while it is not laid out — its tab hidden: nothing is seen of it
+ * then, and it measures nothing, so every hide read as a frame to cover from nothing and grew it by a column and a row
+ * (2026-12-08: the home page's reports, a document opened over them and closed again ten times, took seconds to be
+ * shown again).
  * @param {HTMLTableElement} table drawn by drawSheet
- * @param {number} width
- * @param {number} height
- * @param {{gridLines: boolean}} options
+ * @param {number} ahead how much of a frame past what is seen
+ * @returns {boolean} whether the cells drawn changed since it was last asked — a fold turned and a cell brought into view
+ *   among them: what marks the cells drawn marks them again (CellSelection.mark)
  */
-export function growSheet(table, width, height, options) {
-	if (table.getClientRects().length === 0)
+export function fillSheet(table, ahead) {
+	const grid = grids.get(table);
+	if (grid === undefined)
 		return false;
-	const columns = /** @type {HTMLTableColElement} */ (table.querySelector('colgroup'));
-	const labels = /** @type {HTMLTableRowElement} */ (table.querySelector('tr.labels'));
-	const outline = table.querySelector('tr.col-folds');
-	const lines = [...table.rows].filter((line) => line !== labels && line !== outline);
-	const cols = Math.max(0, Math.ceil((width + defaultWidth - table.offsetWidth) / defaultWidth));
-	const rows = Math.max(0, Math.ceil((height + defaultHeight - table.offsetHeight) / defaultHeight));
-	if (cols === 0 && rows === 0)
-		return false;
-	const colCount = columns.querySelectorAll('col:not(.label):not(.fold)').length;
-	const folding = columns.querySelector('col.fold') !== null;
+	grid.fill(ahead);
+	const redrawn = grid.redrawn;
+	grid.redrawn = false;
+	return redrawn;
+}
+
+/** The sheet a table drawn by drawSheet holds. @param {HTMLTableElement} table */
+export function sheetGrid(table) {
+	return grids.get(table);
+}
+
+/**
+ * A SHEET DRAWN — what it holds by place, and the rows of it drawn: those its frame shows (fillSheet), every one with no
+ * frame. A row not drawn is as high as it was drawn last, else as its own height or the sheet's; the rows above and below
+ * those drawn stand in a row each as high as they are (form.css, `spacer`), so the frame scrolls over the whole sheet.
+ * What reads the sheet — the cells taken, summed, copied, found (selection.js) — reads it here, the rows not drawn too.
+ */
+export class SheetGrid {
 	/**
-	 * An empty cell, its lines its own: nothing beside it names one.
-	 * @param {number} row @param {number} col @param {boolean} sized its row has a height of its own
+	 * @param {SheetNode} sheet
+	 * @param {Parameters<typeof drawSheet>[1]} options
 	 */
-	const emptyOf = (row, col, sized) => {
-		const element = cellOf(undefined, row, col, sized);
-		for (const [side, line] of Object.entries(linesOf(undefined, row, col, new Map(), options.gridLines))) {
+	constructor(sheet, options) {
+		this.options = options;
+		this.frame = options.frame;
+		// Each cell as it looks: its style's fields, then its own.
+		const styles = sheet.styles ?? [];
+		const cells = (sheet.cells ?? []).map((cell) => cell.style === undefined ? cell : { ...styles[cell.style], ...cell });
+		this.rowSizes = sizesOf(sheet.rows);
+		this.colSizes = sizesOf(sheet.cols);
+		// What is shown runs on to a picture's bottom right corner, as the server's printout does (GetShownRows): the line its
+		// offset ends in — an offset larger than its cell runs on into the next ones — and that line too when it ends inside it.
+		const endOf = (/** @type {number} */ line, /** @type {number} */ offset, /** @type {Map<number, number>} */ sizes,
+			/** @type {number} */ standard) => {
+			for (let size = sizes.get(line) ?? standard; offset > 0 && offset >= size; size = sizes.get(++line) ?? standard)
+				offset -= size;
+			return line + (offset > 0 ? 1 : 0);
+		};
+		const drawingEnds = (sheet.drawings ?? []).map((drawing) => ({
+			row: Math.max((drawing.from?.row ?? 0) + 1, endOf(drawing.to?.row ?? 0, drawing.to?.rowOffset ?? 0, this.rowSizes, defaultHeight)),
+			col: Math.max((drawing.from?.col ?? 0) + 1, endOf(drawing.to?.col ?? 0, drawing.to?.colOffset ?? 0, this.colSizes, defaultWidth)),
+		}));
+		// …counted along, not spread into Math.max: a report's tens of thousands of cells are past the arguments a call takes
+		// (RangeError — nothing drawn, and its word over it said composing for good: 2026-12-11)
+		let rowCount = 0, colCount = 0;
+		for (const cell of cells) {
+			rowCount = Math.max(rowCount, cell.row + 1);
+			colCount = Math.max(colCount, cell.col + 1);
+		}
+		for (const at of this.rowSizes.keys())
+			rowCount = Math.max(rowCount, at + 1);
+		for (const at of this.colSizes.keys())
+			colCount = Math.max(colCount, at + 1);
+		for (const end of drawingEnds) {
+			rowCount = Math.max(rowCount, end.row);
+			colCount = Math.max(colCount, end.col);
+		}
+		/** the rows and the columns the sheet holds */
+		this.rowCount = rowCount;
+		this.colCount = colCount;
+		/** …and those it has on the screen, the empty ones it is filled out with past them among them (fillSheet) */
+		this.rows = rowCount;
+		this.cols = colCount;
+		/** @type {Map<string, SheetNode>} the cells, by `row:col` */
+		this.byPlace = new Map(cells.map((cell) => [`${cell.row}:${cell.col}`, cell]));
+		/** @type {Map<string, SheetNode>} the cell over each place, by `row:col` */
+		this.cover = coverOf(cells);
+		// A table draws a cell spanning rows whole: the rows drawn are grown over it (windowOf) — the first row of a cell
+		// spanning into a row, the last row of one spanning out of it.
+		/** @type {Map<number, number>} */
+		this.spannedFrom = new Map();
+		/** @type {Map<number, number>} */
+		this.spannedTo = new Map();
+		for (const cell of cells) {
+			const span = cell.rowSpan ?? 1;
+			if (span <= 1 || (cell.colSpan ?? 1) <= 0)
+				continue;
+			for (let row = cell.row; row < cell.row + span; row++) {
+				this.spannedFrom.set(row, Math.min(this.spannedFrom.get(row) ?? row, cell.row));
+				this.spannedTo.set(row, Math.max(this.spannedTo.get(row) ?? row, cell.row + span - 1));
+			}
+		}
+
+		/** @type {Fold[]} */
+		this.folds = foldsOf(sheet.rows?.groups ?? []).filter((fold) => fold.end < rowCount);
+		this.folding = this.folds.length > 0;
+		this.pane = this.folding ? this.folds.reduce((deepest, fold) => Math.max(deepest, fold.level), 0) * laneWidth + paneMargin : 0;
+		/** 1 for a row a fold closed keeps away */
+		this.hidden = new Uint8Array(rowCount);
+		this.hide();
+		/** @type {Map<number, Fold[]>} the folds that draw into each row's pane (drawPane) */
+		this.foldsAt = new Map();
+		const touch = (/** @type {number} */ row, /** @type {Fold} */ fold) => this.foldsAt.set(row, [...(this.foldsAt.get(row) ?? []), fold]);
+		for (const fold of this.folds) {
+			touch(fold.head, fold);
+			for (let row = fold.start; row <= fold.end; row++)
+				touch(row, fold);
+		}
+		const colFolds = foldsOf(sheet.cols?.groups ?? []).filter((fold) => fold.end < colCount);
+		/** @type {Map<number, number>} each row's height as it was drawn last (measureRows) */
+		this.measured = new Map();
+		/** @type {number[]} where each row starts, its first at 0 (topOf) */
+		this.tops = [0];
+		/** the first row whose top is to be counted again */
+		this.uncounted = 0;
+
+		// A frozen column stays at its place from the left edge: the outline pane, the labels and the widths before it.
+		this.frozenCols = sheet.freeze?.col ?? 0;
+		this.labelsWidth = options.labels ? labelWidth : 0;
+		/** @type {number[]} each column's left edge */
+		this.lefts = [];
+		/** the sheet's columns' width */
+		this.width = 0;
+		this.colgroup = document.createElement('colgroup');
+		/** @type {HTMLTableColElement[]} the sheet's own columns — a fold of them takes them away (drawColFolds) */
+		this.columns = [];
+		if (this.folding)
+			this.colgroup.append(columnOf(this.pane, 'fold'));
+		this.colgroup.append(columnOf(this.labelsWidth, 'label'));
+		for (let col = 0; col < colCount; col++) {
+			this.lefts.push(this.pane + this.labelsWidth + this.width);
+			const size = this.colSizes.get(col) ?? defaultWidth;
+			const column = columnOf(size);
+			// Its place, for a fold of columns to take it away (drawColFolds).
+			column.dataset.col = String(col);
+			this.colgroup.append(column);
+			this.columns.push(column);
+			this.width += size;
+		}
+
+		const table = document.createElement('table');
+		this.table = table;
+		grids.set(table, this);
+		table.className = 'sheet';
+		table.classList.toggle('bare', !options.labels);
+		// As wide as what it holds: the pane's, the labels' column and the empty ones it is filled with widen it on the
+		// screen — a fixed table is the wider of its width and its columns' — and are taken off on paper (form.css). The row
+		// labels stand past the pane.
+		table.style.width = `${this.width}px`;
+		table.style.setProperty('--oes-sheet-pane', `${this.pane}px`);
+		// Where the sheet ends among the columns it is filled out with (fillSheet): no text runs on past it (placeText).
+		table.dataset.cols = String(colCount);
+		const head = document.createElement('thead');
+		/** the rows past the head — those not frozen */
+		this.body = document.createElement('tbody');
+		table.append(this.colgroup, head, this.body);
+		// A double click on a cell is the report's — a drill-down, a document opened.
+		table.addEventListener('dblclick', (event) => {
+			const cell = /** @type {HTMLElement} */ (event.target).closest('td[data-row]');
+			if (cell instanceof HTMLTableCellElement)
+				options.onCell(Number(cell.dataset.row) + 1, Number(cell.dataset.col) + 1);
+		});
+
+		// The columns' outline over their labels, as the rows' beside theirs (ibGrid::DrawColOutline): a lane a level, its
+		// corner the panes' and the labels'.
+		/** @type {HTMLTableCellElement[]} */
+		const colPanes = [];
+		/** @type {HTMLTableRowElement | null} */
+		this.outline = null;
+		if (colFolds.length > 0) {
+			this.outline = document.createElement('tr');
+			this.outline.className = 'col-folds';
+			this.outline.style.height = `${colFolds.reduce((deepest, fold) => Math.max(deepest, fold.level), 0) * laneWidth + paneMargin}px`;
+			if (this.folding)
+				this.outline.append(paneOf());
+			this.outline.append(labelOf());
+			for (let col = 0; col < colCount; col++)
+				colPanes.push(colPaneOf());
+			this.outline.append(...colPanes);
+			head.append(this.outline);
+		}
+
+		// The column labels lead the head, the corner over the row labels; the pane runs on beside them.
+		this.labels = document.createElement('tr');
+		this.labels.className = 'labels';
+		if (this.folding)
+			this.labels.append(paneOf());
+		this.labels.append(labelOf());
+		for (let col = 0; col < colCount; col++)
+			this.labels.append(labelOf('col', col));
+		head.append(this.labels);
+
+		// A page starts at a row's print break, and is broken above it, where the desktop's grid draws its dashed line. The
+		// list's largest is the sheet's end, its last row, and breaks nothing.
+		this.breaks = new Set(sheet.rows?.breaks ?? []);
+		this.breaks.delete([...this.breaks].reduce((last, at) => Math.max(last, at), -Infinity));
+
+		// THE DRAWINGS OVER THE CELLS — each box in the cell its top left corner stands in (the merged cell over it, when it
+		// is covered), lifted out of the cell's bounds (form.css, `anchored`): a box is not cut at the cell it starts in, and
+		// it moves with the rows and columns under it as they grow. Across the columns its place is known from their widths;
+		// down the rows from where they stand (placeDrawings), a row of automatic height being as high as its text. Drawn
+		// with its cell, and its cell's row is drawn while the box is seen (windowOf).
+		/** @type {Map<number, {box: HTMLElement, from: SheetNode, to: SheetNode, row: number, col: number, end: number}[]>}
+		 *  the drawings, by the row of the cell each stands in — `end`, the last row it reaches */
+		this.drawings = new Map();
+		const leftOf = (/** @type {number} */ col) => {
+			let left = 0;
+			for (let at = 0; at < col; at++)
+				left += this.colSizes.get(at) ?? defaultWidth;
+			return left;
+		};
+		(sheet.drawings ?? []).forEach((drawing, at) => {
+			// …what it shows, by its type: a picture (0, the one said by none) — a type this page does not know, its box alone
+			const picture = (drawing.type ?? 0) === 0 ? drawing.content ?? {} : {};
+			const bytes = bytesOf(picture.picture);
+			const from = drawing.from ?? {}, to = drawing.to ?? {};
+			const fromRow = from.row ?? 0, fromCol = from.col ?? 0;
+			const spanning = this.cover.get(`${fromRow}:${fromCol}`);
+			const row = spanning?.row ?? fromRow, col = spanning?.col ?? fromCol;
+			const url = bytes !== undefined ? options.picture(bytes) : '';
+			const line = lineOf(drawing.border);
+			if (url === '' && line === undefined)
+				return;
+			// …the picture, and the line round the box, inside it — with no picture in it too, as a cell's edge is drawn
+			const box = document.createElement(url !== '' ? 'img' : 'div');
+			box.className = 'drawing';
+			if (box instanceof HTMLImageElement) {
+				box.alt = drawing.name ?? '';
+				box.src = url;
+			}
+			if (line !== undefined) {
+				box.style.border = line;
+				box.style.boxSizing = 'border-box';
+			}
+			box.style.objectFit = pictureFits[picture.size ?? 0] ?? 'fill';
+			if (picture.size === 2)
+				box.style.objectPosition = 'left top';
+			const left = leftOf(fromCol) + (from.colOffset ?? 0);
+			box.style.left = `${left - leftOf(col)}px`;
+			box.style.width = `${Math.max(0, leftOf(to.col ?? 0) + (to.colOffset ?? 0) - left)}px`;
+			this.drawings.set(row, [...(this.drawings.get(row) ?? []), { box, from, to, row, col, end: drawingEnds[at].row - 1 }]);
+		});
+
+		/** @type {Map<number, HTMLTableRowElement>} the rows drawn */
+		this.lines = new Map();
+		/** @type {Map<number, HTMLTableCellElement[]>} …and their cells, by column */
+		this.drawn = new Map();
+		/** the rows frozen — in the head, drawn always; the body's rows follow */
+		this.frozen = Math.min(sheet.freeze?.row ?? 0, rowCount);
+		for (let row = 0; row < this.frozen; row++) {
+			const line = this.drawRow(row);
+			line.hidden = this.hidden[row] === 1;
+			head.append(line);
+		}
+		// The rows above and below those drawn, a row each as high as they are.
+		this.above = spacerOf();
+		this.below = spacerOf();
+		this.body.append(this.above, this.below);
+		/** the body's rows drawn, from the first to the last — none yet */
+		this.first = this.frozen;
+		this.last = this.frozen - 1;
+		/** whether the rows drawn changed since fillSheet was last asked */
+		this.redrawn = false;
+		drawColFolds(colFolds, colPanes, this.colSizes, table, this.width, () => this.measureText([table]));
+		if (this.frame === undefined)
+			this.draw(this.frozen, this.rows - 1);
+		else
+			this.setSpacers();
+		// …its texts measured once it is laid out — shown, shown again from a hidden tab — and the rows drawn, and the
+		// drawings placed down them, whenever it changes its size: a row grown by its text moves those under it
+		let laidOut = false;
+		new ResizeObserver(() => {
+			const shown = table.getClientRects().length > 0;
+			if (shown && !laidOut)
+				this.measureText([table]);
+			laidOut = shown;
+			if (shown)
+				this.measureRows(this.lines.keys());
+			this.placeDrawings();
+		}).observe(table);
+	}
+
+	/**
+	 * The cell over a place — a cell spanning several, at its first — as it is read: its place, its span, its text as
+	 * shown; an empty one inside the sheet; none past it.
+	 * @param {number} row
+	 * @param {number} col
+	 * @returns {{row: number, col: number, rowSpan: number, colSpan: number, value: string} | undefined}
+	 */
+	cellAt(row, col) {
+		if (row < 0 || col < 0 || row >= this.rows || col >= this.cols)
+			return undefined;
+		const cell = this.cover.get(`${row}:${col}`);
+		if (cell === undefined)
+			return { row, col, rowSpan: 1, colSpan: 1, value: '' };
+		return { row: cell.row, col: cell.col, rowSpan: Math.max(1, cell.rowSpan ?? 1), colSpan: Math.max(1, cell.colSpan ?? 1),
+			value: String(cell.value ?? '') };
+	}
+
+	/** Whether a row is seen — no fold closed keeps it away. @param {number} row */
+	isRowShown(row) {
+		return this.hidden[row] !== 1;
+	}
+
+	/** Whether a column is seen — no fold closed keeps it away (drawColFolds). @param {number} col */
+	isColShown(col) {
+		return this.columns[col]?.classList.contains('folded') !== true;
+	}
+
+	/**
+	 * The cell drawn over a place; none while its row is not drawn.
+	 * @param {number} row
+	 * @param {number} col
+	 * @returns {HTMLTableCellElement | undefined}
+	 */
+	drawnAt(row, col) {
+		const cell = this.cover.get(`${row}:${col}`);
+		return this.drawn.get(cell?.row ?? row)?.[cell?.col ?? col];
+	}
+
+	/**
+	 * A cell brought into view clear of the labels and the frozen rows, which stand over the top of the frame, and of the
+	 * outline and the row labels at its left, as far as the corner's right edge — a cell whose row is not drawn scrolled
+	 * to where its row stands as far as it is known, and drawn, first.
+	 * @param {number} row
+	 * @param {number} col
+	 */
+	makeCellVisible(row, col) {
+		const frame = this.frame;
+		const head = this.table.tHead;
+		const cell = this.cellAt(row, col);
+		if (frame !== undefined && cell !== undefined && cell.row >= this.frozen && this.isRowShown(cell.row)
+			&& this.drawnAt(row, col) === undefined) {
+			const body = this.body.getBoundingClientRect().top - frame.getBoundingClientRect().top - frame.clientTop
+				+ frame.scrollTop;
+			const top = body + this.topOf(cell.row) - this.topOf(this.frozen);
+			const bottom = top + this.heightOf(cell.row);
+			const covered = head?.offsetHeight ?? 0;
+			if (top - covered < frame.scrollTop)
+				frame.scrollTop = top - covered;
+			else if (bottom > frame.scrollTop + frame.clientHeight)
+				frame.scrollTop = bottom - frame.clientHeight;
+			this.fill(0);
+		}
+		const element = this.drawnAt(row, col);
+		if (element === undefined)
+			return;
+		if (frame !== undefined) {
+			const corner = /** @type {HTMLElement | null | undefined} */ (head?.rows[0]?.querySelector('th.label:not([data-col])'));
+			frame.style.scrollPaddingTop = `${head?.offsetHeight ?? 0}px`;
+			frame.style.scrollPaddingLeft = `${corner ? corner.offsetLeft + corner.offsetWidth : 0}px`;
+		}
+		element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		if (frame !== undefined)
+			this.fill(0);
+	}
+
+	/**
+	 * The rows drawn to what the frame shows (fillSheet): filled out past the sheet's end first, then drawn again as long
+	 * as what is drawn does not cover what is seen — a row measured otherwise than it was known moves those under it —
+	 * and while it is four frames high and more: printed whole, or a fold opened over it.
+	 * @param {number} ahead
+	 */
+	fill(ahead) {
+		if (this.table.getClientRects().length === 0)
+			return;
+		if (this.frame === undefined || ahead === Infinity) {
+			this.draw(this.frozen, this.rows - 1);
+			return;
+		}
+		this.grow(ahead);
+		for (let pass = 0; pass < 3; pass++) {
+			const view = this.viewOf();
+			if (this.first <= this.rowAt(view.top) && this.rowAt(view.bottom) <= this.last
+				&& this.topOf(this.last + 1) - this.topOf(this.first) <= view.height * 4)
+				return;
+			const [first, last] = this.windowOf(view.top - view.height * ahead, view.bottom + view.height * ahead);
+			if (first === this.first && last === this.last)
+				return;
+			// …what is seen kept where it is seen: the row at the frame's top stays there, however high the rows drawn over it
+			// turn out (form.css, overflow-anchor)
+			const anchor = this.lines.get(this.rowAt(view.top));
+			const before = anchor?.getBoundingClientRect().top ?? 0;
+			this.draw(first, last);
+			if (anchor?.isConnected)
+				this.frame.scrollTop += anchor.getBoundingClientRect().top - before;
+		}
+	}
+
+	/**
+	 * Empty rows and columns past the sheet's end, until it covers what its frame shows — `ahead` of a frame past it along
+	 * the way it is scrolled — and one of each more: a column a cell more in each row drawn, a row one more to draw.
+	 * @param {number} ahead
+	 */
+	grow(ahead) {
+		const { scrollLeft, scrollTop, clientWidth, clientHeight } = /** @type {HTMLElement} */ (this.frame);
+		const cols = Math.max(0, Math.ceil((scrollLeft + clientWidth * (1 + (scrollLeft > 0 ? ahead : 0)) + defaultWidth
+			- this.table.offsetWidth) / defaultWidth));
+		const rows = Math.max(0, Math.ceil((scrollTop + clientHeight * (1 + (scrollTop > 0 ? ahead : 0)) + defaultHeight
+			- this.table.offsetHeight) / defaultHeight));
+		if (cols > 0) {
+			const end = this.cols;
+			this.cols += cols;
+			for (let col = end; col < this.cols; col++) {
+				this.colgroup.append(columnOf(defaultWidth, 'filler'));
+				this.outline?.append(colPaneOf());
+				this.labels.append(labelOf('col', col));
+			}
+			for (const [row, line] of this.lines) {
+				// A text at the old edge runs on over the empty cells now beside it.
+				const last = line.lastElementChild;
+				if (last instanceof HTMLTableCellElement && last.dataset.col !== undefined
+					&& Number(last.dataset.col) + last.colSpan === end)
+					placeText(last, true);
+				const cells = /** @type {HTMLTableCellElement[]} */ (this.drawn.get(row));
+				for (let col = end; col < this.cols; col++) {
+					const element = /** @type {HTMLTableCellElement} */ (this.drawCell(row, col, line.style.height !== ''));
+					line.append(element);
+					cells[col] = element;
+				}
+			}
+			this.redrawn = true;
+		}
+		if (rows > 0) {
+			this.uncounted = Math.min(this.uncounted, this.rows);
+			this.rows += rows;
+			this.setSpacers();
+		}
+	}
+
+	/**
+	 * The body's rows from the first to the last drawn, but those a fold keeps away, and no others: a row drawn already
+	 * kept, any other taken out — the focus in it handed to the frame first, so a text being typed in it is taken as
+	 * leaving its field takes it (cellEditor.js) — and each not drawn yet drawn in its place, measured once laid out.
+	 * @param {number} first
+	 * @param {number} last
+	 */
+	draw(first, last) {
+		for (const [row, line] of this.lines) {
+			if (row < this.frozen || (row >= first && row <= last && this.hidden[row] !== 1))
+				continue;
+			if (line.contains(document.activeElement))
+				this.frame?.focus({ preventScroll: true });
+			line.remove();
+			this.lines.delete(row);
+			this.drawn.delete(row);
+			this.redrawn = true;
+		}
+		/** @type {number[]} */
+		const come = [];
+		/** @type {HTMLTableRowElement} */
+		let at = this.above;
+		for (let row = first; row <= last; row++) {
+			if (this.hidden[row] === 1)
+				continue;
+			let line = this.lines.get(row);
+			if (line === undefined) {
+				line = this.drawRow(row);
+				at.after(line);
+				come.push(row);
+			}
+			at = line;
+		}
+		this.first = first;
+		this.last = last;
+		this.setSpacers();
+		if (come.length === 0)
+			return;
+		this.redrawn = true;
+		if (this.table.getClientRects().length === 0)
+			return;
+		this.measureText(come.map((row) => /** @type {HTMLTableRowElement} */ (this.lines.get(row))));
+		this.measureRows(come);
+		this.placeDrawings();
+	}
+
+	/** A row drawn — its pane, its label, its cells and the drawings standing in them. @param {number} row */
+	drawRow(row) {
+		const line = document.createElement('tr');
+		const height = this.rowSizes.get(row);
+		if (height !== undefined)
+			line.style.height = `${height}px`;
+		line.classList.toggle('page-break', this.breaks.has(row));
+		line.classList.toggle('filler', row >= this.rowCount);
+		if (this.folding)
+			line.append(this.drawPane(row));
+		line.append(labelOf('row', row));
+		/** @type {HTMLTableCellElement[]} */
+		const cells = [];
+		for (let col = 0; col < this.cols; col++) {
+			const element = this.drawCell(row, col, height !== undefined);
+			if (element === undefined)
+				continue;
+			line.append(element);
+			cells[col] = element;
+		}
+		for (const { box, col } of this.drawings.get(row) ?? []) {
+			cells[col]?.classList.add('anchored');
+			cells[col]?.append(box);
+		}
+		this.lines.set(row, line);
+		this.drawn.set(row, cells);
+		return line;
+	}
+
+	/**
+	 * A place's cell drawn, its lines and its text's placement with it; none for a place a cell spanning it covers.
+	 * @param {number} row
+	 * @param {number} col
+	 * @param {boolean} sized its row has a height of its own
+	 */
+	drawCell(row, col, sized) {
+		const cell = this.byPlace.get(`${row}:${col}`);
+		if ((cell?.rowSpan ?? 1) <= 0 || (cell?.colSpan ?? 1) <= 0)
+			return undefined;
+		const element = cellOf(cell, row, col, sized);
+		for (const [side, line] of Object.entries(linesOf(cell, row, col, this.cover, this.options.gridLines))) {
 			if (line !== undefined)
 				element.style[`border${side}`] = line;
 		}
+		if (row < this.rowCount && col < this.colCount) {
+			// The cell after it — under a block from a row above, the block's owner
+			// (ibSpreadsheetDescription::IsCellWrapped).
+			const next = col + Math.max(1, cell?.colSpan ?? 1);
+			let after = this.byPlace.get(`${row}:${next}`);
+			if ((after?.rowSpan ?? 1) < 0)
+				after = this.byPlace.get(`${row + after.rowSpan}:${next}`);
+			// …and the room it has from its left to the sheet's end, should nothing after it be written (placeText).
+			if (element.dataset.fit === 'auto')
+				element.dataset.room = String(this.width - (this.lefts[col] - this.pane - this.labelsWidth));
+			placeText(element, next < this.cols && !after?.value);
+		}
+		if (col < this.frozenCols) {
+			element.classList.add('frozen');
+			element.style.left = `${this.lefts[col]}px`;
+		}
 		return element;
-	};
+	}
 
-	for (let col = colCount; col < colCount + cols; col++) {
-		columns.append(columnOf(defaultWidth, 'filler'));
-		outline?.append(colPaneOf());
-		labels.append(labelOf('col', col));
+	/**
+	 * THE OUTLINE, as the thin client's pane draws it (ibGrid::DrawRowOutline) — a row's part of it: in its level's lane, a
+	 * chevron on the row that opens a fold — open, it points down — and, while open, its rail from under the chevron down
+	 * to the fold's last row and a tick from there to the pane's edge. A chevron pressed folds its rows away or brings them
+	 * back, but for those a fold of their own keeps closed (turn); a marker on a row folded away goes with it.
+	 * @param {number} row
+	 */
+	drawPane(row) {
+		const pane = paneOf();
+		for (const fold of this.foldsAt.get(row) ?? []) {
+			const lane = (fold.level - 1) * laneWidth;
+			const size = Math.max(markerMin, Math.min(laneWidth - markerInset * 2,
+				(this.rowSizes.get(fold.head) ?? defaultHeight) - markerInset * 2, markerMax));
+			const x = lane + Math.floor((laneWidth - size) / 2);
+			const railX = x + Math.floor(size / 2);
+			if (row === fold.head) {
+				const button = markerOf(fold, size, () => this.turn());
+				button.style.left = `${x}px`;
+				button.style.top = `calc(50% - ${size / 2}px)`;
+				const stem = railOf(railX);
+				stem.style.top = `calc(50% + ${Math.ceil(size / 2)}px)`;
+				pane.append(button, stem);
+			}
+			else if (row < fold.end) {
+				pane.append(railOf(railX));
+			}
+			else {
+				const tick = document.createElement('span');
+				tick.className = 'tick';
+				tick.style.left = `${railX}px`;
+				pane.append(railOf(railX), tick);
+			}
+		}
+		return pane;
 	}
-	lines.forEach((line, row) => {
-		// A text at the old edge runs on over the empty cells now beside it.
-		const last = line.lastElementChild;
-		if (cols > 0 && last instanceof HTMLTableCellElement && last.dataset.col !== undefined
-			&& Number(last.dataset.col) + last.colSpan === colCount)
-			placeText(last, true);
-		for (let col = colCount; col < colCount + cols; col++)
-			line.append(emptyOf(row, col, line.style.height !== ''));
-	});
-	for (let row = lines.length; row < lines.length + rows; row++) {
-		const line = document.createElement('tr');
-		line.className = 'filler';
-		if (folding)
-			line.append(paneOf());
-		line.append(labelOf('row', row));
-		for (let col = 0; col < colCount + cols; col++)
-			line.append(emptyOf(row, col, false));
-		table.tBodies[0].append(line);
+
+	/**
+	 * A fold turned: the frozen rows it keeps away hidden, those it brings back shown and measured; the body's rows drawn
+	 * again for what the frame shows now — every row, with no frame.
+	 */
+	turn() {
+		this.hide();
+		this.uncounted = 0;
+		/** @type {HTMLTableRowElement[]} */
+		const shown = [];
+		for (const [row, line] of this.lines) {
+			if (row >= this.frozen || line.hidden === (this.hidden[row] === 1))
+				continue;
+			line.hidden = !line.hidden;
+			if (!line.hidden)
+				shown.push(line);
+		}
+		this.measureText(shown);
+		if (this.frame === undefined) {
+			this.draw(this.frozen, this.rows - 1);
+			return;
+		}
+		const view = this.viewOf();
+		this.draw(...this.windowOf(view.top, view.bottom));
 	}
-	return true;
+
+	/** The rows the folds closed now keep away. */
+	hide() {
+		this.hidden.fill(0);
+		for (const fold of this.folds) {
+			if (fold.collapsed)
+				this.hidden.fill(1, fold.start, fold.end + 1);
+		}
+	}
+
+	/**
+	 * A masked text is measured once it is laid out — shown, shown again from a hidden tab — and as a fold brings its rows
+	 * or columns back (maskText); so is Auto free to run on, against the room to the sheet's end (placeText): the rows as
+	 * they are drawn, the whole sheet drawn as it is first laid out. Not as it is filled out with empty columns
+	 * (fillSheet): they change no cell's width, and a sheet of thousands of rows measured whole at each was most of a
+	 * second a scroll at its end (2026-12-11). A face the server holds (fonts/fonts.css) is fetched once a cell is drawn
+	 * in it, and is measured in the one standing in for it until then: measured again once it is here.
+	 * @param {Element[]} lines rows drawn, or the table
+	 */
+	measureText(lines) {
+		for (const line of lines) {
+			line.querySelectorAll('td[data-fit="mask"]').forEach(maskText);
+			line.querySelectorAll('td[data-fit="auto"][data-free]').forEach((cell) =>
+				placeText(/** @type {HTMLTableCellElement} */ (cell), true));
+		}
+		if (document.fonts.status === 'loading')
+			document.fonts.ready.then(() => this.measureText([this.table]));
+	}
+
+	/** The rows drawn measured as they stand — a row of automatic height as high as its text. @param {Iterable<number>} rows */
+	measureRows(rows) {
+		for (const row of rows) {
+			const height = this.lines.get(row)?.getBoundingClientRect().height ?? 0;
+			if (height > 0 && height !== this.measured.get(row)) {
+				this.measured.set(row, height);
+				this.uncounted = Math.min(this.uncounted, row);
+			}
+		}
+	}
+
+	/**
+	 * The drawings drawn placed down the rows, from where the rows stand: the box's top and bottom are its corners' rows'
+	 * tops and their offsets.
+	 */
+	placeDrawings() {
+		for (const drawings of this.drawings.values()) {
+			for (const { box, from, to, row } of drawings) {
+				if (!box.isConnected)
+					continue;
+				const start = this.topOf(from.row ?? 0) + (from.rowOffset ?? 0);
+				box.style.top = `${start - this.topOf(row)}px`;
+				box.style.height = `${Math.max(0, this.topOf(to.row ?? 0) + (to.rowOffset ?? 0) - start)}px`;
+			}
+		}
+	}
+
+	/** The rows above and below those drawn standing in for them, as high as they are. */
+	setSpacers() {
+		const base = this.topOf(this.frozen);
+		const drawn = this.first <= this.last;
+		const above = drawn ? this.topOf(this.first) - base : 0;
+		const below = this.topOf(this.rows) - (drawn ? this.topOf(this.last + 1) : base);
+		for (const [line, height] of /** @type {[HTMLTableRowElement, number][]} */ ([[this.above, above], [this.below, below]])) {
+			line.hidden = height <= 0;
+			line.style.height = `${height}px`;
+		}
+	}
+
+	/** A row's height: as it was drawn last, else its own, else the sheet's — none while a fold keeps it away. @param {number} row */
+	heightOf(row) {
+		return this.hidden[row] === 1 ? 0 : this.measured.get(row) ?? this.rowSizes.get(row) ?? defaultHeight;
+	}
+
+	/** Where a row starts, down from the sheet's first: the heights of the rows before it. @param {number} row */
+	topOf(row) {
+		for (let at = this.uncounted; at < this.rows; at++)
+			this.tops[at + 1] = this.tops[at] + this.heightOf(at);
+		this.uncounted = this.rows;
+		return this.tops[Math.min(row, this.rows)] + Math.max(0, row - this.rows) * defaultHeight;
+	}
+
+	/** The body's row a point stands in, down from the body's top — its first above it, its last past its end. @param {number} y */
+	rowAt(y) {
+		const base = this.topOf(this.frozen);
+		let low = this.frozen;
+		let high = Math.max(this.frozen, this.rows - 1);
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (this.tops[middle + 1] - base > y)
+				high = middle;
+			else
+				low = middle + 1;
+		}
+		return low;
+	}
+
+	/**
+	 * The body's rows to draw for what is seen from one point down it to another: those it crosses, grown over each cell
+	 * spanning out of them — a table draws a cell whole — and to the row of each drawing over them, drawn in its cell.
+	 * @param {number} from
+	 * @param {number} to
+	 * @returns {[number, number]}
+	 */
+	windowOf(from, to) {
+		let first = this.rowAt(from);
+		let last = Math.min(this.rowAt(to), this.rows - 1);
+		for (let grown = true; grown;) {
+			let up = this.spannedFrom.get(first) ?? first;
+			for (const drawings of this.drawings.values()) {
+				for (const drawing of drawings) {
+					if (drawing.row < first && drawing.end >= first)
+						up = Math.min(up, drawing.row);
+				}
+			}
+			up = Math.max(up, this.frozen);
+			const down = Math.min(this.spannedTo.get(last) ?? last, this.rows - 1);
+			grown = up < first || down > last;
+			first = up;
+			last = down;
+		}
+		return [first, last];
+	}
+
+	/** What the frame shows of the body, down from the body's top, and how high it is. */
+	viewOf() {
+		const frame = /** @type {HTMLElement} */ (this.frame);
+		const top = frame.getBoundingClientRect().top + frame.clientTop - this.body.getBoundingClientRect().top;
+		return { top, bottom: top + frame.clientHeight, height: frame.clientHeight };
+	}
 }
 
 /**
@@ -313,6 +848,14 @@ function labelOf(axis, at) {
 		label.textContent = String(at + 1);
 	}
 	return label;
+}
+
+/** A row standing in for the rows above or below those drawn, as high as they are (SheetGrid.setSpacers). */
+function spacerOf() {
+	const line = document.createElement('tr');
+	line.className = 'spacer';
+	line.append(document.createElement('td'));
+	return line;
 }
 
 /**
@@ -376,14 +919,15 @@ function fitOf(cell, sized) {
  * it: over that cell while it is empty and the text is aligned left (`spills`), onto further lines at the cell's width
  * (`wraps`), or cut at the cell's edge. Auto free to run on to the sheet's end and wider than the room there breaks
  * instead, as by a cell after it taken (ibSpreadsheetDescription::IsCellWrapped): past the last column there is no
- * paper. That is weighed once the sheet is laid out, its fonts known (drawSheet's observer); before, it runs on.
+ * paper. That is weighed once the sheet is laid out, its fonts known (SheetGrid.measureText); before, it runs on.
  * @param {HTMLTableCellElement} element
  * @param {boolean} free a cell after it, and empty
  */
 function placeText(element, free) {
 	const fit = element.dataset.fit;
 	let runs = (fit === 'auto' || fit === 'run') && free && element.style.textAlign === '';
-	if (runs && fit === 'auto' && element.isConnected && runsToEnd(element))
+	// …an empty one, the empty cells the sheet is filled out with among them (fillSheet), has nothing to measure
+	if (runs && fit === 'auto' && element.textContent !== '' && element.isConnected && runsToEnd(element))
 		runs = textWidth(element) <= Number(element.dataset.room);
 	element.toggleAttribute('data-free', free);
 	element.classList.toggle('spills', runs);
@@ -447,7 +991,8 @@ function maskText(element) {
 
 /**
  * A cell's text changed where it stands: placed by the cell after it (placeText), and the text before it placed again
- * — it runs on over this one no longer, or again once it is empty.
+ * — it runs on over this one no longer, or again once it is empty; and in the sheet as it is read (SheetGrid.cellAt):
+ * copied, found and summed as typed, and drawn so again.
  * @param {HTMLTableCellElement} cell
  * @param {string} text
  */
@@ -460,6 +1005,19 @@ export function setCellText(cell, text) {
 		maskText(cell);
 	if (before instanceof HTMLTableCellElement && before.dataset.col !== undefined)
 		placeText(before, text === '');
+	const table = cell.closest('table');
+	const grid = table !== null ? grids.get(table) : undefined;
+	if (grid === undefined)
+		return;
+	const place = `${cell.dataset.row}:${cell.dataset.col}`;
+	const written = grid.cover.get(place);
+	if (written !== undefined) {
+		written.value = text;
+		return;
+	}
+	const made = { row: Number(cell.dataset.row), col: Number(cell.dataset.col), value: text };
+	grid.byPlace.set(place, made);
+	grid.cover.set(place, made);
 }
 
 /**
@@ -548,7 +1106,7 @@ function foldsOf(groups) {
 	return folds;
 }
 
-/** A row's cell of the outline pane — the folds draw into it (drawFolds). */
+/** A row's cell of the outline pane — the folds draw into it (SheetGrid.drawPane). */
 function paneOf() {
 	const element = document.createElement('td');
 	element.className = 'fold';
@@ -594,52 +1152,6 @@ function markerOf(fold, size, turned) {
 }
 
 /**
- * THE OUTLINE, as the thin client's pane draws it (ibGrid::DrawRowOutline): in its level's lane, a chevron on the row
- * that opens a fold — open, it points down — and, while open, its rail from under the chevron down to the fold's last
- * row and a tick from there to the pane's edge. A chevron pressed folds its rows away or brings them back, but for those
- * a fold of their own keeps closed; a marker on a row folded away goes with it.
- * @param {Fold[]} folds
- * @param {HTMLTableRowElement[]} rows the sheet's, each led by its pane cell
- * @param {Map<number, number>} rowSizes
- */
-function drawFolds(folds, rows, rowSizes) {
-	const cellAt = (/** @type {number} */ row) => /** @type {HTMLTableCellElement} */ (rows[row].cells[0]);
-	/** The rows the folds closed now keep away, shown or hidden from one row to another. @param {number} from @param {number} to */
-	const hide = (from, to) => {
-		const hidden = new Array(rows.length).fill(false);
-		for (const fold of folds) {
-			if (fold.collapsed)
-				hidden.fill(true, fold.start, fold.end + 1);
-		}
-		for (let row = from; row <= to; row++)
-			rows[row].hidden = hidden[row];
-	};
-	for (const fold of folds) {
-		const lane = (fold.level - 1) * laneWidth;
-		const size = Math.max(markerMin, Math.min(laneWidth - markerInset * 2,
-			(rowSizes.get(fold.head) ?? defaultHeight) - markerInset * 2, markerMax));
-		const x = lane + Math.floor((laneWidth - size) / 2);
-		const railX = x + Math.floor(size / 2);
-
-		const button = markerOf(fold, size, () => hide(fold.start, fold.end));
-		button.style.left = `${x}px`;
-		button.style.top = `calc(50% - ${size / 2}px)`;
-		const stem = railOf(railX);
-		stem.style.top = `calc(50% + ${Math.ceil(size / 2)}px)`;
-		cellAt(fold.head).append(button, stem);
-
-		for (let row = fold.start; row < fold.end; row++)
-			cellAt(row).append(railOf(railX));
-		const tick = document.createElement('span');
-		tick.className = 'tick';
-		tick.style.left = `${railX}px`;
-		cellAt(fold.end).append(railOf(railX), tick);
-	}
-	if (folds.some((fold) => fold.collapsed))
-		hide(0, rows.length - 1);
-}
-
-/**
  * THE COLUMNS' OUTLINE, as the thin client's (ibGrid::DrawColOutline) — the rows' turned on its side: in its level's
  * lane over the labels, a chevron on the column that opens a fold and, while open, its rail across to the fold's last
  * column and a tick from there down to the labels. Pressed, the fold's columns go away or come back, but for those a fold
@@ -650,8 +1162,9 @@ function drawFolds(folds, rows, rowSizes) {
  * @param {Map<number, number>} colSizes
  * @param {HTMLTableElement} table
  * @param {number} width the sheet's columns', all shown
+ * @param {() => void} measureText the sheet's texts measured again — columns brought back are measured as they are shown
  */
-function drawColFolds(folds, cells, colSizes, table, width) {
+function drawColFolds(folds, cells, colSizes, table, width, measureText) {
 	const columns = /** @type {HTMLTableColElement[]} */ ([...table.querySelectorAll('col[data-col]')]);
 	const hide = () => {
 		const away = new Array(columns.length).fill(false);
@@ -688,6 +1201,7 @@ function drawColFolds(folds, cells, colSizes, table, width) {
 		const button = markerOf(fold, size, () => {
 			rails.forEach((element) => { element.hidden = fold.collapsed; });
 			hide();
+			measureText();
 		});
 		button.style.left = `${x}px`;
 		button.style.top = `${y}px`;
@@ -714,68 +1228,9 @@ function railOf(x) {
 	return rail;
 }
 
-// How a picture fills its place (ibSpreadsheetPictureSize): over the whole of it, as large as it lets with its own sides
+// How a picture fills its box (ibSpreadsheetPictureSize): over the whole of it, as large as it lets with its own sides
 // kept, at its own size from its top left corner and cut at its edges.
 const pictureFits = { 0: 'fill', 1: 'contain', 2: 'none' };
-
-/**
- * THE PICTURES OVER THE CELLS — each in the cell its top left corner stands in (the merged cell over it, when it is
- * covered), lifted out of the cell's bounds (form.css, `pictured`): a picture is not cut at the cell it starts in, and it
- * moves with the rows and columns under it as they grow. Across the columns its place is known from their widths; down
- * the rows it is measured once they are laid out (placePictures), a row of automatic height being as high as its text.
- * @param {SheetNode[]} pictures
- * @param {Map<string, HTMLTableCellElement>} drawn the cells drawn, by `row:col`
- * @param {Map<string, SheetNode>} cover the cell over each place a merged cell covers, by `row:col`
- * @param {number[]} lefts each column's left edge from the first's
- * @param {Map<number, number>} colSizes
- * @returns {{image: HTMLImageElement, cell: HTMLTableCellElement, from: SheetNode, to: SheetNode, top: number}[]}
- */
-function drawPictures(pictures, drawn, cover, lefts, colSizes) {
-	const leftOf = (/** @type {number} */ col) => col < lefts.length ? lefts[col]
-		: (lefts.length > 0 ? lefts[lefts.length - 1] + (colSizes.get(lefts.length - 1) ?? defaultWidth) : 0)
-			+ [...Array(Math.max(0, col - lefts.length)).keys()].reduce((sum, at) => sum + (colSizes.get(lefts.length + at) ?? defaultWidth), 0);
-	const placed = [];
-	for (const picture of pictures) {
-		const bytes = bytesOf(picture.picture);
-		const from = picture.from ?? {}, to = picture.to ?? {};
-		const fromRow = from.row ?? 0, fromCol = from.col ?? 0;
-		const spanning = cover.get(`${fromRow}:${fromCol}`);
-		const ownerRow = spanning?.row ?? fromRow, ownerCol = spanning?.col ?? fromCol;
-		const cell = drawn.get(`${ownerRow}:${ownerCol}`);
-		if (bytes === undefined || cell === undefined)
-			continue;
-		const image = document.createElement('img');
-		image.className = 'picture';
-		image.alt = picture.name ?? '';
-		image.src = URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 0x89 ? 'image/png' : 'image/svg+xml' }));
-		image.style.objectFit = pictureFits[picture.size ?? 0] ?? 'fill';
-		if (picture.size === 2)
-			image.style.objectPosition = 'left top';
-		const left = leftOf(fromCol) + (from.colOffset ?? 0);
-		image.style.left = `${left - leftOf(ownerCol)}px`;
-		image.style.width = `${Math.max(0, leftOf(to.col ?? 0) + (to.colOffset ?? 0) - left)}px`;
-		cell.classList.add('pictured');
-		cell.append(image);
-		placed.push({ image, cell, from, to, top: ownerRow });
-	}
-	return placed;
-}
-
-/**
- * …and down the rows, from where the rows stand once laid out: the place's top and bottom are its corners' rows' tops and
- * their offsets, a row past the last drawn its height on from the last.
- * @param {{image: HTMLImageElement, cell: HTMLTableCellElement, from: SheetNode, to: SheetNode, top: number}[]} pictures
- * @param {HTMLTableRowElement[]} rows
- */
-function placePictures(pictures, rows) {
-	const topOf = (/** @type {number} */ row) => row < rows.length ? rows[row].offsetTop
-		: (rows.length > 0 ? rows[rows.length - 1].offsetTop + rows[rows.length - 1].offsetHeight : 0) + (row - rows.length) * defaultHeight;
-	for (const { image, from, to, top } of pictures) {
-		const start = topOf(from.row ?? 0) + (from.rowOffset ?? 0);
-		image.style.top = `${start - topOf(top)}px`;
-		image.style.height = `${Math.max(0, topOf(to.row ?? 0) + (to.rowOffset ?? 0) - start)}px`;
-	}
-}
 
 /**
  * A picture's bytes as the sheet's node brings them: bytes over the wire, the text of their base64 through a JSON door.

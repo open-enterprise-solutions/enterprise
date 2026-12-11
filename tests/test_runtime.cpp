@@ -5006,7 +5006,7 @@ TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
 	} styleRestore{ savedStyle };
 
 	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
-	cc.AddContextVariable(wxT("Box"), ibValue(static_cast<ibValue*>(box)));
+	cc.AddContextVariable(wxT("Box"), box);
 	ASSERT_TRUE(TryCompile(cc,
 		wxT("Procedure Toggle()\n")
 		wxT("  Box.Value.ReadOnly = Not Box.Value.ReadOnly;\n")

@@ -1,5 +1,8 @@
 #include "docViewSpreadsheet.h"
 
+#include "backend/appData.h"                   // ibApplicationInstance::GetActiveMetaData — the application a sheet is edited in
+#include "backend/propertyManager/property/propertyPicture.h"   // ibPropertyPicture::SendPictures — what a picture may be chosen from
+#include "backend/metadataApplication.h"       // ibMetaDataApplicationBase — the application, as the ibMetaData it is
 #include "backend/sheetFormat/sheetFormat.h"   // the file is the session's temporary one
 #include "frmserver/visualView/ctrl/gridBox.h"   // the sheet drawn and read as a gridbox's
 
@@ -28,7 +31,14 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)
 {
 	const ibSheetDocument* const document = dynamic_cast<const ibSheetDocument*>(GetDocument());
-	return document != nullptr && ibFetchSpreadsheet(document->GetSpreadsheet(), request, response);
+	if (document == nullptr || !ibFetchSpreadsheet(document->GetSpreadsheet(), request, response))
+		return false;
+	// …and, with the first rows of one being edited, the pictures a picture of it may be chosen from — the application's
+	// it is edited in and the engine's, as a template's are (ibSpreadsheetTemplateView::Fetch). Offered only a template's,
+	// a sheet of a file had its picture's Application list empty.
+	if (document->GetSpreadsheet().IsEditable() && request.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Anchor) == 0)
+		ibPropertyPicture::SendPictures(response, ibApplicationInstance::GetActiveMetaData());
+	return true;
 }
 
 bool ibSheetView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)

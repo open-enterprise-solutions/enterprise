@@ -2,6 +2,7 @@
 #include "docViewComposerEdit.h"   // a composer template's view
 
 #include "backend/metaCollection/metaTemplateObject.h"
+#include "backend/propertyManager/property/propertyPicture.h"   // ibPropertyPicture::SendPictures — what a picture may be chosen from
 #include "core/description/spreadsheetDescription.h"   // ibSpreadsheetDescription — the sheet as it is stored
 #include "core/serialize/dataBuilder.h"
 
@@ -33,8 +34,14 @@ bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& request, ibDataNode& res
 	if (creator == nullptr)
 		return false;
 
-	// The template's sheet as it is stored — whole or the part of its rows asked, as a box's sheet is fetched.
-	return ibFetchSpreadsheet(creator->GetTemplateDesc().GetSpreadsheetDesc(), request, response);
+	// The template's sheet as it is stored — whole or the part of its rows asked, as a box's sheet is fetched…
+	if (!ibFetchSpreadsheet(creator->GetTemplateDesc().GetSpreadsheetDesc(), request, response))
+		return false;
+	// …and with its first rows the pictures a picture of it may be chosen from — the application's and the engine's, as a
+	// picture property's row offers them (ibPropertyPicture::SendPictures): the editor's picture is that property.
+	if (request.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Anchor) == 0)
+		ibPropertyPicture::SendPictures(response, creator->GetMetaData());
+	return true;
 }
 
 bool ibSpreadsheetTemplateView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)

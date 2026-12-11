@@ -32,6 +32,8 @@ enum
 	wxID_GROUP_COL,
 	wxID_UNGROUP_COL,
 
+	wxID_INSERT_PICTURE,
+
 	wxID_SHEET_ZOOM,
 };
 
@@ -80,6 +82,7 @@ EVT_MENU(wxID_GROUP_ROW, ibSpreadsheetEditView::OnMenuEvent)
 EVT_MENU(wxID_UNGROUP_ROW, ibSpreadsheetEditView::OnMenuEvent)
 EVT_MENU(wxID_GROUP_COL, ibSpreadsheetEditView::OnMenuEvent)
 EVT_MENU(wxID_UNGROUP_COL, ibSpreadsheetEditView::OnMenuEvent)
+EVT_MENU(wxID_INSERT_PICTURE, ibSpreadsheetEditView::OnMenuEvent)
 EVT_CHOICE(wxID_SHEET_ZOOM, ibSpreadsheetEditView::OnZoomChoice)
 wxEND_EVENT_TABLE()
 
@@ -148,6 +151,12 @@ wxMenuBar* ibSpreadsheetEditView::CreateMenuBar() const
 		menuItem = menuBorder->Append(wxID_BORDER_NONE, _("No border"));
 		menuItem->Enable(m_gridEditor->IsEditable());
 		menu->AppendSubMenu(menuBorder, _("Border"));
+
+		// ⭐ DRAWINGS — what is put over the cells: a picture, put at once at the current cell (ibGridEditor::InsertDrawing).
+		wxMenu* menuDrawing = new ibMenu;
+		menuItem = menuDrawing->Append(wxID_INSERT_PICTURE, _("Picture..."));
+		menuItem->Enable(m_gridEditor->IsEditable());
+		menu->AppendSubMenu(menuDrawing, _("Drawings"));
 
 		menuItem = menu->AppendSeparator();
 
@@ -370,6 +379,9 @@ void ibSpreadsheetEditView::OnMenuEvent(wxCommandEvent& event)
 		break;
 	case wxID_DOCK_TABLE:
 		m_gridEditor->DockTable();
+		break;
+	case wxID_INSERT_PICTURE:
+		m_gridEditor->InsertDrawing(ibDrawingType_Picture);
 		break;
 
 	case wxID_BORDER_LEFT:

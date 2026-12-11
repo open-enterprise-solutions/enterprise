@@ -106,25 +106,81 @@ class ASheetCell(PageTest):
         self.assertEqual(placed['text'], '12.50')
 
 
-GROWN = """async (sheet) => {
-	const { drawSheet, growSheet } = await import('/pub/src/spreadsheet/sheet.js');
+# A sheet drawn in a frame of its own (drawSheet's `frame`): what the frame shows of it is drawn (fillSheet).
+FRAMED = """
+	const { drawSheet, fillSheet, sheetGrid } = await import('/pub/src/spreadsheet/sheet.js');
+	const { CellSelection } = await import('/pub/src/spreadsheet/selection.js');
 	const frame = document.createElement('div');
 	frame.style.cssText = 'width: 400px; height: 300px; overflow: auto';
 	document.body.append(frame);
-	const table = drawSheet(sheet, { gridLines: true, labels: true, onCell: () => {} });
+	const table = drawSheet(sheet, { gridLines: true, labels: true, onCell: () => {}, frame });
 	frame.append(table);
+	const drawn = () => [...table.querySelectorAll('tbody tr:not(.spacer)')]
+		.map((line) => Number(line.querySelector('th.label').dataset.row));
+"""
+
+GROWN = """async (sheet) => {""" + FRAMED + """
 	const cells = () => table.querySelectorAll('td').length;
-	const fill = () => growSheet(table, frame.clientWidth, frame.clientHeight, { gridLines: true });
-	fill();
+	const grew = fillSheet(table, 0);
 	const shown = cells();
 	// Its tab hidden: the frame reads nothing wide and nothing high, as the spreadsheet's observer hands it on
 	// (spreadsheet.js, fill).
 	frame.hidden = true;
-	const grewHidden = fill();
+	const grewHidden = fillSheet(table, 0);
 	const hidden = cells();
 	frame.hidden = false;
-	const grewShown = fill();
-	return { shown, grewHidden, hidden, grewShown, again: cells() };
+	const grewShown = fillSheet(table, 0);
+	return { grew, shown, grewHidden, hidden, grewShown, again: cells() };
+}"""
+
+# A report of thousands of rows, a figure in the first column of each — the row's number.
+LONG_REPORT = {'cells': [{'row': row, 'col': 0, 'value': str(row)} for row in range(3000)]
+               + [{'row': 2500, 'col': 1, 'value': 'needle'}], 'cols': COLS}
+
+SCROLLED = """async (sheet) => {""" + FRAMED + """
+	fillSheet(table, 0.5);
+	const first = drawn();
+	frame.scrollTop = 30000;
+	fillSheet(table, 0.5);
+	const scrolled = drawn();
+	return { first: [first[0], first.length], scrolled: [scrolled[0], scrolled.length], high: table.offsetHeight,
+		seen: scrolled.includes(Math.floor(30000 / 15)) };
+}"""
+
+MARKED = """async (sheet) => {""" + FRAMED + """
+	fillSheet(table, 0);
+	const summary = document.createElement('div');
+	const selection = new CellSelection(frame, summary);
+	selection.attach(table);
+	selection.selectAll();
+	const sum = summary.textContent;
+	frame.scrollTop = 20000;
+	if (fillSheet(table, 0.5))
+		selection.mark();
+	const cells = [...table.querySelectorAll('tbody td[data-row]')];
+	return { sum, marked: cells.length > 0 && cells.every((cell) => cell.classList.contains('selected')) };
+}"""
+
+FOUND = """async (sheet) => {""" + FRAMED + """
+	fillSheet(table, 0);
+	const selection = new CellSelection(frame, document.createElement('div'));
+	selection.attach(table);
+	const before = drawn().includes(2500);
+	const found = selection.find({ pattern: /needle/, down: true });
+	const cell = selection.current;
+	const box = cell?.getBoundingClientRect(), view = frame.getBoundingClientRect();
+	return { before, found, row: cell?.dataset.row, col: cell?.dataset.col,
+		seen: box !== undefined && box.top >= view.top && box.bottom <= view.bottom };
+}"""
+
+PRINTED = """async (sheet) => {""" + FRAMED + """
+	fillSheet(table, 0);
+	const framed = drawn().length;
+	fillSheet(table, Infinity);
+	const printed = drawn();
+	const spacers = [...table.querySelectorAll('tr.spacer')].every((line) => line.hidden);
+	fillSheet(table, 0);
+	return { framed, printed: printed.length, last: printed[printed.length - 1], after: drawn().length, spacers };
 }"""
 
 
@@ -134,15 +190,62 @@ class ASheetFilledOut(PageTest):
         # ten times, and they took seconds to be shown again (2026-12-08).
         page = self.start({'tabs': [tab()]})
         grown = page.evaluate(GROWN, sheet({}))
+        self.assertTrue(grown['grew'])
         self.assertFalse(grown['grewHidden'])
         self.assertEqual(grown['hidden'], grown['shown'])
         self.assertFalse(grown['grewShown'])
         self.assertEqual(grown['again'], grown['shown'])
 
 
+class ASheetInAFrame(PageTest):
+    """Only the rows its frame shows are drawn, and those it is scrolled to as it is: a report of thousands of rows drawn
+    whole took seconds to be shown and most of a second a scroll (sheet.js, fillSheet; 2026-12-11). What reads the sheet
+    reads it whole."""
+
+    def test_only_the_rows_it_shows_are_drawn_and_those_it_is_scrolled_to(self):
+        page = self.start({'tabs': [tab()]})
+        scrolled = page.evaluate(SCROLLED, LONG_REPORT)
+        self.assertEqual(scrolled['first'][0], 0)
+        self.assertLess(scrolled['first'][1], 60)
+        self.assertLess(scrolled['scrolled'][1], 100)
+        self.assertGreater(scrolled['scrolled'][0], 1500)
+        self.assertTrue(scrolled['seen'])
+        self.assertGreater(scrolled['high'], 3000 * 15)
+
+    def test_taken_whole_its_rows_not_drawn_are_summed_and_those_scrolled_to_marked(self):
+        page = self.start({'tabs': [tab()]})
+        marked = page.evaluate(MARKED, LONG_REPORT)
+        self.assertIn(str(sum(range(3000))), marked['sum'])
+        self.assertTrue(marked['marked'])
+
+    def test_a_text_found_in_a_row_not_drawn_is_brought_into_view(self):
+        page = self.start({'tabs': [tab()]})
+        found = page.evaluate(FOUND, LONG_REPORT)
+        self.assertFalse(found['before'])
+        self.assertTrue(found['found'])
+        self.assertEqual((found['row'], found['col']), ('2500', '1'))
+        self.assertTrue(found['seen'])
+
+    def test_printed_every_row_is_drawn_and_after_those_it_shows(self):
+        page = self.start({'tabs': [tab()]})
+        printed = page.evaluate(PRINTED, LONG_REPORT)
+        self.assertGreaterEqual(printed['printed'], 3000)
+        self.assertGreaterEqual(printed['last'], 2999)
+        self.assertTrue(printed['spacers'])
+        self.assertLess(printed['framed'], 60)
+        self.assertLess(printed['after'], 60)
+
+
 JOINED = """async ([sheet, part]) => {
 	const { joinSheet } = await import('/pub/src/spreadsheet/sheet.js');
 	return joinSheet(sheet, part);
+}"""
+
+JOINED_THRICE = """async ([first, second, third]) => {
+	const { joinSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	const twice = joinSheet(first, second);
+	const thrice = joinSheet(twice, third);
+	return { kept: thrice.cells[0] === twice.cells[0] && thrice.cells[1] === twice.cells[1], cells: thrice.cells };
 }"""
 
 
@@ -164,41 +267,84 @@ class ASheetReadAPartAtATime(PageTest):
         self.assertEqual(joined['cols'], COLS)
         self.assertEqual(joined['freeze'], {'row': 1})
 
+    def test_the_cells_joined_before_a_part_are_kept_as_they_are(self):
+        """The sheet joined so far has its looks taken in already: a part joined to it takes its own in, and the cells
+        before it are the same ones — each part made every cell before it again, seconds for a report of a hundred parts
+        (2026-12-11)."""
+        first = {'styles': [{'fit': CLIP}], 'cells': [{'row': 0, 'col': 0, 'value': 'a', 'style': 0}], 'cols': COLS}
+        second = {'styles': [{'fit': WRAP}], 'cells': [{'row': 1, 'col': 0, 'value': 'b', 'style': 0}], 'cols': COLS}
+        third = {'styles': [{'fit': MASK}], 'cells': [{'row': 2, 'col': 0, 'value': 'c', 'style': 0}], 'cols': COLS}
+        page = self.start({'tabs': [tab()]})
+        joined = page.evaluate(JOINED_THRICE, [first, second, third])
+        self.assertTrue(joined['kept'])
+        self.assertEqual(joined['cells'], [{'row': 0, 'col': 0, 'value': 'a', 'fit': CLIP},
+                                           {'row': 1, 'col': 0, 'value': 'b', 'fit': WRAP},
+                                           {'row': 2, 'col': 0, 'value': 'c', 'fit': MASK}])
 
-# A drawing 4 x 2 as base64 - the picture's bytes as a JSON door hands them over (sheet.js, bytesOf).
-DIAGRAM = ('PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjIiPjxyZWN0IHdpZHRoPSI0IiBo'
-           'ZWlnaHQ9IjIiIGZpbGw9InJlZCIvPjwvc3ZnPg==')
 
-PICTURED = """async (sheet) => {
+# A report of more cells than a call takes arguments — Chrome's, about 124 000.
+DRAWN_WHOLE = """async ([rows, cols]) => {
 	const { drawSheet } = await import('/pub/src/spreadsheet/sheet.js');
-	const table = drawSheet(sheet, { gridLines: true, labels: false, onCell: () => {} });
-	document.body.append(table);
-	await new Promise(requestAnimationFrame);
-	await new Promise(requestAnimationFrame);
-	const image = table.querySelector('img.picture');
-	if (image === null)
-		return null;
-	const cell = image.closest('td');
-	const box = image.getBoundingClientRect(), from = cell.getBoundingClientRect();
-	return { row: cell.dataset.row, col: cell.dataset.col, fit: image.style.objectFit,
-		left: Math.round(box.left - from.left), top: Math.round(box.top - from.top),
-		width: Math.round(box.width), height: Math.round(box.height), rows: table.querySelectorAll('tbody tr').length };
+	const cells = [];
+	for (let row = 0; row < rows; row++) {
+		for (let col = 0; col < cols; col++)
+			cells.push({ row, col, value: String(row * cols + col) });
+	}
+	const table = drawSheet({ cells }, { gridLines: true, labels: false, onCell: () => {} });
+	return { rows: table.querySelectorAll('tbody tr:not(.spacer)').length,
+		last: table.querySelector(`td[data-row="${rows - 1}"][data-col="${cols - 1}"]`)?.textContent ?? null };
 }"""
 
 
-class ASheetPicture(PageTest):
-    """A picture over the cells (ibSpreadsheetPictureDescription): placed from its top left corner's cell and offsets,
-    as wide and as high as its corners say, over the cells after it."""
-
-    def pictured(self, picture, cells=None):
-        node = {'cells': cells or [{'row': row, 'col': 0, 'value': str(row)} for row in range(5)], 'cols': COLS,
-                'pictures': [picture]}
+class ALargeSheet(PageTest):
+    def test_more_cells_than_a_call_takes_arguments_are_drawn(self):
+        """Its end counted by spreading every cell into Math.max threw (RangeError): nothing was drawn, and the sheet
+        stood under its word that it composes for good (2026-12-11). With no frame — paper — every row is drawn."""
         page = self.start({'tabs': [tab()]})
-        return page.evaluate(PICTURED, node)
+        drawn = page.evaluate(DRAWN_WHOLE, [13000, 10])
+        self.assertEqual(drawn['rows'], 13000)
+        self.assertEqual(drawn['last'], '129999')
+
+
+# An SVG 4 x 2 as base64 - the picture's bytes as a JSON door hands them over (sheet.js, bytesOf).
+DIAGRAM = ('PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjIiPjxyZWN0IHdpZHRoPSI0IiBo'
+           'ZWlnaHQ9IjIiIGZpbGw9InJlZCIvPjwvc3ZnPg==')
+
+DRAWN = """async (sheet) => {
+	const { drawSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	const { Pictures } = await import('/pub/src/protocol/pictures.js');
+	// …a picture's bytes drawn from the URL the page makes of them (Pictures.url), as a sheet's control draws them
+	const pictures = new Pictures(null);
+	const table = drawSheet(sheet, { gridLines: true, labels: false, onCell: () => {}, picture: (bytes) => pictures.url(bytes) });
+	document.body.append(table);
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	const box = table.querySelector('.drawing');
+	if (box === null)
+		return null;
+	const cell = box.closest('td');
+	const place = box.getBoundingClientRect(), from = cell.getBoundingClientRect();
+	return { row: cell.dataset.row, col: cell.dataset.col, fit: box.style.objectFit, tag: box.tagName.toLowerCase(),
+		line: box.style.borderTopStyle, lineWidth: box.style.borderTopWidth,
+		left: Math.round(place.left - from.left), top: Math.round(place.top - from.top),
+		width: Math.round(place.width), height: Math.round(place.height),
+		rows: table.querySelectorAll('tbody tr:not(.spacer)').length };
+}"""
+
+
+class ASheetDrawing(PageTest):
+    """A drawing over the cells (ibSpreadsheetDrawingDescription): a box placed from its top left corner's cell and
+    offsets, as wide and as high as its corners say, over the cells after it - what it shows by its type."""
+
+    def drawn(self, drawing, cells=None):
+        node = {'cells': cells or [{'row': row, 'col': 0, 'value': str(row)} for row in range(5)], 'cols': COLS,
+                'drawings': [drawing]}
+        page = self.start({'tabs': [tab()]})
+        return page.evaluate(DRAWN, node)
 
     def test_it_stands_on_its_corners(self):
-        placed = self.pictured({'from': {'row': 1, 'col': 0, 'colOffset': 10, 'rowOffset': 5},
-                                'to': {'row': 3, 'col': 2}, 'size': 1, 'picture': DIAGRAM})
+        placed = self.drawn({'from': {'row': 1, 'col': 0, 'colOffset': 10, 'rowOffset': 5},
+                             'to': {'row': 3, 'col': 2}, 'content': {'size': 1, 'picture': DIAGRAM}})
         self.assertEqual((placed['row'], placed['col']), ('1', '0'))
         self.assertEqual(placed['fit'], 'contain')
         self.assertEqual(placed['left'], 10)
@@ -210,19 +356,40 @@ class ASheetPicture(PageTest):
         cells = [{'row': 0, 'col': 0, 'value': 'title', 'rowSpan': 2, 'colSpan': 2}, {'row': 0, 'col': 1, 'colSpan': 0},
                  {'row': 1, 'col': 0, 'rowSpan': 0}, {'row': 1, 'col': 1, 'rowSpan': 0, 'colSpan': 0},
                  {'row': 3, 'col': 0, 'value': 'end'}]
-        placed = self.pictured({'from': {'row': 1, 'col': 1}, 'to': {'row': 3, 'col': 3}, 'picture': DIAGRAM}, cells)
+        placed = self.drawn({'from': {'row': 1, 'col': 1}, 'to': {'row': 3, 'col': 3}, 'content': {'picture': DIAGRAM}},
+                            cells)
         self.assertEqual((placed['row'], placed['col']), ('0', '0'))
         self.assertEqual(placed['left'], 70)
         self.assertEqual(placed['top'], 15)
         self.assertEqual(placed['fit'], 'fill')
 
     def test_below_the_last_cell_the_sheet_runs_on_to_its_corner(self):
-        placed = self.pictured({'from': {'row': 6, 'col': 0}, 'to': {'row': 9, 'col': 1}, 'picture': DIAGRAM})
-        self.assertEqual(placed['rows'], 9)         # five rows of cells, and on to the picture's last
+        placed = self.drawn({'from': {'row': 6, 'col': 0}, 'to': {'row': 9, 'col': 1}, 'content': {'picture': DIAGRAM}})
+        self.assertEqual(placed['rows'], 9)         # five rows of cells, and on to the box's last
         self.assertEqual((placed['row'], placed['height']), ('6', 45))
 
-    def test_a_picture_with_no_bytes_is_not_drawn(self):
-        self.assertIsNone(self.pictured({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1}}))
+    def test_a_box_with_no_bytes_and_no_line_is_not_drawn(self):
+        self.assertIsNone(self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1}}))
+
+    def test_the_line_round_it_is_inside_its_box(self):
+        placed = self.drawn({'from': {'row': 1, 'col': 0}, 'to': {'row': 3, 'col': 2}, 'content': {'picture': DIAGRAM},
+                             'border': {'style': 101, 'width': 2, 'colour': '255,0,0'}})
+        self.assertEqual(placed['tag'], 'img')
+        self.assertEqual((placed['line'], placed['lineWidth']), ('dotted', '2px'))
+        self.assertEqual((placed['width'], placed['height']), (140, 30))   # the box, the line inside it
+
+    def test_a_box_with_no_bytes_and_a_line_draws_the_line(self):
+        placed = self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1},
+                             'border': {'style': 100, 'width': 1, 'colour': '0,0,0'}})
+        self.assertEqual(placed['tag'], 'div')
+        self.assertEqual(placed['line'], 'solid')
+        self.assertEqual((placed['width'], placed['height']), (70, 15))
+
+    def test_a_type_it_does_not_know_draws_its_box_alone(self):
+        placed = self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1}, 'type': 7,
+                             'content': {'picture': DIAGRAM}, 'border': {'style': 100, 'width': 1, 'colour': '0,0,0'}})
+        self.assertEqual(placed['tag'], 'div')
+        self.assertEqual(placed['line'], 'solid')
 
 
 if __name__ == '__main__':

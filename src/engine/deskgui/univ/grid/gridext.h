@@ -3001,6 +3001,9 @@ protected:
 	// outline, in each of the grid's windows on the DC it paints with (its origin the window's scroll already). Not a
 	// cell's: the grid itself has nothing there; the sheet's editor draws its pictures (ibGridEditor).
 	virtual void DrawOverCells(wxDC& WXUNUSED(dc), ibGridWindow* WXUNUSED(gridWindow)) {}
+	// …and the mouse over it, before the cells see it (ProcessGridCellMouseEvent): true — taken there, the cells under it
+	// told nothing. The grid itself takes nothing; the sheet's editor picks, moves and sizes its pictures (ibGridEditor).
+	virtual bool ProcessOverCellsMouseEvent(wxMouseEvent& WXUNUSED(event), ibGridWindow* WXUNUSED(gridWindow)) { return false; }
 
 	// WHERE THE SHEET'S CONTENT ENDS — the last row (column) that holds anything, which a page break stands the sheet's
 	// end on (AddRowBrake). The grid knows its table, rows added to fill the window included; whoever shows a document

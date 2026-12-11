@@ -115,9 +115,15 @@ tab (`fetch {Tab}`);
 with no `Version` the sheet is read once. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
 stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,
 `col` from 0, `value` as shown, `style` — its look's place in `styles`), `rows` and `cols` (`areas`, `breaks`, `sizes`,
-`groups`), `freeze` — its `Rows` and the `Version` it was read at; a cell
+`groups`), `drawings` over the cells (each a box: `from` and `to` — `row`, `col`, `rowOffset`, `colOffset`; `name`;
+`border` — the line round it, as a cell's edge; `type` — what it shows, none or 0 a picture; `content` — the type's: a
+picture's `size`, 0 stretched, 1 proportional, 2 its own, its `picture`, a PNG's or an SVG's bytes, and its `source`,
+where it comes from as a picture property stores it, a file's without its bytes; a type a client does not know is drawn
+as its box alone), `freeze` — its `Rows`, on to its drawings' corners, and the `Version` it was read at; the first part of a
+template's, or of a sheet being edited, adds `Pictures` and `ClassPictures`, what a picture of it is chosen from, as a
+picture property's row; a cell
 or a field absent is the default. Whole, or the part of its rows `{Anchor, Count}` asks for (`Anchor` from 0; no
-`Count` — to the end): the cells, heights and breaks in those rows and the areas and groups that start in them, with
+`Count` — to the end): the cells, heights and breaks in those rows and the areas, groups and pictures that start in them, with
 the sheet's end (its largest break), the columns' bands and `freeze` whatever the rows. A sheet edited on the client
 goes back in the same form, whole — event `Change {Sheet}` — or a part of its rows, `Change {Sheet, Anchor, Count}`,
 which takes the place of those rows. A
@@ -405,7 +411,7 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 1 Message | `Text`, `Caption`, `Style` | `Button`: 2 Yes, 8 No, 4 OK, 16 Cancel |
 | 2 Choice | `Caption` and items: `Id`, `Caption`, `Picture`, `Selected`; `Quick` — dropped under the field pressed, not a window | `Id` — one of those offered |
 | 4 Edit | `Command` (7–11): done to the field under the client's focus | nothing |
-| 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded; with `File` — that file of the session's, taken down (`download`) where the person chooses, offered under its own name | `File` — its id; with `File` asked, `Done`; none — cancelled |
+| 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded; with `File` — that file of the session's, taken down (`download`) where the person chooses, offered under `Name` | `File` — its id; with `File` asked, `Done`; none — cancelled |
 | 6 Generation | `Picture` and items: `Id`, `Caption`, `Picture` — the objects this one generates | `Id` — the one to base a new one on; none — cancelled |
 | 7 ViewMode | `Picture`, `Mode` (0 tree, 1 hierarchical, 2 list) — the one in force | `Mode` — the one chosen; none — cancelled |
 | 9 Menu | items: `Id`, `Caption`, `Checked`, `Enabled` (false — greyed) and their own items — a submenu; a popup menu where the mouse is | `Id` — the item picked; none — dismissed |

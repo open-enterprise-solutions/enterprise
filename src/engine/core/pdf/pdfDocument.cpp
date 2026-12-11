@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <ostream>
 #include <string>
+#include <tuple>    // a picture's image by its bytes and the size it is drawn at (m_images)
 #include <vector>
 
 namespace {
@@ -134,7 +135,7 @@ public:
 	double m_pageHeight = 0;
 	bool m_clipped = false;
 
-	std::map<const void*, HPDF_Image> m_images;   // a picture's bytes → the document's image of it (DrawPicture)
+	std::map<std::tuple<const void*, int, int>, HPDF_Image> m_images;   // a picture's bytes and size → the document's image of it (DrawPicture)
 };
 
 ibPdfDocument::ibPdfDocument(std::ostream& output)
@@ -291,16 +292,15 @@ void ibPdfDocument::DrawPicture(const ibPicture& picture, double x, double y, do
 	ibPdfDocumentState& state = *m_state;
 	if (state.m_page == nullptr || width <= 0 || height <= 0 || !picture.IsOk())
 		return;
-	const void* key = picture.GetData().GetData();
+	// The picture at twice the size it takes on the page, or at its own when that is larger (ibPicture::Scale): a drawing
+	// drawn at it, a PNG scaled to it — one with more pixels than that is itself, none of them lost.
+	const ibSize own = picture.GetSize();
+	const ibSize twice(std::max(1, (int)std::lround(width * 2)), std::max(1, (int)std::lround(height * 2)));
+	const ibSize size = own.m_width >= twice.m_width && own.m_height >= twice.m_height ? own : twice;
+	const auto key = std::make_tuple(picture.GetData().GetData(), size.m_width, size.m_height);
 	auto known = state.m_images.find(key);
 	if (known == state.m_images.end()) {
-		// A drawing is drawn first, at twice the size it takes on the page, and read as the PNG it is then.
-		ibPicture png = picture;
-		const unsigned char* bytes = static_cast<const unsigned char*>(picture.GetData().GetData());
-		if (picture.GetData().GetDataLen() > 0 && bytes[0] == '<') {
-			const ibString svg = ibString::FromUTF8(static_cast<const char*>(picture.GetData().GetData()), picture.GetData().GetDataLen());
-			png = ibPicture::FromSvg(svg, ibSize(std::max(1, (int)std::lround(width * 2)), std::max(1, (int)std::lround(height * 2))));
-		}
+		const ibPicture png = picture.Scale(size);
 		std::vector<unsigned char> rgba;
 		unsigned int w = 0, h = 0;
 		HPDF_Image image = nullptr;

@@ -47,6 +47,19 @@ wxBitmap ibBackendPicture::CreatePicture(const ibExternalPictureDescription& pic
 	return image.IsOk() ? wxBitmap(image) : wxNullBitmap;
 }
 
+ibPicture ibBackendPicture::GetServerPicture(const ibPictureDescription& pictureDesc, const ibMetaData* WXUNUSED(metaData))
+{
+	// A file's is the bytes it carries; the engine's and an application's, the picture this client keeps by the id the
+	// server names it by (ibProtocolPictureData) — asked for the first time it is named.
+	if (pictureDesc.IsEmptyPicture())
+		return ibPicture();
+	if (pictureDesc.m_type == ibPictureType::eFromFile)
+		return ibPicture(ibMemoryBuffer(pictureDesc.m_img_data.m_img_buffer.data(), pictureDesc.m_img_data.m_img_buffer.size()));
+	if (pictureDesc.m_type == ibPictureType::eFromBackend)
+		return ibProtocolPictureData(pictureDesc.m_class_identifier);
+	return ibProtocolPictureData(wxString(pictureDesc.m_meta_guid.str()));
+}
+
 wxImage ibBackendPicture::GetImageFromSvg(const ibString& svg, const wxSize& size)
 {
 	const ibPicture picture = ibPicture::FromSvg(svg, ibSize(size.x, size.y));
