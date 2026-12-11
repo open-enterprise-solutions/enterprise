@@ -3,13 +3,13 @@
 #include "frmclient/mainFrame/mainFrame.h"
 #include "protocol/protocol.h"
 
-#include <wx/button.h>
-#include <wx/checkbox.h>
-#include <wx/gauge.h>
-#include <wx/msgdlg.h>
+#include "deskgui/univ/ctrl/button.h"
+#include "deskgui/univ/ctrl/checkBox.h"
+#include "deskgui/univ/ctrl/gauge.h"
+#include "deskgui/univ/messageDialog.h"
 #include <wx/sizer.h>
-#include <wx/stattext.h>
-#include <wx/textctrl.h>
+#include "deskgui/univ/ctrl/staticText.h"
+#include "deskgui/univ/ctrl/textCtrl.h"
 #include <wx/utils.h>
 
 namespace {
@@ -32,26 +32,26 @@ bool CallSchema(ibProtocol::ibSchema::ibKind kind, const ibProtocolNode& params,
 //////////////////////////////////////////////////////////////////////
 
 ibDialogFullTextSearch::ibDialogFullTextSearch(wxWindow* parent, const ibProtocolNode& shown)
-	: wxDialog(parent, wxID_ANY, _("Full-text search index"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE)
+	: ibDialog(parent, wxID_ANY, _("Full-text search index"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE)
 {
 	wxBoxSizer* const mainSizer = new wxBoxSizer(wxVERTICAL);
 
-	m_enabled = new wxCheckBox(this, wxID_ANY, _("Full-text search is enabled in this base"));
+	m_enabled = new ibCheckBox(this, wxID_ANY, _("Full-text search is enabled in this base"));
 	mainSizer->Add(m_enabled, 0, wxALL | wxEXPAND, FromDIP(8));
 
-	m_state = new wxStaticText(this, wxID_ANY, wxEmptyString);
+	m_state = new ibStaticText(this, wxID_ANY, wxEmptyString);
 	mainSizer->Add(m_state, 0, wxLEFT | wxRIGHT | wxEXPAND, FromDIP(8));
-	m_updated = new wxStaticText(this, wxID_ANY, wxEmptyString);
+	m_updated = new ibStaticText(this, wxID_ANY, wxEmptyString);
 	mainSizer->Add(m_updated, 0, wxLEFT | wxRIGHT | wxTOP | wxEXPAND, FromDIP(8));
 
-	m_gauge = new wxGauge(this, wxID_ANY, 1000, wxDefaultPosition, FromDIP(wxSize(360, -1)));
+	m_gauge = new ibGauge(this, wxID_ANY, 1000, wxDefaultPosition, FromDIP(wxSize(360, -1)));
 	mainSizer->Add(m_gauge, 0, wxALL | wxEXPAND, FromDIP(8));
 
 	wxBoxSizer* const buttons = new wxBoxSizer(wxHORIZONTAL);
-	m_update = new wxButton(this, wxID_ANY, _("Update index"));
-	m_stop = new wxButton(this, wxID_ANY, _("Stop"));
-	m_clear = new wxButton(this, wxID_ANY, _("Clear index"));
-	m_close = new wxButton(this, wxID_CANCEL, _("Close"));
+	m_update = new ibButton(this, wxID_ANY, _("Update index"));
+	m_stop = new ibButton(this, wxID_ANY, _("Stop"));
+	m_clear = new ibButton(this, wxID_ANY, _("Clear index"));
+	m_close = new ibButton(this, wxID_CANCEL, _("Close"));
 	buttons->Add(m_update, 0, wxRIGHT, FromDIP(4));
 	buttons->Add(m_stop, 0, wxRIGHT, FromDIP(4));
 	buttons->Add(m_clear, 0, wxRIGHT, FromDIP(4));
@@ -123,7 +123,7 @@ bool ibDialogFullTextSearch::Command(int command, bool withEnabled, bool enabled
 void ibDialogFullTextSearch::OnEnabled(wxCommandEvent& WXUNUSED(event))
 {
 	const bool enabled = m_enabled->GetValue();
-	if (!enabled && wxMessageBox(_("Switching full-text search off clears the index: it will have to be built again. Switch it off?"),
+	if (!enabled && ibMessageBox(_("Switching full-text search off clears the index: it will have to be built again. Switch it off?"),
 		GetTitle(), wxYES_NO | wxICON_QUESTION, this) != wxYES) {
 		m_enabled->SetValue(true);
 		return;
@@ -153,7 +153,7 @@ void ibDialogFullTextSearch::OnUpdate(wxCommandEvent& WXUNUSED(event))
 	m_running = false;
 	Refresh();
 	if (m_stopAsked && !refused && !m_indexTrue)
-		wxMessageBox(ibString::Format(_("The update was stopped: %lld records were indexed in this run, %lld of %lld are indexed now."),
+		ibMessageBox(ibString::Format(_("The update was stopped: %lld records were indexed in this run, %lld of %lld are indexed now."),
 			m_indexed - before, m_indexed, m_total), GetTitle(), wxOK | wxICON_INFORMATION, this);
 }
 
@@ -164,7 +164,7 @@ void ibDialogFullTextSearch::OnStop(wxCommandEvent& WXUNUSED(event))
 
 void ibDialogFullTextSearch::OnClear(wxCommandEvent& WXUNUSED(event))
 {
-	if (wxMessageBox(_("Clear the full-text index? Nothing can be found until it is built again."),
+	if (ibMessageBox(_("Clear the full-text index? Nothing can be found until it is built again."),
 		GetTitle(), wxYES_NO | wxICON_QUESTION, this) != wxYES)
 		return;
 	Command(static_cast<int>(ibProtocol::ibSchema::ibCommand::Clear));
@@ -187,22 +187,22 @@ void ibDialogFullTextSearch::OnClose(wxCloseEvent& event)
 //////////////////////////////////////////////////////////////////////
 
 ibDialogFullTextFind::ibDialogFullTextFind(wxWindow* parent)
-	: wxDialog(parent, wxID_ANY, _("Find in data"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+	: ibDialog(parent, wxID_ANY, _("Find in data"), wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
 	wxBoxSizer* const mainSizer = new wxBoxSizer(wxVERTICAL);
 
 	wxBoxSizer* const line = new wxBoxSizer(wxHORIZONTAL);
-	m_text = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PROCESS_ENTER);
+	m_text = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PROCESS_ENTER);
 	m_text->SetHint(_("Words to find - each may be the beginning of a word, or misspelt"));
-	wxButton* const find = new wxButton(this, wxID_ANY, _("Find"));
+	ibButton* const find = new ibButton(this, wxID_ANY, _("Find"));
 	line->Add(m_text, 1, wxRIGHT | wxALIGN_CENTER_VERTICAL, FromDIP(4));
 	line->Add(find, 0, wxALIGN_CENTER_VERTICAL);
 	mainSizer->Add(line, 0, wxALL | wxEXPAND, FromDIP(8));
 
-	m_found = new wxStaticText(this, wxID_ANY, wxEmptyString);
+	m_found = new ibStaticText(this, wxID_ANY, wxEmptyString);
 	mainSizer->Add(m_found, 0, wxLEFT | wxRIGHT | wxEXPAND, FromDIP(8));
 
-	m_hits = new wxListCtrl(this, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(560, 320)), wxLC_REPORT | wxLC_SINGLE_SEL);
+	m_hits = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, FromDIP(wxSize(560, 320)), wxLC_REPORT | wxLC_SINGLE_SEL);
 	m_hits->AppendColumn(_("Found"), wxLIST_FORMAT_LEFT, FromDIP(330));
 	m_hits->AppendColumn(_("Where"), wxLIST_FORMAT_LEFT, FromDIP(210));
 	m_hits->AppendColumn(wxEmptyString, wxLIST_FORMAT_LEFT, 0);   // HitMetaId
