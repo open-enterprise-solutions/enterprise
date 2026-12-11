@@ -398,3 +398,50 @@ TEST_F(CreateWithGivenIdFix, CreateItem_TextThatIsNoGuid_IsRefused)
 		EXPECT_NE(refused.find("is neither a reference nor a GUID"), std::string::npos) << refused;
 	}
 }
+
+// A REFERENCE THAT HAS READ ITS OBJECT READS IT AGAIN ONCE THE OBJECT IS WRITTEN (#846). The session keeps one
+// reference per object, and the one that read the row kept it: every holder, and every reference to the same
+// object made afterwards, went on reading the values from before the write until the session let it go.
+TEST_F(CreateWithGivenIdFix, Write_AReferenceThatReadTheObject_ReadsWhatWasWritten)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(products), wxT("CreateItem"), { GuidValue(kKnownId) });
+	Set(item, wxT("Code"), ibValue(ibString(wxT("P-1"))));
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
+	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+
+	const ibValue ref = RefOf(products, kKnownId);
+	ASSERT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the reference has read the row";
+
+	// The object opened from that reference, changed and written, as a module does it.
+	ibValue opened = Call(ref, wxT("GetObject"));
+	Set(opened, wxT("Description"), ibValue(ibString(wxT("Bolt M6"))));
+	ASSERT_EQ(Refusal([&] { Call(opened, wxT("Write")); }), std::string());
+
+	EXPECT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt M6")))
+		<< "the reference held across the write";
+	EXPECT_EQ(Get(RefOf(products, kKnownId), wxT("Description")).GetString(), ibString(wxT("Bolt M6")))
+		<< "a reference made after the write";
+	EXPECT_EQ(ref.GetString(), ibString(wxT("Bolt M6"))) << "what the reference says of itself";
+}
+
+// …and once the object is deleted, it no longer reads the row that is gone. A document: deleting a catalog item also
+// clears the parent column of its children, which is a write of its own and not what this pins.
+TEST_F(CreateWithGivenIdFix, Delete_AReferenceThatReadTheObject_NoLongerFindsIt)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue document = Call(Manager(order), wxT("CreateDocument"), { GuidValue(kKnownId) });
+	Set(document, wxT("Number"), ibValue(ibString(wxT("ORD-1"))));
+	Set(document, wxT("Date"), ibValue(ibDateTime(2025, 7, 1, 10, 0, 0)));
+	ASSERT_EQ(Refusal([&] { Call(document, wxT("Write")); }), std::string());
+
+	const ibValue ref = RefOf(order, kKnownId);
+	ASSERT_EQ(Get(ref, wxT("Number")).GetString(), ibString(wxT("ORD-1"))) << "the reference has read the row";
+
+	ASSERT_EQ(Refusal([&] { Call(Call(ref, wxT("GetObject")), wxT("Delete")); }), std::string());
+	ASSERT_EQ(RowsUnder(order, kKnownId), 0);
+
+	EXPECT_NE(Get(ref, wxT("Number")).GetString(), ibString(wxT("ORD-1"))) << "the reference still reads the deleted row";
+}

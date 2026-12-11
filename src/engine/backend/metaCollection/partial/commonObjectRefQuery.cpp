@@ -421,6 +421,8 @@ bool ibValueRecordDataObjectRef::SaveData()
 
 	if (!hasError) {
 		m_newObject = false;
+		// What a reference to this object read before the write is not what the base holds now.
+		ibReferenceRegistry::Rewritten(m_metaObject, m_objGuid.GetGuid());
 	}
 
 	return !hasError;
@@ -477,6 +479,8 @@ bool ibValueRecordDataObjectRef::DeleteData()
 		.WhereKey(m_objGuid)
 		.WithLock(ibLockMode::Exclusive)   // the row it deletes held, as a rewrite holds it
 		.Delete();
+	// …and a reference to it that has read it must not go on presenting a row that is gone.
+	ibReferenceRegistry::Rewritten(m_metaObject, m_objGuid.GetGuid());
 	return true;
 }
 
