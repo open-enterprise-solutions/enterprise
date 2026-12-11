@@ -706,3 +706,28 @@ TEST_F(QueryRunFix, IsNullKeepsTheDecimalsOfTheValueItStandsFor) {
 	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
 		<< summed.front().at(wxT("T")).GetString().ToStdString();
 }
+
+// In a tree unloaded by groups a column that is neither a grouping of the row (or of a level above it) nor a total is
+// NULL in a group row: the overall row holds no key, a heading row no reference of a record. A script tells a heading
+// from a record by it; it read the type's empty value, an empty reference (#830). The records keep their values.
+TEST_F(QueryRunFix, AGroupRowOfAnUnloadedTreeIsNullOutsideItsKeysAndTotals) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibSelectKind kind : { ibSelectKind::ibSelectKind_ByGroups, ibSelectKind::ibSelectKind_ByGroupsHierarchy }) {
+		const ibValue tree = UnloadedBy(Executed(wxT(
+			"SELECT CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END AS K, S.Ref AS R, S.Number AS Q "
+			"FROM Document.Sale AS S TOTALS SUM(Q) BY OVERALL, K")), kind);
+		const std::vector<ibValue> top = RowsUnder(tree);
+		ASSERT_EQ(top.size(), 1u);
+		EXPECT_EQ(Field(top[0], wxT("K")).GetType(), ibValueTypes::TYPE_NULL) << "the overall row holds no key";
+		EXPECT_EQ(Field(top[0], wxT("R")).GetType(), ibValueTypes::TYPE_NULL);
+		EXPECT_EQ(Field(top[0], wxT("Q")).GetInteger(), 6) << "…and holds the total";
+		for (const ibValue& heading : RowsUnder(top[0])) {
+			EXPECT_NE(Field(heading, wxT("K")).GetType(), ibValueTypes::TYPE_NULL) << "a heading holds its own key";
+			EXPECT_EQ(Field(heading, wxT("R")).GetType(), ibValueTypes::TYPE_NULL) << "…and no record's reference";
+			for (const ibValue& record : RowsUnder(heading)) {
+				EXPECT_NE(Field(record, wxT("R")).GetType(), ibValueTypes::TYPE_NULL) << "a record keeps its values";
+				EXPECT_FALSE(Field(record, wxT("R")).IsEmpty());
+			}
+		}
+	}
+}
