@@ -595,7 +595,7 @@ TEST_F(QueryRunFix, AComposerReadsTheDataSetsALinkRelates) {
 
 // TOTALS BY one key, unloaded by groups: a two-level tree. A heading row per value of the key carries the key and the
 // sum of what stands under it; the records are the rows under their heading, each with its own values, and nothing under
-// them. 1 is small, 2 and 3 are big; the big heading comes first, as the walk gives it (#697).
+// them. 1 is small, 2 and 3 are big (#697).
 TEST_F(QueryRunFix, TotalsByOneKeyUnloadByGroupsAsATwoLevelTree) {
 	const ibSourceMetaDataScope application(cfg.get());
 	const ibValue tree = UnloadedBy(Executed(wxT(
@@ -623,9 +623,10 @@ TEST_F(QueryRunFix, TotalsByOneKeyUnloadByGroupsAsATwoLevelTree) {
 		EXPECT_EQ(Field(Field(record, wxT("Parent")), wxT("K")).GetString(), ibString(wxT("big")));
 		EXPECT_TRUE(RowsUnder(record).empty()) << "a record is a leaf";
 	}
-	const std::vector<ibValue> small = RowsUnder(heading[wxT("small")]);
-	ASSERT_EQ(small.size(), 1u);
-	EXPECT_EQ(Field(small[0], wxT("Q")).GetInteger(), 1);
+	// `little`, not `small`: Windows' rpcndr.h defines small as char.
+	const std::vector<ibValue> little = RowsUnder(heading[wxT("small")]);
+	ASSERT_EQ(little.size(), 1u);
+	EXPECT_EQ(Field(little[0], wxT("Q")).GetInteger(), 1);
 }
 
 // BY OVERALL first: the grand total is the one top row, and the headings of the key stand under it.
