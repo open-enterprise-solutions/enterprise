@@ -254,6 +254,7 @@ add_executable(oes_tests
     test_applicationCheckRegisters.cpp
     test_mcpPictureSet.cpp
     test_mcpReportSelect.cpp
+    test_mcpSheetCell.cpp
     test_mcpAppApply.cpp
     test_mcpCodeRunDebug.cpp
     test_lockRace.cpp
