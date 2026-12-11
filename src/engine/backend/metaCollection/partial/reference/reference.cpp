@@ -236,6 +236,12 @@ ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibValueMetaObjectRec
 	return Find(static_cast<const ibValueMetaObject*>(metaObject)->GetAppMetaId(), objGuid);
 }
 
+void ibReferenceRegistry::Rewritten(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuidImpl& objGuid)
+{
+	if (ibValueReferenceDataObject* const live = Find(metaObject, objGuid))
+		live->ForgetRead();
+}
+
 // ⭐ THE REGISTER ALREADY KNOWS EVERY REFERENCE THE SESSION MADE, so a batch asks it rather than walking
 // the lists the references went into: a query's flat list was scanned cell by cell for them, three times
 // over for one payroll sheet (read, stitched, sorted), some 300 ms a time (MEASURED 2026-09-12).
@@ -502,6 +508,15 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 		m_state = ibReferenceState::Full;
 	}
 	// Name surface is lazy (FillMembers built on first GetPMethods).
+}
+
+void ibValueReferenceDataObject::ForgetRead()
+{
+	if (m_state == ibReferenceState::Raw)
+		return;   // nothing read, nothing to forget
+	ClearAll();
+	m_state = ibReferenceState::Raw;
+	m_foundedRef = false;
 }
 
 ibValueReferenceDataObject::ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid) : ibValueDataObject(objGuid, !objGuid.isValid(), ibValueTypes::TYPE_VALUE, true),

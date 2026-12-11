@@ -305,6 +305,11 @@ private:
 
 	bool ReadData(bool createData = true);
 
+	// What it read is let go and it is raw again, so the next question reads the row afresh — the object
+	// behind it was written or deleted (ibReferenceRegistry::Rewritten). Sections handed out keep what they
+	// hold; the next one asked for is built and read anew.
+	void ForgetRead();
+
 	// Told what it says by a row read for it: the fields its kind is said by, laid into its own values while it is
 	// raw — it then answers GetString with no read of its own (ReadBatch, a batch of keys; FindValue, its rows).
 	void ReadPresentation(const class ibValueMetaObjectAttributeBase* first, const class ibValueMetaObjectAttributeBase* second,
@@ -400,6 +405,16 @@ public:
 	// value can travel and be released elsewhere. Erasing from "whatever session is current now"
 	// would leave the original table pointing at freed memory.
 	static void Forget(const ibValueReferenceDataObject* ref);
+
+	// ⭐ THE OBJECT WAS WRITTEN OR DELETED — called by the write and the delete themselves
+	// (ibValueRecordDataObjectRef::SaveData / DeleteData), once they succeeded. The live reference for it
+	// in the CURRENT session, if there is one, forgets the row it read: it is Full, so it would never ask
+	// again, and every holder — and every reference made later, which the register answers with that same
+	// object — kept reading the values from before the write for as long as anyone held it.
+	//
+	// ⚠ Only the current session's. Another session's reference read under its own rights and is its own
+	// (see the note on the class); what it read is as old as when it read it, as any read is.
+	static void Rewritten(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuidImpl& objGuid);
 };
 
 #endif
