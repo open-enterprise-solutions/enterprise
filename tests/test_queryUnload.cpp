@@ -19,16 +19,28 @@
 //
 // And the surface on the script side: QueryResult answers `Unload`, and asking a result that was
 // already read says so instead of answering an empty table that looks like "found nothing".
+//
+// Walked by groups (`Unload(QueryResultIteration.ByGroups)`) a result is a tree and unloads as a value tree
+// (ibValueQuerySelect::ToTree), over a grouped selection folded by hand:
+//
+//   7. a row per group of the first level, in fold order, each with its figure; under each, the groups a
+//      descent into it finds, with theirs - and nothing under the last level;
+//   8. no rows still gives the tree its columns.
 // =============================================================================
 
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include "backend/backend_exception.h"
+#include "backend/query/dataQueryBuilder.h"   // ibDataQueryBuilder::AggregateItem - the figure a fold rolls up
+#include "backend/query/queryColumn.h"        // ibBackendQueryColumn - what a level groups by
 #include "backend/query/queryRamTable.h"
+#include "backend/query/querySelector.h"      // ibSelector - the grouped walk
 #include "backend/system/value/valueTable.h"
+#include "backend/system/value/valueTree.h"
 #include "backend/system/value/valueQuery.h"
 
+#include <memory>
 #include <vector>
 
 namespace {
@@ -78,6 +90,88 @@ std::vector<std::vector<ibValue>> ReadRows(ibValueModelTable* table, const std::
 }
 
 ibValue Str(const ibString& text) { return ibValue(text); }
+
+// A column a fold reads: a name and a model id, no metaobject behind it (as in test_queryComposer).
+class TestCol : public ibBackendQueryColumn {
+public:
+	TestCol(const ibString& name, ibQueryId id) : m_name(name), m_id(id) {}
+	ibString           GetName()         const override { return m_name; }
+	ibString           GetPhysicalName() const override { return m_name; }
+	ibTypeDescription& GetTypeDesc()     const override { return m_type; }
+	ibQueryId          GetColumnId()     const override { return m_id; }
+	const ibMetaData*  GetMetaData()     const override { return nullptr; }
+private:
+	ibString                  m_name;
+	ibQueryId                 m_id;
+	mutable ibTypeDescription m_type;
+};
+
+const ibQueryId kRegion = 11, kProduct = 12, kAmount = 13;
+
+// Sales, grouped by region and then by product, the amounts summed - the walk `Select(QueryResultIteration.ByGroups)`
+// hands out over a TOTALS read, as a selection of a script holds it. HELD: a selection is a value with a count.
+ibValuePtr<ibValueQuerySelect> GroupedSales(const std::vector<std::vector<ibValue>>& sales)
+{
+	const auto region  = std::make_shared<TestCol>(wxT("Region"), kRegion);
+	const auto product = std::make_shared<TestCol>(wxT("Product"), kProduct);
+	const auto amount  = std::make_shared<TestCol>(wxT("Amount"), kAmount);
+
+	ibQueryRamTable rows;
+	rows.AddColumn(kRegion, wxT("Region"), ibTypeDescription());
+	rows.AddColumn(kProduct, wxT("Product"), ibTypeDescription());
+	rows.AddColumn(kAmount, wxT("Amount"), ibTypeDescription());
+	for (const std::vector<ibValue>& sale : sales) {
+		const long at = rows.AppendRow();
+		rows.SetCell(at, kRegion, sale[0]);
+		rows.SetCell(at, kProduct, sale[1]);
+		rows.SetCell(at, kAmount, sale[2]);
+	}
+
+	ibDataQueryBuilder::AggregateItem sum;
+	sum.m_fn = ibDataQueryBuilder::AggregateFn::Sum; sum.m_col = amount; sum.m_alias = wxT("total");
+	ibSelector grouped(std::move(rows), ibSelectKind::ibSelectKind_ByGroups);
+	grouped.ByGroups({ region, product }).Aggregating({ sum });
+
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+	for (const std::shared_ptr<TestCol>& col : { region, product, amount }) {
+		ibQueryLowering::ibQueryOutputColumn oc;
+		oc.m_name = col->GetName();
+		oc.m_col  = col;
+		schema.push_back(oc);
+	}
+	return ibValuePtr<ibValueQuerySelect>(new ibValueQuerySelect(std::move(grouped), schema));
+}
+
+// `object.name`, read as a script reads it.
+ibValue Prop(ibValue object, const ibString& name)
+{
+	ibValue out;
+	const long prop = object.FindProp(name);
+	EXPECT_GE(prop, 0) << name.ToStdString();
+	object.GetPropVal(prop, out);
+	return out;
+}
+
+// `object.name()`.
+ibValue Func(ibValue object, const ibString& name)
+{
+	ibValue out;
+	const long number = object.FindMethod(name);
+	EXPECT_GE(number, 0) << name.ToStdString();
+	object.CallAsFunc(number, out, nullptr, 0);
+	return out;
+}
+
+// The rows under a tree or under one of its rows, as `foreach (Row In owner.Rows)` hands them out.
+std::vector<ibValue> RowsOf(const ibValue& owner)
+{
+	std::vector<ibValue> out;
+	const std::shared_ptr<ibValueIteratorState> walk = Prop(owner, wxT("Rows")).CreateIterator();
+	ibValue row;
+	while (walk != nullptr && walk->MoveNext(row))
+		out.push_back(row);
+	return out;
+}
 
 } // namespace
 
@@ -201,4 +295,50 @@ TEST(QueryUnload, ARead_Result_RefusesASecondUnload_Aloud)
 	catch (const ibBackendException& err) {
 		EXPECT_NE(err.GetErrorDescription().Find(wxT("already been read")), wxNOT_FOUND) << err.GetErrorDescription().ToStdString();
 	}
+}
+
+// 7 - walked by groups, a result is a tree: North (3 + 5) arrived first and South second, each over its products.
+TEST(QueryUnload, ByGroups_IsATree_EachGroupOverWhatStandsUnderIt)
+{
+	ibValuePtr<ibValueQuerySelect> selection = GroupedSales({
+		{ Str(wxT("North")), Str(wxT("Apple")), ibValue(3.0) },
+		{ Str(wxT("South")), Str(wxT("Pear")),  ibValue(10.0) },
+		{ Str(wxT("North")), Str(wxT("Pear")),  ibValue(5.0) },
+	});
+	const ibValue tree = selection->ToTree();
+	ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr) << "a grouped walk unloads as a value tree";
+	EXPECT_EQ(ibValuePtr<ibValueModelTree>(tree)->GetColumnCollection()->GetColumnCount(), 3u);
+
+	const std::vector<ibValue> top = RowsOf(tree);
+	ASSERT_EQ(top.size(), 2u);
+	EXPECT_EQ(Prop(top[0], wxT("Region")).GetString(), wxT("North"));
+	EXPECT_DOUBLE_EQ(Prop(top[0], wxT("Amount")).GetDouble(), 8.0);
+	EXPECT_EQ(Prop(top[1], wxT("Region")).GetString(), wxT("South"));
+	EXPECT_DOUBLE_EQ(Prop(top[1], wxT("Amount")).GetDouble(), 10.0);
+	EXPECT_EQ(Func(top[0], wxT("Level")).GetInteger(), 0);
+
+	const std::vector<ibValue> north = RowsOf(top[0]);
+	ASSERT_EQ(north.size(), 2u);
+	EXPECT_EQ(Prop(north[0], wxT("Product")).GetString(), wxT("Apple"));
+	EXPECT_DOUBLE_EQ(Prop(north[0], wxT("Amount")).GetDouble(), 3.0);
+	EXPECT_EQ(Prop(north[1], wxT("Product")).GetString(), wxT("Pear"));
+	EXPECT_DOUBLE_EQ(Prop(north[1], wxT("Amount")).GetDouble(), 5.0);
+	EXPECT_EQ(Func(north[0], wxT("Level")).GetInteger(), 1);
+	EXPECT_EQ(Prop(Prop(north[0], wxT("Parent")), wxT("Region")).GetString(), wxT("North"));
+	EXPECT_TRUE(RowsOf(north[0]).empty()) << "a product is the last level: nothing stands under it";
+
+	const std::vector<ibValue> south = RowsOf(top[1]);
+	ASSERT_EQ(south.size(), 1u);
+	EXPECT_EQ(Prop(south[0], wxT("Product")).GetString(), wxT("Pear"));
+	EXPECT_DOUBLE_EQ(Prop(south[0], wxT("Amount")).GetDouble(), 10.0);
+}
+
+// 8 - a grouped result that found nothing still answers with its shape: the columns, and no row.
+TEST(QueryUnload, ByGroups_NoRows_StillHasTheColumns)
+{
+	ibValuePtr<ibValueQuerySelect> selection = GroupedSales({});
+	const ibValue tree = selection->ToTree();
+	ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr);
+	EXPECT_EQ(ibValuePtr<ibValueModelTree>(tree)->GetColumnCollection()->GetColumnCount(), 3u);
+	EXPECT_TRUE(RowsOf(tree).empty());
 }

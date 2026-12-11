@@ -228,6 +228,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   one table as they are goes into the server's statement as a derived table, under its reader's rights - its role's row
   filter inside it, and with `SELECT ALLOWED` a table the user may not read is a branch of no row while the others are
   read. Such branches were copied into a base in memory one by one.
+- **A grouped query result unloads as a value tree.** `Unload(QueryResultIteration.ByGroups)` and
+  `Unload(QueryResultIteration.ByGroupsHierarchy)` return a `ValueTree` with the query's columns: a row for each group
+  of the first level, and under it the groups of the next level and then the records, as deep as the totals go; with
+  `BY OVERALL` the overall row stands at the top. They raised "only the Direct traversal can be unloaded". `Unload()`
+  and `Unload(QueryResultIteration.Direct)` still return a value table.
 - **What follows `new Class(…)` is read on.** `new Array(3).Count()`, `New Query(text).Execute().Select()`
   and `New Structure("A", 1).A` compile, as a statement too. They were refused with "Keyword or
   identifier expected".

@@ -8,6 +8,8 @@
 #include "core/query/queryParser.h"
 #include "core/diagnostics/crashGuard.h"  // ibJournal — the technology journal
 #include "valueArray.h"                  // ibValueArray — a package answers with results BY POSITION
+#include "valueTree.h"                   // ibValueModelTree — what a grouped Unload() fills
+#include "valueType.h"                   // ibValueTypeDescription::AdjustValue — a tree's cell, to its column's type
 #include "backend/compiler/typeCtor.h"   // VALUE_TYPE_REGISTER / SYSTEM_TYPE_REGISTER / ENUM_TYPE_REGISTER
 #include "backend/backend_exception.h"   // ibBackendRuntimeException — a wrong TempDataManager is told, not ignored
 #include "backend/session/session.h"     // ibSession::Current — the session knows WHICH application it was opened for
@@ -308,8 +310,9 @@ void ibValueQueryResult::FillMembers(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("Select"), 2, ibT("Select(method?, branch?)"));   // -> a QuerySelect (consumes the result)
 	// ⭐ …OR THE ROWS THEMSELVES, as a value table: `Table = Query.Execute().Unload()`. Same reading as Select()
 	// (it consumes the result), for the script that wants to count, index, sort or pass the rows on rather
-	// than walk them once. The order of the two lines is the order of the enum above.
-	helper.AppendFunc(ibT("Unload"), 1, ibT("Unload(method?)"));            // -> a value table (consumes the result)
+	// than walk them once — and, walked by groups, as a value tree: `Tree = …Unload(QueryResultIteration.ByGroups)`.
+	// The order of the two lines is the order of the enum above.
+	helper.AppendFunc(ibT("Unload"), 1, ibT("Unload(method?)"));            // -> a value table / tree (consumes the result)
 }
 
 std::unique_ptr<ibValueQuerySelect> ibValueQueryResult::MakeSelection(ibSelectKind kind, const ibString& branch)
@@ -354,11 +357,10 @@ bool ibValueQueryResult::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue
 
 	if (lMethodNum == enUnload) {
 		// A table is a flat list of records. A grouped walk is a tree - its rows are nodes of different depths with
-		// different meaning - and pressing that into a flat table would invent a layout nobody asked for. Refused
-		// where it is asked for, before the cursor is touched (the result stays readable).
-		if (kind != ibSelectKind::ibSelectKind_Direct)
-			ibBackendRuntimeException::Error(_("Unload() gives the records as a table: only the Direct traversal can be unloaded; use Select(...) to walk grouped results"));
-		pvarRetValue = MakeSelection(kind, ibString())->ToTable();
+		// different meaning - and pressing that into a flat table would invent a layout nobody asked for: it is
+		// unloaded as the tree it is, each group with what stands under it.
+		const std::unique_ptr<ibValueQuerySelect> selection = MakeSelection(kind, ibString());
+		pvarRetValue = kind == ibSelectKind::ibSelectKind_Direct ? selection->ToTable() : selection->ToTree();
 		return true;
 	}
 
@@ -415,8 +417,13 @@ ibValue ibValueQuerySelect::ReadColumn(const ibQueryLowering::ibQueryOutputColum
 		return oc.m_byAlias ? m_flat->GetColumn(oc.m_alias) : m_flat->GetValue(oc.m_col);
 	}
 	if (m_tree != nullptr)
-		return oc.m_byAlias ? m_tree->GetColumn(oc.m_alias) : m_tree->GetValue(oc.m_col);
+		return ReadColumn(*m_tree, oc);
 	return ibValue();
+}
+
+ibValue ibValueQuerySelect::ReadColumn(const ibSelector& node, const ibQueryLowering::ibQueryOutputColumn& oc)
+{
+	return oc.m_byAlias ? node.GetColumn(oc.m_alias) : node.GetValue(oc.m_col);
 }
 
 bool ibValueQuerySelect::Next()
@@ -454,6 +461,52 @@ ibValue ibValueQuerySelect::ToTable()
 	// …handed over, not copied: the table dies here, and read as an lvalue it copied every cell into the value table
 	// (the && overload moves them).
 	return ReadVisibleRows().ToValueTable();
+}
+
+ibValue ibValueQuerySelect::ToTree()
+{
+	ibValueModelTree* const tree = new ibValueModelTree();
+	// 🛑 Held while its rows are made, as a table is (LoadValueTable, queryRamTable.cpp).
+	const ibValue keep(tree);
+
+	// The columns ToTable gives: one per output column, by its name and type.
+	std::vector<ibModelId> ids;
+	ids.reserve(m_schema.size());
+	for (const ibQueryLowering::ibQueryOutputColumn& oc : m_schema) {
+		const auto* const added = tree->GetColumnCollection()->AddColumn(oc.m_name, oc.GetTypeDesc(), oc.m_name);
+		ids.push_back(added != nullptr ? added->GetColumnId() : ibModelId());
+	}
+
+	// A row for the node `node` stands on (null — the one this selection stands on), under `parent` (null — the top). Made
+	// whole and put in WITHOUT A NOTIFY, as a table's rows are (LoadValueTable): a tree being built has nobody watching it,
+	// and a notify per row is a pass over every row per row. The parent's key is the tree's to mint (InheritRow).
+	const auto append = [&](const ibSelector* node, ibComposerNode* parent) {
+		ibComposerNode* const row = tree->NewRow();
+		for (size_t i = 0; i < m_schema.size(); ++i)
+			row->AppendTableValue(ids[i], ibValueTypeDescription::AdjustValue(m_schema[i].GetTypeDesc(),
+				node != nullptr ? ReadColumn(*node, m_schema[i]) : ReadColumn(m_schema[i])));
+		if (parent != nullptr)
+			tree->InheritRow(*row, *parent);
+		tree->Append(row, /*notify*/ false);
+		return row;
+	};
+	// …and under it, what a descent into that node finds — by the same iteration, as deep as it goes.
+	const auto descend = [&](const auto& self, const ibSelector& node, ibComposerNode* row) -> void {
+		if (!node.HasChildren())
+			return;
+		ibSelector level = node.Select(node.GetKind());
+		while (level.Next())
+			self(self, level, append(&level, row));
+	};
+
+	// The top is what ToTable reads (ReadVisibleRows): the row the walk stands on, when it stands on one, and every row
+	// after it — a flat selection's rows, a grouped one's first level.
+	for (bool standing = m_row >= 0 && (m_count < 0 || m_row < m_count); standing || Next(); standing = false) {
+		ibComposerNode* const row = append(nullptr, nullptr);
+		if (m_tree != nullptr)
+			descend(descend, *m_tree, row);
+	}
+	return keep;
 }
 
 void ibValueQuerySelect::FillMembers(ibMemberTable& helper) const

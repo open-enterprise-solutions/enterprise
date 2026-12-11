@@ -9224,10 +9224,6 @@ msgstr "TempDataManager ожидает значение TempDataManager"
 msgid "The query result has already been read: run the query again to unload it"
 msgstr "Результат запроса уже прочитан: выполните запрос ещё раз, чтобы выгрузить его"
 
-#: src/engine/backend/system/value/valueQuery.cpp:356
-msgid "Unload() gives the records as a table: only the Direct traversal can be unloaded; use Select(...) to walk grouped results"
-msgstr "Unload() отдаёт записи в виде таблицы: выгрузить можно только обход Direct; для обхода сгруппированных результатов используйте Select(...)"
-
 #: src/engine/backend/system/value/valueQuery.h:51
 msgid "Direct"
 msgstr "Прямой"
