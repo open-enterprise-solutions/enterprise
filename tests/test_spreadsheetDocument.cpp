@@ -2026,6 +2026,9 @@ TEST(SpreadsheetDocument, Drawing_APictureTakesItsPictureAtItsOwnSizeAndHowItFil
 	const ibPicture picture = TestPicture();
 	const ibMemoryBuffer& bytes = picture.GetData();
 	file.m_img_data.m_img_buffer.assign(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen());
+	// …and its sides, as a file read gives them (ibBackendPicture::LoadFromFile): a file's picture with none is no picture
+	file.m_img_data.m_width = static_cast<unsigned int>(picture.GetSize().m_width);
+	file.m_img_data.m_height = static_cast<unsigned int>(picture.GetSize().m_height);
 	SetMember(logo, wxT("Picture"), ibValue::CreateObjectValue<ibValuePicture>(file));
 	SetMember(logo, wxT("PictureSize"), ibValue::CreateEnumObject<ibValueEnumSpreadsheetPictureSize>(ibPictureSize_Natural));
 	SetMember(logo, wxT("Name"), Text(wxT("Logo")));
