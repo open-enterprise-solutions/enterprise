@@ -7,9 +7,10 @@
 // Cells are taken, copied and summed as in a spreadsheet program (selection.js). The sheet is filled out with empty
 // cells to its frame, and on as it is scrolled to its edge — the thin client's endless sheet (sheet.js, growSheet).
 //
-// A sheet not ReadOnly is edited as the thin client's: a cell's text typed in place (cellEditor.js); Delete clears the
-// cells taken, their text and their look; Ctrl+V pastes a text from the current cell, a line a row, a tab a column.
-// Each change goes back whole (Change {Sheet}) and is the server's sheet from then on — its Version stays.
+// A sheet whose State is not ReadOnly is edited as the thin client's: a cell's text typed in place (cellEditor.js);
+// Delete clears the cells taken, their text and their look; Ctrl+V pastes a text from the current cell, a line a row, a
+// tab a column. Each change goes back whole (Change {Sheet}) and is the server's sheet from then on — its Version stays.
+// The State says ReadOnly in every frame: a sheet on show turns editable or read-only as it says, not read again.
 
 import { Control, EventKind, defineControl } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
@@ -83,6 +84,7 @@ class Spreadsheet extends Control {
 	 */
 	drawChildren(node) {
 		const state = this.state(node);
+		this.setReadOnly(state.ReadOnly === true);
 		this.reportState = state.ComposeState ?? ComposeState.Composed;
 		// Not while its report composes it: the sheet that Version names is about to be replaced, and the frame its
 		// delivery sends names the new one.
@@ -108,7 +110,7 @@ class Spreadsheet extends Control {
 		this.loading = true;
 		/** @type {any} */
 		let sheet;
-		let read, readOnly = true;
+		let read;
 		try {
 			for (let anchor = 0; version === this.version; anchor += partRows) {
 				const part = await this.context.fetch(this.node.ControlId, { Anchor: anchor, Count: partRows });
@@ -118,7 +120,6 @@ class Spreadsheet extends Control {
 				}
 				if (anchor === 0) {
 					read = part.Version;
-					readOnly = part.ReadOnly === true;
 					sheet = part.Sheet;
 				}
 				else
@@ -135,7 +136,7 @@ class Spreadsheet extends Control {
 			return;
 		this.loading = false;
 		if (sheet !== undefined)
-			this.draw(sheet, gridLines, headers, readOnly);
+			this.draw(sheet, gridLines, headers);
 		this.showComposeState(this.reportState);
 	}
 
@@ -144,17 +145,35 @@ class Spreadsheet extends Control {
 	 * @param {any} sheet
 	 * @param {boolean} gridLines
 	 * @param {boolean} headers
-	 * @param {boolean} readOnly
 	 */
-	draw(sheet, gridLines, headers, readOnly) {
+	draw(sheet, gridLines, headers) {
 		// One to be edited is the box's own copy: the frame keeps the node as the server sent it.
-		this.sheet = readOnly ? sheet : structuredClone(sheet);
+		this.sheet = this.readOnly ? sheet : structuredClone(sheet);
 		this.gridLines = gridLines;
 		this.headers = headers;
-		this.readOnly = readOnly;
-		this.editor.editable = !readOnly;
 		this.drawTable();
 		this.selection.attach(/** @type {HTMLTableElement} */ (this.table));
+	}
+
+	/**
+	 * Edited or only read, as the State says now — the sheet on show kept, what is taken on it too: it is drawn again
+	 * with the editable sheet's frame round its current cell, or without it and with its editor closed.
+	 * @param {boolean} readOnly
+	 */
+	setReadOnly(readOnly) {
+		if (readOnly === this.readOnly)
+			return;
+		this.readOnly = readOnly;
+		this.editor.editable = !readOnly;
+		// A text being typed when it turns read-only is dropped: the server takes no edit of it now.
+		if (readOnly)
+			this.editor.close(false);
+		if (this.table === undefined)
+			return;
+		// …the box's own copy to be edited, as draw() makes it.
+		if (!readOnly)
+			this.sheet = structuredClone(this.sheet);
+		this.redraw();
 	}
 
 	/** The sheet drawn again from what it holds now, after a change of more than a text — the view and what is taken kept. */

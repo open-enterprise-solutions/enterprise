@@ -105,6 +105,9 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	ibValueWindowComposite::OnUpdate(state, host);
 
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
+	// …and whether it takes edits NOW — the document's, read each time: a script that turns editing on or off on a sheet
+	// already on show (EnableEditing) is seen at the next frame, the sheet itself not read again.
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !m_gridDocument->GetSpreadsheet().IsEditable());
 
 	// WHAT THE SHEET IS TO ITS REPORT — read each time, never kept: a run under way, else the setting it was composed
 	// with against the one that composes now.
@@ -239,9 +242,6 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 	}
 
 	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, ibDataValue::Child(std::make_shared<ibDataNode>(std::move(written))));
-	// …and its edit mode, which is the document's as the sheet is.
-	if (!document.IsEditable())
-		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, true);
 	return true;
 }
 

@@ -45,6 +45,8 @@ private:
 	// The document changed — each part of it that changed, as the editor left it, handed over.
 	void OnSheetModified(const struct ibSpreadsheetDescription& spreadsheetDesc);
 	void OnCellLeftClick(ibGridEvent& event);
+	// The sheet on show edited or only read, as the State says (its ReadOnly) — kept for a sheet still on its way.
+	void EnableEditing(bool editable);
 
 	ibPanel*                          m_panel = nullptr;
 	std::unique_ptr<ibViewCommandBar> m_commandBar;
@@ -52,6 +54,7 @@ private:
 
 	long long m_version = -1;        // the sheet on show — -1: none yet; a version that brought none is asked no more
 	long long m_fetchVersion = -1;   // …the one on its way — -1: none
+	bool m_editable = false;         // whether the sheet takes edits, as the State said last
 
 	// ⭐ THE SHEET A PART AT A TIME ON THE WIRE (2026-12-03: a report's sheet was megabytes, one fetch the server's queue
 	// stood behind) — s_partRows rows a part. A sheet that takes edits keeps each as the server has it, so an edit hands

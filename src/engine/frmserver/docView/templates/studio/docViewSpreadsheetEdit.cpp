@@ -20,6 +20,10 @@ void ibSpreadsheetTemplateView::OnDraw(ibDataNode& frame)
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, true);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, true);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridArea, true);
+	// …read-only where the application may not be edited, as the desktop's editor was.
+	const ibValueMetaObjectTemplateBase* const creator =
+		GetDocument()->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>();
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, creator == nullptr || !creator->IsEditable());
 }
 
 bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& request, ibDataNode& response)
@@ -29,13 +33,8 @@ bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& request, ibDataNode& res
 	if (creator == nullptr)
 		return false;
 
-	// The template's sheet as it is stored — whole or the part of its rows asked, as a box's sheet is fetched…
-	if (!ibFetchSpreadsheet(creator->GetTemplateDesc().GetSpreadsheetDesc(), request, response))
-		return false;
-	// …and read-only where the application may not be edited, as the desktop's editor was.
-	if (!creator->IsEditable())
-		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, true);
-	return true;
+	// The template's sheet as it is stored — whole or the part of its rows asked, as a box's sheet is fetched.
+	return ibFetchSpreadsheet(creator->GetTemplateDesc().GetSpreadsheetDesc(), request, response);
 }
 
 bool ibSpreadsheetTemplateView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)

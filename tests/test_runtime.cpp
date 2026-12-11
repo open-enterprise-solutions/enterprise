@@ -53,6 +53,8 @@
 #include "backend/system/value/valuePicture.h"     // g_valuePictureCLSID — the type of a value list's picture
 #include "core/picturePredefined.h"                  // g_picErrorCLSID — an engine picture PictureLib names
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
+#include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
+#include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
@@ -4978,6 +4980,51 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	document.Modify(true);
 	EXPECT_TRUE(document.IsModified());
 	EXPECT_TRUE(m_form->IsModified());
+}
+
+// A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says
+// ReadOnly in every frame, from the document as it is then, so a client turns its editor off or on with the sheet it
+// holds; the sheet's Version stays — nothing is fetched again.
+TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
+	ibValueFrame* const box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(box, nullptr);
+	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Value")),
+		ibValue(ibValuePtr<ibValueSpreadsheetDocument>(new ibValueSpreadsheetDocument()))));
+
+	const ibDataNode before = State(*box);
+	const auto version = before.FindField(ibProtocol::ibForm::ibSpreadsheet::Version);
+	ASSERT_TRUE(version.has_value());
+	const auto editable = before.FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly);
+	ASSERT_TRUE(editable.has_value());
+	EXPECT_FALSE(editable->AsBool()) << "a new sheet takes edits";
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Box"), ibValue(static_cast<ibValue*>(box)));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Toggle()\n")
+		wxT("  Box.Value.ReadOnly = Not Box.Value.ReadOnly;\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Toggle")));
+	const ibDataNode readOnly = State(*box);
+	const auto now = readOnly.FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly);
+	ASSERT_TRUE(now.has_value());
+	EXPECT_TRUE(now->AsBool());
+	EXPECT_EQ(readOnly.FindField(ibProtocol::ibForm::ibSpreadsheet::Version)->AsInt(), version->AsInt())
+		<< "the sheet is not read again";
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Toggle")));
+	EXPECT_FALSE(State(*box).FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly)->AsBool());
 }
 
 // A list form's DataSource is a dynamic list. It already knows its source

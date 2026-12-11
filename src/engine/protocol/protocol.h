@@ -1574,7 +1574,7 @@ namespace ibProtocol {
 		}
 
 		// A SPREADSHEET: the version of the sheet on show in the view, the sheet fetched — Sheet, in the form a template is
-		// stored in (the engine's ibSpreadsheetDescriptionMemory::WriteNode), ReadOnly beside it: whole, or its rows a part
+		// stored in (the engine's ibSpreadsheetDescriptionMemory::WriteNode): whole, or its rows a part
 		// at a time, fetch {Anchor, Count} — those rows, the columns' bands and the freeze, and the sheet's Rows; edited
 		// here, it goes back the same way, event Change {Sheet} — a part with its Anchor and Count takes the place of
 		// those rows; a cell clicked, Cell {Row, Col}. A tab's spreadsheet view (ibView::ibKind::Spreadsheet) is the same.
@@ -1582,7 +1582,7 @@ namespace ibProtocol {
 
 			inline constexpr const char* Version      = "Version";
 			inline constexpr const char* Sheet        = "Sheet";
-			inline constexpr const char* ReadOnly     = "ReadOnly";
+			inline constexpr const char* ReadOnly     = "ReadOnly";       // the State's: the document takes no edits now
 			inline constexpr const char* Anchor       = "Anchor";         // a part's: its first row, from 0
 			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
 			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet has

@@ -271,7 +271,8 @@ private:
 
 // A SHEET AS A CLIENT DRAWS IT — the box's, and a spreadsheet document's in a tab of its own (ibSheetView):
 // the whole of it under Sheet, in the form a template is stored in (ibSpreadsheetDescriptionMemory::WriteNode), each
-// cell's text as the sheet shows it — parameters and templates filled in; ReadOnly when the document takes no edits.
+// cell's text as the sheet shows it — parameters and templates filled in. Whether it takes edits is not the sheet's but
+// its view's State (ReadOnly), said in every frame: it changes without the sheet being read again.
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& response);
 // …or the part of its rows a fetch asks for (Anchor, Count — none: the whole), with the Rows the sheet has.
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& request, ibDataNode& response);
