@@ -4738,6 +4738,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 	// The union's output = the first branch's columns (read back by name); each is the output schema.
 	outSchema.clear();
 	std::vector<bool> untyped;   // …a column the first branch gives no value: `NULL AS X` — see below
+	std::vector<ibTypeDescription> held;   // …and the type that holds every branch's values so far — see below
 	// ⚠ NULL IS A TYPE OF ITS OWN: `NULL AS X` is typed Null and laid out as its tag alone, so "no type" missed it.
 	const auto holdsNoValue = [](const ibTypeDescription& type) {
 		return type.GetClsidCount() == 0 || (type.GetClsidCount() == 1 && type.ContainType(g_valueNullCLSID));
@@ -4749,6 +4750,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 		oc.m_available = c->IsAvailable();   // the first branch's column carries its own answer
 		outSchema.push_back(oc);
 		untyped.push_back(holdsNoValue(c->GetTypeDesc()));
+		held.push_back(c->GetTypeDesc());
 	}
 
 	// Each branch carries its UNION-vs-ALL flag: plain UNION dedupes the accumulated rows at its
@@ -4797,11 +4799,26 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 		// CorrAccount` is how a branch says it has no such field, and the next one gives the accounts: read as the
 		// first branch's, a reader over the union — a report's nested source — met a column of no type, and grouped
 		// by it, put every row under one empty key while the values themselves came through.
+		// ⭐ …AND A COLUMN TYPED ALIKE BY BOTH HOLDS THE VALUES OF EACH (WiderOf). `SUM(0)` in the first branch is a whole
+		// number, the second branch's sums have decimals, and a nested query over the union read them to the first
+		// branch's scale: 3654.769 came back as 3655 (#831).
 		size_t at = 0;
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : bn->GetQueryColumns()) {
 			if (c == nullptr) continue;
 			if (at < outSchema.size() && untyped[at] && outSchema[at].m_type.GetClsidCount() == 0 && !holdsNoValue(c->GetTypeDesc()))
 				outSchema[at].m_type = c->GetTypeDesc();
+			else if (at < outSchema.size() && !untyped[at] && held[at].GetClsidList() == c->GetTypeDesc().GetClsidList()) {
+				// Typed only where a branch is wider than the first: a column the first branch's type holds is read
+				// as it always was.
+				const ibTypeDescription wider = WiderOf(held[at], c->GetTypeDesc());
+				const ibQualifierNumber& was = held[at].GetNumberQualifier();
+				const ibQualifierNumber& now = wider.GetNumberQualifier();
+				if (was.m_precision != now.m_precision || was.m_scale != now.m_scale
+				    || held[at].GetStringQualifier().m_length != wider.GetStringQualifier().m_length) {
+					held[at] = wider;
+					outSchema[at].m_type = wider;
+				}
+			}
 			++at;
 		}
 
