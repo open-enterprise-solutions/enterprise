@@ -3127,6 +3127,35 @@ static ibTypeDescription UnboundedNumber()
 	return ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(0, 0));
 }
 
+// THE QUALIFIERS THAT HOLD EVERY VALUE OF TWO TYPES OF THE SAME CLASSES — what a column whose rows come from either
+// answers with (a CASE's arms, so ISNULL's two values). A number keeps the most whole digits and the most decimals of
+// the two, and no limit on either side is no limit; a string the longer length, no limit winning, fixed only when both
+// are; a date its time when either has it. Taking one side's qualifiers instead narrows the other's values to them:
+// `ISNULL(Quantity, 0)` took the literal's Number(10, 0) and read 3.4 as 3 (#833).
+static ibTypeDescription WiderOf(const ibTypeDescription& a, const ibTypeDescription& b)
+{
+	const ibQualifierNumber& na = a.GetNumberQualifier();
+	const ibQualifierNumber& nb = b.GetNumberQualifier();
+	ibQualifierNumber number(0, 0, na.m_nonNegative && nb.m_nonNegative);
+	if (na.m_precision > 0 && nb.m_precision > 0) {
+		const int scale = std::max(na.m_scale, nb.m_scale);
+		const int whole = std::max(na.m_precision - na.m_scale, nb.m_precision - nb.m_scale);
+		const int precision = std::min(whole + scale, static_cast<int>(ibQualifierNumber::kMaxPrecision));
+		number = ibQualifierNumber(static_cast<unsigned char>(precision), static_cast<char>(scale), number.m_nonNegative);
+	}
+
+	const ibQualifierString& sa = a.GetStringQualifier();
+	const ibQualifierString& sb = b.GetStringQualifier();
+	const ibQualifierString string(sa.m_length == 0 || sb.m_length == 0 ? 0 : std::max(sa.m_length, sb.m_length),
+		sa.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed && sb.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed
+			? ibAllowedLength::ibAllowedLength_Fixed : ibAllowedLength::ibAllowedLength_Variable);
+
+	const ibDateFractions da = a.GetDateQualifier().m_dateTime;
+	const ibQualifierDate date(da == b.GetDateQualifier().m_dateTime ? da : ibDateFractions::ibDateFractions_DateTime);
+
+	return ibTypeDescription(a.GetClsidList(), number, date, string);
+}
+
 // ⭐ WHAT A FOLD ANSWERS WITH, given what it folds — asked alike by a SELECT's aggregate (TypeOfExpr) and a
 // TOTALS resource. A SUM is in the units of what it adds up (kopecks summed are kopecks), MIN / MAX are one of
 // the values they compared, COUNT counts. An AVERAGE divides, and no scale holds for a quotient.
@@ -3213,7 +3242,7 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 	case ibQueryAstExprKind::Case: {
 		// The arms ARE the output. They agree or there is no single answer — a CASE that yields a
 		// number on one branch and a string on another is a column of two types, which is a
-		// composite, which this is not.
+		// composite, which this is not. Arms that agree hold each other's values: the qualifiers wide enough for all.
 		ibTypeDescription agreed;
 		bool first = true;
 		auto fold = [&](const ibQueryAstExprPtr& arm) {
@@ -3222,6 +3251,7 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 			const ibTypeDescription t = TypeOfExpr(sources, *arm, params);
 			if (first) { agreed = t; first = false; }
 			else if (agreed.GetClsidList() != t.GetClsidList()) { agreed = ibTypeDescription(); }
+			else { agreed = WiderOf(agreed, t); }
 		};
 		for (const std::pair<ibQueryAstExprPtr, ibQueryAstExprPtr>& c : e.m_cases)
 			fold(c.second);
