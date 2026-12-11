@@ -12,6 +12,7 @@
     src/table/         the table, over the grid in vendor/
     src/spreadsheet/   the spreadsheet, drawn as a table
     styles/            the palette, the window, the form - and the form folded for a narrow screen
+    fonts/             not in this folder: the program's fonts/, served beside the page, fonts.css declaring its faces
     vendor/            what the page is built on, each at its version, with its licence:
                        Web Awesome (the standard controls), Tabulator (the grid)
 
@@ -44,6 +45,9 @@
 <link rel="stylesheet" href="vendor/webawesome/3.14.0/styles/webawesome.css">
 <link rel="stylesheet" href="styles/window.css">
 <link rel="stylesheet" href="styles/form.css">
+<!-- The fonts a sheet may name that the server holds (webserver/webServer.cpp): declared only - a face's file is fetched
+     once a cell is drawn in it. -->
+<link rel="stylesheet" href="fonts/fonts.css">
 <div id="client"></div>
 </body>
 </html>

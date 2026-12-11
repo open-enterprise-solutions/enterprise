@@ -21,13 +21,12 @@
 #include "core/core_exception.h"         // ibCoreException — no font to write in
 #include "core/fileSystem.h"        // ibProgramSubfolder, ibPathOf — the fonts the program ships
 #include "core/system.h"            // ibSystemFontFolders — …and the ones the machine keeps
+#include "core/graphics/fontFace.h" // ibReadFontFaces — what each of them holds
 #include "core/pdf/pdfDocument.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -51,176 +50,17 @@ constexpr int kChromeWrapping = 5;
 // THE FONTS THIS MACHINE HAS
 /////////////////////////////////////////////////////////////////////////////
 
-// One face a folder offers — where it is, what it is called and how it looks, read off its tables; the rest of the
-// file is read only when a page is drawn in it.
-struct FontFace {
-	ibString path;
-	int      index = 0;       // which of a collection's (.ttc) faces; a font file holds one, 0
-	ibString family;          // the name table's family (1), in lower case — what a sheet names a font by
-	ibString typographic;     // …and the typographic family (16), where a face's weight is not in its family's name
-	int      weight = 400;
-	bool     italic = false;
-};
-
-uint16_t U16(const unsigned char* p) { return static_cast<uint16_t>((p[0] << 8) | p[1]); }
-uint32_t U32(const unsigned char* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3]; }
-const unsigned char* Bytes(const std::string& text) { return reinterpret_cast<const unsigned char*>(text.data()); }
-
-// `length` bytes at `at`, or nothing when the file is shorter.
-std::string ReadAt(std::ifstream& file, uint64_t at, size_t length)
-{
-	std::string bytes(length, '\0');
-	file.clear();
-	file.seekg(static_cast<std::streamoff>(at));
-	file.read(bytes.data(), static_cast<std::streamsize>(length));
-	return static_cast<size_t>(file.gcount()) == length ? bytes : std::string();
-}
-
-// A name out of a name table in lower case — the English one Windows writes first, else any Unicode one, else the
-// Macintosh one; empty when the table has none of that number.
-ibString NameOf(const std::string& table, unsigned id)
-{
-	if (table.size() < 6)
-		return ibString();
-	const unsigned char* data = Bytes(table);
-	const unsigned count = U16(data + 2), strings = U16(data + 4);
-	const unsigned char* chosen = nullptr;
-	int rank = 0;
-	for (unsigned i = 0; i < count && 6 + 12 * size_t(i + 1) <= table.size(); ++i) {
-		const unsigned char* record = data + 6 + 12 * i;
-		if (U16(record + 6) != id)
-			continue;
-		const unsigned platform = U16(record), encoding = U16(record + 2), language = U16(record + 4);
-		int candidate = 0;
-		if (platform == 3 && (encoding == 0 || encoding == 1 || encoding == 10))
-			candidate = language == 0x409 ? 4 : 3;
-		else if (platform == 0)
-			candidate = 2;
-		else if (platform == 1 && encoding == 0)
-			candidate = 1;
-		if (candidate > rank) {
-			rank = candidate;
-			chosen = record;
-		}
-	}
-	if (chosen == nullptr)
-		return ibString();
-	const size_t length = U16(chosen + 8), at = size_t(strings) + U16(chosen + 10);
-	if (at + length > table.size())
-		return ibString();
-	ibString name;
-	if (rank >= 2) {   // UTF-16, big-endian
-		for (size_t k = 0; k + 1 < length; k += 2)
-			name += static_cast<ibChar>(U16(data + at + k));
-	}
-	else {             // Macintosh Roman: what a family is named in is ASCII
-		for (size_t k = 0; k < length; ++k)
-			name += static_cast<ibChar>(data[at + k]);
-	}
-	return name.Lower();
-}
-
-// The face whose table directory is at `at` — a font file's start, or a collection's place for its face `index` —
-// by its names and its look; a table is where its record says in the whole file either way. Left out, as libharu
-// would refuse them later: outlines that are not TrueType's own (CFF) and a licence that forbids embedding (OS/2
-// fsType: restricted, or bitmaps only).
-void ReadFace(std::ifstream& file, const std::filesystem::path& path, uint32_t at, int index,
-	std::vector<FontFace>& faces)
-{
-	const std::string directory = ReadAt(file, at, 12);
-	if (directory.empty())
-		return;
-	const unsigned count = U16(Bytes(directory) + 4);
-	const std::string records = ReadAt(file, uint64_t(at) + 12, 16 * size_t(count));
-	if (records.empty())
-		return;
-	std::map<std::string, std::pair<uint32_t, uint32_t>> tables;
-	for (unsigned i = 0; i < count; ++i) {
-		const unsigned char* record = Bytes(records) + 16 * i;
-		tables[std::string(reinterpret_cast<const char*>(record), 4)] = { U32(record + 8), U32(record + 12) };
-	}
-	const auto names = tables.find("name");
-	if (!tables.contains("glyf") || names == tables.end())
-		return;
-
-	FontFace face;
-	face.path = ibTextOf(path);
-	face.index = index;
-	const std::string table = ReadAt(file, names->second.first, std::min<uint32_t>(names->second.second, 1u << 20));
-	face.family = NameOf(table, 1);
-	face.typographic = NameOf(table, 16);
-	if (face.family.IsEmpty())
-		return;
-
-	if (const auto os2 = tables.find("OS/2"); os2 != tables.end() && os2->second.second >= 64) {
-		const std::string bytes = ReadAt(file, os2->second.first, 64);
-		if (bytes.empty())
-			return;
-		const unsigned fsType = U16(Bytes(bytes) + 8);
-		if ((fsType & 0x000F) == 0x0002 || (fsType & 0x0200) != 0)
-			return;
-		face.weight = U16(Bytes(bytes) + 4);
-		face.italic = (U16(Bytes(bytes) + 62) & 0x0001) != 0;   // fsSelection
-	}
-	else if (const auto head = tables.find("head"); head != tables.end() && head->second.second >= 46) {
-		const std::string bytes = ReadAt(file, head->second.first, 46);
-		if (!bytes.empty()) {
-			const unsigned style = U16(Bytes(bytes) + 44);         // macStyle
-			face.weight = (style & 0x0001) != 0 ? 700 : 400;
-			face.italic = (style & 0x0002) != 0;
-		}
-	}
-	faces.push_back(std::move(face));
-}
-
-// The faces one file holds: a font file's one, or each of a collection's (.ttc), by its number there — the CJK fonts
-// a system keeps come as collections.
-void ReadFaces(const std::filesystem::path& path, std::vector<FontFace>& faces)
-{
-	std::ifstream file(path, std::ios::binary);
-	if (!file)
-		return;
-	const std::string header = ReadAt(file, 0, 12);
-	if (header.empty())
-		return;
-	if (header.compare(0, 4, "ttcf") != 0) {
-		ReadFace(file, path, 0, 0, faces);
-		return;
-	}
-	const uint32_t count = U32(Bytes(header) + 8);
-	if (count > 1024)
-		return;   // no collection holds that many faces: not a font
-	const std::string places = ReadAt(file, 12, 4 * size_t(count));
-	for (size_t i = 0; i + 4 <= places.size(); i += 4)
-		ReadFace(file, path, U32(Bytes(places) + i), static_cast<int>(i / 4), faces);
-}
-
 // ⭐ EVERY FACE THIS PROCESS CAN WRITE IN — the program's own folder first, then the system's, read once: a font
 // installed after the first PDF is seen by the next start.
-const std::vector<FontFace>& Faces()
+const std::vector<ibFontFace>& Faces()
 {
-	static const std::vector<FontFace> faces = [] {
-		std::vector<ibString> folders;
+	static const std::vector<ibFontFace> faces = [] {
+		std::vector<ibFontFace> found;
 		const ibString shipped = ibProgramSubfolder(ibT("fonts"));
 		if (!shipped.IsEmpty())
-			folders.push_back(shipped);
+			ibReadFontFaces(shipped, found);
 		for (const ibString& folder : ibSystemFontFolders())
-			folders.push_back(folder);
-
-		std::vector<FontFace> found;
-		for (const ibString& folder : folders) {
-			std::error_code error;
-			for (std::filesystem::recursive_directory_iterator it(ibPathOf(folder),
-					std::filesystem::directory_options::skip_permission_denied, error), end;
-				!error && it != end; it.increment(error)) {
-				std::error_code kind;
-				if (!it->is_regular_file(kind))
-					continue;
-				const ibString extension = ibTextOf(it->path().extension()).Lower();
-				if (extension == ibT(".ttf") || extension == ibT(".otf") || extension == ibT(".ttc"))
-					ReadFaces(it->path(), found);
-			}
-		}
+			ibReadFontFaces(folder, found);
 		return found;
 	}();
 	return faces;
@@ -229,19 +69,19 @@ const std::vector<FontFace>& Faces()
 // ⭐⭐ THE FACES A SHEET'S FONT MAY BE DRAWN IN, the likeliest first: the one it names, by its family and then by its
 // typographic family; for a name this machine does not have, the face its metrics were copied for, then the rest of
 // its kind; then anything at all. Of a family's faces, the one that slants as asked and is nearest in weight.
-std::vector<const FontFace*> FacesFor(const ibFont& font)
+std::vector<const ibFontFace*> FacesFor(const ibFont& font)
 {
-	const std::vector<FontFace>& faces = Faces();
+	const std::vector<ibFontFace>& faces = Faces();
 	const bool italic = font.m_style != ibFONTSTYLE_NORMAL;
 
-	std::vector<const FontFace*> chosen;
+	std::vector<const ibFontFace*> chosen;
 	auto offer = [&](auto&& matches) {
-		const FontFace* best = nullptr;
+		const ibFontFace* best = nullptr;
 		int distance = 0;
-		for (const FontFace& face : faces) {
+		for (const ibFontFace& face : faces) {
 			if (!matches(face))
 				continue;
-			const int apart = (face.italic != italic ? 10000 : 0) + std::abs(face.weight - font.m_weight);
+			const int apart = (face.m_italic != italic ? 10000 : 0) + std::abs(face.m_weight - font.m_weight);
 			if (best == nullptr || apart < distance) {
 				best = &face;
 				distance = apart;
@@ -253,8 +93,8 @@ std::vector<const FontFace*> FacesFor(const ibFont& font)
 
 	const ibString wanted = font.m_faceName.Lower();
 	if (!wanted.IsEmpty()) {
-		offer([&](const FontFace& face) { return face.family == wanted; });
-		offer([&](const FontFace& face) { return face.typographic == wanted; });
+		offer([&](const ibFontFace& face) { return face.m_family.IsSameAs(wanted, false); });
+		offer([&](const ibFontFace& face) { return face.m_typographic.IsSameAs(wanted, false); });
 	}
 
 	// The kind a face is of: what it is called, else the family the sheet gave it.
@@ -268,10 +108,12 @@ std::vector<const FontFace*> FacesFor(const ibFont& font)
 		|| (wanted.IsEmpty() && (font.m_family == ibFONTFAMILY_MODERN || font.m_family == ibFONTFAMILY_TELETYPE));
 	for (const ibChar* name : serif ? s_serif : mono ? s_mono : s_sans) {
 		const ibString substitute(name);
-		offer([&](const FontFace& face) { return face.family == substitute || face.typographic == substitute; });
+		offer([&](const ibFontFace& face) {
+			return face.m_family.IsSameAs(substitute, false) || face.m_typographic.IsSameAs(substitute, false);
+		});
 	}
 
-	offer([](const FontFace&) { return true; });
+	offer([](const ibFontFace&) { return true; });
 	return chosen;
 }
 
@@ -352,9 +194,9 @@ private:
 		auto known = m_fontOf.find(key);
 		if (known == m_fontOf.end()) {
 			int number = ibNOT_FOUND;
-			for (const FontFace* face : FacesFor(font)) {
+			for (const ibFontFace* face : FacesFor(font)) {
 				const auto added = m_faceOf.find(face);
-				number = added != m_faceOf.end() ? added->second : m_pdf.AddFont(FileBytes(face->path), face->index);
+				number = added != m_faceOf.end() ? added->second : m_pdf.AddFont(FileBytes(face->m_path), face->m_index);
 				m_faceOf[face] = number;
 				if (number != ibNOT_FOUND)
 					break;
@@ -752,7 +594,7 @@ private:
 	std::vector<int> m_rowsPerPage;   // the first row of each band
 
 	std::map<std::string, int> m_fontOf;          // a sheet's font → the document's
-	std::map<const FontFace*, int> m_faceOf;      // a face → the document's font made of it, ibNOT_FOUND if it would not read
+	std::map<const ibFontFace*, int> m_faceOf;      // a face → the document's font made of it, ibNOT_FOUND if it would not read
 };
 
 } // namespace

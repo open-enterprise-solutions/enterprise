@@ -196,6 +196,9 @@
     <ClCompile Include="graphics\font.cpp">
       <Filter>graphics</Filter>
     </ClCompile>
+    <ClCompile Include="graphics\fontFace.cpp">
+      <Filter>graphics</Filter>
+    </ClCompile>
     <ClCompile Include="graphics\geometry.cpp">
       <Filter>graphics</Filter>
     </ClCompile>
@@ -495,6 +498,9 @@
       <Filter>graphics</Filter>
     </ClInclude>
     <ClInclude Include="graphics\font.h">
+      <Filter>graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="graphics\fontFace.h">
       <Filter>graphics</Filter>
     </ClInclude>
     <ClInclude Include="graphics\geometry.h">

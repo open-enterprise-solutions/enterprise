@@ -202,6 +202,7 @@
     <ClCompile Include="graphics\border.cpp" />
     <ClCompile Include="graphics\colour.cpp" />
     <ClCompile Include="graphics\font.cpp" />
+    <ClCompile Include="graphics\fontFace.cpp" />
     <ClCompile Include="graphics\geometry.cpp" />
     <!-- The one file that reads SVG: lunasvg's header, and its static build's (graphics\lunasvg\lunasvg.vcxproj). -->
     <ClCompile Include="graphics\picture.cpp">
@@ -383,6 +384,7 @@
     <ClInclude Include="graphics\border.h" />
     <ClInclude Include="graphics\colour.h" />
     <ClInclude Include="graphics\font.h" />
+    <ClInclude Include="graphics\fontFace.h" />
     <ClInclude Include="graphics\geometry.h" />
     <ClInclude Include="graphics\picture.h" />
     <ClInclude Include="picturePredefined.h" />

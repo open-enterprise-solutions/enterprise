@@ -200,11 +200,16 @@ export function drawSheet(sheet, options) {
 	drawFolds(folds, rows, rowSizes);
 	drawColFolds(colFolds, colPanes, colSizes, table, width);
 	// A masked text is measured once it is laid out, and again whenever the sheet changes its size — shown from a
-	// hidden tab, grown (maskText); so is Auto free to run on, against the room to the sheet's end (placeText).
-	new ResizeObserver(() => {
+	// hidden tab, grown (maskText); so is Auto free to run on, against the room to the sheet's end (placeText). A face
+	// the server holds (fonts/fonts.css) is fetched once a cell is drawn in it, and is measured in the one standing in
+	// for it until then: measured again once it is here.
+	const measureText = () => {
 		table.querySelectorAll('td[data-fit="mask"]').forEach(maskText);
 		table.querySelectorAll('td[data-fit="auto"][data-free]').forEach((cell) => placeText(cell, true));
-	}).observe(table);
+		if (document.fonts.status === 'loading')
+			document.fonts.ready.then(measureText);
+	};
+	new ResizeObserver(measureText).observe(table);
 	return table;
 }
 

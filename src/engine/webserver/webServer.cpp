@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <filesystem>
 #include <mutex>
 #include <thread>
 
@@ -30,6 +32,7 @@
 #include "core/net/webSocketRelay.h"
 #include "core/diagnostics/crashGuard.h"   // the stop, one fact: who asks, the serving loop that reads it
 #include "core/fileSystem.h"   // ibDirExists, ibProgramSubfolder
+#include "core/graphics/fontFace.h"   // ibReadFontFaces — the fonts a sheet names, declared to the page
 #include "core/startProcess.h" // ibProcessExists
 
 namespace {
@@ -115,6 +118,62 @@ bool ReadPack(const ibString& path, std::map<std::string, std::string>& files, i
 		return false;
 	}
 	return true;
+}
+
+// THE FONTS DECLARED TO THE PAGE — an @font-face for each face the font files of `folder` hold, by the family a cell
+// names it by and, where it differs, by its typographic family; its file by its path under the folder, as the page
+// asks for it beside this sheet (fonts/<path>). A collection's (.ttc) face is left out: a browser takes a file of one.
+std::string FontFaceRules(const ibString& folder)
+{
+	// A CSS string's text, quoted; a URL's path, each byte that is not unreserved escaped.
+	const auto quoted = [](const std::string& text) {
+		std::string out = "\"";
+		for (const char c : text) {
+			if (c == '"' || c == '\\')
+				out += '\\';
+			if (c != '\n' && c != '\r')
+				out += c;
+		}
+		return out + '"';
+	};
+	const auto escaped = [](const std::string& path) {
+		static const char s_hex[] = "0123456789ABCDEF";
+		std::string out;
+		for (const unsigned char c : path) {
+			if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/')
+				out += static_cast<char>(c);
+			else {
+				out += '%';
+				out += s_hex[c >> 4];
+				out += s_hex[c & 15];
+			}
+		}
+		return out;
+	};
+
+	std::vector<ibFontFace> faces;
+	ibReadFontFaces(folder, faces);
+	std::string css;
+	for (const ibFontFace& face : faces) {
+		const std::filesystem::path path = ibPathOf(face.m_path);
+		if (ibTextOf(path.extension()).Lower() == ibT(".ttc"))
+			continue;
+		std::error_code error;
+		const std::filesystem::path relative = std::filesystem::relative(path, ibPathOf(folder), error);
+		if (error || relative.empty())
+			continue;
+		std::string name = Utf8(ibTextOf(relative));
+		std::replace(name.begin(), name.end(), '\\', '/');   // as an address names it, on Windows too
+		const std::string source = quoted(escaped(name));
+		std::vector<ibString> families{ face.m_family };
+		if (!face.m_typographic.IsEmpty() && !face.m_typographic.IsSameAs(face.m_family, false))
+			families.push_back(face.m_typographic);
+		for (const ibString& family : families) {
+			css += "@font-face { font-family: " + quoted(Utf8(family)) + "; src: url(" + source + "); font-weight: "
+				+ std::to_string(face.m_weight) + "; font-style: " + (face.m_italic ? "italic" : "normal") + "; }\n";
+		}
+	}
+	return css;
 }
 
 // The browser asked for answers of some size deflated, as it connected — what the socket to an application server asks
@@ -893,6 +952,24 @@ int ibWebServer::Run()
 		if (!catalogues.IsEmpty()) {
 			for (const std::string& prefix : prefixes)
 				m_http.Mount(prefix + "lang/", Utf8(catalogues));
+		}
+		// THE FONTS A SHEET NAMES — the program's folder `fonts/`, found as lang/ is, where the PDF writer looks first too
+		// (backend/sheetFormat/sheetFormatPdf.cpp): its files under fonts/, and the faces they hold declared in
+		// fonts/fonts.css, read once here. The page links the declarations (index.html); a browser fetches a file only for
+		// a face a cell is drawn in, so a face the person's machine does not have is still the face on the screen, as on
+		// the paper.
+		const ibString fonts = ibProgramSubfolder(ibT("fonts"));
+		if (!fonts.IsEmpty()) {
+			const std::string rules = FontFaceRules(fonts);
+			for (const std::string& prefix : prefixes) {
+				m_http.Mount(prefix + "fonts/", Utf8(fonts));
+				m_http.Get(prefix + "fonts/fonts.css", [rules](const ibHttpRequest&, ibHttpResponder respond) {
+					ibHttpResponse response;
+					response.m_headers.emplace_back("Cache-Control", "no-cache");
+					response.SetContent(rules, "text/css; charset=utf-8");
+					respond(std::move(response));
+				});
+			}
 		}
 		// A publication's address without its slash, sent on to it: the page names its files beside it.
 		for (const auto& entry : m_bases) {
