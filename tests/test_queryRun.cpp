@@ -19,7 +19,8 @@
 //   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
 //   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738);
 //   * a result of TOTALS unloads by groups as a value tree: a level per key, the records under the last (#697);
-//   * ISNULL(x, 0) keeps x's decimals: the column holds both values, not the literal's whole number (#833).
+//   * ISNULL(x, 0) keeps x's decimals: the column holds both values, not the literal's whole number (#833);
+//   * a nested union's column holds every branch's values: a whole first branch does not round the next (#831).
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -181,6 +182,22 @@ struct QueryRunFix : ::testing::Test {
 		    || !unloaded.ConvertToValue(table) || table == nullptr)
 			return nullptr;
 		return ibValuePtr<ibValueModelTable>(table);   // held past the unloaded value that hands it out
+	}
+	// The rows of `Execute().Unload()`, each a script's row: its cells by the names asked for, to the column's type.
+	static std::vector<std::map<ibString, ibValue>> UnloadedRows(const ibString& text, const std::vector<ibString>& names) {
+		std::vector<std::map<ibString, ibValue>> rows;
+		const ibValuePtr<ibValueModelTable> table = Unloaded(Executed(text));
+		EXPECT_TRUE(table != nullptr) << text;
+		if (table == nullptr)
+			return rows;
+		const std::shared_ptr<ibValueIteratorState> walk = ibValue(table).CreateIterator();
+		ibValue row;
+		while (walk != nullptr && walk->MoveNext(row)) {
+			std::map<ibString, ibValue>& cells = rows.emplace_back();
+			for (const ibString& name : names)
+				row.GetPropVal(row.FindProp(name), cells[name]);
+		}
+		return rows;
 	}
 	// The rows a text gives; -1 when it gives none.
 	long RowsOf(const ibString& text, const std::map<ibString, ibValue>& parameters = {}) const {
@@ -670,24 +687,7 @@ TEST_F(QueryRunFix, WithoutTotalsAGroupedUnloadIsTheRecordsAtTheTop) {
 // summed, as a report sums the balances of an outer join (#833).
 TEST_F(QueryRunFix, IsNullKeepsTheDecimalsOfTheValueItStandsFor) {
 	const ibSourceMetaDataScope application(cfg.get());
-	// The rows of `Execute().Unload()`, each a script's row: its cells by the names asked for, to the column's type.
-	const auto unloaded = [](const ibString& text, const std::vector<ibString>& names) {
-		std::vector<std::map<ibString, ibValue>> rows;
-		const ibValuePtr<ibValueModelTable> table = Unloaded(Executed(text));
-		EXPECT_TRUE(table != nullptr) << text;
-		if (table == nullptr)
-			return rows;
-		const std::shared_ptr<ibValueIteratorState> walk = ibValue(table).CreateIterator();
-		ibValue row;
-		while (walk != nullptr && walk->MoveNext(row)) {
-			std::map<ibString, ibValue>& cells = rows.emplace_back();
-			for (const ibString& name : names)
-				row.GetPropVal(row.FindProp(name), cells[name]);
-		}
-		return rows;
-	};
-
-	const std::vector<std::map<ibString, ibValue>> read = unloaded(
+	const std::vector<std::map<ibString, ibValue>> read = UnloadedRows(
 		wxT("SELECT V.N AS N, V.Q AS Q, ISNULL(V.Q, 0) AS X, ISNULL(V.Q, 0.0) AS Y "
 		    "FROM (SELECT S.Number AS N, CAST(S.Number / 4 AS Number(15, 3)) AS Q FROM Document.Sale AS S) AS V"),
 		{ wxT("N"), wxT("Q"), wxT("X"), wxT("Y") });
@@ -699,9 +699,21 @@ TEST_F(QueryRunFix, IsNullKeepsTheDecimalsOfTheValueItStandsFor) {
 		EXPECT_EQ(0, row.at(wxT("Y")).GetNumber().Compare(quarter)) << row.at(wxT("Y")).GetString().ToStdString();
 	}
 
-	const std::vector<std::map<ibString, ibValue>> summed = unloaded(
+	const std::vector<std::map<ibString, ibValue>> summed = UnloadedRows(
 		wxT("SELECT SUM(ISNULL(V.X, 0)) AS T FROM (SELECT CAST(S.Number / 4 AS Number(15, 3)) AS X FROM Document.Sale AS S) AS V"),
 		{ wxT("T") });
+	ASSERT_EQ(summed.size(), 1u);
+	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
+		<< summed.front().at(wxT("T")).GetString().ToStdString();
+}
+
+// A nested query over a UNION ALL reads each branch's values whole: the first branch's 0 is a whole number and the second
+// branch's quarters have decimals; the column took the first branch's scale, and the quarters were rounded (#831).
+TEST_F(QueryRunFix, ANestedUnionsColumnHoldsTheDecimalsOfEveryBranch) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> summed = UnloadedRows(
+		wxT("SELECT SUM(U.X) AS T FROM (SELECT 0 AS X FROM Document.Sale AS A WHERE A.Number = 1 UNION ALL "
+		    "SELECT CAST(S.Number / 4 AS Number(15, 3)) FROM Document.Sale AS S) AS U"), { wxT("T") });
 	ASSERT_EQ(summed.size(), 1u);
 	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
 		<< summed.front().at(wxT("T")).GetString().ToStdString();
