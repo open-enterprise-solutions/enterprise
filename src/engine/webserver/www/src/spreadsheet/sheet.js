@@ -600,8 +600,16 @@ export class SheetGrid {
 			cells[col] = element;
 		}
 		for (const { box, col } of this.drawings.get(row) ?? []) {
-			cells[col]?.classList.add('anchored');
-			cells[col]?.append(box);
+			const cell = cells[col];
+			if (cell === undefined)
+				continue;
+			// …from the cell's corner, its lines with it: a box placed in a cell stands inside them, and a cell at the
+			// sheet's top or left edge draws one there (linesOf). Read from the line as written, its width first
+			// (lineOf): a line written with a var() leaves its width unread (borderTopWidth is '').
+			box.style.marginTop = `${-(parseFloat(cell.style.borderTop) || 0)}px`;
+			box.style.marginLeft = `${-(parseFloat(cell.style.borderLeft) || 0)}px`;
+			cell.classList.add('anchored');
+			cell.append(box);
 		}
 		this.lines.set(row, line);
 		this.drawn.set(row, cells);

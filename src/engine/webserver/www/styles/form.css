@@ -1087,10 +1087,14 @@ oes-spreadsheet .selection-summary {
 	overflow: visible;
 }
 
+/* Its box as wide as its corners say and square, not held to its cell's width and rounded as Web Awesome holds every
+   image (native.css, `img`). */
 .sheet td.anchored > .drawing {
 	position: absolute;
 	z-index: 1;
 	pointer-events: none;
+	max-width: none;
+	border-radius: 0;
 }
 
 .sheet td.spills {

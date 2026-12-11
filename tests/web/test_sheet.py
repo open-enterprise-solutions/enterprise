@@ -328,7 +328,9 @@ DRAWN = """async (sheet) => {
 		line: box.style.borderTopStyle, lineWidth: box.style.borderTopWidth,
 		left: Math.round(place.left - from.left), top: Math.round(place.top - from.top),
 		width: Math.round(place.width), height: Math.round(place.height),
-		rows: table.querySelectorAll('tbody tr:not(.spacer)').length };
+		rows: table.querySelectorAll('tbody tr:not(.spacer)').length,
+		// …where each row starts, down from the cell's corner: the first is taller by the sheet's top line (linesOf)
+		rowTops: [...table.querySelectorAll('tbody tr:not(.spacer)')].map((line) => Math.round(line.getBoundingClientRect().top - from.top)) };
 }"""
 
 
@@ -360,7 +362,7 @@ class ASheetDrawing(PageTest):
                             cells)
         self.assertEqual((placed['row'], placed['col']), ('0', '0'))
         self.assertEqual(placed['left'], 70)
-        self.assertEqual(placed['top'], 15)
+        self.assertEqual(placed['top'], placed['rowTops'][1])   # where its corner's row starts
         self.assertEqual(placed['fit'], 'fill')
 
     def test_below_the_last_cell_the_sheet_runs_on_to_its_corner(self):
@@ -383,7 +385,7 @@ class ASheetDrawing(PageTest):
                              'border': {'style': 100, 'width': 1, 'colour': '0,0,0'}})
         self.assertEqual(placed['tag'], 'div')
         self.assertEqual(placed['line'], 'solid')
-        self.assertEqual((placed['width'], placed['height']), (70, 15))
+        self.assertEqual((placed['width'], placed['height']), (70, placed['rowTops'][1]))   # the first cell, its lines in it
 
     def test_a_type_it_does_not_know_draws_its_box_alone(self):
         placed = self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1}, 'type': 7,

@@ -48,7 +48,7 @@ class Questions(PageTest):
         def no_save_picker(page):
             # The browser's own download, not its save dialog, which a test cannot answer.
             page.add_init_script("Object.defineProperty(window, 'showSaveFilePicker', { value: undefined })")
-        page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': FILE, 'File': 'tmp7'},
+        page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': FILE, 'File': 'tmp7', 'Name': 'report.txt'},
                            'files': {'tmp7': {'name': 'report.txt', 'bytes': list(b'figures')}}}, before=no_save_picker)
         page.get_by_text('report.txt').wait_for()
         with page.expect_download() as download:
