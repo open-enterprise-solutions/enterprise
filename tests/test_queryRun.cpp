@@ -17,7 +17,8 @@
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
 //   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
 //   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
-//   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738).
+//   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738);
+//   * a result of TOTALS unloads by groups as a value tree: a level per key, the records under the last (#697).
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -49,6 +50,7 @@
 #include "backend/query/queryable.h"            // ibSourceMetaDataScope — the application a query resolves its sources in
 #include "backend/system/value/valueQuery.h"    // ibValueQueryExec, ibValueQueryResult, ibValueQuerySelect
 #include "backend/system/value/valueTable.h"    // ibValueModelTable — a result, unloaded
+#include "backend/system/value/valueTree.h"     // ibValueModelTree — a result, unloaded by groups
 
 namespace {
 
@@ -190,6 +192,46 @@ struct QueryRunFix : ::testing::Test {
 		const ibSourceMetaDataScope application(cfg.get());
 		const ibValuePtr<ibValueModelTable> table = Unloaded(Executed(text));
 		return table ? static_cast<long>(table->GetColumnCollection()->GetColumnCount()) : -1;
+	}
+
+	// …unloaded by a traversal (QueryResultIteration), as `Execute().Unload(by)` - empty when it gives nothing.
+	static ibValue UnloadedBy(const ibValue& result, ibSelectKind kind) {
+		ibValueQueryResult* rows = nullptr;
+		ibValue by = ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(kind), unloaded;
+		ibValue* args[] = { &by };
+		if (!result.ConvertToValue(rows) || rows == nullptr
+		    || !rows->CallAsFunc(rows->FindMethod(wxT("Unload")), unloaded, args, 1))
+			return ibValue();
+		return unloaded;
+	}
+	// `owner.Rows`, as `foreach (Row In owner.Rows)` hands them out - a tree's or a row's.
+	static std::vector<ibValue> RowsUnder(ibValue owner) {
+		std::vector<ibValue> out;
+		ibValue rows;
+		const long prop = owner.FindProp(wxT("Rows"));
+		EXPECT_GE(prop, 0);
+		if (prop < 0 || !owner.GetPropVal(prop, rows))
+			return out;
+		const std::shared_ptr<ibValueIteratorState> walk = rows.CreateIterator();
+		ibValue row;
+		while (walk != nullptr && walk->MoveNext(row))
+			out.push_back(row);
+		return out;
+	}
+	// `row.name`.
+	static ibValue Field(ibValue row, const ibString& name) {
+		ibValue out;
+		const long prop = row.FindProp(name);
+		EXPECT_GE(prop, 0) << name.ToStdString();
+		if (prop >= 0)
+			row.GetPropVal(prop, out);
+		return out;
+	}
+	// `row.Level()`.
+	static int LevelOf(ibValue row) {
+		ibValue out;
+		row.CallAsFunc(row.FindMethod(wxT("Level")), out, nullptr, 0);
+		return out.GetInteger();
 	}
 
 	// A result walked as code walks it - Select(), Next() - each row its fields by the names asked for. Given a traversal
@@ -549,4 +591,74 @@ TEST_F(QueryRunFix, AComposerReadsTheDataSetsALinkRelates) {
 	EXPECT_TRUE(large[1].IsEmpty()) << "the sale numbered 1 meets no large one";
 	EXPECT_EQ(large[2].GetInteger(), 2);
 	EXPECT_EQ(large[3].GetInteger(), 3);
+}
+
+// TOTALS BY one key, unloaded by groups: a two-level tree. A heading row per value of the key carries the key and the
+// sum of what stands under it; the records are the rows under their heading, each with its own values, and nothing under
+// them. 1 is small, 2 and 3 are big; the big heading comes first, as the walk gives it (#697).
+TEST_F(QueryRunFix, TotalsByOneKeyUnloadByGroupsAsATwoLevelTree) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue tree = UnloadedBy(Executed(wxT(
+		"SELECT CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END AS K, S.Number AS Q FROM Document.Sale AS S "
+		"ORDER BY Q TOTALS SUM(Q) BY K")), ibSelectKind::ibSelectKind_ByGroups);
+	ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr) << "a grouped unload is a value tree";
+
+	std::map<ibString, ibValue> heading;
+	for (const ibValue& row : RowsUnder(tree)) {
+		EXPECT_EQ(LevelOf(row), 0);
+		heading[Field(row, wxT("K")).GetString()] = row;
+	}
+	ASSERT_EQ(heading.size(), 2u) << "one heading per value of the key";
+	ASSERT_EQ(RowsUnder(tree).size(), 2u);
+	EXPECT_EQ(Field(heading[wxT("big")], wxT("Q")).GetInteger(), 5) << "the heading carries the sum under it";
+	EXPECT_EQ(Field(heading[wxT("small")], wxT("Q")).GetInteger(), 1);
+
+	const std::vector<ibValue> big = RowsUnder(heading[wxT("big")]);
+	ASSERT_EQ(big.size(), 2u) << "the records stand under their heading";
+	EXPECT_EQ(Field(big[0], wxT("Q")).GetInteger(), 2);
+	EXPECT_EQ(Field(big[1], wxT("Q")).GetInteger(), 3);
+	for (const ibValue& record : big) {
+		EXPECT_EQ(LevelOf(record), 1);
+		EXPECT_EQ(Field(record, wxT("K")).GetString(), ibString(wxT("big")));
+		EXPECT_EQ(Field(Field(record, wxT("Parent")), wxT("K")).GetString(), ibString(wxT("big")));
+		EXPECT_TRUE(RowsUnder(record).empty()) << "a record is a leaf";
+	}
+	const std::vector<ibValue> small = RowsUnder(heading[wxT("small")]);
+	ASSERT_EQ(small.size(), 1u);
+	EXPECT_EQ(Field(small[0], wxT("Q")).GetInteger(), 1);
+}
+
+// BY OVERALL first: the grand total is the one top row, and the headings of the key stand under it.
+TEST_F(QueryRunFix, TotalsByOverallUnloadUnderOneTopRow) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue tree = UnloadedBy(Executed(wxT(
+		"SELECT CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END AS K, S.Number AS Q FROM Document.Sale AS S "
+		"TOTALS SUM(Q) BY OVERALL, K")), ibSelectKind::ibSelectKind_ByGroups);
+	const std::vector<ibValue> top = RowsUnder(tree);
+	ASSERT_EQ(top.size(), 1u) << "the grand total is the top row";
+	EXPECT_EQ(Field(top[0], wxT("Q")).GetInteger(), 6);
+	const std::vector<ibValue> headings = RowsUnder(top[0]);
+	ASSERT_EQ(headings.size(), 2u);
+	int records = 0;
+	for (const ibValue& row : headings) {
+		EXPECT_EQ(LevelOf(row), 1);
+		for (const ibValue& record : RowsUnder(row)) {
+			EXPECT_EQ(LevelOf(record), 2);
+			++records;
+		}
+	}
+	EXPECT_EQ(records, 3);
+}
+
+// Without TOTALS there is nothing to group by: unloaded by groups, the records stand at the top, nothing under them.
+TEST_F(QueryRunFix, WithoutTotalsAGroupedUnloadIsTheRecordsAtTheTop) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibSelectKind kind : { ibSelectKind::ibSelectKind_ByGroups, ibSelectKind::ibSelectKind_ByGroupsHierarchy }) {
+		const ibValue tree = UnloadedBy(Executed(wxT("SELECT S.Number AS Q FROM Document.Sale AS S")), kind);
+		ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr);
+		const std::vector<ibValue> top = RowsUnder(tree);
+		ASSERT_EQ(top.size(), 3u);
+		for (const ibValue& record : top)
+			EXPECT_TRUE(RowsUnder(record).empty());
+	}
 }
