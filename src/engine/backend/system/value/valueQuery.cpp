@@ -439,12 +439,25 @@ bool ibValueQuerySelect::Next()
 	return stepped;
 }
 
+// ⭐ AN UNLOADED COLUMN HOLDS WHAT THE WALK READS: a composite of the query's type and NULL. A record outer-joined to
+// nothing reads NULL on the side it missed, and a group row NULL outside its keys and totals (ibSelector::GetValue); a
+// script tells "none" from an empty reference by it. A table and a tree retype a cell to its column's type on every
+// read, so a type without NULL made it the type's empty value — the two were one (#830). A column of no type stays as
+// it is — it holds anything already.
+static ibTypeDescription UnloadedTypeOf(const ibQueryLowering::ibQueryOutputColumn& oc)
+{
+	ibTypeDescription type = oc.GetTypeDesc();
+	if (type.IsOk())
+		type.AppendMetaType(g_valueNullCLSID);
+	return type;
+}
+
 ibQueryRamTable ibValueQuerySelect::ReadVisibleRows()
 {
 	// Column i is the output column i, keyed by its ordinal from 1 (DrainIntoSnapshot, queryPackage.cpp).
 	ibQueryRamTable rows;
 	for (size_t i = 0; i < m_schema.size(); ++i)
-		rows.AddColumn(static_cast<ibQueryId>(i + 1), m_schema[i].m_name, m_schema[i].GetTypeDesc());
+		rows.AddColumn(static_cast<ibQueryId>(i + 1), m_schema[i].m_name, UnloadedTypeOf(m_schema[i]));
 
 	// The same two reads a script does with `Next()` and `s.Column` - so the table holds exactly what a walk would show:
 	// the row the walk stands on, when it stands on one, and every row after it.
@@ -469,18 +482,14 @@ ibValue ibValueQuerySelect::ToTree()
 	// 🛑 Held while its rows are made, as a table is (LoadValueTable, queryRamTable.cpp).
 	const ibValue keep(tree);
 
-	// The columns ToTable gives: one per output column, by its name and type — and NULL besides. A group row holds
-	// a value only in its own grouping, the groupings above it and the totals; every other column of it is NULL, as the
-	// walk reads it (ibSelector::GetValue), and a script tells a group row from a record by it. Shaped to the column's
-	// type alone, that NULL became the type's empty value — an empty reference, Undefined for several types (#830).
+	// The columns ToTable gives: one per output column, by its name, its type and NULL (UnloadedTypeOf) — a group row
+	// holds a value only in its own grouping, the groupings above it and the totals.
 	std::vector<ibModelId> ids;
 	std::vector<ibTypeDescription> types;
 	ids.reserve(m_schema.size());
 	types.reserve(m_schema.size());
 	for (const ibQueryLowering::ibQueryOutputColumn& oc : m_schema) {
-		ibTypeDescription type = oc.GetTypeDesc();
-		if (type.GetClsidCount() > 0)
-			type.AppendMetaType(g_valueNullCLSID);
+		const ibTypeDescription type = UnloadedTypeOf(oc);
 		const auto* const added = tree->GetColumnCollection()->AddColumn(oc.m_name, type, oc.m_name);
 		ids.push_back(added != nullptr ? added->GetColumnId() : ibModelId());
 		types.push_back(type);

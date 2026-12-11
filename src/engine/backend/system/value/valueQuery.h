@@ -251,7 +251,8 @@ public:
 	                ibValue** paParams, const long lSizeArray) override;                              // Next/Reset/HasChildren/Select/Total/Level/Count
 	// ⭐ THE ROWS FROM HERE ON, AS A VALUE TABLE - what QueryResult.Unload() returns. Walks the selection to its end
 	// (a forward cursor is spent by it) and copies every row out: one table column per output column, typed as the
-	// query types it (ibQueryRamTable::ToValueTable says why an unknown type stays untyped).
+	// query types it and admitting the NULL a walk reads (UnloadedTypeOf, valueQuery.cpp; ibQueryRamTable::ToValueTable
+	// says why an unknown type stays untyped).
 	ibValue ToTable();
 	// ⭐ …AND AS A VALUE TREE - what QueryResult.Unload(ByGroups / ByGroupsHierarchy) returns. The same rows from
 	// here on, each at the top, and under each the nodes a descent into it finds (Select, by the same iteration), as

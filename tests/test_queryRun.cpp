@@ -20,7 +20,10 @@
 //   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738);
 //   * a result of TOTALS unloads by groups as a value tree: a level per key, the records under the last (#697);
 //   * ISNULL(x, 0) keeps x's decimals: the column holds both values, not the literal's whole number (#833);
-//   * a nested union's column holds every branch's values: a whole first branch does not round the next (#831).
+//   * a nested union's column holds every branch's values: a whole first branch does not round the next, nor does a
+//     whole one after a NULL one, and a day's date does not cut the next one's time (#831);
+//   * a group row of a tree unloaded by groups is NULL outside its keys and totals, and a direct unload holds the NULL
+//     of an outer join (#830).
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -719,6 +722,28 @@ TEST_F(QueryRunFix, ANestedUnionsColumnHoldsTheDecimalsOfEveryBranch) {
 		<< summed.front().at(wxT("T")).GetString().ToStdString();
 }
 
+// …and so does every branch after it, whatever the first gives: a branch after a NULL one widens the column the NULL one
+// left untyped, and a date's time is a qualifier as decimals are. The column was typed by two roads, the untyped one
+// filled once and the typed one widened by decimals and lengths alone: the quarters after `NULL` and `0` were rounded,
+// and a time after a day's date was cut to the day.
+TEST_F(QueryRunFix, EveryBranchOfANestedUnionWidensItsColumn) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> summed = UnloadedRows(
+		wxT("SELECT SUM(U.X) AS T FROM (SELECT NULL AS X FROM Document.Sale AS A WHERE A.Number = 1 UNION ALL "
+		    "SELECT 0 FROM Document.Sale AS B WHERE B.Number = 1 UNION ALL "
+		    "SELECT CAST(S.Number / 4 AS Number(15, 3)) FROM Document.Sale AS S) AS U"), { wxT("T") });
+	ASSERT_EQ(summed.size(), 1u);
+	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
+		<< summed.front().at(wxT("T")).GetString().ToStdString();
+
+	const std::vector<std::map<ibString, ibValue>> latest = UnloadedRows(
+		wxT("SELECT MAX(U.D) AS T FROM (SELECT CAST(A.Date AS Date(Date)) AS D FROM Document.Sale AS A WHERE A.Number = 1 "
+		    "UNION ALL SELECT S.Date FROM Document.Sale AS S) AS U"), { wxT("T") });
+	ASSERT_EQ(latest.size(), 1u);
+	EXPECT_EQ(ibDateTime(2025, 7, 3, 10, 0, 0), latest.front().at(wxT("T")).GetDate())
+		<< latest.front().at(wxT("T")).GetString().ToStdString();
+}
+
 // In a tree unloaded by groups a column that is neither a grouping of the row (or of a level above it) nor a total is
 // NULL in a group row: the overall row holds no key, a heading row no reference of a record. A script tells a heading
 // from a record by it; it read the type's empty value, an empty reference (#830). The records keep their values.
@@ -741,5 +766,22 @@ TEST_F(QueryRunFix, AGroupRowOfAnUnloadedTreeIsNullOutsideItsKeysAndTotals) {
 				EXPECT_FALSE(Field(record, wxT("R")).IsEmpty());
 			}
 		}
+	}
+}
+
+// …and a direct unload holds what the walk reads as the tree does: a record outer-joined to nothing holds NULL on the
+// side it missed. It held that side's empty reference and 0, which a script could not tell from an empty field — the
+// table retypes a cell on every read, and its column did not admit NULL.
+TEST_F(QueryRunFix, ADirectUnloadHoldsTheNullOfAnOuterJoin) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString text = wxT("SELECT A.Number AS N, B.Ref AS R, B.Number AS M FROM Document.Sale AS A "
+		"LEFT JOIN Document.Sale AS B ON A.Number = B.Number + 1 ORDER BY N");
+	const std::vector<std::map<ibString, ibValue>> read = UnloadedRows(text, { wxT("N"), wxT("R"), wxT("M") });
+	ASSERT_EQ(read.size(), 3u);
+	EXPECT_EQ(read[0].at(wxT("R")).GetType(), ibValueTypes::TYPE_NULL) << "the first sale follows none";
+	EXPECT_EQ(read[0].at(wxT("M")).GetType(), ibValueTypes::TYPE_NULL);
+	for (size_t i = 1; i < read.size(); ++i) {
+		EXPECT_FALSE(read[i].at(wxT("R")).IsEmpty()) << "a sale that follows one holds its reference";
+		EXPECT_EQ(read[i].at(wxT("M")).GetInteger(), static_cast<int>(i));
 	}
 }

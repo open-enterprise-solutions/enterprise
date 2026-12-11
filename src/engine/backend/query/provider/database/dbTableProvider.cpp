@@ -1350,12 +1350,17 @@ ibString ColocatedQual(const ColocatedLeaves& leaves, const std::shared_ptr<cons
 //
 // One question, one answer, four callers. A road that cannot ask is a road that will be wrong the
 // first time a source stops being a table.
-ibQueryRelPtr SourceRelationOf(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibString& table)
+//
+// A source read under an alias of its own (`T AS b`) is asked by the alias, which is what its columns are qualified
+// by, and scanned under it. That reading was answered beside this door and scanned by the name alone: a
+// BalanceAndTurnovers joined on the right met the table no schema creates (#832).
+ibQueryRelPtr SourceRelationOf(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibString& table,
+	const ibString& alias = ibEmptyString)
 {
 	if (queryable != nullptr)
-		if (ibQueryRelPtr rel = queryable->GetSourceRelation(table))
+		if (ibQueryRelPtr rel = queryable->GetSourceRelation(alias.IsEmpty() ? table : alias))
 			return rel;
-	return ibScan(table);
+	return ibScan(table, alias);
 }
 
 // Build the L2-1 FROM tree (nested ibJoin) from the L3 join node — RECURSIVE, any depth. A Source ->
@@ -1367,19 +1372,12 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 		// ⭐ A SECOND READING OF ONE TABLE IS SCANNED UNDER ITS OWN NAME — `T AS b`, which is what its
 		// columns are then qualified by (ColocatedQualOf). L2-1 has taken an alias on a scan all
 		// along; what was missing was anyone to give it one.
-		// …and a source read under its own name may be a derived table as well: a register's BalanceAndTurnovers joined
-		// on the right was scanned by the name of its shape, a table nobody creates (#832). It is asked first, by the
-		// alias its columns are qualified by.
-		const ibString alias = node->m_queryable->GetQueryTableAlias();
-		if (!alias.IsEmpty()) {
-			if (ibQueryRelPtr rel = node->m_queryable->GetSourceRelation(alias))
-				return rel;
-			return ibScan(node->m_queryable->GetQueryTableName(), alias);
-		}
 		// A source may BE a derived table rather than a table — a register's balance is an
 		// aggregate over its totals view, parameterised by a date that no view can hold. Asking
 		// keeps the join in SQL; assuming a table name would force the whole thing into RAM first.
-		return SourceRelationOf(node->m_queryable, node->m_queryable->GetQueryTableName());
+		// One door for both: a reading under an alias is asked as one without it is (#832).
+		return SourceRelationOf(node->m_queryable, node->m_queryable->GetQueryTableName(),
+			node->m_queryable->GetQueryTableAlias());
 	}
 
 	ibQueryRelPtr left  = BuildColocatedFrom(node->m_left,  leaves);
