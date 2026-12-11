@@ -73,7 +73,10 @@ std::vector<ibDataValue> DrawingsOf(std::int64_t id, const ibString& area = ibSt
 	ibString refusal;
 	EXPECT_TRUE(CallTool(wxT("sheet_get"), params, result, refusal)) << refusal.ToStdString();
 	const auto drawings = result.FindField(ibT("drawings"));
-	return drawings.has_value() ? drawings->AsArray() : std::vector<ibDataValue>();
+	if (!drawings.has_value())
+		return std::vector<ibDataValue>();
+	const auto items = drawings->AsArray();
+	return std::vector<ibDataValue>(items.begin(), items.end());
 }
 
 } // namespace
