@@ -1078,14 +1078,21 @@ void ibSession::EnsureRoot()
 	CreateRoot(GetMetaData());
 }
 
-void ibSession::RefuseQuestionFromRoleHandler() const
+void ibSession::RefuseQuestion()
 {
-	// Only OnAccessRead / OnAccessWrite set the name. A question anywhere else,
-	// including SetSessionParameters, is unchanged.
-	if (m_roleHandler == nullptr || m_roleHandler->IsEmpty())
-		return;
-	ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase, ibBackendSessionException::Format(
-		_("Role handler '%s' cannot ask the user"), *m_roleHandler));
+	// Only OnAccessRead / OnAccessWrite set the name; SetSessionParameters is not one of them.
+	if (m_roleHandler != nullptr && !m_roleHandler->IsEmpty())
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase, ibBackendSessionException::Format(
+			_("Role handler '%s' cannot ask the user"), *m_roleHandler));
+
+	// ⭐ NO QUESTION FROM A SCRIPT IN AN OPEN TRANSACTION. The question waits for the person — a minute, a lunch — and
+	// the transaction waits with it, holding every row it wrote or locked: whoever needs one of them waits for a person
+	// at another desk. The asker is a script frame above the wait it may run on (m_runContextBase); with none, the
+	// platform asks — the apply's ledger, inside the apply's transaction by design (ApplyApplication).
+	if (m_procUnitState.GetCountRunContext() > m_procUnitState.m_runContextBase && m_dbHolder.IsActiveTransaction())
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase,
+			_("A script cannot ask the user while a transaction is open: the transaction would hold its rows until the "
+			  "user answers. Ask before the transaction begins or after it ends."));
 }
 
 const ibAccessPolicy* ibSession::GetAccessPolicy() const

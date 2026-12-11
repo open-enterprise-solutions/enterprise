@@ -355,6 +355,15 @@ void ibDatabaseConnectionHolder::Cancel()
 		scope->Cancel();
 }
 
+bool ibDatabaseConnectionHolder::IsActiveTransaction()
+{
+	auto* pool = GetPool();
+	if (pool == nullptr) return false;
+	const std::shared_ptr<ibDatabaseLayer> tx    = pool->GetReservedTx(this);
+	const std::shared_ptr<ibDatabaseLayer> scope = pool->GetScopeConn(this);
+	return (tx && tx->IsActiveTransaction()) || (scope && scope->IsActiveTransaction());
+}
+
 void ibConnectionPool::BindScopeHolder(ibDatabaseConnectionHolder* holder,
                                        std::shared_ptr<ibDatabaseLayer> conn)
 {

@@ -156,6 +156,10 @@ from s in Data.AccumulationRegisters.Stock.Balance
   with a forced release; over MCP, `lock_list`.
 - **A query's read is not locked.** Lists, reports and forms read the last committed data and never wait;
   a record set read in a transaction is read under its filter.
+- **No question holds a transaction.** A script that asks the user (`Question`, `Alert`, an input dialog)
+  while a transaction is open is refused - its rows would stay locked until the user answers. Ask before
+  the transaction begins or after it ends. The studio's list of changes on apply is the platform's own
+  question and is still asked inside the apply.
 
 ## Where it stops
 

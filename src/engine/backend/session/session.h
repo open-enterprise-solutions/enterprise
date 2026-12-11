@@ -297,10 +297,11 @@ public:
 	bool AccessTrusted() const { return m_accessTrusted; }
 	bool SessionParametersOpen() const { return m_sessionParametersOpen; }
 
-	// A role handler (OnAccessRead / OnAccessWrite) may not ask the user. The frame's two
-	// doors call this (ShowModalMessage, Request). SetSessionParameters is not a role handler
-	// and may ask.
-	void RefuseQuestionFromRoleHandler() const;
+	// Who may not ask the user, refused before the frame asks — its two doors call this (ShowModalMessage, Request).
+	// A role handler (OnAccessRead / OnAccessWrite); SetSessionParameters is not one and may ask. And a script while
+	// the session's transaction is open: the question would hold the transaction until the person answers. The
+	// platform's own question inside its transaction — the apply's ledger — is no script's, and is asked.
+	void RefuseQuestion();
 
 	// The module manager whose context (Manager / Catalogs / Documents / globals)
 	// an object/record/module compiled against `metaData` should parent to. One

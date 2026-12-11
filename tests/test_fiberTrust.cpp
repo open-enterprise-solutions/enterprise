@@ -7,6 +7,11 @@
 // the session's trust and its write window are paused, so a call that arrives
 // meanwhile runs under RLS with the parameters not yet set and fails closed.
 // Both are put back when the person answers.
+//
+// Nor may a script ask while the session's transaction is open: the transaction
+// would hold its rows until the person answers. Its transaction ended, it asks;
+// and the platform's own question inside a transaction (the apply's ledger) is
+// no script's, and is asked.
 
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
@@ -18,10 +23,13 @@
 #include "backend/backend_exception.h"
 #include "backend/backend_mainFrame.h"
 #include "backend/compiler/compileCode.h"
+#include "backend/databaseLayer/connectionPool.h"
+#include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metaCollection/metaRoleObject.h"
 #include "backend/metaCollection/partial/catalog.h"
+#include "backend/moduleManager/moduleManager.h"
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionHolder.h"
@@ -203,6 +211,17 @@ const ibString kSessionAsks =
 	wxT("\tQuestion(\"which organisation?\", QuestionMode.YesNo);\n")
 	wxT("}\n");
 
+const ibString kAsksInTransaction =
+	wxT("Procedure AskInTransaction() {\n")
+	wxT("\tBeginTransaction();\n")
+	wxT("\tQuestion(\"post it?\", QuestionMode.YesNo);\n")
+	wxT("}\n")
+	wxT("Procedure AskAfterTransaction() {\n")
+	wxT("\tBeginTransaction();\n")
+	wxT("\tRollBackTransaction();\n")
+	wxT("\tQuestion(\"post it?\", QuestionMode.YesNo);\n")
+	wxT("}\n");
+
 } // namespace
 
 TEST(FiberTrust, ARoleHandlerThatAsksIsRefusedByName)
@@ -343,6 +362,53 @@ TEST(FiberTrust, ARoleHandlerThatAsksThroughTheGateDoesNotHang)
 		}
 	}
 	EXPECT_FALSE(asked.load()) << "the role handler's question was shown";
+
+	session->ClearRoot();
+	cfg.CloseDatabase();
+}
+
+TEST(FiberTrust, AScriptThatAsksInAnOpenTransactionIsRefused)
+{
+	ibBaseForTest base;
+	ASSERT_TRUE(base.IsOpen());
+	ibConnectionPool* const pool = ibApplicationInstance::GetConnectionPool();
+	ASSERT_NE(pool, nullptr);
+	const auto db = std::make_shared<ibDatabaseLayerSQLite>();
+	ASSERT_TRUE(db->Open(wxT(":memory:")));
+	pool->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* root = cfg.GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	ASSERT_TRUE(SetModuleText(root->GetSessionModule(), kAsksInTransaction));
+	ASSERT_TRUE(cfg.RunDatabase()) << "the application in memory did not run";
+
+	auto session = std::make_shared<ibRoleSession>(wxT("asks-in-transaction"), ibSessionKind::Workspace);
+	ibSessionScope bound(session.get());
+	ibString error;
+	ASSERT_TRUE(Compile(*session, cfg, error)) << error.ToStdString();
+	ibBaseFrame frame(session);
+	const auto* const unit = session->GetManagerModule()->FindSharedModule(root->GetSessionModule());
+	ASSERT_NE(unit, nullptr);
+
+	try {
+		(void)unit->ExecAsProc(wxT("AskInTransaction"));
+		ADD_FAILURE() << "a script asked the user in an open transaction";
+	}
+	catch (const ibBackendException& err) {
+		EXPECT_NE(err.GetErrorDescription().Find(wxT("transaction is open")), wxNOT_FOUND)
+			<< err.GetErrorDescription().ToStdString();
+	}
+	// The script's transaction is its owner's to end, whatever its run left of it.
+	if (ses_query->IsActiveTransaction())
+		ses_query->RollBack();
+
+	EXPECT_NO_THROW(EXPECT_TRUE(unit->ExecAsProc(wxT("AskAfterTransaction"))));
+
+	// The platform asks inside its transaction, as the apply asks its ledger: no script is asking.
+	ses_query->BeginTransaction();
+	EXPECT_NO_THROW((void)frame.ShowModalMessage(wxT("apply the changes?"), wxT("Apply"), wxYES_NO));
+	ses_query->RollBack();
 
 	session->ClearRoot();
 	cfg.CloseDatabase();
