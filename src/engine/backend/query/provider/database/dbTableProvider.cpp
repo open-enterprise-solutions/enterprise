@@ -1367,9 +1367,15 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 		// ⭐ A SECOND READING OF ONE TABLE IS SCANNED UNDER ITS OWN NAME — `T AS b`, which is what its
 		// columns are then qualified by (ColocatedQualOf). L2-1 has taken an alias on a scan all
 		// along; what was missing was anyone to give it one.
+		// …and a source read under its own name may be a derived table as well: a register's BalanceAndTurnovers joined
+		// on the right was scanned by the name of its shape, a table nobody creates (#832). It is asked first, by the
+		// alias its columns are qualified by.
 		const ibString alias = node->m_queryable->GetQueryTableAlias();
-		if (!alias.IsEmpty())
+		if (!alias.IsEmpty()) {
+			if (ibQueryRelPtr rel = node->m_queryable->GetSourceRelation(alias))
+				return rel;
 			return ibScan(node->m_queryable->GetQueryTableName(), alias);
+		}
 		// A source may BE a derived table rather than a table — a register's balance is an
 		// aggregate over its totals view, parameterised by a date that no view can hold. Asking
 		// keeps the join in SQL; assuming a table name would force the whole thing into RAM first.
