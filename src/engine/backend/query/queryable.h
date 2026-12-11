@@ -1097,9 +1097,10 @@ private:
 class BACKEND_API ibAliasQueryable : public ibBackendQueryable
 {
 public:
-	// Mints one twin per column the origin publishes. `sqlAlias` is what the statement calls this
-	// reading — the author's `AS B` — and it is what qualifies the twins in SQL. The reading HOLDS its
-	// origin: it may outlive the lowering that made it (a subquery, a named result).
+	// Mints one twin per column the origin publishes. `sqlAlias` is what SQL calls this reading — a word
+	// an engine takes as an identifier, given by the lowering (the author's `AS B` may be one no engine
+	// takes) — and it is what qualifies the twins there. The reading HOLDS its origin: it may outlive
+	// the lowering that made it (a subquery, a named result).
 	ibAliasQueryable(const std::shared_ptr<const ibBackendQueryable>& origin, const ibString& sqlAlias);
 
 	const std::shared_ptr<const ibBackendQueryable>& Origin()   const { return m_origin; }
@@ -1136,7 +1137,7 @@ public:
 	virtual ibString  GetQueryTableName()              const override { return m_origin->GetQueryTableName(); }
 	// …UNDER THIS NAME. A second reading of one table exists in SQL only as `T AS b`, and every
 	// qualification of its columns has to say `b`, not `T` — which is the whole reason the source
-	// carries the author's alias down here rather than leaving it in the statement.
+	// carries a name of its own down here; the author's alias stays in the statement.
 	virtual ibString  GetQueryTableAlias()             const override { return m_sqlAlias; }
 	virtual ibQueryRelPtr GetSourceRelation(const ibString& alias) const override { return m_origin->GetSourceRelation(alias); }
 	virtual const ibUniqueKey& GetQueryTableGuid()     const override { return m_origin->GetQueryTableGuid(); }

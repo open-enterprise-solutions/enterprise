@@ -681,11 +681,12 @@ TEST_F(QueryCompositeWalk, ASumOfAFigureOfACompositeReference_IsOfItsNumber)
 
 // A BalanceAndTurnovers joined on the right is read as the derived table it is, as the one on the left: it was scanned by
 // the name of its shape, a table no schema creates (#832: "no such table …_BalanceAndTurnovers"). A Latin alias and a
-// Cyrillic one alike.
+// Cyrillic one alike, and a word SQL keeps for itself: the reading is scanned under a name of its own, never the author's
+// (Firebird refused the Cyrillic one, SQLite refuses `Check`).
 TEST_F(QueryCompositeWalk, AVirtualTableOnTheRightOfAJoinIsReadAsItsDerivedTable)
 {
 	FillSettlements();
-	for (const ibString& alias : { ibString(wxT("Ost")), ibString(wxT("Остатки")) }) {
+	for (const ibString& alias : { ibString(wxT("Ost")), ibString(wxT("Остатки")), ibString(wxT("Check")) }) {
 		const ibString query =
 			wxT("SELECT O.Recorder.Number AS N, SUM(ISNULL(") + alias + wxT(".AmountClosingBalance, 0)) AS S ")
 			wxT("FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS O ")

@@ -5817,16 +5817,21 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		// original. Their ids are what has to differ, and an id is the origin's number with the kind
 		// stamped on: stamping the SAME origin twice gives the same number twice. Chaining the wrap
 		// stamps a number that already carries a kind, and the two twins land apart.
+		// ⭐ …AND IN SQL UNDER A WORD OF ITS OWN, as a walk's twin is (wj, above). The author's alias names the source in
+		// the statement and may be any word the language takes — a Cyrillic one, `Check` — which an engine refuses as a
+		// bare identifier: a table joined to itself under one, a BalanceAndTurnovers joined to itself, read "Token
+		// unknown" on Firebird (12-12). One per source, so no two in a FROM are alike; the author's word stays the binding's.
+		const ibString sqlAlias = ibString::Format(ibT("tw%d"), static_cast<int>(sources.size()));
 		const ibSourceBinding* const prior = LatestReadingOf(sources, resolved);
 		std::shared_ptr<const ibBackendQueryable> qi = resolved;
 		if (prior != nullptr) {
 			const std::shared_ptr<const ibBackendQueryable> inner = prior->m_q;
-			qi = std::make_shared<const ibAliasQueryable>(inner, alias);
+			qi = std::make_shared<const ibAliasQueryable>(inner, sqlAlias);
 		}
 		// …and a different source whose numbers are already taken gets the same cure, as many times as it
 		// takes: each wrap stamps the kind once more, so the numbers move until none is in use.
 		while (SharesColumnNumbers(sources, *qi)) {
-			qi = std::make_shared<const ibAliasQueryable>(qi, alias);
+			qi = std::make_shared<const ibAliasQueryable>(qi, sqlAlias);
 		}
 		RequireDistinctColumnNumbers(*qi, alias, 0, 0);
 		// 🛑⭐⭐ AND A TWIN IS A SOURCE THIS RUN OPENED — so the RUN owns it, not just the binding.

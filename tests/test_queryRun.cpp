@@ -23,7 +23,8 @@
 //   * a nested union's column holds every branch's values: a whole first branch does not round the next, nor does a
 //     whole one after a NULL one, and a day's date does not cut the next one's time (#831);
 //   * a group row of a tree unloaded by groups is NULL outside its keys and totals, and a direct unload holds the NULL
-//     of an outer join (#830).
+//     of an outer join (#830);
+//   * a table joined to itself is read under a word an engine takes, whatever its alias says.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -784,4 +785,18 @@ TEST_F(QueryRunFix, ADirectUnloadHoldsTheNullOfAnOuterJoin) {
 		EXPECT_FALSE(read[i].at(wxT("R")).IsEmpty()) << "a sale that follows one holds its reference";
 		EXPECT_EQ(read[i].at(wxT("M")).GetInteger(), static_cast<int>(i));
 	}
+}
+
+// …and the same join under an alias an engine refuses as a bare identifier: the second reading of a table went into SQL
+// under the author's word, so `Check` here, and a Cyrillic word on Firebird, failed the statement. It is scanned under
+// a word of its own now; the author's stays the statement's.
+TEST_F(QueryRunFix, ATableJoinedToItselfIsReadUnderAWordAnEngineTakes) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> read = UnloadedRows(wxT("SELECT A.Number AS N, Check.Number AS M "
+		"FROM Document.Sale AS A LEFT JOIN Document.Sale AS Check ON A.Number = Check.Number + 1 ORDER BY N"),
+		{ wxT("N"), wxT("M") });
+	ASSERT_EQ(read.size(), 3u);
+	EXPECT_EQ(read[0].at(wxT("M")).GetType(), ibValueTypes::TYPE_NULL) << "the first sale follows none";
+	for (size_t i = 1; i < read.size(); ++i)
+		EXPECT_EQ(read[i].at(wxT("M")).GetInteger(), static_cast<int>(i));
 }
