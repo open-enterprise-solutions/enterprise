@@ -236,12 +236,6 @@ ibValueReferenceDataObject* ibReferenceRegistry::Find(const ibValueMetaObjectRec
 	return Find(static_cast<const ibValueMetaObject*>(metaObject)->GetAppMetaId(), objGuid);
 }
 
-void ibReferenceRegistry::Rewritten(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuidImpl& objGuid)
-{
-	if (ibValueReferenceDataObject* const live = Find(metaObject, objGuid))
-		live->ForgetRead();
-}
-
 // ⭐ THE REGISTER ALREADY KNOWS EVERY REFERENCE THE SESSION MADE, so a batch asks it rather than walking
 // the lists the references went into: a query's flat list was scanned cell by cell for them, three times
 // over for one payroll sheet (read, stitched, sorted), some 300 ms a time (MEASURED 2026-09-12).
@@ -510,10 +504,9 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 	// Name surface is lazy (FillMembers built on first GetPMethods).
 }
 
-void ibValueReferenceDataObject::ForgetRead()
+void ibValueReferenceDataObject::InvalidateData()
 {
-	if (m_state == ibReferenceState::Raw)
-		return;   // nothing read, nothing to forget
+	// Raw as well: a read that did not settle it (PrepareRef(false)) still laid the row in and found it.
 	ClearAll();
 	m_state = ibReferenceState::Raw;
 	m_foundedRef = false;
@@ -1244,15 +1237,14 @@ bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 	// answers "" for a new object before it ever looks anything up. A stored list filter
 	// came back with its value invisible while plainly still in force.
 	//
-	// The init flags are cleared first: this object may already have "prepared" itself as the
+	// What it read is let go first: this object may already have "prepared" itself as the
 	// empty one it was a moment ago, and PrepareRef returns early on that flag. Then it prepares
 	// for real — the same step Create(metaObject, guid) takes, and the step that decides whether
 	// the identity is FOUND. Without it the value would read "Not found" instead of its name,
 	// which is the same defect wearing different clothes.
 	m_objGuid = restored;
 	m_newObject = !restored.isValid();
-	m_state = ibReferenceState::Raw;   // what it said was what the identity it was a moment ago says
-	m_foundedRef = false;
+	InvalidateData();   // what it said was what the identity it was a moment ago says
 	PrepareRef(true);
 	return true;
 }

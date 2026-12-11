@@ -10,7 +10,8 @@
 // a creator given an identifier - a Guid or its text - makes an ordinary NEW object whose Write inserts
 // the row under it; a creator given nothing or the nil identifier mints an identity as before; an
 // identifier a row is already written under is refused by the write, the table's key; and text that is
-// no GUID is refused by the creator.
+// no GUID is refused by the creator. And a reference that has read its object reads it again once the object is
+// written or deleted - durably: a write refused after the reference was asked leaves it as the base holds it.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -48,6 +49,16 @@ namespace {
 
 const ibString kKnownId = wxT("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
 const ibString kOtherId = wxT("3f2504e0-4f89-41d3-9a0c-0305e82c3302");
+
+// The products' object module: a write the caller marks is refused by OnWrite - after the row went in, before the
+// commit - once the handler has asked the object's reference what it says.
+const ibString kModuleRefusesMarked =
+	wxT("Procedure OnWrite(Cancel) {\n")
+	wxT("\tif (AdditionalProperties.Get(\"Refuse\") == true) {\n")
+	wxT("\t\tAdditionalProperties.Insert(\"Seen\", Ref.Description);\n")
+	wxT("\t\tCancel = true;\n")
+	wxT("\t}\n")
+	wxT("}\n");
 
 struct CreateWithGivenIdFix : ::testing::Test {
 	wxInitializer                          m_wxInit;
@@ -89,6 +100,10 @@ struct CreateWithGivenIdFix : ::testing::Test {
 		role->SetName(wxT("Loader"));
 		// A role with administration grants everything and filters nothing.
 		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
+
+		const ibValueMetaObjectModule* module = products->GetObjectModule();
+		ASSERT_NE(module, nullptr);
+		const_cast<ibValueMetaObjectModule*>(module)->SetModuleText(kModuleRefusesMarked);
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 
@@ -424,6 +439,32 @@ TEST_F(CreateWithGivenIdFix, Write_AReferenceThatReadTheObject_ReadsWhatWasWritt
 	EXPECT_EQ(Get(RefOf(products, kKnownId), wxT("Description")).GetString(), ibString(wxT("Bolt M6")))
 		<< "a reference made after the write";
 	EXPECT_EQ(ref.GetString(), ibString(wxT("Bolt M6"))) << "what the reference says of itself";
+}
+
+// …and not before the write is durable. OnWrite runs after the row went in and before the commit: a reference asked
+// there, the write then refused, must not go on holding the row that never was.
+TEST_F(CreateWithGivenIdFix, Write_RefusedAfterTheReferenceWasAsked_ItReadsWhatTheBaseHolds)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(products), wxT("CreateItem"), { GuidValue(kKnownId) });
+	Set(item, wxT("Code"), ibValue(ibString(wxT("P-1"))));
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
+	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+
+	const ibValue ref = RefOf(products, kKnownId);
+	ASSERT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the reference has read the row";
+
+	ibValue opened = Call(ref, wxT("GetObject"));
+	Set(opened, wxT("Description"), ibValue(ibString(wxT("Bolt M6"))));
+	Call(Get(opened, wxT("AdditionalProperties")), wxT("Insert"), { ibValue(ibString(wxT("Refuse"))), ibValue(true) });
+	ASSERT_NE(Refusal([&] { Call(opened, wxT("Write")); }), std::string()) << "OnWrite refused the write";
+	EXPECT_EQ(Call(Get(opened, wxT("AdditionalProperties")), wxT("Get"), { ibValue(ibString(wxT("Seen"))) }).GetString(),
+		ibString(wxT("Bolt"))) << "the handler asked the reference before the commit: what it had read";
+
+	EXPECT_EQ(Get(ref, wxT("Description")).GetString(), ibString(wxT("Bolt"))) << "the reference held across the refusal";
+	EXPECT_EQ(Get(RefOf(products, kKnownId), wxT("Description")).GetString(), ibString(wxT("Bolt")))
+		<< "a reference made after the refusal";
 }
 
 // …and once the object is deleted, it no longer reads the row that is gone. A document: deleting a catalog item also

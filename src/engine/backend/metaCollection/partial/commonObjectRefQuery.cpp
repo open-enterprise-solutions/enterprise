@@ -269,6 +269,13 @@ void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWr
 	// demanding a form reopen. See docs/private/record-locks.md.
 	CaptureLoadedDataVersion();
 
+	// ⭐ THE REFERENCE THAT READ THE OBJECT READS IT AGAIN (#846). The session keeps one reference per object, so the
+	// one that had read the row answered every holder, and every reference made later, with what the row was. Here and
+	// not in SaveData: until the commit the write may still be refused (OnWrite, Posting), and a reference asked in
+	// between would read the row that never was. The current session's only — another's read under its own rights.
+	if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(m_metaObject, m_objGuid.GetGuid()))
+		live->InvalidateData();
+
 	// Audit AFTER SafeCommitTransaction — the row is durable. If the
 	// commit threw, RAII rollback fires and we never get here. Source
 	// "record" is universal (Catalog / Document / ChartOf* all route
@@ -299,6 +306,10 @@ void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,
                                                     ibBackendValueForm* valueForm)
 {
 	scope.SafeCommitTransaction();
+
+	// …and one that read it does not go on presenting a row that is gone (CommitWriteScope).
+	if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(m_metaObject, m_objGuid.GetGuid()))
+		live->InvalidateData();
 
 	if (ibLog && ibLog->IsEnabled(ibLogLevel::Audit)) {
 		const ibString refGuid = m_reference_impl
@@ -421,8 +432,6 @@ bool ibValueRecordDataObjectRef::SaveData()
 
 	if (!hasError) {
 		m_newObject = false;
-		// What a reference to this object read before the write is not what the base holds now.
-		ibReferenceRegistry::Rewritten(m_metaObject, m_objGuid.GetGuid());
 	}
 
 	return !hasError;
@@ -479,8 +488,6 @@ bool ibValueRecordDataObjectRef::DeleteData()
 		.WhereKey(m_objGuid)
 		.WithLock(ibLockMode::Exclusive)   // the row it deletes held, as a rewrite holds it
 		.Delete();
-	// …and a reference to it that has read it must not go on presenting a row that is gone.
-	ibReferenceRegistry::Rewritten(m_metaObject, m_objGuid.GetGuid());
 	return true;
 }
 
