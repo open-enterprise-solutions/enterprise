@@ -1228,15 +1228,34 @@
         "global_context",
         "global_functions"
       ],
-      "signature": "GetTempFileName()",
-      "description": "The full path of a temporary file name nothing else is using. It gives you a NAME — creating, filling and deleting the file is yours to do.",
-      "syntax_block": "GetTempFileName()",
-      "parameters": "None.",
+      "signature": "GetTempFileName(extension : string = \"\")",
+      "description": "The full path of a new empty temporary file, under a name no other file there has. Using and deleting it is yours to do. With an extension (\"pdf\" or \".pdf\") the name ends with it — what a sheet's Write reads its format from; without one it ends with .tmp.",
+      "syntax_block": "GetTempFileName(extension : string = \"\")",
+      "parameters": "extension — what the name ends with; empty — .tmp.",
       "return_descr": "String — the path.",
-      "example": "file = GetTempFileName();\n// … write it, use it …\nFileDelete(file);",
+      "example": "file = GetTempFileName(\"xlsx\");\nSheet.Write(file);\n// … use it …\nFileDelete(file);",
       "availability": "Client, Server",
-      "see_also": ["fn.GetTempDir", "fn.FileDelete"],
+      "see_also": ["fn.GetTempDir", "fn.FileDelete", "fn.SaveFile"],
       "reviewed": true
+    },
+    {
+      "id": "fn.SaveFile",
+      "name_local": "SaveFile",
+      "name_en": "SaveFile",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "SaveFile(source : BinaryData | string, name : string = \"\") : boolean",
+      "description": "Puts a file where the person keeps it: the client asks them where to save it — the desktop's save dialog, the browser's own save — and takes the file down from the server. The source is BinaryData, or the name of a file on the server, read whole at the call. The name is the one offered; without it a file goes by its own name, BinaryData as \"file\". A window is needed: on the server, in a background or a scheduled job, it raises an error (\"the server has no forms\"), as Print does.",
+      "syntax_block": "SaveFile(source : BinaryData | string, name : string = \"\")",
+      "parameters": "source — BinaryData, or the full path of a file on the server. name — the file's name offered to the person.",
+      "return_descr": "Boolean — True when the file was saved, False when the person cancelled.",
+      "example": "Path = GetTempFileName(\"xlsx\");\nSheet.Write(Path);\nSaveFile(Path, \"Invoice.xlsx\");\nFileDelete(Path);",
+      "availability": "Client",
+      "see_also": ["cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "reviewed": false
     },
     {
       "id": "fn.ReadJSON",

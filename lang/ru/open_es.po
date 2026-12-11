@@ -8474,6 +8474,24 @@ msgstr "Общий шаблон \"%s\" не найден"
 msgid "Background job: the second argument must be an Array"
 msgstr "Фоновое задание: второй аргумент должен быть массивом"
 
+#: src/engine/backend/system/systemManagerFunc.cpp
+msgid "SaveFile: the source is BinaryData or a file's name"
+msgstr "SaveFile: источник - это BinaryData или имя файла"
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "saving the file '%s' where the person keeps it"
+msgstr "сохранение файла '%s' у пользователя"
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "SaveFile: the file '%s' could not be put into the session's temporary storage"
+msgstr "SaveFile: файл '%s' не удалось поместить во временное хранилище сеанса"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Save file"
+msgstr "Сохранить файл"
+
 #: src/engine/backend/system/value/composition/valueComposerSettings.h:58
 #: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:60
 msgid "And"
@@ -9354,6 +9372,16 @@ msgstr "SecureConnection: VerifyServerCertificate - это True или False"
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:433
 msgid "Cells are counted from 0 - a row or a column cannot be negative"
 msgstr "Ячейки считаются от 0 - строка и колонка не могут быть отрицательными"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: no format writes the file '%s'"
+msgstr "SpreadsheetDocument: ни один формат не записывает файл '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: writing to the file '%s' failed"
+msgstr "SpreadsheetDocument: не удалось записать файл '%s'"
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:514
 msgid "printing a spreadsheet"
@@ -17983,8 +18011,6 @@ msgstr "Все файлы изображений"
 #~ msgstr "Сеанс потерян. Сервер перезапущен или время сеанса истекло."
 #~ msgid "Reload page"
 #~ msgstr "Обновить страницу"
-#~ msgid "Save file"
-#~ msgstr "Сохранить файл"
 #~ msgid "Connection established"
 #~ msgstr "Соединение установлено"
 #~ msgid "Could not connect with these settings"

@@ -403,7 +403,7 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 1 Message | `Text`, `Caption`, `Style` | `Button`: 2 Yes, 8 No, 4 OK, 16 Cancel |
 | 2 Choice | `Caption` and items: `Id`, `Caption`, `Picture`, `Selected`; `Quick` — dropped under the field pressed, not a window | `Id` — one of those offered |
 | 4 Edit | `Command` (7–11): done to the field under the client's focus | nothing |
-| 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded | `File` — its id; none — cancelled |
+| 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded; with `File` — that file of the session's, taken down (`download`) where the person chooses, offered under its own name | `File` — its id; with `File` asked, `Done`; none — cancelled |
 | 6 Generation | `Picture` and items: `Id`, `Caption`, `Picture` — the objects this one generates | `Id` — the one to base a new one on; none — cancelled |
 | 7 ViewMode | `Picture`, `Mode` (0 tree, 1 hierarchical, 2 list) — the one in force | `Mode` — the one chosen; none — cancelled |
 | 9 Menu | items: `Id`, `Caption`, `Checked`, `Enabled` (false — greyed) and their own items — a submenu; a popup menu where the mouse is | `Id` — the item picked; none — dismissed |

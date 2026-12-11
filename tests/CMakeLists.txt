@@ -638,6 +638,39 @@ set_target_properties(oes_job_runtime_test PROPERTIES
 oes_discover_tests(oes_job_runtime_test)
 
 # ---------------------------------------------------------------------------
+# A file put where the person keeps it (ibRequestSaveFile, the script's SaveFile) — integration scope.
+# The bring-up the job runtime target has, plus sys_file: the session's temporary storage.
+#   cmake --build build --target oes_file_request_test --config Debug
+#   ./bin/oes_file_request_test
+# ---------------------------------------------------------------------------
+add_executable(oes_file_request_test test_fileRequest.cpp)
+
+target_link_libraries(oes_file_request_test
+    PRIVATE
+        backend
+        wx::base
+        GTest::gtest
+        GTest::gtest_main
+)
+
+target_compile_definitions(oes_file_request_test PRIVATE OES_TESTING)
+
+target_include_directories(oes_file_request_test PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/src/engine"
+    "${CMAKE_SOURCE_DIR}/src/engine/backend"
+)
+
+set_target_properties(oes_file_request_test PROPERTIES
+    CXX_STANDARD          20
+    CXX_STANDARD_REQUIRED ON
+    BUILD_RPATH            "${CMAKE_BINARY_DIR}/bin"
+    INSTALL_RPATH          "${CMAKE_BINARY_DIR}/bin"
+)
+
+oes_discover_tests(oes_file_request_test)
+
+# ---------------------------------------------------------------------------
 # Several bases in one process (ibApplicationHost) — integration scope.
 #
 # Opens two bases in the test process, each with its own in-memory SQLite, and

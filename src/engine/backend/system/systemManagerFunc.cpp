@@ -556,15 +556,18 @@ ibString ibValueSystemFunction::GetTempDir()
 	return ibTextOf(folder);
 }
 
-ibString ibValueSystemFunction::GetTempFileName()
+ibString ibValueSystemFunction::GetTempFileName(const ibString& extension)
 {
 	// A NEW EMPTY FILE in that folder, under a name no file there has - what wxFileName::CreateTempFileName made;
-	// empty when none could be made.
+	// empty when none could be made. Its extension the one asked (a leading dot or none), else .tmp: a file whose
+	// format is read off its name (a sheet's Write) needs the name to say it.
 	static thread_local std::mt19937 engine{ std::random_device{}() };
+	const ibString suffix = extension.StartsWith(ibT(".")) ? extension.Mid(1) : extension;
 	const std::filesystem::path folder = ibPathOf(GetTempDir());
 	for (int attempt = 0; attempt < 100; ++attempt) {
 		const std::filesystem::path name = folder
-			/ ibPathOf(ibString::Format(ibT("oes%08x.tmp"), static_cast<unsigned>(engine())));
+			/ ibPathOf(ibString::Format(ibT("oes%08x.%s"), static_cast<unsigned>(engine()),
+				suffix.IsEmpty() ? ibString(ibT("tmp")) : suffix));
 		std::error_code error;
 		if (std::filesystem::exists(name, error) || error)
 			continue;
@@ -762,6 +765,41 @@ ibValue ibValueSystemFunction::Question(const ibString& strMessage, ibQuestionMo
 	// left them empty, and naming the answer threw (std::map::at) — after the person had answered: the question
 	// was asked and the script ended there, silently (found over the protocol, 2026-10-06).
 	return ibValue::CreateEnumObject<ibValueEnumQuestionReturnCode>(code);
+}
+
+#include "backend/fileRequest.h"                     // ibRequestSaveFile — the file put where the person keeps it
+#include "backend/system/value/valueBinaryData.h"     // SaveFile's source: bytes, or a file read whole
+
+bool ibValueSystemFunction::SaveFile(const ibValue& source, const ibString& name)
+{
+	// THE SOURCE AS A MAIL ATTACHMENT TAKES IT (InternetMailAttachments.Add): BinaryData as it is, or a file of the
+	// server's read now, whole — offered under `name`, else the file's own name, bytes without one as "file".
+	ibString offered = name;
+	ibMemoryBuffer bytes;
+	if (const ibValueBinaryData* const data = dynamic_cast<ibValueBinaryData*>(source.GetRef())) {
+		bytes = data->GetBuffer();
+		if (offered.IsEmpty())
+			offered = ibT("file");
+	}
+	else if (source.GetType() == ibValueTypes::TYPE_STRING) {
+		const ibString path = source.GetString();
+		ibValueBinaryData::ReadWholeFile(path, ibT("SaveFile"), bytes);
+		if (offered.IsEmpty())
+			offered = ibTextOf(ibPathOf(path).filename());
+	}
+	else
+		ibBackendRuntimeException::Error(_("SaveFile: the source is BinaryData or a file's name"));
+
+	// …and, as Question, not offered where nobody can answer: evaluated code gets False, and whoever ran it learns why.
+	if (ibBackendException::IsEvalMode()) {
+
+		if (debugServer != nullptr && debugServer->IsDebugging())
+			debugServer->SendEvalMessage(ibT("(file, not offered) ") + offered);
+
+		return false;
+	}
+
+	return ibRequestSaveFile(bytes, offered);
 }
 
 void ibValueSystemFunction::SetStatus(const ibString& sStatus)

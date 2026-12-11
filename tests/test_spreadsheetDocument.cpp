@@ -1479,3 +1479,115 @@ TEST(SpreadsheetDocument, Clear_KeepsHowTheSheetIsShown)
 	EXPECT_FALSE(doc->GridLinesEnabled());
 	EXPECT_FALSE(doc->HeadersEnabled());
 }
+
+// ---------------------------------------------------------------------------
+//  Write — the sheet into a file, in the format its name says (#802)
+// ---------------------------------------------------------------------------
+
+#include "backend/backend_exception.h"     // ibBackendRuntimeException — a name no format writes
+#include "core/fileSystem.h"               // ibTextOf
+#include "core/spreadsheet/sheetFormat.h"  // ibSheetFormatFor — the file read back as the client reads it
+
+#include <filesystem>
+#include <fstream>
+#include <random>
+
+namespace {
+
+// A file of the test's own in the system's temporary folder, under the extension asked, removed with the holder.
+struct WrittenFile {
+	explicit WrittenFile(const char* extension) {
+		static std::mt19937 engine{ std::random_device{}() };
+		m_path = std::filesystem::temp_directory_path()
+			/ ("oes-sheet-write-" + std::to_string(engine()) + "." + extension);
+	}
+	~WrittenFile() { std::error_code ignored; std::filesystem::remove(m_path, ignored); }
+	ibString Name() const { return ibTextOf(m_path); }
+	std::filesystem::path m_path;
+};
+
+// The script's sheet over `doc`, and its Write called as the interpreter calls a procedure.
+void Write(const std::shared_ptr<ibSpreadsheetObject>& doc, const ibString& fileName)
+{
+	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+	document->SetSpreadsheetDocument(doc);
+	const long method = sheet.FindMethod(wxT("Write"));
+	ASSERT_NE(ibNOT_FOUND, method);
+	ASSERT_FALSE(sheet.HasRetVal(method)) << "Write is a procedure";
+	ibValue name(fileName);
+	ibValue* params[] = { &name };
+	ASSERT_TRUE(sheet.CallAsProc(method, params, 1));
+}
+
+} // namespace
+
+// THE FILE HOLDS WHAT THE SHEET SHOWS: a parameter cell by its value, a template filled in — not the names a template
+// area carries, which is what the stored description holds until the area is put.
+TEST(SpreadsheetDocument, Write_AnXlsxHoldsTheSheetAsItIsShown)
+{
+	auto doc = MakeDocument();
+	doc->SetCellValue(0, 0, wxT("Invoice"));
+	doc->SetCellValue(1, 0, wxT("Total"));
+	doc->SetCellFillType(1, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	doc->SetCellValue(1, 1, wxT("No. [Number] of [Date]"));
+	doc->SetCellFillType(1, 1, ibSpreadsheetFillType::ibSpreadsheetFillType_StrTemplate);
+	doc->SetParameter(wxT("Total"), ibValue(ibT("paid in full")));
+	doc->SetParameter(wxT("Number"), ibValue(ibT("15")));
+	doc->SetParameter(wxT("Date"), ibValue(ibT("08.12.2026")));
+
+	const WrittenFile file("xlsx");
+	Write(doc, file.Name());
+
+	const ibSheetFormat* const format = ibSheetFormatFor(file.Name());
+	ASSERT_NE(nullptr, format);
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(format->ReadFile(file.Name(), read));
+	EXPECT_EQ(wxT("Invoice"), read.GetCellValue(0, 0));
+	EXPECT_EQ(wxT("paid in full"), read.GetCellValue(1, 0));
+	EXPECT_EQ(wxT("No. 15 of 08.12.2026"), read.GetCellValue(1, 1));
+
+	// …and the document written keeps what it holds: the template is not filled in by being written.
+	EXPECT_EQ(ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter, doc->GetCellFillType(1, 0));
+	EXPECT_EQ(wxT("Total"), doc->GetCellValue(1, 0));
+}
+
+TEST(SpreadsheetDocument, Write_TheExtensionChoosesTheFormat)
+{
+	auto doc = MakeDocument();
+	doc->SetCellValue(0, 0, wxT("Tea"));
+
+	const WrittenFile xlsx("XLSX"), oxl("oxl"), docx("docx");
+	Write(doc, xlsx.Name());
+	Write(doc, oxl.Name());
+	Write(doc, docx.Name());
+
+	// A zip for the two office formats; our own back as the sheet.
+	for (const WrittenFile* office : { &xlsx, &docx }) {
+		std::ifstream in(office->m_path, std::ios::binary);
+		char head[2] = {};
+		in.read(head, 2);
+		EXPECT_EQ('P', head[0]);
+		EXPECT_EQ('K', head[1]);
+	}
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSheetFormatFor(oxl.Name())->ReadFile(oxl.Name(), read));
+	EXPECT_EQ(wxT("Tea"), read.GetCellValue(0, 0));
+}
+
+// A NAME NO FORMAT WRITES IS REFUSED, naming the file — not a quiet nothing a script would mail as an attachment.
+TEST(SpreadsheetDocument, Write_ANameNoFormatWritesIsRefusedByName)
+{
+	auto doc = MakeDocument();
+	doc->SetCellValue(0, 0, wxT("Tea"));
+	const WrittenFile file("txt");
+	try {
+		Write(doc, file.Name());
+		FAIL() << "a .txt was written as a sheet";
+	}
+	catch (const ibBackendRuntimeException& e) {
+		EXPECT_NE(ibString::npos, e.GetErrorDescription().find(file.Name()));
+	}
+	EXPECT_FALSE(std::filesystem::exists(file.m_path));
+}

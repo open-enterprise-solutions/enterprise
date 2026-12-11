@@ -1228,15 +1228,34 @@
         "global_context",
         "global_functions"
       ],
-      "signature": "GetTempFileName()",
-      "description": "Повний шлях імені тимчасового файлу, яке ніким не зайняте. Повертається ІМ'Я: створити, заповнити й видалити файл — ваш клопіт.",
-      "syntax_block": "GetTempFileName()",
-      "parameters": "Немає.",
+      "signature": "GetTempFileName(extension : string = \"\")",
+      "description": "Повний шлях нового порожнього тимчасового файлу з ім'ям, якого немає в жодного іншого файлу там. Використати і видалити його — ваша справа. З розширенням (\"pdf\" або \".pdf\") ім'я закінчується ним — за ним Write аркуша обирає формат; без розширення ім'я закінчується на .tmp.",
+      "syntax_block": "GetTempFileName(extension : string = \"\")",
+      "parameters": "extension — чим закінчується ім'я; порожньо — .tmp.",
       "return_descr": "Рядок — шлях.",
-      "example": "file = GetTempFileName();\n// … write it, use it …\nFileDelete(file);",
+      "example": "file = GetTempFileName(\"xlsx\");\nSheet.Write(file);\n// … use it …\nFileDelete(file);",
       "availability": "Клієнт, Сервер",
-      "see_also": ["fn.GetTempDir", "fn.FileDelete"],
+      "see_also": ["fn.GetTempDir", "fn.FileDelete", "fn.SaveFile"],
       "reviewed": true
+    },
+    {
+      "id": "fn.SaveFile",
+      "name_local": "SaveFile",
+      "name_en": "SaveFile",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "SaveFile(source : BinaryData | string, name : string = \"\") : boolean",
+      "description": "Кладе файл туди, де його зберігає користувач: клієнт питає, куди зберегти — діалог збереження на робочому столі, власне збереження браузера — і забирає файл із сервера. Джерело — BinaryData або ім'я файлу на сервері, прочитаного цілком у момент виклику. Ім'я — те, що пропонується користувачеві; без нього файл іде під своїм ім'ям, BinaryData — як \"file\". Потрібне вікно: на сервері, у фоновому чи регламентному завданні викликає помилку («у сервера немає форм»), як Print.",
+      "syntax_block": "SaveFile(source : BinaryData | string, name : string = \"\")",
+      "parameters": "source — BinaryData або повний шлях до файлу на сервері. name — ім'я файлу, яке пропонується користувачеві.",
+      "return_descr": "Булеве — Істина, якщо файл збережено, Хибність, якщо користувач відмовився.",
+      "example": "Path = GetTempFileName(\"xlsx\");\nSheet.Write(Path);\nSaveFile(Path, \"Invoice.xlsx\");\nFileDelete(Path);",
+      "availability": "Клієнт",
+      "see_also": ["cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "reviewed": false
     },
     {
       "id": "fn.ReadJSON",

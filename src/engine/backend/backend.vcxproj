@@ -428,6 +428,7 @@
     <ClInclude Include="tabularModel.h" />
     <ClInclude Include="choiceLinkResolver.h" />
     <ClInclude Include="choiceRequest.h" />
+    <ClInclude Include="fileRequest.h" />
     <ClInclude Include="uniqueKey.h" />
     <ClInclude Include="vcs\gitService.h" />
     <ClInclude Include="plugin\pluginApi.h" />
@@ -970,6 +971,7 @@
     <ClCompile Include="tabularModelRam.cpp" />
     <ClCompile Include="choiceLinkResolver.cpp" />
     <ClCompile Include="choiceRequest.cpp" />
+    <ClCompile Include="fileRequest.cpp" />
     <ClCompile Include="uniqueKey.cpp" />
     <ClCompile Include="valueInfo.cpp" />
     <ClCompile Include="compiler\typeAny.cpp" />

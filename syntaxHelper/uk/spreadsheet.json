@@ -181,6 +181,22 @@
       "reviewed": true
     },
     {
+      "id": "cls.SpreadsheetDocument.Write",
+      "name_local": "Write",
+      "name_en": "Write",
+      "kind": "procedure",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Write(fileName : string)",
+      "description": "Записує аркуш у файл у форматі, який називає ім'я файлу: .xlsx (Excel), .pdf, .docx (Word) або .oxl (власний формат платформи) — ті самі формати, що пропонує «Зберегти як» у клієнті. До файлу потрапляє аркуш таким, яким він показується і друкується: клітинка параметра чи шаблону — своїм текстом. У PDF сторінки друку, намальовані шрифтами сервера. Працює і на сервері, без вікна: фонове чи регламентне завдання може записати PDF і надіслати його поштою. Ім'я, яке не записує жоден формат, і невдалий запис викликають помилку з ім'ям файлу.",
+      "syntax_block": "Write(fileName : string)",
+      "parameters": "fileName — повний шлях до файлу; його розширення обирає формат.",
+      "return_descr": "Нічого.",
+      "example": "Path = GetTempFileName(\"pdf\");\nSheet.Write(Path);\nMail.Attachments.Add(Path, \"Invoice.pdf\");",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["fn.SaveFile", "fn.GetTempFileName", "cls.SpreadsheetDocument.Print"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.PrinterName",
       "name_local": "PrinterName",
       "name_en": "PrinterName",
