@@ -7,7 +7,9 @@
 #include "frmclient/backend/propertyManager/propertyManager.h"
 #include "frmclient/backend/system/value/valueSpreadsheet.h"
 
-#include "protocol/protocol.h"   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
+#include "protocol/protocol.h"
+#include <map>     // the pictures drawn, by their bytes and size (m_pictureBitmaps)
+#include <tuple>   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
 
 static const wxArrayString wxEmptyArrayString;
 
@@ -157,6 +159,7 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		virtual void RowAreaAdded(unsigned int start, unsigned int end, unsigned int level) override {
 			m_view->AppendRowOutlineGroup(start, end, level);
 		}
+		virtual void PicturesChanged() override { m_view->ForgetPictures(); m_view->Refresh(false); }
 		virtual void ColAreaAdded(unsigned int start, unsigned int end, unsigned int level) override {
 			m_view->AppendColOutlineGroup(start, end, level);
 		}
@@ -462,6 +465,13 @@ public:
 	void ShowArea() { ibGrid::EnableGridArea(!m_areaEnabled); }
 
 	void MergeCells();
+
+	// ⭐ A PICTURE OVER THE CELLS, by the mouse: one chosen from a file (a PNG or an SVG) over the selected cells — its
+	// corners the block's top left corner and the corner past its bottom right cell, filling it with its sides kept — and
+	// the pictures that start in the selected cells taken away with them (Delete).
+	void InsertPicture();
+	void DeleteSelectedPictures();
+	void ForgetPictures() { m_pictureBitmaps.clear(); }
 	void DockTable();
 
 	void Copy();
@@ -525,6 +535,12 @@ protected:
 	// height of its own and stays automatic, however far its worked-out height is from the default.
 	virtual void FitAutoRowHeights(int fromRow, int toRow) override;
 
+	// The sheet's pictures, over the cells (ibSpreadsheetPictureDescription): each where its corners put it at the grid's
+	// zoom, filling its place as it says, cut at it.
+	virtual void DrawOverCells(wxDC& dc, ibGridWindow* gridWindow) override;
+	// A picture's place in the grid's own pixels at its zoom.
+	wxRect PicturePlace(const ibSpreadsheetPictureDescription& picture) const;
+
 	// ⭐ THE SHEET ASKS NO ROOM OF WHAT IT SHOWS — its labels, its scrollbars and its border alone, as a scrolled window
 	// asks along the way it scrolls (ibScrolled::DoGetBestSize). It fills itself with rows and columns to the room it is
 	// given (FillVisibleArea): the grid's best, all it holds, grew with every room a holder gave it for it — a form's sheet
@@ -569,6 +585,7 @@ protected:
 	void OnCopy(wxCommandEvent& event);
 	void OnPaste(wxCommandEvent& event);
 	void OnDelete(wxCommandEvent& event);
+	void OnInsertPicture(wxCommandEvent& event);
 	// Find handed to the editor itself — a form's sheet is asked through its window (ibVisualHostView).
 	void OnFind(wxFindDialogEvent& event);
 
@@ -627,6 +644,10 @@ private:
 	//grid doc
 	std::shared_ptr<ibSpreadsheetObject> m_spreadsheetObject;
 	std::shared_ptr<ibSpreadsheetNotifier> m_notifier;
+
+	// A picture as it was last drawn — its bytes and the size it was drawn at — so a paint does not decode and scale it
+	// again; forgotten when the pictures change (PicturesChanged).
+	std::map<std::tuple<const void*, int, int>, wxBitmap> m_pictureBitmaps;
 
 	// The plate over the sheet — see ShowComposeState. Created on first use, kept hidden after: its spinner turns
 	// while composing, its text says which.

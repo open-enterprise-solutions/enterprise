@@ -602,3 +602,24 @@ TEST(SheetFormatPdf, AScriptsWriteGivesThePagesOfTheSheetAsShown)
 	ASSERT_EQ(pages.size(), 1u);
 	EXPECT_EQ(reader.Text(pages[0]), ibString(ibT("Invoice\n42.50")));
 }
+
+// ⭐ A PICTURE OVER THE CELLS IS ON THE PAGE as an image of the document.
+TEST(SheetFormatPdf, APictureOverTheCellsIsDrawnAsAnImage)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, ibT("Body diagram"));
+	ibSpreadsheetPictureDescription picture;
+	picture.m_picture = ibPicture::FromSvg(ibT("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\">")
+		ibT("<rect width=\"4\" height=\"2\" fill=\"red\"/></svg>"));
+	picture.m_from.m_row = 1, picture.m_to.m_row = 5, picture.m_to.m_col = 3;
+	sheet.AddPicture(picture);
+
+	const std::string bytes = Written(sheet);
+	PdfReader reader(bytes);
+	ASSERT_TRUE(reader.Read());
+	EXPECT_NE(std::string::npos, bytes.find("/Subtype /Image"));
+
+	ibSpreadsheetDescription without;
+	without.SetCellValue(0, 0, ibT("Body diagram"));
+	EXPECT_EQ(std::string::npos, Written(without).find("/Subtype /Image"));
+}

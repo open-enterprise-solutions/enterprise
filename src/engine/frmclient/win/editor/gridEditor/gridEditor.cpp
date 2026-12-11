@@ -22,7 +22,8 @@ enum
 	wxID_FIT_COL_WIDTH,
 
 	wxID_HIDE_CELL,
-	wxID_SHOW_CELL
+	wxID_SHOW_CELL,
+	wxID_INSERT_PICTURE
 };
 
 wxBEGIN_EVENT_TABLE(ibGridEditor, ibGrid)
@@ -55,6 +56,7 @@ EVT_SIZE(ibGridEditor::OnSize)
 EVT_MENU(wxID_COPY, ibGridEditor::OnCopy)
 EVT_MENU(wxID_PASTE, ibGridEditor::OnPaste)
 EVT_MENU(wxID_DELETE, ibGridEditor::OnDelete)
+EVT_MENU(wxID_INSERT_PICTURE, ibGridEditor::OnInsertPicture)
 EVT_FIND(wxID_ANY, ibGridEditor::OnFind)
 EVT_FIND_NEXT(wxID_ANY, ibGridEditor::OnFind)
 EVT_MENU(wxID_ROW_HEIGHT, ibGridEditor::OnRowHeight)
@@ -389,6 +391,11 @@ void ibGridEditor::OnMouseRightDown(ibGridEvent& event)
 
 		item = menuPopup.Append(wxID_DELETE, _("Delete"));
 		item->SetBitmap(wxArtProvider::GetBitmapBundle(wxART_DELETE, wxART_MENU));
+
+		if (event.GetRow() != wxNOT_FOUND && event.GetCol() != wxNOT_FOUND) {
+			menuPopup.AppendSeparator();
+			menuPopup.Append(wxID_INSERT_PICTURE, _("Insert picture..."));
+		}
 
 		if (event.GetRow() == wxNOT_FOUND &&
 			event.GetCol() != wxNOT_FOUND) {
@@ -1240,6 +1247,7 @@ void ibGridEditor::FindText(const wxString& findString, int wxflags)
 
 void ibGridEditor::OnDelete(wxCommandEvent& event)
 {
+	DeleteSelectedPictures();
 	for (auto cell : ibGrid::GetSelectedBlocks()) {
 		for (int col = cell.GetLeftCol(); col <= cell.GetRightCol(); col++) {
 			for (int row = cell.GetTopRow(); row <= cell.GetBottomRow(); row++) {
@@ -1533,6 +1541,142 @@ void ibGridEditor::UngroupSelectedCols()
 	}
 	CalcDimensions();
 	if (m_colOutlineWin) m_colOutlineWin->Refresh();
+}
+
+#pragma endregion
+#pragma region pictures
+
+#include "frmclient/win/picture.h"   // ibProtocolImage — a PNG's bytes as the window's image
+
+#include <wx/filedlg.h>
+#include <wx/ffile.h>
+
+void ibGridEditor::OnInsertPicture(wxCommandEvent& event)
+{
+	InsertPicture();
+}
+
+// The picture's place in the grid's own (unscrolled) pixels at its zoom: its corners, each a line's start and its offset —
+// a row or a column past the grid's last measured on from it at the default size.
+wxRect ibGridEditor::PicturePlace(const ibSpreadsheetPictureDescription& picture) const
+{
+	const ibGridEditor& grid = *this;
+	const int numRows = m_numRows, numCols = m_numCols, defaultRow = GetDefaultRowSize(), defaultCol = GetDefaultColSize();
+	const float zoom = grid.GetGridZoom();
+	const auto left = [&](int col) {
+		if (col < numCols || numCols == 0)
+			return col < numCols ? grid.GetColLeft(col, zoom) : col * ibCalcGridScale(defaultCol, zoom);
+		return grid.GetColRight(numCols - 1, zoom) + (col - numCols) * ibCalcGridScale(defaultCol, zoom);
+	};
+	const auto top = [&](int row) {
+		if (row < numRows || numRows == 0)
+			return row < numRows ? grid.GetRowTop(row, zoom) : row * ibCalcGridScale(defaultRow, zoom);
+		return grid.GetRowBottom(numRows - 1, zoom) + (row - numRows) * ibCalcGridScale(defaultRow, zoom);
+	};
+	const int x = left(picture.m_from.m_col) + ibCalcGridScale(picture.m_from.m_colOffset, zoom);
+	const int y = top(picture.m_from.m_row) + ibCalcGridScale(picture.m_from.m_rowOffset, zoom);
+	const int right = left(picture.m_to.m_col) + ibCalcGridScale(picture.m_to.m_colOffset, zoom);
+	const int bottom = top(picture.m_to.m_row) + ibCalcGridScale(picture.m_to.m_rowOffset, zoom);
+	return wxRect(x, y, std::max(0, right - x), std::max(0, bottom - y));
+}
+
+void ibGridEditor::DrawOverCells(wxDC& dc, ibGridWindow* gridWindow)
+{
+	if (m_spreadsheetObject == nullptr)
+		return;
+	const ibSpreadsheetDescription& desc = m_spreadsheetObject->GetSpreadsheetDesc();
+	for (int idx = 0; idx < desc.GetPictureCount(); idx++) {
+		const ibSpreadsheetPictureDescription& picture = *desc.GetPictureByIdx(idx);
+		const wxRect place = PicturePlace(picture);
+		ibRect drawn;
+		if (!picture.GetDrawRect(ibSize(place.width, place.height), drawn) || drawn.m_width <= 0 || drawn.m_height <= 0)
+			continue;
+		const auto key = std::make_tuple(picture.m_picture.GetData().GetData(), drawn.m_width, drawn.m_height);
+		auto known = m_pictureBitmaps.find(key);
+		if (known == m_pictureBitmaps.end()) {
+			// a drawing drawn at the size it takes, a PNG read and scaled to it
+			const unsigned char* bytes = static_cast<const unsigned char*>(picture.m_picture.GetData().GetData());
+			ibPicture png = picture.m_picture;
+			if (picture.m_picture.GetData().GetDataLen() > 0 && bytes[0] == '<')
+				png = ibPicture::FromSvg(ibString::FromUTF8(reinterpret_cast<const char*>(bytes), picture.m_picture.GetData().GetDataLen()),
+					ibSize(drawn.m_width, drawn.m_height));
+			wxImage image = ibProtocolImage(png.GetData());
+			if (image.IsOk() && (image.GetWidth() != drawn.m_width || image.GetHeight() != drawn.m_height))
+				image.Rescale(drawn.m_width, drawn.m_height, wxIMAGE_QUALITY_HIGH);
+			known = m_pictureBitmaps.emplace(key, image.IsOk() ? wxBitmap(image) : wxBitmap()).first;
+		}
+		if (!known->second.IsOk())
+			continue;
+		wxDCClipper clip(dc, place);
+		dc.DrawBitmap(known->second, place.x + drawn.m_x, place.y + drawn.m_y, true);
+	}
+}
+
+void ibGridEditor::InsertPicture()
+{
+	if (m_spreadsheetObject == nullptr || !IsEditable())
+		return;
+	wxFileDialog dialog(this, _("Insert picture"), wxEmptyString, wxEmptyString,
+		_("Pictures (*.png;*.svg)|*.png;*.svg"), wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+	if (dialog.ShowModal() != wxID_OK)
+		return;
+	wxFFile file(dialog.GetPath(), wxT("rb"));
+	ibMemoryBuffer bytes;
+	if (file.IsOpened()) {
+		std::vector<char> read(static_cast<size_t>(std::max<wxFileOffset>(0, file.Length())));
+		if (!read.empty() && file.Read(read.data(), read.size()) == read.size())
+			bytes.AppendData(read.data(), read.size());
+	}
+	const ibPicture picture(bytes);
+	if (picture.GetSize().m_width <= 0 || picture.GetSize().m_height <= 0) {
+		ibMessageBox(wxString::Format(_("The file '%s' is neither a PNG nor an SVG picture."), dialog.GetPath()),
+			_("Insert picture"), wxOK | wxICON_WARNING, this);
+		return;
+	}
+
+	// Over the selected block — the current cell when nothing is selected — filling it with its sides kept.
+	int top = GetGridCursorRow(), left = GetGridCursorCol(), bottom = top, right = left;
+	const ibGridBlocks blocks = GetSelectedBlocks();
+	for (const ibGridBlockCoords& block : blocks) {
+		top = block.GetTopRow(), left = block.GetLeftCol(), bottom = block.GetBottomRow(), right = block.GetRightCol();
+		break;
+	}
+	ibSpreadsheetPictureDescription placed;
+	placed.m_picture = picture;
+	placed.m_size = ibPictureSize_Proportional;
+	placed.m_from.m_row = top, placed.m_from.m_col = left;
+	placed.m_to.m_row = bottom + 1, placed.m_to.m_col = right + 1;
+
+	if (m_document != nullptr) {
+		if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
+			creator->GetSpreadsheetDesc().AddPicture(placed);
+		m_document->Modify(true);
+	}
+	m_spreadsheetObject->AddPicture(placed);
+}
+
+void ibGridEditor::DeleteSelectedPictures()
+{
+	if (m_spreadsheetObject == nullptr || !IsEditable())
+		return;
+	const ibGridBlocks blocks = GetSelectedBlocks();
+	const auto selected = [&](const ibSpreadsheetPictureDescription& picture) {
+		for (const ibGridBlockCoords& block : blocks)
+			if (block.Contains(ibGridCellCoords(picture.m_from.m_row, picture.m_from.m_col)))
+				return true;
+		return false;
+	};
+	const ibSpreadsheetDescription& desc = m_spreadsheetObject->GetSpreadsheetDesc();
+	for (int idx = desc.GetPictureCount() - 1; idx >= 0; idx--) {
+		if (!selected(*desc.GetPictureByIdx(idx)))
+			continue;
+		if (m_document != nullptr) {
+			if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
+				creator->GetSpreadsheetDesc().DeletePicture(idx);
+			m_document->Modify(true);
+		}
+		m_spreadsheetObject->DeletePicture(idx);
+	}
 }
 
 #pragma endregion

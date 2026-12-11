@@ -19063,3 +19063,21 @@ msgstr "Пакет \"%s\" добавляет \"%s\" к \"%s\", на которо
 #, c-format
 msgid "'%s' brings an object under one the configuration below has not (%lld)"
 msgstr "'%s' приносит объект под тот, которого нет в нижележащей конфигурации (%lld)"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert picture..."
+msgstr "Вставить картинку..."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert picture"
+msgstr "Вставка картинки"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Pictures (*.png;*.svg)|*.png;*.svg"
+msgstr "Картинки (*.png;*.svg)|*.png;*.svg"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+#, c-format
+msgid "The file '%s' is neither a PNG nor an SVG picture."
+msgstr "Файл '%s' не является картинкой PNG или SVG."
+

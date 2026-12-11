@@ -18427,3 +18427,20 @@ msgstr ""
 #, c-format
 msgid "'%s' brings an object under one the configuration below has not (%lld)"
 msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert picture..."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert picture"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Pictures (*.png;*.svg)|*.png;*.svg"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+#, c-format
+msgid "The file '%s' is neither a PNG nor an SVG picture."
+msgstr ""

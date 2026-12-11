@@ -1591,3 +1591,222 @@ TEST(SpreadsheetDocument, Write_ANameNoFormatWritesIsRefusedByName)
 	}
 	EXPECT_FALSE(std::filesystem::exists(file.m_path));
 }
+
+////////////////////////////////////////////////////////////////////////////
+// PICTURES OVER THE CELLS — held by two corners, stored with the sheet, taken out with an area and put with it.
+////////////////////////////////////////////////////////////////////////////
+
+#include "core/memory/memoryStream.h"     // ibWriterMemory / ibReaderMemory — the clipboard's form
+#include "core/serialize/dataBuilder.h"   // ibDataValue — the sheet's node
+
+#include <sstream>
+
+namespace {
+
+// A drawing of its own size, 4 x 2 — a picture with sides to keep.
+ibPicture TestPicture()
+{
+	return ibPicture::FromSvg(ibT("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\">")
+		ibT("<rect width=\"4\" height=\"2\" fill=\"red\"/></svg>"));
+}
+
+ibSpreadsheetPictureDescription PictureAt(int fromRow, int fromCol, int toRow, int toCol, const ibString& name = ibString())
+{
+	ibSpreadsheetPictureDescription picture;
+	picture.m_name = name;
+	picture.m_picture = TestPicture();
+	picture.m_from.m_row = fromRow, picture.m_from.m_col = fromCol, picture.m_from.m_rowOffset = 3, picture.m_from.m_colOffset = 5;
+	picture.m_to.m_row = toRow, picture.m_to.m_col = toCol, picture.m_to.m_rowOffset = 7;
+	picture.m_size = ibPictureSize_Proportional;
+	return picture;
+}
+
+// Told of the pictures and of nothing else.
+struct PictureCounting : ibSpreadsheetNotifier {
+	explicit PictureCounting(int* told) : m_told(told) {}
+	void ClearSpreadsheet() override {}
+	void EnableEditing(bool) override {}
+	void EnableGridLines(bool) override {}
+	void EnableHeaders(bool) override {}
+	void SetRowSize(int, int) override {}
+	void SetColSize(int, int) override {}
+	void SetRowFreeze(int) override {}
+	void SetColFreeze(int) override {}
+	void SetCellBackgroundColour(int, int, const ibColour&) override {}
+	void SetCellTextColour(int, int, const ibColour&) override {}
+	void SetCellTextOrient(int, int, const int) override {}
+	void SetCellFont(int, int, const ibFont&) override {}
+	void SetCellAlignment(int, int, const int, const int) override {}
+	void SetCellBorderLeft(int, int, const ibSpreadsheetBorderDescription&) override {}
+	void SetCellBorderRight(int, int, const ibSpreadsheetBorderDescription&) override {}
+	void SetCellBorderTop(int, int, const ibSpreadsheetBorderDescription&) override {}
+	void SetCellBorderBottom(int, int, const ibSpreadsheetBorderDescription&) override {}
+	void SetCellSize(int, int, int, int) override {}
+	void SetCellFitMode(int, int, ibSpreadsheetCellDescription::ibFitMode) override {}
+	void SetCellReadOnly(int, int, bool) override {}
+	void AddRowBrake(int) override {}
+	void AddColBrake(int) override {}
+	void DeleteRowBrake(int) override {}
+	void DeleteColBrake(int) override {}
+	void SetRowBrake(int) override {}
+	void SetColBrake(int) override {}
+	void SetCellValue(int, int, const ibString&) override {}
+	void PutArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
+	void JoinArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
+	void PicturesChanged() override { ++*m_told; }
+	int* m_told;
+};
+
+} // namespace
+
+TEST(SpreadsheetDocument, Picture_TheNodeKeepsItsCornersItsFillItsNameAndItsBytes)
+{
+	ibSpreadsheetDescription source;
+	source.SetCellValue(0, 0, wxT("Body diagram"));
+	source.AddPicture(PictureAt(1, 2, 6, 8, wxT("Diagram")));
+
+	ibDataValue node;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(node, source));
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(node, read));
+
+	ASSERT_EQ(1, read.GetPictureCount());
+	EXPECT_TRUE(*read.GetPictureByIdx(0) == *source.GetPictureByIdx(0));
+	EXPECT_TRUE(read == source) << "a sheet with a picture compares by it";
+	EXPECT_FALSE(read.IsEmptySpreadsheet());
+
+	read.ClearSpreadsheet();
+	EXPECT_EQ(0, read.GetPictureCount()) << "a cleared sheet has no pictures";
+}
+
+TEST(SpreadsheetDocument, Picture_TheClipboardsFormKeepsItToo)
+{
+	ibSpreadsheetDescription source;
+	source.SetCellValue(0, 0, wxT("x"));
+	source.AddPicture(PictureAt(0, 0, 2, 2, wxT("Logo")));
+
+	ibWriterMemory writer;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, source));
+	ibReaderMemory reader(writer.buffer());
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::LoadData(reader, read));
+	EXPECT_TRUE(read == source);
+}
+
+TEST(SpreadsheetDocument, Picture_APartOfTheRowsCarriesThePicturesThatStartInIt)
+{
+	ibSpreadsheetDescription source;
+	for (int row = 0; row < 10; row++)
+		source.SetCellValue(row, 0, wxT("line"));
+	source.AddPicture(PictureAt(2, 0, 4, 1, wxT("early")));
+	source.AddPicture(PictureAt(7, 0, 12, 1, wxT("late")));   // runs on past the sheet's last row
+
+	ibDataValue first, second;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(first, source, 0, 5));
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(second, source, 5, 5));
+
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(first, read, 0, 5));
+	ASSERT_EQ(1, read.GetPictureCount());
+	EXPECT_EQ(wxT("early"), read.GetPictureByIdx(0)->m_name);
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(second, read, 5, 5));
+	ASSERT_EQ(2, read.GetPictureCount());
+
+	// …and the first part read again takes the place of what stood in its rows: one picture there, not two
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(first, read, 0, 5));
+	EXPECT_EQ(2, read.GetPictureCount());
+}
+
+// ⭐ THE TEMPLATE'S WAY: an area taken out takes the pictures whose top left corner stands in it, moved to the area's
+// origin; put below and joined to the right, they move with its cells.
+TEST(SpreadsheetDocument, Picture_AnAreaTakesThePicturesStartingInItAndPutsThemWithItsCells)
+{
+	auto templateDoc = MakeDocument();
+	for (int row = 0; row < 8; row++)
+		templateDoc->SetCellValue(row, 0, wxT("t"));
+	templateDoc->GetSpreadsheetDesc().AddRowArea(wxT("Diagram"), 3, 5);
+	templateDoc->AddPicture(PictureAt(4, 1, 9, 3, wxT("inside")));    // runs on below the area
+	templateDoc->AddPicture(PictureAt(1, 1, 2, 2, wxT("outside")));
+
+	auto area = std::make_shared<ibSpreadsheetObject>(templateDoc->GetAreaByName(wxT("Diagram"), wxEmptyString));
+	ASSERT_EQ(1, area->GetSpreadsheetDesc().GetPictureCount());
+	const ibSpreadsheetPictureDescription taken = *area->GetSpreadsheetDesc().GetPictureByIdx(0);
+	EXPECT_EQ(wxT("inside"), taken.m_name);
+	EXPECT_EQ(1, taken.m_from.m_row) << "row 4 of the template is row 1 of an area starting at row 3";
+	EXPECT_EQ(6, taken.m_to.m_row);
+	EXPECT_EQ(3, taken.m_from.m_rowOffset) << "the offsets stay";
+
+	auto result = MakeDocument();
+	result->PutArea(area);
+	result->PutArea(area);
+	ASSERT_EQ(2, result->GetSpreadsheetDesc().GetPictureCount());
+	EXPECT_EQ(1, result->GetSpreadsheetDesc().GetPictureByIdx(0)->m_from.m_row);
+	EXPECT_EQ(4, result->GetSpreadsheetDesc().GetPictureByIdx(1)->m_from.m_row) << "the second copy three rows down";
+
+	const int colsBefore = result->GetNumberCols();
+	result->JoinArea(area);
+	ASSERT_EQ(3, result->GetSpreadsheetDesc().GetPictureCount());
+	EXPECT_EQ(1 + colsBefore, result->GetSpreadsheetDesc().GetPictureByIdx(2)->m_from.m_col) << "joined to the right";
+
+	// …and by coordinates the same: the rectangle's rows and columns
+	const ibSpreadsheetDescription byPlace = templateDoc->GetArea(4, 5, 1, 2);
+	ASSERT_EQ(1, byPlace.GetPictureCount());
+	EXPECT_EQ(0, byPlace.GetPictureByIdx(0)->m_from.m_row);
+	EXPECT_EQ(0, byPlace.GetPictureByIdx(0)->m_from.m_col);
+}
+
+TEST(SpreadsheetDocument, Picture_AVerbTellsWhatShowsTheSheet)
+{
+	int told = 0;
+	auto doc = MakeDocument();
+	auto notifier = doc->AddNotifier<PictureCounting>(&told);
+	doc->AddPicture(PictureAt(0, 0, 1, 1));
+	doc->SetPicture(0, PictureAt(0, 0, 2, 2));
+	doc->DeletePicture(0);
+	doc->DeletePicture(0);   // nothing there: nothing told
+	EXPECT_EQ(3, told);
+	EXPECT_EQ(0, doc->GetSpreadsheetDesc().GetPictureCount());
+}
+
+TEST(SpreadsheetDocument, Picture_ItFillsItsPlaceAsItsSizeSays)
+{
+	ibSpreadsheetPictureDescription picture = PictureAt(0, 0, 1, 1);   // 4 x 2
+	ibRect drawn;
+
+	picture.m_size = ibPictureSize_Stretch;
+	ASSERT_TRUE(picture.GetDrawRect(ibSize(100, 100), drawn));
+	EXPECT_TRUE(drawn == ibRect(0, 0, 100, 100));
+
+	picture.m_size = ibPictureSize_Proportional;
+	ASSERT_TRUE(picture.GetDrawRect(ibSize(100, 100), drawn));
+	EXPECT_TRUE(drawn == ibRect(0, 25, 100, 50)) << "its sides kept, in the middle";
+
+	picture.m_size = ibPictureSize_Natural;
+	ASSERT_TRUE(picture.GetDrawRect(ibSize(100, 100), drawn));
+	EXPECT_TRUE(drawn == ibRect(0, 0, 4, 2)) << "its own size, from the corner";
+
+	EXPECT_FALSE(picture.GetDrawRect(ibSize(0, 10), drawn)) << "no place, nothing to draw";
+	picture.m_picture = ibPicture();
+	EXPECT_FALSE(picture.GetDrawRect(ibSize(10, 10), drawn)) << "no picture, nothing to draw";
+}
+
+TEST(SpreadsheetDocument, Write_AnXlsxCarriesAPictureAsTheSheetsDrawing)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, wxT("Body diagram"));
+	sheet.AddPicture(PictureAt(1, 0, 6, 4, wxT("Diagram")));
+
+	const ibSheetFormat* const format = ibSheetFormatFor(wxT("sheet.xlsx"));
+	ASSERT_NE(nullptr, format);
+	std::ostringstream out(std::ios::binary);
+	ASSERT_TRUE(format->Write(out, sheet));
+	const std::string bytes = out.str();
+	EXPECT_NE(std::string::npos, bytes.find("xl/drawings/drawing1.xml"));
+	EXPECT_NE(std::string::npos, bytes.find("xl/media/image1.png")) << "a drawing goes as the PNG it draws";
+
+	// …and read back, the cells are still the cells
+	std::istringstream in(bytes, std::ios::binary);
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(format->Read(in, read));
+	EXPECT_EQ(wxT("Body diagram"), read.GetCellValue(0, 0));
+}

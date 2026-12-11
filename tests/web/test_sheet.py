@@ -165,5 +165,65 @@ class ASheetReadAPartAtATime(PageTest):
         self.assertEqual(joined['freeze'], {'row': 1})
 
 
+# A drawing 4 x 2 as base64 - the picture's bytes as a JSON door hands them over (sheet.js, bytesOf).
+DIAGRAM = ('PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjIiPjxyZWN0IHdpZHRoPSI0IiBo'
+           'ZWlnaHQ9IjIiIGZpbGw9InJlZCIvPjwvc3ZnPg==')
+
+PICTURED = """async (sheet) => {
+	const { drawSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	const table = drawSheet(sheet, { gridLines: true, labels: false, onCell: () => {} });
+	document.body.append(table);
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	const image = table.querySelector('img.picture');
+	if (image === null)
+		return null;
+	const cell = image.closest('td');
+	const box = image.getBoundingClientRect(), from = cell.getBoundingClientRect();
+	return { row: cell.dataset.row, col: cell.dataset.col, fit: image.style.objectFit,
+		left: Math.round(box.left - from.left), top: Math.round(box.top - from.top),
+		width: Math.round(box.width), height: Math.round(box.height), rows: table.querySelectorAll('tbody tr').length };
+}"""
+
+
+class ASheetPicture(PageTest):
+    """A picture over the cells (ibSpreadsheetPictureDescription): placed from its top left corner's cell and offsets,
+    as wide and as high as its corners say, over the cells after it."""
+
+    def pictured(self, picture, cells=None):
+        node = {'cells': cells or [{'row': row, 'col': 0, 'value': str(row)} for row in range(5)], 'cols': COLS,
+                'pictures': [picture]}
+        page = self.start({'tabs': [tab()]})
+        return page.evaluate(PICTURED, node)
+
+    def test_it_stands_on_its_corners(self):
+        placed = self.pictured({'from': {'row': 1, 'col': 0, 'colOffset': 10, 'rowOffset': 5},
+                                'to': {'row': 3, 'col': 2}, 'size': 1, 'picture': DIAGRAM})
+        self.assertEqual((placed['row'], placed['col']), ('1', '0'))
+        self.assertEqual(placed['fit'], 'contain')
+        self.assertEqual(placed['left'], 10)
+        self.assertEqual(placed['top'], 5)
+        self.assertEqual(placed['width'], 130)      # two columns of 70 less the offset
+        self.assertEqual(placed['height'], 25)      # two rows of 15 less the offset
+
+    def test_under_a_merged_cell_it_is_placed_from_the_cell_over_it(self):
+        cells = [{'row': 0, 'col': 0, 'value': 'title', 'rowSpan': 2, 'colSpan': 2}, {'row': 0, 'col': 1, 'colSpan': 0},
+                 {'row': 1, 'col': 0, 'rowSpan': 0}, {'row': 1, 'col': 1, 'rowSpan': 0, 'colSpan': 0},
+                 {'row': 3, 'col': 0, 'value': 'end'}]
+        placed = self.pictured({'from': {'row': 1, 'col': 1}, 'to': {'row': 3, 'col': 3}, 'picture': DIAGRAM}, cells)
+        self.assertEqual((placed['row'], placed['col']), ('0', '0'))
+        self.assertEqual(placed['left'], 70)
+        self.assertEqual(placed['top'], 15)
+        self.assertEqual(placed['fit'], 'fill')
+
+    def test_below_the_last_cell_the_sheet_runs_on_to_its_corner(self):
+        placed = self.pictured({'from': {'row': 6, 'col': 0}, 'to': {'row': 9, 'col': 1}, 'picture': DIAGRAM})
+        self.assertEqual(placed['rows'], 9)         # five rows of cells, and on to the picture's last
+        self.assertEqual((placed['row'], placed['height']), ('6', 45))
+
+    def test_a_picture_with_no_bytes_is_not_drawn(self):
+        self.assertIsNone(self.pictured({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1}}))
+
+
 if __name__ == '__main__':
     unittest.main()
