@@ -193,6 +193,14 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		const ibValuePtr<ibValueArray> choiceData(new ibValueArray());
 		const ibValuePtr<ibValueStructure> parameters(new ibValueStructure());
 		parameters->Insert(ibT("SearchString"), input);
+		// ⭐ AND WHAT THE FIELD NARROWS THE CHOICE BY — its choice parameters, the values of its links
+		// already in them (ibChoiceLinkResolver::ResolveParameters): a field of what is chosen and the value
+		// it must equal, the same pairs the selection form's list is created with. Always there, empty when
+		// nothing narrows, so a handler reads Parameters.Filter without asking first.
+		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
+		for (const std::pair<const ibString, ibValue>& parameter : condition.m_parameters)
+			filter->Insert(parameter.first, parameter.second);
+		parameters->Insert(ibT("Filter"), ibValue(filter));
 
 		ibValue choiceDataValue(choiceData);
 		ibValue parametersValue(parameters);
