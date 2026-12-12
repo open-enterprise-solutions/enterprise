@@ -154,6 +154,8 @@ bool ibFormVisualDocument::Save()
 	bool success = true;
 
 	try {
+		// The save a close asks for is the form's own write (#770).
+		ibFormWriteScope writing(m_valueForm, sourceObject);
 		success = sourceObject != nullptr ? sourceObject->SaveModify() : true;
 	}
 	catch (const ibCoreException&) {

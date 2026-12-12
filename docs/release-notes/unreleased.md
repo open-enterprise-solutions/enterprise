@@ -230,6 +230,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
+- **An object's form is asked around a write it starts.** Its module's `beforeWrite(Cancel)` runs before the object's
+  own handlers and can stop the write; `onWrite(Cancel)` runs inside the write after the object's `OnWrite` and can
+  roll it back; `afterWrite()` runs once the write is done, before the form is drawn again. Only the form's own write
+  and post commands, and the save its close asks for, call them: a write from code elsewhere does not (#770).
 
 ## Script language
 

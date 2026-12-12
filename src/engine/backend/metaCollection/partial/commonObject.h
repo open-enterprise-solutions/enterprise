@@ -2576,8 +2576,10 @@ protected:
 
 	bool BeginWriteScope (ibConnectionScope& scope);
 	bool BeginDeleteScope(ibConnectionScope& scope);
+	// writer — the form whose own write this is (ibFormWriteScope): its afterWrite runs once the write is durable,
+	// before the open form is told and redrawn.
 	void CommitWriteScope (ibConnectionScope& scope, ibWriteScope& objectScope,
-	                        ibBackendValueForm* valueForm, bool newObject);
+	                        ibBackendValueForm* valueForm, bool newObject, ibFormWriteHandler* writer = nullptr);
 	void CommitDeleteScope(ibConnectionScope& scope,
 	                        ibBackendValueForm* valueForm);
 

@@ -8,6 +8,7 @@
 
 ///////////////////////////////////////////////////
 class BACKEND_API ibBackendValueForm;
+class BACKEND_API ibSourceDataObject;   // what a form shows — the object a write of the form is of
 template <class T> class ibFormPtr;   // below — the owning reference a form is handed out by
 ///////////////////////////////////////////////////
 
@@ -34,6 +35,39 @@ template <class T> class ibFormPtr;   // below — the owning reference a form i
 // 2026-09-24: 70 010 of them in one write bench, the most of its time). Whether this process shows
 // windows is a question with a plain answer; asking it first leaves the catch for what it is for.
 BACKEND_API bool ibSessionHasFrame();
+
+// ⭐ AROUND A WRITE A FORM STARTED (#770) — what the object's write asks of the form: its module's beforeWrite(Cancel),
+// onWrite(Cancel) and afterWrite(). beforeWrite and onWrite answer false to stop the write: the module set Cancel, or
+// its handler failed. Nothing to ask lets the write go on. A form is one (ibBackendValueForm); a test may be another.
+class BACKEND_API ibFormWriteHandler {
+public:
+	virtual ~ibFormWriteHandler() {}
+	virtual bool CallBeforeWrite() { return true; }
+	virtual bool CallOnWrite() { return true; }
+	virtual void CallAfterWrite() {}
+};
+
+// ⭐ A WRITE THE FORM STARTED. The form's write and post commands, and the save its close asks for, run inside one of
+// these, naming the form and the object it shows. The object's write asks FormOf(this): the form, when the object
+// being written is the one this scope was opened for — else none, and the form's module is not asked. A write from
+// code elsewhere, of the same object or another, is not the form's, even while the form is open.
+// The object is compared as the form holds it (ibSourceDataObject), so the writer asks with that base of itself.
+// Kept per thread: a form's command runs from its start to its end on the thread that took it.
+class BACKEND_API ibFormWriteScope {
+public:
+	ibFormWriteScope(ibFormWriteHandler* form, const ibSourceDataObject* object);
+	~ibFormWriteScope();
+	ibFormWriteScope(const ibFormWriteScope&) = delete;
+	ibFormWriteScope& operator=(const ibFormWriteScope&) = delete;
+
+	// The form whose own write this is, for the object being written — or none.
+	static ibFormWriteHandler* FormOf(const ibSourceDataObject* object);
+
+private:
+	ibFormWriteHandler* m_form;
+	const ibSourceDataObject* m_object;
+	ibFormWriteScope* m_outer;
+};
 
 template <class Ask>
 inline ibBackendValueForm* ibFormToNotify(Ask&& ask)
@@ -75,7 +109,7 @@ public:
 	virtual void ControlDecrRef() = 0;
 };
 
-class BACKEND_API ibBackendValueForm : public ibBackendValue, public ibBackendCommandSender {
+class BACKEND_API ibBackendValueForm : public ibBackendValue, public ibBackendCommandSender, public ibFormWriteHandler {
 public:
 
 	// ibBackendCommandSender — the form IS the command SOURCE, declared HERE (server-side) so a headless caller
