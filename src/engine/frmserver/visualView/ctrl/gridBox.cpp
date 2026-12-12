@@ -33,11 +33,27 @@ bool ibValueGridBox::SetControlValue(const ibValue& varControlVal)
 
 	// The sheet on show follows the model it was given — the sheet is the model's — and its version
 	// moves, so a client drops the sheet it holds and fetches the new one.
-	m_gridDocument->SetSpreadsheetDocument(model->GetSpreadsheetDocument());
-	++m_documentVersion;
+	ShowSheet(model->GetSpreadsheetDocument());
 	m_composedSettings.reset();   // …composed elsewhere, if at all: nothing to say it is outdated against
 
 	return true;
+}
+
+void ibValueGridBox::ShowSheet(const std::shared_ptr<ibSpreadsheetObject>& sheet)
+{
+	m_gridDocument->SetSpreadsheetDocument(sheet);
+	m_sheetRevision = m_gridDocument->GetSpreadsheet().GetRevision();
+	++m_documentVersion;
+}
+
+std::int32_t ibValueGridBox::SheetVersion()
+{
+	const std::uint64_t revision = m_gridDocument->GetSpreadsheet().GetRevision();
+	if (revision != m_sheetRevision) {
+		m_sheetRevision = revision;
+		++m_documentVersion;
+	}
+	return m_documentVersion;
 }
 
 bool ibValueGridBox::GetControlValue(ibValue& pvarControlVal) const
@@ -104,7 +120,7 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
 	ibValueWindowComposite::OnUpdate(state, host);
 
-	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, SheetVersion());
 	// …and whether it takes edits NOW — the document's, read each time: a script that turns editing on or off on a sheet
 	// already on show (EnableEditing) is seen at the next frame, the sheet itself not read again.
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !m_gridDocument->GetSpreadsheet().IsEditable());
@@ -203,8 +219,9 @@ void ibValueGridBox::ApplyDefaultSettings()
 
 bool ibValueGridBox::Fetch(const ibDataNode& request, ibDataNode& response)
 {
-	// Of which sheet: the client takes it as the one of that version.
-	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
+	// Of which sheet: the client takes it as the one of that version — asked now, as the rows are: code may have written
+	// to the sheet since the frame that named it.
+	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, SheetVersion());
 	return ibFetchSpreadsheet(m_gridDocument->GetSpreadsheet(), request, response);
 }
 

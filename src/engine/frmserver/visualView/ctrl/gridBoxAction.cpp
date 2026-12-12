@@ -168,8 +168,7 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 
 				// The composer swapped the sheet it holds, so the box shows it, and its version moves — and the
 				// client is told: nobody asked for this frame, so nobody would see it until they asked for another.
-				self->m_gridDocument->SetSpreadsheetDocument(keepModel->GetSpreadsheetDocument());
-				++self->m_documentVersion;
+				self->ShowSheet(keepModel->GetSpreadsheetDocument());
 				self->m_composedSettings = composedWith;
 				if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
 					frame->RefreshFrame();

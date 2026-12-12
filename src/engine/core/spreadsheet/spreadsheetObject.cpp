@@ -12,7 +12,7 @@
 void ibSpreadsheetObject::ClearSpreadsheet(int count)
 {
 	spreadsheetNotify->ClearSpreadsheet();
-	m_spreadsheetDesc.ClearSpreadsheet(count);
+	Changed().ClearSpreadsheet(count);
 }
 
 void ibSpreadsheetObject::EnableEditing(bool edit)
@@ -246,7 +246,7 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 		for (int col = 0; col < doc->GetNumberCols(); col++) {
 
 			ibSpreadsheetCellDescription* cell =
-				m_spreadsheetDesc.GetOrCreateCell(maxRowBrake + row, col, doc->GetSpreadsheetDesc().GetCell(row, col));
+				Changed().GetOrCreateCell(maxRowBrake + row, col, doc->GetSpreadsheetDesc().GetCell(row, col));
 
 			// ⭐⭐ WHAT LANDS IS THE TEXT, in THIS document's language. The template keeps every language
 			// and its fill instructions; the document it is put into keeps what they came to — a caption
@@ -304,7 +304,7 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 	}
 
 	if (groupLevel > 0 && doc->GetNumberRows() > 0) {
-		m_spreadsheetDesc.AddRowGroup(
+		Changed().AddRowGroup(
 			maxRowBrake, maxRowBrake + doc->GetNumberRows() - 1, groupLevel);
 	}
 }
@@ -325,7 +325,7 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 		for (int row = 0; row < doc->GetNumberRows(); row++) {
 
 			ibSpreadsheetCellDescription* cell =
-				m_spreadsheetDesc.GetOrCreateCell(row, maxColBrake + col, doc->GetSpreadsheetDesc().GetCell(row, col));
+				Changed().GetOrCreateCell(row, maxColBrake + col, doc->GetSpreadsheetDesc().GetCell(row, col));
 
 			// what lands is the text, in this document's language — see PutArea
 			cell->m_value = doc->ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, strLangCode);
@@ -373,7 +373,7 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 	if (colPage) AddColBrake(maxColBrake);
 
 	if (groupLevel > 0 && doc->GetNumberCols() > 0) {
-		m_spreadsheetDesc.AddColGroup(
+		Changed().AddColGroup(
 			maxColBrake, maxColBrake + doc->GetNumberCols() - 1, groupLevel);
 	}
 }
@@ -396,7 +396,7 @@ void ibSpreadsheetObject::EndRowGroup()
 	// closing is one level deeper — matches the "outer level 1, inner level 2"
 	// convention the user expects.
 	const unsigned int level = (unsigned int)m_rowGroupStack.size() + 1;
-	m_spreadsheetDesc.AddRowGroup((unsigned)start, (unsigned)end, level);
+	Changed().AddRowGroup((unsigned)start, (unsigned)end, level);
 	spreadsheetNotify->RowAreaAdded((unsigned)start, (unsigned)end, level);
 }
 
@@ -413,7 +413,7 @@ void ibSpreadsheetObject::EndColGroup()
 	const int end = GetNumberCols() - 1;
 	if (end < start) return;
 	const unsigned int level = (unsigned int)m_colGroupStack.size() + 1;
-	m_spreadsheetDesc.AddColGroup((unsigned)start, (unsigned)end, level);
+	Changed().AddColGroup((unsigned)start, (unsigned)end, level);
 	spreadsheetNotify->ColAreaAdded((unsigned)start, (unsigned)end, level);
 }
 
@@ -421,26 +421,26 @@ void ibSpreadsheetObject::EndColGroup()
 void ibSpreadsheetObject::SetRowSize(int row, int height)
 {
 	spreadsheetNotify->SetRowSize(row, height);
-	m_spreadsheetDesc.SetRowSize(row, height);
+	Changed().SetRowSize(row, height);
 }
 
 void ibSpreadsheetObject::SetColSize(int col, int width)
 {
 	spreadsheetNotify->SetColSize(col, width);
-	m_spreadsheetDesc.SetColSize(col, width);
+	Changed().SetColSize(col, width);
 }
 
 //freeze 
 void ibSpreadsheetObject::SetRowFreeze(int row)
 {
 	spreadsheetNotify->SetRowFreeze(row);
-	m_spreadsheetDesc.SetRowFreeze(row);
+	Changed().SetRowFreeze(row);
 }
 
 void ibSpreadsheetObject::SetColFreeze(int col)
 {
 	spreadsheetNotify->SetColFreeze(col);
-	m_spreadsheetDesc.SetColFreeze(col);
+	Changed().SetColFreeze(col);
 }
 
 // ------ row and col formatting
@@ -449,55 +449,55 @@ void ibSpreadsheetObject::SetColFreeze(int col)
 void ibSpreadsheetObject::SetCellBackgroundColour(int row, int col, const ibColour& colour)
 {
 	spreadsheetNotify->SetCellBackgroundColour(row, col, colour);
-	m_spreadsheetDesc.SetCellBackgroundColour(row, col, colour);
+	Changed().SetCellBackgroundColour(row, col, colour);
 }
 
 void ibSpreadsheetObject::SetCellTextColour(int row, int col, const ibColour& colour)
 {
 	spreadsheetNotify->SetCellTextColour(row, col, colour);
-	m_spreadsheetDesc.SetCellTextColour(row, col, colour);
+	Changed().SetCellTextColour(row, col, colour);
 }
 
 void ibSpreadsheetObject::SetCellTextOrient(int row, int col, const int orient)
 {
 	spreadsheetNotify->SetCellTextOrient(row, col, orient);
-	m_spreadsheetDesc.SetCellTextOrient(row, col, orient);
+	Changed().SetCellTextOrient(row, col, orient);
 }
 
 void ibSpreadsheetObject::SetCellFont(int row, int col, const ibFont& font)
 {
 	spreadsheetNotify->SetCellFont(row, col, font);
-	m_spreadsheetDesc.SetCellFont(row, col, font);
+	Changed().SetCellFont(row, col, font);
 }
 
 void ibSpreadsheetObject::SetCellAlignment(int row, int col, const int horiz, const int vert)
 {
 	spreadsheetNotify->SetCellAlignment(row, col, horiz, vert);
-	m_spreadsheetDesc.SetCellAlignment(row, col, horiz, vert);
+	Changed().SetCellAlignment(row, col, horiz, vert);
 }
 
 void ibSpreadsheetObject::SetCellBorderLeft(int row, int col, const ibSpreadsheetBorderDescription& desc)
 {
 	spreadsheetNotify->SetCellBorderLeft(row, col, desc);
-	m_spreadsheetDesc.SetCellBorderLeft(row, col, desc);
+	Changed().SetCellBorderLeft(row, col, desc);
 }
 
 void ibSpreadsheetObject::SetCellBorderRight(int row, int col, const ibSpreadsheetBorderDescription& desc)
 {
 	spreadsheetNotify->SetCellBorderRight(row, col, desc);
-	m_spreadsheetDesc.SetCellBorderRight(row, col, desc);
+	Changed().SetCellBorderRight(row, col, desc);
 }
 
 void ibSpreadsheetObject::SetCellBorderTop(int row, int col, const ibSpreadsheetBorderDescription& desc)
 {
 	spreadsheetNotify->SetCellBorderTop(row, col, desc);
-	m_spreadsheetDesc.SetCellBorderTop(row, col, desc);
+	Changed().SetCellBorderTop(row, col, desc);
 }
 
 void ibSpreadsheetObject::SetCellBorderBottom(int row, int col, const ibSpreadsheetBorderDescription& desc)
 {
 	spreadsheetNotify->SetCellBorderBottom(row, col, desc);
-	m_spreadsheetDesc.SetCellBorderBottom(row, col, desc);
+	Changed().SetCellBorderBottom(row, col, desc);
 }
 
 void ibSpreadsheetObject::SetCell(int row, int col, const ibSpreadsheetCellDescription& desc)
@@ -521,25 +521,25 @@ void ibSpreadsheetObject::SetCell(int row, int col, const ibSpreadsheetCellDescr
 		spreadsheetNotify->SetCellFitMode(row, col, desc.m_fitMode);
 		spreadsheetNotify->SetCellReadOnly(row, col, desc.m_isReadOnly);
 	}
-	m_spreadsheetDesc.SetCell(row, col, desc);
+	Changed().SetCell(row, col, desc);
 }
 
 void ibSpreadsheetObject::SetCellSize(int row, int col, int num_rows, int num_cols)
 {
 	spreadsheetNotify->SetCellSize(row, col, num_rows, num_cols);
-	m_spreadsheetDesc.SetCellSize(row, col, num_rows, num_cols);
+	Changed().SetCellSize(row, col, num_rows, num_cols);
 }
 
 void ibSpreadsheetObject::SetCellFitMode(int row, int col, ibSpreadsheetCellDescription::ibFitMode fitMode)
 {
 	spreadsheetNotify->SetCellFitMode(row, col, fitMode);
-	m_spreadsheetDesc.SetCellFitMode(row, col, fitMode);
+	Changed().SetCellFitMode(row, col, fitMode);
 }
 
 void ibSpreadsheetObject::SetCellReadOnly(int row, int col, bool isReadOnly)
 {
 	spreadsheetNotify->SetCellReadOnly(row, col, isReadOnly);
-	m_spreadsheetDesc.SetCellReadOnly(row, col, isReadOnly);
+	Changed().SetCellReadOnly(row, col, isReadOnly);
 }
 
 // ------ cell brake accessors
@@ -548,37 +548,37 @@ void ibSpreadsheetObject::SetCellReadOnly(int row, int col, bool isReadOnly)
 void ibSpreadsheetObject::AddRowBrake(int row)
 {
 	spreadsheetNotify->AddRowBrake(row);
-	m_spreadsheetDesc.AddRowBrake(row);
+	Changed().AddRowBrake(row);
 }
 
 void ibSpreadsheetObject::AddColBrake(int col)
 {
 	spreadsheetNotify->AddColBrake(col);
-	m_spreadsheetDesc.AddColBrake(col);
+	Changed().AddColBrake(col);
 }
 
 void ibSpreadsheetObject::DeleteRowBrake(int row)
 {
 	spreadsheetNotify->DeleteRowBrake(row);
-	m_spreadsheetDesc.DeleteRowBrake(row);
+	Changed().DeleteRowBrake(row);
 }
 
 void ibSpreadsheetObject::DeleteColBrake(int col)
 {
 	spreadsheetNotify->DeleteColBrake(col);
-	m_spreadsheetDesc.DeleteColBrake(col);
+	Changed().DeleteColBrake(col);
 }
 
 void ibSpreadsheetObject::SetRowBrake(int row)
 {
 	spreadsheetNotify->SetRowBrake(row);
-	m_spreadsheetDesc.SetRowBrake(row);
+	Changed().SetRowBrake(row);
 }
 
 void ibSpreadsheetObject::SetColBrake(int col)
 {
 	spreadsheetNotify->SetColBrake(col);
-	m_spreadsheetDesc.SetColBrake(col);
+	Changed().SetColBrake(col);
 }
 
 // ------ cell value accessors
@@ -586,13 +586,13 @@ void ibSpreadsheetObject::SetColBrake(int col)
 
 void ibSpreadsheetObject::SetCellFillType(int row, int col, ibSpreadsheetFillType type)
 {
-	m_spreadsheetDesc.SetCellFillType(row, col, type);
+	Changed().SetCellFillType(row, col, type);
 }
 
 void ibSpreadsheetObject::SetCellValue(int row, int col, const ibString& s)
 {
 	spreadsheetNotify->SetCellValue(row, col, s);
-	m_spreadsheetDesc.SetCellValue(row, col, s);
+	Changed().SetCellValue(row, col, s);
 }
 
 bool ibSpreadsheetObject::GetParameter(const ibString& strParameter, ibVariant& valueParam) const
@@ -616,6 +616,7 @@ void ibSpreadsheetObject::SetParameter(const ibString& strParameter, const ibVar
 	// a tree of hundreds of thousands of names for every cell (2026-09-12). A name that belongs elsewhere
 	// is placed where it belongs; the hint only ever saves a search.
 	m_paramVector.insert_or_assign(m_paramVector.end(), strParameter, valueParam);
+	++m_revision;   // a cell filled from it shows another text
 }
 
 // 🛑 IT HANDED BACK THE STORED FORM. A caption came out as it was written down — every language at once,
@@ -713,7 +714,7 @@ bool ibSpreadsheetObject::GetShownValue(const ibSpreadsheetCellDescription& cell
 void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibString& s)
 {
 	//spreadsheetNotify->SetCellValue(row, col, s);
-	m_spreadsheetDesc.SetCellDetailsParameter(row, col, s);
+	Changed().SetCellDetailsParameter(row, col, s);
 }
 
 // (⚠ NO `OpenCellDetailsParameter` HERE ANY MORE. Opening a value is the RUNTIME's — a caller asks
@@ -725,20 +726,20 @@ void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibStri
 
 void ibSpreadsheetObject::AddDrawing(const ibSpreadsheetDrawingDescription& drawing)
 {
-	m_spreadsheetDesc.AddDrawing(drawing);
+	Changed().AddDrawing(drawing);
 	spreadsheetNotify->DrawingsChanged();
 }
 
 void ibSpreadsheetObject::SetDrawing(int idx, const ibSpreadsheetDrawingDescription& drawing)
 {
-	if (idx >= 0 && m_spreadsheetDesc.SetDrawing(idx, drawing))
+	if (idx >= 0 && Changed().SetDrawing(idx, drawing))
 		spreadsheetNotify->DrawingsChanged();
 }
 
 void ibSpreadsheetObject::DeleteDrawing(int idx)
 {
 	if (idx >= 0 && idx < m_spreadsheetDesc.GetDrawingCount()) {
-		m_spreadsheetDesc.DeleteDrawing(idx);
+		Changed().DeleteDrawing(idx);
 		spreadsheetNotify->DrawingsChanged();
 	}
 }
@@ -762,7 +763,7 @@ bool ibSpreadsheetObject::LoadFromFile(const ibString& strFileName)
 	if (!format->ReadFile(strFileName, read))
 		return false;
 
-	m_spreadsheetDesc = read;
+	Changed() = std::move(read);
 	return true;
 }
 

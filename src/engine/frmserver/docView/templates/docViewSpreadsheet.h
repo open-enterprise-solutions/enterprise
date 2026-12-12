@@ -80,7 +80,7 @@ public:
 
 	virtual const ibSpreadsheetObject& GetSpreadsheet() const override { return *m_spreadSheetDocument; }
 	virtual void SetSpreadsheetDesc(ibSpreadsheetDescription&& spreadsheetDesc) override {
-		m_spreadSheetDocument->GetSpreadsheetDesc() = std::move(spreadsheetDesc);
+		m_spreadSheetDocument->SetSpreadsheetDesc(std::move(spreadsheetDesc));
 		Modify(true);
 	}
 

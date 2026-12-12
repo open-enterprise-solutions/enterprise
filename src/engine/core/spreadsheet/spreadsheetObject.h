@@ -16,8 +16,10 @@
 #include "core/stringUtils.h"   // ibStringCaseFoldLess — the parameters are matched without case
 #include "core/description/spreadsheetDescription.h"
 
+#include <cstdint>   // std::uint64_t — the revision
 #include <map>
 #include <memory>
+#include <utility>   // std::move
 #include <vector>
 
 class ibSpreadsheetObject;
@@ -94,6 +96,16 @@ public:
 	ibSpreadsheetDescription& GetSpreadsheetDesc() { return m_spreadsheetDesc; }
 	const ibSpreadsheetDescription& GetSpreadsheetDesc() const { return m_spreadsheetDesc; }
 
+	// …and the whole of it replaced — a sheet edited elsewhere and handed back.
+	void SetSpreadsheetDesc(ibSpreadsheetDescription&& spreadsheetDesc) { Changed() = std::move(spreadsheetDesc); }
+
+	// ⭐ WHICH STATE OF THE SHEET THIS IS — moved by every change of what it shows: its cells, sizes, areas, drawings, a
+	// parameter's value, the language. What shows the sheet across the wire has no listener on it (ibSpreadsheetNotifier);
+	// it compares this with the one it showed last. A count, never an order between two sheets.
+	// ⚠ Not moved by a write through GetSpreadsheetDesc() itself: that is a reader's door in most of its uses, and one
+	// who writes through it fills a sheet nobody shows yet.
+	std::uint64_t GetRevision() const { return m_revision; }
+
 	bool IsEmptyDocument() const { return m_spreadsheetDesc.IsEmptySpreadsheet(); }
 
 
@@ -115,7 +127,7 @@ public:
 
 	//lang
 	const ibString& GetLangCode() const { return m_docLangCode; }
-	void SetLangCode(const ibString& strLangCode) { m_docLangCode = strLangCode; }
+	void SetLangCode(const ibString& strLangCode) { m_docLangCode = strLangCode; ++m_revision; }   // the captions are read in it
 
 	//printer
 	const ibString& GetPrinterName() const { return m_docPrinterName; }
@@ -320,6 +332,11 @@ public:
 #pragma endregion
 
 private:
+
+	// THE DESCRIPTION TO BE WRITTEN — every change the sheet makes to itself goes through here, and moves its revision.
+	ibSpreadsheetDescription& Changed() { ++m_revision; return m_spreadsheetDesc; }
+
+	std::uint64_t m_revision = 0;
 
 	//localization
 	ibString m_docLangCode;

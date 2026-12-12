@@ -26,8 +26,14 @@ bool ibValueGridBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDa
 	case ibProtocol::ibEvent::ibKind::Change: {
 		// THE SHEET AS THE PERSON LEFT IT — edited on the client and handed over, read by the view of the document the
 		// box holds as a sheet's tab reads it (ibSheetView): the sheet on show from then on, which is the model's own.
-		// The box only says whether it may be edited. Its version stays: the client holds that sheet already.
-		return m_gridDocument->GetSpreadsheet().IsEditable() && m_gridView->OnClientEvent(event, args);
+		// The box only says whether it may be edited. Its version stays: the client holds that sheet already — what code
+		// wrote before the edit is told all the same, so it is asked first.
+		if (!m_gridDocument->GetSpreadsheet().IsEditable())
+			return false;
+		SheetVersion();
+		const bool taken = m_gridView->OnClientEvent(event, args);
+		m_sheetRevision = m_gridDocument->GetSpreadsheet().GetRevision();
+		return taken;
 	}
 	default:
 		return ibValueWindowComposite::OnClientEvent(event, args);

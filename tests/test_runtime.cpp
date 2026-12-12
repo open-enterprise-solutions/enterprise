@@ -5027,6 +5027,129 @@ TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
 	EXPECT_FALSE(State(*box).FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly)->AsBool());
 }
 
+// A SHEET FILLED IN PLACE IS READ AGAIN — the document stays the one the box was given, so nothing replaced it; its
+// Version moves all the same, in the State and in what a fetch answers, and stays while nobody writes (#862).
+struct SheetVersion : TileForm {
+	ibValueFrame*                          m_box = nullptr;
+	std::shared_ptr<ibSpreadsheetObject>   m_sheet;
+
+	void SetUp() override {
+		TileForm::SetUp();
+		m_box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+		ASSERT_NE(m_box, nullptr);
+		const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+		ASSERT_TRUE(m_box->SetPropVal(m_box->FindProp(ibT("Value")), ibValue(document)));
+		m_sheet = document->GetSpreadsheetDocument();
+		ASSERT_NE(m_sheet, nullptr);
+	}
+
+	int Shown() { return Number(State(*m_box), ibProtocol::ibForm::ibSpreadsheet::Version); }
+	int Fetched() {
+		ibDataNode response;
+		EXPECT_TRUE(m_box->Fetch(ibDataNode(), response));
+		return Number(response, ibProtocol::ibForm::ibSpreadsheet::Version);
+	}
+};
+
+TEST_F(SheetVersion, ASheetFilledInPlaceByTheModuleMovesIt) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	const ibValuePtr<ibValueSpreadsheetDocument> area(new ibValueSpreadsheetDocument());
+	area->GetSpreadsheetDocument()->SetCellValue(0, 0, ibT("Tea"));
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Box"), m_box);
+	cc.AddContextVariable(wxT("Area"), area);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Fill()\n")
+		wxT("  Box.Value.Clear();\n")
+		wxT("  Box.Value.Put(Area);\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	const int opened = Shown();
+	EXPECT_EQ(Shown(), opened) << "nobody wrote: the sheet is not read again";
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Fill")));
+	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
+	const int filled = Shown();
+	EXPECT_NE(filled, opened);
+	EXPECT_EQ(Shown(), filled) << "said once";
+	EXPECT_EQ(Fetched(), filled);
+}
+
+// What a cell shows is more than its value: a look, a size, a parameter's value, a drawing, the language - each is the sheet's.
+TEST_F(SheetVersion, EachChangeOfWhatItShowsMovesIt) {
+	int version = Shown();
+	const auto moved = [&]() {
+		const int now = Shown();
+		const bool other = now != version;
+		version = now;
+		return other;
+	};
+	m_sheet->SetCellValue(1, 1, ibT("Cost"));
+	EXPECT_TRUE(moved()) << "a cell's value";
+	m_sheet->SetCellFillType(1, 1, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	EXPECT_TRUE(moved()) << "what fills a cell";
+	m_sheet->SetParameter(ibT("Cost"), ibValue(ibNumber(12)));
+	EXPECT_TRUE(moved()) << "a parameter's value";
+	m_sheet->SetCellBackgroundColour(1, 1, ibColour(255, 0, 0));
+	EXPECT_TRUE(moved()) << "a cell's look";
+	m_sheet->SetColSize(1, 120);
+	EXPECT_TRUE(moved()) << "a column's width";
+	m_sheet->SetRowFreeze(1);
+	EXPECT_TRUE(moved()) << "the rows frozen";
+	m_sheet->AddDrawing(ibSpreadsheetDrawingDescription());
+	EXPECT_TRUE(moved()) << "a drawing";
+	m_sheet->SetLangCode(ibT("en"));
+	EXPECT_TRUE(moved()) << "the language it is read in";
+	m_sheet->ClearSpreadsheet();
+	EXPECT_TRUE(moved()) << "cleared";
+	EXPECT_FALSE(moved()) << "and nothing since";
+}
+
+// A change made between a frame and the fetch it asked for: the rows handed over are the sheet as it is now, so they
+// are named by the version it has now, and the next frame says the same one.
+TEST_F(SheetVersion, AFetchNamesTheSheetItHandsOver) {
+	const int opened = Shown();
+	m_sheet->SetCellValue(0, 0, ibT("Tea"));
+	const int fetched = Fetched();
+	EXPECT_NE(fetched, opened);
+	EXPECT_EQ(Shown(), fetched);
+}
+
+// The person's own edit leaves it: their client holds that sheet already. A second box over the same document does not,
+// and is told.
+TEST_F(SheetVersion, APersonsEditIsToldToTheOtherBoxAlone) {
+	ibValueFrame* const other = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(other, nullptr);
+	ibValue document;
+	ASSERT_TRUE(m_box->GetPropVal(m_box->FindProp(ibT("Value")), document));
+	ASSERT_TRUE(other->SetPropVal(other->FindProp(ibT("Value")), document));
+
+	const int mine = Shown();
+	const int theirs = Number(State(*other), ibProtocol::ibForm::ibSpreadsheet::Version);
+
+	ibSpreadsheetObject edited;
+	edited.SetCellValue(0, 0, ibT("Tea"));
+	ibDataValue written;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(written, edited.GetSpreadsheetDesc()));
+	ibDataNode args;
+	args.AddField(ibProtocol::ibForm::ibSpreadsheet::Sheet, written);
+	ASSERT_TRUE(m_box->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, args));
+	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
+
+	EXPECT_EQ(Shown(), mine);
+	EXPECT_NE(Number(State(*other), ibProtocol::ibForm::ibSpreadsheet::Version), theirs);
+}
+
 // A list form's DataSource is a dynamic list. It already knows its source
 // metaobject; the script could not ask, because FillMembers was never bound
 // and named no such method. An empty list (no source) answers empty.

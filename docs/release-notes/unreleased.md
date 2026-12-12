@@ -1306,6 +1306,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
   machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
   compiled as UTF-8 now.
+- **A spreadsheet document filled by the form's code is shown.** Code that wrote into the document a form already
+  shows — cleared it, put areas into it, set a parameter — left both clients with the sheet they had read before: a
+  report the module filled stayed blank. The box on the form now says the sheet changed, and the client reads it
+  again (#862).
 - **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
   end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
   under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a

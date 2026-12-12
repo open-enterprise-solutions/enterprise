@@ -210,9 +210,15 @@ private:
 	class ibSheetGridBoxDocument* m_gridDocument = nullptr;
 	class ibSheetGridBoxView*     m_gridView = nullptr;
 
-	// …and its VERSION — moved each time the sheet on show is replaced (the model installed, a compose
-	// delivered). The model keeps no such number, so the box counts what it shows.
-	std::int32_t m_documentVersion = 0;
+	// …and its VERSION — moved each time the sheet on show is replaced (the model installed, a compose delivered), and
+	// each time the one on show was WRITTEN TO since: a form's code fills in place the document it was given, and nothing
+	// hands it over again (#862). Asked through SheetVersion, which compares the sheet's revision with the one the version
+	// stands for; a person's own edit takes the revision alone — their client holds that sheet already.
+	std::int32_t  m_documentVersion = 0;
+	std::uint64_t m_sheetRevision = 0;
+
+	void         ShowSheet(const std::shared_ptr<ibSpreadsheetObject>& sheet);
+	std::int32_t SheetVersion();
 
 	// Composes handed to the background and not yet delivered — the client's progress indicator. A count
 	// rather than a flag: a second Compose cancels the first, and the first is still delivered after it.
