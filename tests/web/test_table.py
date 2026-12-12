@@ -770,5 +770,34 @@ class ColumnViews(PageTest):
         self.assertEqual(page.locator('.cell-editor').count(), 0)
 
 
+
+def align_of(page, text):
+    """Where a cell's text stands, as the element that shows it is told."""
+    return page.locator('.tabulator-cell', has_text=text).first.evaluate(
+        "(cell) => [cell, ...cell.querySelectorAll('*')].map((one) => one.style.textAlign).find(Boolean) ?? ''")
+
+
+class CellAlignment(PageTest):
+    """A column's Align comes in each cell's look, beside a number the client places by itself (#261)."""
+
+    def rows(self, **look):
+        return [row(1, {'Text': 'Item 1', **look.get('name', {})}, {'Text': '10', 'Number': True, **look.get('stock', {})})]
+
+    def test_a_number_with_nothing_said_stands_at_the_right(self):
+        page = self.start({'tabs': [tab(rows=self.rows())]})
+        self.row('Item 1').wait_for()
+        self.assertEqual(align_of(page, '10'), 'right')
+
+    def test_a_number_told_left_stands_at_the_left(self):
+        page = self.start({'tabs': [tab(rows=self.rows(stock={'Align': 'Left'}))]})
+        self.row('Item 1').wait_for()
+        self.assertEqual(align_of(page, '10'), 'left')
+
+    def test_a_text_told_center_stands_in_the_middle(self):
+        page = self.start({'tabs': [tab(rows=self.rows(name={'Align': 'Center'}))]})
+        self.row('Item 1').wait_for()
+        self.assertEqual(align_of(page, 'Item 1'), 'center')
+
+
 if __name__ == '__main__':
     unittest.main()

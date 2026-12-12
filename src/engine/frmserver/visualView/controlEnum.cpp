@@ -13,6 +13,7 @@ ENUM_TYPE_REGISTER(ibValueEnumSpacing, "LayoutSpacing", enum_to_clsid("EN_LTSP")
 ENUM_TYPE_REGISTER(ibValueEnumThroughAlign, "ThroughAlign", enum_to_clsid("EN_THAL"));
 ENUM_TYPE_REGISTER(ibValueEnumOrientNotebookPage, "WindowOrientNotebookPage", enum_to_clsid("EN_WNKP"));
 ENUM_TYPE_REGISTER(ibValueEnumHorizontalAlignment, "WindowHorizontalAlignment", enum_to_clsid("EN_WHGT"));
+ENUM_TYPE_REGISTER(ibValueEnumCellAlignment, "CellAlignment", enum_to_clsid("EN_CALG"));
 ENUM_TYPE_REGISTER(ibValueEnumVerticalAlignment, "WindowVerticalAlignment", enum_to_clsid("EN_WAGT"));
 ENUM_TYPE_REGISTER(ibValueEnumTitleLocation, "TitleLocation", enum_to_clsid("EN_TILC"));
 ENUM_TYPE_REGISTER(ibValueEnumPictureLocation, "PictureLocation", enum_to_clsid("EN_PCLC"));
