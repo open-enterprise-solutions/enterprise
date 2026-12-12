@@ -1117,6 +1117,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   is built, rather than on every search - `pattern_read` with a query, `mcp_search`, and the first call of each tool
   family, whose reminder searches the corpus.
 
+- **MCP and the form editor: a form step no longer rebuilds the whole form.** Saving a form threw away the designer's
+  built copy of it, so the next `form_set`, `form_add`, `form_bind` or `form_remove` - or the next call of any kind
+  that looked the form up - read the whole form back from what had just been stored. A form saved from the copy the
+  designer holds now stays held; one saved from another copy is read back as before. Rebuilding a form of a few hundred
+  controls through MCP, with the draws collapsed (#682), takes a few seconds instead of a quarter of a minute.
+
 - **MCP: a search's regular expression ignores case in every alphabet**, whatever locale the server runs in:
   `склад` finds *СКЛАДЕ*, `ґанок` *Ґанок*, and `\p{L}` is a letter of any alphabet. The expression is ICU's.
 
