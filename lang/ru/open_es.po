@@ -2494,6 +2494,10 @@ msgstr "Не удалось создать значение-функцию (не
 msgid "Cannot call: value is not a callable function"
 msgstr "Вызов невозможен: значение не является вызываемой функцией"
 
+#: src/engine/backend/compiler/procUnit.cpp:2320
+msgid "Cannot call: the module this function was written in has ended"
+msgstr "Вызов невозможен: модуль, в котором написана эта функция, уже завершился"
+
 #: src/engine/backend/compiler/procUnit.cpp:2245
 #, c-format
 msgid "Too many arguments to function value: passed %ld, expected at most %ld"

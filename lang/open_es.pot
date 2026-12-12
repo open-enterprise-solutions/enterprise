@@ -2462,6 +2462,10 @@ msgstr ""
 msgid "Cannot call: value is not a callable function"
 msgstr ""
 
+#: src/engine/backend/compiler/procUnit.cpp:2320
+msgid "Cannot call: the module this function was written in has ended"
+msgstr ""
+
 #: src/engine/backend/compiler/procUnit.cpp:2245
 #, c-format
 msgid "Too many arguments to function value: passed %ld, expected at most %ld"

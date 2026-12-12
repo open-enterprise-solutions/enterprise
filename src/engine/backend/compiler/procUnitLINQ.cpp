@@ -58,9 +58,11 @@
 // branches no row takes (the disassembly and the sampled profile, 2026-09-28). What stays in it is
 // the call itself.
 
-// A call this lambda cannot take — not made, or given more arguments than it has parameters.
-IB_NOINLINE static void RefuseLambdaCall(const ibByteCode::ibByteFunction* bfn, long argCount)
+// A call this lambda cannot take — its module gone, not made, or given more arguments than it has parameters.
+IB_NOINLINE static void RefuseLambdaCall(const ibValueFunction& fn, const ibByteCode::ibByteFunction* bfn, long argCount)
 {
+	if (fn.HasModuleEnded())
+		ibBackendRuntimeException::Error(_("Cannot call: the module this function was written in has ended"));
 	if (bfn == nullptr)
 		ibBackendQueryLinqException::Error(_("Lambda value is not initialised"));
 	ibBackendQueryLinqException::Error(_("Lambda must accept at least %ld argument(s)"), argCount);
@@ -80,7 +82,7 @@ static void CallLambdaWithArgs(ibValueFunction& fn, ibValue** argPtrs,
 {
 	const ibByteCode::ibByteFunction* bfn = fn.GetFunction();
 	if (bfn == nullptr || (long)bfn->m_listParam.size() < argCount)
-		RefuseLambdaCall(bfn, argCount);
+		RefuseLambdaCall(fn, bfn, argCount);
 
 	const long lambdaParamCount = (long)bfn->m_listParam.size();
 	const long lambdaVarCount   = bfn->m_lVarCount;

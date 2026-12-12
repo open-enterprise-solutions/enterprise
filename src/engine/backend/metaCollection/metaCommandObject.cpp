@@ -286,6 +286,8 @@ ibValueCommandDataObject::ibValueCommandDataObject(const ibValueMetaObjectComman
 			throw;
 		return;
 	}
+	if (m_procUnit != nullptr)
+		m_procUnit->EndsWithItsCall(m_byteCode);   // this object is gone once the handler returns; a lambda it gave away is not
 	Run(true);
 }
 

@@ -149,6 +149,12 @@ public:
 	}
 
 	unsigned int GetParentCount() const { return m_procParent.size(); }
+
+	// ⭐ A MODULE THAT ENDS WITH ITS CALL — a command's: made to run its handler once, with nobody to keep it after.
+	// What outlives it is a lambda the handler gave away (a form's notification), and such a lambda holds this unit,
+	// and the unit the code it runs (#837). Every other module is kept by whoever it belongs to - a form, an object,
+	// the session - and a lambda of it holds nothing: one stored in a variable of its own module would keep it for ever.
+	void EndsWithItsCall(const std::shared_ptr<const ibByteCode>& byteCode) { m_endingByteCode = byteCode; }
 	const ibByteCode* GetByteCode() const { return m_pByteCode; }
 
 	// Parent onto `donor` and run in ITS scope rather than one of our own: slots
@@ -307,6 +313,7 @@ protected:
 	// for it; see AddStringValue in procUnit.cpp.
 
 	const ibByteCode* m_pByteCode = nullptr;
+	std::shared_ptr<const ibByteCode> m_endingByteCode;   // the same, held — see EndsWithItsCall
 	// THE FRAMES THEMSELVES, not their innards. (0 - local variables, 1 - variables
 	// of the current module, 2 and higher - variables of parent modules.)
 	//

@@ -2246,7 +2246,7 @@ start_label:
 					RuntimeError("Cannot create function value (invalid lambda operands)");
 				}
 				ibValueFunction* newFn = new ibValueFunction(m_pByteCode, funcIdx);
-				newFn->m_module = m_ppArrayCode[0];
+				newFn->SetModule(m_ppArrayCode[0]);
 				const std::vector<ibParamRunUnit>& captured = m_pByteCode->m_listFunc[funcIdx].m_listCaptured;
 				// ⭐⭐ THE LAMBDA TAKES THE VARIABLES IT REFERENCES, NOT THE FRAMES (2026-11-03). Walk the LEXICAL
 				// chain via m_parentRunContext — a named function's outside is its module, a lambda's the frame it
@@ -2308,6 +2308,8 @@ start_label:
 				const long callerArgCount = (long)index2;
 				ibValueFunction* fn = AsFunction(cvariable4);
 				const ibByteCode::ibByteFunction* bfn = fn ? fn->GetFunction() : nullptr;
+				if (fn != nullptr && fn->HasModuleEnded())
+					RuntimeError("Cannot call: the module this function was written in has ended");
 				if (bfn == nullptr)
 					RuntimeError("Cannot call: value is not a callable function");
 

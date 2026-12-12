@@ -1145,6 +1145,40 @@ TEST(RuntimeTest, AFunctionALambdaCallsReadsItsModulesVariable) {
 	}
 }
 
+// A MODULE KEPT BY ITS OWNER GOES WITH IT (#837), and a lambda of it given away does not keep it: its call is refused
+// with the reason, from a script and from a pipeline. It read the module's code after it was freed.
+TEST(RuntimeTest, ALambdaWhoseModuleHasEndedIsRefused) {
+	ibValue kept;
+	{
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		ASSERT_TRUE(TryCompile(cc, wxT("var f public;\nf = Function(x) Return x + 1; EndFunction;\n")));
+		const auto module = std::make_shared<ibProcUnit>();
+		ASSERT_TRUE(TryExecute(*module, cc.m_cByteCode));
+		ASSERT_TRUE(module->GetPropVal(wxT("f"), kept));
+		ibValue one(1), two;
+		ASSERT_TRUE(InvokeLambdaWithArg(kept, one, two));
+		EXPECT_EQ(two.GetInteger(), 2);
+	}
+
+	ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(caller,
+		wxT("Function Call(f) Return f(1); EndFunction\n")
+		wxT("Function Piped(f)\n  var a; a = New Array; a.Add(1);\n  Return a.Select(f).First();\nEndFunction\n")));
+	ibProcUnit pu;
+	ASSERT_TRUE(TryExecute(pu, caller.m_cByteCode));
+	for (const wxChar* road : { wxT("Call"), wxT("Piped") }) {
+		ibValue answer;
+		try {
+			pu.CallAsFunc(ibString(road), answer, kept);
+			ADD_FAILURE() << ibString(road).ToStdString() << " answered " << answer.GetString().ToStdString();
+		}
+		catch (const ibBackendException& err) {
+			EXPECT_NE(err.GetErrorDescription().Find(wxT("has ended")), wxNOT_FOUND)
+				<< ibString(road).ToStdString() << ": " << err.GetErrorDescription().ToStdString();
+		}
+	}
+}
+
 // A FAILURE A TRY OF THE CALLERS TAKES IS NOT SAID (#794). The innermost frame without a Try used to report
 // the failure at once — the dialog in the desktop client, Error in the web client — and only then send it up
 // to the caller whose Try took it: the script went on, and the person was shown a failure that was not one.

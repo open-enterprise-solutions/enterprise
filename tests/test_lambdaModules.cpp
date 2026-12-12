@@ -9,10 +9,13 @@
 #include "backend/appHost.h"
 #include "backend/backend_exception.h"
 #include "backend/compiler/compileCode.h"
+#include "backend/compiler/procUnit.h"          // InvokeLambdaWithArg
 #include "backend/metadataApplication.h"
+#include "backend/metaCollection/metaCommandObject.h"
 #include "backend/metaCollection/metaModuleObject.h"
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/session/session.h"
+#include "backend/system/value/valueMap.h"         // ibValueStructure - what the command gives away
 
 #include <memory>
 
@@ -117,4 +120,46 @@ TEST_F(LambdaModules, AFunctionOfItsModuleIsCalledByName) {
 	EXPECT_EQ(Call(keeper, wxT("Taking")), ibString(wxT("k:x4")));
 	EXPECT_EQ(Call(keeper, wxT("Nested")), ibString(wxT("k:x44k:")));
 	EXPECT_EQ(Call(keeper, wxT("Each")), ibString(wxT("k:a3")));
+}
+
+// A COMMAND GIVES A LAMBDA AWAY (#837): its handler opens a form, hands it what to call on close, and returns - and with
+// it goes the module, made for that one call. The lambda is called later, with its module's code, its variables and its
+// functions: "value is not a callable function" was the module already freed.
+TEST_F(LambdaModules, ACommandsLambdaOutlivesTheCommand) {
+	auto* const command = dynamic_cast<ibValueMetaObjectCommand*>(
+		m_cfg->CreateMetaObject(g_metaSharedCommandCLSID, m_cfg->GetRootMetaObject(), false));
+	ASSERT_NE(command, nullptr);
+	const_cast<ibValueMetaObjectModule*>(command->GetCommandModule())->SetModuleText(
+		wxT("var count;\n")
+		wxT("function Line(text) { count = count + 1; return TrimAll(text) + count; }\n")
+		wxT("procedure CommandProcessing(CommandParameter, ExecuteParameters) {\n")
+		wxT("  var own = \"k:\"; count = 0;\n")
+		wxT("  CommandParameter.Insert(\"Plain\", Function(x) { return x + \"!\"; });\n")
+		wxT("  CommandParameter.Insert(\"Taking\", Function(x) { return Line(own + x); });\n")
+		wxT("}\n"));
+	Run();
+	if (HasFatalFailure())
+		return;
+
+	const ibValuePtr<ibValueStructure> form(new ibValueStructure());
+	ibValue parameter(static_cast<ibValue*>(static_cast<ibValueStructure*>(form)));
+	ASSERT_TRUE(command->Execute(ibInterfaceCommandType::ibInterfaceCommandType_Default, nullptr, &parameter));
+	// Another run of it stands where the first one stood.
+	ibValue other(static_cast<ibValue*>(new ibValueStructure()));
+	ASSERT_TRUE(command->Execute(ibInterfaceCommandType::ibInterfaceCommandType_Default, nullptr, &other));
+
+	const auto call = [&](const wxChar* name) -> ibString {
+		ibValue lambda, answer, argument(ibString(wxT("x ")));
+		try {
+			if (!form->GetAt(ibValue(ibString(name)), lambda) || !InvokeLambdaWithArg(lambda, argument, answer))
+				return wxT("(not a function)");
+		}
+		catch (const ibBackendException& err) {
+			return err.GetErrorDescription();
+		}
+		return answer.GetString();
+	};
+	EXPECT_EQ(call(wxT("Plain")), ibString(wxT("x !")));
+	EXPECT_EQ(call(wxT("Taking")), ibString(wxT("k:x1")));
+	EXPECT_EQ(call(wxT("Taking")), ibString(wxT("k:x2"))) << "its module's variable is the one it had";
 }

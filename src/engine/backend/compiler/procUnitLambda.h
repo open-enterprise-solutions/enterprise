@@ -129,10 +129,10 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 		  m_funcIndex(funcIndex)
 	{}
 
-	const ibByteCode*                  GetParentBc()   const { return m_parentBc; }
+	const ibByteCode*                  GetParentBc()   const { return HasModuleEnded() ? nullptr : m_parentBc; }
 	long                               GetFuncIndex()  const { return m_funcIndex; }
 	const ibByteCode::ibByteFunction*  GetFunction()   const {
-		if (m_parentBc == nullptr) return nullptr;
+		if (m_parentBc == nullptr || HasModuleEnded()) return nullptr;
 		if (m_funcIndex < 0 || m_funcIndex >= (long)m_parentBc->m_listFunc.size())
 			return nullptr;
 		return &m_parentBc->m_listFunc[m_funcIndex];
@@ -192,9 +192,21 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	// runs there: outside it stands the module, then the module's parents, and none of what the lambda took. It ran on
 	// the unit the lambda runs on, with the lambda's layers in place, so every depth in it landed short: its module's
 	// variable was read out of the captured ones, and written there too - an answer, not a refusal - and a name of
-	// the application out of the module, "Outer frame not bound at depth 2" (#821). A bare pointer as the frame
-	// above is, and for the same reason.
-	ibProcUnit* m_module = nullptr;
+	// the application out of the module, "Outer frame not bound at depth 2" (#821).
+	//
+	// ⭐ AND WHETHER IT IS STILL THERE. The code, the module's frame and the module are read through bare pointers, and
+	// a lambda given away can be called after its module is gone: a command's handler opens a form, hands it a
+	// notification and returns (#837). A module that ends with its call is held by its lambdas (ibProcUnit::
+	// EndsWithItsCall); any other goes with its owner, and the call is refused instead of reading what was freed.
+	// A unit nobody owns by a shared_ptr (the code runner's, on the stack) answers for itself, as it always did.
+	void SetModule(ibProcUnit* module) {
+		m_module = module;
+		m_moduleOwned = module->weak_from_this();
+		m_isModuleOwned = !m_moduleOwned.expired();
+		if (module->m_endingByteCode != nullptr)
+			m_moduleHeld = m_moduleOwned.lock();
+	}
+	bool HasModuleEnded() const { return m_isModuleOwned && m_moduleOwned.expired(); }
 
 	// Dispatch the lambda body. Resolves the session's lambda runtime
 	// (the session's own unit; the interpreter state's where no
@@ -317,6 +329,12 @@ private:
 
 	const ibByteCode* m_parentBc  = nullptr;
 	long              m_funcIndex = -1;
+
+	// The module it was made in — see SetModule.
+	ibProcUnit*                 m_module = nullptr;
+	std::weak_ptr<ibProcUnit>   m_moduleOwned;
+	std::shared_ptr<ibProcUnit> m_moduleHeld;
+	bool                        m_isModuleOwned = false;
 
 	// The context list this lambda installs while it runs — see Execute. Held here because the
 	// lambda is the thing that gets invoked over and over, so the buffer's life should be the

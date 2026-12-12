@@ -1310,6 +1310,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   function of the same module by name, gave it the wrong variables: the call failed with "Outer frame not bound", or
   read and changed a captured variable in place of the module's own with nothing said. It ran so from a form it was
   handed to, from another module, and in `Select` and `Where` (#821).
+- **A function value a command gives to a form can be called.** A command that opened a form and handed it a function
+  to call on close left it nothing to call: "value is not a callable function" when the form did. It is called now,
+  with the command module's variables and functions. One whose form or object is gone is refused, and the message
+  says so (#837).
 - **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
   end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
   under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a
