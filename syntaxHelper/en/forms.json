@@ -187,6 +187,79 @@
         "enum.PictureLocation"
       ],
       "reviewed": false
+    },
+    {
+      "id": "cls.CommandBar",
+      "name_local": "CommandBar",
+      "name_en": "CommandBar",
+      "kind": "collection",
+      "class_id": 304871090936583043,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "ThisForm.CommandBar : CommandBar; Controls.<Table>.CommandBar : CommandBar",
+      "description": "A command bar of a form or of a table: the commands and submenus its author put on it, and the standard ones it fills itself with. The form's code reaches it as the form's CommandBar, a table's as the table's (Controls.<Table>.CommandBar), and each item and submenu on it by name, at any depth of submenus, as a member: CommandBar.<Name>. A name that is not on the bar is an error, as any member that is not.\n\nWhat an item is reached for is its properties, the ones the designer's inspector shows (see CommandBarItem, CommandBarSubmenu); they are written as the inspector writes them, and a name taken on the bar is refused. The bar's own standard commands have no name of their own and are not reached this way.",
+      "syntax_block": "CommandBar.Print.Visible = !ThisForm.ReadOnly;\nControls.Goods.CommandBar.Analogues.Visible = False;",
+      "syntax_block_ves": "CommandBar.Print.Visible = Not ThisForm.ReadOnly;\nControls.Goods.CommandBar.Analogues.Visible = False;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Procedure ViewOnly() {\n    Result.ReadOnly = !Result.ReadOnly;\n    CommandBar.Post.Enabled = !Result.ReadOnly;\n}",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBarItem",
+        "cls.CommandBarSubmenu"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.CommandBarItem",
+      "name_local": "CommandBarItem",
+      "name_en": "CommandBarItem",
+      "kind": "collection",
+      "class_id": 297747308951437860,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "CommandBar.<Name> : CommandBarItem",
+      "description": "A command on a command bar: it runs the command it is bound to - a form command, a standard command, a command of the application. Reached by name through its bar: CommandBar.<Name>.\n\nIts properties are those of the designer's inspector: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, FeatureOptions. A change is seen by the client in the next frame. The command it runs is chosen in the designer and is not set from code.",
+      "syntax_block": "CommandBar.Post.Enabled = False;\nCommandBar.Post.Caption = \"Post and close\";",
+      "parameters": "",
+      "return_descr": "",
+      "example": "CommandBar.GoodsOnly.Enabled = !ServicesOnly;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBar",
+        "cls.CommandBarSubmenu"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.CommandBarSubmenu",
+      "name_local": "CommandBarSubmenu",
+      "name_en": "CommandBarSubmenu",
+      "kind": "collection",
+      "class_id": 335535217908186744,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "CommandBar.<Name> : CommandBarSubmenu",
+      "description": "A submenu on a command bar: it holds commands and further submenus, drawn as a button that opens a menu. Reached by name through its bar, as anything on it at any depth: CommandBar.<Name>. Its properties: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; hidden or disabled, it takes what it holds along.",
+      "syntax_block": "CommandBar.Print.Visible = False;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "CommandBar.Print.Enabled = !ThisForm.ReadOnly;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBar",
+        "cls.CommandBarItem"
+      ],
+      "reviewed": false
     }
   ]
 }

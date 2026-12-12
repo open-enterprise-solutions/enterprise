@@ -17,4 +17,16 @@ inline void ibAppendPropertyMembers(ibValue::ibMemberTable& helper, const ibProp
 	}
 }
 
+// …AND ONE OF THEM AS A SCRIPT WRITES IT — through the one door (ibPropertyGate), as the inspector and MCP write it: the
+// script's value read as the property holds one (SetDataValue), the one before it put back, and the value read handed to
+// the door — its owner asked first, set, told. False, with the owner's words in `refusal`, when the owner refused it.
+inline bool ibSetPropertyMember(ibProperty* property, const ibValue& value, ibString* refusal)
+{
+	const ibVariant oldValue = property->GetValue();
+	property->SetDataValue(value);
+	const ibVariant newValue = property->GetValue();
+	property->SetValue(oldValue);
+	return ibPropertyGate::SetValue(nullptr, property, newValue, refusal);
+}
+
 #endif

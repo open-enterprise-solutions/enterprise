@@ -187,6 +187,79 @@
         "enum.PictureLocation"
       ],
       "reviewed": false
+    },
+    {
+      "id": "cls.CommandBar",
+      "name_local": "CommandBar",
+      "name_en": "CommandBar",
+      "kind": "collection",
+      "class_id": 304871090936583043,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "ThisForm.CommandBar : CommandBar; Controls.<Table>.CommandBar : CommandBar",
+      "description": "Командна панель форми або таблиці: команди й підменю, які на неї поставив автор, і стандартні, якими вона заповнюється сама. Код форми звертається до неї як до CommandBar форми, до панелі таблиці - через таблицю (Controls.<Таблиця>.CommandBar), а до кожного елемента й підменю на ній - за іменем, на будь-якій глибині підменю, як до члена: CommandBar.<Ім'я>. Ім'я, якого на панелі немає, - помилка, як і будь-який неіснуючий член.\n\nУ елемента доступні його властивості - ті, що показує інспектор дизайнера (див. CommandBarItem, CommandBarSubmenu); вони записуються так само, як їх записує інспектор, а ім'я, вже зайняте на панелі, відхиляється. Стандартні команди самої панелі власного імені не мають і так не доступні.",
+      "syntax_block": "CommandBar.Print.Visible = !ThisForm.ReadOnly;\nControls.Goods.CommandBar.Analogues.Visible = False;",
+      "syntax_block_ves": "CommandBar.Print.Visible = Not ThisForm.ReadOnly;\nControls.Goods.CommandBar.Analogues.Visible = False;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Procedure ViewOnly() {\n    Result.ReadOnly = !Result.ReadOnly;\n    CommandBar.Post.Enabled = !Result.ReadOnly;\n}",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBarItem",
+        "cls.CommandBarSubmenu"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.CommandBarItem",
+      "name_local": "CommandBarItem",
+      "name_en": "CommandBarItem",
+      "kind": "collection",
+      "class_id": 297747308951437860,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "CommandBar.<Name> : CommandBarItem",
+      "description": "Команда на командній панелі: виконує команду, до якої прив'язана, - команду форми, стандартну команду, команду застосунку. Доступна за іменем через свою панель: CommandBar.<Ім'я>.\n\nЇї властивості - властивості інспектора дизайнера: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, FeatureOptions. Зміну клієнт бачить у наступному кадрі. Команда, яку виконує елемент, вибирається в дизайнері й з коду не задається.",
+      "syntax_block": "CommandBar.Post.Enabled = False;\nCommandBar.Post.Caption = \"Post and close\";",
+      "parameters": "",
+      "return_descr": "",
+      "example": "CommandBar.GoodsOnly.Enabled = !ServicesOnly;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBar",
+        "cls.CommandBarSubmenu"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.CommandBarSubmenu",
+      "name_local": "CommandBarSubmenu",
+      "name_en": "CommandBarSubmenu",
+      "kind": "collection",
+      "class_id": 335535217908186744,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "CommandBar.<Name> : CommandBarSubmenu",
+      "description": "Підменю на командній панелі: містить команди й вкладені підменю, малюється кнопкою, що відкриває меню. Доступне за іменем через свою панель, як і все на ній на будь-якій глибині: CommandBar.<Ім'я>. Його властивості: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; приховане або недоступне, воно приховує або робить недоступним усе, що містить.",
+      "syntax_block": "CommandBar.Print.Visible = False;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "CommandBar.Print.Enabled = !ThisForm.ReadOnly;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBar",
+        "cls.CommandBarItem"
+      ],
+      "reviewed": false
     }
   ]
 }

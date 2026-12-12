@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 #include "backend/backend_exception.h"
 #include "frmserver/frmserver_exception.h"   // ibFrmServerException — what a form's attribute list refuses
@@ -53,6 +54,8 @@
 #include "backend/system/value/valuePicture.h"     // g_valuePictureCLSID — the type of a value list's picture
 #include "core/picturePredefined.h"                  // g_picErrorCLSID — an engine picture PictureLib names
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
+#include "frmserver/visualView/layers/commandBar.h"    // a form's command bar, its entries reached by a script
+#include "frmserver/visualView/ctrl/formCommand.h"     // ibFormCommandValue — the command a bar's entry runs
 #include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 
@@ -4980,6 +4983,148 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	document.Modify(true);
 	EXPECT_TRUE(document.IsModified());
 	EXPECT_TRUE(m_form->IsModified());
+}
+
+// A FORM'S BAR TO ITS CODE (#804) — "view only", "goods only": the form's code shapes its bar as the mode changes. The
+// module reaches an entry by its name through the form's CommandBar, at any depth of submenus, and writes Visible,
+// Enabled, Caption as the inspector does; the frame a client is sent next says it. A table's bar is reached the same
+// way, through the table. The form is TileForm's.
+struct ScriptedBar : TileForm {
+	ibValueCommandBarItem* m_viewOnly = nullptr;    // on the bar, bound to the form's command
+	ibValueCommandBarSubmenu* m_submenu = nullptr;
+	ibValueCommandBarItem* m_analogues = nullptr;   // in that submenu
+
+	void SetUp() override {
+		TileForm::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		ibFormCommandValue* const command = m_form->AddFormCommand(ibT("ViewOnly"), ibT("ViewOnlyAction"));
+		ASSERT_NE(command, nullptr);
+		ibValueCommandBar* const bar = m_form->GetCommandBar();
+		ASSERT_NE(bar, nullptr);
+		m_viewOnly = bar->AddCommandItem();
+		m_viewOnly->SetCommandDesc(ibCommandDescription(command->GetId()), command->GetFullName());
+		ASSERT_TRUE(Rename(m_viewOnly, ibT("ViewOnly")));
+		m_submenu = bar->AddSubmenu();
+		m_analogues = m_submenu->AddCommandItem();
+		// …bound as well: an entry bound to nothing is drawn by the studio alone, and the frame here has no host to ask.
+		ibFormCommandValue* const analogues = m_form->AddFormCommand(ibT("Analogues"), ibT("AnaloguesAction"));
+		ASSERT_NE(analogues, nullptr);
+		m_analogues->SetCommandDesc(ibCommandDescription(analogues->GetId()), analogues->GetFullName());
+		ASSERT_TRUE(Rename(m_analogues, ibT("Analogues")));
+	}
+
+	static bool Rename(ibValueCommandBarItem* item, const ibChar* name) {
+		return ibPropertyGate::SetValue(item, item->GetProperty(ibString(ibT("Name"))), ibVariant(ibString(name)));
+	}
+
+	// The entry of `item` in the frame the bar is sent in — found by its place among the bar's children.
+	static std::optional<ibDataNode> EntryOf(ibValueCommandBar* bar, const ibValueCommandBarItem* item) {
+		ibDataNode state;
+		bar->Update(state, nullptr);
+		for (const ibDataNode& entry : state.Children()) {
+			const auto position = entry.FindField(ibProtocol::ibForm::ibCommandBar::Position);
+			if (position && position->AsInt() == static_cast<std::int64_t>(item->GetParentPosition()))
+				return entry;
+		}
+		return std::nullopt;
+	}
+};
+
+TEST_F(ScriptedBar, TheModuleReachesEveryEntryByName) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("ThisForm"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(m_form))));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure ViewOnlyAction()\n")
+		wxT("  ThisForm.CommandBar.ViewOnly.Enabled = Not ThisForm.CommandBar.ViewOnly.Enabled;\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Shape()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Visible = False;\n")
+		wxT("  ThisForm.CommandBar.ViewOnly.Caption = \"Read only\";\n")
+		wxT("  ThisForm.CommandBar.Submenu1.Enabled = False;\n")
+		wxT("EndProcedure\n")
+		wxT("Function Missing()\n")
+		wxT("  Return ThisForm.CommandBar.Nowhere;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Clash()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"ViewOnly\";\n")
+		wxT("EndProcedure\n")));
+
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValueCommandBar* const bar = m_form->GetCommandBar();
+	std::optional<ibDataNode> entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto enabledBefore = entry->FindField(ibProtocol::ibForm::ibCommandBar::Enabled);
+	ASSERT_TRUE(enabledBefore.has_value());
+	EXPECT_TRUE(enabledBefore->AsBool());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_FALSE(m_viewOnly->IsEnabled());
+	entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto enabled = entry->FindField(ibProtocol::ibForm::ibCommandBar::Enabled);
+	ASSERT_TRUE(enabled.has_value()) << "the next frame says it";
+	EXPECT_FALSE(enabled->AsBool());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_TRUE(m_viewOnly->IsEnabled());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Shape")));
+	EXPECT_FALSE(m_analogues->IsVisible());
+	EXPECT_EQ(m_viewOnly->GetCaption(), ibString(ibT("Read only")));
+	EXPECT_FALSE(m_submenu->IsEnabled());
+
+	// An entry that is not there is said, as any member that is not; a name taken on the bar is refused.
+	ibValue missing;
+	EXPECT_ANY_THROW(pu.CallAsFunc(wxT("Missing"), missing));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Clash")));
+	EXPECT_EQ(m_analogues->GetName(), ibString(ibT("Analogues")));
+}
+
+// …and in the form's module, where the form's members are names of their own (as ReadOnly is), bare.
+TEST_F(ScriptedBar, InTheModuleTheBarIsABareName) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("module"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("ThisForm"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(m_form))), true);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure ViewOnlyAction()\n")
+		wxT("  CommandBar.ViewOnly.Enabled = Not CommandBar.ViewOnly.Enabled;\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_FALSE(m_viewOnly->IsEnabled());
+}
+
+TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
+	ibValueFrame* const table = m_form->CreateControl(ibT("Table"), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(table, nullptr);
+	ASSERT_NE(table->GetCommandBar(), nullptr);
+	ibValue bar;
+	ASSERT_TRUE(table->GetPropVal(table->FindProp(ibT("CommandBar")), bar));
+	EXPECT_EQ(bar.GetRef(), static_cast<ibValue*>(table->GetCommandBar()));
+
+	// A control with no bar has no such member.
+	ibValueFrame* const button = m_form->NewObject(ibString(ibT("Button")), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(button, nullptr);
+	EXPECT_EQ(button->FindProp(ibT("CommandBar")), wxNOT_FOUND);
 }
 
 // A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says
