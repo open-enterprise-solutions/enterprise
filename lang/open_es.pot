@@ -18511,3 +18511,15 @@ msgstr ""
 #: src/engine/frmclient/win/editor/gridEditor/gridProperty.cpp
 msgid "The picture shown: one of the engine's, one of the application's (read anew where the template is taken out of it, so a change to it shows), or one from a file, kept in the template."
 msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "Application version"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "This release of the application, as its author numbers it: code reads it as Metadata.Version, and the window shows it small beside its title. Empty: no version is shown."
+msgstr ""
+
+#: src/engine/webserver/www/src/window/window.js
+msgid "Platform version"
+msgstr ""

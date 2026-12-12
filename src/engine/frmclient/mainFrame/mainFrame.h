@@ -434,14 +434,19 @@ private:
 class FRMCLIENT_API ibDocBottomStatusBar : public ibStatusBar {
 public:
 
-	// The fields, left to right. Message takes what is left; Assistant is sized to its content.
+	// The fields, left to right. Message takes what is left; Versions and Assistant are sized to their content.
 	enum {
 		FieldMessage   = 0,
-		FieldAssistant = 1,
+		FieldVersions  = 1,
+		FieldAssistant = 2,
 		FieldCount
 	};
 
 	ibDocBottomStatusBar() = default;
+
+	// The versions the frame names (ibProtocol::ibFrame::Version, Platform) — the field sized to what it says, as the
+	// browser draws them small beside its title: a native title bar takes no second font.
+	void SetVersions(const wxString& application, const wxString& platform);
 	ibDocBottomStatusBar(wxWindow* parent,
 		wxWindowID id = wxID_ANY,
 		long style = wxSTB_DEFAULT_STYLE,

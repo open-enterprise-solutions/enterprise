@@ -15,6 +15,7 @@
 #include "backend/backend_exception.h"   // ibBackendException — a value the application cannot make
 #include "backend/backend_localization.h"   // the session's language — said with the frame
 #include "backend/backend_picture.h"   // ibBackendPicture::GetServerPicture — a picture asked for by its id
+#include "core/build.h"                // the platform version and build drawn beside the title
 #include "core/core_exception.h"
 #include "core/fdatetime.h"           // ibDateTime — a detached session's end, as this clock reads it
 #include "core/formatString.h"        // ibFormatString — a value presented through Format()'s codes
@@ -2404,6 +2405,13 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 	state.SetValue(ibProtocol::ibFrame::Title, frame->GetTitle());
 	state.SetValue(ibProtocol::ibFrame::Status, frame->GetStatusText());
 	const ibMetaData* const metaData = frame->GetSession()->GetMetaData();
+	// The versions drawn small beside the title: the application's own (none for one without), and the platform's — its
+	// version and the build's number (core/build.h).
+	const ibValueMetaObjectApplication* const application =
+		metaData != nullptr ? CastValue<ibValueMetaObjectApplication>(metaData->GetRootMetaObject()) : nullptr;
+	state.SetValue(ibProtocol::ibFrame::Version, application != nullptr ? application->GetApplicationVersion() : ibString());
+	state.SetValue(ibProtocol::ibFrame::Platform, ibString::Format(ibT("%d.%d.%d.%u"),
+		OES_VERSION_MAJOR, OES_VERSION_MINOR, OES_VERSION_RELEASE, GetBuildId()));
 	// The language the session reads text in — drawn on its worker, so its own: a caption sent whole (an inspector's
 	// Synonym) is read by the client in it, as the desktop's grid read it in the application's.
 	state.SetValue(ibProtocol::ibFrame::Language, ibBackendLocalization::GetUserLanguage());

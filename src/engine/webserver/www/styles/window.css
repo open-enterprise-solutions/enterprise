@@ -66,6 +66,17 @@ html, body {
 	text-overflow: ellipsis;
 }
 
+/* The versions beside the title — small and quiet, never pushing the menu out. */
+.client-window header .versions {
+	flex: 0 1 auto;
+	min-width: 0;
+	font-size: 0.75rem;
+	color: var(--oes-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 /* The menu keeps one line and scrolls sideways when the window is narrower than it. */
 .client-window .menu {
 	display: flex;

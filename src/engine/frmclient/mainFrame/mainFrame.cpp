@@ -1139,6 +1139,11 @@ void ibFrontendMainFrame::Draw(const ibProtocolNode& answer)
 	}
 	if (GetStatusBar() != nullptr && (whole || patch.Has(ibProtocol::ibFrame::Status)))
 		SetStatusText(frame.GetString(ibProtocol::ibFrame::Status));
+	if (whole || patch.Has(ibProtocol::ibFrame::Version) || patch.Has(ibProtocol::ibFrame::Platform)) {
+		// The bar is the one this frame made (its constructor), so it is that bar's.
+		if (wxStatusBar* const bar = GetStatusBar())
+			static_cast<ibDocBottomStatusBar*>(bar)->SetVersions(frame.GetString(ibProtocol::ibFrame::Version), frame.GetString(ibProtocol::ibFrame::Platform));
+	}
 
 	if (whole || patch.Has(ibProtocol::ibFrame::Menu))
 		DrawMenu(frame.FindChild(ibProtocol::ibFrame::Menu));
@@ -2402,14 +2407,27 @@ ibDocBottomStatusBar::ibDocBottomStatusBar(wxWindow* parent, wxWindowID id, long
 {
 	// -1 is "share what is left"; a positive number is a fixed width. So the message
 	// grows with the window and the lamp keeps its place at the right-hand end.
-	const int widths[FieldCount] = { -1, kAssistantFieldWidth };
+	const int widths[FieldCount] = { -1, 0, kAssistantFieldWidth };
 	SetFieldsCount(FieldCount);
 	SetStatusWidths(FieldCount, widths);
 
 	// wxSB_FLAT for the lamp: a sunken border around a field that is usually empty
 	// draws a box on the bar for no reason.
-	const int styles[FieldCount] = { wxSB_NORMAL, wxSB_FLAT };
+	const int styles[FieldCount] = { wxSB_NORMAL, wxSB_FLAT, wxSB_FLAT };
 	SetStatusStyles(FieldCount, styles);
+}
+
+void ibDocBottomStatusBar::SetVersions(const wxString& application, const wxString& platform)
+{
+	wxString text = application;
+	if (!platform.IsEmpty())
+		text += (text.IsEmpty() ? wxString() : wxString(wxT(" \u00B7 "))) + wxT("OES ") + platform;
+	if (text == GetStatusText(FieldVersions))
+		return;
+	SetStatusText(text, FieldVersions);
+	// Its width, the text's and a margin each side; none when there is nothing to say.
+	const int widths[FieldCount] = { -1, text.IsEmpty() ? 0 : GetTextExtent(text).GetWidth() + 16, kAssistantFieldWidth };
+	SetStatusWidths(FieldCount, widths);
 }
 
 void ibDocBottomStatusBar::DrawStatusField(wxDC& dc, const wxRect& rect, int n, int flags)

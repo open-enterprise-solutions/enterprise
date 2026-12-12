@@ -34,6 +34,8 @@
 #include "backend/metadataApplication.h"
 #include "backend/backend_exception.h"   // ibBackendException - a node that cannot be read is refused
 #include "backend/metaCollection/metaObject.h"   // g_metaCatalogCLSID
+#include "backend/metaCollection/metaObjectMetadata.h"   // ibValueMetaObjectApplication — the application's own version
+#include "backend/moduleManager/moduleManager.h"   // the Metadata global code reads
 #include "core/build.h"   // version_generate, version_oes_last
 #include "core/clsid.h"   // metadata_to_clsid("MD_CAT")
 
@@ -270,4 +272,44 @@ TEST(MetadataSerialize, DefaultApplication_FileRoundTrip_MatchesBuffer) {
 
 	EXPECT_TRUE(BuffersEqual(bufMem, bufFromFile))
 		<< "file round-trip diverged from the in-memory buffer seam";
+}
+
+// The application's own version is kept with it: written, read back, and absent from an application that never had one.
+TEST(MetadataSerialize, TheApplicationVersionIsKept) {
+	ibMetaDataApplicationFile saved;
+	saved.GetRootMetaObject()->SetApplicationVersion(wxT("3.4.6.1207+b3e778f"));
+	ibMemoryBuffer buffer;
+	ASSERT_TRUE(saved.SaveApplicationToBuffer(buffer));
+
+	ibMetaDataApplicationFile loaded;
+	ASSERT_TRUE(loaded.LoadApplicationFromBuffer(buffer));
+	EXPECT_EQ(wxString(wxT("3.4.6.1207+b3e778f")), loaded.GetRootMetaObject()->GetApplicationVersion());
+	EXPECT_TRUE(RoundTripsByteEqual(loaded));
+
+	ibMetaDataApplicationFile fresh;
+	EXPECT_TRUE(fresh.GetRootMetaObject()->GetApplicationVersion().IsEmpty());
+}
+
+// Code reads the application's name, caption and version from the Metadata global, beside its kinds.
+TEST(MetadataSerialize, MetadataNamesTheApplicationAndItsVersion) {
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* const root = cfg.GetRootMetaObject();
+	root->SetName(wxT("Garage"));
+	root->SetSynonym(wxT("Garage service"));
+	root->SetApplicationVersion(wxT("1.2.3"));
+
+	ibValue metadata(new ibValueModuleManager::ibValueMetadataUnit(&cfg));
+	auto read = [&](const wxChar* name) {
+		const long prop = metadata.FindProp(name);
+		ibValue value;
+		if (prop == wxNOT_FOUND)
+			ADD_FAILURE() << "Metadata has no " << wxString(name).ToStdString();
+		else
+			metadata.GetPropVal(prop, value);
+		return value.GetString();
+	};
+	EXPECT_EQ(wxString(wxT("Garage")), read(wxT("Name")));
+	EXPECT_EQ(wxString(wxT("Garage service")), read(wxT("Synonym")));
+	EXPECT_EQ(wxString(wxT("1.2.3")), read(wxT("Version")));
+	EXPECT_NE(wxNOT_FOUND, metadata.FindProp(wxT("Catalogs"))) << "the kinds are still there";
 }

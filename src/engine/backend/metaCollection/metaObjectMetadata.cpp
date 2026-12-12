@@ -56,6 +56,7 @@ ibValueMetaObjectApplication::~ibValueMetaObjectApplication()
 bool ibValueMetaObjectApplication::ReadData(const ibDataNode& node)
 {
 	m_propertyVersion->SetNodeValue(node.GetProperty(m_propertyVersion->GetName()));
+	m_propertyApplicationVersion->SetNodeValue(node.GetProperty(m_propertyApplicationVersion->GetName()));
 
 	m_propertyDefRole->SetNodeValue(node.GetProperty(m_propertyDefRole->GetName()));
 	m_propertyDefLanguage->SetNodeValue(node.GetProperty(m_propertyDefLanguage->GetName()));
@@ -71,6 +72,7 @@ bool ibValueMetaObjectApplication::ReadData(const ibDataNode& node)
 bool ibValueMetaObjectApplication::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyVersion->GetName(), m_propertyVersion->GetNodeValue());
+	node.SetProperty(m_propertyApplicationVersion->GetName(), m_propertyApplicationVersion->GetNodeValue());
 
 	node.SetProperty(m_propertyDefRole->GetName(), m_propertyDefRole->GetNodeValue());
 	node.SetProperty(m_propertyDefLanguage->GetName(), m_propertyDefLanguage->GetNodeValue());

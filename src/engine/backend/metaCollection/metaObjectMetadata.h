@@ -83,6 +83,10 @@ public:
 	void SetVersion(const ibVersionId& version) { m_propertyVersion->SetValue(static_cast<int>(version)); }
 	ibVersionId GetVersion() const { return m_propertyVersion->GetValueAsInteger(); }
 
+	// The application's own version — its author's word for this release, not the compatibility version above.
+	void SetApplicationVersion(const ibString& version) { m_propertyApplicationVersion->SetValue(version); }
+	ibString GetApplicationVersion() const { return m_propertyApplicationVersion->GetValueAsString(); }
+
 	void SetLanguage(const ibAppMetaId& id) { m_propertyDefLanguage->SetValue(id); }
 	ibAppMetaId GetLanguage() const { return m_propertyDefLanguage->GetValueAsInteger(); }
 
@@ -174,6 +178,11 @@ private:
 	bool FillLanguageList(ibPropertyList* prop) { return FillListByClsid(prop, g_metaLanguageCLSID); }
 
 	ibHomePageDescription m_homePage;
+
+	// THE APPLICATION'S VERSION — what its author calls this release ("3.4.6"): a script reads it as Metadata.Version, and
+	// the window draws it small beside its title. Not the compatibility Version (Compatibility below), which says which
+	// platform behaviour the application asks for.
+	ibPropertyString* m_propertyApplicationVersion = ibPropertyObject::CreateProperty<ibPropertyString>(m_categoryCommon, ibT("ApplicationVersion"), _("Application version"), _("This release of the application, as its author numbers it: code reads it as Metadata.Version, and the window shows it small beside its title. Empty: no version is shown."), ibEmptyString);
 
 	ibPropertyInnerModule<ibValueMetaObjectModule>* m_propertyModuleApplication = ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectModule>>(m_categoryContext, ibT("ApplicationModule"), _("Application module"), _("The interactive client's application module: BeforeStart (may refuse the login), OnStart (opens the desktop), BeforeExit / OnExit, and its exported procedures and variables, visible to every form. Not run for background jobs."));
 
