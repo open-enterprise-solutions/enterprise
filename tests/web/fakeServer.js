@@ -8,7 +8,7 @@
 	const packet = import('/pub/src/protocol/packet.js');
 
 	// The events (ibEvent::ibKind) and the questions (ibRequest::ibKind) this server knows of.
-	const Event = { Command: 2, Press: 3, Open: 7, Page: 10 };
+	const Event = { Command: 2, Press: 3, Open: 7, Page: 10, Search: 17 };
 	// The frame's own commands (ibFrame::ibCommand), done whatever the active tab takes: Quit and Close All.
 	const exitCommand = 6;
 	const closeAllCommand = 13;
@@ -139,7 +139,12 @@
 			if (table.contextMenu !== undefined)
 				state.ContextMenu = { NodeChildren: table.contextMenu };
 			if (table.bar !== false)
-				state.CommandBar = { NodeChildren: [{ Id: viewModeCommand, Caption: 'View mode' }] };
+				state.CommandBar = {
+					// A table's `barEntries` stand after its View mode, as the server writes them.
+					NodeChildren: [{ Id: viewModeCommand, Caption: 'View mode' }, ...(table.barEntries ?? [])],
+					// What is looked for in it: the bar has a search field (`search`, its text).
+					...(table.search !== undefined ? { Search: table.search } : {}),
+				};
 			return {
 				NodeType: 'ClientForm', ControlId: tab.id * 100, Key: `form${tab.id}`,
 				// A tab's `bar` is the form's own command bar: its entries as the server writes them.
@@ -319,6 +324,12 @@
 				const notebook = controlOf(this.tab()?.controls ?? [], params.Control);
 				if (notebook !== undefined)
 					notebook.State = { ...notebook.State, ActivePage: params.Args?.Page };
+			}
+			// What is looked for is held, and the bar offers now what the scenario says it does (`onSearch`: an entry's change,
+			// by its Id), as a server whose list moved off its row would.
+			else if (params.Event === Event.Search) {
+				table.search = params.Args?.Text ?? '';
+				table.barEntries = (table.barEntries ?? []).map((entry) => ({ ...entry, ...scenario.onSearch?.[entry.Id] }));
 			}
 			else if (table !== undefined && scenario.opens !== undefined && params.Event === Event.Open && params.Args?.Column === undefined)
 				this.tabs.push({ id: this.tabs.length + 1, ...scenario.opens }), this.active = this.tabs.length;

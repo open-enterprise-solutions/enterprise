@@ -126,8 +126,16 @@ export class CommandBar {
 			return;
 		this.drawn = drawn;
 		this.entries = entries;
-		this.element.replaceChildren(...entries.map((entry) => this.entry(entry)), this.overflow,
-			...(searched && this.search ? [this.search] : []));
+		// The search field stays where it stands and the rest is drawn ahead of it: taken off the page and put back, it
+		// would lose the focus, and the letters typed next with it.
+		const search = searched ? this.search : undefined;
+		for (const child of [...this.element.children]) {
+			if (child !== search)
+				child.remove();
+		}
+		if (search !== undefined && search.parentElement !== this.element)
+			this.element.append(search);
+		this.element.prepend(...entries.map((entry) => this.entry(entry)), this.overflow);
 		this.element.hidden = entries.length === 0 && !searched;
 		this.fit();
 	}
@@ -147,7 +155,7 @@ export class CommandBar {
 	}
 
 	/**
-	 * The search field, made once — the same element put back at every drawing, so what is being typed stays — and the
+	 * The search field, made once — the same element left standing at every drawing, so what is being typed stays — and the
 	 * text the server holds put into it, unless the person is typing there: what they typed is newer than the answer.
 	 * @param {string} text
 	 */
