@@ -8,6 +8,8 @@
 #include <wx/popupwin.h>
 #include <wx/dcbuffer.h>
 #include <wx/settings.h>   // wxSystemSettings::GetAppearance — the look in force
+#include <wx/config.h>     // the panel's view, kept on this machine
+#include "deskgui/univ/menu.h"   // the panel's own menu — its three views (ibMenu, as the window takes it)
 
 #include "core/style/style.h"   // ibStyle::Platform — the panel's colours
 #include "deskgui/typeconv.h"
@@ -34,6 +36,30 @@ static wxColour StyleColour(ibStyleItem item)
 {
 	return typeConv::ColourToWxColour(std::get<ibColour>(ibStyle::Platform().Get(item,
 		wxSystemSettings::GetAppearance().IsDark() ? ibStyleLook::Dark : ibStyleLook::Light)));
+}
+
+// THE PANEL'S VIEW — how a section is drawn: its picture and caption, its picture alone (a narrow column, the caption on
+// hover) or its caption alone. The person's choice, from the panel's own menu; the client's, kept on this machine as the
+// theme is (wxConfig — the browser keeps its own the same way, window/sections.js), numbered in the order the menu lists
+// them. None chosen: pictures and captions.
+enum class ibSectionsView {
+	PicturesAndCaptions = 0,
+	Pictures            = 1,
+	Captions            = 2,
+};
+
+constexpr const wxChar* kSectionsViewEntry = wxT("SectionsView");
+
+static ibSectionsView KeptSectionsView()
+{
+	switch (wxConfig::Get()->ReadLong(kSectionsViewEntry, static_cast<long>(ibSectionsView::PicturesAndCaptions))) {
+	case static_cast<long>(ibSectionsView::Pictures):
+		return ibSectionsView::Pictures;
+	case static_cast<long>(ibSectionsView::Captions):
+		return ibSectionsView::Captions;
+	default:
+		return ibSectionsView::PicturesAndCaptions;
+	}
 }
 
 // A link's picture as an icon — what a link draws.
@@ -116,6 +142,7 @@ class ibSubSystemWindow : public ibWindow {
 			m_mainWindow(mainWindow), m_bitmap(ibProtocolPicture(section, ibProtocol::ibSchema::ibSections::Picture)), m_eventType(wxEVT_BUTTON) {
 
 			SetLabel(section.GetString(ibProtocol::ibSchema::ibSections::Title));
+			ApplyView();
 
 			m_normalFont = *wxNORMAL_FONT;
 			m_selectedFont = *wxNORMAL_FONT;
@@ -130,6 +157,12 @@ class ibSubSystemWindow : public ibWindow {
 		}
 
 		virtual wxWindow* GetMainWindowOfCompositeControl() override { return m_mainWindow; }
+
+		// Its caption on hover when the panel draws pictures alone — the only place it is then said.
+		void ApplyView() {
+			SetToolTip(m_mainWindow->GetView() == ibSectionsView::Pictures ? GetLabel() : wxString());
+			Refresh();
+		}
 
 		// The section is shown by its own painting (bold, lighter fill when open); a focus ring on top of
 		// that is macOS drawing the blue ring around a button that was clicked.
@@ -364,8 +397,20 @@ class ibSubSystemWindow : public ibWindow {
 
 			int text_offset;
 			int bitmap_offset = 0;
+			const ibSectionsView view = m_mainWindow->GetView();
 
-			if (m_bitmap.IsOk()) {
+			if (view == ibSectionsView::Pictures) {
+				// The picture alone, in the middle of the button; the caption is its tooltip (ApplyView).
+				if (m_bitmap.IsOk())
+					dc.DrawBitmap(m_bitmap,
+						tab_x + (tab_width - m_bitmap.GetLogicalWidth()) / 2,
+						drawn_tab_yoff + (drawn_tab_height / 2) - (m_bitmap.GetLogicalHeight() / 2),
+						true);
+				dc.DestroyClippingRegion();
+				return;
+			}
+
+			if (m_bitmap.IsOk() && view == ibSectionsView::PicturesAndCaptions) {
 
 				bitmap_offset = tab_x + ibControl::FromDIP(8);
 
@@ -868,7 +913,14 @@ public:
 		// The navigation ground — one tier between the chrome and the page's content (#DDE4E8 in the light). Was
 		// ibAUI_DEFAULT_COLOUR (dark navy) lightened — read as a muddy mid-grey. Taken again when the look changes.
 		ibWindow::SetBackgroundColour(StyleColour(ibStyleItem::Navigation));
+
+		Bind(wxEVT_CONTEXT_MENU, &ibSubSystemWindow::OnContextMenu, this);
 	}
+
+	ibSectionsView GetView() const { return m_view; }
+
+	// The column's width in a view: a square button's for pictures alone, the captions' for the other two.
+	int GetViewWidth() const { return FromDIP(m_view == ibSectionsView::Pictures ? ms_picture_width : ms_text_width); }
 
 protected:
 
@@ -885,6 +937,38 @@ protected:
 			text_height_total += ms_text_height;
 		}
 		event.Skip();
+	}
+
+	// The panel's own menu — its three views, the one in force checked; another chosen is kept and drawn at once.
+	void OnContextMenu(wxContextMenuEvent& WXUNUSED(event)) {
+		const std::pair<ibSectionsView, wxString> views[] = {
+			{ ibSectionsView::PicturesAndCaptions, _("Pictures and captions") },
+			{ ibSectionsView::Pictures,            _("Pictures only") },
+			{ ibSectionsView::Captions,            _("Captions only") },
+		};
+		ibMenu menu;
+		for (const auto& [view, caption] : views)
+			menu.AppendRadioItem(wxID_HIGHEST + 1 + static_cast<int>(view), caption)->Check(view == m_view);
+		const int picked = GetPopupMenuSelectionFromUser(menu);
+		for (const auto& [view, caption] : views) {
+			if (picked == wxID_HIGHEST + 1 + static_cast<int>(view))
+				SetView(view);
+		}
+	}
+
+	void SetView(ibSectionsView view) {
+		if (view == m_view)
+			return;
+		m_view = view;
+		wxConfig::Get()->Write(kSectionsViewEntry, static_cast<long>(view));
+		for (ibSubSystemButton* button : m_arrayPageButton)
+			button->ApplyView();
+		// The column takes the view's width: the pane is sized by the manager that docks it.
+		if (ibAuiManager* const manager = ibAuiManager::GetManager(this)) {
+			ibAuiPaneInfo& pane = manager->GetPane(this);
+			pane.MinSize(GetViewWidth(), 25).BestSize(GetViewWidth(), -1);
+			manager->Update();
+		}
 	}
 
 	void OnEventButton(wxCommandEvent& event) {
@@ -924,9 +1008,11 @@ private:
 
 	ibSubSystemButton* m_activeButton;
 	Opener             m_open;
+	ibSectionsView     m_view = KeptSectionsView();
 
 	static const int ms_text_height = 35;
 	static const int ms_text_width = 200;
+	static const int ms_picture_width = 44;
 
 	std::vector<ibSubSystemButton*> m_arrayPageButton;
 
@@ -972,20 +1058,21 @@ void ibFrontendMainFrameWorkspace::CreateSubSystem()
 		m_infoSection.Name(wxT("section"));
 		m_infoSection.Left();
 		m_infoSection.CaptionVisible(false);
-		m_infoSection.MinSize(200, 25);
 		m_infoSection.Movable(false);
 		m_infoSection.Dockable(false);
 		m_infoSection.Fixed();
 
 		// A link opens its item through the schema's own command — Open {Item, Type}.
-		m_mgr.AddPane(
-			new ibSubSystemWindow(this, wxID_ANY, shown, [this](long long item, int type) {
+		ibSubSystemWindow* const panel = new ibSubSystemWindow(this, wxID_ANY, shown, [this](long long item, int type) {
 				ibProtocolNode open, answer;
 				open.SetValue(ibProtocol::ibSchema::Schema, static_cast<int>(ibProtocol::ibSchema::ibKind::Sections))
 					.SetValue(ibProtocol::ibSchema::Command, static_cast<int>(ibProtocol::ibSchema::ibCommand::Open));
 				open.Child(ibProtocol::ibSchema::Args).SetValue(ibProtocol::ibSchema::ibSections::Item, item).SetValue(ibProtocol::ibSchema::ibSections::Type, type);
 				return Call(ibProtocol::ibMethod::Schema, open, answer);
-			}), m_infoSection);
+			});
+		// As wide as the view kept on this machine draws it.
+		m_infoSection.MinSize(panel->GetViewWidth(), 25);
+		m_mgr.AddPane(panel, m_infoSection);
 		m_mgr.Update();
 	}
 }

@@ -19144,3 +19144,19 @@ msgstr "Колір лінії навколо рамки малюнка. Якщо
 #: src/engine/frmclient/win/editor/gridEditor/gridProperty.cpp
 msgid "The picture shown: one of the engine's, one of the application's (read anew where the template is taken out of it, so a change to it shows), or one from a file, kept in the template."
 msgstr "Картинка, що показується: платформна, із застосунку (читається заново, коли макет береться із застосунку, тому її зміну видно) або з файлу, що зберігається в макеті."
+
+
+#: src/engine/appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp
+#: src/engine/webserver/www/src/window/sections.js
+msgid "Pictures and captions"
+msgstr "Картинки й підписи"
+
+#: src/engine/appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp
+#: src/engine/webserver/www/src/window/sections.js
+msgid "Pictures only"
+msgstr "Лише картинки"
+
+#: src/engine/appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp
+#: src/engine/webserver/www/src/window/sections.js
+msgid "Captions only"
+msgstr "Лише підписи"

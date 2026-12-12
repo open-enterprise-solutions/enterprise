@@ -136,6 +136,22 @@ html, body {
 	outline-offset: 2px;
 }
 
+/* The panel's views (window/sections.js): pictures alone — a narrow column of square buttons, the title on hover; titles
+   alone — no pictures. */
+.sections.pictures {
+	width: 44px;
+}
+
+.sections.pictures .section {
+	justify-content: center;
+	padding: 0;
+}
+
+.sections.pictures .section .title,
+.sections.captions .section img {
+	display: none;
+}
+
 /* A section's page — beside the panel, over the rest of the window, where the script places it; it scrolls both
    ways. The navigation's column, 50px, the actions'. It shows in a moment and goes the same way, as the thin client's
    fades. A closed one keeps the popover's own display: none. */
