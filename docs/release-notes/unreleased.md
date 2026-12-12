@@ -1306,6 +1306,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
   machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
   compiled as UTF-8 now.
+- **A switch can have an *All* item over MCP and in the designer.** An item with a `null` or an empty `value` in
+  `form_set {property: "Choices"}` is the empty value of the field's type - an enumeration's empty reference, which
+  turns a filter off. `null` had the whole list refused, and an empty text was taken as one of the members. In the
+  designer the *Choices* window offers *<empty>* after an enumeration's members; *Fill* does not add it (#876).
 - **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
   end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
   under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a
