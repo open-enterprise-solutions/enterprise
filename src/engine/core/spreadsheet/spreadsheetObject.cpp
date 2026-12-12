@@ -716,6 +716,13 @@ void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibStri
 	m_spreadsheetDesc.SetCellDetailsParameter(row, col, s);
 }
 
+bool ibSpreadsheetObject::GetCellDetails(int row, int col, ibVariant& value) const
+{
+	ibString parameter;
+	GetCellDetailsParameter(row, col, parameter);
+	return !parameter.IsEmpty() && GetParameter(parameter, value);
+}
+
 // (⚠ NO `OpenCellDetailsParameter` HERE ANY MORE. Opening a value is the RUNTIME's — a caller asks
 //  the cell what it is bound to and shows that value, which is the two lines this verb wrapped. A
 //  sheet that also knew how to open things was a door in front of a door, and the door belonged to

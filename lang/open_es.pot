@@ -16586,7 +16586,7 @@ msgid "On detail processing"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/gridBox.h:249
-msgid "When a cell is clicked - before its value is opened or detailed"
+msgid "When a cell is clicked - before its value is opened or detailed. Details: the value the cell was composed from, Undefined for a cell with none."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/gridBoxDetail.cpp:232

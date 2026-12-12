@@ -243,11 +243,13 @@ private:
 	// written against "detail processing" still means what it meant.
 	//
 	// ⚠ `StandardProcessing` cleared takes the default away entirely: no choice, no value opened. The
-	// row and the column travel because a handler doing its own thing must know WHICH cell was hit.
+	// row and the column travel because a handler doing its own thing must know WHICH cell was hit —
+	// and `Details`, the value the cell was composed from (its details parameter's), because that is
+	// what a handler acts on: it opens it, or a report filtered by it, without rebuilding the cell.
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl*     m_eventOnDetailProcessing = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent,
-		ibT("OnDetailProcessing"), _("On detail processing"), _("When a cell is clicked - before its value is opened or detailed"),
-		std::vector<ibString>{ ibT("Control"), ibT("Row"), ibT("Column"), ibT("StandardProcessing") });
+		ibT("OnDetailProcessing"), _("On detail processing"), _("When a cell is clicked - before its value is opened or detailed. Details: the value the cell was composed from, Undefined for a cell with none."),
+		std::vector<ibString>{ ibT("Control"), ibT("Row"), ibT("Column"), ibT("Details"), ibT("StandardProcessing") });
 
 	// A click on a cell, forwarded to the event above — the client's Cell event (OnClientEvent). Row and
 	// column count from 0 here, as the sheet counts them and as the handler has always been given them.
