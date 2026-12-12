@@ -195,6 +195,7 @@ struct ibSpreadsheetCellDescription {
 		m_row_size = rhs->m_row_size;
 		m_col_size = rhs->m_col_size;
 		m_fitMode = rhs->m_fitMode;
+		m_bySelectedColumns = rhs->m_bySelectedColumns;
 		m_isReadOnly = rhs->m_isReadOnly;
 		m_fillSetType = rhs->m_fillSetType;
 		m_value = rhs->m_value;
@@ -239,7 +240,8 @@ struct ibSpreadsheetCellDescription {
 			&& m_backgroundColour == rhs.m_backgroundColour
 			&& m_textColour == rhs.m_textColour
 			&& m_borderAt[0] == rhs.m_borderAt[0] && m_borderAt[1] == rhs.m_borderAt[1] && m_borderAt[2] == rhs.m_borderAt[2] && m_borderAt[3] == rhs.m_borderAt[3]
-			&& m_fitMode == rhs.m_fitMode;
+			&& m_fitMode == rhs.m_fitMode
+			&& m_bySelectedColumns == rhs.m_bySelectedColumns;
 	}
 
 	unsigned int m_row, m_col;
@@ -272,6 +274,10 @@ struct ibSpreadsheetCellDescription {
 	ibSpreadsheetBorderDescription m_borderAt[4]; //left, right, top, bottom
 	int m_row_size = 1, m_col_size = 1;
 	ibFitMode m_fitMode = ibFitMode::Mode_Auto;
+	// Aligned across the run of cells around it that say the same, not across the cell alone: a heading written in the
+	// first narrow column and centred over the whole sheet. The run is laid out where an area lands on a sheet
+	// (ibSpreadsheetDescription::SpanSelectedColumns), when the row is whole.
+	bool m_bySelectedColumns = false;
 	bool m_isReadOnly = false;
 	ibSpreadsheetFillType m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 	ibString m_detailsParameter;
@@ -1234,6 +1240,17 @@ struct ibSpreadsheetDescription {
 	void SetCellReadOnly(int row, int col, bool isReadOnly = true) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr) cell->m_isReadOnly = isReadOnly;
+	}
+
+	// …and whether it is aligned by selected columns, read without making the cell as IsCellReadOnly is
+	bool IsCellBySelectedColumns(int row, int col) const {
+		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
+		return cell != nullptr && cell->m_bySelectedColumns;
+	}
+
+	void SetCellBySelectedColumns(int row, int col, bool bySelectedColumns = true) {
+		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
+		if (cell != nullptr) cell->m_bySelectedColumns = bySelectedColumns;
 	}
 
 	// ------ cell brake accessors

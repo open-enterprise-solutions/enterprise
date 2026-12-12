@@ -15841,6 +15841,14 @@ msgstr "Текст ячейки: постоянный текст для ячей
 msgid "Read only"
 msgstr "Только чтение"
 
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "By selected columns"
+msgstr "По выделенным колонкам"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Whether the text is aligned across the run of cells beside it that are set the same, not across the cell alone: a heading written in a narrow first column and centred over the page. The run is laid out on the finished document, when the area is put into it. Off by default."
+msgstr "Выравнивать ли текст по ряду соседних ячеек с тем же свойством, а не по одной ячейке: заголовок в узкой первой колонке по центру всей страницы. Ряд складывается в готовом документе, когда в него выводится область. По умолчанию выключено."
+
 #: src/engine/frmclient/win/editor/gridEditor/gridEditor.h:606
 msgid "Whether the user can edit the cell when the document is shown editable. Off by default."
 msgstr "Может ли пользователь редактировать ячейку, когда документ показан в режиме редактирования. По умолчанию выключено."
