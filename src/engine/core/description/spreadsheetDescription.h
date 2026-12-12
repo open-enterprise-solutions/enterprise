@@ -383,7 +383,9 @@ struct ibSpreadsheetAnchor {
 // is its type's content, kept apart from the box and read by its type, so a type is added — a text, a chart — with no
 // change to how a drawing is kept, and a reader that does not know a type steps over it. The number is what a sheet
 // stores: appended, never inserted.
-enum ibSpreadsheetDrawingType {
+// Of the width it is written in (an int32): a type a later build adds is a value this one may meet without naming it —
+// the reader steps over it — and an enum with no type of its own holds nothing past its names' bits.
+enum ibSpreadsheetDrawingType : int {
 	ibDrawingType_Picture = 0   // a picture (ibSpreadsheetPictureDescription)
 };
 

@@ -2041,7 +2041,9 @@ TEST(SpreadsheetDocument, Drawing_APictureTakesItsPictureAtItsOwnSizeAndHowItFil
 	EXPECT_EQ(2, drawn.m_picture.m_picture.GetSize().m_height);
 	EXPECT_EQ(ibPictureType::eFromFile, drawn.m_picture.m_pictureDesc.m_type);
 
-	const ibValuePicture* const read = Member(logo, wxT("Picture")).ConvertToType<ibValuePicture>();
+	// Held: the picture a property hands out lives as long as the value holding it — a temporary's is gone at the `;`.
+	const ibValue held = Member(logo, wxT("Picture"));
+	const ibValuePicture* const read = held.ConvertToType<ibValuePicture>();
 	ASSERT_NE(nullptr, read);
 	EXPECT_EQ("logo.svg", read->GetPictureDesc().m_img_data.m_img_name);
 	EXPECT_EQ(ibPictureSize_Natural, Member(logo, wxT("PictureSize")).ConvertToEnumValue<ibSpreadsheetPictureSize>());
