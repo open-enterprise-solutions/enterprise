@@ -159,6 +159,21 @@ void AppendFields(const ibSourceDataObject::ibSourceExplorer* fields, const ibSo
 	}
 }
 
+// ⭐ THE REFERENCE OF THE OBJECT ITSELF, where what is held leaves it out of its fields: an object lists what is filled in
+// it, and its identity is not. It is a field to narrow BY all the same - what belongs to the very item the form edits
+// (its accounts, its contracts) is chosen by the owner, and the owner is that item (#877). Read through the same hop as
+// any field; empty until the item is written, and nothing belongs to it yet. A reference held lists it among its fields.
+const ibValueMetaObjectAttributeBase* OwnReference(const ibSourceDataObject* held)
+{
+	const ibValueMetaObjectRecordDataRef* object = held != nullptr
+		? dynamic_cast<const ibValueMetaObjectRecordDataRef*>(held->GetSourceGenericObject()) : nullptr;
+	const ibValueMetaObjectAttributeBase* reference = object != nullptr ? object->GetDataReference() : nullptr;
+	if (reference == nullptr)
+		return nullptr;
+	const ibSourceDataObject::ibSourceExplorer* fields = held->GetSourceExplorer();
+	return fields == nullptr || fields->FindById(reference->GetColumnId()) == nullptr ? reference : nullptr;
+}
+
 // ⭐⭐ WHAT A REFERENCE TYPE NAMES — the metaobject of the kind asked, or none. One look-up, so "what counts
 // as a reference" and "what counts as gone" are said once for every question below. The type's own ctor holds
 // its metaobject: one probe by the id, where the tree was walked for the metaId the id carries.
@@ -206,7 +221,7 @@ bool AcceptsAnyOf(const ibValueMetaObjectAttributeBase* field, const ibTypeDescr
 
 // ⭐ A FIELD STANDING BESIDE THIS ONE — whoever holds it: an object's attribute (its holder's, and for a column the
 // header's too: HolderAttributes), or what a control reaches through the form, its source (#616): an attribute of the
-// form, and a field of what it holds.
+// form, and a field of what it holds - the reference of an object held among them.
 std::vector<ibChoiceHolderField> ibChoiceHolderFields(const ibPropertyObject* owner)
 {
 	std::vector<ibChoiceHolderField> out;
@@ -223,6 +238,11 @@ std::vector<ibChoiceHolderField> ibChoiceHolderFields(const ibPropertyObject* ow
 		const ibSourceDescription path(node->GetSourceId());
 		out.push_back(ibChoiceHolderField{ path, node->GetColumn(), node->GetSourceName() });
 		const ibSourceDataObject* held = HeldSource(*form, node->GetSourceId());
+		if (const ibValueMetaObjectAttributeBase* reference = OwnReference(held)) {
+			ibSourceDescription own(path);
+			own.AppendSource(reference->GetColumnId());
+			out.push_back(ibChoiceHolderField{ own, reference, node->GetSourceName() + ibT(".") + reference->GetName() });
+		}
 		AppendFields(held != nullptr ? held->GetSourceExplorer() : nullptr, path, node->GetSourceName(), out);
 	}
 
