@@ -1050,6 +1050,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **Text typed into a field finds no more than its choice form shows.** The choice parameters — the attribute's
   and the field's own — narrowed the choice form but not the search by typed text or the quick choice, so a
   contract of another counterparty could be typed in.
+- **`ChoiceDataGetProcessing` is told what the field narrows the choice by.** `Parameters.Filter` holds the field's
+  choice parameters, so a procedure that fills the list itself offers only what the field admits. It was told the
+  typed text alone.
 - **The designer's choice parameters dialog shows the parameter picked in a row, and the form wizard opens with a
   kind checked.** A drop-down list showed its first item without choosing it, and a group of radio buttons came up
   with none on.

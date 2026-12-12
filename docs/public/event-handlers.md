@@ -66,7 +66,7 @@ A manager raises events of its own. A handler takes them with a manager type as 
 | Event | Raised | The answer |
 |---|---|---|
 | `FormGetProcessing(Form, Cancel)` | when a form of the object has been made: rights checked, form module initialised, nothing shown yet | `Cancel = True`: the form is not handed out |
-| `ChoiceDataGetProcessing(ChoiceData, Parameters, StandardProcessing)` | on a quick choice or on text typed into a reference field (catalogs, documents, charts, enumerations, scheduled jobs). `Parameters.SearchString` is the text typed | `StandardProcessing = False`: the list offered is the `ChoiceData` array the procedure filled, and no search runs |
+| `ChoiceDataGetProcessing(ChoiceData, Parameters, StandardProcessing)` | on a quick choice or on text typed into a reference field (catalogs, documents, charts, enumerations, scheduled jobs). `Parameters.SearchString` is the text typed; `Parameters.Filter` is a structure of the field's choice parameters — the name and the value each is held to, empty when nothing narrows the choice | `StandardProcessing = False`: the list offered is the `ChoiceData` array the procedure filled, and no search runs |
 | `JobProcessing(Job)` | on every run of a scheduled job (`ScheduledJobManager`) | — |
 
 `FormGetProcessing` is raised for every metatype that has a manager module. `ChoiceDataGetProcessing` is
