@@ -14,8 +14,7 @@ void ibSchemaAbout::Build(const ibSession& session, const ibDataNode& /*args*/, 
 
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Build, static_cast<std::int32_t>(GetBuildId()));
 	// The platform's version, on the root's Version as a plugin's row says its own (core/build.h).
-	result.SetValue(ibProtocol::ibSchema::ibAbout::Version,
-		ibString::Format(ibT("%d.%d.%d"), OES_VERSION_MAJOR, OES_VERSION_MINOR, OES_VERSION_RELEASE));
+	result.SetValue(ibProtocol::ibSchema::ibAbout::Version, FormatVersion(GetBuildVersion()));
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 	result.SetValue(ibProtocol::ibSchema::ibAbout::User, session.GetUserInfo().m_strUserName);
 	if (applicationInstance == nullptr)

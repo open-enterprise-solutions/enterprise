@@ -66,6 +66,17 @@ void CalculateBuildId()
 	s_buildId = build_id;
 }
 
+ibVersionId GetBuildVersion()
+{
+	return version_generate(OES_VERSION_MAJOR, OES_VERSION_MINOR, OES_VERSION_RELEASE);
+}
+
+ibString FormatVersion(ibVersionId version)
+{
+	// version_generate read back.
+	return ibString::Format(ibT("%u.%u.%u"), version / 1000, version % 1000 / 100, version % 100);
+}
+
 unsigned int GetBuildId()
 {
 	// Computed from __DATE__, so every caller would compute the same number — the

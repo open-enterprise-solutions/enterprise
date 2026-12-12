@@ -26,6 +26,12 @@ enum ibProgramVersion {
 	version_oes_last  = version_generate(2, 0, 0)
 };
 
+// THE PLATFORM'S VERSION — the three numbers above as one (version_generate) — and a version spelled out, "2.0.0": what
+// the About box, the journal's first line and the window beside its title say, of the platform and of an application's
+// compatibility version alike.
+CORE_API ibVersionId GetBuildVersion();
+CORE_API ibString FormatVersion(ibVersionId version);
+
 // THE BUILD — its number: the days from 2018-01-01 to the day it was compiled, the VERSION, stable across a day of
 // rebuilds; one for the engine and its clients alike.
 CORE_API unsigned int GetBuildId();

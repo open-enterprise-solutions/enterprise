@@ -238,6 +238,9 @@ namespace ibProtocol {
 		inline constexpr const char* Raise      = "Raise";      // the client's window raised — a debugger left its loop
 		inline constexpr const char* Title      = "Title";
 		inline constexpr const char* Status     = "Status";
+		// Drawn small beside the title: the application's compatibility version and the platform build serving it.
+		inline constexpr const char* Version    = "Version";
+		inline constexpr const char* Platform   = "Platform";
 		inline constexpr const char* Menu       = "Menu";       // ibMenu each
 		inline constexpr const char* Tabs       = "Tabs";       // ibTab each
 		inline constexpr const char* ActiveTab  = "ActiveTab";

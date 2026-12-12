@@ -8,6 +8,7 @@
 #include "backend/backend_form.h"
 #include "backend/backend_picture.h"
 #include "backend/debugger/debugServer.h"   // a script's failure sent to the studio (BackendError)
+#include "backend/metaData.h"   // the application's caption — the title when no script set one
 #include "core/picturePredefined.h"
 #include "backend/session/session.h"
 #include "backend/session/workerPool.h"   // Await / Wake — a question waits in the session's pool
@@ -348,6 +349,16 @@ bool ibClientFrame::Respond(const std::string& id, const ibDataNode& response)
 ibBackendValueForm* ibClientFrame::ActiveWindow() const
 {
 	return ActiveForm();
+}
+
+ibString ibClientFrame::GetTitle() const
+{
+	if (!m_title.IsEmpty())
+		return m_title;
+	const auto session = GetSession();
+	const ibMetaData* const metaData = session != nullptr ? session->GetMetaData() : nullptr;
+	const ibValueMetaObject* const root = metaData != nullptr ? metaData->GetRootMetaObject() : nullptr;
+	return root != nullptr ? root->GetSynonym() : ibString();
 }
 
 ibValueForm* ibClientFrame::ActiveForm() const

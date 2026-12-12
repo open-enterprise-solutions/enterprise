@@ -1139,6 +1139,14 @@ void ibFrontendMainFrame::Draw(const ibProtocolNode& answer)
 	}
 	if (GetStatusBar() != nullptr && (whole || patch.Has(ibProtocol::ibFrame::Status)))
 		SetStatusText(frame.GetString(ibProtocol::ibFrame::Status));
+	if (GetStatusBar() != nullptr && (whole || patch.Has(ibProtocol::ibFrame::Version) || patch.Has(ibProtocol::ibFrame::Platform))) {
+		// The application's version, then the platform's that serves it.
+		wxString versions = frame.GetString(ibProtocol::ibFrame::Version);
+		const wxString platform = frame.GetString(ibProtocol::ibFrame::Platform);
+		if (!platform.IsEmpty())
+			versions += (versions.IsEmpty() ? wxString() : wxString(wxT(" \u00B7 "))) + wxT("OES ") + platform;
+		SetStatusText(versions, ibDocBottomStatusBar::FieldVersions);
+	}
 
 	if (whole || patch.Has(ibProtocol::ibFrame::Menu))
 		DrawMenu(frame.FindChild(ibProtocol::ibFrame::Menu));
@@ -2400,16 +2408,29 @@ const int kAssistantFieldWidth = 210;
 ibDocBottomStatusBar::ibDocBottomStatusBar(wxWindow* parent, wxWindowID id, long style, const wxString& name)
 	: ibStatusBar(parent, id, style, name)
 {
-	// -1 is "share what is left"; a positive number is a fixed width. So the message
-	// grows with the window and the lamp keeps its place at the right-hand end.
-	const int widths[FieldCount] = { -1, kAssistantFieldWidth };
+	// -1 is "share what is left"; a positive number is a fixed width. So the message grows with the window, and the
+	// fields after it take a width only once they say something (DoUpdateStatusText).
+	const int widths[FieldCount] = { -1, 0, 0 };
 	SetFieldsCount(FieldCount);
 	SetStatusWidths(FieldCount, widths);
 
 	// wxSB_FLAT for the lamp: a sunken border around a field that is usually empty
 	// draws a box on the bar for no reason.
-	const int styles[FieldCount] = { wxSB_NORMAL, wxSB_FLAT };
+	const int styles[FieldCount] = { wxSB_NORMAL, wxSB_FLAT, wxSB_FLAT };
 	SetStatusStyles(FieldCount, styles);
+}
+
+void ibDocBottomStatusBar::DoUpdateStatusText(int number)
+{
+	if (number == FieldVersions || number == FieldAssistant) {
+		// The versions as wide as their text with a margin each side, the lamp its own width - each none while it says
+		// nothing: with the assistant off the versions stand at the right-hand end.
+		const wxString versions = GetStatusText(FieldVersions);
+		const int widths[FieldCount] = { -1, versions.IsEmpty() ? 0 : GetTextExtent(versions).GetWidth() + 16,
+			GetStatusText(FieldAssistant).IsEmpty() ? 0 : kAssistantFieldWidth };
+		SetStatusWidths(FieldCount, widths);
+	}
+	ibStatusBar::DoUpdateStatusText(number);
 }
 
 void ibDocBottomStatusBar::DrawStatusField(wxDC& dc, const wxRect& rect, int n, int flags)

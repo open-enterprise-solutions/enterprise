@@ -662,7 +662,7 @@ void ibCommunicator::Take(const ibProtocolNode& answer)
 		m_frame = answer.Clone({ ibProtocol::ibFrame::Title, ibProtocol::ibFrame::Status, ibProtocol::ibFrame::Language,
 			ibProtocol::ibFrame::ActiveTab, ibProtocol::ibFrame::Schemas, ibProtocol::ibFrame::Templates,
 			ibProtocol::ibFrame::Menu, ibProtocol::ibFrame::MetaData, ibProtocol::ibFrame::View, ibProtocol::ibFrame::Tabs,
-			ibProtocol::ibFrame::Request });
+			ibProtocol::ibFrame::Request, ibProtocol::ibFrame::Version, ibProtocol::ibFrame::Platform });
 		m_views.clear();
 	}
 	m_number = answer.GetInt(ibProtocol::ibFrame::Frame);
