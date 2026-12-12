@@ -483,6 +483,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A form says which form it is.** A form's new `FormName`, read only, is its full name in the metadata, the one its
+  module shows in a call stack (`Catalog.Goods.Form.ItemForm`); a form made in code answers an empty string. A module
+  that is handed a form - the one a value was chosen in, the one that owns this one - tells which it is by that name.
 - **A sheet a form's code makes read-only or editable changes at once.** `ReadOnly` set on a spreadsheet document on
   show turned the sheet's editing neither off nor on until the sheet was replaced; now each client follows it with the
   sheet it holds, nothing read again.
