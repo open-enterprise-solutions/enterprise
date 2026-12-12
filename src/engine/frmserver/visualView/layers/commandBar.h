@@ -53,6 +53,8 @@ struct ibCommandEntry {
 	// The bar's default command, drawn standing out: an item's Default, or the action's own (an object form's
 	// «… and close», AutoFill).
 	bool                    isDefault;
+	// Drawn pressed — an item's Checked: a command that turns a mode on and off shows the mode is on.
+	bool                    checked;
 	// What the author put on the bar for it — a command or a submenu; nullptr for a standard action and an object's
 	// command.
 	const ibValueLayerObject* item;
@@ -74,9 +76,9 @@ struct ibCommandEntry {
 	// menu), pressed where the data is, or Delete in a field of a list would delete the row.
 	ibString                shortcut;
 	ibCommandEntry() : id(ibNOT_FOUND), representation(ibRepresentation_Auto), enabled(true), isDefault(false),
-		item(nullptr), kind(ibCommandEntryKind_Command), filterLine(0) {}
+		checked(false), item(nullptr), kind(ibCommandEntryKind_Command), filterLine(0) {}
 	ibCommandEntry(const ibActionId& i, const ibString& c, const ibPictureDescription& p, ibRepresentation r, bool en = true, const ibValueLayerObject* it = nullptr)
-		: id(i), caption(c), picture(p), representation(r), enabled(en), isDefault(false), item(it),
+		: id(i), caption(c), picture(p), representation(r), enabled(en), isDefault(false), checked(false), item(it),
 		  kind(ibCommandEntryKind_Command), filterLine(0) {}
 
 	// A command of the author's with nothing alive to run — bound to nothing, or to a command since gone: the studio
@@ -109,6 +111,7 @@ public:
 	void SetEnabled(bool value) { m_propertyEnabled->SetValue(value); }
 	bool IsVisible() const { return m_propertyVisible->GetValueAsBoolean(); }
 	bool IsDefault() const { return m_propertyDefault->GetValueAsBoolean(); }
+	bool IsChecked() const { return m_propertyChecked->GetValueAsBoolean(); }
 	// Available by the feature options it names — false while all of them are off in this base. Beside
 	// Visible, never written into it.
 	bool IsAvailable() const { return m_propertyFeatureOptions->IsAvailable(); }
@@ -170,6 +173,11 @@ private:
 		_("Whether the item is shown on the bar."), true);
 	ibPropertyBoolean* m_propertyDefault = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_category, ibT("Default"), _("Default button"),
 		_("Whether the item is the bar's default command: drawn standing out, in the accent's colours, as a dialog's default button."), false);
+	// THE PRESSED STATE OF A TOGGLE — the item's own, as Enabled is: the form's code sets it when the command it runs turns
+	// a mode on or off, and what the studio sets is how the form opens. Pressing the item runs its command and nothing
+	// more; the state is never flipped behind the code's back.
+	ibPropertyBoolean* m_propertyChecked = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_category, ibT("Checked"), _("Checked"),
+		_("Whether the item is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the item runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."), false);
 	// The button's COMMAND-SOURCE property — the real picker (registered frontend editor ibPGCommandSourceProperty:
 	// a type glyph + a dialog of the form's command sources), the command-door twin of a control's ibPropertySource.
 	// Internal name MUST differ from the category name ("Command") — wxPropertyGrid keys categories and
@@ -260,6 +268,9 @@ private:
 class FRMSERVER_API ibValueCommandBar : public ibValueLayerObject, public ibFrontendCommandReceiver {
 public:
 
+	// ⭐ A SCRIPT'S VALUE OF ITS OWN (#804) — `CommandBar` of the form and of a table (ibValueFrame::FillFrameLayers): its
+	// members are its commands and submenus by their names, found at any depth, in place of its own properties.
+	ibValueCommandBar();
 	virtual ~ibValueCommandBar() {}
 
 	// The control that owns this bar — its action collection feeds AutoFill.
@@ -331,8 +342,13 @@ public:
 	virtual ibString GetClassName() const override { return ibT("CommandBar"); }
 	virtual ibString GetObjectTypeName() const override { return ibT("CommandBar"); }
 	virtual bool IsEditable() const override { return true; }
+	// …a member is an entry, by the name its row was appended under: none — one gone since (taken off in the studio).
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 private:
+
+	// Its entries as members, a row each under its name, to any depth.
+	void FillEntryMembers(ibMemberTable& helper) const;
 
 	// ⭐ THE QUICK-ACCESS FILTER LINES AS TOOLS — one per line the author marked, prepended to the
 	// bar by BuildCommands. Reads the SETTING IN FORCE every time; nothing is stored on the bar, so
