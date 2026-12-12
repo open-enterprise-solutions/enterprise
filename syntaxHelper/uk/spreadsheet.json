@@ -261,6 +261,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetDocument.AutoScale",
+      "name_local": "АвтоМасштаб",
+      "name_en": "AutoScale",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "AutoScale",
+      "description": "Чи зменшується аркуш на папері до ширини сторінки: де його колонки разом ширші за сторінку, друк і PDF малюють його дрібніше — лише дрібніше — доки вони не стануть на одну сторінку завширшки, а рядки йдуть за тим самим масштабом, і на сторінку їх уміщується більше. Аркуш, вужчий за сторінку, лишається свого розміру; поля не змінюються; розрив сторінки, про який просить аркуш, як і раніше починає сторінку. Хиба, доки скрипт не скаже інакше. Аркуш, складений для паперу — акт або відомість із багатьма вузькими колонками, — вмикає його.\n\nУ настільному клієнті попередній перегляд такого аркуша відкривається з позначеним «За шириною сторінки», а знята позначка друкує його у власному розмірі. На екрані нічого не змінюється. Властивість документа, як ReadOnly: з аркушем не зберігається. У коді ім'я англійське — AutoScale; українська назва тут для пошуку.",
+      "syntax_block": "Sheet.AutoScale = fit;",
+      "parameters": "Немає.",
+      "return_descr": "Булеве.",
+      "example": "Sheet.AutoScale = True;\nSheet.Print();   // одна сторінка завширшки",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.SpreadsheetDocument.Print", "cls.SpreadsheetDocument.PutVerticalPageBreak"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.LanguageCode",
       "name_local": "LanguageCode",
       "name_en": "LanguageCode",

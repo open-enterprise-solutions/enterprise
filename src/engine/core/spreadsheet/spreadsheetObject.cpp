@@ -774,7 +774,8 @@ bool ibSpreadsheetObject::SaveToFile(const ibString& strFileName)
 	if (format == nullptr)
 		return false;
 
-	return format->WriteFile(strFileName, m_spreadsheetDesc);
+	// The document whole: a format of pages reads how it goes on paper too (AutoScale).
+	return format->WriteDocumentFile(strFileName, *this);
 }
 
 #pragma endregion 

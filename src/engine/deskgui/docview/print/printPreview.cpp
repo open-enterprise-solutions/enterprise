@@ -41,6 +41,16 @@ wxPrintout* FitPrintoutToPageWidth(wxPrintout* printout, bool fit)
 	return printout;
 }
 
+// ⭐ THE SESSION'S CHOICE ADDS, IT DOES NOT TAKE AWAY: a printout that comes fitted — its document asks for it, a sheet
+// composed to go across one page (AutoScale) — stays fitted whatever the session last chose; the others take that choice.
+// Only the box, ticked or cleared in the preview, says it for the printout on show.
+wxPrintout* FitPrintoutAsTheSessionChose(wxPrintout* printout)
+{
+	if (const ibFitToPageWidthPrintout* fits = dynamic_cast<const ibFitToPageWidthPrintout*>(printout))
+		return FitPrintoutToPageWidth(printout, s_fitToPageWidth || fits->IsFitToPageWidth());
+	return printout;
+}
+
 } // namespace
 
 //----------------------------------------------------------------------------
@@ -228,8 +238,8 @@ ibPrintPreview::ibPrintPreview(wxPrintPreviewBase* preview)
 
 	// The session's last choice, on the printouts - nothing is laid out yet (that waits for the first page to be
 	// rendered), so telling them now is in time.
-	FitPrintoutToPageWidth(GetPrintout(), s_fitToPageWidth);
-	FitPrintoutToPageWidth(GetPrintoutForPrinting(), s_fitToPageWidth);
+	FitPrintoutAsTheSessionChose(GetPrintout());
+	FitPrintoutAsTheSessionChose(GetPrintoutForPrinting());
 }
 
 void ibPrintPreview::SetCurrentPage(int pageNum)
@@ -921,7 +931,7 @@ bool ibPrintPreviewControlBar::IsZoomOutEnabled() const
 
 wxPrintout* ibPrintPreviewFrame::ApplyFitToPageWidth(wxPrintout* printout)
 {
-	return FitPrintoutToPageWidth(printout, s_fitToPageWidth);
+	return FitPrintoutAsTheSessionChose(printout);
 }
 
 ibPrintPreviewFrame::ibPrintPreviewFrame(wxPrintPreviewBase* preview, wxWindow* parent, const wxString& title)

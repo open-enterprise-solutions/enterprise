@@ -119,7 +119,8 @@ stored in — `styles` (a look each: font, colours, alignment, borders, fit — 
 `border` — the line round it, as a cell's edge; `type` — what it shows, none or 0 a picture; `content` — the type's: a
 picture's `size`, 0 stretched, 1 proportional, 2 its own, its `picture`, a PNG's or an SVG's bytes, and its `source`,
 where it comes from as a picture property stores it, a file's without its bytes; a type a client does not know is drawn
-as its box alone), `freeze` — its `Rows`, on to its drawings' corners, and the `Version` it was read at; the first part of a
+as its box alone), `freeze` — its `Rows`, on to its drawings' corners, the `Version` it was read at, and
+`AutoScale` when it is printed shrunk to the page's width (the desktop's printout starts fitted); the first part of a
 template's, or of a sheet being edited, adds `Pictures` and `ClassPictures`, what a picture of it is chosen from, as a
 picture property's row; a cell
 or a field absent is the default. Whole, or the part of its rows `{Anchor, Count}` asks for (`Anchor` from 0; no
@@ -421,7 +422,7 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 12 SimpleChoice | `Value` — a field's number or date, with its type | `Value` — the one chosen; none — dismissed |
 | 13 ComposerSettings | a report's settings: `Settings` (the setting in force), `Composition` (what the report arranges, in its node form), `Fields` and `References` as ListSettings has them — the fields its query offers, no `Id`; `Error` | `Settings` — the setting edited; none — cancelled |
 | 14 Error | a script's failure: `Picture`, `Text` — the error with its call stack | `Act`: 1 close the window, 2 and send it to the studio debugging the base, 3 and close the client — each does the one before it too; none — 1 |
-| 15 Print | a script's sheet: `Sheet`, as a gridbox's `fetch` gives it | `Done` — printed; false — the print dialog cancelled, or the printer failed |
+| 15 Print | a script's sheet: `Sheet` and `AutoScale`, as a gridbox's `fetch` gives them | `Done` — printed; false — the print dialog cancelled, or the printer failed |
 | 16 Schedule | a form's schedule: `Schedule`, in its stored form | `Schedule` — the one edited, and the form is modified; none — cancelled |
 | 17 ApplyChange | the restructure's ledger: `Picture` and items `Level`, `Text` | `Done` — applied; none — cancelled, rolled back |
 | 18 ObjectKind | a form or a template just made: `Caption` (the window's), `Name`, `Synonym`, `Comment` and items `Id`, `Caption`, `Name` — the kinds it is offered | `Id`, `Name`, `Synonym`, `Comment` — the kind chosen; none — cancelled, the object taken away |

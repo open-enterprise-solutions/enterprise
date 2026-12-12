@@ -754,6 +754,7 @@ enum
 	eGridLines,
 	eHeaders,
 	eDrawings,
+	eAutoScale,
 };
 
 enum
@@ -790,6 +791,8 @@ void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const 
 	helper.AppendProp(ibT("Headers"), eHeaders);
 	// the drawings over its cells (SpreadsheetDrawingCollection)
 	helper.AppendProp(ibT("Drawings"), eDrawings);
+	// how it goes on paper — shrunk to the page's width where it is wider: the printout's and the PDF's
+	helper.AppendProp(ibT("AutoScale"), eAutoScale);
 
 	// 🛑 THE SIGNATURE SAID `string` AND THE BODY READS `GetInteger()`. A caller following the
 	// published shape passed cell names and got row 0 of column 0 — the one cell that always
@@ -844,6 +847,9 @@ bool ibValueSpreadsheetDocument::SetPropVal(const long lPropNum, const ibValue& 
 		return true;
 	case eDrawings:
 		return false;
+	case eAutoScale:
+		m_spreadsheetDoc->EnableAutoScale(varPropVal.GetBoolean());
+		return true;
 	}
 
 	return false;
@@ -882,6 +888,9 @@ bool ibValueSpreadsheetDocument::GetPropVal(const long lPropNum, ibValue& pvarPr
 		return true;
 	case eDrawings:
 		pvarPropVal = new ibValueSpreadsheetDocumentDrawingCollection(m_spreadsheetDoc);
+		return true;
+	case eAutoScale:
+		pvarPropVal = m_spreadsheetDoc->AutoScaleEnabled();
 		return true;
 	}
 

@@ -261,6 +261,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetDocument.AutoScale",
+      "name_local": "AutoScale",
+      "name_en": "AutoScale",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "AutoScale",
+      "description": "Whether the sheet goes on paper shrunk to the page's width: where its columns together are wider than the page, the printout and the PDF draw it smaller — only ever smaller — until they go across one page, and the rows follow the same scale, so more of them go on a page. A sheet narrower than the page keeps its size; the margins stay as they are; a page break the sheet asks for still starts a page. False until a script says otherwise. A sheet composed for paper — an act or a statement with many narrow columns — turns it on.\n\nOn the desktop the preview opens with \"Fit to page width\" ticked for such a sheet, and clearing the box prints it at its size. Nothing on screen changes. The document's, as ReadOnly is: not saved with the sheet.",
+      "syntax_block": "Sheet.AutoScale = fit;",
+      "parameters": "None.",
+      "return_descr": "Boolean.",
+      "example": "Sheet.AutoScale = True;\nSheet.Print();   // one page across",
+      "availability": "Client, Server",
+      "see_also": ["cls.SpreadsheetDocument.Print", "cls.SpreadsheetDocument.PutVerticalPageBreak"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetDocument.LanguageCode",
       "name_local": "LanguageCode",
       "name_en": "LanguageCode",

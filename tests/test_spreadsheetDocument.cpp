@@ -1480,6 +1480,42 @@ TEST(SpreadsheetDocument, Clear_KeepsHowTheSheetIsShown)
 	EXPECT_FALSE(doc->HeadersEnabled());
 }
 
+// A script that composes a sheet for paper says AutoScale on the document — off until it says so — and what it says is
+// the document's, where the printout and the PDF read it, kept through a Clear and not carried by the sheet's cells.
+TEST(SpreadsheetDocument, AutoScale_AScriptSaysItOnTheDocument)
+{
+	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+	auto doc = MakeDocument();
+	document->SetSpreadsheetDocument(doc);
+
+	const long autoScale = sheet.FindProp(wxT("AutoScale"));
+	ASSERT_NE(ibNOT_FOUND, autoScale);
+
+	ibValue read;
+	ASSERT_TRUE(sheet.GetPropVal(autoScale, read));
+	EXPECT_FALSE(read.GetBoolean());
+
+	ASSERT_TRUE(sheet.SetPropVal(autoScale, ibValue(true)));
+	EXPECT_TRUE(doc->AutoScaleEnabled());
+	EXPECT_TRUE(doc->GridLinesEnabled());   // one question, one property
+	ASSERT_TRUE(sheet.GetPropVal(autoScale, read));
+	EXPECT_TRUE(read.GetBoolean());
+
+	doc->SetCellValue(0, 0, wxT("x"));
+	doc->ClearSpreadsheet();
+	EXPECT_TRUE(doc->AutoScaleEnabled());
+
+	doc->SetCellValue(0, 0, wxT("x"));
+	auto copy = MakeDocument();
+	copy->GetSpreadsheetDesc() = doc->GetSpreadsheetDesc();
+	EXPECT_FALSE(copy->AutoScaleEnabled()) << "the sheet's cells do not carry it";
+
+	ASSERT_TRUE(sheet.SetPropVal(autoScale, ibValue(false)));
+	EXPECT_FALSE(doc->AutoScaleEnabled());
+}
+
 // ---------------------------------------------------------------------------
 //  Write — the sheet into a file, in the format its name says (#802)
 // ---------------------------------------------------------------------------
