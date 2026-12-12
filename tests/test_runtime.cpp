@@ -4813,6 +4813,93 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 	table->GetStandardCommands(form->GetTypeForm());
 }
 
+// A FORM'S ATTRIBUTE IS ITS MEMBER THROUGH THE DOT WHEN THE FORM HAS A MODULE - `ThisForm.Debt` in the form's own module
+// and `Form.Debt` where the form is handed over as a parameter, read and written, the same cell the module's bare `Debt`
+// is. The module binds each attribute as a local of its own, and that local was a row of the module's on the form's
+// table, ahead of the form's own row of the attribute: the dot found the module's row, which the dot may not read, and
+// the attribute was "not a member of ClientForm". A form without a module (the tests above) has no such row, so it
+// takes a compiled module to see it. The module's own variable that is not public stays out of the dot's reach.
+TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
+	auto session = std::make_shared<FramedSession>(wxT("form-attribute-member"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibMetaDataApplicationFile cfg;
+	auto* const creator = dynamic_cast<ibValueMetaObjectFormBase*>(
+		cfg.CreateMetaObject(g_metaSharedFormCLSID, cfg.GetRootMetaObject(), false));
+	ASSERT_NE(creator, nullptr);
+	creator->SetModuleText(
+		wxT("Var Hidden;\n")
+		wxT("Function ReadDebt() Public\n")
+		wxT("  Return ThisForm.Debt;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure WriteDebt(Value) Public\n")
+		wxT("  ThisForm.Debt = Value;\n")
+		wxT("EndProcedure\n")
+		wxT("Function BareDebt() Public\n")
+		wxT("  Return Debt;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Toggle() Public\n")
+		wxT("  ThisForm.ContractAvailable = Not ThisForm.ContractAvailable;\n")
+		wxT("EndProcedure\n"));
+
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), creator));
+	ASSERT_NE(form->AddAttribute(wxT("Debt"), g_valueNumberCLSID, ibValue(ibNumber(5))), nullptr);
+	ibFormAttributeValue* const available = form->AddAttribute(wxT("ContractAvailable"), g_valueBooleanCLSID, ibValue(false));
+	ASSERT_NE(available, nullptr);
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	// In the form's own module: read through the dot, written through it into the cell the bare name reads.
+	ibValue debt;
+	ASSERT_TRUE(form->ExecAsFunc(wxT("ReadDebt"), debt));
+	EXPECT_EQ(debt.GetInteger(), 5);
+	ibValue seven(7);
+	ASSERT_TRUE(form->ExecAsProc(wxT("WriteDebt"), seven));
+	ASSERT_TRUE(form->ExecAsFunc(wxT("BareDebt"), debt));
+	EXPECT_EQ(debt.GetInteger(), 7);
+	ASSERT_TRUE(form->ExecAsProc(wxT("Toggle")));
+	ibValue held;
+	ASSERT_TRUE(available->GetValue(held));
+	EXPECT_TRUE(held.GetBoolean());
+
+	// The form handed to another module, as a shared module receives it.
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Function DebtOf(Form)\n")
+		wxT("  Return Form.Debt;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Allow(Form)\n")
+		wxT("  Form.ContractAvailable = Form.ReadOnly;\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+	ibValue handed(static_cast<ibValue*>(static_cast<ibValueForm*>(form)));
+	ASSERT_TRUE(pu.CallAsFunc(wxT("DebtOf"), debt, handed));
+	EXPECT_EQ(debt.GetInteger(), 7);
+	ASSERT_TRUE(pu.CallAsProc(wxT("Allow"), handed));
+	ASSERT_TRUE(available->GetValue(held));
+	EXPECT_FALSE(held.GetBoolean());
+
+	// The attribute's row is not the module's to hide - a debugger's watch walks it as the dot does - and the module's
+	// own variable that is not public stays hidden.
+	const long attributeRow = form->FindProp(wxT("Debt"));
+	ASSERT_GE(attributeRow, 0);
+	EXPECT_FALSE(form->IsPropScoped(attributeRow));
+	const long hiddenRow = form->FindProp(wxT("Hidden"));
+	ASSERT_GE(hiddenRow, 0);
+	EXPECT_TRUE(form->IsPropScoped(hiddenRow));
+}
+
 // A BUTTON AS A TILE - the representation a finger presses: the picture large over the caption and a note under
 // them. What the server says of it: the member of the button's own Representation, the note saved with the button,
 // and the state a client draws from - the note going with a tile alone. The buttons are made by a form born against

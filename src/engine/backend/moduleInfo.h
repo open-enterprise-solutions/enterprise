@@ -289,6 +289,10 @@ public:
 		const ibString& strPropName = this->GetPropName(lPropNum);
 		if (m_binds->m_listContextValue.find(strPropName) != m_binds->m_listContextValue.end())
 			return true;
+		// A row another binder appended is that binder's, whatever the module calls a variable of the name: a form binds
+		// its attribute into the module as a local, and the form's own row of it is public.
+		if (this->m_members.GetPropLevel(lPropNum) != this->m_members.GetBinderLevel(this, &ibValueModuleDataObject::FillMembers))
+			return false;
 		const std::shared_ptr<ibProcUnit> pu = GetProcUnit();
 		const ibByteCode* const bc = pu != nullptr ? pu->GetByteCode() : nullptr;
 		if (bc == nullptr)

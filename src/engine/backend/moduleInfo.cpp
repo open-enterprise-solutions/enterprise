@@ -258,6 +258,10 @@ void ibRuntimeModuleDataObject::ExportPropsToHelper(ibValue::ibMemberTable* help
 	for (const auto& v : bc->m_listVar) {
 		// The module's own, public or not (IsPropScoped tells them apart); a binding is not the module's.
 		if (!v.IsExport() && !v.IsLocal() && !v.IsProtected()) continue;
+		// A bound local is a binding too, though its kind is the module's own (BindLocalVariable): what it stands for is
+		// its owner's to name, as a form names its attributes. A row of it here, ahead of the owner's, was the one the
+		// dot found, and it may not read it: `ThisForm.Debt` was not a member of the form.
+		if (v.IsLocal() && m_binds->m_listLocalValue.contains(v.m_strRealName)) continue;
 		helper->AppendProp(v.m_strRealName, v);
 	}
 }
