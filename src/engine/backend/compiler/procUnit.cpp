@@ -306,9 +306,12 @@ ibProcUnit* ibProcUnitState::GetLambdaRuntime()
 	if (auto* sess = ibSession::Current())
 		if (ibProcUnit* rt = sess->GetLambdaRuntime())
 			return rt;
-	// Fallback: no session bound (coderunner sandbox path). Dispatch
-	// on whoever is currently executing.
-	return m_currentRunModule;
+	// Fallback: no session bound (coderunner sandbox path), or one with no root. A unit of this state's own, never the
+	// module that is executing: a lambda's layers are installed on the unit it runs on, and the functions it calls run
+	// on their module's.
+	if (m_lambdaRuntime == nullptr)
+		m_lambdaRuntime = std::make_shared<ibProcUnit>();
+	return m_lambdaRuntime.get();
 }
 
 
@@ -316,7 +319,8 @@ void ibProcUnit::Reset()
 {
 	delete[] m_ppArrayContext;
 	m_ppArrayContext = nullptr;
-	m_ppArrayCode.reset();
+	delete[] m_ppArrayCode;
+	m_ppArrayCode = nullptr;
 
 	// Clear the active session's currentRunModule pointer if it was us.
 	// Hits the per-session interpreter state directly through GetPUState
@@ -348,7 +352,7 @@ void ibProcUnit::BuildScopeChain(ibRunContext* localScope)
 	// hierarchy being shorter at run time — look at what ELSE adds a rung on the compile side
 	// (an eval's host frame does; see GetVariable step 2).
 
-	m_ppArrayCode = std::make_unique<ibProcUnit*[]>(nParentCount + 1);
+	m_ppArrayCode = new ibProcUnit * [nParentCount + 1];
 	m_ppArrayCode[0] = this;
 
 	// ⭐⭐ ONE ROW MORE THAN THERE ARE FRAMES, AND IT IS NULL — a terminator (Max, 2026-09-01:
@@ -2242,6 +2246,7 @@ start_label:
 					RuntimeError("Cannot create function value (invalid lambda operands)");
 				}
 				ibValueFunction* newFn = new ibValueFunction(m_pByteCode, funcIdx);
+				newFn->m_module = m_ppArrayCode[0];
 				const std::vector<ibParamRunUnit>& captured = m_pByteCode->m_listFunc[funcIdx].m_listCaptured;
 				// ⭐⭐ THE LAMBDA TAKES THE VARIABLES IT REFERENCES, NOT THE FRAMES (2026-11-03). Walk the LEXICAL
 				// chain via m_parentRunContext — a named function's outside is its module, a lambda's the frame it
@@ -2691,6 +2696,7 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 
 	m_cCurContext.SetLocalCount(cByteCode.m_lVarCount);
 	m_cCurContext.m_lStart = cByteCode.m_lStartModule;
+	m_cCurContext.SetProcUnit(this);   // now, not when the body runs: a shared module's never does, and a lambda made in one asks
 
 	BuildScopeChain(&m_cCurContext);
 	} // end frame allocation (bNeedsBuild) — structure reused on a repeat Execute
@@ -3361,6 +3367,9 @@ bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetVa
 						if (srcIdx < shimSize)
 							m_ppArrayContext[k] = shim->m_ppArrayContext[srcIdx];
 					}
+					// …and a function the expression calls runs on its module, not on the shim.
+					if (shim->m_ppArrayCode != nullptr)
+						m_ppArrayCode[1] = shim->m_ppArrayCode[0];
 				}
 			}
 		}

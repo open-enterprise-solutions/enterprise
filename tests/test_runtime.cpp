@@ -1120,6 +1120,31 @@ TEST_F(BuiltInRuntime, ASharedModuleUnitFillsAHoleInTheMiddle) {
 	EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Need")), ret, args, 1), ibBackendRuntimeException);
 }
 
+// A FUNCTION A LAMBDA CALLS BY NAME IS ITS MODULE'S: outside it stands its module, never what the lambda took (#821).
+// It was given the lambda's frames, and read and wrote `own` for `base` - 72 here, and no failure said so. The same
+// between the modules of an application: test_lambdaModules.cpp.
+TEST(RuntimeTest, AFunctionALambdaCallsReadsItsModulesVariable) {
+	const struct { const char* road; const wxChar* call; } roads[] = {
+		{ "called by name", wxT("f = Make(1); r = f(5);\n") },
+		{ "called by a pipeline", wxT("r = Piped(1);\n") },
+	};
+	for (const auto& road : roads) {
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		ASSERT_TRUE(TryCompile(cc,
+			ibString(wxT("var base; var f; var r public;\n"))
+			+ wxT("Function Add(x)\n  base = base + 1;\n  Return base + x;\nEndFunction\n")
+			+ wxT("Function Make(own)\n  Return Function(x) Return Add(x) * 10 + own; EndFunction;\nEndFunction\n")
+			+ wxT("Function Piped(own)\n  var a; a = New Array; a.Add(5);\n")
+			+ wxT("  Return a.Select(Function(x) Return Add(x) * 10 + own; EndFunction).First();\nEndFunction\n")
+			+ wxT("base = 100;\n") + road.call)) << road.road;
+		ibProcUnit pu;
+		EXPECT_TRUE(TryExecute(pu, cc.m_cByteCode)) << road.road;
+		ibValue r;
+		ASSERT_TRUE(pu.GetPropVal(wxT("r"), r)) << road.road;
+		EXPECT_EQ(r.GetInteger(), 1061) << road.road;
+	}
+}
+
 // A FAILURE A TRY OF THE CALLERS TAKES IS NOT SAID (#794). The innermost frame without a Try used to report
 // the failure at once — the dialog in the desktop client, Error in the web client — and only then send it up
 // to the caller whose Try took it: the script went on, and the person was shown a failure that was not one.

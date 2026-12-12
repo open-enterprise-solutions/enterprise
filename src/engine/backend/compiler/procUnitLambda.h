@@ -188,9 +188,17 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	// says why); this adds no lifetime that was not already there.
 	ibRunContext* m_moduleFrame = nullptr;
 
+	// ⭐⭐ AND THE MODULE ITSELF — the unit it was made on. A function the lambda calls by name is ITS MODULE'S, and
+	// runs there: outside it stands the module, then the module's parents, and none of what the lambda took. It ran on
+	// the unit the lambda runs on, with the lambda's layers in place, so every depth in it landed short: its module's
+	// variable was read out of the captured ones, and written there too - an answer, not a refusal - and a name of
+	// the application out of the module, "Outer frame not bound at depth 2" (#821). A bare pointer as the frame
+	// above is, and for the same reason.
+	ibProcUnit* m_module = nullptr;
+
 	// Dispatch the lambda body. Resolves the session's lambda runtime
-	// (root mm's procUnit when session-bound; current dispatching
-	// ProcUnit on coderunner sandbox), swaps m_pByteCode = parentBc
+	// (the session's own unit; the interpreter state's where no
+	// session is bound), swaps m_pByteCode = parentBc
 	// for the call duration, runs Execute, restores bc on exit (incl.
 	// exceptions). Re-entrant lambda-in-lambda calls are safe because
 	// ProcUnit::Execute snapshots m_pByteCode at entry.
@@ -219,13 +227,14 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 		// extra layers in shim's m_ppArrayContext for the call
 		// duration. Lambda body OPER_GET / OPER_SET at depth k+1
 		// (k in [0, N)) reads/writes through CapturedAt(k)'s
-		// m_pRefLocVars. Pre-existing parent layers (root, shared
-		// modules) shift from positions [1..] to [N+1..] so the
-		// previously-emitted depths still hit the correct frames.
+		// m_pRefLocVars. The module's own layers (its frame, then its
+		// parents' up to the root) follow at [N+1..], as the compiler
+		// counted them.
 		// Allocation done per invoke (could pool later); freed on
 		// unwind. Nothing captured and no module frame → original list
 		// untouched, zero-overhead fast path.
 		ibRunContext** prevList = runtime->m_ppArrayContext;
+		ibProcUnit**   prevCode = runtime->m_ppArrayCode;
 		ibRunContext** newList  = nullptr;
 		bool           ownsList = false;   // true = this invoke malloc'd it and must free it
 		unsigned int origSize = 0;
@@ -237,7 +246,13 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 		const unsigned int L  = N + M;   // layers this invoke inserts
 
 		if (L > 0) {
-			origSize = runtime->GetParentCount() + 2;
+			// What stands outside the module: its parents, as its own unit has them. A frame with no unit (an
+			// evaluation's host made by hand) leaves the runtime's.
+			const ibProcUnit* const moduleUnit = M != 0 ? m_moduleFrame->GetProcUnit() : nullptr;
+			const bool hasParents = moduleUnit != nullptr && moduleUnit->m_ppArrayContext != nullptr;
+			ibRunContext* const* const outside = hasParents ? moduleUnit->m_ppArrayContext + 2 : (prevList ? prevList + 1 : nullptr);
+			origSize = hasParents ? moduleUnit->GetParentCount() + 1
+				: (prevList ? runtime->GetParentCount() + 2 : 1);
 
 			// 🛑 NOT A FRESH ARRAY PER INVOKE. A pipeline calls its lambda ONCE PER ROW, and this
 			// allocated and freed a context list every time — a malloc/free pair per row of every
@@ -251,11 +266,11 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 			// invoke is still reading. The depth counter says when that is happening and that
 			// invoke allocates, exactly as before; the common path never does.
 			if (m_listInUse == 0) {
-				m_contextScratch.resize((size_t)origSize + L);
+				m_contextScratch.resize((size_t)origSize + L + 1);
 				newList = m_contextScratch.data();
 			}
 			else {
-				newList  = new ibRunContext*[origSize + L];
+				newList  = new ibRunContext*[origSize + L + 1];
 				ownsList = true;
 			}
 			// [0] stays own — depth=0 in macros reads pRefLocVars directly,
@@ -267,17 +282,21 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 			if (M != 0)
 				newList[N + 1] = m_moduleFrame;
 			for (unsigned int i = 1; i < origSize; ++i) {
-				newList[i + L] = prevList ? prevList[i] : nullptr;
+				newList[i + L] = outside[i - 1];
 			}
+			newList[origSize + L] = nullptr;   // the step past the end meets the guard (ibProcUnit::BuildScopeChain)
 			runtime->m_ppArrayContext = newList;
 			++m_listInUse;
 		}
+		if (m_module != nullptr && m_module->m_ppArrayCode != nullptr)
+			runtime->m_ppArrayCode = m_module->m_ppArrayCode;
 
 		try {
 			runtime->Execute(pContext, pvarRetValue, bDelta);
 		}
 		catch (...) {
 			runtime->m_pByteCode = prevBc;
+			runtime->m_ppArrayCode = prevCode;
 			if (newList) {
 				runtime->m_ppArrayContext = prevList;
 				--m_listInUse;
@@ -286,6 +305,7 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 			throw;
 		}
 		runtime->m_pByteCode = prevBc;
+		runtime->m_ppArrayCode = prevCode;
 		if (newList) {
 			runtime->m_ppArrayContext = prevList;
 			--m_listInUse;
