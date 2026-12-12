@@ -24,6 +24,11 @@ FRMCLIENT_API ibClassId ibFieldReferenceClass(const ibBackendProperty* property,
 // The fields of one target type a parameter may fill (the desktop's ibPropertyChoiceParameters::GetParameterList),
 // by the type's metaobject; and the fields beside this one that may supply a value (…::GetSourceList).
 FRMCLIENT_API void ibChoiceParameterList(const ibBackendProperty* property, const ibAppMetaId& type, ibPropertyChoiceList& list);
+// …and the type a row naming one of them holds a fixed value in (#773), as the server writes it on the field (the desktop's
+// ibPropertyChoiceParameters::GetProtocolValue). False: a row takes that parameter's value from a field — its type holds a
+// reference to data, or the row comes from an older server.
+FRMCLIENT_API bool ibChoiceParameterType(const ibBackendProperty* property, const ibAppMetaId& type, const ibAppMetaId& parameter,
+	struct ibTypeDescription& typeDesc);
 FRMCLIENT_API void ibChoiceSourceList(const ibBackendProperty* property, ibPropertyChoiceList& list);
 // …and the path one of them stores, by its Id in that list — the hops a row or a link names it by: one for a neighbour of
 // an attribute, through the dot for what a control reaches (#616). The Id only says which row it is.

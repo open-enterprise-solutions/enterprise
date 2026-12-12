@@ -33,6 +33,13 @@
 #include "backend/propertyManager/propertyObject.h"
 #include "core/description/choiceLinkDescription.h"
 #include "core/serialize/dataBuilder.h"
+#include "core/serialize/provider/jsonProvider.h"   // a tool's arguments, as they arrive
+#include "backend/metadataSerialization.h"           // ibDeserializeValue — a row's fixed value
+#include "backend/propertyManager/property/propertyChoiceLink.h"
+#include "frmserver/mcp/mcpTool.h"                   // ibMcpReadChoiceParameters, ibMcpSayChoiceParameters
+
+#include <cstring>
+#include <optional>
 
 namespace {
 
@@ -51,6 +58,8 @@ struct ChoiceLinkClear : ::testing::Test {
 	ibValueMetaObjectAttribute*   comment        = nullptr;   // header, governs nothing in the lines
 	ibValueMetaObject*            goods          = nullptr;   // tabular section
 	ibValueMetaObjectAttribute*   contract       = nullptr;   // column: Owner from the header's Counterparty, Clear
+	ibValueMetaObjectAttribute*   contractOwner  = nullptr;   // a contract's Counterparty: a reference to data
+	ibValueMetaObjectAttribute*   contractClosed = nullptr;   // a contract's Closed: a Boolean, a row may hold (#773)
 
 	ibValuePtr<ibValueRecordDataObject> object;
 	ibValueTabularSectionDataObjectBase* lines = nullptr;
@@ -92,9 +101,12 @@ struct ChoiceLinkClear : ::testing::Test {
 		ASSERT_NE(contracts, nullptr);
 		counterparties->SetName(wxT("Counterparties"));
 		contracts->SetName(wxT("Contracts"));
-		ibValueMetaObjectAttribute* contractOwner = Attribute(contracts, wxT("Counterparty"));
+		contractOwner = Attribute(contracts, wxT("Counterparty"));
 		ASSERT_NE(contractOwner, nullptr);
 		contractOwner->GetTypeDesc().SetDefaultMetaType(ReferenceTo(counterparties));
+		contractClosed = Attribute(contracts, wxT("Closed"));
+		ASSERT_NE(contractClosed, nullptr);
+		contractClosed->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
 
 		// The object: a data tool holds its values in memory, through the same object write a
 		// document's header goes through (ibValueRecordDataObject::SetValueByMetaId).
@@ -207,4 +219,75 @@ TEST_F(ChoiceLinkClear, SameValueWrittenAgain_ColumnIsLeftAlone)
 
 	for (long row = 0; row < lines->GetRowCount(); ++row)
 		EXPECT_FALSE(ContractIn(row).IsEmpty()) << "row " << row << " - nothing changed, nothing is stale";
+}
+
+namespace {
+
+// A tool's arguments, as the server reads them off the wire.
+ibDataNode Arguments(const char* json)
+{
+	const ibMemoryBuffer text(json, strlen(json));
+	ibReaderMemory reader(text);
+	ibDataNode node;
+	ibJsonProvider().Read(reader, node);
+	return node;
+}
+
+} // namespace
+
+// ⭐ A ROW HOLDING ITS VALUE, OVER MCP (#773): `{"value": …}` in the parameter's type, read back in the same words, kept
+// by the attribute's property and saved and loaded with it. A value of another type, a value beside a field, and a value
+// for a parameter holding a reference to data are refused with words.
+TEST_F(ChoiceLinkClear, ARowHoldingItsValueIsWrittenAndReadOverMcp)
+{
+	ibPropertyChoiceParameters* property =
+		dynamic_cast<ibPropertyChoiceParameters*>(contract->GetProperty(wxT("ChoiceParameters")));
+	ASSERT_NE(property, nullptr);
+
+	const auto read = [&](const char* json, ibChoiceParametersDescription& desc, ibString& refusal) {
+		const ibDataNode arguments = Arguments(json);
+		const auto rows = arguments.FindChild(ibT("value"));
+		return rows && ibMcpReadChoiceParameters(contract, property, wxT("Contract"), *rows, desc, refusal);
+	};
+
+	ibChoiceParametersDescription desc;
+	ibString refusal;
+	ASSERT_TRUE(read(R"({"value": {"Closed": {"value": false}}})", desc, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(desc.m_rows.size(), 1u);
+	EXPECT_EQ(desc.m_rows[0].m_parameter, contractClosed->GetAppMetaId());
+	ASSERT_TRUE(desc.m_rows[0].HasValue());
+	EXPECT_FALSE(desc.m_rows[0].m_source.IsOk());
+	const ibValue fixed = ibDeserializeValue(desc.m_rows[0].m_value, cfg.get());
+	EXPECT_EQ(fixed.GetType(), ibValueTypes::TYPE_BOOLEAN);
+	EXPECT_FALSE(fixed.GetBoolean());
+
+	// Kept by the property and said back as it was written: the value, and no field to take it from.
+	property->SetValue(desc);
+	ASSERT_EQ(property->GetValueAsParametersDesc().m_rows.size(), 1u);
+	ibDataNode said;
+	ibMcpSayChoiceParameters(contract, property->GetValueAsParametersDesc(), said);
+	const std::optional<ibDataNode> row = said.FindChild(ibT("Closed"));
+	ASSERT_TRUE(row);
+	const auto value = row->FindField(ibT("value"));
+	ASSERT_TRUE(value);
+	EXPECT_EQ(value->Kind(), ibDataKind::Bool);
+	EXPECT_FALSE(value->AsBool());
+	EXPECT_FALSE(row->FindField(ibT("from")));
+
+	// Saved and loaded with the attribute: the property's node.
+	ibDataValue saved;
+	ASSERT_TRUE(property->WriteNodeValue(saved));
+	property->SetValue(ibChoiceParametersDescription());
+	ASSERT_TRUE(property->ReadNodeValue(saved));
+	ASSERT_EQ(property->GetValueAsParametersDesc().m_rows.size(), 1u);
+	EXPECT_TRUE(property->GetValueAsParametersDesc().m_rows[0] == desc.m_rows[0]);
+
+	EXPECT_FALSE(read(R"({"value": {"Closed": {"value": 5}}})", desc, refusal));
+	EXPECT_TRUE(refusal.Contains(wxT("Closed"))) << refusal.ToStdString();
+	refusal.Clear();
+	EXPECT_FALSE(read(R"({"value": {"Closed": {"value": false, "from": "Comment"}}})", desc, refusal));
+	EXPECT_TRUE(refusal.Contains(wxT("not both"))) << refusal.ToStdString();
+	refusal.Clear();
+	EXPECT_FALSE(read(R"({"value": {"Counterparty": {"value": "Acme"}}})", desc, refusal));
+	EXPECT_TRUE(refusal.Contains(wxT("from"))) << refusal.ToStdString();
 }

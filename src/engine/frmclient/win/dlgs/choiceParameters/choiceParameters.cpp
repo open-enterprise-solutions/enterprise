@@ -2,7 +2,10 @@
 
 #include "frmclient/backend/propertyManager/property/propertyChoiceLink.h"           // ibFieldReferenceTypes
 
+#include "frmclient/backend/propertyManager/propertyObject.h"   // ibBackendProperty — the row the window is over
 #include "frmclient/win/dlgs/queryConstructor/queryGridModel.h"   // the one grid model for a plain list
+#include "frmclient/win/dlgs/rowValueCell.h"                      // the Value cell of a fixed value: a report parameter's
+#include "core/formatString.h"                                     // ibFormatString::FromTypeDesc — a fixed value as its type writes it
 #include "deskgui/univ/dataview/dataviewEditOnActivate.h"  // …and the one way a cell opens on a double-click
 
 #include <wx/sizer.h>
@@ -55,10 +58,16 @@ wxIcon FieldPicture(const wxIcon& own, const wxIcon& ordinary)
 
 ibDialogChoiceParameters::ibDialogChoiceParameters(wxWindow* parent, ibBackendProperty* property,
 	const ibChoiceParametersDescription& params)
-	: ibDialog(parent, wxID_ANY, _("Choice parameter links"), wxDefaultPosition, wxSize(820, 440),
+	: ibDialog(parent, wxID_ANY, _("Choice parameter links"), wxDefaultPosition, wxSize(920, 440),
 		wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 	, m_property(property), m_params(params)
 {
+	// The application a fixed value is read against is the field's, as a switch's items are (choices.cpp).
+	if (property != nullptr) {
+		const ibPropertyObject* const owner = property->GetPropertyObject();   // CONST: the non-const GetMetaData wxFAILs
+		m_metaData = owner != nullptr ? owner->GetMetaData() : nullptr;
+	}
+
 	// THE CATALOGUE FIRST: the grids are built from it, and it is what the property answered.
 	BuildCatalogue();
 	BuildControls();
@@ -108,6 +117,7 @@ void ibDialogChoiceParameters::BuildCatalogue()
 		ibChoiceParameterList(m_property, targets.GetId(type), fields);
 		for (unsigned int idx = 0; idx < fields.GetCount(); idx++) {
 			keep(m_parameters, fields, idx, ibSourceDescription());
+			ibChoiceParameterType(m_property, targets.GetId(type), m_parameters.back().m_id, m_parameters.back().m_type);
 			if (targets.GetCount() > 1)
 				m_parameters.back().m_label = targets.GetName(type) + wxT(".") + m_parameters.back().m_label;
 			m_parameterWords.Add(kFilter + m_parameters.back().m_label);
@@ -147,7 +157,7 @@ void ibDialogChoiceParameters::BuildControls()
 	// attribute the value comes from.
 	outer->Add(new ibStaticText(this, wxID_ANY,
 		_("The parameters used when a value is chosen into this field. A row gives the parameter's name "
-		  "and the attribute to take its value from.")),
+		  "and the attribute to take its value from, or the value itself.")),
 		wxSizerFlags().Expand().Border(wxALL, FromDIP(6)));
 
 	// ⭐ AND THE ONE CASE WHERE THERE IS NOTHING TO SAY, SAID. A field that refers to nothing has no
@@ -261,14 +271,58 @@ wxSizer* ibDialogChoiceParameters::BuildRowsPane()
 	// sentence — "Filter.Owner, taken from GoodsReceipt's Counterparty".
 	m_rows->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Name"),
 		new ibDataViewChoiceRenderer(m_parameterWords, wxDATAVIEW_CELL_EDITABLE),
-		kGridCol1, FromDIP(196), wxAlignment::wxALIGN_LEFT));
+		kGridCol1, FromDIP(180), wxAlignment::wxALIGN_LEFT));
 	m_rows->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(m_holder.IsEmpty()
 		? _("Attribute") : wxString::Format(_("Attribute of %s"), m_holder),
 		new ibDataViewChoiceRenderer(m_sourceWords, wxDATAVIEW_CELL_EDITABLE),
-		kGridCol2, FromDIP(168), wxAlignment::wxALIGN_LEFT));
+		kGridCol2, FromDIP(156), wxAlignment::wxALIGN_LEFT));
+
+	// ⭐ …OR THE VALUE ITSELF (#773), in the parameter's type — a report parameter's Value cell (ibRowValueCellRenderer):
+	// an enumeration's member and a Boolean picked through its "…", a number, a string, a date typed in the type's mask.
+	// The cell works in values, a row in nodes. A value set here is the row's: the attribute it took one from is let go.
+	ibRowValueCellRenderer* const valueCell = new ibRowValueCellRenderer(this, ibRowValueCellRenderer::FieldChooser(),
+		[this](const ibDataViewItem& item) -> ibValue {
+			const unsigned int line = m_rowsModel->GetRow(item);
+			return line < m_params.m_rows.size() && m_params.m_rows[line].HasValue()
+				? ibValue::FromNode(m_params.m_rows[line].m_value) : ibValue();
+		},
+		[this](const ibDataViewItem& item, const ibValue& value) {
+			const unsigned int line = m_rowsModel->GetRow(item);
+			ibDataNode node;
+			if (line >= m_params.m_rows.size() || !value.Serialize(node))
+				return;
+			ibChoiceParameterRowDescription& row = m_params.m_rows[line];
+			row.m_value = node;
+			row.m_source.ClearSource();
+			row.m_onChange = ibChoiceParameterOnChange::Clear;
+			FillAvailable();
+		});
+	valueCell->SetTypeSource([this](const ibDataViewItem& item) {
+		const unsigned int line = m_rowsModel->GetRow(item);
+		return line < m_params.m_rows.size() ? FixedTypeOf(m_params.m_rows[line]) : ibTypeDescription();
+	}, [this]() { return m_metaData; });
+	m_rows->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Value"), valueCell,
+		kGridCol4, FromDIP(130), wxAlignment::wxALIGN_LEFT));
+
 	m_rows->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("On change"),
 		new ibDataViewChoiceRenderer(OnChangeWords(), wxDATAVIEW_CELL_EDITABLE),
-		kGridCol3, FromDIP(104), wxAlignment::wxALIGN_LEFT));
+		kGridCol3, FromDIP(96), wxAlignment::wxALIGN_LEFT));
+
+	// ⭐ A CELL WITH NOTHING TO SAY IS NOT OPENED: the Value of a row whose parameter holds no fixed value (a reference to
+	// data — it comes from an attribute), and the On change of a row holding its value, which never changes.
+	m_rows->Bind(ibEVT_DATAVIEW_ITEM_START_EDITING, [this](ibDataViewEvent& event) {
+		const ibDataViewColumn* const column = event.GetDataViewColumn();
+		const unsigned int line = m_rowsModel->GetRow(event.GetItem());
+		if (column != nullptr && line < m_params.m_rows.size()) {
+			const ibChoiceParameterRowDescription& row = m_params.m_rows[line];
+			if ((column->GetModelColumn() == kGridCol4 && !FixedTypeOf(row).IsOk())
+				|| (column->GetModelColumn() == kGridCol3 && row.HasValue())) {
+				event.Veto();
+				return;
+			}
+		}
+		event.Skip();
+	});
 
 	rowsAndOrder->Add(m_rows, wxSizerFlags(1).Expand());
 
@@ -279,6 +333,11 @@ wxSizer* ibDialogChoiceParameters::BuildRowsPane()
 	// literals and came out as mojibake the moment the compiler read the file as the system codepage
 	// (Max, 2026-09-23, screenshot) — a bitmap has no encoding to get wrong.
 	wxBoxSizer* order = new wxBoxSizer(wxVERTICAL);
+	// …and a row holding its value is added here, not carried over: it takes nothing from the left (#773).
+	ibButton* const addValue = new ibButton(this, wxID_ANY, _("Add value"));
+	addValue->SetToolTip(_("Add a row that narrows the list by a fixed value instead of an attribute."));
+	addValue->Bind(wxEVT_BUTTON, &ibDialogChoiceParameters::OnAddValue, this);
+	order->Add(addValue, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(12)));
 	m_up = new ibBitmapButton(this, wxID_UP, wxArtProvider::GetBitmapBundle(wxART_GO_UP, wxART_BUTTON));
 	m_down = new ibBitmapButton(this, wxID_DOWN, wxArtProvider::GetBitmapBundle(wxART_GO_DOWN, wxART_BUTTON));
 	order->Add(m_up, wxSizerFlags().Border(wxBOTTOM, FromDIP(4)));
@@ -312,7 +371,28 @@ wxString ibDialogChoiceParameters::RowCellText(unsigned int row, unsigned int co
 		return source != nullptr ? source->m_label : wxString();
 	}
 
-	return OnChangeWords()[(size_t)line.m_onChange];
+	if (col == kGridCol4)
+		return ValueText(line);
+
+	return line.HasValue() ? wxString() : OnChangeWords()[(size_t)line.m_onChange];
+}
+
+wxString ibDialogChoiceParameters::ValueText(const ibChoiceParameterRowDescription& line) const
+{
+	if (!line.HasValue())
+		return wxString();
+
+	// …as the parameter's type writes it — a number with its scale, a date with its fractions; an enumeration's member and
+	// a Boolean by their words.
+	const ibValue held = ibValue::FromNode(line.m_value);
+	ibFormatString format;
+	return ibFormatString::FromTypeDesc(FixedTypeOf(line), format) ? format.Apply(held).ToWxString() : held.GetString().ToWxString();
+}
+
+ibTypeDescription ibDialogChoiceParameters::FixedTypeOf(const ibChoiceParameterRowDescription& line) const
+{
+	const ibOffered* parameter = line.m_parameter.IsOk() ? ParameterOf(line.m_parameter) : nullptr;
+	return parameter != nullptr ? parameter->m_type : ibTypeDescription();
 }
 
 // ⭐ THE EDIT LANDS IN THE ROW, and nowhere else: the grid hands back the WORD that was chosen and
@@ -328,6 +408,14 @@ bool ibDialogChoiceParameters::SetRowCellText(unsigned int row, unsigned int col
 		const ibOffered* parameter = ParameterNamed(text);
 		if (parameter == nullptr)
 			return false;
+		// A row holding its value (or added to hold one) holds it in its parameter's type: a parameter named anew starts it
+		// at that type's empty value — False, the empty member — and one that holds no fixed value leaves the row none,
+		// for OK to ask where its value comes from.
+		if (!line.m_source.IsOk() && parameter->m_id != line.m_parameter) {
+			ibDataNode node;
+			line.m_value = parameter->m_type.IsOk()
+				&& ibValueTypeDescription::AdjustValue(parameter->m_type, m_metaData).Serialize(node) ? node : ibDataNode();
+		}
 		line.m_parameter = parameter->m_id;
 		return true;
 	}
@@ -337,8 +425,13 @@ bool ibDialogChoiceParameters::SetRowCellText(unsigned int row, unsigned int col
 		if (source == nullptr)
 			return false;
 		line.m_source = source->m_path;
+		line.m_value = ibDataNode();   // the row takes its value from the attribute now, not holds one
+		FillAvailable();
 		return true;
 	}
+
+	if (col != kGridCol3 || line.HasValue())
+		return false;   // the Value cell writes through its own setter; a fixed value has nothing to become on change
 
 	const wxArrayString words = OnChangeWords();
 	const int picked = words.Index(text);
@@ -591,6 +684,18 @@ void ibDialogChoiceParameters::MoveRow(long from, long to)
 	ShowSelection();
 }
 
+// ⭐ A ROW THAT HOLDS ITS VALUE (#773) — added with nothing chosen, and its Name cell opened: the parameter is the first
+// question, and it types the value that follows.
+void ibDialogChoiceParameters::OnAddValue(wxCommandEvent&)
+{
+	const long at = (long)m_params.m_rows.size();
+	m_params.m_rows.push_back(ibChoiceParameterRowDescription());
+	FillRows();
+	SelectLine(at);
+	ShowSelection();
+	AskTheName(at);
+}
+
 void ibDialogChoiceParameters::OnAdd(wxCommandEvent&)
 {
 	const ibDataViewItem item = m_available->GetSelection();
@@ -658,21 +763,39 @@ void ibDialogChoiceParameters::OnMoveDown(wxCommandEvent&)
 bool ibDialogChoiceParameters::Validate()
 {
 	for (size_t idx = 0; idx < m_params.m_rows.size(); idx++) {
-		if (m_params.m_rows[idx].m_parameter.IsOk())
+		const ibChoiceParameterRowDescription& row = m_params.m_rows[idx];
+		if (row.m_parameter.IsOk() && (row.m_source.IsOk() || row.HasValue()))
 			continue;
 
-		const ibOffered* source = SourceOf(m_params.m_rows[idx].m_source);
-		ibMessageBox(ibString::Format(
-			_("The row taking its value from '%s' has no parameter name.\n\n"
-			  "Choose one in the Name column - it says WHICH field of the chosen object this narrows - "
-			  "or remove the row."),
-			source != nullptr ? source->m_label : wxString(_("this attribute"))),
-			_("Choice parameter links"), wxOK | wxICON_EXCLAMATION, this);
+		// ⭐ …AND A ROW NAMED BUT TAKING ITS VALUE FROM NOWHERE (#773) — added to hold a value, under a parameter that holds
+		// none fixed (a reference to data): it would narrow nothing, as a row with no name. Its Attribute cell is where the
+		// answer goes.
+		const ibOffered* source = SourceOf(row.m_source);
+		const ibOffered* parameter = row.m_parameter.IsOk() ? ParameterOf(row.m_parameter) : nullptr;
+		ibString said;
+		unsigned int column = 0;
+		if (!row.m_parameter.IsOk() && source != nullptr)
+			said = ibString::Format(
+				_("The row taking its value from '%s' has no parameter name.\n\n"
+				  "Choose one in the Name column - it says WHICH field of the chosen object this narrows - "
+				  "or remove the row."), source->m_label);
+		else if (!row.m_parameter.IsOk())
+			said = _("A row has no parameter name.\n\n"
+				"Choose one in the Name column - it says WHICH field of the chosen object this narrows - "
+				"or remove the row.");
+		else {
+			said = ibString::Format(
+				_("The row for '%s' takes its value from nowhere.\n\n"
+				  "Choose an attribute to take it from, or set the value itself where the parameter allows one - "
+				  "or remove the row."), parameter != nullptr ? parameter->m_label : wxString(kFilter));
+			column = 1;
+		}
+		ibMessageBox(said, _("Choice parameter links"), wxOK | wxICON_EXCLAMATION, this);
 
 		SelectLine((long)idx);
 		ShowSelection();
-		if (ibDataViewColumn* name = m_rows->GetColumn(0))
-			m_rows->EditItem(m_rowsModel->GetItem((unsigned int)idx), name);
+		if (ibDataViewColumn* cell = m_rows->GetColumn(column))
+			m_rows->EditItem(m_rowsModel->GetItem((unsigned int)idx), cell);
 		return false;
 	}
 
