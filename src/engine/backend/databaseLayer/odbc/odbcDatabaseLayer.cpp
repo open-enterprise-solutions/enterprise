@@ -6,6 +6,7 @@
 #include "backend/databaseLayer/databaseErrorCodes.h"
 
 #include <cstring>
+#include <memory>   // the statement held until it is returned
 
 // ctor()
 ibDatabaseLayerODBC::ibDatabaseLayerODBC()
@@ -381,7 +382,8 @@ ibPreparedStatement* ibDatabaseLayerODBC::DoPrepareStatement(const ibString& str
 	else
 		QueryArray.push_back(strQuery);
 
-	ibPreparedStatementODBC* pReturnStatement = new ibPreparedStatementODBC(m_pInterface, (SQLHENV)m_sqlEnvHandle, (SQLHDBC)m_sqlHDBC, &m_executing);
+	// Held until it is returned: a statement the driver refuses to prepare raises, and the statement goes with it.
+	std::unique_ptr<ibPreparedStatementODBC> pReturnStatement = std::make_unique<ibPreparedStatementODBC>(m_pInterface, (SQLHENV)m_sqlEnvHandle, (SQLHDBC)m_sqlHDBC, &m_executing);
 
 	for (unsigned int i = 0; i < (QueryArray.size()); i++)
 	{
@@ -392,7 +394,7 @@ ibPreparedStatement* ibDatabaseLayerODBC::DoPrepareStatement(const ibString& str
 		if (nRet != SQL_SUCCESS && nRet != SQL_SUCCESS_WITH_INFO)
 		{
 			InterpretErrorCodes(nRet);
-			m_pInterface->GetSQLFreeStmt()(pSqlStatement, SQL_CLOSE);
+			m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pSqlStatement);
 			ThrowDatabaseException();
 			return nullptr;
 		}
@@ -401,7 +403,7 @@ ibPreparedStatement* ibDatabaseLayerODBC::DoPrepareStatement(const ibString& str
 			pReturnStatement->AddPreparedStatement(pSqlStatement);
 	}
 
-	return pReturnStatement;
+	return pReturnStatement.release();
 }
 
 bool ibDatabaseLayerODBC::TableExists(const ibString& table)
@@ -422,7 +424,7 @@ bool ibDatabaseLayerODBC::TableExists(const ibString& table)
 	if (nRet != SQL_SUCCESS)
 	{
 		InterpretErrorCodes(nRet);
-		m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+		m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 		ThrowDatabaseException();
 		return false;
 	}
@@ -431,7 +433,7 @@ bool ibDatabaseLayerODBC::TableExists(const ibString& table)
 	if (nRet == SQL_SUCCESS || nRet == SQL_SUCCESS_WITH_INFO)
 		bReturn = true;
 
-	m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+	m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 
 	return bReturn;
 }
@@ -454,7 +456,7 @@ bool ibDatabaseLayerODBC::ViewExists(const ibString& view)
 	if (nRet != SQL_SUCCESS)
 	{
 		InterpretErrorCodes(nRet);
-		m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+		m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 		ThrowDatabaseException();
 		return false;
 	}
@@ -463,7 +465,7 @@ bool ibDatabaseLayerODBC::ViewExists(const ibString& view)
 	if (nRet == SQL_SUCCESS || nRet == SQL_SUCCESS_WITH_INFO)
 		bReturn = true;
 
-	m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+	m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 
 	return bReturn;
 }
@@ -484,7 +486,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetTables()
 	if (nRet != SQL_SUCCESS)
 	{
 		InterpretErrorCodes(nRet);
-		m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+		m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 		ThrowDatabaseException();
 		return returnArray;
 	}
@@ -509,7 +511,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetTables()
 		if (nGetDataReturn != SQL_SUCCESS && nGetDataReturn != SQL_SUCCESS_WITH_INFO)
 		{
 			InterpretErrorCodes(nRet);
-			m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+			m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 			ThrowDatabaseException();
 			return returnArray;
 		}
@@ -518,7 +520,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetTables()
 		nRet = m_pInterface->GetSQLFetch()(pStatement);
 	}
 
-	m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+	m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 
 	return returnArray;
 }
@@ -539,7 +541,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetViews()
 	if (nRet != SQL_SUCCESS)
 	{
 		InterpretErrorCodes(nRet);
-		m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+		m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 		ThrowDatabaseException();
 		return returnArray;
 	}
@@ -565,7 +567,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetViews()
 		if (nGetDataReturn != SQL_SUCCESS && nGetDataReturn != SQL_SUCCESS_WITH_INFO)
 		{
 			InterpretErrorCodes(nRet);
-			m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+			m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 			ThrowDatabaseException();
 			return returnArray;
 		}
@@ -574,7 +576,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetViews()
 		nRet = m_pInterface->GetSQLFetch()(pStatement);
 	}
 
-	m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+	m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 
 	return returnArray;
 }
@@ -595,7 +597,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetColumns(const ibString& table)
 	if (nRet != SQL_SUCCESS)
 	{
 		InterpretErrorCodes(nRet);
-		m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+		m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 		ThrowDatabaseException();
 		return returnArray;
 	}
@@ -621,7 +623,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetColumns(const ibString& table)
 		if (nGetDataReturn != SQL_SUCCESS && nGetDataReturn != SQL_SUCCESS_WITH_INFO)
 		{
 			InterpretErrorCodes(nRet);
-			m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+			m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 			ThrowDatabaseException();
 			return returnArray;
 		}
@@ -630,7 +632,7 @@ std::vector<ibString> ibDatabaseLayerODBC::GetColumns(const ibString& table)
 		nRet = m_pInterface->GetSQLFetch()(pStatement);
 	}
 
-	m_pInterface->GetSQLFreeStmt()(pStatement, SQL_CLOSE);
+	m_pInterface->GetSQLFreeHandle()(SQL_HANDLE_STMT, pStatement);
 
 	return returnArray;
 }

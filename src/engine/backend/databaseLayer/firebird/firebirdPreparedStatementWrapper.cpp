@@ -43,6 +43,10 @@ ibPreparedStatementFirebirdWrapper::~ibPreparedStatementFirebirdWrapper()
 			ibJournalError(ibT("db.firebird"),ibT("Firebird: isc_dsql_free_statement failed (%s)"), GetErrorMessage());
 		}
 	}
+
+	// The parameter descriptor is the collection's once Prepare has made it; a prepare refused before that leaves it here.
+	if (m_pParameterCollection == nullptr)
+		free(m_pParameters);
 }
 
 bool ibPreparedStatementFirebirdWrapper::Prepare(const ibString& strSQL)
