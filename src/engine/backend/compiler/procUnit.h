@@ -10,6 +10,7 @@ struct ibProcUnitState;   // procUnitState.h — forward decl; full type via ibS
 // access to ibProcUnit::m_pByteCode for the swap-and-restore pattern
 // in its Execute() implementation.
 class ibValueFunction;
+class ibCoreException;    // core_exception.h
 
 // Invoke a lambda value with N positional arguments from host (C++) code.
 // `callable` must wrap (directly or through TYPE_REFFER) an ibValueFunction;
