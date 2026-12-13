@@ -1316,3 +1316,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
   goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
   Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.
+- **What is being typed on a notebook page outlives the server's answer (browser client).** Every answer took the
+  notebook's tabs and pages out and put them back, so the focus inside a page was lost: a cell opened in a table on it
+  closed its editor the moment the server answered, before a letter was typed. A page that stands in its place is left
+  there now.
