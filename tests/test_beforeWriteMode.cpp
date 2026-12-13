@@ -1,0 +1,289 @@
+// =============================================================================
+// BeforeWrite(Cancel, WriteMode, PostingMode) — THE WRITE GOES ON IN THE MODE THE HANDLER LEFT (#895).
+//
+// The module of a document decides what a write of it is: an order not closed yet is only written when somebody posts
+// it, a closed one is posted when somebody writes it. It says so by leaving another mode in WriteMode, as it leaves
+// True in Cancel. A write turned into a posting meets what any posting meets — a document marked for deletion is not
+// posted; a load is written as it is given.
+//
+// One document in an application in memory, on SQLite, laid out as test_dataExchange.cpp lays its catalogs. The caller
+// hangs the mode the handler is to leave on AdditionalProperties.
+// =============================================================================
+
+#include <gtest/gtest.h>
+#include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
+
+#include <memory>
+#include <set>
+#include <vector>
+
+#include <wx/init.h>
+
+#include "activeMetaDataAccess.h"
+#include "backend/appData.h"
+#include "backend/backend_exception.h"
+#include "backend/compiler/compileCode.h"
+#include "backend/compiler/value.h"
+#include "backend/databaseLayer/connectionPool.h"
+#include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
+#include "backend/metadataApplication.h"
+#include "backend/metaCollection/metaModuleObject.h"
+#include "backend/metaCollection/metaObject.h"
+#include "backend/metaCollection/metaRoleObject.h"
+#include "backend/metaCollection/partial/document.h"
+#include "backend/metaCollection/partial/documentEnum.h"
+#include "backend/objCtor.h"
+#include "backend/query/columnLayout.h"
+#include "backend/query/dataQueryBuilder.h"
+#include "backend/session/session.h"
+#include "backend/session/sessionHolder.h"
+#include "backend/session/sessionRegistry.h"
+#include "backend/userInfo.h"
+
+namespace {
+
+const ibString kModule =
+	wxT("Procedure BeforeWrite(Cancel, WriteMode, PostingMode) {\n")
+	wxT("\tif (AdditionalProperties.Leaves != Undefined) {\n")
+	wxT("\t\tWriteMode = AdditionalProperties.Leaves;\n")
+	wxT("\t}\n")
+	wxT("}\n")
+	wxT("Procedure Posting(Cancel, PostingMode) {\n")
+	wxT("\tAdditionalProperties.Insert(\"Ran\", true);\n")
+	wxT("}\n");
+
+struct WriteModeFix : ::testing::Test {
+	wxInitializer                          m_wxInit;
+	// RunDatabase sets this thread's code style to the application's; TearDown puts it back.
+	const short                            m_codeStyle = ibCompileCode::GetCodeStyle();
+	std::shared_ptr<ibDatabaseLayerSQLite> db;
+
+	std::shared_ptr<ibMetaDataApplicationFile> cfg;
+	ibValueMetaObjectDocument* orders   = nullptr;   // its BeforeWrite leaves the mode the caller hung on it
+	ibValueMetaObjectRole*     role     = nullptr;
+	std::shared_ptr<ibSession> session;
+
+	void SetUp() override {
+		if (!m_wxInit.IsOk())
+			GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+		if (!ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+			GTEST_SKIP() << "appData env unavailable headless";
+		ibConnectionPool* pool = ibApplicationInstance::GetConnectionPool();
+		if (pool == nullptr)
+			GTEST_SKIP() << "no connection pool after CreateAppDataEnv";
+		db = std::make_shared<ibDatabaseLayerSQLite>();
+		if (!db->Open(wxT(":memory:")))
+			GTEST_SKIP() << "in-memory SQLite open failed";
+		pool->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+
+		cfg = ibMetaData::MakeShared<ibMetaDataApplicationFile>();
+		ActiveMetaDataAccess::Replace(cfg);
+		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
+		ASSERT_NE(root, nullptr);
+		orders   = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
+		role     = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
+		ASSERT_NE(orders, nullptr);
+		ASSERT_NE(role, nullptr);
+		orders->SetName(wxT("Orders"));
+		role->SetName(wxT("Clerk"));
+		// A role with administration grants everything and filters nothing.
+		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
+
+		const ibValueMetaObjectModule* module = orders->GetObjectModule();
+		ASSERT_NE(module, nullptr);
+		const_cast<ibValueMetaObjectModule*>(module)->SetModuleText(kModule);
+
+		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
+
+		db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + orders->GetQueryable()->GetQueryTableName()
+			+ wxT(" (") + FieldList(orders) + wxT(")"));
+		// A document takes its number from the numbering's table - laid out as test_numberPeriodicity.cpp lays it.
+		db->RunQuery(wxT("%s"),
+			wxT("CREATE TABLE sys_sequence (interval INTEGER, meta_guid TEXT, prefix TEXT, number INTEGER)"));
+		db->RunQuery(wxT("%s"),
+			wxT("CREATE UNIQUE INDEX sequence_index ON sys_sequence (interval, meta_guid, prefix)"));
+
+		session = SessionInRole();
+		ASSERT_NE(session, nullptr);
+	}
+	void TearDown() override {
+		if (session) {
+			ibSessionScope bound(session.get());
+			session->ClearRoot();
+		}
+		session.reset();
+		if (cfg) cfg->CloseDatabase();
+		cfg.reset();
+		ibCompileCode::SetCodeStyle(m_codeStyle);
+		if (ibApplicationInstance::Get() != nullptr)
+			ibApplicationInstance::DestroyAppDataEnv();
+	}
+
+	// Every field a read of the object selects, declared by what it holds, and the table's key over the fields of
+	// the object's own reference - as test_createWithGivenId.cpp declares them.
+	static ibString FieldList(const ibValueMetaObjectRecordDataMutableRef* object) {
+		ibString list;
+		std::set<ibString> seen;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : object->GetQueryable()->GetQueryColumns())
+			for (const ibString& field : ColumnFieldNames(*column))
+				if (seen.insert(field).second)
+					list << (list.IsEmpty() ? wxT("") : wxT(", ")) << field << SqliteTypeOf(field);
+		ibString key;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : object->GetQueryable()->GetPrimaryKeyColumns())
+			for (const ibString& field : ColumnFieldNames(*column))
+				key << (key.IsEmpty() ? wxT("") : wxT(", ")) << field;
+		if (!key.IsEmpty())
+			list << wxT(", PRIMARY KEY (") << key << wxT(")");
+		return list;
+	}
+	static ibString SqliteTypeOf(const ibString& field) {
+		if (field.EndsWith(wxT("_RRRef"))) return wxT(" BLOB");
+		if (field.EndsWith(wxT("_D")) || field.EndsWith(wxT("_S"))) return wxT(" TEXT");
+		if (field.EndsWith(wxT("_N"))) return wxT(" NUMERIC");
+		return wxT(" INTEGER");   // _TYPE, _RTRef, _B
+	}
+
+	// A session of a user in the role, its runtime compiled: an object's module runs in one.
+	std::shared_ptr<ibSession> SessionInRole() {
+		auto made = std::make_shared<ibSession>(wxT("clerk"), ibSessionKind::Workspace);
+		ibUserInfo user;
+		user.m_strUserGuid = wxT("33333333-3333-3333-3333-333333333333");
+		user.m_strUserName = wxT("clerk");
+		ibUserInfo::ibUserRole membership;
+		membership.m_miRoleId = role->GetAppMetaId();
+		membership.m_strRoleName = wxT("Clerk");
+		user.m_roleArray.push_back(membership);
+		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
+		if (registry == nullptr)
+			return nullptr;
+		registry->InstallUser(made.get(), user, wxEmptyString);
+
+		ibSessionScope bound(made.get());
+		if (made->CreateRoot(cfg.get()) == nullptr)
+			return nullptr;
+		try {
+			if (!made->CompileRoot())
+				return nullptr;
+		}
+		catch (const ibBackendException& err) {
+			ADD_FAILURE() << err.GetErrorDescription().ToStdString();
+			return nullptr;
+		}
+		return made;
+	}
+
+	// What code reaches as `Catalogs.Products`.
+	static ibValue Manager(const ibValueMetaObjectRecordDataMutableRef* of) {
+		const ibCtorMetaValueType* managerType = of->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
+		return managerType != nullptr ? ibValue(managerType->CreateObject()) : ibValue();
+	}
+
+	// A function of a value called as a module calls it: by name, with what was passed.
+	static ibValue Call(ibValue on, const ibString& name, std::vector<ibValue> passed = {}) {
+		const long method = on.FindMethod(name);
+		if (method == wxNOT_FOUND) {
+			ADD_FAILURE() << "no method " << name.ToStdString();
+			return ibValue();
+		}
+		std::vector<ibValue*> frame;
+		for (ibValue& value : passed)
+			frame.push_back(&value);
+		// The call frame is as wide as the method declares: a parameter not passed is an empty slot.
+		ibValue notPassed;
+		while (static_cast<long>(frame.size()) < on.GetNParams(method))
+			frame.push_back(&notPassed);
+		ibValue result;
+		on.CallAsFunc(method, result, frame.empty() ? nullptr : frame.data(), static_cast<long>(passed.size()));
+		return result;
+	}
+	static void Set(ibValue on, const ibString& name, const ibValue& to) {
+		const long prop = on.FindProp(name);
+		ASSERT_NE(prop, wxNOT_FOUND) << name.ToStdString();
+		on.SetPropVal(prop, to);
+	}
+	static ibValue Get(ibValue on, const ibString& name) {
+		const long prop = on.FindProp(name);
+		ibValue value;
+		if (prop == wxNOT_FOUND)
+			ADD_FAILURE() << "no property " << name.ToStdString();
+		else
+			on.GetPropVal(prop, value);
+		return value;
+	}
+
+	// A new order, what its handler is to leave in WriteMode hung on it when there is one.
+	ibValue Order(const ibValue& leaves = ibValue()) {
+		ibValue order = Call(Manager(orders), wxT("CreateDocument"));
+		EXPECT_FALSE(order.IsEmpty());
+		Call(Get(order, wxT("AdditionalProperties")), wxT("Insert"), { ibValue(ibString(wxT("Leaves"))), leaves });
+		return order;
+	}
+	static ibValue Mode(ibDocumentWriteMode mode) {
+		return ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(mode);
+	}
+	static bool PostingRan(const ibValue& order) {
+		return Call(Get(order, wxT("AdditionalProperties")), wxT("Property"), { ibValue(ibString(wxT("Ran"))) }).GetBoolean();
+	}
+
+	// What the refusal said, or nothing when the call went through.
+	template <typename Fn>
+	static std::string Refusal(Fn&& call) {
+		try {
+			call();
+		}
+		catch (const ibCoreException& err) {
+			return err.GetErrorDescription().ToStdString();
+		}
+		return std::string();
+	}
+};
+
+} // namespace
+
+TEST_F(WriteModeFix, APostingTheHandlerTurnsIntoAWrite_OnlyWrites)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(Mode(ibDocumentWriteMode_Write));
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
+	EXPECT_FALSE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_FALSE(PostingRan(order)) << "the Posting handler is not called";
+	EXPECT_FALSE(Call(order, wxT("IsNew")).GetBoolean()) << "and the order is written";
+}
+
+TEST_F(WriteModeFix, AWriteTheHandlerTurnsIntoAPosting_Posts)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(Mode(ibDocumentWriteMode_Posting));
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
+	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_TRUE(PostingRan(order));
+}
+
+TEST_F(WriteModeFix, AModeTheHandlerDoesNotTouch_IsTheOneAsked)
+{
+	ibSessionScope bound(session.get());
+	ibValue posted = Order();
+	ASSERT_EQ(Refusal([&] { Call(posted, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
+	EXPECT_TRUE(Get(posted, wxT("Posted")).GetBoolean());
+	ibValue written = Order();
+	ASSERT_EQ(Refusal([&] { Call(written, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
+	EXPECT_FALSE(Get(written, wxT("Posted")).GetBoolean());
+}
+
+TEST_F(WriteModeFix, AMarkedDocument_IsNotPostedByItsHandlerEither)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(Mode(ibDocumentWriteMode_Posting));
+	Set(order, wxT("DeletionMark"), ibValue(true));
+	EXPECT_NE(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
+	EXPECT_FALSE(PostingRan(order));
+}
+
+TEST_F(WriteModeFix, ALoad_IsWrittenAsItIsGiven)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(Mode(ibDocumentWriteMode_Write));
+	Set(Get(order, wxT("DataExchange")), wxT("Load"), ibValue(true));
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
+	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean()) << "the mark it came with";
+}
