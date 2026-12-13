@@ -50,6 +50,8 @@ class Pages extends Control {
 
 		const pages = (node.NodeChildren ?? []).filter((page) => this.state(page).Visible !== false);
 		const kept = new Set();
+		/** @type {HTMLElement[]} */
+		const order = [];
 		for (const page of pages) {
 			const name = String(page.ControlId);
 			kept.add(name);
@@ -74,7 +76,7 @@ class Pages extends Control {
 			}
 			held.tab.append(state.Title ?? '');
 			held.page = reconcile(held.panel, held.page, page, this.context);
-			this.group.append(held.tab, held.panel);
+			order.push(held.tab, held.panel);
 		}
 		for (const [name, held] of this.pages) {
 			if (!kept.has(name)) {
@@ -82,6 +84,15 @@ class Pages extends Control {
 				dispose(held.panel);
 				this.pages.delete(name);
 			}
+		}
+		// Only what does not stand in its place is put there: a panel taken out and put back drops the focus inside it, and
+		// a table's cell being edited on the page closed its editor on every answer of the server.
+		let place = this.group.firstElementChild;
+		for (const element of order) {
+			if (element === place)
+				place = place.nextElementSibling;
+			else
+				this.group.insertBefore(element, place);
 		}
 
 		const active = String(this.state(node).ActivePage ?? 0);
