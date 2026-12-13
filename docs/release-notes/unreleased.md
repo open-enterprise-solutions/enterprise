@@ -1316,3 +1316,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
   goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
   Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.
+- **A form's event that fails inside a running script is said.** A form opened by a script whose `beforeOpen` failed
+  opened nothing and said nothing: the event's failure was taken as its answer, and the run around it had nothing to
+  report. It is reported with the module and the line, as a failure at the top of a run is.
