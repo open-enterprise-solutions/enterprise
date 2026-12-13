@@ -23,6 +23,7 @@
 #include "mainFrame/debugger/debugClientImpl.h"
 
 #include "core/diagnostics/leakTracker.h"
+#include "core/launchTicket.h"
 
 IB_LEAK_TRACKER_ARM();
 
@@ -69,6 +70,18 @@ bool ibAppStudio::OnCmdLineParsed(wxCmdLineParser& parser)
 
 	found(wxT("ib_usr"), appData->m_strIBUser);
 	found(wxT("ib_pwd"), appData->m_strIBPassword);
+
+	// The launcher hands the passwords over on stdin (core/launchTicket.h), to the studio as to the client.
+	ibLaunchSecrets line;
+	line.m_dbUser = appData->m_strUser;
+	line.m_dbPassword = appData->m_strPassword;
+	line.m_ibUser = appData->m_strIBUser;
+	line.m_ibPassword = appData->m_strIBPassword;
+	ibApplyLaunchSecrets(line, parser.Found(wxT("pwd")), parser.Found(wxT("ib_pwd")));
+	appData->m_strUser = line.m_dbUser;
+	appData->m_strPassword = line.m_dbPassword;
+	appData->m_strIBUser = line.m_ibUser;
+	appData->m_strIBPassword = line.m_ibPassword;
 
 	found(wxT("lc"), appData->m_strLocale);
 
