@@ -62,6 +62,10 @@ bool ibValueFrame::CallAsEvent(const ibEvent* event, ibValue** ppParams, const l
 	try {
 		return dispatcher->Dispatch(GetFormProcUnit().get(), ppParams, lSizeArray, eventCancel);
 	}
+	catch (const ibCoreException& err) {
+		ibProcUnit::SayFailure(err);   // the caller is told false, not why
+		return false;
+	}
 	catch (...) {
 		return false;
 	}
@@ -77,6 +81,10 @@ bool ibValueFrame::CallAsEvent(const ibString& functionName, ibValue** ppParams,
 		host->UpdateControl(GetOwnerForm());
 	try {
 		formProcUnit->CallAsProc(functionName, ppParams, lSizeArray);
+	}
+	catch (const ibCoreException& err) {
+		ibProcUnit::SayFailure(err);   // the caller is told false, not why
+		return false;
 	}
 	catch (...) {
 		return false;

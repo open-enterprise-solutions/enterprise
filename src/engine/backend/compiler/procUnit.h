@@ -220,6 +220,11 @@ public:
 		bool bCompileBlock, ibEvalMode evalMode = eval_watch);
 	bool CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetValue, ibCompileCode& cModule, bool bCompileBlock);
 
+	// A FAILURE THAT GOES NO FURTHER, said by whoever keeps it from its caller - a form's event is one. ExecuteFrame says a
+	// failure as it leaves the run; kept back inside the run, it never leaves, and nobody heard of it. Says nothing of one
+	// said already.
+	static void SayFailure(const ibCoreException& err);
+
 	//call an arbitrary function of the executable module
 	long FindExportMethod(const ibString& strMethodName) const { return FindMethod(strMethodName, false, 2); }
 
