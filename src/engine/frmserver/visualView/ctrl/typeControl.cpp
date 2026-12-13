@@ -207,12 +207,15 @@ ibClassId ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const
 			offered.push_back(clsid);
 	if (offered.size() < 2) return offered.empty() ? 0 : offered.front();
 
-	// Several: the person picks one — each type by the name its constructor gives it, and its class's picture.
+	// Several: the person picks one — an object's reference by the object's title, as the window of what is generated
+	// names it, any other type by the name its constructor gives it; and its class's picture.
 	std::vector<ibChoiceItem> items;
 	for (size_t idx = 0; idx < offered.size(); idx++) {
 		const ibCtorAbstractType* ctor = metaData != nullptr ? metaData->GetAvailableCtor(offered[idx]) : nullptr;
+		const ibCtorMetaValueType* object = dynamic_cast<const ibCtorMetaValueType*>(ctor);
+		const ibValueMetaObject* titled = object != nullptr ? object->GetMetaObject() : nullptr;
 		items.push_back(ibChoiceItem{ static_cast<std::int32_t>(idx),
-			ctor != nullptr ? ctor->GetClassName() : ibString(),
+			titled != nullptr ? titled->GetSynonym() : ctor != nullptr ? ctor->GetClassName() : ibString(),
 			ctor != nullptr ? ibPictureDescription(offered[idx]) : ibPictureDescription() });
 	}
 

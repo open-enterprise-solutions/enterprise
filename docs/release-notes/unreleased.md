@@ -1316,3 +1316,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
   goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
   Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.
+- **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
+  `CatalogRef.Garages`, `DocumentRef.Repair` - the application's names. An object's reference is offered by the
+  object's title, as the window of what is generated names it; other types keep their names.
