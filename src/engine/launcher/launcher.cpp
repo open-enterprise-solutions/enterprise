@@ -1,5 +1,5 @@
 #include "launcher.h"
-#include "backend/appData.h"
+#include "mainApp.h"   // wxGetApp().GetLocale() - the language the programs it starts are handed
 #include "core/launchTicket.h"
 #include "core/fileSystem.h"
 #include "core/startProcess.h"   // ibStartWebServer
@@ -32,12 +32,10 @@ wxString BuildLaunchCommand(const wxString& exeName, const ibListInfo& info, ibL
 		cmd += wxT(" -address \"") + info.GetAddress() + wxT("\"");
 	}
 
-	// Pass locale from appData singleton (already read from backend.conf)
-	if (appData != nullptr) {
-		wxString locale = appData->GetLocale();
-		if (!locale.IsEmpty())
-			cmd += wxT(" -lc ") + locale;
-	}
+	// The launcher's language, settled from backend.conf as it started (ibAppLauncher::DoOnInit).
+	const ibString& locale = wxGetApp().GetLocale();
+	if (!locale.IsEmpty())
+		cmd += wxT(" -lc ") + wxString(locale);
 
 	return cmd;
 }
@@ -331,11 +329,9 @@ void ibDialogLauncher::OnButtonWeb(wxCommandEvent& event) {
 		cmd += wxT(" --file=\"") + info.m_strFilePath + wxT("\"");
 	else
 		cmd += wxT(" --server=\"") + info.GetAddress() + wxT("\"");
-	if (appData != nullptr) {
-		wxString locale = appData->GetLocale();
-		if (!locale.IsEmpty())
-			cmd += wxT(" --locale=") + locale;
-	}
+	const ibString& locale = wxGetApp().GetLocale();
+	if (!locale.IsEmpty())
+		cmd += wxT(" --locale=") + wxString(locale);
 
 	// The window keeps painting while the base opens, and the browser is launched before the launcher closes.
 	ibString url;

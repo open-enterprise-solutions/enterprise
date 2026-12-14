@@ -896,6 +896,41 @@ TEST_F(FieldOnAForm, MCPSetsTheItemsInTheShapeItReadsThem)
 	EXPECT_EQ(choices->GetValueAsChoicesDesc().m_rows.size(), 2u);
 }
 
+// AN ITEM OF NOTHING IS THE EMPTY VALUE OF WHATEVER TYPE THE FIELD IS (#876), read back as it is written: a number's
+// zero, a text's empty text, no date. An enumeration's empty reference, its members in a base - test_tabularEnumPersist.
+TEST_F(FieldOnAForm, AnItemOfNothingIsTheTypesEmptyValue)
+{
+	for (const ibClassId& clsid : { g_valueNumberCLSID, g_valueStringCLSID, g_valueDateCLSID, g_valueBooleanCLSID }) {
+		SCOPED_TRACE(::testing::Message() << "class " << clsid);
+		const ibFormAttributeValue* const attribute = form->AddAttribute(ibString(ibT("Of")) + ibString::Format(ibT("%llu"),
+			static_cast<unsigned long long>(clsid)), clsid, ibValue());
+		ASSERT_NE(attribute, nullptr);
+		FieldUnderTest field = Field(ibFieldView_Switch, attribute);
+		ASSERT_TRUE(field.IsOk());
+		ibProperty* const property = field.m_frame->GetProperty(ibString(ibT("Choices")));
+		const ibPropertyChoices* const choices = dynamic_cast<const ibPropertyChoices*>(property);
+		ASSERT_NE(choices, nullptr);
+
+		auto item = std::make_shared<ibDataNode>();
+		item->AddField(ibT("value"), ibDataValue());
+		item->AddField(ibT("presentation"), ibDataValue::String(ibString(ibT("All"))));
+		ibDataNode params, said;
+		params.AddField(ibMcpValueArgument().Name(), ibDataValue::Array({ ibDataValue::Child(item) }));
+		ibString refusal;
+		ASSERT_TRUE(ibMcpSetProperty(property, params, said, refusal)) << refusal.ToStdString();
+		ASSERT_EQ(choices->GetValueAsChoicesDesc().m_rows.size(), 1u);
+		const ibValue held = ibDeserializeValue(choices->GetValueAsChoicesDesc().m_rows[0].m_value);
+		EXPECT_EQ(held.GetClassType(), clsid);
+		EXPECT_TRUE(held.IsEmpty());
+
+		ibDataNode again, result;
+		again.AddField(ibMcpValueArgument().Name(), *said.FindField(ibT("value")));
+		const ibChoicesDescription was = choices->GetValueAsChoicesDesc();
+		ASSERT_TRUE(ibMcpSetProperty(property, again, result, refusal)) << refusal.ToStdString();
+		EXPECT_TRUE(choices->GetValueAsChoicesDesc() == was);
+	}
+}
+
 // THE ITEMS FOLLOW THE TYPE (Max, 2026-11-23): bound anew to a Boolean, a switch of strings is cleared — "it was a
 // string, it became a Boolean: they are simply cleared". The field's change reaches its view (ibValueField::
 // OnPropertyChanged).

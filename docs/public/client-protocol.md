@@ -226,9 +226,10 @@ parameters' window. A description's `path` is read whether it arrives as a field
 object read from JSON).
 A switch's `ibPropertyChoices` row carries its items as its `Value` (`rows`, each `value` — the item's value as a value
 is written — and `presentation`, its text in every language) and, as optional fields, the field's `Type` and `Values` —
-the values a finite type has (a Boolean, an enumeration), each `Value` as a row stores it and `Presentation`. The
-client's window offers those to pick and reads any other value as typed; the edited items go back through the row's
-`Set`.
+the values a finite type has (a Boolean, an enumeration), each `Value` as a row stores it and `Presentation` — and
+`EmptyValue`, the type's empty value as a row stores it, where none of `Values` is it (an enumeration's: what an "All"
+item writes). The client's window offers those to pick and reads any other value as typed; the edited items go back
+through the row's `Set`.
 A control's `ibPropertySource` row (its Data source) carries what its source window may offer as optional fields:
 `SourceDataType` — an `ibSourceDataType`, the server's: `Table` 0, `TableColumn` 1 (of the table its table box is
 bound to), `Attribute` 2 — and `Sources`, the window's tree, already filtered by it. The tree's rows are the attribute

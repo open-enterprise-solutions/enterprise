@@ -107,9 +107,15 @@ void ibValueForm::BuildForm(const ibFormType& formType)
 		for (unsigned int idx = 0; idx < sourceExplorer.GetHelperCount(); idx++) {
 
 			const ibSourceExplorer* nextPtr = sourceExplorer.GetHelper(idx);
+			
 			if (nextPtr == nullptr)
 				continue;
+			
 			const ibSourceExplorer& nextSourceExplorer = *nextPtr;
+			
+			// A field the source lists to be read and chosen by, not laid out - an object's own reference.
+			if (!nextSourceExplorer.IsSelect())
+				continue;
 
 			if (isTableSource) {
 				// A table among a list's fields is a part of its setting (its filter, sort, grouping) — placed by hand,
