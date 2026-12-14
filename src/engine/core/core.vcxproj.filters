@@ -359,6 +359,9 @@
     <ClCompile Include="server\serverConfig.cpp">
       <Filter>server</Filter>
     </ClCompile>
+    <ClCompile Include="server\systemService.cpp">
+      <Filter>server</Filter>
+    </ClCompile>
     <ClCompile Include="spreadsheet\sheetFormat.cpp">
       <Filter>spreadsheet</Filter>
     </ClCompile>
@@ -700,6 +703,9 @@
       <Filter>server</Filter>
     </ClInclude>
     <ClInclude Include="server\serverConfig.h">
+      <Filter>server</Filter>
+    </ClInclude>
+    <ClInclude Include="server\systemService.h">
       <Filter>server</Filter>
     </ClInclude>
     <ClInclude Include="settings\settingsShelf.h">

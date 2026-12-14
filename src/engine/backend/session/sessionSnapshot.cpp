@@ -49,6 +49,7 @@ ibString ibSessionSnapshot::GetProgram(unsigned int idx) const {
 	case static_cast<int>(ibSessionKind::Studio):        return _("Application Studio");
 	case static_cast<int>(ibSessionKind::Service):       return _("Application server");
 	case static_cast<int>(ibSessionKind::HttpService):   return _("HTTP service");
+	case static_cast<int>(ibSessionKind::Assistant):     return _("Assistant");
 	default: break;
 	}
 	return appData->GetRunModeDescr(row.m_runMode);
@@ -87,9 +88,11 @@ ibString ibSessionSnapshot::GetSessionKindDescr(unsigned int idx) const
 		return _("Job");
 	case static_cast<int>(ibSessionKind::Service):
 		return _("Server");
-	// …and a request to an HTTP service is a system's call, not a person's.
+	// …and a request to an HTTP service is a system's call, not a person's; an assistant from outside is not one either.
 	case static_cast<int>(ibSessionKind::HttpService):
 		return _("HTTP request");
+	case static_cast<int>(ibSessionKind::Assistant):
+		return _("Assistant");
 	default: break;
 	}
 	return _("Client");

@@ -6,8 +6,8 @@
 // come in by and carries each client's socket on to a server of its base — the one its session lives in, else the least
 // busy (ibClusterRoute) — and starts a server again when it falls. It runs no session and no code of a base, so
 // there is nothing in it to fall: a server that falls takes only its own clients with it (docs/private/appcluster.md). It links the core alone, and of wx the base: it has no window. Started by hand it
-// narrates in its console; as a service of the system (--service, clusterService.h) it has none. What it holds is shown
-// and steered by its tray (appcluster-tray), over the control socket (core/server/clusterControl.h).
+// narrates in its console; as a service of the system (--service, core/server/systemService.h) it has none. What it
+// holds is shown and steered by its tray (appcluster-tray), over the control socket (core/server/clusterControl.h).
 
 #include <memory>
 #include <mutex>

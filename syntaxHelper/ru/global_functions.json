@@ -2156,7 +2156,7 @@
       "syntax_block": "JSONValue(json : string)",
       "parameters": "json — текст в том виде, в каком его пишет JSONString.",
       "return_descr": "Значение, описанное текстом. Вызывает исключение, когда текст не является JSON, из которого читается значение, когда он называет тип, которого нет в этом приложении, или когда приложение не открыто.",
-      "example": "Value = JSONValue(\"{\\\"type\\\":\\\"Number\\\",\\\"value\\\":42}\");",
+      "example": "Value = JSONValue(\"{\"\"type\"\":\"\"Number\"\",\"\"value\"\":42}\");",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.JSONString"],
       "reviewed": true

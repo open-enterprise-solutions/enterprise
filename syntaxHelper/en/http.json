@@ -981,7 +981,7 @@
       "syntax_block": "Response = New HTTPServiceResponse(201);\nResponse.Headers.Insert(\"Content-Type\", \"application/json\");\nResponse.SetBodyFromString(text);",
       "parameters": "",
       "return_descr": "",
-      "example": "Function ClientDetails(Request) {\n    var response = New HTTPServiceResponse(200);\n    response.Headers.Insert(\"Content-Type\", \"application/json; charset=utf-8\");\n    response.SetBodyFromString(\"{\\\"ok\\\": true}\");\n    return response;\n}",
+      "example": "Function ClientDetails(Request) {\n    var response = New HTTPServiceResponse(200);\n    response.Headers.Insert(\"Content-Type\", \"application/json; charset=utf-8\");\n    response.SetBodyFromString(\"{\"\"ok\"\": true}\");\n    return response;\n}",
       "availability": "Server",
       "see_also": [
         "cls.HTTPServiceRequest",
@@ -1051,7 +1051,7 @@
       "syntax_block": "Response.SetBodyFromString(text)",
       "parameters": "text - the text.\nencoding - a TextEncoding: UTF8 (the default), UTF16, ANSI, OEM, System.",
       "return_descr": "",
-      "example": "Response.SetBodyFromString(\"{\\\"ok\\\": true}\");",
+      "example": "Response.SetBodyFromString(\"{\"\"ok\"\": true}\");",
       "availability": "Server",
       "see_also": [
         "cls.HTTPServiceResponse"

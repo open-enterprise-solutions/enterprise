@@ -36,6 +36,10 @@ CORE_API ibString FormatVersion(ibVersionId version);
 // rebuilds; one for the engine and its clients alike.
 CORE_API unsigned int GetBuildId();
 
+// THE PLATFORM'S VERSION WITH ITS BUILD — "2.0.0.3164", the two above: what the window's status bar says as the
+// platform's version, and what a client and its server compare at connect — another build is refused there, in words.
+CORE_API ibString GetPlatformVersion();
+
 // THE BUILD, SPELLED OUT: the number above plus when it was actually compiled —
 // "3164 (Sep  2 2026 16:55:03)". The number is the VERSION and is stable across a day of rebuilds,
 // which is right for saying which engine this is and wrong for telling two of them apart; this is
