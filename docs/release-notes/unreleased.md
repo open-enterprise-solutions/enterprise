@@ -629,6 +629,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A table on a notebook page opens with its rows (browser client).** The rows come with the form, and the grid took
   them while the page was out of sight, with no height to draw a row in; a page shown before the grid first looked at
   it stood with its header and no rows, as a document with no goods. They are drawn once the table has a height.
+- **A list is searched by typing (browser client).** The first letter narrowed the list and changed its commands, and
+  the command bar was drawn anew with its search field taken off the page and put back: the field lost the focus, and
+  the letters after the first were lost with it - only a text pasted whole was searched. The field stays where it
+  stands now.
 - **A hidden column in a group drawn as one is not drawn**, and such a group keeps its columns' footers.
 - **A dialog moves by its title**, as a window on a desktop.
 - **Escape closes what stands on top**: a cell's editor, a menu, a dialog, then the active tab, asking first about what is left
