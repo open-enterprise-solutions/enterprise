@@ -1,6 +1,6 @@
-// THE LOGIN — as the thin client's start: the login goes first with no name, and only a name refused asks the person —
-// a base with no users lets them in at once. Then the names the base offers (users, asked before the login) and the
-// password; a name or a password refused is said in the form, and the person tries again with the password typed anew.
+// THE LOGIN — as the thin client's start: a base with no users lets the person in at once; one with users asks for the
+// name among those it offers (connect read them) and the password. A name or a password refused is said in the form, and
+// the person tries again with the password typed anew, on a client connected anew — the refused one went with it.
 // Any other refusal is no name to ask for: it is thrown, and the page says it in the form's place (main.js) — a login
 // window over a base that cannot start read as a wrong password (the demo, 2026-12-04). Its words are said in the
 // base's language, which came with the names.
@@ -16,18 +16,13 @@ import { hideSplash } from './splash.js';
  * @param {HTMLElement} root
  * @param {Session} session
  * @param {string} publication the base's name in the address
- * @param {string[]} users the names the base offers (Session.users)
+ * @param {string[]} users the names the base offers (Session.connect)
  * @returns {Promise<void>}
  */
 export async function logIn(root, session, publication, users) {
-	try {
+	if (users.length === 0) {
 		await session.login('', '');
 		return;
-	}
-	catch (error) {
-		// A name refused is what the window asks for; anything else is the page's to say.
-		if (!(error instanceof Refusal) || error.code !== 401)
-			throw error;
 	}
 	return new Promise((resolve, reject) => {
 		const form = document.createElement('form');
@@ -35,7 +30,7 @@ export async function logIn(root, session, publication, users) {
 		const heading = document.createElement('h1');
 		heading.textContent = publication;
 
-		const user = /** @type {any} */ (document.createElement(users.length > 0 ? 'wa-select' : 'wa-input'));
+		const user = /** @type {any} */ (document.createElement('wa-select'));
 		user.label = _('User');
 		user.setAttribute('name', 'user');
 		for (const name of users) {
@@ -44,8 +39,7 @@ export async function logIn(root, session, publication, users) {
 			option.textContent = name;
 			user.append(option);
 		}
-		if (users.length > 0)
-			user.value = users[0];
+		user.value = users[0];
 
 		const password = /** @type {any} */ (document.createElement('wa-input'));
 		password.label = _('Password');
@@ -68,6 +62,9 @@ export async function logIn(root, session, publication, users) {
 			refusal.textContent = '';
 			enter.setAttribute('loading', '');
 			try {
+				// A client a refused login ended is connected again first: a client is let into once.
+				if (session.client === null)
+					await session.connect();
 				await session.login(user.value ?? '', password.value ?? '');
 				resolve();
 			}
@@ -86,7 +83,7 @@ export async function logIn(root, session, publication, users) {
 			}
 		});
 		root.replaceChildren(form);
-		(users.length > 0 ? password : user).focus?.();
+		password.focus?.();
 		hideSplash();
 	});
 }

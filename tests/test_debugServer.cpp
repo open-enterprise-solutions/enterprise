@@ -22,7 +22,7 @@
 #include "core/net/ioThreads.h"
 
 // A debugger server with no application around it — for the port tests below, which need the port and nothing
-// it would ask an application for. In production only ibMetaDataApplication makes one.
+// it would ask an application for. In production only ibApplicationInstance makes one.
 class ibStandaloneDebuggerServer {
 public:
 	static std::unique_ptr<ibDebuggerServer> Make() {

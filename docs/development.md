@@ -239,7 +239,9 @@ load). The defects of a new kind are the answers nobody asked for: no error is r
 is just wrong.
 
 **Ask the one who holds it; do not cast to find out.** The value knows its type, the list knows
-what it accepts, the property knows its flags.
+what it accepts, the property knows its flags. A `dynamic_cast` or a `const_cast` means a function
+lies about its types or a door is missing: redo the function, not the cast
+([writing-code.md §4](writing-code.md#4-casts)).
 
 **If it cannot be done with the mouse, the design is wrong.** Every feature has to be usable in
 the studio, not only from code or an assistant.

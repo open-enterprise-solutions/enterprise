@@ -811,12 +811,12 @@ export class ClientWindow {
 
 	/**
 	 * A call refused, said as the thin client says it (ibFrontendMainFrame::Refused): a box the person closes. The
-	 * session gone — no such client (401), the connection not taken back (0) — is said by its end, once, and by
+	 * session gone — no such client (410), the connection not taken back (0) — is said by its end, once, and by
 	 * nothing else.
 	 * @param {Error} error
 	 */
 	refused(error) {
-		if (error instanceof Refusal && (error.code === 401 || error.code === 0))
+		if (error instanceof Refusal && (error.code === 410 || error.code === 0))
 			return;
 		this.questions.dialog(this.title.textContent ?? '', error.message || _('The server refused it.'),
 			[{ caption: labelText('&OK'), answer: {}, preferred: true }], null);

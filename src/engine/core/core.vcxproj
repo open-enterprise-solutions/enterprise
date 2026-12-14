@@ -311,6 +311,7 @@
     <ClCompile Include="serialize\provider\xmlProvider.cpp" />
     <ClCompile Include="server\listener.cpp" />
     <ClCompile Include="server\serverConfig.cpp" />
+    <ClCompile Include="server\systemService.cpp" />
     <ClCompile Include="spreadsheet\sheetFormat.cpp" />
     <ClCompile Include="spreadsheet\spreadsheetObject.cpp" />
     <ClCompile Include="startProcess.cpp" />
@@ -450,6 +451,7 @@
     <ClInclude Include="server\clusterControl.h" />
     <ClInclude Include="server\listener.h" />
     <ClInclude Include="server\serverConfig.h" />
+    <ClInclude Include="server\systemService.h" />
     <ClInclude Include="settings\settingsShelf.h" />
     <ClInclude Include="spreadsheet\sheetFormat.h" />
     <ClInclude Include="spreadsheet\spreadsheetObject.h" />

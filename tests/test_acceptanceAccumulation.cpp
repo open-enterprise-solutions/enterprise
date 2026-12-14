@@ -40,6 +40,7 @@
 #include "backend/databaseLayer/databaseQueryBuilder.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
+#include "activeMetaDataAccess.h"   // a role's restriction asks the base's active application
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metaCollection/dimension/metaDimensionObject.h"
 #include "backend/metaCollection/resource/metaResourceObject.h"
@@ -56,6 +57,9 @@
 #include "backend/system/value/valueTable.h"
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — a register's readings as its members
 #include "backend/session/session.h"
+#include "backend/session/sessionRegistry.h"   // InstallUser — a user in a role, for the readings' rights
+#include "backend/metaCollection/metaRoleObject.h"
+#include "backend/userInfo.h"
 #include "backend/lock/lockManager.h"     // what another holder may take while a LOCK stands
 #include "backend/query/queryable.h"      // ibSourceMetaDataScope — the application a LOCK's names resolve in
 #include "backend/query/queryLowering.h"  // ExecutePackage — the LOCK run as a script runs it
@@ -140,7 +144,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 	const short m_codeStyle = ibCompileCode::GetCodeStyle();
 	std::shared_ptr<ibDatabaseLayerSQLite> db;
 	ibString dbPath;
-	std::unique_ptr<ibMetaDataApplicationFile> cfg;
+	std::shared_ptr<ibMetaDataApplicationFile> cfg;
 	ibValueMetaObject* document = nullptr;
 	ibValueMetaObjectAccumulationRegister* reg = nullptr;
 	ibValueMetaObjectDimension* warehouse = nullptr;
@@ -159,6 +163,9 @@ struct AcceptanceAccumulation : ::testing::Test {
 	std::vector<Movement> posted;
 	bool ready = false;
 
+	// What a fixture over this one declares beside the register, before the application runs.
+	virtual void Declare(ibValueMetaObjectApplication* /*root*/) {}
+
 	void SetUp() override {
 		if (!m_wxInit.IsOk())
 			GTEST_SKIP() << "wxBase init failed (no wxApp host)";
@@ -176,7 +183,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 		pool->Init(db, /*maxSize=*/4, /*minIdle=*/0);
 
 		fixture = LoadFixture(wxT("accumulation.json"));
-		cfg = std::make_unique<ibMetaDataApplicationFile>();
+		cfg = ibMetaData::MakeShared<ibMetaDataApplicationFile>();
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 		ASSERT_NE(root, nullptr);
 		document = cfg->CreateMetaObject(g_metaDocumentCLSID, root, false);
@@ -203,6 +210,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 
 		reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
+		Declare(root);
 		ASSERT_TRUE(cfg->RunDatabase());
 		ASSERT_TRUE(reg->HasMovementArm());
 		ASSERT_EQ(reg->GetTotalsPeriodUnit(), ibTotalsPeriod::Day);
@@ -499,6 +507,75 @@ struct AcceptanceAccumulation : ::testing::Test {
 		const auto& unpost = fixture["unpost"];
 		DeleteLine(AsWx(unpost["doc"]), unpost["line"].get<int>());
 		ExpectBalance(unpost["then"]);
+	}
+};
+
+// The same register with a role declared beside it, and a user in that role: what a reading is read under.
+struct AccumulationUnderRole : AcceptanceAccumulation {
+	ibValueMetaObjectRole* role = nullptr;
+	std::shared_ptr<ibSession> session;
+
+	void Declare(ibValueMetaObjectApplication* root) override {
+		// The base's active application, as on a live base: a role's restriction names a type of it (`Type(…)`).
+		ActiveMetaDataAccess::Replace(cfg);
+		role = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
+		ASSERT_NE(role, nullptr);
+		role->SetName(wxT("Clerk"));
+		// A role with administration grants everything and filters nothing.
+		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
+	}
+
+	void TearDown() override {
+		// Its runtime let go before the application closes.
+		if (session != nullptr)
+			session->ClearRoot();
+		session.reset();
+		AcceptanceAccumulation::TearDown();
+	}
+
+	// A session of a user in the role, its runtime compiled: what builds the policy every read under it carries.
+	bool SessionInRole(const ibString& roleModule) {
+		const_cast<ibValueMetaObjectManagerModule*>(role->GetRoleModule())->SetModuleText(roleModule);
+
+		session = std::make_shared<ibSession>(wxT("stock-clerk"), ibSessionKind::Workspace);
+		ibUserInfo user;
+		user.m_strUserGuid = wxT("44444444-4444-4444-4444-444444444444");
+		user.m_strUserName = wxT("clerk");
+		ibUserInfo::ibUserRole membership;
+		membership.m_miRoleId = role->GetAppMetaId();
+		membership.m_strRoleName = wxT("Clerk");
+		user.m_roleArray.push_back(membership);
+		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
+		if (registry == nullptr)
+			return false;
+		registry->InstallUser(session.get(), user, wxEmptyString);
+
+		ibSessionScope bound(session.get());
+		if (session->CreateRoot(cfg.get()) == nullptr)
+			return false;
+		try {
+			return session->CompileRoot();
+		}
+		catch (const ibBackendException& err) {
+			ADD_FAILURE() << err.GetErrorDescription().ToStdString();
+			return false;
+		}
+	}
+
+	// The warehouses a balance read under the session shows.
+	std::set<ibString> WarehousesOfTheBalance() {
+		const auto balance = std::make_shared<ibBalanceQueryable>(reg);
+		const std::shared_ptr<const ibBackendQueryColumn> whCol = MustColumn(balance, wxT("Warehouse"));
+		std::set<ibString> shown;
+		if (whCol == nullptr)
+			return shown;
+		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+		q.WithAccessPolicy(session->GetAccessPolicy()).From(balance);
+		q.Select(whCol, wxT("wh"));
+		ibDataQueryResult rows = q.Execute(ibReadPageRequest{});
+		while (rows.Next())
+			shown.insert(rows.GetValue(whCol).GetString());
+		return shown;
 	}
 };
 
@@ -1178,4 +1255,59 @@ TEST_F(AcceptanceAccumulation, ABlocksLockFindsItsSourceInTheSourcesApplication)
 	EXPECT_NO_THROW(stock->LockByInstructions(ibByteCode(), 0, 0, {}, {}, ibQueryLockModeAst::Exclusive, nullptr))
 		<< "no where: the table whole, held by the transaction";
 	ses_query->RollBack();
+}
+
+// ⭐ A REGISTER'S READING IS READ UNDER THE REGISTER'S RIGHTS. A balance is the register's rows folded: a role that may
+// not read the register may not read its balance. The reading answered no metaobject, so no right was asked of it and
+// anyone read it.
+TEST_F(AccumulationUnderRole, ABalanceIsRefusedToWhoMayNotReadTheRegister)
+{
+	if (!ready) return;
+	ASSERT_TRUE(reg->SetRight(wxT("Read"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(SessionInRole(ibString()));
+	ibSessionScope bound(session.get());
+	ASSERT_NE(session->GetAccessPolicy(), nullptr) << "a user in a restricting role read under no policy";
+
+	const auto balance = std::make_shared<ibBalanceQueryable>(reg);
+	ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+	q.WithAccessPolicy(session->GetAccessPolicy()).From(balance);
+	q.Select(MustColumn(balance, wxT("QuantityBalance")), wxT("q"));
+	EXPECT_THROW((void)q.Execute(ibReadPageRequest{}), ibBackendAccessException);
+}
+
+// …AND UNDER THE ROLE'S RESTRICTION: the handler is asked for the balance as for the register — `Source.Type` is the
+// register's record key — and what it folds on a dimension narrows the balance. The bar's flour stayed in it.
+TEST_F(AccumulationUnderRole, ARolesRestrictionNarrowsTheBalance)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
+		wxT("{\n")
+		wxT("\tif (Source.Type == Type(\"AccumulationRegisterRecordKey.Stock\")) {\n")
+		wxT("\t\tSource = Source.Where(Function(x) { Return x.Warehouse != \"bar\"; });\n")
+		wxT("\t}\n")
+		wxT("\tAllowed = True;\n")
+		wxT("}\n")));
+	ibSessionScope bound(session.get());
+
+	const std::set<ibString> shown = WarehousesOfTheBalance();
+	EXPECT_EQ(shown, std::set<ibString>{ wxT("kitchen") }) << "the balance showed rows the role keeps out";
+}
+
+// A restriction on a field the reading does not have — a movement's line — cannot be folded onto the balance, and a
+// handler that cannot say what it admits admits nothing: the read is refused, not let through whole.
+TEST_F(AccumulationUnderRole, ARestrictionTheBalanceCannotHoldRefusesIt)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
+		wxT("{\n")
+		wxT("\tSource = Source.Where(Function(x) { Return x.LineNumber > 1; });\n")
+		wxT("\tAllowed = True;\n")
+		wxT("}\n")));
+	ibSessionScope bound(session.get());
+
+	EXPECT_THROW((void)WarehousesOfTheBalance(), ibBackendAccessException);
 }
