@@ -1,11 +1,13 @@
 // webserver — the bases' transport for browsers: a site's files and the protocol of a base's clients, over HTTP and
 // HTTPS (webServer.h — what it serves and web.conf; core/net/httpServer.h — the port). Started by hand it narrates in its
-// console — the technological journal mirrored onto standard error — and stays until Ctrl+C; later it becomes a
-// service. What it publishes is web.conf's, and the command line's over it:
+// console — the technological journal mirrored onto standard error — and stays until Ctrl+C; as a service of the
+// system (core/server/systemService.h) the manager starts it with the system and stops it, and it has no console.
+// What it publishes is web.conf's, and the command line's over it:
 //
 //   webserver --file=bases/trade                     the file base of that folder, at /trade/client
 //   webserver --server=oes://appserver/trade         a base of an application server, at /trade/client
 //   webserver --file=bases/trade --name=shop --port=0
+//   webserver --install --dir=D:/web                 the service `webserver`, serving that folder's web.conf
 
 #include <wx/app.h>
 #include <wx/cmdline.h>
@@ -19,6 +21,7 @@
 #include <cstdio>
 
 #include "webServer.h"
+#include "core/server/systemService.h"
 #include "deskgui/console.h"
 #include "protocol/connectionServer.h"   // the base an address names — the publication's name left out
 
@@ -35,6 +38,9 @@ static const wxCmdLineEntryDesc s_cmdLineDesc[] = {
 	{ wxCMD_LINE_SWITCH, "g",  "debug",      "The engine's debug server for the file base, as enterprise's --debug", wxCMD_LINE_VAL_NONE, 0 },
 	{ wxCMD_LINE_OPTION, "m",  "manifest",   "Write the publication's page address to this file once the port is open (url=...)", wxCMD_LINE_VAL_STRING, 0 },
 	{ wxCMD_LINE_OPTION, "o",  "owner",      "Stop when the process of this id ends: what a studio's debug run is started with", wxCMD_LINE_VAL_NUMBER, 0 },
+	{ wxCMD_LINE_SWITCH, "sv", "service",    "Run under the system's service manager (Windows: installed by --install; elsewhere: a systemd unit's ExecStart)", wxCMD_LINE_VAL_NONE, 0 },
+	{ wxCMD_LINE_SWITCH, "i",  "install",    "Install the web server of the web folder as a service, started with the system (an administrator's)", wxCMD_LINE_VAL_NONE, 0 },
+	{ wxCMD_LINE_SWITCH, "u",  "uninstall",  "Remove the web server's service, stopped first (an administrator's)", wxCMD_LINE_VAL_NONE, 0 },
 	{ wxCMD_LINE_SWITCH, "h",  "help",       "Show this help message.", wxCMD_LINE_VAL_NONE, wxCMD_LINE_OPTION_HELP },
 	{ wxCMD_LINE_NONE,   nullptr, nullptr,   nullptr,                   wxCMD_LINE_VAL_NONE, 0 }
 };
@@ -44,6 +50,10 @@ static const wxCmdLineEntryDesc s_cmdLineDesc[] = {
 IB_LEAK_TRACKER_ARM();
 
 namespace {
+
+// THE WEB SERVER'S SERVICE OF THE SYSTEM — one to a machine, as the cluster's.
+const wchar_t* const kServiceName  = L"webserver";
+const wchar_t* const kServiceTitle = L"OES Web Server";
 
 // Where a web server started without --dir keeps its web.conf and its site — `web` in the program folder.
 ibString DefaultWebDir()
@@ -112,30 +122,11 @@ bool ReadPublication(const wxCmdLineParser& parser, ibWebConfig& config)
 	return true;
 }
 
-} // namespace
-
-int main(int argc, char** argv)
+// THE RUN — web.conf read, the command line over it, served until told to stop: its exit code.
+int Serve(const wxCmdLineParser& parser, const wxString& folder)
 {
-	wxApp::CheckBuildOptions(WX_BUILD_OPTIONS_SIGNATURE, "webserver");
-
-	// wxInitializer + ibCrashGuard::Install, in one line — a file base's engine runs in this process.
-	ibOesConsoleBoot boot(ibT("webserver"), argc, argv);
-	if (!boot.IsOk()) {
-		std::fprintf(stderr, "Failed to initialize the wxWidgets library, aborting.");
-		return -1;
-	}
-
-	// What the server says, and every warning and error, is what its console shows; the running commentary is the
-	// journal file's.
-	ibTechJournal::EchoToStderr();
-
-	wxCmdLineParser parser(s_cmdLineDesc, argc, argv);
-	if (parser.Parse() != 0)
-		return 1;
-
 	// wxCmdLineParser's own: it writes what it found into wx strings.
-	wxString folder = DefaultWebDir(), value;
-	parser.Found(wxT("dir"), &folder);
+	wxString value;
 	ibWebConfig config;
 	ibString error;
 	if (!config.Read(folder, error)) {
@@ -156,4 +147,60 @@ int main(int argc, char** argv)
 #endif
 
 	return ibWebServer(config).Run();
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+	wxApp::CheckBuildOptions(WX_BUILD_OPTIONS_SIGNATURE, "webserver");
+
+	// wxInitializer + ibCrashGuard::Install, in one line — a file base's engine runs in this process.
+	ibOesConsoleBoot boot(ibT("webserver"), argc, argv);
+	if (!boot.IsOk()) {
+		std::fprintf(stderr, "Failed to initialize the wxWidgets library, aborting.");
+		return -1;
+	}
+
+	wxCmdLineParser parser(s_cmdLineDesc, argc, argv);
+	if (parser.Parse() != 0)
+		return 1;
+
+	// What the server says, and every warning and error, is what its console shows — a service has none; the running
+	// commentary is the journal file's.
+	const bool service = parser.Found(wxT("service"));
+	if (!service)
+		ibTechJournal::EchoToStderr();
+
+	// wxCmdLineParser's own: it writes what it found into wx strings.
+	wxString folder = DefaultWebDir();
+	parser.Found(wxT("dir"), &folder);
+
+	// INSTALLED OR REMOVED AS A SERVICE — an administrator's; nothing is served.
+	ibString error;
+	const bool install = parser.Found(wxT("install"));
+	if (install || parser.Found(wxT("uninstall"))) {
+		const bool done = install
+			? ibSystemService::Install(kServiceName, kServiceTitle, ibT("Serves the bases of web.conf to browsers"),
+				folder, error)
+			: ibSystemService::Uninstall(kServiceName, error);
+		if (!done)
+			ibWebServerSay(ibJournalMark::Error, ibT("%s"), error);
+		else if (install)
+			ibWebServerSay(ibJournalMark::Info, ibT("installed as the service '%s', for %s"), kServiceName,
+				ibString(folder));
+		else
+			ibWebServerSay(ibJournalMark::Info, ibT("the service '%s' removed"), kServiceName);
+		return done ? 0 : 1;
+	}
+
+	// UNDER THE SERVICE MANAGER — its stop is the one Ctrl+C makes, and the run's exit code is said to it, however the
+	// run ends.
+	if (service && !ibSystemService::Connect(kServiceName, ibCrashGuard::MarkStopRequested, error)) {
+		ibWebServerSay(ibJournalMark::Error, ibT("%s"), error);
+		return 1;
+	}
+	const int code = Serve(parser, folder);
+	ibSystemService::Disconnect(code);
+	return code;
 }

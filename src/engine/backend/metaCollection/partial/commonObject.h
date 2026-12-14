@@ -495,6 +495,8 @@ public:
 	// …its key and its number, read off the same metaobject.
 	virtual const ibUniqueKey& GetQueryTableGuid() const override { return m_meta->GetGuid(); }
 	virtual ibQueryId GetQueryTableId() const override { return m_meta->GetAppMetaId(); }
+	// …and the type of its rows: its reference's (as ibCtorMetaValueTypeReference makes it).
+	virtual ibClassId GetClassType() const override { return reference_to_clsid(m_meta->GetAppMetaId(), clsid_metaclass(m_meta->GetClassType())); }
 
 	// …and what its rows are ordered by — the column above (ibBackendColumnSortOrder), which a sort by a
 	// reference to this kind sorts by.
@@ -1646,6 +1648,8 @@ public:
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;   // = m_meta (body in .cpp — the metaobject type is complete there)
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;   // …its key and number, off the same m_meta
 	virtual ibQueryId GetQueryTableId() const override;
+	virtual ibClassId GetClassType() const override;                   // its record key's
+	virtual bool CanRead() const override;                           // its register's Read — what its readings are read under
 private:
 	const ibValueMetaObjectRegisterData* m_meta;
 };

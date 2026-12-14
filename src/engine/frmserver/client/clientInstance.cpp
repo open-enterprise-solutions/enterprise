@@ -5,6 +5,7 @@
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h"
+#include "backend/session/sessionException.h"   // a login that is no question of the password raises
 
 #include "frmserver/docView/docView.h"
 
@@ -80,7 +81,7 @@ ibSession::OpenResult ibClientInstance::Open(const ibString& user, const ibStrin
 	// able to come in meanwhile and cancel it.
 	ibClientSession* const session = Session();
 	if (session == nullptr)
-		return ibSession::OpenResult::Failed;
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("the session is closing"));
 
 	// ⭐ THROWN ON, SAID AS IT IS — Failed is the name or the password, nothing else. An application that does not
 	// compile (ibSession::CompileRoot throws), a base held exclusively, a pool that gave no connection: caught and

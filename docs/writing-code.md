@@ -25,9 +25,9 @@ reads it, where it is serialised, which studio and runtime paths pass through it
 compiles but does not reach the other end of that road is not done.
 
 **Find the nearest neighbour and repeat it literally.** Open it whole and copy its shape and its
-hooks (an empty virtual is where the owner reacts). Add nothing of your own: if the neighbour has
-no such mechanism, you do not need one. A column group follows `ibValueNotebook::AddNotebookPage`,
-not an interface with four virtuals and a factory.
+hooks (an empty virtual is where the owner reacts), but not its casts (§4). Add nothing of your
+own: if the neighbour has no such mechanism, you do not need one. A column group follows
+`ibValueNotebook::AddNotebookPage`, not an interface with four virtuals and a factory.
 
 **Ask a question before you build a mechanism.** In this order: is something remembered here that
 should be asked of its holder; what do the reference and the neighbours call it; only then a
@@ -36,6 +36,13 @@ field, a verb or a step. `m_embedWindow` became `GetChildDocumentWindow(child)`.
 **Count the doors before you add one.** A class that already receives (`Receive`) does not get a
 `Confirm` or a `Receive(row)` beside it. Say which existing door the act goes through, or why none
 fits.
+
+**A patch someone has to remember means you came in from the wrong side.** A new `Get…` or
+`Refresh…` a caller must know to call, an "is this still mine" check on the way out, a lock just in
+case, one fix spread over several places: stop before the next one. Find who owns the question and
+who decides when, and what is already built there; the change is usually one signal at that
+boundary. A process that did not see a new publication needed one notice at the owner, not a
+refresh in every door.
 
 **Write the smallest true version first and run it.** One fact, expressed in place. Types, enums
 and helpers come after the first successful run, and only if the fork survives it.
@@ -252,12 +259,39 @@ through an override or an event may inherit.
 
 ## 4. Casts
 
+**A `dynamic_cast` or a `const_cast` means a function lies, and the cast covers for it instead of
+the function being redone.** It takes a wider type than its callers pass, hands back a narrower
+one than it holds, or calls const what it changes; or the question belongs to an object that has
+no door for it yet. Redo the function or make the door, not the cast: the roads below are where it
+usually is. Their use is very narrow, and the one that stays is at the end of this section.
+`static_cast` is judged by its place, and a test casts what a factory hands it. A change that
+brings a new one says in its pull request which function or door it looked at.
+
+**A neighbour's cast is not part of the shape you copy.** §1 says to repeat the nearest neighbour
+literally; the casts in it are debt the tree carries, not a pattern. Do not copy one, and do not
+rewrite one you were not asked to touch.
+
 **Before a cast, ask three questions.** Is the declared type wrong? Is the conversion already
 implicit? Am I casting to learn something the creator could simply hold? The one cast that stays
 is a number read from the wire into an `enum`, once, where it is read.
 
+**The type the callers already know goes in the signature.** When every caller passes an
+`ibWindow*`, the parameter is `ibWindow* target`, not `wxWindow* target` with a
+`dynamic_cast<ibWindow*>` inside.
+
+**Ask the object through the virtual it already has.** Two properties compare as they are written
+(`GetNodeValue()`), not after a `dynamic_cast` that finds out which kind of property this is. A
+value says what it holds, a list what it accepts, a property its own flags.
+
+**When a container starts holding a base, move the questions down first.** List what the code asked
+of the old type and move each of those existing names into the base the loop now holds, before the
+first cast. A new predicate virtual (`IsLinked()`) does not count: it is the cast turned into an
+interface.
+
 **`const_cast` means a signature lies.** Fix the signature, or route through whoever owns the
-non-const original. Hiding it in a member (`m_self = this`) is the same mistake.
+non-const original. Hiding it in a member (`m_self = this`) is the same mistake. A C API that
+takes a writable pointer to text it only reads gets a copy of its own
+(`std::wstring text = …; Api(text.data())`), not a `const_cast` of ours.
 
 **Probe an `ibValue` with `ConvertToValue(T*& out)`** where a mismatch is a normal path: it never
 throws and unwraps references. Use `ConvertToType<T>()` or `CastValue<T>` only where a mismatch is
@@ -274,9 +308,10 @@ filled at static initialisation.
 `dynamic_cast` in a walk is not a sixth special case: find the assumption the walk makes (that a
 child is a metaobject) and fix it, or go through the door that already answers.
 
-**Do not widen a base with a virtual to avoid one cast.** One registry lookup and a `dynamic_cast`
-of a pointer you already hold is fine, and so is a cast to build a value of the class you need. A
-cast to learn something about a value is not: ask the value. No `dynamic_cast` on a hot path.
+**Do not widen a base with a virtual to avoid one cast.** The `dynamic_cast` that stays is a
+pointer one registry lookup has just handed you, cast to the class you looked it up as, and a cast
+to build a value of the class you need. A cast to learn something about a value is not that: ask
+the value. No `dynamic_cast` on a hot path.
 
 ---
 
@@ -285,7 +320,9 @@ cast to learn something about a value is not: ask the value. No `dynamic_cast` o
 development.md §4, *a new value is born owned*, is the base rule. In addition:
 
 **A creator returns `ibValuePtr<T>`, and its empty answer is `ibEmptyValue`.** A getter of
-something that already exists returns `const ibValue&`. Bridge holders (`ibSourcePtr<T>`,
+something that already exists returns `const ibValue&`. A new object is held as
+`ibValuePtr<X> x(new X(…))` or returned as `return new X(…)`, never wrapped as
+`ibValue(static_cast<ibValue*>(new X(…)))`. Bridge holders (`ibSourcePtr<T>`,
 `ibFormPtr<T>`) are for pure interfaces; anything that is an `ibValue` is held by `ibValuePtr<T>`.
 After changing a creator, grep the calls whose result does not land in a holder.
 
@@ -546,6 +583,9 @@ door, an explicit signal on its own channel. Over a wire, every tick is a server
 or building a collector; an early return on a mode flag is the first suspect.
 
 **A mutator pushes the new value to its live view itself;** it never relies on a later re-walk.
+A new setter on an object whose views listen through a notifier tells them as its neighbouring
+setters do (`EnableEditing`), not by writing the field inline. How a document is shown (grid
+lines, headers) is its runtime state, kept beside `ReadOnly`, not part of what it saves.
 
 ---
 
@@ -570,6 +610,12 @@ by its caller and turned into a throw.
 **A guard stands where the refusal is born,** inside the function that prints it, not at one of its
 callers. An element that cannot be checked is named and skipped; it does not silence the whole
 check.
+
+**A check a new door needs is looked for first where it already stands.** Open what the call
+below it refuses (an empty or taken user name is refused by `ibUserInfo::Save`) and who asks for
+the right above it (the host asks `AccessRight` before a command). The door keeps only what neither
+does: a second copy of a check drifts from the first in its words and is forgotten in the next
+change.
 
 **An assert, log line or dialog that fires on a working path is a messenger.** Do not remove it,
 narrow it or reword it; find who asks the wrong object the wrong question.

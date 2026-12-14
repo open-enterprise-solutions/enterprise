@@ -5,6 +5,7 @@
 #include "metaScheduledJobObject.h"
 
 #include "backend/metaData.h"
+#include "backend/metadataApplication.h"           // ibMetaDataApplicationBase — the application a run works in
 #include "backend/appData.h"                       // appData->StudioMode(), GetJobManager
 #include "backend/userInfo.h"                      // ibUserInfo — the identity a job inherits
 #include "backend/job/jobManager.h"                // ibJobManager / ibJobDescription
@@ -40,10 +41,17 @@ namespace {
 // Returns the DOSAGE answer, not success (jobManager.h): false = nothing left for now. A predefined
 // job runs to completion in one pass; when a handler ever needs pacing, this is the line that turns
 // into "work remains" and the manager re-queues on the next tick.
-bool RunScheduledJobBody(ibSession* session, const ibValueMetaObjectScheduledJob* metaJob)
+bool RunScheduledJobBody(ibSession* session, const ibGuid& key)
 {
-	if (session == nullptr || metaJob == nullptr)
+	if (session == nullptr)
 		return false;
+
+	// ⭐ THE JOB IS THE RUN'S APPLICATION'S — found there by its key, never held from the one that declared it. An
+	// update replaces the base's application while the entry stays (the published one finds it registered), and the
+	// run is let in to the published one: a job held from the one before called a module this session never loaded.
+	const ibMetaDataApplicationBase* const metaData = session->GetMetaData();
+	const ibValueMetaObjectScheduledJob* const metaJob = metaData != nullptr
+		? metaData->FindAnyObjectByFilter<ibValueMetaObjectScheduledJob>(key, true) : nullptr;
 
 	// EVERY refusal below THROWS rather than returning quietly. A returned false means "nothing
 	// left to do" — the dosage answer — so using it for "I could not run at all" makes a broken
@@ -53,6 +61,15 @@ bool RunScheduledJobBody(ibSession* session, const ibValueMetaObjectScheduledJob
 	// The messages carry NO job name: the manager's journal line already opens with
 	// "Job '<name>' failed:", and repeating it there produced an entry long enough to be elided in
 	// the middle — losing exactly the part that says what went wrong.
+	//
+	// ⭐ A JOB THE APPLICATION NO LONGER HAS TAKES ITS ENTRY WITH IT. Closing the application before withdraws nothing
+	// (the published one holds the same names by then), so nobody else knows the job is gone: the run that finds it so
+	// withdraws its own entry, and still throws — this last run is journalled as failed, with why, once.
+	if (metaJob == nullptr || !metaJob->IsAllowed()) {
+		if (ibJobManager* const manager = metaData != nullptr ? ibApplicationInstance::GetJobManager() : nullptr)
+			manager->Unregister(manager->FindNameByKey(key));
+		ibBackendException::Error(_("the application the run works in has no such job; its schedule is withdrawn"));
+	}
 	const ibValueMetaObjectManagerModule* jobModule = metaJob->GetJobModule();
 	if (jobModule == nullptr)
 		ibBackendException::Error(_("the job module is missing"));
@@ -124,10 +141,9 @@ bool ibValueMetaObjectScheduledJob::RegisterJob()
 	if (user.IsOk())
 		desc.m_runAsUser = ibGuid(user.m_strUserGuid);
 
-	// The metaobject outlives every run of it (the manager is torn down before the metadata is),
-	// so capturing `this` is safe — and UnregisterJob on close closes the window regardless.
-	const ibValueMetaObjectScheduledJob* metaJob = this;
-	desc.m_body = [metaJob](ibSession* session) { return RunScheduledJobBody(session, metaJob); };
+	// The KEY, not `this`: the run finds the job in its own application (RunScheduledJobBody).
+	const ibGuid key = GetGuid();
+	desc.m_body = [key](ibSession* session) { return RunScheduledJobBody(session, key); };
 
 	if (!manager->Register(std::move(desc))) {
 		// Register logs the reason itself. A job that could not be declared must not stop a
@@ -143,17 +159,6 @@ bool ibValueMetaObjectScheduledJob::RegisterJob()
 	// says otherwise". So the withdrawal is restated after registering, and only the withdrawal.
 	if (!IsUsed())
 		manager->ApplySettings(GetGuid(), false, GetSchedule());
-
-	return true;
-}
-
-bool ibValueMetaObjectScheduledJob::UnregisterJob()
-{
-	if (appData == nullptr || appData->StudioMode())
-		return true;
-
-	if (ibJobManager* const manager = ibApplicationInstance::GetJobManager())
-		manager->Unregister(GetJobName());
 
 	return true;
 }
@@ -218,9 +223,9 @@ bool ibValueMetaObjectScheduledJob::OnAfterRunMetaObject(int flags)
 
 bool ibValueMetaObjectScheduledJob::OnBeforeCloseMetaObject()
 {
-	// Inversely on the way out — withdraw before the module it calls goes away.
-	UnregisterJob();
-
+	// NOTHING IS WITHDRAWN ON THE WAY OUT: the entry is the base's, and goes with its manager (stopped before the base's
+	// application closes). An application closes when the last session that holds it ends — after an update, long
+	// after the published one took the entry over (its run finds the job by its key, RunScheduledJobBody).
 	if (!(*m_propertyJobModule)->OnBeforeCloseMetaObject())
 		return false;
 	return ibValueMetaObject::OnBeforeCloseMetaObject();

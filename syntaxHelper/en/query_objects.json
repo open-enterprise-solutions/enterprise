@@ -753,7 +753,7 @@
       "syntax_block_ves": "Source = Source.Where(Function(x) Return <condition>; EndFunction);",
       "parameters": "predicate — a function of one row of the source that answers a boolean.",
       "return_descr": "QueryDecorator — the same query, narrowed.",
-      "example": "if (Source == \"Document.Sale\") {\n    Source = Source.Where(Function(d) { return d.Company == SessionParameters.Company; });\n}",
+      "example": "if (Source.Type == Type(\"DocumentRef.Sale\")) {\n    Source = Source.Where(Function(d) { return d.Company == SessionParameters.Company; });\n}",
       "availability": "Server",
       "see_also": ["cls.QueryDecorator", "cls.QueryDecorator.Join", "guide.rls"],
       "reviewed": false

@@ -461,14 +461,12 @@ ibConnectResult ibSessionRegistry::Connect(const ibConnectRequest& req,
 	else {
 		identity.m_guid = ibNewUniqueGuid;
 	}
-	identity.m_userName          = req.m_userName;
-	identity.m_userGuid.clear();  // filled by Attach
+	// No user: the anonymous phase — the name and the guid are Attach's to fill.
 	identity.m_computer          = req.m_computer;
 	identity.m_address           = req.m_address;
 	identity.m_appMode           = req.m_appMode;
 	identity.m_started           = ibDateTime::Now();
 	identity.m_pid               = CurrentPid();
-	identity.m_expectsAnonPhase  = req.m_userName.IsEmpty();
 
 	const ibString idStr = identity.m_guid;
 
@@ -506,33 +504,6 @@ ibConnectResult ibSessionRegistry::Connect(const ibConnectRequest& req,
 		r.m_code   = ibConnectResult::RegistryDown;
 		r.m_reason = _("unexpected session state after Add");
 		return r;
-	}
-
-	// --- Optional Attach for creds-supplied flow ---
-	if (!req.m_userName.IsEmpty()) {
-		Attach(session, req.m_userName, req.m_password);
-		ibAuthState auth = session->WaitForAuth(ibAuthState::Anonymous, timeout);
-		if (auth == ibAuthState::Anonymous) {
-			// Producer gave up; tear down the session so we don't leak an
-			// orphan — Remove runs before we return.
-			ibRegistryRequest rm;
-			rm.kind    = ibRegistryRequestKind::Remove;
-			rm.session = session;
-			Submit(std::move(rm), ibPriority::Urgent);
-			r.m_code   = ibConnectResult::Timeout;
-			r.m_reason = _("registry did not answer to Attach");
-			return r;
-		}
-		if (auth != ibAuthState::Authenticated) {
-			// Auth failed — drop the session (anonymous row no longer useful).
-			ibRegistryRequest rm;
-			rm.kind    = ibRegistryRequestKind::Remove;
-			rm.session = session;
-			Submit(std::move(rm), ibPriority::Urgent);
-			r.m_code   = ibConnectResult::RejectedAuth;
-			r.m_reason = session->Reason();
-			return r;
-		}
 	}
 
 	// Success — hand over ownership, and it really is ownership: the
@@ -586,22 +557,10 @@ void ibSessionRegistry::OnAuthenticated(SessionCallback cb)
 	m_listAuthenticated.push_back(std::move(cb));
 }
 
-void ibSessionRegistry::OnFirstConnect(SessionCallback cb)
-{
-	std::lock_guard<std::mutex> lk(m_eventMutex);
-	m_listFirstConnect.push_back(std::move(cb));
-}
-
 void ibSessionRegistry::OnDisconnect(SessionCallback cb)
 {
 	std::lock_guard<std::mutex> lk(m_eventMutex);
 	m_listDisconnect.push_back(std::move(cb));
-}
-
-void ibSessionRegistry::OnLastDisconnect(VoidCallback cb)
-{
-	std::lock_guard<std::mutex> lk(m_eventMutex);
-	m_listLastDisconnect.push_back(std::move(cb));
 }
 
 void ibSessionRegistry::OnSweep(VoidCallback cb)
@@ -634,12 +593,6 @@ void ibSessionRegistry::NotifyReload(ibSession* s)
 		if (cb) cb(s);
 }
 
-void ibSessionRegistry::OnShouldKeepAlive(KeepAliveHook h)
-{
-	std::lock_guard<std::mutex> lk(m_eventMutex);
-	m_listKeepAlive.push_back(std::move(h));
-}
-
 void ibSessionRegistry::OnForceExit(SessionCallback cb)
 {
 	std::lock_guard<std::mutex> lk(m_eventMutex);
@@ -655,19 +608,6 @@ void ibSessionRegistry::NotifyForceExit(ibSession* s)
 	}
 	for (const auto& cb : hooks)
 		if (cb) cb(s);
-}
-
-bool ibSessionRegistry::ShouldKeepAlive() const
-{
-	std::vector<KeepAliveHook> hooks;
-	{
-		std::lock_guard<std::mutex> lk(m_eventMutex);
-		hooks = m_listKeepAlive;
-	}
-	for (auto& h : hooks) {
-		if (h && h()) return true;
-	}
-	return false;
 }
 
 void ibSessionRegistry::NotifyAfterCompile(ibSession* s)
@@ -708,23 +648,11 @@ void ibSessionRegistry::NotifyAuthenticated(ibSession* s)
 	const ibSessionScope bringingUp(s);
 
 	std::vector<SessionCallback> auths;
-	std::vector<SessionCallback> firsts;
-	bool fireFirst = false;
 	{
 		std::lock_guard<std::mutex> lk(m_eventMutex);
-		++m_authenticatedCount;
-		if (!m_firstConnectFired) {
-			m_firstConnectFired = true;
-			fireFirst = true;
-			firsts = m_listFirstConnect;
-		}
 		auths = m_listAuthenticated;
 	}
-	if (fireFirst) {
-		for (const auto& cb : firsts)
-			if (cb) cb(s);
-	}
-	// Between phases — the session acquires its own reference to the base's
+	// The session acquires its own reference to the base's
 	// active application NOW (a studio's session: one of its own): the one
 	// it works in for its whole life, whatever replaces the active one later.
 	// OnAuthenticated's listeners (CompileRoot) need session->mm to exist.
@@ -738,46 +666,21 @@ void ibSessionRegistry::NotifyAuthenticated(ibSession* s)
 void ibSessionRegistry::NotifyDisconnect(ibSession* s)
 {
 	if (s == nullptr) return;
-	// Only authenticated sessions move the counter — sessions removed
-	// pre-auth (Rejected / cancelled Add) don't pair with NotifyAuthenticated.
-	const bool wasAuth = (s->Auth() == ibAuthState::Authenticated);
 	std::vector<SessionCallback> disconnects;
-	std::vector<VoidCallback>    lasts;
-	bool fireLast = false;
 	{
 		std::lock_guard<std::mutex> lk(m_eventMutex);
 		disconnects = m_listDisconnect;
-		if (wasAuth && m_authenticatedCount > 0) {
-			--m_authenticatedCount;
-			if (m_authenticatedCount == 0) {
-				m_firstConnectFired = false;
-				fireLast = true;
-				lasts = m_listLastDisconnect;
-			}
-		}
 	}
-	// THROUGH THE SESSION THAT IS LEAVING — the listeners take its runtime down and, for the last one out,
-	// close its base's application; what they reach they reach through that session (its base), as the
-	// login reached it through the session logging in.
-	{
-		ibSessionScope leaving(s);
-		for (const auto& cb : disconnects)
-			if (cb) cb(s);
-		// …and it lets go of the application it worked in — the mirror of NotifyAuthenticated's acquire. The last
-		// session in an application the base has replaced closes it right here, on this thread, before the last
-		// one out below closes the active one.
-		s->ReleaseMetaData();
-	}
-	// ⚠ …AND BOUND AGAIN FOR THE LAST ONE OUT. A disconnect listener unbinds the session from every thread
-	// (ibSession::UnbindSession) — this one too, which a scope does not undo until it ends. The last-out
-	// listeners then closed the application on a thread that worked for nothing: a scheduled job's
-	// Unregister asked "the current base", the throw left ThreadBody, and Die stopped the process — on
-	// every exit of an application that declares a job (census of the registry thread, 2026-10-01).
-	if (fireLast) {
-		ibSessionScope leaving(s);
-		for (const auto& cb : lasts)
-			if (cb) cb();
-	}
+	// THROUGH THE SESSION THAT IS LEAVING — the listeners take its runtime down; what they reach they reach through
+	// that session (its base), as the login reached it through the session logging in. The last one out is no
+	// different: the base is up while it is open, on a server and in a file base alike — the application, the jobs, a
+	// request on its way in — and closes with it (ibApplicationInstance::Close).
+	ibSessionScope leaving(s);
+	for (const auto& cb : disconnects)
+		if (cb) cb(s);
+	// …and it lets go of the application it worked in — the mirror of NotifyAuthenticated's acquire. The last
+	// session in an application the base has replaced closes it right here, on this thread.
+	s->ReleaseMetaData();
 }
 
 // --- Fallback -------------------------------------------------------------
@@ -1127,32 +1030,25 @@ void ibSessionRegistry::ProcessAdd(ibRegistryRequest& req)
 	// whose lastActive is older than `kStaleCutoffSec` (see
 	// JobSweepStale) as zombies.
 	if (m_ownsSysSession && m_writeConn) {
-		if (s.Identity().m_expectsAnonPhase) {
-			if (InsertSessionRow(m_writeHolder, s, /*userName=*/ibEmptyString)) {
-				s.SetInserted(true);
-			}
-			// Failed INSERT doesn't veto Add — session goes Added with
-			// m_inserted=false. Heartbeat will skip it; no peer sees a
-			// row; no cleanup needed. Best-effort during bring-up.
+		if (InsertSessionRow(m_writeHolder, s, /*userName=*/ibEmptyString)) {
+			s.SetInserted(true);
 		}
+		// Failed INSERT doesn't veto Add — session goes Added with
+		// m_inserted=false. Heartbeat will skip it; no peer sees a
+		// row; no cleanup needed. Best-effort during bring-up.
 	}
 
-	s.Transition(ibSessionState::Added);
+	// Told BEFORE the one who asked hears it was added: whoever connects waits for the listeners — a publication
+	// another process made is read here (appData.cpp), and every connection, a login or a job's, works in it.
 	NotifyConnectCreate(&s);
+	s.Transition(ibSessionState::Added);
 }
 
-void ibSessionRegistry::Attach(const std::shared_ptr<ibSession>& session, const ibString& user, const ibString& password)
+bool ibSessionRegistry::Attach(ibSession* session, const ibString& user, const ibString& password)
 {
-	if (!session) return;
-	ibRegistryRequest req;
-	req.kind    = ibRegistryRequestKind::Attach;
-	req.session = session;
-	// Verifies the credentials and (when info.IsOk()) writes m_userInfo / m_sessionRawPassword onto the session
-	// through InstallUser — so the scope pins the session: InstallUser routes to it, and everything the login
-	// reads reaches the session's base through it. The session is not yet authenticated, so nobody reads what
-	// is written here until ProcessAttach announces it.
-	if (m_applicationInstance != nullptr) {
-		ibSessionScope scope(session.get());
+	return Attach(session, [&](ibUserInfo& found) {
+		if (m_applicationInstance == nullptr)
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("appData unavailable"));
 		const ibString& address = session->Identity().m_address;
 		const ibAuthThrottle::Decision decision = m_authThrottle->Begin(user, address, ibAuthThrottle::Clock::now());
 		if (!decision.m_allowed) {
@@ -1165,19 +1061,83 @@ void ibSessionRegistry::Attach(const std::shared_ptr<ibSession>& session, const 
 			ibBackendSessionException::Throw(ibBackendSessionException::Kind::LoginThrottled,
 				ibBackendException::Format(_("Too many failed logins: try again in %d s."), decision.m_retryAfterSec));
 		}
+		bool known = false;
 		try {
-			req.accepted = m_applicationInstance->Login(user, password, req.info);
+			known = m_applicationInstance->AuthenticateUser(user, password, found);
 		}
 		catch (...) {
 			m_authThrottle->Cancel(user, address);
 			throw;
 		}
-		if (req.accepted)
+		if (known)
 			m_authThrottle->Succeed(user, address);
 		else
 			m_authThrottle->Fail(user, address, ibAuthThrottle::Clock::now());
+		return known;
+	}, password);
+}
+
+bool ibSessionRegistry::Attach(ibSession* session, const ibGuid& user)
+{
+	return Attach(session, [&](ibUserInfo& found) {
+		found = ibUserInfo::Read(user);
+		return found.IsOk();
+	}, ibEmptyString);
+}
+
+bool ibSessionRegistry::Attach(ibSession* session, const ibSession& initiator)
+{
+	return Attach(session, [&](ibUserInfo& found) {
+		found = initiator.GetUserInfo();
+		return true;
+	}, ibEmptyString);
+}
+
+bool ibSessionRegistry::Attach(ibSession* session, const std::function<bool(ibUserInfo& found)>& find, const ibString& rawPassword)
+{
+	if (session == nullptr) return false;
+	if (session->Auth() != ibAuthState::Anonymous)
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase,
+			_("A session is let in once: this one has been tried."));
+	try {
+		// The user is looked for under the session's scope: everything the search reads reaches the session's base
+		// through it.
+		ibUserInfo found;
+		bool known = false;
+		{
+			const ibSessionScope scope(session);
+			known = find(found);
+		}
+		if (!known) {
+			session->TransitionAuth(ibAuthState::AuthFailed, _("invalid user or password"));
+			return false;
+		}
+
+		// The session is not authenticated meanwhile, so nobody reads what is installed here until ProcessAttach
+		// announces it.
+		InstallUser(session, found, rawPassword);
+		ibRegistryRequest req;
+		req.kind    = ibRegistryRequestKind::Attach;
+		req.session = session->shared_from_this();
+		req.info    = found;
+		Submit(std::move(req), ibPriority::Normal);
+		const ibAuthState auth = session->WaitForAuth(ibAuthState::Anonymous, kConnectTimeout);
+		if (auth != ibAuthState::Authenticated)
+			ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused,
+				auth == ibAuthState::Anonymous ? ibString(_("registry did not answer to Attach")) : session->Reason());
+
+		// ⭐ LET IN — THE WHOLE START, in two phases, in order (the base's application ran as it opened, before anybody came
+		// in): the session's own reference to the application and its root module (AcquireMetaData + EnsureRoot), then
+		// the OnAuthenticated listeners — the per-session bring-up (CompileRoot, the session module; AttachRuntime).
+		NotifyAuthenticated(session);
+		return true;
 	}
-	Submit(std::move(req), ibPriority::Normal);
+	// THE TICKET BURNT — whatever way the try ends but in: a login told to wait, a registry that did not write it, a
+	// start that refused. A late ProcessAttach does not write it (it takes only a session still Anonymous).
+	catch (...) {
+		session->TransitionAuth(ibAuthState::AuthFailed);
+		throw;
+	}
 }
 
 void ibSessionRegistry::ProcessAttach(ibRegistryRequest& req)
@@ -1185,21 +1145,26 @@ void ibSessionRegistry::ProcessAttach(ibRegistryRequest& req)
 	if (!req.session) return;
 	ibSession& s = *req.session;
 
+	// A session on its way out — its Remove ahead of this Attach, or its holder already let go — takes no user: its
+	// row is gone or going, and written now it would be a row nobody deletes.
+	if (s.State() != ibSessionState::Added) {
+		s.TransitionAuth(ibAuthState::AuthFailed, _("the session is closing"));
+		return;
+	}
+	// …nor does a session its Attach gave up on (the ticket burnt): the caller drops it.
+	if (s.Auth() != ibAuthState::Anonymous)
+		return;
+
 	if (m_applicationInstance == nullptr) {
 		s.TransitionAuth(ibAuthState::AuthFailed, _("appData unavailable"));
 		return;
 	}
 
-	// The verdict was reached on the caller's thread (Attach); here it is only written.
-	if (!req.accepted) {
-		s.TransitionAuth(ibAuthState::AuthFailed, _("invalid user or password"));
-		return;
-	}
+	// The user was found on the caller's thread (Attach); here it is only written.
 	const ibUserInfo& info = req.info;
 
-	// Open-access pass-through: Login returned true with an empty info
-	// (no sys_user rows AND caller supplied no creds). Transition to
-	// Authenticated anyway — userInfo just stays empty; nothing more to do.
+	// Open-access pass-through: AuthenticateUser let an empty name in with an empty info (no sys_user rows).
+	// Transition to Authenticated anyway — userInfo just stays empty; nothing more to do.
 	if (!info.IsOk()) {
 		s.TransitionAuth(ibAuthState::Authenticated);
 		return;
@@ -1211,41 +1176,19 @@ void ibSessionRegistry::ProcessAttach(ibRegistryRequest& req)
 	id.m_userGuid = info.m_strUserGuid;
 	s.SetIdentity(id);
 
-	// DB wiring — two paths depending on whether the anonymous row
-	// was already inserted by ProcessAdd.
+	// DB wiring — the anonymous row ProcessAdd inserted names its user now; an INSERT that failed there (best-effort)
+	// is tried again, with the name.
 	if (m_ownsSysSession && m_writeConn) {
 		const ibString guidStr = s.GetId();
 		if (s.Inserted()) {
-			// Was anonymous, now authenticated — update userName only.
 			UpdateSessionUser(m_writeHolder, guidStr, info.m_strUserName, info.m_strUserGuid);
 		} else {
-			// Creds-first path — Connect(req) with non-empty user skipped
-			// the anon-phase INSERT. Write the row now.
 			if (InsertSessionRow(m_writeHolder, s, info.m_strUserName))
 				s.SetInserted(true);
 		}
 	}
 
 	s.TransitionAuth(ibAuthState::Authenticated);
-}
-
-void ibSessionRegistry::ProcessDetach(ibRegistryRequest& req)
-{
-	if (!req.session) return;
-	ibSession& s = *req.session;
-	s.SetUserInfo({});
-
-	if (m_ownsSysSession && m_writeConn && s.Inserted()) {
-		const ibString guidStr = s.GetId();
-		UpdateSessionUser(m_writeHolder, guidStr, ibEmptyString, ibEmptyString);
-	}
-
-	ibSessionIdentity id = s.Identity();
-	id.m_userName.clear();
-	id.m_userGuid.clear();
-	s.SetIdentity(id);
-
-	s.TransitionAuth(ibAuthState::Anonymous);
 }
 
 void ibSessionRegistry::DeleteOwnSessionRow(ibSession& s)
@@ -1302,10 +1245,8 @@ void ibSessionRegistry::ProcessRemove(ibRegistryRequest& req)
 
 	// Fire Disconnect listeners while session is still alive (between
 	// Stopping and Gone) — they may need to query session identity.
-	// NotifyDisconnect itself gates the auth-counter decrement on
-	// session's auth state, so non-authenticated removals don't
-	// disturb the first/last-connect bookkeeping. A released session
-	// has had them already, on its owner's thread (ibSession::Teardown).
+	// A released session has had them already, on its owner's thread
+	// (ibSession::Teardown).
 	if (!released)
 		NotifyDisconnect(&s);
 
@@ -2193,7 +2134,6 @@ void ibSessionRegistry::ThreadBody() noexcept
 				switch (req.kind) {
 					case ibRegistryRequestKind::Add:           ProcessAdd(req);           break;
 					case ibRegistryRequestKind::Attach:        ProcessAttach(req);        break;
-					case ibRegistryRequestKind::Detach:        ProcessDetach(req);        break;
 					case ibRegistryRequestKind::Remove:        ProcessRemove(req);        break;
 					case ibRegistryRequestKind::SetActivity:   ProcessSetActivity(req);   break;
 					case ibRegistryRequestKind::SetTokenHash:  ProcessSetTokenHash(req);  break;

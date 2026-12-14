@@ -5,7 +5,7 @@ import './controls/index.js';
 import './docView/index.js';
 // The application's property cells — a studio's page would import the studio's beside them (properties/index.js).
 import './properties/runtime.js';
-import { _, readDictionary } from './localization.js';
+import { _, format, readDictionary } from './localization.js';
 import { startAssistant } from './window/assistantAccess.js';
 import { readLanguages } from './properties/translate.js';
 import { Connection } from './protocol/connection.js';
@@ -18,7 +18,9 @@ import { moveDialogs } from './window/dialogMove.js';
 import { applyKeptTheme } from './window/theme.js';
 
 const root = /** @type {HTMLElement} */ (document.getElementById('client'));
-const publication = location.pathname.split('/').filter(Boolean)[0] ?? '';
+// The base's name as a person reads it: the address carries it escaped (%D0%B1…), which is what the browser shows
+// nowhere else — the title, the login and every box are said with the name.
+const publication = decodeURIComponent(location.pathname.split('/').filter(Boolean)[0] ?? '');
 
 async function start() {
 	// Until the base is reached the page says in the browser's language only what it says with no base — an address
@@ -40,17 +42,18 @@ async function start() {
 	const session = new Session(connection, Mode.Workspace);
 	const pictures = new Pictures(session);
 	// A base not reached, or a login refused for anything but the name and the password, is said in the window's place
-	// and the page goes no further — the thin client's message box at its start (ibFrontendMainFrame::Show).
+	// and the page goes no further — ONE road, the thin client's message box at its start (ibFrontendMainFrame::Show).
 	try {
 		await connection.open();
-		// The base's language, before a word of the login is said: it comes with the names its login window offers.
-		const users = await session.users();
+		// The client and its session, anonymous, and the base's language before a word of the login is said: it comes with
+		// the names its login window offers.
+		const users = await session.connect();
 		await readDictionary(session.locale);
 		showSplash(_('Logging in'));
 		await logIn(root, session, publication, users);
 	}
 	catch (error) {
-		root.textContent = `${publication}: ${/** @type {Error} */ (error).message}`;
+		root.textContent = `${publication}: ${format(_('Could not log in: %s'), /** @type {Error} */ (error).message)}`;
 		hideSplash();
 		return;
 	}
