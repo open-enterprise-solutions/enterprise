@@ -30,6 +30,9 @@
 #include <thread>
 
 #include "core/fstring.h"   // ibString
+#include "core/guid.h"      // ibGuid — an assistant's grant
+
+#include "backend/session/sessionHolder.h"   // ibSessionHolder — the session an assistant's grant works in
 
 #include "core/serialize/dataBuilder.h"   // ibDataNode — the frame a client was last answered, kept
 
@@ -76,14 +79,14 @@ public:
 	// …and as JSON-RPC text — an HTTP POST's: the same call, the envelope read from the text and written back as one.
 	ibString Call(const ibString& request, const void* connection = nullptr, const ibString& address = ibString());
 
-	// The connection closed: the clients logged in through it are logged out.
+	// The connection closed: the clients connected through it are logged out.
 	void Disconnect(const void* connection);
 
-	// True when a client has logged in through this connection, its debugger, its assistant or its reads come on it
-	// (protocols 6, 7, 9), or a web server
-	// listens on it to the base's addresses (`addresses`). The
-	// listener uses it to tell a socket that is only holding a thread from one the half-hour round already watches.
-	bool LoggedIn(const void* connection) const;
+	// True when a client is connected through this connection — let in, or its login still to come (connect: its ticket
+	// burns by the host's own limit) — its debugger, its assistant or its reads come on it (protocols 6, 7, 9), or a web
+	// server listens on it to the base's addresses (`addresses`). The listener uses it to tell a socket that is only
+	// holding a thread from one the host already keeps the time of.
+	bool Connected(const void* connection) const;
 
 	// HOW A CONNECTION IS TOLD SOMETHING — a transport that keeps its connection open (a WebSocket, a file base's
 	// program) hands the host the way it sends a packet to it; Disconnect forgets it. A connection without one (an
@@ -113,7 +116,10 @@ public:
 	static ibMcpServer* GetMcpServer(const ibSession* session);
 	// …ASKED AT ITS WEB ADDRESS (the kind MCP, backend/served/servedKind.h): the client whose session owns the entry, the
 	// token presented, its MCP server asked as the client's own transport asks it. What goes wrong is a status.
-	static ibHttpResponse AnswerMcp(const ibServedAddress& address, const ibHttpRequest& request);
+	// THE BASE'S OWN ADDRESS (a kept entry, the administrator's) is an assistant's from outside, signed in: what lies under
+	// it is the base's authorization server's (backend/served/oauthServer.h), and a call to it is answered by the MCP
+	// server of the session its grant works in. `prefix` — the address up to the entry's path and the path itself.
+	static ibHttpResponse AnswerMcp(const ibServedAddress& address, const ibHttpRequest& request, const ibString& prefix);
 
 private:
 
@@ -127,11 +133,11 @@ private:
 
 	struct Client {
 		std::shared_ptr<ibClientInstance> instance;
-		// The connection it was logged in through. Null when the door had none, or after a thin client's
+		// The connection it was connected through. Null when the door had none, or after a thin client's
 		// socket has dropped. Atomic: Disconnect and a token login write it under m_mutex, and a call reads
 		// it under the client's own lock.
 		std::atomic<const void*>          connection{ nullptr };
-		// Set at login when the door had no connection, and never changed after. A null connection is also
+		// Set at connect when the door had no connection, and never changed after. A null connection is also
 		// a thin client in the middle of a drop, so the two are not the same fact.
 		bool                              connectionless = false;
 		// The work that has not settled yet — waiting for the person's response to a request. The next call
@@ -186,6 +192,17 @@ private:
 		std::atomic<std::int64_t>         resumeDeadlineMs{ 0 };
 	};
 
+	// AN ASSISTANT FROM OUTSIDE, signed in at the base's own address (OAuth) — what a client is to a person's assistant,
+	// with no person: the session its grant works in (ibSessionKind::Assistant, under the account it signed in as, made
+	// at its first call) and the MCP server that answers in it. Ended when idle; ended with its grant when its session
+	// is told to go (an administrator's kick) — the assistant signs in again.
+	struct Assistant {
+		ibGuid                       grant;
+		ibSessionHolder              session;
+		std::unique_ptr<ibMcpServer> server;
+		std::atomic<std::int64_t>    usedMs{ 0 };
+	};
+
 	// THE CALL IN ITS ENVELOPE — what both of the port's doors read their request into and write their answer from: the
 	// answer as a node, its result filled where it lies; none for a notification. `size` — how long the request was.
 	std::optional<ibDataNode> Call(const ibRpcRequest& request, const void* connection, const ibString& address,
@@ -218,6 +235,11 @@ private:
 	// The client's assistant server, made when first asked for. …and stopped: a client's server goes before its session does.
 	ibMcpServer*            GetMcpServer(Client& client);
 	static void             StopMcpServer(Client& client);
+	// The assistant a grant works through, made at its first call: the account read as the base has it now, a session of
+	// its own with it installed and brought up, its MCP server. None — the account is gone, or no session was let in.
+	std::shared_ptr<Assistant> GetAssistant(const ibGuid& grant, const ibGuid& user, const ibString& address);
+	// …and ended: its MCP server stopped in its session, then the session; its grant withdrawn when `withdrawn`.
+	void                    RemoveAssistant(const ibString& id, bool withdrawn);
 	// News to a client's second connection — the id and the notifier taken under the lock, sent outside it.
 	void                    NotifyChannel(const ibClientInstance* instance, Channel Client::* channel, const char* method,
 		const ibDataNode& params);
@@ -245,6 +267,10 @@ private:
 
 	mutable std::mutex                            m_mutex;
 	std::map<ibString, std::shared_ptr<Client>>    m_clients;
+	// The assistants signed in at the base's own address, by their grant's id; under m_mutex. Made one at a time
+	// (m_assistantMaking): a grant's first calls come together, and its session is one.
+	std::map<ibString, std::shared_ptr<Assistant>> m_assistants;
+	std::mutex                                      m_assistantMaking;
 	// How each connection is told something (SetNotifier), under m_mutex.
 	std::map<const void*, std::function<void(const ibMemoryBuffer& packet)>> m_notifiers;
 	// The connections that asked for the web addresses (`addresses`), under m_mutex; Disconnect forgets one. The

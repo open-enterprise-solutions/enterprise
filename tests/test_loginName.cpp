@@ -1,7 +1,6 @@
 // The login by name. An unknown name used to return before any hashing, so it was
-// hundreds of milliseconds faster than a known name with a wrong password. The
-// thin client's login window asks the names first (users), as the desktop's lists them. And a name is one account,
-// in whatever case it is typed (#376).
+// hundreds of milliseconds faster than a known name with a wrong password. And a name is one account,
+// in whatever case it is typed (#376). The names the login window offers come with connect (tests/test_sessionFailover.cpp).
 
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
@@ -14,10 +13,10 @@
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/databaseQueryBuilder.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
+#include "backend/userInfo.h"
 #include "backend/utils/passwordHash.hpp"
 #include "core/core_exception.h"   // ibCoreException — a save refused for its name
 #include "core/guid.h"
-#include "frmserver/client/clientHost.h"
 
 namespace {
 
@@ -70,21 +69,6 @@ struct LoginNameFix : ::testing::Test {
 };
 
 } // namespace
-
-// The thin client's login window lists the names as the desktop's does, in the base's language; it asks before any
-// login, so no Client.
-TEST_F(LoginNameFix, UsersAnswersTheNamesBeforeAnyLogin)
-{
-	Keep(wxT("right-secret"));
-
-	// The host of the test's base, as a server makes one per base: `users` binds the caller's thread to it for the read.
-	ibClientHost host(appData);
-	const ibString answer = host.Call(wxT(R"({"jsonrpc":"2.0","id":1,"method":"users","params":{}})"));
-	EXPECT_FALSE(answer.Contains(wxT("\"error\""))) << answer;
-	EXPECT_TRUE(answer.Contains(wxT("\"Users\""))) << answer;
-	EXPECT_TRUE(answer.Contains(wxT("\"keeper\""))) << answer;
-	EXPECT_TRUE(answer.Contains(wxT("\"Locale\""))) << answer;
-}
 
 TEST_F(LoginNameFix, AnUnknownNameCostsTheSameAsAWrongPassword)
 {

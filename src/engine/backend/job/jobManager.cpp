@@ -604,15 +604,8 @@ bool ibJobManager::Register(ibJobDescription desc)
 	// for an application's, the row's own for a parameterized one), so this skips nothing real;
 	// what it stops is asking the base a question that has no subject.
 	if (KeyOf(desc).isValid()) {
-		const ibJobSettings stored = ReadSharedSettings(KeyOf(desc));
-		if (stored.m_found) {
-			desc.m_active = stored.m_active;
-			// An empty stored schedule is not an opinion — keeping the declaration's is better than
-			// scheduling nothing.
-			if (ibJobScheduleRules::IsValid(stored.m_schedule))
-				desc.m_schedule = stored.m_schedule;
-		}
-		else {
+		ibJobSettings stored = ReadSharedSettings(KeyOf(desc));
+		if (!stored.m_found) {
 			ibJobSettings seed;
 			seed.m_key = KeyOf(desc);
 			seed.m_name = desc.m_name;
@@ -637,9 +630,26 @@ bool ibJobManager::Register(ibJobDescription desc)
 			// is what a base that has never seen this job starts from, not a precondition for
 			// declaring one. Raising on NoBase turned "there is nothing to seed yet" into a failed
 			// bring-up — which is the same conflation this used to make in the other direction.
-			if (WriteSharedSettings(seed) == ibWriteOutcome::Refused)
-				ibBackendException::Error(
-					_("the scheduled job '%s' could not be recorded in the base"), desc.m_name);
+			//
+			// ⚠ A REFUSED SEED MAY BE ANOTHER PROCESS'S SEED. Two processes opening one base at the same
+			// moment (the studio and the web server, 2026-12-14) both find no row and both insert it; the
+			// second waits for the first, then meets its key and is refused — and that refusal failed the
+			// whole startup of a program whose job the base had just been given. So the base is asked
+			// again: a row there now is the seed, whoever wrote it, and only a base that still has none
+			// has refused the job.
+			if (WriteSharedSettings(seed) == ibWriteOutcome::Refused) {
+				stored = ReadSharedSettings(KeyOf(desc));
+				if (!stored.m_found)
+					ibBackendException::Error(
+						_("the scheduled job '%s' could not be recorded in the base"), desc.m_name);
+			}
+		}
+		if (stored.m_found) {
+			desc.m_active = stored.m_active;
+			// An empty stored schedule is not an opinion — keeping the declaration's is better than
+			// scheduling nothing.
+			if (ibJobScheduleRules::IsValid(stored.m_schedule))
+				desc.m_schedule = stored.m_schedule;
 		}
 	}
 
@@ -685,13 +695,10 @@ ibSessionHolder ibJobManager::OpenRunSession(const ibJobDescription& desc)
 		return ibSessionHolder();
 	}
 
-	// ⭐ THE TICK WORKS FOR THIS RUN'S SESSION while it makes it ready — the user read from sys_user through
-	// `db_query`, the identity installed, the Authenticated notification that builds its runtime. The tick's
-	// own thread works for no base: read without the session, the user came back "not found", and a
-	// application's job with a run-as user never ran (2026-10-01, the census of threads without a base).
-	// Scoped, because the notification binds the session to the thread, and the scope gives that back.
-	const ibSessionScope preparing(holder.Get());
-
+	// The tick's own thread works for no base: Attach looks the user up, and NotifyAuthenticated brings the session
+	// up, each under the session's scope — read without it, the user came back "not found", and an application's job
+	// with a run-as user never ran (2026-10-01, the census of threads without a base).
+	//
 	// WHOSE session this is.
 	//
 	// A platform job names nobody and stays anonymous — no user, therefore no RLS
@@ -700,15 +707,14 @@ ibSessionHolder ibJobManager::OpenRunSession(const ibJobDescription& desc)
 	// would fold a subset and write wrong sums.
 	//
 	// An application's job names its user, and gets exactly that user's rights —
-	// same RLS, same result as if they had run it themselves. The identity is
-	// installed without a password: `Login` is already split into the check and the
-	// commit, and only the commit applies here.
+	// same RLS, same result as if they had run it themselves. The user is let in
+	// without a password: it was the schedule's writer's to give, and the job is
+	// let in by the account it names.
 	if (desc.m_runAsUser.isValid()) {
 		// BY GUID, never by name: a user can be renamed, and a schedule that
 		// resolved by name would then either stop running or — worse — find
 		// somebody else who now holds that name.
-		const ibUserInfo info = ibUserInfo::Read(desc.m_runAsUser);
-		if (!info.IsOk() || registry == nullptr) {
+		if (!registry->Attach(holder.Get(), desc.m_runAsUser)) {
 			// Named a user who is not there: refuse rather than run the job
 			// anonymously. Falling back to full rights is how a scheduled job ends
 			// up seeing more than its author ever could.
@@ -716,13 +722,10 @@ ibSessionHolder ibJobManager::OpenRunSession(const ibJobDescription& desc)
 			           desc.m_name, desc.m_runAsUser.str());
 			return ibSessionHolder();
 		}
-		// Both before anything runs: install the identity, then let the
-		// Authenticated notification build the root module and the lambda runtime
-		// a script job needs.
-		registry->InstallUser(holder.Get(), info, ibEmptyString);
-		registry->NotifyAuthenticated(holder.Get());
+		// Let in, the session is up before anything runs: Attach ran the whole start —
+		// the root module and the lambda runtime a script job needs.
 	}
-	else if (desc.m_origin == ibJobOrigin::Application && registry != nullptr) {
+	else if (desc.m_origin == ibJobOrigin::Application) {
 		// NO USER NAMED — and that is a legitimate state, not an error: nobody's job runs with the
 		// FULL view, because no identity means no RLS policy is built for it. Same reading as a
 		// platform job, arrived at from the other side.

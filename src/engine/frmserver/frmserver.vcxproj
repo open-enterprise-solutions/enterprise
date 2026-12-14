@@ -222,6 +222,7 @@
     <ClCompile Include="mcp\tools\studio\mcpToolSection.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSession.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSheet.cpp" />
+    <ClCompile Include="mcp\tools\studio\mcpToolUsers.cpp" />
     <ClCompile Include="mcp\tools\workspace\mcpToolCompose.cpp" />
     <ClCompile Include="mcp\tools\workspace\mcpToolWindow.cpp" />
     <ClCompile Include="metaTree\treeApplication.cpp" />

@@ -134,11 +134,20 @@ bool ibPropertyChoices::GetProtocolValue(ibDataNode& row, ibReader reader)
 
 	auto values = std::make_shared<ibDataNode>();
 	if (metaData != nullptr) {
-		for (const ibValue& value : ValuesOf(typeDesc, metaData)) {
+		const std::vector<ibValue> offered = ValuesOf(typeDesc, metaData);
+		for (const ibValue& value : offered) {
 			const ibMetaId place = static_cast<ibMetaId>(values->Children().size() + 1);
 			ibDataNode& item = values->AddChild(0, place);
 			ibSerializeValue(value, item.Child(ibProtocol::ibSchema::ibProperties::Value));
 			item.SetValue(ibProtocol::ibSchema::ibProperties::Presentation, value.GetString());
+		}
+
+		// The empty value is picked as any other, but told apart: it is no member, so Fill does not lay it in.
+		const ibValue none = typed->AdjustValue();
+		if (!offered.empty() && none.IsEmpty() && std::find(offered.begin(), offered.end(), none) == offered.end()) {
+			auto empty = std::make_shared<ibDataNode>();
+			ibSerializeValue(none, *empty);
+			row.SetProperty(ibProtocol::ibSchema::ibProperties::EmptyValue, ibDataValue::Child(empty));
 		}
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Values, ibDataValue::Child(values));

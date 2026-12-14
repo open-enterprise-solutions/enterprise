@@ -354,6 +354,8 @@ namespace ibProtocol {
 			inline constexpr const char* Values       = "Values";         // a switch's Choices: the values its field's type
 			                                                              // is finite in (a Boolean, an enumeration), each
 			                                                              // its Value as a row stores it and Presentation
+			inline constexpr const char* EmptyValue   = "EmptyValue";     // …and that type's empty value, as a row stores
+			                                                              // it, where none of Values is it
 			inline constexpr const char* Pictures     = "Pictures";       // a picture's: those it may be (Guid, Name; Id —
 			                                                              // the id it is drawn by)
 			inline constexpr const char* ClassPictures = "ClassPictures"; // a picture's: the engine's class icons it may be

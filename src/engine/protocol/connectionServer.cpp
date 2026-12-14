@@ -290,7 +290,7 @@ bool ibProtocolConnectionServer::Exchange(const ibMemoryBuffer& request, ibProto
 {
 	std::lock_guard<std::mutex> exchanging(m_exchanging);
 
-	// A socket gone took the clients logged in through it: log in anew.
+	// A socket gone took the clients connected through it: connect anew.
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
 		if (!m_socketClient || m_closed) {

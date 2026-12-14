@@ -8,7 +8,8 @@
 //   4. a method by the request's, else Any; the template's methods as Allow lists them;
 //   5. the three kinds go through a save and a load whole;
 //   6. a request answered end to end, on SQLite, in a session of its own: the handler given the request, its
-//      response sent — and 401, 404, 405 and 500 where they are due, 401 before anything is looked up;
+//      response sent — and 401, 403, 404, 405 and 500 where they are due, 401 before anything is looked up, 403 to an
+//      account whose roles do not give the External connection right;
 //   7. the kind: what the application offers among the web addresses, an object it does not have refused, and a
 //      registered service answered through the protocol's `serve` — and nothing once it is taken off;
 //   8. the save: a method whose Handler the module has no function for is refused, by its Service.Template.Method.
@@ -101,6 +102,15 @@ ibValueMetaObjectHttpService* MakeService(ibMetaDataApplicationFile& cfg, const 
 	return service;
 }
 
+// A role of the application in memory.
+ibValueMetaObject* MakeRole(ibMetaDataApplicationFile& cfg, const ibString& name)
+{
+	ibValueMetaObject* const role = cfg.CreateMetaObject(g_metaRoleCLSID, cfg.GetRootMetaObject(), false);
+	if (role != nullptr)
+		cfg.RenameMetaObject(role, name);
+	return role;
+}
+
 ibString Handler(const ibValueMetaObjectHttpService* service, const ibString& path, const char* method)
 {
 	ibParameters parameters;
@@ -184,6 +194,29 @@ TEST(HttpService, TheMostParticularTemplateAnswersAndTheMethodByItsName)
 }
 
 // 5 - a save and a load
+// A method created and then named — as an assistant creates one over MCP — is answered by the function of its name,
+// <template><method>; one whose handler somebody named keeps it.
+TEST(HttpService, ARenamedMethodTakesTheHandlerItWasGiven)
+{
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectHttpService* const service = MakeService(cfg, ibT("Desk"), {});
+	ASSERT_NE(service, nullptr);
+	ibValueMetaObject* const urlTemplate = cfg.CreateMetaObject(g_metaUrlTemplateCLSID, service, false);
+	ASSERT_NE(urlTemplate, nullptr);
+	ASSERT_TRUE(cfg.RenameMetaObject(urlTemplate, ibT("Echo")));
+
+	auto* named = dynamic_cast<ibValueMetaObjectHttpServiceMethod*>(cfg.CreateMetaObject(g_metaHttpServiceMethodCLSID, urlTemplate, false));
+	ASSERT_NE(named, nullptr);
+	ASSERT_TRUE(cfg.RenameMetaObject(named, ibT("Get")));
+	EXPECT_EQ(named->GetHandler(), ibString(ibT("EchoGet")));
+
+	auto* handled = dynamic_cast<ibValueMetaObjectHttpServiceMethod*>(cfg.CreateMetaObject(g_metaHttpServiceMethodCLSID, urlTemplate, false));
+	ASSERT_NE(handled, nullptr);
+	ASSERT_TRUE(Set(handled, ibT("Handler"), ibVariant(ibString(ibT("Answer")))));
+	ASSERT_TRUE(cfg.RenameMetaObject(handled, ibT("Post")));
+	EXPECT_EQ(handled->GetHandler(), ibString(ibT("Answer")));
+}
+
 TEST(HttpService, TheKindsGoThroughASaveAndALoad)
 {
 	const ibString file = wxFileName(wxStandardPaths::Get().GetTempDir(), wxT("oes-http-service.cfg")).GetFullPath();
@@ -218,6 +251,8 @@ struct HttpServiceFix : ::testing::Test {
 	ibString                                     m_file;
 	std::shared_ptr<ibMetaDataApplicationFile> cfg;
 	ibGuid                                       m_service;   // Desk's object — what its web address names
+	const ibValueMetaObject*                     m_outside = nullptr;   // a role that gives the External connection right
+	const ibValueMetaObject*                     m_inside = nullptr;    // …and one that says nothing of it: its default, off
 
 	void SetUp() override
 	{
@@ -274,18 +309,39 @@ struct HttpServiceFix : ::testing::Test {
 			wxT("Function NoResponse(Request) {\n")
 			wxT("\treturn \"a string\";\n")
 			wxT("}\n"));
+
+		m_outside = MakeRole(*cfg, ibT("Outside"));
+		m_inside = MakeRole(*cfg, ibT("Inside"));
+		ASSERT_TRUE(m_outside != nullptr && m_inside != nullptr);
+		ASSERT_TRUE(cfg->GetRootMetaObject()->SetRight(ibT("ExternalConnection"), m_outside->GetAppMetaId(), true));
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 	}
 
-	// The base's one user, keeper, with the password given.
-	void Keep(const ibString& password)
+	// The base's one user, keeper, with the password given and the role given.
+	void Keep(const ibString& password, const ibValueMetaObject* role)
 	{
 		ibUserInfo keeper;
 		keeper.m_strUserGuid = ibNewUniqueGuid;
 		keeper.m_strUserName = wxT("keeper");
 		keeper.m_strUserFullName = wxT("Keeper");
 		keeper.m_strUserPassword = ibPasswordHash::Hash(password);
+		ibUserInfo::ibUserRole membership;
+		membership.m_strRoleGuid = role->GetGuid().GetGuid().str();
+		membership.m_strRoleName = role->GetName();
+		membership.m_miRoleId = role->GetAppMetaId();
+		keeper.m_roleArray.push_back(membership);
 		ASSERT_TRUE(ibUserInfo::Save(keeper));
+	}
+
+	// keeper's request to Desk, with the password given.
+	static ibHttpRequest AsKeeper(const std::string& password)
+	{
+		ibHttpRequest request = Request(ibHttp::Post, "/trade/es/desk/Transfer/12", "note=keeper");
+		std::string header = "Basic ";
+		const std::string pair = "keeper:" + password;
+		ibBase64::Append(header, pair.data(), pair.size());
+		request.m_headers.emplace_back("authorization", header);
+		return request;
 	}
 
 	void TearDown() override
@@ -355,18 +411,11 @@ TEST_F(HttpServiceFix, WhatNobodyAnswersIsSaidByItsStatus)
 
 TEST_F(HttpServiceFix, WhoIsNotLetInIsAnsweredWhoAreYou)
 {
-	Keep(wxT("right-secret"));
+	Keep(wxT("right-secret"), m_outside);
 	ibApplicationInstance* const base = ibApplicationInstance::Get();
-	const auto basic = [](const std::string& pair) {
-		std::string header = "Basic ";
-		ibBase64::Append(header, pair.data(), pair.size());
-		return header;
-	};
 
 	// The right password first: a refused login holds the next one back a while, as a person's does.
-	ibHttpRequest right = Request(ibHttp::Post,"/trade/es/desk/Transfer/12", "note=keeper");
-	right.m_headers.emplace_back("authorization", basic("keeper:right-secret"));
-	EXPECT_EQ(ibHttpServiceCall::Answer(base, m_service, right, wxT("/trade/es/desk")).m_status, 201);
+	EXPECT_EQ(ibHttpServiceCall::Answer(base, m_service, AsKeeper("right-secret"), wxT("/trade/es/desk")).m_status, 201);
 
 	const ibHttpResponse refused = ibHttpServiceCall::Answer(base, m_service, Request(ibHttp::Post,"/trade/es/desk/Transfer/12"), wxT("/trade/es/desk"));
 	EXPECT_EQ(refused.m_status, 401) << "a base with users lets nobody in unnamed";
@@ -374,9 +423,16 @@ TEST_F(HttpServiceFix, WhoIsNotLetInIsAnsweredWhoAreYou)
 	EXPECT_EQ(ibHttpServiceCall::Answer(base, ibGuid::newGuid(), Request(ibHttp::Get,"/trade/es/nobody/x"), wxT("/trade/es/nobody")).m_status, 401)
 		<< "what the base has is told only to whoever is let in";
 
-	ibHttpRequest wrong = Request(ibHttp::Post,"/trade/es/desk/Transfer/12");
-	wrong.m_headers.emplace_back("authorization", basic("keeper:wrong-secret"));
-	EXPECT_EQ(ibHttpServiceCall::Answer(base, m_service, wrong, wxT("/trade/es/desk")).m_status, 401);
+	EXPECT_EQ(ibHttpServiceCall::Answer(base, m_service, AsKeeper("wrong-secret"), wxT("/trade/es/desk")).m_status, 401);
+}
+
+TEST_F(HttpServiceFix, WhoseRolesDoNotGiveTheExternalConnectionIsForbidden)
+{
+	Keep(wxT("right-secret"), m_inside);
+	const ibHttpResponse forbidden = ibHttpServiceCall::Answer(ibApplicationInstance::Get(), m_service, AsKeeper("right-secret"),
+		wxT("/trade/es/desk"));
+	EXPECT_EQ(forbidden.m_status, 403) << "the password says who it is; the right says it may call";
+	EXPECT_TRUE(Header(forbidden, "X-Id").empty() && forbidden.m_body.empty()) << "the handler was not called";
 }
 
 namespace {

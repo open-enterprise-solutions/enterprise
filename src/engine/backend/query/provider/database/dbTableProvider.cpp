@@ -5415,48 +5415,6 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 			}
 		}
 
-		if (kind == WriteKind::Update) {
-			// REWRITE — ONE guarded UPDATE: SET the columns, WHERE the primary key AND the folded RLS
-			// predicate. 0 rows affected under a policy -> the builder denies (the row filter excluded this
-			// row). This is what enforces a write Restrict on the object main row; a plain UPSERT has no
-			// WHERE and would ignore the folded predicate. One statement, the row count is the answer.
-			ibQueryStatement upd(ibQueryStatement::Kind::Update, table, columns, matchKeys, spec.m_holder);
-			int p = 1;
-			for (size_t idx = 0; idx < firstRow.size(); idx++) {
-				const auto& wv = firstRow[idx];
-				const bool additive = !spec.m_writeAdditive.empty()
-					&& idx < spec.m_writeAdditive.front().size()
-					&& spec.m_writeAdditive.front()[idx];
-
-				// ACCUMULATE (AddValue) — `col = col + <delta>`, computed by the DB. A statement's
-				// values ARE IR expressions, so this occupies exactly the slot a bound Const would:
-				// no L2 change and no raw-SQL hatch. It matters because a read-modify-write on the
-				// client silently discards whatever landed between the read and the write, while an
-				// in-statement addition composes with it — the same property that lets a totals
-				// trigger accumulate without coordinating with anyone.
-				if (additive) {
-					const std::vector<ibString> fields = ColumnFieldNames(*wv.first);
-					// Arithmetic has no meaning on a spread column (a reference is two fields), so
-					// this is single-field only. Falls through to a plain assignment rather than
-					// emitting something wrong if that is ever violated.
-					ibASSERT_MSG(fields.size() == 1, ibT("AddValue: additive write needs a single-field numeric column"));
-					if (fields.size() == 1) {
-						upd.SetParamAccumulate(p++, wv.second.GetNumber());
-						continue;
-					}
-				}
-				wv.first->BindValue(upd, metaData, wv.second, p);   // asked of the COLUMN — the codec is its default
-			}
-			// WHERE = the folded RLS predicate AND the door's OWN .Where() conditions. The conditions
-			// were dropped here before, which made `.Where(...).Update()` update by primary key alone
-			// — a caller narrowing to a subset silently hit every row the key matched. DELETE has
-			// always folded both through BuildWhere; UPDATE now agrees with it.
-			if (ibQueryExprPtr where = ibMetaIRBuilder::BuildWhere(spec.m_queryable, spec.m_conditions,
-			                                                       spec.m_predicate, ibEmptyString, /*pathAsExists*/ true))
-				upd.SetWherePredicate(where);
-			return upd.RunQuery();
-		}
-
 		// ONE ROW'S VALUES AS IR EXPRESSIONS, in ColumnFieldNames order — the same capture-statement
 		// trick the temp-table manager uses (DecomposeCell): a write-only ibQueryStatement records
 		// each SetParam* as an IR node, so the bytes are exactly the ones the column codec produces
@@ -5500,6 +5458,101 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 			return out;
 		};
 
+		// WITH CHECK on CREATE — a restricted INSERT, ONE row. The folded RLS predicate rides on a derived
+		// ONE-ROW relation of this row's own values: INSERT INTO t (cols) SELECT * FROM (SELECT val AS f, …
+		// [FROM dual]) src WHERE <rls over src>. The row is inserted IFF it satisfies the restriction; 0
+		// rows -> the new row is outside this role's scope -> the builder denies. One statement, entirely in
+		// the DB; the src alias qualifies the predicate.
+		//
+		// ⚠ EVERY VALUE TYPED AS ITS FIELD. Here the row is a SELECT list, and a SELECT list types itself:
+		// a bare placeholder in it has nothing to take a type from (it is VALUES that types a placeholder by
+		// the column it goes into). Firebird refuses to prepare it ("Data type unknown"), PostgreSQL takes it
+		// as text — and every create under a write restriction failed so on Firebird (2026-12-14, a live run;
+		// SQLite, where the tests write, needs no type). So each value is cast to the type its field was
+		// created with: the slot's, which the DDL spells the column by.
+		const auto insertChecked = [&](const ibWriteRow& row) -> long {
+			const std::vector<ibQueryExprPtr> vals = rowAsValues(row);
+			std::vector<ibQueryProjItem> projItems;
+			for (const auto& wv : row)
+				for (const ibColumnSlot& slot : DescribeColumnLayout(*wv.first)) {
+					const std::size_t i = projItems.size();
+					projItems.push_back(ibQueryProjItem{ ibCast(i < vals.size() ? vals[i] : ibConst(ibValue()), slot.m_type), slot.m_name });   // this row's value AS <field>
+				}
+			ibQueryRelPtr valuesRow = ibProject(nullptr, std::move(projItems));               // SELECT val AS f… [FROM dual]
+			ibQueryExprPtr rls = ibMetaIRBuilder::BuildPredicateExpr(spec.m_queryable, spec.m_predicate, ibT("src"), /*pathAsExists*/ true);
+			ibQueryRelPtr checked = ibFilter(ibSubquery(valuesRow, ibT("src")), rls);          // SELECT * FROM (…) src WHERE rls
+			ibDatabaseQueryBuilder q(spec.m_holder);
+			return q.Execute(ibInsertSelect(table, columns, checked));                         // 0 inserted -> WITH CHECK denied
+		};
+
+		if (kind == WriteKind::Update) {
+			// REWRITE — ONE guarded UPDATE: SET the columns, WHERE the primary key AND the folded RLS
+			// predicate. 0 rows affected under a policy -> the builder denies (the row filter excluded this
+			// row). This is what enforces a write Restrict on the object main row; a plain UPSERT has no
+			// WHERE and would ignore the folded predicate. One statement, the row count is the answer.
+			ibQueryStatement upd(ibQueryStatement::Kind::Update, table, columns, matchKeys, spec.m_holder);
+			int p = 1;
+			for (size_t idx = 0; idx < firstRow.size(); idx++) {
+				const auto& wv = firstRow[idx];
+				const bool additive = !spec.m_writeAdditive.empty()
+					&& idx < spec.m_writeAdditive.front().size()
+					&& spec.m_writeAdditive.front()[idx];
+
+				// ACCUMULATE (AddValue) — `col = col + <delta>`, computed by the DB. A statement's
+				// values ARE IR expressions, so this occupies exactly the slot a bound Const would:
+				// no L2 change and no raw-SQL hatch. It matters because a read-modify-write on the
+				// client silently discards whatever landed between the read and the write, while an
+				// in-statement addition composes with it — the same property that lets a totals
+				// trigger accumulate without coordinating with anyone.
+				if (additive) {
+					const std::vector<ibString> fields = ColumnFieldNames(*wv.first);
+					// Arithmetic has no meaning on a spread column (a reference is two fields), so
+					// this is single-field only. Falls through to a plain assignment rather than
+					// emitting something wrong if that is ever violated.
+					ibASSERT_MSG(fields.size() == 1, ibT("AddValue: additive write needs a single-field numeric column"));
+					if (fields.size() == 1) {
+						upd.SetParamAccumulate(p++, wv.second.GetNumber());
+						continue;
+					}
+				}
+				wv.first->BindValue(upd, metaData, wv.second, p);   // asked of the COLUMN — the codec is its default
+			}
+			// WHERE = the folded RLS predicate AND the door's OWN .Where() conditions. The conditions
+			// were dropped here before, which made `.Where(...).Update()` update by primary key alone
+			// — a caller narrowing to a subset silently hit every row the key matched. DELETE has
+			// always folded both through BuildWhere; UPDATE now agrees with it.
+			if (ibQueryExprPtr where = ibMetaIRBuilder::BuildWhere(spec.m_queryable, spec.m_conditions,
+			                                                       spec.m_predicate, ibEmptyString, /*pathAsExists*/ true))
+				upd.SetWherePredicate(where);
+			const long affected = upd.RunQuery();
+
+			// ⭐ …AND THE ROW IT LEAVES IS STILL ONE THIS ROLE MAY WRITE. The WHERE asks the restriction of the row as
+			// it WAS; what the statement made of it was asked nothing, so a role that may write only Apples turned an
+			// Apples sale into a Pears one — and could not touch it again (2026-12-14, a live run). So the row is read
+			// back by its key, in the same transaction, through the same restriction: not found is a row this rewrite
+			// took out of the role's reach, answered as the WHERE answers one that was outside it from the start —
+			// nothing written. The door refuses that, and the caller's transaction takes the rewrite back.
+			//
+			// Only where a restriction was folded — a write nobody restricts pays nothing — and only for a rewrite
+			// addressed by its key: the row it names is the row read back. A rewrite of a set by the door's own
+			// .Where() (a parent cleared on its children) names no row to read, and its conditions may be the very
+			// columns it writes.
+			if (affected > 0 && spec.m_predicate && !matchKeys.empty()) {
+				const std::vector<ibQueryExprPtr> vals = rowAsValues(firstRow);
+				ibDatabaseQueryBuilder reread(spec.m_holder);
+				reread.From(table).Select({ matchKeys.front() });
+				for (const ibString& key : matchKeys) {
+					const auto at = std::find(columns.begin(), columns.end(), key);
+					if (at != columns.end())
+						reread.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(key), vals[at - columns.begin()]));
+				}
+				reread.Where(ibMetaIRBuilder::BuildWhere(spec.m_queryable, {}, spec.m_predicate, ibEmptyString, /*pathAsExists*/ true));
+				if (!reread.Execute().Next())
+					return 0;
+			}
+			return affected;
+		}
+
 		// BATCHED INSERT — N rows, in the caller's own transaction.
 		//
 		// A thousand register lines used to be a thousand doors, a thousand renders and a thousand
@@ -5514,17 +5567,8 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 			if (spec.m_predicate) {
 				long total = 0;
 				for (const ibWriteRow& row : writeRows) {
-					const std::vector<ibQueryExprPtr> vals = rowAsValues(row);
-					std::vector<ibQueryProjItem> projItems;
-					for (size_t i = 0; i < vals.size() && i < columns.size(); ++i)
-						projItems.push_back(ibQueryProjItem{ vals[i], columns[i] });   // value AS <field>
-
-					ibQueryRelPtr valuesRow = ibProject(nullptr, std::move(projItems));
-					ibQueryExprPtr rls = ibMetaIRBuilder::BuildPredicateExpr(spec.m_queryable, spec.m_predicate, ibT("src"), /*pathAsExists*/ true);
-					ibQueryRelPtr checked = ibFilter(ibSubquery(valuesRow, ibT("src")), rls);
-					ibDatabaseQueryBuilder q(spec.m_holder);
 					try {
-						const long n = q.Execute(ibInsertSelect(table, columns, checked));
+						const long n = insertChecked(row);
 						if (n < 0) return -1;         // a refused row stops the set — the caller's TX rolls back
 						total += n;
 					}
@@ -5560,30 +5604,9 @@ long ibDbTableProvider::ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBui
 			catch (...) { return -1; }
 		}
 
-		// WITH CHECK on CREATE — a restricted INSERT. The folded RLS predicate rides on a derived ONE-ROW
-		// relation of this row's own values: INSERT INTO t (cols) SELECT * FROM (SELECT val AS f, …
-		// [FROM dual]) src WHERE <rls over src>. The row is inserted IFF it satisfies the restriction; 0
-		// rows -> the new row is outside this role's scope -> the builder denies. One statement, entirely in
-		// the DB. Reuses the write value-spread (Const capture) exactly as DecomposeEquality, so the
-		// projected bytes match what the predicate compares against; the src alias qualifies the predicate.
+		// WITH CHECK on CREATE, one row — the same statement a batch under a policy writes per row (above).
 		if (kind == WriteKind::Insert && spec.m_predicate) {
-			std::vector<ibQueryProjItem> projItems;
-			for (const auto& wv : firstRow) {
-				const std::vector<ibString> fields = ColumnFieldNames(*wv.first);
-				ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), fields);
-				int cp = 1;
-				ibColumnCodec::WriteValue(*wv.first, metaData, wv.second, &capture, cp);
-				const std::vector<ibQueryExprPtr>& consts = capture.CapturedValues();
-				for (size_t i = 0; i < fields.size(); ++i) {
-					ibQueryExprPtr c = (i < consts.size() && consts[i]) ? consts[i] : ibConst(ibValue());
-					projItems.push_back(ibQueryProjItem{ c, fields[i] });   // this row's value AS <field>
-				}
-			}
-			ibQueryRelPtr valuesRow = ibProject(nullptr, std::move(projItems));               // SELECT val AS f… [FROM dual]
-			ibQueryExprPtr rls = ibMetaIRBuilder::BuildPredicateExpr(spec.m_queryable, spec.m_predicate, ibT("src"), /*pathAsExists*/ true);
-			ibQueryRelPtr checked = ibFilter(ibSubquery(valuesRow, ibT("src")), rls);          // SELECT * FROM (…) src WHERE rls
-			ibDatabaseQueryBuilder q(spec.m_holder);
-			try { return q.Execute(ibInsertSelect(table, columns, checked)); }                 // 0 inserted -> WITH CHECK denied
+			try { return insertChecked(firstRow); }
 			catch (const ibCoreException&) { throw; }
 			catch (...) { return -1; }
 		}

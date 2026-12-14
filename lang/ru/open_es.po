@@ -3203,8 +3203,13 @@ msgid "Background job: the application is not running"
 msgstr "Фоновое задание: приложение не запущено"
 
 #: src/engine/backend/job/jobBackground.cpp:369
-msgid "Background job: a rented run needs the session that starts it"
-msgstr "Фоновое задание: заимствованному запуску нужен сеанс, который его запускает"
+msgid "Background job: a run needs the session that starts it"
+msgstr "Фоновое задание: запуску нужен сеанс, который его запускает"
+
+#: src/engine/backend/job/jobBackground.cpp:591
+#, c-format
+msgid "Background job: the user %s it runs as is not found"
+msgstr "Фоновое задание: пользователь %s, от имени которого оно запускается, не найден"
 
 #: src/engine/backend/job/jobBackground.cpp:400
 msgid "Background job: the schedule is shutting down"
@@ -4230,6 +4235,10 @@ msgstr "Монопольный режим"
 #: src/engine/backend/metaCollection/metaObjectMetadata.h:213
 msgid "Mode \"All functions\""
 msgstr "Режим \"Все функции\""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:221
+msgid "External connection"
+msgstr "Внешнее соединение"
 
 #: src/engine/backend/metaCollection/metaObjectMetadata.h:214
 #: src/engine/frmserver/docView/docManager.cpp:313
@@ -6656,6 +6665,11 @@ msgstr "у задания нет сеанса"
 msgid "the job row is missing"
 msgstr "строка задания отсутствует"
 
+#: src/engine/backend/metaCollection/metaScheduledJobObject.cpp:72
+#: src/engine/backend/metaCollection/partial/parameterizedJobRegistration.cpp:70
+msgid "the application the run works in has no such job; its schedule is withdrawn"
+msgstr "в приложении, в котором идёт запуск, такого задания нет; его расписание снято"
+
 #: src/engine/backend/metaCollection/partial/parameterizedJobRegistration.cpp:69
 msgid "the job row could not be read"
 msgstr "не удалось прочитать строку задания"
@@ -8108,6 +8122,19 @@ msgstr "Монопольный режим занят другим сеансом
 msgid "Too many failed logins: try again in %d s."
 msgstr "Слишком много неудачных входов: повторите через %d с."
 
+#: src/engine/backend/session/sessionRegistry.cpp:1139
+msgid "the session is closing"
+msgstr "сеанс закрывается"
+
+#: src/engine/backend/job/jobBackground.cpp:596
+#, c-format
+msgid "Background job: the user %s who started it is not found"
+msgstr "Фоновое задание: пользователь %s, запустивший его, не найден"
+
+#: src/engine/backend/session/sessionRegistry.cpp:1091
+msgid "A session is let in once: this one has been tried."
+msgstr "Войти в сеанс можно один раз: в этот уже пытались войти."
+
 #: src/engine/backend/session/sessionRegistry.cpp:1245
 msgid "appData unavailable"
 msgstr "appData недоступен"
@@ -9281,6 +9308,11 @@ msgstr "QueryDecorator.Where: требуется аргумент-функция
 #: src/engine/backend/system/value/valueQueryable.cpp:918
 msgid "QueryDecorator.Where: the condition cannot be lowered to SQL"
 msgstr "QueryDecorator.Where: условие невозможно перевести в SQL"
+
+#: src/engine/backend/system/value/valueQueryable.cpp:1124
+#, c-format
+msgid "A source is not compared: its type is - Source.Type = Type(\"%s\")"
+msgstr "Источник не сравнивают, сравнивают его тип - Source.Type = Type(\"%s\")"
 
 #: src/engine/backend/system/value/valueQueryable.cpp:931
 msgid "QueryDecorator.Join: expects (source, onCond) or (source, leftKey, rightKey [, op])"
@@ -15994,6 +16026,43 @@ msgstr "отсоединён до %s"
 msgid "Wrong user or password entered!"
 msgstr "Введены неверные логин или пароль!"
 
+#: src/engine/backend/appData.cpp:1268
+#, c-format
+msgid "The base's users could not be read: %s"
+msgstr "Не удалось прочитать пользователей базы: %s"
+
+#: src/engine/frmserver/client/clientHost.cpp:1224
+#, c-format
+msgid "This client is of an older build than the server (protocol %d, the server's %d): update the client."
+msgstr "Клиент старее сервера (протокол %d, у сервера %d): обновите клиент."
+
+#: src/engine/frmclient/communicator.cpp:231
+#, c-format
+msgid ""
+"The server did not take this client's connect (protocol %d): the server is of another build. Update the older "
+"of the two. (%s)"
+msgstr ""
+"Сервер не принял подключение этого клиента (протокол %d): сервер другой сборки. Обновите того, кто старее. "
+"(%s)"
+
+#: src/engine/frmserver/client/clientHost.cpp:1350 src/engine/frmclient/communicator.cpp:254
+#, c-format
+msgid "The client's platform version is %s, the server's is %s: update the older of the two."
+msgstr "Версия платформы клиента %s, у сервера %s: обновите того, кто старее."
+
+#: src/engine/frmclient/communicator.cpp:252
+#, c-format
+msgid ""
+"The server does not name its platform version: it is of an older build than the client (%s). Update the "
+"server."
+msgstr ""
+"Сервер не называет версию своей платформы: он старее клиента (%s). Обновите сервер."
+
+#: src/engine/frmclient/mainFrame/mainFrame.cpp:819 src/engine/webserver/www/src/main.js:54
+#, c-format
+msgid "Could not log in: %s"
+msgstr "Не удалось войти: %s"
+
 #: src/engine/frmserver/docView/commandProcessor.cpp:15
 msgid "Unnamed command"
 msgstr "Команда без имени"
@@ -16300,7 +16369,7 @@ msgstr "'%s' завершился ошибкой, которую не описы
 msgid "refused"
 msgstr "отказано"
 
-#: src/engine/frmserver/mcp/tools/studio/mcpToolSession.cpp:114
+#: src/engine/frmserver/mcp/tools/studio/mcpToolUsers.cpp:291
 #, c-format
 msgid "The user list could not be read: %s"
 msgstr "Не удалось прочитать список пользователей: %s"
@@ -16454,9 +16523,23 @@ msgstr "Не удалось прочитать обработку или отч�
 msgid "The application could not be read from the file."
 msgstr "Не удалось прочитать приложение из файла."
 
-#: src/engine/frmserver/schema/studio/userList.cpp:162
+#: src/engine/frmserver/schema/studio/userList.cpp:215
 msgid "After recording, there would not be a single role with admin rights. The action is impossible!"
 msgstr "После записи не останется ни одной роли с правами администратора. Выполнение действия невозможно!"
+
+#: src/engine/frmserver/schema/studio/userList.cpp:223
+#, c-format
+msgid "The user '%s' is not saved."
+msgstr "Пользователь '%s' не записан."
+
+#: src/engine/frmserver/schema/studio/userList.cpp:239
+msgid "After the removal, no user would keep a role with admin rights. The action is impossible!"
+msgstr "После удаления ни у одного пользователя не останется роли с правами администратора. Выполнение действия невозможно!"
+
+#: src/engine/frmserver/schema/studio/userList.cpp:243
+#, c-format
+msgid "The user '%s' is not removed."
+msgstr "Пользователь '%s' не удалён."
 
 #: src/engine/frmserver/visualView/controlEnum.h:169
 msgctxt "spacing"
@@ -18383,8 +18466,30 @@ msgstr "Веб-адрес %s '%s' не зарегистрирован: в при
 
 #: src/engine/frmserver/client/clientHost.cpp
 #, c-format
-msgid "The web address %s '%s' is not registered: an assistant's address is a person's, under mcp/, registered from their client's assistant access."
-msgstr "Веб-адрес %s '%s' не зарегистрирован: адрес ассистента принадлежит пользователю, лежит под mcp/ и регистрируется из доступа ассистента в его клиенте."
+msgid "The web address %s '%s' is not registered: a person's assistant address lies under mcp/, registered from their client's assistant access."
+msgstr "Веб-адрес %s '%s' не зарегистрирован: адрес ассистента пользователя лежит под mcp/ и регистрируется из доступа ассистента в его клиенте."
+
+#: src/engine/backend/served/oauthServer.cpp
+#, c-format
+msgid "%s asks to work in this application as you: with your roles' rights, and no others."
+msgstr "%s просит работать в этом приложении от вашего имени: с правами ваших ролей и никакими другими."
+
+#: src/engine/backend/served/oauthServer.cpp
+#, c-format
+msgid "Once you log in, you are sent back to %s."
+msgstr "После входа вы вернётесь на %s."
+
+#: src/engine/backend/served/oauthServer.cpp
+msgid "This assistant is not registered here: add it again."
+msgstr "Этот ассистент здесь не зарегистрирован: добавьте его заново."
+
+#: src/engine/backend/served/oauthServer.cpp
+msgid "The address to send you back to is not one this assistant registered."
+msgstr "Адрес возврата не входит в те, что зарегистрировал этот ассистент."
+
+#: src/engine/backend/served/oauthServer.cpp
+msgid "This account's roles do not give the External connection and Assistant rights."
+msgstr "Роли этой учётной записи не дают прав «Внешнее соединение» и «Ассистент»."
 
 #: src/engine/webserver/www/src/window/assistantAccess.js
 msgid "Any assistant that speaks MCP can connect at this address. Put this into its server configuration - it is the standard form and needs nothing else:"

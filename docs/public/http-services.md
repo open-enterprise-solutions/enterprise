@@ -28,7 +28,7 @@ is answered by
 Function TransferReset(Request) {
     var response = New HTTPServiceResponse(200);
     response.Headers.Insert("Content-Type", "application/json");
-    response.SetBodyFromString("{\"id\": \"" + Request.URLParameters.id + "\"}");
+    response.SetBodyFromString("{""id"": """ + Request.URLParameters.id + """}");
     return response;
 }
 ```
@@ -62,8 +62,9 @@ The help corpus (`syntaxHelper/*/http.json`) has an article for every member.
   with neither is 405, with `Allow` listing what it has; a path no template matches is 404.
 - **Each request is a session of its own**, of the kind *HTTP service* in Active Users while it
   works, ended once it is answered. It logs in by `Authorization: Basic` (the base's own names and
-  passwords, the same roles and row-level access as a person's); a base with no users lets it in
-  as it lets in anybody. The credentials are checked before a session is made: nobody let in is
+  passwords, the same roles and row-level access as a person's), and the account's roles must give
+  the application's *External connection* right - one without it is 403; a base with no users lets
+  it in as it lets in anybody. The credentials are checked before a session is made: nobody let in is
   401 with `WWW-Authenticate: Basic realm="OES"`, whatever the address, and costs no session — what
   a base serves is told only to whoever may call it. Then the service, the template and the method
   are found, before a session too: a 404 or a 405 costs none. The session module runs as for any
