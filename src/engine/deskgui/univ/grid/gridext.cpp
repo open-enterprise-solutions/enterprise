@@ -2787,6 +2787,7 @@ void ibGridWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 		m_owner->DrawFrozenBorder(dc, this);
 
 	m_owner->DrawBorders(dc, storage);
+	m_owner->DrawOverCells(dc, this);
 	m_owner->DrawHighlight(dc, dirtyCells);
 }
 
@@ -5677,6 +5678,10 @@ void ibGrid::ProcessGridCellMouseEvent(wxMouseEvent& event, ibGridWindow* eventG
 	event.SetPosition(posEvent + eventGridWindow->GetPosition() - GetGridOrigin());
 
 	wxPoint pos = CalcGridWindowUnscrolledPosition(event.GetPosition(), gridWindow);
+
+	// What stands over the cells takes the mouse first: a picture picked, moved or sized is no cell's click.
+	if (ProcessOverCellsMouseEvent(event, gridWindow))
+		return;
 
 	// coordinates of the cell under mouse
 	ibGridCellCoords coords = XYToCell(pos, gridWindow);
@@ -8696,6 +8701,9 @@ void ibGrid::EnableEditing(bool edit)
 		if (!edit)
 			EnableCellEditControl(edit);
 		m_editable = edit;
+		// …drawn again: what stands over the cells is drawn as the grid is edited or not (DrawOverCells — a picked
+		// picture's handles, an empty one's frame), and stayed as it was till something else drew the grid.
+		Refresh(false /* don't erase background */);
 	}
 }
 

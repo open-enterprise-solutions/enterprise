@@ -449,7 +449,7 @@ ibValueModelFilter::ibValueModelFilter(ibValueModel* owner)
 {
 }
 
-void ibValueModelFilter::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueModelFilter::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's bar, word for word and key for key (settingsFilterEditor.cpp).
 	commands.emplace_back(eAddValue, ibT("Add"), _("New item"), g_picAddCLSID, ibT("Insert"), true);
@@ -688,7 +688,7 @@ ibValueModelSort::ibValueModelSort(ibValueModel* owner)
 {
 }
 
-void ibValueModelSort::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueModelSort::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's bar (settingsSortEditor.cpp).
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
@@ -791,7 +791,7 @@ ibValueModelGrouping::ibValueModelGrouping(ibValueModel* owner)
 {
 }
 
-void ibValueModelGrouping::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueModelGrouping::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's grouping bar (listSettings.cpp).
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);

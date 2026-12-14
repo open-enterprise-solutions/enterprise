@@ -46,84 +46,129 @@ void ibValueSpreadsheetDocumentArea::FillMembers(ibMemberTable& helper) const
 #include "valueColour.h"
 #include "valueSize.h"
 
+// The last row or column of an area's side: its own, or — the side running to the sheet's end — the last one the sheet
+// has now, and the side's first at least.
+static int LastLine(int first, int last, int lines)
+{
+	return last != ibNOT_FOUND ? last : std::max(first, lines - 1);
+}
+
+bool ibValueSpreadsheetDocumentArea::IsEmpty() const
+{
+	if (m_spreadsheetDoc == nullptr)
+		return true;
+	const int toRow = LastLine(m_row, m_toRow, m_spreadsheetDoc->GetNumberRows());
+	const int toCol = LastLine(m_col, m_toCol, m_spreadsheetDoc->GetNumberCols());
+	for (int row = m_row; row <= toRow; row++) {
+		for (int col = m_col; col <= toCol; col++) {
+			if (!m_spreadsheetDoc->IsEmptyCell(row, col))
+				return false;
+		}
+	}
+	return true;
+}
+
 bool ibValueSpreadsheetDocumentArea::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
+	// ⭐ EACH OF ITS CELLS TAKES WHAT IS WRITTEN; a border goes along its outer edge — the left one down its first column,
+	// the right one down its last, the top one along its first row, the bottom one along its last — and a size into its
+	// first cell. One cell is its own first and last of each.
+	const int toRow = LastLine(m_row, m_toRow, m_spreadsheetDoc->GetNumberRows());
+	const int toCol = LastLine(m_col, m_toCol, m_spreadsheetDoc->GetNumberCols());
+	const auto cells = [](int fromRow, int lastRow, int fromCol, int lastCol, const auto& set) {
+		for (int row = fromRow; row <= lastRow; row++) {
+			for (int col = fromCol; col <= lastCol; col++)
+				set(row, col);
+		}
+	};
+
 	switch (lPropNum)
 	{
 	case eBackgroundColour:
 	{
-		m_spreadsheetDoc->SetCellBackgroundColour(m_row, m_col, varPropVal.ConvertToType<ibValueColour>()->m_colour);
+		const ibColour colour = varPropVal.ConvertToType<ibValueColour>()->m_colour;
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellBackgroundColour(row, col, colour); });
 		return true;
 	}
 	case eTextColour:
 	{
-		m_spreadsheetDoc->SetCellTextColour(m_row, m_col, varPropVal.ConvertToType<ibValueColour>()->m_colour);
+		const ibColour colour = varPropVal.ConvertToType<ibValueColour>()->m_colour;
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellTextColour(row, col, colour); });
 		return true;
 	}
 	case eTextOrient:
 	{
-		m_spreadsheetDoc->SetCellTextOrient(m_row, m_col, varPropVal.ConvertToEnumType<ibSpreadsheetOrientation>());
+		const ibSpreadsheetOrientation orient = varPropVal.ConvertToEnumValue<ibSpreadsheetOrientation>();
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellTextOrient(row, col, orient); });
 		return true;
 	}
 	case eFont:
 	{
-		m_spreadsheetDoc->SetCellFont(m_row, m_col, varPropVal.ConvertToType<ibValueFont>()->m_font);
+		const ibFont font = varPropVal.ConvertToType<ibValueFont>()->m_font;
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellFont(row, col, font); });
 		return true;
 	}
 	case eAlignmentHorz:
 	{
-		int vertical;
-		m_spreadsheetDoc->GetCellAlignment(m_row, m_col, nullptr, &vertical);
-		m_spreadsheetDoc->SetCellAlignment(m_row, m_col,
-			varPropVal.ConvertToEnumType<ibSpreadsheetAlignmentHorz>(), vertical);
+		const ibSpreadsheetAlignmentHorz horizontal = varPropVal.ConvertToEnumValue<ibSpreadsheetAlignmentHorz>();
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) {
+			int vertical;
+			m_spreadsheetDoc->GetCellAlignment(row, col, nullptr, &vertical);
+			m_spreadsheetDoc->SetCellAlignment(row, col, horizontal, vertical);
+		});
 		return true;
 	}
 	case eAlignmentVert:
 	{
-		int horizontal;
-		m_spreadsheetDoc->GetCellAlignment(m_row, m_col, &horizontal, nullptr);
-		m_spreadsheetDoc->SetCellAlignment(m_row, m_col,
-			horizontal, varPropVal.ConvertToEnumType<ibSpreadsheetAlignmentVert>());
+		const ibSpreadsheetAlignmentVert vertical = varPropVal.ConvertToEnumValue<ibSpreadsheetAlignmentVert>();
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) {
+			int horizontal;
+			m_spreadsheetDoc->GetCellAlignment(row, col, &horizontal, nullptr);
+			m_spreadsheetDoc->SetCellAlignment(row, col, horizontal, vertical);
+		});
 		return true;
 	}
 	case eBorderLeft:
-	{
-		ibValuePtr<ibValueSpreadsheetDocumentBorder> valueBorder(varPropVal.ConvertToType<ibValueSpreadsheetDocumentBorder>());
-		m_spreadsheetDoc->SetCellBorderLeft(m_row, m_col, { valueBorder->GetStyle(), valueBorder->GetColour(), valueBorder->GetWidth() });
-		return true;
-	}
 	case eBorderRight:
-	{
-		ibValuePtr<ibValueSpreadsheetDocumentBorder> valueBorder(varPropVal.ConvertToType<ibValueSpreadsheetDocumentBorder>());
-		m_spreadsheetDoc->SetCellBorderRight(m_row, m_col, { valueBorder->GetStyle(), valueBorder->GetColour(), valueBorder->GetWidth() });
-		return true;
-	}
 	case eBorderTop:
-	{
-		ibValuePtr<ibValueSpreadsheetDocumentBorder> valueBorder(varPropVal.ConvertToType<ibValueSpreadsheetDocumentBorder>());
-		m_spreadsheetDoc->SetCellBorderTop(m_row, m_col, { valueBorder->GetStyle(), valueBorder->GetColour(), valueBorder->GetWidth() });
-		return true;
-	}
 	case eBorderBottom:
 	{
 		ibValuePtr<ibValueSpreadsheetDocumentBorder> valueBorder(varPropVal.ConvertToType<ibValueSpreadsheetDocumentBorder>());
-		m_spreadsheetDoc->SetCellBorderBottom(m_row, m_col, { valueBorder->GetStyle(), valueBorder->GetColour(), valueBorder->GetWidth() });
+		const ibSpreadsheetBorderDescription border = { valueBorder->GetStyle(), valueBorder->GetColour(), valueBorder->GetWidth() };
+		switch (lPropNum)
+		{
+		case eBorderLeft:
+			cells(m_row, toRow, m_col, m_col, [&](int row, int col) { m_spreadsheetDoc->SetCellBorderLeft(row, col, border); });
+			break;
+		case eBorderRight:
+			cells(m_row, toRow, toCol, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellBorderRight(row, col, border); });
+			break;
+		case eBorderTop:
+			cells(m_row, m_row, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellBorderTop(row, col, border); });
+			break;
+		case eBorderBottom:
+			cells(toRow, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellBorderBottom(row, col, border); });
+			break;
+		}
 		return true;
 	}
 	case eSize:
 	{
+		// …but a size: how many rows and columns a cell spans is its first cell's, where the span starts
 		ibValuePtr<ibValueSize> valueSize(varPropVal.ConvertToType<ibValueSize>());
 		m_spreadsheetDoc->SetCellSize(m_row, m_col, valueSize->m_size.m_width, valueSize->m_size.m_height);
 		return true;
 	}
 	case eReadOnly:
 	{
-		m_spreadsheetDoc->SetCellReadOnly(m_row, m_col, varPropVal.GetBoolean());
+		const bool readOnly = varPropVal.GetBoolean();
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellReadOnly(row, col, readOnly); });
 		return true;
 	}
 	case eValue:
 	{
-		m_spreadsheetDoc->SetCellValue(m_row, m_col, varPropVal.GetString());
+		const ibString value = varPropVal.GetString();
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellValue(row, col, value); });
 		return true;
 	}
 	}

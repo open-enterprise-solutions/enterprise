@@ -25,9 +25,15 @@ export class CellEditor {
 
 	/** @param {KeyboardEvent} event */
 	key(event) {
+		const anchor = this.selection.anchor;
+		if (!this.editable || event.target !== this.host || anchor === null || event.ctrlKey || event.metaKey
+			|| event.altKey || (event.key !== 'F2' && event.key !== 'Backspace' && event.key.length !== 1))
+			return;
+		// A current cell scrolled away from the rows drawn is brought into view to be typed in (sheet.js, fillSheet).
+		if (this.selection.current === undefined)
+			this.selection.bringIntoView(anchor);
 		const cell = this.selection.current;
-		if (!this.editable || event.target !== this.host || cell === undefined || event.ctrlKey || event.metaKey
-			|| event.altKey)
+		if (cell === undefined)
 			return;
 		if (event.key === 'F2') {
 			event.preventDefault();

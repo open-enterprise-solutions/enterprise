@@ -47,7 +47,7 @@ const ibChar* const s_fieldPosition = ibT("Position");
 // ⭐ A GUID IS BUILT FROM BYTES, deterministically, rather than minted: this is an address that has
 // to come out the same on every open, and the first fourteen bytes stay zero so it can never
 // collide with a real minted guid.
-ibGuid FormTypeKey(const ibFormId& formType)
+ibGuid FormTypeKey(const ibFormType& formType)
 {
 	std::array<unsigned char, 16> bytes{};
 	bytes[14] = static_cast<unsigned char>((formType >> 8) & 0xFF);
@@ -122,8 +122,8 @@ void ibApplyFormSettings(ibValueForm* form, const ibDataNode& root)
 
 		stored_count++;
 
-		const ibFormId controlId = (ibFormId)stored.GetValue<std::int32_t>(s_fieldControl);
-		if (controlId == 0)
+		const ibFormId controlId = stored.GetValue<ibFormId>(s_fieldControl);
+		if (!controlId.IsOk())
 			continue;
 
 		ibValueFrame* control = form->FindControlById(controlId);
@@ -204,14 +204,14 @@ ibFormSettingsResult ibSaveFormSettings(const ibValueForm* form)
 		seen++;
 
 		const ibFormId controlId = control->GetControlId();
-		if (controlId == 0) {
+		if (!controlId.IsOk()) {
 			unaddressed++;
 			return;   // nothing addressable to write it under
 		}
 		written++;
 
-		ibDataNode& child = root.AddChild(0, (ibMetaId)controlId);
-		child.SetValue(s_fieldControl, (std::int32_t)controlId);
+		ibDataNode& child = root.AddChild(0, controlId);
+		child.SetValue(s_fieldControl, controlId);
 
 		for (const ibString& name : ibValueFrame::GetAllowedUserProperty()) {
 			ibProperty* property = control->GetProperty(name);

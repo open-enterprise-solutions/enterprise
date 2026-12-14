@@ -4,12 +4,15 @@
 // them stretches the block; Ctrl+A takes the sheet, Ctrl+C copies what is taken — as text by tabs and lines and as a
 // table, so a spreadsheet program pastes it into cells, a figure as a number whatever its decimal sign. A cell spanning
 // several places takes its whole span. What is taken is what is seen: a row or a column folded away is neither summed nor
-// copied, nor stopped on. The figures taken are summed in a line over the sheet's corner — average, count, sum.
+// copied, nor stopped on. The figures taken are summed in a line over the sheet's corner — average, count, sum. What is
+// taken is read from the sheet as it holds it (sheet.js, SheetGrid), the rows not drawn too; the cells drawn are marked.
 
 import { _, format } from '../localization.js';
+import { sheetGrid } from './sheet.js';
 
 /** @typedef {{row: number, col: number}} Place */
 /** @typedef {{top: number, left: number, bottom: number, right: number}} Block */
+/** @typedef {{row: number, col: number, rowSpan: number, colSpan: number, value: string}} Cell as the sheet holds it */
 
 export class CellSelection {
 	/**
@@ -22,10 +25,8 @@ export class CellSelection {
 		host.tabIndex = 0;
 		/** @type {HTMLTableElement} the sheet's, from the first attach */
 		this.table = /** @type {any} */ (null);
-		/** @type {Map<string, HTMLTableCellElement>} the cell over each place, by `row:col` */
-		this.cells = new Map();
-		/** @type {HTMLTableRowElement[]} */
-		this.rows = [];
+		/** @type {import('./sheet.js').SheetGrid} …and what it holds */
+		this.grid = /** @type {any} */ (null);
 		/** @type {Block[]} the blocks taken before the last one, with Ctrl */
 		this.kept = [];
 		/** @type {Place | null} the cell taken first — the current one */
@@ -44,26 +45,13 @@ export class CellSelection {
 	/** A sheet drawn anew: nothing taken on it, its first cell the current one. @param {HTMLTableElement} table */
 	attach(table) {
 		this.table = table;
-		this.grown();
+		this.grid = /** @type {import('./sheet.js').SheetGrid} */ (sheetGrid(table));
 		this.kept = [];
-		this.anchor = this.cells.has('0:0') ? { row: 0, col: 0 } : null;
+		this.anchor = this.grid.cellAt(0, 0) !== undefined ? { row: 0, col: 0 } : null;
 		this.focus = { row: 0, col: 0 };
 		this.marked.clear();
 		this.current = undefined;
 		this.paint();
-	}
-
-	/** The sheet filled out further (growSheet): its new cells known, what is taken kept. */
-	grown() {
-		this.cells.clear();
-		this.rows = [...this.table.rows].filter((line) => !line.matches('.labels, .col-folds'));
-		for (const cell of /** @type {NodeListOf<HTMLTableCellElement>} */ (this.table.querySelectorAll('td[data-row]'))) {
-			const { row, col } = placeOf(cell);
-			for (let r = row; r < row + cell.rowSpan; r++) {
-				for (let c = col; c < col + cell.colSpan; c++)
-					this.cells.set(`${r}:${c}`, cell);
-			}
-		}
 	}
 
 	/**
@@ -121,7 +109,7 @@ export class CellSelection {
 		else
 			this.kept = [];
 		this.anchor = { row: row ?? 0, col: col ?? 0 };
-		this.focus = { row: row ?? this.rows.length - 1, col: col ?? this.lastCol() };
+		this.focus = { row: row ?? this.grid.rows - 1, col: col ?? this.grid.cols - 1 };
 		this.paint();
 	}
 
@@ -164,7 +152,7 @@ export class CellSelection {
 	selectAll() {
 		this.kept = [];
 		this.anchor = { row: 0, col: 0 };
-		this.focus = { row: this.rows.length - 1, col: this.lastCol() };
+		this.focus = { row: this.grid.rows - 1, col: this.grid.cols - 1 };
 		this.paint();
 	}
 
@@ -194,30 +182,29 @@ export class CellSelection {
 	 * Find over the sheet (the thin client's ibSpreadsheetEditView::OnFind): the next cell holding the text, row by row
 	 * from the current one — down, or back up, on past the sheet's end from its other end, the current one last; from the
 	 * first when there is none (the last, up) — becomes the current one, brought into view. A cell spanning several
-	 * places is looked in once; a row or a column folded away is passed by, as a step passes it. The cells read so far
-	 * are looked in.
+	 * places is looked in once; a row or a column folded away is passed by, as a step passes it. The sheet's rows not
+	 * drawn are looked in too.
 	 * @param {import('../window/find.js').Asked} asked
 	 * @returns {boolean} found
 	 */
 	find({ pattern, down }) {
-		const cols = this.lastCol() + 1;
-		const places = this.rows.length * cols;
-		const folded = this.foldedCols();
-		const start = this.anchor !== null ? this.cells.get(key(this.anchor)) : undefined;
+		const { rows, cols } = this.grid;
+		const places = rows * cols;
+		const start = this.anchor !== null ? this.grid.cellAt(this.anchor.row, this.anchor.col) : undefined;
 		const from = this.anchor !== null ? this.anchor.row * cols + this.anchor.col : (down ? places - 1 : 0);
-		/** @type {Set<HTMLTableCellElement>} */
+		/** @type {Set<string>} */
 		const looked = new Set();
 		for (let step = 1; step <= places; step++) {
 			const at = ((from + (down ? step : -step)) % places + places) % places;
 			const row = Math.floor(at / cols), col = at % cols;
-			const cell = this.cells.get(`${row}:${col}`);
-			if (cell === undefined || (cell === start && step < places) || looked.has(cell) || this.rows[row].hidden
-				|| folded.has(col))
+			const cell = this.grid.cellAt(row, col);
+			if (cell === undefined || (start !== undefined && key(cell) === key(start) && step < places)
+				|| looked.has(key(cell)) || !this.grid.isRowShown(row) || !this.grid.isColShown(col))
 				continue;
-			looked.add(cell);
-			if ((cell.textContent ?? '').search(pattern) < 0)
+			looked.add(key(cell));
+			if (cell.value.search(pattern) < 0)
 				continue;
-			const place = placeOf(cell);
+			const place = { row: cell.row, col: cell.col };
 			this.take(place, place);
 			this.bringIntoView(place);
 			return true;
@@ -226,16 +213,13 @@ export class CellSelection {
 	}
 
 	/**
-	 * A cell brought into view clear of the labels and the frozen rows, which stand over the top of the frame, and of the
-	 * outline and the row labels at its left, as far as the corner's right edge.
+	 * A cell brought into view — its row drawn first when it is not (sheet.js, SheetGrid.makeCellVisible) — and the cells
+	 * drawn marked.
 	 * @param {Place} place
 	 */
 	bringIntoView(place) {
-		const head = this.table?.tHead;
-		const corner = /** @type {HTMLElement | null | undefined} */ (head?.rows[0]?.querySelector('th.label:not([data-col])'));
-		this.host.style.scrollPaddingTop = `${head?.offsetHeight ?? 0}px`;
-		this.host.style.scrollPaddingLeft = `${corner ? corner.offsetLeft + corner.offsetWidth : 0}px`;
-		this.cells.get(key(place))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		this.grid.makeCellVisible(place.row, place.col);
+		this.mark();
 	}
 
 	/**
@@ -246,29 +230,14 @@ export class CellSelection {
 	 * @returns {Place}
 	 */
 	next(from, [down, across]) {
-		const start = this.cells.get(key(from));
-		const folded = this.foldedCols();
+		const start = this.grid.cellAt(from.row, from.col);
 		for (let row = from.row + down, col = from.col + across; ; row += down, col += across) {
-			const cell = this.cells.get(`${row}:${col}`);
+			const cell = this.grid.cellAt(row, col);
 			if (cell === undefined)
 				return from;
-			if (cell !== start && !this.rows[row].hidden && !folded.has(col))
-				return placeOf(cell);
+			if ((start === undefined || key(cell) !== key(start)) && this.grid.isRowShown(row) && this.grid.isColShown(col))
+				return { row: cell.row, col: cell.col };
 		}
-	}
-
-	/** The columns a fold keeps away now (sheet.js, drawColFolds). @returns {Set<number>} */
-	foldedCols() {
-		return new Set([...(this.table?.querySelectorAll('col.folded') ?? [])]
-			.map((column) => Number(/** @type {HTMLElement} */ (column).dataset.col)));
-	}
-
-	/** The last column any row reaches. */
-	lastCol() {
-		let last = 0;
-		for (const place of this.cells.keys())
-			last = Math.max(last, Number(place.split(':')[1]));
-		return last;
 	}
 
 	/**
@@ -284,10 +253,9 @@ export class CellSelection {
 		};
 		for (let grown = true; grown;) {
 			grown = false;
-			for (const cell of this.cellsIn(block)) {
-				const { row, col } = placeOf(cell);
-				const bottom = row + cell.rowSpan - 1;
-				const right = col + cell.colSpan - 1;
+			for (const { row, col, rowSpan, colSpan } of this.cellsIn(block)) {
+				const bottom = row + rowSpan - 1;
+				const right = col + colSpan - 1;
 				if (row < block.top || col < block.left || bottom > block.bottom || right > block.right) {
 					block.top = Math.min(block.top, row);
 					block.left = Math.min(block.left, col);
@@ -300,18 +268,18 @@ export class CellSelection {
 		return block;
 	}
 
-	/** Each cell over a block's places, once. @param {Block} block */
+	/** Each cell over a block's places, once. @param {Block} block @returns {Cell[]} */
 	cellsIn(block) {
-		/** @type {Set<HTMLTableCellElement>} */
-		const cells = new Set();
+		/** @type {Map<string, Cell>} */
+		const cells = new Map();
 		for (let row = block.top; row <= block.bottom; row++) {
 			for (let col = block.left; col <= block.right; col++) {
-				const cell = this.cells.get(`${row}:${col}`);
-				if (cell !== undefined)
-					cells.add(cell);
+				const cell = this.grid.cellAt(row, col);
+				if (cell !== undefined && !cells.has(key(cell)))
+					cells.set(key(cell), cell);
 			}
 		}
-		return cells;
+		return [...cells.values()];
 	}
 
 	/** @returns {Block[]} */
@@ -319,38 +287,56 @@ export class CellSelection {
 		return this.anchor === null ? [] : [...this.kept, this.block(this.anchor, this.focus)];
 	}
 
-	/** The cells taken marked — tinted when more than one is, the current one framed — and the figures summed. */
+	/** The cells taken marked (mark) and the figures summed — those of the rows not drawn too. */
 	paint() {
-		/** @type {Set<HTMLTableCellElement>} */
-		const taken = new Set();
+		this.mark();
+		/** @type {Map<string, Cell>} */
+		const taken = new Map();
 		for (const block of this.blocks()) {
 			for (const cell of this.cellsIn(block))
-				taken.add(cell);
+				taken.set(key(cell), cell);
 		}
-		const tinted = taken.size > 1 ? taken : new Set();
-		for (const cell of this.marked) {
-			if (!tinted.has(cell))
-				cell.classList.remove('selected');
-		}
-		for (const cell of tinted)
-			cell.classList.add('selected');
-		this.marked = tinted;
-		this.current?.classList.remove('current');
-		this.current = this.anchor === null ? undefined : this.cells.get(key(this.anchor));
-		this.current?.classList.add('current');
-		const folded = this.foldedCols();
-		this.sum([...taken].filter((cell) => !/** @type {HTMLElement} */ (cell.parentElement).hidden
-			&& !folded.has(placeOf(cell).col)));
+		this.sum([...taken.values()].filter((cell) => this.grid.isRowShown(cell.row) && this.grid.isColShown(cell.col)));
 	}
 
-	/** @param {HTMLTableCellElement[]} cells the cells taken and seen */
+	/**
+	 * The cells drawn marked as taken — tinted when more than one is, the current one framed: as they are drawn, the
+	 * sheet scrolled or folded (sheet.js, fillSheet). A block is grown over each cell spanning out of it (block), so a
+	 * cell drawn is taken when its first place is in one; a block is one cell when it is that cell's span.
+	 */
+	mark() {
+		const blocks = this.blocks();
+		const ones = new Set(blocks.map((block) => {
+			const cell = this.grid.cellAt(block.top, block.left);
+			return cell !== undefined && cell.row + cell.rowSpan - 1 === block.bottom && cell.col + cell.colSpan - 1 === block.right
+				? key(cell) : '';
+		}));
+		const tinted = ones.size > 1 || ones.has('');
+		for (const cell of this.marked)
+			cell.classList.remove('selected');
+		this.marked.clear();
+		if (tinted) {
+			for (const cell of /** @type {NodeListOf<HTMLTableCellElement>} */ (this.table.querySelectorAll('td[data-row]'))) {
+				const { row, col } = placeOf(cell);
+				if (blocks.some((block) => row >= block.top && row <= block.bottom && col >= block.left && col <= block.right)) {
+					cell.classList.add('selected');
+					this.marked.add(cell);
+				}
+			}
+		}
+		this.current?.classList.remove('current');
+		this.current = this.anchor === null ? undefined : this.grid.drawnAt(this.anchor.row, this.anchor.col);
+		this.current?.classList.add('current');
+	}
+
+	/** @param {Cell[]} cells the cells taken and seen */
 	sum(cells) {
 		let count = 0;
 		let figures = 0;
 		let total = 0;
 		let digits = 0;
 		for (const cell of cells) {
-			const text = cell.textContent?.trim() ?? '';
+			const text = cell.value.trim();
 			if (text === '')
 				continue;
 			count++;
@@ -378,20 +364,19 @@ export class CellSelection {
 		const right = Math.max(...blocks.map((block) => block.right));
 		const taken = (/** @type {number} */ row, /** @type {number} */ col) => blocks.some((block) =>
 			row >= block.top && row <= block.bottom && col >= block.left && col <= block.right);
-		const folded = this.foldedCols();
 		/** @type {string[][]} */
 		const lines = [];
 		for (let row = top; row <= bottom; row++) {
-			if (this.rows[row].hidden)
+			if (!this.grid.isRowShown(row))
 				continue;
 			const line = [];
 			for (let col = left; col <= right; col++) {
-				if (folded.has(col))
+				if (!this.grid.isColShown(col))
 					continue;
-				const cell = this.cells.get(`${row}:${col}`);
+				const cell = this.grid.cellAt(row, col);
 				// A spanning cell says its text once, at its first place.
-				const first = cell !== undefined && placeOf(cell).row === row && placeOf(cell).col === col;
-				line.push(first && taken(row, col) ? (cell.textContent ?? '') : '');
+				const first = cell !== undefined && cell.row === row && cell.col === col;
+				line.push(first && taken(row, col) ? cell.value : '');
 			}
 			lines.push(line);
 		}

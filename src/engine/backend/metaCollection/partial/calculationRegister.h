@@ -237,7 +237,7 @@ public:
 	bool HasRecalculation() const { return IsUseRecalculation() && m_recalculation->GetMetaId() != 0; }
 	// The marks' table — named after its identity's holder, as a derived table is, and identified by it.
 	ibString GetRecalculationTableName() const {
-		return ibString::Format(ibT("%s%lld_%s"), GetClassName(), static_cast<long long>(GetAppMetaId()), m_recalculation->GetName());
+		return ibPhysicalName(GetClassName(), GetAppMetaId()) + ibT("_") + m_recalculation->GetName();
 	}
 	const ibValueMetaObjectRegisterTotals* GetRecalculationObject() const { return m_recalculation; }
 	std::shared_ptr<const ibRecalculationQueryable> GetRecalculationQueryable() const { return m_recalculationSource.GetQueryable(); }
@@ -318,7 +318,7 @@ public:
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//support form
@@ -388,7 +388,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectRegValue(const ibUniqueKeyPair& uniqueKey = ibNullUniqueKeyPair) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//get command section
 	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Combined; }

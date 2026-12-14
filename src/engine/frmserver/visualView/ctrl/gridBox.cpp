@@ -105,6 +105,9 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	ibValueWindowComposite::OnUpdate(state, host);
 
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
+	// …and whether it takes edits NOW — the document's, read each time: a script that turns editing on or off on a sheet
+	// already on show (EnableEditing) is seen at the next frame, the sheet itself not read again.
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !m_gridDocument->GetSpreadsheet().IsEditable());
 
 	// WHAT THE SHEET IS TO ITS REPORT — read each time, never kept: a run under way, else the setting it was composed
 	// with against the one that composes now.
@@ -226,8 +229,8 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 		for (const ibDataValue& entry : cells->AsArray()) {
 			ibDataNode node = *entry.AsChild();
 			const ibSpreadsheetCellDescription* const cell = desc.GetCell(node.GetValue<std::int32_t>(ibT("row")), node.GetValue<std::int32_t>(ibT("col")));
-			const ibString text = cell != nullptr ? document.ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType) : ibString();
-			if (cell != nullptr && (text != cell->m_value || cell->m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)) {
+			ibString text;
+			if (cell != nullptr && document.GetShownValue(*cell, text)) {
 				node.SetField(ibT("value"), ibDataValue::String(text));
 				node.SetField(ibT("fill"), ibDataValue::Int(static_cast<std::int64_t>(ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)));
 				shown.push_back(ibDataValue::Child(std::make_shared<ibDataNode>(std::move(node))));
@@ -239,9 +242,6 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 	}
 
 	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, ibDataValue::Child(std::make_shared<ibDataNode>(std::move(written))));
-	// …and its edit mode, which is the document's as the sheet is.
-	if (!document.IsEditable())
-		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, true);
 	return true;
 }
 
@@ -258,8 +258,9 @@ bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const i
 		return false;
 
 	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, sheet);
-	// …and how long it is, the rows a part does not bring included.
-	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Rows, static_cast<std::int32_t>(spreadsheetDesc.GetNumberRows()));
+	// …and how long it is, the rows a part does not bring included — on to its pictures' corners (GetShownRows): a part
+	// carries the pictures that start in it, and a picture below the last cell starts in a part the client reads too.
+	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Rows, static_cast<std::int32_t>(spreadsheetDesc.GetShownRows()));
 	return true;
 }
 

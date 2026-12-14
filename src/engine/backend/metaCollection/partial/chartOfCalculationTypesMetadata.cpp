@@ -34,7 +34,7 @@ ibValueMetaObjectChartOfCalculationTypes::~ibValueMetaObjectChartOfCalculationTy
 {
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectChartOfCalculationTypes::GetDefaultFormById(const ibFormId& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectChartOfCalculationTypes::GetDefaultFormById(const ibFormType& id) const
 {
 	if (id == eFormObject && m_propertyDefFormObject->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormObject->GetValueAsInteger());
@@ -80,7 +80,7 @@ ibValuePtr<ibValueRecordDataObjectHierarchyRef> ibValueMetaObjectChartOfCalculat
 	return ibValuePtr<ibValueRecordDataObjectHierarchyRef>(pDataRef);
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectChartOfCalculationTypes::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectChartOfCalculationTypes::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id)
 	{
@@ -454,27 +454,27 @@ void ibValueMetaObjectChartOfCalculationTypes::OnCreateFormObject(ibValueMetaObj
 	if (metaForm->GetTypeForm() == eFormObject
 		&& m_propertyDefFormObject->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormObject->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormObject, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormFolder
 		&& m_propertyDefFormFolder->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormFolder->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormFolder, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormSelect->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormSelect, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == eFormFolderSelect
 		&& m_propertyDefFormFolderSelect->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormFolderSelect->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormFolderSelect, metaForm->GetAppMetaId());
 	}
 }
 
@@ -483,27 +483,27 @@ void ibValueMetaObjectChartOfCalculationTypes::OnRemoveMetaForm(ibValueMetaObjec
 	if (metaForm->GetTypeForm() == eFormObject
 		&& m_propertyDefFormObject->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormObject->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormObject, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormFolder
 		&& m_propertyDefFormFolder->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormFolder->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormFolder, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormList->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormSelect
 		&& m_propertyDefFormSelect->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormSelect->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormSelect, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == eFormFolderSelect
 		&& m_propertyDefFormFolderSelect->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormFolderSelect->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormFolderSelect, ibNOT_FOUND);
 	}
 }
 

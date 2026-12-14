@@ -4,6 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "gridPrintout.h"
+#include "frmclient/win/picture.h"   // ibProtocolImage — a picture over the cells, as the page's image
 
 ibGridEditorPrintout::ibGridEditorPrintout(const wxString& title) : wxPrintout(title)
 {
@@ -96,7 +97,7 @@ wxString ibGridEditorPrintout::CellText(int row, int col) const
 int ibGridEditorPrintout::RowBreakAt(int row) const
 {
 	int highest = row;
-	for (int col = 0; col < m_doc->GetNumberCols(); col++) {
+	for (int col = 0, cols = m_doc->GetSpreadsheetDesc().GetShownCols(); col < cols; col++) {
 		int cell_rows = 0, cell_cols = 0;
 		if (m_doc->GetCellSize(row, col, &cell_rows, &cell_cols) == ibGrid::CellSpan_Inside
 		    && row + cell_rows < highest)
@@ -108,7 +109,7 @@ int ibGridEditorPrintout::RowBreakAt(int row) const
 int ibGridEditorPrintout::ColBreakAt(int col) const
 {
 	int leftmost = col;
-	for (int row = 0; row < m_doc->GetNumberRows(); row++) {
+	for (int row = 0, rows = m_doc->GetSpreadsheetDesc().GetShownRows(); row < rows; row++) {
 		int cell_rows = 0, cell_cols = 0;
 		if (m_doc->GetCellSize(row, col, &cell_rows, &cell_cols) == ibGrid::CellSpan_Inside
 		    && col + cell_cols < leftmost)
@@ -174,12 +175,12 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 
 	int toCol;
 	if (colIndex == m_colsPerPage.Count() - 1)
-		toCol = m_doc->GetNumberCols();
+		toCol = m_doc->GetSpreadsheetDesc().GetShownCols();
 	else
 		toCol = m_colsPerPage.Item(colIndex + 1);
 	int toRow;
 	if (rowIndex == m_rowsPerPage.Count() - 1)
-		toRow = m_doc->GetNumberRows();
+		toRow = m_doc->GetSpreadsheetDesc().GetShownRows();
 	else
 		toRow = m_rowsPerPage.Item(rowIndex + 1);
 
@@ -310,6 +311,62 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 		}
 	});
 
+	// ⭐ THE DRAWINGS OVER THE CELLS, after them, on every page their box crosses and cut to the page's band (the PDF
+	// writer's rule, sheetFormatPdf.cpp): a corner is a line's start and its offset; a line before or past the band is
+	// measured from its edge.
+	const int firstCol = m_colsPerPage.Item(colIndex), firstRow = m_rowsPerPage.Item(rowIndex);
+	const auto left = [&](int col) {
+		int at = cellInitialW;
+		for (int c = firstCol; c < col; c++) at += m_doc->GetColSize(c);
+		for (int c = col; c < firstCol; c++) at -= m_doc->GetColSize(c);
+		return at;
+	};
+	const auto top = [&](int row) {
+		int at = cellInitialH;
+		for (int r = firstRow; r < row; r++) at += RowSize(r);
+		for (int r = row; r < firstRow; r++) at -= RowSize(r);
+		return at;
+	};
+	const wxRect band(cellInitialW, cellInitialH, left(toCol) - cellInitialW, top(toRow) - cellInitialH);
+	const ibSpreadsheetDescription& desc = m_doc->GetSpreadsheetDesc();
+	for (int idx = 0; idx < desc.GetDrawingCount(); idx++) {
+		const ibSpreadsheetDrawingDescription& drawing = *desc.GetDrawingByIdx(idx);
+		const int x = left(drawing.m_from.m_col) + drawing.m_from.m_colOffset;
+		const int y = top(drawing.m_from.m_row) + drawing.m_from.m_rowOffset;
+		const wxRect place(x, y, left(drawing.m_to.m_col) + drawing.m_to.m_colOffset - x,
+			top(drawing.m_to.m_row) + drawing.m_to.m_rowOffset - y);
+		if (!place.Intersects(band))
+			continue;
+		// …what it shows, by its type, cut to its box
+		ibRect drawn;
+		if (drawing.m_type == ibDrawingType_Picture
+			&& drawing.m_picture.GetDrawRect(ibSize(place.width, place.height), drawn) && drawn.m_width > 0 && drawn.m_height > 0) {
+			wxDCClipper clip(*dc, place.Intersect(band));
+			// …at twice its size, for paper (ibPicture::Scale), and drawn so at half the page's scale: its pixels kept.
+			const wxImage image = ibProtocolImage(drawing.m_picture.m_picture.Scale(ibSize(drawn.m_width * 2, drawn.m_height * 2)).GetData());
+			if (image.IsOk()) {
+				double scaleX = 1.0, scaleY = 1.0;
+				dc->GetUserScale(&scaleX, &scaleY);
+				dc->SetUserScale(scaleX / 2, scaleY / 2);
+				dc->DrawBitmap(wxBitmap(image), (x + drawn.m_x) * 2, (y + drawn.m_y) * 2, true);
+				dc->SetUserScale(scaleX, scaleY);
+			}
+		}
+		// ⭐ …and the line round its box, with nothing in it too, AS A CELL'S EDGES ARE DRAWN (above): across on the line
+		// after the column's start, down on the row's own — and cut to the page's band only, wide by the pen. Cut to the
+		// box, the pen standing on its edge lost half of the left and the top line, and the right and the bottom whole.
+		const ibSpreadsheetBorderDescription& border = drawing.m_border;
+		if (border.m_style != ibPenStyle_Transparent) {
+			wxDCClipper clip(*dc, wxRect(band).Inflate(std::max(border.m_width, 1) + 1));
+			dc->SetPen(wxPen(typeConv::ColourToWxColour(border.m_colour), border.m_width, static_cast<wxPenStyle>(border.m_style)));
+			const int right = place.GetRight() + 2, bottom = place.GetBottom() + 1;
+			dc->DrawLine(place.GetLeft() + 1, place.GetTop(), place.GetLeft() + 1, bottom);
+			dc->DrawLine(right, place.GetTop(), right, bottom + 1);   // …a line's end not drawn: the corner a cell's
+			dc->DrawLine(place.GetLeft() + 1, place.GetTop(), right, place.GetTop());   // neighbour closes, the box's own
+			dc->DrawLine(place.GetLeft() + 1, bottom, right + 1, bottom);
+		}
+	}
+
 	////////////////////////////////
 
 	//dc->SetBrush(*wxTRANSPARENT_BRUSH);
@@ -334,8 +391,8 @@ void ibGridEditorPrintout::OnPreparePrinting()
 	{
 		wxScreenDC screen;
 		const wxString langCode = m_doc->GetLangCode();
-		m_rowHeights.resize(m_doc->GetNumberRows());
-		for (int row = 0; row < m_doc->GetNumberRows(); row++)
+		m_rowHeights.resize(m_doc->GetSpreadsheetDesc().GetShownRows());
+		for (int row = 0; row < static_cast<int>(m_rowHeights.size()); row++)
 			m_rowHeights[row] = ibSpreadsheetRowHeight(*m_doc, row, screen, langCode);
 	}
 
@@ -369,7 +426,7 @@ void ibGridEditorPrintout::OnPreparePrinting()
 	// need to work out where the content ends"*), which is why a break of one's own belongs above it and
 	// the door that places one keeps it there (sheet_band).
 	const int colExtent = m_doc->GetMaxColBrake();
-	for (int i = 0; i < m_doc->GetNumberCols(); i++) {
+	for (int i = 0, cols = m_doc->GetSpreadsheetDesc().GetShownCols(); i < cols; i++) {
 		const int size = m_doc->GetColSize(i);
 		const bool overflows = (widthCount + size) > m_maxWidth;
 		const bool asked = m_colsPerPage.Last() != i && i != colExtent && m_doc->IsColBrake(i);
@@ -410,7 +467,7 @@ void ibGridEditorPrintout::OnPreparePrinting()
 
 	// Same down the page — see the note on the column pass above: the last row is measured too.
 	const int rowExtent = m_doc->GetMaxRowBrake();
-	for (int i = 0; i < m_doc->GetNumberRows(); i++) {
+	for (int i = 0, rows = m_doc->GetSpreadsheetDesc().GetShownRows(); i < rows; i++) {
 		const int size = RowSize(i);
 		const bool overflows = (heightCount + size) > m_maxHeight;
 		const bool asked = m_rowsPerPage.Last() != i && i != rowExtent && m_doc->IsRowBrake(i);
@@ -520,7 +577,7 @@ int ibGridEditorPrintout::ContentWidth() const
 	// The same extent the column walk in OnPreparePrinting runs to — the whole sheet, its last column
 	// included (see the note on the walk there).
 	int width = (m_showRl || m_showRlAlways) ? m_doc->GetRowLabelSize() : 0;
-	for (int col = 0; col < m_doc->GetNumberCols(); col++)
+	for (int col = 0, cols = m_doc->GetSpreadsheetDesc().GetShownCols(); col < cols; col++)
 		width += m_doc->GetColSize(col);
 	return width;
 }

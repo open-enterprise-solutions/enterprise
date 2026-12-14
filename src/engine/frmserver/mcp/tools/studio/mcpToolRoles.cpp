@@ -792,6 +792,10 @@ public:
 			"THE TRAP IT EXISTS TO CLOSE: the handler FAILS CLOSED. Not setting `Allowed = True` - "
 			"falling through, swallowing an exception - DENIES the query, and a denial reads to a user "
 			"as 'the data vanished'. The composed text always sets it.\n\n"
+			"The handler runs for EVERY source, and the composed one restricts each the same: a restriction "
+			"meant for one source goes under its type - `if (Source.Type == Type(\"CatalogRef.X\"))` (a "
+			"reference's type, or a register's record key's: `AccumulationRegisterRecordKey.X`). `Source` "
+			"itself compared with a name raises, and the query is denied.\n\n"
 			"It composes and checks; it does not install. Write the text into the role's module with "
 			"`module_write` when it says what you meant. `linq_methods` gives the clause grammar and "
 			"`script_query` takes an existing restriction apart.");

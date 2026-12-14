@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -18,6 +19,7 @@
 #include "backend/sheetFormat/sheetFormatPdf.h"
 #include "core/description/spreadsheetDescription.h"
 #include "core/fileSystem.h"
+#include "core/graphics/fontFace.h"
 #include "core/memory/compression.h"
 #include "core/memory/memoryBuffer.h"
 #include "core/pdf/pdfDocument.h"
@@ -309,6 +311,80 @@ TEST(PdfDocument, AFaceIsTakenOutOfACollectionByItsNumber)
 	EXPECT_NE(reader.Bytes().find("LiberationSans-Bold"), std::string::npos);
 }
 
+// The faces of the folder the program ships, by the names as their files write them, their weight and their slant —
+// what the web server declares to a page and the PDF writer looks a cell's font up among.
+TEST(FontFace, TheShippedFolderGivesEachFaceByItsNameWeightAndSlant)
+{
+	std::vector<ibFontFace> faces;
+	ibReadFontFaces(ibProgramSubfolder(ibT("fonts")), faces);
+	const auto find = [&faces](const char* file) -> const ibFontFace* {
+		for (const ibFontFace& face : faces) {
+			if (ibPathOf(face.m_path).filename() == file)
+				return &face;
+		}
+		return nullptr;
+	};
+	EXPECT_EQ(faces.size(), 12u) << "Liberation Sans, Serif and Mono, four faces each; README and LICENSE are no fonts";
+	const ibFontFace* regular = find("LiberationSans-Regular.ttf");
+	const ibFontFace* boldItalic = find("LiberationMono-BoldItalic.ttf");
+	ASSERT_NE(regular, nullptr);
+	ASSERT_NE(boldItalic, nullptr);
+	EXPECT_EQ(regular->m_family, ibString(ibT("Liberation Sans"))) << "as written, not lowered";
+	EXPECT_EQ(regular->m_weight, 400);
+	EXPECT_FALSE(regular->m_italic);
+	EXPECT_EQ(regular->m_index, 0);
+	EXPECT_EQ(boldItalic->m_family, ibString(ibT("Liberation Mono")));
+	EXPECT_EQ(boldItalic->m_weight, 700);
+	EXPECT_TRUE(boldItalic->m_italic);
+}
+
+// A folder below the one named is read too, a collection gives each face by its number, and a file that only bears a
+// font's name is left out.
+TEST(FontFace, AFolderBelowAndACollectionAreReadAndAFileThatIsNoFontIsNot)
+{
+	const std::string regular = ShippedFont("LiberationSans-Regular.ttf");
+	const std::string bold = ShippedFont("LiberationSans-Bold.ttf");
+	ASSERT_FALSE(regular.empty());
+	ASSERT_FALSE(bold.empty());
+
+	std::error_code error;
+	const std::filesystem::path root = std::filesystem::temp_directory_path(error)
+		/ ("oes_font_faces_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	std::filesystem::create_directories(root / "more", error);
+	ASSERT_FALSE(error);
+	const auto write = [](const std::filesystem::path& path, const std::string& bytes) {
+		std::ofstream(path, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+	};
+	write(root / "more" / "Pair.TTC", Collection({ regular, bold }));
+	write(root / "notes.ttf", "not a font at all");
+
+	std::vector<ibFontFace> faces;
+	ibReadFontFaces(ibTextOf(root), faces);
+	ibReadFontFaces(ibTextOf(root / "absent"), faces);
+	std::filesystem::remove_all(root, error);
+
+	ASSERT_EQ(faces.size(), 2u);
+	EXPECT_EQ(faces[0].m_index, 0);
+	EXPECT_EQ(faces[0].m_weight, 400);
+	EXPECT_EQ(faces[1].m_index, 1);
+	EXPECT_EQ(faces[1].m_weight, 700);
+	EXPECT_EQ(faces[1].m_family, ibString(ibT("Liberation Sans")));
+	EXPECT_EQ(ibPathOf(faces[1].m_path).filename(), std::filesystem::path("Pair.TTC"));
+}
+
+// A cell's font is found by its name in any case: the face named, not the stand-in a name nobody has would get.
+TEST(SheetFormatPdf, ACellsFaceIsFoundByItsNameInAnyCase)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, ibT("Code 1200"));
+	ibFont font;
+	font.m_faceName = ibT("LIBERATION MONO");
+	sheet.SetCellFont(0, 0, font);
+
+	const std::string written = Written(sheet);
+	EXPECT_NE(written.find("LiberationMono"), std::string::npos);
+}
+
 TEST(SheetFormatPdf, TheFormatIsChosenByTheNameAndOnlyWrites)
 {
 	const ibSheetFormat* format = ibSheetFormatFor(ibT("report.PDF"));
@@ -483,4 +559,67 @@ TEST(SheetFormatPdf, AMaskedTextTooWideIsWrittenAsHashes)
 	const ibString masked = text.Left(text.Len() - 6);
 	ASSERT_FALSE(masked.IsEmpty());
 	EXPECT_EQ(masked, ibString(ibChar('#'), masked.Len()));
+}
+
+// ---------------------------------------------------------------------------
+//  A script's sheet written as PDF (SpreadsheetDocument.Write, #802)
+// ---------------------------------------------------------------------------
+
+#include <filesystem>
+
+#include "backend/compiler/value.h"
+#include "backend/system/value/valueSpreadsheet.h"
+#include "core/spreadsheet/spreadsheetObject.h"
+
+// THE SCRIPT'S WRITE IS THIS FORMAT, chosen by the name: the printout's pages, a parameter by its value.
+TEST(SheetFormatPdf, AScriptsWriteGivesThePagesOfTheSheetAsShown)
+{
+	ibValue sheet = ibValue::CreateObject(ibT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+	const std::shared_ptr<ibSpreadsheetObject> doc = document->GetSpreadsheetDocument();
+	doc->SetCellValue(0, 0, ibT("Invoice"));
+	doc->SetCellValue(1, 0, ibT("Total"));
+	doc->SetCellFillType(1, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	doc->SetParameter(ibT("Total"), ibValue(ibT("42.50")));
+
+	const std::filesystem::path path = std::filesystem::temp_directory_path() / "oes-sheet-write-test.pdf";
+	ibValue name(ibTextOf(path));
+	ibValue* params[] = { &name };
+	const long method = sheet.FindMethod(ibT("Write"));
+	ASSERT_NE(ibNOT_FOUND, method);
+	ASSERT_TRUE(sheet.CallAsProc(method, params, 1));
+
+	std::ifstream file(path, std::ios::binary);
+	const std::string bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	file.close();
+	std::error_code ignored;
+	std::filesystem::remove(path, ignored);
+
+	PdfReader reader(bytes);
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 1u);
+	EXPECT_EQ(reader.Text(pages[0]), ibString(ibT("Invoice\n42.50")));
+}
+
+// ⭐ A PICTURE OVER THE CELLS IS ON THE PAGE as an image of the document.
+TEST(SheetFormatPdf, APictureOverTheCellsIsDrawnAsAnImage)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, ibT("Body diagram"));
+	ibSpreadsheetDrawingDescription drawing;
+	drawing.m_picture.m_picture = ibPicture::FromSvg(ibT("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\">")
+		ibT("<rect width=\"4\" height=\"2\" fill=\"red\"/></svg>"));
+	drawing.m_from.m_row = 1, drawing.m_to.m_row = 5, drawing.m_to.m_col = 3;
+	sheet.AddDrawing(drawing);
+
+	const std::string bytes = Written(sheet);
+	PdfReader reader(bytes);
+	ASSERT_TRUE(reader.Read());
+	EXPECT_NE(std::string::npos, bytes.find("/Subtype /Image"));
+
+	ibSpreadsheetDescription without;
+	without.SetCellValue(0, 0, ibT("Body diagram"));
+	EXPECT_EQ(std::string::npos, Written(without).find("/Subtype /Image"));
 }

@@ -90,6 +90,11 @@ public:
 	// Defined in connectionPool.cpp beside EnsureConnection.
 	void Cancel();
 
+	// Whether a transaction is open on what this holder holds — the same two connections, read as Cancel reads them:
+	// one a transaction is pinned to, and the one bound to it, on which a transaction its queries began runs while
+	// pinned to the thread's channel (ibConnectionPool::SetActiveTxConnection). Nothing is checked out.
+	bool IsActiveTransaction();
+
 	// --- DDL/DML barrier state (the current restructuring save) -----------------------------------
 	// The state lives here, not in process-wide statics, because the barrier is tied to THIS holder's
 	// connection / transaction — so the SEVERAL ibSchemaBuilder instances of one save (Reset /

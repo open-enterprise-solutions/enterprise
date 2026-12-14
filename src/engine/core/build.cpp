@@ -66,6 +66,17 @@ void CalculateBuildId()
 	s_buildId = build_id;
 }
 
+ibVersionId GetBuildVersion()
+{
+	return version_generate(OES_VERSION_MAJOR, OES_VERSION_MINOR, OES_VERSION_RELEASE);
+}
+
+ibString FormatVersion(ibVersionId version)
+{
+	// version_generate read back.
+	return ibString::Format(ibT("%u.%u.%u"), version / 1000, version % 1000 / 100, version % 100);
+}
+
 unsigned int GetBuildId()
 {
 	// Computed from __DATE__, so every caller would compute the same number — the
@@ -74,6 +85,11 @@ unsigned int GetBuildId()
 	// one-time, thread-safe initialisation from the language instead.
 	static const unsigned int s_id = [] { CalculateBuildId(); return s_buildId; }();
 	return s_id;
+}
+
+ibString GetPlatformVersion()
+{
+	return ibString::Format(ibT("%s.%u"), FormatVersion(GetBuildVersion()), GetBuildId());
 }
 
 // ⭐ THE BUILD, SPELLED OUT. The number above is the VERSION and is right to be stable — it says

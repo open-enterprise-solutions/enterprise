@@ -106,7 +106,8 @@ public:
 	static bool CopyFile(const ibString& src, const ibString& dst);
 	static bool DeleteFile(const ibString& file);
 	static ibString GetTempDir();
-	static ibString GetTempFileName();
+	static ibString GetTempFileName(const ibString& extension);
+	static bool SaveFile(const ibValue& source, const ibString& name);
 
 	//--- Window operations:
 	static class ibBackendValueForm* ActiveWindow();

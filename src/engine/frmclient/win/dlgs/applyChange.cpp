@@ -51,10 +51,11 @@ ibDialogApplyChange::ibDialogApplyChange(const ibProtocolNode& request, wxWindow
 		m_staticInformation->SetLabel(_("The changes cannot be applied - see the errors below:"));
 		m_staticInformation->SetForegroundColour(wxColour(200, 0, 0));
 	}
-	buttonSizer->Add(m_buttonApply, 0, wxALL, FromDIP(5));
+	// One width for the column's buttons, the wider caption's: each at its own looks uneven.
+	buttonSizer->Add(m_buttonApply, 0, wxALL | wxEXPAND, FromDIP(5));
 	m_buttonCancel = new ibButton(this, wxID_CANCEL, _("Cancel"), wxDefaultPosition, wxDefaultSize, 0);
 
-	buttonSizer->Add(m_buttonCancel, 0, wxALL, FromDIP(5));
+	buttonSizer->Add(m_buttonCancel, 0, wxALL | wxEXPAND, FromDIP(5));
 	resultSizer->Add(buttonSizer, 0, wxEXPAND, FromDIP(5));
 
 	mainSizer->Add(resultSizer, 1, wxEXPAND, FromDIP(5));

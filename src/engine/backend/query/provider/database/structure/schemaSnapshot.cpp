@@ -138,6 +138,21 @@ static size_t ibIndexFieldByteWidth(const ibColumnType& t)
 	return (width + 3) / 4 * 5;
 }
 
+// A physical name is ASCII — a class, an id's digits, a suffix, a holder the engine names (DebitTotals, Recalculation,
+// Borders) — so its characters are its bytes and are counted as they are.
+ibString ibFitPhysicalName(const ibString& name)
+{
+	constexpr size_t kLongest = 63;   // Firebird's, PostgreSQL's
+	constexpr size_t kKept = 54;      // …and "_" with eight hex digits after it
+	if (name.length() <= kLongest)
+		return name;
+	const std::uint32_t hash = static_cast<std::uint32_t>(ib_clsid_hash(name));
+	ibString fitted = name.Left(kKept) + ibT("_");
+	for (int shift = 28; shift >= 0; shift -= 4)
+		fitted += ibT("0123456789ABCDEF")[(hash >> shift) & 0xFu];
+	return fitted;
+}
+
 void ibDeclareDerivedKey(ibSchemaTable& table, const ibString& tableName,
                          const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& keyCols,
                          ibQueryId hashColumnId)

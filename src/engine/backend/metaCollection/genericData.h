@@ -3,7 +3,7 @@
 
 #include "backend/backend.h"                              // BACKEND_API (base header, not includer-order dependent)
 #include "backend/uniqueKey.h"                            // ibUniqueKey (form guid)
-#include "backend/standardCommand.h"                           // ibCommandItem / ibFormId / ibActionId — the metaobject's command contract
+#include "backend/standardCommand.h"                           // ibCommandItem / ibFormType / ibActionId — the metaobject's command contract
 #include "backend/metaCollection/metaObjectComposite.h"   // ibValueMetaObjectCompositeData (base) + FillArrayObjectByFilter templates
 #include "backend/metaCollection/metaFormObject.h"        // ibValueMetaObjectFormBase + ibBackendCommandItem (bases), ibBackendValueForm, defaultFormType (ibSelectorDataType comes transitively via backend_type.h)
 #include "backend/metaCollection/metaCommandObject.h"      // ibValueMetaObjectCommand — GetCommandArrayObject returns the real command type
@@ -202,7 +202,7 @@ public:
 
 	//form
 	template <typename _T1>
-	ibValueMetaObjectFormBase* FindFormObjectByFilter(const _T1& id, const ibFormId& form_id = ibNOT_FOUND) const {
+	ibValueMetaObjectFormBase* FindFormObjectByFilter(const _T1& id, const ibFormType& form_id = ibNOT_FOUND) const {
 		ibValueMetaObjectFormBase* founded = FindObjectByFilter<ibValueMetaObjectFormBase>(id, { g_metaSharedFormCLSID, g_metaFormCLSID });
 		if ((founded != nullptr && form_id == founded->GetTypeForm()) || form_id == ibNOT_FOUND)
 			return founded;
@@ -225,7 +225,7 @@ public:
 	virtual ibFormTypeList GetFormType() const = 0;
 
 	//Get metaObject by def id
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const { return nullptr; }
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const { return nullptr; }
 
 	// Build the form value of one of MY form metaobjects, bound to the source its kind implies
 	// (a list form gets the list, an object form a NEW object).
@@ -248,7 +248,7 @@ public:
 #pragma endregion
 
 #pragma region _form_creator_h_
-	ibFormPtr<ibBackendValueForm> CreateAndBuildForm(const ibFormRequest& request, const ibFormId& form_id = defaultFormType,
+	ibFormPtr<ibBackendValueForm> CreateAndBuildForm(const ibFormRequest& request, const ibFormType& form_id = defaultFormType,
 		ibBackendControlFrame* ownerControl = nullptr,
 		ibSourceDataObject* srcObject = nullptr
 	) const;
@@ -267,7 +267,7 @@ protected:
 
 	// create object data with meta form — the OWNER of a new source (a data object is born owned); empty
 	// when the form has none. (Out of line: the holder needs the source complete.)
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 };
 
 // THE MEMBER A REFERENCE ITSELF DECLARES. The managers DECLARE `EmptyRef` as a method, each in its

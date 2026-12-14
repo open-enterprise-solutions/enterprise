@@ -30,7 +30,11 @@
 #include "backend/metadataApplication.h"
 #include "backend/sheetFormat/sheetFormat.h"   // a format registers itself and says what it reads
 #include "core/description/spreadsheetDescription.h"
-#include "core/fileSystem.h"   // ibFileExists
+#include "core/fileSystem.h"   // ibFileExists, ibPathOf — a picture's file, its name in any language
+#include "core/utils/base64.h"   // a picture handed over as its bytes (sheet_drawing)
+
+#include <fstream>
+#include <iterator>
 
 namespace {
 
@@ -148,6 +152,26 @@ std::int32_t Line(const ibArg& argument, const ibDataNode& params)
 std::int64_t LineOut(int stored)
 {
 	return (std::int64_t)stored + 1;
+}
+
+// What a drawing shows, in the word sheet_drawing takes and sheet_get says.
+ibString DrawingTypeWord(ibSpreadsheetDrawingType type)
+{
+	switch (type) {
+	case ibDrawingType_Picture: return ibT("picture");
+	}
+	return ibT("picture");
+}
+
+// How a picture fills its box, in the word sheet_drawing takes and sheet_get says.
+ibString SizingWord(ibSpreadsheetPictureSize size)
+{
+	switch (size) {
+	case ibPictureSize_Stretch:      return ibT("stretch");
+	case ibPictureSize_Proportional: return ibT("proportional");
+	case ibPictureSize_Natural:      return ibT("natural");
+	}
+	return ibT("stretch");
 }
 
 const ibArg& ArgValue()
@@ -274,6 +298,13 @@ const ibArg& ArgFontSize()
 {
 	static const ibArg s_a(ibT("fontSize"), ibArg::Kind::Whole,
 		ibMcpText("Point size."));
+	return s_a;
+}
+
+const ibArg& ArgFontFace()
+{
+	static const ibArg s_a(ibT("fontFace"), ibArg::Kind::Text,
+		ibMcpText("The face the text is drawn in, by its name - a barcode face, say. Empty: the sheet's own face."));
 	return s_a;
 }
 
@@ -549,8 +580,9 @@ public:
 		return ibMcpText("A template as it stands: its named AREAS - which is what a printing module "
 			"puts out - and every cell that has something in it, with the PARAMETER each "
 			"substitutes and the FORMATTING it carries (merge, alignment, font, colours, a "
-			"ruled line). Ask before filling one in: an area is the unit a report prints, and "
-			"reading a cell back is how you check that what you wrote is what it got.");
+			"ruled line) - and the DRAWINGS over the cells, in the words sheet_drawing takes. Ask before "
+			"filling one in: an area is the unit a report prints, and reading a cell back is how you check "
+			"that what you wrote is what it got.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -796,6 +828,43 @@ public:
 
 		result.AddField(ibT("cells"), ibDataValue::Array(cells));
 
+		// ⭐ AND THE DRAWINGS OVER THE CELLS, in the words sheet_drawing takes them: one put there is read back as a cell
+		// is, and its name is what `remove` asks for. An area lists the ones whose top left corner stands in it - those it
+		// takes out with it.
+		std::vector<ibDataValue> drawings;
+		for (int idx = 0; idx < desc.GetDrawingCount(); ++idx) {
+
+			const ibSpreadsheetDrawingDescription* drawing = desc.GetDrawingByIdx(idx);
+			if (wantedStart >= 0
+				&& (drawing->m_from.m_row < wantedStart || drawing->m_from.m_row > wantedEnd))
+				continue;
+
+			std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
+			node->SetValue(ibT("type"), DrawingTypeWord(drawing->m_type));
+			if (!drawing->m_name.IsEmpty())
+				node->SetValue(ibT("name"), drawing->m_name);
+			node->AddField(ibT("row"), ibDataValue::Int(LineOut(drawing->m_from.m_row)));
+			node->AddField(ibT("col"), ibDataValue::Int(LineOut(drawing->m_from.m_col)));
+			node->AddField(ibT("rowOffset"), ibDataValue::Int((std::int64_t)drawing->m_from.m_rowOffset));
+			node->AddField(ibT("colOffset"), ibDataValue::Int((std::int64_t)drawing->m_from.m_colOffset));
+			node->AddField(ibT("toRow"), ibDataValue::Int(LineOut(drawing->m_to.m_row)));
+			node->AddField(ibT("toCol"), ibDataValue::Int(LineOut(drawing->m_to.m_col)));
+			node->AddField(ibT("toRowOffset"), ibDataValue::Int((std::int64_t)drawing->m_to.m_rowOffset));
+			node->AddField(ibT("toColOffset"), ibDataValue::Int((std::int64_t)drawing->m_to.m_colOffset));
+			// …what it shows, by its type: a picture's sizing and its own size, as sheet_drawing answers them
+			if (drawing->m_type == ibDrawingType_Picture) {
+				node->SetValue(ibT("sizing"), SizingWord(drawing->m_picture.m_size));
+				const ibSize own = drawing->m_picture.m_picture.GetSize();
+				node->AddField(ibT("width"), ibDataValue::Int((std::int64_t)own.m_width));
+				node->AddField(ibT("height"), ibDataValue::Int((std::int64_t)own.m_height));
+			}
+
+			drawings.push_back(ibDataValue::Child(node));
+		}
+
+		if (!drawings.empty())
+			result.AddField(ibT("drawings"), ibDataValue::Array(drawings));
+
 		if (areas.empty())
 			result.SetValue(ibT("note"),
 				ibMcpText("No areas declared. A printing module names areas to put out, so a template "
@@ -830,7 +899,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ibMcpMetaDataArgument() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgFontFace(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1018,11 +1087,16 @@ public:
 		// the stored font and the last would win.
 		if (params.Has(ArgItalic().Name())
 			|| params.Has(ArgBold().Name())
-			|| params.Has(ArgFontSize().Name())) {
+			|| params.Has(ArgFontSize().Name())
+			|| params.Has(ArgFontFace().Name())) {
 
 			// A cell that carries no font of its own is shown in the sheet's default
 			// one, so that is what "make it bold" starts from.
 			ibFont font = cell->m_font.Over(ibDefaultSpreadsheetFont());
+
+			// The face by its name as given; empty is the sheet's own (the default font names none).
+			if (params.Has(ArgFontFace().Name()))
+				font.m_faceName = ArgFontFace().Text(params).Strip(ibString::both);
 
 			if (params.Has(ArgItalic().Name()))
 				font.m_style = ArgItalic().Flag(params)
@@ -1178,6 +1252,9 @@ public:
 		default:
 			break;
 		}
+		// The face, where it names one: a face the sheet does not have is the one a caller cannot see otherwise.
+		if (!cell->m_font.m_faceName.IsEmpty())
+			result.SetValue(ibT("fontFace"), cell->m_font.m_faceName);
 
 		return true;
 	}
@@ -1524,6 +1601,249 @@ public:
 };
 
 MCP_TOOL_REGISTER_STUDIO(ibMcpToolSheetSize);
+
+//---------------------------------------------------------------------------
+//
+// ⭐ A DRAWING OVER THE CELLS — a BOX of a TYPE: a picture now (a logo in a header, a diagram a person marks on paper),
+// what else a box shows added as a type. It belongs to no cell: it is held by its two corners, each a cell and how far
+// into it (ibSpreadsheetDrawingDescription), so it moves and grows with the rows and columns under it, and an area the
+// module takes out of the template takes the drawings that start in it.
+//
+// A picture is its bytes - a PNG, or an SVG's text - as `data` (base64) or from a `file`; a sheet travels whole, to
+// paper, to a PDF, to a browser, and holds what it shows. With neither, the box stands empty, as one put in the editor.
+//
+namespace {
+
+const ibArg& ArgDrawingType()
+{
+	static const ibArg s_a(ibT("type"), ibArg::Kind::Text,
+		ibMcpText("What the box shows: `picture` (the default) - a PNG or an SVG, given as `data` or `file`."),
+			/*required*/ false, { ibT("picture") });
+	return s_a;
+}
+
+const ibArg& ArgDrawingRowOffset()
+{
+	static const ibArg s_a(ibT("rowOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far below the top of `row` the box's top edge is, in the sheet's pixels (a row's height is in "
+			  "the same units). 0 or omitted: on the row's top line."));
+	return s_a;
+}
+
+const ibArg& ArgDrawingColOffset()
+{
+	static const ibArg s_a(ibT("colOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far right of the left of `col` the box's left edge is, in the sheet's pixels."));
+	return s_a;
+}
+
+const ibArg& ArgDrawingToRow()
+{
+	static const ibArg s_a(ibT("toRow"), ibArg::Kind::Whole,
+		ibMcpText("Row, 1-based, the box's BOTTOM edge is measured from: its top line plus `toRowOffset`. A box that "
+			  "ends on a row's top line gives that row and no offset."), /*required*/ true);
+	return s_a;
+}
+
+const ibArg& ArgDrawingToCol()
+{
+	static const ibArg s_a(ibT("toCol"), ibArg::Kind::Whole,
+		ibMcpText("Column, 1-based, the box's RIGHT edge is measured from: its left line plus `toColOffset`."),
+			/*required*/ true);
+	return s_a;
+}
+
+const ibArg& ArgDrawingToRowOffset()
+{
+	static const ibArg s_a(ibT("toRowOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far below the top of `toRow` the bottom edge is, in the sheet's pixels."));
+	return s_a;
+}
+
+const ibArg& ArgDrawingToColOffset()
+{
+	static const ibArg s_a(ibT("toColOffset"), ibArg::Kind::Whole,
+		ibMcpText("How far right of the left of `toCol` the right edge is, in the sheet's pixels."));
+	return s_a;
+}
+
+const ibArg& ArgPictureSizing()
+{
+	static const ibArg s_a(ibT("sizing"), ibArg::Kind::Text,
+		ibMcpText("How a picture fills its box: `stretch` (the default) over the whole of it; `proportional`, as "
+			  "large as it fits with its own sides kept, in the middle; `natural`, at its own size from the top "
+			  "left corner, cut at the box's edges."),
+			/*required*/ false, { ibT("stretch"), ibT("proportional"), ibT("natural") });
+	return s_a;
+}
+
+const ibArg& ArgDrawingName()
+{
+	static const ibArg s_a(ibT("name"), ibArg::Kind::Text,
+		ibMcpText("What the drawing is called among the sheet's - how it is found again (and removed, with `remove`). "
+			  "Omitted: D and the first number none of the sheet's drawings is called by (D1, D2...), said back as `name`."));
+	return s_a;
+}
+
+const ibArg& ArgPictureData()
+{
+	static const ibArg s_a(ibT("data"), ibArg::Kind::Text,
+		ibMcpText("A picture's base64 bytes: a PNG's, or an SVG's text. Or give `file`; neither - the box stands empty."));
+	return s_a;
+}
+
+const ibArg& ArgPictureFile()
+{
+	static const ibArg s_a(ibT("file"), ibArg::Kind::Text,
+		ibMcpText("Full path to a PNG or an SVG file on the server's side. Or give `data`."));
+	return s_a;
+}
+
+const ibArg& ArgDrawingRemove()
+{
+	static const ibArg s_a(ibT("remove"), ibArg::Kind::Flag,
+		ibMcpText("Take away the drawings called `name` instead of adding one; with no name, every drawing of the "
+			  "sheet."));
+	return s_a;
+}
+
+} // namespace
+
+class ibMcpToolSheetDrawing : public ibMcpTool {
+public:
+
+	ibString GetName() const override { return ibT("sheet_drawing"); }
+
+	ibString GetActivity(const ibDataNode& params) const override
+	{
+		return ibString::Format(ibMcpText("placing a drawing on the template '%s'"), ibMcpNameOf(params));
+	}
+
+	ibString GetDescription() const override
+	{
+		return ibMcpText("Place a DRAWING over the template's cells - a box of a `type`: a picture, a logo or a diagram "
+			"to be marked on paper - held by its top left corner (`row`, `col` and the offsets into that cell) and its "
+			"bottom right corner (`toRow`, `toCol` and theirs), so it moves with the rows and columns under it. An area "
+			"taken out of the template takes the drawings whose top left corner is inside it. Or take drawings away "
+			"with `remove`.");
+	}
+
+	const std::vector<ibMcpArgument>& Arguments() const override
+	{
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgDrawingType(), ArgRow(), ArgCol(),
+			ArgDrawingRowOffset(), ArgDrawingColOffset(), ArgDrawingToRow(), ArgDrawingToCol(), ArgDrawingToRowOffset(),
+			ArgDrawingToColOffset(), ArgPictureSizing(), ArgDrawingName(), ArgPictureData(), ArgPictureFile(),
+			ArgDrawingRemove(), ibMcpMetaDataArgument() };
+		return s_arguments;
+	}
+
+	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
+	{
+		ibValueMetaObjectTemplateBase* sheet = FindTemplate(params, refusal);
+		if (sheet == nullptr)
+			return false;
+
+		ibSpreadsheetDescription desc = sheet->GetTemplateDesc().GetSpreadsheetDesc();
+		const ibString name = ArgDrawingName().Text(params);
+
+		if (ArgDrawingRemove().Flag(params)) {
+			int removed = 0;
+			for (int idx = desc.GetDrawingCount() - 1; idx >= 0; --idx) {
+				if (name.IsEmpty() || desc.GetDrawingByIdx(idx)->m_name.IsSameAs(name, false)) {
+					desc.DeleteDrawing(idx);
+					removed++;
+				}
+			}
+			if (removed == 0) {
+				refusal = name.IsEmpty() ? ibString::Format(ibMcpText("'%s' has no drawings."), sheet->GetName())
+					: ibString::Format(ibMcpText("'%s' has no drawing called '%s'."), sheet->GetName(), name);
+				return false;
+			}
+			sheet->SetTemplateDesc(desc);
+			sheet->GetMetaData()->Modify(true);
+			result.AddField(ibT("removed"), ibDataValue::Int((std::int64_t)removed));
+			return true;
+		}
+
+		// THE PICTURE ITSELF, from one of the two places or none - and refused by name when it is neither a PNG nor an
+		// SVG, rather than kept as bytes nothing will draw.
+		ibMemoryBuffer bytes;
+		if (ArgPictureData().Given(params) && ArgPictureFile().Given(params)) {
+			refusal = ibMcpText("Give the picture as `data` (base64) or as `file` - one of the two.");
+			return false;
+		}
+		if (ArgPictureData().Given(params)) {
+			if (!ibBase64::Read(ArgPictureData().Text(params), bytes)) {
+				refusal = ibMcpText("`data` is not base64.");
+				return false;
+			}
+		}
+		else if (ArgPictureFile().Given(params)) {
+			const ibString path = ArgPictureFile().Text(params);
+			std::ifstream file(ibPathOf(path), std::ios::binary);
+			if (!file) {
+				refusal = ibString::Format(ibMcpText("The file '%s' cannot be read."), path);
+				return false;
+			}
+			const std::string read((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			bytes.AppendData(read.data(), read.size());
+		}
+		const ibPicture picture(bytes);
+		const ibSize own = picture.GetSize();
+		if (!bytes.IsEmpty() && (own.m_width <= 0 || own.m_height <= 0)) {
+			refusal = ibMcpText("The picture is neither a PNG nor an SVG - nothing would draw it.");
+			return false;
+		}
+
+		const std::int32_t row = Line(ArgRow(), params), col = Line(ArgCol(), params);
+		const std::int32_t toRow = Line(ArgDrawingToRow(), params), toCol = Line(ArgDrawingToCol(), params);
+		if (row < 0 || col < 0 || toRow < 0 || toCol < 0) {
+			refusal = ibMcpText("A drawing needs both its corners: `row`, `col`, `toRow` and `toCol`, each 1 or more.");
+			return false;
+		}
+
+		ibSpreadsheetDrawingDescription placed;
+		placed.m_type = ibDrawingType_Picture;   // the one type there is (ArgDrawingType)
+		placed.m_name = name;
+		placed.m_from.m_row = row, placed.m_from.m_col = col;
+		placed.m_from.m_rowOffset = (int)ArgDrawingRowOffset().Whole(params);
+		placed.m_from.m_colOffset = (int)ArgDrawingColOffset().Whole(params);
+		placed.m_to.m_row = toRow, placed.m_to.m_col = toCol;
+		placed.m_to.m_rowOffset = (int)ArgDrawingToRowOffset().Whole(params);
+		placed.m_to.m_colOffset = (int)ArgDrawingToColOffset().Whole(params);
+		if (placed.m_from.m_rowOffset < 0 || placed.m_from.m_colOffset < 0
+			|| placed.m_to.m_rowOffset < 0 || placed.m_to.m_colOffset < 0) {
+			refusal = ibMcpText("An offset is 0 or more - it is measured from the cell's top left corner.");
+			return false;
+		}
+		// …a picture's: a file's, the bytes themselves — under the file's name when one was given
+		if (!bytes.IsEmpty()) {
+			ibPictureDescription source;
+			source.m_type = ibPictureType::eFromFile;
+			if (ArgPictureFile().Given(params))
+				source.m_img_data.m_img_name = std::string(ArgPictureFile().Text(params).utf8_str());
+			placed.m_picture.SetPicture(source, picture);
+		}
+		const ibString sizing = ArgPictureSizing().Given(params) ? ArgPictureSizing().Text(params) : ibString(ibT("stretch"));
+		if (sizing.IsSameAs(ibT("proportional"), false))  placed.m_picture.m_size = ibPictureSize_Proportional;
+		else if (sizing.IsSameAs(ibT("natural"), false))  placed.m_picture.m_size = ibPictureSize_Natural;
+		else                                               placed.m_picture.m_size = ibPictureSize_Stretch;
+
+		desc.AddDrawing(placed);
+		sheet->SetTemplateDesc(desc);
+		sheet->GetMetaData()->Modify(true);
+
+		result.AddField(ibT("drawing"), ibDataValue::Int((std::int64_t)desc.GetDrawingCount()));
+		result.SetValue(ibT("name"), desc.GetDrawingByIdx(desc.GetDrawingCount() - 1)->m_name);   // the one given, or D<n>
+		result.SetValue(ibT("type"), DrawingTypeWord(placed.m_type));
+		result.AddField(ibT("width"), ibDataValue::Int((std::int64_t)own.m_width));
+		result.AddField(ibT("height"), ibDataValue::Int((std::int64_t)own.m_height));
+		result.SetValue(ibT("sizing"), SizingWord(placed.m_picture.m_size));
+		return true;
+	}
+};
+
+MCP_TOOL_REGISTER_STUDIO(ibMcpToolSheetDrawing);
 
 //---------------------------------------------------------------------------
 // sheet_band

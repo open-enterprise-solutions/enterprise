@@ -48,9 +48,9 @@ bool ibFormDesignView::FetchFormCommand(const ibDataNode& request, ibDataNode& r
 {
 	// The desktop's tree's handlers, on the form the client holds. A form command is a form-LOCAL event (NOT a
 	// metaobject — nothing goes into the metadata tree).
-	const ibMetaId id = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::FormCommand);
-	ibFormCommandValue* const cmd = id != 0 ? m_valueForm->FindFormCommandById(id) : nullptr;
-	if (id != 0 && cmd == nullptr)
+	const ibFormId id = request.GetValue<ibFormId>(ibProtocol::ibView::ibFormDesigner::FormCommand);
+	ibFormCommandValue* const cmd = id.IsOk() ? m_valueForm->FindFormCommandById(id) : nullptr;
+	if (id.IsOk() && cmd == nullptr)
 		return false;
 
 	ibFormCommandValue* shown = cmd;
@@ -92,6 +92,6 @@ bool ibFormDesignView::FetchFormCommand(const ibDataNode& request, ibDataNode& r
 	UpdateControl(m_valueForm);
 	WriteForm(response);
 	if (shown != nullptr)
-		response.SetValue(ibProtocol::ibView::ibFormDesigner::FormCommand, static_cast<std::int32_t>(shown->GetId()));
+		response.SetValue(ibProtocol::ibView::ibFormDesigner::FormCommand, shown->GetId());
 	return true;
 }

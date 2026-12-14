@@ -28,7 +28,7 @@ ibValueRecordDataObjectParameterizedJob::ibValueRecordDataObjectParameterizedJob
 	m_members.Bind(this, &ibValueRecordDataObjectParameterizedJob::FillMethods);
 }
 
-ibFormId ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormId() const
+ibFormType ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormId() const
 {
 	return m_objMode == ibObjectMode::OBJECT_ITEM
 		? ibValueMetaObjectParameterizedJob::eFormObject

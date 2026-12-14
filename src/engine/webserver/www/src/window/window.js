@@ -77,9 +77,12 @@ export class ClientWindow {
 		logo.src = 'styles/logo.png';
 		logo.alt = 'OES';
 		this.title = document.createElement('h1');
+		// The versions, small beside the title: the application's compatibility version and the platform's that serves it.
+		this.versions = document.createElement('small');
+		this.versions.className = 'versions';
 		this.menu = document.createElement('nav');
 		this.menu.className = 'menu';
-		this.header.append(logo, this.title, this.menu);
+		this.header.append(logo, this.title, this.versions, this.menu);
 		this.toolbar = document.createElement('div');
 		this.toolbar.className = 'command-bar toolbar';
 		this.toolbar.setAttribute('role', 'toolbar');
@@ -201,6 +204,18 @@ export class ClientWindow {
 	}
 
 	/**
+	 * The versions beside the title: the application's compatibility version, then the platform's; each named on hover.
+	 * @param {ProtocolNode} frame
+	 */
+	drawVersions(frame) {
+		const compatibility = String(frame.Version ?? '');
+		const platform = String(frame.Platform ?? '');
+		this.versions.textContent = [compatibility, platform !== '' ? `OES ${platform}` : ''].filter(Boolean).join(' · ');
+		this.versions.title = [compatibility !== '' ? `${_('Compatibility')}: ${compatibility}` : '',
+			platform !== '' ? `${_('Platform version')}: ${platform}` : ''].filter(Boolean).join('\n');
+	}
+
+	/**
 	 * The connection dropped — said once it stays down long enough to notice, a blip taken back at once says nothing;
 	 * back — unsaid.
 	 * @param {boolean} connected
@@ -225,6 +240,7 @@ export class ClientWindow {
 		await this.pictures.fetchFor({ Tabs: frame.Tabs, View: frame.View, Menu: frame.Menu, Own: Object.values(Picture)
 			.map((id) => ({ Picture: id })) }).catch(() => {});
 		this.title.textContent = frame.Title || document.title;
+		this.drawVersions(frame);
 		this.status.textContent = frame.Status ?? '';
 		// The view first: the menu's File and Edit are enabled by the document it is drawn by.
 		this.drawView(frame);
@@ -795,12 +811,12 @@ export class ClientWindow {
 
 	/**
 	 * A call refused, said as the thin client says it (ibFrontendMainFrame::Refused): a box the person closes. The
-	 * session gone — no such client (401), the connection not taken back (0) — is said by its end, once, and by
+	 * session gone — no such client (410), the connection not taken back (0) — is said by its end, once, and by
 	 * nothing else.
 	 * @param {Error} error
 	 */
 	refused(error) {
-		if (error instanceof Refusal && (error.code === 401 || error.code === 0))
+		if (error instanceof Refusal && (error.code === 410 || error.code === 0))
 			return;
 		this.questions.dialog(this.title.textContent ?? '', error.message || _('The server refused it.'),
 			[{ caption: labelText('&OK'), answer: {}, preferred: true }], null);

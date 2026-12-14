@@ -7,7 +7,7 @@ enum
 };
 
 
-ibValueRecordDataObjectConstant::ibStandardCommandSet ibValueRecordDataObjectConstant::GetStandardCommands(const ibFormId& formType)
+ibValueRecordDataObjectConstant::ibStandardCommandSet ibValueRecordDataObjectConstant::GetStandardCommands(const ibFormType& formType)
 {
 	ibStandardCommandSet catalogActions(this);
 	catalogActions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);

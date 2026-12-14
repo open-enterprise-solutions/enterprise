@@ -90,6 +90,20 @@ long long IdOf(const ibMemoryBuffer& packet)
 	return NodeOf(packet).GetInt(ibProtocol::ibRpc::Id);
 }
 
+// connect's answer (protocol 11) — the client made, and the version both speak.
+ibMemoryBuffer ConnectAnswer(int protocol)
+{
+	return Packet(ibString::Format(wxT("{\"id\":1,\"result\":{\"Client\":\"client-1\",\"Protocol\":%d}}"), protocol));
+}
+
+// The client connected and let in, as a window starts it: connect, then the login.
+bool LogIn(ibCommunicator& communicator, ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error)
+{
+	std::vector<ibString> names;
+	return communicator.Connect(ibProtocol::ibLogin::ibMode::Workspace, names, refusal, error)
+		&& communicator.Login(wxT("user"), wxT("secret"), result, refusal, error);
+}
+
 } // namespace
 
 TEST(SessionFailoverClient, IdsStayMonotonicAcrossReconnect)
@@ -97,23 +111,24 @@ TEST(SessionFailoverClient, IdsStayMonotonicAcrossReconnect)
 	auto script = std::make_unique<ScriptedConnection>();
 	ScriptedConnection* const raw = script.get();
 
-	raw->fail = { false, true, false, false, false };
+	raw->fail = { false, false, true, false, false, false };
 	// Features is a list of strings. The node writer has no string-list, so the password login's answer is the wire.
 	raw->answers = {
-		Packet("{\"id\":1,\"result\":{\"Client\":\"client-1\",\"Protocol\":2,\"Token\":\"tok\","
+		ConnectAnswer(2),
+		Packet("{\"id\":2,\"result\":{\"Client\":\"client-1\",\"Token\":\"tok\","
 			"\"Features\":[\"resume\"],\"Frame\":1,\"Title\":\"Home\"}}"),
-		Answer(3, [&]() {
+		Answer(4, [&]() {
 			ibProtocolNode resumed;
 			resumed.SetValue(ibProtocol::ibLogin::Client, ibString(wxT("client-1")))
 				.SetValue(ibProtocol::ibLogin::Protocol, 2);
 			return resumed;
 		}()),
-		Answer(2, [&]() {
+		Answer(3, [&]() {
 			ibProtocolNode frame;
 			frame.SetValue(ibProtocol::ibFrame::Frame, 2).SetValue(ibProtocol::ibFrame::Title, ibString(wxT("Home")));
 			return frame;
 		}()),
-		Answer(4, [&]() {
+		Answer(5, [&]() {
 			ibProtocolNode frame;
 			frame.SetValue(ibProtocol::ibFrame::Frame, 3).SetValue(ibProtocol::ibFrame::Title, ibString(wxT("Home")));
 			return frame;
@@ -125,20 +140,22 @@ TEST(SessionFailoverClient, IdsStayMonotonicAcrossReconnect)
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
 
-	ASSERT_TRUE(communicator.Login(wxT("user"), wxT("secret"), ibProtocol::ibLogin::ibMode::Workspace, result, refusal, error)) << error;
+	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
 
 	ibProtocolNode params;
 	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, params, result, refusal, error)) << error;
 	EXPECT_EQ(raw->reconnects, 1);
-	ASSERT_GE(raw->sent.size(), 4u);
-	// 0 password login, 1 the frame that dropped, 2 login {Token}, 3 the same frame again.
-	EXPECT_EQ(IdOf(raw->sent[1]), 2);
+	ASSERT_GE(raw->sent.size(), 5u);
+	// 0 connect, 1 password login, 2 the frame that dropped, 3 login {Token}, 4 the same frame again.
 	EXPECT_EQ(IdOf(raw->sent[2]), 3);
-	EXPECT_EQ(IdOf(raw->sent[3]), 2);
-	EXPECT_TRUE(NodeOf(raw->sent[2]).FindChild(ibProtocol::ibRpc::Params).Has(ibProtocol::ibLogin::Token));
+	EXPECT_EQ(IdOf(raw->sent[3]), 4);
+	EXPECT_EQ(IdOf(raw->sent[4]), 3);
+	EXPECT_TRUE(NodeOf(raw->sent[3]).FindChild(ibProtocol::ibRpc::Params).Has(ibProtocol::ibLogin::Token));
+	// The login named the Client connect made.
+	EXPECT_EQ(NodeOf(raw->sent[1]).FindChild(ibProtocol::ibRpc::Params).GetString(ibProtocol::ibLogin::Client), wxT("client-1"));
 
 	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, params, result, refusal, error)) << error;
-	EXPECT_EQ(IdOf(raw->sent.back()), 4);
+	EXPECT_EQ(IdOf(raw->sent.back()), 5);
 }
 
 namespace {
@@ -216,19 +233,20 @@ TEST(SessionFailoverClient, AssistantChannelOpensAgainAndALostCallIsNotSentAgain
 	ScriptedChannelOwner* const raw = script.get();
 	raw->channels.push_back(std::move(first));
 	raw->channels.push_back(std::move(second));
-	raw->fail = { false, false, false };
+	raw->fail = { false, false, false, false };
 	raw->answers = {
-		Packet("{\"id\":1,\"result\":{\"Client\":\"client-1\",\"Protocol\":7,\"Token\":\"tok\","
+		ConnectAnswer(7),
+		Packet("{\"id\":2,\"result\":{\"Client\":\"client-1\",\"Token\":\"tok\","
 			"\"Features\":[\"resume\"],\"Frame\":1,\"Title\":\"Home\"}}"),
-		ChannelKey(2, wxT("key-1")),
-		ChannelKey(3, wxT("key-2")),
+		ChannelKey(3, wxT("key-1")),
+		ChannelKey(4, wxT("key-2")),
 	};
 
 	ibCommunicator communicator(std::move(script));
 	ibProtocolNode result;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
-	ASSERT_TRUE(communicator.Login(wxT("user"), wxT("secret"), ibProtocol::ibLogin::ibMode::Workspace, result, refusal, error)) << error;
+	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
 	ASSERT_TRUE(communicator.ListenMcp([](const ibProtocolNode&) {}, refusal, error)) << error;
 
 	ibProtocolNode params;
@@ -239,7 +257,7 @@ TEST(SessionFailoverClient, AssistantChannelOpensAgainAndALostCallIsNotSentAgain
 	ASSERT_EQ(firstRaw->sent.size(), 2u);
 	EXPECT_EQ(McpCommandOf(firstRaw->sent[0]), listen);
 	EXPECT_EQ(McpCommandOf(firstRaw->sent[1]), message);
-	EXPECT_EQ(raw->sent.size(), 2u);
+	EXPECT_EQ(raw->sent.size(), 3u);
 
 	// The next call finds another connection, bound by a new key, and goes on that.
 	ASSERT_TRUE(communicator.Mcp(params, result, refusal, error)) << error;
@@ -248,7 +266,7 @@ TEST(SessionFailoverClient, AssistantChannelOpensAgainAndALostCallIsNotSentAgain
 	EXPECT_EQ(McpCommandOf(secondRaw->sent[0]), listen);
 	EXPECT_EQ(NodeOf(secondRaw->sent[0]).FindChild(ibProtocol::ibRpc::Params).GetString(ibProtocol::ibMcp::Channel), wxT("key-2"));
 	EXPECT_EQ(McpCommandOf(secondRaw->sent[1]), message);
-	EXPECT_EQ(raw->sent.size(), 3u);
+	EXPECT_EQ(raw->sent.size(), 4u);
 }
 
 namespace {
@@ -273,11 +291,10 @@ std::vector<ibProtocolNode> PendingOf(const ibMemoryBuffer& packet)
 	return NodeOf(packet).FindChild(ibProtocol::ibRpc::Params).GetList(ibProtocol::ibLogin::Pending);
 }
 
-ibMemoryBuffer LoginAnswer(int protocol)
+// The login's answer, after connect's: the first frame.
+ibMemoryBuffer LoginAnswer()
 {
-	return Packet(ibString::Format(
-		wxT("{\"id\":1,\"result\":{\"Client\":\"client-1\",\"Protocol\":%d,\"Frame\":1,\"Title\":\"Home\"}}"),
-		protocol));
+	return Packet(wxT("{\"id\":2,\"result\":{\"Client\":\"client-1\",\"Frame\":1,\"Title\":\"Home\"}}"));
 }
 
 ibMemoryBuffer FrameAnswer(long long id, int number)
@@ -295,14 +312,14 @@ TEST(SubscribedEventsClient, HeldEventsGoWithTheNextCall)
 {
 	auto script = std::make_unique<ScriptedConnection>();
 	ScriptedConnection* const raw = script.get();
-	raw->fail = { false, false, false };
-	raw->answers = { LoginAnswer(3), FrameAnswer(2, 2), FrameAnswer(3, 3) };
+	raw->fail = { false, false, false, false };
+	raw->answers = { ConnectAnswer(3), LoginAnswer(), FrameAnswer(3, 2), FrameAnswer(4, 3) };
 
 	ibCommunicator communicator(std::move(script));
 	ibProtocolNode result;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
-	ASSERT_TRUE(communicator.Login(wxT("user"), wxT("secret"), ibProtocol::ibLogin::ibMode::Workspace, result, refusal, error)) << error;
+	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
 
 	for (int row = 1; row <= 100; ++row)
 		EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, row)));
@@ -315,8 +332,8 @@ TEST(SubscribedEventsClient, HeldEventsGoWithTheNextCall)
 
 	ibProtocolNode params;
 	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, params, result, refusal, error)) << error;
-	ASSERT_EQ(raw->sent.size(), 2u);
-	const std::vector<ibProtocolNode> pending = PendingOf(raw->sent[1]);
+	ASSERT_EQ(raw->sent.size(), 3u);
+	const std::vector<ibProtocolNode> pending = PendingOf(raw->sent[2]);
 	ASSERT_EQ(pending.size(), 4u);
 	EXPECT_EQ(pending[0].GetInt(ibProtocol::ibEvent::Event), static_cast<int>(ibProtocol::ibEvent::ibKind::Focus));
 	EXPECT_EQ(pending[0].GetInt(ibProtocol::ibEvent::Control), 3);
@@ -337,15 +354,15 @@ TEST(SubscribedEventsClient, NothingHeldBelowProtocol3)
 {
 	auto script = std::make_unique<ScriptedConnection>();
 	ScriptedConnection* const raw = script.get();
-	raw->fail = { false, false };
-	raw->answers = { LoginAnswer(2), FrameAnswer(2, 2) };
+	raw->fail = { false, false, false };
+	raw->answers = { ConnectAnswer(2), LoginAnswer(), FrameAnswer(3, 2) };
 
 	ibCommunicator communicator(std::move(script));
 	ibProtocolNode result;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
 	EXPECT_FALSE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
-	ASSERT_TRUE(communicator.Login(wxT("user"), wxT("secret"), ibProtocol::ibLogin::ibMode::Workspace, result, refusal, error)) << error;
+	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
 	EXPECT_FALSE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
 
 	ibProtocolNode params;
@@ -373,14 +390,14 @@ TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
 	auto script = std::make_unique<ScriptedChannelOwner>();
 	ScriptedChannelOwner* const raw = script.get();
 	raw->channels.push_back(std::move(channel));
-	raw->fail = { false, false };
-	raw->answers = { LoginAnswer(9), ChannelKey(2, wxT("key-1")) };
+	raw->fail = { false, false, false };
+	raw->answers = { ConnectAnswer(9), LoginAnswer(), ChannelKey(3, wxT("key-1")) };
 
 	ibCommunicator communicator(std::move(script));
 	ibProtocolNode result;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
-	ASSERT_TRUE(communicator.Login(wxT("user"), wxT("secret"), ibProtocol::ibLogin::ibMode::Workspace, result, refusal, error)) << error;
+	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
 
 	ibProtocolNode read;
 	read.SetValue(ibProtocol::ibFetch::Control, 7);
@@ -388,9 +405,9 @@ TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
 	// The first read opens the connection: the key on the client's, what was held with it — then bound, then read.
 	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
 	ASSERT_TRUE(communicator.Fetch(read, result, refusal, error)) << error;
-	ASSERT_EQ(raw->sent.size(), 2u);
-	EXPECT_EQ(NodeOf(raw->sent[1]).FindChild(ibProtocol::ibRpc::Params).GetInt(ibProtocol::ibFetch::Command), channelCommand);
-	EXPECT_EQ(PendingOf(raw->sent[1]).size(), 1u);
+	ASSERT_EQ(raw->sent.size(), 3u);
+	EXPECT_EQ(NodeOf(raw->sent[2]).FindChild(ibProtocol::ibRpc::Params).GetInt(ibProtocol::ibFetch::Command), channelCommand);
+	EXPECT_EQ(PendingOf(raw->sent[2]).size(), 1u);
 	ASSERT_EQ(channelRaw->sent.size(), 2u);
 	const ibProtocolNode bound = NodeOf(channelRaw->sent[0]).FindChild(ibProtocol::ibRpc::Params);
 	EXPECT_EQ(bound.GetInt(ibProtocol::ibFetch::Command), listen);
@@ -404,7 +421,7 @@ TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
 	// The next finds it open — the client's connection is not asked; what was held since goes with the read itself.
 	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 2)));
 	ASSERT_TRUE(communicator.Fetch(read, result, refusal, error)) << error;
-	EXPECT_EQ(raw->sent.size(), 2u);
+	EXPECT_EQ(raw->sent.size(), 3u);
 	ASSERT_EQ(channelRaw->sent.size(), 3u);
 	const std::vector<ibProtocolNode> pending = PendingOf(channelRaw->sent[2]);
 	ASSERT_EQ(pending.size(), 1u);

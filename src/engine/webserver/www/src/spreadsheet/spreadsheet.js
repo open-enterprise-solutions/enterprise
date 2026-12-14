@@ -4,18 +4,20 @@
 // composing — the old sheet stays on show under the word until the new one is read; outdated — the settings changed,
 // and it waits for the person to compose.
 // A double click on a cell is the report's to answer (Cell {Row, Col}, from 1) — a drill-down, a document opened.
-// Cells are taken, copied and summed as in a spreadsheet program (selection.js). The sheet is filled out with empty
-// cells to its frame, and on as it is scrolled to its edge — the thin client's endless sheet (sheet.js, growSheet).
+// Cells are taken, copied and summed as in a spreadsheet program (selection.js). The rows its frame shows are drawn, and
+// those it comes to as it is scrolled; the sheet is filled out with empty cells to its frame, and on as it is scrolled to
+// its edge — the thin client's endless sheet (sheet.js, fillSheet). Printed, it is drawn whole.
 //
-// A sheet not ReadOnly is edited as the thin client's: a cell's text typed in place (cellEditor.js); Delete clears the
-// cells taken, their text and their look; Ctrl+V pastes a text from the current cell, a line a row, a tab a column.
-// Each change goes back whole (Change {Sheet}) and is the server's sheet from then on — its Version stays.
+// A sheet whose State is not ReadOnly is edited as the thin client's: a cell's text typed in place (cellEditor.js);
+// Delete clears the cells taken, their text and their look; Ctrl+V pastes a text from the current cell, a line a row, a
+// tab a column. Each change goes back whole (Change {Sheet}) and is the server's sheet from then on — its Version stays.
+// The State says ReadOnly in every frame: a sheet on show turns editable or read-only as it says, not read again.
 
 import { Control, EventKind, defineControl } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
 import { Command } from '../docView/tabDocument.js';
 import { _ } from '../localization.js';
-import { drawSheet, growSheet, joinSheet, setCellText } from './sheet.js';
+import { drawSheet, fillSheet, joinSheet, setCellText } from './sheet.js';
 import { CellSelection } from './selection.js';
 import { CellEditor } from './cellEditor.js';
 
@@ -83,6 +85,7 @@ class Spreadsheet extends Control {
 	 */
 	drawChildren(node) {
 		const state = this.state(node);
+		this.setReadOnly(state.ReadOnly === true);
 		this.reportState = state.ComposeState ?? ComposeState.Composed;
 		// Not while its report composes it: the sheet that Version names is about to be replaced, and the frame its
 		// delivery sends names the new one.
@@ -108,7 +111,7 @@ class Spreadsheet extends Control {
 		this.loading = true;
 		/** @type {any} */
 		let sheet;
-		let read, readOnly = true;
+		let read;
 		try {
 			for (let anchor = 0; version === this.version; anchor += partRows) {
 				const part = await this.context.fetch(this.node.ControlId, { Anchor: anchor, Count: partRows });
@@ -118,7 +121,6 @@ class Spreadsheet extends Control {
 				}
 				if (anchor === 0) {
 					read = part.Version;
-					readOnly = part.ReadOnly === true;
 					sheet = part.Sheet;
 				}
 				else
@@ -135,7 +137,7 @@ class Spreadsheet extends Control {
 			return;
 		this.loading = false;
 		if (sheet !== undefined)
-			this.draw(sheet, gridLines, headers, readOnly);
+			this.draw(sheet, gridLines, headers);
 		this.showComposeState(this.reportState);
 	}
 
@@ -144,17 +146,35 @@ class Spreadsheet extends Control {
 	 * @param {any} sheet
 	 * @param {boolean} gridLines
 	 * @param {boolean} headers
-	 * @param {boolean} readOnly
 	 */
-	draw(sheet, gridLines, headers, readOnly) {
+	draw(sheet, gridLines, headers) {
 		// One to be edited is the box's own copy: the frame keeps the node as the server sent it.
-		this.sheet = readOnly ? sheet : structuredClone(sheet);
+		this.sheet = this.readOnly ? sheet : structuredClone(sheet);
 		this.gridLines = gridLines;
 		this.headers = headers;
-		this.readOnly = readOnly;
-		this.editor.editable = !readOnly;
 		this.drawTable();
 		this.selection.attach(/** @type {HTMLTableElement} */ (this.table));
+	}
+
+	/**
+	 * Edited or only read, as the State says now — the sheet on show kept, what is taken on it too: it is drawn again
+	 * with the editable sheet's frame round its current cell, or without it and with its editor closed.
+	 * @param {boolean} readOnly
+	 */
+	setReadOnly(readOnly) {
+		if (readOnly === this.readOnly)
+			return;
+		this.readOnly = readOnly;
+		this.editor.editable = !readOnly;
+		// A text being typed when it turns read-only is dropped: the server takes no edit of it now.
+		if (readOnly)
+			this.editor.close(false);
+		if (this.table === undefined)
+			return;
+		// …the box's own copy to be edited, as draw() makes it.
+		if (!readOnly)
+			this.sheet = structuredClone(this.sheet);
+		this.redraw();
 	}
 
 	/** The sheet drawn again from what it holds now, after a change of more than a text — the view and what is taken kept. */
@@ -165,16 +185,18 @@ class Spreadsheet extends Control {
 		this.selection.take(anchor, focus, kept);
 	}
 
-	/** The table drawn from the sheet held, filled out to the frame where it is scrolled to. */
+	/** The table drawn from the sheet held, its rows where it is scrolled to drawn, filled out to the frame there. */
 	drawTable() {
 		this.editor.close(false);
-		const { scrollLeft, scrollTop, clientWidth, clientHeight } = this.host;
+		const { scrollLeft, scrollTop } = this.host;
 		// The labels round it a document's sheet shows where it says so, as its grid lines; a form's sheet is a report to
 		// read, nothing at its sides (Max, 2026-11-25).
 		const table = drawSheet(this.sheet, {
 			gridLines: this.gridLines,
 			labels: this.headers,
 			onCell: (row, col) => this.send(EventKind.Cell, { Row: row, Col: col }),
+			picture: (bytes) => this.context.picture(bytes),
+			frame: this.host,
 		});
 		// An editable sheet's current cell is framed wider, as the thin client's.
 		table.classList.toggle('editable', !this.readOnly);
@@ -184,9 +206,10 @@ class Spreadsheet extends Control {
 			this.resized.unobserve(this.table);
 		this.resized.observe(table);
 		this.table = table;
-		growSheet(table, scrollLeft + clientWidth, scrollTop + clientHeight, { gridLines: this.gridLines });
+		// …scrolled where it was first: the rows drawn are those seen there
 		this.host.scrollLeft = scrollLeft;
 		this.host.scrollTop = scrollTop;
+		fillSheet(table, 0);
 	}
 
 	/**
@@ -290,16 +313,15 @@ class Spreadsheet extends Control {
 	}
 
 	/**
-	 * The sheet filled out to what its frame shows and a part of a frame past it.
+	 * The sheet drawn to what its frame shows and a part of a frame round it, filled out past it along the way it is
+	 * scrolled on: a sheet scrolled down is not filled out across, a column more being a cell more in each of its rows (a
+	 * second at a report's first scroll, 2026-12-11). The cells drawn anew are marked as taken — a fold turned changes the
+	 * sheet's height, and its observer brings it here. Infinity draws it whole, the page printed.
 	 * @param {number} ahead how much of a frame past what is seen
 	 */
 	fill(ahead) {
-		if (this.table === undefined)
-			return;
-		const { scrollLeft, scrollTop, clientWidth, clientHeight } = this.host;
-		if (growSheet(this.table, scrollLeft + clientWidth * (1 + ahead), scrollTop + clientHeight * (1 + ahead),
-			{ gridLines: this.gridLines }))
-			this.selection.grown();
+		if (this.table !== undefined && fillSheet(this.table, ahead))
+			this.selection.mark();
 	}
 
 	dispose() {
@@ -319,5 +341,16 @@ class Spreadsheet extends Control {
 			: _('The settings have changed. Press Compose to build the report.'));
 	}
 }
+
+// The page printed — by the menu's Print or the browser's own: every sheet drawn whole, as paper shows it, and drawn to
+// its frame again after.
+addEventListener('beforeprint', () => {
+	for (const box of /** @type {NodeListOf<Spreadsheet>} */ (document.querySelectorAll('oes-spreadsheet')))
+		box.fill(Infinity);
+});
+addEventListener('afterprint', () => {
+	for (const box of /** @type {NodeListOf<Spreadsheet>} */ (document.querySelectorAll('oes-spreadsheet')))
+		box.fill(0);
+});
 
 defineControl('Spreadsheet', Spreadsheet);

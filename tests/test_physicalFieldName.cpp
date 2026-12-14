@@ -41,10 +41,21 @@ TEST(PhysicalFieldName, ANegativeIntIsSpelledAsItsUnsignedValue) {
     EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, -2147483647 - 1)), wxT("fld2147483648"));
 }
 
-// A package's column carries its package in front: package 1's metaId 1005 is (1 << 32) | 1005, and the root's 1005
+// A package's column carries its package after its metaId: package 1's metaId 1005 is fld1005_1, and the root's 1005
 // stays fld1005 — two columns, never one.
-TEST(PhysicalFieldName, APackagesIdGoesInFront) {
-    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(1, 1005)), wxT("fld4294968301"));
+TEST(PhysicalFieldName, APackagesNumberGoesAfterTheMetaId) {
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(1, 1005)), wxT("fld1005_1"));
     EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(0, 1005)), wxT("fld1005"));
-    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1)), wxT("fld72057594037927935"));
+    EXPECT_EQ(ibPhysicalFieldName(ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, -1)), wxT("fld4294967295_2097151"));
+}
+
+// The same spelling after any prefix — a table's class, a tabular section's, an index's.
+TEST(PhysicalFieldName, AnyPrefixSpellsTheIdTheSameWay) {
+    EXPECT_EQ(ibPhysicalName(wxT("Catalog"), ibAppMetaId(0, 1460)), wxT("Catalog1460"));
+    EXPECT_EQ(ibPhysicalName(wxT("Catalog1460_VT"), ibAppMetaId(23, 1001)), wxT("Catalog1460_VT1001_23"));
+    EXPECT_EQ(ibPhysicalName(ibString(), ibAppMetaId(0, 0)), wxT("0"));
+    ibString longPrefix;   // past the room the name is laid down in at once
+    for (int at = 0; at < 200; ++at)
+        longPrefix += ibT('P');
+    EXPECT_EQ(ibPhysicalName(longPrefix, ibAppMetaId(5, 7)), longPrefix + ibT("7_5"));
 }

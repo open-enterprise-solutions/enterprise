@@ -9,6 +9,7 @@
 
 #include "backend/metaData.h"
 #include "backend/session/session.h"       // AccessTrusted — the trusted window lets every right through
+#include "core/serialize/dataBuilder.h"    // ibDataValue — a property compared as it is written
 #include "core/diagnostics/debugTrace.h"   // ibDebugTraceEnabled — per-object id tracing is opt-in
 #include "backend/databaseLayer/databaseErrorCodes.h"
 
@@ -233,9 +234,16 @@ bool ibValueMetaObject::CompareObject(const ibValueMetaObject* compareObject) co
 				if (propSrc == nullptr)
 					return false;
 
-				if (propDst->GetValue() != propSrc->GetValue())
+				// Compared as written: the node value is what the application keeps of a property (a module's, its
+				// text; the property's value holds the module, so two texts compared as one and an apply of a module
+				// alone said it carried nothing).
+				if (!(propDst->GetNodeValue() == propSrc->GetNodeValue()))
 					return false;
 			}
+
+			// Its rights are no property: a role's checkbox changed alone, and an apply said it carried nothing.
+			if (!compareObject1->CompareRights(*compareObject2))
+				return false;
 
 			// The children the walker pairs (IsAcceptedByParent): a deleted one stays in the tree until the application
 			// is written, and counted, it made its parent differ over nothing the write keeps.

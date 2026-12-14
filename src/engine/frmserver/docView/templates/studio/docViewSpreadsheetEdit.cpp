@@ -2,6 +2,7 @@
 #include "docViewComposerEdit.h"   // a composer template's view
 
 #include "backend/metaCollection/metaTemplateObject.h"
+#include "backend/propertyManager/property/propertyPicture.h"   // ibPropertyPicture::SendPictures — what a picture may be chosen from
 #include "core/description/spreadsheetDescription.h"   // ibSpreadsheetDescription — the sheet as it is stored
 #include "core/serialize/dataBuilder.h"
 
@@ -20,6 +21,10 @@ void ibSpreadsheetTemplateView::OnDraw(ibDataNode& frame)
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, true);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, true);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridArea, true);
+	// …read-only where the application may not be edited, as the desktop's editor was.
+	const ibValueMetaObjectTemplateBase* const creator =
+		GetDocument()->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>();
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, creator == nullptr || !creator->IsEditable());
 }
 
 bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& request, ibDataNode& response)
@@ -32,9 +37,10 @@ bool ibSpreadsheetTemplateView::Fetch(const ibDataNode& request, ibDataNode& res
 	// The template's sheet as it is stored — whole or the part of its rows asked, as a box's sheet is fetched…
 	if (!ibFetchSpreadsheet(creator->GetTemplateDesc().GetSpreadsheetDesc(), request, response))
 		return false;
-	// …and read-only where the application may not be edited, as the desktop's editor was.
-	if (!creator->IsEditable())
-		response.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, true);
+	// …and with its first rows the pictures a picture of it may be chosen from — the application's and the engine's, as a
+	// picture property's row offers them (ibPropertyPicture::SendPictures): the editor's picture is that property.
+	if (request.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Anchor) == 0)
+		ibPropertyPicture::SendPictures(response, creator->GetMetaData());
 	return true;
 }
 

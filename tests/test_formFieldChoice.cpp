@@ -43,7 +43,7 @@
 namespace {
 
 // A row: `parameter` (a field of what is chosen) takes its value from `source` (an attribute of the form).
-ibChoiceParameterRowDescription Row(const ibAppMetaId& parameter, const ibMetaId& source,
+ibChoiceParameterRowDescription Row(const ibAppMetaId& parameter, const ibFormId& source,
 	ibChoiceParameterOnChange onChange = ibChoiceParameterOnChange::Clear)
 {
 	ibChoiceParameterRowDescription row;

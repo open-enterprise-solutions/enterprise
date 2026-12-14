@@ -221,7 +221,7 @@ public:
 	// own name, its id from the form's one count, a TABLE's kind — what it is; a field walks through it to its current
 	// row and never takes it whole (ibValueForm::GetSourceList) — never the main one; the source it holds is itself.
 	virtual ibString GetName() const override { return GetControlName(); }
-	virtual ibMetaId GetId() const override { return GetControlId(); }
+	virtual ibFormId GetId() const override { return GetControlId(); }
 	virtual ibSourceDataType GetSourceDataType() const override { return ibSourceDataType::ibSourceDataType_table; }
 	virtual bool IsMain() const override { return false; }
 	virtual const ibSourceDataObject* GetSourceValue() const override { return this; }
@@ -336,7 +336,7 @@ public:
 	* Override actionData
 	*/
 
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	// The command bar calls this (generic id, form). The TableBox reads the rows a command runs against — its
 	// current row plus the create ANCHOR (resolved per view mode, see CallAsAction) — and either runs a view-state
 	// command DIRECTLY against the table (Command_*), or forwards the OBJECT command to the model as
@@ -776,7 +776,7 @@ public:
 
 	ibModelId GetModelColumn() const {
 		const ibModelId id = m_model_id != ibNOT_FOUND ? m_model_id : GetSource();
-		return id != ibNOT_FOUND ? id : m_controlId;
+		return id != ibNOT_FOUND ? id : m_controlId.GetValue();
 	}
 	void SetModelColumn(const ibModelId& id) { m_model_id = id; }
 

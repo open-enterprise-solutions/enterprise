@@ -32,7 +32,7 @@ public:
 		return m_propertyDefFormObject->GetValueAsInteger();
 	}
 
-	void SetDefFormObject(const ibFormId& id) const {
+	void SetDefFormObject(const ibFormType& id) const {
 		m_propertyDefFormObject->SetValue(id);
 	}
 
@@ -64,7 +64,7 @@ public:
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm);
 
 	//create associate value
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//suppot form
@@ -87,7 +87,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectExt> CreateObjectExtValue() const;  //create object
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//load & save metaData from DB
 
@@ -146,13 +146,13 @@ public:
 	// has a single form-id (eFormDataTool) and no CloseOnOwnerClose
 	// behaviour (Ext branch keeps the default OnFormCreated no-op).
 protected:
-	virtual ibFormId GetCurrentObjectFormId() const override {
+	virtual ibFormType GetCurrentObjectFormId() const override {
 		return ibValueMetaObjectDataTool::eFormDataTool;
 	}
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:
