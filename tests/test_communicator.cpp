@@ -1,6 +1,7 @@
 // The communicator — the client's side of the protocol (frmclient/communicator.h), against a connection scripted here:
-// its ids stay monotonic when the socket drops and it logs in by token, a channel of its own opens again and a call it
-// lost is not sent twice, what it holds goes with the next call, and a view's reads go on a connection of their own.
+// a server of another build is let go at connect, its ids stay monotonic when the socket drops and it logs in by
+// token, a channel of its own opens again and a call it lost is not sent twice, what it holds goes with the next call,
+// and a view's reads go on a connection of their own.
 // How the server reads what it sent is tests/test_sessionFailover.cpp.
 
 #include <gtest/gtest.h>
@@ -10,6 +11,7 @@
 #include <memory>
 #include <vector>
 
+#include "core/build.h"   // GetPlatformVersion — the build connect compares
 #include "frmclient/communicator.h"
 #include "protocol/connection.h"
 #include "protocol/protocolNode.h"
@@ -90,10 +92,15 @@ long long IdOf(const ibMemoryBuffer& packet)
 	return NodeOf(packet).GetInt(ibProtocol::ibRpc::Id);
 }
 
-// connect's answer (protocol 11) — the client made, and the version both speak.
+// connect's answer (protocol 11) — the client made, the version both speak, and the server's platform: the client's
+// own, as a server of the same build names it.
 ibMemoryBuffer ConnectAnswer(int protocol)
 {
-	return Packet(ibString::Format(wxT("{\"id\":1,\"result\":{\"Client\":\"client-1\",\"Protocol\":%d}}"), protocol));
+	ibProtocolNode connected;
+	connected.SetValue(ibProtocol::ibLogin::Client, ibString(wxT("client-1")))
+		.SetValue(ibProtocol::ibLogin::Protocol, protocol)
+		.SetValue(ibProtocol::ibLogin::Platform, GetPlatformVersion());
+	return Answer(1, connected);
 }
 
 // The client connected and let in, as a window starts it: connect, then the login.
@@ -105,6 +112,45 @@ bool LogIn(ibCommunicator& communicator, ibProtocolNode& result, ibProtocol::ibR
 }
 
 } // namespace
+
+// ⭐ ONE PLATFORM ON BOTH SIDES — a server of another build, or one older than the check that names none, is refused at
+// connect as the server refuses a client of another build: both versions said, the client it made let go, and nothing
+// more goes on it (2026-12-14; tests/test_sessionFailover.cpp is the server's side).
+TEST(SessionFailoverClient, AServerOfAnotherBuildIsLetGo)
+{
+	const auto connected = [](const ibString& platform) {
+		ibProtocolNode result;
+		result.SetValue(ibProtocol::ibLogin::Client, ibString(wxT("client-1")))
+			.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version);
+		if (!platform.IsEmpty())
+			result.SetValue(ibProtocol::ibLogin::Platform, platform);
+		return Answer(1, result);
+	};
+
+	for (const ibString& platform : { ibString(wxT("0.0.0.1")), ibString() }) {
+		auto script = std::make_unique<ScriptedConnection>();
+		ScriptedConnection* const raw = script.get();
+		raw->fail = { false, false };
+		raw->answers = { connected(platform), Answer(2, ibProtocolNode()) };
+
+		ibCommunicator communicator(std::move(script));
+		std::vector<ibString> names;
+		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+		ibString error;
+		EXPECT_FALSE(communicator.Connect(ibProtocol::ibLogin::ibMode::Workspace, names, refusal, error));
+		EXPECT_EQ(refusal, ibProtocol::ibRefusal::Failed);
+		EXPECT_NE(error.Find(GetPlatformVersion()), wxNOT_FOUND) << error;
+		if (!platform.IsEmpty())
+			EXPECT_NE(error.Find(platform), wxNOT_FOUND) << error;
+
+		ASSERT_EQ(raw->sent.size(), 2u);
+		EXPECT_EQ(NodeOf(raw->sent[1]).GetString(ibProtocol::ibRpc::Method), wxT("logout"));
+		ibProtocolNode result;
+		EXPECT_FALSE(communicator.Call(ibProtocol::ibMethod::Frame, ibProtocolNode(), result, refusal, error));
+		EXPECT_EQ(refusal, ibProtocol::ibRefusal::NoSession);
+		EXPECT_EQ(raw->sent.size(), 2u);
+	}
+}
 
 TEST(SessionFailoverClient, IdsStayMonotonicAcrossReconnect)
 {
