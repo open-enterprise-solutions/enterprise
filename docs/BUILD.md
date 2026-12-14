@@ -363,8 +363,8 @@ The root `CMakeLists.txt` adds fifteen engine subdirectories, each with its own
 | webserver | executable (console) — the web server |
 | appworkspace | executable (GUI) — the workspace |
 | appstudio | executable (GUI) — the studio |
-| launcher | executable (GUI) |
-| coderunner | executable (GUI) — links `backend` and wx, as `launcher` does |
+| launcher | executable (GUI) — links `core`, `deskgui`, `protocol` and wx; no `backend`, it holds no base |
+| coderunner | executable (GUI) — links `backend` and wx |
 | simple-plugin | shared lib (plugin example) |
 
 ### macOS-specific Notes

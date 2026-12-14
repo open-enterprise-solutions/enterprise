@@ -256,6 +256,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
+- **The launcher stands on the core alone.** It holds no base - it lists them and starts a client or the web server
+  on one - and starts without the engine's library now: a machine that only reaches application servers and web
+  publications needs no `backend` for it. It speaks `backend.conf`'s `Locale` as before, settled as a base's process
+  settles it, and hands it to the programs it starts.
 
 ## Script language
 
@@ -1396,7 +1400,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `form_set {property: "Choices"}` is the empty value of the field's type - an enumeration's empty reference, which
   turns a filter off. `null` had the whole list refused, and an empty text was taken as one of the members. In the
   designer the *Choices* window offers *<empty>* after an enumeration's members; *Fill* does not add it (#876). The
-  values of the neighbouring fields `choice_preview` is given read the same way.
+  values of the neighbouring fields `choice_preview` is given read the same way. `form_get` and `form_control` say
+  such an item as `null`, so the items they say are written back as they are.
 - **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
   end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
   under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a

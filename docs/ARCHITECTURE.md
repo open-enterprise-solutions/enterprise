@@ -21,7 +21,7 @@
 
 ```
   TOOLS                        THIN CLIENTS                              SERVERS
-  launcher · coderunner        appstudio · appworkspace           appserver
+  coderunner                   appstudio · appworkspace           appserver
             │                            │                                       │
             │                            ▼                                       ▼
             │                  ┌───────────────────┐  client protocol  ┌───────────────────┐
@@ -41,12 +41,14 @@
 
   appcluster  ── appserver --worker processes, one or more per base; holds the clients' port and carries their sockets on
   webserver   ── browsers to application servers' bases (relayed) and to file bases (fileserver, in-process)
+  launcher    ── the connection chooser: lists the bases, starts a client or the web server on one; holds none
   core.dll    ── under every library above, the client's as well as the engine's;
                  appcluster and appcluster-tray link it alone
 ```
 
-Two roads lead into one engine, and two tools sit on it directly (`launcher` and `coderunner` link `backend` and wx,
-with no form). A **thin client** draws only: its forms live in `frmserver.dll` beside the engine, and the two
+Two roads lead into one engine, and a tool sits on it directly (`coderunner` links `backend` and wx, with no form);
+the **launcher** holds no base — it lists them and starts the programs that open them, on `core`, `deskgui` and
+`protocol`. A **thin client** draws only: its forms live in `frmserver.dll` beside the engine, and the two
 talk the [client protocol](public/client-protocol.md) — across the network to an application server, or inside the
 client's own process to a file base (`fileserver.dll`, loaded for it). The **servers** hold bases for clients who come
 over that protocol. Under all of them sits `core.dll` — see [Core Layer](#core-layer-coredll).
@@ -58,13 +60,14 @@ over that protocol. Under all of them sits `core.dll` — see [Core Layer](#core
 ### Application Layer (executables)
 
 Each executable provides a `wxApp` (a console one, `wxAppConsole`) subclass. What it links decides what it is: the
-tools and the servers link `backend` and pick the run mode and the kind of their own session; the thin ones link
+tool and the servers link `backend` and pick the run mode and the kind of their own session; the thin ones link
 `frmclient` + `protocol` and hold no base — unless they open a file base, when `fileserver`, loaded for it, brings the
-engine into their process; the cluster and its tray link `core` alone:
+engine into their process; the launcher links `deskgui` + `protocol` and holds none; the cluster and its tray link
+`core` alone:
 
 | Executable | Run Mode (`ibRunMode`) | Own session (`ibSessionKind`) | Purpose |
 |---|---|---|---|
-| `launcher.exe` | `eLAUNCHER_MODE` | — | Connection chooser: a file base, a base of the server cluster (`server[:port]` and its name), a web server's publication by its link; starts the two clients on it |
+| `launcher.exe` | — | — | Connection chooser: a file base, a base of the server cluster (`server[:port]` and its name), a web server's publication by its link; starts the two clients on it |
 | `appstudio.exe` | its host's | `Studio` (on the server) | The studio as a thin client: an application server's base by its address (`oes://host:port/base`, `oess://` over TLS) or a web server's publication by its link (`https://host/base/`), or a file base opened in its own process |
 | `appworkspace.exe` | its host's | `Workspace` (on the server) | The workspace as a thin client, by the same two roads; holds no base of its own and runs no code |
 | `appserver.exe` | `eSERVER_MODE` | `Service` | The application server: serves one base of its server folder for the cluster, headless; protocol clients are `Workspace` / `Studio` |
@@ -859,7 +862,7 @@ ibSession::m_root  →  ibValueModuleManagerRuntimeApplication  (per-session roo
 
 **`m_runtimeMutex` guards bring-up vs teardown, not execution.** `ibValueModuleManager::AttachRuntime(session)` (called from `ibSession::CompileRoot` at login, on every run mode; an application that does not start throws there and the login is refused) builds the runtime tree under the lock. `DetachRuntime(session)` drops it under the same lock. Per-session script execution does NOT take this lock — different sessions execute in parallel on their own descriptors.
 
-**Worker pool dispatch.** Script execution runs on a worker thread leased via `ibWorkerPool` (`backend/session/workerPool.h` + headless impl). Each request leases a session into `tl_currentLease` for the call's duration; `ibSession::Current()` resolves through this slot. Every host but the launcher runs it (`appHost.cpp`) — a thin client's file base, the web host and the application server alike — each request leased onto a worker of the process's one pool; a script that waits parks a fiber (`core/fiber`) on its thread, which goes on serving other sessions until `Wake` resumes it. The script interpreter never touches global `thread_local` state directly — `ibProcUnitState` lives under `ibSession`, the one `thread_local` fallback in `session.cpp` exists only for sessionless callers (coderunner sandbox / system bootstrap).
+**Worker pool dispatch.** Script execution runs on a worker thread leased via `ibWorkerPool` (`backend/session/workerPool.h` + headless impl). Each request leases a session into `tl_currentLease` for the call's duration; `ibSession::Current()` resolves through this slot. Every host runs it (`appHost.cpp`) — a thin client's file base, the web host and the application server alike — each request leased onto a worker of the process's one pool; a script that waits parks a fiber (`core/fiber`) on its thread, which goes on serving other sessions until `Wake` resumes it. The script interpreter never touches global `thread_local` state directly — `ibProcUnitState` lives under `ibSession`, the one `thread_local` fallback in `session.cpp` exists only for sessionless callers (coderunner sandbox / system bootstrap).
 
 **Same model for every host** — the only difference is session count. The `ibSessionRegistry + ibSession + ibSessionScope + per-session runtime tree + worker pool` stack is identical across all run modes.
 
