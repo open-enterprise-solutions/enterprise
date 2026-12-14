@@ -10,7 +10,6 @@ struct ibProcUnitState;   // procUnitState.h — forward decl; full type via ibS
 // access to ibProcUnit::m_pByteCode for the swap-and-restore pattern
 // in its Execute() implementation.
 class ibValueFunction;
-class ibCoreException;    // core_exception.h
 
 // Invoke a lambda value with N positional arguments from host (C++) code.
 // `callable` must wrap (directly or through TYPE_REFFER) an ibValueFunction;
@@ -220,11 +219,6 @@ public:
 	static bool Evaluate(const ibString& strExpression, ibRunContext* pRunContext, ibValue& pvarRetValue,
 		bool bCompileBlock, ibEvalMode evalMode = eval_watch);
 	bool CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetValue, ibCompileCode& cModule, bool bCompileBlock);
-
-	// A FAILURE THAT GOES NO FURTHER, said by whoever keeps it from its caller - a form's event is one. ExecuteFrame says a
-	// failure as it leaves the run; kept back inside the run, it never leaves, and nobody heard of it. Says nothing of one
-	// said already.
-	static void SayFailure(const ibCoreException& err);
 
 	//call an arbitrary function of the executable module
 	long FindExportMethod(const ibString& strMethodName) const { return FindMethod(strMethodName, false, 2); }

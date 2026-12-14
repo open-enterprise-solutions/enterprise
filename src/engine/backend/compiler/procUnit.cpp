@@ -1125,16 +1125,6 @@ IB_NOINLINE void ibProcUnit::Execute(ibRunContext* pContext, ibValue* pvarRetVal
 	ExecuteFrame(pContext, pvarRetValue, bDelta);
 }
 
-void ibProcUnit::SayFailure(const ibCoreException& err)
-{
-	ibProcUnitState* const state = ibSession::GetPUState();
-	if (state == nullptr || state->m_errorPlace.IsEmpty())
-		return;
-	const ibErrorPlace& place = state->m_errorPlace;
-	ibBackendException::ProcessError(err, place.m_byteCode->m_listCode[place.m_errorLine]);
-	state->m_errorPlace.Reset();
-}
-
 IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta)
 {
 	struct ibTryLabel {

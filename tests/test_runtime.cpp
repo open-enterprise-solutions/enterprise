@@ -4519,8 +4519,7 @@ TEST_F(FormRuntime, AFormScriptWritesThroughDataSource) {
 	EXPECT_EQ(got.GetInteger(), 3);
 }
 
-// Reading `Opened` is the engine's own step that runs a form's event, as Show runs beforeOpen: it keeps the failure from
-// the script that asked and answers false.
+// Reading `Opened` is the engine's own step that runs a form's event, as Show runs beforeOpen.
 class EventRunner : public ibValue {
 public:
 	explicit EventRunner(const ibValueForm* form) : ibValue(ibValueTypes::TYPE_VALUE, false), m_form(form) {}
@@ -4535,9 +4534,9 @@ private:
 	const ibValueForm* m_form;
 };
 
-// A FORM'S EVENT KEEPS ITS FAILURE TO ITSELF, SO IT SAYS IT. A handler that opens a form whose beforeOpen fails is told
-// false and goes on: the failure never leaves the run, and the run says only what leaves it (#794). Nobody heard of it -
-// the window did not open, and nothing said why.
+// A FORM'S EVENT GIVES ITS FAILURE TO WHOEVER RAISED IT (#887). A script that opens a form whose beforeOpen fails stops
+// there, and the run says the failure as it leaves (#794). Kept by the form and answered as false, it was said by
+// nobody - the window did not open, and nothing said why.
 TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
 	auto session = std::make_shared<FramedSession>(wxT("form-event-failure"), ibSessionKind::Workspace);
 	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
@@ -4568,13 +4567,11 @@ TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
 	ReportedFailures reported;
 	ibProcUnit unit;
 	ibString error;
-	ASSERT_TRUE(RunBound(caller, unit, error)) << error.ToStdString();
+	EXPECT_FALSE(RunBound(caller, unit, error)) << "the failure reached the script";
 
 	ibValue v;
-	ASSERT_TRUE(unit.GetPropVal(wxT("opened"), v));
-	EXPECT_FALSE(v.GetBoolean());
 	ASSERT_TRUE(unit.GetPropVal(wxT("after"), v));
-	EXPECT_EQ(v.GetInteger(), 7) << "the caller goes on";
+	EXPECT_NE(v.GetInteger(), 7) << "the caller stopped at the form";
 	EXPECT_EQ(reported.m_seen.size(), 1u) << "said once";
 }
 
