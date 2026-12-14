@@ -31,7 +31,9 @@
 #include "backend/job/platformJobs.h"         // the engine's own jobs, declared when a database opens
 #include "backend/settings/settingsStorage.h" // ibSettingsStorage (owned via GetSettingsStorage)
 #include "backend/temp/tempStorage.h"         // ibTempStorage (owned via GetTempStorage)
+#include "backend/served/oauthServer.h"           // ibOAuthServer (owned via GetOAuthServer)
 #include "backend/served/servedAddressRegistry.h" // ibServedAddressRegistry (owned via GetServedAddressRegistry)
+#include "backend/debugger/debugServer.h"     // ibDebuggerServer — the base's (m_debugServer)
 #include "core/server/serverConfig.h"      // a server reads where its base lives itself
 
 #include "backend/backend_exception.h"        // ibBackendException — a build with no driver says so
@@ -187,6 +189,7 @@ ibString DescribeSessionKind(ibSessionKind k) {
 	case ibSessionKind::Workspace:     return ibT("Workspace");
 	case ibSessionKind::Studio:        return ibT("Studio");
 	case ibSessionKind::HttpService:   return ibT("HttpService");
+	case ibSessionKind::Assistant:     return ibT("Assistant");
 	case ibSessionKind::Unknown:       return ibT("Unknown");
 	}
 	return ibT("Unknown");
@@ -307,11 +310,12 @@ static std::size_t ReadInfobaseConnections(const ibString& folder, std::size_t b
 // (ibJobTenancy::Tenant) — a job's session hosted by the person's (Server()), reading in their application, their
 // language and under their rights, and so in their mode.
 //
-// ⭐⭐ …AND WITH NOBODY TO ANSWER FOR, A JOB OR AN HTTP SERVICE RUNS THE APPLICATION. Each has a runtime of its own:
-// the studio is the one kind without (ibValueModuleRuntimeManager::AttachRuntime). Both went by the process's
-// own session instead, and in a file base that is the STUDIO's whenever a studio is let in: a report on somebody's
-// page drew its references as the studio writes them, `ChartOfCalculationTypesRef.Accruals.Bonus` over a column,
-// and a job's every system function answered nothing (Max, 2026-12-08).
+// ⭐⭐ …AND WITH NOBODY TO ANSWER FOR, A JOB, AN HTTP SERVICE OR AN ASSISTANT FROM OUTSIDE RUNS THE APPLICATION. Each
+// has a runtime of its own: the studio is the one kind without (ibValueModuleRuntimeManager::AttachRuntime). The
+// first two went by the process's own session instead, and in a file base that is the STUDIO's whenever a studio is
+// let in: a report on somebody's page drew its references as the studio writes them,
+// `ChartOfCalculationTypesRef.Accruals.Bonus` over a column, and a job's every system function answered nothing
+// (Max, 2026-12-08).
 //
 // What is neither — the server's own login, a thread nobody bound — goes by the process's own session in the base
 // (the registry's fallback).
@@ -328,7 +332,8 @@ bool ibApplicationInstance::StudioMode() const
 			if (host->GetKind() == ibSessionKind::Workspace)
 				return false;
 		}
-		if (IsJobSessionKind(session->GetKind()) || session->GetKind() == ibSessionKind::HttpService)
+		if (IsJobSessionKind(session->GetKind()) || session->GetKind() == ibSessionKind::HttpService
+			|| session->GetKind() == ibSessionKind::Assistant)
 			return false;
 	}
 	const ibSession* const own = m_sessionRegistry != nullptr ? m_sessionRegistry->GetFallback() : nullptr;
@@ -349,7 +354,8 @@ bool ibApplicationInstance::WorkspaceMode() const
 			if (host->GetKind() == ibSessionKind::Studio)
 				return false;
 		}
-		if (IsJobSessionKind(session->GetKind()) || session->GetKind() == ibSessionKind::HttpService)
+		if (IsJobSessionKind(session->GetKind()) || session->GetKind() == ibSessionKind::HttpService
+			|| session->GetKind() == ibSessionKind::Assistant)
 			return true;
 	}
 	const ibSession* const own = m_sessionRegistry != nullptr ? m_sessionRegistry->GetFallback() : nullptr;
@@ -383,7 +389,8 @@ ibApplicationInstance::ibApplicationInstance(ibApplicationHost* host, ibRunMode 
 	m_jobManager(std::unique_ptr<ibJobManager>(new ibJobManager(ib::AppDataCtorToken{ this }))),
 	m_settingsStorage(std::unique_ptr<ibSettingsStorage>(new ibSettingsStorage(ib::AppDataCtorToken{ this }))),
 	m_tempStorage(std::unique_ptr<ibTempStorage>(new ibTempStorage(ib::AppDataCtorToken{ this }))),
-	m_servedAddressRegistry(std::unique_ptr<ibServedAddressRegistry>(new ibServedAddressRegistry(ib::AppDataCtorToken{ this })))
+	m_servedAddressRegistry(std::unique_ptr<ibServedAddressRegistry>(new ibServedAddressRegistry(ib::AppDataCtorToken{ this }))),
+	m_oauthServer(std::unique_ptr<ibOAuthServer>(new ibOAuthServer(ib::AppDataCtorToken{ this })))
 {
 	// (Plugins are the PROCESS's — loaded once by ibApplicationHost, not per base.)
 
@@ -409,11 +416,12 @@ bool ibApplicationInstance::CreateActiveMetaData(ibApplicationInstance* applicat
 		ibMetaData::MakeShared<ibMetaDataApplication>(ib::AppDataCtorToken{ applicationInstance });
 
 	// In place BEFORE it initialises — its loading asks for `activeMetaData`; the opening thread works in it through
-	// a scope meanwhile.
+	// a scope meanwhile. The debugger with it: the base's, it stays when an update replaces this one.
 	{
 		std::lock_guard<std::mutex> lk(ibApplicationHost::s_mutex);
 		applicationInstance->m_activeMetaData = metaData;
 	}
+	applicationInstance->m_debugServer.reset(new ibDebuggerServer(applicationInstance));
 	const ibApplicationInstanceScope initialising(applicationInstance);
 	return metaData->OnInitialize(flags) && metaData->RunDatabase();
 }
@@ -437,6 +445,27 @@ ibMetaDataApplicationBase* ibApplicationInstance::GetActiveMetaData(const ibAppl
 	return applicationInstance->m_activeMetaData.get();
 }
 
+namespace {
+
+// THE ROW — a shared row of sys_settings, no user, one well-known object: the digest of the application the base
+// publishes (ibMetaData::GetApplicationMD5), as the process that read it from the database wrote it.
+ibSettingsKey PublishedKey()
+{
+	return ibSettingsKey(ibSettingsCategory::Application, ibGuid(ibT("6170706c-6963-6174-696f-6e0000000001")));
+}
+
+// …and what it says: empty — nothing was published since the row exists.
+ibString PublishedDigest(ibSettingsStorage& storage)
+{
+	ibDataNode row;
+	ibString digest;
+	if (storage.Restore(PublishedKey(), row))
+		row.GetValue(ibT("md5"), digest);
+	return digest;
+}
+
+} // namespace
+
 bool ibApplicationInstance::ReplaceActiveMetaData()
 {
 	// ⭐ THE BASE READS ITS OWN, made with its own token — for no session, whatever thread asks: the studio's apply
@@ -446,7 +475,21 @@ bool ibApplicationInstance::ReplaceActiveMetaData()
 		ibMetaData::MakeShared<ibMetaDataApplication>(ib::AppDataCtorToken{ this });
 	if (!metaData->LoadDatabase(onlyLoadFlag) || !metaData->RunDatabase(ibRuntimeRequest(loadApplicationFlag)))
 		return false;
+	const ibString digest = metaData->GetApplicationMD5();
 	ReplaceActiveMetaData(metaData);
+
+	// ⭐ …AND THE BASE'S OTHER PROCESSES HEAR OF IT — when what it read is not what the row says: the apply that
+	// published it says so; a process that read it because the row told it (its session manager's sweep) has nothing to
+	// add. Nothing is remembered beside the row: put in place, the application is the active one, and a read that failed
+	// left the active one as it was — the next sweep reads the publication again. What is written is what was READ,
+	// never what was meant: a later publication read here is said as it is.
+	if (m_settingsStorage != nullptr && PublishedDigest(*m_settingsStorage) != digest) {
+		ibDataNode row;
+		row.SetValue(ibT("md5"), digest);
+		if (!m_settingsStorage->Save(PublishedKey(), row))
+			ibJournalWarning(ibT("metadata"), ibT("the application %s was not announced to the base's other processes: "
+				"they take it when they open the base again"), digest);
+	}
 	return true;
 }
 
@@ -537,6 +580,39 @@ void ibApplicationInstance::WireSessionEvents()
 		if (s != nullptr && m_servedAddressRegistry)
 			m_servedAddressRegistry->OnSessionEnd(s->Identity().m_guid);
 	});
+	// ⭐ THE SESSION MANAGER HEARS A PUBLICATION, AND THE BASE TAKES IT — what the base publishes is read again on every
+	// sweep, as its web addresses are, and as every session is added: another process of the base may have published
+	// an application. Heard once, and not the active one, the base reads it and puts it in place (ReplaceActiveMetaData)
+	// — on the registry's one thread, so two coming in at once never read it twice, and every connection waits for it:
+	// its Add answers only after these listeners (OnConnectCreate), and it takes its application later still. The
+	// heartbeat waits that read too, once a publication. Whoever works stays in the one they came in with, whoever
+	// comes in works in the published one. Working for the base and for no session: what is run as the application runs
+	// (a scheduled job's run-as user) is not a visitor's. Whatever it meets is said and kept here: a connection is not
+	// refused for it, it works in the one before until a sweep reads the publication.
+	const auto hearPublication = [this]() {
+		if (!m_settingsStorage)
+			return;
+		try {
+			const ibApplicationInstanceScope working(this);
+			const ibString digest = PublishedDigest(*m_settingsStorage);
+			{
+				std::lock_guard<std::mutex> lk(ibApplicationHost::s_mutex);
+				if (digest.IsEmpty() || m_activeMetaData == nullptr || m_activeMetaData->GetApplicationMD5() == digest)
+					return;
+			}
+			if (!ReplaceActiveMetaData())
+				ibJournalWarning(ibT("metadata"), ibT("the application %s the base publishes could not be read: the "
+					"sessions to come work in the one before until the next sweep reads it"), digest);
+		}
+		catch (const ibCoreException& err) {
+			ibJournalWarning(ibT("metadata"), ibT("what the base publishes could not be read again: %s"), err.GetErrorDescription());
+		}
+		catch (const std::exception& err) {
+			ibJournalWarning(ibT("metadata"), ibT("what the base publishes could not be read again: %s"), ibString::FromUTF8(err.what()));
+		}
+	};
+	registry->OnSweep(hearPublication);
+	registry->OnConnectCreate([hearPublication](ibSession*) { hearPublication(); });
 	registry->OnSweep([this]() {
 		if (!m_servedAddressRegistry)
 			return;
@@ -571,19 +647,6 @@ void ibApplicationInstance::WireSessionEvents()
 		auto* registry = m_sessionRegistry.get();
 		if (registry && registry->GetFallback() == s)
 			registry->ClearFallback();
-	});
-
-	// Last authenticated session out — request process exit; the keep-alive predicate (web tabs, etc.) can
-	// decline. The application stays: it is the base's, up while the base is open, and closes with it (Close).
-	registry->OnLastDisconnect([this]() {
-		// EndJob and other "no more work" paths route here. ForceExit
-		// goes through ProcessExitHook (wes' main → svr->stop()) or
-		// wxTheApp->Exit (desktop), with ShouldKeepAlive declining when
-		// non-debug clients are still live.
-		if (auto* reg = m_sessionRegistry.get()) {
-			if (!reg->ShouldKeepAlive())
-				reg->CloseAll(true);
-		}
 	});
 }
 
@@ -642,6 +705,9 @@ void ibApplicationInstance::Close()
 		}
 	};
 
+	// The debugger first — it checks a studio against the application below, and its thread goes before it.
+	release(m_debugServer);
+
 	// 2. activeMetaData — OnDestroy may save state, close compile
 	//    caches, run cascading detach; those paths still want db_query.
 	//    …and the base lets its reference go while the pool still stands: every session is gone by now, so the
@@ -661,6 +727,7 @@ void ibApplicationInstance::Close()
 	//    m_jobManager → m_sessionRegistry → m_logger → m_queryableFactory → m_lockManager →
 	//    m_connectionPool (m_activeMetaData, declared last, went first). (The job manager's own dtor calls
 	//    Stop() again; it is idempotent, so the explicit step above only fixes the ORDER.)
+	release(m_oauthServer);
 	release(m_servedAddressRegistry);
 	release(m_tempStorage);
 	release(m_settingsStorage);
@@ -1252,6 +1319,10 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 	// server. A list that could not be read is a refusal — and so is a user
 	// that could not be read: it said "reason=unknown" while the base refused
 	// every statement (#790).
+	//
+	// ⭐ FALSE IS THE NAME OR THE PASSWORD, AND NOTHING ELSE — what could not be read RAISES, its reason said. Returned
+	// as false, a base this build cannot read (another format) answered every login as a wrong password, and the
+	// client's login window asked for one forever (2026-12-14).
 	bool noUsers = false;
 	try {
 		if (strUserName.IsEmpty())
@@ -1267,7 +1338,7 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 			if (ibLog) ibLog->Audit(ibT("auth"), ibT("login_failed"),
 			                        ibString::Format(ibT("reason=user_list_unreadable detail=%s"), err.GetErrorDescription()));
 		} catch (...) {}
-		return false;
+		ibBackendException::Error(_("The base's users could not be read: %s"), err.GetErrorDescription());
 	}
 
 	if (strUserName.IsEmpty()) {
@@ -1324,48 +1395,13 @@ bool ibApplicationInstance::AuthenticateUser(const ibString& strUserName,
 		}
 	}
 
-	return true;
-}
-
-void ibApplicationInstance::InstallUser(const ibUserInfo& info,
-                                     const ibString& rawPassword)
-{
-	// User identity now lives only on the ibSession. The registry thread
-	// calls InstallUser under a ibSessionScope bound to the target session
-	// (ProcessAttach); the desktop login dialog calls it under the main-
-	// thread scope of the session that owns the dialog. Without a current
-	// session there is nowhere to install — the caller is in a pre-auth
-	// path that has no business calling this.
-	if (auto* ctx = ibSession::Current()) {
-		if (auto* registry = ibApplicationInstance::GetSessionRegistry())
-			registry->InstallUser(ctx, info, rawPassword);
-	}
-}
-
-bool ibApplicationInstance::Login(const ibString& strUserName,
-                              const ibString& strUserPassword,
-                              ibUserInfo& outInfo)
-{
-	if (!AuthenticateUser(strUserName, strUserPassword, outInfo))
-		return false;
-
-	// Open-access pass-through: verification succeeded but no real user
-	// was resolved (sys_user empty + caller supplied no creds). Caller
-	// treats this as "auth settled"; nothing to install.
-	if (outInfo.IsOk()) {
-		InstallUser(outInfo, strUserPassword);
-		try {
-			if (ibLog) {
-				// an empty ref_meta_id marks a system-table (sys_user) ref —
-				// viewer recognises it as "not a metadata object, drill via
-				// the User Admin form keyed by m_strUserGuid instead".
-				ibLog->Audit(ibT("auth"), ibT("login"),
-				             ibString::Format(ibT("user=%s"), strUserName),
-				             outInfo.m_strUserGuid, /*refMetaId=*/ibAppMetaId());
-			}
-		} catch (...) {}
-	}
-
+	try {
+		// an empty ref_meta_id marks a system-table (sys_user) ref — viewer recognises it as "not a metadata object,
+		// drill via the User Admin form keyed by m_strUserGuid instead".
+		if (ibLog) ibLog->Audit(ibT("auth"), ibT("login"),
+		                        ibString::Format(ibT("user=%s"), strUserName),
+		                        outInfo.m_strUserGuid, /*refMetaId=*/ibAppMetaId());
+	} catch (...) {}
 	return true;
 }
 

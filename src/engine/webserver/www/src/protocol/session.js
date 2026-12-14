@@ -13,6 +13,7 @@
 // {Token}`, the call the drop left unanswered sent again under its own id — as the thin client's communicator does
 // (ibCommunicator::Resume).
 
+import { platform } from '../platform.js';
 import { Refusal } from './connection.js';
 import { applyPatch } from './patch.js';
 
@@ -55,7 +56,7 @@ export class Session extends EventTarget {
 		this.client = null;
 		/** the name the person logged in under — what the browser keeps of theirs is kept under it */
 		this.user = '';
-		/** the language the client's own words are said in — the base's, as users and the login name it (Locale) */
+		/** the language the client's own words are said in — the base's, as connect and the login name it (Locale) */
 		this.locale = '';
 		/** @type {ProtocolNode | null} the frame held — its View the active tab's */
 		this.frame = null;
@@ -83,26 +84,40 @@ export class Session extends EventTarget {
 		return this.mode === Mode.Studio;
 	}
 
-	/** The names the login window offers, and the language it speaks — asked before the login, with no Client. */
-	async users() {
-		const answer = await this.connection.call('users', {});
+	/**
+	 * The client made, its session anonymous — nobody's until the login lets a person in — and the names the login window
+	 * offers, read in it, with the language it speaks (protocol 11). A refused login ends the client: connected again.
+	 * The page names the platform it is of, as its web server names it: a server of another build refuses it in words.
+	 * @returns {Promise<string[]>}
+	 */
+	async connect() {
+		const answer = await this.connection.call('connect',
+			{ Mode: this.mode, Protocol: protocol, ...(platform !== '' ? { Platform: platform } : {}) });
+		this.client = answer.Client;
 		this.locale = answer.Locale ?? '';
 		return answer.Users ?? [];
 	}
 
 	/**
+	 * The person let into the client connect made, once. Refused, the client went with it: nothing of it is kept.
 	 * @param {string} user
 	 * @param {string} password
 	 */
 	async login(user, password) {
 		// IN THE QUEUE every call waits in. The start's own work can change the frame after it is drawn (a report composing
-		// as its form opens), and the server tells it — `changed` — before this answer has said who the client is: the
-		// frame asked for then goes once the Client is known. Sent with none, it was refused (401, no such client) and
-		// the session ended as it began (2026-11-04).
+		// as its form opens), and the server tells it — `changed` — before this answer has come: the frame asked for then
+		// goes once the login is answered. Sent before it, it was refused (no session) and the session ended as it began
+		// (2026-11-04).
 		const next = this.queue.then(async () => {
-			const answer = await this.connection.call('login', { User: user, Password: password, Mode: this.mode,
-				Protocol: protocol, Features: [resumeFeature] });
-			this.client = answer.Client;
+			let answer;
+			try {
+				answer = await this.connection.call('login', { Client: this.client, User: user, Password: password,
+					Features: [resumeFeature] });
+			}
+			catch (error) {
+				this.client = null;
+				throw error;
+			}
 			this.user = user;
 			this.locale = answer.Locale ?? '';
 			// The bearer comes once — and only from a server that offers to keep the session.
@@ -210,8 +225,8 @@ export class Session extends EventTarget {
 				return answer;
 			}
 			catch (error) {
-				// No such client, or its session gone: there is nothing to call any more.
-				if (error instanceof Refusal && error.code === 401)
+				// No such client, or its session gone (NoSession, 410): there is nothing to call any more.
+				if (error instanceof Refusal && error.code === 410)
 					this.dispatchEvent(new CustomEvent('ended', { detail: error.message }));
 				throw error;
 			}
