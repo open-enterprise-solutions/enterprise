@@ -936,13 +936,8 @@ void ibValueModelTableBoxColumn::Update(const ibProtocolNode& node)
 
 	// Its title's colour in the header (its HeaderForegroundColour), in the engine's text of a colour; none - the header's.
 	ibColour titleColour;
-	const wxColour title = titleColour.FromString(node.GetString(ibProtocol::ibForm::ibTable::HeaderForegroundColour))
-		? typeConv::ColourToWxColour(titleColour) : wxColour();
-	if (title != m_column->GetTitleColour()) {
-		m_column->SetTitleColour(title);
-		if (m_column->GetOwner() != nullptr)
-			m_column->GetOwner()->Refresh();
-	}
+	m_column->SetTitleColour(titleColour.FromString(node.GetString(ibProtocol::ibForm::ibTable::HeaderForegroundColour))
+		? typeConv::ColourToWxColour(titleColour) : wxColour());
 
 	m_column->SetHidden(!state.GetBool(ibProtocol::ibForm::ibState::Visible, true));
 	m_column->SetSortable(state.GetBool(ibProtocol::ibForm::ibTable::Sortable));

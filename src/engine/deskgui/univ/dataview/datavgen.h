@@ -234,7 +234,13 @@ public:
 	wxBitmapBundle GetFooterBitmapBundle() const { return m_footer_column.GetBitmapBundle(); }
 
 	// The colour its title is drawn in, in the header; not Ok (the default) - the header's own.
-	void SetTitleColour(const wxColour& colour) { m_titleColour = colour; }
+	void SetTitleColour(const wxColour& colour)
+	{
+		if (colour == m_titleColour)
+			return;
+		m_titleColour = colour;
+		UpdateDisplay();
+	}
 	const wxColour& GetTitleColour() const { return m_titleColour; }
 
 	void SetFooterAlignment(wxAlignment align) { m_footer_column.SetAlignment(align); }
