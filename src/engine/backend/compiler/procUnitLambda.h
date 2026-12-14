@@ -120,7 +120,7 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	// that session's locals. Dispatched elsewhere this runs one session's bytecode
 	// on another's interpreter, and once the owner closes the pointer dangles.
 	virtual bool IsTransferable() const override { return false; }
-	virtual bool Dispatch(ibProcUnit* runtime, ibValue** args, long argc, ibValue& outCancel) override;
+	virtual bool Dispatch(const std::shared_ptr<ibProcUnit>& runtime, ibValue** args, long argc, ibValue& outCancel) override;
 
 
 	ibValueFunction(const ibByteCode* parentBc, long funcIndex)

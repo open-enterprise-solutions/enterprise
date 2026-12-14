@@ -1110,7 +1110,7 @@ ibValue ibValueSystemFunction::Type(const ibValue& cTypeName)
 	}
 
 	const ibString& strTypeName = cTypeName.GetString();
-	if (!activeMetaData->IsRegisterCtor(strTypeName))
+	if (activeMetaData == nullptr || !activeMetaData->IsRegisterCtor(strTypeName))   // no application: no such type
 		ibBackendRuntimeException::Error(_("Type not found '%s'"), strTypeName);
 
 	return new ibValueType(strTypeName);
