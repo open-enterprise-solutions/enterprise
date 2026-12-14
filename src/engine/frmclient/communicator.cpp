@@ -9,7 +9,9 @@
 
 #include <wx/scopeguard.h>   // wxMakeGuard — a call's line, however it returns
 
+#include "core/build.h"                     // GetPlatformVersion — the build a connect compares
 #include "core/diagnostics/journal.h"
+#include "core/localization/dictionary.h"   // _() — a server of another build, said to the person
 #include "protocol/protocolStudio.h"   // ibProtocol::ibDebug
 
 namespace {
@@ -204,28 +206,86 @@ ibCommunicator::~ibCommunicator()
 	Logout();
 }
 
-bool ibCommunicator::Login(const ibString& user, const ibString& password, ibProtocol::ibLogin::ibMode mode, ibProtocolNode& result,
-	ibProtocol::ibRefusal& refusal, ibString& error, const std::vector<ibProtocol::ibSchema::ibKind>& schemas)
+bool ibCommunicator::Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibString>& names, ibProtocol::ibRefusal& refusal,
+	ibString& error)
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 	Forget();
+	names.clear();
+
+	// A socket the server closed is opened again: a connect is where a client begins.
+	if (m_connection && !m_connection->IsOpen() && !m_connection->Reconnect(error)) {
+		refusal = ibProtocol::ibRefusal::Failed;
+		return false;
+	}
+
+	ibProtocolNode params;
+	params.SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(mode))
+		.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version)
+		.SetValue(ibProtocol::ibLogin::Platform, GetPlatformVersion());
+	ibProtocolNode result;
+	if (!CallLocked(ibProtocol::ibMethod::Connect, params, result, refusal, error)) {
+		// ⭐ TWO VERSIONS MEET HERE, at the first call. A server of 11 or later takes connect, or refuses it for a reason of
+		// its own — never as no such method and never with the socket closed under it; a server below 11 has no connect
+		// and does just that. Said as the other build it is: a login retried on it was read as a wrong password, and the
+		// login window asked for one forever (2026-12-14).
+		if (refusal == ibProtocol::ibRefusal::NotFound || refusal == ibProtocol::ibRefusal::NoSession)
+			error = ibString::Format(_("The server did not take this client's connect (protocol %d): the server is of "
+				"another build. Update the older of the two. (%s)"), ibProtocol::Version, error);
+		return false;
+	}
+
+	// The client by its id.
+	m_client = result.GetString(ibProtocol::ibLogin::Client);
+
+	// ⭐ ONE PLATFORM ON BOTH SIDES — the server compared this client's and let it connect; a server that does not compare
+	// names none, and is older than the check: refused here as the server refuses, the client it made let go.
+	const ibString platform = result.GetString(ibProtocol::ibLogin::Platform);
+	if (platform != GetPlatformVersion()) {
+		ibProtocolNode gone;
+		ibProtocol::ibRefusal ignored = ibProtocol::ibRefusal::None;
+		ibString said;
+		CallLocked(ibProtocol::ibMethod::Logout, ibProtocolNode(), gone, ignored, said);
+		Forget();
+		refusal = ibProtocol::ibRefusal::Failed;
+		error = platform.IsEmpty()
+			? ibString::Format(_("The server does not name its platform version: it is of an older build than the client "
+				"(%s). Update the server."), GetPlatformVersion())
+			: ibString::Format(_("The client's platform version is %s, the server's is %s: update the older of the two."),
+				GetPlatformVersion(), platform);
+		return false;
+	}
+
+	// …and the version both speak — the older of the two.
+	m_protocol = std::max(1, static_cast<int>(result.GetInt(ibProtocol::ibLogin::Protocol, 1)));
+	m_mode = mode;
+	for (const ibProtocolNode& name : result.GetList(ibProtocol::ibLogin::Users))
+		names.push_back(name.AsString());
+	// The login window speaks the base's language, as the client does once logged in (Login).
+	const ibString locale = result.GetString(ibProtocol::ibLogin::Locale);
+	if (!locale.IsEmpty())
+		ibDictionary::SetProcessLanguage(locale);
+	return true;
+}
+
+bool ibCommunicator::Login(const ibString& user, const ibString& password, ibProtocolNode& result, ibProtocol::ibRefusal& refusal,
+	ibString& error, const std::vector<ibProtocol::ibSchema::ibKind>& schemas)
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
 
 	ibProtocolNode params;
 	params.SetValue(ibProtocol::ibLogin::User, user)
-		.SetValue(ibProtocol::ibLogin::Password, password)
-		.SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(mode))
-		.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version);
+		.SetValue(ibProtocol::ibLogin::Password, password);
 	// Opt into the slot. A server that does not offer `resume` ignores it.
 	params.AddItem(ibProtocol::ibLogin::Features, ibProtocol::ibLogin::FeatureResume);
 	for (const ibProtocol::ibSchema::ibKind schema : schemas)
 		params.AddItem(ibProtocol::ibLogin::Read).SetValue(ibProtocol::ibLogin::Schema, static_cast<long long>(schema));
-	if (!CallLocked(ibProtocol::ibMethod::Login, params, result, refusal, error))
+	// Named the Client connect made, as any call names it. Refused, the client went with it.
+	if (!CallLocked(ibProtocol::ibMethod::Login, params, result, refusal, error)) {
+		Forget();
 		return false;
+	}
 
-	// The client by its id, and the version both speak — the older of the two; a server too old to say one speaks 1.
-	m_client = result.GetString(ibProtocol::ibLogin::Client);
-	m_protocol = std::max(1, static_cast<int>(result.GetInt(ibProtocol::ibLogin::Protocol, 1)));
-	m_mode = mode;
 	m_token = result.GetString(ibProtocol::ibLogin::Token);
 	// The client's own words in the base's language, as the server names it (core/localization/dictionary.h). A
 	// server that names none leaves them as they are.
@@ -238,22 +298,6 @@ bool ibCommunicator::Login(const ibString& user, const ibString& password, ibPro
 			m_resume = true;
 	}
 	Take(result);
-	return true;
-}
-
-bool ibCommunicator::Users(std::vector<ibString>& names, ibProtocol::ibRefusal& refusal, ibString& error)
-{
-	std::lock_guard<std::mutex> lock(m_mutex);
-	ibProtocolNode result;
-	if (!CallLocked(ibProtocol::ibMethod::Users, ibProtocolNode(), result, refusal, error))
-		return false;
-
-	for (const ibProtocolNode& name : result.GetList(ibProtocol::ibLogin::Users))
-		names.push_back(name.AsString());
-	// The login window speaks the base's language, as the client does once logged in (Login).
-	const ibString locale = result.GetString(ibProtocol::ibLogin::Locale);
-	if (!locale.IsEmpty())
-		ibDictionary::SetProcessLanguage(locale);
 	return true;
 }
 
@@ -519,10 +563,10 @@ bool ibCommunicator::CallLocked(ibProtocol::ibMethod method, const ibProtocolNod
 		return false;
 	}
 
-	// ⭐ NO CLIENT, NO CALL — logged out (the window closing, its tree shown again as the tabs go) or not logged in yet:
-	// refused here as the server would refuse it, without the exchange.
-	const bool beforeLogin = method == ibProtocol::ibMethod::Login || method == ibProtocol::ibMethod::Users;
-	if (!beforeLogin && m_client.IsEmpty()) {
+	// ⭐ NO CLIENT, NO CALL — logged out (the window closing, its tree shown again as the tabs go) or not connected yet:
+	// refused here as the server would refuse it, without the exchange. Only connect names none: it makes the client.
+	const bool connecting = method == ibProtocol::ibMethod::Connect;
+	if (!connecting && m_client.IsEmpty()) {
 		refusal = ibProtocol::ibRefusal::NoSession;
 		error = ibT("not logged in");
 		return false;
@@ -533,17 +577,18 @@ bool ibCommunicator::CallLocked(ibProtocol::ibMethod method, const ibProtocolNod
 	const long long id = ++m_lastId;
 	ibProtocolNode request = Request(id, method, params);
 	ibProtocolNode named = request.Child(ibProtocol::ibRpc::Params);
-	if (!beforeLogin) {
+	if (!connecting) {
 		named.SetValue(ibProtocol::ibLogin::Client, m_client);
 		if (m_number != 0)
 			named.SetValue(ibProtocol::ibLogin::Since, m_number);
 	}
 	// ⭐ WHAT WAS HELD GOES WITH ANY CALL — the server applies it before the call itself, so the code a press runs reads the
 	// row the cursor stands on. Taken once: a call that does not get through loses it with the session it was of. A
-	// client going says nothing more of where it was, and the debugger's call is no work of the client's (the server
-	// would drop it). Each held event's bytes go in at the list's end as they are (Hold made them its own).
-	if (!beforeLogin && method != ibProtocol::ibMethod::Logout && method != ibProtocol::ibMethod::Debug
-		&& method != ibProtocol::ibMethod::Mcp)
+	// client going says nothing more of where it was, a login has no window yet, and the debugger's call is no work of
+	// the client's (the server would drop it). Each held event's bytes go in at the list's end as they are (Hold made
+	// them its own).
+	if (!connecting && method != ibProtocol::ibMethod::Login && method != ibProtocol::ibMethod::Logout
+		&& method != ibProtocol::ibMethod::Debug && method != ibProtocol::ibMethod::Mcp)
 		CarryPending(named);
 
 	// THE WHOLE EXCHANGE, beside the call's own line — what went, and how long what came back is and took: the debug
@@ -609,7 +654,8 @@ bool ibCommunicator::Resume(const ibMemoryBuffer& sent, ibProtocolNode& answer, 
 		error = loginError;
 		return false;
 	}
-	// A refusal — 401 is the session gone — closes the window as any other lost session does.
+	// A refusal — a token taken back by nobody is the session gone (NoSession) — closes the window as any other lost
+	// session does.
 	ibProtocolNode done;
 	if (!ReadAnswer(loginAnswer, loginId, done, refusal, error))
 		return false;

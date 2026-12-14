@@ -13,7 +13,8 @@
 // three are asserted here:
 //
 //   1. it BORROWS — the parent is reachable from the run, which is what lets
-//      ibSession::GetAccessPolicy find the policy nobody threaded through;
+//      ibSession::GetAccessPolicy find the policy nobody threaded through, and
+//      ibSession::GetUserInfo the user its rights are asked of;
 //   2. it LEAVES NOTHING — no row in the registry, so scrolling a list does not
 //      fill Active Users with a line per portion;
 //   3. it GIVES THE CONNECTION BACK — the one that mattered in practice. A
@@ -160,6 +161,59 @@ TEST_F(JobTenancyFix, RentedRunActsForTheParentOnASessionOfItsOwn)
 		   "borrowed access policy";
 
 	manager.Stop();
+}
+
+// ⭐ A TENANT READS UNDER ITS PARENT'S RIGHTS. The rights are asked of the user, and a tenant has none of its own:
+// its empty record answered "nobody", and nobody under no role is open access — every right granted, the role's
+// restriction skipped as full access. An assistant's data read through compose_run saw every row that way.
+TEST_F(JobTenancyFix, RentedRunAnswersItsParentsUser)
+{
+	if (!ready) GTEST_SKIP();
+
+	ibUserInfo user;
+	user.m_strUserGuid = wxT("22222222-2222-2222-2222-222222222222");
+	user.m_strUserName = wxT("clerk");
+	ibApplicationInstance::GetSessionRegistry()->InstallUser(parent.get(), user, wxEmptyString);
+
+	ibJobManager manager(ib::AppDataCtorToken{});
+
+	ibString seenGuid;
+	ibString seenOwnGuid;
+	auto run = manager.StartBackground(
+		[&](ibSession* session) {
+			seenGuid    = session->GetUserInfo().m_strUserGuid;
+			seenOwnGuid = session->Identity().m_userGuid;
+			return ibValue();
+		},
+		wxT("rented read"), ibJobTenancy::Tenant);
+
+	ASSERT_TRUE(run != nullptr);
+	ASSERT_TRUE(run->Wait(10000)) << "the rented run never completed";
+	EXPECT_TRUE(run->Error().IsEmpty()) << run->Error();
+	EXPECT_EQ(seenGuid, user.m_strUserGuid)
+		<< "a rented read acts for its parent, so the rights it is read under are the parent's user's";
+	EXPECT_TRUE(seenOwnGuid.IsEmpty())
+		<< "it borrows the user, it does not become one: no identity of its own";
+
+	manager.Stop();
+}
+
+// …AND ONLY A TENANT. A session a server hosts is somebody else: a client with a user of its own, or with none, and
+// none must stay none — borrowing the server's user there would let anyone in as it.
+TEST_F(JobTenancyFix, AHostedSessionDoesNotAnswerItsServersUser)
+{
+	if (!ready) GTEST_SKIP();
+
+	ibUserInfo user;
+	user.m_strUserGuid = wxT("33333333-3333-3333-3333-333333333333");
+	user.m_strUserName = wxT("server");
+	ibApplicationInstance::GetSessionRegistry()->InstallUser(parent.get(), user, wxEmptyString);
+
+	const auto client = std::make_shared<ibSession>(ibString(wxT("hosted-client")), ibSessionKind::Workspace);
+	client->SetServer(parent.get());
+
+	EXPECT_FALSE(client->GetUserInfo().IsOk())
+		<< "a hosted client with no user answered its server's";
 }
 
 TEST_F(JobTenancyFix, RentedRunLeavesNoRowInTheRegistry)

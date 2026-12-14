@@ -949,6 +949,9 @@
     <ClInclude Include="settings\settingsStorage.h">
       <Filter>settings</Filter>
     </ClInclude>
+    <ClInclude Include="served\oauthServer.h">
+      <Filter>served</Filter>
+    </ClInclude>
     <ClInclude Include="served\servedAddressRegistry.h">
       <Filter>served</Filter>
     </ClInclude>
@@ -2304,6 +2307,9 @@
     </ClCompile>
     <ClCompile Include="settings\settingsStorage.cpp">
       <Filter>settings</Filter>
+    </ClCompile>
+    <ClCompile Include="served\oauthServer.cpp">
+      <Filter>served</Filter>
     </ClCompile>
     <ClCompile Include="served\servedAddressRegistry.cpp">
       <Filter>served</Filter>

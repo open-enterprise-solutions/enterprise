@@ -779,40 +779,46 @@ bool ibFrontendMainFrame::Show(bool show)
 	ibProtocolNode answer;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
-	bool loggedIn = m_communicator->Login(m_user, m_password, m_mode, answer, refusal, error, GetStartSchemas());
 
-	// A REFUSED NAME OR PASSWORD ASKS THE PERSON — the desktop's login window, with the names the server offers, asked
-	// again until the login goes through or the person cancels it. A list the server could not read offers none: the
-	// name is typed.
+	// ⭐ CONNECTED, THEN LET IN (protocol 11) — the client made with its session anonymous, the names the login window offers
+	// read in it, and a person let in once. A base with users and no name given asks first: no login is made only to be
+	// refused. A refused name or password asks again, on a client connected anew — the refused one went with it — until
+	// the login goes through or the person cancels it.
+	bool loggedIn = false;
 	bool cancelled = false;
 	std::vector<ibString> users;
-	for (bool asked = false; !loggedIn && refusal == ibProtocol::ibRefusal::LoginRefused; asked = true) {
-		if (asked) {
+	if (m_communicator->Connect(m_mode, users, refusal, error)) {
+		for (bool asking = m_user.IsEmpty() && !users.empty();; asking = true) {
+			if (asking) {
+				// …asked no more once the client is going: a close nobody can refuse ended the window up (OnCloseWindow).
+				ibDialogAuthentication dlg(users);
+				dlg.SetLogin(m_user);
+				if (m_exitGranted || dlg.ShowModal() == wxID_CANCEL) {
+					cancelled = true;
+					break;
+				}
+				m_user = dlg.GetLogin();
+				m_password = dlg.GetPassword();
+			}
+			loggedIn = m_communicator->Login(m_user, m_password, answer, refusal, error, GetStartSchemas());
+			if (loggedIn || refusal != ibProtocol::ibRefusal::LoginRefused)
+				break;
 			ibMessageBox(error, GetTitle(), wxOK | wxICON_ERROR);
+			if (!m_communicator->Connect(m_mode, users, refusal, error))
+				break;
 		}
-		else {
-			ibProtocol::ibRefusal usersRefusal = ibProtocol::ibRefusal::None;
-			ibString usersError;
-			m_communicator->Users(users, usersRefusal, usersError);
-		}
-		// …asked no more once the client is going: a close nobody can refuse ended the window up (OnCloseWindow).
-		ibDialogAuthentication dlg(users);
-		dlg.SetLogin(m_user);
-		if (m_exitGranted || dlg.ShowModal() == wxID_CANCEL) {
-			cancelled = true;
-			break;
-		}
-		m_user = dlg.GetLogin();
-		m_password = dlg.GetPassword();
-		loggedIn = m_communicator->Login(m_user, m_password, m_mode, answer, refusal, error, GetStartSchemas());
 	}
 	m_password.clear();
 	if (!loggedIn) {
+		// The client connected and nobody let in — the login window cancelled — goes now, not by the server's limit.
+		m_communicator->Logout();
 		// A start that ended the run itself (its BeforeStart cancelled it, a debugger's Stop in it) is no failure to say:
 		// the person ended it, or saw what it said — the desktop's start goes as quietly (enterprise/mainApp.cpp, Cancelled).
-		// Nor is a login window the person cancelled.
+		// Nor is a login window the person cancelled. ⭐ Anything else is ONE road, said as what it is: not let in, and not
+		// for the name or the password — those the login window asked again (2026-12-14).
 		if (!cancelled && refusal != ibProtocol::ibRefusal::StartRefused)
-			ibMessageBox(!error.IsEmpty() ? error : ibString(_("The start was refused.")), GetTitle(), wxOK | wxICON_ERROR);
+			ibMessageBox(ibString::Format(_("Could not log in: %s"), !error.IsEmpty() ? error : ibString(_("The start was refused."))),
+				GetTitle(), wxOK | wxICON_ERROR);
 		return false;
 	}
 

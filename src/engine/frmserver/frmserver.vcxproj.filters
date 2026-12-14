@@ -322,6 +322,9 @@
     <ClCompile Include="mcp\tools\studio\mcpToolSheet.cpp">
       <Filter>mcp\tools\studio</Filter>
     </ClCompile>
+    <ClCompile Include="mcp\tools\studio\mcpToolUsers.cpp">
+      <Filter>mcp\tools\studio</Filter>
+    </ClCompile>
     <ClCompile Include="mcp\tools\workspace\mcpToolCompose.cpp">
       <Filter>mcp\tools\workspace</Filter>
     </ClCompile>

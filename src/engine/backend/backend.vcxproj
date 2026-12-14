@@ -60,6 +60,7 @@
     <ClInclude Include="rpc\rpcMessage.h" />
     <ClInclude Include="job\platformJobs.h" />
     <ClInclude Include="settings\settingsStorage.h" />
+    <ClInclude Include="served\oauthServer.h" />
     <ClInclude Include="served\servedAddressRegistry.h" />
     <ClInclude Include="served\servedKind.h" />
     <ClInclude Include="settings\settingsComposer.h" />
@@ -486,6 +487,7 @@
     <ClCompile Include="job\platformJobs.cpp" />
     <ClCompile Include="query\queryable.cpp" />
     <ClCompile Include="settings\settingsStorage.cpp" />
+    <ClCompile Include="served\oauthServer.cpp" />
     <ClCompile Include="served\servedAddressRegistry.cpp" />
     <ClCompile Include="settings\settingsComposer.cpp" />
     <ClCompile Include="temp\tempStorage.cpp" />
