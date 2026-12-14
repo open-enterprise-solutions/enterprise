@@ -12,6 +12,13 @@
 
 #include <algorithm>   // a deleted field taken out of the neighbourhood, a row naming one out of the table
 
+// 🛑⭐⭐ NO NEW METAOBJECT ENTERS THIS FILE (Max, 2026-12-14). A form's field takes its neighbours from the form's source
+// and what each holds (GetSourceExplorer, AppendFields below) - a form need not stand on the metadata, and its choice
+// parameters work all the same. A field missing there is the source's to list: an object's own Ref was taken from the
+// metadata here twice in one day (#877) and is now its explorer's. If you are about to add GetGenericAttributeArrayObject,
+// GetDataReference or a ConvertToValue to a metaobject class to this file, you are doing it wrong. The metadata it still
+// asks (an attribute's holder, the referenced object's fields) is debt to take out, not a precedent.
+
 namespace {
 
 // ⭐ THE FIELD THIS PROPERTY SITS ON — asked ONCE, here, because every question below asks it first.

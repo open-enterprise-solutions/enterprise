@@ -6,6 +6,12 @@
 #include "backend/metadataSerialization.h"                               // ibDeserializeValue — a row's fixed value
 #include "backend/backend_exception.h"                                   // ibCoreException — a fixed value of a type the application lacks
 
+// 🛑⭐⭐ NO METAOBJECT IS PUT IN HERE (Max, 2026-12-14). What a field stands beside and what a value is read from are the
+// source's to say (GetSourceExplorer, its nodes, GetValueBySourceHop): a form need not stand on the metadata, and its
+// choice works all the same. A field the source does not list is the source's to add (an object's Ref, #877). If you
+// are about to reach a metaobject from here, you are doing it wrong; the lookups of the metadata still in this file
+// are debt to take out, not a precedent.
+
 // ⭐⭐ THIS ROAD SAYS WHAT IT DECIDED, AND IT DID NOT (2026-09-23). Four reports came in on one evening —
 // "the value does not react", "every other time", "the substitution does not work", "the characteristic
 // is written empty" — and the journal held nothing from here at all: db, query, docview, ui.form, and
