@@ -81,8 +81,8 @@ knowing that.
 [issues](https://github.com/open-enterprise-solutions/enterprise/issues) and pull requests.
 Changes you make to the platform itself go back as pull requests, so that there stays one
 platform rather than private copies of it ([below](#one-platform-not-a-field-of-variants)). And
-write to the licensor, in a line, that you use it commercially: that is how you will hear when
-the release comes.
+if you write to the licensor, in a line, that you use it commercially, you will hear when the
+release comes.
 
 **When the release comes.** From the day version 2.0.0 is published, pre-release builds may be
 used commercially for six more months: the window to decide on what terms you go on, and to
