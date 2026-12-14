@@ -245,7 +245,9 @@ ibValue ibValueFullTextSearchList::Get(long index) const
 	const ibFullTextIndex::ibHit& hit = m_hits[static_cast<std::size_t>(m_start + index)];
 	ibValuePtr<ibValueReferenceDataObject> reference(ibValueReferenceDataObject::Create(hit.m_metaObject, hit.m_key));
 	const ibString presentation = hit.m_metaObject->GetSynonym() + ibT(": ") + reference->GetString();
-	return ibValue(new ibValueFullTextSearchItem(ibValue(reference), ibValue(const_cast<ibValueMetaObjectRecordDataMutableRef*>(hit.m_metaObject)), presentation));
+	ibValue metadata;
+	metadata = hit.m_metaObject;
+	return new ibValueFullTextSearchItem(ibValue(reference), metadata, presentation);
 }
 
 bool ibValueFullTextSearchList::CallAsProc(const long lMethodNum, ibValue** /*paParams*/, const long /*lSizeArray*/)

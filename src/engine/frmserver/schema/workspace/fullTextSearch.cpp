@@ -127,7 +127,7 @@ std::function<void()> ibSchemaSearch::Command(const ibSession& session, std::int
 
 	// Only what a search could have offered this person: a metaobject the index holds, that they may read.
 	const ibValueMetaObjectRecordDataMutableRef* const metaObject = metaData != nullptr
-		? dynamic_cast<const ibValueMetaObjectRecordDataMutableRef*>(metaData->FindAnyObjectByFilter(metaId)) : nullptr;
+		? metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataMutableRef>(metaId) : nullptr;
 	const ibGuid guid(key);
 	if (metaObject == nullptr || ibFullTextIndex::GetIndexedAttributes(metaObject).empty() || !metaObject->AccessRight_Read() || !guid.isValid()) {
 		refusal = ibProtocol::ibRefusal::NotFound;
