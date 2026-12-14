@@ -99,6 +99,7 @@ add_executable(oes_tests
     test_documentJournal.cpp
     test_createWithGivenId.cpp
     test_dataExchange.cpp
+    test_beforeWriteMode.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp
     test_dataNode.cpp
@@ -176,6 +177,7 @@ add_executable(oes_tests
     test_accountingTotals.cpp
     test_sequenceBorder.cpp
     test_typeChangeLedger.cpp
+    test_typeChoice.cpp
     test_acceptanceCatalogs.cpp
     test_tabularEnumPersist.cpp
     test_acceptanceAccumulation.cpp

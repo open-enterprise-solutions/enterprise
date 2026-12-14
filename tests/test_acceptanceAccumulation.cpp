@@ -40,6 +40,7 @@
 #include "backend/databaseLayer/databaseQueryBuilder.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
+#include "activeMetaDataAccess.h"   // a role's restriction asks the base's active application
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metaCollection/dimension/metaDimensionObject.h"
 #include "backend/metaCollection/resource/metaResourceObject.h"
@@ -143,7 +144,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 	const short m_codeStyle = ibCompileCode::GetCodeStyle();
 	std::shared_ptr<ibDatabaseLayerSQLite> db;
 	ibString dbPath;
-	std::unique_ptr<ibMetaDataApplicationFile> cfg;
+	std::shared_ptr<ibMetaDataApplicationFile> cfg;
 	ibValueMetaObject* document = nullptr;
 	ibValueMetaObjectAccumulationRegister* reg = nullptr;
 	ibValueMetaObjectDimension* warehouse = nullptr;
@@ -182,7 +183,7 @@ struct AcceptanceAccumulation : ::testing::Test {
 		pool->Init(db, /*maxSize=*/4, /*minIdle=*/0);
 
 		fixture = LoadFixture(wxT("accumulation.json"));
-		cfg = std::make_unique<ibMetaDataApplicationFile>();
+		cfg = ibMetaData::MakeShared<ibMetaDataApplicationFile>();
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 		ASSERT_NE(root, nullptr);
 		document = cfg->CreateMetaObject(g_metaDocumentCLSID, root, false);
@@ -515,6 +516,8 @@ struct AccumulationUnderRole : AcceptanceAccumulation {
 	std::shared_ptr<ibSession> session;
 
 	void Declare(ibValueMetaObjectApplication* root) override {
+		// The base's active application, as on a live base: a role's restriction names a type of it (`Type(…)`).
+		ActiveMetaDataAccess::Replace(cfg);
 		role = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
 		ASSERT_NE(role, nullptr);
 		role->SetName(wxT("Clerk"));

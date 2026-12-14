@@ -627,6 +627,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   across the whole line, a flag as a tick, the header and the footer in as many lines as the table says. A column is dragged by
   its header.
 - **A cell's editor is a field's**, in look and in buttons, and a column that takes no typing still opens for its buttons.
+- **What is being typed on a notebook page outlives the server's answer (browser client).** Every answer took the
+  notebook's tabs and pages out and put them back, so the focus inside a page was lost: a cell opened in a table on it
+  closed its editor the moment the server answered, before a letter was typed. A page that stands in its place is left
+  there now.
+- **A table on a notebook page opens with its rows (browser client).** The rows come with the form, and the grid took
+  them while the page was out of sight, with no height to draw a row in; a page shown before the grid first looked at
+  it stood with its header and no rows, as a document with no goods. They are drawn once the table has a height.
 - **A hidden column in a group drawn as one is not drawn**, and such a group keeps its columns' footers.
 - **A dialog moves by its title**, as a window on a desktop.
 - **Escape closes what stands on top**: a cell's editor, a menu, a dialog, then the active tab, asking first about what is left
@@ -1392,3 +1399,19 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
   goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
   Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.
+- **A document is written in the mode its `BeforeWrite` leaves.** The handler takes `WriteMode` and `PostingMode`, and a
+  mode it set was lost: an order its module turns from a posting into a plain write until the order is closed was posted
+  with its movements. Now the write goes on in the mode left there, as it does with `Cancel` — an event handler's too.
+  What a posting meets is asked of that mode: a document marked for deletion is not posted, and a posting in real time
+  takes its date after `BeforeWrite`, so a posting turned into a write keeps the date. A load is written as it is given.
+- **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
+  `CatalogRef.Garages`, `DocumentRef.Repair` - the developer's names. An object's reference is offered by the object's
+  title, and its picture says whether it is a catalog or a document, as in the window of what is generated; a string,
+  a number or a date is named in the user's language.
+- **A field of several types that holds a date is typed through the date's mask.** The mask came from the type the
+  field declares, and a type of several gives none: a date in such a field took any text after it. It comes from the
+  type of the value the field holds now, with the length and the date's parts the field declares.
+- **A form's event that fails goes to whoever raised it.** A form opened by a script whose `beforeOpen` failed opened
+  nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
+  report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
+  the line.
