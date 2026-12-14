@@ -36,6 +36,7 @@
 #include "backend/databaseLayer/firebird/firebirdDatabaseLayer.h"
 #endif
 #include "backend/served/servedAddressRegistry.h"   // the browser's assistant at its web address
+#include "core/build.h"               // GetPlatformVersion — the build a connect compares
 #include "core/crypto/sessionToken.h"
 #include "core/core_exception.h"
 
@@ -220,6 +221,22 @@ struct Base {
 	{
 		return ReadRpc(host->Call(text, connection, wxT("test")));
 	}
+
+	// A PASSWORD LOGIN AS A CLIENT MAKES ONE (protocol 11): connect on the connection — the login's Mode goes there — then
+	// the login, naming the Client connect made, under the same id. A refused connect is the answer.
+	Rpc LogIn(long long id, const ibProtocolNode& params, const void* connection)
+	{
+		ibProtocolNode connect;
+		connect.SetValue(ibProtocol::ibLogin::Mode, params.GetInt(ibProtocol::ibLogin::Mode,
+			static_cast<int>(ibProtocol::ibLogin::ibMode::Workspace)))
+			.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version);
+		const Rpc connected = Call(Request(id, "connect", connect), connection);
+		if (!connected.ok)
+			return connected;
+		ibProtocolNode login = params.Clone();
+		login.SetValue(ibProtocol::ibLogin::Client, connected.result.GetString(ibProtocol::ibLogin::Client));
+		return Call(Request(id, "login", login), connection);
+	}
 };
 
 Base* g_base = nullptr;
@@ -297,7 +314,7 @@ protected:
 TEST_F(SessionFailover, DropAndReturnByToken)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(1, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(1, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const ibString token = login.result.GetString(ibProtocol::ibLogin::Token);
@@ -318,7 +335,7 @@ TEST_F(SessionFailover, DropAndReturnByToken)
 	frameParams.SetValue(ibProtocol::ibLogin::Client, client);
 	const Rpc refused = g_base->Call(Request(2, "frame", frameParams), &connection);
 	EXPECT_FALSE(refused.ok);
-	EXPECT_EQ(refused.code, 401);
+	EXPECT_EQ(refused.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 
 	int returned = 0;
 	ibProtocolNode tokenParams;
@@ -340,10 +357,100 @@ TEST_F(SessionFailover, DropAndReturnByToken)
 	EXPECT_EQ(patched.result.GetInt(ibProtocol::ibFrame::Frame), frame + 1);
 }
 
+// ⭐ CONNECTED, THEN LET IN ONCE (protocol 11): connect makes the client and its session, anonymous, with the names the
+// login window offers; nothing but its login is answered for it. A refused login ends it — the ticket burnt — and a client
+// let in is not logged into again.
+TEST_F(SessionFailover, AConnectedClientIsLetInOnce)
+{
+	int connection = 0;
+	const auto connect = [&connection](long long id) {
+		ibProtocolNode params;
+		params.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version);
+		const Rpc made = g_base->Call(Request(id, "connect", params), &connection);
+		EXPECT_TRUE(made.ok) << made.message;
+		EXPECT_TRUE(made.result.Has(ibProtocol::ibLogin::Users));
+		EXPECT_TRUE(made.result.Has(ibProtocol::ibLogin::Locale));
+		return made.result.GetString(ibProtocol::ibLogin::Client);
+	};
+	const auto naming = [](const ibString& client, ibProtocolNode params) {
+		params.SetValue(ibProtocol::ibLogin::Client, client);
+		return params;
+	};
+
+	// Anonymous: its row is there, and nothing but its login is answered.
+	const ibString client = connect(200);
+	ASSERT_FALSE(client.IsEmpty());
+	EXPECT_TRUE(SessionRowExists(client));
+	const Rpc frame = g_base->Call(Request(201, "frame", naming(client, ibProtocolNode())), &connection);
+	EXPECT_FALSE(frame.ok);
+	EXPECT_EQ(frame.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
+
+	// A refused login ends it, its row with it; named again, it is no client.
+	ibProtocolNode stranger;
+	stranger.SetValue(ibProtocol::ibLogin::User, ibString(wxT("stranger")))
+		.SetValue(ibProtocol::ibLogin::Password, ibString(wxT("wrong")));
+	const Rpc refused = g_base->Call(Request(202, "login", naming(client, stranger)), &connection);
+	EXPECT_EQ(refused.code, static_cast<long long>(ibProtocol::ibRefusal::LoginRefused));
+	EXPECT_FALSE(SessionRowExists(client));
+	const Rpc burnt = g_base->Call(Request(203, "login", naming(client, PasswordLogin())), &connection);
+	EXPECT_EQ(burnt.code, static_cast<long long>(ibProtocol::ibRefusal::Failed));
+
+	// Connected anew and let in; logged into again, it is refused and goes on as it was.
+	const ibString again = connect(204);
+	const Rpc login = g_base->Call(Request(205, "login", naming(again, PasswordLogin())), &connection);
+	ASSERT_TRUE(login.ok) << login.message;
+	const Rpc twice = g_base->Call(Request(206, "login", naming(again, PasswordLogin())), &connection);
+	EXPECT_EQ(twice.code, static_cast<long long>(ibProtocol::ibRefusal::Failed));
+	EXPECT_TRUE(g_base->Call(Request(207, "frame", naming(again, ibProtocolNode())), &connection).ok);
+
+	g_base->host->Disconnect(&connection);
+}
+
+// ⭐ A PERSON'S LOGIN HAS THREE ANSWERS — let in; 401, the name or the password, the one that asks the person again; and
+// Failed in words for whatever else kept them out. A client of another platform build is refused at connect, both
+// versions said; a client below 11 logs in without connect and is refused so; a client gone is the same road. They were
+// 400, 410, and 401 before that, and a client of another build asked for a password forever (2026-12-14).
+TEST_F(SessionFailover, AClientOfAnotherBuildIsNotAskedForAPassword)
+{
+	int connection = 0;
+	ibProtocolNode stranger;
+	stranger.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version)
+		.SetValue(ibProtocol::ibLogin::Platform, ibString(wxT("0.0.0.1")));
+	const Rpc otherBuild = g_base->Call(Request(299, "connect", stranger), &connection);
+	EXPECT_FALSE(otherBuild.ok);
+	EXPECT_EQ(otherBuild.code, static_cast<long long>(ibProtocol::ibRefusal::Failed));
+	EXPECT_NE(otherBuild.message.Find(wxT("0.0.0.1")), wxNOT_FOUND) << otherBuild.message.ToStdString();
+	EXPECT_NE(otherBuild.message.Find(GetPlatformVersion()), wxNOT_FOUND) << otherBuild.message.ToStdString();
+
+	// The same build connects, and is told the server's, which it compares the same.
+	ibProtocolNode same;
+	same.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version)
+		.SetValue(ibProtocol::ibLogin::Platform, GetPlatformVersion());
+	const Rpc connected = g_base->Call(Request(300, "connect", same), &connection);
+	ASSERT_TRUE(connected.ok) << connected.message;
+	EXPECT_EQ(connected.result.GetString(ibProtocol::ibLogin::Platform), GetPlatformVersion());
+
+	ibProtocolNode older;
+	older.SetValue(ibProtocol::ibLogin::User, ibString())
+		.SetValue(ibProtocol::ibLogin::Password, ibString())
+		.SetValue(ibProtocol::ibLogin::Protocol, 10);
+	const Rpc refused = g_base->Call(Request(301, "login", older), &connection);
+	EXPECT_FALSE(refused.ok);
+	EXPECT_EQ(refused.code, static_cast<long long>(ibProtocol::ibRefusal::Failed));
+	EXPECT_NE(refused.message.Find(wxT("10")), wxNOT_FOUND) << refused.message.ToStdString();
+
+	ibProtocolNode gone = PasswordLogin();
+	gone.SetValue(ibProtocol::ibLogin::Client, ibString(wxT("no-such-client")));
+	const Rpc noClient = g_base->Call(Request(302, "login", gone), &connection);
+	EXPECT_EQ(noClient.code, static_cast<long long>(ibProtocol::ibRefusal::Failed));
+
+	g_base->host->Disconnect(&connection);
+}
+
 TEST_F(SessionFailover, ABaseWithNoUsersGivesTheAssistantItsChannel)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(1, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(1, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 
 	// Open access: nobody to keep out, so the assistant's right, closed by default, is open here.
@@ -383,7 +490,7 @@ TEST_F(SessionFailover, APersonWhoseRolesDoNotGiveTheAssistantHasNoChannel)
 	ibProtocolNode credentials = PasswordLogin();
 	credentials.SetValue(ibProtocol::ibLogin::User, ibString(wxT("clerk")))
 		.SetValue(ibProtocol::ibLogin::Password, password);
-	const Rpc login = g_base->Call(Request(1, "login", credentials), &connection);
+	const Rpc login = g_base->LogIn(1, credentials, &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 
 	ibProtocolNode params;
@@ -401,7 +508,7 @@ TEST_F(SessionFailover, APersonWhoseRolesDoNotGiveTheAssistantHasNoChannel)
 TEST_F(SessionFailover, AViewsReadsHaveAConnectionOfTheirOwn)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(1, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(1, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 
@@ -426,7 +533,7 @@ TEST_F(SessionFailover, AViewsReadsHaveAConnectionOfTheirOwn)
 		.SetValue(ibProtocol::ibFetch::Channel, key.result.GetString(ibProtocol::ibFetch::Channel));
 	const Rpc bound = g_base->Call(Request(5, "fetch", bind), &channel);
 	ASSERT_TRUE(bound.ok) << bound.message;
-	EXPECT_TRUE(g_base->host->LoggedIn(&channel));
+	EXPECT_TRUE(g_base->host->Connected(&channel));
 
 	EXPECT_EQ(code(g_base->Call(Request(6, "fetch", read), &channel)), ibProtocol::ibRefusal::NotFound);
 	EXPECT_EQ(code(g_base->Call(Request(7, "fetch", read), &connection)), ibProtocol::ibRefusal::NotFound);
@@ -443,7 +550,7 @@ TEST_F(SessionFailover, AViewsReadsHaveAConnectionOfTheirOwn)
 TEST_F(SessionFailover, TheBrowsersAssistantIsAnsweredAtItsWebAddress)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(1, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(1, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const auto mcp = [&client](ibProtocol::ibMcp::ibCommand command, const void* on, ibDataNode& result) {
@@ -538,7 +645,7 @@ TEST_F(SessionFailover, TheBrowsersAssistantIsAnsweredAtItsWebAddress)
 TEST_F(SessionFailover, LostCallIsNotExecutedTwice)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(10, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(10, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const long long frame = login.result.GetInt(ibProtocol::ibFrame::Frame);
@@ -562,7 +669,7 @@ TEST_F(SessionFailover, LostCallIsNotExecutedTwice)
 TEST_F(SessionFailover, ExpiredWindowClosesTheSession)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(20, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(20, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const ibString token = login.result.GetString(ibProtocol::ibLogin::Token);
@@ -578,14 +685,14 @@ TEST_F(SessionFailover, ExpiredWindowClosesTheSession)
 	tokenParams.SetValue(ibProtocol::ibLogin::Token, token);
 	const Rpc again = g_base->Call(Request(21, "login", tokenParams), &returned);
 	EXPECT_FALSE(again.ok);
-	EXPECT_EQ(again.code, 401);
+	EXPECT_EQ(again.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 	EXPECT_FALSE(SessionRowExists(client));
 }
 
 TEST_F(SessionFailover, WrongTokenIsRefusedAndTheSessionStays)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(30, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(30, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	ASSERT_TRUE(SessionRowExists(client));
@@ -595,13 +702,13 @@ TEST_F(SessionFailover, WrongTokenIsRefusedAndTheSessionStays)
 	bad.SetValue(ibProtocol::ibLogin::Token, ibString(wxT("not-a-token")));
 	const Rpc malformed = g_base->Call(Request(31, "login", bad), &other);
 	EXPECT_FALSE(malformed.ok);
-	EXPECT_EQ(malformed.code, 401);
+	EXPECT_EQ(malformed.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 
 	ibProtocolNode unknown;
 	unknown.SetValue(ibProtocol::ibLogin::Token, ibString(wxT("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")));
 	const Rpc refused = g_base->Call(Request(32, "login", unknown), &other);
 	EXPECT_FALSE(refused.ok);
-	EXPECT_EQ(refused.code, 401);
+	EXPECT_EQ(refused.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 	EXPECT_TRUE(SessionRowExists(client));
 
 	ibProtocolNode frameParams;
@@ -619,11 +726,11 @@ TEST_F(SessionFailover, ALoginThatComesAgainTooSoonIsToldToWait)
 		.SetValue(ibProtocol::ibLogin::Password, ibString(wxT("wrong")))
 		.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version);
 
-	const Rpc wrong = g_base->Call(Request(40, "login", params), nullptr);
+	const Rpc wrong = g_base->LogIn(40, params, nullptr);
 	EXPECT_FALSE(wrong.ok);
 	EXPECT_EQ(wrong.code, 401);
 
-	const Rpc again = g_base->Call(Request(41, "login", params), nullptr);
+	const Rpc again = g_base->LogIn(41, params, nullptr);
 	EXPECT_FALSE(again.ok);
 	EXPECT_EQ(again.code, 401);
 	EXPECT_TRUE(again.message.Contains(wxT("try again"))) << again.message;
@@ -633,7 +740,7 @@ TEST_F(SessionFailover, ALoginThatComesAgainTooSoonIsToldToWait)
 TEST_F(SessionFailover, LiveSessionIsNotTakenByToken)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(40, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(40, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const ibString token = login.result.GetString(ibProtocol::ibLogin::Token);
@@ -644,7 +751,7 @@ TEST_F(SessionFailover, LiveSessionIsNotTakenByToken)
 	tokenParams.SetValue(ibProtocol::ibLogin::Token, token);
 	const Rpc stolen = g_base->Call(Request(41, "login", tokenParams), &intruder);
 	EXPECT_FALSE(stolen.ok);
-	EXPECT_EQ(stolen.code, 401);
+	EXPECT_EQ(stolen.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 
 	ibProtocolNode frameParams;
 	frameParams.SetValue(ibProtocol::ibLogin::Client, client);
@@ -652,7 +759,7 @@ TEST_F(SessionFailover, LiveSessionIsNotTakenByToken)
 	ASSERT_TRUE(still.ok) << still.message;
 	const Rpc intruderFrame = g_base->Call(Request(43, "frame", frameParams), &intruder);
 	EXPECT_FALSE(intruderFrame.ok);
-	EXPECT_EQ(intruderFrame.code, 401);
+	EXPECT_EQ(intruderFrame.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 }
 
 TEST_F(SessionFailover, StudioGetsNoToken)
@@ -660,7 +767,7 @@ TEST_F(SessionFailover, StudioGetsNoToken)
 	int connection = 0;
 	ibProtocolNode params = PasswordLogin();
 	params.SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(ibProtocol::ibLogin::ibMode::Studio));
-	const Rpc login = g_base->Call(Request(55, "login", params), &connection);
+	const Rpc login = g_base->LogIn(55, params, &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	EXPECT_TRUE(login.result.GetString(ibProtocol::ibLogin::Token).IsEmpty());
 	EXPECT_FALSE(ListsResume(login.result));
@@ -675,7 +782,7 @@ TEST_F(SessionFailover, TheSyntaxHelperAsksForATypeAndWhatItOffers)
 	int connection = 0;
 	ibProtocolNode login = PasswordLogin();
 	login.SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(ibProtocol::ibLogin::ibMode::Studio));
-	const Rpc opened = g_base->Call(Request(60, "login", login), &connection);
+	const Rpc opened = g_base->LogIn(60, login, &connection);
 	ASSERT_TRUE(opened.ok) << opened.message;
 	const ibString client = opened.result.GetString(ibProtocol::ibLogin::Client);
 
@@ -708,7 +815,7 @@ TEST_F(SessionFailover, TheSyntaxHelperAsksForATypeAndWhatItOffers)
 TEST_F(SessionFailover, TheThemeIsTheClientsAlone)
 {
 	int connection = 0;
-	const Rpc opened = g_base->Call(Request(130, "login", PasswordLogin()), &connection);
+	const Rpc opened = g_base->LogIn(130, PasswordLogin(), &connection);
 	ASSERT_TRUE(opened.ok) << opened.message;
 
 	const ibDataNode* const frame = opened.result.GetBody();
@@ -726,7 +833,7 @@ TEST_F(SessionFailover, TheThemeIsTheClientsAlone)
 
 TEST_F(SessionFailover, NoTokenWithoutASocket)
 {
-	const Rpc login = g_base->Call(Request(50, "login", PasswordLogin()), nullptr);
+	const Rpc login = g_base->LogIn(50, PasswordLogin(), nullptr);
 	ASSERT_TRUE(login.ok) << login.message;
 	EXPECT_TRUE(login.result.GetString(ibProtocol::ibLogin::Token).IsEmpty());
 	EXPECT_FALSE(ListsResume(login.result));
@@ -736,7 +843,7 @@ TEST_F(SessionFailover, NoTokenWithoutASocket)
 TEST_F(SessionFailover, RepeatedIdWithoutOptInRunsAgain)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(60, "login", PasswordLogin(false)), &connection);
+	const Rpc login = g_base->LogIn(60, PasswordLogin(false), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	EXPECT_FALSE(login.result.GetString(ibProtocol::ibLogin::Token).IsEmpty());
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
@@ -754,7 +861,7 @@ TEST_F(SessionFailover, RepeatedIdWithoutOptInRunsAgain)
 TEST_F(SessionFailover, OlderIdAndADifferentCallAreRefused)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(70, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(70, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const long long frame = login.result.GetInt(ibProtocol::ibFrame::Frame);
@@ -787,7 +894,7 @@ TEST_F(SessionFailover, OlderIdAndADifferentCallAreRefused)
 TEST_F(SessionFailover, DuplicateIdRunsOnce)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(80, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(80, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	const long long frame = login.result.GetInt(ibProtocol::ibFrame::Frame);
@@ -820,7 +927,7 @@ TEST_F(SessionFailover, DuplicateIdRunsOnce)
 TEST_F(SessionFailover, AnotherConnectionDoesNotReadTheCachedAnswer)
 {
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(90, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(90, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 
@@ -834,7 +941,7 @@ TEST_F(SessionFailover, AnotherConnectionDoesNotReadTheCachedAnswer)
 	const ibString stolenText = g_base->host->Call(text, &other, wxT("test"));
 	const Rpc stolen = ReadRpc(stolenText);
 	EXPECT_FALSE(stolen.ok);
-	EXPECT_EQ(stolen.code, 401);
+	EXPECT_EQ(stolen.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 
 	const ibString cachedText = g_base->host->Call(text, &connection, wxT("test"));
 	const Rpc cached = ReadRpc(cachedText);
@@ -880,7 +987,7 @@ TEST_F(SessionFailover, StartModuleThatAsksDoesNotHangTheLogin)
 
 	int connection = 0;
 	auto pending = std::async(std::launch::async, [&]() {
-		return g_base->Call(Request(120, "login", PasswordLogin()), &connection);
+		return g_base->LogIn(120, PasswordLogin(), &connection);
 	});
 	ASSERT_EQ(pending.wait_for(std::chrono::seconds(10)), std::future_status::ready)
 		<< "login hung behind a start module that asks";
@@ -975,12 +1082,12 @@ TEST_F(SessionFailover, ByteCodeStorageHoldsWhatItCompiledAndDetachedSavesNothin
 TEST_F(SessionFailover, DetachedSessionSaysUntilWhen)
 {
 	int watcher = 0;
-	const Rpc admin = g_base->Call(Request(130, "login", PasswordLogin(false)), &watcher);
+	const Rpc admin = g_base->LogIn(130, PasswordLogin(false), &watcher);
 	ASSERT_TRUE(admin.ok) << admin.message;
 	const ibString adminId = admin.result.GetString(ibProtocol::ibLogin::Client);
 
 	int connection = 0;
-	const Rpc login = g_base->Call(Request(131, "login", PasswordLogin()), &connection);
+	const Rpc login = g_base->LogIn(131, PasswordLogin(), &connection);
 	ASSERT_TRUE(login.ok) << login.message;
 	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
 	g_base->host->Disconnect(&connection);

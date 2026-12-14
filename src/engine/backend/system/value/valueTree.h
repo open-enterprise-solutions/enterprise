@@ -77,7 +77,7 @@ public:
 	virtual ibValueModelReturnLine* GetRowAt(const ibDataViewItem& line) override;
 	virtual ibValue GetEmptyRow() override;
 	// Add child first, then the table's — as a catalog's Add folder stands before its Add.
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override {
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override {
 		commands.emplace_back(eAddChild, ibT("AddChild"), _("Add child"), g_picAddFolderCLSID, ibT("Ctrl+F9"), true);
 		ibValueModelTableBase::GetCommandCollection(formType, commands);
 	}
@@ -94,6 +94,10 @@ public:
 	virtual void MoveValue(const ibDataViewItem& row, int delta) override;    // past the next row of its level
 	virtual void DescribeReturnLine(ibMemberTable& helper) const override;   // the columns, then Rows, Parent, Level
 	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;    // + the two cells, empty
+	// Under one of its rows: that row's key, as its parent. A heading of a grouping holds no key — under it, the table's.
+	// Open, and not only to the table's AppendRow: a tree filled from elsewhere (QueryResult.Unload) puts each row under
+	// its parent by it, before the row goes in.
+	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context) override;
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;   // Columns, Rows
 	virtual ibClassId GetSourceClassType() const override { return g_valueTreeCLSID; }
 	virtual ibPicture GetIcon() const override;
@@ -107,11 +111,6 @@ public:
 	void FillMembers(ibMemberTable& helper) const;   // bound in ctor
 
 	static ibPicture GetIconGroup();
-
-protected:
-
-	// Under one of its rows: that row's key, as its parent. A heading of a grouping holds no key — under it, the table's.
-	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context) override;
 
 private:
 

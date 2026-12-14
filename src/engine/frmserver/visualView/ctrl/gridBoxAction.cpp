@@ -60,7 +60,7 @@ void ibChooseVariant(ibDataComposer& composer)
 
 }   // namespace
 
-ibValueGridBox::ibStandardCommandSet ibValueGridBox::GetStandardCommands(const ibFormId& formType)
+ibValueGridBox::ibStandardCommandSet ibValueGridBox::GetStandardCommands(const ibFormType& formType)
 {
 	// The commands are the MODEL's — read straight off the field.
 	ibValueSpreadsheetModel* model = m_spreadsheetModel;

@@ -122,7 +122,7 @@ public:
 
 	ibDataViewColumn(const wxString& title,
 		ibDataViewRenderer* renderer,
-		unsigned int model_column,
+		ibModelId model_column,
 		int width = ibDVC_DEFAULT_WIDTH,
 		wxAlignment align = wxALIGN_CENTER,
 		int flags = wxDATAVIEW_COL_RESIZABLE)
@@ -134,7 +134,7 @@ public:
 
 	ibDataViewColumn(const wxBitmapBundle& bitmap,
 		ibDataViewRenderer* renderer,
-		unsigned int model_column,
+		ibModelId model_column,
 		int width = ibDVC_DEFAULT_WIDTH,
 		wxAlignment align = wxALIGN_CENTER,
 		int flags = wxDATAVIEW_COL_RESIZABLE)
@@ -335,7 +335,7 @@ namespace ibDataViewInternal
 	class SortOrder
 	{
 	public:
-		explicit SortOrder(int column = SortColumn_None, bool ascending = true)
+		explicit SortOrder(ibModelId column = SortColumn_None, bool ascending = true)
 			: m_column(column),
 			m_ascending(ascending)
 		{
@@ -347,7 +347,7 @@ namespace ibDataViewInternal
 
 		bool UsesColumn() const { return m_column >= 0; }
 
-		int GetColumn() const { return m_column; }
+		ibModelId GetColumn() const { return m_column; }
 		bool IsAscending() const { return m_ascending; }
 
 		bool operator==(const SortOrder& other) const
@@ -356,7 +356,7 @@ namespace ibDataViewInternal
 		}
 
 	private:
-		int m_column;
+		ibModelId m_column;
 		bool m_ascending;
 	};
 
@@ -1080,7 +1080,7 @@ public:     // utility functions not part of the API
 	int GetColumnIndex(const ibDataViewColumn* column) const { return m_rootGroup->GetColumnPosition(column); }
 
 	// Return the index of the column having the given model index.
-	int GetModelColumnIndex(unsigned int model_column) const;
+	int GetModelColumnIndex(ibModelId model_column) const;
 
 	// ---- COLUMN GROUPS (datavlayout.h) --------------------------------------
 	//

@@ -86,7 +86,7 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	// composer but a spreadsheet document, rendering the commands is not required"). A box showing a
 	// plain document is a sheet — printing and saving belong to the document's own surface; a box
 	// showing a COMPOSITION is a report, and a report has two verbs: build it, and configure it.
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) override;
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType) override;
 	virtual void CallAsAction(const ibActionId& lNumAction, class ibBackendValueForm* srcForm) override;
 
 	// The view of the document this box holds — the form's is a facade over it while the box is the active
@@ -271,7 +271,8 @@ private:
 
 // A SHEET AS A CLIENT DRAWS IT — the box's, and a spreadsheet document's in a tab of its own (ibSheetView):
 // the whole of it under Sheet, in the form a template is stored in (ibSpreadsheetDescriptionMemory::WriteNode), each
-// cell's text as the sheet shows it — parameters and templates filled in; ReadOnly when the document takes no edits.
+// cell's text as the sheet shows it — parameters and templates filled in. Whether it takes edits is not the sheet's but
+// its view's State (ReadOnly), said in every frame: it changes without the sheet being read again.
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& response);
 // …or the part of its rows a fetch asks for (Anchor, Count — none: the whole), with the Rows the sheet has.
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& request, ibDataNode& response);

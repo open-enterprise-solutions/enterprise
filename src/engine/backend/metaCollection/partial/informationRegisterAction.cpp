@@ -12,7 +12,7 @@ enum
 	eCopy,
 };
 
-ibValueRecordManagerObjectInformationRegister::ibStandardCommandSet ibValueRecordManagerObjectInformationRegister::GetStandardCommands(const ibFormId &formType)
+ibValueRecordManagerObjectInformationRegister::ibStandardCommandSet ibValueRecordManagerObjectInformationRegister::GetStandardCommands(const ibFormType &formType)
 {
 	ibStandardCommandSet registerActions(this);
 

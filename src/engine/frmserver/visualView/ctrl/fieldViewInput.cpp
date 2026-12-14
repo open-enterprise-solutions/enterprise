@@ -68,10 +68,22 @@ ibInputMask ibFieldViewInput::GetMask() const
 	ibString text = m_propertyMask->GetValueAsString();
 	if (text.IsEmpty())
 		text = GetSourceMask();
-	if (!text.IsEmpty())
+	if (!text.IsEmpty()) {
 		mask = ibInputMask::Parse(text);
+		return mask;
+	}
+
+	// The type's own: the one the field declares — or, where it declares several (none of them settles it), the one its
+	// value stands on, with the qualifiers the field declares: a composite settled on a date is typed as a date, the date
+	// and time it declares. Not settled yet, no mask; in the studio, where the field shows no value, the declared one.
+	const ibTypeDescription& declared = GetField()->GetTypeDesc();
+	ibValue value;
+	if (declared.GetClsidCount() != 1 && !appData->StudioMode() && GetField()->GetControlValue(value)
+		&& value.GetType() != ibValueTypes::TYPE_EMPTY)
+		ibInputMask::FromTypeDesc(ibTypeDescription(value.GetClassType(),
+			declared.GetNumberQualifier(), declared.GetDateQualifier(), declared.GetStringQualifier()), mask);
 	else
-		ibInputMask::FromTypeDesc(GetField()->GetTypeDesc(), mask);
+		ibInputMask::FromTypeDesc(declared, mask);
 	return mask;
 }
 

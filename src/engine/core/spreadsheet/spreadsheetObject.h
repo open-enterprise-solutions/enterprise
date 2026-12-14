@@ -80,6 +80,9 @@ public:
 	// Default = no-op so existing notifiers keep compiling.
 	virtual void RowAreaAdded(unsigned int start, unsigned int end, unsigned int level) {}
 	virtual void ColAreaAdded(unsigned int start, unsigned int end, unsigned int level) {}
+
+	// A drawing over the cells was added, changed or taken away — what shows the sheet draws its drawings anew.
+	virtual void DrawingsChanged() {}
 };
 
 class CORE_API ibSpreadsheetObject {
@@ -266,6 +269,9 @@ public:
 	ibString ComputeStringValueFromParameters(const ibString& strValue,
 		ibSpreadsheetFillType type = ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter,
 		const ibString& strLangCode = ibString()) const;
+	// …and a stored cell as a sheet that leaves this document holds it — a file written (Write), a client's fetch: true
+	// when it is shown otherwise than it is stored, `value` the text shown, which the cell then holds as plain text.
+	bool GetShownValue(const ibSpreadsheetCellDescription& cell, ibString& value) const;
 
 	//special value return
 	ibVariant GetParameter(const ibString& strParameter) const { ibVariant valueParam; GetParameter(strParameter, valueParam); return valueParam; }
@@ -274,6 +280,12 @@ public:
 
 	void GetCellDetailsParameter(int row, int col, ibString& s) const { m_spreadsheetDesc.GetCellDetailsParameter(row, col, s); }
 	void SetCellDetailsParameter(int row, int col, const ibString& s);
+
+	// ------ drawings over the cells (ibSpreadsheetDrawingDescription), by their place in the drawing order
+	//
+	void AddDrawing(const ibSpreadsheetDrawingDescription& drawing);
+	void SetDrawing(int idx, const ibSpreadsheetDrawingDescription& drawing);
+	void DeleteDrawing(int idx);
 
 
 #pragma region __fs_h__

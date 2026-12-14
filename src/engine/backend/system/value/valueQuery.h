@@ -231,6 +231,10 @@ class BACKEND_API ibValueQuerySelect : public ibValueDynamicMembers
 	// (a projection may read one source column under two names, so the source's own id would not tell them apart).
 	ibQueryRamTable ReadVisibleRows();
 
+	// A node's cell, wherever the walk stands in the tree — ReadColumn(oc) reads m_tree through it, and a walk that
+	// descends (ToTree) reads each level's selection by it.
+	static ibValue ReadColumn(const ibSelector& node, const ibQueryLowering::ibQueryOutputColumn& oc);
+
 public:
 	ibValueQuerySelect();                                                                            // empty
 	ibValueQuerySelect(std::unique_ptr<ibDataQueryResult> flat,
@@ -247,8 +251,13 @@ public:
 	                ibValue** paParams, const long lSizeArray) override;                              // Next/Reset/HasChildren/Select/Total/Level/Count
 	// ⭐ THE ROWS FROM HERE ON, AS A VALUE TABLE - what QueryResult.Unload() returns. Walks the selection to its end
 	// (a forward cursor is spent by it) and copies every row out: one table column per output column, typed as the
-	// query types it (ibQueryRamTable::ToValueTable says why an unknown type stays untyped).
+	// query types it and admitting the NULL a walk reads (UnloadedTypeOf, valueQuery.cpp; ibQueryRamTable::ToValueTable
+	// says why an unknown type stays untyped).
 	ibValue ToTable();
+	// ⭐ …AND AS A VALUE TREE - what QueryResult.Unload(ByGroups / ByGroupsHierarchy) returns. The same rows from
+	// here on, each at the top, and under each the nodes a descent into it finds (Select, by the same iteration), as
+	// deep as they go: the walk a script writes with HasChildren() and Select(), kept. The columns are ToTable's.
+	ibValue ToTree();
 
 	bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;                              // s.ColumnName (direct attribute)
 	bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;                         // read-only

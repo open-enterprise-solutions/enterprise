@@ -205,7 +205,7 @@ public:
 	// Command STORE — the list carries NO commands of its own; it forwards to the SOURCE's command interface
 	// (the metaobject's set, reached through the descriptor). The TableBox merges these into its bar and routes
 	// a click back here → we forward it with the row's key. No command interface (custom query) → empty / no-op.
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, class ibBackendValueForm* srcForm) override;
 
 	// Picker Choose — the list is a BRIDGE: it hands the row's value map (its default columns) to the source's

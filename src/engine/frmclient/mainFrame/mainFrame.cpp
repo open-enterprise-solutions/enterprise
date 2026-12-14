@@ -778,40 +778,46 @@ bool ibFrontendMainFrame::Show(bool show)
 	ibProtocolNode answer;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
-	bool loggedIn = m_communicator->Login(m_user, m_password, m_mode, answer, refusal, error, GetStartSchemas());
 
-	// A REFUSED NAME OR PASSWORD ASKS THE PERSON — the desktop's login window, with the names the server offers, asked
-	// again until the login goes through or the person cancels it. A list the server could not read offers none: the
-	// name is typed.
+	// ⭐ CONNECTED, THEN LET IN (protocol 11) — the client made with its session anonymous, the names the login window offers
+	// read in it, and a person let in once. A base with users and no name given asks first: no login is made only to be
+	// refused. A refused name or password asks again, on a client connected anew — the refused one went with it — until
+	// the login goes through or the person cancels it.
+	bool loggedIn = false;
 	bool cancelled = false;
 	std::vector<ibString> users;
-	for (bool asked = false; !loggedIn && refusal == ibProtocol::ibRefusal::LoginRefused; asked = true) {
-		if (asked) {
+	if (m_communicator->Connect(m_mode, users, refusal, error)) {
+		for (bool asking = m_user.IsEmpty() && !users.empty();; asking = true) {
+			if (asking) {
+				// …asked no more once the client is going: a close nobody can refuse ended the window up (OnCloseWindow).
+				ibDialogAuthentication dlg(users);
+				dlg.SetLogin(m_user);
+				if (m_exitGranted || dlg.ShowModal() == wxID_CANCEL) {
+					cancelled = true;
+					break;
+				}
+				m_user = dlg.GetLogin();
+				m_password = dlg.GetPassword();
+			}
+			loggedIn = m_communicator->Login(m_user, m_password, answer, refusal, error, GetStartSchemas());
+			if (loggedIn || refusal != ibProtocol::ibRefusal::LoginRefused)
+				break;
 			ibMessageBox(error, GetTitle(), wxOK | wxICON_ERROR);
+			if (!m_communicator->Connect(m_mode, users, refusal, error))
+				break;
 		}
-		else {
-			ibProtocol::ibRefusal usersRefusal = ibProtocol::ibRefusal::None;
-			ibString usersError;
-			m_communicator->Users(users, usersRefusal, usersError);
-		}
-		// …asked no more once the client is going: a close nobody can refuse ended the window up (OnCloseWindow).
-		ibDialogAuthentication dlg(users);
-		dlg.SetLogin(m_user);
-		if (m_exitGranted || dlg.ShowModal() == wxID_CANCEL) {
-			cancelled = true;
-			break;
-		}
-		m_user = dlg.GetLogin();
-		m_password = dlg.GetPassword();
-		loggedIn = m_communicator->Login(m_user, m_password, m_mode, answer, refusal, error, GetStartSchemas());
 	}
 	m_password.clear();
 	if (!loggedIn) {
+		// The client connected and nobody let in — the login window cancelled — goes now, not by the server's limit.
+		m_communicator->Logout();
 		// A start that ended the run itself (its BeforeStart cancelled it, a debugger's Stop in it) is no failure to say:
 		// the person ended it, or saw what it said — the desktop's start goes as quietly (enterprise/mainApp.cpp, Cancelled).
-		// Nor is a login window the person cancelled.
+		// Nor is a login window the person cancelled. ⭐ Anything else is ONE road, said as what it is: not let in, and not
+		// for the name or the password — those the login window asked again (2026-12-14).
 		if (!cancelled && refusal != ibProtocol::ibRefusal::StartRefused)
-			ibMessageBox(!error.IsEmpty() ? error : ibString(_("The start was refused.")), GetTitle(), wxOK | wxICON_ERROR);
+			ibMessageBox(ibString::Format(_("Could not log in: %s"), !error.IsEmpty() ? error : ibString(_("The start was refused."))),
+				GetTitle(), wxOK | wxICON_ERROR);
 		return false;
 	}
 
@@ -1139,6 +1145,14 @@ void ibFrontendMainFrame::Draw(const ibProtocolNode& answer)
 	}
 	if (GetStatusBar() != nullptr && (whole || patch.Has(ibProtocol::ibFrame::Status)))
 		SetStatusText(frame.GetString(ibProtocol::ibFrame::Status));
+	if (GetStatusBar() != nullptr && (whole || patch.Has(ibProtocol::ibFrame::Version) || patch.Has(ibProtocol::ibFrame::Platform))) {
+		// The application's version, then the platform's that serves it.
+		wxString versions = frame.GetString(ibProtocol::ibFrame::Version);
+		const wxString platform = frame.GetString(ibProtocol::ibFrame::Platform);
+		if (!platform.IsEmpty())
+			versions += (versions.IsEmpty() ? wxString() : wxString(wxT(" \u00B7 "))) + wxT("OES ") + platform;
+		SetStatusText(versions, ibDocBottomStatusBar::FieldVersions);
+	}
 
 	if (whole || patch.Has(ibProtocol::ibFrame::Menu))
 		DrawMenu(frame.FindChild(ibProtocol::ibFrame::Menu));
@@ -1710,7 +1724,9 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 		// A file of the server's named — taken down where the person chooses (the desktop's save dialog); none — one of
 		// the person's chosen and uploaded (its open dialog).
 		const wxString taken = request.GetString(ibProtocol::ibRequest::ibFile::File);
-		wxFileDialog dialog(parent, request.GetString(ibProtocol::ibRequest::ibFile::Caption), wxEmptyString, wxEmptyString,
+		// …offered under the name the request gives it.
+		const wxString offered = !taken.IsEmpty() ? request.GetString(ibProtocol::ibRequest::ibFile::Name) : ibString();
+		wxFileDialog dialog(parent, request.GetString(ibProtocol::ibRequest::ibFile::Caption), wxEmptyString, offered,
 			!wildcard.IsEmpty() ? wildcard : wxString(wxFileSelectorDefaultWildcardStr),
 			taken.IsEmpty() ? (wxFD_OPEN | wxFD_FILE_MUST_EXIST) : (wxFD_SAVE | wxFD_OVERWRITE_PROMPT));
 		if (!taken.IsEmpty()) {
@@ -2398,16 +2414,29 @@ const int kAssistantFieldWidth = 210;
 ibDocBottomStatusBar::ibDocBottomStatusBar(wxWindow* parent, wxWindowID id, long style, const wxString& name)
 	: ibStatusBar(parent, id, style, name)
 {
-	// -1 is "share what is left"; a positive number is a fixed width. So the message
-	// grows with the window and the lamp keeps its place at the right-hand end.
-	const int widths[FieldCount] = { -1, kAssistantFieldWidth };
+	// -1 is "share what is left"; a positive number is a fixed width. So the message grows with the window, and the
+	// fields after it take a width only once they say something (DoUpdateStatusText).
+	const int widths[FieldCount] = { -1, 0, 0 };
 	SetFieldsCount(FieldCount);
 	SetStatusWidths(FieldCount, widths);
 
 	// wxSB_FLAT for the lamp: a sunken border around a field that is usually empty
 	// draws a box on the bar for no reason.
-	const int styles[FieldCount] = { wxSB_NORMAL, wxSB_FLAT };
+	const int styles[FieldCount] = { wxSB_NORMAL, wxSB_FLAT, wxSB_FLAT };
 	SetStatusStyles(FieldCount, styles);
+}
+
+void ibDocBottomStatusBar::DoUpdateStatusText(int number)
+{
+	if (number == FieldVersions || number == FieldAssistant) {
+		// The versions as wide as their text with a margin each side, the lamp its own width - each none while it says
+		// nothing: with the assistant off the versions stand at the right-hand end.
+		const wxString versions = GetStatusText(FieldVersions);
+		const int widths[FieldCount] = { -1, versions.IsEmpty() ? 0 : GetTextExtent(versions).GetWidth() + 16,
+			GetStatusText(FieldAssistant).IsEmpty() ? 0 : kAssistantFieldWidth };
+		SetStatusWidths(FieldCount, widths);
+	}
+	ibStatusBar::DoUpdateStatusText(number);
 }
 
 void ibDocBottomStatusBar::DrawStatusField(wxDC& dc, const wxRect& rect, int n, int flags)

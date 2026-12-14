@@ -78,6 +78,7 @@ add_executable(oes_tests
     test_firebirdQuickTransaction.cpp
     test_firebirdDates.cpp
     test_firebirdNumbers.cpp
+    test_firebirdPageSize.cpp
     test_firebirdZoneRules.cpp
     test_logger.cpp
     test_dbTaxonomy.cpp
@@ -98,6 +99,7 @@ add_executable(oes_tests
     test_documentJournal.cpp
     test_createWithGivenId.cpp
     test_dataExchange.cpp
+    test_beforeWriteMode.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp
     test_dataNode.cpp
@@ -125,6 +127,7 @@ add_executable(oes_tests
     test_rpcMessage.cpp
     test_mcpToolContract.cpp
     test_mcpPersonNames.cpp
+    test_mcpUsers.cpp
     test_mcpEra.cpp
     test_backupRestore.cpp
     test_spreadsheetCompose.cpp
@@ -174,6 +177,7 @@ add_executable(oes_tests
     test_accountingTotals.cpp
     test_sequenceBorder.cpp
     test_typeChangeLedger.cpp
+    test_typeChoice.cpp
     test_acceptanceCatalogs.cpp
     test_tabularEnumPersist.cpp
     test_acceptanceAccumulation.cpp
@@ -204,6 +208,7 @@ add_executable(oes_tests
     test_httpService.cpp
     test_listener.cpp
     test_servedAddress.cpp
+    test_oauthServer.cpp
     test_sessionTokenText.cpp
     test_metaDescription.cpp
     test_backendColumnRawDB.cpp
@@ -254,6 +259,8 @@ add_executable(oes_tests
     test_applicationCheckRegisters.cpp
     test_mcpPictureSet.cpp
     test_mcpReportSelect.cpp
+    test_mcpSheetCell.cpp
+    test_mcpSheetDrawing.cpp
     test_mcpAppApply.cpp
     test_mcpCodeRunDebug.cpp
     test_lockRace.cpp
@@ -636,6 +643,39 @@ set_target_properties(oes_job_runtime_test PROPERTIES
 )
 
 oes_discover_tests(oes_job_runtime_test)
+
+# ---------------------------------------------------------------------------
+# A file put where the person keeps it (ibRequestSaveFile, the script's SaveFile) — integration scope.
+# The bring-up the job runtime target has, plus sys_file: the session's temporary storage.
+#   cmake --build build --target oes_file_request_test --config Debug
+#   ./bin/oes_file_request_test
+# ---------------------------------------------------------------------------
+add_executable(oes_file_request_test test_fileRequest.cpp)
+
+target_link_libraries(oes_file_request_test
+    PRIVATE
+        backend
+        wx::base
+        GTest::gtest
+        GTest::gtest_main
+)
+
+target_compile_definitions(oes_file_request_test PRIVATE OES_TESTING)
+
+target_include_directories(oes_file_request_test PRIVATE
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_SOURCE_DIR}/src/engine"
+    "${CMAKE_SOURCE_DIR}/src/engine/backend"
+)
+
+set_target_properties(oes_file_request_test PROPERTIES
+    CXX_STANDARD          20
+    CXX_STANDARD_REQUIRED ON
+    BUILD_RPATH            "${CMAKE_BINARY_DIR}/bin"
+    INSTALL_RPATH          "${CMAKE_BINARY_DIR}/bin"
+)
+
+oes_discover_tests(oes_file_request_test)
 
 # ---------------------------------------------------------------------------
 # Several bases in one process (ibApplicationHost) — integration scope.

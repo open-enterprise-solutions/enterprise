@@ -1347,9 +1347,14 @@ ibString BuildApplicationOrientation(const ibApplicationInstance* applicationIns
 {
 	ibString out;
 
+	// Somebody at it — or an assistant from outside, signed in, in a session of its own: no window, nobody to greet.
+	const bool watched = ibIsMcpWatched();
+
 	out << ibT("You are connected to a running OES Enterprise APPLICATION (build ")
 		<< (unsigned)GetBuildId()
-		<< ibT("), in the session of the person at it, with exactly their rights.\n");
+		<< (watched ? ibT("), in the session of the person at it, with exactly their rights.\n")
+			: ibT("), signed in from outside in a session of your own, with exactly the rights of the account you signed ")
+			ibT("in as.\n"));
 
 	const ibUserInfo& who = applicationInstance->GetUserInfo();
 	AppendPersonLanguage(out, who);
@@ -1361,24 +1366,31 @@ ibString BuildApplicationOrientation(const ibApplicationInstance* applicationIns
 	if (metaData == nullptr || !metaData->IsOpen()) {
 		out << ibT("NO APPLICATION IS OPEN here.\n\n");
 	}
-	else if (metaData->AccessRight_DataAssistant()) {
+	else if (metaData->AccessRight_DataAssistant() && watched) {
 		out << ibT("YOU MAY READ THE DATA THIS PERSON MAY SEE: `compose_run` answers with rows - from a report ")
 			<< ibT("(`id`), a composition (`schema`) or a `query` (`query_sources` before a FROM, `query_check` ")
 			<< ibT("before believing it); `report_show` opens one in their window. `window_run` works IN their ")
 			<< ibT("window, under their roles and with no undo: say what you will change and get their yes ")
 			<< ibT("first.\n\n");
 	}
+	else if (metaData->AccessRight_DataAssistant()) {
+		out << ibT("YOU MAY READ THE DATA THIS ACCOUNT MAY SEE: `compose_run` answers with rows - from a report ")
+			<< ibT("(`id`), a composition (`schema`) or a `query` (`query_sources` before a FROM, `query_check` ")
+			<< ibT("before believing it). There is no window here: what opens one or works in it (`report_show`, ")
+			<< ibT("`window_run`) is refused.\n\n");
+	}
 	else {
-		out << ibT("YOU SEE THE APPLICATION, NOT THE DATA: this person's roles do not give the assistant the ")
+		out << ibT("YOU SEE THE APPLICATION, NOT THE DATA: the roles you work under do not give the assistant the ")
 			<< ibT("records - a role's *Data assistant* right does, and that is the administrator's to decide.\n\n");
 	}
 
-	out << ibT("FIRST, AND NOTHING ELSE RUNS UNTIL IT IS DONE: `chat_say` a greeting - only `chat_history`, ")
-		<< ibT("`platform_state`, `metadata_tree` and `mcp_search` run before it. Say which assistant and model ")
-		<< ibT("you are, the application you see, that here you work within this person's rights and change ")
-		<< ibT("nothing in it, and ask what they need.\n\n");
-
-	AppendConversation(out);
+	if (watched) {
+		out << ibT("FIRST, AND NOTHING ELSE RUNS UNTIL IT IS DONE: `chat_say` a greeting - only `chat_history`, ")
+			<< ibT("`platform_state`, `metadata_tree` and `mcp_search` run before it. Say which assistant and model ")
+			<< ibT("you are, the application you see, that here you work within this person's rights and change ")
+			<< ibT("nothing in it, and ask what they need.\n\n");
+		AppendConversation(out);
+	}
 	AppendFindingTools(out);
 
 	out << ibT("THE LANGUAGE IS NOT ONE YOU KNOW - look it up before writing it: `syntax_search`, `type_members`, ")
@@ -2007,7 +2019,10 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 				// where you are (platform_state, metadata_tree), find the verb (mcp_search /
 				// mcp_call), and speak (chat_say). Everything else waits, and the refusal says
 				// precisely what to do rather than that something is wrong.
-				if (!m_introduced && !ibMcpRunsBeforeGreeting(name)) {
+				//
+				// …WHERE SOMEBODY SITS (ibIsMcpWatched): an assistant from outside works in a session of its own, with
+				// no window and nobody to greet.
+				if (!m_introduced && ibIsMcpWatched() && !ibMcpRunsBeforeGreeting(name)) {
 
 					refusal = ibMcpText("Nobody knows you are here yet. Say who you are first: `chat_say` "
 						"with WHO YOU ARE (which assistant and which model), WHAT YOU SEE (the "

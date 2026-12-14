@@ -112,6 +112,9 @@ public:
 		return false;
 	}
 
+	// Does it state the same rights as the other: each role's, as set — a right never set is not one set to its default.
+	bool CompareRights(const ibAccessObject& accessObject) const { return m_valRoles == accessObject.m_valRoles; }
+
 	/**
 	* Obtiene la propiedad identificada por el nombre.
 	*

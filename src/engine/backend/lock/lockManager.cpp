@@ -145,6 +145,7 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 
 	// ⭐ A LOCK ANOTHER OWNER HOLDS IS ASKED FOR AGAIN UNTIL IT FREES, when the caller said how long (timeoutMs) — and
 	// the asking holds m_mtx while the waiting does not: the release it waits for takes the same mutex.
+	int checkedHolder = -1;   // the holder this wait was last read for a cycle against
 	for (;;) {
 		HeldConflict met;
 		bool conflicted = false;
@@ -262,8 +263,12 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 
 		if (std::chrono::steady_clock::now() >= deadline)
 			ibBackendLockException::LockConflictThrow(met.object, HolderOf(met.user, met.session, met.computer), met.since);
-		if (ownSlot >= 0) {
+		// ⭐ THE CYCLE IS THE ONE WAIT'S THAT CLOSES IT — read once per holder waited for, when this wait is written. Read
+		// again on every ask, a wait already written met the cycle a later waiter closed before that one's refusal wiped
+		// it, and was refused too: both sides of one deadlock (macOS CI, 2026-12-12).
+		if (ownSlot >= 0 && met.slot != checkedHolder) {
 			waiting = ownSlot;
+			checkedHolder = met.slot;
 			if (WaitsForItself(ownSlot, met.slot))
 				ibBackendLockException::DeadlockThrow(met.object, HolderOf(met.user, met.session, met.computer));
 		}

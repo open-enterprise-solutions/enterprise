@@ -3127,6 +3127,35 @@ static ibTypeDescription UnboundedNumber()
 	return ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(0, 0));
 }
 
+// THE QUALIFIERS THAT HOLD EVERY VALUE OF TWO TYPES OF THE SAME CLASSES — what a column whose rows come from either
+// answers with (a CASE's arms, so ISNULL's two values). A number keeps the most whole digits and the most decimals of
+// the two, and no limit on either side is no limit; a string the longer length, no limit winning, fixed only when both
+// are; a date its time when either has it. Taking one side's qualifiers instead narrows the other's values to them:
+// `ISNULL(Quantity, 0)` took the literal's Number(10, 0) and read 3.4 as 3 (#833).
+static ibTypeDescription WiderOf(const ibTypeDescription& a, const ibTypeDescription& b)
+{
+	const ibQualifierNumber& na = a.GetNumberQualifier();
+	const ibQualifierNumber& nb = b.GetNumberQualifier();
+	ibQualifierNumber number(0, 0, na.m_nonNegative && nb.m_nonNegative);
+	if (na.m_precision > 0 && nb.m_precision > 0) {
+		const int scale = std::max(na.m_scale, nb.m_scale);
+		const int whole = std::max(na.m_precision - na.m_scale, nb.m_precision - nb.m_scale);
+		const int precision = std::min(whole + scale, static_cast<int>(ibQualifierNumber::kMaxPrecision));
+		number = ibQualifierNumber(static_cast<unsigned char>(precision), static_cast<char>(scale), number.m_nonNegative);
+	}
+
+	const ibQualifierString& sa = a.GetStringQualifier();
+	const ibQualifierString& sb = b.GetStringQualifier();
+	const ibQualifierString string(sa.m_length == 0 || sb.m_length == 0 ? 0 : std::max(sa.m_length, sb.m_length),
+		sa.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed && sb.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed
+			? ibAllowedLength::ibAllowedLength_Fixed : ibAllowedLength::ibAllowedLength_Variable);
+
+	const ibDateFractions da = a.GetDateQualifier().m_dateTime;
+	const ibQualifierDate date(da == b.GetDateQualifier().m_dateTime ? da : ibDateFractions::ibDateFractions_DateTime);
+
+	return ibTypeDescription(a.GetClsidList(), number, date, string);
+}
+
 // ⭐ WHAT A FOLD ANSWERS WITH, given what it folds — asked alike by a SELECT's aggregate (TypeOfExpr) and a
 // TOTALS resource. A SUM is in the units of what it adds up (kopecks summed are kopecks), MIN / MAX are one of
 // the values they compared, COUNT counts. An AVERAGE divides, and no scale holds for a quotient.
@@ -3213,7 +3242,7 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 	case ibQueryAstExprKind::Case: {
 		// The arms ARE the output. They agree or there is no single answer — a CASE that yields a
 		// number on one branch and a string on another is a column of two types, which is a
-		// composite, which this is not.
+		// composite, which this is not. Arms that agree hold each other's values: the qualifiers wide enough for all.
 		ibTypeDescription agreed;
 		bool first = true;
 		auto fold = [&](const ibQueryAstExprPtr& arm) {
@@ -3222,6 +3251,7 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 			const ibTypeDescription t = TypeOfExpr(sources, *arm, params);
 			if (first) { agreed = t; first = false; }
 			else if (agreed.GetClsidList() != t.GetClsidList()) { agreed = ibTypeDescription(); }
+			else { agreed = WiderOf(agreed, t); }
 		};
 		for (const std::pair<ibQueryAstExprPtr, ibQueryAstExprPtr>& c : e.m_cases)
 			fold(c.second);
@@ -4707,7 +4737,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 
 	// The union's output = the first branch's columns (read back by name); each is the output schema.
 	outSchema.clear();
-	std::vector<bool> untyped;   // …a column the first branch gives no value: `NULL AS X` — see below
+	std::vector<ibTypeDescription> held;   // the type that holds every branch's values so far, per column — see below
 	// ⚠ NULL IS A TYPE OF ITS OWN: `NULL AS X` is typed Null and laid out as its tag alone, so "no type" missed it.
 	const auto holdsNoValue = [](const ibTypeDescription& type) {
 		return type.GetClsidCount() == 0 || (type.GetClsidCount() == 1 && type.ContainType(g_valueNullCLSID));
@@ -4718,7 +4748,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 		ibQueryOutputColumn oc; oc.m_name = c->GetName(); oc.m_alias = c->GetName(); oc.m_byAlias = true;
 		oc.m_available = c->IsAvailable();   // the first branch's column carries its own answer
 		outSchema.push_back(oc);
-		untyped.push_back(holdsNoValue(c->GetTypeDesc()));
+		held.push_back(c->GetTypeDesc());
 	}
 
 	// Each branch carries its UNION-vs-ALL flag: plain UNION dedupes the accumulated rows at its
@@ -4763,15 +4793,28 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 				  "union must select the same columns, in the same order"),
 				branchNumber, static_cast<unsigned int>(width), static_cast<unsigned int>(outSchema.size())));
 
-		// ⭐ A COLUMN THE FIRST BRANCH LEAVES UNTYPED IS TYPED BY THE FIRST BRANCH THAT FILLS IT (#738). `NULL AS
-		// CorrAccount` is how a branch says it has no such field, and the next one gives the accounts: read as the
-		// first branch's, a reader over the union — a report's nested source — met a column of no type, and grouped
-		// by it, put every row under one empty key while the values themselves came through.
+		// ⭐ A COLUMN HOLDS THE VALUES OF EVERY BRANCH — one type, folded branch by branch as a CASE folds its arms
+		// (TypeOfExpr): a branch that gives no value adds nothing, the first that gives one types a column left untyped,
+		// and one of the same classes widens it (WiderOf); a branch of other classes leaves it as it is.
+		// `NULL AS CorrAccount` is how a branch says it has no such field, and the next one gives the accounts: read as
+		// the first branch's, a reader over the union — a report's nested source — met a column of no type, and grouped
+		// by it, put every row under one empty key while the values themselves came through (#738). `SUM(0)` in the
+		// first branch is a whole number, the next branch's sums have decimals, and a nested query over the union read
+		// them to the first branch's scale: 3654.769 came back as 3655 (#831). Each was a road of its own, and a third
+		// branch after a NULL one was widened by neither. A column the first branch's type holds is published as the
+		// first branch types it (WrapUnionStack).
 		size_t at = 0;
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : bn->GetQueryColumns()) {
 			if (c == nullptr) continue;
-			if (at < outSchema.size() && untyped[at] && outSchema[at].m_type.GetClsidCount() == 0 && !holdsNoValue(c->GetTypeDesc()))
-				outSchema[at].m_type = c->GetTypeDesc();
+			if (at < outSchema.size() && !holdsNoValue(c->GetTypeDesc())) {
+				const ibTypeDescription& type = c->GetTypeDesc();
+				const ibTypeDescription holds = holdsNoValue(held[at]) ? type
+					: held[at].GetClsidList() == type.GetClsidList() ? WiderOf(held[at], type) : held[at];
+				if (!(holds == held[at])) {   // every qualifier of its classes: a date's time, a number's sign
+					held[at] = holds;
+					outSchema[at].m_type = holds;
+				}
+			}
 			++at;
 		}
 
@@ -4782,8 +4825,8 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 
 // ⭐ …AND THE STACK READ AS ONE SOURCE — the other half of reading a union, for whoever reads it as a table: a nested
 // query over it (`FROM (… UNION ALL …) AS x`), and a union's own ORDER BY that has to walk (LowerUnion). The first
-// branch's columns are published by name, as the stack selects them; `top` limits the whole union. A column the first
-// branch leaves untyped takes the type the stack's schema found for it in a later branch (BuildUnionStack).
+// branch's columns are published by name, as the stack selects them; `top` limits the whole union. A column whose type
+// does not hold every branch's values takes the one the stack's schema folded for it (BuildUnionStack).
 std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& stack, const ibSubqueryQueryable& first,
                                                     const std::vector<ibQueryOutputColumn>& schema, long top,
                                                     ibSubqueryOwner& owner)
@@ -4796,7 +4839,7 @@ std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& st
 		out.m_alias = c->GetName();   // the stack selects each column under its own name
 		out.m_type  = c->GetTypeDesc();
 		if (published.size() < schema.size() && schema[published.size()].m_type.GetClsidCount() > 0)
-			out.m_type = schema[published.size()].m_type;   // set only where the first branch gives no value
+			out.m_type = schema[published.size()].m_type;   // set only where a later branch fills or widens it
 		out.m_available = c->IsAvailable();
 		out.m_balanceRole = c->GetBalanceRole();
 		out.m_periodRank  = c->GetPeriodRank();
@@ -5774,16 +5817,21 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		// original. Their ids are what has to differ, and an id is the origin's number with the kind
 		// stamped on: stamping the SAME origin twice gives the same number twice. Chaining the wrap
 		// stamps a number that already carries a kind, and the two twins land apart.
+		// ⭐ …AND IN SQL UNDER A WORD OF ITS OWN, as a walk's twin is (wj, above). The author's alias names the source in
+		// the statement and may be any word the language takes — a Cyrillic one, `Check` — which an engine refuses as a
+		// bare identifier: a table joined to itself under one, a BalanceAndTurnovers joined to itself, read "Token
+		// unknown" on Firebird (12-12). One per source, so no two in a FROM are alike; the author's word stays the binding's.
+		const ibString sqlAlias = ibString::Format(ibT("tw%d"), static_cast<int>(sources.size()));
 		const ibSourceBinding* const prior = LatestReadingOf(sources, resolved);
 		std::shared_ptr<const ibBackendQueryable> qi = resolved;
 		if (prior != nullptr) {
 			const std::shared_ptr<const ibBackendQueryable> inner = prior->m_q;
-			qi = std::make_shared<const ibAliasQueryable>(inner, alias);
+			qi = std::make_shared<const ibAliasQueryable>(inner, sqlAlias);
 		}
 		// …and a different source whose numbers are already taken gets the same cure, as many times as it
 		// takes: each wrap stamps the kind once more, so the numbers move until none is in use.
 		while (SharesColumnNumbers(sources, *qi)) {
-			qi = std::make_shared<const ibAliasQueryable>(qi, alias);
+			qi = std::make_shared<const ibAliasQueryable>(qi, sqlAlias);
 		}
 		RequireDistinctColumnNumbers(*qi, alias, 0, 0);
 		// 🛑⭐⭐ AND A TWIN IS A SOURCE THIS RUN OPENED — so the RUN owns it, not just the binding.

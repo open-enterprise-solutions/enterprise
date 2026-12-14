@@ -84,7 +84,7 @@ factories, no checks: a schema stores ids and structure.
 | Unit | Holds |
 |---|---|
 | `coreApi.h` | what every header of the core stands on, with no include of its own: `IB_EXPORT` / `IB_IMPORT` (every module's API macro is spelled with them) and `IB_EXPORT_VTABLE` (every module's `*_API_VTABLE`), `CORE_API` / `CORE_API_VTABLE` / `CORE_EXPORTS`, `IB_FORCEINLINE` / `IB_NOINLINE`, the platform — `__IBMSW__` / `__IBOSX__` / `__IBGTK__` — and the string's character and literal, `ibChar` (`char16_t` on every OS) / `ibT("…")` (`u"…"`); what wx's macros were to the engine — `ibNOT_FOUND` (-1), `ibASSERT` / `ibASSERT_MSG` / `ibFAIL_MSG` (checked in a Debug build; a failure is said once per place, to the handler `ibCrashGuard::SetAssertHandler` sets, else to the journal and stderr), `ibMAKE_UNIQUE_NAME` |
-| `core.h` | `coreApi.h`, and id typedefs (`ibSourceId` — a source's field, `ibQueryId` — a query's field, `ibModelId` — a table's column, `ibRoleId`, `ibFormId`, `ibActionId`, `ibPictureId`, `ibVersionId`; `ibMetaId` — a metaobject's field, `ibPackageId` — a package's, `ibAppMetaId` — a metaobject's with its package, are `appMetaId.h`'s) and `make_packageId`, `ibValueTypes`, `ibDateFractions`, `ibCtorObjectType`, the primitives' class ids (`g_valueUndefinedCLSID`, `g_valueBooleanCLSID` … `g_valueNullCLSID`) and `GetIdByVT`, `COMPONENT_TYPE_*`, the packed value node's field names `kValueFieldClsid` "t" / `kValueFieldData` "v" |
+| `core.h` | `coreApi.h`, and id typedefs (`ibSourceId` — a source's field, `ibQueryId` — a query's field, `ibModelId` — a table's column, `ibRoleId`, `ibFormType` — a form's kind, `ibActionId`, `ibPictureId`, `ibVersionId`; `ibMetaId` — a metaobject's field, `ibPackageId` — a package's, `ibAppMetaId` — a metaobject's with its package, are `appMetaId.h`'s; `ibFormId` — a form's element with its package, `formId.h`'s) and `make_packageId`, `ibValueTypes`, `ibDateFractions`, `ibCtorObjectType`, the primitives' class ids (`g_valueUndefinedCLSID`, `g_valueBooleanCLSID` … `g_valueNullCLSID`) and `GetIdByVT`, `COMPONENT_TYPE_*`, the packed value node's field names `kValueFieldClsid` "t" / `kValueFieldData` "v" |
 | `variant`, `variant_ptr.h` | `ibVariant` — THE value of the system: a flag, a number, a date, a text, or a counted reference to an object derived from it; its lifecycle, node serialization, the compare family (`CompareValueEQ` …). No base class, no factory; copying a value (`CloneValue`) and looking one up by text (`FindValue`) are the runtime's, not the variant's. A literal, a property's value, a cell, a sheet parameter are each one; the engine's `ibValue` (+ runtime, factory) and the thin client's (+ a small factory) derive from it. `ibVariantPtr<T>` — a counted, typed holder |
 | `clsid.h`, `fstring`, `fnumber`, `fdatetime`, `fboolean`, `guid`, `stringUtils.h` | `ibClassId`, `ibString` (+ pool, `ibEmptyString`), `ibNumber`, `ibDateTime` (a wall-clock reading, no wx; free-form text read by `fdatetimeParse.cpp` — [date-model.md](public/date-model.md)), `ibBoolean`, `ibGuid`. The core's text is `ibString` throughout; `wxString` meets it only in `fstring.h`, the conversion both ways |
 | `codePage.h` | `ibCodePage` — how a text becomes bytes and back: UTF-8, UTF-16, windows-1251, cp866 by name, the machine's ANSI / OEM pages (UTF-8 off Windows); `Decode` / `Encode` over `ibMemoryBuffer` |
@@ -277,7 +277,7 @@ A headless process that serves **one base** of its **server folder** for the app
 - **Opening:** its base through `CreateFile/ServerAppDataEnv` in `eSERVER_MODE`, then a session of kind `Service` logged into it. A base that does not open or refuses the login is said, and the server ends: the cluster shows that line as the cause.
 - **Who may come in** (`ibServiceExclusivePolicy`, asked at open by `CanOpen` and at every session by `CanAdd`): application servers (`eSERVER_MODE`) share a base with application servers, file bases with file bases — a file-base process (a thin client's file base, the web host) is refused while a server serves the base, and a server while a file base uses it. The row's run mode decides, whatever its kind: a server's thin clients are the server's. What several servers on one base share already lives in it: `sys_session`, `sys_lock`, a job's claim and its clock in `sys_job`.
 - **Journal:** every line about a base carries its name — `(trade1) source …`. The console shows the server's own lines and every warning and error; the running commentary stays in the file.
-- **Its port** (`clientListener`): `WS /<base>/client` and `POST /<base>/client` over the core's HTTP (`core/net`, Asio) — a waiting socket costs a buffer, not a thread. On `127.0.0.1` in the clear, the first free one of 7500–7599 (`ibPort::Workers`, `core/net/ports.h`), said on stdout (`serving <port>`): the clients come in by the cluster's port, TLS there, and the cluster carries them on. `ClientConnections` (backend.conf, 1000) at once; a socket that has not logged in goes 15 s after it opened.
+- **Its port** (`clientListener`): `WS /<base>/client` and `POST /<base>/client` over the core's HTTP (`core/net`, Asio) — a waiting socket costs a buffer, not a thread. On `127.0.0.1` in the clear, the first free one of 7500–7599 (`ibPort::Workers`, `core/net/ports.h`), said on stdout (`serving <port>`): the clients come in by the cluster's port, TLS there, and the cluster carries them on. `ClientConnections` (backend.conf, 1000) at once; a socket that has not connected a client goes 15 s after it opened.
 - **Each person's assistant** (MCP): a server per client (`ibClientHost::GetMcpServer`), answering what that client's port carries over a connection of its own (`ibProtocol::ibMcp`). The server opens no port for it.
 - **Its sessions' tokens end in its route** — `<hex>.<route>` (`ibSessionToken::WithRoute`), the login's Token and the debugger's Channel key alike: only the hex is the bearer and only it is hashed; the route is how the cluster carries a client that comes back to this server.
 - **Stop:** `stop` on stdin, stdin closing (the cluster gone), Ctrl+C, SIGTERM or the console closing raises a flag; the main thread ends the server's session, then closes the base. Started again after a fall it is given `--again`: its first error takes no dump — the first start took one, and a dump at every start would fill the disk while a DBMS stays down.
@@ -307,8 +307,13 @@ A transport between browsers and bases: it holds no forms and runs no code of it
   person's language from the dictionary the thin client reads.
 - **The site** is [the browser client](public/browser-client.md) (`webserver/www/`): native ES modules with no build, the form drawn from the frame as the thin client draws it; a release serves it from its pack `web/www.wpk`.
 - **Transport:** the core's (`core/net`) — Asio (standalone) + llhttp, TLS by Mbed TLS. HTTP serves loopback only; on any other interface plain HTTP only sends the browser on to HTTPS. Answers of 1 KB and more are deflated on `?compress=deflate`; a page of another site (`Origin` not in `Origins`) is refused.
-- **Stop:** Ctrl+C, Ctrl+Break or the console closing — the listeners stop, then every base it opened closes.
-- **Not yet:** web services, running as a service.
+- **A service of the system:** `webserver --install [--dir=…]` (an administrator's) — the Windows service `webserver`
+  («OES Web Server»), started with the system as LocalSystem, `--uninstall` removes it; under systemd a unit runs
+  `webserver --service --dir=…`. One to a machine, as the cluster's; the same door (`core/server/systemService.h`).
+  As a service it serves as by hand: every publication of `web.conf` opened as it starts, an application server's
+  base reached again when its server comes back.
+- **Stop:** Ctrl+C, Ctrl+Break, the console closing, SIGTERM or the service manager — the listeners stop, then every
+  base it opened closes.
 
 ### Entry-point helpers
 
@@ -1066,11 +1071,10 @@ appworkspace.exe / appstudio.exe --file=… (a file base: fileserver, in the cli
                                 └─ InstallUser writes session->m_userInfo
                                      └─ NotifyAuthenticated phases (registry-driven; the application
                                         ran as the base opened):
-                                          1. OnFirstConnect — on the first auth
-                                          2. session->AcquireMetaData() — its own reference
+                                          1. session->AcquireMetaData() — its own reference
                                              (a studio's: an application of its own, loaded and run)
                                              session->EnsureRoot() — CreateRoot(GetMetaData())
-                                          3. OnAuthenticated — session->CompileRoot()
+                                          2. OnAuthenticated — session->CompileRoot()
                                                              + mm->AttachRuntime(s)
                                                                 — main ProcUnit + Execute top-level
                                                              (a failure: the frame's error window —

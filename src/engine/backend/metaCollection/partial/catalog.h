@@ -73,7 +73,7 @@ public:
 	}
 
 	//create associate value 
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const;
 
 #pragma region _form_builder_h_
 	//support form 
@@ -129,7 +129,7 @@ protected:
 	virtual ibValuePtr<ibValueRecordDataObjectHierarchyRef> CreateObjectRefValue(ibObjectMode mode, const ibGuid& guid = ibNullGuid) const;
 
 	//create object data with meta form
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
 	//load & save metaData from DB
 
@@ -274,7 +274,7 @@ public:
 	// GetCurrentObjectFormId below picks Catalog's eFormObject /
 	// eFormFolder based on m_objMode.
 protected:
-	virtual ibFormId GetCurrentObjectFormId() const override {
+	virtual ibFormType GetCurrentObjectFormId() const override {
 		return m_objMode == ibObjectMode::OBJECT_ITEM
 			? ibValueMetaObjectCatalog::eFormObject
 			: ibValueMetaObjectCatalog::eFormFolder;
@@ -282,7 +282,7 @@ protected:
 public:
 
 	//support actionData
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType);
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType);
 	virtual void CallAsAction(const ibActionId& lNumAction, ibBackendValueForm* srcForm);
 
 protected:

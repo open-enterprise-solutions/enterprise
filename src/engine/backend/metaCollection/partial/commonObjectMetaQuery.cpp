@@ -29,13 +29,12 @@
 #include "backend/query/provider/database/structure/structureBatch.h" // ibStructureBatch — per-table DDL/seed batch the Process* fill
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot / SnapshotOf — declarative structure (the differ's input)
 
-// By the APPLICATION'S metaId — the application's own (package 0) named as always, a package's with its id in front.
+// By the APPLICATION'S metaId — the application's own (package 0) named as always, a package's with its number after
+// (ibPhysicalName).
 ibString ibValueMetaObjectRecordDataRef::GetPhysicalTableName() const
 {
-	const ibString& className = GetClassName();
 	ibASSERT(m_metaId != 0);
-	return ibString::Format(ibT("%s%lld"),
-		className, static_cast<long long>(GetAppMetaId()));
+	return ibPhysicalName(GetClassName(), GetAppMetaId());
 }
 
 // --- value(<Kind>.<Name>.<Member>) resolution (L4-1 literal reference constant) ------------------------------
@@ -117,10 +116,8 @@ bool ibValueMetaObjectRecordDataHierarchyMutableRef::ResolveQueryConstant(const 
 
 ibString ibValueMetaObjectRegisterData::GetPhysicalTableName() const
 {
-	const ibString& className = GetClassName();
 	ibASSERT(m_metaId != 0);
-	return ibString::Format(ibT("%s%lld"),
-		className, static_cast<long long>(GetAppMetaId()));
+	return ibPhysicalName(GetClassName(), GetAppMetaId());
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -437,6 +434,8 @@ const ibMetaData* ibRegisterDataQueryable::GetMetaData() const { return m_meta->
 const ibValueMetaObjectGenericData* ibRegisterDataQueryable::GetSourceMetaObject() const { return m_meta; }   // the metaobject behind the source (front reads its icon)
 const ibUniqueKey& ibRegisterDataQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }       // …its key and number, off the same m_meta
 ibQueryId ibRegisterDataQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
+ibClassId ibRegisterDataQueryable::GetClassType() const { return recordKey_to_clsid(m_meta->GetAppMetaId(), clsid_metaclass(m_meta->GetClassType())); }   // as ibCtorMetaValueTypeRecord makes it
+bool ibRegisterDataQueryable::CanRead() const { return m_meta->AccessRight_Show(); }   // a reading of the register asks it (ibComputedRegisterQueryable)
 // Uniqueness key (UPSERT match): recorder + line number + period for a recorder-based register
 // (its dimensions are data); period + dimensions for an information register. The queryable is
 // the authority — no per-column / per-attribute flag. (docs/private/query-language-arc.md §22.1)

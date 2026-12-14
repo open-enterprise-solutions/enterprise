@@ -299,6 +299,12 @@ bool ibIsMcpInApplication()
 	return session != nullptr && session->GetKind() != ibSessionKind::Studio;
 }
 
+bool ibIsMcpWatched()
+{
+	const ibSession* const session = ibSession::Current();
+	return session == nullptr || session->GetKind() != ibSessionKind::Assistant;
+}
+
 ibFailureToCaller::ibFailureToCaller(ibSession* session) : m_session(session)
 {
 	m_session->SetProcessingBackendError(true);
@@ -1122,7 +1128,8 @@ void SayValue(const ibDataNode& stored, const ibMetaData* metaData, ibDataNode& 
 
 // …AND TAKEN IN THE SAME WORDS, made of the type `typed` holds, as typed text is: a value packed as a row stores it taken
 // as it is, a Boolean and a number as they are, a text looked for in the type (an enumeration's member by its name, a
-// date read from it) unless the type holds a string. No type (nothing to read it in) — the value as said. `whose` names
+// date read from it) unless the type holds a string. Nothing said — null, or an empty text where the type holds none — is
+// the type's own empty value, never looked for (#876). No type (nothing to read it in) — the value as said. `whose` names
 // what holds that type, for the refusal. Whether the value is OF the type is the caller's question, asked in its words.
 bool ReadValue(const ibDataNode& item, const ibBackendTypeFactory* typed, const ibMetaData* metaData,
 	const ibString& whose, ibValue& value, ibString& refusal)
@@ -1134,9 +1141,15 @@ bool ReadValue(const ibDataNode& item, const ibBackendTypeFactory* typed, const 
 			switch (said->Kind()) {
 			case ibDataKind::Bool:   value = ibValue(said->AsBool());   break;
 			case ibDataKind::Number: value = ibValue(said->AsNumber()); break;
+			case ibDataKind::Empty:
+				if (typed != nullptr)
+					value = typed->AdjustValue();
+				break;
 			case ibDataKind::String:
 				if (typed == nullptr || typed->GetTypeDesc().ContainType(g_valueStringCLSID))
 					value = ibValue(said->AsString());
+				else if (said->AsString().IsEmpty())
+					value = typed->AdjustValue();
 				else {
 					std::vector<ibValue> found;
 					if (typed->AdjustValue().FindValue(said->AsString(), ibChoiceCondition(), found) && !found.empty())
@@ -1218,7 +1231,9 @@ ibDataValue SayChoices(const ibPropertyChoices* property)
 // …AND TAKEN IN THE SAME WORDS, each value made of the type of the field the switch stands in, as typed text is: a text
 // looked for in it (an enumeration's member by its name, a date read from it), a value packed as a row stores it taken as
 // it is. One of another type is refused with the type it should be — never cleared behind the caller's back, as a list
-// left from another type is (ibPropertyChoices::SetValue, which holds the rest to the type's qualifiers). A presentation
+// left from another type is (ibPropertyChoices::SetValue, which holds the rest to the type's qualifiers). NOTHING SAID
+// is the type's own empty value - null, and an empty text where the type is not a text: an "All" item's empty reference.
+// It is never looked for: every member holds an empty text, and the first of them was taken (#876). A presentation
 // is a caption: every language at once where the application declares several (ibMcpCaptionInEveryLanguage); one that is
 // the value's own text is kept as none, as a script's (ibPropertyChoices::SetDataValue). Sent raw, a number went in as an
 // empty node and every value was lost while the call answered ok (2026-11-24, driving a form over MCP).
@@ -1239,7 +1254,8 @@ bool ReadChoices(const ibPropertyChoices* property, const ibDataValue& given, ib
 		return true;   // none: the switch offers nothing
 	if (given.Kind() != ibDataKind::Array) {
 		refusal = ibMcpText("A switch's items are a list, in order: [{\"value\": <a value of the field's type>, "
-			"\"presentation\": \"<its text; empty for the value's own>\"}]. An empty list empties it.");
+			"\"presentation\": \"<its text; empty for the value's own>\"}]. A null value is the type's empty one, as an \"All\" "
+			"item has. An empty list empties it.");
 		return false;
 	}
 

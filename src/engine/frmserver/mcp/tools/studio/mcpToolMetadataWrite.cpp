@@ -2502,7 +2502,8 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 
 	// A NEIGHBOUR'S VALUE FROM WHAT THE CALLER WROTE. Text is looked for, as a form's field looks for typed
 	// text (FindValue: a reference by code or description, a number or a date read from it); what JSON
-	// cannot say comes packed. Anything else is the empty value.
+	// cannot say comes packed. Nothing said - null or an empty text - is the type's empty value, as a field
+	// cleared is (ibFieldViewInput): FindValue lists every value for an empty text (#876).
 	static ibValue ValueOf(const ibMetaData* metaData, const ibValueMetaObjectAttributeBase* neighbour,
 		const ibDataNode& values, const ibString& name)
 	{
@@ -2517,12 +2518,14 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 			case ibDataKind::Bool:   return ibValue(said->AsBool());
 			case ibDataKind::Number: return ibValue(said->AsNumber());
 			case ibDataKind::String: {
+				if (said->AsString().IsEmpty())
+					return neighbour->AdjustValue();
 				std::vector<ibValue> found;
 				if (neighbour->AdjustValue().FindValue(said->AsString(), ibChoiceCondition(), found) && !found.empty())
 					return found.front();
 				return neighbour->AdjustValue(ibValue(said->AsString()));
 			}
-			default: return ibValue();
+			default: return neighbour->AdjustValue();
 		}
 	}
 

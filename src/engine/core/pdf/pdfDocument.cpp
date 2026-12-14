@@ -12,12 +12,15 @@
 #include "core/pdf/pdfDocument.h"
 
 #include <hpdf.h>
+#include <lodepng.h>   // a picture's pixels, for libharu has no PNG reader of its own here
+#include <map>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <ostream>
 #include <string>
+#include <tuple>    // a picture's image by its bytes and the size it is drawn at (m_images)
 #include <vector>
 
 namespace {
@@ -131,6 +134,8 @@ public:
 	HPDF_Page m_page = nullptr;
 	double m_pageHeight = 0;
 	bool m_clipped = false;
+
+	std::map<std::tuple<const void*, int, int>, HPDF_Image> m_images;   // a picture's bytes and size → the document's image of it (DrawPicture)
 };
 
 ibPdfDocument::ibPdfDocument(std::ostream& output)
@@ -280,6 +285,47 @@ void ibPdfDocument::DrawRectangle(double x, double y, double width, double heigh
 	HPDF_Page_Rectangle(state.m_page, static_cast<HPDF_REAL>(x), state.Y(y + height),
 		static_cast<HPDF_REAL>(width), static_cast<HPDF_REAL>(height));
 	HPDF_Page_Fill(state.m_page);
+}
+
+void ibPdfDocument::DrawPicture(const ibPicture& picture, double x, double y, double width, double height)
+{
+	ibPdfDocumentState& state = *m_state;
+	if (state.m_page == nullptr || width <= 0 || height <= 0 || !picture.IsOk())
+		return;
+	// The picture at twice the size it takes on the page, or at its own when that is larger (ibPicture::Scale): a drawing
+	// drawn at it, a PNG scaled to it — one with more pixels than that is itself, none of them lost.
+	const ibSize own = picture.GetSize();
+	const ibSize twice(std::max(1, (int)std::lround(width * 2)), std::max(1, (int)std::lround(height * 2)));
+	const ibSize size = own.m_width >= twice.m_width && own.m_height >= twice.m_height ? own : twice;
+	const auto key = std::make_tuple(picture.GetData().GetData(), size.m_width, size.m_height);
+	auto known = state.m_images.find(key);
+	if (known == state.m_images.end()) {
+		const ibPicture png = picture.Scale(size);
+		std::vector<unsigned char> rgba;
+		unsigned int w = 0, h = 0;
+		HPDF_Image image = nullptr;
+		if (png.IsOk() && lodepng::decode(rgba, w, h, static_cast<const unsigned char*>(png.GetData().GetData()), png.GetData().GetDataLen()) == 0
+			&& w > 0 && h > 0) {
+			std::vector<HPDF_BYTE> rgb(static_cast<size_t>(w) * h * 3), alpha(static_cast<size_t>(w) * h);
+			bool opaque = true;
+			for (size_t at = 0; at < alpha.size(); ++at) {
+				rgb[at * 3] = rgba[at * 4], rgb[at * 3 + 1] = rgba[at * 4 + 1], rgb[at * 3 + 2] = rgba[at * 4 + 2];
+				alpha[at] = rgba[at * 4 + 3];
+				opaque = opaque && alpha[at] == 255;
+			}
+			image = HPDF_LoadRawImageFromMem(state.m_pdf, rgb.data(), w, h, HPDF_CS_DEVICE_RGB, 8);
+			if (image != nullptr && !opaque) {
+				HPDF_Image mask = HPDF_LoadRawImageFromMem(state.m_pdf, alpha.data(), w, h, HPDF_CS_DEVICE_GRAY, 8);
+				if (mask != nullptr)
+					HPDF_Image_AddSMask(image, mask);
+			}
+		}
+		known = state.m_images.emplace(key, image).first;
+	}
+	if (known->second == nullptr)
+		return;
+	HPDF_Page_DrawImage(state.m_page, known->second, static_cast<HPDF_REAL>(x), state.Y(y + height),
+		static_cast<HPDF_REAL>(width), static_cast<HPDF_REAL>(height));
 }
 
 void ibPdfDocument::DrawLine(double x1, double y1, double x2, double y2)

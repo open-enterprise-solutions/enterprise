@@ -63,10 +63,10 @@ const ibDateTime kDay1(2025, 7, 1, 10, 0, 0);
 const ibDateTime kDay2(2025, 7, 2, 10, 0, 0);
 const ibDateTime kDay3(2025, 7, 3, 10, 0, 0);
 
-// The role's row filter: of the invoices, the one numbered INV-1; every other source as it is.
+// The role's row filter: of the invoices, the one numbered INV-1; every other source as it is - told by its type.
 const ibString kOneInvoice =
 	wxT("Procedure OnAccessRead(Source, Operation, Allowed) {\n")
-	wxT("\tif (Source == \"Document.Invoice\") {\n")
+	wxT("\tif (Source.Type == Type(\"DocumentRef.Invoice\")) {\n")
 	wxT("\t\tSource = Source.Where(Function(x) { return x.Number == \"INV-1\"; });\n")
 	wxT("\t}\n")
 	wxT("\tAllowed = true;\n")
@@ -787,6 +787,30 @@ TEST_F(DocumentJournalFix, ARowFilterOnADocumentHoldsInTheJournal) {
 	ASSERT_EQ(refs.size(), 2u);
 	for (const ibValue& shown : { kept, another })
 		EXPECT_NE(std::find_if(refs.begin(), refs.end(), [&shown](const ibValue& ref) { return Same(ref, shown); }), refs.end());
+}
+
+// ⭐ A SOURCE IS TOLD BY ITS TYPE, NOT BY A NAME GUESSED AS TEXT: a handler that compares `Source` with
+// "Document.Invoice" raises, and the read is refused. Such a name, written wrong, matched nothing and left the
+// source unrestricted (2026-12-14).
+TEST_F(DocumentJournalFix, ASourceComparedWithItsNameIsRefused) {
+	Write(invoice, kDay1, ibValue(ibT("INV-1")));
+	Write(invoice, kDay2, ibValue(ibT("INV-2")));
+	ASSERT_TRUE(invoice->SetRight(wxT("Read"), role->GetAppMetaId(), true));
+
+	const std::shared_ptr<ibSession> session = SessionInRole(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed) {\n")
+		wxT("\tif (Source == \"Document.Invoice\") {\n")
+		wxT("\t\tSource = Source.Where(Function(x) { return x.Number == \"INV-1\"; });\n")
+		wxT("\t}\n")
+		wxT("\tAllowed = true;\n")
+		wxT("}\n"));
+	ASSERT_NE(session, nullptr);
+	const RootCleared cleared{ session.get() };
+	ibSessionScope bound(session.get());
+
+	ibDataQueryBuilder read;
+	read.From(invoice->GetQueryable());
+	EXPECT_THROW((void)read.Execute(ibReadPageRequest()), ibBackendAccessException);
 }
 
 // ⭐ OVER MCP, AS AN ASSISTANT BUILDS ONE: `metadata_create` makes the journal and the documents, `metadata_bind`

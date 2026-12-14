@@ -60,7 +60,7 @@ class FRMSERVER_API ibValueControl : public ibValueFrame {
 	/**
 	* Get type form
 	*/
-	virtual ibFormId GetTypeForm() const;
+	virtual ibFormType GetTypeForm() const;
 
 	
 	// ⭐ AVAILABLE — what the feature options of this base say, asked by every place that draws or offers an

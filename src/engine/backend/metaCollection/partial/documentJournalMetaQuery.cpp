@@ -183,7 +183,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibDocumentJournalQuerya
 
 ibString ibDocumentJournalQueryable::GetQueryTableName() const
 {
-	return ibString::Format(ibT("%s%lld"), m_meta->GetClassName(), static_cast<long long>(m_meta->GetAppMetaId()));
+	return ibPhysicalName(m_meta->GetClassName(), m_meta->GetAppMetaId());
 }
 
 const ibUniqueKey& ibDocumentJournalQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
@@ -384,7 +384,7 @@ ibPictureId ibDocumentJournalSource::GetRowPicture(const ibRowMetaValues& rowVal
 
 // A document's list's commands - every document's are the same, so the first one listed says them. Asked with the
 // journal's form id, which a document's set does not depend on.
-void ibDocumentJournalSource::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibDocumentJournalSource::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	const std::vector<const ibValueMetaObjectDocument*> documents = m_meta->GetDocuments();
 	if (!documents.empty())

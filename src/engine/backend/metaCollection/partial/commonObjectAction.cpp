@@ -149,7 +149,7 @@ ibPictureId ibValueMetaObjectRecordDataHierarchyMutableRef::GetRowPicture(const 
 // metaobject so a metadata-blind dynamic list reaches it through the source descriptor. Execute is BY KEY (the
 // front-owned row's handle) + srcForm (parent / to refresh). Hierarchy adds AddFolder, Document adds Post.
 // ---------------------------------------------------------------------------------------------------------
-void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// ⭐ THE KEYS, the same in every list (Max, 2026-11-30): Insert adds, F9 copies, F2 changes, Delete takes the row away
 	// — here by MARKING it, which can be taken back; the record goes for good only with Shift+Delete.
@@ -249,7 +249,7 @@ void ibValueMetaObjectRecordDataMutableRef::ShowValueByKey(const ibUniqueKey& ke
 // column), so a flat catalog reaching here shows none. eAddFolder opens a NEW folder form; the rest goes to the
 // base. NOTE: parent-nesting (create inside the selected folder) is model-side (ResolveParentForNew reads the
 // node) — the key-only command interface creates at root for now; the opened form lets the user set parent.
-void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	// AddFolder goes FIRST (as in the legacy folder list), then the writeable base set. Only the
 	// folders-and-items arrangement offers it: an ITEM hierarchy (a chart of accounts) is a flat list plus
@@ -313,7 +313,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionId id
 // (document movements) shows none. Execute / open run through the RECORD MANAGER (by the row's key-pair). Select =
 // the composite record key. Lifted from ibValueListRegisterObject.
 // ---------------------------------------------------------------------------------------------------------
-void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	if (HasRecorder())   // recorder-based register (document movements) — no independent commands
 		return;

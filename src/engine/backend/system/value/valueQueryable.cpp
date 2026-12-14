@@ -25,6 +25,8 @@
 #include "backend/compiler/procUnit.h"                            // InvokeLambdaWith2Args — run the Join result-selector in RAM
 #include "backend/compiler/procContext.h"                         // ibRunContext — captured-frame name lookup
 #include "backend/compiler/typeCtor.h"                            // SYSTEM_TYPE_REGISTER
+#include "backend/objCtor.h"                                      // ibCtorMetaValueType — the type a source's row is (Source.Type)
+#include "backend/metaCollection/genericData.h"                   // the source's metaobject, asked for that type
 #include "backend/backend_exception.h"
 #include "core/stringTokenizer.h"                                 // ibStringTokenize — a source's name, a segment at a time
 
@@ -923,7 +925,7 @@ static ibJoinCompareOp JoinOpFromCompare(ibQueryCompareOp c)
 }
 
 ibValueQueryDecorator::ibValueQueryDecorator(ibDataQueryBuilder* target, const std::shared_ptr<const ibBackendQueryable>& source, const ibString& sourceName)
-	: ibValue(ibValueTypes::TYPE_VALUE), m_target(target), m_source(source), m_sourceName(sourceName)
+	: ibValueStaticMembers(ibValueTypes::TYPE_VALUE), m_target(target), m_source(source), m_sourceName(sourceName)
 {
 	// No own builder, no policy dance: the target IS the (already policy-nulled) main query, so folding
 	// Join/Where in here and running it does NOT re-enter the policy — no recursion.
@@ -1091,12 +1093,27 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 	}
 }
 
+void ibValueQueryDecorator_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
+{
+	helper.AppendProp(ibT("Type"), true, false, 0);
+}
+
+// The type that names one row of the source — the source's own answer (ibBackendQueryable::GetClassType).
+bool ibValueQueryDecorator::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (lPropNum != 0)
+		return false;
+	pvarPropVal = new ibValueType(m_source != nullptr ? m_source->GetClassType() : 0);
+	return true;
+}
+
 bool ibValueQueryDecorator::CompareValueEQ(const ibVariant& cParam) const
 {
-	// Source = "Document.Receipt" — a module identifies the source by its canonical FULL NAME
-	// string ("<ClassName>.<Name>", GetFullName), which the policy passes as m_sourceName.
-	if (cParam.m_typeClass == ibValueTypes::TYPE_STRING)
-		return m_sourceName == cParam.GetString();
+	const ibMetaData* const metaData = m_source != nullptr ? m_source->GetMetaData() : nullptr;
+	const ibClassId classType = m_source != nullptr ? m_source->GetClassType() : 0;
+	const ibCtorMetaValueType* const ctor = metaData != nullptr && classType != 0 ? metaData->GetTypeCtor(classType) : nullptr;
+	ibBackendRuntimeException::Error(_("A source is not compared: its type is - Source.Type = Type(\"%s\")"),
+		ctor != nullptr ? ctor->GetClassName() : m_sourceName);
 	return false;
 }
 

@@ -255,7 +255,7 @@ class DESKGUI_API ibDataViewColumnBase : public wxSettableHeaderColumn
 public:
 	// ctor for the text columns: takes ownership of renderer
 	ibDataViewColumnBase(ibDataViewRenderer* renderer,
-		unsigned int model_column)
+		ibModelId model_column)
 	{
 		Init(renderer, model_column);
 	}
@@ -263,7 +263,7 @@ public:
 	// ctor for the bitmap columns
 	ibDataViewColumnBase(const wxBitmapBundle& bitmap,
 		ibDataViewRenderer* renderer,
-		unsigned int model_column)
+		ibModelId model_column)
 		: m_bitmap(bitmap)
 	{
 		Init(renderer, model_column);
@@ -272,7 +272,7 @@ public:
 	virtual ~ibDataViewColumnBase();
 
 	// getters:
-	unsigned int GetModelColumn() const { return static_cast<unsigned int>(m_model_column); }
+	ibModelId GetModelColumn() const { return m_model_column; }
 
 	// ITS PARENT IS THE GROUP THAT HOLDS IT — the same word a group uses for its own
 	// holder, so a member of either kind answers "who is above me" the same way.
@@ -306,7 +306,7 @@ public:
 protected:
 
 	ibDataViewRenderer* m_renderer;
-	int                      m_model_column;
+	ibModelId                m_model_column;
 	wxBitmapBundle           m_bitmap;
 
 	// The GROUP this column is an element of — its only link upwards. Set when a group
@@ -316,7 +316,7 @@ protected:
 private:
 
 	// common part of all ctors
-	void Init(ibDataViewRenderer* renderer, unsigned int model_column);
+	void Init(ibDataViewRenderer* renderer, ibModelId model_column);
 };
 
 // ---------------------------------------------------------
@@ -916,7 +916,7 @@ public:
 	}
 
 	ibDataViewItem GetItem() const { return m_item; }
-	int GetColumn() const { return m_col; }
+	ibModelId GetColumn() const { return m_col; }
 	ibDataViewModel* GetModel() const { return m_model; }
 
 	const ibVariant& GetValue() const { return m_value; }
@@ -980,13 +980,13 @@ public:
 		void SetItem(const ibDataViewItem& item) { m_item = item; }
 #endif // WXWIN_COMPATIBILITY_3_0
 
-	void SetColumn(int col) { m_col = col; }
+	void SetColumn(ibModelId col) { m_col = col; }
 	void SetEditCancelled() { m_editCancelled = true; }
 
 protected:
 
 	ibDataViewItem      m_item;
-	int                 m_col;
+	ibModelId           m_col;
 	ibDataViewModel* m_model;
 	ibVariant           m_value;
 	ibDataViewColumn* m_column;

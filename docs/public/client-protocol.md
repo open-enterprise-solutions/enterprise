@@ -41,9 +41,9 @@ browser's `DecompressionStream("deflate-raw")`); a packet begins `OES1`, a defla
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `login` | `User`, `Password`, `Mode` (1 workspace — the default, 2 studio), `Protocol` (the newest version the client speaks, 1 if absent), `Features` (what this client accepts; `resume` opts into the slot below), `Read` (the schemas the client reads right after its start, each `{Schema}`) | `Client`, `Protocol` (the version both speak), `Features` (what the server offers; `resume` when a dropped workspace is kept), `Token` (that workspace only, once), `Locale` (the base's language: the client's own words are said in it, [translations.md](translations.md)), `FullName` (the person the session is, as the client greets them: the user's full name, else their name; empty in a base with no users), `Read` (each schema of the login's `Read` the server built, as `schema` answers it, with its `Schema`), and the frame |
+| `connect` | `Mode` (1 workspace — the default, 2 studio), `Protocol` (the newest version the client speaks, 1 if absent), `Platform` (the platform's version with its build, `2.0.0.3164`; the browser's page names its web server's) — no `Client` | `Client` — the client made, its session anonymous: nobody is in it until the login lets a person in; `Protocol` (the version both speak), `Platform` (the server's), `Users` — the names the login window offers, read in that session, `Locale` — the base's language, the one the login window speaks |
+| `login` | `Client` (the one `connect` made), `User`, `Password`, `Features` (what this client accepts; `resume` opts into the slot below), `Read` (the schemas the client reads right after its start, each `{Schema}`) | `Client`, `Protocol` (the version both speak), `Features` (what the server offers; `resume` when a dropped workspace is kept), `Token` (that workspace only, once), `Locale` (the base's language: the client's own words are said in it, [translations.md](translations.md)), `FullName` (the person the session is, as the client greets them: the user's full name, else their name; empty in a base with no users), `Read` (each schema of the login's `Read` the server built, as `schema` answers it, with its `Schema`), and the frame |
 | `login` | `Token` and no `User`, only while that client is detached | the same `Client`, `Protocol`, `Features`, and no frame and no new `Token`. The next `frame` `{Since}` is the patch |
-| `users` | — (before the login, no `Client`) | `Users` — the names the login window offers, `Locale` — the base's language, the one the login window speaks |
 | `logout` | `Client` | — |
 | `frame` | `Client` | the frame |
 | `schema` | `Client`, `Schema`, `Args` (what of it, when the schema takes it) | what the schema shows |
@@ -63,6 +63,27 @@ browser's `DecompressionStream("deflate-raw")`); a packet begins `OES1`, a defla
 | `mcp` | `Client`, `Command` and its fields (protocol 7) | never the frame — [The assistant](#the-assistant) |
 | `addresses` | — (no `Client`) | `Addresses` — the base's web addresses, each `Id`, `Path`; the connection is told each change — [Web addresses](#web-addresses) |
 | `serve` | `Address` (an entry's `Id`), `Prefix`, `Method`, `Path`, `Query`, `Headers`, `Body` (no `Client`) | `Status`, `Headers`, `Body` — never the frame — [Web addresses](#web-addresses) |
+
+**A login is two calls (protocol 11, whatever version a client speaks).** `connect` makes the client and its session,
+anonymous; the client is asked nothing but its `login` and its `logout` until a person is let in — any other call naming
+it is 410. A person is let into it once: a `login` refused — the name, the password, a start that refused, anything
+but let in — ends the client and its session, and the next try connects again; a `login` naming a client already let in
+is refused, and the client goes on as it was. A client nobody logs into goes after 10 minutes, whatever its connection.
+A base with users and no name given shows the login window at once; a base with none logs in with an empty name.
+
+**A person's login has three answers**, at `connect` and at `login` alike: let in; 401 — the name or the password, the
+only answer that shows the login window; and 500 for whatever else kept the person out, in words — another build, a
+client gone or let in already, a full server, a base that let nobody in. A client says the last as one thing: it could
+not log in, and why. (403, a start that refused, has said itself.) A token's `login` is no person's: it takes a session
+back, and one gone is 410.
+
+**Two builds meet at `connect`.** A client names its `Platform` — the platform's version with its build — and the server
+refuses another, saying both; the server names its own, and the client compares it the same, so a server older than the
+check, which names none, is refused by the client. The browser's page names its web server's — the page is its, served
+as `src/platform.js` — so a web server and an application server of different builds are told apart too; a client that
+names none is compared by nobody. A client below 11
+logs in without `connect` and is refused, saying both protocol versions. A server below 11 answers `connect` as no such
+method or closes the socket: the client says the server is of another build.
 
 `login`'s `Read` saves the start's own reads: the studio names the debugger's store (`Schema` 15), which was a
 call of its own at every start. A schema the server does not know, the person has no right to, or that could not be
@@ -106,16 +127,24 @@ journal's rows are fetched by the tab, newest first: `fetch {Tab, Request}` with
 epoch, 0 — no bound), `Level`, `User`, `Session`, `Source`, `Event`, `Ref`, `Search` (a part of the message), `Offset`,
 `Count`; each row `Time`, `Level`, `Session`, `User`, `Host`, `Source`, `Event`, `Message`, `Ref`, `RefMeta`. A row's
 object is opened by event `Open {Ref, RefMeta}`. A spreadsheet document's
-`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says: drawn with its grid lines
+`View` is a gridbox's node — its `State` with `GridLines` and `Headers` as the document says, and `ReadOnly` when it takes no
+edits now — said in every frame, so a sheet a module makes read-only or editable while it is on show turns so with
+the sheet the client holds, nothing fetched again (a form's gridbox and a template being edited the same): drawn with its grid lines
 where `GridLines` is set, and with the labels round it where `Headers` is (a template being edited sets both); a form's
 gridbox sets neither and is drawn with nothing at its sides — and its sheet is fetched by the
 tab (`fetch {Tab}`);
 with no `Version` the sheet is read once. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
 stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,
 `col` from 0, `value` as shown, `style` — its look's place in `styles`), `rows` and `cols` (`areas`, `breaks`, `sizes`,
-`groups`), `freeze` — its `Rows`, the `Version` it was read at, and `ReadOnly` when the document takes no edits; a cell
+`groups`), `drawings` over the cells (each a box: `from` and `to` — `row`, `col`, `rowOffset`, `colOffset`; `name`;
+`border` — the line round it, as a cell's edge; `type` — what it shows, none or 0 a picture; `content` — the type's: a
+picture's `size`, 0 stretched, 1 proportional, 2 its own, its `picture`, a PNG's or an SVG's bytes, and its `source`,
+where it comes from as a picture property stores it, a file's without its bytes; a type a client does not know is drawn
+as its box alone), `freeze` — its `Rows`, on to its drawings' corners, and the `Version` it was read at; the first part of a
+template's, or of a sheet being edited, adds `Pictures` and `ClassPictures`, what a picture of it is chosen from, as a
+picture property's row; a cell
 or a field absent is the default. Whole, or the part of its rows `{Anchor, Count}` asks for (`Anchor` from 0; no
-`Count` — to the end): the cells, heights and breaks in those rows and the areas and groups that start in them, with
+`Count` — to the end): the cells, heights and breaks in those rows and the areas, groups and pictures that start in them, with
 the sheet's end (its largest break), the columns' bands and `freeze` whatever the rows. A sheet edited on the client
 goes back in the same form, whole — event `Change {Sheet}` — or a part of its rows, `Change {Sheet, Anchor, Count}`,
 which takes the place of those rows. A
@@ -197,9 +226,10 @@ parameters' window. A description's `path` is read whether it arrives as a field
 object read from JSON).
 A switch's `ibPropertyChoices` row carries its items as its `Value` (`rows`, each `value` — the item's value as a value
 is written — and `presentation`, its text in every language) and, as optional fields, the field's `Type` and `Values` —
-the values a finite type has (a Boolean, an enumeration), each `Value` as a row stores it and `Presentation`. The
-client's window offers those to pick and reads any other value as typed; the edited items go back through the row's
-`Set`.
+the values a finite type has (a Boolean, an enumeration), each `Value` as a row stores it and `Presentation` — and
+`EmptyValue`, the type's empty value as a row stores it, where none of `Values` is it (an enumeration's: what an "All"
+item writes). The client's window offers those to pick and reads any other value as typed; the edited items go back
+through the row's `Set`.
 A control's `ibPropertySource` row (its Data source) carries what its source window may offer as optional fields:
 `SourceDataType` — an `ibSourceDataType`, the server's: `Table` 0, `TableColumn` 1 (of the table its table box is
 bound to), `Attribute` 2 — and `Sources`, the window's tree, already filtered by it. The tree's rows are the attribute
@@ -403,7 +433,7 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 1 Message | `Text`, `Caption`, `Style` | `Button`: 2 Yes, 8 No, 4 OK, 16 Cancel |
 | 2 Choice | `Caption` and items: `Id`, `Caption`, `Picture`, `Selected`; `Quick` — dropped under the field pressed, not a window | `Id` — one of those offered |
 | 4 Edit | `Command` (7–11): done to the field under the client's focus | nothing |
-| 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded | `File` — its id; none — cancelled |
+| 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded; with `File` — that file of the session's, taken down (`download`) where the person chooses, offered under `Name` | `File` — its id; with `File` asked, `Done`; none — cancelled |
 | 6 Generation | `Picture` and items: `Id`, `Caption`, `Picture` — the objects this one generates | `Id` — the one to base a new one on; none — cancelled |
 | 7 ViewMode | `Picture`, `Mode` (0 tree, 1 hierarchical, 2 list) — the one in force | `Mode` — the one chosen; none — cancelled |
 | 9 Menu | items: `Id`, `Caption`, `Checked`, `Enabled` (false — greyed) and their own items — a submenu; a popup menu where the mouse is | `Id` — the item picked; none — dismissed |
@@ -466,7 +496,7 @@ made after the answer's frame was drawn (a report composed in the background) is
 
 A login's start is such work too: what changes after its frame was drawn can be told before the login's answer has
 given the client its `Client`. The client asks for its frame once that answer is in — never with no `Client`, which is
-refused (401).
+refused (410).
 
 A notification begins `{"jsonrpc":"2.0","method":` — where an answer has its `id` — and a client tells the two apart
 by that, whatever the length.
@@ -636,12 +666,12 @@ activity says `detached until HH:MM:SS` — the moment the window ends — so an
 once. A value above 30 minutes is 30 minutes. The window is a workspace that logged in on a WebSocket. A studio,
 an HTTP client, and `Resume` 0 get no `Token` and no `resume` feature.
 
-While the window is armed, a call that names `Client` is 401. An HTTP client is the login that arrived with no
+While the window is armed, a call that names `Client` is 410. An HTTP client is the login that arrived with no
 connection; a null connection on a client that had a socket is the drop, and it does not admit another socket.
 `login` `{Token}` binds the new socket and returns the
 same `Client` and no frame. The next `frame` `{Since}` is the patch. A token presented while the client is still
-attached is 401 and does not move the session. An unknown, malformed or expired token is 401. While attached, a
-WebSocket call whose connection is not the one that logged in is 401, including one that repeats the last id.
+attached is 410 and does not move the session. An unknown, malformed or expired token is 410. While attached, a
+WebSocket call whose connection is not the one that logged in is 410, including one that repeats the last id.
 
 `Token` is 32 bytes from a CSPRNG, returned once, on the password `login`. The server stores SHA-256 of it and
 compares that digest in constant time. The answer of `login` `{Token}` does not carry a new token.
@@ -658,7 +688,7 @@ Only a client that named `resume` in `login`'s `Features`, and only when the ser
   One slot on that client. Not written to the base. Not replaced by `login` `{Token}`.
 - **Keyed by** the client and that id.
 - **Cleared** when a newer id is answered (the slot then holds that call), and when the session ends. A detached
-  401 is not stored.
+  410 is not stored.
 - **Same id, same method and params:** the stored text is returned and the call is not run.
 - **Same id, different method or params:** 400, not run, and the stored text stays.
 - **An id lower than the last one answered:** 400, not run.
@@ -675,11 +705,12 @@ are HTTP's by meaning; where two reasons share one, the method tells them apart.
 | Code | Why |
 |---|---|
 | 400 | a parameter missing or malformed |
-| 401 | `login`: the user, the password, or a token that is unknown, expired, or presented while the client is still attached. Any other call: no such client, a session that is gone, a detached client, or a connection that is not the one logged in — log in anew |
+| 401 | `login`: the user or the password, or too many wrong ones in a row — and nothing else; the one refusal that shows the login window |
 | 403 | no right to it; `login`: the application refused to start |
 | 404 | no such schema, command, item, tab, file, part or request |
-| 409 | not now: the active document does not take the command; `login`: the server could not take the session in yet — log in again |
-| 500 | the server could not do it |
+| 409 | not now: the active document does not take the command |
+| 410 | no such client, a session that is gone, a client nobody is let into yet, a detached client, a connection that is not the one logged in, a token that is unknown, expired or presented while the client is still attached, or the connection closed under the call — connect and log in anew |
+| 500 | the server could not do it; `connect` and a person's `login`: whatever kept the person out that is not the name or the password — another platform build, a client below 11, a client gone or let in already, a full server, a base that let nobody in (its users unreadable, its registry down) — in words |
 | 520 | the engine raised an exception doing it: `message` is its words, for the person — a read that failed. A client raises it as its own |
 
 An HTTP status answers only what comes before the protocol: no base at the address (404), a notification (204).

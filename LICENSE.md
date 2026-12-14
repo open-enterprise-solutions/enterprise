@@ -23,9 +23,11 @@ that: trying the platform before deciding. It does not cover live work — keepi
 records, serving customers, anything that is paid for. Once the platform carries real
 operations, that is commercial use.
 
-**Commercial use requires a separate license from the licensor, and it is a license for the
-licensor's build.** Commercial use includes running this software in a business, using it to
-provide a service, or shipping it inside anything you are paid for. A commercial license
+**Once the platform is released, commercial use requires a separate license from the
+licensor, and it is a license for the licensor's build.** Until then, commercial use is granted
+to everyone: see [Before the release](#before-the-release-commercial-use-too). Commercial use
+includes running this software in a business, using it to provide a service, or shipping it
+inside anything you are paid for. A commercial license
 covers releases built and published by the licensor, because then the licensor answers for
 the binary that runs a business — and it is the licensor's build that carries the license
 check. How a build made elsewhere was put together, nobody can say, so nobody can answer for
@@ -56,6 +58,42 @@ one of them into a product of your own is the same act as taking the whole, and 
 governed by the same terms. (It is also harder than it looks: these pieces stand on each
 other — the composer on the query engine, that on the value system, the metadata and the
 session — so what comes away in your hands is usually the platform.)
+
+## Before the release: commercial use too
+
+The platform's 2.0 line is not released yet. Until its first release — version 2.0.0, the
+first one without a pre-release mark such as `-preview` or `-beta` — every build of it is a
+pre-release build, and a pre-release build may be used commercially as well: run a business on
+it, implement it for your customers, keep real records in it, earn from what you build on it.
+The licensor grants this to everyone, in addition to the noncommercial license below, for a
+build the licensor publishes and for one you make from these sources alike.
+
+It is given, not handed over: the platform stays the licensor's. And it is given for a reason.
+A platform is finished by being used, and every hour someone spends on this one, every real
+task put to it, should make it stronger for whoever uses it next.
+
+**No warranty, and no promise about your data.** A pre-release build is unfinished, and it
+comes as it is, like everything under these terms. Nothing promises that a later build opens a
+base an earlier one made; carrying your data forward is your own work. Put it to real tasks
+knowing that.
+
+**What comes back.** Feedback: what broke, what was missing, what got in the way — as
+[issues](https://github.com/open-enterprise-solutions/enterprise/issues) and pull requests.
+Changes you make to the platform itself go back as pull requests, so that there stays one
+platform rather than private copies of it ([below](#one-platform-not-a-field-of-variants)). And
+if you write to the licensor, in a line, that you use it commercially, you will hear when the
+release comes.
+
+**When the release comes.** From the day version 2.0.0 is published, pre-release builds may be
+used commercially for six more months: the window to decide on what terms you go on, and to
+move. After it, commercial use needs a license, as for any release. Fixes go into release
+versions; a pre-release build gets none after the release.
+
+**What this does not grant.** Building a competing platform out of these sources, lifting a
+part of it, the platform under your own brand, and offering the platform itself as a service —
+letting others build their own applications on a platform you host — stay where the rest of
+these terms put them: each needs a license of its own. Implementing for your customers, and
+running what you implemented for them, is not that; it is what this grant is for.
 
 ## One platform, not a field of variants
 

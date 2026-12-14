@@ -96,8 +96,7 @@ TEST(CommandDescriptionMemory, ReadNode_Nothing_IsWiredToNothing)
 }
 
 // A package's command is its application metaId — 56 bits, the package above the metaId. Its hop keeps every one of
-// them, in the blob a copy carries and in the node: cut to 32, it named the application's command of that number
-// (packages.md § 8).
+// them, in the blob a copy carries and in the node: cut to 32, it named the application's command of that number.
 TEST(CommandDescriptionMemory, APackagesHop_KeepsItsWholeNumber)
 {
 	const ibAppMetaId command(ibAppMetaId::kPackageIdEnd - 1, 1005);

@@ -434,10 +434,11 @@ private:
 class FRMCLIENT_API ibDocBottomStatusBar : public ibStatusBar {
 public:
 
-	// The fields, left to right. Message takes what is left; Assistant is sized to its content.
+	// The fields, left to right. Message takes what is left; Versions and Assistant are sized to their content.
 	enum {
 		FieldMessage   = 0,
-		FieldAssistant = 1,
+		FieldVersions  = 1,
+		FieldAssistant = 2,
 		FieldCount
 	};
 
@@ -448,6 +449,10 @@ public:
 		const wxString& name = wxStatusBarNameStr);
 
 protected:
+
+	// A field's text changed. The versions' field (ibProtocol::ibFrame::Version, Platform) takes the width of what it
+	// says, as the browser draws them small beside its title: a native title bar takes no second font.
+	virtual void DoUpdateStatusText(int number) override;
 
 	// The lamp that only the assistant field draws — lit while it says something.
 	virtual void DrawStatusField(wxDC& dc, const wxRect& rect, int n, int flags) override;

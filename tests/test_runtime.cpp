@@ -53,6 +53,8 @@
 #include "backend/system/value/valuePicture.h"     // g_valuePictureCLSID — the type of a value list's picture
 #include "core/picturePredefined.h"                  // g_picErrorCLSID — an engine picture PictureLib names
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
+#include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
+#include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
@@ -4517,6 +4519,62 @@ TEST_F(FormRuntime, AFormScriptWritesThroughDataSource) {
 	EXPECT_EQ(got.GetInteger(), 3);
 }
 
+// Reading `Opened` is the engine's own step that runs a form's event, as Show runs beforeOpen.
+class EventRunner : public ibValue {
+public:
+	explicit EventRunner(const ibValueForm* form) : ibValue(ibValueTypes::TYPE_VALUE, false), m_form(form) {}
+	long FindProp(const ibString& strPropName) const override {
+		return strPropName.IsSameAs(wxT("Opened"), false) ? 0 : wxNOT_FOUND;
+	}
+	bool GetPropVal(const long, ibValue& pvarPropVal) override {
+		pvarPropVal = m_form->CallAsEvent(ibString(ibT("beforeOpen")));
+		return true;
+	}
+private:
+	const ibValueForm* m_form;
+};
+
+// A FORM'S EVENT GIVES ITS FAILURE TO WHOEVER RAISED IT (#887). A script that opens a form whose beforeOpen fails stops
+// there, and the run says the failure as it leaves (#794). Kept by the form and answered as false, it was said by
+// nobody - the window did not open, and nothing said why.
+TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
+	auto session = std::make_shared<FramedSession>(wxT("form-event-failure"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_CES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibMetaDataApplicationFile application;
+	auto* const meta = dynamic_cast<ibValueMetaObjectFormBase*>(
+		application.CreateMetaObject(g_metaSharedFormCLSID, application.GetRootMetaObject(), false));
+	ASSERT_NE(meta, nullptr);
+	meta->SetModuleText(wxT("procedure beforeOpen() { var s = New Structure(\"A\", 1); s = s[\"No\"]; }\n"));
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), meta));
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	ibValuePtr<EventRunner> runner(new EventRunner(form));
+	ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+	caller.AddContextVariable(wxT("Form"), runner, false);
+	ASSERT_TRUE(TryCompile(caller, wxT("var opened public; var after public;\nopened = Form.Opened; after = 7;\n")));
+
+	ReportedFailures reported;
+	ibProcUnit unit;
+	ibString error;
+	EXPECT_FALSE(RunBound(caller, unit, error)) << "the failure reached the script";
+
+	ibValue v;
+	ASSERT_TRUE(unit.GetPropVal(wxT("after"), v));
+	EXPECT_NE(v.GetInteger(), 7) << "the caller stopped at the form";
+	EXPECT_EQ(reported.m_seen.size(), 1u) << "said once";
+}
+
 // A module adds an attribute to its open form — a value table of columns a file decides, a flag — through
 // ThisForm.Attributes, and reaches its value as ThisForm.<name> from then on. The form builds it; the script says
 // only a name and a type. The list walks the attributes as Controls walks the controls — what each one IS, not what
@@ -4611,7 +4669,7 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	ibValue held;
 	ASSERT_TRUE(flag->GetValue(held));
 	EXPECT_TRUE(held.GetBoolean());
-	const ibMetaId flagId = flag->GetId();
+	const ibFormId flagId = flag->GetId();
 
 	// A Number is born 0: the entry is made a String first, and its "" is not converted into the number.
 	ibValue amount;
@@ -4697,7 +4755,7 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	form->WriteData(written);
 	const auto attributes = written.FindChild(ibProtocol::ibView::ibFormDesigner::Attributes);
 	ASSERT_TRUE(attributes.has_value());
-	std::vector<ibMetaId> stored;
+	std::vector<ibFormId> stored;
 	for (const ibDataNode& one : attributes->Children())
 		stored.push_back(one.GetMetaId());
 	ASSERT_EQ(stored.size(), 1u);   // Designed only - not Prices
@@ -4978,6 +5036,51 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	document.Modify(true);
 	EXPECT_TRUE(document.IsModified());
 	EXPECT_TRUE(m_form->IsModified());
+}
+
+// A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says
+// ReadOnly in every frame, from the document as it is then, so a client turns its editor off or on with the sheet it
+// holds; the sheet's Version stays — nothing is fetched again.
+TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
+	ibValueFrame* const box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(box, nullptr);
+	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Value")),
+		ibValue(ibValuePtr<ibValueSpreadsheetDocument>(new ibValueSpreadsheetDocument()))));
+
+	const ibDataNode before = State(*box);
+	const auto version = before.FindField(ibProtocol::ibForm::ibSpreadsheet::Version);
+	ASSERT_TRUE(version.has_value());
+	const auto editable = before.FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly);
+	ASSERT_TRUE(editable.has_value());
+	EXPECT_FALSE(editable->AsBool()) << "a new sheet takes edits";
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Box"), box);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Toggle()\n")
+		wxT("  Box.Value.ReadOnly = Not Box.Value.ReadOnly;\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Toggle")));
+	const ibDataNode readOnly = State(*box);
+	const auto now = readOnly.FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly);
+	ASSERT_TRUE(now.has_value());
+	EXPECT_TRUE(now->AsBool());
+	EXPECT_EQ(readOnly.FindField(ibProtocol::ibForm::ibSpreadsheet::Version)->AsInt(), version->AsInt())
+		<< "the sheet is not read again";
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Toggle")));
+	EXPECT_FALSE(State(*box).FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly)->AsBool());
 }
 
 // A list form's DataSource is a dynamic list. It already knows its source

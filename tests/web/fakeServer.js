@@ -47,6 +47,8 @@
 			this.commandLatency = scenario.commandLatency ?? this.latency;
 			this.users = scenario.users ?? [];
 			this.password = scenario.password ?? '';
+			// The client connect made — none yet, or one a refused login ended.
+			this.connected = false;
 			this.title = scenario.title ?? 'Test base';
 			/** @type {any[]} the forms open, a tab each */
 			this.tabs = (scenario.tabs ?? []).map((tab, place) => ({ id: place + 1, ...tab }));
@@ -226,22 +228,29 @@
 		}
 
 		handle(method, params) {
-			// A client's call names the Client its login gave: one with none, or another, is refused as frmserver refuses
-			// it (ibClientHost::Call, 401).
-			if (method !== 'users' && method !== 'login' && params.Client !== 'test')
-				throw { code: 401, message: 'no such client' };
+			// A client's call names the Client its connect gave: one with none, or another, is refused as frmserver refuses
+			// it (ibClientHost::Call, NoSession, 410) — and so is one a refused login ended: the next try connects again. A
+			// person's login is refused so as whatever else is no name or password: Failed, 500.
+			if (method !== 'connect' && (params.Client !== 'test' || !this.connected))
+				throw method === 'login' ? { code: 500, message: 'no such client: connect first' } : { code: 410, message: 'no such client' };
 			switch (method) {
 			// The language the client's own words are said in (the base's), when the scenario names one — the login window's
 			// too.
-			case 'users':
-				return { Users: this.users, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}) };
+			case 'connect':
+				this.connected = true;
+				return { Client: 'test', Protocol: params.Protocol, Users: this.users,
+					...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}) };
 			case 'login':
-				if (this.users.length > 0 && (!params.User || params.Password !== this.password))
+				if (this.users.length > 0 && (!params.User || params.Password !== this.password)) {
+					this.connected = false;
 					throw { code: 401, message: 'The name or the password is wrong.' };
+				}
 				// A scenario may have the server refuse the start itself - a base whose write fails, say.
-				if (scenario.loginRefusal !== undefined)
+				if (scenario.loginRefusal !== undefined) {
+					this.connected = false;
 					throw scenario.loginRefusal;
-				return { Client: 'test', Protocol: params.Protocol, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
+				}
+				return { Client: 'test', ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
 					...this.answerFrame() };
 			case 'frame':
 			case 'activate':

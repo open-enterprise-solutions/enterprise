@@ -14,7 +14,7 @@ enum
 	eMarkAsDelete,
 };
 
-ibValueRecordDataObjectChartOfCalculationTypes::ibStandardCommandSet ibValueRecordDataObjectChartOfCalculationTypes::GetStandardCommands(const ibFormId& formType)
+ibValueRecordDataObjectChartOfCalculationTypes::ibStandardCommandSet ibValueRecordDataObjectChartOfCalculationTypes::GetStandardCommands(const ibFormType& formType)
 {
 	ibStandardCommandSet actions(this);
 	actions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);

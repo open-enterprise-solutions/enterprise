@@ -71,7 +71,7 @@ bool HasComposition(ibFormAttributeValue* entry, const std::vector<ibAppMetaId>&
 
 // ONE ROW — the desktop's tree item and what its item data held (the path from the attribute, the reference's
 // targets, the view flags); `id` the attribute's on a root row, none under it.
-ibDataNode& AppendRow(ibDataNode& parent, ibMetaId id, const ibString& label, const std::vector<ibSourceHop>& path,
+ibDataNode& AppendRow(ibDataNode& parent, const ibFormId& id, const ibString& label, const std::vector<ibSourceHop>& path,
 	const std::vector<ibAppMetaId>& refTypes, bool tableSection, ibClassId dropControl, bool underList)
 {
 	ibDataNode& row = parent.AddChild(0, id);
@@ -135,7 +135,7 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 		// scalar is created. Object / reference fields (parentIsList == false) still drop as scalar controls.
 		const ibClassId dropControl = DropControlClass(col->IsTableSection(), refTypes, col->GetTypeDesc());
 		// …and a FIELD under it (a column's total) is no column of its rows: it drops as a scalar control.
-		ibDataNode& child = AppendRow(parent, 0, label, childPath, refTypes, col->IsTableSection(), dropControl,
+		ibDataNode& child = AppendRow(parent, ibFormId(), label, childPath, refTypes, col->IsTableSection(), dropControl,
 			parentIsList && !col->IsField());
 		if (refTypes.empty() && col->GetHelperCount() > 0) {
 			// table section / nested composite: finite, non-cyclic -> build its columns inline now. A
@@ -156,7 +156,7 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 	const ibMetaData* metaData = m_valueForm->GetMetaData();
 	for (unsigned int idx = 0; idx < m_valueForm->GetAttributeCount(); idx++) {
 		ibFormAttributeValue* entry = m_valueForm->GetAttribute(idx);
-		const ibMetaId attrId = entry->GetId();
+		const ibFormId attrId = entry->GetId();
 		// A reference-typed attribute expands metadata-only (through a reference-as-source); an
 		// object / list attribute expands through its live source's explorer (when materialised).
 		const std::vector<ibAppMetaId> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(entry->GetTypeDesc().GetClsidList(), metaData);
@@ -271,9 +271,9 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 {
 	// The desktop's tree's handlers, on the form the client holds — not undoable here: the client takes the form answered
 	// as an edit of its own.
-	const ibMetaId id = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Attribute);
-	ibFormAttributeValue* const entry = id != 0 ? m_valueForm->FindAttributeById(id) : nullptr;
-	if (id != 0 && entry == nullptr)
+	const ibFormId id = request.GetValue<ibFormId>(ibProtocol::ibView::ibFormDesigner::Attribute);
+	ibFormAttributeValue* const entry = id.IsOk() ? m_valueForm->FindAttributeById(id) : nullptr;
+	if (id.IsOk() && entry == nullptr)
 		return false;
 
 	// A value table's column of it — the row under the attribute (the desktop's SelectColumnInInspector).
@@ -367,7 +367,7 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 	UpdateControl(m_valueForm);
 	WriteForm(response);
 	if (shown != nullptr)
-		response.SetValue(ibProtocol::ibView::ibFormDesigner::Attribute, static_cast<std::int32_t>(shown->GetId()));
+		response.SetValue(ibProtocol::ibView::ibFormDesigner::Attribute, shown->GetId());
 	if (shown != nullptr && shownColumn != 0)
 		response.SetValue(ibProtocol::ibView::ibFormDesigner::Column, static_cast<std::int32_t>(shownColumn));
 	return true;

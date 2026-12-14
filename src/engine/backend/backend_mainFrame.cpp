@@ -14,13 +14,13 @@ int ibBackendDocFrame::ShowModalMessage(const ibString& message,
                                            int style)
 {
 	if (ibSession* const session = GetSession())
-		session->RefuseQuestionFromRoleHandler();
+		session->RefuseQuestion();
 	return DoShowModalMessage(message, caption, style);
 }
 
 bool ibBackendDocFrame::Request(const ibDataNode& request, ibDataNode& response)
 {
 	if (ibSession* const session = GetSession())
-		session->RefuseQuestionFromRoleHandler();
+		session->RefuseQuestion();
 	return DoRequest(request, response);
 }

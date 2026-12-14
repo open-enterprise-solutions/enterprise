@@ -137,7 +137,7 @@ public:
 
 	// The commands of a document's list. A row's is run by the row's document; Add asks which document, when
 	// the journal lists more than one.
-	void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const override;
+	void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 	void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
@@ -218,7 +218,7 @@ public:
 
 	virtual void OnCreateFormObject(ibValueMetaObjectFormBase* metaForm) override;
 	virtual void OnRemoveMetaForm(ibValueMetaObjectFormBase* metaForm) override;
-	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormId& id) const override;
+	virtual ibValueMetaObjectFormBase* GetDefaultFormById(const ibFormType& id) const override;
 
 	virtual std::vector<ibValueMetaObjectAttributeBase*> GetGenericAttributeArrayObject(
 		std::vector<ibValueMetaObjectAttributeBase*>& array) const override { return array; }
@@ -245,7 +245,7 @@ protected:
 	}
 
 	virtual ibValuePtr<ibValueManagerDataObject> CreateManagerDataObjectValue() const override;
-	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const override;
+	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const override;
 
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
