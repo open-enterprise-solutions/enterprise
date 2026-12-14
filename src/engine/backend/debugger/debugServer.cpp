@@ -170,12 +170,12 @@ bool RunInParkedSession(const ibString& sessionGuid, const std::function<void(ib
 }
 } // namespace
 
-ibDebuggerServer::ibDebuggerServer(ibMetaDataApplicationBase* metaData) :
-	m_metaData(metaData),
+ibDebuggerServer::ibDebuggerServer(ibApplicationInstance* applicationInstance) :
+	m_applicationInstance(applicationInstance),
 	m_bUseDebug(false), m_bDebugStopLine(false),
 	m_numCurrentNumberStopContext(0)
 {
-	// One per process — owned by ibMetaDataApplication. The static
+	// One per process — owned by ibApplicationInstance. The static
 	// `ms_debugServer` is a hot-path cache (interpreter steps read it
 	// every opcode through the `debugServer` macro); ctor publishes,
 	// dtor retires. If somebody constructs a second one before the
@@ -184,9 +184,9 @@ ibDebuggerServer::ibDebuggerServer(ibMetaDataApplicationBase* metaData) :
 	ms_debugServer = this;
 }
 
-ibApplicationInstance* ibDebuggerServer::GetApplicationInstance() const
+ibMetaDataApplicationBase* ibDebuggerServer::GetMetaData() const
 {
-	return m_metaData != nullptr ? m_metaData->GetApplicationInstance() : nullptr;
+	return ibApplicationInstance::GetActiveMetaData(m_applicationInstance);
 }
 
 ibDebuggerServer::~ibDebuggerServer()
@@ -1273,10 +1273,11 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 
 		ibWriterMemory commandChannel_VerifyConnection;
 		commandChannel_VerifyConnection.w_u16(CommandId_VerifyConnection);
-		// The application that owns this debugger, and its base — down the chain, not "the current one":
-		// this is the debug thread, which has no session of its own.
-		commandChannel_VerifyConnection.w_stringZ(debugServer->GetMetaData()->GetApplicationGuid());
-		commandChannel_VerifyConnection.w_stringZ(debugServer->GetMetaData()->GetApplicationMD5());
+		// The base's active application, and the base — down the chain, not "the current one": this is the debug
+		// thread, which has no session of its own.
+		const ibMetaDataApplicationBase* const active = debugServer->GetMetaData();
+		commandChannel_VerifyConnection.w_stringZ(active != nullptr ? ibString(active->GetApplicationGuid()) : ibString());
+		commandChannel_VerifyConnection.w_stringZ(active != nullptr ? active->GetApplicationMD5() : ibString());
 		commandChannel_VerifyConnection.w_stringZ(debugServer->GetApplicationInstance()->GetUserName());
 		commandChannel_VerifyConnection.w_stringZ(debugServer->GetApplicationInstance()->GetComputerName());
 		SendCommand(commandChannel_VerifyConnection.pointer(), commandChannel_VerifyConnection.size());
@@ -2208,13 +2209,8 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 
 		ibDebuggerServerConnection::Disconnect();
 
-		// Destroy = process exit, but hosts can decline. wes registers a
-		// keep-alive hook that returns true while user tabs are still
-		// connected. Drop the gate and force-exit the parked session —
-		// its Teardown → NotifyDisconnect cascade is
-		// what drives the OnLastDisconnect / wes exit hook chain.
-		// The forced close breaks the parked script
-		// out of its loop and takes the window down with it — desktop
+		// Force-exit the parked session: the forced close breaks the parked
+		// script out of its loop and takes the window down with it — desktop
 		// closes its main frame, a web tab kicks itself, a thin client is
 		// told to go (ibClientSession::OnClose → Exit).
 		if (target != nullptr)

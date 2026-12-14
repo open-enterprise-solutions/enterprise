@@ -18,8 +18,8 @@
 
 namespace {
 using ibArg = ibMcpTool::ibMcpArgument;
-const ibArg& ArgMethod() { static const ibArg a(ibT("method"), ibArg::Kind::Text, ibMcpText("The protocol's method: login, logout, frame, schema, execute, event, respond, fetch, activate, close, upload, download, open, command."), true); return a; }
-const ibArg& ArgParams() { static const ibArg a(ibT("params"), ibArg::Kind::Node, ibMcpText("Its parameters, as the method takes them: {\"User\":\"...\",\"Password\":\"...\"} for login, {\"Client\":\"...\"} for frame, ..."), false); return a; }
+const ibArg& ArgMethod() { static const ibArg a(ibT("method"), ibArg::Kind::Text, ibMcpText("The protocol's method: connect, login, logout, frame, schema, execute, event, respond, fetch, activate, close, upload, download, open, command."), true); return a; }
+const ibArg& ArgParams() { static const ibArg a(ibT("params"), ibArg::Kind::Node, ibMcpText("Its parameters, as the method takes them: {} for connect, {\"Client\":\"...\",\"User\":\"...\",\"Password\":\"...\"} for login, {\"Client\":\"...\"} for frame, ..."), false); return a; }
 } // namespace
 
 class ibMcpToolClientCall : public ibMcpTool {
@@ -39,8 +39,10 @@ public:
 	{
 		return ibMcpText("Work with the base AS A CLIENT does - the protocol a browser or the desktop renderer speaks, "
 			"one call at a time: method and params; the answer is the method's result, a refusal is an error. "
-			"Methods: login {User, Password, Mode: 1 runtime (default), 2 studio} -> "
-			"Client (the id every other call names) and the frame; logout {Client}; frame {Client}; schema {Client, "
+			"Methods: connect {Mode: 1 runtime (default), 2 studio} -> Client (the id every other call names), its "
+			"session made and nobody in it yet, and Users (the names the login window offers); login {Client, User, "
+			"Password} -> the frame: the person let into that client, once - refused, the client is gone, connect again; "
+			"logout {Client}; frame {Client}; schema {Client, "
 			"Schema: one the frame's Schemas lists - 1 All functions: Groups of the objects this person may open, each "
 			"item by its Item; 2 Active users: Sessions and Locks} -> what it shows; schema {Client, Schema, Command, "
 			"Args} -> the schema does it, the answer is the frame: All functions' Command 1 Open {Item, Type} opens the "

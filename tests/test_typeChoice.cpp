@@ -2,8 +2,8 @@
 // Which type, of several a field may hold (ibTypeControlFactory::ShowSelectType, "Select data type").
 //
 // The person picks the type before the value: an object's reference is offered by the object's title, in their words
-// and not the application's (CatalogRef.Garages), as the window of what is generated names it; a type with no object
-// behind it keeps its own name.
+// and not the developer's (CatalogRef.Garages), as the window of what is generated names it; any other type by its
+// class's name in their language - a process with no language of its own, as here, reads `String`.
 // =============================================================================
 
 #include <gtest/gtest.h>

@@ -37,7 +37,7 @@ constexpr std::chrono::seconds kTenantWait { 5 };
 
 // WHAT A BACKGROUND RUN IS HANDED — one parcel rather than a capture list.
 //
-// The task needs eight things and outlives the call that built it, so they travel
+// The task needs seven things and outlives the call that built it, so they travel
 // together and by shared_ptr: the closure copies one pointer, and what the run is
 // given stays readable as a list of fields instead of a line of captures nobody can
 // take in. Everything here is filled on the CALLER's thread, where the answers are
@@ -46,13 +46,13 @@ struct ibBackgroundLaunch {
 	std::shared_ptr<ibBackgroundRun>  m_run;
 	ibSession*                        m_session  = nullptr;   // owned by m_run's holder
 	ibSessionRegistry*                m_registry = nullptr;
-	ibUserInfo                        m_initiator;            // empty for a tenant — it installs none
 	ibJobManager::ibBackgroundBody    m_body;
 	ibString                          m_activity;
 	bool                              m_tenant   = false;
-	// The session this run RENTS. Held for the run's lifetime rather than for its
-	// use: a tenant reads through its parent's access policy, so the object that
-	// policy lives on must still be there while the read is out. Empty otherwise.
+	// The session that started this run — a run that names no user is bound to it (ibBackgroundRequest::
+	// m_runAsUser), a tenant always. Held for the run's lifetime rather than for its use: a run is let in as it
+	// works (Attach), and a tenant reads through its parent's access policy, so the object that policy lives on
+	// must still be there while the read is out. Empty for a run that names its user.
 	std::shared_ptr<ibSession>        m_parent;
 };
 
@@ -90,12 +90,19 @@ bool ibBackgroundRun::IsComplete() const
 
 bool ibBackgroundRun::Wait(int milliseconds)
 {
+	// A RUN DOES NOT WAIT FOR ITSELF. Its body is a task of its own session, and the future ends when that task
+	// does: asked from there — a pass withdrawing its own entry (Unregister), code waiting on its own handle — the
+	// wait would stand behind itself for ever. It is answered as a wait that ran out.
+	ibSession* const current = ibSession::Current();
+
 	// The future is written once, after the run is already held (the manager's Stop may be waiting by
 	// then), so a copy is taken under the lock and waited on outside it: waiting under the lock would
 	// block every other reader.
 	std::shared_future<void> future;
 	{
 		std::lock_guard<std::mutex> lk(m_mtx);
+		if (current != nullptr && m_holder.Get() == current)
+			return IsComplete();
 		future = m_future;
 	}
 	if (!future.valid())
@@ -370,30 +377,26 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 	launch->m_tenant   = (tenancy == ibJobTenancy::Tenant);
 	const bool tenant  = launch->m_tenant;
 
-	// THE PARENT — the session this run rents, read here while it is still the
-	// current one. Held for the run's whole life, because a tenant borrows its
-	// access policy: the object the policy lives on must not be dismantled
-	// underneath a read that is using it. A run with no parent is not a tenant at
-	// all, so this refuses rather than quietly running unrented.
-	if (tenant) {
+	// THE PARENT — the session that starts this run, read here while it is still the
+	// current one: inside the task it would resolve to the run's own session. A run
+	// that names no user is bound to it — let in as its parent works (Attach) — and a
+	// tenant always, borrowing its user and its access policy; either holds it for its
+	// whole life: the object they live on must not be dismantled underneath a read
+	// that is using them. A run that names nobody and that nobody starts is nobody's,
+	// so this refuses. One that names its user is bound to no session: it is let in by
+	// the account, and outlives whoever started it.
+	//
+	// ANY HOST WILL DO. A tenant is not a property of how the process was
+	// started — it is a connection plus a policy, borrowed for the length of one
+	// read. A list is a list whether it is opened in the Studio, in the thick
+	// client or in a browser tab; the run is used up, brings the data back and
+	// ends, and nothing about it needs to know which of those it was.
+	if (tenant || !request.m_runAsUser.isValid()) {
 		ibSession* const current = ibSession::Current();
 		if (current == nullptr)
-			ibBackendException::Error(_("Background job: a rented run needs the session that starts it"));
-
-		// ANY HOST WILL DO. A tenant is not a property of how the process was
-		// started — it is a connection plus a policy, borrowed for the length of one
-		// read. A list is a list whether it is opened in the Studio, in the thick
-		// client or in a browser tab; the run is used up, brings the data back and
-		// ends, and nothing about it needs to know which of those it was.
+			ibBackendException::Error(_("Background job: a run needs the session that starts it"));
 		launch->m_parent = current->shared_from_this();
 	}
-
-	// WHOSE identity this run adopts — read here, on the caller's thread, while
-	// the caller's session is the current one. Inside the task it would resolve to
-	// the job's own session, which has none yet. A tenant installs none: it does
-	// not act as the user, it acts FOR the session that already does.
-	if (!tenant)
-		launch->m_initiator = m_applicationInstance->GetUserInfo();
 
 	auto run = std::make_shared<ibBackgroundRun>();
 	run->m_request = request;
@@ -576,24 +579,24 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 			}
 		} ended{ run, l.m_activity };
 		try {
-			// 1. Adopt the initiator's identity. No password: Login is already
-			//    split into AuthenticateUser (the check) and InstallUser (the
-			//    commit), and only the commit is wanted here — the caller was
-			//    authenticated, and this run is theirs.
+			// Let the run in — by the account it names, or as the session that started
+			// it works (its user, or nobody) — and bring the runtime up (Attach:
+			// EnsureRoot + CompileRoot hang off the start, and without them the session
+			// has no root module and nothing to execute). No password: the account was
+			// named by the engine, the parent was let in by its own.
 			//
-			// 2. Bring the runtime up. EnsureRoot + CompileRoot hang off the
-			//    Authenticated notification, and without them the session has no
-			//    root module and nothing to execute.
-			//
-			// A TENANT DOES NEITHER, and that is the whole saving. It runs no script,
+			// A TENANT DOES NOT, and that is the whole saving. It runs no script,
 			// so a compile of every shared module would buy nothing; it acts for the
 			// parent rather than as the user, so an identity of its own would be a
-			// second answer to a question already answered next door. What RLS needs
-			// — the policy — it borrows through Server() (ibSession::GetAccessPolicy).
+			// second answer to a question already answered next door. What access needs
+			// — the user the rights are asked of, the policy — it borrows through
+			// Server() (ibSession::GetUserInfo, ibSession::GetAccessPolicy).
 			if (!l.m_tenant) {
-				if (l.m_initiator.IsOk())
-					l.m_registry->InstallUser(l.m_session, l.m_initiator, ibEmptyString);
-				l.m_registry->NotifyAuthenticated(l.m_session);
+				if (l.m_parent != nullptr)
+					l.m_registry->Attach(l.m_session, *l.m_parent);
+				else if (!l.m_registry->Attach(l.m_session, run->m_request.m_runAsUser))
+					ibBackendException::Error(_("Background job: the user %s it runs as is not found"),
+						run->m_request.m_runAsUser.str());
 			}
 
 			run->Activity(l.m_activity);
