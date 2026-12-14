@@ -1149,7 +1149,14 @@ ibDataValue SayChoices(const ibPropertyChoices* property)
 			switch (value.GetType()) {
 			case ibValueTypes::TYPE_BOOLEAN: item->AddField(ibT("value"), ibDataValue::Bool(value.GetBoolean())); break;
 			case ibValueTypes::TYPE_NUMBER:  item->AddField(ibT("value"), ibDataValue::Number(value.GetNumber())); break;
-			default:                         item->SetValue(ibT("value"), value.GetString()); break;
+			default:
+				// The type's empty value is said as nothing, the one way ReadChoices takes it back: its text is the
+				// declared one in the studio (EnumerationRef.Kinds.EmptyRef), which no member is found by.
+				if (value.IsEmpty())
+					item->AddField(ibT("value"), ibDataValue());
+				else
+					item->SetValue(ibT("value"), value.GetString());
+				break;
 			}
 		}
 		catch (const ibCoreException&) {
