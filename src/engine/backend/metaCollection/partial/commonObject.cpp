@@ -2553,6 +2553,12 @@ const ibSourceExplorer* ibValueRecordDataObjectRef::GetSourceExplorer() const
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
+	// ⭐ ITS OWN REFERENCE IS ONE OF ITS FIELDS, as a reference's explorer lists it: read, walked, and chosen BY - a field
+	// of its form narrows a choice to what belongs to this very item (#877). The source says so, so nobody beside it goes
+	// to the metadata for it. Not edited, and not laid out on a form made from the object (select).
+	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
+
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
@@ -2728,6 +2734,9 @@ const ibSourceExplorer* ibValueRecordDataObjectHierarchyRef::GetSourceExplorer()
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
+	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
 		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
