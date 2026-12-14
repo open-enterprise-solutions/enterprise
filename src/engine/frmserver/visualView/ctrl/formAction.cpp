@@ -61,7 +61,7 @@ ibValue* ibValueForm::GetSourceReference() const
 	return source != nullptr ? source->GetSourceReference() : nullptr;
 }
 
-ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormId& formType)
+ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormType& formType)
 {
 	ibStandardCommandSet actionData(this);
 

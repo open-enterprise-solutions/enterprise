@@ -18,15 +18,17 @@
 namespace {
 
 // A FILE OF THE PERSON'S, asked as File → Open asks it (ibClientFrame::OpenChosenFile) — the desktop's file dialog over
-// the data files: picked and uploaded (`file` empty), or a file of the session's taken down where they chose. False —
-// cancelled.
-bool RequestFile(ibBackendDocFrame* frame, const ibString& caption, ibString& file)
+// the data files: picked and uploaded (`file` empty), or a file of the session's taken down where they chose, offered
+// under `name`. False — cancelled.
+bool RequestFile(ibBackendDocFrame* frame, const ibString& caption, ibString& file, const ibString& name = ibString())
 {
 	ibDataNode request;
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::File));
 	request.SetValue(ibProtocol::ibRequest::ibFile::Caption, caption);
-	if (!file.IsEmpty())
+	if (!file.IsEmpty()) {
 		request.SetValue(ibProtocol::ibRequest::ibFile::File, file);
+		request.SetValue(ibProtocol::ibRequest::ibFile::Name, name);
+	}
 	ibDataNode& item = request.AddChild(0, 0);
 	item.SetValue(ibProtocol::ibRequest::ibFile::Title, ibString(_("Data files")));
 	item.SetValue(ibProtocol::ibRequest::ibFile::Mask, ibFileMask(ibFileKind::Save));
@@ -100,14 +102,14 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 		// THE DUMP IS WRITTEN FIRST, into a file of the session's, and then taken down: the server cannot write where
 		// the person chose. The desktop asked first — a dump cancelled here has been made for nothing.
 		ibTempStorage* const storage = ibApplicationInstance::GetTempStorage(applicationInstance);
-		const ibString id = storage != nullptr
-			? storage->Create(session.Identity().m_guid, ibT("database.") + ibFileExtension(ibFileKind::Save)) : ibString();
+		const ibString name = ibT("database.") + ibFileExtension(ibFileKind::Save);
+		const ibString id = storage != nullptr ? storage->Create(session.Identity().m_guid, name) : ibString();
 		if (id.IsEmpty()) {
 			refusal = ibProtocol::ibRefusal::Failed;
 			error = ibT("no file to dump the base into");
 			return nullptr;
 		}
-		return [applicationInstance, id]() {
+		return [applicationInstance, id, name]() {
 			ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 			if (frame == nullptr)
 				return;
@@ -117,7 +119,7 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 				std::ostream stream(&writer);
 				if (applicationInstance->SaveDatabase(stream) && writer.Finish()) {
 					ibString taken = id;
-					if (RequestFile(frame, _("Save database file"), taken))
+					if (RequestFile(frame, _("Save database file"), taken, name))
 						frame->ShowModalMessage(_("Data upload completed successfully!"), ibString(), style::OK | style::Centre);
 					return;
 				}

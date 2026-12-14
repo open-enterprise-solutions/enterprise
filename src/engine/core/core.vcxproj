@@ -202,6 +202,7 @@
     <ClCompile Include="graphics\border.cpp" />
     <ClCompile Include="graphics\colour.cpp" />
     <ClCompile Include="graphics\font.cpp" />
+    <ClCompile Include="graphics\fontFace.cpp" />
     <ClCompile Include="graphics\geometry.cpp" />
     <!-- The one file that reads SVG: lunasvg's header, and its static build's (graphics\lunasvg\lunasvg.vcxproj). -->
     <ClCompile Include="graphics\picture.cpp">
@@ -310,6 +311,7 @@
     <ClCompile Include="serialize\provider\xmlProvider.cpp" />
     <ClCompile Include="server\listener.cpp" />
     <ClCompile Include="server\serverConfig.cpp" />
+    <ClCompile Include="server\systemService.cpp" />
     <ClCompile Include="spreadsheet\sheetFormat.cpp" />
     <ClCompile Include="spreadsheet\spreadsheetObject.cpp" />
     <ClCompile Include="startProcess.cpp" />
@@ -378,11 +380,13 @@
     <ClInclude Include="sharedFile.h" />
     <ClInclude Include="fnumber.h" />
     <ClInclude Include="formatString.h" />
+    <ClInclude Include="formId.h" />
     <ClInclude Include="inputMask.h" />
     <ClInclude Include="fstring.h" />
     <ClInclude Include="graphics\border.h" />
     <ClInclude Include="graphics\colour.h" />
     <ClInclude Include="graphics\font.h" />
+    <ClInclude Include="graphics\fontFace.h" />
     <ClInclude Include="graphics\geometry.h" />
     <ClInclude Include="graphics\picture.h" />
     <ClInclude Include="picturePredefined.h" />
@@ -447,6 +451,7 @@
     <ClInclude Include="server\clusterControl.h" />
     <ClInclude Include="server\listener.h" />
     <ClInclude Include="server\serverConfig.h" />
+    <ClInclude Include="server\systemService.h" />
     <ClInclude Include="settings\settingsShelf.h" />
     <ClInclude Include="spreadsheet\sheetFormat.h" />
     <ClInclude Include="spreadsheet\spreadsheetObject.h" />

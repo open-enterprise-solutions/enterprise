@@ -8,11 +8,33 @@
 // narrow window lays the buttons in a strip under its title, and the page under the strip, its columns one under the
 // other.
 
+// …and its VIEW — how a section is drawn: its picture and title, its picture alone (a narrow column, the title on hover) or
+// its title alone. The person's choice, from the panel's own menu; kept in this browser as the theme is (theme.js), and
+// numbered as the thin client keeps it on its machine (wxConfig SectionsView). None chosen: pictures and titles.
+
+import { _ } from '../localization.js';
+import { popupMenu } from '../settings/settingsEditor.js';
+
 /** @typedef {import('../protocol/session.js').Session} Session */
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
 const schema = 3;
+
+export const SectionsView = Object.freeze({ PicturesAndCaptions: 0, Pictures: 1, Captions: 2 });
+const viewClasses = { [SectionsView.Pictures]: 'pictures', [SectionsView.Captions]: 'captions' };
+const keptViewKey = 'sections-view';
+
+/** The view chosen in this browser - pictures and titles when none is, or the storage cannot be read. @returns {number} */
+function readKeptView() {
+	try {
+		const kept = Number(localStorage.getItem(keptViewKey) ?? SectionsView.PicturesAndCaptions);
+		return Object.values(SectionsView).includes(kept) ? kept : SectionsView.PicturesAndCaptions;
+	}
+	catch {
+		return SectionsView.PicturesAndCaptions;
+	}
+}
 const open = 1;
 // A block's column (ibSections::ibColumn): the actions'.
 const right = 2;
@@ -30,6 +52,44 @@ export class Sections {
 		this.element = document.createElement('nav');
 		this.element.className = 'sections';
 		this.element.hidden = true;
+		this.view = SectionsView.PicturesAndCaptions;
+		this.drawView(readKeptView());
+		this.element.addEventListener('contextmenu', (event) => this.offerViews(event));
+	}
+
+	/**
+	 * The panel drawn in a view: a class on it says which, the stylesheet does the rest.
+	 * @param {number} view
+	 */
+	drawView(view) {
+		this.view = view;
+		for (const name of Object.values(viewClasses))
+			this.element.classList.toggle(name, viewClasses[view] === name);
+	}
+
+	/**
+	 * The panel's own menu - its three views, the one in force checked; another chosen is kept and drawn at once.
+	 * @param {MouseEvent} event
+	 */
+	offerViews(event) {
+		const views = [
+			[SectionsView.PicturesAndCaptions, _('Pictures and captions')],
+			[SectionsView.Pictures, _('Pictures only')],
+			[SectionsView.Captions, _('Captions only')],
+		];
+		popupMenu(event, document.body, views.map(([view, caption]) => ({
+			caption: String(caption),
+			checked: view === this.view,
+			press: () => {
+				this.drawView(Number(view));
+				try {
+					localStorage.setItem(keptViewKey, String(view));
+				}
+				catch {
+					// Not kept in a browser that keeps nothing: drawn so for this page.
+				}
+			},
+		})));
 	}
 
 	/**

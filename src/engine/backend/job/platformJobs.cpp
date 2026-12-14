@@ -125,10 +125,9 @@ void ibRegisterPlatformJobs(ibApplicationInstance* const applicationInstance)
 	// manager refuses a duplicate name anyway, so the two would silently race to
 	// be first.)
 
-	// The schedule is DECLARED here and starts running with the base's first session (ibApplicationInstance's
-	// OnFirstConnect): every host that opens a database gets it — a file base's program, a server — without
-	// arranging a timer of its own, and nobody comes into the base ahead of the one who opened it, a job due at
-	// start included.
+	// The schedule is DECLARED here and starts running as the base opens (ibApplicationInstance::Open starts the job
+	// manager): every host that opens a database gets it — a file base's program, a server — without arranging a
+	// timer of its own.
 }
 
 

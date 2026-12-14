@@ -93,7 +93,7 @@ public:
 	// offers is stated once and drawn wherever it is shown.
 	//
 	// A composer forwards its SOURCE's commands; a plain sheet offers none.
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const {}
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const {}
 	
 	// …and runs one of them. The id is the store's own — the control passes back what it was given.
 	virtual void CallAsModelCommand(const ibActionId& id, class ibBackendValueForm* srcForm) {}

@@ -43,6 +43,10 @@ enum class ibSettingsCategory : int {
 	// ⭐ WHAT THE BASE ANSWERS ON A WEB SERVER — the administrator's web addresses (backend/served/servedAddressRegistry.h):
 	// one row, no user, under one well-known object key, as the locale's. Appended, as the rule above requires.
 	Web,
+	// ⭐ WHICH APPLICATION THE BASE PUBLISHES — its digest, written by the process that read it from the database, read
+	// again by every other one on its session manager's sweep (backend/appData.cpp): one row, no user, one well-known
+	// object key.
+	Application,
 };
 
 // ONE SAVED SETTING as a shelf shows it — the identity, the caption, and when it

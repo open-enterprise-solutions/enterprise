@@ -703,6 +703,9 @@ FRMSERVER_API ibMcpToolMode ibGetMcpToolMode(const ibMcpTool* tool);
 FRMSERVER_API bool ibIsMcpToolOffered(const ibMcpTool* tool);
 // In an application's session — its person's roles answer, and what is the studio's alone is refused.
 FRMSERVER_API bool ibIsMcpInApplication();
+// …and somebody sits at it — every session but an assistant's from outside (ibSessionKind::Assistant): there is no
+// window there, nobody to greet and nobody reading what is said.
+FRMSERVER_API bool ibIsMcpWatched();
 
 // While it is held, a failure of the session's code comes back to the call: without it each one is a Critical failure
 // window in front of the person, for the assistant's mistake, and the call waits until somebody closes it.

@@ -1544,7 +1544,7 @@ inline bool ibRegisterFoldOffersColumn(const TReg* reg,
 // cannot meet on one number (Max, 2026-09-16: "take the real metas and feed them into the generator").
 //
 // ⚠ ONE WRAP. The body is `owner × 32 + no`, stamped once: the owner is the column's id — its application's
-// metaId, a package's below 2⁵⁶ — so the body fits the 64-bit `ibQueryId` (asserted below), and the stamp is
+// metaId, a package's below 2⁵³ — so the body fits the 64-bit `ibQueryId` (asserted below), and the stamp is
 // exact while it fits and a hash past it (queryColumn.h, SyntheticId): a further reading of the surface wraps it
 // again, at any depth. Wrapping twice
 // to keep the two families apart would spend a stamp for nothing — `no` 0 already does.
@@ -1757,7 +1757,7 @@ inline void ibRegDeclareCutIndexes(ibSchemaTable& t, const ibString& totalsName,
                                    const std::shared_ptr<const ibBackendQueryColumn>& periodCol)
 {
 	for (const std::shared_ptr<const ibBackendQueryColumn>& cut : cuts)
-		ibDeclareLookupIndex(t, totalsName + ibString::Format(ibT("_CL%d"), cut->GetColumnId()), { cut, unitCol },
+		ibDeclareLookupIndex(t, ibPhysicalName(totalsName + ibT("_CL"), ibAppMetaId(cut->GetColumnId())), { cut, unitCol },
 		                     /*closing*/ periodCol);
 }
 

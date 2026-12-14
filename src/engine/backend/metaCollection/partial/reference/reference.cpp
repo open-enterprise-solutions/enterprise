@@ -349,6 +349,23 @@ void ibReferenceRegistry::Forget(const ibValueReferenceDataObject* ref)
 	if (it != table->m_live.end() && it->second.m_ref == ref)
 		table->m_live.erase(it);
 }
+
+void ibReferenceTicket::RollBack()
+{
+	// Asked of the session rolling back - the one the write was in; none, nothing to let go. What it meets is
+	// swallowed: a rollback is not to be stopped by a reference.
+	try {
+		if (ibValueReferenceDataObject* const live = ibReferenceRegistry::Find(m_id, m_objGuid))
+			live->InvalidateData();
+	}
+	catch (...) {}
+}
+
+ibReferenceTicket::ibReferenceTicket(const ibAppMetaId& id, const ibGuidImpl& objGuid)
+	: m_id(id), m_objGuid(objGuid)
+{
+}
+
 // Re-entrancy guard for the eager reference read. A self / cyclic reference (a document
 // field pointing at the same record, or A -> B -> A) makes ReadData recurse: it reads a
 // reference field, whose eager PrepareRef calls ReadData again, forever -> stack overflow.
@@ -502,6 +519,14 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 		m_state = ibReferenceState::Full;
 	}
 	// Name surface is lazy (FillMembers built on first GetPMethods).
+}
+
+void ibValueReferenceDataObject::InvalidateData()
+{
+	// Raw as well: a read that did not settle it (PrepareRef(false)) still laid the row in and found it.
+	ClearAll();
+	m_state = ibReferenceState::Raw;
+	m_foundedRef = false;
 }
 
 ibValueReferenceDataObject::ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid) : ibValueDataObject(objGuid, !objGuid.isValid(), ibValueTypes::TYPE_VALUE, true),
@@ -1229,15 +1254,14 @@ bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 	// answers "" for a new object before it ever looks anything up. A stored list filter
 	// came back with its value invisible while plainly still in force.
 	//
-	// The init flags are cleared first: this object may already have "prepared" itself as the
+	// What it read is let go first: this object may already have "prepared" itself as the
 	// empty one it was a moment ago, and PrepareRef returns early on that flag. Then it prepares
 	// for real — the same step Create(metaObject, guid) takes, and the step that decides whether
 	// the identity is FOUND. Without it the value would read "Not found" instead of its name,
 	// which is the same defect wearing different clothes.
 	m_objGuid = restored;
 	m_newObject = !restored.isValid();
-	m_state = ibReferenceState::Raw;   // what it said was what the identity it was a moment ago says
-	m_foundedRef = false;
+	InvalidateData();   // what it said was what the identity it was a moment ago says
 	PrepareRef(true);
 	return true;
 }

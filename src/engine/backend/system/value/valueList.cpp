@@ -146,7 +146,7 @@ void ibValueValueList::DescribeNewRow(ibNewRowColumns& columns) const
 	columns.push_back({ ePicture, []() { return ibValue::CreateObjectValue<ibValuePicture>(); } });
 }
 
-void ibValueValueList::GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& commands) const
+void ibValueValueList::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
 	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));

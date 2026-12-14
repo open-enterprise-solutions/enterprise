@@ -6001,7 +6001,7 @@ int ibDataViewCtrl::GetDefaultRowHeight() const
 	return ibThemeEngine::Get()->GetRenderer()->GetListboxItemHeight(wxMax(SMALL_ICON_HEIGHT, GetCharHeight()));
 }
 
-int ibDataViewCtrl::GetModelColumnIndex(unsigned int model_column) const
+int ibDataViewCtrl::GetModelColumnIndex(ibModelId model_column) const
 {
 	const int count = GetColumnCount();
 	for (int index = 0; index < count; index++)
@@ -7850,7 +7850,7 @@ void ibDataViewCtrl::ProcessTableCharEvent(wxKeyEvent& event, ibDataViewMainWind
 
 			if (activatableCol)
 			{
-				const unsigned colIdx = activatableCol->GetModelColumn();
+				const ibModelId colIdx = activatableCol->GetModelColumn();
 				const wxRect cell_rect = GetItemRect(item, activatableCol);
 
 				ibDataViewRenderer* cell = activatableCol->GetRenderer();

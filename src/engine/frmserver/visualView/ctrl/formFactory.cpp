@@ -74,7 +74,7 @@ void ibValueForm::ResolveNameConflict(ibValueFrame* control)
 	ibString strControlName;
 	for (const auto valueControl : control->GetOwnerForm()->GetControlList()) {
 
-		if (0 == valueControl->GetControlId())
+		if (!valueControl->GetControlId().IsOk())
 			continue;
 		if (control == valueControl)
 			continue;
@@ -100,7 +100,7 @@ void GenerateId(ibValueFrame* object)
 {
 	for (unsigned int idx = 0; idx < object->GetChildCount(); idx++)
 		GenerateId(object->GetChild(idx));
-	if (object->GetControlId() == 0)
+	if (!object->GetControlId().IsOk())
 		object->GenerateNewId();
 }
 
@@ -109,7 +109,7 @@ void ResetId(ibValueFrame* object)
 {
 	for (unsigned int idx = 0; idx < object->GetChildCount(); idx++)
 		ResetId(object->GetChild(idx));
-	object->SetControlId(0);
+	object->SetControlId(ibFormId());
 }
 
 // The names of a control and of what is in it made unique on its form — a pasted copy's (the desktop's PasteObject).

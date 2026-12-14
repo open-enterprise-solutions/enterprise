@@ -17,7 +17,14 @@
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
 //   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
 //   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
-//   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738).
+//   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738);
+//   * a result of TOTALS unloads by groups as a value tree: a level per key, the records under the last (#697);
+//   * ISNULL(x, 0) keeps x's decimals: the column holds both values, not the literal's whole number (#833);
+//   * a nested union's column holds every branch's values: a whole first branch does not round the next, nor does a
+//     whole one after a NULL one, and a day's date does not cut the next one's time (#831);
+//   * a group row of a tree unloaded by groups is NULL outside its keys and totals, and a direct unload holds the NULL
+//     of an outer join (#830);
+//   * a table joined to itself is read under a word an engine takes, whatever its alias says.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -49,6 +56,7 @@
 #include "backend/query/queryable.h"            // ibSourceMetaDataScope — the application a query resolves its sources in
 #include "backend/system/value/valueQuery.h"    // ibValueQueryExec, ibValueQueryResult, ibValueQuerySelect
 #include "backend/system/value/valueTable.h"    // ibValueModelTable — a result, unloaded
+#include "backend/system/value/valueTree.h"     // ibValueModelTree — a result, unloaded by groups
 
 namespace {
 
@@ -179,6 +187,22 @@ struct QueryRunFix : ::testing::Test {
 			return nullptr;
 		return ibValuePtr<ibValueModelTable>(table);   // held past the unloaded value that hands it out
 	}
+	// The rows of `Execute().Unload()`, each a script's row: its cells by the names asked for, to the column's type.
+	static std::vector<std::map<ibString, ibValue>> UnloadedRows(const ibString& text, const std::vector<ibString>& names) {
+		std::vector<std::map<ibString, ibValue>> rows;
+		const ibValuePtr<ibValueModelTable> table = Unloaded(Executed(text));
+		EXPECT_TRUE(table != nullptr) << text;
+		if (table == nullptr)
+			return rows;
+		const std::shared_ptr<ibValueIteratorState> walk = ibValue(table).CreateIterator();
+		ibValue row;
+		while (walk != nullptr && walk->MoveNext(row)) {
+			std::map<ibString, ibValue>& cells = rows.emplace_back();
+			for (const ibString& name : names)
+				row.GetPropVal(row.FindProp(name), cells[name]);
+		}
+		return rows;
+	}
 	// The rows a text gives; -1 when it gives none.
 	long RowsOf(const ibString& text, const std::map<ibString, ibValue>& parameters = {}) const {
 		const ibSourceMetaDataScope application(cfg.get());
@@ -190,6 +214,46 @@ struct QueryRunFix : ::testing::Test {
 		const ibSourceMetaDataScope application(cfg.get());
 		const ibValuePtr<ibValueModelTable> table = Unloaded(Executed(text));
 		return table ? static_cast<long>(table->GetColumnCollection()->GetColumnCount()) : -1;
+	}
+
+	// …unloaded by a traversal (QueryResultIteration), as `Execute().Unload(by)` - empty when it gives nothing.
+	static ibValue UnloadedBy(const ibValue& result, ibSelectKind kind) {
+		ibValueQueryResult* rows = nullptr;
+		ibValue by = ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(kind), unloaded;
+		ibValue* args[] = { &by };
+		if (!result.ConvertToValue(rows) || rows == nullptr
+		    || !rows->CallAsFunc(rows->FindMethod(wxT("Unload")), unloaded, args, 1))
+			return ibValue();
+		return unloaded;
+	}
+	// `owner.Rows`, as `foreach (Row In owner.Rows)` hands them out - a tree's or a row's.
+	static std::vector<ibValue> RowsUnder(ibValue owner) {
+		std::vector<ibValue> out;
+		ibValue rows;
+		const long prop = owner.FindProp(wxT("Rows"));
+		EXPECT_GE(prop, 0);
+		if (prop < 0 || !owner.GetPropVal(prop, rows))
+			return out;
+		const std::shared_ptr<ibValueIteratorState> walk = rows.CreateIterator();
+		ibValue row;
+		while (walk != nullptr && walk->MoveNext(row))
+			out.push_back(row);
+		return out;
+	}
+	// `row.name`.
+	static ibValue Field(ibValue row, const ibString& name) {
+		ibValue out;
+		const long prop = row.FindProp(name);
+		EXPECT_GE(prop, 0) << name.ToStdString();
+		if (prop >= 0)
+			row.GetPropVal(prop, out);
+		return out;
+	}
+	// `row.Level()`.
+	static int LevelOf(ibValue row) {
+		ibValue out;
+		row.CallAsFunc(row.FindMethod(wxT("Level")), out, nullptr, 0);
+		return out.GetInteger();
 	}
 
 	// A result walked as code walks it - Select(), Next() - each row its fields by the names asked for. Given a traversal
@@ -549,4 +613,190 @@ TEST_F(QueryRunFix, AComposerReadsTheDataSetsALinkRelates) {
 	EXPECT_TRUE(large[1].IsEmpty()) << "the sale numbered 1 meets no large one";
 	EXPECT_EQ(large[2].GetInteger(), 2);
 	EXPECT_EQ(large[3].GetInteger(), 3);
+}
+
+// TOTALS BY one key, unloaded by groups: a two-level tree. A heading row per value of the key carries the key and the
+// sum of what stands under it; the records are the rows under their heading, each with its own values, and nothing under
+// them. 1 is small, 2 and 3 are big (#697).
+TEST_F(QueryRunFix, TotalsByOneKeyUnloadByGroupsAsATwoLevelTree) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue tree = UnloadedBy(Executed(wxT(
+		"SELECT CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END AS K, S.Number AS Q FROM Document.Sale AS S "
+		"ORDER BY Q TOTALS SUM(Q) BY K")), ibSelectKind::ibSelectKind_ByGroups);
+	ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr) << "a grouped unload is a value tree";
+
+	std::map<ibString, ibValue> heading;
+	for (const ibValue& row : RowsUnder(tree)) {
+		EXPECT_EQ(LevelOf(row), 0);
+		heading[Field(row, wxT("K")).GetString()] = row;
+	}
+	ASSERT_EQ(heading.size(), 2u) << "one heading per value of the key";
+	ASSERT_EQ(RowsUnder(tree).size(), 2u);
+	EXPECT_EQ(Field(heading[wxT("big")], wxT("Q")).GetInteger(), 5) << "the heading carries the sum under it";
+	EXPECT_EQ(Field(heading[wxT("small")], wxT("Q")).GetInteger(), 1);
+
+	const std::vector<ibValue> big = RowsUnder(heading[wxT("big")]);
+	ASSERT_EQ(big.size(), 2u) << "the records stand under their heading";
+	EXPECT_EQ(Field(big[0], wxT("Q")).GetInteger(), 2);
+	EXPECT_EQ(Field(big[1], wxT("Q")).GetInteger(), 3);
+	for (const ibValue& record : big) {
+		EXPECT_EQ(LevelOf(record), 1);
+		EXPECT_EQ(Field(record, wxT("K")).GetString(), ibString(wxT("big")));
+		EXPECT_EQ(Field(Field(record, wxT("Parent")), wxT("K")).GetString(), ibString(wxT("big")));
+		EXPECT_TRUE(RowsUnder(record).empty()) << "a record is a leaf";
+	}
+	// `little`, not `small`: Windows' rpcndr.h defines small as char.
+	const std::vector<ibValue> little = RowsUnder(heading[wxT("small")]);
+	ASSERT_EQ(little.size(), 1u);
+	EXPECT_EQ(Field(little[0], wxT("Q")).GetInteger(), 1);
+}
+
+// BY OVERALL first: the grand total is the one top row, and the headings of the key stand under it.
+TEST_F(QueryRunFix, TotalsByOverallUnloadUnderOneTopRow) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue tree = UnloadedBy(Executed(wxT(
+		"SELECT CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END AS K, S.Number AS Q FROM Document.Sale AS S "
+		"TOTALS SUM(Q) BY OVERALL, K")), ibSelectKind::ibSelectKind_ByGroups);
+	const std::vector<ibValue> top = RowsUnder(tree);
+	ASSERT_EQ(top.size(), 1u) << "the grand total is the top row";
+	EXPECT_EQ(Field(top[0], wxT("Q")).GetInteger(), 6);
+	const std::vector<ibValue> headings = RowsUnder(top[0]);
+	ASSERT_EQ(headings.size(), 2u);
+	int records = 0;
+	for (const ibValue& row : headings) {
+		EXPECT_EQ(LevelOf(row), 1);
+		for (const ibValue& record : RowsUnder(row)) {
+			EXPECT_EQ(LevelOf(record), 2);
+			++records;
+		}
+	}
+	EXPECT_EQ(records, 3);
+}
+
+// Without TOTALS there is nothing to group by: unloaded by groups, the records stand at the top, nothing under them.
+TEST_F(QueryRunFix, WithoutTotalsAGroupedUnloadIsTheRecordsAtTheTop) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibSelectKind kind : { ibSelectKind::ibSelectKind_ByGroups, ibSelectKind::ibSelectKind_ByGroupsHierarchy }) {
+		const ibValue tree = UnloadedBy(Executed(wxT("SELECT S.Number AS Q FROM Document.Sale AS S")), kind);
+		ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr);
+		const std::vector<ibValue> top = RowsUnder(tree);
+		ASSERT_EQ(top.size(), 3u);
+		for (const ibValue& record : top)
+			EXPECT_TRUE(RowsUnder(record).empty());
+	}
+}
+
+// ISNULL(x, 0) is a column that holds x or 0, so it keeps x's decimals: the type of the literal 0, a whole number, rounded
+// a quarter to nothing and 3.4 to 3. x is a nested query's field of three decimals; read alone, with 0 and with 0.0, and
+// summed, as a report sums the balances of an outer join (#833).
+TEST_F(QueryRunFix, IsNullKeepsTheDecimalsOfTheValueItStandsFor) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> read = UnloadedRows(
+		wxT("SELECT V.N AS N, V.Q AS Q, ISNULL(V.Q, 0) AS X, ISNULL(V.Q, 0.0) AS Y "
+		    "FROM (SELECT S.Number AS N, CAST(S.Number / 4 AS Number(15, 3)) AS Q FROM Document.Sale AS S) AS V"),
+		{ wxT("N"), wxT("Q"), wxT("X"), wxT("Y") });
+	ASSERT_EQ(read.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : read) {
+		const ibNumber quarter = ibNumber(row.at(wxT("N")).GetInteger()) / ibNumber(4);
+		EXPECT_EQ(0, row.at(wxT("Q")).GetNumber().Compare(quarter)) << row.at(wxT("Q")).GetString().ToStdString();
+		EXPECT_EQ(0, row.at(wxT("X")).GetNumber().Compare(quarter)) << row.at(wxT("X")).GetString().ToStdString();
+		EXPECT_EQ(0, row.at(wxT("Y")).GetNumber().Compare(quarter)) << row.at(wxT("Y")).GetString().ToStdString();
+	}
+
+	const std::vector<std::map<ibString, ibValue>> summed = UnloadedRows(
+		wxT("SELECT SUM(ISNULL(V.X, 0)) AS T FROM (SELECT CAST(S.Number / 4 AS Number(15, 3)) AS X FROM Document.Sale AS S) AS V"),
+		{ wxT("T") });
+	ASSERT_EQ(summed.size(), 1u);
+	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
+		<< summed.front().at(wxT("T")).GetString().ToStdString();
+}
+
+// A nested query over a UNION ALL reads each branch's values whole: the first branch's 0 is a whole number and the second
+// branch's quarters have decimals; the column took the first branch's scale, and the quarters were rounded (#831).
+TEST_F(QueryRunFix, ANestedUnionsColumnHoldsTheDecimalsOfEveryBranch) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> summed = UnloadedRows(
+		wxT("SELECT SUM(U.X) AS T FROM (SELECT 0 AS X FROM Document.Sale AS A WHERE A.Number = 1 UNION ALL "
+		    "SELECT CAST(S.Number / 4 AS Number(15, 3)) FROM Document.Sale AS S) AS U"), { wxT("T") });
+	ASSERT_EQ(summed.size(), 1u);
+	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
+		<< summed.front().at(wxT("T")).GetString().ToStdString();
+}
+
+// …and so does every branch after it, whatever the first gives: a branch after a NULL one widens the column the NULL one
+// left untyped, and a date's time is a qualifier as decimals are. The column was typed by two roads, the untyped one
+// filled once and the typed one widened by decimals and lengths alone: the quarters after `NULL` and `0` were rounded,
+// and a time after a day's date was cut to the day.
+TEST_F(QueryRunFix, EveryBranchOfANestedUnionWidensItsColumn) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> summed = UnloadedRows(
+		wxT("SELECT SUM(U.X) AS T FROM (SELECT NULL AS X FROM Document.Sale AS A WHERE A.Number = 1 UNION ALL "
+		    "SELECT 0 FROM Document.Sale AS B WHERE B.Number = 1 UNION ALL "
+		    "SELECT CAST(S.Number / 4 AS Number(15, 3)) FROM Document.Sale AS S) AS U"), { wxT("T") });
+	ASSERT_EQ(summed.size(), 1u);
+	EXPECT_EQ(0, summed.front().at(wxT("T")).GetNumber().Compare(ibNumber(3) / ibNumber(2)))
+		<< summed.front().at(wxT("T")).GetString().ToStdString();
+
+	const std::vector<std::map<ibString, ibValue>> latest = UnloadedRows(
+		wxT("SELECT MAX(U.D) AS T FROM (SELECT CAST(A.Date AS Date(Date)) AS D FROM Document.Sale AS A WHERE A.Number = 1 "
+		    "UNION ALL SELECT S.Date FROM Document.Sale AS S) AS U"), { wxT("T") });
+	ASSERT_EQ(latest.size(), 1u);
+	EXPECT_EQ(ibDateTime(2025, 7, 3, 10, 0, 0), latest.front().at(wxT("T")).GetDate())
+		<< latest.front().at(wxT("T")).GetString().ToStdString();
+}
+
+// In a tree unloaded by groups a column that is neither a grouping of the row (or of a level above it) nor a total is
+// NULL in a group row: the overall row holds no key, a heading row no reference of a record. A script tells a heading
+// from a record by it; it read the type's empty value, an empty reference (#830). The records keep their values.
+TEST_F(QueryRunFix, AGroupRowOfAnUnloadedTreeIsNullOutsideItsKeysAndTotals) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibSelectKind kind : { ibSelectKind::ibSelectKind_ByGroups, ibSelectKind::ibSelectKind_ByGroupsHierarchy }) {
+		const ibValue tree = UnloadedBy(Executed(wxT(
+			"SELECT CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END AS K, S.Ref AS R, S.Number AS Q "
+			"FROM Document.Sale AS S TOTALS SUM(Q) BY OVERALL, K")), kind);
+		const std::vector<ibValue> top = RowsUnder(tree);
+		ASSERT_EQ(top.size(), 1u);
+		EXPECT_EQ(Field(top[0], wxT("K")).GetType(), ibValueTypes::TYPE_NULL) << "the overall row holds no key";
+		EXPECT_EQ(Field(top[0], wxT("R")).GetType(), ibValueTypes::TYPE_NULL);
+		EXPECT_EQ(Field(top[0], wxT("Q")).GetInteger(), 6) << "…and holds the total";
+		for (const ibValue& heading : RowsUnder(top[0])) {
+			EXPECT_NE(Field(heading, wxT("K")).GetType(), ibValueTypes::TYPE_NULL) << "a heading holds its own key";
+			EXPECT_EQ(Field(heading, wxT("R")).GetType(), ibValueTypes::TYPE_NULL) << "…and no record's reference";
+			for (const ibValue& record : RowsUnder(heading)) {
+				EXPECT_NE(Field(record, wxT("R")).GetType(), ibValueTypes::TYPE_NULL) << "a record keeps its values";
+				EXPECT_FALSE(Field(record, wxT("R")).IsEmpty());
+			}
+		}
+	}
+}
+
+// …and a direct unload holds what the walk reads as the tree does: a record outer-joined to nothing holds NULL on the
+// side it missed. It held that side's empty reference and 0, which a script could not tell from an empty field — the
+// table retypes a cell on every read, and its column did not admit NULL.
+TEST_F(QueryRunFix, ADirectUnloadHoldsTheNullOfAnOuterJoin) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString text = wxT("SELECT A.Number AS N, B.Ref AS R, B.Number AS M FROM Document.Sale AS A "
+		"LEFT JOIN Document.Sale AS B ON A.Number = B.Number + 1 ORDER BY N");
+	const std::vector<std::map<ibString, ibValue>> read = UnloadedRows(text, { wxT("N"), wxT("R"), wxT("M") });
+	ASSERT_EQ(read.size(), 3u);
+	EXPECT_EQ(read[0].at(wxT("R")).GetType(), ibValueTypes::TYPE_NULL) << "the first sale follows none";
+	EXPECT_EQ(read[0].at(wxT("M")).GetType(), ibValueTypes::TYPE_NULL);
+	for (size_t i = 1; i < read.size(); ++i) {
+		EXPECT_FALSE(read[i].at(wxT("R")).IsEmpty()) << "a sale that follows one holds its reference";
+		EXPECT_EQ(read[i].at(wxT("M")).GetInteger(), static_cast<int>(i));
+	}
+}
+
+// …and the same join under an alias an engine refuses as a bare identifier: the second reading of a table went into SQL
+// under the author's word, so `Check` here, and a Cyrillic word on Firebird, failed the statement. It is scanned under
+// a word of its own now; the author's stays the statement's.
+TEST_F(QueryRunFix, ATableJoinedToItselfIsReadUnderAWordAnEngineTakes) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> read = UnloadedRows(wxT("SELECT A.Number AS N, Check.Number AS M "
+		"FROM Document.Sale AS A LEFT JOIN Document.Sale AS Check ON A.Number = Check.Number + 1 ORDER BY N"),
+		{ wxT("N"), wxT("M") });
+	ASSERT_EQ(read.size(), 3u);
+	EXPECT_EQ(read[0].at(wxT("M")).GetType(), ibValueTypes::TYPE_NULL) << "the first sale follows none";
+	for (size_t i = 1; i < read.size(); ++i)
+		EXPECT_EQ(read[i].at(wxT("M")).GetInteger(), static_cast<int>(i));
 }

@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "backend/moduleManager/moduleManager.h"
-#include "backend/backend_form.h"      // ibFormId, ibBackendMetaDocument — what a notifier is told about
+#include "backend/backend_form.h"      // ibFormType, ibBackendMetaDocument — what a notifier is told about
 #include "backend/value_ptr.h"
 #include "backend/ctorRegistry.h"
 #include "backend/restructureInfo.h"   // ibRestructureInfo — per-metadata restructure ledger (member below)

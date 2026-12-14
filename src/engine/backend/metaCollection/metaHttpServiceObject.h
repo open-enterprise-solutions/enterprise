@@ -202,6 +202,9 @@ public:
 	// A new method is answered by <template><method> until somebody names it otherwise, as its function is
 	// prepared in the service module.
 	virtual bool OnCreateMetaObject(ibMetaData* metaData, int flags);
+	// …and while it is, a new name renames it too: a method created and then named (over MCP) was answered by
+	// the function of the name it was born with.
+	virtual bool OnRenameMetaObject(const ibString& newName) override;
 	// …and a new Handler prepares the module for it.
 	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 

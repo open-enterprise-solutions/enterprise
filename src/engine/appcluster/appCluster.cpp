@@ -13,9 +13,9 @@
 #include "core/fileSystem.h"               // ibBackendConfPath — the certificate the port speaks TLS over
 #include "core/server/clusterControl.h"
 #include "core/server/listener.h"
+#include "core/server/systemService.h"
 
 #include "clusterRoute.h"
-#include "clusterService.h"
 #include "clusterWorker.h"
 
 wxIMPLEMENT_APP_CONSOLE(ibAppCluster);
@@ -117,8 +117,9 @@ bool ibAppCluster::OnInit()
 	ibString error;
 	if (m_mode == ibMode::Install || m_mode == ibMode::Uninstall) {
 		const bool done = m_mode == ibMode::Install
-			? ibClusterService::Install(m_folder, error)
-			: ibClusterService::Uninstall(error);
+			? ibSystemService::Install(ibClusterControl::ServiceName, ibClusterControl::ServiceTitle,
+				ibT("Runs the application servers, a process for each base"), m_folder, error)
+			: ibSystemService::Uninstall(ibClusterControl::ServiceName, error);
 		if (!done)
 			ibAppClusterSay(ibJournalMark::Error, ibT("%s"), error);
 		else if (m_mode == ibMode::Install)
@@ -136,7 +137,8 @@ bool ibAppCluster::OnInit()
 #ifdef SIGBREAK
 	std::signal(SIGBREAK, OnStopSignal);   // Windows: Ctrl+Break
 #endif
-	if (m_mode == ibMode::Service && !ibClusterService::Connect([] { OnStopSignal(0); }, error))
+	if (m_mode == ibMode::Service
+		&& !ibSystemService::Connect(ibClusterControl::ServiceName, [] { OnStopSignal(0); }, error))
 		return Refuse(error);
 
 	m_config = std::make_unique<ibServerConfig>(m_folder);
@@ -255,7 +257,7 @@ int ibAppCluster::OnExit()
 	ibAppClusterSay(ibJournalMark::Info, ibT("stopped"));
 
 	const int code = wxAppConsole::OnExit();
-	ibClusterService::Disconnect(code);
+	ibSystemService::Disconnect(code);
 	return code;
 }
 
@@ -422,7 +424,7 @@ bool ibAppCluster::Refuse(const ibString& reason)
 {
 	ibAppClusterSay(ibJournalMark::Error, ibT("%s - nothing is served"), reason);
 	SetErrorExitCode(1);
-	ibClusterService::Disconnect(1);
+	ibSystemService::Disconnect(1);
 	return false;
 }
 

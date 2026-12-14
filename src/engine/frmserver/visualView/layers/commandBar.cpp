@@ -1067,7 +1067,7 @@ void WriteCommandTree(ibDataNode& node, ibValueForm* form)
 		// A form command's row is known by its id — the inspector's rows of it are; any other's, by its path only.
 		const ibFormCommandValue* const formCommand = entry.desc.IsOk() && !entry.desc.IsHop()
 			? form->FindFormCommandById(entry.desc.GetLeaf()) : nullptr;
-		ibDataNode& row = parent->AddChild(0, formCommand != nullptr ? formCommand->GetId() : 0);
+		ibDataNode& row = parent->AddChild(0, formCommand != nullptr ? formCommand->GetId() : ibFormId());
 		row.SetValue(ibProtocol::ibSchema::ibProperties::Name, entry.label);
 		const ibDataValue picture = ibBackendPicture::SendPicture(entry.picture, form->GetMetaData());   // the command's own picture, else the tree's default
 		if (!picture.IsEmpty())

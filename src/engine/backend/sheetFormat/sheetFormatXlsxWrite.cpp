@@ -23,6 +23,7 @@
 #include "core/zip/zip.h"                    // ibZipWriter - the package
 
 #include <algorithm>
+#include <functional>   // a band's sizes, asked as a picture's place is measured (Drawing)
 #include <map>
 #include <vector>
 
@@ -250,7 +251,7 @@ void AddPart(ibZipWriter& zip, const ibString& name, const ibString& body)
 		zip.Write(utf8.data(), utf8.length());
 }
 
-ibString ContentTypes()
+ibString ContentTypes(bool drawn)
 {
 	return ibT("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
 		ibT("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
@@ -259,7 +260,9 @@ ibString ContentTypes()
 		ibT("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>")
 		ibT("<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
 		ibT("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
-		ibT("</Types>");
+		+ ibString(drawn ? ibT("<Default Extension=\"png\" ContentType=\"image/png\"/>")
+			ibT("<Override PartName=\"/xl/drawings/drawing1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>") : ibT(""))
+		+ ibT("</Types>");
 }
 
 ibString RootRels()
@@ -285,6 +288,140 @@ ibString WorkbookRels()
 		ibT("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
 		ibT("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>")
 		ibT("<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
+		ibT("</Relationships>");
+}
+
+
+// --- the pictures over the cells ----------------------------------------------
+//
+// ⭐ A PICTURE IS A WORKBOOK'S ANCHORED DRAWING (xdr:twoCellAnchor) — two corners, each a cell and an offset in EMU, as
+// ours are a cell and an offset in the sheet's units. Those are measured as the workbook measures the lines they stand
+// on: a column's width goes as characters of 7 pixels, so across the columns a unit is a pixel (9525 EMU at 96 dpi); a
+// row's height goes as points (ht), so down the rows a unit is a point (12700 EMU). A workbook stretches a picture over
+// its anchors, so it is anchored where ours DRAWS it inside its box (ibSpreadsheetPictureDescription::GetDrawRect). An
+// offset past its cell is walked on into the next ones (ibSpreadsheetDescription::GetAnchorPoint) — a workbook reads it
+// inside the cell it names; a picture goes as the PNG of it at twice the size it is drawn at, or at its own when that is
+// larger (ibPicture::Scale) — as a PDF takes it (ibPdfDocument::DrawPicture).
+constexpr long long kEmuPerPixel = 9525;    // across the columns
+constexpr long long kEmuPerPoint = 12700;   // down the rows
+
+// The corners of an anchor, as the workbook's drawing writes them.
+ibString DrawingCorners(const ibSpreadsheetAnchor& from, const ibSpreadsheetAnchor& to)
+{
+	return ibString::Format(ibT("<xdr:from><xdr:col>%d</xdr:col><xdr:colOff>%lld</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%lld</xdr:rowOff></xdr:from>")
+		ibT("<xdr:to><xdr:col>%d</xdr:col><xdr:colOff>%lld</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>%lld</xdr:rowOff></xdr:to>"),
+		from.m_col, from.m_colOffset * kEmuPerPixel, from.m_row, from.m_rowOffset * kEmuPerPoint,
+		to.m_col, to.m_colOffset * kEmuPerPixel, to.m_row, to.m_rowOffset * kEmuPerPoint);
+}
+
+// A PICTURE OF THE DRAWING — anchored where it is drawn in its box (`place`, the sheet's units), its PNG put in `media`;
+// none: nothing of it is drawn.
+ibString DrawingPicture(const ibSpreadsheetDescription& sheet, const ibSpreadsheetDrawingDescription& drawing, const ibSize& place,
+	size_t id, std::vector<ibMemoryBuffer>& media)
+{
+	const ibSpreadsheetPictureDescription& picture = drawing.m_picture;
+	ibRect drawn;
+	if (!picture.GetDrawRect(place, drawn) || drawn.m_width <= 0 || drawn.m_height <= 0)
+		return ibString();
+	const ibSize own = picture.m_picture.GetSize(), twice(drawn.m_width * 2, drawn.m_height * 2);
+	const ibPicture png = picture.m_picture.Scale(own.m_width >= twice.m_width && own.m_height >= twice.m_height ? own : twice);
+	// …and the part of it inside its place: one at its own size larger than the place is cut at the place's right and
+	// bottom edges, as the screen and the PDF cut it — a workbook crops a picture by the share of it left out
+	// (a:srcRect, in thousandths of a percent) and stretches the rest over its anchors.
+	const int shownWidth = std::min(drawn.m_width, place.m_width - std::max(0, drawn.m_x));
+	const int shownHeight = std::min(drawn.m_height, place.m_height - std::max(0, drawn.m_y));
+	if (!png.IsOk() || shownWidth <= 0 || shownHeight <= 0)
+		return ibString();
+	const long long cutRight = (long long)(drawn.m_width - shownWidth) * 100000 / drawn.m_width;
+	const long long cutBottom = (long long)(drawn.m_height - shownHeight) * 100000 / drawn.m_height;
+	media.push_back(png.GetData());
+	// The corners of what is drawn: from the box's top left corner, on by where it is drawn and by its size.
+	ibSpreadsheetAnchor from = drawing.m_from, to = drawing.m_from;
+	from.m_colOffset += drawn.m_x, from.m_rowOffset += drawn.m_y;
+	to.m_colOffset += drawn.m_x + shownWidth, to.m_rowOffset += drawn.m_y + shownHeight;
+	const size_t number = media.size();
+	const ibString cut = cutRight > 0 || cutBottom > 0
+		? ibString::Format(ibT("<a:srcRect r=\"%lld\" b=\"%lld\"/>"), cutRight, cutBottom) : ibString();
+	return ibT("<xdr:twoCellAnchor editAs=\"twoCell\">") + DrawingCorners(sheet.GetAnchorPoint(from), sheet.GetAnchorPoint(to))
+		+ ibString::Format(ibT("<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"%zu\" name=\"%s\"/><xdr:cNvPicPr/></xdr:nvPicPr>")
+			ibT("<xdr:blipFill><a:blip r:embed=\"rId%zu\"/>%s<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
+			ibT("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr>")
+			ibT("</xdr:pic><xdr:clientData/></xdr:twoCellAnchor>"),
+			id, XmlText(drawing.m_name.IsEmpty() ? ibString::Format(ibT("Picture %zu"), number) : drawing.m_name), number,
+			cut, (long long)shownWidth * kEmuPerPixel, (long long)shownHeight * kEmuPerPoint);
+}
+
+// …AND THE LINE ROUND ITS BOX, over it, with nothing in it too — a rectangle of no fill over the whole box, its line
+// dashed as the drawing names a dash (a:prstDash); none: it has no line.
+ibString DrawingBorder(const ibSpreadsheetDescription& sheet, const ibSpreadsheetDrawingDescription& drawing, const ibSize& place, size_t id)
+{
+	const ibSpreadsheetBorderDescription& border = drawing.m_border;
+	if (border.m_style == ibPenStyle_Transparent)
+		return ibString();
+	const ibChar* dash = ibT("solid");
+	switch (border.m_style) {
+	case ibPenStyle_Dot:       dash = ibT("sysDot"); break;
+	case ibPenStyle_ShortDash: dash = ibT("sysDash"); break;
+	case ibPenStyle_DotDash:   dash = ibT("dashDot"); break;
+	case ibPenStyle_LongDash:  dash = ibT("lgDash"); break;
+	default: break;
+	}
+	const ibColour colour = border.m_colour.IsOk() ? border.m_colour : ibDefaultSpreadsheetTextColour();
+	return ibT("<xdr:twoCellAnchor editAs=\"twoCell\">") + DrawingCorners(sheet.GetAnchorPoint(drawing.m_from), sheet.GetAnchorPoint(drawing.m_to))
+		+ ibString::Format(ibT("<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"%zu\" name=\"Line %zu\"/><xdr:cNvSpPr/></xdr:nvSpPr>")
+			ibT("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>")
+			ibT("<a:ln w=\"%lld\"><a:solidFill><a:srgbClr val=\"%02X%02X%02X\"/></a:solidFill><a:prstDash val=\"%s\"/></a:ln></xdr:spPr>")
+			ibT("</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"),
+			id, id, (long long)place.m_width * kEmuPerPixel, (long long)place.m_height * kEmuPerPoint,
+			(long long)std::max(border.m_width, 1) * kEmuPerPixel, colour.m_red, colour.m_green, colour.m_blue, dash);
+}
+
+// The drawing part, and the pictures' PNGs in their order — `xl/media/image<N>.png`.
+ibString Drawing(const ibSpreadsheetDescription& sheet, std::vector<ibMemoryBuffer>& media)
+{
+	const auto rowSize = [&sheet](int row) { return sheet.GetRowSize(row); };
+	const auto colSize = [&sheet](int col) { return sheet.GetColSize(col); };
+	const auto lineStart = [](int line, const std::function<int(int)>& sizeOf) {
+		int at = 0;
+		for (int i = 0; i < line; i++) at += sizeOf(i);
+		return at;
+	};
+	ibString body = ibT("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+		ibT("<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\"")
+		ibT(" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"")
+		ibT(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+	size_t id = 0;   // each drawn thing's in the part — the pictures' and the lines round the boxes
+	for (int idx = 0; idx < sheet.GetDrawingCount(); idx++) {
+		const ibSpreadsheetDrawingDescription& drawing = *sheet.GetDrawingByIdx(idx);
+		const int x = lineStart(drawing.m_from.m_col, colSize) + drawing.m_from.m_colOffset;
+		const int y = lineStart(drawing.m_from.m_row, rowSize) + drawing.m_from.m_rowOffset;
+		const ibSize place(lineStart(drawing.m_to.m_col, colSize) + drawing.m_to.m_colOffset - x,
+			lineStart(drawing.m_to.m_row, rowSize) + drawing.m_to.m_rowOffset - y);
+		// …what it shows, by its type
+		const ibString drawn = drawing.m_type == ibDrawingType_Picture ? DrawingPicture(sheet, drawing, place, id + 1, media) : ibString();
+		if (!drawn.IsEmpty())
+			body += drawn, id++;
+		const ibString line = DrawingBorder(sheet, drawing, place, id + 1);
+		if (!line.IsEmpty())
+			body += line, id++;
+	}
+	return body + ibT("</xdr:wsDr>");
+}
+
+ibString DrawingRels(size_t count)
+{
+	ibString body = ibT("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+		ibT("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+	for (size_t at = 1; at <= count; at++)
+		body += ibString::Format(ibT("<Relationship Id=\"rId%zu\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image%zu.png\"/>"), at, at);
+	return body + ibT("</Relationships>");
+}
+
+ibString SheetRels()
+{
+	return ibT("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+		ibT("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+		ibT("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing1.xml\"/>")
 		ibT("</Relationships>");
 }
 
@@ -440,7 +577,8 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 
 	// --- the sheet itself --------------------------------------------------------
 	ibString body = ibT("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
-		ibT("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+		ibT("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"")
+		ibT(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
 
 	const int numCols = sheet.GetNumberCols();
 	const int numRows = sheet.GetNumberRows();
@@ -690,16 +828,30 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 		body += ibT("</colBreaks>");
 	}
 
+	// --- the pictures over the cells: the sheet's drawing ---------------------------
+	std::vector<ibMemoryBuffer> media;
+	const ibString drawing = sheet.GetDrawingCount() > 0 ? Drawing(sheet, media) : ibString();
+	if (!media.empty())
+		body += ibT("<drawing r:id=\"rId1\"/>");
+
 	body += ibT("</worksheet>");
 
 	// --- write the package -------------------------------------------------------
 	ibZipWriter zip(output);
-	AddPart(zip, ibT("[Content_Types].xml"),        ContentTypes());
+	AddPart(zip, ibT("[Content_Types].xml"),        ContentTypes(!media.empty()));
 	AddPart(zip, ibT("_rels/.rels"),                RootRels());
 	AddPart(zip, ibT("xl/workbook.xml"),            Workbook());
 	AddPart(zip, ibT("xl/_rels/workbook.xml.rels"), WorkbookRels());
 	AddPart(zip, ibT("xl/styles.xml"),              Styles(styles));
 	AddPart(zip, ibT("xl/worksheets/sheet1.xml"),   body);
+	if (!media.empty()) {
+		AddPart(zip, ibT("xl/worksheets/_rels/sheet1.xml.rels"), SheetRels());
+		AddPart(zip, ibT("xl/drawings/drawing1.xml"),            drawing);
+		AddPart(zip, ibT("xl/drawings/_rels/drawing1.xml.rels"), DrawingRels(media.size()));
+		for (size_t at = 0; at < media.size(); at++)
+			if (zip.PutNextEntry(ibString::Format(ibT("xl/media/image%zu.png"), at + 1)))
+				zip.Write(media[at].GetData(), media[at].GetDataLen());
+	}
 
 	// ⚠ CLOSED EXPLICITLY, and its answer read: a zip finishes with a central
 	// directory written on Close, so a stream that is merely destructed can leave a

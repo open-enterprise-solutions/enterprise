@@ -54,6 +54,7 @@
 #include "backend/system/value/valueMap.h"         // ibValueStructure — the fields a Select narrows by
 #include "backend/system/value/valueQuery.h"       // ibValueQueryExec — a query's text, run as a script runs it
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — what it hands out
+#include "backend/system/value/valueTree.h"        // ibValueModelTree — a result of totals, unloaded by groups
 #include "backend/objCtor.h"   // ibCtorMetaValueType — a catalog's reference class
 #include "core/description/typeDescription.h"
 #include "core/core_exception.h"   // ibCoreException — the journal's refusal of a period that is no date
@@ -491,6 +492,85 @@ TEST_F(AcceptanceCatalogs, TotalsByAReferencesHierarchyWalkAFolderBeforeWhatItHo
 				EXPECT_TRUE(parent < child) << text << ": " << *child;
 		}
 	}
+}
+
+// TOTALS BY A CATALOG'S REFERENCE, HIERARCHY, UNLOADED BY GROUPS WITH HIERARCHY: a value tree whose rows stand as the
+// catalog's do. The items are counted (one each); a folder's row stands under its parent folder's, with the count of every
+// item under it at any depth, and each item is found under its own folder (#697).
+TEST_F(AcceptanceCatalogs, TotalsByAReferencesHierarchyUnloadAsTheCatalogsTree)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString text = wxT("SELECT T.Ref AS R, 1 AS N FROM Catalog.Goods AS T WHERE NOT T.IsFolder TOTALS SUM(N) BY R HIERARCHY");
+	ibValuePtr<ibValueQueryExec> query(new ibValueQueryExec());
+	ibValue said(text);
+	ibValue* init[] = { &said };
+	ASSERT_TRUE(query->Init(init, 1));
+	ibValue result;
+	ASSERT_TRUE(query->CallAsFunc(query->FindMethod(wxT("Execute")), result, nullptr, 0));
+	ibValueQueryResult* read = nullptr;
+	ASSERT_TRUE(result.ConvertToValue(read) && read != nullptr);
+	ibValue by = ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroupsHierarchy);
+	ibValue* args[] = { &by };
+	ibValue tree;
+	ASSERT_TRUE(read->CallAsFunc(read->FindMethod(wxT("Unload")), tree, args, 1));
+	ASSERT_TRUE(ibValuePtr<ibValueModelTree>(tree) != nullptr) << "unloaded by groups with hierarchy: a value tree";
+
+	const auto field = [](ibValue row, const ibString& name) {
+		ibValue out;
+		row.GetPropVal(row.FindProp(name), out);
+		return out;
+	};
+	const auto rowsUnder = [&field](ibValue owner) {
+		std::vector<ibValue> out;
+		const std::shared_ptr<ibValueIteratorState> walk = field(owner, wxT("Rows")).CreateIterator();
+		ibValue row;
+		while (walk != nullptr && walk->MoveNext(row))
+			out.push_back(row);
+		return out;
+	};
+	const auto codeOf = [this, &field](const ibValue& row) {
+		const ibValue ref = field(row, wxT("R"));
+		for (const auto& known : goodsRef)
+			if (known.second.CompareValueEQ(ref))
+				return known.first;
+		return ibString();
+	};
+
+	// Every row by its code, the first time the code is met — a heading before the record it heads — with its parent's.
+	std::map<ibString, ibValue> first;
+	std::map<ibString, ibString> under;
+	std::vector<ibString> top;
+	const std::function<void(const ibValue&, const ibString&)> walk = [&](const ibValue& owner, const ibString& parent) {
+		for (const ibValue& row : rowsUnder(owner)) {
+			const ibString code = codeOf(row);
+			if (parent.IsEmpty())
+				top.push_back(code);
+			if (first.emplace(code, row).second)
+				under[code] = parent;
+			walk(row, code);
+		}
+	};
+	walk(tree, ibString());
+
+	EXPECT_EQ(std::set<ibString>(top.begin(), top.end()), (std::set<ibString>{ wxT("GOODS"), wxT("SERVICES") }))
+		<< "the top folders stand at the top";
+	const std::map<ibString, int> counted = { { wxT("GOODS"), 4 }, { wxT("FOOD"), 3 }, { wxT("TOOLS"), 1 },
+	                                          { wxT("SERVICES"), 1 } };
+	for (const auto& [code, items] : counted) {
+		ASSERT_TRUE(first.count(code)) << code;
+		EXPECT_EQ(field(first[code], wxT("N")).GetInteger(), items) << code << ": the folder carries the count under it";
+	}
+	for (const auto& node : fixture["goods"]["nodes"]) {
+		const ibString code = AsWx(node["code"]);
+		ASSERT_TRUE(first.count(code)) << code << " is in the tree";
+		EXPECT_EQ(under[code], AsWx(node["parent"])) << code << " stands under its folder";
+	}
+	ibValue level;
+	ibValue food = first[wxT("FOOD")];
+	food.CallAsFunc(food.FindMethod(wxT("Level")), level, nullptr, 0);
+	EXPECT_EQ(level.GetInteger(), 1);
+	EXPECT_EQ(codeOf(field(food, wxT("Parent"))), ibString(wxT("GOODS")));
 }
 
 // A CATALOG BY ITS OWN REFERENCE, HIERARCHYONLY, IS ITS FOLDERS ALONE. A heading on the reference IS the row it names, so

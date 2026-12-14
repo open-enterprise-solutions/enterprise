@@ -48,11 +48,13 @@ void ibPreparedStatementFirebird::Close()
 
 bool ibPreparedStatementFirebird::AddPreparedStatement(const ibString& strSQL)
 {
-	ibPreparedStatementFirebirdWrapper* pWrapper = new ibPreparedStatementFirebirdWrapper(m_pInterface, m_pDatabase, m_pTransaction, strSQL);
+	// Held until it is in the list: a statement the server refuses to prepare raises, and what was built for it —
+	// the handle, the parameter descriptor, the text — goes with it.
+	std::unique_ptr<ibPreparedStatementFirebirdWrapper> pWrapper = std::make_unique<ibPreparedStatementFirebirdWrapper>(m_pInterface, m_pDatabase, m_pTransaction, strSQL);
 
 	if (pWrapper->Prepare())
 	{
-		m_Statements.push_back(pWrapper);
+		m_Statements.push_back(pWrapper.release());
 
 		return true;
 	}

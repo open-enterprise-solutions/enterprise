@@ -273,7 +273,18 @@ export function reconcileChildren(parent, children, context) {
 	});
 	for (const gone of spare.values())
 		dispose(gone);
-	placed.forEach((element, index) => {
+	orderChildren(parent, placed, lead);
+}
+
+/**
+ * The elements in the order given, after the `lead` the holder put in front: only one that does not stand in its place
+ * is moved — an element taken out and put back drops the focus inside it, and a cell's editor closes with it.
+ * @param {HTMLElement} parent
+ * @param {HTMLElement[]} elements
+ * @param {number} [lead]
+ */
+export function orderChildren(parent, elements, lead = 0) {
+	elements.forEach((element, index) => {
 		const at = parent.children[lead + index] ?? null;
 		if (at !== element)
 			parent.insertBefore(element, at);
@@ -557,7 +568,8 @@ export function readSize(text) {
 export function applyFont(element, text) {
 	const font = readFont(text);
 	// The stored face is a Windows name for "the UI font" — Segoe UI, which no Mac or Linux has. Named alone it
-	// matches nothing there and the browser falls back to a serif; the theme's own font stands behind it.
+	// matches nothing there and the browser falls back to a serif; the theme's own font stands behind it. A face the
+	// server holds is found by this name too, whatever this machine has (fonts/fonts.css, index.html).
 	element.style.fontFamily = font?.face ? `"${font.face.replace(/"/g, '')}", var(--oes-font-ui)` : '';
 	element.style.fontSize = font && font.size > 0 ? `${font.size}pt` : '';
 	element.style.fontWeight = font && font.weight !== 400 ? String(font.weight) : '';

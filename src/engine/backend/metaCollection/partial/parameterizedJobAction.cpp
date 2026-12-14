@@ -20,7 +20,7 @@ enum action {
 //
 // It carries SetModify(false): running a job changes the WORLD, not this open object, so the form
 // must not come back thinking it has unsaved edits.
-ibValueRecordDataObjectParameterizedJob::ibStandardCommandSet ibValueRecordDataObjectParameterizedJob::GetStandardCommands(const ibFormId& formType)
+ibValueRecordDataObjectParameterizedJob::ibStandardCommandSet ibValueRecordDataObjectParameterizedJob::GetStandardCommands(const ibFormType& formType)
 {
 	ibStandardCommandSet jobActions(this);
 	jobActions.AddAction(ibT("Execute"), _("Execute"), g_picExecuteJobCLSID, true, eExecute).SetModify(false);
@@ -67,7 +67,7 @@ void ibValueRecordDataObjectParameterizedJob::CallAsAction(const ibActionId& act
 // The LIST's command interface (source-command layer) — the writeable + folder base set plus
 // Execute. Same shape a document's Post has: load the row by key and run it, knowing nothing about
 // who pressed the button.
-void ibValueMetaObjectParameterizedJob::GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const
+void ibValueMetaObjectParameterizedJob::GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const
 {
 	ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(formType, commands);
 	commands.emplace_back(eExecuteValue, ibT("Execute"), _("Execute"), g_picPostCLSID, true);

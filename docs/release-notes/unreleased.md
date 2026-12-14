@@ -2,6 +2,14 @@
 
 Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
+## License
+
+- **Until the release, commercial use too.** Every pre-release build of the 2.0 line — this preview and the betas
+  after it — may now be used commercially as well: run a business on it, implement it for customers, keep real
+  records; no warranty. In return: feedback, as issues and pull requests, and changes to the platform itself sent back
+  as pull requests. From the day 2.0.0 is published, pre-release builds stay usable commercially for six more months;
+  after that, commercial use takes a license ([LICENSE.md](../../LICENSE.md#before-the-release-commercial-use-too)).
+
 ## Breaking changes
 
 - **The programs take new names.** The designer `designer-thin` is `appstudio` (OES Application Studio), the
@@ -137,6 +145,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   take two values as one key exactly when `=` says True. `Undefined` and `Null` are two keys now, as are a string
   and an enumeration value that reads as it. A module that stored a value under `Undefined` and reads it by `Null`
   (or the other way round) finds nothing: use one of them.
+- **A role's `OnAccessRead` / `OnAccessWrite` tells sources apart by type.** `Source.Type` is the type of one row
+  of the source — a reference's (`CatalogRef.X`, `DocumentRef.X`), a register's record key's
+  (`AccumulationRegisterRecordKey.X`) — and is compared with a type: `if (Source.Type == Type("CatalogRef.Product"))`.
+  `Source` compared with its name as a string (`Source == "Catalog.Product"`) now raises, and the query is denied:
+  a name written wrong matched nothing and left the source unrestricted. Rewrite the comparison.
 
 ## Application
 
@@ -155,7 +168,20 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   request to `<publication>/es/<RootURL>/…` on the web server is answered by a function of the
   service's own module, given an `HTTPServiceRequest` and returning an `HTTPServiceResponse`. Each
   request is a session of its own, logged in by its `Authorization: Basic`, checked before the session
-  is made. See [http-services.md](../public/http-services.md).
+  is made; the account's roles must give the new *External connection* right, or it is 403. See
+  [http-services.md](../public/http-services.md).
+- **An assistant from outside works as one of the base's users** - a claude.ai connector, any MCP
+  client that signs in. Registered among the base's web addresses, the base's own MCP address `mcp`
+  asks who it is by OAuth 2.1: the person signs in on the base's page with their name and password, and
+  the client gets tokens for that person (PKCE, the base keeps their digests only). Each grant works in
+  a session of its own, of the kind *Assistant*, under the person's roles and row filters, with no
+  window and none of the designer's tools; the roles must give *External connection* and *Assistant*,
+  and *Data assistant* to read the data. Ending its session in Active Users, a right taken off or the
+  account removed stops it. See [web-addresses.md](../public/web-addresses.md#an-assistant-from-outside).
+- **An assistant keeps the base's users in the designer.** Over MCP `user_add`, `user_set` and
+  `user_remove` add an account, change it - its name, full name, password, roles and language, only
+  what is given - and remove it, through the designer's user list and its checks. `user_list` says
+  whether an account has a password, never the password.
 - **The example base is an English demo of trading, payroll and accounting** (`examples/fb_test_buh`, the demo
   server's base of that name). Goods are bought, moved and sold by lots (FIFO); payroll runs on a calculation
   register; two companies keep their books in two ledgers at once - the continental one, where a posting is a pair,
@@ -202,6 +228,30 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   server's fonts: the face a cell names, else the one its metrics were copied for — the program ships Liberation
   Sans, Serif and Mono, Arial's, Times New Roman's and Courier New's twins — so lines break where they break on screen.
   The text stays text: a reader finds and copies it.
+- **A script writes a sheet to a file and hands a file to the person.** `SpreadsheetDocument.Write(fileName)` writes
+  the sheet in the format its name says — `.xlsx`, `.pdf`, `.docx`, `.oxl` — as it is shown and printed, on the
+  server too, with no window: a scheduled job can write a PDF and attach it to a letter. A name no format writes, or
+  a write that fails, is an error naming the file. `GetTempFileName(extension)` gives a temporary file whose name ends
+  with it. `SaveFile(source, name)` — the source `BinaryData` or a server file — puts the file where the person keeps
+  it: the desktop's save dialog, the browser's save, and True when saved, False when cancelled; where there is no
+  window it is the error printing raises. The desktop's save dialog now offers the file's name, as the browser's did.
+- **A sheet holds drawings over its cells.** A drawing is a box of a type — a picture now, PNG or SVG — that stands on
+  two corners, each a cell and an offset in pixels inside it; a picture fills its box stretched, proportionally (its
+  sides kept, in the middle) or at its own size. A type added later is stepped over by a build that does not know it,
+  so the format takes new types as they come. A drawing is stored with the sheet and drawn over the cells on the
+  desktop, in the browser, in the printout, in a PDF and in an XLSX (an anchored drawing). A template's area takes the
+  drawings whose top left corner stands in it, and `Put` and `Join` place them with its cells, so a print form's
+  diagram or logo comes out where the template has it. In a sheet's editor *Spreadsheet → Drawings → Picture...* (or
+  *Insert picture...* in a cell's menu) puts an empty box at the current cell at once, picked, its picture then chosen
+  in the inspector; a drawing put with no name is named D and the first number free (D1, D2…); an empty one shows a
+  dotted frame while the sheet is edited. A click picks a drawing and shows it in the inspector: while the sheet is
+  edited, dragging it moves it at its size, its handles size it, *Delete* takes it away; on a sheet only looked at, a
+  click picks it and nothing moves or sizes it. The inspector shows the box's name and the line round it, drawn and
+  printed where the cells' lines are, and then what its type has, in the type's own order — a picture's picture,
+  chosen as a control's picture is (the engine's, the application's or a file, in a template and in a sheet of a file
+  alike), and how it fills its box. An application's picture is read anew into its templates when the application is
+  run, so the template's editor, a sheet taken from it and MCP show it as the application has it. Over MCP
+  `sheet_drawing` puts and takes drawings away, and `sheet_get` lists them.
 - **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
@@ -232,6 +282,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   one table as they are goes into the server's statement as a derived table, under its reader's rights - its role's row
   filter inside it, and with `SELECT ALLOWED` a table the user may not read is a branch of no row while the others are
   read. Such branches were copied into a base in memory one by one.
+- **A grouped query result unloads as a value tree.** `Unload(QueryResultIteration.ByGroups)` and
+  `Unload(QueryResultIteration.ByGroupsHierarchy)` return a `ValueTree` with the query's columns: a row for each group
+  of the first level, and under it the groups of the next level and then the records, as deep as the totals go; with
+  `BY OVERALL` the overall row stands at the top. They raised "only the Direct traversal can be unloaded". `Unload()`
+  and `Unload(QueryResultIteration.Direct)` still return a value table.
 - **What follows `new Class(…)` is read on.** `new Array(3).Count()`, `New Query(text).Execute().Select()`
   and `New Structure("A", 1).A` compile, as a statement too. They were refused with "Keyword or
   identifier expected".
@@ -239,6 +294,23 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   does: `Goods.FindRows(New Structure("Item", Item))` returns the section's own rows, `RecordSet.Total("Amount")` adds
   a column of the movements. A record set answered none of the three and a tabular section only `Total`; asking meant
   copying the rows into a value table with `Unload` first.
+- **A script puts drawings on a sheet.** `SpreadsheetDocument.Drawings.Add(SpreadsheetDrawingType.Picture)` adds a
+  drawing named D and the first free number, standing on the first cell till its `Place(row, col, toRow, toCol)` puts
+  it over the cells given, both ends included, counted from 0 as `Area` counts them; `Left`, `Top`, `Width` and
+  `Height` read and set its box in the sheet's units, from the sheet's top left corner. `For Each` walks the drawings
+  in the drawing order, `Drawings[0]` takes the first, and a named one is a property by its name (`Drawings.Logo`);
+  `Get` finds one by its number, its name or itself, `Index` tells its number, `Count` counts them, `Delete` takes one
+  away and `Clear` all; a drawing taken stays that drawing when one before it is deleted, and `String(drawing)` is its
+  name. `Areas` holds the named drawings beside the named areas, an area keeping its name. A drawing has `Name`, `Type`
+  and `Border`, and what its type has: a picture's `Picture` takes a `StoragePicture` — the engine's, the
+  application's or a file's — kept in the sheet at its own size, and `PictureSize` (`SpreadsheetPictureSize`) says how
+  it fills its box.
+- **`SpreadsheetDocument.Area` takes a rectangle of cells and a name.** `Area(row, col, toRow, toCol)` is the cells
+  from one to another, both included, counted from 0; what is written goes into each of them, a border along the
+  rectangle's outer edge and `Size` into its first cell, and what is read is the first cell's. `Area(name)` takes a
+  named area of rows or of columns, `"Rows|Columns"` where two cross (`"Rows|"` the rows alone), a drawing by its
+  name, or an address in R1C1 —
+  `"R2C5"`, `"R2C2:R3C5"`, whole rows `"R2:R4"`, whole columns `"C4:C5"` — counted from 1 as R1C1 is written.
 - **`StrSplit(string, separators, includeBlank = true)`** cuts a string into an Array of its parts. Each
   character of `separators` is a separator; with `includeBlank` false the empty parts are left out.
 - **`StrTemplate(template, value1, …)`** puts its values into `%1` … `%N` (`%(N)` where a digit follows, `%%` for a
@@ -441,6 +513,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A sheet a form's code makes read-only or editable changes at once.** `ReadOnly` set on a spreadsheet document on
+  show turned the sheet's editing neither off nor on until the sheet was replaced; now each client follows it with the
+  sheet it holds, nothing read again.
 - **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
   off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
   table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell
@@ -551,6 +626,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   across the whole line, a flag as a tick, the header and the footer in as many lines as the table says. A column is dragged by
   its header.
 - **A cell's editor is a field's**, in look and in buttons, and a column that takes no typing still opens for its buttons.
+- **What is being typed on a notebook page outlives the server's answer (browser client).** Every answer took the
+  notebook's tabs and pages out and put them back, so the focus inside a page was lost: a cell opened in a table on it
+  closed its editor the moment the server answered, before a letter was typed. A page that stands in its place is left
+  there now.
+- **A table on a notebook page opens with its rows (browser client).** The rows come with the form, and the grid took
+  them while the page was out of sight, with no height to draw a row in; a page shown before the grid first looked at
+  it stood with its header and no rows, as a document with no goods. They are drawn once the table has a height.
 - **A hidden column in a group drawn as one is not drawn**, and such a group keeps its columns' footers.
 - **A dialog moves by its title**, as a window on a desktop.
 - **Escape closes what stands on top**: a cell's editor, a menu, a dialog, then the active tab, asking first about what is left
@@ -562,9 +644,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A base can answer more than its clients on a web server.** Its *web addresses* are a list kept in the base:
   each a path under the publication and the code that answers there. Every web server that publishes the base
   mounts them within seconds and hands each request to the base; **Administration → Web addresses...** in the
-  designer edits the list, and over MCP `address_list`, `address_register` and `address_unregister`. Two
-  kinds answer there: an application's HTTP service, and a person's assistant from the browser. `web.conf`
-  bounds the requests: `ServiceWorkers`, `ServiceCalls` (503 past it), `ServiceWait` (504 past it).
+  designer edits the list, and over MCP `address_list`, `address_register` and `address_unregister`. Three
+  kinds answer there: an application's HTTP service, a person's assistant from the browser, and an assistant
+  from outside at `mcp`. `web.conf` bounds the requests: `ServiceWorkers`, `ServiceCalls` (503 past it),
+  `ServiceWait` (504 past it).
+- **The web server runs as a service of the system.** `webserver --install [--dir=…]` (an administrator's) makes it
+  the Windows service `webserver`, started with the system, `--uninstall` removes it; under systemd a unit runs
+  `webserver --service --dir=…`. It serves as it does by hand: every publication of `web.conf` - the file bases it
+  opens itself, an application server's it reaches - from the start, and the service manager's stop closes them.
 - **An assistant works with the browser's session.** **Tools → Options…** in the browser is the thin client's
   assistant access page: *Let an assistant reach this session* starts it by itself at login, **Start now** and
   **Stop now** act at once. Running, the session answers MCP at an address beside the page,
@@ -694,12 +781,40 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A read made for a user is read under that user's rights.** A list's next page and a report composed over MCP
+  are read on a connection of their own, and that read had no user: no user under no role is full access, so an
+  assistant's `compose_run` saw every row, past the rights and the role's row restriction alike. It now answers the
+  user of the session it reads for.
+- **A register's readings are read under the register's rights.** `Balance`, `Turnovers`, `BalanceAndTurnovers`, a
+  slice, an accounting register's totals and a calculation register's readings were asked for no right and passed by
+  every role's row restriction: a role refused the register read its balance whole. Each is now read under its
+  register's `Read` right and restriction - `Source.Type` is the register's record key - and a restriction on a
+  field the reading does not carry (a recorder, a line) refuses it.
+- **A method of an HTTP service created and then named is answered by the function of its name.** Created over MCP
+  with a name, it kept the handler of the name it was born with (`EchoHTTPServiceMethod1`); renamed while its handler
+  is still the one made from its name, the handler follows.
+- **`app_apply` and `database_diff` say what an apply removes and what a module or a right changes.** An object
+  deleted in the application was listed as changed, or not at all (a role); it is `removed`. A change of a module's
+  text alone, or of an object's rights alone, counted no change; it counts its module, or its object.
+- **A web server or an application server takes an application another process published.** Published from the
+  studio, a file base's new application reached the web server on the same base only when it was started again. Every
+  process now hears a publication as the next one comes in, or within a few seconds, and reads it once — the first
+  login after it waits for the read: whoever is working stays in the application they came in with, whoever comes in
+  after works in the published one. Scheduled jobs and the debugger go on.
 - **The studio draws its frame in one pass (#682).** Each row of a context menu in the application tree copied the
   whole frame drawn so far, so a frame cost the square of the application: about half a second at 900 metadata
   objects, paid on every click in the studio and on every call of an assistant through MCP - each call waited for the
   frame the call before had asked for, and a form of a few hundred controls rebuilt through MCP took from forty
   minutes to hours. A row is written where it lies now, as are the rows of the property inspector's lists and of the
   role, interface, option and shared attribute editors, which were written the same way.
+- **A picture read from a file, or an application's, goes at its own size.** The server made a file's picture and an
+  application's anew at an icon's 16 x 16 before it was drawn or sent: a control's picture given as
+  `New StoragePicture(file)` reached the client shrunk, and `PictureApplicationLib.Seal` put into a sheet printed as a
+  blur of an icon. Each is its bytes as they are now; a window draws it at the size it shows it, an icon's place - a
+  menu, a bar, a tab - at 16.
+- **A script aligns and turns a sheet's text.** `Area(…).AlignHorizontal = SpreadsheetHorizontalAlignment.Center`,
+  `AlignVertical` and `TextOrient` were refused: the cell took none of the enumerations' own members. They read and
+  write as the rest of a cell does.
 - **A table bound to what is no table shows nothing.** A table whose binding led to something else - an object, a
   string - took it for its table and called it as one, and the designer closed when it read such a form. It takes what
   its binding gives only if it is a table now, as it takes any value; anything else leaves it empty (#787).
@@ -707,10 +822,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   got its `CommandParameter` from an object form, the object's reference, but from a list form nothing. It runs on
   what the place it is pressed in stands on now: in a table's command bar that table's current row - its reference,
   the value Select would return - however many tables the form holds; in the form's bar or on a button the form's
-  object, or a list form's list's current row; with no row on nothing. Nor does it take the value of whichever field
-  of the form holds its type any more: a command typed for another catalog runs on nothing there (#795). The designer
-  offers such a command where it gets its parameter: on a form of its object's type, and on any form with a table
-  whose rows are of its type - no longer on a form that only has a field of that type.
+  object, or a list form's list's current row. With no row it is not run at all - pressed, it does nothing, where its
+  handler was handed Undefined. Nor does it take the value of whichever field of the form holds its type any more: a
+  command typed for another catalog is not run there (#795). The designer offers such a command where it gets its
+  parameter: on a form of its object's type, and on any form with a table whose rows are of its type - no longer on a
+  form that only has a field of that type.
 - **A failure a script's Try takes is not reported.** A function without a Try of its own reported its failure at
   once - a dialog in the desktop client, Error and a line in the messages in the browser - and only then passed it to
   the caller whose Try took it: the script went on as written, behind a failure shown to the person. A failure is
@@ -727,7 +843,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   none.
 - **The login speaks the base's language.** The browser's login and the thin client's login window spoke the browser's
   or the machine's language, then the base's once the person was in. The base names its language before the login now:
-  `users` answers `Locale` beside the names.
+  `connect` answers `Locale` beside the names.
+- **A login is a ticket used once, and a person at the login window is no longer cut off.** A client connects first -
+  its session made, nobody's yet, and the names the login window offers read in it - and a person is let into it once:
+  a login refused ends the client and its session, the next try connects again, and a client nobody logs into goes
+  after ten minutes. An application server closed a connection that had not logged in within fifteen seconds, so a
+  person still typing at the thin client's login window was cut off; a connected client keeps it now. Over the client
+  protocol (version 11) `connect` takes `users`' place and `login` names the `Client` it made; see
+  [client-protocol.md](../public/client-protocol.md).
 - **A file base made on Windows reads its strings on Linux and macOS.** A base keeps its strings' Unicode order under the
   ICU that registered it - 63.1, the one Firebird carries on Windows - and Firebird refuses that order under another.
   The Linux package's Firebird carried none and took the system's, the macOS one carried 71.1, so there every query
@@ -741,6 +864,15 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   a login window asks only for a name or a password refused. And the server says what refused it: a resume token
   the base would not store answered 409 "the token could not be stored" - a refusal to try again - whatever the base
   had said; the base's own words come back now, and only a row held by another write asks to try again.
+- **A client of another build is told so, never asked for a password.** One refusal number, 401, meant both "wrong
+  name or password" and "no session", and a connection closed under a call is "no session": a client newer than its
+  server - the server closing the socket on the call it did not know - showed the login window after every try, and so
+  did a base whose users could not be read. 401 is the name or the password alone now; no session is 410. A person's
+  login has three answers: let in, the name or the password (the login window asks again), and anything else in words
+  (500), which the thin client and the browser say as one thing - "Could not log in:" and why. A client and its server
+  compare the platform's version with its build at `connect`, and another build is refused there, both versions said;
+  a client below protocol 11 is refused with both protocol versions, and a server that does not take `connect` is said
+  to be of another build. See [client-protocol.md](../public/client-protocol.md).
 - **A Firebird without the kit's ICU opens a base as before, and says so; one older than 5 is refused.** A Firebird
   that lacks the ICU a base registered its Unicode order under refused every statement comparing a string, and nobody
   could sign in (#790). The base is asked that order once it is opened; where it is not read, strings are compared in
@@ -777,6 +909,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   every session signed in under the account's name - on the desktop, in the browser, in every process of the base -
   as *Active users* ends one; the administrator's own stays, and so does a job started under the name. A session
   went on with the old password, or with no account, until its person left.
+- **The user list keeps somebody to administer the base.** Deleting the last account with a role that gives both
+  administration rights is refused while other accounts stay - *After the removal, no user would keep a role with
+  admin rights* - as saving one without it already was. It went, and nobody left could change the users. The last
+  account of all may still go: a base with none opens to anyone.
 - **A list leaves the group it stood in when its settings change.** A grouping taken off in *List settings*, or
   settings restored, left the list inside the group it had been entered: the flat rows under the old group's line,
   and a step into a folder answered "The folder is no longer in the list". The list goes back to its top, on the
@@ -1252,3 +1388,29 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
   machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
   compiled as UTF-8 now.
+- **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
+  end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
+  under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a
+  hundred parts. Scrolled to its end, where it grows on with empty rows, it indexed every cell for the selection and
+  measured every text again at each step - most of a second a step at 5 000 rows - and its first scroll down filled it
+  out across with half a frame of empty columns in every row. And the browser laid out every row of the sheet at each
+  change: 20 000 rows took seven seconds to be shown. Now the end is counted cell by cell, a part is joined to the cells
+  before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
+  goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
+  Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.
+- **A document is written in the mode its `BeforeWrite` leaves.** The handler takes `WriteMode` and `PostingMode`, and a
+  mode it set was lost: an order its module turns from a posting into a plain write until the order is closed was posted
+  with its movements. Now the write goes on in the mode left there, as it does with `Cancel` — an event handler's too.
+  What a posting meets is asked of that mode: a document marked for deletion is not posted, and a posting in real time
+  takes its date after `BeforeWrite`, so a posting turned into a write keeps the date. A load is written as it is given.
+- **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
+  `CatalogRef.Garages`, `DocumentRef.Repair` - the developer's names. An object's reference is offered by the object's
+  title, and its picture says whether it is a catalog or a document, as in the window of what is generated; a string,
+  a number or a date is named in the user's language.
+- **A field of several types that holds a date is typed through the date's mask.** The mask came from the type the
+  field declares, and a type of several gives none: a date in such a field took any text after it. It comes from the
+  type of the value the field holds now, with the length and the date's parts the field declares.
+- **A form's event that fails goes to whoever raised it.** A form opened by a script whose `beforeOpen` failed opened
+  nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
+  report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
+  the line.

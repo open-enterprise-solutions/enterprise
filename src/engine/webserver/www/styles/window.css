@@ -66,6 +66,17 @@ html, body {
 	text-overflow: ellipsis;
 }
 
+/* The versions beside the title — small and quiet, never pushing the menu out. */
+.client-window header .versions {
+	flex: 0 1 auto;
+	min-width: 0;
+	font-size: 0.75rem;
+	color: var(--oes-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 /* The menu keeps one line and scrolls sideways when the window is narrower than it. */
 .client-window .menu {
 	display: flex;
@@ -134,6 +145,23 @@ html, body {
 .section[aria-expanded="true"] .face {
 	outline: 1px dotted currentColor;
 	outline-offset: 2px;
+}
+
+/* The panel's views (window/sections.js): pictures alone — a narrow column of square buttons, the title on hover; titles
+   alone — no pictures. */
+.sections.pictures {
+	width: 44px;
+}
+
+.sections.pictures .section {
+	justify-content: center;
+	padding: 0;
+}
+
+/* A section with no picture keeps its title in the pictures' view: a blank button names nothing. */
+.sections.pictures .section:has(img) .title,
+.sections.captions .section img {
+	display: none;
 }
 
 /* A section's page — beside the panel, over the rest of the window, where the script places it; it scrolls both
@@ -230,7 +258,9 @@ html, body {
 		grid-template-areas: "header" "toolbar" "sections" "tabs" "views" "messages" "status";
 	}
 
-	.sections {
+	/* The strip is as wide as the window in every view: pictures alone narrow a column, not a row. */
+	.sections,
+	.sections.pictures {
 		flex-direction: row;
 		width: auto;
 		overflow-x: auto;

@@ -300,7 +300,8 @@ export function smallButton(caption, label, press) {
  * stands in a modal dialog, and what is outside it does not take the pointer.
  * @param {MouseEvent} event
  * @param {HTMLElement} page
- * @param {{caption: string, enabled?: boolean, press: () => void}[]} entries
+ * @param {{caption: string, enabled?: boolean, checked?: boolean, press: () => void}[]} entries  checked — the one in
+ * force of a choice, marked as a checked item of the server's menus is
  */
 export function popupMenu(event, page, entries) {
 	event.preventDefault();
@@ -312,6 +313,7 @@ export function popupMenu(event, page, entries) {
 		item.type = 'button';
 		item.textContent = entry.caption;
 		item.disabled = entry.enabled === false;
+		item.classList.toggle('checked', entry.checked === true);
 		item.addEventListener('click', () => {
 			menu.hidePopover();
 			entry.press();

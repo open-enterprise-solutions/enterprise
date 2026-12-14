@@ -898,6 +898,11 @@ public:
 	// can hold one (ibDataQueryBuilder::TrySemiJoin, ibTempTableManager::CanMaterialise). A table in memory told to stay
 	// there says no (ibTempTableMode::Ram): what its cells hold may be what no base holds. (Appended last, as above.)
 	virtual bool CanMaterialise() const { return true; }
+
+	// …AND THE TYPE OF ONE OF ITS ROWS — what a row restriction tells sources apart by (`Source.Type`): a reference's
+	// for an object's table, a record key's for a register's, and its register's for a register's reading (a balance is
+	// the register's rows folded). 0 (the default): rows of no type — a temp table, a nested query. (Appended last.)
+	virtual ibClassId GetClassType() const { return 0; }
 };
 
 // ==========================================================================
@@ -1097,9 +1102,10 @@ private:
 class BACKEND_API ibAliasQueryable : public ibBackendQueryable
 {
 public:
-	// Mints one twin per column the origin publishes. `sqlAlias` is what the statement calls this
-	// reading — the author's `AS B` — and it is what qualifies the twins in SQL. The reading HOLDS its
-	// origin: it may outlive the lowering that made it (a subquery, a named result).
+	// Mints one twin per column the origin publishes. `sqlAlias` is what SQL calls this reading — a word
+	// an engine takes as an identifier, given by the lowering (the author's `AS B` may be one no engine
+	// takes) — and it is what qualifies the twins there. The reading HOLDS its origin: it may outlive
+	// the lowering that made it (a subquery, a named result).
 	ibAliasQueryable(const std::shared_ptr<const ibBackendQueryable>& origin, const ibString& sqlAlias);
 
 	const std::shared_ptr<const ibBackendQueryable>& Origin()   const { return m_origin; }
@@ -1136,7 +1142,7 @@ public:
 	virtual ibString  GetQueryTableName()              const override { return m_origin->GetQueryTableName(); }
 	// …UNDER THIS NAME. A second reading of one table exists in SQL only as `T AS b`, and every
 	// qualification of its columns has to say `b`, not `T` — which is the whole reason the source
-	// carries the author's alias down here rather than leaving it in the statement.
+	// carries a name of its own down here; the author's alias stays in the statement.
 	virtual ibString  GetQueryTableAlias()             const override { return m_sqlAlias; }
 	virtual ibQueryRelPtr GetSourceRelation(const ibString& alias) const override { return m_origin->GetSourceRelation(alias); }
 	virtual const ibUniqueKey& GetQueryTableGuid()     const override { return m_origin->GetQueryTableGuid(); }
@@ -1144,6 +1150,7 @@ public:
 	virtual ibString  GetQueryName()                   const override { return m_origin->GetQueryName(); }
 	virtual const ibMetaData* GetMetaData()            const override { return m_origin->GetMetaData(); }
 	virtual const class ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return m_origin->GetSourceMetaObject(); }
+	virtual ibClassId GetClassType()                   const override { return m_origin->GetClassType(); }
 	virtual ibHierarchyType GetHierarchyType()         const override { return m_origin->GetHierarchyType(); }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;   // out-of-line — the origin's rows under the twins' ids
 	virtual bool      CanRead()                        const override { return m_origin->CanRead(); }
@@ -1230,6 +1237,9 @@ public:
 	virtual ibString GetQueryName()       const override { return NavigationSource()->GetQueryName(); }
 	virtual const ibMetaData* GetMetaData() const override { return m_reg->GetQueryable()->GetMetaData(); }
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return NavigationSource()->GetPrimaryKeyColumns(); }
+	// Its rows are the register's folded: they are of the register's type, and read as the register's are.
+	virtual ibClassId GetClassType() const override { return m_reg->GetQueryable()->GetClassType(); }
+	virtual bool CanRead() const override { return m_reg->GetQueryable()->CanRead(); }
 
 protected:
 	const TReg* m_reg;

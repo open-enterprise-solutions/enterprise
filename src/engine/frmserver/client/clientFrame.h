@@ -163,7 +163,8 @@ public:
 	// same thing, the ONE place a client's session pointer is narrowed.
 	ibClientSession* Session() const;
 
-	const ibString& GetTitle()      const { return m_title; }
+	// The title a script set (SetAppTitle), or else the application's caption: a window is never sent untitled.
+	ibString        GetTitle()      const;
 	const ibString& GetStatusText() const { return m_status; }
 
 	struct PendingMessage {

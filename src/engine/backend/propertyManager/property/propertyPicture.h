@@ -47,6 +47,10 @@ public:
 
 public:
 
+	// …those lists, into any row that offers a picture to choose — this property's, and a sheet's being edited
+	// (ibSpreadsheetTemplateView, ibSheetView): Pictures, and ClassPictures — the engine's class icons the client has none
+	// of, by Name and Id. Nothing with no application.
+	static void SendPictures(ibDataNode& row, const class ibMetaData* metaData);
 };
 
 //base property for "external picture"

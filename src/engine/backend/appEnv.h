@@ -77,15 +77,12 @@ BACKEND_API ibMetaDataApplicationBase* ActiveMetaData();
 // the DebugServer (when started with --debug); studio owns the
 // DebugClient (always).
 //
-// Ownership chain: appData -> ActiveMetaData -> m_debugServer /
-// m_debugClient. Debugger without metadata is meaningless — there is
-// no compiled module to step through, no breakpoints to set, no eval
-// context to bind. Living the debugger on metadata makes it impossible
-// to construct an inconsistent state where you have a debug session
-// but no code to debug.
+// Ownership chain: appData -> m_debugServer / the studio's application -> m_debugClient. The server is the
+// BASE's, not an application's: an update replaces the active application while sessions still work in the one
+// before, and the debugger serves both — it checks a studio against the active one (ibDebuggerServer::GetMetaData).
 //
-// Practical effect for callers: nullptr when ActiveMetaData() is
-// nullptr (launcher / coderunner / pre-init) AND nullptr when the
+// Practical effect for callers: nullptr when no base is open
+// (launcher / coderunner / pre-init) AND nullptr when the
 // active mode doesn't host this endpoint (studio has no server,
 // runtime without --debug has no server, runtime has no client).
 BACKEND_API ibDebuggerServer* DebugServer();

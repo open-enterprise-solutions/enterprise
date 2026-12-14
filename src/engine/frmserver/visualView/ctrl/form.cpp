@@ -40,7 +40,7 @@ ibValueForm::ibValueForm(const ibFormRequest& request, const ibValueMetaObjectFo
 	ibValueForm::InitializeForm(creator, ownerControl, srcObject, request.m_formGuid);
 
 	//set default params
-	m_controlId = defaultFormId;
+	m_controlId = ibFormId(0, defaultFormId);
 }
 
 ibValueForm::~ibValueForm()
@@ -128,7 +128,7 @@ bool ibValueForm::ReadData(const ibDataNode& node)
 
 	// The numbering goes on where it was saved — and never below what the ctor has given out already (an object form's
 	// main attribute), before anything read here asks it for one.
-	m_nextId = std::max<ibFormId>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
+	m_nextId = std::max<ibMetaId>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
 	if (!ReadAttributes(node))
 		return false;
 	ReadFormCommands(node);
@@ -176,7 +176,7 @@ bool ibValueForm::CopyData(ibDataNode& node) const
 
 bool ibValueForm::PasteData(const ibDataNode& node)
 {
-	m_nextId = std::max<ibFormId>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
+	m_nextId = std::max<ibMetaId>(m_nextId, node.GetValue<std::int32_t>(ibProtocol::ibForm::NextId));
 	ReadAttributes(node);
 	return ReadFormCommands(node);
 }
@@ -214,7 +214,7 @@ const ibMetaData* ibValueForm::GetMetaData() const
 	return sourceObject != nullptr ? sourceObject->GetSourceMetaData() : nullptr;
 }
 
-ibFormId ibValueForm::GetTypeForm() const
+ibFormType ibValueForm::GetTypeForm() const
 {
 	return m_metaFormObject != nullptr ?
 		m_metaFormObject->GetTypeForm() :

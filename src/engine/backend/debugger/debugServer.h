@@ -13,15 +13,15 @@
 
 struct ibRunContext;
 class ibSession;
-class ibMetaDataApplication;
+class ibApplicationInstance;
 class ibStandaloneDebuggerServer;
 class ibHttpServer;
 class ibWebSocket;
 
-// Lifecycle: owned by ibMetaDataApplication as a unique_ptr field
-// (private ctor + friend). Ctor/dtor maintain the `ms_debugServer`
-// process-wide cache so the interpreter hot path keeps a single
-// indirect read, but ownership is strictly metadata's.
+// Lifecycle: owned by ibApplicationInstance as a unique_ptr field
+// (private ctor + friend) — the base's, not an application's: a replaced application goes with its last
+// holder, the debugger stays with the base. Ctor/dtor maintain the `ms_debugServer`
+// process-wide cache so the interpreter hot path keeps a single indirect read.
 #define debugServer           (ibDebuggerServer::Get())
 
 #include "backend/backend_core.h"
@@ -105,21 +105,23 @@ class BACKEND_API ibDebuggerServer {
 		friend class ibStandaloneDebuggerServer;   // the port the system chose for a test (test_debugServer.cpp)
 	};
 
-	// metaData — the application that made it and owns it; the debugger asks ITS base through it, never
-	// "the current one" (docs/private/multi-base-process.md).
-	explicit ibDebuggerServer(class ibMetaDataApplicationBase* metaData);
-	friend class ibMetaDataApplication;
+	// applicationInstance — the base that made it and owns it; the debugger asks IT, never "the current one"
+	// (docs/private/multi-base-process.md).
+	explicit ibDebuggerServer(ibApplicationInstance* applicationInstance);
+	friend class ibApplicationInstance;
 	friend class ibStandaloneDebuggerServer;   // a test's server with no application around it (test_debugServer.cpp)
 
 public:
 
 	virtual ~ibDebuggerServer();
 
-	class ibMetaDataApplicationBase* GetMetaData() const { return m_metaData; }
-	class ibApplicationInstance* GetApplicationInstance() const;
+	// The application a studio connecting now is checked against: its base's active one — after an update the
+	// published one, not the one the base opened with.
+	class ibMetaDataApplicationBase* GetMetaData() const;
+	ibApplicationInstance* GetApplicationInstance() const { return m_applicationInstance; }
 
 	// Process-wide cache. ms_debugServer is maintained by ctor/dtor —
-	// owner is always the active ibMetaDataApplication::m_debugServer
+	// owner is always ibApplicationInstance::m_debugServer
 	// unique_ptr. Hot-path readers (procUnit interpreter, exception
 	// path) use `debugServer` macro which expands to this Get() —
 	// single inline indirect read; identical to pre-refactor cost.
@@ -229,7 +231,7 @@ private:
 	static ibDebuggerServer* ms_debugServer;
 	static ibProfileMaker    ms_profileMaker;
 
-	class ibMetaDataApplicationBase* const m_metaData;
+	ibApplicationInstance* const m_applicationInstance;
 
 	std::atomic<bool> m_bUseDebug;
 	std::atomic<bool> m_bDebugStopLine;
