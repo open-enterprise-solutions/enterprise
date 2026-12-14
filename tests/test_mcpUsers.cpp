@@ -127,16 +127,19 @@ struct McpUsers : ::testing::Test {
 		ibMetaDataApplicationStorage::CreateApplicationSaveTable();
 		ibMetaDataApplicationStorage::CreateApplicationSequence();
 
-		// As the base makes it (ibApplicationInstance::CreateTableUser).
-		ibDatabaseQueryBuilder q;
-		q.Execute(ibCreateTable(user_table, {
-			{ ibT("guid"),       ibTypeString(36),  /*notNull*/false, /*pk*/true },
-			{ ibT("name"),       ibTypeString(64),  /*notNull*/true,  /*pk*/false },
-			{ ibT("fullName"),   ibTypeString(128), /*notNull*/true,  /*pk*/false },
-			{ ibT("changed"),    ibTypeDate(),      /*notNull*/true,  /*pk*/false },
-			{ ibT("dataSize"),   ibTypeInteger(),   /*notNull*/true,  /*pk*/false },
-			{ ibT("binaryData"), ibTypeBlob(),      /*notNull*/true,  /*pk*/false },
-		}));
+		// As the base makes it (ibApplicationInstance::CreateTableUser). The builder holds the pool's one connection
+		// while it lives: let go before the studio is let in, whose application saves through a connection of its own.
+		{
+			ibDatabaseQueryBuilder q;
+			q.Execute(ibCreateTable(user_table, {
+				{ ibT("guid"),       ibTypeString(36),  /*notNull*/false, /*pk*/true },
+				{ ibT("name"),       ibTypeString(64),  /*notNull*/true,  /*pk*/false },
+				{ ibT("fullName"),   ibTypeString(128), /*notNull*/true,  /*pk*/false },
+				{ ibT("changed"),    ibTypeDate(),      /*notNull*/true,  /*pk*/false },
+				{ ibT("dataSize"),   ibTypeInteger(),   /*notNull*/true,  /*pk*/false },
+				{ ibT("binaryData"), ibTypeBlob(),      /*notNull*/true,  /*pk*/false },
+			}));
+		}
 
 		ASSERT_NO_FATAL_FAILURE(EnterStudio());
 	}
