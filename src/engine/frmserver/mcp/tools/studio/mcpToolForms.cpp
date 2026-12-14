@@ -2312,8 +2312,7 @@ public:
 		if (ibPropertyCommandSource* wiring =
 				dynamic_cast<ibPropertyCommandSource*>(property)) {
 
-			if (!BindCommand(creator, form, wiring, dynamic_cast<ibBackendCommandReceiver*>(control),
-					control->GetControlName(), params, result, refusal))
+			if (!BindCommand(creator, form, wiring, control->GetControlName(), params, result, refusal))
 				return false;
 
 			SayControl(control, result);
@@ -2388,17 +2387,16 @@ public:
 
 private:
 
-	// The command `path` names, among those the form offers, walked by `receiver` — the part that will run it, `who` — and
-	// placed in `wiring`; the form stored. One branch for a button's Command and a bar's command's BoundCommand.
+	// The command `path` names, among those the form offers, walked by the part that will run it — `wiring`'s receiver,
+	// `who` — and placed in `wiring`; the form stored. One branch for a button's Command and a bar's command's BoundCommand.
 	static bool BindCommand(ibValueMetaObjectFormBase* creator, ibValueForm* form, ibPropertyCommandSource* wiring,
-		const ibBackendCommandReceiver* receiver, const ibString& who, const ibDataNode& params, ibDataNode& result,
-		ibString& refusal)
+		const ibString& who, const ibDataNode& params, ibDataNode& result, ibString& refusal)
 	{
 		const ibString wanted = ArgPath().Text(params);
 
 		ibCommandDescription command;
 		ibString leaf;
-		if (!OfferedCommandNamed(form, receiver, who, wanted, command, leaf, refusal))
+		if (!OfferedCommandNamed(form, wiring->GetReceiver(), who, wanted, command, leaf, refusal))
 			return false;
 
 		wiring->SetValue(command, leaf);
@@ -2457,7 +2455,7 @@ private:
 			return false;
 		}
 
-		if (!BindCommand(creator, form, wiring, item, item->GetName(), params, result, refusal))
+		if (!BindCommand(creator, form, wiring, item->GetName(), params, result, refusal))
 			return false;
 
 		result.SetValue(ibT("bar"), bar->GetOwnerFrame()->GetControlName());
