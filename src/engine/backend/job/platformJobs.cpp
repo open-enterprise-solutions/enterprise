@@ -90,7 +90,7 @@ void ibRegisterPlatformJobs(ibApplicationInstance* const applicationInstance)
 {
 	ibJobManager* const manager = ibApplicationInstance::GetJobManager(applicationInstance);
 	if (manager == nullptr)
-		return;   // launcher / pre-bootstrap — no schedule to populate
+		return;   // pre-bootstrap — no schedule to populate
 
 	// (The pool the jobs run ON is the process's — ibApplicationHost makes it with the process, for every
 	//  host that opens a base. Without one ibSession::Submit would run inline on the manager's own tick

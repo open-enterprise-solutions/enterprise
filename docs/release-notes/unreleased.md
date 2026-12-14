@@ -256,6 +256,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
+- **The launcher stands on the core alone.** It holds no base - it lists them and starts a client or the web server
+  on one - and starts without the engine's library now: a machine that only reaches application servers and web
+  publications needs no `backend` for it. It speaks `backend.conf`'s `Locale` as before, settled as a base's process
+  settles it, and hands it to the programs it starts.
 
 ## Script language
 

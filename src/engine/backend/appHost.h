@@ -59,8 +59,7 @@ public:
 
 	// The threads sessions run their work on — ONE POOL FOR THE PROCESS, whatever number of bases it holds:
 	// threads grow with the process, not with its bases (docs/private/multi-base-process.md § 4.4). A worker
-	// binds the session of the task it runs, and the base comes with the session. Null where nothing runs
-	// sessions in the background (the launcher).
+	// binds the session of the task it runs, and the base comes with the session.
 	ibWorkerPool*    GetWorkerPool() const    { return m_workerPool.get(); }
 
 	// The connections to its DBMS a base may hold when its own infobase.conf does not say — backend.conf
@@ -112,7 +111,7 @@ private:
 	friend class ibApplicationInstance;
 	friend struct std::default_delete<ibApplicationHost>;   // s_applicationHost
 
-	explicit ibApplicationHost(ibRunMode runMode);
+	ibApplicationHost();
 	~ibApplicationHost();
 
 	// The process — it comes up with its first base — with room for one more: refused (thrown) when it already
