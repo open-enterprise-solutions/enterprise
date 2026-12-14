@@ -2,6 +2,14 @@
 
 Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
+## License
+
+- **Until the release, commercial use too.** Every pre-release build of the 2.0 line — this preview and the betas
+  after it — may now be used commercially as well: run a business on it, implement it for customers, keep real
+  records; no warranty. In return: feedback, as issues and pull requests, and changes to the platform itself sent back
+  as pull requests. From the day 2.0.0 is published, pre-release builds stay usable commercially for six more months;
+  after that, commercial use takes a license ([LICENSE.md](../../LICENSE.md#before-the-release-commercial-use-too)).
+
 ## Breaking changes
 
 - **The programs take new names.** The designer `designer-thin` is `appstudio` (OES Application Studio), the
