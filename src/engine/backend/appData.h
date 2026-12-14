@@ -36,11 +36,10 @@
 
 // HOW THE PROCESS HOLDS ITS BASES — and nothing else. Whether a session designs the application or runs the
 // application is the session's (ibSessionKind): a file base has its studio, its runtime, its jobs exactly as a
-// server does. A number on disk (sys_session's appMode): never renumbered; 2, 3 and 5 were the studio, the
-// runtime and the web runtime, and are not taken again.
+// server does. A number on disk (sys_session's appMode): never renumbered; 1, 2, 3 and 5 were the launcher (on the
+// core alone since 2026-12-14), the studio, the runtime and the web runtime, and are not taken again.
 enum ibRunMode {
 	eUNKNOWN_MODE  = 0,   // nobody said — the default; a base is not opened with it (ibApplicationHost::Ensure throws)
-	eLAUNCHER_MODE = 1,   // the launcher: holds no base — makes and lists them
 	eSERVER_MODE   = 4,   // a server: holds bases for other people's clients, as its settings say (the application server)
 	eFILE_MODE     = 6,   // a file base: holds its base itself, in its own process (fileserver, in a thin client or the web server)
 	eSANDBOX_MODE  = 7,   // a sandbox: opens a base, runs, closes (codeRunner)
@@ -102,7 +101,7 @@ struct BACKEND_API ibInstanceStorage {
 // A FILE BASE — the process holds it itself, and its opener says where it lives.
 struct BACKEND_API ibFileInstanceRequest : ibInstanceRequest, ibInstanceStorage {
 	// A base not made yet is made — its tables, its settings file: the studio's opening. Otherwise a base with
-	// nothing in it is refused. A server makes none — that is the launcher's.
+	// nothing in it is refused. A server makes none.
 	bool      m_create = false;
 };
 
@@ -287,7 +286,6 @@ public:
 
 	ibRunMode GetAppMode() const { return m_runMode; }
 
-	bool LauncherMode() const { return m_runMode == ibRunMode::eLAUNCHER_MODE; }
 	// THE STUDIO'S WORK, OR THE WORKSPACE'S — asked of the session doing it, not of the process: a studio and a
 	// workspace live in one application server side by side. A session nobody sits at and a thread
 	// without a session go by the process's own session (appData.cpp).
@@ -300,7 +298,6 @@ public:
 		switch (mode)
 		{
 		case eUNKNOWN_MODE:
-		case eLAUNCHER_MODE:
 			return ibEmptyString;
 		case eSERVER_MODE:
 			return _("Application server");
@@ -545,7 +542,7 @@ private:
 	// process's lock (ReplaceActiveMetaData).
 	// The application's — `ibMetaDataApplication`, loaded and run as the base opens (CreateActiveMetaData),
 	// before anybody comes in. A studio's session works in an application of its own, held by it alone
-	// (ibSession::AcquireMetaData). nullptr in launcher / codeRunner (no DB-backed metadata). Declared last so
+	// (ibSession::AcquireMetaData). nullptr in codeRunner (no DB-backed metadata). Declared last so
 	// reverse-order destruction lets it go first — OnDestroy ran already in the dtor above.
 	std::shared_ptr<class ibMetaDataApplicationBase> m_activeMetaData;
 
@@ -579,8 +576,8 @@ public:
 	static class ibHelpService* GetHelpService();
 
 	// Active application metadata accessor — the application this thread works in: its session's own, else the
-	// one its scope holds, else the base's active one (held for the sessions to come). nullptr in launcher /
-	// codeRunner; nullptr while the base is still opening. The legacy `activeMetaData` macro
+	// one its scope holds, else the base's active one (held for the sessions to come). nullptr in codeRunner;
+	// nullptr while the base is still opening. The legacy `activeMetaData` macro
 	// redirects to `appEnv::ActiveMetaData()` which calls this. Whoever works in it holds `shared_from_this()`.
 	static class ibMetaDataApplicationBase* GetActiveMetaData() { return GetActiveMetaData(Get()); }
 	static class ibMetaDataApplicationBase* GetActiveMetaData(const ibApplicationInstance* applicationInstance);
@@ -664,8 +661,7 @@ private:
 	// Called from the opening once the base's fields are set.
 	ibString ResolveLogDir() const;
 
-	// Stand up m_logger using ResolveLogDir(). No-op for LAUNCHER mode
-	// (no session / no audit surface). Failures are swallowed — the
+	// Stand up m_logger using ResolveLogDir(). Failures are swallowed — the
 	// process must keep running even if the log dir is not writable.
 	void CreateLogger();
 

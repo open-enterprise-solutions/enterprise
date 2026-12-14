@@ -47,6 +47,11 @@ ibDialogChoices::ibDialogChoices(wxWindow* parent, ibBackendProperty* property, 
 			m_offeredWords.Add(m_offered.back().m_label);
 		}
 	}
+	// …and the type's empty value after them, in the word the switch itself says for it: what an "All" item writes.
+	if (const auto empty = row.FindChild(ibProtocol::ibSchema::ibProperties::EmptyValue)) {
+		m_offered.push_back({ *empty, _("<empty>"), true });
+		m_offeredWords.Add(m_offered.back().m_label);
+	}
 
 	// The type's own cell where the type has a class a value is typed in, or names none (its "…" asks the type first, as
 	// a composite one's does); a type of finite classes alone is picked from what they offer.
@@ -271,10 +276,12 @@ void ibDialogChoices::OnMoveDown(wxCommandEvent&)
 }
 
 // Every value the type offers that no row writes yet, after the rows there are, in the server's order — with no text of
-// its own: the switch shows the value's.
+// its own: the switch shows the value's. Not the empty one: an item for it is the author's to add.
 void ibDialogChoices::OnFill(wxCommandEvent&)
 {
 	for (const ibOffered& offered : m_offered) {
+		if (offered.m_empty)
+			continue;
 		const bool listed = std::any_of(m_choices.m_rows.begin(), m_choices.m_rows.end(),
 			[&offered](const ibChoiceDescription& item) { return item.m_value == offered.m_value; });
 		if (!listed)

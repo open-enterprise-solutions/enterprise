@@ -256,10 +256,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
-- **A table column aligns its cells.** Beside the header's and the footer's alignment, a column has `Align` for its
-  cells (`CellAlignment`): Auto, as before - a number at the right, anything else at the left - or Left, Center or
-  Right for every cell, a number too. A conditional appearance that aligns a cell is drawn over it. The desktop and the
-  browser alike (#261).
+- **The launcher stands on the core alone.** It holds no base - it lists them and starts a client or the web server
+  on one - and starts without the engine's library now: a machine that only reaches application servers and web
+  publications needs no `backend` for it. It speaks `backend.conf`'s `Locale` as before, settled as a base's process
+  settles it, and hands it to the programs it starts.
 
 ## Script language
 
@@ -556,6 +556,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   so is a value table's `Columns.Add` width; a width set in the designer, by a module or by dragging the column
   still wins. A form saved with 80 keeps 80 until its width is set to 0. A width is the room for the value: the
   first column also gets the room the expander and the row's picture take before it.
+- **A table column aligns its cells.** Beside the header's and the footer's alignment, a column has `Align` for its
+  cells (`CellAlignment`): Auto, as before - a number at the right, anything else at the left - or Left, Center or
+  Right for every cell, a number too. A conditional appearance that aligns a cell is drawn over it. The desktop and the
+  browser alike (#261).
 - **A field is one control, and what it is for is its `View`.** `FieldView.Input` (the default), `Flag` - a check box
   for a Boolean, `Label` - the value shown, `Switch` - the value picked from its `Choices`, `Gauge` - a bar filled to
   its `Range`, `Slider` - between `MinValue` and `MaxValue`. A view brings its own properties and events; one the
@@ -633,6 +637,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A table on a notebook page opens with its rows (browser client).** The rows come with the form, and the grid took
   them while the page was out of sight, with no height to draw a row in; a page shown before the grid first looked at
   it stood with its header and no rows, as a document with no goods. They are drawn once the table has a height.
+- **A list is searched by typing (browser client).** The first letter narrowed the list and changed its commands, and
+  the command bar was drawn anew with its search field taken off the page and put back: the field lost the focus, and
+  the letters after the first were lost with it - only a text pasted whole was searched. The field stays where it
+  stands now.
 - **A hidden column in a group drawn as one is not drawn**, and such a group keeps its columns' footers.
 - **A dialog moves by its title**, as a window on a desktop.
 - **Escape closes what stands on top**: a cell's editor, a menu, a dialog, then the active tab, asking first about what is left
@@ -1129,6 +1137,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A column whose choice parameters take a value from a header field is emptied in every row when that field
   changes.** A contract column filtered by the header's counterparty kept its contracts when the counterparty
   changed, in a form and from a module alike; a row marked *Keep* still keeps its value.
+- **A field on an item's form can be chosen among what belongs to that item.** The *Choice parameters* of a form's field
+  offer the reference of the object the form edits, `Object.Ref`, beside its other fields: a company's default account
+  is picked among the accounts of that company. A company not written yet has none, and the list is empty. The same row
+  on the attribute itself already took `Ref` (#877).
 - **Text typed into a field finds no more than its choice form shows.** The choice parameters — the attribute's
   and the field's own — narrowed the choice form but not the search by typed text or the quick choice, so a
   contract of another counterparty could be typed in.
@@ -1388,6 +1400,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
   machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
   compiled as UTF-8 now.
+- **A switch can have an *All* item over MCP and in the designer.** An item with a `null` or an empty `value` in
+  `form_set {property: "Choices"}` is the empty value of the field's type - an enumeration's empty reference, which
+  turns a filter off. `null` had the whole list refused, and an empty text was taken as one of the members. In the
+  designer the *Choices* window offers *<empty>* after an enumeration's members; *Fill* does not add it (#876). The
+  values of the neighbouring fields `choice_preview` is given read the same way. `form_get` and `form_control` say
+  such an item as `null`, so the items they say are written back as they are.
 - **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
   end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
   under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a

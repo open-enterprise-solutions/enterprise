@@ -9,7 +9,7 @@
 // …AND A SEARCH FIELD AT ITS END when the State's CommandBar says Search (its text): what it holds goes back as the
 // owner's event Search {Text} at every change of it. The entries end where the field begins.
 
-import { EventKind } from './control.js';
+import { EventKind, orderChildren } from './control.js';
 import { _ } from '../localization.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -126,8 +126,15 @@ export class CommandBar {
 			return;
 		this.drawn = drawn;
 		this.entries = entries;
-		this.element.replaceChildren(...entries.map((entry) => this.entry(entry)), this.overflow,
-			...(searched && this.search ? [this.search] : []));
+		// The entries drawn anew, the » and the search field left where they stand (orderChildren): the field taken off the
+		// page and put back lost the focus, and the letters typed after the first with it.
+		const placed = [...entries.map((entry) => this.entry(entry)), this.overflow,
+			...(searched && this.search ? [this.search] : [])];
+		for (const child of [...this.element.children]) {
+			if (!placed.includes(child))
+				child.remove();
+		}
+		orderChildren(this.element, placed);
 		this.element.hidden = entries.length === 0 && !searched;
 		this.fit();
 	}
@@ -147,7 +154,7 @@ export class CommandBar {
 	}
 
 	/**
-	 * The search field, made once — the same element put back at every drawing, so what is being typed stays — and the
+	 * The search field, made once — the same element left standing at every drawing, so what is being typed stays — and the
 	 * text the server holds put into it, unless the person is typing there: what they typed is newer than the answer.
 	 * @param {string} text
 	 */

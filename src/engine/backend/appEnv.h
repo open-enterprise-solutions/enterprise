@@ -24,9 +24,8 @@
 // base while one is open: with several there is no right guess. Callers
 // MUST null-check — the signatures document the precondition explicitly.
 // Subsystems that are mode-gated (logger, metadata, debugger) also return
-// nullptr when the active runMode does not allocate them (e.g. launcher
-// has no metadata; studio has no debug server; coderunner has no
-// metadata + no debug server).
+// nullptr when the active runMode does not allocate them (e.g. studio has
+// no debug server; coderunner has no metadata + no debug server).
 
 #include "backend/backend.h"
 
@@ -56,12 +55,12 @@ BACKEND_API ibPluginManager*   PluginManager();
 // actually use them. Caller's null-check matters more here.
 
 // Audit + trace logger. Created for every mode that opens a DB
-// (enterprise / studio / appserver / wes); nullptr in launcher.
+// (enterprise / studio / appserver / wes).
 BACKEND_API ibLogger* Logger();
 
 // Active application metadata — the one the engine has loaded into
-// appData. nullptr in launcher and in coderunner (which opens metadata
-// lazily per-DataTool).
+// appData. nullptr in coderunner (which opens metadata lazily
+// per-DataTool).
 //
 // External metadata (.otl DataTool files, .orp Report files, .oap
 // snapshots opened from disk) are NOT covered by this accessor — they
@@ -82,7 +81,7 @@ BACKEND_API ibMetaDataApplicationBase* ActiveMetaData();
 // before, and the debugger serves both — it checks a studio against the active one (ibDebuggerServer::GetMetaData).
 //
 // Practical effect for callers: nullptr when no base is open
-// (launcher / coderunner / pre-init) AND nullptr when the
+// (coderunner / pre-init) AND nullptr when the
 // active mode doesn't host this endpoint (studio has no server,
 // runtime without --debug has no server, runtime has no client).
 BACKEND_API ibDebuggerServer* DebugServer();
