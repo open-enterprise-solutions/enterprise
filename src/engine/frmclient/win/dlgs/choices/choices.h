@@ -9,9 +9,9 @@
 //
 // ⭐ A VALUE OF A FINITE TYPE IS PICKED, NOT TYPED. A Boolean's two values, an enumeration's members are the server's —
 // the row brings them (its Values: each the Value a row stores, and its Presentation), offered in the cell, and Fill
-// lays them all in at once. A value of a type that is typed — a string, a number, a date — is edited in the type's
-// own cell (the row's Type), a report parameter's Value (ibRowValueCellRenderer): masked and shaped by the type's
-// qualifiers, shown as the type writes it.
+// lays them all in at once. The type's empty value (the row's EmptyValue) is offered last, for an "All" item. A value
+// of a type that is typed — a string, a number, a date — is edited in the type's own cell (the row's Type), a report
+// parameter's Value (ibRowValueCellRenderer): masked and shaped by the type's qualifiers, shown as the type writes it.
 //
 // ⭐ AN EMPTY PRESENTATION IS THE VALUE'S OWN — what the switch shows then (ibFieldViewSwitch::OnUpdate). The text
 // typed is the session's language's, laid into the item's translations; the others stay.
@@ -50,6 +50,7 @@ private:
 	struct ibOffered {
 		ibDataNode m_value;
 		wxString   m_label;
+		bool       m_empty = false;   // the type's empty value — picked, never laid in by Fill
 	};
 
 	// What a row's cell says, and a text written into one — the grid's reader and writer.
