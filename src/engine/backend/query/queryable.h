@@ -898,6 +898,11 @@ public:
 	// can hold one (ibDataQueryBuilder::TrySemiJoin, ibTempTableManager::CanMaterialise). A table in memory told to stay
 	// there says no (ibTempTableMode::Ram): what its cells hold may be what no base holds. (Appended last, as above.)
 	virtual bool CanMaterialise() const { return true; }
+
+	// …AND THE TYPE OF ONE OF ITS ROWS — what a row restriction tells sources apart by (`Source.Type`): a reference's
+	// for an object's table, a record key's for a register's, and its register's for a register's reading (a balance is
+	// the register's rows folded). 0 (the default): rows of no type — a temp table, a nested query. (Appended last.)
+	virtual ibClassId GetClassType() const { return 0; }
 };
 
 // ==========================================================================
@@ -1145,6 +1150,7 @@ public:
 	virtual ibString  GetQueryName()                   const override { return m_origin->GetQueryName(); }
 	virtual const ibMetaData* GetMetaData()            const override { return m_origin->GetMetaData(); }
 	virtual const class ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return m_origin->GetSourceMetaObject(); }
+	virtual ibClassId GetClassType()                   const override { return m_origin->GetClassType(); }
 	virtual ibHierarchyType GetHierarchyType()         const override { return m_origin->GetHierarchyType(); }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;   // out-of-line — the origin's rows under the twins' ids
 	virtual bool      CanRead()                        const override { return m_origin->CanRead(); }
@@ -1231,6 +1237,9 @@ public:
 	virtual ibString GetQueryName()       const override { return NavigationSource()->GetQueryName(); }
 	virtual const ibMetaData* GetMetaData() const override { return m_reg->GetQueryable()->GetMetaData(); }
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return NavigationSource()->GetPrimaryKeyColumns(); }
+	// Its rows are the register's folded: they are of the register's type, and read as the register's are.
+	virtual ibClassId GetClassType() const override { return m_reg->GetQueryable()->GetClassType(); }
+	virtual bool CanRead() const override { return m_reg->GetQueryable()->CanRead(); }
 
 protected:
 	const TReg* m_reg;

@@ -100,6 +100,7 @@ add_executable(oes_tests
     test_createWithGivenId.cpp
     test_dataExchange.cpp
     test_choiceDataFilter.cpp
+    test_beforeWriteMode.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp
     test_dataNode.cpp
@@ -127,6 +128,7 @@ add_executable(oes_tests
     test_rpcMessage.cpp
     test_mcpToolContract.cpp
     test_mcpPersonNames.cpp
+    test_mcpUsers.cpp
     test_mcpEra.cpp
     test_backupRestore.cpp
     test_spreadsheetCompose.cpp
@@ -206,6 +208,7 @@ add_executable(oes_tests
     test_httpService.cpp
     test_listener.cpp
     test_servedAddress.cpp
+    test_oauthServer.cpp
     test_sessionTokenText.cpp
     test_metaDescription.cpp
     test_backendColumnRawDB.cpp

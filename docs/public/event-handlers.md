@@ -46,7 +46,8 @@ From an assistant over MCP: `metadata_create` with `kind: "EventHandler"`, `Sour
   one door. The source's own module runs first, then every handler whose `Source` admits the value's type
   and whose `Event` matches.
 - **With the same arguments.** `Cancel = True` in a handler cancels the write, as it does in the object's
-  own module. `StandardProcessing = False` refuses in the same way.
+  own module. `StandardProcessing = False` refuses in the same way. A `WriteMode` or `PostingMode` left by a
+  document's `BeforeWrite` is the mode the write goes on in.
 - **In cascade.** A handler that writes another object raises that object's events, and their handlers
   run in turn.
 

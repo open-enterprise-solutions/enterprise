@@ -49,7 +49,14 @@ namespace ibProtocol {
 	//  10  …and the server decides a control's place in its layout: its State's Stretch, the axes it takes, which a client
 	//      lays it out by. Its Proportion, Stretch and Border… are not sent, nor read by a client of 10 — a client below
 	//      10 finds none of what it laid out by, a server below 10 sends no Stretch and nothing is stretched.
-	inline constexpr int Version = 10;
+	//  11  …and a login is two calls, whatever version a client speaks: connect makes the client and its session —
+	//      anonymous, nobody's yet — and reads the names the login window offers in it; login names that Client and lets
+	//      a person into it, once — refused, the client ends, and the next try connects again. `users` is gone. NoSession
+	//      is 410: 401 is the login's alone, the name or the password. Two versions meet at connect: a client below 11
+	//      that logs in without it is refused in words, and so is a server that does not take it. Two builds meet there
+	//      too: each names its Platform, and another is refused. A person's login has three answers: let in, 401, and
+	//      Failed with its words (403 — a start that refused — has said itself).
+	inline constexpr int Version = 11;
 
 	// WHAT A CLIENT ASKS THE SERVER. On the wire a method is a name, as JSON-RPC has it; in code it is a type: the server
 	// reads the name once (MethodFromName) and nothing past it compares strings. A name is never changed; a new method
@@ -57,8 +64,8 @@ namespace ibProtocol {
 	// fields are its message's below.
 	enum class ibMethod {
 		Unknown,        // a name the protocol does not have
+		Connect,        // ibLogin: the client and its session, anonymous, and the names the login window offers. Names no Client
 		Login,          // ibLogin
-		Users,          // ibLogin: the names the login window offers. Asked before the login, so it names no Client
 		Logout,         // {Client}
 		Frame,          // {Client} → the frame (ibFrame)
 		Schema,         // ibSchema
@@ -86,8 +93,8 @@ namespace ibProtocol {
 	{
 		switch (method) {
 		case ibMethod::Unknown:      return "";
+		case ibMethod::Connect:      return "connect";
 		case ibMethod::Login:        return "login";
-		case ibMethod::Users:        return "users";
 		case ibMethod::Logout:       return "logout";
 		case ibMethod::Frame:        return "frame";
 		case ibMethod::Schema:       return "schema";
@@ -114,7 +121,7 @@ namespace ibProtocol {
 	// …and the method a name means; Unknown for a name the protocol does not have.
 	inline ibMethod MethodFromName(const char* name)
 	{
-		for (int method = static_cast<int>(ibMethod::Login); method <= static_cast<int>(ibMethod::Serve); ++method) {
+		for (int method = static_cast<int>(ibMethod::Connect); method <= static_cast<int>(ibMethod::Serve); ++method) {
 			if (std::strcmp(name, MethodName(static_cast<ibMethod>(method))) == 0)
 				return static_cast<ibMethod>(method);
 		}
@@ -131,13 +138,17 @@ namespace ibProtocol {
 	enum class ibRefusal : int {
 		None         = 0,
 		BadParameter = 400,   // a parameter missing or malformed: Data not bytes, a part over the limit, a new file without a Name
-		LoginRefused = 401,   // login: the user or the password
-		NoSession    = 401,   // any other call: no such client, or its session is gone — log in anew
+		LoginRefused = 401,   // login: the user or the password — the client ended with it. The ONLY 401: what asks a
+		                      // person for them, so no other refusal may be it
+		NoSession    = 410,   // no such client, its session is gone, nobody is let into it yet, or the connection closed
+		                      // under the call — connect and log in anew (it was 401, and a server that closed the socket
+		                      // on a client of another build read to it as a wrong password: 2026-12-14)
 		NoRight      = 403,   // the person has no right to it
 		StartRefused = 403,   // login: the application refused to start for this person
 		NotFound     = 404,   // no such client's thing: schema, command, item, tab, file, part, request
 		NotNow       = 409,   // offered, but not now: the active document does not take the command
-		Failed       = 500,   // the server could not do it: a part not written, a frame not drawn
+		Failed       = 500,   // the server could not do it: a part not written, a frame not drawn; connect and a person's
+		                      // login: whatever kept the person out that is not the name or the password, in words
 		Exception    = 520,   // the engine raised it doing the call — its words, for the person: a read that failed
 	};
 
@@ -182,19 +193,26 @@ namespace ibProtocol {
 
 	}
 
-	// THE LOGIN, and what every call names. login {User, Password[, Mode][, Protocol][, Features][, Read]} → Client,
-	// Protocol, Features, and the frame. A workspace whose window is on also gets Token, once. Features on the request
-	// names what the client accepts; FeatureResume there opts into the idempotency slot. {Token[, Protocol]} and no User,
-	// only while that client is detached, → the previous Client, Protocol, Features, and no frame (the next frame {Since}
-	// is the patch). A token login does not return Token again. Mode: ibMode, Runtime when absent; Protocol: the newest
-	// version the client speaks, 1 when absent — answered with the one both speak, and the features the server offers at
-	// it. users {} → Users.
+	// THE CONNECT, THE LOGIN, and what every call names. connect {[Mode][, Protocol][, Platform]} → Client, Protocol,
+	// Platform, Users, Locale: the client and its session, anonymous — asked nothing but its login and its logout until a
+	// person is let in — and the names the login window offers, read in it. Mode: ibMode, Workspace when absent; Protocol:
+	// the newest version the client speaks, 1 when absent — answered with the one both speak; Platform: the platform's
+	// version with its build (GetPlatformVersion, core/build.h) — another is refused (Failed), and the client compares the
+	// server's the same; the browser's page names its web server's, and one that names none is compared by nobody.
+	// login {Client, User, Password[, Features][, Read]} → Client, Protocol, Features, and the frame: the person let into
+	// that client's session, once — refused, the client ends with its session, and the next try connects again. A
+	// workspace whose window is on also gets Token, once. Features on the request names what the client accepts;
+	// FeatureResume there opts into the idempotency slot. {Token[, Protocol]} and no User, only while that client is
+	// detached, → the previous Client, Protocol, Features, and no frame (the next frame {Since} is the patch). A token
+	// login does not return Token again.
 	namespace ibLogin {
 
 		inline constexpr const char* User          = "User";
 		inline constexpr const char* Password      = "Password";
 		inline constexpr const char* Mode          = "Mode";
 		inline constexpr const char* Protocol      = "Protocol";
+		inline constexpr const char* Platform      = "Platform";  // connect's and its answer's: the platform's version with
+		                                                          // its build, "2.0.0.3164" — as ibFrame's Platform
 		inline constexpr const char* Features      = "Features";
 		inline constexpr const char* FeatureResume = "resume";    // the same-process window only. A client names it in
 		                                                          // Features to opt into the idempotency slot.
@@ -203,9 +221,10 @@ namespace ibProtocol {
 		inline constexpr const char* Client        = "Client";
 		inline constexpr const char* Token         = "Token";     // the bearer, once, in the password login's answer. The
 		                                                          // database keeps its hash (docs/public/client-protocol.md)
-		inline constexpr const char* Users         = "Users";     // users' answer: the names the login window offers
-		inline constexpr const char* Locale        = "Locale";    // the login's answer: the language the client's own
-		                                                          // words are said in - the base's (core/localization/dictionary.h)
+		inline constexpr const char* Users         = "Users";     // connect's answer: the names the login window offers
+		inline constexpr const char* Locale        = "Locale";    // connect's and the login's answer: the language the
+		                                                          // client's own words are said in - the base's
+		                                                          // (core/localization/dictionary.h)
 		inline constexpr const char* FullName      = "FullName";  // …and the person the session is, as the client greets
 		                                                          // them: the user's full name, else their name; empty in a
 		                                                          // base with no users
@@ -460,6 +479,7 @@ namespace ibProtocol {
 		inline constexpr const char* Name      = "Name";
 		inline constexpr const char* Value     = "Value";
 		inline constexpr const char* Body      = "Body";      // serve and its answer: the bytes, as they are
+		inline constexpr const char* Secure    = "Secure";    // serve: true when it came over TLS — https in what is answered
 		inline constexpr const char* Status    = "Status";    // serve's answer: the HTTP status
 
 	}
