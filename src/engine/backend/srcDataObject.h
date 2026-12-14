@@ -45,7 +45,7 @@ public:
 			eSrcEnabled = 1 << 0,
 			eSrcVisible = 1 << 1,
 			eSrcTableSection = 1 << 2,
-			eSrcSelect = 1 << 3,
+			eSrcSelect = 1 << 3,       // laid out by a form made from the source; cleared on a field read but not laid (an object's Ref)
 			eSrcDefault = 1 << 4,
 			eSrcChoiceMode = 1 << 5,   // a TABLE node is a value PICKER (choice mode): the tablebox shows Select first
 			eSrcField = 1 << 6,        // a FIELD node (AppendField): one value — under a table too, never a column of its rows
@@ -179,13 +179,13 @@ public:
 		// is a cast at a call site against a class of defect that costs a day, and the cast makes the
 		// parameter read as what it is.
 		void AppendColumn(const ibBackendSourceColumn* col, bool enabled, bool visible = true,
-			const ibString& group = ibEmptyString) = delete;
+			const ibString& group = ibEmptyString, bool select = true) = delete;
 
 		void AppendColumn(const ibBackendSourceColumn* col, const ibSourceId& id, bool enabled = true, bool visible = true,
-			const ibString& group = ibEmptyString) {
+			const ibString& group = ibEmptyString, bool select = true) {
 			if (col == nullptr || !col->IsAllowed()) return;
 			m_arraySource.emplace_back(ibSourceExplorer{ col->GetName(), col->GetSynonym(), id,
-				col->GetTypeDesc(), col->GetTypeValueDesc(), /*tableSection*/false, /*select*/true, enabled, visible });
+				col->GetTypeDesc(), col->GetTypeValueDesc(), /*tableSection*/false, select, enabled, visible });
 			m_arraySource.back().m_sourceInfo.m_owner = m_sourceInfo.m_owner;
 			m_arraySource.back().m_sourceInfo.m_col = col;
 			m_arraySource.back().m_sourceInfo.m_srcGroup = group;

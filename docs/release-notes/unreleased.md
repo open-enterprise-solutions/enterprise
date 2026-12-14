@@ -1129,6 +1129,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A column whose choice parameters take a value from a header field is emptied in every row when that field
   changes.** A contract column filtered by the header's counterparty kept its contracts when the counterparty
   changed, in a form and from a module alike; a row marked *Keep* still keeps its value.
+- **A field on an item's form can be chosen among what belongs to that item.** The *Choice parameters* of a form's field
+  offer the reference of the object the form edits, `Object.Ref`, beside its other fields: a company's default account
+  is picked among the accounts of that company. A company not written yet has none, and the list is empty. The same row
+  on the attribute itself already took `Ref` (#877).
 - **Text typed into a field finds no more than its choice form shows.** The choice parameters — the attribute's
   and the field's own — narrowed the choice form but not the search by typed text or the quick choice, so a
   contract of another counterparty could be typed in.
