@@ -42,7 +42,8 @@ public:
 
 	// …and what its window asks of the application: Type — the type of the field the switch stands in, as a type is
 	// written (what a value typed into a row is made of); Values — where that type is finite (a Boolean, an
-	// enumeration), its values, each its Value as a row stores it and its Presentation.
+	// enumeration), its values, each its Value as a row stores it and its Presentation; EmptyValue — the type's empty
+	// one, where none of them is it (an enumeration's, which an "All" item writes).
 	virtual bool GetProtocolValue(ibDataNode& row, ibReader reader) override;
 };
 

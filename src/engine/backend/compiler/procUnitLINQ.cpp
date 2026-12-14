@@ -161,7 +161,7 @@ static inline void CallLambdaWith2Args(ibValueFunction& fn, ibValue& arg0,
 // ref, the classic event contract). Reuses the SAME frame/param-bind path the LINQ predicates use above; the return
 // value is discarded (an event handler's meaningful output is the cancel flag it may set). `runtime` is ignored — the
 // lambda resolves the session's lambda runtime itself. Non-const: the invoke may heap-promote the captured frames.
-bool ibValueFunction::Dispatch(ibProcUnit* /*runtime*/, ibValue** args, long argc, ibValue& outCancel)
+bool ibValueFunction::Dispatch(const std::shared_ptr<ibProcUnit>& /*runtime*/, ibValue** args, long argc, ibValue& outCancel)
 {
 	std::vector<ibValue*> params(args, args + argc);
 	params.push_back(&outCancel);

@@ -87,10 +87,8 @@ protected:
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
 
-	// Declare / withdraw with ibJobManager. Both are no-ops in the Studio and when there is no
-	// manager (launcher, pre-bootstrap).
+	// Declare with ibJobManager. A no-op in the Studio and when there is no manager (launcher, pre-bootstrap).
 	bool RegisterJob();
-	bool UnregisterJob();
 
 private:
 

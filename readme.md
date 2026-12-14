@@ -516,15 +516,24 @@ what you learned. No notification, no permission, no explanation owed to anyone.
 run it to decide whether to build on it — trial applications, test data, its own people.
 Live work is not evaluation.
 
-**Needs a license from us:** earning from it. Running it in a business, providing a service
-with it, shipping it inside something you are paid for — and, said outright because it is what
-these sources are most likely to be taken for, forking it to ship a rival platform or lifting a
-piece of it (the query engine, the composition and reporting engine, the metadata layer) into a
-product of your own.
+**Until the release, commercial use too.** The 2.0 line is in pre-release — preview, then beta
+— and until version 2.0.0 is out anyone may use it commercially as well: run a business on it,
+implement it for customers, keep real records. No warranty, and no promise that a later build
+opens a base an earlier one made. In return we ask for feedback, as issues and pull requests;
+changes to the platform itself go back as pull requests. After the release there are six more
+months to move; then commercial use needs a license. In full:
+[LICENSE.md](LICENSE.md#before-the-release-commercial-use-too).
+
+**Needs a license from us:** earning from it, once the platform is released. Running it in a
+business, providing a service with it, shipping it inside something you are paid for. And,
+released or not — said outright because it is what these sources are most likely to be taken
+for — forking it to ship a rival platform or lifting a piece of it (the query engine, the
+composition and reporting engine, the metadata layer) into a product of your own.
 
 **A commercial license is for a build we release** — we answer for it, and it carries the
 license check. The platform as you build it yourself may be used for noncommercial and
-evaluation purposes: to study it, or to decide whether to use it, for example.
+evaluation purposes: to study it, or to decide whether to use it, for example. Until the
+release, for commercial ones too.
 
 **Under your own brand** — an implementer that takes the platform to its customers under its
 own name, builds it itself and licenses it to them on its own terms — the platform is licensed

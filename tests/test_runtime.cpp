@@ -4578,6 +4578,62 @@ TEST_F(FormRuntime, AFormScriptWritesThroughDataSource) {
 	EXPECT_EQ(got.GetInteger(), 3);
 }
 
+// Reading `Opened` is the engine's own step that runs a form's event, as Show runs beforeOpen.
+class EventRunner : public ibValue {
+public:
+	explicit EventRunner(const ibValueForm* form) : ibValue(ibValueTypes::TYPE_VALUE, false), m_form(form) {}
+	long FindProp(const ibString& strPropName) const override {
+		return strPropName.IsSameAs(wxT("Opened"), false) ? 0 : wxNOT_FOUND;
+	}
+	bool GetPropVal(const long, ibValue& pvarPropVal) override {
+		pvarPropVal = m_form->CallAsEvent(ibString(ibT("beforeOpen")));
+		return true;
+	}
+private:
+	const ibValueForm* m_form;
+};
+
+// A FORM'S EVENT GIVES ITS FAILURE TO WHOEVER RAISED IT (#887). A script that opens a form whose beforeOpen fails stops
+// there, and the run says the failure as it leaves (#794). Kept by the form and answered as false, it was said by
+// nobody - the window did not open, and nothing said why.
+TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
+	auto session = std::make_shared<FramedSession>(wxT("form-event-failure"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_CES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibMetaDataApplicationFile application;
+	auto* const meta = dynamic_cast<ibValueMetaObjectFormBase*>(
+		application.CreateMetaObject(g_metaSharedFormCLSID, application.GetRootMetaObject(), false));
+	ASSERT_NE(meta, nullptr);
+	meta->SetModuleText(wxT("procedure beforeOpen() { var s = New Structure(\"A\", 1); s = s[\"No\"]; }\n"));
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), meta));
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	ibValuePtr<EventRunner> runner(new EventRunner(form));
+	ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+	caller.AddContextVariable(wxT("Form"), runner, false);
+	ASSERT_TRUE(TryCompile(caller, wxT("var opened public; var after public;\nopened = Form.Opened; after = 7;\n")));
+
+	ReportedFailures reported;
+	ibProcUnit unit;
+	ibString error;
+	EXPECT_FALSE(RunBound(caller, unit, error)) << "the failure reached the script";
+
+	ibValue v;
+	ASSERT_TRUE(unit.GetPropVal(wxT("after"), v));
+	EXPECT_NE(v.GetInteger(), 7) << "the caller stopped at the form";
+	EXPECT_EQ(reported.m_seen.size(), 1u) << "said once";
+}
+
 // A module adds an attribute to its open form — a value table of columns a file decides, a flag — through
 // ThisForm.Attributes, and reaches its value as ThisForm.<name> from then on. The form builds it; the script says
 // only a name and a type. The list walks the attributes as Controls walks the controls — what each one IS, not what

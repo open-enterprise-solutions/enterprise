@@ -1,23 +1,22 @@
-#include "clusterService.h"
+#include "systemService.h"
 
-#include <wx/filename.h>
-#include <wx/stdpaths.h>
-
-#ifdef __WXMSW__
+#ifdef __IBMSW__
 
 #include <condition_variable>
+#include <filesystem>
 #include <mutex>
+#include <string>
 #include <thread>
 
 #include <windows.h>
 
-#include "core/core_exception.h"               // ibSysErrorMsgStr
-#include "core/server/clusterControl.h"   // ibClusterControl::ServiceName
+#include "core/core_exception.h"   // ibSysErrorMsgStr
+#include "core/fileSystem.h"       // ibExecutablePath, ibPathOf — the command the manager starts
 
 namespace {
 
-// A stop not done in this long is the cluster's to finish by killing its servers (ibClusterWorker) — the manager is told
-// to wait so long.
+// What the manager is told a stop may take, the longest of its programs': the cluster finishes one not done by then by
+// killing its servers (ibClusterWorker).
 constexpr DWORD kStopWaitMs = 35000;
 
 // WHERE THE CONNECTION STANDS — told by the manager's thread, waited for by the main one.
@@ -30,6 +29,7 @@ ibConnection            s_connection = ibConnection::Waiting;
 DWORD                   s_refusal = 0;
 SERVICE_STATUS_HANDLE   s_handle = nullptr;
 std::function<void()>   s_stop;
+std::wstring            s_name;         // the service's, as the manager knows it
 
 ibString Refusal(const ibChar* what, DWORD code)
 {
@@ -64,7 +64,7 @@ DWORD WINAPI OnControl(DWORD control, DWORD, void*, void*)
 
 void WINAPI ServiceMain(DWORD, wchar_t**)
 {
-	s_handle = ::RegisterServiceCtrlHandlerExW(ibClusterControl::ServiceName, OnControl, nullptr);
+	s_handle = ::RegisterServiceCtrlHandlerExW(s_name.c_str(), OnControl, nullptr);
 	const DWORD refusal = ::GetLastError();
 	if (s_handle != nullptr)
 		Report(SERVICE_RUNNING);
@@ -78,43 +78,50 @@ void WINAPI ServiceMain(DWORD, wchar_t**)
 
 } // namespace
 
-bool ibClusterService::Install(const ibString& folder, ibString& error)
+bool ibSystemService::Install(const wchar_t* name, const wchar_t* title, const ibString& description,
+	const ibString& folder, ibString& error)
 {
-	wxFileName absolute = wxFileName::DirName(folder);
-	absolute.MakeAbsolute();
-	const ibString command = ibString::Format(ibT("\"%s\" --service --dir=\"%s\""),
-		wxStandardPaths::Get().GetExecutablePath(), absolute.GetPath());
+	// The folder whole, and no separator after it: one before the closing quote would escape the quote.
+	std::error_code failed;
+	std::filesystem::path absolute = std::filesystem::absolute(ibPathOf(folder), failed).lexically_normal();
+	if (failed) {
+		error = ibString::Format(ibT("the folder %s has no full path"), folder);
+		return false;
+	}
+	if (!absolute.has_filename() && absolute.has_relative_path())
+		absolute = absolute.parent_path();
+	const ibString command = ibString::Format(ibT("\"%s\" --service --dir=\"%s\""), ibExecutablePath(),
+		ibTextOf(absolute));
 
 	const SC_HANDLE manager = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CREATE_SERVICE);
 	if (manager == nullptr) {
 		error = Refusal(ibT("the service manager is not opened - an administrator installs a service"), ::GetLastError());
 		return false;
 	}
-	const SC_HANDLE service = ::CreateServiceW(manager, ibClusterControl::ServiceName, ibClusterControl::ServiceTitle,
-		SERVICE_CHANGE_CONFIG, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, command.wc_str(),
-		nullptr, nullptr, nullptr, nullptr, nullptr);
+	const SC_HANDLE service = ::CreateServiceW(manager, name, title, SERVICE_CHANGE_CONFIG, SERVICE_WIN32_OWN_PROCESS,
+		SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, command.wc_str(), nullptr, nullptr, nullptr, nullptr, nullptr);
 	if (service == nullptr) {
 		error = Refusal(ibT("the service is not installed"), ::GetLastError());
 		::CloseServiceHandle(manager);
 		return false;
 	}
-	const ibString description = ibString::Format(ibT("Runs the application servers of %s, a process for each base."),
-		absolute.GetPath());
-	SERVICE_DESCRIPTIONW said{ const_cast<wchar_t*>(description.wc_str()) };
-	::ChangeServiceConfig2W(service, SERVICE_CONFIG_DESCRIPTION, &said);
+	// The manager takes the text it only reads as writable: it is handed a copy of its own.
+	std::wstring said = ibString::Format(ibT("%s: %s"), description, ibTextOf(absolute)).wc_str();
+	SERVICE_DESCRIPTIONW described{ said.data() };
+	::ChangeServiceConfig2W(service, SERVICE_CONFIG_DESCRIPTION, &described);
 	::CloseServiceHandle(service);
 	::CloseServiceHandle(manager);
 	return true;
 }
 
-bool ibClusterService::Uninstall(ibString& error)
+bool ibSystemService::Uninstall(const wchar_t* name, ibString& error)
 {
 	const SC_HANDLE manager = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
 	if (manager == nullptr) {
 		error = Refusal(ibT("the service manager is not opened"), ::GetLastError());
 		return false;
 	}
-	const SC_HANDLE service = ::OpenServiceW(manager, ibClusterControl::ServiceName, SERVICE_STOP | DELETE);
+	const SC_HANDLE service = ::OpenServiceW(manager, name, SERVICE_STOP | DELETE);
 	if (service == nullptr) {
 		error = Refusal(ibT("the service is not opened - an administrator removes a service"), ::GetLastError());
 		::CloseServiceHandle(manager);
@@ -131,12 +138,13 @@ bool ibClusterService::Uninstall(ibString& error)
 	return removed;
 }
 
-bool ibClusterService::Connect(std::function<void()> stop, ibString& error)
+bool ibSystemService::Connect(const wchar_t* name, std::function<void()> stop, ibString& error)
 {
+	s_name = name;
 	s_stop = std::move(stop);
 	s_dispatcher = std::thread([] {
 		SERVICE_TABLE_ENTRYW table[] = {
-			{ const_cast<wchar_t*>(ibClusterControl::ServiceName), ServiceMain },
+			{ s_name.data(), ServiceMain },
 			{ nullptr, nullptr }
 		};
 		if (!::StartServiceCtrlDispatcherW(table)) {
@@ -160,7 +168,7 @@ bool ibClusterService::Connect(std::function<void()> stop, ibString& error)
 	return false;
 }
 
-void ibClusterService::Disconnect(int code)
+void ibSystemService::Disconnect(int code)
 {
 	if (!s_dispatcher.joinable())
 		return;
@@ -170,24 +178,24 @@ void ibClusterService::Disconnect(int code)
 
 #else
 
-bool ibClusterService::Install(const ibString&, ibString& error)
+bool ibSystemService::Install(const wchar_t*, const wchar_t*, const ibString&, const ibString&, ibString& error)
 {
-	error = ibT("a service is installed here by a systemd unit: ExecStart=<this program> --service --dir=<server folder>");
+	error = ibT("a service is installed here by a systemd unit: ExecStart=<this program> --service --dir=<its folder>");
 	return false;
 }
 
-bool ibClusterService::Uninstall(ibString& error)
+bool ibSystemService::Uninstall(const wchar_t*, ibString& error)
 {
 	error = ibT("a service is removed here with its systemd unit");
 	return false;
 }
 
-bool ibClusterService::Connect(std::function<void()>, ibString&)
+bool ibSystemService::Connect(const wchar_t*, std::function<void()>, ibString&)
 {
 	return true;
 }
 
-void ibClusterService::Disconnect(int)
+void ibSystemService::Disconnect(int)
 {
 }
 

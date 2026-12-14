@@ -583,7 +583,7 @@ private:
 				ibBackendRuntimeException::Error(_("The module that handles event \"%s\" of COM object \"%s\" is gone"),
 					EventName(dispid), m_objectName);
 			ibValue cancel;
-			dispatcher->Dispatch(runtime.get(), argPtrs.data(), static_cast<long>(count), cancel);
+			dispatcher->Dispatch(runtime, argPtrs.data(), static_cast<long>(count), cancel);
 			for (UINT i = 0; i < count; i++) {
 				VARIANT& arg = params.rgvarg[count - 1 - i];
 				if ((arg.vt & VT_BYREF) != 0)

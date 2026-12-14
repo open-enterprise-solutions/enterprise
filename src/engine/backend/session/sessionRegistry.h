@@ -66,9 +66,8 @@ class BACKEND_API ibSessionRegistryConnectionHolder : public ibSingleConnectionH
 // strict descending-priority order.
 // -------------------------------------------------------------------
 enum class ibRegistryRequestKind {
-	Add,            // register a newly-constructed session (anonymous or creds-bound)
+	Add,            // register a newly-constructed session — anonymous, its row nameless
 	Attach,         // bind user identity to an already-Added session
-	Detach,         // drop user identity, session stays Anonymous
 	Remove,         // teardown — DELETE row, release lock, drop from m_own
 	SetActivity,    // update currentActivity column (scripts / handlers)
 	SetTokenHash,   // update tokenHash column — a thin client's resume token, its digest (ibSession::SetTokenHash)
@@ -79,9 +78,8 @@ struct BACKEND_API ibRegistryRequest {
 	ibRegistryRequestKind      kind = ibRegistryRequestKind::Add;
 	std::shared_ptr<ibSession> session;
 
-	// Attach payload — the login's verdict, reached on the caller's thread (ibSessionRegistry::Attach); the
-	// registry thread only writes it.
-	bool       accepted = false;
+	// Attach payload — the user found on the caller's thread (ibSessionRegistry::Attach); the registry thread only
+	// writes it. Empty — open access.
 	ibUserInfo info;
 
 	// SetActivity payload.
@@ -98,10 +96,9 @@ struct BACKEND_API ibRegistryRequest {
 // -------------------------------------------------------------------
 // ibConnectRequest — unified entry-point parameters for Connect().
 // Desktop, studio, web-server technical, web per-cookie all fill one
-// of these. When user+password are empty the session stays anonymous
-// after Connect (INSERT row with empty userName, expectsAnonPhase =
-// true). When creds are supplied Connect attempts Attach inline and
-// returns Ok only if Auth succeeded.
+// of these. The session comes out anonymous (its row INSERTed with an
+// empty userName) — the anonymous phase; a user is let in after, by
+// ibSessionRegistry::Attach.
 // -------------------------------------------------------------------
 struct BACKEND_API ibConnectRequest {
 	ibString  m_computer;
@@ -120,16 +117,6 @@ struct BACKEND_API ibConnectRequest {
 	// fall back to ibNewUniqueGuid.
 	ibString  m_presetGuid;
 
-	ibString  m_userName;          // empty = anonymous (technical / pre-auth)
-	ibString  m_password;          // plain-text transient — not stored
-
-	// Expected anonymous-phase vs one-shot. If m_userName is empty
-	// Connect always goes through anonymous phase (INSERT at Add,
-	// registry drives the row visible immediately — useful for web
-	// cookie mint / desktop dialog). If m_userName is set Connect
-	// submits Add then Attach synchronously; on Attach failure the
-	// session is torn down before Connect returns.
-
 	// Optional session factory — when set, Connect() builds the session
 	// through this callback instead of make_shared<ibSession>. Lets the
 	// typed factory path (ibApplicationInstance::CreateSession<T>)
@@ -144,9 +131,8 @@ struct BACKEND_API ibConnectRequest {
 
 struct BACKEND_API ibConnectResult {
 	enum Code {
-		Ok,              // session Added (+ Attached if creds given) — m_holder non-empty
+		Ok,              // session Added — m_holder non-empty
 		RejectedPolicy,  // ProcessAdd policy veto — terminal
-		RejectedAuth,    // ProcessAttach AuthenticateUser failed — terminal here
 		Timeout,         // registry didn't answer within the window
 		RegistryDown,    // registry fatal / not started
 	};
@@ -275,15 +261,6 @@ public:
 	// an already-stopped registry.
 	void Stop();
 
-	// Hosts register a predicate "should the process keep running?".
-	// Used by debug-Destroy / shutdown paths: if any registered hook
-	// returns true, the kill is declined (e.g. wes keeps serving while
-	// user tabs are still connected). Empty list -> default false
-	// (nothing wants to keep us alive, exit is OK).
-	using KeepAliveHook = std::function<bool()>;
-	void OnShouldKeepAlive(KeepAliveHook h);
-	bool ShouldKeepAlive() const;
-
 	// Submit a request. Thread-safe from any caller. Returns immediately;
 	// producer blocks on the session's cv (ibSession::m_cv) for the
 	// result. Submit on a stopped / fatal registry: request is dropped
@@ -291,18 +268,31 @@ public:
 	// a timeout and observe the session never left Created).
 	void Submit(ibRegistryRequest req, ibPriority priority = ibPriority::Normal);
 
-	// Log `user` into an Added session. The credentials are checked HERE, on the caller's thread — the hash
-	// is slow on purpose, and on the registry thread a queue of logins held up its heartbeat until the peers
-	// settled this process's rows as silent. The registry thread is handed the verdict and only writes it
-	// (ProcessAttach). The answer is the session's auth state — wait for it with WaitForAuth. A login that comes
-	// again too soon is refused before the password is looked at (ibBackendSessionException, LoginThrottled).
-	void Attach(const std::shared_ptr<ibSession>& session, const ibString& user, const ibString& password);
+	// LET A USER INTO A SESSION THE MANAGER MADE (Connect — the anonymous phase) AND BRING IT UP — found here by what
+	// the caller holds, written (the identity, the row — what Active Users shows, and what an account's removal ends the
+	// session by; ProcessAttach), then the whole start (NotifyAuthenticated: the runtime, the session module).
+	// ONCE PER SESSION: true — in and up; false — no such user, or a wrong password, and the ticket is burnt: the
+	// session is never let in after (AuthFailed for good, another Attach refused — WrongPhase), its caller drops it. A
+	// login that comes again too soon is refused before the password is looked at (ibBackendSessionException,
+	// LoginThrottled); the registry not writing it — RegistryRefused; both burn the ticket as well.
+
+	// By name and password — a person's login, an HTTP service's Basic, the OAuth sign-in page: the password checked HERE,
+	// on the caller's thread (the hash is slow on purpose, and on the registry thread a queue of logins held up its
+	// heartbeat until the peers settled this process's rows as silent).
+	bool Attach(ibSession* session, const ibString& user, const ibString& password);
+	
+	// By the user's guid — the password was checked when the grant was given, the schedule written, the run named
+	// (an assistant's grant, a job's run-as user, a background run's).
+	bool Attach(ibSession* session, const ibGuid& user);
+	
+	// As the session that started it — whoever that session works as (none — nobody): a background run's.
+	bool Attach(ibSession* session, const ibSession& initiator);
 
 	// ---- Unified entry-point ----
-	// Submit Add (+ optional Attach if req.m_userName is non-empty),
-	// block until the session settles or timeout. On success returns an
-	// ibSessionTicket whose dtor submits Remove@Urgent. On failure the
-	// result carries the terminal code + reason and an empty ticket.
+	// Submit Add, block until the session settles or timeout. On success
+	// returns an ibSessionTicket whose dtor submits Remove@Urgent — the
+	// session anonymous, to be let in by Attach. On failure the result
+	// carries the terminal code + reason and an empty ticket.
 	ibConnectResult Connect(const ibConnectRequest& req,
 	                        std::chrono::milliseconds timeout = kConnectTimeout);
 
@@ -368,17 +358,12 @@ public:
 	using SessionCallback = std::function<void(ibSession*)>;
 	using VoidCallback    = std::function<void()>;
 
-	// Fires after a session is added to the registry (ProcessAdd success).
+	// Fires as a session is added to the registry (ProcessAdd success), on the registry thread, BEFORE the one who
+	// asked hears it was: whoever connects waits for these listeners (the base hears a publication here, appData.cpp).
 	void OnConnectCreate(SessionCallback cb);
 
 	// Fires when a session transitions to Authenticated (auth success).
 	void OnAuthenticated(SessionCallback cb);
-
-	// Fires once-per-process the first time a session reaches
-	// Authenticated, OR after the registry was empty and a session
-	// authenticates again. Use case: load metadata exactly once on
-	// the first authenticated user.
-	void OnFirstConnect(SessionCallback cb);
 
 	// Fires before a session is removed (ProcessRemove).
 	void OnDisconnect(SessionCallback cb);
@@ -387,10 +372,6 @@ public:
 	// is read again on it (the web addresses, ibServedAddressRegistry::Refresh). Must not block long: the heartbeat
 	// waits for it.
 	void OnSweep(VoidCallback cb);
-
-	// Fires when the registry transitions from non-empty to empty.
-	// Use case: unload metadata when no users remain.
-	void OnLastDisconnect(VoidCallback cb);
 
 	// Fires from ibSession::RequestForceExit on any session kind.
 	// Per-class OnClose only does something for sessions that have
@@ -413,7 +394,8 @@ public:
 	void OnReload(SessionCallback cb);
 
 	// Internal — called by session/registry at the right transition points.
-	// Public so session.cpp's Authenticate can fire NotifyAuthenticated;
+	// NotifyAuthenticated is fired by Attach for a user let in, and public for
+	// a session that runs as nobody (a job with no run-as user);
 	// registry's ProcessAdd/Remove fire the others.
 	void NotifyConnectCreate(ibSession* s);
 	void NotifyAuthenticated(ibSession* s);
@@ -528,11 +510,16 @@ private:
 	// lock briefly — actual handlers execute outside the lock.
 	std::vector<ibRegistryRequest> DrainAll();
 
+	// Both Attach above, by what they look the user up with: a session tried once refused (WrongPhase); the user looked
+	// for by `find` under the session's scope — not found, false; found (empty — open access) installed on the session,
+	// handed to the registry thread to write (ProcessAttach), waited for — written, or refused (RegistryRefused) — and
+	// the session brought up. Whatever way it ends but in, the ticket is burnt.
+	bool Attach(ibSession* session, const std::function<bool(ibUserInfo& found)>& find, const ibString& rawPassword);
+
 	// Per-request handlers, executed on the registry thread outside the submit
 	// lock. See the Process* bodies in sessionRegistry.cpp.
 	void ProcessAdd(ibRegistryRequest& req);
 	void ProcessAttach(ibRegistryRequest& req);
-	void ProcessDetach(ibRegistryRequest& req);
 	void ProcessRemove(ibRegistryRequest& req);
 	void ProcessSetActivity(ibRegistryRequest& req);
 	void ProcessSetTokenHash(ibRegistryRequest& req);
@@ -660,22 +647,16 @@ private:
 	std::unordered_set<std::thread::id>                          m_debugThreads;
 
 	// Lifecycle event listeners. Mutated only at app bootstrap (single
-	// thread); read at notify time. Mutex guards both the lists and
-	// m_authenticatedCount / m_firstConnectFired against concurrent
-	// notifications from auth threads and registry thread.
+	// thread); read at notify time. Mutex guards the lists against
+	// concurrent notifications from auth threads and registry thread.
 	mutable std::mutex                  m_eventMutex;
 	std::vector<SessionCallback>        m_listConnectCreate;
 	std::vector<SessionCallback>        m_listAuthenticated;
-	std::vector<SessionCallback>        m_listFirstConnect;
 	std::vector<SessionCallback>        m_listDisconnect;
-	std::vector<VoidCallback>           m_listLastDisconnect;
 	std::vector<VoidCallback>           m_listSweep;
 	std::vector<SessionCallback>        m_listAfterCompile;
-	std::vector<KeepAliveHook>          m_listKeepAlive;
 	std::vector<SessionCallback>        m_listForceExit;
 	std::vector<SessionCallback>        m_listReload;
-	std::size_t                         m_authenticatedCount = 0;
-	bool                                m_firstConnectFired  = false;
 
 	// --- single-user (monopoly) mode ---
 	// Current holder. Writes happen on the registry thread (ProcessAdd /

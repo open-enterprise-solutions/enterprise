@@ -85,10 +85,16 @@ int ListDifferences(const std::vector<ibMetaDiffRecord>& records, bool withPrope
 
 	for (const ibMetaDiffRecord& record : records) {
 
+		// ⭐ DELETED IN THE APPLICATION, HELD BY THE BASE: a removal. A deleted object stays in the tree until the
+		// application is written, so the walk paired it with the base's and said "changed" — or "same", and a deleted
+		// role was not in the list at all.
+		const bool removed = record.m_left != nullptr && record.m_right != nullptr
+			&& record.m_right->IsDeleted() && !record.m_left->IsDeleted();
+
 		// Group rows are the tree's own scaffolding (Catalogs, Documents, …) and say nothing
 		// a caller can act on; an unchanged object says nothing either. Both are skipped so
 		// what remains is the answer rather than the walk.
-		if (record.IsGroup() || record.m_status == ibMetaDiffStatus::Same)
+		if (record.IsGroup() || (record.m_status == ibMetaDiffStatus::Same && !removed))
 			continue;
 
 		if (record.IsProperty() && !withProperties)
@@ -113,7 +119,7 @@ int ListDifferences(const std::vector<ibMetaDiffRecord>& records, bool withPrope
 
 		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 
-		entry->SetValue(ibT("status"), StatusWord(record.m_status));
+		entry->SetValue(ibT("status"), removed ? StatusWord(ibMetaDiffStatus::OnlyInLeft) : StatusWord(record.m_status));
 
 		if (record.IsProperty()) {
 			entry->SetValue(ibT("property"), record.m_propertyName);
