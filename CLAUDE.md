@@ -669,6 +669,11 @@ See `docs/private/eval-scope-refactor.md` for the full architecture.
 - Do not define `NDEBUG` in Debug configurations
 - **Do not add an AI agent as a git co-author.** No `Co-Authored-By:` trailer for Claude / Cursor / Codex / Copilot / etc., and no “Generated with …” footer in commit messages or pull-request bodies. The human who asked for the change is the only author — [docs/development.md](docs/development.md) §1; `.github/lint.sh` refuses it.
 - Do not catch `const ibBackendException*` and swallow it silently
+- **Do not cover a lying function with a `dynamic_cast` or `const_cast` in engine code** (`src/engine`): redo the
+  function or make the missing door, and do not copy a cast because a neighbour has one. Put the type the callers know
+  in the signature, ask the object through the virtual it already has, probe an `ibValue` with `ConvertToValue`, make
+  non-const what changes. The roads and the one narrow use that stays:
+  [docs/writing-code.md §4](docs/writing-code.md#4-casts).
 - **Do not teach the schema differ a metadata case.** `DiffSnapshots`, `DiffColumnInto` and
   `NeedsRegeneration` compare two DECLARED snapshots and know nothing about metadata. When an apply
   goes wrong, fix the declaration (`DescribeTable`), not the differ — the banner in
