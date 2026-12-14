@@ -59,12 +59,10 @@ bool ibValueFrame::CallAsEvent(const ibEvent* event, ibValue** ppParams, const l
 	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
 		host->UpdateControl(GetOwnerForm());
 	ibValue eventCancel = false;
-	try {
-		return dispatcher->Dispatch(GetFormProcUnit().get(), ppParams, lSizeArray, eventCancel);
-	}
-	catch (...) {
-		return false;
-	}
+	// ⭐ AN EVENT'S FAILURE GOES TO WHOEVER RAISED IT (#887): a script's Try takes it, or the run says it as it leaves.
+	// Kept here and answered as false, it was said by nobody: inside a running script the event's frames are not the
+	// run's first.
+	return dispatcher->Dispatch(GetFormProcUnit(), ppParams, lSizeArray, eventCancel);
 }
 
 bool ibValueFrame::CallAsEvent(const ibString& functionName, ibValue** ppParams, const long lSizeArray) const
@@ -75,12 +73,7 @@ bool ibValueFrame::CallAsEvent(const ibString& functionName, ibValue** ppParams,
 	ibFormVisualDocument* const document = GetVisualDocument();
 	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
 		host->UpdateControl(GetOwnerForm());
-	try {
-		formProcUnit->CallAsProc(functionName, ppParams, lSizeArray);
-	}
-	catch (...) {
-		return false;
-	}
+	formProcUnit->CallAsProc(functionName, ppParams, lSizeArray);   // a failure goes to whoever raised it, as above
 	return true;
 }
 

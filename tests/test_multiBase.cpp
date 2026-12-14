@@ -484,7 +484,7 @@ TEST(SessionRegistryAttach, AUserLetInByTheAccountIsWrittenIntoTheSessionsRow)
 	EXPECT_EQ(call.Get()->GetUserInfo().m_strUserName, wxT("Claude")) << "and the session works as them";
 
 	ibString written;
-	ibDatabaseResultSet* const rs = db_query->RunQueryWithResults(
+	ibDatabaseResultSet* rs = db_query->RunQueryWithResults(   // not const: CloseResultSet takes it by reference
 		wxT("SELECT userName FROM sys_session WHERE session = '%s'"), call.Get()->GetId());
 	ASSERT_NE(rs, nullptr);
 	if (rs->Next())
