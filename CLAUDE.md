@@ -41,7 +41,7 @@ The runtime executes compiled bytecode, renders forms through wxWidgets, and sto
 | Build (cross-platform) | CMake — `CMakeLists.txt` at repo root; macOS / Linux build supported, Windows uses MSBuild |
 | Primary database | Firebird (embedded) |
 | Other databases | PostgreSQL (production), ODBC (CMake `OES_USE_*` opt-in, and the base an MSSQL layer derives from); SQLite is always embedded but is for **tests and logging only, never production** |
-| License | PolyForm Noncommercial 1.0.0 — source-available, **not** open source (LICENSE.md). Noncommercial use and evaluation (a business trying it before deciding) are free; commercial use needs a license from the licensor, and that license covers the licensor's own builds only. The wxWidgets-derived widget sources keep the wxWindows Library Licence — see NOTICE.md |
+| License | PolyForm Noncommercial 1.0.0 — source-available, **not** open source (LICENSE.md). Noncommercial use and evaluation (a business trying it before deciding) are free; so is commercial use of the 2.0 line's pre-release builds (preview, beta — any build, no warranty, feedback and platform changes back as pull requests), until six months after 2.0.0 is published. After that, commercial use needs a license from the licensor, and that license covers the licensor's own builds only. The wxWidgets-derived widget sources keep the wxWindows Library Licence — see NOTICE.md |
 
 ---
 
@@ -669,6 +669,11 @@ See `docs/private/eval-scope-refactor.md` for the full architecture.
 - Do not define `NDEBUG` in Debug configurations
 - **Do not add an AI agent as a git co-author.** No `Co-Authored-By:` trailer for Claude / Cursor / Codex / Copilot / etc., and no “Generated with …” footer in commit messages or pull-request bodies. The human who asked for the change is the only author — [docs/development.md](docs/development.md) §1; `.github/lint.sh` refuses it.
 - Do not catch `const ibBackendException*` and swallow it silently
+- **Do not cover a lying function with a `dynamic_cast` or `const_cast` in engine code** (`src/engine`): redo the
+  function or make the missing door, and do not copy a cast because a neighbour has one. Put the type the callers know
+  in the signature, ask the object through the virtual it already has, probe an `ibValue` with `ConvertToValue`, make
+  non-const what changes. The roads and the one narrow use that stays:
+  [docs/writing-code.md §4](docs/writing-code.md#4-casts).
 - **Do not teach the schema differ a metadata case.** `DiffSnapshots`, `DiffColumnInto` and
   `NeedsRegeneration` compare two DECLARED snapshots and know nothing about metadata. When an apply
   goes wrong, fix the declaration (`DescribeTable`), not the differ — the banner in

@@ -231,14 +231,16 @@ public:
 // SELECT with the real source kept (it PAGES and PUSHES DOWN). The target already had its policy nulled
 // by copy-apply-execute, so folding + executing does NOT re-enter the policy. Constructed ONLY by a
 // policy — unreachable elsewhere.
-class BACKEND_API ibValueQueryDecorator : public ibValue
+void ibValueQueryDecorator_BindNames(ibValue::ibMemberTable& helper, const ibValue* ctx);
+
+class BACKEND_API ibValueQueryDecorator : public ibValueStaticMembers<&ibValueQueryDecorator_BindNames>
 {
 	ibDataQueryBuilder*                       m_target = nullptr;   // the query being decorated — Join/Where fold IN HERE
 	std::shared_ptr<const ibBackendQueryable> m_source;             // the table being decorated (the .From leaf)
 	ibString                                  m_sourceName;
 
 public:
-	ibValueQueryDecorator() : ibValue(ibValueTypes::TYPE_VALUE) {}
+	ibValueQueryDecorator() : ibValueStaticMembers(ibValueTypes::TYPE_VALUE) {}
 	ibValueQueryDecorator(ibDataQueryBuilder* target, const std::shared_ptr<const ibBackendQueryable>& source, const ibString& sourceName);
 
 	virtual bool     IsEmpty()   const override { return m_source == nullptr; }
@@ -248,8 +250,13 @@ public:
 	// straight into the target query (never a separate builder).
 	virtual void DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibValue** args, long n) override;
 
-	// Type branch in a handler: `Source = "Document.Receipt"` compares the decorated source to its
-	// canonical full-name STRING ("<ClassName>.<Name>"), so a module can shape per source.
+	// ⭐ WHICH SOURCE, AS A TYPE — `Source.Type`: what one row of it is, a reference's type (CatalogRef.X,
+	// DocumentRef.X), else a register's record key's (InformationRegisterRecordKey.X); a source with neither, an
+	// empty type. A handler branches on it as on any type: `if (Source.Type == Type("DocumentRef.Receipt"))`.
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
+	// …and the source itself compared to anything is refused: a name a handler guessed, written wrong, matched
+	// nothing and left the source unrestricted — the branch is on its type.
 	virtual bool CompareValueEQ(const ibVariant& cParam) const override;
 	virtual bool CompareValueNE(const ibVariant& cParam) const override { return !CompareValueEQ(cParam); }
 };

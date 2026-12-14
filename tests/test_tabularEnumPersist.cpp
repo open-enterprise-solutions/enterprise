@@ -51,7 +51,18 @@
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/query/columnLayout.h"
 #include "backend/query/provider/database/columnCodec.h"
+#include "backend/metadataSerialization.h"        // ibDeserializeValue - a switch's item, as its row stores it
+#include "backend/propertyManager/property/propertyChoices.h"
+#include "backend/propertyManager/property/propertyEnum.h"
 #include "core/clsid.h"
+#include "core/serialize/dataBuilder.h"
+
+#include "frmserver/mcp/mcpTool.h"                // ibMcpSetProperty - a switch's items set as MCP sets them
+#include "frmserver/visualView/ctrl/field.h"
+#include "frmserver/visualView/ctrl/form.h"
+#include "frmserver/visualView/ctrl/formAttribute.h"
+#include "protocol/protocolStudio.h"              // what the Choices row brings its window
+#include "framedSession.h"
 
 using ibComposerNode = ibValueModel::ibComposerNode;
 
@@ -219,3 +230,175 @@ TEST_F(TabularEnumPersist, FindValue_OnAnEmptyTypedEnumCell_FindsTheMemberByName
 	EXPECT_EQ(candidates.front().GetString(), wxT("Vat10"));
 }
 
+
+// =============================================================================
+// #876: a switch over an enumeration whose first item is "All" - the type's empty value, which turns a filter off.
+// The members are in the base here, as in an application: an empty text looked for among them found the first.
+// =============================================================================
+
+namespace {
+
+struct EnumForm : ibValueForm {
+	const ibMetaData* m_metaData = nullptr;
+	const ibMetaData* GetMetaData() const override { return m_metaData; }
+};
+
+struct SwitchOnEnumeration : TabularEnumPersist {
+	std::shared_ptr<FramedSession>  session;
+	std::unique_ptr<KeyFrame>       frame;
+	std::unique_ptr<ibSessionScope> scope;
+	ibValue                         formValue, fieldValue;
+	ibFormAttributeValue*           rate = nullptr;
+	ibValueFrame*                   field = nullptr;
+	ibPropertyChoices*              choices = nullptr;
+
+	void SetUp() override {
+		TabularEnumPersist::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		session = std::make_shared<FramedSession>(wxT("switch-enumeration"), ibSessionKind::Workspace);
+		frame = std::make_unique<KeyFrame>(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session));
+		session->Attach(frame.get());
+		scope = std::make_unique<ibSessionScope>(session.get());
+
+		EnumForm* const form = new EnumForm();
+		formValue = ibValue(static_cast<ibValue*>(form));
+		form->m_metaData = cfg.get();
+		const ibValue empty(ibValueReferenceDataObject::Create(vatRates));
+		rate = form->AddAttribute(wxT("Rate"), empty.GetClassType(), empty);
+		ASSERT_NE(rate, nullptr);
+
+		// The field bound to it, then shown as a switch.
+		field = form->NewObject(g_controlFieldCLSID, form);
+		ASSERT_NE(field, nullptr);
+		fieldValue = ibValue(static_cast<ibValue*>(field));
+		dynamic_cast<ibTypeControlFactory&>(*field).SetDefaultSourceType(ibSourceDescription(rate->GetId()));
+		ibProperty* const view = field->GetProperty(ibString(wxT("View")));
+		ASSERT_NE(view, nullptr);
+		const ibVariant was = view->GetValue();
+		dynamic_cast<ibPropertyEnumBase&>(*view).SetValue(static_cast<int>(ibFieldView_Switch));
+		field->OnPropertyChanged(view, was, view->GetValue());
+		choices = dynamic_cast<ibPropertyChoices*>(field->GetProperty(ibString(wxT("Choices"))));
+		ASSERT_NE(choices, nullptr) << "the field is not a switch";
+	}
+
+	void TearDown() override {
+		fieldValue = ibValue();
+		formValue = ibValue();
+		scope.reset();
+		frame.reset();
+		session.reset();
+		TabularEnumPersist::TearDown();
+	}
+
+	static ibDataValue Item(const ibDataValue& value, const ibString& presentation) {
+		auto node = std::make_shared<ibDataNode>();
+		node->AddField(ibT("value"), value);
+		node->AddField(ibT("presentation"), ibDataValue::String(presentation));
+		return ibDataValue::Child(node);
+	}
+
+	// The items as MCP writes them; the refusal, or nothing.
+	ibString SetItems(std::vector<ibDataValue> items, ibDataNode* answer = nullptr) {
+		ibDataNode params, result;
+		ibString refusal;
+		params.AddField(ibMcpValueArgument().Name(), ibDataValue::Array(std::move(items)));
+		if (!ibMcpSetProperty(choices, params, answer != nullptr ? *answer : result, refusal))
+			return refusal.IsEmpty() ? ibString(wxT("(refused without a word)")) : refusal;
+		return ibString();
+	}
+
+	ibValue ItemValue(size_t place) const {
+		return ibDeserializeValue(choices->GetValueAsChoicesDesc().m_rows.at(place).m_value, cfg.get());
+	}
+
+	ibValue RateValue() const {
+		ibValue value;
+		rate->GetValueByPath({}, value);
+		return value;
+	}
+
+	// The place of the item the switch marks, -1 for none.
+	int Marked() const {
+		ibDataNode state;
+		field->OnUpdate(state, nullptr);
+		const auto items = state.FindChild(ibProtocol::ibForm::ibState::Choices);
+		if (!items)
+			return -1;
+		for (size_t place = 0; place < items->Children().size(); ++place) {
+			if (items->Children()[place].GetValue<bool>(ibProtocol::ibForm::ibState::Selected))
+				return static_cast<int>(place);
+		}
+		return -1;
+	}
+
+	void Pick(std::int32_t place) {
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibEvent::Member, place);
+		field->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, args);
+	}
+};
+
+} // namespace
+
+// AN ITEM OF NOTHING IS THE TYPE'S EMPTY VALUE, said as null or as an empty text - the list taken whole, the empty
+// text no member. Marked while the value is empty, and picked, it empties the value again.
+TEST_F(SwitchOnEnumeration, AnItemOfNothingIsTheEmptyReference) {
+	for (const ibDataValue& nothing : { ibDataValue(), ibDataValue::String(ibString()) }) {
+		ASSERT_EQ(SetItems({ Item(nothing, wxT("All")), Item(ibDataValue::String(wxT("Vat10")), wxT("Ten")),
+			Item(ibDataValue::String(wxT("Vat20")), wxT("Twenty")) }), ibString());
+		ASSERT_EQ(choices->GetValueAsChoicesDesc().m_rows.size(), 3u);
+		EXPECT_TRUE(ItemValue(0).IsEmpty()) << ItemValue(0).GetString().ToStdString();
+		EXPECT_EQ(ItemValue(0).GetClassType(), RateValue().GetClassType());
+		EXPECT_EQ(ItemValue(1).GetString(), wxT("Vat10"));
+
+		EXPECT_EQ(Marked(), 0);
+		Pick(2);
+		EXPECT_EQ(RateValue().GetString(), wxT("Vat20"));
+		EXPECT_EQ(Marked(), 2);
+		Pick(0);
+		EXPECT_TRUE(RateValue().IsEmpty());
+		EXPECT_EQ(Marked(), 0);
+	}
+}
+
+// …AND SAID BACK IN A FORM IT IS WRITTEN IN: the answer sent again sets the same items.
+TEST_F(SwitchOnEnumeration, TheEmptyItemReadIsTheEmptyItemWritten) {
+	ibDataNode answer;
+	ASSERT_EQ(SetItems({ Item(ibDataValue(), wxT("All")), Item(ibDataValue::String(wxT("Vat10")), wxT("")) }, &answer), ibString());
+	const ibChoicesDescription was = choices->GetValueAsChoicesDesc();
+
+	const auto said = answer.FindField(ibT("value"));
+	ASSERT_TRUE(said);
+	std::vector<ibDataValue> items;
+	for (const ibDataValue& one : said->AsArray())
+		items.push_back(one);
+	ASSERT_EQ(items.size(), 2u);
+	ASSERT_EQ(SetItems(items), ibString());
+	EXPECT_TRUE(choices->GetValueAsChoicesDesc() == was);
+}
+
+// An item that names no value at all is no item, and what is no member is still refused - the items left as they were.
+TEST_F(SwitchOnEnumeration, AnItemWithoutAValueIsRefused) {
+	ASSERT_EQ(SetItems({ Item(ibDataValue::String(wxT("Vat10")), wxT("Ten")) }), ibString());
+
+	auto bare = std::make_shared<ibDataNode>();
+	bare->AddField(ibT("presentation"), ibDataValue::String(wxT("All")));
+	EXPECT_NE(SetItems({ ibDataValue::Child(bare) }), ibString());
+	EXPECT_NE(SetItems({ Item(ibDataValue::String(wxT("Vat99")), wxT("None")) }), ibString());
+	EXPECT_EQ(choices->GetValueAsChoicesDesc().m_rows.size(), 1u);
+}
+
+// THE DESIGNER'S WINDOW IS GIVEN IT TOO: the members in Values, which Fill lays in, and the empty value beside them.
+TEST_F(SwitchOnEnumeration, TheWindowIsOfferedTheEmptyValue) {
+	ibDataNode row;
+	ASSERT_TRUE(choices->GetProtocolValue(row, ibProperty::ibReader::Cell));
+	const auto values = row.FindChild(ibProtocol::ibSchema::ibProperties::Values);
+	ASSERT_TRUE(values);
+	EXPECT_EQ(values->Children().size(), 2u);
+	const auto empty = row.FindChild(ibProtocol::ibSchema::ibProperties::EmptyValue);
+	ASSERT_TRUE(empty);
+	const ibValue none = ibDeserializeValue(*empty, cfg.get());
+	EXPECT_TRUE(none.IsEmpty());
+	EXPECT_EQ(none.GetClassType(), RateValue().GetClassType());
+}

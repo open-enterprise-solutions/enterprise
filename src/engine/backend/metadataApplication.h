@@ -10,7 +10,6 @@
 #include "backend/appEnv.h"   // appEnv::ActiveMetaData accessor
 #include "backend/query/provider/database/structure/structureBuilder.h" // ibStructureBuilder — the application-save structure subsystem (member)
 
-class ibDebuggerServer;
 class ibDebuggerClient;
 class ibDataNode;
 
@@ -45,6 +44,7 @@ public:
 	virtual bool AccessRight_ActiveUsers() const { return true; }
 	virtual bool AccessRight_SingleUserMode() const { return true; }
 	virtual bool AccessRight_ModeAllFunction() const { return true; }
+	virtual bool AccessRight_ExternalConnection() const { return true; }
 	virtual bool AccessRight_Assistant() const { return true; }
 	virtual bool AccessRight_DataAssistant() const { return true; }
 #pragma endregion
@@ -218,6 +218,7 @@ public:
 	virtual bool AccessRight_ActiveUsers() const { return m_rootObject->AccessRight_ActiveUsers(); }
 	virtual bool AccessRight_SingleUserMode() const { return m_rootObject->AccessRight_SingleUserMode(); }
 	virtual bool AccessRight_ModeAllFunction() const { return m_rootObject->AccessRight_ModeAllFunction(); }
+	virtual bool AccessRight_ExternalConnection() const { return m_rootObject->AccessRight_ExternalConnection(); }
 	virtual bool AccessRight_Assistant() const { return m_rootObject->AccessRight_Assistant(); }
 	virtual bool AccessRight_DataAssistant() const { return m_rootObject->AccessRight_DataAssistant(); }
 #pragma endregion
@@ -315,9 +316,6 @@ public:
 		return false;
 	}
 
-	// Out-of-line — m_debugServer holds a forward-declared ibDebuggerServer
-	// (heavy header), default_delete needs the full type so the dtor lives
-	// in metadataApplication.cpp where debugServer.h is included.
 	virtual ~ibMetaDataApplication();
 
 	virtual ibString GetApplicationName() const { return m_rootObject->GetName(); }
@@ -338,7 +336,6 @@ public:
 protected:
 
 	virtual bool OnInitialize(const int flag);
-	virtual bool OnDestroy();
 
 public:
 	// Construction restricted to ibApplicationInstance::CreateActiveMetaData
@@ -357,12 +354,6 @@ protected:
 
 	ibGuid m_metaGuid;
 	bool m_applicationNew;
-
-	// Owned debugger server — one per process, lifecycle bound to the
-	// active metadata. The static `ibDebuggerServer::ms_debugServer`
-	// cache is published in ctor and retired in dtor; the `debugServer`
-	// macro reads that slot.
-	std::unique_ptr<ibDebuggerServer> m_debugServer;
 };
 
 class BACKEND_API ibMetaDataApplicationStorage : public ibMetaDataApplication {
@@ -489,9 +480,7 @@ private:
 	// builds both snapshots and drives the builder's before/during/after events. (query/provider/database/structure/structureBuilder.h)
 	ibStructureBuilder m_structureBuilder;
 
-	// Studio-side debugger client. Same ownership pattern as
-	// m_debugServer on the base; cached pointer through
-	// `ibDebuggerClient::ms_debugClient`.
+	// Studio-side debugger client; cached pointer through `ibDebuggerClient::ms_debugClient`.
 	std::unique_ptr<ibDebuggerClient> m_debugClient;
 };
 

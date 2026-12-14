@@ -34,6 +34,7 @@ public:
 	bool AccessRight_ActiveUsers(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleActiveUsers, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
 	bool AccessRight_SingleUserMode(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleSingleUserMode, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
 	bool AccessRight_ModeAllFunction(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleModeAllFunction, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
+	bool AccessRight_ExternalConnection(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleExternalConnection, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
 	bool AccessRight_Assistant(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleAssistant, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
 	bool AccessRight_DataAssistant(const ibRoleUserInfo& roleInfo = ibRoleUserInfo()) const { return AccessRight(m_roleDataAssistant, roleInfo.IsSetRole() ? roleInfo : GetUserRoleInfo()); }
 #pragma endregion
@@ -215,6 +216,9 @@ private:
 	ibRole* m_roleActiveUsers = ibValueMetaObject::CreateRole(ibT("ActiveUsers"), _("Active users"));
 	ibRole* m_roleSingleUserMode = ibValueMetaObject::CreateRole(ibT("SingleUserMode"), _("Single-user mode"));
 	ibRole* m_roleModeAllFunction = ibValueMetaObject::CreateRole(ibT("ModeAllFunctions"), _("Mode \"All functions\""));
+	// A CALL FROM OUTSIDE, nobody at it — an HTTP service's, an assistant's signed in at the base's own address: the one
+	// right both ask, off until granted. The assistant asks Assistant beside it.
+	ibRole* m_roleExternalConnection = ibValueMetaObject::CreateRole(ibT("ExternalConnection"), _("External connection"), false);
 	ibRole* m_roleAssistant = ibValueMetaObject::CreateRole(ibT("Assistant"), _("Assistant"), false);
 	ibRole* m_roleDataAssistant = ibValueMetaObject::CreateRole(ibT("DataAssistant"), _("Data assistant"), false);
 #pragma endregion

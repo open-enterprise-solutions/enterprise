@@ -52,9 +52,9 @@ What we offer in return is not money, and we would rather say so than imply othe
 **The platform itself, free, for anything noncommercial.** Not a trial, not a cut-down
 edition, not a license that expires — the whole thing: the studio, the language, the query
 engine, the reports, every driver. Build your own systems on it, run them, keep them. And for
-evaluation: a business weighing whether to build on it may try it the same way
-([LICENSE.md](LICENSE.md)). That offer stands whether you ever contribute a line or not;
-contributing is not how you earn it.
+evaluation: a business weighing whether to build on it may try it the same way, and until the
+release may put it to commercial work as well ([LICENSE.md](LICENSE.md)). That offer stands
+whether you ever contribute a line or not; contributing is not how you earn it.
 
 **The sources, to read and to learn from.** For a platform of this kind that is rarer than it
 sounds, and the debugging you did to find that bug is the proof of what it is worth: nobody

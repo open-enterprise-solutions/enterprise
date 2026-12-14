@@ -9,7 +9,8 @@
 //
 //   1. who is asking: `Authorization: Basic`, checked as a login checks it — before any session is made, so a
 //      caller not let in costs none; a base without users lets it in as it lets in anybody;
-//   2. a session of its own (ibSessionKind::HttpService), that user installed in it;
+//   2. a session of its own (ibSessionKind::HttpService), that user installed in it, and their roles asked for the
+//      External connection right;
 //   3. in that session's application, the service by its object, the template by the path, the method by the
 //      request's (metaCollection/metaHttpServiceObject.h);
 //   4. the handler, a function of the service module, given an HTTPServiceRequest and returning an
@@ -17,10 +18,10 @@
 //   5. the session ended.
 //
 // ⭐ IT ALWAYS ANSWERS — what goes wrong is a status, as a web server says it: 401 (who is asking is not known),
-// 404 (no such service in the session's application, or no template there), 405 (the template has no such method,
-// Allow saying which it has), 500 (the handler raised, or returned no HTTPServiceResponse), 503 (no session could be
-// made). A 500's reason goes to the technology journal, never to the caller: it is the application's code talking,
-// and whoever called is somebody else's system.
+// 403 (their roles do not give the External connection right), 404 (no such service in the session's application, or
+// no template there), 405 (the template has no such method, Allow saying which it has), 500 (the handler raised, or
+// returned no HTTPServiceResponse), 503 (no session could be made). A 500's reason goes to the technology journal,
+// never to the caller: it is the application's code talking, and whoever called is somebody else's system.
 
 #include "backend/backend.h"
 #include "core/guid.h"

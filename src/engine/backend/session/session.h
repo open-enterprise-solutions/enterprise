@@ -114,6 +114,9 @@ enum class ibSessionKind : int {
 	// ONE REQUEST TO AN HTTP SERVICE of the application (backend/httpService/httpServiceCall.h): made for the
 	// request, under the identity it came with, and ended once it is answered. Nobody sits at it.
 	HttpService   = 106,
+	// AN ASSISTANT FROM OUTSIDE, signed in at the base's assistant address (OAuth, backend/served/oauthServer.h): the
+	// session its grant works in, under the account it signed in as, ended when it falls idle. Nobody sits at it either.
+	Assistant     = 107,
 
 };
 
@@ -156,7 +159,6 @@ struct BACKEND_API ibSessionIdentity {
 	ibRunMode    m_appMode;            // how its process holds the base: a file base, a server, …
 	ibDateTime   m_started;
 	int          m_pid = 0;            // OS pid — for kick / attach debugger
-	bool         m_expectsAnonPhase = true;  // true: INSERT on Add; false: INSERT deferred to Attach success
 };
 
 // ------------------------------------------------------------------
@@ -171,11 +173,11 @@ struct BACKEND_API ibSessionIdentity {
 // are notified via m_cv so WaitState() can block producer threads
 // safely.
 //
-// Inherits std::enable_shared_from_this so Authenticate() can submit
-// Attach requests to the registry without an ibSessionTicket in the
-// call path — the request's shared_ptr<ibSession> is minted via
-// shared_from_this(), safe because every ibSession instance is created
-// via std::make_shared (registry path) or the typed factory.
+// Inherits std::enable_shared_from_this so a request to the registry
+// (Attach, Remove, SetActivity) carries the session without an
+// ibSessionTicket in the call path — the request's shared_ptr<ibSession>
+// is minted via shared_from_this(), safe because every ibSession instance
+// is created via std::make_shared (registry path) or the typed factory.
 // ------------------------------------------------------------------
 class BACKEND_API ibSession
 	: public std::enable_shared_from_this<ibSession> {
@@ -202,19 +204,19 @@ public:
 	// Default null: appserver, coderunner, the wes technical row have no UI.
 	virtual ibBackendDocFrame* GetFrame() const { return nullptr; }
 
-	// Session-owned auth. Submits Attach to the registry directly (via
-	// shared_from_this so no ticket is required in the call path) and
-	// waits for its answer. Nothing is asked of a person here: a wrong
-	// name or password is Failed, and the client's own login window asks
-	// again. (The thick programs' login dialog, OnShowAuthenticate, went
-	// with them; left behind, its "no dialog" answered a wrong password
-	// as Cancelled, which the client host read as a refused start - 403
-	// for 401, 2026-11-13.)
+	// The person's login: let in and brought up by the registry
+	// (ibSessionRegistry::Attach), once. Nothing is asked of a person
+	// here: a wrong name or password is Failed — the session burnt, and
+	// the client's own login window asks again on a new one; a registry
+	// that did not answer — a busy server, not the creds — throws
+	// (ibBackendSessionException, RegistryRefused). (The thick programs'
+	// login dialog, OnShowAuthenticate, went with them; left behind, its
+	// "no dialog" answered a wrong password as Cancelled, which the client
+	// host read as a refused start - 403 for 401, 2026-11-13.)
 	enum class OpenResult {
 		Authenticated,   // creds accepted
 		Failed,          // creds rejected — the name or the password
 		Cancelled,       // not the session's answer: its client's - a failure the frame's error window said (ibClientInstance::Open)
-		Timeout,         // the registry did not answer in time — a busy server, not the creds (ibConnectResult::Timeout)
 	};
 	OpenResult Open(const ibString& user, const ibString& password);
 
@@ -339,11 +341,6 @@ public:
 	// window never has to notify the session — the release says it.
 	bool Close(bool force = false);
 
-	// Drop the user identity bound to this session. Auth axis transitions
-	// back to Anonymous; the session itself stays Added so the caller can
-	// retry Authenticate. Best-effort with a soft timeout.
-	void Detach(std::chrono::milliseconds timeout = std::chrono::seconds(5));
-
 	// Fire-and-forget activity label update — submits SetActivity@Low so
 	// it never preempts real Add / Remove work. Registry handler UPDATEs
 	// `sys_session.currentActivity`; admin UI sees it on the next snapshot.
@@ -430,17 +427,19 @@ public:
 	// directly because that would race with concurrent SetUserInfo calls
 	// on registry thread without any synchronization.
 	//
-	// Thread safety. Writes (SetUserInfo) run only on the registry thread
-	// during ProcessAttach (Authenticated transition) or ProcessDetach
-	// (Authenticated -> Anonymous transition). Readers from any thread
-	// observe Auth() == Authenticated before relying on the contents:
-	// pre-Auth the struct is empty by ctor; post-Detach the struct is
-	// reset to empty and the script worker is supposed to stop. The
+	// Thread safety. Written once (SetUserInfo), by ibSessionRegistry::Attach
+	// before the Authenticated transition; a session is let in once, and the
+	// struct is never written after. Readers from any thread observe
+	// Auth() == Authenticated before relying on the contents: pre-Auth the
+	// struct is empty by ctor. The
 	// gap window during which a script could see a partially-assigned
 	// wxString is narrow and bounded by the auth state machine; if a
 	// stricter guarantee is needed later, switch m_userInfo to
 	// shared_ptr<const ...> with atomic_load/store.
-	const ibUserInfo& GetUserInfo() const { return m_userInfo; }
+	//
+	// A RENTED read has none of its own and answers its host's: it reads for the session that started it,
+	// so it reads under that session's rights (session.cpp).
+	const ibUserInfo& GetUserInfo() const;
 
 	// Plain-text password cached for the Studio "Start debugging" path —
 	// the spawned child re-authenticates without prompting. Public read
@@ -610,8 +609,8 @@ public:
 	//  background run — ibJobManager::StartBackground with ibJobTenancy::Tenant —
 	//  which gives a read the one thing it cannot borrow (a connection, since this
 	//  session owns exactly one and it is busy) and borrows everything else: no
-	//  identity, no runtime, no row, and THIS session's access policy, so it sees
-	//  exactly what this session sees. Run once, gone.
+	//  identity, no runtime, no row, and THIS session's user and access policy, so
+	//  it sees exactly what this session sees. Run once, gone.
 	//
 	//  An earlier attempt kept a per-window reader session alive between portions
 	//  to save the start-up cost. It was removed: a session held open is one that

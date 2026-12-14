@@ -106,6 +106,9 @@ const ibSourceExplorer* ibValueRecordDataObjectChartOfAccounts::GetSourceExplore
 	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(), false))
 		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
+	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 	ibValueMetaObjectChartOfAccounts* metaRef = nullptr;
 
 	if (m_metaObject->ConvertToValue(metaRef)) {

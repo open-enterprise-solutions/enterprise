@@ -8,7 +8,7 @@
 	const packet = import('/pub/src/protocol/packet.js');
 
 	// The events (ibEvent::ibKind) and the questions (ibRequest::ibKind) this server knows of.
-	const Event = { Command: 2, Press: 3, Open: 7, Page: 10 };
+	const Event = { Command: 2, Press: 3, Open: 7, Page: 10, Search: 17 };
 	// The frame's own commands (ibFrame::ibCommand), done whatever the active tab takes: Quit and Close All.
 	const exitCommand = 6;
 	const closeAllCommand = 13;
@@ -47,6 +47,8 @@
 			this.commandLatency = scenario.commandLatency ?? this.latency;
 			this.users = scenario.users ?? [];
 			this.password = scenario.password ?? '';
+			// The client connect made — none yet, or one a refused login ended.
+			this.connected = false;
 			this.title = scenario.title ?? 'Test base';
 			/** @type {any[]} the forms open, a tab each */
 			this.tabs = (scenario.tabs ?? []).map((tab, place) => ({ id: place + 1, ...tab }));
@@ -139,7 +141,12 @@
 			if (table.contextMenu !== undefined)
 				state.ContextMenu = { NodeChildren: table.contextMenu };
 			if (table.bar !== false)
-				state.CommandBar = { NodeChildren: [{ Id: viewModeCommand, Caption: 'View mode' }] };
+				state.CommandBar = {
+					// A table's `barEntries` stand after its View mode, as the server writes them.
+					NodeChildren: [{ Id: viewModeCommand, Caption: 'View mode' }, ...(table.barEntries ?? [])],
+					// What is looked for in it: the bar has a search field (`search`, its text).
+					...(table.search !== undefined ? { Search: table.search } : {}),
+				};
 			return {
 				NodeType: 'ClientForm', ControlId: tab.id * 100, Key: `form${tab.id}`,
 				// A tab's `bar` is the form's own command bar: its entries as the server writes them.
@@ -226,22 +233,29 @@
 		}
 
 		handle(method, params) {
-			// A client's call names the Client its login gave: one with none, or another, is refused as frmserver refuses
-			// it (ibClientHost::Call, 401).
-			if (method !== 'users' && method !== 'login' && params.Client !== 'test')
-				throw { code: 401, message: 'no such client' };
+			// A client's call names the Client its connect gave: one with none, or another, is refused as frmserver refuses
+			// it (ibClientHost::Call, NoSession, 410) — and so is one a refused login ended: the next try connects again. A
+			// person's login is refused so as whatever else is no name or password: Failed, 500.
+			if (method !== 'connect' && (params.Client !== 'test' || !this.connected))
+				throw method === 'login' ? { code: 500, message: 'no such client: connect first' } : { code: 410, message: 'no such client' };
 			switch (method) {
 			// The language the client's own words are said in (the base's), when the scenario names one — the login window's
 			// too.
-			case 'users':
-				return { Users: this.users, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}) };
+			case 'connect':
+				this.connected = true;
+				return { Client: 'test', Protocol: params.Protocol, Users: this.users,
+					...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}) };
 			case 'login':
-				if (this.users.length > 0 && (!params.User || params.Password !== this.password))
+				if (this.users.length > 0 && (!params.User || params.Password !== this.password)) {
+					this.connected = false;
 					throw { code: 401, message: 'The name or the password is wrong.' };
+				}
 				// A scenario may have the server refuse the start itself - a base whose write fails, say.
-				if (scenario.loginRefusal !== undefined)
+				if (scenario.loginRefusal !== undefined) {
+					this.connected = false;
 					throw scenario.loginRefusal;
-				return { Client: 'test', Protocol: params.Protocol, ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
+				}
+				return { Client: 'test', ...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
 					...this.answerFrame() };
 			case 'frame':
 			case 'activate':
@@ -319,6 +333,12 @@
 				const notebook = controlOf(this.tab()?.controls ?? [], params.Control);
 				if (notebook !== undefined)
 					notebook.State = { ...notebook.State, ActivePage: params.Args?.Page };
+			}
+			// What is looked for is held, and the bar offers now what the scenario says it does (`onSearch`: an entry's change,
+			// by its Id), as a server whose list moved off its row would.
+			else if (params.Event === Event.Search) {
+				table.search = params.Args?.Text ?? '';
+				table.barEntries = (table.barEntries ?? []).map((entry) => ({ ...entry, ...scenario.onSearch?.[entry.Id] }));
 			}
 			else if (table !== undefined && scenario.opens !== undefined && params.Event === Event.Open && params.Args?.Column === undefined)
 				this.tabs.push({ id: this.tabs.length + 1, ...scenario.opens }), this.active = this.tabs.length;

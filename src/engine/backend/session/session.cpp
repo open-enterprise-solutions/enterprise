@@ -157,9 +157,10 @@ private:
 	// the only walk in this class. Both sides of every Join, every branch of every Union (that is
 	// what GetSources does), each visited ONCE even when joined twice under two aliases, and each
 	// handed over as what carries its RIGHTS. A source with nothing behind it — temp, computed, subquery,
-	// the registration journal — is handed over too, with NO metaobject: it may still answer for itself
-	// (CanRead, the table stage), while the row filter and the verdict have nothing to ask of it
-	// and pass it by. Each such source is its own (no table id to tell two of them apart by).
+	// the registration journal — is handed over too, with NO metaobject: it answers for itself (CanRead,
+	// the table stage — a register's reading as its register), and the row filter asks it only when its
+	// rows are of a type (GetClassType — a reading's are its register's). Each such source is its own (no
+	// table id to tell two of them apart by).
 	//
 	// All four operations and both stages go through here. Nobody else walks sources.
 	// `visit` returns false to STOP: the first table that refuses ends the walk. There is nothing to
@@ -245,7 +246,8 @@ private:
 		// frame in the object, and a rented run borrows this very policy on another thread.
 		std::lock_guard<std::mutex> lk(m_applyMtx);
 		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>& source, const ibValueMetaObjectGenericData* srcMeta) {
-			if (srcMeta != nullptr)                       // a role restricts a metaobject's rows; nothing else has any
+			// A role restricts rows of a type — a metaobject's, a register's reading's; nothing else has any.
+			if (srcMeta != nullptr || source->GetClassType() != 0)
 				ApplyToSource(query, source, operation);
 			return true;
 		});
@@ -288,9 +290,8 @@ private:
 	void ApplyToSource(ibDataQueryBuilder& query, const std::shared_ptr<const ibBackendQueryable>& source,
 	                   const ibString& operation) const
 	{
-		// The module identifies the source by its canonical FULL NAME ("Document.X" / "Catalog.X"),
-		// so pass GetFullName() (not the short GetQueryName()); fall back to the short name if the
-		// metaobject cannot be resolved.
+		// The source's canonical FULL NAME ("Document.X" / "Catalog.X") — what a refusal says; the module branches on
+		// its type (Source.Type). The short name if the metaobject cannot be resolved.
 		const ibValueMetaObjectGenericData* srcMeta = source != nullptr ? source->GetSourceMetaObject() : nullptr;
 		const ibString sourceName = srcMeta != nullptr ? srcMeta->GetFullName() : source->GetQueryName();
 		const ibString handler = (operation == ibT("Read")) ? ibT("OnAccessRead") : ibT("OnAccessWrite");
@@ -793,26 +794,6 @@ void ibSession::Teardown()
 	reg.Submit(std::move(req), ibPriority::Urgent);
 }
 
-void ibSession::Detach(std::chrono::milliseconds timeout)
-{
-	ibSessionRegistry* const regPtr = RegistryOf(*this);
-	if (regPtr == nullptr) return;
-	auto& reg = *regPtr;
-	if (reg.IsFatal()) return;
-	if (State() != ibSessionState::Added) return;
-
-	// Prime the axis so WaitForAuth below sees the actual handler result.
-	if (Auth() == ibAuthState::Authenticated)
-		TransitionAuth(ibAuthState::Authenticated);
-
-	ibRegistryRequest req;
-	req.kind    = ibRegistryRequestKind::Detach;
-	req.session = shared_from_this();
-	reg.Submit(std::move(req), ibPriority::Normal);
-
-	WaitForAuth(Auth(), timeout);
-}
-
 void ibSession::SetActivity(const ibString& activity)
 {
 	ibSessionRegistry* const regPtr = RegistryOf(*this);
@@ -1095,6 +1076,21 @@ void ibSession::RefuseQuestion()
 			  "user answers. Ask before the transaction begins or after it ends."));
 }
 
+const ibUserInfo& ibSession::GetUserInfo() const
+{
+	// A RENTED read (ibJobTenancy::Tenant) has no user of its own: it reads for the session that started it — its
+	// owner, Server() — under that session's policy (GetAccessPolicy below) and under that session's RIGHTS, which
+	// are asked of the user. So it answers the owner's, straight from the owner: whoever the owner works as, nobody
+	// included.
+	//
+	// Only a rented read borrows. A client a server hosts answers its own user, or none — and none stays
+	// none. The owner outlives the reference: the run holds its parent for its whole life (jobBackground.cpp).
+	if (IsUnlisted())
+		if (const std::shared_ptr<ibSession> owner = Server())
+			return owner->m_userInfo;
+	return m_userInfo;
+}
+
 const ibAccessPolicy* ibSession::GetAccessPolicy() const
 {
 	// Inside a trusted window (a role module runs privileged) the door must see
@@ -1106,24 +1102,23 @@ const ibAccessPolicy* ibSession::GetAccessPolicy() const
 	if (m_accessPolicy)
 		return m_accessPolicy.get();
 
-	// NO POLICY OF ITS OWN — BORROW THE HOST'S. A session builds a policy at
-	// CompileRoot, out of the user's role modules; a session with no identity and
-	// no runtime therefore has none to build. A RENTED run is exactly that (see
-	// ibJobTenancy): it reads on behalf of the session that started it, so the
-	// rows it may see are the rows that session may see, and the policy that says
-	// so already exists — one per user, where it was built, rather than a second
-	// copy that could answer differently.
+	// NO POLICY OF ITS OWN — A RENTED READ ANSWERS ITS OWNER'S. A session builds a
+	// policy at CompileRoot, out of the user's role modules; a session with no
+	// identity and no runtime therefore has none to build. A RENTED run is exactly
+	// that (see ibJobTenancy): it reads on behalf of the session that started it —
+	// its owner, Server() — so the rows it may see are the rows that session may
+	// see, and the policy that says so already exists, straight from the owner (as
+	// its user is, GetUserInfo) rather than a second copy that could answer
+	// differently.
 	//
-	// The chain is walked rather than followed once, because a host may itself be
-	// hosted. The host's TRUST flag is deliberately not consulted: a trusted
-	// window is a property of what the host is doing on its own thread, and
-	// lifting enforcement here because the host happens to be inside one would be
-	// a bypass nobody asked for. Not a failure default either — a session that
-	// has no host answers null exactly as before.
-	for (std::shared_ptr<ibSession> host = Server(); host; host = host->Server()) {
-		if (host->m_accessPolicy)
-			return host->m_accessPolicy.get();
-	}
+	// The owner's TRUST flag is deliberately not consulted: a trusted window is a
+	// property of what the owner is doing on its own thread, and lifting
+	// enforcement here because the owner happens to be inside one would be a
+	// bypass nobody asked for. Only a rented read borrows: a client a server hosts
+	// answers its own policy, or none.
+	if (IsUnlisted())
+		if (const std::shared_ptr<ibSession> owner = Server())
+			return owner->m_accessPolicy.get();
 	return nullptr;
 }
 
@@ -1568,52 +1563,24 @@ ibAuthState ibSession::WaitForAuth(ibAuthState from, std::chrono::milliseconds t
 
 ibSession::OpenResult ibSession::Open(const ibString& user, const ibString& password)
 {
-	// Must be Added (registry accepted the session); Anonymous or AuthFailed
-	// on the auth axis — either is a valid retry point.
-	if (State() != ibSessionState::Added) return OpenResult::Failed;
+	// Must be Added (registry accepted the session) and never tried — a session is let in once (Attach refuses another).
+	// ⭐ Failed IS THE NAME OR THE PASSWORD: a session that cannot be let in for any other reason RAISES it, so its client
+	// says why instead of asking for a password nobody questioned (2026-12-14).
+	if (State() != ibSessionState::Added)
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("the session is closing"));
 
 	ibSessionRegistry* const regPtr = RegistryOf(*this);
-	if (regPtr == nullptr) return OpenResult::Failed;
+	if (regPtr == nullptr)
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("Session registry not initialised"));
 	auto& reg = *regPtr;
-	if (reg.IsFatal()) return OpenResult::Failed;
+	if (reg.IsFatal())
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("registry not running"));
 
-	constexpr auto timeout = std::chrono::seconds(20);
-
-	auto submitAttach = [&](const ibString& u, const ibString& p) {
-		// Reset auth axis so WaitForAuth below has a known "from" value —
-		// otherwise a prior AuthFailed state would trigger the wait
-		// immediately without the new Attach having been processed.
-		TransitionAuth(ibAuthState::Anonymous);
-
-		reg.Attach(shared_from_this(), u, p);
-
-		return WaitForAuth(ibAuthState::Anonymous, timeout);
-	};
-
-	ibAuthState res = submitAttach(user, password);
-	if (res == ibAuthState::Authenticated) {
-		// NotifyAuthenticated fires three phases in order:
-		//   1. OnFirstConnect listeners, on the first auth (the base's
-		//      application ran as it opened, before anybody came in).
-		//   2. session->AcquireMetaData + EnsureRoot — the session's own reference
-		//      to it (a studio's: one of its own), and the per-session root mm
-		//      allocated over it NOW so step 3's listeners can rely on
-		//      GetManagerModule() != null.
-		//   3. OnAuthenticated listeners — per-session bring-up
-		//      (CompileRoot; AttachRuntime).
-		// Note: NotifyAuthenticated binds this session for the bring-up
-		// (and gives the thread back after), so any breakpoint hit inside
-		// the listeners resolves Current() to THIS session (the registry-
-		// fallback trap is closed at that level, no extra scope needed here).
-		reg.NotifyAuthenticated(this);
-		return OpenResult::Authenticated;
-	}
-	// The registry did not answer at all: nothing was said of the creds, and a dialog would ask for a password that
-	// was never the question.
-	if (res == ibAuthState::Anonymous)
-		return OpenResult::Timeout;
-	// …and an answer that refused is the name or the password: the client's login window asks again.
-	return OpenResult::Failed;
+	// A refusal is the name or the password: the client's login window asks again. A registry that did not write the
+	// login throws (RegistryRefused) — nothing was said of the creds, and a dialog would ask for a password that was
+	// never the question. Let in, the session is up: Attach ran the whole start, and bound this session for it, so a
+	// breakpoint hit inside resolves Current() to THIS session.
+	return reg.Attach(this, user, password) ? OpenResult::Authenticated : OpenResult::Failed;
 }
 
 // --- ibSessionThreadBinding --------------------------------------------
