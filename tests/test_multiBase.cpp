@@ -21,6 +21,8 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <memory>
 #include <thread>
 
@@ -30,14 +32,26 @@
 #include "backend/appData.h"
 #include "backend/appHost.h"
 #include "backend/backend_exception.h"
+#include "backend/compiler/value.h"                     // what a background body answers
 #include "backend/databaseLayer/connectionPool.h"
+#include "backend/databaseLayer/databaseQueryBuilder.h"        // the users' table, made by hand
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
+#include "backend/job/jobManager.h"                     // a background run, bound to a session or named a user
 #include "backend/restructureInfo.h"                    // the gate a save asks, and what it leaves held (#404)
 #include "backend/session/session.h"
 #include "backend/session/sessionHolder.h"
 #include "backend/session/sessionRegistry.h"           // Start — a base put together by hand starts its registry
 #include "backend/session/sessionException.h"          // single-user mode refused: OthersActive
 #include "backend/session/sessionSnapshot.h"           // the rows the acquire read
+#include "backend/userInfo.h"                          // the account a session is let in by
+
+// A run that names its user — the engine's start, not offered to script (ibBackgroundRequest::m_runAsUser).
+struct JobLaunchAccess {
+	static std::shared_ptr<ibBackgroundRun> Launch(ibJobManager& manager, ibJobManager::ibBackgroundBody body,
+		const ibBackgroundRequest& request) {
+		return manager.Launch(std::move(body), request, request.m_description, ibJobTenancy::Standalone);
+	}
+};
 
 namespace {
 
@@ -226,7 +240,8 @@ TEST_F(OneBaseFix, AFreshThreadIsRefusedEvenWithOneBase)
 
 // An empty sys_user that was actually read is open access, including the
 // application server's own login and a workspace's session in a file base. A table
-// that cannot be read is not empty, and the login is refused.
+// that cannot be read is not empty, and the login is refused - raised with its reason,
+// not answered as a wrong password (2026-12-14).
 TEST_F(OneBaseFix, AnEmptyUserListOpensAndAnUnreadableOneRefuses)
 {
 	if (!ready) GTEST_SKIP();
@@ -245,7 +260,7 @@ TEST_F(OneBaseFix, AnEmptyUserListOpensAndAnUnreadableOneRefuses)
 		EXPECT_TRUE(ibUserInfo::ListAll().empty());
 
 		ASSERT_NE(db_query->RunQuery(wxT("DROP TABLE sys_user")), -1);
-		EXPECT_FALSE(only->AuthenticateUser(wxEmptyString, wxEmptyString, info));
+		EXPECT_THROW((void)only->AuthenticateUser(wxEmptyString, wxEmptyString, info), ibCoreException);
 		EXPECT_THROW(ibUserInfo::ListAll(), ibCoreException);
 	}
 
@@ -399,4 +414,293 @@ TEST(SingleUserBesideTheHost, TheSessionsSingleUserOutlivesASavesGate)
 
 	studio.Get()->SetSingleUser(false);
 	EXPECT_FALSE(appData->SingleUserMode()) << "the apply over, it is let go";
+}
+
+// The base's one user, Claude — in the table a base keeps them in, made by hand as the base was.
+static ibGuid MakeClaude()
+{
+	ibDatabaseQueryBuilder q;
+	q.Execute(ibCreateTable(user_table, {
+		{ wxT("guid"),       ibTypeString(36),  /*notNull*/false, /*pk*/true },
+		{ wxT("name"),       ibTypeString(64),  /*notNull*/true,  /*pk*/false },
+		{ wxT("fullName"),   ibTypeString(128), /*notNull*/true,  /*pk*/false },
+		{ wxT("changed"),    ibTypeDate(),      /*notNull*/true,  /*pk*/false },
+		{ wxT("dataSize"),   ibTypeInteger(),   /*notNull*/true,  /*pk*/false },
+		{ wxT("binaryData"), ibTypeBlob(),      /*notNull*/true,  /*pk*/false },
+	}));
+	ibUserInfo claude;
+	claude.m_strUserGuid = ibNewUniqueGuid;
+	claude.m_strUserName = wxT("Claude");
+	claude.m_strUserFullName = wxT("Claude");
+	EXPECT_TRUE(ibUserInfo::Save(claude));
+	return ibGuid(claude.m_strUserGuid);
+}
+
+// A user let in by the account — an assistant's grant, a job's run-as user — is written as
+// a login is: into the session's identity and into its row, made nameless as the session was. Only installed on the
+// session, the row stayed '' — Active Users did not say whose it was, and an account's removal (EndSessionsOf, by the
+// row's name) left an assistant's session working.
+TEST(SessionRegistryAttach, AUserLetInByTheAccountIsWrittenIntoTheSessionsRow)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-run-as"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const base = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (base == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibApplicationInstanceScope working(base);
+	ASSERT_NE(db_query->RunQuery(wxT(
+		"CREATE TABLE sys_session ("
+		"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+		"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+		"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	registry->Start();
+
+	const ibGuid claude = MakeClaude();
+
+	ibSessionHolder stranger = base->CreateSession(ibSessionKind::Assistant);
+	ASSERT_NE(stranger.Get(), nullptr);
+	EXPECT_FALSE(registry->Attach(stranger.Get(), ibGuid(ibGuid::newGuid()))) << "an account the base has not lets nobody in";
+	EXPECT_THROW(registry->Attach(stranger.Get(), claude), ibBackendSessionException)
+		<< "the ticket is burnt: a session refused once is never let in";
+
+	ibSessionHolder call = base->CreateSession(ibSessionKind::Assistant);
+	ASSERT_NE(call.Get(), nullptr);
+	ASSERT_TRUE(registry->Attach(call.Get(), claude));
+
+	EXPECT_EQ(call.Get()->Identity().m_userName, wxT("Claude")) << "the identity names the user";
+	EXPECT_EQ(call.Get()->GetUserInfo().m_strUserName, wxT("Claude")) << "and the session works as them";
+
+	ibString written;
+	ibDatabaseResultSet* rs = db_query->RunQueryWithResults(   // not const: CloseResultSet takes it by reference
+		wxT("SELECT userName FROM sys_session WHERE session = '%s'"), call.Get()->GetId());
+	ASSERT_NE(rs, nullptr);
+	if (rs->Next())
+		written = rs->GetResultString(1);
+	db_query->CloseResultSet(rs);
+	EXPECT_EQ(written, wxT("Claude")) << "the row names the user, as a login's does";
+}
+
+// THE LAST ONE OUT CLOSES NOTHING — the base is up while it is open, on a server and in a file base alike. A server's
+// own login (Service) never left, so there it never happened; a file base under a web server has none, and the last
+// session out — a request, an assistant, a session made only to ask a right — force-closed the rest: a job at work, a
+// request on its way in.
+TEST(SessionRegistryAttach, TheLastOneOutClosesNothing)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-last-out"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const base = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (base == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibApplicationInstanceScope working(base);
+	ASSERT_NE(db_query->RunQuery(wxT(
+		"CREATE TABLE sys_session ("
+		"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+		"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+		"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	registry->Start();
+
+	const ibGuid claude = MakeClaude();
+
+	ibSessionHolder job = base->CreateSession(ibSessionKind::SystemJob);   // at work and never let in, as a platform job
+	ibSessionHolder call = base->CreateSession(ibSessionKind::HttpService);
+	ASSERT_NE(job.Get(), nullptr);
+	ASSERT_NE(call.Get(), nullptr);
+	ASSERT_TRUE(registry->Attach(call.Get(), claude));
+	{
+		ibSessionHolder asking = base->CreateSession(ibSessionKind::Assistant);
+		ASSERT_NE(asking.Get(), nullptr);
+		ASSERT_TRUE(registry->Attach(asking.Get(), claude));
+	}
+	EXPECT_FALSE(job.Get()->IsForceExit()) << "a session made to ask a right went: the job goes on";
+
+	call.Reset();
+	EXPECT_FALSE(job.Get()->IsForceExit()) << "the last session let in went: the job goes on";
+}
+
+// A CONNECTION IS ANSWERED AFTER ITS LISTENERS — the base hears a publication another process made there (appData.cpp),
+// and a connection told "added" before them took the application the base was about to put in place: a login waited,
+// a job with no user to let in went on in the one before.
+TEST(SessionRegistryConnect, AConnectionIsAnsweredAfterItsListeners)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	std::atomic<bool> heard{ false };
+	std::atomic<bool> addedBefore{ false };
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-connect"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const base = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (base == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibApplicationInstanceScope working(base);
+	ASSERT_NE(db_query->RunQuery(wxT(
+		"CREATE TABLE sys_session ("
+		"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+		"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+		"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	registry->OnConnectCreate([&heard, &addedBefore](ibSession* s) {
+		addedBefore.store(s->State() == ibSessionState::Added);
+		std::this_thread::sleep_for(std::chrono::milliseconds(200));   // what reading an application takes
+		heard.store(true);
+	});
+	registry->Start();
+
+	ibSessionHolder job = base->CreateSession(ibSessionKind::SystemJob);
+	ASSERT_NE(job.Get(), nullptr);
+	EXPECT_TRUE(heard.load()) << "the connection was answered before its listeners were done";
+	EXPECT_FALSE(addedBefore.load()) << "the listeners ran on a session already told it was added";
+}
+
+// A BACKGROUND RUN IS BOUND TO THE SESSION THAT STARTS IT — let in as that session works, by no account of its own:
+// the user's struct is not handed on and no guid is read again. And a run nobody starts, that names nobody, is refused
+// rather than run as nobody.
+TEST(BackgroundRun, ARunIsLetInAsTheSessionThatStartsItWorks)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-bound-run"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const base = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (base == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibApplicationInstanceScope working(base);
+	ASSERT_NE(db_query->RunQuery(wxT(
+		"CREATE TABLE sys_session ("
+		"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+		"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+		"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	registry->Start();
+
+	const ibGuid claude = MakeClaude();
+	ibJobManager manager(ib::AppDataCtorToken{ base });
+
+	ASSERT_EQ(ibSession::Current(), nullptr);
+	EXPECT_THROW(manager.StartBackground([](ibSession*) { return ibValue(); }, wxT("nobody's run")), ibBackendException)
+		<< "a run that names nobody and that nobody starts ran as nobody";
+
+	ibSessionHolder starter = base->CreateSession(ibSessionKind::Workspace);
+	ASSERT_NE(starter.Get(), nullptr);
+	ASSERT_TRUE(registry->Attach(starter.Get(), claude));
+
+	ibString seen;
+	std::shared_ptr<ibBackgroundRun> run;
+	{
+		const ibSessionScope bound(starter.Get());
+		run = manager.StartBackground([&seen](ibSession* session) {
+			seen = session->GetUserInfo().m_strUserName;
+			return ibValue();
+		}, wxT("the starter's run"));
+	}
+	ASSERT_NE(run, nullptr);
+	ASSERT_TRUE(run->Wait(10000)) << "the run never completed";
+	EXPECT_TRUE(run->Error().IsEmpty()) << run->Error();
+	EXPECT_EQ(seen, wxT("Claude")) << "the run works as the session that started it";
+
+	manager.Stop();
+}
+
+// …OR NAMES ITS USER, AND IS BOUND TO NO SESSION — the engine's start: let in by the account, read again as the run
+// starts, with nobody starting it.
+TEST(BackgroundRun, ARunThatNamesItsUserIsLetInByTheAccount)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-named-run"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const base = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (base == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibApplicationInstanceScope working(base);
+	ASSERT_NE(db_query->RunQuery(wxT(
+		"CREATE TABLE sys_session ("
+		"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+		"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+		"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	ibApplicationInstance::GetSessionRegistry()->Start();
+
+	const ibGuid claude = MakeClaude();
+	ibJobManager manager(ib::AppDataCtorToken{ base });
+
+	ASSERT_EQ(ibSession::Current(), nullptr);
+	ibBackgroundRequest request;
+	request.m_description = wxT("Claude's run");
+	request.m_runAsUser = claude;
+
+	ibString seen;
+	const std::shared_ptr<ibBackgroundRun> run = JobLaunchAccess::Launch(manager, [&seen](ibSession* session) {
+		seen = session->GetUserInfo().m_strUserName;
+		return ibValue();
+	}, request);
+	ASSERT_NE(run, nullptr);
+	ASSERT_TRUE(run->Wait(10000)) << "the run never completed";
+	EXPECT_TRUE(run->Error().IsEmpty()) << run->Error();
+	EXPECT_EQ(seen, wxT("Claude")) << "the run works as the user it names";
+
+	request.m_runAsUser = ibGuid(ibGuid::newGuid());
+	const std::shared_ptr<ibBackgroundRun> stranger = JobLaunchAccess::Launch(manager, [](ibSession*) {
+		return ibValue();
+	}, request);
+	ASSERT_NE(stranger, nullptr);
+	ASSERT_TRUE(stranger->Wait(10000)) << "the run never completed";
+	EXPECT_FALSE(stranger->Error().IsEmpty()) << "a run named an account the base has not ran as nobody";
+
+	manager.Stop();
 }

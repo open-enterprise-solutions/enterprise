@@ -27,6 +27,8 @@
 #include "core/serialize/dataBuilder.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionException.h"
+#include "backend/session/sessionRegistry.h"   // an assistant's session from outside — CreateSession<T>, InstallUser
+#include "backend/served/oauthServer.h"        // who signs in at the base's own assistant address
 #include "backend/served/servedAddressRegistry.h"   // the base's web addresses — protocol `addresses` and `serve`
 #include "backend/temp/tempStorage.h"   // the client's files
 #include "backend/userInfo.h"           // users — the names the login window offers
@@ -55,6 +57,10 @@ std::map<const ibApplicationInstance*, ibClientHost*>     s_hosts;
 // A connectionless instance (an HTTP login) nobody has heard from for this long is taken down. A client with a
 // connection is ended when its connection drops (Disconnect), not by this limit.
 constexpr std::chrono::minutes kIdleLimit(30);
+
+// A CLIENT NOBODY WAS LET INTO (connect, and no login) goes after this long, whatever its connection — its ticket burns by
+// time as by a refusal: a person at the login window has had theirs, and a session nobody logs into holds a place.
+constexpr std::chrono::minutes kLoginLimit(10);
 
 // The kind of web address a client's assistant is answered at (mcp {Command: Register}) — its name in the base's list.
 const ibString kMcpKind = ibT("MCP");
@@ -503,6 +509,16 @@ ibClientHost::~ibClientHost()
 		StopMcpServer(*entry.second);
 		entry.second->instance->OnExit();
 	}
+
+	// …and every assistant from outside: its grant stays — it is the base's, and the assistant comes back with it.
+	std::vector<ibString> assistants;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		for (const auto& entry : m_assistants)
+			assistants.push_back(entry.first);
+	}
+	for (const ibString& id : assistants)
+		RemoveAssistant(id, false);
 }
 
 ibClientHost* ibClientHost::Find(const ibApplicationInstance* applicationInstance)
@@ -525,6 +541,13 @@ ibMcpServer* ibClientHost::GetMcpServer(const ibSession* session)
 			if (entry.second->instance->ShareSession().get() == session) {
 				found = entry.second;
 				break;
+			}
+		}
+		// …or an assistant's from outside: its server was made with its session.
+		if (found == nullptr) {
+			for (const auto& entry : host->m_assistants) {
+				if (entry.second->session.Get() == session)
+					return entry.second->server.get();
 			}
 		}
 	}
@@ -551,6 +574,73 @@ void ibClientHost::StopMcpServer(Client& client)
 	std::lock_guard<std::mutex> lock(client.mcpMutex);
 	if (client.mcpServer != nullptr)
 		client.mcpServer->Stop();
+}
+
+std::shared_ptr<ibClientHost::Assistant> ibClientHost::GetAssistant(const ibGuid& grant, const ibGuid& user, const ibString& address)
+{
+	const ibString id = grant.str();
+	const std::lock_guard<std::mutex> making(m_assistantMaking);
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		const auto found = m_assistants.find(id);
+		if (found != m_assistants.end())
+			return found->second;
+	}
+
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(m_applicationInstance);
+	if (registry == nullptr)
+		return nullptr;
+	ibSessionHolder holder = m_applicationInstance->CreateSession<ibSession>(ibSessionKind::Assistant,
+		ibGuid(ibGuid::newGuid()).str(), address);
+	if (!holder)
+		return nullptr;
+	ibSession* const session = holder.Get();
+	// ⭐ ON THE SESSION'S OWN WORKER — the account let in and the session brought up (ibSessionRegistry::Attach: its
+	// runtime built, the application's session module run), as an HTTP service's request's is. THE ACCOUNT AS THE BASE HAS
+	// IT NOW: the grant names it, and one taken off since lets nobody in — the grant goes with it. A grant given in a base
+	// with no users names nobody, and holds only while the base has none: let in with no name, as open access is
+	// (ibAccessObject::AccessRight).
+	bool admitted = false;
+	session->Submit([&]() {
+		admitted = user.isValid() ? registry->Attach(session, user) : registry->Attach(session, ibEmptyString, ibEmptyString);
+	}).get();
+	if (!admitted) {
+		if (ibOAuthServer* const oauth = ibApplicationInstance::GetOAuthServer(m_applicationInstance))
+			oauth->Withdraw(grant);
+		return nullptr;
+	}
+
+	auto assistant = std::make_shared<Assistant>();
+	assistant->grant = grant;
+	assistant->server = std::make_unique<ibMcpServer>(ib::ClientHostCtorToken{ m_applicationInstance }, session);
+	assistant->session = std::move(holder);
+	assistant->usedMs.store(NowMs());
+	std::lock_guard<std::mutex> lock(m_mutex);
+	m_assistants[id] = assistant;
+	return assistant;
+}
+
+void ibClientHost::RemoveAssistant(const ibString& id, bool withdrawn)
+{
+	std::shared_ptr<Assistant> assistant;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		const auto found = m_assistants.find(id);
+		if (found == m_assistants.end())
+			return;
+		assistant = found->second;
+		m_assistants.erase(found);
+	}
+	if (withdrawn) {
+		// On a thread that works for the base — the round's works for none.
+		const ibApplicationInstanceScope working(m_applicationInstance);
+		if (ibOAuthServer* const oauth = ibApplicationInstance::GetOAuthServer(m_applicationInstance))
+			oauth->Withdraw(assistant->grant);
+	}
+	// Its server stopped in its session — what it lets go of is that session's — and gone before the session goes,
+	// with the last call still holding it.
+	const ibSessionScope inThisSession(assistant->session.Get());
+	assistant->server->Stop();
 }
 
 std::shared_ptr<ibClientHost::Client> ibClientHost::FindClient(const ibString& id) const
@@ -597,8 +687,10 @@ bool ibClientHost::ResumeByToken(const ibDataNode& params, ibDataNode& result, i
 	ibString token;
 	unsigned route = 0;
 	ibSessionToken::SplitRoute(params.GetValue<ibString>(ibProtocol::ibLogin::Token), token, route);
+	// A token refused names no client this socket may take back — its session gone, as for any call: no question of a
+	// password, which only the login's own refusal asks.
 	const auto refuse = [&refusal, &error](const ibString& text) {
-		refusal = ibProtocol::ibRefusal::LoginRefused;
+		refusal = ibProtocol::ibRefusal::NoSession;
 		error = text;
 	};
 	if (!ibSessionToken::ParseHex(token, raw) || !ibSessionToken::Hash(raw, ibSessionToken::kBytes, digest)) {
@@ -765,7 +857,9 @@ void ibClientHost::Disconnect(const void* connection)
 			}
 			if (id.IsEmpty())
 				continue;
-			if (one.grace) {
+			// …the window only for a client that has its token to come back with: one nobody was let into yet (connect,
+			// its login to come) goes at once.
+			if (one.grace && one.client->hasToken) {
 				// The deadline first. A call that already sees the cleared connection still sees a
 				// deadline, and only a client marked connectionless at login is callable with no connection.
 				one.client->resumeDeadlineMs.store(deadline, std::memory_order_release);
@@ -796,7 +890,7 @@ void ibClientHost::Disconnect(const void* connection)
 	}
 }
 
-bool ibClientHost::LoggedIn(const void* connection) const
+bool ibClientHost::Connected(const void* connection) const
 {
 	if (connection == nullptr)
 		return false;
@@ -1095,9 +1189,19 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 		refuse(ibProtocol::ibRefusal::NotNow, ibString::Format(ibT("the server is full: it is near its memory limit of %zu MB"), host->GetMemoryLimit()));
 		return true;
 	};
+	// ⭐ A CLIENT NOBODY IS LET INTO YET (connect, its login not done) is asked nothing but its login and its logout: its
+	// session is anonymous — no application, no rights. A call naming it is refused as a client not logged in.
+	const auto anonymous = [this, &params]() {
+		const std::shared_ptr<Client> named = FindClient(params.GetValue<ibString>(ibProtocol::ibLogin::Client));
+		const std::shared_ptr<ibSession> session = named != nullptr ? named->instance->ShareSession() : nullptr;
+		return session != nullptr && session->Auth() == ibAuthState::Anonymous;
+	};
 
 	if (method == ibProtocol::ibMethod::Unknown) {
 		refuse(ibProtocol::ibRefusal::NotFound, ibT("no such method"));
+	}
+	else if (method != ibProtocol::ibMethod::Login && method != ibProtocol::ibMethod::Logout && anonymous()) {
+		refuse(ibProtocol::ibRefusal::NoSession, ibT("the client has not logged in"));
 	}
 	else if (method == ibProtocol::ibMethod::Login) {
 		const bool byToken = !params.Has(ibProtocol::ibLogin::User)
@@ -1107,42 +1211,42 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			done = ResumeByToken(params, result, refusal, error, connection);
 		}
 		else {
-		// The instance is made with its session and frame; the login and the start run as work of their own, so a login
-		// or a start that asks the person something returns here with the request — and the client's id, without which
-		// it could not respond.
-		std::int32_t protocol = 1;
-		params.GetValue(ibProtocol::ibLogin::Protocol, protocol);
-		auto client = std::make_shared<Client>();
-		const ibString id = ibGuid(ibGuid::newGuid()).str();
-		std::int32_t mode = static_cast<std::int32_t>(ibProtocol::ibLogin::ibMode::Workspace);
-		params.GetValue(ibProtocol::ibLogin::Mode, mode);
-		client->instance = std::make_shared<ibClientInstance>(m_applicationInstance, id, address, static_cast<ibProtocol::ibLogin::ibMode>(mode));
-		client->connectionless = connection == nullptr;
-		client->connection.store(connection, std::memory_order_relaxed);
-		client->protocol = std::min(protocol, ibProtocol::Version);
-		// THE SESSION AND ITS FRAME — false: none was made; thrown: refused before any login (another studio at work),
-		// said as it is. Read as a wrong password, it opened the client's login window on a question nobody asked
-		// (2026-10-20).
-		const auto createSession = [&]() {
-			try {
-				if (client->instance->CreateSession())
-					return true;
-				refuse(ibProtocol::ibRefusal::Failed, ibT("the session could not be made"));
-			}
-			catch (const ibCoreException& err) {
-				refuse(ibProtocol::ibRefusal::NotNow, err.GetErrorDescription());
-			}
-			return false;
-		};
-		if (protocol < 1) {
-			refuse(ibProtocol::ibRefusal::BadParameter, ibString::Format(ibT("no protocol version %d"), protocol));
+		// ⭐ THE CLIENT CONNECT MADE, ITS SESSION ANONYMOUS — a person let into it, once (ibSessionRegistry::Attach): the
+		// login and the start run as work of their own, so a login or a start that asks the person something returns here
+		// with the request. Whatever else it comes to, the client ends with it — the ticket burnt, the next try connects
+		// again; only a client already in use is left as it is.
+		const ibString id = params.GetValue<ibString>(ibProtocol::ibLogin::Client);
+		const std::shared_ptr<Client> client = FindClient(id);
+		// ⭐ TWO VERSIONS MEET AT CONNECT — a client below 11 logs in without it, naming no Client and its version among the
+		// login's params: refused in words, which it says as they are, not as a client to connect (it cannot) or a password.
+		if (client == nullptr && !params.Has(ibProtocol::ibLogin::Client) && params.Has(ibProtocol::ibLogin::Protocol)) {
+			refuse(ibProtocol::ibRefusal::Failed, ibString::Format(
+				_("This client is of an older build than the server (protocol %d, the server's %d): update the client."),
+				params.GetValue<std::int32_t>(ibProtocol::ibLogin::Protocol), ibProtocol::Version));
 		}
-		else if (!refuseIfFull(&ibApplicationHost::IsMemoryLimitNear) && createSession()) {
-			{
-				std::lock_guard<std::mutex> lock(m_mutex);
-				m_clients[id] = client;
-			}
+		else if (client == nullptr) {
+			refuse(ibProtocol::ibRefusal::Failed, ibT("no such client: connect first"));
+		}
+		else {
 			std::lock_guard<std::mutex> clientLock(client->lock);
+			const std::shared_ptr<ibSession> session = client->instance->ShareSession();
+			if (!MayCall(client->connectionless, client->connection.load(std::memory_order_acquire),
+				client->resumeDeadlineMs.load(std::memory_order_acquire), connection)) {
+				refuse(ibProtocol::ibRefusal::Failed, ibT("the client is not connected"));
+			}
+			// …its ticket burnt — a login refused it, the client on its way out: connect anew.
+			else if (session == nullptr || session->Auth() == ibAuthState::AuthFailed) {
+				refuse(ibProtocol::ibRefusal::Failed, ibT("the client has no session"));
+			}
+			else if (session->Auth() != ibAuthState::Anonymous) {
+				refuse(ibProtocol::ibRefusal::Failed, ibT("the client has logged in already"));
+			}
+			else if (refuseIfFull(&ibApplicationHost::IsMemoryLimitNear)) {
+				RemoveClient(id);
+			}
+			else {
+			// …its time counted from the login now: the round does not take a client away while a person is let into it.
+			client->instance->Touch();
 			ibClientInstance* const instance = client->instance.get();
 			// ⭐ THE LOGIN AND THE START, ONE WORK on the session's worker: a compile that fails says so in the frame's error
 			// window, a question to the person, answered only from work this host runs. What the login came to is kept
@@ -1159,14 +1263,17 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 				try {
 					opened->result = instance->Open(user, password);
 				}
-				// Told to wait, the person is still asked: the client's window stays, and says these words.
+				// Too many wrong passwords is still the password's. Anything else raised is no question of it, said as it
+				// is: A REGISTRY THAT DID NOT ANSWER is a busy server, not a wrong name — read as a wrong password, it sent
+				// people under load back to the login window to type a password nobody had questioned (2026-10-23, 300 people
+				// at once).
 				catch (const ibBackendSessionException& err) {
 					opened->refusal = err.GetKind() == ibBackendSessionException::Kind::LoginThrottled
-						? ibProtocol::ibRefusal::LoginRefused : ibProtocol::ibRefusal::NotNow;
+						? ibProtocol::ibRefusal::LoginRefused : ibProtocol::ibRefusal::Failed;
 					opened->error = err.GetErrorDescription();
 				}
 				catch (const ibCoreException& err) {
-					opened->refusal = ibProtocol::ibRefusal::NotNow;
+					opened->refusal = ibProtocol::ibRefusal::Failed;
 					opened->error = err.GetErrorDescription();
 				}
 				if (opened->result == ibSession::OpenResult::Authenticated)
@@ -1180,11 +1287,6 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 					refuse(opened->refusal, opened->error);
 				else if (opened->result == ibSession::OpenResult::Failed)
 					refuse(ibProtocol::ibRefusal::LoginRefused, _("Wrong user or password entered!"));
-				// …A REGISTRY THAT DID NOT ANSWER is a busy server, not a wrong name: said as it is. Read as a wrong
-				// password, it sent people under load back to the login window to type a password nobody had questioned
-				// (2026-10-23, 300 people at once).
-				else if (opened->result == ibSession::OpenResult::Timeout)
-					refuse(ibProtocol::ibRefusal::NotNow, _("registry did not answer to Attach"));
 				// Cancelled — a failure the frame's error window said, read and answered — or a start that refused: the
 				// person has seen what there was to see.
 				else
@@ -1220,31 +1322,81 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			// …and the person the session is, as the client greets them: the user's full name, else their name - none in a
 			// base with no users.
 			if (done) {
-				if (const std::shared_ptr<ibSession> session = client->instance->ShareSession()) {
-					const ibUserInfo& user = session->GetUserInfo();
-					result.SetValue(ibProtocol::ibLogin::FullName,
-						!user.m_strUserFullName.IsEmpty() ? user.m_strUserFullName : user.m_strUserName);
-				}
+				const ibUserInfo& user = session->GetUserInfo();
+				result.SetValue(ibProtocol::ibLogin::FullName,
+					!user.m_strUserFullName.IsEmpty() ? user.m_strUserFullName : user.m_strUserName);
+			}
 			}
 		}
 		}
 	}
-	else if (method == ibProtocol::ibMethod::Users) {
-		// The names the login window offers, as the desktop's lists them — asked before any login, so on the caller's
-		// thread, which works for no base (the server's listener, a file base's client, the web server's worker): it
-		// works for this host's for the read.
-		const ibApplicationInstanceScope working(m_applicationInstance);
-		try {
-			std::vector<ibDataValue> names;
-			for (const ibUserInfo::Brief& user : ibUserInfo::ListAll())
-				names.push_back(ibDataValue::String(user.m_strUserName));
-			result.AddField(ibProtocol::ibLogin::Users, ibDataValue::Array(std::move(names)));
-			// …and the language the login window speaks: the base's, as the login's answer names it.
-			result.SetValue(ibProtocol::ibLogin::Locale, m_applicationInstance->GetLocale());
-			done = true;
+	else if (method == ibProtocol::ibMethod::Connect) {
+		// ⭐ THE CLIENT AND ITS SESSION, ANONYMOUS (protocol 11) — made before anybody is let in, as the registry makes every
+		// session (ibSessionRegistry::Connect): its row says "logging in", nobody is in it until the login lets a person in,
+		// and it is asked nothing but that login and its logout. The names the login window offers are read IN it.
+		std::int32_t protocol = 1;
+		params.GetValue(ibProtocol::ibLogin::Protocol, protocol);
+		std::int32_t mode = static_cast<std::int32_t>(ibProtocol::ibLogin::ibMode::Workspace);
+		params.GetValue(ibProtocol::ibLogin::Mode, mode);
+		// ⭐ ONE PLATFORM ON BOTH SIDES — a client names its version with its build, and another build is refused here, before
+		// anything is made: the two meet at connect, and a client of another build was asked for a password forever
+		// (2026-12-14). The browser's page names its web server's (src/platform.js); one that names none — a page no web
+	// server served, a call over HTTP — is compared by nobody.
+		const ibString platform = params.GetValue<ibString>(ibProtocol::ibLogin::Platform);
+		if (protocol < 1) {
+			refuse(ibProtocol::ibRefusal::Failed, ibString::Format(ibT("no protocol version %d"), protocol));
 		}
-		catch (const ibCoreException& err) {
-			refuse(ibProtocol::ibRefusal::Exception, err.GetErrorDescription());
+		else if (!platform.IsEmpty() && platform != GetPlatformVersion()) {
+			refuse(ibProtocol::ibRefusal::Failed, ibString::Format(
+				_("The client's platform version is %s, the server's is %s: update the older of the two."), platform,
+				GetPlatformVersion()));
+		}
+		else if (!refuseIfFull(&ibApplicationHost::IsMemoryLimitNear)) {
+			auto client = std::make_shared<Client>();
+			const ibString id = ibGuid(ibGuid::newGuid()).str();
+			client->instance = std::make_shared<ibClientInstance>(m_applicationInstance, id, address, static_cast<ibProtocol::ibLogin::ibMode>(mode));
+			client->connectionless = connection == nullptr;
+			client->connection.store(connection, std::memory_order_relaxed);
+			client->protocol = std::min(protocol, ibProtocol::Version);
+			// THE SESSION AND ITS FRAME — false: none was made; thrown: refused before any login (another studio at work),
+			// said as it is. Read as a wrong password, it opened the client's login window on a question nobody asked
+			// (2026-10-20). A client refused here was never kept: it goes with this call, and its session with it.
+			bool made = false;
+			try {
+				made = client->instance->CreateSession();
+				if (!made)
+					refuse(ibProtocol::ibRefusal::Failed, ibT("the session could not be made"));
+			}
+			catch (const ibCoreException& err) {
+				refuse(ibProtocol::ibRefusal::Failed, err.GetErrorDescription());
+			}
+			if (made) {
+				try {
+					// The names, as the desktop's login window lists them — read with the thread working for the session, as
+					// the login's search for the person is (ibSessionRegistry::Attach).
+					std::vector<ibDataValue> names;
+					{
+						const ibSessionScope working(client->instance->ShareSession().get());
+						for (const ibUserInfo::Brief& user : ibUserInfo::ListAll())
+							names.push_back(ibDataValue::String(user.m_strUserName));
+					}
+					{
+						std::lock_guard<std::mutex> lock(m_mutex);
+						m_clients[id] = client;
+					}
+					result.SetValue(ibProtocol::ibLogin::Client, id);
+					result.SetValue(ibProtocol::ibLogin::Protocol, client->protocol);
+					// …and the server's own platform, which the client compares as the server compared its.
+					result.SetValue(ibProtocol::ibLogin::Platform, GetPlatformVersion());
+					result.AddField(ibProtocol::ibLogin::Users, ibDataValue::Array(std::move(names)));
+					// …and the language the login window speaks: the base's, as the login's answer names it.
+					result.SetValue(ibProtocol::ibLogin::Locale, m_applicationInstance->GetLocale());
+					done = true;
+				}
+				catch (const ibCoreException& err) {
+					refuse(ibProtocol::ibRefusal::Failed, err.GetErrorDescription());
+				}
+			}
 		}
 	}
 	else if (method == ibProtocol::ibMethod::Logout) {
@@ -1638,6 +1790,16 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 	// A refusal always says why — one that slipped through unnamed is the server's failure, never «nothing».
 	if (!done && refusal == ibProtocol::ibRefusal::None)
 		refuse(ibProtocol::ibRefusal::Failed, error.IsEmpty() ? ibString(ibT("the call was not done")) : error);
+	// ⭐ A PERSON'S LOGIN HAS THREE ANSWERS — let in; the name or the password (LoginRefused), which the client asks the person
+	// again; and whatever else kept them out, in words (Failed): another build, a client gone, a full server, a base that
+	// let nobody in. Its reasons went out as five numbers no client told apart, and the password's was one of them
+	// (2026-12-14) — so what a shared step refused with (the memory limit, the work, the token's store) leaves as Failed
+	// too. A start that refused (StartRefused) has said itself. A token's login is no person's: it takes a session back,
+	// and one gone is NoSession.
+	const bool personLogin = method == ibProtocol::ibMethod::Connect || (method == ibProtocol::ibMethod::Login
+		&& (params.Has(ibProtocol::ibLogin::User) || !params.Has(ibProtocol::ibLogin::Token)));
+	if (!done && personLogin && refusal != ibProtocol::ibRefusal::LoginRefused && refusal != ibProtocol::ibRefusal::StartRefused)
+		refusal = ibProtocol::ibRefusal::Failed;
 	return done;
 }
 
@@ -1911,7 +2073,7 @@ bool ibClientHost::Fetch(Client& client, const ibDataNode& params, ibDataNode& r
 	return done;
 }
 
-ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibHttpRequest& request)
+ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibHttpRequest& request, const ibString& prefix)
 {
 	ibHttpResponse response;
 	const auto refuse = [&response](int status, const char* text) {
@@ -1921,33 +2083,67 @@ ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibH
 		return response;
 	};
 
-	// ⭐ WHO IS ASKING — the client whose session owns the entry, and the token compared as its digest, in constant time.
-	unsigned char raw[ibSessionToken::kBytes];
-	unsigned char digest[ibSessionToken::kDigest];
-	const ibString given = ibString::FromUTF8(request.GetHeader("authorization"));
-	const bool read = given.StartsWith(ibT("Bearer "))
-		&& ibSessionToken::ParseHex(given.Mid(7).Trim(true).Trim(false), raw)
-		&& ibSessionToken::Hash(raw, ibSessionToken::kBytes, digest);
-	ibClientHost* const host = Find(ibApplicationInstance::Get(false));
+	ibApplicationInstance* const applicationInstance = ibApplicationInstance::Get(false);
+	ibClientHost* const host = Find(applicationInstance);
+
+	// ⭐ THE BASE'S OWN ADDRESS — the administrator's, kept: an assistant from outside signs in at it (OAuth), and what
+	// lies under it is the authorization server's, its documents and its doors.
+	ibOAuthServer* const oauth = address.IsKept() ? ibApplicationInstance::GetOAuthServer(applicationInstance) : nullptr;
+	if (address.IsKept() && (host == nullptr || oauth == nullptr))
+		return refuse(503, "The base is not served here.");
+	if (oauth != nullptr && ibString::FromUTF8(request.m_path).length() > prefix.length())
+		return oauth->Answer(request, prefix);
+
+	// ⭐ WHO IS ASKING — at the base's address, the grant its bearer was issued under and the assistant working through
+	// it; at a person's, the client whose session owns the entry, and the token compared as its digest, in constant time.
 	std::shared_ptr<Client> client;
-	bool authorised = false;
-	if (host != nullptr) {
-		std::lock_guard<std::mutex> lock(host->m_mutex);
-		for (const auto& entry : host->m_clients) {
-			const std::shared_ptr<ibSession> session = entry.second->instance->ShareSession();
-			if (session != nullptr && session->Identity().m_guid == address.m_owner) {
-				client = entry.second;
-				authorised = read && client->hasMcpToken && ibSessionToken::DigestEqual(client->mcpTokenDigest, digest);
-				break;
-			}
+	std::shared_ptr<Assistant> assistant;
+	if (oauth != nullptr) {
+		ibGuid grant, user;
+		if (!oauth->Admit(request, grant, user))
+			return ibOAuthServer::Unauthorized(request, prefix);
+		try {
+			assistant = host->GetAssistant(grant, user, request.m_address);
+		}
+		catch (const ibCoreException& err) {
+			ibJournalError(ibT("mcp"), ibT("an assistant's session was not made: %s"), err.GetErrorDescription());
+		}
+		// …none: its account taken off since, the grant went with it — signed in again; else the base could not make it.
+		if (assistant == nullptr)
+			return oauth->Admit(request, grant, user) ? refuse(503, "The assistant's session could not be made.")
+				: ibOAuthServer::Unauthorized(request, prefix);
+		// …told to go (an administrator's kick): its grant goes with it, and it signs in again.
+		if (assistant->session->IsForceExit()) {
+			host->RemoveAssistant(grant.str(), true);
+			return ibOAuthServer::Unauthorized(request, prefix);
 		}
 	}
-	if (client == nullptr)
-		return refuse(404, "The assistant's session is gone.");
-	if (!authorised) {
-		response.m_headers.emplace_back("WWW-Authenticate", "Bearer realm=\"OES\"");
-		return refuse(401, "Unauthorized: this address requires an Authorization: Bearer <token> header - the token the "
-			"person's assistant access shows beside the address.");
+	else {
+		unsigned char raw[ibSessionToken::kBytes];
+		unsigned char digest[ibSessionToken::kDigest];
+		const ibString given = ibString::FromUTF8(request.GetHeader("authorization"));
+		const bool read = given.StartsWith(ibT("Bearer "))
+			&& ibSessionToken::ParseHex(given.Mid(7).Trim(true).Trim(false), raw)
+			&& ibSessionToken::Hash(raw, ibSessionToken::kBytes, digest);
+		bool authorised = false;
+		if (host != nullptr) {
+			std::lock_guard<std::mutex> lock(host->m_mutex);
+			for (const auto& entry : host->m_clients) {
+				const std::shared_ptr<ibSession> session = entry.second->instance->ShareSession();
+				if (session != nullptr && session->Identity().m_guid == address.m_owner) {
+					client = entry.second;
+					authorised = read && client->hasMcpToken && ibSessionToken::DigestEqual(client->mcpTokenDigest, digest);
+					break;
+				}
+			}
+		}
+		if (client == nullptr)
+			return refuse(404, "The assistant's session is gone.");
+		if (!authorised) {
+			response.m_headers.emplace_back("WWW-Authenticate", "Bearer realm=\"OES\"");
+			return refuse(401, "Unauthorized: this address requires an Authorization: Bearer <token> header - the token "
+				"the person's assistant access shows beside the address.");
+		}
 	}
 
 	// WHERE FROM — a page's request carries its Origin, a tool's none (frmclient/backend/mcp/mcpServer.cpp says why MCP
@@ -1974,18 +2170,31 @@ ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibH
 	if (!ibIsUtf8(request.m_body))
 		return refuse(400, "The request is not UTF-8.");
 
-	// ⭐ IN THE CLIENT'S SESSION, as Mcp asks it: the person's rights, asked again — roles change while a session lives.
-	const std::shared_ptr<ibSession> session = client->instance->ShareSession();
-	ibClientFrame* const frame = client->instance->GetFrame();
-	if (session == nullptr || frame == nullptr)
+	// ⭐ IN THE SESSION IT WORKS IN — the grant's, or the client's as Mcp asks it — and its rights asked again: roles
+	// change while a session lives. An assistant's from outside are External connection and Assistant; a person's, the
+	// menu item's own question.
+	const std::shared_ptr<ibSession> shared = client != nullptr ? client->instance->ShareSession() : nullptr;
+	ibSession* const session = assistant != nullptr ? assistant->session.Get() : shared.get();
+	ibClientFrame* const frame = client != nullptr ? client->instance->GetFrame() : nullptr;
+	if (session == nullptr || (client != nullptr && frame == nullptr))
 		return refuse(404, "The assistant's session is gone.");
-	const ibSessionScope inThisSession(session.get());
-	if (!frame->IsSchemaAllowed(ibProtocol::ibSchema::ibKind::McpServer))
-		return refuse(403, "The person's roles do not give the assistant.");
-	ibMcpServer* const server = host->GetMcpServer(*client);
-	if (server == nullptr)
-		return refuse(404, "The assistant's session is gone.");
-	client->instance->Touch();
+	const ibSessionScope inThisSession(session);
+	ibMcpServer* server = nullptr;
+	if (assistant != nullptr) {
+		const ibMetaDataApplicationBase* const metaData = session->GetMetaData();
+		if (metaData == nullptr || !metaData->AccessRight_ExternalConnection() || !metaData->AccessRight_Assistant())
+			return refuse(403, "The account's roles do not give External connection and Assistant.");
+		server = assistant->server.get();
+		assistant->usedMs.store(NowMs());
+	}
+	else {
+		if (!frame->IsSchemaAllowed(ibProtocol::ibSchema::ibKind::McpServer))
+			return refuse(403, "The person's roles do not give the assistant.");
+		server = host->GetMcpServer(*client);
+		if (server == nullptr)
+			return refuse(404, "The assistant's session is gone.");
+		client->instance->Touch();
+	}
 
 	std::int32_t status = 0;
 	const ibString answer = server->Call(request.GetText(), ibString::FromUTF8(request.GetHeader("mcp-protocol-version")),
@@ -1998,22 +2207,32 @@ ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibH
 
 namespace {
 
-// THE ASSISTANT'S WEB ADDRESS — a client's session's entry (mcp {Command: Register}), answered by that person's MCP server.
+// THE ASSISTANT'S WEB ADDRESS — a client's session's entry (mcp {Command: Register}), answered by that person's MCP
+// server; or the base's own, the administrator's, kept, where an assistant from outside signs in as one of its users.
 class ibServedMcp : public ibServedKind {
 public:
 
 	virtual ibHttpResponse Answer(const ibServedAddress& address, const ibHttpRequest& request, const ibString& prefix) const override
 	{
-		return ibClientHost::AnswerMcp(address, request);
+		return ibClientHost::AnswerMcp(address, request, prefix);
 	}
 
-	// A session's, never the base's — whose assistant answers is the person's, and the token is theirs — and under mcp/:
-	// a session does not take a path another kind is offered (an HTTP service's es/…).
+	// A session's lies under mcp/ — a session does not take a path another kind is offered (an HTTP service's es/…) — and
+	// its token is the person's; the base's own lies where the administrator puts it.
 	virtual void Check(const ibServedAddress& address) const override
 	{
-		if (address.IsKept() || !address.m_path.StartsWith(ibT("mcp/")))
-			ibFrmServerException::Error(_("The web address %s '%s' is not registered: an assistant's address is a "
-				"person's, under mcp/, registered from their client's assistant access."), address.m_kind, address.m_path);
+		if (!address.IsKept() && !address.m_path.StartsWith(ibT("mcp/")))
+			ibFrmServerException::Error(_("The web address %s '%s' is not registered: a person's assistant address lies "
+				"under mcp/, registered from their client's assistant access."), address.m_kind, address.m_path);
+	}
+
+	// The base's own, at mcp — what the administration's form offers.
+	virtual std::vector<ibServedAddress> Offer() const override
+	{
+		ibServedAddress offer;
+		offer.m_kind = kMcpKind;
+		offer.m_path = ibT("mcp");
+		return { offer };
 	}
 };
 
@@ -2152,6 +2371,7 @@ bool ibClientHost::Serve(const ibDataNode& params, const ibString& address, ibDa
 	request.m_query = ReadBytes(params, ibProtocol::ibServed::Query);
 	request.m_headers = ReadHeaders(params);
 	request.m_body = ReadBytes(params, ibProtocol::ibServed::Body);
+	request.m_secure = params.GetValue<bool>(ibProtocol::ibServed::Secure);
 	request.m_address = address;
 
 	// ⭐ ON THIS THREAD, WORKING FOR THE BASE — the kind makes what it needs of it (a session of its own for an HTTP
@@ -2212,7 +2432,7 @@ bool ibClientHost::BindChannel(Channel& channel, const ibString& given, const vo
 		}
 	}
 	if (!bound) {
-		refusal = ibProtocol::ibRefusal::LoginRefused;
+		refusal = ibProtocol::ibRefusal::NoSession;
 		error = ibT("the channel was refused");
 	}
 	return bound;
@@ -2408,7 +2628,7 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 	// The versions drawn small beside the title: the application's compatibility version — the platform behaviour it runs
 	// in — and the platform's own, its version and the build's number (core/build.h).
 	state.SetValue(ibProtocol::ibFrame::Version, metaData != nullptr ? FormatVersion(metaData->GetVersion()) : ibString());
-	state.SetValue(ibProtocol::ibFrame::Platform, ibString::Format(ibT("%s.%u"), FormatVersion(GetBuildVersion()), GetBuildId()));
+	state.SetValue(ibProtocol::ibFrame::Platform, GetPlatformVersion());
 	// The language the session reads text in — drawn on its worker, so its own: a caption sent whole (an inspector's
 	// Synonym) is read by the client in it, as the desktop's grid read it in the application's.
 	state.SetValue(ibProtocol::ibFrame::Language, ibBackendLocalization::GetUserLanguage());
@@ -2589,6 +2809,10 @@ void ibClientHost::RoundBody()
 			// they think; a dropped socket already went through Disconnect (a window or removal).
 			const bool idle = deadline == 0 && entry.second->connectionless
 				&& now - instance->LastActiveMs() > std::chrono::duration_cast<std::chrono::milliseconds>(kIdleLimit).count();
+			// …and one nobody was let into, whatever its connection: counted from its connect, or from its login's start.
+			const std::shared_ptr<ibSession> session = instance->ShareSession();
+			const bool unclaimed = session != nullptr && session->Auth() == ibAuthState::Anonymous
+				&& now - instance->LastActiveMs() > std::chrono::duration_cast<std::chrono::milliseconds>(kLoginLimit).count();
 			// …and a connectionless client TOLD TO GO (an administrator's kick, a debugger's Stop — ExitClient) goes now:
 			// its Exit waits in the frame for a call, and nothing calls an in-memory client but the one who made it, so
 			// its logout never came and the kicked session held the base until the idle limit (2026-11-14, five of an
@@ -2596,28 +2820,41 @@ void ibClientHost::RoundBody()
 			// goes as well: it has no window to ask what it keeps.
 			ibClientFrame* const frame = entry.second->connectionless ? instance->GetFrame() : nullptr;
 			const bool exited = frame != nullptr && (frame->TakeExitPending() || frame->TakeClosePending());
-			if (idle || exited) {
+			if (idle || unclaimed || exited) {
 				RemoveClient(entry.first);
 				continue;
 			}
 			// The forms' due idle handlers, handed to the session — they run where the forms' scripts run, in order
 			// with everything else the session does, and not waited for here: so what they throw is said in the task,
 			// nobody holding its future (the pool hands an exception to the future only).
-			if (std::shared_ptr<ibSession> session = instance->ShareSession()) {
-				if (instance->GetFrame() != nullptr) {
-					(void)session->Submit([]() {
-						try {
-							ibFormVisualDocument::RunIdleHandlers();
-						}
-						catch (const std::exception& err) {
-							ibJournalWarning(ibT("client"), ibT("an idle handler ended with an exception: %s"), ibString::FromUTF8(err.what()));
-						}
-						catch (...) {
-							ibJournalWarning(ibT("client"), ibT("an idle handler ended with an exception"));
-						}
-					});
-				}
+			if (session != nullptr && instance->GetFrame() != nullptr) {
+				(void)session->Submit([]() {
+					try {
+						ibFormVisualDocument::RunIdleHandlers();
+					}
+					catch (const std::exception& err) {
+						ibJournalWarning(ibT("client"), ibT("an idle handler ended with an exception: %s"), ibString::FromUTF8(err.what()));
+					}
+					catch (...) {
+						ibJournalWarning(ibT("client"), ibT("an idle handler ended with an exception"));
+					}
+				});
 			}
 		}
+
+		// The assistants from outside: one idle too long goes, its grant kept — its next call makes a session anew; one
+		// whose session was told to go (an administrator's kick) goes with its grant, and signs in again.
+		std::vector<std::pair<ibString, bool>> ended;
+		{
+			std::lock_guard<std::mutex> lock(m_mutex);
+			for (const auto& [id, assistant] : m_assistants) {
+				if (assistant->session->IsForceExit())
+					ended.emplace_back(id, true);
+				else if (now - assistant->usedMs.load() > std::chrono::duration_cast<std::chrono::milliseconds>(kIdleLimit).count())
+					ended.emplace_back(id, false);
+			}
+		}
+		for (const auto& [id, withdrawn] : ended)
+			RemoveAssistant(id, withdrawn);
 	}
 }

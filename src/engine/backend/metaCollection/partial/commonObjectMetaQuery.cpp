@@ -434,6 +434,8 @@ const ibMetaData* ibRegisterDataQueryable::GetMetaData() const { return m_meta->
 const ibValueMetaObjectGenericData* ibRegisterDataQueryable::GetSourceMetaObject() const { return m_meta; }   // the metaobject behind the source (front reads its icon)
 const ibUniqueKey& ibRegisterDataQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }       // …its key and number, off the same m_meta
 ibQueryId ibRegisterDataQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
+ibClassId ibRegisterDataQueryable::GetClassType() const { return recordKey_to_clsid(m_meta->GetAppMetaId(), clsid_metaclass(m_meta->GetClassType())); }   // as ibCtorMetaValueTypeRecord makes it
+bool ibRegisterDataQueryable::CanRead() const { return m_meta->AccessRight_Show(); }   // a reading of the register asks it (ibComputedRegisterQueryable)
 // Uniqueness key (UPSERT match): recorder + line number + period for a recorder-based register
 // (its dimensions are data); period + dimensions for an information register. The queryable is
 // the authority — no per-column / per-attribute flag. (docs/private/query-language-arc.md §22.1)

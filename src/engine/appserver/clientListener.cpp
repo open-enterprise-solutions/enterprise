@@ -19,10 +19,10 @@
 
 namespace {
 
-// ⭐ A SOCKET THAT HAS NOT LOGGED IN GOES FIFTEEN SECONDS AFTER IT OPENED — counted from the open: a message does not
+// ⭐ A SOCKET THAT HAS NOT CONNECTED GOES FIFTEEN SECONDS AFTER IT OPENED — counted from the open: a message does not
 // move that mark. A connection costs a buffer here, not a thread, but the ceiling (ClientConnections) is counted in
-// connections, and sockets that never log in would hold every place. Once logged in, the host's half-hour round is
-// the idle, and this no longer applies.
+// connections, and sockets that never connect would hold every place. Once a client is connected on it (connect), the
+// host keeps the time — a client nobody logs into goes by its login limit — and this no longer applies.
 constexpr std::chrono::seconds kLoginWithin(15);
 
 // How often the round looks for a socket past that mark.
@@ -75,7 +75,7 @@ private:
 
 } // namespace
 
-// THE FIFTEEN SECONDS BEFORE A LOGIN, kept by one thread for the whole listener: a socket waiting for its client has
+// THE FIFTEEN SECONDS BEFORE A CONNECT, kept by one thread for the whole listener: a socket waiting for its client has
 // no thread of its own to keep a deadline on.
 class ibClientListener::ibLoginRound {
 public:
@@ -115,8 +115,8 @@ private:
 			auto past = m_watched.begin();
 			for (; past != m_watched.end() && past->m_deadline <= now; ++past) {
 				const std::shared_ptr<ibHostRelay> relay = past->m_relay.lock();
-				if (relay != nullptr && !relay->GetHost().LoggedIn(relay.get()))
-					relay->GetSocket().Close(ibWebSocketClose::Policy, "not logged in");
+				if (relay != nullptr && !relay->GetHost().Connected(relay.get()))
+					relay->GetSocket().Close(ibWebSocketClose::Policy, "not connected");
 			}
 			m_watched.erase(m_watched.begin(), past);
 		}

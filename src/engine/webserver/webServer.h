@@ -18,7 +18,8 @@
 //                                 also tells it every change), mounts each path, and hands what comes there to the base
 //                                 (`serve`) on threads of their own
 //
-// Started by hand it narrates in its console and stays until Ctrl+C; later it becomes a service.
+// Started by hand it narrates in its console and stays until Ctrl+C; as a service of the system (`--install`, then the
+// manager's `--service`) it serves the same way, every publication of web.conf opened as it starts.
 //
 //   <web folder>/                   web beside the program, unless --dir names another
 //     web.conf

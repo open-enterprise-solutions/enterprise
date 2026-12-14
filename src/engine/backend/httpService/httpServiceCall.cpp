@@ -12,7 +12,8 @@
 #include "backend/moduleManager/moduleManager.h"         // ibValueModuleManagerRuntimeApplication::FindSharedModule
 #include "backend/served/servedKind.h"                   // the kind this file registers
 #include "backend/session/session.h"
-#include "backend/session/sessionRegistry.h"             // CreateSession<T> — its body; InstallUser, NotifyAuthenticated
+#include "backend/session/sessionException.h"            // a login told to wait
+#include "backend/session/sessionRegistry.h"             // CreateSession<T> — its body; Attach, NotifyAuthenticated
 #include "backend/system/value/valueHttp.h"              // HTTPServiceRequest, HTTPServiceResponse
 
 #include "core/utils/base64.h"                           // the user and the password of Basic
@@ -131,44 +132,6 @@ ibHttpResponse ibHttpServiceCall::Answer(ibApplicationInstance* applicationInsta
 	if (applicationInstance == nullptr || registry == nullptr)
 		return Status(503);
 
-	// ⭐ WHO IS ASKING, BEFORE ANY SESSION — the check alone (the login's own, a password's hash and nothing more): a
-	// caller not let in is answered without a session made for it, and whatever it asked for is not looked up.
-	ibString user, password;
-	ReadCredentials(request, user, password);
-	ibUserInfo info;
-	if (!applicationInstance->AuthenticateUser(user, password, info))
-		return Unauthorized();
-
-	// ⭐ WHAT ANSWERS IT, BEFORE ANY SESSION — the service by the entry's object, the template by the rest of the path,
-	// the method by the request's, in the application the base runs, held while the request lasts: a path or a method
-	// nothing answers is told so with no session made for it (a session brings up every shared module).
-	ibMetaDataApplicationBase* const active = ibApplicationInstance::GetActiveMetaData(applicationInstance);
-	if (active == nullptr)
-		return Status(503);
-	const std::shared_ptr<ibMetaDataApplicationBase> metaData =
-		std::static_pointer_cast<ibMetaDataApplicationBase>(active->shared_from_this());
-	const ibValueMetaObjectHttpService* const service = FindService(metaData.get(), object);
-	if (service == nullptr)
-		return Status(404);
-
-	// /trade/es/desk/Transfer/12 — the rest after the entry's path: /Transfer/12.
-	const ibString path = ibString::FromUTF8(request.m_path);
-	if (path.length() < prefix.length())
-		return Status(404);
-	const ibString rest = path.Mid(prefix.length());
-
-	std::vector<std::pair<ibString, ibString>> parameters;
-	const ibValueMetaObjectUrlTemplate* const urlTemplate = service->FindTemplate(rest, parameters);
-	if (urlTemplate == nullptr)
-		return Status(404);
-
-	const ibValueMetaObjectHttpServiceMethod* const method = urlTemplate->FindHttpMethod(request.m_method);
-	if (method == nullptr) {
-		ibHttpResponse refused = Status(405);
-		refused.m_headers.emplace_back("Allow", urlTemplate->GetAllowed());
-		return refused;
-	}
-
 	// A SESSION OF ITS OWN, for this request alone — its row in Active Users while it works, and gone with the holder.
 	ibSessionHolder holder = applicationInstance->CreateSession<ibSession>(ibSessionKind::HttpService,
 		ibGuid(ibGuid::newGuid()).str(), request.m_address);
@@ -176,23 +139,66 @@ ibHttpResponse ibHttpServiceCall::Answer(ibApplicationInstance* applicationInsta
 		return Status(503);
 	ibSession* const session = holder.Get();
 
+	ibString user, password;
+	ReadCredentials(request, user, password);
+
 	ibHttpResponse response;
 	try {
-		// ⭐ ON THE SESSION'S OWN WORKER — the user installed and the session brought up (its runtime built, the
-		// application's session module run), then the handler: everything a session does runs on its worker. The
-		// commit half of a login, as a job's run-as user is (ibJobManager): the check was made above.
+		// ⭐ ON THE SESSION'S OWN WORKER — the caller let in, the session brought up (its runtime built, the application's
+		// session module run), then the handler: everything a session does runs on its worker.
 		session->Submit([&]() {
-			if (info.IsOk())
-				registry->InstallUser(session, info, ibEmptyString);
-			registry->NotifyAuthenticated(session);
-			// The session took the application the base runs now — the one looked in above, unless an apply came in
-			// between: then what was found is not this session's to call, and the caller asks again.
-			if (session->GetMetaData() != metaData.get()) {
+			// ⭐ WHO IS ASKING, FIRST — let in by name and password and brought up as every login is
+			// (ibSessionRegistry::Attach: the check, held back a while after a refused one, the row, the start): a caller
+			// not let in is answered before whatever it asked for is looked up.
+			if (!registry->Attach(session, user, password)) {
+				response = Unauthorized();
+				return;
+			}
+
+			// ⭐ WHAT ANSWERS IT — the service by the entry's object, the template by the rest of the path, the method by the
+			// request's, in the application the session took (held by it while the request lasts).
+			ibMetaDataApplicationBase* const metaData = session->GetMetaData();
+			if (metaData == nullptr) {
 				response = Status(503);
+				return;
+			}
+			const ibValueMetaObjectHttpService* const service = FindService(metaData, object);
+			if (service == nullptr) {
+				response = Status(404);
+				return;
+			}
+			// /trade/es/desk/Transfer/12 — the rest after the entry's path: /Transfer/12.
+			const ibString path = ibString::FromUTF8(request.m_path);
+			if (path.length() < prefix.length()) {
+				response = Status(404);
+				return;
+			}
+			const ibString rest = path.Mid(prefix.length());
+			std::vector<std::pair<ibString, ibString>> parameters;
+			const ibValueMetaObjectUrlTemplate* const urlTemplate = service->FindTemplate(rest, parameters);
+			if (urlTemplate == nullptr) {
+				response = Status(404);
+				return;
+			}
+			const ibValueMetaObjectHttpServiceMethod* const method = urlTemplate->FindHttpMethod(request.m_method);
+			if (method == nullptr) {
+				response = Status(405);
+				response.m_headers.emplace_back("Allow", urlTemplate->GetAllowed());
+				return;
+			}
+
+			// ⭐ AND MAY IT CALL FROM OUTSIDE — the External connection right, asked of the roles the session folded as
+			// every right is: the password said who it is, the right says it may call. A base with no users keeps nobody out.
+			if (!metaData->AccessRight_ExternalConnection()) {
+				response = Status(403);
 				return;
 			}
 			response = Run(session, service, method, request, prefix, rest, parameters);
 		}).get();
+	}
+	// A login told to wait, or one the registry did not write: the server's state, not the application's code.
+	catch (const ibBackendSessionException& err) {
+		return Status(err.GetKind() == ibBackendSessionException::Kind::LoginThrottled ? 429 : 503);
 	}
 	catch (const ibCoreException& err) {
 		// The application's code talking: said where an administrator reads it, and the caller told no more than 500.
