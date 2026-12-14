@@ -1387,3 +1387,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   before it as they are, and only the rows the sheet's frame shows are drawn, with those it is scrolled to drawn as it
   goes: 20 000 rows are shown in a tenth of a second and scroll at the screen's pace. Selecting, summing, copying and
   Find read the whole sheet, the rows not drawn too; Find scrolls to the cell it finds; printing draws every row.
+- **A document is written in the mode its `BeforeWrite` leaves.** The handler takes `WriteMode` and `PostingMode`, and a
+  mode it set was lost: an order its module turns from a posting into a plain write until the order is closed was posted
+  with its movements. Now the write goes on in the mode left there, as it does with `Cancel` — an event handler's too.
+  What a posting meets is asked of that mode: a document marked for deletion is not posted, and a posting in real time
+  takes its date after `BeforeWrite`, so a posting turned into a write keeps the date. A load is written as it is given.
