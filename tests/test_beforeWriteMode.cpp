@@ -3,11 +3,13 @@
 //
 // The module of a document decides what a write of it is: an order not closed yet is only written when somebody posts
 // it, a closed one is posted when somebody writes it. It says so by leaving another mode in WriteMode, as it leaves
-// True in Cancel. A write turned into a posting meets what any posting meets — a document marked for deletion is not
-// posted; a load is written as it is given.
+// True in Cancel. What a posting meets is asked of the mode the write goes on in: a write turned into a posting is
+// refused when the document is marked for deletion and takes the moment as its date when it is posted in real time; a
+// posting turned into a write is only written, marked or not, its date kept. An event handler of the event leaves the
+// mode as the module does. A load is written as it is given.
 //
 // One document in an application in memory, on SQLite, laid out as test_dataExchange.cpp lays its catalogs. The caller
-// hangs the mode the handler is to leave on AdditionalProperties.
+// hangs the mode the module is to leave on AdditionalProperties, and the one the event handler is to leave beside it.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -27,12 +29,14 @@
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
+#include "backend/metaCollection/metaEventHandlerObject.h"
 #include "backend/metaCollection/metaModuleObject.h"
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metaCollection/metaRoleObject.h"
 #include "backend/metaCollection/partial/document.h"
 #include "backend/metaCollection/partial/documentEnum.h"
 #include "backend/objCtor.h"
+#include "backend/propertyManager/property/propertyType.h"
 #include "backend/query/columnLayout.h"
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/session/session.h"
@@ -52,6 +56,14 @@ const ibString kModule =
 	wxT("\tAdditionalProperties.Insert(\"Ran\", true);\n")
 	wxT("}\n");
 
+// An event handler of the documents' BeforeWrite: the same arguments, Source before them.
+const ibString kSubscription =
+	wxT("Procedure BeforeWrite(Source, Cancel, WriteMode, PostingMode) {\n")
+	wxT("\tif (Source.AdditionalProperties.SubscriberLeaves != Undefined) {\n")
+	wxT("\t\tWriteMode = Source.AdditionalProperties.SubscriberLeaves;\n")
+	wxT("\t}\n")
+	wxT("}\n");
+
 struct WriteModeFix : ::testing::Test {
 	wxInitializer                          m_wxInit;
 	// RunDatabase sets this thread's code style to the application's; TearDown puts it back.
@@ -59,8 +71,9 @@ struct WriteModeFix : ::testing::Test {
 	std::shared_ptr<ibDatabaseLayerSQLite> db;
 
 	std::shared_ptr<ibMetaDataApplicationFile> cfg;
-	ibValueMetaObjectDocument* orders   = nullptr;   // its BeforeWrite leaves the mode the caller hung on it
-	ibValueMetaObjectRole*     role     = nullptr;
+	ibValueMetaObjectDocument*     orders       = nullptr;   // its BeforeWrite leaves the mode the caller hung on it
+	ibValueMetaObjectEventHandler* subscription = nullptr;   // …and so does the event handler of its BeforeWrite
+	ibValueMetaObjectRole*         role         = nullptr;
 	std::shared_ptr<ibSession> session;
 
 	void SetUp() override {
@@ -80,11 +93,14 @@ struct WriteModeFix : ::testing::Test {
 		ActiveMetaDataAccess::Replace(cfg);
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 		ASSERT_NE(root, nullptr);
-		orders   = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
-		role     = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
+		orders       = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
+		subscription = dynamic_cast<ibValueMetaObjectEventHandler*>(cfg->CreateMetaObject(g_metaEventHandlerCLSID, root, false));
+		role         = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
 		ASSERT_NE(orders, nullptr);
+		ASSERT_NE(subscription, nullptr);
 		ASSERT_NE(role, nullptr);
 		orders->SetName(wxT("Orders"));
+		subscription->SetName(wxT("OrdersBeforeWrite"));
 		role->SetName(wxT("Clerk"));
 		// A role with administration grants everything and filters nothing.
 		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));
@@ -92,6 +108,16 @@ struct WriteModeFix : ::testing::Test {
 		const ibValueMetaObjectModule* module = orders->GetObjectModule();
 		ASSERT_NE(module, nullptr);
 		const_cast<ibValueMetaObjectModule*>(module)->SetModuleText(kModule);
+
+		// The event handler: the orders' object (its id made as objCtor.h makes it), BeforeWrite, its code.
+		auto* const source = dynamic_cast<ibPropertyType*>(subscription->GetProperty(wxT("Source")));
+		ASSERT_NE(source, nullptr);
+		source->SetValue(ibTypeDescription(std::vector<ibClassId>{
+			object_to_clsid(orders->GetAppMetaId(), clsid_metaclass(orders->GetClassType())) }));
+		subscription->GetProperty(wxT("Event"))->SetValue(
+			ibVariant(static_cast<long>(ibValueMetaObjectEventHandler::EventId(wxT("BeforeWrite")))));
+		ASSERT_NE(subscription->GetHandlerModule(), nullptr);
+		const_cast<ibValueMetaObjectManagerModule*>(subscription->GetHandlerModule())->SetModuleText(kSubscription);
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 
@@ -211,15 +237,19 @@ struct WriteModeFix : ::testing::Test {
 		return value;
 	}
 
-	// A new order, what its handler is to leave in WriteMode hung on it when there is one.
-	ibValue Order(const ibValue& leaves = ibValue()) {
+	// A new order, what its module and its event handler are to leave in WriteMode hung on it when there is one.
+	ibValue Order(const ibValue& leaves = ibValue(), const ibValue& subscriberLeaves = ibValue()) {
 		ibValue order = Call(Manager(orders), wxT("CreateDocument"));
 		EXPECT_FALSE(order.IsEmpty());
 		Call(Get(order, wxT("AdditionalProperties")), wxT("Insert"), { ibValue(ibString(wxT("Leaves"))), leaves });
+		Call(Get(order, wxT("AdditionalProperties")), wxT("Insert"), { ibValue(ibString(wxT("SubscriberLeaves"))), subscriberLeaves });
 		return order;
 	}
 	static ibValue Mode(ibDocumentWriteMode mode) {
 		return ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(mode);
+	}
+	static ibValue Mode(ibDocumentPostingMode mode) {
+		return ibValue::CreateEnumObject<ibValueEnumDocumentPostingMode>(mode);
 	}
 	static bool PostingRan(const ibValue& order) {
 		return Call(Get(order, wxT("AdditionalProperties")), wxT("Property"), { ibValue(ibString(wxT("Ran"))) }).GetBoolean();
@@ -277,6 +307,52 @@ TEST_F(WriteModeFix, AMarkedDocument_IsNotPostedByItsHandlerEither)
 	Set(order, wxT("DeletionMark"), ibValue(true));
 	EXPECT_NE(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
 	EXPECT_FALSE(PostingRan(order));
+}
+
+TEST_F(WriteModeFix, AMarkedDocumentItsHandlerOnlyWrites_IsWritten)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(Mode(ibDocumentWriteMode_Write));
+	Set(order, wxT("DeletionMark"), ibValue(true));
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string())
+		<< "the mark refuses a posting, and no posting is made";
+	EXPECT_FALSE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_FALSE(Call(order, wxT("IsNew")).GetBoolean());
+}
+
+TEST_F(WriteModeFix, ARealTimePostingTheHandlerTurnsIntoAWrite_KeepsTheDate)
+{
+	ibSessionScope bound(session.get());
+	const ibDateTime dated(2020, 1, 1);
+	ibValue order = Order(Mode(ibDocumentWriteMode_Write));
+	Set(order, wxT("Date"), ibValue(dated));
+	ASSERT_EQ(Refusal([&] {
+		Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting), Mode(ibDocumentPostingMode_RealTime) });
+	}), std::string());
+	EXPECT_FALSE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_TRUE(Get(order, wxT("Date")).GetDate() == dated) << "a plain write keeps the date the document has";
+}
+
+TEST_F(WriteModeFix, AWriteTheHandlerTurnsIntoARealTimePosting_TakesTheMoment)
+{
+	ibSessionScope bound(session.get());
+	const ibDateTime dated(2020, 1, 1);
+	ibValue order = Order(Mode(ibDocumentWriteMode_Posting));
+	Set(order, wxT("Date"), ibValue(dated));
+	ASSERT_EQ(Refusal([&] {
+		Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write), Mode(ibDocumentPostingMode_RealTime) });
+	}), std::string());
+	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_TRUE(Get(order, wxT("Date")).GetDate() > dated) << "a posting in real time is dated by the moment it is posted";
+}
+
+TEST_F(WriteModeFix, AnEventHandler_LeavesTheModeAsTheModuleDoes)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(ibValue(), Mode(ibDocumentWriteMode_Write));
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
+	EXPECT_FALSE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_FALSE(PostingRan(order)) << "the Posting handler is not called";
 }
 
 TEST_F(WriteModeFix, ALoad_IsWrittenAsItIsGiven)

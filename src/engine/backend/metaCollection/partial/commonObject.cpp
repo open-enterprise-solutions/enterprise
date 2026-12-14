@@ -3282,17 +3282,6 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// set by itself, after it.
 	const bool load = IsDataExchange();
 
-	// A recorder marked for deletion is not posted. Asked before the write starts, and again when the module of the
-	// document turned the write into a posting (below).
-	const auto refuseMarked = [&] {
-		if (!load && !appData->StudioMode()
-		    && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
-		    && GetValueByMetaId(GetMetaObject()->GetDataDeletionMark()->GetAppMetaId()).GetBoolean())
-			ibBackendException::Error(_("%s cannot be posted: it is marked for deletion"),
-				GetSourceCaption());
-	};
-	refuseMarked();
-
 	// Scaffold via Phase A Begin/CommitWriteScope. Per-recorder middle:
 	// BeforeWrite(wm, pm) + the posted mark (SetPosted) + SetNew
 	// Number codegen + the date of a new one + SaveData +
@@ -3322,39 +3311,35 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		return false;
 	};
 
-	// A posting in real time is a posting NOW: the document takes the moment it is posted as its date before
-	// its handlers run, so BeforeWrite and Posting see the date its movements are written with. A regular
-	// posting keeps the date the document has — that is how one is posted back-dated.
-	const auto postingNow = [&] {
-		return !load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting
-			&& postingMode == ibDocumentPostingMode::ibDocumentPostingMode_RealTime;
-	};
-	const auto takeTheMoment = [this] {
-		SetValueByMetaId(GetMetaObject()->GetDocumentDate()->GetAppMetaId(), ibValueSystemFunction::CurrentDate());
-	};
-	const bool dated = postingNow();
-	if (dated)
-		takeTheMoment();
-
 	{
+		// ⭐ THE MODES ARE THE HANDLER'S TO CHANGE, AS CANCEL IS (#895): what it leaves is how the write goes on — an
+		// order not closed yet is only written when somebody posts it, a closed one is posted when somebody writes it.
+		// A load is written as it is given.
 		ibValue cancel = false;
-		ibValue askedWrite = ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(writeMode);
-		ibValue askedPosting = ibValue::CreateEnumObject<ibValueEnumDocumentPostingMode>(postingMode);
-		ExecAsEvent(ibT("BeforeWrite"), cancel, askedWrite, askedPosting);
+		ibValue writeModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(writeMode);
+		ibValue postingModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentPostingMode>(postingMode);
+		ExecAsEvent(ibT("BeforeWrite"), cancel, writeModeValue, postingModeValue);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
-		// The modes are the handler's to change, as Cancel is: an order not closed yet is only written when somebody
-		// posts it, a closed one is posted when somebody writes it. What the handler left is how the write goes on.
 		if (!load) {
-			writeMode = askedWrite.ConvertToEnumValue<ibDocumentWriteMode>();
-			postingMode = askedPosting.ConvertToEnumValue<ibDocumentPostingMode>();
-			refuseMarked();
-			if (!dated && postingNow())
-				takeTheMoment();
+			writeMode = writeModeValue.ConvertToEnumValue<ibDocumentWriteMode>();
+			postingMode = postingModeValue.ConvertToEnumValue<ibDocumentPostingMode>();
 		}
 		// A plain Write leaves the mark as it is; posting and undoing it set it.
 		if (writeMode != ibDocumentWriteMode::ibDocumentWriteMode_Write)
 			SetPosted(writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting);
+	}
+
+	// What a posting meets is asked of the mode the write goes on in, once it is known.
+	if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Posting) {
+		// A recorder marked for deletion is not posted.
+		if (GetValueByMetaId(GetMetaObject()->GetDataDeletionMark()->GetAppMetaId()).GetBoolean())
+			return refuse(_("%s cannot be posted: it is marked for deletion"));
+		// A posting in real time is a posting NOW: the document takes the moment it is posted as its date, so Posting
+		// sees the date its movements are written with. A regular posting keeps the date the document has — that is
+		// how one is posted back-dated — and so does a posting its BeforeWrite turned into a plain write.
+		if (postingMode == ibDocumentPostingMode::ibDocumentPostingMode_RealTime)
+			SetValueByMetaId(GetMetaObject()->GetDocumentDate()->GetAppMetaId(), ibValueSystemFunction::CurrentDate());
 	}
 
 	// One dating, before the number. The series and the stored date are the same period, for a
