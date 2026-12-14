@@ -25,11 +25,18 @@ public:
 	// base on a server, or on a DBMS.
 	const ibString& GetFile() const { return m_strFile; }
 
+	// THE COMMAND LINE of both programs, the workspace and the studio: the options that name the base and who logs in,
+	// and the passwords handed on stdin (core/launchTicket.h). Called by the program's wxApp functions of the same
+	// names, before wxApp's own; an option of one program only is that program's.
+	void OnInitCmdLine(class wxCmdLineParser& parser);
+	void OnCmdLineParsed(const class wxCmdLineParser& parser);
+
 private:
 
-	// THE BASE THIS CLIENT OPENED — the engine's appData's fields: what the application read from its command line or
-	// had the person pick (appstudio/mainApp.cpp, the one that fills them).
+	// THE BASE THIS CLIENT OPENED — the engine's appData's fields: what the application read from its command line
+	// (OnCmdLineParsed) or had the person pick (appstudio/mainApp.cpp).
 	friend class ibAppStudio;
+	friend class ibAppWorkspace;
 
 	// APPLICATION SERVER ENTRY — oes://server[:port]/<base>, or oess:// over TLS; the authorities it trusts, a PEM file
 	// (empty — the platform's store)

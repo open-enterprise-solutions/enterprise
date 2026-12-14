@@ -23,7 +23,6 @@
 #include "mainFrame/debugger/debugClientImpl.h"
 
 #include "core/diagnostics/leakTracker.h"
-#include "core/launchTicket.h"
 
 IB_LEAK_TRACKER_ARM();
 
@@ -33,57 +32,14 @@ wxIMPLEMENT_APP(ibAppStudio);
 
 void ibAppStudio::OnInitCmdLine(wxCmdLineParser& parser)
 {
-	parser.AddOption(wxT("address"), wxT("address"), "Application server: oes://server[:port]/<base>, oess:// over TLS; or a web server's publication: http(s)://server[:port]/<base>/", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("trusted"), wxT("trusted"), "oess://: the authorities trusted, a PEM file (default: the system's store)", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("file"),   wxT("file"),     "Database file path",      wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("srv"),    wxT("server"),   "Database server address", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("p"),      wxT("dbport"),   "Database server port",    wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("db"),     wxT("db"),       "Database name",           wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("usr"),    wxT("user"),     "Database user",           wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("pwd"),    wxT("password"), "Database password",       wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("ib_usr"), wxT("ibuser"),   "IB user",                 wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("ib_pwd"), wxT("ibpwd"),    "IB password",             wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-	parser.AddOption(wxT("lc"),     wxT("locale"),   "UI locale",               wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	appData->OnInitCmdLine(parser);
 
 	wxApp::OnInitCmdLine(parser);
 }
 
 bool ibAppStudio::OnCmdLineParsed(wxCmdLineParser& parser)
 {
-	// wxCmdLineParser's own: it writes what it found into a wx string, handed on to the application's data.
-	const auto found = [&parser](const wxString& name, ibString& value) {
-		wxString text;
-		if (parser.Found(name, &text))
-			value = text;
-	};
-
-	found(wxT("address"), appData->m_strAddress);
-	found(wxT("trusted"), appData->m_strTrusted);
-
-	found(wxT("file"), appData->m_strFile);
-
-	found(wxT("srv"), appData->m_strServer);
-	found(wxT("p"), appData->m_strPort);
-	found(wxT("db"), appData->m_strDatabase);
-	found(wxT("usr"), appData->m_strUser);
-	found(wxT("pwd"), appData->m_strPassword);
-
-	found(wxT("ib_usr"), appData->m_strIBUser);
-	found(wxT("ib_pwd"), appData->m_strIBPassword);
-
-	// The launcher hands the passwords over on stdin (core/launchTicket.h), to the studio as to the client.
-	ibLaunchSecrets line;
-	line.m_dbUser = appData->m_strUser;
-	line.m_dbPassword = appData->m_strPassword;
-	line.m_ibUser = appData->m_strIBUser;
-	line.m_ibPassword = appData->m_strIBPassword;
-	ibApplyLaunchSecrets(line, parser.Found(wxT("pwd")), parser.Found(wxT("ib_pwd")));
-	appData->m_strUser = line.m_dbUser;
-	appData->m_strPassword = line.m_dbPassword;
-	appData->m_strIBUser = line.m_ibUser;
-	appData->m_strIBPassword = line.m_ibPassword;
-
-	found(wxT("lc"), appData->m_strLocale);
+	appData->OnCmdLineParsed(parser);
 
 	return wxApp::OnCmdLineParsed(parser);
 }

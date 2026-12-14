@@ -1,9 +1,11 @@
 #include "appData.h"
 
+#include <wx/cmdline.h>
 #include <wx/utils.h>   // wxLaunchDefaultBrowser, wxYieldIfNeeded
 
 #include "core/diagnostics/journal.h"
 #include "core/fileSystem.h"   // the binary next to this one — RunApplication
+#include "core/launchTicket.h"   // the passwords handed on stdin — OnCmdLineParsed
 #include "core/localization/dictionary.h"   // ibDictionary::GetProcessLanguage — the base's language, RunApplication
 #include "core/diagnostics/crashGuard.h"   // CurrentPidPortable — whom a debug run goes with
 #include "core/startProcess.h"   // ibStartWebServer
@@ -92,6 +94,58 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 		executeCmd += ibString::Format(ibT(" --locale=%s"), locale);
 
 	return wxExecute(executeCmd);
+}
+
+void ibApplicationData::OnInitCmdLine(wxCmdLineParser& parser)
+{
+	parser.AddOption(wxT("address"), wxT("address"), "Application server: oes://server[:port]/<base>, oess:// over TLS; or a web server's publication: http(s)://server[:port]/<base>/", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("trusted"), wxT("trusted"), "oess://: the authorities trusted, a PEM file (default: the system's store)", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("file"),   wxT("file"),     "Database file path",      wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("srv"),    wxT("server"),   "Database server address", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("p"),      wxT("dbport"),   "Database server port",    wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("db"),     wxT("db"),       "Database name",           wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("usr"),    wxT("user"),     "Database user",           wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("pwd"),    wxT("password"), "Database password",       wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("ib_usr"), wxT("ibuser"),   "IB user",                 wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("ib_pwd"), wxT("ibpwd"),    "IB password",             wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("lc"),     wxT("locale"),   "UI locale",               wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+}
+
+void ibApplicationData::OnCmdLineParsed(const wxCmdLineParser& parser)
+{
+	// wxCmdLineParser's own: it writes what it found into a wx string, handed on to the fields.
+	const auto found = [&parser](const wxString& name, ibString& value) {
+		wxString text;
+		if (parser.Found(name, &text))
+			value = text;
+	};
+
+	found(wxT("address"), m_strAddress);
+	found(wxT("trusted"), m_strTrusted);
+
+	found(wxT("file"), m_strFile);
+
+	found(wxT("srv"), m_strServer);
+	found(wxT("p"), m_strPort);
+	found(wxT("db"), m_strDatabase);
+	found(wxT("usr"), m_strUser);
+	found(wxT("pwd"), m_strPassword);
+
+	found(wxT("ib_usr"), m_strIBUser);
+	found(wxT("ib_pwd"), m_strIBPassword);
+
+	ibLaunchSecrets line;
+	line.m_dbUser = m_strUser;
+	line.m_dbPassword = m_strPassword;
+	line.m_ibUser = m_strIBUser;
+	line.m_ibPassword = m_strIBPassword;
+	ibApplyLaunchSecrets(line, parser.Found(wxT("pwd")), parser.Found(wxT("ib_pwd")));
+	m_strUser = line.m_dbUser;
+	m_strPassword = line.m_dbPassword;
+	m_strIBUser = line.m_ibUser;
+	m_strIBPassword = line.m_ibPassword;
+
+	found(wxT("lc"), m_strLocale);
 }
 
 namespace {

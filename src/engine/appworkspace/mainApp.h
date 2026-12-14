@@ -6,30 +6,9 @@
 // THE WORKSPACE — the workspace as a thin client: it opens a connection — to an
 // application server by its address, or to a file base it opens in its own process (fileserver, loaded for it) — and
 // puts up the runtime's main window around it, which logs in and draws what it is answered. It holds no base of its
-// own and runs no code: that is the server's, wherever it runs.
+// own and runs no code: that is the server's, wherever it runs. The base it opens is held by appData
+// (frmclient/backend/appData.h), which reads it from the command line; only the debug switch is its own.
 class ibAppWorkspace : public ibWxApp {
-
-	// APPLICATION SERVER ENTRY — oes://server[:port]/<base>, or oess:// over TLS; the authorities it trusts, a PEM file
-	// (empty — the platform's store)
-	wxString m_strAddress;
-	wxString m_strTrusted;
-
-	// FILE ENTRY
-	wxString m_strFile;
-
-	// SERVER ENTRY — a file base on a DBMS server (PostgreSQL)
-	wxString m_strServer;
-	wxString m_strPort;
-	wxString m_strDatabase;
-	wxString m_strUser;
-	wxString m_strPassword;
-
-	// IB ENTRY
-	wxString m_strIBUser;
-	wxString m_strIBPassword;
-
-	//LOCALE
-	wxString m_strLocale;
 
 	// DEBUG — a file base's engine brings its debug server up (the studio's Start debugging)
 	bool m_debugEnable = false;

@@ -1423,3 +1423,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
   report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
   the line.
+- **The studio takes the passwords on stdin, as the application does.** Started by a script, it no longer needs
+  `--ibpwd`, a password every process of the machine can read; `--pwd` and `--ibpwd` on its command line are written to
+  the journal.
