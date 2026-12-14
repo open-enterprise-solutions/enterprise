@@ -17,7 +17,7 @@ class BACKEND_API ibValueEvent : public ibValue, public ibEventDispatcher {
 	virtual ibString GetString() const{ return m_eventName; }
 
 	// ibEventDispatcher — run the named form procedure through the form's runtime (trailing cancel by ref).
-	virtual bool Dispatch(ibProcUnit* runtime, ibValue** args, long argc, ibValue& outCancel) override;
+	virtual bool Dispatch(const std::shared_ptr<ibProcUnit>& runtime, ibValue** args, long argc, ibValue& outCancel) override;
 
 protected:
 	ibString m_eventName;

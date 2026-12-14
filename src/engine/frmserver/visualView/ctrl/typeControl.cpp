@@ -207,12 +207,17 @@ ibClassId ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const
 			offered.push_back(clsid);
 	if (offered.size() < 2) return offered.empty() ? 0 : offered.front();
 
-	// Several: the person picks one — each type by the name its constructor gives it, and its class's picture.
+	// Several: the person picks one by the words a person reads, never the developer's `CatalogRef.Goods` — a reference
+	// by its object's title, as the window of what is generated names it, any other type by its class's name in the
+	// person's language; what kind it is, its class's picture says.
 	std::vector<ibChoiceItem> items;
 	for (size_t idx = 0; idx < offered.size(); idx++) {
 		const ibCtorAbstractType* ctor = metaData != nullptr ? metaData->GetAvailableCtor(offered[idx]) : nullptr;
+		const ibCtorMetaValueType* typeCtor = metaData != nullptr ? metaData->GetTypeCtor(offered[idx]) : nullptr;
+		const ibValueMetaObject* metaObject = typeCtor != nullptr && typeCtor->GetMetaTypeCtor() == ibCtorObjectMetaType_Reference
+			? typeCtor->GetMetaObject() : nullptr;
 		items.push_back(ibChoiceItem{ static_cast<std::int32_t>(idx),
-			ctor != nullptr ? ctor->GetClassName() : ibString(),
+			metaObject != nullptr ? metaObject->GetSynonym() : ctor != nullptr ? ibGetTranslation(ctor->GetClassName()) : ibString(),
 			ctor != nullptr ? ibPictureDescription(offered[idx]) : ibPictureDescription() });
 	}
 

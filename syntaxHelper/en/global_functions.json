@@ -2101,7 +2101,7 @@
       "syntax_block": "JSONValue(json : string)",
       "parameters": "json - text as JSONString writes it.",
       "return_descr": "The value the text describes. Raises when the text is not JSON a value can be read from, when it names a type this application does not have, or when no application is open.",
-      "example": "Value = JSONValue(\"{\\\"type\\\":\\\"Number\\\",\\\"value\\\":42}\");",
+      "example": "Value = JSONValue(\"{\"\"type\"\":\"\"Number\"\",\"\"value\"\":42}\");",
       "availability": "Client, Server",
       "see_also": [
         "fn.JSONString"

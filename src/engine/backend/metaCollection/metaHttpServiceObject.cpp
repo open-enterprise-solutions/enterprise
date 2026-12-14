@@ -415,6 +415,18 @@ bool ibValueMetaObjectHttpServiceMethod::OnCreateMetaObject(ibMetaData* metaData
 	return true;
 }
 
+bool ibValueMetaObjectHttpServiceMethod::OnRenameMetaObject(const ibString& newName)
+{
+	const ibValueMetaObject* const urlTemplate = GetParent();
+	const ibString prefix = urlTemplate != nullptr ? urlTemplate->GetName() : ibString();
+	if (GetHandler() == prefix + GetName()) {
+		m_propertyHandler->SetValue(prefix + newName);
+		if (ibValueMetaObjectHttpService* const service = GetService())
+			service->PrepareModule();
+	}
+	return ibValueMetaObject::OnRenameMetaObject(newName);
+}
+
 void ibValueMetaObjectHttpServiceMethod::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
 {
 	ibValueMetaObject::OnPropertyChanged(property, oldValue, newValue);

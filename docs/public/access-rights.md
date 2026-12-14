@@ -15,8 +15,10 @@ show why.
 - **On an object kind:** `Read`, `Write`, `Delete` on catalogs, documents, charts and registers; `Use` on
   commands, forms, sections and predefined jobs.
 - **On the application:** `Administration`, `DataAdministration`, `UpdateDatabase`,
-  `ActiveUsers`, `SingleUserMode`, `ModeAllFunctions`, and `Assistant` / `DataAssistant` - the two an
-  assistant over MCP needs, off until granted.
+  `ActiveUsers`, `SingleUserMode`, `ModeAllFunctions`, `ExternalConnection` - a call from outside with
+  no person at it: an HTTP service's, or an assistant's signed in at the base's own address
+  ([web-addresses.md](web-addresses.md#an-assistant-from-outside)), which needs `Assistant` too - and
+  `Assistant` / `DataAssistant` - the two an assistant over MCP needs. These three are off until granted.
 - **Full access.** An application that declares no roles is not governed by them; a user with
   `Administration` has every right.
 - **The right comes first.** A query names its tables; each is asked for its right before any row is
@@ -28,6 +30,11 @@ show why.
   With `ALLOWED`, a branch the user may not read is empty and the others are read; said once, `ALLOWED`
   covers every query nested in the one that says it, `IN (SELECT …)` included. A journal of documents
   reads its documents this way and has a `Read` right of its own.
+- **A register's readings are the register's.** `Balance`, `Turnovers`, `BalanceAndTurnovers`, a slice, an
+  accounting register's totals, a calculation register's base: each is read under its register's `Read` right
+  and its register's row restriction.
+- **A read made for a user is that user's.** A list's next page, a report composed over MCP - read on a
+  connection of their own - carry the rights and restrictions of the user they are read for.
 
 ## Row restrictions
 
@@ -38,12 +45,17 @@ The handler narrows the source and grants:
 ```
 Procedure OnAccessRead(Source, Operation, Allowed)
 {
-    if (Source == "Document.Invoice") {
+    if (Source.Type == Type("DocumentRef.Invoice")) {
         Source = Source.Where(Function(x) { Return x.Organisation == SessionParameters.Organisation; });
     }
     Allowed = True;
 }
 ```
+
+The handler tells sources apart by `Source.Type`: the type of one row of the source — a reference's
+(`CatalogRef.X`, `DocumentRef.X`), a register's record key's (`AccumulationRegisterRecordKey.X`) - for
+its readings too, whose rows are its own folded. `Source` itself is not compared: that raises, and the
+query is denied.
 
 A join is written with `restrict`: `Source = restrict s in Source join a in <table> on s.Warehouse =
 a.Warehouse where …;`. What it compares against comes from **session parameters**, filled once by the
@@ -59,6 +71,10 @@ MCP, `role_restrict` composes a handler from its clauses and answers what the co
 - **A write is checked as one statement.** A create is a guarded `INSERT … SELECT`, a rewrite a guarded
   `UPDATE`, a delete a guarded `DELETE`; an object row that the filter keeps the statement off is refused.
   A register's set is addressed by its recorder and may be empty, so for it nothing written is no verdict.
+- **A rewrite is checked on both sides.** The row must pass the restriction as it was, and as it is
+  written: one the rewrite would take out of the role's reach is read back through the restriction,
+  not found, and refused, and the transaction takes the rewrite back. The read back is one more query,
+  by the row's key, and only where a restriction applies.
 - **Several roles compose by their mode.** A permitting role (`CompositionMode = Union`, the default) adds:
   one admitting a row or a right is enough. A restricting role (`Intersection`) grants nothing and
   subtracts: its restriction holds whatever the others admit, and an explicit `True` in it means "no
@@ -72,7 +88,8 @@ MCP, `role_restrict` composes a handler from its clauses and answers what the co
 ## Where it stops
 
 - One handler serves every table: a condition on a field one source has throws on the others, and the
-  role then denies. Branch on `Source`.
+  role then denies. Branch on `Source`. A register's reading carries fewer fields than the register - no
+  recorder or line, a balance no period: a condition on a field it does not carry denies the reading.
 - `restrict … where` sees only the source; a joined table is filtered by its own `.Where` inside the join.
 - On Firebird, a join over a computed table or several sources is read through an inner join: it filters
   reads only and can repeat a row.
