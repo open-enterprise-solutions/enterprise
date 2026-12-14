@@ -626,6 +626,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   notebook's tabs and pages out and put them back, so the focus inside a page was lost: a cell opened in a table on it
   closed its editor the moment the server answered, before a letter was typed. A page that stands in its place is left
   there now.
+- **A table on a notebook page opens with its rows (browser client).** The rows come with the form, and the grid took
+  them while the page was out of sight, with no height to draw a row in; a page shown before the grid first looked at
+  it stood with its header and no rows, as a document with no goods. They are drawn once the table has a height.
 - **A hidden column in a group drawn as one is not drawn**, and such a group keeps its columns' footers.
 - **A dialog moves by its title**, as a window on a desktop.
 - **Escape closes what stands on top**: a cell's editor, a menu, a dialog, then the active tab, asking first about what is left
