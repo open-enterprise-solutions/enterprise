@@ -87,6 +87,11 @@ unsigned int GetBuildId()
 	return s_id;
 }
 
+ibString GetPlatformVersion()
+{
+	return ibString::Format(ibT("%s.%u"), FormatVersion(GetBuildVersion()), GetBuildId());
+}
+
 // ⭐ THE BUILD, SPELLED OUT. The number above is the VERSION and is right to be stable — it says
 // which engine this is, and a day's builds are one engine as far as anybody outside is concerned.
 // The stamp is the same fact unfolded: the number, and the date and time it was actually compiled.

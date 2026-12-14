@@ -14,6 +14,7 @@
 #include "backend/utils/passwordHash.hpp"
 #include "core/diagnostics/journal.h"          // ibJournalWarning — a kick that could not be queued
 #include "core/serialize/dataBuilder.h"
+#include "frmserver/frmserver_exception.h"     // ibFrmServerException — what the accounts' doors refuse
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibUserList
 
 namespace {
@@ -37,6 +38,24 @@ void EndSessionsOf(const ibSession& session, const ibString& userName)
 		if (!registry->Kick(guid))
 			ibJournalWarning(ibT("ui"), _("Failed to queue kick for session %s"), guid);
 	}
+}
+
+// A role among the account's that carries BOTH administration rights — what keeps the base administered.
+bool Administers(const ibValueMetaObjectApplication* root, const ibUserInfo& info)
+{
+	return std::any_of(info.m_roleArray.begin(), info.m_roleArray.end(), [root](const ibUserInfo::ibUserRole& role) {
+		return root->AccessRight_Administration(role.m_miRoleId) && root->AccessRight_DataAdministration(role.m_miRoleId);
+	});
+}
+
+// …among the accounts but `user`, read as the base has them now.
+bool OtherAdministers(const ibValueMetaObjectApplication* root, const std::vector<ibUserInfo::Brief>& accounts,
+	const ibGuid& user)
+{
+	return std::any_of(accounts.begin(), accounts.end(), [root, &user](const ibUserInfo::Brief& brief) {
+		const ibGuid guid(brief.m_strUserGuid);
+		return guid != user && Administers(root, ibUserInfo::Read(guid));
+	});
 }
 
 } // namespace
@@ -128,16 +147,6 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 			userInfo.m_strUserName = args.GetValue<ibString>(ibProtocol::ibSchema::ibUserList::Name);
 			userInfo.m_strUserFullName = args.GetValue<ibString>(ibProtocol::ibSchema::ibUserList::FullName);
 
-			// The hash the item kept untouched is the stored one — read here, where it stays. A copy is a new guid: it
-			// has none stored, and starts without a password, as the desktop's copy did.
-			const auto password = args.FindField(ibProtocol::ibSchema::ibUserList::Password);
-			const ibUserInfo stored = ibUserInfo::Read(userGuid);
-			userInfo.m_strUserPassword = ibPasswordHash::PasswordToStore(stored.m_strUserPassword,
-				password.has_value(), password.has_value() ? password->AsString() : ibString());
-
-			const ibValueMetaObjectApplication* rootObject = metaData->GetRootMetaObject();
-			ibASSERT(rootObject);
-
 			// The language and the roles the item offered — the application's, found by the guids it sent.
 			const ibString languageGuid = args.GetValue<ibString>(ibProtocol::ibSchema::ibUserList::Language);
 			for (const auto object : metaData->GetAnyArrayObject<ibValueMetaObjectLanguage>(g_metaLanguageCLSID)) {
@@ -154,8 +163,6 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 					checked.push_back(role.AsString());
 			}
 
-			bool access_right = false;
-
 			for (const auto object : metaData->GetAnyArrayObject<ibValueMetaObjectRole>(g_metaRoleCLSID)) {
 				if (std::find(checked.begin(), checked.end(), object->GetDocPath()) == checked.end())
 					continue;
@@ -164,42 +171,13 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 				entry.m_strRoleName = object->GetName();
 				entry.m_miRoleId = object->GetAppMetaId();
 				entry.m_mode = object->GetRoleCompositionMode();
-				// Parenthesised as it always behaved: a role grants the right only if it carries
-				// BOTH administration flags, and any one such role is enough for the user.
-				access_right = access_right || (rootObject->AccessRight_Administration(entry.m_miRoleId) &&
-					rootObject->AccessRight_DataAdministration(entry.m_miRoleId));
 			}
 
-			// …or another user keeps one. The desktop's loop went on past a user who did, and the last user's roles
-			// decided; any one is enough.
-			if (!access_right) {
-				for (const auto& brief : ibUserInfo::ListAll()) {
-					const ibGuid otherGuid(brief.m_strUserGuid);
-					if (otherGuid == userGuid)
-						continue;
-					const ibUserInfo userEntry = ibUserInfo::Read(otherGuid);
-					for (const auto& role : userEntry.m_roleArray) {   // by reference — a role is a struct, not a handle
-						access_right = rootObject->AccessRight_Administration(role.m_miRoleId) &&
-							rootObject->AccessRight_DataAdministration(role.m_miRoleId);
-						if (access_right) break;
-					}
-					if (access_right) break;
-				}
-			}
-
-			if (!access_right) {
-				refusal = ibProtocol::ibRefusal::Failed;
-				error = _("After recording, there would not be a single role with admin rights. The action is impossible!");
-				return nullptr;
-			}
-
-			if (ibUserInfo::Save(userInfo)) {
-				// A password given anew ends the sessions the old one signed in — under the name they signed in by.
-				if (password.has_value() && stored.IsOk())
-					EndSessionsOf(session, stored.m_strUserName);
-				return done;
-			}
-			error = BackendErrorChain();
+			// A password the item sent — absent: it kept the stored one.
+			const auto password = args.FindField(ibProtocol::ibSchema::ibUserList::Password);
+			Save(session, std::move(userInfo),
+				password.has_value() ? std::optional<ibString>(password->AsString()) : std::nullopt);
+			return done;
 		}
 		catch (const ibCoreException& e) {
 			error = BackendErrorChain(e.GetErrorDescription());
@@ -208,14 +186,14 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 		return nullptr;
 	}
 	case ibProtocol::ibSchema::ibCommand::Remove: {
-		const ibGuid userGuid(args.GetValue<ibString>(ibProtocol::ibSchema::ibUserList::Guid));
-		const ibUserInfo gone = ibUserInfo::Read(userGuid);   // the name its sessions signed in by, read while it is there
-		if (ibUserInfo::Delete(userGuid)) {
-			EndSessionsOf(session, gone.m_strUserName);
+		try {
+			Remove(session, ibGuid(args.GetValue<ibString>(ibProtocol::ibSchema::ibUserList::Guid)));
 			return done;
 		}
+		catch (const ibCoreException& e) {
+			error = BackendErrorChain(e.GetErrorDescription());
+		}
 		refusal = ibProtocol::ibRefusal::Failed;
-		error = BackendErrorChain();
 		return nullptr;
 	}
 	default:
@@ -225,4 +203,44 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 	refusal = ibProtocol::ibRefusal::NotFound;
 	error = ibString::Format(ibT("the users take no command %d"), command);
 	return nullptr;
+}
+
+void ibSchemaUserList::Save(const ibSession& session, ibUserInfo info, const std::optional<ibString>& password)
+{
+	const ibValueMetaObjectApplication* const root = session.GetMetaData()->GetRootMetaObject();
+	const ibGuid user(info.m_strUserGuid);
+
+	// Somebody to administer the base after it: this account, or another one. A name, no other account's, is
+	// ibUserInfo::Save's to refuse.
+	if (!Administers(root, info) && !OtherAdministers(root, ibUserInfo::ListAll(), user))
+		ibFrmServerException::Error(_("After recording, there would not be a single role with admin rights. The action is impossible!"));
+
+	// The hash kept untouched is the stored one — read here, where it stays. A new account has none stored, and starts
+	// without a password unless one is given.
+	const ibUserInfo stored = ibUserInfo::Read(user);
+	info.m_strUserPassword = ibPasswordHash::PasswordToStore(stored.m_strUserPassword, password.has_value(),
+		password.value_or(ibString()));
+	if (!ibUserInfo::Save(info))
+		ibFrmServerException::Error(_("The user '%s' is not saved."), info.m_strUserName);
+
+	// A password given anew ends the sessions the old one signed in — under the name they signed in by.
+	if (password.has_value() && stored.IsOk())
+		EndSessionsOf(session, stored.m_strUserName);
+}
+
+void ibSchemaUserList::Remove(const ibSession& session, const ibGuid& user)
+{
+	const ibValueMetaObjectApplication* const root = session.GetMetaData()->GetRootMetaObject();
+
+	// Somebody to administer the base after it — unless nobody is left: a base with no users is open to anyone.
+	const std::vector<ibUserInfo::Brief> accounts = ibUserInfo::ListAll();
+	const bool others = std::any_of(accounts.begin(), accounts.end(),
+		[&user](const ibUserInfo::Brief& brief) { return ibGuid(brief.m_strUserGuid) != user; });
+	if (others && !OtherAdministers(root, accounts, user))
+		ibFrmServerException::Error(_("After the removal, no user would keep a role with admin rights. The action is impossible!"));
+
+	const ibUserInfo gone = ibUserInfo::Read(user);   // the name its sessions signed in by, read while it is there
+	if (!ibUserInfo::Delete(user))
+		ibFrmServerException::Error(_("The user '%s' is not removed."), gone.m_strUserName);
+	EndSessionsOf(session, gone.m_strUserName);
 }

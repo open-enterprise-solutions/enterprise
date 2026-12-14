@@ -282,9 +282,8 @@ bool ibValueMetaObjectParameterizedJob::OnAfterRunMetaObject(int flags)
 
 bool ibValueMetaObjectParameterizedJob::OnBeforeCloseMetaObject()
 {
-	// Inversely on the way out — withdraw before the module it calls goes away.
-	UnregisterJobs();
-
+	// NOTHING IS WITHDRAWN ON THE WAY OUT: the rows' entries are the base's, and go with its manager (as a scheduled
+	// job's do, ibValueMetaObjectScheduledJob::OnBeforeCloseMetaObject); a row switched off or deleted withdraws itself.
 	if (!(*m_propertyAttributeActive)->OnBeforeCloseMetaObject() ||
 		!(*m_propertyAttributeSchedule)->OnBeforeCloseMetaObject() ||
 		!(*m_propertyAttributeLastRun)->OnBeforeCloseMetaObject() ||

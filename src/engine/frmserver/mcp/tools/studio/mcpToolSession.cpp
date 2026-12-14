@@ -1,36 +1,21 @@
 ﻿////////////////////////////////////////////////////////////////////////////
-//	Description : who uses this installation, and who is using it now
+//	Description : who is using this installation now
 ////////////////////////////////////////////////////////////////////////////
 //
-// TWO DIFFERENT QUESTIONS THAT SOUND ALIKE.
-//
-//   WHO EXISTS is a table: the accounts of this installation, each with the
-//   roles it was given and the language it reads in. It answers "why can this
-//   person not open that document" and "which language is this application
-//   actually used in" - and the second one decides how synonyms are written.
-//
-//   WHO IS HERE is a moment: the sessions connected right now, from which
-//   machine, in which program. It answers "why is the schema locked",
-//   "who else is in the studio", and after a failure, "was anybody else even
-//   running".
-//
-// They are separate tools because the answers come from different places and
-// age differently - one changes when an administrator changes it, the other
-// changes by itself.
-//
-// PASSWORDS ARE NOT HERE and are not a field anybody may ask for. The record
-// holds one; this door does not open it, in either shape.
+// WHO IS HERE is a moment: the sessions connected right now, from which
+// machine, in which program. It answers "why is the schema locked",
+// "who else is in the studio", and after a failure, "was anybody else even
+// running". WHO EXISTS sounds alike and is a table instead, changed by an
+// administrator: the accounts, user_list's, in mcpToolUsers.cpp.
 //
 ////////////////////////////////////////////////////////////////////////////
 
 #include "frmserver/mcp/mcpTool.h"
 
 #include "backend/appData.h"
-#include "backend/backend_exception.h"
 #include "backend/session/session.h"          // Current() — the one session we must not kick
 #include "backend/session/sessionRegistry.h"
 #include "backend/session/sessionSnapshot.h"
-#include "backend/userInfo.h"
 
 namespace {
 
@@ -38,22 +23,6 @@ using ibArg = ibMcpTool::ibMcpArgument;
 
 // The arguments this file's tools take — declared once, and read through the same
 // objects in Call, so the name a caller is told cannot drift from the name looked for.
-const ibArg& ArgFull()
-{
-	static const ibArg s_a(ibT("full"), ibArg::Kind::Flag,
-		ibMcpText("Include roles and language for EVERY account. Costs one read per account, so it "
-		  "is off by default - but it is one call instead of one per person."));
-	return s_a;
-}
-
-
-const ibArg& ArgName()
-{
-	static const ibArg s_a(ibT("name"), ibArg::Kind::Text,
-		ibMcpText("One account, in full. Omit for the list."));
-	return s_a;
-}
-
 const ibArg& ArgSession()
 {
 	static const ibArg s_a(ibT("session"), ibArg::Kind::Text,
@@ -61,136 +30,7 @@ const ibArg& ArgSession()
 	return s_a;
 }
 
-
 } // namespace
-
-//---------------------------------------------------------------------------
-// user_list
-//---------------------------------------------------------------------------
-class ibMcpToolUserList : public ibMcpTool {
-public:
-
-	ibString GetName() const override { return ibT("user_list"); }
-
-	ibString GetActivity(const ibDataNode& params) const override
-	{
-		const ibString name = ArgName().Text(params);
-		return name.IsEmpty()
-			? ibString(ibMcpText("looking at the accounts"))
-			: ibString::Format(ibMcpText("looking at the account '%s'"), name);
-	}
-
-	ibString GetDescription() const override
-	{
-		return ibMcpText("The accounts of this installation - who exists, what roles they hold and which "
-			"language they read in, which together decide what each may see and how they are "
-			"spoken to. A name gives one account; `full` gives every account with its roles and "
-			"language in a single answer, instead of asking again once per person.");
-	}
-
-	const std::vector<ibMcpArgument>& Arguments() const override
-	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgName(), ArgFull() };
-		return s_arguments;
-	}
-
-	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
-	{
-		const ibString name = ArgName().Text(params);
-
-		if (name.IsEmpty()) {
-
-			const bool full = ArgFull().Flag(params);
-
-			std::vector<ibUserInfo::Brief> accounts;
-			try {
-				accounts = ibUserInfo::ListAll();
-			}
-			catch (const ibBackendInterruptException&) {
-				throw;
-			}
-			catch (const ibCoreException& err) {
-				refusal = ibString::Format(
-					_("The user list could not be read: %s"), err.GetErrorDescription());
-				return false;
-			}
-
-			std::vector<ibDataValue> users;
-			for (const ibUserInfo::Brief& brief : accounts) {
-				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-				entry->SetValue(ibT("name"), brief.m_strUserName);
-				if (!brief.m_strUserFullName.IsEmpty()
-					&& brief.m_strUserFullName != brief.m_strUserName)
-					entry->SetValue(ibT("fullName"), brief.m_strUserFullName);
-
-				// THE SAME FACTS THE SINGLE-ACCOUNT BRANCH GIVES, read the same way. Written as
-				// one helper below rather than twice, because two renderings of one account are
-				// two chances to report it differently.
-				if (full)
-					DescribeAccount(ibUserInfo::Read(brief.m_strUserName), *entry);
-
-				users.push_back(ibDataValue::Child(entry));
-			}
-
-			result.AddField(ibT("count"), ibDataValue::Int((std::int64_t)users.size()));
-			result.AddField(ibT("users"), ibDataValue::Array(users));
-
-			// AN EMPTY TABLE IS A MODE, NOT AN ABSENCE. With no accounts at all the
-			// installation is open to anyone, and reading "no users" as "the list
-			// failed" would be exactly backwards.
-			if (users.empty())
-				result.SetValue(ibT("note"),
-					ibMcpText("No accounts at all - this installation opens without asking who you are."));
-
-			return true;
-		}
-
-		const ibUserInfo info = ibUserInfo::Read(name);
-		if (!info.IsOk()) {
-			refusal = ibString::Format(ibMcpText("No account named '%s'."), name);
-			return false;
-		}
-
-		result.SetValue(ibT("name"), info.m_strUserName);
-		if (!info.m_strUserFullName.IsEmpty())
-			result.SetValue(ibT("fullName"), info.m_strUserFullName);
-
-		DescribeAccount(info, result);
-
-		return true;
-	}
-
-private:
-
-	// ⭐ ONE ACCOUNT, DESCRIBED ONCE. The list and the single-account answer say the same things
-	// about a person, so they say them from the same place — the alternative is two renderings
-	// that agree today.
-	static void DescribeAccount(const ibUserInfo& info, ibDataNode& into)
-	{
-		if (!info.IsOk())
-			return;
-
-		std::vector<ibDataValue> roles;
-
-		for (const ibString& name : ibMcpRoleNames(info))
-			roles.push_back(ibDataValue::String(name));
-
-		into.AddField(ibT("roles"), ibDataValue::Array(roles));
-
-		// NO ROLES IS THE MOST PERMISSIVE STATE, not the least, and it is worth a
-		// sentence because it reads the other way round at first glance.
-		if (roles.empty())
-			into.SetValue(ibT("rolesNote"),
-				ibMcpText("No roles are assigned - nothing narrows what this account may do."));
-
-		if (info.IsSetLanguage()) {
-			into.SetValue(ibT("language"), ibMcpLanguageName(info));
-			into.SetValue(ibT("languageCode"), info.m_strLanguageCode);
-		}
-	}
-};
-
-MCP_TOOL_REGISTER_STUDIO(ibMcpToolUserList);
 
 //---------------------------------------------------------------------------
 // session_list

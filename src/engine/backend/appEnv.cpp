@@ -46,13 +46,8 @@ ibMetaDataApplicationBase* ActiveMetaData()
 
 ibDebuggerServer* DebugServer()
 {
-	// Chained accessor: debugger lives on metadata (no metadata → no
-	// debugger). When metadata is moved under appData ownership the
-	// chain collapses to one short-circuit-on-null line.
-	//
-	// TODO: switch to `auto* md = ActiveMetaData(); return md ?
-	// md->GetDebugServer() : nullptr;` once metadata refactor lands
-	// and ibMetaDataApplicationBase exposes GetDebugServer().
+	// (The server is the base's now — ibApplicationInstance::m_debugServer; the hot path reads the `debugServer`
+	// macro, and this facade has no caller.)
 	return nullptr;
 }
 

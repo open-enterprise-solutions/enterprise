@@ -8,6 +8,7 @@
 
 #include "backend/appData.h"                       // appData->StudioMode(), GetJobManager
 #include "backend/metaData.h"
+#include "backend/metadataApplication.h"                // ibMetaDataApplicationBase — the application a run works in
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/userInfo.h"                        // ibUserInfo — the identity the job inherits
 #include "backend/job/jobManager.h"                  // ibJobManager / ibJobDescription
@@ -47,15 +48,26 @@ namespace {
 // already answered that by picking this entry. The row is loaded once, the handler is called with
 // its reference, and the run is stamped on the object that was loaded — the same two steps the
 // card's button performs, in the same order.
-bool RunParameterizedRowBody(ibSession* session, const ibValueMetaObjectParameterizedJob* metaJob,
-	const ibGuid& rowGuid)
+bool RunParameterizedRowBody(ibSession* session, const ibGuid& jobKey, const ibGuid& rowGuid)
 {
 	// EVERY refusal below THROWS rather than returning quietly. A returned false means "nothing
 	// left to do" — the dosage answer — so using it for "I could not run at all" would make a
 	// broken job indistinguishable from a finished one: Succeeded in the list, a line in the
 	// journal, and nothing executed.
-	if (session == nullptr || metaJob == nullptr)
+	if (session == nullptr)
 		ibBackendException::Error(_("the job has no session"));
+
+	// ⭐ THE JOB IS THE RUN'S APPLICATION'S — found there by its key, never held from the one that declared the row
+	// (an update replaces the base's application while the entry stays; RunScheduledJobBody says the same). A job
+	// it no longer has takes the row's entry with it, as there.
+	const ibMetaDataApplicationBase* const metaData = session->GetMetaData();
+	const ibValueMetaObjectParameterizedJob* const metaJob = metaData != nullptr
+		? metaData->FindAnyObjectByFilter<ibValueMetaObjectParameterizedJob>(jobKey, true) : nullptr;
+	if (metaJob == nullptr || !metaJob->IsAllowed()) {
+		if (ibJobManager* const manager = metaData != nullptr ? ibApplicationInstance::GetJobManager() : nullptr)
+			manager->Unregister(manager->FindNameByKey(rowGuid));
+		ibBackendException::Error(_("the application the run works in has no such job; its schedule is withdrawn"));
+	}
 	if (!rowGuid.isValid())
 		ibBackendException::Error(_("the job row is missing"));
 
@@ -249,12 +261,11 @@ bool ibValueMetaObjectParameterizedJob::RegisterRow(const ibGuid& objGuid, bool 
 	if (user.IsOk())
 		desc.m_runAsUser = ibGuid(user.m_strUserGuid);
 
-	// The metaobject outlives every run of it (the manager is torn down before the metadata is),
-	// so capturing `this` is safe — and the withdrawal on close closes the window regardless.
-	const ibValueMetaObjectParameterizedJob* metaJob = this;
+	// The job's KEY, not `this`: the run finds the job in its own application (RunParameterizedRowBody).
+	const ibGuid jobKey = GetGuid();
 	const ibGuid rowGuid = objGuid;
-	desc.m_body = [metaJob, rowGuid](ibSession* session) {
-		return RunParameterizedRowBody(session, metaJob, rowGuid);
+	desc.m_body = [jobKey, rowGuid](ibSession* session) {
+		return RunParameterizedRowBody(session, jobKey, rowGuid);
 	};
 
 	if (!manager->Register(std::move(desc))) {
@@ -358,19 +369,4 @@ bool ibValueMetaObjectParameterizedJob::RegisterJobs()
 	return true;
 }
 
-bool ibValueMetaObjectParameterizedJob::UnregisterJobs()
-{
-	if (appData == nullptr || appData->StudioMode())
-		return true;
-
-	ibJobManager* const manager = ibApplicationInstance::GetJobManager();
-	if (manager == nullptr)
-		return true;
-
-	// Withdraw by PREFIX — the rows were registered as "<JobName>.<rowGuid>", and by the time a
-	// application closes the table may no longer be readable. Asking the manager what it holds
-	// is both cheaper and safe.
-	manager->UnregisterByPrefix(GetJobName() + ibT("."));
-	return true;
-}
 
