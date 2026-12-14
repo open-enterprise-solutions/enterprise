@@ -27,18 +27,20 @@ class FRMCLIENT_API ibCommunicator {
 public:
 
 	explicit ibCommunicator(std::unique_ptr<ibProtocolConnection> connection);
-	// Logged out, when it was logged in.
+	// Logged out, when it holds a client.
 	~ibCommunicator();
 
-	// login {User, Password, Mode, Protocol} — the client's id and the protocol both speak taken, the token when the
-	// server offers one, and the first frame; the answer given back as it came, for its events (a start may say
-	// something, or ask).
+	// connect {Mode, Protocol} (protocol 11) — the client made, its session anonymous: its id and the protocol both speak
+	// taken, and the names the login window offers, in `names`. A connection the server closed (a socket nobody connected
+	// on in its time, or one a client went with) is opened again first: a connect is where a client begins.
+	bool Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibString>& names, ibProtocol::ibRefusal& refusal, ibString& error);
+	// login {Client, User, Password} — the person let into the client connect made, once: the token when the server
+	// offers one, and the first frame; the answer given back as it came, for its events (a start may say something, or
+	// ask). Refused, the client is gone with it, and nothing of it is kept: the next try connects again.
 	// `schemas` — those the client would read right after it (Read): answered beside the frame, each with its Schema; one
 	// the person may not read is left out, and the client asks for it.
-	bool Login(const ibString& user, const ibString& password, ibProtocol::ibLogin::ibMode mode, ibProtocolNode& result,
-		ibProtocol::ibRefusal& refusal, ibString& error, const std::vector<ibProtocol::ibSchema::ibKind>& schemas = {});
-	// users {} — the names the login window offers, asked before the login.
-	bool Users(std::vector<ibString>& names, ibProtocol::ibRefusal& refusal, ibString& error);
+	bool Login(const ibString& user, const ibString& password, ibProtocolNode& result, ibProtocol::ibRefusal& refusal,
+		ibString& error, const std::vector<ibProtocol::ibSchema::ibKind>& schemas = {});
 	void Logout();
 
 	// Any other call, the client and the frame held named for it (Client, Since). An answer that is a frame (it
@@ -80,7 +82,8 @@ public:
 	// (CarryPending) — the answer's current row is the cursor's. Never with a frame. A call it lost is not sent again.
 	bool Fetch(const ibProtocolNode& params, ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error);
 
-	bool            IsLoggedIn() const { return !m_client.IsEmpty(); }
+	// Let in — the login drew its first frame; a client connect made and nobody logged into has none.
+	bool            IsLoggedIn() const { return m_number != 0; }
 	const ibString& GetClient() const { return m_client; }
 	int             GetProtocol() const { return m_protocol; }
 

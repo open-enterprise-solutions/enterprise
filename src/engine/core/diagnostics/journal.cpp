@@ -104,11 +104,9 @@ void ibTechJournal::Open(const ibString& exeName)
 	// by then the person asking is not at the machine any more. So the run announces itself —
 	// binary, version, toolchain, platform, process, start time — before anything can go wrong.
 	Write(ibJournalMark::Info, ibT("start"), ibString::Format(
-		ibT("%s %d.%d.%d build %d (%s, %s, built %s %s)"),
+		ibT("%s %s build %d (%s, %s, built %s %s)"),
 		exeName,
-		OES_VERSION_MAJOR,
-		OES_VERSION_MINOR,
-		OES_VERSION_RELEASE,
+		FormatVersion(GetBuildVersion()),
 		// THE BUILD NUMBER — the compile itself, not the product version. Two binaries carrying
 		// `2.0.0` are the same release and may be different code; this is what tells them apart in
 		// a report. The SAME number the About box shows, deliberately: a person reading the journal

@@ -7,6 +7,7 @@
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include <cstring>
+#include <vector>
 
 #include "core/serialize/dataBuilder.h"
 
@@ -235,6 +236,36 @@ TEST(DataNode, ANodesId_PastThirtyTwoBits_ComesBackWhole) {
 	ibDataNode set;
 	set.SetMetaId(id);
 	EXPECT_EQ(set.GetMetaId(), id);
+}
+
+// ⭐ A NODE READ OUT, WALKED CHILD BY CHILD AS HANDLES: the first handle makes it a root of its own, and the rest of the
+// walk — read out before — is still found where it lies. A form's layout read out of its blob was walked so, and the
+// second child's handle read past the bytes (2026-12-11).
+TEST(DataNode, AWalkOverANodeReadOut_TakesEveryChildAsAHandle) {
+	ibDataNode outer(1001, 1);
+	ibDataNode& inner = outer.Child(ibT("Form"));
+	inner.SetValue(ibT("Name"), ibString(wxT("Form")));
+	for (std::int64_t id = 2; id <= 4; ++id)
+		inner.AddChild(2002, id).AddChild(3003, id * 10);
+	ibDataNode form = *outer.FindChild(ibT("Form"));
+
+	std::vector<ibDataNode*> grandchildren;
+	for (const ibDataNode& child : form.Children()) {
+		ibDataNode& handle = form.Handle(child);
+		EXPECT_EQ(handle.GetMetaId(), child.GetMetaId());
+		for (const ibDataNode& grandchild : handle.Children()) {
+			ibDataNode& deeper = handle.Handle(grandchild);
+			EXPECT_EQ(deeper.GetMetaId(), child.GetMetaId() * 10);
+			grandchildren.push_back(&deeper);
+		}
+	}
+	ASSERT_EQ(grandchildren.size(), 3u);
+
+	// …and filled where it lies: in the node read out, not in the one it was read out of.
+	grandchildren.back()->SetField(ibT("Visible"), ibDataValue::Bool(false));
+	EXPECT_TRUE(form.Children()[2].Children()[0].Has(ibT("Visible")));
+	EXPECT_EQ(form.Children()[2].Children()[0].GetMetaId(), 40);
+	EXPECT_FALSE(outer.FindChild(ibT("Form"))->Children()[2].Children()[0].Has(ibT("Visible")));
 }
 
 // Optimistic cursor: out-of-order access still resolves; absent name defaults.

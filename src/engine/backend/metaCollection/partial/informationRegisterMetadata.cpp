@@ -39,7 +39,7 @@ ibTotalsPeriod ibValueMetaObjectInformationRegister::GetPeriodicityUnit() const
 	}
 }
 
-ibValueMetaObjectFormBase* ibValueMetaObjectInformationRegister::GetDefaultFormById(const ibFormId& id) const
+ibValueMetaObjectFormBase* ibValueMetaObjectInformationRegister::GetDefaultFormById(const ibFormType& id) const
 {
 	if (id == eFormRecord && m_propertyDefFormRecord->GetValueAsInteger() != ibNOT_FOUND) {
 		return FindFormObjectByFilter(m_propertyDefFormRecord->GetValueAsInteger());
@@ -298,12 +298,12 @@ void ibValueMetaObjectInformationRegister::OnCreateFormObject(ibValueMetaObjectF
 	if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormRecord
 		&& m_propertyDefFormRecord->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormRecord->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormRecord, metaForm->GetAppMetaId());
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == ibNOT_FOUND)
 	{
-		m_propertyDefFormList->SetValue(metaForm->GetAppMetaId());
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, metaForm->GetAppMetaId());
 	}
 }
 
@@ -312,12 +312,12 @@ void ibValueMetaObjectInformationRegister::OnRemoveMetaForm(ibValueMetaObjectFor
 	if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormRecord
 		&& m_propertyDefFormRecord->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormRecord->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormRecord, ibNOT_FOUND);
 	}
 	else if (metaForm->GetTypeForm() == ibValueMetaObjectInformationRegister::eFormList
 		&& m_propertyDefFormList->GetValueAsInteger() == metaForm->GetAppMetaId())
 	{
-		m_propertyDefFormList->SetValue(ibNOT_FOUND);
+		ibPropertyGate::SetValue(this, m_propertyDefFormList, ibNOT_FOUND);
 	}
 }
 
@@ -353,7 +353,7 @@ ibValuePtr<ibValueRecordManagerObject> ibValueMetaObjectInformationRegister::Cre
 	return ibValuePtr<ibValueRecordManagerObject>(new ibValueRecordManagerObjectInformationRegister(this, uniqueKey));
 }
 
-ibSourcePtr<ibSourceDataObject> ibValueMetaObjectInformationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormId& form_id) const
+ibSourcePtr<ibSourceDataObject> ibValueMetaObjectInformationRegister::CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const
 {
 	switch (form_id)
 	{

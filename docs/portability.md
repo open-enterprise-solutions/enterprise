@@ -31,6 +31,10 @@ even where all three are 64 bits wide. MSVC hides this: on Windows `int64_t`, `w
   (`int`, `long`, `long long` and unsigned twins), not over `<cstdint>` aliases. No two of those
   collide on any platform we target, so one set of declarations binds everywhere — this is what
   `ibNumber` does.
+- The other way round, a **template keyed on the type** has a specialization for `std::int64_t`
+  alone — a data node's `SetValue` / `GetValue` (`ibDataCodec`): a `long long` handed to it
+  compiles on Windows and is an incomplete type on LP64. Spell a 64-bit number as `std::int64_t`
+  or its id family (`ibQueryId`, `ibAppMetaId`, …), never `long long` (2026-12-09).
 - Converting ms to `wxDateTime` goes through `wxLongLong`, never implicitly.
 
 #### ⚠ A DEBT THIS RULE ALREADY NAMES — the Firebird status vector, walked as `long*`
@@ -104,12 +108,17 @@ so a method of that enclosing class may not default an argument to `Nested{}` or
 spelling fixes it — the type has to move to namespace scope. `ibDbTxOptions` did, keeping an
 in-class alias so `ibDatabaseLayer::ibTxOptions` still reads the same.
 
-### 1.5a A ternary may not mix `wxString` with `const wxChar*`
+### 1.5a A ternary's two branches are one type
 
 ```cpp
 return projection.m_expr ? ibRenderQueryExpr(*projection.m_expr) : wxEmptyString;   // MSVC only
 return Chance(2) ? SafeName() : s_reserved[i];                                      // MSVC only
+return found.has_value() ? found->AsArray() : std::vector<ibDataValue>();          // MSVC only: a range and a vector
 ```
+
+Two classes as well as a class and a pointer: `AsArray()` is an `ibDataRange`, not the vector it reads into, and
+`oes_tests` stopped building on Linux and macOS over one such line (2026-12-11, #841). Copy the range into the vector
+first, or return early.
 
 MSVC picks a conversion and moves on. **GCC** refuses outright — *"operands to `?:` have different
 types `wxString` and `const wxChar*`"* — and **Clang** refuses for the opposite reason, that it can

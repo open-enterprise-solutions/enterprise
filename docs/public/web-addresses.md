@@ -26,7 +26,8 @@ base, as it came, and writes back what the base answers.
 | Kind | Entry | Answers |
 |---|---|---|
 | `HTTPService` | kept; offered for each HTTP service at `es/<RootURL>` | the service's module, a session per request ([http-services.md](http-services.md)) |
-| `MCP` | a session's only, registered from the browser's **Tools → Options…** at `mcp/<…>` | that person's assistant, `POST` with `Authorization: Bearer <key>` ([client-protocol.md](client-protocol.md#the-assistant)) |
+| `MCP` | a session's, registered from the browser's **Tools → Options…** at `mcp/<…>` | that person's assistant, `POST` with `Authorization: Bearer <key>` ([client-protocol.md](client-protocol.md#the-assistant)) |
+| `MCP` | kept; offered at `mcp` | an assistant from outside, signed in as one of the base's users ([below](#an-assistant-from-outside)) |
 
 A path is segments of letters, digits and `. _ ~ -`, with no slash at either end; the first segment is
 never `client`. Two entries never have the same path. A kind nobody registered is refused, and so is an
@@ -39,6 +40,32 @@ entry its kind does not take.
   **Remove**.
 - Over MCP, in the studio: `address_list`, `address_register`, `address_unregister`.
 - On the wire: the client protocol's `addresses` and `serve` ([client-protocol.md](client-protocol.md#web-addresses)).
+
+## An assistant from outside
+
+An assistant with nobody at it - a claude.ai connector, any MCP client that signs in - works at the
+base's own MCP address, `https://server/trade/mcp`, as one of the base's users.
+
+- **Signing in** is OAuth 2.1 as MCP asks it. A call with no token is 401, its `WWW-Authenticate`
+  naming `.well-known/oauth-protected-resource`; the server's metadata is at
+  `.well-known/oauth-authorization-server`, under the address and at the site's root
+  (`/.well-known/oauth-authorization-server/trade/mcp`); no OpenID discovery, no ID token. Under the address:
+  `register` (dynamic registration, public clients), `authorize`, `token`.
+- **The person** signs in on the base's own page with a user's name and password. The account's roles
+  must give *External connection* and *Assistant*; reading the data needs *Data assistant* too.
+- **PKCE with S256** is required. A client is sent back only to an address it registered: `https`
+  anywhere, `http` to this machine on any port.
+- **Tokens:** an access token lasts an hour; a refresh token is good once and gives a new pair. A grant
+  that nobody renews for 30 days is forgotten. The base keeps the tokens' digests only (`sys_settings`,
+  *Web*), so a token one application server issued works at every other.
+- **Each grant works in a session of its own**, of the kind *Assistant* in Active Users. The session
+  ends after 30 minutes idle and the grant stays. Ending the session from Active Users ends the grant;
+  the assistant signs in again. If the account is removed, the grant goes with it.
+- **Every call** asks for both rights again. No window: tools that open one (`report_show`,
+  `window_run`) are refused, and no greeting comes first.
+- **To stop an assistant:** end its session in Active Users, take either right off the account's roles,
+  remove the account, or remove the address.
+- **HTTPS:** the web server's own TLS, or a proxy in front that sets `X-Forwarded-Proto: https`.
 
 ## The web server's side
 

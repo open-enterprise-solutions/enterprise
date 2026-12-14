@@ -298,6 +298,12 @@ bool ibIsMcpInApplication()
 	return session != nullptr && session->GetKind() != ibSessionKind::Studio;
 }
 
+bool ibIsMcpWatched()
+{
+	const ibSession* const session = ibSession::Current();
+	return session == nullptr || session->GetKind() != ibSessionKind::Assistant;
+}
+
 ibFailureToCaller::ibFailureToCaller(ibSession* session) : m_session(session)
 {
 	m_session->SetProcessingBackendError(true);

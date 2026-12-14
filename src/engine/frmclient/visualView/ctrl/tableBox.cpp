@@ -71,7 +71,7 @@ public:
 class ibViewTableColumnObject : public ibDataViewColumn {
 public:
 
-	ibViewTableColumnObject(const ibValueModelTableBoxColumn& column, ibDataViewRenderer* renderer, unsigned int modelColumn)
+	ibViewTableColumnObject(const ibValueModelTableBoxColumn& column, ibDataViewRenderer* renderer, ibModelId modelColumn)
 		: ibDataViewColumn(wxEmptyString, renderer, modelColumn, ibDVC_DEFAULT_WIDTH,
 			wxALIGN_CENTER, wxDATAVIEW_COL_REORDERABLE), m_column(column) {}
 
@@ -376,7 +376,7 @@ void ibValueModelTableBox::UpdateState(const ibProtocolNode& state, const ibProt
 		const long long currentColumn = state.GetInt(ibProtocol::ibForm::ibTable::CurrentColumn);
 		for (unsigned int idx = 0; currentColumn != 0 && idx < m_dataView->GetColumnCount(); ++idx) {
 			ibDataViewColumn* const column = m_dataView->GetColumn(idx);
-			if (static_cast<long long>(column->GetModelColumn()) == currentColumn) {
+			if (column->GetModelColumn() == currentColumn) {
 				m_currentColumn = currentColumn;
 				m_dataView->SetCurrentColumn(column);
 				break;
@@ -459,7 +459,7 @@ void ibValueModelTableBox::OpenEditor(const ibProtocolNode& edit)
 	const long long columnId = edit.GetInt(ibProtocol::ibForm::ibTable::Column);
 	for (unsigned int idx = 0; idx < m_dataView->GetColumnCount(); ++idx) {
 		const ibDataViewColumn* const column = m_dataView->GetColumn(idx);
-		if (static_cast<long long>(column->GetModelColumn()) == columnId) {
+		if (column->GetModelColumn() == columnId) {
 			m_dataView->EditItem(row, column);
 			return;
 		}
@@ -566,7 +566,7 @@ void ibValueModelTableBox::SendCursor(const ibDataViewItem& item, const ibDataVi
 		return;
 
 	const long long handle = ibViewTableModel::HandleOf(item);
-	const long long columnId = column != nullptr ? static_cast<long long>(column->GetModelColumn()) : 0;
+	const long long columnId = column != nullptr ? column->GetModelColumn() : 0;
 	if (handle == 0 || (handle == m_currentRow && columnId == m_currentColumn))
 		return;
 	ibJournalInfo(wxT("table"), wxT("the cursor moved to %lld, column %lld, the current row %lld"), handle,
@@ -599,7 +599,7 @@ void ibValueModelTableBox::OnItemActivated(ibDataViewEvent& event)
 		? event.GetDataViewColumn() : m_dataView->GetCurrentColumn();
 	if (column != nullptr) {
 		m_currentRow = handle;
-		m_currentColumn = static_cast<long long>(column->GetModelColumn());
+		m_currentColumn = column->GetModelColumn();
 	}
 
 	// The desktop's ActivateRow: an editable cell opens here, at once, as F2 opens it (EditCurrentRow) — and its Input
@@ -633,7 +633,7 @@ void ibValueModelTableBox::OnItemEditingStarted(ibDataViewEvent& event)
 {
 	const ibDataViewColumn* const column = event.GetDataViewColumn();
 	m_editRow = ibViewTableModel::HandleOf(event.GetItem());
-	m_editColumn = column != nullptr ? static_cast<long long>(column->GetModelColumn()) : 0;
+	m_editColumn = column != nullptr ? column->GetModelColumn() : 0;
 	m_awaitEdit = false;
 
 	// The typing started: the server takes the cell (its Edit) — the object is modified, nothing is committed.
@@ -715,7 +715,7 @@ void ibValueModelTableBox::OnColumnReordered(ibDataViewEvent& event)
 	std::function<void(ibValueFrame*)> find = [&](ibValueFrame* control) {
 		for (unsigned int idx = 0; idx < control->GetChildCount(); idx++) {
 			ibValueFrame* const child = control->GetChild(idx);
-			if (child->GetControlId() == static_cast<long long>(column->GetModelColumn()))
+			if (child->GetControlId() == column->GetModelColumn())
 				columnObject = child;
 			else if (child->GetColumnHolder() == holderGroup)
 				holder = child;
@@ -896,7 +896,7 @@ void ibValueModelTableBoxColumn::Create(wxWindow* /*parent*/, const ibProtocolNo
 	case ibProtocol::ibForm::ibProperty::ibColumnView::Label: renderer = new ibViewCellRenderer(*this); break;
 	default:                                                 renderer = new ibViewCellRendererInput(*this); break;
 	}
-	m_column = new ibViewTableColumnObject(*this, renderer, static_cast<unsigned int>(node.GetInt(ibProtocol::ibForm::ControlId)));
+	m_column = new ibViewTableColumnObject(*this, renderer, node.GetInt(ibProtocol::ibForm::ControlId));
 	if (ibDataViewColumnGroup* const holder = GetParent() != nullptr ? GetParent()->GetColumnHolder() : nullptr)
 		holder->AppendColumn(m_column);
 }

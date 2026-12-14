@@ -107,10 +107,10 @@ TEST(ClsidTest, CodeNamesKindAndMetaclass) {
 }
 
 // --- a package's number is folded from its guid: the same in every base and on every platform, so pinned to the
-//     number, and always one a package may hold — from 1 up, below 2^24 ---
+//     number, and always one a package may hold — from 1 up, below 2^21 ---
 TEST(ClsidTest, APackageNumberIsFoldedFromItsGuid) {
-    EXPECT_EQ(make_packageId(ibGuid(std::array<unsigned char, 16>{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 })), 6432882);
-    EXPECT_EQ(make_packageId(ibGuid(std::array<unsigned char, 16>{})), 2074087);
+    EXPECT_EQ(make_packageId(ibGuid(std::array<unsigned char, 16>{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 })), 580714);
+    EXPECT_EQ(make_packageId(ibGuid(std::array<unsigned char, 16>{})), 2045814);
     for (int count = 0; count < 1000; ++count) {
         const ibPackageId number = make_packageId(ibNewUniqueGuid);
         EXPECT_GE(number, 1);

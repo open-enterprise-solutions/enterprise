@@ -29,7 +29,8 @@ class ibVListBoxComboPopup;
 // ibComboBox: a combination of a value area, a drop button and a popup list
 // ----------------------------------------------------------------------------
 
-class DESKGUI_API ibComboBox : public ibComboCtrl, public wxItemContainer
+// …on wx's wxWindowWithItems, as wx's wxComboBox: the window's client data and an item's are told apart there.
+class DESKGUI_API ibComboBox : public wxWindowWithItems<ibComboCtrl, wxItemContainer>
 {
 public:
     // ctors and such

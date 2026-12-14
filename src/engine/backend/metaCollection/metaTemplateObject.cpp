@@ -10,6 +10,7 @@
 #include "backend/propertyManager/property/variant/variantTemplate.h"   // the kind it was, told by the old cell
 #include "backend/metaCollection/partial/dataReport.h"     // the owner a composer may have, told about its default composer
 #include "backend/system/value/valueSpreadsheet.h"         // what a spreadsheet's code is handed
+#include "backend/backend_picture.h"                       // ibBackendPicture::GetServerPicture — an application's picture as it is now
 #include "backend/system/value/valueDataComposition.h"     // …and a composer's; g_valueDataCompositionCLSID — what a composer column holds
 
 //***********************************************************************
@@ -19,6 +20,12 @@
 const ibTemplateProvider& ibValueMetaObjectTemplateBase::GetTemplateProvider() const
 {
 	return ibTemplateProvider::Get(GetTemplateDesc().GetType());
+}
+
+bool ibValueMetaObjectTemplateBase::OnAfterRunMetaObject(int flags)
+{
+	return GetTemplateProvider().OnAfterRunMetaObject(this, flags)
+		&& ibValueMetaObject::OnAfterRunMetaObject(flags);
 }
 
 // ⭐ THE DESCRIPTION SERIALISES ITSELF, WHOLE — its kind, and the schema of that kind by the schema's own rules
@@ -63,12 +70,6 @@ bool ibValueMetaObjectTemplate::OnSaveMetaObject(int flags)
 {
 	return GetTemplateProvider().OnSaveMetaObject(this, flags)
 		&& ibValueMetaObjectTemplateBase::OnSaveMetaObject(flags);
-}
-
-bool ibValueMetaObjectTemplate::OnAfterRunMetaObject(int flags)
-{
-	return GetTemplateProvider().OnAfterRunMetaObject(this, flags)
-		&& ibValueMetaObjectTemplateBase::OnAfterRunMetaObject(flags);
 }
 
 bool ibValueMetaObjectTemplate::OnReloadMetaObject()
@@ -130,6 +131,29 @@ public:
 
 	virtual void CollectContextMenu(ibValueMetaObjectTemplateBase* metaTemplate, std::vector<ibMetaMenuItem>& items) const override {
 		items.emplace_back(ibMetaMenuKind::Object, ibT("Template"), _("Open template"), metaTemplate);
+	}
+
+	// ⭐ AN APPLICATION'S PICTURE IS READ AS THE APPLICATION HOLDS IT NOW — a template's picture chosen from the
+	// application's is its picture as a control's is (ibSpreadsheetPictureDescription::m_pictureDesc): read anew into the
+	// template's own sheet once the application is run, so whatever shows the template — code's GetTemplate, the studio's
+	// editor, MCP — shows what the application has. Not an edit: the application is not marked modified. One the
+	// application has none of any more keeps the bytes it was given; a template of no kind yet has no sheet.
+	virtual bool OnAfterRunMetaObject(ibValueMetaObjectTemplateBase* metaTemplate, int flags) const override {
+		if (metaTemplate->GetTemplateDesc().GetType() != ibTemplateType::Spreadsheet)
+			return true;
+		ibSpreadsheetDescription& sheet = metaTemplate->GetTemplateDesc().GetSpreadsheetDesc();
+		for (int idx = 0; idx < sheet.GetDrawingCount(); idx++) {
+			ibSpreadsheetDrawingDescription drawing = *sheet.GetDrawingByIdx(idx);
+			ibSpreadsheetPictureDescription& picture = drawing.m_picture;
+			if (drawing.m_type != ibDrawingType_Picture || picture.m_pictureDesc.m_type != ibPictureType::eFromApplication)
+				continue;
+			const ibPicture now = ibBackendPicture::GetServerPicture(picture.m_pictureDesc, metaTemplate->GetMetaData());
+			if (!now.IsOk())
+				continue;
+			picture.SetPicture(picture.m_pictureDesc, now);
+			sheet.SetDrawing(idx, drawing);
+		}
+		return true;
 	}
 
 	virtual ibValue GetDataValue(ibTemplateDescription& templateDesc, const ibMetaData* metaData) const override {
@@ -226,7 +250,7 @@ public:
 	// `ibASSERT(it != m_listObjectValue.end())`. In an application it was masked — an application object is
 	// re-initialised on every CreateObjectValue — and showed itself on an EXTERNAL report, whose object
 	// is prepared ONCE when the container is opened.
-	virtual bool OnAfterRunMetaObject(ibValueMetaObjectTemplate* metaTemplate, int flags) const override {
+	virtual bool OnAfterRunMetaObject(ibValueMetaObjectTemplateBase* metaTemplate, int flags) const override {
 		if ((flags & newObjectFlag) != 0 || (flags & pasteObjectFlag) != 0)
 			metaTemplate->OnReloadMetaObject();
 		return true;

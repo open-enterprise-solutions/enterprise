@@ -202,12 +202,24 @@ class Table extends Control {
 		this.listenPager();
 		// A window grown taller shows more rows than are held past it: read on, and the scrollbar placed again.
 		this.resized = new ResizeObserver(() => {
+			this.drawHeldRows();
 			this.updatePager();
 			this.fill();
 		});
 		this.resized.observe(this.frame);
 		this.listenKeys();
 		this.update(node);
+	}
+
+	/**
+	 * The rows the grid took while it had no height, on a page not on show yet, drawn now that it has one. The grid draws
+	 * itself as it comes into sight, but by its first look at the page: shown before that look, it stayed without rows.
+	 */
+	drawHeldRows() {
+		const holder = this.holder();
+		if (this.table !== null && holder !== null && holder.clientHeight > 0
+			&& holder.querySelector('.tabulator-row') === null && this.table.getDataCount() > 0)
+			this.table.redraw(true);
 	}
 
 	/**

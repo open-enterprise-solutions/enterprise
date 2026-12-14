@@ -18,18 +18,20 @@
 // reference) runs ON the record the SOURCE VIEW it was pressed on names (GetSourceView → GetSourceReference): a table's
 // bar its table's current row, the form's bar or a button the form's — its object's reference, or its main table's
 // current row's. Among tens of tables, each linked to the next, the one whose bar was pressed answers. A non-reference
-// (untyped) command takes no parameter. Returns true + fills `out`; the caller hands it to the command as
-// CommandParameter.
+// (untyped) command takes no parameter. Answers whether the command runs, `out` filled with what it runs on; the caller
+// hands it to the command as CommandParameter.
+// A typed command with NOTHING to run on — a list with no row — is not run at all: pressed, it does nothing, where its
+// handler was handed Undefined and a print module failed on `Ref.Number` ("a variable is not an aggregate object").
 static bool ResolveCommandParameter(const ibSourceDataObject* source, const ibValueMetaObjectCommand* cmd, ibValue& out)
 {
-	if (source == nullptr || cmd == nullptr)
-		return false;
 	const ibTypeDescription& paramType = cmd->GetParameterType();
 	bool wantsRef = false;
 	for (const ibClassId& c : paramType.GetClsidList())
 		if (IsReference(c)) { wantsRef = true; break; }
 	if (!wantsRef)
-		return false;   // untyped / primitive-typed command — no parameter to deliver
+		return true;    // untyped / primitive-typed command — runs with no parameter
+	if (source == nullptr)
+		return false;
 
 	// The parameter type is asked of THAT value.
 	//
@@ -91,11 +93,10 @@ bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& d
 	ibBackendCommandItem* item = nullptr;
 	if (leaf.ConvertToValue(item) && item != nullptr) {
 		ibValue cmdParam;
-		bool hasParam = false;
 		ibValueMetaObjectCommand* cmd = nullptr;
-		if (leaf.ConvertToValue(cmd) && cmd != nullptr)
-			hasParam = ResolveCommandParameter(GetCommandView()->GetSourceView(), cmd, cmdParam);
-		item->Execute(desc.GetCommandType(), gate, hasParam ? &cmdParam : nullptr);
+		if (leaf.ConvertToValue(cmd) && cmd != nullptr && !ResolveCommandParameter(GetCommandView()->GetSourceView(), cmd, cmdParam))
+			return true;   // nothing to run on — no row: the press does nothing
+		item->Execute(desc.GetCommandType(), gate, cmd != nullptr ? &cmdParam : nullptr);
 		return true;
 	}
 	// (3) a STANDARD ACTION — the resolved FRAME (the form / a tablebox) is the action's runtime; run it there.

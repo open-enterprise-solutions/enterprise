@@ -151,15 +151,16 @@ public:
 
 	ibVisualEditorFormCmd(ibVisualEditorNotebook::ibVisualEditor* visualEditor, const ibProtocolNode& before,
 		const ibProtocolNode& after, const ibProtocolNode& patch, long long selectedBefore, long long selectedAfter,
-		const ibProtocolNode& treesBefore, const ibProtocolNode& treesAfter) :
+		const ibProtocolNode& treesBefore, const ibProtocolNode& treesAfter, long long attribute = 0, long long column = 0) :
 		m_visualEditor(visualEditor), m_before(before), m_after(after), m_patch(patch),
-		m_selectedBefore(selectedBefore), m_selectedAfter(selectedAfter), m_treesBefore(treesBefore), m_treesAfter(treesAfter) {
+		m_selectedBefore(selectedBefore), m_selectedAfter(selectedAfter), m_treesBefore(treesBefore), m_treesAfter(treesAfter),
+		m_attribute(attribute), m_column(column) {
 	}
 
 protected:
 
 	virtual void DoExecute() override {
-		m_visualEditor->Draw(m_after, m_treesAfter, m_patch, m_selectedAfter);
+		m_visualEditor->Draw(m_after, m_treesAfter, m_patch, m_selectedAfter, m_attribute, m_column);
 	}
 	virtual void DoRestore() override {
 		m_visualEditor->Draw(m_before, m_treesBefore, ibProtocolNode(), m_selectedBefore);
@@ -176,6 +177,8 @@ private:
 	long long m_selectedAfter;
 	ibProtocolNode m_treesBefore;
 	ibProtocolNode m_treesAfter;
+	long long m_attribute;   // the attribute the answer shows, a column of it — current as the command's form is drawn
+	long long m_column;
 };
 
 /**
@@ -259,20 +262,15 @@ bool ibVisualEditorNotebook::ibVisualEditor::Execute(const ibProtocolNode& reque
 	ibProtocolNode trees;
 	Receive(answer, trees);
 
-	// ⭐ WHERE IT LANDS IS THE ANSWER'S — a control it selects (Selected), drawn so; the attribute it shows (Attribute, a
-	// column of it: Column) the current element once drawn, the one current before let go of: drawn, it was shown again
-	// and left at once (the inspector filled twice a paste, 2026-10-22).
+	// ⭐ WHERE IT LANDS IS THE ANSWER'S, AND THE DRAW LANDS THERE — a control it selects (Selected); the attribute it shows
+	// (Attribute, a column of it: Column), no control selected then.
 	const bool showsAttribute = answer.Has(ibProtocol::ibView::ibFormDesigner::Attribute);
-	if (showsAttribute)
-		m_element = nullptr;
 
 	// …done by the server, which holds the form it answered and wrote it into its metaobject (ibFormDesignView::Fetch):
 	// drawn, not handed back.
 	m_cmdProc.Receive(new ibVisualEditorFormCmd(this, m_formNode, form, ibProtocolNode(), m_selected,
-		showsAttribute ? wxNOT_FOUND : answer.GetInt(ibProtocol::ibView::ibFormDesigner::Selected, m_selected), m_trees, trees));
-	if (showsAttribute)
-		m_attributeTree->SelectAttribute(answer.GetInt(ibProtocol::ibView::ibFormDesigner::Attribute),
-			answer.GetInt(ibProtocol::ibView::ibFormDesigner::Column));
+		showsAttribute ? wxNOT_FOUND : answer.GetInt(ibProtocol::ibView::ibFormDesigner::Selected, m_selected), m_trees, trees,
+		answer.GetInt(ibProtocol::ibView::ibFormDesigner::Attribute), answer.GetInt(ibProtocol::ibView::ibFormDesigner::Column)));
 	m_document->Modify(true);
 	return true;
 }

@@ -119,8 +119,21 @@ ibPicture ibBackendPicture::GetServerPicture(const ibPictureDescription& picture
 		return ctor != nullptr ? ctor->GetClassIcon() : ibPicture();
 	}
 
-	// An application's picture and a file's are made from the bytes they keep — anew, shared with nobody.
-	return CreatePicture(pictureDesc, metaData);
+	// ⭐ A FILE'S AND AN APPLICATION'S ARE THEIR BYTES AS THEY ARE — a window makes its own at the size it shows it (a
+	// client's icon its 16, ibProtocolPicture). Made through CreatePicture, each was scaled to its factory's 16 x 16: a
+	// sheet's picture given by a script (SpreadsheetDrawing.Picture) came out an icon — a file's, then the application's
+	// seal from PictureApplicationLib a blur of one — and so did a picture a client asked for by its id.
+	const ibExternalPictureDescription* kept = nullptr;
+	if (pictureDesc.m_type == ibPictureType::eFromFile)
+		kept = &pictureDesc.m_img_data;
+	else if (pictureDesc.m_type == ibPictureType::eFromApplication && metaData != nullptr && pictureDesc.m_meta_guid.isValid()) {
+		const ibValueMetaObjectPicture* const picture = FindApplicationPicture(*metaData, pictureDesc.m_meta_guid);
+		if (picture != nullptr && picture->IsAllowed())
+			kept = &picture->GetValueAsPictureDesc();
+	}
+	if (kept == nullptr || kept->m_img_buffer.empty())
+		return ibPicture();
+	return ibPicture(ibMemoryBuffer(kept->m_img_buffer.data(), kept->m_img_buffer.size()));
 }
 
 ibDataValue ibBackendPicture::SendPicture(const ibPictureDescription& pictureDesc, const ibMetaData* metaData)

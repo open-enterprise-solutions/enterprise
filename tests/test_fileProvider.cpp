@@ -422,6 +422,28 @@ TEST_F(FileProvider, SaveLoadFiles_MetadataIntoFreshApplication_IsIdempotent)
 	EXPECT_EQ(before, Snapshot());
 }
 
+// A right is no property of its object: changed alone, it is still a change of the object.
+TEST_F(FileProvider, Compare_ARightChangedAlone_ChangesItsObject)
+{
+	ibMetaDataApplicationFile original;
+	const ibValueMetaObject* const role = original.CreateMetaObject(g_metaRoleCLSID, original.GetRootMetaObject(), false);
+	ASSERT_NE(role, nullptr);
+	ASSERT_NE(original.CreateMetaObject(g_metaCatalogCLSID, original.GetRootMetaObject(), false), nullptr);
+	ASSERT_TRUE(original.SaveApplicationToFiles(Directory()));
+
+	ibMetaDataApplicationFile imported;
+	ASSERT_TRUE(imported.LoadApplicationFromFiles(Directory()));
+	ibValueMetaObject* const catalog = imported.GetAnyArrayObject(g_metaCatalogCLSID).front();
+	ASSERT_TRUE(catalog->SetRight(ibT("Read"), role->GetAppMetaId(), false));
+
+	ibMetaDiffStatus status = ibMetaDiffStatus::Same;
+	for (const ibMetaDiffRecord& difference : ibMetaDiffWalker::Walk(
+		original.GetRootMetaObject(), imported.GetRootMetaObject()))
+		if (difference.m_right == catalog)
+			status = difference.m_status;
+	EXPECT_EQ(status, ibMetaDiffStatus::Changed);
+}
+
 // A command's key is the command's own: saved with it and read back with it.
 TEST_F(FileProvider, SaveLoadFiles_ACommandsKey_ReadsBack)
 {

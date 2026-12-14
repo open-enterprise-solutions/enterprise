@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from harness import NAME, STOCK, PageTest, column, group, row, tab
+from harness import NAME, STOCK, PageTest, column, group, row, tab, table
 
 SIDE_BY_SIDE, ONE_UNDER_ANOTHER, IN_CELL = 0, 1, 2
 RIGHT = 0x200
@@ -783,6 +783,35 @@ class ColumnViews(PageTest):
         self.row('Bolt').locator('.tabulator-cell', has_text='Bolt').dblclick()
         page.wait_for_timeout(300)
         self.assertEqual(page.locator('.cell-editor').count(), 0)
+
+
+class RowsWithTheForm(PageTest):
+    """A table's first rows come with its form, and the grid takes them before its page is on show: with no height there
+    is nowhere to draw a row, so they are drawn once the table has one."""
+
+    # The browser's first word on what is in sight, late as a form of many controls makes it: the page is shown before it.
+    LATE_SIGHT = """(() => { const observe = IntersectionObserver.prototype.observe;
+        IntersectionObserver.prototype.observe = function (one) { setTimeout(() => observe.call(this, one), 1000); }; })()"""
+
+    def test_stand_on_a_page_shown_before_the_grid_looked_at_it(self):
+        held = {'NodeType': 'Table', 'ControlId': 700, 'HorizontalStretch': 0, 'VerticalStretch': 0, 'Header': True,
+                'HeaderHeight': 1, 'RowSelectionMode': 1, 'NodeChildren': [column(NAME, 'Name')],
+                'State': {'ViewMode': 2, 'Version': 1, 'Stretch': 12, 'Rows': {'Begin': True, 'End': True, 'NodeChildren': [
+                    {'NodeId': n, 'ReadOnly': True, 'NodeChildren': [{'NodeId': NAME, 'Text': f'Row {n}'}]}
+                    for n in (1, 2, 3)]}}}
+        pages = {'NodeType': 'Pages', 'ControlId': 900, 'State': {'ActivePage': 901, 'Stretch': 12}, 'NodeChildren': [
+            {'NodeType': 'Page', 'ControlId': 901, 'Orient': 8, 'State': {'Title': 'Main'}, 'NodeChildren': []},
+            {'NodeType': 'Page', 'ControlId': 902, 'Orient': 8, 'State': {'Title': 'Goods'}, 'NodeChildren': [held]}]}
+        # The first document brings the notebook's own code in: the second's page is out of sight from the start.
+        page = self.start({'tabs': [{'title': 'First', 'controls': [pages], 'table': table()}]},
+                          before=lambda page: page.add_init_script(self.LATE_SIGHT))
+        page.locator('wa-tab[panel="902"]').wait_for()
+        page.evaluate('(one) => window.fake.open(one)', {'title': 'Second', 'controls': [pages], 'table': table()})
+        second = page.locator('oes-table[data-control="700"]').nth(1)
+        second.locator('.tabulator-tableholder').wait_for(state='attached')
+        page.locator('wa-tab[panel="902"]').nth(1).click()
+        page.wait_for_timeout(1500)
+        self.assertEqual(second.locator('.tabulator-row').count(), 3)
 
 
 if __name__ == '__main__':

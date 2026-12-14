@@ -74,6 +74,22 @@ class FRMCLIENT_API ibValueEnumSpreadsheetFitMode :
 private:
 };
 
+// …and how a drawing's picture fills its box (ibSpreadsheetPictureDescription).
+class FRMCLIENT_API ibValueEnumSpreadsheetPictureSize :
+	public ibValueEnumeration<ibSpreadsheetPictureSize> {
+	public:
+
+	ibValueEnumSpreadsheetPictureSize() : ibValueEnumeration() {}
+
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibSpreadsheetPictureSize::ibPictureSize_Stretch, ibT("Stretch"), _("Stretch"));
+		AddEnumeration(ibSpreadsheetPictureSize::ibPictureSize_Proportional, ibT("Proportional"), _("Proportional"));
+		AddEnumeration(ibSpreadsheetPictureSize::ibPictureSize_Natural, ibT("Natural"), _("Natural size"));
+	}
+
+private:
+};
+
 class FRMCLIENT_API ibValueEnumSpreadsheetBorder :
 	public ibValueEnumeration<ibSpreadsheetPenStyle> {
 	public:

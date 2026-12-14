@@ -227,7 +227,7 @@ public:
 	virtual ~ibStandardCommandSource() = default;
 
 	//support action
-	virtual ibStandardCommandSet GetStandardCommands(const ibFormId& formType) = 0;
+	virtual ibStandardCommandSet GetStandardCommands(const ibFormType& formType) = 0;
 
 	// execute action
 	virtual void CallAsAction(const ibActionId& lNumAction, class ibBackendValueForm* srcForm) = 0;
@@ -244,7 +244,7 @@ public:
 class ibStandardCommandTabular {
 public:
 	virtual ~ibStandardCommandTabular() {}
-	virtual void GetCommandCollection(const ibFormId& formType, std::vector<ibCommandItem>& commands) const = 0;
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const = 0;
 	// Runs the command by id against the CURRENT ROW; srcForm is the form that invoked it. (The Edit command DOES
 	// arrive here — its id still carries eStartEditingFlag, baked into the model's enum — so a list opens its object
 	// form; the front then ALSO opens the inline editor. See eStartEditingFlag above + the TableBox's CallAsAction.)

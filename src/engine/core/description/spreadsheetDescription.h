@@ -5,6 +5,8 @@
 #include "core/fstring.h"
 #include "core/graphics/colour.h"
 #include "core/graphics/font.h"
+#include "core/graphics/picture.h"   // a drawing's picture is its bytes (ibSpreadsheetPictureDescription)
+#include "core/description/pictureDescription.h"   // …and where they come from, as a control's picture says it
 #include "core/localization/localization.h"   // a cell's text holds every language (IsEmptyCell)
 
 #include <functional>      // the width a text takes, measured by whoever lays it out (IsCellWrapped)
@@ -13,6 +15,7 @@
 #include <new>             // …and each cell is made in place inside its block
 #include <vector>
 #include <cstdint>
+#include <cstring>         // a picture compared by its bytes
 #include <algorithm>
 
 ////////////////////////////////////////
@@ -356,6 +359,128 @@ struct ibSpreadsheetColSizeDescription
 	unsigned int m_width = 0;
 };
 
+// ⭐ HOW A PICTURE FILLS ITS PLACE — the box of the drawing it is in (ibSpreadsheetDrawingDescription). The number is what
+// a sheet stores: appended, never inserted.
+enum ibSpreadsheetPictureSize {
+	ibPictureSize_Stretch = 0,        // over the whole place, its sides as the place's
+	ibPictureSize_Proportional = 1,   // as large as the place lets it with its own sides kept, in the middle of it
+	ibPictureSize_Natural = 2         // at its own size from the place's top left corner, cut at the place's edges
+};
+
+// A point of the sheet: a cell's top left corner and how far past it, in the sheet's pixels — the units of its row heights
+// and column widths. An offset larger than its cell runs on into the next ones: the point is where the sum ends.
+struct ibSpreadsheetAnchor {
+	int m_row = 0, m_col = 0;
+	int m_rowOffset = 0, m_colOffset = 0;
+
+	bool operator == (const ibSpreadsheetAnchor& rhs) const {
+		return m_row == rhs.m_row && m_col == rhs.m_col
+			&& m_rowOffset == rhs.m_rowOffset && m_colOffset == rhs.m_colOffset;
+	}
+};
+
+// ⭐ WHAT A DRAWING SHOWS — its TYPE. What every drawing has is its box's (ibSpreadsheetDrawingDescription); what it shows
+// is its type's content, kept apart from the box and read by its type, so a type is added — a text, a chart — with no
+// change to how a drawing is kept, and a reader that does not know a type steps over it. The number is what a sheet
+// stores: appended, never inserted.
+// Of the width it is written in (an int32): a type a later build adds is a value this one may meet without naming it —
+// the reader steps over it — and an enum with no type of its own holds nothing past its names' bits.
+enum ibSpreadsheetDrawingType : int {
+	ibDrawingType_Picture = 0   // a picture (ibSpreadsheetPictureDescription)
+};
+
+// ⭐ A PICTURE, AS A DRAWING SHOWS IT. THE PICTURE IS ITS BYTES — a PNG, or an SVG's text (ibPicture) — not a reference to
+// one: a sheet is a result that travels whole, to a file, to paper, to a browser, as a workbook carries its media.
+// ⭐ WHERE THEY COME FROM is held beside them (m_pictureDesc), as a control's picture holds it: the engine's, the
+// application's, a file's. The bytes are what every side draws; the source is what a template's picture is chosen by, and
+// an application's picture is read anew where the application is — into its templates once it is run
+// (ibSpreadsheetTemplateProvider::OnAfterRunMetaObject).
+struct ibSpreadsheetPictureDescription {
+
+	bool operator == (const ibSpreadsheetPictureDescription& rhs) const {
+		return m_size == rhs.m_size && m_pictureDesc == rhs.m_pictureDesc
+			&& m_picture.GetData().GetDataLen() == rhs.m_picture.GetData().GetDataLen()
+			&& (m_picture.GetData().GetDataLen() == 0
+				|| std::memcmp(m_picture.GetData().GetData(), rhs.m_picture.GetData().GetData(), m_picture.GetData().GetDataLen()) == 0);
+	}
+
+	// ⭐ THE PICTURE AND WHERE IT COMES FROM, SET TOGETHER — whoever gives one gives both: a file's source carries the
+	// picture's bytes and its size as they say it, so a file's picture is stored once (the readers of either form set it
+	// so too); an engine's or an application's names it, the bytes being what it was read as.
+	void SetPicture(const ibPictureDescription& source, const ibPicture& picture) {
+		m_pictureDesc = source, m_picture = picture;
+		if (m_pictureDesc.m_type != ibPictureType::eFromFile)
+			return;
+		ibExternalPictureDescription& file = m_pictureDesc.m_img_data;
+		const ibMemoryBuffer& bytes = picture.GetData();
+		file.m_img_buffer.assign(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen());
+		const ibSize size = picture.GetSize();
+		file.m_width = static_cast<unsigned int>(std::max(0, size.m_width));
+		file.m_height = static_cast<unsigned int>(std::max(0, size.m_height));
+	}
+
+	// ⭐ WHERE THE PICTURE GOES INSIDE ITS PLACE, ONE ANSWER for every side that draws it (the grid, paper, PDF): the place's
+	// width and height in, the rectangle the picture is drawn into out, relative to the place's corner. Natural can be
+	// larger than the place — the drawer cuts it at the place's edges. False: nothing to draw (no picture, no place).
+	bool GetDrawRect(const ibSize& place, ibRect& drawn) const {
+		const ibSize own = m_picture.GetSize();
+		if (place.m_width <= 0 || place.m_height <= 0 || !m_picture.IsOk())
+			return false;
+		drawn = ibRect(0, 0, place.m_width, place.m_height);
+		if (own.m_width <= 0 || own.m_height <= 0)
+			return true;   // a drawing with no size of its own fills its place whatever it is asked
+		switch (m_size) {
+		case ibPictureSize_Stretch:
+			break;
+		case ibPictureSize_Proportional:
+			if ((long long)own.m_width * place.m_height > (long long)own.m_height * place.m_width)
+				drawn.m_height = std::max(1, (int)((long long)place.m_width * own.m_height / own.m_width));
+			else
+				drawn.m_width = std::max(1, (int)((long long)place.m_height * own.m_width / own.m_height));
+			drawn.m_x = (place.m_width - drawn.m_width) / 2, drawn.m_y = (place.m_height - drawn.m_height) / 2;
+			break;
+		case ibPictureSize_Natural:
+			drawn.m_width = own.m_width, drawn.m_height = own.m_height;
+			break;
+		}
+		return true;
+	}
+
+	ibPicture m_picture;
+	ibPictureDescription m_pictureDesc;   // where m_picture comes from — a file's carries it: its bytes are the picture's
+	ibSpreadsheetPictureSize m_size = ibPictureSize_Stretch;
+};
+
+// ⭐ A DRAWING OVER THE CELLS — A BOX held by its two corners — the top left one (`m_from`) and the bottom right one
+// (`m_to`), each a cell and an offset into it — so it moves and grows with the rows and columns it stands on, as a
+// workbook's anchored drawing does (xdr:twoCellAnchor). It belongs to no cell: the cells under it keep what they hold, and
+// an area taken out of the sheet takes the drawings whose top left corner is inside it (ibSpreadsheetObject::GetArea).
+// What it shows is its type's content (ibSpreadsheetDrawingType); a type added adds its content beside m_picture.
+struct ibSpreadsheetDrawingDescription {
+
+	// The same drawing to look at — its key aside: that is the sheet's, not what the drawing is.
+	bool operator == (const ibSpreadsheetDrawingDescription& rhs) const {
+		return m_name == rhs.m_name && m_from == rhs.m_from && m_to == rhs.m_to && m_border == rhs.m_border
+			&& m_type == rhs.m_type && m_picture == rhs.m_picture;
+	}
+
+	// The drawing moved by whole rows and columns — an area put below or joined to the right.
+	void Move(int rows, int cols) {
+		m_from.m_row += rows, m_to.m_row += rows;
+		m_from.m_col += cols, m_to.m_col += cols;
+	}
+
+	ibString m_name;               // how a script or a person finds it among the sheet's drawings; may be empty
+	ibSpreadsheetAnchor m_from, m_to;
+	ibSpreadsheetBorderDescription m_border;   // the line round its box, as a cell's edge is drawn; none by default
+	ibSpreadsheetDrawingType m_type = ibDrawingType_Picture;
+	ibSpreadsheetPictureDescription m_picture;   // ibDrawingType_Picture's
+
+	// Which of its sheet's drawings it is while the sheet is held — given by the sheet (AddDrawing), kept through every
+	// change (SetDrawing) and never written: a script's drawing holds it, as its number moves when one before it goes.
+	int m_key = 0;
+};
+
 struct ibSpreadsheetDescription {
 
 	void ClearSpreadsheet(int count = 0) {
@@ -374,6 +499,8 @@ struct ibSpreadsheetDescription {
 
 		m_rowAreaAt.clear();
 		m_colAreaAt.clear();
+
+		m_drawingAt.clear();
 	}
 
 	// …AND ROOM FOR WHAT IS COMING, with nothing cleared. A writer that knows how many lines and cells it
@@ -391,7 +518,8 @@ struct ibSpreadsheetDescription {
 		return GetCellCount() == 0 &&
 			GetBrakeNumberRows() == 0 && GetBrakeNumberCols() == 0 &&
 			GetSizeNumberRows() == 0 && GetSizeNumberCols() == 0 &&
-			GetAreaNumberRows() == 0 && GetAreaNumberCols() == 0;
+			GetAreaNumberRows() == 0 && GetAreaNumberCols() == 0 &&
+			GetDrawingCount() == 0;
 	}
 
 	// ⚠ FOUND BY ITS ADDRESS, NOT BY SCANNING. Both lookups used to be a linear
@@ -464,6 +592,80 @@ struct ibSpreadsheetDescription {
 		if (idx >= m_colBrakeAt.size())
 			return 0;
 		return m_colBrakeAt[idx];
+	}
+
+	//drawing — over the cells, in the order they are drawn: a later one over an earlier one
+	// ⭐ ONE WITH NO NAME IS NAMED D AND THE FIRST NUMBER no drawing of the sheet is called by (D1, D2…, the case not
+	// minded), as a new object of an application is (ibMetaData::GetNewName): a script and a person find a drawing by its
+	// name, and every door a drawing comes in by — the editor, MCP, a sheet read — passes here. Each is given a key of
+	// its own here too (ibSpreadsheetDrawingDescription::m_key).
+	void AddDrawing(const ibSpreadsheetDrawingDescription& drawing) {
+		m_drawingAt.push_back(drawing);
+		m_drawingAt.back().m_key = ++m_drawingKey;
+		ibString& name = m_drawingAt.back().m_name;
+		for (int number = 1; name.IsEmpty(); number++) {
+			const ibString candidate = ibString::Format(ibT("D%d"), number);
+			if (std::none_of(m_drawingAt.begin(), m_drawingAt.end(),
+				[&candidate](const ibSpreadsheetDrawingDescription& other) { return other.m_name.IsSameAs(candidate, false); }))
+				name = candidate;
+		}
+	}
+	bool SetDrawing(size_t idx, const ibSpreadsheetDrawingDescription& drawing) {
+		if (idx >= m_drawingAt.size())
+			return false;
+		const int key = m_drawingAt[idx].m_key;   // …still the same drawing
+		m_drawingAt[idx] = drawing;
+		m_drawingAt[idx].m_key = key;
+		return true;
+	}
+
+	// ⭐ WHERE AN ANCHOR'S POINT REALLY IS — the cell its offsets end in and how far into it: an offset larger than its cell
+	// runs on into the next ones (ibSpreadsheetAnchor), walked here through the rows' heights and the columns' widths, a
+	// hidden line (none) passed over. One walk for whoever asks which cell a corner stands in: how far the sheet is shown
+	// (GetShownRows), a workbook's anchor (sheetFormatXlsxWrite.cpp).
+	ibSpreadsheetAnchor GetAnchorPoint(const ibSpreadsheetAnchor& anchor) const {
+		ibSpreadsheetAnchor point = anchor;
+		for (int size = GetRowSize(point.m_row); point.m_rowOffset > 0 && point.m_rowOffset >= size; size = GetRowSize(++point.m_row))
+			point.m_rowOffset -= size;
+		for (int size = GetColSize(point.m_col); point.m_colOffset > 0 && point.m_colOffset >= size; size = GetColSize(++point.m_col))
+			point.m_colOffset -= size;
+		return point;
+	}
+
+	// ⭐ WHAT IS SHOWN RUNS ON TO A DRAWING'S BOTTOM RIGHT CORNER (the line it ends in, when it ends inside it): a drawing
+	// below the last text is printed and written with the sheet. Not the sheet's size — `GetNumberRows` is where the
+	// next area is put, and a drawing running on past its area lies over the next one, as it does in the template.
+	int GetShownRows() const {
+		int rows = GetNumberRows();
+		for (const ibSpreadsheetDrawingDescription& drawing : m_drawingAt) {
+			const ibSpreadsheetAnchor end = GetAnchorPoint(drawing.m_to);
+			rows = std::max({ rows, drawing.m_from.m_row + 1, end.m_row + (end.m_rowOffset > 0 ? 1 : 0) });
+		}
+		return rows;
+	}
+	int GetShownCols() const {
+		int cols = GetNumberCols();
+		for (const ibSpreadsheetDrawingDescription& drawing : m_drawingAt) {
+			const ibSpreadsheetAnchor end = GetAnchorPoint(drawing.m_to);
+			cols = std::max({ cols, drawing.m_from.m_col + 1, end.m_col + (end.m_colOffset > 0 ? 1 : 0) });
+		}
+		return cols;
+	}
+	int GetDrawingCount() const { return (int)m_drawingAt.size(); }
+	const ibSpreadsheetDrawingDescription* GetDrawingByIdx(size_t idx) const {
+		return idx < m_drawingAt.size() ? &m_drawingAt[idx] : nullptr;
+	}
+	ibSpreadsheetDrawingDescription* GetDrawingByIdx(size_t idx) {
+		return idx < m_drawingAt.size() ? &m_drawingAt[idx] : nullptr;
+	}
+	void DeleteDrawing(size_t idx) {
+		if (idx < m_drawingAt.size())
+			m_drawingAt.erase(m_drawingAt.begin() + idx);
+	}
+	// …and every drawing whose top left corner stands in the rows given — a part of the rows read anew in their place.
+	void DeleteRowDrawings(int first, int count) {
+		std::erase_if(m_drawingAt, [first, count](const ibSpreadsheetDrawingDescription& drawing) {
+			return drawing.m_from.m_row >= first && drawing.m_from.m_row - first < count; });
 	}
 
 	int GetBrakeNumberRows() const { return m_rowBrakeAt.size(); }
@@ -1230,6 +1432,9 @@ struct ibSpreadsheetDescription {
 		if (m_rowGroupAt != rhs.m_rowGroupAt || m_colGroupAt != rhs.m_colGroupAt)
 			return false;
 
+		if (m_drawingAt != rhs.m_drawingAt)
+			return false;
+
 		return m_freezeRow == rhs.m_freezeRow &&
 			m_freezeCol == rhs.m_freezeCol;
 	}
@@ -1398,6 +1603,9 @@ private:
 
 	std::vector<ibSpreadsheetGroupDescription> m_rowGroupAt;
 	std::vector<ibSpreadsheetGroupDescription> m_colGroupAt;
+
+	std::vector<ibSpreadsheetDrawingDescription> m_drawingAt;
+	int m_drawingKey = 0;   // the last key given to a drawing (AddDrawing) — never given twice, not even after a clear
 };
 
 class CORE_API ibSpreadsheetDescriptionMemory {

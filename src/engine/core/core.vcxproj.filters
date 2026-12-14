@@ -196,6 +196,9 @@
     <ClCompile Include="graphics\font.cpp">
       <Filter>graphics</Filter>
     </ClCompile>
+    <ClCompile Include="graphics\fontFace.cpp">
+      <Filter>graphics</Filter>
+    </ClCompile>
     <ClCompile Include="graphics\geometry.cpp">
       <Filter>graphics</Filter>
     </ClCompile>
@@ -356,6 +359,9 @@
     <ClCompile Include="server\serverConfig.cpp">
       <Filter>server</Filter>
     </ClCompile>
+    <ClCompile Include="server\systemService.cpp">
+      <Filter>server</Filter>
+    </ClCompile>
     <ClCompile Include="spreadsheet\sheetFormat.cpp">
       <Filter>spreadsheet</Filter>
     </ClCompile>
@@ -486,6 +492,7 @@
     </ClInclude>
     <ClInclude Include="fnumber.h" />
     <ClInclude Include="formatString.h" />
+    <ClInclude Include="formId.h" />
     <ClInclude Include="inputMask.h" />
     <ClInclude Include="fstring.h" />
     <ClInclude Include="graphics\border.h">
@@ -495,6 +502,9 @@
       <Filter>graphics</Filter>
     </ClInclude>
     <ClInclude Include="graphics\font.h">
+      <Filter>graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="graphics\fontFace.h">
       <Filter>graphics</Filter>
     </ClInclude>
     <ClInclude Include="graphics\geometry.h">
@@ -693,6 +703,9 @@
       <Filter>server</Filter>
     </ClInclude>
     <ClInclude Include="server\serverConfig.h">
+      <Filter>server</Filter>
+    </ClInclude>
+    <ClInclude Include="server\systemService.h">
       <Filter>server</Filter>
     </ClInclude>
     <ClInclude Include="settings\settingsShelf.h">

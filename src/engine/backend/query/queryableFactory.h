@@ -24,7 +24,7 @@
 #include "backend/backend_core.h"     // core prelude (wx set up first) — provides ibClassId + BACKEND_API in order
 #include "backend/appDataCtorToken.h" // ib::AppDataCtorToken (owner-only construction)
 #include "backend/compiler/value.h"   // ibValue::GetNameObjectFromId (the metaobject's registered name = the namespace token)
-#include "backend/standardCommand.h"        // ibCommandItem / ibFormId / ibActionId — the descriptor's command-surface signatures
+#include "backend/standardCommand.h"        // ibCommandItem / ibFormType / ibActionId — the descriptor's command-surface signatures
 #include "backend/srcDataObject.h"     // ibSourceDataObject::ibSourceExplorer — the columns the source fills
 #include "backend/uniqueKey.h"         // ibUniqueKey — GetItemKey returns one BY VALUE (default = empty)
 
@@ -187,7 +187,7 @@ public:
 
 	// ---- COMMAND INTERFACE: the command band (list the commands, run one by id). ----
 	// LIST the commands this source offers (Add / Copy / Edit / … — the TableBox merges them into its bar).
-	virtual void GetCommandCollection(const ibFormId& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
+	virtual void GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
 	// RUN a command by id; `key` = the selected row (delete / edit target, and the parent source for create when
 	// present), `anchor` = where the user stands in the tree (the create fallback when nothing is selected so a
 	// new element lands in the browsed folder); `srcForm` is the form to open under / refresh.

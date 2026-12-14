@@ -6,7 +6,7 @@
 bool ibValueNotebook::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	switch (event) {
-	case ibProtocol::ibEvent::ibKind::Page: OnPageChanged((ibFormId)args.GetValue<std::int32_t>(ibProtocol::ibEvent::Page)); return true;
+	case ibProtocol::ibEvent::ibKind::Page: OnPageChanged(args.GetValue<ibFormId>(ibProtocol::ibEvent::Page)); return true;
 	case ibProtocol::ibEvent::ibKind::Move: OnEndDrag((unsigned int)args.GetValue<std::int32_t>(ibProtocol::ibEvent::Position)); return true;
 	default:                  return ibValueWindow::OnClientEvent(event, args);
 	}

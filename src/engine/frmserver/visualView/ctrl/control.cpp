@@ -66,7 +66,7 @@ const ibMetaData* ibValueControl::GetMetaData() const
 
 #include "backend/metaCollection/metaFormObject.h"
 
-ibFormId ibValueControl::GetTypeForm() const
+ibFormType ibValueControl::GetTypeForm() const
 {
 	if (m_formOwner == nullptr) {
 		ibASSERT(m_formOwner);
@@ -102,8 +102,8 @@ void ibValueControl::AutoBindNewSource(ibTypeControlFactory* factory)
 	typeDesc.SetDefaultMetaType(declared.GetClsidCount() > 0
 		? declared.GetFirstClsid()
 		: ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(factory->GetFilterDataType()));
-	const ibMetaId id = m_formOwner->AddAutoAttribute(GetControlName(), typeDesc);
-	if (id != ibNOT_FOUND)
+	const ibFormId id = m_formOwner->AddAutoAttribute(GetControlName(), typeDesc);
+	if (id.IsOk())
 		factory->SetDefaultSourceType(id);   // one-hop bind, over the mutable GetSourceDesc (twin of SetDefaultMetaType over GetTypeDesc)
 }
 

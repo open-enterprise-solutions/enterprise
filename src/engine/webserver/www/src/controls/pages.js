@@ -2,7 +2,7 @@
 // a panel showing its active page alone. The page selected is the State's ActivePage (a page's control id); a page
 // picked goes back as event Page {Page}. A page shows its Title and Picture on its tab; a hidden one is out of it.
 
-import { Control, EventKind, defineControl, dispose, reconcile } from './control.js';
+import { Control, EventKind, defineControl, dispose, orderChildren, reconcile } from './control.js';
 import { alignLabels } from './labels.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -50,6 +50,8 @@ class Pages extends Control {
 
 		const pages = (node.NodeChildren ?? []).filter((page) => this.state(page).Visible !== false);
 		const kept = new Set();
+		/** @type {HTMLElement[]} */
+		const order = [];
 		for (const page of pages) {
 			const name = String(page.ControlId);
 			kept.add(name);
@@ -74,7 +76,7 @@ class Pages extends Control {
 			}
 			held.tab.append(state.Title ?? '');
 			held.page = reconcile(held.panel, held.page, page, this.context);
-			this.group.append(held.tab, held.panel);
+			order.push(held.tab, held.panel);
 		}
 		for (const [name, held] of this.pages) {
 			if (!kept.has(name)) {
@@ -83,6 +85,9 @@ class Pages extends Control {
 				this.pages.delete(name);
 			}
 		}
+		// The tabs and the panels in the pages' order, those standing in their place left there: a table's cell being edited
+		// on a page closed its editor on every answer of the server.
+		orderChildren(this.group, order);
 
 		const active = String(this.state(node).ActivePage ?? 0);
 		if (this.pages.has(active) && this.group.active !== active) {

@@ -3200,8 +3200,13 @@ msgid "Background job: the application is not running"
 msgstr "Фонове завдання: застосунок не запущено"
 
 #: src/engine/backend/job/jobBackground.cpp:369
-msgid "Background job: a rented run needs the session that starts it"
-msgstr "Фонове завдання: позиченому запуску потрібен сеанс, який його запускає"
+msgid "Background job: a run needs the session that starts it"
+msgstr "Фонове завдання: запуску потрібен сеанс, який його запускає"
+
+#: src/engine/backend/job/jobBackground.cpp:591
+#, c-format
+msgid "Background job: the user %s it runs as is not found"
+msgstr "Фонове завдання: користувача %s, від імені якого воно запускається, не знайдено"
 
 #: src/engine/backend/job/jobBackground.cpp:400
 msgid "Background job: the schedule is shutting down"
@@ -4227,6 +4232,10 @@ msgstr "Монопольний режим"
 #: src/engine/backend/metaCollection/metaObjectMetadata.h:213
 msgid "Mode \"All functions\""
 msgstr "Режим \"Усі функції\""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:221
+msgid "External connection"
+msgstr "Зовнішнє з'єднання"
 
 #: src/engine/backend/metaCollection/metaObjectMetadata.h:214
 #: src/engine/frmserver/docView/docManager.cpp:313
@@ -6653,6 +6662,11 @@ msgstr "завдання не має сеансу"
 msgid "the job row is missing"
 msgstr "рядок завдання відсутній"
 
+#: src/engine/backend/metaCollection/metaScheduledJobObject.cpp:72
+#: src/engine/backend/metaCollection/partial/parameterizedJobRegistration.cpp:70
+msgid "the application the run works in has no such job; its schedule is withdrawn"
+msgstr "у застосунку, в якому йде запуск, такого завдання немає; його розклад знято"
+
 #: src/engine/backend/metaCollection/partial/parameterizedJobRegistration.cpp:69
 msgid "the job row could not be read"
 msgstr "не вдалося прочитати рядок завдання"
@@ -8105,6 +8119,19 @@ msgstr "Монопольний режим зайнятий іншим сеанс
 msgid "Too many failed logins: try again in %d s."
 msgstr "Забагато невдалих входів: повторіть через %d с."
 
+#: src/engine/backend/session/sessionRegistry.cpp:1139
+msgid "the session is closing"
+msgstr "сеанс закривається"
+
+#: src/engine/backend/job/jobBackground.cpp:596
+#, c-format
+msgid "Background job: the user %s who started it is not found"
+msgstr "Фонове завдання: користувача %s, який його запустив, не знайдено"
+
+#: src/engine/backend/session/sessionRegistry.cpp:1091
+msgid "A session is let in once: this one has been tried."
+msgstr "Увійти в сеанс можна один раз: у цей уже намагалися увійти."
+
 #: src/engine/backend/session/sessionRegistry.cpp:1245
 msgid "appData unavailable"
 msgstr "appData недоступний"
@@ -8470,6 +8497,24 @@ msgstr "Загальний шаблон \"%s\" не знайдено"
 #: src/engine/backend/system/systemManagerFunc.cpp:1242
 msgid "Background job: the second argument must be an Array"
 msgstr "Фонове завдання: другий аргумент має бути масивом"
+
+#: src/engine/backend/system/systemManagerFunc.cpp
+msgid "SaveFile: the source is BinaryData or a file's name"
+msgstr "SaveFile: джерело - це BinaryData або ім'я файлу"
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "saving the file '%s' where the person keeps it"
+msgstr "збереження файлу '%s' у користувача"
+
+#: src/engine/backend/fileRequest.cpp
+#, c-format
+msgid "SaveFile: the file '%s' could not be put into the session's temporary storage"
+msgstr "SaveFile: файл '%s' не вдалося покласти до тимчасового сховища сеансу"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Save file"
+msgstr "Зберегти файл"
 
 #: src/engine/backend/system/value/composition/valueComposerSettings.h:58
 #: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:60
@@ -9221,10 +9266,6 @@ msgstr "TempDataManager очікує значення TempDataManager"
 msgid "The query result has already been read: run the query again to unload it"
 msgstr "Результат запиту вже прочитано: виконайте запит ще раз, щоб вивантажити його"
 
-#: src/engine/backend/system/value/valueQuery.cpp:356
-msgid "Unload() gives the records as a table: only the Direct traversal can be unloaded; use Select(...) to walk grouped results"
-msgstr "Unload() віддає записи у вигляді таблиці: вивантажити можна лише обхід Direct; для обходу згрупованих результатів використовуйте Select(...)"
-
 #: src/engine/backend/system/value/valueQuery.h:51
 msgid "Direct"
 msgstr "Прямий"
@@ -9264,6 +9305,11 @@ msgstr "QueryDecorator.Where: потрібен аргумент-функція"
 #: src/engine/backend/system/value/valueQueryable.cpp:918
 msgid "QueryDecorator.Where: the condition cannot be lowered to SQL"
 msgstr "QueryDecorator.Where: умову неможливо перевести в SQL"
+
+#: src/engine/backend/system/value/valueQueryable.cpp:1124
+#, c-format
+msgid "A source is not compared: its type is - Source.Type = Type(\"%s\")"
+msgstr "Джерело не порівнюють, порівнюють його тип - Source.Type = Type(\"%s\")"
 
 #: src/engine/backend/system/value/valueQueryable.cpp:931
 msgid "QueryDecorator.Join: expects (source, onCond) or (source, leftKey, rightKey [, op])"
@@ -9352,9 +9398,50 @@ msgstr "CertificateFile: файлу '%s' не існує"
 msgid "SecureConnection: VerifyServerCertificate is True or False"
 msgstr "SecureConnection: VerifyServerCertificate - це True або False"
 
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a drawing is placed from its first cell to its last - row, col, toRow and toCol, the last not before the first"
+msgstr "SpreadsheetDocument: малюнок ставиться від першої комірки до останньої - row, col, toRow і toCol, остання не раніше першої"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: the drawing is no longer in the sheet"
+msgstr "SpreadsheetDocument: цього малюнка в аркуші більше немає"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a drawing's place is counted from the sheet's top left corner - Left, Top, Width and Height cannot be negative"
+msgstr "SpreadsheetDocument: місце малюнка рахується від лівого верхнього кута аркуша - Left, Top, Width і Height не можуть бути від'ємними"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: the sheet has no drawing '%s'"
+msgstr "SpreadsheetDocument: в аркуші немає малюнка '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: a drawing is found by its number or its name, not by a value of the type '%s'"
+msgstr "SpreadsheetDocument: малюнок знаходять за номером або іменем, а не за значенням типу '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: the sheet has no area or drawing '%s', and it is no address of cells in R1C1 - R2C5, R2C2:R3C5, R2, R2:R4, C4 or C4:C5, the last not before the first"
+msgstr "SpreadsheetDocument: в аркуші немає області або малюнка '%s', і це не адреса комірок у R1C1 - R2C5, R2C2:R3C5, R2, R2:R4, C4 або C4:C5, остання не раніше першої"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: an area is taken from its first cell to its last - row, col, toRow and toCol, the last not before the first"
+msgstr "SpreadsheetDocument: область беруть від першої комірки до останньої - row, col, toRow і toCol, остання не раніше першої"
+
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:433
-msgid "Cells are counted from 0 - a row or a column cannot be negative"
-msgstr "Клітинки рахуються від 0 - рядок і колонка не можуть бути від'ємними"
+msgid "SpreadsheetDocument: cells are counted from 0 - a row or a column cannot be negative"
+msgstr "SpreadsheetDocument: клітинки рахуються від 0 - рядок і колонка не можуть бути від'ємними"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: no format writes the file '%s'"
+msgstr "SpreadsheetDocument: жоден формат не записує файл '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+#, c-format
+msgid "SpreadsheetDocument: writing to the file '%s' failed"
+msgstr "SpreadsheetDocument: не вдалося записати файл '%s'"
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp:514
 msgid "printing a spreadsheet"
@@ -15936,6 +16023,43 @@ msgstr "від'єднано до %s"
 msgid "Wrong user or password entered!"
 msgstr "Введено невірний логін чи пароль!"
 
+#: src/engine/backend/appData.cpp:1268
+#, c-format
+msgid "The base's users could not be read: %s"
+msgstr "Не вдалося прочитати користувачів бази: %s"
+
+#: src/engine/frmserver/client/clientHost.cpp:1224
+#, c-format
+msgid "This client is of an older build than the server (protocol %d, the server's %d): update the client."
+msgstr "Клієнт старіший за сервер (протокол %d, у сервера %d): оновіть клієнт."
+
+#: src/engine/frmclient/communicator.cpp:231
+#, c-format
+msgid ""
+"The server did not take this client's connect (protocol %d): the server is of another build. Update the older "
+"of the two. (%s)"
+msgstr ""
+"Сервер не прийняв підключення цього клієнта (протокол %d): сервер іншої збірки. Оновіть того, хто старіший. "
+"(%s)"
+
+#: src/engine/frmserver/client/clientHost.cpp:1350 src/engine/frmclient/communicator.cpp:254
+#, c-format
+msgid "The client's platform version is %s, the server's is %s: update the older of the two."
+msgstr "Версія платформи клієнта %s, у сервера %s: оновіть того, хто старіший."
+
+#: src/engine/frmclient/communicator.cpp:252
+#, c-format
+msgid ""
+"The server does not name its platform version: it is of an older build than the client (%s). Update the "
+"server."
+msgstr ""
+"Сервер не називає версію своєї платформи: він старіший за клієнт (%s). Оновіть сервер."
+
+#: src/engine/frmclient/mainFrame/mainFrame.cpp:819 src/engine/webserver/www/src/main.js:54
+#, c-format
+msgid "Could not log in: %s"
+msgstr "Не вдалося увійти: %s"
+
 #: src/engine/frmserver/docView/commandProcessor.cpp:15
 msgid "Unnamed command"
 msgstr "Команда без імені"
@@ -16242,7 +16366,7 @@ msgstr "'%s' завершився помилкою, яку не описує."
 msgid "refused"
 msgstr "відмовлено"
 
-#: src/engine/frmserver/mcp/tools/studio/mcpToolSession.cpp:114
+#: src/engine/frmserver/mcp/tools/studio/mcpToolUsers.cpp:291
 #, c-format
 msgid "The user list could not be read: %s"
 msgstr "Не вдалося прочитати список користувачів: %s"
@@ -16396,9 +16520,23 @@ msgstr "Не вдалося прочитати обробку або звіт і
 msgid "The application could not be read from the file."
 msgstr "Не вдалося прочитати застосунок з файлу."
 
-#: src/engine/frmserver/schema/studio/userList.cpp:162
+#: src/engine/frmserver/schema/studio/userList.cpp:215
 msgid "After recording, there would not be a single role with admin rights. The action is impossible!"
 msgstr "Після запису не залишиться жодної ролі з правами адміністратора. Дія неможлива!"
+
+#: src/engine/frmserver/schema/studio/userList.cpp:223
+#, c-format
+msgid "The user '%s' is not saved."
+msgstr "Користувача '%s' не записано."
+
+#: src/engine/frmserver/schema/studio/userList.cpp:239
+msgid "After the removal, no user would keep a role with admin rights. The action is impossible!"
+msgstr "Після видалення жоден користувач не матиме ролі з правами адміністратора. Дія неможлива!"
+
+#: src/engine/frmserver/schema/studio/userList.cpp:243
+#, c-format
+msgid "The user '%s' is not removed."
+msgstr "Користувача '%s' не видалено."
 
 #: src/engine/frmserver/visualView/controlEnum.h:169
 msgctxt "spacing"
@@ -17984,8 +18122,6 @@ msgstr "Усі файли зображень"
 #~ msgstr "Сеанс втрачено. Сервер перезапущено або час сеансу минув."
 #~ msgid "Reload page"
 #~ msgstr "Оновити сторінку"
-#~ msgid "Save file"
-#~ msgstr "Зберегти файл"
 #~ msgid "Connection established"
 #~ msgstr "З'єднання встановлено"
 #~ msgid "Could not connect with these settings"
@@ -18327,8 +18463,30 @@ msgstr "Веб-адресу %s '%s' не зареєстровано: у заст
 
 #: src/engine/frmserver/client/clientHost.cpp
 #, c-format
-msgid "The web address %s '%s' is not registered: an assistant's address is a person's, under mcp/, registered from their client's assistant access."
-msgstr "Веб-адресу %s '%s' не зареєстровано: адреса асистента належить користувачеві, лежить під mcp/ і реєструється з доступу асистента в його клієнті."
+msgid "The web address %s '%s' is not registered: a person's assistant address lies under mcp/, registered from their client's assistant access."
+msgstr "Веб-адресу %s '%s' не зареєстровано: адреса асистента користувача лежить під mcp/ і реєструється з доступу асистента в його клієнті."
+
+#: src/engine/backend/served/oauthServer.cpp
+#, c-format
+msgid "%s asks to work in this application as you: with your roles' rights, and no others."
+msgstr "%s просить працювати в цьому застосунку від вашого імені: з правами ваших ролей і жодними іншими."
+
+#: src/engine/backend/served/oauthServer.cpp
+#, c-format
+msgid "Once you log in, you are sent back to %s."
+msgstr "Після входу вас буде повернуто на %s."
+
+#: src/engine/backend/served/oauthServer.cpp
+msgid "This assistant is not registered here: add it again."
+msgstr "Цього асистента тут не зареєстровано: додайте його знову."
+
+#: src/engine/backend/served/oauthServer.cpp
+msgid "The address to send you back to is not one this assistant registered."
+msgstr "Адреса повернення не входить до тих, що зареєстрував цей асистент."
+
+#: src/engine/backend/served/oauthServer.cpp
+msgid "This account's roles do not give the External connection and Assistant rights."
+msgstr "Ролі цього облікового запису не дають прав «Зовнішнє з'єднання» і «Асистент»."
 
 #: src/engine/webserver/www/src/window/assistantAccess.js
 msgid "Any assistant that speaks MCP can connect at this address. Put this into its server configuration - it is the standard form and needs nothing else:"
@@ -19058,3 +19216,75 @@ msgstr "Пакет \"%s\" додає \"%s\" до \"%s\", на якому не с
 #, c-format
 msgid "'%s' brings an object under one the configuration below has not (%lld)"
 msgstr "'%s' приносить об'єкт під той, якого немає в нижчій конфігурації (%lld)"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert picture..."
+msgstr "Вставити картинку..."
+
+#: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp
+msgid "Picture..."
+msgstr "Картинка..."
+
+#: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp
+msgid "Drawings"
+msgstr "Малюнки"
+
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Stretch"
+msgstr "Розтягнути"
+
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Proportional"
+msgstr "Пропорційно"
+
+#: src/engine/frmclient/backend/system/value/valueSpreadsheet.h
+msgid "Natural size"
+msgstr "Реальний розмір"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How a script or a person finds the drawing among the sheet's drawings. Put with D and the first number no other is called by."
+msgstr "Ім'я, за яким скрипт або людина знаходить малюнок серед малюнків аркуша. Під час вставлення — D і перший номер, не зайнятий іншим."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Size"
+msgstr "Розмір"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How the picture fills its place. Stretch: over the whole place. Proportional: as large as the place lets it with its sides kept, in the middle. Natural size: at its own size from the top left corner, cut at the place's edges."
+msgstr "Як картинка заповнює своє місце. Розтягнути: на все місце. Пропорційно: наскільки дозволяє місце, зі збереженням сторін, по центру. Реальний розмір: у власному розмірі від лівого верхнього кута, з обрізанням по краях місця."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgctxt "drawing border"
+msgid "Line"
+msgstr "Лінія"
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "The line drawn round the drawing's box: none (the default), solid, dotted or dashed. Printed as shown."
+msgstr "Лінія навколо рамки малюнка: немає (за замовчуванням), суцільна, пунктирна або штрихова. Друкується так само, як відображається."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "The colour of the line round the drawing's box. Unset: the default line colour."
+msgstr "Колір лінії навколо рамки малюнка. Якщо не задано, використовується колір ліній за замовчуванням."
+
+#: src/engine/frmclient/win/editor/gridEditor/gridProperty.cpp
+msgid "The picture shown: one of the engine's, one of the application's (read anew where the template is taken out of it, so a change to it shows), or one from a file, kept in the template."
+msgstr "Картинка, що показується: платформна, із застосунку (читається заново, коли макет береться із застосунку, тому її зміну видно) або з файлу, що зберігається в макеті."
+
+#: src/engine/webserver/www/src/window/window.js
+msgid "Platform version"
+msgstr "Версія платформи"
+
+#: src/engine/appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp
+#: src/engine/webserver/www/src/window/sections.js
+msgid "Pictures and captions"
+msgstr "Картинки й підписи"
+
+#: src/engine/appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp
+#: src/engine/webserver/www/src/window/sections.js
+msgid "Pictures only"
+msgstr "Лише картинки"
+
+#: src/engine/appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp
+#: src/engine/webserver/www/src/window/sections.js
+msgid "Captions only"
+msgstr "Лише підписи"

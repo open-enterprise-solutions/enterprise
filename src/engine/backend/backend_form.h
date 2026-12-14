@@ -121,7 +121,7 @@ public:
 
 	///////////////////////////////////////////////////////////////////////////
 
-	virtual void BuildForm(const ibFormId& formType) = 0;
+	virtual void BuildForm(const ibFormType& formType) = 0;
 	virtual bool InitializeFormModule() = 0;
 
 	//notify

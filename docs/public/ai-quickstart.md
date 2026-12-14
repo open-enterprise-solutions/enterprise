@@ -28,6 +28,8 @@ The port opens on your own machine, `127.0.0.1:7374`, whatever server the base i
 
 In the workspace the same access is in **Tools → Options… → Assistant access** and its window at the bottom of **Administration**, for a person whose role has the *Assistant* right, and for everyone in a base with no users. In the browser the page is **Tools → Options…**: started, the access answers at an address beside the page, `https://server/<publication>/mcp/<…>`, published on the web server while it runs, with a key of its own; that browser keeps both for the person. It shows the application and no record of it; the *Data assistant* right adds what works with the data under that person's roles: running a report, opening a list or a document in their window, adding or correcting a value.
 
+An assistant with nobody at it - a claude.ai connector - signs in at the base's own address as one of its users instead: [web-addresses.md](web-addresses.md#an-assistant-from-outside).
+
 ## The first request
 
 Say what the business keeps and what it wants to see, in plain words:

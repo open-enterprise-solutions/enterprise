@@ -3,6 +3,7 @@
 #include "backend/databaseLayer/databaseErrorCodes.h"
 
 #include <atomic>   // the statement-name counter
+#include <memory>   // the statement held until it is returned
 
 ibPreparedStatementPostgres::ibPreparedStatementPostgres(ibInterfacePostgres* pInterface)
 	: ibPreparedStatement()
@@ -49,7 +50,8 @@ ibPreparedStatementPostgres* ibPreparedStatementPostgres::CreateStatement(ibInte
 	std::vector<ibString>::iterator start = Queries.begin();
 	std::vector<ibString>::iterator stop = Queries.end();
 
-	ibPreparedStatementPostgres* pStatement = new ibPreparedStatementPostgres(pInterface);
+	// Held until it is returned: a statement the server refuses to prepare raises, and the statement goes with it.
+	std::unique_ptr<ibPreparedStatementPostgres> pStatement = std::make_unique<ibPreparedStatementPostgres>(pInterface);
 	while (start != stop)
 	{
 		ibString strName = ibPreparedStatementPostgres::GenerateStatementName();
@@ -58,10 +60,7 @@ ibPreparedStatementPostgres* ibPreparedStatementPostgres::CreateStatement(ibInte
 		std::string sqlBuffer = ibDatabaseStringConverter::ConvertToUnicodeStream(TranslateSQL((*start)));
 		PGresult* pResult = pInterface->GetPQprepare()(pDatabase, nameBuffer.c_str(), sqlBuffer.c_str(), 0, nullptr);
 		if (pResult == nullptr)
-		{
-			delete pStatement;
 			return nullptr;
-		}
 
 		if (pInterface->GetPQresultStatus()(pResult) != PGRES_COMMAND_OK)
 		{
@@ -72,7 +71,7 @@ ibPreparedStatementPostgres* ibPreparedStatementPostgres::CreateStatement(ibInte
 				pInterface->GetPQresultErrorMessage()(pResult)));
 			pInterface->GetPQclear()(pResult);
 			pStatement->ThrowDatabaseException();
-			return pStatement;
+			return nullptr;
 		}
 		pInterface->GetPQclear()(pResult);
 
@@ -80,7 +79,7 @@ ibPreparedStatementPostgres* ibPreparedStatementPostgres::CreateStatement(ibInte
 	}
 
 	// Success?  Return the statement
-	return pStatement;
+	return pStatement.release();
 }
 
 // set field

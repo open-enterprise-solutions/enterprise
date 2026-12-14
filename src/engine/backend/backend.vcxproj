@@ -60,6 +60,7 @@
     <ClInclude Include="rpc\rpcMessage.h" />
     <ClInclude Include="job\platformJobs.h" />
     <ClInclude Include="settings\settingsStorage.h" />
+    <ClInclude Include="served\oauthServer.h" />
     <ClInclude Include="served\servedAddressRegistry.h" />
     <ClInclude Include="served\servedKind.h" />
     <ClInclude Include="settings\settingsComposer.h" />
@@ -428,6 +429,7 @@
     <ClInclude Include="tabularModel.h" />
     <ClInclude Include="choiceLinkResolver.h" />
     <ClInclude Include="choiceRequest.h" />
+    <ClInclude Include="fileRequest.h" />
     <ClInclude Include="uniqueKey.h" />
     <ClInclude Include="vcs\gitService.h" />
     <ClInclude Include="plugin\pluginApi.h" />
@@ -482,6 +484,7 @@
     <ClCompile Include="job\platformJobs.cpp" />
     <ClCompile Include="query\queryable.cpp" />
     <ClCompile Include="settings\settingsStorage.cpp" />
+    <ClCompile Include="served\oauthServer.cpp" />
     <ClCompile Include="served\servedAddressRegistry.cpp" />
     <ClCompile Include="settings\settingsComposer.cpp" />
     <ClCompile Include="temp\tempStorage.cpp" />
@@ -970,6 +973,7 @@
     <ClCompile Include="tabularModelRam.cpp" />
     <ClCompile Include="choiceLinkResolver.cpp" />
     <ClCompile Include="choiceRequest.cpp" />
+    <ClCompile Include="fileRequest.cpp" />
     <ClCompile Include="uniqueKey.cpp" />
     <ClCompile Include="valueInfo.cpp" />
     <ClCompile Include="compiler\typeAny.cpp" />
