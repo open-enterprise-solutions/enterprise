@@ -165,11 +165,11 @@ void AppendFields(const ibSourceDataObject::ibSourceExplorer* fields, const ibSo
 // any field; empty until the item is written, and nothing belongs to it yet. A reference held lists it among its fields.
 const ibValueMetaObjectAttributeBase* OwnReference(const ibSourceDataObject* held)
 {
-	const ibValueMetaObjectRecordDataRef* object = held != nullptr
-		? dynamic_cast<const ibValueMetaObjectRecordDataRef*>(held->GetSourceGenericObject()) : nullptr;
-	const ibValueMetaObjectAttributeBase* reference = object != nullptr ? object->GetDataReference() : nullptr;
-	if (reference == nullptr)
-		return nullptr;
+	const ibValueMetaObject* metaObject = held != nullptr ? held->GetSourceGenericObject() : nullptr;
+	const ibValueMetaObjectRecordDataRef* object = nullptr;
+	if (metaObject == nullptr || !metaObject->ConvertToValue(object))
+		return nullptr;   // no object of a reference: a register's record, a report
+	const ibValueMetaObjectAttributeBase* reference = object->GetDataReference();
 	const ibSourceDataObject::ibSourceExplorer* fields = held->GetSourceExplorer();
 	return fields == nullptr || fields->FindById(reference->GetColumnId()) == nullptr ? reference : nullptr;
 }
