@@ -530,17 +530,8 @@ bool ibMetaDataApplication::OnInitialize(const int flags)
 	if (!ibMetaDataApplicationStorage::TableAlreadyCreated())
 		return false;
 
-	// One debug server per process — for now bound to the active
-	// metadata application. Per-session debug context
-	// (ibSession::Debug) layers on top — handshake is process-level,
-	// EnterLoop / step routing is per-session via sessionGuid.
-	//
-	// Conceptually the debugger lives *above* metadata (it would
-	// remain shared if a process ever hosted multiple applications
-	// simultaneously). Today the runtime stays 1:1, so owning it here
-	// keeps the lifecycle close to where flags arrive. Move up to
-	// ibApplicationInstance::m_debugServer if multi-metadata lands.
-	m_debugServer.reset(new ibDebuggerServer(this));
+	// (The debug server is the base's — ibApplicationInstance::CreateActiveMetaData makes it before this runs: a
+	// replaced application goes with its last holder, and the debugger must not go with it.)
 
 	if (!LoadDatabase())
 		return false;
@@ -561,19 +552,6 @@ bool ibMetaDataApplication::OnInitialize(const int flags)
 	return true;
 }
 
-bool ibMetaDataApplication::OnDestroy()
-{
-	// Dtor would do this anyway; explicit reset keeps the order
-	// deterministic — debug server is shut down before m_rootObject
-	// and friends start unwinding, mirroring the symmetric order of
-	// OnInitialize.
-	m_debugServer.reset();
-	return true;
-}
-
-// Out-of-line — m_debugServer holds a unique_ptr<ibDebuggerServer>
-// (forward-declared in metadataApplication.h). default_delete needs
-// the full type here.
 ibMetaDataApplication::~ibMetaDataApplication() = default;
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -594,9 +572,7 @@ bool ibMetaDataApplicationStorage::OnInitialize(const int flags)
 
 	// (Its tables are the base's, made as it opens — ibApplicationInstance::Open.)
 
-	// Studio-side debugger client. Same 1:1-with-metadata footing as
-	// m_debugServer above — promoted to ibApplicationInstance if multi-metadata
-	// hosting becomes a thing.
+	// Studio-side debugger client — the studio's session's own application holds it, as it holds everything it edits.
 	m_debugClient.reset(new ibDebuggerClient(this));
 
 	// Load database

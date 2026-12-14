@@ -232,7 +232,6 @@ protected:
 	// comparisons per tick — and the manager's cap is on CONCURRENT RUNS, not on entries, so the
 	// hundred-and-fiftieth exchange is as declarable as the first.
 	bool RegisterJobs();
-	bool UnregisterJobs();
 
 public:
 

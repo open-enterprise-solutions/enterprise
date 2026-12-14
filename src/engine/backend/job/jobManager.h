@@ -150,16 +150,16 @@ struct BACKEND_API ibJobDescription {
 	//   Application — the user named HERE. A scheduled job belongs to whoever
 	//                   declared it, and it must see exactly what that user sees:
 	//                   same rights, same RLS, same result as if they had run it.
-	//   Background    — not this field at all. A background run adopts the caller
-	//                   (StartBackground reads the current session's user), because
-	//                   it IS that caller's work, started by hand. A RENTED one
+	//   Background    — not this field at all. A background run is bound to the
+	//                   session that starts it and let in as that session works
+	//                   (ibSessionRegistry::Attach by the session), because it IS
+	//                   that session's work, started by hand. A RENTED one
 	//                   adopts nothing: it never acts as the user, it acts for the
 	//                   session that already does — see ibJobTenancy.
 	//
-	// No password: `Login` is already split into AuthenticateUser (the check) and
-	// InstallUser (the commit), and a job needs only the commit — nobody is typing
-	// anything, and storing a service password to re-verify what the application
-	// already declared would be a secret kept for no reason.
+	// No password: the job is let in by the account (ibSessionRegistry::Attach by
+	// guid) — nobody is typing anything, and storing a service password to re-verify
+	// what the application already declared would be a secret kept for no reason.
 	ibGuid     m_runAsUser;
 
 	// MAY TWO OF THESE RUN AT ONCE?
@@ -265,8 +265,8 @@ struct BACKEND_API ibJobState {
 };
 
 // WHAT THE STARTER ASKS FOR — part of what is started, not a switch: every run has one, and keeps it.
-// RunBackground(method, parameters, key, description) fills all three; an engine body and a scheduled pass
-// give their activity as the description.
+// RunBackground(method, parameters, key, description) fills the method, the key and the description; an engine
+// body and a scheduled pass give their activity as the description.
 //
 // The key is the caller's own name for the work, and the rule on it is the manager's, for every start:
 // while a run of the same method with the same non-empty key is active, a second start is refused — the
@@ -275,6 +275,10 @@ struct BACKEND_API ibBackgroundRequest {
 	ibString m_method;        // ModuleName.MethodName, as given; empty for an engine body
 	ibString m_key;
 	ibString m_description;
+	// WHO THE RUN IS LET IN AS. Named — by the account (ibSessionRegistry::Attach by guid, read again as the run
+	// starts: the account may have changed since), bound to no session. Empty — bound to the session that starts
+	// it, and let in as that session works (Attach by the session). The engine's to name: script starts as itself.
+	ibGuid   m_runAsUser;
 };
 
 // ONE background run, shared between the worker executing it and whoever is
@@ -449,13 +453,13 @@ public:
 	// responsive. Putting the work on the caller's session instead would queue it
 	// behind that session's lease, and the user's next action behind the work.
 	//
-	// IDENTITY IS INHERITED from whoever calls: the run adopts the current
-	// session's user, so it sees exactly what that user sees (RLS included). No
-	// password is involved — `Login` is already split into a credential check and
-	// an install, and this uses only the second half. Naming a DIFFERENT user is
-	// deliberately not offered: it would be an escalation door, deferred and
-	// unattended, and it can be added later behind a role check without changing
-	// this signature.
+	// IDENTITY IS INHERITED from whoever calls: the run is bound to the current
+	// session and let in as it works, so it sees exactly what that session sees
+	// (RLS included). No password is involved (ibSessionRegistry::Attach by the
+	// session). Naming a DIFFERENT user is the engine's (ibBackgroundRequest::
+	// m_runAsUser) and deliberately not offered to script: it would be an
+	// escalation door, deferred and unattended, and it can be added later behind
+	// a role check without changing this signature.
 	//
 	// `args` is passed to the procedure positionally. Every element must clear the
 	// gate below; a mutable value throws HERE, in front of the caller.

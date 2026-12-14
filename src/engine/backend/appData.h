@@ -314,40 +314,14 @@ public:
 
 	inline ibString GetRunModeDescr() const { return GetRunModeDescr(m_runMode); }
 
-	// Verify credentials and install the resolved user onto the current
-	// ibSessionScope's ibSession. Single entry point used by both the GUI
-	// login dialog (main-thread, scope = the desktop session) and the
-	// registry's ProcessAttach (registry-thread, scope = the target tab
-	// session). Returns true on successful verification — `outInfo` is
-	// filled in that case; the install side runs only when outInfo.IsOk()
-	// (open-access mode passes verification with empty info — no install).
-	// Returns false on bad creds; outInfo is left untouched.
-	bool Login(const ibString& strUserName,
-	           const ibString& strUserPassword,
-	           ibUserInfo& outInfo);
-
-	// Pure credential check used by Login above. Looks up the user, verifies
-	// the password (PBKDF2, re-hashed when below policy via NeedsRehash),
-	// fills `outInfo` on success, and does NOT mutate any session state.
-	// An empty name is open access only when the user list was read and is
-	// empty, on every host (outInfo stays empty). A list that could not be
-	// read returns false.
-	// Safe to call from the registry thread without a ibSessionScope. Exposed as a building block
-	// so registry's ProcessAttach can short-circuit on bad creds before
-	// pinning a session scope.
+	// The credential check — the search a login is: looks up the user, verifies the password (PBKDF2, re-hashed when
+	// below policy via NeedsRehash), fills `outInfo` on success and journals the answer; it does NOT touch any session.
+	// An empty name is open access only when the user list was read and is empty, on every host (outInfo stays
+	// empty). False is the name or the password and nothing else: a list or a user that could not be read raises, its
+	// reason said. A session is let in by ibSessionRegistry::Attach, which asks this.
 	bool AuthenticateUser(const ibString& strUserName,
 	                      const ibString& strUserPassword,
 	                      ibUserInfo& outInfo);
-
-	// Commit side of Login. Writes the resolved user onto the current
-	// ibSessionScope's ibSession. `rawPassword` is cached for Studio
-	// "Start debugging" re-attach — pass the plain-text the caller received;
-	// pass empty to skip the raw-password cache (e.g. token-based flows).
-	// No-op when no session is scoped — the caller is in a pre-auth path
-	// that has no business installing a user. Most callers should go
-	// through Login above instead of invoking this directly.
-	void InstallUser(const ibUserInfo& info,
-	                 const ibString& rawPassword);
 
 	// Process-wide single-user (monopoly) mode — true when any session
 	// currently holds it. Facade over ibSessionRegistry; out-of-line so
@@ -556,6 +530,14 @@ private:
 	// through the settings storage and the lock manager above, so it dies before them.
 	std::unique_ptr<class ibServedAddressRegistry> m_servedAddressRegistry;
 
+	// …and who signs in at its assistant address (sys_settings, Web — no user): through the same storage and locks.
+	std::unique_ptr<class ibOAuthServer> m_oauthServer;
+
+	// The debugger — the base's, not an application's: an update replaces the active application while sessions
+	// still work in the one before, and the debugger serves both (it checks a studio against the active one). Made
+	// with the active application (CreateActiveMetaData), gone before it (Close).
+	std::unique_ptr<class ibDebuggerServer> m_debugServer;
+
 	// ⭐ THE ACTIVE APPLICATION — held FOR THE SESSIONS STILL TO COME (Max, 2026-10-06: *"the active metadata
 	// holds for new sessions"*). A session let in takes its own reference to it (ibSession::GetMetaData, +1) and
 	// works in that one for its whole life, so an update that puts another one here leaves every working session
@@ -604,8 +586,9 @@ public:
 	static class ibMetaDataApplicationBase* GetActiveMetaData(const ibApplicationInstance* applicationInstance);
 
 	// The active application replaced — the base reads what the database now publishes, as its own (the studio's
-	// apply asks it to; the studio's copy is the studio's). The sessions working in the old one keep it; it goes
-	// with the last of them. False when the database's copy could not be read: the old one stays.
+	// apply asks it to, and the session manager's sweep when another process of the base published; the studio's
+	// copy is the studio's), and says which it read to the base's other processes. The sessions working in the old
+	// one keep it; it goes with the last of them. False when the database's copy could not be read: the old one stays.
 	bool ReplaceActiveMetaData();
 
 	// Fabric — the application the base runs, put in m_activeMetaData, loaded and run: the base's opening
@@ -652,6 +635,12 @@ public:
 	static class ibServedAddressRegistry* GetServedAddressRegistry() { return GetServedAddressRegistry(Get()); }
 	static class ibServedAddressRegistry* GetServedAddressRegistry(const ibApplicationInstance* applicationInstance) {
 		return applicationInstance != nullptr ? applicationInstance->m_servedAddressRegistry.get() : nullptr;
+	}
+
+	// The authorization server of its assistant address. Same nullptr-before-and-after contract.
+	// See backend/served/oauthServer.h.
+	static class ibOAuthServer* GetOAuthServer(const ibApplicationInstance* applicationInstance) {
+		return applicationInstance != nullptr ? applicationInstance->m_oauthServer.get() : nullptr;
 	}
 
 	// The sessions' temporary files. Same nullptr-before-and-after contract. See backend/temp/tempStorage.h.

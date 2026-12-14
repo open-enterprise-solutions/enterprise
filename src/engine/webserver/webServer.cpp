@@ -27,6 +27,7 @@
 #include "protocol/connectionServer.h"   // the oes:// address and the path of a base's clients — the protocol's
 #include "protocol/protocolNode.h"       // the request a file base is opened by
 
+#include "core/build.h"           // GetPlatformVersion — the platform the page is of, named to it
 #include "core/net/httpClient.h"
 #include "core/net/webSocketFrame.h"
 #include "core/net/webSocketRelay.h"
@@ -499,7 +500,8 @@ public:
 			item.SetValue(ibProtocol::ibServed::Name, ibMemoryBuffer(header.first.data(), header.first.size()))
 				.SetValue(ibProtocol::ibServed::Value, ibMemoryBuffer(header.second.data(), header.second.size()));
 		}
-		params.SetValue(ibProtocol::ibServed::Body, ibMemoryBuffer(request.m_body.data(), request.m_body.size()));
+		params.SetValue(ibProtocol::ibServed::Body, ibMemoryBuffer(request.m_body.data(), request.m_body.size()))
+			.SetValue(ibProtocol::ibServed::Secure, request.m_secure);
 
 		ibProtocolNode answer;
 		ibString error;
@@ -567,46 +569,68 @@ private:
 	// THE LIST MOUNTED — what it no longer has unmounted, what is new mounted; an entry that keeps its path and its id
 	// stays as it is. ⭐ NO SLASH AT THE END: /trade/es/desk is the entry's as /trade/es/desk/x is — a service's root
 	// is asked as it is written, and the server's match keeps to whole segments (/trade/es/desktop is not it).
+	//
+	// ⭐ AND ITS DOCUMENTS WHERE RFC 8414 PUTS THEM — /.well-known/<document>/trade/mcp is the document
+	// /trade/mcp/.well-known/<document>: a client of OAuth looks there first (an assistant signing in at the base's
+	// assistant address, backend/served/oauthServer.h). Mounted for every entry and handed to it rewritten, whatever its
+	// kind — a kind that has no such document answers 404, as it answers any path it does not have; the journal names
+	// the entry's own mount alone.
 	void Take(const ibProtocolNode& holder)
 	{
-		std::map<std::string, ibString> wanted;
+		// The mount — the entry's id, and its own mount: the prefix it is asked under.
+		std::map<std::string, std::pair<ibString, std::string>> wanted;
 		for (const ibProtocolNode& entry : holder.GetList(ibProtocol::ibServed::Addresses)) {
 			const ibString path = entry.GetString(ibProtocol::ibServed::Path);
 			const ibString id = entry.GetString(ibProtocol::ibServed::Id);
-			if (!path.IsEmpty() && !id.IsEmpty())
-				wanted["/" + Utf8(m_name) + "/" + Utf8(path)] = id;
+			if (path.IsEmpty() || id.IsEmpty())
+				continue;
+			const std::string prefix = "/" + Utf8(m_name) + "/" + Utf8(path);
+			wanted[prefix] = { id, prefix };
+			for (const char* document : { "oauth-authorization-server", "oauth-protected-resource" })
+				wanted[std::string("/.well-known/") + document + prefix] = { id, prefix };
 		}
 		std::lock_guard<std::mutex> lock(m_mutex);
 		for (auto it = m_mounted.begin(); it != m_mounted.end();) {
 			const auto found = wanted.find(it->first);
-			if (found == wanted.end() || found->second != it->second) {
+			if (found == wanted.end() || found->second.first != it->second) {
 				m_http.Unmount(it->first);
-				ibWebServerSay(ibJournalMark::Info, ibT("publication '%s': %s is served no more"), m_name,
-					ibString::FromUTF8(it->first));
+				if (!it->first.starts_with("/.well-known/"))
+					ibWebServerSay(ibJournalMark::Info, ibT("publication '%s': %s is served no more"), m_name,
+						ibString::FromUTF8(it->first));
 				it = m_mounted.erase(it);
 			}
 			else
 				++it;
 		}
-		for (const auto& [mount, id] : wanted) {
+		for (const auto& [mount, entry] : wanted) {
 			if (m_mounted.contains(mount))
 				continue;
 			const std::weak_ptr<ibServedPublication> held = weak_from_this();
 			ibServeQueue& queue = m_queue;
-			const std::string prefix = mount;
-			m_http.Mount(mount, [held, &queue, id, prefix](const ibHttpRequest& request, ibHttpResponder respond) {
+			const ibString id = entry.first;
+			const std::string prefix = entry.second;
+			// A document's mount: the path its request is asked as — /trade/mcp/.well-known/<document>; empty — the
+			// entry's own mount, asked as it came.
+			const std::string moved = mount != prefix ? prefix + mount.substr(0, mount.size() - prefix.size()) : std::string();
+			const std::size_t length = mount.size();
+			m_http.Mount(mount, [held, &queue, id, prefix, moved, length](const ibHttpRequest& request, ibHttpResponder respond) {
 				const std::shared_ptr<ibServedPublication> self = held.lock();
 				if (self == nullptr) {
 					respond(ibServeQueue::Status(404));
 					return;
 				}
 				// The request is the handler's only while it runs: the queue's copy is its own.
+				ibHttpRequest asked = request;
+				if (!moved.empty())
+					asked.m_path = moved + request.m_path.substr(length);
 				ibHttpResponder answer = respond;
-				if (!queue.Post([self, id, prefix, request]() { return self->Serve(id, prefix, request); }, std::move(answer)))
+				if (!queue.Post([self, id, prefix, asked = std::move(asked)]() { return self->Serve(id, prefix, asked); },
+					std::move(answer)))
 					respond(ibServeQueue::Status(503));
 			});
 			m_mounted[mount] = id;
-			ibWebServerSay(ibJournalMark::Info, ibT("publication '%s': serving %s"), m_name, ibString::FromUTF8(mount));
+			if (!mount.starts_with("/.well-known/"))
+				ibWebServerSay(ibJournalMark::Info, ibT("publication '%s': serving %s"), m_name, ibString::FromUTF8(mount));
 		}
 	}
 
@@ -952,6 +976,18 @@ int ibWebServer::Run()
 		if (!catalogues.IsEmpty()) {
 			for (const std::string& prefix : prefixes)
 				m_http.Mount(prefix + "lang/", Utf8(catalogues));
+		}
+		// ⭐ THE PLATFORM THE PAGE IS OF — this server's build: the page is its, and names it at connect, so the base's
+		// server, here or an application server a publication reaches, refuses a page of another build in words. Its path
+		// answered before the site's file there (src/platform.js), which is what a page no web server serves reads.
+		const std::string platformModule = "export const platform = '" + Utf8(GetPlatformVersion()) + "';\n";
+		for (const std::string& prefix : prefixes) {
+			m_http.Get(prefix + "src/platform.js", [platformModule](const ibHttpRequest&, ibHttpResponder respond) {
+				ibHttpResponse response;
+				response.m_headers.emplace_back("Cache-Control", "no-cache");
+				response.SetContent(platformModule, "text/javascript; charset=utf-8");
+				respond(std::move(response));
+			});
 		}
 		// THE FONTS A SHEET NAMES — the program's folder `fonts/`, found as lang/ is, where the PDF writer looks first too
 		// (backend/sheetFormat/sheetFormatPdf.cpp): its files under fonts/, and the faces they hold declared in
