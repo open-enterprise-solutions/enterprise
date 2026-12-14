@@ -1399,3 +1399,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A field of several types that holds a date is typed through the date's mask.** The mask came from the type the
   field declares, and a type of several gives none: a date in such a field took any text after it. It comes from the
   type of the value the field holds now, with the length and the date's parts the field declares.
+- **A form's event that fails goes to whoever raised it.** A form opened by a script whose `beforeOpen` failed opened
+  nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
+  report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
+  the line.
