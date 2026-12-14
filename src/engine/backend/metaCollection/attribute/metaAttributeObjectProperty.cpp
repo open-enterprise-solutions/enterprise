@@ -15,9 +15,11 @@ namespace {
 // A catalog, a document or a chart - or one of their tabular sections: the records the full-text index is for.
 bool IsFullTextSearchOwner(const ibValueMetaObject* parent)
 {
-	if (dynamic_cast<const ibValueMetaObjectTableData*>(parent) != nullptr)
-		parent = parent->GetParent();
-	return dynamic_cast<const ibValueMetaObjectRecordDataMutableRef*>(parent) != nullptr;
+	const ibValueMetaObjectTableData* section = nullptr;
+	if (parent != nullptr && parent->ConvertToValue(section))
+		parent = section->GetParent();
+	const ibValueMetaObjectRecordDataMutableRef* owner = nullptr;
+	return parent != nullptr && parent->ConvertToValue(owner);
 }
 
 } // namespace
