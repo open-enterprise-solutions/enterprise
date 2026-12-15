@@ -1451,6 +1451,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   evaluated in, and now sees the module's own variables as the module's lines do. An expression evaluated inside an
   expression — `Evaluate("Value")` in a watch, an `Evaluate` inside an `Execute` — runs inside the same module: it
   found neither the procedure's variables nor the module's.
+- **The debugger keeps its connection on a step through an executed text.** A step into a lambda made by `Execute`
+  closed the debugger's connection with "a frame of … bytes could not be read": the call stack was sent with the count
+  of the run's frames and without the expressions' own, which it leaves out. And a step stops on a module's line: it
+  stopped inside the executed text, which no module holds, and the studio said "nothing open is the module
+  00000000-…"; it now goes through the text to the next line of a module.
+- **A watch that cannot be evaluated says why.** It showed the value of the watch above it beside `<error>`.
 - **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
   `CatalogRef.Garages`, `DocumentRef.Repair` - the developer's names. An object's reference is offered by the object's
   title, and its picture says whether it is a catalog or a document, as in the window of what is generated; a string,
