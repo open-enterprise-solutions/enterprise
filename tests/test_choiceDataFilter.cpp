@@ -38,7 +38,7 @@
 namespace {
 
 // The handler lists what it was told: each pair of Parameters.Filter as "name=value", or "no filter" when
-// the key is missing - which is the refusal "'Filter' is not a member of Structure" a handler meets today.
+// the key is missing - which is the refusal "'Filter' is not a member of Structure" a handler met before #838.
 const ibString kManagerListsTheFilter =
 	wxT("Procedure ChoiceDataGetProcessing(ChoiceData, Parameters, StandardProcessing) {\n")
 	wxT("\tStandardProcessing = false;\n")

@@ -200,7 +200,7 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
 		for (const std::pair<const ibString, ibValue>& parameter : condition.m_parameters)
 			filter->Insert(parameter.first, parameter.second);
-		parameters->Insert(ibT("Filter"), ibValue(filter));
+		parameters->Insert(ibT("Filter"), filter);
 
 		ibValue choiceDataValue(choiceData);
 		ibValue parametersValue(parameters);
