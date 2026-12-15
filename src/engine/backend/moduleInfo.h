@@ -284,36 +284,13 @@ public:
 	}
 
 	// SCOPED — the module's own and not public: a variable declared without Export, and the context it compiles
-	// against (ThisObject / ThisForm) — one behaviour. The module sees it, the dot does not.
+	// against (ThisObject / ThisForm) — one behaviour. The module sees it, the dot does not. The variable's row says
+	// it itself (ExportPropsToHelper marks it), so a row of another step that has its name — a form's attribute the
+	// module is bound to — is not taken for it.
 	virtual bool IsPropScoped(const long lPropNum) const override {
-		const ibString& strPropName = this->GetPropName(lPropNum);
-		if (m_binds->m_listContextValue.find(strPropName) != m_binds->m_listContextValue.end())
+		if (m_binds->m_listContextValue.find(this->GetPropName(lPropNum)) != m_binds->m_listContextValue.end())
 			return true;
-		// A row another binder appended is that binder's, whatever the module calls a variable of the name: a form binds
-		// its attribute into the module as a local, and the form's own row of it is public.
-		if (this->m_members.GetPropLevel(lPropNum) != this->m_members.GetBinderLevel(this, &ibValueModuleDataObject::FillMembers))
-			return false;
-		const std::shared_ptr<ibProcUnit> pu = GetProcUnit();
-		const ibByteCode* const bc = pu != nullptr ? pu->GetByteCode() : nullptr;
-		if (bc == nullptr)
-			return false;
-		for (const auto& v : bc->m_listVar) {
-			if ((v.IsLocal() || v.IsProtected()) && strPropName.IsSameAs(v.m_strRealName, false))
-				return true;
-		}
-		return false;
-	}
-
-	// SCOPED — a procedure or function declared without Export: the unit finds it, and finds no public one of
-	// that name. Asked only of a compiled unit: its FindMethod raises on any other.
-	virtual bool IsMethodScoped(const long lMethodNum) const override {
-		const std::shared_ptr<ibProcUnit> pu = GetProcUnit();
-		const ibByteCode* const bc = pu != nullptr ? pu->GetByteCode() : nullptr;
-		if (bc == nullptr || !bc->m_bCompile)
-			return false;
-		const ibString& strMethodName = this->GetMethodName(lMethodNum);
-		return pu->FindMethod(strMethodName, false, 0) != ibNOT_FOUND
-			&& pu->FindMethod(strMethodName, false, 1) == ibNOT_FOUND;
+		return TValue::IsPropScoped(lPropNum);
 	}
 
 	// The declared default of a parameter of the module's function, when a call left that argument out.

@@ -4815,10 +4815,12 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 
 // A FORM'S ATTRIBUTE IS ITS MEMBER THROUGH THE DOT WHEN THE FORM HAS A MODULE - `ThisForm.Debt` in the form's own module
 // and `Form.Debt` where the form is handed over as a parameter, read and written, the same cell the module's bare `Debt`
-// is. The module binds each attribute as a local of its own, and that local was a row of the module's on the form's
+// is. The module binds each attribute as a local of its own, and that local is a row of the module's on the form's
 // table, ahead of the form's own row of the attribute: the dot found the module's row, which the dot may not read, and
-// the attribute was "not a member of ClientForm". A form without a module (the tests above) has no such row, so it
-// takes a compiled module to see it. The module's own variable that is not public stays out of the dot's reach.
+// the attribute was "not a member of ClientForm". The table is read step by step now - the module's row keeps to itself
+// and covers no public row of its name further on - so the dot takes the form's. A form without a module (the tests
+// above) has no such row, so it takes a compiled module to see it. The module's own variable that is not public stays
+// out of the dot's reach. A method is read the same way: the module's own procedure covers no method of the form's.
 TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
 	auto session = std::make_shared<FramedSession>(wxT("form-attribute-member"), ibSessionKind::Workspace);
 	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
@@ -4850,7 +4852,13 @@ TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
 		wxT("EndFunction\n")
 		wxT("Procedure Toggle() Public\n")
 		wxT("  ThisForm.ContractAvailable = Not ThisForm.ContractAvailable;\n")
-		wxT("EndProcedure\n"));
+		wxT("EndProcedure\n")
+		wxT("Function IsShown()\n")
+		wxT("  Return True;\n")
+		wxT("EndFunction\n")
+		wxT("Function BareShown() Public\n")
+		wxT("  Return IsShown();\n")
+		wxT("EndFunction\n"));
 
 	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), creator));
 	ASSERT_NE(form->AddAttribute(wxT("Debt"), g_valueNumberCLSID, ibValue(ibNumber(5))), nullptr);
@@ -4879,7 +4887,10 @@ TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
 		wxT("EndFunction\n")
 		wxT("Procedure Allow(Form)\n")
 		wxT("  Form.ContractAvailable = Form.ReadOnly;\n")
-		wxT("EndProcedure\n")));
+		wxT("EndProcedure\n")
+		wxT("Function ShownOf(Form)\n")
+		wxT("  Return Form.IsShown();\n")
+		wxT("EndFunction\n")));
 	ibProcUnit pu;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
@@ -4898,6 +4909,17 @@ TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
 	const long hiddenRow = form->FindProp(wxT("Hidden"));
 	ASSERT_GE(hiddenRow, 0);
 	EXPECT_TRUE(form->IsPropScoped(hiddenRow));
+
+	// A method step by step the same: the module's own `IsShown`, not public, is what its bare name calls, and it covers
+	// no row of the form's - through the dot the form answers that it has not been shown.
+	ibValue shown;
+	ASSERT_TRUE(form->ExecAsFunc(wxT("BareShown"), shown));
+	EXPECT_TRUE(shown.GetBoolean());
+	ASSERT_TRUE(pu.CallAsFunc(wxT("ShownOf"), shown, handed));
+	EXPECT_FALSE(shown.GetBoolean());
+	const long shownRow = form->FindMethod(wxT("IsShown"));
+	ASSERT_GE(shownRow, 0);
+	EXPECT_FALSE(form->IsMethodScoped(shownRow));
 }
 
 // A BUTTON AS A TILE - the representation a finger presses: the picture large over the caption and a note under

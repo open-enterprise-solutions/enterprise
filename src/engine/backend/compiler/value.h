@@ -667,14 +667,22 @@ public:
 				return stringUtils::IsSameAs(f.m_fieldName, strPropName); });
 		}
 
-		// By the name's number, walked — as FindMethod.
+		// By the name's number, walked — as FindMethod — and step by step, in bind order: a row a step keeps to itself
+		// (scoped — a module's variable that is not public, a form's attribute bound into it among them) does not cover
+		// a public row of its name on a later step (the form's own row of that attribute). It is the answer only when
+		// no public row has the name.
 		long FindProp(const ibString& strPropName) const {
 			const uint32_t hash = static_cast<uint32_t>(strPropName.GetHashNoCase());
+			long scoped = ibNOT_FOUND;
 			for (long i = 0; i < (long)m_props.size(); ++i) {
-				if (m_props[i].m_nameHash == hash && stringUtils::IsSameAs(m_props[i].m_fieldName, strPropName))
+				if (m_props[i].m_nameHash != hash || !stringUtils::IsSameAs(m_props[i].m_fieldName, strPropName))
+					continue;
+				if (!m_props[i].IsScoped())
 					return i;
+				if (scoped == ibNOT_FOUND)
+					scoped = i;
 			}
-			return ibNOT_FOUND;
+			return scoped;
 		}
 
 		// The name WHERE IT LIES — by reference, so asking for a member's name copies nothing.
@@ -755,13 +763,19 @@ public:
 		inline long AppendMethod(const ibString& strMethodName, const long paramCount, bool hasRet, const long lMethodNum, const long lMethodAlias) { return AppendMethod(strMethodName, ibEmptyString, paramCount, hasRet, lMethodNum, lMethodAlias); }
 
 		inline long AppendMethod(const ibString& strMethodName, const ibString& strHelper, const long paramCount, bool hasRet, const long lMethodNum, const long lMethodAlias) {
+			return AppendMethod(strMethodName, strHelper, paramCount, hasRet, false, lMethodNum, lMethodAlias);
+		}
+
+		// …and `scoped`: the row a step keeps to itself (a module's procedure that is not public) — see FindMethod.
+		inline long AppendMethod(const ibString& strMethodName, const ibString& strHelper, const long paramCount, bool hasRet, bool scoped, const long lMethodNum, const long lMethodAlias) {
 
 			//auto iterator = std::find_if(m_methods.begin(), m_methods.end(),
 			//	[strMethodName](const auto& f) { return stringUtils::IsSameAs(f.m_fieldName, strMethodName); });
 			//if (iterator != m_methods.end())
 			//	return std::distance(m_methods.begin(), iterator);
 
-			m_methods.emplace_back(strMethodName, strHelper, paramCount, hasRet, lMethodAlias, lMethodNum);
+			m_methods.emplace_back(strMethodName, strHelper, paramCount,
+				(unsigned int)((hasRet ? eMethod_HasReturn : 0u) | (scoped ? eMethod_Scoped : 0u)), lMethodAlias, lMethodNum);
 			m_methods.back().m_level = m_binderLevel;
 			++m_lBinderMethods;
 			return m_methods.size();
@@ -781,16 +795,23 @@ public:
 
 		// ⭐ BY THE NAME'S NUMBER, WALKED — no index. Every row carries its name's case-blind hash
 		// (ibString::GetHashNoCase), folded as IsSameAs folds, so a row of another number is not the name and only an
-		// equal number reads the text; the first row that is the name wins, as it did. The index this replaced (a
-		// surface of 12 members or more) copied a shared_ptr through atomic_load on every lookup — a lock in
-		// libstdc++ — for each `arr.Add(x)`: an Array has 15 methods.
+		// equal number reads the text. The index this replaced (a surface of 12 members or more) copied a shared_ptr
+		// through atomic_load on every lookup — a lock in libstdc++ — for each `arr.Add(x)`: an Array has 15 methods.
+		// ⭐ STEP BY STEP, in bind order, as FindProp: the first public row that is the name wins; a row a step keeps
+		// to itself (scoped — a module's procedure that is not public) covers no public row of its name on a later step
+		// (the form's own method), and is the answer only when no public row has the name.
 		long FindMethod(const ibString& strMethodName) const {
 			const uint32_t hash = static_cast<uint32_t>(strMethodName.GetHashNoCase());
+			long scoped = ibNOT_FOUND;
 			for (long i = 0; i < (long)m_methods.size(); ++i) {
-				if (m_methods[i].m_nameHash == hash && stringUtils::IsSameAs(m_methods[i].m_fieldName, strMethodName))
+				if (m_methods[i].m_nameHash != hash || !stringUtils::IsSameAs(m_methods[i].m_fieldName, strMethodName))
+					continue;
+				if (!m_methods[i].IsScoped())
 					return i;
+				if (scoped == ibNOT_FOUND)
+					scoped = i;
 			}
-			return ibNOT_FOUND;
+			return scoped;
 		}
 
 		// The name WHERE IT LIES — by reference, like GetPropName; `hash`, when asked, gets the name

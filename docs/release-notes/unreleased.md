@@ -1058,6 +1058,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 - **`ThisForm.<attribute> = value` writes into the attribute.** It overwrote the attribute's own entry,
   and the attribute kept its old value.
+- **A form's attribute is its member through the dot when the form has a module.** `ThisForm.Debt` in the form's
+  module, and `Form.Debt` in a module the form is handed to, said `Debt` was not a member of the form; they read and
+  write the attribute now, the cell the module's bare `Debt` is. A procedure of the module's own that is not public no
+  longer hides the form's method of its name from the dot either: `Form.IsShown()` is the form's.
 - **A scheduled job switched off stays off.** Its `Active = False` was written to the base and read back
   as on, so the job came back on its schedule at the next start.
 - **A breakpoint in an external data tool's or report's module stops the run in the designer.** It was

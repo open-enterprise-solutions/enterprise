@@ -203,8 +203,8 @@ void ibRuntimeModuleDataObject::ExportMethodsToHelper(ibValue::ibMemberTable* he
 	const ibByteCode* bc = pu->GetByteCode();
 	if (bc == nullptr) return;
 	for (const auto& fn : bc->m_listFunc) {
-		// The module's own, public or not (IsMethodScoped tells them apart); a lambda or a context's method
-		// is not the module's.
+		// The module's own, public or not (its row says which — below); a lambda or a context's method is not the
+		// module's.
 		if (fn.IsLambda() || fn.IsContextMethod()) continue;
 
 		// ⭐ THE SAME CALL FORM THE TEXT ROAD WRITES, spelled from the bytecode's own parameter
@@ -232,10 +232,13 @@ void ibRuntimeModuleDataObject::ExportMethodsToHelper(ibValue::ibMemberTable* he
 		}
 		signature += ibT(")");
 
+		// One that is not public is the module's step to itself, and its row says so (scoped), as a variable's does:
+		// the dot does not see it, and it covers no public row of its name on a later step (FindMethod).
 		helper->AppendMethod(fn.m_strRealName,
 			signature,
 			bc->GetNParams(fn),
 			bc->HasRetVal(fn),
+			!fn.IsExport(),
 			(long)fn,
 			ibNOT_FOUND);
 	}
@@ -256,13 +259,11 @@ void ibRuntimeModuleDataObject::ExportPropsToHelper(ibValue::ibMemberTable* help
 	const ibByteCode* bc = pu->GetByteCode();
 	if (bc == nullptr) return;
 	for (const auto& v : bc->m_listVar) {
-		// The module's own, public or not (IsPropScoped tells them apart); a binding is not the module's.
+		// The module's own, public or not; a binding is not the module's. One that is not public is the module's step
+		// to itself, and its row says so (scoped): the dot does not see it, and it covers no public row of its name on
+		// a later step (FindProp).
 		if (!v.IsExport() && !v.IsLocal() && !v.IsProtected()) continue;
-		// A bound local is a binding too, though its kind is the module's own (BindLocalVariable): what it stands for is
-		// its owner's to name, as a form names its attributes. A row of it here, ahead of the owner's, was the one the
-		// dot found, and it may not read it: `ThisForm.Debt` was not a member of the form.
-		if (v.IsLocal() && m_binds->m_listLocalValue.contains(v.m_strRealName)) continue;
-		helper->AppendProp(v.m_strRealName, v);
+		helper->AppendProp(v.m_strRealName, true, true, !v.IsExport(), (long)v, ibNOT_FOUND);
 	}
 }
 
