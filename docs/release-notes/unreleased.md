@@ -1445,6 +1445,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   was overwritten by the one passed. Now `Value` is the value being written, and what the handler leaves there is
   written. A write refused — by the handler, the fill check or the database — no longer leaves the refused value in the
   constant's open form.
+- **The debugger evaluates a module's own variables.** A watch or a tooltip on a variable of the module that is not
+  public — `hidden`, a form's attribute such as `Log`, a constant's `Value` — said "cannot be evaluated here", and the
+  language's `Evaluate` and `Execute` said the variable was not found. An expression runs inside the module it is
+  evaluated in, and now sees the module's own variables as the module's lines do. An expression evaluated inside an
+  expression — `Evaluate("Value")` in a watch, an `Evaluate` inside an `Execute` — runs inside the same module: it
+  found neither the procedure's variables nor the module's.
 - **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
   `CatalogRef.Garages`, `DocumentRef.Repair` - the developer's names. An object's reference is offered by the object's
   title, and its picture says whether it is a catalog or a document, as in the window of what is generated; a string,

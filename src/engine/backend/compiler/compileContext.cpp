@@ -253,32 +253,7 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 				}
 			}
 
-			// 2. Eval host function frame (only when this compile is an
-			//    eval expression opened inside a function). Function
-			//    frame is its own runtime layer between eval and host's
-			//    module body; account for it in numParent so the bc walk
-			//    below emits depths shifted by +1.
-			//    Source: ibCompileCode::GetEvalHostFunction() — virtual,
-			//    returns nullptr for non-eval modules; ibCompileEval
-			//    overrides with the host fn captured at ctor time.
-			if (auto* hostFn = m_compileModule->GetEvalHostFunction()) {
-				const auto& fn = *hostFn;
-				auto fIt = std::find_if(fn.m_listLocals.begin(), fn.m_listLocals.end(),
-					[&strVarName](const auto& v) { return stringUtils::IsSameAs(strVarName, v.m_strRealName); });
-				if (fIt != fn.m_listLocals.end()) {
-					ibParamUnit variable;
-					variable.m_numArray = (numParent - numContext) + 1;
-					variable.m_numIndex = fIt->m_slotIndex;
-					// A lambda made in the eval takes it from the host's frame, which was entered long before
-					// and makes it a cell when taken (ibRunContext::Capture) — there is nothing to mark there.
-					for (const auto& [lambda, at] : crossedLambdas)
-						capture(lambda->m_listCaptured, variable.m_numArray - at, variable.m_numIndex);
-					return variable;
-				}
-				numParent++;  // function frame layer occupied even on miss
-			}
-
-			// 3. Bytecode parent chain (cross-bc — AOT-loaded ancestors
+			// 2. Bytecode parent chain (cross-bc — AOT-loaded ancestors
 			//    with no live compile-context, e.g. host module body
 			//    while compiling an eval expression). Emitter decides
 			//    direct OPER_GET vs OPER_GET_A by foundedVar->m_strContext.
@@ -295,6 +270,17 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 			const ibByteCode* startBc = isLambdaFunction
 				? &m_compileModule->m_cByteCode
 				: m_compileModule->m_cByteCode.m_parent;
+
+			// The frames an expression runs over — the expressions' it is nested in, its host's current frame and the
+			// host's module — are the expression's own parent contexts (ibCompileEval), searched in step 1 as a line
+			// of the host searches them: the walk here starts above the host.
+			if (!isLambdaFunction && m_compileModule->IsExpressionOnly()) {
+				while (startBc != nullptr && startBc->m_bExpressionOnly)
+					startBc = startBc->m_parent;
+				if (startBc != nullptr)
+					startBc = startBc->m_parent;
+			}
+
 			for (const ibByteCode* pCurByteCode = startBc;
 			     pCurByteCode != nullptr; pCurByteCode = pCurByteCode->m_parent) {
 

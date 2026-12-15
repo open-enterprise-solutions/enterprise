@@ -3744,6 +3744,45 @@ TEST_F(BuiltInRuntime, EvaluateReadsAVariableOfTheHostModule) {
 	EXPECT_EQ(v.GetInteger(), 42);
 }
 
+// …and a variable of the module that is NOT public: the expression runs inside the module, as its lines do, so the
+// module's own variables are its whatever their kind — from the module's body and from its procedure alike. Before
+// 2026-12-15 the host was asked as a parent module, which sees none of them: a debugger's watch on one said "cannot
+// be evaluated here", and the language's Evaluate "Var is not found".
+TEST_F(BuiltInRuntime, EvaluateReadsAVariableOfTheHostModuleThatIsNotPublic) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+
+	// `c` — an expression evaluated inside an expression runs inside the same host: the inner one reads the
+	// procedure's `inner` and the module's `k` as the outer one does.
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("var k; var a public; var b public; var c public;\n")
+		wxT("Procedure Fill()\n")
+		wxT("  b = Evaluate(\"k + 3\");\n")
+		wxT("  inner = \"k + 5\";\n")
+		wxT("  c = Evaluate(\"Evaluate(inner)\");\n")
+		wxT("EndProcedure\n")
+		wxT("k = 40;\n")
+		wxT("a = Evaluate(\"k + 2\");\n")
+		wxT("Fill();\n")));
+
+	ibProcUnit pu;
+	ibString strError;
+	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
+
+	ibValue a, b, c;
+	ASSERT_TRUE(pu.GetPropVal(wxT("a"), a));
+	ASSERT_TRUE(pu.GetPropVal(wxT("b"), b));
+	ASSERT_TRUE(pu.GetPropVal(wxT("c"), c));
+	EXPECT_EQ(c.GetType(), ibValueTypes::TYPE_NUMBER) << "an expression in an expression: " << c.GetString().ToStdString();
+	EXPECT_EQ(c.GetInteger(), 45);
+	EXPECT_EQ(a.GetType(), ibValueTypes::TYPE_NUMBER) << "from the module's body: " << a.GetString().ToStdString();
+	EXPECT_EQ(a.GetInteger(), 42);
+	EXPECT_EQ(b.GetType(), ibValueTypes::TYPE_NUMBER) << "from the module's procedure: " << b.GetString().ToStdString();
+	EXPECT_EQ(b.GetInteger(), 43);
+}
+
 // ===========================================================================
 // `Cached` — the result is kept per argument tuple
 //

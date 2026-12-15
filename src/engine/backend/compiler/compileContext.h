@@ -98,13 +98,13 @@ struct ibCompileContext {
 		ibVariable(const ibString& strVariableName) : m_kind(ibVarKind::Local), m_bTempVar(false), m_numVariable(0), m_clsid(0), m_strRealName(strVariableName) {}
 
 		// Construct from bytecode-side info — used by FindVariable's
-		// bytecode fallback so eval scopes (no parent compile-context
-		// chain) still produce a transient ibVariable for the caller's
-		// emission path.
+		// bytecode fallback, and for an expression's host contexts
+		// (ibCompileEval), so a name the bytecode keeps produces an
+		// ibVariable for the caller's emission path.
 		ibVariable(const ibString& strVariableName, const ibByteCode::ibByteCodeVarInfo& info)
 			// Kind copied straight from the bc entry (same ibVarKind enum).
-			// Plain kind=Local entries are private — never reach this ctor
-			// (FindVariable filters them). m_access stays Private (default):
+			// A plain kind=Local entry comes here only for an expression's
+			// host (FindVariable filters them). m_access stays Private (default):
 			// the synth var's visibility was already decided by the bc-walk
 			// that found it, and tryEmit historically read m_access (default
 			// Private) on these — preserve that.
