@@ -10,6 +10,7 @@
 #include "frmserver/mcp/mcpServer.h"
 #include "core/memory/memoryStream.h"   // ibWriterMemory / ibReaderMemory - the node on the wire
 
+#include <algorithm>
 #include <chrono>
 
 std::mutex ibMcpDebugBridge::s_oneQuestion;
@@ -100,6 +101,7 @@ void ibMcpDebugBridge::Running()
 	m_stop.m_stopped = false;
 	m_stop.m_stack.clear();
 	m_stop.m_locals.clear();
+	m_stop.m_watches.clear();
 	m_stop.m_module.Clear();
 	m_stop.m_fileName.Clear();
 	m_stop.m_line = 0;
@@ -512,7 +514,49 @@ bool ibMcpDebugBridge::Unfold(const ibString& expression, std::vector<Local>& me
 		members = m_members;
 
 	m_pending = Pending::None;
+	lock.unlock();
+
+	// 🛑 AND LET GO AGAIN. Registered to be asked once, it stayed: worked out at every stop after this one and sent to
+	// every runtime attached later (the debug client keeps its watches for them), a question nobody asked any more.
+	debugClient->RemoveExpression(id);
 	return arrived;
+}
+
+void ibMcpDebugBridge::AddExpression(const ibString& expression)
+{
+	if (debugClient == nullptr)
+		return;
+
+	unsigned long long id = 0;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		for (const auto& watched : m_watched) {
+			if (watched.second == expression)
+				return;   // one row an expression, as the window keeps it
+		}
+		id = m_nextWatchId++;
+		m_watched.emplace(id, expression);
+	}
+	debugClient->AddExpression(expression, id, GetBridgeId());
+}
+
+void ibMcpDebugBridge::RemoveExpression(const ibString& expression)
+{
+	if (debugClient == nullptr)
+		return;
+
+	unsigned long long id = 0;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		const auto found = std::find_if(m_watched.begin(), m_watched.end(),
+			[&expression](const auto& watched) { return watched.second == expression; });
+		if (found == m_watched.end())
+			return;
+		id = found->first;
+		m_watched.erase(found);
+		std::erase_if(m_stop.m_watches, [&expression](const Local& watch) { return watch.m_name == expression; });
+	}
+	debugClient->RemoveExpression(id);
 }
 
 void ibMcpDebugBridge::Announce(const ibString& text) const
@@ -561,11 +605,12 @@ void ibMcpDebugBridge::OnEnterLoop(const ibDebugLineData& data)
 		m_stop.m_fileName = data.m_fileName;
 		m_stop.m_line = data.m_line;
 
-		// The stack and the locals arrive as their own events, right behind this
-		// one. Clearing here means a reader that asks in between gets "stopped,
-		// nothing yet" rather than the previous stop's frames.
+		// The stack, the locals and the watches arrive as their own events, right
+		// behind this one. Clearing here means a reader that asks in between gets
+		// "stopped, nothing yet" rather than the previous stop's frames.
 		m_stop.m_stack.clear();
 		m_stop.m_locals.clear();
+		m_stop.m_watches.clear();
 
 		where = data.m_moduleName;
 	}
@@ -722,9 +767,40 @@ void ibMcpDebugBridge::OnSetLocalVariable(const ibLocalWindowData& watchData)
 
 void ibMcpDebugBridge::OnSetVariable(const ibWatchWindowData& watchData)
 {
-	// A registered watch answered. Recorded only when somebody is waiting for
-	// structure — the expansion that follows usually says more, and overwrites it.
-	RecordMembers(watchData, false);
+	if (!(watchData.GetBridgeId() == GetBridgeId()))
+		return;   // another listener's — see RecordMembers
+
+	// ⭐ A WATCH'S ANSWER — the stop's (every stop works the watches out again) or the first, when it was added at a stop:
+	// kept with the stop, as the window keeps its row. Any other row is a question being waited on.
+	bool asked = false;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		for (const ibWatchWindowData::ibWatchWindowItem& item : watchData.m_listExpression) {
+			if (m_watched.find(item.m_item) == m_watched.end()) {
+				asked = true;
+				continue;
+			}
+			if (!m_stop.m_stopped)
+				continue;   // added while running: nothing to work it out in yet
+
+			Local watch;
+			watch.m_name = item.m_name;
+			watch.m_value = item.m_value;
+			watch.m_type = item.m_type;
+			watch.m_hasAttributes = item.m_hasAttributes;
+			const auto found = std::find_if(m_stop.m_watches.begin(), m_stop.m_watches.end(),
+				[&watch](const Local& known) { return known.m_name == watch.m_name; });
+			if (found != m_stop.m_watches.end())
+				*found = watch;
+			else
+				m_stop.m_watches.push_back(watch);
+		}
+	}
+
+	// A question's: recorded only when somebody is waiting for structure — the expansion that follows usually says
+	// more, and overwrites it.
+	if (asked)
+		RecordMembers(watchData, false);
 }
 
 void ibMcpDebugBridge::OnSetExpanded(const ibWatchWindowData& watchData)

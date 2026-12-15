@@ -92,6 +92,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   application, and its Save hands the file back to the assistant, as Save hands it to you. In the
   application it runs one under your roles, with the *Data assistant* right. The file stays where the
   assistant keeps it: the base never reads or writes that disk.
+- **An assistant watches expressions while debugging.** `debug_evaluate` with `watch: true` keeps an expression as a
+  row of the watch window is kept: it is worked out again at every stop, and `debug_state` answers it in `watches`;
+  `watch: false` lets it go. An expression unfolded with `members: true` is no longer left behind as a watch worked
+  out at every stop after it.
 - **Performance measurement.** *Debug → Performance measurement* times every client call and every line of script
   the attached application runs, in every session, until the item is unchecked. A tab then opens with the calls by
   kind — how often, how long, how much of it was not script, the bytes both ways — each with the lines it ran, then
