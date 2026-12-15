@@ -150,7 +150,6 @@ ibString ibApplicationInstance::ResolveLogDir() const
 
 void ibApplicationInstance::CreateLogger()
 {
-	if (m_runMode == ibRunMode::eLAUNCHER_MODE) return;
 	const ibString dir = ResolveLogDir();
 	if (dir.IsEmpty()) return;
 	try {
@@ -266,7 +265,7 @@ static std::size_t PickConnectionMinIdle(ibRunMode runMode)
 {
 	switch (runMode) {
 	case eSERVER_MODE: return 4;
-	default:           return 2;   // a file base / a sandbox / the launcher
+	default:           return 2;   // a file base / a sandbox
 	}
 }
 
@@ -396,8 +395,7 @@ ibApplicationInstance::ibApplicationInstance(ibApplicationHost* host, ibRunMode 
 
 	// Wire session-lifecycle event listeners — drives metadata load on
 	// first auth + per-session runtime bring-up + last-auth-out cleanup.
-	if (runMode != eLAUNCHER_MODE)
-		WireSessionEvents();
+	WireSessionEvents();
 }
 
 // Fabric — replaces ibMetaDataApplicationBase::Initialize. The application the base runs, put in
@@ -809,7 +807,7 @@ bool ibApplicationInstance::CreateAppDataEnv(ibRunMode runMode)
 #define sys_db ibT("sys.fdb")
 
 // THE REQUEST'S TYPE IS THE RUN MODE — a file base holds its base itself, a server holds it for its clients. Only a
-// file base makes a base not made yet (the studio's opening); a server never does — that is the launcher's.
+// file base makes a base not made yet (the studio's opening); a server never does.
 ibApplicationInstance* ibApplicationInstance::CreateAppDataEnv(const ibFileInstanceRequest& request)
 {
 	return Open(ibRunMode::eFILE_MODE, request, request, request.m_create);
@@ -1109,7 +1107,7 @@ bool ibApplicationInstance::DestroyAppDataEnv()
 		//
 		// EVERY base, newest first, and the process with them. This used to
 		// delete the instance only when its pool had been initialised, so a
-		// base opened without a database (launcher, coderunner) was never
+		// base opened without a database (coderunner) was never
 		// destroyed at all — the next Create simply replaced the pointer.
 		// Pool shutdown is driven by ibApplicationInstance::Close — see it
 		// for the ordering rationale.
@@ -1632,7 +1630,7 @@ bool ibApplicationInstance::ClearDatabase()
 
 ibString ibApplicationInstance::GetDatabaseDescription() const
 {
-	// Where the base lives: a PostgreSQL server's database, or a Firebird folder (none — the launcher's, no base).
+	// Where the base lives: a PostgreSQL server's database, or a Firebird folder.
 	if (!m_strServer.IsEmpty())
 		return m_strServer + ibT(":") + m_strPort + ibT("/") + m_strDatabase;
 	return m_strFile;

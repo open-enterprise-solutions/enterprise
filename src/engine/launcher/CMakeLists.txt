@@ -37,24 +37,14 @@ target_compile_definitions(launcher PRIVATE NOPCH)
 
 target_include_directories(launcher PRIVATE
     ${CMAKE_SOURCE_DIR}/src/engine
-    ${CMAKE_SOURCE_DIR}/src/engine/backend
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-# Its window and dialog place the kit's controls (deskgui/).
+# Its window and dialog place the kit's controls (deskgui/); a server's base is reached by the client protocol, and
+# the rest is the core's. NO BACKEND: the launcher holds no base, it lists them and starts the programs that open them.
 target_link_libraries(launcher PRIVATE
     deskgui
-    backend
     protocol
+    core
     wx::core wx::base
 )
-
-# Copy Firebird client library next to binaries on macOS
-if(APPLE AND OES_USE_FIREBIRD AND FIREBIRD_LIBRARY)
-    add_custom_command(TARGET launcher POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${FIREBIRD_LIBRARY}"
-            "$<TARGET_FILE_DIR:launcher>/libfbclient.dylib"
-        COMMENT "Copying libfbclient.dylib to output directory"
-    )
-endif()

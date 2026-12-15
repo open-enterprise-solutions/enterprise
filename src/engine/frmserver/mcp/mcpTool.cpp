@@ -1118,7 +1118,14 @@ void SayValue(const ibDataNode& stored, const ibMetaData* metaData, ibDataNode& 
 		switch (value.GetType()) {
 		case ibValueTypes::TYPE_BOOLEAN: into.AddField(ibT("value"), ibDataValue::Bool(value.GetBoolean())); break;
 		case ibValueTypes::TYPE_NUMBER:  into.AddField(ibT("value"), ibDataValue::Number(value.GetNumber())); break;
-		default:                         into.SetValue(ibT("value"), value.GetString()); break;
+		default:
+			// The type's empty value is said as nothing, the one way ReadValue takes it back: its text is the declared
+			// one in the studio (EnumerationRef.Kinds.EmptyRef), which no member is found by.
+			if (value.IsEmpty())
+				into.AddField(ibT("value"), ibDataValue());
+			else
+				into.SetValue(ibT("value"), value.GetString());
+			break;
 		}
 	}
 	catch (const ibCoreException&) {

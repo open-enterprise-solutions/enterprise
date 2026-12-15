@@ -1,4 +1,6 @@
 #include "core/localization/locale.h"
+#include "core/localization/dictionary.h"   // ibDictionary::SetProcessLanguage - the process's language, its words
+#include "core/diagnostics/journal.h"       // ibJournalWarning - a wish the machine cannot grant, said
 
 #include <algorithm> // std::min, std::equal, std::transform
 #include <cctype>    // std::tolower - a name compared without regard to case, as wxStricmp compares it
@@ -367,4 +369,32 @@ ibString ibSetLocale(const ibString& language)
 		return ibString::FromUTF8(name);
 #endif
 	return ibString();
+}
+
+ibString ibSetProcessLocale(const ibString& wanted)
+{
+	// NOTHING NAMED, OR A WISH THIS MACHINE CANNOT GRANT, IS THE MACHINE'S OWN - the system's default, named as ICU names
+	// it (ibSystemLanguage) - and English only where even that cannot be set (Max, 2026-11-13; from 2026-10-28 it was
+	// English, never the machine's: a test that reads an English sentence names English in the backend.conf it writes).
+	// A wish not granted is not a refusal (a base names its locale on one machine and is opened on every other); the
+	// journal says which. US English: the one a machine nearly always has.
+	const ibString granted = !wanted.IsEmpty() ? ibSetLocale(wanted) : ibString();
+	ibString set = granted;
+	if (set.IsEmpty())
+		set = ibSetLocale(ibString());   // the machine's own
+	if (set.IsEmpty())
+		set = ibSetLocale(ibT("en_US"));
+	if (set.IsEmpty())
+		return set;
+	if (!wanted.IsEmpty() && granted.IsEmpty())
+		ibJournalWarning(ibT("session.locale"), ibT("the locale %s is not supported on this machine; the process speaks %s"),
+			wanted, set);
+
+	// THE ENGINE'S OWN WORDS come through its own catalogs (dictionary.h - they find `lang/` beside the program, or
+	// walking up from it in a build tree): one set per language, chosen per thread by the base it works for; the
+	// process's language is this one. (wxLocale loaded them a second time for wx's own windows, and its translations
+	// object took a process-wide lock on every miss - sixty logins at once kept two thirds of an application server's
+	// busy threads waiting on it, 2026-10-06. Neither is here any more.)
+	ibDictionary::SetProcessLanguage(set);
+	return set;
 }
