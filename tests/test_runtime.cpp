@@ -55,6 +55,7 @@
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
 #include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
+#include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
 
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
@@ -5081,6 +5082,159 @@ TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
 
 	ASSERT_TRUE(pu.CallAsProc(wxT("Toggle")));
 	EXPECT_FALSE(State(*box).FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly)->AsBool());
+}
+
+// A SHEET FILLED IN PLACE IS READ AGAIN — the document stays the one the box was given, so nothing replaced it; its
+// Version moves all the same, in the State and in what a fetch answers, and stays while nobody writes (#862).
+struct SheetVersion : TileForm {
+	ibValueFrame*                          m_box = nullptr;
+	std::shared_ptr<ibSpreadsheetObject>   m_sheet;
+
+	void SetUp() override {
+		TileForm::SetUp();
+		m_box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+		ASSERT_NE(m_box, nullptr);
+		const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+		ASSERT_TRUE(m_box->SetPropVal(m_box->FindProp(ibT("Value")), ibValue(document)));
+		m_sheet = document->GetSpreadsheetDocument();
+		ASSERT_NE(m_sheet, nullptr);
+	}
+
+	int Shown() { return Number(State(*m_box), ibProtocol::ibForm::ibSpreadsheet::Version); }
+	int Fetched() {
+		ibDataNode response;
+		EXPECT_TRUE(m_box->Fetch(ibDataNode(), response));
+		return Number(response, ibProtocol::ibForm::ibSpreadsheet::Version);
+	}
+};
+
+TEST_F(SheetVersion, ASheetFilledInPlaceByTheModuleMovesIt) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	const ibValuePtr<ibValueSpreadsheetDocument> area(new ibValueSpreadsheetDocument());
+	area->GetSpreadsheetDocument()->SetCellValue(0, 0, ibT("Tea"));
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Box"), m_box);
+	cc.AddContextVariable(wxT("Area"), area);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Fill()\n")
+		wxT("  Box.Value.Clear();\n")
+		wxT("  Box.Value.Put(Area);\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	const int opened = Shown();
+	EXPECT_EQ(Shown(), opened) << "nobody wrote: the sheet is not read again";
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Fill")));
+	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
+	const int filled = Shown();
+	EXPECT_NE(filled, opened);
+	EXPECT_EQ(Shown(), filled) << "said once";
+	EXPECT_EQ(Fetched(), filled);
+}
+
+// What a cell shows is more than its value: a look, a size, a parameter's value, a drawing, the language - each is the sheet's.
+TEST_F(SheetVersion, EachChangeOfWhatItShowsMovesIt) {
+	int version = Shown();
+	const auto moved = [&]() {
+		const int now = Shown();
+		const bool other = now != version;
+		version = now;
+		return other;
+	};
+	m_sheet->SetCellValue(1, 1, ibT("Cost"));
+	EXPECT_TRUE(moved()) << "a cell's value";
+	m_sheet->SetCellFillType(1, 1, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	EXPECT_TRUE(moved()) << "what fills a cell";
+	m_sheet->SetParameter(ibT("Cost"), ibValue(ibNumber(12)));
+	EXPECT_TRUE(moved()) << "a parameter's value";
+	m_sheet->SetCellBackgroundColour(1, 1, ibColour(255, 0, 0));
+	EXPECT_TRUE(moved()) << "a cell's look";
+	m_sheet->SetColSize(1, 120);
+	EXPECT_TRUE(moved()) << "a column's width";
+	m_sheet->SetRowFreeze(1);
+	EXPECT_TRUE(moved()) << "the rows frozen";
+	m_sheet->AddDrawing(ibSpreadsheetDrawingDescription());
+	EXPECT_TRUE(moved()) << "a drawing";
+	m_sheet->SetLangCode(ibT("en"));
+	EXPECT_TRUE(moved()) << "the language it is read in";
+	m_sheet->ClearSpreadsheet();
+	EXPECT_TRUE(moved()) << "cleared";
+	EXPECT_FALSE(moved()) << "and nothing since";
+}
+
+// A change made between a frame and the fetch it asked for: the rows handed over are the sheet as it is now, so they
+// are named by the version it has now, and the next frame says the same one.
+TEST_F(SheetVersion, AFetchNamesTheSheetItHandsOver) {
+	const int opened = Shown();
+	m_sheet->SetCellValue(0, 0, ibT("Tea"));
+	const int fetched = Fetched();
+	EXPECT_NE(fetched, opened);
+	EXPECT_EQ(Shown(), fetched);
+}
+
+// The person's own edit leaves it: their client holds that sheet already.
+TEST_F(SheetVersion, APersonsEditLeavesIt) {
+	const int mine = Shown();
+
+	ibSpreadsheetObject edited;
+	edited.SetCellValue(0, 0, ibT("Tea"));
+	ibDataValue written;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(written, edited.GetSpreadsheetDesc()));
+	ibDataNode args;
+	args.AddField(ibProtocol::ibForm::ibSpreadsheet::Sheet, written);
+	ASSERT_TRUE(m_box->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, args));
+	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
+
+	EXPECT_EQ(Shown(), mine);
+}
+
+// A SHEET IN A TAB OF ITS OWN (Show) is the script's as well: a write after it was shown moves the Version the tab's view
+// says and its parts name — the box over the same sheet hears it too.
+TEST_F(SheetVersion, ATabSaysItAsTheBoxDoes) {
+	m_sheet->EnableEditing(false);   // a sheet to read: its first part offers no pictures to choose from
+	ibSheetGridBoxDocument document;  // a document in no manager's list, so its view going leaves it be
+	ibSheetView view;                 // …and the tab's view
+	view.SetDocument(&document);
+	document.SetSpreadsheetDocument(m_sheet);
+	const auto said = [&view]() {
+		ibDataNode frame;
+		view.OnDraw(frame);
+		return Number(frame.Child(ibProtocol::ibView::State), ibProtocol::ibForm::ibSpreadsheet::Version);
+	};
+
+	const int opened = said();
+	const int boxed = Shown();
+	m_sheet->SetCellValue(0, 0, ibT("Tea"));
+	const int written = said();
+	EXPECT_NE(written, opened);
+	EXPECT_EQ(said(), written) << "said once";
+	EXPECT_NE(Shown(), boxed) << "the box over the same sheet";
+
+	ibDataNode part;
+	ASSERT_TRUE(view.Fetch(ibDataNode(), part));
+	EXPECT_EQ(Number(part, ibProtocol::ibForm::ibSpreadsheet::Version), written);
+}
+
+// The sheet outlives a document that showed it — the script holds it — and tells it nothing once it is gone.
+TEST_F(SheetVersion, ADocumentGoneHearsNoMore) {
+	{
+		ibSheetFileDocument document(m_sheet);   // a tab's, as Show makes it (ibClientFrame::ShowSpreadsheetDocument)
+		const int shown = document.GetVersion();
+		m_sheet->SetCellValue(0, 0, ibT("Tea"));
+		EXPECT_NE(document.GetVersion(), shown);
+	}
+	m_sheet->SetCellValue(0, 0, ibT("Milk"));   // a listener left behind would be called on a document gone
+	EXPECT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Milk")));
 }
 
 // A list form's DataSource is a dynamic list. It already knows its source
