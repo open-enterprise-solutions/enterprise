@@ -55,6 +55,7 @@
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
 #include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
+#include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
 
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
@@ -5181,17 +5182,9 @@ TEST_F(SheetVersion, AFetchNamesTheSheetItHandsOver) {
 	EXPECT_EQ(Shown(), fetched);
 }
 
-// The person's own edit leaves it: their client holds that sheet already. A second box over the same document does not,
-// and is told.
-TEST_F(SheetVersion, APersonsEditIsToldToTheOtherBoxAlone) {
-	ibValueFrame* const other = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
-	ASSERT_NE(other, nullptr);
-	ibValue document;
-	ASSERT_TRUE(m_box->GetPropVal(m_box->FindProp(ibT("Value")), document));
-	ASSERT_TRUE(other->SetPropVal(other->FindProp(ibT("Value")), document));
-
+// The person's own edit leaves it: their client holds that sheet already.
+TEST_F(SheetVersion, APersonsEditLeavesIt) {
 	const int mine = Shown();
-	const int theirs = Number(State(*other), ibProtocol::ibForm::ibSpreadsheet::Version);
 
 	ibSpreadsheetObject edited;
 	edited.SetCellValue(0, 0, ibT("Tea"));
@@ -5203,7 +5196,45 @@ TEST_F(SheetVersion, APersonsEditIsToldToTheOtherBoxAlone) {
 	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
 
 	EXPECT_EQ(Shown(), mine);
-	EXPECT_NE(Number(State(*other), ibProtocol::ibForm::ibSpreadsheet::Version), theirs);
+}
+
+// A SHEET IN A TAB OF ITS OWN (Show) is the script's as well: a write after it was shown moves the Version the tab's view
+// says and its parts name — the box over the same sheet hears it too.
+TEST_F(SheetVersion, ATabSaysItAsTheBoxDoes) {
+	m_sheet->EnableEditing(false);   // a sheet to read: its first part offers no pictures to choose from
+	ibSheetGridBoxDocument document;  // a document in no manager's list, so its view going leaves it be
+	ibSheetView view;                 // …and the tab's view
+	view.SetDocument(&document);
+	document.SetSpreadsheetDocument(m_sheet);
+	const auto said = [&view]() {
+		ibDataNode frame;
+		view.OnDraw(frame);
+		return Number(frame.Child(ibProtocol::ibView::State), ibProtocol::ibForm::ibSpreadsheet::Version);
+	};
+
+	const int opened = said();
+	const int boxed = Shown();
+	m_sheet->SetCellValue(0, 0, ibT("Tea"));
+	const int written = said();
+	EXPECT_NE(written, opened);
+	EXPECT_EQ(said(), written) << "said once";
+	EXPECT_NE(Shown(), boxed) << "the box over the same sheet";
+
+	ibDataNode part;
+	ASSERT_TRUE(view.Fetch(ibDataNode(), part));
+	EXPECT_EQ(Number(part, ibProtocol::ibForm::ibSpreadsheet::Version), written);
+}
+
+// The sheet outlives a document that showed it — the script holds it — and tells it nothing once it is gone.
+TEST_F(SheetVersion, ADocumentGoneHearsNoMore) {
+	{
+		ibSheetFileDocument document(m_sheet);   // a tab's, as Show makes it (ibClientFrame::ShowSpreadsheetDocument)
+		const int shown = document.GetVersion();
+		m_sheet->SetCellValue(0, 0, ibT("Tea"));
+		EXPECT_NE(document.GetVersion(), shown);
+	}
+	m_sheet->SetCellValue(0, 0, ibT("Milk"));   // a listener left behind would be called on a document gone
+	EXPECT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Milk")));
 }
 
 // A list form's DataSource is a dynamic list. It already knows its source

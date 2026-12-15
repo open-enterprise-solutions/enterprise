@@ -133,7 +133,7 @@ the sheet the client holds, nothing fetched again (a form's gridbox and a templa
 where `GridLines` is set, and with the labels round it where `Headers` is (a template being edited sets both); a form's
 gridbox sets neither and is drawn with nothing at its sides — and its sheet is fetched by the
 tab (`fetch {Tab}`);
-with no `Version` the sheet is read once. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
+its `Version` moves as a form's gridbox's does — whenever the sheet on show is written to or replaced. A gridbox's `fetch` gives the sheet, `Sheet`, in the form a template is
 stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,
 `col` from 0, `value` as shown, `style` — its look's place in `styles`), `rows` and `cols` (`areas`, `breaks`, `sizes`,
 `groups`), `drawings` over the cells (each a box: `from` and `to` — `row`, `col`, `rowOffset`, `colOffset`; `name`;

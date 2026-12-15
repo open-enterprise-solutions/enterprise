@@ -41,6 +41,10 @@ public:
 
 	// The sheet the document holds…
 	virtual const ibSpreadsheetObject& GetSpreadsheet() const = 0;
+	// …which of its states a client reads (Version): it moves with every change the sheet tells and with another sheet
+	// put in its place, so the client reads the sheet again; the person's own edit leaves it — their client holds that
+	// sheet already.
+	virtual std::int32_t GetVersion() const = 0;
 	// …changed: the sheet the person left, the document's from then on — modified.
 	virtual void SetSpreadsheetDesc(ibSpreadsheetDescription&& spreadsheetDesc) = 0;
 
@@ -56,7 +60,8 @@ private:
 class FRMSERVER_API ibSheetFileDocument : public ibSheetDocument {
 public:
 
-	ibSheetFileDocument(const std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument = std::make_shared<ibSpreadsheetObject>()) : ibSheetDocument(), m_spreadSheetDocument(spreadSheetDocument) { m_childDoc = false; }
+	ibSheetFileDocument(const std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument = std::make_shared<ibSpreadsheetObject>());
+	virtual ~ibSheetFileDocument();
 
 	virtual bool OnNewDocument() override {
 
@@ -79,13 +84,19 @@ public:
 	}
 
 	virtual const ibSpreadsheetObject& GetSpreadsheet() const override { return *m_spreadSheetDocument; }
+	virtual std::int32_t GetVersion() const override { return m_version; }
 	virtual void SetSpreadsheetDesc(ibSpreadsheetDescription&& spreadsheetDesc) override {
-		m_spreadSheetDocument->SetSpreadsheetDesc(std::move(spreadsheetDesc));
+		m_spreadSheetDocument->GetSpreadsheetDesc() = std::move(spreadsheetDesc);
 		Modify(true);
 	}
 
 	// Every table format it writes — ours, a workbook, a Word document (core/spreadsheet/sheetFormat.h).
 	virtual ibString GetSaveFilter() const override;
+
+	// THE ONE DOOR A SHEET IS SHOWN THROUGH — another in the place of the one held (a form's box given a model, a compose
+	// delivered): heard from then on instead of the one before, and the version moves.
+	void SetSpreadsheetDocument(const std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument);
+	const std::shared_ptr<ibSpreadsheetObject>& GetSpreadsheetDocument() const { return m_spreadSheetDocument; }
 
 protected:
 
@@ -96,8 +107,14 @@ protected:
 
 private:
 
+	// THE DOCUMENT IS ITS SHEET'S VIEW — what the sheet tells moves the version (docViewSpreadsheet.cpp).
+	class ibVersionNotifier;
+
 	ibSheetFileDocument(const ibSheetFileDocument&) = delete;
 	ibSheetFileDocument& operator=(const ibSheetFileDocument&) = delete;
+
+	std::shared_ptr<ibSpreadsheetNotifier> m_notifier;
+	std::int32_t m_version = 0;
 };
 
 // ----------------------------------------------------------------------------
@@ -110,10 +127,6 @@ class FRMSERVER_API ibSheetGridBoxDocument : public ibSheetFileDocument {
 public:
 
 	ibSheetGridBoxDocument();
-
-	// The one door a sheet is shown through.
-	void SetSpreadsheetDocument(const std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument) { m_spreadSheetDocument = spreadSheetDocument; }
-	const std::shared_ptr<ibSpreadsheetObject>& GetSpreadsheetDocument() const { return m_spreadSheetDocument; }
 
 	// The box holds this document, not its views — none of them going takes it along.
 	virtual void OnChangedViewList() override {}

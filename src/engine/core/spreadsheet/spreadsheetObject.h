@@ -16,10 +16,8 @@
 #include "core/stringUtils.h"   // ibStringCaseFoldLess — the parameters are matched without case
 #include "core/description/spreadsheetDescription.h"
 
-#include <cstdint>   // std::uint64_t — the revision
 #include <map>
 #include <memory>
-#include <utility>   // std::move
 #include <vector>
 
 class ibSpreadsheetObject;
@@ -32,6 +30,9 @@ public:
 	virtual void EnableEditing(bool editable) = 0;
 	virtual void EnableGridLines(bool enable) = 0;
 	virtual void EnableHeaders(bool enable) = 0;
+
+	//lang — the captions and the templates are read in it (GetShownValue)
+	virtual void SetLangCode(const ibString& strLangCode) = 0;
 
 	//size
 	virtual void SetRowSize(int row, int height = 0) = 0;
@@ -71,7 +72,13 @@ public:
 
 	// ------ cell value accessors
 	//
+	virtual void SetCellFillType(int row, int col, ibSpreadsheetFillType type) = 0;
 	virtual void SetCellValue(int row, int col, const ibString& s) = 0;
+
+	// ------ cell parameter accessors
+	//
+	// A cell filled from a parameter shows its value (GetShownValue).
+	virtual void SetParameter(const ibString& strParameter, const ibVariant& valueParam) = 0;
 
 	// ------ area value accessors
 	//
@@ -96,16 +103,6 @@ public:
 	ibSpreadsheetDescription& GetSpreadsheetDesc() { return m_spreadsheetDesc; }
 	const ibSpreadsheetDescription& GetSpreadsheetDesc() const { return m_spreadsheetDesc; }
 
-	// …and the whole of it replaced — a sheet edited elsewhere and handed back.
-	void SetSpreadsheetDesc(ibSpreadsheetDescription&& spreadsheetDesc) { Changed() = std::move(spreadsheetDesc); }
-
-	// ⭐ WHICH STATE OF THE SHEET THIS IS — moved by every change of what it shows: its cells, sizes, areas, drawings, a
-	// parameter's value, the language. What shows the sheet across the wire has no listener on it (ibSpreadsheetNotifier);
-	// it compares this with the one it showed last. A count, never an order between two sheets.
-	// ⚠ Not moved by a write through GetSpreadsheetDesc() itself: that is a reader's door in most of its uses, and one
-	// who writes through it fills a sheet nobody shows yet.
-	std::uint64_t GetRevision() const { return m_revision; }
-
 	bool IsEmptyDocument() const { return m_spreadsheetDesc.IsEmptySpreadsheet(); }
 
 
@@ -127,7 +124,7 @@ public:
 
 	//lang
 	const ibString& GetLangCode() const { return m_docLangCode; }
-	void SetLangCode(const ibString& strLangCode) { m_docLangCode = strLangCode; ++m_revision; }   // the captions are read in it
+	void SetLangCode(const ibString& strLangCode);
 
 	//printer
 	const ibString& GetPrinterName() const { return m_docPrinterName; }
@@ -332,11 +329,6 @@ public:
 #pragma endregion
 
 private:
-
-	// THE DESCRIPTION TO BE WRITTEN — every change the sheet makes to itself goes through here, and moves its revision.
-	ibSpreadsheetDescription& Changed() { ++m_revision; return m_spreadsheetDesc; }
-
-	std::uint64_t m_revision = 0;
 
 	//localization
 	ibString m_docLangCode;

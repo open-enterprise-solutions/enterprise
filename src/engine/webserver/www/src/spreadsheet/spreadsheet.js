@@ -61,10 +61,8 @@ class Spreadsheet extends Control {
 		this.resized = new ResizeObserver(() => this.fill(0));
 		this.resized.observe(this.host);
 		this.host.addEventListener('scroll', () => this.fill(0.5), { passive: true });
-		/** @type {number | undefined} the Version of the sheet on show */
+		/** @type {number | undefined} the Version of the sheet on show — a form's gridbox and a document's tab both say it */
 		this.version = undefined;
-		/** whether a sheet was asked for at all — a document's tab says no Version, and its sheet is read once */
-		this.read = false;
 		/** whether the sheet asked for is on its way — the word over it says composing till it lands */
 		this.loading = false;
 		/** what the sheet is to its report, as the server said it last */
@@ -89,8 +87,7 @@ class Spreadsheet extends Control {
 		this.reportState = state.ComposeState ?? ComposeState.Composed;
 		// Not while its report composes it: the sheet that Version names is about to be replaced, and the frame its
 		// delivery sends names the new one.
-		if (this.reportState !== ComposeState.Composing && !(this.read && state.Version === this.version)) {
-			this.read = true;
+		if (this.reportState !== ComposeState.Composing && state.Version !== this.version) {
 			this.version = state.Version;
 			this.drawing = this.load(state.Version, state.GridLines === true, state.Headers === true);
 		}

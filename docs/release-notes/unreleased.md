@@ -512,10 +512,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A sheet a form's code makes read-only or editable changes at once.** `ReadOnly` set on a spreadsheet document on
   show turned the sheet's editing neither off nor on until the sheet was replaced; now each client follows it with the
   sheet it holds, nothing read again.
-- **A spreadsheet document filled by the form's code is shown.** Code that wrote into the document a form already
-  shows — cleared it, put areas into it, set a parameter — left both clients with the sheet they had read before: a
-  report the module filled stayed blank. The box on the form now says the sheet changed, and the client reads it
-  again (#862).
+- **A spreadsheet document filled by code is shown.** Code that wrote into a sheet already on show — on a form, or in
+  a tab of its own opened by `Show()` — cleared it, put areas into it, set a parameter: both clients kept the sheet they
+  had read before, and a report the module filled stayed blank. The sheet now tells whatever shows it, and the client
+  reads it again (#862).
 - **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
   off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
   table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell
