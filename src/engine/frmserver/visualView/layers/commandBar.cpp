@@ -1009,6 +1009,18 @@ ibValueCommandBarSubmenu* ibValueCommandBar::AddSubmenu()
 	return AddLayerChild<ibValueCommandBarSubmenu>(this, ibT("Submenu"));
 }
 
+ibValueCommandBarItem* ibValueCommandBar::AddCommandItem(const ibString& submenu)
+{
+	ibValueLayerObject* const holder = FindByName(this, submenu);
+	return holder != nullptr && holder->IsLayerContainer() ? AddLayerChild<ibValueCommandBarItem>(holder, ibT("Command")) : nullptr;
+}
+
+ibValueCommandBarSubmenu* ibValueCommandBar::AddSubmenu(const ibString& submenu)
+{
+	ibValueLayerObject* const holder = FindByName(this, submenu);
+	return holder != nullptr && holder->IsLayerContainer() ? AddLayerChild<ibValueCommandBarSubmenu>(holder, ibT("Submenu")) : nullptr;
+}
+
 bool ibValueCommandBar::HasItemName(const ibString& name, const ibValueLayerObject* except) const
 {
 	return HasName(this, name, except);

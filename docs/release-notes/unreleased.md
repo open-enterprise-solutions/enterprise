@@ -96,6 +96,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   row of the watch window is kept: it is worked out again at every stop, and `debug_state` answers it in `watches`;
   `watch: false` lets it go. An expression unfolded with `members: true` is no longer left behind as a watch worked
   out at every stop after it.
+- **An assistant adds submenus to a command bar.** `form_add` with class `CommandBarSubmenu` puts a submenu on a
+  table's or the form's bar, and `submenu` puts a command or a submenu inside one, by its name. A name taken on the
+  bar is refused, as in the inspector.
 - **Performance measurement.** *Debug → Performance measurement* times every client call and every line of script
   the attached application runs, in every session, until the item is unchecked. A tab then opens with the calls by
   kind — how often, how long, how much of it was not script, the bytes both ways — each with the lines it ran, then

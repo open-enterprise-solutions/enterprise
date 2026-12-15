@@ -287,6 +287,9 @@ public:
 	// Added via the studio; the manual set (AutoFill off). A new one goes last, under a name free on the whole bar.
 	ibValueCommandBarItem* AddCommandItem();
 	ibValueCommandBarSubmenu* AddSubmenu();
+	// …or last inside its submenu called `submenu`, at any depth: none — the bar has no submenu by that name.
+	ibValueCommandBarItem* AddCommandItem(const ibString& submenu);
+	ibValueCommandBarSubmenu* AddSubmenu(const ibString& submenu);
 	// Whether a command or a submenu ANYWHERE on the bar is called `name` — one namespace, as a form's controls have one.
 	bool HasItemName(const ibString& name, const ibValueLayerObject* except = nullptr) const;
 	// The first `<prefix>N` no command or submenu of the bar is called: "Command" for a command, "Submenu" for a submenu.
