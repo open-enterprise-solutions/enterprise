@@ -33,6 +33,12 @@ void ibSpreadsheetObject::EnableHeaders(bool enable)
 	m_headers = enable;
 }
 
+void ibSpreadsheetObject::SetLangCode(const ibString& strLangCode)
+{
+	spreadsheetNotify->SetLangCode(strLangCode);
+	m_docLangCode = strLangCode;
+}
+
 //area 
 namespace {
 
@@ -586,6 +592,7 @@ void ibSpreadsheetObject::SetColBrake(int col)
 
 void ibSpreadsheetObject::SetCellFillType(int row, int col, ibSpreadsheetFillType type)
 {
+	spreadsheetNotify->SetCellFillType(row, col, type);
 	m_spreadsheetDesc.SetCellFillType(row, col, type);
 }
 
@@ -611,6 +618,11 @@ bool ibSpreadsheetObject::GetParameter(const ibString& strParameter, ibVariant& 
 
 void ibSpreadsheetObject::SetParameter(const ibString& strParameter, const ibVariant& valueParam)
 {
+	// ⚠ ASKED WHETHER ANYBODY LISTENS, as SetCell asks: a composed sheet has no view while it is made, and names a
+	// parameter for every cell's link — a pair of iterators each under a checked build's global lock.
+	if (!m_spreadsheetNotifiers.empty())
+		spreadsheetNotify->SetParameter(strParameter, valueParam);
+
 	// ⚠ HINTED AT THE END — a writer that names its parameters in increasing order (a composed table
 	// numbers every cell's link, row by row) lands each one there at once, where an unhinted insert walked
 	// a tree of hundreds of thousands of names for every cell (2026-09-12). A name that belongs elsewhere

@@ -58,14 +58,20 @@ inline ibString ibSimilarNames(const ibString& name, const std::vector<ibString>
 	return found;
 }
 
-// …among a value's members: its properties, then its methods - the table the lookup that missed has just asked.
+// …among a value's members: its properties, then its methods - the table the lookup that missed has just asked. A row its
+// module keeps to itself is no suggestion: the dot does not reach it (2026-12-15: `Open` asked of a form offered its
+// module's `opened` and `BeforeOpen`).
 inline ibString ibSimilarNames(const ibString& name, const ibValue& value)
 {
 	std::vector<ibString> members;
-	for (long idx = 0; idx < value.GetNProps(); idx++)
-		members.push_back(value.GetPropName(idx));
-	for (long idx = 0; idx < value.GetNMethods(); idx++)
-		members.push_back(value.GetMethodName(idx));
+	for (long idx = 0; idx < value.GetNProps(); idx++) {
+		if (!value.IsPropScoped(idx))
+			members.push_back(value.GetPropName(idx));
+	}
+	for (long idx = 0; idx < value.GetNMethods(); idx++) {
+		if (!value.IsMethodScoped(idx))
+			members.push_back(value.GetMethodName(idx));
+	}
 	return ibSimilarNames(name, members);
 }
 

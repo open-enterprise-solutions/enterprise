@@ -55,6 +55,7 @@ public:
 	void SetColFreeze(int) override {}
 	void EnableGridLines(bool enable) override { m_gridLines = enable; }
 	void EnableHeaders(bool enable) override { m_headers = enable; }
+	void SetLangCode(const ibString&) override {}
 	void SetCellBackgroundColour(int, int, const ibColour&) override {}
 	void SetCellTextColour(int, int, const ibColour&) override {}
 	void SetCellTextOrient(int, int, const int) override {}
@@ -73,7 +74,9 @@ public:
 	void DeleteColBrake(int) override {}
 	void SetRowBrake(int) override {}
 	void SetColBrake(int) override {}
+	void SetCellFillType(int, int, ibSpreadsheetFillType) override {}
 	void SetCellValue(int, int, const ibString&) override { ++m_values; }
+	void SetParameter(const ibString&, const ibVariant&) override {}
 	void PutArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override { ++m_areasPut; }
 	void JoinArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
 };
@@ -1665,6 +1668,7 @@ struct DrawingCounting : ibSpreadsheetNotifier {
 	void EnableEditing(bool) override {}
 	void EnableGridLines(bool) override {}
 	void EnableHeaders(bool) override {}
+	void SetLangCode(const ibString&) override {}
 	void SetRowSize(int, int) override {}
 	void SetColSize(int, int) override {}
 	void SetRowFreeze(int) override {}
@@ -1687,7 +1691,9 @@ struct DrawingCounting : ibSpreadsheetNotifier {
 	void DeleteColBrake(int) override {}
 	void SetRowBrake(int) override {}
 	void SetColBrake(int) override {}
+	void SetCellFillType(int, int, ibSpreadsheetFillType) override {}
 	void SetCellValue(int, int, const ibString&) override {}
+	void SetParameter(const ibString&, const ibVariant&) override {}
 	void PutArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
 	void JoinArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override {}
 	void DrawingsChanged() override { ++*m_told; }

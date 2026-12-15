@@ -123,6 +123,15 @@ const ibArg& ArgMembers()
 	return s_a;
 }
 
+const ibArg& ArgWatch()
+{
+	static const ibArg s_a(ibT("watch"), ibArg::Kind::Flag,
+		ibMcpText("true: keep the expression watched, as a row of the watch window - worked out again at every "
+			  "stop and answered in debug_state's `watches`; it needs no stop, one added while the runtime "
+			  "runs answers at the next. false: stop watching it."));
+	return s_a;
+}
+
 const ibArg& ArgAction()
 {
 	static const ibArg s_a(ibT("action"), ibArg::Kind::Text,
@@ -358,7 +367,8 @@ public:
 	{
 		return ibMcpText("Where the runtime is right now: whether an application is connected, whether "
 			"it is stopped, and if it is - the module and line it stopped on, the whole call "
-			"stack, and every local variable with its value and type. This is the first thing "
+			"stack, every local variable with its value and type, and the expressions "
+			"debug_evaluate {watch} keeps (`watches`). This is the first thing "
 			"to ask after being told it stopped.");
 	}
 
@@ -505,6 +515,15 @@ public:
 			locals.push_back(MemberEntry(local));
 		result.AddField(ibT("locals"), ibDataValue::Array(locals));
 
+		// ⭐ THE WATCHES (debug_evaluate {watch}) as this stop worked them out — the watch window's rows, each a value of
+		// its own: one that cannot be worked out here says why.
+		if (!stop.m_watches.empty()) {
+			std::vector<ibDataValue> watches;
+			for (const ibMcpDebugBridge::Local& watch : stop.m_watches)
+				watches.push_back(MemberEntry(watch));
+			result.AddField(ibT("watches"), ibDataValue::Array(watches));
+		}
+
 		// The stack and the locals arrive as their own messages just behind the
 		// stop. Empty here usually means "ask again in a moment", not "there are
 		// none", and saying so costs one line.
@@ -543,12 +562,14 @@ public:
 		return ibMcpText("Work out an expression IN THE STOPPED RUNTIME - anything the code at that "
 			"line could have written, in the same scope. Pass members:true to get what the "
 			"value is MADE OF rather than what it prints as, which is the only useful answer "
-			"for a reference, a record set or a collection.");
+			"for a reference, a record set or a collection. Pass watch:true to keep it "
+			"watched - worked out again at every stop, as the watch window's rows are, and "
+			"answered in debug_state's `watches`; watch:false lets it go.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgExpression(), ArgMembers() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgExpression(), ArgMembers(), ArgWatch() };
 		return s_arguments;
 	}
 
@@ -564,13 +585,30 @@ public:
 			return false;
 		}
 
+		result.SetValue(ibT("expression"), expression);
+
+		// ⭐ A WATCH, kept or let go as a row of the watch window — no stop needed: one added while the runtime runs is
+		// worked out at the next stop, and every stop after it answers it in debug_state's `watches`.
+		if (ArgWatch().Given(params)) {
+			if (!ArgWatch().Flag(params)) {
+				bridge->RemoveExpression(expression);
+				result.AddField(ibT("watched"), ibDataValue::Bool(false));
+				return true;
+			}
+			bridge->AddExpression(expression);
+			result.AddField(ibT("watched"), ibDataValue::Bool(true));
+			if (!bridge->GetStop().m_stopped) {
+				result.SetValue(ibT("note"),
+					ibMcpText("Watched. Nothing is stopped now: debug_state answers it in `watches` at the next stop."));
+				return true;
+			}
+		}
+
 		if (!bridge->GetStop().m_stopped) {
 			refusal = ibMcpText("The runtime is not stopped. An expression can only be worked out at "
 				"a stop, because that is where the variables in it exist.");
 			return false;
 		}
-
-		result.SetValue(ibT("expression"), expression);
 
 		if (ArgMembers().Flag(params)) {
 

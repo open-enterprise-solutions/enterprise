@@ -182,6 +182,10 @@ struct McpUsers : ::testing::Test {
 		language->SetLangCode(wxT("uk"));
 		ASSERT_TRUE(root->SetRight(ibT("Administration"), admin->GetAppMetaId(), true));
 		ASSERT_TRUE(root->SetRight(ibT("DataAdministration"), admin->GetAppMetaId(), true));
+		// A right a role never set is the right's default, and both administration rights are allowed by default
+		// (metaObjectMetadata.h): Clerk is one without them only by saying so.
+		ASSERT_TRUE(root->SetRight(ibT("Administration"), clerk->GetAppMetaId(), false));
+		ASSERT_TRUE(root->SetRight(ibT("DataAdministration"), clerk->GetAppMetaId(), false));
 		ASSERT_TRUE(cfg->RunDatabase());
 	}
 };

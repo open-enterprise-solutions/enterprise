@@ -413,9 +413,11 @@ public:
 	//methods
 	// DoGetPMethods (protected) + by-value m_members come from ibValueDynamicMembers.
 	// A KIND of row is the filler that appended it (GetPropData(n, this, &Self::Fill…)), never an alias: the frame's
-	// properties (its attached children's among them), then its Events; derived controls bind their own after them.
+	// properties (its attached children's among them), then its Events, then its layers — its CommandBar, where it carries
+	// one; derived controls bind their own after them.
 	void FillFrameProperties(ibMemberTable& helper) const;
 	void FillFrameEvents(ibMemberTable& helper) const;
+	void FillFrameLayers(ibMemberTable& helper) const;
 
 	//attributes
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal);

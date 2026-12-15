@@ -3,8 +3,8 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "backend/appHost.h"
-#include "core/diagnostics/journal.h"   // a locale this machine cannot grant is said, not refused
-#include "core/localization/locale.h"   // ibSetLocale - the process's locale, set by the first base
+#include "core/diagnostics/journal.h"   // the journal's context, a limit the process could not take, said
+#include "core/localization/locale.h"   // ibSetProcessLocale - the process's language, settled by the first base
 
 #include <algorithm>
 #include <cstdint>
@@ -184,7 +184,7 @@ ibApplicationHost* ibApplicationHost::Ensure(ibRunMode runMode)
 	// Startup is one thread, and the ctor loads plugins, whose initialise hook must be free to ask anything —
 	// so no lock is held around it.
 	if (s_applicationHost == nullptr) {
-		s_applicationHost.reset(new ibApplicationHost(runMode));
+		s_applicationHost.reset(new ibApplicationHost());
 		ibTechJournal::SetContext(&ibApplicationHost::GetJournalContext);
 		ibDictionary::SetSource(&DictionaryOfThisThreadsBase);
 	}
@@ -319,7 +319,7 @@ void ibApplicationHost::CloseAll()
 //	The process
 ///////////////////////////////////////////////////////////////////////////////
 
-ibApplicationHost::ibApplicationHost(ibRunMode runMode) :
+ibApplicationHost::ibApplicationHost() :
 	m_pluginManager(std::unique_ptr<ibPluginManager>(new ibPluginManager(ib::AppDataCtorToken{})))
 {
 	ReadBackendConf();
@@ -327,17 +327,13 @@ ibApplicationHost::ibApplicationHost(ibRunMode runMode) :
 	// ⭐ THE WORKERS GROW WITH THE WORK, up to the config's word — 0 sets no limit. A worker is spawned only when none
 	// is idle, and a session is worked by one at a time, so the workers follow the sessions that have work in hand,
 	// whatever the process is. It used to be guessed from the run mode (the server 4 × cores, every other host 2),
-	// and the web host, opening its base as a file one, was left with two for all its people (2026-10-06). The
-	// launcher runs no session.
-	if (runMode != eLAUNCHER_MODE)
-		m_workerPool = std::make_unique<ibWorkerPoolHeadless>(m_configWorkers);
+	// and the web host, opening its base as a file one, was left with two for all its people (2026-10-06).
+	m_workerPool = std::make_unique<ibWorkerPoolHeadless>(m_configWorkers);
 
 	// Load everything under <exe-dir>/plugins that exports the OES plugin ABI — ONCE FOR THE PROCESS. A
 	// plugin is a DLL loaded into it, and its initialise hook registers what it brings; a second load per
-	// base would register it twice. Launcher has no script/metadata subsystem so plugins have nothing to
-	// hook — skip it there to avoid paying the scan cost on every connection chooser.
-	if (runMode != eLAUNCHER_MODE)
-		m_pluginManager->LoadAll();
+	// base would register it twice.
+	m_pluginManager->LoadAll();
 }
 
 ibApplicationHost::~ibApplicationHost()
@@ -472,34 +468,15 @@ bool ibApplicationHost::InitLocale(const ibString& locale)
 	if (!m_locale.IsEmpty())
 		return true;
 
-	// The base's word, else backend.conf's (it names one as shipped) — when this machine can set it. NOTHING NAMED, OR A
-	// WISH THIS MACHINE CANNOT GRANT, IS THE MACHINE'S OWN — the system's default, named as ICU names it (ibSystemLanguage)
-	// — and English only where even that cannot be set (Max, 2026-11-13; from 2026-10-28 it was English, never the
-	// machine's: a test that reads an English sentence names English in the backend.conf it writes). A wish not granted
-	// is not a refusal to open the base (a base names its locale on one machine and is opened on every other); the
-	// journal says which. US English: the one a machine nearly always has.
+	// The base's word, else backend.conf's (it names one as shipped) — the machine's own where nothing is named or this
+	// machine cannot grant it, as every process settles its language (ibSetProcessLocale). Only a machine that cannot
+	// set even US English refuses the base.
 	const ibString& wanted = !locale.IsEmpty() ? locale : m_configLocale;
-	const ibString granted = !wanted.IsEmpty() ? ibSetLocale(wanted) : ibString();
-	ibString set = granted;
-	if (set.IsEmpty())
-		set = ibSetLocale(ibString());   // the machine's own
-	if (set.IsEmpty())
-		set = ibSetLocale(ibT("en_US"));
-	if (set.IsEmpty()) {
+	m_locale = ibSetProcessLocale(wanted);
+	if (m_locale.IsEmpty()) {
 		ibBackendException::Error(_("The locale %s cannot be set on this machine; the base was not opened."),
 			!wanted.IsEmpty() ? wanted : ibString(ibT("(default)")));
 	}
-	if (!wanted.IsEmpty() && granted.IsEmpty())
-		ibJournalWarning(ibT("session.locale"), ibT("the locale %s is not supported on this machine; the process speaks %s"),
-			wanted, set);
-	m_locale = set;
-
-	// THE ENGINE'S OWN WORDS come through its own catalogs (core/localization/dictionary.h — they find `lang/` beside
-	// the program, or walking up from it in a build tree): one set per language, chosen per thread by the base it works
-	// for; the process's language is this one. (wxLocale loaded them a second time for wx's own windows, and its
-	// translations object took a process-wide lock on every miss — sixty logins at once kept two thirds of an
-	// application server's busy threads waiting on it, 2026-10-06. Neither is here any more.)
-	ibDictionary::SetProcessLanguage(m_locale);
 
 	// Initialize localization engine
 	ibBackendLocalization::SetUserLanguage(m_locale);

@@ -34,7 +34,6 @@ bool ibValueGridBox::SetControlValue(const ibValue& varControlVal)
 	// The sheet on show follows the model it was given — the sheet is the model's — and its version
 	// moves, so a client drops the sheet it holds and fetches the new one.
 	m_gridDocument->SetSpreadsheetDocument(model->GetSpreadsheetDocument());
-	++m_documentVersion;
 	m_composedSettings.reset();   // …composed elsewhere, if at all: nothing to say it is outdated against
 
 	return true;
@@ -104,7 +103,7 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
 	ibValueWindowComposite::OnUpdate(state, host);
 
-	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_gridDocument->GetVersion());
 	// …and whether it takes edits NOW — the document's, read each time: a script that turns editing on or off on a sheet
 	// already on show (EnableEditing) is seen at the next frame, the sheet itself not read again.
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !m_gridDocument->GetSpreadsheet().IsEditable());
@@ -205,8 +204,9 @@ void ibValueGridBox::ApplyDefaultSettings()
 
 bool ibValueGridBox::Fetch(const ibDataNode& request, ibDataNode& response)
 {
-	// Of which sheet: the client takes it as the one of that version.
-	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_documentVersion);
+	// Of which sheet: the client takes it as the one of that version — the sheet's now, as the rows are: code may have
+	// written to it since the frame that named one.
+	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_gridDocument->GetVersion());
 	return ibFetchSpreadsheet(m_gridDocument->GetSpreadsheet(), request, response);
 }
 

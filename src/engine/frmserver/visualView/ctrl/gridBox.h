@@ -106,7 +106,8 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	virtual bool GetControlValue(ibValue& pvarControlVal) const override;
 
 	// ⭐ WHAT THE BOX SHOWS NOW — the window's state, and the SHEET'S Version — a number that moves whenever the sheet
-	// on show is replaced, so a client knows the sheet it holds is stale — and what the sheet is to its report
+	// on show is replaced or written to (its document's, ibSheetDocument::GetVersion), so a client knows the sheet it
+	// holds is stale — and what the sheet is to its report
 	// (ComposeState): being composed, which the window draws as its progress, or outdated by a setting changed since,
 	// which it draws as the word to compose again. The sheet itself is never in State: a client fetches it by its
 	// Version (Fetch), off the thread its window draws on.
@@ -209,10 +210,6 @@ private:
 	// view is what the form's active control hands on (GetControlView: Save as, the formats it offers).
 	class ibSheetGridBoxDocument* m_gridDocument = nullptr;
 	class ibSheetGridBoxView*     m_gridView = nullptr;
-
-	// …and its VERSION — moved each time the sheet on show is replaced (the model installed, a compose
-	// delivered). The model keeps no such number, so the box counts what it shows.
-	std::int32_t m_documentVersion = 0;
 
 	// Composes handed to the background and not yet delivered — the client's progress indicator. A count
 	// rather than a flag: a second Compose cancels the first, and the first is still delivered after it.

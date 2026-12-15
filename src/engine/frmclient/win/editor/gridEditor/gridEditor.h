@@ -101,6 +101,9 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		virtual void EnableGridLines(bool enable) { m_view->EnableGridLines(enable); }
 		virtual void EnableHeaders(bool enable) { m_view->EnableGridHeader(enable); }
 
+		// The captions read in another language — every cell may show another text.
+		virtual void SetLangCode(const ibString& strLangCode) { m_view->Refresh(false); }
+
 		//size 
 		virtual void SetRowSize(int row, int height = 0) { m_view->SetRowSize(row, height); }
 		virtual void SetColSize(int col, int width = 0) { m_view->SetColSize(col, width); }
@@ -142,7 +145,13 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 
 		// ------ cell value accessors
 		//
+		virtual void SetCellFillType(int row, int col, ibSpreadsheetFillType type) { RefreshCell(row, col); }
 		virtual void SetCellValue(int row, int col, const ibString& s) { RefreshCell(row, col); }
+
+		// ------ cell parameter accessors
+		//
+		// The cells filled from it — wherever they stand.
+		virtual void SetParameter(const ibString& strParameter, const ibVariant& valueParam) { m_view->Refresh(false); }
 
 		// ------ area value accessors
 		//

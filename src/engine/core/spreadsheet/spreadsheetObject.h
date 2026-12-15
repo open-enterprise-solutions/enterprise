@@ -31,6 +31,9 @@ public:
 	virtual void EnableGridLines(bool enable) = 0;
 	virtual void EnableHeaders(bool enable) = 0;
 
+	//lang — the captions and the templates are read in it (GetShownValue)
+	virtual void SetLangCode(const ibString& strLangCode) = 0;
+
 	//size
 	virtual void SetRowSize(int row, int height = 0) = 0;
 	virtual void SetColSize(int col, int width = 0) = 0;
@@ -69,7 +72,13 @@ public:
 
 	// ------ cell value accessors
 	//
+	virtual void SetCellFillType(int row, int col, ibSpreadsheetFillType type) = 0;
 	virtual void SetCellValue(int row, int col, const ibString& s) = 0;
+
+	// ------ cell parameter accessors
+	//
+	// A cell filled from a parameter shows its value (GetShownValue).
+	virtual void SetParameter(const ibString& strParameter, const ibVariant& valueParam) = 0;
 
 	// ------ area value accessors
 	//
@@ -115,7 +124,7 @@ public:
 
 	//lang
 	const ibString& GetLangCode() const { return m_docLangCode; }
-	void SetLangCode(const ibString& strLangCode) { m_docLangCode = strLangCode; }
+	void SetLangCode(const ibString& strLangCode);
 
 	//printer
 	const ibString& GetPrinterName() const { return m_docPrinterName; }

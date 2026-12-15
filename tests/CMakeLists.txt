@@ -65,6 +65,7 @@ add_executable(oes_tests
     test_choiceLinkClear.cpp
     test_style.cpp
     test_formFieldChoice.cpp
+    test_formName.cpp
     test_formField.cpp
     test_formLayout.cpp
     test_commandBarSubmenu.cpp
@@ -99,7 +100,9 @@ add_executable(oes_tests
     test_documentJournal.cpp
     test_createWithGivenId.cpp
     test_dataExchange.cpp
+    test_choiceDataFilter.cpp
     test_beforeWriteMode.cpp
+    test_constantWrite.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp
     test_dataNode.cpp

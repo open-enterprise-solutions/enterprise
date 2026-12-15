@@ -3069,39 +3069,56 @@ bool ibProcUnit::GetPropVal(const ibString& strPropName, ibValue& pvarPropVal)
 //
 // Lives in procUnit.cpp (the runtime module) because it's the only
 // place that constructs eval modules. Base ibCompileCode exposes
-// virtuals (GetEvalHostFunction / IsExpressionOnly) that return
-// false-by-default; only ibCompileEval overrides — keeps the header
-// clean.
+// the virtual IsExpressionOnly, false by default; only ibCompileEval
+// overrides — keeps the header clean.
 class ibCompileEval : public ibCompileCode {
 public:
-	// Construct from a runtime context — pulls host bc + host fn out
-	// of pRunContext, then delegates to the (host bc, host fn) ctor
-	// below (the single setup site).
-	explicit ibCompileEval(ibRunContext* pRunContext)
-		: ibCompileEval(pRunContext ? pRunContext->GetByteCode() : nullptr,
-		                pRunContext ? pRunContext->m_currentFunction : nullptr)
-	{
-	}
-
-	// Construct from a (host bc, host fn) pair — for paths where
-	// ibRunContext isn't directly available (AOT / standalone eval).
-	ibCompileEval(const ibByteCode* hostBc, const ibByteCode::ibByteFunction* hostFn)
-		: ibCompileCode(),
-		  m_evalHostFunction(hostFn)
+	// `parent` — the bytecode of the frame the expression is evaluated in; `host` — the frame of the module code it runs
+	// inside; `nested` — how many expressions' frames stand between the two (an expression evaluated inside an
+	// expression), as Evaluate counts them.
+	ibCompileEval(const ibByteCode* parent, const ibRunContext* host, const int nested)
+		: ibCompileCode()
 	{
 		m_cByteCode.m_bExpressionOnly = true;
-		m_cByteCode.m_parent = hostBc;
-		m_rootContext->m_numFindLocalInParent = 2;
+		m_cByteCode.m_parent = parent;
+		m_rootContext->m_numFindLocalInParent = nested + 2;
 
+		// ⭐ THE EXPRESSION RUNS INSIDE ITS HOST, as a line of it (2026-12-15): the frames it runs over are its parent
+		// contexts, made from what the bytecode keeps of them, one a frame as CompileExpression lays them out — the
+		// expressions' own (1 … nested, no names), the host's current frame (nested + 1: the procedure it stopped in,
+		// or the module's body) and the host's module (nested + 2). A name is found there by the walk that finds it
+		// for a line of the host — its variables that are not public, a form's attribute or a constant's Value bound
+		// into it included; the root's budget lets every one of them be seen whole, and the bytecode walk starts above
+		// the host. The host's frames were entered before the expression: what a lambda of the expression takes there
+		// becomes a cell when taken (ibRunContext::Capture), and nothing is marked on them — their function is a
+		// holder no frame reads.
+		const ibByteCode* const hostBc = host != nullptr ? host->GetByteCode() : nullptr;
+		if (hostBc == nullptr)
+			return;
+		static const std::vector<ibByteCode::ibByteCodeVarInfo> none;
+		ibCompileContext* above = MakeHostContext(nullptr, hostBc->m_listVar);
+		above = MakeHostContext(above, host->m_currentFunction != nullptr ? host->m_currentFunction->m_listLocals : hostBc->m_listVar);
+		for (int i = 0; i < nested; i++)
+			above = MakeHostContext(above, none);
+		m_rootContext->m_parentContext = above;
 	}
 
 	bool IsExpressionOnly() const override { return true; }
-	const ibByteCode::ibByteFunction* GetEvalHostFunction() const override {
-		return m_evalHostFunction;
-	}
 
 private:
-	const ibByteCode::ibByteFunction* m_evalHostFunction;
+	ibCompileContext* MakeHostContext(ibCompileContext* parent, const std::vector<ibByteCode::ibByteCodeVarInfo>& listVar)
+	{
+		auto context = parent != nullptr ? std::make_unique<ibCompileContext>(parent) : std::make_unique<ibCompileContext>(this);
+		context->m_compileModule = this;
+		context->m_functionContext = &m_hostFrame;
+		for (const ibByteCode::ibByteCodeVarInfo& info : listVar)
+			context->m_listVariable.push_back(std::make_shared<ibCompileContext::ibVariable>(info.m_strRealName, info));
+		m_hostContexts.push_back(std::move(context));
+		return m_hostContexts.back().get();
+	}
+
+	ibCompileContext::ibFunction m_hostFrame{ ibString() };
+	std::vector<std::unique_ptr<ibCompileContext>> m_hostContexts;
 };
 
 bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunContext, ibValue& pvarRetValue,
@@ -3151,7 +3168,14 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	std::shared_ptr<ibProcUnitEvaluate> runEvaluate = nullptr;
 	if (iterator == pRunContext->m_listEval.end()) { //this text has not yet been compiled
 		try {
-			auto compileExpression = std::make_unique<ibCompileEval>(pRunContext);
+			// The module code the expression runs inside: evaluated in an expression's frame, it is that expression's
+			// host — one step further up the frame array CompileExpression lays out for each of them.
+			int nested = 0;
+			for (const ibByteCode* bc = pRunContext->GetByteCode(); bc != nullptr && bc->m_bExpressionOnly; bc = bc->m_parent)
+				nested++;
+			const ibRunContext* const host = nested == 0 ? pRunContext
+				: (pRunContext->m_procUnit != nullptr ? pRunContext->m_procUnit->m_ppArrayContext[nested] : nullptr);
+			auto compileExpression = std::make_unique<ibCompileEval>(pRunContext->GetByteCode(), host, nested);
 			compileExpression->Load(strExpression);
 
 			auto evalUnit = std::make_shared<ibProcUnitEvaluate>();

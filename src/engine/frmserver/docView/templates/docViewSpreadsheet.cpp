@@ -16,12 +16,14 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 	if (document == nullptr)
 		return;
 
-	// THE TAB'S VIEW IS A GRIDBOX'S NODE — a client draws it with the one it draws a form's sheet with. The document's
-	// sheet is its own and is not replaced: no Version, read once. Its grid lines and the labels round it as the document
-	// says — shown, unless it was composed to be read as a page and says neither (a report in a form has none either way).
+	// THE TAB'S VIEW IS A GRIDBOX'S NODE — a client draws it with the one it draws a form's sheet with, and reads the sheet
+	// again when its Version moves: the document's sheet is the script's too (Show), written after it was shown. Its grid
+	// lines and the labels round it as the document says — shown, unless it was composed to be read as a page and says
+	// neither (a report in a form has none either way).
 	const ibSpreadsheetObject& spreadsheet = document->GetSpreadsheet();
 	frame.SetClsid(g_controlGridBoxCLSID);
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, document->GetVersion());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, spreadsheet.GridLinesEnabled());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, spreadsheet.HeadersEnabled());
 	// …and whether it takes edits now and is printed fitted, as a form's sheet says it (ibValueGridBox::OnUpdate).
@@ -32,7 +34,11 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)
 {
 	const ibSheetDocument* const document = dynamic_cast<const ibSheetDocument*>(GetDocument());
-	if (document == nullptr || !ibFetchSpreadsheet(document->GetSpreadsheet(), request, response))
+	if (document == nullptr)
+		return false;
+	// Of which sheet: the client takes the part as the one of that version (ibValueGridBox::Fetch).
+	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, document->GetVersion());
+	if (!ibFetchSpreadsheet(document->GetSpreadsheet(), request, response))
 		return false;
 	// …and, with the first rows of one being edited, the pictures a picture of it may be chosen from — the application's
 	// it is edited in and the engine's, as a template's are (ibSpreadsheetTemplateView::Fetch). Offered only a template's,
@@ -87,6 +93,83 @@ bool ibSheetView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataN
 // ----------------------------------------------------------------------------
 // ibSheetFileDocument: ibDocument and its sheet married
 // ----------------------------------------------------------------------------
+
+// ⭐ THE DOCUMENT IS ITS SHEET'S VIEW, as a table is its model's (ibValueModelTableBox::ibTableModelView). A form's code
+// fills in place the sheet a box or a tab shows, and nothing hands it over again (#862): whatever the sheet tells changes
+// what a client shows of it, so the version moves, and the client reads the sheet again with its next frame. How the sheet
+// is shown — its editing, its grid lines, the labels round it — is said in the frame itself.
+class ibSheetFileDocument::ibVersionNotifier : public ibSpreadsheetNotifier {
+public:
+
+	explicit ibVersionNotifier(ibSheetFileDocument* document) : m_document(document) {}
+
+	virtual void ClearSpreadsheet() override { Changed(); }
+	virtual void EnableEditing(bool) override {}
+	virtual void EnableGridLines(bool) override {}
+	virtual void EnableHeaders(bool) override {}
+	virtual void SetLangCode(const ibString&) override { Changed(); }
+
+	virtual void SetRowSize(int, int) override { Changed(); }
+	virtual void SetColSize(int, int) override { Changed(); }
+	virtual void SetRowFreeze(int) override { Changed(); }
+	virtual void SetColFreeze(int) override { Changed(); }
+
+	virtual void SetCellBackgroundColour(int, int, const ibColour&) override { Changed(); }
+	virtual void SetCellTextColour(int, int, const ibColour&) override { Changed(); }
+	virtual void SetCellTextOrient(int, int, const int) override { Changed(); }
+	virtual void SetCellFont(int, int, const ibFont&) override { Changed(); }
+	virtual void SetCellAlignment(int, int, const int, const int) override { Changed(); }
+	virtual void SetCellBorderLeft(int, int, const ibSpreadsheetBorderDescription&) override { Changed(); }
+	virtual void SetCellBorderRight(int, int, const ibSpreadsheetBorderDescription&) override { Changed(); }
+	virtual void SetCellBorderTop(int, int, const ibSpreadsheetBorderDescription&) override { Changed(); }
+	virtual void SetCellBorderBottom(int, int, const ibSpreadsheetBorderDescription&) override { Changed(); }
+	virtual void SetCellSize(int, int, int, int) override { Changed(); }
+	virtual void SetCellFitMode(int, int, ibSpreadsheetCellDescription::ibFitMode) override { Changed(); }
+	virtual void SetCellReadOnly(int, int, bool) override { Changed(); }
+
+	virtual void AddRowBrake(int) override { Changed(); }
+	virtual void AddColBrake(int) override { Changed(); }
+	virtual void DeleteRowBrake(int) override { Changed(); }
+	virtual void DeleteColBrake(int) override { Changed(); }
+	virtual void SetRowBrake(int) override { Changed(); }
+	virtual void SetColBrake(int) override { Changed(); }
+
+	virtual void SetCellFillType(int, int, ibSpreadsheetFillType) override { Changed(); }
+	virtual void SetCellValue(int, int, const ibString&) override { Changed(); }
+	virtual void SetParameter(const ibString&, const ibVariant&) override { Changed(); }
+
+	virtual void PutArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override { Changed(); }
+	virtual void JoinArea(const std::shared_ptr<ibSpreadsheetObject>&, unsigned int) override { Changed(); }
+	virtual void RowAreaAdded(unsigned int, unsigned int, unsigned int) override { Changed(); }
+	virtual void ColAreaAdded(unsigned int, unsigned int, unsigned int) override { Changed(); }
+	virtual void DrawingsChanged() override { Changed(); }
+
+private:
+
+	void Changed() { ++m_document->m_version; }
+
+	ibSheetFileDocument* const m_document;
+};
+
+ibSheetFileDocument::ibSheetFileDocument(const std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument) : ibSheetDocument(),
+	m_spreadSheetDocument(spreadSheetDocument), m_notifier(spreadSheetDocument->AddNotifier<ibVersionNotifier>(this))
+{
+	m_childDoc = false;
+}
+
+// The sheet may outlive the document — a script holds it — and tells nobody that is gone.
+ibSheetFileDocument::~ibSheetFileDocument()
+{
+	m_spreadSheetDocument->RemoveNotifier(m_notifier);
+}
+
+void ibSheetFileDocument::SetSpreadsheetDocument(const std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument)
+{
+	m_spreadSheetDocument->RemoveNotifier(m_notifier);
+	m_spreadSheetDocument = spreadSheetDocument;
+	m_notifier = m_spreadSheetDocument->AddNotifier<ibVersionNotifier>(this);
+	++m_version;
+}
 
 // The sheet is the document's own, so it saves and loads it itself rather than through Save/LoadObject. Its file is the
 // session's temporary one (by its id), read and written in the format the name it came under says.

@@ -4,6 +4,12 @@
 
 #include "srcDataObject.h"
 
+// 🛑⭐⭐ A SOURCE SAYS ITS OWN FIELDS, AND NO METAOBJECT IS ASKED IN ITS PLACE (Max, 2026-12-14). A form need not stand
+// on the metadata at all, and one that does not is built, bound, walked and chosen by the same code: everything that
+// reads a source (the form builder, the binding tree, a path, a choice and its parameters) reads GetSourceExplorer and
+// its nodes' columns. A field the source leaves out is the source's to add, as an object lists its own Ref now (#877) -
+// not a lookup in the metadata beside it. Reaching for a metaobject in a reader of sources means you are doing it wrong.
+
 
 bool ibSourceDataObject::IsTableSource() const
 {
