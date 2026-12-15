@@ -60,6 +60,8 @@ struct ChoiceLinkClear : ::testing::Test {
 	ibValueMetaObjectAttribute*   contract       = nullptr;   // column: Owner from the header's Counterparty, Clear
 	ibValueMetaObjectAttribute*   contractOwner  = nullptr;   // a contract's Counterparty: a reference to data
 	ibValueMetaObjectAttribute*   contractClosed = nullptr;   // a contract's Closed: a Boolean, a row may hold (#773)
+	ibValueMetaObject*            kinds          = nullptr;   // an enumeration, its empty reference held by a row (#876)
+	ibValueMetaObjectAttribute*   contractKind   = nullptr;   // a contract's Kind: of that enumeration
 
 	ibValuePtr<ibValueRecordDataObject> object;
 	ibValueTabularSectionDataObjectBase* lines = nullptr;
@@ -107,6 +109,12 @@ struct ChoiceLinkClear : ::testing::Test {
 		contractClosed = Attribute(contracts, wxT("Closed"));
 		ASSERT_NE(contractClosed, nullptr);
 		contractClosed->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
+		kinds = cfg->CreateMetaObject(g_metaEnumerationCLSID, root, false);
+		ASSERT_NE(kinds, nullptr);
+		kinds->SetName(wxT("Kinds"));
+		contractKind = Attribute(contracts, wxT("Kind"));
+		ASSERT_NE(contractKind, nullptr);
+		contractKind->GetTypeDesc().SetDefaultMetaType(ReferenceTo(kinds));
 
 		// The object: a data tool holds its values in memory, through the same object write a
 		// document's header goes through (ibValueRecordDataObject::SetValueByMetaId).
@@ -273,6 +281,20 @@ TEST_F(ChoiceLinkClear, ARowHoldingItsValueIsWrittenAndReadOverMcp)
 	EXPECT_EQ(value->Kind(), ibDataKind::Bool);
 	EXPECT_FALSE(value->AsBool());
 	EXPECT_FALSE(row->FindField(ibT("from")));
+
+	// An enumeration's empty reference: written as null, said as null, so what is read is written back as it is (#876).
+	ibChoiceParametersDescription emptyKind;
+	ASSERT_TRUE(read(R"({"value": {"Kind": {"value": null}}})", emptyKind, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(emptyKind.m_rows.size(), 1u);
+	ASSERT_TRUE(emptyKind.m_rows[0].HasValue());
+	EXPECT_TRUE(ibDeserializeValue(emptyKind.m_rows[0].m_value, cfg.get()).IsEmpty());
+	ibDataNode saidEmpty;
+	ibMcpSayChoiceParameters(contract, emptyKind, saidEmpty);
+	const std::optional<ibDataNode> emptyRow = saidEmpty.FindChild(ibT("Kind"));
+	ASSERT_TRUE(emptyRow);
+	const auto emptyValue = emptyRow->FindField(ibT("value"));
+	ASSERT_TRUE(emptyValue);
+	EXPECT_EQ(emptyValue->Kind(), ibDataKind::Empty);
 
 	// Saved and loaded with the attribute: the property's node.
 	ibDataValue saved;

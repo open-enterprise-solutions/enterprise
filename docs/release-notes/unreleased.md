@@ -789,7 +789,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   from a field. In the studio's choice parameters window *Add value* adds such a row, and its *Value* cell is typed by
   the parameter. A row holds its value or takes it from a field, not both, and a held value never changes, so nothing
   is cleared by it. MCP: `{"Kind": {"value": "Goods"}, "DeletionMark": {"value": false}}` in `metadata_set_choice` and
-  `form_set`, read back in the same shape.
+  `form_set`, read back in the same shape, the type's empty value as `null`.
 
 ## Fixes
 
