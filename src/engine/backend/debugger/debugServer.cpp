@@ -565,8 +565,15 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 			// condition variable; this is only "does THIS opcode stop", asked and answered here.
 			bool doLoop = false;
 
+			// ⭐ A STEP STOPS ON A MODULE'S LINE (2026-12-15). An expression's own lines — Evaluate, Execute, a lambda
+			// one of them made, a breakpoint's condition — are no module's: the studio has no text to show them in
+			// (it asked for the module with the empty id and said "nothing open is the module 00000000-…"), and the
+			// stack leaves their frames out (SendStack). A step goes through them to the next line of a module, as it
+			// goes through a built-in.
+			const bool moduleLine = byteCode.m_numLine >= 0 && !(runContext != nullptr && runContext->IsExpressionOnly());
+
 			//step into
-			if (m_bDebugStopLine && byteCode.m_numLine >= 0)
+			if (m_bDebugStopLine && moduleLine)
 			{
 				m_bDebugStopLine = false;
 				doLoop = true;
@@ -575,7 +582,7 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 			// through the session registry (a lock and a hash of the thread id), and this is every
 			// line of every run the debugger is attached to (stack samples 2026-09-14, Debug)
 			else if (auto* st = m_numCurrentNumberStopContext ? ibSession::GetPUState() : nullptr;
-				st && m_numCurrentNumberStopContext >= st->GetCountRunContext() && byteCode.m_numLine >= 0)
+				st && m_numCurrentNumberStopContext >= st->GetCountRunContext() && moduleLine)
 			{
 				m_numCurrentNumberStopContext = st->GetCountRunContext();
 				doLoop = true;
@@ -694,8 +701,6 @@ void ibDebuggerServer::SendExpressions(ibRunContext* runContext)
 	for (const auto& watched : m_listExpression)
 		byAsker[watched.second.m_asker].push_back(&watched);
 
-	ibValue vResult;
-
 	for (const auto& group : byAsker) {
 
 		ibWriterMemory commandChannel;
@@ -715,6 +720,10 @@ void ibDebuggerServer::SendExpressions(ibRunContext* runContext)
 			//variable
 			commandChannel.w_stringZ(watched->second.m_expression);
 
+			// A value of its own for each: Evaluate writes why it failed only into an empty one, and a value shared
+			// with the item before showed that item's value beside "<error>" (2026-12-15: `hidden` read "9", the
+			// constant's Value watched above it).
+			ibValue vResult;
 			if (ibProcUnit::Evaluate(watched->second.m_expression, runContext, vResult, false)) {
 				commandChannel.w_stringZ(vResult.GetString());
 				commandChannel.w_stringZ(vResult.GetClassName());
@@ -883,7 +892,14 @@ void ibDebuggerServer::SendStack()
 	const unsigned int frameCount = puState ? puState->GetCountRunContext() : 0;
 
 	commandChannel.w_u16(CommandId_SetStack);
-	commandChannel.w_u32(frameCount);
+
+	// 🛑 THE COUNT IS OF THE FRAMES WRITTEN (2026-12-15). It was the run's frame count, written before the walk that
+	// skips some of them — an expression's, one with no bytecode, one past its code — so the client read the count's
+	// worth of rows past the frame's end and closed the connection ("a frame of 106 bytes could not be read"): a step
+	// into a lambda made by `Execute` passed through the expression's frame. The rows go to their own buffer, and the
+	// count is what it holds.
+	ibWriterMemory frames;
+	unsigned int written = 0;
 
 	for (unsigned int i = frameCount; i > 0; i--) { // walk call stack top-down
 
@@ -936,10 +952,14 @@ void ibDebuggerServer::SendStack()
 		else {
 			strFullName += ibT("<initializer>");
 		}
-		commandChannel.w_stringZ(byteCode->m_listCode[lCurLine].m_strDocPath);
-		commandChannel.w_stringZ(strFullName);
-		commandChannel.w_u32(byteCode->m_listCode[lCurLine].m_numLine + 1);
+		frames.w_stringZ(byteCode->m_listCode[lCurLine].m_strDocPath);
+		frames.w_stringZ(strFullName);
+		frames.w_u32(byteCode->m_listCode[lCurLine].m_numLine + 1);
+		written++;
 	}
+
+	commandChannel.w_u32(written);
+	commandChannel.w(frames.pointer(), (std::uint32_t)frames.size());
 
 	SendCommand(commandChannel.pointer(), commandChannel.size());
 }

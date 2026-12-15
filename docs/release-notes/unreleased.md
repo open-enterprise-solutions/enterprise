@@ -92,6 +92,18 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   application, and its Save hands the file back to the assistant, as Save hands it to you. In the
   application it runs one under your roles, with the *Data assistant* right. The file stays where the
   assistant keeps it: the base never reads or writes that disk.
+- **An assistant watches expressions while debugging.** `debug_evaluate` with `watch: true` keeps an expression as a
+  row of the watch window is kept: it is worked out again at every stop, and `debug_state` answers it in `watches`;
+  `watch: false` lets it go. An expression unfolded with `members: true` is no longer left behind as a watch worked
+  out at every stop after it.
+- **An assistant adds submenus to a command bar.** `form_add` with class `CommandBarSubmenu` puts a submenu on a
+  table's or the form's bar, and `submenu` puts a command or a submenu inside one, by its name. A name taken on the
+  bar is refused, as in the inspector.
+- **An assistant changes a command bar through the form verbs (#723).** `bar` names whose bar, a control's id or 0 for
+  the form's, and `entry` a command or a submenu on it, by its name. `form_set` sets the bar's AutoFill and ShowSearch,
+  or an entry's Caption, Picture, Visible and the rest; `form_bind` binds a command anew; `form_move` moves an entry
+  among its siblings, into a submenu or onto the bar; `form_remove` takes one off, a submenu with what it holds.
+  `form_control` reads a bar with every entry put on it, hidden ones too, and `form_get` says each one's name.
 - **Performance measurement.** *Debug → Performance measurement* times every client call and every line of script
   the attached application runs, in every session, until the item is unchecked. A tab then opens with the calls by
   kind — how often, how long, how much of it was not script, the bytes both ways — each with the lines it ran, then
@@ -256,6 +268,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
+- **The launcher stands on the core alone.** It holds no base - it lists them and starts a client or the web server
+  on one - and starts without the engine's library now: a machine that only reaches application servers and web
+  publications needs no `backend` for it. It speaks `backend.conf`'s `Locale` as before, settled as a base's process
+  settles it, and hands it to the programs it starts.
 
 ## Script language
 
@@ -509,9 +525,25 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A form says which form it is.** A form's new `FormName`, read only, is its full name in the metadata, the one its
+  module shows in a call stack (`Catalog.Goods.Form.ItemForm`); a form made in code answers an empty string. A module
+  that is handed a form - the one a value was chosen in, the one that owns this one - tells which it is by that name.
 - **A sheet a form's code makes read-only or editable changes at once.** `ReadOnly` set on a spreadsheet document on
   show turned the sheet's editing neither off nor on until the sheet was replaced; now each client follows it with the
   sheet it holds, nothing read again.
+- **A spreadsheet document filled by code is shown.** Code that wrote into a sheet already on show — on a form, or in
+  a tab of its own opened by `Show()` — cleared it, put areas into it, set a parameter: both clients kept the sheet they
+  had read before, and a report the module filled stayed blank. The sheet now tells whatever shows it, and the client
+  reads it again (#862).
+- **A form's code reaches its command bar.** The form's new `CommandBar` names every item and submenu of its bar by
+  name, at any depth - `CommandBar.Print.Visible = False`, `CommandBar.Post.Caption = "Post and close"` - and a table's
+  bar is reached through the table (`Controls.List.CommandBar`): `Name`, `Caption`, `Tooltip`, `Visible`, `Enabled` and
+  the rest of what the inspector shows, a taken name refused as there. A form's command (`ThisForm.Commands`), read
+  only until now, is written the same way. A form that hides, disables or retitles a bar entry by name no longer fails
+  to open.
+- **A control's property refuses a value it cannot take.** `Controls.Logo.Picture = Undefined`, or any value a property
+  does not read as its own, changed nothing and said nothing; now the script stops there, saying which property would
+  not take it.
 - **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
   off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
   table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell
@@ -629,6 +661,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A table on a notebook page opens with its rows (browser client).** The rows come with the form, and the grid took
   them while the page was out of sight, with no height to draw a row in; a page shown before the grid first looked at
   it stood with its header and no rows, as a document with no goods. They are drawn once the table has a height.
+- **A list is searched by typing (browser client).** The first letter narrowed the list and changed its commands, and
+  the command bar was drawn anew with its search field taken off the page and put back: the field lost the focus, and
+  the letters after the first were lost with it - only a text pasted whole was searched. The field stays where it
+  stands now.
 - **A hidden column in a group drawn as one is not drawn**, and such a group keeps its columns' footers.
 - **A dialog moves by its title**, as a window on a desktop.
 - **Escape closes what stands on top**: a cell's editor, a menu, a dialog, then the active tab, asking first about what is left
@@ -774,16 +810,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor could. `{class: "CommandBarItem", parent: <table>, path: "PrintInvoice"}` adds it to that table's bar,
   without `parent` to the form's; the command is named as `form_bind` names a button's, and the item walks it before
   the form is stored.
-- **MCP: a command bar is built through the form verbs (#723)**, as the studio's tree builds it - until now an
-  assistant could add a command to a bar and nothing more. `bar` names whose bar: a control's id (`form_get` says
-  `commandBar: true` of a control that has one) or 0 for the form's; `entry` a command or a submenu on it, by its name -
-  one name on the whole bar; `under` a submenu. `form_add {bar, class: "CommandBarSubmenu"}` adds a submenu and
-  `{bar, class: "CommandBarItem", under, path}` a command, `name` naming either; `form_bind {bar, entry, path}` binds a
-  command as a button's; `form_set {bar, property: "AutoFill"}` sets the bar's AutoFill and ShowSearch, and with
-  `entry` an entry's Name, Caption, Picture, Representation, Visible and the rest; `form_move {bar, entry, position}`
-  moves one among its siblings, with `under` into a submenu or onto the bar; `form_remove {bar, entry}` takes one off,
-  a submenu with what it holds. `form_control {bar}` reads a bar's AutoFill and ShowSearch and its entries as a tree,
-  hidden ones and ones bound to nothing among them, and `form_get` names each entry put on the bar.
 
 ## Fixes
 
@@ -1135,9 +1161,16 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A column whose choice parameters take a value from a header field is emptied in every row when that field
   changes.** A contract column filtered by the header's counterparty kept its contracts when the counterparty
   changed, in a form and from a module alike; a row marked *Keep* still keeps its value.
+- **A field on an item's form can be chosen among what belongs to that item.** The *Choice parameters* of a form's field
+  offer the reference of the object the form edits, `Object.Ref`, beside its other fields: a company's default account
+  is picked among the accounts of that company. A company not written yet has none, and the list is empty. The same row
+  on the attribute itself already took `Ref` (#877).
 - **Text typed into a field finds no more than its choice form shows.** The choice parameters — the attribute's
   and the field's own — narrowed the choice form but not the search by typed text or the quick choice, so a
   contract of another counterparty could be typed in.
+- **`ChoiceDataGetProcessing` is told what the field narrows the choice by.** `Parameters.Filter` holds the field's
+  choice parameters, so a procedure that fills the list itself offers only what the field admits. It was told the
+  typed text alone.
 - **The designer's choice parameters dialog shows the parameter picked in a row, and the form wizard opens with a
   kind checked.** A drop-down list showed its first item without choosing it, and a group of radio buttons came up
   with none on.
@@ -1146,6 +1179,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 - **`ThisForm.<attribute> = value` writes into the attribute.** It overwrote the attribute's own entry,
   and the attribute kept its old value.
+- **A form's attribute is its member through the dot when the form has a module.** `ThisForm.Debt` in the form's
+  module, and `Form.Debt` in a module the form is handed to, said `Debt` was not a member of the form; they read and
+  write the attribute now, the cell the module's bare `Debt` is. A procedure of the module's own that is not public no
+  longer hides the form's method of its name from the dot either: `Form.IsShown()` is the form's.
 - **A scheduled job switched off stays off.** Its `Active = False` was written to the base and read back
   as on, so the job came back on its schedule at the next start.
 - **A breakpoint in an external data tool's or report's module stops the run in the designer.** It was
@@ -1394,6 +1431,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A dash or an ellipsis in a message reads right on Windows.** A source file with no BOM was compiled in the
   machine's code page, so the web server's word on a publication's address said «oess://вЂ¦». Every source is
   compiled as UTF-8 now.
+- **A switch can have an *All* item over MCP and in the designer.** An item with a `null` or an empty `value` in
+  `form_set {property: "Choices"}` is the empty value of the field's type - an enumeration's empty reference, which
+  turns a filter off. `null` had the whole list refused, and an empty text was taken as one of the members. In the
+  designer the *Choices* window offers *<empty>* after an enumeration's members; *Fill* does not add it (#876). The
+  values of the neighbouring fields `choice_preview` is given read the same way. `form_get` and `form_control` say
+  such an item as `null`, so the items they say are written back as they are.
 - **A large report is shown in the browser, and scrolls.** A sheet of more than about 124 000 cells was not drawn: its
   end was counted by handing every cell to one call, which the browser refuses past that many, and the sheet stayed
   under *Composing...* for good. Read a part at a time, each part made every cell before it again - a second for a
@@ -1409,6 +1452,23 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   with its movements. Now the write goes on in the mode left there, as it does with `Cancel` — an event handler's too.
   What a posting meets is asked of that mode: a document marked for deletion is not posted, and a posting in real time
   takes its date after `BeforeWrite`, so a posting turned into a write keeps the date. A load is written as it is given.
+- **A constant's `BeforeWrite` meets the value being written.** `Value` in the handler held the value already stored, so
+  a module that refused a value refused every write after that value was stored, and what the handler left in `Value`
+  was overwritten by the one passed. Now `Value` is the value being written, and what the handler leaves there is
+  written. A write refused — by the handler, the fill check or the database — no longer leaves the refused value in the
+  constant's open form.
+- **The debugger evaluates a module's own variables.** A watch or a tooltip on a variable of the module that is not
+  public — `hidden`, a form's attribute such as `Log`, a constant's `Value` — said "cannot be evaluated here", and the
+  language's `Evaluate` and `Execute` said the variable was not found. An expression runs inside the module it is
+  evaluated in, and now sees the module's own variables as the module's lines do. An expression evaluated inside an
+  expression — `Evaluate("Value")` in a watch, an `Evaluate` inside an `Execute` — runs inside the same module: it
+  found neither the procedure's variables nor the module's.
+- **The debugger keeps its connection on a step through an executed text.** A step into a lambda made by `Execute`
+  closed the debugger's connection with "a frame of … bytes could not be read": the call stack was sent with the count
+  of the run's frames and without the expressions' own, which it leaves out. And a step stops on a module's line: it
+  stopped inside the executed text, which no module holds, and the studio said "nothing open is the module
+  00000000-…"; it now goes through the text to the next line of a module.
+- **A watch that cannot be evaluated says why.** It showed the value of the watch above it beside `<error>`.
 - **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
   `CatalogRef.Garages`, `DocumentRef.Repair` - the developer's names. An object's reference is offered by the object's
   title, and its picture says whether it is a catalog or a document, as in the window of what is generated; a string,

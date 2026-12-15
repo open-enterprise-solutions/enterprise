@@ -187,6 +187,79 @@
         "enum.PictureLocation"
       ],
       "reviewed": false
+    },
+    {
+      "id": "cls.CommandBar",
+      "name_local": "CommandBar",
+      "name_en": "CommandBar",
+      "kind": "collection",
+      "class_id": 304871090936583043,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "ThisForm.CommandBar : CommandBar; Controls.<Table>.CommandBar : CommandBar",
+      "description": "Командная панель формы или таблицы: команды и подменю, которые на неё поставил автор, и стандартные, которыми она заполняется сама. Код формы обращается к ней как к CommandBar формы, к панели таблицы - через таблицу (Controls.<Таблица>.CommandBar), а к каждому элементу и подменю на ней - по имени, на любой глубине подменю, как к члену: CommandBar.<Имя>. Имя, которого на панели нет, - ошибка, как и любой несуществующий член.\n\nУ элемента доступны его свойства - те, что показывает инспектор дизайнера (см. CommandBarItem, CommandBarSubmenu); они записываются так же, как их записывает инспектор, а имя, уже занятое на панели, отклоняется. Стандартные команды самой панели собственного имени не имеют и так не доступны.",
+      "syntax_block": "CommandBar.Print.Visible = !ThisForm.ReadOnly;\nControls.Goods.CommandBar.Analogues.Visible = False;",
+      "syntax_block_ves": "CommandBar.Print.Visible = Not ThisForm.ReadOnly;\nControls.Goods.CommandBar.Analogues.Visible = False;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Procedure ViewOnly() {\n    Result.ReadOnly = !Result.ReadOnly;\n    CommandBar.Post.Enabled = !Result.ReadOnly;\n}",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBarItem",
+        "cls.CommandBarSubmenu"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.CommandBarItem",
+      "name_local": "CommandBarItem",
+      "name_en": "CommandBarItem",
+      "kind": "collection",
+      "class_id": 297747308951437860,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "CommandBar.<Name> : CommandBarItem",
+      "description": "Команда на командной панели: выполняет команду, к которой привязана, - команду формы, стандартную команду, команду приложения. Доступна по имени через свою панель: CommandBar.<Имя>.\n\nЕё свойства - свойства инспектора дизайнера: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, FeatureOptions. Изменение клиент видит в следующем кадре. Выполняемая команда выбирается в дизайнере и из кода не задаётся.",
+      "syntax_block": "CommandBar.Post.Enabled = False;\nCommandBar.Post.Caption = \"Post and close\";",
+      "parameters": "",
+      "return_descr": "",
+      "example": "CommandBar.GoodsOnly.Enabled = !ServicesOnly;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBar",
+        "cls.CommandBarSubmenu"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.CommandBarSubmenu",
+      "name_local": "CommandBarSubmenu",
+      "name_en": "CommandBarSubmenu",
+      "kind": "collection",
+      "class_id": 335535217908186744,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "CommandBar.<Name> : CommandBarSubmenu",
+      "description": "Подменю на командной панели: содержит команды и вложенные подменю, рисуется кнопкой, открывающей меню. Доступно по имени через свою панель, как и всё на ней на любой глубине: CommandBar.<Имя>. Его свойства: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; скрытое или недоступное, оно скрывает или делает недоступным всё, что содержит.",
+      "syntax_block": "CommandBar.Print.Visible = False;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "CommandBar.Print.Enabled = !ThisForm.ReadOnly;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.CommandBar",
+        "cls.CommandBarItem"
+      ],
+      "reviewed": false
     }
   ]
 }

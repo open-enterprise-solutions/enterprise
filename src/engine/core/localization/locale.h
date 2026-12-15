@@ -30,4 +30,12 @@ CORE_API ibString ibSystemLanguage();
 // ""), answered as ibSystemLanguage names it, "C" when ICU does not know it.
 CORE_API ibString ibSetLocale(const ibString& language);
 
+// THE PROCESS'S LANGUAGE SETTLED - the C library's locale (ibSetLocale) and the language the engine's own words speak
+// where a thread's source answers nothing (ibDictionary::SetProcessLanguage): the one wanted, when this machine can set
+// it; nothing wanted, or a wish the machine cannot grant, the machine's own; US English where even that cannot be set.
+// A wish not granted is no refusal - the journal says which was set instead. Answers the locale set, as ibSetLocale
+// names it; empty when not even US English can be set, and then nothing is changed. A base's process settles it as its
+// first base opens (ibApplicationHost::InitLocale), the launcher as it starts.
+CORE_API ibString ibSetProcessLocale(const ibString& wanted);
+
 #endif // __CORE_LOCALE_H__

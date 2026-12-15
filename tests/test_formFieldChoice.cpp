@@ -9,12 +9,13 @@
 //   * a control's own rows are read off the form (ibChoiceLinkResolver::ResolveParameters, the form as the holder);
 //   * they are offered what the form reaches — never the field the control is bound to;
 //   * a value written through a control empties the controls whose own rows name its field, unless the row says
-//     Keep, on a change only (ibTypeControlFactory::ClearLinked).
+//     Keep, on a change only (ibTypeControlFactory::ClearLinked);
+//   * the object a form edits offers its own reference, and a choice is narrowed to what belongs to that item (#877).
 //
 // An Input field's own word and own links, saved and loaded: test_formField.cpp.
 //
 // DB-FREE AND UI-FREE: a fresh ibMetaDataApplicationFile that is never run, a form made in the test on a session with
-// a frame (framedSession.h).
+// a frame (framedSession.h). The last part runs its application over an empty base in memory: an object is made there.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -28,6 +29,13 @@
 #include "backend/choiceLinkResolver.h"
 #include "backend/propertyManager/property/propertyChoiceLink.h"
 #include "backend/propertyManager/property/variant/variantChoiceLink.h"   // ibChoiceHolderFields — what a row may read
+#include "backend/propertyManager/property/propertyOwner.h"
+#include "backend/compiler/compileCode.h"         // the code style RunDatabase sets - put back as it was found
+#include "backend/databaseLayer/connectionPool.h"
+#include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
+#include "backend/metaCollection/partial/catalog.h"
+#include "backend/query/columnLayout.h"          // ColumnFieldNames — a table's columns
+#include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/appData.h"                      // the environment a form is made in
 #include "core/serialize/dataBuilder.h"
 
@@ -36,8 +44,10 @@
 #include "frmserver/visualView/ctrl/field.h"         // g_controlFieldCLSID
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"
+#include "frmserver/mcp/mcpTool.h"                   // ibMcpSetProperty — a row written as MCP writes it
 #include "framedSession.h"                           // KeyFrame, FramedSession — the frame a form is born against
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -214,4 +224,179 @@ TEST_F(FormAttributeChoice, AControlsOwnRowEmptiesItsFieldWhenTheFieldItNamesCha
 	OwnRows(contractField)->SetValue(keep);
 	organisationField->SetControlValue(ibValue(ibString(wxT("Our firm"))));
 	EXPECT_TRUE(ValueOf(contract) == wxT("No. 9"));
+}
+
+//*************************************************************************************************
+//*                            What belongs to the item being edited (#877)                       *
+//*************************************************************************************************
+
+namespace {
+
+// A company and the accounts it owns: the company's form has its Default account, which is one of its own accounts.
+struct CompanyForm : ::testing::Test {
+	wxInitializer m_wxInit;
+	const short m_codeStyle = ibCompileCode::GetCodeStyle();   // RunDatabase sets the application's; the binary runs on in its own
+	std::shared_ptr<ibDatabaseLayerSQLite> db;
+	std::unique_ptr<ibMetaDataApplicationFile> cfg;
+	ibValueMetaObjectCatalog* companies = nullptr;
+	ibValueMetaObjectCatalog* accounts = nullptr;
+	ibValueMetaObjectAttribute* defaultAccount = nullptr;
+
+	std::shared_ptr<FramedSession> session;
+	std::unique_ptr<KeyFrame> frame;
+	std::unique_ptr<ibSessionScope> scope;
+	ChoiceForm* form = nullptr;
+	ibValue formValue, fieldValue;
+
+	ibValueMetaObjectCatalog* Catalog(const wxString& name) {
+		auto* catalog = dynamic_cast<ibValueMetaObjectCatalog*>(cfg->CreateMetaObject(g_metaCatalogCLSID, cfg->GetRootMetaObject(), false));
+		if (catalog != nullptr)
+			catalog->SetName(name);
+		return catalog;
+	}
+
+	void SetUp() override {
+		if (!m_wxInit.IsOk())
+			GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+		if (wxLog::GetActiveTarget() != nullptr)
+			delete wxLog::SetActiveTarget(new wxLogStderr());
+		if (!ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+			GTEST_SKIP() << "appData env unavailable headless";
+		ibConnectionPool* const pool = ibApplicationInstance::GetConnectionPool();
+		ASSERT_NE(pool, nullptr);
+		db = std::make_shared<ibDatabaseLayerSQLite>();
+		ASSERT_TRUE(db->Open(wxT(":memory:")));
+		pool->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+
+		cfg = std::make_unique<ibMetaDataApplicationFile>();
+		companies = Catalog(wxT("Companies"));
+		accounts = Catalog(wxT("Accounts"));
+		ASSERT_TRUE(companies && accounts);
+		auto* const owner = dynamic_cast<ibPropertyOwner*>(accounts->GetProperty(wxT("ListOwner")));
+		ASSERT_NE(owner, nullptr);
+		owner->SetValue(ibMetaDescription(companies->GetAppMetaId()));
+		defaultAccount = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, companies, false));
+		ASSERT_NE(defaultAccount, nullptr);
+		defaultAccount->SetName(wxT("DefaultAccount"));
+		defaultAccount->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(accounts->GetAppMetaId(), clsid_metaclass(accounts->GetClassType())));
+		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
+		ASSERT_GT(accounts->GetCatalogOwner()->GetClsidCount(), 0u);
+
+		// The companies' table, empty: an item is looked for there by its guid. SQLite takes a column without a type.
+		ibString columns;
+		for (const ibValueMetaObjectAttributeBase* attribute : companies->GetGenericAttributeArrayObject())
+			for (const ibString& column : ColumnFieldNames(*attribute->GetQueryColumn()))
+				columns << (columns.IsEmpty() ? wxT("") : wxT(", ")) << column;
+		db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + companies->GetQueryable()->GetQueryTableName() + wxT(" (") + columns + wxT(")"));
+
+		session = std::make_shared<FramedSession>(wxT("company-form"), ibSessionKind::Workspace);
+		frame = std::make_unique<KeyFrame>(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session));
+		session->Attach(frame.get());
+		scope = std::make_unique<ibSessionScope>(session.get());
+		ASSERT_NE(session->CreateRoot(cfg.get()), nullptr);   // an object runs its module
+		ASSERT_TRUE(session->CompileRoot());
+	}
+
+	void TearDown() override {
+		fieldValue = ibValue();
+		formValue = ibValue();
+		if (session != nullptr)
+			session->ClearRoot();
+		scope.reset();
+		frame.reset();
+		session.reset();
+		if (cfg != nullptr)
+			cfg->CloseDatabase();
+		cfg.reset();
+		ibCompileCode::SetCodeStyle(m_codeStyle);
+		if (ibApplicationInstance::Get() != nullptr)
+			ibApplicationInstance::DestroyAppDataEnv();
+	}
+
+	// The form over a company, its field bound to Object.DefaultAccount. The rows of that field.
+	ibPropertyChoiceParameters* Open(const ibValuePtr<ibValueRecordDataObjectRef>& company) {
+		form = new ChoiceForm();
+		formValue = ibValue(static_cast<ibValue*>(form));
+		form->m_metaData = cfg.get();
+		const ibValue held(static_cast<ibValue*>(company));
+		const ibFormAttributeValue* const object = form->AddAttribute(wxT("Object"), held.GetClassType(), held);
+		if (object == nullptr)
+			return nullptr;
+		ibValueFrame* const field = form->NewObject(g_controlFieldCLSID, form);
+		fieldValue = ibValue(static_cast<ibValue*>(field));
+		ibTypeControlFactory* const control = dynamic_cast<ibTypeControlFactory*>(field);
+		ibSourceDescription path(object->GetId());
+		path.AppendSource(defaultAccount->GetAppMetaId());
+		control->SetDefaultSourceType(path);
+		return OwnRows(control);
+	}
+};
+
+} // namespace
+
+// Written over MCP by the name it is offered under, said back under it, and the choice is of the item's own accounts.
+TEST_F(CompanyForm, AChoiceIsNarrowedToWhatBelongsToTheItemEdited)
+{
+	const ibGuid guid = ibGuid::newGuid();
+	const ibValuePtr<ibValueRecordDataObjectRef> company = companies->CreateObjectValue(ibObjectMode::OBJECT_ITEM, guid);
+	ASSERT_TRUE(company);
+	ibPropertyChoiceParameters* const rows = Open(company);
+	ASSERT_NE(rows, nullptr);
+
+	ibDataNode params, said;
+	params.Child(ibMcpValueArgument().Name()).SetValue(ibT("Owner"), ibString(wxT("Object.Ref")));
+	ibString refusal;
+	ASSERT_TRUE(ibMcpSetProperty(rows, params, said, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(rows->GetValueAsParametersDesc().m_rows.size(), 1u);
+	const auto row = said.FindChild(ibT("value"))->FindChild(ibT("Owner"));
+	ASSERT_TRUE(row);
+	EXPECT_EQ(row->GetValue<ibString>(ibT("from")), ibString(wxT("Object.Ref")));
+
+	ibChoiceCondition condition;
+	ibChoiceLinkResolver::ResolveParameters(rows->GetValueAsParametersDesc(), ibChoiceHolder(form), condition);
+	ASSERT_EQ(condition.m_parameters.size(), 1u);
+	EXPECT_TRUE(condition.m_parameters.at(wxT("Owner")) == ibValue(company->GetSourceReference()));
+	EXPECT_FALSE(condition.m_parameters.at(wxT("Owner")).IsEmpty());
+}
+
+// A company not written yet owns nothing: the choice is narrowed by the empty reference, not left whole.
+TEST_F(CompanyForm, AnItemNotWrittenYetNarrowsByTheEmptyReference)
+{
+	const ibValuePtr<ibValueRecordDataObjectRef> company = companies->CreateObjectValue(ibObjectMode::OBJECT_ITEM);
+	ASSERT_TRUE(company);
+	ibPropertyChoiceParameters* const rows = Open(company);
+	ASSERT_NE(rows, nullptr);
+
+	const std::vector<ibChoiceHolderField> sources = ibChoiceHolderFields(rows->GetPropertyObject());
+	const auto own = std::find_if(sources.begin(), sources.end(),
+		[](const ibChoiceHolderField& source) { return source.m_spelled == wxT("Object.Ref"); });
+	ASSERT_NE(own, sources.end());
+
+	ibChoiceParameterRowDescription row;
+	row.m_parameter = accounts->GetCatalogOwner()->GetAppMetaId();
+	row.m_source = own->m_path;
+	ibChoiceParametersDescription desc;
+	desc.SetRow(row);
+	ibChoiceCondition condition;
+	ibChoiceLinkResolver::ResolveParameters(desc, ibChoiceHolder(form), condition);
+	ASSERT_EQ(condition.m_parameters.size(), 1u);
+	EXPECT_TRUE(condition.m_parameters.at(wxT("Owner")).IsEmpty());
+	EXPECT_EQ(condition.m_parameters.at(wxT("Owner")).GetClassType(), companies->GetDataReference()->GetTypeDesc().GetFirstClsid());
+}
+
+// AN ATTRIBUTE'S OWN ROW READS IT TOO - its holder's fields are the object's attributes, the reference among them.
+TEST_F(CompanyForm, AnAttributesOwnRowReadsItsObjectsReference)
+{
+	ibDataNode params, said;
+	params.Child(ibMcpValueArgument().Name()).SetValue(ibT("Owner"), ibString(wxT("Ref")));
+	ibString refusal;
+	ASSERT_TRUE(ibMcpSetProperty(defaultAccount->GetProperty(wxT("ChoiceParameters")), params, said, refusal)) << refusal.ToStdString();
+
+	const ibValuePtr<ibValueRecordDataObjectRef> company = companies->CreateObjectValue(ibObjectMode::OBJECT_ITEM, ibGuid::newGuid());
+	ASSERT_TRUE(company);
+	const ibChoiceCondition condition = ibChoiceLinkResolver::Resolve(ibChoiceHolder(static_cast<ibValueRecordDataObjectRef*>(company)),
+		defaultAccount->GetAppMetaId());
+	ASSERT_EQ(condition.m_parameters.size(), 1u);
+	EXPECT_TRUE(condition.m_parameters.at(wxT("Owner")) == ibValue(company->GetSourceReference()));
+	EXPECT_FALSE(condition.m_parameters.at(wxT("Owner")).IsEmpty());
 }

@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 #include "backend/backend_exception.h"
 #include "frmserver/frmserver_exception.h"   // ibFrmServerException — what a form's attribute list refuses
@@ -53,8 +54,11 @@
 #include "backend/system/value/valuePicture.h"     // g_valuePictureCLSID — the type of a value list's picture
 #include "core/picturePredefined.h"                  // g_picErrorCLSID — an engine picture PictureLib names
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
+#include "frmserver/visualView/layers/commandBar.h"    // a form's command bar, its entries reached by a script
+#include "frmserver/visualView/ctrl/formCommand.h"     // ibFormCommandValue — the command a bar's entry runs
 #include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
+#include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
 
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
@@ -3740,6 +3744,45 @@ TEST_F(BuiltInRuntime, EvaluateReadsAVariableOfTheHostModule) {
 	EXPECT_EQ(v.GetInteger(), 42);
 }
 
+// …and a variable of the module that is NOT public: the expression runs inside the module, as its lines do, so the
+// module's own variables are its whatever their kind — from the module's body and from its procedure alike. Before
+// 2026-12-15 the host was asked as a parent module, which sees none of them: a debugger's watch on one said "cannot
+// be evaluated here", and the language's Evaluate "Var is not found".
+TEST_F(BuiltInRuntime, EvaluateReadsAVariableOfTheHostModuleThatIsNotPublic) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+
+	// `c` — an expression evaluated inside an expression runs inside the same host: the inner one reads the
+	// procedure's `inner` and the module's `k` as the outer one does.
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("var k; var a public; var b public; var c public;\n")
+		wxT("Procedure Fill()\n")
+		wxT("  b = Evaluate(\"k + 3\");\n")
+		wxT("  inner = \"k + 5\";\n")
+		wxT("  c = Evaluate(\"Evaluate(inner)\");\n")
+		wxT("EndProcedure\n")
+		wxT("k = 40;\n")
+		wxT("a = Evaluate(\"k + 2\");\n")
+		wxT("Fill();\n")));
+
+	ibProcUnit pu;
+	ibString strError;
+	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
+
+	ibValue a, b, c;
+	ASSERT_TRUE(pu.GetPropVal(wxT("a"), a));
+	ASSERT_TRUE(pu.GetPropVal(wxT("b"), b));
+	ASSERT_TRUE(pu.GetPropVal(wxT("c"), c));
+	EXPECT_EQ(c.GetType(), ibValueTypes::TYPE_NUMBER) << "an expression in an expression: " << c.GetString().ToStdString();
+	EXPECT_EQ(c.GetInteger(), 45);
+	EXPECT_EQ(a.GetType(), ibValueTypes::TYPE_NUMBER) << "from the module's body: " << a.GetString().ToStdString();
+	EXPECT_EQ(a.GetInteger(), 42);
+	EXPECT_EQ(b.GetType(), ibValueTypes::TYPE_NUMBER) << "from the module's procedure: " << b.GetString().ToStdString();
+	EXPECT_EQ(b.GetInteger(), 43);
+}
+
 // ===========================================================================
 // `Cached` — the result is kept per argument tuple
 //
@@ -4590,7 +4633,10 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	// at count zero is deleted by that release - the next ThisForm.<member> would read a freed object.
 	ibValuePtr<ReadableForm> form(new ReadableForm());
 	ASSERT_NE(form->AddAttribute(wxT("Designed"), g_valueStructureCLSID, ibValue()), nullptr);
-	ASSERT_NE(form->AddFormCommand(wxT("Reload"), wxT("OnReload")), nullptr);
+	ibFormCommandValue* const reload = form->AddFormCommand(wxT("Reload"), wxT("OnReload"));
+	ASSERT_NE(reload, nullptr);
+	ibFormCommandValue* const refresh = form->AddFormCommand(wxT("Refresh"), wxT("OnRefresh"));
+	ASSERT_NE(refresh, nullptr);
 	// The module's names — ThisForm.Attributes and the rest — are bound as a form with no module has them bound.
 	ASSERT_TRUE(form->InitializeFormModule());
 
@@ -4634,6 +4680,19 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 		wxT("Function CommandName()\n")
 		wxT("  Return ThisForm.Commands.Find(\"Reload\").Name + \"/\" + ThisForm.Commands[0].Name;\n")
 		wxT("EndFunction\n")
+		wxT("Procedure Recaption()\n")
+		wxT("  ThisForm.Commands.Find(\"Reload\").Caption = \"Again\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure CommandClash()\n")
+		wxT("  ThisForm.Commands.Find(\"Refresh\").Name = \"RELOAD\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure CommandUnnamed()\n")
+		wxT("  ThisForm.Commands.Find(\"Refresh\").Name = \"\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure CommandRenamed()\n")
+		wxT("  ThisForm.Commands.Find(\"Refresh\").Name = \"Renewed\";\n")
+		wxT("  ThisForm.Commands.Renewed.Caption = \"Renewed\";\n")
+		wxT("EndProcedure\n")
 		wxT("Procedure AddAgain(Name)\n")
 		wxT("  ThisForm.Attributes.Add(Name, New TypeDescription(\"String\"));\n")
 		wxT("EndProcedure\n")
@@ -4698,6 +4757,17 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	ibValue command;
 	ASSERT_TRUE(pu.CallAsFunc(wxT("CommandName"), command));
 	EXPECT_EQ(command.GetString(), wxT("Reload/Reload"));
+	// …and a command is written as a bar entry is (#804): through the door the inspector writes through, where a name
+	// another command of the form has, in any case, is refused, said, and so is none.
+	ASSERT_TRUE(pu.CallAsProc(wxT("Recaption")));
+	EXPECT_EQ(reload->GetCaption(), ibString(ibT("Again")));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("CommandClash")));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("CommandUnnamed")));
+	EXPECT_EQ(refresh->GetName(), ibString(ibT("Refresh")));
+	// A name it takes is its member's name in ThisForm.Commands from then on: the form's names are made stale with it.
+	ASSERT_TRUE(pu.CallAsProc(wxT("CommandRenamed")));
+	EXPECT_EQ(refresh->GetName(), ibString(ibT("Renewed")));
+	EXPECT_EQ(refresh->GetCaption(), ibString(ibT("Renewed")));
 
 	// A name the form has already, in any case, a name that is not one, and a type that is not a description.
 	ibValue name(ibT("flag"));
@@ -4869,6 +4939,115 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 	table->GetStandardCommands(form->GetTypeForm());
 }
 
+// A FORM'S ATTRIBUTE IS ITS MEMBER THROUGH THE DOT WHEN THE FORM HAS A MODULE - `ThisForm.Debt` in the form's own module
+// and `Form.Debt` where the form is handed over as a parameter, read and written, the same cell the module's bare `Debt`
+// is. The module binds each attribute as a local of its own, and that local is a row of the module's on the form's
+// table, ahead of the form's own row of the attribute: the dot found the module's row, which the dot may not read, and
+// the attribute was "not a member of ClientForm". The table is read step by step now - the module's row keeps to itself
+// and covers no public row of its name further on - so the dot takes the form's. A form without a module (the tests
+// above) has no such row, so it takes a compiled module to see it. The module's own variable that is not public stays
+// out of the dot's reach. A method is read the same way: the module's own procedure covers no method of the form's.
+TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
+	auto session = std::make_shared<FramedSession>(wxT("form-attribute-member"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibMetaDataApplicationFile cfg;
+	auto* const creator = dynamic_cast<ibValueMetaObjectFormBase*>(
+		cfg.CreateMetaObject(g_metaSharedFormCLSID, cfg.GetRootMetaObject(), false));
+	ASSERT_NE(creator, nullptr);
+	creator->SetModuleText(
+		wxT("Var Hidden;\n")
+		wxT("Function ReadDebt() Public\n")
+		wxT("  Return ThisForm.Debt;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure WriteDebt(Value) Public\n")
+		wxT("  ThisForm.Debt = Value;\n")
+		wxT("EndProcedure\n")
+		wxT("Function BareDebt() Public\n")
+		wxT("  Return Debt;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Toggle() Public\n")
+		wxT("  ThisForm.ContractAvailable = Not ThisForm.ContractAvailable;\n")
+		wxT("EndProcedure\n")
+		wxT("Function IsShown()\n")
+		wxT("  Return True;\n")
+		wxT("EndFunction\n")
+		wxT("Function BareShown() Public\n")
+		wxT("  Return IsShown();\n")
+		wxT("EndFunction\n"));
+
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), creator));
+	ASSERT_NE(form->AddAttribute(wxT("Debt"), g_valueNumberCLSID, ibValue(ibNumber(5))), nullptr);
+	ibFormAttributeValue* const available = form->AddAttribute(wxT("ContractAvailable"), g_valueBooleanCLSID, ibValue(false));
+	ASSERT_NE(available, nullptr);
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	// In the form's own module: read through the dot, written through it into the cell the bare name reads.
+	ibValue debt;
+	ASSERT_TRUE(form->ExecAsFunc(wxT("ReadDebt"), debt));
+	EXPECT_EQ(debt.GetInteger(), 5);
+	ibValue seven(7);
+	ASSERT_TRUE(form->ExecAsProc(wxT("WriteDebt"), seven));
+	ASSERT_TRUE(form->ExecAsFunc(wxT("BareDebt"), debt));
+	EXPECT_EQ(debt.GetInteger(), 7);
+	ASSERT_TRUE(form->ExecAsProc(wxT("Toggle")));
+	ibValue held;
+	ASSERT_TRUE(available->GetValue(held));
+	EXPECT_TRUE(held.GetBoolean());
+
+	// The form handed to another module, as a shared module receives it.
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Function DebtOf(Form)\n")
+		wxT("  Return Form.Debt;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Allow(Form)\n")
+		wxT("  Form.ContractAvailable = Form.ReadOnly;\n")
+		wxT("EndProcedure\n")
+		wxT("Function ShownOf(Form)\n")
+		wxT("  Return Form.IsShown();\n")
+		wxT("EndFunction\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+	ibValue handed(static_cast<ibValue*>(static_cast<ibValueForm*>(form)));
+	ASSERT_TRUE(pu.CallAsFunc(wxT("DebtOf"), debt, handed));
+	EXPECT_EQ(debt.GetInteger(), 7);
+	ASSERT_TRUE(pu.CallAsProc(wxT("Allow"), handed));
+	ASSERT_TRUE(available->GetValue(held));
+	EXPECT_FALSE(held.GetBoolean());
+
+	// The attribute's row is not the module's to hide - a debugger's watch walks it as the dot does - and the module's
+	// own variable that is not public stays hidden.
+	const long attributeRow = form->FindProp(wxT("Debt"));
+	ASSERT_GE(attributeRow, 0);
+	EXPECT_FALSE(form->IsPropScoped(attributeRow));
+	const long hiddenRow = form->FindProp(wxT("Hidden"));
+	ASSERT_GE(hiddenRow, 0);
+	EXPECT_TRUE(form->IsPropScoped(hiddenRow));
+
+	// A method step by step the same: the module's own `IsShown`, not public, is what its bare name calls, and it covers
+	// no row of the form's - through the dot the form answers that it has not been shown.
+	ibValue shown;
+	ASSERT_TRUE(form->ExecAsFunc(wxT("BareShown"), shown));
+	EXPECT_TRUE(shown.GetBoolean());
+	ASSERT_TRUE(pu.CallAsFunc(wxT("ShownOf"), shown, handed));
+	EXPECT_FALSE(shown.GetBoolean());
+	const long shownRow = form->FindMethod(wxT("IsShown"));
+	ASSERT_GE(shownRow, 0);
+	EXPECT_FALSE(form->IsMethodScoped(shownRow));
+}
+
 // A BUTTON AS A TILE - the representation a finger presses: the picture large over the caption and a note under
 // them. What the server says of it: the member of the button's own Representation, the note saved with the button,
 // and the state a client draws from - the note going with a tile alone. The buttons are made by a form born against
@@ -5038,6 +5217,166 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	EXPECT_TRUE(m_form->IsModified());
 }
 
+// A FORM'S BAR TO ITS CODE (#804) — "view only", "goods only": the form's code shapes its bar as the mode changes. The
+// module reaches an entry by its name through the form's CommandBar, at any depth of submenus, and writes Visible,
+// Enabled, Caption as the inspector does; the frame a client is sent next says it. A table's bar is reached the same
+// way, through the table. The form is TileForm's.
+struct ScriptedBar : TileForm {
+	ibValueCommandBarItem* m_viewOnly = nullptr;    // on the bar, bound to the form's command
+	ibValueCommandBarSubmenu* m_submenu = nullptr;
+	ibValueCommandBarItem* m_analogues = nullptr;   // in that submenu
+
+	void SetUp() override {
+		TileForm::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		ibFormCommandValue* const command = m_form->AddFormCommand(ibT("ViewOnly"), ibT("ViewOnlyAction"));
+		ASSERT_NE(command, nullptr);
+		ibValueCommandBar* const bar = m_form->GetCommandBar();
+		ASSERT_NE(bar, nullptr);
+		m_viewOnly = bar->AddCommandItem();
+		m_viewOnly->SetCommandDesc(ibCommandDescription(command->GetId()), command->GetFullName());
+		ASSERT_TRUE(Rename(m_viewOnly, ibT("ViewOnly")));
+		m_submenu = bar->AddSubmenu();
+		m_analogues = m_submenu->AddCommandItem();
+		// …bound as well: an entry bound to nothing is drawn by the studio alone, and the frame here has no host to ask.
+		ibFormCommandValue* const analogues = m_form->AddFormCommand(ibT("Analogues"), ibT("AnaloguesAction"));
+		ASSERT_NE(analogues, nullptr);
+		m_analogues->SetCommandDesc(ibCommandDescription(analogues->GetId()), analogues->GetFullName());
+		ASSERT_TRUE(Rename(m_analogues, ibT("Analogues")));
+	}
+
+	static bool Rename(ibValueCommandBarItem* item, const ibChar* name) {
+		return ibPropertyGate::SetValue(item, item->GetProperty(ibString(ibT("Name"))), ibVariant(ibString(name)));
+	}
+
+	// The entry of `item` in the frame the bar is sent in — found by its place among the bar's children.
+	static std::optional<ibDataNode> EntryOf(ibValueCommandBar* bar, const ibValueCommandBarItem* item) {
+		ibDataNode state;
+		bar->Update(state, nullptr);
+		for (const ibDataNode& entry : state.Children()) {
+			const auto position = entry.FindField(ibProtocol::ibForm::ibCommandBar::Position);
+			if (position && position->AsInt() == static_cast<std::int64_t>(item->GetParentPosition()))
+				return entry;
+		}
+		return std::nullopt;
+	}
+};
+
+TEST_F(ScriptedBar, TheModuleReachesEveryEntryByName) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("ThisForm"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(m_form))));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure ViewOnlyAction()\n")
+		wxT("  ThisForm.CommandBar.ViewOnly.Enabled = Not ThisForm.CommandBar.ViewOnly.Enabled;\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Shape()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Visible = False;\n")
+		wxT("  ThisForm.CommandBar.ViewOnly.Caption = \"Read only\";\n")
+		wxT("  ThisForm.CommandBar.Submenu1.Enabled = False;\n")
+		wxT("EndProcedure\n")
+		wxT("Function Missing()\n")
+		wxT("  Return ThisForm.CommandBar.Nowhere;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Clash()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"ViewOnly\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure ClashInCase()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"VIEWONLY\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Unnamed()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Renamed()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"Similar\";\n")
+		wxT("  ThisForm.CommandBar.Similar.Visible = True;\n")
+		wxT("EndProcedure\n")));
+
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValueCommandBar* const bar = m_form->GetCommandBar();
+	std::optional<ibDataNode> entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto enabledBefore = entry->FindField(ibProtocol::ibForm::ibCommandBar::Enabled);
+	ASSERT_TRUE(enabledBefore.has_value());
+	EXPECT_TRUE(enabledBefore->AsBool());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_FALSE(m_viewOnly->IsEnabled());
+	entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto enabled = entry->FindField(ibProtocol::ibForm::ibCommandBar::Enabled);
+	ASSERT_TRUE(enabled.has_value()) << "the next frame says it";
+	EXPECT_FALSE(enabled->AsBool());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_TRUE(m_viewOnly->IsEnabled());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Shape")));
+	EXPECT_FALSE(m_analogues->IsVisible());
+	EXPECT_EQ(m_viewOnly->GetCaption(), ibString(ibT("Read only")));
+	EXPECT_FALSE(m_submenu->IsEnabled());
+
+	// An entry that is not there is said, as any member that is not; a name taken on the bar is refused.
+	ibValue missing;
+	EXPECT_ANY_THROW(pu.CallAsFunc(wxT("Missing"), missing));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Clash")));
+	// …in any case, as the member is found by it; and a name is not taken away.
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("ClashInCase")));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Unnamed")));
+	EXPECT_EQ(m_analogues->GetName(), ibString(ibT("Analogues")));
+
+	// A name it takes is its member's name from then on.
+	ASSERT_TRUE(pu.CallAsProc(wxT("Renamed")));
+	EXPECT_EQ(m_analogues->GetName(), ibString(ibT("Similar")));
+	EXPECT_TRUE(m_analogues->IsVisible());
+}
+
+// …and in the form's module, where the form's members are names of their own (as ReadOnly is), bare.
+TEST_F(ScriptedBar, InTheModuleTheBarIsABareName) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("module"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("ThisForm"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(m_form))), true);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure ViewOnlyAction()\n")
+		wxT("  CommandBar.ViewOnly.Enabled = Not CommandBar.ViewOnly.Enabled;\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_FALSE(m_viewOnly->IsEnabled());
+}
+
+TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
+	ibValueFrame* const table = m_form->CreateControl(ibT("Table"), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(table, nullptr);
+	ASSERT_NE(table->GetCommandBar(), nullptr);
+	ibValue bar;
+	ASSERT_TRUE(table->GetPropVal(table->FindProp(ibT("CommandBar")), bar));
+	EXPECT_EQ(bar.GetRef(), static_cast<ibValue*>(table->GetCommandBar()));
+
+	// A control with no bar has no such member.
+	ibValueFrame* const button = m_form->NewObject(ibString(ibT("Button")), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(button, nullptr);
+	EXPECT_EQ(button->FindProp(ibT("CommandBar")), wxNOT_FOUND);
+}
+
 // A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says
 // ReadOnly in every frame, from the document as it is then, so a client turns its editor off or on with the sheet it
 // holds; the sheet's Version stays — nothing is fetched again.
@@ -5081,6 +5420,159 @@ TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
 
 	ASSERT_TRUE(pu.CallAsProc(wxT("Toggle")));
 	EXPECT_FALSE(State(*box).FindField(ibProtocol::ibForm::ibSpreadsheet::ReadOnly)->AsBool());
+}
+
+// A SHEET FILLED IN PLACE IS READ AGAIN — the document stays the one the box was given, so nothing replaced it; its
+// Version moves all the same, in the State and in what a fetch answers, and stays while nobody writes (#862).
+struct SheetVersion : TileForm {
+	ibValueFrame*                          m_box = nullptr;
+	std::shared_ptr<ibSpreadsheetObject>   m_sheet;
+
+	void SetUp() override {
+		TileForm::SetUp();
+		m_box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+		ASSERT_NE(m_box, nullptr);
+		const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+		ASSERT_TRUE(m_box->SetPropVal(m_box->FindProp(ibT("Value")), ibValue(document)));
+		m_sheet = document->GetSpreadsheetDocument();
+		ASSERT_NE(m_sheet, nullptr);
+	}
+
+	int Shown() { return Number(State(*m_box), ibProtocol::ibForm::ibSpreadsheet::Version); }
+	int Fetched() {
+		ibDataNode response;
+		EXPECT_TRUE(m_box->Fetch(ibDataNode(), response));
+		return Number(response, ibProtocol::ibForm::ibSpreadsheet::Version);
+	}
+};
+
+TEST_F(SheetVersion, ASheetFilledInPlaceByTheModuleMovesIt) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	const ibValuePtr<ibValueSpreadsheetDocument> area(new ibValueSpreadsheetDocument());
+	area->GetSpreadsheetDocument()->SetCellValue(0, 0, ibT("Tea"));
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Box"), m_box);
+	cc.AddContextVariable(wxT("Area"), area);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Fill()\n")
+		wxT("  Box.Value.Clear();\n")
+		wxT("  Box.Value.Put(Area);\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	const int opened = Shown();
+	EXPECT_EQ(Shown(), opened) << "nobody wrote: the sheet is not read again";
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("Fill")));
+	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
+	const int filled = Shown();
+	EXPECT_NE(filled, opened);
+	EXPECT_EQ(Shown(), filled) << "said once";
+	EXPECT_EQ(Fetched(), filled);
+}
+
+// What a cell shows is more than its value: a look, a size, a parameter's value, a drawing, the language - each is the sheet's.
+TEST_F(SheetVersion, EachChangeOfWhatItShowsMovesIt) {
+	int version = Shown();
+	const auto moved = [&]() {
+		const int now = Shown();
+		const bool other = now != version;
+		version = now;
+		return other;
+	};
+	m_sheet->SetCellValue(1, 1, ibT("Cost"));
+	EXPECT_TRUE(moved()) << "a cell's value";
+	m_sheet->SetCellFillType(1, 1, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	EXPECT_TRUE(moved()) << "what fills a cell";
+	m_sheet->SetParameter(ibT("Cost"), ibValue(ibNumber(12)));
+	EXPECT_TRUE(moved()) << "a parameter's value";
+	m_sheet->SetCellBackgroundColour(1, 1, ibColour(255, 0, 0));
+	EXPECT_TRUE(moved()) << "a cell's look";
+	m_sheet->SetColSize(1, 120);
+	EXPECT_TRUE(moved()) << "a column's width";
+	m_sheet->SetRowFreeze(1);
+	EXPECT_TRUE(moved()) << "the rows frozen";
+	m_sheet->AddDrawing(ibSpreadsheetDrawingDescription());
+	EXPECT_TRUE(moved()) << "a drawing";
+	m_sheet->SetLangCode(ibT("en"));
+	EXPECT_TRUE(moved()) << "the language it is read in";
+	m_sheet->ClearSpreadsheet();
+	EXPECT_TRUE(moved()) << "cleared";
+	EXPECT_FALSE(moved()) << "and nothing since";
+}
+
+// A change made between a frame and the fetch it asked for: the rows handed over are the sheet as it is now, so they
+// are named by the version it has now, and the next frame says the same one.
+TEST_F(SheetVersion, AFetchNamesTheSheetItHandsOver) {
+	const int opened = Shown();
+	m_sheet->SetCellValue(0, 0, ibT("Tea"));
+	const int fetched = Fetched();
+	EXPECT_NE(fetched, opened);
+	EXPECT_EQ(Shown(), fetched);
+}
+
+// The person's own edit leaves it: their client holds that sheet already.
+TEST_F(SheetVersion, APersonsEditLeavesIt) {
+	const int mine = Shown();
+
+	ibSpreadsheetObject edited;
+	edited.SetCellValue(0, 0, ibT("Tea"));
+	ibDataValue written;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(written, edited.GetSpreadsheetDesc()));
+	ibDataNode args;
+	args.AddField(ibProtocol::ibForm::ibSpreadsheet::Sheet, written);
+	ASSERT_TRUE(m_box->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, args));
+	ASSERT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Tea")));
+
+	EXPECT_EQ(Shown(), mine);
+}
+
+// A SHEET IN A TAB OF ITS OWN (Show) is the script's as well: a write after it was shown moves the Version the tab's view
+// says and its parts name — the box over the same sheet hears it too.
+TEST_F(SheetVersion, ATabSaysItAsTheBoxDoes) {
+	m_sheet->EnableEditing(false);   // a sheet to read: its first part offers no pictures to choose from
+	ibSheetGridBoxDocument document;  // a document in no manager's list, so its view going leaves it be
+	ibSheetView view;                 // …and the tab's view
+	view.SetDocument(&document);
+	document.SetSpreadsheetDocument(m_sheet);
+	const auto said = [&view]() {
+		ibDataNode frame;
+		view.OnDraw(frame);
+		return Number(frame.Child(ibProtocol::ibView::State), ibProtocol::ibForm::ibSpreadsheet::Version);
+	};
+
+	const int opened = said();
+	const int boxed = Shown();
+	m_sheet->SetCellValue(0, 0, ibT("Tea"));
+	const int written = said();
+	EXPECT_NE(written, opened);
+	EXPECT_EQ(said(), written) << "said once";
+	EXPECT_NE(Shown(), boxed) << "the box over the same sheet";
+
+	ibDataNode part;
+	ASSERT_TRUE(view.Fetch(ibDataNode(), part));
+	EXPECT_EQ(Number(part, ibProtocol::ibForm::ibSpreadsheet::Version), written);
+}
+
+// The sheet outlives a document that showed it — the script holds it — and tells it nothing once it is gone.
+TEST_F(SheetVersion, ADocumentGoneHearsNoMore) {
+	{
+		ibSheetFileDocument document(m_sheet);   // a tab's, as Show makes it (ibClientFrame::ShowSpreadsheetDocument)
+		const int shown = document.GetVersion();
+		m_sheet->SetCellValue(0, 0, ibT("Tea"));
+		EXPECT_NE(document.GetVersion(), shown);
+	}
+	m_sheet->SetCellValue(0, 0, ibT("Milk"));   // a listener left behind would be called on a document gone
+	EXPECT_EQ(m_sheet->GetCellValue(0, 0), ibString(ibT("Milk")));
 }
 
 // A list form's DataSource is a dynamic list. It already knows its source

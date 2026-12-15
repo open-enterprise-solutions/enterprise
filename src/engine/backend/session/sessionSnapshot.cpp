@@ -58,7 +58,7 @@ ibString ibSessionSnapshot::GetProgram(unsigned int idx) const {
 ibRunMode ibSessionSnapshot::GetSessionApplication(unsigned int idx) const
 {
 	if (idx > m_listSession.size())
-		return ibRunMode::eLAUNCHER_MODE;
+		return ibRunMode::eUNKNOWN_MODE;
 	return m_listSession[idx].m_runMode;
 }
 

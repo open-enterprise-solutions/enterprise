@@ -61,6 +61,16 @@ ibValueForm::~ibValueForm()
 	// docs/private/record-locks.md Phase B.3.
 }
 
+void ibValueForm::DoInvalidateNames() const
+{
+	if (m_formCollectionControl != nullptr)
+		m_formCollectionControl->InvalidateNames();
+	if (m_formCollectionAttribute != nullptr)
+		m_formCollectionAttribute->InvalidateNames();
+	if (m_formCollectionCommand != nullptr)
+		m_formCollectionCommand->InvalidateNames();
+}
+
 bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	ibValueFrame* const control = controlId == GetControlId() ? this : FindControlById(controlId);
@@ -293,7 +303,8 @@ enum Prop {
 	eCloseOnChoice,
 	eCloseOnOwnerClose,
 	eReadOnly,
-	eCurrentItem
+	eCurrentItem,
+	eFormName,
 };
 
 enum Func
@@ -327,6 +338,7 @@ void ibValueForm::FillFormMembers(ibMemberTable& helper) const
 	helper.AppendProp(ibT("CloseOnOwnerClose"), eCloseOnOwnerClose);
 	helper.AppendProp(ibT("ReadOnly"), eReadOnly);   // runtime read/write — open a form read-only (or read the mode)
 	helper.AppendProp(ibT("CurrentItem"), eCurrentItem);   // the control in focus (read only)
+	helper.AppendProp(ibT("FormName"), true, false, eFormName);   // the form's full metadata name; refused as a target
 
 	helper.AppendProc(ibT("Show"), ibT("Show()"));
 	helper.AppendProc(ibT("Activate"), ibT("Activate()"));
@@ -358,12 +370,13 @@ void ibValueForm::FillFormAttributes(ibMemberTable& helper) const
 		helper.AppendProp(av->GetName(), av->GetId());
 }
 
-// The frame's rows (its properties, Events) are the frame's; an attribute's is the form's, found by its filler, and so
+// The frame's rows (its properties, Events, CommandBar) are the frame's; an attribute's is the form's, found by its filler, and so
 // are its own properties; every other row is its module's — a Public variable or a binding (Controls / DataSource).
 bool ibValueForm::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
 	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties) != ibNOT_FOUND ||
-		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND)
+		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND ||
+		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameLayers) != ibNOT_FOUND)
 		return ibValueFrame::SetPropVal(lPropNum, varPropVal);
 
 	if (const std::int64_t id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
@@ -397,7 +410,8 @@ bool ibValueForm::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 bool ibValueForm::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties) != ibNOT_FOUND ||
-		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND)
+		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameEvents) != ibNOT_FOUND ||
+		m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameLayers) != ibNOT_FOUND)
 		return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
 
 	if (const std::int64_t id = m_members.GetPropData(lPropNum, this, &ibValueForm::FillFormAttributes); id != ibNOT_FOUND) {
@@ -430,6 +444,10 @@ bool ibValueForm::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 		return true;
 	case eCurrentItem:
 		pvarPropVal = static_cast<ibValue*>(GetActiveControl());
+		return true;
+	case eFormName:
+		// The name the call stack shows for the form's module; a form made in code has none.
+		pvarPropVal = m_metaFormObject != nullptr ? m_metaFormObject->GetFullName() : ibString();
 		return true;
 	}
 	return ibValueModuleDataObject::GetPropVal(lPropNum, pvarPropVal);

@@ -322,7 +322,9 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		return false;
 	}
 
-	const ibValue& constValue = m_constValue;
+	// The value the object held before the write: a refused write puts it back. A copy — a reference to the member was
+	// the member itself, and the "put back" put the written value where it already was.
+	const ibValue constValue = m_constValue;
 
 	// Session-bound RAII scope — Acquires the session's conn, scope dtor
 	// rolls back any uncommitted TX on early return / exception.
@@ -357,6 +359,10 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		scope.SafeRollBackTransaction();
 	};
 
+	// BeforeWrite meets the value being written in `Value`, and what it leaves there is what is written — as an object's
+	// handler meets the object as it is about to be written.
+	m_constValue = m_metaObject->AdjustValue(cValue);
+
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeWrite"), cancel);
@@ -367,8 +373,6 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 			return false;
 		}
 	}
-
-	m_constValue = m_metaObject->AdjustValue(cValue);
 
 	if (m_metaObject->FillCheck() && m_constValue.IsEmpty()) {
 		const ibString fillError =

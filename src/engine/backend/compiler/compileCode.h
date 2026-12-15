@@ -116,14 +116,6 @@ public:
 	virtual bool Compile(); // compiling a module from a meta object
 	virtual bool Compile(const ibString& strCode); // Compiling module
 
-	// Eval host function (the function frame eval expression is opening
-	// into). Non-eval compile modules return nullptr; ibCompileEval
-	// (defined in procUnit.cpp) overrides to return the host fn pointer
-	// captured at ctor time. compileContext.cpp's bc walk reads this to
-	// expose host's params + locals to eval expressions (e.g. watch on
-	// a function parameter `x`).
-	virtual const ibByteCode::ibByteFunction* GetEvalHostFunction() const { return nullptr; }
-
 public:
 
 	// InitializeCompileModule() lived here — every ctor called it to fill the

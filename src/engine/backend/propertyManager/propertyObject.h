@@ -1030,6 +1030,11 @@ namespace ibPropertyGate {
 	BACKEND_API bool SetValue(ibPropertyObject* asked, ibProperty* property,
 		const ibDataValue& newValue, ibString* refusal = nullptr);
 
+	// …A SCRIPT'S VALUE, as a member is written (`ThisForm.Title = …`): the property reads it as it reads one
+	// (SetDataValue), and what it read is placed as the node's is.
+	BACKEND_API bool SetDataValue(ibPropertyObject* asked, ibProperty* property,
+		const ibValue& newValue, ibString* refusal = nullptr);
+
 	// THE TWIN, AND IT IS A TWIN ON PURPOSE. An event is an ibBackendProperty like a property is,
 	// and ibPropertyObject declares OnEventChanging / OnEventChanged beside the property pair for
 	// exactly this reason. The only difference is WHICH pair is asked.

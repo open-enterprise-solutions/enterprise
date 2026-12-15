@@ -1,8 +1,8 @@
-// A form's command bar, and a table's, built through MCP (#723): the form verbs take a `bar` (the id of the control whose
-// bar it is, 0 for the form's), an `entry` of it by name and the submenu it goes `under`. form_add puts a command or a
-// submenu there, form_set sets the bar's AutoFill and an entry's properties, form_bind binds a command as a button's is
-// bound, form_move moves an entry among its siblings and between submenus, form_remove takes one off, form_control reads
-// a bar's tree and form_get names what the author put on the bar.
+// A form's command bar, and a table's, changed through MCP (#723): form_add puts a command or a submenu there, and the
+// other form verbs take a `bar` (the id of the control whose bar it is, 0 for the form's) and an `entry` of it by name.
+// form_set sets the bar's AutoFill and an entry's properties, form_bind binds a command as a button's is bound, form_move
+// moves an entry among its siblings and between submenus, form_remove takes one off, form_control reads a bar's tree and
+// form_get names what the author put on the bar.
 //
 // Every verb reopens the form from what it stored, so each read below is the bar after a save and a load; form_get's
 // `commandBar` is the bar built (BuildCommands) as a person will see it.
@@ -189,20 +189,21 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 		EXPECT_TRUE(table->GetValue<bool>(ibT("commandBar")));
 	}
 
-	// A submenu on the form's bar, a command in it, bound to the form command.
+	// A submenu on the form's bar, a command in it.
 	{
 		Call add(formId);
-		ASSERT_TRUE(add.Whole(wxT("bar"), 0).Text(wxT("class"), wxT("CommandBarSubmenu")).Text(wxT("name"), wxT("Print"))
+		ASSERT_TRUE(add.Text(wxT("class"), wxT("CommandBarSubmenu")).Text(wxT("name"), wxT("Print"))
 			.Run(wxT("form_add"))) << add.refusal.ToStdString();
 		EXPECT_EQ(add.result.GetValue<ibString>(ibT("name")).ToStdString(), "Print");
-		EXPECT_EQ(add.result.GetValue<ibString>(ibT("class")).ToStdString(), "CommandBarSubmenu");
 	}
 	{
 		Call add(formId);
-		ASSERT_TRUE(add.Whole(wxT("bar"), 0).Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("under"), wxT("Print"))
-			.Text(wxT("name"), wxT("PrintIt")).Run(wxT("form_add"))) << add.refusal.ToStdString();
-		EXPECT_EQ(add.result.GetValue<ibString>(ibT("under")).ToStdString(), "Print");
+		ASSERT_TRUE(add.Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("submenu"), wxT("Print"))
+			.Text(wxT("name"), wxT("PrintIt")).Text(wxT("path"), wxT("Form.Close")).Run(wxT("form_add")))
+			<< add.refusal.ToStdString();
+		EXPECT_EQ(add.result.GetValue<ibString>(ibT("submenu")).ToStdString(), "Print");
 	}
+	// …bound anew, to the form command.
 	{
 		Call bind(formId);
 		ASSERT_TRUE(bind.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("PrintIt")).Text(wxT("path"), wxT("Act"))
@@ -210,18 +211,23 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 		EXPECT_TRUE(bind.result.GetValue<bool>(ibT("bound")));
 		EXPECT_EQ(bind.result.GetValue<ibString>(ibT("property")).ToStdString(), "BoundCommand");
 	}
-	// …and one more, unbound for now, named by the bar: the next CommandN.
+	// …and one more, on the bar itself, named by the bar: the next CommandN.
 	ibString second;
 	{
 		Call add(formId);
-		ASSERT_TRUE(add.Whole(wxT("bar"), 0).Text(wxT("class"), wxT("CommandBarItem")).Run(wxT("form_add")))
+		ASSERT_TRUE(add.Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("path"), wxT("Act")).Run(wxT("form_add")))
 			<< add.refusal.ToStdString();
 		second = add.result.GetValue<ibString>(ibT("name"));
 	}
 	EXPECT_EQ(second.ToStdString(), "Command1");
 
-	// The bar built: the submenu a group with the bound command in it, each by its name; the unbound one is no entry a
-	// person sees, and the tree the studio shows has it.
+	// Hidden, it is no entry a person sees, and the tree the studio shows has it. The bar built: the submenu a group with
+	// its command in it, each by its name.
+	{
+		Call set(formId);
+		ASSERT_TRUE(set.Whole(wxT("bar"), 0).Text(wxT("entry"), second).Text(wxT("property"), wxT("Visible"))
+			.Flag(wxT("value"), false).Run(wxT("form_set"))) << set.refusal.ToStdString();
+	}
 	{
 		Call get(formId);
 		ASSERT_TRUE(get.Run(wxT("form_get"))) << get.refusal.ToStdString();
@@ -238,9 +244,9 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 	const ibMemoryBuffer before = creator->GetFormData();
 	{
 		Call add(formId);
-		EXPECT_FALSE(add.Whole(wxT("bar"), 0).Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("name"), wxT("PrintIt"))
-			.Run(wxT("form_add")));
-		EXPECT_TRUE(add.refusal.Contains(wxT("PrintIt"))) << add.refusal.ToStdString();
+		EXPECT_FALSE(add.Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("path"), wxT("Act"))
+			.Text(wxT("name"), wxT("PrintIt")).Run(wxT("form_add")));
+		EXPECT_FALSE(add.refusal.IsEmpty());
 	}
 	{
 		Call set(formId);
@@ -262,15 +268,10 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 
 	// Refusals name what was asked for.
 	{
-		Call add(formId);
-		EXPECT_FALSE(add.Whole(wxT("bar"), 0).Text(wxT("class"), wxT("Button")).Run(wxT("form_add")));
-		EXPECT_TRUE(add.refusal.Contains(wxT("Button"))) << add.refusal.ToStdString();
-	}
-	{
-		Call add(formId);
-		EXPECT_FALSE(add.Whole(wxT("bar"), 0).Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("under"), wxT("Fill"))
-			.Run(wxT("form_add")));
-		EXPECT_TRUE(add.refusal.Contains(wxT("not a submenu"))) << add.refusal.ToStdString();
+		Call move(formId);
+		EXPECT_FALSE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("PrintIt")).Text(wxT("submenu"), wxT("Fill"))
+			.Whole(wxT("position"), 0).Run(wxT("form_move")));
+		EXPECT_TRUE(move.refusal.Contains(wxT("not a submenu"))) << move.refusal.ToStdString();
 	}
 	{
 		Call set(formId);
@@ -299,7 +300,7 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 	}
 	{
 		Call add(formId);
-		ASSERT_TRUE(add.Whole(wxT("bar"), tableId).Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("name"), wxT("Extra"))
+		ASSERT_TRUE(add.Whole(wxT("parent"), tableId).Text(wxT("class"), wxT("CommandBarItem")).Text(wxT("name"), wxT("Extra"))
 			.Text(wxT("path"), wxT("Act")).Run(wxT("form_add"))) << add.refusal.ToStdString();
 		EXPECT_EQ(add.result.GetValue<ibString>(ibT("bar")).ToStdString(), "Rows");
 	}
@@ -330,7 +331,7 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 	}
 	{
 		Call move(formId);
-		ASSERT_TRUE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("PrintIt")).Text(wxT("under"), wxT(""))
+		ASSERT_TRUE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("PrintIt")).Text(wxT("submenu"), wxT(""))
 			.Whole(wxT("position"), 1).Run(wxT("form_move"))) << move.refusal.ToStdString();
 	}
 	{
@@ -340,12 +341,12 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 	}
 	{
 		Call move(formId);
-		ASSERT_TRUE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("Fill")).Text(wxT("under"), wxT("Print"))
+		ASSERT_TRUE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("Fill")).Text(wxT("submenu"), wxT("Print"))
 			.Whole(wxT("position"), 0).Run(wxT("form_move"))) << move.refusal.ToStdString();
 	}
 	{
 		Call move(formId);
-		EXPECT_FALSE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("Print")).Text(wxT("under"), wxT("Print"))
+		EXPECT_FALSE(move.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("Print")).Text(wxT("submenu"), wxT("Print"))
 			.Whole(wxT("position"), 0).Run(wxT("form_move")));
 		EXPECT_TRUE(move.refusal.Contains(wxT("itself"))) << move.refusal.ToStdString();
 	}

@@ -8,6 +8,7 @@
 #include "backend/job/jobRunByteCode.h"      // …and a job request/state travels as itself
 
 #include <condition_variable>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -61,6 +62,8 @@ public:
 		unsigned int       m_line = 0;
 		std::vector<Frame> m_stack;
 		std::vector<Local> m_locals;
+		std::vector<Local> m_watches;      // what is watched (AddExpression), as this stop worked it out — m_name the
+		                                   // expression
 		ibString           m_message;      // last message the runtime sent up
 	};
 
@@ -98,6 +101,12 @@ public:
 	// and types, which is what a reference or a record set has instead of a
 	// printable form. Same road the watch window uses.
 	bool Unfold(const ibString& expression, std::vector<Local>& members, int timeoutMs = 3000);
+
+	// ⭐ A WATCH — an expression kept, as a row of the watch window is: the runtime works it out again at every stop, and
+	// what it answered is read with the stop (Stop::m_watches). Added while the runtime runs, it answers at the next stop;
+	// the debug client keeps it for a runtime attached later. The debug client's own verbs.
+	void AddExpression(const ibString& expression);
+	void RemoveExpression(const ibString& expression);
 
 	// ⭐⭐ CODE, NOT AN EXPRESSION — run in the stopped runtime and then UNDONE. The far end wraps it
 	// in a transaction it always rolls back, so the base the person is using is not changed by an
@@ -252,6 +261,7 @@ private:
 	ibString                m_pictureFocus;   // …and what had the focus when it was taken
 	std::vector<Local>      m_members;
 	unsigned long long      m_nextWatchId = 1;
+	std::map<unsigned long long, ibString> m_watched;   // the watches, by the number each was registered under
 };
 
 // The bridge of the session this is asked in — each studio's assistant has its own. Null when no

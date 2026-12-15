@@ -1,6 +1,10 @@
 #include "propertyChoiceLink.h"
 #include "backend/propertyManager/property/variant/variantChoiceLink.h"   // the value — and everything known about it
 
+// 🛑⭐⭐ NO METAOBJECT IS PUT IN HERE, nor in the variant (Max, 2026-12-14): a field a link or a choice parameter names
+// is asked of the source the field stands in (GetSourceExplorer). A form need not stand on the metadata; if you reach
+// for a metaobject to make a choice work, the source does not say something - teach the source (#877), not the choice.
+
 // ⭐ THE PROPERTY HOLDS THE VALUE, THE VALUE KNOWS ITSELF — as ibPropertyType holds an ibVariantAttribute.
 // What a link or a row may name, how it is spelled and what is gone from it are the variant's
 // (variantChoiceLink.cpp); the property makes it, hands it over and asks it for its lists.
