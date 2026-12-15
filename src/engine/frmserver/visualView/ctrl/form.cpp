@@ -293,7 +293,8 @@ enum Prop {
 	eCloseOnChoice,
 	eCloseOnOwnerClose,
 	eReadOnly,
-	eCurrentItem
+	eCurrentItem,
+	eFormName,
 };
 
 enum Func
@@ -327,6 +328,7 @@ void ibValueForm::FillFormMembers(ibMemberTable& helper) const
 	helper.AppendProp(ibT("CloseOnOwnerClose"), eCloseOnOwnerClose);
 	helper.AppendProp(ibT("ReadOnly"), eReadOnly);   // runtime read/write — open a form read-only (or read the mode)
 	helper.AppendProp(ibT("CurrentItem"), eCurrentItem);   // the control in focus (read only)
+	helper.AppendProp(ibT("FormName"), true, false, eFormName);   // the form's full metadata name; refused as a target
 
 	helper.AppendProc(ibT("Show"), ibT("Show()"));
 	helper.AppendProc(ibT("Activate"), ibT("Activate()"));
@@ -430,6 +432,10 @@ bool ibValueForm::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 		return true;
 	case eCurrentItem:
 		pvarPropVal = static_cast<ibValue*>(GetActiveControl());
+		return true;
+	case eFormName:
+		// The name the call stack shows for the form's module; a form made in code has none.
+		pvarPropVal = m_metaFormObject != nullptr ? m_metaFormObject->GetFullName() : ibString();
 		return true;
 	}
 	return ibValueModuleDataObject::GetPropVal(lPropNum, pvarPropVal);

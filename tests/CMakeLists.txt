@@ -65,6 +65,7 @@ add_executable(oes_tests
     test_choiceLinkClear.cpp
     test_style.cpp
     test_formFieldChoice.cpp
+    test_formName.cpp
     test_formField.cpp
     test_formLayout.cpp
     test_commandBarSubmenu.cpp
