@@ -90,6 +90,8 @@ struct ibCommandEntry {
 class FRMSERVER_API ibValueCommandBarItem : public ibValueLayerObject, public ibFrontendCommandReceiver {
 public:
 
+	// Its properties its members (ibValueLayerObject::FillLayerProperties).
+	ibValueCommandBarItem();
 	virtual ~ibValueCommandBarItem() {}
 
 	// ibFrontendCommandReceiver — a bar item IS-A command door running its BAR's commands (the owner frame's), its
@@ -141,8 +143,10 @@ public:
 	virtual ibString GetClassName() const override { return ibT("CommandBarItem"); }
 	virtual ibString GetObjectTypeName() const override { return ibT("CommandBarItem"); }
 	virtual bool IsEditable() const override { return true; }
-	// Reject a duplicate Name — unique among the bar's items (like a control's name).
+	// Reject an empty or a duplicate Name — unique among the bar's items (like a control's name).
 	virtual bool OnPropertyChanging(ibProperty* property, const ibVariant& newValue) override;
+	// Its name changed — the bar's members are its entries by their names (ibValueCommandBar): named anew.
+	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 
 	// Serialization — the item's own fields (mirrors a toolbar item's Read/WriteData).
 	virtual bool WriteData(ibDataNode& node) const override;
@@ -188,6 +192,8 @@ private:
 class FRMSERVER_API ibValueCommandBarSubmenu : public ibValueLayerObject {
 public:
 
+	// Its properties its members, as an item's (ibValueLayerObject::FillLayerProperties).
+	ibValueCommandBarSubmenu();
 	virtual ~ibValueCommandBarSubmenu() {}
 
 	// ibValueLayerObject — a container, routing through the bar's owner frame.
@@ -209,8 +215,10 @@ public:
 	virtual ibString GetClassName() const override { return ibT("CommandBarSubmenu"); }
 	virtual ibString GetObjectTypeName() const override { return ibT("CommandBarSubmenu"); }
 	virtual bool IsEditable() const override { return true; }
-	// Reject a duplicate Name — one namespace with the bar's commands and submenus.
+	// Reject an empty or a duplicate Name — one namespace with the bar's commands and submenus.
 	virtual bool OnPropertyChanging(ibProperty* property, const ibVariant& newValue) override;
+	// …and named anew on the bar, as an item is.
+	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 
 	void SetName(const ibString& name) { m_propertyName->SetValue(name); }
 	ibString GetCaption() const { return m_propertyCaption->GetValueAsTranslateString(); }
@@ -260,6 +268,9 @@ private:
 class FRMSERVER_API ibValueCommandBar : public ibValueLayerObject, public ibFrontendCommandReceiver {
 public:
 
+	// ⭐ A SCRIPT'S VALUE OF ITS OWN (#804) — `CommandBar` of the form and of a table (ibValueFrame::FillFrameLayers): its
+	// members are its commands and submenus by their names, found at any depth, in place of its own properties.
+	ibValueCommandBar();
 	virtual ~ibValueCommandBar() {}
 
 	// The control that owns this bar — its action collection feeds AutoFill.
@@ -331,8 +342,13 @@ public:
 	virtual ibString GetClassName() const override { return ibT("CommandBar"); }
 	virtual ibString GetObjectTypeName() const override { return ibT("CommandBar"); }
 	virtual bool IsEditable() const override { return true; }
+	// …a member is an entry, by the name its row was appended under: none — one gone since (taken off in the studio).
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 private:
+
+	// Its entries as members, a row each under its name, to any depth.
+	void FillEntryMembers(ibMemberTable& helper) const;
 
 	// ⭐ THE QUICK-ACCESS FILTER LINES AS TOOLS — one per line the author marked, prepended to the
 	// bar by BuildCommands. Reads the SETTING IN FORCE every time; nothing is stored on the bar, so

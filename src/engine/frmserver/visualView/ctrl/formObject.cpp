@@ -717,10 +717,8 @@ ibValueFrame* ibValueForm::CreateControl(const ibClassId& clsid, ibValueFrame* c
 		}
 	}
 
-	// Control added — the next frame drawn has it; both the form's own attribute surface (FillMembers loops
-	// GetControlList) and the Controls collection's surface are stale.
+	// Control added — the next frame drawn has it; the form's names are stale, and the Controls collection's with them.
 	InvalidateNames();
-	m_formCollectionControl->InvalidateNames();
 
 	//return value
 	return newControl;
@@ -752,9 +750,8 @@ void ibValueForm::RemoveControl(ibValueFrame* control)
 	if (parentOwner != nullptr)
 		parentOwner->RemoveChild(currentControl); // owning handle releases → destroys
 
-	// Control removed → form attribute surface + Controls collection surface stale.
+	// Control removed → the form's names stale, and the Controls collection's with them.
 	InvalidateNames();
-	m_formCollectionControl->InvalidateNames();
 }
 
 void ibValueForm::RunIdleHandlers()
