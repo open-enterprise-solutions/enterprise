@@ -1440,6 +1440,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   with its movements. Now the write goes on in the mode left there, as it does with `Cancel` — an event handler's too.
   What a posting meets is asked of that mode: a document marked for deletion is not posted, and a posting in real time
   takes its date after `BeforeWrite`, so a posting turned into a write keeps the date. A load is written as it is given.
+- **A constant's `BeforeWrite` meets the value being written.** `Value` in the handler held the value already stored, so
+  a module that refused a value refused every write after that value was stored, and what the handler left in `Value`
+  was overwritten by the one passed. Now `Value` is the value being written, and what the handler leaves there is
+  written. A write refused — by the handler, the fill check or the database — no longer leaves the refused value in the
+  constant's open form.
 - **"Select data type" names an object by its title.** A field of several types asks which one first, and the list read
   `CatalogRef.Garages`, `DocumentRef.Repair` - the developer's names. An object's reference is offered by the object's
   title, and its picture says whether it is a catalog or a document, as in the window of what is generated; a string,

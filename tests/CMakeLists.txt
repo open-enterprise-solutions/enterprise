@@ -102,6 +102,7 @@ add_executable(oes_tests
     test_dataExchange.cpp
     test_choiceDataFilter.cpp
     test_beforeWriteMode.cpp
+    test_constantWrite.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp
     test_dataNode.cpp
