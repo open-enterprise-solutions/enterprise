@@ -26,9 +26,7 @@ struct ibCommandEntry;
 class FRMSERVER_API ibValueLayerObject : public ibValueDynamicMembers, public ibPropertyObjectHelper<ibValueLayerObject> {
 public:
 
-	// …its properties its members, as a control's are (ibValueFrame): a script reads and writes what the inspector shows,
-	// under the same names, and the next frame the form writes shows what it set.
-	ibValueLayerObject() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, false) { m_members.Bind(this, &ibValueLayerObject::FillLayerProperties); }
+	ibValueLayerObject() : ibValueDynamicMembers(ibValueTypes::TYPE_VALUE, false) {}
 	virtual ~ibValueLayerObject() {}
 
 	// The owner FRAME this object belongs to — its metadata feeds the properties. Each kind resolves it
@@ -59,8 +57,8 @@ public:
 	virtual bool WriteData(ibDataNode& node) const { return true; }
 
 	// ibValue concrete requirements — shared: its properties read and written as members, the write through the door the
-	// inspector writes through (ibPropertyGate), so what its owner refuses — a name taken on the bar — is refused to the
-	// script, said.
+	// inspector writes through (ibPropertyGate), so what its owner refuses — a name taken on the bar or among the form's
+	// commands — is refused to the script, said.
 	virtual bool Init(ibValue** paParams, const long lSizeArray) override { return true; }
 	virtual bool IsEmpty() const override { return false; }
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
@@ -69,13 +67,12 @@ public:
 	// Metadata, shared through GetOwnerFrame() (borrow the owner form's).
 	virtual const ibMetaData* GetMetaData() const override;
 
-	// Its name changed — the bar's members are its entries by their names (ibValueCommandBar): named anew.
-	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
-
 protected:
 
-	// Its properties as members, one each under the property's name (ibAppendPropertyMembers). One that answers to other
-	// members — the bar, to its entries — binds its own in their place.
+	// Its properties as members, one each under the property's name (ibAppendPropertyMembers), as a control's are
+	// (ibValueFrame): a script reads and writes what the inspector shows, under the same names, and the next frame the
+	// form writes shows what it set. Each kind binds what its members are — an item, a submenu and a form command these,
+	// the bar its entries (ibValueCommandBar::FillEntryMembers).
 	void FillLayerProperties(ibMemberTable& helper) const;
 };
 

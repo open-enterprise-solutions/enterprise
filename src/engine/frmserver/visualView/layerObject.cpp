@@ -12,7 +12,7 @@ const ibMetaData* ibValueLayerObject::GetMetaData() const
 	return owner != nullptr ? owner->GetMetaData() : nullptr;
 }
 
-#include "backend/propertyManager/propertyMembers.h"   // ibAppendPropertyMembers, ibSetPropertyMember
+#include "backend/propertyManager/propertyMembers.h"   // ibAppendPropertyMembers
 #include "frmserver/frmserver_exception.h"             // ibFrmServerException — a write the owner refused, said
 
 void ibValueLayerObject::FillLayerProperties(ibMemberTable& helper) const
@@ -37,16 +37,7 @@ bool ibValueLayerObject::SetPropVal(const long lPropNum, const ibValue& varPropV
 	// Nothing is poked, as on a control: the next frame the form writes builds the bar from what it holds now, and the
 	// client receives the difference.
 	ibString refusal;
-	if (!ibSetPropertyMember(property, varPropVal, &refusal))
+	if (!ibPropertyGate::SetDataValue(nullptr, property, varPropVal, &refusal))
 		ibFrmServerException::Error(ibT("%s"), refusal);
 	return true;
-}
-
-void ibValueLayerObject::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
-{
-	if (property->GetName() == ibT("Name")) {
-		if (const ibValueCommandBar* const bar = GetBar())
-			bar->InvalidateNames();
-	}
-	ibPropertyObjectHelper<ibValueLayerObject>::OnPropertyChanged(property, oldValue, newValue);
 }

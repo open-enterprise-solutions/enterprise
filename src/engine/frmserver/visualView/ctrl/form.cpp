@@ -61,6 +61,16 @@ ibValueForm::~ibValueForm()
 	// docs/private/record-locks.md Phase B.3.
 }
 
+void ibValueForm::DoInvalidateNames() const
+{
+	if (m_formCollectionControl != nullptr)
+		m_formCollectionControl->InvalidateNames();
+	if (m_formCollectionAttribute != nullptr)
+		m_formCollectionAttribute->InvalidateNames();
+	if (m_formCollectionCommand != nullptr)
+		m_formCollectionCommand->InvalidateNames();
+}
+
 bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	ibValueFrame* const control = controlId == GetControlId() ? this : FindControlById(controlId);

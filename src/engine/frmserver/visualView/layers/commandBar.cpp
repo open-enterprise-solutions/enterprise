@@ -750,12 +750,13 @@ void ibValueCommandBar::Update(ibDataNode& state, ibVisualHost* host)
 //***********************************************************************
 
 namespace {
-// Whether a child of `holder`, or of a submenu under it at any depth, other than `except`, is called `name`.
+// Whether a child of `holder`, or of a submenu under it at any depth, other than `except`, is called `name` — in any
+// case, as a member is found by it (`CommandBar.<name>`).
 bool HasName(const ibValueLayerObject* holder, const ibString& name, const ibValueLayerObject* except)
 {
 	for (unsigned int idx = 0; idx < holder->GetChildCount(); idx++) {
 		const ibValueLayerObject* const child = holder->GetChild(idx);
-		if (child != except && child->GetName() == name)
+		if (child != except && child->GetName().IsSameAs(name, false))
 			return true;
 		if (child->IsLayerContainer() && HasName(child, name, except))
 			return true;
@@ -833,6 +834,11 @@ void ReadChildren(THolder* holder, const ibDataNode& node)
 //*                       Command bar ITEM (child)                      *
 //***********************************************************************
 
+ibValueCommandBarItem::ibValueCommandBarItem()
+{
+	m_members.Bind(this, &ibValueCommandBarItem::FillLayerProperties);
+}
+
 ibValueFrame* ibValueCommandBarItem::GetOwnerFrame() const
 {
 	// Reach the owner frame through the bar — feeds metadata (base uses this).
@@ -842,11 +848,21 @@ ibValueFrame* ibValueCommandBarItem::GetOwnerFrame() const
 
 bool ibValueCommandBarItem::OnPropertyChanging(ibProperty* property, const ibVariant& newValue)
 {
-	// Name must stay unique among the bar's commands and submenus.
+	// Name must stay a name, unique among the bar's commands and submenus.
 	const ibValueCommandBar* const bar = GetBar();
-	if (property == m_propertyName && bar != nullptr && bar->HasItemName(newValue.GetString(), this))
+	if (property == m_propertyName &&
+		(newValue.GetString().IsEmpty() || (bar != nullptr && bar->HasItemName(newValue.GetString(), this))))
 		return false;
 	return true;
+}
+
+void ibValueCommandBarItem::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+{
+	if (property == m_propertyName) {
+		if (const ibValueCommandBar* const bar = GetBar())
+			bar->InvalidateNames();
+	}
+	ibValueLayerObject::OnPropertyChanged(property, oldValue, newValue);
 }
 
 bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
@@ -893,6 +909,11 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 //*                    Command bar SUBMENU (child)                      *
 //***********************************************************************
 
+ibValueCommandBarSubmenu::ibValueCommandBarSubmenu()
+{
+	m_members.Bind(this, &ibValueCommandBarSubmenu::FillLayerProperties);
+}
+
 ibValueFrame* ibValueCommandBarSubmenu::GetOwnerFrame() const
 {
 	const ibValueCommandBar* const bar = GetBar();
@@ -901,11 +922,21 @@ ibValueFrame* ibValueCommandBarSubmenu::GetOwnerFrame() const
 
 bool ibValueCommandBarSubmenu::OnPropertyChanging(ibProperty* property, const ibVariant& newValue)
 {
-	// Name must stay unique among the bar's commands and submenus.
+	// Name must stay a name, unique among the bar's commands and submenus.
 	const ibValueCommandBar* const bar = GetBar();
-	if (property == m_propertyName && bar != nullptr && bar->HasItemName(newValue.GetString(), this))
+	if (property == m_propertyName &&
+		(newValue.GetString().IsEmpty() || (bar != nullptr && bar->HasItemName(newValue.GetString(), this))))
 		return false;
 	return true;
+}
+
+void ibValueCommandBarSubmenu::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+{
+	if (property == m_propertyName) {
+		if (const ibValueCommandBar* const bar = GetBar())
+			bar->InvalidateNames();
+	}
+	ibValueLayerObject::OnPropertyChanged(property, oldValue, newValue);
 }
 
 bool ibValueCommandBarSubmenu::GetCommandEntry(ibCommandEntry& entry) const
@@ -949,7 +980,6 @@ ibValueCommandBarSubmenu* ibValueCommandBarSubmenu::AddSubmenu()
 
 ibValueCommandBar::ibValueCommandBar()
 {
-	m_members.Unbind(this, &ibValueCommandBar::FillLayerProperties);
 	m_members.Bind(this, &ibValueCommandBar::FillEntryMembers);
 }
 

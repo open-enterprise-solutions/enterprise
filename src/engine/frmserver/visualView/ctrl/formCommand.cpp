@@ -12,8 +12,9 @@ ibFormCommandValue::ibFormCommandValue(ibValueForm* ownerForm)
 	: m_ownerForm(ownerForm),
 	  m_commandId(ownerForm != nullptr ? ownerForm->NextFormCommandId() : 0)
 {
-	// A form command is RUN by name (its Action event); what a script reads of it is its STRUCTURE (ThisForm.Commands).
-	m_members.Bind(this, &ibFormCommandValue::FillMembers);
+	// A form command is RUN by name (its Action event); a script reads and writes its properties (ThisForm.Commands) as a
+	// bar entry's — through the gate, where OnPropertyChanging keeps its name unique.
+	m_members.Bind(this, &ibFormCommandValue::FillLayerProperties);
 }
 
 ibValueFrame* ibFormCommandValue::GetOwnerFrame() const
@@ -28,24 +29,18 @@ bool ibFormCommandValue::IsEditable() const
 
 bool ibFormCommandValue::OnPropertyChanging(ibProperty* property, const ibVariant& newValue)
 {
-	// Name must stay UNIQUE among the form's commands — the inspector edits m_propertyName directly (bypassing
-	// RenameFormCommand), so reject a collision here, exactly as ibValueCommandBarItem guards its own Name.
-	if (property == m_propertyName && m_ownerForm != nullptr && !m_ownerForm->IsFormCommandNameUnique(newValue.GetString(), this))
+	// Name must stay a name, UNIQUE among the form's commands — exactly as ibValueCommandBarItem guards its own Name.
+	if (property == m_propertyName && (newValue.GetString().IsEmpty() ||
+		(m_ownerForm != nullptr && !m_ownerForm->IsFormCommandNameUnique(newValue.GetString(), this))))
 		return false;
 	return true;
 }
 
-#include "backend/propertyManager/propertyMembers.h"
-
-void ibFormCommandValue::FillMembers(ibMemberTable& helper) const
+void ibFormCommandValue::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
 {
-	ibAppendPropertyMembers(helper, *this, false);
-}
-
-bool ibFormCommandValue::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
-{
-	const ibProperty* property = GetProperty(m_members.GetPropData(lPropNum));
-	return property != nullptr && property->GetDataValue(pvarPropVal);
+	if (property == m_propertyName && m_ownerForm != nullptr)
+		m_ownerForm->InvalidateNames();
+	ibValueLayerObject::OnPropertyChanged(property, oldValue, newValue);
 }
 
 bool ibFormCommandValue::WriteProperty(ibDataNode& node) const

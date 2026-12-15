@@ -4537,7 +4537,10 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	// at count zero is deleted by that release - the next ThisForm.<member> would read a freed object.
 	ibValuePtr<ReadableForm> form(new ReadableForm());
 	ASSERT_NE(form->AddAttribute(wxT("Designed"), g_valueStructureCLSID, ibValue()), nullptr);
-	ASSERT_NE(form->AddFormCommand(wxT("Reload"), wxT("OnReload")), nullptr);
+	ibFormCommandValue* const reload = form->AddFormCommand(wxT("Reload"), wxT("OnReload"));
+	ASSERT_NE(reload, nullptr);
+	ibFormCommandValue* const refresh = form->AddFormCommand(wxT("Refresh"), wxT("OnRefresh"));
+	ASSERT_NE(refresh, nullptr);
 	// The module's names — ThisForm.Attributes and the rest — are bound as a form with no module has them bound.
 	ASSERT_TRUE(form->InitializeFormModule());
 
@@ -4581,6 +4584,19 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 		wxT("Function CommandName()\n")
 		wxT("  Return ThisForm.Commands.Find(\"Reload\").Name + \"/\" + ThisForm.Commands[0].Name;\n")
 		wxT("EndFunction\n")
+		wxT("Procedure Recaption()\n")
+		wxT("  ThisForm.Commands.Find(\"Reload\").Caption = \"Again\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure CommandClash()\n")
+		wxT("  ThisForm.Commands.Find(\"Refresh\").Name = \"RELOAD\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure CommandUnnamed()\n")
+		wxT("  ThisForm.Commands.Find(\"Refresh\").Name = \"\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure CommandRenamed()\n")
+		wxT("  ThisForm.Commands.Find(\"Refresh\").Name = \"Renewed\";\n")
+		wxT("  ThisForm.Commands.Renewed.Caption = \"Renewed\";\n")
+		wxT("EndProcedure\n")
 		wxT("Procedure AddAgain(Name)\n")
 		wxT("  ThisForm.Attributes.Add(Name, New TypeDescription(\"String\"));\n")
 		wxT("EndProcedure\n")
@@ -4645,6 +4661,17 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 	ibValue command;
 	ASSERT_TRUE(pu.CallAsFunc(wxT("CommandName"), command));
 	EXPECT_EQ(command.GetString(), wxT("Reload/Reload"));
+	// …and a command is written as a bar entry is (#804): through the door the inspector writes through, where a name
+	// another command of the form has, in any case, is refused, said, and so is none.
+	ASSERT_TRUE(pu.CallAsProc(wxT("Recaption")));
+	EXPECT_EQ(reload->GetCaption(), ibString(ibT("Again")));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("CommandClash")));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("CommandUnnamed")));
+	EXPECT_EQ(refresh->GetName(), ibString(ibT("Refresh")));
+	// A name it takes is its member's name in ThisForm.Commands from then on: the form's names are made stale with it.
+	ASSERT_TRUE(pu.CallAsProc(wxT("CommandRenamed")));
+	EXPECT_EQ(refresh->GetName(), ibString(ibT("Renewed")));
+	EXPECT_EQ(refresh->GetCaption(), ibString(ibT("Renewed")));
 
 	// A name the form has already, in any case, a name that is not one, and a type that is not a description.
 	ibValue name(ibT("flag"));
@@ -5055,6 +5082,16 @@ TEST_F(ScriptedBar, TheModuleReachesEveryEntryByName) {
 		wxT("EndFunction\n")
 		wxT("Procedure Clash()\n")
 		wxT("  ThisForm.CommandBar.Analogues.Name = \"ViewOnly\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure ClashInCase()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"VIEWONLY\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Unnamed()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"\";\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Renamed()\n")
+		wxT("  ThisForm.CommandBar.Analogues.Name = \"Similar\";\n")
+		wxT("  ThisForm.CommandBar.Similar.Visible = True;\n")
 		wxT("EndProcedure\n")));
 
 	ibProcUnit pu;
@@ -5088,7 +5125,15 @@ TEST_F(ScriptedBar, TheModuleReachesEveryEntryByName) {
 	ibValue missing;
 	EXPECT_ANY_THROW(pu.CallAsFunc(wxT("Missing"), missing));
 	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Clash")));
+	// …in any case, as the member is found by it; and a name is not taken away.
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("ClashInCase")));
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Unnamed")));
 	EXPECT_EQ(m_analogues->GetName(), ibString(ibT("Analogues")));
+
+	// A name it takes is its member's name from then on.
+	ASSERT_TRUE(pu.CallAsProc(wxT("Renamed")));
+	EXPECT_EQ(m_analogues->GetName(), ibString(ibT("Similar")));
+	EXPECT_TRUE(m_analogues->IsVisible());
 }
 
 // …and in the form's module, where the form's members are names of their own (as ReadOnly is), bare.

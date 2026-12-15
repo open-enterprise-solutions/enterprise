@@ -50,12 +50,11 @@ public:
 	virtual ibString GetClassName() const override { return ibValue::GetClassName(); }   // registered value type
 	virtual ibString GetObjectTypeName() const override { return GetName(); }
 	virtual bool IsEditable() const override;   // → owner form (a view-only form's commands aren't editable)
-	// Reject a duplicate Name — unique among the OWNER FORM's commands (the command-side twin of a bar item's Name
-	// guard). The inspector edits m_propertyName directly, bypassing RenameFormCommand, so the check lives here.
+	// Reject an empty or a duplicate Name — unique among the OWNER FORM's commands (the command-side twin of a bar item's
+	// Name guard). The inspector and a script write m_propertyName through the gate, so the check lives here.
 	virtual bool OnPropertyChanging(ibProperty* property, const ibVariant& newValue) override;
-
-	// --- the command's STRUCTURE as a script reads it (`ThisForm.Commands`) — its properties, read-only ---
-	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+	// Its name changed — the form's names are stale (ThisForm.Commands.<name>).
+	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 
 	// The command's own look / behaviour (a projection reads these; its own Title/Picture win on top). The Action
 	// is the event whose VALUE names the form-runtime handler the command runs:
@@ -78,9 +77,6 @@ public:
 	void SetCommandName(const ibString& name) { m_propertyName->SetValue(name); }
 	void SetProcedure(const ibString& proc)   { m_eventCommand->SetValue(proc); }
 	void SetCommandId(const ibMetaId& id)     { m_commandId = id; }
-
-	// One member per property — what GetPropVal reads (bound in ctor).
-	void FillMembers(ibMemberTable& helper) const;
 
 	// Serialize the properties + the Action event (base ibPropertyObject::WriteProperty covers only ATTACHED
 	// objects — each own property/event is written by hand, exactly as a control / attribute does) PLUS the

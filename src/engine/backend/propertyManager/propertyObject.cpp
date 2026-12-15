@@ -57,18 +57,18 @@ bool SetValue(ibPropertyObject* asked, ibProperty* property, const ibVariant& ne
 	return true;
 }
 
-// A VALUE ARRIVING AS A NODE, for a property and an event alike. THE PROPERTY READS THE NODE ITSELF — only it knows its
-// shape — and what it read is put back as it was, to be placed through the four steps of `door`: the owner asked first,
-// as with a value from the grid.
-template <typename typeProperty, typename typeDoor, typename typeTelling>
-static bool SetNodeValue(ibPropertyObject* asked, typeProperty* property, const ibDataValue& newValue, ibString* refusal,
+// A VALUE THE PROPERTY READS ITSELF — a node arriving from a wire, a script's value — for a property and an event alike:
+// only it knows its shape (`read`), and what it read is put back as it was, to be placed through the four steps of
+// `door`: the owner asked first, as with a value from the grid.
+template <typename typeProperty, typename typeRead, typename typeDoor, typename typeTelling>
+static bool SetReadValue(ibPropertyObject* asked, typeProperty* property, typeRead read, ibString* refusal,
 	typeDoor door, typeTelling telling)
 {
 	if (property == nullptr)
 		return false;
 
 	const ibVariant oldValue = property->GetValue();
-	if (!property->SetNodeValue(newValue)) {
+	if (!read(property)) {
 		Refuse(refusal, ibString::Format(_("'%s' would not take that value."), property->GetName()));
 		return false;
 	}
@@ -89,13 +89,26 @@ static bool SetNodeValue(ibPropertyObject* asked, typeProperty* property, const 
 	return true;
 }
 
-bool SetValue(ibPropertyObject* asked, ibProperty* property, const ibDataValue& newValue, ibString* refusal)
+// The four steps and the telling of a property, for whatever it read.
+static bool SetReadValue(ibPropertyObject* asked, ibProperty* property, const auto& read, ibString* refusal)
 {
-	return SetNodeValue(asked, property, newValue, refusal,
+	return SetReadValue(asked, property, read, refusal,
 		[](ibPropertyObject* asked, ibProperty* property, const ibVariant& value, ibString* refusal) {
 			return SetValue(asked, property, value, refusal); },
 		[](ibPropertyObject* asked, ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) {
 			asked->OnPropertyChanged(property, oldValue, newValue); });
+}
+
+bool SetValue(ibPropertyObject* asked, ibProperty* property, const ibDataValue& newValue, ibString* refusal)
+{
+	return SetReadValue(asked, property,
+		[&newValue](ibProperty* property) { return property->SetNodeValue(newValue); }, refusal);
+}
+
+bool SetDataValue(ibPropertyObject* asked, ibProperty* property, const ibValue& newValue, ibString* refusal)
+{
+	return SetReadValue(asked, property,
+		[&newValue](ibProperty* property) { return property->SetDataValue(newValue); }, refusal);
 }
 
 bool SetEvent(ibPropertyObject* asked, ibEvent* event, const ibVariant& newValue, ibString* refusal)
@@ -132,7 +145,7 @@ bool SetEvent(ibPropertyObject* asked, ibEvent* event, const ibVariant& newValue
 
 bool SetEvent(ibPropertyObject* asked, ibEvent* event, const ibDataValue& newValue, ibString* refusal)
 {
-	return SetNodeValue(asked, event, newValue, refusal,
+	return SetReadValue(asked, event, [&newValue](ibEvent* event) { return event->SetNodeValue(newValue); }, refusal,
 		[](ibPropertyObject* asked, ibEvent* event, const ibVariant& value, ibString* refusal) {
 			return SetEvent(asked, event, value, refusal); },
 		[](ibPropertyObject* asked, ibEvent* event, const ibVariant& oldValue, const ibVariant& newValue) {

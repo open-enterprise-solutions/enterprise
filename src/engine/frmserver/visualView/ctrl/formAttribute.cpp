@@ -95,7 +95,6 @@ void ibValueForm::WireAttribute(ibFormAttributeValue* entry)
 	BindAttributeVariable(entry);
 
 	InvalidateNames();
-	m_formCollectionAttribute->InvalidateNames();
 }
 
 ibFormAttributeValue* ibValueForm::AddAttribute(const ibString& name, const ibClassId& type, const ibValue& value)
@@ -173,7 +172,6 @@ ibValuePtr<ibFormAttributeValue> ibValueForm::DetachAttribute(ibFormAttributeVal
 			ibValuePtr<ibFormAttributeValue> holder = std::move(*it);
 			m_attributes.erase(it);
 			InvalidateNames();
-			m_formCollectionAttribute->InvalidateNames();
 			return holder;                                          // ref handed to the caller (undo stack co-owns)
 		}
 	}
@@ -205,7 +203,6 @@ void ibValueForm::DeleteAttribute(unsigned int idx)
 		DropAttributeBinds(m_attributes[idx]);
 		m_attributes.erase(m_attributes.begin() + idx);
 		InvalidateNames();
-		m_formCollectionAttribute->InvalidateNames();
 	}
 }
 
@@ -292,10 +289,11 @@ ibMetaId ibValueForm::NextFormCommandId() const
 	return nextId;
 }
 
+// …in any case, as a member is found by it (`ThisForm.Commands.<name>`), and as a bar's entry is.
 bool ibValueForm::IsFormCommandNameUnique(const ibString& name, const ibFormCommandValue* except) const
 {
 	for (const auto& fc : m_formCommands)
-		if (fc != except && fc->GetName() == name)
+		if (fc != except && fc->GetName().IsSameAs(name, false))
 			return false;
 	return true;
 }
@@ -318,7 +316,7 @@ ibFormCommandValue* ibValueForm::AddFormCommand(const ibString& name, const ibSt
 	holder->SetCommandName(name);
 	holder->SetProcedure(procedure);
 	m_formCommands.emplace_back(holder);
-	m_formCollectionCommand->InvalidateNames();   // ThisForm.Commands.<name>
+	InvalidateNames();   // ThisForm.Commands.<name>
 	return holder;
 }
 
@@ -339,16 +337,7 @@ ibFormCommandValue* ibValueForm::FindFormCommandById(const ibSourceId& id) const
 void ibValueForm::DeleteFormCommand(const ibString& name)
 {
 	for (auto it = m_formCommands.begin(); it != m_formCommands.end(); ++it)
-		if ((*it)->GetName() == name) { m_formCommands.erase(it); m_formCollectionCommand->InvalidateNames(); return; }
-}
-
-bool ibValueForm::RenameFormCommand(ibFormCommandValue* entry, const ibString& newName)
-{
-	if (entry == nullptr || newName.IsEmpty() || !IsFormCommandNameUnique(newName, entry))
-		return false;
-	entry->SetCommandName(newName);
-	m_formCollectionCommand->InvalidateNames();
-	return true;
+		if ((*it)->GetName() == name) { m_formCommands.erase(it); InvalidateNames(); return; }
 }
 
 bool ibValueForm::WriteFormCommands(ibDataNode& node) const
@@ -383,7 +372,7 @@ ibFormCommandValue* ibValueForm::PasteFormCommand(const ibDataNode& node)
 	holder->SetCommandName(MakeUniqueFormCommandName(holder->GetName()));   // keep names unique
 	holder->SetCommandId(NextFormCommandId());
 	m_formCommands.emplace_back(holder);
-	m_formCollectionCommand->InvalidateNames();
+	InvalidateNames();
 	return holder;
 }
 

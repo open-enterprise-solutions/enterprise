@@ -405,12 +405,13 @@ bool ibValueFrame::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 	const long idx = m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties);
 	ibProperty* const property = idx != ibNOT_FOUND ? GetProperty(idx) : nullptr;
 
-	// ⭐ THROUGH THE ONE DOOR (ibSetPropertyMember), as the inspector and MCP write it — its owner asked first (the control,
-	// or the object attached to it, and the control after it), set, told. What the owner refuses is refused to the script,
-	// said (2026-11-23: a script's write asked no veto, and a field took a view its type does not allow).
+	// ⭐ THROUGH THE ONE DOOR (ibPropertyGate), as the inspector and MCP write it: the script's value read as the property
+	// reads one (SetDataValue), and what it read placed — its owner asked first (the control, or the object attached to it,
+	// and the control after it), set, told. What the owner refuses is refused to the script, said (2026-11-23: a script's
+	// write asked no veto, and a field took a view its type does not allow).
 	if (property != nullptr) {
 		ibString refusal;
-		if (!ibSetPropertyMember(property, varPropVal, &refusal))
+		if (!ibPropertyGate::SetDataValue(nullptr, property, varPropVal, &refusal))
 			ibFrmServerException::Error(ibT("%s"), refusal);
 	}
 

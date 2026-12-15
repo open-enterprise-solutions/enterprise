@@ -303,7 +303,6 @@ public:
 	virtual bool GetCommandByHop(const ibCommandHop& hop, ibValue& out) override;
 
 	void DeleteFormCommand(const ibString& name);
-	bool RenameFormCommand(ibFormCommandValue* entry, const ibString& newName);
 	ibString MakeUniqueFormCommandName(const ibString& base = ibT("Command")) const;
 	bool IsFormCommandNameUnique(const ibString& name, const ibFormCommandValue* except = nullptr) const;
 	ibMetaId NextFormCommandId() const;
@@ -609,6 +608,11 @@ public:
 	virtual bool PasteData(const ibDataNode& node);
 
 	virtual int GetComponentType() const { return COMPONENT_TYPE_FRAME; }
+
+protected:
+
+	// Its names stale — and its collections' with them: ThisForm.Controls, .Attributes, .Commands name what it holds.
+	virtual void DoInvalidateNames() const override;
 
 private:
 

@@ -1288,6 +1288,7 @@ public:
 	void InvalidateNames() const {
 		if (ibMemberTable* helper = DoGetPMethods())
 			helper->Invalidate();
+		DoInvalidateNames();
 	}
 
 protected:
@@ -1297,6 +1298,13 @@ protected:
 	virtual ibMemberTable* DoGetPMethods() const {
 		return IsReference() && m_pRef != nullptr ?
 			GetRef()->DoGetPMethods() : nullptr;
+	}
+	// …and the names of what it holds, its own surface made stale above: a value whose children are values with names of
+	// their own (a form's Controls, Attributes, Commands) makes theirs stale with it. For a reference, the referenced
+	// object's, as above.
+	virtual void DoInvalidateNames() const {
+		if (IsReference() && m_pRef != nullptr)
+			GetRef()->DoInvalidateNames();
 	}
 
 private:
