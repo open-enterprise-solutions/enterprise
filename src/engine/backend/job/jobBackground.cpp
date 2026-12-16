@@ -518,7 +518,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 	// Everything below runs ON THE WORKER, with the session already bound by the
 	// pool's ibSessionScope. That binding is why the identity install, the compile
 	// and the call all happen here rather than at submission: ibSession::Current(),
-	// GetPUState(), the lambda runtime AND the query layer's connection + access
+	// GetPUState() AND the query layer's connection + access
 	// policy (ibDatabaseQueryBuilder reads both off the current session) all
 	// resolve through it. That last one is why a background read sees exactly what
 	// the initiator sees, RLS included, without this layer arranging anything.

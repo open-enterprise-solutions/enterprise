@@ -217,7 +217,7 @@ TEST(RuntimeBench, DISABLED_ArithLoop) {
         wxT("  EndDo;\n")
         wxT("  Return s;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("SumTo"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
 
@@ -258,7 +258,7 @@ TEST(RuntimeBench, DISABLED_Recursion) {
         wxT("  If n < 2 Then Return n; EndIf;\n")
         wxT("  Return Fib(n - 1) + Fib(n - 2);\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN(N), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Fib"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
 
@@ -325,7 +325,7 @@ TEST(RuntimeBench, DISABLED_CallCost) {
     const long n = 200000;
     ibCompileCode cc(wxT("test"), wxT("memory"), false);
     ASSERT_TRUE(Build(cc, CallCostModule()));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     // The same module behind a hundred procedures declared first.
     ibString padded;
@@ -334,7 +334,7 @@ TEST(RuntimeBench, DISABLED_CallCost) {
     padded << CallCostModule();
     ibCompileCode ccPadded(wxT("test"), wxT("memory"), false);
     ASSERT_TRUE(Build(ccPadded, padded));
-    ibProcUnit puPadded; ASSERT_TRUE([&]{ try { puPadded.Execute(ccPadded.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puPaddedHolder = std::make_shared<ibProcUnit>(); ibProcUnit& puPadded = *puPaddedHolder; ASSERT_TRUE([&]{ try { puPadded.Execute(ccPadded.m_cByteCode); return true; } catch (...) { return false; } }());
 
     const double loop     = CallCostPerIter(pu, wxT("LoopOnly"), n);
     const double empty    = CallCostPerIter(pu, wxT("LoopEmpty"), n);
@@ -400,7 +400,7 @@ TEST_F(SessionBench, DISABLED_CallCost) {
     const long n = 200000;
     ibCompileCode cc(wxT("test"), wxT("memory"), false);
     ASSERT_TRUE(Build(cc, CallCostModule()));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     const double loop  = CallCostPerIter(pu, wxT("LoopOnly"), n);
     const double empty = CallCostPerIter(pu, wxT("LoopEmpty"), n);
@@ -455,7 +455,7 @@ TEST(RuntimeBench, DISABLED_HostCall) {
         wxT("Function Inc(x) Public\n")
         wxT("  Return x + 1;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue arg(0), ret;
     const long iters = 200000;
     const double oes = TimeNsPerOp(iters, [&](long i){ arg = ibValue((int)i); pu.CallAsFunc(wxT("Inc"), ret, arg); g_sink += (uint64_t)ret.GetInteger(); });
@@ -483,7 +483,7 @@ TEST(RuntimeBench, DISABLED_StringConcat) {
         wxT("  EndDo;\n")
         wxT("  Return s;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Cat"), ret, argN); g_sink += (uint64_t)ret.GetString().length(); });
     EXPECT_EQ((long)ret.GetString().length(), n);   // "" + n*"x"
@@ -508,7 +508,7 @@ TEST(RuntimeBench, DISABLED_DateLoop) {
         wxT("  EndDo;\n")
         wxT("  Return t;\n")
         wxT("EndFunction\n"), n)));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     const ibDateTime start(2026, 1, 1);
     ibValue argD(start), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Shift"), ret, argD); g_sink += (uint64_t)ret.GetDate().GetValue(); });
@@ -730,7 +730,7 @@ TEST(RuntimeBench, DISABLED_LinqPipe) {
         wxT("  Return arr.Where(Function(x) Return x > 100 EndFunction)")
         wxT(".Select(Function(x) Return x * 2 EndFunction).Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Pipe"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
     RowOes("LINQ build+pipe (ns/el)", oesTot / double(n), "ns", oesTot);
@@ -760,7 +760,7 @@ TEST(RuntimeBench, DISABLED_LinqPipeOnly) {
         wxT("  Return arr.Where(Function(x) Return x > 100 EndFunction)")
         wxT(".Select(Function(x) Return x * 2 EndFunction).Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     ibValue argN((int)n), ret;
     pu.CallAsProc(wxT("Fill"), argN);
@@ -791,7 +791,7 @@ TEST(RuntimeBench, DISABLED_LinqOneLambda) {
         wxT("Function Pipe() Public\n")
         wxT("  Return arr.Where(Function(x) Return x > 100 EndFunction).Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     ibValue argN((int)n), ret;
     pu.CallAsProc(wxT("Fill"), argN);
@@ -833,7 +833,7 @@ TEST(RuntimeBench, DISABLED_LinqJoin) {
         wxT("  var q; q = from a in outer join b in inner on a equals b select a;\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     ibValue argN((int)n), ret;
     pu.CallAsProc(wxT("Fill"), argN);
@@ -887,7 +887,7 @@ TEST(RuntimeBench, DISABLED_LinqBlockSelectScale) {
         wxT("  var q; q = from a in outer select a;\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue ret;
     for (long rows : { 250L, 1000L, 4000L, 16000L }) {
         ibValue argRows((int)rows), retScale;
@@ -927,7 +927,7 @@ TEST(RuntimeBench, DISABLED_LinqJoinFixedInner) {
         wxT("  var q; q = from a in outer join b in inner on a equals b select a;\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argInner((int)2000), ret;
     pu.CallAsProc(wxT("FillInner"), argInner);
     for (long outerN : { 250L, 1000L, 4000L, 16000L }) {
@@ -961,7 +961,7 @@ TEST(RuntimeBench, DISABLED_LinqGroupByScale) {
         wxT("  var q; q = from a in src group a by a into g select g;\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue ret;
     for (long rows : { 250L, 1000L, 4000L, 16000L }) {
         ibValue argRows((int)rows), retScale;
@@ -1008,7 +1008,7 @@ TEST(RuntimeBench, DISABLED_LinqOrderByKeys) {
         wxT("  var q; q = from r in src orderby r.A, r.B select { V = r.B };\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     for (long rows : { 1000L, 16000L }) {
         ibValue argRows((int)rows), ret;
@@ -1054,7 +1054,7 @@ TEST(RuntimeBench, DISABLED_LinqProjectionWidth) {
         wxT("  var q; q = from r in src select { X = r.A, Y = r.B, Z = r.C };\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     const long rows = 16000;
     ibValue argRows((int)rows), ret;
@@ -1119,7 +1119,7 @@ TEST(RuntimeBench, DISABLED_StringValueCopy) {
         wxT("  var q; q = from r in src select { X = r.B };\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     const long iters = 200000;
     ibValue argIters((int)iters), ret;
@@ -1232,7 +1232,7 @@ TEST(RuntimeBench, DISABLED_MillionRowScale) {
         wxT("  EndDo;\n")
         wxT("  Return total;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     struct Shape { const char* label; const wxChar* fn; bool takesRows; };
     static const Shape shapes[] = {
@@ -1551,7 +1551,7 @@ TEST(RuntimeBench, DISABLED_StructFieldRead) {
         wxT("  While i < n Do t = t + s.Beta; i = i + 1; EndDo;\n")
         wxT("  Return t;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Read"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
     RowOes("struct field read (ns)", oesTot / double(n), "ns", oesTot);
@@ -1570,7 +1570,7 @@ TEST(RuntimeBench, DISABLED_StructBuild) {
         wxT("  While i < n Do s = New Structure(\"Alpha, Beta, Gamma\", i, i, i); i = i + 1; EndDo;\n")
         wxT("  Return i;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Make"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
     RowOes("struct build 3 fields (ns)", oesTot / double(n), "ns", oesTot);
@@ -1590,7 +1590,7 @@ TEST(RuntimeBench, DISABLED_ArrayAdd) {
         wxT("  While i < n Do arr.Add(i); i = i + 1; EndDo;\n")
         wxT("  Return arr.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Fill"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
     RowOes("array Add (ns)", oesTot / double(n), "ns", oesTot);
@@ -1618,7 +1618,7 @@ TEST(RuntimeBench, DISABLED_ArrayIndex) {
         wxT("  EndDo;\n")
         wxT("  Return t;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Walk"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
     RowOes("array [i] read (ns)", oesTot / double(n), "ns", oesTot);
@@ -1647,7 +1647,7 @@ TEST(RuntimeBench, DISABLED_LinqNoLambda) {
         // row that was called "call frame" and measured no frame.
         + ibString::Format(wxT("  Return arr.Take(%ld).Count();\n"), n) +
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     ibValue argN((int)n), ret;
     pu.CallAsProc(wxT("Fill"), argN);
@@ -1678,7 +1678,7 @@ TEST(RuntimeBench, DISABLED_MethodResolve) {
         wxT("  While i < n Do s = arr.Get(0); i = i + 1; EndDo;\n")
         wxT("  Return i;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)n), ret;
     const double oesTot = BestTotalNs(5, [&]{ pu.CallAsFunc(wxT("Resolve"), ret, argN); g_sink += (uint64_t)ret.GetInteger(); });
     RowOes("method resolve (ns/call)", oesTot / double(n), "ns", oesTot);
@@ -1718,7 +1718,7 @@ TEST(RuntimeBench, DISABLED_PropResolve) {
         + ibString::Format(wxT("  While i < n Do s = s + r.C%d; i = i + 1; EndDo;\n"), width) +
         wxT("  Return s;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ASSERT_TRUE(pu.CallAsProc(wxT("Fill")));
 
     ibValue argN((int)n), ret;
@@ -1767,7 +1767,7 @@ TEST(RuntimeBench, DISABLED_RecordWalk) {
         wxT("  EndDo;\n")
         wxT("  Return total;\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     // Scaling probe: per-row cost must stay FLAT as n grows. If it climbs with
     // n, something in the path is quadratic — a growing collection copied per
     // append, or a linear lookup per access.
@@ -1804,7 +1804,8 @@ TEST(RuntimeBench, DISABLED_RecordParts) {
     for (const Part& p : parts) {
         ibCompileCode cc(wxT("test"), wxT("memory"), false);
         if (!Build(cc, p.body)) { std::cout << "  (compile failed: " << p.name << ")\n"; continue; }
-        ibProcUnit pu;
+        const auto puHolder = std::make_shared<ibProcUnit>();
+        ibProcUnit& pu = *puHolder;
         if (![&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }()) {
             std::cout << "  (execute failed: " << p.name << ")\n"; continue;
         }
@@ -1850,7 +1851,8 @@ TEST(RuntimeBench, DISABLED_StructBuildWidth) {
              << wxT("  Return i;\n")
              << wxT("EndFunction\n");
         if (!Build(cc, body.wc_str())) { std::cout << "  (compile failed: " << shape.label << ")\n"; continue; }
-        ibProcUnit pu;
+        const auto puHolder = std::make_shared<ibProcUnit>();
+        ibProcUnit& pu = *puHolder;
         if (![&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }()) {
             std::cout << "  (execute failed: " << shape.label << ")\n"; continue;
         }
@@ -1971,7 +1973,7 @@ TEST(RuntimeBench, DISABLED_StructureFootprint) {
         wxT("Procedure Drop() Public\n")
         wxT("  warm = New Array; keepEmpty = New Array; keepFields = New Array;\n")
         wxT("EndProcedure\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
 
     const long n = 200000;
     ibValue argN((int)n), ret;
@@ -2529,7 +2531,7 @@ TEST(SampledProfile, DISABLED_Linq) {
         wxT("  var q; q = from a in src join b in inner on a equals b select a;\n")
         wxT("  Return q.Count();\n")
         wxT("EndFunction\n")));
-    ibProcUnit pu; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
+    const auto puHolder = std::make_shared<ibProcUnit>(); ibProcUnit& pu = *puHolder; ASSERT_TRUE([&]{ try { pu.Execute(cc.m_cByteCode); return true; } catch (...) { return false; } }());
     ibValue argN((int)16000), ret;
     pu.CallAsProc(wxT("Fill"), argN);
 

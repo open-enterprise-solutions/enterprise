@@ -94,7 +94,8 @@ void RunDepth(int n, int& out)
 		wxT("EndFunction\n");
 	if (!cc.Compile(src))
 		throw std::runtime_error("Depth did not compile");
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	pu.Execute(cc.m_cByteCode);
 	ibValue ret;
 	ibValue arg(n);

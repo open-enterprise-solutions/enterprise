@@ -178,7 +178,8 @@ TEST_F(OwnedHoldsOwner, ASectionReturnedFromAFunctionOutlivesTheFunctionsObject)
 	try { compiled = cc.Compile(src); }
 	catch (const ibBackendException& err) { why = err.GetErrorDescription(); }
 	ASSERT_TRUE(compiled) << why.ToStdString();
-	ibProcUnit unit;
+	const auto unitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& unit = *unitHolder;
 	unit.Execute(cc.m_cByteCode);
 
 	DocumentProbe* object = nullptr;

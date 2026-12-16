@@ -1,10 +1,9 @@
 #ifndef __META_COMMAND_OBJECT_H__
 #define __META_COMMAND_OBJECT_H__
 
-#include "metaModuleObject.h"   // ibPropertyInnerModule + ibValueMetaObjectModule (the handler module)
+#include "metaModuleObject.h"   // ibPropertyInnerModule + ibValueMetaObjectManagerModule (the handler module)
 #include "metaFormObject.h"     // ibBackendCommandItem (the command mixin)
 #include "backend/backend_command.h"   // ibBackendCommandSender — a command is command-capable: it hops WITHIN itself (sub-commands)
-#include "backend/moduleInfo.h" // ibRuntimeModuleDataObject (the command's private runtime descriptor)
 #include "backend/propertyManager/property/propertyType.h"   // ibPropertyType — the command's parameter data type
 #include "backend/compiler/enumUnit.h"                       // ibValueEnumeration — the interface-area enum value class
 
@@ -28,13 +27,11 @@ public:
 //********************************************************************************************
 
 // A COMMAND metaobject. Like a Constant, it is a plain ibValueMetaObject that HOLDS an inner
-// module carrying the handler code. Unlike a common/manager module, the command's module is NOT
-// registered with the module manager and is NOT reachable by name from script — a command's
-// handler is only ever invoked BY the command. As an ibBackendCommandItem it OVERRIDES the global
-// Execute: it runs its handler
+// module carrying the handler code — a MANAGER module, as a job's is: registered with the module manager,
+// compiled with the session's modules and held by the manager while the session runs. As an
+// ibBackendCommandItem it OVERRIDES the global Execute: it runs its handler
 //   Procedure CommandProcessing(CommandParameter, ExecuteParameters)
-// through its OWN runtime descriptor (ibValueCommandDataObject below), exactly the way a record /
-// constant object runs its module — private, no external access. Common vs object scope = the METATYPE
+// in that module (FindSharedModule), the road a job's handler takes. Common vs object scope = the METATYPE
 // (ibValueMetaObjectSharedCommand vs an object command under its owner), not a property.
 class BACKEND_API ibValueMetaObjectCommand : public ibValueMetaObject, public ibBackendCommandItem, public ibBackendTypeApplicationFactory, public ibBackendCommandSender {
 public:
@@ -109,8 +106,8 @@ public:
 	virtual const ibMetaData* GetMetaData() const override { return m_metaData; }
 	virtual ibMetaData* GetMetaData() override { return m_metaData; }
 
-	// the command's handler module (holds CommandProcessing) — compiled by its runtime descriptor
-	const ibValueMetaObjectModule* GetCommandModule() const { return m_propertyCommandModule->GetMetaObject(); }
+	// the command's handler module (holds CommandProcessing) — a manager module, as a job's is
+	const ibValueMetaObjectManagerModule* GetCommandModule() const { return m_propertyCommandModule->GetMetaObject(); }
 
 	// tree icon — the "run command" glyph (base64 PNG in metaCommandObject_res.cpp, like every metatype).
 	virtual ibPicture GetIcon() const;
@@ -164,11 +161,12 @@ private:
 	// whose GetValueAsTypeDesc dereferences garbage — never default a type property to it.
 	ibPropertyType*     m_propertyParamType    = ibPropertyObject::CreateProperty<ibPropertyType>(m_categoryCommand, ibT("ParameterType"), _("Parameter type"), _("What the command is run FOR. Naming one or more reference types makes it a typed command: it is offered only on forms carrying data of such a type, and CommandProcessing receives that reference as its parameter. A primitive type (the default) leaves it untyped - offered everywhere."), ibValueTypes::TYPE_STRING);
 
-	// inner handler module (PLAIN module, like Constant's record module) — carries CommandProcessing,
-	// serialises itself; compiled on invocation by ibValueCommandDataObject, never a shared module.
-	ibPropertyInnerModule<ibValueMetaObjectModule>* m_propertyCommandModule =
-		ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectModule>>(
-			m_categoryContext, ibT("CommandModule"), _("Command module"), _("The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled when the command is run."));
+	// The handler module — a MANAGER module, as a job's and a catalog manager's are: registered with the module manager,
+	// compiled and run with the session's modules, held by it as long as the session runs (#837 — a lambda the handler
+	// gave away is called after the command has returned, on this module).
+	ibPropertyInnerModule<ibValueMetaObjectManagerModule>* m_propertyCommandModule =
+		ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectManagerModule>>(
+			m_categoryContext, ibT("CommandModule"), _("Command module"), _("The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled with the session's modules."));
 
 	ibRole* m_roleUse = ibValueMetaObject::CreateRole(ibT("Use"), ibGETTEXT_IN_CONTEXT("access right", "Use"));
 
@@ -179,8 +177,8 @@ private:
 //*          Shared command — an application-level command (own clsid, like SharedForm)            *
 //********************************************************************************************
 
-// The command-side twin of SharedForm vs Form: same behaviour as the object command (runs its handler through a
-// transient runtime), but a DISTINCT clsid + name ("SharedCommand") so an application-wide command is told apart from an
+// The command-side twin of SharedForm vs Form: same behaviour as the object command (runs its handler in its
+// module), but a DISTINCT clsid + name ("SharedCommand") so an application-wide command is told apart from an
 // object's own command at a glance. ibValueMetaObjectCommand itself is the OBJECT command (plain name, like Form,
 // lives under a business object); this common variant lives at the application root.
 class BACKEND_API ibValueMetaObjectSharedCommand : public ibValueMetaObjectCommand {
@@ -194,29 +192,6 @@ public:
 	// …and it NEEDS one unless it stands on forms: filed under a group of the form command bar and typed for an object,
 	// it is in that group's submenu on every form of the objects its ParameterType names.
 	virtual bool IsInterfaceRequired() const override;
-};
-
-//********************************************************************************************
-//*                  Command runtime — a private per-invocation descriptor                  *
-//********************************************************************************************
-
-// The command's own runtime, mirroring ibValueRecordDataObjectConstant: it IS a descriptor
-// (ibRuntimeModuleDataObject), compiles the command's module, and runs CommandProcessing on its
-// OWN ProcUnit — no module-manager registration, no name-resolvable exports. Built transiently by
-// ibValueMetaObjectCommand::Execute for a single invocation.
-class BACKEND_API ibValueCommandDataObject : public ibValueModuleDataObject<ibValueDynamicMembers> {
-public:
-
-	ibValueCommandDataObject(const ibValueMetaObjectCommand* metaObject);
-
-	// run the handler with its two real arguments (CommandParameter, ExecuteParameters)
-	bool RunHandler(ibValue& commandParameter, ibValue& executeParameters);
-
-	virtual bool IsEmpty() const override { return false; }
-
-private:
-
-	const ibValueMetaObjectCommand* m_metaObject;
 };
 
 #endif

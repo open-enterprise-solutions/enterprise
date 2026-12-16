@@ -8,8 +8,8 @@
 // It is a plain ibValueMetaObject holding ONE module — the MANAGER module, which is where execution
 // lives for both kinds. That choice is not stylistic: the scheduler knows the METAOBJECT, never a
 // row, so the entry point is a type-level operation. A manager module also registers with the
-// module manager (unlike a command's private module), so it is compiled once with the session's
-// modules rather than transiently per run.
+// module manager (as a command's does), so it is compiled once with the session's modules rather
+// than transiently per run.
 //
 // The handler is
 //     Procedure JobProcessing()
@@ -101,8 +101,7 @@ private:
 	ibPropertyInteger* m_propertyRetryCount = ibPropertyObject::CreateProperty<ibPropertyInteger>(m_categoryJob, ibT("RetryCount"), _("Retry count on failure"), _("How many more times a run that failed is started again. 0 (the default) never repeats it - the honest setting for work that is not safe to do twice."), 0);
 	ibPropertyInteger* m_propertyRetryInterval = ibPropertyObject::CreateProperty<ibPropertyInteger>(m_categoryJob, ibT("RetryInterval"), _("Retry interval on failure"), _("Seconds to wait before starting a failed run again (used only when the retry count is above 0)."), 10);
 
-	// The handler module — a MANAGER module (registered, compiled with the session), unlike a
-	// command's private one.
+	// The handler module — a MANAGER module (registered, compiled with the session), as a command's is.
 	ibPropertyInnerModule<ibValueMetaObjectManagerModule>* m_propertyJobModule =
 		ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectManagerModule>>(
 			m_categoryContext, ibT("JobModule"), _("Job module"), _("The job's code: the handler the job manager calls when the job runs, compiled with the session's modules so it can call shared modules like any other code."));

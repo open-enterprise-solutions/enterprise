@@ -151,15 +151,6 @@ public:
 	unsigned int GetParentCount() const { return m_procParent.size(); }
 	const ibByteCode* GetByteCode() const { return m_pByteCode; }
 
-	// Parent onto `donor` and run in ITS scope rather than one of our own: slots
-	// [0] and [1], which a normal unit fills with its own locals, point at the
-	// donor's bound frame instead. For a unit that hosts no module — the session's
-	// lambda runtime, whose per-call frame is the caller's ibRunContext — that is
-	// what makes depth=1 resolution land directly on the donor's slots (Catalogs /
-	// Documents / Manager / system functions) with no offset hack.
-	// compiler-pipeline.md §6.
-	void BorrowScopeFrom(ibProcUnit* donor);
-
 	// Execute(bytecode, binder, retVal). Bytecode is a pure template
 	// (m_listVar entries with kind ∈ {External, Context} declare the
 	// binding contract); binder carries the live ibValue* slots filled
@@ -208,9 +199,6 @@ public:
 	//
 	//   ibRunContext frame; frame.SetProcUnit(root);        // bytecode, NO slots  → depth-1 raise
 	//   ibRunContext frame; frame.SetProcUnit(lambdaUnit);  // slots, NO bytecode  → compile failed
-	//
-	// The lambda runtime borrows the root's scope (`BorrowScopeFrom`) and hosts no module of its
-	// own, which is right for running a lambda BODY and wrong for compiling an expression.
 	//
 	// ⭐ SO PASS A FRAME THAT IS ACTUALLY RUNNING: `GetPUState()->GetCurrentRunContext()` inside
 	// running code, and outside it the ROOT's own — which the session hands over, because the frame
@@ -289,9 +277,8 @@ protected:
 
 	// Flatten the parent chain into the indexable scope chain this unit runs on
 	// (§5 of compiler-pipeline.md): m_ppArrayCode = the modules, m_ppArrayContext =
-	// their frames. `localScope` fills the two local-context slots — own frame on
-	// the normal path, the donor's on the borrowed one (BorrowScopeFrom). The only
-	// difference between the two.
+	// their frames. `localScope` fills the two local-context slots — the unit's own frame — and is handed
+	// the list it reads (ibRunContext::m_ppArrayContext).
 	void BuildScopeChain(ibRunContext* localScope);
 
 	//attributes:

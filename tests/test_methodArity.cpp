@@ -29,7 +29,8 @@ bool RunModule(const ibString& src) {
 	ibCompileCode cc(wxT("arity"), wxT("memory"), false);
 	if (!cc.Compile(src))
 		return false;
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	try {
 		pu.Execute(cc.m_cByteCode);
 		return true;

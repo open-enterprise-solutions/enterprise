@@ -326,7 +326,8 @@ TEST_P(ScriptCorpusRun, RunsToTheEnd)
 	ibString strRunError;
 	try {
 		ibByteBinder binder = compiler.CreateBinder();
-		ibProcUnit   unit;
+		const auto unitHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& unit = *unitHolder;
 		unit.Execute(compiler.m_cByteCode, binder);
 	} catch (const ibBackendException& err) {
 		strRunError = err.GetErrorDescription();
@@ -412,7 +413,8 @@ TEST_F(ScriptCorpus, DISABLED_BisectFirstFailingLine)
 				continue;   // a compile failure is the other case's business
 			try {
 				ibByteBinder binder = compiler.CreateBinder();
-				ibProcUnit unit;
+				const auto unitHolder = std::make_shared<ibProcUnit>();
+				ibProcUnit& unit = *unitHolder;
 				unit.Execute(compiler.m_cByteCode, binder);
 				continue;   // runs whole — nothing to report
 			} catch (...) { /* fall through and bisect */ }
@@ -434,7 +436,8 @@ TEST_F(ScriptCorpus, DISABLED_BisectFirstFailingLine)
 			bool bRan = false;
 			try {
 				ibByteBinder binder = compiler.CreateBinder();
-				ibProcUnit unit;
+				const auto unitHolder = std::make_shared<ibProcUnit>();
+				ibProcUnit& unit = *unitHolder;
 				unit.Execute(compiler.m_cByteCode, binder);
 				bRan = true;
 			} catch (const ibBackendException& err) {
@@ -486,7 +489,8 @@ TEST_F(ScriptCorpus, DISABLED_BisectFirstFailingLine)
 					else {
 						try {
 							ibByteBinder binder = compilerTry.CreateBinder();
-							ibProcUnit unit;
+							const auto unitHolder = std::make_shared<ibProcUnit>();
+							ibProcUnit& unit = *unitHolder;
 							unit.Execute(compilerTry.m_cByteCode, binder);
 						}
 						catch (const ibBackendException& err) {

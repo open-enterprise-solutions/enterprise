@@ -196,6 +196,11 @@ struct ibRunContext : ibRunContextSmall {
 	// nullptr for module-body entry (the Execute(bDelta=true) path).
 	ibRunContext* m_parentRunContext = nullptr;
 
+	// The frames this frame's body reads by depth ([0] own, [1] the module, then the parents; a lambda's: its
+	// captured frames before the module) — set by whoever makes the frame, read by ExecuteFrame and nothing else.
+	// A view: the list is the unit's (BuildScopeChain) or the lambda's call (ibValueFunction::Execute).
+	ibRunContext** m_ppArrayContext = nullptr;
+
 	// Bytecode-side function descriptor for the function this frame
 	// is executing. nullptr → frame is module-body (top-level
 	// descriptor body, not inside any function). Set at function

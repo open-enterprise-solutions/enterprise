@@ -441,6 +441,15 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A function value written inside another one passed to `Where`, `Select` or `SelectMany` sees that one's
   parameter.** `a.SelectMany(Function(x) { return b.Select(Function(y) { return x + y; }); }).ToArray()`
   closed the application, or answered with `Undefined` for `x`.
+- **A function value calls the functions of its module.** One written inside another function, and calling a
+  function of the same module by name, gave it the wrong variables: the call failed with "Outer frame not bound", or
+  read and changed a captured variable in place of the module's own with nothing said. It ran so from a form it was
+  handed to, from another module, and in `Select` and `Where` (#821).
+- **A function value a command gives to a form can be called.** A command that opened a form and handed it a function
+  to call on close left it nothing to call: "value is not a callable function" when the form did. It is called now,
+  with the command module's functions. A command's module is a manager module, compiled with the session's
+  modules, as a scheduled job's is: it holds procedures and functions only, and a variable declared at its top is
+  refused. One whose form or object is gone is refused, and the message says so (#837).
 - **An assignment lets go of what the expression made.** `x = New COMObject(…)` or `x = Obj.Member` left a
   second hold on the value until the procedure ended, so `x = Undefined` released nothing: an Excel stayed
   running after `Quit`. Now it is released at once, and so is an object taken on the way — `Excel.Workbooks`

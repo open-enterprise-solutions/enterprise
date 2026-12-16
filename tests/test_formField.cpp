@@ -450,7 +450,8 @@ TEST(FormField, ASwitchedViewKeepsASameNamedHandler_TheLiveRoad)
 	// …and a lambda a script hung on, which no node carries.
 	ibCompileCode cc(ibT("test"), ibT("memory"), false);
 	ASSERT_TRUE(cc.Compile(ibT("var f public; f = Function(x) Return x EndFunction;")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	pu.Execute(cc.m_cByteCode);
 	ibValue lambda;
 	ASSERT_TRUE(pu.GetPropVal(ibT("f"), lambda));

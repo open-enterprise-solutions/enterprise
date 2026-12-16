@@ -558,7 +558,7 @@ void ibApplicationInstance::WireSessionEvents()
 			// compile cache). The session's application comes to it run: the active one ran as the base opened,
 			// a replacement arrives run (ReplaceActiveMetaData), a studio's own ran as it was made
 			// (ibSession::AcquireMetaData).
-			// CompileRoot folds compile + AttachRuntime + lambda runtime wire-up.
+			// CompileRoot folds compile + AttachRuntime.
 			// No-op when there's no root mm (Studio). AttachRuntime self-gates by
 			// session kind, so no explicit runMode check needed here.
 			s->CompileRoot();

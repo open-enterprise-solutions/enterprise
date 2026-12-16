@@ -23,7 +23,7 @@ public:
 	// lambda invoke machinery is non-const, and const_cast is off the table). `outCancel` is the trailing cancel flag
 	// the target's code may set by reference (the classic event contract); the return value IS that flag (true =
 	// cancelled). `runtime` is the FORM's procUnit — the named value calls a form procedure through it; the lambda
-	// value ignores it and resolves the session's lambda runtime itself. args[0..argc-1] are the event parameters.
+	// value ignores it and runs on the unit it was written in. args[0..argc-1] are the event parameters.
 	virtual bool Dispatch(const std::shared_ptr<ibProcUnit>& runtime, ibValue** args, long argc, ibValue& outCancel) = 0;
 
 	// A dispatcher that resolves to nothing (empty name) — CallAsEvent treats it as a no-op (event proceeds).

@@ -222,7 +222,8 @@ TEST(RuntimeTest, EmptyBytecodeNoop) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	EXPECT_TRUE(TryExecute(pu, cc.m_cByteCode));
 }
 
@@ -235,7 +236,8 @@ TEST(RuntimeTest, ConstantAssignment) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("var a public; a = 42;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -248,7 +250,8 @@ TEST(RuntimeTest, ArithmeticAddition) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("var a public; a = 1 + 2;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -269,7 +272,8 @@ TEST(RuntimeTest, ArithmeticAllOps) {
 		wxT("quot   = 10 / 4;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -285,7 +289,8 @@ TEST(RuntimeTest, StringConcatenation) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("var s public; s = \"hello, \" + \"world\";")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -303,7 +308,8 @@ TEST(RuntimeTest, BooleanComparison) {
 		wxT("eq = 4 = 4;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -326,7 +332,8 @@ TEST(RuntimeTest, IfStatementTakesTrueBranch) {
 		wxT("EndIf;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -344,7 +351,8 @@ TEST(RuntimeTest, IfStatementSkipsFalseBranch) {
 		wxT("EndIf;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -363,7 +371,8 @@ TEST(RuntimeTest, IfElseTakesElseBranch) {
 		wxT("EndIf;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -389,7 +398,8 @@ TEST(RuntimeTest, TernaryChoosesAValue) {
 		wxT("no  = ?(1 = 2, 10, 20);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -417,7 +427,8 @@ TEST(RuntimeTest, TernaryDoesNotRunTheBranchItDidNotChoose) {
 		wxT("fromTrue  = ?(True, Touch(3), Boom());\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -442,7 +453,8 @@ TEST(RuntimeTest, TernaryRunsTheBranchItChoosesEvenWhenThatBranchRaises) {
 		wxT("result = ?(True, Boom(), 1);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	const auto failed = TryExecute(pu, cc.m_cByteCode);
 	EXPECT_FALSE(failed);
 	EXPECT_NE(std::string(failed.message()).find("chosen branch ran"), std::string::npos)
@@ -461,7 +473,8 @@ TEST(RuntimeTest, TernaryGuardsAMemberOfUndefined) {
 		wxT("present = ?(Ref <> Undefined, Ref.Description, \"\");\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -491,7 +504,8 @@ TEST(RuntimeTest, TernaryNestedChoosesTheInnerBranch) {
 		wxT("outer = ?(False, ?(True, Boom(), 1), Touch(4));\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -526,7 +540,8 @@ TEST(RuntimeTest, TernaryWithANumberConditionUsesTheTypedTest) {
 		wxT("whenOther = ?(n, Touch(10), Boom());\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -571,7 +586,8 @@ TEST(RuntimeTest, AndOrDoesNotRunTheOperandItDidNotChoose) {
 		wxT("present = Ref <> Undefined And Ref.Description;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -602,7 +618,8 @@ TEST(RuntimeTest, AndOrRunsTheOperandItChoosesEvenWhenThatOperandRaises) {
 		wxT("result = True And Boom();\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	const auto failed = TryExecute(pu, cc.m_cByteCode);
 	EXPECT_FALSE(failed);
 	EXPECT_NE(std::string(failed.message()).find("chosen operand ran"), std::string::npos)
@@ -631,7 +648,8 @@ TEST(RuntimeTest, AndOrNestedShortCircuit) {
 		wxT("chain = chain Or Touch(1);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -678,7 +696,8 @@ TEST(RuntimeTest, AndOrTypedConditionsShortCircuit) {
 		wxT("whenOther = n Or Boom();\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -720,7 +739,8 @@ TEST(RuntimeTest, ABraceLessBodyIsOneStatementOfAnyKind) {
 		ibCompileCode cc(wxT("test"), wxT("memory"), false);
 		ASSERT_TRUE(TryCompile(cc, ibString(wxT("var a public; var b public; a = 0; b = 0; ")) + c.body)) << body;
 
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode)) << body;
 
 		ibValue v;
@@ -762,7 +782,8 @@ TEST(RuntimeTest, TryCatchesAFunctionDeclaredLater) {
 		ibCompileCode cc(wxT("test"), wxT("memory"), false);
 		ASSERT_TRUE(TryCompile(cc, src)) << ibString(src).ToStdString();
 
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode)) << ibString(src).ToStdString();
 
 		ibValue v;
@@ -781,7 +802,8 @@ TEST(RuntimeTest, TryCatchesAFunctionDeclaredLater) {
 			wxT("var r public; r = C();\n");
 		ASSERT_TRUE(TryCompile(cc, src));
 
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		const ::testing::AssertionResult ran = TryExecute(pu, cc.m_cByteCode);
 		EXPECT_FALSE(ran);
 		if (!ran) {
@@ -800,7 +822,8 @@ TEST(RuntimeTest, WhileLoopCountsToTen) {
 		wxT("EndDo;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -836,7 +859,8 @@ TEST(RuntimeTest, ForLoopIncludesItsUpperBound) {
 		wxT("EndDo;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -856,7 +880,8 @@ TEST(RuntimeTest, ForLoopOverOneValueRunsOnce) {
 		wxT("EndDo;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -880,7 +905,8 @@ TEST(RuntimeTest, ForLoopOverEmptyRangeRunsNever) {
 		wxT("EndDo;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -901,7 +927,8 @@ TEST(RuntimeTest, ForLoopOverBackwardsRangeRunsNever) {
 		wxT("EndDo;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -921,7 +948,8 @@ TEST(RuntimeTest, CallFunctionByName) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -939,7 +967,8 @@ TEST(RuntimeTest, CallFunctionWithMultipleParams) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret, a(10), b(20), c(30);
@@ -982,7 +1011,8 @@ TEST(RuntimeTest, AnOmittedArgumentTakesTheDeclaredDefault) {
 		wxT("same = Inner(1);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue same;
@@ -1098,7 +1128,8 @@ TEST_F(BuiltInRuntime, ASharedModuleUnitFillsAHoleInTheMiddle) {
 		wxT("shown = Lib.Flag();\n")
 		wxT("holed = Lib.Both(1, , 3);\n")));
 
-	ibProcUnit callerUnit;
+	const auto callerUnitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& callerUnit = *callerUnitHolder;
 	ibString error;
 	ASSERT_TRUE(RunBound(caller, callerUnit, error)) << error.ToStdString();
 
@@ -1122,6 +1153,67 @@ TEST_F(BuiltInRuntime, ASharedModuleUnitFillsAHoleInTheMiddle) {
 	ibValue one(1);
 	ibValue* args[] = { &one };
 	EXPECT_THROW(unit->CallAsFunc(unit->FindMethod(wxT("Need")), ret, args, 1), ibBackendRuntimeException);
+}
+
+// A FUNCTION A LAMBDA CALLS BY NAME IS ITS MODULE'S: outside it stands its module, never what the lambda took (#821).
+// It was given the lambda's frames, and read and wrote `own` for `base` - 72 here, and no failure said so. The same
+// between the modules of an application: test_lambdaModules.cpp.
+TEST(RuntimeTest, AFunctionALambdaCallsReadsItsModulesVariable) {
+	const struct { const char* road; const wxChar* call; } roads[] = {
+		{ "called by name", wxT("f = Make(1); r = f(5);\n") },
+		{ "called by a pipeline", wxT("r = Piped(1);\n") },
+	};
+	for (const auto& road : roads) {
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		ASSERT_TRUE(TryCompile(cc,
+			ibString(wxT("var base; var f; var r public;\n"))
+			+ wxT("Function Add(x)\n  base = base + 1;\n  Return base + x;\nEndFunction\n")
+			+ wxT("Function Make(own)\n  Return Function(x) Return Add(x) * 10 + own; EndFunction;\nEndFunction\n")
+			+ wxT("Function Piped(own)\n  var a; a = New Array; a.Add(5);\n")
+			+ wxT("  Return a.Select(Function(x) Return Add(x) * 10 + own; EndFunction).First();\nEndFunction\n")
+			+ wxT("base = 100;\n") + road.call)) << road.road;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
+		EXPECT_TRUE(TryExecute(pu, cc.m_cByteCode)) << road.road;
+		ibValue r;
+		ASSERT_TRUE(pu.GetPropVal(wxT("r"), r)) << road.road;
+		EXPECT_EQ(r.GetInteger(), 1061) << road.road;
+	}
+}
+
+// A MODULE KEPT BY ITS OWNER GOES WITH IT (#837), and a lambda of it given away does not keep it: its call is refused
+// with the reason, from a script and from a pipeline. It read the module's code after it was freed.
+TEST(RuntimeTest, ALambdaWhoseModuleHasEndedIsRefused) {
+	ibValue kept;
+	{
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		ASSERT_TRUE(TryCompile(cc, wxT("var f public;\nf = Function(x) Return x + 1; EndFunction;\n")));
+		const auto module = std::make_shared<ibProcUnit>();
+		ASSERT_TRUE(TryExecute(*module, cc.m_cByteCode));
+		ASSERT_TRUE(module->GetPropVal(wxT("f"), kept));
+		ibValue one(1), two;
+		ASSERT_TRUE(InvokeLambdaWithArg(kept, one, two));
+		EXPECT_EQ(two.GetInteger(), 2);
+	}
+
+	ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(caller,
+		wxT("Function Call(f) Return f(1); EndFunction\n")
+		wxT("Function Piped(f)\n  var a; a = New Array; a.Add(1);\n  Return a.Select(f).First();\nEndFunction\n")));
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ASSERT_TRUE(TryExecute(pu, caller.m_cByteCode));
+	for (const wxChar* road : { wxT("Call"), wxT("Piped") }) {
+		ibValue answer;
+		try {
+			pu.CallAsFunc(ibString(road), answer, kept);
+			ADD_FAILURE() << ibString(road).ToStdString() << " answered " << answer.GetString().ToStdString();
+		}
+		catch (const ibBackendException& err) {
+			EXPECT_NE(err.GetErrorDescription().Find(wxT("has ended")), wxNOT_FOUND)
+				<< ibString(road).ToStdString() << ": " << err.GetErrorDescription().ToStdString();
+		}
+	}
 }
 
 // A FAILURE A TRY OF THE CALLERS TAKES IS NOT SAID (#794). The innermost frame without a Try used to report
@@ -1197,7 +1289,8 @@ TEST_F(BuiltInRuntime, AFailureACallersTryTakesIsNotReported) {
 		ASSERT_TRUE(TryCompile(caller,
 			ibString(wxT("var r public;\n")) + road.src + wxT("r = Read(New Structure(\"A\", 1));\n"))) << name;
 
-		ibProcUnit callerUnit;
+		const auto callerUnitHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& callerUnit = *callerUnitHolder;
 		ibString error;
 		ASSERT_TRUE(RunBound(caller, callerUnit, error)) << name << ": " << error.ToStdString();
 
@@ -1219,7 +1312,8 @@ TEST_F(BuiltInRuntime, AFailureACallersTryTakesIsNotReported) {
 			wxT("var r public;\n")
 			wxT("function Read(s) { try { return Lib.Helper(s); } except { return ErrorDescription(); } }\n")
 			wxT("r = Read(New Structure(\"A\", 1));\n")));
-		ibProcUnit callerUnit;
+		const auto callerUnitHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& callerUnit = *callerUnitHolder;
 		ibString error;
 		ASSERT_TRUE(RunBound(caller, callerUnit, error)) << error.ToStdString();
 		ibValue v;
@@ -1237,7 +1331,8 @@ TEST_F(BuiltInRuntime, AFailureACallersTryTakesIsNotReported) {
 			wxT("function Pass(s) { return Lib.Helper(s); }\n")
 			wxT("r = Pass(New Structure(\"A\", 1));\n")));
 
-		ibProcUnit callerUnit;
+		const auto callerUnitHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& callerUnit = *callerUnitHolder;
 		ibString error;
 		EXPECT_FALSE(RunBound(caller, callerUnit, error));
 		ASSERT_EQ(reported.m_seen.size(), 1u);
@@ -1252,7 +1347,8 @@ TEST_F(BuiltInRuntime, AFailureACallersTryTakesIsNotReported) {
 		{
 			ibCompileCode maker(wxT("maker"), wxT("memory"), false);
 			ASSERT_TRUE(TryCompile(maker, wxT("var s public; s = New Structure(\"A\", 1);\n")));
-			ibProcUnit makerUnit;
+			const auto makerUnitHolder = std::make_shared<ibProcUnit>();
+			ibProcUnit& makerUnit = *makerUnitHolder;
 			ibString error;
 			ASSERT_TRUE(RunBound(maker, makerUnit, error)) << error.ToStdString();
 			ASSERT_TRUE(makerUnit.GetPropVal(wxT("s"), s));
@@ -1274,7 +1370,8 @@ TEST(RuntimeTest, RecursiveFactorial) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret, n(6);
@@ -1302,7 +1399,8 @@ TEST(RuntimeTest, LinqWhere_NullThreeValuedLogic) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1327,7 +1425,8 @@ long CountThroughFilter(const ibString& body)
 		wxT("EndFunction\n");
 	if (!TryCompile(cc, src))
 		return -1;
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	if (!TryExecute(pu, cc.m_cByteCode))
 		return -2;
 	ibValue ret;
@@ -1519,7 +1618,8 @@ TEST(RuntimeTest, AnUnknownFunction_NamesTheGlobalSpelledSimilarToIt) {
 TEST(RuntimeTest, AMemberTheValueHasNot_NamesItsTypeAndTheSimilarOnes) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("var s = New Structure(\"Amount\", 1);\nvar x = s.Amout;\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString why;
 	EXPECT_FALSE(RunBound(cc, pu, why));
 	EXPECT_TRUE(why.Contains(wxT("'Amout' is not a member of Structure"))) << why.ToStdString();
@@ -1533,7 +1633,8 @@ TEST(RuntimeTest, ANameTheValueHasOfTheOtherKind_SaysWhichKindItIs) {
 	{
 		ibCompileCode cc(wxT("test"), wxT("memory"), false);
 		ASSERT_TRUE(TryCompile(cc, wxT("var s = New Structure(\"Amount\", 1);\ns.Insert = 1;\n")));
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		ibString why;
 		EXPECT_FALSE(RunBound(cc, pu, why));
 		EXPECT_TRUE(why.Contains(wxT("'Insert' is a method of Structure - not a property"))) << why.ToStdString();
@@ -1542,7 +1643,8 @@ TEST(RuntimeTest, ANameTheValueHasOfTheOtherKind_SaysWhichKindItIs) {
 	{
 		ibCompileCode cc(wxT("test"), wxT("memory"), false);
 		ASSERT_TRUE(TryCompile(cc, wxT("var s = New Structure(\"Amount\", 1);\ns.Amount();\n")));
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		ibString why;
 		EXPECT_FALSE(RunBound(cc, pu, why));
 		EXPECT_TRUE(why.Contains(wxT("'Amount' is a property of Structure - not a method"))) << why.ToStdString();
@@ -1570,7 +1672,8 @@ TEST(RuntimeTest, LinqBlockJoin_DuplicateInnerKeys_FanOut) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1597,7 +1700,8 @@ TEST(RuntimeTest, LinqBlockJoin_AgreesWithJoinMethod) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1628,7 +1732,8 @@ TEST(RuntimeTest, LinqBlockJoin_WhereFiltersPerMatch) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1653,7 +1758,8 @@ TEST(RuntimeTest, ArrayInsert_AtEnd_Appends) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1676,7 +1782,8 @@ TEST(RuntimeTest, ContainerStore_InsertGetOverwriteOrder) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1695,7 +1802,8 @@ TEST(RuntimeTest, LinqBlockSkip_EmptySourceProbe) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1726,7 +1834,8 @@ TEST(RuntimeTest, LinqBlockSkip_NoJoin) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1748,7 +1857,8 @@ TEST(RuntimeTest, LinqBlockJoin_StringKeysBlockOnly) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1772,7 +1882,8 @@ TEST(RuntimeTest, LinqBlockJoin_SkipCountsJoinedRows) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1800,7 +1911,8 @@ TEST(RuntimeTest, LinqResultTable_TheModelIsTheSameSizeAsTheIteration) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1839,7 +1951,8 @@ TEST(RuntimeTest, LinqOrderBy_SecondKeyBreaksTheTie) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1864,7 +1977,8 @@ TEST(RuntimeTest, LinqOrderBy_DescendingTurnsOnlyItsKey) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1896,7 +2010,8 @@ TEST(RuntimeTest, LinqOrderBy_EachKeyRunsItsOwnWay) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1921,7 +2036,8 @@ TEST(RuntimeTest, LinqOrderBy_ThirdKeyIsStillConsulted) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1943,7 +2059,8 @@ TEST(RuntimeTest, LinqOrderBy_ASingleKeyStillOrders) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -1969,7 +2086,8 @@ TEST(RuntimeTest, LinqOrderBy_SkipAndTakeCutTheOrder) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret;
@@ -2001,7 +2119,8 @@ TEST(RuntimeTest, LinqWhere_AndNullThreeValuedLogic) {
 		wxT("  Return arr.Where(Function(x) Return x <> \"North\" And x <> \"East\" EndFunction).Count();\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 	ibValue ret;
 	pu.CallAsFunc(wxT("CountNeither"), ret);
@@ -2024,7 +2143,8 @@ TEST(RuntimeTest, LinqWhere_NotNullThreeValuedLogic) {
 		wxT("  Return arr.Where(Function(x) Return Not (x = \"North\") EndFunction).Count();\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 	ibValue ret;
 	pu.CallAsFunc(wxT("CountNotEqNorth"), ret);
@@ -2045,7 +2165,8 @@ TEST(RuntimeTest, LinqWhere_NotAndNullThreeValuedLogic) {
 		wxT("  Return arr.Where(Function(x) Return Not (x = \"North\" And x <> \"East\") EndFunction).Count();\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 	ibValue ret;
 	pu.CallAsFunc(wxT("CountKept"), ret);
@@ -2071,7 +2192,8 @@ TEST(RuntimeTest, CompoundAssignmentOperators) {
 		wxT("  Return x;\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 	ibValue ret;
 	pu.CallAsFunc(wxT("Calc"), ret);
@@ -2133,7 +2255,8 @@ TEST(RuntimeTest, CompoundAssignmentStringConcat) {
 		wxT("  Return s;\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 	ibValue ret;
 	pu.CallAsFunc(wxT("Cat"), ret);
@@ -2158,7 +2281,8 @@ TEST(RuntimeTest, ModuleVariablePersistsAcrossCalls) {
 		wxT("counter = 0;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	pu.CallAsProc(wxT("Bump"));
@@ -2188,7 +2312,8 @@ TEST(DeclaredTypesRuntime, DeclaredNumberIsNotRounded) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("Number x public; x = 1.5;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2201,7 +2326,8 @@ TEST(DeclaredTypesRuntime, DeclaredBooleanHoldsBoolean) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("Boolean flag public; flag = True;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2216,7 +2342,8 @@ TEST(DeclaredTypesRuntime, WritingTwiceIsOrdinary) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("Number x public; x = 1; x = 7;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2230,7 +2357,8 @@ TEST(DeclaredTypesRuntime, ADeclaredNumberComputesToANumber) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("Number y; var z public; y = 5; z = y + 1;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2246,7 +2374,8 @@ TEST(DeclaredTypesRuntime, ATypedParameterComputes) {
 		wxT("  Return x + 1;\n")
 		wxT("EndFunction\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret, arg(7);
@@ -2263,7 +2392,8 @@ TEST(DeclaredTypesRuntime, ValComesBeforeTheType) {
 		wxT("  Return x * 2;\n")
 		wxT("EndFunction\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue ret, arg(7);
@@ -2277,7 +2407,8 @@ TEST(DeclaredTypesRuntime, AValueClassTypeTakesItsOwnValue) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("Array rows public; rows = New Array; rows.Add(1);")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2289,7 +2420,8 @@ TEST(DeclaredTypesRuntime, AValueClassTypeRefusesAnotherValue) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("Array rows; rows = 5;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	EXPECT_FALSE(TryExecute(pu, cc.m_cByteCode));
 }
 
@@ -2299,7 +2431,8 @@ TEST(RuntimeTest, NewAsAStatementPassesItsArguments) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("New Structure(\"a\", 1);")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	EXPECT_TRUE(TryExecute(pu, cc.m_cByteCode));
 }
 
@@ -2313,7 +2446,8 @@ TEST(RuntimeTest, NewIsReadOnLikeAnyValue) {
 		wxT("inner = new Structure(\"A\", new Array(2)).A.Count();\n")
 		wxT("element = new Array(3)[2];")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2340,7 +2474,8 @@ TEST_F(BuiltInRuntime, StrSplitCutsAtEachSeparatorCharacter) {
 		wxT("whole = StrSplit(\"abc\", \"|\");\n")
 		wxT("empty = StrSplit(\"\", \"|\", false);")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -2393,7 +2528,8 @@ TEST_F(BuiltInRuntime, StrTemplateConcatStartsAndEnds) {
 		wxT("  refused = ErrorDescription();\n")
 		wxT("EndTry;")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -2429,7 +2565,8 @@ TEST_F(BuiltInRuntime, FillPropertyValuesCopiesWhatBothSidesHave) {
 		wxT("excluded = New Structure(\"Description, Price\", \"\", 0);\n")
 		wxT("FillPropertyValues(excluded, src, , \"price\");")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -2463,7 +2600,8 @@ TEST_F(BuiltInRuntime, FillPropertyValuesCopiesWhatBothSidesHave) {
 		ibCompileCode refused(wxT("test"), wxT("memory"), false);
 		refused.AddContextVariable(wxT("System"), valueSystem, true);
 		ASSERT_TRUE(TryCompile(refused, text)) << text;
-		ibProcUnit run;
+		const auto runHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& run = *runHolder;
 		ibString refusal;
 		EXPECT_FALSE(RunBound(refused, run, refusal)) << text;
 	}
@@ -2481,7 +2619,8 @@ TEST_F(BuiltInRuntime, NumberTakesTheWholeTextOrRefuses) {
 		wxT("blanks = Number(\" 42 \");\n")
 		wxT("grouped = Number(\"1 234 567.5\");")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -2498,7 +2637,8 @@ TEST_F(BuiltInRuntime, NumberTakesTheWholeTextOrRefuses) {
 		ibCompileCode refused(wxT("test"), wxT("memory"), false);
 		refused.AddContextVariable(wxT("System"), valueSystem, true);
 		ASSERT_TRUE(TryCompile(refused, text)) << text;
-		ibProcUnit run;
+		const auto runHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& run = *runHolder;
 		ibString refusal;
 		EXPECT_FALSE(RunBound(refused, run, refusal)) << text;
 	}
@@ -2509,7 +2649,8 @@ TEST(RuntimeTest, NewAsAStatementIsReadOnToo) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("new Array(2).Add(1);")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	EXPECT_TRUE(TryExecute(pu, cc.m_cByteCode));
 }
 
@@ -2521,7 +2662,8 @@ TEST(RuntimeTest, AMissingPropertyNamedLikeAGlobalFunctionIsAMissingProperty) {
 		ibCompileCode cc(wxT("test"), wxT("memory"), false);
 		ibString error;
 		EXPECT_TRUE(TryCompileNamed(cc, src, error)) << error.ToStdString();
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		try {
 			pu.Execute(cc.m_cByteCode);
 		}
@@ -2535,7 +2677,8 @@ TEST(RuntimeTest, AMissingPropertyNamedLikeAGlobalFunctionIsAMissingProperty) {
 	{
 		ibCompileCode cc(wxT("test"), wxT("memory"), false);
 		ASSERT_TRUE(TryCompile(cc, wxT("var t public; var p; p = New Structure(\"Type, Date\", 1, 2); t = p.Type * 10 + p.Date;\n")));
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 		ibValue val;
 		ASSERT_TRUE(pu.GetPropVal(wxT("t"), val));
@@ -2577,7 +2720,8 @@ TEST(RuntimeTest, AFunctionWinsOverAVariableOfItsName) {
 		wxT("f = Function() Return 7; EndFunction;\n")
 		wxT("called = f();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue val;
@@ -2618,7 +2762,8 @@ TEST(RuntimeTest, ClosureWritesBackIntoItsCapturedSlot) {
 		wxT("a = c();\n")
 		wxT("b = c();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue valA, valB;
@@ -2654,7 +2799,8 @@ TEST(RuntimeTest, ALambdaTakesOnlyTheVariablesItReferences) {
 		wxT("Make();\n")
 		wxT("sum = one(1);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue none, one, sum;
@@ -2725,7 +2871,8 @@ TEST(RuntimeTest, AStringSumIntoASlotHoldingAReferenceReleasesItOnce) {
 
 	// Before the unit: the unit's frame releases the probe when it ends, and the probe counts into this.
 	int destroyed = 0;
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ASSERT_TRUE(pu.SetPropVal(wxT("keep"), ibValue(static_cast<ibValue*>(new ReleaseProbe(&destroyed)))));
@@ -2796,7 +2943,8 @@ TEST(RuntimeTest, AnAssignmentMovesItsTemporary) {
 		wxT("slot = Source.Next;\n")
 		wxT("slot = Undefined;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString error;
 	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
 	EXPECT_EQ(destroyed, 2) << "a temporary still holds what an assignment or a declaration took from it";
@@ -2820,7 +2968,8 @@ TEST(RuntimeTest, AChainLetsGoOfTheLinkBefore) {
 		wxT("var n public;\n")
 		wxT("n = Source.Link.Value;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString error;
 	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
 	EXPECT_EQ(destroyed, 1) << "a temporary still holds the link the chain went through";
@@ -2853,7 +3002,8 @@ TEST_F(BuiltInRuntime, ABuiltInGlobalTakesFewerArgumentsThanItDeclares) {
 
 	ASSERT_TRUE(TryCompile(cc, wxT("Message(\"boom\");")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	EXPECT_TRUE(RunBound(cc, pu, strError))
 		<< "an omitted optional argument must leave the slot empty, not index the const pool with -2 — "
@@ -2880,7 +3030,8 @@ TEST_F(BuiltInRuntime, ABuiltInFunctionSuppliesABuiltInProcedureArgument) {
 
 	ASSERT_TRUE(TryCompile(cc, wxT("Message(Sqrt(16));")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	EXPECT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 }
@@ -2904,7 +3055,8 @@ TEST(RuntimeTest, PostfixIncrementYieldsTheOldValueThenStores) {
 		wxT("j = 5;\n")
 		wxT("back = j--;\n")));   // back = 5, j = 4
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -2987,7 +3139,8 @@ TEST_F(BuiltInRuntime, ABuiltInProcedureWithEveryArgumentWritten) {
 	// "Variable type does not support this operation" quite correctly.
 	ASSERT_TRUE(TryCompile(cc, wxT("Message(\"boom\"); Message(\"again\");")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	EXPECT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 }
@@ -3001,7 +3154,8 @@ TEST_F(BuiltInRuntime, ABuiltInFunctionWithEveryArgumentWritten) {
 	// it runs the fault is the omitted-argument path and nothing else.
 	ASSERT_TRUE(TryCompile(cc, wxT("var r public; r = Sqrt(16);")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3124,7 +3278,8 @@ TEST(RuntimeTest, APipelineLambdaCapturesAModuleVariable) {
 		wxT("nums.Add(10); nums.Add(20);\n")
 		wxT("r = nums.Sum(Function(x) Return x * k EndFunction);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -3144,7 +3299,8 @@ TEST(RuntimeTest, APipelineSelectorRunsWithoutCapturingAnything) {
 		wxT("nums.Add(10); nums.Add(20);\n")
 		wxT("r = nums.Sum(Function(x) Return x * 3 EndFunction);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -3173,7 +3329,8 @@ TEST(RuntimeTest, AModuleVarDeclaredAndAssignedInOneLine) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("var k = 3;\nvar r public; r = k + 1;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -3202,7 +3359,8 @@ TEST(RuntimeTest, AJoinedVarWithoutATerminator) {
 		wxT("var r public\n")
 		wxT("r = k + 1\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -3218,7 +3376,8 @@ TEST(RuntimeTest, ASecondJoinedVarAfterAFirstOne) {
 		wxT("var r public\n")
 		wxT("r = k + 1\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -3270,7 +3429,8 @@ TEST_F(BuiltInRuntime, AModuleVarAfterAPipelineLambda) {
 			(int)unit.m_param3.m_numArray, (int)unit.m_param3.m_numIndex);
 	}
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	const bool bRan = RunBound(cc, pu, strError);
 
@@ -3339,7 +3499,8 @@ TEST(RuntimeTest, ALambdaInsideAPipelineLambdaSeesTheOuterParameter) {
 		wxT("      Return a.Where(Function(y) Return y > x EndFunction);\n")
 		wxT("    EndFunction).Count();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue v;
@@ -3379,7 +3540,8 @@ TEST(RuntimeTest, ALambdaWrittenInAFoldedBodyKeepsItsRow) {
 		wxT("var f0 = fs[0]; f = f0();\n")
 		wxT("var f1 = fs[1]; g = f1();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue r, f, g;
@@ -3421,7 +3583,8 @@ TEST(RuntimeTest, AFoldedChainInALoopStartsWithNoAnswer) {
 		wxT("  if (f == Undefined) { nones = nones + 1; }\n")
 		wxT("}\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
 
 	ibValue maxes, nones;
@@ -3479,10 +3642,12 @@ TEST(RuntimeTest, ALiteralArgumentToAParentModuleFunctionKeepsItsValue) {
 		wxT("var r public;\n")
 		wxT("r = Echo(\"CALLER\");\n")));
 
-	ibProcUnit puGlobal;
+	const auto puGlobalHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& puGlobal = *puGlobalHolder;
 	ASSERT_TRUE(TryExecute(puGlobal, ccGlobal.m_cByteCode));
 
-	ibProcUnit puLocal;
+	const auto puLocalHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& puLocal = *puLocalHolder;
 	puLocal.SetParent(&puGlobal);
 	ibString strError;
 	ASSERT_TRUE(RunBound(ccLocal, puLocal, strError)) << strError.ToStdString();
@@ -3517,10 +3682,12 @@ TEST(RuntimeTest, AModuleCompiledUnderItsParentsByteCodeReadsItsNames) {
 	ASSERT_TRUE(TryCompile(ccChild, text));
 	EXPECT_EQ(ccChild.m_cByteCode.m_parent, &ccParent.m_cByteCode);
 
-	ibProcUnit puParent;
+	const auto puParentHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& puParent = *puParentHolder;
 	ASSERT_TRUE(TryExecute(puParent, ccParent.m_cByteCode));
 
-	ibProcUnit puChild;
+	const auto puChildHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& puChild = *puChildHolder;
 	puChild.SetParent(&puParent);
 	ASSERT_TRUE(TryExecute(puChild, ccChild.m_cByteCode));
 
@@ -3559,13 +3726,15 @@ TEST(RuntimeTest, AnObjectModuleMayExportTheManagersName) {
 		wxT("var objectResult public;\n")
 		wxT("objectResult = GetRate();\n")));
 
-	ibProcUnit puManager;
+	const auto puManagerHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& puManager = *puManagerHolder;
 	ASSERT_TRUE(TryExecute(puManager, manager.m_cByteCode));
 	ibValue managerValue;
 	ASSERT_TRUE(puManager.GetPropVal(wxT("managerResult"), managerValue));
 	EXPECT_EQ(managerValue.GetInteger(), 1);
 
-	ibProcUnit puObject;
+	const auto puObjectHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& puObject = *puObjectHolder;
 	puObject.SetParent(&puManager);
 	ibString strError;
 	ASSERT_TRUE(RunBound(object, puObject, strError)) << strError.ToStdString();
@@ -3614,7 +3783,8 @@ TEST(RuntimeTest, ModAndPercentAreTheSameOperator) {
 		// so 4 and 8 tell the two apart in one number.
 		wxT("c = 20 Mod 6 * 2;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3669,7 +3839,8 @@ TEST(RuntimeTest, ACorrelatedJoinPairsEachKeyWithItsOwnRowsMeta) {
 		wxT("  r = r + t.Field1;\n")
 		wxT("EndDo\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3704,7 +3875,8 @@ TEST_F(BuiltInRuntime, EvaluateComputesAConstantExpression) {
 
 	ASSERT_TRUE(TryCompile(cc, wxT("var a public; a = Evaluate(\"2 + 2\");")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3733,7 +3905,8 @@ TEST_F(BuiltInRuntime, EvaluateReadsAVariableOfTheHostModule) {
 		wxT("k = 40;\n")
 		wxT("a = Evaluate(\"k + 2\");\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3767,7 +3940,8 @@ TEST_F(BuiltInRuntime, EvaluateReadsAVariableOfTheHostModuleThatIsNotPublic) {
 		wxT("a = Evaluate(\"k + 2\");\n")
 		wxT("Fill();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3806,7 +3980,8 @@ TEST(CachedFunction, SecondCallWithTheSameArgumentDoesNotRunTheBody) {
 		wxT("r2 = Ten(5);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3837,7 +4012,8 @@ TEST(CachedFunction, ADifferentArgumentIsADifferentEntry) {
 		wxT("r3 = Ten(5);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3868,7 +4044,8 @@ TEST(CachedFunction, ANumberAndAStringThatSpellTheSameAreDifferentKeys) {
 		wxT("r2 = Kind(\"1\");\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3892,7 +4069,8 @@ TEST(CachedFunction, AFunctionWithoutArgumentsRunsOnce) {
 		wxT("r2 = Once();\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3919,7 +4097,8 @@ TEST(CachedFunction, CombinesWithAnAccessModifierInEitherOrder) {
 			wxT("r = Ten(4);\n");
 		ASSERT_TRUE(TryCompile(cc, src)) << modifiers.ToStdString();
 
-		ibProcUnit pu;
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& pu = *puHolder;
 		ibString strError;
 		ASSERT_TRUE(RunBound(cc, pu, strError)) << modifiers.ToStdString() << ": " << strError.ToStdString();
 
@@ -3951,7 +4130,8 @@ TEST(CachedFunction, ACallThatRaisedIsNotKept) {
 		wxT("r = Guarded(3);\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -3994,7 +4174,8 @@ TEST_F(BuiltInRuntime, MaxAndMinTerminateWhateverTheArgumentOrder) {
 		wxT("lowFromAsc  = Min(3, 5);\n")    // used to hang
 		wxT("several = Max(2, 9, 4, 1);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4039,7 +4220,8 @@ TEST_F(BuiltInRuntime, StringCountingFunctionsCountRatherThanLocate) {
 		wxT("linesCrLf  = StrLineCount(\"a\" + Chr(13) + Chr(10) + \"b\");\n")
 		wxT("lineTwo    = StrGetLine(\"a\" + Chr(10) + \"b\", 2);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4093,7 +4275,8 @@ TEST_F(BuiltInRuntime, StringPositionsAsTheyActuallyAre) {
 		wxT("leftThree  = Left(\"abcdef\", 3);\n")
 		wxT("rightThree = Right(\"abcdef\", 3);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4148,7 +4331,8 @@ TEST_F(BuiltInRuntime, DayOfWeekIsIsoAndTheWeekIsSevenDays) {
 		wxT("weekSpan   = GetDayOfYear(EndOfWeek(Date(2024, 1, 3))) - GetDayOfYear(BegOfWeek(Date(2024, 1, 3)));\n")
 		wxT("begIsMonday = GetDayOfWeek(BegOfWeek(Date(2024, 1, 3)));\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4186,7 +4370,8 @@ TEST_F(BuiltInRuntime, ACalendarDateKeepsItsOwnComponents) {
 		wxT("doy = GetDayOfYear(Date(2024, 1, 1));\n")
 		wxT("woy = GetWeekOfYear(Date(2024, 1, 1));\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4213,7 +4398,8 @@ TEST_F(BuiltInRuntime, TheDifferenceOfTwoDatesIsInSeconds) {
 		wxT("span = (Date(2026, 4, 14) - Date(2026, 4, 1)) / 86400 + 1;\n")
 		wxT("back = ((Date(2026, 4, 1) + 3600) - Date(2026, 4, 1));\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4239,7 +4425,8 @@ TEST_F(BuiltInRuntime, DateArithmeticIgnoresTheClockChange) {
 		wxT("later = (Date(2026, 3, 28) + 2 * 86400) - Date(2026, 3, 30);\n")
 		wxT("year  = (Date(2027, 1, 1) - Date(2026, 1, 1)) / 86400;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4289,7 +4476,8 @@ TEST_F(BuiltInRuntime, AVariadicBuiltInAcceptsEveryCount) {
 		wxT("many = Min(10, 2, 7, 5);\n")))
 		<< "a negative-arity built-in refused a call the help says it takes";
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4342,7 +4530,8 @@ TEST(RuntimeTest, AColumnUnloadedIntoAnArraySumsAndAveragesItsNumbers) {
 		wxT("mean = col.Average();\n")
 		wxT("projected = col.Sum(Function(x) Return x EndFunction);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4392,7 +4581,8 @@ TEST(RuntimeTest, AnAggregateOverRowsTakesTheColumnItIsNamed) {
 		wxT("  notAdded = True;\n")
 		wxT("EndTry;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4436,7 +4626,8 @@ TEST(RuntimeTest, TableColumnsFindAColumnByNameOrAnswerUndefined) {
 		wxT("t.Columns.RemoveColumn(\"Note\");\n")
 		wxT("after = t.Columns.Count();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4473,7 +4664,8 @@ TEST(RuntimeTest, AnArrayWalkedAndRewalkedIsLetGoOfOnce) {
 		wxT("EndDo;\n")))
 		<< "the shape this test is about did not compile";
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -4552,7 +4744,8 @@ TEST_F(FormRuntime, AFormScriptWritesThroughDataSource) {
 		wxT("  ThisForm.DataSource.B = ThisForm.DataSource.A;\n")
 		wxT("EndProcedure\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 	ASSERT_TRUE(pu.CallAsProc(wxT("Write")));
@@ -4608,7 +4801,8 @@ TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
 	ASSERT_TRUE(TryCompile(caller, wxT("var opened public; var after public;\nopened = Form.Opened; after = 7;\n")));
 
 	ReportedFailures reported;
-	ibProcUnit unit;
+	const auto unitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& unit = *unitHolder;
 	ibString error;
 	EXPECT_FALSE(RunBound(caller, unit, error)) << "the failure reached the script";
 
@@ -4714,7 +4908,8 @@ TEST_F(FormRuntime, AFormScriptAddsAndRemovesAnAttribute) {
 		wxT("  Control.Source = \"Prices.Nowhere\";\n")
 		wxT("EndProcedure\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 
@@ -4871,7 +5066,8 @@ TEST_F(FormRuntime, ATableOverAValueTableNamesNoRecord) {
 		wxT("  Table.CurrentRow = ThisForm.Prices[Index];\n")
 		wxT("EndProcedure\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 
@@ -5017,7 +5213,8 @@ TEST_F(FormRuntime, AFormsAttributeIsItsMemberThroughTheDotBesideItsModule) {
 		wxT("Function ShownOf(Form)\n")
 		wxT("  Return Form.IsShown();\n")
 		wxT("EndFunction\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 	ibValue handed(static_cast<ibValue*>(static_cast<ibValueForm*>(form)));
@@ -5299,7 +5496,8 @@ TEST_F(ScriptedBar, TheModuleReachesEveryEntryByName) {
 		wxT("  ThisForm.CommandBar.Similar.Visible = True;\n")
 		wxT("EndProcedure\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 
@@ -5356,7 +5554,8 @@ TEST_F(ScriptedBar, InTheModuleTheBarIsABareName) {
 		wxT("Procedure ViewOnlyAction()\n")
 		wxT("  CommandBar.ViewOnly.Enabled = Not CommandBar.ViewOnly.Enabled;\n")
 		wxT("EndProcedure\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
@@ -5379,7 +5578,8 @@ TEST_F(ScriptedBar, TheModuleDrawsItsCommandPressed) {
 		wxT("Procedure ViewOnlyAction()\n")
 		wxT("  ThisForm.CommandBar.ViewOnly.Checked = Not ThisForm.CommandBar.ViewOnly.Checked;\n")
 		wxT("EndProcedure\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 
@@ -5450,7 +5650,8 @@ TEST_F(TileForm, ASheetMadeReadOnlyByTheModuleIsSaidInTheNextFrame) {
 		wxT("Procedure Toggle()\n")
 		wxT("  Box.Value.ReadOnly = Not Box.Value.ReadOnly;\n")
 		wxT("EndProcedure\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 
@@ -5509,7 +5710,8 @@ TEST_F(SheetVersion, ASheetFilledInPlaceByTheModuleMovesIt) {
 		wxT("  Box.Value.Clear();\n")
 		wxT("  Box.Value.Put(Area);\n")
 		wxT("EndProcedure\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString err;
 	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
 
@@ -5649,7 +5851,8 @@ TEST_F(BuiltInRuntime, BegOfHourFloorsToTheHour) {
 		wxT("var exact; exact = BegOfHour(Date(2024, 3, 15, 14, 0, 0));\n")
 		wxT("keptHour = GetHour(exact); keptMinute = GetMinute(exact);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5680,7 +5883,8 @@ TEST_F(BuiltInRuntime, EndOfHourIsTheHoursLastSecond) {
 		wxT("hour = GetHour(last); minute = GetMinute(last);\n")
 		wxT("second = GetSecond(last); day = GetDay(last);\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5707,7 +5911,8 @@ TEST_F(BuiltInRuntime, GetMillisecondIsTheDatesOwnCount) {
 		wxT("count = GetMillisecond(Date(2024, 3, 15, 14, 40, 7));\n")
 		wxT("between = GetMillisecond(Date(2024, 3, 15, 14, 40, 8)) - count;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5751,7 +5956,8 @@ TEST(RuntimeTest, ValueListHoldsItemsAndWalksThem) {
 		wxT("list.Delete(0);\n")
 		wxT("left = list.Count();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5792,7 +5998,8 @@ TEST(RuntimeTest, ValueListDeleteRemovesTheItemThatWasPassed)
 		wxT("second = list.Get(1).Value;\n")
 		wxT("n = list.Count();\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5812,7 +6019,8 @@ TEST(RuntimeTest, ValueListDeleteRemovesTheItemThatWasPassed)
 		wxT("list.Delete(1);\n")
 		wxT("first = list.Get(0).Value;\n")
 		wxT("second = list.Get(1).Value;\n")));
-	ibProcUnit indexUnit;
+	const auto indexUnitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& indexUnit = *indexUnitHolder;
 	ASSERT_TRUE(RunBound(byIndex, indexUnit, strError)) << strError.ToStdString();
 	ASSERT_TRUE(indexUnit.GetPropVal(wxT("first"), v));
 	EXPECT_EQ(wxT("a"), v.GetString());
@@ -5825,7 +6033,8 @@ TEST(RuntimeTest, ValueListDeleteRemovesTheItemThatWasPassed)
 		wxT("var other; other = New ValueList();\n")
 		wxT("one.Add(\"a\");\n")
 		wxT("other.Delete(one.Get(0));\n")));
-	ibProcUnit missingUnit;
+	const auto missingUnitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& missingUnit = *missingUnitHolder;
 	EXPECT_FALSE(RunBound(missing, missingUnit, strError));
 	EXPECT_TRUE(strError.Contains(wxT("not in the list")));
 
@@ -5838,7 +6047,8 @@ TEST(RuntimeTest, ValueListDeleteRemovesTheItemThatWasPassed)
 		wxT("list.Add(\"a\"); list.Add(\"b\");\n")
 		wxT("list.Delete(\"b\");\n")
 		wxT("n = list.Count();\n")));
-	ibProcUnit valueUnit;
+	const auto valueUnitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& valueUnit = *valueUnitHolder;
 	EXPECT_FALSE(RunBound(byValue, valueUnit, strError));
 	EXPECT_TRUE(strError.Contains(wxT("item or an index")));
 
@@ -5849,7 +6059,8 @@ TEST(RuntimeTest, ValueListDeleteRemovesTheItemThatWasPassed)
 		wxT("list.Add(\"a\");\n")
 		wxT("list.Delete(Undefined);\n")
 		wxT("n = list.Count();\n")));
-	ibProcUnit emptyUnit;
+	const auto emptyUnitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& emptyUnit = *emptyUnitHolder;
 	EXPECT_FALSE(RunBound(byEmpty, emptyUnit, strError));
 	EXPECT_TRUE(strError.Contains(wxT("item or an index")));
 }
@@ -5880,7 +6091,8 @@ TEST(RuntimeTest, ValueListCopiesSortsMovesAndIndexes) {
 		wxT("indexed = list[2].Value;\n")
 		wxT("at = list.Index(list[1]); away = list.Index(copy.Get(0));\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5917,7 +6129,8 @@ TEST(RuntimeTest, ValueListCopiesSortsMovesAndIndexes) {
 	for (const wxChar* const code : refusals) {
 		ibCompileCode refused(wxT("test"), wxT("memory"), false);
 		ASSERT_TRUE(TryCompile(refused, code));
-		ibProcUnit refusedUnit;
+		const auto refusedUnitHolder = std::make_shared<ibProcUnit>();
+		ibProcUnit& refusedUnit = *refusedUnitHolder;
 		ibString refusedError;
 		EXPECT_FALSE(RunBound(refused, refusedUnit, refusedError)) << code;
 	}
@@ -5943,7 +6156,8 @@ TEST(RuntimeTest, ValueListUnloadsAndLoadsValues) {
 		wxT("shown = item.Presentation;\n")
 		wxT("mark = item.Check;\n")));
 
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString strError;
 	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
 
@@ -5967,7 +6181,8 @@ TEST(RuntimeTest, ValueListUnloadsAndLoadsValues) {
 	ASSERT_TRUE(TryCompile(refused,
 		wxT("var list; list = New ValueList();\n")
 		wxT("list.LoadValues(1);\n")));
-	ibProcUnit refusedUnit;
+	const auto refusedUnitHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& refusedUnit = *refusedUnitHolder;
 	ibString refusedError;
 	EXPECT_FALSE(RunBound(refused, refusedUnit, refusedError));
 	EXPECT_TRUE(refusedError.Contains(wxT("array")));
@@ -6071,7 +6286,8 @@ TEST_F(BuiltInRuntime, NumberInWordsSpellsTheSubject) {
 	ASSERT_TRUE(TryCompile(cc,
 		ibT("var words public;\n")
 		ibT("words = NumberInWords(21, \"L=ru\", \"one=рубль; few=рубля; many=рублей; gender=m\");\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString error;
 	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
 	ibValue words;
@@ -6104,7 +6320,8 @@ TEST(RuntimeTest, PictureLibNamesTheEnginesPicturesAndPictureApplicationLibTheAp
 		ibT("var engine public;\n")
 		ibT("own = PictureApplicationLib.Logo;\n")
 		ibT("engine = PictureLib.Error;\n")));
-	ibProcUnit pu;
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
 	ibString error;
 	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
 

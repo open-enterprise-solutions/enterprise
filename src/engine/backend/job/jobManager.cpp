@@ -723,7 +723,7 @@ ibSessionHolder ibJobManager::OpenRunSession(const ibJobDescription& desc)
 			return ibSessionHolder();
 		}
 		// Let in, the session is up before anything runs: Attach ran the whole start —
-		// the root module and the lambda runtime a script job needs.
+		// the root module a script job needs.
 	}
 	else if (desc.m_origin == ibJobOrigin::Application) {
 		// NO USER NAMED — and that is a legitimate state, not an error: nobody's job runs with the

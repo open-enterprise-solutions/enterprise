@@ -4,9 +4,8 @@
 
 #include "backend/metaData.h"                       // ibMetaData::GetAnyArrayObject
 #include "backend/session/session.h"                // ibSession::EditModuleManagerFor
-#include "backend/moduleManager/moduleManager.h"    // ibValueModuleManager (descriptor scope parent)
+#include "backend/moduleManager/moduleManager.h"    // ibValueModuleManager — holds the command's module (FindSharedModule)
 #include "backend/backend_form.h"                   // ibBackendValueForm + formWrapper::cast_value
-#include "backend/appData.h"                         // appData->StudioMode()
 
 //***********************************************************************
 //*                            Command object                          *
@@ -55,66 +54,25 @@ bool ibValueMetaObjectCommand::OnDeleteMetaObject()
 
 bool ibValueMetaObjectCommand::OnBeforeRunMetaObject(int flags)
 {
-	// forwards to the inner module so the studio code editor sees it; a PLAIN module does NOT
-	// register with the module manager (that is only SharedModule / ManagerModule).
+	// BEFORE = register, as a job's: the module puts itself into the module storage (and, in the studio, into the
+	// studio's manager — compiled there, so the Syntax check reads it) — ibValueMetaObjectManagerModule.
 	if (!(*m_propertyCommandModule)->OnBeforeRunMetaObject(flags))
 		return false;
 	return ibValueMetaObject::OnBeforeRunMetaObject(flags);
 }
 
-// ⭐ THE COMMAND'S MODULE, MADE CHECKABLE.
-//
-// Eleven metatypes register a compile module with the studio's cache here — object modules,
-// manager modules, record modules, forms, shared modules. A command did not, and the consequence
-// was quiet: ibCheckModule found no compile module and answered Unreachable, so the studio's
-// Syntax button and every tool over it reported "nothing wrong" about a module that had never been
-// compiled. An empty diagnostics list from an unchecked module is not a pass — which is exactly why
-// ibScriptCheckAnswer carries the outcome separately (scriptCheck.h).
-//
-// The thing to compile against already existed: ibValueCommandDataObject is the command's own
-// runtime descriptor, and GetMetaForCompile already names the command module as its target. It was
-// only ever built transiently by Execute, so the studio never had one. Nothing new is written
-// here — the missing half was the registration.
-//
-// Found 2026-08-31 writing a print command through the tools: module_write answered
-// `"checked": false`.
 bool ibValueMetaObjectCommand::OnAfterRunMetaObject(int flags)
 {
 	if (!(*m_propertyCommandModule)->OnAfterRunMetaObject(flags))
 		return false;
-
-	// Studio kinds only — a runtime application has no compile cache, and asking for one is how
-	// the callsites in this tree decide, rather than by testing the mode.
-	if (auto* cc = m_metaData->GetCompileCache()) {
-
-		if (!ibValueMetaObject::OnAfterRunMetaObject(flags))
-			return false;
-
-		return cc->AddCompileModule(m_propertyCommandModule->GetMetaObject(),
-			[this]() -> ibValue { return new ibValueCommandDataObject(this); });
-	}
-
 	return ibValueMetaObject::OnAfterRunMetaObject(flags);
 }
 
-// ⚠ THE OTHER HALF OF OnAfterRunMetaObject. Registering into the compile cache without withdrawing
-// leaves an entry keyed by a FREED module metaobject, holding a std::function that captured a freed
-// command — and the address can be handed out again, at which point a lookup resolves the stale
-// entry and the rebuilder constructs against dead memory.
-//
-// Twelve metatypes pair these two calls by hand (documentMetadata.cpp, constantMetadata.cpp,
-// catalogMetadata.cpp, metaFormObject.cpp, informationRegisterMetadata.cpp, …). This one was
-// written with only the adding half. That a pairing kept by hand in thirteen places had exactly one
-// place forget it is the argument for the cache owning the invariant itself — a registration that
-// returns a token, or an entry that cannot outlive the metaobject that made it.
 bool ibValueMetaObjectCommand::OnBeforeCloseMetaObject()
 {
+	// The module withdraws itself from the storage and the studio's manager (ibValueMetaObjectManagerModule).
 	if (!(*m_propertyCommandModule)->OnBeforeCloseMetaObject())
 		return false;
-
-	if (auto* cc = m_metaData->GetCompileCache())
-		cc->RemoveCompileModule(m_propertyCommandModule->GetMetaObject());
-
 	return ibValueMetaObject::OnBeforeCloseMetaObject();
 }
 
@@ -131,16 +89,21 @@ bool ibValueMetaObjectCommand::OnAfterCloseMetaObject()
 
 bool ibValueMetaObjectCommand::Execute(ibInterfaceCommandType /*cmdType*/, ibBackendValueForm* srcForm, ibValue* commandParameter) const
 {
-	// Run the handler through the command's OWN descriptor — private, no shared-module registration,
-	// no name-resolvable exports (a command handler is never called by name from script).
-	// Direct-initialised: ibValuePtr's pointer constructor is explicit, so `= new …` is
-	// copy-initialisation and ill-formed. MSVC accepts it anyway; GCC does not.
-	ibValuePtr<ibValueCommandDataObject> runtime(new ibValueCommandDataObject(this));
+	// The handler runs in the command's module as the session has it — a manager module, registered and compiled with
+	// the session's modules and held by its manager (the road a job's module takes, RunScheduledJobBody). Not a module
+	// made for the one call: a lambda the handler gives away is called after it returns, on this module (#837).
+	const ibValueMetaObjectManagerModule* const commandModule = GetCommandModule();
+	ibValueModuleManager* const moduleManager = ibSession::EditModuleManagerFor(m_metaData);
+	ibValueModuleManager::ibValueModuleUnit* const unit =
+		moduleManager != nullptr && commandModule != nullptr ? moduleManager->FindSharedModule(commandModule) : nullptr;
+	if (unit == nullptr)
+		ibBackendException::Error(_("the command module is not registered in this session"));
 
 	//   CommandParameter = what the command runs on (caller-supplied); ExecuteParameters = the source form.
 	ibValue cmdParam  = commandParameter ? *commandParameter : ibValue();
 	ibValue execParam = srcForm ? ibValue(formWrapper::inl::cast_value(srcForm)) : ibValue();
-	return runtime->RunHandler(cmdParam, execParam);
+	unit->ExecAsProc(ibT("CommandProcessing"), cmdParam, execParam);
+	return true;
 }
 
 // ibBackendCommandSender — a GROUP command hops INTO its sub-commands (a section resolves its own inner ids).
@@ -261,39 +224,6 @@ bool ibValueMetaObjectCommand::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyShortcut->GetName(),        m_propertyShortcut->GetNodeValue());
 	node.SetProperty(m_propertyModifiesData->GetName(),    m_propertyModifiesData->GetNodeValue());
 	node.SetProperty(m_propertyParamType->GetName(),       m_propertyParamType->GetNodeValue());
-	return true;
-}
-
-//***********************************************************************
-//*      Command runtime — a private descriptor (mirrors Constant)      *
-//***********************************************************************
-
-ibValueCommandDataObject::ibValueCommandDataObject(const ibValueMetaObjectCommand* metaObject)
-	: ibValueModuleDataObject(metaObject != nullptr ? metaObject->GetCommandModule() : nullptr, ibValueTypes::TYPE_EMPTY),
-	  m_metaObject(metaObject)
-{
-	// Wire the descriptor to the running module scope, compile the command's module, run its top-level
-	// — the SAME sequence a constant / record object uses to run its own module (constantObject.cpp).
-	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(m_metaObject->GetMetaData());
-	ibRuntimeModuleDataObject::SetParent(moduleManager);
-
-	InitializeRuntime();
-	try {
-		Compile();
-	}
-	catch (const ibCoreException&) {
-		if (!appData->StudioMode())
-			throw;
-		return;
-	}
-	Run(true);
-}
-
-bool ibValueCommandDataObject::RunHandler(ibValue& commandParameter, ibValue& executeParameters)
-{
-	// idiomatic fixed-N handler call (mirrors ExecAsProc(wxT("BeforeWrite"), cancel)):
-	// the variadic packs the two ibValue& into the ProcUnit's ibValue*[] form itself.
-	ExecAsProc(ibT("CommandProcessing"), commandParameter, executeParameters);
 	return true;
 }
 

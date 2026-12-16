@@ -2462,6 +2462,10 @@ msgstr ""
 msgid "Cannot call: value is not a callable function"
 msgstr ""
 
+#: src/engine/backend/compiler/procUnit.cpp:2320
+msgid "Cannot call: the module this function was written in has ended"
+msgstr ""
+
 #: src/engine/backend/compiler/procUnit.cpp:2245
 #, c-format
 msgid "Too many arguments to function value: passed %ld, expected at most %ld"
@@ -3673,7 +3677,7 @@ msgid "Command module"
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:168
-msgid "The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled when the command is run."
+msgid "The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled with the session's modules."
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:170
@@ -4302,6 +4306,10 @@ msgstr ""
 #: src/engine/backend/metaCollection/metaScheduledJobObject.cpp:68
 #: src/engine/backend/metaCollection/partial/parameterizedJobRegistration.cpp:110
 msgid "the job module is not registered in this session"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaCommandObject.cpp:100
+msgid "the command module is not registered in this session"
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaScheduledJobObject.h:97

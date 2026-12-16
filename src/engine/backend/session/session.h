@@ -225,14 +225,6 @@ public:
 	const ibString&    GetId()   const { return m_id; }
 	ibSessionKind      GetKind() const { return m_kind; }
 
-	// Session-wide lambda executor — pure accessor; the runtime itself
-	// is allocated inside CompileRoot() right after AttachRuntime,
-	// once m_root's procUnit is live. ibValueFunction::Execute swaps
-	// the runtime's m_pByteCode to info->parentBc for the dispatch
-	// and restores after; ibProcUnit::Execute snapshots m_pByteCode
-	// at entry so re-entrant lambdas don't clobber the outer view.
-	ibProcUnit* GetLambdaRuntime() { return m_lambdaRuntime.get(); }
-
 	// ⭐⭐ EVALUATE AN EXPRESSION AGAINST THIS SESSION'S ROOT, and answer with the VALUE. The scope is
 	// what makes it worth having: `Catalogs`, `Documents`, every shared module and the platform's own
 	// functions are names on the root, so this is where a computed composition parameter is worked
@@ -976,7 +968,7 @@ private:
 	// (shared modules, object instances, forms) parent up through
 	// m_parent chain. See project_runtime_facade_plan.md.
 	ibValuePtr<ibValueModuleManagerRuntimeApplication> m_root;
-	
+
 	ibDebugSession m_debug;   // made with the session — see Debug()
 
 	// RLS — the concrete session-side policy (created at auth)
@@ -1032,11 +1024,6 @@ public:
 	void SetSessionParameter(const ibString& name, const ibValue& value);
 
 private:
-
-	// Lambda executor — see GetLambdaRuntime() for semantics. Allocated
-	// in CreateRoot; SetParent(m_root's procUnit) is wired lazily on
-	// first GetLambdaRuntime() call once m_root's procUnit exists.
-	std::shared_ptr<ibProcUnit> m_lambdaRuntime;
 
 	// Per-session state, keyed by the asking type — see Local() above. The list holds the only owning
 	// pointer, so everything parked here is released when the session goes.

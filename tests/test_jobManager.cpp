@@ -16,6 +16,7 @@
 
 #include "backend/job/jobManager.h"
 #include "backend/compiler/procUnitLambda.h"   // ibValueIterator — a session-bound value
+#include "backend/session/session.h"           // ibSession — the session the value is bound to
 #include "backend/backend_exception.h"         // ibBackendException — what the gate throws
 
 // ---------------------------------------------------------------------------

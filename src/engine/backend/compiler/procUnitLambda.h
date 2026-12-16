@@ -15,8 +15,9 @@
 //                       re-entry.
 //   - ibValueFunction   (TYPE_FUNCTION) — lambda value. Stores
 //                       (parentBc, funcIndex) + what it took from each
-//                       outer frame. Dispatch goes through
-//                       the session's lambda runtime; access to
+//                       outer frame. It runs on the unit it was
+//                       written in (weak — refused once that
+//                       module has ended); access to
 //                       ibProcUnit's protected/private members is
 //                       granted via friend declaration in procUnit.h.
 //
@@ -28,11 +29,10 @@
 // lives in procUnit.cpp.
 
 #include "procUnit.h"          // class ibProcUnit (friend grant for ibValueFunction)
-#include "session/session.h"   // ibSession::GetPUState() — used by ibValueFunction::Execute
 #include "backend/eventDispatcher.h"   // ibValueFunction IS-A dispatcher — a lambda dispatches by running its own body
+#include "backend/backend_exception.h" // ibBackendException / ibBackendRuntimeException — the refusals below
 
 #include <memory>   // std::unique_ptr — the string buffer and the object a destination lets go of
-// ibBackendRuntimeException reaches us transitively via compileCode.h's chain.
 
 #pragma region iterator_support
 
@@ -101,9 +101,9 @@ inline constexpr ibClassId g_valueFunction = system_to_clsid("VL_FUNC");   // he
 // by name for eval), and the entry IP (m_lCodeLine) all live on
 // ibByteFunction itself, the same path named functions use.
 //
-// Lifetime: parentBc points into the session's bytecode storage; the
-// ibByteFunction inside m_listFunc is owned by parentBc. The value
-// must not outlive the session that produced it.
+// Lifetime: the value LOOKS AT the unit it was written in (m_procUnit, weak) and runs on it; parentBc is that
+// unit's code, the ibByteFunction inside m_listFunc owned by it. Both belong to whoever holds the module — a form,
+// an object, the session's manager — and once it ends the value is refused, never run on freed code (#837).
 class ibValueFunction : public ibValue, public ibEventDispatcher {
 	public:
 	ibValueFunction() : ibValue(ibValueTypes::TYPE_FUNCTION) {}
@@ -123,16 +123,25 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	virtual bool Dispatch(const std::shared_ptr<ibProcUnit>& runtime, ibValue** args, long argc, ibValue& outCancel) override;
 
 
-	ibValueFunction(const ibByteCode* parentBc, long funcIndex)
+	// `procUnit` — the unit the value is written in and runs on (OPER_LFUNC). None for a value nothing calls: the
+	// completion's, which only names a function of the code it reads.
+	ibValueFunction(const ibByteCode* parentBc, long funcIndex, std::weak_ptr<ibProcUnit> procUnit = {})
 		: ibValue(ibValueTypes::TYPE_FUNCTION),
 		  m_parentBc(parentBc),
-		  m_funcIndex(funcIndex)
+		  m_funcIndex(funcIndex),
+		  m_procUnit(std::move(procUnit))
 	{}
 
-	const ibByteCode*                  GetParentBc()   const { return m_parentBc; }
+	// Written in a unit that has ended since: its code and its frames are gone. A value written in none has not.
+	bool HasModuleEnded() const {
+		const std::weak_ptr<ibProcUnit> none;
+		return m_procUnit.expired() && (m_procUnit.owner_before(none) || none.owner_before(m_procUnit));
+	}
+
+	const ibByteCode*                  GetParentBc()   const { return HasModuleEnded() ? nullptr : m_parentBc; }
 	long                               GetFuncIndex()  const { return m_funcIndex; }
 	const ibByteCode::ibByteFunction*  GetFunction()   const {
-		if (m_parentBc == nullptr) return nullptr;
+		if (m_parentBc == nullptr || HasModuleEnded()) return nullptr;
 		if (m_funcIndex < 0 || m_funcIndex >= (long)m_parentBc->m_listFunc.size())
 			return nullptr;
 		return &m_parentBc->m_listFunc[m_funcIndex];
@@ -140,8 +149,8 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 
 	// ⭐⭐ THE CHAIN AS THIS LAMBDA SAW IT, and that is why it is kept HERE. Filled at OPER_LFUNC
 	// materialise: [0] is what it took from the frame it was written in, [1] from the one outside
-	// it, down to the root — the depths the compiler emitted, counted at that moment. The shim wires
-	// m_ppArrayContext[k + 1] to CapturedAt(k) for the call duration.
+	// it, down to the root — the depths the compiler emitted, counted at that moment. Execute lays
+	// CapturedAt(k) at [k + 1] of the list its call frame reads.
 	//
 	// 🛑 IT CANNOT LIVE ON THE FRAMES. A link in the frame (`m_outer`) was tried and crashed the
 	// live base: a frame is shared by every closure made under it, so a DEEPER capture lengthens the
@@ -182,115 +191,73 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	// compiler counts in — a lambda inside a procedure reaches its procedure's locals at depth 1
 	// and the module's at depth 2 (ibCompileContext::GetVariable, numParent - numContext).
 	//
-	// ⚠ A BARE POINTER, deliberately: the frame belongs to the module's ibProcUnit and outlives
-	// every lambda made in it, exactly as `m_parentBc` — the bytecode of that same module — does.
-	// This value already may not outlive its session (IsTransferable is false, and the note above
-	// says why); this adds no lifetime that was not already there.
+	// ⚠ A VIEW, as `m_parentBc` is: the frame is a member of m_procUnit, alive exactly while that unit is — and
+	// every door that runs this value asks the unit first (Execute, OPER_CALL_LAMBDA, the pipelines' call).
 	ibRunContext* m_moduleFrame = nullptr;
 
-	// Dispatch the lambda body. Resolves the session's lambda runtime
-	// (root mm's procUnit when session-bound; current dispatching
-	// ProcUnit on coderunner sandbox), swaps m_pByteCode = parentBc
-	// for the call duration, runs Execute, restores bc on exit (incl.
-	// exceptions). Re-entrant lambda-in-lambda calls are safe because
-	// ProcUnit::Execute snapshots m_pByteCode at entry.
+	// Dispatch the lambda body ON THE UNIT IT WAS WRITTEN IN (#821): that unit's code and its module chain are the
+	// body's, so a function the body calls by name is found in the body's module, not the caller's. The frames the
+	// body reads go on the CALL's frame (pContext->m_ppArrayContext), never on the unit — the unit's list is what
+	// every other frame of the module reads, a named call of it running beside this one among them:
+	//     [0]        the unit's [0]
+	//     [1..N]     the frames this lambda took, innermost first (CapturedAt) — the depths the compiler counted
+	//     [N+i]      the unit's [i], i ≥ 1: its module frame (= m_moduleFrame), then its parents
+	// A unit that has ended, or that runs other code since, refuses: the code and the frames are gone (#837).
 	void Execute(ibRunContext* pContext, ibValue* pvarRetValue, bool bDelta)
 	{
+		const std::shared_ptr<ibProcUnit> unit = m_procUnit.lock();
+		if (HasModuleEnded() || (unit != nullptr && (unit->m_pByteCode != m_parentBc || unit->m_ppArrayContext == nullptr)))
+			ibBackendRuntimeException::Error(_("Cannot call: the module this function was written in has ended"));
+
 		const auto* bfn = GetFunction();
 		if (bfn == nullptr)
 			ibBackendRuntimeException::Error(_("Cannot call: function value is not initialised"));
-
-		ibProcUnitState* const state = ibSession::GetPUState();
-		if (state == nullptr)
-			ibBackendException::Error(_("Cannot call function value without interpreter state"));
-
-		ibProcUnit* runtime = state->GetLambdaRuntime();
-		if (runtime == nullptr)
+		if (unit == nullptr)
 			ibBackendException::Error(_("No runtime available for function-value call"));
 
-		// Swap m_pByteCode to the lambda's parent for the dispatch
-		// duration. Execute snapshots m_pByteCode at entry, so nested
-		// lambda-in-lambda calls don't clobber an outer view. Restore
-		// on both normal return and unwind.
-		const ibByteCode* prevBc = runtime->m_pByteCode;
-		runtime->m_pByteCode = m_parentBc;
+		const unsigned int N = (unsigned int)CapturedDepth();
+		const unsigned int origSize = unit->GetParentCount() + 2;   // the unit's list without its terminator
 
-		// Closure capture (Phase B) — install captured frames as
-		// extra layers in shim's m_ppArrayContext for the call
-		// duration. Lambda body OPER_GET / OPER_SET at depth k+1
-		// (k in [0, N)) reads/writes through CapturedAt(k)'s
-		// m_pRefLocVars. Pre-existing parent layers (root, shared
-		// modules) shift from positions [1..] to [N+1..] so the
-		// previously-emitted depths still hit the correct frames.
-		// Allocation done per invoke (could pool later); freed on
-		// unwind. Nothing captured and no module frame → original list
-		// untouched, zero-overhead fast path.
-		ibRunContext** prevList = runtime->m_ppArrayContext;
+		// 🛑 NOT A FRESH ARRAY PER INVOKE. A pipeline calls its lambda ONCE PER ROW, and this allocated and freed a
+		// context list every time — a malloc/free pair per row of every filter and every projection, for a list
+		// whose CONTENTS are rebuilt identically each time. The buffer belongs to the lambda, which is the thing
+		// invoked over and over; it is refilled (a handful of pointer writes) instead of re-obtained.
+		//
+		// ⚠ ONE BUFFER, SO ONE USER AT A TIME. A lambda that re-enters itself — recursion, or an inner pipeline over
+		// the same function value — would refill the list the outer invoke is still reading. The depth counter
+		// says when that is happening and that invoke allocates; the common path never does.
 		ibRunContext** newList  = nullptr;
-		bool           ownsList = false;   // true = this invoke malloc'd it and must free it
-		unsigned int origSize = 0;
-		const unsigned int N  = (unsigned int)CapturedDepth();
-
-		// The module's own frame is one more layer, and it goes AFTER the captured ones — the
-		// order the compiler counted the depths in. See ibValueFunction::m_moduleFrame.
-		const unsigned int M  = (m_moduleFrame != nullptr) ? 1u : 0u;
-		const unsigned int L  = N + M;   // layers this invoke inserts
-
-		if (L > 0) {
-			origSize = runtime->GetParentCount() + 2;
-
-			// 🛑 NOT A FRESH ARRAY PER INVOKE. A pipeline calls its lambda ONCE PER ROW, and this
-			// allocated and freed a context list every time — a malloc/free pair per row of every
-			// filter and every projection that captured anything, for a list whose CONTENTS are
-			// rebuilt identically each time. The buffer belongs to the lambda, which is the thing
-			// that is invoked repeatedly; it is refilled (a handful of pointer writes) instead of
-			// re-obtained.
-			//
-			// ⚠ ONE BUFFER, SO ONE USER AT A TIME. A lambda that re-enters itself — recursion, or
-			// an inner pipeline over the same function value — would refill the list the outer
-			// invoke is still reading. The depth counter says when that is happening and that
-			// invoke allocates, exactly as before; the common path never does.
-			if (m_listInUse == 0) {
-				m_contextScratch.resize((size_t)origSize + L);
-				newList = m_contextScratch.data();
-			}
-			else {
-				newList  = new ibRunContext*[origSize + L];
-				ownsList = true;
-			}
-			// [0] stays own — depth=0 in macros reads pRefLocVars directly,
-			// m_ppArrayContext[0] is unused in normal execution but kept for
-			// the bDelta=true case where slot=-1 lands here.
-			newList[0] = prevList ? prevList[0] : nullptr;
-			for (unsigned int k = 0; k < N; ++k)
-				newList[k + 1] = m_capturedFrames[k].Get();
-			if (M != 0)
-				newList[N + 1] = m_moduleFrame;
-			for (unsigned int i = 1; i < origSize; ++i) {
-				newList[i + L] = prevList ? prevList[i] : nullptr;
-			}
-			runtime->m_ppArrayContext = newList;
-			++m_listInUse;
+		bool           ownsList = false;   // true = this invoke allocated it and frees it
+		if (m_listInUse == 0) {
+			m_contextScratch.resize((size_t)origSize + N + 1);
+			newList = m_contextScratch.data();
 		}
+		else {
+			newList  = new ibRunContext*[origSize + N + 1];
+			ownsList = true;
+		}
+
+		ibRunContext** const unitList = unit->m_ppArrayContext;
+		newList[0] = unitList[0];
+		for (unsigned int k = 0; k < N; ++k)
+			newList[k + 1] = m_capturedFrames[k].Get();
+		for (unsigned int i = 1; i < origSize; ++i)
+			newList[i + N] = unitList[i];
+		newList[origSize + N] = nullptr;   // the terminator BuildScopeChain gives the unit's list
+
+		pContext->m_ppArrayContext = newList;
+		++m_listInUse;
 
 		try {
-			runtime->Execute(pContext, pvarRetValue, bDelta);
+			unit->Execute(pContext, pvarRetValue, bDelta);
 		}
 		catch (...) {
-			runtime->m_pByteCode = prevBc;
-			if (newList) {
-				runtime->m_ppArrayContext = prevList;
-				--m_listInUse;
-				if (ownsList) delete[] newList;
-			}
-			throw;
-		}
-		runtime->m_pByteCode = prevBc;
-		if (newList) {
-			runtime->m_ppArrayContext = prevList;
 			--m_listInUse;
 			if (ownsList) delete[] newList;
+			throw;
 		}
+		--m_listInUse;
+		if (ownsList) delete[] newList;
 	}
 
 private:
@@ -298,7 +265,12 @@ private:
 	const ibByteCode* m_parentBc  = nullptr;
 	long              m_funcIndex = -1;
 
-	// The context list this lambda installs while it runs — see Execute. Held here because the
+	// The unit this value was written in and runs on — WEAK: the module belongs to whoever holds it (a form, an
+	// object, the session's manager), and a value given away must not keep a module alive past its owner. Locked
+	// for the call; expired = the module has ended, and the value refuses.
+	std::weak_ptr<ibProcUnit> m_procUnit;
+
+	// The context list this lambda's call frame reads while it runs — see Execute. Held here because the
 	// lambda is the thing that gets invoked over and over, so the buffer's life should be the
 	// lambda's, not the call's. m_listInUse counts live invokes, so a re-entrant one does not
 	// refill a buffer an outer invoke is still reading.

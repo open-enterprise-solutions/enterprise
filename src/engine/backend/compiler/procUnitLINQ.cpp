@@ -58,9 +58,11 @@
 // branches no row takes (the disassembly and the sampled profile, 2026-09-28). What stays in it is
 // the call itself.
 
-// A call this lambda cannot take — not made, or given more arguments than it has parameters.
-IB_NOINLINE static void RefuseLambdaCall(const ibByteCode::ibByteFunction* bfn, long argCount)
+// A call this lambda cannot take — its module has ended, not made, or given more arguments than it has parameters.
+IB_NOINLINE static void RefuseLambdaCall(const ibValueFunction& fn, const ibByteCode::ibByteFunction* bfn, long argCount)
 {
+	if (fn.HasModuleEnded())
+		ibBackendQueryLinqException::Error(_("Cannot call: the module this function was written in has ended"));
 	if (bfn == nullptr)
 		ibBackendQueryLinqException::Error(_("Lambda value is not initialised"));
 	ibBackendQueryLinqException::Error(_("Lambda must accept at least %ld argument(s)"), argCount);
@@ -80,7 +82,7 @@ static void CallLambdaWithArgs(ibValueFunction& fn, ibValue** argPtrs,
 {
 	const ibByteCode::ibByteFunction* bfn = fn.GetFunction();
 	if (bfn == nullptr || (long)bfn->m_listParam.size() < argCount)
-		RefuseLambdaCall(bfn, argCount);
+		RefuseLambdaCall(fn, bfn, argCount);
 
 	const long lambdaParamCount = (long)bfn->m_listParam.size();
 	const long lambdaVarCount   = bfn->m_lVarCount;
@@ -158,7 +160,8 @@ static inline void CallLambdaWith2Args(ibValueFunction& fn, ibValue& arg0,
 // ibEventDispatcher facet — a lambda dispatches by running ITS OWN body with the event args (+ the trailing cancel
 // ref, the classic event contract). Reuses the SAME frame/param-bind path the LINQ predicates use above; the return
 // value is discarded (an event handler's meaningful output is the cancel flag it may set). `runtime` is ignored — the
-// lambda resolves the session's lambda runtime itself. Non-const: the invoke may heap-promote the captured frames.
+// lambda runs on the unit it was written in (ibValueFunction::Execute). Non-const: the invoke may heap-promote the
+// captured frames.
 bool ibValueFunction::Dispatch(const std::shared_ptr<ibProcUnit>& /*runtime*/, ibValue** args, long argc, ibValue& outCancel)
 {
 	std::vector<ibValue*> params(args, args + argc);

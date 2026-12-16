@@ -26,9 +26,9 @@ public:
 	// commandParameter are the context an override may use (the default form path ignores them), so a bare
 	// Execute(cmdType) is the common call.
 	// CONST — the metaobject is CONST (found through a const application); execution does NOT mutate it: it opens a form
-	// (a fresh form value) or, for a command, spawns a TRANSIENT runtime (ibValueCommandDataObject) that lives only
-	// for the call and vanishes. So a const command / object, resolved from the FORM's own const application, runs — no
-	// activeMetaData, no const_cast.
+	// (a fresh form value) or, for a command, runs its handler in its module, which the session's module manager holds.
+	// So a const command / object, resolved from the FORM's own const application, runs — no activeMetaData, no
+	// const_cast.
 	virtual bool Execute(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
 	                     ibBackendValueForm* srcForm = nullptr, ibValue* commandParameter = nullptr) const;
 

@@ -9,7 +9,8 @@
 #include "valueEvent.h"                         // ibValueEvent — a handler by name, the platform's named dispatcher
 #include "valueSafeArray.h"                     // ibValueSafeArray — an array, both ways
 #include "backend/backend_exception.h"
-#include "backend/compiler/procUnitLambda.h"    // AsFunction — a handler as a lambda; the session, GetPUState with it
+#include "backend/compiler/procUnitLambda.h"    // AsFunction — a handler as a lambda
+#include "backend/session/session.h"            // ibSession — the run's state a COM event is dispatched in
 
 #ifdef __IBMSW__
 #include <ocidl.h>      // IConnectionPointContainer, IProvideClassInfo

@@ -2491,6 +2491,10 @@ msgstr "Не вдалося створити значення-функцію (н
 msgid "Cannot call: value is not a callable function"
 msgstr "Виклик неможливий: значення не є функцією, яку можна викликати"
 
+#: src/engine/backend/compiler/procUnit.cpp:2320
+msgid "Cannot call: the module this function was written in has ended"
+msgstr "Виклик неможливий: модуль, у якому написано цю функцію, уже завершився"
+
 #: src/engine/backend/compiler/procUnit.cpp:2245
 #, c-format
 msgid "Too many arguments to function value: passed %ld, expected at most %ld"
@@ -3719,8 +3723,8 @@ msgid "Command module"
 msgstr "Модуль команди"
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:168
-msgid "The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled when the command is run."
-msgstr "Код команди: CommandProcessing(CommandParameter, ExecuteParameters) виконується під час виклику команди, параметром передається посилання типізованої команди. Компілюється під час запуску команди."
+msgid "The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled with the session's modules."
+msgstr "Код команди: CommandProcessing(CommandParameter, ExecuteParameters) виконується під час виклику команди, параметром передається посилання типізованої команди. Компілюється разом із модулями сеансу."
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:170
 #: src/engine/backend/metaCollection/metaFormObject.h:328
@@ -4349,6 +4353,10 @@ msgstr "сеанс не має середовища виконання"
 #: src/engine/backend/metaCollection/partial/parameterizedJobRegistration.cpp:110
 msgid "the job module is not registered in this session"
 msgstr "модуль завдання не зареєстровано в цьому сеансі"
+
+#: src/engine/backend/metaCollection/metaCommandObject.cpp:100
+msgid "the command module is not registered in this session"
+msgstr "модуль команди не зареєстровано в цьому сеансі"
 
 #: src/engine/backend/metaCollection/metaScheduledJobObject.h:97
 #: src/engine/backend/metaCollection/partial/parameterizedJob.h:285

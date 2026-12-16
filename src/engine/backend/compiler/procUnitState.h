@@ -185,15 +185,6 @@ struct ibProcUnitState {
 	// finished with it.
 	std::vector<ibValue>        m_cacheProbe;
 
-	// Resolves the lambda executor for this state. Primary path:
-	// session's m_lambdaRuntime (allocated alongside m_root, parent =
-	// root's procUnit). Fallback (no session): currently-dispatching
-	// ProcUnit — used by codeRunner sandbox runs where ibSession
-	// isn't bound. OPER_CALL_LAMBDA caller swaps m_pByteCode for the
-	// dispatch and restores after; Execute snapshots m_pByteCode at
-	// entry so nested lambda calls don't clobber an outer view.
-	ibProcUnit* GetLambdaRuntime();
-
 	// --- accessor methods (mirror the old static API on ibProcUnit) ---
 	// ibProcUnit's static forwarders (procUnit.cpp) delegate here on the
 	// thread_local instance; the slot stored on ibSession exposes the

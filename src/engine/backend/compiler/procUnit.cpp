@@ -5,6 +5,7 @@
 
 #include "procUnit.h"
 #include "procUnitLambda.h"    // ibValueIterator / ibValueFunction / AsFunction / AsIterator
+#include "session/session.h"   // ibSession::Current / PUStateOf — the run's state, resolved once per frame
 #include "similarNames.h"      // ibSimilarNames - the members spelled similar to one a value does not have
 #include "core/fiber/fiber.h"          // StackLow — the depth count is not the only way the stack runs out
 
@@ -235,14 +236,14 @@ IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 #define locVariable3 *m_pRefLocVars[index3]
 #define locVariable4 *m_pRefLocVars[index4]
 
-#define variable(x)  ResolveWrite(array##x, index##x, pRefLocVars, m_ppArrayContext, bDelta)
+#define variable(x)  ResolveWrite(array##x, index##x, pRefLocVars, ppArrayContext, bDelta)
 
 #define variable1 variable(1)
 #define variable2 variable(2)
 #define variable3 variable(3)
 #define variable4 variable(4)
 
-#define cvariable(x) ResolveRead (array##x, index##x, pRefLocVars, m_ppArrayContext, m_pByteCode, bDelta)
+#define cvariable(x) ResolveRead (array##x, index##x, pRefLocVars, ppArrayContext, m_pByteCode, bDelta)
 
 #define cvariable1 cvariable(1)
 #define cvariable2 cvariable(2)
@@ -267,18 +268,10 @@ IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 //     a parameter default compiled with the callee belongs to ITS module.
 //
 // Both facts now live here once, so the next loop added inherits them.
-// ⚠ MODULE 0 READS THE SNAPSHOT, NOT THE MEMBER.
-//
-// Inside Execute, `m_pByteCode` is a LOCAL that deliberately shadows the member:
-// the session's lambda runtime SWAPS `this->m_pByteCode` on every
-// OPER_CALL_LAMBDA dispatch, so a nested lambda would otherwise clobber the outer
-// frame's view. Every constant read here used to go through that snapshot.
-//
-// Reaching the running module as `m_ppArrayCode[0]->m_pByteCode` bypasses it and
-// reads whatever the lambda runtime last swapped in — the exact hazard the
-// snapshot exists to prevent, and it broke `Message("…")` in coderunner and the
-// studio while every test stayed green, because the corpus harness substitutes
-// its own Message and never exercises the real one.
+// ⚠ MODULE 0 IS THE CODE THIS FRAME RUNS — the `m_pByteCode` Execute took at entry; a named parent's
+// constants are its own code's. (When lambdas ran on a shared session unit whose code was swapped per
+// call, reaching module 0 through `m_ppArrayCode[0]` read whatever was swapped in last, and broke
+// `Message("…")` in coderunner and the studio while every test stayed green.)
 #define LOAD_ARG_CONST(slot)                                                    \
 	do {                                                                        \
 		if (index1 >= 0) {                                                      \
@@ -293,29 +286,11 @@ IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 //*                                              support error place                                           *
 //**************************************************************************************************************
 
-// Interpreter-state methods on ibProcUnitState — the canonical access
-// point is ibSession::GetPUState()->X. Out-of-line here because they
-// need the full ibRunContext / ibByteCode types (procUnitState.h only
-// forward-declares them).
-
-ibProcUnit* ibProcUnitState::GetLambdaRuntime()
-{
-	// Primary path: session's lambda runtime (allocated in CreateRoot,
-	// parent = root mm's procUnit). All lambdas in the session route
-	// through it.
-	if (auto* sess = ibSession::Current())
-		if (ibProcUnit* rt = sess->GetLambdaRuntime())
-			return rt;
-	// Fallback: no session bound (coderunner sandbox path). Dispatch
-	// on whoever is currently executing.
-	return m_currentRunModule;
-}
-
-
 void ibProcUnit::Reset()
 {
 	delete[] m_ppArrayContext;
 	m_ppArrayContext = nullptr;
+	m_cCurContext.m_ppArrayContext = nullptr;   // the module frame's view of the list just freed
 	m_ppArrayCode.reset();
 
 	// Clear the active session's currentRunModule pointer if it was us.
@@ -372,6 +347,7 @@ void ibProcUnit::BuildScopeChain(ibRunContext* localScope)
 
 	m_ppArrayContext[0] = localScope;
 	m_ppArrayContext[1] = localScope;//start with 1, because 0 means local context
+	localScope->m_ppArrayContext = m_ppArrayContext;   // the module's frame reads the module's list
 
 	for (unsigned int i = 0; i < nParentCount; i++) {
 		ibProcUnit* pCurUnit = GetParent(i);
@@ -380,17 +356,6 @@ void ibProcUnit::BuildScopeChain(ibRunContext* localScope)
 		// of the row, and it is the only thing that knows how wide the row is.
 		m_ppArrayContext[i + 2] = &pCurUnit->m_cCurContext;
 	}
-}
-
-void ibProcUnit::BorrowScopeFrom(ibProcUnit* donor)
-{
-	ibASSERT(donor != nullptr);
-	if (donor == nullptr)
-		return;
-
-	Reset();//idempotent: a second call re-borrows instead of leaking the first arrays
-	SetParent(donor);
-	BuildScopeChain(&donor->m_cCurContext);
 }
 
 //**************************************************************************************************************
@@ -1157,11 +1122,13 @@ IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarR
 
 	ibValue** pRefLocVars = pContext->m_pRefLocVars;
 
-	// Snapshot bc at entry. The session's lambda runtime swaps
-	// m_pByteCode per OPER_CALL_LAMBDA dispatch; a nested lambda call
-	// would clobber the outer frame's view if we read this->m_pByteCode
-	// inside the loop. Local snapshot keeps each Execute invocation
-	// pinned to the bc it started with.
+	// The frames this body reads by depth — THE FRAME'S, set by whoever made it: the unit's own list for a call of
+	// this module, the lambda's for a lambda body (ibValueFunction::Execute). Never the unit's member read here: a
+	// lambda running on this unit has a list of its own, and a named call beside it reads the module's.
+	ibRunContext** const ppArrayContext = pContext->m_ppArrayContext;
+	ibASSERT(ppArrayContext != nullptr);
+
+	// The code, by a plain pointer taken once — the loop reads it on every instruction.
 	const ibByteCode* m_pByteCode = this->m_pByteCode;
 	// …and its instructions by a plain pointer, taken once: `curCode` — which every operand macro
 	// reads, several times per instruction — indexes this, not the vector. No reload of the vector
@@ -1981,6 +1948,8 @@ start_label:
 				// ⭐ THE OUTSIDE OF A NAMED FUNCTION IS ITS MODULE, not its caller — the capture walk
 				// (OPER_LFUNC) counts the rungs the compiler counted, and the compiler counts the text.
 				cRunContext.m_parentRunContext = &m_ppArrayCode[lModuleNumber]->m_cCurContext;
+				// …and it reads ITS MODULE's frames, whichever list the caller reads — a lambda's among them (#821).
+				cRunContext.m_ppArrayContext = m_ppArrayCode[lModuleNumber]->m_ppArrayContext;
 				// Function bodies exit via OPER_RET / OPER_ENDFUNC /
 				// OPER_ENDLFUNC (all fall through to lCodeLine = lFinish;
 				// break), so callers don't need to range-bound the
@@ -2241,7 +2210,8 @@ start_label:
 				{
 					RuntimeError("Cannot create function value (invalid lambda operands)");
 				}
-				ibValueFunction* newFn = new ibValueFunction(m_pByteCode, funcIdx);
+				// Held from its first line; it looks at THIS unit weakly and runs on it (ibValueFunction::Execute).
+				const ibValuePtr<ibValueFunction> newFn(new ibValueFunction(m_pByteCode, funcIdx, weak_from_this()));
 				const std::vector<ibParamRunUnit>& captured = m_pByteCode->m_listFunc[funcIdx].m_listCaptured;
 				// ⭐⭐ THE LAMBDA TAKES THE VARIABLES IT REFERENCES, NOT THE FRAMES (2026-11-03). Walk the LEXICAL
 				// chain via m_parentRunContext — a named function's outside is its module, a lambda's the frame it
@@ -2276,7 +2246,7 @@ start_label:
 				}
 				if (outermost != nullptr)
 					outermost->m_parentRunContext = newFn->m_moduleFrame;
-				CopyValue(variable1, ibValue(newFn));
+				CopyValue(variable1, newFn);
 				// Skip past the body — body opcodes are inert at
 				// module-init walk and reached only via OPER_CALL_LAMBDA
 				// during normal execution.
@@ -2290,18 +2260,15 @@ start_label:
 				// m_param1 = return value dest
 				// Frame size + paramCount + body range — on the captured
 				// ibLambdaInfo. Lambda body lives inline in info->parentBc;
-				// dispatch routes through the session's lambda runtime
-				// (root mm's procUnit, parent chain anchors Catalogs /
-				// Documents / Manager / system functions in its frame
-				// array). The runtime's m_pByteCode is swapped to
-				// info->parentBc for the call duration and restored
-				// after — Execute snapshots it at entry, so re-entrant
-				// lambda calls don't clobber an outer view.
+				// it runs on the unit it was written in, with the frames it
+				// took laid on its call frame (ibValueFunction::Execute).
 				// Caller-supplied arg count — stamped at compile by EmitCallVal
 				// in m_param2.m_numIndex (= listParam.size() at the call site).
 				// Read before the param-bind loop shifts curCode off CALL_VAL.
 				const long callerArgCount = (long)index2;
 				ibValueFunction* fn = AsFunction(cvariable4);
+				if (fn != nullptr && fn->HasModuleEnded())
+					RuntimeError("Cannot call: the module this function was written in has ended");
 				const ibByteCode::ibByteFunction* bfn = fn ? fn->GetFunction() : nullptr;
 				if (bfn == nullptr)
 					RuntimeError("Cannot call: value is not a callable function");
@@ -2946,6 +2913,7 @@ void ibProcUnit::CallAsProc(const long lCodeLine, ibValue** ppParams, const long
 	cRunContext.m_lParamCount = array3;//number of formal parameters
 	cRunContext.m_lStart = lCodeLine;
 	cRunContext.m_parentRunContext = &m_cCurContext;
+	cRunContext.m_ppArrayContext = m_ppArrayContext;
 	// m_currentFunction set by OPER_FUNC handler in Execute (tape-driven).
 
 	//load parameters
@@ -2984,6 +2952,7 @@ void ibProcUnit::CallAsFunc(const long lCodeLine, ibValue& pvarRetValue, ibValue
 	cRunContext.m_lParamCount = array3;//number of formal parameters
 	cRunContext.m_lStart = lCodeLine;
 	cRunContext.m_parentRunContext = &m_cCurContext;
+	cRunContext.m_ppArrayContext = m_ppArrayContext;
 	// m_currentFunction set by OPER_FUNC handler in Execute (tape-driven).
 
 	//load parameters
@@ -3174,7 +3143,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 			for (const ibByteCode* bc = pRunContext->GetByteCode(); bc != nullptr && bc->m_bExpressionOnly; bc = bc->m_parent)
 				nested++;
 			const ibRunContext* const host = nested == 0 ? pRunContext
-				: (pRunContext->m_procUnit != nullptr ? pRunContext->m_procUnit->m_ppArrayContext[nested] : nullptr);
+				: (pRunContext->m_ppArrayContext != nullptr ? pRunContext->m_ppArrayContext[nested] : nullptr);
 			auto compileExpression = std::make_unique<ibCompileEval>(pRunContext->GetByteCode(), host, nested);
 			compileExpression->Load(strExpression);
 
@@ -3256,6 +3225,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	if (compileBlock) {
 		blockFrame.m_procUnit         = runEvaluate.get();
 		blockFrame.m_parentRunContext = pRunContext;   // the host frame, for the capture walk
+		blockFrame.m_ppArrayContext   = runEvaluate->m_ppArrayContext;   // the expression's list (CompileExpression)
 		blockFrame.m_lStart           = runEvaluate->m_cCurContext.m_lStart;
 		if (evalBc != nullptr)
 			blockFrame.Capture(evalBc->m_listCaptured);
@@ -3349,7 +3319,7 @@ bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetVa
 				 bc = bc->m_parent) {
 				nParentNumber++;
 			}
-			m_ppArrayContext[nParentNumber] = pRunContext->m_procUnit->m_ppArrayContext[nParentNumber - 1];
+			m_ppArrayContext[nParentNumber] = pRunContext->m_ppArrayContext[nParentNumber - 1];
 		}
 		else {
 			// Layout (eval bDelta=false):
@@ -3363,29 +3333,16 @@ bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetVa
 			//   [3+] = host's parent modules (GetParent(1+))
 			m_ppArrayContext[1] = pRunContext;
 
-			// Eval inside a lambda body: pRunContext->m_procUnit is the
-			// session's lambda shim, whose m_cCurContext is empty (the
-			// shim never runs its own module body — frames live directly
-			// in m_ppArrayContext, wired by ibSession::CompileRoot). The
-			// outer Execute populated eval[2..] from each parent's
-			// m_cCurContext, so eval[2] landed on the shim's empty frame.
-			// Splice the shim's actual chain in at offset +1 (eval has one
-			// more own-frame layer above the shim) so depth ≥ 2 in the
-			// eval expression resolves into root mm's bound slots —
-			// Catalogs / Documents / Manager / shared-module exports.
-			if (pRunContext->m_currentFunction != nullptr
-				&& pRunContext->m_currentFunction->IsLambda())
-			{
-				ibProcUnit* const shim = pRunContext->m_procUnit;
-				if (shim != nullptr && shim->m_ppArrayContext != nullptr) {
-					const unsigned int shimSize = shim->GetParentCount() + 2;
-					const unsigned int evalSize = GetParentCount() + 2;
-					for (unsigned int k = 2; k < evalSize; ++k) {
-						const unsigned int srcIdx = k - 1;
-						if (srcIdx < shimSize)
-							m_ppArrayContext[k] = shim->m_ppArrayContext[srcIdx];
-					}
-				}
+			// [2..] = what the HOST FRAME reads from its [1..] — one layer down, the expression's own frame above
+			// it. A running frame carries its list (ibRunContext::m_ppArrayContext): a function's or the module
+			// body's is its unit's, a lambda body's is the lambda's, its taken frames before the module — so an
+			// expression stopped inside a lambda reads what the lambda reads, with no case of its own. A frame
+			// that is not running (the composition's, composeEvaluate.cpp) reads nothing yet: the unit's
+			// frames Execute laid above are what its code would read.
+			if (ibRunContext** const hostList = pRunContext->m_ppArrayContext) {
+				const unsigned int evalSize = GetParentCount() + 2;
+				for (unsigned int k = 2; k < evalSize && hostList[k - 1] != nullptr; ++k)
+					m_ppArrayContext[k] = hostList[k - 1];
 			}
 		}
 	}

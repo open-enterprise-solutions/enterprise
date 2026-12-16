@@ -201,7 +201,7 @@ void ibValueModuleRuntimeManager::AttachRuntime(ibSession* session)
 	//
 	// ⭐ A FAILURE IS THROWN, NOT SWALLOWED. Each phase below used to catch, say a warning and return
 	// false — and ibSession::CompileRoot went on regardless: session parameters, the
-	// access policy and the lambda runtime were built over a runtime that had not come up, and the
+	// access policy were built over a runtime that had not come up, and the
 	// session was served half-raised. The application not starting is the session not starting:
 	// whoever opens it (the login, a job's launch, the application server) refuses it with the reason.
 	//

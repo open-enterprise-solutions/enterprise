@@ -943,18 +943,6 @@ bool ibSession::CompileRoot()
 		m_accessPolicy = std::make_unique<ibRuntimeAccessPolicy>(this, meta);
 	}
 
-	// Lambda executor — m_root's procUnit is live after AttachRuntime, so it is
-	// available to borrow from. ibValueFunction's Execute resolves this through
-	// ibSession::GetLambdaRuntime(). The unit hosts no module of its own (a lambda
-	// body's frame is the per-call cRunContext), so it runs in root's scope —
-	// BorrowScopeFrom is the whole of what the session knows about frame layout.
-	if (m_lambdaRuntime == nullptr) {
-		if (auto rootPu = m_root->GetProcUnit()) {
-			m_lambdaRuntime = std::make_shared<ibProcUnit>();
-			m_lambdaRuntime->BorrowScopeFrom(rootPu.get());
-		}
-	}
-
 	return true;
 }
 
@@ -981,10 +969,6 @@ bool ibSession::EvaluateInRoot(const ibString& expression, ibValue& produced)
 bool ibSession::DestroyRoot()
 {
 	if (!m_root) return false;
-	// Lambda runtime's parent is m_root's procUnit; drop it first so
-	// the SetParent target stays valid right up to the moment we
-	// release it.
-	m_lambdaRuntime.reset();
 	// The access policy caches the role-module procUnits resolved at CompileRoot; drop it so a later
 	// CompileRoot rebuilds it against the recompiled modules (no stale procUnits after a reload).
 	m_accessPolicy.reset();
@@ -997,9 +981,6 @@ bool ibSession::DestroyRoot()
 
 void ibSession::ClearRoot()
 {
-	// Lambda runtime depends on m_root's procUnit (SetParent target);
-	// drop it before m_root itself goes away.
-	m_lambdaRuntime.reset();
 	m_accessPolicy.reset();   // rebuilt by the next CompileRoot (cached role procUnits go stale here)
 
 	if (m_root) {
