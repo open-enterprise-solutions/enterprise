@@ -70,15 +70,20 @@ ibChoiceParameterLinkDescription Row(const ibAppMetaId& parameter, const ibFormI
 struct ChoiceForm : ibValueForm {
 	const ibMetaData* m_metaData = nullptr;
 	const ibMetaData* GetMetaData() const override { return m_metaData; }
+	// The class of a form: this subclass is registered nowhere, and a choice names the place it reads in by its class.
+	ibClassId GetClassType() const override { return g_controlFormCLSID; }
 };
 
 // The contracts catalog, whose Counterparty and Organisation a contract's choice is narrowed by — and a form with a
 // counterparty, an organisation and a contract of its own.
 struct FormAttributeChoice : ::testing::Test {
 	wxInitializer m_wxInit;
+	const short m_codeStyle = ibCompileCode::GetCodeStyle();   // RunDatabase sets the application's; the binary runs on in its own
+	std::shared_ptr<ibDatabaseLayerSQLite> db;
 	ibMetaDataApplicationFile cfg;
 
 	ibValueMetaObject* contracts = nullptr;
+	ibTypeDescription contractRef;   // what a contract's field chooses: a parameter is named by its fields
 	ibValueMetaObjectAttributeBase* contractCounterparty = nullptr;   // parameters: fields of the chosen contract
 	ibValueMetaObjectAttributeBase* contractOrganisation = nullptr;
 
@@ -115,6 +120,16 @@ struct FormAttributeChoice : ::testing::Test {
 		contractOrganisation = Attribute(contracts, wxT("Organisation"));
 		ASSERT_TRUE(contractCounterparty && contractOrganisation);
 
+		// The application runs in memory, so a reference to the contracts is a type it makes: what is chosen names
+		// the parameter (ibChoiceTargetFieldName), and an unmade type names nothing.
+		ibConnectionPool* const pool = ibApplicationInstance::GetConnectionPool();
+		ASSERT_NE(pool, nullptr);
+		db = std::make_shared<ibDatabaseLayerSQLite>();
+		ASSERT_TRUE(db->Open(wxT(":memory:")));
+		pool->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+		ASSERT_TRUE(cfg.RunDatabase()) << "the application in memory did not run";
+		contractRef.SetDefaultMetaType(reference_to_clsid(contracts->GetAppMetaId(), clsid_metaclass(contracts->GetClassType())));
+
 		session = std::make_shared<FramedSession>(wxT("form-attribute-choice"), ibSessionKind::Workspace);
 		frame = std::make_unique<KeyFrame>(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session));
 		session->Attach(frame.get());
@@ -134,6 +149,8 @@ struct FormAttributeChoice : ::testing::Test {
 		scope.reset();
 		frame.reset();
 		session.reset();
+		cfg.CloseDatabase();
+		ibCompileCode::SetCodeStyle(m_codeStyle);
 		if (ibApplicationInstance::Get() != nullptr)
 			ibApplicationInstance::DestroyAppDataEnv();
 	}
@@ -161,7 +178,7 @@ TEST_F(FormAttributeChoice, TheFormIsTheSourceAControlsRowsAreReadIn)
 	rows.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId()));
 
 	ibChoiceCondition condition;
-	ibChoiceLinkResolver::ResolveParameters(rows, ibChoiceHolder(form), contract->GetTypeDesc(), condition);
+	ibChoiceLinkResolver::ResolveParameters(rows, ibChoiceHolder(form), contractRef, condition);
 
 	ASSERT_EQ(condition.m_parameters.size(), 2u);
 	EXPECT_TRUE(condition.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
@@ -257,8 +274,8 @@ TEST_F(FormAttributeChoice, AChoiceParameterNarrowsByItsValue)
 	params.SetRow(Fixed(closed->GetAppMetaId(), ibValue(false)));
 
 	ibChoiceCondition condition;
-	ibChoiceLinkResolver::ResolveParameters(links, ibChoiceHolder(form), contract->GetTypeDesc(), condition);
-	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contract->GetTypeDesc(), condition);
+	ibChoiceLinkResolver::ResolveParameters(links, ibChoiceHolder(form), contractRef, condition);
+	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contractRef, condition);
 
 	ASSERT_EQ(condition.m_parameters.size(), 2u);
 	EXPECT_TRUE(condition.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
@@ -277,13 +294,13 @@ TEST_F(FormAttributeChoice, ALinkWinsOverAChoiceParameterWhereItsFieldIsFilled)
 	params.SetRow(Fixed(contractCounterparty->GetAppMetaId(), ibValue(ibString(wxT("Fixed")))));
 
 	ibChoiceCondition filled;
-	ibChoiceLinkResolver::ResolveParameters(links, ibChoiceHolder(form), contract->GetTypeDesc(), filled);
-	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contract->GetTypeDesc(), filled);
+	ibChoiceLinkResolver::ResolveParameters(links, ibChoiceHolder(form), contractRef, filled);
+	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contractRef, filled);
 	ASSERT_EQ(filled.m_parameters.size(), 1u);
 	EXPECT_TRUE(filled.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
 
 	ibChoiceCondition alone;
-	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contract->GetTypeDesc(), alone);
+	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contractRef, alone);
 	ASSERT_EQ(alone.m_parameters.size(), 1u);
 	EXPECT_TRUE(alone.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Fixed"));
 }
