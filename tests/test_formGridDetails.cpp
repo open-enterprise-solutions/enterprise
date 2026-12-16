@@ -6,7 +6,8 @@
 //
 //   * a cell with a details parameter gives the parameter's value;
 //   * a cell with none, or a parameter the sheet holds no value for, gives Undefined;
-//   * the event's parameters, in their order: Control, Row, Column, Details, StandardProcessing.
+//   * the event's parameters, in their order: Control, Row, Column, Details, StandardProcessing;
+//   * the handler a studio names goes with the form and comes back — a box stored without it lost it on every save.
 //
 // DB-FREE AND UI-FREE: a sheet of its own; the control made by its own ctor, outside any form.
 // =============================================================================
@@ -16,6 +17,7 @@
 #include <wx/init.h>
 
 #include "backend/objCtor.h"                          // ibCtorAbstractType — the control made by its own ctor
+#include "core/serialize/dataBuilder.h"               // ibDataNode — the control as a form stores it
 #include "core/spreadsheet/spreadsheetObject.h"
 
 #include "frmserver/visualView/ctrl/gridBox.h"        // g_controlGridBoxCLSID
@@ -53,4 +55,30 @@ TEST(FormGridDetails, TheHandlerIsGivenDetailsBeforeStandardProcessing)
 	ASSERT_NE(event, nullptr);
 	const std::vector<ibString> expected{ ibT("Control"), ibT("Row"), ibT("Column"), ibT("Details"), ibT("StandardProcessing") };
 	EXPECT_EQ(event->GetArgs(), expected);
+}
+
+TEST(FormGridDetails, TheHandlerGoesWithTheFormAndComesBack)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	ibCtorAbstractType* const ctor = ibValue::GetAvailableCtor(g_controlGridBoxCLSID);
+	ASSERT_NE(ctor, nullptr);
+
+	ibValue made = ctor->CreateObject();
+	ibValueGridBox* const written = dynamic_cast<ibValueGridBox*>(made.GetRef());
+	ASSERT_NE(written, nullptr);
+	ibEvent* const handler = written->GetEvent(ibString(ibT("OnDetailProcessing")));
+	ASSERT_NE(handler, nullptr);
+	handler->SetValue(ibString(ibT("SheetDetail")));
+
+	ibDataNode node;
+	ASSERT_TRUE(written->WriteData(node));
+
+	ibValue again = ctor->CreateObject();
+	ibValueGridBox* const read = dynamic_cast<ibValueGridBox*>(again.GetRef());
+	ASSERT_NE(read, nullptr);
+	ASSERT_TRUE(read->ReadData(node));
+	EXPECT_EQ(read->GetEvent(ibString(ibT("OnDetailProcessing")))->GetValue().GetString(), ibString(ibT("SheetDetail")));
 }
