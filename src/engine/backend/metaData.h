@@ -320,11 +320,12 @@ public:
 	bool AddCompileModule(const ibValueMetaObject* moduleObject, std::function<ibValue()> builder);
 	bool RemoveCompileModule(const ibValueMetaObject* moduleObject);
 
-	// Mark a deferred entry as dirty — Studio calls this on form-edit
-	// commits so the next Find rebuilds the form value via the stored
-	// rebuilder. No-op for entries that were registered as immediate
-	// values (no rebuilder), and no-op for unknown descriptors.
-	bool InvalidateCompileModule(const ibValueMetaObject* moduleObject);
+	// The module changed. A deferred entry (a form) drops its built value, so the next Find rebuilds it through the
+	// stored rebuilder; an entry registered as a built value (a module) keeps it and only its names go stale. `saved` —
+	// the value the module was stored from: the form editor and an assistant's form step both edit the value this cache
+	// lent them (FindCompileModule), and saved from it, the entry already holds what was stored, so it too stays and only
+	// its names go stale. False for an unknown descriptor.
+	bool InvalidateCompileModule(const ibValueMetaObject* moduleObject, const ibValue* saved = nullptr);
 
 	ibValue* FindCompileModuleRef(const ibValueMetaObject* moduleObject) const;
 

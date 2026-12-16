@@ -307,21 +307,27 @@ bool ibCompileValueCache::RemoveCompileModule(const ibValueMetaObject* moduleObj
 	return false;
 }
 
-bool ibCompileValueCache::InvalidateCompileModule(const ibValueMetaObject* moduleObject)
+bool ibCompileValueCache::InvalidateCompileModule(const ibValueMetaObject* moduleObject, const ibValue* saved)
 {
 	auto it = m_cache.find(moduleObject);
 	if (it == m_cache.end()) return false;
 
-	// No rebuilder — entry was registered as an already-built value (a catalog / document module,
-	// a shared module's unit). The VALUE stays: it is owned by the registering side, and only a
-	// fresh AddCompileModule(meta, value) replaces it.
+	// The VALUE STAYS in two cases, and only its names go stale:
 	//
-	// ⭐ BUT ITS NAMES CAN GO STALE ON THEIR OWN, and for such an entry that is the whole of what
-	// "this module changed" means. In the studio a module's exports are read from its TEXT
-	// (ibRuntimeModuleDataObject::ExportMethodsToHelper — there is no bytecode there), and that
-	// surface is built once and cached. Returning false here left the caller with nothing done and
-	// nothing said, so `Module.` went on offering the exports of an older edit.
-	if (!it->second.m_deferred) {
+	// - No rebuilder — the entry was registered as an already-built value (a catalog / document module, a shared
+	//   module's unit). It is owned by the registering side, and only a fresh AddCompileModule(meta, value) replaces it.
+	//   ⭐ Its names can go stale on their own, and for such an entry that is the whole of what "this module changed"
+	//   means: in the studio a module's exports are read from its TEXT (ibRuntimeModuleDataObject::ExportMethodsToHelper —
+	//   there is no bytecode there), and that surface is built once and cached. Returning false here left the caller
+	//   with nothing done and nothing said, so `Module.` went on offering the exports of an older edit.
+	//
+	// - Stored from the value the entry holds (`saved`). 🛑 EVERY COMMIT USED TO DROP IT, and the value dropped was most
+	//   often the very one just saved: the form editor and an assistant's form step edit the cache's value and save it,
+	//   so the next step rebuilt the whole form from the blob it had just written — four fifths of a form tool's own time
+	//   (`sample` on the studio, 2026-12-04). With the frame's draws collapsed (#682), it was most of what a step cost:
+	//   a form of three hundred controls, 1178 steps, 13.9 s rebuilding, 3.3 s not.
+	const bool savedFromHeld = it->second.m_value && &(*it->second.m_value) == saved;
+	if (!it->second.m_deferred || savedFromHeld) {
 		if (!it->second.m_value)
 			return false;
 		it->second.m_value->InvalidateNames();
