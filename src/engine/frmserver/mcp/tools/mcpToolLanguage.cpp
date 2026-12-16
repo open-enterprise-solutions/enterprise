@@ -548,9 +548,11 @@ public:
 			"clause keywords that position admits), `code_run` (run it against the live base), and "
 			"`role_restrict` for composing a restriction into a role's handler.\n\n"
 			"FOUR THINGS THAT COST A RUN TO FIND OUT (measured 2026-09-08 against a live base):\n"
-			"  * A QUERY'S ANSWER IS A TABLE - `TypeOf` says `ValueTable`, its rows are `ValueTableRow`, "
-			"and its columns are what `select` named. So `Count()`, `Columns`, `Sort`, `[i]` and "
-			"`foreach` all work on it; `First()` does not - a table has no such method.\n"
+			"  * WHAT A QUERY ANSWERS WITH IS DECIDED BY ITS `select`, as in C#. `select { Name = ... }` "
+			"and `group` answer a TABLE (`ValueTable`, rows `ValueTableRow`, the columns named there); "
+			"`select x`, `select x * 2` or no select answer the values themselves - an Array of plain "
+			"values, or a table of their properties when they are rows or objects. `Count()`, `[i]` "
+			"and `foreach` work on both; `First()` does not - neither has such a method.\n"
 			"  * PUT THE ANSWER IN A VARIABLE BEFORE ASKING IT ANYTHING. A parenthesised expression "
 			"cannot be continued with a dot: `(from ... ).Count()` does not compile, while "
 			"`var q = from ... ; q.Count()` does.\n"
@@ -668,9 +670,10 @@ public:
 		clauses.push_back(clause(
 			word(KEY_SELECT) + ibT(" <expr>   |   ") + word(KEY_SELECT)
 				+ ibT(" { <name> = <expr>, ... }"),
-			ibMcpText("What each surviving row becomes, and it NAMES THE COLUMNS of the answer. The "
-				"braced form names them outright; a single expression is named after the field it "
-				"reads, or Field1, Field2 when it reads none. Omitted, the row itself is the answer.")));
+			ibMcpText("What each surviving row becomes. Only the braced form NAMES COLUMNS, and the "
+				"answer is then a table of them; a single expression - or no select - answers with "
+				"the values themselves, as C#'s `select x` does: an Array of plain values, a table of "
+				"their properties when they have any.")));
 		clauses.push_back(clause(
 			word(KEY_DISTINCT),
 			ibMcpText("Drops repeats: it compares rows by their content, so two projected rows "

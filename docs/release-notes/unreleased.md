@@ -1065,8 +1065,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the package, was refused: *'' could not be copied into a base in memory*. The second table is read as a second
   reading of its own (the tables number their columns alike), and its rows came back under the first one's numbers,
   so the copy found none of its columns - and a plain condition on it was dropped as naming a column it does not have.
-- **An aggregate over a table's rows names its column.** A query answers with a table, and `(from l in Goods select
-  l.Amount).Sum()` added the rows themselves and answered `TableRow`. Rows are now aggregated by the column the call
+- **A query's `select` of one expression answers with the values, as in C#.** `from x in nums select x` answered a
+  table, so `foreach (v in q) Message(v)` printed `ValueTableRow` for every number, and `select x * x` read back as
+  `v.Field1`. Only `select { Name = … }` and `group` name columns and answer a table now; `select x`, `select p.Name`,
+  `select x * x` and a query with no `select` answer an Array of the values, or a table of their properties when they
+  are rows or objects (`from r in t select r` reads `e.Revenue` as before). `ToValueTable` still makes its `Value`
+  column when asked.
+- **An aggregate over a table's rows names its column.** Over a value table, `t.Sum()` added the rows themselves and
+  answered `TableRow`. Rows are now aggregated by the column the call
   names - `q.Sum("Amount")`, as `Min`, `Max` and `Average` - or by a selector, `Sum(r => r.Amount)`; with neither, and
   over a column that is not added up (an item, a text), the call is refused and says why.
 - **`skip` and `take` after `orderby` cut the order.** `from s in Stock orderby s.Quantity descending take 3` kept

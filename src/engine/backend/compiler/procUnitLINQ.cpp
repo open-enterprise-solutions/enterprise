@@ -2431,28 +2431,30 @@ void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer)
 		return;
 	}
 
-	// The rows themselves: one table, made of them where they lie — not an Array or a table first, and
-	// ToValueTable's table of that one.
-	if (answer == LINQ_RESULT_TABLE) {
-		out = TableOfRows(kept);
-		return;
-	}
-
 	// ⭐ THE ONE PLACE LINQ'S OWN COLLECTION BECOMES SOMETHING THE LANGUAGE HOLDS. Built once, at the
 	// end, with the size known — not grown a row at a time through a script method call.
 	//
-	// ⭐⭐ AND WHAT IT BECOMES IS A TABLE — always, when the rows have columns, which after the
-	// compiler's projection they always do: a `select` names columns whichever way it is written
-	// (compileCode.cpp), a `group` is Key and Values, and one exit for every query is the point.
-	//
-	// The Array below is for rows that are plain values with nothing to call a column — a chain
-	// asked to end in `ToArray`, which says in its own name what it wants back.
+	// ⭐⭐ A TABLE WHEN THE ROWS HAVE COLUMNS: a `select { … }` names them, a `group` is Key and Values.
 	const std::vector<ibString> columns = ColumnsOf(kept);
 	if (!columns.empty()) {
 		out = TableOfRows(kept, columns);
 		return;
 	}
 
+	// The rows themselves (`select o`, `select <one expression>`, no select — LINQ_RESULT_TABLE): rows with
+	// properties are the table ToValueTable makes of them, made where they lie. Plain values are an
+	// Array of themselves, as C#'s `select x` answers with the values (Max, 2026-12-16) — not a table
+	// with a `Value` column nobody wrote.
+	if (answer == LINQ_RESULT_TABLE) {
+		const ibRowColumns own = ColumnsOfRowItself(kept);
+		if (!own.m_rowIsTheCell && !own.m_names.empty()) {
+			out = TableOfRows(kept, own.m_names);
+			return;
+		}
+	}
+
+	// The Array: rows that are plain values with nothing to call a column — the rows themselves above,
+	// or a chain asked to end in `ToArray`, which says in its own name what it wants back.
 	ibValueArray* const array = new ibValueArray();
 	for (const ibValue& row : kept.Rows())
 		array->Add(row);

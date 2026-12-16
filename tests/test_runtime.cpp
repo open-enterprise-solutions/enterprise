@@ -1723,12 +1723,9 @@ TEST(RuntimeTest, LinqBlockJoin_WhereFiltersPerMatch) {
 		wxT("  s = New Structure; s.Insert(\"K\", 1); s.Insert(\"V\", 2); inner.Add(s);\n")
 		wxT("  q = from a in outer join b in inner on a equals b.K where b.V > 1 select b.V;\n")
 		wxT("  If q.Count() <> 1 Then Return -1; EndIf;\n")
-		// ⭐ A QUERY ANSWERS WITH A TABLE, so a row is reached by index and a value by its COLUMN.
-		// `select b.V` is a walk, and a walk names the column after itself — `V`. This read used to
-		// be `q.Get(0)`, which was the Array the block query used to build; the two roads (a written
-		// query and a query written in the language) now answer with the same thing, and that is
-		// what makes one vocabulary instead of two (procUnitLINQ.cpp, TableOfRows).
-		wxT("  Return q[0].V;\n")
+		// `select b.V` answers with the values themselves, as C#'s `select` does (2026-12-16; from
+		// 2026-09-08 it was a table whose column the walk named, `q[0].V`).
+		wxT("  Return q[0];\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
@@ -1827,10 +1824,9 @@ TEST(RuntimeTest, LinqBlockSkip_NoJoin) {
 		wxT("  outer = New Array; outer.Add(1); outer.Add(2); outer.Add(3);\n")
 		wxT("  q = from a in outer skip 1 select a;\n")
 		wxT("  If q.Count() <> 2 Then Return -1; EndIf;\n")
-		// `select a` answers with the rows themselves, as ToValueTable makes them: a number is no row, so it
-		// is the one column, `Value` (2026-11-14, L3 — it was a projected column named `Field1`). See
-		// KeptPayload above for why this is a table rather than the array it used to be.
-		wxT("  Return q[0].Value * 10 + q[1].Value;\n")
+		// `select a` answers with the rows themselves: numbers have no properties, so they are an Array
+		// of themselves, as C#'s `select a` (2026-12-16; it was a table with a `Value` column).
+		wxT("  Return q[0] * 10 + q[1];\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
@@ -1878,7 +1874,7 @@ TEST(RuntimeTest, LinqBlockJoin_SkipCountsJoinedRows) {
 		wxT("  inner = New Array; inner.Add(1); inner.Add(1); inner.Add(2);\n")
 		wxT("  q = from a in outer join b in inner on a equals b skip 1 select a;\n")
 		wxT("  If q.Count() <> 2 Then Return -1; EndIf;\n")
-		wxT("  Return q[0].Value * 10 + q[1].Value;\n")
+		wxT("  Return q[0] * 10 + q[1];\n")
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
@@ -3830,13 +3826,10 @@ TEST(RuntimeTest, ACorrelatedJoinPairsEachKeyWithItsOwnRowsMeta) {
 		wxT("        join m in c.Meta on k equals m.Id\n")
 		wxT("        select m.Tag + k;\n")
 		wxT("r = \"\";\n")
-		// ⭐ WALKING A QUERY YIELDS ROWS, NOT VALUES — a query answers with a table, so `t` is the
-		// row and the value is its column. `select m.Tag + k` is an expression with no natural
-		// name, so the column is `Field1` (queryRewrite.h's rule, shared with the written query
-		// language). This used to add `t` itself, which stringified the ROW: the answer read
-		// "TableRowTableRow…" instead of "AaBbCc".
+		// Walking the query yields the values of `select m.Tag + k` themselves, as in C# (2026-12-16;
+		// from 2026-09-08 a table answered, its rows read as `t.Field1`).
 		wxT("Foreach t In q Do\n")
-		wxT("  r = r + t.Field1;\n")
+		wxT("  r = r + t;\n")
 		wxT("EndDo\n")));
 
 	const auto puHolder = std::make_shared<ibProcUnit>();
@@ -4547,18 +4540,19 @@ TEST(RuntimeTest, AColumnUnloadedIntoAnArraySumsAndAveragesItsNumbers) {
 	EXPECT_EQ(6, v.GetInteger());
 }
 
-// A query answers with a table, so an aggregate walks ROWS: with nothing named they were added as they were, a row plus
-// a row is text, and `(from x in arr select x).Sum()` answered `ValueTableRow` (2026-11-19, the demo base). The aggregate
-// hands each row the verb with the column the call names (ibValueModelReturnLine::DispatchLinqMethod) - on the
-// dispatcher's road and on a chain the loop would have compiled; a Select still compiles and makes its own values. A
-// row is never added unnamed, of one column or several: the column is said, not guessed.
+// An aggregate over a table walks ROWS: with nothing named they were added as they were, a row plus a row is text, and
+// `(from x in arr select x).Sum()` answered `ValueTableRow` (2026-11-19, the demo base, when that query answered a
+// table; since 2026-12-16 it answers the numbers, and the table here is made by ToValueTable). The aggregate hands each
+// row the verb with the column the call names (ibValueModelReturnLine::DispatchLinqMethod) - on the dispatcher's road
+// and on a chain the loop would have compiled; a Select still compiles and makes its own values. A row is never added
+// unnamed, of one column or several: the column is said, not guessed.
 TEST(RuntimeTest, AnAggregateOverRowsTakesTheColumnItIsNamed) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc,
 		wxT("var total public; var low public; var high public; var mean public; var filtered public;\n")
 		wxT("var projected public; var second public; var unnamed public; var notAdded public;\n")
 		wxT("var arr; arr = New Array; arr.Add(1); arr.Add(2); arr.Add(3);\n")
-		wxT("var q; q = from x in arr select x;\n")
+		wxT("var q; q = arr.ToValueTable();\n")
 		wxT("total = q.Sum(\"Value\"); low = q.Min(\"Value\"); high = q.Max(\"Value\"); mean = q.Average(\"Value\");\n")
 		wxT("filtered = q.Where(Function(r) Return r.Value > 1 EndFunction).Sum(\"Value\");\n")
 		wxT("projected = q.Select(Function(r) Return r.Value * 10 EndFunction).Sum();\n")

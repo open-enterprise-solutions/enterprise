@@ -47,5 +47,5 @@ var q = from o in orders
         select c.Name + ": " + item;
 
 foreach (s in q) {
-    Message(s.Field1);
+    Message(s);
 }

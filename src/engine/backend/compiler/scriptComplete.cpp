@@ -798,40 +798,24 @@ private:
 				return ibStep::Value;
 			}
 
-			// ⭐⭐ AND THEN THE SAME QUESTION THE RUNTIME ASKS, asked of the sample instead of a real
-			// row: does this row NAME its columns? A projection does and a group does, and then the
-			// answer is a TABLE carrying those names — the one exit every query has (docs/private/linq.md
-			// §0.2h-quater). A plain value does not, and then the answer is an Array, which is what
-			// `ToArray` over such rows means — and the Array HOLDS the sample row: a query that answers
-			// with the rows themselves (`select r`, LINQ_RESULT_TABLE) answers with what ToValueTable makes of them, and
-			// that question is asked of this Array, as LinqStep asks it — the very row names its columns.
+			// ⭐⭐ AND THEN THE RUNTIME'S OWN ANSWER, made of the sample instead of a real row: the sample is
+			// kept and the answer built through the very doors the run goes through (`ibLinqKeep` /
+			// `ibLinqResult`, procUnit.h). A row that names its columns answers a TABLE carrying those
+			// names (a projection, a group); the rows themselves answer a table of their properties when
+			// they have any, and an Array holding them when they are plain values (C#'s `select x`).
 			//
-			// 🛑 IT IS THE EXPORTED RULE (`ibLinqNamedColumns`, procUnit.h) and not a second copy of
-			// it here. Two readings of "does it have columns" would eventually disagree, and the one
-			// that drifts is this one — it would go on describing an Array as a table.
-			std::vector<ibString> named;
-			if (haveRow && ibLinqNamedColumns(row, named)) {
-				ibValueModelTable* const table = new ibValueModelTable();
-				if (auto* const columns = table->GetColumnCollection())
-					for (const ibString& name : named)
-						columns->AddColumn(name, ibTypeDescription(), name);
-				out = table;
-			}
+			// 🛑 NOT A SECOND READING of "does it have columns" here. Two readings would eventually
+			// disagree, and the one that drifts is this one.
+			if (!haveRow)
+				out = new ibValueArray();   // nothing to make the answer of
 			else {
-				ibValueArray* const array = new ibValueArray();
-				if (haveRow)
-					array->Add(row);
-				out = array;
-				if (code.m_param3.m_numIndex == LINQ_RESULT_TABLE) {
-					ibValue table, none;
-					ibValue* args[] = { &none };
-					try {
-						out.DispatchLinqMethod(ibValue::ibLinqMethod::ToValueTable, table, args, 0);
-					}
-					catch (...) {
-						return ibStep::Failed;   // a speculative question must not surface as an error
-					}
-					out = table;
+				ibValue rows;
+				try {
+					ibLinqKeep(rows, &row, nullptr, 0, false);
+					ibLinqResult(out, rows, LINQ_ORDER_NONE, (int)code.m_param3.m_numIndex);
+				}
+				catch (...) {
+					return ibStep::Failed;   // a speculative question must not surface as an error
 				}
 			}
 

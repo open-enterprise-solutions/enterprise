@@ -257,9 +257,10 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 	// the rows and their keys, so it does it in one step. This is also the single place where what it
 	// holds becomes a value the language can hold.
 	//
-	// ⭐⭐ …AND WHEN THE ROWS ARE THE ROWS THEMSELVES, THE ANSWER IS WHAT ToValueTable MAKES OF THEM — by its
-	// own builder, so `from r in t select r` and `t.ToValueTable()` cannot answer differently (Max,
-	// 2026-11-14, L3). The leaf said so with one column and no name; the columns are then the rows' own
+	// ⭐⭐ …AND WHEN THE ROWS ARE THE ROWS THEMSELVES, rows with properties answer as the table ToValueTable
+	// makes of them — by its own builder, so `from r in t select r` and `t.ToValueTable()` cannot answer
+	// differently (Max, 2026-11-14, L3) — and plain values as an Array of themselves, as C#'s `select x`
+	// (2026-12-16). The leaf said so with one column and no name; the columns are then the rows' own
 	// and not the compiler's to list, so its record of them is emptied once the instruction is on the tape.
 	// Until 2026-12-03 a ToValueTable call followed the result: the rows became a table (plain values an
 	// Array) and that a second table, the same — `group … into g select g` paid 40…60% for it.
@@ -779,69 +780,6 @@ bool IsLinqChainInline(const ibTranslateCode& translateCode,
 			return false;
 	}
 	return true;
-}
-
-// ⭐⭐ WHAT TO CALL A COLUMN THE AUTHOR DID NOT NAME — ASKED OF THE INSTRUCTIONS, NOT OF THE TOKENS.
-//
-// `queryRewrite.h` settled the RULE once for the query language: an alias when the author gave one;
-// a WALK, glued (`o.Ref.Code` is `RefCode`), because the leaf alone collides the moment two walks
-// end in the same word; the leading SOURCE name never part of it; and anything with no natural name
-// — an expression, a literal, an aggregate — is `Field1`, `Field2`, …
-//
-// 🛑 THE FIRST VERSION OF THIS WALKED THE LEXEMES AGAIN, and Max named it for what it was: a second
-// parser over text we had already compiled, next to a mechanism built precisely to answer this. It
-// cost a defect on the way — the token span's end is one wide of the last token when an expression
-// ends at a statement boundary, so `select p.Name` came back `Field1` on the live base.
-//
-// The instructions do not have that problem, because they are not text. The pattern is the one this
-// compiler already uses everywhere it has to know what it just wrote — Max named it: FIX THE
-// BYTECODE POSITION, RUN THE BLOCK, TAKE THE ANSWER OUT OF THE ARRAY AT THAT POSITION. The caller
-// notes where the projection will start, lets it emit, and this reads back what was emitted.
-//
-// What it reads is numbers. `OPER_GET_A` carries the member's name as an index into the constant
-// pool and the OWNER it read from as a cell, so a walk is a short def-use chain: the answer's
-// producer, then its owner's producer, until the owner is the ROW — at which point the walk stops,
-// which is also why the source's own name never enters a column name.
-//
-// One road, and the tape is the tree.
-ibString ColumnNameOfProjection(const ibByteCode& byteCode, int from, int to,
-	const ibParamRunUnit& rowSlot, const ibParamRunUnit& resultSlot)
-{
-	if (to <= from || to > (int)byteCode.m_listCode.size())
-		return ibEmptyString;               // nothing was emitted — a literal folded at compile time
-
-	const auto sameSlot = [](const ibParamRunUnit& a, const ibParamRunUnit& b) {
-		return a.m_numArray == b.m_numArray && a.m_numIndex == b.m_numIndex;
-	};
-
-	// 🛑 NOTHING IS SEARCHED FOR. A member walk emits one instruction per step, in order, so the
-	// steps ARE the last instructions of the range — read them off backwards from the end, one after
-	// another, and stop at the row. Scanning the range for a producer would be going back over the
-	// tape; this compiler is single-pass, and reading what it has just written is not.
-	std::vector<ibString> steps;
-	ibParamRunUnit cell = resultSlot;
-	for (int ip = to - 1; ip >= from; --ip) {
-
-		const ibByteUnit& code = byteCode.m_listCode[(size_t)ip];
-		if (code.m_numOper != OPER_GET_A || !sameSlot(code.m_param1, cell))
-			return ibEmptyString;           // an addition, a call, a literal — no natural name
-
-		const long nameIndex = (long)code.m_param3.m_numIndex;
-		if (nameIndex < 0 || nameIndex >= (long)byteCode.m_listConst.size())
-			return ibEmptyString;
-		steps.insert(steps.begin(), byteCode.m_listConst[(size_t)nameIndex].GetString());
-
-		if (sameSlot(code.m_param2, rowSlot))
-			break;                          // reached the row: the walk is the whole expression
-		cell = code.m_param2;               // the owner was written by the instruction before it
-	}
-	if (steps.empty())
-		return ibEmptyString;
-
-	ibString glued;
-	for (const ibString& step : steps)
-		glued << step;
-	return glued;
 }
 
 // ⭐⭐ A FOLDED PARAMETER GETS A CELL OF ITS OWN — so there is nothing to search for and nothing to
@@ -3096,26 +3034,19 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			}
 		}
 
-		// ⭐⭐ SELECT NAMES THE COLUMNS — WHICHEVER WAY IT IS WRITTEN, AND THERE IS ONLY ONE EXIT.
+		// ⭐⭐ ONLY `select { … }` NAMES COLUMNS — AS IN C#, where `select x` answers with the values and
+		// only `select new { … }` makes records.
 		//
-		// Max, 2026-09-08: *"a query must always meet a value table — it always returns a table.
-		// There has to be ONE exit, the same for everyone, or it is not workable. So all the selects
-		// define column names… and we cannot name those columns any old way, and cannot have two the
-		// same."*
+		// Max, 2026-12-16 (it was 2026-09-08 *"a query always returns a table"*, with a `Field1` invented
+		// for every unnamed select — and `from x in nums select x` then printed `ValueTableRow` five times):
 		//
-		// So every form of projection produces a ROW WITH COLUMNS, and the query answers with a
-		// table of them (procUnitLINQ.cpp, TableOfRows):
+		//   select { Total = …, Name = … }   the author's names — a table of them (procUnitLINQ.cpp, TableOfRows)
+		//   select <one expression>          the ROWS themselves, the values of that expression:
+		//   select o  /  <omitted>           rows with properties are a table of those properties (what
+		//                                    ToValueTable makes of them), plain values an Array (see below)
 		//
-		//   select { Total = …, Name = … }   the author's names
-		//   select o.Ref.Code                a WALK, glued — `RefCode`
-		//   select <anything else>           `Field1`, `Field2`, … — it has no natural name
-		//   select o  /  <omitted>           the ROW ITSELF — not projected: the answer is the table
-		//                                    ToValueTable makes of the rows (see below)
-		//
-		// The rule is not invented here: it is the query engine's own (queryRewrite.h,
-		// ibQueryProposedName / ibQueryEnsureUniqueName), down to the leading source name never
-		// being part of a column name and a repeat being numbered. Two roads answering the same
-		// question must answer it the same way, or a person learns two vocabularies.
+		// A repeated name in `{ … }` is numbered by the query engine's own rule (queryRewrite.h,
+		// ibQueryEnsureUniqueName).
 		ibParamUnit addValue = b.valueSlot;
 		if (!data.m_hasGroup) {
 
@@ -3130,16 +3061,11 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			// name stored inside the object so that every later `row.Field` had to look it up again.
 			// Three instructions and two name lookups per field, per row, for a shape the compiler
 			// was holding in full while it compiled.
+			//
+			// Only `select { … }` makes a row: it is the one form that names columns (see below).
 			const ibParamUnit rowSlot   = context->CreateVariable();
 			const ibParamUnit shapeSlot = context->CreateVariable();
-			const int rowIp = (int)m_cByteCode.m_listCode.size();
-			{
-				ibByteUnit c; StampSource(c);
-				c.m_numOper = OPER_LINQ_ROW;
-				c.m_param1 = rowSlot;
-				c.m_param2 = shapeSlot;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-			}
+			int rowIp = -1;
 
 			// One place stores a column, whichever form named it — BY POSITION, so nothing about the
 			// name reaches run time.
@@ -3154,22 +3080,15 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				columnNames.push_back(UniqueColumnName(columnNames, proposed));
 			};
 
-			// ⭐⭐ THE ROW ITSELF IS NOT A PROJECTION. `select o` — a range variable read as it is, nothing
-			// emitted for it — and a query with no `select` answer with the ROWS, so no one-column row is
-			// made around each: the answer is the table ToValueTable makes of them, by its own builder (the end of
-			// CompileLinqExpression) — a row with properties gives them as its columns, a plain value is one
-			// `Value` column. Max, 2026-11-14 (L3): `from r in t orderby r.Revenue select r` and then
-			// `e.Revenue` was "field not found" — a column named Field1 held the row — while
-			// `t.OrderBy(…).ToValueTable()` read it: two roads, two answers.
-			const auto isRangeVariable = [&data](const ibParamUnit& value) {
-				for (const ibLinqBinding& bound : data.m_bindings)
-					if ((bound.origin == ibLinqBinding::FromSource || bound.origin == ibLinqBinding::FromJoin
-						|| bound.origin == ibLinqBinding::FromGroup)
-						&& bound.valueSlot.m_numArray == value.m_numArray
-						&& bound.valueSlot.m_numIndex == value.m_numIndex)
-						return true;
-				return false;   // a `let` is a value computed per row, not the row
-			};
+			// ⭐⭐ ONE EXPRESSION IS NOT A PROJECTION — as in C#, where `select x` and `select x * x` answer
+			// with the values and only `select new { … }` names anything. `select o`, `select p.Name`,
+			// `select x * x` and a query with no `select` answer with the ROWS — the values themselves, no
+			// one-column row made around each (the end of CompileLinqExpression): rows with properties
+			// give them as the columns of a table, plain values are an Array of themselves. Max,
+			// 2026-11-14 (L3): `from r in t orderby r.Revenue select r` and then `e.Revenue` was "field not
+			// found" — a column named Field1 held the row — while `t.OrderBy(…).ToValueTable()` read it;
+			// 2026-12-16: `from x in nums select x` answered a table whose rows printed as `ValueTableRow`
+			// — an invented `Value` (or `Field1`) column the author never wrote.
 			bool rowItself = false;
 			ibParamUnit itself = b.valueSlot;
 
@@ -3178,6 +3097,17 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 
 				if (IsNextDelimiter('{')) {
 					ExpectDelimiter('{');
+
+					// The row, before its fields are computed; its shape is written in once they are read.
+					rowIp = (int)m_cByteCode.m_listCode.size();
+					{
+						ibByteUnit c; StampSource(c);
+						c.m_numOper = OPER_LINQ_ROW;
+						c.m_param1 = rowSlot;
+						c.m_param2 = shapeSlot;
+						m_cByteCode.m_listCode.emplace_back(std::move(c));
+					}
+
 					// `name = expr` pairs — the author names every column.
 					while (!IsNextDelimiter('}')) {
 
@@ -3209,29 +3139,17 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 					ExpectDelimiter('}');
 				}
 				else {
-					// One column, and its name is whatever the INSTRUCTIONS say the value is: a member
-					// walk names itself, anything else is `Field1`. The range is the stretch the
-					// expression emitted — noted before it runs, read after.
-					const int emitFrom = (int)m_cByteCode.m_listCode.size();
-					const ibParamUnit value = GetExpression(context);
-					if ((int)m_cByteCode.m_listCode.size() == emitFrom && isRangeVariable(value)) {
-						rowItself = true;
-						itself = value;
-					}
-					else
-						keepColumn(ColumnNameOfProjection(m_cByteCode, emitFrom,
-							(int)m_cByteCode.m_listCode.size(), b.valueSlot, value), value);
+					// One expression: its value is the row.
+					rowItself = true;
+					itself = GetExpression(context);
 				}
 			}
 			else
 				rowItself = true;   // no `select` written: the row itself
 
 			if (rowItself) {
-				// The row made for a projection is taken back — it is the last instruction, nothing was
-				// emitted after it — and the row goes into the answer as it is. ONE column with NO name
-				// says so to the end of CompileLinqExpression: no author can write a column without one.
-				ibASSERT(rowIp == (int)m_cByteCode.m_listCode.size() - 1);
-				m_cByteCode.m_listCode.pop_back();
+				// The row goes into the answer as it is. ONE column with NO name says so to the end of
+				// CompileLinqExpression: no author can write a column without one.
 				data.m_columns = { ibEmptyString };
 				addValue = itself;
 			}
