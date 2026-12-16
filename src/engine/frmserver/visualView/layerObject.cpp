@@ -41,3 +41,8 @@ bool ibValueLayerObject::SetPropVal(const long lPropNum, const ibValue& varPropV
 		ibFrmServerException::Error(ibT("%s"), refusal);
 	return true;
 }
+
+bool ibValueLayerObject::ChangeChildPosition(ibValueLayerObject* child, unsigned int pos)
+{
+	return ibPropertyObjectHelper::ChangeChildPosition(child, pos);
+}

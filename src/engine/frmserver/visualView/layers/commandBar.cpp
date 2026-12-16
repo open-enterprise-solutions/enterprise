@@ -781,12 +781,13 @@ T* AddLayerChild(ibValueLayerObject* holder, const ibString& prefix)
 	return child;
 }
 
-// The command or submenu of `holder`, or of a submenu under it at any depth, called `name`; none — no such.
+// The command or submenu of `holder`, or of a submenu under it at any depth, called `name` — case not counting, as the
+// names are kept unique (HasName) and a member is found; none — no such.
 ibValueLayerObject* FindByName(const ibValueLayerObject* holder, const ibString& name)
 {
 	for (unsigned int idx = 0; idx < holder->GetChildCount(); idx++) {
 		ibValueLayerObject* const child = holder->GetChild(idx);
-		if (child->GetName() == name)
+		if (child->GetName().IsSameAs(name, false))
 			return child;
 		if (child->IsLayerContainer()) {
 			if (ibValueLayerObject* const found = FindByName(child, name))

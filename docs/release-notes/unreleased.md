@@ -99,9 +99,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **An assistant adds submenus to a command bar.** `form_add` with class `CommandBarSubmenu` puts a submenu on a
   table's or the form's bar, and `submenu` puts a command or a submenu inside one, by its name. A name taken on the
   bar is refused, as in the inspector.
-- **An assistant sets a command bar's entry.** `form_set` with `item` sets a property of an item or a submenu by its
-  name - Caption, Visible, Enabled, Default, Checked, Name - on the form's bar or, with `control`, a table's; before,
-  a bar entry had no id to be reached by. `form_get` says each entry's `name`, and a table's own bar with the table.
+- **An assistant changes a command bar through the form verbs (#723).** `bar` names whose bar, a control's id or 0 for
+  the form's, and `entry` a command or a submenu on it, by its name - found as the form's code finds it, case not
+  counting. `form_set` sets the bar's AutoFill and ShowSearch, or an entry's Caption, Picture, Visible, Checked and the
+  rest; `form_bind` binds a command anew; `form_move` moves an entry among its siblings, into a submenu or onto the
+  bar; `form_remove` takes one off, a submenu with what it holds. `form_control` reads a bar with every entry put on
+  it, hidden ones too; `form_get` says each entry's name, and a table's own bar with the table.
 - **Performance measurement.** *Debug → Performance measurement* times every client call and every line of script
   the attached application runs, in every session, until the item is unchecked. A tab then opens with the calls by
   kind — how often, how long, how much of it was not script, the bytes both ways — each with the lines it ran, then

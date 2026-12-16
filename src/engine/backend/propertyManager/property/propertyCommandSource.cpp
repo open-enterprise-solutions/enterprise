@@ -24,6 +24,11 @@ ibCommandDescription& ibPropertyCommandSource::GetValueAsCommandDesc() const
 	return get_cell_variant<ibVariantCommandSource>()->GetCommandDesc();
 }
 
+const ibBackendCommandReceiver* ibPropertyCommandSource::GetReceiver() const
+{
+	return get_cell_variant<ibVariantCommandSource>()->GetOwner();
+}
+
 ibString ibPropertyCommandSource::GetValueAsString() const
 {
 	return m_propValue.GetString();
@@ -132,7 +137,7 @@ bool ibPropertyCommandSource::GetProtocolValue(ibDataNode& row, ibReader reader)
 {
 	if (!ibProperty::GetProtocolValue(row, reader))
 		return false;
-	if (const ibBackendCommandReceiver* const receiver = get_cell_variant<ibVariantCommandSource>()->GetOwner())
+	if (const ibBackendCommandReceiver* const receiver = GetReceiver())
 		receiver->WriteCommandTree(row.Child(ibProtocol::ibSchema::ibProperties::CommandTree));
 	return true;
 }
