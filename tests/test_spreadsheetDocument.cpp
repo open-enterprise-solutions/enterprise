@@ -527,18 +527,18 @@ TEST(SpreadsheetDocument, PutArea_KeepsThePageBreakAskedWhereItStarts)
 }
 
 // ---------------------------------------------------------------------------
-//  By selected columns — the run is laid out where an area lands
+//  Across selection — the run is laid out where an area lands
 // ---------------------------------------------------------------------------
 
 namespace {
 
-// A row's piece: `count` cells aligned by selected columns, `text` written in the one at `at` (none: -1).
-std::shared_ptr<ibSpreadsheetObject> SelectedPiece(int count, int at = -1, const ibString& text = ibString())
+// A row's piece: `count` cells aligned across selection, `text` written in the one at `at` (none: -1).
+std::shared_ptr<ibSpreadsheetObject> SelectionPiece(int count, int at = -1, const ibString& text = ibString())
 {
 	auto piece = MakeDocument();
 	for (int col = 0; col < count; col++) {
 		piece->SetCellValue(0, col, col == at ? text : ibString());
-		piece->GetSpreadsheetDesc().SetCellBySelectedColumns(0, col);
+		piece->GetSpreadsheetDesc().SetCellAcrossSelection(0, col);
 	}
 	return piece;
 }
@@ -556,18 +556,18 @@ int SpanCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
 // ⭐ THE RUN IS THE WHOLE ROW'S. A print puts a heading's first columns, then joins the optional ones and the last
 // ones beside them; the heading is written in the first piece's narrow column and centred over all of them. Each
 // piece alone has no run to speak of — the row put has.
-TEST(SpreadsheetDocument, PutArea_ARowJoinedFromPiecesSpansItsSelectedColumns)
+TEST(SpreadsheetDocument, PutArea_ARowJoinedFromPiecesSpansItsSelection)
 {
 	auto first = MakeDocument();
-	first->SetCellValue(0, 0, ibT(""));                       // not aligned by selected columns: not in the run
+	first->SetCellValue(0, 0, ibT(""));                       // not aligned across selection: not in the run
 	first->SetCellValue(0, 1, ibT("Service station"));
 	first->SetCellAlignment(0, 1, ibAlignmentHorz_Center, ibAlignmentVert_Top);
-	first->GetSpreadsheetDesc().SetCellBySelectedColumns(0, 1);
+	first->GetSpreadsheetDesc().SetCellAcrossSelection(0, 1);
 
 	auto row = MakeDocument();
 	row->PutArea(first);
-	row->JoinArea(SelectedPiece(2));
-	row->JoinArea(SelectedPiece(3));
+	row->JoinArea(SelectionPiece(2));
+	row->JoinArea(SelectionPiece(3));
 
 	auto doc = MakeDocument();
 	doc->PutArea(row);
@@ -578,11 +578,28 @@ TEST(SpreadsheetDocument, PutArea_ARowJoinedFromPiecesSpansItsSelectedColumns)
 	EXPECT_EQ(1, SpanCols(doc, 0, 0));
 }
 
+// …and a first piece with a run of its own: put alone into the row's sheet, it is laid out there, and the merge it became
+// is one unit of the row's run when the row lands — the heading goes over the whole row, not over the first piece.
+TEST(SpreadsheetDocument, PutArea_ARunLaidOutInAPieceGrowsWithTheRow)
+{
+	auto row = MakeDocument();
+	row->PutArea(SelectionPiece(2, 0, ibT("Work order")));
+	ASSERT_EQ(2, SpanCols(row, 0, 0));
+	row->JoinArea(SelectionPiece(3));
+	row->JoinArea(SelectionPiece(2));
+
+	auto doc = MakeDocument();
+	doc->PutArea(row);
+
+	EXPECT_EQ(7, SpanCols(doc, 0, 0));
+	EXPECT_EQ(ibT("Work order"), doc->GetCellValue(0, 0));
+}
+
 // A text in the middle of its run moves to the run's first cell: a merge is held by its first cell.
 TEST(SpreadsheetDocument, PutArea_ATextInTheMiddleOfItsRunMovesToTheRunsFirstCell)
 {
 	auto doc = MakeDocument();
-	doc->PutArea(SelectedPiece(5, 2, ibT("Title")));
+	doc->PutArea(SelectionPiece(5, 2, ibT("Title")));
 
 	EXPECT_EQ(5, SpanCols(doc, 0, 0));
 	EXPECT_EQ(ibT("Title"), doc->GetCellValue(0, 0));
@@ -591,7 +608,7 @@ TEST(SpreadsheetDocument, PutArea_ATextInTheMiddleOfItsRunMovesToTheRunsFirstCel
 // Two texts in one run each take the empty cells nearer to them, an even split to the left one.
 TEST(SpreadsheetDocument, PutArea_TwoTextsInOneRunShareItsEmptyCells)
 {
-	auto piece = SelectedPiece(7, 0, ibT("Left"));
+	auto piece = SelectionPiece(7, 0, ibT("Left"));
 	piece->SetCellValue(0, 5, ibT("Right"));
 
 	auto doc = MakeDocument();
@@ -605,7 +622,7 @@ TEST(SpreadsheetDocument, PutArea_TwoTextsInOneRunShareItsEmptyCells)
 // A rule between two cells of a run keeps them two cells: merged, the rule would be gone from the page.
 TEST(SpreadsheetDocument, PutArea_ARuleInsideTheRunLeavesTheCellsAsTheyAre)
 {
-	auto piece = SelectedPiece(3, 0, ibT("Boxed"));
+	auto piece = SelectionPiece(3, 0, ibT("Boxed"));
 	ibSpreadsheetBorderDescription rule;
 	rule.m_style = ibPenStyle_Solid;
 	piece->SetCellBorderRight(0, 1, rule);
@@ -621,7 +638,7 @@ TEST(SpreadsheetDocument, PutArea_ARuleInsideTheRunLeavesTheCellsAsTheyAre)
 // from the last.
 TEST(SpreadsheetDocument, PutArea_ABoxRoundTheRunIsKeptRoundTheMergedCell)
 {
-	auto piece = SelectedPiece(3, 0, ibT("Car"));
+	auto piece = SelectionPiece(3, 0, ibT("Car"));
 	ibSpreadsheetBorderDescription rule;
 	rule.m_style = ibPenStyle_Solid;
 	for (int col = 0; col < 3; col++) {
@@ -645,13 +662,13 @@ TEST(SpreadsheetDocument, PutArea_ABoxRoundTheRunIsKeptRoundTheMergedCell)
 // The template keeps what its author wrote: the run is laid out in the document the area lands in, not in the area.
 TEST(SpreadsheetDocument, PutArea_LeavesTheAreaItPutAsItWas)
 {
-	auto piece = SelectedPiece(4, 0, ibT("Heading"));
+	auto piece = SelectionPiece(4, 0, ibT("Heading"));
 
 	auto doc = MakeDocument();
 	doc->PutArea(piece);
 
 	EXPECT_EQ(1, SpanCols(piece, 0, 0));
-	EXPECT_TRUE(piece->GetSpreadsheetDesc().IsCellBySelectedColumns(0, 3));
+	EXPECT_TRUE(piece->GetSpreadsheetDesc().IsCellAcrossSelection(0, 3));
 }
 
 // ONE VERB PLACES A PAGE (Max, 2026-11-26: "that is not obvious"). On a sheet with no breaks the first one added

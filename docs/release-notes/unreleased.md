@@ -195,12 +195,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   and the tab `Show()` opens draws it without grid lines and without the rows' and columns' numbers, as its printout
   and its PDF are drawn, in the browser as on the desktop. Each on its own. The document's, as `ReadOnly` is: not saved
   with the sheet.
-- **A heading is centred over the columns beside it.** A template's cell has *By selected columns* (the inspector's
-  *Alignment*; over MCP `sheet_cell`'s `bySelectedColumns`): its text is aligned across the run of cells side by side
+- **A heading is centred over the columns beside it.** A template's cell has *Across selection* (the inspector's
+  *Alignment*; over MCP `sheet_cell`'s `acrossSelection`): its text is aligned across the run of cells side by side
   that say the same, not across the cell alone. The run is laid out when the area is put into a document, so a heading
   written in a narrow first column goes over the whole row, the columns joined to it by code among them, on the
   screen, on paper and in every format a sheet is saved in. A rule or another fill inside the run leaves its cells as
-  they are.
+  they are. A sheet saved in the platform's own format by an earlier build is not opened: save it again.
 - **A sheet is saved as PDF.** *Save as* offers *PDF document*, and the MCP sheet tools write one by its name: the
   pages printing lays out — A4, the same margins, bands of rows and of columns, a page break where the sheet asks for
   one and never through a merged cell — with the fills, the text as each cell places it (wrapped, cut with an

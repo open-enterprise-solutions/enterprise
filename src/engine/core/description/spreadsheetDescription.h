@@ -195,7 +195,7 @@ struct ibSpreadsheetCellDescription {
 		m_row_size = rhs->m_row_size;
 		m_col_size = rhs->m_col_size;
 		m_fitMode = rhs->m_fitMode;
-		m_bySelectedColumns = rhs->m_bySelectedColumns;
+		m_acrossSelection = rhs->m_acrossSelection;
 		m_isReadOnly = rhs->m_isReadOnly;
 		m_fillSetType = rhs->m_fillSetType;
 		m_value = rhs->m_value;
@@ -241,7 +241,7 @@ struct ibSpreadsheetCellDescription {
 			&& m_textColour == rhs.m_textColour
 			&& m_borderAt[0] == rhs.m_borderAt[0] && m_borderAt[1] == rhs.m_borderAt[1] && m_borderAt[2] == rhs.m_borderAt[2] && m_borderAt[3] == rhs.m_borderAt[3]
 			&& m_fitMode == rhs.m_fitMode
-			&& m_bySelectedColumns == rhs.m_bySelectedColumns;
+			&& m_acrossSelection == rhs.m_acrossSelection;
 	}
 
 	unsigned int m_row, m_col;
@@ -277,7 +277,7 @@ struct ibSpreadsheetCellDescription {
 	// Aligned across the run of cells around it that say the same, not across the cell alone: a heading written in the
 	// first narrow column and centred over the whole sheet. The run is laid out where an area lands on a sheet
 	// (ibSpreadsheetObject::PutArea), when the row is whole.
-	bool m_bySelectedColumns = false;
+	bool m_acrossSelection = false;
 	bool m_isReadOnly = false;
 	ibSpreadsheetFillType m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 	ibString m_detailsParameter;
@@ -1242,15 +1242,15 @@ struct ibSpreadsheetDescription {
 		if (cell != nullptr) cell->m_isReadOnly = isReadOnly;
 	}
 
-	// …and whether it is aligned by selected columns, read without making the cell as IsCellReadOnly is
-	bool IsCellBySelectedColumns(int row, int col) const {
+	// …and whether it is aligned across selection, read without making the cell as IsCellReadOnly is
+	bool IsCellAcrossSelection(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		return cell != nullptr && cell->m_bySelectedColumns;
+		return cell != nullptr && cell->m_acrossSelection;
 	}
 
-	void SetCellBySelectedColumns(int row, int col, bool bySelectedColumns = true) {
+	void SetCellAcrossSelection(int row, int col, bool acrossSelection = true) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
-		if (cell != nullptr) cell->m_bySelectedColumns = bySelectedColumns;
+		if (cell != nullptr) cell->m_acrossSelection = acrossSelection;
 	}
 
 	// ------ cell brake accessors

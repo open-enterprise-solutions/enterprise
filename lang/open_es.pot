@@ -15745,7 +15745,7 @@ msgid "Read only"
 msgstr ""
 
 #: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
-msgid "By selected columns"
+msgid "Across selection"
 msgstr ""
 
 #: src/engine/frmclient/win/editor/gridEditor/gridEditor.h

@@ -409,9 +409,9 @@ const ibArg& ArgReadOnly()
 	return s_a;
 }
 
-const ibArg& ArgBySelectedColumns()
+const ibArg& ArgAcrossSelection()
 {
-	static const ibArg s_a(ibT("bySelectedColumns"), ibArg::Kind::Flag,
+	static const ibArg s_a(ibT("acrossSelection"), ibArg::Kind::Flag,
 		ibMcpText("The text is aligned across the run of cells beside it that say the same, not across "
 			  "the cell alone: a heading written in a narrow first column and centred over the "
 			  "page. The run is laid out on the finished sheet, when the area is put into it - so "
@@ -910,7 +910,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgFontFace(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ArgBySelectedColumns(), ibMcpMetaDataArgument() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgFontFace(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ArgAcrossSelection(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1219,8 +1219,8 @@ public:
 
 		if (params.Has(ArgReadOnly().Name()))
 			cell->m_isReadOnly = ArgReadOnly().Flag(params);
-		if (params.Has(ArgBySelectedColumns().Name()))
-			cell->m_bySelectedColumns = ArgBySelectedColumns().Flag(params);
+		if (params.Has(ArgAcrossSelection().Name()))
+			cell->m_acrossSelection = ArgAcrossSelection().Flag(params);
 
 		sheet->SetTemplateDesc(desc);
 		sheet->GetMetaData()->Modify(true);
@@ -1268,8 +1268,8 @@ public:
 		// The face, where it names one: a face the sheet does not have is the one a caller cannot see otherwise.
 		if (!cell->m_font.m_faceName.IsEmpty())
 			result.SetValue(ibT("fontFace"), cell->m_font.m_faceName);
-		if (cell->m_bySelectedColumns)
-			result.AddField(ibT("bySelectedColumns"), ibDataValue::Bool(true));
+		if (cell->m_acrossSelection)
+			result.AddField(ibT("acrossSelection"), ibDataValue::Bool(true));
 
 		return true;
 	}

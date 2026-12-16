@@ -4,7 +4,7 @@
 
 #include <limits>   // a sheet written whole is its part from the first row on, as many as there are
 
-#define cell_sign		0x0243565431
+#define cell_sign		0x0243565432	// a cell's bytes changed (aligned across selection): a sheet written before is refused, not misread
 
 #define grid_block		0x10000
 
@@ -63,7 +63,7 @@ bool ibSpreadsheetCellDescriptionMemory::LoadData(ibReaderMemory& reader, ibSpre
 	spreadsheetCellDesc.m_fillSetType = static_cast<ibSpreadsheetFillType>(reader.r_s32());
 
 	spreadsheetCellDesc.m_detailsParameter = reader.r_stringZ();
-	spreadsheetCellDesc.m_bySelectedColumns = reader.r_u8();
+	spreadsheetCellDesc.m_acrossSelection = reader.r_u8();
 	return true;
 }
 
@@ -104,7 +104,7 @@ bool ibSpreadsheetCellDescriptionMemory::SaveData(ibWriterMemory& writer, const 
 	writer.w_s32(spreadsheetCellDesc.m_fillSetType);
 
 	writer.w_stringZ(spreadsheetCellDesc.m_detailsParameter);
-	writer.w_s8(spreadsheetCellDesc.m_bySelectedColumns);
+	writer.w_s8(spreadsheetCellDesc.m_acrossSelection);
 	return true;
 }
 
@@ -523,8 +523,8 @@ void WriteStyle(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 
 	if (cell.m_fitMode != ibSpreadsheetCellDescription::Mode_Auto)
 		node.AddField(ibT("fit"), ibDataValue::Int((std::int64_t)cell.m_fitMode));
-	if (cell.m_bySelectedColumns)
-		node.AddField(ibT("bySelectedColumns"), ibDataValue::Bool(true));
+	if (cell.m_acrossSelection)
+		node.AddField(ibT("acrossSelection"), ibDataValue::Bool(true));
 }
 
 // A sheet's entry: the cell says what it holds and which of the sheet's styles it looks like — none: the default look;
@@ -668,7 +668,7 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 		kFont = ibT("font"), kBackground = ibT("background"), kTextColour = ibT("textColour"),
 		kLeft = ibT("left"), kRight = ibT("right"), kTop = ibT("top"), kBottom = ibT("bottom"),
 		kRowSpan = ibT("rowSpan"), kColSpan = ibT("colSpan"), kFit = ibT("fit"), kReadOnly = ibT("readOnly"),
-		kFill = ibT("fill"), kBySelectedColumns = ibT("bySelectedColumns");
+		kFill = ibT("fill"), kAcrossSelection = ibT("acrossSelection");
 
 	// What it holds is the node's — absent is empty, over a cell that held something too (a sheet's paste reads a cell
 	// over the one standing there); the look stays where the node says nothing of it.
@@ -727,9 +727,9 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 			else if (name == kTextColour)
 				cell.m_textColour.FromString(field.AsString());
 			break;
-		case 17:
-			if (name == kBySelectedColumns)
-				cell.m_bySelectedColumns = field.AsBool();
+		case 15:
+			if (name == kAcrossSelection)
+				cell.m_acrossSelection = field.AsBool();
 			break;
 		default:
 			break;

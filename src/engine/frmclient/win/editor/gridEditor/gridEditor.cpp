@@ -340,12 +340,12 @@ void ibGridEditor::SetCellDetailsParameter(const ibGridBlockCoords& coords, cons
 	SetColBrake(coords.GetRightCol());
 }
 
-bool ibGridEditor::IsCellBySelectedColumns(int row, int col) const
+bool ibGridEditor::IsCellAcrossSelection(int row, int col) const
 {
-	return m_spreadsheetObject != nullptr && m_spreadsheetObject->GetSpreadsheetDesc().IsCellBySelectedColumns(row, col);
+	return m_spreadsheetObject != nullptr && m_spreadsheetObject->GetSpreadsheetDesc().IsCellAcrossSelection(row, col);
 }
 
-void ibGridEditor::SetCellBySelectedColumns(const ibGridBlockCoords& coords, bool bySelectedColumns)
+void ibGridEditor::SetCellAcrossSelection(const ibGridBlockCoords& coords, bool acrossSelection)
 {
 	ibValueMetaObjectTemplateBase* creator = m_document != nullptr
 		? m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>() : nullptr;
@@ -353,9 +353,9 @@ void ibGridEditor::SetCellBySelectedColumns(const ibGridBlockCoords& coords, boo
 	for (int row = coords.GetTopRow(); row <= coords.GetBottomRow(); row++) {
 		for (int col = coords.GetLeftCol(); col <= coords.GetRightCol(); col++) {
 			if (creator != nullptr)
-				creator->GetSpreadsheetDesc().SetCellBySelectedColumns(row, col, bySelectedColumns);
+				creator->GetSpreadsheetDesc().SetCellAcrossSelection(row, col, acrossSelection);
 			if (m_spreadsheetObject != nullptr)
-				m_spreadsheetObject->GetSpreadsheetDesc().SetCellBySelectedColumns(row, col, bySelectedColumns);
+				m_spreadsheetObject->GetSpreadsheetDesc().SetCellAcrossSelection(row, col, acrossSelection);
 		}
 	}
 
