@@ -285,6 +285,8 @@ bool ibValueGridBox::ReadData(const ibDataNode& node)
 	// so a form reopened with the box pointing at nothing — and the report it was built for looked
 	// like it had lost its composition.
 	m_propertySource->SetNodeValue(node.GetProperty(m_propertySource->GetName()));
+	// …and the click's handler, as a field keeps its own: a box read without it lost the one a studio named.
+	m_eventOnDetailProcessing->SetNodeValue(node.GetProperty(m_eventOnDetailProcessing->GetName()));
 
 	// The sheet a studio typed into travels with the control — read into the sheet the MODEL holds,
 	// which with no source bound is the box's own document.
@@ -297,6 +299,7 @@ bool ibValueGridBox::ReadData(const ibDataNode& node)
 bool ibValueGridBox::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertySource->GetName(), m_propertySource->GetNodeValue());
+	node.SetProperty(m_eventOnDetailProcessing->GetName(), m_eventOnDetailProcessing->GetNodeValue());
 
 	// ⭐ THE SHEET IS THE CONTROL'S ONLY WHEN NOTHING IS BOUND — the one a studio typed in (HasValueInControl). A bound
 	// box shows what its source holds — a report's output, an attribute's document — taken again when the form opens

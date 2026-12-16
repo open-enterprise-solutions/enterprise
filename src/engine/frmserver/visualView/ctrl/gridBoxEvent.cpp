@@ -46,11 +46,18 @@ bool ibValueGridBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDa
 // knows the other.
 void ibValueGridBox::OnCellLeftClick(int row, int col)
 {
+	// The value the cell was composed from — its details parameter's, Undefined for a cell with none — handed to the
+	// handler with the cell, so it acts on what the cell stands for and not on where it stands (#755).
+	const std::shared_ptr<ibSpreadsheetObject> clicked = m_gridDocument->GetSpreadsheetDocument();
+	ibVariant held;
+	ibValue details = clicked && clicked->GetCellDetails(row, col, held) ? ibValue(held) : ibValue();
+
 	ibValue standardProcessing = true;
 	CallAsEvent(m_eventOnDetailProcessing,
 		GetValue(),                          // control
 		ibValue(row),                        // row
 		ibValue(col),                        // column
+		details,                             // details
 		standardProcessing
 	);
 	if (!standardProcessing.GetBoolean())
@@ -66,6 +73,7 @@ void ibValueGridBox::OnCellLeftClick(int row, int col)
 	// nothing a reader can follow — a caption, a blank — and a menu over it would be commands that
 	// do nothing. The click then means nothing. Asked of the sheet ON SHOW: the cell clicked is one
 	// the person was shown.
+	// (Read again, not reused from above: the handler may have put another sheet in.)
 	const std::shared_ptr<ibSpreadsheetObject> document = m_gridDocument->GetSpreadsheetDocument();
 	if (!document)
 		return;
