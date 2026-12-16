@@ -717,6 +717,7 @@ void WriteEntry(ibDataNode& node, const ibCommandEntry& c, const ibMetaData* met
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Tooltip, c.tooltip.IsEmpty() ? c.caption : c.tooltip);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, c.enabled);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Default, c.isDefault);
+	node.SetValue(ibProtocol::ibForm::ibCommandBar::Checked, c.checked);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(c.kind));
 	if (!c.shortcut.IsEmpty())
 		node.SetValue(ibProtocol::ibForm::ibCommandBar::Shortcut, c.shortcut);
@@ -871,6 +872,8 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 	if (!IsVisible() || !IsAvailable())
 		return false;
 	entry.item = this;
+	// Pressed or not is the item's own — bound or not: the studio draws an unbound one as it will stand.
+	entry.checked = IsChecked();
 	// The COMMAND owns the item's look AND its "modifies data" flag; the item merely obeys. THE one resolve
 	// (ResolveCommand on the door): walk + reliable gather fallback -> existence + caption + picture + modifies, the
 	// SAME decision the button and the inspector cell use. The item's own caption / picture only OVERRIDE the look where
@@ -1052,6 +1055,7 @@ bool ibValueCommandBarItem::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyEnabled->GetName(), m_propertyEnabled->GetNodeValue());
 	node.SetProperty(m_propertyVisible->GetName(), m_propertyVisible->GetNodeValue());
 	node.SetProperty(m_propertyDefault->GetName(), m_propertyDefault->GetNodeValue());
+	node.SetProperty(m_propertyChecked->GetName(), m_propertyChecked->GetNodeValue());
 	node.SetProperty(m_propertyFeatureOptions->GetName(), m_propertyFeatureOptions->GetNodeValue());
 	node.SetProperty(m_propertyCommand->GetName(), m_propertyCommand->GetNodeValue());   // command SOURCE (the hop path)
 	return true;
@@ -1067,6 +1071,7 @@ bool ibValueCommandBarItem::ReadData(const ibDataNode& node)
 	m_propertyEnabled->SetNodeValue(node.GetProperty(m_propertyEnabled->GetName()));
 	m_propertyVisible->SetNodeValue(node.GetProperty(m_propertyVisible->GetName()));
 	m_propertyDefault->SetNodeValue(node.GetProperty(m_propertyDefault->GetName()));
+	m_propertyChecked->SetNodeValue(node.GetProperty(m_propertyChecked->GetName()));
 	m_propertyFeatureOptions->SetNodeValue(node.GetProperty(m_propertyFeatureOptions->GetName()));
 	m_propertyCommand->SetNodeValue(node.GetProperty(m_propertyCommand->GetName()));   // command SOURCE (the hop path)
 	return true;

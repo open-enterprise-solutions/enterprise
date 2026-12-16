@@ -539,6 +539,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A control's property refuses a value it cannot take.** `Controls.Logo.Picture = Undefined`, or any value a property
   does not read as its own, changed nothing and said nothing; now the script stops there, saying which property would
   not take it.
+- **A command on a bar drawn pressed.** A command bar item's new `Checked` draws it pressed on the bar and ticked in a
+  menu, in both clients: a command that turns a mode on and off - goods only, show analogues, view only - shows that the
+  mode is on. It is set in the designer's inspector for how the form opens, and by the form's code when the mode
+  changes (`CommandBar.ViewOnly.Checked = True`); a press only runs the command.
 - **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
   off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
   table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell

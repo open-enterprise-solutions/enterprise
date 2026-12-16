@@ -12,6 +12,7 @@
 #include "frmclient/mainFrame/settings/keybinder.h"   // ibKeyBinder::GetTextAsKeyBinding — an entry's Shortcut, as a key
 #include "frmclient/win/picture.h"
 #include "deskgui/univ/aui/auibar.h"
+#include "deskgui/univ/aui/framemanager.h"   // ibAUI_BUTTON_STATE_CHECKED — a tool drawn pressed
 #include "deskgui/univ/menu.h"
 #include "deskgui/univ/ctrl/searchCtrl.h"   // ibSearchCtrl — the bar's search field
 #include "frmclient/visualView/visualHostClient.h"   // ibVisualHostClient::IsStudioHost — the bar's real width in the editor
@@ -33,8 +34,18 @@ std::size_t PictureHash(const ibProtocolNode& entry)
 	return std::hash<std::string_view>()(std::string_view(png, png.GetDataLen()));
 }
 
+// A tool drawn pressed, or not — an entry's Checked: the mode its command turns on and off is on. The tool stays an
+// ordinary one: a press sends the command, and the state is the server's to change, said in the next frame.
+void SetToolChecked(ibAuiToolBarItem* tool, bool checked)
+{
+	if (tool == nullptr)
+		return;
+	const int state = tool->GetState();
+	tool->SetState(checked ? state | ibAUI_BUTTON_STATE_CHECKED : state & ~ibAUI_BUTTON_STATE_CHECKED);
+}
+
 // The entries as a list of what they are made of — the ids, captions, pictures, kinds, a group's commands — less
-// whether they are enabled: two bars of one shape differ only in what may be pressed, and that is set, not built.
+// whether they are enabled and pressed: two bars of one shape differ only in that, and it is set, not built.
 ibString ShapeOf(const ibProtocolNode& commandBar)
 {
 	ibString shape;
@@ -97,8 +108,11 @@ void ibViewCommandBar::Update(const ibProtocolNode& commandBar)
 	const ibString shape = ShapeOf(commandBar);
 	if (shape == m_shape) {
 		for (std::size_t idx = 0; idx < entries.size(); ++idx) {
-			if (entries[idx].GetInt(ibProtocol::ibForm::ibCommandBar::Id) != kSeparatorId)
-				m_bar->EnableTool(kFirstToolId + static_cast<int>(idx), entries[idx].GetBool(ibProtocol::ibForm::ibCommandBar::Enabled, true));
+			if (entries[idx].GetInt(ibProtocol::ibForm::ibCommandBar::Id) == kSeparatorId)
+				continue;
+			const int toolId = kFirstToolId + static_cast<int>(idx);
+			m_bar->EnableTool(toolId, entries[idx].GetBool(ibProtocol::ibForm::ibCommandBar::Enabled, true));
+			SetToolChecked(m_bar->FindTool(toolId), entries[idx].GetBool(ibProtocol::ibForm::ibCommandBar::Checked, false));
 		}
 		if (searched)
 			UpdateSearch(searchText);
@@ -138,6 +152,7 @@ void ibViewCommandBar::Update(const ibProtocolNode& commandBar)
 			tooltip, wxEmptyString, nullptr);
 		// the bar's default command stands out - a form's «… and close», or the item the author marked
 		tool->SetDefault(entry.GetBool(ibProtocol::ibForm::ibCommandBar::Default, false));
+		SetToolChecked(tool, entry.GetBool(ibProtocol::ibForm::ibCommandBar::Checked, false));
 		if (entry.GetInt(ibProtocol::ibForm::ibCommandBar::Kind) == static_cast<int>(ibProtocol::ibForm::ibCommandBar::ibKind::Group))
 			m_bar->SetToolDropDown(toolId, true);
 		if (!entry.GetBool(ibProtocol::ibForm::ibCommandBar::Enabled, true))
@@ -250,9 +265,14 @@ void ibViewCommandBar::AppendEntries(wxMenu& menu, const std::vector<ibProtocolN
 			const wxString shortcut = entry.GetString(ibProtocol::ibForm::ibCommandBar::Shortcut);
 			if (!shortcut.empty())
 				caption << wxT('\t') << shortcut;
-			item = menu.Append(kFirstEntryId + static_cast<int>(ids.size()), caption);
+			// …a command drawn pressed ticked, as a menu shows a mode that is on
+			const bool checked = entry.GetBool(ibProtocol::ibForm::ibCommandBar::Checked, false);
+			item = checked ? menu.AppendCheckItem(kFirstEntryId + static_cast<int>(ids.size()), caption)
+				: menu.Append(kFirstEntryId + static_cast<int>(ids.size()), caption);
 			ids.push_back(entry.GetInt(ibProtocol::ibForm::ibCommandBar::Id));
 			item->Enable(entry.GetBool(ibProtocol::ibForm::ibCommandBar::Enabled, true));
+			if (checked)
+				item->Check(true);
 		}
 		const wxBitmap picture = ibProtocolPicture(entry, ibProtocol::ibForm::ibCommandBar::Picture);
 		if (picture.IsOk())
