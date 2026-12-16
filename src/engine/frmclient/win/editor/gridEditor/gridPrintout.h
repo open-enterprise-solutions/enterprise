@@ -8,8 +8,10 @@
 #include <wx/tokenzr.h>
 #include <wx/textfile.h>
 
+#include <functional>   // the one told how the sheet goes on paper, set in the print window (SetPrintHandler)
+
 #include "gridEditor.h"
-#include "deskgui/docview/print/printPreview.h"   // ibFitToPageWidthPrintout — what the preview's box asks of it
+#include "deskgui/docview/print/printout.h"   // ibPrintout — what the print window asks of it
 
 #define wxGP_SHOW_NONE		0x0000 //never show row or column labels
 #define wxGP_SHOW_CL		0x0001 //show column labels on first page/s
@@ -18,7 +20,7 @@
 #define wxGP_SHOW_RL_ALWAYS 0x0008 //show row labels on all pages
 #define wxGP_DEFAULT		0x0010 //default, shows all labels on all the pages.
 
-class FRMCLIENT_API ibGridEditorPrintout : public wxPrintout, public ibFitToPageWidthPrintout {
+class FRMCLIENT_API ibGridEditorPrintout : public ibPrintout {
 public:
 
 	ibGridEditorPrintout(const wxString& title = wxT("ibGridEditorPrintout"));
@@ -28,10 +30,9 @@ public:
 	int GetStyle() const;
 	void SetUserScale(float scale);
 
-	// FIT TO THE PAGE'S WIDTH: a table wider than the page is shrunk until it goes across in one page;
-	// a narrower one is left at its size. Rows follow the same scale, so more of them fit on a page.
-	virtual void SetFitToPageWidth(bool fit) override { m_fitToPageWidth = fit; }
-	virtual bool IsFitToPageWidth() const override { return m_fitToPageWidth; }
+	// Told how the sheet goes on paper when the print window sets it (SetPrintParameters) — whoever made the printout
+	// keeps it: a form's box hands it to the server (ibGridEditor::SetPrintHandler).
+	void SetPrintHandler(std::function<void(const ibPrintParameters&)> handler) { m_printHandler = std::move(handler); }
 
 	bool HasColValue(int col) const {
 		for (int row = 0; row < m_doc->GetNumberRows(); row++) {
@@ -54,6 +55,12 @@ public:
 	virtual void GetPageInfo(int* minPage, int* maxPage, int* selPageFrom, int* selPageTo);
 	virtual bool DrawPage(wxDC* dc, int page);
 
+	// HOW THE SHEET GOES ON PAPER: the paper, its turn, the margins and the scale. A printout starts with its
+	// document's; set in the print window (its Page Setup), they are the document's from then on, printed or not — and
+	// the one who asked hears it (SetPrintHandler).
+	virtual ibPrintParameters GetPrintParameters() const override { return m_printParameters; }
+	virtual void SetPrintParameters(const ibPrintParameters& printParams) override;
+
 protected:
 
 	virtual void OnPreparePrinting();
@@ -67,6 +74,8 @@ protected:
 	// How wide the content is, in the units the sheet is measured in - the row labels when they are
 	// printed, and every column of the sheet, the last one included.
 	int ContentWidth() const;
+	// …and how tall - the column labels when they are printed, and every row at the height it prints at.
+	int ContentHeight() const;
 
 protected:
 
@@ -86,6 +95,9 @@ protected:
 	// THE HEIGHT A ROW PRINTS AT — the one the screen shows it at (ibSpreadsheetRowHeight): its own, or its
 	// automatic height. Worked out once per printing (OnPreparePrinting), for the pagination and the drawing.
 	int RowSize(int row) const;
+
+	// A margin's millimetres in the sheet's units.
+	static int SheetPixels(int millimetres);
 
 private:
 
@@ -107,14 +119,11 @@ private:
 	float m_userScale;
 	float m_overallScale;
 
-	bool m_fitToPageWidth = false;
-	float m_fitScale = 1.0f;      // below 1 only while fitting a table wider than the page
-
-	// In the sheet's units (a screen pixel); ArrangePage scales them to the printer, never by the fitting.
-	int m_topMargin;
-	int m_bottomMargin;
-	int m_leftMargin;
-	int m_rightMargin;
+	// How it goes on paper — its document's at first; the margins ArrangePage scales to the printer, never by the
+	// description's scale, which is m_printScale once the page is arranged.
+	ibPrintParameters m_printParameters;
+	float m_printScale = 1.0f;
+	std::function<void(const ibPrintParameters&)> m_printHandler;
 
 	//styles
 	bool m_showCl;

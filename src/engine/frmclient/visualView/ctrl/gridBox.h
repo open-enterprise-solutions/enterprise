@@ -7,6 +7,7 @@
 
 #include "frmclient/visualView/ctrl/frame.h"
 #include "deskgui/univ/panel.h"
+#include "core/print/printParameters.h"   // ibPrintParameters — how the sheet goes on paper
 
 class ibViewCommandBar;
 class ibGridEvent;
@@ -45,9 +46,14 @@ private:
 		std::vector<ibDataValue> parts, const ibDataNode& pictures);
 	// The document changed — each part of it that changed, as the editor left it, handed over.
 	void OnSheetModified(const struct ibSpreadsheetDescription& spreadsheetDesc);
+	// How the sheet goes on paper, set in the print window's Page Setup — handed over: the server's document takes it,
+	// a PDF written after goes on it, and keeps it under its print parameters' key.
+	void OnPageSetup(const ibPrintParameters& printParams);
 	void OnCellLeftClick(ibGridEvent& event);
 	// The sheet on show edited or only read, as the State says (its ReadOnly) — kept for a sheet still on its way.
 	void EnableEditing(bool editable);
+	// …and how it goes on paper (its PrintParameters), kept the same way.
+	void SetPrintParameters(const ibPrintParameters& printParams);
 
 	ibPanel*                          m_panel = nullptr;
 	std::unique_ptr<ibViewCommandBar> m_commandBar;
@@ -56,6 +62,7 @@ private:
 	long long m_version = -1;        // the sheet on show — -1: none yet; a version that brought none is asked no more
 	long long m_fetchVersion = -1;   // …the one on its way — -1: none
 	bool m_editable = false;         // whether the sheet takes edits, as the State said last
+	ibPrintParameters m_printParameters;   // …and how it goes on paper
 
 	// ⭐ THE SHEET A PART AT A TIME ON THE WIRE (2026-12-03: a report's sheet was megabytes, one fetch the server's queue
 	// stood behind) — s_partRows rows a part. A sheet that takes edits keeps each as the server has it, so an edit hands

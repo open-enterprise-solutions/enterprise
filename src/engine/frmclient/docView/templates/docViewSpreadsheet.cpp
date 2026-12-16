@@ -210,7 +210,7 @@ void ibSpreadsheetEditView::OnDraw(wxDC* WXUNUSED(dc))
 
 #include "frmclient/win/editor/gridEditor/gridPrintout.h"
 
-wxPrintout* ibSpreadsheetEditView::OnCreatePrintout()
+ibPrintout* ibSpreadsheetEditView::OnCreatePrintout()
 {
 	return m_gridEditor->CreatePrintout();
 }

@@ -1,6 +1,8 @@
 #include "core/spreadsheet/sheetFormat.h"
 
-#include "core/fileSystem.h"   // ibPathOf — std::filesystem reads the extension
+#include "core/fileKind.h"   // ibFileExtension — a path's extension
+#include "core/fileSystem.h"
+#include "core/spreadsheet/spreadsheetObject.h"   // a document read and written whole
 
 #include <fstream>
 
@@ -39,7 +41,7 @@ const ibSheetFormat* ibSheetFormatFor(const ibString& fileName)
 {
 	// BY EXTENSION, and case-blind: a file arrives as .XLSX from one mail client and
 	// .xlsx from the next, and they are the same file.
-	const ibString extension = ibTextOf(ibPathOf(fileName).extension()).Mid(1);
+	const ibString extension = ibFileExtension(fileName);
 	if (extension.IsEmpty())
 		return nullptr;
 
@@ -94,20 +96,67 @@ ibString ibSheetFormatSaveFilter()
 	return filter;
 }
 
+ibString ibSheetFormatSaveExtensions()
+{
+	ibString extensions;
+	for (const ibSheetFormat* format : ibSheetFormats()) {
+		if (!format->CanWrite())
+			continue;
+		if (!extensions.IsEmpty())
+			extensions += ibT(";");
+		extensions += format->GetExtension();
+	}
+	return extensions;
+}
+
 bool ibSheetFormat::ReadFile(const ibString& fileName, ibSpreadsheetDescription& sheet) const
 {
 	std::ifstream file(ibPathOf(fileName), std::ios::binary);
 	return file.is_open() && Read(file, sheet);
 }
 
-bool ibSheetFormat::WriteFile(const ibString& fileName, const ibSpreadsheetDescription& sheet) const
+bool ibSheetFormat::ReadFile(const ibString& fileName, ibSpreadsheetObject& document) const
+{
+	std::ifstream file(ibPathOf(fileName), std::ios::binary);
+	return file.is_open() && Read(file, document);
+}
+
+bool ibSheetFormat::Read(std::istream& input, ibSpreadsheetObject& document) const
+{
+	// ⚠ INTO A SHEET OF ITS OWN, handed over once it is whole — and MOVED, not copied: a copy's cell makes a font of
+	// its own (ibSheetFormatXlsx::Read).
+	ibSpreadsheetDescription sheet;
+	if (!Read(input, sheet))
+		return false;
+	document.GetSpreadsheetDesc() = std::move(sheet);
+	return true;
+}
+
+bool ibSheetFormat::Write(std::ostream& output, const ibSpreadsheetObject& document) const
+{
+	return Write(output, document.GetSpreadsheetDesc());
+}
+
+// A file on disk opened for the bytes `write` puts into it.
+template <typename Writer>
+static bool WriteToFile(const ibString& fileName, Writer&& write)
 {
 	std::ofstream file(ibPathOf(fileName), std::ios::binary | std::ios::trunc);
-	if (!file.is_open() || !Write(file, sheet))
+	if (!file.is_open() || !write(file))
 		return false;
 
 	// ⚠ CLOSED EXPLICITLY and its answer read: a stream that is merely destructed can leave a file that exists, has a
 	// size, and is missing its last block.
 	file.close();
 	return !file.fail();
+}
+
+bool ibSheetFormat::WriteFile(const ibString& fileName, const ibSpreadsheetDescription& sheet) const
+{
+	return WriteToFile(fileName, [&](std::ostream& output) { return Write(output, sheet); });
+}
+
+bool ibSheetFormat::WriteFile(const ibString& fileName, const ibSpreadsheetObject& document) const
+{
+	return WriteToFile(fileName, [&](std::ostream& output) { return Write(output, document); });
 }

@@ -35,6 +35,7 @@
 
 #if wxUSE_PRINTING_ARCHITECTURE
     #include "wx/print.h"
+    #include "deskgui/docview/print/printout.h"
 #endif
 
 #if wxUSE_STD_IOSTREAM
@@ -362,7 +363,7 @@ public:
         { return m_viewDocument->GetDocumentManager(); }
 
 #if wxUSE_PRINTING_ARCHITECTURE
-    virtual wxPrintout *OnCreatePrintout();
+    virtual ibPrintout *OnCreatePrintout();
 #endif
 
     void SetDocChildFrame(ibDocChildFrameAnyBase *docChildFrame);
@@ -424,7 +425,6 @@ public:
 #if wxUSE_PRINTING_ARCHITECTURE
     void OnPrint(wxCommandEvent& event);
     void OnPreview(wxCommandEvent& event);
-    void OnPageSetup(wxCommandEvent& event);
 #endif
     void OnUndo(wxCommandEvent& event);
     void OnRedo(wxCommandEvent& event);
@@ -526,6 +526,13 @@ public:
         { return m_pageSetupDialogData; }
     const wxPageSetupDialogData& GetPageSetupDialogData() const
         { return m_pageSetupDialogData; }
+
+    // THE ONE PLACE A PRINT WINDOW IS MADE: wx's preview over the two printouts - one shown, one printed, both owned
+    // by it from then on - and the window over the preview; null when the preview could not be made (nothing is left).
+    virtual ibPrintPreviewFrame* CreatePreviewFrame(ibPrintout* printout, ibPrintout* forPrinting,
+                                                    wxPrintDialogData& printDialogData,
+                                                    wxWindow *parent,
+                                                    const wxString& title);
 #endif
 
     ibFrontendDocTemplate*     FindTemplateByDocClassInfo(const wxClassInfo* classInfo) const;
@@ -563,11 +570,6 @@ protected:
 
     virtual void OnMRUFileNotExist(unsigned n, const wxString& filename);
     void DoOpenMRUFile(unsigned n);
-#if wxUSE_PRINTING_ARCHITECTURE
-    virtual ibPrintPreviewFrame* CreatePreviewFrame(wxPrintPreviewBase* preview,
-                                                    wxWindow *parent,
-                                                    const wxString& title);
-#endif
 
     virtual bool TryBefore(wxEvent& event) override;
 
@@ -946,7 +948,7 @@ private:
 // ----------------------------------------------------------------------------
 
 #if wxUSE_PRINTING_ARCHITECTURE
-class DESKGUI_API ibDocPrintout : public wxPrintout
+class DESKGUI_API ibDocPrintout : public ibPrintout
 {
 public:
     ibDocPrintout(ibFrontendView *view = nullptr, const wxString& title = wxString());

@@ -515,6 +515,8 @@ namespace ibProtocol {
 		inline constexpr const char* Column   = "Column";     // a table's column, by its control id
 		inline constexpr const char* Col      = "Col";        // a spreadsheet's column, from 1
 		inline constexpr const char* Width    = "Width";      // Resize: the width it asks for
+		inline constexpr const char* PrintParameters = "PrintParameters"; // PageSetup: how it goes on paper
+		                                                      // (ibPrintParametersMemory::WriteNode)
 
 		enum class ibKind : int {
 			Focus   = 1,    // the control became the active one
@@ -541,6 +543,8 @@ namespace ibProtocol {
 			                // looked for)
 			Find    = 18,   // Find pressed over it (Text, Down, MatchCase, WholeWord): a table's next cell holding the text becomes
 			                // the current one — nothing narrowed, the cursor put on it (CurrentRow, CurrentColumn)
+			PageSetup = 19, // a spreadsheet's Page Setup in the print window (PrintParameters — how it goes on paper
+			                // now): the document takes it, printed or not, and keeps it under its print parameters' key
 		};
 
 		// ⭐ AN EVENT THAT SAYS WHERE THE PERSON IS — the control in focus, the table's cursor, typing begun, a column's place
@@ -854,11 +858,17 @@ namespace ibProtocol {
 
 		}
 
-		// The desktop's PrintSpreadsheetDocument over a script's sheet: Sheet — as a spreadsheet's fetch writes it → Done —
-		// whether it was printed (not: the print dialog cancelled, or the printer failed).
+		// The desktop's PrintSpreadsheetDocument over a script's sheet: Sheet — as a spreadsheet's fetch writes it,
+		// PrintParameters — how the document says it goes on paper (ibPrintParametersMemory::WriteNode),
+		// ShowPrintDlg — the system's printer dialog first, or straight to the printer, PrinterName — the document's
+		// printer, empty for the machine's own → Done — whether it was printed (not: the dialog cancelled, or the printer
+		// failed).
 		namespace ibPrint {
 
 			inline constexpr const char* Sheet = "Sheet";
+			inline constexpr const char* PrintParameters = "PrintParameters";
+			inline constexpr const char* ShowPrintDlg = "ShowPrintDlg";
+			inline constexpr const char* PrinterName = "PrinterName";
 			inline constexpr const char* Done  = "Done";
 
 		}
@@ -1613,6 +1623,7 @@ namespace ibProtocol {
 			inline constexpr const char* Version      = "Version";
 			inline constexpr const char* Sheet        = "Sheet";
 			inline constexpr const char* ReadOnly     = "ReadOnly";       // the State's: the document takes no edits now
+			inline constexpr const char* PrintParameters = "PrintParameters"; // the State's: how the document goes on paper
 			inline constexpr const char* Anchor       = "Anchor";         // a part's: its first row, from 0
 			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
 			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet shows, on to its pictures

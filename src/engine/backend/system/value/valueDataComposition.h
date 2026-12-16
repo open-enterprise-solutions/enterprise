@@ -75,6 +75,15 @@ BACKEND_API void ibSyncParametersWithTexts(std::vector<ibParameterDescription>& 
 // sites, where the second one would sooner or later count something different.
 BACKEND_API void ibSyncParameters(struct ibCompositionDescription& composition);
 
+// ⭐⭐ A COMPOSER ONTO A SHEET — its heading (a title, the values a reader filled in, the conditions asked, as its other
+// settings let it say them), then every output onto the one sheet, one after the other; the composer's settings and
+// structure already applied. The report's own Compose writes its sheet through it, and so does the sheet an assistant
+// asks for as a file (compose_run's `file`): one heading and one layout. `caption` — the title when the settings name
+// none; `parameters` and `settled` — the values each parameter a reader may set ran with.
+BACKEND_API bool ibComposeSpreadsheet(ibDataComposer& composer, class ibSpreadsheetObject& target, const ibString& caption,
+	const std::vector<ibParameterDescription>& parameters, const std::map<ibString, ibValue>& settled,
+	const class ibMetaData* metaData);
+
 // ⭐ ibCompositionHolder LAST — ibValue stays the FIRST base (offset 0), which every runtime
 // value's layout is read through. The composer VALUE is the third holder of a composition, beside
 // the report metaobject and the dynamic list, and it already answers with these very signatures.

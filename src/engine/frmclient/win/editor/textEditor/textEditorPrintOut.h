@@ -3,6 +3,7 @@
 
 #include "textEditor.h"
 #include "frmclient/frmclient.h"
+#include "deskgui/docview/print/printout.h"
 
 #include <wx/weakref.h>
 
@@ -10,7 +11,7 @@
 
 //----------------------------------------------------------------------------
 //! EditPrint
-class FRMCLIENT_API ibTextEditorPrintout : public wxPrintout {
+class FRMCLIENT_API ibTextEditorPrintout : public ibPrintout {
 
 public:
 

@@ -954,6 +954,12 @@
     <ClInclude Include="settings\settingsComposer.h">
       <Filter>settings</Filter>
     </ClInclude>
+    <ClInclude Include="settings\settingsDownload.h">
+      <Filter>settings</Filter>
+    </ClInclude>
+    <ClInclude Include="settings\settingsPrint.h">
+      <Filter>settings</Filter>
+    </ClInclude>
     <ClInclude Include="temp\tempStorage.h">
       <Filter>temp</Filter>
     </ClInclude>
@@ -2301,6 +2307,12 @@
       <Filter>served</Filter>
     </ClCompile>
     <ClCompile Include="settings\settingsComposer.cpp">
+      <Filter>settings</Filter>
+    </ClCompile>
+    <ClCompile Include="settings\settingsDownload.cpp">
+      <Filter>settings</Filter>
+    </ClCompile>
+    <ClCompile Include="settings\settingsPrint.cpp">
       <Filter>settings</Filter>
     </ClCompile>
     <ClCompile Include="temp\tempStorage.cpp">

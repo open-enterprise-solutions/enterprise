@@ -44,12 +44,16 @@
 // and the server MUST refuse a request whose header and body disagree — because a load balancer routes on the one
 // and the server executes on the other.
 //
-// A struct of its own rather than the HTTP request: the JSON-RPC layer has never known what HTTP is, and the three
+// A struct of its own rather than the HTTP request: the JSON-RPC layer has never known what HTTP is, and the few
 // strings it needs are not a reason to teach it.
 struct ibMcpWireHeaders {
 	ibString m_protocolVersion;   // MCP-Protocol-Version, empty when absent
 	ibString m_method;            // Mcp-Method
 	ibString m_name;              // Mcp-Name (tools/call, resources/read, prompts/get)
+	// …and what the transport knows of itself: where a file an answer hands the person is taken from — its own address
+	// and `files/` (the base's assistant address, ibClientHost::AnswerMcp). Empty — it has none, and the file travels
+	// inside the answer.
+	ibString m_filesAddress;
 };
 
 class FRMSERVER_API ibMcpEra {

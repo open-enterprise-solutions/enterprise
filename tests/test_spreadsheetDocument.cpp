@@ -1601,6 +1601,124 @@ TEST(SpreadsheetDocument, Clear_KeepsHowTheSheetIsShown)
 	EXPECT_FALSE(doc->HeadersEnabled());
 }
 
+#include "core/core_exception.h"   // ibCoreException — a value the document refuses
+
+// A script that composes a sheet for paper says how it goes on paper on the document — A4 upright, 10 mm, as it is,
+// until it says otherwise — and what it says is the document's, where the printout and the PDF read it, kept through a
+// Clear and not carried by the sheet's cells.
+TEST(SpreadsheetDocument, PrintParameters_AScriptSaysThemOnTheDocument)
+{
+	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
+	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
+	ASSERT_NE(nullptr, document);
+	auto doc = MakeDocument();
+	document->SetSpreadsheetDocument(doc);
+
+	const long printScale = sheet.FindProp(wxT("PrintScale"));
+	const long percent = sheet.FindProp(wxT("PrintScalePercent"));
+	const long orientation = sheet.FindProp(wxT("PageOrientation"));
+	const long pageSize = sheet.FindProp(wxT("PageSize"));
+	const long pageWidth = sheet.FindProp(wxT("PageWidth"));
+	const long pageHeight = sheet.FindProp(wxT("PageHeight"));
+	const long leftMargin = sheet.FindProp(wxT("LeftMargin"));
+	ASSERT_NE(ibNOT_FOUND, printScale);
+	ASSERT_NE(ibNOT_FOUND, percent);
+	ASSERT_NE(ibNOT_FOUND, orientation);
+	ASSERT_NE(ibNOT_FOUND, pageSize);
+	ASSERT_NE(ibNOT_FOUND, pageWidth);
+	ASSERT_NE(ibNOT_FOUND, pageHeight);
+	ASSERT_NE(ibNOT_FOUND, leftMargin);
+	EXPECT_NE(ibNOT_FOUND, sheet.FindProp(wxT("TopMargin")));
+	EXPECT_NE(ibNOT_FOUND, sheet.FindProp(wxT("RightMargin")));
+	EXPECT_NE(ibNOT_FOUND, sheet.FindProp(wxT("BottomMargin")));
+
+	ibValue read;
+	ASSERT_TRUE(sheet.GetPropVal(printScale, read));
+	EXPECT_EQ(ibPrintScale_Actual, read.ConvertToEnumValue<ibPrintScale>());
+	ASSERT_TRUE(sheet.GetPropVal(leftMargin, read));
+	EXPECT_EQ(10, read.GetInteger());
+	ASSERT_TRUE(sheet.GetPropVal(pageSize, read));
+	EXPECT_EQ(ibString(ibT("A4")), read.GetString());
+
+	ASSERT_TRUE(sheet.SetPropVal(printScale, ibValue::CreateEnumObject<ibValueEnumSpreadsheetPrintScale>(ibPrintScale_FitWidth)));
+	ASSERT_TRUE(sheet.SetPropVal(orientation, ibValue::CreateEnumObject<ibValueEnumSpreadsheetPageOrientation>(ibPageOrientation_Landscape)));
+	ASSERT_TRUE(sheet.SetPropVal(pageSize, ibValue(ibString(ibT("a3")))));
+	ASSERT_TRUE(sheet.SetPropVal(leftMargin, ibValue(25)));
+	ASSERT_TRUE(sheet.SetPropVal(percent, ibValue(80)));
+	EXPECT_EQ(ibPrintScale_FitWidth, doc->GetPrintParameters().m_scale);
+	EXPECT_EQ(ibPageOrientation_Landscape, doc->GetPrintParameters().m_orientation);
+	EXPECT_EQ(297, doc->GetPrintParameters().m_pageWidth);
+	EXPECT_EQ(420, doc->GetPrintParameters().m_pageHeight);
+	ASSERT_TRUE(sheet.GetPropVal(pageSize, read));
+	EXPECT_EQ(ibString(ibT("A3")), read.GetString()) << "the name as the table spells it";
+	EXPECT_EQ(25, doc->GetPrintParameters().m_marginLeft);
+	EXPECT_EQ(80, doc->GetPrintParameters().m_scalePercent);
+	EXPECT_EQ(420, doc->GetPrintParameters().GetPaperWidth()) << "A3 turned";
+	EXPECT_TRUE(doc->GridLinesEnabled());   // one question, one property
+	ASSERT_TRUE(sheet.GetPropVal(printScale, read));
+	EXPECT_EQ(ibPrintScale_FitWidth, read.ConvertToEnumValue<ibPrintScale>());
+
+	// A percent no printout takes, a margin below the paper's edge, a paper nobody named and a side of nothing are
+	// refused — the document keeps what it had.
+	EXPECT_THROW(sheet.SetPropVal(percent, ibValue(5)), ibCoreException);
+	EXPECT_THROW(sheet.SetPropVal(leftMargin, ibValue(-1)), ibCoreException);
+	EXPECT_THROW(sheet.SetPropVal(pageSize, ibValue(ibString(ibT("Napkin")))), ibCoreException);
+	EXPECT_THROW(sheet.SetPropVal(pageWidth, ibValue(0)), ibCoreException);
+	EXPECT_EQ(80, doc->GetPrintParameters().m_scalePercent);
+	EXPECT_EQ(25, doc->GetPrintParameters().m_marginLeft);
+	EXPECT_EQ(297, doc->GetPrintParameters().m_pageWidth);
+
+	// A till roll: Custom keeps the size, the numbers say it, and the name follows the numbers.
+	ASSERT_TRUE(sheet.SetPropVal(pageSize, ibValue(ibString(ibT("Custom")))));
+	EXPECT_EQ(297, doc->GetPrintParameters().m_pageWidth);
+	ASSERT_TRUE(sheet.SetPropVal(pageWidth, ibValue(80)));
+	ASSERT_TRUE(sheet.SetPropVal(pageHeight, ibValue(200)));
+	ASSERT_TRUE(sheet.GetPropVal(pageSize, read));
+	EXPECT_EQ(ibString(ibT("Custom")), read.GetString());
+	EXPECT_EQ(200, doc->GetPrintParameters().GetPaperWidth()) << "the roll turned";
+	ASSERT_TRUE(sheet.SetPropVal(pageWidth, ibValue(148)));
+	ASSERT_TRUE(sheet.SetPropVal(pageHeight, ibValue(210)));
+	ASSERT_TRUE(sheet.GetPropVal(pageSize, read));
+	EXPECT_EQ(ibString(ibT("A5")), read.GetString()) << "numbers a paper has are that paper";
+
+	doc->SetCellValue(0, 0, wxT("x"));
+	doc->ClearSpreadsheet();
+	EXPECT_EQ(ibPrintScale_FitWidth, doc->GetPrintParameters().m_scale);
+
+	doc->SetCellValue(0, 0, wxT("x"));
+	auto copy = MakeDocument();
+	copy->GetSpreadsheetDesc() = doc->GetSpreadsheetDesc();
+	EXPECT_TRUE(copy->GetPrintParameters() == ibPrintParameters()) << "the sheet's cells do not carry it";
+}
+
+#include "core/serialize/dataBuilder.h"   // ibDataValue — the description's node
+
+// What the description writes into a node is what it reads back — and only what differs from the default is written.
+TEST(SpreadsheetDocument, PrintParameters_ANodeCarriesThemWhole)
+{
+	ibDataValue ordinary;
+	ASSERT_TRUE(ibPrintParametersMemory::WriteNode(ordinary, ibPrintParameters()));
+	ASSERT_TRUE(ordinary.AsChild() != nullptr);
+	EXPECT_FALSE(ordinary.AsChild()->FindField(ibT("marginLeft")).has_value());
+	EXPECT_FALSE(ordinary.AsChild()->FindField(ibT("scale")).has_value());
+
+	ibPrintParameters paper;
+	paper.m_pageWidth = 80;
+	paper.m_pageHeight = 200;
+	paper.m_orientation = ibPageOrientation_Landscape;
+	paper.m_marginLeft = 0;
+	paper.m_marginTop = 15;
+	paper.m_marginRight = 20;
+	paper.m_marginBottom = 5;
+	paper.m_scale = ibPrintScale_Percent;
+	paper.m_scalePercent = 150;
+	ibDataValue written;
+	ASSERT_TRUE(ibPrintParametersMemory::WriteNode(written, paper));
+	ibPrintParameters read;
+	ASSERT_TRUE(ibPrintParametersMemory::ReadNode(written, read));
+	EXPECT_TRUE(read == paper);
+}
+
 // ---------------------------------------------------------------------------
 //  Write — the sheet into a file, in the format its name says (#802)
 // ---------------------------------------------------------------------------

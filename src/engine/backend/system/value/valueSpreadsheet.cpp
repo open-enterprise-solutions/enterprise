@@ -2,6 +2,7 @@
 #include "backend/backend_mainFrame.h"
 #include "backend/backend_localization.h"   // the session's language — what a document naming none is read in
 #include "backend/session/session.h"
+#include "backend/settings/settingsPrint.h"   // ibRestorePrintSettings — the print settings kept under a name
 
 #pragma region __collection__h__
 
@@ -754,6 +755,17 @@ enum
 	eGridLines,
 	eHeaders,
 	eDrawings,
+	ePageSize,
+	ePageWidth,
+	ePageHeight,
+	ePageOrientation,
+	eLeftMargin,
+	eTopMargin,
+	eRightMargin,
+	eBottomMargin,
+	ePrintScale,
+	ePrintScalePercent,
+	ePrintParametersKey,
 };
 
 enum
@@ -790,6 +802,20 @@ void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const 
 	helper.AppendProp(ibT("Headers"), eHeaders);
 	// the drawings over its cells (SpreadsheetDrawingCollection)
 	helper.AppendProp(ibT("Drawings"), eDrawings);
+	// how it goes on paper — the printout's and the PDF's (ibPrintParameters); the page by its name (A4…,
+	// Custom) or its numbers, those and the margins in millimetres
+	helper.AppendProp(ibT("PageSize"), ePageSize);
+	helper.AppendProp(ibT("PageWidth"), ePageWidth);
+	helper.AppendProp(ibT("PageHeight"), ePageHeight);
+	helper.AppendProp(ibT("PageOrientation"), ePageOrientation);
+	helper.AppendProp(ibT("LeftMargin"), eLeftMargin);
+	helper.AppendProp(ibT("TopMargin"), eTopMargin);
+	helper.AppendProp(ibT("RightMargin"), eRightMargin);
+	helper.AppendProp(ibT("BottomMargin"), eBottomMargin);
+	helper.AppendProp(ibT("PrintScale"), ePrintScale);
+	helper.AppendProp(ibT("PrintScalePercent"), ePrintScalePercent);
+	// the name a person's print settings are kept under: set, they come back - what was set before it is a default
+	helper.AppendProp(ibT("PrintParametersKey"), ePrintParametersKey);
 
 	// 🛑 THE SIGNATURE SAID `string` AND THE BODY READS `GetInteger()`. A caller following the
 	// published shape passed cell names and got row 0 of column 0 — the one cell that always
@@ -801,7 +827,7 @@ void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const 
 	helper.AppendProc(ibT("PutHorizontalPageBreak"), ibT("PutHorizontalPageBreak()"));
 	helper.AppendFunc(ibT("GetArea"), 1, ibT("GetArea(string: label)"));
 	helper.AppendProc(ibT("Clear"), ibT("Clear()"));
-	helper.AppendProc(ibT("Print"), ibT("Print(bool: showPrintDlg = true)"));
+	helper.AppendProc(ibT("Print"), 1, ibT("Print(bool: showPrintDlg = true)"));
 	helper.AppendProc(ibT("Show"), 1, ibT("Show(string: title)"));
 	helper.AppendProc(ibT("Put"), 2, ibT("Put(spreadsheetDocument: table, number: groupLevel = 0)"));
 	helper.AppendProc(ibT("Join"), 2, ibT("Join(spreadsheetDocument: table, number: groupLevel = 0)"));
@@ -844,6 +870,63 @@ bool ibValueSpreadsheetDocument::SetPropVal(const long lPropNum, const ibValue& 
 		return true;
 	case eDrawings:
 		return false;
+	case ePageSize:
+	case ePageWidth:
+	case ePageHeight:
+	case ePageOrientation:
+	case eLeftMargin:
+	case eTopMargin:
+	case eRightMargin:
+	case eBottomMargin:
+	case ePrintScale:
+	case ePrintScalePercent: {
+		ibPrintParameters paper = m_spreadsheetDoc->GetPrintParameters();
+		const auto margin = [&varPropVal]() {
+			const int millimetres = varPropVal.GetInteger();
+			if (millimetres < 0)
+				ibBackendRuntimeException::Error(_("SpreadsheetDocument: a margin is a number of millimetres, not %d"), millimetres);
+			return millimetres;
+		};
+		const auto side = [&varPropVal]() {
+			const int millimetres = varPropVal.GetInteger();
+			if (millimetres < 1)
+				ibBackendRuntimeException::Error(_("SpreadsheetDocument: a page's side is a number of millimetres, not %d"), millimetres);
+			return millimetres;
+		};
+		switch (lPropNum) {
+		case ePageSize:
+			if (!paper.SetPageSize(varPropVal.GetString())) {
+				ibString known;
+				for (const ibPageSize& size : g_pageSizes)
+					known += ibString(size.m_name) + ibT(", ");
+				known += g_customPageSize;
+				ibBackendRuntimeException::Error(_("SpreadsheetDocument: the page size '%s' is not known - it is one of %s"),
+					varPropVal.GetString(), known);
+			}
+			break;
+		case ePageWidth: paper.m_pageWidth = side(); break;
+		case ePageHeight: paper.m_pageHeight = side(); break;
+		case ePageOrientation: paper.m_orientation = varPropVal.ConvertToEnumValue<ibPageOrientation>(); break;
+		case eLeftMargin: paper.m_marginLeft = margin(); break;
+		case eTopMargin: paper.m_marginTop = margin(); break;
+		case eRightMargin: paper.m_marginRight = margin(); break;
+		case eBottomMargin: paper.m_marginBottom = margin(); break;
+		case ePrintScale: paper.m_scale = varPropVal.ConvertToEnumValue<ibPrintScale>(); break;
+		case ePrintScalePercent:
+			paper.m_scalePercent = varPropVal.GetInteger();
+			if (paper.m_scalePercent < g_scalePercentMin || paper.m_scalePercent > g_scalePercentMax)
+				ibBackendRuntimeException::Error(_("SpreadsheetDocument: PrintScalePercent takes %d to %d, not %d"),
+					g_scalePercentMin, g_scalePercentMax, paper.m_scalePercent);
+			break;
+		}
+		m_spreadsheetDoc->SetPrintParameters(paper);
+		return true;
+	}
+	case ePrintParametersKey:
+		// the settings kept under the name come back over what was set before it - nothing kept, it stays as it is
+		m_spreadsheetDoc->SetPrintParametersKey(varPropVal.GetString());
+		ibRestorePrintSettings(*m_spreadsheetDoc);
+		return true;
 	}
 
 	return false;
@@ -882,6 +965,39 @@ bool ibValueSpreadsheetDocument::GetPropVal(const long lPropNum, ibValue& pvarPr
 		return true;
 	case eDrawings:
 		pvarPropVal = new ibValueSpreadsheetDocumentDrawingCollection(m_spreadsheetDoc);
+		return true;
+	case ePageSize:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().GetPageSize();
+		return true;
+	case ePageWidth:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_pageWidth;
+		return true;
+	case ePageHeight:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_pageHeight;
+		return true;
+	case ePageOrientation:
+		pvarPropVal = ibValue::CreateEnumObject<ibValueEnumSpreadsheetPageOrientation>(m_spreadsheetDoc->GetPrintParameters().m_orientation);
+		return true;
+	case eLeftMargin:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_marginLeft;
+		return true;
+	case eTopMargin:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_marginTop;
+		return true;
+	case eRightMargin:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_marginRight;
+		return true;
+	case eBottomMargin:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_marginBottom;
+		return true;
+	case ePrintScale:
+		pvarPropVal = ibValue::CreateEnumObject<ibValueEnumSpreadsheetPrintScale>(m_spreadsheetDoc->GetPrintParameters().m_scale);
+		return true;
+	case ePrintScalePercent:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParameters().m_scalePercent;
+		return true;
+	case ePrintParametersKey:
+		pvarPropVal = m_spreadsheetDoc->GetPrintParametersKey();
 		return true;
 	}
 
@@ -1102,7 +1218,7 @@ bool ibValueSpreadsheetDocument::CallAsProc(const long lMethodNum, ibValue** paP
 	else if (lMethodNum == ePrint) {
 		// Done either way: what the window answers — printed, or the person cancelled — is theirs, not a failed call.
 		if (auto* frame = ibSession::CurrentFrame()) {
-			frame->PrintSpreadsheetDocument(m_spreadsheetDoc, lSizeArray > 0 ? paParams[0]->GetBoolean() : false);
+			frame->PrintSpreadsheetDocument(m_spreadsheetDoc, lSizeArray > 0 ? paParams[0]->GetBoolean() : true);
 			return true;
 		}
 		// SAME RULE AS EVERY OTHER FRAMELESS REFUSAL, so it is the same TYPE: printing needs a
@@ -1147,7 +1263,10 @@ bool ibValueSpreadsheetDocument::CallAsProc(const long lMethodNum, ibValue** paP
 		const ibSheetFormat* const format = ibSheetFormatFor(fileName);
 		if (format == nullptr || !format->CanWrite())
 			ibBackendRuntimeException::Error(_("SpreadsheetDocument: no format writes the file '%s'"), fileName);
-		if (!format->WriteFile(fileName, ShownDescription(*m_spreadsheetDoc)))
+		// …and as it goes on paper: what the document says of that (GetPrintParameters) is not in its sheet
+		ibSpreadsheetObject shown(ShownDescription(*m_spreadsheetDoc));
+		shown.SetPrintParameters(m_spreadsheetDoc->GetPrintParameters());
+		if (!format->WriteFile(fileName, shown))
 			ibBackendRuntimeException::Error(_("SpreadsheetDocument: writing to the file '%s' failed"), fileName);
 		return true;
 	}
@@ -1177,4 +1296,6 @@ ENUM_TYPE_REGISTER(ibValueEnumSpreadsheetFitMode, "SpreadsheetFitMode", enum_to_
 ENUM_TYPE_REGISTER(ibValueEnumSpreadsheetFillType, "SpreadsheetTemplate", enum_to_clsid("EN_SFTMP"));
 ENUM_TYPE_REGISTER(ibValueEnumSpreadsheetDrawingType, "SpreadsheetDrawingType", enum_to_clsid("EN_SDRTP"));
 ENUM_TYPE_REGISTER(ibValueEnumSpreadsheetPictureSize, "SpreadsheetPictureSize", enum_to_clsid("EN_SPCSZ"));
+ENUM_TYPE_REGISTER(ibValueEnumSpreadsheetPageOrientation, "SpreadsheetPageOrientation", enum_to_clsid("EN_SPGOR"));
+ENUM_TYPE_REGISTER(ibValueEnumSpreadsheetPrintScale, "SpreadsheetPrintScale", enum_to_clsid("EN_SPRSC"));
 

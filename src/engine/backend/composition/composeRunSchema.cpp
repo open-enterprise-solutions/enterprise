@@ -22,9 +22,13 @@
 #include "backend/system/value/valueType.h"                   // AdjustValue - the declared type wins
 #include "backend/system/value/valueDataComposition.h"        // ibSyncParameters - the text declares its parameters
 #include "core/stringUtils.h"                              // IsSameAs - how this tree compares a NAME
+#include "core/spreadsheet/sheetFormat.h"                   // ibSheetFormatFor - a file's format is its name's
+#include "core/spreadsheet/spreadsheetObject.h"             // ...and the sheet it writes
 
 #include <algorithm>
+#include <map>
 #include <memory>
+#include <sstream>
 
 namespace {
 
@@ -213,6 +217,15 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 		return false;
 	}
 
+	// ⭐ A FILE, WHEN ONE IS ASKED FOR — refused before anything is read when nothing here writes its kind.
+	const ibString fileName = request.GetValue<ibString>(kComposeFile);
+	const ibSheetFormat* const format = fileName.IsEmpty() ? nullptr : ibSheetFormatFor(fileName);
+	if (!fileName.IsEmpty() && (format == nullptr || !format->CanWrite())) {
+		refusal = ibString::Format(ibComposeText("Nothing here writes '%s'. These can be written: %s."),
+			fileName, ibSheetFormatSaveExtensions());
+		return false;
+	}
+
 	// ⭐ THE TEXT DECLARES ITS PARAMETERS HERE TOO. A report's list follows its query — `&Month` in the
 	// text IS a parameter called Month (ibSyncParameters, run whenever a report's text is set) — and a
 	// schema handed over whole never passed through that door. So its query named a parameter the run
@@ -264,6 +277,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	// EvaluatedParameterValues folds parameters the same way for the screen's own compose. They are
 	// obliged to agree and nothing enforces it. Converging them is a change to the composition
 	// value's own setup and is not made from here.
+	std::map<ibString, ibValue> settled;   // the value each parameter runs with — a file's heading prints them
 	{
 		auto given = request.FindChild(kComposeParameters);
 
@@ -395,6 +409,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 			}
 
 			composer.Parameter(parameter.m_name, value);
+			settled[parameter.m_name] = value;
 		}
 
 		// ⚠ AND A NAME THE SCHEMA DOES NOT DECLARE IS REFUSED, not swallowed. Setting one changes
@@ -450,16 +465,20 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	// a cross-table's are made by its column dimension's VALUES and are not known until they arrive.
 	// The composer's own `Output::m_driver` is per output precisely so the two can differ. It comes
 	// AFTER the structure: resizing the outputs would drop the pointers.
+	//
+	// A FILE NEEDS NONE OF THEM: the sheet's own driver takes every output (ibComposeSpreadsheet).
 	std::vector<std::unique_ptr<ibComposedDriverBase>> drivers;
 	std::vector<ibDataComposer::Output>& outputs = composer.Outputs();
-	drivers.reserve(outputs.size());
-	for (ibDataComposer::Output& output : outputs) {
-		// The composer states it; nothing here infers it from the shape of what arrives.
-		const bool cross = output.Kind() == ibCompositionOutputKind::Table;
-		drivers.push_back(cross
-			? std::unique_ptr<ibComposedDriverBase>(new ibCrossComposeDriver())
-			: std::unique_ptr<ibComposedDriverBase>(new ibGroupingComposeDriver()));
-		output.m_driver = drivers.back().get();
+	if (format == nullptr) {
+		drivers.reserve(outputs.size());
+		for (ibDataComposer::Output& output : outputs) {
+			// The composer states it; nothing here infers it from the shape of what arrives.
+			const bool cross = output.Kind() == ibCompositionOutputKind::Table;
+			drivers.push_back(cross
+				? std::unique_ptr<ibComposedDriverBase>(new ibCrossComposeDriver())
+				: std::unique_ptr<ibComposedDriverBase>(new ibGroupingComposeDriver()));
+			output.m_driver = drivers.back().get();
+		}
 	}
 
 	// ⭐⭐ READ IT ON A RENTED SESSION, so the person at this application keeps working. A report can
@@ -478,7 +497,13 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	// did not ask for - so this catches, and reads on this thread instead.
 	bool     composed = false;
 	ibString failed;
-	auto     work = [&composer, &composed]() { composed = composer.Run(); };
+	ibSpreadsheetObject sheet;
+	const ibString title = request.GetValue<ibString>(kComposeTitle);
+	auto work = [&]() {
+		composed = format != nullptr
+			? ibComposeSpreadsheet(composer, sheet, title, description.m_parameters, settled, activeMetaData)
+			: composer.Run();
+	};
 
 	std::shared_ptr<ibBackgroundRun> rented;
 	if (ibJobManager* const jobs = ibApplicationInstance::GetJobManager()) {
@@ -519,6 +544,24 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	if (!composed) {
 		refusal = ibComposeText("It did not compose. The schema is there; running it failed.");
 		return false;
+	}
+
+	// ⭐ THE FILE, written whole: its name and its bytes, and nothing read back.
+	if (format != nullptr) {
+		std::ostringstream bytes;
+		if (!format->Write(bytes, sheet)) {
+			refusal = ibString::Format(ibComposeText("The report composed, but '%s' could not be written."), fileName);
+			return false;
+		}
+		const std::string written = bytes.str();
+		std::shared_ptr<ibDataNode> file = std::make_shared<ibDataNode>();
+		file->SetValue(ibT("name"), fileName);
+		file->AddField(ibT("data"), ibDataValue::Binary(ibMemoryBuffer(written.data(), written.size())));
+		result.AddField(kComposeFile, ibDataValue::Child(file));
+		if (outputs.empty())
+			result.SetValue(ibT("note"), ibComposeText("The composer declares no output - the file holds the heading alone. "
+					      "report_output is where one is declared."));
+		return true;
 	}
 
 	std::vector<ibDataValue> tables;

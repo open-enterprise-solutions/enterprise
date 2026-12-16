@@ -13,7 +13,7 @@
 //----------------------------------------------------------------------------
 
 ibTextEditorPrintout::ibTextEditorPrintout(ibStyledTextCtrl*edit, const wxString& title)
-	: wxPrintout(title)
+	: ibPrintout(title)
 {
 	// Hidden before it is made, so it is made hidden: shown, it would stand in the editor's corner.
 	ibStyledTextCtrl* const paper = new ibStyledTextCtrl();
@@ -64,7 +64,7 @@ bool ibTextEditorPrintout::OnPrintPage(int page) {
 
 bool ibTextEditorPrintout::OnBeginDocument(int startPage, int endPage) {
 
-	if (!wxPrintout::OnBeginDocument(startPage, endPage)) {
+	if (!ibPrintout::OnBeginDocument(startPage, endPage)) {
 		return false;
 	}
 

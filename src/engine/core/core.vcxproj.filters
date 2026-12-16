@@ -82,6 +82,9 @@
     <Filter Include="zip">
       <UniqueIdentifier>{7c3e9a51-2d84-4f6b-9e07-a1b5c8d2f364}</UniqueIdentifier>
     </Filter>
+    <Filter Include="print">
+      <UniqueIdentifier>{fc6a7d12-3ad9-4726-af27-042da69dd8ca}</UniqueIdentifier>
+    </Filter>
     <Filter Include="pdf">
       <UniqueIdentifier>{a154d774-7fd5-4c8a-818f-43be5af6a6cf}</UniqueIdentifier>
     </Filter>
@@ -286,6 +289,9 @@
     </ClCompile>
     <ClCompile Include="net\webSocketFrame.cpp">
       <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="print\printParameters.cpp">
+      <Filter>print</Filter>
     </ClCompile>
     <ClCompile Include="pdf\pdfDocument.cpp">
       <Filter>pdf</Filter>
@@ -594,6 +600,9 @@
     </ClInclude>
     <ClInclude Include="net\webSocketFrame.h">
       <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="print\printParameters.h">
+      <Filter>print</Filter>
     </ClInclude>
     <ClInclude Include="pdf\pdfDocument.h">
       <Filter>pdf</Filter>

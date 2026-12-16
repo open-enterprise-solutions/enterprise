@@ -43,6 +43,8 @@
 
 #include "core/core.h"
 
+#include <string>
+
 
 enum class ibFileKind {
 	Application,   // .oap
@@ -55,6 +57,9 @@ enum class ibFileKind {
 
 // The extension, without the dot ("oap").
 CORE_API ibString ibFileExtension(ibFileKind kind);
+// …and a path's, the same way: without the dot, in lower case ("report.ORP" → "orp"), empty when the name has none.
+// The EXTENSION, not the tail of the name: "report.orp.bak" is a backup of a report, not a report.
+CORE_API ibString ibFileExtension(const ibString& path);
 
 // The mask a template matches a path against: "*.oap".
 CORE_API ibString ibFileMask(ibFileKind kind);
@@ -68,5 +73,10 @@ CORE_API ibString ibFileFilter(ibFileKind kind);
 // Which kind a path belongs to, by extension. Answers false when nothing
 // matches, rather than guessing a kind.
 CORE_API bool ibFileKindOf(const ibString& path, ibFileKind& kind);
+
+// WHAT A FILE IS TO EVERYONE ELSE — its media type, by the extension, case aside: a site's page, a mail's attachment, a
+// picture or a file an assistant hands a person (MCP) are announced by this one table. A text is UTF-8; an extension
+// not in it — bytes (application/octet-stream).
+CORE_API std::string ibContentTypeOf(const ibString& path);
 
 #endif // !_FILE_KIND_H__

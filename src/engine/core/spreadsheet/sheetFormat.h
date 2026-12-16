@@ -36,7 +36,8 @@
 //
 //   ACROSS — the cell's text, its font, colours, borders and alignment, merged
 //            cells, column widths and row heights, frozen panes, outline groups
-//            and page breaks;
+//            and page breaks; and, where the format keeps it, how the document
+//            goes on paper (an Excel workbook's page setup);
 //   NOT    — the details PARAMETER a cell carries (our drill-down) and the named
 //            AREAS. Those are ours; Excel has nowhere to put them, so they are
 //            dropped on the way out and absent on the way in.
@@ -74,9 +75,19 @@ public:
 	virtual bool Read(std::istream& input, ibSpreadsheetDescription& sheet) const = 0;
 	virtual bool Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const = 0;
 
+	// ⭐ A DOCUMENT READ AND WRITTEN WHOLE — its sheet, and what the document says beside it about paper
+	// (Get/SetPrintParameters: the paper, the margins, the scale). A format that lays pages out reads both, a format
+	// that keeps them carries them (an Excel workbook's page setup); a format of cells reads and writes the sheet,
+	// which is all these do unless a format says otherwise — read, the document's paper stays as it was. A template
+	// has no document, and its sheet goes through Read and Write.
+	virtual bool Read(std::istream& input, class ibSpreadsheetObject& document) const;
+	virtual bool Write(std::ostream& output, const class ibSpreadsheetObject& document) const;
+
 	// …and the same over a file on disk — false also when it cannot be opened, or (writing) closed whole.
 	bool ReadFile(const ibString& fileName, ibSpreadsheetDescription& sheet) const;
+	bool ReadFile(const ibString& fileName, class ibSpreadsheetObject& document) const;
 	bool WriteFile(const ibString& fileName, const ibSpreadsheetDescription& sheet) const;
+	bool WriteFile(const ibString& fileName, const class ibSpreadsheetObject& document) const;
 };
 
 // THE FORMAT A FILE NAME MEANS — null when nothing reads it. One place, so every
@@ -99,6 +110,7 @@ CORE_API const std::vector<const ibSheetFormat*>& ibSheetFormats();
 //   ibSheetFormatMask()        "*.oxl;*.xlsx"                what can be OPENED
 //   ibSheetFormatExtensions()  "oxl;xlsx"
 //   ibSheetFormatSaveFilter()  "Spreadsheet document (*.oxl)|*.oxl|Excel workbook (*.xlsx)|*.xlsx|Word document (*.docx)|*.docx"
+//   ibSheetFormatSaveExtensions() "oxl;xlsx;docx;pdf"       what can be WRITTEN — the list a refusal names
 //
 // The save filter is a LIST OF NAMED LINES rather than one mask, because that is
 // how a person chooses a format while saving: they pick "Word document" from the
@@ -106,6 +118,7 @@ CORE_API const std::vector<const ibSheetFormat*>& ibSheetFormats();
 CORE_API ibString ibSheetFormatMask();
 CORE_API ibString ibSheetFormatExtensions();
 CORE_API ibString ibSheetFormatSaveFilter();
+CORE_API ibString ibSheetFormatSaveExtensions();
 
 // ⭐ A FORMAT PUTS ITSELF ON THE LIST — the shape every type in this tree already
 // registers by (VALUE_TYPE_REGISTER and its family). One line at the BOTTOM of the

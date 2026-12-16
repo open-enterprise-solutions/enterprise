@@ -47,6 +47,10 @@ public:
 	virtual std::int32_t GetVersion() const = 0;
 	// …changed: the sheet the person left, the document's from then on — modified.
 	virtual void SetSpreadsheetDesc(ibSpreadsheetDescription&& spreadsheetDesc) = 0;
+	// …set in the print window's Page Setup: how the person set it on paper, the sheet's from then on — a PDF saved
+	// after goes on it — and kept under its print parameters' key; the paper changes nothing in the sheet, nothing is
+	// modified.
+	virtual void SetPrintParameters(const ibPrintParameters& printParams) = 0;
 
 private:
 	ibSheetDocument(const ibSheetDocument&) = delete;
@@ -89,6 +93,7 @@ public:
 		m_spreadSheetDocument->GetSpreadsheetDesc() = std::move(spreadsheetDesc);
 		Modify(true);
 	}
+	virtual void SetPrintParameters(const ibPrintParameters& printParams) override;
 
 	// Every table format it writes — ours, a workbook, a Word document (core/spreadsheet/sheetFormat.h).
 	virtual ibString GetSaveFilter() const override;

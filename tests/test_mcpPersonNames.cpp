@@ -160,7 +160,7 @@ struct McpPersonNames : ::testing::Test {
 	ibString Greeting() {
 		ibMcpServer server(ib::ClientHostCtorToken{ ibApplicationInstance::Get() }, m_holder.Get());
 		std::int32_t status = 0;
-		const ibString answer = server.Call(kInitialize, wxEmptyString, wxEmptyString, wxEmptyString, status);
+		const ibString answer = server.Call(kInitialize, wxEmptyString, wxEmptyString, wxEmptyString, wxEmptyString, status);
 		EXPECT_EQ(status, 200);
 		return answer;
 	}

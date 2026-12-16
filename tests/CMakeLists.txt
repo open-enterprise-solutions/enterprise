@@ -58,6 +58,7 @@ add_executable(oes_tests
     bench_runtime.cpp
     test_connectionPool.cpp
     test_fieldCipher.cpp
+    test_fileKind.cpp
     test_session.cpp
     test_jobManager.cpp
     test_jobSchedule.cpp

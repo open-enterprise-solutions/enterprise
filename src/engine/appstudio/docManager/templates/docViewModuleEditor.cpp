@@ -91,7 +91,7 @@ bool ibModuleEditView::OnClose(bool deleteWindow)
 
 #include "frmclient/win/editor/textEditor/textEditorPrintOut.h"
 
-wxPrintout* ibModuleEditView::OnCreatePrintout()
+ibPrintout* ibModuleEditView::OnCreatePrintout()
 {
 	return new ibTextEditorPrintout(m_codeEditor, m_viewDocument->GetTitle());
 }

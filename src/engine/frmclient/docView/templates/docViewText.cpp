@@ -65,7 +65,7 @@ bool ibFrontendTextEditView::OnClose(bool deleteWindow)
 
 #include "frmclient/win/editor/textEditor/textEditorPrintOut.h"
 
-wxPrintout* ibFrontendTextEditView::OnCreatePrintout()
+ibPrintout* ibFrontendTextEditView::OnCreatePrintout()
 {
 	return new ibTextEditorPrintout(m_textEditor, m_viewDocument->GetTitle());
 }
@@ -146,6 +146,16 @@ bool ibTextBoxDocument::SaveAs()
 		return false; // cancelled by user
 
 	return DoSaveDocument(fileName);
+}
+
+bool ibTextBoxDocument::Save()
+{
+	if (!m_saveHandler)
+		return false;
+
+	m_saveHandler();
+	Modify(false);
+	return true;
 }
 
 bool ibTextBoxView::OnCreate(ibFrontendDocument* doc, long flags)

@@ -274,6 +274,36 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   alike), and how it fills its box. An application's picture is read anew into its templates when the application is
   run, so the template's editor, a sheet taken from it and MCP show it as the application has it. Over MCP
   `sheet_drawing` puts and takes drawings away, and `sheet_get` lists them.
+- **A sheet says how it goes on paper.** A script composing a sheet for paper — an act with forty narrow columns, a
+  label, a till roll — says it on the document, and its printout and the PDF a server writes read it:
+  `SpreadsheetDocument.PageSize` — the paper by its name (A3, A4, A5, A6, B4, B5, Letter, Legal, Executive, Tabloid;
+  A4 until a script says otherwise), or `Custom` with `PageWidth` and `PageHeight` in millimetres; `PageOrientation`;
+  `LeftMargin`, `TopMargin`, `RightMargin`, `BottomMargin` in millimetres, 10 each; and `PrintScale` — as it is, its
+  columns across one page, its rows down one page, the sheet whole on one page, or at `PrintScalePercent`, a fit only
+  ever smaller and not below 10%: a sheet smaller than the page keeps its size, one that does not fit even at 10% goes
+  on to the next pages, as a spreadsheet program's does. The document's, as `ReadOnly` is: not saved with the
+  sheet. The PDF was always A4 upright with its own margins; it is the document's paper now.
+- **One print window.** *Print Preview* opens it: the pages, and on its bar *Print*, *Page Setup* and *Close*. The
+  File menu's *Print* prints - the system's printer dialog, and the document on its own paper, as *Page Setup* left
+  it. *Page Setup* is a dialog of the paper, its turn, the margins and — for a sheet — the scale (*No
+  scaling*, *Fit to one page*, *Fit to page width*, *Fit to page height*, *Percent*), the document's to start with; OK
+  lays the pages out again by them. *Print* opens the printer's own dialog — the printer, the copies, the pages — on
+  that paper. The File menu's *Page Setup* is gone: a text's paper and margins are the print window's now, and a
+  sheet's — which never read them — its document's; the preview's *Fit to page width* checkbox is the scale's *Fit to
+  page width*. A script's `Print()` opens the system's printer dialog, `Print(False)` goes straight to the printer,
+  both on the document's paper, and the document's `PrinterName` is the printer both use.
+- **A text box prints.** A form's text box — and the studio's text tab, which is one — answered *There is nothing here
+  to print*: it now holds the desktop's text document and its view, as a table's sheet does, so Print, Find and the
+  text's commands are its; saving hands what is typed to the server first.
+- **Page Setup is the document's.** OK in the print window's *Page Setup* gives the sheet its paper, turn, margins and
+  scale at once, printed or not: a PDF saved after it goes on them.
+- **An Excel workbook keeps its paper.** A workbook opened brings its page setup — the paper, its turn, the margins,
+  the scale or the fit — and one saved writes the document's back, so Excel prints it the same way.
+- **A person's print settings are kept.** `SpreadsheetDocument.PrintParametersKey` names them: assigned, what the
+  person set last under that name — the paper, its turn, the margins, the scale — comes back into the
+  document; set in the print window, the document takes it and keeps it under the name.
+  Each user has their own, in the settings storage. What a script sets before the key is a default, what it sets
+  after it wins. A sheet printed from a form or a tab is kept the same way.
 - **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
@@ -877,6 +907,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A workbook saved under a comma-separating language opens with its widths.** The columns' widths went into the
+  file with the system language's decimal separator (`10,00`), which neither a spreadsheet program nor ours reads -
+  every workbook saved from a Russian or Ukrainian desktop came back with its default widths. A point now, whatever
+  the language.
 - **A field's and a column's own choice form opens.** *Choice form* on an input field or a table column was kept and
   written, but the type's default form opened instead: the form was looked up among the application's top-level
   objects, where a form never stands. It opens now, before the bound attribute's.
@@ -1586,3 +1620,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   journal says so. Both programs derive from one base (`ibAppClient`, `frmclient/app.h`) that reads their command
   line, so the options are the same in each. A program the studio starts beside itself (Start debugging, Start without
   debugging) is handed its passwords on stdin too, no longer as `--password` / `--ibpwd`.
+- **An assistant can hand a person the report itself.** `compose_run` takes `file` (`report.xlsx`, `.docx`, `.pdf`,
+  `.oxl` — the extension decides the format): the report is laid out as its form shows it — heading, parameters,
+  conditions, every output — and written in that format, with no rows coming back. Through the base's assistant
+  address (claude.ai) the answer carries a link, `<address>/files/<id>`, that the person's browser opens: the file is
+  kept for a day and its random id is the link's only pass. On the person's own machine the file travels inside the
+  answer. The report's form and the file share one door (`ibComposeSpreadsheet`), so they cannot be laid out apart.
+- One table of media types (`ibContentTypeOf`, `core/fileKind.h`) announces every file the platform hands out — the
+  web server's, a mail's attachment, a picture or a file an assistant hands over; the copies in the web server and the
+  mail client are gone.

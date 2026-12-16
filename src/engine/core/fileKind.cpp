@@ -24,6 +24,43 @@ const ibFileKindRow s_kinds[] = {
 	{ ibFileKind::Save,        ibT("osv"), ibTRANSLATE("Data files")        },
 };
 
+// WHAT A FILE IS TO EVERYONE ELSE, row by row — ibContentTypeOf (fileKind.h). A text says it is UTF-8.
+struct ibContentTypeRow {
+	const ibChar* extension;
+	const char*   type;
+};
+
+const ibContentTypeRow s_contentTypes[] = {
+	{ ibT("html"),  "text/html; charset=utf-8" },
+	{ ibT("htm"),   "text/html; charset=utf-8" },
+	{ ibT("js"),    "text/javascript; charset=utf-8" },
+	{ ibT("mjs"),   "text/javascript; charset=utf-8" },
+	{ ibT("css"),   "text/css; charset=utf-8" },
+	{ ibT("txt"),   "text/plain; charset=utf-8" },
+	{ ibT("csv"),   "text/csv; charset=utf-8" },
+	{ ibT("json"),  "application/json" },
+	{ ibT("map"),   "application/json" },
+	{ ibT("xml"),   "application/xml" },
+	{ ibT("svg"),   "image/svg+xml" },
+	{ ibT("png"),   "image/png" },
+	{ ibT("jpg"),   "image/jpeg" },
+	{ ibT("jpeg"),  "image/jpeg" },
+	{ ibT("gif"),   "image/gif" },
+	{ ibT("webp"),  "image/webp" },
+	{ ibT("ico"),   "image/x-icon" },
+	{ ibT("woff"),  "font/woff" },
+	{ ibT("woff2"), "font/woff2" },
+	{ ibT("ttf"),   "font/ttf" },
+	{ ibT("otf"),   "font/otf" },
+	{ ibT("wasm"),  "application/wasm" },
+	{ ibT("pdf"),   "application/pdf" },
+	{ ibT("zip"),   "application/zip" },
+	{ ibT("xlsx"),  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+	{ ibT("docx"),  "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+	{ ibT("xls"),   "application/vnd.ms-excel" },
+	{ ibT("doc"),   "application/msword" },
+};
+
 const ibFileKindRow* RowFor(ibFileKind kind)
 {
 	for (const ibFileKindRow& row : s_kinds) {
@@ -39,6 +76,11 @@ ibString ibFileExtension(ibFileKind kind)
 {
 	const ibFileKindRow* row = RowFor(kind);
 	return row != nullptr ? ibString(row->extension) : ibString();
+}
+
+ibString ibFileExtension(const ibString& path)
+{
+	return ibTextOf(ibPathOf(path).extension()).Mid(1).Lower();
 }
 
 ibString ibFileMask(ibFileKind kind)
@@ -60,9 +102,7 @@ ibString ibFileFilter(ibFileKind kind)
 
 bool ibFileKindOf(const ibString& path, ibFileKind& kind)
 {
-	// The EXTENSION, not the tail of the name: "report.orp.bak" is a backup of a
-	// report, not a report.
-	const ibString ext = ibTextOf(ibPathOf(path).extension()).Mid(1).Lower();
+	const ibString ext = ibFileExtension(path);
 	if (ext.IsEmpty())
 		return false;
 
@@ -73,4 +113,14 @@ bool ibFileKindOf(const ibString& path, ibFileKind& kind)
 		}
 	}
 	return false;
+}
+
+std::string ibContentTypeOf(const ibString& path)
+{
+	const ibString ext = ibFileExtension(path);
+	for (const ibContentTypeRow& row : s_contentTypes) {
+		if (ext == row.extension)
+			return row.type;
+	}
+	return "application/octet-stream";
 }

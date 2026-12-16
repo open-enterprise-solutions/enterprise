@@ -178,6 +178,7 @@
     <ClCompile Include="description\predefinedDescription.cpp" />
     <ClCompile Include="description\sourceDescription.cpp" />
     <ClCompile Include="description\spreadsheetDescription.cpp" />
+    <ClCompile Include="print\printParameters.cpp" />
     <ClCompile Include="description\standardCommandDescription.cpp" />
     <ClCompile Include="description\templateDescription.cpp" />
     <ClCompile Include="description\typeDescription.cpp" />
@@ -418,6 +419,7 @@
     <ClInclude Include="net\tlsStream.h" />
     <ClInclude Include="net\webSocketFrame.h" />
     <ClInclude Include="pdf\pdfDocument.h" />
+    <ClInclude Include="print\printParameters.h" />
     <ClInclude Include="net\webSocketRelay.h" />
     <ClInclude Include="pictureRegistry.h" />
     <ClInclude Include="launchTicket.h" />

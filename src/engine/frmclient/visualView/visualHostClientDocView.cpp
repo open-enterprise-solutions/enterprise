@@ -60,13 +60,13 @@ bool ibVisualHostView::OnClose(bool deleteWindow)
 // What a control prints as — ONE answer for both searches below: the view it holds prints it (a grid box
 // prints as the spreadsheet document does, a text box as the text document), and a bare control prints
 // nothing.
-static wxPrintout* CreateControlPrintout(const ibValueFrame* control)
+static ibPrintout* CreateControlPrintout(const ibValueFrame* control)
 {
 	ibFrontendView* const view = control->GetControlView();
 	return view != nullptr ? view->OnCreatePrintout() : nullptr;
 }
 
-wxPrintout* ibVisualHostView::OnCreatePrintout()
+ibPrintout* ibVisualHostView::OnCreatePrintout()
 {
 	ibValueForm* const form = m_visualHost != nullptr ? m_visualHost->GetValueForm() : nullptr;
 	if (form == nullptr)
@@ -74,20 +74,20 @@ wxPrintout* ibVisualHostView::OnCreatePrintout()
 
 	// ⭐ THE ACTIVE CONTROL FIRST: the cursor in a table's cell means that table.
 	if (const ibValueFrame* const control = form->GetActiveControl()) {
-		if (wxPrintout* const printout = CreateControlPrintout(control))
+		if (ibPrintout* const printout = CreateControlPrintout(control))
 			return printout;
 	}
 
 	// …AND FAILING THAT, THE ONE THE FORM HAS. A report or a printed form holds a single table, and it
 	// is what Print means wherever the cursor stands. With several, which one is meant is the person's
 	// to say — by putting the cursor in it.
-	wxPrintout* only = nullptr;
+	ibPrintout* only = nullptr;
 	int printable = 0;
 
 	std::function<void(ibValueFrame*)> walk = [&](ibValueFrame* frame) {
 		for (unsigned int idx = 0; idx < frame->GetChildCount(); idx++) {
 			ibValueFrame* child = frame->GetChild(idx);
-			if (wxPrintout* printout = CreateControlPrintout(child)) {
+			if (ibPrintout* printout = CreateControlPrintout(child)) {
 				if (printable++ == 0)
 					only = printout;
 				else

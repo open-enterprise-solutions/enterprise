@@ -21,6 +21,7 @@
 
 #include "core/fnumber.h"                    // ibNumber - a cell's text read as a number
 #include "core/zip/zip.h"                    // ibZipWriter - the package
+#include "core/spreadsheet/spreadsheetObject.h"   // a document written whole — its sheet, and how it goes on paper
 
 #include <algorithm>
 #include <functional>   // a band's sizes, asked as a picture's place is measured (Drawing)
@@ -73,6 +74,14 @@ ibString CellRef(int row, int col)
 ibString ArgbOf(const ibColour& colour)
 {
 	return ibString::Format(ibT("FF%02X%02X%02X"), colour.m_red, colour.m_green, colour.m_blue);
+}
+
+// 🛑 A FRACTION AS XML WRITES IT — with a point, whatever the locale. Formatted by printf (`%.2f`), it took the
+// process's: an application in Russian wrote `defaultColWidth="10,00"`, and Excel — and our own reader — took every
+// width and margin for none (seen on the stand, 2026-12-16). ibNumber's text is digits, a sign and a point.
+ibString DecimalOf(double value, int places)
+{
+	return ibNumber(value).Round(places).ToString();
 }
 
 // ⚠ IS THIS TEXT A NUMBER — asked so a number reaches Excel AS a number, which is
@@ -604,9 +613,52 @@ ibString Styles(const std::vector<CellStyle>& styles)
 	return xml;
 }
 
+// ⭐ HOW THE SHEET GOES ON PAPER, as Excel keeps it — the margins in inches; the paper by its number when Excel has one
+// (g_xlsxPapers), else by its size; its turn; the scale a percent, or the pages a fit goes to — 1 × 1 the page, 1 × 0
+// across, 0 × 1 down — which sheetPr switches on (FitsToPage). Excel's header and footer are not ours: its default.
+ibString PageSetupOf(const ibPrintParameters& printParams)
+{
+	ibString xml = ibString::Format(
+		ibT("<pageMargins left=\"%s\" right=\"%s\" top=\"%s\" bottom=\"%s\" header=\"0.3\" footer=\"0.3\"/>"),
+		DecimalOf(printParams.m_marginLeft / 25.4, 4), DecimalOf(printParams.m_marginRight / 25.4, 4),
+		DecimalOf(printParams.m_marginTop / 25.4, 4), DecimalOf(printParams.m_marginBottom / 25.4, 4));
+
+	xml += ibT("<pageSetup");
+	ibString paper = ibString::Format(ibT(" paperWidth=\"%dmm\" paperHeight=\"%dmm\""),
+		printParams.m_pageWidth, printParams.m_pageHeight);
+	for (const ibXlsxPaper& known : g_xlsxPapers) {
+		if (known.m_width == printParams.m_pageWidth && known.m_height == printParams.m_pageHeight) {
+			paper = ibString::Format(ibT(" paperSize=\"%d\""), known.m_code);
+			break;
+		}
+	}
+	xml += paper;
+
+	switch (printParams.m_scale) {
+	case ibPrintScale_FitPage: xml += ibT(" fitToWidth=\"1\" fitToHeight=\"1\""); break;
+	case ibPrintScale_FitWidth: xml += ibT(" fitToWidth=\"1\" fitToHeight=\"0\""); break;
+	case ibPrintScale_FitHeight: xml += ibT(" fitToWidth=\"0\" fitToHeight=\"1\""); break;
+	case ibPrintScale_Percent: xml += ibString::Format(ibT(" scale=\"%d\""), printParams.m_scalePercent); break;
+	default: break;
+	}
+
+	xml += printParams.m_orientation == ibPageOrientation_Landscape
+		? ibT(" orientation=\"landscape\"/>") : ibT(" orientation=\"portrait\"/>");
+	return xml;
+}
+
+// …and whether the scale is a fit: sheetPr's switch for the pages pageSetup names.
+bool FitsToPage(const ibPrintParameters& printParams)
+{
+	return printParams.m_scale == ibPrintScale_FitPage || printParams.m_scale == ibPrintScale_FitWidth
+		|| printParams.m_scale == ibPrintScale_FitHeight;
+}
+
 } // namespace
 
-bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const
+// The workbook written: the sheet, on the paper printParams says.
+static bool WriteWorkbook(std::ostream& output, const ibSpreadsheetDescription& sheet,
+	const ibPrintParameters& printParams)
 {
 	// --- the styles the cells actually use, gathered before anything is written --
 	std::map<CellStyle, size_t> styleAt;
@@ -639,8 +691,9 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 	//
 	// So the sheet is told which way it reads, once, instead of every group being shifted by one to
 	// fit the other convention — the same fact, said where it belongs. `sheetPr` is the FIRST child
-	// the schema allows, before `sheetViews`.
-	body += ibT("<sheetPr><outlinePr summaryBelow=\"0\" summaryRight=\"0\"/></sheetPr>");
+	// the schema allows, before `sheetViews`. …and, the scale a fit, that it fits (`pageSetUpPr` after `outlinePr`).
+	body += ibT("<sheetPr><outlinePr summaryBelow=\"0\" summaryRight=\"0\"/>")
+		+ ibString(FitsToPage(printParams) ? ibT("<pageSetUpPr fitToPage=\"1\"/>") : ibT("")) + ibT("</sheetPr>");
 
 	// ⭐⭐ FROZEN PANES FIRST — the worksheet's children are ORDERED BY THE SCHEMA, and `sheetViews`
 	// stands before `cols`: `sheetPr → dimension → sheetViews → sheetFormatPr → cols → sheetData`.
@@ -713,8 +766,8 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 	// ⚠ AND IT IS WRITTEN UNCONDITIONALLY: the anchor is needed whether or not the sheet has an
 	// outline. Without it the numbers are read against Excel's defaults rather than against ours.
 	body += ibString::Format(
-		ibT("<sheetFormatPr defaultRowHeight=\"%d\" defaultColWidth=\"%.2f\" outlineLevelRow=\"%d\" outlineLevelCol=\"%d\"/>"),
-		s_defaultRowHeight, s_defaultColWidth / 7.0, maxRowLevel, maxColLevel);
+		ibT("<sheetFormatPr defaultRowHeight=\"%d\" defaultColWidth=\"%s\" outlineLevelRow=\"%d\" outlineLevelCol=\"%d\"/>"),
+		s_defaultRowHeight, DecimalOf(s_defaultColWidth / 7.0, 2), maxRowLevel, maxColLevel);
 
 	// COLUMN WIDTHS — Excel counts them in characters, we in pixels; the ratio it
 	// uses for the default font is 7 pixels to the character.
@@ -742,7 +795,7 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 
 			cols += ibString::Format(ibT("<col min=\"%d\" max=\"%d\""), col + 1, col + 1);
 			if (sized && width > 0)
-				cols += ibString::Format(ibT(" width=\"%.2f\" customWidth=\"1\""), width / 7.0);
+				cols += ibString::Format(ibT(" width=\"%s\" customWidth=\"1\""), DecimalOf(width / 7.0, 2));
 			if (level > 0)
 				cols += ibString::Format(ibT(" outlineLevel=\"%d\""), level);
 			if (hidden)
@@ -855,6 +908,9 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 	if (mergeCount > 0)
 		body += ibString::Format(ibT("<mergeCells count=\"%u\">"), mergeCount) + merges + ibT("</mergeCells>");
 
+	// --- how it goes on paper — after the merges, before the breaks (the schema's order) ---
+	body += PageSetupOf(printParams);
+
 	// --- page breaks — the sheets a workbook would have had -----------------------
 	// ⭐ A PAGE STARTS AT OUR BREAK, AND AT A WORKBOOK'S: `id` is the first line of the new page, ours as it is. The
 	// list's maximum is the sheet's end, not a break, and is not written — it was, one line down, as a page break
@@ -908,6 +964,16 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 	// directory written on Close, so a stream that is merely destructed can leave a
 	// file that exists, has size, and is not a zip.
 	return zip.Close();
+}
+
+bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const
+{
+	return WriteWorkbook(output, sheet, ibPrintParameters());
+}
+
+bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetObject& document) const
+{
+	return WriteWorkbook(output, document.GetSpreadsheetDesc(), document.GetPrintParameters());
 }
 
 ///////////////////////////////////////////////////////////////////////////////

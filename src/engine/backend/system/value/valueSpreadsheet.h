@@ -185,6 +185,41 @@ class BACKEND_API ibValueEnumSpreadsheetPictureSize :
 private:
 
 };
+
+// HOW THE DOCUMENT GOES ON PAPER (ibPrintParameters) — which way its page is turned, and how big the
+// sheet is drawn on it; the page itself is a name or its numbers (PageSize, PageWidth, PageHeight).
+class BACKEND_API ibValueEnumSpreadsheetPageOrientation :
+	public ibValueEnumeration<ibPageOrientation> {
+	public:
+
+	ibValueEnumSpreadsheetPageOrientation() : ibValueEnumeration() {}
+
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibPageOrientation::ibPageOrientation_Portrait, ibT("Portrait"), ibTRANSLATE("Portrait"));
+		AddEnumeration(ibPageOrientation::ibPageOrientation_Landscape, ibT("Landscape"), ibTRANSLATE("Landscape"));
+	}
+
+private:
+
+};
+
+class BACKEND_API ibValueEnumSpreadsheetPrintScale :
+	public ibValueEnumeration<ibPrintScale> {
+	public:
+
+	ibValueEnumSpreadsheetPrintScale() : ibValueEnumeration() {}
+
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibPrintScale::ibPrintScale_Actual, ibT("Actual"), ibTRANSLATE("No scaling"));
+		AddEnumeration(ibPrintScale::ibPrintScale_FitPage, ibT("FitPage"), ibTRANSLATE("Fit to one page"));
+		AddEnumeration(ibPrintScale::ibPrintScale_FitWidth, ibT("FitWidth"), ibTRANSLATE("Fit to page width"));
+		AddEnumeration(ibPrintScale::ibPrintScale_FitHeight, ibT("FitHeight"), ibTRANSLATE("Fit to page height"));
+		AddEnumeration(ibPrintScale::ibPrintScale_Percent, ibT("Percent"), ibTRANSLATE("Percent"));
+	}
+
+private:
+
+};
 #pragma endregion
 
 // ⭐ CELLS OF A SHEET, AS A SCRIPT HOLDS THEM (SpreadsheetDocument.Area) — a rectangle from its first cell to its last,

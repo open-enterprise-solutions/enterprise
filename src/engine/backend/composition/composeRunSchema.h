@@ -26,12 +26,20 @@
 constexpr const ibChar* kComposeSchema     = ibT("schema");
 constexpr const ibChar* kComposeSettings   = ibT("settings");
 constexpr const ibChar* kComposeParameters = ibT("parameters");
+// …and when a FILE is asked for instead of rows: its name, whose extension decides the format (ibSheetFormatFor), and the
+// heading's title when the settings name none (the report's own name, as its form prints it).
+constexpr const ibChar* kComposeFile       = ibT("file");
+constexpr const ibChar* kComposeTitle      = ibT("title");
 
 class BACKEND_API ibComposeRunSchema {
 public:
 
 	// Build a composer out of `request` and run it; write what it answered into `result` - one table
 	// per output, each a grouping or a cross-table, every figure carrying its address.
+	//
+	// ⭐ OR, WITH `kComposeFile`, THE SHEET ITSELF: what the report's form shows - its heading, every output one after
+	// another (ibComposeSpreadsheet) - written in the file's format, as `result`'s child `file` {name, data}. No rows
+	// come back then: a person is handed the report, and nobody pays for reading it through.
 	//
 	// ⚠ A refusal is words for whoever asked. This layer knows why a compose produced nothing (a
 	// parameter nobody set, a source that is not there); a caller across a socket cannot work it out.

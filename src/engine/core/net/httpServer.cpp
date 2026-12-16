@@ -1,4 +1,6 @@
 #include "httpServer.h"
+#include "core/fileKind.h"   // ibContentTypeOf — what a site's file is announced as
+#include "core/fileSystem.h" // ibTextOf — the file's name as the engine's text
 
 #include <algorithm>
 #include <atomic>
@@ -177,26 +179,6 @@ const char* Reason(int status)
 	}
 }
 
-// What a file is, by its extension.
-const char* ContentType(const std::filesystem::path& file)
-{
-	static const std::map<std::string, const char*> s_types = {
-		{ ".html", "text/html; charset=utf-8" },  { ".htm", "text/html; charset=utf-8" },
-		{ ".js", "text/javascript; charset=utf-8" }, { ".mjs", "text/javascript; charset=utf-8" },
-		{ ".css", "text/css; charset=utf-8" },    { ".json", "application/json" },
-		{ ".map", "application/json" },           { ".txt", "text/plain; charset=utf-8" },
-		{ ".xml", "application/xml" },            { ".svg", "image/svg+xml" },
-		{ ".png", "image/png" },                  { ".jpg", "image/jpeg" },
-		{ ".jpeg", "image/jpeg" },                { ".gif", "image/gif" },
-		{ ".webp", "image/webp" },                { ".ico", "image/x-icon" },
-		{ ".woff", "font/woff" },                 { ".woff2", "font/woff2" },
-		{ ".ttf", "font/ttf" },                   { ".otf", "font/otf" },
-		{ ".wasm", "application/wasm" },          { ".pdf", "application/pdf" },
-	};
-	const auto found = s_types.find(Lower(Utf8(file.extension().u8string())));
-	return found != s_types.end() ? found->second : "application/octet-stream";
-}
-
 // A segment Windows reads as something other than a file of that name: a device (CON, NUL, COM1…), a name it
 // trims (a trailing dot or space), a stream (a colon).
 bool IsDeviceName(const std::string& segment)
@@ -357,6 +339,26 @@ void ibHttpResponse::SetContent(std::string body, const std::string& type)
 void ibHttpResponse::SetText(const ibString& text, const std::string& type)
 {
 	SetContent(text.ToUtf8(), type);
+}
+
+void ibHttpResponse::SetAttachment(const ibString& fileName)
+{
+	static const char digits[] = "0123456789ABCDEF";
+	std::string plain;     // a byte past ASCII, a quote or a backslash is a '_' here…
+	std::string encoded;   // …and %XX of its UTF-8 there (RFC 5987's attr-char stays as it is)
+	for (const char byte : fileName.ToUtf8()) {
+		const unsigned char c = static_cast<unsigned char>(byte);
+		plain += c >= 0x20 && c < 0x7F && c != '"' && c != '\\' ? byte : '_';
+		if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+			|| std::string_view("!#$&+-.^_`|~").find(byte) != std::string_view::npos)
+			encoded += byte;
+		else {
+			encoded += '%';
+			encoded += digits[c >> 4];
+			encoded += digits[c & 0x0F];
+		}
+	}
+	m_headers.emplace_back("Content-Disposition", "attachment; filename=\"" + plain + "\"; filename*=UTF-8''" + encoded);
 }
 
 //*******************************************************************************************
@@ -525,7 +527,7 @@ private:
 			reply.m_status = 304;
 			return reply;
 		}
-		reply.m_headers.emplace_back("Content-Type", ContentType(file));
+		reply.m_headers.emplace_back("Content-Type", ibContentTypeOf(ibTextOf(file.filename())));
 		reply.m_body = std::move(data);
 		return reply;
 	}

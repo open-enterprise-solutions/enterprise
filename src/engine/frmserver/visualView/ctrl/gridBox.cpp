@@ -107,6 +107,10 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	// …and whether it takes edits NOW — the document's, read each time: a script that turns editing on or off on a sheet
 	// already on show (EnableEditing) is seen at the next frame, the sheet itself not read again.
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !m_gridDocument->GetSpreadsheet().IsEditable());
+	// …and how it goes on paper, said the same way: the client's printout asks the sheet it holds.
+	ibDataValue paper;
+	ibPrintParametersMemory::WriteNode(paper, m_gridDocument->GetSpreadsheet().GetPrintParameters());
+	state.SetField(ibProtocol::ibForm::ibSpreadsheet::PrintParameters, paper);
 
 	// WHAT THE SHEET IS TO ITS REPORT — read each time, never kept: a run under way, else the setting it was composed
 	// with against the one that composes now.

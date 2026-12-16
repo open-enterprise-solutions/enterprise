@@ -19,7 +19,9 @@
 #include "core/diagnostics/journal.h"   // ibJournalStopwatch / ibJournalInfo — what a read of a book cost, step by step
 
 #include "core/zip/zip.h"                // ibZipReader - the package, entry by entry
+#include "core/spreadsheet/spreadsheetObject.h"   // a document read whole — its sheet, and how it goes on paper
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -524,8 +526,92 @@ void GroupsFromLevels(const std::map<int, int>& level, const std::map<int, bool>
 	}
 }
 
+// A length in Excel's universal measure ("210mm", "21cm", "8.5in", "595pt") in millimetres; 0 — none it knows.
+int MillimetresOf(const ibString& measure)
+{
+	static const struct {
+		const ibChar* m_unit;
+		double m_millimetres;
+	} units[] = { { ibT("mm"), 1.0 }, { ibT("cm"), 10.0 }, { ibT("in"), 25.4 }, { ibT("pt"), 25.4 / 72 },
+		{ ibT("pc"), 25.4 / 6 }, { ibT("pi"), 25.4 / 6 } };
+
+	for (const auto& unit : units) {
+		ibString number;
+		double value = 0.0;
+		if (measure.EndsWith(unit.m_unit, &number) && number.ToCDouble(&value) && value > 0.0)
+			return static_cast<int>(value * unit.m_millimetres + 0.5);
+	}
+	return 0;
+}
+
+// ⭐ HOW THE SHEET GOES ON PAPER, as Excel keeps it — read over what printParams holds, so what the file leaves out
+// stays. The paper by its number (g_xlsxPapers) or its size; the turn; the margins, in inches; the scale a percent, or
+// a fit: sheetPr switches it on, pageSetup says the pages it fits to — 1 × 1 the page, 1 × 0 across, 0 × 1 down, more
+// pages than one each way the page, ours being one.
+void PaperOf(const ibXmlNode* worksheet, ibPrintParameters& printParams)
+{
+	if (const ibXmlNode* margins = ChildNamed(worksheet, ibT("pageMargins"))) {
+		const auto margin = [margins](const ibChar* side, int& millimetres) {
+			double inches = 0.0;
+			if (margins->GetAttribute(side, ibEmptyString).ToCDouble(&inches) && inches >= 0.0)
+				millimetres = static_cast<int>(inches * 25.4 + 0.5);
+		};
+		margin(ibT("left"), printParams.m_marginLeft);
+		margin(ibT("top"), printParams.m_marginTop);
+		margin(ibT("right"), printParams.m_marginRight);
+		margin(ibT("bottom"), printParams.m_marginBottom);
+	}
+
+	const ibXmlNode* setup = ChildNamed(worksheet, ibT("pageSetup"));
+	long scale = 100, across = 1, down = 1;
+	if (setup != nullptr) {
+		const int width = MillimetresOf(setup->GetAttribute(ibT("paperWidth"), ibEmptyString));
+		const int height = MillimetresOf(setup->GetAttribute(ibT("paperHeight"), ibEmptyString));
+		long code = 0;
+		if (width > 0 && height > 0) {
+			printParams.m_pageWidth = width;
+			printParams.m_pageHeight = height;
+		}
+		else if (setup->GetAttribute(ibT("paperSize"), ibEmptyString).ToLong(&code)) {
+			for (const ibXlsxPaper& paper : g_xlsxPapers) {
+				if (paper.m_code == code) {
+					printParams.m_pageWidth = paper.m_width;
+					printParams.m_pageHeight = paper.m_height;
+					break;
+				}
+			}
+		}
+
+		const ibString orientation = setup->GetAttribute(ibT("orientation"), ibEmptyString);
+		if (orientation == ibT("landscape"))
+			printParams.m_orientation = ibPageOrientation_Landscape;
+		else if (orientation == ibT("portrait"))
+			printParams.m_orientation = ibPageOrientation_Portrait;
+
+		setup->GetAttribute(ibT("scale"), ibT("100")).ToLong(&scale);
+		setup->GetAttribute(ibT("fitToWidth"), ibT("1")).ToLong(&across);
+		setup->GetAttribute(ibT("fitToHeight"), ibT("1")).ToLong(&down);
+	}
+
+	const ibXmlNode* properties = ChildNamed(worksheet, ibT("sheetPr"));
+	const ibXmlNode* fit = ChildNamed(properties, ibT("pageSetUpPr"));
+	if (fit != nullptr && BoolOf(fit, ibT("fitToPage"))) {
+		printParams.m_scale = across > 0 && down > 0 ? ibPrintScale_FitPage
+			: across > 0 ? ibPrintScale_FitWidth
+			: down > 0 ? ibPrintScale_FitHeight
+			: ibPrintScale_Actual;
+	}
+	else if (scale != 100) {
+		printParams.m_scale = ibPrintScale_Percent;
+		printParams.m_scalePercent = static_cast<int>(std::clamp<long>(scale, g_scalePercentMin, g_scalePercentMax));
+	}
+	else
+		printParams.m_scale = ibPrintScale_Actual;
+}
+
 int ReadSheet(const ibMemoryBuffer& bytes, const ibString& source, const std::vector<ibString>& strings,
-              const std::vector<XlsxStyle>& styles, ibSpreadsheetDescription& document, int topRow, ibJournalStopwatch& parsed)
+              const std::vector<XlsxStyle>& styles, ibSpreadsheetDescription& document, ibPrintParameters& printParams,
+              int topRow, ibJournalStopwatch& parsed)
 {
 	ibXmlDocument xml;
 	parsed.Resume();
@@ -559,6 +645,10 @@ int ReadSheet(const ibMemoryBuffer& bytes, const ibString& source, const std::ve
 
 	const double rowScale = s_defaultRowHeight / theirRow;
 	const double colScale = s_defaultColWidth / theirCol;
+
+	// How it goes on paper — the FIRST sheet's, as its frozen panes below: the document has one paper.
+	if (topRow == 0)
+		PaperOf(xml.GetRoot(), printParams);
 
 	for (ibXmlNode* node = xml.GetRoot()->GetChildren(); node != nullptr; node = node->GetNext()) {
 
@@ -773,7 +863,8 @@ int ReadSheet(const ibMemoryBuffer& bytes, const ibString& source, const std::ve
 
 } // namespace
 
-bool ibSheetFormatXlsx::Read(std::istream& input, ibSpreadsheetDescription& sheet) const
+// The workbook read: its sheets into one, how the first goes on paper into printParams.
+static bool ReadWorkbook(std::istream& input, ibSpreadsheetDescription& sheet, ibPrintParameters& printParams)
 {
 	// Its stages timed — what of a workbook takes the time (a debug build's journal).
 	ibJournalStopwatch unpacked, said, styled, filled, parsed, handed;
@@ -814,7 +905,7 @@ bool ibSheetFormatXlsx::Read(std::istream& input, ibSpreadsheetDescription& shee
 			continue;
 
 		const int top = topRow;
-		const int used = ReadSheet(part->second, part->first, strings, styles, read, topRow, parsed);
+		const int used = ReadSheet(part->second, part->first, strings, styles, read, printParams, topRow, parsed);
 		topRow += std::max(used, 1);
 
 		// ⭐ A PAGE STARTS WITH EVERY SHEET BUT THE FIRST — that is what makes the
@@ -835,5 +926,23 @@ bool ibSheetFormatXlsx::Read(std::istream& input, ibSpreadsheetDescription& shee
 	ibJournalInfo(ibT("sheet"), ibT("xlsx read: %u parts unpacked %lld ms, %u strings %lld ms, %u styles %lld ms, %d rows filled %lld ms (the XML parsed %lld ms), handed %lld ms"),
 		static_cast<unsigned>(parts.size()), unpacked.Ms(), static_cast<unsigned>(strings.size()), said.Ms(),
 		static_cast<unsigned>(styles.size()), styled.Ms(), topRow, filled.Ms(), parsed.Ms(), handed.Ms());
+	return true;
+}
+
+bool ibSheetFormatXlsx::Read(std::istream& input, ibSpreadsheetDescription& sheet) const
+{
+	ibPrintParameters printParams;
+	return ReadWorkbook(input, sheet, printParams);
+}
+
+bool ibSheetFormatXlsx::Read(std::istream& input, ibSpreadsheetObject& document) const
+{
+	// ⚠ Handed over once the workbook is read whole, the sheet MOVED (ReadWorkbook); its paper over our default.
+	ibSpreadsheetDescription sheet;
+	ibPrintParameters printParams;
+	if (!ReadWorkbook(input, sheet, printParams))
+		return false;
+	document.GetSpreadsheetDesc() = std::move(sheet);
+	document.SetPrintParameters(printParams);
 	return true;
 }

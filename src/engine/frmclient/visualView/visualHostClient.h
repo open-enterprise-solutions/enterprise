@@ -181,7 +181,7 @@ public:
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
 	virtual bool OnClose(bool deleteWindow = true) override;
 
-	virtual wxPrintout* OnCreatePrintout() override;
+	virtual ibPrintout* OnCreatePrintout() override;
 
 #if wxUSE_MENUS
 	virtual wxMenuBar* CreateMenuBar() const override;

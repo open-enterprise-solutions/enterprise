@@ -30,6 +30,7 @@
 #include "frmserver/mcp/mcpDebugBridge.h"
 
 #include "core/utils/base64.h"   // ibBase64 — the picture, written into the answer's text
+#include "core/fileKind.h"   // ibContentTypeOf — what the picture is announced as
 
 namespace {
 
@@ -170,7 +171,7 @@ public:
 		ibString image;
 		ibBase64::Append(image, png.GetData(), png.GetDataLen());
 		result.SetValue(ibT("image"), image);
-		result.SetValue(ibT("imageType"), ibString(format.IsSameAs(ibT("jpeg"), false) ? ibT("image/jpeg") : ibT("image/png")));
+		result.SetValue(ibT("imageType"), ibString::FromUTF8(ibContentTypeOf(ibT("screen.") + format)));
 		result.AddField(ibT("bytes"), ibDataValue::Int((std::int64_t)png.GetDataLen()));
 
 		// ⭐⭐ WHAT THEY WERE POINTING AT. Somebody who cannot say what is wrong CAN click on it, and

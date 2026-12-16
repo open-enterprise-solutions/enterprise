@@ -15,6 +15,7 @@
 #include "core/guid.h"
 #include "core/stringUtils.h"   // ibStringCaseFoldLess — the parameters are matched without case
 #include "core/description/spreadsheetDescription.h"
+#include "core/print/printParameters.h"   // ibPrintParameters — how it goes on paper, held beside the sheet, never written with it
 
 #include <map>
 #include <memory>
@@ -129,6 +130,16 @@ public:
 	//printer
 	const ibString& GetPrinterName() const { return m_docPrinterName; }
 	void SetPrinterName(const ibString& strPrinterName) { m_docPrinterName = strPrinterName; }
+
+	// How the sheet goes on paper — its paper, orientation, margins and scale: the printout and the PDF. The document's,
+	// as its printer is; not kept with its cells, and nothing on screen changes.
+	const ibPrintParameters& GetPrintParameters() const { return m_printParameters; }
+	void SetPrintParameters(const ibPrintParameters& printParams) { m_printParameters = printParams; }
+
+	// The name a person's print settings are kept under (the settings storage's Print shelf): set, the ones kept come
+	// back into the description; set in the print window's Page Setup, those are kept. Empty — none kept.
+	const ibString& GetPrintParametersKey() const { return m_printParametersKey; }
+	void SetPrintParametersKey(const ibString& printParametersKey) { m_printParametersKey = printParametersKey; }
 
 	//area
 	ibSpreadsheetDescription GetArea(int rowLeft, int rowRight, int colTop = -1, int colBottom = -1);
@@ -338,6 +349,10 @@ private:
 
 	//printer
 	ibString m_docPrinterName;
+
+	// on paper
+	ibPrintParameters m_printParameters;
+	ibString m_printParametersKey;
 
 	// assoc with unique id
 	ibGuid m_docGuid;

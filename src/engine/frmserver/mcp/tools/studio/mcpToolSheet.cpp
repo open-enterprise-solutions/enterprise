@@ -2445,19 +2445,9 @@ public:
 		const ibSheetFormat* format = ibSheetFormatFor(fileName);
 
 		if (format == nullptr || !format->CanWrite()) {
-
 			// The list is the registry's, so it grows by itself — same as on the reading side.
-			ibString writable;
-			for (const ibSheetFormat* known : ibSheetFormats()) {
-				if (known == nullptr || !known->CanWrite())
-					continue;
-				if (!writable.IsEmpty())
-					writable << ibT(", ");
-				writable << known->GetExtension();
-			}
-
 			refusal = ibString::Format(
-				ibMcpText("Nothing here writes '%s'. These can be written: %s."), fileName, writable);
+				ibMcpText("Nothing here writes '%s'. These can be written: %s."), fileName, ibSheetFormatSaveExtensions());
 			return false;
 		}
 

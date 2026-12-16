@@ -915,7 +915,7 @@ bool ibFrontendView::OnClose(bool WXUNUSED(deleteWindow))
 // OnDraw — and OnDraw is empty in every view of this tree — so a view that prints nothing of its own
 // sent one clean page to the printer. A view with something to print says so by overriding this; the
 // manager tells the person when there is nothing (ibFrontendDocManager::OnPrint / OnPreview).
-wxPrintout *ibFrontendView::OnCreatePrintout()
+ibPrintout *ibFrontendView::OnCreatePrintout()
 {
     return nullptr;
 }
@@ -957,12 +957,9 @@ wxBEGIN_EVENT_TABLE(ibFrontendDocManager, wxEvtHandler)
 #if wxUSE_PRINTING_ARCHITECTURE
     EVT_MENU(wxID_PRINT, ibFrontendDocManager::OnPrint)
     EVT_MENU(wxID_PREVIEW, ibFrontendDocManager::OnPreview)
-    EVT_MENU(wxID_PRINT_SETUP, ibFrontendDocManager::OnPageSetup)
 
     EVT_UPDATE_UI(wxID_PRINT, ibFrontendDocManager::OnUpdateDisableIfNoDoc)
     EVT_UPDATE_UI(wxID_PREVIEW, ibFrontendDocManager::OnUpdateDisableIfNoDoc)
-    // NB: we keep "Print setup" menu item always enabled as it can be used
-    //     even without an active document
 #endif // wxUSE_PRINTING_ARCHITECTURE
 
     EVT_MENU(wxID_FIND, ibFrontendDocManager::OnFindDialog)
@@ -1227,7 +1224,7 @@ void ibFrontendDocManager::OnMRUFileNotExist(unsigned n, const wxString& filenam
 
 #if wxUSE_PRINTING_ARCHITECTURE
 
-#include "deskgui/docview/print/printPreview.h"   // ibPrintPreviewFrame — the preview with "Fit to page width"
+#include "deskgui/docview/print/printPreview.h"   // ibPrintPreviewFrame — the print window: the pages, Print, Page Setup
 
 // 🛑 SAID, not skipped: Print and Preview used to return quietly when the view had nothing to put on
 // paper, and a Print that does nothing reads as a Print that broke (2026-09-22). Through the one modal
@@ -1240,54 +1237,33 @@ static void ShowNothingToPrint()
             _("Print"), wxOK | wxICON_INFORMATION);
 }
 
+// ⭐ PRINT PRINTS (Max, 2026-12-16: «печать - это запускается печать по умолчанию, и документ уже печатает с учетом
+// настроек»): the system's printer dialog - the printer, the copies, the pages, the one each of the three systems has
+// - and the document on its own paper, as the print window's Page Setup left it. The pages to look at first are
+// Print preview's (OnPreview).
 void ibFrontendDocManager::OnPrint(wxCommandEvent& WXUNUSED(event))
 {
     ibFrontendView *view = GetAnyUsableView();
     if (!view)
         return;
 
-    wxPrintout *printout = view->OnCreatePrintout();
+    const std::unique_ptr<ibPrintout> printout(view->OnCreatePrintout());
     if (!printout)
     {
         ShowNothingToPrint();
         return;
     }
-    // The page as the preview was last left - fitted to its width or not (Max, 2026-09-22: printing from
-    // the menu keeps the choice made in the preview).
-    ibPrintPreviewFrame::ApplyFitToPageWidth(printout);
-    if (printout)
-    {
-        wxPrintDialogData printDialogData(m_pageSetupDialogData.GetPrintData());
-        wxPrinter printer(&printDialogData);
-        // wxPrinter::Print needs a real wxWindow* parent; view->GetFrame()
-        // returns wxWindow* (ibWebWindow* on web, not a wxWindow).
-        // Use the process top window — it's wxWindow* on both builds and
-        // works as a generic native modal parent.
-        printer.Print(wxTheApp ? wxTheApp->GetTopWindow() : nullptr,
-                      printout, true);
 
-        delete printout;
-    }
+    wxPrintDialogData printDialogData(m_pageSetupDialogData.GetPrintData());
+    printout->ApplyPrintParameters(printDialogData.GetPrintData());
+    wxPrinter printer(&printDialogData);
+    // wxPrinter::Print needs a real wxWindow parent, and view->GetFrame() is a web window on the web: the process's
+    // top window is a wxWindow on both builds. wx lends the printout, it does not own it.
+    printer.Print(wxTheApp->GetTopWindow(), printout.get(), true);
 }
 
-void ibFrontendDocManager::OnPageSetup(wxCommandEvent& WXUNUSED(event))
-{
-    wxPageSetupDialog dlg(wxTheApp->GetTopWindow(), &m_pageSetupDialogData);
-    if ( dlg.ShowModal() == wxID_OK )
-    {
-        m_pageSetupDialogData = dlg.GetPageSetupData();
-    }
-}
-
-ibPrintPreviewFrame* ibFrontendDocManager::CreatePreviewFrame(wxPrintPreviewBase* preview,
-                                                      wxWindow *parent,
-                                                      const wxString& title)
-{
-    // The platform's own preview window - wx's on the theme's windows, with "Fit to page width" for a printout
-    // that can be fitted (printPreview.h).
-    return new ibPrintPreviewFrame(preview, parent, title);
-}
-
+// ONE PRINT WINDOW (2026-12-16): the pages, Print - the printer's dialog - and Page Setup, the dialog of the paper,
+// its turn, the margins, a sheet's scale; the program's page setup is what it starts from for a text.
 void ibFrontendDocManager::OnPreview(wxCommandEvent& WXUNUSED(event))
 {
     wxBusyCursor busy;
@@ -1295,27 +1271,20 @@ void ibFrontendDocManager::OnPreview(wxCommandEvent& WXUNUSED(event))
     if (!view)
         return;
 
-    wxPrintout *printout = view->OnCreatePrintout();
+    ibPrintout *printout = view->OnCreatePrintout();
     if (printout)
     {
         wxPrintDialogData printDialogData(m_pageSetupDialogData.GetPrintData());
 
         // Pass two printout objects: for preview, and possible printing.
-        wxPrintPreviewBase *
-            preview = new wxPrintPreview(printout,
-                                         view->OnCreatePrintout(),
-                                         &printDialogData);
-        if ( !preview->IsOk() )
+        ibPrintPreviewFrame* frame = CreatePreviewFrame(printout, view->OnCreatePrintout(), printDialogData,
+                                                        wxTheApp->GetTopWindow(),
+                                                        _("Print"));
+        if ( !frame )
         {
-            delete preview;
             ibJournalError(wxT("docview"), _("Print preview creation failed."));
             return;
         }
-
-        ibPrintPreviewFrame* frame = CreatePreviewFrame(preview,
-                                                        wxTheApp->GetTopWindow(),
-                                                        _("Print Preview"));
-        wxCHECK_RET( frame, "should create a print preview frame" );
 
         // Centred once it has its size - Initialize sizes it to the page.
         frame->Initialize();
@@ -1325,6 +1294,23 @@ void ibFrontendDocManager::OnPreview(wxCommandEvent& WXUNUSED(event))
     else
         ShowNothingToPrint();
 }
+
+ibPrintPreviewFrame* ibFrontendDocManager::CreatePreviewFrame(ibPrintout* printout, ibPrintout* forPrinting,
+                                                      wxPrintDialogData& printDialogData,
+                                                      wxWindow *parent,
+                                                      const wxString& title)
+{
+    // The platform's own print window - wx's preview on the theme's windows, Page Setup a button of its bar
+    // (printPreview.h).
+    wxPrintPreviewBase* const preview = new wxPrintPreview(printout, forPrinting, &printDialogData);
+    if (!preview->IsOk())
+    {
+        delete preview;
+        return nullptr;
+    }
+    return new ibPrintPreviewFrame(preview, printout, forPrinting, parent, title);
+}
+
 #endif // wxUSE_PRINTING_ARCHITECTURE
 
 void ibFrontendDocManager::OnUndo(wxCommandEvent& event)
@@ -2275,7 +2261,7 @@ wxString GetAppropriateTitle(const ibFrontendView *view, const wxString& titleGi
 } // anonymous namespace
 
 ibDocPrintout::ibDocPrintout(ibFrontendView *view, const wxString& title)
-             : wxPrintout(GetAppropriateTitle(view, title))
+             : ibPrintout(GetAppropriateTitle(view, title))
 {
     m_printoutView = view;
 }

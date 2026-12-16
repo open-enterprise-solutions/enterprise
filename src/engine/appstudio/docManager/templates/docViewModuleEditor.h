@@ -24,7 +24,7 @@ public:
 	virtual void OnUpdate(ibFrontendView* sender, wxObject* hint = nullptr) override;
 	virtual bool OnClose(bool deleteWindow = true) override;
 
-	virtual wxPrintout* OnCreatePrintout() override;
+	virtual ibPrintout* OnCreatePrintout() override;
 	virtual void OnCreateToolbar(ibAuiToolBar* toolbar) override;
 
 	ibCodeEditor* GetCodeEditor() const { return m_codeEditor; }

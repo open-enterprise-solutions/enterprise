@@ -88,9 +88,10 @@ public:
 	// --- the transport ----------------------------------------------------
 	// ⭐ ONE MESSAGE IN, ITS ANSWER OUT, as the transport heard it: the JSON and the headers MCP mirrors it
 	// into — and `status`, the HTTP status to carry the answer with, the protocol's verdict. The transport
-	// knows none of what they mean. An empty message asks the headers alone.
+	// knows none of what they mean. An empty message asks the headers alone. `filesAddress` — where a file an answer
+	// hands the person is taken from, the transport's own (ibMcpWireHeaders::m_filesAddress); empty, none.
 	ibString Call(const ibString& message, const ibString& protocolVersion, const ibString& method,
-		const ibString& name, std::int32_t& status);
+		const ibString& name, const ibString& filesAddress, std::int32_t& status);
 
 	// A TRANSPORT CAME: `told` is how what is said unasked reaches it, called on whichever thread says it,
 	// and sent in the order said. Empty — it went, and nothing listens.

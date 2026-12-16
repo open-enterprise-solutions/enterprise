@@ -770,19 +770,15 @@ void ibSpreadsheetObject::DeleteDrawing(int idx)
 // third format changes neither this function nor the file dialog that offers them.
 //
 // ⚠ THE READER FILLS A COPY and this document is replaced only once it succeeded: a
-// caller told `false` must be free to keep the document it had.
+// caller told `false` must be free to keep the document it had. Read whole — the sheet,
+// and how it goes on paper where the file says it (ibSheetFormat::Read over the document).
 bool ibSpreadsheetObject::LoadFromFile(const ibString& strFileName)
 {
 	const ibSheetFormat* format = ibSheetFormatFor(strFileName);
 	if (format == nullptr)
 		return false;   // a name nothing here reads — said plainly, not guessed at
 
-	ibSpreadsheetDescription read;
-	if (!format->ReadFile(strFileName, read))
-		return false;
-
-	m_spreadsheetDesc = read;
-	return true;
+	return format->ReadFile(strFileName, *this);
 }
 
 bool ibSpreadsheetObject::SaveToFile(const ibString& strFileName)
@@ -793,7 +789,8 @@ bool ibSpreadsheetObject::SaveToFile(const ibString& strFileName)
 	if (format == nullptr)
 		return false;
 
-	return format->WriteFile(strFileName, m_spreadsheetDesc);
+	// The document whole: a format of pages reads how it goes on paper too (GetPrintParameters).
+	return format->WriteFile(strFileName, *this);
 }
 
 #pragma endregion 

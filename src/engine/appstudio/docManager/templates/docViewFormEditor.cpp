@@ -156,7 +156,7 @@ bool ibFormEditView::OnClose(bool deleteWindow)
 #include "frmclient/win/editor/textEditor/textEditorPrintOut.h"
 #include "appstudio/win/editor/visualEditor/printout/formPrintOut.h"
 
-wxPrintout* ibFormEditView::OnCreatePrintout()
+ibPrintout* ibFormEditView::OnCreatePrintout()
 {
 	if (m_visualNotebook->GetSelection() == wxNOTEBOOK_PAGE_CODE_EDITOR)
 		return new ibTextEditorPrintout(m_visualNotebook->GetCodeEditor(), m_viewDocument->GetTitle());

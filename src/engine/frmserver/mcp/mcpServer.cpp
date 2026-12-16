@@ -24,6 +24,9 @@
 #include "backend/metadataApplication.h"
 #include "backend/session/session.h"
 #include "backend/session/workerPool.h"             // the queue of the session's tasks
+#include "backend/settings/settingsDownload.h"      // a file handed over, kept for its link
+#include "core/fileKind.h"                          // …and announced as what it is
+#include "core/utils/base64.h"                      // …or carried inside the answer
 
 #include <algorithm>
 #include <chrono>
@@ -233,7 +236,7 @@ ibMcpServer::~ibMcpServer()
 }
 
 ibString ibMcpServer::Call(const ibString& message, const ibString& protocolVersion, const ibString& method,
-	const ibString& name, std::int32_t& status)
+	const ibString& name, const ibString& filesAddress, std::int32_t& status)
 {
 	status = 200;
 
@@ -264,6 +267,7 @@ ibString ibMcpServer::Call(const ibString& message, const ibString& protocolVers
 	wire.m_protocolVersion = protocolVersion;
 	wire.m_method          = method;
 	wire.m_name            = name;
+	wire.m_filesAddress    = filesAddress;
 
 	// 🛑 THE VERDICT IS ASKED FOR, NOT RECOGNISED. The first version read the status out
 	// of the emitted JSON by looking for `"code":-32020` — and got 200 on every refusal,
@@ -2183,6 +2187,59 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 				}
 			}
 
+			// ⭐⭐ A FILE TRAVELS AS A FILE (compose_run's `file`): a report for the PERSON, not text for the model. Where the
+			// transport has an address of its own (the base's assistant address — claude.ai) the bytes are kept for a day and
+			// the answer carries a link to them (ibSaveDownload): the model reads a line, the person's browser takes the
+			// file. With none (the person's own machine) they travel inside the answer, as a resource. Either way the text
+			// says what was handed over — its name, its kind, its size, its link — and not its bytes.
+			std::shared_ptr<ibDataNode> handed;
+			if (ok) {
+				auto file = payload.FindField(ibT("file"));
+				if (file && file->Kind() == ibDataKind::Child) {
+					const ibDataNode     made     = *file->AsChild();
+					const ibString       fileName = made.GetValue<ibString>(ibT("name"));
+					const ibMemoryBuffer data     = made.GetValue<ibMemoryBuffer>(ibT("data"));
+					const ibString       mimeType = ibString::FromUTF8(ibContentTypeOf(fileName));
+
+					std::shared_ptr<ibDataNode> said = std::make_shared<ibDataNode>();
+					said->SetValue(ibT("name"), fileName);
+					said->SetValue(ibT("mimeType"), mimeType);
+					said->AddField(ibT("bytes"), ibDataValue::Int((std::int64_t)data.GetDataLen()));
+
+					ibGuid id;
+					if (!headers.m_filesAddress.IsEmpty() && !ibSaveDownload(fileName, data, id)) {
+						// ⚠ NOT CARRIED INSIDE INSTEAD: through an address the bytes would land in the model's reading, at the
+						// price of text — the very cost the link is for. Said, and handed over nowhere.
+						said->SetValue(ibT("note"), ibMcpText("The file was made, but this base could not keep it for its link "
+							"(no settings storage). Read the rows instead: run again without `file`."));
+					}
+					else if (!headers.m_filesAddress.IsEmpty()) {
+						const ibString link = headers.m_filesAddress + id.str();
+						handed = std::make_shared<ibDataNode>();
+						handed->SetValue(ibT("type"), ibString(ibT("resource_link")));
+						handed->SetValue(ibT("uri"), link);
+						handed->SetValue(ibT("name"), fileName);
+						handed->SetValue(ibT("mimeType"), mimeType);
+						said->SetValue(ibT("link"), link);
+						said->SetValue(ibT("note"),
+							ibMcpText("Give the person this link: it opens the file. It works for a day."));
+					}
+					else {
+						ibString blob;
+						ibBase64::Append(blob, data.GetData(), data.GetDataLen());
+						std::shared_ptr<ibDataNode> resource = std::make_shared<ibDataNode>();
+						resource->SetValue(ibT("uri"), ibT("file:///") + fileName);
+						resource->SetValue(ibT("mimeType"), mimeType);
+						resource->SetValue(ibT("blob"), blob);
+						handed = std::make_shared<ibDataNode>();
+						handed->SetValue(ibT("type"), ibString(ibT("resource")));
+						handed->AddField(ibT("resource"), ibDataValue::Child(resource));
+					}
+					payload.RemoveField(ibT("file"));
+					payload.AddField(ibT("file"), ibDataValue::Child(said));
+				}
+			}
+
 			// ⭐⭐ WHAT IS SAID TO THE MODEL BESIDE THE ANSWER - the person's messages and the reminders below, each
 			// under its name. They go INTO the answer's text (see where it is written): a field beside `content` is
 			// one a client need not hand its model, and a content block of its own broke the JSON of a client that
@@ -2358,6 +2415,8 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 			std::vector<ibDataValue> blocks = { ibDataValue::Child(content) };
 			if (picture != nullptr)
 				blocks.push_back(ibDataValue::Child(picture));
+			if (handed != nullptr)
+				blocks.push_back(ibDataValue::Child(handed));
 
 			ibDataNode result;
 			result.AddField(ibT("content"), ibDataValue::Array(blocks));

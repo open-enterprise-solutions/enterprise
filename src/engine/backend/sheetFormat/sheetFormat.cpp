@@ -4,7 +4,7 @@
 #include <istream>
 #include <ostream>
 
-bool ibSheetFormatReadTempFile(const ibString& id, ibSpreadsheetDescription& sheet)
+bool ibSheetFormatReadTempFile(const ibString& id, ibSpreadsheetObject& document)
 {
 	ibTempFile file(id);
 	const ibSheetFormat* const format = file.IsOpened() ? ibSheetFormatFor(file.GetName()) : nullptr;
@@ -13,10 +13,10 @@ bool ibSheetFormatReadTempFile(const ibString& id, ibSpreadsheetDescription& she
 
 	ibTempFileReader reader(file);
 	std::istream input(&reader);
-	return format->Read(input, sheet);
+	return format->Read(input, document);
 }
 
-bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetDescription& sheet)
+bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetObject& document)
 {
 	ibTempFile file;
 	if (!file.Create(id, true))
@@ -27,5 +27,5 @@ bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetDescripti
 
 	ibTempFileWriter writer(file);
 	std::ostream output(&writer);
-	return format->Write(output, sheet) && writer.Finish();
+	return format->Write(output, document) && writer.Finish();
 }

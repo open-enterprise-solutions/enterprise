@@ -39,7 +39,7 @@ private:
 	void OnPaste(wxCommandEvent& WXUNUSED(event)) { m_gridEditor->Paste(); }
 	void OnSelectAll(wxCommandEvent& WXUNUSED(event)) { m_gridEditor->SelectAll(); }
 
-	virtual wxPrintout* OnCreatePrintout() override;
+	virtual ibPrintout* OnCreatePrintout() override;
 	virtual void OnCreateToolbar(ibAuiToolBar* toolbar) override;
 
 	void OnMenuEvent(wxCommandEvent& event);

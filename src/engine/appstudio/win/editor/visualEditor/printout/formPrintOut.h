@@ -1,16 +1,16 @@
 #ifndef _FORM_PRINTOUT_H__
 #define _FORM_PRINTOUT_H__
 
-#include <wx/print.h>
+#include "deskgui/docview/print/printout.h"
 #include "frmclient/visualView/visualHostClient.h"
 
-class ibFormPrintout : public wxPrintout
+class ibFormPrintout : public ibPrintout
 {
 	wxMemoryDC m_formMemoryDC;
 	ibVisualHostClient* m_visualHost;
 
 public:
-	ibFormPrintout(ibVisualHostClient* visualHost, const wxString& title) : wxPrintout(title),
+	ibFormPrintout(ibVisualHostClient* visualHost, const wxString& title) : ibPrintout(title),
 		m_visualHost(visualHost)
 	{
 		// save the display before it is clobbered by the print preview

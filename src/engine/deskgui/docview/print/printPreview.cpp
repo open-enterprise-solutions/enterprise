@@ -1,19 +1,23 @@
 /////////////////////////////////////////////////////////////////////////////
 // Name:        deskgui/docview/print/printPreview.cpp
-// Purpose:     the print preview window, its canvas and its bar with "Fit to page width" - FORKED from wx's
+// Purpose:     the print window: its settings, its canvas and its bar of the pages - FORKED from wx's
 //              (src/common/prntbase.cpp: wxPrintPreviewBase, wxPreviewCanvas, wxPreviewControlBar, wxPreviewFrame)
 /////////////////////////////////////////////////////////////////////////////
 
 #include "printPreview.h"
 
+#include "core/print/printParameters.h"   // ibPrintParameters - what Page Setup edits
+#include "deskgui/artProvider.h"   // wxART_ADVANCED - the gear of Page Setup
 #include "deskgui/univ/colourScheme.h"
+#include "deskgui/univ/dialog.h"   // ibDialog - Page Setup's
 #include "deskgui/univ/messageDialog.h"   // ibMessageBox - a page that could not be rendered
 #include "deskgui/univ/panel.h"
 #include "deskgui/univ/scrolwin.h"
 #include "deskgui/univ/theme.h"
 #include "deskgui/univ/ctrl/bmpButton.h"
-#include "deskgui/univ/ctrl/checkBox.h"
+#include "deskgui/univ/ctrl/button.h"
 #include "deskgui/univ/ctrl/choice.h"
+#include "deskgui/univ/ctrl/spinCtrl.h"
 #include "deskgui/univ/ctrl/staticText.h"
 #include "deskgui/univ/ctrl/textCtrl.h"
 
@@ -26,22 +30,6 @@
 #endif
 
 #include <algorithm>
-
-// The choice outlives the window it was made in: the next preview of this session opens the way the last
-// one was left. A plain flag - nothing here is a toolkit object, so a file-scope static is safe.
-static bool s_fitToPageWidth = false;
-
-namespace {
-
-// The printout told whether to fit, when it can be; handed back either way.
-wxPrintout* FitPrintoutToPageWidth(wxPrintout* printout, bool fit)
-{
-	if (ibFitToPageWidthPrintout* fits = dynamic_cast<ibFitToPageWidthPrintout*>(printout))
-		fits->SetFitToPageWidth(fit);
-	return printout;
-}
-
-} // namespace
 
 //----------------------------------------------------------------------------
 // ibPrintPreview
@@ -56,14 +44,14 @@ wxPrintout* FitPrintoutToPageWidth(wxPrintout* printout, bool fit)
 class ibPrintPreview {
 public:
 
-	explicit ibPrintPreview(wxPrintPreviewBase* preview);
+	ibPrintPreview(wxPrintPreviewBase* preview, ibPrintout* printout, ibPrintout* forPrinting);
 
 	void SetCanvas(ibPrintPreviewCanvas* canvas) { m_previewCanvas = canvas; }
 	void SetFrame(ibPrintPreviewFrame* frame) { m_previewFrame = frame; }
 	ibPrintPreviewFrame* GetFrame() const { return m_previewFrame; }
 
-	wxPrintout* GetPrintout() const { return m_preview->GetPrintout(); }
-	wxPrintout* GetPrintoutForPrinting() const { return m_preview->GetPrintoutForPrinting(); }
+	ibPrintout* GetPrintout() const { return m_printout; }
+	ibPrintout* GetPrintoutForPrinting() const { return m_printoutForPrinting; }
 
 	void SetCurrentPage(int pageNum);
 	int GetCurrentPage() const { return m_currentPage; }
@@ -73,11 +61,14 @@ public:
 	void SetZoom(int percent);
 	int GetZoom() const { return m_currentZoom; }
 
-	// Fitted to the page's width or not - the session's choice, both printouts told, and the pages laid out again from
-	// the first: a printout lays them out as it is prepared (OnPreparePrinting), which the next render does again. wx's
-	// preview prepares a printout once and has no way to be told the pages changed - the window was built anew round
-	// twins of the printouts for it (2026-09-22).
-	void SetFitToPageWidth(bool fit);
+	// HOW THIS PRINTING GOES ON PAPER - a sheet's printouts' (both told: its document keeps its own), or the program's
+	// page a text is printed on. The paper measured again for the printer when it or its turn changed, and the pages
+	// laid out again from the first: a printout lays them out as it is prepared (OnPreparePrinting), which the next
+	// render does again. wx's preview prepares a printout once and has no way to be told the pages changed - the window
+	// was built anew round twins of the printouts for it (2026-09-22).
+	const ibPrintParameters& GetPrintParameters() const { return m_printParams; }
+	void SetPrintParameters(const ibPrintParameters& printParams);
+	// a sheet's printout - it has a scale; a text's has none
 
 	// The paper on the canvas, the page's bitmap over it
 	bool PaintPage(wxDC& dc);
@@ -87,10 +78,17 @@ public:
 	void AdjustScrollbars();
 	void UpdateOnDPIChanged();
 
-	// The printout for printing printed, the printer's dialog first - as wx's preview prints it, over the theme's frame
+	// The printout for printing printed, the printer's dialog first - the printer, the copies, the pages are the
+	// system's, the paper as the settings say it - and the window closed once it is
 	bool Print();
 
 private:
+
+	// The page as wx's preview measures it for the printer (DetermineScaling), read back from the printout it told:
+	// its size in the printer's pixels, and their scale on the screen at 100%
+	void MeasurePage();
+	// The pages laid out again from the first: counted anew, the one shown may not be among them
+	void LayOutPages();
 
 	// Where the paper and its printable part stand on the canvas
 	void CalcRects(wxRect& pageRect, wxRect& paperRect) const;
@@ -102,8 +100,13 @@ private:
 	bool RenderPageIntoDC(wxDC& dc, int pageNum);
 
 	const std::unique_ptr<wxPrintPreviewBase> m_preview;
+	// …and the two printouts it holds, as ours: the preview's and the printer's
+	ibPrintout* const m_printout;
+	ibPrintout* const m_printoutForPrinting;
 	ibPrintPreviewCanvas* m_previewCanvas = nullptr;
 	ibPrintPreviewFrame* m_previewFrame = nullptr;
+
+	ibPrintParameters m_printParams;
 
 	wxBitmap m_previewBitmap;
 	bool m_previewFailed = false;
@@ -153,11 +156,11 @@ private:
 // ibPrintPreviewControlBar
 //----------------------------------------------------------------------------
 
-// FORKED from wxPreviewControlBar: the bar above the canvas, of the theme's controls - Print when there is a printout
-// to print, the pages (first, previous, the page's number of how many, next, last), the zoom, "Fit to page width" for a
-// printout that can be fitted, and Close at the right edge. wx's controls of the page's number (wxPrintPageTextCtrl,
-// wxPrintPageMaxCtrl) are a field and a label of the bar's. Not kept: the line it drew along its bottom - the canvas
-// below is the desktop's colour - and the choice of buttons (wx's flags).
+// FORKED from wxPreviewControlBar: the bar above the canvas, of the theme's controls - the pages (first, previous, the
+// page's number of how many, next, last) and the zoom; Print and Page Setup before them, Close at its end. wx's
+// controls of the page's number (wxPrintPageTextCtrl, wxPrintPageMaxCtrl) are a field and a label of the bar's. Not
+// kept: the line it drew along its bottom - the canvas below is the desktop's colour - and the choice of buttons (wx's
+// flags).
 class ibPrintPreviewControlBar : public ibPanel {
 public:
 
@@ -177,11 +180,13 @@ public:
 	void OnPrevious();
 	void OnFirst();
 	void OnLast();
-	void OnPrint();
 	void DoZoomIn();
 	void DoZoomOut();
 
 private:
+
+	// the parameters of this printing in their dialog; OK lays the pages out again by them
+	void OnPageSetup();
 
 	void DoGotoPage(int page);
 	// the number in the field taken - on Enter, or as the field is left: a page of the printout is gone to, anything
@@ -203,16 +208,67 @@ private:
 };
 
 //----------------------------------------------------------------------------
+// ibPrintParametersDialog
+//----------------------------------------------------------------------------
+
+// PAGE SETUP - the parameters of this printing in a dialog of their own, opened from the print window's bar (Max,
+// 2026-12-16: the settings beside the pages crowded them, a button was what he meant): the paper by its name or its
+// millimetres, its turn, the margins, and the scale - as it is, fitted to the page's width, its height or both, or a
+// percent. OK lays the pages out again by them. A sheet's are that printing's, its document keeps its own; a text's are
+// the program's page, as Page Setup's always were. The printer, the copies and the pages are the system's print
+// dialog's, the bar's Print opens it: wx lists no printers on every system.
+class ibPrintParametersDialog : public ibDialog {
+public:
+
+	ibPrintParametersDialog(wxWindow* parent, const ibPrintParameters& printParams);
+
+	// as the fields say them, once OK has closed it
+	const ibPrintParameters& GetPrintParameters() const { return m_printParams; }
+
+private:
+
+	// the fields as the parameters say them
+	void ShowPrintParameters();
+	// …and the parameters as the fields say them; a paper chosen by its name is its millimetres
+	void OnPrintParameters(bool byPaperName);
+
+	ibPrintParameters m_printParams;
+
+	ibChoice* m_pageSize = nullptr;   // g_pageSizes, then Custom
+	ibSpinCtrl* m_pageWidth = nullptr;
+	ibSpinCtrl* m_pageHeight = nullptr;
+	ibChoice* m_orientation = nullptr;
+	ibSpinCtrl* m_marginLeft = nullptr;
+	ibSpinCtrl* m_marginTop = nullptr;
+	ibSpinCtrl* m_marginRight = nullptr;
+	ibSpinCtrl* m_marginBottom = nullptr;
+	ibChoice* m_scale = nullptr;   // ibPrintScale's order
+	ibSpinCtrl* m_scalePercent = nullptr;
+};
+
+//----------------------------------------------------------------------------
 // ibPrintPreview
 //----------------------------------------------------------------------------
 
-ibPrintPreview::ibPrintPreview(wxPrintPreviewBase* preview)
-	: m_preview(preview)
+ibPrintPreview::ibPrintPreview(wxPrintPreviewBase* preview, ibPrintout* printout, ibPrintout* forPrinting)
+	: m_preview(preview), m_printout(printout), m_printoutForPrinting(forPrinting)
 {
 	m_topMargin =
 	m_leftMargin = wxRound(2 * wxSizerFlags::GetDefaultBorderFractional());
 
-	// The page as wx's preview measured it for the printer, read back from the printout it told.
+	// A sheet's description, as its document says it; a text's, the program's page (ibPrintout).
+	m_printParams = m_printout->GetPrintParameters();
+
+	// wx's preview measured the page as it was made - on the program's paper; the printing's is the description's.
+	// Nothing is laid out yet (that waits for the first page to be rendered), so measuring again now is in time.
+	m_printout->ApplyPrintParameters(m_preview->GetPrintDialogData().GetPrintData());
+	MeasurePage();
+}
+
+void ibPrintPreview::MeasurePage()
+{
+	m_preview->DetermineScaling();
+
 	wxPrintout* const printout = GetPrintout();
 	printout->GetPageSizePixels(&m_pageWidth, &m_pageHeight);
 
@@ -225,11 +281,24 @@ ibPrintPreview::ibPrintPreview(wxPrintPreviewBase* preview)
 		m_previewScaleX = float(screenX) / printerX;
 		m_previewScaleY = float(screenY) / printerY;
 	}
+}
 
-	// The session's last choice, on the printouts - nothing is laid out yet (that waits for the first page to be
-	// rendered), so telling them now is in time.
-	FitPrintoutToPageWidth(GetPrintout(), s_fitToPageWidth);
-	FitPrintoutToPageWidth(GetPrintoutForPrinting(), s_fitToPageWidth);
+void ibPrintPreview::SetPrintParameters(const ibPrintParameters& printParams)
+{
+	const bool paperTurned = printParams.m_pageWidth != m_printParams.m_pageWidth
+		|| printParams.m_pageHeight != m_printParams.m_pageHeight || printParams.m_orientation != m_printParams.m_orientation;
+	m_printParams = printParams;
+
+	m_printout->SetPrintParameters(printParams);
+	if (m_printoutForPrinting != nullptr)
+		m_printoutForPrinting->SetPrintParameters(printParams);
+
+	if (paperTurned) {
+		m_printout->ApplyPrintParameters(m_preview->GetPrintDialogData().GetPrintData());
+		MeasurePage();
+	}
+
+	LayOutPages();
 }
 
 void ibPrintPreview::SetCurrentPage(int pageNum)
@@ -266,14 +335,8 @@ void ibPrintPreview::SetZoom(int percent)
 	}
 }
 
-void ibPrintPreview::SetFitToPageWidth(bool fit)
+void ibPrintPreview::LayOutPages()
 {
-	s_fitToPageWidth = fit;
-
-	FitPrintoutToPageWidth(GetPrintout(), fit);
-	FitPrintoutToPageWidth(GetPrintoutForPrinting(), fit);
-
-	// From the first page: the pages are counted anew, and the one shown may not be among them.
 	m_printingPrepared = false;
 	m_currentPage = 1;
 
@@ -534,7 +597,12 @@ bool ibPrintPreview::Print()
 		return false;
 
 	wxPrinter printer(&m_preview->GetPrintDialogData());
-	return printer.Print(m_previewFrame, printout, true);
+	if (!printer.Print(m_previewFrame, printout, true))
+		return false;
+
+	if (m_previewFrame != nullptr)
+		m_previewFrame->Close(true);
+	return true;
 }
 
 //----------------------------------------------------------------------------
@@ -613,7 +681,7 @@ void ibPrintPreviewCanvas::OnChar(wxKeyEvent& event)
 
 	switch (event.GetKeyCode()) {
 	case WXK_RETURN:
-		controlBar->OnPrint();
+		m_printPreview->Print();
 		return;
 	case (int)'+':
 	case WXK_NUMPAD_ADD:
@@ -688,8 +756,10 @@ ibPrintPreviewControlBar::ibPrintPreviewControlBar(ibPrintPreview* preview, wxWi
 	: ibPanel(parent),
 	  m_printPreview(preview)
 {
-	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { GetParent()->Close(true); }, wxID_PREVIEW_CLOSE);
-	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnPrint(); }, wxID_PREVIEW_PRINT);
+	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { m_printPreview->Print(); }, wxID_PRINT);
+	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnPageSetup(); }, wxID_PAGE_SETUP);
+	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { GetParent()->Close(true); }, wxID_CLOSE);
+
 	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnPrevious(); }, wxID_PREVIEW_PREVIOUS);
 	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnNext(); }, wxID_PREVIEW_NEXT);
 	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnFirst(); }, wxID_PREVIEW_FIRST);
@@ -722,11 +792,16 @@ void ibPrintPreviewControlBar::CreateButtons()
 		sizer->Add(button, flags);
 	};
 
-	// Print, a group of its own - when there is a printout to print.
-	if (m_printPreview->GetPrintoutForPrinting() != nullptr) {
-		addButton(wxID_PREVIEW_PRINT, wxART_PRINT, _("Print"));
-		sizer->AddSpacer(gap);
-	}
+	// Print - the system's dialog for the printer, the copies and the pages - and Page Setup, the paper and the scale:
+	// a picture beside the text, the printer and the gear the stock has (Max, 2026-12-16)
+	const auto addTextButton = [this, sizer, &flags](wxWindowID id, const wxString& label, const wxArtID& art) {
+		ibButton* const button = new ibButton(this, id, label);
+		button->SetBitmap(wxArtProvider::GetBitmapBundle(art, wxART_BUTTON));
+		sizer->Add(button, flags);
+	};
+	addTextButton(wxID_PRINT, _("&Print..."), wxART_PRINT);
+	addTextButton(wxID_PAGE_SETUP, _("Page Set&up..."), wxART_ADVANCED);
+	sizer->AddSpacer(gap);
 
 	// The pages. The field is as wide as the longest number it may have to show: one or two digits in a field that
 	// narrow looked uncomfortable (wx's).
@@ -764,22 +839,8 @@ void ibPrintPreviewControlBar::CreateButtons()
 
 	addButton(wxID_PREVIEW_ZOOM_IN, wxART_PLUS, _("Zoom In"));
 
-	// "Fit to page width", beside the zoom - only for a printout that can be fitted: a box that changes nothing is a
-	// promise the page does not keep.
-	if (const ibFitToPageWidthPrintout* fits = dynamic_cast<const ibFitToPageWidthPrintout*>(m_printPreview->GetPrintout())) {
-		sizer->AddSpacer(gap);
-
-		ibCheckBox* const box = new ibCheckBox(this, wxID_ANY, _("Fit to page width"));
-		box->SetValue(fits->IsFitToPageWidth());
-		box->SetToolTip(_("Shrink a table wider than the page so that it is printed on one page across"));
-		box->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) { m_printPreview->SetFitToPageWidth(event.IsChecked()); });
-		sizer->Add(box, flags);
-	}
-
-	// Close, at the right edge - at least the same gap before it as between the groups.
-	sizer->AddSpacer(gap);
 	sizer->AddStretchSpacer();
-	sizer->Add(new ibButton(this, wxID_PREVIEW_CLOSE, _("&Close")), wxSizerFlags().Border().Center());
+	sizer->Add(new ibButton(this, wxID_CLOSE, _("&Close")), wxSizerFlags().Border().Center());
 
 	SetSizer(sizer);
 }
@@ -835,11 +896,6 @@ void ibPrintPreviewControlBar::OnLast()
 {
 	if (IsLastEnabled())
 		DoGotoPage(m_printPreview->GetMaxPage());
-}
-
-void ibPrintPreviewControlBar::OnPrint()
-{
-	m_printPreview->Print();
 }
 
 void ibPrintPreviewControlBar::DoZoomIn()
@@ -915,18 +971,149 @@ bool ibPrintPreviewControlBar::IsZoomOutEnabled() const
 	return m_zoomControl->GetSelection() > 0;
 }
 
+void ibPrintPreviewControlBar::OnPageSetup()
+{
+	ibPrintParametersDialog dialog(GetParent(), m_printPreview->GetPrintParameters());
+	if (dialog.ShowModal() == wxID_OK)
+		m_printPreview->SetPrintParameters(dialog.GetPrintParameters());
+}
+
+//----------------------------------------------------------------------------
+// ibPrintParametersDialog
+//----------------------------------------------------------------------------
+
+ibPrintParametersDialog::ibPrintParametersDialog(wxWindow* parent, const ibPrintParameters& printParams)
+	: ibDialog(parent, wxID_ANY, _("Page Setup")),
+	  m_printParams(printParams)
+{
+	const wxSizerFlags labelFlags = wxSizerFlags().Border(wxLEFT | wxTOP).CenterVertical();
+	const wxSizerFlags fieldFlags = wxSizerFlags().Border(wxLEFT | wxRIGHT | wxTOP).Expand();
+
+	wxFlexGridSizer* const grid = new wxFlexGridSizer(2, wxSize(0, 0));
+	grid->AddGrowableCol(1);
+
+	const auto addRow = [this, grid, &labelFlags, &fieldFlags](const wxString& label, wxWindow* field) {
+		grid->Add(new ibStaticText(this, wxID_ANY, label), labelFlags);
+		grid->Add(field, fieldFlags);
+	};
+	// millimetres, as the parameters hold them
+	const auto addMillimetres = [this, &addRow](const wxString& label, int min, int max) {
+		ibSpinCtrl* const field = new ibSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+			wxSP_ARROW_KEYS, min, max, min);
+		field->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) { OnPrintParameters(false); });
+		addRow(label, field);
+		return field;
+	};
+
+	// The paper: a name everybody has, or Custom - its millimetres said below.
+	wxArrayString paperSizes;
+	for (const ibPageSize& size : g_pageSizes)
+		paperSizes.Add(ibString(size.m_name).ToWxString());
+	paperSizes.Add(_("Custom"));
+	m_pageSize = new ibChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, paperSizes);
+	m_pageSize->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { OnPrintParameters(true); });
+	addRow(_("Paper:"), m_pageSize);
+
+	m_pageWidth = addMillimetres(_("Width, mm:"), 1, 5000);
+	m_pageHeight = addMillimetres(_("Height, mm:"), 1, 5000);
+
+	const wxString orientations[] = { _("Portrait"), _("Landscape") };
+	m_orientation = new ibChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, WXSIZEOF(orientations), orientations);
+	m_orientation->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { OnPrintParameters(false); });
+	addRow(_("Orientation:"), m_orientation);
+
+	m_marginLeft = addMillimetres(_("Left margin, mm:"), 0, 1000);
+	m_marginTop = addMillimetres(_("Top margin, mm:"), 0, 1000);
+	m_marginRight = addMillimetres(_("Right margin, mm:"), 0, 1000);
+	m_marginBottom = addMillimetres(_("Bottom margin, mm:"), 0, 1000);
+
+	// The scale - a sheet's; a text is as wide as the page lets it be, and its printout answers No scaling again.
+	// ibPrintScale's order, in the words of the script's SpreadsheetPrintScale
+	const wxString scales[] = {
+		_("No scaling"), _("Fit to one page"), _("Fit to page width"), _("Fit to page height"), _("Percent")
+	};
+	m_scale = new ibChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, WXSIZEOF(scales), scales);
+	m_scale->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { OnPrintParameters(false); });
+	addRow(_("Scale:"), m_scale);
+
+	m_scalePercent = new ibSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+		wxSP_ARROW_KEYS, g_scalePercentMin, g_scalePercentMax, 100);
+	m_scalePercent->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent&) { OnPrintParameters(false); });
+	addRow(_("Percent:"), m_scalePercent);
+
+	// OK takes what the fields hold, a number typed and not yet left as well; wx's own handler then closes it
+	Bind(wxEVT_BUTTON, [this](wxCommandEvent& event) { OnPrintParameters(false); event.Skip(); }, wxID_OK);
+
+	wxBoxSizer* const sizer = new wxBoxSizer(wxVERTICAL);
+	sizer->Add(grid, wxSizerFlags().Expand());
+	sizer->Add(CreateSeparatedButtonSizer(wxOK | wxCANCEL), wxSizerFlags().Expand().Border());
+	SetSizerAndFit(sizer);
+	CentreOnParent();
+
+	ShowPrintParameters();
+}
+
+void ibPrintParametersDialog::ShowPrintParameters()
+{
+	// the paper by the name its millimetres have, Custom the last
+	const ibString pageSize = m_printParams.GetPageSize();
+	int paper = static_cast<int>(m_pageSize->GetCount()) - 1;
+	for (int n = 0; n < static_cast<int>(WXSIZEOF(g_pageSizes)); n++) {
+		if (pageSize == g_pageSizes[n].m_name)
+			paper = n;
+	}
+	m_pageSize->SetSelection(paper);
+	m_pageWidth->SetValue(m_printParams.m_pageWidth);
+	m_pageHeight->SetValue(m_printParams.m_pageHeight);
+
+	m_orientation->SetSelection(m_printParams.m_orientation == ibPageOrientation_Landscape ? 1 : 0);
+
+	m_marginLeft->SetValue(m_printParams.m_marginLeft);
+	m_marginTop->SetValue(m_printParams.m_marginTop);
+	m_marginRight->SetValue(m_printParams.m_marginRight);
+	m_marginBottom->SetValue(m_printParams.m_marginBottom);
+
+	m_scale->SetSelection(static_cast<int>(m_printParams.m_scale));
+	m_scalePercent->SetValue(m_printParams.m_scalePercent);
+	m_scalePercent->Enable(m_printParams.m_scale == ibPrintScale_Percent);
+}
+
+void ibPrintParametersDialog::OnPrintParameters(bool byPaperName)
+{
+	const int paper = m_pageSize->GetSelection();
+	if (byPaperName && paper >= 0 && paper < static_cast<int>(WXSIZEOF(g_pageSizes))) {
+		m_printParams.SetPageSize(g_pageSizes[paper].m_name);
+	}
+	else {
+		// Custom keeps the millimetres it has, which are then the paper
+		m_printParams.m_pageWidth = m_pageWidth->GetValue();
+		m_printParams.m_pageHeight = m_pageHeight->GetValue();
+	}
+
+	m_printParams.m_orientation = m_orientation->GetSelection() == 1
+		? ibPageOrientation_Landscape : ibPageOrientation_Portrait;
+
+	m_printParams.m_marginLeft = m_marginLeft->GetValue();
+	m_printParams.m_marginTop = m_marginTop->GetValue();
+	m_printParams.m_marginRight = m_marginRight->GetValue();
+	m_printParams.m_marginBottom = m_marginBottom->GetValue();
+
+	if (m_scale->GetSelection() >= 0) {
+		m_printParams.m_scale = static_cast<ibPrintScale>(m_scale->GetSelection());
+		m_printParams.m_scalePercent = m_scalePercent->GetValue();
+	}
+
+	ShowPrintParameters();
+}
+
 //----------------------------------------------------------------------------
 // ibPrintPreviewFrame
 //----------------------------------------------------------------------------
 
-wxPrintout* ibPrintPreviewFrame::ApplyFitToPageWidth(wxPrintout* printout)
-{
-	return FitPrintoutToPageWidth(printout, s_fitToPageWidth);
-}
-
-ibPrintPreviewFrame::ibPrintPreviewFrame(wxPrintPreviewBase* preview, wxWindow* parent, const wxString& title)
+ibPrintPreviewFrame::ibPrintPreviewFrame(wxPrintPreviewBase* preview, ibPrintout* printout, ibPrintout* forPrinting,
+	wxWindow* parent, const wxString& title)
 	: ibFrame(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxDEFAULT_FRAME_STYLE | wxFRAME_FLOAT_ON_PARENT),
-	  m_printPreview(std::make_unique<ibPrintPreview>(preview))
+	  m_printPreview(std::make_unique<ibPrintPreview>(preview, printout, forPrinting))
 {
 	// the program's icon, as wx's gives it
 	if (wxFrame* const topFrame = wxDynamicCast(wxTheApp->GetTopWindow(), wxFrame))
@@ -953,8 +1140,8 @@ void ibPrintPreviewFrame::Initialize()
 	m_printPreview->SetCanvas(m_previewCanvas);
 	m_printPreview->SetFrame(this);
 
+	// the bar above the canvas
 	wxBoxSizer* const sizer = new wxBoxSizer(wxVERTICAL);
-
 	sizer->Add(m_controlBar, wxSizerFlags().Expand());
 	sizer->Add(m_previewCanvas, wxSizerFlags(1).Expand());
 
@@ -963,11 +1150,10 @@ void ibPrintPreviewFrame::Initialize()
 	SetSize(sizer->ComputeFittingWindowSize(this));
 
 	// We don't want to restrict shrinking the window vertically as it might be
-	// too tall (see SetInitialSize() call in the canvas ctor), but we do
-	// want to make it at least as wide as the control bar, as otherwise the
-	// buttons wouldn't fit, and restricting it to at least its height
-	// vertically is also quite reasonable.
-	SetSizeHints(ClientToWindowSize(m_controlBar->GetBestSize()));
+	// too tall (see SetInitialSize() call in the canvas ctor), but we do want
+	// to make it at least as wide as the control bar, as otherwise the buttons
+	// wouldn't fit.
+	SetSizeHints(ClientToWindowSize(wxSize(m_controlBar->GetBestSize().x, -1)));
 
 	SetWindowModality(wxWindowMode::AppModal);
 
@@ -983,3 +1169,4 @@ void ibPrintPreviewFrame::OnChar(wxKeyEvent& event)
 	else
 		event.Skip();
 }
+

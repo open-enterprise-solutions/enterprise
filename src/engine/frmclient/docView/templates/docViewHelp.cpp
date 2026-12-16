@@ -64,7 +64,7 @@ bool ibFrontendHelpEditView::OnClose(bool deleteWindow)
 
 #include "frmclient/win/editor/textEditor/textEditorPrintOut.h"
 
-wxPrintout* ibFrontendHelpEditView::OnCreatePrintout()
+ibPrintout* ibFrontendHelpEditView::OnCreatePrintout()
 {
 	return new ibTextEditorPrintout(m_textEditor, m_viewDocument->GetTitle());
 }

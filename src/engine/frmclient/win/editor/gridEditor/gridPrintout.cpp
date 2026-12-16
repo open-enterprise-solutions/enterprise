@@ -6,7 +6,9 @@
 #include "gridPrintout.h"
 #include "frmclient/win/picture.h"   // ibProtocolImage — a picture over the cells, as the page's image
 
-ibGridEditorPrintout::ibGridEditorPrintout(const wxString& title) : wxPrintout(title)
+#include <algorithm>   // std::max — the room the margins leave
+
+ibGridEditorPrintout::ibGridEditorPrintout(const wxString& title) : ibPrintout(title)
 {
 	SetStyle(wxGP_SHOW_NONE);
 
@@ -16,16 +18,16 @@ ibGridEditorPrintout::ibGridEditorPrintout(const wxString& title) : wxPrintout(t
 	m_selPageTo = 1;
 	m_screenScale = 1.0;
 	m_userScale = 1.0;
-	m_topMargin = 50;
-	m_bottomMargin = 50;
-	m_leftMargin = 50;
-	m_rightMargin = 50;
 }
 
-ibGridEditorPrintout::ibGridEditorPrintout(const std::shared_ptr<ibSpreadsheetObject>& doc, int style, const wxString& title) : wxPrintout(title)
+ibGridEditorPrintout::ibGridEditorPrintout(const std::shared_ptr<ibSpreadsheetObject>& doc, int style, const wxString& title) : ibPrintout(title)
 {
 	m_doc = doc;
 	SetStyle(style);
+
+	// On the paper, at the margins and the scale its document says — the print window opens with them.
+	if (doc != nullptr)
+		m_printParameters = doc->GetPrintParameters();
 
 	m_minPage = 1;
 	m_maxPage = 1;
@@ -33,10 +35,6 @@ ibGridEditorPrintout::ibGridEditorPrintout(const std::shared_ptr<ibSpreadsheetOb
 	m_selPageTo = 1;
 	m_screenScale = 1.0;
 	m_userScale = 1.0;
-	m_topMargin = 50;
-	m_bottomMargin = 50;
-	m_leftMargin = 50;
-	m_rightMargin = 50;
 }
 
 void ibGridEditorPrintout::SetStyle(int style)
@@ -135,8 +133,9 @@ bool ibGridEditorPrintout::OnPrintPage(int page)
 	ArrangePage(dc);
 
 	dc->SetUserScale(m_overallScale, m_overallScale);
-	// The top-left margin, on the device: the printer's resolution, not the fitting (ArrangePage).
-	dc->SetDeviceOrigin(wxRound(m_leftMargin * m_screenScale), wxRound(m_topMargin * m_screenScale));
+	// The top-left margin, on the device: the printer's resolution, not the document's scale (ArrangePage).
+	dc->SetDeviceOrigin(wxRound(SheetPixels(m_printParameters.m_marginLeft) * m_screenScale),
+		wxRound(SheetPixels(m_printParameters.m_marginTop) * m_screenScale));
 
 	// 🛑 NO CLIPPING REGION HERE. Tried (2026-09-22) to keep a torn merged cell inside the margins, and the
 	// page came out cut along a DIAGONAL: every cell's text goes through a wxDCClipper
@@ -376,18 +375,32 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 	return true;
 }
 
+void ibGridEditorPrintout::SetPrintParameters(const ibPrintParameters& printParams)
+{
+	m_printParameters = printParams;
+
+	// ⭐ SET IN THE PRINT WINDOW — the document's from then on, printed or not: a PDF written after goes on them (Max,
+	// 2026-12-16: «перед тем, как сохранить в PDF, указать параметры, как этот PDF будет сохраняться»). The window
+	// sets both its printouts, the pages' and the printing's: the second finds the document holds them already, and
+	// nobody is told twice.
+	if (!m_doc || m_doc->GetPrintParameters() == printParams)
+		return;
+	m_doc->SetPrintParameters(printParams);
+	if (m_printHandler)
+		m_printHandler(printParams);
+}
+
 void ibGridEditorPrintout::OnPreparePrinting()
 {
 	wxDC* dc = GetDC();
 	if (dc == nullptr)
 		return;   // …as OnPrintPage already checks; this dereferenced it regardless
 
-	ArrangePage(dc);
-
 	// ⭐ THE ROWS AT THE HEIGHTS THE SCREEN SHOWS THEM AT, not the default each row without a height of its
 	// own stores: a caption in a larger font or wrapped over several lines got 15 on paper and ran over the
 	// row below. Measured on a screen DC — the printout's unit is a screen pixel (CalculateScale), and a
-	// script prints a sheet no grid has shown (PrintSpreadsheetDocument), so there is no grid to ask.
+	// script prints a sheet no grid has shown (PrintSpreadsheetDocument), so there is no grid to ask. Before the
+	// page is arranged: a sheet fitted down one page is fitted to its rows' heights.
 	{
 		wxScreenDC screen;
 		const wxString langCode = m_doc->GetLangCode();
@@ -395,6 +408,8 @@ void ibGridEditorPrintout::OnPreparePrinting()
 		for (int row = 0; row < static_cast<int>(m_rowHeights.size()); row++)
 			m_rowHeights[row] = ibSpreadsheetRowHeight(*m_doc, row, screen, langCode);
 	}
+
+	ArrangePage(dc);
 
 	long widthCount = 0, heightCount = 0;
 
@@ -528,7 +543,7 @@ void ibGridEditorPrintout::CalculateScale(wxDC* dc)
 void ibGridEditorPrintout::SetUserScale(float scale)
 {
 	m_userScale = scale;
-	m_overallScale = m_screenScale * m_userScale * m_fitScale;
+	m_overallScale = m_screenScale * m_userScale * m_printScale;
 }
 
 // ⭐⭐ ONE LAYOUT FOR BOTH HALVES. The pagination and the drawing each worked the scale out for themselves,
@@ -537,9 +552,9 @@ void ibGridEditorPrintout::SetUserScale(float scale)
 // constructors) were read by nobody. With a scale of 1 that never showed. Fitting the page's width IS a
 // scale below 1, and then a table shrunk to the page brought its margins in too: less room than the
 // pagination had counted on, on a page that no longer looked like the others. Now the four margins are
-// READ — in the sheet's units, scaled to the printer's resolution and NOT by the fitting — and the room is
-// what lies between them, in whatever units the scale makes; at a scale of 1 it is the same page as
-// before (w / s - 100).
+// READ — the document's, in millimetres, turned into the sheet's units and scaled to the printer's
+// resolution, NOT by the document's scale — and the room is what lies between them, in whatever units the
+// scale makes. The scale is the document's (ibPrintParameters::GetScale), the PDF's on the server.
 void ibGridEditorPrintout::ArrangePage(wxDC* dc)
 {
 	CalculateScale(dc);
@@ -547,29 +562,45 @@ void ibGridEditorPrintout::ArrangePage(wxDC* dc)
 	int width = 0, height = 0;
 	dc->GetSize(&width, &height);
 
-	const double roomWidth  = width  - (m_leftMargin + m_rightMargin) * static_cast<double>(m_screenScale);
-	const double roomHeight = height - (m_topMargin + m_bottomMargin) * static_cast<double>(m_screenScale);
+	// margins wider than a till roll leave it a pixel, not a page of no room (the PDF's Paginate, the same)
+	const double roomWidth = std::max(1.0, width - (SheetPixels(m_printParameters.m_marginLeft) + SheetPixels(m_printParameters.m_marginRight)) * static_cast<double>(m_screenScale));
+	const double roomHeight = std::max(1.0, height - (SheetPixels(m_printParameters.m_marginTop) + SheetPixels(m_printParameters.m_marginBottom)) * static_cast<double>(m_screenScale));
 
-	// FIT: only ever smaller. A table narrower than the page is left at its size - blown up to the
-	// width it would print in type nobody chose.
-	m_fitScale = 1.0f;
-	const int content = m_fitToPageWidth ? ContentWidth() : 0;
-	if (content > 0) {
-		const double contentOnDevice = content * m_screenScale * m_userScale;
-		if (contentOnDevice > roomWidth)
-			m_fitScale = static_cast<float>(roomWidth / contentOnDevice);
-	}
+	// A FIT ONLY EVER SHRINKS: a table smaller than the page is left at its size - blown up to the width it
+	// would print in type nobody chose.
+	const int contentWidth = ContentWidth(), contentHeight = ContentHeight();
+	const double onDevice = static_cast<double>(m_screenScale) * m_userScale;
+	m_printScale = static_cast<float>(m_printParameters.GetScale(roomWidth, roomHeight, contentWidth * onDevice, contentHeight * onDevice));
 
-	m_overallScale = m_screenScale * m_userScale * m_fitScale;
+	m_overallScale = m_screenScale * m_userScale * m_printScale;
 
 	m_maxWidth  = static_cast<int>(roomWidth / m_overallScale);
 	m_maxHeight = static_cast<int>(roomHeight / m_overallScale);
 
-	// ⚠ …and the room fitted to is the content's own width, not one unit less: a division that rounds down
-	// would leave the last column a unit over the edge and send it to a page of its own - the one thing
-	// fitting was asked to prevent.
-	if (m_fitScale < 1.0f && m_maxWidth < content)
-		m_maxWidth = content;
+	// ⚠ …and where the content goes across or down one page at this scale, the room is the content's own width
+	// or height, not one unit less: a division that rounds down would leave the last column or row a unit over
+	// the edge and send it to a page of its own - the one thing fitting was asked to prevent.
+	// (half a device pixel of slack: a fit's scale is the room over the content, and back it may come a hair over)
+	if (m_maxWidth < contentWidth && contentWidth * onDevice * m_printScale <= roomWidth + 0.5)
+		m_maxWidth = contentWidth;
+	if (m_maxHeight < contentHeight && contentHeight * onDevice * m_printScale <= roomHeight + 0.5)
+		m_maxHeight = contentHeight;
+}
+
+int ibGridEditorPrintout::ContentHeight() const
+{
+	// The rows as the pagination walks them (m_rowHeights, measured before the page is arranged), under the column
+	// labels when they are printed.
+	int height = (m_showCl || m_showClAlways) ? m_doc->GetColLabelSize() : 0;
+	for (const int row : m_rowHeights)
+		height += row;
+	return height;
+}
+
+int ibGridEditorPrintout::SheetPixels(int millimetres)
+{
+	// The sheet counts in screen pixels at 96 to the inch (CalculateScale), as the PDF does.
+	return wxRound(millimetres * 96.0 / 25.4);
 }
 
 int ibGridEditorPrintout::ContentWidth() const

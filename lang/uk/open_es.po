@@ -11781,10 +11781,6 @@ msgstr "Наступна сторінка"
 msgid "Last page"
 msgstr "Остання сторінка"
 
-#: src/engine/deskgui/docview/print/printPreview.cpp:772
-msgid "Fit to page width"
-msgstr "За шириною сторінки"
-
 #: src/engine/deskgui/docview/print/printPreview.cpp:774
 msgid "Shrink a table wider than the page so that it is printed on one page across"
 msgstr "Зменшити таблицю, ширшу за аркуш, щоб завширшки вона вмістилася на одну сторінку"
@@ -13157,10 +13153,6 @@ msgstr "Зберегти як"
 #: src/engine/frmclient/mainFrame/mainFrame.cpp:657
 msgid "Re&vert..."
 msgstr "Пове&рнути..."
-
-#: src/engine/frmclient/mainFrame/mainFrame.cpp:661
-msgid "Print &Setup..."
-msgstr "Параметри &друку..."
 
 #: src/engine/frmclient/mainFrame/mainFrame.cpp:787
 msgid "The start was refused."
@@ -19312,3 +19304,91 @@ msgstr "Лише картинки"
 #: src/engine/webserver/www/src/window/sections.js
 msgid "Captions only"
 msgstr "Лише підписи"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Paper:"
+msgstr "Папір:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Width, mm:"
+msgstr "Ширина, мм:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Height, mm:"
+msgstr "Висота, мм:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Orientation:"
+msgstr "Орієнтація:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Portrait"
+msgstr "Книжкова"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Landscape"
+msgstr "Альбомна"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Left margin, mm:"
+msgstr "Поле зліва, мм:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Top margin, mm:"
+msgstr "Поле зверху, мм:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Right margin, mm:"
+msgstr "Поле справа, мм:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Bottom margin, mm:"
+msgstr "Поле знизу, мм:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "No scaling"
+msgstr "Без масштабування"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Fit to one page"
+msgstr "На одну сторінку"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Fit to page width"
+msgstr "За шириною сторінки"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Fit to page height"
+msgstr "За висотою сторінки"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Percent"
+msgstr "Відсоток"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Percent:"
+msgstr "Відсоток:"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Page Setup"
+msgstr "Параметри сторінки"
+
+#: src/engine/deskgui/docview/print/printPreview.cpp
+msgid "Page Set&up..."
+msgstr "Пара&метри сторінки..."
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: the page size '%s' is not known - it is one of %s"
+msgstr "SpreadsheetDocument: розмір сторінки '%s' невідомий — він один із %s"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a page's side is a number of millimetres, not %d"
+msgstr "SpreadsheetDocument: сторона сторінки - це число міліметрів, а не %d"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: a margin is a number of millimetres, not %d"
+msgstr "SpreadsheetDocument: поле - це число міліметрів, а не %d"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: PrintScalePercent takes %d to %d, not %d"
+msgstr "SpreadsheetDocument: PrintScalePercent приймає від %d до %d, а не %d"

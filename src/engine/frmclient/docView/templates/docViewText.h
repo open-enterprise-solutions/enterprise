@@ -10,6 +10,8 @@
 
 #include <wx/fdrepdlg.h>
 
+#include <functional>
+
 // The view using a standard wxTextCtrl to show its contents
 class FRMCLIENT_API ibFrontendTextEditView : public ibFrontendView {
 public:
@@ -23,7 +25,7 @@ public:
 	virtual void OnUpdate(ibFrontendView* sender, wxObject* hint = nullptr) override;
 	virtual bool OnClose(bool deleteWindow = true) override;
 
-	virtual wxPrintout* OnCreatePrintout() override;
+	virtual ibPrintout* OnCreatePrintout() override;
 
 	ibTextEditor* GetText() const { return m_textEditor; }
 
@@ -128,11 +130,18 @@ public:
 
 	// Save as of its own, by its own formats — the grid box document says why (the desktop's docViewSpreadsheet.h).
 	virtual bool SaveAs() override;
+	// SAVED WHERE IT IS KEPT — the server: what is typed handed over (SetSaveHandler — the box), as the grid box's sheet
+	// is; a file is Save as.
+	virtual bool Save() override;
 
 	// The box holds this document, not its views — none of them going takes it along.
 	virtual void OnChangedViewList() override {}
 
+	void SetSaveHandler(std::function<void()> handler) { m_saveHandler = std::move(handler); }
+
 private:
+
+	std::function<void()> m_saveHandler;
 
 	wxDECLARE_NO_COPY_CLASS(ibTextBoxDocument);
 	wxDECLARE_DYNAMIC_CLASS(ibTextBoxDocument);

@@ -147,6 +147,7 @@ void ibValueGridBox::Create(wxWindow* parent, const ibProtocolNode& node)
 	// A DOUBLE left click opens the cell's value — the editor's own event, the question asked of the server: what this
 	// figure is made of is its sheet's to say.
 	gridWindow->Bind(ibEVT_GRID_CELL_LEFT_DCLICK, &ibValueGridBox::OnCellLeftClick, this);
+	gridWindow->SetPrintHandler([this](const ibPrintParameters& printParams) { OnPageSetup(printParams); });
 }
 
 void ibValueGridBox::Update(const ibProtocolNode& node)
@@ -227,6 +228,12 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 	// …and whether it takes edits NOW — the State's, said in every frame: a script that turns editing on or off on the
 	// sheet on show is seen here, the sheet not read again.
 	EnableEditing(!state.GetBool(ibProtocol::ibForm::ibSpreadsheet::ReadOnly));
+	// …and how it goes on paper, the same way.
+	auto paper = std::make_shared<ibDataNode>();
+	ibReadProtocolNode(state.FindChild(ibProtocol::ibForm::ibSpreadsheet::PrintParameters), *paper);
+	ibPrintParameters printParams;
+	ibPrintParametersMemory::ReadNode(ibDataValue::Child(paper), printParams);
+	SetPrintParameters(printParams);
 
 	// What the sheet is to its report — «Composing…» over it until it is delivered and read whole, or the word to compose
 	// again once the setting changed since it was built.
@@ -267,6 +274,7 @@ void ibValueGridBox::OnSheetFetched(long long version, long long read, const std
 		m_gridDocument->SetSpreadsheetDocument(document);
 		// …edited or only read as the State says now — it may have said otherwise while the sheet was on its way.
 		EnableEditing(m_editable);
+		SetPrintParameters(m_printParameters);
 	}
 	else
 		m_version = version;
@@ -287,6 +295,16 @@ void ibValueGridBox::EnableEditing(bool editable)
 	if (editable && m_parts.empty())
 		m_parts = ibSheetParts(document->GetSpreadsheetDesc(), s_partRows);
 	document->EnableEditing(editable);
+}
+
+// HOW THE SHEET ON SHOW GOES ON PAPER — the document told: its printout asks it.
+void ibValueGridBox::SetPrintParameters(const ibPrintParameters& printParams)
+{
+	m_printParameters = printParams;
+	const ibGridEditor* const gridWindow = m_gridView->GetGridCtrl();
+	std::shared_ptr<ibSpreadsheetObject> document;
+	if (gridWindow != nullptr && gridWindow->GetActiveDocument(document) && document != nullptr)
+		document->SetPrintParameters(printParams);
 }
 
 // ⭐ THE SHEET CHANGED HERE IS HANDED TO THE SERVER — each part of it that is not as it was read, in the form it came
@@ -311,6 +329,17 @@ void ibValueGridBox::OnSheetModified(const ibSpreadsheetDescription& spreadsheet
 		Send(ibProtocol::ibEvent::ibKind::Change, args);
 		m_parts[part] = std::move(sheet);
 	}
+}
+
+void ibValueGridBox::OnPageSetup(const ibPrintParameters& printParams)
+{
+	// Kept for a sheet still on its way, as the State's is — and handed over.
+	m_printParameters = printParams;
+	ibDataValue setUp;
+	ibPrintParametersMemory::WriteNode(setUp, printParams);
+	ibProtocolNode args;
+	ibWriteProtocolNode(*setUp.AsChild(), args.Child(ibProtocol::ibEvent::PrintParameters));
+	Send(ibProtocol::ibEvent::ibKind::PageSetup, args);
 }
 
 void ibValueGridBox::OnCellLeftClick(ibGridEvent& event)

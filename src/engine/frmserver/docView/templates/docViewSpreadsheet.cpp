@@ -3,6 +3,7 @@
 #include "backend/appData.h"                   // ibApplicationInstance::GetActiveMetaData — the application a sheet is edited in
 #include "backend/propertyManager/property/propertyPicture.h"   // ibPropertyPicture::SendPictures — what a picture may be chosen from
 #include "backend/metadataApplication.h"       // ibMetaDataApplicationBase — the application, as the ibMetaData it is
+#include "backend/settings/settingsPrint.h"    // ibSavePrintSettings — a person's Page Setup, kept under its key
 #include "backend/sheetFormat/sheetFormat.h"   // the file is the session's temporary one
 #include "frmserver/visualView/ctrl/gridBox.h"   // the sheet drawn and read as a gridbox's
 
@@ -26,8 +27,11 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, document->GetVersion());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, spreadsheet.GridLinesEnabled());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, spreadsheet.HeadersEnabled());
-	// …and whether it takes edits now, as a form's sheet says it (ibValueGridBox::OnUpdate).
+	// …and whether it takes edits now and how it goes on paper, as a form's sheet says it (ibValueGridBox::OnUpdate).
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !spreadsheet.IsEditable());
+	ibDataValue paper;
+	ibPrintParametersMemory::WriteNode(paper, spreadsheet.GetPrintParameters());
+	state.SetField(ibProtocol::ibForm::ibSpreadsheet::PrintParameters, paper);
 }
 
 bool ibSheetView::Fetch(const ibDataNode& request, ibDataNode& response)
@@ -78,6 +82,16 @@ bool ibSheetView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataN
 		if (!ibChangeSpreadsheet(args, sheet))
 			return false;
 		document->SetSpreadsheetDesc(std::move(sheet));
+		return true;
+	}
+	case ibProtocol::ibEvent::ibKind::PageSetup: {
+		// SET IN THE PRINT WINDOW — how the person set the sheet on paper (ibGridEditorPrintout::SetPrintParameters),
+		// the sheet's from then on: a PDF saved after goes on it, an Excel workbook keeps it.
+		const auto setUp = args.FindField(ibProtocol::ibEvent::PrintParameters);
+		ibPrintParameters printParams;
+		if (!setUp || !ibPrintParametersMemory::ReadNode(*setUp, printParams))
+			return false;
+		document->SetPrintParameters(printParams);
 		return true;
 	}
 	default:
@@ -170,11 +184,17 @@ void ibSheetFileDocument::SetSpreadsheetDocument(const std::shared_ptr<ibSpreads
 	++m_version;
 }
 
+void ibSheetFileDocument::SetPrintParameters(const ibPrintParameters& printParams)
+{
+	m_spreadSheetDocument->SetPrintParameters(printParams);
+	ibSavePrintSettings(*m_spreadSheetDocument);
+}
+
 // The sheet is the document's own, so it saves and loads it itself rather than through Save/LoadObject. Its file is the
 // session's temporary one (by its id), read and written in the format the name it came under says.
 bool ibSheetFileDocument::DoOpenDocument(const ibString& filename)
 {
-	return ibSheetFormatReadTempFile(filename, m_spreadSheetDocument->GetSpreadsheetDesc());
+	return ibSheetFormatReadTempFile(filename, *m_spreadSheetDocument);
 }
 
 ibString ibSheetFileDocument::GetSaveFilter() const
@@ -184,7 +204,7 @@ ibString ibSheetFileDocument::GetSaveFilter() const
 
 bool ibSheetFileDocument::DoSaveDocument(const ibString& filename)
 {
-	return ibSheetFormatWriteTempFile(filename, m_spreadSheetDocument->GetSpreadsheetDesc());
+	return ibSheetFormatWriteTempFile(filename, GetSpreadsheet());
 }
 
 // ----------------------------------------------------------------------------

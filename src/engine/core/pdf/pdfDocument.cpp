@@ -136,6 +136,8 @@ public:
 	bool m_clipped = false;
 
 	std::map<std::tuple<const void*, int, int>, HPDF_Image> m_images;   // a picture's bytes and size → the document's image of it (DrawPicture)
+	double m_originX = 0, m_originY = 0;   // SetDeviceOrigin, in points
+	double m_scaleX = 1, m_scaleY = 1;     // SetUserScale
 };
 
 ibPdfDocument::ibPdfDocument(std::ostream& output)
@@ -244,6 +246,27 @@ void ibPdfDocument::StartPage(double width, double height)
 	HPDF_Page_SetWidth(state.m_page, static_cast<HPDF_REAL>(width));
 	HPDF_Page_SetHeight(state.m_page, static_cast<HPDF_REAL>(height));
 	state.m_pageHeight = height;
+
+	// ⭐ THE ORIGIN AND THE SCALE ARE THE PAGE'S MATRIX, set before anything is drawn on it: every door below goes on
+	// working in its own points, y down (Y), and the matrix takes the result where the DC would put it. A point drawn
+	// at (x, y) is (x, H − y) to PDF and has to land at (ox + sx·x, H − (oy + sy·y)): X' = sx·X + ox, Y' = sy·Y + H − oy
+	// − sy·H. A clip and a turned text save and restore the state over it, and so keep it.
+	if (state.m_originX != 0 || state.m_originY != 0 || state.m_scaleX != 1 || state.m_scaleY != 1)
+		HPDF_Page_Concat(state.m_page, static_cast<HPDF_REAL>(state.m_scaleX), 0, 0, static_cast<HPDF_REAL>(state.m_scaleY),
+			static_cast<HPDF_REAL>(state.m_originX),
+			static_cast<HPDF_REAL>(height - state.m_originY - state.m_scaleY * height));
+}
+
+void ibPdfDocument::SetDeviceOrigin(double x, double y)
+{
+	m_state->m_originX = x;
+	m_state->m_originY = y;
+}
+
+void ibPdfDocument::SetUserScale(double xScale, double yScale)
+{
+	m_state->m_scaleX = xScale;
+	m_state->m_scaleY = yScale;
 }
 
 void ibPdfDocument::EndPage()

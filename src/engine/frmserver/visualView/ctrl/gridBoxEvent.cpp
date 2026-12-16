@@ -29,6 +29,10 @@ bool ibValueGridBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDa
 		// The box only says whether it may be edited. Its version stays: the client holds that sheet already.
 		return m_gridDocument->GetSpreadsheet().IsEditable() && m_gridView->OnClientEvent(event, args);
 	}
+	case ibProtocol::ibEvent::ibKind::PageSetup:
+		// Set in the print window — the document the box holds takes it, as a sheet's tab's does (ibSheetView), a sheet
+		// only read too.
+		return m_gridView->OnClientEvent(event, args);
 	default:
 		return ibValueWindowComposite::OnClientEvent(event, args);
 	}

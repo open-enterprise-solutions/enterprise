@@ -29,6 +29,8 @@
 #include "backend/session/sessionException.h"
 #include "backend/session/sessionRegistry.h"   // an assistant's session from outside — CreateSession<T>, InstallUser
 #include "backend/served/oauthServer.h"        // who signs in at the base's own assistant address
+#include "backend/settings/settingsDownload.h"  // a file handed to a person, taken by its link
+#include "core/fileKind.h"                      // …and announced as what it is
 #include "backend/served/servedAddressRegistry.h"   // the base's web addresses — protocol `addresses` and `serve`
 #include "backend/temp/tempStorage.h"   // the client's files
 #include "backend/userInfo.h"           // users — the names the login window offers
@@ -2005,7 +2007,7 @@ bool ibClientHost::Mcp(Client& client, const ibDataNode& params, ibDataNode& res
 	std::int32_t status = 0;
 	const ibString answer = server->Call(params.GetValue<ibString>(ibProtocol::ibMcp::Message),
 		params.GetValue<ibString>(ibProtocol::ibMcp::ProtocolVersion), params.GetValue<ibString>(ibProtocol::ibMcp::Method),
-		params.GetValue<ibString>(ibProtocol::ibMcp::Name), status);
+		params.GetValue<ibString>(ibProtocol::ibMcp::Name), ibEmptyString, status);
 	result.SetValue(ibProtocol::ibMcp::Message, answer);
 	result.SetValue(ibProtocol::ibMcp::Status, status);
 	return true;
@@ -2092,6 +2094,25 @@ ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibH
 
 	ibApplicationInstance* const applicationInstance = ibApplicationInstance::Get(false);
 	ibClientHost* const host = Find(applicationInstance);
+
+	// ⭐ A FILE AN ASSISTANT HANDED THE PERSON — <address>/files/<id>, taken by the browser its link is opened in (compose_run's
+	// `file`, ibMcpServer). No bearer: a browser has none, and the id is the pass — sixteen random bytes, given only to an
+	// assistant that was let in, good for a day (backend/settings/settingsDownload.h).
+	const ibString filesPrefix = prefix + ibT("/files/");
+	const ibString path = ibString::FromUTF8(request.m_path);
+	if (path.StartsWith(filesPrefix)) {
+		if (request.m_method != ibHttp::Get) {
+			response.m_headers.emplace_back("Allow", ibHttp::Get);
+			return refuse(405, "Only GET: a file here is taken, not given.");
+		}
+		ibString fileName;
+		ibMemoryBuffer data;
+		if (applicationInstance == nullptr || !ibRestoreDownload(ibGuid(path.Mid(filesPrefix.length())), fileName, data))
+			return refuse(404, "No such file: its link was never given, or its day is over.");
+		response.SetContent(std::string(static_cast<const char*>(data.GetData()), data.GetDataLen()), ibContentTypeOf(fileName));
+		response.SetAttachment(fileName);
+		return response;
+	}
 
 	// ⭐ THE BASE'S OWN ADDRESS — the administrator's, kept: an assistant from outside signs in at it (OAuth), and what
 	// lies under it is the authorization server's, its documents and its doors.
@@ -2204,8 +2225,10 @@ ibHttpResponse ibClientHost::AnswerMcp(const ibServedAddress& address, const ibH
 	}
 
 	std::int32_t status = 0;
+	// …and where a file it hands the person is taken from: this address, as the caller reached it.
 	const ibString answer = server->Call(request.GetText(), ibString::FromUTF8(request.GetHeader("mcp-protocol-version")),
-		ibString::FromUTF8(request.GetHeader("mcp-method")), ibString::FromUTF8(request.GetHeader("mcp-name")), status);
+		ibString::FromUTF8(request.GetHeader("mcp-method")), ibString::FromUTF8(request.GetHeader("mcp-name")),
+		ibOAuthServer::AddressOf(request, prefix) + ibT("/files/"), status);
 	response.m_status = status;
 	if (!answer.IsEmpty())
 		response.SetText(answer, "application/json");

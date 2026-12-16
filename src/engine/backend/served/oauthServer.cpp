@@ -311,14 +311,6 @@ bool IsHost(const std::string& host)
 	});
 }
 
-// THE ADDRESS AS THE CLIENT ASKED FOR IT — https when it came over TLS or a proxy in front says it did, the host it
-// named, the prefix: the issuer, the resource, and every door's address under it.
-ibString AddressOf(const ibHttpRequest& request, const ibString& prefix)
-{
-	const bool secure = request.m_secure || request.GetHeader("x-forwarded-proto") == "https";
-	return ibString::FromUTF8((secure ? "https://" : "http://") + request.GetHeader("host")) + prefix;
-}
-
 // THE RESOURCE A CLIENT NAMES (RFC 8707) — this address: its path is the prefix. Its scheme and its host are not held
 // to the request's, which a proxy in front may have changed. None named is this one.
 bool IsThisResource(const ibString& resource, const ibString& prefix)
@@ -631,7 +623,7 @@ ibHttpResponse ProtectedResource(const ibHttpRequest& request, const ibString& p
 {
 	if (request.m_method != ibHttp::Get)
 		return Status(405, ibHttp::Get);
-	const ibString address = AddressOf(request, prefix);
+	const ibString address = ibOAuthServer::AddressOf(request, prefix);
 	ibDataNode node;
 	node.AddField("resource", ibDataValue::String(address));
 	node.AddField("authorization_servers", List({ ibDataValue::String(address) }));
@@ -646,7 +638,7 @@ ibHttpResponse AuthorizationServer(const ibHttpRequest& request, const ibString&
 {
 	if (request.m_method != ibHttp::Get)
 		return Status(405, ibHttp::Get);
-	const ibString issuer = AddressOf(request, prefix);
+	const ibString issuer = ibOAuthServer::AddressOf(request, prefix);
 	ibDataNode node;
 	node.AddField("issuer", ibDataValue::String(issuer));
 	node.AddField("authorization_endpoint", ibDataValue::String(issuer + ibT("/authorize")));
@@ -930,6 +922,12 @@ void ibOAuthServer::Withdraw(const ibGuid& grant) const
 	catch (const ibCoreException& err) {
 		ibJournalError(ibT("oauth"), ibT("the grant %s was not withdrawn: %s"), grant.str(), err.GetErrorDescription());
 	}
+}
+
+ibString ibOAuthServer::AddressOf(const ibHttpRequest& request, const ibString& prefix)
+{
+	const bool secure = request.m_secure || request.GetHeader("x-forwarded-proto") == "https";
+	return ibString::FromUTF8((secure ? "https://" : "http://") + request.GetHeader("host")) + prefix;
 }
 
 ibHttpResponse ibOAuthServer::Unauthorized(const ibHttpRequest& request, const ibString& prefix)

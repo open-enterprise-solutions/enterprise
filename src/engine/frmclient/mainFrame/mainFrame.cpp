@@ -49,7 +49,7 @@
 #include "frmclient/win/dlgs/typeSelector.h"
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibProperties — how the types offered are named (Classes)
 #include "frmclient/win/dlgs/jobSchedule/jobScheduleSettings.h"
-#include "frmclient/win/editor/gridEditor/gridPrintout.h"   // a script's sheet printed — and the preview's page (ApplyFitToPageWidth)
+#include "frmclient/win/editor/gridEditor/gridPrintout.h"   // a script's sheet printed — in the print window or straight
 #include "frmclient/win/dlgs/settings/savedSettings.h"
 #include "frmclient/win/dlgs/settings/list/listSettings.h"
 #include "frmclient/win/dlgs/settings/composer/composerSettings.h"
@@ -682,7 +682,6 @@ void ibFrontendMainFrame::InitializeDefaultMenu()
 
 	m_menuFile->AppendSeparator();
 	stockPicture(m_menuFile->Append(wxID_PRINT), wxART_PRINT);
-	m_menuFile->Append(wxID_PRINT_SETUP, _("Print &Setup..."));
 	m_menuFile->Append(wxID_PREVIEW);
 
 	m_menuFile->AppendSeparator();
@@ -1629,17 +1628,30 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 	}
 	case ibProtocol::ibRequest::ibKind::Print: {
 		// THE DESKTOP'S PrintSpreadsheetDocument over a script's sheet, read into a document of its own as a spreadsheet's
-		// fetch is (ibValueGridBox): the page as the preview was last left, the same as File -> Print.
+		// fetch is (ibValueGridBox): on the paper, at the margins and the scale the document says.
 		auto document = std::make_shared<ibSpreadsheetObject>();
 		auto sheet = std::make_shared<ibDataNode>();
 		ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibPrint::Sheet), *sheet);
 		ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(sheet), document->GetSpreadsheetDesc());
+		auto paper = std::make_shared<ibDataNode>();
+		ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibPrint::PrintParameters), *paper);
+		ibPrintParameters printParams;
+		ibPrintParametersMemory::ReadNode(ibDataValue::Child(paper), printParams);
+		document->SetPrintParameters(printParams);
 
-		wxScopedPtr<ibGridEditorPrintout> printout(new ibGridEditorPrintout(document));
-		ibPrintPreviewFrame::ApplyFitToPageWidth(printout.get());
 		wxPrintDialogData printDialogData(m_docManager->GetPageSetupDialogData().GetPrintData());
+		const ibString printerName = request.GetString(ibProtocol::ibRequest::ibPrint::PrinterName);
+		if (!printerName.IsEmpty())
+			printDialogData.GetPrintData().SetPrinterName(printerName.ToWxString());
+
+		// ⭐ PRINT PRINTS, as File → Print does (Max, 2026-12-16): Print() — the system's printer dialog first, the
+		// printer, the copies, the pages; Print(False) — straight to the printer. On the paper the document says, either
+		// way; the pages to look at are a sheet's Show and its print window's.
+		wxScopedPtr<ibGridEditorPrintout> printout(new ibGridEditorPrintout(document));
+		printout->ApplyPrintParameters(printDialogData.GetPrintData());
 		wxPrinter printer(&printDialogData);
-		response.SetValue(ibProtocol::ibRequest::ibPrint::Done, printer.Print(parent, printout.get(), true));
+		response.SetValue(ibProtocol::ibRequest::ibPrint::Done, printer.Print(parent, printout.get(),
+			request.GetBool(ibProtocol::ibRequest::ibPrint::ShowPrintDlg)));
 		break;
 	}
 	case ibProtocol::ibRequest::ibKind::Schedule: {

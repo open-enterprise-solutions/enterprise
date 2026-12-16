@@ -456,7 +456,7 @@ bool ibClientFrame::ShowSpreadsheetDocument(const ibString& strTitle, std::share
 	return false;
 }
 
-bool ibClientFrame::PrintSpreadsheetDocument(const std::shared_ptr<ibSpreadsheetObject>& doc, bool /*showPrintDlg*/)
+bool ibClientFrame::PrintSpreadsheetDocument(const std::shared_ptr<ibSpreadsheetObject>& doc, bool showPrintDlg)
 {
 	// THE SHEET AS A SPREADSHEET'S FETCH WRITES IT (ibFetchSpreadsheet) — its texts as shown: the client's sheet holds no
 	// parameters, and prints it as the desktop's printed its own.
@@ -464,6 +464,11 @@ bool ibClientFrame::PrintSpreadsheetDocument(const std::shared_ptr<ibSpreadsheet
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::Print));
 	if (!doc || !ibFetchSpreadsheet(*doc, request))
 		return false;
+	ibDataValue paper;
+	ibPrintParametersMemory::WriteNode(paper, doc->GetPrintParameters());
+	request.SetField(ibProtocol::ibRequest::ibPrint::PrintParameters, paper);
+	request.SetValue(ibProtocol::ibRequest::ibPrint::ShowPrintDlg, showPrintDlg);
+	request.SetValue(ibProtocol::ibRequest::ibPrint::PrinterName, doc->GetPrinterName());
 
 	ibDataNode response;
 	return DoRequest(request, response) && response.GetValue<bool>(ibProtocol::ibRequest::ibPrint::Done);

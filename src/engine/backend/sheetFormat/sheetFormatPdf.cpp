@@ -7,8 +7,10 @@
 //
 //   the rows       a row with a height of its own keeps it; one without is as tall as its text, measured as the
 //                  window measures it (ibSpreadsheetRowHeight) — in the font the page is drawn in
-//   the pages      A4 upright, 50 of the sheet's pixels of margin each side, bands of columns and of rows; a break
-//                  where the sheet asks for one, never inside a merged cell unless the cell is bigger than the page
+//   the pages      the paper, its orientation and its margins as the document says them (A4 upright, 10 mm, a sheet
+//                  alone), bands of columns and of rows; a break where the sheet asks for one, never inside a merged
+//                  cell unless the cell is bigger than the page; drawn at the scale the document says — as it is, a
+//                  percent, or shrunk inside the margins until it goes across, down or both in one page
 //   each page      the fills, then the text, then the rules — so no fill covers a neighbour's text or rule
 //   a cell's text  its alignment and orientation, wrapped, cut with an ellipsis or let out over empty neighbours as
 //                  its placement says, clipped to what it may cover; after the first line, whole lines only
@@ -23,6 +25,7 @@
 #include "core/system.h"            // ibSystemFontFolders — …and the ones the machine keeps
 #include "core/graphics/fontFace.h" // ibReadFontFaces — what each of them holds
 #include "core/pdf/pdfDocument.h"
+#include "core/spreadsheet/spreadsheetObject.h"   // a document written whole — how it goes on paper
 
 #include <algorithm>
 #include <cmath>
@@ -34,14 +37,12 @@
 
 namespace {
 
-constexpr double kPageWidth = 595.28;    // A4, in points
-constexpr double kPageHeight = 841.89;
 constexpr double kPoint = 0.75;          // one of the sheet's pixels
+constexpr double kPointsInMillimetre = 72.0 / 25.4;
 
-// The printout's numbers, in the sheet's pixels: the margin round the page, what it takes off a cell's left before
-// the text, the text's own margin at the sides, and what an automatic row leaves for the window's chrome when it
-// breaks a line — narrower than the page breaks it, so paper never breaks a line the screen did not.
-constexpr int kMargin = 50;
+// The printout's numbers, in the sheet's pixels: what it takes off a cell's left before the text, the text's own
+// margin at the sides, and what an automatic row leaves for the window's chrome when it breaks a line — narrower than
+// the page breaks it, so paper never breaks a line the screen did not.
 constexpr int kCellInset = 2;
 constexpr int kTextMargin = 1;
 constexpr int kChromeWrapping = 5;
@@ -127,9 +128,10 @@ std::string FileBytes(const ibString& path)
 // THE PAGES
 /////////////////////////////////////////////////////////////////////////////
 
-// A position inside the margins, in the sheet's pixels, as the PDF's points on the page.
-double PageX(double x) { return (kMargin + x) * kPoint; }
-double PageY(double y) { return (kMargin + y) * kPoint; }
+// A position inside the margins, in the sheet's pixels, as the PDF's points from the margins' corner — the page's
+// device origin, past which the sheet is drawn at its scale (Print).
+double PageX(double x) { return x * kPoint; }
+double PageY(double y) { return y * kPoint; }
 
 ibString TextOf(const ibSpreadsheetCellDescription* cell)
 {
@@ -172,12 +174,17 @@ std::vector<double> DashesOf(ibSpreadsheetPenStyle style, int width)
 class Printout {
 public:
 
-	Printout(const ibSpreadsheetDescription& sheet, ibPdfDocument& pdf)
-		: m_sheet(sheet), m_pdf(pdf), m_rows(sheet.GetShownRows()), m_cols(sheet.GetShownCols()) {}
+	// `paper` — how the document says it goes on paper: the paper, its margins, the scale.
+	Printout(const ibSpreadsheetDescription& sheet, ibPdfDocument& pdf, const ibPrintParameters& paper)
+		: m_sheet(sheet), m_pdf(pdf), m_rows(sheet.GetShownRows()), m_cols(sheet.GetShownCols()), m_paper(paper),
+		  m_pageWidth(paper.GetPaperWidth() * kPointsInMillimetre), m_pageHeight(paper.GetPaperHeight() * kPointsInMillimetre) {}
 
 	void Print() {
 		MeasureRows();
 		Paginate();
+		// The margins are the page's and stay as they are, the scale or none; inside them the sheet is drawn at its scale.
+		m_pdf.SetDeviceOrigin(m_paper.m_marginLeft * kPointsInMillimetre, m_paper.m_marginTop * kPointsInMillimetre);
+		m_pdf.SetUserScale(m_scale, m_scale);
 		// The printout's order: a band of rows, its bands of columns left to right, then the next band down.
 		for (size_t rowBand = 0; rowBand < m_rowsPerPage.size(); ++rowBand)
 			for (size_t colBand = 0; colBand < m_colsPerPage.size(); ++colBand)
@@ -390,8 +397,28 @@ private:
 	// whole sheet is walked; the largest break is the sheet's extent and not a break; a block wider or taller than
 	// the page is torn where the page ends; and a break is taken only if it moves.
 	void Paginate() {
-		const int roomWidth = static_cast<int>(kPageWidth / kPoint) - 2 * kMargin;
-		const int roomHeight = static_cast<int>(kPageHeight / kPoint) - 2 * kMargin;
+		// margins wider than a till roll leave it a pixel, not a page of no room the sheet is cut into forever
+		const int pageWidth = std::max(1, static_cast<int>((m_pageWidth - (m_paper.m_marginLeft + m_paper.m_marginRight) * kPointsInMillimetre) / kPoint));
+		const int pageHeight = std::max(1, static_cast<int>((m_pageHeight - (m_paper.m_marginTop + m_paper.m_marginBottom) * kPointsInMillimetre) / kPoint));
+
+		// ⭐ AT THE DOCUMENT'S SCALE, as the printout draws it (gridPrintout's ArrangePage): a fit only ever shrinks — a
+		// sheet smaller than the page keeps its size. The room is the page over the scale: at a scale below 1 more
+		// columns and rows go on a page. ⚠ The room is never rounded below the sheet's width or height where the sheet
+		// goes across or down in one page at that scale, or its last column or row would go to a page of its own — the
+		// one thing fitting is asked to prevent.
+		int sheetWidth = 0, sheetHeight = 0;
+		for (int col = 0; col < m_cols; ++col)
+			sheetWidth += m_sheet.GetColSize(col);
+		for (int row = 0; row < m_rows; ++row)
+			sheetHeight += m_rowHeights[row];
+		m_scale = m_paper.GetScale(pageWidth, pageHeight, sheetWidth, sheetHeight);
+		int roomWidth = static_cast<int>(pageWidth / m_scale);
+		int roomHeight = static_cast<int>(pageHeight / m_scale);
+		// (half a pixel of slack: a fit's scale is the page over the sheet, and back it may come a hair over the page)
+		if (roomWidth < sheetWidth && sheetWidth * m_scale <= pageWidth + 0.5)
+			roomWidth = sheetWidth;
+		if (roomHeight < sheetHeight && sheetHeight * m_scale <= pageHeight + 0.5)
+			roomHeight = sheetHeight;
 
 		m_colsPerPage.assign(1, 0);
 		const int colExtent = m_sheet.GetMaxColBrake();
@@ -447,7 +474,7 @@ private:
 		for (int row = fromRow; row < toRow; ++row)
 			rowY.push_back(rowY.back() + m_rowHeights[row]);
 
-		m_pdf.StartPage(kPageWidth, kPageHeight);
+		m_pdf.StartPage(m_pageWidth, m_pageHeight);
 		for (const Pass pass : { Pass::Fill, Pass::Text, Pass::Rule }) {
 			for (int row = fromRow; row < toRow; ++row) {
 				for (int col = fromCol; col < toCol; ++col) {
@@ -652,6 +679,10 @@ private:
 	ibPdfDocument& m_pdf;
 	const int m_rows;
 	const int m_cols;
+	const ibPrintParameters m_paper;
+	const double m_pageWidth;         // the paper, turned as it is printed, in points
+	const double m_pageHeight;
+	double m_scale = 1.0;             // the document's: 1 as it is, below it fitted or a smaller percent
 
 	std::vector<int> m_rowHeights;
 	std::vector<int> m_colsPerPage;   // the first column of each band
@@ -672,7 +703,15 @@ bool ibSheetFormatPdf::Read(std::istream& /*input*/, ibSpreadsheetDescription& /
 bool ibSheetFormatPdf::Write(std::ostream& output, const ibSpreadsheetDescription& sheet) const
 {
 	ibPdfDocument pdf(output);
-	Printout(sheet, pdf).Print();
+	Printout(sheet, pdf, ibPrintParameters()).Print();
+	return pdf.Close();
+}
+
+bool ibSheetFormatPdf::Write(std::ostream& output, const ibSpreadsheetObject& document) const
+{
+	// …the document's: its sheet on the paper, at the margins and the scale it says.
+	ibPdfDocument pdf(output);
+	Printout(document.GetSpreadsheetDesc(), pdf, document.GetPrintParameters()).Print();
 	return pdf.Close();
 }
 

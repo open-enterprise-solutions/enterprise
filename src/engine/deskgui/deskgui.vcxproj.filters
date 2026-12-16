@@ -40,6 +40,9 @@
     <ClCompile Include="docview\docView.cpp">
       <Filter>docview</Filter>
     </ClCompile>
+    <ClCompile Include="docview\print\printout.cpp">
+      <Filter>docview\print</Filter>
+    </ClCompile>
     <ClCompile Include="docview\print\printPreview.cpp">
       <Filter>docview\print</Filter>
     </ClCompile>
@@ -338,6 +341,9 @@
     </ClInclude>
     <ClInclude Include="docview\docView.h">
       <Filter>docview</Filter>
+    </ClInclude>
+    <ClInclude Include="docview\print\printout.h">
+      <Filter>docview\print</Filter>
     </ClInclude>
     <ClInclude Include="docview\print\printPreview.h">
       <Filter>docview\print</Filter>

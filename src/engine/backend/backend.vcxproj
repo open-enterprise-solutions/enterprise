@@ -64,6 +64,8 @@
     <ClInclude Include="served\servedAddressRegistry.h" />
     <ClInclude Include="served\servedKind.h" />
     <ClInclude Include="settings\settingsComposer.h" />
+    <ClInclude Include="settings\settingsDownload.h" />
+    <ClInclude Include="settings\settingsPrint.h" />
     <ClInclude Include="temp\tempStorage.h" />
     <ClInclude Include="sheetFormat\sheetFormat.h" />
     <ClInclude Include="sheetFormat\sheetFormatXlsx.h" />
@@ -489,6 +491,8 @@
     <ClCompile Include="served\oauthServer.cpp" />
     <ClCompile Include="served\servedAddressRegistry.cpp" />
     <ClCompile Include="settings\settingsComposer.cpp" />
+    <ClCompile Include="settings\settingsDownload.cpp" />
+    <ClCompile Include="settings\settingsPrint.cpp" />
     <ClCompile Include="temp\tempStorage.cpp" />
     <ClCompile Include="sheetFormat\sheetFormat.cpp" />
     <ClCompile Include="sheetFormat\sheetFormatNative.cpp" />

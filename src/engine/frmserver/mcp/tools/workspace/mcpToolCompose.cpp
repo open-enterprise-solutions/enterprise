@@ -52,6 +52,7 @@
 #include "backend/metadataApplication.h"
 #include "backend/composition/dataComposer.h"                  // ibDataDBComposer — folding the settings
 #include "backend/composition/composeRunSchema.h"                     // …and the field names the far end reads
+#include "backend/backend_composition.h"                          // ibVariantCaption - a file's heading
 #include "backend/settings/settingsComposer.h"                   // saved settings, restored INTO a composer
 #include "backend/userInfo.h"                                    // ibUserInfo - WHOSE setting
 #include "backend/system/value/valueDataComposition.h"           // ibSyncParametersWithQuery - what the TEXT asks for
@@ -105,6 +106,15 @@ const ibArg& ArgUser()
 	static const ibArg s_a(ibT("user"), ibArg::Kind::Text,
 		ibMcpText("WHOSE saved setting. Omitted means the session's own. A setting belongs to a person as "
 			  "much as to a report - the two together are its address."));
+	return s_a;
+}
+
+const ibArg& ArgFile()
+{
+	static const ibArg s_a(ibT("file"), ibArg::Kind::Text,
+		ibMcpText("A FILE INSTEAD OF ROWS: its name for the person, the extension deciding the format (.xlsx, .docx, .pdf, "
+			  ".oxl). The report is laid out as its form shows it - heading, conditions, every output - and handed "
+			  "over as that file; no rows come back to read."));
 	return s_a;
 }
 
@@ -456,6 +466,13 @@ public:
 			"you hand over is run and thrown away - nothing is stored, no report is created. That is "
 			"how you ask a question the application has no report for.\n"
 			  "\n"
+			"OR HAND THE PERSON THE REPORT ITSELF. Pass `file` (a name: report.xlsx, report.docx, report.pdf) and "
+			"the report is laid out as its form shows it and written in that format - no rows come back. "
+			"The answer carries the file: over claude.ai as a link the person opens (it works for a day), "
+			"locally as the file. Cheaper than reading the rows and rebuilding the table yourself, and "
+			"the person gets the report exactly as the application prints it. Read the rows when YOU "
+			"need the figures; hand a file when THEY need the report.\n"
+			  "\n"
 			"WHERE IT RUNS: in the APPLICATION. Connected to an application's session, right there: "
 			"the rows are the ones that person may see. From a studio it is sent over: a studio "
 			"holds the application; the rows belong to the running application somebody started, and "
@@ -475,7 +492,7 @@ public:
 	{
 		static const std::vector<ibMcpArgument> s_arguments = {
 			ArgId(/*required*/ false), ArgQuery(), ArgSchema(), ArgVariant(), ArgSettings(), ArgUser(),
-			ArgParameters() };
+			ArgParameters(), ArgFile() };
 		return s_arguments;
 	}
 
@@ -664,6 +681,14 @@ public:
 			// an `expression` for anything that has to be worked out where the runtime is.
 			if (auto given = params.FindChild(ArgParameters().Name()))
 				request.Child(kComposeParameters) = *given;
+
+			// ⭐ A FILE, when one is asked for — headed as the report's form heads it: by the variant it runs under.
+			const ibString file = ArgFile().Text(params);
+			if (!file.IsEmpty()) {
+				request.SetValue(kComposeFile, file);
+				if (!description.m_variants.empty())
+					request.SetValue(kComposeTitle, ibVariantCaption(description.m_variants[static_cast<size_t>(variant)]));
+			}
 		}
 
 		ibDataNode answer;

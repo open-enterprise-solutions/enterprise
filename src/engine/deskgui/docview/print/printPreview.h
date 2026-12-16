@@ -3,43 +3,38 @@
 
 /////////////////////////////////////////////////////////////////////////////
 // Name:        deskgui/docview/print/printPreview.h
-// Purpose:     the print preview window - wx's (src/common/prntbase.cpp) forked onto the theme's windows -
-//              and the one setting wx has no place for, fitting the page's width.
+// Purpose:     the print window - wx's preview (src/common/prntbase.cpp) forked onto the theme's windows: the pages,
+//              Print, and Page Setup - the parameters of the printing in a dialog of their own.
 /////////////////////////////////////////////////////////////////////////////
 
 #include "deskgui/deskgui.h"
 #include "deskgui/univ/frame.h"
 
+#include "deskgui/docview/print/printout.h"   // ibPrintout - what the window prints, and asks its paper of
+
 #include <wx/print.h>
 
 #include <memory>
-
-// ⭐ A PRINTOUT THAT CAN BE FITTED TO THE PAGE'S WIDTH - the capability the preview's "Fit to page width"
-// asks of what it shows. Only the spreadsheet's printout has it: a text or a form already is as wide as
-// the page lets it be. Header-only, so a printout can carry it without linking the window below.
-class ibFitToPageWidthPrintout {
-public:
-	virtual ~ibFitToPageWidthPrintout() = default;
-
-	// Taken when the printout next lays its pages out (OnPreparePrinting) - the preview has it done again at once.
-	virtual void SetFitToPageWidth(bool fit) = 0;
-	virtual bool IsFitToPageWidth() const = 0;
-};
 
 class ibPrintPreview;
 class ibPrintPreviewCanvas;
 class ibPrintPreviewControlBar;
 
-// THE PREVIEW WINDOW - wx's (wxPreviewFrame) as a frame of the theme: its title bar and status bar, a bar of the
-// theme's controls above a canvas of its own (2026-11-25, Max: it stood on the screen as the system's window, not in
-// our shell). wx's preview it is made over stays what is the port's - it has measured the page for the printer as it
-// was made (DetermineScaling) and holds the two printouts; the window shows them through its ibPrintPreview: which
-// page, at what zoom, rendered into what bitmap, and the pages laid out again when "Fit to page width" is ticked.
+// THE PRINT WINDOW - wx's preview (wxPreviewFrame) as a frame of the theme: its title bar and status bar, a bar above a
+// canvas of its own - Print, which opens the printer's own dialog for the printer, the copies and the pages (wx lists no
+// printers on every port), Page Setup, the dialog of this printing's paper, its turn, the margins and a sheet's scale,
+// the pages and the zoom, and Close (2026-11-25, Max: it stood on the screen as the system's window, not in our shell;
+// 2026-12-16: the parameters behind a button of the bar, not beside the pages). wx's preview it is made over stays what
+// is the port's - it measures the page for the printer (DetermineScaling, asked again when the paper changes) and holds
+// the two printouts; the window shows them through its ibPrintPreview: which page, at what zoom, rendered into what
+// bitmap, and the pages laid out again as the parameters change.
 class DESKGUI_API ibPrintPreviewFrame : public ibFrame {
 public:
 
-	// over wx's preview, which it owns from then on
-	ibPrintPreviewFrame(wxPrintPreviewBase* preview, wxWindow* parent, const wxString& title);
+	// over wx's preview, which it owns from then on, of the two printouts the preview holds - made together by
+	// ibFrontendDocManager::CreatePreviewFrame, the one place a print window is made
+	ibPrintPreviewFrame(wxPrintPreviewBase* preview, ibPrintout* printout, ibPrintout* forPrinting, wxWindow* parent,
+		const wxString& title);
 	virtual ~ibPrintPreviewFrame();
 
 	// wx's (wxPreviewFrame::Initialize): the status bar, the bar above the canvas, the window sized to them, and every
@@ -47,10 +42,6 @@ public:
 	void Initialize();
 
 	ibPrintPreviewControlBar* GetControlBar() const { return m_controlBar; }
-
-	// The session's choice, told to a printout printed WITHOUT the preview (File -> Print), so the paper is
-	// the page the preview was last left showing. A printout that cannot be fitted is handed back untouched.
-	static wxPrintout* ApplyFitToPageWidth(wxPrintout* printout);
 
 private:
 

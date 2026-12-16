@@ -58,6 +58,11 @@ public:
 	// THE ANSWER TO A CALL NOT LET IN — 401, its header naming the resource's metadata under `prefix` (RFC 9728).
 	static ibHttpResponse Unauthorized(const ibHttpRequest& request, const ibString& prefix);
 
+	// THE ADDRESS AS THE CLIENT ASKED FOR IT — https when it came over TLS or a proxy in front says it did, the host it
+	// named, `prefix`: the issuer, the resource, every door's address under it — and the link a file an assistant hands a
+	// person is taken by (ibClientHost::AnswerMcp).
+	static ibString AddressOf(const ibHttpRequest& request, const ibString& prefix);
+
 private:
 
 	ibApplicationInstance* const m_applicationInstance;

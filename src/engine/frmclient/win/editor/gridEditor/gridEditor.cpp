@@ -168,7 +168,9 @@ ibGridEditor::~ibGridEditor()
 
 ibGridEditorPrintout* ibGridEditor::CreatePrintout() const
 {
-	return new ibGridEditorPrintout(m_spreadsheetObject, wxGP_SHOW_NONE, m_document ? m_document->GetTitle() : wxString(_("Spreadsheet document")));
+	ibGridEditorPrintout* const printout = new ibGridEditorPrintout(m_spreadsheetObject, wxGP_SHOW_NONE, m_document ? m_document->GetTitle() : wxString(_("Spreadsheet document")));
+	printout->SetPrintHandler(m_printHandler);
+	return printout;
 }
 
 #pragma region commands

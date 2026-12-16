@@ -769,7 +769,15 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 		composer.ApplyAvailableStructure();
 	}
 
-	ibSpreadsheetComposeDriver driver(target);
+	return ibComposeSpreadsheet(composer, *target, GetSourceCaption(), Parameters(), settled, GetSourceMetaData());
+}
+
+// ⭐⭐ THE SHEET A COMPOSER FILLS — one heading, one layout, whoever asked for the sheet (valueDataComposition.h).
+bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target, const ibString& caption,
+	const std::vector<ibParameterDescription>& parameters, const std::map<ibString, ibValue>& settled,
+	const ibMetaData* metaData)
+{
+	ibSpreadsheetComposeDriver driver(&target);
 
 	// THE HEADING SAYS WHAT WAS ASKED. A report without its conditions cannot be defended a week
 	// later, and the conditions are not a second store — they are the filters the composition
@@ -778,21 +786,21 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 	// ⭐ …AND WHAT THE OTHER SETTINGS LET IT SAY (ibOutputParameter) — the report's own storey, the setting in
 	// force. `Auto` is what a heading does by itself: a title and the conditions print, the parameters do not.
 	const ibOutputParametersDescription& other = composer.GetCurrentOutputParametersDesc();
-	const auto shows = [this, &other](ibOutputParameter parameter, bool byItself) {
+	const auto shows = [metaData, &other](ibOutputParameter parameter, bool byItself) {
 		if (!other.Says(parameter))
 			return byItself;
-		const ibShowMode mode = static_cast<ibShowMode>(ibStoredValue(other.ValueInForce(parameter), GetSourceMetaData()).GetInteger());
+		const ibShowMode mode = static_cast<ibShowMode>(ibStoredValue(other.ValueInForce(parameter), metaData).GetInteger());
 		return mode == ibShowMode::Auto ? byItself : mode == ibShowMode::Show;
 	};
 	if (shows(ibOutputParameter::ShowTitle, true)) {
 		// A title a person wrote, read in the reader's language — else what the report is called.
-		const ibString title = ibStoredValue(other.ValueInForce(ibOutputParameter::Title), GetSourceMetaData()).GetString();
-		driver.SetTitle(title.IsEmpty() ? GetSourceCaption() : ibBackendLocalization::GetTranslateGetRawLocText(title));
+		const ibString title = ibStoredValue(other.ValueInForce(ibOutputParameter::Title), metaData).GetString();
+		driver.SetTitle(title.IsEmpty() ? caption : ibBackendLocalization::GetTranslateGetRawLocText(title));
 	}
 	// …THE VALUES THE READER FILLED IN, as the query was given them — only the ones offered to the reader: a
 	// value the author settles is not a condition anybody chose.
 	if (shows(ibOutputParameter::ShowParameters, false)) {
-		for (const ibCompositionParameter& parameter : Parameters()) {
+		for (const ibParameterDescription& parameter : parameters) {
 			if (!parameter.m_userSettable)
 				continue;
 			const auto value = settled.find(parameter.m_name);
@@ -823,10 +831,10 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 		// (ibFilterTreeModel::GetValueByRow), so a heading and the window a person set it in cannot
 		// word one condition two ways. A presentation is kept in every language it was written in and
 		// read in the reader's, as the title above is — a heading line is text, not a cell PutArea reads.
-		auto side = [this](const ibFilterOperandDescription& operand) {
+		auto side = [metaData](const ibFilterOperandDescription& operand) {
 			return operand.IsField()
 				? (operand.m_presentation.IsEmpty() ? operand.m_path : ibBackendLocalization::GetTranslateGetRawLocText(operand.m_presentation))
-				: ibStoredValue(operand.m_value, GetSourceMetaData()).GetString();
+				: ibStoredValue(operand.m_value, metaData).GetString();
 		};
 		driver.AddHeaderLine(side(node.m_left) + ibT(" ")
 			+ ibValue::CreateEnumObject<ibValueEnumComparisonKind>(node.m_comparison).GetString()

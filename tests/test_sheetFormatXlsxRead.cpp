@@ -15,6 +15,7 @@
 
 #include "backend/sheetFormat/sheetFormatXlsx.h"
 #include "core/description/spreadsheetDescription.h"
+#include "core/spreadsheet/spreadsheetObject.h"
 #include "core/core_exception.h"
 #include "core/fnumber.h"
 
@@ -41,6 +42,17 @@ bool Read(const std::vector<std::pair<const char*, std::string>>& parts, ibSprea
 	zipped.CopyTo(bytes.data(), bytes.size());
 	std::istringstream in(bytes, std::ios::binary);
 	return ibSheetFormatXlsx().Read(in, sheet);
+}
+
+// …and into a document whole: its sheet, and how it goes on paper.
+bool Read(const std::vector<std::pair<const char*, std::string>>& parts, ibSpreadsheetObject& document)
+{
+	wxMemoryOutputStream zipped;
+	Zip(parts, zipped);
+	std::string bytes(zipped.GetLength(), '\0');
+	zipped.CopyTo(bytes.data(), bytes.size());
+	std::istringstream in(bytes, std::ios::binary);
+	return ibSheetFormatXlsx().Read(in, document);
 }
 
 ibString CellText(const ibSpreadsheetDescription& sheet, int row, int col)
@@ -325,4 +337,118 @@ TEST(SheetFormatXlsxRead, AnIndentedStylesPartGivesEachCellItsOwnStyle)
 	ASSERT_NE(styled, nullptr);
 	EXPECT_EQ(styled->m_font.m_weight, ibFONTWEIGHT_BOLD);
 	EXPECT_NE(styled->m_borderAt[0].m_style, ibPenStyle_Transparent);   // the left side of border 1
+}
+
+
+// ⭐ A WORKBOOK'S PAGE SETUP IS THE DOCUMENT'S PAPER — the first sheet's, as its frozen panes are: the paper by Excel's
+// number, the turn, the margins in inches, a fit across one page (fitToPage on, 1 × 0). The second sheet's setup does
+// not reach it.
+TEST(SheetFormatXlsxRead, AWorkbooksPageSetupIsTheDocumentsPaper)
+{
+	const char* const summary =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+		"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+		"<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr><sheetData>"
+		"<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+		"</sheetData>"
+		"<pageMargins left=\"0.5\" right=\"0.25\" top=\"1\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>"
+		"<pageSetup paperSize=\"8\" orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/>"
+		"</worksheet>";
+	const char* const data =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+		"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+		"<row r=\"1\"><c r=\"A1\"><v>5</v></c></row>"
+		"</sheetData>"
+		"<pageSetup paperSize=\"11\" orientation=\"portrait\" scale=\"50\"/>"
+		"</worksheet>";
+
+	auto document = std::make_shared<ibSpreadsheetObject>();
+	ASSERT_TRUE(Read({
+		{ "xl/_rels/workbook.xml.rels", kRels },
+		{ "xl/workbook.xml", kWorkbook },
+		{ "xl/sharedStrings.xml", kShared },
+		{ "xl/styles.xml", kStyles },
+		{ "xl/worksheets/sheet1.xml", data },
+		{ "xl/worksheets/sheet2.xml", summary },
+	}, *document));
+
+	const ibPrintParameters& paper = document->GetPrintParameters();
+	EXPECT_EQ(paper.m_pageWidth, 297);   // A3, upright
+	EXPECT_EQ(paper.m_pageHeight, 420);
+	EXPECT_EQ(paper.m_orientation, ibPageOrientation_Landscape);
+	EXPECT_EQ(paper.m_marginLeft, 13);     // 0.5 in = 12.7 mm
+	EXPECT_EQ(paper.m_marginRight, 6);     // 0.25 in = 6.35 mm
+	EXPECT_EQ(paper.m_marginTop, 25);      // 1 in = 25.4 mm
+	EXPECT_EQ(paper.m_marginBottom, 19);   // 0.75 in = 19.05 mm
+	EXPECT_EQ(paper.m_scale, ibPrintScale_FitWidth);
+	EXPECT_EQ(CellText(document->GetSpreadsheetDesc(), 0, 0), ibString(ibT("1")));
+}
+
+// …a paper of its own size and a percent are read as they stand; a workbook that says nothing of paper leaves ours.
+TEST(SheetFormatXlsxRead, APaperOfItsOwnSizeAndAPercentAreReadAndNoneLeavesOurs)
+{
+	const char* const till =
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+		"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+		"<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+		"</sheetData>"
+		"<pageSetup paperWidth=\"80mm\" paperHeight=\"20cm\" scale=\"60\"/>"
+		"</worksheet>";
+
+	auto document = std::make_shared<ibSpreadsheetObject>();
+	ASSERT_TRUE(Read({
+		{ "xl/_rels/workbook.xml.rels", kRels },
+		{ "xl/workbook.xml", kWorkbook },
+		{ "xl/worksheets/sheet1.xml", kData },
+		{ "xl/worksheets/sheet2.xml", till },
+	}, *document));
+	EXPECT_EQ(document->GetPrintParameters().m_pageWidth, 80);
+	EXPECT_EQ(document->GetPrintParameters().m_pageHeight, 200);
+	EXPECT_EQ(document->GetPrintParameters().m_scale, ibPrintScale_Percent);
+	EXPECT_EQ(document->GetPrintParameters().m_scalePercent, 60);
+
+	auto silent = std::make_shared<ibSpreadsheetObject>();
+	ASSERT_TRUE(Read({
+		{ "xl/_rels/workbook.xml.rels", kRels },
+		{ "xl/workbook.xml", kWorkbook },
+		{ "xl/sharedStrings.xml", kShared },
+		{ "xl/styles.xml", kStyles },
+		{ "xl/worksheets/sheet1.xml", kData },
+		{ "xl/worksheets/sheet2.xml", kSummary },
+	}, *silent));
+	EXPECT_TRUE(silent->GetPrintParameters() == ibPrintParameters());
+}
+
+// ⭐ WRITTEN INTO A WORKBOOK AND READ BACK, the document's paper comes home whole — a size Excel has no number for, its
+// turn, the margins and a percent; and a paper Excel numbers, with a fit down one page.
+TEST(SheetFormatXlsxRead, ADocumentsPaperWrittenIntoAWorkbookComesBack)
+{
+	const auto roundTrip = [](const ibPrintParameters& paper) {
+		auto document = std::make_shared<ibSpreadsheetObject>();
+		document->GetSpreadsheetDesc().SetCellValue(0, 0, ibT("x"));
+		document->SetPrintParameters(paper);
+		std::ostringstream out(std::ios::binary);
+		EXPECT_TRUE(ibSheetFormatXlsx().Write(out, *document));
+		std::istringstream in(out.str(), std::ios::binary);
+		auto read = std::make_shared<ibSpreadsheetObject>();
+		EXPECT_TRUE(ibSheetFormatXlsx().Read(in, *read));
+		return read->GetPrintParameters();
+	};
+
+	ibPrintParameters till;
+	till.m_pageWidth = 80;
+	till.m_pageHeight = 200;
+	till.m_orientation = ibPageOrientation_Landscape;
+	till.m_marginLeft = 5;
+	till.m_marginTop = 6;
+	till.m_marginRight = 7;
+	till.m_marginBottom = 8;
+	till.m_scale = ibPrintScale_Percent;
+	till.m_scalePercent = 60;
+	EXPECT_TRUE(roundTrip(till) == till);
+
+	ibPrintParameters letter;
+	letter.SetPageSize(ibT("Letter"));
+	letter.m_scale = ibPrintScale_FitHeight;
+	EXPECT_TRUE(roundTrip(letter) == letter);
 }

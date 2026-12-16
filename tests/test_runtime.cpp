@@ -5408,6 +5408,37 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	EXPECT_TRUE(m_form->IsModified());
 }
 
+// A SHEET THE MODULE COMPOSES FOR ITS PAPER WHILE IT IS ON SHOW: the box's State says the document's print parameters
+// in every frame, so the sheet a client holds is printed as the module said with nothing fetched again.
+TEST_F(TileForm, PrintParametersSetByTheModuleAreSaidInTheNextFrame) {
+	ibValueFrame* const box = m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(box, nullptr);
+	ibValue sheet(ibValuePtr<ibValueSpreadsheetDocument>(new ibValueSpreadsheetDocument()));
+	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Value")), sheet));
+
+	const ibDataNode before = State(*box);
+	const auto ordinary = before.FindField(ibProtocol::ibForm::ibSpreadsheet::PrintParameters);
+	ASSERT_TRUE(ordinary.has_value());
+	ibPrintParameters read;
+	ASSERT_TRUE(ibPrintParametersMemory::ReadNode(*ordinary, read));
+	EXPECT_TRUE(read == ibPrintParameters());
+
+	ibValue shown;
+	ASSERT_TRUE(box->GetPropVal(box->FindProp(ibT("Value")), shown));
+	ASSERT_TRUE(shown.SetPropVal(shown.FindProp(ibT("PrintScale")),
+		ibValue::CreateEnumObject<ibValueEnumSpreadsheetPrintScale>(ibPrintScale_FitWidth)));
+	ASSERT_TRUE(shown.SetPropVal(shown.FindProp(ibT("PageSize")), ibValue(ibString(ibT("A5")))));
+	const ibDataNode after = State(*box);
+	const auto said = after.FindField(ibProtocol::ibForm::ibSpreadsheet::PrintParameters);
+	ASSERT_TRUE(said.has_value());
+	ASSERT_TRUE(ibPrintParametersMemory::ReadNode(*said, read));
+	EXPECT_EQ(ibPrintScale_FitWidth, read.m_scale);
+	EXPECT_EQ(148, read.m_pageWidth);
+	EXPECT_EQ(210, read.m_pageHeight);
+	EXPECT_EQ(after.FindField(ibProtocol::ibForm::ibSpreadsheet::Version)->AsInt(),
+		before.FindField(ibProtocol::ibForm::ibSpreadsheet::Version)->AsInt()) << "the sheet is not read again";
+}
+
 // A FORM'S BAR TO ITS CODE (#804) — "view only", "goods only": the form's code shapes its bar as the mode changes. The
 // module reaches an entry by its name through the form's CommandBar, at any depth of submenus, and writes Visible,
 // Enabled, Caption as the inspector does; the frame a client is sent next says it. A table's bar is reached the same

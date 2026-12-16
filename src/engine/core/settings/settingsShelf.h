@@ -47,6 +47,13 @@ enum class ibSettingsCategory : int {
 	// again by every other one on its session manager's sweep (backend/appData.cpp): one row, no user, one well-known
 	// object key.
 	Application,
+	// ⭐ HOW A PERSON PRINTS A SHEET — under the name its document gives (SpreadsheetDocument.PrintParametersKey): the
+	// paper, its turn, the margins and the scale set last in the print window (backend/settings/settingsPrint.h). A
+	// user's row.
+	Print,
+	// ⭐ A FILE WAITING TO BE TAKEN — what an assistant from outside made for the person (compose_run's `file`), kept
+	// under random bytes that are its link's pass, for a day: one row, no user (backend/settings/settingsDownload.h).
+	Download,
 };
 
 // ONE SAVED SETTING as a shelf shows it — the identity, the caption, and when it

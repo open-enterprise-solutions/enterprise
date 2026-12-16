@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -78,6 +79,9 @@ struct CORE_API ibHttpResponse {
 	void SetContent(std::string body, const std::string& type);
 	// …and as the engine's text, its bytes made once — the pair of the request's GetText.
 	void SetText(const ibString& text, const std::string& type);
+	// …and the body is a FILE to keep, under this name (RFC 6266): Content-Disposition attachment, the name in ASCII for
+	// an old reader and as its UTF-8, percent-encoded, for the rest.
+	void SetAttachment(const ibString& fileName);
 };
 
 // THE ANSWER TO A REQUEST — given once, from any thread: at once, or when what it waits for has come. The request a

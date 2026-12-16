@@ -16,6 +16,7 @@
 #include "core/utils/base64.h"   // ibBase64 - a text, an attachment, a header's encoded word, AUTH's words
 
 #include "httpClient.h"   // ibTlsClientContext, ibHttpClientError - a client's TLS, as HTTP makes it
+#include "core/fileKind.h"   // ibContentTypeOf - what an attachment is announced as
 #include "httpStream.h"
 #include "tlsStream.h"
 
@@ -148,27 +149,6 @@ bool AddressList(const std::vector<std::string>& list, std::string& out, std::st
 		out += AddressHeader(name, address);
 	}
 	return true;
-}
-
-// The type an attachment is announced as, by its name's extension; any other is bytes.
-std::string ContentTypeOf(const std::string& name)
-{
-	static const std::map<std::string, std::string> kTypes = {
-		{ "pdf", "application/pdf" }, { "zip", "application/zip" }, { "xml", "application/xml" },
-		{ "json", "application/json" }, { "txt", "text/plain" }, { "csv", "text/csv" }, { "htm", "text/html" },
-		{ "html", "text/html" }, { "png", "image/png" }, { "jpg", "image/jpeg" }, { "jpeg", "image/jpeg" },
-		{ "gif", "image/gif" }, { "svg", "image/svg+xml" },
-		{ "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-		{ "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-		{ "xls", "application/vnd.ms-excel" }, { "doc", "application/msword" },
-	};
-	const std::size_t dot = name.rfind('.');
-	if (dot != std::string::npos) {
-		const auto found = kTypes.find(Lower(name.substr(dot + 1)));
-		if (found != kTypes.end())
-			return found->second;
-	}
-	return "application/octet-stream";
 }
 
 // An ASCII name a parameter can carry quoted as it is.
@@ -407,7 +387,7 @@ bool ibMailMessage::Compose(std::string& text, std::string& error) const
 		parts.push_back(textPart);
 	for (const ibMailAttachment& attachment : m_attachments) {
 		const std::string name = attachment.m_name.empty() ? std::string("attachment") : attachment.m_name;
-		std::string headers = "Content-Type: " + ContentTypeOf(name);
+		std::string headers = "Content-Type: " + ibContentTypeOf(ibString::FromUTF8(name));
 		if (IsPlainName(name) && name.size() < 900)
 			headers += "; name=\"" + name + "\"";
 		headers += "\r\nContent-Disposition: attachment; " + FileNameParameter(name) + "\r\n";

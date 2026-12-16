@@ -9,6 +9,7 @@
 
 #include "protocol/protocol.h"   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
 
+#include <functional>   // the one told how the sheet goes on paper, set in the print window (m_printHandler)
 #include <map>      // the pictures drawn, by their bytes and size (m_pictureBitmaps)
 #include <memory>   // the drawing picked, as the inspector shows it (m_propertyDrawing)
 #include <tuple>    // …the key they are known by
@@ -609,6 +610,9 @@ public:
 	void AppendColOutlineGroup(unsigned int start, unsigned int end, unsigned int level);
 
 	class ibGridEditorPrintout* CreatePrintout() const;
+	// Told how the sheet goes on paper when the print window sets it (ibGridEditorPrintout::SetPrintParameters) — a
+	// form's box hands it to the server, whose document keeps it under its print parameters' key.
+	void SetPrintHandler(std::function<void(const ibPrintParameters&)> handler) { m_printHandler = std::move(handler); }
 
 protected:
 
@@ -757,6 +761,7 @@ private:
 	//grid doc
 	std::shared_ptr<ibSpreadsheetObject> m_spreadsheetObject;
 	std::shared_ptr<ibSpreadsheetNotifier> m_notifier;
+	std::function<void(const ibPrintParameters&)> m_printHandler;   // given to every printout made of it
 
 	// A picture as it was last drawn — its bytes and the size it was drawn at — so a paint does not decode and scale it
 	// again; forgotten when the drawings change (DrawingsChanged).
