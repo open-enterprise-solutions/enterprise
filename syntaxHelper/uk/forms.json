@@ -21,7 +21,7 @@
       "parameters": "",
       "return_descr": "ButtonView.",
       "example": "Controls.Button1.View = ButtonView.Hyperlink;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.ButtonView.Button",
         "enum.ButtonView.Hyperlink",
@@ -45,7 +45,7 @@
       "parameters": "",
       "return_descr": "ButtonView.",
       "example": "Controls.Button1.View = ButtonView.Button;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.ButtonView"
       ],
@@ -67,7 +67,7 @@
       "parameters": "",
       "return_descr": "ButtonView.",
       "example": "Controls.Button1.View = ButtonView.Hyperlink;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.ButtonView"
       ],
@@ -91,7 +91,7 @@
       "parameters": "",
       "return_descr": "PictureLocation.",
       "example": "Controls.Button1.PictureLocation = PictureLocation.Tile;\nControls.Button1.Note = \"12\";",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.PictureLocation.Auto",
         "enum.PictureLocation.Left",
@@ -116,7 +116,7 @@
       "parameters": "",
       "return_descr": "PictureLocation.",
       "example": "Controls.Button1.PictureLocation = PictureLocation.Auto;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.PictureLocation"
       ],
@@ -138,7 +138,7 @@
       "parameters": "",
       "return_descr": "PictureLocation.",
       "example": "Controls.Button1.PictureLocation = PictureLocation.Left;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.PictureLocation"
       ],
@@ -160,7 +160,7 @@
       "parameters": "",
       "return_descr": "PictureLocation.",
       "example": "Controls.Button1.PictureLocation = PictureLocation.Right;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.PictureLocation"
       ],
@@ -182,7 +182,7 @@
       "parameters": "",
       "return_descr": "PictureLocation.",
       "example": "Controls.Button1.PictureLocation = PictureLocation.Tile;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "enum.PictureLocation"
       ],
@@ -206,7 +206,7 @@
       "parameters": "",
       "return_descr": "",
       "example": "Procedure ViewOnly() {\n    Result.ReadOnly = !Result.ReadOnly;\n    CommandBar.ViewOnly.Checked = Result.ReadOnly;\n}",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "cls.CommandBarItem",
         "cls.CommandBarItem.Checked",
@@ -231,7 +231,7 @@
       "parameters": "",
       "return_descr": "",
       "example": "CommandBar.GoodsOnly.Checked = GoodsOnly;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "cls.CommandBar",
         "cls.CommandBarItem.Checked",
@@ -256,7 +256,7 @@
       "parameters": "",
       "return_descr": "",
       "example": "Procedure Analogues() {\n    ShowAnalogues = !ShowAnalogues;\n    CommandBar.Analogues.Checked = ShowAnalogues;\n}",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "cls.CommandBarItem",
         "cls.CommandBar"
@@ -280,7 +280,7 @@
       "parameters": "",
       "return_descr": "",
       "example": "CommandBar.Print.Enabled = !ThisForm.ReadOnly;",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "cls.CommandBar",
         "cls.CommandBarItem"
