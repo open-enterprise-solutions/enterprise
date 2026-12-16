@@ -934,6 +934,11 @@ void ibValueModelTableBoxColumn::Update(const ibProtocolNode& node)
 	m_column->SetAlignment(static_cast<wxAlignment>(node.GetInt(ibProtocol::ibForm::ibTable::HeaderAlign, wxALIGN_LEFT)));
 	m_column->SetFooterAlignment(static_cast<wxAlignment>(node.GetInt(ibProtocol::ibForm::ibTable::FooterAlign, wxALIGN_LEFT)));
 
+	// Its title's colour in the header (its HeaderForegroundColour), in the engine's text of a colour; none - the header's.
+	ibColour titleColour;
+	m_column->SetTitleColour(titleColour.FromString(node.GetString(ibProtocol::ibForm::ibTable::HeaderForegroundColour))
+		? typeConv::ColourToWxColour(titleColour) : wxColour());
+
 	m_column->SetHidden(!state.GetBool(ibProtocol::ibForm::ibState::Visible, true));
 	m_column->SetSortable(state.GetBool(ibProtocol::ibForm::ibTable::Sortable));
 	m_column->SetResizeable(node.GetBool(ibProtocol::ibForm::ibTable::Resizable, true));

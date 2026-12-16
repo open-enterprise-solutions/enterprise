@@ -194,6 +194,10 @@ protected:
 	// information for the given column
 	virtual const wxHeaderColumn& GetColumn(unsigned int idx) const = 0;
 
+	// The colour the given column's title is drawn in; not Ok - the header's own. A column of a table may have one of its
+	// own (its HeaderForegroundColour); a group's title has none.
+	virtual wxColour GetColumnTitleColour(unsigned int WXUNUSED(idx)) const { return wxColour(); }
+
 	// this method is called from the default EVT_HEADER_SEPARATOR_DCLICK
 	// handler to update the fitting column width of the given column, it
 	// should return true if the width was really updated

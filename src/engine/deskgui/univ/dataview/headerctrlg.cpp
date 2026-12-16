@@ -650,6 +650,8 @@ void ibHeaderGenericCtrl::OnPaint(wxPaintEvent& WXUNUSED(event))
 		params.m_labelText = cell.title;
 		params.m_labelBitmap = cell.bitmap.GetBitmapFor(this);
 		params.m_labelAlignment = cell.align;
+		if (!cell.isGroup)
+			params.m_labelColour = GetColumnTitleColour(cell.column);
 
 		renderer->DrawHeaderButton(this, dc, rect, state, sortArrow, &params);
 	}
