@@ -237,7 +237,7 @@ bool ibValueRecordDataObjectConstant::GetValueByMetaId(const ibAppMetaId& id, ib
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 
-#include "backend/databaseLayer/databaseQueryBuilder.h"     // L2 door — open/table-exists gate + the RECORD_KEY row-lock (ir.m_lockForUpdate); value read is L3 (ibDataQueryBuilder)
+#include "backend/databaseLayer/databaseQueryBuilder.h"     // L2 door — the table-exists gate + the RECORD_KEY row-lock (ir.m_lockForUpdate); value read is L3 (ibDataQueryBuilder)
 #include "backend/query/dataQueryBuilder.h"                 // SetConstValue: L3 write core (UPSERT the singleton row)
 
 ibValue ibValueRecordDataObjectConstant::GetConstValue() const
@@ -246,8 +246,12 @@ ibValue ibValueRecordDataObjectConstant::GetConstValue() const
 
 	if (!appData->StudioMode()) {
 
-		ibDatabaseQueryBuilder dbq;   // L2 door for the open gate (no raw ibDatabaseLayer)
-		if (!dbq.IsOpen())
+		// ⚠ THE SESSION'S CONNECTION, as the write's (SetConstValue) and the read's below. A bare
+		// ibDatabaseQueryBuilder took the THREAD's (the db_query channel) and held it through the read, which asks
+		// the session's: two connections for one read, and with a pool of one the read waited the pool out (30 s)
+		// and answered empty (test_constantWrite, 2026-12-16).
+		ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
+		if (!scope || !scope->IsOpen())
 			ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 		if (!m_metaObject->AccessRight_Read()) {
@@ -267,15 +271,16 @@ ibValue ibValueRecordDataObjectConstant::GetConstValue() const
 
 ibValue ibValueMetaObjectStoredValue::ReadStoredValue() const
 {
-	ibDatabaseQueryBuilder dbq;   // L2 door for the table-exists gate (no raw ibDatabaseLayer)
+	// Read the single sys_const row through the L3 door — the constant IS the queryable (its table) AND the column (its
+	// value). The FB FIRST / others LIMIT fork and the raw field concat are gone; the value comes from the L3 selection.
+	ibDataQueryBuilder q;
+	q.From(GetQueryable());
+
+	// ⚠ ONE CONNECTION: the table is asked on the read's own (the session's) - a bare ibDatabaseQueryBuilder asked the
+	// thread's and held it while the read waited for another (GetConstValue).
+	ibDatabaseQueryBuilder dbq(q.GetHolder());
 	if (dbq.TableExists(GetPhysicalTableName())) {
-		// Read the single sys_const row through the L3 door — the constant IS the
-		// queryable (its table) AND the column (its value). The FB FIRST / others
-		// LIMIT fork and the raw field concat are gone; the value comes from the
-		// L3 selection (GetValue).
 		try {
-			ibDataQueryBuilder q;
-			q.From(GetQueryable());
 			ibReadPageRequest page;
 			page.m_count = 1;
 			ibDataQueryResult selection = q.Execute(page);
@@ -286,7 +291,11 @@ ibValue ibValueMetaObjectStoredValue::ReadStoredValue() const
 			if (selection.Next())
 				return AdjustValue(selection.GetValue(GetValueColumn()->GetQueryColumn()));
 		}
-		catch (...) {}
+		catch (const ibCoreException& err) {
+			// Said, not swallowed: a read that failed answered as a constant nobody wrote, and the pool's refusal
+			// above read as an empty value for a day.
+			ibJournalError(ibT("constant"), ibT("reading %s failed: %s"), GetName(), err.GetErrorDescription());
+		}
 	}
 
 	// No table, no row: a fresh value of this kind (a constant's type's empty, an option's initial value).
