@@ -1308,6 +1308,7 @@ ibSession::ibSingleUserResult ibSessionRegistry::SetSingleUser(ibSession* sessio
 		std::lock_guard<std::mutex> lk(session->m_mtx);
 		session->m_singleUserResult = R::Pending;
 	}
+	const bool held = session->IsSingleUser();
 
 	ibRegistryRequest req;
 	req.kind        = ibRegistryRequestKind::SetSingleUser;
@@ -1315,10 +1316,28 @@ ibSession::ibSingleUserResult ibSessionRegistry::SetSingleUser(ibSession* sessio
 	req.singleUserOn = on;
 	Submit(std::move(req), ibPriority::Normal);
 
-	std::unique_lock<std::mutex> lk(session->m_mtx);
-	session->m_cv.wait_for(lk, std::chrono::seconds(5),
-		[&]{ return session->m_singleUserResult != R::Pending; });
-	return session->m_singleUserResult;
+	R result = R::Pending;
+	{
+		std::unique_lock<std::mutex> lk(session->m_mtx);
+		session->m_cv.wait_for(lk, std::chrono::seconds(5),
+			[&]{ return session->m_singleUserResult != R::Pending; });
+		result = session->m_singleUserResult;
+	}
+
+	// ⭐ A MONOPOLY NOBODY WAITED FOR IS GIVEN BACK. The request stays in the queue when the wait gives up, and the
+	// registry may still grant it - after settling a peer that has just died (SettleSilentPeers) it often does. The
+	// caller was told "not answered" and took nothing, so nothing released it either: the apply's gate saw the mode
+	// already held, took it for somebody else's and left it, and every login parked behind it until the studio closed
+	// (2026-12-16, "single-user mode is held by another session (user '')" with the studio alone in the base). A
+	// release queued behind the request undoes such a late grant; one the session held before asking is left alone.
+	if (on && result == R::Pending && !held) {
+		ibRegistryRequest undo;
+		undo.kind         = ibRegistryRequestKind::SetSingleUser;
+		undo.session      = session->shared_from_this();
+		undo.singleUserOn = false;
+		Submit(std::move(undo), ibPriority::Normal);
+	}
+	return result;
 }
 
 void ibSessionRegistry::ProcessSetSingleUser(ibRegistryRequest& req)

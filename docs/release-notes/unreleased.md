@@ -808,6 +808,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **Single-user mode refused in time is not kept by the one that asked.** When the session registry took longer
+  than five seconds to answer - as it does while it makes sure a program closed a moment ago is really gone - the
+  apply was refused, and the registry then granted the mode anyway, to nobody waiting. The studio kept it until it
+  closed: every later login, an assistant's `client_call` among them, was refused with "single-user mode is held by
+  another session (user '')" while the studio was alone in the base. A grant that comes after the wait is given back.
 - **A read made for a user is read under that user's rights.** A list's next page and a report composed over MCP
   are read on a connection of their own, and that read had no user: no user under no role is full access, so an
   assistant's `compose_run` saw every row, past the rights and the role's row restriction alike. It now answers the
