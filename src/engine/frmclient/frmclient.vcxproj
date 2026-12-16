@@ -341,6 +341,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="frmclient.h" />
+    <ClInclude Include="app.h" />
     <ClInclude Include="communicator.h" />
     <ClInclude Include="window_ptr.h" />
     <ClInclude Include="artProvider\splash\splashLogo.h" />

@@ -4,6 +4,7 @@
 
 #include "core/diagnostics/journal.h"
 #include "core/fileSystem.h"   // the binary next to this one — RunApplication
+#include "core/launchTicket.h"   // ibStartProcess — the passwords on the child's stdin, RunApplication
 #include "core/localization/dictionary.h"   // ibDictionary::GetProcessLanguage — the base's language, RunApplication
 #include "core/diagnostics/crashGuard.h"   // CurrentPidPortable — whom a debug run goes with
 #include "core/startProcess.h"   // ibStartWebServer
@@ -21,7 +22,7 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 {
 	// Resolve the binary next to this one, as the engine's (ibExecutablePath): a bare name is looked up on PATH and in the
 	// working directory, and it is in neither; on macOS it is inside its bundle. Quoted because a resolved path can
-	// contain a space and wxExecute splits on those.
+	// contain a space and the command line is split on those.
 	ibString executeCmd = ibT('"') + ibExecutablePath(strAppName) + ibT('"');
 
 	// THE LOCALE IT RUNS IN — the one asked for (--locale), else the base's: the desktop's passed its host's
@@ -58,6 +59,11 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 		return pid;
 	}
 
+	// THE PASSWORDS go on the child's stdin, as the launcher hands them (core/launchTicket.h): every process of the
+	// machine can read a command line, and the child's journal would say a password flag was on it. The users stay on
+	// the command line — no secret, and the ticket fills a user only where the line left it empty.
+	ibLaunchSecrets secrets;
+
 	// THE BASE THIS ONE OPENED, as the engine's built it from the connection it held — the fields, not this process's
 	// command line: a base the person picked (the folder dialog) is on none. Quoted, for the same reason the binary is.
 	if (!m_strAddress.IsEmpty()) {
@@ -74,8 +80,7 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 			executeCmd += ibString::Format(ibT(" --db=%s"), m_strDatabase);
 		if (!m_strUser.IsEmpty())
 			executeCmd += ibString::Format(ibT(" --user=%s"), m_strUser);
-		if (!m_strPassword.IsEmpty())
-			executeCmd += ibString::Format(ibT(" --password=%s"), m_strPassword);
+		secrets.m_dbPassword = m_strPassword;
 	}
 	else {
 		executeCmd += ibString::Format(ibT(" --file=\"%s\""), m_strFile);
@@ -86,12 +91,11 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 
 	if (!m_strIBUser.IsEmpty())
 		executeCmd += ibString::Format(ibT(" --ibuser=%s"), m_strIBUser);
-	if (!m_strIBPassword.IsEmpty())
-		executeCmd += ibString::Format(ibT(" --ibpwd=%s"), m_strIBPassword);
+	secrets.m_ibPassword = m_strIBPassword;
 	if (!locale.IsEmpty())
 		executeCmd += ibString::Format(ibT(" --locale=%s"), locale);
 
-	return wxExecute(executeCmd);
+	return ibStartProcess(executeCmd, secrets);
 }
 
 namespace {

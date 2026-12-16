@@ -1581,3 +1581,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   applied, so MCP refused it by name (`'Goods' is not a ...`) and a switch over the enumeration listed none of it.
   Members are found among the ones declared: the name written first, then what each reads as; a list of them comes
   in the order they are written in.
+- **The studio takes the passwords on stdin, as the application does.** Started by a script, it no longer needs
+  `--ibpwd`, a password every process of the machine can read; when `--pwd` or `--ibpwd` is on its command line, the
+  journal says so. Both programs derive from one base (`ibAppClient`, `frmclient/app.h`) that reads their command
+  line, so the options are the same in each. A program the studio starts beside itself (Start debugging, Start without
+  debugging) is handed its passwords on stdin too, no longer as `--password` / `--ibpwd`.

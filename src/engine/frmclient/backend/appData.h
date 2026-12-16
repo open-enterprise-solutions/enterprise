@@ -27,9 +27,11 @@ public:
 
 private:
 
-	// THE BASE THIS CLIENT OPENED — the engine's appData's fields: what the application read from its command line or
-	// had the person pick (appstudio/mainApp.cpp, the one that fills them).
+	// THE BASE THIS CLIENT OPENED — the engine's appData's fields: what the program read from its command line
+	// (ibAppClient, frmclient/app.h) or had the person pick (appstudio/mainApp.cpp).
+	friend class ibAppClient;
 	friend class ibAppStudio;
+	friend class ibAppWorkspace;
 
 	// APPLICATION SERVER ENTRY — oes://server[:port]/<base>, or oess:// over TLS; the authorities it trusts, a PEM file
 	// (empty — the platform's store)
