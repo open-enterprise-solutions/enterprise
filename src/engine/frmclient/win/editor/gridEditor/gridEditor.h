@@ -414,7 +414,7 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		ibPropertyEnum<ibValueEnumSpreadsheetOrient>* m_propertyOrient = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSpreadsheetOrient>>(m_categoryAlignment, ibT("Orient_text"), _("Orientation text"),
 			_("The direction the cell's text runs: horizontal or vertical."), ibSpreadsheetOrientation::ibOrient_Vertical);
 		ibPropertyBoolean* m_propertyAcrossSelection = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryAlignment, ibT("AcrossSelection"), _("Across selection"),
-			_("Whether the text is aligned across the run of cells beside it that are set the same, not across the cell alone: a heading written in a narrow first column and centred over the page. The run is laid out on the finished document, when the area is put into it. Off by default."), false);
+			_("Whether the text is aligned across the empty cells after it that are set the same, not across the cell alone: a heading written in a narrow first column and centred over the page, as Excel's Center Across Selection. The cells stay as they are, and the text is drawn across them wherever the sheet is shown, printed or saved. Off by default."), false);
 
 		ibPropertyCategory* m_categoryAppearance = ibPropertyObject::CreatePropertyCategory(ibT("Appearance"), _("Appearance"));
 		ibPropertyFont* m_propertyFont = ibPropertyObject::CreateProperty<ibPropertyFont>(m_categoryAppearance, ibT("Font"), _("Font"),
@@ -659,8 +659,8 @@ protected:
 
 	void SetCellDetailsParameter(const ibGridBlockCoords& coords, const wxString& s, bool sendUndoCommand = true);
 
-	// Aligned across selection — the document's alone, as the details parameter is: the grid draws the cell, and the
-	// run is laid out on the finished sheet (ibSpreadsheetObject::PutArea)
+	// Aligned across selection — the document's alone, as the details parameter is: the grid lays the cell's text across
+	// its run (ibSpreadsheetDescription::GetCellOverflowCols, ibGridCellAttr::SetOverflowCols)
 	bool IsCellAcrossSelection(int row, int col) const;
 	void SetCellAcrossSelection(const ibGridBlockCoords& coords, bool acrossSelection);
 

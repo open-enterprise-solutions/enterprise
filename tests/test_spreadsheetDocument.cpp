@@ -530,7 +530,7 @@ TEST(SpreadsheetDocument, PutArea_KeepsThePageBreakAskedWhereItStarts)
 }
 
 // ---------------------------------------------------------------------------
-//  Across selection — the run is laid out where an area lands
+//  Across selection — a rule of drawing: the run is GetCellOverflowCols, the cells stay the sheet's own
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -546,7 +546,7 @@ std::shared_ptr<ibSpreadsheetObject> SelectionPiece(int count, int at = -1, cons
 	return piece;
 }
 
-// …and how many columns the cell at (row, col) goes across.
+// …how many columns the cell at (row, col) goes across.
 int SpanCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
 {
 	int rows = 0, cols = 0;
@@ -554,12 +554,18 @@ int SpanCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
 	return cols;
 }
 
+// …and how many after it its text is laid across, to the sheet's end.
+int RunCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
+{
+	return doc->GetCellOverflowCols(row, col, doc->GetNumberCols());
+}
+
 } // namespace
 
-// ⭐ THE RUN IS THE WHOLE ROW'S. A print puts a heading's first columns, then joins the optional ones and the last
-// ones beside them; the heading is written in the first piece's narrow column and centred over all of them. Each
-// piece alone has no run to speak of — the row put has.
-TEST(SpreadsheetDocument, PutArea_ARowJoinedFromPiecesSpansItsSelection)
+// ⭐ THE RUN IS THE WHOLE ROW'S, and drawn, not merged. A print puts a heading's first columns, then joins the optional
+// ones and the last ones beside them; the heading is written in the first piece's narrow column and centred over all
+// of them — the row put has the run, its cells as they were put.
+TEST(SpreadsheetDocument, GetCellOverflowCols_ARowJoinedFromPiecesRunsOverItsSelection)
 {
 	auto first = MakeDocument();
 	first->SetCellValue(0, 0, ibT(""));                       // not aligned across selection: not in the run
@@ -575,103 +581,70 @@ TEST(SpreadsheetDocument, PutArea_ARowJoinedFromPiecesSpansItsSelection)
 	auto doc = MakeDocument();
 	doc->PutArea(row);
 
-	EXPECT_EQ(6, SpanCols(doc, 0, 1));
+	EXPECT_EQ(5, RunCols(doc, 0, 1));
+	EXPECT_EQ(1, SpanCols(doc, 0, 1));                  // drawn across, not merged
 	EXPECT_EQ(ibT("Service station"), doc->GetCellValue(0, 1));
 	EXPECT_EQ(ibAlignmentHorz_Center, doc->GetSpreadsheetDesc().GetCell(0, 1)->m_alignHorz);
-	EXPECT_EQ(1, SpanCols(doc, 0, 0));
+	EXPECT_TRUE(doc->GetSpreadsheetDesc().IsCellAcrossSelection(0, 6));
+	EXPECT_EQ(0, RunCols(doc, 0, 0));
 }
 
-// …and a first piece with a run of its own: put alone into the row's sheet, it is laid out there, and the merge it became
-// is one unit of the row's run when the row lands — the heading goes over the whole row, not over the first piece.
-TEST(SpreadsheetDocument, PutArea_ARunLaidOutInAPieceGrowsWithTheRow)
-{
-	auto row = MakeDocument();
-	row->PutArea(SelectionPiece(2, 0, ibT("Work order")));
-	ASSERT_EQ(2, SpanCols(row, 0, 0));
-	row->JoinArea(SelectionPiece(3));
-	row->JoinArea(SelectionPiece(2));
-
-	auto doc = MakeDocument();
-	doc->PutArea(row);
-
-	EXPECT_EQ(7, SpanCols(doc, 0, 0));
-	EXPECT_EQ(ibT("Work order"), doc->GetCellValue(0, 0));
-}
-
-// A text in the middle of its run moves to the run's first cell: a merge is held by its first cell.
-TEST(SpreadsheetDocument, PutArea_ATextInTheMiddleOfItsRunMovesToTheRunsFirstCell)
+// The run goes after the text, to the first cell that holds one or does not say so: a text in the middle has the
+// cells after it, and an empty cell before it has no run.
+TEST(SpreadsheetDocument, GetCellOverflowCols_TheRunGoesAfterTheTextToTheNextOne)
 {
 	auto doc = MakeDocument();
 	doc->PutArea(SelectionPiece(5, 2, ibT("Title")));
+	EXPECT_EQ(2, RunCols(doc, 0, 2));
+	EXPECT_EQ(0, RunCols(doc, 0, 0));
 
-	EXPECT_EQ(5, SpanCols(doc, 0, 0));
-	EXPECT_EQ(ibT("Title"), doc->GetCellValue(0, 0));
+	auto two = SelectionPiece(7, 0, ibT("Left"));
+	two->SetCellValue(0, 5, ibT("Right"));
+	EXPECT_EQ(4, RunCols(two, 0, 0));                   // up to the second text
+	EXPECT_EQ(1, RunCols(two, 0, 5));
 }
 
-// Two texts in one run each take the empty cells nearer to them, an even split to the left one.
-TEST(SpreadsheetDocument, PutArea_TwoTextsInOneRunShareItsEmptyCells)
+// ⭐ WHATEVER ITS ALIGNMENT AND ITS FIT, its run is its own (Excel's Center Across Selection); a flagged cell with
+// none is an ordinary one — centred, it lets its text out nowhere.
+TEST(SpreadsheetDocument, GetCellOverflowCols_ARunWhateverTheAlignmentAndAFlaggedCellAloneIsOrdinary)
 {
-	auto piece = SelectionPiece(7, 0, ibT("Left"));
-	piece->SetCellValue(0, 5, ibT("Right"));
+	auto run = SelectionPiece(4, 0, ibT("Total"));
+	run->SetCellAlignment(0, 0, ibAlignmentHorz_Right, ibAlignmentVert_Top);
+	run->SetCellFitMode(0, 0, ibSpreadsheetCellDescription::Mode_Clip);
+	EXPECT_EQ(3, RunCols(run, 0, 0));
 
-	auto doc = MakeDocument();
-	doc->PutArea(piece);
-
-	EXPECT_EQ(3, SpanCols(doc, 0, 0));                  // 0..2: the gap 1..4 split two and two, then 5..6
-	EXPECT_EQ(ibT("Right"), doc->GetCellValue(0, 3));
-	EXPECT_EQ(4, SpanCols(doc, 0, 3));
+	auto alone = SelectionPiece(1, 0, ibT("Alone"));
+	alone->SetCellValue(0, 3, ibString());              // empty columns after it, not across selection
+	alone->SetCellAlignment(0, 0, ibAlignmentHorz_Center, ibAlignmentVert_Top);
+	EXPECT_EQ(0, RunCols(alone, 0, 0));
 }
 
-// A rule between two cells of a run keeps them two cells: merged, the rule would be gone from the page.
-TEST(SpreadsheetDocument, PutArea_ARuleInsideTheRunLeavesTheCellsAsTheyAre)
+// …and its lines break at the run's width where its row follows its text: left aligned over an empty cell, an
+// ordinary cell runs on and does not break.
+TEST(SpreadsheetDocument, IsCellWrapped_ACellAcrossSelectionBreaksAtItsRun)
 {
-	auto piece = SelectionPiece(3, 0, ibT("Boxed"));
-	ibSpreadsheetBorderDescription rule;
-	rule.m_style = ibPenStyle_Solid;
-	piece->SetCellBorderRight(0, 1, rule);
+	auto doc = SelectionPiece(3, 0, ibT("Heading"));
+	EXPECT_TRUE(doc->IsCellWrapped(0, 0));
 
-	auto doc = MakeDocument();
-	doc->PutArea(piece);
-
-	EXPECT_EQ(1, SpanCols(doc, 0, 0));
-	EXPECT_EQ(ibT("Boxed"), doc->GetCellValue(0, 0));
+	doc->GetSpreadsheetDesc().SetCellAcrossSelection(0, 0, false);
+	EXPECT_FALSE(doc->IsCellWrapped(0, 0));
 }
 
-// …and a box drawn round the whole run is kept round the merged cell: its left side from the first, its right side
-// from the last.
-TEST(SpreadsheetDocument, PutArea_ABoxRoundTheRunIsKeptRoundTheMergedCell)
-{
-	auto piece = SelectionPiece(3, 0, ibT("Car"));
-	ibSpreadsheetBorderDescription rule;
-	rule.m_style = ibPenStyle_Solid;
-	for (int col = 0; col < 3; col++) {
-		piece->SetCellBorderTop(0, col, rule);
-		piece->SetCellBorderBottom(0, col, rule);
-	}
-	piece->SetCellBorderLeft(0, 0, rule);
-	piece->SetCellBorderRight(0, 2, rule);
-
-	auto doc = MakeDocument();
-	doc->PutArea(piece);
-
-	ASSERT_EQ(3, SpanCols(doc, 0, 0));
-	const ibSpreadsheetCellDescription* merged = doc->GetSpreadsheetDesc().GetCell(0, 0);
-	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[0].m_style);
-	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[1].m_style);
-	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[2].m_style);
-	EXPECT_EQ(ibPenStyle_Solid, merged->m_borderAt[3].m_style);
-}
-
-// The template keeps what its author wrote: the run is laid out in the document the area lands in, not in the area.
-TEST(SpreadsheetDocument, PutArea_LeavesTheAreaItPutAsItWas)
+// ⭐ PUT, A RUN STAYS THE CELLS IT WAS: nothing is merged, the flag goes with every cell, and the area keeps what its
+// author wrote.
+TEST(SpreadsheetDocument, PutArea_LeavesTheCellsOfARunAsTheyAre)
 {
 	auto piece = SelectionPiece(4, 0, ibT("Heading"));
 
 	auto doc = MakeDocument();
 	doc->PutArea(piece);
 
-	EXPECT_EQ(1, SpanCols(piece, 0, 0));
-	EXPECT_TRUE(piece->GetSpreadsheetDesc().IsCellAcrossSelection(0, 3));
+	for (int col = 0; col < 4; col++) {
+		EXPECT_EQ(1, SpanCols(doc, 0, col));
+		EXPECT_TRUE(doc->GetSpreadsheetDesc().IsCellAcrossSelection(0, col));
+	}
+	EXPECT_EQ(3, RunCols(doc, 0, 0));
+	EXPECT_EQ(3, RunCols(piece, 0, 0));
 }
 
 // ONE VERB PLACES A PAGE (Max, 2026-11-26: "that is not obvious"). On a sheet with no breaks the first one added

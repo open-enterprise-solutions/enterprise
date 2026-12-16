@@ -412,11 +412,12 @@ const ibArg& ArgReadOnly()
 const ibArg& ArgAcrossSelection()
 {
 	static const ibArg s_a(ibT("acrossSelection"), ibArg::Kind::Flag,
-		ibMcpText("The text is aligned across the run of cells beside it that say the same, not across "
+		ibMcpText("The text is aligned across the empty cells after it that say the same, not across "
 			  "the cell alone: a heading written in a narrow first column and centred over the "
-			  "page. The run is laid out on the finished sheet, when the area is put into it - so "
-			  "a heading made of a row's first, optional and last columns put side by side spans "
-			  "all of them. A run with several texts gives each the empty cells nearer to it."));
+			  "page, as Excel's Center Across Selection. The cells stay as they are, and the text is "
+			  "drawn across them wherever the sheet is shown, printed or saved - so a heading made of "
+			  "a row's first, optional and last columns put side by side goes over all of them. The "
+			  "run ends at the next cell that holds a text or does not say so."));
 	return s_a;
 }
 

@@ -113,6 +113,7 @@ struct XlsxStyle {
 	int      m_alignHorz = ibAlignmentHorz_Left;
 	int      m_alignVert = ibAlignmentVert_Top;
 	bool     m_hasAlign = false;
+	bool     m_acrossSelection = false;   // `centerContinuous` — a run Excel centres its text across
 	int      m_textOrient = ibOrient_Horizontal;
 	ibSpreadsheetCellDescription::ibFitMode m_fitMode = ibSpreadsheetCellDescription::Mode_Auto;
 	bool     m_readOnly = false;
@@ -340,6 +341,8 @@ std::vector<XlsxStyle> ReadStyles(const ibMemoryBuffer& bytes, const ibString& s
 				if (horz == ibT("center") || horz == ibT("centerContinuous"))
 					style.m_alignHorz = ibAlignmentHorz_Center;
 				else if (horz == ibT("right"))  style.m_alignHorz = ibAlignmentHorz_Right;
+				// …and `centerContinuous` is our alignment across selection: the cells of the run say it as Excel's do
+				style.m_acrossSelection = horz == ibT("centerContinuous");
 				if (vert == ibT("center"))      style.m_alignVert = ibAlignmentVert_Center;
 				else if (vert == ibT("bottom")) style.m_alignVert = ibAlignmentVert_Bottom;
 				style.m_hasAlign = !horz.IsEmpty() || !vert.IsEmpty();
@@ -727,6 +730,8 @@ int ReadSheet(const ibMemoryBuffer& bytes, const ibString& source, const std::ve
 					document.SetCellBackgroundColour(at, cellCol, style.m_fillColour);
 				if (style.m_hasAlign)
 					document.SetCellAlignment(at, cellCol, style.m_alignHorz, style.m_alignVert);
+				if (style.m_acrossSelection)
+					document.SetCellAcrossSelection(at, cellCol);
 
 				document.SetCellTextOrient(at, cellCol, style.m_textOrient);
 				document.SetCellFitMode(at, cellCol, style.m_fitMode);

@@ -113,8 +113,11 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 		ibGrid::ParseLines(text, lines);
 
 		if (wrap) {
-			int width = 0;   // the whole span
-			for (int c = col; c < col + wxMax(spanCols, 1); c++)
+			// the whole span — and for a cell across selection its run as well (GetCellOverflowCols), the width it is
+			// broken against when drawn; any other that breaks has no run
+			int width = 0;
+			const int across = desc.IsCellAcrossSelection(row, col) ? desc.GetCellOverflowCols(row, col, desc.GetNumberCols()) : 0;
+			for (int c = col; c < col + wxMax(spanCols, 1) + across; c++)
 				width += desc.GetColSize(c);
 
 			wxArrayString wrapped;
@@ -174,6 +177,9 @@ int ibSpreadsheetColWidth(const ibSpreadsheetObject& doc, int col, wxDC& dc, con
 		// A cell that wraps says nothing about the width: it is the width that decides how it wraps. One that breaks
 		// only for want of room (Auto, IsCellWrapped) is asked like any other — given the width, it needs no break.
 		if (cell->m_fitMode == ibSpreadsheetCellDescription::ibFitMode::Mode_Wrap)
+			continue;
+		// …nor does a cell across selection with a run: its text is the run's, not the column's
+		if (desc.IsCellAcrossSelection(row, col) && desc.GetCellOverflowCols(row, col, desc.GetNumberCols()) > 0)
 			continue;
 
 		width = wxMax(width, ibSpreadsheetTextWidth(doc, row, col, dc, langCode));
@@ -435,6 +441,12 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 		};
 		attr->SetFitMode(desc.IsCellWrapped(row, col, textWidth) ? ibGridFitMode::Auto() : ibGridFitMode::Overflow());
 	}
+
+	// ⭐ …AND A CELL ACROSS SELECTION THE COLUMNS OF ITS RUN (GetCellOverflowCols), which the grid lays its text across
+	// whatever its alignment and its fit (ibGridCellAttr::SetOverflowCols): the screen, the printout and the PDF ask one
+	// answer for it
+	if (cell->m_acrossSelection)
+		attr->SetOverflowCols(desc.GetCellOverflowCols(row, col, desc.GetNumberCols()));
 	return attr;
 }
 

@@ -235,11 +235,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   and its PDF are drawn, in the browser as on the desktop. Each on its own. The document's, as `ReadOnly` is: not saved
   with the sheet.
 - **A heading is centred over the columns beside it.** A template's cell has *Across selection* (the inspector's
-  *Alignment*; over MCP `sheet_cell`'s `acrossSelection`): its text is aligned across the run of cells side by side
-  that say the same, not across the cell alone. The run is laid out when the area is put into a document, so a heading
-  written in a narrow first column goes over the whole row, the columns joined to it by code among them, on the
-  screen, on paper and in every format a sheet is saved in. A rule or another fill inside the run leaves its cells as
-  they are. A sheet saved in the platform's own format by an earlier build is not opened: save it again.
+  *Alignment*; over MCP `sheet_cell`'s `acrossSelection`): its text is aligned across the empty cells after it that
+  say the same, not across the cell alone — Excel's *Center Across Selection*. It is a rule of drawing: the cells stay
+  as they are, and the text is laid across them in the template editor as soon as the flag is set and in the document
+  a template is put into, so a heading written in a narrow first column goes over the whole row, the columns joined to
+  it by code among them. The screen, the browser, paper and PDF draw it so; a workbook carries a centred run as
+  Excel's own `centerContinuous` both ways and a run to the right as its text in the run's last cell, and a Word file
+  as one wide cell. A sheet saved in the platform's own
+  format by an earlier build is not opened: save it again.
 - **A sheet is saved as PDF.** *Save as* offers *PDF document*, and the MCP sheet tools write one by its name: the
   pages printing lays out — A4, the same margins, bands of rows and of columns, a page break where the sheet asks for
   one and never through a merged cell — with the fills, the text as each cell places it (wrapped, cut with an

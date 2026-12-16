@@ -235,98 +235,6 @@ ibSpreadsheetDescription ibSpreadsheetObject::GetAreaByName(const ibString& strA
 	return spreadsheetDesc;
 }
 
-namespace {
-
-// ⭐ ACROSS SELECTION, as the reference lays it out: a cell that says so is aligned across the run of cells around it
-// that say the same, not across itself. The run is a fact of the WHOLE row, and a row is whole only where an area lands
-// on the sheet — a print puts a heading's first columns, the optional ones and the last ones side by side, and only
-// then is the heading's run there. So it is laid out here, each time rows are put, and stated with what every reader of a
-// sheet already draws: the run becomes one merged cell holding the text, aligned as the text was. The screen, the
-// printout, the PDF and Excel then show it without knowing the rule.
-//
-// A run: the cells side by side that say so, each a unit — a cell of its own, or a merge one row high that says so.
-// A merge is a unit because a row is put more than once: its first piece lands in a sheet of its own and is laid out
-// there, then the row lands in the document, and the run laid out in the piece is one unit of the longer one (were it
-// left as it is, the heading would stay over the first piece's columns). In a run with several texts each takes the
-// empty units nearer to it, an even split to the left one. A piece is merged only when it looks like one cell
-// already — no rule between its units, the same fill and the same rules above and below as its text — else it stays
-// as it is, the text in its own unit.
-void SpanAcrossSelection(ibSpreadsheetObject& sheet, int firstRow, int lastRow)
-{
-	const ibSpreadsheetDescription& desc = sheet.GetSpreadsheetDesc();
-	const int numberCols = desc.GetNumberCols();
-
-	// the columns the unit at (row, col) goes across; 0 — not one: no flag, covered by another, more than a row high
-	const auto unitWidth = [&desc](int row, int col) {
-		const ibSpreadsheetCellDescription* cell = desc.GetCell(row, col);
-		return cell != nullptr && cell->m_acrossSelection && cell->m_row_size == 1 && cell->m_col_size >= 1
-			? cell->m_col_size : 0;
-	};
-
-	for (int row = firstRow; row <= lastRow; row++) {
-		for (int start = 0; start < numberCols; ) {
-			if (unitWidth(row, start) == 0) {
-				start++;
-				continue;
-			}
-
-			// the run's units by the column each starts at, the one past the last for its end
-			std::vector<int> units;
-			int end = start;
-			for (int width = unitWidth(row, end); width != 0; width = end < numberCols ? unitWidth(row, end) : 0) {
-				units.push_back(end);
-				end += width;
-			}
-			units.push_back(end);
-
-			std::vector<size_t> texts;
-			for (size_t unit = 0; unit + 1 < units.size(); unit++)
-				if (!desc.GetCell(row, units[unit])->m_value.IsEmpty())
-					texts.push_back(unit);
-
-			for (size_t idx = 0; idx < texts.size(); idx++) {
-				const size_t text = texts[idx];
-				const size_t first = idx == 0 ? 0 : texts[idx - 1] + (text - texts[idx - 1]) / 2 + 1;
-				const size_t last = idx + 1 == texts.size() ? units.size() - 2 : text + (texts[idx + 1] - text) / 2;
-				if (first == last)
-					continue;
-
-				const ibSpreadsheetCellDescription& owner = *desc.GetCell(row, units[text]);
-				bool oneCell = true;
-				for (size_t unit = first; unit <= last && oneCell; unit++) {
-					const ibSpreadsheetCellDescription& cell = *desc.GetCell(row, units[unit]);
-					oneCell = cell.m_backgroundColour == owner.m_backgroundColour
-						&& cell.m_borderAt[2] == owner.m_borderAt[2] && cell.m_borderAt[3] == owner.m_borderAt[3]
-						&& (unit == last || (cell.m_borderAt[1].m_style == ibPenStyle_Transparent
-							&& desc.GetCell(row, units[unit + 1])->m_borderAt[0].m_style == ibPenStyle_Transparent));
-				}
-				if (!oneCell)
-					continue;
-
-				// the text to the piece's first column, with the rules of the piece's two ends
-				ibSpreadsheetCellDescription merged(owner);
-				merged.m_borderAt[0] = desc.GetCell(row, units[first])->m_borderAt[0];
-				merged.m_borderAt[1] = desc.GetCell(row, units[last])->m_borderAt[1];
-				ibSpreadsheetCellDescription emptied(owner);
-				emptied.m_value = ibString();
-				emptied.m_detailsParameter = ibString();
-
-				// a merge inside the piece gives its columns back before the piece takes them
-				for (size_t unit = first + 1; unit <= last; unit++)
-					if (units[unit + 1] - units[unit] > 1)
-						sheet.SetCellSize(row, units[unit], 1, 1);
-				if (text != first)
-					sheet.SetCell(row, units[text], emptied);
-				sheet.SetCell(row, units[first], merged);
-				sheet.SetCellSize(row, units[first], 1, units[last + 1] - units[first]);
-			}
-			start = end;
-		}
-	}
-}
-
-} // namespace
-
 void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& doc, unsigned int groupLevel,
 	const ibString& strReaderLangCode)
 {
@@ -405,9 +313,6 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 		m_spreadsheetDesc.AddRowGroup(
 			maxRowBrake, maxRowBrake + doc->GetNumberRows() - 1, groupLevel);
 	}
-
-	// the rows put are whole now — a cell aligned across selection finds its run among them
-	SpanAcrossSelection(*this, maxRowBrake, maxRowBrake + doc->GetNumberRows() - 1);
 }
 
 void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& doc, unsigned int groupLevel,

@@ -357,7 +357,11 @@ bool ibSheetFormatDocx::Write(std::ostream& output, const ibSpreadsheetDescripti
 			// instead of the grid. Six elements once, rather than six on every row.
 			ibString properties;
 
-			const int spanned = (span == 1) ? spanCols : (span == -1 ? continuedCols : 1);
+			// ⭐ A RUN ACROSS SELECTION IS A SPAN HERE (GetCellOverflowCols): a table in Word lets no text out over the
+			// cells beside it, so the cell that holds the text takes the run's columns, and they are not written
+			const int across = span >= 0 && spanRows == 1 && cell != nullptr && cell->m_acrossSelection
+				? sheet.GetCellOverflowCols(row, col, numCols + 1) : 0;
+			const int spanned = ((span == 1) ? spanCols : (span == -1 ? continuedCols : 1)) + across;
 
 			if (row == 0 || spanned > 1) {
 				int width = 0;
@@ -423,11 +427,8 @@ bool ibSheetFormatDocx::Write(std::ostream& output, const ibSpreadsheetDescripti
 				cells += ibT("<w:tcPr>") + properties + ibT("</w:tcPr>");
 			cells += paragraph + ibT("</w:tc>");
 
-			// A cell covered SIDEWAYS was already spoken for by the gridSpan above.
-			if (span == 1 && spanCols > 1)
-				col += spanCols - 1;
-			else if (span == -1 && continuedCols > 1)
-				col += continuedCols - 1;
+			// A cell covered SIDEWAYS — or in a run across selection — was already spoken for by the gridSpan above.
+			col += spanned - 1;
 		}
 
 		if (cells.IsEmpty())

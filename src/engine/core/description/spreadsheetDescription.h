@@ -274,9 +274,9 @@ struct ibSpreadsheetCellDescription {
 	ibSpreadsheetBorderDescription m_borderAt[4]; //left, right, top, bottom
 	int m_row_size = 1, m_col_size = 1;
 	ibFitMode m_fitMode = ibFitMode::Mode_Auto;
-	// Aligned across the run of cells around it that say the same, not across the cell alone: a heading written in the
-	// first narrow column and centred over the whole sheet. The run is laid out where an area lands on a sheet
-	// (ibSpreadsheetObject::PutArea), when the row is whole.
+	// Aligned across the run of cells after it that say the same, not across the cell alone: a heading written in the
+	// first narrow column and centred over the whole sheet (Excel's Center Across Selection). A rule of drawing — the
+	// cells stay the sheet's own, and whoever lays the sheet out asks the run of GetCellOverflowCols.
 	bool m_acrossSelection = false;
 	bool m_isReadOnly = false;
 	ibSpreadsheetFillType m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
@@ -1169,6 +1169,10 @@ struct ibSpreadsheetDescription {
 		if (HasRowSize(row) || cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1
 			|| cell->m_textOrient == ibOrient_Vertical)
 			return false;
+		// …and a cell across selection breaks at its run's width (GetCellOverflowCols), whatever its alignment: the
+		// run is as wide as it is, and a line longer than it has nowhere else to go.
+		if (GetCellAcrossCols(row, col, GetNumberCols()) > 0)
+			return true;
 		if (cell->m_alignHorz != ibAlignmentHorz_Left)
 			return true;
 
@@ -1193,7 +1197,15 @@ struct ibSpreadsheetDescription {
 	// row it spans, a cell under a block answered by the block's owner (IsEmptyCell). The printout and the PDF let
 	// its text out that far; a text narrower than the cell draws no further whatever this says. Paper let centred
 	// and right-aligned text out to the left as well while the screen cut it (2026-11-26).
+	//
+	// ⭐ …OR THE RUN OF A CELL ACROSS SELECTION (Excel's Center Across Selection): its text is laid
+	// across that many columns after it whatever its alignment and its fit, aligned in all of them and broken at their
+	// width — the grid (ibGridCellAttr::GetOverflowCols), the printout, the PDF, a workbook (centerContinuous) and the
+	// browser (acrossCols) all lay it out by this answer. A flagged cell with no run is an ordinary one.
 	int GetCellOverflowCols(int row, int col, int toCol) const {
+		if (const int across = GetCellAcrossCols(row, col, toCol); across > 0)
+			return across;
+
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
 		if (cell == nullptr || cell->m_alignHorz != ibAlignmentHorz_Left || cell->m_textOrient == ibOrient_Vertical
 			|| IsEmptyCell(row, col))
@@ -1219,8 +1231,11 @@ struct ibSpreadsheetDescription {
 		return cols;
 	}
 
-	// …and none for a text that breaks at the sheet's end (IsCellWrapped with its width): its lines stay in the cell.
+	// …and none for a text that breaks at the sheet's end (IsCellWrapped with its width): its lines stay in the cell —
+	// a cell across selection keeps its run, its lines broken at the run's width.
 	int GetCellOverflowCols(int row, int col, int toCol, const std::function<int()>& textWidth) const {
+		if (const int across = GetCellAcrossCols(row, col, toCol); across > 0)
+			return across;
 		return IsCellWrapped(row, col, textWidth) ? 0 : GetCellOverflowCols(row, col, toCol);
 	}
 
@@ -1457,6 +1472,27 @@ struct ibSpreadsheetDescription {
 	}
 
 private:
+
+	// The run of a cell across selection, the columns before `toCol` only: the flagged cells after it that are empty
+	// and not in a block, up to the first that is not. None for a cell that is not flagged, holds no text, lies on its
+	// side or spans rows. Apart from GetCellOverflowCols because IsCellWrapped asks it, and is asked by it.
+	int GetCellAcrossCols(int row, int col, int toCol) const {
+		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
+		if (cell == nullptr || !cell->m_acrossSelection || cell->m_textOrient == ibOrient_Vertical
+			|| IsEmptyCell(row, col))
+			return 0;
+		int spanRows = 1, spanCols = 1;
+		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1)
+			return 0;
+		int cols = 0;
+		for (int at = col + spanCols; at < toCol; at++, cols++) {
+			const ibSpreadsheetCellDescription* next = GetCell(row, at);
+			if (next == nullptr || !next->m_acrossSelection || next->GetSize(nullptr, nullptr) != 0
+				|| !IsEmptyCell(row, at))
+				break;
+		}
+		return cols;
+	}
 
 	// The cells, in blocks that never move what they hold — see m_cellAt for why.
 	class CellBlocks {

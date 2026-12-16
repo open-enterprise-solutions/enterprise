@@ -572,10 +572,18 @@ private:
 		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
 		m_pdf.SetTextForeground(cell->m_textColour.IsOk() ? cell->m_textColour : ibDefaultSpreadsheetTextColour());
 
-		const double rx = x + kCellInset, rw = w - kCellInset, ry = y, rh = h;
+		const auto textWidth = [&] { return TextWidth(cell); };
+		const int overflowCols = m_sheet.GetCellOverflowCols(row, col, toCol, textWidth);
+		int spanCols = 1;
+		m_sheet.GetCellSize(row, col, nullptr, &spanCols);
+
+		// ⭐ A CELL ACROSS SELECTION IS PLACED IN ITS RUN (GetCellOverflowCols), as in one cell: aligned and broken
+		// across the columns it gives, as the screen and the printout place it
+		const double runRight = cell->m_acrossSelection && overflowCols > 0
+			? colX[col + spanCols + overflowCols - fromCol] : x + w;
+		const double rx = x + kCellInset, rw = runRight - x - kCellInset, ry = y, rh = h;
 		const bool vertical = cell->m_textOrient == ibOrient_Vertical;
 		const auto mode = cell->m_fitMode;
-		const auto textWidth = [&] { return TextWidth(cell); };
 		const bool wrapped = m_sheet.IsCellWrapped(row, col, textWidth);
 		const double room = (vertical ? rh : rw) - 2 * kTextMargin;
 
@@ -596,15 +604,11 @@ private:
 			return;
 
 		// ⭐ LET OUT OVER THE NEIGHBOURS as the screen runs it on (GetCellOverflowCols): Auto that does not break,
-		// aligned left, over the empty cells after it, as far as this page's band. Centred and right-aligned text
-		// ran out to the left here as well, where the screen and the printout cut it (2026-11-26).
+		// aligned left, over the empty cells after it, as far as this page's band — or a cell across selection, over
+		// its run. Centred and right-aligned text ran out to the left here as well, where the screen and the printout
+		// cut it (2026-11-26).
 		const double clipLeft = rx;
-		double clipRight = rx + rw;
-		if (const int overflowCols = m_sheet.GetCellOverflowCols(row, col, toCol, textWidth); overflowCols > 0) {
-			int spanCols = 1;
-			m_sheet.GetCellSize(row, col, nullptr, &spanCols);
-			clipRight = colX[col + spanCols + overflowCols - fromCol];
-		}
+		const double clipRight = overflowCols > 0 ? colX[col + spanCols + overflowCols - fromCol] : rx + rw;
 		m_pdf.SetClippingRegion(PageX(clipLeft), PageY(ry), (clipRight - clipLeft) * kPoint, rh * kPoint);
 
 		const double lineHeight = CharHeight();

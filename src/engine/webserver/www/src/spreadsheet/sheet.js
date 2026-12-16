@@ -1,7 +1,8 @@
 // A SHEET drawn — a spreadsheet document in the form a template is stored in (ibSpreadsheetDescriptionMemory::
 // WriteNode): `styles` (a look each — font, colours, alignment, borders, fit — written once for all its cells),
 // `cells` (`row`, `col` from 0, `value` as shown, `style` — its look's place among `styles`, `rowSpan`/`colSpan` on the
-// cell that spans — a cell spanned says 0 or less), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`), `freeze`,
+// cell that spans — a cell spanned says 0 or less — and `acrossCols` on a cell across selection with a run, the columns
+// after it its text is laid across, as the server counted them), `rows` and `cols` (`sizes`, `groups`, `breaks`, `areas`), `freeze`,
 // `drawings` (over the cells, each a box held by its corners `from` and `to` — `row`, `col`, `rowOffset`, `colOffset` —
 // the line round it in `border`, what it shows by its `type` in `content`: a picture — none or 0 — its bytes in `picture`
 // filling the box as its `size` says; SheetGrid).
@@ -21,6 +22,8 @@ import { applyFont, colour } from '../controls/control.js';
 const defaultWidth = 70;
 const defaultHeight = 15;
 const labelWidth = 40;
+// …and what a cell keeps of its width for its sides (form.css, `.sheet td` padding): a run's box is as much narrower
+const acrossPadding = 4;
 
 // Its outline pane (deskgui ibGrid::DrawRowOutline): a lane a level, a margin past the last; a marker a square of its row
 // less an inset on each side, within its lane, no larger than its column twin and no smaller than readable.
@@ -631,7 +634,22 @@ export class SheetGrid {
 			if (line !== undefined)
 				element.style[`border${side}`] = line;
 		}
-		if (row < this.rowCount && col < this.colCount) {
+		if ((cell?.acrossCols ?? 0) > 0) {
+			// ⭐ ACROSS ITS RUN (ibSpreadsheetDescription::GetCellOverflowCols, counted by the server): the text placed in a
+			// box as wide as the cell and the columns of its run, aligned and broken in it as the cell says — as the
+			// desktop's grid draws it (ibGridCellStringRenderer::Draw). Broken where its row follows its text (fitOf).
+			let width = 0;
+			for (let at = col; at < col + Math.max(1, cell.colSpan ?? 1) + cell.acrossCols; at++)
+				width += this.colSizes.get(at) ?? defaultWidth;
+			const text = document.createElement('span');
+			text.className = 'run';
+			text.textContent = element.textContent;
+			text.style.width = `${width - acrossPadding}px`;
+			element.replaceChildren(text);
+			element.classList.add('across');
+			element.classList.toggle('wraps', element.dataset.fit === 'wrap' || element.dataset.fit === 'auto');
+		}
+		else if (row < this.rowCount && col < this.colCount) {
 			// The cell after it — under a block from a row above, the block's owner
 			// (ibSpreadsheetDescription::IsCellWrapped).
 			const next = col + Math.max(1, cell?.colSpan ?? 1);
@@ -932,6 +950,9 @@ function fitOf(cell, sized) {
  * @param {boolean} free a cell after it, and empty
  */
 function placeText(element, free) {
+	// a cell across selection is placed in its run's box (SheetGrid.drawCell), whatever is after it
+	if (element.classList.contains('across'))
+		return;
 	const fit = element.dataset.fit;
 	let runs = (fit === 'auto' || fit === 'run') && free && element.style.textAlign === '';
 	// …an empty one, the empty cells the sheet is filled out with among them (fillSheet), has nothing to measure
@@ -1005,7 +1026,8 @@ function maskText(element) {
  * @param {string} text
  */
 export function setCellText(cell, text) {
-	cell.textContent = text;
+	// …in its run's box, for a cell across selection (SheetGrid.drawCell)
+	(cell.querySelector(':scope > .run') ?? cell).textContent = text;
 	const next = cell.nextElementSibling;
 	const before = cell.previousElementSibling;
 	placeText(cell, next instanceof HTMLTableCellElement && next.textContent === '');

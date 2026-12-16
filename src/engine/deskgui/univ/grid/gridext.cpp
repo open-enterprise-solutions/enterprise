@@ -383,6 +383,7 @@ void ibGridCellAttr::Init(ibGridCellAttr* attrDefault)
 
 	m_orientText = -1;
 	m_sizeRows = m_sizeCols = 1;
+	m_overflowCols = 0;
 
 	SetDefAttr(attrDefault);
 }
@@ -434,6 +435,7 @@ ibGridCellAttr* ibGridCellAttr::Clone() const
 		attr->SetReadOnly();
 
 	attr->m_fitMode = m_fitMode;
+	attr->m_overflowCols = m_overflowCols;
 	attr->SetKind(m_attrkind);
 
 	return attr;
@@ -494,6 +496,8 @@ void ibGridCellAttr::MergeWith(ibGridCellAttr* mergefrom)
 	// The mode itself, not its overflow flag: through the flag a Wrap or an ellipsis came out a Clip.
 	if (!HasOverflowMode() && mergefrom->HasOverflowMode())
 		SetFitMode(mergefrom->m_fitMode);
+	if (m_overflowCols == 0)
+		m_overflowCols = mergefrom->m_overflowCols;
 
 	SetDefAttr(mergefrom->m_defGridAttr);
 }
@@ -777,6 +781,10 @@ ibGridFitMode ibGridCellAttr::GetFitMode() const
 
 bool ibGridCellAttr::CanOverflow() const
 {
+	// Columns its owner gave are laid across whatever the cell's alignment and fit (SetOverflowCols).
+	if (m_overflowCols > 0)
+		return true;
+
 	// If overflow is disabled anyhow, we definitely can't overflow.
 	if (!GetOverflow())
 		return false;

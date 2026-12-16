@@ -365,6 +365,10 @@ void ibGridEditor::SetCellAcrossSelection(const ibGridBlockCoords& coords, bool 
 	// set new brake pos — as the details parameter (SetCellDetailsParameter)
 	SetRowBrake(coords.GetBottomRow());
 	SetColBrake(coords.GetRightCol());
+
+	// …and the rows laid out again, the whole of each: a run starts or ends with the flag, the text before it as well
+	// (GetCellOverflowCols), and its lines break at the run's width (IsCellWrapped)
+	RequestAutoRowHeights(coords.GetTopRow(), coords.GetBottomRow());
 }
 
 #pragma region events

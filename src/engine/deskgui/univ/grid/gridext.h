@@ -865,6 +865,10 @@ public:
 	{
 		SetFitMode(ibGridFitMode::FromOverflowFlag(allow));
 	}
+	// ⭐ THE COLUMNS AFTER THE CELL ITS TEXT IS LAID ACROSS, as its owner counted them (a sheet's cell aligned across
+	// selection — ibSpreadsheetDescription::GetCellOverflowCols): drawn over them, aligned and broken as the cell says,
+	// whatever its alignment and its fit. 0 — none given, and the cell runs on, or not, by its own walk (CanOverflow).
+	void SetOverflowCols(int cols) { m_overflowCols = cols; }
 	void SetReadOnly(bool isReadOnly = true)
 	{
 		m_isReadOnly = isReadOnly ? ReadOnly : ReadWrite;
@@ -926,8 +930,9 @@ public:
 	void GetSize(int* num_rows, int* num_cols) const;
 	ibGridFitMode GetFitMode() const;
 	bool GetOverflow() const { return GetFitMode().IsOverflow(); }
-	// whether the cell will draw the overflowed text to neighbour cells
-	// currently only left aligned cells can overflow
+	int GetOverflowCols() const { return m_overflowCols; }
+	// whether the cell will draw the overflowed text to neighbour cells: left aligned ones, and any its owner gave the
+	// columns of (SetOverflowCols)
 	bool CanOverflow() const;
 
 	ibGridCellRenderer* GetRenderer(const ibGrid* grid, int row, int col) const;
@@ -985,6 +990,7 @@ private:
 	ibGridCellBorder	m_borderBottom;
 
 	ibGridFitMode m_fitMode;
+	int m_overflowCols;
 
 	ibGridCellRenderer* m_renderer;
 	ibGridCellEditor* m_editor;

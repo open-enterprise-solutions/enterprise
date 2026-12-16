@@ -228,15 +228,26 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 		std::vector<ibDataValue> shown;
 		for (const ibDataValue& entry : cells->AsArray()) {
 			ibDataNode node = *entry.AsChild();
-			const ibSpreadsheetCellDescription* const cell = desc.GetCell(node.GetValue<std::int32_t>(ibT("row")), node.GetValue<std::int32_t>(ibT("col")));
+			const int row = node.GetValue<std::int32_t>(ibT("row")), col = node.GetValue<std::int32_t>(ibT("col"));
+			const ibSpreadsheetCellDescription* const cell = desc.GetCell(row, col);
 			ibString text;
-			if (cell != nullptr && document.GetShownValue(*cell, text)) {
+			const bool isShown = cell != nullptr && document.GetShownValue(*cell, text);
+
+			// …and a cell across selection the columns of its run (GetCellOverflowCols): the browser lays its text across
+			// them as the desktop's grid does, and counts them by no rule of its own
+			const int acrossCols = cell != nullptr && cell->m_acrossSelection ? desc.GetCellOverflowCols(row, col, desc.GetNumberCols()) : 0;
+
+			if (!isShown && acrossCols == 0) {
+				shown.push_back(entry);   // shown as it is stored: its entry as written, not a node made again and copied
+				continue;
+			}
+			if (isShown) {
 				node.SetField(ibT("value"), ibDataValue::String(text));
 				node.SetField(ibT("fill"), ibDataValue::Int(static_cast<std::int64_t>(ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)));
-				shown.push_back(ibDataValue::Child(std::make_shared<ibDataNode>(std::move(node))));
 			}
-			else
-				shown.push_back(entry);   // shown as it is stored: its entry as written, not a node made again and copied
+			if (acrossCols > 0)
+				node.SetField(ibT("acrossCols"), ibDataValue::Int(acrossCols));
+			shown.push_back(ibDataValue::Child(std::make_shared<ibDataNode>(std::move(node))));
 		}
 		written.SetField(ibT("cells"), ibDataValue::Array(std::move(shown)));
 	}

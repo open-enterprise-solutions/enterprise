@@ -176,11 +176,49 @@ struct CellStyle {
 	}
 };
 
+// The column of the cell whose run across selection (row, col) lies in — itself, where it holds the text — ibNOT_FOUND
+// for none: walked left over the flagged empty cells to the one that holds it, whose run is GetCellOverflowCols.
+int AcrossOwnerOf(const ibSpreadsheetDescription& sheet, int row, int col)
+{
+	for (int at = col; at >= 0; at--) {
+		if (!sheet.IsCellAcrossSelection(row, at))
+			return ibNOT_FOUND;
+		if (sheet.IsEmptyCell(row, at))
+			continue;
+		int spanCols = 1;
+		sheet.GetCellSize(row, at, nullptr, &spanCols);
+		const int run = sheet.GetCellOverflowCols(row, at, sheet.GetNumberCols());
+		return run > 0 && (col == at || (col >= at + spanCols && col < at + spanCols + run)) ? at : ibNOT_FOUND;
+	}
+	return ibNOT_FOUND;
+}
+
+// The column whose text (row, col) carries in the file — its own, but in a run across selection aligned to the right,
+// which Excel has no form for: there the text goes into the run's LAST cell, aligned right in it, so Excel puts it at the
+// run's right edge, where we draw it — the last cell carries the text's, and the cell that holds it carries none
+// (ibNOT_FOUND).
+int TextColOf(const ibSpreadsheetDescription& sheet, int row, int col)
+{
+	const int owner = AcrossOwnerOf(sheet, row, col);
+	if (owner == ibNOT_FOUND || sheet.GetCell(row, owner)->m_alignHorz != ibAlignmentHorz_Right)
+		return col;
+	int spanCols = 1;
+	sheet.GetCellSize(row, owner, nullptr, &spanCols);
+	const int last = owner + spanCols + sheet.GetCellOverflowCols(row, owner, sheet.GetNumberCols()) - 1;
+	return col == last ? owner : col == owner ? ibNOT_FOUND : col;
+}
+
 CellStyle StyleOf(const ibSpreadsheetDescription& sheet, const ibSpreadsheetCellDescription& cell)
 {
 	CellStyle style;
 
-	const ibFont& font = cell.m_font;
+	// The text's look is the text's cell's (TextColOf) — the last cell of a run to the right takes it; the fill, the edges
+	// and the lock stay the cell's own.
+	const int textCol = TextColOf(sheet, cell.m_row, cell.m_col);
+	const ibSpreadsheetCellDescription& text = textCol != ibNOT_FOUND && textCol != cell.m_col
+		? *sheet.GetCell(cell.m_row, textCol) : cell;
+
+	const ibFont& font = text.m_font;
 	if (font.IsOk()) {
 		style.m_fontFace   = font.m_faceName;
 		style.m_fontSize   = font.GetPointSize();
@@ -190,18 +228,25 @@ CellStyle StyleOf(const ibSpreadsheetDescription& sheet, const ibSpreadsheetCell
 		style.m_struck     = font.m_strikethrough;
 	}
 
-	if (cell.m_textColour.IsOk())
-		style.m_textColour = ArgbOf(cell.m_textColour);
+	if (text.m_textColour.IsOk())
+		style.m_textColour = ArgbOf(text.m_textColour);
 	if (cell.m_backgroundColour.IsOk())
 		style.m_fillColour = ArgbOf(cell.m_backgroundColour);
 
-	switch (cell.m_alignHorz) {
+	switch (text.m_alignHorz) {
 	case ibAlignmentHorz_Center: style.m_alignHorz = ibT("center"); break;
 	case ibAlignmentHorz_Right:  style.m_alignHorz = ibT("right");  break;
 	default: break;
 	}
 
-	switch (cell.m_alignVert) {
+	// ⭐ A CENTRED RUN ACROSS SELECTION IS EXCEL'S OWN `centerContinuous`: written on the cell that holds the text and
+	// on every cell of its run, which is how Excel tells the run. Aligned left, Excel spills the text over the empty
+	// cells after it as it stands; to the right it has no run, and the text goes into the run's last cell (TextColOf).
+	const int acrossOwner = AcrossOwnerOf(sheet, cell.m_row, cell.m_col);
+	if (acrossOwner != ibNOT_FOUND && sheet.GetCell(cell.m_row, acrossOwner)->m_alignHorz == ibAlignmentHorz_Center)
+		style.m_alignHorz = ibT("centerContinuous");
+
+	switch (text.m_alignVert) {
 	case ibAlignmentVert_Center: style.m_alignVert = ibT("center"); break;
 	case ibAlignmentVert_Bottom: style.m_alignVert = ibT("bottom"); break;
 	default: break;
@@ -209,7 +254,7 @@ CellStyle StyleOf(const ibSpreadsheetDescription& sheet, const ibSpreadsheetCell
 
 	// TEXT ORIENTATION — ours is a direction, Excel's is an ANGLE, and the direction we
 	// have is the angle it calls 90.
-	if (cell.m_textOrient == ibOrient_Vertical)
+	if (text.m_textOrient == ibOrient_Vertical)
 		style.m_rotation = 90;
 
 	// ⚠ FIT MODE IS CARRIED AS THE NEAREST TRUE THING, and it is not the same thing.
@@ -221,8 +266,11 @@ CellStyle StyleOf(const ibSpreadsheetDescription& sheet, const ibSpreadsheetCell
 	// have no counterpart — Excel has no "cut it off", and fills a cell with `#` only for a
 	// number, by itself — so they keep travelling as `wrapText`: the boundary survives the
 	// trip and the manner of confining does not, which is the lesser of the two lies available.
-	style.m_wrapText = cell.m_fitMode != ibSpreadsheetCellDescription::Mode_Auto
-		|| sheet.IsCellWrapped(cell.m_row, cell.m_col);
+	//
+	// …save in a run across selection: Excel breaks `wrapText` at the cell's own width, and the run's text would be
+	// confined to its first column — there it goes only for a cell that says Wrap.
+	style.m_wrapText = acrossOwner != ibNOT_FOUND ? text.m_fitMode == ibSpreadsheetCellDescription::Mode_Wrap
+		: cell.m_fitMode != ibSpreadsheetCellDescription::Mode_Auto || sheet.IsCellWrapped(cell.m_row, cell.m_col);
 
 	// READ-ONLY is Excel's `locked`, which only bites once a sheet is protected — ours is
 	// not, so this carries the fact rather than enforcing it, and a round trip keeps it.
@@ -729,8 +777,11 @@ bool ibSheetFormatXlsx::Write(std::ostream& output, const ibSpreadsheetDescripti
 
 			// The text, not the stored form: a caption written in every language goes out in one,
 			// read the way the grid and the printout read it (a printed document's cells are text
-			// already — a template's are not).
-			const ibString value = ibBackendLocalization::GetTranslateGetRawLocText(cell->GetValue());
+			// already — a template's are not). The text of the cell it carries (TextColOf): a run to the right's is
+			// in the run's last cell.
+			const int textCol = TextColOf(sheet, row, col);
+			const ibString value = textCol == ibNOT_FOUND ? ibString()
+				: ibBackendLocalization::GetTranslateGetRawLocText(sheet.GetCell(row, textCol)->GetValue());
 			if (value.IsEmpty() && styleIndex == 0)
 				continue;   // nothing to say about this cell at all
 

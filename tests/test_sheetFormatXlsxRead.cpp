@@ -245,6 +245,57 @@ TEST(SheetFormatXlsxRead, PageBreaksWrittenComeBackAndTheSheetsEndIsNotOne)
 	EXPECT_EQ(read.GetBrakeNumberRows(), 2);
 }
 
+// ⭐ A CENTRED RUN ACROSS SELECTION IS EXCEL'S `centerContinuous`, BOTH WAYS: written on the text's cell and on its run's,
+// read back centred and across selection — the same run. A cell not in one is written as it was.
+TEST(SheetFormatXlsxRead, ACentredRunAcrossSelectionGoesAsCenterContinuousAndComesBack)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, ibT("Work order"));
+	sheet.SetCellAlignment(0, 0, ibAlignmentHorz_Center, ibAlignmentVert_Top);
+	for (int col = 0; col < 4; col++)
+		sheet.SetCellAcrossSelection(0, col);
+	sheet.SetCellValue(1, 0, ibT("plain"));
+	sheet.SetCellAlignment(1, 0, ibAlignmentHorz_Center, ibAlignmentVert_Top);
+
+	std::ostringstream out(std::ios::binary);
+	ASSERT_TRUE(ibSheetFormatXlsx().Write(out, sheet));
+	std::istringstream in(out.str(), std::ios::binary);
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSheetFormatXlsx().Read(in, read));
+
+	EXPECT_EQ(read.GetCell(0, 0)->m_alignHorz, ibAlignmentHorz_Center);
+	EXPECT_TRUE(read.IsCellAcrossSelection(0, 3));
+	EXPECT_EQ(read.GetCellOverflowCols(0, 0, read.GetNumberCols()), 3);
+	EXPECT_FALSE(read.IsCellAcrossSelection(1, 0));
+	EXPECT_EQ(read.GetCell(1, 0)->m_alignHorz, ibAlignmentHorz_Center);
+}
+
+// ⭐ A RUN ACROSS SELECTION TO THE RIGHT HAS NO FORM IN EXCEL: its text goes into the run's last cell, aligned right there
+// in the text's font, so Excel draws it at the run's right edge as we do — and the cell that held it goes empty.
+TEST(SheetFormatXlsxRead, ARightRunAcrossSelectionGoesIntoItsLastCell)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 1, ibT("16 Dec 2026"));
+	sheet.SetCellAlignment(0, 1, ibAlignmentHorz_Right, ibAlignmentVert_Top);
+	ibFont bold;
+	bold.m_weight = ibFONTWEIGHT_BOLD;
+	sheet.SetCellFont(0, 1, bold);
+	for (int col = 1; col < 4; col++)
+		sheet.SetCellAcrossSelection(0, col);
+
+	std::ostringstream out(std::ios::binary);
+	ASSERT_TRUE(ibSheetFormatXlsx().Write(out, sheet));
+	std::istringstream in(out.str(), std::ios::binary);
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSheetFormatXlsx().Read(in, read));
+
+	EXPECT_TRUE(read.IsEmptyCell(0, 1));
+	ASSERT_NE(read.GetCell(0, 3), nullptr);
+	EXPECT_EQ(read.GetCell(0, 3)->GetValue(), ibT("16 Dec 2026"));
+	EXPECT_EQ(read.GetCell(0, 3)->m_alignHorz, ibAlignmentHorz_Right);
+	EXPECT_EQ(read.GetCell(0, 3)->m_font.m_weight, ibFONTWEIGHT_BOLD);
+}
+
 TEST(SheetFormatXlsxRead, AnIndentedStylesPartGivesEachCellItsOwnStyle)
 {
 	// The same styles as kStyles, laid out by a program that indents and comments: the tables are indexed by

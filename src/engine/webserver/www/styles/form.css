@@ -1108,6 +1108,18 @@ oes-spreadsheet .selection-summary {
 	overflow: visible;
 }
 
+/* A cell across selection lets its text out over the columns of its run (sheet.js, drawCell): in a box as wide as they
+   are, aligned and broken in it as the cell says — the desktop's grid draws it so — cut at the run's end. */
+.sheet td.across {
+	overflow: visible;
+}
+
+.sheet td.across > .run {
+	display: inline-block;
+	overflow: hidden;
+	vertical-align: top;
+}
+
 /* …and where it cannot, or is to, breaks onto further lines at the cell's width, a word too long for it between its
    letters (ibGrid::WrapTextLine); the row grows to them (sheet.js, placeText). */
 .sheet td.wraps {
