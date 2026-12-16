@@ -212,10 +212,12 @@ public:
 	virtual ibValue* GetSourceReference() const override;
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	// …and what a field under CurrentRow says: its model's column says it, as its row holds the value.
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
 	virtual ibString GetMask(const ibSourceId& id) const override;
 	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibAppMetaId GetChoiceForm(const ibSourceId& id) const override;
 
 	// ⭐ …AND A HOLDER OF ITS FORM'S, as the form's attributes are (ibBackendSourceHolder): a field binds through it. Its
 	// own name, its id from the form's one count, a TABLE's kind — what it is; a field walks through it to its current
@@ -735,6 +737,7 @@ public:
 	virtual bool HasQuickChoice() const;
 	virtual ibSelectMode GetChoiceSelectMode() const;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks() const;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const;
 	virtual ibChoiceCondition GetChoiceCondition() const;
 	virtual void ChoiceProcessing(ibValue& selected) {}
@@ -952,6 +955,7 @@ public:
 	virtual bool HasQuickChoice() const override;
 	virtual ibSelectMode GetChoiceSelectMode() const override;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks() const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override;
 	virtual ibChoiceCondition GetChoiceCondition() const override;
 	virtual void ChoiceProcessing(ibValue& vSelected);
@@ -1046,6 +1050,7 @@ public:
 	virtual bool HasQuickChoice() const override;
 	virtual ibSelectMode GetChoiceSelectMode() const override;
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override { return m_propertyTypeLink->GetValueAsLinkDesc(); }
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks() const override { return m_propertyChoiceParameterLinks->GetValueAsParameterLinksDesc(); }
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override { return m_propertyChoiceParameters->GetValueAsParametersDesc(); }
 	virtual ibChoiceCondition GetChoiceCondition() const override;
 	virtual void ChoiceProcessing(ibValue& selected) override;
@@ -1058,8 +1063,8 @@ public:
 
 protected:
 
-	// The choice form kept where it is one of the type's forms, cleared where it is not.
-	virtual void OnViewChanged() override;
+	// Nothing is set again: the choice form is checked against the column where it is read (GetValueAsMetaId).
+	virtual void OnViewChanged() override {}
 
 private:
 
@@ -1072,8 +1077,6 @@ private:
 	void OnOpenButtonPressed();
 	void OnClearButtonPressed();
 
-	bool GetChoiceForm(ibPropertyList* property);
-
 	ibPropertyCategory* m_categoryInput = ibPropertyObject::CreatePropertyCategory(ibT("Input"), ibGETTEXT_IN_CONTEXT("field view", "Input"));
 	ibPropertyBoolean* m_propertyPasswordMode = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryInput, ibT("PasswordMode"), _("Password mode"), _("Whether the cell editor hides what is typed behind placeholder characters, for secrets such as passwords. Off by default."), false);
 	ibPropertyBoolean* m_propertyMultilineMode = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryInput, ibT("MultilineMode"), _("Multiline mode"), _("Whether the cell editor accepts several lines of text (Enter starts a new line). Off by default: Enter finishes the edit."), false);
@@ -1084,20 +1087,22 @@ private:
 		_("What can be typed into the column's cells, written as an attribute's Mask is: 0 9 # L l A a C c for the positions, > < <> for the case, \\ for a character as written, ! first for a value's shape (!#9999.99 a number, !dd.MM.yyyy a date); then ;1 or ;0 and the character an empty position shows. Empty: the bound attribute's mask, and without one a number takes as many digits as its type keeps and a date its digits. Not used in multi-line mode."), ibT(""));
 
 	ibPropertyCategory* m_categoryChoice = ibPropertyObject::CreatePropertyCategory(ibT("Choice"), _("Choice"));
-	ibPropertyList* m_propertyChoiceForm = ibPropertyObject::CreateProperty<ibPropertyList>(m_categoryChoice, ibT("ChoiceForm"), _("Choice form"),
-		_("Which form opens when the user presses Select in the cell: one of the forms of the value's type. Empty: the type's default choice form."),
-		&ibColumnViewInput::GetChoiceForm, ibNOT_FOUND);
+	ibPropertyChoiceForm* m_propertyChoiceForm = ibPropertyObject::CreateProperty<ibPropertyChoiceForm>(m_categoryChoice, ibT("ChoiceForm"), _("Choice form"),
+		_("Which form opens when the user presses Select in the cell: one of the forms of the value's type. Empty: the bound attribute's choice form, and without one the type's default choice form."));
 	ibPropertyEnum<ibValueEnumQuickChoiceMode>* m_propertyQuickChoice = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumQuickChoiceMode>>(m_categoryChoice, ibT("QuickChoice"), _("Quick choice"),
 		_("How a reference is picked into the cell when Select is pressed. Auto: as its type says (the catalog's or the document's own Quick choice). Use: a drop-down of the matching items. Don't use: the list form."),
 		ibQuickChoiceMode::ibQuickChoiceMode_Auto);
 	ibPropertyEnum<ibValueEnumChoiceFoldersAndItems>* m_propertyChoiceFoldersAndItems = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumChoiceFoldersAndItems>>(m_categoryChoice, ibT("ChoiceFoldersAndItems"), _("Choice folders and items"),
 		_("For a column referring to a hierarchical catalog: what may be picked into its cells - items, folders, or both. Auto: what the bound attribute's Select says."),
 		ibChoiceFoldersAndItems::ibChoiceFoldersAndItems_Auto);
-	// ⭐ THE COLUMN'S OWN LINKS (#616), as a form field's are — and a column also reads the cells of its row.
+	// ⭐ THE COLUMN'S OWN LINKS (#616), as a form field's are — but read in its ROW (GetChoiceHolder): the cells beside
+	// it and the object's fields through Ref, not what the form reaches.
 	ibPropertyChoiceLink* m_propertyTypeLink = ibPropertyObject::CreateProperty<ibPropertyChoiceLink>(m_categoryChoice, ibT("TypeLink"), _("Link by type"),
-		_("The field whose value decides the TYPE of a value written into the column's cell: a characteristic gives the type it declares, a field holding a type description gives that, and any other field gives the type of the value standing in it. Offered: what the form reaches - its attributes and their fields. Empty: only the bound field's own link applies."));
+		_("The field whose value decides the TYPE of a value written into the column's cell: a characteristic gives the type it declares, a field holding a type description gives that, and any other field gives the type of the value standing in it. Offered: the cells of its row and the object's fields through its reference (Ref.Kind). Empty: only the bound field's own link applies."));
+	ibPropertyChoiceParameterLinks* m_propertyChoiceParameterLinks = ibPropertyObject::CreateProperty<ibPropertyChoiceParameterLinks>(m_categoryChoice, ibT("ChoiceParameterLinks"), _("Choice parameter links"),
+		_("What is shown in the list when a reference is chosen into the column's cell, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters, which field gives the value (a cell of the row, or a field of the object through its reference: Ref.Kind), and what becomes of a chosen value when that field changes; a field of the object changed empties the cells linked to it in every row."));
 	ibPropertyChoiceParameters* m_propertyChoiceParameters = ibPropertyObject::CreateProperty<ibPropertyChoiceParameters>(m_categoryChoice, ibT("ChoiceParameters"), _("Choice parameters"),
-		_("What is shown in the list when a reference is chosen into the column's cell, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters, which field the form reaches gives the value (an attribute or a field of one), and what becomes of a chosen value when that field changes."));
+		_("What is shown in the list when a reference is chosen into the column's cell, by a fixed value, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters and the value it must hold. A link of the same parameter wins where its field is filled."));
 
 	ibPropertyCategory* m_categoryButton = ibPropertyObject::CreatePropertyCategory(ibT("Button"), _("Button"));
 	ibPropertyBoolean* m_propertySelectButton = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("ButtonSelect"), _("Select button"),

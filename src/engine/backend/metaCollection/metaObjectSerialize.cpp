@@ -285,23 +285,9 @@ bool ibValueMetaObject::RunSubtree(int flags, ibRunPhase phase)
 			return false;
 	}
 
-	// ⭐ WHAT A PROPERTY DERIVES IS DERIVED HERE, ONCE — the choices of a list, the types a type description stands
-	// for, the fields a choice link names — in the resolve phase, its children resolved too, and the load sequential.
-	// Every session of the base reads this object; from now on such a read only reads (ibPropertyList,
-	// ibVariantAttribute, ibVariantChoiceLink).
-	if (phase == ibRunPhase::After) {
-		for (unsigned int idx = 0; idx < GetPropertyCount(); idx++) {
-			ibProperty* const property = GetProperty(idx);
-			if (ibPropertyList* const list = dynamic_cast<ibPropertyList*>(property))
-				list->FillList();
-			else if (const ibPropertyType* const type = dynamic_cast<const ibPropertyType*>(property))
-				type->GetValueAsTypeDesc();   // refreshed against the types now registered
-			else if (const ibPropertyChoiceLink* const link = dynamic_cast<const ibPropertyChoiceLink*>(property))
-				link->GetValueAsLinkDesc();
-			else if (const ibPropertyChoiceParameters* const parameters = dynamic_cast<const ibPropertyChoiceParameters*>(property))
-				parameters->GetValueAsParametersDesc();
-		}
-	}
+	// ⚠ NOTHING A PROPERTY DERIVES IS DERIVED HERE. A list, a type, a choice link reconstruct themselves when they are
+	// asked (ibPropertyList::FillListLocked, the variants' refresh by the factories' counter) — a pass that touched them
+	// by casting each property to its class was a second road to the same answer (Max, 2026-12-15).
 	return true;
 }
 

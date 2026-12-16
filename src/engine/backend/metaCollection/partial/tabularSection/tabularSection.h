@@ -198,10 +198,12 @@ public:
 
 	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
 	virtual ibString GetMask(const ibSourceId& id) const override;
 	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibAppMetaId GetChoiceForm(const ibSourceId& id) const override;
 	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
 	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;   // one walk over its column map
 

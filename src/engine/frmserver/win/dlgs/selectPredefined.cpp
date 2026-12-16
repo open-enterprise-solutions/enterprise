@@ -14,7 +14,7 @@
 #include "backend/metaCollection/partial/reference/reference.h"          // a reference built on a declared guid
 #include "backend/metaCollection/partial/declaredPresentation.h"         // `CatalogRef.Goods` — written once
 #include "backend/session/session.h"
-#include "backend/system/value/composition/valueComposerField.h"         // the technical type the references are chosen by
+#include "backend/system/valuePredefined.h"         // the technical type the references are chosen by
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/visualView/ctrl/frame.h"                             // ibControlFrame::ChoiceProcessing
 #include "frmserver/visualView/ctrl/typeControl.h"                       // ShowSelectType — the type list already in the product
@@ -113,7 +113,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 
 	// ⭐⭐ THE REFERENCES COLLAPSE INTO ONE LINE. What the type list offers is the declaration's own
 	// PRIMITIVES — a date is typed in, and that road is unchanged — plus a single technical entry
-	// standing for every reference it admits (`CompositionPredefinedValue`, see valueComposerField.h:
+	// standing for every reference it admits (`PredefinedValue`, see valuePredefined.h:
 	// "such a technical type is introduced precisely so that all those references can be selected by
 	// it" — Max, 2026-08-28). Asked through the window the product already has, not a list of ours.
 	std::vector<const ibValueMetaObjectRecordDataRef*> types;
@@ -137,7 +137,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 	if (types.empty())
 		return false;   // nothing referenceable is declared — the ordinary roads answer alone
 
-	offered.AppendMetaType(g_compositionPredefinedCLSID);
+	offered.AppendMetaType(g_predefinedValueCLSID);
 
 	const ibClassId clsid = ibTypeControlFactory::ShowSelectType(metaData, offered);
 	if (clsid == 0)
@@ -146,7 +146,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 	// ⚠ A PRIMITIVE ENDS THE CONVERSATION HERE — the type is settled and the cell now holds an empty
 	// value of it, which is typed into or opened again for the calendar behind a date. Said to the cell
 	// as every answer the client brings back is (ChoiceProcessing), so a window waiting on it hears it.
-	if (clsid != g_compositionPredefinedCLSID) {
+	if (clsid != g_predefinedValueCLSID) {
 		if (!metaData->IsRegisterCtor(clsid))
 			return false;
 		ibValue settled = metaData->CreateObject(clsid);
@@ -179,9 +179,9 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 	// with the application and read back while the next load is still building the tree. So the
 	// choice is stored as what it is: this metaobject, this declared value, and the name it reads by.
 	// The runtime reference is made from it at execution, by the running composer
-	// (ibMaterializeCompositionValue).
+	// (ibMaterializePredefinedValue).
 	const ibString written = ibDeclaredTypeName(chosen.m_ref) + ibT(".") + chosen.m_name;
-	ibValue value(new ibValueCompositionPredefined(chosen.m_ref->GetAppMetaId(), chosen.m_guid, written));
+	ibValue value(new ibValuePredefined(chosen.m_ref->GetAppMetaId(), chosen.m_guid, written));
 	ownerValue->ChoiceProcessing(value);
 	return true;
 }

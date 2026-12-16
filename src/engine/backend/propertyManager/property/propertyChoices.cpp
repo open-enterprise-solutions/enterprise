@@ -46,6 +46,12 @@ bool ibPropertyChoices::WriteNodeValue(ibDataValue& value) const
 
 #include <algorithm>                           // std::find_if — an item's translations, kept for the same value
 
+// 🛑⭐⭐ THE SWITCH ASKS THE FIELD IT STANDS IN, NEVER A METAOBJECT (Max, 2026-12-15). Its type, its qualifiers and the
+// values it lists are the field's (GetAttachOwner<ibBackendTypeFactory>: an attribute, a form's attribute, a column it
+// is bound to), a value is read through the application's door (ibDeserializeValue), and a form need not stand on the
+// metadata. If you are about to cast the owner to a metaobject here, you are doing it wrong: look at how the link and
+// the choice parameters ask their sources (choiceHolder.h).
+
 namespace {
 
 // A type whose values can be listed: a Boolean, an enumeration — of the application or of the engine. Not a reference
@@ -132,26 +138,30 @@ bool ibPropertyChoices::GetProtocolValue(ibDataNode& row, ibReader reader)
 	ibBackendTypeDescriptionMemory::WriteNode(type, typeDesc, metaData);
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Type, type);
 
-	auto values = std::make_shared<ibDataNode>();
-	if (metaData != nullptr) {
-		const std::vector<ibValue> offered = ValuesOf(typeDesc, metaData);
-		for (const ibValue& value : offered) {
-			const ibMetaId place = static_cast<ibMetaId>(values->Children().size() + 1);
-			ibDataNode& item = values->AddChild(0, place);
-			ibSerializeValue(value, item.Child(ibProtocol::ibSchema::ibProperties::Value));
-			item.SetValue(ibProtocol::ibSchema::ibProperties::Presentation, value.GetString());
-		}
+	const std::vector<ibValue> offered = ibAppendChoiceValues(row, typeDesc, metaData);
 
-		// The empty value is picked as any other, but told apart: it is no member, so Fill does not lay it in.
-		const ibValue none = typed->AdjustValue();
-		if (!offered.empty() && none.IsEmpty() && std::find(offered.begin(), offered.end(), none) == offered.end()) {
-			auto empty = std::make_shared<ibDataNode>();
-			ibSerializeValue(none, *empty);
-			row.SetProperty(ibProtocol::ibSchema::ibProperties::EmptyValue, ibDataValue::Child(empty));
-		}
+	// The empty value is picked as any other, but told apart: it is no member, so Fill does not lay it in.
+	const ibValue none = typed->AdjustValue();
+	if (!offered.empty() && none.IsEmpty() && std::find(offered.begin(), offered.end(), none) == offered.end()) {
+		auto empty = std::make_shared<ibDataNode>();
+		ibSerializeValue(none, *empty);
+		row.SetProperty(ibProtocol::ibSchema::ibProperties::EmptyValue, ibDataValue::Child(empty));
+	}
+	return true;
+}
+
+std::vector<ibValue> ibAppendChoiceValues(ibDataNode& row, const ibTypeDescription& typeDesc, const ibMetaData* metaData)
+{
+	auto values = std::make_shared<ibDataNode>();
+	const std::vector<ibValue> offered = metaData != nullptr ? ValuesOf(typeDesc, metaData) : std::vector<ibValue>();
+	for (const ibValue& value : offered) {
+		const ibMetaId place = static_cast<ibMetaId>(values->Children().size() + 1);
+		ibDataNode& item = values->AddChild(0, place);
+		ibSerializeValue(value, item.Child(ibProtocol::ibSchema::ibProperties::Value));
+		item.SetValue(ibProtocol::ibSchema::ibProperties::Presentation, value.GetString());
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Values, ibDataValue::Child(values));
-	return true;
+	return offered;
 }
 
 // ⭐ A SCRIPT READS THE ITEMS AS A VALUE LIST (Max, 2026-11-24: "it returns the list of values") — each its value and
@@ -219,13 +229,8 @@ ibString ibChoiceCaption(const ibChoiceDescription& row, const ibMetaData* metaD
 	}
 }
 
-bool ibIsChoiceType(const ibClassId& clsid)
-{
-	return clsid == g_valueNumberCLSID || clsid == g_valueStringCLSID || clsid == g_valueDateCLSID || IsFinite(clsid);
-}
-
 // The items as the switch shows them, the first three — one line, a long list shortened rather than hidden, as the
-// choice parameters' row (ibVariantChoiceParameters::GetString).
+// choice parameters' row (ibVariantChoiceParameterLinks::GetString).
 ibString ibVariantChoices::GetString() const
 {
 	if (!m_choicesDesc.IsOk())

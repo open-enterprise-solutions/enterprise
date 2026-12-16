@@ -858,7 +858,7 @@ std::vector<ibSourceId> ibValueModel::GetLinked(const ibSourceId& edited) const
 		if (columnInfo == nullptr)
 			continue;
 		const ibModelId column = columnInfo->GetColumnId();
-		if (column != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(column), GetChoiceParameters(column), changed))
+		if (column != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(column), GetChoiceParameterLinks(column), changed))
 			linked.push_back(column);
 	}
 	return linked;

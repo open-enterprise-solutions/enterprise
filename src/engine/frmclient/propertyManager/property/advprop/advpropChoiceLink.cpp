@@ -7,7 +7,8 @@
 #include "frmclient/propertyManager/property/private/propertyRegistry.h"
 #include "frmclient/propertyManager/propertyEditor.h"
 #include "frmclient/win/dlgs/choiceLink/choiceLink.h"               // where the governing field is chosen
-#include "frmclient/win/dlgs/choiceParameters/choiceParameters.h"   // …and where the parameters' rows live
+#include "frmclient/win/dlgs/choiceParameters/choiceParameterLinks.h"   // …and where the links' rows live
+#include "frmclient/win/dlgs/choiceParameters/choiceParameters.h"       // …and the fixed parameters' (#773)
 #include "frmclient/backend/propertyManager/property/propertyChoiceLink.h"   // ibChoiceHasLists — what the row brought
 #include "deskgui/univ/messageDialog.h"
 
@@ -50,6 +51,9 @@ public:
 		ibPropertyRegistry::Register(wxT("ibPropertyChoiceLink"), [](ibBackendProperty* property) -> ibPGProperty* {
 			return new ibPGChoiceLinkProperty(property, property->GetLabel(), property->GetName(), property->GetValue());
 		});
+		ibPropertyRegistry::Register(wxT("ibPropertyChoiceParameterLinks"), [](ibBackendProperty* property) -> ibPGProperty* {
+			return new ibPGChoiceParameterLinksProperty(property, property->GetLabel(), property->GetName(), property->GetValue());
+		});
 		ibPropertyRegistry::Register(wxT("ibPropertyChoiceParameters"), [](ibBackendProperty* property) -> ibPGProperty* {
 			return new ibPGChoiceParametersProperty(property, property->GetLabel(), property->GetName(), property->GetValue());
 		});
@@ -82,6 +86,45 @@ bool ibPGChoiceLinkProperty::OnEvent(ibPropertyGrid* propgrid, wxWindow* WXUNUSE
 
 
 // -----------------------------------------------------------------------
+// ibPGChoiceParameterLinksProperty
+// -----------------------------------------------------------------------
+
+ibPG_IMPLEMENT_PROPERTY_CLASS(ibPGChoiceParameterLinksProperty, ibPGProperty, TextCtrlAndButton)
+
+ibPGChoiceParameterLinksProperty::ibPGChoiceParameterLinksProperty(ibBackendProperty* property, const wxString& label,
+	const wxString& strName, const ibVariant& value)
+	: ibPGProperty(label, strName), m_property(property)
+{
+	SetValue(value);
+}
+
+bool ibPGChoiceParameterLinksProperty::OnEvent(ibPropertyGrid* propgrid, wxWindow* WXUNUSED(primary), wxEvent& event)
+{
+	if (!propgrid->IsMainButtonEvent(event) || m_property == nullptr)
+		return false;
+
+	// ⚠ SAID, NOT DROPPED, WHERE THE ROW BROUGHT NO LISTS (an older server). The window's lists are the server
+	// property's answers — the fields of what this one refers to, the fields beside it, what each could fill — written
+	// on the row (its Targets and Sources). Opened without them it would tell the author the field refers to nothing.
+	if (!ibChoiceHasLists(m_property)) {
+		ibMessageBox(_("Editing the choice parameter links is not available in Application Studio yet."),
+			_("Choice parameter links"), wxOK | wxICON_INFORMATION, propgrid);
+		return false;
+	}
+
+	// ⭐ THE WINDOW EDITS A COPY, and the value is posted only if it says something changed — as the link's above, and
+	// for the same reasons.
+	ibChoiceParameterLinksDescription paramsDesc = ReadDescription<ibChoiceParameterLinksDescription>(m_value);
+	if (!ibDialogChoiceParameterLinks::ShowChoiceParameterLinksDialog(m_property, paramsDesc))
+		return false;
+
+	propgrid->EditorsValueWasModified();
+	SetValueInEvent(WriteDescription(m_value, paramsDesc));
+	return true;
+}
+
+
+// -----------------------------------------------------------------------
 // ibPGChoiceParametersProperty
 // -----------------------------------------------------------------------
 
@@ -99,17 +142,16 @@ bool ibPGChoiceParametersProperty::OnEvent(ibPropertyGrid* propgrid, wxWindow* W
 	if (!propgrid->IsMainButtonEvent(event) || m_property == nullptr)
 		return false;
 
-	// ⚠ SAID, NOT DROPPED, WHERE THE ROW BROUGHT NO LISTS (an older server). The window's lists are the server
-	// property's answers — the fields of what this one refers to, the fields beside it, what each could fill — written
-	// on the row (its Targets and Sources). Opened without them it would tell the author the field refers to nothing.
-	if (!ibChoiceHasLists(m_property)) {
-		ibMessageBox(_("Editing the choice parameters is not available in Application Studio yet."),
-			_("Choice parameter links"), wxOK | wxICON_INFORMATION, propgrid);
+	// ⚠ SAID, NOT DROPPED, WHERE THE ROW BROUGHT NO FIELDS — an older server, or a field referring to nothing: the window
+	// would offer nothing to narrow by.
+	ibPropertyChoiceList targets;
+	ibFieldReferenceTypes(m_property, targets);
+	if (targets.GetCount() == 0) {
+		ibMessageBox(_("This field refers to nothing whose fields a choice could be narrowed by."),
+			_("Choice parameters"), wxOK | wxICON_INFORMATION, propgrid);
 		return false;
 	}
 
-	// ⭐ THE WINDOW EDITS A COPY, and the value is posted only if it says something changed — as the link's above, and
-	// for the same reasons.
 	ibChoiceParametersDescription paramsDesc = ReadDescription<ibChoiceParametersDescription>(m_value);
 	if (!ibDialogChoiceParameters::ShowChoiceParametersDialog(m_property, paramsDesc))
 		return false;

@@ -3541,8 +3541,8 @@ msgid "Choice parameters"
 msgstr "Параметри вибору"
 
 #: src/engine/backend/metaCollection/attribute/metaAttributeObject.h:322
-msgid "What is shown in the list: a row per parameter - which field of the chosen object it filters, where its value comes from, and what becomes of an already chosen value when that source changes (cleared by default, because the old value belonged to the old source). A catalog with an owner gets its row written here by the studio."
-msgstr "Що показується в списку: по рядку на параметр - яке поле вибраного об'єкта він фільтрує, звідки береться його значення і що відбувається з уже вибраним значенням, коли це джерело змінюється (за замовчуванням воно очищується, бо старе значення належало старому джерелу). Для довідника з власником Application Studio сам записує сюди рядок."
+msgid "What is shown in the list, by a field beside this one: a row per parameter - which field of the chosen object it filters, which field beside this one gives its value, and what becomes of an already chosen value when that field changes (cleared by default, because the old value belonged to the old one). A catalog with an owner gets its row written here by the studio."
+msgstr "Що показується в списку, за полем поруч із цим: по рядку на параметр - яке поле вибраного об'єкта він фільтрує, яке поле поруч із цим дає його значення і що відбувається з уже вибраним значенням, коли це поле змінюється (за замовчуванням воно очищується, бо старе значення належало старому). Для довідника з власником Application Studio сам записує сюди рядок."
 
 #: src/engine/backend/metaCollection/attribute/metaAttributeObjectEnum.h:34
 #: src/engine/backend/metaCollection/metaObjectEnum.h:24
@@ -13426,14 +13426,35 @@ msgid "The field of the register that answers for the schedule's dimension '%s'.
 msgstr "Поле регістру, що відповідає виміру графіка '%s'."
 
 #: src/engine/frmclient/propertyManager/property/advprop/advpropChoiceLink.cpp:106
-msgid "Editing the choice parameters is not available in Application Studio yet."
-msgstr "Зміна параметрів вибору в Application Studio поки недоступна."
+msgid "Editing the choice parameter links is not available in Application Studio yet."
+msgstr "Зміна зв'язків параметрів вибору в Application Studio поки недоступна."
 
 #: src/engine/frmclient/propertyManager/property/advprop/advpropChoiceLink.cpp:107
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:58
 #: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:668
 msgid "Choice parameter links"
 msgstr "Зв'язки параметрів вибору"
+
+#: src/engine/backend/metaCollection/attribute/metaAttributeObject.h:356
+msgid "What is shown in the list, by a fixed value: a row per parameter - which field of the chosen object it filters and the value it must hold (only warehouses of one kind, only what is not marked for deletion). A link of the same parameter wins where its field is filled."
+msgstr "Що показується в списку, за фіксованим значенням: по рядку на параметр - яке поле вибраного об'єкта він фільтрує і яке значення воно має містити (лише склади одного виду, лише не позначені на вилучення). Зв'язок того самого параметра переважає там, де його поле заповнене."
+
+#: src/engine/frmserver/visualView/ctrl/field.h:277
+msgid "What is shown in the list when a reference is chosen into the field, by a fixed value, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters and the value it must hold. A link of the same parameter wins where its field is filled."
+msgstr "Що показується в списку, коли в поле вибирається посилання, за фіксованим значенням, поверх того, що оголошує саме пов'язане поле: по рядку на параметр - яке поле вибраного об'єкта він фільтрує і яке значення воно має містити. Зв'язок того самого параметра переважає там, де його поле заповнене."
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:1106
+msgid "What is shown in the list when a reference is chosen into the column's cell, by a fixed value, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters and the value it must hold. A link of the same parameter wins where its field is filled."
+msgstr "Що показується в списку, коли в комірку колонки вибирається посилання, за фіксованим значенням, поверх того, що оголошує саме пов'язане поле: по рядку на параметр - яке поле вибраного об'єкта він фільтрує і яке значення воно має містити. Зв'язок того самого параметра переважає там, де його поле заповнене."
+
+#: src/engine/frmclient/propertyManager/property/advprop/advpropChoiceLink.cpp:150
+msgid "This field refers to nothing whose fields a choice could be narrowed by."
+msgstr "Це поле не посилається ні на що, за полями чого можна було б звузити вибір."
+
+#: src/engine/frmclient/win/dlgs/choiceParameters/choiceParameters.cpp:354
+#, c-format
+msgid "Row %d has no value. Give it one in the Value column, or delete the row."
+msgstr "У рядку %d немає значення. Вкажіть його в колонці «Значення» або видаліть рядок."
 
 #: src/engine/frmclient/propertyManager/property/advprop/advpropCommandSource.cpp:158
 msgid "Choosing a command is not available in Application Studio yet."
@@ -17185,8 +17206,8 @@ msgid "Choice form"
 msgstr "Форма вибору"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:841
-msgid "Which form opens when the user presses Select in the cell: one of the forms of the value's type. Empty: the type's default choice form."
-msgstr "Яка форма відкривається, коли користувач натискає кнопку вибору в клітинці: одна з форм типу значення. Якщо порожньо, форма вибору типу за замовчуванням."
+msgid "Which form opens when the user presses Select in the cell: one of the forms of the value's type. Empty: the bound attribute's choice form, and without one the type's default choice form."
+msgstr "Яка форма відкривається, коли користувач натискає кнопку вибору в клітинці: одна з форм типу значення. Якщо порожньо, форма вибору прив'язаного реквізиту, а без неї форма вибору типу за замовчуванням."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:844
 msgid "How a reference is picked into the cell when Select is pressed. Auto: as its type says (the catalog's or the document's own Quick choice). Use: a drop-down of the matching items. Don't use: the list form."
@@ -17202,12 +17223,12 @@ msgid "For a column referring to a hierarchical catalog: what may be picked into
 msgstr "Для колонки з посиланням на ієрархічний довідник: що можна вибрати в її комірки - елементи, групи або і те, і інше. Авто: як задано у властивості «Вибір груп і елементів» реквізиту, до якого прив'язана колонка."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:853
-msgid "The field whose value decides the TYPE of a value written into the column's cell: a characteristic gives the type it declares, a field holding a type description gives that, and any other field gives the type of the value standing in it. Offered: what the form reaches - its attributes and their fields. Empty: only the bound field's own link applies."
-msgstr "Поле, значення якого визначає ТИП значення, що записується в комірку колонки: характеристика дає оголошений нею тип, поле з описом типів дає цей опис, а будь-яке інше поле - тип значення, яке в ньому міститься. Пропонується те, до чого дотягується форма: її реквізити та їхні поля. Порожньо: діє лише зв'язок самого поля, до якого прив'язана колонка."
+msgid "The field whose value decides the TYPE of a value written into the column's cell: a characteristic gives the type it declares, a field holding a type description gives that, and any other field gives the type of the value standing in it. Offered: the cells of its row and the object's fields through its reference (Ref.Kind). Empty: only the bound field's own link applies."
+msgstr "Поле, значення якого визначає ТИП значення, що записується в комірку колонки: характеристика дає оголошений нею тип, поле з описом типів дає цей опис, а будь-яке інше поле - тип значення, яке в ньому міститься. Пропонуються комірки її рядка та поля об'єкта через його посилання (Ref.Kind). Порожньо: діє лише зв'язок самого поля, до якого прив'язана колонка."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:855
-msgid "What is shown in the list when a reference is chosen into the column's cell, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters, which field the form reaches gives the value (an attribute or a field of one), and what becomes of a chosen value when that field changes."
-msgstr "Що показується у списку під час вибору посилання в комірку колонки, понад те, що оголошує саме прив'язане поле: рядок на кожен параметр - яке поле об'єкта, що вибирається, він відбирає, яке поле форми дає значення (реквізит або поле реквізиту) і що стається з вибраним значенням, коли це поле змінюється."
+msgid "What is shown in the list when a reference is chosen into the column's cell, on top of what the bound field itself declares: a row per parameter - which field of the chosen object it filters, which field gives the value (a cell of the row, or a field of the object through its reference: Ref.Kind), and what becomes of a chosen value when that field changes; a field of the object changed empties the cells linked to it in every row."
+msgstr "Що показується у списку під час вибору посилання в комірку колонки, понад те, що оголошує саме прив'язане поле: рядок на кожен параметр - яке поле об'єкта, що вибирається, він відбирає, яке поле дає значення (комірка рядка або поле об'єкта через його посилання: Ref.Kind) і що стається з вибраним значенням, коли це поле змінюється; змінене поле об'єкта очищує пов'язані з ним комірки в усіх рядках."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:857
 #: src/engine/frmserver/visualView/ctrl/widgets.h:65
@@ -17425,8 +17446,12 @@ msgid "The value the field shows and edits: a form attribute, a field of the for
 msgstr "Значення, яке поле показує й редагує: реквізит форми, поле об'єкта форми або поле, доступне від них шляхом через крапку (лише для читання). Від типу значення залежить, як розбирається введення і яку форму вибору відкриває кнопка вибору."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:367
-msgid "Which form opens when the user presses Select: one of the forms of the value's type. Empty: the type's default choice form."
-msgstr "Яка форма відкривається, коли користувач натискає кнопку вибору: одна з форм типу значення. Якщо порожньо, форма вибору типу за замовчуванням."
+msgid "Which form opens when the user presses Select: one of the forms of the value's type. Empty: the bound attribute's choice form, and without one the type's default choice form."
+msgstr "Яка форма відкривається, коли користувач натискає кнопку вибору: одна з форм типу значення. Якщо порожньо, форма вибору прив'язаного реквізиту, а без неї форма вибору типу за замовчуванням."
+
+#: src/engine/backend/metaCollection/attribute/metaAttributeObject.h:362
+msgid "Which form opens when a value is chosen into the field: one of the forms of the type it refers to. Every input field and table column bound to the field opens it unless it has a choice form of its own. Empty: the type's default choice form."
+msgstr "Яка форма відкривається під час вибору значення в поле: одна з форм типу, на який воно посилається. Її відкриває кожне поле введення і кожна колонка таблиці, прив'язані до цього поля, якщо в них немає своєї форми вибору. Якщо порожньо, форма вибору типу за замовчуванням."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:370
 msgid "How a reference is picked into the field when Select is pressed. Auto: as its type says (the catalog's or the document's own Quick choice). Use: a drop-down of the matching items. Don't use: the list form."

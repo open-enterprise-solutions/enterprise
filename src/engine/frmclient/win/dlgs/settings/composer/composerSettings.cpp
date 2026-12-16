@@ -25,6 +25,7 @@
 #include "frmclient/backend/metaCollection/metaTemplateObject.h"   // ibValueMetaObjectTemplate — what a composer document was opened ON
 #include "frmclient/backend/appData.h"                              // the ACTIVE application, when the composition names none
 #include "frmclient/backend/system/value/composition/valueComposerField.h"   // a declaration becomes a value for the reader
+#include "frmclient/backend/system/valuePredefined.h"                          // a declared value
 #include "frmclient/backend/metaData.h"                             // the compile cache the parent module comes from
 #include "frmclient/backend/metadataApplication.h"                  // ibMetaDataApplicationBase — the active application IS one
 #include "frmclient/backend/backend_exception.h"
@@ -4018,7 +4019,7 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 	// parameter, materialised for the reader and left as the declaration for the author.
 	m_parameterModel->SetValueSource([this](const wxString& name) -> ibValue {
 		const ibValue held = ibStoredValue(StoredParameterValue(name), GetEditedMetaData());
-		return appData->StudioMode() ? held : ibMaterializeCompositionValue(held, GetEditedMetaData());
+		return appData->StudioMode() ? held : ibMaterializePredefinedValue(held, GetEditedMetaData());
 		});
 	m_parameterView->AssociateModel(m_parameterModel.get());
 
@@ -4053,7 +4054,7 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 			// (Max, 2026-08-29: "the runtime digests what the studio set — it sees a predefined value
 			// as the default, in a normal presentation, and can change it with its own interface").
 			return appData->StudioMode()
-				? held : ibMaterializeCompositionValue(held, GetEditedMetaData());
+				? held : ibMaterializePredefinedValue(held, GetEditedMetaData());
 		},
 		[this](const ibDataViewItem& row, const ibValue& value) {
 			const int at = (m_parameterModel != nullptr) ? m_parameterModel->ParameterAt(row) : wxNOT_FOUND;

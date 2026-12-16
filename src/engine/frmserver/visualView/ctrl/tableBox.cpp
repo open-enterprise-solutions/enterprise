@@ -411,11 +411,14 @@ ibSourceDataObject* ibValueModelTableBox::GetSourceObject() const
 // row, and by a field bound through the row (Box.CurrentRow.X), which edits the same cell.
 ibChoiceHolder ibValueModelTableBox::GetChoiceHolder() const
 {
+	// ⭐ THE ROW, EVEN BEFORE ONE STANDS — no row current (the studio's form, a table nothing was clicked in yet), the
+	// table itself with an empty row: a column still stands among its row's cells, read by id, and a cell the empty row
+	// cannot answer falls through to the header. Without it a column's neighbours in the studio were the header's alone,
+	// named bare, and the row's cells were never offered (2026-12-16).
 	ibValueModel::ibValueModelReturnLine* currentLine = GetCurrentLine();
-	if (currentLine == nullptr)
-		return m_formOwner != nullptr ? ibChoiceHolder(m_formOwner->GetSourceObject()) : ibChoiceHolder();
-
-	ibChoiceHolder holder(currentLine->GetOwnerModel(), currentLine->GetLineItem());
+	ibChoiceHolder holder = currentLine != nullptr
+		? ibChoiceHolder(currentLine->GetOwnerModel(), currentLine->GetLineItem())
+		: ibChoiceHolder(GetTableModel(), ibDataViewItem());
 	if (m_formOwner != nullptr)
 		holder.m_source = m_formOwner->GetSourceObject();   // …and the header, for a link that names it
 	return holder;
@@ -540,6 +543,11 @@ bool ibValueModelTableBox::GetValueBySourceHop(const ibSourceHop& hop, ibValue& 
 
 // What a field under CurrentRow says is its model's to say — the row adds nothing to it, as a column's holder asks the
 // model too (ibChoiceHolder: the table first).
+const ibChoiceParameterLinksDescription& ibValueModelTableBox::GetChoiceParameterLinks(const ibSourceId& id) const
+{
+	return m_tableModel != nullptr ? m_tableModel->GetChoiceParameterLinks(id) : ibSourceDataObject::GetChoiceParameterLinks(id);
+}
+
 const ibChoiceParametersDescription& ibValueModelTableBox::GetChoiceParameters(const ibSourceId& id) const
 {
 	return m_tableModel != nullptr ? m_tableModel->GetChoiceParameters(id) : ibSourceDataObject::GetChoiceParameters(id);
@@ -558,6 +566,11 @@ ibString ibValueModelTableBox::GetMask(const ibSourceId& id) const
 ibSelectMode ibValueModelTableBox::GetSelectMode(const ibSourceId& id) const
 {
 	return m_tableModel != nullptr ? m_tableModel->GetSelectMode(id) : ibSourceDataObject::GetSelectMode(id);
+}
+
+ibAppMetaId ibValueModelTableBox::GetChoiceForm(const ibSourceId& id) const
+{
+	return m_tableModel != nullptr ? m_tableModel->GetChoiceForm(id) : ibSourceDataObject::GetChoiceForm(id);
 }
 
 //***********************************************************************************

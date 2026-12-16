@@ -4,6 +4,7 @@
 #include "core/core.h"                       // CORE_API, ibMetaId
 #include "core/clsid.h"                      // ibClassId — the type a link governs is a TYPE, never an ordinal
 #include "core/description/sourceDescription.h" // ibSourceDescription — THE path in this tree, hop by hop
+#include "core/serialize/dataBuilder.h"          // ibDataNode — what a choice parameter's value is kept as
 
 #include <vector>
 
@@ -67,7 +68,7 @@ enum class ibChoiceParameterOnChange : unsigned char {
 // `m_parameter` is a FIELD OF THE TARGET, held by its application's metaId (appMetaId.h) — another object's, a package's maybe —
 // the namespace (`Filter.`) is the shape of the row, not part of its storage: a row of this table IS a condition over
 // a field of the target, and a parameter of another nature would be another table rather than another prefix here.
-struct ibChoiceParameterRowDescription {
+struct ibChoiceParameterLinkDescription {
 
 	ibAppMetaId               m_parameter;
 	ibSourceDescription       m_source;
@@ -75,7 +76,7 @@ struct ibChoiceParameterRowDescription {
 
 	bool IsOk() const { return m_parameter.IsOk() && m_source.IsOk(); }
 
-	bool operator==(const ibChoiceParameterRowDescription& other) const {
+	bool operator==(const ibChoiceParameterLinkDescription& other) const {
 		return m_parameter == other.m_parameter && m_source.m_listSource == other.m_source.m_listSource
 			&& m_onChange == other.m_onChange;
 	}
@@ -89,15 +90,15 @@ struct ibChoiceParameterRowDescription {
 // `ListOwner` has its row written by the studio (parameter = the owner field, source = the field of
 // the owner's type, on change = Clear), so the author sees it rather than having to know it was needed.
 // A third mechanism for the owner would say the same thing in a second place.
-struct ibChoiceParametersDescription {
+struct ibChoiceParameterLinksDescription {
 
-	std::vector<ibChoiceParameterRowDescription> m_rows;
+	std::vector<ibChoiceParameterLinkDescription> m_rows;
 
 	bool IsOk() const { return !m_rows.empty(); }
 	void Clear() { m_rows.clear(); }
 
 	// One row per parameter: setting replaces, an empty source removes.
-	void SetRow(const ibChoiceParameterRowDescription& row) {
+	void SetRow(const ibChoiceParameterLinkDescription& row) {
 		for (auto it = m_rows.begin(); it != m_rows.end(); ++it) {
 			if (it->m_parameter != row.m_parameter)
 				continue;
@@ -109,15 +110,62 @@ struct ibChoiceParametersDescription {
 			m_rows.push_back(row);
 	}
 
+	bool operator==(const ibChoiceParameterLinksDescription& other) const { return m_rows == other.m_rows; }
+};
+
+// ONE CHOICE PARAMETER — a field of the target and the value it is narrowed by, held in the row (#773): only warehouses of
+// one kind, only what is not marked for deletion. The links above take a value from a field beside this one; this is the
+// constant a field declares, which otherwise took a form attribute per constant set from code. The field is held as a
+// link's is; the value is the node the application's door writes it into, as a switch's item keeps its value
+// (choicesDescription.h): the core holds a node and never a value. A value never changes, so nothing is cleared by it.
+struct ibChoiceParameterDescription {
+
+	ibAppMetaId m_parameter;
+	ibDataNode  m_value;
+
+	bool IsOk() const { return m_parameter.IsOk() && !(m_value == ibDataNode()); }
+
+	bool operator==(const ibChoiceParameterDescription& other) const {
+		return m_parameter == other.m_parameter && m_value == other.m_value;
+	}
+};
+
+// ⭐ THE CHOICE PARAMETERS — the fixed conditions a field puts on what is chosen into it, beside the links (Max,
+// 2026-12-15: "these are the choice parameters"). A link with the same parameter wins where its field is filled: the
+// value beside the field is the more particular one (ibChoiceLinkResolver::Resolve).
+struct ibChoiceParametersDescription {
+
+	std::vector<ibChoiceParameterDescription> m_rows;
+
+	bool IsOk() const { return !m_rows.empty(); }
+	void Clear() { m_rows.clear(); }
+
+	// One row per parameter: setting replaces, a row without a value removes.
+	void SetRow(const ibChoiceParameterDescription& row) {
+		for (auto it = m_rows.begin(); it != m_rows.end(); ++it) {
+			if (it->m_parameter != row.m_parameter)
+				continue;
+			if (!row.IsOk()) m_rows.erase(it);
+			else *it = row;
+			return;
+		}
+		if (row.IsOk())
+			m_rows.push_back(row);
+	}
+
 	bool operator==(const ibChoiceParametersDescription& other) const { return m_rows == other.m_rows; }
 };
 
-// node form: a link is a Child { root, path: [ids], governedType }; the parameters are a Child
-// { rows: [{ parameter, root, path: [ids], onChange }] } — metaIds and a class id, for the reason above.
+// node form: a link is a Child { root, path: [ids], governedType }; the links are a Child
+// { rows: [{ parameter, root, path: [ids], onChange }] }, the parameters a Child { rows: [{ parameter, value: <node> }] }
+// — metaIds and a class id, for the reason above.
 class CORE_API ibChoiceLinkDescriptionMemory {
 public:
 	static bool ReadNode(const class ibDataValue& value, ibChoiceTypeLinkDescription& linkDesc);
 	static bool WriteNode(class ibDataValue& value, const ibChoiceTypeLinkDescription& linkDesc);
+
+	static bool ReadNode(const class ibDataValue& value, ibChoiceParameterLinksDescription& paramsDesc);
+	static bool WriteNode(class ibDataValue& value, const ibChoiceParameterLinksDescription& paramsDesc);
 
 	static bool ReadNode(const class ibDataValue& value, ibChoiceParametersDescription& paramsDesc);
 	static bool WriteNode(class ibDataValue& value, const ibChoiceParametersDescription& paramsDesc);

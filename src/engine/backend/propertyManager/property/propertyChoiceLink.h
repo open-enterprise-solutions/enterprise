@@ -64,29 +64,24 @@ public:
 };
 
 // ⭐ WHAT IS SHOWN IN THE LIST — the table beside the link above, holding an
-// ibChoiceParametersDescription. Its rows are edited in a dialog rather than on the inspector's row,
+// ibChoiceParameterLinksDescription. Its rows are edited in a dialog rather than on the inspector's row,
 // so this class answers the two questions that dialog's drop-downs ask, and nothing else decides them:
 // which parameters a row may fill, and which fields may supply a value.
 //
 // ⭐ THE OWNER IS A ROW OF THIS TABLE (choiceLinkDescription.h): a catalog declaring `ListOwner` gets
 // one written for it, which is why there is no property for the owner anywhere.
-class BACKEND_API ibPropertyChoiceParameters : public ibProperty {
-	static ibVariant CreateVariantData(ibPropertyObject* property, const ibChoiceParametersDescription& paramsDesc = ibChoiceParametersDescription());
+class BACKEND_API ibPropertyChoiceParameterLinks : public ibProperty {
+	static ibVariant CreateVariantData(ibPropertyObject* property, const ibChoiceParameterLinksDescription& paramsDesc = ibChoiceParameterLinksDescription());
 public:
 
-	ibChoiceParametersDescription& GetValueAsParametersDesc() const;
-	void SetValue(const ibChoiceParametersDescription& val);
+	ibChoiceParameterLinksDescription& GetValueAsParameterLinksDesc() const;
+	void SetValue(const ibChoiceParameterLinksDescription& val);
 
-	// The fields of what this one refers to — what a row may fill. A composite field answers per type,
-	// which is why the type is asked for rather than assumed. Where a row's value comes from is one of the
-	// fields beside this one (ibChoiceHolderFields, variant/variantChoiceLink.h).
-	void GetParameterList(const ibClassId& ofType, ibPropertyChoiceList& list) const;
-
-	ibPropertyChoiceParameters(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
+	ibPropertyChoiceParameterLinks(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
 		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject())) {}
 
 	// NO ROWS — the list shows everything the field's type holds.
-	virtual bool IsEmptyProperty() const override { return !GetValueAsParametersDesc().IsOk(); }
+	virtual bool IsEmptyProperty() const override { return !GetValueAsParameterLinksDesc().IsOk(); }
 
 	// set/get property data
 	virtual bool SetDataValue(const ibValue& varPropVal) override;
@@ -104,36 +99,75 @@ public:
 
 	// …and what its window asks of the application, as the old desktop's choice-parameters window did when it opened
 	// (now frmclient/win/dlgs/choiceParameters): Targets as the link's, each its children the fields a row may fill
-	// (GetParameterList); Sources — the fields beside it that may supply a value (ibChoiceHolderFields), Title the holder
+	// (ibChoiceParameterList, choiceHolder.h); Sources — the fields beside it that may supply a value (ibChoiceHolderFields), Title the holder
 	// they stand in, each its Id (the row's), Title, Picture, Path (the hops a row stores), its children (Id) the
 	// parameters it could fill, the likeliest first, and Default the obvious one.
 	virtual bool GetProtocolValue(ibDataNode& row, ibReader reader) override;
 };
 
-// ⭐⭐ THE REFERENCE TYPES OF A FIELD, NAMED — ONE ANSWER, TWO ASKERS. The link's editor asks it to
-// say which of the field's types a link decides; the parameters dialog asks it because a row belongs
-// to one target type. Two names for it (`GetGovernedTypeList`, `GetTargetTypeList`) were the same loop
-// written twice, and this file spelled that loop FOUR times in all — each copy free to disagree with
-// the others about what counts as a reference (Max, 2026-09-23, reading the header).
-//
-// ⚠ IT ANSWERS EVERY TYPE, and the "do not ask a question with one answer" rule is the CALLER'S: it
-// is a decision about a window, not about the field, and the field's own types do not change because
-// there is nobody to show them to.
-BACKEND_API void ibFieldReferenceTypes(const ibPropertyObject* owner, ibPropertyChoiceList& list);
+// ⭐ THE CHOICE PARAMETERS — the fixed conditions beside the links (#773), holding an ibChoiceParametersDescription: a
+// field of what is chosen and the value it is narrowed by (Max, 2026-12-15: "these are the choice parameters"). Its rows
+// are edited in a dialog, as the links' are; the field's own type decides what a value is.
+class BACKEND_API ibPropertyChoiceParameters : public ibProperty {
+public:
 
-// ⭐ THE OWNER'S ROW FOR THIS FIELD, worked out rather than asked for: the target catalog's `ListOwner`
-// names the parameter, a neighbouring field of the owner's type supplies its value. False when there is
-// nothing to write — the target owns nothing, or no neighbour holds an owner.
-//
-// 🛑 CALLED WHERE THE TYPE IS SETTLED (ibValueMetaObjectAttribute::OnPropertyChanged), ONCE. A window
-// that re-offers it every time it opens cannot tell a table the author emptied from one nobody has
-// opened, so the row it "suggests" can never be removed.
-BACKEND_API bool ibChoiceOwnerRow(const ibPropertyObject* owner, ibChoiceParameterRowDescription& row);
+	ibPropertyChoiceParameters(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
+		: ibProperty(cat, name, label, helpString, CreateVariantData(cat->GetPropertyObject())) {}
 
-// (ibChoiceHolderFieldName / ibChoiceTargetFieldName are declared in variant/variantChoiceLink.h — their
-//  one caller is the variant that draws the inspector's row, and THIS header is reached through
-//  propertyManager.h by the whole metadata tree. Two declarations put here cost a nine-minute rebuild
-//  of everything for the sake of one .cpp; where a thing is declared is a build-time decision as much
-//  as a design one.)
+	// NO ROWS — the list is narrowed by nothing fixed.
+	virtual bool IsEmptyProperty() const override { return !GetValueAsParametersDesc().IsOk(); }
+
+	// set/get property data
+	virtual bool SetDataValue(const ibValue& varPropVal) override;
+	virtual bool GetDataValue(ibValue& pvarPropVal) const override;
+
+	// readable node value
+	virtual bool ReadNodeValue(const ibDataValue& value) override;
+	virtual bool WriteNodeValue(ibDataValue& value) const override;
+
+	// …and what its window asks of the application: Targets as the links', each field with the Type a value of it is held
+	// in and the Values that type lists, named (a reference holds a value its application declares — an enumeration's
+	// member, a predefined item; a field of a type no fixed value is held for has no Type — ibIsChoiceParameterType).
+	virtual bool GetProtocolValue(ibDataNode& row, ibReader reader) override;
+
+	ibChoiceParametersDescription& GetValueAsParametersDesc() const;
+	void SetValue(const ibChoiceParametersDescription& val);
+
+protected:
+
+	virtual void DoSetValue(const ibVariant& val) override;
+
+private:
+
+	static ibVariant CreateVariantData(ibPropertyObject* property, const ibChoiceParametersDescription& paramsDesc = ibChoiceParametersDescription());
+};
+
+// ⭐ THE CHOICE FORM — which form a choice of the field opens, beside the links and the parameters, and found as they
+// are: the forms of the one thing the field refers to, through the path its owner stands on (ibFieldReferenceTypes),
+// so an attribute, a form's field and a table column ask nothing of their own. Held by the form's application metaId;
+// none for a field of several types or of none.
+class BACKEND_API ibPropertyChoiceForm : public ibProperty {
+public:
+
+	ibPropertyChoiceForm(ibPropertyCategory* cat, const ibString& name, const ibString& label, const ibString& helpString)
+		: ibProperty(cat, name, label, helpString, ibVariant(ibAppMetaId())) {}
+
+	// NONE CHOSEN — or one that is no form of what the field refers to now.
+	virtual bool IsEmptyProperty() const override { return !GetValueAsMetaId().IsOk(); }
+
+	// The forms offered — those of the one thing the field refers to.
+	virtual ibPropertyChoiceMode GetValueList(ibPropertyChoiceList& list) override;
+
+	// set/get property data — a script reads and writes the form by its name
+	virtual bool SetDataValue(const ibValue& varPropVal) override;
+	virtual bool GetDataValue(ibValue& pvarPropVal) const override;
+
+	// readable node value
+	virtual bool ReadNodeValue(const ibDataValue& value) override;
+	virtual bool WriteNodeValue(ibDataValue& value) const override;
+
+	// The form chosen, where it is still one of those offered; none where it is not (the type moved on under it).
+	ibAppMetaId GetValueAsMetaId() const;
+};
 
 #endif

@@ -202,6 +202,14 @@ public:
 	// the client holds the object of (0: the application's).
 	void                        ShowProperties(ibValueMetaObject* object, std::int32_t tabId);
 	std::vector<ibDataNode>     TakeShownProperties();
+	// ⭐ A CELL'S VALUE, CHOSEN FOR IT HERE — the act Choose a cell's "..." sends when no window of the server's asks it
+	// (event Select: the type, the value in the cell, the number it is asked under), chosen through `metaData`: the
+	// application the cell's types are of — a tab's view says its own, the session's otherwise (a window over the
+	// application's tree is no tab). The frame holds the cell, one at a time: a new one lets the one before go
+	// (ibChooseSettingsValue). What is chosen is said in the frame (WriteChosen: Chosen, as a settings window's question
+	// carries it), and the client takes it whichever tab is active, or none.
+	void                        ChooseValue(const ibDataNode& act, const ibMetaData* metaData);
+	void                        WriteChosen(ibDataNode& state) const;
 
 	struct PendingRequest {
 		std::string id;
@@ -308,6 +316,9 @@ private:
 
 	// Raised by CloseDocuments — who is closing the documents: the frame, not a person (IsClosingWindow).
 	bool m_closingWindow = false;
+
+	// The cell a value is being chosen for (ChooseValue) — let go with the documents, on the session's worker.
+	std::unique_ptr<struct ibListSettingsChoosing> m_choosing;
 
 	// Messages waiting for the client, guarded by m_msgMutex: the session's worker appends, the host drains.
 	std::mutex                  m_msgMutex;

@@ -18,6 +18,7 @@
 #include "frmserver/visualView/visualHost.h"
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/gridBox.h"   // ibFetchSpreadsheet — a sheet printed goes as a sheet fetched
+#include "frmserver/win/dlgs/settings/settingsRequest.h"   // ibListSettingsChoosing, ibChooseSettingsValue — a cell's value
 
 #include "clientChildFrame.h"
 #include "clientFrameStudio.h"
@@ -241,6 +242,19 @@ void ibClientFrame::ShowProperties(ibValueMetaObject* object, std::int32_t tabId
 	inspector.OnDraw(rows);
 	std::lock_guard<std::mutex> lock(m_msgMutex);
 	m_shownProperties.push_back(std::move(rows));
+}
+
+void ibClientFrame::ChooseValue(const ibDataNode& act, const ibMetaData* metaData)
+{
+	if (m_choosing == nullptr)
+		m_choosing = std::make_unique<ibListSettingsChoosing>();
+	ibChooseSettingsValue(act, metaData, m_choosing->m_choice);
+}
+
+void ibClientFrame::WriteChosen(ibDataNode& state) const
+{
+	if (m_choosing != nullptr && m_choosing->m_choice != nullptr)
+		m_choosing->m_choice->WriteChosen(state);
 }
 
 std::vector<ibDataNode> ibClientFrame::TakeShownProperties()
@@ -523,6 +537,7 @@ ibClientFrame* ibClientFrame::GetFrame()
 void ibClientFrame::CloseDocuments()
 {
 	m_closingWindow = true;
+	m_choosing.reset();
 	if (m_docManager->CloseDocuments(true))
 		return;
 

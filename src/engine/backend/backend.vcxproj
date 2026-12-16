@@ -427,6 +427,8 @@
     <ClInclude Include="system\value\valueTree.h" />
     <ClInclude Include="system\value\valueType.h" />
     <ClInclude Include="tabularModel.h" />
+    <ClInclude Include="choiceHolder.h" />
+    <ClInclude Include="system\valuePredefined.h" />
     <ClInclude Include="choiceLinkResolver.h" />
     <ClInclude Include="choiceRequest.h" />
     <ClInclude Include="fileRequest.h" />
@@ -971,6 +973,8 @@
     <ClCompile Include="tabularModel.cpp" />
     <ClCompile Include="tabularModelDb.cpp" />
     <ClCompile Include="tabularModelRam.cpp" />
+    <ClCompile Include="choiceHolder.cpp" />
+    <ClCompile Include="system\valuePredefined.cpp" />
     <ClCompile Include="choiceLinkResolver.cpp" />
     <ClCompile Include="choiceRequest.cpp" />
     <ClCompile Include="fileRequest.cpp" />

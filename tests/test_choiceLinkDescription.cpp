@@ -50,8 +50,8 @@ TEST(ChoiceLinkDescription, LinkByType_SurvivesTheWire)
 
 TEST(ChoiceLinkDescription, ChoiceParameters_SurviveTheWire)
 {
-	ibChoiceParametersDescription params;
-	ibChoiceParameterRowDescription row;
+	ibChoiceParameterLinksDescription params;
+	ibChoiceParameterLinkDescription row;
 	row.m_parameter = ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 1008);   // a package's field
 	row.m_source.AppendSource(1030);
 	row.m_onChange = ibChoiceParameterOnChange::Keep;
@@ -60,13 +60,57 @@ TEST(ChoiceLinkDescription, ChoiceParameters_SurviveTheWire)
 	ibDataValue written;
 	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::WriteNode(written, params));
 
-	ibChoiceParametersDescription read;
+	ibChoiceParameterLinksDescription read;
 	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::ReadNode(CrossTheWire(written), read));
 	ASSERT_EQ(read.m_rows.size(), 1u);
 	EXPECT_EQ(read.m_rows[0].m_parameter, ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 1008));
 	EXPECT_EQ(read.m_rows[0].m_source.GetLeaf(), (ibSourceId)1030);
 	EXPECT_EQ(read.m_rows[0].m_onChange, ibChoiceParameterOnChange::Keep);
 	EXPECT_TRUE(read == params);
+}
+
+// THE CHOICE PARAMETERS (#773) — a field of what is chosen and the value it is narrowed by, a table beside the links: the
+// value's node is read back as written.
+TEST(ChoiceLinkDescription, ChoiceParameters_AFixedValueSurvivesTheWire)
+{
+	ibChoiceParametersDescription params;
+	ibChoiceParameterDescription row;
+	row.m_parameter = ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 1008);   // a package's field
+	row.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Goods")));
+	params.SetRow(row);
+	ASSERT_EQ(params.m_rows.size(), 1u);
+
+	ibDataValue written;
+	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::WriteNode(written, params));
+
+	ibChoiceParametersDescription read;
+	ASSERT_TRUE(ibChoiceLinkDescriptionMemory::ReadNode(CrossTheWire(written), read));
+	ASSERT_EQ(read.m_rows.size(), 1u);
+	EXPECT_EQ(read.m_rows[0].m_parameter, ibAppMetaId(ibAppMetaId::kPackageIdEnd - 1, 1008));
+	EXPECT_EQ(read.m_rows[0].m_value.GetValue<ibString>(ibT("Text")), ibString(ibT("Goods")));
+	EXPECT_TRUE(read == params);
+}
+
+// One row per parameter: a value replaces the one held, a row with no value removes it.
+TEST(ChoiceLinkDescription, ChoiceParameters_SetRowReplacesAndNoValueRemoves)
+{
+	ibChoiceParametersDescription params;
+	ibChoiceParameterDescription goods;
+	goods.m_parameter = ibAppMetaId(0, 1008);
+	goods.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Goods")));
+	params.SetRow(goods);
+
+	ibChoiceParameterDescription services = goods;
+	services.m_value = ibDataNode();
+	services.m_value.AddField(ibT("Text"), ibDataValue::String(ibT("Services")));
+	params.SetRow(services);
+	ASSERT_EQ(params.m_rows.size(), 1u);
+	EXPECT_EQ(params.m_rows[0].m_value.GetValue<ibString>(ibT("Text")), ibString(ibT("Services")));
+
+	ibChoiceParameterDescription none;
+	none.m_parameter = ibAppMetaId(0, 1008);
+	params.SetRow(none);
+	EXPECT_TRUE(params.m_rows.empty());
 }
 
 namespace {

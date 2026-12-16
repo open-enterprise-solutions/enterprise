@@ -4,7 +4,7 @@
 
 #include "core/serialize/dataBuilder.h"   // the empty value of a server's type, written as the engine writes one
 #include "frmclient/backend/metaCollection/partial/reference/reference.h"   // which metaobject a type points at
-#include "frmclient/backend/system/value/composition/valueComposerField.h"   // a declared value, the reference it names
+#include "frmclient/backend/system/valuePredefined.h"   // a declared value, the reference it names
 #include "protocol/protocol.h"                 // …read as it was written (Presentation)
 
 namespace {
@@ -63,7 +63,7 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 	// (the server's answer, References). Its metaobject and guid are the pair a reference packs itself with: the same node
 	// under the type's header, read as it was written. Made the type's empty value below, the element chosen was lost and
 	// the cell read as nothing — the client has no name of its own for a reference (2026-10-29).
-	ibValueCompositionPredefined* declared = nullptr;
+	ibValuePredefined* declared = nullptr;
 	if (varValue.ConvertToValue(declared)) {
 		for (const ibClassId& type : listed) {
 			if (ibValueReferenceDataObject::ConvertToMetaIds({ type }, metaData) != std::vector<ibAppMetaId>{ declared->GetMetaId() })

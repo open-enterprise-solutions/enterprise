@@ -280,6 +280,63 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		// so nothing about the row is read.
 		const bool everything = input.IsEmpty();
 
+		// ⭐ WHAT THE KIND IS SAID BY — its template, asked once for both roads below. A kind said by no field lists the
+		// values it says (GenerateDataDesc — an enumeration its members, as written), and a value of it is found AMONG
+		// THOSE: they are declared, and its table only mirrors them — in the studio, as of the application last applied,
+		// so a member just added was found by no name (the #773 run, 2026-12-15).
+		ibValueMetaObjectRecordDataRef::ibDataDescParameter presented;
+		const bool saidByFields = m_metaObject->GenerateDataDesc(presented) && presented.m_first != nullptr;
+		if (!saidByFields && !presented.m_declared.empty()) {
+			// The name the author wrote first — the member a query's value(...) names (ResolveQueryConstant) — then what
+			// each says, as a row is ranked below: the whole of it, its start, a part; within one rank, the order written.
+			// Under each `field = value` pair the choice is made under, as a row is, asked of the member itself.
+			ibValue named;
+			const bool byName = !everything && m_metaObject->ResolveQueryConstant(input, named);
+			const ibString wanted = input.Lower();
+			// 🛑 ITS OWN WORD, NOT ITS TYPE'S: in the studio a member says itself whole (`EnumerationRef.Kinds.Goods`,
+			// ibValueReferenceDataObject::GetString), so a part of the TYPE's name found every member — `Kind` was taken
+			// as Goods (the #773 run, 2026-12-15). The type before it is left out, as MCP reads a member (ReadDeclared).
+			const ibString prefix = ibValue(ibValueReferenceDataObject::Create(m_metaObject)).GetClassName() + ibT(".");
+			std::vector<std::pair<int, ibValue>> ranked;
+			for (const ibGuid& guid : presented.m_declared) {
+				ibValueReferenceDataObject* const reference = ibValueReferenceDataObject::Create(m_metaObject, guid);
+				const ibValue member(reference);
+
+				bool under = true;
+				for (const std::pair<const ibString, ibValue>& pair : condition.m_parameters) {
+					const std::shared_ptr<const ibBackendQueryColumn> column =
+						m_metaObject->GetQueryable()->ResolveColumnByName(pair.first);
+					ibValue held;
+					if (column != nullptr && !(reference->GetValueByMetaId(column->GetColumnId(), held)
+						&& held.CompareValueEQ(pair.second)))
+						under = false;
+				}
+				if (!under)
+					continue;
+
+				ibString said = member.GetString();
+				ibString own;
+				if (said.StartsWith(prefix, &own))
+					said = own;
+				said = said.Lower();
+				const int rank = everything ? 0
+					: byName && member.CompareValueEQ(named) ? 0
+					: said == wanted ? 1
+					: said.StartsWith(wanted) ? 2
+					: said.Contains(wanted) ? 3
+					: -1;
+				if (rank >= 0)
+					ranked.emplace_back(rank, member);
+			}
+			if (ranked.size() > kQuickListCeiling)
+				return false;   // over the ceiling, as the rows below are: no list rather than a cut one
+			std::stable_sort(ranked.begin(), ranked.end(),
+				[](const auto& a, const auto& b) { return a.first < b.first; });
+			for (const auto& entry : ranked)
+				out.push_back(entry.second);
+			return !out.empty();
+		}
+
 		ibDataQueryBuilder q;
 		q.From(m_metaObject->GetQueryable());
 
@@ -443,10 +500,7 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 		//
 		// …and WHAT IT SAYS is in the row as well, every column of the kind having been read: each row's reference
 		// is told it here (ReadPresentation), so asking what a found one says — the order below, the list it lands
-		// in — is not a second read of the same rows (ReadBatch). A kind said without a field (an enumeration) is
-		// left to its own read.
-		ibValueMetaObjectRecordDataRef::ibDataDescParameter parameter;
-		const bool saidByFields = m_metaObject->GenerateDataDesc(parameter) && parameter.m_first != nullptr;
+		// in — is not a second read of the same rows (ReadBatch). The template is the one asked above.
 		while (selection.Next()) {
 			const ibValue rowValue = selection.GetValue(keyCol);
 			ibValueReferenceDataObject* const rowReference = rowValue.ConvertToType<ibValueReferenceDataObject>();
@@ -458,7 +512,7 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 				return false;
 			}
 			if (saidByFields)
-				rowReference->ReadPresentation(parameter.m_first, parameter.m_second, selection);
+				rowReference->ReadPresentation(presented.m_first, presented.m_second, selection);
 			if (everything || ibValueDataObjectComparator(m_metaObject, rowReference->GetGuid().GetGuid(), selection).Matches(input))
 				ranked.emplace_back(std::make_pair(everything ? 0 : rankOf(selection), ibString()), rowValue);
 		}

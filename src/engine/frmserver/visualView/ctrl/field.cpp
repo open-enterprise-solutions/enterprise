@@ -44,6 +44,11 @@ const ibChoiceTypeLinkDescription& ibFieldViewProvider::GetTypeLink() const
 	return m_field->ibControlFrame::GetTypeLink();
 }
 
+const ibChoiceParameterLinksDescription& ibFieldViewProvider::GetChoiceParameterLinks() const
+{
+	return m_field->ibControlFrame::GetChoiceParameterLinks();
+}
+
 const ibChoiceParametersDescription& ibFieldViewProvider::GetChoiceParameters() const
 {
 	return m_field->ibControlFrame::GetChoiceParameters();
@@ -221,7 +226,7 @@ bool ibValueField::GetControlValue(ibValue& pvarControlVal) const
 bool ibValueField::SetControlValue(const ibValue& varControlVal)
 {
 	// ⭐ THE FIELD'S OWN LINK BY TYPE NARROWS THE VALUE FIRST (#616), whatever the view — the one verb a holder writes
-	// through (ibChoiceLinkResolver::Adjust), the form being its source. It is an exception to "where the data is, not
+	// through (ibChoiceLinkResolver::Adjust), the form being its source: its paths are the form's. It is an exception to "where the data is, not
 	// where the window is" (choiceLinkResolver.h), and only because the link is the field's: a field reached through the
 	// dot has no attribute to carry it, so no other write knows of it.
 	ibValue value = varControlVal;
@@ -253,26 +258,11 @@ bool ibValueField::SetControlValue(const ibValue& varControlVal)
 //*							 Choice     	                        *
 //*******************************************************************
 
-// ⭐ THE SOURCE THE BOUND FIELD STANDS IN — asked by the binding's leaf (the text field's rule, issue #259): the source
-// is the field's in every view, so this is the field's question. The path walked from its head to the level its leaf
-// stands on, through the door the field reads its value by: whatever stands there holds the field.
+// ⭐ THE SOURCE THE BOUND FIELD STANDS IN — asked by the binding's leaf (the text field's rule, issue #259), of the form
+// its binding is read in: the walk is the source's (ibValueForm::GetChoiceHolderByPath).
 ibChoiceHolder ibValueField::GetChoiceHolder() const
 {
-	if (m_formOwner == nullptr)
-		return ibChoiceHolder();
-	const ibSourceDescription& path = GetSourceDesc();
-	if (path.GetHopCount() == 1)
-		return ibChoiceHolder(m_formOwner);
-	ibSourceDescription above = path;
-	if (above.IsOk())
-		above.m_listSource.pop_back();   // every hop but the leaf
-	ibValue level;
-	ibSourceDataObject* standing = nullptr;
-	if (!above.IsOk() || !m_formOwner->GetValueByAttributePath(above, level) || !level.ConvertToValue(standing))
-		return ibChoiceHolder(m_formOwner->GetSourceObject());
-	ibChoiceHolder holder(standing);
-	holder.m_held = level;   // a source made on the way (an empty reference's twin) lives as long as the holder
-	return holder;
+	return m_formOwner != nullptr ? m_formOwner->GetChoiceHolderByPath(GetSourceDesc()) : ibChoiceHolder();
 }
 
 bool ibValueField::HasQuickChoice() const
@@ -288,6 +278,11 @@ ibSelectMode ibValueField::GetChoiceSelectMode() const
 const ibChoiceTypeLinkDescription& ibValueField::GetTypeLink() const
 {
 	return m_provider->GetTypeLink();
+}
+
+const ibChoiceParameterLinksDescription& ibValueField::GetChoiceParameterLinks() const
+{
+	return m_provider->GetChoiceParameterLinks();
 }
 
 const ibChoiceParametersDescription& ibValueField::GetChoiceParameters() const

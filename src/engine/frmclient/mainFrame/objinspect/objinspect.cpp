@@ -436,8 +436,9 @@ void ibObjectInspector::OnPropertyGridChanged(ibPropertyGridEvent& event)
 		if (prop.first == nullptr || prop.second == nullptr)
 			continue;
 		ibPropertyChoiceList asked;
-		if (prop.second->GetValueList(asked) != ibPropertyChoiceMode::Single)
-			continue;   // not one of a list: nothing to go stale
+		const ibPropertyChoiceMode mode = prop.second->GetValueList(asked);
+		if (mode == ibPropertyChoiceMode::None || mode == ibPropertyChoiceMode::Mult)
+			continue;   // not one of a list (Single, or SingleOrNone): nothing to go stale
 		const ibPGChoices& shown = prop.first->GetChoices();
 		bool same = asked.GetCount() == shown.GetCount();
 		for (unsigned int idx = 0; same && idx < asked.GetCount(); idx++)

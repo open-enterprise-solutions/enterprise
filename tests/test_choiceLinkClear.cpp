@@ -33,6 +33,13 @@
 #include "backend/propertyManager/propertyObject.h"
 #include "core/description/choiceLinkDescription.h"
 #include "core/serialize/dataBuilder.h"
+#include "core/serialize/provider/jsonProvider.h"   // a tool's arguments, as they arrive
+#include "backend/metadataSerialization.h"           // ibDeserializeValue — a row's fixed value
+#include "backend/propertyManager/property/propertyChoiceLink.h"
+#include "frmserver/mcp/mcpTool.h"                   // ibMcpReadChoiceParameters, ibMcpSayChoiceParameters
+
+#include <cstring>
+#include <optional>
 
 namespace {
 
@@ -51,6 +58,10 @@ struct ChoiceLinkClear : ::testing::Test {
 	ibValueMetaObjectAttribute*   comment        = nullptr;   // header, governs nothing in the lines
 	ibValueMetaObject*            goods          = nullptr;   // tabular section
 	ibValueMetaObjectAttribute*   contract       = nullptr;   // column: Owner from the header's Counterparty, Clear
+	ibValueMetaObjectAttribute*   contractOwner  = nullptr;   // a contract's Counterparty: a reference to data
+	ibValueMetaObjectAttribute*   contractClosed = nullptr;   // a contract's Closed: a Boolean, a row may hold (#773)
+	ibValueMetaObject*            kinds          = nullptr;   // an enumeration, its empty reference held by a row (#876)
+	ibValueMetaObjectAttribute*   contractKind   = nullptr;   // a contract's Kind: of that enumeration
 
 	ibValuePtr<ibValueRecordDataObject> object;
 	ibValueTabularSectionDataObjectBase* lines = nullptr;
@@ -92,9 +103,18 @@ struct ChoiceLinkClear : ::testing::Test {
 		ASSERT_NE(contracts, nullptr);
 		counterparties->SetName(wxT("Counterparties"));
 		contracts->SetName(wxT("Contracts"));
-		ibValueMetaObjectAttribute* contractOwner = Attribute(contracts, wxT("Counterparty"));
+		contractOwner = Attribute(contracts, wxT("Counterparty"));
 		ASSERT_NE(contractOwner, nullptr);
 		contractOwner->GetTypeDesc().SetDefaultMetaType(ReferenceTo(counterparties));
+		contractClosed = Attribute(contracts, wxT("Closed"));
+		ASSERT_NE(contractClosed, nullptr);
+		contractClosed->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
+		kinds = cfg->CreateMetaObject(g_metaEnumerationCLSID, root, false);
+		ASSERT_NE(kinds, nullptr);
+		kinds->SetName(wxT("Kinds"));
+		contractKind = Attribute(contracts, wxT("Kind"));
+		ASSERT_NE(contractKind, nullptr);
+		contractKind->GetTypeDesc().SetDefaultMetaType(ReferenceTo(kinds));
 
 		// The object: a data tool holds its values in memory, through the same object write a
 		// document's header goes through (ibValueRecordDataObject::SetValueByMetaId).
@@ -117,18 +137,18 @@ struct ChoiceLinkClear : ::testing::Test {
 		contract->GetTypeDesc().SetDefaultMetaType(ReferenceTo(contracts));
 
 		// The parameter row, written as the studio writes it — through the attribute's own property.
-		ibChoiceParametersDescription params;
-		ibChoiceParameterRowDescription row;
+		ibChoiceParameterLinksDescription params;
+		ibChoiceParameterLinkDescription row;
 		row.m_parameter = contractOwner->GetAppMetaId();
 		row.m_source.AppendSource(counterparty->GetMetaId());
 		row.m_onChange = ibChoiceParameterOnChange::Clear;
 		params.m_rows.push_back(row);
 		ibDataValue node;
 		ASSERT_TRUE(ibChoiceLinkDescriptionMemory::WriteNode(node, params));
-		ibProperty* property = contract->GetProperty(wxT("ChoiceParameters"));
+		ibProperty* property = contract->GetProperty(wxT("ChoiceParameterLinks"));
 		ASSERT_NE(property, nullptr);
 		ASSERT_TRUE(property->SetNodeValue(node));
-		ASSERT_EQ(contract->GetChoiceParameters().m_rows.size(), 1u);
+		ASSERT_EQ(contract->GetChoiceParameterLinks().m_rows.size(), 1u);
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 
@@ -207,4 +227,147 @@ TEST_F(ChoiceLinkClear, SameValueWrittenAgain_ColumnIsLeftAlone)
 
 	for (long row = 0; row < lines->GetRowCount(); ++row)
 		EXPECT_FALSE(ContractIn(row).IsEmpty()) << "row " << row << " - nothing changed, nothing is stale";
+}
+
+namespace {
+
+// A tool's arguments, as the server reads them off the wire.
+ibDataNode Arguments(const char* json)
+{
+	const ibMemoryBuffer text(json, strlen(json));
+	ibReaderMemory reader(text);
+	ibDataNode node;
+	ibJsonProvider().Read(reader, node);
+	return node;
+}
+
+} // namespace
+
+// ⭐ THE CHOICE PARAMETERS OVER MCP (#773): `{"<field>": <value>}` in the field's type, read back in the same words, kept
+// by the attribute's property and saved and loaded with it. A field holding a reference holds its empty one; a value of
+// another type is refused with words, and so is a value written into the links.
+TEST_F(ChoiceLinkClear, AChoiceParameterIsWrittenAndReadOverMcp)
+{
+	ibPropertyChoiceParameters* property = dynamic_cast<ibPropertyChoiceParameters*>(contract->GetProperty(wxT("ChoiceParameters")));
+	ASSERT_NE(property, nullptr);
+	const ibVariantChoiceParameters* fixed = nullptr;
+	ASSERT_TRUE(property->GetValue().ConvertToValue(fixed));
+
+	const auto read = [&](const char* json, ibChoiceParametersDescription& desc, ibString& refusal) {
+		const ibDataNode arguments = Arguments(json);
+		const auto rows = arguments.FindChild(ibT("value"));
+		return rows && ibMcpReadChoiceParameters(contract, *fixed, wxT("Contract"), *rows, desc, refusal);
+	};
+
+	ibChoiceParametersDescription desc;
+	ibString refusal;
+	ASSERT_TRUE(read(R"({"value": {"Closed": false}})", desc, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(desc.m_rows.size(), 1u);
+	EXPECT_EQ(desc.m_rows[0].m_parameter, contractClosed->GetAppMetaId());
+	const ibValue held = ibDeserializeValue(desc.m_rows[0].m_value, cfg.get());
+	EXPECT_EQ(held.GetType(), ibValueTypes::TYPE_BOOLEAN);
+	EXPECT_FALSE(held.GetBoolean());
+
+	// Kept by the property and said back as it was written.
+	property->SetValue(desc);
+	ASSERT_EQ(property->GetValueAsParametersDesc().m_rows.size(), 1u);
+	ibDataNode said;
+	ibMcpSayChoiceParameters(contract, property->GetValueAsParametersDesc(), said);
+	const auto closed = said.FindField(ibT("Closed"));
+	ASSERT_TRUE(closed);
+	EXPECT_EQ(closed->Kind(), ibDataKind::Bool);
+	EXPECT_FALSE(closed->AsBool());
+
+	// An enumeration's empty reference: written as null, said as null, so what is read is written back as it is (#876).
+	ibChoiceParametersDescription emptyKind;
+	ASSERT_TRUE(read(R"({"value": {"Kind": null}})", emptyKind, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(emptyKind.m_rows.size(), 1u);
+	EXPECT_TRUE(ibDeserializeValue(emptyKind.m_rows[0].m_value, cfg.get()).IsEmpty());
+	ibDataNode saidEmpty;
+	ibMcpSayChoiceParameters(contract, emptyKind, saidEmpty);
+	const auto emptyValue = saidEmpty.FindField(ibT("Kind"));
+	ASSERT_TRUE(emptyValue);
+	EXPECT_EQ(emptyValue->Kind(), ibDataKind::Empty);
+
+	// Saved and loaded with the attribute: the property's node.
+	ibDataValue saved;
+	ASSERT_TRUE(property->WriteNodeValue(saved));
+	property->SetValue(ibChoiceParametersDescription());
+	ASSERT_TRUE(property->ReadNodeValue(saved));
+	ASSERT_EQ(property->GetValueAsParametersDesc().m_rows.size(), 1u);
+	EXPECT_TRUE(property->GetValueAsParametersDesc().m_rows[0] == desc.m_rows[0]);
+
+	EXPECT_FALSE(read(R"({"value": {"Closed": 5}})", desc, refusal));
+	EXPECT_TRUE(refusal.Contains(wxT("Closed"))) << refusal.ToStdString();
+	refusal.Clear();
+	ibChoiceParametersDescription emptyCounterparty;
+	EXPECT_TRUE(read(R"({"value": {"Counterparty": null}})", emptyCounterparty, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(emptyCounterparty.m_rows.size(), 1u);
+	EXPECT_TRUE(ibDeserializeValue(emptyCounterparty.m_rows[0].m_value, cfg.get()).IsEmpty());
+
+	// …and a value written into the links is not a link: it is said where it goes.
+	ibPropertyChoiceParameterLinks* links =
+		dynamic_cast<ibPropertyChoiceParameterLinks*>(contract->GetProperty(wxT("ChoiceParameterLinks")));
+	ASSERT_NE(links, nullptr);
+	const ibDataNode arguments = Arguments(R"({"value": {"Closed": {"value": false}}})");
+	const auto rows = arguments.FindChild(ibT("value"));
+	ASSERT_TRUE(rows);
+	ibChoiceParameterLinksDescription linksDesc;
+	refusal.Clear();
+	EXPECT_FALSE(ibMcpReadChoiceParameterLinks(contract, links, wxT("Contract"), *rows, linksDesc, refusal));
+	EXPECT_TRUE(refusal.Contains(wxT("choice parameter"))) << refusal.ToStdString();
+}
+
+// ⭐ THE ATTRIBUTE'S CHOICE FORM: one of the forms of the one thing it refers to, found as the links' targets are
+// (ibPropertyChoiceForm); answered for the column by the rows' source by the binding's hop, the road ChooseValue asks;
+// written by its name and kept by its id; a form of a type the attribute no longer refers to is none.
+TEST_F(ChoiceLinkClear, AnAttributesChoiceFormIsAFormOfWhatItRefersTo)
+{
+	ibValueMetaObject* const list = cfg->CreateMetaObject(g_metaFormCLSID, contracts, false);
+	ibValueMetaObject* const choice = cfg->CreateMetaObject(g_metaFormCLSID, contracts, false);
+	ibValueMetaObject* const other = cfg->CreateMetaObject(g_metaFormCLSID, counterparties, false);
+	ASSERT_NE(list, nullptr);
+	ASSERT_NE(choice, nullptr);
+	ASSERT_NE(other, nullptr);
+	list->SetName(wxT("ListForm"));
+	choice->SetName(wxT("ChoiceForm"));
+	other->SetName(wxT("CounterpartyForm"));
+
+	ibProperty* const property = contract->GetProperty(wxT("ChoiceForm"));
+	ASSERT_NE(property, nullptr);
+	EXPECT_FALSE(contract->GetChoiceForm().IsOk());   // none chosen: the type's own form opens
+
+	// Offered: the forms of Contracts, what the column refers to — not those of another catalog.
+	ibPropertyChoiceList offered;
+	property->GetValueList(offered);
+	const auto offers = [&offered](const ibValueMetaObject* form) {
+		for (unsigned int idx = 0; idx < offered.GetCount(); idx++) {
+			if (form->GetAppMetaId() == offered.GetId(idx))
+				return true;
+		}
+		return false;
+	};
+	EXPECT_TRUE(offers(list));
+	EXPECT_TRUE(offers(choice));
+	EXPECT_FALSE(offers(other));
+
+	// Written by its name, as a script and MCP write it: the attribute answers it, and so does the column's source.
+	ASSERT_TRUE(property->SetDataValue(ibValue(ibString(wxT("ChoiceForm")))));
+	EXPECT_TRUE(contract->GetChoiceForm() == choice->GetAppMetaId());
+	EXPECT_TRUE(lines->GetChoiceForm(contract->GetMetaId()) == choice->GetAppMetaId());
+	EXPECT_FALSE(property->SetDataValue(ibValue(ibString(wxT("CounterpartyForm")))));   // no form of a contract
+	EXPECT_TRUE(contract->GetChoiceForm() == choice->GetAppMetaId());
+
+	// Saved and loaded with the attribute: the form's id.
+	const ibDataValue saved = property->GetNodeValue();
+	ASSERT_TRUE(property->SetDataValue(ibValue(ibString())));
+	EXPECT_FALSE(contract->GetChoiceForm().IsOk());
+	ASSERT_TRUE(property->SetNodeValue(saved));
+	EXPECT_TRUE(contract->GetChoiceForm() == choice->GetAppMetaId());
+
+	// Retyped to Counterparties: the form is no form of what the column refers to now — none, and written as none.
+	contract->GetTypeDesc().SetDefaultMetaType(ReferenceTo(counterparties));
+	EXPECT_FALSE(contract->GetChoiceForm().IsOk());
+	EXPECT_FALSE(lines->GetChoiceForm(contract->GetMetaId()).IsOk());
+	EXPECT_EQ(property->GetNodeValue().AsInt(), 0);
 }

@@ -1,5 +1,6 @@
 #include "field.h"
 #include "backend/system/value/valueJob.h"   // g_valueScheduleCLSID — a schedule is shown, not typed
+#include "backend/choiceHolder.h"            // ibIsChoiceType — a type a switch is offered for
 
 bool ibValueField::OnPropertyChanging(ibProperty* property, const ibVariant& newValue)
 {

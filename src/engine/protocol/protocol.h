@@ -273,6 +273,9 @@ namespace ibProtocol {
 		// after a removal, a form editor's own), each as schema Properties writes them — the client shows them without
 		// reading them.
 		inline constexpr const char* Properties = "Properties";
+		// (Also on the frame, under the settings window's own name — ibRequest::ibListSettings::Chosen: a value chosen
+		// for a cell no window asked for, event Select, as that window's question carries it: Choice, Value.)
+
 		inline constexpr const char* Language   = "Language";
 		inline constexpr const char* Tab        = "Tab";        // activate, close: the tab's id
 		inline constexpr const char* Command    = "Command";    // command: ibCommand

@@ -15,7 +15,7 @@
 #include "backend/query/columnLayout.h"                               // ibOwnerRefField - the section's owner column
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaTable::m_beforeChange - the rule the declaration carries
 #include "backend/restructureInfo.h"                                  // ibRestructureInfo - where that rule states its reason
-#include "backend/system/value/composition/valueComposerField.h"   // ibMaterializeCompositionValue - a declared kind, made live
+#include "backend/system/valuePredefined.h"   // ibMaterializePredefinedValue - a declared kind, made live
 
 // THE DECLARATION CARRIES ITS OWN RULE. The base contributes this chart's table and its analytics-kinds
 // section; what the base cannot know is that the section's ROW COUNT PER ACCOUNT is bounded by a number
@@ -105,7 +105,7 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 				ibValue kind = column->CreateValue();
 				const auto cell = declared->second[idx].find(kindAttr->GetAppMetaId());
 				if (cell != declared->second[idx].end())
-					kind = ibMaterializeCompositionValue(ibDeserializeValue(cell->second.m_value, m_metaData), m_metaData);
+					kind = ibMaterializePredefinedValue(ibDeserializeValue(cell->second.m_value, m_metaData), m_metaData);
 				row.Set(column->GetQueryColumn(), kind);
 			}
 		}
@@ -124,7 +124,7 @@ void ibValueMetaObjectChartOfAccounts::ContributeTables(ibSchemaSnapshot& out) c
 		};
 		const ibMetaDescription& bound = m_propertyChartOfCharacteristicTypes->GetValueAsMetaDesc();
 		const auto declaredKind = [this, &bound](const ibValue& value) {
-			ibValueCompositionPredefined* kind = nullptr;
+			ibValuePredefined* kind = nullptr;
 			if (!value.ConvertToValue(kind) || kind == nullptr)
 				return false;
 			for (unsigned int idx = 0; idx < bound.GetTypeCount(); idx++)

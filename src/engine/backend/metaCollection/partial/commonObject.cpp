@@ -15,7 +15,7 @@
 
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/metaCollection/partial/declaredPresentation.h"   // how a reference reads in the studio
-#include "backend/system/value/composition/valueComposerField.h"   // ibMaterializeCompositionValue - a declared line's cell, made live
+#include "backend/system/valuePredefined.h"   // ibMaterializePredefinedValue - a declared line's cell, made live
 #include "backend/metadataSerialization.h"                         // ibDeserializeValue - that cell, read with its application
 
 //***********************************************************************
@@ -624,6 +624,19 @@ bool ibValueMetaObjectRecordDataEnumRef::GenerateDataDesc(const ibValueDataObjec
 				: obj->GetSynonym();
 			return true;
 		}
+	}
+	return false;
+}
+
+// …SAID BY NO FIELD, and the members it says are the ones written, in that order — a value of it is found among these
+// (ibValueReferenceDataObject::FindValue). Its table holds the same rows, written from this list when the application
+// is applied (ContributeTables), and in the studio it holds the application last applied: a member just added was
+// found by no name until then (the #773 run, 2026-12-15).
+bool ibValueMetaObjectRecordDataEnumRef::GenerateDataDesc(ibDataDescParameter& out) const
+{
+	for (const auto obj : GetEnumObjectArray()) {
+		if (obj != nullptr)
+			out.m_declared.push_back(obj->GetGuid());
 	}
 	return false;
 }
@@ -2087,6 +2100,12 @@ const ibChoiceTypeLinkDescription& ibValueRecordDataObject::GetTypeLink(const ib
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
+const ibChoiceParameterLinksDescription& ibValueRecordDataObject::GetChoiceParameterLinks(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
+	return attribute != nullptr ? attribute->GetChoiceParameterLinks() : ibSourceDataObject::GetChoiceParameterLinks(id);
+}
+
 const ibChoiceParametersDescription& ibValueRecordDataObject::GetChoiceParameters(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
@@ -2111,6 +2130,12 @@ ibSelectMode ibValueRecordDataObject::GetSelectMode(const ibSourceId& id) const
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
+ibAppMetaId ibValueRecordDataObject::GetChoiceForm(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
+	return attribute != nullptr ? attribute->GetChoiceForm() : ibSourceDataObject::GetChoiceForm(id);
+}
+
 ibValue ibValueRecordDataObject::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
@@ -2127,7 +2152,7 @@ std::vector<ibSourceId> ibValueRecordDataObject::GetLinked(const ibSourceId& edi
 	for (const ibValueMetaObjectAttributeBase* attribute : GetMetaObject()->GetGenericAttributeArrayObject()) {
 		const ibSourceId field = attribute->GetAppMetaId();   // a field's hop: its application's metaId
 		if (attribute->IsAllowed() && field != edited
-			&& ibChoiceLinkResolver::IsLinked(attribute->GetTypeLink(), attribute->GetChoiceParameters(), changed))
+			&& ibChoiceLinkResolver::IsLinked(attribute->GetTypeLink(), attribute->GetChoiceParameterLinks(), changed))
 			linked.push_back(field);
 	}
 	return linked;
@@ -2924,7 +2949,7 @@ void CheckPredefinedTables(const ibValueRecordDataObjectHierarchyRef& object)
 			for (auto cell = declared->second[idx].begin(); kept && cell != declared->second[idx].end(); ++cell) {
 				ibValue value;   // a column the application no longer has is not asked
 				if (section->GetValueByMetaId(section->GetItem(static_cast<long>(idx)), cell->first, value))
-					kept = value.CompareValueEQ(ibMaterializeCompositionValue(ibDeserializeValue(cell->second.m_value, metaData), metaData));
+					kept = value.CompareValueEQ(ibMaterializePredefinedValue(ibDeserializeValue(cell->second.m_value, metaData), metaData));
 			}
 			if (!kept)
 				ibBackendException::Error(_("%s: line %i of the %s list is declared by the application and cannot be removed, moved or changed"),
@@ -3756,6 +3781,12 @@ const ibChoiceTypeLinkDescription& ibValueRecordManagerObject::GetTypeLink(const
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
+const ibChoiceParameterLinksDescription& ibValueRecordManagerObject::GetChoiceParameterLinks(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
+	return attribute != nullptr ? attribute->GetChoiceParameterLinks() : ibSourceDataObject::GetChoiceParameterLinks(id);
+}
+
 const ibChoiceParametersDescription& ibValueRecordManagerObject::GetChoiceParameters(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
@@ -3778,6 +3809,12 @@ ibSelectMode ibValueRecordManagerObject::GetSelectMode(const ibSourceId& id) con
 {
 	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
+}
+
+ibAppMetaId ibValueRecordManagerObject::GetChoiceForm(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = GetMetaObject()->FindAnyAttributeObjectByFilter(id);
+	return attribute != nullptr ? attribute->GetChoiceForm() : ibSourceDataObject::GetChoiceForm(id);
 }
 
 ibValue ibValueRecordManagerObject::AdjustValue(const ibSourceId& id, const ibValue& value) const
@@ -3888,6 +3925,19 @@ bool ibValueRecordSetObject::InitializeObject(const ibValueRecordSetObject* sour
 			throw;
 		return false;
 	};
+
+	// ⭐ A SET STARTS AS ITS REGISTER STANDS, as an object does (PrepareEmptyObject): its columns made anew from the
+	// metaobject, and no lines but the source's. In the studio the set a question is asked of is the module's one shape
+	// (CreateRecordSetObjectRegValue), initialised again when the register changes (OnReloadMetaObject); its column map,
+	// built once in the ctor, did not have a field added since — a link could neither name it nor read it — and every
+	// record manager made of it added one more line to it (2026-12-16).
+	// The names of its lines and the empty line a new one copies are made of the columns, so both are made again, as
+	// a value table's are when its columns change (ibValueTable::OnColumnsChanged).
+	m_recordColumnCollection = new ibValueRecordSetObjectRegisterColumnCollection(this);
+	Storage().SetColumns(m_recordColumnCollection);
+	m_methodHelperReturnLine.Invalidate();
+	InvalidateNewRow();
+	ibValueModelStorage::Clear(false);
 
 	if (source != nullptr) {
 		for (long row = 0; row < source->GetRowCount(); row++) {
@@ -4238,6 +4288,12 @@ const ibChoiceTypeLinkDescription& ibValueRecordSetObject::GetTypeLink(const ibS
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
+const ibChoiceParameterLinksDescription& ibValueRecordSetObject::GetChoiceParameterLinks(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
+	return attribute != nullptr ? attribute->GetChoiceParameterLinks() : ibSourceDataObject::GetChoiceParameterLinks(id);
+}
+
 const ibChoiceParametersDescription& ibValueRecordSetObject::GetChoiceParameters(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
@@ -4262,6 +4318,12 @@ ibSelectMode ibValueRecordSetObject::GetSelectMode(const ibSourceId& id) const
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
 }
 
+ibAppMetaId ibValueRecordSetObject::GetChoiceForm(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
+	return attribute != nullptr ? attribute->GetChoiceForm() : ibSourceDataObject::GetChoiceForm(id);
+}
+
 ibValue ibValueRecordSetObject::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
@@ -4279,7 +4341,7 @@ std::vector<ibSourceId> ibValueRecordSetObject::GetLinked(const ibSourceId& edit
 	const ibSourceDescription changed(edited);
 	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
 		const ibValueMetaObjectAttributeBase* attribute = column->GetAttribute();
-		if (id != edited && ibChoiceLinkResolver::IsLinked(attribute->GetTypeLink(), attribute->GetChoiceParameters(), changed))
+		if (id != edited && ibChoiceLinkResolver::IsLinked(attribute->GetTypeLink(), attribute->GetChoiceParameterLinks(), changed))
 			linked.push_back(id);
 	}
 	return linked;
@@ -4287,67 +4349,68 @@ std::vector<ibSourceId> ibValueRecordSetObject::GetLinked(const ibSourceId& edit
 
 bool ibValueRecordSetObject::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
 {
-	if (!appData->StudioMode()) {
-		ibComposerNode* node = GetViewData<ibComposerNode>(item);
-		if (node != nullptr) {
-			// The set's own column map, not a walk of the metaobject's children: a value set in a line is the
-			// commonest thing a posting does — 72 234 movements a payroll, several fields each.
-			const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
-			if (attribute != nullptr) {
-				// 🛑 A LINE THAT WAS CHANGED MAKES ITS SET CHANGED. The posting pass writes only the sets
-				// that say they are modified (ibRecorderRegister::WriteRecordSet — a set already written as
-				// it stands must not be written again, because that write replaces). Adding and clearing
-				// said so; changing a value in a line did not. MEASURED 2026-09-10 on a payroll document:
-				// the handler wrote its lines, asked the base, read them back and put the results in — and
-				// the pass skipped the set as unmodified, so every result stayed 0 with the document posted
-				// and no word. Reading fills the lines past this door (AppendTableValue), so a set fresh from
-				// the database still answers "not modified".
-				// …and narrowed by the field's link, with THIS LINE as the holder: a resource typed by a
-				// kind column takes the type of the kind standing in the same record, not in some other
-				// one (choiceLinkResolver.h). A set written by a posting pass is exactly the road that
-				// has no control on it.
-				ibValue settled;
-				if (!ibChoiceLinkResolver::Adjust(ibChoiceHolder(this, item), attribute->GetTypeLink(), varMetaVal, settled))
-					settled = attribute->AdjustValue(varMetaVal);
+	// ⭐ A LINE THAT EXISTS IS WRITTEN, IN THE STUDIO TOO — as a tabular section's row is
+	// (ibValueTabularSectionDataObjectBase::SetValueByMetaId): the studio's shape of a line has no node.
+	ibComposerNode* node = GetViewData<ibComposerNode>(item);
+	if (node == nullptr)
+		return false;
 
-				ibValue previous;
-				const bool changed = !node->GetValue(id, previous) || !(previous == settled);
+	// The set's own column map, not a walk of the metaobject's children: a value set in a line is the
+	// commonest thing a posting does — 72 234 movements a payroll, several fields each.
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
+	if (attribute == nullptr)
+		return false;
 
-				const bool set = node->SetValue(id, settled, true);
-				if (set) {
-					// …and this record's other cells that were chosen within this one go with it — THIS
-					// record, not the set: a kind column changed in one line says nothing about another.
-					//
-					// ⚠ ON A CHANGE, NOT ON A WRITE (see the object's own write, above in this file).
-					if (changed) {
-						ibChoiceHolder holder(this, item);
-						ibChoiceLinkResolver::ClearLinked(holder, id);
-					}
-					Modify(true);
-				}
-				return set;
-			}
+	// 🛑 A LINE THAT WAS CHANGED MAKES ITS SET CHANGED. The posting pass writes only the sets
+	// that say they are modified (ibRecorderRegister::WriteRecordSet — a set already written as
+	// it stands must not be written again, because that write replaces). Adding and clearing
+	// said so; changing a value in a line did not. MEASURED 2026-09-10 on a payroll document:
+	// the handler wrote its lines, asked the base, read them back and put the results in — and
+	// the pass skipped the set as unmodified, so every result stayed 0 with the document posted
+	// and no word. Reading fills the lines past this door (AppendTableValue), so a set fresh from
+	// the database still answers "not modified".
+	// …and narrowed by the field's link, with THIS LINE as the holder: a resource typed by a
+	// kind column takes the type of the kind standing in the same record, not in some other
+	// one (choiceLinkResolver.h). A set written by a posting pass is exactly the road that
+	// has no control on it.
+	ibValue settled;
+	if (!ibChoiceLinkResolver::Adjust(ibChoiceHolder(this, item), attribute->GetTypeLink(), varMetaVal, settled))
+		settled = attribute->AdjustValue(varMetaVal);
+
+	ibValue previous;
+	const bool changed = !node->GetValue(id, previous) || !(previous == settled);
+
+	const bool set = node->SetValue(id, settled, true);
+	if (set) {
+		// …and this record's other cells that were chosen within this one go with it — THIS
+		// record, not the set: a kind column changed in one line says nothing about another.
+		//
+		// ⚠ ON A CHANGE, NOT ON A WRITE (see the object's own write, above in this file).
+		if (changed) {
+			ibChoiceHolder holder(this, item);
+			ibChoiceLinkResolver::ClearLinked(holder, id);
 		}
+		Modify(true);
 	}
-
-	return false;
+	return set;
 }
 
 bool ibValueRecordSetObject::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
+	// A line that exists answers with its cell, in the studio too (SetValueByMetaId above says why)…
+	ibComposerNode* node = GetViewData<ibComposerNode>(item);
+	if (node != nullptr)
+		return node->GetValue(id, pvarMetaVal);
+
+	// …and the studio's shape of a line, which has none, with the field's empty value: what it holds.
 	if (appData->StudioMode()) {
 		const ibValueMetaObjectAttributeBase* attribute = m_metaObject->FindAnyAttributeObjectByFilter(id);
 		if (attribute != nullptr) {
 			pvarMetaVal = attribute->CreateValue();
 			return true;
 		}
-		return false;
 	}
-
-	ibComposerNode* node = GetViewData<ibComposerNode>(item);
-	if (node == nullptr)
-		return false;
-	return node->GetValue(id, pvarMetaVal);
+	return false;
 }
 
 //////////////////////////////////////////////////////////////////////

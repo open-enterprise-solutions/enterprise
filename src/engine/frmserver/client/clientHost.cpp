@@ -355,13 +355,20 @@ void DispatchEvent(ibClientFrame* frame, const ibDataNode& call)
 	// A TAB'S OWN VIEW, named by the tab — what the person did in a text, not in a control of a form; by the tab, not the
 	// active one, as it may be handed over when the tab is being closed.
 	const std::int32_t tabId = call.GetValue<std::int32_t>(ibProtocol::ibEvent::Tab);
-	if (tabId != 0) {
-		if (ibClientChildFrame* const tab = frame->Tab(frame->FindTab(tabId))) {
-			if (ibView* const view = tab->GetView())
-				view->OnClientEvent(event, args);
-		}
+	ibClientChildFrame* const tab = tabId != 0 ? frame->Tab(frame->FindTab(tabId)) : nullptr;
+	ibView* const view = tab != nullptr ? tab->GetView() : nullptr;
+	if (view != nullptr && view->OnClientEvent(event, args))
+		return;
+
+	// ⭐ A CELL'S "..." — no control named: its value chosen by the frame, through the session's application, for a tab
+	// whose view says no application of its own and for a window over the application's tree, which is no tab.
+	if (event == ibProtocol::ibEvent::ibKind::Select && !call.FindField(ibProtocol::ibEvent::Control)) {
+		frame->ChooseValue(args, frame->GetSession() != nullptr ? frame->GetSession()->GetMetaData() : nullptr);
+		return;
 	}
-	else if (ibValueForm* const form = FormOfCall(frame, call.GetValue<ibString>(ibProtocol::ibEvent::Form)))
+	if (tabId != 0)
+		return;
+	if (ibValueForm* const form = FormOfCall(frame, call.GetValue<ibString>(ibProtocol::ibEvent::Form)))
 		form->DispatchEvent(call.GetValue<ibFormId>(ibProtocol::ibEvent::Control), event, args);
 }
 
@@ -2662,8 +2669,9 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 	DrawMenu(frame, frame->GetMenu().GetItems(), state.Child(ibProtocol::ibFrame::Menu));
 	const std::int64_t menus = NowMs();
 
-	// …and the mode's own part of it, beside the tabs — the studio's application tree.
+	// …and the mode's own part of it, beside the tabs — the studio's application tree; and a cell's value chosen for it.
 	frame->OnDraw(state);
+	frame->WriteChosen(state);
 	const std::int64_t frameDrawn = NowMs();
 
 	// ⚠ THE ACTIVE VIEW BEFORE THE TABS: drawing it puts its form's caption on its document (ibVisualHost::

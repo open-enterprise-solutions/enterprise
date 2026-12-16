@@ -40,7 +40,7 @@
 #include "backend/propertyManager/property/propertyEnum.h"
 #include "backend/propertyManager/property/propertyChoiceLink.h"
 #include "backend/propertyManager/property/propertyChoices.h"
-#include "backend/propertyManager/property/variant/variantChoiceLink.h"   // ibChoiceHolderFields — what a row may read
+#include "backend/choiceHolder.h"   // ibChoiceHolderFields — what a row may read
 #include "backend/system/value/valueList.h"          // ibValueValueList — a switch's items as a script holds them
 #include "core/serialize/dataBuilder.h"
 #include "core/inputMask.h"
@@ -289,7 +289,7 @@ TEST(FormField, AnInputKeepsItsLinks)
 	FieldUnderTest written;
 	ASSERT_TRUE(written.IsOk());
 	ibPropertyChoiceLink* link = dynamic_cast<ibPropertyChoiceLink*>(written.m_frame->GetProperty(ibString(ibT("TypeLink"))));
-	ibPropertyChoiceParameters* rows = dynamic_cast<ibPropertyChoiceParameters*>(written.m_frame->GetProperty(ibString(ibT("ChoiceParameters"))));
+	ibPropertyChoiceParameterLinks* rows = dynamic_cast<ibPropertyChoiceParameterLinks*>(written.m_frame->GetProperty(ibString(ibT("ChoiceParameterLinks"))));
 	ASSERT_NE(link, nullptr);
 	ASSERT_NE(rows, nullptr);
 
@@ -297,14 +297,14 @@ TEST(FormField, AnInputKeepsItsLinks)
 	linkDesc.m_source.AppendSource(3);
 	linkDesc.m_source.AppendSource(17);   // Object.Kind — through the dot
 	link->SetValue(linkDesc);
-	ibChoiceParametersDescription paramsDesc;
-	ibChoiceParameterRowDescription row;
+	ibChoiceParameterLinksDescription paramsDesc;
+	ibChoiceParameterLinkDescription row;
 	row.m_parameter = ibAppMetaId(0, 41);
 	row.m_source.AppendSource(3);
 	paramsDesc.SetRow(row);
 	rows->SetValue(paramsDesc);
 	EXPECT_TRUE(written.m_frame->GetTypeLink() == linkDesc);
-	EXPECT_TRUE(written.m_frame->GetChoiceParameters() == paramsDesc);
+	EXPECT_TRUE(written.m_frame->GetChoiceParameterLinks() == paramsDesc);
 
 	ibDataNode node;
 	ASSERT_TRUE(written.m_frame->WriteData(node));
@@ -313,7 +313,7 @@ TEST(FormField, AnInputKeepsItsLinks)
 	ASSERT_TRUE(read.IsOk());
 	ASSERT_TRUE(read.m_frame->ReadData(node));
 	EXPECT_TRUE(read.m_frame->GetTypeLink() == linkDesc);
-	EXPECT_TRUE(read.m_frame->GetChoiceParameters() == paramsDesc);
+	EXPECT_TRUE(read.m_frame->GetChoiceParameterLinks() == paramsDesc);
 }
 
 TEST(FormField, AnInputHasItsSixEvents)
@@ -677,7 +677,7 @@ TEST_F(FieldOnAForm, AnInputsChoiceParametersAreOfferedWhatTheFormReaches)
 {
 	FieldUnderTest input = Field(ibFieldView_Input, text);
 	ASSERT_TRUE(input.IsOk());
-	ibPropertyChoiceParameters* rows = dynamic_cast<ibPropertyChoiceParameters*>(input.m_frame->GetProperty(ibString(ibT("ChoiceParameters"))));
+	ibPropertyChoiceParameterLinks* rows = dynamic_cast<ibPropertyChoiceParameterLinks*>(input.m_frame->GetProperty(ibString(ibT("ChoiceParameterLinks"))));
 	ASSERT_NE(rows, nullptr);
 
 	const std::vector<ibChoiceHolderField> sources = ibChoiceHolderFields(rows->GetPropertyObject());

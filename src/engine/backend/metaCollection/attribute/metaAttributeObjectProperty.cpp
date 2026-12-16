@@ -7,6 +7,7 @@
 
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
+#include "backend/choiceHolder.h"   // ibFieldReferenceTypes — what the field refers to
 
 void ibValueMetaObjectAttribute::OnPropertyCreated(ibProperty* property)
 {
@@ -39,7 +40,10 @@ void ibValueMetaObjectAttribute::OnPropertyRefresh()
 	// the editor on a Quantity: "it is completely empty here").
 	ibPropertyChoiceList targets;
 	ibFieldReferenceTypes(this, targets);
+	HideProperty(m_propertyChoiceParameterLinks, targets.GetCount() == 0);
 	HideProperty(m_propertyChoiceParameters, targets.GetCount() == 0);
+	// …and a choice form is a form of ONE of them (ibPropertyChoiceForm).
+	HideProperty(m_propertyChoiceForm, targets.GetCount() != 1);
 
 	// 🛑 AND THE LINK IS *NOT* HIDDEN THE SAME WAY, though it looks like the same rule. It was, for one
 	// build: the row went away where no neighbour carried a type — and that is the state an author is in
@@ -61,23 +65,6 @@ bool ibValueMetaObjectAttribute::OnPropertyChanging(ibProperty* property, const 
 
 void ibValueMetaObjectAttribute::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
 {
-	// ⭐ THE OWNER'S ROW IS DECIDED WHEN THE TYPE IS — the one moment at which it can be known, and the
-	// one moment at which it is not an argument with the author. A field that has just been pointed at a
-	// subordinate catalog is chosen within an owner; the row saying so is written now, and from here on
-	// it is ordinary data the author owns, may edit and may delete for good.
-	//
-	// ⚠ Only into an EMPTY table, and only because the table is empty AT THIS INSTANT: the type has just
-	// changed, so whatever rows stood there were about the previous type and the author is looking at a
-	// field that has none.
-	if (property == m_propertyType && !GetChoiceParameters().IsOk()) {
-		ibChoiceParameterRowDescription ownerRow;
-		if (ibChoiceOwnerRow(this, ownerRow)) {
-			ibChoiceParametersDescription params;
-			params.SetRow(ownerRow);
-			m_propertyChoiceParameters->SetValue(params);
-		}
-	}
-
 	ibValueMetaObject* metaObject = GetParent();
 	ibASSERT(metaObject);
 

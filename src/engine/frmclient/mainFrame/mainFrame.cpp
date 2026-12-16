@@ -1172,6 +1172,7 @@ void ibFrontendMainFrame::Draw(const ibProtocolNode& answer)
 			DrawTabs(frame.FindChild(ibProtocol::ibFrame::Tabs));
 		DrawFrame(frame, patch);
 		DrawView(frame.GetInt(ibProtocol::ibFrame::ActiveTab), frame.FindChild(ibProtocol::ibFrame::View), patch);
+		TakeChosen(frame);   // …and a value chosen for a cell no window asked for (ChooseValue)
 
 		// …and the workspace's welcome while no tab stands in it — once more after the events now queued: a tab joins the
 		// notebook when its window is shown (ibAuiMDIChildFrame::Show), which may come after the tabs are drawn.
@@ -1513,10 +1514,11 @@ void ibFrontendMainFrame::TakeChosen(const ibProtocolNode& asked)
 bool ibFrontendMainFrame::ChooseValue(ibControlFrame* owner, const ibTypeDescription& type, const ibValue& current)
 {
 	// ⭐ NO WINDOW ASKS — the cell is on the active tab (a studio's composer panel; 2026-10-29: a parameter's "..." and a
-	// condition's opened nothing): the same act goes to the tab, whose view chooses through the application there.
+	// condition's opened nothing), or in a window over the application's tree, which is no tab: the same act goes to the
+	// frame (event Select), which chooses through the tab's application, or the session's.
 	const bool asking = !m_asking.empty() && IsSettingsRequest(GetRequest());
 	const long long tab = asking ? 0 : GetActiveTab();
-	if (owner == nullptr || (!asking && tab == 0))
+	if (owner == nullptr)
 		return false;
 
 	m_choosing = ibChoosing{ owner, ++m_choice, m_asking.size() };
@@ -1537,7 +1539,7 @@ bool ibFrontendMainFrame::ChooseValue(ibControlFrame* owner, const ibTypeDescrip
 		ibWriteProtocolNode(node, act.Child(ibProtocol::ibRequest::ibListSettings::Value));
 	}
 
-	// …on the tab: the value comes back with its view (State Chosen), which its document hands to TakeChosen as it draws.
+	// …to the frame: the value comes back in it (Chosen), taken as the frame is settled.
 	if (!asking) {
 		ibProtocolNode params, answer;
 		params.SetValue(ibProtocol::ibEvent::Tab, tab)

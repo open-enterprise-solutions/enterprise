@@ -65,7 +65,7 @@ bool ibChoiceLinkDescriptionMemory::WriteNode(ibDataValue& value, const ibChoice
 	return true;
 }
 
-bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceParametersDescription& paramsDesc)
+bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceParameterLinksDescription& paramsDesc)
 {
 	paramsDesc.Clear();
 	if (value.Kind() != ibDataKind::Child || !value.AsChild())
@@ -80,7 +80,7 @@ bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceP
 			continue;
 
 		const ibDataNode node = *one.AsChild();
-		ibChoiceParameterRowDescription row;
+		ibChoiceParameterLinkDescription row;
 		row.m_parameter = AppIdOf(node, ibT("parameter"));
 		ReadPath(node, row.m_source);
 
@@ -97,16 +97,57 @@ bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceP
 	return true;
 }
 
+bool ibChoiceLinkDescriptionMemory::WriteNode(ibDataValue& value, const ibChoiceParameterLinksDescription& paramsDesc)
+{
+	auto node = std::make_shared<ibDataNode>();
+
+	std::vector<ibDataValue> rows;
+	for (const ibChoiceParameterLinkDescription& row : paramsDesc.m_rows) {
+		auto one = std::make_shared<ibDataNode>();
+		one->AddField(ibT("parameter"), ibDataValue::Int(row.m_parameter));
+		WritePath(*one, row.m_source);
+		one->AddField(ibT("onChange"), ibDataValue::Int((int)row.m_onChange));
+		rows.push_back(ibDataValue::Child(one));
+	}
+	node->AddField(ibT("rows"), ibDataValue::Array(rows));
+
+	value = ibDataValue::Child(node);
+	return true;
+}
+
+bool ibChoiceLinkDescriptionMemory::ReadNode(const ibDataValue& value, ibChoiceParametersDescription& paramsDesc)
+{
+	paramsDesc.Clear();
+	if (value.Kind() != ibDataKind::Child || !value.AsChild())
+		return true;   // nothing saved: the choice is narrowed by nothing
+
+	auto rows = value.AsChild()->FindField(ibT("rows"));
+	if (!rows || rows->Kind() != ibDataKind::Array)
+		return true;
+
+	for (const ibDataValue& one : rows->AsArray()) {
+		if (one.Kind() != ibDataKind::Child || !one.AsChild())
+			continue;
+		const ibDataNode node = *one.AsChild();
+		ibChoiceParameterDescription row;
+		row.m_parameter = AppIdOf(node, ibT("parameter"));
+		if (auto fixed = node.FindField(ibT("value")); fixed && fixed->Kind() == ibDataKind::Child && fixed->AsChild())
+			row.m_value = *fixed->AsChild();
+		paramsDesc.SetRow(row);
+	}
+
+	return true;
+}
+
 bool ibChoiceLinkDescriptionMemory::WriteNode(ibDataValue& value, const ibChoiceParametersDescription& paramsDesc)
 {
 	auto node = std::make_shared<ibDataNode>();
 
 	std::vector<ibDataValue> rows;
-	for (const ibChoiceParameterRowDescription& row : paramsDesc.m_rows) {
+	for (const ibChoiceParameterDescription& row : paramsDesc.m_rows) {
 		auto one = std::make_shared<ibDataNode>();
 		one->AddField(ibT("parameter"), ibDataValue::Int(row.m_parameter));
-		WritePath(*one, row.m_source);
-		one->AddField(ibT("onChange"), ibDataValue::Int((int)row.m_onChange));
+		one->AddField(ibT("value"), ibDataValue::Child(std::make_shared<ibDataNode>(row.m_value)));
 		rows.push_back(ibDataValue::Child(one));
 	}
 	node->AddField(ibT("rows"), ibDataValue::Array(rows));

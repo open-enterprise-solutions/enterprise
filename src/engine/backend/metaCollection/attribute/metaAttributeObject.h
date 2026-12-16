@@ -197,7 +197,12 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 	// The empty answers below are the honest ones for a predefined field and a shared attribute: they
 	// are not chosen within anything.
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks() const;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const;
+
+	// …AND WHO HOLDS IT — a record of what declares it, made empty (metaAttributeObject.cpp): its explorer is the
+	// neighbourhood the studio lists, as a control's form is a control's.
+	virtual ibChoiceHolder GetChoiceHolder() const override;
 
 	// ⭐ HOW THE FIELD IS SHOWN — its format strings, one per language (docs/private/format-property.md),
 	// asked the same way: of every attribute, answered by the kind that carries the property. Empty for
@@ -242,6 +247,8 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 
 	virtual ibItemMode GetItemMode() const { return ibItemMode::ibItemMode_Item; }
 	virtual ibSelectMode GetSelectMode() const { return ibSelectMode::ibSelectMode_Items; }
+	// The form a choice of the field's value opens — none: the chosen type's own choice form.
+	virtual ibAppMetaId GetChoiceForm() const { return ibAppMetaId(); }
 	virtual ibIndexingMode GetIndexingMode() const { return ibIndexingMode::ibIndexingMode_DontIndex; }
 
 	//get metaData
@@ -292,6 +299,7 @@ class BACKEND_API ibValueMetaObjectAttribute : public ibValueMetaObjectAttribute
 
 	virtual ibItemMode GetItemMode() const;
 	virtual ibSelectMode GetSelectMode() const;
+	virtual ibAppMetaId GetChoiceForm() const override { return m_propertyChoiceForm->GetValueAsMetaId(); }
 	virtual ibIndexingMode GetIndexingMode() const { return m_propertyIndexingMode->GetValueAsEnum(); }
 
 	//get type description
@@ -322,6 +330,7 @@ public:
 	// reader has the attribute in hand, not its property grid. Held by reference: they are
 	// descriptions, and a copy per read on a path that runs once per click is a copy nobody needed.
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink() const override { return m_propertyTypeLink->GetValueAsLinkDesc(); }
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks() const override { return m_propertyChoiceParameterLinks->GetValueAsParameterLinksDesc(); }
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override { return m_propertyChoiceParameters->GetValueAsParametersDesc(); }
 
 	// HOW THE FIELD IS SHOWN — its own property, which every control bound to it follows unless it
@@ -349,7 +358,11 @@ private:
 	// (docs/private/choice-links.md): this one answers WHICH LIST OPENS, they answer what is shown in it.
 	ibPropertyCategory* m_categoryChoice = ibPropertyObject::CreatePropertyCategory(ibT("Choice"), _("Choice"));
 	ibPropertyChoiceLink* m_propertyTypeLink = ibPropertyObject::CreateProperty<ibPropertyChoiceLink>(m_categoryChoice, ibT("TypeLink"), _("Link by type"), _("The field whose value decides the TYPE of this one: a characteristic gives the type it declares, a field holding a type description gives that, and any other field gives the type of the value standing in it. Every field beside this one that holds anything is offered - what is pulled is that field's own answer. Empty: the field opens the list its own type declares."));
-	ibPropertyChoiceParameters* m_propertyChoiceParameters = ibPropertyObject::CreateProperty<ibPropertyChoiceParameters>(m_categoryChoice, ibT("ChoiceParameters"), _("Choice parameters"), _("What is shown in the list: a row per parameter - which field of the chosen object it filters, where its value comes from, and what becomes of an already chosen value when that source changes (cleared by default, because the old value belonged to the old source). A catalog with an owner gets its row written here by the studio."));
+	// …AND WHICH FORM OF IT opens — a form field or a table column with a Choice form of its own overrides it.
+	ibPropertyChoiceForm* m_propertyChoiceForm = ibPropertyObject::CreateProperty<ibPropertyChoiceForm>(m_categoryChoice, ibT("ChoiceForm"), _("Choice form"), _("Which form opens when a value is chosen into the field: one of the forms of the type it refers to. Every input field and table column bound to the field opens it unless it has a choice form of its own. Empty: the type's default choice form."));
+	ibPropertyChoiceParameterLinks* m_propertyChoiceParameterLinks = ibPropertyObject::CreateProperty<ibPropertyChoiceParameterLinks>(m_categoryChoice, ibT("ChoiceParameterLinks"), _("Choice parameter links"), _("What is shown in the list, by a field beside this one: a row per parameter - which field of the chosen object it filters, which field beside this one gives its value, and what becomes of an already chosen value when that field changes (cleared by default, because the old value belonged to the old one). A catalog with an owner gets its row written here by the studio."));
+	// …AND THE FIXED ONES (#773): a field of the chosen object and the value it is narrowed by.
+	ibPropertyChoiceParameters* m_propertyChoiceParameters = ibPropertyObject::CreateProperty<ibPropertyChoiceParameters>(m_categoryChoice, ibT("ChoiceParameters"), _("Choice parameters"), _("What is shown in the list, by a fixed value: a row per parameter - which field of the chosen object it filters and the value it must hold (only warehouses of one kind, only what is not marked for deletion). A link of the same parameter wins where its field is filled."));
 };
 
 class BACKEND_API ibValueMetaObjectAttributePredefined : public ibValueMetaObjectAttributeBase {

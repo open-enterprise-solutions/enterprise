@@ -56,6 +56,12 @@ const ibChoiceTypeLinkDescription& ibValueTabularSectionDataObjectBase::GetTypeL
 	return attribute != nullptr ? attribute->GetTypeLink() : ibSourceDataObject::GetTypeLink(id);
 }
 
+const ibChoiceParameterLinksDescription& ibValueTabularSectionDataObjectBase::GetChoiceParameterLinks(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
+	return attribute != nullptr ? attribute->GetChoiceParameterLinks() : ibSourceDataObject::GetChoiceParameterLinks(id);
+}
+
 const ibChoiceParametersDescription& ibValueTabularSectionDataObjectBase::GetChoiceParameters(const ibSourceId& id) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
@@ -78,6 +84,12 @@ ibSelectMode ibValueTabularSectionDataObjectBase::GetSelectMode(const ibSourceId
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
 	return attribute != nullptr ? attribute->GetSelectMode() : ibSourceDataObject::GetSelectMode(id);
+}
+
+ibAppMetaId ibValueTabularSectionDataObjectBase::GetChoiceForm(const ibSourceId& id) const
+{
+	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
+	return attribute != nullptr ? attribute->GetChoiceForm() : ibSourceDataObject::GetChoiceForm(id);
 }
 
 ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibSourceId& id, const ibValue& value) const
@@ -135,7 +147,7 @@ std::vector<ibSourceId> ibValueTabularSectionDataObjectBase::GetLinked(const ibS
 	const ibSourceDescription changed(edited);
 	for (const auto& column : m_recordColumnCollection->m_listColumnInfo) {
 		const ibSourceId id = column.first;
-		if (id != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(id), GetChoiceParameters(id), changed))
+		if (id != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(id), GetChoiceParameterLinks(id), changed))
 			linked.push_back(id);
 	}
 	return linked;
@@ -213,39 +225,38 @@ bool ibValueTabularSectionDataObjectBase::SetValueByMetaId(const ibDataViewItem&
 	if (m_readOnly || m_metaTable->IsLineNumber(id))
 		return false;
 
-	if (!appData->StudioMode()) {
-		ibComposerNode* node = GetViewData<ibComposerNode>(item);
-		
-		if (node != nullptr) {
-			const ibValueMetaObjectAttributeBase* attribute = ibSectionColumnById(m_metaTable, id);
-			ibASSERT(attribute);
-			if (attribute == nullptr) return false;
-			// …narrowed by the column's link, with THIS ROW as the holder — a value column typed by the
-			// kind column beside it takes the kind of its OWN row (choiceLinkResolver.h).
-			ibValue settled;
-			if (!ibChoiceLinkResolver::Adjust(ibChoiceHolder(this, item), attribute->GetTypeLink(), varMetaVal, settled))
-				settled = attribute->AdjustValue(varMetaVal);
+	// ⭐ A ROW THAT EXISTS IS WRITTEN, IN THE STUDIO TOO. The studio's shape of a row — an edit-time object asked
+	// what a column holds — has no node and takes nothing; a row added in the studio is a row (choice_preview
+	// fills its neighbours through here, and was refused every one while this asked the studio mode instead).
+	ibComposerNode* node = GetViewData<ibComposerNode>(item);
+	if (node == nullptr)
+		return false;
 
-			ibValue previous;
-			const bool changed = !node->GetValue(id, previous) || !(previous == settled);
+	const ibValueMetaObjectAttributeBase* attribute = ibSectionColumnById(m_metaTable, id);
+	ibASSERT(attribute);
+	if (attribute == nullptr) return false;
+	// …narrowed by the column's link, with THIS ROW as the holder — a value column typed by the
+	// kind column beside it takes the kind of its OWN row (choiceLinkResolver.h).
+	ibValue settled;
+	if (!ibChoiceLinkResolver::Adjust(ibChoiceHolder(this, item), attribute->GetTypeLink(), varMetaVal, settled))
+		settled = attribute->AdjustValue(varMetaVal);
 
-			const bool ok = node->SetValue(id, settled, true);
+	ibValue previous;
+	const bool changed = !node->GetValue(id, previous) || !(previous == settled);
 
-			// …and the cells chosen within this one go with it — within THIS ROW. A column emptying a
-			// neighbour would otherwise reach across every other row, which is somebody else's line.
-			//
-			// ⚠ ON A CHANGE, NOT ON A WRITE, for the reason spelled out at the object's own write
-			// (commonObject.cpp): re-choosing what is already in the cell makes nothing stale.
-			if (ok && changed) {
-				ibChoiceHolder holder(this, item);
-				ibChoiceLinkResolver::ClearLinked(holder, id);
-			}
+	const bool ok = node->SetValue(id, settled, true);
 
-			return ok;
-		}
+	// …and the cells chosen within this one go with it — within THIS ROW. A column emptying a
+	// neighbour would otherwise reach across every other row, which is somebody else's line.
+	//
+	// ⚠ ON A CHANGE, NOT ON A WRITE, for the reason spelled out at the object's own write
+	// (commonObject.cpp): re-choosing what is already in the cell makes nothing stale.
+	if (ok && changed) {
+		ibChoiceHolder holder(this, item);
+		ibChoiceLinkResolver::ClearLinked(holder, id);
 	}
 
-	return false;
+	return ok;
 }
 
 bool ibValueTabularSectionDataObjectBase::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
@@ -260,6 +271,12 @@ bool ibValueTabularSectionDataObjectBase::GetValueByMetaId(const ibDataViewItem&
 		return true;
 	}
 
+	// A row that exists answers with its cell, in the studio too (SetValueByMetaId above says why).
+	ibComposerNode* node = GetViewData<ibComposerNode>(item);
+	if (node != nullptr)
+		return node->GetValue(id, pvarMetaVal);
+
+	// …and the studio's shape of a row, which has none, with the column's empty value: what it holds.
 	if (appData->StudioMode()) {
 		const ibValueMetaObjectAttributeBase* attribute = ibSectionColumnById(m_metaTable, id);
 		if (attribute == nullptr)
@@ -267,10 +284,6 @@ bool ibValueTabularSectionDataObjectBase::GetValueByMetaId(const ibDataViewItem&
 		pvarMetaVal = attribute->CreateValue();
 		return true;
 	}
-
-	ibComposerNode* node = GetViewData<ibComposerNode>(item);
-	if (node != nullptr)
-		return node->GetValue(id, pvarMetaVal);
 
 	return false;
 }

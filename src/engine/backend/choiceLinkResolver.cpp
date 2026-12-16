@@ -1,8 +1,10 @@
 #include "choiceLinkResolver.h"
 
-#include "backend/metaData.h"                                            // a parameter names a field of the list it opens
+#include "backend/metaData.h"                                            // a row's fixed value, read through the application's door
 #include "backend/srcDataObject.h"                                       // the path door every source answers, and what its fields say
-#include "backend/backend_localization.h"                                // ibTranslateString — a field's format
+#include "backend/metadataSerialization.h"                              // ibDeserializeValue — a row's fixed value
+#include "backend/backend_exception.h"                                   // ibCoreException — a fixed value of a type the application lacks
+#include "backend/system/valuePredefined.h"         // ibMaterializePredefinedValue — a declared one, made live
 
 // 🛑⭐⭐ NO METAOBJECT IS PUT IN HERE (Max, 2026-12-14). What a field stands beside and what a value is read from are the
 // source's to say (GetSourceExplorer, its nodes, GetValueBySourceHop): a form need not stand on the metadata, and its
@@ -20,102 +22,6 @@
 // and neither survives to be looked at afterwards. So each decision says what it decided, once, with
 // the ids in it — Debug only, compiled away entirely in Release (Max: "you have a technology journal,
 // you can check why").
-
-// THE ONE WAY A LINK READS A VALUE — the holder's own path door, the same one a bound control reads
-// through, so a link sees exactly what the form shows rather than a second opinion of it. Each shape
-// answers with the walker it already declares: the scalar one from itself, the table from its row.
-bool ibChoiceHolder::GetValue(const ibSourceDescription& path, ibValue& value) const
-{
-	if (!path.IsOk())
-		return false;
-
-	// ⭐⭐ THE ROW FIRST, THE OBJECT AFTER IT — and a column holds BOTH. A link by type is simply the
-	// choice of a field, of the tabular section or of the header (Max, 2026-09-23), and those are two
-	// different holders: the neighbouring cell lives in the row, the organisation lives in the object
-	// above it. A column fills both slots, so a path that names neither its own row nor nothing falls
-	// through to the object rather than being answered with an empty value.
-	//
-	// ⚠ IN THIS ORDER, and it matters: a section's column and a header attribute may share an id only
-	// by accident, and the row is what the person is standing in.
-	if (m_table != nullptr && m_table->GetItemValueByPath(m_row, path.m_listSource, 0, value))
-		return true;
-
-	return m_source != nullptr && m_source->GetValueByPath(path.m_listSource, value);
-}
-
-// A field of THIS holder, by id — one hop, through the hop gate both shapes declare.
-// ⚠ AND WRITING GOES TO THE ROW ONLY, where a row is what the holder is. Clearing follows an edit made
-// IN a row, and a column emptying a field of the object above it would reach across every other row —
-// what that field was chosen within is a question for the control standing on it.
-bool ibChoiceHolder::SetValue(const ibSourceId& id, const ibValue& value)
-{
-	const ibSourceHop hop{ id };
-	if (m_table != nullptr)
-		return m_table->SetItemValueBySourceHop(m_row, hop, value);
-	return m_source != nullptr && m_source->SetValueBySourceHop(hop, value);
-}
-
-// ⭐ THE ROW FIRST, THE OBJECT AFTER IT, AS GetValue READS. A column's holder carries both the row it edits
-// and the form's object over it, and the fields standing HERE are first the row's — the columns. This
-// answered with the object whenever there was one, so a column looking for its own field searched the
-// DOCUMENT's attributes, found nothing, and fell back to its bare declaration: a characteristic column
-// offered no type to choose and drew `False` as blank (2026-09-23: the table's value column was looked for
-// among the document's fields and not found, with the row standing right there as its holder). A row that
-// says nothing does not have the field, and the object above it is asked — a column bound to the header.
-//
-// ⭐ SAID ONCE for every question (AskRowFirst): each brings only what it asks and what "says something" is
-// for its answer. Written out three times, the order was three copies to keep in step with GetValue's.
-namespace {
-
-template <typename Answer, typename Ask, typename Said>
-Answer AskRowFirst(const ibChoiceHolder& holder, const Ask& ask, const Said& said, Answer none)
-{
-	if (holder.m_table != nullptr) {
-		Answer answer = ask(*holder.m_table);
-		if (said(answer) || holder.m_source == nullptr)
-			return answer;
-	}
-	return holder.m_source != nullptr ? ask(*holder.m_source) : none;
-}
-
-}
-
-const ibChoiceParametersDescription& ibChoiceHolder::GetChoiceParameters(const ibSourceId& id) const
-{
-	static const ibChoiceParametersDescription s_none;
-	return AskRowFirst<const ibChoiceParametersDescription&>(*this,
-		[&id](const auto& level) -> const ibChoiceParametersDescription& { return level.GetChoiceParameters(id); },
-		[](const ibChoiceParametersDescription& params) { return params.IsOk(); }, s_none);
-}
-
-const ibTranslateString& ibChoiceHolder::GetFormat(const ibSourceId& id) const
-{
-	static const ibTranslateString s_none;
-	return AskRowFirst<const ibTranslateString&>(*this,
-		[&id](const auto& level) -> const ibTranslateString& { return level.GetFormat(id); },
-		[](const ibTranslateString& format) { return !format.IsEmpty(); }, s_none);
-}
-
-ibString ibChoiceHolder::GetMask(const ibSourceId& id) const
-{
-	return AskRowFirst<ibString>(*this,
-		[&id](const auto& level) { return level.GetMask(id); },
-		[](const ibString& mask) { return !mask.IsEmpty(); }, ibString());
-}
-
-ibSelectMode ibChoiceHolder::GetSelectMode(const ibSourceId& id) const
-{
-	return AskRowFirst<ibSelectMode>(*this,
-		[&id](const auto& level) { return level.GetSelectMode(id); },
-		[](ibSelectMode mode) { return mode != ibSelectMode::ibSelectMode_Items; }, ibSelectMode::ibSelectMode_Items);
-}
-
-const ibMetaData* ibChoiceHolder::GetMetaData() const
-{
-	if (m_table != nullptr)
-		return m_table->GetSourceMetaData();
-	return m_source != nullptr ? m_source->GetSourceMetaData() : nullptr;
-}
 
 bool ibChoiceLinkResolver::CanGovern(const ibTypeDescription& type)
 {
@@ -145,29 +51,24 @@ bool ibChoiceLinkResolver::CanGovern(const ibTypeDescription& type)
 // a normal situation too; what matters is that the row is in use, the value does not matter"). This used
 // to refuse the whole choice as "not filled in yet" whenever the source was empty, and IsEmpty is true
 // for `False` and `0` as well — so a boolean flag holding False could never open the list it narrows.
-bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParametersDescription& params, const ibChoiceHolder& holder,
-	ibChoiceCondition& condition)
+bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParameterLinksDescription& params, const ibChoiceHolder& holder,
+	const ibTypeDescription& chosen, ibChoiceCondition& condition)
 {
 	const ibMetaData* metaData = holder.GetMetaData();
 	if (!params.IsOk() || metaData == nullptr)
 		return false;
 
-	for (const ibChoiceParameterRowDescription& row : params.m_rows) {
+	for (const ibChoiceParameterLinkDescription& row : params.m_rows) {
 		if (!row.IsOk())
 			continue;
 
 		// The parameter is held by id and spelled into the condition by NAME, because that is what a
 		// filter path is. An id the application no longer holds names nothing, and a condition over
 		// nothing would quietly pass every row.
-		//
-		// 🛑 ASKED DEEP, and the flag is not a detail: without it the search is the application's
-		// DIRECT CHILDREN — the catalogs and documents themselves — and a parameter is a field two
-		// levels down, so it was never found FOR ANY ROW. Every row fell out of the loop, the filter
-		// came out empty, the request carried no condition, and the choice list opened showing
-		// everything. Nothing refused; the list simply was not narrowed (measured 2026-09-23 on a
-		// document whose contracts showed every counterparty's).
-		const ibValueMetaObject* parameter = metaData->FindAnyObjectByFilter(row.m_parameter, true);
-		if (parameter == nullptr || parameter->IsDeleted()) {
+		// ⭐ NAMED BY WHAT IS CHOSEN — the field of the chosen type's source with the row's id (ibChoiceTargetFieldName):
+		// a filter path is a name, and the source that will be filtered is the one that says it.
+		const ibString name = ibChoiceTargetFieldName(metaData, chosen, row.m_parameter);
+		if (name.IsEmpty()) {
 			// A row naming a field the application no longer holds narrows nothing — and said nothing,
 			// which is how this arc spent an afternoon opening unnarrowed lists with no refusal anywhere.
 			ibJournalWarning(ibT("choice.param"), ibT("row names #%lld, which this application has not - skipped"),
@@ -185,17 +86,78 @@ bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParametersDescription
 		ibValue value;
 		if (!holder.GetValue(row.m_source, value)) {
 			ibJournalWarning(ibT("choice.param"), ibT("'%s' takes its value from #%lld, which this holder does not answer - skipped"),
-				parameter->GetName(), static_cast<long long>(row.m_source.GetLeaf()));
+				name, static_cast<long long>(row.m_source.GetLeaf()));
 			continue;
 		}
 
 		ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (from #%lld)"),
-			parameter->GetName(), value.GetString(), value.GetClassName(), static_cast<long long>(row.m_source.GetLeaf()));
-
-		condition.m_parameters[parameter->GetName()] = value;
+			name, value.GetString(), value.GetClassName(), static_cast<long long>(row.m_source.GetLeaf()));
+		condition.m_parameters[name] = value;
 	}
 
 	return !condition.m_parameters.empty();
+}
+
+// ⭐ A ROW'S OWN VALUE (#773), read through the application's door, as a switch's item is — and it stands only where no
+// link of the same word filled its parameter (the header). One whose type the application no longer has is not there:
+// skipped and said, as an unread source is.
+bool ibChoiceLinkResolver::ResolveParameters(const ibChoiceParametersDescription& params, const ibChoiceHolder& holder,
+	const ibTypeDescription& chosen, ibChoiceCondition& condition)
+{
+	const ibMetaData* metaData = holder.GetMetaData();
+	if (!params.IsOk() || metaData == nullptr)
+		return false;
+
+	for (const ibChoiceParameterDescription& row : params.m_rows) {
+		if (!row.IsOk())
+			continue;
+
+		const ibString name = ibChoiceTargetFieldName(metaData, chosen, row.m_parameter);
+		if (name.IsEmpty()) {
+			ibJournalWarning(ibT("choice.param"), ibT("row names #%lld, which this application has not - skipped"),
+				static_cast<long long>(row.m_parameter));
+			continue;
+		}
+
+		const auto linked = condition.m_parameters.find(name);
+		if (linked != condition.m_parameters.end() && !linked->second.IsEmpty()) {
+			ibJournalInfo(ibT("choice.param"), ibT("'%s' is filled by its link - the fixed value stands aside"),
+				name);
+			continue;
+		}
+
+		ibValue value;
+		try {
+			value = ibMaterializePredefinedValue(ibDeserializeValue(row.m_value, metaData), metaData);   // a declared one, live
+		}
+		catch (const ibCoreException&) {
+			ibJournalWarning(ibT("choice.param"), ibT("'%s' holds a value this application cannot read - skipped"),
+				name);
+			continue;
+		}
+
+		ibJournalInfo(ibT("choice.param"), ibT("'%s' = %s [%s] (fixed)"),
+			name, value.GetString(), value.GetClassName());
+		condition.m_parameters[name] = value;
+	}
+
+	return !condition.m_parameters.empty();
+}
+
+// ⭐ ONE WORD WHOLE — its links, and its fixed values where a link left the parameter empty — put over what the
+// farther word said. The control is the nearer word (Resolve's header), so its parameter replaces the field's.
+namespace {
+
+void ResolveWord(const ibChoiceParameterLinksDescription& links, const ibChoiceParametersDescription& params,
+	const ibChoiceHolder& holder, const ibTypeDescription& chosen, ibChoiceCondition& condition)
+{
+	ibChoiceCondition word;
+	ibChoiceLinkResolver::ResolveParameters(links, holder, chosen, word);
+	ibChoiceLinkResolver::ResolveParameters(params, holder, chosen, word);
+	for (const std::pair<const ibString, ibValue>& parameter : word.m_parameters)
+		condition.m_parameters[parameter.first] = parameter.second;
+}
+
 }
 
 // The pairs written into a record that is being made under them — see the header for why. A parameter
@@ -238,18 +200,20 @@ void ibChoiceLinkResolver::Fill(ibChoiceHolder& holder, const ibCreateRequest& r
 	}
 }
 
-ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibSourceId& field)
+ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibSourceId& field,
+	const ibTypeDescription& chosen)
 {
 	ibChoiceCondition condition;
-	ResolveParameters(holder.GetChoiceParameters(field), holder, condition);
+	ResolveWord(holder.GetChoiceParameterLinks(field), holder.GetChoiceParameters(field), holder, chosen, condition);
 	return condition;
 }
 
 ibChoiceCondition ibChoiceLinkResolver::Resolve(const ibChoiceHolder& holder, const ibSourceId& field,
+	const ibTypeDescription& chosen, const ibChoiceParameterLinksDescription& links,
 	const ibChoiceParametersDescription& params, const ibChoiceHolder& paramsHolder)
 {
-	ibChoiceCondition condition = Resolve(holder, field);
-	ResolveParameters(params, paramsHolder, condition);
+	ibChoiceCondition condition = Resolve(holder, field, chosen);
+	ResolveWord(links, params, paramsHolder, chosen, condition);
 	return condition;
 }
 
@@ -298,17 +262,32 @@ bool ibChoiceLinkResolver::Adjust(const ibChoiceHolder& holder, const ibChoiceTy
 	return true;
 }
 
+// ⭐ A LINK READS `edited` WHEREVER ITS PATH STARTS WITH IT — the field itself, or one reached THROUGH it by the dot
+// (`Kind.Group` changes with `Kind`): a value chosen within a field of the old one is as stale as one chosen within it.
+// The length first, then by position, as ibSourceDescription::operator== — this is asked of every column of a line.
+static bool IsReadThrough(const ibSourceDescription& source, const ibSourceDescription& edited)
+{
+	const std::vector<ibSourceHop>& path = source.GetPath();
+	const std::vector<ibSourceHop>& head = edited.GetPath();
+	if (path.size() < head.size())
+		return false;
+	for (size_t idx = 0; idx < head.size(); ++idx)
+		if (path[idx].m_id != head[idx].m_id)
+			return false;
+	return true;
+}
+
 // The type it was chosen under changed: the value is of the wrong type now, and there is no question to
 // ask about it. A parameter row is gentler — it carries the author's answer.
-bool ibChoiceLinkResolver::IsLinked(const ibChoiceTypeLinkDescription& link, const ibChoiceParametersDescription& params,
+bool ibChoiceLinkResolver::IsLinked(const ibChoiceTypeLinkDescription& link, const ibChoiceParameterLinksDescription& params,
 	const ibSourceDescription& edited)
 {
 	if (!edited.IsOk())
 		return false;
-	if (link.m_source == edited)
+	if (IsReadThrough(link.m_source, edited))
 		return true;
-	for (const ibChoiceParameterRowDescription& row : params.m_rows) {
-		if (row.m_source == edited && row.m_onChange != ibChoiceParameterOnChange::Keep)
+	for (const ibChoiceParameterLinkDescription& row : params.m_rows) {
+		if (IsReadThrough(row.m_source, edited) && row.m_onChange != ibChoiceParameterOnChange::Keep)
 			return true;
 	}
 	return false;

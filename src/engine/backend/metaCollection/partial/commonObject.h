@@ -550,6 +550,7 @@ class BACKEND_API ibValueMetaObjectRecordDataRef : public ibValueMetaObjectRecor
 		const ibValueMetaObjectAttributeBase* m_first  = nullptr;   // a catalog's Description, a document's Number
 		ibString                              m_separator;          // between the two — a document's "from"
 		const ibValueMetaObjectAttributeBase* m_second = nullptr;   // a document's Date
+		std::vector<ibGuid>                   m_declared;           // a kind said by no field: the values it says, as written — an enumeration's members
 	};
 
 protected:
@@ -698,8 +699,10 @@ public:
 	// ⭐ …AND THE TEMPLATE IT IS SAID BY — the same rule answering with its STRUCTURE instead of its value
 	// (Max, 2026-09-12: "an overload of GenerateDataDesc that returns the structure instead of the value"),
 	// and the same two answers: `false` — this kind says it without reading a field (an enumeration, off
-	// its metadata). A read that only has to SHOW references fetches these fields and says each one by it
-	// (ibValueReferenceDataObject::ReadBatch). Pure, so no family can forget to say.
+	// its metadata), and lists the values it says in `m_declared`: they are what a value of it is found among by
+	// text (ibValueReferenceDataObject::FindValue), not its table's rows. A read that only has to SHOW references
+	// fetches these fields and says each one by it (ibValueReferenceDataObject::ReadBatch). Pure, so no family can
+	// forget to say.
 	virtual bool GenerateDataDesc(ibDataDescParameter& out) const = 0;
 
 	// ⚠ PURE, like its neighbour, so no family can forget to say. Each says the field its rows follow — an
@@ -825,8 +828,9 @@ public:
 	// ⭐⭐ AN ENUMERATION MEMBER IS DECLARED, NOT STORED — it reads as the application writes it in the
 	// studio and as the synonym a person put on it at run time.
 	virtual bool GenerateDataDesc(const ibValueDataObject* objValue, ibString& out) const override;
-	// …so it reads NO field to say it: the member is found by its guid in the metadata.
-	virtual bool GenerateDataDesc(ibDataDescParameter& /*out*/) const override { return false; }
+	// …so it reads NO field to say it: the member is found by its guid in the metadata, and the members it says are the
+	// ones declared, in the order written (body in commonObject.cpp).
+	virtual bool GenerateDataDesc(ibDataDescParameter& out) const override;
 
 	// ⭐⭐ …AND IT HAS AN ORDER OF ITS OWN, which is the whole point of this override: the members are a
 	// SEQUENCE the author wrote down — "Wholesale, Retail" means something in that order — and the
@@ -1619,8 +1623,8 @@ protected:
 	// the seed built of it (ContributeTables), shown and checked through GetPredefinedDesc. Its items are what a
 	// declaration owns beyond the name — a characteristic's Type, an account's side, flags and analytics, a calculation
 	// type's related types: set as data they do not travel with the application (#278). A reference is held as what it
-	// is in an application, a DECLARATION (ibValueCompositionPredefined), packed as every value travels, so loading a
-	// application never builds runtime; the seed makes it live (ibMaterializeCompositionValue). Kept whole and written
+	// is in an application, a DECLARATION (ibValuePredefined), packed as every value travels, so loading a
+	// application never builds runtime; the seed makes it live (ibMaterializePredefinedValue). Kept whole and written
 	// whole, the application's and the wire's alike: the items, and the form they are declared with as it was last
 	// asked (GetPredefinedDesc writes it); what they must declare is each kind's check before the update (ContributeTables).
 	ibPredefinedDescription m_predefinedDesc;
@@ -2217,10 +2221,12 @@ public:
 
 	// What a field of this object says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
 	virtual ibString GetMask(const ibSourceId& id) const override;
 	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibAppMetaId GetChoiceForm(const ibSourceId& id) const override;
 	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
 	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;   // one walk over its attributes
 
@@ -3208,10 +3214,12 @@ public:
 
 	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
 	virtual ibString GetMask(const ibSourceId& id) const override;
 	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibAppMetaId GetChoiceForm(const ibSourceId& id) const override;
 	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
 	virtual std::vector<ibSourceId> GetLinked(const ibSourceId& edited) const override;   // one walk over its column map
 #pragma endregion
@@ -3445,10 +3453,12 @@ public:
 
 	// What a field of this object says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
+	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const override;
 	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const override;
 	virtual ibString GetMask(const ibSourceId& id) const override;
 	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const override;
+	virtual ibAppMetaId GetChoiceForm(const ibSourceId& id) const override;
 	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const override;
 
 	ibValue GetValueByMetaId(const ibAppMetaId& id) const {

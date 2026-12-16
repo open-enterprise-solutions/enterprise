@@ -203,6 +203,9 @@
     <ClCompile Include="win\dlgs\choiceLink\choiceLink.cpp">
       <Filter>win\dlgs\choiceLink</Filter>
     </ClCompile>
+    <ClCompile Include="win\dlgs\choiceParameters\choiceParameterLinks.cpp">
+      <Filter>win\dlgs\choiceParameters</Filter>
+    </ClCompile>
     <ClCompile Include="win\dlgs\choiceParameters\choiceParameters.cpp">
       <Filter>win\dlgs\choiceParameters</Filter>
     </ClCompile>
@@ -463,6 +466,9 @@
     <ClInclude Include="win\dlgs\choiceLink\choiceLink.h">
       <Filter>win\dlgs\choiceLink</Filter>
     </ClInclude>
+    <ClInclude Include="win\dlgs\choiceParameters\choiceParameterLinks.h">
+      <Filter>win\dlgs\choiceParameters</Filter>
+    </ClInclude>
     <ClInclude Include="win\dlgs\choiceParameters\choiceParameters.h">
       <Filter>win\dlgs\choiceParameters</Filter>
     </ClInclude>
@@ -693,6 +699,12 @@
       <Filter>backend</Filter>
     </ClCompile>
     <ClInclude Include="backend\backend_composition.h">
+      <Filter>backend</Filter>
+    </ClInclude>
+    <ClCompile Include="backend\system\valuePredefined.cpp">
+      <Filter>backend</Filter>
+    </ClCompile>
+    <ClInclude Include="backend\system\valuePredefined.h">
       <Filter>backend</Filter>
     </ClInclude>
     <ClInclude Include="backend\compiler\enumUnit.h">

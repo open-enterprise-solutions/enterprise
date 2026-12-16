@@ -395,11 +395,19 @@ public:
 	// Answered by the OBJECT behind the source, for its own fields — a record and a record manager by their
 	// attributes. The base says nothing (srcDataObject.cpp): empty, and the value as it is.
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const;
+	virtual const struct ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const;
 	virtual const ibTranslateString& GetFormat(const ibSourceId& id) const;
 	virtual ibString GetMask(const ibSourceId& id) const;
 	virtual ibSelectMode GetSelectMode(const ibSourceId& id) const;
+	virtual ibAppMetaId GetChoiceForm(const ibSourceId& id) const;
 	virtual ibValue AdjustValue(const ibSourceId& id, const ibValue& value) const;
+
+	// ⭐ WHO HOLDS THE FIELD AT `path` — this source for a field of its own; for one deeper, what the path reaches a hop
+	// short of the leaf: a source, or a table with this source above its row. Asked by a control of the source it is bound
+	// in and by an attribute of the record it is declared in, so the walk is the source's and nobody repeats it. Not
+	// const: the holder it hands out writes. Body in srcDataObject.cpp; a form walks by its own door (formAttribute.cpp).
+	virtual struct ibChoiceHolder GetChoiceHolderByPath(const ibSourceDescription& path);
 
 	// …AND WHICH OF THEM ARE LINKED TO `edited` — the fields a value written there leaves stale
 	// (ibChoiceLinkResolver::ClearLinked). The source answers it off its explorer and the questions above

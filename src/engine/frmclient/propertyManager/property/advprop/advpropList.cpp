@@ -49,6 +49,10 @@ public:
 		// …and a DYNAMIC LIST'S SOURCE, the table it reads: the choices are the sources the application registers, the
 		// value the chosen one's table id (none picked: no value).
 		ibPropertyRegistry::Register(wxT("ibPropertyDynamicSource"), maker);
+
+		// …and a FIELD'S CHOICE FORM, the server's ibPropertyChoiceForm: the choices are the forms of the one thing the
+		// field refers to, the value the chosen one's application metaId (none picked: the type's own form).
+		ibPropertyRegistry::Register(wxT("ibPropertyChoiceForm"), maker);
 	}
 }g_listLoader;
 

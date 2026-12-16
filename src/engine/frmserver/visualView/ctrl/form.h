@@ -214,6 +214,9 @@ public:
 	virtual ibValue* GetSourceReference() const override;
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 	virtual bool SetValueBySourceHop(const ibSourceHop& hop, const ibValue& value) override;
+	// The holder of a field it binds — walked by GetValueByAttributePath, the door its paths are read by
+	// (formAttribute.cpp).
+	virtual ibChoiceHolder GetChoiceHolderByPath(const ibSourceDescription& path) override;
 
 	//****************************************************************************
 	//*           Attribute store — the form's typed source registry            *

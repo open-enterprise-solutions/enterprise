@@ -100,6 +100,39 @@ public:
 	// A CLICK HERE IS FOR THE EDITOR — the button is the whole point of the cell.
 	bool EditOnSingleClick() const override { return true; }
 
+	// ⭐ A ROW GIVEN NOTHING SHOWS THE VALUE IT HOLDS — the empty value of its type, the one the getter gives and the editor
+	// starts from, written whole: `EnumerationRef.WarehouseKinds.EmptyRef` beside a `Filter.Ref` that shows
+	// `CatalogRef.Warehouses.EmptyRef`, not the type cut out of it (Max, 2026-12-15: "it should be like this, and it
+	// cuts"). Only shown: the row keeps nothing until it is given a value.
+	// A primitive's empty value IS its value — an empty string is a string, and a blank cell says it; `String` over a
+	// Description was the type standing where the value goes ("shows the type, not the value"). The test is OnTyped's: a
+	// row of one primitive. Where the empty value writes nothing else — a composite's is Undefined — the type stands.
+	virtual ibVariant CheckedGetValue(const ibDataViewModel* model, const ibDataViewItem& item, unsigned column) const override {
+		ibVariant value = ibDataViewValueRenderer::CheckedGetValue(model, item, column);
+		const ibMetaData* const metaData = m_metaOf ? m_metaOf() : nullptr;
+		if (!m_typeOf || !item.IsOk() || metaData == nullptr || !value.GetString().IsEmpty())
+			return value;
+		const ibTypeDescription declared = m_typeOf(item);
+		if (m_get) {
+			const ibValue held = m_get(item);
+			ibFormatString format;
+			const bool emptyDate = held.GetType() == ibValueTypes::TYPE_DATE && held.IsEmpty();
+			const ibString text = emptyDate ? ibString()
+				: ibFormatString::FromTypeDesc(declared, format) ? format.Apply(held) : held.GetString();
+			if (!text.IsEmpty())
+				return ibVariant(text);
+		}
+		if (declared.GetClsidCount() == 1 && IsPrimitive(declared.GetByIdx(0)))
+			return value;
+		ibString caption;
+		for (const ibClassId& clsid : declared.GetClsidList()) {
+			const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(clsid);
+			if (ctor != nullptr)
+				caption << (caption.IsEmpty() ? ibT("") : ibT(", ")) << ctor->GetClassName();
+		}
+		return caption.IsEmpty() ? value : ibVariant(caption);
+	}
+
 	// The control side of the cell — the quick choice reads and writes through these.
 	virtual bool GetControlValue(ibValue& out) const override {
 		if (!m_row.IsOk() || !m_get)
@@ -142,8 +175,9 @@ public:
 		const ibTypeDescription& declared = GetTypeDesc();
 		ibInputMask mask;
 		ibValue held;
-		wxString text = value.GetString().ToWxString();
-		if (ibInputMask::FromTypeDesc(declared, mask) && GetControlValue(held)) {
+		const bool known = GetControlValue(held);   // the row's own value: an empty one is SHOWN as its type (CheckedGetValue)
+		wxString text = known ? held.GetString().ToWxString() : value.GetString().ToWxString();
+		if (ibInputMask::FromTypeDesc(declared, mask) && known) {
 			ibFormatString format;
 			ibFormatString::FromTypeDesc(declared, format);
 			const bool emptyDate = held.GetType() == ibValueTypes::TYPE_DATE && held.IsEmpty();

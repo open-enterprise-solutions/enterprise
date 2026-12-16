@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "frmclient/backend/system/value/composition/valueComposerField.h"   // a field of a composition, read back as one
+#include "frmclient/backend/system/valuePredefined.h"                          // a declared value
 #include "frmclient/backend/system/value/valueColour.h"   // …an appearance's colour
 #include "frmclient/backend/system/value/valueFont.h"     // …and its font
 #include "frmclient/backend/system/value/valueSpreadsheet.h"   // …and its alignment, the sheet's enumeration
@@ -47,8 +48,8 @@ ibValue ibValue::FromNode(const ibDataNode& node)
 	// makes it; and an appearance's colour and font, the same way.
 	if (clsid == g_compositionFieldCLSID)
 		return ReadObject<ibValueCompositionField>(node);
-	if (clsid == g_compositionPredefinedCLSID)
-		return ReadObject<ibValueCompositionPredefined>(node);
+	if (clsid == g_predefinedValueCLSID)
+		return ReadObject<ibValuePredefined>(node);
 	if (clsid == ibValueColour().GetClassType())
 		return ReadObject<ibValueColour>(node);
 	if (clsid == ibValueFont().GetClassType())

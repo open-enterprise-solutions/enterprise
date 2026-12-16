@@ -34,6 +34,7 @@
 #include "backend/propertyManager/property/variant/variantCalcSchedule.h"   // …and the value that carries it
 #include "backend/propertyManager/property/propertyChoiceLink.h"            // how a field is chosen — and what each part of THAT may be
 #include "backend/propertyManager/property/variant/variantChoiceLink.h"     // …and the two values that carry it
+#include "backend/choiceHolder.h"                                           // …and the fields they may name
 #include "backend/choiceLinkResolver.h"               // choice_preview asks the resolver a control asks
 #include "backend/metaCollection/partial/commonObject.h"   // …of a record made new: an object, a register's record
 #include "backend/metaCollection/table/metaTableObject.h"  // …or a row of a tabular section
@@ -1521,7 +1522,7 @@ public:
 		// What stays here is what belongs to this tool rather than to the placing: the rename gate
 		// above, the "no such property" sentence that names metadata_get, marking the application
 		// modified, and the object's own complaints.
-		if (!ibMcpSetProperty(property, params, result, refusal))
+		if (!ibMcpSetProperty(property, params, result, refusal, object->GetName()))
 			return false;
 
 		metaData->Modify(true);
@@ -2158,7 +2159,7 @@ MCP_TOOL_REGISTER_STUDIO(ibMcpToolMetadataSetSchedule);
 // metadata_set_choice
 //---------------------------------------------------------------------------
 // ⭐⭐ HOW A FIELD IS CHOSEN, AS ONE VALUE — the same shape metadata_set_schedule has, for the same
-// reason: the two properties behind it (`TypeLink` and `ChoiceParameters`) are one subject, and a
+// reason: the properties behind it (`TypeLink`, `ChoiceParameterLinks`, `ChoiceParameters`) are one subject, and a
 // caller thinking about a field thinks about it whole.
 //
 // ⭐ EVERY PART IS CHECKED AGAINST THE PROPERTY'S OWN LIST, never against a rule spelled here: which
@@ -2174,8 +2175,8 @@ class ibMcpToolMetadataSetChoice : public ibMcpTool {
 				"it declares, a field holding a type description gives that, and any other field gives the type of "
 				"the value standing in it. Every field beside this one that holds anything is offered: the link is "
 				"the choice of the COLUMN the type is pulled from, and what is pulled is that column's own answer. "
-				"From a column of a tabular section the object's own fields are named `<Object>.<Field>`. "
-				"An empty string takes the link off. Omitted, the link is left as it is."));
+				"From a column of a tabular section the object's own fields are named through its reference, "
+				"`Ref.<Field>`. An empty string takes the link off. Omitted, the link is left as it is."));
 		return a;
 	}
 	static const ibArg& ArgGovernedType() {
@@ -2188,22 +2189,33 @@ class ibMcpToolMetadataSetChoice : public ibMcpTool {
 	static const ibArg& ArgParameters() {
 		static const ibArg a(ibT("parameters"), ibArg::Kind::Node,
 			ibMcpText("What is shown in the list: {\"<field of the chosen object>\": \"<field beside this one>\"} - "
-				"the first is filtered by the value of the second, and the second is always a FIELD, by name, never "
-				"a value. An owner is one of these rows and needs no "
+				"the first is filtered by the value of the second, a FIELD by name - or one reached through a reference "
+				"beside it by the dot, any number of hops deep (`Counterparty.Region`). An owner is one of these rows and needs no "
 				"mechanism of its own. To say what becomes of an already chosen value when that field changes, "
 				"give a child instead of a name: {\"Owner\": {\"from\": \"Organisation\", \"on_change\": \"keep\"}} - "
-				"`clear` (the default) or `keep`. An empty name removes that row. The rows given "
-				"REPLACE the table."));
+				"`clear` (the default) or `keep`. An empty name removes that row. The rows given REPLACE the table. "
+				"A fixed value is not a link: it goes in `values`."));
+		return a;
+	}
+	static const ibArg& ArgValues() {
+		static const ibArg a(ibT("values"), ibArg::Kind::Node,
+			ibMcpText("The choice parameters - what is shown in the list by a FIXED value: {\"<field of the chosen object>\": "
+				"<a value of its type>} - {\"Kind\": \"Goods\"} (an enumeration member by name), {\"DeletionMark\": false}, "
+				"{\"Parent\": \"Services\"} (a predefined item by name). For a Boolean, an enumeration, a number, a string, a "
+				"date or a reference - its value one its application declares: EmptyRef, a predefined item, a member; a value "
+				"of data comes from a field, in `parameters`. A link of the same field wins where its field is filled. Null "
+				"is the field's empty value. The rows given REPLACE the table: a field left out has no row."));
 		return a;
 	}
 
 	// The choice as names, for the answer — read back in exactly the shape it is written in, and by the same
 	// words metadata_get reads it in (mcpTool.cpp): one reading, so a write and a read cannot disagree.
 	static void Say(const ibValueMetaObject* field, const ibChoiceTypeLinkDescription& linkDesc,
-		const ibChoiceParametersDescription& paramsDesc, ibDataNode& result)
+		const ibChoiceParameterLinksDescription& linksDesc, const ibChoiceParametersDescription& paramsDesc, ibDataNode& result)
 	{
 		ibMcpSayChoiceLink(field, linkDesc, result);
-		ibMcpSayChoiceParameters(field, paramsDesc, result.Child(ibT("parameters")));
+		ibMcpSayChoiceParameterLinks(field, linksDesc, result.Child(ibT("parameters")));
+		ibMcpSayChoiceParameters(field, paramsDesc, result.Child(ibT("values")));
 	}
 
 public:
@@ -2219,14 +2231,18 @@ public:
 	{
 		return ibMcpText("How a field is filled in: which LIST opens for it, and WHAT IS SHOWN in that list.\n"
 			"\n"
-			"`parameters` decide what is shown. Each row is one pair - a field OF WHAT IS BEING CHOSEN, "
+			"`parameters` - the attribute's ChoiceParameterLinks - decide what is shown. Each row is one pair - a field OF WHAT IS BEING CHOSEN, "
 			"and the field BESIDE THIS ONE whose value it must equal - and you are not limited to one: "
 			"{\"Owner\": \"Counterparty\", \"Organisation\": \"Organisation\", \"Export\": \"Export\"} shows "
 			"the contracts of this counterparty, of this organisation, export or not as the document says. "
 			"The rows AND together. Warehouses of the chosen company, price kinds of the chosen agreement, "
 			"employees of the chosen department - every narrowing there is, is rows of these pairs.\n"
-			"The right side is ALWAYS A FIELD and never a value: a row narrows by whatever that field holds, "
-			"False and empty included. A fixed value has to stand in a field to narrow by it.\n"
+			"A row narrows by whatever that field holds, False and empty included.\n"
+			"`values` - its ChoiceParameters - narrow by a FIXED VALUE, in the field's type: {\"Kind\": \"Goods\", \"DeletionMark\": false} "
+			"shows only goods warehouses not marked for deletion. A value is held for a Boolean, an enumeration, a "
+			"number, a string, a date, or a reference its application declares - a predefined item by its name, "
+			"`EmptyRef` ({\"Parent\": \"Services\"}); a catalog item or a document a person enters comes from a field, "
+			"through `parameters`. A row of `parameters` naming the same field wins where its field is filled.\n"
 			"A SUBORDINATE CATALOG'S OWNER IS ONE SUCH ROW and nothing more, written for you when the "
 			"field's type is set: there is no owner mechanism to look for, and none to build.\n"
 			"\n"
@@ -2239,7 +2255,10 @@ public:
 			"\n"
 			"Both halves apply to a form control and to a table column alike; inside a tabular section the "
 			"neighbours are the other columns of the same row and the object's fields above it, named "
-			"`<Object>.<Field>` - a Warehouse of the header and a Warehouse of the row are two names. "
+			"`Ref.<Field>` - a Warehouse of the header and a Warehouse of the row are two names. "
+			"A form's field or column narrows ON TOP of this by settings of its own - form_set its "
+			"ChoiceParameterLinks, ChoiceParameters, ChoiceForm. Which form opens is the attribute's "
+			"ChoiceForm, set by metadata_set. "
 			"A value chosen within a field is EMPTIED "
 			"when that field changes - on the server too, so the order of assignments in a script matters: "
 			"the counterparty before the contract, the kind before the value.\n"
@@ -2249,7 +2268,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgLink(), ArgGovernedType(), ArgParameters() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgLink(), ArgGovernedType(), ArgParameters(), ArgValues() };
 		return s_arguments;
 	}
 
@@ -2265,8 +2284,12 @@ public:
 
 		// WHAT EACH PART MAY BE IS THE PROPERTIES' ANSWER — the inspector asks the same ones.
 		ibPropertyChoiceLink* linkProperty = dynamic_cast<ibPropertyChoiceLink*>(object->GetProperty(ibT("TypeLink")));
-		ibPropertyChoiceParameters* paramsProperty = dynamic_cast<ibPropertyChoiceParameters*>(object->GetProperty(ibT("ChoiceParameters")));
-		if (linkProperty == nullptr || paramsProperty == nullptr) {
+		ibPropertyChoiceParameterLinks* paramsProperty = dynamic_cast<ibPropertyChoiceParameterLinks*>(object->GetProperty(ibT("ChoiceParameterLinks")));
+		// …and the fixed ones by the value the property holds (#773).
+		ibProperty* fixedProperty = object->GetProperty(ibT("ChoiceParameters"));
+		const ibVariantChoiceParameters* fixed = nullptr;
+		if (linkProperty == nullptr || paramsProperty == nullptr || fixedProperty == nullptr
+			|| !fixedProperty->GetValue().ConvertToValue(fixed)) {
 			refusal = ibString::Format(
 				ibMcpText("'%s' is not a field that is chosen into - only an attribute, a dimension, a resource or a "
 					"column has a link and choice parameters."), object->GetName());
@@ -2276,10 +2299,12 @@ public:
 		result.SetValue(ibT("object"), object->GetName());
 
 		ibChoiceTypeLinkDescription linkDesc = linkProperty->GetValueAsLinkDesc();
-		ibChoiceParametersDescription paramsDesc = paramsProperty->GetValueAsParametersDesc();
+		ibChoiceParameterLinksDescription paramsDesc = paramsProperty->GetValueAsParameterLinksDesc();
+		ibChoiceParametersDescription valuesDesc = fixed->GetParametersDesc();
 
-		if (!ArgLink().Given(params) && !ArgGovernedType().Given(params) && !params.FindChild(ArgParameters().Name())) {
-			Say(object, linkDesc, paramsDesc, result);
+		if (!ArgLink().Given(params) && !ArgGovernedType().Given(params) && !params.FindChild(ArgParameters().Name())
+			&& !params.FindChild(ArgValues().Name())) {
+			Say(object, linkDesc, paramsDesc, valuesDesc, result);
 			return true;
 		}
 
@@ -2353,7 +2378,11 @@ public:
 
 		// ---- what is shown in the list ----------------------------------------------------------
 		if (auto rows = params.FindChild(ArgParameters().Name())) {
-			if (!ibMcpReadChoiceParameters(object, paramsProperty, object->GetName(), *rows, paramsDesc, refusal))
+			if (!ibMcpReadChoiceParameterLinks(object, object->GetName(), *rows, paramsDesc, refusal))
+				return false;
+		}
+		if (auto rows = params.FindChild(ArgValues().Name())) {
+			if (!ibMcpReadChoiceParameters(object, object->GetName(), *rows, valuesDesc, refusal))
 				return false;
 		}
 
@@ -2361,11 +2390,18 @@ public:
 		// owner, which is why each half is edited on a copy above and handed over whole.
 		if (!ibMcpApplyByHand(linkProperty, ibVariant(new ibVariantChoiceLink(object, linkDesc)), refusal))
 			return false;
-		if (!ibMcpApplyByHand(paramsProperty, ibVariant(new ibVariantChoiceParameters(object, paramsDesc)), refusal))
+		if (!ibMcpApplyByHand(paramsProperty, ibVariant(new ibVariantChoiceParameterLinks(object, paramsDesc)), refusal))
+			return false;
+		if (!ibMcpApplyByHand(fixedProperty, ibVariant(new ibVariantChoiceParameters(object, valuesDesc)), refusal))
 			return false;
 
 		metaData->Modify(true);
-		Say(object, linkDesc, paramsDesc, result);
+		// What the properties hold now, not the copy handed over: a fixed value is held to its parameter where the table
+		// is read (#773, ibVariantChoiceParameters::RefreshParametersDesc), and 3.257 sent to a Number(5,2) is 3.26.
+		const ibVariantChoiceParameters* written = nullptr;
+		fixedProperty->GetValue().ConvertToValue(written);
+		Say(object, linkProperty->GetValueAsLinkDesc(), paramsProperty->GetValueAsParameterLinksDesc(),
+			written != nullptr ? written->GetParametersDesc() : ibChoiceParametersDescription(), result);
 		ibMcpReportComplaints(result, object);
 		return true;
 	}
@@ -2383,7 +2419,9 @@ MCP_TOOL_REGISTER_STUDIO(ibMcpToolMetadataSetChoice);
 // condition the control asks for, the list is made from it by the creator a choice form's list comes
 // from, and a new item is filled the way Add in that list fills it (ibChoiceLinkResolver::Fill).
 //
-// ⚠ THE RECORD IS NEW, IN MEMORY, AND NEVER WRITTEN — made for the question and dropped with the answer.
+// ⚠ THE RECORD IS NEW, IN MEMORY, AND NEVER WRITTEN. In the studio the creator hands out the module's one shape
+// rather than an object of its own, and makes it anew for each question (InitializeObject: the owner's fields as they
+// stand now, no lines but the one this tool adds) — so a question sees neither a field it predates nor an earlier one's row.
 // ⚠ AND A CONTROL IS NOT ON THIS ROAD: how a form finds the record or the row it stands on is not
 // exercised here. That is what a person clicking is for.
 class ibMcpToolChoicePreview : public ibMcpTool {
@@ -2392,7 +2430,7 @@ class ibMcpToolChoicePreview : public ibMcpTool {
 		static const ibArg a(ibT("values"), ibArg::Kind::Node,
 			ibMcpText("The neighbours to fill in first, by name: {\"Counterparty\": \"Vector\", \"Export\": true}. "
 				"Named as metadata_set_choice names them - from a column, the object's own fields as "
-				"`<Object>.<Field>`. A text given for a reference is looked for by code or description, the way "
+				"`Ref.<Field>`. A text given for a reference is looked for by code or description, the way "
 				"a form's field looks for typed text; a date, or anything JSON cannot say, goes packed "
 				"(value_pack). Omitted, every neighbour is empty - which is worth asking about too."));
 		return a;
@@ -2619,7 +2657,7 @@ public:
 		}
 
 		// ---- the condition, as the control asks for it ------------------------------------------
-		const ibChoiceCondition condition = ibChoiceLinkResolver::Resolve(at.holder, field->GetAppMetaId());
+		const ibChoiceCondition condition = ibChoiceLinkResolver::Resolve(at.holder, field->GetAppMetaId(), field->GetTypeDesc());
 
 		// ⭐ WHAT A LINK BY TYPE SETTLES, ASKED THE WAY A WRITE ASKS IT. A condition used to carry a
 		// settled type description computed here a second way; it narrowed no list and this report was

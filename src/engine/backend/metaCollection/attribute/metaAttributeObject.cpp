@@ -49,6 +49,12 @@ const ibChoiceTypeLinkDescription& ibValueMetaObjectAttributeBase::GetTypeLink()
 	return s_none;
 }
 
+const ibChoiceParameterLinksDescription& ibValueMetaObjectAttributeBase::GetChoiceParameterLinks() const
+{
+	static const ibChoiceParameterLinksDescription s_none;
+	return s_none;
+}
+
 const ibChoiceParametersDescription& ibValueMetaObjectAttributeBase::GetChoiceParameters() const
 {
 	static const ibChoiceParametersDescription s_none;
@@ -73,6 +79,43 @@ ibString ibValueMetaObjectAttributeBase::GetMask() const
 bool ibValueMetaObjectAttributeBase::IsAvailable() const
 {
 	return ibFeatureOptionGate::IsAvailable(this) && ibFeatureOptionGate::IsTypeAvailable(GetMetaData(), GetTypeDesc());
+}
+
+#include "backend/choiceHolder.h"   // ibChoiceHolder — what GetChoiceHolder answers
+
+// ⭐ WHERE AN ATTRIBUTE STANDS — in a record of what declares it: an object, or a register's record set, by the type the
+// application has for it, asked by the attribute's path — its own id, or for a column of a tabular section the section's
+// and then its own. No record is open in the studio: the one its module is compiled into answers, and where there is
+// none, one is made and held by the holder.
+ibChoiceHolder ibValueMetaObjectAttributeBase::GetChoiceHolder() const
+{
+	const ibMetaData* metaData = GetMetaData();
+	std::vector<ibSourceId> path{ GetAppMetaId() };
+	for (const ibValueMetaObject* above = GetParent(); metaData != nullptr && above != nullptr; above = above->GetParent()) {
+		const ibCtorMetaValueType* ctor = metaData->GetTypeCtor(above, ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
+		if (ctor == nullptr)
+			ctor = metaData->GetTypeCtor(above, ibCtorObjectMetaType::ibCtorObjectMetaType_RecordSet);
+		if (ctor == nullptr) {
+			path.insert(path.begin(), above->GetAppMetaId());   // a tabular section stands between
+			continue;
+		}
+
+		ibSourceDataObject* source = nullptr;
+		const ibCompileValueCache* cache = metaData->GetCompileCache();
+		const ibValueMetaObject* module = ctor->GetEventModule();
+		ibValue made;
+		const bool compiled = cache != nullptr && module != nullptr && cache->FindCompileModule(module, source);
+		if (!compiled) {
+			made = ctor->CreateObject();
+			if (!made.ConvertToValue(source))
+				break;
+		}
+		ibChoiceHolder holder = source->GetChoiceHolderByPath(ibSourceDescription(path));
+		if (!compiled)
+			holder.m_held = made;   // it holds what its path reached
+		return holder;
+	}
+	return ibChoiceHolder();
 }
 
 // WHAT A VALUE HERE MAY BE — the type factory's answer (backend_type.cpp: a characteristic stands for its
@@ -215,6 +258,8 @@ bool ibValueMetaObjectAttribute::ReadData(const ibDataNode& node)
 	m_propertyFormat->SetNodeValue(node.GetProperty(m_propertyFormat->GetName()));
 	m_propertyMask->SetNodeValue(node.GetProperty(m_propertyMask->GetName()));
 	m_propertyTypeLink->SetNodeValue(node.GetProperty(m_propertyTypeLink->GetName()));
+	m_propertyChoiceForm->SetNodeValue(node.GetProperty(m_propertyChoiceForm->GetName()));
+	m_propertyChoiceParameterLinks->SetNodeValue(node.GetProperty(m_propertyChoiceParameterLinks->GetName()));
 	m_propertyChoiceParameters->SetNodeValue(node.GetProperty(m_propertyChoiceParameters->GetName()));
 	return true;
 }
@@ -228,6 +273,8 @@ bool ibValueMetaObjectAttribute::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyFormat->GetName(),     m_propertyFormat->GetNodeValue());
 	node.SetProperty(m_propertyMask->GetName(),       m_propertyMask->GetNodeValue());
 	node.SetProperty(m_propertyTypeLink->GetName(),   m_propertyTypeLink->GetNodeValue());
+	node.SetProperty(m_propertyChoiceForm->GetName(), m_propertyChoiceForm->GetNodeValue());
+	node.SetProperty(m_propertyChoiceParameterLinks->GetName(), m_propertyChoiceParameterLinks->GetNodeValue());
 	node.SetProperty(m_propertyChoiceParameters->GetName(), m_propertyChoiceParameters->GetNodeValue());
 	return true;
 }

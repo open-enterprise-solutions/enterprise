@@ -1407,8 +1407,10 @@ public:
 		else if (ibProperty* property = part->GetProperty(name)) {
 
 			// ONE RULE FOR BOTH TREES — see ibMcpSetProperty. An attribute's Type in words among them: the property
-			// takes a type by its name itself (ibPropertyType::ReadNodeValue).
-			if (!ibMcpSetProperty(property, params, result, refusal))
+			// takes a type by its name itself (ibPropertyType::ReadNodeValue). The part is named as it was asked for.
+			const ibString named = control != nullptr ? control->GetControlName()
+				: attribute != nullptr ? attribute->GetName() : ibString();
+			if (!ibMcpSetProperty(property, params, result, refusal, named))
 				return false;
 		}
 		// ⭐ AN EVENT IS ADDRESSED THE SAME WAY A PROPERTY IS, so it is answered by
