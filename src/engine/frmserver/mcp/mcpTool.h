@@ -483,14 +483,21 @@ FRMSERVER_API void ibMcpSayCaption(const class ibPropertyTString* caption, ibDat
 // (the link reads there as the enumeration of neighbours it is). Named in the inspector's own words.
 FRMSERVER_API void ibMcpSayChoiceLink(const class ibPropertyObject* field,
 	const struct ibChoiceTypeLinkDescription& linkDesc, ibDataNode& into);
+FRMSERVER_API void ibMcpSayChoiceParameterLinks(const class ibPropertyObject* field,
+	const struct ibChoiceParameterLinksDescription& paramsDesc, ibDataNode& into);
+// …and the choice parameters (#773), one field per parameter holding its value: {"Kind": "Goods", "DeletionMark": false}.
 FRMSERVER_API void ibMcpSayChoiceParameters(const class ibPropertyObject* field,
 	const struct ibChoiceParametersDescription& paramsDesc, ibDataNode& into);
 
 // …AND READ BACK IN THAT SAME SHAPE — the rows `{"<parameter>": "<neighbour>"}` or `{"<parameter>": {"from", "on_change"}}`,
-// each checked against the property's own lists. One reading for metadata_set_choice (an attribute) and form_set (a text
-// field or a table column, whose neighbours are what the form reaches), so the two cannot take the table two ways. The rows given
-// REPLACE `paramsDesc`; `named` is how the field is called in a refusal.
-FRMSERVER_API bool ibMcpReadChoiceParameters(const class ibPropertyObject* field, class ibPropertyChoiceParameters* property,
+// each checked against the field's own lists (choiceHolder.h). One reading for metadata_set_choice (an attribute) and form_set
+// (a text field or a table column, whose neighbours are what the form reaches), so the two cannot take the table two ways. The
+// rows given REPLACE `paramsDesc`; `named` is how the field is called in a refusal.
+FRMSERVER_API bool ibMcpReadChoiceParameterLinks(const class ibPropertyObject* field,
+	const ibString& named, const ibDataNode& rows, struct ibChoiceParameterLinksDescription& paramsDesc, ibString& refusal);
+// …and the choice parameters, `{"<parameter>": <a value of its type>}`: the parameter found among the fields of what `field`
+// refers to, the value read in that field's type. The rows given REPLACE `paramsDesc`.
+FRMSERVER_API bool ibMcpReadChoiceParameters(const class ibPropertyObject* field,
 	const ibString& named, const ibDataNode& rows, struct ibChoiceParametersDescription& paramsDesc, ibString& refusal);
 
 // ⭐ WHAT THE OBJECT ITSELF SAYS AGAINST BEING STORED — from BOTH places it may
@@ -527,8 +534,10 @@ FRMSERVER_API bool ibMcpApplyByHand(class ibProperty* property, const class ibVa
 FRMSERVER_API std::vector<std::pair<ibString, ibString>> ibMcpPatternIndex();
 FRMSERVER_API ibString ibMcpPatternText(const ibString& name);
 
+// `named` is the field the property is of, as the caller asked for it — a control's name in form_set, an object's in
+// metadata_set: a refusal about the fields beside it names that field rather than the property. Empty: the property's.
 FRMSERVER_API bool ibMcpSetProperty(class ibProperty* property,
-	const ibDataNode& params, ibDataNode& result, ibString& refusal);
+	const ibDataNode& params, ibDataNode& result, ibString& refusal, const ibString& named = ibString());
 
 // 🛑 "NOTHING HAS ID 0" IS THE WRONG COMPLAINT. A caller that forgot the argument gets the DEFAULT
 // zero looked up and is told, confidently, that no object has that id — so they go looking for

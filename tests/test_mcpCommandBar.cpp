@@ -186,7 +186,9 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 		ASSERT_TRUE(get.Run(wxT("form_get"))) << get.refusal.ToStdString();
 		const std::optional<ibDataNode> table = ControlNamed(get.result, wxT("Rows"));
 		ASSERT_TRUE(table.has_value());
-		EXPECT_TRUE(table->GetValue<bool>(ibT("commandBar")));
+		const auto bar = table->FindField(ibT("commandBar"));
+		ASSERT_TRUE(bar.has_value());
+		EXPECT_EQ(bar->Kind(), ibDataKind::Array);
 	}
 
 	// A submenu on the form's bar, a command in it.
@@ -209,7 +211,7 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 		ASSERT_TRUE(bind.Whole(wxT("bar"), 0).Text(wxT("entry"), wxT("PrintIt")).Text(wxT("path"), wxT("Act"))
 			.Run(wxT("form_bind"))) << bind.refusal.ToStdString();
 		EXPECT_TRUE(bind.result.GetValue<bool>(ibT("bound")));
-		EXPECT_EQ(bind.result.GetValue<ibString>(ibT("property")).ToStdString(), "BoundCommand");
+		EXPECT_EQ(bind.result.GetValue<ibString>(ibT("entry")).ToStdString(), "PrintIt");
 	}
 	// …and one more, on the bar itself, named by the bar: the next CommandN.
 	ibString second;

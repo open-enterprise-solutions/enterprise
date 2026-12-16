@@ -100,10 +100,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   table's or the form's bar, and `submenu` puts a command or a submenu inside one, by its name. A name taken on the
   bar is refused, as in the inspector.
 - **An assistant changes a command bar through the form verbs (#723).** `bar` names whose bar, a control's id or 0 for
-  the form's, and `entry` a command or a submenu on it, by its name. `form_set` sets the bar's AutoFill and ShowSearch,
-  or an entry's Caption, Picture, Visible and the rest; `form_bind` binds a command anew; `form_move` moves an entry
-  among its siblings, into a submenu or onto the bar; `form_remove` takes one off, a submenu with what it holds.
-  `form_control` reads a bar with every entry put on it, hidden ones too, and `form_get` says each one's name.
+  the form's, and `entry` a command or a submenu on it, by its name - found as the form's code finds it, case not
+  counting. `form_set` sets the bar's AutoFill and ShowSearch, or an entry's Caption, Picture, Visible, Checked and the
+  rest; `form_bind` binds a command anew; `form_move` moves an entry among its siblings, into a submenu or onto the
+  bar; `form_remove` takes one off, a submenu with what it holds. `form_control` reads a bar with every entry put on
+  it, hidden ones too; `form_get` says each entry's name, and a table's own bar with the table.
 - **Performance measurement.** *Debug → Performance measurement* times every client call and every line of script
   the attached application runs, in every session, until the item is unchecked. A tab then opens with the calls by
   kind — how often, how long, how much of it was not script, the bytes both ways — each with the lines it ran, then
@@ -544,6 +545,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A control's property refuses a value it cannot take.** `Controls.Logo.Picture = Undefined`, or any value a property
   does not read as its own, changed nothing and said nothing; now the script stops there, saying which property would
   not take it.
+- **A command on a bar drawn pressed.** A command bar item's new `Checked` draws it pressed on the bar and ticked in a
+  menu, in both clients: a command that turns a mode on and off - goods only, show analogues, view only - shows that the
+  mode is on. It is set in the designer's inspector for how the form opens, and by the form's code when the mode
+  changes (`CommandBar.ViewOnly.Checked = True`); a press only runs the command.
 - **A table without its grid lines.** A table's new `HorizontalLines` and `VerticalLines`, both on as before, switch
   off the line between two rows and the line between two columns, each by itself: a list of names reads as a list, a
   table of one or two columns stands unboxed. The header and the footer keep their own lines, the current row and cell
@@ -796,23 +801,76 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A form field says how its value is chosen, over what its attribute says.** A text field and a
   table column have `QuickChoice` (Auto — as the type says, Use, Don't use) and `ChoiceFoldersAndItems`
   (Auto — as the attribute's Select says, Items, Folders, Folders and items), and in the `Choice`
-  category the attribute's own two: `TypeLink` and `ChoiceParameters`. A form's attribute has none:
-  one reached through the dot cannot be edited, so the control is the one place a link on a form is
-  set. The form is their source — they name its attributes and the fields of what each holds. The
+  category the attribute's own three: `TypeLink`, `ChoiceParameterLinks` and `ChoiceParameters`. A form's
+  attribute has none: one reached through the dot cannot be edited, so the control is the one place a link on a form
+  is set. A field's name the form's paths — its attributes and the fields of what each holds, through any of them,
+  read in the form; a table column's name the cells of its row and the header above it, read where it stands. The
   field's rows narrow the list over the bound field's: a row for the same parameter replaces that
   one, the others are added. A value written into the field is narrowed by its link by type. A value
   typed or chosen into a field or a cell empties the fields whose links name it, unless the row says
-  Keep — the cell of a column in the row being edited; a module writing the attribute empties
-  nothing. MCP:
-  `form_set {control, property: "ChoiceParameters", value: {"Owner": "Counterparty"}}`, in the shape
-  `metadata_set_choice` takes.
+  Keep — the cell of a column in the row being edited, and a column linked to a header field in every row; a module
+  writing the attribute empties nothing. MCP:
+  `form_set {control, property: "ChoiceParameterLinks", value: {"Owner": "Counterparty"}}`, in the shape
+  `metadata_set_choice` takes; a name it does not know is refused with the control's name and the fields it may take.
 - **MCP: `form_add` puts a command on a command bar**, as a drop onto the bar in the editor does - until now only
   the editor could. `{class: "CommandBarItem", parent: <table>, path: "PrintInvoice"}` adds it to that table's bar,
   without `parent` to the form's; the command is named as `form_bind` names a button's, and the item walks it before
   the form is stored.
+- **Choice parameters: a list narrowed by a fixed value.** An attribute, a form's field and a table column have
+  *Choice parameters* (`ChoiceParameters`) beside the links, now *Choice parameter links* (`ChoiceParameterLinks`):
+  a row is a field of what is chosen and the value it must hold — only warehouses of one kind, only what is not marked
+  for deletion — with no form attribute set from code to hold the constant. A value is held for a Boolean, an
+  enumeration member, a number, a string, a date, or a reference — one its application declares: an empty
+  reference or a predefined item, kept as the declaration and made a value where the list is narrowed. A link of the
+  same field wins where its field is filled, the fixed value stands where it is empty; a field's own row replaces its
+  attribute's row of the same parameter and the others stand, as with links. The value is kept to the field's type
+  and qualifiers, and the row goes once the field no longer holds it (retyped, say). The studio's window is laid out
+  as a filter's: the available fields on the left
+  (a composite field's types as nodes), carried over by a double-click, a drag or *Add*; on the right the field and
+  its *Value*, chosen as a filter's value is — a field of more than one type asks which first, a reference in the
+  studio's window of declared values.
+  MCP: `metadata_set_choice {id, values: {"Kind": "Goods", "DeletionMark": false, "Parent": "Services"}}` (a
+  predefined item by its name), `form_set` of `ChoiceParameters` in the same shape, read back so, `null` the field's
+  empty value. Links stored in a base under the old name are read as choice parameters and dropped: set them again
+  as links.
+  An attribute's links and parameters are offered the fields of the record it stands in, as the record lists them:
+  its reference (*Ref*) among them, and from a tabular section's column the row's cells first, the header's spelled
+  `Ref.<Field>`. A catalog made subordinate no longer gets an Owner link by itself: add it in the window.
+  A link may take its value from a field any number of hops deep, through a reference beside the field: MCP takes
+  the name by the dot (`Counterparty.Region`), and the window shows such a row under that name. A field changed clears
+  the links read through it as well. A hop deleted on the way drops the row; an empty reference on the way narrows the
+  list by the empty value, as a direct link does.
+  The script help has `Field.ChoiceParameterLinks` and `TableColumn.ChoiceParameterLinks` (the links' parameter
+  names), and `ChoiceParameters` there is the fixed values (`Kind (Goods)`); the assistant's `choice-links` pattern
+  and `metadata_set_choice` name the three properties and say how a form's field sets its own.
+- **An attribute says which form its choice opens.** An attribute referring to one type has *Choice form*
+  (`ChoiceForm`) in its `Choice` category: one of that type's forms, opened wherever a value is chosen into the
+  attribute — every input field and table column bound to it, unless the control names a choice form of its own.
+  Empty: the type's default choice form. A form left over from a type the attribute no longer has opens nothing of
+  its own. MCP sets it by the form's name and clears it with an empty value, as the inspector clears it by empty text
+  — so any list property that may hold none; an enumeration still refuses an empty value. The attribute, a field and
+  a column offer the forms the same way and show the property only where they refer to exactly one type — a field
+  bound to nothing by the type it holds itself.
 
 ## Fixes
 
+- **A field's and a column's own choice form opens.** *Choice form* on an input field or a table column was kept and
+  written, but the type's default form opened instead: the form was looked up among the application's top-level
+  objects, where a form never stands. It opens now, before the bound attribute's.
+- **MCP: `choice_preview` fills a neighbour in the row.** On a tabular section's column, or on a register's field kept
+  in a record set, a neighbour standing in the same row was refused even of its own type (`'Kind' did not take …`): in
+  the studio a row's cell took no write and read its column's empty value, a rule kept for the studio's shape of a
+  row, which has no data. A row added in the studio is read and written as a row now; the shape answers as before.
+- **A register's field added in the studio is seen by its record.** The studio asks a register's questions of one
+  record set it keeps for the register, and that set knew its fields as they stood when it was made: a dimension or a
+  resource added since was neither listed among the neighbours a link may name nor read, so `choice_preview` on it
+  gave no parameters at all, and every record asked about left one more line in it. The set starts as its register
+  stands each time it is made anew - its fields read again, no lines kept.
+- **Single-user mode refused in time is not kept by the one that asked.** When the session registry took longer
+  than five seconds to answer - as it does while it makes sure a program closed a moment ago is really gone - the
+  apply was refused, and the registry then granted the mode anyway, to nobody waiting. The studio kept it until it
+  closed: every later login, an assistant's `client_call` among them, was refused with "single-user mode is held by
+  another session (user '')" while the studio was alone in the base. A grant that comes after the wait is given back.
 - **A read made for a user is read under that user's rights.** A list's next page and a report composed over MCP
   are read on a connection of their own, and that read had no user: no user under no role is full access, so an
   assistant's `compose_run` saw every row, past the rights and the role's row restriction alike. It now answers the
@@ -1171,10 +1229,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **`ChoiceDataGetProcessing` is told what the field narrows the choice by.** `Parameters.Filter` holds the field's
   choice parameters, so a procedure that fills the list itself offers only what the field admits. It was told the
   typed text alone.
-- **The designer's choice parameters dialog shows the parameter picked in a row, and the form wizard opens with a
+- **The designer's choice parameter links dialog shows the parameter picked in a row, and the form wizard opens with a
   kind checked.** A drop-down list showed its first item without choosing it, and a group of radio buttons came up
   with none on.
-- **MCP: `form_set` of `ChoiceParameters` refuses a row the designer's dialog would not offer**, and names the
+- **MCP: `form_set` of `ChoiceParameterLinks` refuses a row the designer's dialog would not offer**, and names the
   parameters it would.
 
 - **`ThisForm.<attribute> = value` writes into the attribute.** It overwrote the attribute's own entry,
@@ -1480,3 +1538,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
   report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
   the line.
+- **An enumeration's member is found by its name before the application is applied.** A member added in the studio
+  was looked for among the enumeration's rows in the database, which hold the members of the application last
+  applied, so MCP refused it by name (`'Goods' is not a ...`) and a switch over the enumeration listed none of it.
+  Members are found among the ones declared: the name written first, then what each reads as; a list of them comes
+  in the order they are written in.

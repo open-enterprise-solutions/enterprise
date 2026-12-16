@@ -230,6 +230,25 @@ TEST_F(TabularEnumPersist, FindValue_OnAnEmptyTypedEnumCell_FindsTheMemberByName
 	EXPECT_EQ(candidates.front().GetString(), wxT("Vat10"));
 }
 
+// …and one the table does not hold yet: added to the application after its rows were written, as a member is in the
+// studio until the application is applied (the #773 run, 2026-12-15: "'Goods' is not a EnumerationRef.TmpKinds"). The
+// members are declared, so they are found among the declarations (GenerateDataDesc), and the name the author wrote
+// comes before a member it is only a part of.
+TEST_F(TabularEnumPersist, FindValue_AMemberTheTableDoesNotHoldYet_IsFoundByItsName) {
+	ibValueMetaObjectEnum* vat1 = dynamic_cast<ibValueMetaObjectEnum*>(
+		cfg->CreateMetaObject(g_metaEnumCLSID, vatRates, false));
+	ASSERT_NE(vat1, nullptr);
+	vat1->SetName(wxT("Vat1"));
+
+	const ibValue empty(ibValueReferenceDataObject::Create(vatRates));
+	std::vector<ibValue> candidates;
+	ASSERT_TRUE(empty.FindValue(wxT("Vat1"), ibChoiceCondition(), candidates))
+		<< "a member the table does not hold was looked for in the table";
+	ASSERT_EQ(candidates.size(), 2u) << "Vat1 by its name, then Vat10 it is a part of";
+	EXPECT_TRUE(candidates[0].CompareValueEQ(ibValue(ibValueReferenceDataObject::Create(vatRates, vat1->GetGuid()))));
+	EXPECT_TRUE(candidates[1].CompareValueEQ(ibValue(ibValueReferenceDataObject::Create(vatRates, vat10->GetGuid()))));
+}
+
 
 // =============================================================================
 // #876: a switch over an enumeration whose first item is "All" - the type's empty value, which turns a filter off.

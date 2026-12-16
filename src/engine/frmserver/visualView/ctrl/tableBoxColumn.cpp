@@ -84,6 +84,11 @@ const ibChoiceTypeLinkDescription& ibColumnViewProvider::GetTypeLink() const
 	return m_column->ibControlFrame::GetTypeLink();
 }
 
+const ibChoiceParameterLinksDescription& ibColumnViewProvider::GetChoiceParameterLinks() const
+{
+	return m_column->ibControlFrame::GetChoiceParameterLinks();
+}
+
 const ibChoiceParametersDescription& ibColumnViewProvider::GetChoiceParameters() const
 {
 	return m_column->ibControlFrame::GetChoiceParameters();
@@ -451,7 +456,7 @@ bool ibValueModelTableBoxColumn::SetControlValue(const ibValue& varControlVal)
 	// the column's own link by type (#616), as a form field's is (ibValueField::SetControlValue).
 	ibValue value = varControlVal;
 	ibValue adjusted;
-	if (ibChoiceLinkResolver::Adjust(ibChoiceHolder(m_formOwner), GetTypeLink(), varControlVal, adjusted))
+	if (ibChoiceLinkResolver::Adjust(GetChoiceHolder(), GetTypeLink(), varControlVal, adjusted))
 		value = adjusted;
 
 	ibValue before;
@@ -476,8 +481,11 @@ bool ibValueModelTableBoxColumn::SetControlValue(const ibValue& varControlVal)
 // The row it is editing is its table's current one — so is where it stands (ibValueModelTableBox::GetChoiceHolder).
 ibChoiceHolder ibValueModelTableBoxColumn::GetChoiceHolder() const
 {
-	if (const ibValueModelTableBox* const tableBox = GetOwner())
-		return tableBox->GetChoiceHolder();
+	if (const ibValueModelTableBox* const tableBox = GetOwner()) {
+		ibChoiceHolder holder = tableBox->GetChoiceHolder();
+		holder.m_path = GetSourceDesc();   // where the column stands: its cell in any row is the leaf
+		return holder;
+	}
 	return m_formOwner != nullptr ? ibChoiceHolder(m_formOwner->GetSourceObject()) : ibChoiceHolder();
 }
 
@@ -495,6 +503,11 @@ ibSelectMode ibValueModelTableBoxColumn::GetChoiceSelectMode() const
 const ibChoiceTypeLinkDescription& ibValueModelTableBoxColumn::GetTypeLink() const
 {
 	return m_provider->GetTypeLink();
+}
+
+const ibChoiceParameterLinksDescription& ibValueModelTableBoxColumn::GetChoiceParameterLinks() const
+{
+	return m_provider->GetChoiceParameterLinks();
 }
 
 const ibChoiceParametersDescription& ibValueModelTableBoxColumn::GetChoiceParameters() const

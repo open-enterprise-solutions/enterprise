@@ -15,6 +15,7 @@
 #include "backend/session/session.h"
 #include "backend/system/value/valueType.h"          // ibValueTypeDescription / g_valueTypeDescriptionCLSID
 #include "backend/choiceLinkResolver.h"               // what narrows this choice — type and conditions
+#include "backend/tabularDataObject.h"                // a table's rows — a column emptied in each under a changed header
 #include "backend/metaCollection/metaObject.h"                      // the metaobject a choice opens
 #include "frmserver/win/dlgs/selectPredefined.h"   // ibShowPredefinedSelector — the studio's declared values
 #include "frmserver/win/dlgs/typeSelector.h"       // ibShowTypeSelector — a type description edited
@@ -98,17 +99,56 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 	const ibCtorMetaValueType* so = metaData != nullptr ? metaData->GetTypeCtor(clsid) : nullptr;
 	if (so != nullptr && so->GetMetaTypeCtor() == ibCtorObjectMetaType_Reference) {
 		if (const ibValueMetaObject* metaObject = so->GetMetaObject()) {
-			// ⭐ WHAT THE FORM IS MADE WITH: which form the author picked, and — as one named part of
-			// it — the choice. The condition goes in WHOLE, empty or not: "nothing narrows this" is a
-			// condition with nothing in it, and the list asks the same question of both.
+			// ⭐ WHAT THE FORM IS MADE WITH: which form opens, and — as one named part of it — the choice. The
+			// form: the control's own Choice form, else the one the bound field declares (an attribute's, asked of
+			// the holder by the binding's leaf, as the select mode is), else the metaobject's own; each is a form of
+			// what the field refers to now, or none (ibPropertyChoiceForm). The condition goes in WHOLE, empty or
+			// not: "nothing narrows this" is a condition with nothing in it, and the list asks the same question of
+			// both.
+			const ibValueMetaObject* form = choiceForm;
+			if (form == nullptr) {
+				const ibAppMetaId declared = factory->GetChoiceHolder().GetChoiceForm(factory->GetSourceDesc().GetLeaf());
+				form = declared.IsOk() ? metaData->FindAnyObjectByFilter(declared, true) : nullptr;   // a form is its owner's child
+			}
 			const ibFormRequest request(
-				choiceForm != nullptr ? choiceForm->GetName() : ibString(),
+				form != nullptr ? form->GetName() : ibString(),
 				ibCreateRequest(factory->GetChoiceSelectMode(), condition));
 			return metaObject->ProcessChoice(ownerValue, request);
 		}
 	}
 	return false;
 }
+
+namespace {
+
+// The columns standing in this row's table whose own links read the edited field, emptied in the row: each narrowed by its
+// own link, else its row's empty value of its type, written through the row's hop gate — and the cells chosen within an
+// emptied one go after it. One already empty is not written again, which is where a chain that names itself stops.
+void ClearInRow(ibValueForm* form, ibChoiceHolder& line, const ibSourceDescription& edited)
+{
+	for (ibValueControl* control : form->GetControlList()) {
+		const ibChoiceHolder standing = control->GetChoiceHolder();
+		if (standing.m_table != line.m_table || !standing.m_path.IsOk())
+			continue;   // not a column of this table
+		const ibChoiceTypeLinkDescription& link = control->GetTypeLink();
+		if (!ibChoiceLinkResolver::IsLinked(link, control->GetChoiceParameterLinks(), edited))
+			continue;
+
+		const ibSourceId field = standing.m_path.GetLeaf();   // the column's cell in the row: its binding's leaf
+		const ibSourceDescription at(field);
+		ibValue cleared;
+		if (!ibChoiceLinkResolver::Adjust(line, link, ibValue(), cleared))
+			cleared = line.m_table->AdjustValue(field, ibValue());
+		ibValue current;
+		if (line.GetValue(at, current) && current.GetClassType() == cleared.GetClassType() && current == cleared)
+			continue;
+
+		line.SetValue(field, cleared);
+		ClearInRow(form, line, at);
+	}
+}
+
+} // namespace
 
 void ibTypeControlFactory::ClearLinked(ibControlFrame* changed, const ibValue& before) const
 {
@@ -123,10 +163,39 @@ void ibTypeControlFactory::ClearLinked(ibControlFrame* changed, const ibValue& b
 	if (after.GetClassType() == before.GetClassType() && after == before)
 		return;
 
+	// A field's links name the form's paths — the edited one by its whole path; a column's name its row's, the edited
+	// field by its leaf, read only by a column standing in the same place: in the same row, or in a row under the header
+	// the edited field stands in.
 	const ibSourceDescription& edited = GetSourceDesc();
+	const ibSourceDescription leaf(edited.GetLeaf());
+	const ibChoiceHolder holder = GetChoiceHolder();
+	std::vector<ibTabularDataObject*> under;
 	for (ibValueControl* control : form->GetControlList()) {
-		if (control != changed && ibChoiceLinkResolver::IsLinked(control->GetTypeLink(), control->GetChoiceParameters(), edited))
+		if (control == changed)
+			continue;
+		const ibChoiceTypeLinkDescription& link = control->GetTypeLink();
+		const ibChoiceParameterLinksDescription& links = control->GetChoiceParameterLinks();
+		bool linked = ibChoiceLinkResolver::IsLinked(link, links, edited);
+		if (!linked && ibChoiceLinkResolver::IsLinked(link, links, leaf)) {
+			const ibChoiceHolder standing = control->GetChoiceHolder();
+			linked = standing.m_table != nullptr && standing.m_table == holder.m_table;
+			if (!linked && standing.m_table != nullptr && holder.m_table == nullptr && standing.m_source == holder.m_source &&
+				std::find(under.begin(), under.end(), standing.m_table) == under.end())
+				under.push_back(standing.m_table);
+		}
+		if (linked)
 			control->SetControlValue();
+	}
+
+	// ⭐ A COLUMN CHOSEN WITHIN A FIELD OF THE HEADER, EMPTIED IN EVERY ROW — the header changed, and every line chose
+	// under the old one; the current row alone would leave the rest naming what the header no longer does. The record's
+	// own links do the same (ibChoiceLinkResolver::ClearLinked, #650); these are the columns' own.
+	for (ibTabularDataObject* table : under) {
+		for (long row = 0; row < table->GetRowCount(); ++row) {
+			ibChoiceHolder line(table, table->GetItem(row));
+			line.m_source = holder.m_source;   // a cell's link may read the header, as GetValue reads it
+			ClearInRow(form, line, leaf);
+		}
 	}
 }
 
@@ -194,7 +263,7 @@ ibSelectMode ibTypeControlFactory::GetChoiceSelectMode() const
 // narrowed by exactly what the person can see beside the field they are filling.
 ibChoiceCondition ibTypeControlFactory::GetChoiceCondition() const
 {
-	return ibChoiceLinkResolver::Resolve(GetChoiceHolder(), GetSourceDesc().GetLeaf());
+	return ibChoiceLinkResolver::Resolve(GetChoiceHolder(), GetSourceDesc().GetLeaf(), GetTypeDesc());
 }
 
 ibClassId ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const ibTypeDescription& typeDescription)

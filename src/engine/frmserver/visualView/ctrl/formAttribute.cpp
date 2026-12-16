@@ -11,6 +11,7 @@
 #include "backend/system/value/valueType.h"                 // ibValueTypeDescription::AdjustValue
 #include "core/description/compositionDescription.h"        // ibCompositionDescription (list settings form)
 #include "backend/tabularModel.h"                        // ibValueModel (table-source check)
+#include "backend/choiceHolder.h"                        // ibChoiceHolder — where a bound field stands (GetChoiceHolder)
 #include "core/description/typeDescription.h"                          // ibTypeDescription::GetFirstClsid (value materialise)
 #include "backend/system/systemManager.h"                    // ibValueSystemFunction::Message — the filling check reports
 #include "backend/metaData.h"                                // GetTypeCtor
@@ -539,6 +540,28 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSour
 		}
 	}
 	return !out.empty();
+}
+
+// ⭐ THE SOURCE A BOUND FIELD STANDS IN — the form for a field of its own; deeper, whatever the path reaches a hop short
+// of the leaf, read through the door the field reads its value by. The control asked it of itself until it moved here.
+ibChoiceHolder ibValueForm::GetChoiceHolderByPath(const ibSourceDescription& path)
+{
+	ibChoiceHolder holder(this);
+	holder.m_path = path;   // where the field itself stands: its neighbours are told from it by this
+	if (path.GetHopCount() == 1)
+		return holder;
+	ibSourceDescription above = path;
+	if (above.IsOk())
+		above.m_listSource.pop_back();   // every hop but the leaf
+	ibValue level;
+	ibSourceDataObject* standing = nullptr;
+	if (!above.IsOk() || !GetValueByAttributePath(above, level) || !level.ConvertToValue(standing)) {
+		holder.m_source = GetSourceObject();
+		return holder;
+	}
+	holder.m_source = standing;
+	holder.m_held = level;   // a source made on the way (an empty reference's twin) lives as long as the holder
+	return holder;
 }
 
 bool ibValueForm::GetValueByAttributePath(const ibSourceDescription& desc, ibValue& result) const

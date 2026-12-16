@@ -4,6 +4,7 @@
 #include "core/inputMask.h"                 // ibInputMask — what can be typed into a cell
 #include "backend/backend_exception.h"      // ibCoreException — a value of a type the application lacks
 #include "backend/choiceLinkResolver.h"     // ibChoiceLinkResolver — an Input's own choice parameters read
+#include "backend/choiceHolder.h"           // ibFieldReferenceTypes — what the column refers to, as the attribute asks it
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
 #include "backend/metadataSerialization.h"  // ibDeserializeValue — a value the client sent with its type
@@ -13,39 +14,6 @@
 //****************************************************************************
 //*                                 Input                                    *
 //****************************************************************************
-
-bool ibColumnViewInput::GetChoiceForm(ibPropertyList* property)
-{
-	const ibValueModelTableBoxColumn* const column = GetColumn();
-	const ibMetaData* const metaData = GetMetaData();
-	if (metaData == nullptr)
-		return true;
-
-	const ibValueMetaObjectRecordDataRef* metaObject = nullptr;
-	if (!column->GetSourcePath().empty()) {
-		// The bound field resolved through the source explorer (WalkSource), not the form's own metaobject: a dotted
-		// path's leaf — or a value-table / dynamic-list column with no backing metaobject — is missed by a source-scoped
-		// FindAnyObjectByFilter.
-		const ibBackendSourceColumn* attribute = column->WalkSource(column->GetSourceDesc());
-		if (attribute != nullptr) {
-			const ibCtorMetaValueType* so = metaData->GetTypeCtor(attribute->GetTypeDesc().GetFirstClsid());
-			if (so != nullptr)
-				metaObject = dynamic_cast<const ibValueMetaObjectRecordDataRef*>(so->GetMetaObject());
-		}
-	}
-	else {
-		const ibCtorMetaValueType* so = metaData->GetTypeCtor(column->GetFirstClsid());
-		if (so != nullptr)
-			metaObject = dynamic_cast<const ibValueMetaObjectRecordDataRef*>(so->GetMetaObject());
-	}
-
-	if (metaObject != nullptr) {
-		for (auto form : metaObject->GetFormArrayObject())
-			property->AppendItem(form->GetSynonym(), form->GetAppMetaId(), form->GetClassType(), form);
-	}
-
-	return true;
-}
 
 ibInputMask ibColumnViewInput::GetMask() const
 {
@@ -109,12 +77,13 @@ ibSelectMode ibColumnViewInput::GetChoiceSelectMode() const
 	return ibColumnViewProvider::GetChoiceSelectMode();
 }
 
-// …and its own rows over its field's, read in the form (#616).
+// …and its own rows over its field's, read where the column stands (#616): its row, the header above it.
 ibChoiceCondition ibColumnViewInput::GetChoiceCondition() const
 {
 	const ibValueModelTableBoxColumn* const column = GetColumn();
-	return ibChoiceLinkResolver::Resolve(column->GetChoiceHolder(), column->GetSourceDesc().GetLeaf(), GetChoiceParameters(),
-		ibChoiceHolder(column->GetOwnerForm()));
+	const ibChoiceHolder holder = column->GetChoiceHolder();
+	return ibChoiceLinkResolver::Resolve(holder, column->GetSourceDesc().GetLeaf(), column->GetTypeDesc(),
+		GetChoiceParameterLinks(), GetChoiceParameters(), holder);
 }
 
 // ⭐ THE SAME DOOR A TYPED VALUE GOES THROUGH (SetControlValue), as on a form's field.
@@ -215,11 +184,12 @@ void ibColumnViewInput::OnSelectButtonPressed()
 	if (!standardProcessing.GetBoolean())
 		return;
 
-	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the metaobject's own).
-	const ibAppMetaId formId = m_propertyChoiceForm->GetValueAsInteger();
+	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the attribute's, else the
+	// metaobject's own).
+	const ibAppMetaId formId = m_propertyChoiceForm->GetValueAsMetaId();
 	const ibMetaData* const metaData = GetMetaData();
 	const ibValueMetaObject* choiceForm = (formId.IsOk() && metaData != nullptr)
-		? metaData->FindAnyObjectByFilter(formId) : nullptr;
+		? metaData->FindAnyObjectByFilter(formId, true) : nullptr;   // a form is its owner's child, not a root's
 	ibTypeControlFactory::ChooseValue(column, choiceForm);
 }
 
@@ -254,16 +224,12 @@ void ibColumnViewInput::OnClearButtonPressed()
 void ibColumnViewInput::OnPropertyRefresh()
 {
 	const ibValueModelTableBoxColumn* const column = GetColumn();
-	const ibMetaData* const metaData = GetMetaData();
 
-	// A choice form can only be offered when the column points at ONE reference type.
-	bool hasChoice = false;
-	if (metaData != nullptr && column->GetClsidCount() == 1) {
-		const ibCtorMetaValueType* so = metaData->GetTypeCtor(column->GetFirstClsid());
-		hasChoice = so != nullptr
-			&& so->GetMetaTypeCtor() == ibCtorObjectMetaType::ibCtorObjectMetaType_Reference;
-	}
-	HideProperty(m_propertyChoiceForm, !hasChoice);
+	// A choice form is a form of the ONE thing the column refers to — asked as the attribute and the form list ask it
+	// (ibFieldReferenceTypes), not of the type a second way.
+	ibPropertyChoiceList targets;
+	ibFieldReferenceTypes(this, targets);
+	HideProperty(m_propertyChoiceForm, targets.GetCount() != 1);
 
 	// How a reference is picked — only where the column holds a reference.
 	bool hasReference = false;
@@ -272,15 +238,8 @@ void ibColumnViewInput::OnPropertyRefresh()
 	HideProperty(m_propertyQuickChoice, !hasReference);
 	HideProperty(m_propertyChoiceFoldersAndItems, !hasReference);
 	// …and what narrows its list (#616). The link by type stays, as an attribute's does.
+	HideProperty(m_propertyChoiceParameterLinks, !hasReference);
 	HideProperty(m_propertyChoiceParameters, !hasReference);
-}
-
-// THE COLUMN'S SOURCE CHANGED — the choice form is one of its type's forms: the list is read afresh for the type, and the
-// property set again to its own answer — the form where it is still among them, none where it is not.
-void ibColumnViewInput::OnViewChanged()
-{
-	m_propertyChoiceForm->FillList();
-	m_propertyChoiceForm->SetValue(m_propertyChoiceForm->GetValueAsInteger());
 }
 
 //*******************************************************************
@@ -298,6 +257,7 @@ bool ibColumnViewInput::ReadData(const ibDataNode& node)
 	m_propertyQuickChoice->SetNodeValue(node.GetProperty(m_propertyQuickChoice->GetName()));
 	m_propertyChoiceFoldersAndItems->SetNodeValue(node.GetProperty(m_propertyChoiceFoldersAndItems->GetName()));
 	m_propertyTypeLink->SetNodeValue(node.GetProperty(m_propertyTypeLink->GetName()));
+	m_propertyChoiceParameterLinks->SetNodeValue(node.GetProperty(m_propertyChoiceParameterLinks->GetName()));
 	m_propertyChoiceParameters->SetNodeValue(node.GetProperty(m_propertyChoiceParameters->GetName()));
 	m_propertySelectButton->SetNodeValue(node.GetProperty(m_propertySelectButton->GetName()));
 	m_propertyClearButton->SetNodeValue(node.GetProperty(m_propertyClearButton->GetName()));
@@ -324,6 +284,7 @@ bool ibColumnViewInput::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyQuickChoice->GetName(), m_propertyQuickChoice->GetNodeValue());
 	node.SetProperty(m_propertyChoiceFoldersAndItems->GetName(), m_propertyChoiceFoldersAndItems->GetNodeValue());
 	node.SetProperty(m_propertyTypeLink->GetName(), m_propertyTypeLink->GetNodeValue());
+	node.SetProperty(m_propertyChoiceParameterLinks->GetName(), m_propertyChoiceParameterLinks->GetNodeValue());
 	node.SetProperty(m_propertyChoiceParameters->GetName(), m_propertyChoiceParameters->GetNodeValue());
 	node.SetProperty(m_propertySelectButton->GetName(), m_propertySelectButton->GetNodeValue());
 	node.SetProperty(m_propertyClearButton->GetName(), m_propertyClearButton->GetNodeValue());

@@ -11,7 +11,7 @@
 // element, an enumeration member.
 //
 // It asks the desktop's two questions: WHICH TYPE, through the same "Select data type" list every other road opens —
-// where every reference the declaration admits stands as ONE technical entry (`CompositionPredefinedValue`) — and then
+// where every reference the declaration admits stands as ONE technical entry (`PredefinedValue`) — and then
 // WHICH DECLARED VALUE, as a tree with a branch per admitted reference type. The tree is the client's window
 // (ibProtocol::ibRequest::ibKind::PredefinedSelector): the values are numbered here, and the number is the answer.
 ////////////////////////////////////////////////////////////////////////////

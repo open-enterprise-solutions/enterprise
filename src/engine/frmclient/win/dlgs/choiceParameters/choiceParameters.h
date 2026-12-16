@@ -1,166 +1,111 @@
-﻿#ifndef __CHOICE_PARAMETERS_DLG_H__
+#ifndef __CHOICE_PARAMETERS_DLG_H__
 #define __CHOICE_PARAMETERS_DLG_H__
 
-// The visual editor for ibChoiceParametersDescription — what is shown in the list when this field is
-// chosen into. A row says three things: which parameter of the target it fills, where its value comes
-// from, and what becomes of an already chosen value when that source changes.
+// THE CHOICE PARAMETERS — the window of a field's fixed conditions (the server's ibPropertyChoiceParameters, #773): a row a
+// field of what is chosen, `Filter.<field>`, and the value it must hold — only warehouses of one kind, only what is not
+// marked for deletion. Its companion beside it edits the links, whose value comes from a field (choiceParameterLinks.h).
 //
-// It edits a BUFFER, not the property: the description is copied in when the dialog opens and written
-// back only on OK, so Cancel really cancels — the shape the schedule editor beside it uses.
+// It edits a BUFFER, not the property: the rows are copied in when the window opens and written back only on OK, so
+// Cancel really cancels — the shape of its companion's.
 //
-// ⭐ ON THE HOUSE GRID, AND EDITED IN THE CELL. Both panes are ibDataViewCtrl over the constructor's
-// own ibQueryGridModel — the model whose header says it exists to be the one grid model for every
-// plain list. Two consequences, and the second is the point: a field is drawn with its own PICTURE, so
-// a row reads as the kind of thing it is; and the Field and On-change cells drop down IN PLACE, so the
-// two boxes that used to sit under the table are gone (Max, 2026-09-23: "dataview + attribute icons,
-// edited — the editor inside").
+// ⭐ LAID OUT AS A FILTER IS (Max, 2026-12-15: "as in the filter"), its window ibFilterEditor: the available fields on the
+// left, carried over to the right by a double-click, a drag or the toolbar; the rows on the right, the value chosen in
+// its cell. The fields are the server's catalogue — those of what this one refers to that hold a fixed value, each with
+// the type it is held in (the row's Targets, ibChoiceParameterType); a composite field's types are nodes, their fields
+// under them. A field the server gives no type for holds no fixed value (ibIsChoiceParameterType there).
 //
-// ⭐ NOTHING IS TYPED HERE. Both halves of a row are chosen from lists the BACKEND property answers
-// (ibPropertyChoiceParameters), because the studio knows the target's fields and this field's
-// neighbours at that moment, and a name typed by hand that matches nothing applies nothing while
-// saying nothing about it (docs/private/choice-links.md § 2a).
-//
-// 🛑 AND THE LISTS IT ANSWERED ARE KEPT, not asked for and thrown away. The first cut drew each row by
-// looking the parameter's NAME up again in the application — which finds no PREDEFINED field (Ref,
-// Data version, Code, Parent are not ordinary metaobjects), so every row read as a bare "Filter." and
-// the used ones were never taken off the offer. The catalogue below IS that answer, held: one source
-// for the name, the picture and the filtering, so the three cannot disagree.
-//
-// The old desktop's, over the client's row. ITS CATALOGUE IS THE SERVER'S — the
-// target's types and their fields, this field's neighbours, what each could fill: every list is a walk over the
-// application, written on the row (its Targets and Sources). A row without them would read every field as one that
-// refers to nothing, so the row opens the window only when it has them (advpropChoiceLink.cpp).
+// ⭐ THE VALUE IS EDITED THROUGH THE DOOR A FILTER'S VALUE IS: the row-value cell, typed by the row's field
+// (ibRowValueCellRenderer) — a field of more than one type asks which first, then a number in its mask, a date on its
+// calendar, an enumeration's member and a Boolean chosen, a reference's value among those its application declares — the
+// studio's own window (ibShowPredefinedSelector), opened by the frame (ibFrontendMainFrame::ChooseValue). A value is read
+// as the server names it, where its type lists it (the row's Values).
 
 #include "deskgui/univ/dialog.h"
-#include "deskgui/univ/ctrl/button.h"
-#include "deskgui/univ/ctrl/staticText.h"
+#include "deskgui/univ/ctrl/treeCtrl.h"
 
-#include <map>
+#include <utility>
+#include <vector>
 
 #include "frmclient/frmclient.h"   // FRMCLIENT_API
-#include "deskgui/univ/dataview/dataview.h"
+#include "frmclient/backend/compiler/value.h"   // ibValue — a listed value, compared to a row's
 #include "core/description/choiceLinkDescription.h"
+#include "core/description/typeDescription.h"
 
 class FRMCLIENT_API ibBackendProperty;
 
 class ibDialogChoiceParameters : public ibDialog {
 public:
 
-	ibDialogChoiceParameters(wxWindow* parent, ibBackendProperty* property,
-		const ibChoiceParametersDescription& params);
-	~ibDialogChoiceParameters();   // out of line — its models are held by a forward-declared type
+	ibDialogChoiceParameters(wxWindow* parent, ibBackendProperty* property, const ibChoiceParametersDescription& params);
+	~ibDialogChoiceParameters();   // out of line — its model is held by a forward-declared type
 
-	// The edited value — read after ShowModal() returns wxID_OK.
+	// ⭐ OK GOES THROUGH OR IT REFUSES, on a row with no value — see the .cpp.
+	virtual bool Validate() override;
+
+	// The edited rows — read after ShowModal() returns wxID_OK.
 	const ibChoiceParametersDescription& GetParameters() const { return m_params; }
 
-	// The studio entry: open the editor against a parameters property and hand back whether the rows
-	// changed. Mirrors ibDialogJobSchedule::ShowScheduleDialog.
-	static bool ShowChoiceParametersDialog(ibBackendProperty* property,
-		ibChoiceParametersDescription& params);
-
-	// ⭐⭐ OK GOES THROUGH OR IT REFUSES, and a row with no parameter is what it refuses on. Such a row
-	// names nothing, so it would narrow nothing and sit in the table looking like a setting — the
-	// silently-wrong-value class this whole arc exists to avoid. The refusal names the row and puts the
-	// cursor on it, because "something is wrong somewhere" is not an answer (Max, 2026-09-23: "the name
-	// must always be filled — either complain at once, or do not let it be saved").
-	virtual bool Validate() override;
+	// The studio's entry: the window over a ChoiceParameters property, and whether its rows changed. Mirrors
+	// ibDialogChoiceParameterLinks::ShowChoiceParameterLinksDialog.
+	static bool ShowChoiceParametersDialog(ibBackendProperty* property, ibChoiceParametersDescription& params);
 
 private:
 
-	// ONE OFFERED THING — what it is called, what it is drawn as, and what it means. A parameter is
-	// named by id (a field of the target, its application's metaId — core/appMetaId.h); a source by PATH, because a neighbour may be
-	// a column of a tabular section and a number would name the leaf while losing the way to it (its id: its row).
+	// WHAT A FIELD BELONGS TO — a type this one refers to, a node of the left pane when there is more than one.
+	struct ibTarget {
+		wxString m_label;
+		wxIcon   m_icon;
+	};
+	// A FIELD A ROW MAY NAME — as the server offered it: its id, the type it is a field of (m_targets), its word in the
+	// Field cell and in the left pane, its picture, the type its value is held in, and what that type lists, each named.
 	struct ibOffered {
-		std::int64_t        m_id = 0;
-		ibSourceDescription m_path;
-		wxString            m_label;
-		wxIcon              m_icon;
+		ibAppMetaId          m_id;
+		size_t               m_target = 0;
+		wxString             m_label;
+		wxString             m_field;
+		wxIcon               m_icon;
+		ibTypeDescription    m_type;
+		std::vector<ibValue> m_values;
+		wxArrayString        m_captions;
+		ibValue              m_empty;     // the type's empty value, as the server writes it: what a row given nothing holds
 	};
 
-	void BuildControls();
-	void BuildCatalogue();
+	void BuildCatalogue(ibBackendProperty* property);
+	wxWindow* BuildAvailablePane(wxWindow* parent);
+	wxWindow* BuildRowsPane(wxWindow* parent);
 
-	// The parts of the window BuildControls puts together: the attributes on the left, the rows with
-	// their order arrows on the right, and the two drags between and inside them.
-	wxSizer* BuildAvailablePane();
-	wxSizer* BuildRowsPane();
-	void BindDragAndDrop();
+	const ibOffered* Offered(const ibAppMetaId& id) const;
+	// The field a node of the left pane stands for; a type's node, none.
+	const ibOffered* OfferedAt(const wxTreeItemId& item) const;
 
-	// What a row's cell says, and a word written into one — the rows grid's reader and writer.
+	// What a row's cell says — the grid's reader.
 	wxString RowCellText(unsigned int row, unsigned int col) const;
-	bool SetRowCellText(unsigned int row, unsigned int col, const wxString& text);
+	// What a row's value reads as — the word its type lists it by, or its text as the field's type writes it.
+	wxString ValueText(const ibChoiceParameterDescription& row) const;
 
-	void FillAvailable();
 	void FillRows();
-	void ShowSelection();
-
-	// ⭐ THE TWO EDITS EVERY ROAD INTO THE TABLE MAKES — a row added from an attribute (">", a double-click,
-	// a drop) and a row moved (the arrows, a drag inside the table). Written once, so the roads cannot
-	// leave the table in two different states.
-	void AddRow(size_t available, long at);
-	void MoveRow(long from, long to);
-
-	void OnAdd(wxCommandEvent&);
-	void OnRemove(wxCommandEvent&);
-	void OnMoveUp(wxCommandEvent&);
-	void OnMoveDown(wxCommandEvent&);
-
-	// The line the right-hand grid has selected, or -1.
 	long SelectedLine() const;
 	void SelectLine(long line);
+	void EditLine(long line, unsigned int column);
 
-	// A row taking its value from this attribute, filled in as far as the catalogue can fill it.
-	ibChoiceParameterRowDescription NewRow(size_t source) const;
+	// The field carried over from the left: a new row, its value asked — or the row that names it already, selected.
+	void AddField(const ibOffered* offered);
 
-	// Which parameters this attribute could fill — the backend's answer, kept because the left pane
-	// asks it for every attribute on every refill.
-	const std::vector<ibAppMetaId>& FitsOf(size_t source) const;
+	void OnRemove();
 
-	// Open the Name cell of a row whose parameter was NOT obvious — the question, asked where it is
-	// answered. Does nothing for a row that came filled in.
-	void AskTheName(long line);
+	ibChoiceParametersDescription m_params;   // the buffer
+	const class ibMetaData*       m_metaData = nullptr;   // the field's application — the one a type is read against
+	std::vector<ibTarget>         m_targets;
+	std::vector<ibOffered>        m_offered;
+	wxIcon                        m_fieldIcon;   // the picture an ordinary field wears where the server sends none
 
-	// What the catalogue says about an id / a path / a label; null when it says nothing.
-	const ibOffered* ParameterOf(const ibAppMetaId& id) const;
-	const ibOffered* ParameterNamed(const wxString& label) const;
-	const ibOffered* SourceOf(const ibSourceDescription& path) const;
-	const ibOffered* SourceNamed(const wxString& label) const;
+	ibTreeCtrl*                                  m_available = nullptr;
+	std::vector<std::pair<wxTreeItemId, size_t>> m_availableItems;   // a field's node, its place in m_offered
+	wxTreeItemId                                 m_dragged;          // the node a drag carries — the drop reads it
 
-	ibBackendProperty*            m_property = nullptr;
-	ibChoiceParametersDescription m_params;              // the buffer
-
-	// WHAT THE PROPERTY ANSWERED, HELD — see the note at the top of this file.
-	std::vector<ibOffered> m_parameters;   // the fields of what this one refers to — offered in the NAME cell
-	std::vector<ibOffered> m_sources;      // the fields standing beside it — offered in the LEFT pane
-	wxArrayString          m_parameterWords;   // …the two as the cells' drop-downs spell them
-	wxArrayString          m_sourceWords;
-	wxString               m_targets;      // what the parameters belong to
-	wxString               m_holder;       // …and what the attributes belong to, for the column's title
-
-	// What each attribute could fill, asked once per attribute — see FitsOf.
-	mutable std::map<std::int64_t, std::vector<ibAppMetaId>> m_fits;
-
-	// THE PICTURE AN ORDINARY FIELD CARRIES, taken from the lists themselves. A predefined field (Ref,
-	// Data version, Code, Parent) carries none, and drawn with none it came up as an EMPTY ROW — the
-	// grid's icon-text cell cannot read a plain string. It is still a field, and is drawn as one.
-	wxIcon m_fieldIcon;
-
-	// left: THIS object's attributes not yet carried over — the SOURCE side, as the reference
-	// implementation has it. Held as indices into m_sources.
-	ibDataViewCtrl*         m_available      = nullptr;
-	wxObjectDataPtr<class ibQueryGridModel> m_availableModel;
-	std::vector<size_t>     m_availableSources;
-
-	// ⭐ AND WHEN THERE IS NOTHING TO OFFER, IT SAYS SO. An empty window explains nothing, and the
-	// commonest way to reach one is perfectly legitimate: the field refers to nothing, so there is no
-	// list for a parameter to narrow (Max, 2026-09-23, opening this on a Quantity).
-	ibStaticText* m_nothing = nullptr;
-
-	// right: the rows, one line each — every cell but the name is edited where it stands
-	ibDataViewCtrl*         m_rows      = nullptr;
+	class ibAuiToolBar*                     m_toolbar = nullptr;
+	class ibDataViewCtrl*                   m_rows = nullptr;
 	wxObjectDataPtr<class ibQueryGridModel> m_rowsModel;
-	ibButton*               m_up        = nullptr;   // the order is the author's — it is what a reader sees
-	ibButton*               m_down      = nullptr;
 };
 
 #endif // __CHOICE_PARAMETERS_DLG_H__

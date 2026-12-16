@@ -214,16 +214,19 @@ the class id the icon is drawn and stored by. The core's own pictures are not am
 one is `{Type 1, Id}`.
 An application picture's version is a guid new with each picture its object is given; it is not stored. A client
 keeps a picture by its guid with the id it came by, and asks again when an answer names another version.
-A field's `ibPropertyChoiceLink` (link by type) and `ibPropertyChoiceParameters` rows carry what their windows ask of
-the application, as optional nodes. `Targets`, on both: the field's reference types, each `Id` (its metaobject),
-`Title`, `Type` (the class its reference is registered under, as a link keeps it) and `Picture`; on the parameters row
-each has as children the fields a parameter may fill (`Id`, `Title`, `Picture`). `Sources`, on the parameters row only:
-`Title` the object or tabular section the field stands in, and as children the fields beside it that may supply a
-value (`Id`, `Title`, `Picture`), each with as children (`Id`) the parameters it could fill, the likeliest first, and
-`Default` the one that is obvious (absent: a real choice). The edited description goes back through the row's `Set`. A
-client that reads none opens the link's window without the question of which type it decides and does not open the
-parameters' window. A description's `path` is read whether it arrives as a field (as written) or as a property (an
-object read from JSON).
+A field's `ibPropertyChoiceLink` (link by type), `ibPropertyChoiceParameterLinks` (its choice parameter links — a
+parameter given by a field beside it) and `ibPropertyChoiceParameters` (its choice parameters — a parameter given by a
+fixed value) rows carry what their windows ask of the application, as optional nodes. `Targets`, on all three: the
+field's reference types, each `Id` (its metaobject), `Title`, `Type` (the class its reference is registered under, as a
+link keeps it) and `Picture`; on the links' and the parameters' rows each has as children the fields a parameter may
+fill (`Id`, `Title`, `Picture`). `Sources`, on the link's and the links' rows: `Title` the object or tabular section the
+field stands in, and as children the fields beside it that may supply a value (`Id`, `Title`, `Picture`, `Value` — the
+field's path) — for a link by type those that may decide a type. On the links' row each has as children (`Id`) the
+parameters it could fill, the likeliest first, and `Default` the one that is obvious (absent: a real choice), and after
+them stands every field a row of the links reaches through a reference (`Counterparty.Region`). The edited description
+goes back through the row's `Set`. A client that reads none opens the link's window without the question of which type
+it decides and does not open the links' and the parameters' windows. A description's `path` is read whether it arrives
+as a field (as written) or as a property (an object read from JSON).
 A switch's `ibPropertyChoices` row carries its items as its `Value` (`rows`, each `value` — the item's value as a value
 is written — and `presentation`, its text in every language) and, as optional fields, the field's `Type` and `Values` —
 the values a finite type has (a Boolean, an enumeration), each `Value` as a row stores it and `Presentation` — and
@@ -326,6 +329,10 @@ drawn empty.
 
 From protocol 10 the server decides a control's place in its layout: its `State` carries `Stretch`, the axes it takes
 the room along — 4 across, 8 down, 12 both, 0 its own size. The client lays it out by that and works out nothing.
+
+A command bar's entry (a form's, a table's) says in `Checked` whether it is drawn pressed — the mode its command turns
+on and off is on. A press still only sends the command: the form's code sets the entry's `Checked`, and the next frame
+says it. A client draws it pressed on the bar and ticked in a menu.
 
 A field (`Field`) is one control; its `View` says what it is for, and the client draws it with a widget of its own:
 

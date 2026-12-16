@@ -16,7 +16,7 @@
 #include "backend/metaCollection/attribute/metaAttributeObject.h"
 #include "backend/metaCollection/partial/reference/reference.h"       // ibValueReferenceDataObject - the seed's reference cells
 #include "backend/metadataSerialization.h"                            // ibDeserializeValue - a declared value, read with this application
-#include "backend/system/value/composition/valueComposerField.h"      // ibMaterializeCompositionValue - a declared value made live
+#include "backend/system/valuePredefined.h"      // ibMaterializePredefinedValue - a declared value made live
 #include "backend/system/value/valueGuid.h"                           // ibValueGuid - a declared line's owner, its key
 #include "backend/backend_exception.h"                                // ibBackendException - a section that cannot take its lines
 #include "backend/query/columnLayout.h"                               // ibOwnerRefColumn / ibFieldSuffix - the scaffold + field names
@@ -390,13 +390,13 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 					ibValueReferenceDataObject::Create(this, object.m_parent, ibReferenceLoad::OnDemand)));
 
 		// …AND EVERY OTHER VALUE IT DECLARES, into the column of the same id, read with this application and a declared
-		// reference made live here (ibMaterializeCompositionValue). Only the cells it names: a cell it never declared stays
+		// reference made live here (ibMaterializePredefinedValue). Only the cells it names: a cell it never declared stays
 		// whatever the data holds, as before. A cell of an attribute deleted since is not written - the item still says it,
 		// the table no longer has it. What the item must declare is the table's check above, and each kind's on top of it.
 		for (const auto& cell : object.m_row)
 			if (const ibValueMetaObjectAttributeBase* attribute = FindAnyAttributeObjectByFilter(cell.first))
 				row.Set(attribute->GetQueryColumn(),
-					ibMaterializeCompositionValue(ibDeserializeValue(cell.second.m_value, m_metaData), m_metaData));
+					ibMaterializePredefinedValue(ibDeserializeValue(cell.second.m_value, m_metaData), m_metaData));
 
 		// ⭐ …AND THE LINES OF THE SECTIONS IT DECLARES, as seed rows of the section's own table, each found by the key
 		// every line of a section has: its owner and its position (m_seedKey). The apply diffs them as it diffs the items
@@ -426,7 +426,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 						[&cell](const ibValueMetaObjectAttributeBase* attribute) { return attribute->GetAppMetaId() == cell.first; });
 					if (column != listed.end())
 						lineRow.Set((*column)->GetQueryColumn(),
-							ibMaterializeCompositionValue(ibDeserializeValue(cell.second.m_value, m_metaData), m_metaData));
+							ibMaterializePredefinedValue(ibDeserializeValue(cell.second.m_value, m_metaData), m_metaData));
 				}
 				++number;
 			}

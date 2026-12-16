@@ -556,6 +556,8 @@
     </ClInclude>
     <ClInclude Include="backend_type.h" />
     <ClInclude Include="backend_composition.h" />
+    <ClInclude Include="choiceHolder.h" />
+    <ClInclude Include="system\valuePredefined.h" />
     <ClInclude Include="choiceLinkResolver.h" />
     <ClInclude Include="choiceRequest.h" />
     <ClInclude Include="fileRequest.h" />
@@ -1859,6 +1861,8 @@
     <ClCompile Include="compiler\valueFactory.cpp">
       <Filter>compiler</Filter>
     </ClCompile>
+    <ClCompile Include="choiceHolder.cpp" />
+    <ClCompile Include="system\valuePredefined.cpp" />
     <ClCompile Include="choiceLinkResolver.cpp" />
     <ClCompile Include="choiceRequest.cpp" />
     <ClCompile Include="fileRequest.cpp" />

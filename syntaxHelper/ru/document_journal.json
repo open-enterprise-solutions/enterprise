@@ -17,7 +17,7 @@
       "parameters": "Нет.",
       "return_descr": "Менеджер журнала.",
       "example": "sel = DocumentJournals.Sales.Select();",
-      "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
+      "availability": "Клиент, Сервер",
       "see_also": [
         "cls.DocumentJournal.Select",
         "cls.DocumentJournal.GetListForm"
@@ -38,7 +38,7 @@
       "parameters": "From - самая ранняя дата; To - самая поздняя; обе включаются. Любую можно опустить.",
       "return_descr": "Выборка журнала.",
       "example": "sel = DocumentJournals.Sales.Select(BegOfMonth(CurrentDate()));\nwhile (sel.Next()) {\n    Message(sel.DocumentType);\n}",
-      "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
+      "availability": "Клиент, Сервер",
       "see_also": [
         "cls.DocumentJournal"
       ],
@@ -58,7 +58,7 @@
       "parameters": "Name - форма журнала или пусто для основной; Owner - форма-владелец; Key - ключ окна формы.",
       "return_descr": "Форма.",
       "example": "DocumentJournals.Sales.GetListForm().Open();",
-      "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
+      "availability": "Клиент, Сервер",
       "see_also": [
         "cls.DocumentJournal"
       ],

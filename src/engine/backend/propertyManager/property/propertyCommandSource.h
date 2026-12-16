@@ -4,8 +4,6 @@
 #include "backend/propertyManager/propertyObject.h"
 #include "core/description/commandDescription.h"
 
-class BACKEND_API ibBackendCommandReceiver;
-
 // The button's COMMAND-source property — the command-door twin of ibPropertySource. It holds an
 // ibCommandDescription (a command-hop path: own object / main attribute / table / general) and, like the
 // source property, gets a registered FRONTEND picker (ibPGCommandSourceProperty — a "Kind" selector + a
@@ -24,9 +22,10 @@ public:
 
 	void SetValue(const ibCommandDescription& desc, const ibString& display = ibEmptyString);
 
-	// The part that runs the command — the button, the bar's item: it walks a binding and says whether it resolves.
-	const ibBackendCommandReceiver* GetReceiver() const;
 #pragma endregion
+
+	// The part that runs the command — the button, the bar's item: it walks a binding and says whether it resolves.
+	const class ibBackendCommandReceiver* GetReceiver() const;
 
 	ibPropertyCommandSource(ibPropertyCategory* cat, const ibString& name)
 		: ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), ibCommandDescription())) {}

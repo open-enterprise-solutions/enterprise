@@ -42,8 +42,6 @@
 
 // -----------------------------------------------------------------------
 
-#define ibPG_TEXTCTRLYADJUST                (m_spacingy+0)
-
 // for odcombo
 #define ibPG_CHOICEXADJUST           0
 #define ibPG_CHOICEYADJUST           0
@@ -1728,16 +1726,11 @@ void ibPropertyGrid::FixPosForTextCtrl( wxWindow* ctrl,
                                         unsigned int WXUNUSED(forColumn),
                                         const wxPoint& offset )
 {
-    // Center the control vertically
+    // SEAM vs wx: the field fills the cell, as the choice editor and the lone "..." do (GetEditorWidgetRect) - the
+    // library's field centres its line on its height itself and draws its Select inside its frame (ibTextCtrl). wx took a
+    // spacing off its top and its bottom, for a native edit, which left the field and its "..." a band in the middle of
+    // the row (Max, 2026-12-15: "the edit field is too small")
     wxRect finalPos = ctrl->GetRect();
-    int y_adj = (m_lineHeight - finalPos.height)/2 + ibPG_TEXTCTRLYADJUST;
-
-    // Prevent over-sized control
-    int sz_dec = (y_adj + finalPos.height) - m_lineHeight;
-    if ( sz_dec < 0 ) sz_dec = 0;
-
-    finalPos.y += y_adj;
-    finalPos.height -= (y_adj+sz_dec);
 
     int textCtrlXAdjust = ibPG_XBEFORETEXT - 1;
 
@@ -1812,7 +1805,7 @@ ibTextCtrl* ibPropertyGrid::GenerateEditorTextCtrl( const wxPoint& pos,
          HasFlag(ibPG_BOLD_MODIFIED) )
          tc->SetFont( m_captionFont );
 
-    // Center the control vertically
+    // Placed in the cell
     if ( !hasSpecialSize )
         FixPosForTextCtrl(tc, forColumn);
 

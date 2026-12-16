@@ -345,7 +345,7 @@ public:
 			// list came back with). Adding to it would give a calculation register two charts, a binding
 			// its every reader takes as one.
 			const bool replaces = ArgOnly().Flag(params) ||
-				(mode == ibPropertyChoiceMode::Single && !ArgRemove().Flag(params));
+				(mode != ibPropertyChoiceMode::Mult && !ArgRemove().Flag(params));   // Single, or SingleOrNone
 			ibMetaDescription set = replaces ? ibMetaDescription() : *binding.held;
 			const ibAppMetaId id = other->GetAppMetaId();   // as the binding holds it (core/appMetaId.h)
 

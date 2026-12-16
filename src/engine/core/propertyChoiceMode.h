@@ -15,7 +15,11 @@
 enum class ibPropertyChoiceMode {
 	None,     // not chosen from a list at all — a string, a number, a date. The default.
 	Single,   // exactly one of them
-	Mult,     // any number of them, the value being the set
+	Mult,     // any number of them, the value being the set — none among them
+	// …one of them, or none: an empty value is a choice too, and clears it (wx's word for it:
+	// wxPGPropertyFlags::AutoUnspecified — empty text, the value is not specified). A list of the owner's,
+	// a field's choice form; an enumeration is Single, and has no "none" to set.
+	SingleOrNone,
 };
 
 #endif // __PROPERTY_CHOICE_MODE_H__

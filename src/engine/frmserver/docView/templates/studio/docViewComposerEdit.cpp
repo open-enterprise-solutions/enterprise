@@ -9,7 +9,8 @@
 #include "backend/srcDataObject.h"                       // …which describes itself (ibSourceExplorer)
 #include "core/description/compositionDescription.h"     // ibCompositionDescriptionMemory — the node form
 #include "core/serialize/dataBuilder.h"
-#include "frmserver/win/dlgs/settings/settingsRequest.h" // ibWriteSettingsField / References / Classes, ibChooseSettingsValue
+#include "frmserver/client/clientFrame.h"                // ibClientFrame::ChooseValue — a cell's value, chosen by the frame
+#include "frmserver/win/dlgs/settings/settingsRequest.h" // ibWriteSettingsField / References / Classes
 #include "queryConstructorRequest.h"                      // ibFetchQueryConstructorRequest — the query constructor over its query
 
 #include <vector>
@@ -114,9 +115,6 @@ void ibComposerCompositionView::OnDraw(ibDataNode& frame)
 	ibCompositionDescriptionMemory::WriteNode(frame.Child(ibProtocol::ibView::ibComposer::Composition), composition);
 	WriteQueryFields(frame, composition.m_query, metaComposer->GetMetaData(), composition.m_parameters);
 
-	// …and the value chosen for a cell of the panel (Select), as a settings window's question carries it.
-	if (m_choosing.m_choice != nullptr)
-		m_choosing.m_choice->WriteChosen(state);
 }
 
 bool ibComposerCompositionView::Fetch(const ibDataNode& request, ibDataNode& response)
@@ -151,10 +149,9 @@ bool ibComposerCompositionView::OnClientEvent(ibProtocol::ibEvent::ibKind event,
 		return true;
 	}
 	case ibProtocol::ibEvent::ibKind::Select:
-		// A CELL'S "..." — a parameter's value, a condition's right side: the desktop's panel chose it through the
-		// application (ChooseValue → the declared-value window), which is here; a settings window's Act Choose,
-		// chosen as there (2026-10-29: the "..." opened nothing).
-		ibChooseSettingsValue(args, metaComposer->GetMetaData(), m_choosing.m_choice);
+		// A CELL'S "..." — a parameter's value, a condition's right side: chosen by the frame, through the composer's
+		// application (ibClientFrame::ChooseValue).
+		ibClientFrame::GetFrame()->ChooseValue(args, metaComposer->GetMetaData());
 		return true;
 	default:
 		return false;

@@ -38,7 +38,7 @@ public:
 	const ibChoicesDescription& GetChoices() const { return m_choices; }
 
 	// The studio's entry: the window over a Choices property, and whether its items changed. Mirrors
-	// ibDialogChoiceParameters::ShowChoiceParametersDialog.
+	// ibDialogChoiceParameterLinks::ShowChoiceParameterLinksDialog.
 	static bool ShowChoicesDialog(ibBackendProperty* property, ibChoicesDescription& choices);
 
 	// ⭐ OK GOES THROUGH OR IT REFUSES, on a row with no value — see the .cpp.

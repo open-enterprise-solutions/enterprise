@@ -12,44 +12,6 @@
 // The field's own class id, named once — the engine's.
 constexpr ibClassId g_compositionFieldCLSID = value_to_clsid("VL_CFLD");
 
-// A DECLARED value — the studio's (CompositionPredefinedValue): which metaobject, which of its declared values, how it
-// reads. On the client it is one more value the server wrote; its class id is the engine's.
-constexpr ibClassId g_compositionPredefinedCLSID = system_to_clsid("VL_CPRV");
-
-class FRMCLIENT_API ibValueCompositionPredefined : public ibValue {
-public:
-
-	ibValueCompositionPredefined() : ibValue(ibValueTypes::TYPE_VALUE, true) {}
-	ibValueCompositionPredefined(const ibAppMetaId& metaId, const ibGuid& guid, const ibString& written)
-		: ibValue(ibValueTypes::TYPE_VALUE, true), m_metaId(metaId), m_guid(guid), m_written(written) {
-	}
-
-	virtual ibClassId GetClassType() const override { return g_compositionPredefinedCLSID; }
-	virtual ibString GetString() const override { return m_written; }
-	virtual bool IsEmpty() const override { return !m_metaId.IsOk() && m_written.IsEmpty(); }
-
-	ibAppMetaId GetMetaId() const { return m_metaId; }
-	const ibGuid& GetGuid() const { return m_guid; }
-
-protected:
-
-	virtual bool DoSerialize(class ibDataNode& node) const override;
-	virtual bool DoDeserialize(const class ibDataNode& node) override;
-
-private:
-
-	ibAppMetaId m_metaId;   // the metaobject the value belongs to — the application's metaId, as a reference packs it
-	ibGuid   m_guid;                   // which of its declared values — empty = the empty reference
-	ibString m_written;                // how it reads: `CatalogRef.Goods.Chair`
-};
-
-// THE RUNTIME IS MADE HERE — the engine's: a declaration becomes a live reference against the application, which is
-// the server's. Here every value comes back untouched, a declaration as it reads.
-inline ibValue ibMaterializeCompositionValue(const ibValue& stored, const class ibMetaData* WXUNUSED(metaData))
-{
-	return stored;
-}
-
 class FRMCLIENT_API ibValueCompositionField : public ibValue {
 public:
 

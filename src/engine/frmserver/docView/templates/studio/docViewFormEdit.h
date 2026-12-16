@@ -11,7 +11,6 @@
 
 #include "frmserver/docView/templates/studio/docViewModuleEdit.h"
 #include "frmserver/visualView/visualHost.h"
-#include "frmserver/win/dlgs/settings/settingsRequest.h"   // ibListSettingsChoosing — the cell a value is chosen for
 
 #include <functional>
 #include <set>
@@ -116,8 +115,6 @@ private:
 
 	// Whether what the tab is opened with rode a frame already (OnDraw, State Opening) — once.
 	bool m_openingDrawn = false;
-
-	ibListSettingsChoosing m_choosing;   // the cell a value is being chosen for (Select), held while the tab is up
 };
 
 // Its document — the form metaobject's, a module document: saved and closed past the module's check, the form written

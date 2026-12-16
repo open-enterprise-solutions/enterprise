@@ -1,11 +1,13 @@
 #include "propertyChoiceLink.h"
 
 #include "core/serialize/dataBuilder.h"   // ibDataNode — the row the lists come with
+#include "core/description/typeDescription.h"   // ibTypeDescriptionMemory — a parameter's type, as the server wrote it
 #include "frmclient/win/picture.h"        // ibProtocolPicture — an item's picture, as the wire names it
+#include "frmclient/backend/system/value/valueType.h"   // ibValueTypeDescription::AdjustValue — an empty value the server did not write
 #include "protocol/protocolStudio.h"            // ibProtocol::ibSchema::ibProperties — the row's keys, as the server's property writes them
 
 // WHAT A FIELD'S CHOICE WINDOWS ASK, READ OFF ITS ROW — the server writes it where the desktop's windows asked the
-// application (its ibPropertyChoiceLink / ibPropertyChoiceParameters::GetProtocolValue): the row's Targets (the
+// application (its ibPropertyChoiceLink / ibPropertyChoiceParameterLinks::GetProtocolValue): the row's Targets (the
 // field's reference types, each its fields a parameter may fill) and Sources (the fields beside it, each the
 // parameters it could fill).
 
@@ -70,6 +72,34 @@ void ibChoiceParameterList(const ibBackendProperty* property, const ibAppMetaId&
 		for (const ibDataNode& field : target->Children())
 			AddItem(list, field);
 	}
+}
+
+bool ibChoiceParameterType(const ibBackendProperty* property, const ibAppMetaId& type, const ibAppMetaId& parameter,
+	ibTypeDescription& typeDesc, std::vector<ibValue>& values, wxArrayString& captions, ibValue& empty)
+{
+	const ibDataNode row = RowOf(property);
+	if (const auto target = Target(row, type)) {
+		for (const ibDataNode& field : target->Children()) {
+			if (field.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibProperties::Id) != parameter)
+				continue;
+			const auto written = field.FindProperty(ibProtocol::ibSchema::ibProperties::Type);
+			if (!written || !ibTypeDescriptionMemory::ReadNode(*written, typeDesc) || !typeDesc.IsOk())
+				return false;
+			if (const auto listed = field.FindChild(ibProtocol::ibSchema::ibProperties::Values)) {
+				for (const ibDataNode& item : listed->Children()) {
+					const auto value = item.FindChild(ibProtocol::ibSchema::ibProperties::Value);
+					if (!value)
+						continue;
+					values.push_back(ibValue::FromNode(*value));
+					captions.Add(item.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Presentation).ToWxString());
+				}
+			}
+			const auto none = field.FindChild(ibProtocol::ibSchema::ibProperties::EmptyValue);
+			empty = none ? ibValue::FromNode(*none) : ibValueTypeDescription::AdjustValue(typeDesc);
+			return true;
+		}
+	}
+	return false;
 }
 
 void ibChoiceSourceList(const ibBackendProperty* property, ibPropertyChoiceList& list)

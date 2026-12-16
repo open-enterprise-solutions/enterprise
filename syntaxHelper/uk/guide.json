@@ -208,7 +208,7 @@
       "parameters": "",
       "return_descr": "",
       "example": "// рядок завантаження: його ідентифікатор, ідентифікатор його групи, його найменування\nvar item = Catalogs.Goods.CreateItem(row.Id);\nitem.Description = row.Name;\nitem.Parent = Catalogs.Goods.GetRef(row.FolderId);\nitem.Write();\n// item.Ref == Catalogs.Goods.GetRef(row.Id)\n\n// документ під ідентифікатором, створеним тут: його посилання відоме до запису\nvar id = New Guid();\nvar doc = Documents.Order.CreateDocument(id);\nvar ref = Documents.Order.GetRef(id);",
-      "availability": "Client, Server",
+      "availability": "Клієнт, Сервер",
       "see_also": [
         "guide.ownedCatalogs"
       ],

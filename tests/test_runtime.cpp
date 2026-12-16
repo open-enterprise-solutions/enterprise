@@ -5363,6 +5363,50 @@ TEST_F(ScriptedBar, InTheModuleTheBarIsABareName) {
 	EXPECT_FALSE(m_viewOnly->IsEnabled());
 }
 
+// …AND A TOGGLE SHOWN PRESSED: the form's command turns a mode on and off, and its code draws the bar's entry pressed
+// (Checked); the frame a client is sent next says Checked, as it says Enabled.
+TEST_F(ScriptedBar, TheModuleDrawsItsCommandPressed) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("ThisForm"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(m_form))));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure ViewOnlyAction()\n")
+		wxT("  ThisForm.CommandBar.ViewOnly.Checked = Not ThisForm.CommandBar.ViewOnly.Checked;\n")
+		wxT("EndProcedure\n")));
+	ibProcUnit pu;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValueCommandBar* const bar = m_form->GetCommandBar();
+	std::optional<ibDataNode> entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto checkedBefore = entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked);
+	ASSERT_TRUE(checkedBefore.has_value());
+	EXPECT_FALSE(checkedBefore->AsBool()) << "born not pressed";
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_TRUE(m_viewOnly->IsChecked());
+	entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto checked = entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked);
+	ASSERT_TRUE(checked.has_value()) << "the next frame says it pressed";
+	EXPECT_TRUE(checked->AsBool());
+
+	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
+	EXPECT_FALSE(m_viewOnly->IsChecked());
+	entry = EntryOf(bar, m_viewOnly);
+	ASSERT_TRUE(entry.has_value());
+	const auto checkedAfter = entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked);
+	ASSERT_TRUE(checkedAfter.has_value());
+	EXPECT_FALSE(checkedAfter->AsBool());
+}
+
 TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
 	ibValueFrame* const table = m_form->CreateControl(ibT("Table"), static_cast<ibValueForm*>(m_form));
 	ASSERT_NE(table, nullptr);

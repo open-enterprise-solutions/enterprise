@@ -17,7 +17,7 @@
       "parameters": "None.",
       "return_descr": "The journal's manager.",
       "example": "sel = DocumentJournals.Sales.Select();",
-      "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
+      "availability": "Client, Server",
       "see_also": [
         "cls.DocumentJournal.Select",
         "cls.DocumentJournal.GetListForm"
@@ -38,7 +38,7 @@
       "parameters": "From - the earliest date; To - the latest; both inclusive. Either may be left out.",
       "return_descr": "The journal's selection.",
       "example": "sel = DocumentJournals.Sales.Select(BegOfMonth(CurrentDate()));\nwhile (sel.Next()) {\n    Message(sel.DocumentType);\n}",
-      "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
+      "availability": "Client, Server",
       "see_also": [
         "cls.DocumentJournal"
       ],
@@ -58,7 +58,7 @@
       "parameters": "Name - a form of the journal, or empty for the default; Owner - the form that owns it; Key - the form's window key.",
       "return_descr": "Form.",
       "example": "DocumentJournals.Sales.GetListForm().Open();",
-      "availability": "Designer, enterprise, codeRunner, daemon, wenterprise-server",
+      "availability": "Client, Server",
       "see_also": [
         "cls.DocumentJournal"
       ],

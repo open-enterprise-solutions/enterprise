@@ -273,6 +273,9 @@ namespace ibProtocol {
 		// after a removal, a form editor's own), each as schema Properties writes them — the client shows them without
 		// reading them.
 		inline constexpr const char* Properties = "Properties";
+		// (Also on the frame, under the settings window's own name — ibRequest::ibListSettings::Chosen: a value chosen
+		// for a cell no window asked for, event Select, as that window's question carries it: Choice, Value.)
+
 		inline constexpr const char* Language   = "Language";
 		inline constexpr const char* Tab        = "Tab";        // activate, close: the tab's id
 		inline constexpr const char* Command    = "Command";    // command: ibCommand
@@ -1442,6 +1445,8 @@ namespace ibProtocol {
 			inline constexpr const char* Tooltip    = "Tooltip";
 			inline constexpr const char* Enabled    = "Enabled";
 			inline constexpr const char* Default    = "Default";    // the bar's default command: drawn standing out
+			inline constexpr const char* Checked    = "Checked";    // a command drawn pressed: the mode it turns on and off
+			                                                        // is on (an item's Checked)
 			inline constexpr const char* Kind       = "Kind";       // ibKind
 			inline constexpr const char* Position   = "Position";   // a command or submenu of the bar's own: its place
 			                                                        // among the bar's children (the studio selects it by it)

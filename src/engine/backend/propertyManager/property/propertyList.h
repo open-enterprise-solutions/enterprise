@@ -40,7 +40,7 @@ public:
 			list.Add(id, m_listPropValue.GetItemName(idx), m_listPropValue.GetItemLabel(idx),
 				ibVariant(id), m_listPropValue.GetItemPicture(idx));
 		}
-		return ibPropertyChoiceMode::Single;
+		return ibPropertyChoiceMode::SingleOrNone;   // the inspector clears a list by its empty text
 	}
 
 private:

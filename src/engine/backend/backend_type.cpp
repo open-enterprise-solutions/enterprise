@@ -238,6 +238,13 @@ ibTypeDescription& ibBackendTypeApplicationFactory::GetTypeValueDesc() const
 	return chart->GetTypesOfCharacteristics();
 }
 
+#include "backend/choiceHolder.h"   // ibChoiceHolder — what GetChoiceHolder answers
+
+ibChoiceHolder ibBackendTypeApplicationFactory::GetChoiceHolder() const
+{
+	return ibChoiceHolder();
+}
+
 // The one filter-kind -> default value clsid mapping. Static so both ibVariantAttribute::DoSetDefault-
 // MetaType and ibValueControl::AutoBindNewSource resolve the SAME default type for a given filter kind.
 ibClassId ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(ibSelectorDataType filterDataType)

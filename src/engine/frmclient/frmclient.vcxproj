@@ -200,6 +200,7 @@
     <ClCompile Include="win\dlgs\generation.cpp" />
     <ClCompile Include="win\dlgs\jobSchedule\jobScheduleSettings.cpp" />
     <ClCompile Include="win\dlgs\choiceLink\choiceLink.cpp" />
+    <ClCompile Include="win\dlgs\choiceParameters\choiceParameterLinks.cpp" />
     <ClCompile Include="win\dlgs\choiceParameters\choiceParameters.cpp" />
     <ClCompile Include="win\dlgs\choices\choices.cpp" />
     <ClCompile Include="win\dlgs\settings\savedSettings.cpp" />
@@ -303,6 +304,7 @@
     <ClCompile Include="backend\backend_picture.cpp" />
     <ClCompile Include="backend\backend_type.cpp" />
     <ClCompile Include="backend\backend_composition.cpp" />
+    <ClCompile Include="backend\system\valuePredefined.cpp" />
     <ClCompile Include="backend\system\value\valueColour.cpp" />
     <ClCompile Include="backend\system\value\valueFont.cpp" />
     <ClCompile Include="backend\system\value\valueType.cpp" />
@@ -391,6 +393,7 @@
     <ClInclude Include="win\dlgs\generation.h" />
     <ClInclude Include="win\dlgs\jobSchedule\jobScheduleSettings.h" />
     <ClInclude Include="win\dlgs\choiceLink\choiceLink.h" />
+    <ClInclude Include="win\dlgs\choiceParameters\choiceParameterLinks.h" />
     <ClInclude Include="win\dlgs\choiceParameters\choiceParameters.h" />
     <ClInclude Include="win\dlgs\choices\choices.h" />
     <ClInclude Include="win\dlgs\settings\savedSettings.h" />
@@ -512,6 +515,7 @@
     <ClInclude Include="backend\metaCollection\partial\reference\reference.h" />
     <ClInclude Include="backend\backend_type.h" />
     <ClInclude Include="backend\backend_composition.h" />
+    <ClInclude Include="backend\system\valuePredefined.h" />
     <ClInclude Include="backend\backend_form.h" />
     <ClInclude Include="backend\backend_picture.h" />
     <ClInclude Include="backend\srcObject.h" />

@@ -190,6 +190,12 @@ const ibChoiceTypeLinkDescription& ibSourceDataObject::GetTypeLink(const ibSourc
 	return s_none;
 }
 
+const ibChoiceParameterLinksDescription& ibSourceDataObject::GetChoiceParameterLinks(const ibSourceId& /*id*/) const
+{
+	static const ibChoiceParameterLinksDescription s_none;
+	return s_none;
+}
+
 const ibChoiceParametersDescription& ibSourceDataObject::GetChoiceParameters(const ibSourceId& /*id*/) const
 {
 	static const ibChoiceParametersDescription s_none;
@@ -212,9 +218,40 @@ ibSelectMode ibSourceDataObject::GetSelectMode(const ibSourceId& /*id*/) const
 	return ibSelectMode::ibSelectMode_Items;
 }
 
+ibAppMetaId ibSourceDataObject::GetChoiceForm(const ibSourceId& /*id*/) const
+{
+	return ibAppMetaId();   // none — the chosen type's own choice form opens
+}
+
 ibValue ibSourceDataObject::AdjustValue(const ibSourceId& /*id*/, const ibValue& value) const
 {
 	return value;
+}
+
+#include "backend/choiceHolder.h"   // ibChoiceHolder — what GetChoiceHolder hands out, a table among its shapes
+
+ibChoiceHolder ibSourceDataObject::GetChoiceHolderByPath(const ibSourceDescription& path)
+{
+	ibChoiceHolder holder(this);
+	holder.m_path = path;   // where the field itself stands: its neighbours are told from it by this
+	if (path.GetHopCount() < 2)
+		return holder;
+
+	std::vector<ibSourceHop> above = path.GetPath();
+	above.pop_back();   // every hop but the leaf
+	ibValue level;
+	ibTabularDataObject* table = nullptr;
+	ibSourceDataObject* standing = nullptr;
+	if (!GetValueByPath(above, level))
+		return holder;
+	if (level.ConvertToValue(table))
+		holder.m_table = table;   // a column of a table: its row is the caller's to name, and this source the header above it
+	else if (level.ConvertToValue(standing))
+		holder.m_source = standing;
+	else
+		return holder;
+	holder.m_held = level;   // a source made on the way lives as long as the holder
+	return holder;
 }
 
 #include "backend/choiceLinkResolver.h"   // IsLinked — the rule a linked field is judged by
@@ -233,7 +270,7 @@ std::vector<ibSourceId> ibSourceDataObject::GetLinked(const ibSourceId& edited) 
 		if (node == nullptr || node->IsTableSection())
 			continue;
 		const ibSourceId field = node->GetSourceId();
-		if (field != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(field), GetChoiceParameters(field), changed))
+		if (field != edited && ibChoiceLinkResolver::IsLinked(GetTypeLink(field), GetChoiceParameterLinks(field), changed))
 			linked.push_back(field);
 	}
 	return linked;

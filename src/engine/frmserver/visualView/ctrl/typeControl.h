@@ -70,18 +70,6 @@ public:
 
 protected:
 
-	// ⭐ WHO HOLDS THIS CONTROL'S FIELD — the form's source for a control on a form, the ROW for a table
-	// column. One question, asked the way this class already asks GetOwnerForm / GetSourceObject; the
-	// answer is the tree's own pair of source shapes (choiceLinkResolver.h), not a new one.
-	//
-	// 🛑 AND NOT A PAIR OF VALUE VERBS, which is what stood here first: reading and writing values is
-	// the source's job, and putting it on the control dragged it onto the SCHEMA, which must know
-	// nothing about runtime values (Max, 2026-09-23).
-	//
-	// Empty by default: a control bound to nothing — a filter cell, a script's value — holds no fields
-	// and nothing is chosen within it.
-	virtual ibChoiceHolder GetChoiceHolder() const { return ibChoiceHolder(); }
-
 	// ⭐ …AND WHAT A WRITE THROUGH THIS CONTROL LEAVES STALE (#616): `changed` — the control itself, its own `this` (an
 	// implicit upcast, as ibValueControl::AutoBindNewSource takes its factory) — showed `before`, and if it shows anything
 	// else now, every control of its form whose OWN links name this field — a link by type, or a row that does not say

@@ -22,7 +22,7 @@
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metadataApplication.h"
 #include "backend/propertyManager/propertyObject.h"   // GetProperty(idx) — what can be set
-#include "backend/propertyManager/property/variant/variantChoiceLink.h"   // how a field is chosen — what metadata_used_by reads
+#include "backend/choiceHolder.h"                     // how a field is chosen — what metadata_used_by reads
 #include "core/description/sourceDescription.h"       // a source's path — …and this
 
 namespace {
@@ -735,12 +735,16 @@ public:
 				if (pathNamesIt(other, column->GetTypeLink().m_source))
 					say(ibMcpText("link by type"), ibString());
 
-				for (const ibChoiceParameterRowDescription& row : column->GetChoiceParameters().m_rows) {
+				for (const ibChoiceParameterLinkDescription& row : column->GetChoiceParameterLinks().m_rows) {
 					const ibString parameter = ibChoiceTargetFieldName(column, row.m_parameter);
 					if (namesIt(row.m_parameter))
 						say(ibMcpText("choice parameter"), parameter);
 					else if (pathNamesIt(other, row.m_source))
 						say(ibMcpText("value of a choice parameter"), parameter);
+				}
+				for (const ibChoiceParameterDescription& row : column->GetChoiceParameters().m_rows) {
+					if (namesIt(row.m_parameter))
+						say(ibMcpText("choice parameter"), ibChoiceTargetFieldName(column, row.m_parameter));
 				}
 			}
 

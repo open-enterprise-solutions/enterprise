@@ -5,7 +5,7 @@
 #include "backend/backend_localization.h"          // a variant's caption is read in the application's language
 #include "backend/compiler/valueSerialization.h"    // ibReadNodeType — whose value is in this node
 #include "backend/metadataSerialization.h"          // ibDeserializeValue — a stored value through the application
-#include "backend/system/value/composition/valueComposerField.h"   // the declared value this tier vends
+#include "backend/system/valuePredefined.h"   // the declared value this tier vends
 
 #include <algorithm>                               // std::none_of — is this value one the field admits?
 
@@ -18,12 +18,12 @@ ibValue ibStoredValue(const ibDataNode& stored, const ibMetaData* metaData)
 	if (stored.Fields().empty())
 		return ibValue();
 
-	// ⭐⭐ ITS OWN VALUE, BUILT BY ITS OWNER. `CompositionPredefinedValue` is a SYSTEM type — the value
+	// ⭐⭐ ITS OWN VALUE, BUILT BY ITS OWNER. `PredefinedValue` is a SYSTEM type — the value
 	// factory does not create those, and nothing writes `New` of it. It belongs to this tier: the
 	// studio's window makes one when a declared value is chosen, and here is where the store makes
 	// it back out of what it kept. Everything else goes through the application's own door.
-	if (ibReadNodeType(stored) == g_compositionPredefinedCLSID) {
-		ibValueCompositionPredefined* declared = new ibValueCompositionPredefined();
+	if (ibReadNodeType(stored) == g_predefinedValueCLSID) {
+		ibValuePredefined* declared = new ibValuePredefined();
 		declared->Deserialize(stored);
 		return ibValue(declared);
 	}

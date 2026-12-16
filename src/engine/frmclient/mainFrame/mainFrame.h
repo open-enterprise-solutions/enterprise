@@ -164,12 +164,12 @@ public:
 	// A VALUE OF THE SERVER'S TYPE CHOSEN FOR A CELL OF THE WINDOW ASKING — the window answers its question with the act
 	// (a list's settings: Act Choose), the server opens the value's quick choice or its choice form (a dialog over this
 	// modal: CreateChildFrame), and the value chosen comes back with the window's question asked again (Chosen), to
-	// the cell's ChoiceProcessing. No window asks — the cell is on the active tab (a studio's composer panel): the same
-	// act goes to the tab (event Select), whose view chooses through its application and says the value with the view
-	// (State Chosen). `type` — the type the cell stands on (ibTypeControlFactory::ChooseValue). False — neither is there.
+	// the cell's ChoiceProcessing. No window asks — the cell is on a tab (a studio's composer panel) or in a window over
+	// the application's tree: the same act goes to the frame (event Select, the active tab's), which chooses through the
+	// tab's application or the session's and says the value in the frame (Chosen). `type` — the type the cell stands on
+	// (ibTypeControlFactory::ChooseValue). False — no cell.
 	bool ChooseValue(class ibControlFrame* owner, const struct ibTypeDescription& type, const class ibValue& current);
-	// …and the value chosen, when the window's question or the tab's view state says one was (Chosen) — handed to the
-	// cell once.
+	// …and the value chosen, when the window's question or the frame says one was (Chosen) — handed to the cell once.
 	void TakeChosen(const ibProtocolNode& asked);
 	// A tab closed — by the server, which asks about what is unsaved; the tab goes when the frame says so. Whatever
 	// closes it comes here: its button, its window closed (Escape, the application's), the window menu, File → Close.

@@ -21,9 +21,16 @@ FRMCLIENT_API void ibFieldReferenceTypes(const ibBackendProperty* property, ibPr
 // ibMetaData::GetIdObjectFromMetaId) — by the type's metaobject, its application's metaId (core/appMetaId.h); none: 0.
 FRMCLIENT_API ibClassId ibFieldReferenceClass(const ibBackendProperty* property, const ibAppMetaId& type);
 
-// The fields of one target type a parameter may fill (the desktop's ibPropertyChoiceParameters::GetParameterList),
+// The fields of one target type a parameter may fill (the desktop's ibPropertyChoiceParameterLinks::GetParameterList),
 // by the type's metaobject; and the fields beside this one that may supply a value (…::GetSourceList).
 FRMCLIENT_API void ibChoiceParameterList(const ibBackendProperty* property, const ibAppMetaId& type, ibPropertyChoiceList& list);
+// …and the type a choice parameter naming one of them holds its fixed value in (#773), as the server writes it on the field
+// (the desktop's ibPropertyChoiceParameters::GetProtocolValue). False: no fixed value is held for that parameter's type, or
+// the row comes from an older server. With it the values that type lists, each with the word the server names it by (the
+// switch's Values): what a row's cell offers, and how it names the one a row holds. `empty` — the type's empty value as the
+// server wrote it (its EmptyValue, a reference's, which says itself only so), else the one the client makes.
+FRMCLIENT_API bool ibChoiceParameterType(const ibBackendProperty* property, const ibAppMetaId& type, const ibAppMetaId& parameter,
+	struct ibTypeDescription& typeDesc, std::vector<ibValue>& values, wxArrayString& captions, ibValue& empty);
 FRMCLIENT_API void ibChoiceSourceList(const ibBackendProperty* property, ibPropertyChoiceList& list);
 // …and the path one of them stores, by its Id in that list — the hops a row or a link names it by: one for a neighbour of
 // an attribute, through the dot for what a control reaches (#616). The Id only says which row it is.

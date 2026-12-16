@@ -20,7 +20,7 @@
 #include "backend/metaCollection/partial/declaredPresentation.h"         // ibDeclaredTypeName - how a declared value reads
 #include "backend/metaCollection/partial/tabularSection/tabularSection.h"  // a section's columns, its line number
 #include "backend/query/provider/database/structure/schemaSnapshot.h"     // ibSchemaSnapshot - what an item declares is read off it
-#include "backend/system/value/composition/valueComposerField.h"         // ibValueCompositionPredefined - a declared reference
+#include "backend/system/valuePredefined.h"         // ibValuePredefined - a declared reference
 #include "backend/system/value/valueType.h"                              // ibValueTypeDescription - a characteristic's declared Type
 #include "core/serialize/dataBuilder.h"                                  // node serialization (WriteData / ReadData)
 
@@ -104,19 +104,19 @@ ibPredefinedChoiceDescription DescribeChoice(const ibValue& value, const ibStrin
 	return choice;
 }
 
-// A DECLARED VALUE OF A REFERENCE, as an application holds one (ibValueCompositionPredefined): the metaobject, which of its
+// A DECLARED VALUE OF A REFERENCE, as an application holds one (ibValuePredefined): the metaobject, which of its
 // declared values, and how it reads — written as the studio's selector writes it (selectPredefined.cpp).
 ibValue DeclaredValue(const ibValueMetaObjectRecordDataRef* recordRef, const ibGuid& guid, const ibString& name)
 {
-	return ibValue(new ibValueCompositionPredefined(recordRef->GetAppMetaId(), guid,
+	return ibValue(new ibValuePredefined(recordRef->GetAppMetaId(), guid,
 		ibDeclaredTypeName(recordRef) + ibT(".") + name));
 }
 
 // The same value: a declared one by what it names, anything else by its value.
 bool SameValue(const ibValue& given, const ibValue& offered)
 {
-	ibValueCompositionPredefined* lhs = nullptr;
-	ibValueCompositionPredefined* rhs = nullptr;
+	ibValuePredefined* lhs = nullptr;
+	ibValuePredefined* rhs = nullptr;
 	if (given.ConvertToValue(lhs) && offered.ConvertToValue(rhs) && lhs != nullptr && rhs != nullptr)
 		return lhs->GetMetaId() == rhs->GetMetaId() && lhs->GetGuid() == rhs->GetGuid();
 	return given.CompareValueEQ(offered);
@@ -188,7 +188,7 @@ void CheckDeclaredValue(const ibMetaData* metaData, const ibString& item, const 
 	const ibPredefinedCellDescription& cell)
 {
 	const ibValue value = ibDeserializeValue(cell.m_value, metaData);
-	ibValueCompositionPredefined* declared = nullptr;
+	ibValuePredefined* declared = nullptr;
 	bool closed = value.ConvertToValue(declared) && declared != nullptr;
 	for (const ibPredefinedChoiceDescription& choice : attribute.m_choices) {
 		const ibValue offered = ibDeserializeValue(choice.m_value, metaData);

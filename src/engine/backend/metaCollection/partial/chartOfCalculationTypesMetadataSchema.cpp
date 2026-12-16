@@ -11,7 +11,7 @@
 #include "backend/metadataSerialization.h"                            // ibDeserializeValue - a declared type, read with this application
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaTable::m_beforeChange - the rule the declaration carries
 #include "backend/restructureInfo.h"                                  // ibRestructureInfo - where that rule states its reason
-#include "backend/system/value/composition/valueComposerField.h"      // ibValueCompositionPredefined - a declared type
+#include "backend/system/valuePredefined.h"      // ibValuePredefined - a declared type
 
 // ⭐ WHAT A PREDEFINED CALCULATION TYPE'S RELATIONS MUST BE, on top of what every item must have (the base's check of
 // this chart's table): every line it declares in Displacing, Base and Leading names a calculation type — a predefined
@@ -36,7 +36,7 @@ void ibValueMetaObjectChartOfCalculationTypes::ContributeTables(ibSchemaSnapshot
 			return false;
 		};
 		const auto declaredType = [this, &admits](const ibValueMetaObjectCalculationTypeRelationTable* section, const ibValue& value) {
-			ibValueCompositionPredefined* type = nullptr;
+			ibValuePredefined* type = nullptr;
 			if (!value.ConvertToValue(type) || type == nullptr || !admits(section, type->GetMetaId()))
 				return false;
 			const auto* chart = m_metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataHierarchyMutableRef>(type->GetMetaId());

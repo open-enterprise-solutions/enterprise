@@ -13,6 +13,7 @@
 
 
 #include "core/description/choiceLinkDescription.h"
+#include "backend/choiceHolder.h"   // ibChoiceHolder — where a control's links are read: none by default
 
 const ibChoiceTypeLinkDescription& ibControlFrame::GetTypeLink() const
 {
@@ -20,10 +21,21 @@ const ibChoiceTypeLinkDescription& ibControlFrame::GetTypeLink() const
 	return s_none;
 }
 
+const ibChoiceParameterLinksDescription& ibControlFrame::GetChoiceParameterLinks() const
+{
+	static const ibChoiceParameterLinksDescription s_none;
+	return s_none;
+}
+
 const ibChoiceParametersDescription& ibControlFrame::GetChoiceParameters() const
 {
 	static const ibChoiceParametersDescription s_none;
 	return s_none;
+}
+
+ibChoiceHolder ibControlFrame::GetChoiceHolder() const
+{
+	return ibChoiceHolder();
 }
 
 //*************************************************************************

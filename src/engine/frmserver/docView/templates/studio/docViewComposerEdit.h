@@ -10,7 +10,6 @@
 // Not the desktop's names — see docViewModuleEdit.h.
 
 #include "frmserver/docView/docView.h"
-#include "frmserver/win/dlgs/settings/settingsRequest.h"   // ibListSettingsChoosing — the cell a value is chosen for
 
 class FRMSERVER_API ibComposerCompositionView : public ibMetaView {
 public:
@@ -29,12 +28,8 @@ public:
 
 	// Input — the panel was edited: the application is modified; Change {Composition} — what the panel holds, put on
 	// the composer (the desktop's panel edited the metaobject's description in place); Select — a cell's "...", a
-	// settings window's Act Choose: chosen through the application, said back with the view (State Chosen).
+	// settings window's Act Choose: chosen by the frame through the composer's application (ibClientFrame::ChooseValue).
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
-
-private:
-
-	ibListSettingsChoosing m_choosing;   // the cell a value is being chosen for (Select), held while the tab is up
 };
 
 // WHAT A COMPOSITION'S PANEL ASKS OF THE APPLICATION, on whichever studio tab it is — a composer's own, or a form's

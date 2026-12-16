@@ -154,6 +154,19 @@ public:
 	virtual ibValue AdjustValue(const ibValue& varValue) const;
 	virtual ibValue AdjustValue(const ibValue& varValue, const ibTypeDescription& limit) const;
 
+	// ⭐ WHO HOLDS THIS FIELD — the source it stands in, and for a column of a table its row with the source above it:
+	// what a link reads its neighbours in, and what the studio lists them from. A control answers by its binding, asked
+	// of the source it is bound in (ibSourceDataObject::GetChoiceHolderByPath); an attribute by the record it is declared in,
+	// made empty (metaAttributeObject.cpp). One question for both, so nobody asks which of the two a field is.
+	//
+	// 🛑 AND NOT A PAIR OF VALUE VERBS, which is what stood here first: reading and writing values is
+	// the source's job, and putting it on the control dragged it onto the SCHEMA, which must know
+	// nothing about runtime values (Max, 2026-09-23).
+	//
+	// Empty by default (backend_type.cpp): a field bound to nothing — a filter cell, a script's value — holds no
+	// neighbours and nothing is chosen within it.
+	virtual struct ibChoiceHolder GetChoiceHolder() const;
+
 	//get metadata
 	// The universal factory capability is READ-only: every type-factory can hand
 	// out a const ibMetaData*, so the container mutators (CreateMetaObject /

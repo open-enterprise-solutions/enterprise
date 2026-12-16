@@ -52,8 +52,10 @@ public:
 // inspector's row say the same.
 BACKEND_API ibString ibChoiceCaption(const ibChoiceDescription& row, const ibMetaData* metaData);
 
-// A TYPE THE ITEMS CAN BE OF — a number, a string, a date, a Boolean, an enumeration's member (the engine's or the
-// application's): what a switch is offered for, its type being one of these alone.
-BACKEND_API bool ibIsChoiceType(const ibClassId& clsid);
+// …AND THE VALUES SUCH A TYPE LISTS, written on a row for a window to pick among — its Values, each its Value and its
+// Presentation (the application's word for it): the switch's items, a choice parameter's fixed value (#773). Answers
+// what it wrote; none for a type of no finite class.
+BACKEND_API std::vector<ibValue> ibAppendChoiceValues(ibDataNode& row, const struct ibTypeDescription& typeDesc,
+	const ibMetaData* metaData);
 
 #endif

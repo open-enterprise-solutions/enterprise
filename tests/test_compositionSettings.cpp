@@ -49,7 +49,7 @@
 #include "backend/system/value/valueSpreadsheet.h" // …and an alignment, an enumeration's member
 #include "backend/query/queryHierarchy.h"         // …and the subtree an «in hierarchy» one is handed
 #include "backend/backend_composition.h"         // the description + its Memory (read/write) pair, its values packed
-#include "backend/system/value/composition/valueComposerField.h"   // …a value the studio declared among them
+#include "backend/system/valuePredefined.h"   // …a value the studio declared among them
 #include "core/serialize/dataBuilder.h"        // ibDataNode — what a description is written into
 
 namespace {
@@ -1156,9 +1156,9 @@ TEST(CompositionParameters, ADeclaredValueIsKeptThroughTheStore)
 {
 	const ibGuid element(ibString(wxT("6f9619ff-8b86-d011-b42d-00cf4fc964ff")));
 	const ibValue back = ibStoredValue(
-		ibStoreValue(ibValue(new ibValueCompositionPredefined(ibAppMetaId(0, 1005), element, wxT("CatalogRef.Goods.Chair")))), nullptr);
+		ibStoreValue(ibValue(new ibValuePredefined(ibAppMetaId(0, 1005), element, wxT("CatalogRef.Goods.Chair")))), nullptr);
 
-	ibValueCompositionPredefined* declared = nullptr;
+	ibValuePredefined* declared = nullptr;
 	ASSERT_TRUE(back.ConvertToValue(declared));
 	EXPECT_EQ(wxT("CatalogRef.Goods.Chair"), back.GetString());
 	EXPECT_EQ(ibAppMetaId(0, 1005), declared->GetMetaId());

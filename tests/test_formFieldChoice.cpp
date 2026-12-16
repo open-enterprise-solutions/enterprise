@@ -10,6 +10,8 @@
 //   * they are offered what the form reaches — never the field the control is bound to;
 //   * a value written through a control empties the controls whose own rows name its field, unless the row says
 //     Keep, on a change only (ibTypeControlFactory::ClearLinked);
+//   * a choice parameter holds a fixed value (#773) and narrows by it where no link filled its field (written and read
+//     over MCP: test_choiceLinkClear.cpp).
 //   * the object a form edits offers its own reference, and a choice is narrowed to what belongs to that item (#877).
 //
 // An Input field's own word and own links, saved and loaded: test_formField.cpp.
@@ -28,7 +30,7 @@
 #include "backend/metaCollection/attribute/metaAttributeObject.h"
 #include "backend/choiceLinkResolver.h"
 #include "backend/propertyManager/property/propertyChoiceLink.h"
-#include "backend/propertyManager/property/variant/variantChoiceLink.h"   // ibChoiceHolderFields — what a row may read
+#include "backend/choiceHolder.h"   // ibChoiceHolderFields — what a row may read
 #include "backend/propertyManager/property/propertyOwner.h"
 #include "backend/compiler/compileCode.h"         // the code style RunDatabase sets - put back as it was found
 #include "backend/databaseLayer/connectionPool.h"
@@ -38,6 +40,7 @@
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/appData.h"                      // the environment a form is made in
 #include "core/serialize/dataBuilder.h"
+#include "backend/metadataSerialization.h"           // ibSerializeValue — a row's fixed value
 
 #include "frmserver/visualView/ctrl/frame.h"         // ibControlFrame — what a value is written through
 #include "frmserver/visualView/ctrl/typeControl.h"
@@ -53,10 +56,10 @@
 namespace {
 
 // A row: `parameter` (a field of what is chosen) takes its value from `source` (an attribute of the form).
-ibChoiceParameterRowDescription Row(const ibAppMetaId& parameter, const ibFormId& source,
+ibChoiceParameterLinkDescription Row(const ibAppMetaId& parameter, const ibFormId& source,
 	ibChoiceParameterOnChange onChange = ibChoiceParameterOnChange::Clear)
 {
-	ibChoiceParameterRowDescription row;
+	ibChoiceParameterLinkDescription row;
 	row.m_parameter = parameter;
 	row.m_source.AppendSource(source);
 	row.m_onChange = onChange;
@@ -75,6 +78,7 @@ struct FormAttributeChoice : ::testing::Test {
 	wxInitializer m_wxInit;
 	ibMetaDataApplicationFile cfg;
 
+	ibValueMetaObject* contracts = nullptr;
 	ibValueMetaObjectAttributeBase* contractCounterparty = nullptr;   // parameters: fields of the chosen contract
 	ibValueMetaObjectAttributeBase* contractOrganisation = nullptr;
 
@@ -104,7 +108,7 @@ struct FormAttributeChoice : ::testing::Test {
 		if (ibApplicationInstance::Get() == nullptr && !ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
 			GTEST_SKIP() << "appData env unavailable headless";
 
-		ibValueMetaObject* contracts = cfg.CreateMetaObject(g_metaCatalogCLSID, cfg.GetRootMetaObject(), /*runObject*/ false);
+		contracts = cfg.CreateMetaObject(g_metaCatalogCLSID, cfg.GetRootMetaObject(), /*runObject*/ false);
 		ASSERT_NE(contracts, nullptr);
 		contracts->SetName(wxT("Contracts"));
 		contractCounterparty = Attribute(contracts, wxT("Counterparty"));
@@ -152,12 +156,12 @@ TEST_F(FormAttributeChoice, TheFormIsTheSourceAControlsRowsAreReadIn)
 	ASSERT_NE(fields->FindById(contract->GetId()), nullptr);
 	EXPECT_TRUE(fields->FindById(contract->GetId())->GetSourceName() == wxT("Contract"));
 
-	ibChoiceParametersDescription rows;
+	ibChoiceParameterLinksDescription rows;
 	rows.SetRow(Row(contractCounterparty->GetAppMetaId(), counterparty->GetId()));
 	rows.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId()));
 
 	ibChoiceCondition condition;
-	ibChoiceLinkResolver::ResolveParameters(rows, ibChoiceHolder(form), condition);
+	ibChoiceLinkResolver::ResolveParameters(rows, ibChoiceHolder(form), contract->GetTypeDesc(), condition);
 
 	ASSERT_EQ(condition.m_parameters.size(), 2u);
 	EXPECT_TRUE(condition.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
@@ -175,10 +179,10 @@ ibTypeControlFactory* BoundField(ibValueForm* form, const ibFormAttributeValue* 
 	return control;
 }
 
-ibPropertyChoiceParameters* OwnRows(ibTypeControlFactory* control)
+ibPropertyChoiceParameterLinks* OwnRows(ibTypeControlFactory* control)
 {
 	ibPropertyObject* frame = dynamic_cast<ibPropertyObject*>(control);
-	return frame != nullptr ? dynamic_cast<ibPropertyChoiceParameters*>(frame->GetProperty(wxT("ChoiceParameters"))) : nullptr;
+	return frame != nullptr ? dynamic_cast<ibPropertyChoiceParameterLinks*>(frame->GetProperty(wxT("ChoiceParameterLinks"))) : nullptr;
 }
 
 } // namespace
@@ -208,7 +212,7 @@ TEST_F(FormAttributeChoice, AControlsOwnRowEmptiesItsFieldWhenTheFieldItNamesCha
 	ASSERT_NE(organisationField, nullptr);
 	ASSERT_NE(OwnRows(contractField), nullptr);
 
-	ibChoiceParametersDescription clear;
+	ibChoiceParameterLinksDescription clear;
 	clear.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId()));
 	OwnRows(contractField)->SetValue(clear);
 
@@ -219,11 +223,69 @@ TEST_F(FormAttributeChoice, AControlsOwnRowEmptiesItsFieldWhenTheFieldItNamesCha
 	organisationField->SetControlValue(ibValue(ibString(wxT("Another firm"))));
 	EXPECT_TRUE(ValueOf(contract) == wxT("No. 9"));
 
-	ibChoiceParametersDescription keep;
+	ibChoiceParameterLinksDescription keep;
 	keep.SetRow(Row(contractOrganisation->GetAppMetaId(), organisation->GetId(), ibChoiceParameterOnChange::Keep));
 	OwnRows(contractField)->SetValue(keep);
 	organisationField->SetControlValue(ibValue(ibString(wxT("Our firm"))));
 	EXPECT_TRUE(ValueOf(contract) == wxT("No. 9"));
+}
+
+namespace {
+
+// A choice parameter of `parameter` holding `value`.
+ibChoiceParameterDescription Fixed(const ibAppMetaId& parameter, const ibValue& value)
+{
+	ibChoiceParameterDescription row;
+	row.m_parameter = parameter;
+	ibSerializeValue(value, row.m_value);
+	return row;
+}
+
+} // namespace
+
+// A choice parameter narrows by the value it holds, beside a link reading a field of the form: only the contracts not
+// closed, of this counterparty (#773).
+TEST_F(FormAttributeChoice, AChoiceParameterNarrowsByItsValue)
+{
+	ibValueMetaObjectAttributeBase* closed = Attribute(contracts, wxT("Closed"));
+	ASSERT_NE(closed, nullptr);
+	closed->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_BOOLEAN);
+
+	ibChoiceParameterLinksDescription links;
+	links.SetRow(Row(contractCounterparty->GetAppMetaId(), counterparty->GetId()));
+	ibChoiceParametersDescription params;
+	params.SetRow(Fixed(closed->GetAppMetaId(), ibValue(false)));
+
+	ibChoiceCondition condition;
+	ibChoiceLinkResolver::ResolveParameters(links, ibChoiceHolder(form), contract->GetTypeDesc(), condition);
+	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contract->GetTypeDesc(), condition);
+
+	ASSERT_EQ(condition.m_parameters.size(), 2u);
+	EXPECT_TRUE(condition.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
+	const ibValue held = condition.m_parameters.at(wxT("Closed"));
+	EXPECT_EQ(held.GetType(), ibValueTypes::TYPE_BOOLEAN);
+	EXPECT_FALSE(held.GetBoolean());
+}
+
+// A link wins where its field is filled: a choice parameter of the same field stands aside — and stands where nothing
+// filled it (#773, as the links and the parameters are read for one word).
+TEST_F(FormAttributeChoice, ALinkWinsOverAChoiceParameterWhereItsFieldIsFilled)
+{
+	ibChoiceParameterLinksDescription links;
+	links.SetRow(Row(contractCounterparty->GetAppMetaId(), counterparty->GetId()));
+	ibChoiceParametersDescription params;
+	params.SetRow(Fixed(contractCounterparty->GetAppMetaId(), ibValue(ibString(wxT("Fixed")))));
+
+	ibChoiceCondition filled;
+	ibChoiceLinkResolver::ResolveParameters(links, ibChoiceHolder(form), contract->GetTypeDesc(), filled);
+	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contract->GetTypeDesc(), filled);
+	ASSERT_EQ(filled.m_parameters.size(), 1u);
+	EXPECT_TRUE(filled.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Acme"));
+
+	ibChoiceCondition alone;
+	ibChoiceLinkResolver::ResolveParameters(params, ibChoiceHolder(form), contract->GetTypeDesc(), alone);
+	ASSERT_EQ(alone.m_parameters.size(), 1u);
+	EXPECT_TRUE(alone.m_parameters.at(wxT("Counterparty")).GetString() == wxT("Fixed"));
 }
 
 //*************************************************************************************************
@@ -314,7 +376,7 @@ struct CompanyForm : ::testing::Test {
 	}
 
 	// The form over a company, its field bound to Object.DefaultAccount. The rows of that field.
-	ibPropertyChoiceParameters* Open(const ibValuePtr<ibValueRecordDataObjectRef>& company) {
+	ibPropertyChoiceParameterLinks* Open(const ibValuePtr<ibValueRecordDataObjectRef>& company) {
 		form = new ChoiceForm();
 		formValue = ibValue(static_cast<ibValue*>(form));
 		form->m_metaData = cfg.get();
@@ -340,20 +402,21 @@ TEST_F(CompanyForm, AChoiceIsNarrowedToWhatBelongsToTheItemEdited)
 	const ibGuid guid = ibGuid::newGuid();
 	const ibValuePtr<ibValueRecordDataObjectRef> company = companies->CreateObjectValue(ibObjectMode::OBJECT_ITEM, guid);
 	ASSERT_TRUE(company);
-	ibPropertyChoiceParameters* const rows = Open(company);
+	ibPropertyChoiceParameterLinks* const rows = Open(company);
 	ASSERT_NE(rows, nullptr);
 
 	ibDataNode params, said;
 	params.Child(ibMcpValueArgument().Name()).SetValue(ibT("Owner"), ibString(wxT("Object.Ref")));
 	ibString refusal;
 	ASSERT_TRUE(ibMcpSetProperty(rows, params, said, refusal)) << refusal.ToStdString();
-	ASSERT_EQ(rows->GetValueAsParametersDesc().m_rows.size(), 1u);
+	ASSERT_EQ(rows->GetValueAsParameterLinksDesc().m_rows.size(), 1u);
 	const auto row = said.FindChild(ibT("value"))->FindChild(ibT("Owner"));
 	ASSERT_TRUE(row);
 	EXPECT_EQ(row->GetValue<ibString>(ibT("from")), ibString(wxT("Object.Ref")));
 
 	ibChoiceCondition condition;
-	ibChoiceLinkResolver::ResolveParameters(rows->GetValueAsParametersDesc(), ibChoiceHolder(form), condition);
+	ibChoiceLinkResolver::ResolveParameters(rows->GetValueAsParameterLinksDesc(), ibChoiceHolder(form),
+		accounts->GetDataReference()->GetTypeDesc(), condition);
 	ASSERT_EQ(condition.m_parameters.size(), 1u);
 	EXPECT_TRUE(condition.m_parameters.at(wxT("Owner")) == ibValue(company->GetSourceReference()));
 	EXPECT_FALSE(condition.m_parameters.at(wxT("Owner")).IsEmpty());
@@ -364,7 +427,7 @@ TEST_F(CompanyForm, AnItemNotWrittenYetNarrowsByTheEmptyReference)
 {
 	const ibValuePtr<ibValueRecordDataObjectRef> company = companies->CreateObjectValue(ibObjectMode::OBJECT_ITEM);
 	ASSERT_TRUE(company);
-	ibPropertyChoiceParameters* const rows = Open(company);
+	ibPropertyChoiceParameterLinks* const rows = Open(company);
 	ASSERT_NE(rows, nullptr);
 
 	const std::vector<ibChoiceHolderField> sources = ibChoiceHolderFields(rows->GetPropertyObject());
@@ -372,13 +435,13 @@ TEST_F(CompanyForm, AnItemNotWrittenYetNarrowsByTheEmptyReference)
 		[](const ibChoiceHolderField& source) { return source.m_spelled == wxT("Object.Ref"); });
 	ASSERT_NE(own, sources.end());
 
-	ibChoiceParameterRowDescription row;
+	ibChoiceParameterLinkDescription row;
 	row.m_parameter = accounts->GetCatalogOwner()->GetAppMetaId();
 	row.m_source = own->m_path;
-	ibChoiceParametersDescription desc;
+	ibChoiceParameterLinksDescription desc;
 	desc.SetRow(row);
 	ibChoiceCondition condition;
-	ibChoiceLinkResolver::ResolveParameters(desc, ibChoiceHolder(form), condition);
+	ibChoiceLinkResolver::ResolveParameters(desc, ibChoiceHolder(form), accounts->GetDataReference()->GetTypeDesc(), condition);
 	ASSERT_EQ(condition.m_parameters.size(), 1u);
 	EXPECT_TRUE(condition.m_parameters.at(wxT("Owner")).IsEmpty());
 	EXPECT_EQ(condition.m_parameters.at(wxT("Owner")).GetClassType(), companies->GetDataReference()->GetTypeDesc().GetFirstClsid());
@@ -390,12 +453,12 @@ TEST_F(CompanyForm, AnAttributesOwnRowReadsItsObjectsReference)
 	ibDataNode params, said;
 	params.Child(ibMcpValueArgument().Name()).SetValue(ibT("Owner"), ibString(wxT("Ref")));
 	ibString refusal;
-	ASSERT_TRUE(ibMcpSetProperty(defaultAccount->GetProperty(wxT("ChoiceParameters")), params, said, refusal)) << refusal.ToStdString();
+	ASSERT_TRUE(ibMcpSetProperty(defaultAccount->GetProperty(wxT("ChoiceParameterLinks")), params, said, refusal)) << refusal.ToStdString();
 
 	const ibValuePtr<ibValueRecordDataObjectRef> company = companies->CreateObjectValue(ibObjectMode::OBJECT_ITEM, ibGuid::newGuid());
 	ASSERT_TRUE(company);
 	const ibChoiceCondition condition = ibChoiceLinkResolver::Resolve(ibChoiceHolder(static_cast<ibValueRecordDataObjectRef*>(company)),
-		defaultAccount->GetAppMetaId());
+		defaultAccount->GetAppMetaId(), defaultAccount->GetTypeDesc());
 	ASSERT_EQ(condition.m_parameters.size(), 1u);
 	EXPECT_TRUE(condition.m_parameters.at(wxT("Owner")) == ibValue(company->GetSourceReference()));
 	EXPECT_FALSE(condition.m_parameters.at(wxT("Owner")).IsEmpty());

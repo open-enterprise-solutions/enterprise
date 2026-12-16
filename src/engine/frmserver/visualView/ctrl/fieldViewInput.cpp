@@ -4,6 +4,7 @@
 #include "core/formatString.h"              // ibFormatString — what the field shows its value through
 #include "core/inputMask.h"                 // ibInputMask — what can be typed into it
 #include "backend/appData.h"
+#include "backend/choiceHolder.h"           // ibFieldReferenceTypes — what the field refers to, as the attribute asks it
 #include "backend/backend_exception.h"      // ibCoreException — a value of a type the application lacks
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
@@ -17,37 +18,6 @@
 
 // The text field standing in the field's slot: it asks the field where the field answers — the value, the source, the
 // type, the title.
-
-bool ibFieldViewInput::GetChoiceForm(ibPropertyList* property)
-{
-	const ibValueField* const field = GetField();
-	const ibMetaData* const metaData = GetMetaData();
-	if (metaData == nullptr)
-		return true;
-
-	const ibValueMetaObjectRecordDataRef* metaObject = nullptr;
-	if (!field->HasValueInControl()) {
-		// The bound field resolved application-wide — a dotted path's leaf lives in a referenced type (WalkSource).
-		const ibBackendSourceColumn* attribute = field->WalkSource(field->GetSourceDesc());
-		if (attribute != nullptr) {
-			const ibCtorMetaValueType* so = metaData->GetTypeCtor(attribute->GetTypeDesc().GetFirstClsid());
-			if (so != nullptr)
-				metaObject = dynamic_cast<const ibValueMetaObjectRecordDataRef*>(so->GetMetaObject());
-		}
-	}
-	else {
-		const ibCtorMetaValueType* so = metaData->GetTypeCtor(field->GetFirstClsid());
-		if (so != nullptr)
-			metaObject = dynamic_cast<const ibValueMetaObjectRecordDataRef*>(so->GetMetaObject());
-	}
-
-	if (metaObject != nullptr) {
-		for (auto form : metaObject->GetFormArrayObject())
-			property->AppendItem(form->GetSynonym(), form->GetAppMetaId(), form->GetClassType(), form);
-	}
-
-	return true;
-}
 
 // The format of the field the binding names — asked of the source that holds it, by the binding's leaf.
 const ibTranslateString& ibFieldViewInput::GetSourceFormat() const
@@ -156,12 +126,12 @@ ibSelectMode ibFieldViewInput::GetChoiceSelectMode() const
 	return ibFieldViewProvider::GetChoiceSelectMode();
 }
 
-// …and its own rows over its field's, read in the form (#616).
+// …and its own rows over its field's, read in the form (#616): its paths are the form's.
 ibChoiceCondition ibFieldViewInput::GetChoiceCondition() const
 {
 	const ibValueField* const field = GetField();
-	return ibChoiceLinkResolver::Resolve(field->GetChoiceHolder(), field->GetSourceDesc().GetLeaf(), GetChoiceParameters(),
-		ibChoiceHolder(field->GetOwnerForm()));
+	return ibChoiceLinkResolver::Resolve(field->GetChoiceHolder(), field->GetSourceDesc().GetLeaf(), field->GetTypeDesc(),
+		GetChoiceParameterLinks(), GetChoiceParameters(), ibChoiceHolder(field->GetOwnerForm()));
 }
 
 void ibFieldViewInput::ChoiceProcessing(ibValue& selected)
@@ -310,11 +280,12 @@ void ibFieldViewInput::OnSelectButtonPressed()
 	if (!standardProcessing.GetBoolean())
 		return;
 
-	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the metaobject's own).
-	const ibAppMetaId formId = m_propertyChoiceForm->GetValueAsInteger();
+	// THE ONE ROUTE (ibTypeControlFactory::ChooseValue), with the form the author picked (null = the attribute's, else the
+	// metaobject's own).
+	const ibAppMetaId formId = m_propertyChoiceForm->GetValueAsMetaId();
 	const ibMetaData* const metaData = GetMetaData();
 	const ibValueMetaObject* choiceForm = (formId.IsOk() && metaData != nullptr)
-		? metaData->FindAnyObjectByFilter(formId) : nullptr;
+		? metaData->FindAnyObjectByFilter(formId, true) : nullptr;   // a form is its owner's child, not a root's
 	ibTypeControlFactory::ChooseValue(field, choiceForm);
 }
 
@@ -349,16 +320,12 @@ void ibFieldViewInput::OnClearButtonPressed()
 void ibFieldViewInput::OnPropertyRefresh()
 {
 	const ibValueField* const field = GetField();
-	const ibMetaData* const metaData = GetMetaData();
 
-	// A choice form can only be offered when the field points at ONE reference type.
-	bool hasChoice = false;
-	if (metaData != nullptr && field->GetClsidCount() == 1) {
-		const ibCtorMetaValueType* so = metaData->GetTypeCtor(field->GetFirstClsid());
-		hasChoice = so != nullptr
-			&& so->GetMetaTypeCtor() == ibCtorObjectMetaType::ibCtorObjectMetaType_Reference;
-	}
-	HideProperty(m_propertyChoiceForm, !hasChoice);
+	// A choice form is a form of the ONE thing the field refers to — asked as the attribute and the form list ask it
+	// (ibFieldReferenceTypes), not of the type a second way.
+	ibPropertyChoiceList targets;
+	ibFieldReferenceTypes(this, targets);
+	HideProperty(m_propertyChoiceForm, targets.GetCount() != 1);
 
 	// How a reference is picked — only where the field holds a reference.
 	bool hasReference = false;
@@ -367,19 +334,17 @@ void ibFieldViewInput::OnPropertyRefresh()
 	HideProperty(m_propertyQuickChoice, !hasReference);
 	HideProperty(m_propertyChoiceFoldersAndItems, !hasReference);
 	// …and what narrows its list (#616). The link by type stays, as an attribute's does.
+	HideProperty(m_propertyChoiceParameterLinks, !hasReference);
 	HideProperty(m_propertyChoiceParameters, !hasReference);
 }
 
-// THE FIELD'S SOURCE CHANGED — the choice form is one of its type's forms: the list is read afresh for the type, and the
-// property set again to its own answer — the form where it is still among them, none where it is not
-// (ibPropertyList::GetValueAsInteger). As the switch keeps its items.
+// THE FIELD'S SOURCE CHANGED — the select button is the type's, as the form's builder gave it: none where one Boolean,
+// Number or String is typed in — nothing to pick it from — and there where the value is picked (a reference, a date,
+// several types). The choice form is not set again here: it is checked against the field where it is read
+// (ibPropertyChoiceForm::GetValueAsMetaId) — set again while the form was still being bound, it lost the form the
+// author picked (2026-12-16).
 void ibFieldViewInput::OnViewChanged()
 {
-	m_propertyChoiceForm->FillList();
-	m_propertyChoiceForm->SetValue(m_propertyChoiceForm->GetValueAsInteger());
-
-	// …and the select button is the type's, as the form's builder gave it: none where one Boolean, Number or String is
-	// typed in — nothing to pick it from — and there where the value is picked (a reference, a date, several types).
 	const ibTypeDescription& typeDesc = GetField()->GetTypeDesc();
 	const ibClassId only = typeDesc.GetClsidCount() == 1 ? typeDesc.GetFirstClsid() : 0;
 	m_propertySelectButton->SetValue(only != g_valueBooleanCLSID && only != g_valueNumberCLSID && only != g_valueStringCLSID);
@@ -400,6 +365,7 @@ bool ibFieldViewInput::ReadData(const ibDataNode& node)
 	m_propertyQuickChoice->SetNodeValue(node.GetProperty(m_propertyQuickChoice->GetName()));
 	m_propertyChoiceFoldersAndItems->SetNodeValue(node.GetProperty(m_propertyChoiceFoldersAndItems->GetName()));
 	m_propertyTypeLink->SetNodeValue(node.GetProperty(m_propertyTypeLink->GetName()));
+	m_propertyChoiceParameterLinks->SetNodeValue(node.GetProperty(m_propertyChoiceParameterLinks->GetName()));
 	m_propertyChoiceParameters->SetNodeValue(node.GetProperty(m_propertyChoiceParameters->GetName()));
 	m_propertySelectButton->SetNodeValue(node.GetProperty(m_propertySelectButton->GetName()));
 	m_propertyClearButton->SetNodeValue(node.GetProperty(m_propertyClearButton->GetName()));
@@ -426,6 +392,7 @@ bool ibFieldViewInput::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyQuickChoice->GetName(), m_propertyQuickChoice->GetNodeValue());
 	node.SetProperty(m_propertyChoiceFoldersAndItems->GetName(), m_propertyChoiceFoldersAndItems->GetNodeValue());
 	node.SetProperty(m_propertyTypeLink->GetName(), m_propertyTypeLink->GetNodeValue());
+	node.SetProperty(m_propertyChoiceParameterLinks->GetName(), m_propertyChoiceParameterLinks->GetNodeValue());
 	node.SetProperty(m_propertyChoiceParameters->GetName(), m_propertyChoiceParameters->GetNodeValue());
 	node.SetProperty(m_propertySelectButton->GetName(), m_propertySelectButton->GetNodeValue());
 	node.SetProperty(m_propertyClearButton->GetName(), m_propertyClearButton->GetNodeValue());
