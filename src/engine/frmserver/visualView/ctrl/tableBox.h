@@ -204,7 +204,7 @@ public:
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual bool IsEmpty() const override { return false; }
-	virtual const ibUniqueKey& GetGuid() const override;
+	virtual const ibUniqueKey& GetSourceGuid() const override;
 	virtual const ibValueMetaObjectCompositeData* GetSourceMetaObject() const override;
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 	// …and the record it stands on, named outside it — what a typed command of its form runs on: the current row's

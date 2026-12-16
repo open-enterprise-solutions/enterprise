@@ -224,11 +224,11 @@ public:
 	}
 	virtual ibClassId GetSourceClassType() const override { return g_valueDynamicListCLSID; }
 	virtual bool IsEmpty() const override { return false; }
-	virtual const ibUniqueKey& GetGuid() const override;
+	virtual const ibUniqueKey& GetSourceGuid() const override;
 
 	// Key on the dynamic LIST comes from the METAOBJECT through the source descriptor (the node has no metaobject
-	// id): the key = the family-correct identity (record → reference guid, register → composite key). GetGuid()
-	// above is the LIST's own query-table identity — a different thing.
+	// id): the key = the family-correct identity (record → reference guid, register → composite key). GetSourceGuid()
+	// above is the LIST's own identity, and GetTypeGuid the metaobject it lists — a different thing each.
 	virtual ibUniqueKey GetItemKey(const ibDataViewItem& item) const override;
 
 	// The row's values — what the source descriptor's GetItemKey / GetSelectValue read, and a script's row (see the .cpp).

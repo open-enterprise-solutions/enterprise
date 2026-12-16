@@ -235,8 +235,8 @@ public:
 	// --- ibSourceDataObject: a reference IS a source object. It vends its TARGET type's explorer,
 	// fueling the recursive dot-walk hop (value -> ConvertToValue<ibSourceDataObject> -> next explorer).
 	// GetValueByMetaId / SetValueByMetaId above already satisfy both bases; these resolve the rest.
-	// GetGuid overrides BOTH ibValueDataObject's (concrete) and ibSourceDataObject's (pure).
-	virtual const ibUniqueKey& GetGuid() const override { return m_objGuid; }
+	// Its model is the reference — its key as the object holds it (ibValueDataObject::GetGuid).
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_objGuid; }
 
 protected:
 

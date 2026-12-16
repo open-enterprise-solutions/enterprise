@@ -426,6 +426,11 @@ bool ibClientFrame::UpdateFormUniqueKey(const ibUniqueKeyPair& guid)
 	return ibFormVisualDocument::UpdateFormUniqueKey(guid);
 }
 
+void ibClientFrame::UpdateFormByTypeGuid(const ibUniqueKey& guid)
+{
+	ibFormVisualDocument::UpdateFormByTypeGuid(guid);
+}
+
 #include "frmserver/docView/templates/docViewSpreadsheet.h"
 
 bool ibClientFrame::ShowSpreadsheetDocument(const ibString& strTitle, std::shared_ptr<ibSpreadsheetObject>& spreadSheetDocument)

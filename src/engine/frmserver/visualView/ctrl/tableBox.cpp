@@ -324,7 +324,7 @@ void ibValueModelTableBox::CreateTable(bool recreateModel) {
 }
 
 // ⭐ THE ADDRESS OF THIS LIST'S SAVED SETTINGS — asked of the ATTRIBUTE this box is bound to, through
-// its own source: the metaobject the source reads (GetSourceMetaObject), so "my settings for the Products
+// its own source: its kind (GetTypeGuid), the metaobject it reads, so "my settings for the Products
 // list" is one address however many windows show it, and redrawing the control does not lose them.
 ibGuid ibValueModelTableBox::SettingsObjectKey() const
 {
@@ -340,12 +340,7 @@ ibGuid ibValueModelTableBox::SettingsObjectKey() const
 	if (source == nullptr)
 		return ibNullGuid;   // an attribute holding no source shows nothing to configure
 
-	// WHAT THE SOURCE READS, not which source it is: a dynamic list is its own in every window
-	// (ibValueDynamicList::GetGuid) and answers the catalog it lists; a tabular section answers its table. A
-	// source that reads no metaobject (a value table) keys by its own identity.
-	if (const ibValueMetaObjectCompositeData* const read = source->GetSourceMetaObject())
-		return read->GetGuid();
-	return source->GetGuid();
+	return source->GetTypeGuid();
 }
 
 void ibValueModelTableBox::CreateModel(bool recreateModel)
@@ -480,7 +475,7 @@ const ibValueMetaObjectCompositeData* ibValueModelTableBox::GetSourceMetaObject(
 }
 
 // Its form's — the box is the form's, as the form's fields are.
-const ibUniqueKey& ibValueModelTableBox::GetGuid() const
+const ibUniqueKey& ibValueModelTableBox::GetSourceGuid() const
 {
 	static const ibUniqueKey s_none;
 	return m_formOwner != nullptr ? m_formOwner->GetFormKey() : s_none;

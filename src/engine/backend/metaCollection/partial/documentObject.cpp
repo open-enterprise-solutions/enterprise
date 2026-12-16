@@ -76,7 +76,34 @@ const ibSourceExplorer* ibValueRecordDataObjectDocument::GetSourceExplorer() con
 	for (const auto object : m_metaObject->GetTableArrayObject())
 		object->FillSourceExplorer(m_sourceExplorer);
 
+	// …and the lists it writes, as a script reaches them: a field each — RegisterRecords, Sequences — and under it a table
+	// per register its holder has a set of; a list with none is left out (Max, 2026-12-16). Placed by hand, as a register's
+	// movements are read on a form a person makes for them: a form made from the document lays them out nowhere (`select`).
+	const ibRecorderRegister* const registerRecords = m_registerRecords;
+	if (registerRecords->GetSourceExplorer()->GetHelperCount() > 0)
+		registerRecords->FillSourceExplorer(m_sourceExplorer.AppendField(ibT("RegisterRecords"), _("Register records"),
+			g_recorderRegisterRecordsId, ibTypeDescription(registerRecords->GetClassType()), /*select*/false));
+	const ibRecorderRegister* const sequenceRecords = m_sequenceRecords;
+	if (sequenceRecords->GetSourceExplorer()->GetHelperCount() > 0)
+		sequenceRecords->FillSourceExplorer(m_sourceExplorer.AppendField(ibT("Sequences"), _("Sequences"),
+			g_recorderSequencesId, ibTypeDescription(sequenceRecords->GetClassType()), /*select*/false));
+
 	return &m_sourceExplorer;
+}
+
+// RegisterRecords and Sequences are its holders, as Box.CurrentRow is the box. A table under either is its holder's to
+// name, and is asked of this document too: every node of a source is its owner's, and a walk asks the owner of the node
+// it stands on (ibSourceDataObject::StepInto). A register's id is no attribute of a document.
+bool ibValueRecordDataObjectDocument::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+{
+	ibRecorderRegister* const registerRecords = m_registerRecords;
+	ibRecorderRegister* const sequenceRecords = m_sequenceRecords;
+	if (hop.m_id == g_recorderRegisterRecordsId || hop.m_id == g_recorderSequencesId) {
+		out = ibValue(hop.m_id == g_recorderRegisterRecordsId ? registerRecords : sequenceRecords);
+		return true;
+	}
+	return registerRecords->GetValueBySourceHop(hop, out) || sequenceRecords->GetValueBySourceHop(hop, out) ||
+		ibValueRecordDataObjectRecorderRef::GetValueBySourceHop(hop, out);
 }
 
 // ShowFormValue / GetFormValue inherited from ibValueRecordDataObject;

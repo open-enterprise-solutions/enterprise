@@ -607,7 +607,20 @@ bool ibValueForm::IsWritableBinding(const ibSourceDescription& desc) const
 		// slot is still reference-typed, and a control builds its read-only look before any value lands there.
 		if (path.size() > 1 && attr->IsReferenceType())
 			return false;
-		return path.size() <= 2;     // [attr] or [attr, directField]
+		if (path.size() <= 2)
+			return true;     // [attr] or [attr, directField]
+		// Deeper, written while the path stays in the object's OWN explorer, stepping through a FIELD of it that holds
+		// tables of its own - a document's movements, Object.RegisterRecords.Stock: the set is the document's, held in
+		// memory and written with it. A hop the tree does not hold is read through a reference, into another object's;
+		// a section's column under a field is the current line's, not this binding's.
+		const ibSourceDataObject* source = attr->GetSourceValue();
+		const ibSourceExplorer* node = source != nullptr ? source->GetSourceExplorer() : nullptr;
+		for (size_t idx = 1; node != nullptr && idx < path.size(); idx++) {
+			node = node->FindById(path[idx].m_id);
+			if (node != nullptr && idx + 1 < path.size() && !node->IsField())
+				return false;
+		}
+		return node != nullptr;
 	}
 	// path[0] is always a form-local attribute (the gate) — a non-attribute head is a stale binding.
 	return false;

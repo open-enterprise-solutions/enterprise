@@ -726,10 +726,10 @@ TEST_F(AcceptanceCatalogs, EveryDynamicListIsItsOwn)
 
 	const ibValueDynamicList list(goods->GetQueryable()), second(goods->GetQueryable()),
 		choice(goods->GetQueryable(), ibDynamicListView_Choice);
-	EXPECT_TRUE(list.GetGuid().isValid());
-	EXPECT_FALSE(list.GetGuid() == table);
-	EXPECT_FALSE(list.GetGuid() == second.GetGuid());
-	EXPECT_FALSE(choice.GetGuid() == list.GetGuid());
+	EXPECT_TRUE(list.GetSourceGuid().isValid());
+	EXPECT_FALSE(list.GetSourceGuid() == table);
+	EXPECT_FALSE(list.GetSourceGuid() == second.GetSourceGuid());
+	EXPECT_FALSE(choice.GetSourceGuid() == list.GetSourceGuid());
 	EXPECT_EQ(list.GetSourceMetaObject(), goods);
 }
 

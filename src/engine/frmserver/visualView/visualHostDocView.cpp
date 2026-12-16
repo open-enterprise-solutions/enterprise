@@ -206,7 +206,7 @@ ibUniqueKey ibFormVisualDocument::CreateFormUniqueKey(const ibBackendControlFram
 	if (ownerControl != nullptr)
 		return ownerControl->GetControlGuid();   // 2. the owner control's
 	if (sourceObject != nullptr)
-		return sourceObject->GetGuid();          // 3. the object's
+		return sourceObject->GetSourceGuid();    // 3. the object's
 	return ibNewUniqueGuid;                      // 4. a new one
 }
 
@@ -240,7 +240,7 @@ ibValueForm* ibFormVisualDocument::FindFormBySourceUniqueKey(const ibUniqueKey& 
 		return nullptr;
 	ibFormVisualDocument* const document = FindFormDocument([&formKey](const ibFormVisualDocument* visualDoc) {
 		const ibSourceDataObject* const sourceObject = visualDoc->GetValueForm()->GetSourceObject();
-		return sourceObject != nullptr && formKey == sourceObject->GetGuid();
+		return sourceObject != nullptr && formKey == sourceObject->GetSourceGuid();
 	});
 	return document != nullptr ? document->GetValueForm() : nullptr;
 }
@@ -281,6 +281,20 @@ bool ibFormVisualDocument::UpdateFormUniqueKey(const ibUniqueKeyPair& formKey)
 		return false;
 	document->GetValueForm()->m_formKey = formKey;
 	return true;
+}
+
+// Every open form whose source shows the kind is updated, not the first found: a list is its own in every window
+// (GetSourceGuid), and all of them show its register (GetTypeGuid).
+void ibFormVisualDocument::UpdateFormByTypeGuid(const ibUniqueKey& typeGuid)
+{
+	if (!typeGuid.isValid())
+		return;
+	for (ibFormVisualDocument* document : OpenFormDocuments()) {
+		ibValueForm* const form = document->GetValueForm();
+		const ibSourceDataObject* const sourceObject = form->GetSourceObject();
+		if (sourceObject != nullptr && typeGuid == sourceObject->GetTypeGuid())
+			form->UpdateForm();
+	}
 }
 
 //********************************************************************************************

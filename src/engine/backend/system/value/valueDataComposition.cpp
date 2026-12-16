@@ -926,7 +926,7 @@ void ibValueDataComposition::CancelFetch()
 // (GetFeatures / GetValueByRow / GetValueByMetaId / GetRowAt are GONE with the list surface — a
 //  composition has no dataview rows to marshal a value out of. What it produces is a SHEET.)
 
-const ibUniqueKey& ibValueDataComposition::GetGuid() const
+const ibUniqueKey& ibValueDataComposition::GetSourceGuid() const
 {
 	if (const std::shared_ptr<const ibBackendQueryable> q = GetSourceQueryable())
 		return q->GetQueryTableGuid();   // the key its source's metaobject keeps

@@ -525,8 +525,9 @@ ibValueModel::ibValueModelReturnLine* ibValueDynamicList::GetRowAt(const ibDataV
 // ⭐ EVERY LIST IS ITS OWN (Max, 2026-12-09: "better two list forms than crutches all over the engine") — the identity a
 // form opened over it is keyed by (CreateFormUniqueKey, rule 3). It was its table's, so a choice opened over an open
 // list came up AS the list (a stand run, 2026-12-09); and a list cannot be told it is a choice in time — the "already
-// open" gate asks before the form, and its table's choice mode, exist. A list form opened twice is two windows.
-const ibUniqueKey& ibValueDynamicList::GetGuid() const
+// open" gate asks before the form, and its table's choice mode, exist. A list form opened twice is two windows. What
+// is the same in all of them — the metaobject it lists — is its kind (ibTabularDataObject::GetTypeGuid).
+const ibUniqueKey& ibValueDynamicList::GetSourceGuid() const
 {
 	return m_guid;
 }

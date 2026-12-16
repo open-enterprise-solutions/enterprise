@@ -44,7 +44,7 @@ public:
     void SourceIncrRef() override {}
     void SourceDecrRef() override {}
     bool IsEmpty() const override { return m_cells.empty(); }
-    const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
+    const ibUniqueKey& GetSourceGuid() const override { static const ibUniqueKey none; return none; }
     const ibSourceExplorer* GetSourceExplorer() const override { return nullptr; }
     const ibMetaData* GetSourceMetaData() const override { return nullptr; }
     ibClassId GetSourceClassType() const override { return 0; }

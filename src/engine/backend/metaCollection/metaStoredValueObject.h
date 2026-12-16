@@ -359,7 +359,7 @@ public:
 	};
 
 	//get unique identifier
-	virtual const ibUniqueKey& GetGuid() const { return m_metaObject->GetGuid(); }
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_metaObject->GetGuid(); }
 	virtual bool SaveModify() override { return SetConstValue(m_constValue); }
 
 	// Constants are single-row "global" - lock keyed by namespace path

@@ -74,6 +74,7 @@ public:
 	virtual class ibBackendValueForm* FindFormBySourceUniqueKey(const ibUniqueKey& guid) { return nullptr; }
 
 	virtual bool UpdateFormUniqueKey(const ibUniqueKeyPair& guid) { return false; }
+	virtual void UpdateFormByTypeGuid(const ibUniqueKey& guid) {}
 
 	// Grid support
 	virtual bool ShowSpreadsheetDocument(const ibString& strTitle, std::shared_ptr<ibSpreadsheetObject>& doc) { return false; }

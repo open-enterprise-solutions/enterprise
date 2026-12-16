@@ -43,6 +43,10 @@ public:
 	// list's setting tables) answers them first and hands the rest here.
 	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 
+	// THE KIND OF A TABLE — the metaobject it reads, the same in every window: a list its catalog's, a section its
+	// table's, a set its register's. A table that reads none (a value table) is its own kind (GetSourceGuid).
+	virtual const ibUniqueKey& GetTypeGuid() const override;
+
 	// Walk a whole hop path off THIS table's ROW to the leaf value — the ROW form of the source's GetValueByPath.
 	// The table only STARTS the walk: the FIRST hop (path[from]) is a column of the ROW (the row's hop gate above),
 	// which yields a SOURCE object; the DEEPER hops are TRANSFERRED to that source object (the shared

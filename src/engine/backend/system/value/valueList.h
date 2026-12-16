@@ -113,7 +113,7 @@ public:
 	virtual ibClassId GetSourceClassType() const override { return g_valueListCLSID; }
 	virtual const ibMetaData* GetSourceMetaData() const override;
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
-	virtual const ibUniqueKey& GetGuid() const override { return m_guid; }
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_guid; }
 #pragma endregion
 
 private:

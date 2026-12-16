@@ -255,7 +255,7 @@ public:
 	// The source: the part's own columns.
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 	// Its guid is its owner's — a part of a setting is no record of its own.
-	virtual const ibUniqueKey& GetGuid() const override { return m_owner->GetGuid(); }
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_owner->GetSourceGuid(); }
 
 	// `columns` — the part's own, made by the part; held from here.
 	ibValueModelSettings(ibValueModel* owner, ibValueModelSettingsColumnCollection* columns);

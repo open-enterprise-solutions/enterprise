@@ -904,6 +904,25 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   — so any list property that may hold none; an enumeration still refuses an empty value. The attribute, a field and
   a column offer the forms the same way and show the property only where they refer to exactly one type — a field
   bound to nothing by the type it holds itself.
+- **A document's movements go on its form as tables.** `Object` has two fields more, `RegisterRecords` and `Sequences`,
+  the ones a script reaches, and under each a table per register the document writes, its columns as the register lists
+  them; a table box bound to `Object.RegisterRecords.Stock` shows the set the document holds, and its rows are edited as
+  a tabular section's. A line's number is its place in the set, 1 to n top down - the number the write gives it. A form
+  made from the document does not lay them out - they are placed by hand. The set a form shows is read when the form
+  opens, by its recorder - the stored document's movements; a module reads its own
+  (`Object.RegisterRecords.Stock.Read()`). A set changed by hand is written with the document - by a write without
+  posting too, as a correction of register records is never posted and stores its movements all the same - and replaces
+  the movements stored; a posting writes it with what the handler adds to it. A written set keeps its lines: the form
+  still shows what went to the base. A posting empties every set nobody read or changed before its handler; one a form
+  shows - read when it opened, or written - stays as it is, so the lines typed and written are not lost at the next
+  posting, and a handler that fills the same register clears it to replace it. With *Register records deletion*
+  Automatically the emptied ones lose what they stored as well - for a document written but not yet posted too, as a
+  posting again does. A new document keeps its sets through its first write, so what was put in them before it goes in
+  with it. A document's form has **Save** for that write, between *Post and close* and *Post*: a document not posted is
+  written, a posted one is posted again. A posting undone empties the sets its form shows as it deletes their
+  movements, so the form shows none at once rather than after it is opened again. Every open list of a register reads
+  its movements again when a document writes them - each window of it, as a list opened twice is two windows; a table's
+  saved settings are kept by what it lists, as before.
 
 ## Fixes
 

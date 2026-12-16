@@ -3091,20 +3091,26 @@ void ibValueRecordDataObjectRecorderRef::ibRecorderRegister::CreateRecordSet(boo
 	const ibMetaData* metaData = m_recorder->GetMetaObject()->GetMetaData();
 	ibASSERT(metaData);
 
-	ibRecorderRegister::ClearRecordSet();
-
+	// ⭐ A SET STAYS WHILE ITS REGISTER IS LISTED (Max, 2026-12-16): the document's form shows it and its module holds
+	// it, and what was put in it before the document's first write is written with that write. It takes the recorder's
+	// reference again — a new document has its own from that write on, and a set writes its key into each of its rows —
+	// and a register no longer listed takes its set away. (A list changed in the studio empties the holder first:
+	// UpdateRecordSet.)
+	std::map<ibAppMetaId, ibValuePtr<ibValueRecordSetObject>> listed;
 	for (unsigned int idx = 0; idx < metaDesc->GetTypeCount(); idx++) {
 		const ibValueMetaObjectRegisterData* metaObject = metaData->FindAnyObjectByFilter<ibValueMetaObjectRegisterData>(metaDesc->GetByIdx(idx));
 		if (metaObject == nullptr || !metaObject->IsAllowed())
 			continue;
 		ibValueMetaObjectAttributePredefined* registerRecord = metaObject->GetRegisterRecorder();
 		ibASSERT(registerRecord);
-		ibValuePtr<ibValueRecordSetObject> recordSet(metaObject->CreateRecordSetObjectValue());
+		const auto held = m_records.find(metaObject->GetAppMetaId());
+		ibValuePtr<ibValueRecordSetObject> recordSet(held != m_records.end() ? held->second : metaObject->CreateRecordSetObjectValue());
 		recordSet->SetKeyValue(registerRecord->GetAppMetaId(), m_recorder->GetSourceReference());
 		if (newRecorder)
 			recordSet->m_selected = ibValueRecordSetObject::ibSelection::NothingStored;
-		m_records.insert_or_assign(metaObject->GetAppMetaId(), recordSet);
+		listed.insert_or_assign(metaObject->GetAppMetaId(), recordSet);
 	}
+	m_records.swap(listed);
 
 	InvalidateNames();
 }
@@ -3134,7 +3140,9 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::WriteRecordSet()
 		// flattened into a bare false that the recorder above can only report as "failed to post":
 		// the whole point of this pass is that the user learns WHICH register refused and WHY.
 		// The write scope's dtor rolls back the unmatched Begin, so leaving through a throw is safe.
-		if (!record->WriteRecordSet())
+		// ⭐ THE SET KEEPS ITS LINES (Max, 2026-12-16, checked in 1C): what went to the base stays on the form - cleared,
+		// the table went blank on every write. A posting starts its handler from an empty set (DeleteRecordSet(writeMode)).
+		if (!record->WriteRecordSet(/*replace*/ true, /*clearTable*/ false))
 			ibBackendException::Error(_("Failed to write the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
 	}
@@ -3163,18 +3171,24 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::DeleteRecordSet(ibD
 	const ibDocumentRecordsDeletion deletion = m_recorder->GetMetaObject()->GetRegisterRecordsDeletion();
 	if (writeMode != ibDocumentWriteMode::ibDocumentWriteMode_Posting)
 		return deletion == ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Never || DeleteRecordSet();
-	if (deletion != ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Automatically)
-		return true;
 	for (auto& pair : m_records) {
 		ibValueRecordSetObject* record = pair.second;
 		ibASSERT(record);
 		// The mirror of WriteRecordSet's rule: a set that says it is modified holds rows somebody put there,
 		// and it replaces what is stored when it is written — the delete would only take its flag away.
-		if (record->IsModified())
+		// ⭐ …AND A SET READ IS THE PERSON'S (Max, 2026-12-17): the one a form shows (GetValueBySourceHop) or a script read
+		// is what goes with the document - emptied, the lines a person typed and wrote went at the next posting, as a
+		// document with no handler adds none. A handler filling the same register works on it as it stands, and
+		// empties it first (Clear) to replace it.
+		if (record->IsModified() || record->Selected())
 			continue;
-		if (!record->DeleteRecordSet())
+		if (deletion == ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Automatically && !record->DeleteRecordSet())
 			ibBackendException::Error(_("Failed to clear the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
+		// ⭐ THE HANDLER FILLS AN EMPTY SET, IN EVERY MODE: one left here nobody read and nobody changed, so no line of it
+		// is one a person sees. Emptied, not flagged changed: a register the handler leaves alone is not written, and what
+		// it stores stays as the mode says.
+		record->Clear();
 	}
 	return true;
 }
@@ -3191,13 +3205,11 @@ void ibValueRecordDataObjectRecorderRef::ibRecorderRegister::RefreshRecordSet()
 		ibASSERT(record);
 		const ibValueMetaObjectRegisterData* object = record->GetMetaObject();
 		ibASSERT(object);
-		// Refreshing an open register list after a document wrote its movements — pure notification,
-		// and there is nothing to refresh in a process with no windows (ibFormToNotify,
-		// backend_form.h). MEASURED 2026-09-06: this is what stopped a document write on a server
-		// AFTER the row had already been created and logged.
-		ibBackendValueForm* backendFrame =
-			ibFormToNotify([object] { return ibBackendValueForm::FindFormBySourceUniqueKey(object->GetGuid()); });
-		if (backendFrame != nullptr) backendFrame->UpdateForm();
+		// EVERY OPEN LIST OF THE REGISTER reads its movements again — by its kind (GetTypeGuid): a list is its own in
+		// every window, so the first form found by its key is one of them at most. A tell, not a question: a process
+		// with no windows has nobody to tell, and the write goes on (MEASURED 2026-09-06: a refusal here stopped a
+		// document write on a server after its row was written).
+		ibBackendValueForm::UpdateFormByTypeGuid(object->GetGuid());
 	}
 }
 
@@ -3240,6 +3252,61 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetPropVal(const lo
 		return true;
 	}
 	return false;
+}
+
+// A table per set, named and captioned as its register and keyed by its id — the hop GetValueBySourceHop answers. Its
+// columns are what the register says it holds (FillSourceExplorer — an accounting register lays a posting out in the
+// order it is read), the attributes themselves: a document's source is kept per metadata version, and a set's own
+// column map is made again whenever its register changes (ibValueRecordSetObject::InitializeObject).
+void ibValueRecordDataObjectRecorderRef::ibRecorderRegister::FillSourceExplorer(ibSourceExplorer& node) const
+{
+	for (const auto& [id, set] : m_records) {
+		const ibValueRecordSetObject* const recordSet = set;
+		const ibValueMetaObjectRegisterData* const metaObject = recordSet != nullptr ? recordSet->GetMetaObject() : nullptr;
+		if (metaObject == nullptr)
+			continue;
+		ibSourceExplorer& table = node.AppendTable(metaObject->GetName(), metaObject->GetSynonym(), id,
+			ibTypeDescription(recordSet->GetClassType()));
+		metaObject->FillSourceExplorer(table);
+	}
+}
+
+const ibSourceDataObject::ibSourceExplorer* ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetSourceExplorer() const
+{
+	FillSourceExplorer(m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, ibTypeDescription(GetClassType())));
+	return &m_sourceExplorer;
+}
+
+// A register's id names its set — the one a script reaches by RegisterRecords.<Name>.
+bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
+{
+	const auto it = m_records.find(ibAppMetaId(hop.m_id));
+	if (it == m_records.end())
+		return false;
+	// ⭐ A SET ON A FORM IS READ WHEN THE FORM OPENS, BY ITS FILTER - THE RECORDER (Max, 2026-12-16, as in 1C): a table
+	// takes its model by this hop once, when it is built, so the first ask is the form's opening. A stored document's
+	// set nobody has read, written or changed; a script reads its own (Read), this is the form's road only.
+	ibValueRecordSetObject* record = it->second;
+	if (m_recorder != nullptr && !m_recorder->IsNewObject() && !record->Selected() && !record->IsModified())
+		record->Read();
+	out = record;
+	return true;
+}
+
+const ibUniqueKey& ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetSourceGuid() const
+{
+	static const ibUniqueKey s_none;
+	return m_recorder != nullptr ? m_recorder->GetGuid() : s_none;
+}
+
+const ibMetaData* ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetSourceMetaData() const
+{
+	return m_recorder != nullptr ? m_recorder->GetSourceMetaData() : nullptr;
+}
+
+ibString ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetSourceCaption() const
+{
+	return m_recorder != nullptr ? m_recorder->GetSourceCaption() : ibString();
 }
 
 bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::CallAsFunc(const long lMethodNum, ibValue& /*pvarRetValue*/, ibValue** /*paParams*/, const long /*lSizeArray*/)
@@ -3329,8 +3396,6 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// A server has none, and that is not a reason for a write to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 	const bool newObject = IsNewObject();
-	// Asked before the write marks it posted (SetPosted below): is this a posting AGAIN.
-	const bool reposting = !newObject && IsPosted();
 
 	// Every failure below says WHICH STAGE refused and on WHICH OBJECT. A posting run walks a long
 	// chain — handler, row, movements per register, handler again — and "failed to write object in
@@ -3414,12 +3479,15 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		// the first had counted the month (the 40 000-employee bench, 2026-09-11). So they go first, in this
 		// transaction and through the door undoing a posting uses; the handler then writes the document's
 		// movements from nothing. A register the handler leaves alone therefore keeps none — its movements
-		// are what its handler writes. (A set somebody filled before the write is left to replace its own; and whether
+		// are what its handler writes. (A set somebody filled or read before the write is left as it is; and whether
 		// they are cleared at all is the document's to say — ibRecorderRegister::DeleteRecordSet asks it.)
-		if (reposting && !m_registerRecords->DeleteRecordSet(writeMode))
+		// ⭐ ANY STORED DOCUMENT, NOT ONLY A POSTED ONE (2026-12-16): a plain write stores the sets changed by hand, so a
+		// document written and never posted holds movements too, and its first posting starts from nothing as well.
+		// Only a new one is skipped - nothing is stored under it.
+		if (!newObject && !m_registerRecords->DeleteRecordSet(writeMode))
 			return refuse(_("%s: failed to clear the movements of the previous posting"));
 		// …and the registrations of the previous posting, by the same rule and in the same transaction.
-		if (reposting && !m_sequenceRecords->DeleteRecordSet(writeMode))
+		if (!newObject && !m_sequenceRecords->DeleteRecordSet(writeMode))
 			return refuse(_("%s: failed to clear the registrations of the previous posting"));
 
 		ibValue cancel = false;
@@ -3446,6 +3514,15 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 			return refuse(_("%s: failed to clear the register movements"));
 		if (!m_sequenceRecords->DeleteRecordSet(writeMode))
 			return refuse(_("%s: failed to clear the sequence registrations"));
+	}
+	// ⭐ A PLAIN WRITE WRITES THE SETS CHANGED BY HAND (Max, 2026-12-16): posting is where code fills the sets, not the
+	// only road they reach the base by - a correction of register records is never posted and writes its movements all
+	// the same. Only the changed ones, each replacing what this document holds in its register (WriteRecordSet asks).
+	else if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Write) {
+		if (!m_registerRecords->WriteRecordSet())
+			return refuse(_("%s: failed to write the register movements"));
+		if (!m_sequenceRecords->WriteRecordSet())
+			return refuse(_("%s: failed to write the sequence registrations"));
 	}
 
 	{
@@ -4163,6 +4240,11 @@ bool ibValueRecordSetObject::DeleteRecordSet()
 	}
 
 	CommitRecordSetScope(scope);
+	// ⭐ GONE FROM THE BASE, GONE FROM THE SET (Max, 2026-12-17): it holds what is stored - its lines left in it stood on
+	// a form after its document's posting was undone, until the form was opened again. Once the delete is durable: a
+	// handler that refused it leaves them, as the base keeps them. Emptied, not flagged changed: a write after it has
+	// nothing of them to put back.
+	Clear();
 	return true;
 }
 

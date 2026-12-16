@@ -8,7 +8,7 @@
 #include "core/description/sourceDescription.h"  // ibSourceHop — a binding path is {id, expected type} per hop
 #include "backend/backend.h"            // BACKEND_API — first, before anything else defines the export macro
 #include "backend/srcColumn.h"         // ibBackendSourceColumn / ibTypeDescription (a node's descriptor, nested ibSourceExplorer)
-#include "backend/uniqueKey.h"          // ibUniqueKey (GetGuid)
+#include "backend/uniqueKey.h"          // ibUniqueKey (GetSourceGuid)
 #include "backend/lock/lockHandle.h"    // ibLockHandle (m_lockHandle)
 #include "backend/lock/lockTypes.h"     // ibLockMode (TryLock)
 #include "backend/compiler/value.h"     // ibValue (inline GetValueByPath default-constructs one)
@@ -204,8 +204,8 @@ public:
 		// may have fields of its own, what it leads to (a table box's current row: the columns of its model). Returns a
 		// reference so the caller adds them via AppendColumn.
 		ibSourceExplorer& AppendField(const ibString& name, const ibString& synonym, const ibSourceId& id,
-			const ibTypeDescription& typeDesc) {
-			ibSourceExplorer& field = m_arraySource.emplace_back(ibSourceExplorer{ name, synonym, id, typeDesc });
+			const ibTypeDescription& typeDesc, bool select = true) {
+			ibSourceExplorer& field = m_arraySource.emplace_back(ibSourceExplorer{ name, synonym, id, typeDesc, /*tableSection*/false, select });
 			field.m_sourceInfo.m_owner = m_sourceInfo.m_owner;
 			field.m_sourceInfo.m_flags |= eSrcField;
 			return field;
@@ -337,8 +337,12 @@ public:
 	//check is changes data in db
 	virtual bool ModifiesData() { return false; }
 
-	//get unique identifier 
-	virtual const ibUniqueKey& GetGuid() const = 0;
+	// THE MODEL'S OWN KEY — this object, this set, this window's list: what a form is found by and "already open" asks.
+	virtual const ibUniqueKey& GetSourceGuid() const = 0;
+
+	// THE KIND OF MODEL, the same in every window — what its settings and a write's refresh are keyed by
+	// (UpdateFormByTypeGuid). The model's own by default; a table answers the metaobject it reads (ibTabularDataObject).
+	virtual const ibUniqueKey& GetTypeGuid() const { return GetSourceGuid(); }
 
 	//get metadata
 	virtual const class BACKEND_API ibMetaData* GetSourceMetaData() const = 0;

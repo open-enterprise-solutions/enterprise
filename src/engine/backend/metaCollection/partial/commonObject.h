@@ -2247,8 +2247,8 @@ public:
 	//get metaData from object
 	virtual const ibValueMetaObjectRecordData* GetMetaObject() const override = 0;
 
-	//get unique identifier
-	virtual const ibUniqueKey& GetGuid() const override = 0;
+	// A record's model is the record — its key as the object holds it (ibValueDataObject::GetGuid).
+	virtual const ibUniqueKey& GetSourceGuid() const override { return GetGuid(); }
 
 	//get frame
 	virtual ibBackendValueForm* GetForm() const;
@@ -2341,9 +2341,6 @@ public:
 
 	bool InitializeObject();
 	bool InitializeObject(ibValueRecordDataObjectExt* source);
-
-	//get unique identifier 
-	virtual const ibUniqueKey& GetGuid() const { return m_objGuid; }
 
 	//check is empty
 	virtual bool IsEmpty() const { return false; }
@@ -2467,9 +2464,6 @@ public:
 			return retValue;
 		return ibValue();
 	}
-
-	//get unique identifier
-	virtual const ibUniqueKey& GetGuid() const { return m_objGuid; }
 
 	//copy new object
 	virtual ibValuePtr<ibValueRecordDataObject> CopyObjectValue();
@@ -2736,6 +2730,13 @@ protected:
 // The posting-state-machine + register cascade live here. Document-
 // specific bits (DeletionMark posting guard, DocumentPosted attribute
 // mutation, default DocDate fill) are hooks the concrete leaf overrides.
+//
+// ⭐ THE RECORDER'S TWO FIELDS IN ITS SOURCE — RegisterRecords and Sequences, each its holder, as Box.CurrentRow is the
+// box (g_tableBoxCurrentRowId): a field, and under it a table per register, so a form lays a register's movements out
+// as it lays a tabular section (Max, 2026-12-16).
+constexpr ibSourceId g_recorderRegisterRecordsId = -40;
+constexpr ibSourceId g_recorderSequencesId       = -48;
+
 class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataObjectRef {
 	public:
 	// Per-recorder register holder. Iterates the leaf metaobject's
@@ -2745,7 +2746,10 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 	//
 	// OWNED by its recorder (valueInfo.h, #645): holding RegisterRecords holds the document, which keeps the
 	// holder through an ibValueHoldPtr that does not count the document.
-	class BACKEND_API ibRecorderRegister : public ibValueHoldingOwner<ibValueDynamicMembers> {
+	//
+	// A SOURCE as well: the field Object.RegisterRecords of a form is this holder, as it is in a script, and the dot
+	// after it names a register — its set (GetValueBySourceHop).
+	class BACKEND_API ibRecorderRegister : public ibValueHoldingOwner<ibValueDynamicMembers>, public ibSourceDataObject {
 	public:
 		// …made for a recorder written for the first time (`newRecorder`), its sets know nothing is stored under it
 		// (ibValueRecordSetObject::ibSelection::NothingStored): a posting of a new document asks the base nothing about its movements.
@@ -2765,12 +2769,24 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 		virtual ~ibRecorderRegister();
 
 		void FillMembers(ibMemberTable& helper) const;   // bound in ctor (was PrepareNames)
+		// …a table per set under `node`, named as its register, its columns as the register lists them.
+		void FillSourceExplorer(ibSourceExplorer& node) const;
 		virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray);
 
 		virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal);
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);
 
 		virtual bool IsEmpty() const { return false; }
+
+		virtual const ibSourceExplorer* GetSourceExplorer() const override;
+		virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
+		// The rest is its recorder's: the holder is a part of it, held through its count (ibValueHoldingOwner).
+		virtual const ibUniqueKey& GetSourceGuid() const override;
+		virtual const ibMetaData* GetSourceMetaData() const override;
+		virtual ibClassId GetSourceClassType() const override { return GetClassType(); }
+		virtual ibString GetSourceCaption() const override;
+		virtual void SourceIncrRef() override { IncrRef(); }
+		virtual void SourceDecrRef() override { DecrRef(); }
 
 	private:
 		// Not counted here: the holder's own count is the recorder's too (ibValueHoldingOwner).
@@ -3209,8 +3225,8 @@ public:
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 
 	// A set is no record of its own — it is the register's records under its key (m_keyValues); its guid is minted
-	// once per set, so two sets never share one.
-	virtual const ibUniqueKey& GetGuid() const override { return m_guid; }
+	// once per set, so two sets never share one. Its kind is its register's (ibTabularDataObject::GetTypeGuid).
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_guid; }
 
 	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
@@ -3225,14 +3241,16 @@ public:
 #pragma endregion
 
 	virtual bool AutoCreateColumn() const { return false; }
+	// A line's cell is typed in where the set stands on a form - a document's movements put right by hand - but for the
+	// two its write fills: the recorder and the line's number.
 	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const {
-		return false;
+		return ibValueModel::EditableLine(item, col) && !m_metaObject->IsRegisterRecorder(col) && !m_metaObject->IsRegisterLineNumber(col);
 	}
 
-	virtual void AddValue(unsigned int before = 0) {}
-	virtual void CopyValue() {}
-	virtual void EditValue() {}
-	virtual void DeleteValue() {}
+	// Command store (ibStandardCommandTabular): the value table's Add / Copy / Edit / Delete, on the selected line.
+	enum { eAddValue = 1, eCopyValue, eEditValue = 3 | eStartEditingFlag, eDeleteValue = 4 };   // Edit's id carries the front-edit flag
+	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
+	virtual void CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm) override;
 
 	// implementation of base class virtuals to define model
 	virtual void GetValueByRow(ibVariant& variant,
@@ -3421,7 +3439,7 @@ public:
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 
 	//get unique identifier
-	virtual const ibUniqueKey& GetGuid() const override { return m_objGuid; }
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_objGuid; }
 
 	//save modify
 	virtual bool SaveModify() override { return WriteRegister(); }

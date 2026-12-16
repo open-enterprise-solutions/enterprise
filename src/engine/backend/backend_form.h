@@ -100,6 +100,7 @@ public:
 	static ibBackendValueForm* FindFormBySourceUniqueKey(const ibUniqueKey& guid);
 
 	static bool UpdateFormUniqueKey(const ibUniqueKeyPair& guid);
+	static void UpdateFormByTypeGuid(const ibUniqueKey& guid);
 
 #pragma endregion 
 

@@ -207,7 +207,7 @@ public:
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual bool IsEmpty() const override { return false; }
-	virtual const ibUniqueKey& GetGuid() const override { return m_formKey; }
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_formKey; }
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 	// …and the record it names outside it — what a typed command of its bar runs on: its command view's (a list form's
 	// table names its current row's), else its object's. Body in formAction.cpp, beside GetCommandProvider.

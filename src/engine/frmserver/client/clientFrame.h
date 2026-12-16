@@ -116,6 +116,7 @@ public:
 	virtual ibBackendValueForm* FindFormByControlUniqueKey(const ibUniqueKey& guid) override;
 	virtual ibBackendValueForm* FindFormBySourceUniqueKey(const ibUniqueKey& guid) override;
 	virtual bool UpdateFormUniqueKey(const ibUniqueKeyPair& guid) override;
+	virtual void UpdateFormByTypeGuid(const ibUniqueKey& guid) override;
 
 	// A SHEET SHOWN — the desktop's (ibFrontendMainFrame::ShowSpreadsheetDocument): a spreadsheet document of its own
 	// over it, in a tab of its own, under that title. What a list output and a script's Show() reach.

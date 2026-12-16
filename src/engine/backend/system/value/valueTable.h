@@ -305,9 +305,9 @@ public:
 	// column of numbers' total after them (a field), and the tables of its setting.
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 
-	// GetGuid returns the guid minted once in the ctor (m_guid) — a stable unique identity per RAM-table instance
-	// (no shared null key -> no collisions).
-	virtual const ibUniqueKey& GetGuid() const override;
+	// GetSourceGuid returns the guid minted once in the ctor (m_guid) — a stable unique identity per RAM-table instance
+	// (no shared null key -> no collisions). A table that reads no metaobject is its own kind too (GetTypeGuid).
+	virtual const ibUniqueKey& GetSourceGuid() const override;
 #pragma endregion
 
 #pragma region _property_object_

@@ -123,7 +123,7 @@ public:
     void SourceIncrRef() override {}
     void SourceDecrRef() override {}
     bool IsEmpty() const override { return false; }
-    const ibUniqueKey& GetGuid() const override { static const ibUniqueKey none; return none; }
+    const ibUniqueKey& GetSourceGuid() const override { static const ibUniqueKey none; return none; }
     const ibMetaData* GetSourceMetaData() const override { return nullptr; }
     ibClassId GetSourceClassType() const override { return 0; }
     ibString GetSourceCaption() const override { return wxEmptyString; }

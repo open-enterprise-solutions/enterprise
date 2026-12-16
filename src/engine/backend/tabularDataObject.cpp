@@ -6,6 +6,7 @@
 #include "backend/tabularDataObject.h"
 
 #include "backend/metaCollection/partial/reference/reference.h"   // CoerceHopType - the reference builds its OWN twin
+#include "backend/metaCollection/metaObjectComposite.h"           // the metaobject a table reads - its kind (GetTypeGuid)
 
 // A STRUCTURE WALK STEPS BY TYPE, NOT BY VALUE. There is no row to read at form-design time, and none is
 // wanted: what the walk needs is something OF THE COLUMN'S TYPE, so it can go on reading the referenced
@@ -21,6 +22,15 @@
 bool ibTabularDataObject::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
 {
 	return ibValueReferenceDataObject::CoerceHopType(hop, out, GetColumnTypeById(hop.m_id), GetSourceMetaData());
+}
+
+// What a table shows, not which table it is: a list is its own in every window, and every one of them shows the
+// catalog it lists — what its settings are kept under and a write tells about (UpdateFormByTypeGuid).
+const ibUniqueKey& ibTabularDataObject::GetTypeGuid() const
+{
+	if (const ibValueMetaObjectCompositeData* const read = GetSourceMetaObject())
+		return read->GetGuid();
+	return GetSourceGuid();
 }
 
 // The ROW form of ibSourceDataObject::GetValueByPath: the table owns the FIRST hop only - it is a column

@@ -181,6 +181,7 @@ public:
 	static void RunIdleHandlers();
 
 	static bool UpdateFormUniqueKey(const ibUniqueKeyPair& guid);
+	static void UpdateFormByTypeGuid(const ibUniqueKey& guid);
 
 protected:
 	virtual ibView* DoCreateView() override;

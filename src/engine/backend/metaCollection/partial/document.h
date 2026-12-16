@@ -243,6 +243,7 @@ class BACKEND_API ibValueRecordDataObjectDocument : public ibValueRecordDataObje
 
 	//support source data
 	virtual const ibSourceExplorer* GetSourceExplorer() const;
+	virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;
 
 	// ShowFormValue / GetFormValue inherited from base. Document has
 	// a single form-id (no folder/item branching) — hook below.

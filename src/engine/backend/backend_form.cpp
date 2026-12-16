@@ -98,3 +98,10 @@ bool ibBackendValueForm::UpdateFormUniqueKey(const ibUniqueKeyPair& guid)
 	if (ibSession::CurrentFrame() != nullptr) return ibSession::CurrentFrame()->UpdateFormUniqueKey(guid);
 	return false;   // no windows in this process — nothing showing the old key, nothing to re-key
 }
+
+// …and the same kind of verb: a write's news to every open form whose source shows its kind (GetTypeGuid) — two lists
+// of one register are two windows, and both are told. No windows — nobody to tell.
+void ibBackendValueForm::UpdateFormByTypeGuid(const ibUniqueKey& guid)
+{
+	if (ibSession::CurrentFrame() != nullptr) ibSession::CurrentFrame()->UpdateFormByTypeGuid(guid);
+}

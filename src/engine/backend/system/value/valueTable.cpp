@@ -299,7 +299,7 @@ const ibMetaData* ibValueModelTableBase::GetSourceMetaData() const
 	return ibApplicationInstance::GetActiveMetaData();
 }
 
-const ibUniqueKey& ibValueModelTableBase::GetGuid() const
+const ibUniqueKey& ibValueModelTableBase::GetSourceGuid() const
 {
 	// Minted once in the ctor (m_guid, in-class initializer) — stable + unique per RAM-table instance.
 	return m_guid;

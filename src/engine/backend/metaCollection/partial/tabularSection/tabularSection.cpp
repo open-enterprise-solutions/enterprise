@@ -119,7 +119,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase:
 	return &m_sourceExplorer;
 }
 
-const ibUniqueKey& ibValueTabularSectionDataObjectBase::GetGuid() const
+const ibUniqueKey& ibValueTabularSectionDataObjectBase::GetSourceGuid() const
 {
 	static const ibUniqueKey s_none;
 	return m_objectValue != nullptr ? m_objectValue->GetGuid() : s_none;

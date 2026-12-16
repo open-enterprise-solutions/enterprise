@@ -193,8 +193,8 @@ public:
 	// The source: its own columns and each column of numbers' total after them, a field — as a value table's.
 	virtual const ibSourceExplorer* GetSourceExplorer() const override;
 
-	// Its guid is its object's — a section is no record of its own.
-	virtual const ibUniqueKey& GetGuid() const override;
+	// Its guid is its object's — a section is no record of its own. Its kind is its table's (ibTabularDataObject).
+	virtual const ibUniqueKey& GetSourceGuid() const override;
 
 	// What a column says about its value — its attribute's own answer (ibSourceDataObject).
 	virtual const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const override;
