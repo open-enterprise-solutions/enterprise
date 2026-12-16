@@ -52,7 +52,7 @@
 #include "frmserver/visualView/ctrl/formCommand.h"     // …and what the form can DO
 #include "frmserver/visualView/layers/commandBar.h"    // GatherFormCommands — the commands a button may run, as offered
 
-#include <functional>   // std::function — a submenu described as the bar is, to any depth
+#include <functional>   // std::function — a bar's names gathered to any depth, for a refusal (BarItemNamed)
 #include <set>          // the columns a form_set's entries took, each once
 
 namespace {
@@ -116,7 +116,18 @@ const ibArg& ArgSubmenu()
 {
 	static const ibArg s_a(ibT("submenu"), ibArg::Kind::Text,
 		ibMcpText("For a CommandBarItem or a CommandBarSubmenu: the submenu of that bar it goes inside, by its name - "
-			  "form_get shows one as an entry with a `submenu`. Omit for the bar itself."));
+			  "form_get shows one as an entry with a `submenu`, under its `name`. Omit for the bar itself."));
+	return s_a;
+}
+
+// ⭐ AN ENTRY OF A BAR — an item or a submenu the author put there, by its name: found as the form's module finds it
+// (`CommandBar.<Name>`), at any depth. A bar entry is no control, so a control's id cannot reach it.
+const ibArg& ArgItem()
+{
+	static const ibArg s_a(ibT("item"), ibArg::Kind::Text,
+		ibMcpText("An item or a submenu of a command bar, by its `name` as form_get shows it: on the form's bar, or "
+			  "with `control` on that control's own (a table's). Given, the verb acts on that entry - its Caption, "
+			  "Visible, Enabled, Default, Checked, Name and the rest the inspector shows."));
 	return s_a;
 }
 
@@ -373,6 +384,40 @@ void SayEvents(const ibPropertyObject* part, ibDataNode& node)
 	node.AddField(ibT("events"), ibDataValue::Array(events));
 }
 
+// ⭐ A COMMAND BAR AS IT WILL STAND — built by the bar itself (BuildCommands, the very call the toolbar is filled from),
+// so what is read here is what a person will see: the standard actions, the object's own commands, the author's
+// commands, and a GROUP — the author's submenu, a command group of the form command bar — as ONE entry carrying its
+// submenu: its entries the same way, to any depth. An entry the author put there says its `name`, the one a module and
+// form_set's `item` reach it by.
+std::vector<ibDataValue> BarEntries(const std::vector<ibCommandEntry>& commands)
+{
+	std::vector<ibDataValue> entries;
+	for (const ibCommandEntry& entry : commands) {
+		// A separator; and a command of the author's with nothing to run, which no person sees where the form runs.
+		if (entry.id == ibNOT_FOUND || entry.IsUnbound())
+			continue;
+
+		std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
+		if (entry.item != nullptr)
+			node->SetValue(ibT("name"), entry.item->GetName());
+		node->SetValue(ibT("caption"), entry.caption);
+		node->SetValue(ibT("kind"), ibString(entry.kind == ibCommandEntryKind_Group ? ibT("group")
+			: entry.kind == ibCommandEntryKind_QuickFilter ? ibT("quickFilter") : ibT("command")));
+		if (!entry.enabled)
+			node->AddField(ibT("enabled"), ibDataValue::Bool(false));
+
+		if (entry.kind == ibCommandEntryKind_Group) {
+			node->AddField(ibT("picture"), ibDataValue::Bool(!entry.picture.IsEmptyPicture()));
+			if (!entry.tooltip.IsEmpty())
+				node->SetValue(ibT("tooltip"), entry.tooltip);
+			node->AddField(ibT("submenu"), ibDataValue::Array(BarEntries(entry.members)));
+		}
+
+		entries.push_back(ibDataValue::Child(node));
+	}
+	return entries;
+}
+
 // One control, and everything under it. Recursive because the tree is, and
 // because a caller asking about a form wants its shape, not its first row.
 ibDataValue ControlEntry(ibValueFrame* control)
@@ -380,6 +425,10 @@ ibDataValue ControlEntry(ibValueFrame* control)
 	std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
 
 	SayControl(control, *node);
+
+	// …and its own command bar, a table's, as the form's is said (BarEntries).
+	if (ibValueCommandBar* bar = control->GetCommandBar())
+		node->AddField(ibT("commandBar"), ibDataValue::Array(BarEntries(bar->BuildCommands())));
 
 	std::vector<ibDataValue> children;
 	for (unsigned int index = 0; index < control->GetChildCount(); ++index) {
@@ -426,6 +475,38 @@ ibFormCommandValue* CommandNamed(const ibValueForm* form, const ibString& name, 
 
 	refusal = ibString::Format(ibMcpText("This form has no command '%s'. It has: %s."),
 		name, known.IsEmpty() ? ibString(ibT("none")) : known);
+	return nullptr;
+}
+
+// …and an entry of a control's command bar — an item or a submenu: a member of the bar under its name, as the form's
+// module reaches it (`CommandBar.<Name>`), so the two find the same one.
+ibValueLayerObject* BarItemNamed(const ibValueFrame* owner, const ibString& name, ibString& refusal)
+{
+	ibValueCommandBar* const bar = owner->GetCommandBar();
+	if (bar == nullptr) {
+		refusal = ibString::Format(ibMcpText("'%s' has no command bar."), owner->GetControlName());
+		return nullptr;
+	}
+
+	ibValue member;
+	ibValueLayerObject* item = nullptr;
+	const long index = bar->FindProp(name);
+	if (index != ibNOT_FOUND && bar->GetPropVal(index, member) && member.ConvertToValue(item))
+		return item;
+
+	ibString known;
+	const std::function<void(const ibValueLayerObject*)> gather = [&gather, &known](const ibValueLayerObject* holder) {
+		for (unsigned int index = 0; index < holder->GetChildCount(); ++index) {
+			const ibValueLayerObject* const child = holder->GetChild(index);
+			known << (known.IsEmpty() ? ibT("") : ibT(", ")) << child->GetName();
+			if (child->IsLayerContainer())
+				gather(child);
+		}
+	};
+	gather(bar);
+
+	refusal = ibString::Format(ibMcpText("The command bar of '%s' has no item or submenu '%s'. It has: %s."),
+		owner->GetControlName(), name, known.IsEmpty() ? ibString(ibT("none")) : known);
 	return nullptr;
 }
 
@@ -761,7 +842,8 @@ public:
 			"with its `submenu` - the object's commands filed under it and the shared commands typed "
 			"for the object this form shows; then the commands added to the bar by hand, and each "
 			"Submenu added there the same way: one entry, its `submenu` the entries under it, to any "
-			"depth.");
+			"depth. An entry added by hand says its `name` - form_set's `item` reaches it by it; a table's "
+			"own bar is said with the table, in `controls`.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -874,39 +956,9 @@ public:
 
 		result.AddField(ibT("commands"), ibDataValue::Array(commands));
 
-		// ⭐ THE COMMAND BAR AS IT WILL STAND — built by the bar itself (BuildCommands, the very call the toolbar is
-		// filled from), so what is read here is what a person will see: the standard actions, the object's own
-		// commands, the author's commands, and a GROUP — the author's submenu, a command group of the form command
-		// bar — as ONE entry carrying its submenu: its entries the same way, to any depth.
-		if (ibValueCommandBar* bar = form->GetCommandBar()) {
-			const std::function<std::vector<ibDataValue>(const std::vector<ibCommandEntry>&)> describe =
-				[&describe](const std::vector<ibCommandEntry>& commands) {
-				std::vector<ibDataValue> entries;
-				for (const ibCommandEntry& entry : commands) {
-					// A separator; and a command of the author's with nothing to run, which no person sees where the form runs.
-					if (entry.id == ibNOT_FOUND || entry.IsUnbound())
-						continue;
-
-					std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
-					node->SetValue(ibT("caption"), entry.caption);
-					node->SetValue(ibT("kind"), ibString(entry.kind == ibCommandEntryKind_Group ? ibT("group")
-						: entry.kind == ibCommandEntryKind_QuickFilter ? ibT("quickFilter") : ibT("command")));
-					if (!entry.enabled)
-						node->AddField(ibT("enabled"), ibDataValue::Bool(false));
-
-					if (entry.kind == ibCommandEntryKind_Group) {
-						node->AddField(ibT("picture"), ibDataValue::Bool(!entry.picture.IsEmptyPicture()));
-						if (!entry.tooltip.IsEmpty())
-							node->SetValue(ibT("tooltip"), entry.tooltip);
-						node->AddField(ibT("submenu"), ibDataValue::Array(describe(entry.members)));
-					}
-
-					entries.push_back(ibDataValue::Child(node));
-				}
-				return entries;
-			};
-			result.AddField(ibT("commandBar"), ibDataValue::Array(describe(bar->BuildCommands())));
-		}
+		// ⭐ THE COMMAND BAR AS IT WILL STAND (BarEntries); a table's is said with the table.
+		if (ibValueCommandBar* bar = form->GetCommandBar())
+			result.AddField(ibT("commandBar"), ibDataValue::Array(BarEntries(bar->BuildCommands())));
 
 		// WHICH OF THE TWO THIS IS, asked of the metaobject rather than guessed
 		// from the shape. A generated layout is what the platform makes from the
@@ -1337,13 +1389,16 @@ public:
 			"table's or tree's `Columns` - all of them, a list of {Name, Caption, Type, Indexing}: one with the `id` "
 			"form_control gave is that column, renamed when its Name differs; one without is the column of that Name, "
 			"or a new one - a String unless its Type says otherwise; a column the list leaves out goes, its cells "
-			"with it. A command's Caption, Picture, and its event `Action`.");
+			"with it. A command's Caption, Picture, and its event `Action`.\n"
+			"`item` sets a command bar's entry the same way - an item or a submenu by its `name`, the form's bar's or, "
+			"with `control`, a table's: Caption, Visible, Enabled, Default, Checked (drawn pressed), Name - a name "
+			"taken on the bar refused, as in the inspector.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgControl(), ArgAttribute(), ArgCommand(),
-			ArgProperty(), ArgValue(), ibMcpMetaDataArgument() };
+			ArgItem(), ArgProperty(), ArgValue(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1354,10 +1409,12 @@ public:
 		if (form == nullptr)
 			return false;
 
-		// WHICH PART: an attribute or a form command by name, else a control by its id - none, the form itself.
+		// WHICH PART: an attribute or a form command by name, else a control by its id - none, the form itself - or an
+		// entry of that control's command bar by name.
 		ibValueFrame* control = nullptr;
 		ibFormAttributeValue* attribute = nullptr;
 		ibFormCommandValue* command = nullptr;
+		ibValueLayerObject* item = nullptr;
 		ibPropertyObject* part = nullptr;
 
 		if (ArgAttribute().Given(params))
@@ -1374,6 +1431,11 @@ public:
 						ibMcpText("This form has no control with id %lld. form_get lists them."), static_cast<long long>(wanted.GetValue()));
 			}
 			part = control;
+			// …the entry, not its bar's owner: what is set is the entry's, its name the bar's to keep unique.
+			if (control != nullptr && ArgItem().Given(params)) {
+				part = item = BarItemNamed(control, ArgItem().Text(params), refusal);
+				control = nullptr;
+			}
 		}
 
 		if (part == nullptr)
@@ -1409,7 +1471,7 @@ public:
 			// ONE RULE FOR BOTH TREES — see ibMcpSetProperty. An attribute's Type in words among them: the property
 			// takes a type by its name itself (ibPropertyType::ReadNodeValue). The part is named as it was asked for.
 			const ibString named = control != nullptr ? control->GetControlName()
-				: attribute != nullptr ? attribute->GetName() : ibString();
+				: attribute != nullptr ? attribute->GetName() : item != nullptr ? item->GetName() : ibString();
 			if (!ibMcpSetProperty(property, params, result, refusal, named))
 				return false;
 		}
@@ -1450,7 +1512,8 @@ public:
 			refusal = ibString::Format(
 				ibMcpText("'%s' has no property or event called '%s'. form_control lists both."),
 				control != nullptr ? control->GetControlName()
-					: attribute != nullptr ? attribute->GetName() : command->GetName(), name);
+					: attribute != nullptr ? attribute->GetName() : item != nullptr ? item->GetName() : command->GetName(),
+				name);
 			return false;
 		}
 
