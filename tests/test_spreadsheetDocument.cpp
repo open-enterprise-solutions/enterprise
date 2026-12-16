@@ -1698,7 +1698,7 @@ TEST(SpreadsheetDocument, PrintParameters_ANodeCarriesThemWhole)
 {
 	ibDataValue ordinary;
 	ASSERT_TRUE(ibPrintParametersMemory::WriteNode(ordinary, ibPrintParameters()));
-	ASSERT_TRUE(ordinary.AsChild() != nullptr);
+	ASSERT_TRUE(ordinary.AsChild().has_value());
 	EXPECT_FALSE(ordinary.AsChild()->FindField(ibT("marginLeft")).has_value());
 	EXPECT_FALSE(ordinary.AsChild()->FindField(ibT("scale")).has_value());
 
