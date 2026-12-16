@@ -305,11 +305,11 @@ drawn empty.
 From protocol 10 the server decides a control's place in its layout: its `State` carries `Stretch`, the axes it takes
 the room along — 4 across, 8 down, 12 both, 0 its own size. The client lays it out by that and works out nothing.
 
-A field (`Field`) is one control; its `View` says what it is for, and the client draws it with a widget of its own:
+A command bar's entry (a form's, a table's) says in `Checked` whether it is drawn pressed — the mode its command turns
+on and off is on. A press still only sends the command: the form's code sets the entry's `Checked`, and the next frame
+says it. A client draws it pressed on the bar and ticked in a menu.
 
-A command bar's entry (a form's, a table's) says `Checked` when it is drawn pressed — the mode its command turns on
-and off is on; absent, it is not. A press still only sends the command: the form's code sets the entry's `Checked`,
-and the next frame says it. A client draws it pressed on the bar and ticked in a menu.
+A field (`Field`) is one control; its `View` says what it is for, and the client draws it with a widget of its own:
 
 | `View` | `State` | Sends |
 |---|---|---|

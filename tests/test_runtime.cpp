@@ -5114,7 +5114,7 @@ TEST_F(ScriptedBar, InTheModuleTheBarIsABareName) {
 }
 
 // …AND A TOGGLE SHOWN PRESSED: the form's command turns a mode on and off, and its code draws the bar's entry pressed
-// (Checked); the frame a client is sent next says Checked, and says nothing while the entry is not pressed.
+// (Checked); the frame a client is sent next says Checked, as it says Enabled.
 TEST_F(ScriptedBar, TheModuleDrawsItsCommandPressed) {
 	const short savedStyle = ibCompileCode::GetCodeStyle();
 	ibCompileCode::SetCodeStyle(CODE_VES);
@@ -5136,7 +5136,9 @@ TEST_F(ScriptedBar, TheModuleDrawsItsCommandPressed) {
 	ibValueCommandBar* const bar = m_form->GetCommandBar();
 	std::optional<ibDataNode> entry = EntryOf(bar, m_viewOnly);
 	ASSERT_TRUE(entry.has_value());
-	EXPECT_FALSE(entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked).has_value()) << "not pressed: not said";
+	const auto checkedBefore = entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked);
+	ASSERT_TRUE(checkedBefore.has_value());
+	EXPECT_FALSE(checkedBefore->AsBool()) << "born not pressed";
 
 	ASSERT_TRUE(pu.CallAsProc(wxT("ViewOnlyAction")));
 	EXPECT_TRUE(m_viewOnly->IsChecked());
@@ -5150,7 +5152,9 @@ TEST_F(ScriptedBar, TheModuleDrawsItsCommandPressed) {
 	EXPECT_FALSE(m_viewOnly->IsChecked());
 	entry = EntryOf(bar, m_viewOnly);
 	ASSERT_TRUE(entry.has_value());
-	EXPECT_FALSE(entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked).has_value());
+	const auto checkedAfter = entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked);
+	ASSERT_TRUE(checkedAfter.has_value());
+	EXPECT_FALSE(checkedAfter->AsBool());
 }
 
 TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {

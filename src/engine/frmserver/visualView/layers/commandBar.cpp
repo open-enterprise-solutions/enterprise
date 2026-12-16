@@ -717,8 +717,7 @@ void WriteEntry(ibDataNode& node, const ibCommandEntry& c, const ibMetaData* met
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Tooltip, c.tooltip.IsEmpty() ? c.caption : c.tooltip);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, c.enabled);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Default, c.isDefault);
-	if (c.checked)
-		node.SetValue(ibProtocol::ibForm::ibCommandBar::Checked, true);
+	node.SetValue(ibProtocol::ibForm::ibCommandBar::Checked, c.checked);
 	node.SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(c.kind));
 	if (!c.shortcut.IsEmpty())
 		node.SetValue(ibProtocol::ibForm::ibCommandBar::Shortcut, c.shortcut);
