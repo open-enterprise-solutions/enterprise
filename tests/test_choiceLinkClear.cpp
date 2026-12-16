@@ -250,13 +250,11 @@ TEST_F(ChoiceLinkClear, AChoiceParameterIsWrittenAndReadOverMcp)
 {
 	ibPropertyChoiceParameters* property = dynamic_cast<ibPropertyChoiceParameters*>(contract->GetProperty(wxT("ChoiceParameters")));
 	ASSERT_NE(property, nullptr);
-	const ibVariantChoiceParameters* fixed = nullptr;
-	ASSERT_TRUE(property->GetValue().ConvertToValue(fixed));
 
 	const auto read = [&](const char* json, ibChoiceParametersDescription& desc, ibString& refusal) {
 		const ibDataNode arguments = Arguments(json);
 		const auto rows = arguments.FindChild(ibT("value"));
-		return rows && ibMcpReadChoiceParameters(contract, *fixed, wxT("Contract"), *rows, desc, refusal);
+		return rows && ibMcpReadChoiceParameters(contract, wxT("Contract"), *rows, desc, refusal);
 	};
 
 	ibChoiceParametersDescription desc;
@@ -306,15 +304,12 @@ TEST_F(ChoiceLinkClear, AChoiceParameterIsWrittenAndReadOverMcp)
 	EXPECT_TRUE(ibDeserializeValue(emptyCounterparty.m_rows[0].m_value, cfg.get()).IsEmpty());
 
 	// …and a value written into the links is not a link: it is said where it goes.
-	ibPropertyChoiceParameterLinks* links =
-		dynamic_cast<ibPropertyChoiceParameterLinks*>(contract->GetProperty(wxT("ChoiceParameterLinks")));
-	ASSERT_NE(links, nullptr);
 	const ibDataNode arguments = Arguments(R"({"value": {"Closed": {"value": false}}})");
 	const auto rows = arguments.FindChild(ibT("value"));
 	ASSERT_TRUE(rows);
 	ibChoiceParameterLinksDescription linksDesc;
 	refusal.Clear();
-	EXPECT_FALSE(ibMcpReadChoiceParameterLinks(contract, links, wxT("Contract"), *rows, linksDesc, refusal));
+	EXPECT_FALSE(ibMcpReadChoiceParameterLinks(contract, wxT("Contract"), *rows, linksDesc, refusal));
 	EXPECT_TRUE(refusal.Contains(wxT("choice parameter"))) << refusal.ToStdString();
 }
 
