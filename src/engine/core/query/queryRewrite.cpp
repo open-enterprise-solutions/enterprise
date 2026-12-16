@@ -1516,8 +1516,11 @@ void ibQueryEnsureUniqueName(ibQuerySelect& select, ibQueryProjection& projectio
 		// The default NAME, not a default suffix: `Field` numbered from 1. The counter runs over
 		// what is already there, exactly as the duplicate numbering below does, so the two cannot
 		// hand out the same name.
+		//
+		// ⚠ AN IDENTIFIER, NOT A CAPTION — never translated: the query text is the language's, and a
+		// Russian studio wrote `AS Поле1` into it (2026-12-16).
 		for (unsigned int n = 1; ; ++n) {
-			const ibString candidate = ibString::Format(_("Field%u"), n);
+			const ibString candidate = ibString::Format(ibT("Field%u"), n);
 			if (!taken(candidate)) {
 				projection.m_alias = candidate;
 				return;

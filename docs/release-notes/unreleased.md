@@ -1071,6 +1071,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `select x * x` and a query with no `select` answer an Array of the values, or a table of their properties when they
   are rows or objects (`from r in t select r` reads `e.Revenue` as before). `ToValueTable` still makes its `Value`
   column when asked.
+- **A field the query constructor names is `Field1` in every language.** The name it gives a field with no natural
+  one went through the interface's translation, so a Russian or Ukrainian studio wrote `AS Поле1` into the query
+  text. It is an identifier of the query, not a caption.
 - **An aggregate over a table's rows names its column.** Over a value table, `t.Sum()` added the rows themselves and
   answered `TableRow`. Rows are now aggregated by the column the call
   names - `q.Sum("Amount")`, as `Min`, `Max` and `Average` - or by a selector, `Sum(r => r.Amount)`; with neither, and

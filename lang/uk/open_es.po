@@ -11062,11 +11062,6 @@ msgstr "рядок (a, b) допустимий лише перед [NOT] IN (SEL
 msgid "(nested table)"
 msgstr "(вкладена таблиця)"
 
-#: src/engine/core/query/queryRewrite.cpp:1309
-#, c-format
-msgid "Field%u"
-msgstr "Поле%u"
-
 #: src/engine/core/serialize/dataBuilder.cpp:208
 #, c-format
 msgid "ibDataValue: wrong value kind (expected %d, got %d)"
