@@ -60,17 +60,6 @@ std::vector<ibSourceHop> PathOf(const ibProtocolNode& row)
 	return path;
 }
 
-// The rows' shape — each root row's id, name, and what it is drawn as: a draw that says the same leaves the tree alone.
-wxString ShapeOf(const ibProtocolNode& rows)
-{
-	wxString shape;
-	for (const ibProtocolNode& row : rows.Children())
-		shape << row.GetId() << wxT(':') << row.GetString(ibProtocol::ibView::ibFormDesigner::Name) << wxT(':')
-			<< row.GetBool(ibProtocol::ibView::ibFormDesigner::Main) << row.GetBool(ibProtocol::ibView::ibFormDesigner::HasComposition)
-			<< row.GetString(ibProtocol::ibView::ibFormDesigner::DropControl) << row.FindChild(ibProtocol::ibView::ibFormDesigner::Menu).IsNode() << wxT(';');
-	return shape;
-}
-
 // The item of that name of a row's menu — none: a node with nothing in it (no Name; IsNode all the same).
 ibProtocolNode FindMenuItem(const ibProtocolNode& menu, const char* name)
 {
@@ -218,11 +207,13 @@ void ibAttributeTree::Draw(const ibProtocolNode& rows, const ibProtocolNode& att
 {
 	// …and the form's attributes as it holds them: a row opened was asked of them then, so the same rows over attributes
 	// changed say another composition — a column given a reference type showed none to open (2026-10-15). Compared as
-	// nodes: written out as text to be compared, they were 14 % of a control's creation (2026-10-22).
-	const wxString shape = ShapeOf(rows);
-	if (shape == m_shape && attributes == m_attributes)
+	// nodes: written out as text to be compared, they were 14 % of a control's creation (2026-10-22). The rows whole, the
+	// ones inside a row too: compared by the root rows alone, an object's attribute that lost its reference type kept
+	// the fields it had been opened to (2026-12-17). Whole, with the version of the application they were written at
+	// (Version): another, and what a row was opened to is of the application before — built anew.
+	if (rows == m_rows && attributes == m_attributes)
 		return;
-	m_shape = shape;
+	m_rows = rows;
 	m_attributes = attributes;
 
 	// THE HOLDERS — one per root row, kept by its id: the one the inspector shows survives the rebuild.

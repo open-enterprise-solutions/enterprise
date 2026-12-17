@@ -248,6 +248,20 @@ void ibVisualEditorNotebook::ibVisualEditor::Draw(const ibProtocolNode& form, co
 	}
 }
 
+void ibVisualEditorNotebook::ibVisualEditor::Draw(const ibProtocolNode& answer)
+{
+	const ibProtocolNode form = answer.FindChild(ibProtocol::ibView::ibFormDesigner::Form);
+	if (form.GetType() != ibProtocol::ibForm::ibType::ClientForm)
+		return;
+
+	// The rows held are of the drawing before — each asked again as it is shown (FetchRows).
+	m_rows.clear();
+	m_rowsChanged.clear();
+	ibProtocolNode trees;
+	Receive(answer, trees);
+	Draw(form, trees, ibProtocolNode(), m_selected);
+}
+
 bool ibVisualEditorNotebook::ibVisualEditor::FetchRows(long long controlId)
 {
 	if (m_rows.contains(controlId))

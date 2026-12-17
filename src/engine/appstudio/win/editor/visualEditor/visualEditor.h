@@ -446,7 +446,7 @@ public:
 
 		// The rows and the attributes as the tree last showed them — a draw that says the same leaves the tree alone
 		// (expanded rows stay so).
-		wxString       m_shape;
+		ibProtocolNode m_rows;
 		ibProtocolNode m_attributes;
 		// The attribute selected, by its id.
 		long long m_selectedId = 0;
@@ -716,6 +716,10 @@ public:
 	// the answer shows the current element (`attribute`, a column of it: `column`; none: 0).
 	void Draw(const ibProtocolNode& form, const ibProtocolNode& trees, const ibProtocolNode& patch, long long selected,
 		long long attribute = 0, long long column = 0);
+	// …and the same form as the server drew it again (State Redraw — the application under it changed: a field's type, in
+	// another tab): drawn whole with its trees, the selection kept, no command — the rows held are of the drawing before,
+	// each asked again as it is shown.
+	void Draw(const ibProtocolNode& answer);
 	// …and a control drawn as its properties say, the desktop's (ibVisualHost::UpdateControl): what of them its node does
 	// not hold put in it.
 	void UpdateControl(ibValueFrame* control);

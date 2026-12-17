@@ -369,6 +369,21 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 		out.insert(out.end(), members.begin(), members.end());
 	}
 
+	// ⭐ A REGISTER'S RECORD SET — rows a form edits as a table, offered where a table is picked (Max, 2026-12-17): a
+	// form's attribute or a table box's own variable is `InformationRegisterRecordSet.Prices` as it is a value table and
+	// the box shows its lines as it shows a document's movements. As the objects are: the family first for a slot of any
+	// kind, its members under it; a table box takes a member only — its variable is made, and a family names no register.
+	if ((anyType || filterDataType == ibSelectorDataType::ibSelectorDataType_table) && metaData != nullptr) {
+		std::vector<ibClassId> members;
+		for (auto so : metaData->GetListCtorsByType(ibCtorObjectMetaType::ibCtorObjectMetaType_RecordSet)) {
+			const ibClassId family = clsid_any_of(so->GetClassType());
+			if (anyType && ibValue::IsRegisterCtor(family) && std::find(out.begin(), out.end(), family) == out.end())
+				out.push_back(family);
+			members.push_back(so->GetClassType());
+		}
+		out.insert(out.end(), members.begin(), members.end());
+	}
+
 	// ⭐ THE FAMILIES OF REFERENCES — `CatalogRef`, `DocumentRef`… — a reference to any object of the metatype,
 	// the ones added later included. Each comes before its members, which the picker puts under it.
 	const bool references = anyType || filterDataType == ibSelectorDataType::ibSelectorDataType_reference;

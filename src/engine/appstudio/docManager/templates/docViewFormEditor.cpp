@@ -273,6 +273,10 @@ void ibFormEditDocument::DrawView(const ibProtocolNode& view, const ibProtocolNo
 		const ibProtocolNode state = view.FindChild(ibProtocol::ibView::State);
 		visualNotebook->GetVisualEditor()->SetReadOnly(state.GetBool(ibProtocol::ibView::ibModule::ReadOnly));
 		visualNotebook->GetVisualEditor()->GetVisualEditor()->SetCaption(state.GetString(ibProtocol::ibView::ibFormDesigner::Caption));
+		// …and the form drawn again when the server did (Redraw): the application under it changed since it was drawn.
+		const ibProtocolNode redrawn = state.FindChild(ibProtocol::ibView::ibFormDesigner::Redraw);
+		if (redrawn.IsNode())
+			visualNotebook->GetVisualEditor()->Draw(redrawn);
 	}
 
 	ibModuleEditDocument::DrawView(view, patch);

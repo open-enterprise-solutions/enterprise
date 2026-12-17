@@ -58,8 +58,18 @@ void ibFormDesignView::OnDraw(ibDataNode& frame)
 
 	// ⭐ WHAT THE TAB IS OPENED WITH RIDES THE FRAME THAT OPENS IT — once (Opening): the form, the classes and the module's
 	// text, as its Text fetch answers them. The client makes the editor without asking.
-	if (m_openingDrawn)
+	if (m_openingDrawn) {
+		// ⭐ …AND THE FORM AGAIN, WHOLE, WHEN THE APPLICATION UNDER IT CHANGED SINCE THE CLIENT WAS HANDED IT (Redraw) —
+		// compared as the tab is drawn, which only the active one is: a field's type, its attribute's in another tab, is
+		// in what the client holds — its canvas, its controls' rows — as it was drawn. Not compared, the tab showed the type
+		// the field had when it was opened until it was opened again (2026-12-17).
+		const ibMetaData* const metaData = m_valueForm->GetMetaData();
+		if (metaData != nullptr && metaData->GetFactoryCountChanges() != m_formVersion) {
+			UpdateControl(m_valueForm);
+			WriteForm(state->Child(ibProtocol::ibView::ibFormDesigner::Redraw));
+		}
 		return;
+	}
 	m_openingDrawn = true;
 	ibDataNode request;
 	request.SetValue(ibProtocol::ibView::ibFormDesigner::Kind, static_cast<std::int32_t>(ibProtocol::ibView::ibModule::ibRequest::Text));
@@ -314,6 +324,10 @@ void ibFormDesignView::WriteForm(ibDataNode& response)
 	commands.Pause();
 	ibJournalInfo(ibT("client"), ibT("      the form's attribute tree written %lld ms, its command tree %lld ms"),
 		attributes.Ms(), commands.Ms());
+
+	// …at the version of the application it was drawn at — the client holds it so from here (OnDraw compares it).
+	if (const ibMetaData* const metaData = m_valueForm->GetMetaData())
+		m_formVersion = metaData->GetFactoryCountChanges();
 }
 
 namespace {

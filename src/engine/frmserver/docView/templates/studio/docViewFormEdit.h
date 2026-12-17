@@ -115,6 +115,9 @@ private:
 
 	// Whether what the tab is opened with rode a frame already (OnDraw, State Opening) — once.
 	bool m_openingDrawn = false;
+	// …and the version of the application under the form (ibMetaData::GetFactoryCountChanges) it was last written to the
+	// client at (WriteForm): another, and what the client holds is of the application before — handed anew (State Redraw).
+	unsigned int m_formVersion = 0;
 };
 
 // Its document — the form metaobject's, a module document: saved and closed past the module's check, the form written

@@ -8,6 +8,7 @@
 
 #include "backend/backend_picture.h"                                 // ibBackendPicture::SendPicture — a table's row drawn as one
 #include "backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject::Create (reference-as-source)
+#include "backend/metaData.h"                                       // GetFactoryCountChanges — the version the rows are written at
 #include "backend/srcDataObject.h"                                  // ibSourceDataObject / ibSourceExplorer / ConvertToMetaIds
 #include "backend/system/value/valueDataComposition.h"              // g_valueDataCompositionCLSID — drags as a gridbox
 #include "backend/system/value/valueSpreadsheet.h"                  // g_valueSpreadsheetCLSID — so does a document
@@ -154,6 +155,13 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 {
 	const ibMetaData* metaData = m_valueForm->GetMetaData();
+	// ⭐ THE VERSION OF THE APPLICATION THE ROWS ARE WRITTEN AT (Version) — what the client opened a row to was asked of
+	// it: another, and the tree is built anew, a row's fields asked again as it opens. The rows alone the same, a field of
+	// a catalog opened under the form kept the type it had before it was changed in another tab (2026-12-17).
+	if (metaData != nullptr) {
+		const std::int64_t version = metaData->GetFactoryCountChanges();
+		node.SetValue(ibProtocol::ibView::ibFormDesigner::Version, version);
+	}
 	for (unsigned int idx = 0; idx < m_valueForm->GetAttributeCount(); idx++) {
 		ibFormAttributeValue* entry = m_valueForm->GetAttribute(idx);
 		const ibFormId attrId = entry->GetId();

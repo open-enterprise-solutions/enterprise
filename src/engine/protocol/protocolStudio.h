@@ -596,11 +596,16 @@ namespace ibProtocol {
 		// whose form the CLIENT edits, as the desktop's editor did: fetch {Tab} — {Text, Form — the form's node as a frame
 		// draws it (a control's rows asked as it is shown: ibRequest::Rows), Classes — the classes a control may be made of (Name, Picture, Type; Visible false — not offered to place; Menu — the classes a control of it adds
 		// in itself, Name and Title each), AttributeTree, CommandTree}; State's Opening — once, in the frame that opens its
-		// tab: what its Text fetch answers; what else — ibRequest; the form handed back whole — event {Tab, Event: Change,
+		// tab: what its Text fetch answers; State's Redraw — the form whole again (Form, AttributeTree, CommandTree, as a
+		// Form request answers it), in a frame drawn when the application under it changed since the client was handed it;
+		// AttributeTree's Version — the application's version it was written at: another, and what its rows were opened
+		// to is of the application before; what else — ibRequest; the form handed back whole — event {Tab, Event: Change,
 		// Args: {Form}}.
 		namespace ibFormDesigner {
 
 			inline constexpr const char* Opening        = "Opening";
+			inline constexpr const char* Redraw         = "Redraw";
+			inline constexpr const char* Version        = "Version";
 			inline constexpr const char* Caption        = "Caption";
 			inline constexpr const char* Form           = "Form";
 			inline constexpr const char* Controls       = "Controls";

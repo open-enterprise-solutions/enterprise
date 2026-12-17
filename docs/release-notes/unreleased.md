@@ -923,6 +923,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   movements, so the form shows none at once rather than after it is opened again. Every open list of a register reads
   its movements again when a document writes them - each window of it, as a list opened twice is two windows; a table's
   saved settings are kept by what it lists, as before.
+- **A register's record set is a type a form attribute can hold.** Where a table may be chosen, the record sets of the
+  application's registers are offered beside the value table, each register's own, and in the list of every type the
+  record sets of a kind of register as well (any information register's, any accumulation register's).
 
 ## Fixes
 
@@ -1628,6 +1631,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A field of several types that holds a date is typed through the date's mask.** The mask came from the type the
   field declares, and a type of several gives none: a date in such a field took any text after it. It comes from the
   type of the value the field holds now, with the length and the date's parts the field declares.
+- **The studio's form editor follows the metadata.** A field bound to an attribute kept the type the attribute had when
+  the form was opened - on the form, in the properties, in the attributes' tree - until the form was opened again. The
+  form's tab remembers the application's version it was drawn at and is drawn again, as it is shown, when that version
+  has moved; the attributes' tree is built anew with it, so a row opened to a catalog's fields closes when the
+  attribute is no longer a reference, and a field of that catalog shows its new type when it is opened again.
 - **A form's event that fails goes to whoever raised it.** A form opened by a script whose `beforeOpen` failed opened
   nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
   report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
