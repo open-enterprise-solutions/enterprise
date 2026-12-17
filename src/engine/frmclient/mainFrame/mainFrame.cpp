@@ -315,6 +315,14 @@ bool IsSettingsRequest(const ibProtocolNode& request)
 		|| kind == ibProtocol::ibRequest::ibKind::Search;
 }
 
+// THE PLACES THE PERSON CHOSE for files still to be made (ibProtocol::ibRequest::ibFile::Place): the id handed to the
+// server → the path, each taken once. Read and written by the frame's requests alone, on the UI thread.
+std::map<wxString, wxString>& ChosenPlaces()
+{
+	static std::map<wxString, wxString> s_places;
+	return s_places;
+}
+
 } // namespace
 
 //***********************************************************************************
@@ -1738,15 +1746,39 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 		// A file of the server's named — taken down where the person chooses (the desktop's save dialog); none — one of
 		// the person's chosen and uploaded (its open dialog).
 		const wxString taken = request.GetString(ibProtocol::ibRequest::ibFile::File);
-		// …offered under the name the request gives it.
-		const wxString offered = !taken.IsEmpty() ? request.GetString(ibProtocol::ibRequest::ibFile::Name) : ibString();
+		// …to the place the person chose before it was made, no dialog: one this client handed out, once — any other
+		// takes nothing down (a server does not name where a file of the person's goes).
+		const wxString place = request.GetString(ibProtocol::ibRequest::ibFile::Place);
+		if (!taken.IsEmpty() && !place.IsEmpty()) {
+			const auto chosen = ChosenPlaces().find(place);
+			if (chosen != ChosenPlaces().end()) {
+				const wxString path = chosen->second;
+				ChosenPlaces().erase(chosen);
+				if (DownloadFile(taken, path))
+					response.SetValue(ibProtocol::ibRequest::ibFile::Done, true);
+			}
+			break;
+		}
+		// …offered under the name the request gives it: with the file, or alone — the place asked before it is made.
+		const wxString offered = request.GetString(ibProtocol::ibRequest::ibFile::Name);
+		const bool saving = !taken.IsEmpty() || !offered.IsEmpty();
 		wxFileDialog dialog(parent, request.GetString(ibProtocol::ibRequest::ibFile::Caption), wxEmptyString, offered,
 			!wildcard.IsEmpty() ? wildcard : wxString(wxFileSelectorDefaultWildcardStr),
-			taken.IsEmpty() ? (wxFD_OPEN | wxFD_FILE_MUST_EXIST) : (wxFD_SAVE | wxFD_OVERWRITE_PROMPT));
+			saving ? (wxFD_SAVE | wxFD_OVERWRITE_PROMPT) : (wxFD_OPEN | wxFD_FILE_MUST_EXIST));
 		if (!taken.IsEmpty()) {
 			// Cancelled, or not taken down — answered with no Done.
 			if (dialog.ShowModal() == wxID_OK && DownloadFile(taken, dialog.GetPath()))
 				response.SetValue(ibProtocol::ibRequest::ibFile::Done, true);
+			break;
+		}
+		if (saving) {
+			// Cancelled — answered with no Place.
+			if (dialog.ShowModal() == wxID_OK) {
+				static unsigned s_lastPlace = 0;
+				const wxString id = wxString::Format(wxT("%u"), ++s_lastPlace);
+				ChosenPlaces()[id] = dialog.GetPath();
+				response.SetValue(ibProtocol::ibRequest::ibFile::Place, id);
+			}
 			break;
 		}
 		// Cancelled, or not uploaded — answered with no File: the server takes that for nothing chosen.

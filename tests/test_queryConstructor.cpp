@@ -420,52 +420,35 @@ TEST(QueryTempStore, CloseReleasesEverythingAtOnce)
 	EXPECT_FALSE(store.Has(ibT("Orders")));
 }
 
-TEST(QueryTempStore, ALockSharesTheTablesNamesAndIsLetGoByUnlock)
+TEST(QueryTempStore, ALockHasNoNameAndIsNoTable)
 {
-	// One name space: `INTO Held` after `LOCK Held FROM …` would name two things. DROP is a table's verb,
-	// UNLOCK the lock's. A lock's name is matched as the language matches names — without regard to case.
-	// …and UNLOCK empties what the store keeps NOW: a manager's lock goes (a transaction keeps its own share, to its end).
+	// A LOCK names nothing (Max, 2026-12-17: no UNLOCK, no lock name): the store keeps it while its query runs,
+	// and it takes no table's name — `Has` and `Drop` are the tables' words.
 	ibQueryTempDataStore store;
-	const auto transactions = std::make_shared<ibTestHolds>(1, std::make_shared<int>(0));
-	store.Put(ibT("Held"), transactions);
+	store.Put(std::make_shared<ibTestHolds>(1, std::make_shared<int>(0)));
 
-	EXPECT_TRUE(store.Has(ibT("held")));
 	EXPECT_FALSE(store.Empty());
-	EXPECT_FALSE(store.Drop(ibT("Held")));
-	EXPECT_TRUE(store.Unlock(ibT("HELD")));
-	EXPECT_FALSE(store.Has(ibT("Held")));
-	EXPECT_TRUE(store.Empty());
-	EXPECT_TRUE(transactions->empty());
-}
-
-TEST(QueryTempStore, AnUnnamedLockIsLetGoOnlyByClose)
-{
-	// A LOCK without a name (`LOCK <name> FROM`) is none an UNLOCK can say — the manager holds it until it is closed or gone.
-	ibQueryTempDataStore store;
-	store.Put(ibString(), std::make_shared<ibTestHolds>());
-
 	EXPECT_FALSE(store.Has(ibString()));
-	EXPECT_FALSE(store.Unlock(ibString()));
-	EXPECT_FALSE(store.Empty());
+	EXPECT_FALSE(store.Drop(ibString()));
 	store.Close();
 	EXPECT_TRUE(store.Empty());
 }
 
 TEST(QueryTempStore, ForgettingTheLocksLeavesTheOtherHolderItsShare)
 {
-	// A package's own store forgets its locks at its end: the transaction holds them from there, and
-	// a share left in the store would hold them as long as a result of that package is read.
+	// A query forgets its locks at its end — a manager's store too: the transaction holds them from there, and with
+	// none open they are let go, so no lock outlives its query (Max, 2026-12-17: a manager holding one is "nonsense").
 	const auto transactions = std::make_shared<ibTestHolds>(1, std::make_shared<int>(0));
 	{
 		ibQueryTempDataStore store;
-		store.Put(ibT("Held"), transactions);
+		store.Put(transactions);
 		EXPECT_EQ(2, transactions.use_count());
 		store.ForgetLocks();
 		EXPECT_EQ(1, transactions.use_count());
-		EXPECT_FALSE(store.Has(ibT("Held")));
+		EXPECT_TRUE(store.Empty());
 
-		// …and so does the store's end: a manager that is gone holds nothing.
-		store.Put(ibT("Held"), transactions);
+		// …and so does the store's end.
+		store.Put(transactions);
 	}
 	EXPECT_EQ(1, transactions.use_count());
 }

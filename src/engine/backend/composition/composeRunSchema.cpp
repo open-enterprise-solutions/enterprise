@@ -171,13 +171,22 @@ void WriteColumns(ibDataNode& into, const ibComposedDriverBase& driver)
 	into.AddField(ibT("columns"), ibDataValue::Array(columns));
 }
 
-void WriteNodes(ibDataNode& into, const ibString& field, const std::vector<ibComposedNode>& nodes)
+// ⭐ AN ANSWER IS READ, so at most this many rows of an output travel back - and of a cross table, the cells under
+// them. A journal of postings over a year composed into 121 MB (2026-12-17): past the 64 MB a message may be, the
+// socket to the application closed, and nobody could have read it whole anyway. The whole report is `file`'s.
+constexpr std::size_t kAnsweredLines = 1000;
+
+// Writes the first `most` of them; answers how many it left out.
+std::size_t WriteNodes(ibDataNode& into, const ibString& field, const std::vector<ibComposedNode>& nodes,
+	std::size_t most = kAnsweredLines)
 {
+	const std::size_t written = std::min(nodes.size(), most);
 	std::vector<ibDataValue> out;
-	out.reserve(nodes.size());
-	for (const ibComposedNode& n : nodes)
-		out.push_back(NodeEntry(n));
+	out.reserve(written);
+	for (std::size_t i = 0; i < written; ++i)
+		out.push_back(NodeEntry(nodes[i]));
 	into.AddField(field, ibDataValue::Array(out));
+	return nodes.size() - written;
 }
 
 }   // namespace
@@ -566,6 +575,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 
 	std::vector<ibDataValue> tables;
 	tables.reserve(drivers.size());
+	std::size_t leftOut = 0;   // rows past kAnsweredLines, over every output
 	for (size_t i = 0; i < drivers.size(); ++i) {
 		const std::unique_ptr<ibComposedDriverBase>& driver = drivers[i];
 		std::shared_ptr<ibDataNode> table = std::make_shared<ibDataNode>();
@@ -585,15 +595,18 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 
 		if (const ibCrossComposeDriver* cross = dynamic_cast<const ibCrossComposeDriver*>(driver.get())) {
 			table->SetValue(ibT("shape"), ibString(ibT("cross")));
-			WriteNodes(*table, ibT("rows"), cross->Rows());
+			const std::size_t rowsLeftOut = WriteNodes(*table, ibT("rows"), cross->Rows());
+			leftOut += rowsLeftOut;
 			// ⭐ The axis, in ARRIVAL order - that order IS the axis. The root heading's cells come
-			// first, which is why a printed cross-table carries its total column leftmost.
-			WriteNodes(*table, ibT("axis"), cross->Axis());
+			// first, which is why a printed cross-table carries its total column leftmost. The cells under the
+			// rows written and none under a row left out: cut by its own count, the axis of 100 rows by 12
+			// months lost the second half of its rows' cells while every row was there.
+			WriteNodes(*table, ibT("axis"), cross->Axis(), cross->AxisUnder(cross->Rows().size() - rowsLeftOut));
 		}
 		else if (const ibGroupingComposeDriver* grouping =
 				dynamic_cast<const ibGroupingComposeDriver*>(driver.get())) {
 			table->SetValue(ibT("shape"), ibString(ibT("grouping")));
-			WriteNodes(*table, ibT("rows"), grouping->Lines());
+			leftOut += WriteNodes(*table, ibT("rows"), grouping->Lines());
 		}
 		tables.push_back(ibDataValue::Child(table));
 	}
@@ -603,5 +616,11 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 		result.SetValue(ibT("note"),
 			ibComposeText("The composer declares no output - nothing was produced. report_output is "
 				      "where one is declared."));
+	else if (leftOut > 0)
+		result.SetValue(ibT("note"), ibString::Format(
+			ibComposeText("Each output answers with its first %u rows (a cross table, with the cells under them); "
+				      "%u more rows were composed and are not here. A narrower period or a filter in `parameters` "
+				      "reads them, and `file` writes the whole report."),
+			static_cast<unsigned>(kAnsweredLines), static_cast<unsigned>(leftOut)));
 	return true;
 }

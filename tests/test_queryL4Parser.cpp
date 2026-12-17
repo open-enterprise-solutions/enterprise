@@ -624,6 +624,26 @@ TEST(QueryL4Parser, TopN_InSubquery)
 	EXPECT_EQ(sel->m_from.m_subquery->m_top, 100);
 }
 
+// `FIRST n` is the language's row limit, `TOP n` another dialect's it reads the same - and either is written back FIRST.
+TEST(QueryL4Parser, FirstN_IsTheRowLimit)
+{
+	auto first = Parse(wxT("SELECT FIRST 10 DISTINCT Code FROM Catalog.Products"));
+	EXPECT_EQ(first->m_top, 10);
+	EXPECT_TRUE(first->m_distinct);
+	auto top = Parse(wxT("SELECT TOP 10 Code FROM Catalog.Products"));
+	EXPECT_EQ(top->m_top, 10);
+	EXPECT_TRUE(ibRenderQuery(*top).Contains(wxT("SELECT FIRST 10"))) << ibRenderQuery(*top).ToStdString();
+	EXPECT_THROW(Parse(wxT("SELECT FIRST 0 Code FROM Catalog.Products")), ibQueryRefusal);
+}
+
+// A field that is named First stays a field.
+TEST(QueryL4Parser, AFieldNamedFirst_IsAField)
+{
+	auto sel = Parse(wxT("SELECT First, Code FROM Catalog.Products"));
+	ASSERT_TRUE(sel != nullptr);
+	EXPECT_EQ(sel->m_projections.size(), 2u);
+}
+
 // ===========================================================================
 // UNION vs UNION ALL — the per-branch keep-duplicates flag
 // ===========================================================================
@@ -813,7 +833,7 @@ TEST(QueryRender, ExpressionAloneRenders) {
 }
 
 // ===========================================================================
-//  The constructor's own surface — ALLOWED / INTO / DROP / LOCK / UNLOCK, the
+//  The constructor's own surface — ALLOWED / INTO / DROP / LOCK, the
 //  PACKAGE, and a lone expression parsed back.
 //
 //  Every one of these exists because a constructor tab edits it, and each is
@@ -883,20 +903,19 @@ TEST(QueryL4Parser, LockIsAStatementOfThePackage)
 	ASSERT_EQ(2u, statement.m_lock->m_select->m_from.m_name.size());
 	EXPECT_EQ(ibString(ibT("Stock")), statement.m_lock->m_select->m_from.m_name[1]);
 	EXPECT_NE(nullptr, statement.m_lock->m_select->m_where);
-	EXPECT_TRUE(statement.m_lock->m_name.IsEmpty()) << "unnamed: held until the transaction ends";
 	EXPECT_FALSE(package.m_statements[0].IsLock());
 }
 
-// SHARED, a virtual table, a join and a name — and the UNLOCK that lets it go by that name.
-TEST(QueryL4Parser, LockSharedJoinedAndNamed)
+// SHARED, a virtual table and a join. A LOCK names nothing — held to the transaction's end, or while its query runs
+// with none open — so there is no name and no UNLOCK (Max, 2026-12-17).
+TEST(QueryL4Parser, LockSharedJoined)
 {
 	const ibQueryPackage package = ParsePkg(
-		ibT("LOCK SHARED PriceLock FROM InformationRegister.Prices.SliceLast(&Date) AS p ")
+		ibT("LOCK SHARED FROM InformationRegister.Prices.SliceLast(&Date) AS p ")
 		ibT("INNER JOIN Document.SalesOrder.Goods AS g ON p.Product = g.Product ")
 		ibT("WHERE g.Ref = &Order;")
-		ibT("SELECT 1;")
-		ibT("UNLOCK PriceLock"));
-	ASSERT_EQ(3u, package.m_statements.size());
+		ibT("SELECT 1"));
+	ASSERT_EQ(2u, package.m_statements.size());
 
 	const std::shared_ptr<ibQueryAstLock>& lock = package.m_statements[0].m_lock;
 	ASSERT_NE(nullptr, lock);
@@ -911,12 +930,11 @@ TEST(QueryL4Parser, LockSharedJoinedAndNamed)
 	EXPECT_NE(nullptr, held.m_joins[0].m_on);
 	EXPECT_NE(nullptr, held.m_where);
 	EXPECT_TRUE(held.m_projections.empty()) << "a LOCK holds tables; it selects nothing";
-	EXPECT_EQ(ibString(ibT("PriceLock")), lock->m_name);
-	ASSERT_TRUE(package.m_statements[2].IsUnlock());
-	EXPECT_FALSE(package.m_statements[2].IsDrop()) << "DROP is a table's verb, UNLOCK the lock's";
-	EXPECT_EQ(ibString(ibT("PriceLock")), package.m_statements[2].m_unlock);
-	EXPECT_THROW(ParsePkg(ibT("UNLOCK")), ibQueryRefusal);
-	// ONTO names a select's result; a lock has none, and its name is not said that way.
+	// A name before FROM is no longer read: FROM stands right after LOCK [SHARED].
+	EXPECT_THROW(ParsePkg(ibT("LOCK Held FROM Catalog.Products")), ibQueryRefusal);
+	EXPECT_THROW(ParsePkg(ibT("LOCK SHARED Held FROM Catalog.Products")), ibQueryRefusal);
+	EXPECT_THROW(ParsePkg(ibT("UNLOCK Held")), ibQueryRefusal) << "no UNLOCK: the transaction or the query lets go";
+	// ONTO names a select's result; a lock has none.
 	EXPECT_THROW(ParsePkg(ibT("LOCK FROM Catalog.Products ONTO Held")), ibQueryRefusal);
 	// FROM stands before the tables, as a select's; ON is a join's (Max, 2026-11-26).
 	EXPECT_THROW(ParsePkg(ibT("LOCK Catalog.Products")), ibQueryRefusal);
@@ -1049,20 +1067,18 @@ TEST(QueryRender, LockRoundTrips) {
 	ExpectPackageRoundTrip(ibT("LOCK FROM AccumulationRegister.Stock WHERE Product = &Product AND Warehouse = &Warehouse"));
 	ExpectPackageRoundTrip(ibT("LOCK FROM Catalog.Products"));
 	ExpectPackageRoundTrip(
-		ibT("LOCK SHARED PriceLock FROM InformationRegister.Prices.SliceLast(&Date) AS p ")
+		ibT("LOCK SHARED FROM InformationRegister.Prices.SliceLast(&Date) AS p ")
 		ibT("INNER JOIN Document.SalesOrder.Goods AS g ON p.Product = g.Product ")
 		ibT("WHERE g.Ref = &Order;")
-		ibT("SELECT Product FROM InformationRegister.Prices.SliceLast(&Date);")
-		ibT("UNLOCK PriceLock"));
+		ibT("SELECT Product FROM InformationRegister.Prices.SliceLast(&Date)"));
 
 	// …and what is written reads back as the same lock.
 	const ibQueryPackage reparsed = ParsePkg(ibRenderQueryPackage(ParsePkg(
-		ibT("LOCK SHARED Held FROM AccumulationRegister.Stock AS s, Catalog.Products AS c WHERE s.Product = c.Ref"))));
+		ibT("LOCK SHARED FROM AccumulationRegister.Stock AS s, Catalog.Products AS c WHERE s.Product = c.Ref"))));
 	ASSERT_EQ(1u, reparsed.m_statements.size());
 	ASSERT_TRUE(reparsed.m_statements[0].IsLock());
 	EXPECT_EQ(ibQueryLockModeAst::Shared, reparsed.m_statements[0].m_lock->m_mode);
 	EXPECT_EQ(1u, reparsed.m_statements[0].m_lock->m_select->m_joins.size());
-	EXPECT_EQ(ibString(ibT("Held")), reparsed.m_statements[0].m_lock->m_name);
 }
 
 TEST(QueryRender, IntoRoundTrips) {

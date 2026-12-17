@@ -27,6 +27,28 @@ IB_LEAK_TRACKER_ARM();
 
 wxIMPLEMENT_APP(ibAppStudio);
 
+#if wxUSE_CMDLINE_PARSER
+
+void ibAppStudio::OnInitCmdLine(wxCmdLineParser& parser)
+{
+	parser.AddOption(wxT("ld"), wxT("load-database"),
+		"Make the base of --file from an unload (Administration: Restore), show nothing, exit 0 or 1",
+		wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+
+	ibAppClient::OnInitCmdLine(parser);
+}
+
+bool ibAppStudio::OnCmdLineParsed(wxCmdLineParser& parser)
+{
+	wxString unload;
+	if (parser.Found(wxT("ld"), &unload))
+		m_loadDatabase = unload;
+
+	return ibAppClient::OnCmdLineParsed(parser);
+}
+
+#endif
+
 bool ibAppStudio::DoOnInit()
 {
 	// The journal, the dumps and the machine's appearance are the base's (ibWxApp::OnInit, deskgui/app.h), set
@@ -36,6 +58,14 @@ bool ibAppStudio::DoOnInit()
 	// opened before a refusal here could leave it behind (the coderunner exit crash, 2026-10-07).
 	if (!wxApp::OnInit())
 		return false;
+
+	// A BASE MADE FROM AN UNLOAD shows nothing: the run makes it (DoOnRun). It narrates in its console, as the
+	// application server does — an error echoed into wx is a box in front of a person, and under the nightly's xvfb
+	// nobody closes it: the step would wait for its timeout instead of failing.
+	if (!m_loadDatabase.IsEmpty()) {
+		ibTechJournal::EchoToStderr();
+		return true;
+	}
 
 	wxInitAllImageHandlers();
 
@@ -124,4 +154,32 @@ bool ibAppStudio::DoOnInit()
 	ibDebuggerClientBridge::SetDebuggerClientBridge(
 		new ibDebuggerClientBridgeStudio);
 	return true;
+}
+
+int ibAppStudio::DoOnRun()
+{
+	if (m_loadDatabase.IsEmpty())
+		return ibAppClient::DoOnRun();
+
+	// --LOAD-DATABASE: the base of --file opened in this process and made from the unload as it opens (fileserver,
+	// ibFileBase::Load) — the studio's Restore, nobody asked — and closed. The exit code says how it went, the journal
+	// why it failed.
+	if (appData->m_strFile.IsEmpty()) {
+		ibJournalError(ibT("studio"), ibT("--load-database makes the base of --file, and no --file was given"));
+		return 1;
+	}
+	ibProtocolNode request;
+	request.SetValue(ibProtocol::ibFileBase::Locale, appData->m_strLocale)
+		.SetValue(ibProtocol::ibFileBase::Create, true)
+		.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile)
+		.SetValue(ibProtocol::ibFileBase::Load, m_loadDatabase);
+	ibProtocolFileBase base;
+	ibString error;
+	if (!base.Open(request.Write(), error)) {
+		ibJournalError(ibT("studio"), ibT("the base %s was not made from %s: %s"), appData->m_strFile, m_loadDatabase, error);
+		return 1;
+	}
+	base.Close();
+	ibJournalInfo(ibT("studio"), ibT("the base %s made from %s"), appData->m_strFile, m_loadDatabase);
+	return 0;
 }

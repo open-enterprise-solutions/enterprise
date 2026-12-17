@@ -258,6 +258,22 @@ TEST_F(LockRace, SweepOrphans_OwnerNotLive_DropsItsRows)
 	EXPECT_TRUE(RowsOf(Mine(), item).empty());
 }
 
+// ⭐ THE SAME LIVE LIST TWICE IS ONE PASS: a row without a live owner appears only when a session leaves the list, so a
+// pass with nobody gone leaves the file alone - a row taken between the two stays, and goes with the next change.
+TEST_F(LockRace, SweepOrphans_NobodyLeft_LeavesTheFileAlone)
+{
+	ibSingleLockHolder stays(ibT("stays"));
+	Mine()->SweepOrphans({ stays.Identity() });
+	const ibLockItem item = Item(ibT("between"), ibLockMode::Exclusive);
+	ibSingleLockHolder between(ibT("between"));
+	const Outcome held = TryAcquire(App(), Mine(), &between, item, {});
+	ASSERT_EQ(held.kind, OutcomeKind::Granted) << held.error;
+	Mine()->SweepOrphans({ stays.Identity() });
+	EXPECT_EQ(RowsOf(Mine(), item).size(), 1u);
+	Mine()->SweepOrphans({});
+	EXPECT_TRUE(RowsOf(Mine(), item).empty());
+}
+
 // ⭐ AN OWNER WHOSE PROCESS WENT HOLDS NOTHING: its slot's byte went with it, and the next to read its rows drops them.
 // The file object gone without letting go is what a process that died leaves.
 TEST_F(LockRace, Acquire_OwnerOfAGoneFile_IsSwept)

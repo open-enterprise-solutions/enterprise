@@ -58,14 +58,14 @@ ibQueryRamTable DrainIntoSnapshot(ibDataQueryResult& result,
 
 namespace {
 
-// A store that is NO MANAGER lends a LOCK its name for one run only (ExecuteLock): from the run's end — returned or refused —
-// the transaction alone holds it. The store outlives the run (a package's own, with its results), and a share left in
-// it would outlive the transaction; Close would take it from the transaction. (A composer's store is the holder itself,
-// as a manager is, until its run ends — PreparePackage.)
+// A LOCK IS HELD WHILE ITS QUERY RUNS (ExecuteLock): from the run's end — returned or refused — only the open transaction
+// holds it, and outside one nobody does. The store outlives the run (a package's own, with its results; a manager, reused
+// for the next query), and a share left in it would outlive the query. (A composer's store keeps them until ITS run ends
+// — PreparePackage, ibDataComposer::Run.)
 struct ibRunLocks
 {
-	ibQueryTempDataStore* m_store;   // null: a manager's store — its locks are its own
-	~ibRunLocks() { if (m_store != nullptr) m_store->ForgetLocks(); }
+	ibQueryTempDataStore& m_store;
+	~ibRunLocks() { m_store.ForgetLocks(); }
 };
 
 } // namespace
@@ -101,16 +101,11 @@ void ibQueryLowering::PreparePackage(const ibQueryPackage& package,
 		}
 
 		// A LOCK PREPARES TOO — what the composer's own statement reads after it is read under it. The
-		// composer's store holds it ALONE, as a manager would: a report is read outside a transaction, and its
-		// locks last until the report is built — the composer lets go when its run ends (ibDataComposer::Run,
-		// ForgetLocks; docs/private/record-locks.md, stage 10).
+		// composer's store keeps it while the composer runs — its query: a report is read outside a transaction, and
+		// its locks last until the report is built — and lets go when its run ends (ibDataComposer::Run, ForgetLocks;
+		// docs/private/record-locks.md, stage 10).
 		if (statement.IsLock()) {
-			ExecuteLock(*statement.m_lock, params, store, &store);
-			continue;
-		}
-		if (statement.IsUnlock()) {
-			if (!store.Unlock(statement.m_unlock))
-				ThrowQueryException(0, 0, _("UNLOCK %s: no lock has that name"), statement.m_unlock);
+			ExecuteLock(*statement.m_lock, params, store);
 			continue;
 		}
 
@@ -131,7 +126,7 @@ void ibQueryLowering::PreparePackage(const ibQueryPackage& package,
 		}
 
 		if (store.Has(ast.m_intoTemp))
-			ThrowQueryException(0, 0, _("'%s' already names a temporary table or a lock"), ast.m_intoTemp);
+			ThrowQueryException(0, 0, _("'%s' already names a temporary table"), ast.m_intoTemp);
 		CheckIndexNamesOutputs(ast);   // before a row is read
 
 		std::vector<ibQueryOutputColumn> schema;
@@ -432,7 +427,7 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 		store != nullptr ? nullptr : std::make_shared<ibQueryTempDataStore>();
 	ibQueryTempDataStore& temps = store != nullptr ? *store : *ownStore;
 	ibTempSourceScope packageScope(temps.Sources());
-	const ibRunLocks runLocks{ ownStore.get() };   // …but not its locks: the results share the tables only
+	const ibRunLocks runLocks{ temps };   // …but not its locks: the results share the tables only
 
 	// THE RESULTS THIS PACKAGE HAS NAMED so far, by their ONTO name (lower-cased: names in this
 	// language are matched without regard to case). A later statement may read one of them, and
@@ -453,21 +448,11 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 			continue;
 		}
 
-		// …AND UNLOCK, THE LOCK'S OWN: let go now rather than at the holder's end. The name may be one an EARLIER
-		// query gave, when both were handed the same TempDataManager. Like a drop it answers nothing.
-		if (statement.IsUnlock()) {
-			if (!temps.Unlock(statement.m_unlock))
-				ThrowQueryException(0, 0, _("UNLOCK %s: no lock has that name"), statement.m_unlock);
-			results.emplace_back();
-			continue;
-		}
-
 		// ⭐⭐ A LOCK HOLDS WHERE IT STANDS: what is read after it is read under it. It answers with the number of
-		// keys it holds, as a link answers with the rows it removed. Its name is the lock's, not a result's: a LINK
-		// does not read it.
+		// keys it holds, as a link answers with the rows it removed.
 		if (statement.IsLock()) {
 			ibQueryPackageResult r;
-			AnswerCount(r, ExecuteLock(*statement.m_lock, params, temps, store));
+			AnswerCount(r, ExecuteLock(*statement.m_lock, params, temps));
 			results.push_back(std::move(r));
 			continue;
 		}
@@ -639,9 +624,9 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 		// A name declared twice is a mistake worth naming: the second statement would otherwise
 		// silently shadow the first and the reader could not tell which one was read afterwards.
 		// (With a shared store the clash can also be against a table an EARLIER query left, which
-		// is the same mistake seen from further away — or a lock: one name space, see queryTempStore.h.)
+		// is the same mistake seen from further away.)
 		if (temps.Has(ast.m_intoTemp))
-			ThrowQueryException(0, 0, _("'%s' already names a temporary table or a lock"), ast.m_intoTemp);
+			ThrowQueryException(0, 0, _("'%s' already names a temporary table"), ast.m_intoTemp);
 
 		ibQueryRamTable snapshot = DrainIntoSnapshot(read, schema);
 		r.m_rowCount = snapshot.RowCount();

@@ -65,9 +65,9 @@ void ibValueQueryExec_BindNames(ibValue::ibMemberTable& helper, const ibValue* /
 	// ONTO still names a selection; what reads that name is LINK, inside the package text.
 	helper.AppendFunc(ibT("Execute"), ibT("Execute()"));
 	helper.AppendFunc(ibT("ExecuteBatch"), ibT("ExecuteBatch()"));
-	// WHERE this query's temp tables and locks live. Left unset the tables die with the execution and the
-	// locks with the transaction; set to a TempDataManager both outlive them, held by the manager, and other
-	// queries attached to the same manager read the tables and DROP the locks by name.
+	// WHERE this query's temp tables live. Left unset they die with the execution; set to a TempDataManager they
+	// outlive it, held by the manager, and other queries attached to the same manager read them. A lock is never the
+	// manager's: it is held while its query runs, and by the open transaction to its end (Max, 2026-12-17).
 	helper.AppendProp(ibT("TempDataManager"), true, true, ibValueQueryExec::enPropTempDataManager);
 	// The text the query was made with (`New Query(text)`), to read back: a script edits it and makes a new query
 	// (`New Query(StrReplace(Q.Text, ...))`). Read-only - the text is parsed once, in the constructor.
@@ -81,8 +81,7 @@ void ibValueQueryExec_BindNames(ibValue::ibMemberTable& helper, const ibValue* /
 void ibValueTempDataManager_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
 {
 	helper.AppendConstructor(0, ibT("TempDataManager()"));
-	// ONE VERB, because there is one decision to make about a set of temp tables and locks: keep them,
-	// or let them go. Everything else about them is said in the query text.
+	// ONE VERB, because there is one decision to make about a set of temp tables: keep them, or let them go. Everything else about them is said in the query text.
 	helper.AppendProc(ibT("Close"), ibT("Close()"));
 }
 
@@ -146,7 +145,7 @@ bool ibValueQueryExec::RunPackage(std::vector<ibValue>& out, std::vector<ibStrin
 
 	// The manager, when one was given. Without it the store below is the package's own and the
 	// tables die with this call — which is the right default: a temp table nobody is keeping is a
-	// temp table nobody can accidentally read later. (Its locks are then the transaction's.)
+	// temp table nobody can accidentally read later. (Its locks are held while it runs either way.)
 	ibValueTempDataManager* manager = nullptr;
 	ibQueryTempDataStore* store = nullptr;
 	if (!m_tempData.IsEmpty() && m_tempData.ConvertToValue(manager) && manager != nullptr)
@@ -258,7 +257,7 @@ bool ibValueQueryExec::SetPropVal(const long lPropNum, const ibValue& varPropVal
 		return false;
 
 	// Clearing it is meaningful and therefore allowed: the query goes back to owning its own
-	// temp tables for the length of one run, and to locking for the length of a transaction.
+	// temp tables for the length of one run.
 	if (varPropVal.IsEmpty()) {
 		m_tempData = ibValue();
 		return true;

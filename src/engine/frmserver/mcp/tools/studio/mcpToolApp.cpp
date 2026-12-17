@@ -76,6 +76,24 @@ const ibArg& ArgRestart()
 	return s_a;
 }
 
+// ⭐ WHO THE APPLICATION COMES UP AS — the launcher's two fields (core/launchTicket.h), the password on the child's
+// input, never on its command line. Without them, this studio's own account, as its Debug menu launches.
+const ibArg& ArgUser()
+{
+	static const ibArg s_a(ibT("user"), ibArg::Kind::Text,
+		ibMcpText("The account the application comes up as, by its name in user_list - to see a base as one of its "
+		  "people: their roles, their rows, their home page. Default: this studio's own account. Needed when this "
+		  "studio is logged in as nobody on a base that has accounts (it was opened before any existed). The web "
+		  "server takes no account: its login is the browser's."));
+	return s_a;
+}
+const ibArg& ArgPassword()
+{
+	static const ibArg s_a(ibT("password"), ibArg::Kind::Text,
+		ibMcpText("That account's password, handed to the application on its input and never on its command line. "
+		  "Omit for an account with none."));
+	return s_a;
+}
 const ibArg& ArgForce()
 {
 	static const ibArg s_a(ibT("force"), ibArg::Kind::Flag,
@@ -147,8 +165,8 @@ public:
 	ibString GetDescription() const override
 	{
 		return ibMcpText("Start the application on this base - the thin client or the web server, with or "
-			"without the debugger attached. The same launch the studio's Debug menu "
-			"performs, so connection flags and the debug port are handled; the web server answers its "
+			"without the debugger attached, as this studio's account or the one `user` names. The same launch the "
+			"studio's Debug menu performs, so connection flags and the debug port are handled; the web server answers its "
 			"page's address in `page` - no browser is opened. Refuses when the "
 			"application has edits the base does not hold - a module written a moment ago as much as "
 			"a change of structure: app_apply them first, because a launch must never write to a base "
@@ -159,7 +177,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgProgram(), ArgDebug(), ArgRestart() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgProgram(), ArgDebug(), ArgRestart(), ArgUser(), ArgPassword() };
 		return s_arguments;
 	}
 
@@ -206,6 +224,33 @@ public:
 			return false;
 		}
 
+		const ibString useWeb = program.Lower();
+		const bool manifest = useWeb.IsSameAs(ibT("webserver"));
+
+		// 🛑 A LOGIN WINDOW IS A PERSON'S, AND THE LAUNCH WAS NOT THEIRS. An account the base does not let in — nobody,
+		// from a studio opened before any account existed, or a name with the wrong password — came up as the login
+		// window on the screen of whoever sits there, asking for a launch they did not make (2026-12-17, the demo base:
+		// it stood on the person's screen while the reports ran under the debugger). Asked here, with the login's own
+		// check (AuthenticateUser — it lets nobody in, it only answers), and BEFORE anything is ended.
+		ibString user = ArgUser().Text(params);
+		ibString password = ArgPassword().Text(params);
+		if (user.IsEmpty()) {
+			if (const ibSession* const session = ibSession::Current()) {
+				user = session->GetUserInfo().m_strUserName;
+				password = session->GetSessionRawPassword();
+			}
+		}
+		ibUserInfo admitted;
+		if (!manifest && !appData->AuthenticateUser(user, password, admitted)) {
+			refusal = user.IsEmpty()
+				? ibString(ibMcpText("This base has accounts, and this studio is logged in as nobody - it was opened "
+					"before any existed. Name the account the application is to come up as: user, and password if it "
+					"has one (user_list lists them). Launched as nobody, it would ask the person at this screen to log in."))
+				: ibString::Format(ibMcpText("The account '%s' is not let in with that password, so the application would "
+					"ask the person at this screen to log in. user_list lists the accounts and which have a password."), user);
+			return false;
+		}
+
 		// ONE RUN AT A TIME, asked as StopStartedApplication asks it: the debugger's connection, and the process this
 		// studio started, with the debugger or without it. A second debug launch attaches nothing and leaves the
 		// caller waiting at a breakpoint that will never be hit; and the run remembered is the last one, so one
@@ -230,11 +275,11 @@ public:
 
 		const bool ended = restart && StopStartedApplication();
 
-		const ibString useWeb = program.Lower();
-		const bool manifest = useWeb.IsSameAs(ibT("webserver"));
-
 		ibString page;
-		const long pid = appData->RunApplication(useWeb, withDebug, manifest, &page);
+		const long pid = appData->RunApplication(useWeb, user, password, withDebug, manifest, &page);
+		for (size_t i = 0; i < password.length(); ++i)   // the copy on this stack, as RunApplication's own
+			password[i] = ibT('x');
+		password.clear();
 
 		if (pid == 0) {
 			refusal = ibString::Format(ibMcpText("%s could not be started."), program);

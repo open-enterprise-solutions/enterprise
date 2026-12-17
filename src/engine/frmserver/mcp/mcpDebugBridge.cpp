@@ -79,11 +79,18 @@ ibMcpDebugBridge::Stop ibMcpDebugBridge::GetStop() const
 	// 🛑 AND A RUNTIME IS ONE THAT ANSWERED. IsConnected is a socket in the slot, which a scanner holds while
 	// it dials a port nobody listens on — about four seconds a try on Windows — so the runtime just stopped
 	// was still "connected" seconds after its process had gone (2026-10-21).
+	//
+	// 🛑 …AND ONE THIS STUDIO IS ATTACHED TO, as the Debug menu counts them (ibDebuggerClient::HasConnections). A
+	// connection that dropped comes back a SCANNER - the runtime seen, verified, and not attached - and its read loop
+	// reads no frame (debugClient.cpp, EntryClient): the code went out, the runtime ran it and answered, and the
+	// answer was dropped, so every code_run "did not answer in time" against an application that was answering
+	// (2026-12-17, after a report's answer of 121 MB closed the socket). Counted as attached, it is the one state in
+	// which a caller is told to wait instead of being told to attach.
 	answer.m_connected = false;
 
 	if (debugClient != nullptr) {
 		debugClient->ForEachConnection([&answer](const auto& connection) {
-			if (connection.IsVerifiedConnection())
+			if (connection.GetConnectionType() == ConnectionType::ConnectionType_Debugger && connection.IsVerifiedConnection())
 				answer.m_connected = true;
 		});
 	}

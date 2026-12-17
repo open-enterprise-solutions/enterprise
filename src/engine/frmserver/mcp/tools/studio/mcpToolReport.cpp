@@ -516,6 +516,68 @@ bool PathIsOffered(const ibCompositionDescription& composition,
 // complaints are computed apart from the way they are said. One list of what a composition lacks:
 // the report verbs answer it after every change, the audit asks it of every composer there is, and
 // a rule added here is in both by construction rather than by remembering.
+// The keys of a level and of every level under it — what their headings print — and whether any of them is the DETAIL
+// records (a level with no field), which print every selected field over them.
+void CollectPrinted(const ibLevelDescription& level, std::vector<ibString>& printed, std::vector<ibString>& selected,
+	bool& records)
+{
+	records = records || level.IsDetailRecords();
+	for (const ibGroupLineDescription& line : level.m_settings.m_group.m_lines)
+		printed.push_back(line.m_path);
+	for (const ibString& path : ibSelectedPathsOf(level.m_selected))
+		selected.push_back(path);
+	for (const ibLevelDescription& child : level.m_children)
+		CollectPrinted(child, printed, selected, records);
+}
+
+// Does a selected-fields table take what stands above it — empty, or an `Auto` row somewhere in it, inside a group
+// too. A table without one states its storey whole, and what was selected above is not shown under it.
+bool TakesWhatIsAbove(const std::vector<ibSelectedFieldDescription>& rows)
+{
+	return rows.empty() || std::any_of(rows.begin(), rows.end(), [](const ibSelectedFieldDescription& row) {
+		return row.IsAuto() || (row.IsGroup() && !row.m_children.empty() && TakesWhatIsAbove(row.m_children));
+	});
+}
+
+// ⭐ THE FIELDS AN OUTPUT SELECTS THAT NO LINE OF IT PRINTS. A heading prints its own key and the resources: a field
+// that is neither has no value on a heading - the fold's total row holds none - and stands only on the DETAIL records.
+std::vector<ibString> UnprintedFields(const ibCompositionDescription& composition, const ibVariantDescription& variant,
+	const ibOutputDescription& output)
+{
+	std::vector<ibString> printed, selected;
+	bool records = false;
+	for (const std::vector<ibLevelDescription>* axis : { &output.m_rowGroups, &output.m_columnGroups })
+		for (const ibLevelDescription& level : *axis)
+			CollectPrinted(level, printed, selected, records);
+	if (records)
+		return {};
+
+	for (const ibResourceDescription& resource : composition.m_resources) {
+		printed.push_back(resource.m_path);
+		if (!resource.m_alias.IsEmpty())
+			printed.push_back(resource.m_alias);
+	}
+	// The storeys down to the output, each taken while the one under it takes what is above (ibComposerResolveSelected).
+	for (const std::vector<ibSelectedFieldDescription>* storey : { &output.m_selected, &variant.m_settings.m_selected,
+			&composition.m_selected }) {
+		for (const ibString& path : ibSelectedPathsOf(*storey))
+			selected.push_back(path);
+		if (!TakesWhatIsAbove(*storey))
+			break;
+	}
+
+	std::vector<ibString> unprinted;
+	for (const ibString& path : selected) {
+		const bool shown = std::any_of(printed.begin(), printed.end(), [&path](const ibString& key) {
+			return path.IsSameAs(key, false);
+		});
+		if (!shown && std::find_if(unprinted.begin(), unprinted.end(),
+				[&path](const ibString& one) { return one.IsSameAs(path, false); }) == unprinted.end())
+			unprinted.push_back(path);
+	}
+	return unprinted;
+}
+
 void ComposerComplaints(const ibCompositionDescription& composition,
 	std::vector<ibString>& missing)
 {
@@ -551,6 +613,26 @@ void ComposerComplaints(const ibCompositionDescription& composition,
 		say(ibMcpText("nothing is SHOWN - report_select says which fields become columns, in their order; "
 			  "grouping and totalling alone compose headings with no figures under them"));
 
+	// 🛑 SELECTED, AND PRINTED ON NO LINE. An asset grouped by the asset, its department, start and life selected and no
+	// detail records: the headings printed the cost, and half the report stood on no line at all - built so here again
+	// and again, the rule in report-shapes notwithstanding (Max, 2026-12-17: "a line without a grouping IS the selected
+	// fields; you always put groupings"). So it is said after every change, where the report is being built.
+	for (const ibVariantDescription& variant : composition.m_variants) {
+		for (const ibOutputDescription& output : variant.m_settings.m_structure) {
+			const std::vector<ibString> unprinted = UnprintedFields(composition, variant, output);
+			if (unprinted.empty())
+				continue;
+			ibString names;
+			for (const ibString& one : unprinted)
+				names << (names.IsEmpty() ? ibT("") : ibT(", ")) << one;
+			say(ibString::Format(ibMcpText("output '%s' selects %s and no line prints it - not a grouping of it, not a "
+				"resource, and it has no DETAIL records. report_level with no field adds them: a line per record with "
+				"every selected field on it. A fact of what a level groups by (an asset's department, a posting's "
+				"document) belongs there, or among that level's own keys; a level of its own only when it is to be a "
+				"heading with its total - a document over its lines, its fields drawn from it (Recorder.Counterparty)"),
+				output.m_name, names));
+		}
+	}
 }
 
 void ibMcpSayComposerComplaints(const ibCompositionDescription& composition, ibDataNode& result)

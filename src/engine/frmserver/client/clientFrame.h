@@ -318,6 +318,12 @@ private:
 	// Raised by CloseDocuments — who is closing the documents: the frame, not a person (IsClosingWindow).
 	bool m_closingWindow = false;
 
+	// Raised by the host for as long as it draws the frame (ibClientHost::DrawFrame). A request asked then is not waited
+	// for (DoRequest): it would reach the client with the answer to the call, and that answer waits for the drawing.
+	// Atomic: the session's worker draws, and a thread bound to the session (an assistant's call) may ask meanwhile.
+	std::atomic<bool> m_drawing{ false };
+	friend class ibClientHost;
+
 	// The cell a value is being chosen for (ChooseValue) — let go with the documents, on the session's worker.
 	std::unique_ptr<struct ibListSettingsChoosing> m_choosing;
 

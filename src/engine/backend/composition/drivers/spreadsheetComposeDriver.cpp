@@ -1344,9 +1344,10 @@ std::vector<ibSpreadsheetComposeDriver::ColumnSlot> ibSpreadsheetComposeDriver::
 	// (Max, 2026-08-26, looking at one typed-in value repeating across the header: "isn't that a
 	// duplicate?"). It was not a duplicate — it was one group torn into pieces.
 	//
-	// The order of the GROUPS themselves is still first-seen, level by level: nothing is sorted by
-	// value, so a table never rearranges what the data said — it only keeps together what belongs
-	// together.
+	// The order of the GROUPS themselves is first-seen, level by level, and this driver sorts nothing: it
+	// keeps together what belongs together. Which comes first is the fold's — a column level stands in the
+	// order of its key unless a sort of its own says otherwise (ibDataDBComposer::LevelOrder), and the root's
+	// cells, which arrive first, bring the whole axis in that order.
 	std::vector<std::vector<CrossKey>> seen(std::max<size_t>(m_colLevels, 1));
 	for (const CrossKey& key : m_colKeys)
 		for (size_t d = 0; d < seen.size() && d < key.size(); ++d) {

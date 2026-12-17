@@ -30,6 +30,7 @@
 
 #include <algorithm>   // std::find_if — which rule field the read does not carry
 #include <deque>   // the walk's descents and closing buffers, one per depth
+#include <iterator>   // std::make_move_iterator — every level's order gathered into one list
 
 ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, bool& hasTotals)
 {
@@ -204,9 +205,29 @@ std::vector<ibSelectorSort> ibDataDBComposer::LevelOrder(const Output& output, i
 			if (oc.m_byAlias) key.m_alias = oc.m_alias;
 			else              key.m_col   = oc.m_col;
 			key.m_ascending = line.m_ascending;
+			key.m_level     = depth;
 
 			keys.push_back(key);
 			break;
+		}
+	}
+
+	// ⭐ A LEVEL ACROSS THE PAGE THAT STATES NO ORDER STANDS IN THE ORDER OF ITS KEY. Down the page the rows come in the
+	// order the query read them, and that IS an order - the query sorts by the groupings. Across it nothing sorts by the
+	// column's key: its headings came in the order the rows first met them, so a table of sales by month printed
+	// December, November, September, October - the months of the first item sold (Max, 2026-12-17: "by the value of the
+	// group"). Ordered here, under every heading the root's cells first, every driver is handed the axis in that order.
+	const bool acrossThePage = std::any_of(output.m_columnGroups.begin(), output.m_columnGroups.end(),
+		[&level](const GroupNode& column) { return &column == &level; });
+	if (keys.empty() && acrossThePage) {
+		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema) {
+			if (oc.m_role != ibQueryLowering::ibColumnRole::Dimension || oc.m_level + 1 != depth)
+				continue;
+			ibSelectorSort key;
+			if (oc.m_byAlias) key.m_alias = oc.m_alias;
+			else              key.m_col   = oc.m_col;
+			key.m_level = depth;
+			keys.push_back(key);
 		}
 	}
 	return keys;
@@ -626,14 +647,22 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		// the fold already rolled every row into it; asking for it here is what puts it in front of
 		// the driver, which prints it at the BOTTOM of the section (a pre-order walk hands it over
 		// first — see ibSpreadsheetComposeDriver).
+		// ⭐ EVERY LEVEL'S ORDER, gathered once for the output: each key names the rung it arranges
+		// (ibSelectorSort::m_level), so the one list is handed to every descent and a heading's cells and
+		// its sub-headings are each arranged by their own level's sort.
+		std::vector<ibSelectorSort> orderOfEveryRung;
+		for (int rung = 1; LevelAt(output, rung) != nullptr; ++rung) {
+			std::vector<ibSelectorSort> keys = LevelOrder(output, rung, schema);
+			orderOfEveryRung.insert(orderOfEveryRung.end(), std::make_move_iterator(keys.begin()),
+				std::make_move_iterator(keys.end()));
+		}
 		if (driver.WantsGrandTotal())
 			sel.WalkOverall();
 		else
-			// ⭐ AND THE FIRST LEVEL'S OWN ORDER, stated before the first Next() so the fold is walked
-			// in it rather than re-sorted after. Asked for the grand total, this selection holds ONE
-			// node — the root — and its children get their order on the descent below, like every
-			// other level's.
-			sel.OrderBy(LevelOrder(output, 1, schema));
+			// ⭐ AND STATED BEFORE THE FIRST Next() so the fold is walked in it rather than re-sorted
+			// after. Asked for the grand total, this selection holds ONE node — the root — and its
+			// children get their order on the descent below, like every other level's.
+			sel.OrderBy(orderOfEveryRung);
 
 		// ⭐⭐ ONE LOOP PER LEVEL, NESTED — the shape the language itself reads: walk the groups, and
 		// for each of them walk what is under it. A selection now visits its OWN level only, so the
@@ -876,25 +905,17 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				// selection is already folded, so this costs a pointer move — and it is the only way
 				// to know, because a heading two levels up stands over headings while the deepest one
 				// stands over rows, and nothing on the node itself says which.
-				//
-				// ⚠ AND THE SAME LOOK ANSWERS WHICH RUNG THEY STAND ON. Under an ordinary heading the
-				// children are the next level; under a heading of a level that UNFOLDS A HIERARCHY they
-				// are sub-values of the SAME one — the recursion happens inside the rung. Counted as
-				// `Level() + 1`, a sub-folder would have been arranged by the sort of a level nobody
-				// wrote it for.
 				bool showsWhatIsUnder = false;
-				int  childRung = level.Level() + 1;
 				if (under.Next()) {
 					showsWhatIsUnder = under.Kind() != ibSelectorNodeKind::Detail || writesRecords;
-					childRung = under.Level();
 					under.Reset();
 				}
 
-				// ⭐ EACH LEVEL IN ITS OWN ORDER, and the rung is the CHILDREN's, not this heading's.
-				// Stated on the descent rather than inherited: a sort belongs to the level whose
-				// headings it arranges, and carrying this one down would arrange the next level by a
-				// key its author never wrote there (ibSelector::OrderBy).
-				under.OrderBy(LevelOrder(output, childRung, schema));
+				// ⭐ EACH LEVEL IN ITS OWN ORDER, stated on the descent: every key names its rung, so the
+				// children are arranged each by the rung it stands on - the next level, a sub-folder of a
+				// level that unfolds a hierarchy (the same rung as its folder), a cross-table's cells -
+				// and none by a key its author wrote for another (ibSelector::ApplyOrder).
+				under.OrderBy(orderOfEveryRung);
 
 				// BOTH answers travel — see ibCompositionDriver::OnGroupBegin. HasChildren() is the
 				// fold's own fact and is what makes a heading a heading; showsWhatIsUnder is this

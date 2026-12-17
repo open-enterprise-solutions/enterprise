@@ -35,8 +35,11 @@ void ibValueMetaObject::OnPropertyChanged(ibProperty* property, const ibVariant&
 	// registered again, and this one line covers every metatype there is and every one to come.
 	if (m_propertyName == property) {
 		if (m_metaData != nullptr)
-			m_metaData->InvalidateCtorNames();
-		m_propertySynonym->SetValue(stringUtils::GenerateSynonym(newValue.GetString()));
+			m_metaData->InvalidateNames();
+		// …and the synonym follows it while it is the old name's own; one somebody wrote stays (it lost its translations).
+		const ibString synonym = m_propertySynonym->GetValueAsRawString();
+		if (synonym.IsEmpty() || synonym == stringUtils::GenerateSynonym(oldValue.GetString()))
+			SetSynonym(stringUtils::GenerateSynonym(newValue.GetString()));
 	}
 	ibASSERT(m_metaData);
 

@@ -46,11 +46,14 @@ The handler narrows the source and grants:
 Procedure OnAccessRead(Source, Operation, Allowed)
 {
     if (Source.Type == Type("DocumentRef.Invoice")) {
-        Source = Source.Where(Function(x) { Return x.Organisation == SessionParameters.Organisation; });
+        Source = restrict s in Source where s.Organisation == SessionParameters.Organisation;
     }
     Allowed = True;
 }
 ```
+
+`restrict` is the short form and the one to write. `Source = Source.Where(Function(x) { … })` is the same
+restriction spelled long — for a condition that comes in as a function.
 
 The handler tells sources apart by `Source.Type`: the type of one row of the source — a reference's
 (`CatalogRef.X`, `DocumentRef.X`), a register's record key's (`AccumulationRegisterRecordKey.X`) - for

@@ -306,7 +306,6 @@ void ibDialogQueryConstructor::FillPackage()
 	const int kind = statement == nullptr ? 0
 		: statement->IsDrop() ? 2
 		: statement->IsLock() ? 4
-		: statement->IsUnlock() ? 5
 		: (statement->m_select && !statement->m_select->m_intoTemp.IsEmpty()) ? 1
 		: (statement->m_select && !statement->m_select->m_ontoName.IsEmpty()) ? 3 : 0;
 
@@ -315,11 +314,9 @@ void ibDialogQueryConstructor::FillPackage()
 	if (m_tempName != nullptr) {
 		m_tempName->ChangeValue(statement == nullptr ? ibString()
 			: statement->IsDrop() ? statement->m_dropTemp
-			: statement->IsLock() ? statement->m_lock->m_name
-			: statement->IsUnlock() ? statement->m_unlock
-			: statement->m_select == nullptr ? ibString()
+			: statement->IsLock() || statement->m_select == nullptr ? ibString()
 			: (kind == 3 ? statement->m_select->m_ontoName : statement->m_select->m_intoTemp));
-		m_tempName->Enable(kind != 0);   // the name is asked only by the kinds that need one
+		m_tempName->Enable(kind != 0 && kind != 4);   // the name is asked only by the kinds that need one: a lock has none
 	}
 
 	SyncNotebookPages();
@@ -347,8 +344,7 @@ void ibDialogQueryConstructor::SyncNotebookPages()
 
 	const ibQueryAstStatement* statement = m_statement < m_package.m_statements.size()
 		? &m_package.m_statements[m_statement] : nullptr;
-	// An UNLOCK is a DROP of a lock: Advanced and nothing of a query (Max, 2026-11-26).
-	const bool isDrop = statement != nullptr && (statement->IsDrop() || statement->IsUnlock());
+	const bool isDrop = statement != nullptr && statement->IsDrop();
 	const bool isLock = statement != nullptr && statement->IsLock();
 
 	// How many tables the query actually reads — the Links tab exists only from the second one.
@@ -1764,12 +1760,12 @@ void ibDialogQueryConstructor::FillAdvanced()
 	const ibQuerySelectPtr select = Current();
 	const bool has = select != nullptr;
 
-	// A SELECT PICKS ITS RECORDS by the three words; a LOCK picks none and holds them, SHARED or not; a DROP and an
-	// UNLOCK do neither. Each word is live for the kind it belongs to and greyed for the others.
+	// A SELECT PICKS ITS RECORDS by the three words; a LOCK picks none and holds them, SHARED or not; a DROP does
+	// neither. Each word is live for the kind it belongs to and greyed for the others.
 	const ibQueryAstStatement* statement = m_statement < m_package.m_statements.size()
 		? &m_package.m_statements[m_statement] : nullptr;
 	const bool selects = statement == nullptr
-		|| !(statement->IsDrop() || statement->IsLock() || statement->IsUnlock());
+		|| !(statement->IsDrop() || statement->IsLock());
 	const bool locks = statement != nullptr && statement->IsLock();
 
 	m_distinct ->SetValue(has && select->m_distinct);

@@ -354,6 +354,12 @@
 		respond(params) {
 			const table = this.tab().table;
 			this.request = undefined;
+			// The question a scenario asks once a place is answered (ibRequest::ibFile: the place asked first, then the
+			// file made and taken down there) — carrying the Place the answer gave.
+			if (scenario.thenRequest !== undefined && params.Response?.Place !== undefined) {
+				this.request = { ...scenario.thenRequest, Id: this.nextRequest++, Place: params.Response.Place };
+				return this.answerFrame();
+			}
 			if (params.Response?.Button === no)
 				return this.closed(this.active);
 			if (params.Response?.Mode !== undefined && params.Response.Mode !== table.viewMode) {

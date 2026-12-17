@@ -231,11 +231,13 @@ TEST(FormatString, TheNamesAreTheLanguageLNames)
 	const ibValue date(2026, 10, 13, 15, 30, 45);   // a Tuesday
 	EXPECT_EQ(ibString(ibT("13 \u043E\u043A\u0442\u044F\u0431\u0440\u044F 2026")),                                // 13 октября 2026
 		ibFormatString::Parse(wxT("L=ru; DF=d MMMM yyyy")).Apply(date));
-	EXPECT_EQ(ibString(ibT("\u043E\u043A\u0442\u044F\u0431\u0440\u044C")),                                           // октябрь
-		ibFormatString::Parse(wxT("L=ru; DF=MMMM")).Apply(date));
-	EXPECT_EQ(ibString(ibT("\u0432\u0442 13 \u043E\u043A\u0442.")),                                                 // вт 13 окт.
+	EXPECT_EQ(ibString(ibT("\u041E\u043A\u0442\u044F\u0431\u0440\u044C 2026")),                                      // Октябрь 2026 - a name the text begins with: a capital
+		ibFormatString::Parse(wxT("L=ru; DF=MMMM yyyy")).Apply(date));
+	EXPECT_EQ(ibString(ibT("2026, \u043E\u043A\u0442\u044F\u0431\u0440\u044C")),                                     // 2026, октябрь - inside the text, as the language has it
+		ibFormatString::Parse(wxT("L=ru; DF=yyyy, MMMM")).Apply(date));
+	EXPECT_EQ(ibString(ibT("\u0412\u0442 13 \u043E\u043A\u0442.")),                                                 // Вт 13 окт.
 		ibFormatString::Parse(wxT("L=ru; DF=ddd d MMM")).Apply(date));
-	EXPECT_EQ(ibString(ibT("\u0432\u0442\u043E\u0440\u043D\u0438\u043A")),                                           // вторник
+	EXPECT_EQ(ibString(ibT("\u0412\u0442\u043E\u0440\u043D\u0438\u043A")),                                           // Вторник
 		ibFormatString::Parse(wxT("L=ru; DF=dddd")).Apply(date));
 	EXPECT_EQ(wxT("Tuesday, 13 October"), ibFormatString::Parse(wxT("L=en; DF=dddd, d MMMM")).Apply(date));
 	EXPECT_EQ(wxT("3:30 PM"), ibFormatString::Parse(wxT("L=en; DF=h:mm tt")).Apply(date));

@@ -147,7 +147,7 @@ jobs:
         run: |
           bash .github/install-packages.sh \
             build-essential cmake ninja-build pkg-config patchelf \
-            libgtk-3-dev uuid-dev
+            libgtk-3-dev uuid-dev xvfb
 
       - name: Configure
         run: cmake --preset linux-release -DOES_USE_FIREBIRD=ON -DOES_USE_POSTGRESQL=ON
@@ -166,10 +166,11 @@ jobs:
         run: bash .github/nightly/package-linux.sh build/linux-release/bin oes-nightly-linux-${{ matrix.arch }}.tar.gz
 
       # The example bases, from the same commit as the programs: the demo server takes both from this release
-      # (tools/demo-server). Packed once, by one leg - they are files, not a platform's build.
+      # (tools/demo-server). Packed once, by one leg - they are files, not a platform's build. A base kept as its
+      # unload is made by the package's studio (oes/appstudio --load-database, under xvfb).
       - name: Bases
         if: matrix.arch == 'x64'
-        run: bash .github/nightly/package-bases.sh examples oes-nightly-bases.tar.gz
+        run: bash .github/nightly/package-bases.sh examples oes oes-nightly-bases.tar.gz
 
       - uses: actions/upload-artifact@v6
         with:

@@ -99,8 +99,8 @@ enum ibQueryConstructorExclude {
 	// Fields page, so the "Role..." button is not offered and a role the text already says is dropped
 	// (Max, 2026-09-29: "otherwise it is a duplicate").
 	ibQueryExclude_Roles      = 1 << 10,
-	// Not a tab but two KINDS of statement: a LOCK and an UNLOCK. A host whose read has no end to hold a lock until (a
-	// dynamic list, read a page at a time while it is open) leaves them out; a composition's run holds its own.
+	// Not a tab but a KIND of statement: a LOCK. A host whose read has no end to hold a lock until (a dynamic list, read
+	// a page at a time while it is open) leaves it out; a composition's run holds its own.
 	ibQueryExclude_Locks      = 1 << 11,
 };
 
@@ -290,8 +290,6 @@ private:
 	// what it joins. Readable by construction, which "Query2" is not — and a link written against a
 	// readable name says what it links.
 	wxString SuggestResultName() const;
-	// A LOCK's name, made the same way and free among the temporary tables' and the locks' — one namespace.
-	wxString SuggestLockName() const;
 	void OnMoveStatement(int delta);
 	void OnStatementSelected(class ibDataViewEvent&);
 	void OnBranchSelected(wxBookCtrlEvent&);   // the union-branch tabs down the right edge

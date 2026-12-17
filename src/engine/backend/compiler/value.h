@@ -1099,7 +1099,7 @@ public:
 	// (No unregister-by-clsid and no name invalidation here on purpose: THIS registry holds the
 	//  STATIC types, whose names are compile-time constants and cannot drift. The metaobject types
 	//  — the ones whose name is computed from a renameable object — live in the metadata's own
-	//  registry, which is where both live: ibMetaData::UnRegisterCtor / InvalidateCtorNames.)
+	//  registry, which is where both live: ibMetaData::UnRegisterCtor / InvalidateNames.)
 
 	BACKEND_API static bool IsRegisterCtor(const ibString& className);
 	BACKEND_API static bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType);

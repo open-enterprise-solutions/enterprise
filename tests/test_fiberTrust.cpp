@@ -260,6 +260,28 @@ TEST(FiberTrust, ARoleHandlerThatAsksIsRefusedByName)
 		wxT("later"), ibQuestionMode::ibQuestionMode_OK));
 }
 
+// The same answer without a throw, for the door that does not ask then and says the failure otherwise - the frame's
+// error window. A role's failure reported inside its handler waited for the person there, holding the policy's lock.
+TEST(FiberTrust, ARoleHandlerRefusesTheQuestionWithItsReasonAndNoThrow)
+{
+	ibBaseForTest base;
+	ASSERT_TRUE(base.IsOpen());
+	auto session = std::make_shared<ibRoleSession>(wxT("role-reason"), ibSessionKind::Workspace);
+	ibSessionScope bound(session.get());
+
+	ibString refusal;
+	{
+		ibRoleHandlerScope handler(session.get(), wxT("OnAccessRead"));
+		bool refused = false;
+		EXPECT_NO_THROW(refused = session->RefuseQuestion(&refusal));
+		EXPECT_TRUE(refused);
+		EXPECT_NE(refusal.Find(wxT("OnAccessRead")), wxNOT_FOUND) << refusal.ToStdString();
+	}
+	refusal.Clear();
+	EXPECT_FALSE(session->RefuseQuestion(&refusal)) << "outside a handler the question is asked";
+	EXPECT_TRUE(refusal.IsEmpty());
+}
+
 // Through the real gate: a restricting role, so the policy and its lock, on an
 // enterprise session. The handler's only act is Question. The read comes back
 // refused, the modal is never shown, and the call returns.

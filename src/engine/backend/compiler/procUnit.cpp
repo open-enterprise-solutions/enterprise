@@ -1049,6 +1049,25 @@ inline bool GetArrayValue(ibValue& cValue1, ibValue& cValue2, const ibValue& cVa
 	return false;
 }
 
+void GetPropValue(ibValue& value, const ibValue& owner, const ibString& name)
+{
+	// ⭐ THE OBJECT THE SLOT HOLDS, ASKED FOR ONCE. A reference answers every question (FindProp, IsPropReadable,
+	// GetPropVal…) through a virtual call that walks to its object first, so a read that asked the slot three times went
+	// there three times, the same way to the same object. A value that is not a reference is its own object.
+	ibValue* const receiver = owner.GetRef();
+	const long lPropNum = receiver->FindProp(name);
+	if (lPropNum < 0) RaiseMemberNotFound(owner, name);
+	if (!receiver->IsPropReadable(lPropNum)) Raise(ibScriptError_PropNotReadable, name);
+	ibValue vRet; const bool result = receiver->GetPropVal(lPropNum, vRet);
+	if (result && vRet.IsReference())
+		value = vRet;
+	else if (result)
+		CopyValue(value, vRet);
+	// A module's own non-public variable is not seen through the dot; asked only of a refused read.
+	else if (receiver->IsPropScoped(lPropNum))
+		RaiseMemberNotFound(owner, name);
+}
+
 inline ibValue GetValue(const ibValue& cValue1)
 {
 	if (cValue1.m_bReadOnly
@@ -1541,34 +1560,23 @@ start_label:
 			case OPER_GET_A://get attribute
 			case OPER_GET_SCOPE://bare member of a scope binding — identical parent+prop resolve
 			{
-				ibValue* pRetValue = &variable1;
 				ibValue* pVariable2 = &variable2;
 				const ibString& strPropName = m_pByteCode->m_listConst[index3].m_sData;
-				// ⭐ THE OBJECT THE SLOT HOLDS, ASKED FOR ONCE. A reference answers every question (FindProp,
-				// IsPropReadable, GetPropVal…) through a virtual call that walks to its object first, so a read that
-				// asked the slot three times went there three times, the same way to the same object. A value that is
-				// not a reference is its own object.
-				ibValue* const receiver = pVariable2->GetRef();
-				const long lPropNum = receiver->FindProp(strPropName);
-				if (lPropNum < 0) RaiseMemberNotFound(*pVariable2, strPropName);
-				if (!receiver->IsPropReadable(lPropNum)) Raise(ibScriptError_PropNotReadable, strPropName);
 				// Scope-local props (ThisObject / ThisForm / RegisterRecords)
 				// are bc-internal: host's own code reaches them through
 				// its own m_listVar (compile-time), not through chain
 				// access. In eval mode (`m_bExpressionOnly`) any chain
 				// hop landing on such a prop must be denied — debugger
 				// watch should not be able to walk into a foreign
-				// object's "self" handle.
-				if (m_pByteCode->m_bExpressionOnly && receiver->IsPropScoped(lPropNum))
-					Raise(ibScriptError_PropScopeLocal, strPropName);
-				ibValue vRet; bool result = receiver->GetPropVal(lPropNum, vRet);
-				if (result && vRet.IsReference())
-					*pRetValue = vRet;
-				else if (result)
-					CopyValue(*pRetValue, vRet);
-				// A module's own non-public variable is not seen through the dot; asked only of a refused read.
-				else if (receiver->IsPropScoped(lPropNum))
-					RaiseMemberNotFound(*pVariable2, strPropName);
+				// object's "self" handle. Asked first, and only there: the
+				// read is the one door (GetPropValue).
+				if (m_pByteCode->m_bExpressionOnly) {
+					const ibValue* const receiver = pVariable2->GetRef();
+					const long lPropNum = receiver->FindProp(strPropName);
+					if (lPropNum >= 0 && receiver->IsPropScoped(lPropNum))
+						Raise(ibScriptError_PropScopeLocal, strPropName);
+				}
+				GetPropValue(variable1, *pVariable2, strPropName);
 				// ⭐ A LINK LETS GO OF THE LINK BEFORE when that one is an expression's temporary
 				// (compileContext.h, DEF_VAR_TEMP_MOVE) — read once, it carried the value here and nothing
 				// reads it again. It held the object until the frame ended, so `Excel.Workbooks.Count` kept

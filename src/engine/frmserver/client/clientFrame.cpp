@@ -168,8 +168,17 @@ void ibClientFrame::BackendError(const ibString& strFileName,
 	request.SetValue(ibProtocol::ibRequest::ibError::Picture, ibBackendPicture::SendPicture(g_picErrorCLSID));
 	request.SetValue(ibProtocol::ibRequest::ibError::Text, strErrorMessage);
 
+	// 🛑 NOT WHERE THE SESSION REFUSES A QUESTION — a role's handler, holding the policy's lock; an open transaction. The
+	// script's own question is refused at its door, out loud (Request, ShowModalMessage); this one is the platform's, and
+	// the error is said in the messages without its window — as Close window.
 	ibDataNode response;
-	const std::int32_t act = DoRequest(request, response) ? response.GetValue<std::int32_t>(ibProtocol::ibRequest::ibError::Act) : 0;   // 0 — closed: Close window
+	ibString refusal;
+	ibSession* const session = GetSession();
+	const bool asked = session == nullptr || !session->RefuseQuestion(&refusal);
+	if (!asked)
+		ibJournalInfo(ibT("client"), ibT("the error window is not asked for: %s"), refusal);
+	const std::int32_t act = asked && DoRequest(request, response)
+		? response.GetValue<std::int32_t>(ibProtocol::ibRequest::ibError::Act) : 0;   // 0 — closed: Close window
 
 	// ⭐ THE ANSWERS ARE CUMULATIVE, as the desktop's: the error stays in the messages whatever was chosen; Go to studio
 	// also sends it to the studio debugging this base; Close program does both, and the client goes.
@@ -272,6 +281,15 @@ bool ibClientFrame::DoRequest(const ibDataNode& request, ibDataNode& response)
 	ibWorkerPool* const pool = session != nullptr ? session->GetWorkerPool() : nullptr;
 	if (pool == nullptr)
 		return false;   // nobody to ask
+
+	// 🛑 …NOR WHILE NOBODY CAN ANSWER — and the wait would never end. Asked while the frame is drawn, the request reaches
+	// the client only with the answer to the call, and the call waits for the drawing: a list read in its drawing, a role
+	// failing in its access policy, its error window waited for, and the client hung for good (2026-12-17, a restricted
+	// user's first list). Not waited for, as when there is nobody to ask.
+	if (m_drawing) {
+		ibJournalInfo(ibT("client"), ibT("a request is not waited for: the frame is being drawn"));
+		return false;
+	}
 
 	const auto slot = std::make_shared<Response>();
 	const std::string id = MakeRequestId();

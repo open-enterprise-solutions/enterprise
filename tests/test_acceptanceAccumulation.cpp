@@ -63,7 +63,7 @@
 #include "backend/lock/lockManager.h"     // what another holder may take while a LOCK stands
 #include "backend/query/queryable.h"      // ibSourceMetaDataScope — the application a LOCK's names resolve in
 #include "backend/query/queryLowering.h"  // ExecutePackage — the LOCK run as a script runs it
-#include "backend/query/queryTempStore.h" // a TempDataManager's store — the LOCK's holder with no transaction open
+#include "backend/query/queryTempStore.h" // a running query's store — the LOCK's holder with no transaction open
 #include "backend/compiler/byteCode.h"    // ibByteCode — a block's `lock` with no where reads none of it
 #include "core/clsid.h"
 #include "core/query/queryParser.h"
@@ -576,6 +576,21 @@ struct AccumulationUnderRole : AcceptanceAccumulation {
 		while (rows.Next())
 			shown.insert(rows.GetValue(whCol).GetString());
 		return shown;
+	}
+};
+
+// …with a session parameter a restriction reads, filled by the session module as on a live base: the bar is kept out.
+struct AccumulationUnderRoleWithParameter : AccumulationUnderRole {
+	void Declare(ibValueMetaObjectApplication* root) override {
+		AccumulationUnderRole::Declare(root);
+		ibValueMetaObject* const parameter = cfg->CreateMetaObject(g_metaSessionParameterCLSID, root, false);
+		ASSERT_NE(parameter, nullptr);
+		parameter->SetName(wxT("KeptOut"));   // a string, as a parameter is declared
+		const_cast<ibValueMetaObjectManagerModule*>(root->GetSessionModule())->SetModuleText(
+			wxT("Procedure SetSessionParameters()\n")
+			wxT("{\n")
+			wxT("\tSessionParameters.KeptOut = \"bar\";\n")
+			wxT("}\n"));
 	}
 };
 
@@ -1099,9 +1114,19 @@ TEST_F(AcceptanceAccumulation, TheManagersBalanceIsCutToTheDimensionsAndResource
 // A LOCK'S KEYS (docs/private/record-locks.md, stage 7): the values its WHERE ties, held by the register's provider in
 // its namespace — the one a record set's write and an object's own lock use (GetDocPath). Another holder is refused the
 // item the LOCK names, not another, and gets it once the LOCK's holder lets go. A file base's open transaction IS its
-// lock (SQLite: one writer at a time), so there the provider holds the keys by it and the lock table sees none; a
-// TempDataManager holds them with no transaction open, in the lock table, written on a connection of its own beside
-// the session's (a pool of 4).
+// lock (SQLite: one writer at a time), so there the provider holds the keys by it and the lock table sees none. With no
+// transaction open the LOCK is held while its query runs, in the lock table, written on a connection of its own beside
+// the session's (a pool of 4), and let go when the query ends (Max, 2026-12-17: no UNLOCK, no manager holding it).
+//
+// A query still RUNNING is a composer's: its run keeps its query's locks until it ends (PreparePackage, ForgetLocks) —
+// the one place a test looks at them held outside a transaction.
+static void LockWhileRunning(const ibQueryPackage& package, const std::map<ibString, ibValue>& params,
+	ibQueryTempDataStore& running)
+{
+	std::map<ibString, std::shared_ptr<const ibBackendQueryable>> sources;
+	ibQueryLowering::PreparePackage(package, params, running, sources);
+}
+
 TEST_F(AcceptanceAccumulation, ALockHoldsTheValuesItsWhereTiesUntilItsHolderLetsGo)
 {
 	if (!ready) return;
@@ -1128,12 +1153,20 @@ TEST_F(AcceptanceAccumulation, ALockHoldsTheValuesItsWhereTiesUntilItsHolderLets
 	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other)) << "the file base's transaction is the lock";
 	ses_query->RollBack();
 
+	// No transaction: held while its query runs — refused no longer — and let go when it ends, a manager handed or not.
+	ibQueryLowering::ExecutePackage(package, nails);
+	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other)) << "its query has ended";
 	ibQueryTempDataStore manager;
 	ibQueryLowering::ExecutePackage(package, nails, &manager);
+	EXPECT_TRUE(manager.Empty()) << "a manager keeps tables, never a lock";
+	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other)) << "nor does it hold one past the query";
+
+	ibQueryTempDataStore running;
+	LockWhileRunning(package, nails, running);
 	EXPECT_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other), ibBackendLockException) << "the item the LOCK ties";
 	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Screws")), {}, &other)) << "another item";
-	manager.Close();
-	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other)) << "Close let it go";
+	running.ForgetLocks();
+	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other)) << "the run's end let it go";
 }
 
 // ANY CONDITION, AS A QUERY'S (Max, 2026-11-26): what no key holds — a comparison, OR, LIKE — narrows nothing and is
@@ -1160,23 +1193,23 @@ TEST_F(AcceptanceAccumulation, ALockTakesAnyConditionAndKeysItsEqualities)
 		{ ibT("Kitchen"), ibValue(ibString(ibT("Kitchen"))) },
 	};
 
-	ibQueryTempDataStore manager;
-	const std::vector<ibQueryLowering::ibQueryPackageResult> answers = ibQueryLowering::ExecutePackage(
-		ibQueryParser().ParsePackage(ibT("LOCK FROM AccumulationRegister.Stock WHERE Item = &Item AND Quantity > 0 "
-		                                 "AND (Warehouse = &Kitchen OR Warehouse LIKE \"B%\")")),
-		nails, &manager);
+	const ibQueryPackage package = ibQueryParser().ParsePackage(ibT("LOCK FROM AccumulationRegister.Stock WHERE Item = &Item "
+		"AND Quantity > 0 AND (Warehouse = &Kitchen OR Warehouse LIKE \"B%\")"));
+	const std::vector<ibQueryLowering::ibQueryPackageResult> answers = ibQueryLowering::ExecutePackage(package, nails);
 	ASSERT_EQ(answers.size(), 1u);
 	ASSERT_NE(answers.front().m_result, nullptr);
 	ASSERT_TRUE(answers.front().m_result->Next());
 	EXPECT_EQ(answers.front().m_result->GetColumn(ibT("Count")).GetNumber().ToInt(), 1) << "one key: the item";
+
+	ibQueryTempDataStore running;
+	LockWhileRunning(package, nails, running);
 	EXPECT_THROW(locks->Acquire(itemKey(ibT("Nails")), {}, &other), ibBackendLockException) << "the item its equality ties";
 	EXPECT_NO_THROW(locks->Acquire(itemKey(ibT("Screws")), {}, &other)) << "another item";
-	manager.Close();
+	running.ForgetLocks();
 
-	ibQueryTempDataStore misspelt;
 	EXPECT_ANY_THROW(ibQueryLowering::ExecutePackage(
 		ibQueryParser().ParsePackage(ibT("LOCK FROM AccumulationRegister.Stock WHERE Item = &Item AND Quantiti > 0")),
-		nails, &misspelt)) << "a name no key reads is refused, as a query refuses it";
+		nails)) << "a name no key reads is refused, as a query refuses it";
 }
 
 // ⭐ A RANGE KEYS ITS FIELD (2026-11-27, Max: "if I do not want BETWEEN, just greater or equal"): two conditions on
@@ -1203,21 +1236,23 @@ TEST_F(AcceptanceAccumulation, ALockOfARangeHoldsThePeriodsInIt)
 		{ ibT("To"),   ibValue(ibDateTime(2026, 2, 1)) },
 	};
 
-	ibQueryTempDataStore manager;
-	const std::vector<ibQueryLowering::ibQueryPackageResult> answers = ibQueryLowering::ExecutePackage(
-		ibQueryParser().ParsePackage(ibT("LOCK FROM AccumulationRegister.Stock WHERE Period >= &From AND Period < &To")),
-		january, &manager);
+	const ibQueryPackage package =
+		ibQueryParser().ParsePackage(ibT("LOCK FROM AccumulationRegister.Stock WHERE Period >= &From AND Period < &To"));
+	const std::vector<ibQueryLowering::ibQueryPackageResult> answers = ibQueryLowering::ExecutePackage(package, january);
 	ASSERT_EQ(answers.size(), 1u);
 	ASSERT_NE(answers.front().m_result, nullptr);
 	ASSERT_TRUE(answers.front().m_result->Next());
 	EXPECT_EQ(answers.front().m_result->GetColumn(ibT("Count")).GetNumber().ToInt(), 1) << "one key: the month";
+
+	ibQueryTempDataStore running;
+	LockWhileRunning(package, january, running);
 	EXPECT_THROW(locks->Acquire(writeKey(ibDateTime(2026, 1, 15, 10, 0, 0)), {}, &other), ibBackendLockException)
 		<< "a period in it";
 	EXPECT_THROW(locks->Acquire(writeKey(ibDateTime(2026, 1, 31, 23, 59, 59, 999)), {}, &other), ibBackendLockException)
 		<< "its last millisecond";
 	EXPECT_NO_THROW(locks->Acquire(writeKey(ibDateTime(2026, 2, 1)), {}, &other)) << "the bound `<` leaves out";
 	EXPECT_NO_THROW(locks->Acquire(writeKey(ibDateTime(2025, 12, 31, 23, 59, 59)), {}, &other)) << "before it";
-	manager.Close();
+	running.ForgetLocks();
 }
 
 // A RECORD SET'S `LockForUpdate` IS ITS OWN PROPERTY, read back as it was set (stage 12): appended with no data of its
@@ -1293,6 +1328,54 @@ TEST_F(AccumulationUnderRole, ARolesRestrictionNarrowsTheBalance)
 
 	const std::set<ibString> shown = WarehousesOfTheBalance();
 	EXPECT_EQ(shown, std::set<ibString>{ wxT("kitchen") }) << "the balance showed rows the role keeps out";
+}
+
+// …AND BY A SESSION PARAMETER, as the guides write a restriction (access-rights.md): `SessionParameters.KeptOut` is
+// read off the global context once, when the query is folded, and goes to the base as a parameter. It was refused — a
+// member of a value from outside the lambda — and a role so written read nothing (2026-12-17, the demo's
+// OwnCompanyOnly).
+TEST_F(AccumulationUnderRoleWithParameter, ARolesRestrictionBySessionParameterNarrowsTheBalance)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
+		wxT("{\n")
+		wxT("\tif (Source.Type == Type(\"AccumulationRegisterRecordKey.Stock\")) {\n")
+		wxT("\t\tSource = Source.Where(Function(x) { Return x.Warehouse != SessionParameters.KeptOut; });\n")
+		wxT("\t}\n")
+		wxT("\tAllowed = True;\n")
+		wxT("}\n")));
+	ibSessionScope bound(session.get());
+	session->SetSessionParameters();
+
+	const std::set<ibString> shown = WarehousesOfTheBalance();
+	EXPECT_EQ(shown, std::set<ibString>{ wxT("kitchen") }) << "the balance showed rows the role keeps out";
+}
+
+// …and a member the value does not have is the run's refusal, in the run's words, made in the handler as the query is
+// folded: the fold reads `kept.Missing` through the interpreter's own door (GetPropValue). It answered "not resolved"
+// and the restriction went looking for another road, where only a row would have said why (2026-12-17). The handler
+// failed, so the read is refused; the member's refusal is the one the handler's line made.
+TEST_F(AccumulationUnderRole, ARestrictionByAMemberTheValueHasNotSaysWhich)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
+		wxT("{\n")
+		wxT("\tkept = new Structure(\"Name\", \"bar\");\n")
+		wxT("\tSource = Source.Where(Function(x) { Return x.Warehouse != kept.Missing; });\n")
+		wxT("\tAllowed = True;\n")
+		wxT("}\n")));
+	ibSessionScope bound(session.get());
+
+	(void)ibCoreException::DrainLastErrors();
+	EXPECT_THROW((void)WarehousesOfTheBalance(), ibBackendAccessException);
+	bool named = false;
+	for (const ibString& said : ibCoreException::DrainLastErrors())
+		named = named || said.find(wxT("Missing")) != ibString::npos;
+	EXPECT_TRUE(named) << "the handler's line did not refuse the member it does not have";
 }
 
 // A restriction on a field the reading does not have — a movement's line — cannot be folded onto the balance, and a

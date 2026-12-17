@@ -401,7 +401,7 @@ static void ibDropTotalsFromPackage(ibQueryPackage& package)
 static void ibDropLocksFromPackage(ibQueryPackage& package)
 {
 	std::erase_if(package.m_statements,
-		[](const ibQueryAstStatement& statement) { return statement.IsLock() || statement.IsUnlock(); });
+		[](const ibQueryAstStatement& statement) { return statement.IsLock(); });
 }
 ibDialogQueryConstructor::ibDialogQueryConstructor(wxWindow* parent, const ibQueryPackage& package,
                                                    const ibMetaData* metaData, bool readOnly, int exclude)
@@ -685,12 +685,10 @@ wxWindow* ibDialogQueryConstructor::BuildPackagePage(wxWindow* parent)
 			    && (std::size_t)statement.m_linkIndex < m_package.m_links.size()
 				? wxString::Format(_("links %s"), m_package.m_links[statement.m_linkIndex].m_left)
 				: _("links the named selections");
-		// …AND SO DO A LOCK AND AN UNLOCK — where a lock stands is where it holds from.
+		// …AND SO DOES A LOCK — where a lock stands is where it holds from.
 		if (statement.IsLock())
 			return ibString::Format(statement.m_lock->m_mode == ibQueryLockModeAst::Shared
 				? _("locks %s for reading") : _("locks %s"), ibQuerySourceLabel(statement.m_lock->m_select->m_from));
-		if (statement.IsUnlock())
-			return ibString::Format(_("unlocks %s"), statement.m_unlock);
 		if (statement.m_select && !statement.m_select->m_intoTemp.IsEmpty())
 			return ibString::Format(_("makes the temp table %s"), statement.m_select->m_intoTemp);
 		if (statement.m_select && !statement.m_select->m_ontoName.IsEmpty())
@@ -2565,19 +2563,16 @@ wxWindow* ibDialogQueryConstructor::BuildAdvancedPage(wxWindow* parent)
 	// kind and not the same thing — a temporary table is read by later statements, a named result is
 	// asked for by whoever runs the package, by name instead of by position.
 	kinds.Add(_("Select under a name"));
-	// …AND THE PAIR THAT HOLDS DATA (Max, 2026-11-26): a LOCK reads tables, links and conditions and selects nothing;
-	// an UNLOCK is its DROP — a name and nothing else.
+	// …AND THE ONE THAT HOLDS DATA (Max, 2026-11-26): a LOCK reads tables, links and conditions and selects nothing. It
+	// has no name and no pair: it is held while its query runs, and by the transaction to its end (Max, 2026-12-17).
 	kinds.Add(_("Lock data"));
-	kinds.Add(_("Unlock data"));
 	m_queryKind = new ibRadioBox(kindBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
 		kinds, 1, wxRA_SPECIFY_COLS);
 	m_queryKind->SetSelection(0);
 	m_queryKind->Bind(wxEVT_RADIOBOX, &ibDialogQueryConstructor::OnQueryKindChanged, this);
-	// A host that holds no lock leaves the pair out (ibQueryExclude_Locks).
-	if ((m_exclude & ibQueryExclude_Locks) != 0) {
+	// A host that holds no lock leaves it out (ibQueryExclude_Locks).
+	if ((m_exclude & ibQueryExclude_Locks) != 0)
 		m_queryKind->Show(4, false);
-		m_queryKind->Show(5, false);
-	}
 	kind->Add(m_queryKind, 0, wxEXPAND | wxALL, FromDIP(4));
 
 	// ONE FIELD, because all three naming kinds ask the same thing: what this statement's name is.

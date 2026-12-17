@@ -29,6 +29,7 @@ FetchContent_MakeAvailable(googletest)
 add_executable(oes_tests
     test_clsid.cpp
     test_ctorRegistry.cpp
+    test_queryableFactory.cpp
     test_exception.cpp
     test_value.cpp
     test_valueFactoryInit.cpp
@@ -226,6 +227,7 @@ add_executable(oes_tests
     test_openAccess.cpp
     test_passwordHash.cpp
     test_launchTicket.cpp
+    test_sessionLanguage.cpp
     test_loginName.cpp
     test_sessionThrottle.cpp
     test_programFolder.cpp
@@ -259,6 +261,7 @@ add_executable(oes_tests
     test_eventHandler.cpp
     test_featureOption.cpp
     test_metadataMove.cpp
+    test_metadataRename.cpp
     test_sectionInterfaceItems.cpp
     test_debugServer.cpp
     test_debugClient.cpp

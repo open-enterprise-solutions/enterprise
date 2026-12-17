@@ -1,5 +1,6 @@
 #include "metaLanguageObject.h"
 #include "core/serialize/dataBuilder.h"
+#include "core/localization/locale.h"   // ibLanguageOf — a locale the platform has a language for
 
 //***********************************************************************
 //*                            MetaObjectLanguage                       *
@@ -23,6 +24,13 @@ bool ibValueMetaObjectLanguage::IsValidCode(const ibString& strLangCode)
 	}
 
 	return true;
+}
+
+// A locale the platform has a language for: one ICU knows (ibLanguageOf), or none. A misspelt one ("ua_UA") would leave
+// the session in the base's language with nothing said; refused at the property, it is said where it was typed.
+bool ibValueMetaObjectLanguage::IsValidLocale(const ibString& strLocale)
+{
+	return strLocale.IsEmpty() || !ibLanguageOf(strLocale).IsEmpty();
 }
 
 ibValueMetaObjectLanguage::ibValueMetaObjectLanguage(const ibString& name, const ibString& synonym, const ibString& comment) :
@@ -84,12 +92,14 @@ bool ibValueMetaObjectLanguage::OnAfterRunMetaObject(int flags)
 bool ibValueMetaObjectLanguage::ReadData(const ibDataNode& node)
 {
 	m_propertyCode->SetNodeValue(node.GetProperty(m_propertyCode->GetName()));
+	m_propertyLocale->SetNodeValue(node.GetProperty(m_propertyLocale->GetName()));
 	return true;
 }
 
 bool ibValueMetaObjectLanguage::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyCode->GetName(), m_propertyCode->GetNodeValue());
+	node.SetProperty(m_propertyLocale->GetName(), m_propertyLocale->GetNodeValue());
 	return true;
 }
 

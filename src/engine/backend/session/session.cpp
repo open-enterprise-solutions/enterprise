@@ -12,6 +12,8 @@
 #include "backend/appHost.h"                      // the gate and the unbound thread's base
 #include "workerPool.h"
 #include "core/fiber/fiberLocals.h"
+#include "core/localization/dictionary.h"   // ibDictionary — the language the engine speaks to the session
+#include "core/localization/locale.h"       // ibLanguageOf — a locale ICU has a language for
 
 #include <new>
 #include <memory>
@@ -30,6 +32,7 @@
 #include "backend/query/queryable.h"                 // ibBackendQueryable — GetMetaData / GetQueryName / GetPrimaryKeyColumns
 #include "backend/system/value/valueQueryable.h"     // ibValueQueryable — a role-module restriction returned as a set
 #include "backend/metaCollection/metaRoleObject.h"   // ibValueMetaObjectRole — GetRoleModule()
+#include "backend/metaCollection/metaLanguageObject.h"   // ibValueMetaObjectLanguage — the Locale of the session's language
 #include "backend/metaCollection/genericData.h"      // AccessRight_Show / _Modify / _Erase — the rights, as the metadata already answers them
 #include "backend/metaCollection/metaIntrospect.h"   // ibApplicationWritesInWords — the session's code style
 #include "backend/backend_exception.h"               // ibBackendAccessException
@@ -901,8 +904,15 @@ bool ibSession::CompileRoot()
 	CompileStateOf(this)->m_codeStyle = ibApplicationWritesInWords(metaData)
 		? ibProgramSyntax::syntax_ves : ibProgramSyntax::syntax_ces;
 	if (metaData != nullptr) {
-		TranslateStateOf(this)->m_defLanguageCode = metaData->GetLangCode();
-		TranslateStateOf(this)->Resolve();
+		m_translateState.m_defLanguageCode = metaData->GetLangCode();
+		// ⭐ THE CODE BINDS THE APPLICATION'S TEXTS, THE LOCALE THE PLATFORM'S (Max, 2026-12-17): the engine speaks to the
+		// session in the Locale of the language whose texts it reads — uk_UA for a Ukrainian, en_US for an English one.
+		// A locale ICU has no data for is left out: a month's name in it is a refusal (ibCalendarName).
+		m_translateState.m_dictionaries.clear();
+		for (const ibValueMetaObjectLanguage* language : metaData->GetAnyArrayObject<ibValueMetaObjectLanguage>(g_metaLanguageCLSID))
+			if (!ibLanguageOf(language->GetLangLocale()).IsEmpty())
+				m_translateState.m_dictionaries.emplace(language->GetLangCode(), ibDictionary::ForLanguage(language->GetLangLocale()));
+		m_translateState.Resolve();
 	}
 	if (!m_root->CreateMainModule()) return false;
 
@@ -1042,19 +1052,31 @@ void ibSession::EnsureRoot()
 
 void ibSession::RefuseQuestion()
 {
+	ibString refusal;
+	if (RefuseQuestion(&refusal))
+		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase, refusal);
+}
+
+bool ibSession::RefuseQuestion(ibString* refusal)
+{
 	// Only OnAccessRead / OnAccessWrite set the name; SetSessionParameters is not one of them.
-	if (m_roleHandler != nullptr && !m_roleHandler->IsEmpty())
-		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase, ibBackendSessionException::Format(
-			_("Role handler '%s' cannot ask the user"), *m_roleHandler));
+	if (m_roleHandler != nullptr && !m_roleHandler->IsEmpty()) {
+		if (refusal != nullptr)
+			*refusal = ibBackendSessionException::Format(_("Role handler '%s' cannot ask the user"), *m_roleHandler);
+		return true;
+	}
 
 	// ⭐ NO QUESTION FROM A SCRIPT IN AN OPEN TRANSACTION. The question waits for the person — a minute, a lunch — and
 	// the transaction waits with it, holding every row it wrote or locked: whoever needs one of them waits for a person
 	// at another desk. The asker is a script frame above the wait it may run on (m_runContextBase); with none, the
 	// platform asks — the apply's ledger, inside the apply's transaction by design (ApplyApplication).
-	if (m_procUnitState.GetCountRunContext() > m_procUnitState.m_runContextBase && m_dbHolder.IsActiveTransaction())
-		ibBackendSessionException::Throw(ibBackendSessionException::Kind::WrongPhase,
-			_("A script cannot ask the user while a transaction is open: the transaction would hold its rows until the "
-			  "user answers. Ask before the transaction begins or after it ends."));
+	if (m_procUnitState.GetCountRunContext() > m_procUnitState.m_runContextBase && m_dbHolder.IsActiveTransaction()) {
+		if (refusal != nullptr)
+			*refusal = _("A script cannot ask the user while a transaction is open: the transaction would hold its rows "
+				"until the user answers. Ask before the transaction begins or after it ends.");
+		return true;
+	}
+	return false;
 }
 
 const ibUserInfo& ibSession::GetUserInfo() const
@@ -1382,6 +1404,14 @@ ibTranslateState* ibSession::TranslateStateOf(ibSession* session)
 	return &ts_fallbackTranslateState;
 }
 
+const ibDictionary* ibSession::GetDictionary() const
+{
+	if (m_translateState.m_resolvedDictionary != nullptr)
+		return m_translateState.m_resolvedDictionary;
+	const ibApplicationInstance* const base = GetApplicationInstance();
+	return base != nullptr ? base->GetDictionary() : nullptr;
+}
+
 void ibSession::WakeDebugLoop()
 {
 	// Mark the session for cancellation and pop any parked debug loop.
@@ -1633,8 +1663,27 @@ ibSessionScope::~ibSessionScope()
 		s_currentByThread[tid] = m_prev;   // weak_ptr copy of still-live binding
 	else
 		s_currentByThread.erase(tid);
-	
+
 	BindingsChanged();
+}
+
+// --- ibSingleUserScope --------------------------------------------------
+
+ibSingleUserScope::ibSingleUserScope(ibSession* s)
+{
+	if (s == nullptr || s->IsSingleUser() || RegistryOf(*s) == nullptr)
+		return;
+	s->SetSingleUser(true);   // refused in the session's words, which the caller hands back
+	m_session = s;
+}
+
+// The registry's own verb, not the session's: the session's raises on a refusal, and a destructor does not raise.
+ibSingleUserScope::~ibSingleUserScope()
+{
+	if (m_session == nullptr)
+		return;
+	if (ibSessionRegistry* const registry = RegistryOf(*m_session))
+		registry->SetSingleUser(m_session, false);
 }
 
 std::shared_ptr<ibDatabaseLayer> ibSession::DatabaseLayer()

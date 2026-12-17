@@ -170,6 +170,15 @@ private:
 class BACKEND_API ibValueMetaObjectForm : public ibValueMetaObjectFormBase {
 	public:
 
+#pragma region access_generic
+	// AN OBJECT'S FORM IS SHOWN WHEN ITS OBJECT IS — the right is the owner's (a catalog's Read, a data tool's Use),
+	// asked of it here, so whoever asks a form before opening it (the start page) gets the answer the opening gets.
+	// It answered true, and the refusal came only from opening: a page of desks showed a person every desk their
+	// roles deny as «Form is not available», with an access error each (2026-12-17). Body out-of-line: the owner's
+	// type must be complete.
+	virtual bool AccessRight_Show() const override;
+#pragma endregion
+
 public:
 
 	ibValueMetaObjectForm(const ibString& strName = ibEmptyString, const ibString& synonym = ibEmptyString, const ibString& comment = ibEmptyString);

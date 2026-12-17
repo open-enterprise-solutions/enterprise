@@ -35,6 +35,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -101,7 +102,8 @@ public:
 
 	// Drop every lock row whose owner is NOT in the live session list —
 	// the caller passes what sys_session currently holds, this drops the
-	// rest. Called from the session sweep on every tick.
+	// rest. Called from the session sweep on every tick, and reads the
+	// file only when the list is not the one the last pass swept by.
 	//
 	// Stated as "who is ALIVE" rather than "who just died", and that is
 	// the whole point. Keying cleanup on the sessions a sweep had just
@@ -169,6 +171,9 @@ private:
 	// (ibLockFile::WaitForRelease). Counted, so a release between a refused attempt and the sleep is not slept through.
 	std::uint64_t                m_releaseCount = 0;
 	std::condition_variable_any  m_releaseWake;
+
+	// The live sessions the last SweepOrphans left the file to (under m_mtx); none - it has not swept yet.
+	std::optional<std::vector<ibGuid>> m_sweptLive;
 };
 
 #endif // _IB_LOCK_MANAGER_H_

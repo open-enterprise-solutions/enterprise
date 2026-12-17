@@ -285,8 +285,9 @@ ibString ibNumberInWords(const ibNumber& number, const ibFormatString& format, c
 		}
 		if (key.IsSameAs(ibT("digits"))) {
 			long count = 0;
-			if (!text.ToLong(&count) || count < 1)
-				ibCoreException::Error(_("NumberInWords: digits is a whole number from 1, not '%s'"), text);
+			// 0 is a currency with no fraction at all (ISO 4217's exponent 0: the yen, the won) - said whole
+			if (!text.ToLong(&count) || count < 0)
+				ibCoreException::Error(_("NumberInWords: digits is a whole number from 0, not '%s'"), text);
 			digits = count;
 			continue;
 		}
@@ -309,21 +310,26 @@ ibString ibNumberInWords(const ibNumber& number, const ibFormatString& format, c
 		// the whole part in words, the fraction as many digits as named - 0.05 is "05" - or, with FS, in words in its
 		// noun's gender
 		const int fractionDigits = static_cast<int>(digits.value_or(2));
+		// …and with no digits there is no fraction to name: its forms would be a noun for nothing
+		if (fractionDigits == 0 && !fractionForms.empty())
+			ibCoreException::Error(_("NumberInWords: digits=0 has no fraction, so the subject names no fraction's forms"));
 		const ibNumber amount = number.Round(fractionDigits);
 		const ibNumber whole = amount.Abs().Trunc();
-		ibNumber fraction = amount.Abs() - whole;
-		fraction.ShiftDecimal(fractionDigits);
-		ibString fractionText = fraction.ToString();
-		fractionText.Pad(static_cast<size_t>(fractionDigits) - fractionText.Len(), ibT('0'), false);
-		if (style.m_fractionInWords)
-			fractionText = Spelled(SpellerOf(locale, language, fractionGender, style), fraction, language);
 
 		words = Spelled(speller, whole, language);
 		if (!forms.empty())
 			words += ibT(" ") + FormAfter(whole, forms, locale, language);
-		words += ibT(" ") + fractionText;
-		if (!fractionForms.empty())
-			words += ibT(" ") + FormAfter(fraction, fractionForms, locale, language);
+		if (fractionDigits > 0) {
+			ibNumber fraction = amount.Abs() - whole;
+			fraction.ShiftDecimal(fractionDigits);
+			ibString fractionText = fraction.ToString();
+			fractionText.Pad(static_cast<size_t>(fractionDigits) - fractionText.Len(), ibT('0'), false);
+			if (style.m_fractionInWords)
+				fractionText = Spelled(SpellerOf(locale, language, fractionGender, style), fraction, language);
+			words += ibT(" ") + fractionText;
+			if (!fractionForms.empty())
+				words += ibT(" ") + FormAfter(fraction, fractionForms, locale, language);
+		}
 		if (amount.IsSign() && !amount.IsZero())
 			words = MinusOf(speller, language) + words;
 	}

@@ -19,13 +19,9 @@
 // than a scope or a flag: "who keeps these alive" has exactly one answer at a time, and it is the
 // object that holds it.
 //
-// ⭐⭐ A LOCK IS KEPT HERE FOR THE SAME REASON — this is what a managed lock IS. A package's LOCK holds to
-// the end of its transaction; a query handed a manager is held by the MANAGER instead, and only by it:
-// past a commit or a rollback, with no transaction at all, for as many queries as the manager is reused
-// for — until `Close()`, an `UNLOCK` of its name in a later package, or the manager's own end. The names are
-// ONE space all the same: `INTO Held` after `LOCK Held FROM …` would name two things, and a reader could not
-// tell which `Held` is. A package that owns its store forgets its locks when it ends (ForgetLocks) — the
-// transaction holds them.
+// ⭐⭐ A LOCK IS KEPT HERE WHILE ITS QUERY RUNS, and no longer: the query forgets it when it ends (ForgetLocks), and
+// the open transaction, which has its own share, holds it to its end. A manager reused for the next query holds none
+// (Max, 2026-12-17: a lock that outlives its transaction because a manager somewhere holds it is nonsense).
 //
 // A stored table is a SNAPSHOT (`ibQueryRamTable`) wrapped as an ordinary queryable, so a statement
 // selecting from it goes through the same door as one selecting from a catalog — `ResolveSource`
@@ -58,7 +54,7 @@ public:
 	ibQueryTempDataStore(const ibQueryTempDataStore&)            = delete;
 	ibQueryTempDataStore& operator=(const ibQueryTempDataStore&) = delete;
 
-	// A table or a lock of that name — one name space, see the banner.
+	// A table of that name.
 	bool Has(const ibString& name) const;
 
 	// Take a snapshot under `name`. The caller checks Has() first and reports the clash in its own
@@ -76,27 +72,20 @@ public:
 	// in it can be followed to its catalog (a walk, «IN HIERARCHY»), as it can in the table it was read from.
 	void Put(const ibString& name, ibQueryRamTable&& rows,
 	         const std::vector<ibString>& indexedColumns = {}, const ibMetaData* metaData = nullptr);
-	// …and a lock a LOCK took, under the name it gave (`LOCK <name> FROM`; empty — under none, and only Close lets it go):
-	// its holds, one per table, each its provider's and meaning nothing here — emptied, the locks go. The store holds
-	// a SHARE: the transaction keeps its own of a LOCK it holds, a manager's store is the only holder.
-	void Put(const ibString& name, std::shared_ptr<std::vector<std::shared_ptr<void>>> lock);
+	// …and a lock a LOCK took: its holds, one per table, each its provider's and meaning nothing here — emptied, the
+	// locks go. The store holds a SHARE while the query runs: the open transaction keeps its own.
+	void Put(std::shared_ptr<std::vector<std::shared_ptr<void>>> lock);
 
 	// Release one table. False when the name is not there — the caller decides whether that is an
 	// error (in a package it is: a drop of something never made is a typo or a statement that did
 	// not run).
 	bool Drop(const ibString& name);
-	// …and the lock's pair, UNLOCK: let go of the holds kept here NOW — a manager's lock goes, a transaction's
-	// lives to its end. False as Drop is.
-	bool Unlock(const ibString& name);
 
-	// Release everything: the tables, and every lock NOW. This is `TempDataManager.Close()`.
-	// ⚠ Not the destructor's body: a package's own store dropped by a refusal mid-package must leave its locks
-	// to the transaction, which Close would take from it.
+	// Release everything: the tables, and the locks. This is `TempDataManager.Close()`.
 	void Close();
 
-	// Stop holding the locks, releasing none by name: one the transaction holds too stays held to its end, one
-	// this store alone held — a manager's — goes with this share. A package's own store, at the end of it — and
-	// the destructor, so a manager that is gone has unlocked what it held.
+	// Stop holding the locks — the query has ended: one the transaction holds too stays held to its end, one held for
+	// the query alone goes with this share. Every query at its end — and the destructor.
 	void ForgetLocks();
 
 	bool Empty() const { return m_sources.empty() && m_locks.empty(); }
@@ -108,7 +97,7 @@ public:
 
 private:
 	std::map<ibString, std::shared_ptr<const ibBackendQueryable>> m_sources;   // the tables themselves, by name
-	std::vector<std::pair<ibString, std::shared_ptr<std::vector<std::shared_ptr<void>>>>> m_locks;   // by the name a LOCK gave, as written
+	std::vector<std::shared_ptr<std::vector<std::shared_ptr<void>>>> m_locks;   // the running query's LOCKs, as written
 };
 
 #endif

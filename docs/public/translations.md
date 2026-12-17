@@ -8,22 +8,32 @@ translated with `ibGetTranslation`. The language is the THREAD's.
 
 **Why.** wx's `wxTranslations` is one object per process. A process that holds several bases (the
 web server, a file base per publication) could speak only one language: the first base's. Now every thread that works
-for a base speaks that base's language.
+for a session speaks the Locale of the session's language, and a thread of a base with no session speaks that base's.
 
 ## The choice per thread
 
 Asked on every call, in this order:
 
-1. **The base the thread works for** (`ibDictionary::SetSource`, installed in `appHost.cpp`). That
-   is the session's base, the base the thread is bound to, or the base whose service runs on it.
-   The base answers with its dictionary (`ibApplicationInstance::GetDictionary`), a pointer read
-   without a lock.
-2. **The process's language** (`SetProcessLanguage`). On the server it is what `InitLocale` settled
+1. **The session's language** (`ibDictionary::SetSource`, installed in `appHost.cpp`): the **Locale** of the
+   application's language the session reads its texts in - the script's choice, else its user's, else the
+   application's main one - when that language names one, else the session's base's (`ibSession::GetDictionary`).
+   A language's **Code** binds the application's texts (synonyms, captions); its **Locale** (`en_US`, `uk_UA`, `ru`)
+   binds the platform's translation and the calendar - a catalog of `uk_UA` is looked for, then of `uk`. A Locale
+   the platform has no language for is refused where it is typed. It is settled where the language changes (the
+   login, the application's start, `CurrentLanguage`), so the read is a pointer and no lock.
+2. **The base the thread works for**, on a thread with no session: the base the thread is bound to, or the base
+   whose service runs on it. The base answers with its dictionary (`ibApplicationInstance::GetDictionary`).
+3. **The process's language** (`SetProcessLanguage`). On the server it is what `InitLocale` settled
    from the request or `backend.conf` (the shipped one names `en`), else the machine's own language,
    named as wxWidgets names it (`ibSystemLanguage`), and US English where even that cannot be set. On a thin
-   client it is the `Locale` of the `connect` answer (the login window) and of the login's: the base's locale, else
-   the server's language.
-3. Otherwise the text itself.
+   client it is the `Locale` of the `connect` answer (the login window: the base's locale, else the server's
+   language) and of the login's: the session's language, else the base's, else the server's.
+4. Otherwise the text itself.
+
+The calendar's names (`Format`'s `MMMM`, `DLF`) follow the same choice unless the format names `L`. A session whose
+language names no Locale, on a Ukrainian machine, reads «Січень» in a report whose captions are English. A name the
+text begins with begins with a capital — `MMMM yyyy` is «Січень 2026», `dddd, d MMMM` «Неділя, 3 травня» — and inside
+it stands as the language writes it: «15 січня 2026».
 
 ## The base's locale
 

@@ -10,10 +10,21 @@
 // The base it opens is held by appData (frmclient/backend/appData.h), as the desktop's engine held it: the command line
 // fills it (ibAppClient), or the person picks it, and a child started beside it is given it (RunApplication).
 class ibAppStudio : public ibAppClient {
+
+	// --LOAD-DATABASE — the unload the base of --file is made from: made, and nothing shown (the nightly's bases)
+	ibString m_loadDatabase;
+
 public:
 
 	virtual wxString GetExeName() const override { return wxT("appstudio"); }
 	virtual bool DoOnInit() override;
+	virtual int DoOnRun() override;
+
+#if wxUSE_CMDLINE_PARSER
+	// ibAppClient's, and --load-database
+	virtual void OnInitCmdLine(wxCmdLineParser& parser) override;
+	virtual bool OnCmdLineParsed(wxCmdLineParser& parser) override;
+#endif // wxUSE_CMDLINE_PARSER
 
 	virtual int FilterEvent(wxEvent& event) override;
 

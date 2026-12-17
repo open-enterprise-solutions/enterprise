@@ -21,6 +21,7 @@
 
 #include "frmserver/mcp/mcpTool.h"
 
+#include "backend/appData.h"                  // database_unload - the base's SaveDatabase
 #include "backend/metadataApplication.h"
 #include "backend/compiler/scriptCheck.h"   // a shared module, compiled the way app_check asks
 #include "backend/metaCollection/metaModuleObject.h"
@@ -32,6 +33,9 @@
 #include "backend/metaCollection/partial/dataReport.h"              // …and a report with no composer
 #include "backend/metaCollection/metaSectionObject.h"                // …and an object no section leads to
 #include "backend/metaCollection/partial/commonObject.h"             // …and a register the save would refuse
+#include "core/fileSystem.h"                  // ibPathOf - the unload's size
+
+#include <filesystem>
 
 namespace {
 
@@ -355,6 +359,77 @@ public:
 };
 
 MCP_TOOL_REGISTER_STUDIO(ibMcpToolAppImportFiles);
+
+//---------------------------------------------------------------------------
+// database_unload
+//---------------------------------------------------------------------------
+//
+// ⭐ THE BASE AS A FILE — the studio's Save database, the same SaveDatabase the menu writes with: the
+// application, its records and its accounts in one zip, read back by Load database or `appstudio
+// --load-database`. It was the one step of building a demo an assistant could not take: the menu only.
+
+namespace {
+const ibArg& ArgUnloadFile()
+{
+	static const ibArg argument(ibT("file"), ibArg::Kind::Text,
+		ibMcpText("The file to write, on the machine the base runs on (the studio's for a file base). Its extension is "
+			"the unload's own, .osv."), true);
+	return argument;
+}
+const ibArg& ArgUnloadConfirm()
+{
+	static const ibArg argument(ibT("confirm"), ibArg::Kind::Flag,
+		ibMcpText("true writes it. The file holds every record of the base and its users' accounts with their "
+			"password hashes, so nothing is written without it."), true);
+	return argument;
+}
+}
+
+class ibMcpToolDatabaseUnload : public ibMcpTool {
+public:
+	virtual ibString GetName() const override { return ibT("database_unload"); }
+	virtual ibString GetActivity(const ibDataNode&) const override { return ibMcpText("unloading the database"); }
+	virtual ibString GetDescription() const override
+	{
+		return ibMcpText("Write the whole base to one file - the application the database runs, every record and the "
+			"users' accounts - as the studio's Save database does; Load database, or `appstudio --file=<folder> "
+			"--load-database=<file>`, makes a base from it. The APPLIED application is what goes: app_apply first "
+			"when there are edits. It takes the base ALONE, as a load does: refused while anyone else is in it - an "
+			"application started with app_run included, so app_stop it first. Requires confirm=true.");
+	}
+	virtual const std::vector<ibMcpArgument>& Arguments() const override
+	{
+		static const std::vector<ibMcpArgument> argumentArray = { ArgUnloadFile(), ArgUnloadConfirm() };
+		return argumentArray;
+	}
+	virtual bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
+	{
+		ibMetaDataApplicationBase* application = OpenApplication(refusal);
+		if (application == nullptr) return false;
+		if (!ArgUnloadConfirm().Flag(params)) {
+			refusal = ibMcpText("The unload holds every record and the users' accounts. Pass confirm=true to write it.");
+			return false;
+		}
+		if (!application->AccessRight_DataAdministration()) {
+			refusal = ibMcpText("Not enough access rights for this user.");
+			return false;
+		}
+		const ibString file = ArgUnloadFile().Text(params);
+		if (!appData->SaveDatabase(file)) {
+			refusal = ibString::Format(ibMcpText("The base could not be written into '%s'."), file);
+			for (const ibString& said : ibBackendException::DrainLastErrors())
+				refusal += ibT("\n") + said;
+			return false;
+		}
+		std::error_code error;
+		const std::uintmax_t bytes = std::filesystem::file_size(ibPathOf(file), error);
+		result.SetValue(ibT("file"), file);
+		result.AddField(ibT("bytes"), ibDataValue::Int(error ? 0 : (std::int64_t)bytes));
+		return true;
+	}
+};
+
+MCP_TOOL_REGISTER_STUDIO(ibMcpToolDatabaseUnload);
 
 //---------------------------------------------------------------------------
 // app_apply

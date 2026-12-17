@@ -287,5 +287,14 @@ TEST(ScriptQueryOutline, AQueryCarriesTheTextItWasReadFrom)
 
 	ASSERT_EQ(queries.size(), 1u);
 	EXPECT_LT(queries[0].m_textFrom, queries[0].m_textTo);
-	EXPECT_TRUE(queries[0].m_text.Contains(wxT("from r in rows")));
+	EXPECT_TRUE(queries[0].m_text.StartsWith(wxT("from r in rows")));   // its own first word — not the `=` before it
+
+	// …and a restriction's, from its `restrict` (it began at the `=` it is assigned by, 2026-12-17).
+	const std::vector<ibQueryOutline> restricts = ibOutlineScriptQueries(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
+		wxT("  Source = restrict s in Source where s.Code = \"13\";\n")
+		wxT("  Allowed = True;\n")
+		wxT("EndProcedure\n"));
+	ASSERT_EQ(restricts.size(), 1u);
+	EXPECT_TRUE(restricts[0].m_text.StartsWith(wxT("restrict s in Source"))) << restricts[0].m_text.ToStdString();
 }

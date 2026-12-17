@@ -566,5 +566,9 @@ ibString ibDateTime::Format(const ibString& format) const
 				break;
 		}
 	}
+	// A name the text begins with begins with a capital, as the format string's date writes it (formatString.cpp,
+	// WriteDate): «Січень 2026», not «січень 2026».
+	if (format.Len() >= 2 && format[0] == ibT('%') && ibString(ibT("BbAa")).Find(format[1]) != ibNOT_FOUND && !text.IsEmpty())
+		text.SetChar(0, ibToUpper(text[0]));
 	return text;
 }

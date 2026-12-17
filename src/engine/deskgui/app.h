@@ -38,6 +38,7 @@
 #include <wx/cmdline.h>   // the usage text an unparsed command line is answered with
 #include <wx/log.h>
 #include <wx/msgdlg.h>
+#include <wx/msgout.h>   // wxMessageOutputDebug — a journal line to the debugger, from the thread that wrote it
 #include <wx/string.h>
 #include <wx/thread.h>
 
@@ -436,8 +437,17 @@ private:
 	// ⚠ AN ERROR STILL DOES. That one says the thing the person asked for did not happen, which they have to be told
 	// whether or not anybody ever opens the journal.
 	//
-	// (wxLogError / wxLogDebug spelled out — the same logger the two macros make, with the mark stored: the line
-	// comes back through the chain, and ibJournalLogTarget lets it pass.)
+	// (wxLogError spelled out — the same logger the macro makes, with the mark stored: the line comes back through the
+	// chain, and ibJournalLogTarget lets it pass.)
+	//
+	// 🛑⭐ EVERY OTHER LINE GOES TO THE DEBUGGER FROM THE THREAD THAT WROTE IT, not through wxLog. A wxLogDebug from any
+	// thread but the main one is not delivered: wx keeps the record in a vector under a lock of its own until the main
+	// thread idles — and a debug line ends in the debugger's output all the same (wxLog::DoLogTextAtLevel ->
+	// wxMessageOutputDebug). While the main thread had no idle (an assistant's burst of edits, each answered with a frame
+	// to apply), the vector grew by every SQL line of every worker, and each time it grew it was copied whole under that
+	// lock: every thread that wrote a line stopped behind it, the studio's session among them, and the window stood
+	// "not responding" for 5–9 s (2026-12-17, the stack of a stall: wxLog::OnLog -> push_back -> _Emplace_reallocate).
+	// The application server learned the same of the same buffer (core/diagnostics/journal.cpp, EchoToStderr).
 	static void EchoIntoWx(ibJournalMark mark, [[maybe_unused]] const ibString& line, const ibString& message)
 	{
 		switch (mark) {
@@ -448,7 +458,7 @@ private:
 		default:
 #if wxUSE_LOG_DEBUG
 			if (wxLOG_IS_ENABLED(Debug))
-				wxMAKE_LOGGER(Debug).Store(kJournalEchoKey, wxUIntPtr(1)).Log(wxT("%s"), line);
+				wxMessageOutputDebug().Output(line.ToWxString());
 #endif
 			break;
 		}

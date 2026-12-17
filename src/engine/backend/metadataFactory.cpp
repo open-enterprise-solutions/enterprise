@@ -174,12 +174,17 @@ void ibMetaData::UnRegisterCtor(const ibClassId& clsid)
 	UnRegisterCtor(typeCtor);
 }
 
-void ibMetaData::InvalidateCtorNames() const
+void ibMetaData::InvalidateNames() const
 {
 	// No image ⇒ the application is closed ⇒ nothing of this metadata is registered, so there is
 	// no cache to bring up to date. (IsOpen() is exactly `m_image != nullptr`.)
 	if (m_image)
 		m_image->InvalidateCtorNames();
+	// …AND THE QUERY'S SOURCES, filed by name the same way — filed again here, at the rename: they are looked up from
+	// every query's thread. Only the ctors were told, so a renamed register was refused by every query under its new
+	// name and its old (2026-12-17). The factory is the one RegisterSource files into — an external report's is its host's.
+	if (ibQueryableFactory* const factory = GetSourceFactory())
+		factory->RebuildNames();
 }
 
 bool ibMetaData::IsRegisterCtor(const ibString& className) const

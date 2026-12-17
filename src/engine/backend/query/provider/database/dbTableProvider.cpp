@@ -2893,11 +2893,21 @@ static void ibHoldWrite(ibDbTableProvider& provider, const ibDataQuerySpec& spec
 		}
 	}
 	else {
+		// ⭐ A COLUMN IS ASKED OF THE SOURCE ONCE A WRITE, not once a row: the rows name the same columns, and a register
+		// builds its whole list for every question. Asked per field of every row, it was 58% of a held write over a
+		// year of postings (sampler, 2026-12-17).
+		std::map<ibString, bool> keying;   // a column's name → whether it keys
 		for (const ibWriteRow& row : spec.m_writeRows) {
 			ibLockItem key = ibLockItem::ForNamespace(ibEmptyString, mode);
-			for (const auto& [column, value] : row)
-				if (ibIsLockField(*spec.m_queryable, column))
+			for (const auto& [column, value] : row) {
+				if (column == nullptr)
+					continue;
+				auto [known, first] = keying.try_emplace(column->GetName());
+				if (first)
+					known->second = ibIsLockField(*spec.m_queryable, column);
+				if (known->second)
 					key.keyFields.emplace_back(column->GetName(), value);
+			}
 			take(std::move(key));
 		}
 	}
@@ -5264,10 +5274,8 @@ std::shared_ptr<void> ibDbTableProvider::ExecuteLock(const ibDataQuerySpec& spec
 		inTransaction        = scope->IsActiveTransaction();
 		transactionIsTheLock = inTransaction && scope->GetDialect().m_rowLockSuffix.IsEmpty();
 	}
-	if (spec.m_lock && !inTransaction)
-		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::NoTransaction,
-			_("LOCK holds until the transaction ends, and no transaction is open: begin one "
-			"before the query that locks, or hand the query a TempDataManager to hold it"));
+	// ⭐ OUTSIDE A TRANSACTION A LOCK IS THE CALLER'S, held while its query runs (Max, 2026-12-17: "no transaction —
+	// you lock while that query runs"); inside one it is the transaction's too, to its end. It was refused outside one.
 	if (transactionIsTheLock)
 		return std::make_shared<ibLockHandle>();   // holds nothing: the transaction does
 	ibLockManager* const manager = ibApplicationInstance::GetLockManager();
@@ -5275,21 +5283,28 @@ std::shared_ptr<void> ibDbTableProvider::ExecuteLock(const ibDataQuerySpec& spec
 		ibBackendLockException::Throw(ibBackendLockException::Kind::NoManager, _("Lock manager not initialised"));
 
 	std::vector<ibLockItem> items = keys;
+	const ibString path = meta->GetDocPath();
+	const ibString synonym = meta->GetSynonym();
+	std::map<ibString, std::shared_ptr<const ibBackendQueryColumn>> fields;   // a key's field, asked of the source once for every key
 	for (ibLockItem& item : items) {
-		item.namespaceName = meta->GetDocPath();
-		item.objectName    = meta->GetSynonym();
+		item.namespaceName = path;
+		item.objectName    = synonym;
 		// ⭐ A KEY IS THE VALUE AS ITS FIELD HOLDS IT — brought to the field's type as a written value is when it is set
 		// (a number rounded to the field's scale): a LOCK's `Price = &P` with more digits than the field, or of another
 		// kind, keyed apart from the row a writer of it holds. A field no column of the table is named by keys as given.
 		// A range's bounds stay as written: one rounded inward (`> 1.006` to `> 1.01`) leaves out a value it holds.
-		for (auto& [name, value] : item.keyFields)
-			if (const std::shared_ptr<const ibBackendQueryColumn> column = queryable->ResolveColumnByName(name))
-				value = ibValueTypeDescription::AdjustValue(column->GetTypeDesc(), std::move(value), queryable->GetMetaData());
+		for (auto& [name, value] : item.keyFields) {
+			auto [known, first] = fields.try_emplace(name);
+			if (first)
+				known->second = queryable->ResolveColumnByName(name);
+			if (known->second != nullptr)
+				value = ibValueTypeDescription::AdjustValue(known->second->GetTypeDesc(), std::move(value), queryable->GetMetaData());
+		}
 	}
 	ibLockOptions options;
 	options.timeoutMs = kLockWaitMs;
 	const std::shared_ptr<ibTransactionTicket> ticket = std::make_shared<ibLockHandle>(manager->Acquire(items, options));
-	if (spec.m_lock)
+	if (spec.m_lock && inTransaction)
 		ibConnectionScope(spec.m_holder)->AddTicket(ticket);
 	return ticket;
 }

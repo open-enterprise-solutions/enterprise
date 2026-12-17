@@ -30,6 +30,11 @@ A folder in `examples/` with an `infobase.conf` and its database. The nightly pa
 The database is named `sys.fdb`, in lower case: Linux tells the cases apart. A base saved before OES-RPC 1.0 (2026-10-26)
 does not open and fails the whole nightly, so it does not carry an `infobase.conf`.
 
+A base too big for git (GitHub takes no file over 100 MB) is kept as its unload instead, `database.osv` (the studio's
+Administration → Save): the nightly makes its `sys.fdb` with the package's own studio, `appstudio --file=<folder>
+--load-database=<folder>/database.osv`, and packs that. `examples/fb_test_buh` is one: 308 MB as a base, 6.6 MB unloaded.
+To change it, open a base made from it, change it, and save the unload over the file.
+
 ## Setting it up — Google Cloud, e2-micro
 
 1. **The machine:** Compute Engine → e2-micro in `us-west1`, `us-central1` or `us-east1` (the free tier's

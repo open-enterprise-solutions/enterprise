@@ -21,10 +21,11 @@
 // bases could speak one language only, the first base's (ibApplicationHost::InitLocale). The engine's words -
 // refusals, captions, the lines of its windows - now come through ibDictionary: ONE language is ONE set of
 // catalogs (ibMsgCatalog, a gettext .po each), loaded once and kept for the process, and the language a call
-// speaks in is the thread's - the set the SOURCE installed by the backend answers (that of the base the
-// thread works for, ibApplicationInstance::GetDictionary), else the process's (SetProcessLanguage: InitLocale's word,
-// or a client's --locale). Core knows no base: the source is a callback, the way ibDateTime::Now() takes its
-// distance - and it answers a set, not a name, so a translation copies no string on its way.
+// speaks in is the thread's - the set the SOURCE installed by the backend answers (that of the session the
+// thread works for - its user's language, else its base's: ibSession::GetDictionary; with no session, the base's),
+// else the process's (SetProcessLanguage: InitLocale's word, or a client's --locale). Core knows no base: the
+// source is a callback, the way ibDateTime::Now() takes its distance - and it answers a set, not a name, so a
+// translation copies no string on its way.
 //
 // A set does not change once made: the domains are declared (AddDomain) before any language is asked for,
 // and what the readers hold - a pointer to a set, the strings in it - stays valid for the process.

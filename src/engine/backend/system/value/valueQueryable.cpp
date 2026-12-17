@@ -37,9 +37,10 @@ namespace {
 // ⭐⭐ AT THE ADDRESS THE COMPILER WORKED OUT — no search at all.
 //
 // The lambda body's own instruction says `frame, cell`, and that is verbatim how the INVOKED lambda
-// addresses the same value: `CapturedAt(k)` IS depth k+1 for the call duration
-// (procUnitLambda.h, the OPER_CALL_LAMBDA shim). So the fold reads what the interpreter would read,
-// by the same coordinates, with nothing to look up.
+// addresses the same value: `FrameAt(k)` IS depth k+1 for the call duration — the frames it took, then
+// its module's (procUnitLambda.h, Execute). So the fold reads what the interpreter would read, by the
+// same coordinates, with nothing to look up. It read the taken frames alone, and a value further out —
+// the module's, the global context's `SessionParameters` — was not found (2026-12-17).
 //
 // What this replaces ran on every fold: for each captured frame, for each local of its function, a
 // case-insensitive compare of the name. Two nested loops and a string compare to re-derive a number
@@ -49,7 +50,7 @@ bool ResolveCapturedAt(const ibValueFunction* fn, long frame, long slot, ibValue
 	const long k = frame - 1;   // frame 1 = the context the lambda was written in
 	if (k < 0)
 		return false;
-	const ibRunContext* const ctx = fn->CapturedAt((size_t)k);
+	const ibRunContext* const ctx = fn->FrameAt((size_t)k);
 	if (ctx == nullptr || ctx->m_pRefLocVars == nullptr)
 		return false;
 	if (slot < 0 || slot >= ctx->GetLocalCount() || ctx->m_pRefLocVars[slot] == nullptr)
@@ -86,9 +87,22 @@ bool ResolveCapturedByName(const ibValueFunction* fn, const ibString& name, ibVa
 	return false;
 }
 
+// The members a Param reads off the value at its address (its m_path — lambdaQueryAST.cpp, OPER_GET_A), in order —
+// through the interpreter's own read of `a.b` (GetPropValue): a member that is not there, or not readable, is the run's
+// refusal in the run's words, not a reason to read the table into memory and let the rows find it.
+void ResolveMembers(ibValue& value, const std::vector<ibString>& path)
+{
+	for (const ibString& member : path) {
+		ibValue next;
+		GetPropValue(next, value, member);
+		value = next;
+	}
+}
+
 // Collect every Param node of the recorded AST into the captured-value map
 // (resolved AT FOLD TIME — the chain is built and consumed in one expression,
-// so the values cannot drift). False = some capture did not resolve -> RAM.
+// so the values cannot drift). False = some capture did not resolve -> RAM; a member
+// of one that did resolve, and is not there, is the run's refusal (ResolveMembers).
 bool CollectCaptured(const ibQueryAstExpr& e, const ibValueFunction* fn,
                      std::map<ibString, ibValue>& out)
 {
@@ -97,10 +111,13 @@ bool CollectCaptured(const ibQueryAstExpr& e, const ibValueFunction* fn,
 			return true;
 		ibValue v;
 		// The coordinate first — a capture is always at least one frame out, so a zero frame means
-		// this node never had one (see queryAST.h) and the name is all there is.
-		if (!(e.m_capturedFrame > 0 && ResolveCapturedAt(fn, e.m_capturedFrame, e.m_capturedSlot, v))
-			&& !ResolveCapturedByName(fn, e.m_paramName, v))
+		// this node never had one (see queryAST.h) and the name is all there is. A name is one local:
+		// a chain of members comes with its coordinates or not at all.
+		const bool found = (e.m_capturedFrame > 0 && ResolveCapturedAt(fn, e.m_capturedFrame, e.m_capturedSlot, v))
+			|| (e.m_path.empty() && ResolveCapturedByName(fn, e.m_paramName, v));
+		if (!found)
 			return false;
+		ResolveMembers(v, e.m_path);
 		out.emplace(e.m_paramName, v);
 		return true;
 	}
@@ -778,7 +795,8 @@ namespace {
 // Param's name. The tree is the core's and holds constants as the text writes them, so a run's value
 // (a reference among them) is not put in it.
 //
-// False = something is not readable from here, and the caller leaves the filter to the loop.
+// False = something is not readable from here, and the caller leaves the filter to the loop. A member the value
+// does not have is the refusal the loop's first row would make, made here (ResolveMembers).
 bool CollectCaptured(const ibQueryAstExpr& e, const ibRunContext* frame, std::map<ibString, ibValue>& out)
 {
 	if (e.m_kind == ibQueryAstExprKind::Param) {
@@ -791,7 +809,9 @@ bool CollectCaptured(const ibQueryAstExpr& e, const ibRunContext* frame, std::ma
 		const ibValue* const cell = frame->m_pRefLocVars[e.m_capturedSlot];
 		if (cell == nullptr)
 			return false;
-		out.emplace(e.m_paramName, *cell);
+		ibValue v = *cell;
+		ResolveMembers(v, e.m_path);
+		out.emplace(e.m_paramName, v);
 		return true;
 	}
 	const ibQueryAstExprPtr* children[] = { &e.m_arg, &e.m_lhs, &e.m_rhs, &e.m_low, &e.m_high, &e.m_else };

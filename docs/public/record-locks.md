@@ -42,23 +42,26 @@ SELECT Product, Warehouse, QuantityBalance
 FROM AccumulationRegister.Stock.Balance(, Product IN (SELECT Product FROM Goods))
 ```
 
-- **A statement of the package:** `LOCK [SHARED] [<name>] FROM <table> { JOIN <table> ON … } [WHERE …]`.
+- **A statement of the package:** `LOCK [SHARED] FROM <table> { JOIN <table> ON … } [WHERE …]`.
   It takes its locks where it stands; what is read after it is read under it. Exclusive unless `SHARED`.
-  It answers with the number of keys it holds.
-- **It lives until the transaction ends** - committed or rolled back; an `UNLOCK` of it lets go there too.
-  Without a transaction and without a manager it is refused.
-- **A manager holds it longer.** A query given a `TempDataManager` (its `TempDataManager` property) leaves
-  the lock to the manager alone: past the commit, with no transaction at all, through every query the
-  manager is given to - until `Close()`, an `UNLOCK <name>` in any of them, or the manager is gone.
+  It answers with the number of keys it holds. It has no name.
+- **In a transaction it lives until the transaction ends** - committed or rolled back. Nothing lets it go
+  earlier.
+- **Outside a transaction it lives while its query runs** - the package's statements after it read under it,
+  and it is let go when the query ends. A `TempDataManager` keeps temporary tables, never a lock.
+- **A check that reads a balance locks it first, in the transaction that writes**: posting, a write-off of
+  lots, a reserve, a credit limit. Lock by the keys the check reads - the warehouse and the items - so two
+  people posting different goods do not wait for each other.
 
   ```
-  Manager = New TempDataManager();
-  Q = New Query("LOCK Held FROM AccumulationRegister.Stock WHERE Product = &Product");
-  Q.SetParameter("Product", Product);
-  Q.TempDataManager = Manager;
-  Q.Execute();
-  // ... the stock of Product stays locked while Manager holds it
-  Manager.Close();
+  BeginTransaction();
+  Q = New Query("LOCK FROM AccumulationRegister.Stock WHERE Warehouse = &Warehouse AND Item IN (&Items);
+                |SELECT Item, QuantityBalance FROM AccumulationRegister.Stock.Balance(, Warehouse = &Warehouse AND Item IN (&Items))");
+  Q.SetParameter("Warehouse", Warehouse);
+  Q.SetParameter("Items", Items);
+  Balances = Q.Execute().Unload();
+  // ... check and write: nobody changes these balances until the transaction ends
+  CommitTransaction();
   ```
 - **A report holds it until the report is built** - from the prepare, with no transaction; others wait while
   it builds. A dynamic list's query takes none.
@@ -171,9 +174,9 @@ from s in Data.AccumulationRegisters.Stock.Balance
   decimals locks `1.01`.
 - A value is told apart by its hash - a number by its value, `1` and `1.0` alike - so two different values
   may, rarely, count as one: more may be locked, never less.
-- `UNLOCK` lets go of a manager's lock at once; a lock the transaction holds lives to its end.
-- A manager's lock outlives the transaction by design: a manager forgotten in a long-lived variable holds
-  its records until it is closed or gone.
+- No lock outlives its holder: the transaction, or with none the query. There is no `UNLOCK`, and a lock
+  outside a transaction protects only the reads of its own query - a check and the write it guards belong in
+  one transaction.
 - A record set keeps no version: one read outside a transaction, changed and written over a newer write,
   replaces it. Read it in the transaction that writes it - with `LockForUpdate` to change it.
 - A conflict is found at saving, not prevented at opening: a person can edit an object someone else holds

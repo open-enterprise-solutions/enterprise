@@ -548,17 +548,16 @@ using ibQuerySelectPtr = std::shared_ptr<ibQuerySelect>;
 
 // ==========================================================================
 // ⭐⭐ LOCK — THE PACKAGE'S FIFTH OPERATOR (Max, 2026-11-26): INTO makes, DROP releases, ONTO names, LINK relates,
-// LOCK holds — and UNLOCK lets go of what it held by name.
+// LOCK holds.
 //
-//     LOCK [SHARED] [<name>] FROM <table | its virtual table(…)> [AS a] { JOIN <table> [AS b] ON … } [WHERE …]
-//     UNLOCK <name>
+//     LOCK [SHARED] FROM <table | its virtual table(…)> [AS a] { JOIN <table> [AS b] ON … } [WHERE …]
 //
-// The name is not ONTO's: ONTO names a select's RESULT, and a lock returns none; and FROM, not ON, stands before the
-// tables, as a select's — ON is a join's (Max, 2026-11-26).
+// FROM, not ON, stands before the tables, as a select's — ON is a join's (Max, 2026-11-26).
 //
-// It holds VALUES of every table it names — the fields its WHERE and ON tie to a value — until the transaction ends
-// (with a TempDataManager: while the manager holds it), or, named, until an UNLOCK of that name. A step like LINK: it
-// takes its locks where it stands, and what the package
+// It holds VALUES of every table it names — the fields its WHERE and ON tie to a value — until the transaction ends;
+// outside a transaction, while the query runs (Max, 2026-12-17: "as a managed lock, only within the query" — nothing
+// lets one go earlier, and nothing keeps one past its query: the UNLOCK, the lock's name and a TempDataManager holding
+// it across queries are gone). A step like LINK: it takes its locks where it stands, and what the package
 // reads after it is read under it. A lock is the query's own semantics, never an object written beside the query:
 // such an object said the table and the fields a second time, and the two drifted apart without a word.
 //
@@ -575,7 +574,6 @@ struct ibQueryAstLock
 	// `IN` key the values, the rest narrows nothing; null = the whole tables). A select, so the query constructor's Tables, Links and Conditions tabs edit it and its names are
 	// checked as a select's (Max, 2026-11-26: a LOCK allows joins and conditions, not fields, groups, order or totals).
 	ibQuerySelectPtr            m_select;
-	ibString                    m_name;    // LOCK <name> FROM — what an UNLOCK lets it go by; empty = held to its holder's end
 };
 
 // ==========================================================================
@@ -589,9 +587,9 @@ struct ibQueryAstLock
 //   * the returned array is HETEROGENEOUS by position: a plain select yields its table, a
 //     select-into-temp yields the row count.
 //
-// A statement is a select (possibly INTO a temp table), a drop, a link, a lock or an unlock. The drop
+// A statement is a select (possibly INTO a temp table), a drop, a link or a lock. The drop
 // exists because a package's temp tables live for the WHOLE package: releasing early inside a long
-// package has to be sayable out loud rather than left to scope — and the unlock says the same of a lock.
+// package has to be sayable out loud rather than left to scope.
 // ==========================================================================
 struct ibQueryAstStatement
 {
@@ -600,9 +598,6 @@ struct ibQueryAstStatement
 
 	// …OR A LOCK, a step like LINK (ibQueryAstLock): it holds what it names where it stands.
 	std::shared_ptr<ibQueryAstLock> m_lock;
-	// …OR AN UNLOCK — let go of a lock a LOCK named (`LOCK <name> FROM`) now: this package's, or one a TempDataManager holds
-	// for an earlier query. Its own word: DROP reads as a table's (Max, 2026-11-26).
-	ibString         m_unlock;
 
 	// ⭐⭐ …OR A LINK, WHICH IS A STEP LIKE THE OTHER TWO. `LINK A INNER JOIN B ON …` RECONCILES two
 	// named selections that already ran: rows on either side that found no partner are dropped, and
@@ -622,7 +617,6 @@ struct ibQueryAstStatement
 	bool IsDrop() const { return !m_dropTemp.IsEmpty(); }
 	bool IsLink() const { return m_linkIndex >= 0; }
 	bool IsLock() const { return m_lock != nullptr; }
-	bool IsUnlock() const { return !m_unlock.IsEmpty(); }
 };
 
 // ⭐⭐ A LINK BETWEEN TWO NAMED RESULTS — and it belongs to the PACKAGE, not to any statement in it.

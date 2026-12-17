@@ -41,6 +41,7 @@
 
 #include "backend/composition/drivers/compositionDriver.h"   // a DRIVER needs the contract, not the composer
 
+#include <algorithm>
 #include <vector>
 
 // ==========================================================================
@@ -205,7 +206,7 @@ private:
 // ⭐⭐ THE COLUMN AXIS IS SETTLED BEFORE THE FIRST ROW. The cells of the ROOT heading arrive first,
 // so by the time any row is written every column it can land in already exists, IN THIS ORDER —
 // which is why a printed cross-table carries its total column leftmost, ahead of the values. Kept in
-// arrival order and never sorted: the order IS the axis.
+// arrival order: the fold sends a grouping's values in the grouping's order, and the order IS the axis.
 // ==========================================================================
 class BACKEND_API ibCrossComposeDriver : public ibComposedDriverBase
 {
@@ -213,11 +214,20 @@ public:
 	const std::vector<ibComposedNode>& Rows() const { return m_rows; }
 	const std::vector<ibComposedNode>& Axis() const { return m_axis; }
 
+	// How many of Axis() stand under the first `rows` of Rows(), the root heading's included. A cell comes under the
+	// row whose heading came before it, so a reader that keeps only the first rows keeps exactly these: a cell is the
+	// crossing of a row and a column, and cutting the axis by its own count cut the rows' cells off in the middle.
+	std::size_t AxisUnder(std::size_t rows) const
+	{
+		return static_cast<std::size_t>(std::upper_bound(m_axisRows.begin(), m_axisRows.end(), rows) - m_axisRows.begin());
+	}
+
 	void OnOutputBegin(const ibCompositionOutputInfo& info) override
 	{
 		ibComposedDriverBase::OnOutputBegin(info);
 		m_rows.clear();
 		m_axis.clear();
+		m_axisRows.clear();
 	}
 	void OnGroupBegin(const ibCompositionLine& line, const std::vector<ibValue>& values) override
 	{
@@ -240,11 +250,13 @@ public:
 	void OnColumn(const ibCompositionLine& line, const std::vector<ibValue>& values) override
 	{
 		m_axis.push_back(Node(line, values, /*heading*/ line.m_kind != ibSelectorNodeKind::Detail));
+		m_axisRows.push_back(m_rows.size());
 	}
 
 private:
 	std::vector<ibComposedNode> m_rows;
 	std::vector<ibComposedNode> m_axis;
+	std::vector<std::size_t>    m_axisRows;   // m_axis[i] came when Rows() held this many
 };
 
 #endif

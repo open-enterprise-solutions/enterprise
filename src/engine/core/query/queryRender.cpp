@@ -421,13 +421,13 @@ ibString RenderSelect(const ibQuerySelect& select, int indent)
 	const ibString itemSep = ibT(",\n") + item;   // one item per line
 	ibString out;
 
-	// ORDER AS THE PARSER READS IT: TOP first, then DISTINCT (queryParser.cpp,
-	// ParseSelectCore — T-SQL order). Writing them the other way round produces
+	// ORDER AS THE PARSER READS IT: FIRST first, then DISTINCT (queryParser.cpp,
+	// ParseSelectCore). Writing them the other way round produces
 	// text this very language cannot read back, which is the one failure a
-	// round trip must never have.
+	// round trip must never have. The limit is written FIRST, the language's word (TOP is read too).
 	out += pad + Kw(ibQueryKeyword::Select);
 	if (select.m_allowed)  out += ibT(" ") + Kw(ibQueryKeyword::Allowed);
-	if (select.m_top > 0)  out += ibString::Format(ibT(" %s %ld"), Kw(ibQueryKeyword::Top), select.m_top);
+	if (select.m_top > 0)  out += ibString::Format(ibT(" FIRST %ld"), select.m_top);
 	if (select.m_distinct) out += ibT(" ") + Kw(ibQueryKeyword::Distinct);
 
 	if (select.m_selectAll || select.m_projections.empty()) {
@@ -692,16 +692,14 @@ static ibString RenderLinkSection(const ibQueryPackage& package, int firstLink)
 	return wroteOne ? out : ibString();
 }
 
-// ⭐⭐ A LOCK, WRITTEN AS A SELECT'S FROM AND WHERE ARE — the keyword and its name on the first line (`LOCK Held`: what
-// an UNLOCK further down releases it by), FROM and the tables under it, the joins and the key after.
+// ⭐⭐ A LOCK, WRITTEN AS A SELECT'S FROM AND WHERE ARE — the keyword on the first line, FROM and the tables under it,
+// the joins and the key after.
 static ibString RenderLock(const ibQueryAstLock& lock)
 {
 	const ibString item = ibT("\t");
 	ibString out = Kw(ibQueryKeyword::Lock);
 	if (lock.m_mode == ibQueryLockModeAst::Shared)
 		out += ibT(" ") + Kw(ibQueryKeyword::Shared);
-	if (!lock.m_name.IsEmpty())
-		out += ibT(" ") + lock.m_name;
 	// The tables, their links and the key — and nothing else the select may carry: the query constructor keeps a
 	// statement's fields behind a LOCK, as it keeps a query behind a DROP, so a kind chosen by mistake is undone whole.
 	const ibQuerySelect& held = *lock.m_select;
@@ -729,8 +727,6 @@ ibString ibRenderQueryPackage(const ibQueryPackage& package)
 			text = RenderLinkSection(package, statement.m_linkIndex);
 		else if (statement.IsLock())
 			text = RenderLock(*statement.m_lock);
-		else if (statement.IsUnlock())
-			text = Kw(ibQueryKeyword::Unlock) + ibT(" ") + statement.m_unlock;
 		else if (statement.m_select)
 			text = RenderSelect(*statement.m_select, 0);
 		// A statement with nothing to say — a link section still being filled — writes nothing at all,

@@ -148,8 +148,23 @@ bool ibHomePageView::OnCreate(ibDocument* doc, long /*flags*/)
 
 	const ibHomePageDescription& description = homeDoc->GetDescription();
 
-	const std::vector<ibHomePageItem> leftItems = description.GetShownItems(eHomePageColumn_Left);
-	const std::vector<ibHomePageItem> rightItems = description.GetShownItems(eHomePageColumn_Right);
+	// ⭐ A PERSON IS SHOWN WHAT THEIR ROLES LET THEM OPEN — the question the navigation panel asks of every object it
+	// lists (AccessRight_Show), asked of a cell's form before the columns are laid out. The page is ONE for the
+	// application, so a page of desks, one per job, was every desk to every person: the ones their roles deny stood
+	// as «Form is not available», each with an access error in the messages (2026-12-17). A form that is not found
+	// still stands, saying so — that is the author's to see.
+	const auto shownTo = [this, homeDoc](const std::vector<ibHomePageItem>& items) {
+		std::vector<ibHomePageItem> shown;
+		for (const ibHomePageItem& item : items) {
+			const ibValueMetaObjectFormBase* const metaForm = FindItemForm(item, homeDoc);
+			if (metaForm == nullptr || metaForm->AccessRight_Show())
+				shown.push_back(item);
+		}
+		return shown;
+	};
+
+	const std::vector<ibHomePageItem> leftItems = shownTo(description.GetShownItems(eHomePageColumn_Left));
+	const std::vector<ibHomePageItem> rightItems = shownTo(description.GetShownItems(eHomePageColumn_Right));
 
 	if (description.IsTwoColumns() && !leftItems.empty() && !rightItems.empty()) {
 		m_columns.push_back(OpenColumn(leftItems, homeDoc));

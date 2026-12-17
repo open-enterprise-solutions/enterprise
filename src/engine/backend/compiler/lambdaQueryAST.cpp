@@ -139,7 +139,7 @@ bool ClaimsItsSlot(short oper)
 	case OPER_GT: case OPER_LE: case OPER_GE:
 	case OPER_AND: case OPER_OR: case OPER_NOT:
 	case OPER_ADD: case OPER_SUB: case OPER_MULT: case OPER_DIV: case OPER_MOD:
-	case OPER_GET_A: case OPER_LET: case OPER_CONST:
+	case OPER_GET_A: case OPER_GET_SCOPE: case OPER_LET: case OPER_CONST:
 	case OPER_CALL: case OPER_CALL_METHOD: case OPER_CALL_LINQ: case OPER_CALL_LAMBDA:
 	case OPER_GET_ARRAY:
 		return true;
@@ -218,22 +218,38 @@ ibQueryAstExprPtr NodeOf(const CodeCur& c, const ibByteUnit& code, int depth)
 		return e;
 	}
 
-	// A member read: the receiver is the chain so far, the name is the next segment. A member of
-	// anything but the row is not a column — it is a value the query cannot see.
-	case OPER_GET_A: {
+	// A member read: the receiver is the chain so far, the name is the next segment. A member of the row is a column;
+	// a member of a value from outside is that value still.
+	case OPER_GET_A:
+	case OPER_GET_SCOPE: {
 		const long nameIdx = (long)code.m_param3.m_numIndex;
 		if (nameIdx < 0 || (size_t)nameIdx >= c.bc.m_listConst.size())
 			return c.Refuse(ibT("a member read with no name"), code.m_numString);
 
 		ibQueryAstExprPtr owner = ResolveSlot(c, code.m_param2, depth + 1);
 		if (!owner) return nullptr;
-		if (owner->m_kind != ibQueryAstExprKind::Column)
-			return c.Refuse(ibT("a field of a captured value; only a plain captured value travels"),
-				code.m_numString);
+		const ibString member = c.bc.m_listConst[(size_t)nameIdx].GetString();
+
+		// ⭐ ONE PARAMETER, READ OFF THE VALUE AT THE LAMBDA'S ADDRESS MEMBER BY MEMBER — `Limits.Max`, and
+		// `SessionParameters.Company` in a role's restriction, the way the guides write it (access-rights.md). The fold
+		// reads it once per query (valueQueryable.cpp, CollectCaptured). A bare `SessionParameters` is a member too: of
+		// the binding that provides it (OPER_GET_SCOPE), which the text does not write and the name leaves out.
+		if (owner->m_kind == ibQueryAstExprKind::Param) {
+			auto e = ibQueryAstExpr::Make(ibQueryAstExprKind::Param);
+			e->m_capturedFrame = owner->m_capturedFrame;
+			e->m_capturedSlot  = owner->m_capturedSlot;
+			e->m_path = owner->m_path;
+			e->m_path.push_back(member);
+			e->m_paramName = oper == OPER_GET_SCOPE ? member : owner->m_paramName + ibT(".") + member;
+			e->m_col = code.m_numString;
+			return e;
+		}
+		if (owner->m_kind != ibQueryAstExprKind::Column || oper == OPER_GET_SCOPE)
+			return c.Refuse(ibT("a member of a value the query cannot see"), code.m_numString);
 
 		auto e = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
 		e->m_path = owner->m_path;
-		e->m_path.push_back(c.bc.m_listConst[(size_t)nameIdx].GetString());
+		e->m_path.push_back(member);
 		e->m_col = code.m_numString;
 		return e;
 	}

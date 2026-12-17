@@ -58,6 +58,23 @@ class Questions(PageTest):
             self.assertEqual(saved.read(), b'figures')
         self.assertEqual(self.answered(), [{'Done': True}])
 
+    def test_the_place_is_asked_before_the_file_is_made_and_the_file_is_taken_there(self):
+        # The studio's Save database file: the place first (Name alone), the unload made, then taken to that place
+        # (File and the Place answered) — no second dialog.
+        def no_save_picker(page):
+            page.add_init_script("Object.defineProperty(window, 'showSaveFilePicker', { value: undefined })")
+        page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': FILE, 'Name': 'database.osv'},
+                           'thenRequest': {'Kind': FILE, 'File': 'tmp7'},
+                           'files': {'tmp7': {'name': 'database.osv', 'bytes': list(b'unload')}}}, before=no_save_picker)
+        page.get_by_text('database.osv').wait_for()
+        with page.expect_download() as download:
+            self.press('Save')
+        self.assertEqual(download.value.suggested_filename, 'database.osv')
+        with open(download.value.path(), 'rb') as saved:
+            self.assertEqual(saved.read(), b'unload')
+        page.wait_for_function("window.fake.calls.filter((call) => call.method === 'respond').length === 2")
+        self.assertEqual(self.answered(), [{'Place': '1'}, {'Done': True}])
+
     def test_a_file_of_the_person_s_goes_up_and_is_answered_by_its_id(self):
         page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': FILE, 'NodeChildren': [
             {'Title': 'Text', 'Mask': '*.txt'}]}})

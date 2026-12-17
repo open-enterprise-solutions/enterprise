@@ -393,8 +393,11 @@ instead, a base an application server serves `--address=oes://server[:port]/<bas
 `--address=` its link as the browser shows it (`https://server/<base>/`); the full list is
 `ibAppClient::OnInitCmdLine` (`frmclient/app.h`, the thin client's program both derive from, reads it into `appData`:
 `address`, `trusted`, `file`, `srv`, `dbport`, `db`, `user`, `password`, `ibuser`, `ibpwd`, `locale`; the application
-adds `--debug`). A password is better handed on stdin, as the launcher does (`core/launchTicket.h`): every process of
-the machine can read one on the command line, and the journal says the flag was there.
+adds `--debug`, the studio `--load-database=<unload>`: the base of `--file` made from an unload, nothing shown, exit 0 or
+1 — how the nightly makes `examples/fb_test_buh`, kept as its `database.osv`). **The application's account is `--ibuser` / `--ibpwd`**; `--user` / `--password` are the database
+server's, and given for a file base they log nobody in — the login window comes up. A password is better handed on
+stdin, as the launcher does (`core/launchTicket.h`): every process of the machine can read one on the command line,
+and the journal says the flag was there.
 
 ### The MCP server — how an assistant reaches the platform
 

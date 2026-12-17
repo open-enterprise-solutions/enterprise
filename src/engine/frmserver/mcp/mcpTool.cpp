@@ -2566,7 +2566,11 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 		// same way (`expected 4, got 7`) before the set below was reached: promised in form_set's
 		// description, and never once taken (measured 2026-09-28, putting a column under an option).
 		const bool bySet = asked && asked->Kind() == ibDataKind::Array;
-		const ibString word = byNumber || bySet ? ibString() : ibMcpValueArgument().Text(params);
+		// …AND ANY OTHER KIND IS NO WORD AT ALL. A `true` sent to a property of Auto / No / Yes was read as text the
+		// same way and came back as `ibDataValue: wrong value kind (expected 4, got 1)` (measured 2026-12-17, a
+		// field's HorizontalStretch). Not read as one, it matches nothing and is refused below with the list.
+		const bool byWord = asked && (asked->Kind() == ibDataKind::String || asked->Kind() == ibDataKind::Empty);
+		const ibString word = byWord ? ibMcpValueArgument().Text(params) : ibString();
 
 		// TWO VOCABULARIES FOR ONE VALUE — the inspector reads "Within second",
 		// the language writes `WithinSecond`, and type_members answers with the
@@ -2646,7 +2650,7 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 		// ⭐ NOTHING CHOSEN, WHERE THE PROPERTY HAS THAT TO SET (SingleOrNone) — an empty value clears it, with the node
 		// the inspector sends for its emptied text: no id. A list that has no "none" (an enumeration, Single) is refused
 		// below as any word it does not know is.
-		if (mode == ibPropertyChoiceMode::SingleOrNone && asked && !byNumber && !bySet && word.IsEmpty()) {
+		if (mode == ibPropertyChoiceMode::SingleOrNone && byWord && word.IsEmpty()) {
 
 			if (!ibPropertyGate::SetValue(property->GetPropertyObject(), property, ibDataValue::Int(ibNOT_FOUND), &refusal))
 				return false;
@@ -2680,9 +2684,16 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 			return true;
 		}
 
+		// ⭐ THE NAME FIRST, THE LABEL BESIDE IT. The label is in the studio's language, and a caller that met
+		// "Неперіодичний, У межах дня" could not tell what to send back from a studio of another language: the name
+		// (WithinDay) is the same in every one (2026-12-17, the demo's exchange rates).
 		ibString allowed;
-		for (unsigned int index = 0; index < choices.GetCount(); ++index)
-			allowed << (allowed.IsEmpty() ? ibT("") : ibT(", ")) << choices.GetLabel(index);
+		for (unsigned int index = 0; index < choices.GetCount(); ++index) {
+			const ibString choiceName = choices.GetName(index), choiceLabel = choices.GetLabel(index);
+			allowed << (allowed.IsEmpty() ? ibT("") : ibT(", ")) << (choiceName.IsEmpty() ? choiceLabel : choiceName);
+			if (!choiceName.IsEmpty() && !choiceLabel.IsEmpty() && !same(choiceName, choiceLabel))
+				allowed << ibT(" (") << choiceLabel << ibT(")");
+		}
 
 		// AND WHEN THERE IS NOTHING TO OFFER, SAY THAT INSTEAD. An empty list means the
 		// application holds nothing of the kind yet — "takes one of: " with nothing after the

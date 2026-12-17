@@ -48,6 +48,7 @@ void ibQueryableFactory::Unregister(ibQueryableSourceDescriptor* descriptor)
 {
 	if (descriptor == nullptr)
 		return;
+	// The key is computed from the name it answers now — filed under it at the rename (RebuildNames).
 	const ibString key = Key(descriptor->GetNamespace(), descriptor->GetName());
 	auto it = m_descriptors.find(key);
 	if (it != m_descriptors.end() && it->second == descriptor) {   // same pointer only
@@ -61,6 +62,28 @@ void ibQueryableFactory::Clear()
 	m_descriptors.clear();   // non-owning: just drops references
 	m_byTableId.clear();
 	m_tableIdOfKey.clear();
+}
+
+// ⭐ AN ENTRY WHOSE NAME DID NOT MOVE KEEPS ITS PLACE; a moved one is filed under its new name if that is free. So a
+// source registered under the new name after the rename (an object created with the name the rename freed, then
+// renamed away or deleted) is not pushed out by the one that moved there — the later registration wins, as Register
+// itself rules. Measured on 2026-12-17: `Ledger` renamed `ContinentalLedger` was refused by every query under both names.
+void ibQueryableFactory::RebuildNames()
+{
+	std::vector<std::pair<ibString, ibQueryableSourceDescriptor*>> moved;
+	for (auto it = m_descriptors.begin(); it != m_descriptors.end();) {
+		const ibString key = Key(it->second->GetNamespace(), it->second->GetName());
+		if (key == it->first) {
+			++it;
+			continue;
+		}
+		moved.emplace_back(key, it->second);
+		UnindexById(it->first);
+		it = m_descriptors.erase(it);
+	}
+	for (const std::pair<ibString, ibQueryableSourceDescriptor*>& entry : moved)
+		if (m_descriptors.emplace(entry.first, entry.second).second)
+			IndexById(entry.first, entry.second);
 }
 
 // The id is the one the walk reads — the descriptor's own queryable, asked with no arguments and held only to be asked.

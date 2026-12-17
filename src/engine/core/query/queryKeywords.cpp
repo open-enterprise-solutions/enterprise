@@ -35,7 +35,6 @@ static const ibQueryKeyWordEntry s_queryKeyWordsEN[] =
 	{ ibQueryKeyword::Index,    ibT("INDEX")    },
 	{ ibQueryKeyword::Lock,     ibT("LOCK")     },
 	{ ibQueryKeyword::Shared,   ibT("SHARED")   },
-	{ ibQueryKeyword::Unlock,   ibT("UNLOCK")   },
 	{ ibQueryKeyword::Totals,   ibT("TOTALS")   },
 	{ ibQueryKeyword::Hierarchy,    ibT("HIERARCHY")     },
 	{ ibQueryKeyword::HierarchyOnly,ibT("HIERARCHYONLY") },
@@ -297,6 +296,7 @@ ibString ibAllQueryKeywords()
 	// `ROLE` and the words of a role (`<expr> ROLE PERIOD 1 AS …`). Painted as words, still free as names —
 	// the painter matches the case they are written in, so a field called `Period` stays a name to the eye too.
 	out += ibT(" ROLE");
+	out += ibT(" FIRST");   // the row limit, `SELECT FIRST n` — contextual as ROLE is (queryParser.cpp)
 	for (const ibBalanceRole role : { ibBalanceRole::None, ibBalanceRole::Moment, ibBalanceRole::Dimension,
 	                                  ibBalanceRole::Opening, ibBalanceRole::Closing }) {
 		out += ibT(" ");

@@ -223,6 +223,14 @@ public:
 	// Drop ALL references (application teardown). Does NOT delete — descriptors are owned elsewhere.
 	void Clear();
 
+	// A METAOBJECT WAS RENAMED — file every descriptor again under the name it answers NOW: they were filed under the
+	// old ones, so the new name found nothing, and an Unregister by it left the old entry behind, pointing at a
+	// descriptor already gone. A view of what the descriptors compute, so nothing survives under a name nobody has.
+	// ⚠ AT THE RENAME, on its thread, like the Register / Unregister around it — not at the next lookup, as the ctor
+	// registry does (ibCtorRegistry::InvalidateNames): this one is looked up from every query's thread, and a lookup
+	// that rebuilt made two readers write the same maps.
+	void RebuildNames();
+
 	bool HasNamespace(const ibString& ns) const;
 
 	// ⭐ DESCRIPTORS, NEVER QUERYABLES. The factory maps names and table ids to descriptors and holds nothing else;

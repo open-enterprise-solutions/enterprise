@@ -7,6 +7,8 @@ bool ibValueMetaObjectLanguage::OnPropertyChanging(ibProperty* property, const i
 
 	if (m_propertyCode == property && !IsValidCode(newValue.GetString()))
 		return false;
+	if (m_propertyLocale == property && !IsValidLocale(newValue.GetString()))
+		return false;
 
 	return ibValueMetaObject::OnPropertyChanging(property, newValue);
 }

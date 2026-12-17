@@ -492,7 +492,7 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 		for (const ibQuerySourceParameter& parameter : declared)
 			names += (names.IsEmpty() ? ibString() : ibString(ibT(", "))) + parameter.m_name;
 		ibBackendQueryNameException::ErrorAt(src.m_line, src.m_col,
-			_("'%s' takes %d arguments (%s), and %d were given. How its rows are ordered and how many are taken is said in the query around it: ORDER BY, TOP."),
+			_("'%s' takes %d arguments (%s), and %d were given. How its rows are ordered and how many are taken is said in the query around it: ORDER BY, FIRST."),
 			ns + ibT(".") + name, static_cast<int>(declared.size()), names, static_cast<int>(src.m_args.size()));
 	}
 

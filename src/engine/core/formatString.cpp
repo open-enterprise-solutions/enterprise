@@ -100,6 +100,9 @@ void AppendNumber(int value, size_t width, ibString& out)
 // (ibDateTime::MonthName and the rest), in the language of `dictionary` - L's - or the thread's; `MMMM` after
 // a day is the month as it stands there, the genitive in a language with cases. No strftime pattern is built:
 // a report prints a date per row.
+// ⭐ A NAME THE TEXT BEGINS WITH BEGINS WITH A CAPITAL — CLDR's capitalization at the beginning of a sentence: `MMMM yyyy`
+// is «Січень 2026», `dddd, d MMMM` «Неділя, 3 травня». The names of ru and uk are lower case, as they stand inside a
+// sentence, and a month heading a report's column read «січень» beside an English «January» (Max, 2026-12-17).
 void WriteDate(const ibString& pattern, const ibDateTimeParts& tm, const ibDictionary* dictionary, ibString& out)
 {
 	const size_t length = pattern.length();
@@ -109,6 +112,7 @@ void WriteDate(const ibString& pattern, const ibDateTimeParts& tm, const ibDicti
 
 	out.clear();
 	out.reserve(length + 8);
+	bool beginsWithName = false;
 	for (size_t i = 0; i < length;) {
 		const ibChar c = pattern[i];
 		if (c == L'\'') {
@@ -120,7 +124,10 @@ void WriteDate(const ibString& pattern, const ibDateTimeParts& tm, const ibDicti
 		}
 		size_t run = 1;
 		while (i + run < length && pattern[i + run] == c) ++run;
-		switch (DateLetter(c)) {
+		const ibDateLetter letter = DateLetter(c);
+		if (out.empty())
+			beginsWithName = run >= 3 && (letter == eMonth || letter == eDay);
+		switch (letter) {
 		case eYear:
 			if (run >= 3) {
 				if (tm.m_year >= 0 && tm.m_year <= 9999) { AppendTwoDigits(tm.m_year / 100, out); AppendTwoDigits(tm.m_year % 100, out); }
@@ -147,6 +154,8 @@ void WriteDate(const ibString& pattern, const ibDateTimeParts& tm, const ibDicti
 		}
 		i += run;
 	}
+	if (beginsWithName && !out.empty())
+		out.SetChar(0, ibToUpper(out[0]));
 }
 
 // DLF: the presets named by letter - D, DD, T, DT, DDT - as the language writes them, CLDR's (datePattern.h): the date

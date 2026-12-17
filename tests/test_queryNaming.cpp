@@ -25,6 +25,7 @@
 #include "core/query/queryAggregates.h"         // ibQueryAggregatesFor — which folds a type admits
 #include "backend/query/queryConstructorModel.h"
 #include "backend/composition/dataComposer.h"
+#include "backend/composition/drivers/tableComposeDriver.h"   // ibCrossComposeDriver — a cross-table's rows and axis, kept
 #include "backend/query/queryableFactory.h"        // ibQueryableSourceDescriptor — a virtual table that consumes its condition
 #include "backend/query/tempTableQueryable.h"      // ibTempTableQueryable — its columns, from a table in memory
 #include "backend/metadataApplication.h"           // ibMetaDataApplicationFile — the open application it registers in
@@ -1758,6 +1759,121 @@ TEST(QueryComposerBranches, AGroupsTitleReachesTheDriverInTheReadersLanguage)
 	ASSERT_TRUE(kept.m_tree[0].IsGroup());
 	EXPECT_EQ(ibString(ibT("Sale")), kept.m_tree[0].m_title);
 	EXPECT_EQ(2u, kept.m_tree[0].m_children.size());
+}
+
+namespace {
+
+// The headings an output was handed, in the order it was handed them: each one's rung and its key.
+class RungsKept : public ibCompositionDriver
+{
+public:
+	void OnOutputBegin(const ibCompositionOutputInfo& info) override { m_schema = info.m_schema; }
+	void OnGroupBegin(const ibCompositionLine& line, const std::vector<ibValue>& values) override { Keep(line, values); }
+	void OnRow(const ibCompositionLine& /*line*/, const std::vector<ibValue>& /*values*/) override {}
+	void OnColumn(const ibCompositionLine& line, const std::vector<ibValue>& values) override { Keep(line, values); }
+
+	std::vector<ibQueryLowering::ibQueryOutputColumn> m_schema;
+	std::vector<std::pair<int, std::string>>          m_headings;
+
+private:
+	void Keep(const ibCompositionLine& line, const std::vector<ibValue>& values) {
+		for (size_t at = 0; at < m_schema.size() && at < values.size(); ++at)
+			if (m_schema[at].m_role == ibQueryLowering::ibColumnRole::Dimension && m_schema[at].m_level + 1 == line.m_level)
+				m_headings.emplace_back(line.m_level, values[at].GetString().ToStdString());
+	}
+};
+
+} // namespace
+
+// ⭐ EACH AXIS OF A CROSS-TABLE STANDS IN ITS OWN ORDER (Max, 2026-12-17: "by the value of the group"). A heading holds its
+// cells first and its sub-headings after, and one order over both arranged the second by the first's key: the columns
+// came in the order the rows first met them - here Spare, the only warehouse of the first partner - and a row level
+// sorted descending put the root's cells behind its headings, a missing key sorting last.
+TEST(QueryComposerCross, EachAxisStandsInItsOwnOrder)
+{
+	RowsInMemory sales(ibT("Sale"),
+		{ { ibT("Partner"), ibValueTypes::TYPE_STRING }, { ibT("Warehouse"), ibValueTypes::TYPE_STRING }, { ibT("Amount"), ibValueTypes::TYPE_NUMBER } },
+		{ { ibValue(ibString(ibT("North"))), ibValue(ibString(ibT("Spare"))), ibValue(100) },
+		  { ibValue(ibString(ibT("South"))), ibValue(ibString(ibT("Main"))), ibValue(30) } });
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&sales);
+	const ibSourceMetaDataScope scope(&cfg);
+
+	ibDataDBComposer composer;
+	composer.SetMetaData(&cfg);
+	composer.FromText(ibT("SELECT Sale.Partner AS Partner, Sale.Warehouse AS Warehouse, Sale.Amount AS Amount FROM Document.Sale AS Sale"));
+	composer.Resource(ibT("SUM"), ibT("Amount"));
+
+	ibDataComposer::GroupNode rows;
+	rows.m_settings.m_group.Append(ibT("Partner"));
+	rows.m_settings.m_sort.m_lines.push_back({ ibT("Partner"), /*ascending*/ false });
+	composer.Root().m_rowGroups.push_back(rows);
+	ibDataComposer::GroupNode columns;   // states no order: it stands in the order of its key
+	columns.m_settings.m_group.Append(ibT("Warehouse"));
+	composer.Root().m_columnGroups.push_back(columns);
+	composer.Root().m_kind = ibCompositionOutputKind::Table;
+
+	RungsKept kept;
+	composer.Root().m_driver = &kept;
+	ASSERT_NO_THROW(EXPECT_TRUE(composer.Run()));
+
+	// The root's cells first - they settle the axis - by the warehouse; then each partner, descending, with its own.
+	const std::vector<std::pair<int, std::string>> expected{
+		{ 2, "Main" }, { 2, "Spare" },
+		{ 1, "South" }, { 2, "Main" },
+		{ 1, "North" }, { 2, "Spare" } };
+	EXPECT_EQ(expected, kept.m_headings);
+}
+
+// ⭐ A ROW'S CELLS ARE CUT WITH THE ROW. An answer keeps the first rows of a cross-table (compose_run), and the axis
+// holds every row's cells one after another: cut by its own count, it lost the cells of rows it kept (2026-12-17). The
+// cells under the first rows are those that came before the next row did.
+TEST(QueryComposerCross, ARowsCellsAreCutWithTheRow)
+{
+	RowsInMemory sales(ibT("Sale"),
+		{ { ibT("Partner"), ibValueTypes::TYPE_STRING }, { ibT("Warehouse"), ibValueTypes::TYPE_STRING }, { ibT("Amount"), ibValueTypes::TYPE_NUMBER } },
+		{ { ibValue(ibString(ibT("North"))), ibValue(ibString(ibT("Spare"))), ibValue(100) },
+		  { ibValue(ibString(ibT("South"))), ibValue(ibString(ibT("Main"))), ibValue(30) } });
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&sales);
+	const ibSourceMetaDataScope scope(&cfg);
+
+	ibDataDBComposer composer;
+	composer.SetMetaData(&cfg);
+	composer.FromText(ibT("SELECT Sale.Partner AS Partner, Sale.Warehouse AS Warehouse, Sale.Amount AS Amount FROM Document.Sale AS Sale"));
+	composer.Resource(ibT("SUM"), ibT("Amount"));
+
+	ibDataComposer::GroupNode rows;
+	rows.m_settings.m_group.Append(ibT("Partner"));
+	composer.Root().m_rowGroups.push_back(rows);
+	ibDataComposer::GroupNode columns;
+	columns.m_settings.m_group.Append(ibT("Warehouse"));
+	composer.Root().m_columnGroups.push_back(columns);
+	composer.Root().m_kind = ibCompositionOutputKind::Table;
+
+	ibCrossComposeDriver cross;
+	composer.Root().m_driver = &cross;
+	ASSERT_NO_THROW(EXPECT_TRUE(composer.Run()));
+
+	const auto holds = [](const std::vector<ibValue>& values, const wxChar* text) {
+		return std::any_of(values.begin(), values.end(), [&](const ibValue& v) { return v.GetString() == ibString(text); });
+	};
+	const auto under = [&](const ibComposedNode& cell, const wxChar* text) {
+		return std::any_of(cell.m_path.begin(), cell.m_path.end(), [&](const std::vector<ibValue>& open) { return holds(open, text); });
+	};
+	const auto north = std::find_if(cross.Rows().begin(), cross.Rows().end(),
+		[&](const ibComposedNode& row) { return row.m_isHeading && holds(row.m_values, wxT("North")); });
+	ASSERT_NE(cross.Rows().end(), north);
+	const std::size_t beforeNorth = static_cast<std::size_t>(north - cross.Rows().begin());
+
+	const std::size_t kept = cross.AxisUnder(beforeNorth);
+	ASSERT_LT(kept, cross.Axis().size()) << "North's cells were kept with the rows before it";
+	ASSERT_GT(kept, 0u) << "the cells of the rows kept were cut";
+	for (std::size_t i = 0; i < cross.Axis().size(); ++i)
+		EXPECT_EQ(i >= kept, under(cross.Axis()[i], wxT("North"))) << "cell " << i;
+	EXPECT_EQ(cross.Axis().size(), cross.AxisUnder(cross.Rows().size()));
 }
 
 // A GROUP OF FIGURES STANDS AMONG THE FIGURES, WHERE IT WAS PUT (docs/private/selected-field-groups.md §5.4). The figures

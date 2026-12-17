@@ -184,8 +184,18 @@ bool ibValueMetaObjectSharedCommand::IsInterfaceRequired() const
 // ones, each labelled «panel.group» — the way a person reads where the command will stand.
 bool ibValueMetaObjectCommand::FillGroupList(ibPropertyList* prop)
 {
-	for (const ibInterfaceCommandSection area : g_platformCommandGroups)
-		prop->AppendItem(ibCommandGroupCaption(area), ibCommandGroupLabel(area), area, ibCommandGroupPicture(area));
+	// ⭐ A PLATFORM GROUP IS NAMED BY ITS ENUMERATION NAME (Important, Normal, Create, Reports, Service), the same in
+	// every language; its caption is the label. It was named by the caption, so a caller of another language than the
+	// studio's could not say it: an assistant sending "Form command bar.Print" to a studio speaking Ukrainian was refused
+	// with the Ukrainian list (2026-12-17).
+	ibValuePtr<ibValueEnumInterfaceCommandSection> areas = ibValue::CreateObject<ibValueEnumInterfaceCommandSection>();
+	for (const ibInterfaceCommandSection area : g_platformCommandGroups) {
+		ibString name;
+		for (unsigned int idx = 0; idx < areas->GetEnumCount() && name.IsEmpty(); idx++)
+			if (areas->GetEnumValue(idx) == area)
+				name = areas->GetEnumName(idx);
+		prop->AppendItem(name, ibCommandGroupLabel(area), area, ibCommandGroupPicture(area));
+	}
 
 	if (m_metaData == nullptr)
 		return true;

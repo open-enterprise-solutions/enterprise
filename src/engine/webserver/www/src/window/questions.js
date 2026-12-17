@@ -9,7 +9,7 @@ import { drawSheet } from '../spreadsheet/sheet.js';
 import { _, format, labelText } from '../localization.js';
 import { ComposerSettings } from './composerSettings.js';
 import { editFocused } from './editFocused.js';
-import { acceptOf, downloadFile, saveFile, uploadFile } from './files.js';
+import { acceptOf, choosePlace, downloadFile, saveFile, uploadFile, writeToPlace } from './files.js';
 import { FormEditor } from './formEditor.js';
 import { isValid, scheduleEditor } from './jobSchedule.js';
 import { ListSettings } from './listSettings.js';
@@ -21,6 +21,11 @@ import { typeEditor } from './typeSelector.js';
 /** @typedef {import('../protocol/session.js').Session} Session */
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
+
+/** @type {Map<string, {place: any, name: string}>} the places the person chose for files still to be made, by the id the
+ * server was handed (Place) — each taken once */
+const places = new Map();
+let lastPlace = 0;
 
 // The kinds of question (ibRequest::ibKind) the application asks. A studio's frame asks three more of its own —
 // ApplyChange 17, ObjectKind 18, PredefinedSelector 19, answered by the studio's frame over the client's
@@ -297,12 +302,48 @@ export class Questions {
 	/**
 	 * A FILE, as the thin client's file dialog asks it. With File — that one of the server's put where the person keeps
 	 * it, offered under the request's Name: the place asked as Save is pressed (the browser's save dialog opens from a
-	 * press alone), answered Done. Without — one of the person's chosen, by the masks offered, put in the session's
-	 * temporary storage and answered with its id (File). Cancelled — neither.
+	 * press alone), answered Done. With Name alone — the place a file still to be made goes to, asked before it is made,
+	 * answered with this page's id for it (Place); with File and that Place — taken there, no question, answered Done.
+	 * Without — one of the person's chosen, by the masks offered, put in the session's temporary storage and answered
+	 * with its id (File). Cancelled — none of them.
 	 * @param {ProtocolNode} request
 	 */
 	async file(request) {
 		const taken = request.File ?? '';
+		// …to the place the person chose before it was made (Place, answered below): no dialog — one this page handed
+		// out, once; any other takes nothing down.
+		const place = request.Place ?? '';
+		if (taken !== '' && place !== '') {
+			const chosen = places.get(place);
+			places.delete(place);
+			let done = false;
+			try {
+				if (chosen !== undefined) {
+					await writeToPlace(chosen.place, () => downloadFile(this.session, taken), chosen.name);
+					done = true;
+				}
+			}
+			finally {
+				this.respond(request, done ? { Done: true } : {});
+			}
+			return;
+		}
+		// The place a file still to be made goes to, asked before it is made (Name alone): answered with its id, Place.
+		if (taken === '' && (request.Name ?? '') !== '') {
+			const name = request.Name;
+			this.dialog(request.Caption ?? _('Save'), name, [
+				{ caption: _('Save'), preferred: true, answer: async () => {
+					const chosen = await choosePlace(name);
+					if (chosen === false)
+						return null;
+					const id = String(++lastPlace);
+					places.set(id, { place: chosen, name });
+					return { Place: id };
+				} },
+				{ caption: _('Cancel'), answer: {} },
+			], request);
+			return;
+		}
 		if (taken !== '') {
 			const name = request.Name || taken;
 			this.dialog(request.Caption ?? _('Save'), name, [

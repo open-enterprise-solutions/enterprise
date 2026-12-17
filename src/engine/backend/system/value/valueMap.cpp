@@ -399,7 +399,7 @@ void ibValueMap::Insert(const ibValue& varKeyValue, const ibValue& cValue)
 	const size_t hash = HashOf(varKeyValue);
 	// A repeat is refused, in every process: an owner for whom a repeat is no error says so with SetAt.
 	if (FindWithHash(varKeyValue, hash) >= 0) {
-		ibBackendRuntimeException::Error(_("Key '%s' is already using!"), varKeyValue.GetString());
+		ibBackendRuntimeException::Error(_("the key '%s' is already there: Insert adds a new key only, map[key] = value sets one"), varKeyValue.GetString());
 		return;
 	}
 	m_listValue.emplace_back(varKeyValue, cValue, hash);

@@ -30,7 +30,7 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   `BEGINOFPERIOD`, `ENDOFPERIOD`, `DATEADD`, `DATEDIFF`, `DATETIME`; `SUBSTRING`, `VALUETYPE`, `TYPE`,
   `PRESENTATION`, `REFPRESENTATION`.
 - **Grouping and windows.** `SUM`, `COUNT`, `MIN`, `MAX`, `AVG`, `GROUP BY`, `HAVING`, `DISTINCT`,
-  `TOP n`; window functions over `OVER (PARTITION BY … ORDER BY … ROWS | RANGE …)`, `ROW_NUMBER`, `RANK`,
+  `FIRST n` (the row limit; `TOP n` is read too); window functions over `OVER (PARTITION BY … ORDER BY … ROWS | RANGE …)`, `ROW_NUMBER`, `RANK`,
   `DENSE_RANK`.
 - **Totals.** `TOTALS SUM(Amount) BY Product HIERARCHY, (Partner, Contract), Period PERIODS(Month, &From,
   &To)` turns the result into a tree of subtotals: `OVERALL` for the grand total, a bracketed level keyed
@@ -40,8 +40,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   `DROP` releases it, `ONTO` names a result, `LINK` relates named results by joins (a report composes over
   them as its data sets, [reports.md](reports.md)), `LOCK` holds values of
   tables - a step: what is read after it is read under it; its `WHERE` is any condition, its equalities the
-  keys - until the transaction ends. A `TempDataManager` keeps both temporary tables and locks past one
-  query, and `UNLOCK` lets its named lock go at once ([record-locks.md](record-locks.md)).
+  keys - until the transaction ends, or with none open while its query runs. A `TempDataManager` keeps
+  temporary tables past one query, never a lock ([record-locks.md](record-locks.md)).
 - **`SELECT ALLOWED`** reads rows the user may not see as none, instead of a refusal
   ([access-rights.md](access-rights.md)). It is said once, for the whole query: every query nested in it -
   `FROM (SELECT …)`, a `UNION` branch, `IN (SELECT …)` - reads under it.

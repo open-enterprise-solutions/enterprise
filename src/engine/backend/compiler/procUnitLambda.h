@@ -174,6 +174,21 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 
 	size_t CapturedDepth() const { return m_capturedFrames.size(); }
 
+	// The k-th frame outwards AS THE BODY READS IT — depth k + 1 of the list Execute lays: the frames it took
+	// (CapturedAt), then its unit's module frame and that module's parents. A value the body reads off the module or
+	// the global context (`SessionParameters`) lies past the frames it took, and the fold reads it here, by the
+	// compiler's depth, as the call would (valueQueryable.cpp, ResolveCapturedAt). Null past the end, and once the
+	// unit has ended or runs other code. ⚠ A VIEW, as m_moduleFrame is.
+	const ibRunContext* FrameAt(size_t k) const {
+		if (k < m_capturedFrames.size())
+			return m_capturedFrames[k].Get();
+		const std::shared_ptr<ibProcUnit> unit = m_procUnit.lock();
+		if (HasModuleEnded() || unit == nullptr || unit->m_pByteCode != m_parentBc || unit->m_ppArrayContext == nullptr)
+			return nullptr;
+		const size_t i = k + 1 - m_capturedFrames.size();   // ≥ 1: the unit's own [i], as Execute lays it
+		return i < (size_t)unit->GetParentCount() + 2 ? unit->m_ppArrayContext[i] : nullptr;
+	}
+
 	// ⭐⭐ AND THE MODULE'S OWN FRAME, WHICH IS NOT ONE OF THEM. The chain above holds frames a
 	// closure took in order to survive the call that made them; a module body's frame needs no
 	// taking because it never ends while the module is loaded — it is a member of the
@@ -543,6 +558,12 @@ inline void MoveValue(ibValue&& cValue1, ibValue&& cValue2)
 
 	cValue2.Reset();
 }
+
+// `owner.name` READ AS THE INTERPRETER READS IT (OPER_GET_A): the property by its name, readable, its value into
+// `value` — or the run's refusal, the same words. One door for the run and for whoever reads the same member on its
+// behalf: the fold reads `SessionParameters.Company` of a restriction through it (valueQueryable.cpp), and a member
+// that is not there is refused as the run would refuse it, not taken for a reason to read the table into memory.
+void GetPropValue(ibValue& value, const ibValue& owner, const ibString& name);
 
 inline bool IsEmptyValue(const ibValue& cValue1)
 {

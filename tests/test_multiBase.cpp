@@ -24,6 +24,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <sstream>                                      // an unload written nowhere
 #include <thread>
 
 #include <wx/filename.h>                                // a file the pool's clones all open
@@ -414,6 +415,66 @@ TEST(SingleUserBesideTheHost, TheSessionsSingleUserOutlivesASavesGate)
 
 	studio.Get()->SetSingleUser(false);
 	EXPECT_FALSE(appData->SingleUserMode()) << "the apply over, it is let go";
+}
+
+// The base's whole-base operations take it ALONE (ibSingleUserScope — Max, 2026-12-17: "all these unloads and loads are
+// monopoly operations"): beside a client the unload is refused before a byte is written; the studio alone, the scope
+// takes the mode, a scope inside it leaves it held, and the outer one lets it go.
+TEST(SingleUserBesideTheHost, TheUnloadTakesTheBaseAlone)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-unload-single-user"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const base = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (base == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibApplicationInstanceScope working(base);
+	ASSERT_NE(db_query->RunQuery(wxT(
+		"CREATE TABLE sys_session ("
+		"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+		"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+		"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	ibApplicationInstance::GetSessionRegistry()->Start();
+
+	ibSessionHolder studio = base->CreateSession(ibSessionKind::Studio);
+	ASSERT_NE(studio.Get(), nullptr);
+	ibSessionScope bound(studio.Get());
+
+	{
+		ibSessionHolder client = base->CreateSession(ibSessionKind::Workspace);
+		ASSERT_NE(client.Get(), nullptr);
+		std::ostringstream out;
+		EXPECT_THROW(appData->SaveDatabase(out), ibBackendSessionException) << "a client in the base: the unload is refused";
+		EXPECT_TRUE(out.str().empty()) << "…before a byte is written";
+		EXPECT_FALSE(appData->SingleUserMode()) << "and nothing is left held";
+
+		// …and to a file: refused before the file is made, so nothing stands where the unload was to go (an empty
+		// file was left there, found live 2026-12-17).
+		const ibString unload = path + ibT(".osv");
+		EXPECT_THROW(appData->SaveDatabase(unload), ibBackendSessionException);
+		EXPECT_FALSE(wxFileExists(unload)) << "no file where a refused unload was to go";
+	}
+
+	{
+		const ibSingleUserScope alone(studio.Get());
+		EXPECT_TRUE(appData->SingleUserMode()) << "the studio alone: the scope takes the mode";
+		{
+			const ibSingleUserScope inner(studio.Get());
+		}
+		EXPECT_TRUE(appData->SingleUserMode()) << "a scope inside one already held leaves it as it is";
+	}
+	EXPECT_FALSE(appData->SingleUserMode()) << "the outer scope over, the mode is let go";
 }
 
 // The base's one user, Claude — in the table a base keeps them in, made by hand as the base was.

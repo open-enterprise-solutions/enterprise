@@ -801,6 +801,12 @@ public:
 		//
 		// 🛑 A SESSION IS A RUNTIME THAT ANSWERED, as this application's (ibMcpDebugBridge::GetStop): a scanner's
 		// socket dialling a port nobody listens on was listed as one, "seen", with nothing behind it.
+		//
+		// ⭐ AND THE PORTS ARE LOOKED AT AGAIN FIRST, as the studio's Debug items window does at each refresh
+		// (clientDebugger.cpp, Connections). Only app_run started a scan, so a runtime started with the debugger any
+		// other way - the launcher, `--debug` by hand - was never found, and this answered "nothing is running" while it
+		// waited for a debugger (2026-12-17). A port found now answers by the next ask.
+		debugClient->SearchServer();
 		debugClient->ForEachConnection([&sessions, &attached](const auto& connection) {
 
 			if (!connection.IsVerifiedConnection())
@@ -829,8 +835,8 @@ public:
 
 		if (sessions.empty())
 			result.SetValue(ibT("note"),
-				ibMcpText("Nothing is running to debug. app_run with debug: true starts one, and it "
-				  "appears here a moment later - the scanner has to find it first."));
+				ibMcpText("Nothing has answered yet. app_run with debug: true starts one; one already started with "
+				  "the debugger is being looked for now - ask again in a moment, then debug_attach."));
 		else if (attached == 0)
 			result.SetValue(ibT("note"),
 				ibMcpText("Nothing is attached yet, so breakpoints will not be reached. debug_attach "

@@ -867,7 +867,7 @@ public:
 		ibString text;
 		text << ibT("Procedure ") << handler << ibT("(Source, Operation, Allowed)")
 		     << (inWords ? ibT("\n") : ibT(" {\n"))
-		     << ibT("\t") << restriction << ibT(";\n")
+		     << ibT("\tSource = ") << restriction << ibT(";\n")   // assigned back: the narrowing is said (a bare one folds too)
 		     << ibT("\tAllowed = True;\n")
 		     << (inWords ? ibT("EndProcedure\n") : ibT("}\n"));
 

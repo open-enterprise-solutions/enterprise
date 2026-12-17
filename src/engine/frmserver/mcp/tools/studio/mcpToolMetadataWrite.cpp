@@ -585,6 +585,30 @@ public:
 			return false;
 		}
 
+		// 🛑⭐ A SHARED MODULE IS A SUBJECT, NOT A PLACE — `Ledger`, `Lots`, `Settlements`, `Pricing`; never `Common`,
+		// `Utils`, `Helpers`. A module named by a place takes whatever comes next, and in an assistant's hands it took
+		// everything: a demo's postings, its FIFO, its defaults, a sale's credit line and a map's lookups in one
+		// `Common`, the invoice in a shared `Printing` (Max, 2026-12-17: "it is a dead end — where does it come
+		// from?"). The rule stood in the corpus (`naming`) and nothing led there; this door is where every module is
+		// born, so it says it. An object's own code — its printed forms, its defaults — is its MANAGER's.
+		if (clsid == g_metaSharedModuleCLSID) {
+			static const ibChar* const s_places[] = { ibT("Common"), ibT("General"), ibT("Utils"), ibT("Utilities"),
+				ibT("Helpers"), ibT("Helper"), ibT("Tools"), ibT("Misc"), ibT("Shared"), ibT("Global"), ibT("Functions") };
+			ibString word = ArgName().Text(params);
+			while (!word.IsEmpty() && word.Last() >= ibT('0') && word.Last() <= ibT('9'))
+				word.RemoveLast();
+			for (const ibChar* place : s_places) {
+				if (!word.IsSameAs(place, false))
+					continue;
+				refusal = ibString::Format(ibMcpText("A shared module is named by its SUBJECT, not by a place: '%s' "
+					"would take whatever comes next. Name what it is about - Ledger, Lots, Settlements, Pricing, "
+					"ExchangeRates - one module a subject. And an object's own code - its printed forms, its "
+					"defaults, its checks - goes in its MANAGER module, not a shared one (pattern_read naming, "
+					"printing). Nothing was created."), ArgName().Text(params));
+				return false;
+			}
+		}
+
 		// ⭐ SOME OBJECTS ASK THE PERSON A QUESTION WHEN THEY ARE CREATED, and a
 		// form is the first of them: it opens a dialog to be told WHICH KIND of
 		// form it is. That is right for a click — the developer is standing there —

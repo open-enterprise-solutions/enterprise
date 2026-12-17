@@ -865,21 +865,9 @@ bool ibMetaDataApplicationBase::ApplyApplication(ibString& refusal,
 		//
 		// THE SESSION'S OWN SINGLE-USER MODE, the one a script sets (ibSession::SetSingleUser) - not the gate's: every
 		// save lets the gate's go (ibStructureBuilder::OnAfterSave), and step 1 is a save of its own. The gate finds
-		// this one held and leaves it; the guard lets it go however the apply ends, as the gate lets its own go.
-		struct ibApplySingleUser {
-			ibSession* m_session = nullptr;
-			~ibApplySingleUser() {
-				ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
-				if (m_session != nullptr && registry != nullptr)
-					registry->SetSingleUser(m_session, false);
-			}
-		} singleUser;
-		ibSession* const session = ibSession::Current();
-		if (session != nullptr && !session->IsSingleUser() && ibApplicationInstance::GetSessionRegistry() != nullptr
-			&& !IsDynamicUpdateAvailable()) {
-			session->SetSingleUser(true);   // refused in the session's words, which the catch below hands back
-			singleUser.m_session = session;
-		}
+		// this one held and leaves it; the scope lets it go however the apply ends, as the gate lets its own go.
+		// Refused in the session's words, which the catch below hands back.
+		const ibSingleUserScope singleUser(IsDynamicUpdateAvailable() ? nullptr : ibSession::Current());
 
 		// 1 — the application itself, PERSISTED AND NOTHING MORE. The restructure is steps 2-5,
 		// and it is the whole reason this verb is separate from the save above.

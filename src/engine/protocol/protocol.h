@@ -651,14 +651,18 @@ namespace ibProtocol {
 
 		// Caption and children Title, Mask — a file of the person's chosen, uploaded → File; none — cancelled. With File and
 		// its Name — that one of the server's taken down where the person chose, offered under that name → Done; none —
-		// cancelled.
+		// cancelled. With Name alone — the PLACE the person keeps a file still to be made, asked before it is made (a
+		// database dump: asked after it, the person waited through it unasked, Max 2026-12-17) → Place; none — cancelled.
+		// With File and Place — taken down there, no dialog → Done. A Place is the client's own id for what the person
+		// chose, good once: one it did not hand out takes nothing down.
 		namespace ibFile {
 
 			inline constexpr const char* Caption = "Caption";
 			inline constexpr const char* Title   = "Title";
 			inline constexpr const char* Mask    = "Mask";
 			inline constexpr const char* File    = "File";
-			inline constexpr const char* Name    = "Name";      // with File: the name it is offered under
+			inline constexpr const char* Name    = "Name";      // with File: the name it is offered under; alone: the place asked
+			inline constexpr const char* Place   = "Place";
 			inline constexpr const char* Done    = "Done";
 
 		}
@@ -937,8 +941,9 @@ namespace ibProtocol {
 			Debugger     = 15,   // ibDebugger
 			Database     = 16,   // the studio's base as a whole (Administration → Restore, Dump, Clear database) — shows
 			                     // nothing; commands Load — restored from a file the person is asked for
-			                     // (ibRequest::ibFile), every session of the base closed after; Save — dumped, and taken
-			                     // down where the person chooses; Clear — asked first. Each said to the person by the server
+			                     // (ibRequest::ibFile), every session of the base closed after; Save — the place asked
+			                     // first (Place), then dumped and taken down there; Clear — asked first. Each said to the
+			                     // person by the server
 			Assistant    = 17,   // the studio's assistant window (Administration) — shows nothing; command Open opens its
 			                     // tab (ibView::ibKind::Assistant). Allowed while the base's assistant access is running
 			ApplicationCompare = 18, // ibApplicationCompare — the walk of two applications; command Merge applies the ops chosen
@@ -1657,6 +1662,8 @@ namespace ibProtocol {
 		inline constexpr const char* Create    = "Create";   // made there when there is none yet (the studio's)
 		inline constexpr const char* Debug     = "Debug";    // the engine in the client's process brings its debug server up
 		                                                     // (the studio's Start debugging)
+		inline constexpr const char* Load      = "Load";     // an unload the base is made from as it opens (the studio's
+		                                                     // --load-database): its Restore, a base with users refused
 
 	}
 

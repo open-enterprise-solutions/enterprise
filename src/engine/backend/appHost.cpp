@@ -80,18 +80,19 @@ struct ibRegisterAppHostLocal {
 	}
 } s_registerAppHostLocal;
 
-// ⭐ THE WORDS THIS THREAD SPEAKS (ibDictionary, core/localization/dictionary.h): the dictionary of the base it
-// works for - the session's base, else the base the thread is bound to, else the base whose service runs on it -
-// and null for a thread that works for no base, or for a base that names no locale: the process's language then.
-// A pointer read off the base, no lock on the way: _() is said a dozen times per control made, on every thread.
-const ibDictionary* DictionaryOfThisThreadsBase()
+// ⭐ THE WORDS THIS THREAD SPEAKS (ibDictionary, core/localization/dictionary.h): its session's - the user's language,
+// else the base's (ibSession::GetDictionary); with no session, the dictionary of the base it works for - the base the
+// thread is bound to, else the base whose service runs on it - and null for a thread that works for no base, or for a
+// base that names no locale: the process's language then. A pointer read off the session or the base, no lock on the
+// way: _() is said a dozen times per control made, on every thread.
+const ibDictionary* DictionaryOfThisThread()
 {
 	if (ibApplicationHost::IsEmpty())
 		return nullptr;
 	const ibSession* const session = ibSession::CurrentCached();
-	const ibApplicationInstance* base = session != nullptr ? session->GetApplicationInstance() : nullptr;
-	if (base == nullptr)
-		base = t_instance;
+	if (session != nullptr && session->GetApplicationInstance() != nullptr)
+		return session->GetDictionary();
+	const ibApplicationInstance* base = t_instance;
 	if (base == nullptr)
 		base = t_owner;
 	return base != nullptr ? base->GetDictionary() : nullptr;
@@ -186,7 +187,7 @@ ibApplicationHost* ibApplicationHost::Ensure(ibRunMode runMode)
 	if (s_applicationHost == nullptr) {
 		s_applicationHost.reset(new ibApplicationHost());
 		ibTechJournal::SetContext(&ibApplicationHost::GetJournalContext);
-		ibDictionary::SetSource(&DictionaryOfThisThreadsBase);
+		ibDictionary::SetSource(&DictionaryOfThisThread);
 	}
 
 	// …WITH ROOM FOR ONE MORE — as many bases as its config allows (backend.conf, Bases). Refused out loud and

@@ -7,6 +7,7 @@
 //   m_fetching = true;
 //   ibON_BLOCK_EXIT_SET(m_fetching, false);
 
+#include <atomic>
 #include <type_traits>
 #include <utility>
 
@@ -28,6 +29,22 @@ public:
 private:
 	T& m_variable;
 	T  m_value;
+};
+
+// …and an atomic, which is neither copied nor moved: it keeps the value it is given and stores it back.
+template<class T>
+class ibVariableSetter<std::atomic<T>> {
+public:
+	template<class U>
+	ibVariableSetter(std::atomic<T>& variable, U&& value) : m_variable(variable), m_value(std::forward<U>(value)) {}
+	~ibVariableSetter() { m_variable.store(m_value); }
+
+	ibVariableSetter(const ibVariableSetter&) = delete;
+	ibVariableSetter& operator=(const ibVariableSetter&) = delete;
+
+private:
+	std::atomic<T>& m_variable;
+	T               m_value;
 };
 
 } // namespace ibScopeGuardPrivate

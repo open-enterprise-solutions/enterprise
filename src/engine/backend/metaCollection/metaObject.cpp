@@ -278,7 +278,7 @@ void ibValueMetaObject::SetName(const ibString& strName)
 	// BuildNewName on paste, GetNewName on create, the tree's Save — which previously left the
 	// cache pointing a stale name at a live ctor.
 	if (m_metaData != nullptr)
-		m_metaData->InvalidateCtorNames();
+		m_metaData->InvalidateNames();
 }
 
 // ⭐⭐ THE DOOR FOR THE ORDER OF A METAOBJECT'S CHILDREN — the studio's up/down and sort, the MCP

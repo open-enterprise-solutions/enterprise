@@ -17,29 +17,50 @@
 
 namespace {
 
-// A FILE OF THE PERSON'S, asked as File → Open asks it (ibClientFrame::OpenChosenFile) — the desktop's file dialog over
-// the data files: picked and uploaded (`file` empty), or a file of the session's taken down where they chose, offered
-// under `name`. False — cancelled.
-bool RequestFile(ibBackendDocFrame* frame, const ibString& caption, ibString& file, const ibString& name = ibString())
+// The question about a data file, as File → Open asks it (ibClientFrame::OpenChosenFile) — the desktop's file dialog
+// over the data files.
+ibDataNode FileRequest(const ibString& caption)
 {
 	ibDataNode request;
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::File));
 	request.SetValue(ibProtocol::ibRequest::ibFile::Caption, caption);
-	if (!file.IsEmpty()) {
-		request.SetValue(ibProtocol::ibRequest::ibFile::File, file);
-		request.SetValue(ibProtocol::ibRequest::ibFile::Name, name);
-	}
 	ibDataNode& item = request.AddChild(0, 0);
 	item.SetValue(ibProtocol::ibRequest::ibFile::Title, ibString(_("Data files")));
 	item.SetValue(ibProtocol::ibRequest::ibFile::Mask, ibFileMask(ibFileKind::Save));
+	return request;
+}
 
+// A FILE OF THE PERSON'S, picked and uploaded: its id in the session's temporary storage. False — cancelled.
+bool RequestFile(ibBackendDocFrame* frame, const ibString& caption, ibString& file)
+{
+	ibDataNode response;
+	if (!frame->Request(FileRequest(caption), response))
+		return false;
+	file = response.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File);
+	return !file.IsEmpty();
+}
+
+// …a file of the session's taken down to the place the person chose for it (RequestPlace). False — not taken down.
+bool RequestFile(ibBackendDocFrame* frame, const ibString& caption, const ibString& file, const ibString& place)
+{
+	ibDataNode request = FileRequest(caption);
+	request.SetValue(ibProtocol::ibRequest::ibFile::File, file);
+	request.SetValue(ibProtocol::ibRequest::ibFile::Place, place);
+	ibDataNode response;
+	return frame->Request(request, response) && response.GetValue<bool>(ibProtocol::ibRequest::ibFile::Done);
+}
+
+// THE PLACE a file still to be made goes to, offered under `name` — asked before it is made: the client's id for it.
+// False — cancelled.
+bool RequestPlace(ibBackendDocFrame* frame, const ibString& caption, const ibString& name, ibString& place)
+{
+	ibDataNode request = FileRequest(caption);
+	request.SetValue(ibProtocol::ibRequest::ibFile::Name, name);
 	ibDataNode response;
 	if (!frame->Request(request, response))
 		return false;
-	if (!file.IsEmpty())
-		return response.GetValue<bool>(ibProtocol::ibRequest::ibFile::Done);
-	file = response.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File);
-	return !file.IsEmpty();
+	place = response.GetValue<ibString>(ibProtocol::ibRequest::ibFile::Place);
+	return !place.IsEmpty();
 }
 
 }
@@ -99,8 +120,9 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 			frame->ShowModalMessage(failure, _("Error"), style::OK | style::Centre | style::IconError);
 		};
 	case ibProtocol::ibSchema::ibCommand::Save: {
-		// THE DUMP IS WRITTEN FIRST, into a file of the session's, and then taken down: the server cannot write where
-		// the person chose. The desktop asked first — a dump cancelled here has been made for nothing.
+		// THE PLACE IS ASKED FIRST, then the dump is written into a file of the session's and taken down there: the server
+		// cannot write where the person chose. Dumped first and asked after, the person sat through the dump unasked and
+		// took it for a hang (Max, 2026-12-17), and a dump cancelled then had been made for nothing.
 		ibTempStorage* const storage = ibApplicationInstance::GetTempStorage(applicationInstance);
 		const ibString name = ibT("database.") + ibFileExtension(ibFileKind::Save);
 		const ibString id = storage != nullptr ? storage->Create(session.Identity().m_guid, name) : ibString();
@@ -111,21 +133,28 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 		}
 		return [applicationInstance, id, name]() {
 			ibBackendDocFrame* const frame = ibSession::CurrentFrame();
-			if (frame == nullptr)
-				return;
-			ibTempFile file;
-			if (file.Create(id, true)) {
-				ibTempFileWriter writer(file);
-				std::ostream stream(&writer);
-				if (applicationInstance->SaveDatabase(stream) && writer.Finish()) {
-					ibString taken = id;
-					if (RequestFile(frame, _("Save database file"), taken, name))
-						frame->ShowModalMessage(_("Data upload completed successfully!"), ibString(), style::OK | style::Centre);
-					return;
+			ibString place;
+			if (frame == nullptr || !RequestPlace(frame, _("Save database file"), name, place))
+				return;     // the user changed idea...
+			// …and REFUSED IN WORDS while others are in the base: the unload takes it alone (ibSingleUserScope), as the load.
+			ibString failure;
+			try {
+				ibTempFile file;
+				if (file.Create(id, true)) {
+					ibTempFileWriter writer(file);
+					std::ostream stream(&writer);
+					if (applicationInstance->SaveDatabase(stream) && writer.Finish()) {
+						if (RequestFile(frame, _("Save database file"), id, place))
+							frame->ShowModalMessage(_("Data upload completed successfully!"), ibString(), style::OK | style::Centre);
+						return;
+					}
 				}
+				failure = _("Error when trying to upload data to a file!") + ibT("\n\n") + BackendErrorChain();
 			}
-			frame->ShowModalMessage(_("Error when trying to upload data to a file!") + ibT("\n\n") + BackendErrorChain(),
-				_("Error"), style::OK | style::Centre | style::IconError);
+			catch (const ibCoreException& e) {
+				failure = _("Error when trying to upload data to a file!") + ibT("\n\n") + BackendErrorChain(e.GetErrorDescription());
+			}
+			frame->ShowModalMessage(failure, _("Error"), style::OK | style::Centre | style::IconError);
 		};
 	}
 	case ibProtocol::ibSchema::ibCommand::Clear:
@@ -139,11 +168,19 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 			ibClientFrame* const client = ibClientFrame::GetFrame();
 			if (client != nullptr && !client->CloseAll())
 				return;
-			if (applicationInstance->ClearDatabase())
-				frame->ShowModalMessage(_("Database cleared successfully!"), ibString(), style::OK | style::Centre);
-			else
-				frame->ShowModalMessage(_("Error when trying to clear database!") + ibT("\n\n") + BackendErrorChain(),
-					_("Error"), style::OK | style::Centre | style::IconError);
+			// …refused in words while others are in the base: the clear takes it alone (ibSingleUserScope).
+			ibString failure;
+			try {
+				if (applicationInstance->ClearDatabase()) {
+					frame->ShowModalMessage(_("Database cleared successfully!"), ibString(), style::OK | style::Centre);
+					return;
+				}
+				failure = _("Error when trying to clear database!") + ibT("\n\n") + BackendErrorChain();
+			}
+			catch (const ibCoreException& e) {
+				failure = _("Error when trying to clear database!") + ibT("\n\n") + BackendErrorChain(e.GetErrorDescription());
+			}
+			frame->ShowModalMessage(failure, _("Error"), style::OK | style::Centre | style::IconError);
 		};
 	default:
 		break;

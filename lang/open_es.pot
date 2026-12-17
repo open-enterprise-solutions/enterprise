@@ -4032,6 +4032,14 @@ msgstr ""
 msgid "The language's code (en, ru, uk and so on): the key its texts are stored under in multi-language strings (synonyms, captions, spreadsheet cells) and the code the session's interface language is set by when this language is the application's default. Unique among the application's languages - a pasted duplicate gets a number appended."
 msgstr ""
 
+#: src/engine/backend/metaCollection/metaLanguageObject.h
+msgid "Locale"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaLanguageObject.h
+msgid "The locale the platform speaks this language in (en_US, uk_UA, ru and so on): its own words - messages, menus, refusals - and the calendar's names and formats, for a session reading the application in this language. The code binds the application's texts; the locale binds the platform's translation. Empty - the base's regional setting, else the machine's."
+msgstr ""
+
 #: src/engine/backend/metaCollection/metaModuleObject.h:230
 msgid "The module's code: procedures, functions and variables of its owner (an object, manager, record set or command). Its event handlers are called by the platform by name; its exported methods are callable on the owner's values."
 msgstr ""
@@ -7226,7 +7234,7 @@ msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:458
 #, c-format
-msgid "'%s' takes %d arguments (%s), and %d were given. How its rows are ordered and how many are taken is said in the query around it: ORDER BY, TOP."
+msgid "'%s' takes %d arguments (%s), and %d were given. How its rows are ordered and how many are taken is said in the query around it: ORDER BY, FIRST."
 msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:595
@@ -7628,18 +7636,11 @@ msgstr ""
 msgid "temporary table '%s' does not exist"
 msgstr ""
 
-#: src/engine/backend/query/lowering/queryPackage.cpp:136
-#: src/engine/backend/query/lowering/queryPackage.cpp:483
-#, c-format
-msgid "UNLOCK %s: no lock has that name"
-msgstr ""
-
 #: src/engine/backend/query/lowering/queryPackage.cpp:70
 #: src/engine/backend/query/lowering/queryPackage.cpp:157
 #: src/engine/backend/query/lowering/queryPackage.cpp:667
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructorEdit.cpp:302
 #, c-format
-msgid "'%s' already names a temporary table or a lock"
+msgid "'%s' already names a temporary table"
 msgstr ""
 
 #: src/engine/backend/query/lowering/queryLock.cpp:114
@@ -7670,12 +7671,6 @@ msgstr ""
 #: src/engine/backend/query/lowering/queryLock.cpp:357
 #, c-format
 msgid "IN (SELECT ...) in a LOCK selects as many fields as it is compared with: '%s'"
-msgstr ""
-
-#: src/engine/backend/query/provider/database/dbTableProvider.cpp:5104
-msgid ""
-"LOCK holds until the transaction ends, and no transaction is open: begin one "
-"before the query that locks, or hand the query a TempDataManager to hold it"
 msgstr ""
 
 #: src/engine/backend/backend_exception.cpp:229
@@ -9201,7 +9196,7 @@ msgstr ""
 
 #: src/engine/backend/system/value/valueMap.cpp:420
 #, c-format
-msgid "Key '%s' is already using!"
+msgid "the key '%s' is already there: Insert adds a new key only, map[key] = value sets one"
 msgstr ""
 
 #: src/engine/backend/system/value/valueMap.cpp:473
@@ -10842,12 +10837,8 @@ msgstr ""
 msgid "expected a temporary-table name after DROP"
 msgstr ""
 
-#: src/engine/core/query/queryParser.cpp:378
-msgid "expected after UNLOCK the name a LOCK was given: LOCK <name> FROM <table>"
-msgstr ""
-
-#: src/engine/core/query/queryParser.cpp:405
-msgid "expected FROM before the tables a LOCK holds: LOCK [SHARED] [<name>] FROM <table>"
+#: src/engine/core/query/queryParser.cpp:394
+msgid "expected FROM before the tables a LOCK holds: LOCK [SHARED] FROM <table>"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:408
@@ -10859,7 +10850,8 @@ msgid "expected a number after TOP"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:392
-msgid "TOP expects a positive row count"
+#, c-format
+msgid "%s expects a positive row count"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:403
@@ -18521,25 +18513,12 @@ msgstr ""
 msgid "locks %s"
 msgstr ""
 
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:691
-#, c-format
-msgid "unlocks %s"
-msgstr ""
-
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2553
 msgid "Lock data"
 msgstr ""
 
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2554
-msgid "Unlock data"
-msgstr ""
-
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2579
 msgid "Other sessions may hold the same data to read it; one that writes waits"
-msgstr ""
-
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructorEdit.cpp:288
-msgid "lock name"
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/commonObjectRecordSetQuery.cpp:102

@@ -22,6 +22,7 @@
 
 #include <algorithm>   // std::any_of — RidesAsColumn
 #include <map>
+#include <optional>
 
 namespace {
 
@@ -180,11 +181,16 @@ bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
 			columnNames.push_back(f);
 	}
 
-	// UPSERT on a unique key (the mutable main record / sys_const), else a plain INSERT.
-	ibQueryStatement statement(upsert ? ibQueryStatement::Kind::Upsert : ibQueryStatement::Kind::Insert,
-		tableName, columnNames,
-		upsert ? keyFields : std::vector<ibString>(),
-		db_query->GetHolder());
+	// UPSERT on a unique key (the mutable main record / sys_const), else a plain INSERT — the neighbours' many-row
+	// write (ibBatchInsert): prepared once, its rows held for one statement. A statement made, prepared and
+	// journalled again for each row took a demo's 307 000 register rows past five minutes (2026-12-17).
+	std::optional<ibQueryStatement> upsertStatement;
+	std::optional<ibBatchInsert> batch;
+	if (upsert)
+		upsertStatement.emplace(ibQueryStatement::Kind::Upsert, tableName, columnNames, keyFields, db_query->GetHolder());
+	else
+		batch.emplace(tableName, columnNames, db_query->GetHolder());
+	ibQueryStatement& statement = upsert ? *upsertStatement : static_cast<ibQueryStatement&>(*batch);
 
 	ibReaderMemory* rowReaderPrev = nullptr;
 	while (true) {
@@ -244,10 +250,13 @@ bool RunRestore(const ibString& tableName, const ibMetaData* metaData,
 			colReaderPrev = colReader;
 		}
 
-		statement.RunQuery();
+		if (statement.RunQuery() < 0)
+			return false;
 		rowReaderPrev = rowReader;
 	}
 
+	if (batch && batch->Flush() < 0)
+		return false;
 	statement.Close();
 	return true;
 }

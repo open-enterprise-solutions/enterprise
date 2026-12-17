@@ -15,7 +15,7 @@
 // add their own without touching the lock layer.
 //
 // Lifetime = held until the handle is released (ibLockHandle dtor /
-// Release — an object let go, a transaction ending, a named LOCK's UNLOCK),
+// Release — an object let go, a transaction ending, a LOCK's query ending),
 // or session-end cleanup (registry ProcessRemove), or zombie sweep
 // (heartbeat cutoff in registry's JobSweepStale).
 /////////////////////////////////////////////////////////////////////////////

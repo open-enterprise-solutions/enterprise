@@ -391,25 +391,42 @@ void ibLockManager::OnSessionEnd(const ibGuid& sessionGuid)
 		++m_releaseCount;
 		m_releaseWake.notify_all();
 	}
-	catch (...) { /* best-effort: the next sweep tick finds the rows again */ }
+	catch (...) {
+		// Best-effort: the next sweep finds the rows again — told to look, since the list it swept by may be the same
+		// again by then (SweepOrphans passes over a list it has swept).
+		m_sweptLive.reset();
+	}
 }
 
 void ibLockManager::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 {
 	std::lock_guard<std::recursive_mutex> serialised(m_mtx);
 
-	std::set<ibString> live;
-	for (const ibGuid& g : liveSessionGuids)
-		live.insert(g.str());
+	// ⭐ ONLY WHEN SOMEBODY LEFT THE LIST. A row whose owner is not live appears only when a session leaves it: a session
+	// is registered before it can take a lock (lockManager.h), it drops its rows as it ends (OnSessionEnd — and one that
+	// could not makes the next pass look), and the rows of a process that died go by its slot's byte as they are read
+	// (lockFile.h). The list the last pass swept by finds nothing new — and the pass reads every region
+	// of the file, under the region's byte: a year of postings in one transaction held 168 MB of keys, read every three
+	// seconds by every process of the base, longer than the three seconds, while the writer's Acquire waited for each
+	// region the pass held (sampler, 2026-12-17: 96% of the studio). A pass refused is not counted: the next tick tries again.
+	if (m_sweptLive && m_sweptLive->size() == liveSessionGuids.size()
+		&& std::all_of(liveSessionGuids.begin(), liveSessionGuids.end(), [this](const ibGuid& guid) {
+			return std::find(m_sweptLive->begin(), m_sweptLive->end(), guid) != m_sweptLive->end();
+		}))
+		return;
 
-	std::set<ibString> orphans;
+	// ⭐ A ROW'S OWNER IS COMPARED AS THE GUID IT IS: the live sessions are a handful, the rows are every key a
+	// transaction holds — a year of postings in one run holds hundreds of thousands. Made into its text row by row, the
+	// owner cost the sweep a third of the process, all of it under m_mtx, which every Acquire waits for (sampler,
+	// 2026-12-17). Only an orphan is named, once, for ForgetOwner.
+	std::vector<ibGuid> orphans;
 	try {
-		File().ChangeEach([&live, &orphans](std::vector<ibLockFile::ibRow>& rows) {
-			return std::erase_if(rows, [&live, &orphans](const ibLockFile::ibRow& row) {
-				const ibString owner = row.m_owner.str();
-				if (live.contains(owner))
+		File().ChangeEach([&liveSessionGuids, &orphans](std::vector<ibLockFile::ibRow>& rows) {
+			return std::erase_if(rows, [&liveSessionGuids, &orphans](const ibLockFile::ibRow& row) {
+				if (std::find(liveSessionGuids.begin(), liveSessionGuids.end(), row.m_owner) != liveSessionGuids.end())
 					return false;
-				orphans.insert(owner);
+				if (std::find(orphans.begin(), orphans.end(), row.m_owner) == orphans.end())
+					orphans.push_back(row.m_owner);
 				return true;
 			}) > 0;
 		});
@@ -417,8 +434,9 @@ void ibLockManager::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 	catch (...) {
 		return;   // the file held or failing — the next sweep tick retries
 	}
-	for (const ibString& owner : orphans)
-		ForgetOwner(owner);
+	m_sweptLive = liveSessionGuids;
+	for (const ibGuid& owner : orphans)
+		ForgetOwner(owner.str());
 	if (!orphans.empty()) {
 		++m_releaseCount;
 		m_releaseWake.notify_all();

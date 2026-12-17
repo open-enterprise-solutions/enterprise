@@ -5,6 +5,8 @@
 #include "backend/appData.h"            // ibFileInstanceRequest, CreateAppDataEnv
 #include "backend/appHost.h"            // ibApplicationInstanceScope
 #include "backend/backend_exception.h"
+#include "backend/session/session.h"           // ibSessionScope — the studio session a base is loaded in
+#include "backend/session/sessionHolder.h"     // ibSessionHolder
 #include "core/diagnostics/crashGuard.h"   // ibCrashGuard::Install — the journal and the dumps of the process
 #include "core/fileSystem.h"               // ibExecutablePath — the process's name
 #include "core/serialize/provider/jsonProvider.h"   // the request read, as the port's are
@@ -28,6 +30,34 @@ void ReleaseProcess()
 {
 	if (ibApplicationHost::IsEmpty())
 		ibApplicationInstance::DestroyAppDataEnv();
+}
+
+// THE BASE MADE FROM AN UNLOAD (ibProtocol::ibFileBase::Load, the studio's --load-database): the studio's Restore
+// (Administration), done by a studio session of nobody — a base with users is refused, its restore is a person's. False
+// with why in `error`.
+bool LoadDatabase(ibApplicationInstance* applicationInstance, const ibString& unload, ibString& error)
+{
+	const ibApplicationInstanceScope working(applicationInstance);
+	ibSessionHolder holder = applicationInstance->CreateSession(ibSessionKind::Studio);
+	if (!holder) {
+		error = ibString::Format(_("No studio session could be opened to load %s"), unload);
+		return false;
+	}
+	const ibSessionScope scope(holder.Get());
+	try {
+		if (holder->Open(ibString(), ibString()) != ibSession::OpenResult::Authenticated) {
+			error = ibString::Format(_("The base has users: it is not made from %s here - restore it in the studio (Administration)"), unload);
+			return false;
+		}
+		if (applicationInstance->LoadDatabase(unload))
+			return true;
+	}
+	catch (const ibCoreException& err) {
+		error = err.GetErrorDescription();
+		return false;
+	}
+	error = ibString::Format(_("The base was not made from %s - the journal says why"), unload);
+	return false;
 }
 
 } // namespace
@@ -86,6 +116,14 @@ ibFileBase* ibFileBaseOpen(const ibString& request, ibString& error)
 			error = chain;
 		if (error.IsEmpty())
 			error = _("The infobase could not be opened, and the failure carried no description.");
+		ReleaseProcess();
+		return nullptr;
+	}
+
+	// …MADE FROM AN UNLOAD, when the request names one.
+	const ibString unload = where.GetValue<ibString>(ibProtocol::ibFileBase::Load);
+	if (!unload.IsEmpty() && !LoadDatabase(applicationInstance, unload, error)) {
+		ibApplicationInstance::DestroyAppDataEnv(applicationInstance);
 		ReleaseProcess();
 		return nullptr;
 	}

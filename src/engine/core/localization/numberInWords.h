@@ -19,7 +19,8 @@ class ibFormatString;       // core/formatString.h - the format: L, FS, AU
 // language's own category its form too (lv's `zero`, after 10, 20, 30); `gender=m|f|n`, the noun's, which the number
 // agrees with ("двадцать одна копейка"). The fraction is written when the subject names it - its `digits` (2 unless
 // named) or its noun's forms, the same keys prefixed (`fractionOne=копейка; …`, `fractionGender`): the number rounded
-// to those digits, the fraction as digits (in words with FS), its noun chosen by the fraction's own category. Else the
+// to those digits, the fraction as digits (in words with FS), its noun chosen by the fraction's own category; `digits=0`
+// a currency with no fraction (the yen), the number rounded and said whole, and no fraction's forms. Else the
 // number is spelled whole, its sign and its fraction in words, and the noun after it takes its category's form ("одна
 // целая пять десятых рубля", `other`). An empty subject - the number alone.
 //

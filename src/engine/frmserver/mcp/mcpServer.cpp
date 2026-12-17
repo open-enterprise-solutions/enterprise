@@ -982,9 +982,25 @@ void ibMcpDescribePlatform(const ibApplicationInstance* applicationInstance, ibD
 		// ⚠ And it is the most PERMISSIVE state, not the least: with nobody logged in there are no
 		// roles to fold, so every right answers with its own declared default. That reads
 		// backwards at first glance, which is exactly why it is spelled out.
+		//
+		// 🛑 NOBODY LOGGED IN IS THE SESSION'S STATE, NOT THE BASE'S. A studio opened on a base with no account goes on
+		// as nobody after accounts are made in it, and this said there were none while six stood in user_list
+		// (2026-12-17, the demo base). The base is asked now; a base that cannot say leaves the claim out.
+		bool accountsExist = false;
+		try {
+			accountsExist = ibUserInfo::HasAny();
+		}
+		catch (const ibBackendInterruptException&) {
+			throw;
+		}
+		catch (const ibCoreException&) {
+		}
 		into.AddField(ibT("account"), ibDataValue::Bool(false));
-		into.SetValue(ibT("accountNote"),
-			ibMcpText("No accounts exist in this base, so nobody is logged in - it opens without asking. "
+		into.SetValue(ibT("accountNote"), accountsExist
+			? ibMcpText("Nobody is logged in to this session: it was opened while the base had no account. Accounts "
+			  "exist now (`user_list`), and the next opening asks who you are. Until then, with no roles to fold, "
+			  "every right answers with its declared default. `metadata_rights` says what those are.")
+			: ibMcpText("No accounts exist in this base, so nobody is logged in - it opens without asking. "
 			  "That is not a restriction: with no roles to fold, every right answers with its "
 			  "declared default. `metadata_rights` says what those are."));
 	}

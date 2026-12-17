@@ -58,26 +58,51 @@ export async function downloadFile(session, file) {
  * @returns {Promise<boolean>}
  */
 export async function saveFile(read, name) {
+	const place = await choosePlace(name);
+	if (place === false)
+		return false;
+	await writeToPlace(place, read, name);
+	return true;
+}
+
+/**
+ * WHERE A FILE WILL GO, asked before it is read: the browser's save dialog where it has one — called from a press,
+ * which lets it open — answered with its handle; where it has none, null: the browser's download. False when the
+ * person cancelled the dialog.
+ * @param {string} name the name offered
+ * @returns {Promise<any>}
+ */
+export async function choosePlace(name) {
 	const picker = /** @type {any} */ (globalThis).showSaveFilePicker;
-	if (typeof picker === 'function') {
-		let handle;
-		try {
-			handle = await picker({ suggestedName: name });
-		}
-		catch {
-			return false;
-		}
-		const writable = await handle.createWritable();
-		await writable.write(await read(handle.name));
+	if (typeof picker !== 'function')
+		return null;
+	try {
+		return await picker({ suggestedName: name });
+	}
+	catch {
+		return false;
+	}
+}
+
+/**
+ * …and the file written there: into the handle chosen, or, with none, the browser's download under the name offered.
+ * @param {any} place what choosePlace answered — a handle, or null
+ * @param {(name: string) => Promise<File>} read the file — told the name it is given
+ * @param {string} name the name offered
+ * @returns {Promise<void>}
+ */
+export async function writeToPlace(place, read, name) {
+	if (place) {
+		const writable = await place.createWritable();
+		await writable.write(await read(place.name));
 		await writable.close();
-		return true;
+		return;
 	}
 	const link = document.createElement('a');
 	link.href = URL.createObjectURL(await read(name));
 	link.download = name;
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-	return true;
 }
 
 /**

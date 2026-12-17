@@ -109,10 +109,11 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 	ibLinqQuery& data = m_cByteCode.m_listLinq.emplace_back();
 	linqCtxOwner->m_linqQuery = &data;
 
-	// Where the query starts in the text — the `from` token itself, which the cursor is standing on.
-	// See ibLinqQuery::m_textFrom for why the compiler writes this down.
-	if (m_numCurrentCompile >= 0 && (size_t)m_numCurrentCompile < m_translateCode.GetLexCount())
-		data.m_textFrom = m_translateCode.GetLexAt((size_t)m_numCurrentCompile).m_numString;
+	// Where the query starts in the text — the `from` token itself, the NEXT one: the cursor stands on the lexem read
+	// last, which is the `=` the query is assigned by (the caller stepped back over `from`). See ibLinqQuery::m_textFrom
+	// for why the compiler writes this down.
+	if ((size_t)(m_numCurrentCompile + 1) < m_translateCode.GetLexCount())
+		data.m_textFrom = m_translateCode.GetLexAt((size_t)(m_numCurrentCompile + 1)).m_numString;
 
 
 	// Diagnostic: walk parent chain to see how far visibility reaches.
@@ -300,8 +301,8 @@ ibParamUnit ibCompileCode::CompileRestrictExpression(ibCompileContext* context)
 	// position is what brackets it.
 	ibLinqQuery& data = m_cByteCode.m_listLinq.emplace_back();
 	data.m_restrict = true;
-	if (m_numCurrentCompile >= 0 && (size_t)m_numCurrentCompile < m_translateCode.GetLexCount())
-		data.m_textFrom = m_translateCode.GetLexAt((size_t)m_numCurrentCompile).m_numString;
+	if ((size_t)(m_numCurrentCompile + 1) < m_translateCode.GetLexCount())
+		data.m_textFrom = m_translateCode.GetLexAt((size_t)(m_numCurrentCompile + 1)).m_numString;   // `restrict` (as `from`)
 
 	ExpectKeyword(KEY_RESTRICT);
 	const ibString srcAlias = ExpectIdentifier(true);   // the source row alias (`s`)

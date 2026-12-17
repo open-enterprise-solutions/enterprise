@@ -17,6 +17,7 @@
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "frmserver/mcp/mcpTool.h"
+#include "core/description/compositionDescription.h"   // a composition said by hand — what the complaints read
 #include "backend/metaCollection/metaTemplateObject.h"   // a report's composer — a template of that kind
 #include "backend/metaCollection/metaLanguageObject.h"   // the languages a caption is written in
 #include "backend/metadataApplication.h"
@@ -229,4 +230,59 @@ TEST_F(McpReportSelect, AGroupIsAdded_ARowMovedIntoIt_RePlaced_TakenOut_TitledIn
 		ASSERT_TRUE(CallTool(wxT("report_select"), params, result, refusal)) << refusal.ToStdString();
 	}
 	EXPECT_EQ(wxT("en = 'Amounts'; uk = 'Sumy';"), Selected(composer)[1].m_title);
+}
+
+// ⭐ A FIELD SELECTED AND PRINTED ON NO LINE IS SAID, after every report verb (ibMcpComposerComplaints). A heading prints its
+// key and the resources: the asset's department, selected under Company > Asset with no detail records, stood on no line
+// (2026-12-17). The detail records take it; an output stating its fields whole takes the variant's away.
+TEST(McpComposerComplaints, ASelectedFieldNoLinePrintsIsSaid_TheDetailRecordsPrintIt)
+{
+	ibCompositionDescription composition;
+	composition.m_query = wxT("SELECT Company, Asset, Department, Cost FROM AccumulationRegister.Assets");
+	composition.m_resources.push_back({ wxT("SUM"), wxT("Cost") });
+
+	ibVariantDescription variant;
+	variant.m_name = wxT("Main");
+	for (const wxChar* path : { wxT("Asset"), wxT("Department"), wxT("Cost") })
+		variant.m_settings.m_selected.push_back(ibSelectedFieldDescription::Field(path));
+
+	ibOutputDescription output;
+	output.m_name = wxT("Assets");
+	ibLevelDescription company, asset;
+	company.m_settings.m_group.Append(wxT("Company"));
+	asset.m_settings.m_group.Append(wxT("Asset"));
+	company.m_children.push_back(asset);
+	output.m_rowGroups.push_back(company);
+	variant.m_settings.m_structure.push_back(output);
+	composition.m_variants.push_back(variant);
+
+	// The fields the complaint names — the list between "selects" and "and no line prints it", read back whole.
+	const auto saysOf = [&composition](const wxChar* field) {
+		std::vector<ibString> missing;
+		ibMcpComposerComplaints(composition, missing);
+		for (const ibString& one : missing) {
+			const size_t from = one.find(ibT(" selects ")), to = one.find(ibT(" and no line prints it"));
+			if (from == ibString::npos || to == ibString::npos)
+				continue;
+			for (ibString rest = one.Mid(from + 9, to - from - 9); !rest.IsEmpty(); rest = rest.AfterFirst(ibT(',')).Trim(false))
+				if (rest.BeforeFirst(ibT(',')).IsSameAs(field))
+					return true;
+		}
+		return false;
+	};
+
+	EXPECT_TRUE(saysOf(wxT("Department")));
+	EXPECT_FALSE(saysOf(wxT("Cost")));    // a resource — every heading prints it
+	EXPECT_FALSE(saysOf(wxT("Asset")));   // a key
+
+	// …the output states its fields whole: the variant's are not shown under it, and not said.
+	ibOutputDescription& stated = composition.m_variants.front().m_settings.m_structure.front();
+	stated.m_selected.push_back(ibSelectedFieldDescription::Field(wxT("Asset")));
+	EXPECT_FALSE(saysOf(wxT("Department")));
+	stated.m_selected.push_back(ibSelectedFieldDescription::Auto());
+	EXPECT_TRUE(saysOf(wxT("Department")));
+
+	// …and a level with no field under the asset is the records: a line each, the department on it.
+	stated.m_rowGroups.front().m_children.front().m_children.push_back(ibLevelDescription());
+	EXPECT_FALSE(saysOf(wxT("Department")));
 }

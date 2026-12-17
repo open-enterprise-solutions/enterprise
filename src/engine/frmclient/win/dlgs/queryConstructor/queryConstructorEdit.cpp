@@ -220,15 +220,9 @@ void ibDialogQueryConstructor::ApplyQueryKind(bool focusName)
 	const int kind = m_queryKind->GetSelection();
 	wxString name = m_tempName->GetValue().Trim(true).Trim(false);
 
-	// ⚠ A NAME BELONGS TO ITS KIND — a temporary table's is not a lock's, and a lock's is not the one an UNLOCK
-	// below it lets go of. The box still holds the name of the kind the statement WAS; carried into a lock kind or
-	// out of one it is put aside, and the new kind proposes its own (a name the author typed differs, and stays).
-	const ibString was = statement.IsLock() ? statement.m_lock->m_name
-		: statement.IsUnlock() ? statement.m_unlock
-		: statement.IsDrop() ? statement.m_dropTemp
-		: !query->m_intoTemp.IsEmpty() ? query->m_intoTemp : query->m_ontoName;
-	const bool sameKind = (statement.IsLock() && kind == 4) || (statement.IsUnlock() && kind == 5);
-	if ((statement.IsLock() || statement.IsUnlock() || kind == 4 || kind == 5) && !sameKind && name == was)
+	// ⚠ A LOCK HAS NO NAME (Max, 2026-12-17: held while its query runs, and by the transaction to its end — nothing lets
+	// it go by one). The box still holds the name of the kind the statement WAS: carried into a lock it is put aside.
+	if (kind == 4)
 		name.clear();
 	// Into a lock or out of one, the catalogue changes too: a lock greys what it would be refused on (FillCatalogue).
 	const bool lockChanged = statement.IsLock() != (kind == 4);
@@ -251,10 +245,6 @@ void ibDialogQueryConstructor::ApplyQueryKind(bool focusName)
 		name = SuggestTempTableName();
 	if (kind == 3 && (name.IsEmpty() || windowMintedTemp))
 		name = SuggestResultName();
-	// A LOCK PROPOSES ITS NAME AS IT BECOMES ONE (Max, 2026-11-26) — the name an UNLOCK below lets it go by. Emptied
-	// afterwards it stays a lock with none, held to the transaction's end: the language allows both.
-	if (kind == 4 && name.IsEmpty() && !statement.IsLock())
-		name = SuggestLockName();
 	if (kind == 2 && name.IsEmpty()) {
 		// A DROP names a table that already exists — so the proposal is the last one this package
 		// made before this statement, not a fresh name nobody created.
@@ -269,50 +259,12 @@ void ibDialogQueryConstructor::ApplyQueryKind(bool focusName)
 		}
 		name = temps.back().Text();
 	}
-	// AN UNLOCK NAMES A LOCK — the last one this package named before it. With none, it is a lock an earlier query
-	// left with a TempDataManager, and its name is typed: the radio stays on the kind until it is.
-	if (kind == 5 && name.IsEmpty()) {
-		for (size_t i = m_statement; i-- > 0;) {
-			const ibQueryAstStatement& before = m_package.m_statements[i];
-			if (before.IsLock() && !before.m_lock->m_name.IsEmpty()) {
-				name = before.m_lock->m_name;
-				break;
-			}
-		}
-		if (name.IsEmpty()) {
-			if (!focusName) {
-				FillAll();   // the box was left empty: the statement stays what it was
-				return;
-			}
-			m_tempName->ChangeValue(wxEmptyString);
-			m_tempName->Enable();
-			m_tempName->SetFocus();
-			return;
-		}
-	}
-
 	// A TEMP TABLE'S NAME IS A NAME — the same gate as every other. It goes into the text after
-	// INTO / DROP / ONTO / LOCK / UNLOCK, so a space in it is a query nothing can read. (A lock may have none.)
-	const wxString what = kind == 3 ? _("result name") : kind >= 4 ? _("lock name") : _("temporary table name");
+	// INTO / DROP / ONTO, so a space in it is a query nothing can read.
+	const wxString what = kind == 3 ? _("result name") : _("temporary table name");
 	if (kind != 0 && !name.IsEmpty() && !AcceptName(name, what)) {
 		FillAll();   // put the controls back on what the statement actually is
 		return;
-	}
-
-	// A LOCK'S NAME SHARES THE TEMPORARY TABLES' — the package keeps both under one (the engine's own refusal).
-	if (kind == 4 && !name.IsEmpty()) {
-		for (size_t i = 0; i < m_package.m_statements.size(); ++i) {
-			const ibQueryAstStatement& other = m_package.m_statements[i];
-			if (i == m_statement)
-				continue;
-			if ((other.IsLock() && other.m_lock->m_name.IsSameAs(name, false))
-				|| (other.m_select != nullptr && !other.IsDrop() && other.m_select->m_intoTemp.IsSameAs(name, false))) {
-				ibMessageBox(ibString::Format(_("'%s' already names a temporary table or a lock"), name),
-					_("Query constructor"), wxOK | wxICON_WARNING, this);
-				FillAll();
-				return;
-			}
-		}
 	}
 
 	// A RESULT NAME IS UNIQUE IN ITS PACKAGE, checked as it is typed. Results are asked for BY NAME
@@ -349,7 +301,6 @@ void ibDialogQueryConstructor::ApplyQueryKind(bool focusName)
 
 	// One name per kind, so every other is cleared first.
 	statement.m_dropTemp.clear();
-	statement.m_unlock.clear();
 	query->m_intoTemp.clear();
 	query->m_ontoName.clear();
 	switch (kind) {
@@ -362,12 +313,8 @@ void ibDialogQueryConstructor::ApplyQueryKind(bool focusName)
 	case 3:   // the result comes back, under a name a reader can ask for
 		query->m_ontoName = name;
 		break;
-	case 4:   // hold what its tables, links and conditions name — under a name an UNLOCK lets it go by, or none
-		statement.m_lock->m_name = name;
+	case 4:   // hold what its tables, links and conditions name — while the query runs, and the transaction to its end
 		statement.m_lock->m_mode = m_lockShared->GetValue() ? ibQueryLockModeAst::Shared : ibQueryLockModeAst::Exclusive;
-		break;
-	case 5:   // let a lock go by its name — the query stays behind it, unrendered, as behind a DROP
-		statement.m_unlock = name;
 		break;
 	default:  // a plain select — no name means anything
 		break;
@@ -411,7 +358,7 @@ void ibDialogQueryConstructor::ApplyQueryKind(bool focusName)
 
 	// The name is the thing to correct now, so put the caret in it — but only when the RADIO was
 	// what changed (see OnQueryKindChanged).
-	if (focusName && kind != 0 && m_tempName != nullptr) {
+	if (focusName && kind != 0 && kind != 4 && m_tempName != nullptr) {
 		m_tempName->SetFocus();
 		m_tempName->SetSelection(-1, -1);
 	}
@@ -497,33 +444,6 @@ wxString ibDialogQueryConstructor::SuggestTempTableName() const
 
 	for (unsigned int n = 1; ; ++n) {
 		const wxString candidate = ibString::Format(_("TempTable%u"), n);
-		if (!taken(candidate))
-			return candidate;
-	}
-}
-
-// A lock's name, made of what it holds as a result's is of what it reads — `UNLOCK Stock` says what it lets go. Free
-// among the temporary tables' names as well as the locks': the package keeps both under one (ApplyQueryKind's gate).
-wxString ibDialogQueryConstructor::SuggestLockName() const
-{
-	const wxString cleaned = ibNameOfSources(Current(), _("Lock"));
-
-	auto taken = [this](const wxString& candidate) {
-		for (size_t i = 0; i < m_package.m_statements.size(); ++i) {
-			if (i == m_statement)
-				continue;
-			const ibQueryAstStatement& statement = m_package.m_statements[i];
-			if (statement.IsLock() && statement.m_lock->m_name.IsSameAs(candidate, false))
-				return true;
-			if (statement.m_select != nullptr && !statement.IsDrop() && statement.m_select->m_intoTemp.IsSameAs(candidate, false))
-				return true;
-		}
-		return false;
-	};
-	if (!taken(cleaned))
-		return cleaned;
-	for (unsigned int n = 2; ; ++n) {
-		const wxString candidate = cleaned + wxString::Format(wxT("%u"), n);
 		if (!taken(candidate))
 			return candidate;
 	}

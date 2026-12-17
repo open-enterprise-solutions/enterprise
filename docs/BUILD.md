@@ -599,7 +599,10 @@ reads a row back** — Firebird's own `isql` put into the kit for that minute �
 are not a working engine: the engine plugin, the character sets and ICU are loaded at run time. And the
 example bases are asked a comparison in that collation through the same kit (`read-bases.sh`, from
 `package-bases.sh` on Linux and `package-macos.sh`): a base made on another system whose ICU the kit
-lacks is refused there, not on the demo server or a Mac.
+lacks is refused there, not on the demo server or a Mac. A base too big for git is kept as its unload
+(`database.osv`, the studio's Administration → Save): `package-bases.sh` makes its `sys.fdb` with the package's own
+studio, `appstudio --file=<folder> --load-database=<unload>` under `xvfb-run`, so it is made under the kit it ships
+with; `package-macos.sh` finds no `sys.fdb` in it and asks it nothing.
 
 It is a separate workflow from `ci.yml`: no tests (CI runs them on every push), Release built from
 scratch, only the programs' own targets (`appworkspace fileserver appstudio launcher coderunner appserver

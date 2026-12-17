@@ -195,11 +195,42 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `user_remove` add an account, change it - its name, full name, password, roles and language, only
   what is given - and remove it, through the designer's user list and its checks. `user_list` says
   whether an account has a password, never the password.
-- **The example base is an English demo of trading, payroll and accounting** (`examples/fb_test_buh`, the demo
-  server's base of that name). Goods are bought, moved and sold by lots (FIFO); payroll runs on a calculation
-  register; two companies keep their books in two ledgers at once - the continental one, where a posting is a pair,
-  and the Anglo-Saxon general ledger, where an entry is lines - over a chart of accounts each. The start page shows a
-  dashboard (a data tool's form), the sales being worked through and two reports.
+- **The example base is a demo of trading, accounting, payroll and fixed assets** (`examples/fb_test_buh`, the demo
+  server's base of that name), in English, Ukrainian and Russian, English by default. Goods are bought, moved and sold
+  by lots (FIFO) over thousands of documents; payroll runs on a calculation register; fixed assets are depreciated; two
+  companies keep their books in two ledgers at once - the continental one, where a posting is a pair, and the
+  Anglo-Saxon general ledger, where an entry is lines. Six users work in it, each in a role and a workspace of their
+  own, and a restricting role keeps each one to their company's rows. Sixteen reports, cross tables among them, and
+  print forms. It is kept as its unload (`database.osv`); the nightly makes the base from it.
+- **`appstudio --file=<folder> --load-database=<unload>`** makes a base from an unload (Administration → Save) and
+  exits, showing nothing - 0 made, 1 not, the journal says why. A base with users is refused: its restore is the
+  studio's, in Administration.
+- **Saving a base asks where first.** Administration → Save asked where to put the unload only after making it, and
+  a person sat through the dump unasked. The place is asked now, then the base is unloaded and taken there.
+- **MCP `database_unload {file, confirm}`** writes the base to an unload as Administration → Save does - the applied
+  application, every record and the accounts - on the machine the base runs on, and answers its size. Until now an
+  assistant could build a base but not hand it over.
+- **Unloading, loading and clearing a base take it alone.** None of them took single-user mode: a record written
+  halfway through an unload was in one member and not in the other, and a load replaced every table under whoever
+  worked in it. Now each takes the mode for its session first and is refused in words while others are in the base -
+  from the menu, over MCP and with `--load-database` alike (`ibSingleUserScope`, the one an apply that moves the
+  structure takes too). A refused or failed unload leaves no file where it was to go.
+- **A query's `LOCK` is held by the transaction, or with none while its query runs.** `UNLOCK`, a lock's name
+  (`LOCK <name> FROM`) and a `TempDataManager` holding a lock past the transaction are gone - the language, the
+  query constructor's *Unlock data* and its name box. In a transaction a `LOCK` lives to its end; outside one it is
+  no longer refused and is let go when its query ends, so the statements after it still read under it. A
+  `TempDataManager` keeps temporary tables only. The assistant's corpus (`posting`, `stock-control`,
+  `lot-accounting`) now says to lock every check of a balance - stock, lots, a reserve, a credit limit - by the keys it
+  reads, in the transaction that writes.
+- **A date that begins with a month's or a day's name begins with a capital.** `Format(date, "DF='MMMM yyyy'")` is
+  «Січень 2026» and «Январь 2026», as «January 2026» always was; inside a date a name stays as the language writes it
+  («15 січня 2026»).
+- **A query's row limit is `SELECT FIRST n`.** The query constructor and the rendered text write `FIRST`; `TOP n`
+  is still read. `FIRST` is a word only before a number, so a field named `First` stays a field.
+- **A language has a Locale, and the engine speaks it.** The Code binds the application's texts; the new **Locale**
+  (`en_US`, `uk_UA`, `ru`) binds the platform's: its own words and a date's month and day names (`Format`'s `MMMM`)
+  follow the Locale of the language the session reads the application in, else the base's, else the machine's. A
+  user with an English language on a Ukrainian machine read «січень» in an English report.
 - **Every picture of the platform is drawn anew, in one manner.** The metadata tree, the menus and toolbars, a
   form's command bar, the code editor's margin, the launcher and the splash: flat shapes in one palette, a family's
   colour with white marks on it, a badge for adding, applying and refusing — drawn to read on a dark ground as well
@@ -534,8 +565,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `"one=рубль; few=рубля; many=рублей; gender=m"` in Russian, `"one=dollar; other=dollars"` in English — and the
   fraction's (`fractionOne=копейка; …`, `digits=2`), written as digits: `NumberInWords(123.45, "L=ru", …)` is
   *Сто двадцать три рубля 45 копеек*. `FS` in the format writes the fraction in words (in `fractionGender`), `AU`
-  the verbose form a language has (*one hundred and twenty-three*). A category given no form, a gender the language
-  has not, a key the subject has not are refused.
+  the verbose form a language has (*one hundred and twenty-three*). `digits=0` is a currency with no fraction (the
+  yen): the amount rounded and said whole — *One thousand two hundred thirty-five yen*. A category given no form, a
+  gender the language has not, a key the subject has not, a fraction's forms with `digits=0` are refused.
 - **A date's names and `DLF`'s presets are the language's, as CLDR has them.** A month and a weekday come from ICU's
   data, not the translation catalogs, in every language it knows — a short one as the language shortens it (*окт.*,
   *вт*). A preset is written as the language writes it: `DLF=D` is *13.10.2026* in Russian and *10/13/2026* in

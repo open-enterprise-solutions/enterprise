@@ -330,6 +330,13 @@ bool ibValueMetaObjectForm::OnDeleteMetaObject()
 	return ibValueMetaObjectFormBase::OnDeleteMetaObject();
 }
 
+bool ibValueMetaObjectForm::AccessRight_Show() const
+{
+	const ibValueMetaObjectGenericData* const owner = m_parent != nullptr ?
+		m_parent->ConvertToType<ibValueMetaObjectGenericData>() : nullptr;
+	return owner == nullptr || owner->AccessRight_Show();
+}
+
 ibFormPtr<ibBackendValueForm> ibValueMetaObjectForm::GetObjectForm(const ibFormRequest& request, ibBackendControlFrame* ownerControl) const
 {
 	// The owner is what knows the source a form of this kind must be bound to (and it checks

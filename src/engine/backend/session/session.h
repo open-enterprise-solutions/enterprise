@@ -296,6 +296,9 @@ public:
 	// the session's transaction is open: the question would hold the transaction until the person answers. The
 	// platform's own question inside its transaction — the apply's ledger — is no script's, and is asked.
 	void RefuseQuestion();
+	// …and the same answer without a throw, for a door that does not ask then and says the failure otherwise — the
+	// frame's error window (ibClientFrame::BackendError): true and the reason when nobody may be asked now.
+	bool RefuseQuestion(ibString* refusal);
 
 	// The module manager whose context (Manager / Catalogs / Documents / globals)
 	// an object/record/module compiled against `metaData` should parent to. One
@@ -538,6 +541,13 @@ public:
 		m_translateState.m_languageCode = code;
 		m_translateState.Resolve();
 	}
+
+	// THE LANGUAGE THE ENGINE SPEAKS TO THIS SESSION — its own words (_()) and the calendar's names (Format's MMMM): the
+	// Locale of the application's language the session reads its texts in (GetLanguageCode), when it has one; else the
+	// base's (its regional setting); null when neither names one, and the thread speaks the process's — the machine's
+	// (Max, 2026-12-17: an English user on a Ukrainian machine read «січень» in an English report). Asked on every _()
+	// of the session's threads: one pointer read, kept ready by the translate state (ibTranslateState::Resolve).
+	const class ibDictionary* GetDictionary() const;
 
 protected:
 	// "This session is closing" — the one event, and it is about the
@@ -1162,6 +1172,24 @@ public:
 
 private:
 	std::weak_ptr<ibSession> m_prev;
+};
+
+// RAII: the session ALONE in its base for the scope's lifetime — single-user (monopoly) mode taken for it
+// (SetSingleUser(true), refused in the session's words while others are in the base) and let go on every exit, a
+// throw included. A whole-base operation stands in one: the base's unload, its load, its clear, an apply that moves
+// the structure (Max, 2026-12-17: "all these unloads and loads are monopoly operations"). A mode already held — by
+// the caller, by an outer scope — is left as it is; a null session, or one with no registry (a base being opened,
+// nobody else can be in it), takes nothing.
+class BACKEND_API ibSingleUserScope {
+public:
+	explicit ibSingleUserScope(ibSession* s);
+	~ibSingleUserScope();
+
+	ibSingleUserScope(const ibSingleUserScope&)            = delete;
+	ibSingleUserScope& operator=(const ibSingleUserScope&) = delete;
+
+private:
+	ibSession* m_session = nullptr;   // the session the mode was taken for; null - nothing was taken
 };
 
 // RAII: mark the session's access context TRUSTED for the scope's lifetime, so

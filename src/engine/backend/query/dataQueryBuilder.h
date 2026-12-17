@@ -1306,9 +1306,9 @@ public:
 	bool Upsert() const;
 	bool Update() const;
 	bool Delete() const;
-	// A LOCK's keys over the source, held its provider's way (ExecuteLock): with WithLock the transaction its statements
-	// run in keeps them, refused when none is open; without, what comes back is the keeper's (a TempDataManager). Null:
-	// the source holds nothing another session writes (a temporary table). It reads no row: no policy asks.
+	// A LOCK's keys over the source, held its provider's way (ExecuteLock): what comes back is the caller's, held while
+	// its query runs; with WithLock the open transaction keeps them too, to its end. Null: the source holds nothing
+	// another session writes (a temporary table). It reads no row: no policy asks.
 	std::shared_ptr<void> Lock(const std::vector<ibLockItem>& keys) const;
 
 	// A key-only rewrite that touched no row missed its key — raise. A narrowed one (.Where) may

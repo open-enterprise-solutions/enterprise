@@ -4081,6 +4081,14 @@ msgstr "Модули менеджеров"
 msgid "The language's code (en, ru, uk and so on): the key its texts are stored under in multi-language strings (synonyms, captions, spreadsheet cells) and the code the session's interface language is set by when this language is the application's default. Unique among the application's languages - a pasted duplicate gets a number appended."
 msgstr "Код языка (en, ru, uk и т. д.): ключ, под которым хранятся его тексты в многоязычных строках (синонимы, заголовки, ячейки табличных документов), и код, по которому задаётся язык интерфейса сеанса, когда этот язык является языком приложения по умолчанию. Уникален среди языков приложения - к вставленному дубликату добавляется номер."
 
+#: src/engine/backend/metaCollection/metaLanguageObject.h
+msgid "Locale"
+msgstr "Локаль"
+
+#: src/engine/backend/metaCollection/metaLanguageObject.h
+msgid "The locale the platform speaks this language in (en_US, uk_UA, ru and so on): its own words - messages, menus, refusals - and the calendar's names and formats, for a session reading the application in this language. The code binds the application's texts; the locale binds the platform's translation. Empty - the base's regional setting, else the machine's."
+msgstr "Локаль, на которой платформа говорит этим языком (en_US, uk_UA, ru и т. д.): её собственные слова - сообщения, меню, отказы - и названия и форматы календаря для сеанса, читающего приложение на этом языке. Код связывает тексты приложения; локаль связывает перевод платформы. Пустая - региональная настройка базы, иначе язык машины."
+
 #: src/engine/backend/metaCollection/metaModuleObject.h:230
 msgid "The module's code: procedures, functions and variables of its owner (an object, manager, record set or command). Its event handlers are called by the platform by name; its exported methods are callable on the owner's values."
 msgstr "Код модуля: процедуры, функции и переменные его владельца (объекта, менеджера, набора записей или команды). Его обработчики событий платформа вызывает по имени; его экспортные методы можно вызывать у значений владельца."
@@ -7279,8 +7287,8 @@ msgstr "неизвестный вид метаобъекта '%s'"
 
 #: src/engine/backend/query/queryLowering.cpp:458
 #, c-format
-msgid "'%s' takes %d arguments (%s), and %d were given. How its rows are ordered and how many are taken is said in the query around it: ORDER BY, TOP."
-msgstr "'%s' принимает %d аргументов (%s), а передано %d. Как упорядочить его строки и сколько их взять, указывается во внешнем запросе: ORDER BY, TOP."
+msgid "'%s' takes %d arguments (%s), and %d were given. How its rows are ordered and how many are taken is said in the query around it: ORDER BY, FIRST."
+msgstr "'%s' принимает %d аргументов (%s), а передано %d. Как упорядочить его строки и сколько их взять, указывается во внешнем запросе: ORDER BY, FIRST."
 
 #: src/engine/backend/query/queryLowering.cpp:595
 #, c-format
@@ -7681,19 +7689,12 @@ msgstr "'%s' уже агрегировано, поэтому не может б�
 msgid "temporary table '%s' does not exist"
 msgstr "временная таблица '%s' не существует"
 
-#: src/engine/backend/query/lowering/queryPackage.cpp:136
-#: src/engine/backend/query/lowering/queryPackage.cpp:483
-#, c-format
-msgid "UNLOCK %s: no lock has that name"
-msgstr "UNLOCK %s: блокировки с таким именем нет"
-
 #: src/engine/backend/query/lowering/queryPackage.cpp:70
 #: src/engine/backend/query/lowering/queryPackage.cpp:157
 #: src/engine/backend/query/lowering/queryPackage.cpp:667
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructorEdit.cpp:302
 #, c-format
-msgid "'%s' already names a temporary table or a lock"
-msgstr "Имя '%s' уже носит временная таблица или блокировка"
+msgid "'%s' already names a temporary table"
+msgstr "Имя '%s' уже носит временная таблица"
 
 #: src/engine/backend/query/lowering/queryLock.cpp:114
 #, c-format
@@ -7724,12 +7725,6 @@ msgstr "LOCK блокирует таблицы базы: '%s' не из них"
 #, c-format
 msgid "IN (SELECT ...) in a LOCK selects as many fields as it is compared with: '%s'"
 msgstr "IN (SELECT ...) в LOCK выбирает столько полей, сколько с ним сравнивается: '%s'"
-
-#: src/engine/backend/query/provider/database/dbTableProvider.cpp:5104
-msgid ""
-"LOCK holds until the transaction ends, and no transaction is open: begin one "
-"before the query that locks, or hand the query a TempDataManager to hold it"
-msgstr "LOCK держит блокировку до конца транзакции, а транзакция не открыта: начните её до запроса, который блокирует, или дайте запросу TempDataManager, чтобы держал он"
 
 #: src/engine/backend/backend_exception.cpp:229
 msgid "Lock holds the query's one source, once, before its first row is read: after a second From, a Join or the groups of an Into it has nothing to stand before. What a join locks is said by a query's LOCK."
@@ -9258,8 +9253,8 @@ msgstr "Get: не указан искомый ключ"
 
 #: src/engine/backend/system/value/valueMap.cpp:420
 #, c-format
-msgid "Key '%s' is already using!"
-msgstr "Ключ '%s' уже используется!"
+msgid "the key '%s' is already there: Insert adds a new key only, map[key] = value sets one"
+msgstr "ключ '%s' уже есть: Insert добавляет только новый ключ, map[key] = value задаёт значение"
 
 #: src/engine/backend/system/value/valueMap.cpp:473
 msgid "Error conversion value. Must be string!"
@@ -10899,13 +10894,9 @@ msgstr "после JOIN ожидается имя выборки"
 msgid "expected a temporary-table name after DROP"
 msgstr "после DROP ожидается имя временной таблицы"
 
-#: src/engine/core/query/queryParser.cpp:378
-msgid "expected after UNLOCK the name a LOCK was given: LOCK <name> FROM <table>"
-msgstr "после UNLOCK ожидается имя, данное блокировке: LOCK <имя> FROM <таблица>"
-
-#: src/engine/core/query/queryParser.cpp:405
-msgid "expected FROM before the tables a LOCK holds: LOCK [SHARED] [<name>] FROM <table>"
-msgstr "перед таблицами блокировки ожидается FROM: LOCK [SHARED] [<имя>] FROM <таблица>"
+#: src/engine/core/query/queryParser.cpp:394
+msgid "expected FROM before the tables a LOCK holds: LOCK [SHARED] FROM <table>"
+msgstr "перед таблицами блокировки ожидается FROM: LOCK [SHARED] FROM <таблица>"
 
 #: src/engine/core/query/queryParser.cpp:408
 msgid "LOCK holds tables of the base: a nested query or a table handed in holds no rows of it"
@@ -10916,8 +10907,9 @@ msgid "expected a number after TOP"
 msgstr "после TOP ожидается число"
 
 #: src/engine/core/query/queryParser.cpp:392
-msgid "TOP expects a positive row count"
-msgstr "TOP ожидает положительное число строк"
+#, c-format
+msgid "%s expects a positive row count"
+msgstr "%s ожидает положительное число строк"
 
 #: src/engine/core/query/queryParser.cpp:403
 msgid "expected a temporary-table name after INTO"
@@ -19165,26 +19157,13 @@ msgstr "блокирует %s для чтения"
 msgid "locks %s"
 msgstr "блокирует %s"
 
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:691
-#, c-format
-msgid "unlocks %s"
-msgstr "снимает блокировку %s"
-
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2553
 msgid "Lock data"
 msgstr "Заблокировать данные"
 
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2554
-msgid "Unlock data"
-msgstr "Снять блокировку данных"
-
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2579
 msgid "Other sessions may hold the same data to read it; one that writes waits"
 msgstr "Другие сеансы тоже могут удерживать эти данные для чтения; пишущий ждёт"
-
-#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructorEdit.cpp:288
-msgid "lock name"
-msgstr "имя блокировки"
 
 #: src/engine/backend/metaCollection/partial/commonObjectRecordSetQuery.cpp:102
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"

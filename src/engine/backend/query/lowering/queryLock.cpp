@@ -551,18 +551,15 @@ ibKeySet TiedSet(const std::vector<ibHeldTable>& tables, const ibQueryAstLock& l
 
 } // namespace
 
-// ⭐⭐ WHO HOLDS IT is decided here, first: the `manager` the package was handed, alone — past the commit, with no
-// transaction at all, until it is closed or gone, or an UNLOCK; without one, the transaction its statements run in, to
-// its end — given to it by the provider, which refuses when none is open (the lock would end with the statement). Kept
-// in the store under its name either way, where an UNLOCK further down (or, in a manager's store, in a later query)
-// finds it: a manager's lets go then, the transaction's at its end.
+// ⭐⭐ WHO HOLDS IT — a managed lock's two holders and no third (Max, 2026-12-17: "no transaction — you lock while that
+// query runs; a transaction — you hang the lock on it while it lives"). The provider gives it to the open transaction,
+// to its end; the store keeps it while the query runs, and lets go when the query ends (ibRunLocks) — so outside a
+// transaction it is held for the query alone. Nothing keeps one past both: a TempDataManager held it across queries and
+// past the commit, and an UNLOCK let go of it by name — both are gone.
 long ibLowering::ExecuteLock(const ibQueryAstLock& lock, const std::map<ibString, ibValue>& params,
-	ibQueryTempDataStore& temps, const ibQueryTempDataStore* manager)
+	ibQueryTempDataStore& temps)
 {
 	const ibQuerySelect& held = *lock.m_select;
-	const ibQuerySource& at = held.m_from;
-	if (!lock.m_name.IsEmpty() && temps.Has(lock.m_name))
-		ThrowQueryException(at.m_line, at.m_col, _("'%s' already names a temporary table or a lock"), lock.m_name);
 
 	// The tables, as written: the first, then each one joined.
 	std::vector<ibHeldTable> tables;
@@ -672,12 +669,11 @@ long ibLowering::ExecuteLock(const ibQueryAstLock& lock, const std::map<ibString
 			take(std::move(item));
 		}
 
-		// Taken — waited out while another session holds a key they share, as the provider waits; without a manager the
-		// provider gives them to the transaction itself (WithLock), or refuses with none open.
+		// Taken — waited out while another session holds a key they share, as the provider waits — and given by the
+		// provider to the open transaction too (WithLock).
 		ibDataQueryBuilder door;
 		door.From(tables[t].m_table);
-		if (manager == nullptr)
-			door.WithLock(mode);
+		door.WithLock(mode);
 		std::shared_ptr<void> hold = door.Lock(items);
 		if (hold == nullptr)
 			ThrowQueryException(tables[t].m_source.m_line, tables[t].m_source.m_col,
@@ -688,6 +684,6 @@ long ibLowering::ExecuteLock(const ibQueryAstLock& lock, const std::map<ibString
 
 	// The holds mean nothing to whoever keeps them: emptied, the locks go.
 	ibJournalInfo(ibT("query"), ibT("lock: %ld key(s) of %u table(s)"), keys, static_cast<unsigned>(tables.size()));
-	temps.Put(lock.m_name, holds);
+	temps.Put(holds);
 	return keys;
 }

@@ -1967,7 +1967,7 @@ void ibDataDBComposer::EnsureTempTables() const
 
 	bool prepares = false;
 	for (const ibQueryAstStatement& statement : m_resolved.m_package.m_statements)
-		if (statement.IsLock() || statement.IsUnlock()
+		if (statement.IsLock()
 			|| (statement.m_select != nullptr && !statement.m_select->m_intoTemp.IsEmpty())) {
 			prepares = true;
 			break;

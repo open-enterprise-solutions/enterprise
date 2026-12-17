@@ -673,9 +673,10 @@ public:
 	// rename used to ask for a name nobody had registered and raise in the middle of a close.
 	void UnRegisterCtor(const ibClassId& clsid);
 
-	// Mark the ctor NAME cache stale — see ibMetaImage::InvalidateCtorNames. Safe on a closed
-	// metadata (no image ⇒ nothing registered ⇒ nothing to recompute).
-	void InvalidateCtorNames() const;
+	// A METAOBJECT WAS RENAMED — mark stale every registry that files it by name: the ctors
+	// (ibMetaImage::InvalidateCtorNames), and file the query's sources again (ibQueryableFactory::RebuildNames).
+	// Safe on a closed metadata (no image ⇒ nothing registered ⇒ nothing to recompute).
+	void InvalidateNames() const;
 
 	virtual bool IsRegisterCtor(const ibString& className) const;
 	virtual bool IsRegisterCtor(const ibString& className, ibCtorObjectType objectType) const;

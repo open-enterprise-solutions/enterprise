@@ -355,8 +355,7 @@ std::vector<ibQueryPackageLink> ibQueryParser::ParsePackageLinks()
 }
 
 // One statement of a package. DROP releases a temp table the package made earlier; LOCK holds values of
-// tables and UNLOCK lets go of a named one; anything else is a SELECT (which may itself materialise INTO a
-// temp table).
+// tables; anything else is a SELECT (which may itself materialise INTO a temp table).
 ibQueryAstStatement ibQueryParser::ParseStatement()
 {
 	ibQueryAstStatement statement;
@@ -373,18 +372,11 @@ ibQueryAstStatement ibQueryParser::ParseStatement()
 		return statement;
 	}
 
-	if (AcceptKw(ibQueryKeyword::Unlock)) {
-		if (Cur().m_kind != ibQueryTokenKind::Ident)
-			ThrowQueryException(Cur(), _("expected after UNLOCK the name a LOCK was given: LOCK <name> FROM <table>"));
-		statement.m_unlock = Next().m_text;
-		return statement;
-	}
-
 	statement.m_select = ParseSelectStatement();
 	return statement;
 }
 
-// ⭐⭐ LOCK [SHARED] [name] FROM <table> [AS a] { join } [WHERE predicate] — the package's fifth operator
+// ⭐⭐ LOCK [SHARED] FROM <table> [AS a] { join } [WHERE predicate] — the package's fifth operator
 // (ibQueryAstLock). It is read as a select's FROM and WHERE are, because it says the same things: which tables,
 // how they meet, which rows. What it holds is the lowering's to work out of them.
 std::shared_ptr<ibQueryAstLock> ibQueryParser::ParseLock()
@@ -396,13 +388,10 @@ std::shared_ptr<ibQueryAstLock> ibQueryParser::ParseLock()
 	if (AcceptKw(ibQueryKeyword::Shared))
 		lock->m_mode = ibQueryLockModeAst::Shared;
 
-	// `<name>` — what an UNLOCK lets it go by — and FROM before the tables, as a select names them: one word keeps one
-	// meaning, so ON stays a join's (Max, 2026-11-26), and nothing has to tell a name from a table. (Not ONTO: that
-	// names a select's RESULT, which a lock has none of.)
-	if (Cur().m_kind == ibQueryTokenKind::Ident)
-		lock->m_name = Next().m_text;
+	// FROM before the tables, as a select names them: one word keeps one meaning, so ON stays a join's (Max,
+	// 2026-11-26). A lock has no name: nothing lets it go but its query's end or its transaction's (Max, 2026-12-17).
 	if (!AcceptKw(ibQueryKeyword::From))
-		ThrowQueryException(Cur(), _("expected FROM before the tables a LOCK holds: LOCK [SHARED] [<name>] FROM <table>"));
+		ThrowQueryException(Cur(), _("expected FROM before the tables a LOCK holds: LOCK [SHARED] FROM <table>"));
 
 	held.m_from = ParseSource();
 	ParseJoins(held);
@@ -438,14 +427,21 @@ ibQuerySelectPtr ibQueryParser::ParseSelectCore()
 	// whole query. First, so the modifiers read in the order the renderer writes them.
 	if (AcceptKw(ibQueryKeyword::Allowed)) sel->m_allowed = true;
 
-	// SELECT TOP n — a positive integer literal row limit (before DISTINCT, T-SQL order).
-	if (AcceptKw(ibQueryKeyword::Top)) {
+	// SELECT FIRST n — a positive integer literal row limit (before DISTINCT). ⭐ FIRST IS THE LANGUAGE'S WORD, TOP
+	// another dialect's it reads as well (Max, 2026-12-17: the form an assistant keeps writing is the default — FIRST
+	// stood in three modules of the demo, refused as "unexpected text after the query"). Contextual, not reserved, as
+	// ROLE is: FIRST is the limit only when a number follows it, so a field named First stays a field.
+	const bool first = Cur().m_kind == ibQueryTokenKind::Ident && Cur().m_text.IsSameAs(ibT("FIRST"), false)
+		&& Peek().m_kind == ibQueryTokenKind::Number;
+	if (first || AcceptKw(ibQueryKeyword::Top)) {
+		if (first)
+			++m_pos;
 		const ibQueryToken& n = Cur();
 		if (n.m_kind != ibQueryTokenKind::Number)
 			ThrowQueryException(n, _("expected a number after TOP"));
 		sel->m_top = n.m_literal.GetNumber().ToInt();
 		if (sel->m_top <= 0)
-			ThrowQueryException(n, _("TOP expects a positive row count"));
+			ThrowQueryException(n, ibString::Format(_("%s expects a positive row count"), first ? ibT("FIRST") : ibT("TOP")));
 		++m_pos;
 	}
 

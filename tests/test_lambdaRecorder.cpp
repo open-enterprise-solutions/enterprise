@@ -156,11 +156,19 @@ TEST_F(LambdaRecorderCES, Bail_MethodCallOnChain)
 	EXPECT_TRUE(Record(wxT("{ return x.Name.Trim() == \"a\"; }")) == nullptr);
 }
 
-TEST_F(LambdaRecorderCES, Bail_CapturedMemberAccess)
+// ⭐ A MEMBER OF A CAPTURED VALUE IS ONE PARAMETER, read off the value at the capture's address when the query is
+// folded (valueQueryable.cpp, CollectCaptured) — as `SessionParameters.Company` is in a role's restriction. It was
+// refused, and a role written as the guides write it read nothing (2026-12-17).
+TEST_F(LambdaRecorderCES, ACapturedValuesMemberIsOneParameter)
 {
-	// Declared, so the refusal under test is the MEMBER ACCESS on a captured value — not the name
-	// being unknown, which is a different (and earlier) refusal entirely.
-	EXPECT_TRUE(Record(wxT("{ return x.Price > settings.Min; }"), wxT("x"), wxT("settings")) == nullptr);
+	auto e = Record(wxT("{ return x.Price > settings.Min; }"), wxT("x"), wxT("settings"));
+	ASSERT_TRUE(e != nullptr);
+	ASSERT_TRUE(e->m_rhs != nullptr);
+	ASSERT_EQ(e->m_rhs->m_kind, ibQueryAstExprKind::Param);
+	EXPECT_EQ(e->m_rhs->m_paramName, wxT("settings.Min"));
+	ASSERT_EQ(e->m_rhs->m_path.size(), 1u);
+	EXPECT_EQ(e->m_rhs->m_path[0], wxT("Min"));
+	EXPECT_GT(e->m_rhs->m_capturedFrame, 0) << "a chain of members is read at its address, never by its name";
 }
 
 TEST_F(LambdaRecorderCES, Bail_BareRowParam)

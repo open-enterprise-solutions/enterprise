@@ -91,6 +91,10 @@ struct ibSelectorSort {
 	std::shared_ptr<const ibBackendQueryColumn> m_col;   // a source column…
 	ibString                    m_alias;             // …or an aggregate's alias
 	bool                        m_ascending = true;
+	// ⭐ THE RUNG IT ORDERS - a key arranges the nodes standing on its rung and no others (ibSelector::ApplyOrder). A
+	// heading holds nodes of two rungs at once - a cross-table's cells first, the next row level or the records after -
+	// and one order for all of them arranged the second by a key the author wrote for the first (2026-12-17).
+	int                         m_level = 0;
 };
 
 class ibSelector
@@ -229,12 +233,12 @@ public:
 	// resets, no re-query, no re-fold).
 	void Reset() { m_pos = -1; }
 
-	// ⭐ THE ORDER THIS SELECTION HANDS ITS NODES OUT IN — a level's own sort, and nothing deeper.
+	// ⭐ THE ORDER THIS SELECTION HANDS ITS NODES OUT IN — each key arranging the nodes of its own rung
+	// (ibSelectorSort::m_level), so one list may hold the order of every level and a node is never
+	// arranged by a key its author set for another.
 	//
-	// NOT inherited by a descent. `s.Select()` makes the selection over a node's children, and those
-	// children are the NEXT level, which has a sort of its own (or none). Carrying this one down
-	// would order a level by a key its author set for the one above it — the same class of mistake as
-	// a filter that leaks a level down, and the caller states each level's order as it descends.
+	// NOT inherited by a descent: `s.Select()` makes the selection over a node's children, and the caller
+	// states the order again as it descends.
 	//
 	// Stated after the walk was built, it re-orders what is already there rather than refolding: the
 	// nodes are the fold's, this only decides the sequence they are visited in.
@@ -500,19 +504,37 @@ private:
 	//
 	// STABLE, so nodes the sort cannot tell apart keep the order the fold gave them — which is the
 	// order the rows arrived in, and the only one anybody can predict.
+	//
+	// ⭐ AND EACH RUN OF ONE RUNG BY THAT RUNG'S KEYS, nothing moving from one run to another. A heading of a cross-table
+	// holds its CELLS first and then its sub-headings or its records (queryComposer.cpp, InsertChild: the order that says
+	// which heading a cell stands beside). One order over all of them - the first child's rung's - arranged the
+	// sub-headings by the column's key, which they do not carry and a missing key sorts first; and asked for the row
+	// level's, it left the cells in the order the rows first met them - months across the page as the first item sold
+	// had them (2026-12-17).
 	void ApplyOrder() const
 	{
 		if (m_order.empty() || m_visits.size() < 2)
 			return;
-		std::stable_sort(m_visits.begin(), m_visits.end(),
-			[this](const ibSelectorTree::Node* a, const ibSelectorTree::Node* b) {
-				for (const ibSelectorSort& key : m_order) {
-					const int c = RamSortCompareKey(
-						NodeValueFor(a, key), NodeValueFor(b, key), key.m_ascending);
-					if (c != 0) return c < 0;
-				}
-				return false;
-			});
+		for (auto from = m_visits.begin(); from != m_visits.end(); ) {
+			const int rung = (*from)->m_level + m_baseLevel;
+			const auto to = std::find_if(from, m_visits.end(),
+				[this, rung](const ibSelectorTree::Node* node) { return node->m_level + m_baseLevel != rung; });
+			const bool ordered = std::any_of(m_order.begin(), m_order.end(),
+				[rung](const ibSelectorSort& key) { return key.m_level == rung; });
+			if (ordered && to - from > 1)
+				std::stable_sort(from, to,
+					[this, rung](const ibSelectorTree::Node* a, const ibSelectorTree::Node* b) {
+						for (const ibSelectorSort& key : m_order) {
+							if (key.m_level != rung)
+								continue;
+							const int c = RamSortCompareKey(
+								NodeValueFor(a, key), NodeValueFor(b, key), key.m_ascending);
+							if (c != 0) return c < 0;
+						}
+						return false;
+					});
+			from = to;
+		}
 	}
 
 	void EnsureWalk() const

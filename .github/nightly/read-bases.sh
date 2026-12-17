@@ -9,7 +9,8 @@
 # sys.fdb of each base of <examples> is copied and asked one comparison in that order, through the kit as the package
 # lays it out and Firebird's own isql put into it: package-bases.sh asks the Linux kit the demo runs, package-macos.sh
 # the Mac one. A base is what package-bases.sh packs — a folder with an infobase.conf: a folder without one is not
-# packed, and is not asked.
+# packed, and is not asked. A base kept as its unload (database.osv) has no sys.fdb until package-bases.sh makes one,
+# under this kit: it is asked then, and package-macos.sh passes it by.
 set -euo pipefail
 
 fb="$1"

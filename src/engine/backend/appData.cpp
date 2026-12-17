@@ -1454,6 +1454,10 @@ bool ibApplicationInstance::LoadDatabase(const ibString& strFullPath)
 
 bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 {
+	// ⭐ THE BASE ALONE WHILE IT IS REPLACED: every table is cleared and written again under whoever works in it. Every
+	// road passes here - the menu, `appstudio --load-database`.
+	const ibSingleUserScope singleUser(ibSession::Current());
+
 	// The archive is read to the end, and refused, before either clear. An empty
 	// zip, a file that is not a zip, or a backup this build cannot read used to
 	// drop the application tables and every user, then return success.
@@ -1575,6 +1579,10 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 
 bool ibApplicationInstance::SaveDatabase(const ibString& strFullPath)
 {
+	// ⭐ THE BASE IS TAKEN ALONE BEFORE THE FILE IS MADE: refused, nothing is left where the unload was to go. The refusal
+	// came after the open and left an empty file there (2026-12-17); the stream's own scope now finds the mode held.
+	const ibSingleUserScope singleUser(ibSession::Current());
+
 	std::ofstream file(ibPathOf(strFullPath), std::ios::binary | std::ios::trunc);
 	if (!file.is_open())
 	{
@@ -1582,15 +1590,30 @@ bool ibApplicationInstance::SaveDatabase(const ibString& strFullPath)
 		return false;
 	}
 
-	if (!SaveDatabase(file))
-		return false;
+	// ⚠ NO HALF OF AN ARCHIVE IS LEFT BEHIND: a save that stops - refused, thrown or short of disk - takes its file back.
+	bool saved = false;
+	try {
+		saved = SaveDatabase(file);
+	}
+	catch (...) {
+		file.close();
+		ibRemoveFile(strFullPath);
+		throw;
+	}
 	// ⚠ ON DISK WHEN THE FILE CLOSED: a full disk says so at the close, not at the last write.
 	file.close();
-	return !file.fail();
+	if (saved && !file.fail())
+		return true;
+	ibRemoveFile(strFullPath);
+	return false;
 }
 
 bool ibApplicationInstance::SaveDatabase(std::ostream& out)
 {
+	// ⭐ THE BASE ALONE WHILE IT IS WRITTEN, as its load and its clear are: a record written by somebody halfway through the
+	// dump is in one member and not in the other. Every road passes here - the menu, MCP database_unload.
+	const ibSingleUserScope singleUser(ibSession::Current());
+
 	// Three members, application first: a restore writes rows only into the structure the application made. A member that
 	// cannot be made is not written, and a backup without one restores nothing - so none is written then.
 	ibZipWriter zip(out);
@@ -1621,6 +1644,9 @@ bool ibApplicationInstance::ClearDatabase()
 {
 	if (activeMetaData == nullptr)
 		return false;
+
+	// The base alone while it is emptied, as while it is unloaded and loaded.
+	const ibSingleUserScope singleUser(ibSession::Current());
 
 	if (!activeMetaData->ReCreateDatabase())
 		return false;

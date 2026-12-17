@@ -6290,13 +6290,19 @@ TEST_F(BuiltInRuntime, NumberInWordsSpellsTheSubject) {
 		ibString(ibT("Две тысячи триста сорок один доллар пятьдесят шесть центов")));
 	EXPECT_EQ(spelled(123, ibT("L=en; AU=true"), ibT("one=dollar; other=dollars")), ibString(ibT("One hundred and twenty-three dollars")));
 	EXPECT_EQ(spelled(123, ibT("L=en; AU=false"), ibT("one=dollar; other=dollars")), ibString(ibT("One hundred twenty-three dollars")));
+	// digits=0 - a currency with no fraction (the yen): the amount rounded and said whole
+	EXPECT_EQ(spelled(exact(ibT("1234.56")), ibT("L=en"), ibT("one=yen; other=yen; digits=0")),
+		ibString(ibT("One thousand two hundred thirty-five yen")));
+	EXPECT_EQ(spelled(2, ibT("L=uk"), ibT("one=єна; few=єни; many=єн; other=єни; gender=f; digits=0")), ibString(ibT("Дві єни")));
 
 	// refused, not guessed: a language ICU does not know, a key the subject has not, a gender it has not, digits that
-	// are none, a category given no form (21 is "other" in en; 1.5 is "other" in ru), a gender the language has not
+	// are none, a fraction's forms with no fraction, a category given no form (21 is "other" in en; 1.5 is "other" in
+	// ru), a gender the language has not
 	EXPECT_THROW(spelled(21, ibT("L=xx"), ibString()), ibCoreException);
 	EXPECT_THROW(spelled(21, ibT("L=ru"), ibT("plural=рублей")), ibCoreException);
 	EXPECT_THROW(spelled(21, ibT("L=ru"), ibT("one=рубль; gender=x")), ibCoreException);
-	EXPECT_THROW(spelled(21, ibT("L=ru"), rubles + ibT("; digits=0")), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru"), rubles + ibT("; digits=-1")), ibCoreException);
+	EXPECT_THROW(spelled(21, ibT("L=ru"), kopecks + ibT("; digits=0")), ibCoreException);
 	EXPECT_THROW(spelled(21, ibT("L=en"), ibT("one=dollar")), ibCoreException);
 	EXPECT_THROW(spelled(exact(ibT("1.5")), ibT("L=ru"), rubles), ibCoreException);
 	EXPECT_THROW(spelled(21, ibT("L=fr"), ibT("one=euro; many=euros; other=euros; gender=n")), ibCoreException);

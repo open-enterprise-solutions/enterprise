@@ -109,10 +109,9 @@ void CheckIndexNamesOutputs(const ibQuerySelect& ast);
 ibQueryRamTable DrainIntoSnapshot(ibDataQueryResult& result, const std::vector<ibQueryOutputColumn>& schema);
 
 // The package's LOCK (queryLock.cpp) — the facade, whole: the keys of the tables it names, each held by its table's
-// provider, kept in `temps` under the LOCK's name, and held by `manager` alone when the package was handed one, else
-// by the transaction. Answers how many keys it holds.
-long ExecuteLock(const ibQueryAstLock& lock, const std::map<ibString, ibValue>& params, ibQueryTempDataStore& temps,
-                 const class ibQueryTempDataStore* manager);
+// provider and kept in `temps` while the query runs — and by the transaction to its end, when one is open. Answers how
+// many keys it holds.
+long ExecuteLock(const ibQueryAstLock& lock, const std::map<ibString, ibValue>& params, ibQueryTempDataStore& temps);
 
 } // namespace ibLowering
 

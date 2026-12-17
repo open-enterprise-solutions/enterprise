@@ -19,6 +19,8 @@
 #include "core/core_exception.h"
 #include "core/fdatetime.h"           // ibDateTime — a detached session's end, as this clock reads it
 #include "core/formatString.h"        // ibFormatString — a value presented through Format()'s codes
+#include "core/localization/dictionary.h"   // ibDictionary — the session's language, named to its client at the login
+#include "core/scopeGuard.h"          // ibON_BLOCK_EXIT_SET — a frame marked drawn for as long as it is
 #include "frmserver/frmserver_exception.h"   // ibFrmServerException — an address the base has not registered
 #include "frmserver/mcp/mcpServer.h"      // the person's assistant server
 #include "backend/metadataApplication.h"
@@ -1325,9 +1327,12 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 			// an empty answer where the application has no debugger. Only once the start is done, not waiting.
 			if (done && !client->unsettled.valid())
 				BuildSchema(*client->instance, params, result);
-			// The language the client's own words are said in: the base's, as the server says its own to it.
-			if (done)
-				result.SetValue(ibProtocol::ibLogin::Locale, m_applicationInstance->GetLocale());
+			// The language the client's own words are said in: the session's — its user's, else the base's — as the server
+			// says its own to it (ibSession::GetDictionary).
+			if (done) {
+				const ibDictionary* const speaking = session->GetDictionary();
+				result.SetValue(ibProtocol::ibLogin::Locale, speaking != nullptr ? speaking->GetLanguage() : m_applicationInstance->GetLocale());
+			}
 			// …and the person the session is, as the client greets them: the user's full name, else their name - none in a
 			// base with no users.
 			if (done) {
@@ -2650,6 +2655,10 @@ void ibClientHost::Settle(Client& client)
 
 void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode& events)
 {
+	// ⭐ WHILE IT IS DRAWN NOBODY CAN ANSWER: the answer this frame goes into waits for the drawing (ibClientFrame::DoRequest).
+	ibON_BLOCK_EXIT_SET(frame->m_drawing, frame->m_drawing.load());
+	frame->m_drawing = true;
+
 	// Its parts timed — the menus, the tabs, the active view: what of a frame takes the time (a debug build's journal).
 	const std::int64_t began = NowMs();
 	state.SetValue(ibProtocol::ibFrame::Title, frame->GetTitle());
