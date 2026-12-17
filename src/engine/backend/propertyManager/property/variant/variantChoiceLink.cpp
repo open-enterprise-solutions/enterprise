@@ -19,9 +19,18 @@ namespace {
 // a type comes or goes and when anything is removed, so an application that stands still is judged once. One at a time,
 // the version asked again inside the lock — read by every session of the base (ibVariantAttribute, the same counter and
 // the same race). Three values wrote it out three times.
+//
+// 🛑⭐ AND ONLY WHERE THE APPLICATION IS EDITED — its metadata keeps a compile cache there (ibMetaData::GetCompileCache).
+// A running application loses no field: it reads the rows the studio wrote, refreshed (WriteNodeValue reads them through
+// here). Asked at run time, the neighbours came from a record of what declares the field, and a record made there is a
+// NEW object that runs its Filling: a Filling that wrote the field read its links again and made another, until the stack
+// ran out (#900). Behind the counter, so the holder is asked once a change, not at every read of the rows.
 template <typename Refresh>
 void RefreshOnChange(const ibMetaData* metaData, std::atomic<unsigned int>& version, std::mutex& mutex, Refresh&& refresh)
 {
+	if (metaData == nullptr || metaData->GetCompileCache() == nullptr)
+		return;
+
 	const unsigned int object_version = metaData->GetFactoryCountChanges();
 	if (object_version == version.load(std::memory_order_acquire))
 		return;
@@ -65,10 +74,12 @@ ibString FirstThree(const std::vector<Row>& rows, Say&& say)
 void ibVariantChoiceLink::RefreshLinkDesc() const
 {
 	const ibMetaData* metaData = m_ownerProperty != nullptr ? m_ownerProperty->GetMetaData() : nullptr;
-	if (!m_linkDesc.IsOk() || metaData == nullptr || ibChoiceHolderName(m_ownerProperty).IsEmpty())
+	if (!m_linkDesc.IsOk())
 		return;
 
 	RefreshOnChange(metaData, m_object_version, m_refreshMutex, [this]() {
+		if (ibChoiceHolderName(m_ownerProperty).IsEmpty())
+			return;
 		if (ibChoiceHolderFieldName(m_ownerProperty, m_linkDesc.m_source).IsEmpty())
 			m_linkDesc = ibChoiceTypeLinkDescription();
 	});
@@ -131,10 +142,12 @@ ibPropertyChoiceMode ibVariantChoiceLink::GetValueList(ibPropertyChoiceList& lis
 void ibVariantChoiceParameterLinks::RefreshParametersDesc() const
 {
 	const ibMetaData* metaData = m_ownerProperty != nullptr ? m_ownerProperty->GetMetaData() : nullptr;
-	if (!m_paramsDesc.IsOk() || metaData == nullptr || ibChoiceHolderName(m_ownerProperty).IsEmpty())
+	if (!m_paramsDesc.IsOk())
 		return;
 
 	RefreshOnChange(metaData, m_object_version, m_refreshMutex, [this, metaData]() {
+		if (ibChoiceHolderName(m_ownerProperty).IsEmpty())
+			return;
 		std::erase_if(m_paramsDesc.m_rows, [this, metaData](const ibChoiceParameterLinkDescription& row) {
 			return metaData->FindAnyObjectByFilter(row.m_parameter, true) == nullptr
 				|| ibChoiceHolderFieldName(m_ownerProperty, row.m_source).IsEmpty();
@@ -210,7 +223,7 @@ bool OfParameterType(ibChoiceParameterDescription& row, const ibPropertyObject* 
 void ibVariantChoiceParameters::RefreshParametersDesc() const
 {
 	const ibMetaData* metaData = m_ownerProperty != nullptr ? m_ownerProperty->GetMetaData() : nullptr;
-	if (!m_paramsDesc.IsOk() || metaData == nullptr)
+	if (!m_paramsDesc.IsOk())
 		return;
 
 	RefreshOnChange(metaData, m_object_version, m_refreshMutex, [this, metaData]() {

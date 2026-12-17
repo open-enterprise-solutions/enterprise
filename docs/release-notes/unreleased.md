@@ -980,6 +980,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A script's failure in a module already gone is said, not fatal.** When an object's module failed and the object was
   released on the way out, the report read the failing line from the released module and the server fell. A running
   module holds its code now, and so does the failure until it is said.
+- **A new object whose `Filling` writes a field opens beside a choice link.** Reading a field's links in a running
+  application checked them against a new object of the same kind, whose `Filling` wrote the field again, until the
+  stack ran out. Links are checked against their neighbours where the application is edited.
 - **A workbook saved under a comma-separating language opens with its widths.** The columns' widths went into the
   file with the system language's decimal separator (`10,00`), which neither a spreadsheet program nor ours reads -
   every workbook saved from a Russian or Ukrainian desktop came back with its default widths. A point now, whatever

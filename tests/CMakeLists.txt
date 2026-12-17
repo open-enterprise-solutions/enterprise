@@ -65,6 +65,7 @@ add_executable(oes_tests
     test_jobSchedule.cpp
     test_choiceLinkDescription.cpp
     test_choiceLinkClear.cpp
+    test_choiceLinkFilling.cpp
     test_style.cpp
     test_formFieldChoice.cpp
     test_formName.cpp
