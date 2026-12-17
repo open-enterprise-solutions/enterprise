@@ -254,7 +254,7 @@ TEST(McpComposerComplaints, ASelectedFieldNoLinePrintsIsSaid_TheDetailRecordsPri
 	company.m_children.push_back(asset);
 	output.m_rowGroups.push_back(company);
 	variant.m_settings.m_structure.push_back(output);
-	composition.m_variants.push_back(variant);
+	composition.m_variants.front() = variant;   // a composition is born with its one variant
 
 	// The fields the complaint names — the list between "selects" and "and no line prints it", read back whole.
 	const auto saysOf = [&composition](const wxChar* field) {

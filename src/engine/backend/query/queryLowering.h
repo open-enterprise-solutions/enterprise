@@ -312,10 +312,10 @@ public:
 	// `sources` — the registry an ibTempSourceScope is already installed over. Each table is added
 	// to it as it is made (and a DROP takes one back out), so the statement after sees it, which is
 	// the batch contract. The caller opens the scope; this fills it.
-	static void PreparePackage(const ibQueryPackage& package,
-	                           const std::map<ibString, ibValue>& params,
-	                           class ibQueryTempDataStore& store,
-	                           std::map<ibString, std::shared_ptr<const ibBackendQueryable>>& sources);
+	BACKEND_API static void PreparePackage(const ibQueryPackage& package,
+	                                       const std::map<ibString, ibValue>& params,
+	                                       class ibQueryTempDataStore& store,
+	                                       std::map<ibString, std::shared_ptr<const ibBackendQueryable>>& sources);
 
 	// The PAGED read — the same lowering with an external page ENVELOPE (anchor /
 	// direction / count) threaded into the door's terminal. This is how a paged

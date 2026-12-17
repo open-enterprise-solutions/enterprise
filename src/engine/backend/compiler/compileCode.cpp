@@ -141,8 +141,8 @@ ibCompileCode::ibCompileCode(const ibString& strFileName) :
 
 ibCompileCode::~ibCompileCode()
 {
-	Reset();
-
+	// 🛑 NOT Reset(): it empties the bytecode IN PLACE, and the bytecode is held by a share - a run, a failure not yet said
+	// (#850) reads it after the compiler is gone. It goes whole with its last holder; the rest dies with the members.
 	m_binds.Reset();
 }
 

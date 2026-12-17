@@ -88,8 +88,10 @@ struct SessionLanguage : ::testing::Test {
 	// A fresh application already speaks one language, English (the root makes it): a second of the name is refused, so
 	// the one there is taken.
 	static void Declare(ibMetaDataApplicationBase* cfg, const wxString& name, const ibString& code, const ibString& locale) {
-		ibValueMetaObjectLanguage* language =
-			cfg->GetRootMetaObject()->FindObjectByFilter<ibValueMetaObjectLanguage>(name, { g_metaLanguageCLSID });
+		ibValueMetaObjectLanguage* language = nullptr;
+		for (ibValueMetaObjectLanguage* one : cfg->GetAnyArrayObject<ibValueMetaObjectLanguage>(g_metaLanguageCLSID))
+			if (one->GetName() == ibString(name))
+				language = one;
 		if (language == nullptr) {
 			language = dynamic_cast<ibValueMetaObjectLanguage*>(
 				cfg->CreateMetaObject(g_metaLanguageCLSID, cfg->GetRootMetaObject(), false));
