@@ -106,7 +106,7 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 	// ⭐ THE QUERY IS ENTERED IN THE BYTECODE, and the scope merely points at it — so the query
 	// outlives every scope that reads it, and what ends its life is the SLICE at the end of
 	// compilation rather than a brace closing.
-	ibLinqQuery& data = m_cByteCode.m_listLinq.emplace_back();
+	ibLinqQuery& data = m_cByteCode->m_listLinq.emplace_back();
 	linqCtxOwner->m_linqQuery = &data;
 
 	// Where the query starts in the text — the `from` token itself: the cursor stands on the lexem read last, and that is
@@ -141,19 +141,19 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_CONSTN; c.m_param1 = data.m_skipCounter;
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_CONSTN; c.m_param1 = data.m_takeCounter;
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_CONSTN; c.m_param1 = data.m_constOne;
 		c.m_param2.m_numIndex = 1;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// Allocate orderby parallel-keys array. Empty unless ORDERBY clause
@@ -194,7 +194,7 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 				c.m_param1 = expIn;
 				c.m_param2 = data.m_groupsContainer;
 				c.m_param3.m_numIndex = LINQ_RESULT_GROUPS;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 
 			ibLinqBinding bg;
@@ -205,14 +205,14 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 			bg.iterItSlot = expIt;
 
 			// The loop variable IS `g` — a group, straight from the collection.
-			const int expForeachIp = (int)m_cByteCode.m_listCode.size();
+			const int expForeachIp = (int)m_cByteCode->m_listCode.size();
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_FOREACH;
 				c.m_param1 = bg.valueSlot;
 				c.m_param2 = expIn;
 				c.m_param3 = expIt;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			bg.foreachStartIp = expForeachIp;
 
@@ -249,7 +249,7 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 			c.m_param1 = data.m_resultArray;
 			c.m_param2 = data.m_groupsContainer;
 			c.m_param3.m_numIndex = LINQ_RESULT_GROUPS;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 	}
 
@@ -274,7 +274,7 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 		c.m_param2 = data.m_resultArray;
 		c.m_param3.m_numIndex = rowsThemselves ? LINQ_RESULT_TABLE : LINQ_RESULT_ROWS;
 		c.m_param3.m_numArray = data.m_hasOrderBy ? LINQ_ORDER_BY_KEYS : LINQ_ORDER_NONE;   // each key its own way (KEEP)
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	if (rowsThemselves)
 		data.m_columns.clear();
@@ -300,7 +300,7 @@ ibParamUnit ibCompileCode::CompileRestrictExpression(ibCompileContext* context)
 	// and a reader asking "what does this text do" should get the same kind of answer whichever of
 	// the two was written. The entry is made before anything is read so the `restrict` token's own
 	// position is what brackets it.
-	ibLinqQuery& data = m_cByteCode.m_listLinq.emplace_back();
+	ibLinqQuery& data = m_cByteCode->m_listLinq.emplace_back();
 	data.m_restrict = true;
 	if ((size_t)(m_numCurrentCompile + 1) < m_translateCode.GetLexCount())
 		data.m_textFrom = m_translateCode.GetLexAt((size_t)(m_numCurrentCompile + 1)).m_numString;   // `restrict` (as `from`)
@@ -332,13 +332,13 @@ ibParamUnit ibCompileCode::CompileRestrictExpression(ibCompileContext* context)
 		code.m_param3.m_numArray = (long)args.size();
 		const ibParamUnit result = context->CreateVariable();
 		code.m_param1 = result;
-		m_cByteCode.m_listCode.emplace_back(std::move(code));
+		m_cByteCode->m_listCode.emplace_back(std::move(code));
 		for (const ibParamUnit& arg : args) {
 			ibByteUnit set;
 			StampSource(set);
 			set.m_numOper = OPER_SET;
 			set.m_param1 = arg;
-			m_cByteCode.m_listCode.emplace_back(std::move(set));
+			m_cByteCode->m_listCode.emplace_back(std::move(set));
 		}
 		return result;
 	};
@@ -418,10 +418,10 @@ ibParamUnit ibCompileCode::EmitRestrictBody(ibCompileContext* context,
 	// (dest slot / end IP / func index) + record the L4 pushdown AST on the new m_listFunc entry.
 	const long lfuncIp    = (long)createdFunction->m_nStart;
 	const long endlfuncIp = (long)createdFunction->m_nFinish;
-	const long funcIndex  = (long)m_cByteCode.m_listFunc.size() - 1;
+	const long funcIndex  = (long)m_cByteCode->m_listFunc.size() - 1;
 
 	const ibParamUnit target = context->CreateVariable();
-	ibByteUnit& lfunc = m_cByteCode.m_listCode[lfuncIp];
+	ibByteUnit& lfunc = m_cByteCode->m_listCode[lfuncIp];
 	lfunc.m_param1 = target;
 	lfunc.m_param2.m_numIndex = endlfuncIp;
 	lfunc.m_param3.m_numIndex = funcIndex;
@@ -951,9 +951,9 @@ ibParamUnit ibCompileCode::EmitLambdaBody(ibCompileContext* context, bool* outSi
 	CompileBlock(bodyCtx);
 
 	// The trampoline lands here — every `return` in the body jumps to whatever comes after it.
-	const long afterBody = (long)m_cByteCode.m_listCode.size();
+	const long afterBody = (long)m_cByteCode->m_listCode.size();
 	for (const int ip : capture.m_jumps)
-		m_cByteCode.m_listCode[(size_t)ip].m_param1.m_numIndex = afterBody;
+		m_cByteCode->m_listCode[(size_t)ip].m_param1.m_numIndex = afterBody;
 
 	return capture.m_valueCell;
 }
@@ -1054,7 +1054,7 @@ void ibCompileCode::EmitLinqChainClauses(ibCompileContext* context, const ibPara
 			c.m_numOper = OPER_LET;
 			c.m_param1  = bound;
 			c.m_param2  = current;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 
 		m_numCurrentCompile = (int)(a + 3);       // the next token read is the body's `{`
@@ -1065,8 +1065,8 @@ void ibCompileCode::EmitLinqChainClauses(ibCompileContext* context, const ibPara
 			c.m_numOper = OPER_IF;                // false -> the next row, the branch `if` uses
 			c.m_param1  = value;
 			c.m_param2.m_numIndex = 0;            // back-patched by the caller to the NEXT_ITER
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			outSkipIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			outSkipIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 		}
 		else {
 			// A projection is written back into the LOOP VARIABLE, so the body the person wrote
@@ -1076,7 +1076,7 @@ void ibCompileCode::EmitLinqChainClauses(ibCompileContext* context, const ibPara
 			c.m_numOper = OPER_LET;
 			c.m_param1  = rowSlot;
 			c.m_param2  = value;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 			current = rowSlot;
 		}
 	}
@@ -1325,14 +1325,14 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_CONSTN;                    // an accumulator starts at nothing
 		c.m_param1  = outResult;
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalContains) {
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_LET;                       // false until a row equals it
 		c.m_param1  = outResult;
 		c.m_param2  = FindConst(ibValue(false));
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalFold) {
 		// The seed IS the answer until a row changes it — one assignment, before anything runs.
@@ -1340,7 +1340,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LET;
 		c.m_param1  = outResult;
 		c.m_param2  = terminalArg;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	// terminalArray: the Array is built ONCE at the end, out of what was kept (OPER_LINQ_RESULT) —
 	// not created here by name and grown a row at a time through a script method call.
@@ -1349,7 +1349,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LET;                       // false until a row says otherwise
 		c.m_param1  = outResult;
 		c.m_param2  = FindConst(ibValue(false));
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalAvg) {
 		// An average is a total and a count, and the division happens once, after the loop.
@@ -1357,7 +1357,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_CONSTN;
 		c.m_param1  = outResult;
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalFirst || terminalLast || terminalMin || terminalMax || terminalOnly || terminalAt) {
 		// The slot starts EMPTY, which IS the answer for a source with no rows — and for Min and Max it is
@@ -1368,7 +1368,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LET;
 		c.m_param1  = outResult;
 		c.m_param2  = FindConst(ibValue());
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// ⭐ ONE SLOT, AND NOTHING BUILT BY NAME. Rows kept, keys to order by and rows already seen all
@@ -1391,7 +1391,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LET;
 		c.m_param1  = skippingFlag;
 		c.m_param2  = FindConst(ibValue(true));
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	ibParamUnit avgCount, avgOne;
@@ -1401,11 +1401,11 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_CONSTN; c.m_param1 = avgCount; c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_CONSTN; c.m_param1 = avgOne; c.m_param2.m_numIndex = 1;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// `Single` counts too — not to find a row but to know whether there was more than one.
@@ -1416,11 +1416,11 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_CONSTN; c.m_param1 = onlyCount; c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_CONSTN; c.m_param1 = onlyOne; c.m_param2.m_numIndex = 1;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// ElementAt counts the rows that have gone past — the same two cells an average keeps, for a
@@ -1432,11 +1432,11 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_CONSTN; c.m_param1 = atCounter; c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_CONSTN; c.m_param1 = atOne; c.m_param2.m_numIndex = 1;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// ⭐ ONE COUNTER PER INDEXED VERB — the position of the row IN WHAT REACHED THAT VERB, which is
@@ -1453,7 +1453,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_CONSTN;
 		c.m_param1  = indexCounters[i];
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	ibParamUnit skipCounter, takeCounter, constOne;
@@ -1463,7 +1463,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_CONSTN;
 		c.m_param1  = constOne;
 		c.m_param2.m_numIndex = 1;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	if (hasSkip) {
 		skipCounter = context->CreateVariable();
@@ -1471,7 +1471,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_CONSTN;
 		c.m_param1  = skipCounter;
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	if (hasTake) {
 		takeCounter = context->CreateVariable();
@@ -1479,7 +1479,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_CONSTN;
 		c.m_param1  = takeCounter;
 		c.m_param2.m_numIndex = 0;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// ⭐⭐ A SECOND SOURCE IS WORKED OUT ONCE, HERE — like the terminal's argument, and for a stronger
@@ -1510,7 +1510,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_LET;
 			c.m_param1  = setSource[i];
 			c.m_param2  = read;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 
 		if (!IsLinqVerbSetTest(v))
@@ -1528,7 +1528,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_LET;
 			c.m_param1  = sideIn;
 			c.m_param2  = setSource[i];
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		int sideForeachIp = 0;
 		{
@@ -1537,8 +1537,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = sideRow;
 			c.m_param2  = sideIn;
 			c.m_param3  = sideIt;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			sideForeachIp = (int)m_cByteCode.m_listCode.size() - 1;
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			sideForeachIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 		{
 			ibByteUnit c; StampSource(c);
@@ -1546,17 +1546,17 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = setLookup[i];
 			c.m_param2  = sideRow;                 // the key IS the value
 			c.m_param3  = sideRow;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_NEXT_ITER;
 			c.m_param1  = sideIt;
 			c.m_param2.m_numIndex = sideForeachIp;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		m_cByteCode.m_listCode[sideForeachIp].m_param4.m_numIndex =
-			(long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[sideForeachIp].m_param4.m_numIndex =
+			(long)m_cByteCode->m_listCode.size();
 	}
 
 	// The source, held in a slot of its own for the duration of the walk — the same OPER_LET the
@@ -1567,7 +1567,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LET;
 		c.m_param1  = inSlot;
 		c.m_param2  = receiver;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// The first verb's parameter IS the loop variable — no binding step, no argument, no frame.
@@ -1590,8 +1590,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LINQ_NARROW;
 		c.m_param1  = inSlot;
 		c.m_param4  = rowSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
-		narrowIp = (int)m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
+		narrowIp = (int)m_cByteCode->m_listCode.size() - 1;
 	}
 
 	int foreachIp = 0;
@@ -1601,8 +1601,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_param1  = rowSlot;
 		c.m_param2  = inSlot;
 		c.m_param3  = itSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
-		foreachIp = (int)m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
+		foreachIp = (int)m_cByteCode->m_listCode.size() - 1;
 	}
 
 	// Consume the chain for real, with the ordinary parser, so positions and diagnostics stay
@@ -1643,14 +1643,14 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = fresh;
 			c.m_param2  = scratch;
 			c.m_param3  = row;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_IF;                 // already seen -> the next row
 		c.m_param1  = fresh;
 		c.m_param2.m_numIndex = 0;             // the caller patches it
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
-		return (int)m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
+		return (int)m_cByteCode->m_listCode.size() - 1;
 	};
 
 	for (size_t i = 0; i + 1 < links.size(); ++i) {
@@ -1690,7 +1690,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_param1  = found;
 					c.m_param2  = setLookup[i];
 					c.m_param3  = current;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 
 				if (verb == (long)ibValue::ibLinqMethod::Intersect) {
@@ -1700,8 +1700,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_numOper = OPER_IF;
 					c.m_param1  = found;
 					c.m_param2.m_numIndex = 0;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
-					skipIpsAt.back().push_back((int)m_cByteCode.m_listCode.size() - 1);
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
+					skipIpsAt.back().push_back((int)m_cByteCode->m_listCode.size() - 1);
 				}
 				else {
 					// EXCEPT — the other way round, so the jump is over the leaving.
@@ -1709,13 +1709,13 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 						ibByteUnit c; StampSource(c);
 						c.m_numOper = OPER_IF;       // not in it -> past the GOTO, i.e. keep it
 						c.m_param1  = found;
-						c.m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size() + 2;
-						m_cByteCode.m_listCode.emplace_back(std::move(c));
+						c.m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size() + 2;
+						m_cByteCode->m_listCode.emplace_back(std::move(c));
 					}
 					ibByteUnit c; StampSource(c);
 					c.m_numOper = OPER_GOTO;         // in it -> drop this row
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
-					skipGotoIpsAt.back().push_back((int)m_cByteCode.m_listCode.size() - 1);
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
+					skipGotoIpsAt.back().push_back((int)m_cByteCode->m_listCode.size() - 1);
 				}
 			}
 
@@ -1745,7 +1745,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_param1  = skipCounter;
 					c.m_param2  = skipCounter;
 					c.m_param3  = constOne;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 				const ibParamUnit within = context->CreateVariable();
 				{
@@ -1754,7 +1754,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_param1  = within;
 					c.m_param2  = skipCounter;
 					c.m_param3  = howMany;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 				// Still inside the skipped prefix -> take the next row.
 				const ibParamUnit past = context->CreateVariable();
@@ -1763,14 +1763,14 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_numOper = OPER_NOT;
 					c.m_param1  = past;
 					c.m_param2  = within;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;
 				c.m_param1  = past;
 				c.m_param2.m_numIndex = 0;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				skipIpsAt.back().push_back((int)m_cByteCode.m_listCode.size() - 1);
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				skipIpsAt.back().push_back((int)m_cByteCode->m_listCode.size() - 1);
 			}
 			else {
 				// TAKE — enough rows already? then the loop is finished, and it leaves the way
@@ -1782,20 +1782,20 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_param1  = enough;
 					c.m_param2  = takeCounter;
 					c.m_param3  = howMany;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 				{
 					ibByteUnit c; StampSource(c);
 					c.m_numOper = OPER_IF;          // not enough yet -> carry on past the GOTO
 					c.m_param1  = enough;
-					c.m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size() + 2;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					c.m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size() + 2;
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 				{
 					ibByteUnit c; StampSource(c);
 					c.m_numOper = OPER_GOTO;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
-					breakIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
+					breakIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 				}
 				{
 					ibByteUnit c; StampSource(c);
@@ -1803,7 +1803,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 					c.m_param1  = takeCounter;
 					c.m_param2  = takeCounter;
 					c.m_param3  = constOne;
-					m_cByteCode.m_listCode.emplace_back(std::move(c));
+					m_cByteCode->m_listCode.emplace_back(std::move(c));
 				}
 			}
 			continue;
@@ -1831,7 +1831,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				c.m_numOper = OPER_LET;
 				c.m_param1  = indexCell;
 				c.m_param2  = indexCounters[i];
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			// ⚠ COUNTED BEFORE THE BODY RUNS, not after: a `WhereIndexed` leaves for the next row
 			// the moment its predicate says no, so an increment placed after the branch would never
@@ -1843,7 +1843,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = indexCounters[i];
 			c.m_param2  = indexCounters[i];
 			c.m_param3  = constOne;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 
 		// Each verb names the row itself; the first verb's name IS the loop variable, and every one
@@ -1855,17 +1855,17 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				c.m_numOper = OPER_LET;
 				c.m_param1  = bound;
 				c.m_param2  = current;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			current = bound;
 		}
 
-		const int predicateFrom = (int)m_cByteCode.m_listCode.size();
+		const int predicateFrom = (int)m_cByteCode->m_listCode.size();
 		bool simpleBody = true;
 		const ibParamUnit value = EmitLambdaBody(loopCtx, &simpleBody);
 		if (verb == (long)ibValue::ibLinqMethod::Where || verb == (long)ibValue::ibLinqMethod::WhereIndexed
 			|| verb == (long)ibValue::ibLinqMethod::SkipWhile || verb == (long)ibValue::ibLinqMethod::TakeWhile)
-			MarkThreeValuedNull(m_cByteCode, predicateFrom, (int)m_cByteCode.m_listCode.size());
+			MarkThreeValuedNull(*m_cByteCode, predicateFrom, (int)m_cByteCode->m_listCode.size());
 
 		if (verb == (long)ibValue::ibLinqMethod::Where
 			|| verb == (long)ibValue::ibLinqMethod::WhereIndexed) {
@@ -1884,18 +1884,18 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			// source would be asking the table about a value it has never heard of — and a filter
 			// that is wrong is worse than a filter that stayed in memory.
 			if (simpleBody && innerLoops.empty()
-				&& narrowIp >= 0 && m_cByteCode.m_listCode[narrowIp].m_param2.m_numIndex == 0) {
-				ibByteUnit& narrow = m_cByteCode.m_listCode[narrowIp];
+				&& narrowIp >= 0 && m_cByteCode->m_listCode[narrowIp].m_param2.m_numIndex == 0) {
+				ibByteUnit& narrow = m_cByteCode->m_listCode[narrowIp];
 				narrow.m_param2.m_numIndex = predicateFrom;                          // first
-				narrow.m_param2.m_numArray = (long)m_cByteCode.m_listCode.size();    // one past last
+				narrow.m_param2.m_numArray = (long)m_cByteCode->m_listCode.size();    // one past last
 				narrow.m_param3 = value;                                             // where it lands
 			}
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_IF;                 // false -> next row, the same branch `if` uses
 			c.m_param1  = value;
 			c.m_param2.m_numIndex = 0;             // back-patched to the NEXT_ITER below
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			skipIpsAt.back().push_back((int)m_cByteCode.m_listCode.size() - 1);
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			skipIpsAt.back().push_back((int)m_cByteCode->m_listCode.size() - 1);
 		}
 		else if (verb == (long)ibValue::ibLinqMethod::Select
 			|| verb == (long)ibValue::ibLinqMethod::SelectIndexed) {
@@ -1917,7 +1917,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				c.m_numOper = OPER_LET;
 				c.m_param1  = innerIn;
 				c.m_param2  = value;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
@@ -1925,8 +1925,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				c.m_param1  = innerRow;
 				c.m_param2  = innerIn;
 				c.m_param3  = innerIt;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				innerLoops.push_back({ innerIt, (int)m_cByteCode.m_listCode.size() - 1 });
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				innerLoops.push_back({ innerIt, (int)m_cByteCode->m_listCode.size() - 1 });
 			}
 			skipIpsAt.emplace_back();
 			skipGotoIpsAt.emplace_back();
@@ -1940,28 +1940,28 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;             // already past the prefix -> keep this row
 				c.m_param1  = skippingFlag;
-				c.m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size() + 3;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				c.m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size() + 3;
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;             // the prefix ended here
 				c.m_param1  = value;
-				c.m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size() + 2;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				c.m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size() + 2;
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_GOTO;           // still in the prefix -> next row
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				skipGotoIpsAt.back().push_back((int)m_cByteCode.m_listCode.size() - 1);
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				skipGotoIpsAt.back().push_back((int)m_cByteCode->m_listCode.size() - 1);
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_LET;            // the flag falls, once
 				c.m_param1  = skippingFlag;
 				c.m_param2  = FindConst(ibValue(false));
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 		}
 		else if (verb == (long)ibValue::ibLinqMethod::TakeWhile) {
@@ -1970,14 +1970,14 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;             // still true -> carry on past the GOTO
 				c.m_param1  = value;
-				c.m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size() + 2;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				c.m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size() + 2;
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_GOTO;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				breakIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				breakIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 			}
 		}
 		else {
@@ -2024,7 +2024,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_param1  = linqKept;
 		c.m_param2  = key;
 		c.m_param3  = current;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalCounts || terminalSum) {
 		// `Count` adds one, `Sum` adds the row — the same instruction, a different second operand.
@@ -2035,14 +2035,14 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_CONSTN;
 			c.m_param1  = addend;
 			c.m_param2.m_numIndex = 1;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_ADD;
 		c.m_param1  = outResult;
 		c.m_param2  = outResult;
 		c.m_param3  = terminalCounts ? addend : current;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalLast) {
 		// LAST — every row overwrites the answer, so the one left standing is the last that got here.
@@ -2051,7 +2051,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_numOper = OPER_LET;
 		c.m_param1  = outResult;
 		c.m_param2  = current;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (terminalMin || terminalMax) {
 		// MIN / MAX — keep this row when it beats what is kept, and when nothing is kept yet. The
@@ -2064,7 +2064,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = beats;
 			c.m_param2  = current;
 			c.m_param3  = outResult;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		const ibParamUnit nothingYet = context->CreateVariable();
 		{
@@ -2072,7 +2072,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_NOT;               // nothing kept yet reads as empty, i.e. false
 			c.m_param1  = nothingYet;
 			c.m_param2  = outResult;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		const ibParamUnit keepIt = context->CreateVariable();
 		{
@@ -2081,7 +2081,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = keepIt;
 			c.m_param2  = beats;
 			c.m_param3  = nothingYet;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		int keepIfIp = 0;
 		{
@@ -2089,17 +2089,17 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_IF;
 			c.m_param1  = keepIt;
 			c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			keepIfIp = (int)m_cByteCode.m_listCode.size() - 1;
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			keepIfIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_LET;
 			c.m_param1  = outResult;
 			c.m_param2  = current;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		m_cByteCode.m_listCode[keepIfIp].m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[keepIfIp].m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size();
 	}
 	else if (terminalOnly) {
 		// ⭐ THE FIRST ROW IS KEPT AND EVERY ROW IS COUNTED — the count is what makes the verb a
@@ -2113,21 +2113,21 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_NOT;
 			c.m_param1  = nothingYet;
 			c.m_param2  = onlyCount;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_IF;
 			c.m_param1  = nothingYet;
-			c.m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size() + 2;   // past the assignment
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			c.m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size() + 2;   // past the assignment
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_LET;
 			c.m_param1  = outResult;
 			c.m_param2  = current;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		{
 			ibByteUnit c; StampSource(c);
@@ -2135,7 +2135,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = onlyCount;
 			c.m_param2  = onlyCount;
 			c.m_param3  = onlyOne;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 	}
 	else if (terminalFold) {
@@ -2161,7 +2161,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_LET;
 			c.m_param1  = outResult;
 			c.m_param2  = folded;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		m_numCurrentCompile = resumeFold;
 	}
@@ -2175,7 +2175,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = same;
 			c.m_param2  = current;
 			c.m_param3  = terminalArg;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		int missIfIp = 0;
 		{
@@ -2183,23 +2183,23 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_IF;                // not this row → carry on
 			c.m_param1  = same;
 			c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			missIfIp = (int)m_cByteCode.m_listCode.size() - 1;
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			missIfIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_LET;
 			c.m_param1  = outResult;
 			c.m_param2  = FindConst(ibValue(true));
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_GOTO;              // found — leave the way `break` does
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			exitGotoIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			exitGotoIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 		}
-		m_cByteCode.m_listCode[missIfIp].m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[missIfIp].m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size();
 	}
 	else if (terminalAt) {
 		// ⭐ ELEMENT AT — a counter, an equality and the same early exit. The counter answers "how
@@ -2211,7 +2211,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = atIt;
 			c.m_param2  = atCounter;
 			c.m_param3  = terminalArg;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		int notYetIp = 0;
 		{
@@ -2219,30 +2219,30 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_IF;
 			c.m_param1  = atIt;
 			c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			notYetIp = (int)m_cByteCode.m_listCode.size() - 1;
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			notYetIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_LET;
 			c.m_param1  = outResult;
 			c.m_param2  = current;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_GOTO;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			exitGotoIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			exitGotoIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 		}
-		m_cByteCode.m_listCode[notYetIp].m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[notYetIp].m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size();
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_ADD;               // one more row has gone past
 			c.m_param1  = atCounter;
 			c.m_param2  = atCounter;
 			c.m_param3  = atOne;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 	}
 	else if (terminalAvg) {
@@ -2252,14 +2252,14 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = outResult;
 			c.m_param2  = outResult;
 			c.m_param3  = current;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_ADD;
 		c.m_param1  = avgCount;
 		c.m_param2  = avgCount;
 		c.m_param3  = avgOne;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (collectsRows) {
 		// Kept, in row order, together with the key it will be ordered by — one instruction, into
@@ -2275,7 +2275,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		}
 		else
 			c.m_param3.m_numArray = DEF_VAR_SKIP;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else {
 		// `Any` and `First` are answered by the FIRST row that gets here, so they leave — and they
@@ -2287,13 +2287,13 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_LET;
 			c.m_param1  = outResult;
 			c.m_param2  = terminalAny ? FindConst(ibValue(true)) : current;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		if (earlyExitOk) {
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_GOTO;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			exitGotoIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			exitGotoIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 		}
 	}
 
@@ -2305,49 +2305,49 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 	for (size_t level = innerLoops.size(); level > 0; --level) {
 
 		const ibChainLoop& loop = innerLoops[level - 1];
-		const int innerNextIp = (int)m_cByteCode.m_listCode.size();
+		const int innerNextIp = (int)m_cByteCode->m_listCode.size();
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_NEXT_ITER;
 			c.m_param1  = loop.itSlot;
 			c.m_param2.m_numIndex = loop.foreachIp;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		// Exhausted -> the instruction after this NEXT_ITER, which is the next level out.
-		m_cByteCode.m_listCode[loop.foreachIp].m_param4.m_numIndex =
-			(long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[loop.foreachIp].m_param4.m_numIndex =
+			(long)m_cByteCode->m_listCode.size();
 
 		for (const int ip : skipIpsAt[level])
-			m_cByteCode.m_listCode[ip].m_param2.m_numIndex = innerNextIp;
+			m_cByteCode->m_listCode[ip].m_param2.m_numIndex = innerNextIp;
 		for (const int ip : skipGotoIpsAt[level])
-			m_cByteCode.m_listCode[ip].m_param1.m_numIndex = innerNextIp;
+			m_cByteCode->m_listCode[ip].m_param1.m_numIndex = innerNextIp;
 	}
 
 	// Close the loop exactly as the block road does: NEXT_ITER back to the header, the header's
 	// fourth operand pointing past it, and every failed `Where` landing on the NEXT_ITER.
-	const int nextIterIp = (int)m_cByteCode.m_listCode.size();
+	const int nextIterIp = (int)m_cByteCode->m_listCode.size();
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_NEXT_ITER;
 		c.m_param1  = itSlot;
 		c.m_param2.m_numIndex = foreachIp;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
-	const long exitIp = (long)m_cByteCode.m_listCode.size();
-	m_cByteCode.m_listCode[foreachIp].m_param4.m_numIndex = exitIp;
+	const long exitIp = (long)m_cByteCode->m_listCode.size();
+	m_cByteCode->m_listCode[foreachIp].m_param4.m_numIndex = exitIp;
 	for (const int ip : skipIpsAt[0])
-		m_cByteCode.m_listCode[ip].m_param2.m_numIndex = nextIterIp;
+		m_cByteCode->m_listCode[ip].m_param2.m_numIndex = nextIterIp;
 	// A GOTO carries its target in the FIRST operand and an IF in the second — the same address, two
 	// different fields.
 	for (const int ip : skipGotoIpsAt[0])
-		m_cByteCode.m_listCode[ip].m_param1.m_numIndex = nextIterIp;
+		m_cByteCode->m_listCode[ip].m_param1.m_numIndex = nextIterIp;
 	// An early terminal jumps HERE — the same address the loop falls through to, which is what
 	// `break` is patched to as well.
 	for (const int ip : exitGotoIps)
-		m_cByteCode.m_listCode[ip].m_param1.m_numIndex = exitIp;
+		m_cByteCode->m_listCode[ip].m_param1.m_numIndex = exitIp;
 	// `Take` leaves the same way, and for the same reason.
 	for (const int ip : breakIps)
-		m_cByteCode.m_listCode[ip].m_param1.m_numIndex = exitIp;
+		m_cByteCode->m_listCode[ip].m_param1.m_numIndex = exitIp;
 
 	// ⭐⭐ AND THEN THE SECOND SOURCE — `Concat` / `Union`. The gate above put the verb LAST, so
 	// nothing of the chain is owed to these rows: they go into the same collection the first
@@ -2372,7 +2372,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_LET;
 			c.m_param1  = moreIn;
 			c.m_param2  = setSource[i];
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		int moreForeachIp = 0;
 		{
@@ -2381,8 +2381,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = moreRow;
 			c.m_param2  = moreIn;
 			c.m_param3  = moreIt;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			moreForeachIp = (int)m_cByteCode.m_listCode.size() - 1;
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			moreForeachIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 
 		// The same two instructions the first source's rows go through — one shape, one place.
@@ -2393,20 +2393,20 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = linqKept;
 			c.m_param2  = moreRow;
 			c.m_param3.m_numArray = DEF_VAR_SKIP;   // no ordering key: a concatenation is not sorted
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		const int moreNextIp = (int)m_cByteCode.m_listCode.size();
+		const int moreNextIp = (int)m_cByteCode->m_listCode.size();
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_NEXT_ITER;
 			c.m_param1  = moreIt;
 			c.m_param2.m_numIndex = moreForeachIp;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		m_cByteCode.m_listCode[moreForeachIp].m_param4.m_numIndex =
-			(long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[moreForeachIp].m_param4.m_numIndex =
+			(long)m_cByteCode->m_listCode.size();
 		if (seenIfIp >= 0)
-			m_cByteCode.m_listCode[seenIfIp].m_param2.m_numIndex = moreNextIp;
+			m_cByteCode->m_listCode[seenIfIp].m_param2.m_numIndex = moreNextIp;
 	}
 
 	// ---- 4. AFTER THE LOOP — one instruction, and the only work a row cannot do by itself -----
@@ -2422,7 +2422,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		c.m_param1  = outResult;
 		c.m_param2  = linqKept;
 		c.m_param3.m_numIndex = LINQ_RESULT_GROUPS;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	else if (collectsRows) {
 		ibByteUnit c; StampSource(c);
@@ -2435,7 +2435,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 		// HOW: as they came · by the key, its way riding the KEEP · simply reversed.
 		c.m_param3.m_numArray = !sortMatters ? LINQ_ORDER_NONE
 			: (hasReverse && !hasOrderBy) ? LINQ_ORDER_REVERSED : LINQ_ORDER_BY_KEYS;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// AVERAGE — the division, once, and only where there was something to divide. An empty source
@@ -2447,8 +2447,8 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_numOper = OPER_IF;
 			c.m_param1  = avgCount;
 			c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
-			emptyIfIp = (int)m_cByteCode.m_listCode.size() - 1;
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
+			emptyIfIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 		{
 			ibByteUnit c; StampSource(c);
@@ -2456,9 +2456,9 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = outResult;
 			c.m_param2  = outResult;
 			c.m_param3  = avgCount;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		m_cByteCode.m_listCode[emptyIfIp].m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[emptyIfIp].m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size();
 	}
 
 	// ⭐⭐ THE ONE — and the refusal, which is the verb's whole meaning. Asking for `Single` is saying
@@ -2473,16 +2473,16 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				c.m_numOper = OPER_IF;            // jumps when FALSE — i.e. when there is nothing wrong
 				c.m_param1  = when;
 				c.m_param2.m_numIndex = 0;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				okIp = (int)m_cByteCode.m_listCode.size() - 1;
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				okIp = (int)m_cByteCode->m_listCode.size() - 1;
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_RAISE_T;
 				c.m_param1  = FindConst(ibValue(why));
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
-			m_cByteCode.m_listCode[okIp].m_param2.m_numIndex = (long)m_cByteCode.m_listCode.size();
+			m_cByteCode->m_listCode[okIp].m_param2.m_numIndex = (long)m_cByteCode->m_listCode.size();
 		};
 
 		// More than one — wrong for both spellings of the verb.
@@ -2493,7 +2493,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 			c.m_param1  = tooMany;
 			c.m_param2  = onlyCount;
 			c.m_param3  = onlyOne;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 		refuse(tooMany, _("Single: the source has more than one element"));
 
@@ -2506,7 +2506,7 @@ bool ibCompileCode::CompileLinqChain(ibCompileContext* context,
 				c.m_numOper = OPER_NOT;
 				c.m_param1  = none;
 				c.m_param2  = onlyCount;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			refuse(none, _("Single: the source is empty"));
 		}
@@ -2572,7 +2572,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx)
 		c.m_numOper = OPER_LET;
 		c.m_param1 = b.iterInSlot;
 		c.m_param2 = srcSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// ⭐ THE PLACES OF THE OFFER AND OF A `lock`, before the first row is read — the outermost source only, the one
@@ -2590,7 +2590,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx)
 			c.m_numOper = place;
 			c.m_param1  = b.iterInSlot;
 			c.m_param4  = b.valueSlot;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 	}
 
@@ -2601,8 +2601,8 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx)
 		c.m_param1 = b.valueSlot;
 		c.m_param2 = b.iterInSlot;
 		c.m_param3 = b.iterItSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
-		b.foreachStartIp = (int)m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
+		b.foreachStartIp = (int)m_cByteCode->m_listCode.size() - 1;
 	}
 
 	// Delegate to the pre-bound entry (which assumes OPER_LET +
@@ -2689,9 +2689,9 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			// WHERE clause
 			if (IsNextKeyword(KEY_WHERE)) {
 				ExpectKeyword(KEY_WHERE);
-				const int whereFrom = (int)m_cByteCode.m_listCode.size();
+				const int whereFrom = (int)m_cByteCode->m_listCode.size();
 				const ibParamUnit whereExpr = GetExpression(context);
-				MarkThreeValuedNull(m_cByteCode, whereFrom, (int)m_cByteCode.m_listCode.size());
+				MarkThreeValuedNull(*m_cByteCode, whereFrom, (int)m_cByteCode->m_listCode.size());
 
 				// ⭐ THE FIRST THING THE LOOP DOES is a filter of the source's own rows — no join, no `from`, no `let`
 				// before it — and only that one is offered (OPER_LINQ_NARROW, two places before the header): a later
@@ -2699,10 +2699,10 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				// cannot answer it loses nothing.
 				const int narrowIp = b.foreachStartIp - 2;
 				if (b.origin == ibLinqBinding::FromSource && whereFrom == b.foreachStartIp + 1 && narrowIp >= 0
-					&& m_cByteCode.m_listCode[narrowIp].m_numOper == OPER_LINQ_NARROW) {
-					ibByteUnit& narrow = m_cByteCode.m_listCode[narrowIp];
+					&& m_cByteCode->m_listCode[narrowIp].m_numOper == OPER_LINQ_NARROW) {
+					ibByteUnit& narrow = m_cByteCode->m_listCode[narrowIp];
 					narrow.m_param2.m_numIndex = whereFrom;                              // first
-					narrow.m_param2.m_numArray = (long)m_cByteCode.m_listCode.size();    // one past last
+					narrow.m_param2.m_numArray = (long)m_cByteCode->m_listCode.size();    // one past last
 					narrow.m_param3 = whereExpr;                                         // where it lands
 				}
 
@@ -2710,8 +2710,8 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_numOper = OPER_IF;
 				c.m_param1 = whereExpr;
 				c.m_param2.m_numIndex = 0;  // back-patched below
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				whereSkipIps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				whereSkipIps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 				lockWhereFrom = whereFrom;
 				lockWhereIf   = whereSkipIps.back();
 				++wheresRead;
@@ -2734,14 +2734,14 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				// a lock here does not stand before — and its place is there only before the first source's loop.
 				const int placeIp = b.foreachStartIp - 1;
 				if (b.origin != ibLinqBinding::FromSource || !pendingJoins.empty() || placeIp < 0
-					|| m_cByteCode.m_listCode[placeIp].m_numOper != OPER_LINQ_LOCK
-					|| m_cByteCode.m_listCode[placeIp].m_param3.m_numIndex != 0)
+					|| m_cByteCode->m_listCode[placeIp].m_numOper != OPER_LINQ_LOCK
+					|| m_cByteCode->m_listCode[placeIp].m_param3.m_numIndex != 0)
 					Refuse(ibScriptError_LinqLockSource);
 				if (wheresRead > 1 || (wheresRead == 1 && lockWhereIf < 0))
 					Refuse(ibScriptError_LinqLockWhere);
 
-				ibByteUnit& place = m_cByteCode.m_listCode[placeIp];
-				const int none = (int)m_cByteCode.m_listCode.size();   // no `where`: an empty range, the table whole
+				ibByteUnit& place = m_cByteCode->m_listCode[placeIp];
+				const int none = (int)m_cByteCode->m_listCode.size();   // no `where`: an empty range, the table whole
 				place.m_param2.m_numIndex = wheresRead == 1 ? lockWhereFrom : none;
 				place.m_param2.m_numArray = wheresRead == 1 ? lockWhereIf : none;
 				place.m_param3.m_numIndex = shared ? 2 : 1;
@@ -2779,7 +2779,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 						c.m_numOper = OPER_LET;
 						c.m_param1 = keySlot;
 						c.m_param2 = rawKey;
-						m_cByteCode.m_listCode.emplace_back(std::move(c));
+						m_cByteCode->m_listCode.emplace_back(std::move(c));
 					}
 
 					bool descending = false;
@@ -2832,7 +2832,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_numOper = OPER_LET;
 				c.m_param1 = aliasSlot;
 				c.m_param2 = GetExpression(context);
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			ibLinqBinding lb;
 			lb.name      = aliasReal;
@@ -2862,7 +2862,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param2.m_numArray = DEF_VAR_SKIP;
 				c.m_param3.m_numArray = DEF_VAR_SKIP;
 				(clause == KEY_SKIP ? c.m_param2 : c.m_param3) = count;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 		}
 
@@ -2881,7 +2881,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param1 = data.m_skipCounter;
 				c.m_param2 = data.m_skipCounter;
 				c.m_param3 = data.m_constOne;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			const ibParamUnit tmpLE = context->CreateVariable();
 			{
@@ -2890,21 +2890,21 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param1 = tmpLE;
 				c.m_param2 = data.m_skipCounter;
 				c.m_param3 = skipExpr;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;
 				c.m_param1 = tmpLE;
 				c.m_param2.m_numIndex = 0;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
-			const int skipIfIp = (int)m_cByteCode.m_listCode.size() - 1;
+			const int skipIfIp = (int)m_cByteCode->m_listCode.size() - 1;
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_GOTO;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				const int gotoIp = (int)m_cByteCode.m_listCode.size() - 1;
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				const int gotoIp = (int)m_cByteCode->m_listCode.size() - 1;
 				if (!pendingJoins.empty()) {
 					// Inside bucket loops "drop this row" continues the
 					// INNERMOST bucket, so skip counts JOINED rows.
@@ -2915,8 +2915,8 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 					if (pList) pList->emplace_back(gotoIp);
 				}
 			}
-			m_cByteCode.m_listCode[skipIfIp].m_param2.m_numIndex =
-				(long)m_cByteCode.m_listCode.size();
+			m_cByteCode->m_listCode[skipIfIp].m_param2.m_numIndex =
+				(long)m_cByteCode->m_listCode.size();
 		}
 
 		// TAKE — if (counter >= N) goto break-out; else counter++.
@@ -2932,33 +2932,33 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param1 = tmpGE;
 				c.m_param2 = data.m_takeCounter;
 				c.m_param3 = takeExpr;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;
 				c.m_param1 = tmpGE;
 				c.m_param2.m_numIndex = 0;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
-			const int takeIfIp = (int)m_cByteCode.m_listCode.size() - 1;
+			const int takeIfIp = (int)m_cByteCode->m_listCode.size() - 1;
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_GOTO;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
-				const int gotoIp = (int)m_cByteCode.m_listCode.size() - 1;
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
+				const int gotoIp = (int)m_cByteCode->m_listCode.size() - 1;
 				const auto& pList = context->m_listBreak[context->m_numDoNumber];
 				if (pList) pList->emplace_back(gotoIp);
 			}
-			m_cByteCode.m_listCode[takeIfIp].m_param2.m_numIndex =
-				(long)m_cByteCode.m_listCode.size();
+			m_cByteCode->m_listCode[takeIfIp].m_param2.m_numIndex =
+				(long)m_cByteCode->m_listCode.size();
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_ADD;
 				c.m_param1 = data.m_takeCounter;
 				c.m_param2 = data.m_takeCounter;
 				c.m_param3 = data.m_constOne;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 		}
 
@@ -3007,7 +3007,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param1 = data.m_groupsContainer;
 				c.m_param2 = groupKeySlot;
 				c.m_param3 = groupValueSlot;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 
 			// `... into <g>` — non-terminal group. CompileLinqExpression's
@@ -3078,7 +3078,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param1 = rowSlot;
 				c.m_param2 = value;
 				c.m_param3.m_numIndex = (long)columnNames.size();
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 				columnNames.push_back(UniqueColumnName(columnNames, proposed));
 			};
 
@@ -3101,13 +3101,13 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 					ExpectDelimiter('{');
 
 					// The row, before its fields are computed; its shape is written in once they are read.
-					rowIp = (int)m_cByteCode.m_listCode.size();
+					rowIp = (int)m_cByteCode->m_listCode.size();
 					{
 						ibByteUnit c; StampSource(c);
 						c.m_numOper = OPER_LINQ_ROW;
 						c.m_param1 = rowSlot;
 						c.m_param2 = shapeSlot;
-						m_cByteCode.m_listCode.emplace_back(std::move(c));
+						m_cByteCode->m_listCode.emplace_back(std::move(c));
 					}
 
 					// `name = expr` pairs — the author names every column.
@@ -3163,8 +3163,8 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 					if (i != 0) shapeNames << ibT('\n');
 					shapeNames << columnNames[i];
 				}
-				m_cByteCode.m_listCode[rowIp].m_param3.m_numIndex = GetConstString(shapeNames);
-				m_cByteCode.m_listCode[rowIp].m_param3.m_numArray = (long)columnNames.size();
+				m_cByteCode->m_listCode[rowIp].m_param3.m_numIndex = GetConstString(shapeNames);
+				m_cByteCode->m_listCode[rowIp].m_param3.m_numArray = (long)columnNames.size();
 
 				// …and the same names go into the QUERY, which is the compiler's own record of what it
 				// understood. The instructions carry them for the runtime; this carries them for the
@@ -3198,16 +3198,16 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				c.m_param1 = fresh;
 				c.m_param2 = data.m_resultArray;
 				c.m_param3 = addValue;
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
 			{
 				ibByteUnit c; StampSource(c);
 				c.m_numOper = OPER_IF;              // already seen -> past the keep
 				c.m_param1 = fresh;
 				c.m_param2.m_numIndex = 0;          // back-patch below
-				m_cByteCode.m_listCode.emplace_back(std::move(c));
+				m_cByteCode->m_listCode.emplace_back(std::move(c));
 			}
-			distinctSkipIp = (int)m_cByteCode.m_listCode.size() - 1;
+			distinctSkipIp = (int)m_cByteCode->m_listCode.size() - 1;
 		}
 
 		// ⭐⭐ THE ROW AND ITS ORDERING KEY, KEPT TOGETHER, IN ONE INSTRUCTION.
@@ -3239,7 +3239,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			else
 				c.m_param3.m_numArray = DEF_VAR_SKIP;
 			c.m_param4.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 
 			for (size_t k = 1; k < keys; k++) {
 				ibByteUnit more; StampSource(more);
@@ -3249,20 +3249,20 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 				more.m_param3 = data.m_orderByKeys[k].m_slot;
 				more.m_param4.m_numArray = data.m_orderByKeys[k].m_descending ? 1 : 0;
 				more.m_param4.m_numIndex = (long)k;
-				m_cByteCode.m_listCode.emplace_back(std::move(more));
+				m_cByteCode->m_listCode.emplace_back(std::move(more));
 			}
 		}
 
 		// Back-patch DISTINCT skip target → past the Add (= NEXT_ITER).
 		if (distinctSkipIp >= 0) {
-			m_cByteCode.m_listCode[distinctSkipIp].m_param2.m_numIndex =
-				(long)m_cByteCode.m_listCode.size();
+			m_cByteCode->m_listCode[distinctSkipIp].m_param2.m_numIndex =
+				(long)m_cByteCode->m_listCode.size();
 		}
 
 		// Back-patch all WHERE skip targets → past the Add (= NEXT_ITER).
 		for (const int ifIp : whereSkipIps) {
-			m_cByteCode.m_listCode[ifIp].m_param2.m_numIndex =
-				(long)m_cByteCode.m_listCode.size();
+			m_cByteCode->m_listCode[ifIp].m_param2.m_numIndex =
+				(long)m_cByteCode->m_listCode.size();
 		}
 	}
 
@@ -3277,16 +3277,16 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 	std::vector<long> bucketCloseIp(pendingJoins.size(), 0);
 	for (size_t k = pendingJoins.size(); k-- > 0; ) {
 		const ibLinqPendingJoin& pj = pendingJoins[k];
-		bucketCloseIp[k] = (long)m_cByteCode.m_listCode.size();
+		bucketCloseIp[k] = (long)m_cByteCode->m_listCode.size();
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_NEXT_ITER;
 			c.m_param1 = pj.bucketItSlot;
 			c.m_param2.m_numIndex = pj.bucketForeachIp;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		m_cByteCode.m_listCode[pj.bucketForeachIp].m_param4.m_numIndex =
-			(long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[pj.bucketForeachIp].m_param4.m_numIndex =
+			(long)m_cByteCode->m_listCode.size();
 	}
 	// A join-miss must NOT land on the innermost continue — that would
 	// resume a bucket iterator this row never opened. It lands on the
@@ -3295,11 +3295,11 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 	// NEXT_ITER. The equality re-check, by contrast, fires INSIDE its
 	// own open loop, so it continues its OWN bucket.
 	for (size_t k = 0; k < pendingJoins.size(); ++k) {
-		m_cByteCode.m_listCode[pendingJoins[k].missIfIp].m_param2.m_numIndex =
+		m_cByteCode->m_listCode[pendingJoins[k].missIfIp].m_param2.m_numIndex =
 			(k > 0) ? bucketCloseIp[k - 1]
-			        : (long)m_cByteCode.m_listCode.size();
+			        : (long)m_cByteCode->m_listCode.size();
 		if (pendingJoins[k].recheckIfIp >= 0)
-			m_cByteCode.m_listCode[pendingJoins[k].recheckIfIp].m_param2.m_numIndex =
+			m_cByteCode->m_listCode[pendingJoins[k].recheckIfIp].m_param2.m_numIndex =
 				bucketCloseIp[k];
 	}
 	// SKIP's "drop this row" continues the innermost bucket, so skip
@@ -3307,7 +3307,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 	if (!skipContinueGotoIps.empty()) {
 		const long innermostContinue = bucketCloseIp[pendingJoins.size() - 1];
 		for (const int gotoIp : skipContinueGotoIps)
-			m_cByteCode.m_listCode[gotoIp].m_param1.m_numIndex = innermostContinue;
+			m_cByteCode->m_listCode[gotoIp].m_param1.m_numIndex = innermostContinue;
 	}
 
 	// === Close this level's loop ===
@@ -3316,7 +3316,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 		c.m_numOper = OPER_NEXT_ITER;
 		c.m_param1 = b.iterItSlot;
 		c.m_param2.m_numIndex = b.foreachStartIp;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// === JOIN trampolines (Phase 1.5) ===
@@ -3329,10 +3329,10 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 	// CompileLinqJoin — fires once on first iter, the trampoline
 	// builds the hash + jumps back to that join's skip_label.
 	for (const ibLinqPendingJoin& pj : pendingJoins) {
-		const int trampolineLabel = (int)m_cByteCode.m_listCode.size();
+		const int trampolineLabel = (int)m_cByteCode->m_listCode.size();
 
 		// Patch the body-side placeholder GOTO to land here.
-		m_cByteCode.m_listCode[pj.placeholderGotoIp].m_param1.m_numIndex =
+		m_cByteCode->m_listCode[pj.placeholderGotoIp].m_param1.m_numIndex =
 			trampolineLabel;
 
 		// ⭐ THE JOIN HASH IS LINQ'S OWN COLLECTION, made in its slot by the first instruction that
@@ -3358,16 +3358,16 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			c.m_numOper = OPER_LET;
 			c.m_param1 = innerInSlot;
 			c.m_param2 = innerSrcSlot;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		const int innerForeachIp = (int)m_cByteCode.m_listCode.size();
+		const int innerForeachIp = (int)m_cByteCode->m_listCode.size();
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_FOREACH;
 			c.m_param1 = pj.bindSlot;
 			c.m_param2 = innerInSlot;
 			c.m_param3 = innerItSlot;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 
 		// ⭐⭐ AND THE JOIN ALIAS NOW SAYS WHERE ITS ROW COMES FROM. `foreachStartIp` is the one
@@ -3417,7 +3417,7 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			c.m_param1 = pj.hashSlot;
 			c.m_param2 = k2Slot;
 			c.m_param3 = pj.bindSlot;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 
 		// Close inner foreach.
@@ -3426,10 +3426,10 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			c.m_numOper = OPER_NEXT_ITER;
 			c.m_param1 = innerItSlot;
 			c.m_param2.m_numIndex = innerForeachIp;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		m_cByteCode.m_listCode[innerForeachIp].m_param4.m_numIndex =
-			(long)m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[innerForeachIp].m_param4.m_numIndex =
+			(long)m_cByteCode->m_listCode.size();
 
 		// GOTO back to the per-iter lookup's skip_label (return into
 		// outer body after first-iter build).
@@ -3437,12 +3437,12 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_GOTO;
 			c.m_param1.m_numIndex = pj.skipLabelIp;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 	}
 
-	m_cByteCode.m_listCode[b.foreachStartIp].m_param4.m_numIndex =
-		(long)m_cByteCode.m_listCode.size();
+	m_cByteCode->m_listCode[b.foreachStartIp].m_param4.m_numIndex =
+		(long)m_cByteCode->m_listCode.size();
 
 	// GROUP BY expansion intentionally NOT emitted here — moved to
 	// CompileLinqExpression's post-block emit so it fires ONCE after
@@ -3451,9 +3451,9 @@ void ibCompileCode::CompileLinqBlock(ibCompileContext* linqCtx, const ibLinqBind
 	// emitted in the KEY_GROUP branch at whichever level the group
 	// keyword appeared.
 
-	context->FinishLoopList(m_cByteCode,
-		(long)m_cByteCode.m_listCode.size() - 1,
-		(long)m_cByteCode.m_listCode.size());
+	context->FinishLoopList(*m_cByteCode,
+		(long)m_cByteCode->m_listCode.size() - 1,
+		(long)m_cByteCode->m_listCode.size());
 }
 
 void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
@@ -3491,11 +3491,11 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 	{
 		// ⭐⭐ THE POSITION IS FIXED, THE BLOCK RUNS, AND THE ANSWER IS TAKEN OUT OF THE ARRAY AT THAT
 		// POSITION — before the emission is dropped. What is asked of it is below.
-		const size_t preSize = m_cByteCode.m_listCode.size();
+		const size_t preSize = m_cByteCode->m_listCode.size();
 		GetExpression(linqCtx);
-		pj.m_needsReset = ReadsAnOuterBinding(m_cByteCode, (int)preSize,
-			(int)m_cByteCode.m_listCode.size(), data.m_bindings);
-		m_cByteCode.m_listCode.resize(preSize);
+		pj.m_needsReset = ReadsAnOuterBinding(*m_cByteCode, (int)preSize,
+			(int)m_cByteCode->m_listCode.size(), data.m_bindings);
+		m_cByteCode->m_listCode.resize(preSize);
 	}
 	pj.tLexEnd = m_numCurrentCompile;
 
@@ -3517,9 +3517,9 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 	// resolves the identifier; emit goes to the discarded buffer.
 	pj.k2LexStart = m_numCurrentCompile;
 	{
-		const size_t preSize = m_cByteCode.m_listCode.size();
+		const size_t preSize = m_cByteCode->m_listCode.size();
 		GetExpression(linqCtx);
-		m_cByteCode.m_listCode.resize(preSize);
+		m_cByteCode->m_listCode.resize(preSize);
 	}
 	pj.k2LexEnd = m_numCurrentCompile;
 
@@ -3545,7 +3545,7 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 		c.m_numOper = OPER_LET;
 		c.m_param1 = pj.hashSlot;
 		c.m_param2 = emptyConst;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (1) tmp_isEmpty = !hashSlot. Untyped OPER_NOT writes BOOLEAN
@@ -3558,7 +3558,7 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 		c.m_numOper = OPER_NOT;
 		c.m_param1 = tmpIsEmpty;
 		c.m_param2 = pj.hashSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (2) OPER_IF tmp_isEmpty, skipLabel
@@ -3566,29 +3566,29 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 	// goto). tmpIsEmpty TRUE on first iter (empty hash) → fall through
 	// to GOTO trampoline. FALSE on subsequent (built) → jump to
 	// skipLabel past the trampoline GOTO.
-	const int condIfIp = (int)m_cByteCode.m_listCode.size();
+	const int condIfIp = (int)m_cByteCode->m_listCode.size();
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_IF;
 		c.m_param1 = tmpIsEmpty;
 		c.m_param2.m_numIndex = 0;  // back-patched after the GOTO emit
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (3) OPER_GOTO trampolineLabel (placeholder — trampoline emitted
 	// after outer NEXT_ITER patches param1 with its ip).
-	pj.placeholderGotoIp = (int)m_cByteCode.m_listCode.size();
+	pj.placeholderGotoIp = (int)m_cByteCode->m_listCode.size();
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_GOTO;
 		c.m_param1.m_numIndex = 0;   // back-patched in trampoline emit loop
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (4) skipLabel — back-patch the conditional IF to land here on
 	// subsequent iters (hashSlot non-empty path).
-	pj.skipLabelIp = (int)m_cByteCode.m_listCode.size();
-	m_cByteCode.m_listCode[condIfIp].m_param2.m_numIndex = pj.skipLabelIp;
+	pj.skipLabelIp = (int)m_cByteCode->m_listCode.size();
+	m_cByteCode->m_listCode[condIfIp].m_param2.m_numIndex = pj.skipLabelIp;
 
 	// (5) found = hashSlot.Property(K1, bucketSlot)
 	// A key maps to a BUCKET (Array of every matching inner row), so
@@ -3605,7 +3605,7 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 		c.m_param1 = pj.bucketSlot;
 		c.m_param2 = pj.hashSlot;
 		c.m_param3 = k1Slot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	{
 		// Found is "the bucket is not empty" — one test, no second lookup.
@@ -3613,13 +3613,13 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 		c.m_numOper = OPER_LET;
 		c.m_param1 = foundSlot;
 		c.m_param2 = pj.bucketSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_SET;
 		c.m_param1 = pj.bucketSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (6) OPER_IF found — on miss (foundSlot=false) jump PAST this
@@ -3629,13 +3629,13 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 	// recorded on pj and patched there — NOT in whereSkipIps, whose
 	// single shared target (the innermost continue) would resume a
 	// bucket iterator this row never opened.
-	pj.missIfIp = (int)m_cByteCode.m_listCode.size();
+	pj.missIfIp = (int)m_cByteCode->m_listCode.size();
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_IF;
 		c.m_param1 = foundSlot;
 		c.m_param2.m_numIndex = 0;   // back-patched in the close section
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (7)+(8) the bucket loop — the fan-out itself. The rest of the
@@ -3645,7 +3645,7 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 	// joins at different levels of a nested `from` can never share a
 	// loop cell.
 	{
-		const int unique = (int)m_cByteCode.m_listCode.size();
+		const int unique = (int)m_cByteCode->m_listCode.size();
 		pj.bucketInSlot = linqCtx->GetVariable(
 			ibString::Format(ibT("@jbkt_in_%d"), unique), true, false, false, true);
 		pj.bucketItSlot = linqCtx->GetVariable(
@@ -3656,16 +3656,16 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 		c.m_numOper = OPER_LET;
 		c.m_param1 = pj.bucketInSlot;
 		c.m_param2 = pj.bucketSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
-	pj.bucketForeachIp = (int)m_cByteCode.m_listCode.size();
+	pj.bucketForeachIp = (int)m_cByteCode->m_listCode.size();
 	{
 		ibByteUnit c; StampSource(c);
 		c.m_numOper = OPER_FOREACH;
 		c.m_param1 = pj.bindSlot;
 		c.m_param2 = pj.bucketInSlot;
 		c.m_param3 = pj.bucketItSlot;
-		m_cByteCode.m_listCode.emplace_back(std::move(c));
+		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 
 	// (9) re-check the join equality per match, with the LANGUAGE's own
@@ -3690,15 +3690,15 @@ void ibCompileCode::CompileLinqJoin(ibCompileContext* linqCtx,
 			c.m_param1 = eqSlot;
 			c.m_param2 = k1Slot;
 			c.m_param3 = k2vSlot;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
-		pj.recheckIfIp = (int)m_cByteCode.m_listCode.size();
+		pj.recheckIfIp = (int)m_cByteCode->m_listCode.size();
 		{
 			ibByteUnit c; StampSource(c);
 			c.m_numOper = OPER_IF;   // jumps on false → this bucket's continue (patched at close)
 			c.m_param1 = eqSlot;
 			c.m_param2.m_numIndex = 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(c));
+			m_cByteCode->m_listCode.emplace_back(std::move(c));
 		}
 	}
 

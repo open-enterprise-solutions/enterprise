@@ -87,7 +87,7 @@ public:
 	void AddContextVariable(const ibString& strName, const ibValue& value, bool scopeContext = false);
 
 	void SetParent(ibCompileCode* parent); // setting the parent module and prohibited max. ancestor
-	void SetParent(const ibByteCode* parent); // the same, when the parent exists only as its bytecode
+	void SetParent(const ibByteCodeConstPtr& parent); // the same, when the parent exists only as its bytecode
 
 	// THE TEXT, through the compiler — the doors a module's owner goes through, so that whoever holds a
 	// compile does not reach for its translator.
@@ -132,8 +132,8 @@ public:
 	// call sites (CompileExpression eval setup, future shared-module
 	// import wiring) — keeps callers from reaching into m_cByteCode
 	// directly.
-	void AddDependency(ibByteCode* dep) {
-		m_cByteCode.AddDependency(dep);
+	void AddDependency(const ibByteCodeConstPtr& dep) {
+		m_cByteCode->AddDependency(dep);
 	}
 
 	// Build a runtime binding session from this compile-code's
@@ -143,7 +143,7 @@ public:
 	// AOT path bypasses this entirely (manager fills binder directly
 	// from its own registry, no compile-context staging).
 	ibByteBinder CreateBinder(bool delta = true) {
-		ibByteBinder br = m_cByteCode.CreateBinder(delta);
+		ibByteBinder br = m_cByteCode->CreateBinder(delta);
 		for (auto& kv : m_binds.m_listExternValue)  br.SetVar(kv.first, kv.second);
 		for (auto& kv : m_binds.m_listContextValue) br.SetVar(kv.first, kv.second.m_value);
 		for (auto& kv : m_binds.m_listLocalValue)   br.SetVar(kv.first, kv.second);
@@ -167,7 +167,11 @@ public:
 	// IS an `ibByteCode` plus the tree (byteCode.h): everyone downstream — the runtime, the AOT
 	// cache, the binder — takes the base type and therefore cannot reach the tree at all, while the
 	// compiler, which builds it, is the only one who names it.
-	ibByteExtCode		m_cByteCode;        // output array of bytecodes for execution by the virtual machine
+	//
+	// ⭐ HELD BY A SHARE FROM THE START, as every code that runs is: a run holds the code it runs
+	// (ibProcUnit::m_pByteCode), and a failure the code it failed in until it is said (ibErrorPlace, #850).
+	// The share is never reseated — the compiler writes into the one it was born with.
+	const ibByteExtCodePtr m_cByteCode = std::make_shared<ibByteExtCode>();   // what the virtual machine executes
 
 	std::unique_ptr<ibCompileContext> m_rootContext; // root context
 

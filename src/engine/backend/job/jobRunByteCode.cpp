@@ -217,7 +217,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 		// compiler numbers something differently, sent bytecode points at the wrong thing and says
 		// nothing about it. Compiling where it will RUN retires all four (Max: *"bytecode can
 		// diverge… this way it is guaranteed to pull exactly what is needed"*).
-		const ibByteCode* const root = mm->GetByteCode();
+		const ibByteCodeConstPtr root = mm->GetByteCode();
 		if (root == nullptr)
 			ibBackendException::Error(
 				_("Running code: this session has no root module to compile against"));
@@ -239,7 +239,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 				ibBackendException::Error(
 					_("Running code: this application's root module is not compiled, so there is "
 					  "nothing for the code to resolve names against"));
-			unit->Execute(*root, /*delta*/ false);
+			mm->Execute(/*delta*/ false);
 		}
 
 		// ⚠ PARENTED BEFORE THE COMPILE, because that is what resolves the names.
@@ -316,7 +316,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 			//
 			// Absent is not a failure: a run that writes documents has nothing to return and says
 			// so by leaving the key out.
-			for (const auto& declared : compiler.m_cByteCode.m_listVar) {
+			for (const auto& declared : compiler.m_cByteCode->m_listVar) {
 
 				if (!declared.IsLocal() && !declared.IsExport())
 					continue;

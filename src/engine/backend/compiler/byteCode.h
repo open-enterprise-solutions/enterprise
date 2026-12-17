@@ -132,6 +132,15 @@ struct ibByteUnit {
 	ibString	 m_strFileName; 	 // path to the file (an external data tool's or report's)
 };
 
+// ⭐ THE CODE THAT RUNS, BY ITS NAME — and every link to it is one: what a unit runs (ibProcUnit::m_pByteCode), what a
+// failure keeps until it is said (ibErrorPlace, #850), a child's parent and its dependencies (m_parent, m_dependencies),
+// a lambda's module (ibValueFunction::m_parentBc). A share, never an address: the object a module belongs to dies
+// with the frame that held it, and the code must outlive it for as long as anything still reads it.
+// The name says what the holder may do: ...Ptr writes — the descriptor that compiles it (and the compiler,
+// ibByteExtCodePtr); ...ConstPtr only reads — everything that runs it or links to it.
+using ibByteCodePtr = std::shared_ptr<struct ibByteCode>;
+using ibByteCodeConstPtr = std::shared_ptr<const struct ibByteCode>;
+
 struct ibByteCode {
 
 	// Per-parameter info inside ibByteFunction. Mirrors the runtime
@@ -630,17 +639,20 @@ public:
 	// ----------------------------------------------------------------
 	// Process-wide bytecode registry — keyed by descriptor GUID
 	// (m_id). Populated by ibRuntimeModuleDataObject::Compile after
-	// every successful compile or cache load; cleared by Reset and by
-	// descriptor teardown. Lookup is shared-locked, mutation is unique-locked.
+	// every successful compile or cache load; cleared by descriptor
+	// teardown. Lookup is shared-locked, mutation is unique-locked.
+	//
+	// ⚠ IT KEEPS NO CODE ALIVE — a weak link: what holds a code is what runs it or reads it. A code that
+	// died is not found, and neither is one Reset since (its m_id is no longer the one asked for).
 	//
 	// Used by ResolveAndVerifyDependencies (below) to walk
 	// m_dependencyIds and reach the live target ibByteCode for each
 	// dep, then verify the snapshotted m_dependencyVersions still
 	// matches the dep's current m_version.
 	// ----------------------------------------------------------------
-	BACKEND_API static void Register(ibByteCode* bc);
+	BACKEND_API static void Register(const ibByteCodeConstPtr& bc);
 	static void Unregister(const ibGuid& descId);
-	BACKEND_API static ibByteCode* Find(const ibGuid& descId);
+	BACKEND_API static ibByteCodeConstPtr Find(const ibGuid& descId);
 
 	// Walk m_dependencyIds, look each up via Find, populate
 	// m_dependencies with live pointers, and verify
@@ -720,7 +732,7 @@ public:
 	// stale reference through).
 	ibGuid m_version;
 
-	const ibByteCode* m_parent = nullptr; //Parent bytecode (for checking) — read-only at runtime
+	ibByteCodeConstPtr m_parent; //Parent bytecode (for checking) — read-only at runtime; a child holds it, never the reverse
 
 	// Dependency list — bytecodes whose EXPORT symbols are visible from
 	// this bytecode at compile / eval time. Today populated only by the
@@ -736,7 +748,7 @@ public:
 	//  - First match wins. Conflicts (same name in two deps) surfaces as
 	//    "first listed". Future enhancement: explicit qualification
 	//    (`ModuleA.Name`) when ambiguity matters.
-	//  - Non-owning. Caller guarantees lifetime ≥ this bytecode.
+	//  - Held: a dependency lives as long as a code that names it (ibByteCodeConstPtr).
 	//
 	// Persistence note: when bytecode is saved (sys_bytecode_cache /
 	// AOT deploy), the dependency edge is stored by the dependency's
@@ -746,7 +758,7 @@ public:
 	// Live in-memory layout below holds resolved pointers for fast
 	// lookup; resolution from m_id list happens once, on bytecode
 	// load.
-	std::vector<ibByteCode*> m_dependencies;
+	std::vector<ibByteCodeConstPtr> m_dependencies;
 
 	// Persistence-only twin of m_dependencies. Carries the GUIDs of
 	// each dependency for serialization / cache storage. Populated
@@ -792,7 +804,7 @@ public:
 	// Caller passes a fully-built dep (id + version already set).
 	// Does not check for duplicates — caller's responsibility if
 	// uniqueness matters in their use case.
-	void AddDependency(ibByteCode* dep) {
+	void AddDependency(const ibByteCodeConstPtr& dep) {
 		if (dep == nullptr) return;
 		m_dependencies.push_back(dep);
 		m_dependencyIds.push_back(dep->m_id);
@@ -864,8 +876,8 @@ public:
 // remember to cut anything away, which is the difference between a rule and a habit.
 //
 // It stays a plain struct with no virtuals: nobody deletes a bytecode through a base pointer (the
-// compiler owns its own by value), and a copy INTO the base type is exactly the slicing this
-// arrangement is for.
+// compiler makes its own as what it is, ibCompileCode::m_cByteCode, and a share of it deletes it as
+// that), and a copy INTO the base type is exactly the slicing this arrangement is for.
 struct ibByteExtCode : ibByteCode {
 
 	// One entry per LINQ query, added when compilation reaches it — a std::deque because the compile
@@ -875,6 +887,9 @@ struct ibByteExtCode : ibByteCode {
 	// it. What the runtime and the cache hold is the BASE, where it does not exist.
 	std::deque<ibLinqQuery> m_listLinq;
 };
+
+// The same code as the COMPILER holds it — writable, which is what a run is not given (ibByteCodeConstPtr).
+using ibByteExtCodePtr = std::shared_ptr<ibByteExtCode>;
 
 // Runtime binding session — slot table for a bytecode's required
 // bindings. References the bc's m_listVar (the canonical "must-bind"

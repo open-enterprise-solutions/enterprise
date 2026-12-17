@@ -15,7 +15,7 @@ ibCompileModule::ibCompileModule(const ibCompilableSourceCode* sourceCode, const
 	// New, so it has compiled nothing: the walk over a chain of them (Compile) goes by this flag.
 	m_changedCode = true;
 
-	m_cByteCode.m_strModuleName = m_sourceCode->GetFullName();
+	m_cByteCode->m_strModuleName = m_sourceCode->GetFullName();
 
 	m_translateCode.Load(*m_sourceCode);
 
@@ -80,10 +80,10 @@ bool ibCompileModule::Compile()
 
 	if (m_sourceCode != nullptr) {
 
-		m_cByteCode.m_strModuleName = m_sourceCode->GetFullName();
+		m_cByteCode->m_strModuleName = m_sourceCode->GetFullName();
 
 		if (m_parentModule != nullptr) {
-			m_cByteCode.m_parent = &m_parentModule->m_cByteCode;
+			m_cByteCode->m_parent = m_parentModule->m_cByteCode;
 			m_rootContext->m_parentContext = m_parentModule->GetContext();
 		}
 
@@ -136,10 +136,10 @@ bool ibCompileModule::Recompile()
 
 	if (m_sourceCode != nullptr) {
 
-		m_cByteCode.m_strModuleName = m_sourceCode->GetFullName();
+		m_cByteCode->m_strModuleName = m_sourceCode->GetFullName();
 
 		if (m_parentModule) {
-			m_cByteCode.m_parent = &m_parentModule->m_cByteCode;
+			m_cByteCode->m_parent = m_parentModule->m_cByteCode;
 			m_rootContext->m_parentContext = m_parentModule->GetContext();
 		}
 

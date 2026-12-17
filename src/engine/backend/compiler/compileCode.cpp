@@ -165,9 +165,9 @@ short ibCompileCode::GetCodeStyle()
 void ibCompileCode::Reset()
 {
 	// The parent stays, as the root context's does: it is what the next compile resolves its names against.
-	const ibByteCode* const parent = m_cByteCode.m_parent;
-	m_cByteCode.Reset();
-	m_cByteCode.m_parent = parent;
+	ibByteCodeConstPtr parent = m_cByteCode->m_parent;
+	m_cByteCode->Reset();
+	m_cByteCode->m_parent = std::move(parent);
 
 	if (m_rootContext != nullptr)
 		m_rootContext->Reset();
@@ -664,10 +664,10 @@ const int ibCompileCode::GetConstString(const ibString& strConstName)
 	if (iterator != m_listHashConst.end())
 		return iterator->second - 1;
 
-	m_cByteCode.m_listConst.emplace_back(strConstName);
-	m_listHashConst.insert_or_assign(strConstName, m_cByteCode.m_listConst.size());
+	m_cByteCode->m_listConst.emplace_back(strConstName);
+	m_listHashConst.insert_or_assign(strConstName, m_cByteCode->m_listConst.size());
 
-	return m_cByteCode.m_listConst.size() - 1;
+	return m_cByteCode->m_listConst.size() - 1;
 }
 
 /**
@@ -1004,7 +1004,7 @@ bool ibCompileCode::CompileDeclaration(ibCompileContext* context)
 			declLocal.m_numOper = OPER_FUNC_LOCAL;
 			declLocal.m_param1.m_numIndex = (long)variable.m_numIndex;
 			declLocal.m_param1.m_numArray = bExport ? 1 : 0;
-			m_cByteCode.m_listCode.emplace_back(std::move(declLocal));
+			m_cByteCode->m_listCode.emplace_back(std::move(declLocal));
 		}
 
 		if (nArrayCount >= 0) { // write information about the arrays
@@ -1013,7 +1013,7 @@ bool ibCompileCode::CompileDeclaration(ibCompileContext* context)
 			code.m_numOper = OPER_SET_ARRAY_SIZE;
 			code.m_param1 = variable;
 			code.m_param2.m_numArray = nArrayCount;//����� ��������� � �������
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 		}
 
 		AddTypeSet(variable);
@@ -1029,7 +1029,7 @@ bool ibCompileCode::CompileDeclaration(ibCompileContext* context)
 			code.m_numOper = OPER_LET;
 			code.m_param1 = variable;
 			code.m_param2 = GetExpression(context);
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 		}
 
 		if (!IsNextDelimiter(','))
@@ -1096,7 +1096,7 @@ bool ibCompileCode::CompileModule()
 	}
 
 	// load the executable body of the module
-	m_cByteCode.m_lStartModule = 0;
+	m_cByteCode->m_lStartModule = 0;
 
 	// The module's own span starts where its BODY does — after the declarations, which own theirs.
 	// That is what keeps the two from claiming the same caret (see NoteCaret).
@@ -1113,8 +1113,8 @@ bool ibCompileCode::CompileModule()
 	StampSource(code);
 	code.m_numOper = OPER_END;
 
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
-	m_cByteCode.m_lVarCount = mainContext->m_listVariable.size();
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_lVarCount = mainContext->m_listVariable.size();
 
 	// we finish processing procedures and functions that were called before they were declared
 	// for this, at the end of the bytecode array, add new code to call such functions,
@@ -1130,8 +1130,8 @@ bool ibCompileCode::CompileModule()
 	const int cursorAtStreamEnd = m_numCurrentCompile;
 
 	for (auto& callFunc : m_listCallFunc) {
-		m_cByteCode.m_listCode[callFunc->m_numAddLine].m_param1.m_numIndex =
-			m_cByteCode.m_listCode.size(); // go to function call
+		m_cByteCode->m_listCode[callFunc->m_numAddLine].m_param1.m_numIndex =
+			m_cByteCode->m_listCode.size(); // go to function call
 
 		// ⭐ HERE THE UNIT OF FAILURE IS THE CALL — finer than a declaration, and the loop was
 		// already written for it: PushCallFunction returns false and the GOTO is simply not
@@ -1157,7 +1157,7 @@ bool ibCompileCode::CompileModule()
 			gotoCode.m_numLine = callFunc->m_numLine;
 			gotoCode.m_numString = callFunc->m_numString;
 			gotoCode.m_param1.m_numIndex = callFunc->m_numAddLine + 1; // after calling the function we go back
-			m_cByteCode.m_listCode.emplace_back(std::move(gotoCode));
+			m_cByteCode->m_listCode.emplace_back(std::move(gotoCode));
 		}
 	}
 
@@ -1188,7 +1188,7 @@ bool ibCompileCode::CompileModule()
 	for (const auto& v : mainContext->m_listVariable) {
 		if (!v || v->m_bTempVar) continue;
 		ibByteCode::ibByteCodeVarInfo info(*v);
-		m_cByteCode.m_listVar.push_back(std::move(info));
+		m_cByteCode->m_listVar.push_back(std::move(info));
 	}
 
 	// Second pass: resolve m_parentRef for ContextProp entries.
@@ -1198,12 +1198,12 @@ bool ibCompileCode::CompileModule()
 	// path. Leaves m_parentRef = -1 if no matching parent exists.
 	// (kind=ContextProp invariant: m_strContext is non-empty by
 	// templated-ctor construction — no defensive check needed.)
-	for (auto& v : m_cByteCode.m_listVar) {
+	for (auto& v : m_cByteCode->m_listVar) {
 		if (!v.IsContextProp()) continue;
-		auto pIt = std::find_if(m_cByteCode.m_listVar.begin(), m_cByteCode.m_listVar.end(),
+		auto pIt = std::find_if(m_cByteCode->m_listVar.begin(), m_cByteCode->m_listVar.end(),
 			[&](const auto& p) { return stringUtils::IsSameAs(v.m_strContext, p.m_strRealName); });
-		if (pIt != m_cByteCode.m_listVar.end())
-			v.m_parentRef = static_cast<long>(std::distance(m_cByteCode.m_listVar.begin(), pIt));
+		if (pIt != m_cByteCode->m_listVar.end())
+			v.m_parentRef = static_cast<long>(std::distance(m_cByteCode->m_listVar.begin(), pIt));
 	}
 
 	// Mirror Pass-3 context-methods (m_strContext set) into the
@@ -1225,22 +1225,22 @@ bool ibCompileCode::CompileModule()
 		if (!fnPtr) continue;
 		if (fnPtr->m_strContext.IsEmpty()) continue;  // own user-defined func
 		const ibString& nameKey = fnPtr->m_strRealName;
-		auto existing = std::find_if(m_cByteCode.m_listFunc.begin(), m_cByteCode.m_listFunc.end(),
+		auto existing = std::find_if(m_cByteCode->m_listFunc.begin(), m_cByteCode->m_listFunc.end(),
 			[&](const auto& fn) { return stringUtils::IsSameAs(nameKey, fn.m_strRealName); });
-		if (existing != m_cByteCode.m_listFunc.end()) continue;
-		m_cByteCode.m_listFunc.emplace_back(static_cast<long>(fnPtr->m_nStart), *fnPtr);
+		if (existing != m_cByteCode->m_listFunc.end()) continue;
+		m_cByteCode->m_listFunc.emplace_back(static_cast<long>(fnPtr->m_nStart), *fnPtr);
 	}
 
 	// Second pass: resolve m_parentRef on ContextMethod entries —
 	// link to the parent Context binding in m_listVar by name. Mirror
 	// of the m_parentRef resolution for ContextProp vars (above).
 	// (kind=ContextMethod invariant: m_strContext is non-empty.)
-	for (auto& fn : m_cByteCode.m_listFunc) {
+	for (auto& fn : m_cByteCode->m_listFunc) {
 		if (!fn.IsContextMethod()) continue;
-		auto pIt = std::find_if(m_cByteCode.m_listVar.begin(), m_cByteCode.m_listVar.end(),
+		auto pIt = std::find_if(m_cByteCode->m_listVar.begin(), m_cByteCode->m_listVar.end(),
 			[&](const auto& p) { return stringUtils::IsSameAs(fn.m_strContext, p.m_strRealName); });
-		if (pIt != m_cByteCode.m_listVar.end())
-			fn.m_parentRef = static_cast<long>(std::distance(m_cByteCode.m_listVar.begin(), pIt));
+		if (pIt != m_cByteCode->m_listVar.end())
+			fn.m_parentRef = static_cast<long>(std::distance(m_cByteCode->m_listVar.begin(), pIt));
 	}
 
 	if (m_numCurrentCompile + 1 < m_translateCode.GetLexCount() - 1) {
@@ -1257,7 +1257,7 @@ bool ibCompileCode::CompileModule()
 	// Only after the pool stops reallocating is the flag stable. The eval
 	// path (ibProcUnit::CompileExpression) carries its own copy of this
 	// sweep for the same reason — keep them in sync.
-	for (auto& c : m_cByteCode.m_listConst)
+	for (auto& c : m_cByteCode->m_listConst)
 		c.m_bReadOnly = true;
 
 	// ⭐⭐ AND THE TREE IS NOT THROWN AWAY HERE. The slice is the BASE TYPE (byteCode.h): everything
@@ -1268,7 +1268,7 @@ bool ibCompileCode::CompileModule()
 	// Max, 2026-09-08: *"you needn't clear it — IntelliSense will get it later."*
 
 	// compilation completed successfully
-	m_cByteCode.m_bCompile = true;
+	m_cByteCode->m_bCompile = true;
 
 	return true;
 }
@@ -1282,10 +1282,10 @@ bool ibCompileCode::GetFunction(const ibString& strName, std::shared_ptr<ibCompi
 	// resolution goes through the bytecode chain below — the legacy
 	// m_parent walk through parent compile-modules is gone in favour
 	// of the dependency-driven path: ResolveFunction recurses through
-	// m_dependencies + m_cByteCode.m_parent chain.
+	// m_dependencies + m_cByteCode->m_parent chain.
 	if (!GetContext()->FindFunction(strName, function)) {
 		const int fullVisDepth = m_rootContext->m_numFindLocalInParent - 1;
-		if (auto found = m_cByteCode.ResolveFunction(strName, fullVisDepth)) {
+		if (auto found = m_cByteCode->ResolveFunction(strName, fullVisDepth)) {
 			// Synthesized ibFunction from bytecode-resolved descriptor —
 			// ibFunction(name, ibByteFunction) ctor copies all fields
 			// including m_bCodeRet (return-kind that PushCallFunction
@@ -1324,14 +1324,14 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 			// The caller's argument count: the runtime reads that many OPER_SET after this, and the lambda's
 			// own defaults fill the rest.
 			code.m_param2.m_numIndex = callFunction->m_listParam.size();
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 			for (const ibParamUnit& param : callFunction->m_listParam) {
 				ibByteUnit argCode;
 				StampSource(argCode);
 				argCode.m_numOper = OPER_SET;
 				argCode.m_param1 = param;
-				m_cByteCode.m_listCode.emplace_back(std::move(argCode));
+				m_cByteCode->m_listCode.emplace_back(std::move(argCode));
 			}
 			return true;
 		}
@@ -1406,7 +1406,7 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 		code.m_param4 = callFunction->m_puContextVal;	// context variable
 	}
 
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 	for (unsigned int i = 0; i < numDefCount; i++) {
 		ibByteUnit paramCode;
@@ -1434,7 +1434,7 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 			paramCode.m_numOper = OPER_SETCONST;	// default values
 			paramCode.m_param1 = foundedFunc->m_listParam[i].m_puValue;
 		}
-		m_cByteCode.m_listCode.emplace_back(std::move(paramCode));
+		m_cByteCode->m_listCode.emplace_back(std::move(paramCode));
 	}
 
 	return true;
@@ -1709,9 +1709,9 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 	StampSource(code0);
 	code0.m_numOper = isLambda ? OPER_LFUNC : OPER_FUNC;
 	code0.m_param1.m_numArray = 0;
-	m_cByteCode.m_listCode.emplace_back(std::move(code0));
+	m_cByteCode->m_listCode.emplace_back(std::move(code0));
 
-	const long lAddress = createdFunction->m_nStart = m_cByteCode.m_listCode.size() - 1;
+	const long lAddress = createdFunction->m_nStart = m_cByteCode->m_listCode.size() - 1;
 
 	// Tape declarators: emit OPER_FUNC_PARAM for each parameter so the
 	// tape is fully self-describing — AOT load can reconstruct
@@ -1733,7 +1733,7 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 		declParam.m_param1.m_numIndex = (long)i;
 		declParam.m_param1.m_numArray = createdFunction->m_listParam[i].m_bByValue ? 1 : 0;
 		declParam.m_param2 = createdFunction->m_listParam[i].m_puValue;
-		m_cByteCode.m_listCode.emplace_back(std::move(declParam));
+		m_cByteCode->m_listCode.emplace_back(std::move(declParam));
 	}
 
 	// Type-check stamping for typed params — kept separate. The legacy
@@ -1765,7 +1765,7 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 		StampSource(ret);
 		ret.m_numOper = OPER_RET;
 		ret.m_param1 = GetExpression(functionContext);
-		m_cByteCode.m_listCode.emplace_back(std::move(ret));
+		m_cByteCode->m_listCode.emplace_back(std::move(ret));
 	}
 	// ⭐⭐ A BODY THAT IS NOT FINISHED YET IS NOT A FAILED DECLARATION — it is a declaration somebody
 	// is in the middle of writing, and in a tolerant compile that is the ordinary state of the text.
@@ -1802,7 +1802,7 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 	StampSource(code);
 	code.m_numOper = isLambda ? OPER_ENDLFUNC : OPER_ENDFUNC;
 
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 	// ⭐⭐ THE DECLARATION THE CARET IS STANDING IN, SAID HERE. See NoteCaret: this is the moment
 	// both ends of this body's span are known, and the parser is standing on the token that closed
@@ -1835,11 +1835,11 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 		m_caretDepth = functionContext->GetFrameDepth();
 	}
 
-	createdFunction->m_nFinish = m_cByteCode.m_listCode.size() - 1;
+	createdFunction->m_nFinish = m_cByteCode->m_listCode.size() - 1;
 	createdFunction->m_lVarCount = functionContext->m_listVariable.size();
 
-	m_cByteCode.m_listCode[lAddress].m_param3.m_numIndex = createdFunction->m_lVarCount;// number of local variables
-	m_cByteCode.m_listCode[lAddress].m_param3.m_numArray = createdFunction->m_listParam.size();//number of formal parameters
+	m_cByteCode->m_listCode[lAddress].m_param3.m_numIndex = createdFunction->m_lVarCount;// number of local variables
+	m_cByteCode->m_listCode[lAddress].m_param3.m_numArray = createdFunction->m_listParam.size();//number of formal parameters
 
 	// Bytecode-side function entry — single write at the end when all
 	// fields are settled (lVarCount + per-param info available only
@@ -1872,9 +1872,9 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 	// for the entry line (OPER_FUNC, procUnit.cpp) — the index OPER_LFUNC carries in m_param3, where a named
 	// function's entry holds its frame shape instead.
 	if (!isLambda)
-		m_cByteCode.m_listCode[lAddress].m_param4.m_numIndex = (long)m_cByteCode.m_listFunc.size();
+		m_cByteCode->m_listCode[lAddress].m_param4.m_numIndex = (long)m_cByteCode->m_listFunc.size();
 
-	m_cByteCode.m_listFunc.push_back(std::move(byteFn));
+	m_cByteCode->m_listFunc.push_back(std::move(byteFn));
 
 	return true;
 }
@@ -1951,8 +1951,8 @@ ibParamUnit ibCompileCode::CompileLambdaExpression(ibCompileContext* context)
 	//   m_param3.m_numIndex     — funcIndex into parentBc->m_listFunc
 	//                              (frame shape, names, defaults — all
 	//                              live there)
-	const long funcIndex = (long)m_cByteCode.m_listFunc.size() - 1;
-	ibByteUnit& lfuncCode = m_cByteCode.m_listCode[lfuncIp];
+	const long funcIndex = (long)m_cByteCode->m_listFunc.size() - 1;
+	ibByteUnit& lfuncCode = m_cByteCode->m_listCode[lfuncIp];
 	lfuncCode.m_param1 = target;
 	lfuncCode.m_param2.m_numIndex = endlfuncIp;
 	lfuncCode.m_param3.m_numIndex = funcIndex;
@@ -1987,7 +1987,7 @@ ibParamUnit ibCompileCode::CompileLambdaExpression(ibCompileContext* context)
 
 		ibString refused;
 		const std::shared_ptr<ibQueryAstExpr> tree =
-			ibBuildLambdaQueryAstFromCode(m_cByteCode, funcIndex, &refused, nameOfOuter);
+			ibBuildLambdaQueryAstFromCode(*m_cByteCode, funcIndex, &refused, nameOfOuter);
 
 		// 🛑 AT INFO, NOT WARNING. A warning in this engine reaches wxLogGui and comes back as a
 		// MODAL dialog — measured: one line on a half-typed lambda put a 'Studio Warning' box on
@@ -2035,7 +2035,7 @@ void ibCompileCode::AddTypeSet(const ibParamUnit& variable)
 		code.m_numOper = OPER_SET_TYPE;
 		code.m_param1 = variable;
 		code.m_param2 = FindConst(ClassIdConst(variable.m_clsid));   // the class id, as a constant (byteCode.h, ibParamRunUnit)
-		m_cByteCode.m_listCode.emplace_back(std::move(code));
+		m_cByteCode->m_listCode.emplace_back(std::move(code));
 	}
 }
 
@@ -2128,7 +2128,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 			ibByteUnit declCtx;
 			StampSource(declCtx);
 			declCtx.m_numOper = OPER_CTX_BEGIN;
-			m_cByteCode.m_listCode.emplace_back(std::move(declCtx));
+			m_cByteCode->m_listCode.emplace_back(std::move(declCtx));
 
 		}
 
@@ -2203,7 +2203,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 				else {
 					code.m_numOper = OPER_RAISE;
 				}
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 				break;
 			}
 			case KEY_RETURN:
@@ -2226,19 +2226,19 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						let.m_numOper = OPER_LET;
 						let.m_param1  = capture->m_valueCell;
 						let.m_param2  = value;
-						m_cByteCode.m_listCode.emplace_back(std::move(let));
+						m_cByteCode->m_listCode.emplace_back(std::move(let));
 					}
 					// Close every block this `return` is standing inside — see ibReturnCapture.
 					for (int depth = m_compileScopeDepth; depth > capture->m_scopeDepth; --depth) {
 						ibByteUnit close; StampSource(close);
 						close.m_numOper = OPER_CTX_END;
-						m_cByteCode.m_listCode.emplace_back(std::move(close));
+						m_cByteCode->m_listCode.emplace_back(std::move(close));
 					}
 					{
 						ibByteUnit jump; StampSource(jump);
 						jump.m_numOper = OPER_GOTO;   // target written when the body closes
-						m_cByteCode.m_listCode.emplace_back(std::move(jump));
-						capture->m_jumps.push_back((int)m_cByteCode.m_listCode.size() - 1);
+						m_cByteCode->m_listCode.emplace_back(std::move(jump));
+						capture->m_jumps.push_back((int)m_cByteCode->m_listCode.size() - 1);
 					}
 					break;
 				}
@@ -2273,7 +2273,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 					code.m_param1.m_numIndex = DEF_VAR_NORET;
 				}
 
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 				break;
 			}
 			case KEY_CONTINUE:
@@ -2285,8 +2285,8 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 					ibByteUnit code;
 					StampSource(code);
 					code.m_numOper = OPER_GOTO;
-					m_cByteCode.m_listCode.emplace_back(std::move(code));
-					const int addrLine = m_cByteCode.m_listCode.size() - 1;
+					m_cByteCode->m_listCode.emplace_back(std::move(code));
+					const int addrLine = m_cByteCode->m_listCode.size() - 1;
 					const auto& pList = loopContext->m_listContinue[loopContext->m_numDoNumber];
 					pList->emplace_back(addrLine);
 				}
@@ -2308,8 +2308,8 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 				ibByteUnit code;
 				StampSource(code);
 				code.m_numOper = OPER_GOTO;
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
-				const int addrLine = m_cByteCode.m_listCode.size() - 1;
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
+				const int addrLine = m_cByteCode->m_listCode.size() - 1;
 				pList->emplace_back(addrLine);
 				break;
 			}
@@ -2367,7 +2367,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						return false;
 					}
 					// write the address of the label:
-					context->m_listLabelDef[nextLexem.m_strData] = m_cByteCode.m_listCode.size() - 1;
+					context->m_listLabelDef[nextLexem.m_strData] = m_cByteCode->m_listCode.size() - 1;
 					ExpectDelimiter(':');
 				}
 				else if (IsNextDelimiter(ibT('+')) || IsNextDelimiter(ibT('-'))
@@ -2412,7 +2412,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						Refuse(ibScriptError_Code);
 						return false;
 					}
-					m_cByteCode.m_listCode.emplace_back(std::move(code));
+					m_cByteCode->m_listCode.emplace_back(std::move(code));
 				}
 				else { //function and method calls, expression assignments are processed here
 
@@ -2457,11 +2457,11 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						// `i` was never stored at all — both halves of `x++` wrong from
 						// one missing question.
 						if (DEF_VAR_TEMP_MOVE == expression.m_numArray) { //reduce only an expression's temporaries — this too is a move
-							n = m_cByteCode.m_listCode.size() - 1;
+							n = m_cByteCode->m_listCode.size() - 1;
 							if (n >= 0
-							 && m_cByteCode.m_listCode[n].m_param1.m_numArray == expression.m_numArray
-							 && m_cByteCode.m_listCode[n].m_param1.m_numIndex == expression.m_numIndex) {
-								int nOperation = m_cByteCode.m_listCode[n].m_numOper % TYPE_DELTA1;
+							 && m_cByteCode->m_listCode[n].m_param1.m_numArray == expression.m_numArray
+							 && m_cByteCode->m_listCode[n].m_param1.m_numIndex == expression.m_numIndex) {
+								int nOperation = m_cByteCode->m_listCode[n].m_numOper % TYPE_DELTA1;
 								nOperation = nOperation % TYPE_DELTA1;
 								if (OPER_MULT == nOperation ||
 									OPER_DIV == nOperation ||
@@ -2482,12 +2482,12 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						}
 
 						if (bShortLet) {
-							m_cByteCode.m_listCode[n].m_param1 = variable;
+							m_cByteCode->m_listCode[n].m_param1 = variable;
 						}
 						else {
 							code.m_param1 = variable;
 							code.m_param2 = expression;
-							m_cByteCode.m_listCode.emplace_back(std::move(code));
+							m_cByteCode->m_listCode.emplace_back(std::move(code));
 						}
 						AddTypeSet(gated);   // nothing when the variable's type has a tier or none was declared
 
@@ -2516,7 +2516,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 				code.m_param1 = variable;
 				code.m_param2 = variable;
 				code.m_param3 = FindConst(oneVal);
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 			}
 			else if (nextLexem.m_lexType == DELIMITER
 				&& nextLexem.m_numData == ibT(';'))
@@ -2578,7 +2578,7 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 			ibByteUnit declCtxEnd;
 			StampSource(declCtxEnd);
 			declCtxEnd.m_numOper = OPER_CTX_END;
-			m_cByteCode.m_listCode.emplace_back(std::move(declCtxEnd));
+			m_cByteCode->m_listCode.emplace_back(std::move(declCtxEnd));
 
 		}
 
@@ -2604,7 +2604,7 @@ bool ibCompileCode::CompileGoto(ibCompileContext* context)
 	std::shared_ptr<ibCompileContext::ibLabel> data(new ibCompileContext::ibLabel);
 
 	data->m_strName = ExpectIdentifier();
-	data->m_numLine = m_cByteCode.m_listCode.size();//remember those transitions that will need to be processed later
+	data->m_numLine = m_cByteCode->m_listCode.size();//remember those transitions that will need to be processed later
 	data->m_numError = m_numCurrentCompile;
 
 	context->m_listLabel.emplace_back(std::move(data));
@@ -2612,7 +2612,7 @@ bool ibCompileCode::CompileGoto(ibCompileContext* context)
 	ibByteUnit code;
 	StampSource(code);
 	code.m_numOper = OPER_GOTO;
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 	return true;
 }
@@ -2688,7 +2688,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 
 		variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 		code.m_param1 = variable;// variable into which the value is returned
-		m_cByteCode.m_listCode.emplace_back(std::move(code));
+		m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 		for (unsigned int arg = 0; arg < listParam.size(); arg++) {
 			ibByteUnit argCode;
@@ -2698,7 +2698,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 			// The ARGUMENT's instruction — `code` was moved into the list above, so pushing it again put an empty
 			// instruction where each argument belonged: `New Structure("a", 1);` as a statement reached the
 			// constructor with no arguments at all (measured 2026-09-17).
-			m_cByteCode.m_listCode.emplace_back(std::move(argCode));
+			m_cByteCode->m_listCode.emplace_back(std::move(argCode));
 		}
 		numIsSet = 0;   // a new object is not assigned to
 	}
@@ -2747,14 +2747,14 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 			code.m_param4.m_numArray = static_cast<int>(static_cast<uint32_t>(foundedFunc->m_strRealName.GetHashNoCase()));
 			variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 			code.m_param1 = variable;// variable into which the value is returned
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 			for (unsigned int i = 0; i < listParam.size(); i++) {
 				ibByteUnit argCode;
 				StampSource(argCode);
 				argCode.m_numOper = OPER_SET;
 				argCode.m_param1 = listParam[i];
-				m_cByteCode.m_listCode.emplace_back(std::move(argCode));
+				m_cByteCode->m_listCode.emplace_back(std::move(argCode));
 			}
 		}
 		else {
@@ -2792,7 +2792,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 				code.m_param1 = context->GetVariable(foundedVar->m_strContext, true, false, true);//scope-provider binding
 				code.m_param2.m_numIndex = numConst;//member name const index
 				code.m_param3 = GetExpression(context);
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 				return variable;
 			}
 			else {
@@ -2801,7 +2801,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 				code.m_param3.m_numIndex = numConst;//member name const index
 				variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 				code.m_param1 = variable;// dest temp
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 			}
 		}
 		else if (isExtern || isContext) {
@@ -2814,7 +2814,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 				code.m_numOper = setOp;
 				code.m_param1 = context->GetVariable(strRealName, true, false);//handle slot
 				code.m_param3 = GetExpression(context);
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 				return variable;
 			}
 			else {
@@ -2822,7 +2822,7 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 				code.m_param2 = context->GetVariable(strRealName, true, false);//handle slot
 				variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 				code.m_param1 = variable;// dest temp
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 			}
 		}
 		else {
@@ -2859,7 +2859,7 @@ loopLabel:
 			code.m_numOper = OPER_CHECK_ARRAY;
 			code.m_param1 = variable;//variable is an array
 			code.m_param2 = variableKey;//array index
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 		}
 		if (IsNextDelimiter('=') && numPrevSet == 1) {
 			ExpectDelimiter('=');
@@ -2872,7 +2872,7 @@ loopLabel:
 
 			CorrectTypeDef(variableKey);// check value type of index variable
 
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 			return variable;
 		}
 		else {
@@ -2884,7 +2884,7 @@ loopLabel:
 			variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 			code.m_param1 = variable;// variable into which the value is returned
 			CorrectTypeDef(variableKey);// check value type ��������� ����������
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 		}
 		goto loopLabel;
 	}
@@ -2943,10 +2943,10 @@ loopLabel:
 			// (script_check) where nobody asked about a caret, and in the full-text compile the name
 			// door does, where the caret sits BEFORE this dot and must not be dragged to it.
 			const long emittedAt = (long)code.m_numString;
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 			if (m_caretPos >= 0 && emittedAt <= m_caretPos)
-				m_cByteCode.m_numCaretInstruction = (long)m_cByteCode.m_listCode.size() - 1;
+				m_cByteCode->m_numCaretInstruction = (long)m_cByteCode->m_listCode.size() - 1;
 
 			return variable;
 		}
@@ -2997,13 +2997,13 @@ loopLabel:
 			}
 			variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 			code.m_param1 = variable;// variable into which the value is returned
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 			for (unsigned int i = 0; i < listParam.size(); i++) {
 				ibByteUnit argCode;
 				StampSource(argCode);
 				argCode.m_numOper = OPER_SET;
 				argCode.m_param1 = listParam[i];
-				m_cByteCode.m_listCode.emplace_back(std::move(argCode));
+				m_cByteCode->m_listCode.emplace_back(std::move(argCode));
 			}
 
 			numIsSet = 0;
@@ -3022,7 +3022,7 @@ loopLabel:
 				code.m_param1 = variable;//variable for which the attribute is called
 				code.m_param2.m_numIndex = numConst;//number of the called method from the list of encountered attributes and methods
 				code.m_param3 = GetExpression(context);
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 				return variable;
 			}
 			else {
@@ -3031,7 +3031,7 @@ loopLabel:
 				code.m_param3.m_numIndex = numConst;//number of the called attribute from the list of encountered attributes and methods
 				variable = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 				code.m_param1 = variable;// variable into which the value is returned
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 			}
 		}
 		goto loopLabel;
@@ -3057,9 +3057,9 @@ bool ibCompileCode::CompileIf(ibCompileContext* context)
 	code.m_param1 = variable;
 	CorrectTypeDef(variable);// check value type
 
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
-	int nLastIFLine = m_cByteCode.m_listCode.size() - 1;
+	int nLastIFLine = m_cByteCode->m_listCode.size() - 1;
 
 	if (GetCodeStyle() == CODE_VES)
 		ExpectKeyword(KEY_THEN);
@@ -3079,12 +3079,12 @@ bool ibCompileCode::CompileIf(ibCompileContext* context)
 		StampSource(code1);
 
 		code1.m_numOper = OPER_GOTO;
-		m_cByteCode.m_listCode.emplace_back(std::move(code1));
+		m_cByteCode->m_listCode.emplace_back(std::move(code1));
 
-		listAddrLine.emplace_back(m_cByteCode.m_listCode.size() - 1);//the parameter for the GOTO operator will be known later
+		listAddrLine.emplace_back(m_cByteCode->m_listCode.size() - 1);//the parameter for the GOTO operator will be known later
 
 		//for the previous condition, set the jump address if the condition does not match
-		m_cByteCode.m_listCode[nLastIFLine].m_param2.m_numIndex = m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[nLastIFLine].m_param2.m_numIndex = m_cByteCode->m_listCode.size();
 
 		ibByteUnit code2;
 		StampSource(code2);
@@ -3100,8 +3100,8 @@ bool ibCompileCode::CompileIf(ibCompileContext* context)
 		code2.m_param1 = variable;
 		CorrectTypeDef(variable);// check value type
 
-		m_cByteCode.m_listCode.emplace_back(std::move(code2));
-		nLastIFLine = m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(code2));
+		nLastIFLine = m_cByteCode->m_listCode.size() - 1;
 
 		if (GetCodeStyle() == CODE_VES)
 			ExpectKeyword(KEY_THEN);
@@ -3122,12 +3122,12 @@ bool ibCompileCode::CompileIf(ibCompileContext* context)
 		StampSource(code1);
 
 		code1.m_numOper = OPER_GOTO;
-		m_cByteCode.m_listCode.emplace_back(std::move(code1));
+		m_cByteCode->m_listCode.emplace_back(std::move(code1));
 
-		listAddrLine.emplace_back(m_cByteCode.m_listCode.size() - 1);//the parameter for the GOTO operator will be known later
+		listAddrLine.emplace_back(m_cByteCode->m_listCode.size() - 1);//the parameter for the GOTO operator will be known later
 
 		//for the previous condition, set the jump address if the condition does not match
-		m_cByteCode.m_listCode[nLastIFLine].m_param2.m_numIndex = m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[nLastIFLine].m_param2.m_numIndex = m_cByteCode->m_listCode.size();
 
 		// ⚠ "THERE IS NO LONGER AN OPEN CONDITION", and it must not be sayable as an
 		// ADDRESS. This was `nLastIFLine = 0`, and zero is a perfectly good instruction
@@ -3154,17 +3154,17 @@ bool ibCompileCode::CompileIf(ibCompileContext* context)
 	if (GetCodeStyle() == CODE_VES)
 		ExpectKeyword(KEY_ENDIF);
 
-	const int numCurCompile = m_cByteCode.m_listCode.size();
+	const int numCurCompile = m_cByteCode->m_listCode.size();
 
 	//for the last condition, set the jump address if the condition does not match
 	// — unless an `else` closed the last one already, in which case there is nothing
 	// to point anywhere and the marker says so.
 	if (nLastIFLine != ibNOT_FOUND)
-		m_cByteCode.m_listCode[nLastIFLine].m_param2.m_numIndex = numCurCompile;
+		m_cByteCode->m_listCode[nLastIFLine].m_param2.m_numIndex = numCurCompile;
 
 	//Set the parameter for the GOTO operator - exit from all local conditions
 	for (unsigned int i = 0; i < listAddrLine.size(); i++) {
-		m_cByteCode.m_listCode[listAddrLine[i]].m_param1.m_numIndex = numCurCompile;
+		m_cByteCode->m_listCode[listAddrLine[i]].m_param1.m_numIndex = numCurCompile;
 	}
 
 	return true;
@@ -3174,7 +3174,7 @@ bool ibCompileCode::CompileWhile(ibCompileContext* context)
 {
 	context->StartLoopList();
 
-	const int nStartWhile = m_cByteCode.m_listCode.size();
+	const int nStartWhile = m_cByteCode->m_listCode.size();
 
 	ExpectKeyword(KEY_WHILE);
 	ibByteUnit code;
@@ -3188,9 +3188,9 @@ bool ibCompileCode::CompileWhile(ibCompileContext* context)
 	code.m_param1 = variable;
 	CorrectTypeDef(variable);// check value type
 
-	const int numEndWhile = m_cByteCode.m_listCode.size();
+	const int numEndWhile = m_cByteCode->m_listCode.size();
 
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 	if (GetCodeStyle() == CODE_VES)
 		ExpectKeyword(KEY_DO);
@@ -3209,12 +3209,12 @@ bool ibCompileCode::CompileWhile(ibCompileContext* context)
 	StampSource(code2);
 	code2.m_numOper = OPER_GOTO;
 	code2.m_param1.m_numIndex = nStartWhile;
-	m_cByteCode.m_listCode.emplace_back(std::move(code2));
+	m_cByteCode->m_listCode.emplace_back(std::move(code2));
 
-	m_cByteCode.m_listCode[numEndWhile].m_param2.m_numIndex = m_cByteCode.m_listCode.size();
+	m_cByteCode->m_listCode[numEndWhile].m_param2.m_numIndex = m_cByteCode->m_listCode.size();
 
 	// remember the transition addresses for the Continue and Break commands
-	context->FinishLoopList(m_cByteCode, m_cByteCode.m_listCode.size() - 1, m_cByteCode.m_listCode.size());
+	context->FinishLoopList(*m_cByteCode, m_cByteCode->m_listCode.size() - 1, m_cByteCode->m_listCode.size());
 
 	return true;
 }
@@ -3249,7 +3249,7 @@ bool ibCompileCode::CompileFor(ibCompileContext* context)
 	code0.m_numOper = OPER_LET;
 	code0.m_param1 = variable;
 	code0.m_param2 = variable2;
-	m_cByteCode.m_listCode.emplace_back(std::move(code0));
+	m_cByteCode->m_listCode.emplace_back(std::move(code0));
 
 	// check value type
 	if (variable.m_clsid != 0) {
@@ -3279,16 +3279,16 @@ bool ibCompileCode::CompileFor(ibCompileContext* context)
 	code1.m_numOper = OPER_LET;
 	code1.m_param1 = variableTo;
 	code1.m_param2 = GetExpression(context);
-	m_cByteCode.m_listCode.emplace_back(std::move(code1));
+	m_cByteCode->m_listCode.emplace_back(std::move(code1));
 
 	ibByteUnit code;
 	StampSource(code);
 	code.m_numOper = OPER_FOR;
 	code.m_param1 = variable;
 	code.m_param2 = variableTo;
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
-	const int nStartFOR = m_cByteCode.m_listCode.size() - 1;
+	const int nStartFOR = m_cByteCode->m_listCode.size() - 1;
 
 	if (GetCodeStyle() == CODE_VES)
 		ExpectKeyword(KEY_DO);
@@ -3308,12 +3308,12 @@ bool ibCompileCode::CompileFor(ibCompileContext* context)
 	code2.m_numOper = OPER_NEXT;
 	code2.m_param1 = variable;
 	code2.m_param2.m_numIndex = nStartFOR;
-	m_cByteCode.m_listCode.emplace_back(std::move(code2));
+	m_cByteCode->m_listCode.emplace_back(std::move(code2));
 
-	m_cByteCode.m_listCode[nStartFOR].m_param3.m_numIndex = m_cByteCode.m_listCode.size();
+	m_cByteCode->m_listCode[nStartFOR].m_param3.m_numIndex = m_cByteCode->m_listCode.size();
 
 	// remember the transition addresses for the Continue and Break commands
-	context->FinishLoopList(m_cByteCode, m_cByteCode.m_listCode.size() - 1, m_cByteCode.m_listCode.size());
+	context->FinishLoopList(*m_cByteCode, m_cByteCode->m_listCode.size() - 1, m_cByteCode->m_listCode.size());
 
 	return true;
 }
@@ -3389,7 +3389,7 @@ bool ibCompileCode::CompileForeach(ibCompileContext* context)
 		const ibLinqSourceScope readingTheSource(this, FindForeachHeaderEnd(m_numCurrentCompile));
 		code1.m_param2 = GetExpression(context);
 	}
-	m_cByteCode.m_listCode.emplace_back(std::move(code1));
+	m_cByteCode->m_listCode.emplace_back(std::move(code1));
 
 	ibParamUnit variableIt =
 		context->GetVariable(strName + ibT("@it_"), true, false, false, true);  //storage iterpos;
@@ -3401,9 +3401,9 @@ bool ibCompileCode::CompileForeach(ibCompileContext* context)
 	code.m_param2 = variableIn;
 	code.m_param3 = variableIt; // for storage iterpos;
 
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
-	const int numStartFOREACH = m_cByteCode.m_listCode.size() - 1;
+	const int numStartFOREACH = m_cByteCode->m_listCode.size() - 1;
 
 	// The folded verbs open the body: a `Where` becomes a branch to the next row, a `Select` writes
 	// the projection back into the loop variable. Emitted BEFORE the person's own body, which then
@@ -3424,22 +3424,22 @@ bool ibCompileCode::CompileForeach(ibCompileContext* context)
 	if (GetCodeStyle() == CODE_VES)
 		ExpectKeyword(KEY_ENDDO);
 
-	const int nextIterIp = (int)m_cByteCode.m_listCode.size();
+	const int nextIterIp = (int)m_cByteCode->m_listCode.size();
 	ibByteUnit code2;
 	StampSource(code2);
 	code2.m_numOper = OPER_NEXT_ITER;
 	code2.m_param1 = variableIt; // for storage iterpos;
 	code2.m_param2.m_numIndex = numStartFOREACH;
-	m_cByteCode.m_listCode.emplace_back(std::move(code2));
+	m_cByteCode->m_listCode.emplace_back(std::move(code2));
 
 	// A row the chain rejected goes straight to the next one — the same address `continue` uses.
 	for (const int ip : chainSkipIps)
-		m_cByteCode.m_listCode[ip].m_param2.m_numIndex = nextIterIp;
+		m_cByteCode->m_listCode[ip].m_param2.m_numIndex = nextIterIp;
 
-	m_cByteCode.m_listCode[numStartFOREACH].m_param4.m_numIndex = m_cByteCode.m_listCode.size();
+	m_cByteCode->m_listCode[numStartFOREACH].m_param4.m_numIndex = m_cByteCode->m_listCode.size();
 
 	// remember the transition addresses for the Continue and Break commands
-	context->FinishLoopList(m_cByteCode, m_cByteCode.m_listCode.size() - 1, m_cByteCode.m_listCode.size());
+	context->FinishLoopList(*m_cByteCode, m_cByteCode->m_listCode.size() - 1, m_cByteCode->m_listCode.size());
 	return true;
 }
 
@@ -3456,9 +3456,9 @@ bool ibCompileCode::CompileException(ibCompileContext* context)
 	ibByteUnit code1;
 	StampSource(code1);
 	code1.m_numOper = OPER_TRY;
-	m_cByteCode.m_listCode.emplace_back(std::move(code1));
+	m_cByteCode->m_listCode.emplace_back(std::move(code1));
 
-	const int lineTry = m_cByteCode.m_listCode.size() - 1;
+	const int lineTry = m_cByteCode->m_listCode.size() - 1;
 
 	ibByteUnit code2;
 	StampSource(code2);
@@ -3469,11 +3469,11 @@ bool ibCompileCode::CompileException(ibCompileContext* context)
 		CompileBlock(context);
 
 	code2.m_numOper = OPER_ENDTRY;
-	m_cByteCode.m_listCode.emplace_back(std::move(code2));
+	m_cByteCode->m_listCode.emplace_back(std::move(code2));
 
-	const int addrLine = m_cByteCode.m_listCode.size() - 1;
+	const int addrLine = m_cByteCode->m_listCode.size() - 1;
 
-	m_cByteCode.m_listCode[lineTry].m_param1.m_numIndex = m_cByteCode.m_listCode.size();
+	m_cByteCode->m_listCode[lineTry].m_param1.m_numIndex = m_cByteCode->m_listCode.size();
 
 	ExpectKeyword(KEY_EXCEPT);
 
@@ -3485,7 +3485,7 @@ bool ibCompileCode::CompileException(ibCompileContext* context)
 	if (GetCodeStyle() == CODE_VES)
 		ExpectKeyword(KEY_ENDTRY);
 
-	m_cByteCode.m_listCode[addrLine].m_param1.m_numIndex = m_cByteCode.m_listCode.size();
+	m_cByteCode->m_listCode[addrLine].m_param1.m_numIndex = m_cByteCode->m_listCode.size();
 	return true;
 }
 
@@ -3607,11 +3607,11 @@ ibParamUnit ibCompileCode::GetCallFunction(ibCompileContext* context, const ibSt
 	// param2 stays 0 on every other goto. The interpreter keeps the handler when
 	// this one is set. No new opcode: the operand was already stored, and it was 0.
 	code.m_param2.m_numIndex = 1;
-	m_cByteCode.m_listCode.emplace_back(std::move(code));
+	m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 	ibParamUnit& puRetValue = callFunc->m_puRetValue;
 
-	callFunc->m_numAddLine = m_cByteCode.m_listCode.size() - 1;
+	callFunc->m_numAddLine = m_cByteCode->m_listCode.size() - 1;
 	m_listCallFunc.emplace_back(std::move(callFunc));
 
 	return puRetValue;
@@ -3634,8 +3634,8 @@ ibParamUnit ibCompileCode::FindConst(const ibValue& constData)
 		variable.m_numIndex = m_listHashConst.at(strConstant) - 1;
 	}
 	else {
-		variable.m_numIndex = m_cByteCode.m_listConst.size();
-		m_cByteCode.m_listConst.emplace_back(constData);
+		variable.m_numIndex = m_cByteCode->m_listConst.size();
+		m_cByteCode->m_listConst.emplace_back(constData);
 		m_listHashConst.insert_or_assign(strConstant, variable.m_numIndex + 1);
 	}
 	variable.m_clsid = GetTypeVar(constData.GetClassName());
@@ -3718,7 +3718,7 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 		code.m_param1 = variable;
 		code.m_param2 = variable2;
 
-		m_cByteCode.m_listCode.emplace_back(std::move(code));
+		m_cByteCode->m_listCode.emplace_back(std::move(code));
 	}
 	else if ((lex.m_lexType == KEYWORD && lex.m_numData == KEY_NEW)) {
 		// `new Class(…)` is read as an identifier is, and so is what follows it. Stepped back so that
@@ -3781,8 +3781,8 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 		ibParamUnit condition = GetExpression(context);
 		code.m_param1 = condition;
 		CorrectTypeDef(condition);
-		m_cByteCode.m_listCode.emplace_back(std::move(code));
-		const int ifLine = m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(code));
+		const int ifLine = m_cByteCode->m_listCode.size() - 1;
 
 		ExpectDelimiter(',');
 		{
@@ -3791,17 +3791,17 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 			letTrue.m_numOper = OPER_LET;
 			letTrue.m_param1 = variable;
 			letTrue.m_param2 = GetExpression(context);
-			m_cByteCode.m_listCode.emplace_back(std::move(letTrue));
+			m_cByteCode->m_listCode.emplace_back(std::move(letTrue));
 		}
 
 		ibByteUnit jumpOver;
 		StampSource(jumpOver);
 		jumpOver.m_numOper = OPER_GOTO;
-		m_cByteCode.m_listCode.emplace_back(std::move(jumpOver));
-		const int gotoLine = m_cByteCode.m_listCode.size() - 1;
+		m_cByteCode->m_listCode.emplace_back(std::move(jumpOver));
+		const int gotoLine = m_cByteCode->m_listCode.size() - 1;
 
 		// Where If sends a condition that does not hold: the other branch.
-		m_cByteCode.m_listCode[ifLine].m_param2.m_numIndex = m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[ifLine].m_param2.m_numIndex = m_cByteCode->m_listCode.size();
 
 		ExpectDelimiter(',');
 		{
@@ -3810,11 +3810,11 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 			letFalse.m_numOper = OPER_LET;
 			letFalse.m_param1 = variable;
 			letFalse.m_param2 = GetExpression(context);
-			m_cByteCode.m_listCode.emplace_back(std::move(letFalse));
+			m_cByteCode->m_listCode.emplace_back(std::move(letFalse));
 		}
 		ExpectDelimiter(')');
 
-		m_cByteCode.m_listCode[gotoLine].m_param1.m_numIndex = m_cByteCode.m_listCode.size();
+		m_cByteCode->m_listCode[gotoLine].m_param1.m_numIndex = m_cByteCode->m_listCode.size();
 	}
 	else if (lex.m_lexType == IDENTIFIER) {
 		// postfix ++ / -- in expression on a BARE variable: `x++` / `x--` yields
@@ -3843,7 +3843,7 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 			getOld.m_numOper = OPER_LET;
 			getOld.m_param1 = variable;
 			getOld.m_param2 = target;
-			m_cByteCode.m_listCode.emplace_back(std::move(getOld));
+			m_cByteCode->m_listCode.emplace_back(std::move(getOld));
 			// store target = target +/- 1
 			ibByteUnit incCode;
 			StampSource(incCode);
@@ -3852,7 +3852,7 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 			incCode.m_param1 = target;
 			incCode.m_param2 = target;
 			incCode.m_param3 = FindConst(oneVal);
-			m_cByteCode.m_listCode.emplace_back(std::move(incCode));
+			m_cByteCode->m_listCode.emplace_back(std::move(incCode));
 		}
 		else {
 			m_numCurrentCompile--;// step back
@@ -3885,7 +3885,7 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 			incCode.m_param1 = target;
 			incCode.m_param2 = target;
 			incCode.m_param3 = FindConst(oneVal);
-			m_cByteCode.m_listCode.emplace_back(std::move(incCode));
+			m_cByteCode->m_listCode.emplace_back(std::move(incCode));
 			variable = target; // prefix yields the NEW value; rejoin the operator loop
 			goto delimOperation;
 		}
@@ -3926,7 +3926,7 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 			variable.m_clsid = g_valueNumberCLSID;
 			AddTypeSet(variable);
 			code.m_param1 = variable;
-			m_cByteCode.m_listCode.emplace_back(std::move(code));
+			m_cByteCode->m_listCode.emplace_back(std::move(code));
 		}
 	}
 	else {
@@ -3990,7 +3990,7 @@ delimOperation:
 							c.m_param1  = same;
 							c.m_param2  = variable;
 							c.m_param3  = item;
-							m_cByteCode.m_listCode.emplace_back(std::move(c));
+							m_cByteCode->m_listCode.emplace_back(std::move(c));
 						}
 
 						if (!any) {
@@ -4007,7 +4007,7 @@ delimOperation:
 							c.m_param1  = either;
 							c.m_param2  = answer;
 							c.m_param3  = same;
-							m_cByteCode.m_listCode.emplace_back(std::move(c));
+							m_cByteCode->m_listCode.emplace_back(std::move(c));
 						}
 						answer = either;
 					}
@@ -4089,7 +4089,7 @@ delimOperation:
 						letDef.m_numOper = OPER_LET;
 						letDef.m_param1 = rhsSlot;
 						letDef.m_param2 = FindConst(decisive);
-						m_cByteCode.m_listCode.emplace_back(std::move(letDef));
+						m_cByteCode->m_listCode.emplace_back(std::move(letDef));
 					}
 
 					code.m_numOper = OPER_IF;
@@ -4104,8 +4104,8 @@ delimOperation:
 						code.m_param4.m_numArray = DEF_VAR_SKIP;
 						code.m_param4.m_numIndex = LINQ_THREE_VALUED_NULL;
 					}
-					m_cByteCode.m_listCode.emplace_back(std::move(code));
-					const int ifLine = (int)m_cByteCode.m_listCode.size() - 1;
+					m_cByteCode->m_listCode.emplace_back(std::move(code));
+					const int ifLine = (int)m_cByteCode->m_listCode.size() - 1;
 
 					int gotoLine = -1;
 					if (isOr) {
@@ -4113,10 +4113,10 @@ delimOperation:
 						ibByteUnit jumpOver;
 						StampSource(jumpOver);
 						jumpOver.m_numOper = OPER_GOTO;
-						m_cByteCode.m_listCode.emplace_back(std::move(jumpOver));
-						gotoLine = (int)m_cByteCode.m_listCode.size() - 1;
-						m_cByteCode.m_listCode[ifLine].m_param2.m_numIndex =
-							(long)m_cByteCode.m_listCode.size();
+						m_cByteCode->m_listCode.emplace_back(std::move(jumpOver));
+						gotoLine = (int)m_cByteCode->m_listCode.size() - 1;
+						m_cByteCode->m_listCode[ifLine].m_param2.m_numIndex =
+							(long)m_cByteCode->m_listCode.size();
 					}
 
 					const ibParamUnit right = GetExpression(context, numCurPriority);
@@ -4131,15 +4131,15 @@ delimOperation:
 						letRhs.m_numOper = OPER_LET;
 						letRhs.m_param1 = rhsSlot;
 						letRhs.m_param2 = right;
-						m_cByteCode.m_listCode.emplace_back(std::move(letRhs));
+						m_cByteCode->m_listCode.emplace_back(std::move(letRhs));
 					}
 
 					if (isOr)
-						m_cByteCode.m_listCode[gotoLine].m_param1.m_numIndex =
-							(long)m_cByteCode.m_listCode.size();
+						m_cByteCode->m_listCode[gotoLine].m_param1.m_numIndex =
+							(long)m_cByteCode->m_listCode.size();
 					else
-						m_cByteCode.m_listCode[ifLine].m_param2.m_numIndex =
-							(long)m_cByteCode.m_listCode.size();
+						m_cByteCode->m_listCode[ifLine].m_param2.m_numIndex =
+							(long)m_cByteCode->m_listCode.size();
 
 					ibByteUnit join;
 					StampSource(join);
@@ -4147,7 +4147,7 @@ delimOperation:
 					join.m_param1 = result;
 					join.m_param2 = variable;
 					join.m_param3 = rhsSlot;
-					m_cByteCode.m_listCode.emplace_back(std::move(join));
+					m_cByteCode->m_listCode.emplace_back(std::move(join));
 
 					variable = result;
 					goto delimOperation;
@@ -4276,7 +4276,7 @@ delimOperation:
 				code.m_param2 = puVariable2;
 				code.m_param3 = puVariable3;
 
-				m_cByteCode.m_listCode.emplace_back(std::move(code));
+				m_cByteCode->m_listCode.emplace_back(std::move(code));
 
 				variable = puVariable1;
 				goto delimOperation;
@@ -4290,22 +4290,22 @@ delimOperation:
 void ibCompileCode::SetParent(ibCompileCode* setParent)
 {
 	// Single source of truth: bytecode parent.
-	m_cByteCode.m_parent = nullptr;
+	m_cByteCode->m_parent = nullptr;
 	m_rootContext->m_parentContext = nullptr;
 
 	if (setParent != nullptr) {
-		m_cByteCode.m_parent = &setParent->m_cByteCode;
+		m_cByteCode->m_parent = setParent->m_cByteCode;
 		m_rootContext->m_parentContext = setParent->GetContext();
-		AddDependency(&setParent->m_cByteCode);
+		AddDependency(setParent->m_cByteCode);
 	}
 
 	m_translateCode.OnSetParent(setParent != nullptr ? &setParent->m_translateCode : nullptr);
 }
 
 // With no compiler above, a name is found on the bytecode chain alone (ibCompileContext::GetVariable, step 3).
-void ibCompileCode::SetParent(const ibByteCode* setParent)
+void ibCompileCode::SetParent(const ibByteCodeConstPtr& setParent)
 {
-	m_cByteCode.m_parent = setParent;
+	m_cByteCode->m_parent = setParent;
 	m_rootContext->m_parentContext = nullptr;
 
 	m_translateCode.OnSetParent(nullptr);

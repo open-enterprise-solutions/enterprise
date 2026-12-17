@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "backend/backend_core.h"
+#include "backend/compiler/byteCode.h"     // ibByteCodeConstPtr — a row's module, held: an address of a code gone is another's
 #include "backend/query/queryProfiler.h"   // ibQueryProfiler — the queries under its lines
 #include "core/debugger/debugDefs.h"     // ibProfileData — what it measured
 
@@ -145,7 +146,7 @@ private:
 
 	const ibProcUnitState* const m_only;
 
-	std::map<std::tuple<const void*, const struct ibByteCode*, unsigned int>, ibRow> m_rows;
+	std::map<std::tuple<const void*, ibByteCodeConstPtr, unsigned int>, ibRow> m_rows;
 	std::unordered_map<const class ibFiber*, ibTrack>                                m_tracks;
 
 	ibQueries m_queries;   // last: let go first, while what it reaches is still here

@@ -109,8 +109,8 @@ inline std::shared_ptr<ibQueryAstExpr> ibTestRecordLambda(
 	// The lambda's own entry. A module compiled from the text above holds
 	// exactly one, and it is the only kind the recorder takes.
 	long funcIndex = -1;
-	for (size_t i = 0; i < compiler.m_cByteCode.m_listFunc.size(); i++) {
-		if (compiler.m_cByteCode.m_listFunc[i].m_kind == ibFnKind::Lambda) {
+	for (size_t i = 0; i < compiler.m_cByteCode->m_listFunc.size(); i++) {
+		if (compiler.m_cByteCode->m_listFunc[i].m_kind == ibFnKind::Lambda) {
 			funcIndex = (long)i;
 			break;
 		}
@@ -127,7 +127,7 @@ inline std::shared_ptr<ibQueryAstExpr> ibTestRecordLambda(
 	const auto nameOfOuter = [&compiler](long framesOut, long slot) -> ibString {
 		if (framesOut != 1)   // 1 = the module body the lambda was written in
 			return ibString();
-		for (const auto& var : compiler.m_cByteCode.m_listVar)
+		for (const auto& var : compiler.m_cByteCode->m_listVar)
 			if ((long)var.m_slotIndex == slot)
 				return var.m_strRealName;
 		return ibString();
@@ -135,7 +135,7 @@ inline std::shared_ptr<ibQueryAstExpr> ibTestRecordLambda(
 
 	ibString refusal;
 	const std::shared_ptr<ibQueryAstExpr> tree =
-		ibBuildLambdaQueryAstFromCode(compiler.m_cByteCode, funcIndex, &refusal, nameOfOuter);
+		ibBuildLambdaQueryAstFromCode(*compiler.m_cByteCode, funcIndex, &refusal, nameOfOuter);
 	if (tree == nullptr)
 		return Refused(source, refusal.IsEmpty() ? ibString(wxT("(the recorder gave no reason)")) : refusal);
 	return tree;

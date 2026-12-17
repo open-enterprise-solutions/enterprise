@@ -179,7 +179,7 @@ public:
 
 // Same rule for the run: a script that raised must report WHAT it raised, or
 // "Actual: false" is all anyone ever learns from a broken pipeline.
-::testing::AssertionResult TryExecute(ibProcUnit& pu, const ibByteCode& bc) {
+::testing::AssertionResult TryExecute(ibProcUnit& pu, const ibByteCodeConstPtr& bc) {
 	try {
 		pu.Execute(bc);
 		return ::testing::AssertionSuccess();
@@ -1536,7 +1536,7 @@ TEST(RuntimeTest, LinqLock_ReadsTheFieldItsWhereBeginsWith) {
 		ibT("  Return q.Count();\n")
 		ibT("EndFunction\n"), why)) << why.ToStdString();
 
-	const ibByteCode& bc = code.m_cByteCode;
+	const ibByteCode& bc = *code.m_cByteCode;
 	const auto lock = std::find_if(bc.m_listCode.begin(), bc.m_listCode.end(), [](const ibByteUnit& c) {
 		return c.m_numOper == OPER_LINQ_LOCK && c.m_param3.m_numIndex != 0;
 	});
@@ -3080,7 +3080,7 @@ TEST_F(BuiltInRuntime, DISABLED_DumpBuiltInCall) {
 
 	ASSERT_TRUE(TryCompile(cc, wxT("Message(\"boom\");")));
 
-	const ibByteCode& bc = cc.m_cByteCode;
+	const ibByteCode& bc = *cc.m_cByteCode;
 
 	std::printf("vars %u\n", (unsigned)bc.m_listVar.size());
 	for (const auto& v : bc.m_listVar)
@@ -3411,7 +3411,7 @@ TEST_F(BuiltInRuntime, AModuleVarAfterAPipelineLambda) {
 
 	// The operands, printed, because the last three explanations of a failure
 	// this shape were all wrong and the tape settles it in one read.
-	const ibByteCode& bc = cc.m_cByteCode;
+	const ibByteCode& bc = *cc.m_cByteCode;
 	std::printf("vars %u\n", (unsigned)bc.m_listVar.size());
 	for (const auto& var : bc.m_listVar)
 		std::printf("  kind=%d slot=%d name=%s\n",
@@ -3666,7 +3666,7 @@ TEST(RuntimeTest, AModuleCompiledUnderItsParentsByteCodeReadsItsNames) {
 		wxT("common = 21;\n")));
 
 	ibCompileCode ccChild(wxT("child"), wxT("memory"), false);
-	ccChild.SetParent(&ccParent.m_cByteCode);
+	ccChild.SetParent(ccParent.m_cByteCode);
 	const ibString text =
 		wxT("var fromBody public; var fromFunction public;\n")
 		wxT("Function Read()\n")
@@ -3676,7 +3676,7 @@ TEST(RuntimeTest, AModuleCompiledUnderItsParentsByteCodeReadsItsNames) {
 		wxT("fromFunction = Read();\n");
 	ASSERT_TRUE(TryCompile(ccChild, wxT("var first public; first = common;\n")));
 	ASSERT_TRUE(TryCompile(ccChild, text));
-	EXPECT_EQ(ccChild.m_cByteCode.m_parent, &ccParent.m_cByteCode);
+	EXPECT_EQ(ccChild.m_cByteCode->m_parent, ccParent.m_cByteCode);
 
 	const auto puParentHolder = std::make_shared<ibProcUnit>();
 	ibProcUnit& puParent = *puParentHolder;
@@ -4804,6 +4804,53 @@ TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
 	ASSERT_TRUE(unit.GetPropVal(wxT("after"), v));
 	EXPECT_NE(v.GetInteger(), 7) << "the caller stopped at the form";
 	EXPECT_EQ(reported.m_seen.size(), 1u) << "said once";
+}
+
+// A value that runs a module of its OWN, as an object of the application does: compiled, run and gone with it.
+class OwnModuleRunner : public ibValue {
+public:
+	OwnModuleRunner() : ibValue(ibValueTypes::TYPE_VALUE, false) {}
+	long FindProp(const ibString& strPropName) const override {
+		return strPropName.IsSameAs(wxT("Built"), false) ? 0 : wxNOT_FOUND;
+	}
+	bool GetPropVal(const long, ibValue& pvarPropVal) override {
+		ibCompileCode own(wxT("own"), wxT("memory"), false);
+		own.Compile(wxT("var s = New Structure(\"A\", 1);\ns = s[\"No\"];\n"));
+		const auto unit = std::make_shared<ibProcUnit>();
+		ibByteBinder binder = own.CreateBinder();
+		unit->Execute(own.m_cByteCode, binder);   // throws: the module is gone before the caller's frame hears it
+		pvarPropVal = true;
+		return true;
+	}
+};
+
+// THE FAILURE IS SAID FROM WHERE IT HAPPENED, THOUGH THE MODULE IT HAPPENED IN IS GONE (#850). The outermost frame says
+// it, and an object's module dies with the frame that held the object: the place kept a pointer into its bytecode, and
+// the server fell reading it.
+TEST_F(BuiltInRuntime, AFailureInAModuleGoneByTheReportIsSaid) {
+	ibSession session(wxT("gone-module"), ibSessionKind::Workspace);
+	ibSessionScope scope(&session);
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_CES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibValuePtr<OwnModuleRunner> object(new OwnModuleRunner());
+	ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+	caller.AddContextVariable(wxT("Object"), object, false);
+	ASSERT_TRUE(TryCompile(caller, wxT("function Build() { return Object.Built; }\nvar r = Build();\n")));
+
+	ReportedFailures reported;
+	const auto unitHolder = std::make_shared<ibProcUnit>();
+	ibString error;
+	EXPECT_FALSE(RunBound(caller, *unitHolder, error));
+	EXPECT_EQ(error, wxT("Key 'No' not found!"));
+	ASSERT_EQ(reported.m_seen.size(), 1u) << "said once";
+	EXPECT_EQ(reported.m_seen.front().m_moduleName, wxT("own")) << "of the module it happened in";
+	EXPECT_EQ(reported.m_seen.front().m_line, 2u);
 }
 
 // A module adds an attribute to its open form — a value table of columns a file decides, a flag — through

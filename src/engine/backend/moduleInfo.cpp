@@ -18,7 +18,7 @@
 ibRuntimeModuleDataObject::~ibRuntimeModuleDataObject()
 {
 	// Drop this descriptor's bytecode from the process-wide registry.
-	// Dependents resolving by m_id mustn't see a dangling pointer.
+	// Dependents resolving by m_id must not find a module that is gone.
 	if (m_byteCode != nullptr && m_byteCode->m_id.isValid())
 		ibByteCode::Unregister(m_byteCode->m_id);
 	// m_procUnit auto-destructs via shared_ptr when the last reference
@@ -200,7 +200,7 @@ void ibRuntimeModuleDataObject::ExportMethodsToHelper(ibValue::ibMemberTable* he
 
 	const auto pu = GetProcUnit();
 	if (!pu) return;
-	const ibByteCode* bc = pu->GetByteCode();
+	const ibByteCodeConstPtr& bc = pu->GetByteCode();
 	if (bc == nullptr) return;
 	for (const auto& fn : bc->m_listFunc) {
 		// The module's own, public or not (its row says which — below); a lambda or a context's method is not the
@@ -256,7 +256,7 @@ void ibRuntimeModuleDataObject::ExportPropsToHelper(ibValue::ibMemberTable* help
 
 	const auto pu = GetProcUnit();
 	if (!pu) return;
-	const ibByteCode* bc = pu->GetByteCode();
+	const ibByteCodeConstPtr& bc = pu->GetByteCode();
 	if (bc == nullptr) return;
 	for (const auto& v : bc->m_listVar) {
 		// The module's own, public or not; a binding is not the module's. One that is not public is the module's step
@@ -341,7 +341,7 @@ bool ibRuntimeModuleDataObject::Compile()
 	ibByteCode& bc = *m_byteCode;
 
 	// What this bytecode stands under, compiled or loaded alike.
-	const ibByteCode* const parent = m_parent != nullptr ? m_parent->GetByteCode() : nullptr;
+	const ibByteCodeConstPtr parent = m_parent != nullptr ? m_parent->GetByteCode() : nullptr;
 
 	// Phase A — find a usable bytecode.
 	//
@@ -372,7 +372,7 @@ bool ibRuntimeModuleDataObject::Compile()
 		if (!compiler.Compile())
 			return false;
 		// What stays is the base: the tree on the compiler's own form goes with the compiler (byteCode.h).
-		outBc = std::move(static_cast<ibByteCode&>(compiler.m_cByteCode));
+		outBc = std::move(static_cast<ibByteCode&>(*compiler.m_cByteCode));
 		// Stamp the freshly-compiled bytecode with the descriptor
 		// identity. m_id is the descriptor's GUID — stable across
 		// renames in Studio; cache rows in sys_bytecode_cache key
@@ -425,8 +425,7 @@ bool ibRuntimeModuleDataObject::Compile()
 	// descriptor's live ibByteCode and the freshly-stamped m_version.
 	// Idempotent — overwrites the slot (e.g. recompile after a
 	// drift-induced invalidate publishes the new pointer + version).
-	if (bc.m_id.isValid())
-		ibByteCode::Register(&bc);
+	ibByteCode::Register(m_byteCode);
 
 	return true;
 }
@@ -453,7 +452,7 @@ void ibRuntimeModuleDataObject::Execute(bool delta)
 	// both just seed a slot; IsBindable() unifies them in SetVar / pre-flight.
 	for (const auto& kv : m_binds->m_listLocalValue)
 		binder.SetVar(kv.first, kv.second);
-	m_procUnit->Execute(*m_byteCode, binder);
+	m_procUnit->Execute(m_byteCode, binder);
 }
 
 void ibRuntimeModuleDataObject::SetParent(const ibRuntimeModuleDataObject* parent)

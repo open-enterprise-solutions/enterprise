@@ -149,25 +149,25 @@ public:
 	}
 
 	unsigned int GetParentCount() const { return m_procParent.size(); }
-	const ibByteCode* GetByteCode() const { return m_pByteCode; }
+	const ibByteCodeConstPtr& GetByteCode() const { return m_pByteCode; }
 
 	// Execute(bytecode, binder, retVal). Bytecode is a pure template
 	// (m_listVar entries with kind ∈ {External, Context} declare the
 	// binding contract); binder carries the live ibValue* slots filled
 	// by manager via SetVar().
-	void Execute(const ibByteCode& bc, ibByteBinder& br) { Execute(bc, br, nullptr); }
-	void Execute(const ibByteCode& bc, ibByteBinder& br, ibValue& pvarRetValue) { Execute(bc, br, &pvarRetValue); }
+	void Execute(const ibByteCodeConstPtr& bc, ibByteBinder& br) { Execute(bc, br, nullptr); }
+	void Execute(const ibByteCodeConstPtr& bc, ibByteBinder& br, ibValue& pvarRetValue) { Execute(bc, br, &pvarRetValue); }
 
 	// Internal ibByteCode-only overloads — used by eval / nested call
 	// paths that don't need a real binding session (extern frames
 	// inherited via m_ppArrayContext from a parent procunit). Construct
 	// an empty binder internally bound to bc's m_listVar.
-	void Execute(const ibByteCode& bc) { ibByteBinder br(bc.m_listVar, /*delta=*/true); Execute(bc, br, nullptr); }
-	void Execute(const ibByteCode& bc, bool delta) { ibByteBinder br(bc.m_listVar, delta); Execute(bc, br, nullptr); }
-	void Execute(const ibByteCode& bc, ibValue& pvarRetValue, bool delta = true) { ibByteBinder br(bc.m_listVar, delta); Execute(bc, br, &pvarRetValue); }
+	void Execute(const ibByteCodeConstPtr& bc) { ibByteBinder br(bc->m_listVar, /*delta=*/true); Execute(bc, br, nullptr); }
+	void Execute(const ibByteCodeConstPtr& bc, bool delta) { ibByteBinder br(bc->m_listVar, delta); Execute(bc, br, nullptr); }
+	void Execute(const ibByteCodeConstPtr& bc, ibValue& pvarRetValue, bool delta = true) { ibByteBinder br(bc->m_listVar, delta); Execute(bc, br, &pvarRetValue); }
 
 private:
-	void Execute(const ibByteCode& bc, ibByteBinder& br, ibValue* pvarRetValue);
+	void Execute(const ibByteCodeConstPtr& bc, ibByteBinder& br, ibValue* pvarRetValue);
 	// Probe, then the interpreter. The body commits its frame in the
 	// prologue, which on a tight fiber is the overflow; Execute asks
 	// StackLow first, from a frame small enough to still raise.
@@ -293,7 +293,10 @@ protected:
 	// its text straight into the destination. The parameter went away with the need
 	// for it; see AddStringValue in procUnit.cpp.
 
-	const ibByteCode* m_pByteCode = nullptr;
+	// ⭐ THE CODE THIS UNIT RUNS, AND ITS SHARE OF IT: whoever keeps the unit for a call (ExecAsProc) keeps its code
+	// with it, though the object it is the module of goes (ibRuntimeModuleDataObject::m_byteCode), and the place of a
+	// failure keeps the code until the failure is said (ibErrorPlace, #850).
+	ibByteCodeConstPtr m_pByteCode;
 	// THE FRAMES THEMSELVES, not their innards. (0 - local variables, 1 - variables
 	// of the current module, 2 and higher - variables of parent modules.)
 	//

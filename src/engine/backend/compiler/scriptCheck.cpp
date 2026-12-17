@@ -150,7 +150,7 @@ std::vector<ibDiagnostic> ibCheckExpression(const ibString& expression, const ib
 		// ⭐⭐ COMPILING IS NOT ENOUGH — the wrapper declares nothing and takes no parameters, so EVERY named local in it is a
 		// name that resolved to nothing. Temps never reach this list (byteCode.h: "Temps are filtered out at the mirror
 		// site"), so the list is exactly the unknown names.
-		for (const auto& function : compiler.m_cByteCode.m_listFunc) {
+		for (const auto& function : compiler.m_cByteCode->m_listFunc) {
 			if (!function.m_strRealName.IsSameAs(kCheckFunctionName, false))
 				continue;
 			for (const ibByteCode::ibByteCodeVarInfo& local : function.m_listLocals) {

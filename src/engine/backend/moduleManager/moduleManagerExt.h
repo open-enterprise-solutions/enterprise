@@ -8,7 +8,7 @@
 class BACKEND_API ibValueModuleRuntimeManagerExternalDataTool : public ibValueModuleRuntimeManager {
 	public:
 
-	virtual const ibByteCode* GetByteCode() const override;
+	virtual ibByteCodeConstPtr GetByteCode() const override;
 	virtual std::unique_ptr<ibCompileModule> CreateCompiler() const override;
 	virtual std::shared_ptr<ibProcUnit> GetProcUnit() const;
 
@@ -52,7 +52,7 @@ private:
 class BACKEND_API ibValueModuleRuntimeManagerExternalReport : public ibValueModuleRuntimeManager {
 	public:
 
-	virtual const ibByteCode* GetByteCode() const override;
+	virtual ibByteCodeConstPtr GetByteCode() const override;
 	virtual std::unique_ptr<ibCompileModule> CreateCompiler() const override;
 	virtual std::shared_ptr<ibProcUnit> GetProcUnit() const;
 

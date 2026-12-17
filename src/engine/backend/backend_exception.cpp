@@ -341,7 +341,7 @@ ibString ibBackendException::ProcessExceptionError(const ibString& strFileName,
 		for (unsigned int i = 0; i < frameCount; i++) {
 			const ibRunContext* stackContext = puState->GetRunContext(i);
 			ibASSERT(stackContext);
-			const ibByteCode* stackByteCode = stackContext->GetByteCode();
+			const ibByteCodeConstPtr& stackByteCode = stackContext->GetByteCode();
 			ibASSERT(stackByteCode);
 			ibDiagnostic::Frame frame;
 			frame.m_module = stackByteCode->m_strModuleName;

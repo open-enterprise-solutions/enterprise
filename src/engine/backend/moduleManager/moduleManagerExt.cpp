@@ -14,7 +14,7 @@
 // These delegate to the APPLICATION's module manager (an external data tool inherits
 // the active application's context) — studio manager in the Studio, session root
 // mm at runtime. Resolved against the active application metadata, not the data tool's own.
-const ibByteCode* ibValueModuleRuntimeManagerExternalDataTool::GetByteCode() const
+ibByteCodeConstPtr ibValueModuleRuntimeManagerExternalDataTool::GetByteCode() const
 {
 	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(appEnv::ActiveMetaData());
 	ibASSERT(moduleManager);
@@ -291,7 +291,7 @@ bool ibValueModuleRuntimeManagerExternalDataTool::ExitMainModule(const ibRuntime
 //////////////////////////////////////////////////////////////////////////////////
 
 // Delegate to the APPLICATION's module manager — see the DataTool variant.
-const ibByteCode* ibValueModuleRuntimeManagerExternalReport::GetByteCode() const
+ibByteCodeConstPtr ibValueModuleRuntimeManagerExternalReport::GetByteCode() const
 {
 	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(appEnv::ActiveMetaData());
 	ibASSERT(moduleManager);

@@ -207,13 +207,13 @@ IB_FORCEINLINE ibValue& ResolveWrite(int slot, int idx,
 IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 								   ibValue** pRefLocVars,
 								   ibRunContext** ppArrayContext,
-								   const ibByteCode* pByteCode,
+								   const ibByteCode& cByteCode,
 								   bool bDelta)
 {
 	if (slot <= 0)
 		return *pRefLocVars[idx];
 	if (slot == DEF_VAR_CONST)
-		return pByteCode->m_listConst[idx];
+		return cByteCode.m_listConst[idx];
 	return ResolveReadOuter(slot, idx, ppArrayContext, bDelta);
 }
 
@@ -243,7 +243,7 @@ IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 #define variable3 variable(3)
 #define variable4 variable(4)
 
-#define cvariable(x) ResolveRead (array##x, index##x, pRefLocVars, ppArrayContext, m_pByteCode, bDelta)
+#define cvariable(x) ResolveRead (array##x, index##x, pRefLocVars, ppArrayContext, cByteCode, bDelta)
 
 #define cvariable1 cvariable(1)
 #define cvariable2 cvariable(2)
@@ -268,17 +268,17 @@ IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 //     a parameter default compiled with the callee belongs to ITS module.
 //
 // Both facts now live here once, so the next loop added inherits them.
-// ⚠ MODULE 0 IS THE CODE THIS FRAME RUNS — the `m_pByteCode` Execute took at entry; a named parent's
+// ⚠ MODULE 0 IS THE CODE THIS FRAME RUNS — the `cByteCode` it took at entry; a named parent's
 // constants are its own code's. (When lambdas ran on a shared session unit whose code was swapped per
 // call, reaching module 0 through `m_ppArrayCode[0]` read whatever was swapped in last, and broke
 // `Message("…")` in coderunner and the studio while every test stayed green.)
 #define LOAD_ARG_CONST(slot)                                                    \
 	do {                                                                        \
 		if (index1 >= 0) {                                                      \
-			const ibByteCode* const _argPool = (array2 == 0)                    \
-				? m_pByteCode                          /* the SNAPSHOT */       \
-				: m_ppArrayCode[array2]->m_pByteCode;  /* a named parent */     \
-			CopyValue((slot), _argPool->m_listConst[index1]);                   \
+			const ibByteCode& _argPool = (array2 == 0)                           \
+				? cByteCode                             /* the SNAPSHOT */      \
+				: *m_ppArrayCode[array2]->GetByteCode(); /* a named parent */   \
+			CopyValue((slot), _argPool.m_listConst[index1]);                    \
 		}                                                                       \
 	} while (0)
 
@@ -429,7 +429,7 @@ IB_NOINLINE void RaiseWithCallStack(ibProcUnitState* state, const ibString& reas
 	for (unsigned int i = 0; i < state->GetCountRunContext(); i++) {
 		const ibRunContext* stackContext = state->GetRunContext(i);
 		ibASSERT(stackContext);
-		const ibByteCode* stackByteCode = stackContext->GetByteCode();
+		const ibByteCodeConstPtr& stackByteCode = stackContext->GetByteCode();
 		ibASSERT(stackByteCode);
 
 		// Same rule as the diagnostic's stack walk: a position outside its own bytecode prints as
@@ -1147,13 +1147,13 @@ IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarR
 	ibRunContext** const ppArrayContext = pContext->m_ppArrayContext;
 	ibASSERT(ppArrayContext != nullptr);
 
-	// The code, by a plain pointer taken once — the loop reads it on every instruction.
-	const ibByteCode* m_pByteCode = this->m_pByteCode;
+	// The code, by a reference taken once — the loop reads it on every instruction; the unit holds it (m_pByteCode).
+	const ibByteCode& cByteCode = *m_pByteCode;
 	// …and its instructions by a plain pointer, taken once: `curCode` — which every operand macro
 	// reads, several times per instruction — indexes this, not the vector. No reload of the vector
 	// through the bytecode after every call, and in Debug no checked `operator[]` per operand. The
 	// tape does not change while it runs (only the compiler appends to it).
-	const ibByteUnit* const codeBase = m_pByteCode->m_listCode.data();
+	const ibByteUnit* const codeBase = cByteCode.m_listCode.data();
 
 	long lCodeLine = pContext->m_lStart;
 	// Loop walks to the bytecode tail; explicit termination is on
@@ -1161,7 +1161,7 @@ IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarR
 	// lCodeLine = lFinish; break). Lambda invocation lands m_lStart
 	// at info->lo + 1 and runs until OPER_ENDLFUNC — same termination
 	// path as named functions.
-	long lFinish = (long)m_pByteCode->m_listCode.size();
+	long lFinish = (long)cByteCode.m_listCode.size();
 	long lPrevLine = ibNOT_FOUND;
 
 	std::vector<ibTryLabel> tryList;
@@ -1304,7 +1304,7 @@ start_label:
 			// (compileCode.cpp ~2955, the check under a second subscript) and OPER_SET_ARRAY_SIZE
 			// (~1075, the dimensions a declaration names). They fall through the same way and are
 			// left for a change of their own: what they should DO is a question, not a label.
-			case OPER_CONST: CopyValue(variable1, m_pByteCode->m_listConst[index2]); break;
+			case OPER_CONST: CopyValue(variable1, cByteCode.m_listConst[index2]); break;
 			case OPER_CONSTN: SetTypeNumber(variable1, index2); break;
 			// ⭐ AND WHAT THE DATE AND BOOLEAN TIERS DID WITH A VALUE was write its field and leave the
 			// tag alone, exactly as the comparisons did: `Date dst; dst = src;` came out EMPTY, and so
@@ -1497,7 +1497,7 @@ start_label:
 				// whose `New` had arguments; `New Array` with none was fine, which is what made it
 				// look like a type problem rather than a cursor one). The name this replaces was
 				// read here for exactly the same reason.
-				const ibClassId classId = ClassIdOf(m_pByteCode->m_listConst[index3]);
+				const ibClassId classId = ClassIdOf(cByteCode.m_listConst[index3]);
 
 				//load parameters
 				for (long i = 0; i < cRunContext.m_lParamCount; i++) {
@@ -1543,7 +1543,7 @@ start_label:
 			{//setting attribute
 				// A member's name lies in the constant pool as a STRING value (the compiler writes it so),
 				// and its text is read where it lies — no copy, nothing converted on the way to FindProp.
-				const ibString& strPropName = m_pByteCode->m_listConst[index2].m_sData;
+				const ibString& strPropName = cByteCode.m_listConst[index2].m_sData;
 				ibValue* pVariable1 = &variable1;
 				// The object asked once — see OPER_GET_A. The write itself goes through the slot: a read-only
 				// (const) reference refuses it there.
@@ -1561,7 +1561,7 @@ start_label:
 			case OPER_GET_SCOPE://bare member of a scope binding — identical parent+prop resolve
 			{
 				ibValue* pVariable2 = &variable2;
-				const ibString& strPropName = m_pByteCode->m_listConst[index3].m_sData;
+				const ibString& strPropName = cByteCode.m_listConst[index3].m_sData;
 				// Scope-local props (ThisObject / ThisForm / RegisterRecords)
 				// are bc-internal: host's own code reaches them through
 				// its own m_listVar (compile-time), not through chain
@@ -1570,7 +1570,7 @@ start_label:
 				// watch should not be able to walk into a foreign
 				// object's "self" handle. Asked first, and only there: the
 				// read is the one door (GetPropValue).
-				if (m_pByteCode->m_bExpressionOnly) {
+				if (cByteCode.m_bExpressionOnly) {
 					const ibValue* const receiver = pVariable2->GetRef();
 					const long lPropNum = receiver->FindProp(strPropName);
 					if (lPropNum >= 0 && receiver->IsPropScoped(lPropNum))
@@ -1614,7 +1614,7 @@ start_label:
 				// Asked here: loading the arguments below moves curCode to the last of them.
 				const bool receiverMoves = array2 == DEF_VAR_TEMP_MOVE;
 
-				const ibString& funcName = m_pByteCode->m_listConst[index3].m_sData;
+				const ibString& funcName = cByteCode.m_listConst[index3].m_sData;
 				// THE NUMBER THE COMPILER FOUND (index4, plus one; 0 = not stamped) when the receiver's
 				// method there carries the name's hash the compiler stamped beside it (array4) — two
 				// integers, a context method's, whose table the compiler read — and by name otherwise. The
@@ -1776,14 +1776,14 @@ start_label:
 					// unrelated assignment simply happened to be the next opcode
 					// and its source is a const-pool entry. Every procedure call
 					// followed by assigning a literal had it.
-					if (m_pByteCode->m_listCode[lCodeLine + 1].m_numOper == OPER_LET) {
+					if (cByteCode.m_listCode[lCodeLine + 1].m_numOper == OPER_LET) {
 						lCodeLine++;
 						const ibValue* pNextVariable2 = &cvariable2;
 						lCodeLine--;
 						if (static_cast<const ibValue*>(pRetValue) == pNextVariable2)
 							Raise(ibScriptError_UseProcedureAsFunction, funcName, funcName);
 					}
-					else if (m_pByteCode->m_listCode[lCodeLine + 1].m_numOper == OPER_RET) {
+					else if (cByteCode.m_listCode[lCodeLine + 1].m_numOper == OPER_RET) {
 						lCodeLine++;
 						const ibValue* pNextVariable1 = &cvariable1;
 						lCodeLine--;
@@ -1812,7 +1812,7 @@ start_label:
 				if (index2 != 0) {
 					ibValueQueryable* const source = dynamic_cast<ibValueQueryable*>(variable1.GetRef());
 					if (source != nullptr)
-						source->NarrowByInstructions(*m_pByteCode, (long)index2,
+						source->NarrowByInstructions(cByteCode, (long)index2,
 							(long)curCode.m_param2.m_numArray, curCode.m_param4, curCode.m_param3,
 							pContext);
 				}
@@ -1823,7 +1823,7 @@ start_label:
 			// says no key. p3 = 0: the block wrote no `lock`, the place stays empty.
 			case OPER_LINQ_LOCK:
 				if (curCode.m_param3.m_numIndex != 0)
-					ibLinqLock(variable1, *m_pByteCode, (long)index2, (long)curCode.m_param2.m_numArray,
+					ibLinqLock(variable1, cByteCode, (long)index2, (long)curCode.m_param2.m_numArray,
 						curCode.m_param4, curCode.m_param3.m_numIndex == 2, pContext);
 				break;
 
@@ -1874,7 +1874,7 @@ start_label:
 			// parameter one was built on every row either way — measured 2026-09-09.)
 			case OPER_LINQ_ROW:
 				ibLinqRow(variable1, variable2,
-					m_pByteCode->m_listConst[index3].m_sData, (long)array3);
+					cByteCode.m_listConst[index3].m_sData, (long)array3);
 				break;
 
 			case OPER_LINQ_FIELD:
@@ -2115,13 +2115,13 @@ start_label:
 				//
 				// The frame enters it here, defaults filled, before the cached key is built from the arguments.
 				{
-					const std::vector<ibByteCode::ibByteFunction>& functions = m_pByteCode->m_listFunc;
+					const std::vector<ibByteCode::ibByteFunction>& functions = cByteCode.m_listFunc;
 					const long entryIndex = (long)index4;
 					pContext->Enter(
 						entryIndex >= 0 && entryIndex < (long)functions.size() && (long)functions[entryIndex] == lCodeLine
 							? &functions[entryIndex]
-							: m_pByteCode->FindFunctionByEntry(lCodeLine),
-						m_pByteCode);
+							: cByteCode.FindFunctionByEntry(lCodeLine),
+						cByteCode);
 				}
 
 				// `Cached` — DECIDED HERE, and here only.
@@ -2211,16 +2211,16 @@ start_label:
 				const long funcIdx   = (long)index3;
 				// Range sanity — guards against a corrupted OPER_LFUNC
 				// (compile-time bug or AOT cache mismatch).
-				if (m_pByteCode == nullptr ||
-				    lCodeLine < 0 || endIp <= lCodeLine ||
-				    endIp >= (long)m_pByteCode->m_listCode.size() ||
-				    funcIdx < 0 || funcIdx >= (long)m_pByteCode->m_listFunc.size())
+				if (lCodeLine < 0 || endIp <= lCodeLine ||
+				    endIp >= (long)cByteCode.m_listCode.size() ||
+				    funcIdx < 0 || funcIdx >= (long)cByteCode.m_listFunc.size())
 				{
 					RuntimeError("Cannot create function value (invalid lambda operands)");
 				}
-				// Held from its first line; it looks at THIS unit weakly and runs on it (ibValueFunction::Execute).
+				// Held from its first line; it looks at THIS unit weakly and runs on it (ibValueFunction::Execute), and
+				// holds the code it is written in (the unit's share of it).
 				const ibValuePtr<ibValueFunction> newFn(new ibValueFunction(m_pByteCode, funcIdx, weak_from_this()));
-				const std::vector<ibParamRunUnit>& captured = m_pByteCode->m_listFunc[funcIdx].m_listCaptured;
+				const std::vector<ibParamRunUnit>& captured = cByteCode.m_listFunc[funcIdx].m_listCaptured;
 				// ⭐⭐ THE LAMBDA TAKES THE VARIABLES IT REFERENCES, NOT THE FRAMES (2026-11-03). Walk the LEXICAL
 				// chain via m_parentRunContext — a named function's outside is its module, a lambda's the frame it
 				// was written in, every road that builds a frame says so — and take from each frame on it the
@@ -2281,7 +2281,7 @@ start_label:
 				if (bfn == nullptr)
 					RuntimeError("Cannot call: value is not a callable function");
 
-				const ibByteCode* pLocalByteCode = fn->GetParentBc();
+				const ibByteCodeConstPtr& pLocalByteCode = fn->GetParentBc();
 				const long lambdaParamCount = (long)bfn->m_listParam.size();
 				const long lambdaVarCount   = bfn->m_lVarCount;
 				const long lambdaEntryIp    = bfn->m_lCodeLine;
@@ -2353,7 +2353,7 @@ start_label:
 				// defaults come from the lambda's own module.
 				for (long i = callerArgCount; i < lambdaParamCount; i++)
 					pNewCtx->m_pRefLocVars[i] = nullptr;
-				pNewCtx->Enter(bfn, pLocalByteCode);
+				pNewCtx->Enter(bfn, *pLocalByteCode);
 
 				fn->Execute(pNewCtx, pRetValue, false);
 				break;
@@ -2398,7 +2398,7 @@ start_label:
 				// a plugin's type admitting whatever it likes — all answer the same
 				// question, so a family that grows later needs no edit in the
 				// interpreter. This used to be a chain of special cases; it is one call.
-				const ibClassId typeId = ClassIdOf(m_pByteCode->m_listConst[index2]);
+				const ibClassId typeId = ClassIdOf(cByteCode.m_listConst[index2]);
 				const ibCtorAbstractType* typeCtor = ibValue::GetAvailableCtor(typeId);
 				if (typeCtor == nullptr || !typeCtor->AllowValue(variable1.GetClassType()))
 					RuntimeError("Type mismatch: a value of type '%s' does not fit the declared type '%s'",
@@ -2568,7 +2568,7 @@ start_label:
 		//But we don't throw an error right away, because we don't know if there are any handlers further
 		// The frame it happened in is the first to meet it unplaced: where goes with the failure, the unit stays here.
 		if (!err.IsErrorPlaced()) {
-			const ibByteUnit& unit = m_pByteCode->m_listCode[lCodeLine];
+			const ibByteUnit& unit = cByteCode.m_listCode[lCodeLine];
 			err.SetErrorPlace(unit.m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
 			state->m_errorPlace.Set(m_pByteCode, lCodeLine);
 		}
@@ -2607,8 +2607,9 @@ start_label:
 //nRunModule parameters:
 //false-do not run
 //true-run
-void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue* pvarRetValue)
+void ibProcUnit::Execute(const ibByteCodeConstPtr& byteCode, ibByteBinder& br, ibValue* pvarRetValue)
 {
+	const ibByteCode& cByteCode = *byteCode;
 	const std::vector<ibValue*>& bindings = br.GetSlots();
 	// `bDelta` here is the unified flag — historically the API split
 	// it into bRunModule (run-or-skip) + bDelta (skip-function-bodies-
@@ -2625,7 +2626,7 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 	// no frame yet, or the frame is DIRTY — m_bExecuted means a previous body run
 	// left live state in the locals, so a fresh run needs a clean frame. (Pre-
 	// flight below still refreshes live bindings on every pass, reused or not.)
-	const bool bNeedsBuild = (m_pByteCode != &cByteCode || m_ppArrayCode == nullptr || m_bExecuted);
+	const bool bNeedsBuild = (m_pByteCode != byteCode || m_ppArrayCode == nullptr || m_bExecuted);
 	if (bNeedsBuild) {
 	Reset();
 
@@ -2636,10 +2637,10 @@ void ibProcUnit::Execute(const ibByteCode& cByteCode, ibByteBinder& br, ibValue*
 	ibASSERT(state != nullptr);
 	if (state != nullptr) state->m_recCount = 0;
 
-	m_pByteCode = &cByteCode;
+	m_pByteCode = byteCode;
 
 	//check the conformity of modules (compiled and running)
-	if (GetParent() && GetParent()->m_pByteCode != m_pByteCode->m_parent) {
+	if (GetParent() && GetParent()->GetByteCode() != m_pByteCode->m_parent) {
 		// 🛑⭐⭐ THE REPORT USED TO CRASH WHILE REPORTING. Both names were read straight off pointers
 		// that this very branch exists because they DISAGREE — and the commonest disagreement is
 		// that one of them is NULL: a parent unit that has never executed anything has no bytecode.
@@ -3040,7 +3041,7 @@ bool ibProcUnit::GetPropVal(const ibString& strPropName, ibValue& pvarPropVal)
 // the host bc + the host function frame at construction so resolve-
 // side code (compileContext.cpp's bc walk) can expose host's locals
 // to the expression. Mirrors expression-only mode onto bc-side
-// (m_cByteCode.m_bExpressionOnly) so runtime's OPER_GET_A scoped-prop
+// (m_cByteCode->m_bExpressionOnly) so runtime's OPER_GET_A scoped-prop
 // check fires for chain access through eval
 // (`Catalogs.X.CreateItem().ThisObject`).
 //
@@ -3053,11 +3054,11 @@ public:
 	// `parent` — the bytecode of the frame the expression is evaluated in; `host` — the frame of the module code it runs
 	// inside; `nested` — how many expressions' frames stand between the two (an expression evaluated inside an
 	// expression), as Evaluate counts them.
-	ibCompileEval(const ibByteCode* parent, const ibRunContext* host, const int nested)
+	ibCompileEval(const ibByteCodeConstPtr& parent, const ibRunContext* host, const int nested)
 		: ibCompileCode()
 	{
-		m_cByteCode.m_bExpressionOnly = true;
-		m_cByteCode.m_parent = parent;
+		m_cByteCode->m_bExpressionOnly = true;
+		m_cByteCode->m_parent = parent;
 		m_rootContext->m_numFindLocalInParent = nested + 2;
 
 		// ⭐ THE EXPRESSION RUNS INSIDE ITS HOST, as a line of it (2026-12-15): the frames it runs over are its parent
@@ -3069,7 +3070,7 @@ public:
 		// the host. The host's frames were entered before the expression: what a lambda of the expression takes there
 		// becomes a cell when taken (ibRunContext::Capture), and nothing is marked on them — their function is a
 		// holder no frame reads.
-		const ibByteCode* const hostBc = host != nullptr ? host->GetByteCode() : nullptr;
+		const ibByteCodeConstPtr hostBc = host != nullptr ? host->GetByteCode() : nullptr;
 		if (hostBc == nullptr)
 			return;
 		static const std::vector<ibByteCode::ibByteCodeVarInfo> none;
@@ -3148,7 +3149,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 			// The module code the expression runs inside: evaluated in an expression's frame, it is that expression's
 			// host — one step further up the frame array CompileExpression lays out for each of them.
 			int nested = 0;
-			for (const ibByteCode* bc = pRunContext->GetByteCode(); bc != nullptr && bc->m_bExpressionOnly; bc = bc->m_parent)
+			for (ibByteCodeConstPtr bc = pRunContext->GetByteCode(); bc != nullptr && bc->m_bExpressionOnly; bc = bc->m_parent)
 				nested++;
 			const ibRunContext* const host = nested == 0 ? pRunContext
 				: (pRunContext->m_ppArrayContext != nullptr ? pRunContext->m_ppArrayContext[nested] : nullptr);
@@ -3225,7 +3226,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	// ⚠ `m_ppArrayContext[0]` still points at the member frame and that is correct: depth 0 is read
 	// straight from `m_pRefLocVars` (procUnitLambda.h), so slot 0 of the list is unused in normal
 	// execution — the note there says so, and this relies on it rather than restating it.
-	const ibByteCode* const evalBc = runEvaluate->GetByteCode();
+	const ibByteCodeConstPtr& evalBc = runEvaluate->GetByteCode();
 	ibRunContext blockFrame(compileBlock
 		? (evalBc != nullptr ? (int)evalBc->m_lVarCount : (int)runEvaluate->m_cCurContext.GetLocalCount())
 		: ibNOT_FOUND, ibRunLifetime::PerCall);
@@ -3261,7 +3262,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 
 bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetValue, ibCompileCode& cModule, bool bCompileBlock)
 {
-	// Eval state (m_bExpressionOnly, m_cByteCode.m_parent, host fn,
+	// Eval state (m_bExpressionOnly, m_cByteCode->m_parent, host fn,
 	// m_numFindLocalInParent) is pre-set by ibCompileEval's ctor —
 	// CompileExpression's caller passes a fully-prepared eval module.
 
@@ -3290,14 +3291,14 @@ bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetVa
 	}
 
 	if (!bCompileBlock) {
-		cModule.m_cByteCode.m_listCode.push_back(code);
+		cModule.m_cByteCode->m_listCode.push_back(code);
 	}
 
 	ibByteUnit code2;
 	code2.m_numOper = OPER_END;
 
-	cModule.m_cByteCode.m_listCode.push_back(code2);
-	cModule.m_cByteCode.m_lVarCount = cModule.m_rootContext->m_listVariable.size();
+	cModule.m_cByteCode->m_listCode.push_back(code2);
+	cModule.m_cByteCode->m_lVarCount = cModule.m_rootContext->m_listVariable.size();
 
 	// Constants read-only — finalize sweep, mirrors ibCompileCode's normal
 	// finalize (compileCode.cpp). Must run here (after the eval pool is fully
@@ -3305,11 +3306,11 @@ bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetVa
 	// (value.cpp:73), so a vector realloc would wipe an insert-time flag.
 	// Eval used to skip this entirely → a const arg read as writable and
 	// ResolveWrite hit DEF_VAR_CONST ("Attempt to write to a constant value").
-	for (auto& c : cModule.m_cByteCode.m_listConst)
+	for (auto& c : cModule.m_cByteCode->m_listConst)
 		c.m_bReadOnly = true;
 
 	//flag of compilation completion
-	cModule.m_cByteCode.m_bCompile = true;
+	cModule.m_cByteCode->m_bCompile = true;
 
 	//Project in memory
 	SetParent(pRunContext->m_procUnit);
@@ -3322,7 +3323,7 @@ bool ibProcUnit::CompileExpression(ibRunContext* pRunContext, ibValue& pvarRetVa
 		// up the host's array. Else fall back to host's local frame.
 		if (pRunContext->IsExpressionOnly()) {
 			int nParentNumber = 1;
-			for (const ibByteCode* bc = pRunContext->GetByteCode();
+			for (ibByteCodeConstPtr bc = pRunContext->GetByteCode();
 				 bc != nullptr && bc->m_bExpressionOnly;
 				 bc = bc->m_parent) {
 				nParentNumber++;

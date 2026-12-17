@@ -137,7 +137,7 @@ static void CallLambdaWithArgs(ibValueFunction& fn, ibValue** argPtrs,
 		cRunContext.m_pRefLocVars[i] = nullptr;
 	// Its outside, as OPER_CALL_LAMBDA wires it: a lambda made in this body walks out from here (OPER_LFUNC).
 	cRunContext.m_parentRunContext = fn.GetCaptured() != nullptr ? fn.GetCaptured() : fn.m_moduleFrame;
-	cRunContext.Enter(bfn, fn.GetParentBc());
+	cRunContext.Enter(bfn, *fn.GetParentBc());
 
 	fn.Execute(&cRunContext, &retVal, /*bDelta*/false);
 

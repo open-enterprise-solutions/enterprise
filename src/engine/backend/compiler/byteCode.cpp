@@ -21,11 +21,11 @@
 ////////////////////////////////////////////////////////////////////////
 
 namespace {
-	std::shared_mutex                          g_byteCodeRegistryMutex;
-	std::unordered_map<ibString, ibByteCode*>  g_byteCodeRegistry;
+	std::shared_mutex                                                 g_byteCodeRegistryMutex;
+	std::unordered_map<ibString, std::weak_ptr<const ibByteCode>>   g_byteCodeRegistry;
 }
 
-void ibByteCode::Register(ibByteCode* bc)
+void ibByteCode::Register(const ibByteCodeConstPtr& bc)
 {
 	if (bc == nullptr) return;
 	if (!bc->m_id.isValid()) return;
@@ -40,25 +40,20 @@ void ibByteCode::Unregister(const ibGuid& descId)
 	g_byteCodeRegistry.erase(ibString(descId));
 }
 
-ibByteCode* ibByteCode::Find(const ibGuid& descId)
+ibByteCodeConstPtr ibByteCode::Find(const ibGuid& descId)
 {
 	if (!descId.isValid()) return nullptr;
 	std::shared_lock<std::shared_mutex> lk(g_byteCodeRegistryMutex);
 	auto it = g_byteCodeRegistry.find(ibString(descId));
-	return it != g_byteCodeRegistry.end() ? it->second : nullptr;
+	if (it == g_byteCodeRegistry.end())
+		return nullptr;
+	// Still the code asked for: a code Reset since stands where it stood, emptied, its m_id no longer this one.
+	ibByteCodeConstPtr bc = it->second.lock();
+	return bc != nullptr && bc->m_id == descId ? bc : nullptr;
 }
 
 void ibByteCode::Reset()
 {
-	// Emptied, it stops being where to look: m_id is the only way back to its entry, and the descriptor's teardown would
-	// find none and leave the pointer behind. Its own entry only: another session's bytecode may stand under the same id.
-	if (m_id.isValid()) {
-		std::unique_lock<std::shared_mutex> lk(g_byteCodeRegistryMutex);
-		const auto it = g_byteCodeRegistry.find(ibString(m_id));
-		if (it != g_byteCodeRegistry.end() && it->second == this)
-			g_byteCodeRegistry.erase(it);
-	}
-
 	m_id = ibGuid();
 	m_descriptorClsid = 0;
 	m_lStartModule = 0;
@@ -88,15 +83,15 @@ bool ibByteCode::ResolveAndVerifyDependencies()
 
 	// Build resolved list in a temp first so a partial walk doesn't
 	// leave m_dependencies half-populated when we bail.
-	std::vector<ibByteCode*> resolved;
+	std::vector<ibByteCodeConstPtr> resolved;
 	resolved.reserve(m_dependencyIds.size());
 	for (size_t i = 0; i < m_dependencyIds.size(); ++i) {
-		ibByteCode* dep = Find(m_dependencyIds[i]);
+		ibByteCodeConstPtr dep = Find(m_dependencyIds[i]);
 		if (dep == nullptr) return false;
 		// m_version is an ibGuid — operator== exists; relying on it
 		// here keeps the comparison opaque to the storage choice.
 		if (!(dep->m_version == m_dependencyVersions[i])) return false;
-		resolved.push_back(dep);
+		resolved.push_back(std::move(dep));
 	}
 	m_dependencies = std::move(resolved);
 	return true;
@@ -256,21 +251,21 @@ bool ibByteCode::GetParamDefValue(const long lCodeLine, const long lParamNum, ib
 
 namespace {
 
-ibByteCode::ResolvedFunc ResolveFunctionAt(const ibByteCode* bc, const ibString& name, int depth, int fullVisDepth)
+ibByteCode::ResolvedFunc ResolveFunctionAt(const ibByteCode& bc, const ibString& name, int depth, int fullVisDepth)
 {
-	if (bc == nullptr) return {};
-	auto it = std::find_if(bc->m_listFunc.begin(), bc->m_listFunc.end(),
+	auto it = std::find_if(bc.m_listFunc.begin(), bc.m_listFunc.end(),
 		[&](const auto& fn) {
 			if (depth > fullVisDepth && fn.IsLocal()) return false;
 			return stringUtils::IsSameAs(name, fn.m_strRealName);
 		});
-	if (it != bc->m_listFunc.end())
+	if (it != bc.m_listFunc.end())
 		return { &(*it), depth };
-	for (const ibByteCode* dep : bc->m_dependencies) {
-		if (auto r = ResolveFunctionAt(dep, name, depth + 1, fullVisDepth)) return r;
+	for (const ibByteCodeConstPtr& dep : bc.m_dependencies) {
+		if (dep == nullptr) continue;
+		if (auto r = ResolveFunctionAt(*dep, name, depth + 1, fullVisDepth)) return r;
 	}
-	if (bc->m_parent != nullptr)
-		return ResolveFunctionAt(bc->m_parent, name, depth + 1, fullVisDepth);
+	if (bc.m_parent != nullptr)
+		return ResolveFunctionAt(*bc.m_parent, name, depth + 1, fullVisDepth);
 	return {};
 }
 
@@ -278,7 +273,7 @@ ibByteCode::ResolvedFunc ResolveFunctionAt(const ibByteCode* bc, const ibString&
 
 ibByteCode::ResolvedFunc ibByteCode::ResolveFunction(const ibString& funcName, int fullVisDepth) const
 {
-	return ResolveFunctionAt(this, funcName, 0, fullVisDepth);
+	return ResolveFunctionAt(*this, funcName, 0, fullVisDepth);
 }
 // WHERE A CARET STANDS — see the note on ibCaretPoint.
 //

@@ -233,7 +233,7 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 						if (crossedLambda && variable.m_numArray >= 0) {
 							std::vector<ibParamRunUnit>* const own = pCurContext->m_functionContext != nullptr
 								? &pCurContext->m_functionContext->m_listCaptured
-								: (m_compileModule->IsExpressionOnly() ? &m_compileModule->m_cByteCode.m_listCaptured : nullptr);
+								: (m_compileModule->IsExpressionOnly() ? &m_compileModule->m_cByteCode->m_listCaptured : nullptr);
 							if (own != nullptr) {
 								capture(*own, 0, variable.m_numIndex);
 								for (const auto& [lambda, at] : crossedLambdas)
@@ -267,9 +267,9 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 			// chain to walk). Non-lambda case starts at m_parent — own
 			// scope was already covered by FindVariable on `this` at
 			// the top of GetVariable.
-			const ibByteCode* startBc = isLambdaFunction
-				? &m_compileModule->m_cByteCode
-				: m_compileModule->m_cByteCode.m_parent;
+			ibByteCodeConstPtr startBc = isLambdaFunction
+				? m_compileModule->m_cByteCode
+				: m_compileModule->m_cByteCode->m_parent;
 
 			// The frames an expression runs over — the expressions' it is nested in, its host's current frame and the
 			// host's module — are the expression's own parent contexts (ibCompileEval), searched in step 1 as a line
@@ -281,7 +281,7 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 					startBc = startBc->m_parent;
 			}
 
-			for (const ibByteCode* pCurByteCode = startBc;
+			for (ibByteCodeConstPtr pCurByteCode = std::move(startBc);
 			     pCurByteCode != nullptr; pCurByteCode = pCurByteCode->m_parent) {
 
 				// Lambda discipline: only consult the topmost bc
@@ -488,7 +488,7 @@ bool ibCompileContext::FindVariable(const ibString& strVarName, std::shared_ptr<
 		// in any ancestor wins; emitter (compileCode.cpp) checks
 		// foundedVar->m_strContext to decide direct vs OPER_GET_A.
 		if (m_parentContext == nullptr) {
-			for (const ibByteCode* bc = m_compileModule->m_cByteCode.m_parent; bc != nullptr; bc = bc->m_parent) {
+			for (ibByteCodeConstPtr bc = m_compileModule->m_cByteCode->m_parent; bc != nullptr; bc = bc->m_parent) {
 				if (bc->FindVariable(strVarName, foundedVar)) {
 					return foundedVar->IsContextRelated();
 				}
@@ -535,7 +535,7 @@ bool ibCompileContext::FindFunction(const ibString& strFuncName, std::shared_ptr
 		// Emitter (compileCode.cpp) decides direct OPER_CALL vs
 		// OPER_CALL_METHOD based on foundedFunc->m_strContext.
 		if (m_parentContext == nullptr) {
-			for (const ibByteCode* bc = m_compileModule->m_cByteCode.m_parent; bc != nullptr; bc = bc->m_parent) {
+			for (ibByteCodeConstPtr bc = m_compileModule->m_cByteCode->m_parent; bc != nullptr; bc = bc->m_parent) {
 				if (bc->FindFunction(strFuncName, foundedFunc)) {
 					return foundedFunc->IsContextRelated();
 				}
@@ -594,6 +594,6 @@ void ibCompileContext::CreateLabels()
 		const unsigned int currLine = itLabel->second;
 
 		// write the address of the label:
-		m_compileModule->m_cByteCode.m_listCode[oldLine].m_param1.m_numIndex = currLine + 1;
+		m_compileModule->m_cByteCode->m_listCode[oldLine].m_param1.m_numIndex = currLine + 1;
 	}
 };

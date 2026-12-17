@@ -214,17 +214,17 @@ TEST(CompilerTest, EmptyModuleCompiles) {
 	EXPECT_TRUE(TryCompile(cc, wxT("")));
 	// Emitter typically appends an OPER_RET at module exit.
 	// Empty module => zero instructions OR a single trailing return.
-	EXPECT_LE(cc.m_cByteCode.m_listCode.size(), 2u);
+	EXPECT_LE(cc.m_cByteCode->m_listCode.size(), 2u);
 }
 
 TEST(CompilerTest, SimpleAssignmentEmitsBytecode) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("a = 1 + 2;")));
-	EXPECT_GT(cc.m_cByteCode.m_listCode.size(), 0u);
+	EXPECT_GT(cc.m_cByteCode->m_listCode.size(), 0u);
 	// Constant 1 and 2 should land in the const pool. Either both as
 	// distinct const entries, or shared via dedup — either way at
 	// least one numeric constant is emitted.
-	EXPECT_GE(cc.m_cByteCode.m_listConst.size(), 1u);
+	EXPECT_GE(cc.m_cByteCode->m_listConst.size(), 1u);
 }
 
 TEST(CompilerTest, AssignmentRegistersVariable) {
@@ -232,7 +232,7 @@ TEST(CompilerTest, AssignmentRegistersVariable) {
 	ASSERT_TRUE(TryCompile(cc, wxT("a = 42;")));
 	// Variable 'a' must appear in m_listVar (either as Local or Export).
 	bool foundA = false;
-	for (const auto& v : cc.m_cByteCode.m_listVar) {
+	for (const auto& v : cc.m_cByteCode->m_listVar) {
 		if (v.m_strRealName.IsSameAs(wxT("a"), false)) {
 			foundA = true;
 			EXPECT_TRUE(v.IsLocal() || v.IsExport());
@@ -246,7 +246,7 @@ TEST(CompilerTest, ExportVariableMarkedAsExport) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc, wxT("var publicVar public;")));
 	bool found = false;
-	for (const auto& v : cc.m_cByteCode.m_listVar) {
+	for (const auto& v : cc.m_cByteCode->m_listVar) {
 		if (v.m_strRealName.IsSameAs(wxT("publicVar"), false)) {
 			found = true;
 			EXPECT_TRUE(v.IsExport()) << "expected ibVarKind::Export";
@@ -265,7 +265,7 @@ TEST(CompilerTest, FunctionDeclarationRegistersInListFunc) {
 	ASSERT_TRUE(TryCompile(cc, src));
 
 	bool foundAdd = false;
-	for (const auto& fn : cc.m_cByteCode.m_listFunc) {
+	for (const auto& fn : cc.m_cByteCode->m_listFunc) {
 		if (fn.m_strRealName.IsSameAs(wxT("Add"), false)) {
 			foundAdd = true;
 			EXPECT_TRUE(fn.m_bCodeRet) << "Function (not Procedure) expected";
@@ -287,7 +287,7 @@ TEST(CompilerTest, ExportFunctionFlagged) {
 	ASSERT_TRUE(TryCompile(cc, src));
 
 	bool found = false;
-	for (const auto& fn : cc.m_cByteCode.m_listFunc) {
+	for (const auto& fn : cc.m_cByteCode->m_listFunc) {
 		if (fn.m_strRealName.IsSameAs(wxT("PublicFn"), false)) {
 			found = true;
 			EXPECT_TRUE(fn.IsExport()) << "expected ibFnKind::Export";
@@ -306,7 +306,7 @@ TEST(CompilerTest, ProcedureRecognized) {
 	ASSERT_TRUE(TryCompile(cc, src));
 
 	bool found = false;
-	for (const auto& fn : cc.m_cByteCode.m_listFunc) {
+	for (const auto& fn : cc.m_cByteCode->m_listFunc) {
 		if (fn.m_strRealName.IsSameAs(wxT("DoIt"), false)) {
 			found = true;
 			EXPECT_FALSE(fn.m_bCodeRet) << "Procedure (no return)";
@@ -326,7 +326,7 @@ TEST(CompilerTest, IfStatementEmitsBranch) {
 	ASSERT_TRUE(TryCompile(cc, src));
 	// Conditional bytecode → at least one OPER_IF (typed-specialized for the
 	// boolean condition, so match any type tier).
-	EXPECT_GE(CountOpcodeAnyType(cc.m_cByteCode, OPER_IF), 1u);
+	EXPECT_GE(CountOpcodeAnyType(*cc.m_cByteCode, OPER_IF), 1u);
 }
 
 TEST(CompilerTest, WhileLoopEmitsGoto) {
@@ -337,8 +337,8 @@ TEST(CompilerTest, WhileLoopEmitsGoto) {
 		wxT("  a = a + 1;\n")
 		wxT("EndDo;\n");
 	ASSERT_TRUE(TryCompile(cc, src));
-	EXPECT_GE(CountOpcodeAnyType(cc.m_cByteCode, OPER_IF),   1u);
-	EXPECT_GE(CountOpcodeAnyType(cc.m_cByteCode, OPER_GOTO), 1u);
+	EXPECT_GE(CountOpcodeAnyType(*cc.m_cByteCode, OPER_IF),   1u);
+	EXPECT_GE(CountOpcodeAnyType(*cc.m_cByteCode, OPER_GOTO), 1u);
 }
 
 TEST(CompilerTest, SyntaxErrorReturnsFalse) {
@@ -367,7 +367,7 @@ TEST(CompilerAOT, RealCompileOutputRoundTrips) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	const ibByteCode& src_bc = cc.m_cByteCode;
+	const ibByteCode& src_bc = *cc.m_cByteCode;
 
 	ibWriterMemory w;
 	ASSERT_TRUE(src_bc.SerializeAOT(w));
@@ -457,14 +457,14 @@ TEST(ClosureCapture, OuterFnListsTheVariableItsLambdaTakes) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	const auto* outer = FindFnByName(cc.m_cByteCode, wxT("makeAdder"));
+	const auto* outer = FindFnByName(*cc.m_cByteCode, wxT("makeAdder"));
 	ASSERT_NE(outer, nullptr) << "makeAdder missing from m_listFunc";
 	ASSERT_EQ(outer->m_listCaptured.size(), 1u)
 		<< "makeAdder must list its 'n': the inner lambda references it";
 	EXPECT_EQ(outer->m_listCaptured[0].m_numArray, 0) << "its own variable is at depth 0";
 	EXPECT_EQ(outer->m_listCaptured[0].m_numIndex, 0) << "'n' is its first slot";
 
-	const auto* lambda = FindFirstLambda(cc.m_cByteCode);
+	const auto* lambda = FindFirstLambda(*cc.m_cByteCode);
 	ASSERT_NE(lambda, nullptr);
 	ASSERT_EQ(lambda->m_listCaptured.size(), 1u) << "the lambda takes 'n' and nothing else";
 	EXPECT_EQ(lambda->m_listCaptured[0].m_numArray, 1) << "one frame out";
@@ -480,7 +480,7 @@ TEST(ClosureCapture, NoCaptureLeavesTheListEmpty) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	const auto* fn = FindFnByName(cc.m_cByteCode, wxT("plainAdd"));
+	const auto* fn = FindFnByName(*cc.m_cByteCode, wxT("plainAdd"));
 	ASSERT_NE(fn, nullptr);
 	EXPECT_TRUE(fn->m_listCaptured.empty())
 		<< "a function without an inner lambda has nothing taken from it";
@@ -499,10 +499,10 @@ TEST(ClosureCapture, ALambdaReferencingNothingOutsideTakesNothing) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	const auto* outer = FindFnByName(cc.m_cByteCode, wxT("keep"));
+	const auto* outer = FindFnByName(*cc.m_cByteCode, wxT("keep"));
 	ASSERT_NE(outer, nullptr);
 	EXPECT_TRUE(outer->m_listCaptured.empty()) << "nothing references 'big' from a lambda";
-	const auto* lambda = FindFirstLambda(cc.m_cByteCode);
+	const auto* lambda = FindFirstLambda(*cc.m_cByteCode);
 	ASSERT_NE(lambda, nullptr);
 	EXPECT_TRUE(lambda->m_listCaptured.empty()) << "the lambda references nothing outside itself";
 }
@@ -521,14 +521,14 @@ TEST(ClosureCapture, AnOuterLambdaTakesWhatItsInnerLambdaReferences) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	const auto* fn = FindFnByName(cc.m_cByteCode, wxT("outer"));
+	const auto* fn = FindFnByName(*cc.m_cByteCode, wxT("outer"));
 	ASSERT_NE(fn, nullptr);
 	ASSERT_EQ(fn->m_listCaptured.size(), 1u);
 	EXPECT_EQ(fn->m_listCaptured[0].m_numArray, 0);
 
 	// Two lambdas: the depth each lists 's' at says which is which.
 	long long middle = -1, inner = -1;
-	for (const auto& f : cc.m_cByteCode.m_listFunc) {
+	for (const auto& f : cc.m_cByteCode->m_listFunc) {
 		if (!f.IsLambda())
 			continue;
 		ASSERT_EQ(f.m_listCaptured.size(), 1u) << "each lambda takes 's' and nothing else";
@@ -548,7 +548,7 @@ TEST(ClosureCapture, LambdaBodyEmitsDepthGreaterOrEqualOneForCapturedVar) {
 		wxT("EndFunction\n");
 	ASSERT_TRUE(TryCompile(cc, src));
 
-	const auto* lambda = FindFirstLambda(cc.m_cByteCode);
+	const auto* lambda = FindFirstLambda(*cc.m_cByteCode);
 	ASSERT_NE(lambda, nullptr) << "lambda missing from m_listFunc";
 
 	// Walk lambda body opcodes [m_lCodeLine .. m_lCodeLine + (range)].
@@ -556,10 +556,10 @@ TEST(ClosureCapture, LambdaBodyEmitsDepthGreaterOrEqualOneForCapturedVar) {
 	// reference to outer 'n' must produce an opcode whose source-slot
 	// parameter has m_numArray ≥ 1 (= depth past own frame).
 	const long startIp  = lambda->m_lCodeLine;
-	const long lastCode = (long)cc.m_cByteCode.m_listCode.size();
+	const long lastCode = (long)cc.m_cByteCode->m_listCode.size();
 	bool sawDepthGEOne = false;
 	for (long ip = startIp; ip < lastCode; ++ip) {
-		const ibByteUnit& u = cc.m_cByteCode.m_listCode[ip];
+		const ibByteUnit& u = cc.m_cByteCode->m_listCode[ip];
 		if (u.m_numOper == OPER_ENDLFUNC) break;
 		// Any of the four params reading from an outer frame (depth ≥ 1)
 		// counts; OPER_ADD's source operands sit on m_param2/m_param3.
@@ -1964,14 +1964,14 @@ TEST(CompilerTest, CachedReachesTheBytecodeAndLeavesTheCallSiteAlone) {
 		wxT("EndFunction\n")
 		wxT("r = Ten(5);\n")));
 
-	ASSERT_FALSE(cc.m_cByteCode.m_listFunc.empty());
-	const auto& fn = cc.m_cByteCode.m_listFunc[0];
+	ASSERT_FALSE(cc.m_cByteCode->m_listFunc.empty());
+	const auto& fn = cc.m_cByteCode->m_listFunc[0];
 	EXPECT_EQ(fn.m_strRealName, wxT("Ten"));
 	EXPECT_TRUE(fn.m_valueCached);
 	EXPECT_EQ(fn.m_kind, ibFnKind::Export) << "Cached must not disturb the access axis";
 
 	int numPlainCalls = 0;
-	for (const auto& code : cc.m_cByteCode.m_listCode)
+	for (const auto& code : cc.m_cByteCode->m_listCode)
 		if (code.m_numOper == OPER_CALL) numPlainCalls++;
 	EXPECT_EQ(numPlainCalls, 1) << "the call site must stay an ordinary call";
 }
@@ -1987,8 +1987,8 @@ TEST(CompilerTest, AFunctionWithoutCachedCarriesTheFlagCleared) {
 		wxT("EndFunction\n")
 		wxT("r = Ten(5);\n")));
 
-	ASSERT_FALSE(cc.m_cByteCode.m_listFunc.empty());
-	EXPECT_FALSE(cc.m_cByteCode.m_listFunc[0].m_valueCached);
+	ASSERT_FALSE(cc.m_cByteCode->m_listFunc.empty());
+	EXPECT_FALSE(cc.m_cByteCode->m_listFunc[0].m_valueCached);
 }
 
 // CES is the DEFAULT dialect for new applications, so a modifier that only
@@ -2010,8 +2010,8 @@ TEST(CompilerTest, CachedParsesInTheBraceDialectToo) {
 		wxT("}\n")
 		wxT("r = Ten(5);\n")));
 
-	ASSERT_FALSE(cc.m_cByteCode.m_listFunc.empty());
-	EXPECT_TRUE(cc.m_cByteCode.m_listFunc[0].m_valueCached);
+	ASSERT_FALSE(cc.m_cByteCode->m_listFunc.empty());
+	EXPECT_TRUE(cc.m_cByteCode->m_listFunc[0].m_valueCached);
 }
 
 // WHERE A MODIFIER GOES, stated as a test because the syntax helper stated it

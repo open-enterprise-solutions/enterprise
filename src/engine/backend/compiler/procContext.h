@@ -142,7 +142,7 @@ struct ibRunContext : ibRunContextSmall {
 
 	~ibRunContext();
 
-	const ibByteCode* GetByteCode() const;
+	const ibByteCodeConstPtr& GetByteCode() const;
 
 	void SetProcUnit(ibProcUnit* procUnit) { m_procUnit = procUnit; }
 	ibProcUnit* GetProcUnit() const { return m_procUnit; }
@@ -154,7 +154,7 @@ struct ibRunContext : ibRunContextSmall {
 	// lambda call was written with. A slot that names a value was passed, even when the value is
 	// empty. A parameter with no default is refused. `bytecode` holds the defaults' constants: the
 	// function's own module.
-	void Enter(const ibByteCode::ibByteFunction* function, const ibByteCode* bytecode);
+	void Enter(const ibByteCode::ibByteFunction* function, const ibByteCode& bytecode);
 
 	// ⭐⭐ A VARIABLE A LAMBDA REFERENCES LIVES IN A CELL — an ibValue of its own on the heap, counted
 	// like any other: the slot holds it and the slot's pointer points at it, so the body reads and
@@ -181,7 +181,7 @@ struct ibRunContext : ibRunContextSmall {
 		return m_currentFunction != nullptr && m_currentFunction->m_bCodeRet;
 	}
 	bool IsExpressionOnly() const {
-		const ibByteCode* bc = GetByteCode();
+		const ibByteCodeConstPtr& bc = GetByteCode();
 		return bc != nullptr && bc->m_bExpressionOnly;
 	}
 

@@ -136,7 +136,7 @@ public:
 		long lastCode, const ibMetaData* metaData = nullptr, long firstCode = 0)
 		// In DECLARATION order — GCC and Clang warn on any other, and their warning log is an order
 		// of magnitude longer than MSVC's, so a reorder here is invisible locally and noisy in CI.
-		: m_chain(chain), m_byteCode(chain.front()->m_cByteCode),
+		: m_chain(chain), m_byteCode(*chain.front()->m_cByteCode),
 		  m_frame(frame), m_frameDepth(frameDepth), m_lastCode(lastCode), m_metaData(metaData), m_firstCode(firstCode) {}
 
 	// ⭐⭐ THE CARET AFTER A DOT IS AN INSTRUCTION THE COMPILER WROTE FOR IT — not "the last one", and
@@ -296,7 +296,7 @@ public:
 						// function in an iterator state and answers its shape from upstream, and
 						// what a lowering would want off it — the recorded query AST — travels on
 						// the bytecode entry this value names.
-						out.emplace_back(new ibValueFunction(&m_byteCode, funcIdx),
+						out.emplace_back(new ibValueFunction(m_chain.front()->m_cByteCode, funcIdx),
 							ibNameOrigin::Declared);
 						m_trace << ibString::Format(ibT("\n  %*sop %3d at %-5u -> lambda #%ld"),
 							depth * 2, ibT(""), (int)oper, code.m_numString, funcIdx);
@@ -390,7 +390,7 @@ public:
 		//
 		// ⚠ LAST, not first: an ordinary producer found by the scan is the caret's own frame
 		// talking, and it wins. This is the road for the row nobody else could reach.
-		for (const ibLinqQuery& query : m_chain.front()->m_cByteCode.m_listLinq) {
+		for (const ibLinqQuery& query : m_chain.front()->m_cByteCode->m_listLinq) {
 			for (const ibLinqBinding& binding : query.m_bindings) {
 
 				if (binding.foreachStartIp < 0
@@ -943,7 +943,7 @@ private:
 			return ibEmptyString;
 
 		const ibCompileCode* const compile = m_chain[(size_t)floor];
-		return inTable(compile->m_cByteCode.m_listVar, &compile->m_binds);
+		return inTable(compile->m_cByteCode->m_listVar, &compile->m_binds);
 	}
 
 	// `.name` ASKED OF THE PARENT VALUE — a property when it is one, and otherwise the receiver
@@ -1166,7 +1166,7 @@ private:
 			return false;
 
 		for (const ibCompileCode* compile : m_chain)
-			for (const auto& fn : compile->m_cByteCode.m_listFunc)
+			for (const auto& fn : compile->m_cByteCode->m_listFunc)
 				if (fn.IsContextMethod() && !fn.m_strContext.IsEmpty()
 					&& stringUtils::IsSameAs(method, fn.m_strRealName))
 					return BoundValue(fn.m_strContext, out);
@@ -1588,7 +1588,7 @@ public:
 		const long owner = m_compiler.GetCaretOwner();
 		if (owner < 0)
 			return nullptr;
-		return m_compiler.m_cByteCode.FindFunctionByEntry(owner);
+		return m_compiler.m_cByteCode->FindFunctionByEntry(owner);
 	}
 
 	// …and how many frames that body stands below the module — answered by the same compile (GetCaretDepth).
@@ -1602,7 +1602,7 @@ public:
 	const ibString& TypedWord() const { return m_typed; }
 
 	const ibCompileChain& Chain() const { return m_chain; }
-	const ibByteCode& ByteCode() const { return m_compiler.m_cByteCode; }
+	const ibByteCode& ByteCode() const { return *m_compiler.m_cByteCode; }
 
 	// The tokens this compile read, for the one question that is about the GRAMMAR of a position
 	// rather than about a value: which clause the caret is being typed into. Nothing is re-lexed —
@@ -1612,7 +1612,7 @@ public:
 	// ⭐ THE SAME TAPE, NOT SLICED. The question above wants the instructions, which the base type
 	// carries; the LINQ tree lives only on the compiler's own full form (byteCode.h), and a reader
 	// that needs it has to be handed that form.
-	const ibByteExtCode& FullByteCode() const { return m_compiler.m_cByteCode; }
+	const ibByteExtCode& FullByteCode() const { return *m_compiler.m_cByteCode; }
 
 	// What the compile refused, with a position on every line — enough to see roughly where the
 	// chain broke. Empty when the text compiled cleanly.
@@ -2025,7 +2025,7 @@ bool ibNamesAtCaret(const ibString& text, unsigned int caret,
 	for (size_t depth = 0; depth < chain.size(); depth++) {
 
 		const ibCompileCode* compile = chain[depth];
-		const ibByteCode& byteCode = compile->m_cByteCode;
+		const ibByteCode& byteCode = *compile->m_cByteCode;
 
 		for (const auto& var : byteCode.m_listVar) {
 
@@ -2426,7 +2426,7 @@ bool ibDefinitionAtCaret(const ibString& text, unsigned int caret,
 		const ibCaretCompile compiled(text, end, moduleObject, /*upToCaret*/ false);
 		const ibCompileChain& chain = compiled.Chain();
 		for (size_t depth = 0; depth < chain.size(); depth++) {
-			const ibByteCode& byteCode = chain[depth]->m_cByteCode;
+			const ibByteCode& byteCode = *chain[depth]->m_cByteCode;
 			const ibByteCode::ibByteFunction* const fn = FunctionNamed(byteCode, at.m_word, /*own*/ depth == 0);
 			if (fn == nullptr)
 				continue;
@@ -2465,8 +2465,8 @@ bool ibDefinitionAtCaret(const ibString& text, unsigned int caret,
 		catch (const ibCoreException&) {
 			// A module that does not compile still declares what was read before its refusal.
 		}
-		const ibByteCode::ibByteFunction* const fn = FunctionNamed(host->m_cByteCode, at.m_word, /*own*/ true);
-		if (fn != nullptr && DeclarationOf(host->m_cByteCode, *fn, outDefinition))
+		const ibByteCode::ibByteFunction* const fn = FunctionNamed(*host->m_cByteCode, at.m_word, /*own*/ true);
+		if (fn != nullptr && DeclarationOf(*host->m_cByteCode, *fn, outDefinition))
 			return true;
 	}
 	return false;
@@ -2525,7 +2525,7 @@ std::vector<ibQueryOutline> ibOutlineScriptQueries(const ibString& text, const i
 	catch (const ibCoreException&) {}
 	catch (...) {}
 
-	for (const ibLinqQuery& query : compiler.m_cByteCode.m_listLinq) {
+	for (const ibLinqQuery& query : compiler.m_cByteCode->m_listLinq) {
 
 		ibQueryOutline outline;
 		outline.m_columns          = query.m_columns;
@@ -2570,10 +2570,10 @@ std::vector<ibQueryOutline> ibOutlineScriptQueries(const ibString& text, const i
 			// the end, which would leave the frame the query is compiled in and answer about
 			// whatever else holds the same slot number.
 			if (binding.foreachStartIp >= 0
-				&& (size_t)binding.foreachStartIp < compiler.m_cByteCode.m_listCode.size()) {
+				&& (size_t)binding.foreachStartIp < compiler.m_cByteCode->m_listCode.size()) {
 
 				const ibCaretWalk walk(chain, /*frame*/ nullptr,
-					FrameDepthAt(compiler.m_cByteCode, (long)binding.foreachStartIp),
+					FrameDepthAt(*compiler.m_cByteCode, (long)binding.foreachStartIp),
 					(long)binding.foreachStartIp, metaData, /*firstCode*/ 0);
 
 				ibValue sample;
@@ -2626,7 +2626,7 @@ std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text, const ibValue
 	// the compiler resolved it by that name, and it is not asked about again.
 	const auto isContextMethod = [&compiled](const ibString& method) {
 		for (const ibCompileCode* compile : compiled.Chain())
-			for (const auto& fn : compile->m_cByteCode.m_listFunc)
+			for (const auto& fn : compile->m_cByteCode->m_listFunc)
 				if (fn.IsContextMethod() && stringUtils::IsSameAs(method, fn.m_strRealName))
 					return true;
 		return false;

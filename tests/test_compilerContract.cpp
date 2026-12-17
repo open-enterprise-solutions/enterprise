@@ -269,7 +269,7 @@ void ExpectEmission(const wxChar* name, const ibString& src, uint64_t expected)
 	ASSERT_TRUE(compiled) << name << ": source failed to compile — fix the corpus entry, "
 	                                 "it is meant to be valid. " << strWhy.ToStdString();
 
-	const ibString rendered = RenderByteCode(cc.m_cByteCode);
+	const ibString rendered = RenderByteCode(*cc.m_cByteCode);
 	const uint64_t actual   = Digest(rendered);
 
 	if (actual == expected)

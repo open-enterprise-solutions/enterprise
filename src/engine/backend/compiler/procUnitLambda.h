@@ -102,8 +102,8 @@ inline constexpr ibClassId g_valueFunction = system_to_clsid("VL_FUNC");   // he
 // ibByteFunction itself, the same path named functions use.
 //
 // Lifetime: the value LOOKS AT the unit it was written in (m_procUnit, weak) and runs on it; parentBc is that
-// unit's code, the ibByteFunction inside m_listFunc owned by it. Both belong to whoever holds the module — a form,
-// an object, the session's manager — and once it ends the value is refused, never run on freed code (#837).
+// unit's code, which the value holds (ibByteCodeConstPtr), the ibByteFunction inside its m_listFunc. The unit belongs to
+// whoever holds the module — a form, an object, the session's manager — and once it ends the value is refused (#837).
 class ibValueFunction : public ibValue, public ibEventDispatcher {
 	public:
 	ibValueFunction() : ibValue(ibValueTypes::TYPE_FUNCTION) {}
@@ -115,17 +115,17 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 	// (the invoke may build a capture frame / mutate the chain the lambda holds). IsEmpty is false: a bound lambda is set.
 	virtual bool IsEmpty() const override { return false; }
 
-	// NOT transferable across sessions: m_parentBc points into the COMPILING
-	// session's bytecode (see the lifetime note above), and the captured chain holds
+	// NOT transferable across sessions: m_parentBc is the COMPILING session's
+	// bytecode (see the lifetime note above), and the captured chain holds
 	// that session's locals. Dispatched elsewhere this runs one session's bytecode
-	// on another's interpreter, and once the owner closes the pointer dangles.
+	// on another's interpreter.
 	virtual bool IsTransferable() const override { return false; }
 	virtual bool Dispatch(const std::shared_ptr<ibProcUnit>& runtime, ibValue** args, long argc, ibValue& outCancel) override;
 
 
 	// `procUnit` — the unit the value is written in and runs on (OPER_LFUNC). None for a value nothing calls: the
 	// completion's, which only names a function of the code it reads.
-	ibValueFunction(const ibByteCode* parentBc, long funcIndex, std::weak_ptr<ibProcUnit> procUnit = {})
+	ibValueFunction(const ibByteCodeConstPtr& parentBc, long funcIndex, std::weak_ptr<ibProcUnit> procUnit = {})
 		: ibValue(ibValueTypes::TYPE_FUNCTION),
 		  m_parentBc(parentBc),
 		  m_funcIndex(funcIndex),
@@ -138,7 +138,10 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 		return m_procUnit.expired() && (m_procUnit.owner_before(none) || none.owner_before(m_procUnit));
 	}
 
-	const ibByteCode*                  GetParentBc()   const { return HasModuleEnded() ? nullptr : m_parentBc; }
+	const ibByteCodeConstPtr&               GetParentBc()   const {
+		static const ibByteCodeConstPtr none;
+		return HasModuleEnded() ? none : m_parentBc;
+	}
 	long                               GetFuncIndex()  const { return m_funcIndex; }
 	const ibByteCode::ibByteFunction*  GetFunction()   const {
 		if (m_parentBc == nullptr || HasModuleEnded()) return nullptr;
@@ -277,8 +280,8 @@ class ibValueFunction : public ibValue, public ibEventDispatcher {
 
 private:
 
-	const ibByteCode* m_parentBc  = nullptr;
-	long              m_funcIndex = -1;
+	ibByteCodeConstPtr m_parentBc;
+	long               m_funcIndex = -1;
 
 	// The unit this value was written in and runs on — WEAK: the module belongs to whoever holds it (a form, an
 	// object, the session's manager), and a value given away must not keep a module alive past its owner. Locked

@@ -482,11 +482,10 @@ TEST(ByteCodeAOT, DependencyIdsAndVersions) {
 	src.m_dependencyVersions.push_back(MakeGuid(31));
 	src.m_dependencyVersions.push_back(MakeGuid(32));
 
-	// Live pointers — explicitly not part of the AOT contract; the
+	// Live shares — explicitly not part of the AOT contract; the
 	// reader leaves m_dependencies empty.
-	ibByteCode dummy1, dummy2;
-	src.m_dependencies.push_back(&dummy1);
-	src.m_dependencies.push_back(&dummy2);
+	src.m_dependencies.push_back(std::make_shared<ibByteCode>());
+	src.m_dependencies.push_back(std::make_shared<ibByteCode>());
 
 	ibByteCode dst;
 	ASSERT_TRUE(RoundTrip(src, dst));
@@ -634,27 +633,27 @@ TEST(ByteCodeAOT, AChildSeesEverythingButPrivateLocals) {
 
 TEST(ByteCodeRegistry, ResetTakesItsEntryOut) {
 	const ibGuid id = MakeGuid(60);
-	ibByteCode byteCode;
-	byteCode.m_id = id;
-	ibByteCode::Register(&byteCode);
-	ASSERT_EQ(ibByteCode::Find(id), &byteCode);
+	const ibByteCodePtr byteCode = std::make_shared<ibByteCode>();
+	byteCode->m_id = id;
+	ibByteCode::Register(byteCode);
+	ASSERT_EQ(ibByteCode::Find(id), byteCode);
 
-	byteCode.Reset();
+	byteCode->Reset();
 	EXPECT_EQ(ibByteCode::Find(id), nullptr);
 }
 
 // The registry is one for the process, and a session's bytecode stands under the same id as another's.
 TEST(ByteCodeRegistry, ResetLeavesAnotherBytecodesEntry) {
 	const ibGuid id = MakeGuid(70);
-	ibByteCode first, second;
-	first.m_id = id;
-	second.m_id = id;
-	ibByteCode::Register(&first);
-	ibByteCode::Register(&second);
+	const ibByteCodePtr first = std::make_shared<ibByteCode>(), second = std::make_shared<ibByteCode>();
+	first->m_id = id;
+	second->m_id = id;
+	ibByteCode::Register(first);
+	ibByteCode::Register(second);
 
-	first.Reset();
-	EXPECT_EQ(ibByteCode::Find(id), &second);
+	first->Reset();
+	EXPECT_EQ(ibByteCode::Find(id), second);
 
-	second.Reset();
+	second->Reset();
 	EXPECT_EQ(ibByteCode::Find(id), nullptr);
 }

@@ -103,7 +103,7 @@ TEST(CompileTree, ArithmeticEmitsOneOpcodePerOperator) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var a; a = 1 + 2 * 3;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_MULT), 1u) << Listing(bc).ToStdString();
 	EXPECT_EQ(CountOpcode(bc, OPER_ADD),  1u) << Listing(bc).ToStdString();
 
@@ -119,7 +119,7 @@ TEST(CompileTree, AssignmentWritesIntoItsTarget) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var a; a = 1;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_GE(CountOpcode(bc, OPER_LET), 1u) << Listing(bc).ToStdString();
 }
 
@@ -127,7 +127,7 @@ TEST(CompileTree, UnaryMinusIsZeroMinusOperand) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var a; a = -5;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	// The LEXER folds a minus in front of a number into the literal when it
 	// follows `= ( [ , < >` — so `-5` is one CONSTANT and there is nothing to
 	// negate. Emitting a SUB here would mean the tree changed the language.
@@ -139,7 +139,7 @@ TEST(CompileTree, NotEmitsTheBooleanOpcode) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var a; var b; a = Not b;\n")));
 
-	EXPECT_EQ(CountOpcode(compiler.m_cByteCode, OPER_NOT), 1u);
+	EXPECT_EQ(CountOpcode(*compiler.m_cByteCode, OPER_NOT), 1u);
 }
 
 TEST(CompileTree, ConstantsArePooledNotRepeated) {
@@ -149,7 +149,7 @@ TEST(CompileTree, ConstantsArePooledNotRepeated) {
 	// The same literal three times is one entry — a pool that is not a pool is
 	// just an array.
 	size_t sevens = 0;
-	for (const ibValue& value : compiler.m_cByteCode.m_listConst)
+	for (const ibValue& value : compiler.m_cByteCode->m_listConst)
 		if (value.GetType() == ibValueTypes::TYPE_NUMBER && value.GetInteger() == 7) sevens++;
 
 	EXPECT_EQ(sevens, 1u);
@@ -167,7 +167,7 @@ TEST(CompileTree, IfWithoutElseJumpsPastItsBody) {
 		wxT("  r = 1;\n")
 		wxT("EndIf;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int nTest = FindOpcode(bc, OPER_IF);
 	ASSERT_GE(nTest, 0) << Listing(bc).ToStdString();
 
@@ -187,7 +187,7 @@ TEST(CompileTree, IfWithElseMakesTheBodyJumpOverTheElse) {
 		wxT("  r = 2;\n")
 		wxT("EndIf;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int nTest = FindOpcode(bc, OPER_IF);
 	ASSERT_GE(nTest, 0);
 
@@ -216,7 +216,7 @@ TEST(CompileTree, DISABLED_ElseIfChainIsNestedIfs) {
 		wxT("  r = 3;\n")
 		wxT("EndIf;\n")));
 
-	EXPECT_EQ(CountOpcode(compiler.m_cByteCode, OPER_IF), 2u);
+	EXPECT_EQ(CountOpcode(*compiler.m_cByteCode, OPER_IF), 2u);
 }
 
 TEST(CompileTree, DISABLED_WhileJumpsBackToItsTest) {
@@ -228,7 +228,7 @@ TEST(CompileTree, DISABLED_WhileJumpsBackToItsTest) {
 		wxT("  i = i + 1;\n")
 		wxT("EndDo;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int nTest = FindOpcode(bc, OPER_IF);
 	ASSERT_GE(nTest, 0) << Listing(bc).ToStdString();
 
@@ -250,7 +250,7 @@ TEST(CompileTree, ForEmitsItsHeaderAndNext) {
 		wxT("  s = s + i;\n")
 		wxT("EndDo;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_FOR),  1u) << Listing(bc).ToStdString();
 	EXPECT_EQ(CountOpcode(bc, OPER_NEXT), 1u) << Listing(bc).ToStdString();
 
@@ -271,7 +271,7 @@ TEST(CompileTree, ForeachEmitsItsHeaderAndIterator) {
 		wxT("  s = s + 1;\n")
 		wxT("EndDo;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_FOREACH),   1u) << Listing(bc).ToStdString();
 	EXPECT_EQ(CountOpcode(bc, OPER_NEXT_ITER), 1u) << Listing(bc).ToStdString();
 }
@@ -291,7 +291,7 @@ TEST(CompileTree, BreakAndContinueLandOnTheLoopEnds) {
 		wxT("  If i = 40 Then Break; EndIf;\n")
 		wxT("EndDo;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 
 	// Every jump must land inside the tape — a garbage target is exactly what
 	// the old defect produced.
@@ -313,7 +313,7 @@ TEST(CompileTree, TryCarriesBothEnds) {
 		wxT("  r = 0;\n")
 		wxT("EndTry;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int nTry = FindOpcode(bc, OPER_TRY);
 	const int nEnd = FindOpcode(bc, OPER_ENDTRY);
 	ASSERT_GE(nTry, 0) << Listing(bc).ToStdString();
@@ -337,7 +337,7 @@ TEST(CompileTree, FunctionsAreRegisteredWithTheirEntry) {
 		wxT("  Return x + y;\n")
 		wxT("EndFunction\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 1u);
 	EXPECT_TRUE(bc.m_listFunc[0].m_bCodeRet) << "a Function returns; a Procedure does not";
 	EXPECT_GE(bc.m_listFunc[0].m_lCodeLine, 0);
@@ -347,7 +347,7 @@ TEST(CompileTree, ProcedureIsMarkedAsNotReturning) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("Procedure DoIt()\nEndProcedure\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 1u);
 	EXPECT_FALSE(bc.m_listFunc[0].m_bCodeRet);
 }
@@ -364,7 +364,7 @@ TEST(CompileTree, ACallWrittenAboveItsDeclarationStillResolves) {
 		wxT("  Return y * 2;\n")
 		wxT("EndFunction\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int nCall = FindOpcode(bc, OPER_CALL);
 	ASSERT_GE(nCall, 0) << Listing(bc).ToStdString();
 	EXPECT_GE((long)bc.m_listCode[nCall].m_param1.m_numIndex, 0)
@@ -378,7 +378,7 @@ TEST(CompileTree, MethodCallEmitsTheOwnerAndTheName) {
 		wxT("arr = New Array;\n")
 		wxT("arr.Add(1);\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_NEW),         1u) << Listing(bc).ToStdString();
 	EXPECT_EQ(CountOpcode(bc, OPER_CALL_METHOD), 1u) << Listing(bc).ToStdString();
 	// A CONSTANT argument travels as OPER_SETCONST — the runtime write-resolves
@@ -403,7 +403,7 @@ TEST(CompileTree, EveryOpcodeCarriesItsSourceLine) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, src));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_FALSE(bc.m_listCode.empty());
 
 	unsigned int maxLine = 0;
@@ -417,7 +417,7 @@ TEST(CompileTree, ModuleEndsWithTheEndOpcode) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var a; a = 1;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_FALSE(bc.m_listCode.empty());
 	EXPECT_EQ(bc.m_listCode.back().m_numOper, OPER_END);
 }
@@ -425,7 +425,7 @@ TEST(CompileTree, ModuleEndsWithTheEndOpcode) {
 TEST(CompileTree, EmptyModuleStillProducesBytecode) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("")));
-	EXPECT_FALSE(compiler.m_cByteCode.m_listCode.empty());
+	EXPECT_FALSE(compiler.m_cByteCode->m_listCode.empty());
 }
 
 // ===========================================================================
@@ -446,7 +446,7 @@ TEST(CompileTree, ADeclaredFunctionIsRegisteredSoACallResolves) {
 		wxT("EndFunction\n")
 		wxT("var a; a = Twice(2);\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 1u);
 	EXPECT_EQ(bc.m_listFunc[0].m_strRealName, ibT("Twice"));
 	EXPECT_TRUE(bc.m_listFunc[0].m_bCodeRet);
@@ -463,7 +463,7 @@ TEST(CompileTree, ParameterKeepsItsPassingModeAndDefault) {
 		wxT("Procedure P(Val a, b = 5)\n")
 		wxT("EndProcedure\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 1u);
 	ASSERT_EQ(bc.m_listFunc[0].m_listParam.size(), 2u);
 
@@ -478,7 +478,7 @@ TEST(CompileTree, ParameterDeclaratorsAreOnTheTape) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("Procedure P(a, b)\nEndProcedure\n")));
 
-	EXPECT_EQ(CountOpcode(compiler.m_cByteCode, OPER_FUNC_PARAM), 2u);
+	EXPECT_EQ(CountOpcode(*compiler.m_cByteCode, OPER_FUNC_PARAM), 2u);
 }
 
 TEST(CompileTree, ADuplicateVisibleFunctionIsRejected) {
@@ -531,11 +531,11 @@ TEST(CompileTree, ADeclaredTypeSelectsTheSpecialisedOpcode) {
 	ibCompileCode plain(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(plain, wxT("var a; var b; b = a + a;\n")));
 
-	EXPECT_EQ(CountOpcode(plain.m_cByteCode, OPER_ADD), 1u);
-	EXPECT_EQ(CountOpcode(typed.m_cByteCode, OPER_ADD), 0u)
+	EXPECT_EQ(CountOpcode(*plain.m_cByteCode, OPER_ADD), 1u);
+	EXPECT_EQ(CountOpcode(*typed.m_cByteCode, OPER_ADD), 0u)
 		<< "a typed operand still emitted the generic opcode\n"
-		<< Listing(typed.m_cByteCode).ToStdString();
-	EXPECT_EQ(CountOpcode(typed.m_cByteCode, OPER_ADD + TYPE_DELTA1), 1u);
+		<< Listing(*typed.m_cByteCode).ToStdString();
+	EXPECT_EQ(CountOpcode(*typed.m_cByteCode, OPER_ADD + TYPE_DELTA1), 1u);
 }
 
 TEST(CompileTree, AStringHasNoDivision) {
@@ -555,7 +555,7 @@ TEST(CompileTree, DISABLED_AQueryBlockBecomesPipelineCalls) {
 		wxT("var src; var r;\n")
 		wxT("r = from x in src where x > 1 select x;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_CALL_LINQ), 2u)
 		<< "expected one call per clause\n" << Listing(bc).ToStdString();
 }
@@ -568,7 +568,7 @@ TEST(CompileTree, DISABLED_AClauseArgumentIsARealLambda) {
 		wxT("var src; var r;\n")
 		wxT("r = from x in src where x > 1 select x;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_LFUNC), 2u);
 	EXPECT_EQ(CountOpcode(bc, OPER_ENDLFUNC), 2u);
 
@@ -584,7 +584,7 @@ TEST(CompileTree, ARestrictionFoldsIntoItsSource) {
 		wxT("var src; var r;\n")
 		wxT("r = restrict s in src where s > 1;\n")));
 
-	EXPECT_EQ(CountOpcode(compiler.m_cByteCode, OPER_CALL_LINQ), 1u);
+	EXPECT_EQ(CountOpcode(*compiler.m_cByteCode, OPER_CALL_LINQ), 1u);
 }
 
 // The parameter count of every lambda the module materialises, in emission
@@ -613,7 +613,7 @@ TEST(CompileTree, DISABLED_AQueryBlockJoinEmitsKeysAndAProjection) {
 	ASSERT_TRUE(Build(compiler,
 		wxT("var a; var b; var r; r = from s in a join t in b on s equals t select s;\n")));
 
-	const std::vector<long> listArity = LambdaArities(compiler.m_cByteCode);
+	const std::vector<long> listArity = LambdaArities(*compiler.m_cByteCode);
 
 	// leftKey(s), rightKey(t), projection(s, t), and the select over the row the
 	// projection made.
@@ -634,7 +634,7 @@ TEST(CompileTree, ARestrictionJoinEmitsOneTwoParameterPredicate) {
 	ASSERT_TRUE(Build(compiler,
 		wxT("var a; var b; var r; r = restrict s in a join t in b on s = t;\n")));
 
-	const std::vector<long> listArity = LambdaArities(compiler.m_cByteCode);
+	const std::vector<long> listArity = LambdaArities(*compiler.m_cByteCode);
 
 	ASSERT_FALSE(listArity.empty());
 	EXPECT_EQ(listArity.front(), 2)
@@ -645,7 +645,7 @@ TEST(CompileTree, AMethodCallThatIsNotAPipelineOpStaysAMethodCall) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var a; a.Add(1);\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_CALL_METHOD), 1u);
 	EXPECT_EQ(CountOpcode(bc, OPER_CALL_LINQ), 0u);
 }
@@ -654,7 +654,7 @@ TEST(CompileTree, APipelineMethodBecomesThePipelineOpcode) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var q; var r; r = q.Where(Function(x) Return x; EndFunction);\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_CALL_LINQ), 1u)
 		<< "the pipeline op fell back to a method dispatch\n" << Listing(bc).ToStdString();
 }
@@ -669,7 +669,7 @@ TEST(CompileTree, AMemberAssignmentWritesTheMember) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var o; o.Field = 5;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_SET_A), 1u)
 		<< "the member write became a read\n" << Listing(bc).ToStdString();
 	EXPECT_EQ(CountOpcode(bc, OPER_GET_A), 0u);
@@ -679,7 +679,7 @@ TEST(CompileTree, DISABLED_AnIndexAssignmentWritesTheElement) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("var o; o[1] = 5;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_SET_ARRAY), 1u);
 	EXPECT_EQ(CountOpcode(bc, OPER_GET_ARRAY), 0u);
 }
@@ -701,7 +701,7 @@ TEST(CompileTree, DISABLED_ALambdaCarriesEveryOperandTheMaterialiserReads) {
 		wxT("  Return a + b;\n")
 		wxT("EndFunction;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 
 	const int at = FindOpcode(bc, OPER_LFUNC);
 	ASSERT_GE(at, 0) << Listing(bc).ToStdString();
@@ -734,7 +734,7 @@ TEST(CompileTree, AnAnonymousProcedureIsMarkedAsNotReturning) {
 		wxT("  b = a;\n")
 		wxT("EndProcedure;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int at = FindOpcode(bc, OPER_LFUNC);
 	ASSERT_GE(at, 0);
 	EXPECT_EQ(bc.m_listCode[at].m_param4.m_numIndex, 0);
@@ -751,7 +751,7 @@ TEST(CompileTree, ALambdaInsideAFunctionDoesNotEndItsHost) {
 		wxT("         EndFunction;\n")
 		wxT("EndFunction\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	EXPECT_EQ(CountOpcode(bc, OPER_FUNC),     1u);
 	EXPECT_EQ(CountOpcode(bc, OPER_ENDFUNC),  1u);
 	EXPECT_EQ(CountOpcode(bc, OPER_LFUNC),    1u);
@@ -766,7 +766,7 @@ TEST(CompileTree, DISABLED_TheModuleBodyStartsAfterEveryCallable) {
 		wxT("Function F()\n  Return 1;\nEndFunction\n")
 		wxT("var a; a = 1;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 
 	const int endFunc = FindOpcode(bc, OPER_ENDFUNC);
 	ASSERT_GE(endFunc, 0);
@@ -790,7 +790,7 @@ TEST(CompileTree, NestedLoopsPatchTheirOwnExits) {
 		wxT("  Break;\n")
 		wxT("EndDo;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 
 	// Every jump target must be inside the tape and never 0 by accident.
 	for (size_t i = 0; i < bc.m_listCode.size(); i++) {
@@ -816,7 +816,7 @@ TEST(CompileTree, ALabelResolvesToItsPosition) {
 		wxT("  Goto ~again;\n")
 		wxT("EndProcedure\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int at = FindOpcode(bc, OPER_GOTO);
 	ASSERT_GE(at, 0);
 	EXPECT_GE((long)bc.m_listCode[at].m_param1.m_numIndex, 0)
@@ -832,7 +832,7 @@ TEST(CompileTree, ATypedLocalDeclarationEmitsItsGate) {
 		wxT("  Number total = 0;\n")
 		wxT("EndProcedure\n")));
 
-	EXPECT_GT(CountOpcode(compiler.m_cByteCode, OPER_SET_TYPE), 0u)
+	EXPECT_GT(CountOpcode(*compiler.m_cByteCode, OPER_SET_TYPE), 0u)
 		<< "a typed local emitted no type gate";
 }
 
@@ -840,7 +840,7 @@ TEST(CompileTree, ATypedParameterEmitsItsGate) {
 	ibCompileCode compiler(wxT("test"), wxT("memory"));
 	ASSERT_TRUE(Build(compiler, wxT("Procedure P(Number n)\nEndProcedure\n")));
 
-	EXPECT_GT(CountOpcode(compiler.m_cByteCode, OPER_SET_TYPE), 0u);
+	EXPECT_GT(CountOpcode(*compiler.m_cByteCode, OPER_SET_TYPE), 0u);
 }
 
 TEST(CompileTree, LocalsAreMirroredOntoTheFunctionEntry) {
@@ -854,7 +854,7 @@ TEST(CompileTree, LocalsAreMirroredOntoTheFunctionEntry) {
 		wxT("  Return b;\n")
 		wxT("EndFunction\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 1u);
 	EXPECT_GE(bc.m_listFunc[0].m_listLocals.size(), 3u)
 		<< "the parameter and both locals must be nameable";
@@ -870,7 +870,7 @@ TEST(CompileTree, AnExportedFunctionIsMarkedCrossBcVisible) {
 		wxT("Function Visible() Public\n  Return 1;\nEndFunction\n")
 		wxT("Function Private_()\n  Return 1;\nEndFunction\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 2u);
 	EXPECT_EQ(bc.m_listFunc[0].m_kind, ibFnKind::Export);
 	EXPECT_EQ(bc.m_listFunc[1].m_kind, ibFnKind::Local);
@@ -888,7 +888,7 @@ TEST(CompileTree, ARecursiveCallIsDeferredNotEmittedInline) {
 		wxT("  Return n * Fact(n - 1);\n")
 		wxT("EndFunction\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_EQ(bc.m_listFunc.size(), 1u);
 	EXPECT_GT(bc.m_listFunc[0].m_lVarCount, 0);
 	EXPECT_GT(CountOpcode(bc, OPER_CALL), 0u)
@@ -914,7 +914,7 @@ TEST(CompileTree, AnOmittedArgumentUsesItsDefault) {
 		wxT("var r; r = F(1);\n")))
 		<< "a default is what makes the short call legal";
 
-	EXPECT_GT(CountOpcode(compiler.m_cByteCode, OPER_SETCONST), 0u)
+	EXPECT_GT(CountOpcode(*compiler.m_cByteCode, OPER_SETCONST), 0u)
 		<< "the default was not substituted";
 }
 
@@ -947,7 +947,7 @@ TEST(CompileTree, ALambdaArgumentClosesWithEndFunction) {
 
 	ibCompileCode::SetCodeStyle(styleSaved);
 
-	EXPECT_TRUE(bOk) << Listing(compiler.m_cByteCode).ToStdString();
+	EXPECT_TRUE(bOk) << Listing(*compiler.m_cByteCode).ToStdString();
 }
 
 // The same shape WITHOUT the nesting, to tell "lambda as an argument" apart from
@@ -965,7 +965,7 @@ TEST(CompileTree, ALambdaIsAnOrdinaryArgument) {
 
 	ibCompileCode::SetCodeStyle(styleSaved);
 
-	EXPECT_TRUE(bOk) << Listing(compiler.m_cByteCode).ToStdString();
+	EXPECT_TRUE(bOk) << Listing(*compiler.m_cByteCode).ToStdString();
 }
 
 // ===========================================================================
@@ -1000,7 +1000,7 @@ TEST(CompileTree, AnElseLeavesTheFirstInstructionAlone) {
 		wxT("  tail = 3;\n")
 		wxT("EndIf;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	ASSERT_FALSE(bc.m_listCode.empty());
 
 	// The first instruction is `head = 1` — an assignment whose second operand
@@ -1023,7 +1023,7 @@ TEST(CompileTree, AnIfWithoutElseStillClosesItsJump) {
 		wxT("  tail = 2;\n")
 		wxT("EndIf;\n")));
 
-	const ibByteCode& bc = compiler.m_cByteCode;
+	const ibByteCode& bc = *compiler.m_cByteCode;
 	const int nIf = FindOpcode(bc, OPER_IF);
 	ASSERT_GE(nIf, 0) << Listing(bc).ToStdString();
 	EXPECT_GT((long)bc.m_listCode[nIf].m_param2.m_numIndex, (long)nIf)

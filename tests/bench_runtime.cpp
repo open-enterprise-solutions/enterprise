@@ -607,7 +607,7 @@ TEST(RuntimeBench, DISABLED_DumpNestedLambda) {
         wxT("      Return a.Where(Function(y) Return y > x EndFunction);\n")
         wxT("    EndFunction).Count();\n")));
 
-    const auto& bc = cc.m_cByteCode;
+    const auto& bc = *cc.m_cByteCode;
 
     std::cout << "=== functions (" << bc.m_listFunc.size() << ") ===\n";
     for (size_t i = 0; i < bc.m_listFunc.size(); ++i) {
@@ -667,7 +667,7 @@ TEST(RuntimeBench, DISABLED_DumpThinLambda) {
         wxT("  Return arr.Where(Function(x) Return x > 100 EndFunction).Count();\n")
         wxT("EndFunction\n")));
 
-    const auto& bc = cc.m_cByteCode;
+    const auto& bc = *cc.m_cByteCode;
     // A frame no longer carries any slots inline — it reserves a run on ibRunStack sized by the
     // arity the compiler counted (procContext.h). So there is no inline width left to print, and
     // the header names what this dump is actually about.
@@ -697,7 +697,7 @@ TEST(RuntimeBench, DISABLED_DumpBytecode) {
         wxT("  EndDo;\n")
         wxT("  Return s;\n")
         wxT("EndFunction\n")));
-    const auto& code = cc.m_cByteCode.m_listCode;
+    const auto& code = cc.m_cByteCode->m_listCode;
     std::cout << "=== bytecode dump (" << code.size() << " ops)  TYPE_DELTA1=" << (int)TYPE_DELTA1
               << "  OPER_ADD=" << (int)OPER_ADD << " OPER_LET=" << (int)OPER_LET
               << "  [p=(array,index)] ===\n";

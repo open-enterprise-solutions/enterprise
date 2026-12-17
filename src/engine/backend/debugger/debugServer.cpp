@@ -797,7 +797,7 @@ void ibDebuggerServer::SendLocalVariables(ibRunContext* runContext)
 	const std::vector<ibByteCode::ibByteCodeVarInfo>* table = nullptr;
 	if (runContext->m_currentFunction != nullptr)
 		table = &runContext->m_currentFunction->m_listLocals;
-	else if (const ibByteCode* bc = runContext->GetByteCode())
+	else if (const ibByteCodeConstPtr& bc = runContext->GetByteCode())
 		table = &bc->m_listVar;
 
 	if (table == nullptr) {
@@ -834,7 +834,7 @@ void ibDebuggerServer::SendLocalVariables(ibRunContext* runContext)
 		const std::vector<ibByteCode::ibByteCodeVarInfo>* pTable = nullptr;
 		if (ctx->m_currentFunction != nullptr)
 			pTable = &ctx->m_currentFunction->m_listLocals;
-		else if (const ibByteCode* bc = ctx->GetByteCode())
+		else if (const ibByteCodeConstPtr& bc = ctx->GetByteCode())
 			pTable = &bc->m_listVar;
 		if (pTable == nullptr) return;
 		for (const auto& v : *pTable) {
@@ -904,7 +904,7 @@ void ibDebuggerServer::SendStack()
 	for (unsigned int i = frameCount; i > 0; i--) { // walk call stack top-down
 
 		ibRunContext* runContext = puState->GetRunContext(i - 1);
-		const ibByteCode* byteCode = runContext ? runContext->GetByteCode() : nullptr;
+		const ibByteCodeConstPtr byteCode = runContext ? runContext->GetByteCode() : nullptr;
 		if (runContext == nullptr || byteCode == nullptr)
 			continue;
 

@@ -106,7 +106,7 @@ public:
 
 			// No code is running here, so there is no frame to stand in: the run gets its own, under the root, as a
 			// background job's does (jobRunByteCode.cpp says why each of these lines is needed).
-			const ibByteCode* const root = manager->GetByteCode();
+			const ibByteCodeConstPtr root = manager->GetByteCode();
 			const std::shared_ptr<ibProcUnit> rootUnit = manager->GetProcUnit();
 
 			ibCompileCode compiler(ibT("WindowCode"), ibT("WindowCode"));
@@ -121,7 +121,7 @@ public:
 			runner->Execute(compiler.m_cByteCode, /*delta*/ true);
 
 			// What it came out with: the variable `Result`, the word code_run and the sandbox answer with.
-			for (const auto& declared : compiler.m_cByteCode.m_listVar) {
+			for (const auto& declared : compiler.m_cByteCode->m_listVar) {
 				if ((!declared.IsLocal() && !declared.IsExport()) || !stringUtils::IsSameAs(ibT("Result"), declared.m_strRealName))
 					continue;
 				ibValue produced;

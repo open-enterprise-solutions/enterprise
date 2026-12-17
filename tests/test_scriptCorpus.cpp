@@ -267,7 +267,7 @@ TEST_F(ScriptCorpus, EveryScriptCompiles)
 
 		ibString strError;
 		if (CompileEitherDialect(compiler, host, strText, strError)) {
-			EXPECT_FALSE(compiler.m_cByteCode.m_listCode.empty())
+			EXPECT_FALSE(compiler.m_cByteCode->m_listCode.empty())
 				<< wxFileName(strPath).GetFullName().ToStdString();
 			numOk++;
 			continue;
@@ -374,7 +374,7 @@ TEST_F(ScriptCorpus, EveryScriptDeclaresWhatItUses)
 		if (!CompileEitherDialect(compiler, host, strText, strError))
 			continue;   // reported by the case above
 
-		const ibByteCode& bc = compiler.m_cByteCode;
+		const ibByteCode& bc = *compiler.m_cByteCode;
 		EXPECT_FALSE(bc.m_listVar.empty() && bc.m_listFunc.empty())
 			<< wxFileName(strPath).GetFullName().ToStdString()
 			<< ": compiled but declares neither a variable nor a function";

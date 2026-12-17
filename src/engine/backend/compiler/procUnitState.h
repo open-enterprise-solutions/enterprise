@@ -20,10 +20,10 @@
 #include <memory>
 
 #include "value.h"     // ibValue — m_cacheProbe holds them by value, m_runStack by block
+#include "byteCode.h"  // ibByteCodeConstPtr — m_errorPlace holds the code; adds only itself, value.h is above
 
 class ibProcUnit;
 struct ibRunContext;
-struct ibByteCode;
 
 // ⭐ WHERE A SESSION'S RUN STANDS, as the one who cancels it and those who listen see it — ONE value, so every
 // change is one atomic step and no reader can catch two flags half-way (ibProcUnitState::m_runState).
@@ -43,17 +43,19 @@ inline bool ibRunCancelled(const std::atomic<ibRunState>* run) noexcept {
 
 // Where the script exception travelling now originated — the first frame it left without a Try (ibProcUnit::
 // ExecuteFrame). The outermost frame says it from here as it leaves the run; a Try on the way forgets it.
+// ⚠ AND IT HOLDS THE CODE, as the unit that ran it did (ibProcUnit::m_pByteCode): the module it happened in may be an
+// object's, and that object dies with the frame that held it — before the outermost frame says the failure (#850).
 struct ibErrorPlace {
-	long              m_errorLine = ibNOT_FOUND;
-	const ibByteCode* m_byteCode  = nullptr;
+	long               m_errorLine = ibNOT_FOUND;
+	ibByteCodeConstPtr m_byteCode;
 
 	bool IsEmpty() const { return m_errorLine == ibNOT_FOUND; }
-	void Set(const ibByteCode* byteCode, long errorLine) {
+	void Set(const ibByteCodeConstPtr& byteCode, long errorLine) {
 		m_byteCode  = byteCode;
 		m_errorLine = errorLine;
 	}
 	void Reset() {
-		m_byteCode  = nullptr;
+		m_byteCode.reset();
 		m_errorLine = ibNOT_FOUND;
 	}
 };

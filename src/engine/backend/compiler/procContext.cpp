@@ -148,7 +148,7 @@ ibRunContext::~ibRunContext()
 	DestroyLocals();
 }
 
-void ibRunContext::Enter(const ibByteCode::ibByteFunction* function, const ibByteCode* bytecode)
+void ibRunContext::Enter(const ibByteCode::ibByteFunction* function, const ibByteCode& bytecode)
 {
 	m_currentFunction = function;
 	if (function == nullptr || m_pRefLocVars == nullptr)
@@ -160,7 +160,7 @@ void ibRunContext::Enter(const ibByteCode::ibByteFunction* function, const ibByt
 		if (m_pRefLocVars[i] != nullptr)
 			continue;
 		m_pRefLocVars[i] = &m_pLocVars[i];
-		if (bytecode == nullptr || !bytecode->GetParamDefValue((long)*function, i, m_pLocVars[i]))
+		if (!bytecode.GetParamDefValue((long)*function, i, m_pLocVars[i]))
 			ibBackendRuntimeException::Error(_("Missing required argument '%s'"),
 				function->m_listParam[static_cast<size_t>(i)].m_strName);
 	}
@@ -235,8 +235,9 @@ void ibRunCaptureContext::DecrRef()
 		delete this;
 }
 
-const ibByteCode* ibRunContext::GetByteCode() const
+const ibByteCodeConstPtr& ibRunContext::GetByteCode() const
 {
+	static const ibByteCodeConstPtr none;
 	return m_procUnit != nullptr ?
-		m_procUnit->GetByteCode() : nullptr;
+		m_procUnit->GetByteCode() : none;
 }

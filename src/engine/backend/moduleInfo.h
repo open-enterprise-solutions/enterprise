@@ -45,7 +45,7 @@ public:
 	// ProcUnit at session end. No-op if already empty.
 	void ResetRuntime() { m_procUnit.reset(); }
 
-	// Empty the bytecode where it stands: a child's m_parent and a ProcUnit keep pointing at it.
+	// Empty the bytecode where it stands: a child's m_parent and a ProcUnit hold it.
 	void ResetByteCode() { if (m_byteCode != nullptr) m_byteCode->Reset(); }
 
 	// Bind a value on this descriptor. The value is an ibValue that exposes
@@ -129,7 +129,7 @@ public:
 
 	// What a child of this descriptor compiles against and its ProcUnit runs under.
 	// Null until Compile has brought it up, and always in the studio.
-	virtual const ibByteCode* GetByteCode() const { return m_byteCode.get(); }
+	virtual ibByteCodeConstPtr GetByteCode() const { return m_byteCode; }
 
 	// A compiler of this descriptor's module with what is bound here and a compiler for every
 	// descriptor above it, held by the one below; nothing else keeps them. Null when there is no
@@ -209,9 +209,10 @@ protected:
 	std::shared_ptr<ibBindTable> m_binds;
 
 	// What runs — made by Compile, null while there is no module or nothing has come up. The
-	// object stays through a recompile: a child's m_parent and a ProcUnit keep pointing at it.
+	// object stays through a recompile: a child's m_parent and a ProcUnit hold it. Writable — a
+	// recompile fills it in place; what runs it is handed it read-only (GetByteCode).
 	// shared_ptr for the same two as m_binds.
-	std::shared_ptr<ibByteCode> m_byteCode;
+	ibByteCodePtr m_byteCode;
 
 	// Descriptor owns its runtime slot. shared_ptr so a long-running
 	// CallAsProc can pin the ProcUnit alive even if concurrent teardown
@@ -296,7 +297,7 @@ public:
 	// The declared default of a parameter of the module's function, when a call left that argument out.
 	virtual bool GetParamDefValue(const long lMethodNum, const long lParamNum, ibValue& pvarParamDefValue) const override {
 		const std::shared_ptr<ibProcUnit> pu = GetProcUnit();
-		const ibByteCode* const bc = pu != nullptr ? pu->GetByteCode() : nullptr;
+		const ibByteCodeConstPtr bc = pu != nullptr ? pu->GetByteCode() : nullptr;
 		return bc != nullptr && bc->GetParamDefValue(bc->FindMethod(this->GetMethodName(lMethodNum)), lParamNum, pvarParamDefValue);
 	}
 
