@@ -1,4 +1,5 @@
 #include "variantChoiceLink.h"
+#include "backend/appData.h"   // the studio's work, or a running application's
 #include "backend/choiceHolder.h"                          // the fields beside this one and of what it refers to — named, found
 #include "backend/choiceLinkResolver.h"                    // CanGovern — the reading this offer must agree with
 #include "backend/metaData.h"                              // …and the counter an application moves when something is removed
@@ -33,6 +34,16 @@ void RefreshOnChange(const ibMetaData* metaData, std::atomic<unsigned int>& vers
 	version.store(object_version, std::memory_order_release);
 }
 
+// 🛑⭐ A NEIGHBOUR IS GONE ONLY WHERE THE APPLICATION IS EDITED. The question is put to a record of what declares the field
+// (ibValueMetaObjectAttributeBase::GetChoiceHolder), and outside the studio that record is a NEW one, filled by its own
+// Filling: a handler that set a field read that field's links, which made another, until the stack ran out - every new
+// document with a link and a Filling. A running application keeps the links it was saved with; one whose source it does
+// not have reads nothing (ibChoiceHolder::GetValue).
+bool MayNeighbourBeGone(const ibMetaData* metaData, const ibPropertyObject* owner)
+{
+	return metaData != nullptr && appData != nullptr && appData->StudioMode() && !ibChoiceHolderName(owner).IsEmpty();
+}
+
 // THE ROWS, NAMED RATHER THAN COUNTED. "3 parameters" tells a reader nothing they can act on, while the names are what
 // they came to see — and the row is one line, so a long list is shortened rather than hidden: the first three, each as
 // `say` names it.
@@ -65,7 +76,7 @@ ibString FirstThree(const std::vector<Row>& rows, Say&& say)
 void ibVariantChoiceLink::RefreshLinkDesc() const
 {
 	const ibMetaData* metaData = m_ownerProperty != nullptr ? m_ownerProperty->GetMetaData() : nullptr;
-	if (!m_linkDesc.IsOk() || metaData == nullptr || ibChoiceHolderName(m_ownerProperty).IsEmpty())
+	if (!m_linkDesc.IsOk() || !MayNeighbourBeGone(metaData, m_ownerProperty))
 		return;
 
 	RefreshOnChange(metaData, m_object_version, m_refreshMutex, [this]() {
@@ -131,7 +142,7 @@ ibPropertyChoiceMode ibVariantChoiceLink::GetValueList(ibPropertyChoiceList& lis
 void ibVariantChoiceParameterLinks::RefreshParametersDesc() const
 {
 	const ibMetaData* metaData = m_ownerProperty != nullptr ? m_ownerProperty->GetMetaData() : nullptr;
-	if (!m_paramsDesc.IsOk() || metaData == nullptr || ibChoiceHolderName(m_ownerProperty).IsEmpty())
+	if (!m_paramsDesc.IsOk() || !MayNeighbourBeGone(metaData, m_ownerProperty))
 		return;
 
 	RefreshOnChange(metaData, m_object_version, m_refreshMutex, [this, metaData]() {
