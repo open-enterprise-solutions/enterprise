@@ -43,6 +43,7 @@ public:
 	// ibBackendCommandSender — a GROUP command hops INTO its sub-commands (a section resolves its own inner ids),
 	// so the command path climbs uniformly. A plain leaf command has none and the walk terminates on it.
 	virtual bool GetCommandByHop(const ibCommandHop& hop, ibValue& out) override;
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
 	// ⭐ WHERE THE COMMAND IS FILED once a section includes it — its GROUP, one property, one number: a platform
 	// group (Important / Normal / Create / Reports / Service) or a group the application declares. Property-driven,

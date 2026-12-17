@@ -26,6 +26,8 @@ public:
 	// text the person typed, handed over (Change {Text}) — the module's from then on; the module checked (Command
 	// {Id: SyntaxControl}).
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
+	// What the module is offered (the Procedures request) — its metaobject's; the form designer's, its form's.
+	virtual void GetStandartProcedures(ibStandartProcedureList& list) const;
 
 private:
 

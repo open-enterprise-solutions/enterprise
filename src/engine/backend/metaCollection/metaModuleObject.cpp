@@ -106,14 +106,17 @@ void ibValueMetaObjectModuleBase::InvalidateBuiltFromText()
 //*                          default procedures						    *
 //***********************************************************************
 
-void ibValueMetaObjectModuleBase::SetDefaultProcedure(const ibString& procname, const ibContentHelper& contentHelper, std::vector<ibString> args)
+// A MODULE ANSWERS WITH ITS OWNER'S: the metaobject that holds it declares what each of its modules is offered, and a
+// module asks it as what it is — a manager's module or an object's. A common module has no owner to be offered by.
+void ibValueMetaObjectModuleBase::GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind) const
 {
-	m_contentHelper.insert_or_assign(procname, CContentData{ contentHelper , args });
-}
-
-void ibValueMetaObjectModuleBase::SetDefaultFunction(const ibString& funcname, std::vector<ibString> args)
-{
-	m_contentHelper.insert_or_assign(funcname, CContentData{ eFunctionHelper, args });
+	const ibValueMetaObject* const owner = GetParent();
+	if (owner == nullptr)
+		return;
+	if (IsManagerModule())
+		owner->GetStandartProcedures(list, ibStandartProcedureKind::Manager);
+	else if (!IsSharedModule())
+		owner->GetStandartProcedures(list, ibStandartProcedureKind::Object);
 }
 
 //***********************************************************************

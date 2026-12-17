@@ -12,16 +12,22 @@
 ibValueMetaObjectRole::ibValueMetaObjectRole(const ibString& name, const ibString& synonym, const ibString& comment) :
 	ibValueMetaObject(name, synonym, comment)
 {
-	// RLS contract: OnAccessRead / OnAccessWrite are PROCEDURES (the OES idiom — a verdict is returned via
-	// a by-ref out-param, like BeforeOpen's `Cancel`, not via a Function return). They FOLD a restriction
-	// into `Source` — Source.Where(…) / Source.Join(…) or the `restrict` keyword, a SIDE EFFECT on the
-	// source — and then set the by-ref `Allowed` param to True to grant access under that restriction.
-	// FAIL-CLOSED at the door: if the handler does NOT set Allowed = True (it fell through, swallowed an
-	// exception, or set False), the query is DENIED — a mistake over-restricts (visible), never exposes. A
-	// role with NO handler leaves this source alone (allow). Source (FIRST) is the source as a QUERYABLE;
-	// Operation is a per-type string ("Read" / "Post" / "Delete" / …); Allowed (THIRD, by-ref) = the verdict.
-	(*m_propertyRoleModule)->SetDefaultProcedure(ibT("OnAccessRead"),  ibContentHelper::eProcedureHelper, { ibT("Source"), ibT("Operation"), ibT("Allowed") });
-	(*m_propertyRoleModule)->SetDefaultProcedure(ibT("OnAccessWrite"), ibContentHelper::eProcedureHelper, { ibT("Source"), ibT("Operation"), ibT("Allowed") });
+}
+
+// RLS contract: OnAccessRead / OnAccessWrite are PROCEDURES (the OES idiom — a verdict is returned via
+// a by-ref out-param, like BeforeOpen's `Cancel`, not via a Function return). They FOLD a restriction
+// into `Source` — Source.Where(…) / Source.Join(…) or the `restrict` keyword, a SIDE EFFECT on the
+// source — and then set the by-ref `Allowed` param to True to grant access under that restriction.
+// FAIL-CLOSED at the door: if the handler does NOT set Allowed = True (it fell through, swallowed an
+// exception, or set False), the query is DENIED — a mistake over-restricts (visible), never exposes. A
+// role with NO handler leaves this source alone (allow). Source (FIRST) is the source as a QUERYABLE;
+// Operation is a per-type string ("Read" / "Post" / "Delete" / …); Allowed (THIRD, by-ref) = the verdict.
+void ibValueMetaObjectRole::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("OnAccessRead"),  ibContentHelper::eProcedureHelper, { ibT("Source"), ibT("Operation"), ibT("Allowed") });
+		list.SetDefaultProcedure(ibT("OnAccessWrite"), ibContentHelper::eProcedureHelper, { ibT("Source"), ibT("Operation"), ibT("Allowed") });
+	}
 }
 
 //***********************************************************************

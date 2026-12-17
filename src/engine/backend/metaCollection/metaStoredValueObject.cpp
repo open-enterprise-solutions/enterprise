@@ -16,10 +16,17 @@ ibValueMetaObjectStoredValue::ibValueMetaObjectStoredValue() : ibValueMetaObject
 	// The value column — created with the constant and pinned to it for life. It reports the
 	// constant's own name, id and type, so sys_const sees the same column it always did.
 	m_column = CreateMetaObjectAndSetParent<ibValueMetaObjectConstantColumn>(this);
+}
 
-	//set default proc
-	m_propertyModule->GetMetaObject()->SetDefaultProcedure(ibT("BeforeWrite"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	m_propertyModule->GetMetaObject()->SetDefaultProcedure(ibT("OnWrite"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+// The standard procedures it declares (ibValueMetaObject::GetStandartProcedures).
+void ibValueMetaObjectStoredValue::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Object || kind == ibStandartProcedureKind::Form) {
+		list.SetDefaultProcedure(ibT("BeforeWrite"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("OnWrite"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+	}
+	if (kind == ibStandartProcedureKind::Form)
+		list.SetDefaultProcedure(ibT("AfterWrite"), ibContentHelper::eProcedureHelper);   // the form's alone (#770)
 }
 
 ibValueMetaObjectStoredValue::~ibValueMetaObjectStoredValue()

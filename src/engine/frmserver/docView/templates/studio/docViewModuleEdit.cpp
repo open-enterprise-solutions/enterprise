@@ -614,26 +614,37 @@ bool ibModuleTextView::Fetch(const ibDataNode& request, ibDataNode& response)
 		response.SetValue(ibProtocol::ibView::ibModule::Line, static_cast<std::int32_t>(definition.m_line));
 		return true;
 	}
-	case ibProtocol::ibView::ibModule::ibRequest::Procedures:
-		// The handlers the module may have (the desktop's procedures dialog offered those not written yet) — their
-		// parameters as a template writes them.
-		for (unsigned int idx = 0; idx < creator->GetDefaultProcedureCount(); idx++) {
+	case ibProtocol::ibView::ibModule::ibRequest::Procedures: {
+		// The handlers the module may have (the desktop's procedures dialog offered those not written yet) — a
+		// procedure's or a function's, the picture it wears, and their parameters as a template writes them.
+		ibStandartProcedureList procedures;
+		GetStandartProcedures(procedures);
+		for (const ibStandartProcedure& procedure : procedures) {
 			ibString procArgs;
-			for (const ibString& arg : creator->GetDefaultProcedureArgs(idx)) {
+			for (const ibString& arg : procedure.m_args) {
 				if (!procArgs.IsEmpty())
 					procArgs += ibT(", ");
 				procArgs += arg;
 			}
 			ibDataNode& row = response.AddChild(0, 0);
-			row.SetValue(ibProtocol::ibView::ibModule::Name, creator->GetDefaultProcedureName(idx));
+			row.SetValue(ibProtocol::ibView::ibModule::Kind, static_cast<std::int32_t>(
+				procedure.m_contentType == ibContentHelper::eFunctionHelper ? ibContentType::eFunction : ibContentType::eProcedure));
+			row.SetValue(ibProtocol::ibView::ibModule::Name, procedure.m_name);
 			row.SetValue(ibProtocol::ibView::ibModule::Args, procArgs);
 		}
 		return true;
+	}
 	default:
 		// Only the text — whether it takes typing is the view's State, drawn with the frame.
 		response.SetValue(ibProtocol::ibView::ibModule::Text, creator->GetModuleText());
 		return true;
 	}
+}
+
+void ibModuleTextView::GetStandartProcedures(ibStandartProcedureList& list) const
+{
+	if (const ibValueMetaObjectModuleBase* const creator = GetDocument()->ConvertMetaObjectToType<ibValueMetaObjectModuleBase>())
+		creator->GetStandartProcedures(list);
 }
 
 bool ibModuleTextView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)

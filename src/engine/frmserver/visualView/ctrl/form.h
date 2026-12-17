@@ -263,6 +263,8 @@ public:
 	ibFormAttributeValue* FindAttributeById(const ibFormId& id) const;
 	// The main entry — found by the attribute's Main flag (single source of truth).
 	ibFormAttributeValue* GetMainAttribute() const;
+	// What its module is offered, as the form stands: its metaobject's own events and what its main attribute brings.
+	void GetStandartProcedures(ibStandartProcedureList& list) const;
 	// Make entry the SOLE main attribute (sets its flag, clears it on all others).
 	void SetMainAttribute(ibFormAttributeValue* entry);
 
@@ -515,6 +517,9 @@ public:
 	virtual void NotifyDelete(const ibValue& vChanged);
 
 	virtual void NotifyChoice(ibValue& vSelected);
+
+	// An event of the object this form shows (#770) — its module's procedure of the same name, as beforeOpen is called.
+	virtual void ExecAsEvent(const ibString& strEventName, ibValue** paParams, const long lSizeArray) const override { CallAsEvent(strEventName, paParams, lSizeArray); }
 
 	ibValue CreateControl(const ibValueType* classControl, const ibValue& vControl);
 	ibValue FindControl(const ibValue& vControl);

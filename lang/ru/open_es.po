@@ -3786,8 +3786,8 @@ msgid "Event"
 msgstr "Событие"
 
 #: src/engine/backend/metaCollection/metaEventHandlerObject.h:121
-msgid "Which of the source's events is handled - the list is what the source raises. The handler module is prepared with its procedure, named as the event and taking Source first."
-msgstr "Какое из событий источника обрабатывается - в списке то, что источник вызывает. В модуле обработчика готовится процедура с именем события, первым параметром она принимает Source."
+msgid "Which of the source's events is handled - the list is what the source raises. The handler module is offered its procedure, named as the event and taking Source first."
+msgstr "Какое из событий источника обрабатывается - в списке то, что источник вызывает. Модулю обработчика предлагается процедура с именем события, первым параметром она принимает Source."
 
 #: src/engine/backend/metaCollection/metaEventHandlerObject.h:126
 msgid "Handler module"

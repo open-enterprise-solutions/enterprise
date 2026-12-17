@@ -64,6 +64,7 @@ public:
 
 	//support icons
 	virtual ibPicture GetIcon() const;
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 	static ibPicture GetIconGroup();
 
 	// studio context menu — "Open job module" opens the handler's code editor, exactly as a

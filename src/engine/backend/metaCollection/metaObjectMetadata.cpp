@@ -33,20 +33,26 @@ ibString ibValueMetaObjectApplication::GetLangCode() const
 
 ibValueMetaObjectApplication::ibValueMetaObjectApplication() : ibValueMetaObject(applicationDefaultName)
 {
-	//set default proc
-	(*m_propertyModuleApplication)->SetDefaultProcedure(ibT("BeforeStart"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	(*m_propertyModuleApplication)->SetDefaultProcedure(ibT("OnStart"), ibContentHelper::eProcedureHelper);
-	(*m_propertyModuleApplication)->SetDefaultProcedure(ibT("BeforeExit"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	(*m_propertyModuleApplication)->SetDefaultProcedure(ibT("OnExit"), ibContentHelper::eProcedureHelper);
-
-	// ONE procedure, and it is the module's whole purpose: fill the session
-	// parameters. It runs for every session — client, web and background job alike —
-	// before the first read, which is why row access can be written against what it
-	// sets.
-	(*m_propertyModuleSession)->SetDefaultProcedure(ibT("SetSessionParameters"), ibContentHelper::eProcedureHelper);
-
 	//set def metaid
 	m_metaId = defaultMetaId;
+}
+
+// The standard procedures it declares (ibValueMetaObject::GetStandartProcedures).
+void ibValueMetaObjectApplication::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Object) {
+		list.SetDefaultProcedure(ibT("BeforeStart"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("OnStart"), ibContentHelper::eProcedureHelper);
+		list.SetDefaultProcedure(ibT("BeforeExit"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("OnExit"), ibContentHelper::eProcedureHelper);
+	}
+	if (kind == ibStandartProcedureKind::Manager) {
+		// ONE procedure, and it is the module's whole purpose: fill the session
+		// parameters. It runs for every session — client, web and background job alike —
+		// before the first read, which is why row access can be written against what it
+		// sets.
+		list.SetDefaultProcedure(ibT("SetSessionParameters"), ibContentHelper::eProcedureHelper);
+	}
 }
 
 ibValueMetaObjectApplication::~ibValueMetaObjectApplication()

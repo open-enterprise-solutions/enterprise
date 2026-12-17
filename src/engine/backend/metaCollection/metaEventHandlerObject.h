@@ -6,12 +6,12 @@
 // SOURCE says who raises it: an object, a manager, a record set — of one metaobject
 // (`DocumentObject.Invoice`) or of every metaobject of a metatype (`DocumentObject`, the family).
 // EVENT is one of the events those types raise, offered from what they declare: the procedures their
-// own modules are prepared with (SetDefaultProcedure — `BeforeWrite(Cancel)`, `Posting(Cancel,
+// metaobjects declare for their modules (GetStandartProcedures — `BeforeWrite(Cancel)`, `Posting(Cancel,
 // PostingMode)`…). For several types, only an event every one of them raises, with as many arguments.
 //
 // The procedure lives in the handler's OWN module, as a job's does in its job module — the handler
 // is the whole of it, and nothing else in the application has to be edited to add one. The module
-// is prepared with that one procedure, named as the event and taking `Source` — the value that
+// is offered that one procedure, named as the event and taking `Source` — the value that
 // raised it — before the event's own arguments:
 //     Procedure BeforeWrite(Source, Cancel)
 // A choice of another event prepares that one instead.
@@ -60,7 +60,7 @@ public:
 	// changes with the source.
 	static long EventId(const ibString& eventName);
 
-	// One event the source raises: the procedure's shape its own module is prepared with.
+	// One event the source raises: the procedure's shape its own module is offered.
 	struct ibSourceEvent {
 		ibContentHelper       m_kind = ibContentHelper::eProcedureHelper;
 		std::vector<ibString> m_args;   // the event's own arguments, without Source
@@ -72,6 +72,9 @@ public:
 
 	// --- ibBackendTypeApplicationFactory: the Source property's type resolves through its owner (as a
 	// command's parameter type does). The filter offers what raises events. ---
+	// ONE PROCEDURE, the one the chosen event takes (metaEventHandlerObject.cpp).
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
+
 	virtual ibTypeDescription& GetTypeDesc() const override { return m_propertySource->GetValueAsTypeDesc(); }
 	virtual ibSelectorDataType GetFilterDataType() const override { return ibSelectorDataType::ibSelectorDataType_eventSource; }
 	virtual const ibMetaData* GetMetaData() const override { return m_metaData; }
@@ -109,8 +112,6 @@ protected:
 	// The Event property's choices — the source's events.
 	bool FillEventList(ibPropertyList* prop);
 
-	// The module prepared with the procedure the chosen event takes.
-	void PrepareModule();
 
 private:
 
@@ -118,7 +119,7 @@ private:
 	ibPropertyType* m_propertySource = ibPropertyObject::CreateProperty<ibPropertyType>(m_categoryHandler, ibT("Source"), _("Source"),
 		_("What raises the event: the objects, managers or record sets of one metaobject, or of every metaobject of a kind (DocumentObject - every document's object). Several may be named; the event is then one every one of them raises."), ibValueTypes::TYPE_EMPTY);
 	ibPropertyList* m_propertyEvent = ibPropertyObject::CreateProperty<ibPropertyList>(m_categoryHandler, ibT("Event"), _("Event"),
-		_("Which of the source's events is handled - the list is what the source raises. The handler module is prepared with its procedure, named as the event and taking Source first."), &ibValueMetaObjectEventHandler::FillEventList);
+		_("Which of the source's events is handled - the list is what the source raises. The handler module is offered its procedure, named as the event and taking Source first."), &ibValueMetaObjectEventHandler::FillEventList);
 
 	// The handler's module — a MANAGER module (registered, compiled with the session), as a job's is.
 	ibPropertyInnerModule<ibValueMetaObjectManagerModule>* m_propertyHandlerModule =

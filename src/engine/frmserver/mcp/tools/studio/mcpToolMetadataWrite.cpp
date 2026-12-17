@@ -1149,14 +1149,15 @@ public:
 
 		if (object->ConvertToValue(module)) {
 
-			for (size_t i = 0; i < module->GetDefaultProcedureCount(); i++) {
+			ibStandartProcedureList procedures;
+			module->GetStandartProcedures(procedures);
+			for (const ibStandartProcedure& procedure : procedures) {
 
 				std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-				const ibString name = module->GetDefaultProcedureName(i);
-				entry->SetValue(ibT("name"), name);
+				entry->SetValue(ibT("name"), procedure.m_name);
 
-				ibString signature = name + ibT("(");
-				const std::vector<ibString> args = module->GetDefaultProcedureArgs(i);
+				ibString signature = procedure.m_name + ibT("(");
+				const std::vector<ibString>& args = procedure.m_args;
 				for (size_t a = 0; a < args.size(); a++) {
 					if (a > 0) signature << ibT(", ");
 					signature << args[a];

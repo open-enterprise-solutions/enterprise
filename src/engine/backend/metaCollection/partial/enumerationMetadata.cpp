@@ -22,9 +22,15 @@
 ibValueMetaObjectEnumeration::ibValueMetaObjectEnumeration() : ibValueMetaObjectRecordDataEnumRef()
 {
 	m_propertyQuickChoice->SetValue(true);
-	
-	(*m_propertyManagerModule)->SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
-	(*m_propertyManagerModule)->SetDefaultProcedure(ibT("ChoiceDataGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("ChoiceData"), ibT("Parameters"), ibT("StandardProcessing") });
+}
+
+// The standard procedures it declares (ibValueMetaObject::GetStandartProcedures).
+void ibValueMetaObjectEnumeration::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("ChoiceDataGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("ChoiceData"), ibT("Parameters"), ibT("StandardProcessing") });
+	}
 }
 
 ibValueMetaObjectEnumeration::~ibValueMetaObjectEnumeration()

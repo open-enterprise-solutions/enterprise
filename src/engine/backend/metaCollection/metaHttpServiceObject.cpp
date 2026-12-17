@@ -88,19 +88,16 @@ const ibValueMetaObjectUrlTemplate* ibValueMetaObjectHttpService::FindTemplate(c
 	return found;
 }
 
-void ibValueMetaObjectHttpService::PrepareModule()
+// ONE FUNCTION PER METHOD, the ones the service has now — a method gone takes its function off the list, and the code
+// written in the module stays as it was.
+void ibValueMetaObjectHttpService::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
 {
-	ibValueMetaObjectManagerModule* const module = m_propertyServiceModule->GetMetaObject();
-	if (module == nullptr)
+	if (kind != ibStandartProcedureKind::Manager)
 		return;
-
-	// ONE FUNCTION PER METHOD, the ones the service has now — a method gone takes its function off the list, and
-	// the code written in the module stays as it was.
-	module->ClearDefaultProcedures();
 	for (const ibValueMetaObjectUrlTemplate* urlTemplate : Children<ibValueMetaObjectUrlTemplate>(this, g_metaUrlTemplateCLSID)) {
 		for (const ibValueMetaObjectHttpServiceMethod* method : Children<ibValueMetaObjectHttpServiceMethod>(urlTemplate, g_metaHttpServiceMethodCLSID)) {
 			if (!method->GetHandler().IsEmpty())
-				module->SetDefaultFunction(method->GetHandler(), { ibT("Request") });
+				list.SetDefaultFunction(method->GetHandler(), { ibT("Request") });
 		}
 	}
 }
@@ -206,9 +203,6 @@ bool ibValueMetaObjectHttpService::OnAfterRunMetaObject(int flags)
 		return false;
 	if (!ibValueMetaObject::OnAfterRunMetaObject(flags))
 		return false;
-
-	// The functions follow the methods loaded — prepared here, once the templates and their methods are read.
-	PrepareModule();
 	return true;
 }
 
@@ -393,15 +387,6 @@ ibValueMetaObjectHttpServiceMethod::ibValueMetaObjectHttpServiceMethod(const ibS
 {
 }
 
-ibValueMetaObjectHttpService* ibValueMetaObjectHttpServiceMethod::GetService() const
-{
-	ibValueMetaObject* const urlTemplate = GetParent();
-	ibValueMetaObject* const service = urlTemplate != nullptr ? urlTemplate->GetParent() : nullptr;
-	if (service == nullptr || service->GetClassType() != g_metaHttpServiceCLSID)
-		return nullptr;
-	return static_cast<ibValueMetaObjectHttpService*>(service);
-}
-
 bool ibValueMetaObjectHttpServiceMethod::OnCreateMetaObject(ibMetaData* metaData, int flags)
 {
 	if (!ibValueMetaObject::OnCreateMetaObject(metaData, flags))
@@ -410,8 +395,6 @@ bool ibValueMetaObjectHttpServiceMethod::OnCreateMetaObject(ibMetaData* metaData
 		const ibValueMetaObject* const urlTemplate = GetParent();
 		m_propertyHandler->SetValue((urlTemplate != nullptr ? urlTemplate->GetName() : ibString()) + GetName());
 	}
-	if (ibValueMetaObjectHttpService* const service = GetService())
-		service->PrepareModule();
 	return true;
 }
 
@@ -419,21 +402,9 @@ bool ibValueMetaObjectHttpServiceMethod::OnRenameMetaObject(const ibString& newN
 {
 	const ibValueMetaObject* const urlTemplate = GetParent();
 	const ibString prefix = urlTemplate != nullptr ? urlTemplate->GetName() : ibString();
-	if (GetHandler() == prefix + GetName()) {
+	if (GetHandler() == prefix + GetName())
 		m_propertyHandler->SetValue(prefix + newName);
-		if (ibValueMetaObjectHttpService* const service = GetService())
-			service->PrepareModule();
-	}
 	return ibValueMetaObject::OnRenameMetaObject(newName);
-}
-
-void ibValueMetaObjectHttpServiceMethod::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
-{
-	ibValueMetaObject::OnPropertyChanged(property, oldValue, newValue);
-	if (property == m_propertyHandler) {
-		if (ibValueMetaObjectHttpService* const service = GetService())
-			service->PrepareModule();
-	}
 }
 
 bool ibValueMetaObjectHttpServiceMethod::ReadData(const ibDataNode& node)

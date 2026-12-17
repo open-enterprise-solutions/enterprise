@@ -31,6 +31,7 @@ public:
 
 	//support icons
 	virtual ibPicture GetIcon() const;
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 	static ibPicture GetIconGroup();
 
 	// The role's access-policy module — session-global (manager-module

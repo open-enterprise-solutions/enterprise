@@ -298,7 +298,11 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 		for (const ibCtorObjectMetaType kind : g_eventSourceKinds) {
 			for (const ibCtorMetaValueType* so : metaData->GetListCtorsByType(kind)) {
 				const ibValueMetaObjectModuleBase* const module = so->GetEventModule();
-				if (module == nullptr || module->GetDefaultProcedureCount() == 0)
+				if (module == nullptr)
+					continue;
+				ibStandartProcedureList procedures;
+				module->GetStandartProcedures(procedures);
+				if (procedures.IsEmpty())
 					continue;
 				members.push_back(so->GetClassType());
 				// …and its family, the member's own id with the metaId left ANY — where its metaclass keeps one.

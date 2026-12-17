@@ -219,15 +219,19 @@ bool ibValueMetaObjectFormBase::PasteFormData()
 ibValueMetaObjectFormBase::ibValueMetaObjectFormBase(const ibString& name, const ibString& synonym, const ibString& comment) :
 	ibValueMetaObjectModuleBase(name, synonym, comment)
 {
-	//set default proc
-	SetDefaultProcedure(ibT("BeforeOpen"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	SetDefaultProcedure(ibT("OnOpen"), ibContentHelper::eProcedureHelper);
-	SetDefaultProcedure(ibT("BeforeClose"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	SetDefaultProcedure(ibT("OnClose"), ibContentHelper::eProcedureHelper);
+}
 
-	SetDefaultProcedure(ibT("OnReOpen"), ibContentHelper::eProcedureHelper);
-	SetDefaultProcedure(ibT("ChoiceProcessing"), ibContentHelper::eProcedureHelper, { { ibT("SelectedValue") }, { ibT("ChoiceSource") } });
-	SetDefaultProcedure(ibT("RefreshDisplay"), ibContentHelper::eProcedureHelper);
+// Its own events. What reaches a form from the object its main attribute holds the form adds itself, from its main
+// attribute as it stands (ibValueForm::GetStandartProcedures) — the form is what knows it.
+void ibValueMetaObjectFormBase::GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind) const
+{
+	list.SetDefaultProcedure(ibT("BeforeOpen"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+	list.SetDefaultProcedure(ibT("OnOpen"), ibContentHelper::eProcedureHelper);
+	list.SetDefaultProcedure(ibT("BeforeClose"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+	list.SetDefaultProcedure(ibT("OnClose"), ibContentHelper::eProcedureHelper);
+	list.SetDefaultProcedure(ibT("OnReOpen"), ibContentHelper::eProcedureHelper);
+	list.SetDefaultProcedure(ibT("ChoiceProcessing"), ibContentHelper::eProcedureHelper, { ibT("SelectedValue"), ibT("ChoiceSource") });
+	list.SetDefaultProcedure(ibT("RefreshDisplay"), ibContentHelper::eProcedureHelper);
 }
 
 

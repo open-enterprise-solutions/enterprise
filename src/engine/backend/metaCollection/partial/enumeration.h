@@ -68,6 +68,7 @@ public:
 	//get module object in compose object 
 	virtual const ibValueMetaObjectModule* GetObjectModule() const { return nullptr; }
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
 	//prepare menu for item
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items);

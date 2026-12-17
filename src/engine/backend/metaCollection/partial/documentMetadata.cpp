@@ -20,23 +20,30 @@
 
 ibValueMetaObjectDocument::ibValueMetaObjectDocument() : ibValueMetaObjectRecordDataRecorderRef()
 {
-	// BeforeWrite — 3-arg Document-specific signature (writeMode/
-	// postingMode). The other 5 common hooks are duplicated from the
-	// other MutableRef leaves; m_propertyObjectModule lives on each
-	// leaf so we register here instead of in the (no-field) base ctor.
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("BeforeWrite"),  ibContentHelper::eProcedureHelper, { ibT("Cancel"), ibT("WriteMode"), ibT("PostingMode") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("OnWrite"),      ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("BeforeDelete"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("OnDelete"),     ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("Filling"),      ibContentHelper::eProcedureHelper, { ibT("FillingData"), ibT("StandardProcessing") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("OnCopy"),       ibContentHelper::eProcedureHelper, { ibT("CopiedObject") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("Posting"),      ibContentHelper::eProcedureHelper, { ibT("Cancel"), ibT("PostingMode") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("UndoPosting"),  ibContentHelper::eProcedureHelper, { ibT("Cancel") });
-	(*m_propertyObjectModule)->SetDefaultProcedure(ibT("SetNewNumber"), ibContentHelper::eProcedureHelper, { ibT("Prefix"), ibT("StandardProcessing") });
-	
-	(*m_propertyManagerModule)->SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
-	(*m_propertyManagerModule)->SetDefaultProcedure(ibT("ChoiceDataGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("ChoiceData"), ibT("Parameters"), ibT("StandardProcessing") });
+}
 
+// The standard procedures it declares (ibValueMetaObject::GetStandartProcedures).
+void ibValueMetaObjectDocument::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Object || kind == ibStandartProcedureKind::Form) {
+		list.SetDefaultProcedure(ibT("BeforeWrite"),  ibContentHelper::eProcedureHelper, { ibT("Cancel"), ibT("WriteMode"), ibT("PostingMode") });
+		list.SetDefaultProcedure(ibT("OnWrite"),      ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("BeforeDelete"), ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("OnDelete"),     ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		if (kind == ibStandartProcedureKind::Form) {
+			list.SetDefaultProcedure(ibT("AfterWrite"), ibContentHelper::eProcedureHelper);   // the form's alone (#770)
+			return;
+		}
+		list.SetDefaultProcedure(ibT("Filling"),      ibContentHelper::eProcedureHelper, { ibT("FillingData"), ibT("StandardProcessing") });
+		list.SetDefaultProcedure(ibT("OnCopy"),       ibContentHelper::eProcedureHelper, { ibT("CopiedObject") });
+		list.SetDefaultProcedure(ibT("Posting"),      ibContentHelper::eProcedureHelper, { ibT("Cancel"), ibT("PostingMode") });
+		list.SetDefaultProcedure(ibT("UndoPosting"),  ibContentHelper::eProcedureHelper, { ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("SetNewNumber"), ibContentHelper::eProcedureHelper, { ibT("Prefix"), ibT("StandardProcessing") });
+	}
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
+		list.SetDefaultProcedure(ibT("ChoiceDataGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("ChoiceData"), ibT("Parameters"), ibT("StandardProcessing") });
+	}
 }
 
 ibValueMetaObjectDocument::~ibValueMetaObjectDocument()

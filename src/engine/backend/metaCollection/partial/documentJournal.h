@@ -196,6 +196,7 @@ public:
 	// The journal's own code: its Public methods are its manager's, beside Select and the forms, and its
 	// FormGetProcessing is asked whenever a form of the journal is got.
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const override { return m_propertyManagerModule->GetMetaObject(); }
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
 	// …and the module in the context menu, where every kind with modules offers them.
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items) override;

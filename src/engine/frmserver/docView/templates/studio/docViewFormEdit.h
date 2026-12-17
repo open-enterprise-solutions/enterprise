@@ -41,6 +41,8 @@ public:
 	// and said back with the view (State Chosen), as a composer's tab does; the module's Input and Change, the module's.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 	virtual ibProtocol::ibView::ibKind GetViewKind() const override { return ibProtocol::ibView::ibKind::FormDesigner; }
+	// The form it edits answers — with what its main attribute brings (ibValueForm::GetStandartProcedures).
+	virtual void GetStandartProcedures(ibStandartProcedureList& list) const override;
 
 	virtual ibValueForm* GetValueForm() const override { return m_valueForm; }
 	virtual bool IsStudioHost() const override { return true; }

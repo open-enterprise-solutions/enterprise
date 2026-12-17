@@ -16,7 +16,7 @@
 //
 // ⭐ BUILT ON THE PREDEFINED SCHEDULED JOB, which already pairs a metaobject with a MANAGER module of its own:
 // registered and compiled with the session's modules, so a handler calls shared modules like any other code
-// and is debugged as any module is. The service module is prepared with one function per method, named by
+// and is debugged as any module is. The service module is offered one function per method, named by
 // its Handler and taking Request — what the module editor offers, as an event handler's procedure is offered.
 //
 // ⭐ A TEMPLATE IS SEGMENTS, each one of three: a literal (`Transfer`), a parameter (`{id}` — one segment,
@@ -76,10 +76,11 @@ public:
 	// itself), and the parameters it gives are put in `parameters` in the template's order. Null: none matches.
 	const ibValueMetaObjectUrlTemplate* FindTemplate(const ibString& path, std::vector<std::pair<ibString, ibString>>& parameters) const;
 
-	// The module prepared with one function per method of the service, named by its Handler.
-	void PrepareModule();
 
 	// The child it hosts — a URL template.
+	// ONE FUNCTION PER METHOD, named by its Handler (metaHttpServiceObject.cpp).
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
+
 	virtual ibClassId ResolveChild(const ibClassId& clsid) const override {
 		return clsid == g_metaUrlTemplateCLSID ? clsid : 0;
 	}
@@ -189,9 +190,6 @@ public:
 	// The function of the service module that answers it.
 	ibString GetHandler() const { return m_propertyHandler->GetValueAsString(); }
 
-	// The service it belongs to — its template's owner.
-	ibValueMetaObjectHttpService* GetService() const;
-
 	// Hosts no children.
 	virtual ibClassId ResolveChild(const ibClassId&) const override { return 0; }
 
@@ -206,7 +204,6 @@ public:
 	// the function of the name it was born with.
 	virtual bool OnRenameMetaObject(const ibString& newName) override;
 	// …and a new Handler prepares the module for it.
-	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 
 protected:
 

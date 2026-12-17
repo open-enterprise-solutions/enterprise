@@ -26,10 +26,16 @@ ibPropertyChoiceMode ibPropertyJournalDocuments::GetValueList(ibPropertyChoiceLi
 
 ibValueMetaObjectDocumentJournal::ibValueMetaObjectDocumentJournal() : ibValueMetaObjectGenericData()
 {
-	(*m_propertyManagerModule)->SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
-
 	// After the properties it reads: a journal is never without its reading, a journal of nothing has one too.
 	m_queryable = std::make_shared<ibDocumentJournalQueryable>(this);
+}
+
+// The standard procedures it declares (ibValueMetaObject::GetStandartProcedures).
+void ibValueMetaObjectDocumentJournal::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
+	}
 }
 
 ibValueMetaObjectDocumentJournal::~ibValueMetaObjectDocumentJournal()

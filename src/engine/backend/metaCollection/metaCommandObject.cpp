@@ -14,10 +14,16 @@
 ibValueMetaObjectCommand::ibValueMetaObjectCommand(const ibString& name, const ibString& synonym, const ibString& comment)
 	: ibValueMetaObject(name, synonym, comment)
 {
-	// One handler shape for object and general commands (docs/private/command-arc.md §6):
-	//   Procedure CommandProcessing(CommandParameter, ExecuteParameters)
-	(*m_propertyCommandModule)->SetDefaultProcedure(ibT("CommandProcessing"), ibContentHelper::eProcedureHelper,
-		{ ibT("CommandParameter"), ibT("ExecuteParameters") });
+}
+
+// One handler shape for object and general commands (docs/private/command-arc.md §6):
+//   Procedure CommandProcessing(CommandParameter, ExecuteParameters)
+void ibValueMetaObjectCommand::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("CommandProcessing"), ibContentHelper::eProcedureHelper,
+			{ ibT("CommandParameter"), ibT("ExecuteParameters") });
+	}
 }
 
 //***********************************************************************

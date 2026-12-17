@@ -614,6 +614,16 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   on one of them prints its lines, a group's under it. The tables are `DynamicListFilter`, `DynamicListSort`,
   `DynamicListGrouping` and `ValueTableFilter`, `ValueTableSort`, `ValueTableGrouping`; a tabular section's are not
   offered yet. The protocol's request 22 `FieldChoice` is the field tree alone.
+- **An open form hears its object's write and deletion.** Right after the object's `BeforeWrite`, `OnWrite`,
+  `BeforeDelete` and `OnDelete`, the procedure of the same name in the module of the form that shows that object runs,
+  with the same arguments: its `Cancel` stops the write or rolls it back as the object's does. Once the write is
+  durable, the form's `AfterWrite` runs — the form's alone: the object has no event after its write. In the
+  designer a form's *Procedures and functions* offer its own events and, over them, those its main attribute's object
+  declares for the form — asked of the form being edited, so a main attribute just changed is the one answered (#770).
+- **The designer's *Procedures and functions* window** shows every row with the picture of a procedure or a function —
+  those the module has in bold, the handlers not written yet in grey — fills its column without a horizontal
+  scrollbar, and resizes. *Sort* no longer fails, and OK after it opens or writes the row picked rather than the one
+  that stood there before the sort.
 - **Where a button's picture stands, a button as a tile, a button as a hyperlink.** A button's new `PictureLocation`
   puts its picture on the left (`Auto`, `Left`) or the right of its caption, or makes it a tile (`Tile`): the picture
   large over the caption and the new `Note` under them - a price, a count, a state - the button filling what its

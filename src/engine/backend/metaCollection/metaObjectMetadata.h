@@ -137,6 +137,7 @@ public:
 public:
 
 	virtual const ibValueMetaObjectModule* GetObjectModule() const { return m_propertyModuleApplication->GetMetaObject(); }
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
 	// The session module — where SetSessionParameters lives. Null-safe by the same
 	// rule as the application module: an application that declares no session

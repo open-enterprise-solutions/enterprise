@@ -267,6 +267,14 @@ bool ibFormDesignView::LoadForm()
 	return true;
 }
 
+void ibFormDesignView::GetStandartProcedures(ibStandartProcedureList& list) const
+{
+	if (m_valueForm == nullptr)   // its form did not load (LoadForm): the module's own
+		ibModuleTextView::GetStandartProcedures(list);
+	else
+		m_valueForm->GetStandartProcedures(list);
+}
+
 bool ibFormDesignView::LoadForm(const ibDataNode& node)
 {
 	if (m_valueForm == nullptr)

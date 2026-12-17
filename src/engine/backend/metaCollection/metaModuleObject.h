@@ -6,13 +6,6 @@
 #include "core/serialize/dataBuilder.h"   // ibDataNode — holder serializes its metaobject's node
 #include "protocol/protocolStudio.h"            // ibProtocol::ibSchema::ibProperties::Object — what the holder's link opens
 
-enum ibContentHelper {
-	eProcedureHelper = 1,
-	eFunctionHelper,
-
-	eUnknownHelper = 100
-};
-
 #pragma region _property_
 //base property for "inner module"
 template <typename T>
@@ -143,6 +136,10 @@ class BACKEND_API ibValueMetaObjectModuleBase : public ibValueMetaObject, public
 	virtual ibString GetDocPath() const override { return ibValueMetaObject::GetDocPath(); }
 	virtual ibString GetFileName() const override { return ibValueMetaObject::GetFileName(); }
 
+	// Its owner's, asked as what it is — a manager's module or an object's; a common module is offered nothing
+	// (ibValueMetaObject::GetStandartProcedures).
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind = ibStandartProcedureKind::Object) const override;
+
 protected:
 
 	// The shared half: say that whatever was built from this text is stale. Called by every
@@ -152,58 +149,13 @@ protected:
 
 public:
 
-	//set default procedures
-	void SetDefaultProcedure(const ibString& procName, const ibContentHelper& contentHelper, std::vector<ibString> args = {});
-
-	// Register a default FUNCTION-shaped handler (helper kind eFunctionHelper, so the handler may
-	// `Return` a value) — the function-side sibling of SetDefaultProcedure.
-	void SetDefaultFunction(const ibString& funcName, std::vector<ibString> args = {});
-
-	size_t GetDefaultProcedureCount() const {
-		return m_contentHelper.size();
-	}
-
-	ibString GetDefaultProcedureName(size_t idx) const {
-		if (idx > m_contentHelper.size())
-			return ibEmptyString;
-
-		auto it = m_contentHelper.begin();
-		std::advance(it, idx);
-		return it->first;
-	}
-
-	ibContentHelper GetDefaultProcedureType(size_t idx) const {
-		if (idx > m_contentHelper.size())
-			return ibContentHelper::eUnknownHelper;
-		auto it = m_contentHelper.begin();
-		std::advance(it, idx);
-		return it->second.m_contentType;
-	}
-
-	std::vector<ibString> GetDefaultProcedureArgs(size_t idx) const {
-		if (idx > m_contentHelper.size())
-			return std::vector<ibString>();
-		auto it = m_contentHelper.begin();
-		std::advance(it, idx);
-		return it->second.m_args;
-	}
-
-	// Forget them all — for an owner whose procedures follow a choice made later: an event handler
-	// offers the procedure of the event it is set to, and only that one.
-	void ClearDefaultProcedures() { m_contentHelper.clear(); }
-
 	virtual bool IsSharedModule() const override { return false; }
 	virtual bool IsGlobalModule() const override { return false; }
 	virtual bool IsPrivilegedModule() const { return false; }
 
-private:
-
-	struct CContentData {
-		ibContentHelper m_contentType;
-		std::vector<ibString> m_args;
-	};
-
-	std::map<ibString, CContentData> m_contentHelper;
+	// Manager-module flag — true on ibValueMetaObjectManagerModule alone. Replaces the explicit managerModule
+	// argument that was passed to mm->AddSharedModule.
+	virtual bool IsManagerModule() const { return false; }
 };
 
 class BACKEND_API ibValueMetaObjectModule : public ibValueMetaObjectModuleBase {
@@ -285,11 +237,6 @@ public:
 	virtual bool IsPrivilegedModule() const {
 		return m_propertyPrivilegedModule->GetValueAsBoolean() && !IsGlobalModule();
 	}
-
-	// Manager-module flag — false on plain shared module, true on
-	// ibValueMetaObjectManagerModule. Replaces the explicit managerModule
-	// argument that was passed to mm->AddSharedModule.
-	virtual bool IsManagerModule() const { return false; }
 
 	/**
 	* Property events

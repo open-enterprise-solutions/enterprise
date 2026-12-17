@@ -304,6 +304,11 @@ void ibValueRecordDataObjectRef::CommitWriteScope(ibConnectionScope& scope, ibWr
 		else           valueForm->NotifyChange(GetSourceReference());
 	}
 	m_objModified = false;
+
+	// ⭐ AND THE FORM THAT SHOWS IT HEARS IT WAS WRITTEN (#770): AfterWrite, once the row is durable and the form told.
+	// The form's alone — the object has no event after its write, and does not know of this one.
+	if (valueForm != nullptr)
+		valueForm->ExecAsEvent(ibT("AfterWrite"));
 }
 
 void ibValueRecordDataObjectRef::CommitDeleteScope(ibConnectionScope& scope,

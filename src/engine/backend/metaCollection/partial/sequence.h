@@ -195,6 +195,7 @@ public:
 	// about the border beside GetBorder / SetBorder.
 	virtual const ibValueMetaObjectModule* GetObjectModule() const override { return m_propertyObjectModule->GetMetaObject(); }
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const override { return m_propertyManagerModule->GetMetaObject(); }
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
 	// …and the two of them in the context menu, where every kind with modules offers them.
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items) override;

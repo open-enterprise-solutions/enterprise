@@ -17,7 +17,14 @@
 
 ibValueMetaObjectDataTool::ibValueMetaObjectDataTool() : ibValueMetaObjectRecordDataExt()
 {
-	(*m_propertyManagerModule)->SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
+}
+
+// The standard procedures it declares (ibValueMetaObject::GetStandartProcedures).
+void ibValueMetaObjectDataTool::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("FormGetProcessing"), ibContentHelper::eProcedureHelper, { ibT("Form"), ibT("Cancel") });
+	}
 }
 
 ibValueMetaObjectDataTool::~ibValueMetaObjectDataTool()

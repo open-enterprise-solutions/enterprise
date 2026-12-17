@@ -338,15 +338,16 @@ public:
 		// kind that grows a handler tomorrow answers here without this verb being touched.
 		std::vector<ibDataValue> handlers;
 
-		for (size_t idx = 0; idx < module->GetDefaultProcedureCount(); ++idx) {
+		ibStandartProcedureList procedures;
+		module->GetStandartProcedures(procedures);
+		for (const ibStandartProcedure& procedure : procedures) {
 
-			const ibString name = module->GetDefaultProcedureName(idx);
+			const ibString& name = procedure.m_name;
 			if (name.IsEmpty())
 				continue;
 
-			const std::vector<ibString> args = module->GetDefaultProcedureArgs(idx);
-			const bool isFunction =
-				module->GetDefaultProcedureType(idx) == ibContentHelper::eFunctionHelper;
+			const std::vector<ibString>& args = procedure.m_args;
+			const bool isFunction = procedure.m_contentType == ibContentHelper::eFunctionHelper;
 
 			// The CALL FORM, not the name alone: the argument list is part of the contract, and a
 			// handler declared with the wrong arity is as unreachable as one misnamed.

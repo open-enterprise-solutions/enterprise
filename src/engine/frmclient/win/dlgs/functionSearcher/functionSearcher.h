@@ -12,7 +12,7 @@
 class ibTabDocument;
 class ibCodeEditor;
 
-#include <map>
+#include <vector>
 
 struct ibFunctionList : public ibDialog
 {
@@ -28,13 +28,16 @@ struct ibFunctionList : public ibDialog
 	ibTabDocument *m_docModule;
 	ibCodeEditor *m_codeEditor;
 
-	struct offset_proc_t {
-		int m_line;
-		int m_offset;
+	// One procedure or function of the list — an item's data is its index in m_rows, which no order of the list moves.
+	struct ibProcedureRow {
+		wxString m_name;
+		int m_image;       // a procedure's or a function's picture
+		int m_line;        // where it starts, from 1; not written yet: the line it will be written after
+		int m_offset;      // its lines; wxNOT_FOUND: not written yet
+		wxString m_args;   // not written yet: its parameters, as a template writes them
 	};
 
-	std::map<long, offset_proc_t> m_aOffsets;
-	std::map<long, wxString> m_aArgs;   // a handler not written yet: its parameters, as a template writes them
+	std::vector<ibProcedureRow> m_rows;   // as the module has them, the handlers not written yet after
 
 public:
 
@@ -44,6 +47,10 @@ public:
 	void OnButtonCancel(wxCommandEvent &event);
 	void OnCheckBoxSort(wxCommandEvent &event);
 	void OnItemSelected(wxListEvent &event);
+
+private:
+
+	void FillList();
 };
 
 #endif // !defined(_FUNCTIONLIST_H__)

@@ -458,6 +458,27 @@ ibFormAttributeValue* ibValueForm::GetMainAttribute() const
 	return nullptr;
 }
 
+// ⭐ WHAT ITS MODULE IS OFFERED (#770), asked of the form as it stands: its metaobject's own events and, over them, what
+// reaches a form from the object its main attribute holds — that object's owner declares it (ibStandartProcedureKind::
+// Form). Only an object is written, so a reference, a list or a number brings nothing. Collected here, on the question,
+// so a main attribute the designer has just changed — or its type — is the one answered.
+void ibValueForm::GetStandartProcedures(ibStandartProcedureList& list) const
+{
+	const ibValueMetaObjectFormBase* const creator = GetFormMetaObject();
+	if (creator == nullptr)
+		return;
+	creator->GetStandartProcedures(list);
+	const ibFormAttributeValue* const main = GetMainAttribute();
+	if (main == nullptr)
+		return;
+	for (const ibClassId& clsid : main->GetTypeDesc().GetClsidList()) {
+		if (!IsObject(clsid))
+			continue;
+		if (const ibValueMetaObject* const object = creator->GetMetaData()->FindAnyObjectByFilter(clsid_appMetaId(clsid)))
+			object->GetStandartProcedures(list, ibStandartProcedureKind::Form);
+	}
+}
+
 void ibValueForm::SetMainAttribute(ibFormAttributeValue* entry)
 {
 	// The source flows to whoever is main. entry == nullptr CLEARS main entirely (no attribute is

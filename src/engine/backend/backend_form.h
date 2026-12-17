@@ -132,6 +132,12 @@ public:
 
 	virtual void NotifyChoice(ibValue& vSelected) = 0;
 
+	// ⭐ AN EVENT OF THE OBJECT, HEARD BY ITS FORM (#770): the object's write and deletion raise each of their events in
+	// the form that shows it too, right after the object's own and with the same arguments — a `Cancel` the form sets
+	// is the one the write reads, and a procedure that declares fewer takes the first ones. The procedure of the form's
+	// module of that name; none, nothing.
+	virtual void ExecAsEvent(const ibString& strEventName, ibValue** paParams, const long lSizeArray) const = 0;
+
 	//form event
 	virtual void ActivateForm() = 0;
 	virtual void UpdateForm() = 0;
@@ -166,6 +172,13 @@ public:
 	// Its first reader is the list's Add: a row created in a list narrowed to one owner must be born
 	// with that owner, or it vanishes from the list the moment it is written.
 	virtual const ibFormRequest& GetFormRequest() const = 0;
+
+	// The same, called as the object calls its own event: `valueForm->ExecAsEvent(ibT("OnWrite"), cancel)`.
+	template <typename... Types>
+	void ExecAsEvent(const ibString& strEventName, Types&&... args) const {
+		ibValue* paParams[] = { &args..., nullptr };
+		ExecAsEvent(strEventName, paParams, static_cast<long>(sizeof...(args)));
+	}
 };
 
 // ----------------------------------------------------------------------------

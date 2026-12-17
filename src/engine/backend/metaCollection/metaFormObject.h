@@ -122,6 +122,9 @@ public:
 	*/
 	virtual ibFormType GetTypeForm() const = 0;
 
+	// Its own events; the form adds what reaches it from its main attribute (ibValueForm::GetStandartProcedures).
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind = ibStandartProcedureKind::Object) const override;
+
 	//prepare menu for item
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items);
 };

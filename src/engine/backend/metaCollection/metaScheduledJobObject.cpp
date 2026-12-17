@@ -19,10 +19,16 @@
 ibValueMetaObjectScheduledJob::ibValueMetaObjectScheduledJob(const ibString& name, const ibString& synonym, const ibString& comment)
 	: ibValueMetaObject(name, synonym, comment)
 {
-	// One handler shape, shared with the parameterized kind — which passes the job's own reference
-	// as the single argument. Keeping the NAME identical is what lets the two kinds be described,
-	// documented and debugged as one thing.
-	(*m_propertyJobModule)->SetDefaultProcedure(ibT("JobProcessing"), ibContentHelper::eProcedureHelper);
+}
+
+// One handler shape, shared with the parameterized kind — which passes the job's own reference
+// as the single argument. Keeping the NAME identical is what lets the two kinds be described,
+// documented and debugged as one thing.
+void ibValueMetaObjectScheduledJob::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
+{
+	if (kind == ibStandartProcedureKind::Manager) {
+		list.SetDefaultProcedure(ibT("JobProcessing"), ibContentHelper::eProcedureHelper);
+	}
 }
 
 //***********************************************************************

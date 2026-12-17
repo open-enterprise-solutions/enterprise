@@ -197,6 +197,7 @@ public:
 
 	//get module object in compose object
 	virtual const ibValueMetaObjectModule* GetObjectModule() const { return m_propertyModule->GetMetaObject(); }
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
 	//create empty object
 	virtual ibValuePtr<ibValueRecordDataObjectConstant> CreateRecordDataObjectValue() const;

@@ -252,6 +252,56 @@ struct ibMetaMenuItem {
 		: m_kind(ibMetaMenuKind::Editor), m_name(name), m_caption(caption), m_id(id), m_picture(picture) {}
 };
 
+// A procedure or a function a module is offered.
+enum ibContentHelper {
+	eProcedureHelper = 1,
+	eFunctionHelper,
+
+	eUnknownHelper = 100
+};
+
+// ONE STANDARD PROCEDURE: a handler a module may have — its name, whether it is a procedure or a function, and its
+// parameters as a template writes them.
+struct ibStandartProcedure {
+	ibString m_name;
+	ibContentHelper m_contentType = ibContentHelper::eProcedureHelper;
+	std::vector<ibString> m_args;
+};
+
+// THE STANDARD PROCEDURES A METAOBJECT DECLARES (ibValueMetaObject::GetStandartProcedures), in the order declared, each
+// name once: a second of the same name takes the first one's place.
+class ibStandartProcedureList {
+public:
+
+	void SetDefaultProcedure(const ibString& name, const ibContentHelper& contentType, std::vector<ibString> args = {}) {
+		for (ibStandartProcedure& procedure : m_procedures) {
+			if (procedure.m_name == name) {
+				procedure = { name, contentType, std::move(args) };
+				return;
+			}
+		}
+		m_procedures.push_back({ name, contentType, std::move(args) });
+	}
+
+	// A FUNCTION-shaped one — its handler may `Return` a value.
+	void SetDefaultFunction(const ibString& name, std::vector<ibString> args = {}) {
+		SetDefaultProcedure(name, ibContentHelper::eFunctionHelper, std::move(args));
+	}
+
+	bool IsEmpty() const { return m_procedures.empty(); }
+
+	std::vector<ibStandartProcedure>::const_iterator begin() const { return m_procedures.begin(); }
+	std::vector<ibStandartProcedure>::const_iterator end() const { return m_procedures.end(); }
+
+private:
+
+	std::vector<ibStandartProcedure> m_procedures;
+};
+
+// WHO ASKS a metaobject for its standard procedures: its object module (the full set), its manager module, or a form
+// whose main attribute is its object (what reaches that form).
+enum class ibStandartProcedureKind { Object, Manager, Form };
+
 class BACKEND_API ibValueMetaObject :
 
 	public ibValueDynamicMembers,
@@ -649,6 +699,11 @@ public:
 	// to this row (the application root, a shared-attribute copy: neither can be created or
 	// deleted where it sits). It is not "I drew my own menu"; it never was.
 	virtual bool CollectContextMenu(std::vector<ibMetaMenuItem>& items) { return false; }
+
+	// ⭐ THE ONE PLACE ITS STANDARD PROCEDURES ARE DECLARED — what a module of it is offered: the studio's "Procedures
+	// and functions", MCP's `handlers`, an event subscription's events. `kind` says who asks: its object module (the
+	// full set), its manager module, or a form whose main attribute is its object (what reaches that form).
+	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind = ibStandartProcedureKind::Object) const {}
 
 	// ⚠ THE REMAINDER, AND IT IS TWO. `EditPredefinedValues` and `EditHomePage` open a MODAL DIALOG
 	// rather than a document, so there is no metaobject for an item to carry — the module in

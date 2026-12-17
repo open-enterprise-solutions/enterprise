@@ -342,7 +342,8 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
 
 	const ibString& tableName = m_metaObject->GetPhysicalTableName();
-	// Told afterwards if there is anybody to tell — see ibFormToNotify (backend_form.h).
+	// Told afterwards if there is anybody to tell, and hears the write as an object's form does (#770) — see
+	// ibFormToNotify (backend_form.h).
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 
 	scope.SafeBeginTransaction();
@@ -375,6 +376,8 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeWrite"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel);
 		if (cancel.GetBoolean()) {
 			rollback();
 			ibBackendException::Error(_("Constant '%s': writing cancelled by the BeforeWrite handler"),
@@ -410,6 +413,8 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("OnWrite"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("OnWrite"), cancel);
 		if (cancel.GetBoolean()) {
 			rollback();
 			ibBackendException::Error(_("Constant '%s': writing cancelled by the OnWrite handler"),
@@ -422,7 +427,10 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 
 	m_metaObject->OnAfterValueWrite();
 
-	if (valueForm != nullptr) valueForm->NotifyChange(GetValue());
+	if (valueForm != nullptr) {
+		valueForm->NotifyChange(GetValue());
+		valueForm->ExecAsEvent(ibT("AfterWrite"));   // the form's alone, once the value is durable (#770)
+	}
 
 	return true;
 }

@@ -59,10 +59,12 @@ std::map<ibString, ibValueMetaObjectEventHandler::ibSourceEvent> ibValueMetaObje
 
 			std::map<ibString, ibSourceEvent> own;
 			if (const ibValueMetaObjectModuleBase* const module = type->GetEventModule()) {
-				for (size_t idx = 0; idx < module->GetDefaultProcedureCount(); idx++) {
-					ibSourceEvent& event = own[module->GetDefaultProcedureName(idx)];
-					event.m_kind = module->GetDefaultProcedureType(idx);
-					event.m_args = module->GetDefaultProcedureArgs(idx);
+				ibStandartProcedureList procedures;
+				module->GetStandartProcedures(procedures);
+				for (const ibStandartProcedure& procedure : procedures) {
+					ibSourceEvent& event = own[procedure.m_name];
+					event.m_kind = procedure.m_contentType;
+					event.m_args = procedure.m_args;
 				}
 			}
 
@@ -91,18 +93,14 @@ bool ibValueMetaObjectEventHandler::FillEventList(ibPropertyList* prop)
 	return true;
 }
 
-void ibValueMetaObjectEventHandler::PrepareModule()
+// ONE PROCEDURE, the one the chosen event takes — a handler is about one event, and offering the others would invite
+// code the platform never calls. The chosen one among the events the source raises, by the number the property keeps:
+// none chosen (ibNOT_FOUND) or one the source no longer raises finds nothing. Asked as it is now, so the list follows
+// the source and the event with nothing kept in step.
+void ibValueMetaObjectEventHandler::GetStandartProcedures(ibStandartProcedureList& list, const ibStandartProcedureKind kind) const
 {
-	ibValueMetaObjectManagerModule* const module = m_propertyHandlerModule->GetMetaObject();
-	if (module == nullptr)
+	if (kind != ibStandartProcedureKind::Manager)
 		return;
-
-	// ONE PROCEDURE, the one the chosen event takes — a handler is about one event, and offering the
-	// others would invite code the platform never calls.
-	module->ClearDefaultProcedures();
-
-	// The chosen one among the events the source raises, by the number the property keeps: none chosen
-	// (ibNOT_FOUND) or one the source no longer raises finds nothing, and the module stays empty.
 	const std::int64_t id = m_propertyEvent->GetValueAsInteger();
 	for (const auto& event : GetSourceEvents()) {
 		if (EventId(event.first) != id)
@@ -110,17 +108,15 @@ void ibValueMetaObjectEventHandler::PrepareModule()
 		std::vector<ibString> args = { ibT("Source") };
 		args.insert(args.end(), event.second.m_args.begin(), event.second.m_args.end());
 		if (event.second.m_kind == ibContentHelper::eFunctionHelper)
-			module->SetDefaultFunction(event.first, args);
+			list.SetDefaultFunction(event.first, args);
 		else
-			module->SetDefaultProcedure(event.first, ibContentHelper::eProcedureHelper, args);
+			list.SetDefaultProcedure(event.first, ibContentHelper::eProcedureHelper, args);
 		return;
 	}
 }
 
 void ibValueMetaObjectEventHandler::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
 {
-	if (property == m_propertySource || property == m_propertyEvent)
-		PrepareModule();
 	ibValueMetaObject::OnPropertyChanged(property, oldValue, newValue);
 }
 
@@ -171,10 +167,6 @@ bool ibValueMetaObjectEventHandler::OnAfterRunMetaObject(int flags)
 		return false;
 	if (!ibValueMetaObject::OnAfterRunMetaObject(flags))
 		return false;
-
-	// The procedure follows the loaded choice — prepared HERE, not on load: its arguments are asked of the
-	// source's types, and a handler (a common object) is loaded before the objects whose events it handles.
-	PrepareModule();
 	return true;
 }
 

@@ -658,10 +658,6 @@ int ibValueMetaObjectRecordDataEnumRef::CompareDataValues(const ibValueDataObjec
 
 ibValueMetaObjectRecordDataMutableRef::ibValueMetaObjectRecordDataMutableRef() : ibValueMetaObjectRecordDataRef()
 {
-	// m_propertyObjectModule is declared on the leaf metaobjects
-	// (Catalog / Document / ChartOf*) and isn't visible from this
-	// base ctor — common-default SetDefaultProcedure registration
-	// stays in each leaf's own ctor where the field is in scope.
 }
 
 ibValueMetaObjectRecordDataMutableRef::~ibValueMetaObjectRecordDataMutableRef()
@@ -2966,8 +2962,8 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 	if (!BeginWriteScope(scope)) return true;
 	ibWriteScope objectScope(*this);   // a refusal below leaves the object as it was (commonObject.h)
 
-	// Asked only so an OPEN window can be told afterwards — see ibFormToNotify (backend_form.h).
-	// A server has none, and that is not a reason for a write to fail.
+	// Asked so an OPEN window hears the write — each event after the object's (#770) — and is told afterwards: see
+	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a write to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 	const bool newObject = IsNewObject();
 	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): it takes no code — an empty one stays empty — and
@@ -2985,6 +2981,8 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeWrite"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
 	}
@@ -3006,6 +3004,8 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("OnWrite"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("OnWrite"), cancel);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the OnWrite handler"));
 	}
@@ -3033,13 +3033,15 @@ bool ibValueRecordDataObjectHierarchyRef::DeleteObject()
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 	if (!BeginDeleteScope(scope)) return true;
 
-	// Asked only so an OPEN window can be told afterwards — see ibFormToNotify (backend_form.h).
-	// A server has none, and that is not a reason for a write to fail.
+	// Asked so an OPEN window hears the deletion — each event after the object's (#770) — and is told afterwards: see
+	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a deletion to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeDelete"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("BeforeDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
 			ibBackendException::Error(_("%s: deletion cancelled by the BeforeDelete handler"),
@@ -3057,6 +3059,8 @@ bool ibValueRecordDataObjectHierarchyRef::DeleteObject()
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("OnDelete"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("OnDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
 			ibBackendException::Error(_("%s: deletion cancelled by the OnDelete handler"),
@@ -3392,8 +3396,8 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	if (!BeginWriteScope(scope)) return true;
 	ibWriteScope objectScope(*this);   // a refusal below leaves the recorder as it was, posted mark included (commonObject.h)
 
-	// Asked only so an OPEN window can be told afterwards — see ibFormToNotify (backend_form.h).
-	// A server has none, and that is not a reason for a write to fail.
+	// Asked so an OPEN window hears the write — each event after the object's (#770) — and is told afterwards: see
+	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a write to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 	const bool newObject = IsNewObject();
 
@@ -3418,6 +3422,8 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		ibValue writeModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(writeMode);
 		ibValue postingModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentPostingMode>(postingMode);
 		ExecAsEvent(ibT("BeforeWrite"), cancel, writeModeValue, postingModeValue);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel, writeModeValue, postingModeValue);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
 		if (!load) {
@@ -3528,6 +3534,8 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("OnWrite"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("OnWrite"), cancel);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the OnWrite handler"));
 	}
@@ -3586,14 +3594,16 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 	if (!BeginDeleteScope(scope)) return true;
 
-	// Asked only so an OPEN window can be told afterwards — see ibFormToNotify (backend_form.h).
-	// A server has none, and that is not a reason for a write to fail.
+	// Asked so an OPEN window hears the deletion — each event after the object's (#770) — and is told afterwards: see
+	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a deletion to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 
 	// Stage-named failures, as on the write path: a delete that stops has a reason and a place.
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeDelete"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("BeforeDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
 			ibBackendException::Error(_("%s: deletion cancelled by the BeforeDelete handler"),
@@ -3620,6 +3630,8 @@ bool ibValueRecordDataObjectRecorderRef::DeleteObject()
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("OnDelete"), cancel);
+		if (valueForm != nullptr)
+			valueForm->ExecAsEvent(ibT("OnDelete"), cancel);
 		if (cancel.GetBoolean()) {
 			scope.SafeRollBackTransaction();
 			ibBackendException::Error(_("%s: deletion cancelled by the OnDelete handler"),
