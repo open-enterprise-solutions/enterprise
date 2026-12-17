@@ -3436,8 +3436,8 @@ TEST_F(BuiltInRuntime, AModuleVarAfterAPipelineLambda) {
 	// land in the dispatcher's default, since OPER_SET / OPER_SETCONST have no
 	// case of their own outside a call's argument loop.
 	if (!bRan) {
-		if (auto* state = ibSession::GetPUState())
-			std::printf("raised at opcode %ld\n", (long)state->m_errorPlace.m_errorLine);
+		if (auto* state = ibSession::GetPUState(); state != nullptr && !state->m_errorPlace.IsEmpty())
+			std::printf("raised at op %d, line %u\n", (int)state->m_errorPlace.m_unit->m_numOper, state->m_errorPlace.m_unit->m_numLine);
 	}
 
 	ASSERT_TRUE(bRan) << strError.ToStdString();
@@ -4804,6 +4804,53 @@ TEST_F(FormRuntime, AFormEventsFailureInsideARunIsSaid) {
 	ASSERT_TRUE(unit.GetPropVal(wxT("after"), v));
 	EXPECT_NE(v.GetInteger(), 7) << "the caller stopped at the form";
 	EXPECT_EQ(reported.m_seen.size(), 1u) << "said once";
+}
+
+// A value that runs a module of its OWN, as an object of the application does: compiled, run and gone with it.
+class OwnModuleRunner : public ibValue {
+public:
+	OwnModuleRunner() : ibValue(ibValueTypes::TYPE_VALUE, false) {}
+	long FindProp(const ibString& strPropName) const override {
+		return strPropName.IsSameAs(wxT("Built"), false) ? 0 : wxNOT_FOUND;
+	}
+	bool GetPropVal(const long, ibValue& pvarPropVal) override {
+		ibCompileCode own(wxT("own"), wxT("memory"), false);
+		own.Compile(wxT("var s = New Structure(\"A\", 1);\ns = s[\"No\"];\n"));
+		const auto unit = std::make_shared<ibProcUnit>();
+		ibByteBinder binder = own.CreateBinder();
+		unit->Execute(own.m_cByteCode, binder);   // throws: the module is gone before the caller's frame hears it
+		pvarPropVal = true;
+		return true;
+	}
+};
+
+// THE FAILURE IS SAID FROM WHERE IT HAPPENED, THOUGH THE MODULE IT HAPPENED IN IS GONE (#850). The outermost frame says
+// it, and an object's module dies with the frame that held the object: the place kept a pointer into its bytecode, and
+// the server fell reading it.
+TEST_F(BuiltInRuntime, AFailureInAModuleGoneByTheReportIsSaid) {
+	ibSession session(wxT("gone-module"), ibSessionKind::Workspace);
+	ibSessionScope scope(&session);
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_CES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibValuePtr<OwnModuleRunner> object(new OwnModuleRunner());
+	ibCompileCode caller(wxT("caller"), wxT("memory"), false);
+	caller.AddContextVariable(wxT("Object"), object, false);
+	ASSERT_TRUE(TryCompile(caller, wxT("function Build() { return Object.Built; }\nvar r = Build();\n")));
+
+	ReportedFailures reported;
+	const auto unitHolder = std::make_shared<ibProcUnit>();
+	ibString error;
+	EXPECT_FALSE(RunBound(caller, *unitHolder, error));
+	EXPECT_EQ(error, wxT("Key 'No' not found!"));
+	ASSERT_EQ(reported.m_seen.size(), 1u) << "said once";
+	EXPECT_EQ(reported.m_seen.front().m_moduleName, wxT("own")) << "of the module it happened in";
+	EXPECT_EQ(reported.m_seen.front().m_line, 2u);
 }
 
 // A module adds an attribute to its open form — a value table of columns a file decides, a flag — through

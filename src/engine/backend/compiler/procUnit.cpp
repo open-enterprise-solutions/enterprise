@@ -286,6 +286,11 @@ IB_FORCEINLINE const ibValue& ResolveRead(int slot, int idx,
 //*                                              support error place                                           *
 //**************************************************************************************************************
 
+void ibErrorPlace::Set(const ibByteUnit& unit)
+{
+	m_unit = std::make_shared<const ibByteUnit>(unit);
+}
+
 void ibProcUnit::Reset()
 {
 	delete[] m_ppArrayContext;
@@ -1212,8 +1217,7 @@ IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarR
 	// (An evaluation says it at every frame; the first said it, and the place it said it from is gone.)
 	const auto report = [&](const ibCoreException& err) {
 		if ((evalMode || state->GetCountRunContext() == state->m_runContextBase + 1) && !state->m_errorPlace.IsEmpty()) {
-			const ibErrorPlace& place = state->m_errorPlace;
-			ibBackendException::ProcessError(err, place.m_byteCode->m_listCode[place.m_errorLine]);
+			ibBackendException::ProcessError(err, *state->m_errorPlace.m_unit);
 			state->m_errorPlace.Reset();
 		}
 	};
@@ -2570,7 +2574,7 @@ start_label:
 		if (!err.IsErrorPlaced()) {
 			const ibByteUnit& unit = m_pByteCode->m_listCode[lCodeLine];
 			err.SetErrorPlace(unit.m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
-			state->m_errorPlace.Set(m_pByteCode, lCodeLine);
+			state->m_errorPlace.Set(unit);
 		}
 		report(err);
 		propagate = std::current_exception();
@@ -2582,7 +2586,7 @@ start_label:
 			goto start_label;
 
 		if (state->m_errorPlace.IsEmpty())
-			state->m_errorPlace.Set(m_pByteCode, lCodeLine);
+			state->m_errorPlace.Set(m_pByteCode->m_listCode[lCodeLine]);
 		report(err);
 		propagate = std::current_exception();
 	}

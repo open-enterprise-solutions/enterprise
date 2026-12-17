@@ -971,6 +971,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A script's failure in a module already gone is said, not fatal.** When an object's module failed and the object was
+  released on the way out, the report read the failing line from the released module and the server fell. The report
+  keeps the line itself now, and names the module it happened in.
 - **A workbook saved under a comma-separating language opens with its widths.** The columns' widths went into the
   file with the system language's decimal separator (`10,00`), which neither a spreadsheet program nor ours reads -
   every workbook saved from a Russian or Ukrainian desktop came back with its default widths. A point now, whatever

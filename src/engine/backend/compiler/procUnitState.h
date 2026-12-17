@@ -24,6 +24,7 @@
 class ibProcUnit;
 struct ibRunContext;
 struct ibByteCode;
+struct ibByteUnit;
 
 // ⭐ WHERE A SESSION'S RUN STANDS, as the one who cancels it and those who listen see it — ONE value, so every
 // change is one atomic step and no reader can catch two flags half-way (ibProcUnitState::m_runState).
@@ -43,19 +44,14 @@ inline bool ibRunCancelled(const std::atomic<ibRunState>* run) noexcept {
 
 // Where the script exception travelling now originated — the first frame it left without a Try (ibProcUnit::
 // ExecuteFrame). The outermost frame says it from here as it leaves the run; a Try on the way forgets it.
+// ⚠ ITS OWN COPY of the failing instruction, not the bytecode and an index: the module it happened in may be an
+// object's, and that object dies with the frame that held it — before the outermost frame says the failure (#850).
 struct ibErrorPlace {
-	long              m_errorLine = ibNOT_FOUND;
-	const ibByteCode* m_byteCode  = nullptr;
+	std::shared_ptr<const ibByteUnit> m_unit;
 
-	bool IsEmpty() const { return m_errorLine == ibNOT_FOUND; }
-	void Set(const ibByteCode* byteCode, long errorLine) {
-		m_byteCode  = byteCode;
-		m_errorLine = errorLine;
-	}
-	void Reset() {
-		m_byteCode  = nullptr;
-		m_errorLine = ibNOT_FOUND;
-	}
+	bool IsEmpty() const { return m_unit == nullptr; }
+	void Set(const ibByteUnit& unit);   // procUnit.cpp — the instruction's type is byteCode.h's
+	void Reset() { m_unit.reset(); }
 };
 
 // Lambda metadata moved into ibByteCode::m_listFunc with kind = Lambda
