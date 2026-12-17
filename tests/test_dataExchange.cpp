@@ -387,19 +387,27 @@ ibUniqueKey KeyOf(const ibValue& item)
 	return item.ConvertToValue(source) ? source->GetSourceGuid() : ibUniqueKey();
 }
 
-// A FRAME SHOWING ONE FORM, for one object — attached to the session for the scope, gone with it.
+// A FRAME SHOWING ONE FORM, for one object — attached to the session for the scope, gone with it. The form is the
+// frame's, made once the frame is there, as a client host's is (KeyFrame::CreateNewForm): a form takes its key from
+// its session's frame as it is made (ibValueForm::InitializeForm), and one made before it was refused as a server's.
 struct Showing : KeyFrame {
-	Showing(FramedSession& session, HeardForm& form, const ibValue& item)
-		: KeyFrame(ibSessionHolder()), m_session(session), m_form(form), m_key(KeyOf(item)) {
+	Showing(FramedSession& session, const ibValue& item)
+		: KeyFrame(ibSessionHolder()), m_session(session), m_key(KeyOf(item)) {
 		m_session.Attach(this);
+		m_form = new HeardForm();
+		m_form->m_item = item;
 	}
-	~Showing() { m_session.Attach(nullptr); }
+	~Showing() {
+		m_form = nullptr;   // the form goes before its frame
+		m_session.Attach(nullptr);
+	}
 	virtual ibBackendValueForm* FindFormBySourceUniqueKey(const ibUniqueKey& guid) override {
-		return guid == m_key ? &m_form : nullptr;
+		HeardForm* const shown = m_form;
+		return guid == m_key ? shown : nullptr;
 	}
 	FramedSession& m_session;
-	HeardForm& m_form;
 	const ibUniqueKey m_key;
+	ibValuePtr<HeardForm> m_form;
 };
 
 } // namespace
@@ -411,13 +419,9 @@ TEST_F(DataExchangeFix, FormWrite_HearsEachEventRightAfterTheObject)
 	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
 	ASSERT_FALSE(item.IsEmpty());
 	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
-	const ibValuePtr<HeardForm> form(new HeardForm());
-	form->m_item = item;
-	{
-		Showing shown(*session, *form, item);
-		ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
-	}
-	EXPECT_EQ(form->m_heard,
+	Showing shown(*session, item);
+	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+	EXPECT_EQ(shown.m_form->m_heard,
 		(std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's", "AfterWrite, after the object's" }));
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 1);
 }
@@ -429,16 +433,11 @@ TEST_F(DataExchangeFix, FormWrite_ACancelBeforeWriteWritesNothing)
 	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
 	ASSERT_FALSE(item.IsEmpty());
 	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
-	const ibValuePtr<HeardForm> form(new HeardForm());
-	form->m_item = item;
-	form->m_cancel = wxT("BeforeWrite");
-	std::string refusal;
-	{
-		Showing shown(*session, *form, item);
-		refusal = Refusal([&] { Call(item, wxT("Write")); });
-	}
+	Showing shown(*session, item);
+	shown.m_form->m_cancel = wxT("BeforeWrite");
+	const std::string refusal = Refusal([&] { Call(item, wxT("Write")); });
 	EXPECT_NE(refusal.find("BeforeWrite"), std::string::npos) << refusal;
-	EXPECT_EQ(form->m_heard, (std::vector<std::string>{ "BeforeWrite" }));
+	EXPECT_EQ(shown.m_form->m_heard, (std::vector<std::string>{ "BeforeWrite" }));
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 0);
 }
 
@@ -449,16 +448,11 @@ TEST_F(DataExchangeFix, FormWrite_ACancelOnWriteRollsTheWriteBack)
 	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
 	ASSERT_FALSE(item.IsEmpty());
 	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
-	const ibValuePtr<HeardForm> form(new HeardForm());
-	form->m_item = item;
-	form->m_cancel = wxT("OnWrite");
-	std::string refusal;
-	{
-		Showing shown(*session, *form, item);
-		refusal = Refusal([&] { Call(item, wxT("Write")); });
-	}
+	Showing shown(*session, item);
+	shown.m_form->m_cancel = wxT("OnWrite");
+	const std::string refusal = Refusal([&] { Call(item, wxT("Write")); });
 	EXPECT_NE(refusal.find("OnWrite"), std::string::npos) << refusal;
-	EXPECT_EQ(form->m_heard, (std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's" }));
+	EXPECT_EQ(shown.m_form->m_heard, (std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's" }));
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 0) << "the row the object wrote is rolled back";
 }
 
@@ -472,12 +466,8 @@ TEST_F(DataExchangeFix, FormWrite_AnotherObjectsWriteReachesNoForm)
 	ASSERT_FALSE(shownItem.IsEmpty());
 	ASSERT_FALSE(other.IsEmpty());
 	Set(other, wxT("Description"), ibValue(ibString(wxT("Written"))));
-	const ibValuePtr<HeardForm> form(new HeardForm());
-	form->m_item = shownItem;
-	{
-		Showing shown(*session, *form, shownItem);
-		ASSERT_EQ(Refusal([&] { Call(other, wxT("Write")); }), std::string());
-	}
-	EXPECT_TRUE(form->m_heard.empty());
+	Showing shown(*session, shownItem);
+	ASSERT_EQ(Refusal([&] { Call(other, wxT("Write")); }), std::string());
+	EXPECT_TRUE(shown.m_form->m_heard.empty());
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 1);
 }

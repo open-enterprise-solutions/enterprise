@@ -1868,11 +1868,14 @@ TEST(QueryComposerCross, ARowsCellsAreCutWithTheRow)
 	ASSERT_NE(cross.Rows().end(), north);
 	const std::size_t beforeNorth = static_cast<std::size_t>(north - cross.Rows().begin());
 
+	// North's own cells came after its heading and before the next one - whichever partner the rows put after it.
+	const auto afterNorth = std::find_if(north + 1, cross.Rows().end(), [](const ibComposedNode& row) { return row.m_isHeading; });
 	const std::size_t kept = cross.AxisUnder(beforeNorth);
-	ASSERT_LT(kept, cross.Axis().size()) << "North's cells were kept with the rows before it";
+	const std::size_t through = cross.AxisUnder(static_cast<std::size_t>(afterNorth - cross.Rows().begin()));
+	ASSERT_LT(kept, through) << "North's cells were kept with the rows before it";
 	ASSERT_GT(kept, 0u) << "the cells of the rows kept were cut";
 	for (std::size_t i = 0; i < cross.Axis().size(); ++i)
-		EXPECT_EQ(i >= kept, under(cross.Axis()[i], wxT("North"))) << "cell " << i;
+		EXPECT_EQ(i >= kept && i < through, under(cross.Axis()[i], wxT("North"))) << "cell " << i;
 	EXPECT_EQ(cross.Axis().size(), cross.AxisUnder(cross.Rows().size()));
 }
 

@@ -1055,7 +1055,7 @@ TEST(QuerySelector, ALevelHandsItsHeadingsOutInItsOwnOrder)
 	const auto amtCol    = std::make_shared<TestCol>(wxT("amount"), GAMT_ID);
 	ibSelector sel(GroupDetail(), ibSelectKind::ibSelectKind_ByGroups);
 	sel.ByGroups({ regionCol }).Aggregating({ SumOf(amtCol) });
-	sel.OrderBy({ { amtCol, ibString(), /*ascending*/ false } });
+	sel.OrderBy({ { amtCol, ibString(), /*ascending*/ false, /*level*/ 1 } });   // the regions' rung; 0 is the total
 
 	ASSERT_TRUE(sel.Next());
 	EXPECT_EQ(sel.GetValue(regionCol).GetString(), wxT("South"));   // 10 …
@@ -1076,7 +1076,7 @@ TEST(QuerySelector, AKeyNoHeadingCarriesLeavesTheOrderAlone)
 	const auto amtCol     = std::make_shared<TestCol>(wxT("amount"), GAMT_ID);
 	ibSelector sel(GroupDetail(), ibSelectKind::ibSelectKind_ByGroups);
 	sel.ByGroups({ regionCol }).Aggregating({ SumOf(amtCol) });
-	sel.OrderBy({ { productCol, ibString(), /*ascending*/ false } });
+	sel.OrderBy({ { productCol, ibString(), /*ascending*/ false, /*level*/ 1 } });
 
 	ASSERT_TRUE(sel.Next());
 	EXPECT_EQ(sel.GetValue(regionCol).GetString(), wxT("North"));   // fold order, untouched
@@ -1091,7 +1091,7 @@ TEST(QuerySelector, AnOrderIsNotInheritedByADescent)
 	const auto amtCol     = std::make_shared<TestCol>(wxT("amount"), GAMT_ID);
 	ibSelector sel(GroupDetail(), ibSelectKind::ibSelectKind_ByGroups);
 	sel.ByGroups({ regionCol, productCol }).Aggregating({ SumOf(amtCol) });
-	sel.OrderBy({ { amtCol, ibString(), /*ascending*/ false } });
+	sel.OrderBy({ { amtCol, ibString(), /*ascending*/ false, /*level*/ 1 } });
 
 	ASSERT_TRUE(sel.Next());
 	EXPECT_EQ(sel.GetValue(regionCol).GetString(), wxT("South"));   // the stated order holds here…

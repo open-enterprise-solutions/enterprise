@@ -37,8 +37,9 @@ void ibValueMetaObject::OnPropertyChanged(ibProperty* property, const ibVariant&
 		if (m_metaData != nullptr)
 			m_metaData->InvalidateNames();
 		// …and the synonym follows it while it is the old name's own; one somebody wrote stays (it lost its translations).
-		const ibString synonym = m_propertySynonym->GetValueAsRawString();
-		if (synonym.IsEmpty() || synonym == stringUtils::GenerateSynonym(oldValue.GetString()))
+		// Compared as the text it is, not its stored form: the raw one is `en = '…';`, never the generated words.
+		const ibTranslateString& synonym = m_propertySynonym->GetValueAsTranslate();
+		if (synonym.IsEmpty() || synonym == ibTranslateString(stringUtils::GenerateSynonym(oldValue.GetString())))
 			SetSynonym(stringUtils::GenerateSynonym(newValue.GetString()));
 	}
 	ibASSERT(m_metaData);

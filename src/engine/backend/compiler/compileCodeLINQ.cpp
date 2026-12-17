@@ -109,11 +109,12 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 	ibLinqQuery& data = m_cByteCode.m_listLinq.emplace_back();
 	linqCtxOwner->m_linqQuery = &data;
 
-	// Where the query starts in the text — the `from` token itself, the NEXT one: the cursor stands on the lexem read
-	// last, which is the `=` the query is assigned by (the caller stepped back over `from`). See ibLinqQuery::m_textFrom
-	// for why the compiler writes this down.
-	if ((size_t)(m_numCurrentCompile + 1) < m_translateCode.GetLexCount())
-		data.m_textFrom = m_translateCode.GetLexAt((size_t)(m_numCurrentCompile + 1)).m_numString;
+	// Where the query starts in the text — the `from` token itself: the cursor stands on the lexem read last, and that is
+	// the `from` ExpectKeyword took above (the caller stepped back over it, so it was read here). A restriction asks
+	// BEFORE its keyword is read, from the `=` in front of it, hence its +1 (CompileRestrictExpression). See
+	// ibLinqQuery::m_textFrom for why the compiler writes this down.
+	if (m_numCurrentCompile >= 0 && (size_t)m_numCurrentCompile < m_translateCode.GetLexCount())
+		data.m_textFrom = m_translateCode.GetLexAt((size_t)m_numCurrentCompile).m_numString;
 
 
 	// Diagnostic: walk parent chain to see how far visibility reaches.
