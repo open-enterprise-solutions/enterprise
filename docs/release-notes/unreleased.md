@@ -971,6 +971,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A slice of an information register subordinate to a recorder carries the whole record.** `SliceLast` and
+  `SliceFirst` read the period, the dimensions and the resources only: the recorder, the line number and the register's
+  own attributes came back empty, and the engine raised on each of them for every row. On an engine without window
+  functions the resources were lost as well.
 - **Asking an assistant's `metadata_accepts` twice under a register no longer closes the studio.** The sample it builds
   stood among the register's columns after it was taken out, and the next question read it.
 - **A workbook saved under a comma-separating language opens with its widths.** The columns' widths went into the

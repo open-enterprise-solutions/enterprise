@@ -117,10 +117,11 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectRecordDataRecorderRef* docB = nullptr;
 	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> amountOf;   // Build
 
-	// Two document types and an independent register, Payments: dimension Key (a string), resource Doc
-	// holding a reference to EITHER document — a composite reference, the shape a settlement register's
-	// "credit document" has.
-	void Build(ibPeriodicity periodicity = ibPeriodicity::eNonPeriodic) {
+	// Two document types and a register, Payments: dimension Key (a string), resource Doc holding a reference to
+	// EITHER document — a composite reference, the shape a settlement register's "credit document" has. Independent
+	// unless asked; subordinate to a recorder, the invoice is the recorder.
+	void Build(ibPeriodicity periodicity = ibPeriodicity::eNonPeriodic,
+	           ibWriteRegisterMode mode = ibWriteRegisterMode::eIndependent) {
 		cfg = ibMetaData::MakeShared<ibMetaDataApplicationFile>();
 		// TYPE(<name>) names a type in the application.
 		ActiveMetaDataAccess::Replace(cfg);
@@ -146,6 +147,10 @@ struct QueryCompositeWalk : ::testing::Test {
 		ASSERT_NE(reg, nullptr);
 		reg->SetName(wxT("Payments"));
 		reg->GetProperty(ibT("Periodicity"))->SetValue(ibVariant(static_cast<long>(periodicity)));
+		reg->GetProperty(ibT("WriteMode"))->SetValue(ibVariant(static_cast<long>(mode)));
+		if (reg->HasRecorder())
+			reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
+				reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		key = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, reg, false));
 		resource = dynamic_cast<ibValueMetaObjectResource*>(cfg->CreateMetaObject(g_metaResourceCLSID, reg, false));
 		ASSERT_NE(key, nullptr);
@@ -361,6 +366,19 @@ struct QueryCompositeWalk : ::testing::Test {
 		ASSERT_TRUE(q.Insert()) << keyValue;
 	}
 
+	// The door a recorder's record set writes through: one line of its records.
+	void Record(const ibValue& recorder, int line, const ibString& keyValue, const ibValue& value, const ibDateTime& period) {
+		ibDataQueryBuilder q;
+		q.From(reg->GetQueryable());
+		q.SetValue(reg->GetRegisterActive()->GetQueryColumn(), ibValue(true));
+		q.SetValue(reg->GetRegisterPeriod()->GetQueryColumn(), ibValue(period));
+		q.SetValue(reg->GetRegisterRecorder()->GetQueryColumn(), recorder);
+		q.SetValue(reg->GetRegisterLineNumber()->GetQueryColumn(), ibValue(ibNumber(line)));
+		q.SetValue(key->GetQueryColumn(), ibValue(keyValue));
+		q.SetValue(resource->GetQueryColumn(), value);
+		ASSERT_TRUE(q.Insert()) << keyValue;
+	}
+
 	// The rows a query text gives, as a script reads them: New Query(text).Execute().Unload().
 	long Count(const ibString& text) const {
 		// A query resolves its sources in the application it runs on behalf of.
@@ -439,6 +457,16 @@ struct QueryCompositeWalk : ::testing::Test {
 		const ibDateTime period(2026, 3, 5);
 		Insert(wxT("invoice"), invoice, period);
 		Insert(wxT("receipt"), receipt, period);
+	}
+
+	// The same rows, recorded by the invoice on its lines 1 and 2.
+	void FillRecorded() {
+		Build(ibPeriodicity::eWithinDay, ibWriteRegisterMode::eSubordinateRecorder);
+		const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"));
+		const ibValue receipt = NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"));
+		const ibDateTime period(2026, 3, 5);
+		Record(invoice, 1, wxT("invoice"), invoice, period);
+		Record(invoice, 2, wxT("receipt"), receipt, period);
 	}
 };
 
@@ -551,6 +579,18 @@ TEST_F(QueryCompositeWalk, AnOrOfAWalkAndAFieldOverASlice)
 		Keys(wxT("SELECT T.Key FROM InformationRegister.Payments.SliceLast() AS T WHERE T.Doc.Number = \"B-1\" OR T.Key = \"none\"")));
 	EXPECT_EQ(std::vector<ibString>{ wxT("invoice") },
 		Keys(wxT("SELECT T.Key FROM InformationRegister.Payments.SliceLast() AS T WHERE T.Doc.Number = \"Z-9\" OR T.Key = \"invoice\"")));
+}
+
+// A slice of a register subordinate to a recorder is the whole record: its recorder and line come with it (the slice
+// read the period, the keys and the resources only, and lost the rest, 2026-12-18).
+TEST_F(QueryCompositeWalk, ASliceOfARecordedRegisterCarriesItsRecorderAndLine)
+{
+	FillRecorded();
+	const ibString text = wxT("SELECT T.Key AS Key, T.Recorder.Number AS N, T.LineNumber AS L ")
+	                      wxT("FROM InformationRegister.Payments.SliceLast() AS T ORDER BY T.Key");
+	EXPECT_EQ((std::vector<ibString>{ wxT("invoice"), wxT("receipt") }), Keys(text));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-1") }), Column(text, wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("1"), wxT("2") }), Column(text, wxT("L")));
 }
 
 // The register's virtual table, ordered by a field of the composite dimension.

@@ -205,6 +205,16 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 
 		ibQueryIR sliceIr;
 
+		// ⭐⭐ THE SLICE IS THE RECORD: every field of every attribute the reader below reads it by — the period, the
+		// keys, the resources, the register's own attributes, and under a recorder its recorder, line and activity. Both
+		// roads projected only what they ranked or joined by: a staff register's slice came back without its recorder,
+		// and the reader raised on each field it did not find, three a row (2026-12-18); the aggregate road lost the
+		// resources too.
+		std::vector<ibString> recordFields;
+		for (const auto object : meta->GetGenericAttributeArrayObject())
+			for (const ibString& f : ibRegFieldsOf(object))
+				recordFields.push_back(f);
+
 		// ⭐⭐ TWO SPELLINGS OF ONE SLICE, and which one is written depends on the engine.
 		//
 		// "The record nearest a moment" is a RANKING question, and an engine that can rank answers it
@@ -218,11 +228,10 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 		// VALUES on one engine and UNION ALL on another: a second SPELLING, not a second mechanism —
 		// and both must answer identically, which is what makes the pair testable.
 		if (ibCanPushWindow(db_query)) {
-			// PARTITION BY exactly what the aggregate road GROUPS BY — the period's type tag, the
-			// dimensions, the resources. Identical on purpose: partition the slice differently and the
-			// two roads stop answering the same question.
+			// PARTITION BY exactly what the aggregate road GROUPS BY — the period's type tag and the
+			// dimensions. Identical on purpose: partition the slice differently and the two roads stop
+			// answering the same question.
 			std::vector<ibQueryExprPtr> partitionBy;
-			std::vector<ibString>       sliceFields;
 			std::vector<ibQuerySortKey> orderBy;
 
 			// The direction IS the reading: a last slice ranks the greatest period first, a first slice
@@ -232,7 +241,6 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 
 			const std::vector<ibString> rankPeriodFields = ibRegFieldsOf(periodAttr);
 			for (size_t i = 0; i < rankPeriodFields.size(); ++i) {
-				sliceFields.push_back(rankPeriodFields[i]);
 				if (i == 0)   // _TYPE tag — a partition key, exactly as it is a GROUP BY key below
 					partitionBy.push_back(ibCol(rankPeriodFields[i]));
 				else          // the period VALUE — what the ranking orders by
@@ -246,23 +254,16 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 			// up to the date instead of the last one per key: three currencies, seven rows, all of
 			// them rank 1 (measured 2026-09-05). The rows are still PROJECTED, of course — the slice
 			// is read for its resources — they simply do not decide what a slice IS.
-			auto addSliceKey = [&](const ibValueMetaObjectAttributeBase* a, bool partitions) {
-				for (const ibString& f : ibRegFieldsOf(a)) {
-					if (partitions) partitionBy.push_back(ibCol(f));
-					sliceFields.push_back(f);
-				}
-			};
-			for (const auto object : meta->GetDimensionArrayObject()) addSliceKey(object, /*partitions*/true);
-			for (const auto object : meta->GetResourceArrayObject())  addSliceKey(object, /*partitions*/false);
+			for (const auto object : meta->GetDimensionArrayObject())
+				for (const ibString& f : ibRegFieldsOf(object))
+					partitionBy.push_back(ibCol(f));
 
 			// ⭐ THE TIE IS ONE MORE SORT KEY. Where the aggregate road needs a whole extra level to
 			// choose among the records sitting AT the boundary period, an ordered ranking already has
 			// somewhere to put that question: after the period, in the same direction.
 			const ibString rankRecorderId = RecorderIdField(meta);
-			if (!rankRecorderId.IsEmpty()) {
+			if (!rankRecorderId.IsEmpty())
 				orderBy.push_back(ibQuerySortKey{ ibCol(rankRecorderId), dir });
-				sliceFields.push_back(rankRecorderId);
-			}
 
 			// ⭐⭐ THE KEY HALF OF THE CONDITION RIDES DOWN, under the ranking — see the split above. A condition on
 			// a PARTITION key narrows which partitions exist and changes nothing inside any of them.
@@ -279,7 +280,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 				ranked.Where(lowered(byKey, table));
 
 			std::vector<ibQueryProjItem> rankedProj;
-			for (const ibString& f : sliceFields)
+			for (const ibString& f : recordFields)
 				rankedProj.push_back(ibQueryProjItem{ ibCol(f), ibString() });
 			rankedProj.push_back(ibQueryProjItem{
 				ibWindowed(ibFunc(ibT("ROW_NUMBER")), { partitionBy, orderBy, ibQueryFrame::NoFrame }),
@@ -290,7 +291,7 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 			// after WHERE — there is no such thing as a predicate on a rank in the same SELECT that
 			// produces it, and a HAVING would not do it either.
 			std::vector<ibQueryProjItem> sliceProj;
-			for (const ibString& f : sliceFields)
+			for (const ibString& f : recordFields)
 				sliceProj.push_back(ibQueryProjItem{ ibCol(ibT("sliceTable"), f), f });
 
 			ibDatabaseQueryBuilder slice;
@@ -406,15 +407,16 @@ ibQueryRamTable ibValueMetaObjectInformationRegister::ComputeSlice(
 		}
 
 		// Level 2 — join the boundary back to the table for the full record. ON equates
-		// every keyed field of T1 (boundary) and T2 (table); the projection is T2's same
-		// fields (aliased to the bare name -> materialise by name).
+		// every keyed field of T1 (boundary) and T2 (table); the projection is T2's whole
+		// record (aliased to the bare name -> materialise by name).
 		ibQueryExprPtr onPred;
-		std::vector<ibQueryProjItem> l2proj;
 		for (const ibString& f : keyFields) {
 			ibQueryExprPtr eq = ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("T1"), f), ibCol(ibT("T2"), f));
 			onPred = onPred ? ibBinOp(ibQueryBinOp::And, onPred, eq) : eq;
-			l2proj.push_back(ibQueryProjItem{ ibCol(ibT("T2"), f), f });
 		}
+		std::vector<ibQueryProjItem> l2proj;
+		for (const ibString& f : recordFields)
+			l2proj.push_back(ibQueryProjItem{ ibCol(ibT("T2"), f), f });
 
 		ibDatabaseQueryBuilder l2;
 		l2.From(boundary)
