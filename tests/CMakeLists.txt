@@ -273,6 +273,7 @@ add_executable(oes_tests
     test_mcpSheetCell.cpp
     test_mcpSheetDrawing.cpp
     test_mcpAppApply.cpp
+    test_mcpMetadataAccepts.cpp
     test_mcpCodeRunDebug.cpp
     test_lockRace.cpp
     test_sharedFile.cpp

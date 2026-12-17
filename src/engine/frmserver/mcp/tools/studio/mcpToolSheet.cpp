@@ -253,7 +253,9 @@ ibString FillWord(ibSpreadsheetFillType type)
 const ibArg& ArgAlign()
 {
 	static const ibArg s_a(ibT("align"), ibArg::Kind::Text,
-		ibMcpText("left, center or right."));
+		ibMcpText("left, center or right. Left unset, the text stands flush left, which suits a name and little else: "
+			"a title is centred across the table it heads, money and quantities stand right, a line number or a code "
+			"centred - pattern_read {name: 'printing'}."));
 	return s_a;
 }
 

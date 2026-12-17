@@ -971,6 +971,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **Asking an assistant's `metadata_accepts` twice under a register no longer closes the studio.** The sample it builds
+  stood among the register's columns after it was taken out, and the next question read it.
 - **A workbook saved under a comma-separating language opens with its widths.** The columns' widths went into the
   file with the system language's decimal separator (`10,00`), which neither a spreadsheet program nor ours reads -
   every workbook saved from a Russian or Ukrainian desktop came back with its default widths. A point now, whatever
@@ -1468,6 +1470,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   units, variants, series and quality; the counterparty its contracts, bank accounts and the way its debts are kept;
   the organisation its accounting policy and departments - the question behind each, and the entry that shapes it.
   A search by any of those words reaches it.
+
+- **MCP: the corpus says where a printed cell's text stands, and how an amount is said in words.** In `printing`: a
+  cell left unset stands its text flush left, and each kind has its settled place - the title centred across the table,
+  the heading centred and wrapped, money and quantities right, line numbers and codes centred, names left; and the
+  amount in words is `NumberInWords` with the language and the currency's own forms, kept on the currency. `sheet_cell`'s
+  `align` says the same where a cell is laid out.
 
 - **MCP: eight pattern-corpus entries speak as patterns rather than orders.** `allocation`, `object-history`,
   `pricing`, `intake`, `traceability`, `data-exchange`, `long-operations` and `extensions` said "must", "never" and

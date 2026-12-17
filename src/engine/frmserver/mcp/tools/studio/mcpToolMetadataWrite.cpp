@@ -1111,7 +1111,16 @@ public:
 			// ⚠ TAKEN OUT THE WAY IT WENT IN. Init attached it to the root's OWNING child vector,
 			// so the root is what destroys it — a wxDELETE here would free a node the vector still
 			// holds. This is the same pairing ibMetaData::CreateMetaObject uses on a failed create.
+			//
+			// 🛑 AND THE OWNER MADE AGAIN WITHOUT IT. While the sample stood under a register, the
+			// register rebuilt the record set the studio's compile cache keeps for it, the sample's
+			// column among the rest (OnReloadMetaObject → InitializeObject). RemoveChild destroys the
+			// sample and tells the owner nothing, so the column outlived its attribute: the next
+			// sample's choice-link list walked that record set's columns and read freed memory
+			// (2026-12-17, an Attribute then a Dimension asked under a calculation register took the
+			// studio down). The owner reloads once more, and what it keeps stands as it does.
 			root->RemoveChild(sample);
+			root->OnReloadMetaObject();
 			return true;
 		}
 
