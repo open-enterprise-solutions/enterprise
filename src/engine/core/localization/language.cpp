@@ -27,11 +27,15 @@ namespace {
 
 // ICU'S DATA IS WHAT core.dll CARRIES (icudt, linked in), never a file found on the machine: an ICU_DATA another
 // program set would otherwise be read first. Told as the library loads - before any of localization's doors asks ICU.
-[[maybe_unused]] const bool s_dataInside = [] {
-	UErrorCode status = U_ZERO_ERROR;
-	udata_setFileAccess(UDATA_NO_FILES, &status);
-	return U_SUCCESS(status) != 0;
-}();
+// An object, not a flag: GCC and Clang order only objects of class type (init_priority, their place of init_seg).
+struct ibIcuDataInside {
+	ibIcuDataInside() { UErrorCode status = U_ZERO_ERROR; udata_setFileAccess(UDATA_NO_FILES, &status); }
+};
+#if defined(__GNUC__)
+ibIcuDataInside s_dataInside __attribute__((init_priority(101)));
+#else
+ibIcuDataInside s_dataInside;
+#endif
 
 // …AND WHAT ICU BUILDS AS IT IS ASKED GOES WITH THE LIBRARY. Its caches - the locales it has data for, its hash
 // tables - are freed by u_cleanup and by nothing else: every program left them in the debug CRT's dump (launcher,
