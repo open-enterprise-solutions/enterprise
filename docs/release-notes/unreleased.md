@@ -1447,6 +1447,33 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   (`pattern_read` with a query, `mcp_search`) lists the entries most about the words first: it kept the corpus's
   order and cut at two dozen, so a search for contracts lost `settlements`.
 
+- **MCP: of an entry named for the words, a search gives first the topics that speak of them.** An entry whose name
+  or summary meets the words handed in every topic it has, in its order, and the two dozen places went to its
+  paragraphs about something else: a search for contract never reached the contract of the reference-data map, and
+  one for currency left the `currency` entry two places. Inside an entry a topic headed by the words now comes first,
+  and a topic of another entry headed by them comes before what a named entry brought: progress reaches the progress
+  bar of `long-operations`, item the item's family in `metadata-craft`.
+
+- **MCP: a search for a list filtered by its owner reaches `choice-links`.** The entry said "narrowed" and never
+  "filter"; its summary now names choice parameters and the filter by owner.
+
+- **MCP: the corpus says how a report over several data sets is built, and where a filter over them lands.** In
+  `report-shapes`: selections named with `ONTO` and related in a `LINK` section, the left set saying which rows exist;
+  a setting's filter on a field of a LEFT JOIN's right-hand set drops the rows with nothing there (351 rows, 226 under
+  such a filter), so a narrowing for that set alone goes inside it; and that a filter by owner on a form is a choice
+  parameter link. `report_query` says the same where the query is set.
+
+- **MCP: the pattern corpus has a map of reference data, `reference-data`.** Item, counterparty, contract,
+  organisation, warehouse, employee, currency, price type: what each usually brings with it - the item its kind,
+  units, variants, series and quality; the counterparty its contracts, bank accounts and the way its debts are kept;
+  the organisation its accounting policy and departments - the question behind each, and the entry that shapes it.
+  A search by any of those words reaches it.
+
+- **MCP: eight pattern-corpus entries speak as patterns rather than orders.** `allocation`, `object-history`,
+  `pricing`, `intake`, `traceability`, `data-exchange`, `long-operations` and `extensions` said "must", "never" and
+  "do" where a pattern says what holds, what it costs and which question decides it; a STOP is left where a trap
+  is real. The headings and the topics a search finds are the same.
+
 - **MCP: what the person types in the assistant window reaches an assistant at work.** It arrives as `chat` in the
   answer to the assistant's next call, whatever the tool, and the window shows it collected. It waited for `chat_take`, which an
   assistant busy with something else does not call, and assistants that take no `sampling` were never rung.

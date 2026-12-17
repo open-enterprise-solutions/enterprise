@@ -317,7 +317,10 @@ const ibArg& ArgText()
 		ibMcpText("The query: one statement, or a package. A package's selections named with ONTO and "
 			  "related in a LINK section are the composition's data sets, their fields named by the set "
 			  "(`Sales.Amount`), and statements that put rows INTO a temporary table prepare them; "
-			  "without a LINK the last statement is what is read. An empty one is allowed and clears it."),
+			  "without a LINK the last statement is what is read. The settings stand over what the link "
+			  "produced: a filter there on a field of a LEFT JOIN's right-hand set drops the rows with "
+			  "nothing on that side, so a narrowing meant for that set alone goes inside it (pattern_read "
+			  "{name: 'report-shapes'}). An empty one is allowed and clears it."),
 		/*required*/ true);
 	return s_a;
 }

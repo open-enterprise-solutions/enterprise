@@ -882,6 +882,55 @@ TEST(McpSearch, TheEntryNamedForTheWords_ComesFirst)
 	EXPECT_EQ(first->GetValue<ibString>(ibT("pattern")), ibString(ibT("settlements")));
 }
 
+// A topic whose own text meets the words carries the line that met them; one its entry brought along because the
+// entry is named for the words carries none. Of one entry, the first kind is answered first: 'contract' spent the
+// cap on settlements' paragraphs about something else, and the contract of the reference-data map never came.
+TEST(McpSearch, OfOneEntry_TheTopicThatSpeaksOfTheWords_ComesBeforeTheOneItBrought)
+{
+	const ibMcpTool* patterns = ibFindMcpTool(ibT("pattern_read"));
+	ASSERT_NE(patterns, nullptr);
+
+	std::vector<ibDataValue> places;
+	patterns->FindInside(ibT("Contracts"), places);
+	ASSERT_FALSE(places.empty());
+
+	std::set<ibString> brought;
+	bool contract = false;
+	for (const ibDataValue& place : places) {
+		const auto hit = place.AsChild();
+		ASSERT_TRUE(hit.has_value());
+		const ibString pattern = hit->GetValue<ibString>(ibT("pattern"));
+		const bool spoke = !hit->GetValue<ibString>(ibT("line")).IsEmpty();
+		EXPECT_FALSE(spoke && brought.count(pattern) != 0) << pattern << " / " << hit->GetValue<ibString>(ibT("topic"));
+		if (!spoke)
+			brought.insert(pattern);
+		contract = contract || (hit->GetValue<ibString>(ibT("pattern")) == ibString(ibT("reference-data"))
+			&& hit->GetValue<ibString>(ibT("topic")).Lower().Find(ibT("contract")) != ibNOT_FOUND);
+	}
+	EXPECT_TRUE(contract);
+}
+
+// A topic of another entry HEADED by the words is about them, and comes before what an entry named for them brought
+// along: 'progress' gave production, whose summary names work in progress, every place, and the progress bar of
+// long-operations none.
+TEST(McpSearch, ATopicHeadedByTheWords_ComesBeforeWhatAnEntryNamedForThemBrought)
+{
+	const ibMcpTool* patterns = ibFindMcpTool(ibT("pattern_read"));
+	ASSERT_NE(patterns, nullptr);
+
+	std::vector<ibDataValue> places;
+	patterns->FindInside(ibT("progress"), places);
+
+	bool bar = false;
+	for (const ibDataValue& place : places) {
+		const auto hit = place.AsChild();
+		ASSERT_TRUE(hit.has_value());
+		bar = bar || (hit->GetValue<ibString>(ibT("pattern")) == ibString(ibT("long-operations"))
+			&& hit->GetValue<ibString>(ibT("topic")).Lower().Find(ibT("progress")) != ibNOT_FOUND);
+	}
+	EXPECT_TRUE(bar);
+}
+
 //---------------------------------------------------------------------------
 // the caller's own clipboard
 //---------------------------------------------------------------------------
