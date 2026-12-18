@@ -6,7 +6,7 @@
 
 import { _, language } from '../localization.js';
 import { editTranslate, readingOf, translated } from '../properties/translate.js';
-import { SettingsEditor, lineTools, moveIn, popupMenu, select, smallButton } from './settingsEditor.js';
+import { SettingsEditor, checkbox, lineTools, moveIn, popupMenu, select, smallButton } from './settingsEditor.js';
 
 /** @typedef {import('./fieldTree.js').SettingsFieldTree} SettingsFieldTree */
 /** @typedef {import('./fieldTree.js').Field} Field */
@@ -91,6 +91,14 @@ export class LineEditor extends SettingsEditor {
 		this.draw();
 	}
 
+	/**
+	 * THE TICK a line carries (Use — absent or 1 on, 0 off; the filter's): unticked, the line stays and is not used.
+	 * @param {any} line
+	 */
+	useOf(line) {
+		return checkbox(line.Use !== 0, (checked) => { line.Use = checked ? 1 : 0; });
+	}
+
 	/** The line taken removed, the next one taken. */
 	remove() {
 		const at = this.lines.indexOf(this.taken);
@@ -108,11 +116,11 @@ export class LineEditor extends SettingsEditor {
 	}
 }
 
-/** The sort: a field, ascending or descending (CompositionOrderLine {Field, Ascending 1 / 0}). */
+/** The sort: a field, ascending or descending (CompositionOrderLine {Use, Field, Ascending 1 / 0}). */
 export class SortEditor extends LineEditor {
 	/** @param {SettingsFieldTree} fields */
 	constructor(fields) {
-		super(fields, [[_('Field'), ''], [_('Direction'), '9rem']]);
+		super(fields, [[_('Use'), '2.25rem'], [_('Field'), ''], [_('Direction'), '9rem']]);
 	}
 
 	/** @param {Field} field */
@@ -123,6 +131,7 @@ export class SortEditor extends LineEditor {
 	/** @param {any} line */
 	cells(line) {
 		return [
+			this.useOf(line),
 			this.fieldSelect(String(line.Field ?? ''), '', (field) => { line.Field = field.path; }),
 			select([[1, _('Ascending')], [0, _('Descending')]], line.Ascending === 0 ? 0 : 1,
 				(ascending) => { line.Ascending = ascending; }),
@@ -133,14 +142,14 @@ export class SortEditor extends LineEditor {
 // How a grouping line unfolds (ibQueryDimUnfold) — said when drawn, in the person's language.
 const unfolds = () => [_('Elements'), _('Elements and hierarchy'), _('Hierarchy only')];
 
-/** The grouping: a field and how it unfolds (CompositionGroupLine {Field, Kind}). */
+/** The grouping: a field and how it unfolds (CompositionGroupLine {Use, Field, Kind}). */
 export class GroupEditor extends LineEditor {
 	/**
 	 * @param {SettingsFieldTree} fields
 	 * @param {() => void} [changed] what the lines group by changed — a level's title follows it
 	 */
 	constructor(fields, changed = () => {}) {
-		super(fields, [[_('Field'), ''], [_('Kind'), '12rem']]);
+		super(fields, [[_('Use'), '2.25rem'], [_('Field'), ''], [_('Kind'), '12rem']]);
 		this.changed = changed;
 	}
 
@@ -152,6 +161,7 @@ export class GroupEditor extends LineEditor {
 	/** @param {any} line */
 	cells(line) {
 		return [
+			this.useOf(line),
 			this.fieldSelect(String(line.Field ?? ''), '', (field) => {
 				line.Field = field.path;
 				this.changed();
@@ -199,15 +209,15 @@ const placements = () => [_('Horizontal'), _('Vertical'), _('In cell')];
 const vertical = 1;
 
 /**
- * The fields a storey shows (CompositionField {Path, Kind — absent for a field, 1 for «Auto», 2 for a group; a group's
- * Title, Placement and its own lines under Selected}) — a TREE, as the thin client's (composerSettings.cpp,
+ * The fields a storey shows (CompositionField {Use, Path, Kind — absent for a field, 1 for «Auto», 2 for a group; a
+ * group's Title, Placement and its own lines under Selected}) — a TREE, as the thin client's (composerSettings.cpp,
  * ibSelectedListModel): a group holds lines, groups nest, and a line is carried by the mouse into a group, out of it,
  * within it.
  */
 export class SelectedFieldsEditor extends LineEditor {
 	/** @param {SettingsFieldTree} fields */
 	constructor(fields) {
-		super(fields, [[_('Field'), ''], [_('Title'), '10rem'], [_('Placement'), '8rem']], [
+		super(fields, [[_('Use'), '2.25rem'], [_('Field'), ''], [_('Title'), '10rem'], [_('Placement'), '8rem']], [
 			{ caption: _('Add group'), help: _('Columns under one title: side by side, one under another, or in one cell'),
 				press: () => this.addGroup() },
 			{ caption: _('Auto'), help: _('Everything the level above shows, in this place'), press: () => this.addAuto() },
@@ -404,7 +414,9 @@ export class SelectedFieldsEditor extends LineEditor {
 			placement.append(select(placements().map((caption, at) => [at, caption]), Number(line.Placement ?? vertical),
 				(kind) => { line.Placement = kind; }));
 		}
-		row.append(field, title, placement);
+		const use = document.createElement('td');
+		use.append(this.useOf(line));   // every line has one — a field, «Auto» and a group alike
+		row.append(use, field, title, placement);
 		row.addEventListener('dragover', (event) => {
 			if (this.carried === null && !this.fields?.dragged)
 				return;

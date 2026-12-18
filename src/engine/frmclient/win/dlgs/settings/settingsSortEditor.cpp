@@ -18,7 +18,7 @@
 // COLUMN 0 IS RESERVED by the ibDataViewCtrl fork (a model column 0 paints blank and does not edit)
 // — which is why the columns start at 1. Starting at 0 is what once made the Field cell impossible
 // to open at all: F2 and the Select button had nothing to open.
-enum { eOrderField = 1, eOrderDir };
+enum { eOrderField = 1, eOrderDir, eOrderUse };   // the tick is shown first — a column's place is its append
 
 // ---- The model — a virtual list over the buffer's sort list (Field + editable Direction). ----
 class ibSortEditor::ibSortLineModel : public ibDataViewVirtualListModel {
@@ -52,18 +52,27 @@ public:
 		const ibSortLineDescription& line = o->m_lines[at];
 		// EVERY COLUMN READS AS WHAT IT IS — the field by its path, the direction by
 		// its enumeration caption. No indices, no parallel lists.
-		if (col == eOrderField)
+		if (col == eOrderUse)
+			variant = line.m_use;
+		else if (col == eOrderField)
 			variant = m_editor->m_fieldSource != nullptr ? m_editor->m_fieldSource->GetFieldText(line.m_path) : line.m_path.ToWxString();
 		else if (col == eOrderDir)
 			variant = ibValue::CreateEnumObject<ibValueEnumSortDirection>(
 				line.m_ascending ? ibSortDirection_Ascending : ibSortDirection_Descending).GetString();
 	}
-	// ⛔ NOTHING WRITES THROUGH THIS MODEL. Both columns are drawn by ibRowValueCellRenderer, whose
-	// GetValueFromEditorCtrl returns false unconditionally — the cell hands its result to the
-	// renderer's own setter, never to the model. The body that stood here decoded a direction out of
-	// a ibVariant and could not be reached; the grouping model next door (listSettings.cpp) already
-	// says the same thing the honest way.
-	virtual bool SetValueByRow(const ibVariant&, unsigned, unsigned) override { return false; }
+	// ONLY THE TICK WRITES THROUGH THIS MODEL. The field and the direction are drawn by ibRowValueCellRenderer,
+	// whose GetValueFromEditorCtrl returns false unconditionally — the cell hands its result to the renderer's own
+	// setter, never to the model; the tick is a toggle, and a toggle writes here (ibEVT_DATAVIEW_ITEM_VALUE_CHANGED
+	// says it changed).
+	virtual bool SetValueByRow(const ibVariant& variant, unsigned row, unsigned col) override {
+		ibSortDescription* o = GetSortDesc();
+		const size_t at = LineAt(row);
+		if (m_editor->m_readOnly || col != eOrderUse || o == nullptr || at >= o->m_lines.size()
+		 || o->m_lines[at].m_use == variant.GetBoolean())
+			return false;
+		o->m_lines[at].m_use = variant.GetBoolean();
+		return true;
+	}
 };
 
 // ===========================================================================
@@ -95,6 +104,11 @@ ibSortEditor::ibSortEditor(wxWindow* parent, ibSortDescription* sort, ibSettings
 		[this](wxWindow* pickerParent, const wxString& held) -> ibValueCompositionField* {
 			return m_fieldSource != nullptr ? m_fieldSource->ChooseField(pickerParent, held) : nullptr;
 		};
+
+	// THE TICK FIRST, as a filter line has it: a line switched off stays and orders nothing (m_use).
+	m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
+		new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
+		eOrderUse, FromDIP(24), wxAlignment::wxALIGN_CENTER));
 
 	// FIELD and DIRECTION are both VALUES of the row — a composition field and a
 	// SortDirection member — so one cell serves both: the field opens the source

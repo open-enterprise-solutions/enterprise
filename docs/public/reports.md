@@ -31,6 +31,9 @@ reproduced by pasting its text into `New Query`.
 - **The reader's settings are a copy.** The settings the application holds are the default of the
   reader's; running a report never writes into the application. A variant is a named setting: choosing
   one sets the reader's setting, and a hand edit after it simply is no longer that variant.
+- **A line is switched off, not deleted.** A filter, sort or grouping line, a selected field, a grouping of
+  the structure and an output each have a tick: unticked, it stays in the setting and the report is composed
+  as if it were not there.
 - **A refusal is seen where Compose was pressed**, in the engine's words, not in a log nobody opened.
 - **Columns gather by meaning.** The selected fields hang in groups — one title over the columns that belong
   together, side by side, one under another (a record over several lines of the sheet) or in one cell; groups

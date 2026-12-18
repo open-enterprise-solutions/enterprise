@@ -7,10 +7,10 @@
 // part of it — with the reader's parameter values as its own lines (Name, Value).
 //
 // The node format (core/description/compositionDescription.cpp): Settings {SelectedFields, Filter, Order, Group,
-// ConditionalAppearance, OutputParameters, Structure {CompositionOutput: Name, OutputKind (0 grouping, 1 table),
-// Selected, Filter, Order, ConditionalAppearance, OutputParameters, Rows / Columns {CompositionLevel: LevelKind
+// ConditionalAppearance, OutputParameters, Structure {CompositionOutput: Use, Name, OutputKind (0 grouping, 1 table),
+// Selected, Filter, Order, ConditionalAppearance, OutputParameters, Rows / Columns {CompositionLevel: Use, LevelKind
 // (0 grouping, 1 detail records), Group, Selected, Filter, Order, ConditionalAppearance, OutputParameters, Children
-// {…}}}, CompositionParameter children: Name, Expression, Value}.
+// {…}}}, CompositionParameter children: Name, Expression, Value}. Use — absent or 1 on, 0 off: kept, not output.
 
 import { _, language } from '../localization.js';
 import { readingOf } from '../properties/translate.js';
@@ -19,7 +19,7 @@ import { Type } from '../settings/fieldTree.js';
 import { FilterEditor } from '../settings/filterEditor.js';
 import { GroupEditor, SelectedFieldsEditor, SortEditor } from '../settings/lineEditor.js';
 import { OutputParametersEditor } from '../settings/outputParametersEditor.js';
-import { SettingsEditor, lineTools, moveIn, smallButton } from '../settings/settingsEditor.js';
+import { SettingsEditor, checkbox, lineTools, moveIn, smallButton } from '../settings/settingsEditor.js';
 import { SettingsWindow, editWindow, tabGroup, withoutEmpty } from '../settings/settingsWindow.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
@@ -154,7 +154,14 @@ export class ComposerSettings extends SettingsWindow {
 			row.className = 'settings-field';
 			row.classList.toggle('taken', isSame(line, this.taken));
 			row.style.paddingInlineStart = `${0.375 + line.depth * 1.125}rem`;
-			row.textContent = this.caption(line);
+			// THE TICK an output and a level carry (Use — absent or 1 on, 0 off; the thin client's structure tree):
+			// unticked, it stays and is not output, a level with everything under it. A click on it is not a take.
+			if (line.kind === 'output' || line.kind === 'level') {
+				const use = checkbox(line.node.Use !== 0, (checked) => { line.node.Use = checked ? 1 : 0; });
+				use.addEventListener('click', (event) => event.stopPropagation());
+				row.append(use);
+			}
+			row.append(this.caption(line));
 			row.addEventListener('click', () => this.take(line));
 			return row;
 		}));

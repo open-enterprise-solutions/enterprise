@@ -76,6 +76,19 @@ const ibString  kKindName       = ibT("Kind");
 // inside its own row node, through the same writer.
 const ibString  kTitleName      = ibT("Title");
 const ibString  kPlacementName  = ibT("Placement");
+// IN USE — whether it applies: a filter node writes it on every node (ibWriteFilterNodes); a selected field, a sort or
+// grouping line, a level and an output only when a person switched it off, so a record written before they could be
+// reads back in use, and an ordinary one writes what it always wrote.
+const ibChar* const kUseName = ibT("Use");
+void WriteUse(ibDataNode& node, bool use)
+{
+	if (!use)
+		node.SetValue<std::int32_t>(kUseName, 0);
+}
+bool ReadUse(const ibDataNode& node)
+{
+	return !node.Has(kUseName) || node.GetValue<std::int32_t>(kUseName) != 0;
+}
 // A LEVEL'S OWN SORT AND FILTER — written inside the level, because that is where they belong.
 //
 // (⛔ A SECOND SPELLING OF THE SORT SECTION STOOD HERE — `g_sortNodeClsid`, `kSortNode = "Sort"`,
@@ -132,6 +145,7 @@ void WriteSelectedList(ibDataNode& node, const ibString& name,
 	for (size_t i = 0; i < list.size(); ++i) {
 		ibDataNode& row = sub.AddChild(g_fieldNodeClsid, static_cast<ibMetaId>(i));
 		row.SetValue<ibString>(kPathName, list[i].m_path);
+		WriteUse(row, list[i].m_use);
 		// ⚠ `kKindName` is spelled on a node of ANOTHER class above (a filter group's); a field node
 		// has no kind of its own, so the word is free here and means what it says.
 		if (list[i].m_kind != ibSelectedFieldKind_Field)
@@ -160,6 +174,7 @@ void ReadSelectedList(const ibDataNode& node, const ibString& name,
 		// them was. (ibDataNode answers a missing value with the type's default, and 0 IS Field.)
 		row.m_kind = static_cast<ibSelectedFieldKind>(child.GetValue<std::int32_t>(kKindName));
 		row.m_path = child.GetValue<ibString>(kPathName);
+		row.m_use  = ReadUse(child);
 		if (row.IsGroup()) {
 			row.m_title = child.GetValue<ibString>(kTitleName);
 			row.m_placement = static_cast<ibColumnGroupKind>(child.GetValue<std::int32_t>(kPlacementName));
@@ -171,10 +186,12 @@ void ReadSelectedList(const ibDataNode& node, const ibString& name,
 
 } // namespace
 
-// The tree flattened, depth first, paths only (`Auto` names nothing).
+// The tree flattened, depth first, paths only (`Auto` names nothing); a row switched off reads as not written.
 static void ibAppendSelectedPaths(std::vector<ibString>& into, const std::vector<ibSelectedFieldDescription>& rows)
 {
 	for (const ibSelectedFieldDescription& row : rows) {
+		if (!row.m_use)
+			continue;
 		if (row.IsGroup())
 			ibAppendSelectedPaths(into, row.m_children);
 		else if (!row.IsAuto() && !row.m_path.IsEmpty())
@@ -200,6 +217,7 @@ std::vector<ibString> ibSelectedPathsOf(const std::vector<ibSelectedFieldDescrip
 bool ibLevelDescriptionMemory::WriteNode(ibDataNode& node, const ibLevelDescription& level)
 {
 	node.SetValue<std::int32_t>(kLevelKindName, static_cast<std::int32_t>(level.m_kind));
+	WriteUse(node, level.m_use);
 	WriteSelectedList(node, kSelectedNode, level.m_selected);
 
 	// ⭐ ITS SETTINGS LIVE WHERE THE LEVEL DOES (Max), so they are written INSIDE it — through the ONE
@@ -223,6 +241,7 @@ bool ibLevelDescriptionMemory::WriteNode(ibDataNode& node, const ibLevelDescript
 bool ibLevelDescriptionMemory::ReadNode(const ibDataNode& node, ibLevelDescription& level)
 {
 	level.m_kind = static_cast<ibCompositionLevelKind>(node.GetValue<std::int32_t>(kLevelKindName));
+	level.m_use  = ReadUse(node);
 	ReadSelectedList(node, kSelectedNode, level.m_selected);
 
 	// ITS SETTINGS, back the way they were written — through the one pair. The filter comes back as
@@ -275,6 +294,7 @@ bool ibOutputDescriptionMemory::WriteNode(ibDataNode& node, const ibOutputDescri
 	// table that has not been filled in yet is empty on both axes: read back off the content, it
 	// would come up a grouping and the person's second axis would have nowhere to go.
 	node.SetValue<std::int32_t>(kOutputKindName, static_cast<std::int32_t>(output.m_kind));
+	WriteUse(node, output.m_use);
 	WriteSelectedList(node, kSelectedNode, output.m_selected);
 	// ITS SETTINGS, written the way a level writes them — one storey up, same shape, same pair.
 	ibSettingsDescriptionMemory::WriteNode(node, output.m_settings);
@@ -288,6 +308,7 @@ bool ibOutputDescriptionMemory::WriteNode(ibDataNode& node, const ibOutputDescri
 bool ibOutputDescriptionMemory::ReadNode(const ibDataNode& node, ibOutputDescription& output)
 {
 	output.m_name          = node.GetValue<ibString>(kVariantName);
+	output.m_use           = ReadUse(node);
 	// (The "Source" property an older record carries is READ BY NOBODY — see ibOutputDescription.)
 	ReadSelectedList(node, kSelectedNode, output.m_selected);
 	ibSettingsDescriptionMemory::ReadNode(node, output.m_settings);
@@ -366,7 +387,6 @@ constexpr ibClassId g_groupNodeClsid = make_clsid("CompositionGroupLine", ibClas
 // its group, so standing there is the statement. `Kind` does double duty on purpose — on a group it
 // is the operator, on a condition the comparison — because a node is one or the other, never both.
 const ibChar* const kNodeKindName = ibT("Node");
-const ibChar* const kUseName      = ibT("Use");
 const ibChar* const kDisplayName  = ibT("Display");
 const ibChar* const kTextName     = ibT("Text");
 // ⚠ NAMED APART FROM THE LEVEL'S `kKindName` ABOVE, which is a different field of a different node
@@ -511,6 +531,7 @@ bool ibSortDescriptionMemory::ReadNode(const ibDataNode& node, ibSortDescription
 		if (field.IsEmpty())
 			continue;
 		sort.Append(field, line.GetValue<std::int32_t>(kDirName) != 0);
+		sort.m_lines.back().m_use = ReadUse(line);
 	}
 	return true;
 }
@@ -526,6 +547,7 @@ bool ibSortDescriptionMemory::WriteNode(ibDataNode& node, const ibSortDescriptio
 		ibDataNode& line = sub.AddChild(g_orderNodeClsid, static_cast<ibMetaId>(i));
 		line.SetValue<ibString>(kFieldName, sort.m_lines[i].m_path);
 		line.SetValue<std::int32_t>(kDirName, sort.m_lines[i].m_ascending ? 1 : 0);
+		WriteUse(line, sort.m_lines[i].m_use);
 	}
 	return true;
 }
@@ -553,6 +575,7 @@ bool ibGroupDescriptionMemory::ReadNode(const ibDataNode& node, ibGroupDescripti
 		periods.m_unit = line.GetValue<ibString>(kPeriodUnitName);
 		periods.m_from = line.GetValue<ibString>(kPeriodFromName);
 		periods.m_to   = line.GetValue<ibString>(kPeriodToName);
+		group.m_lines.back().m_use = ReadUse(line);
 	}
 	return true;
 }
@@ -568,6 +591,7 @@ bool ibGroupDescriptionMemory::WriteNode(ibDataNode& node, const ibGroupDescript
 		ibDataNode& line = sub.AddChild(g_groupNodeClsid, static_cast<ibMetaId>(i));
 		line.SetValue<ibString>(kFieldName, group.m_lines[i].m_path);
 		line.SetValue<std::int32_t>(kGroupKindName, static_cast<std::int32_t>(group.m_lines[i].m_kind));
+		WriteUse(line, group.m_lines[i].m_use);
 		// ⭐ THE PERIODICITY, WRITTEN ONLY WHEN THERE IS ONE — three empty properties on every
 		// ordinary grouping line would be three ways for a file to look different without meaning
 		// anything different, and equality is what "modified" is decided by.

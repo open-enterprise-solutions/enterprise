@@ -703,6 +703,8 @@ static void ibComposerResolveSelected(std::vector<ibSelectedFieldDescription>& i
                                       std::vector<ibString>& placed)
 {
 	for (const ibSelectedFieldDescription& row : rows) {
+		if (!row.m_use)
+			continue;   // switched off — as if it were not written: a field not shown, an Auto inheriting nothing
 		if (row.IsAuto())
 			ibComposerResolveSelected(into, inherited, {}, placed);
 		else if (row.IsGroup()) {
@@ -723,7 +725,10 @@ void ibComposerResolveSelected(std::vector<ibSelectedFieldDescription>& into,
                                const std::vector<ibSelectedFieldDescription>& inherited)
 {
 	std::vector<ibString> placed = ibSelectedPathsOf(into);
-	ibComposerResolveSelected(into, rows.empty() ? inherited : rows, inherited, placed);
+	// A table whose every row is switched off says what an empty one says — what is above it.
+	const bool said = std::any_of(rows.begin(), rows.end(),
+		[](const ibSelectedFieldDescription& row) { return row.m_use; });
+	ibComposerResolveSelected(into, said ? rows : inherited, inherited, placed);
 }
 
 // ⭐ WHAT A REPORT READS WHEN NOBODY HAS CHOSEN A FIELD — the fields it groups BY, and nothing else.
@@ -981,19 +986,38 @@ const ibDataComposer::GroupNode* ibDataComposer::DetailLevelOf(const Output& out
 	return nullptr;
 }
 
+// ⭐ SWITCHED OFF READS AS NOT WRITTEN — a line a person switched off without taking it out (m_use) stays in the
+// setting and goes from what is run, in the same sieves that take out what this base does not use.
+template <typename TLine>
+static void ibDropSwitchedOff(std::vector<TLine>& lines)
+{
+	std::erase_if(lines, [](const TLine& line) { return !line.m_use; });
+}
+
 ibGroupDescription ibDataComposer::GetAvailableGroupDesc() const
 {
 	ibGroupDescription group = GetCurrentGroupDesc();
+	ibDropSwitchedOff(group.m_lines);
 	std::erase_if(group.m_lines,
 		[this](const ibGroupLineDescription& line) { return !IsAvailable(line.m_path); });
 	return group;
 }
 
-// A selected-fields table less its rows on a field this base does not use (`Auto` names no field and stays), inside
-// its groups too — and a group that held only such rows goes with them: a heading over no column heads nothing.
+ibSortDescription ibDataComposer::GetAvailableSortDesc() const
+{
+	ibSortDescription sort = GetCurrentSortDesc();
+	ibDropSwitchedOff(sort.m_lines);
+	return sort;
+}
+
+// A selected-fields table less its rows switched off and its rows on a field this base does not use (`Auto` names no
+// field and stays), inside its groups too — and a group that held only such rows goes with them: a heading over no
+// column heads nothing.
 static void ibDropUnavailableRows(std::vector<ibSelectedFieldDescription>& rows, const ibDataComposer& composer)
 {
 	std::erase_if(rows, [&composer](ibSelectedFieldDescription& row) {
+		if (!row.m_use)
+			return true;
 		if (row.IsGroup()) {
 			const bool held = !row.m_children.empty();
 			ibDropUnavailableRows(row.m_children, composer);
@@ -1003,18 +1027,25 @@ static void ibDropUnavailableRows(std::vector<ibSelectedFieldDescription>& rows,
 	});
 }
 
-// A ladder of levels less what this base does not use: a grouping line on an unavailable field goes, and a level
-// it leaves with no line goes too — its children take its place, so what it held still prints, one storey up.
+// A ladder of levels less what is switched off and what this base does not use. A level switched off goes with all
+// under it, as if taken out; a grouping or sort line switched off goes as if not written — a level left with no
+// grouping line so is the detail records, as one whose lines were deleted. A grouping line on an unavailable field
+// goes, and a level it leaves with no line goes too — its children take its place, so what it held still prints, one
+// storey up.
 static void ibDropUnavailableLevels(std::vector<ibLevelDescription>& levels, const ibDataComposer& composer)
 {
 	std::vector<ibLevelDescription> kept;
 	kept.reserve(levels.size());
 	for (ibLevelDescription& level : levels) {
+		if (!level.m_use)
+			continue;
 		ibDropUnavailableLevels(level.m_children, composer);
 		ibDropUnavailableRows(level.m_selected, composer);
 		ibDropUnavailableRows(level.m_settings.m_selected, composer);
+		ibDropSwitchedOff(level.m_settings.m_sort.m_lines);
 
 		std::vector<ibGroupLineDescription>& lines = level.m_settings.m_group.m_lines;
+		ibDropSwitchedOff(lines);
 		const bool grouped = !lines.empty();
 		std::erase_if(lines, [&composer](const ibGroupLineDescription& line) {
 			return !composer.IsAvailable(line.m_path);
@@ -1040,7 +1071,8 @@ void ibDataComposer::ApplyAvailableStructure()
 	m_outputs.resize(stored.size());
 	for (size_t i = 0; i < stored.size(); ++i) {
 		ibOutputDescription& live = m_outputs[i];   // the base part — the driver each output has stays
-		live = stored[i];
+		live = stored[i];   // switched off as a whole, it stays, and is not read (Declares)
+		ibDropSwitchedOff(live.m_settings.m_sort.m_lines);
 		ibDropUnavailableRows(live.m_selected, *this);
 		ibDropUnavailableLevels(live.m_rowGroups, *this);
 		ibDropUnavailableLevels(live.m_columnGroups, *this);
@@ -1566,7 +1598,7 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 	// heading was ignored the moment the list had a sort setting (2026-08-24). One store now: the
 	// door writes the reader's section, so the two cannot disagree.
 	const ibSortDescription& order = output.m_settings.m_sort.IsOk()
-		? output.m_settings.m_sort : GetCurrentSortDesc();
+		? output.m_settings.m_sort : GetAvailableSortDesc();
 	size_t written = 0;
 	std::vector<ibString> sorted;   // what this clause already names — a key written twice is refused
 	auto writeKey = [&](const ibString& path, bool ascending) {

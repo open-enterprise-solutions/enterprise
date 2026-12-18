@@ -94,6 +94,16 @@ const ibArg& ArgRemove()
 	return s_a;
 }
 
+// …AND WHAT IS IN CAN BE SWITCHED OFF WITHOUT BEING TAKEN OUT — the tick the settings window shows at the left of a
+// line, a level, an output, a rule (m_use): kept as it is written, used only while on.
+const ibArg& ArgUse()
+{
+	static const ibArg s_a(ibT("use"), ibArg::Kind::Flag,
+		ibMcpText("Switch it ON (true) or OFF (false) - it stays written either way, and is used only while on. "
+			"Omit to leave it as it is."));
+	return s_a;
+}
+
 // THE COMPARISON AS A WORD. Spelled out in the schema and matched here, so the two cannot drift -
 // and so a caller reading the description knows the whole vocabulary without guessing at numbers.
 // ONE TABLE: the schema's choices, the descriptions and the refusals are all read off it.
@@ -1243,7 +1253,8 @@ public:
 	{
 		return ibMcpText("Say what the rows are sorted by - kept in the setting, so it belongs to the "
 			"variant. Fields are applied in the order they are added: the first is the primary "
-			"sort, the next breaks its ties. `descending` reverses one; remove:true takes one out. "
+			"sort, the next breaks its ties. `descending` reverses one; remove:true takes one out; "
+			"use:false switches one off and keeps it. "
 			"Sorting a GROUPING by one of its own resources is the usual request - 'the biggest "
 			"warehouses first' - and it is this verb, not a level.");
 	}
@@ -1251,7 +1262,7 @@ public:
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgPath(), ArgDescending(), ArgVariant(), ArgRemove() };
+			{ ArgId(), ArgPath(), ArgDescending(), ArgUse(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
 
@@ -1294,11 +1305,19 @@ public:
 				return false;
 
 			const bool ascending = !ArgDescending().Flag(params);
+			const bool switched = ArgUse().Given(params);
 
-			if (found != lines.end())
-				found->m_ascending = ascending;
-			else
+			if (found != lines.end()) {
+				// A LINE SWITCHED is only switched — its direction stays unless one is said with it.
+				if (!switched || ArgDescending().Given(params))
+					found->m_ascending = ascending;
+				if (switched)
+					found->m_use = ArgUse().Flag(params);
+			}
+			else {
 				lines.push_back({ path, ascending });
+				lines.back().m_use = !switched || ArgUse().Flag(params);
+			}
 		}
 
 		composer->SetTemplateDesc(composition);
@@ -1310,6 +1329,8 @@ public:
 			entry->SetValue(ibT("path"), line.m_path);
 			entry->SetValue(ibT("direction"),
 				ibString(line.m_ascending ? ibT("ascending") : ibT("descending")));
+			if (!line.m_use)
+				entry->AddField(ibT("use"), ibDataValue::Bool(false));
 			order.push_back(ibDataValue::Child(entry));
 		}
 
@@ -1522,11 +1543,6 @@ class ibMcpToolReportConditionalAppearance : public ibMcpTool {
 			ibMcpText("The field of a ONE-LINE condition - with `comparison` and `value`, as report_filter takes them. "
 				"Empty makes the rule hold on every row. Several lines or a group: give `condition` instead. Omit both "
 				"to leave the condition as it is."));
-		return a;
-	}
-	static const ibArg& ArgUse() {
-		static const ibArg a(ibT("use"), ibArg::Kind::Flag,
-			ibMcpText("Switch the rule on (true) or off (false) - it stays written either way. Omit to leave it."));
 		return a;
 	}
 	static const ibArg& ArgFields() {
@@ -2151,14 +2167,23 @@ class ibMcpToolReportSelect : public ibMcpTool {
 	}
 
 	// THE ANSWER IN THE SHAPE IT HAS — a field is its path, `Auto` `(auto)`, a group what it is and what it holds.
+	// A row switched off is said as one: `{path, use: false}`.
 	static std::vector<ibDataValue> ShownTree(const std::vector<ibSelectedFieldDescription>& rows) {
 		std::vector<ibDataValue> shown;
 		for (const ibSelectedFieldDescription& row : rows) {
-			if (!row.IsGroup()) {
-				shown.push_back(ibDataValue::String(row.IsAuto() ? ibString(ibT("(auto)")) : row.m_path));
+			const ibString said = row.IsAuto() ? ibString(ibT("(auto)")) : row.m_path;
+			if (!row.IsGroup() && row.m_use) {
+				shown.push_back(ibDataValue::String(said));
 				continue;
 			}
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+			if (!row.m_use)
+				entry->AddField(ibT("use"), ibDataValue::Bool(false));
+			if (!row.IsGroup()) {
+				entry->SetValue(ibT("path"), said);
+				shown.push_back(ibDataValue::Child(entry));
+				continue;
+			}
 			entry->SetValue(ibT("group"), row.m_title);
 			for (const auto& word : PlacementWords())
 				if (word.second == row.m_placement)
@@ -2188,14 +2213,15 @@ public:
 			"The fields may hang in GROUPS, as a table's columns do: `group` adds one (with `paths`, holding them), "
 			"`placement` says how it lays them out (horizontal / vertical / incell), `into` puts what is added inside "
 			"a group, and `row` names an existing row by its position (`2`, `2.1`) to retitle, re-place, move "
-			"(`into`/`at`) or remove it. `shows` answers the whole tree. "
+			"(`into`/`at`), switch (`use`) or remove it. use:false with a `path` already shown switches it off and "
+			"keeps it. `shows` answers the whole tree. "
 			"report_fields lists what the query offers.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgOnePath(), ArgPaths(), ArgAt(), ArgVariant(), ArgRemove(),
+			{ ArgId(), ArgOnePath(), ArgPaths(), ArgAt(), ArgUse(), ArgVariant(), ArgRemove(),
 			  ArgGroup(), ArgPlacement(), ArgInto(), ArgRow() };
 		return s_arguments;
 	}
@@ -2276,6 +2302,9 @@ public:
 					if (!placementWord.IsEmpty())
 						row.m_placement = placement;
 				}
+				// …SWITCHED, a field, «Auto» and a group alike — it stays where it is.
+				if (ArgUse().Given(params))
+					(*in)[index].m_use = ArgUse().Flag(params);
 				// …MOVED, where it is told where to: out of its place and into the group `into` names (the top level
 				// when none), at `at`. Never into itself — a group cannot hold the group that holds it.
 				const ibString into = ArgInto().Text(params);
@@ -2370,16 +2399,23 @@ public:
 			         && !PathIsOffered(composition, path, fault)) {
 				// fault already says what the query does offer
 			}
+			else if (found && ArgUse().Given(params)) {
+				(*foundIn)[foundAt].m_use = ArgUse().Flag(params);   // SWITCHED where it stands
+			}
 			else if (found) {
 				fault = ibString::Format(
 					ibMcpText("'%s' is already shown - remove it first to put it somewhere else."), path);
 			}
-			else if (at > 0 && (size_t)at <= target->size()) {
-				target->insert(target->begin() + (at - 1), ibSelectedFieldDescription::Field(path));
-				at++;   // …and the next of the list goes after it, keeping the given order
-			}
 			else {
-				target->push_back(ibSelectedFieldDescription::Field(path));
+				ibSelectedFieldDescription field = ibSelectedFieldDescription::Field(path);
+				field.m_use = !ArgUse().Given(params) || ArgUse().Flag(params);
+				if (at > 0 && (size_t)at <= target->size()) {
+					target->insert(target->begin() + (at - 1), field);
+					at++;   // …and the next of the list goes after it, keeping the given order
+				}
+				else {
+					target->push_back(field);
+				}
 			}
 
 			if (!fault.IsEmpty())
@@ -2747,13 +2783,13 @@ public:
 	{
 		return ibMcpText("Add an output to a composer - one report shape. A composer with no output "
 			"produces nothing, so this is the first thing after the query. Pass remove:true with "
-			"its name to take one out again.");
+			"its name to take one out again, `use` with its name to switch it off or on - it stays written.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgName(), ArgVariant(), ArgRemove() };
+			{ ArgId(), ArgName(), ArgUse(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
 
@@ -2796,16 +2832,27 @@ public:
 			return true;
 		}
 
-		for (const ibOutputDescription& existing : variant->m_settings.m_structure) {
-			if (existing.m_name.IsSameAs(name, false)) {
-				refusal = ibString::Format(
-					ibMcpText("This variant already has an output called '%s'."), name);
-				return false;
+		for (ibOutputDescription& existing : variant->m_settings.m_structure) {
+			if (!existing.m_name.IsSameAs(name, false))
+				continue;
+			// SWITCHED, when that is what was asked of one that is there — see ArgUse.
+			if (ArgUse().Given(params)) {
+				existing.m_use = ArgUse().Flag(params);
+				composer->SetTemplateDesc(composition);
+				activeMetaData->Modify(true);
+				result.SetValue(ibT("output"), name);
+				result.AddField(ibT("use"), ibDataValue::Bool(existing.m_use));
+				ibMcpSayComposerComplaints(composition, result);
+				return true;
 			}
+			refusal = ibString::Format(
+				ibMcpText("This variant already has an output called '%s'."), name);
+			return false;
 		}
 
 		ibOutputDescription output;
 		output.m_name = name;
+		output.m_use = !ArgUse().Given(params) || ArgUse().Flag(params);
 		variant->m_settings.m_structure.push_back(output);
 
 		composer->SetTemplateDesc(composition);
@@ -2851,14 +2898,15 @@ public:
 			"already made each row one document's record, so they are selected onto the detail level, not grouped "
 			"by.\n"
 			"`remove` takes a level out again, named by the field it groups by (or with neither "
-			"field given, the DETAIL level).");
+			"field given, the DETAIL level); `use`, named the same way, switches it off or on and keeps it - "
+			"switched off, it is not output, with everything under it.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
 			{ ArgId(), ArgOutput(), ArgGroupBy(), ArgGroupByMany(), ArgPeriods(), ArgPeriodsFrom(), ArgPeriodsTo(),
-			  ArgColumns(), ArgVariant(), ArgRemove() };
+			  ArgColumns(), ArgUse(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
 
@@ -2914,20 +2962,41 @@ public:
 		// what it looked like stayed for good, and the only way back was to rewrite the whole
 		// composition with report_set. Named by the field it groups by, because that is what the
 		// caller knows about it; with no field named it is the DETAIL level, which has no field by
-		// construction.
-		if (ArgRemove().Flag(params)) {
-
-			const auto matches = [&wanted](const ibLevelDescription& level) {
-				if (wanted.empty())
-					return level.m_kind == ibCompositionLevelKind::Details;
-				if (level.m_kind != ibCompositionLevelKind::Grouping)
-					return false;
-				for (const ibGroupLineDescription& field : level.m_settings.m_group.m_lines)
-					for (const ibString& name : wanted)
-						if (field.m_path.IsSameAs(name, false))
-							return true;
+		// construction. Switched (`use`) it is named the same way.
+		const auto matches = [&wanted](const ibLevelDescription& level) {
+			if (wanted.empty())
+				return level.m_kind == ibCompositionLevelKind::Details;
+			if (level.m_kind != ibCompositionLevelKind::Grouping)
 				return false;
-			};
+			for (const ibGroupLineDescription& field : level.m_settings.m_group.m_lines)
+				for (const ibString& name : wanted)
+					if (field.m_path.IsSameAs(name, false))
+						return true;
+			return false;
+		};
+
+		if (ArgUse().Given(params) && !ArgRemove().Flag(params)) {
+			size_t switched = 0;
+			for (ibLevelDescription& level : levels) {
+				if (!matches(level))
+					continue;
+				level.m_use = ArgUse().Flag(params);
+				++switched;
+			}
+			if (switched == 0) {
+				refusal = ibMcpText("This output has no such level. Nothing was switched.");
+				return false;
+			}
+			composer->SetTemplateDesc(composition);
+			activeMetaData->Modify(true);
+			result.AddField(ibT("switched"), ibDataValue::Int((std::int64_t)switched));
+			result.AddField(ibT("use"), ibDataValue::Bool(ArgUse().Flag(params)));
+			result.SetValue(ibT("output"), outputName);
+			ibMcpSayComposerComplaints(composition, result);
+			return true;
+		}
+
+		if (ArgRemove().Flag(params)) {
 
 			const size_t before = levels.size();
 			std::erase_if(levels, matches);

@@ -34,7 +34,7 @@
 // and does not edit) — which is why these start at 1. Starting at 0 is what once
 // made the Field cell impossible to open at all: F2 and the Select button had
 // nothing to open.
-enum { eGroupField = 1, eGroupKind };
+enum { eGroupField = 1, eGroupKind, eGroupUse };   // the tick is shown first — a column's place is its append
 
 // ---- Group model — virtual list over the dialog's BUFFER group list (Field). ----
 class ibListSettingsPanel::ibGroupModel : public ibDataViewVirtualListModel {
@@ -61,13 +61,24 @@ public:
 		const size_t at = LineAt(row);
 		if (at >= g->m_lines.size())
 			return;
-		if (col == eGroupField)
+		if (col == eGroupUse)
+			variant = g->m_lines[at].m_use;
+		else if (col == eGroupField)
 			variant = g->m_lines[at].m_path;
 		else if (col == eGroupKind)
 			variant = ibValue::CreateEnumObject<ibValueEnumGroupKind>(
 				g->m_lines[at].m_kind).GetString();
 	}
-	virtual bool SetValueByRow(const ibVariant&, unsigned, unsigned) override { return false; }
+	// ONLY THE TICK writes here — the field and the kind are written by their cells (ibRowValueCellRenderer).
+	virtual bool SetValueByRow(const ibVariant& variant, unsigned row, unsigned col) override {
+		ibGroupDescription* g = GetGroup();
+		const size_t at = LineAt(row);
+		if (col != eGroupUse || g == nullptr || at >= g->m_lines.size() || g->m_lines[at].m_use == variant.GetBoolean())
+			return false;
+		g->m_lines[at].m_use = variant.GetBoolean();
+		m_dialog->MarkModified();
+		return true;
+	}
 };
 
 // ===========================================================================
@@ -396,6 +407,10 @@ wxWindow* ibListSettingsPanel::BuildGroupPage(wxWindow* parent)
 			return ChooseField(pickerParent, held);
 		};
 
+	// THE TICK FIRST, as the sort's: unticked, the line stays and folds nothing (m_use).
+	m_groupView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
+		new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
+		eGroupUse, FromDIP(24), wxAlignment::wxALIGN_CENTER));
 	m_groupView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 		new ibRowValueCellRenderer(this, chooser,
 			[this](const ibDataViewItem& row) -> ibValue {

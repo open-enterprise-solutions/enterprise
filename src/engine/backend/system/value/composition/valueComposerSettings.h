@@ -338,7 +338,8 @@ protected:
 class BACKEND_API ibValueModelSort : public ibValueModelSettings {
 public:
 
-	enum Column : unsigned int { eField = 1, eDirection };
+	// eUse numbered last — a column's number is what a form's table holds of it — and shown first, as the filter's.
+	enum Column : unsigned int { eField = 1, eDirection, eUse };
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6 };
 
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
@@ -357,7 +358,8 @@ protected:
 class BACKEND_API ibValueModelGrouping : public ibValueModelSettings {
 public:
 
-	enum Column : unsigned int { eField = 1, eKind };
+	// eUse numbered last and shown first — see the sort's.
+	enum Column : unsigned int { eField = 1, eKind, eUse };
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue = 6 };
 
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;

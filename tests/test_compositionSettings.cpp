@@ -36,6 +36,8 @@
 //  11. STATING A FILTER SETS THE READER'S FILTER — a declared line and a typed one are one fact.
 //  12. THE SCOPE OF ONE FETCH IS NOT A SETTING — pushed, ANDed, popped, and the reader's own
 //      setting is the same on both sides of it.
+//  13. A LINE SWITCHED OFF IS KEPT AND NOT USED (`m_use`) — a sort, grouping or selected line, a level,
+//      an output: written only when off, read back as it was, and the run reads it as not written.
 
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
@@ -1429,4 +1431,142 @@ TEST(CompositionFields, RenamingASelectKeepsEveryReferenceThatHoldsItsId)
 	EXPECT_EQ(wxT("Sold"), composition.TitleForPath(sales.m_id + wxT(".Qty")));   // by identity — unchanged
 	EXPECT_EQ(wxT("Sold"), composition.TitleForPath(wxT("Turnover.Qty")));        // …and by the new word
 	EXPECT_FALSE(composition.RenameSelect(ibSelectDescription::NewId(), wxT("Nobody")));
+}
+
+// ===========================================================================
+//  13. A line switched off — kept, and not used
+// ===========================================================================
+
+// ⭐⭐ THE TICK READS BACK AS IT WAS WRITTEN, on every kind of line that carries one — and it is written only when off,
+// so a record made before there was a tick reads back with everything on.
+TEST(CompositionDescription, Use_RoundTripsOnEveryLine)
+{
+	ibSettingsDescription settings;
+	settings.m_sort.Append(wxT("Date"), true);
+	settings.m_sort.Append(wxT("Code"), true);
+	settings.m_sort.m_lines[1].m_use = false;
+	settings.m_group.Append(wxT("Warehouse"));
+	settings.m_group.m_lines[0].m_use = false;
+	settings.m_selected = Fields({ wxT("Code"), wxT("Description") });
+	settings.m_selected[1].m_use = false;
+
+	ibOutputDescription output;
+	output.m_use = false;
+	ibLevelDescription level;
+	level.m_settings.m_group.Append(wxT("Partner"));
+	level.m_use = false;
+	output.m_rowGroups.push_back(level);
+	settings.m_structure.push_back(output);
+
+	ibDataNode node;
+	ASSERT_TRUE(ibSettingsDescriptionMemory::WriteNode(node, settings));
+	ibSettingsDescription read;
+	ASSERT_TRUE(ibSettingsDescriptionMemory::ReadNode(node, read));
+
+	EXPECT_EQ(settings, read);
+	ASSERT_EQ(2u, read.m_sort.m_lines.size());
+	EXPECT_TRUE(read.m_sort.m_lines[0].m_use);
+	EXPECT_FALSE(read.m_sort.m_lines[1].m_use);
+	ASSERT_EQ(1u, read.m_group.m_lines.size());
+	EXPECT_FALSE(read.m_group.m_lines[0].m_use);
+	ASSERT_EQ(2u, read.m_selected.size());
+	EXPECT_TRUE(read.m_selected[0].m_use);
+	EXPECT_FALSE(read.m_selected[1].m_use);
+	ASSERT_EQ(1u, read.m_structure.size());
+	EXPECT_FALSE(read.m_structure[0].m_use);
+	ASSERT_EQ(1u, read.m_structure[0].m_rowGroups.size());
+	EXPECT_FALSE(read.m_structure[0].m_rowGroups[0].m_use);
+}
+
+// …AND EQUALITY NOTICES IT — equality is how "modified" is decided, and a tick it did not see would never save.
+TEST(CompositionDescription, Use_EqualityNoticesATick)
+{
+	ibSettingsDescription before;
+	before.m_sort.Append(wxT("Date"), true);
+	ibSettingsDescription after = before;
+	after.m_sort.m_lines[0].m_use = false;
+	EXPECT_FALSE(before == after);
+}
+
+// ⭐ A SORT OR GROUPING LINE SWITCHED OFF IS NOT IN FORCE — the doors every reader asks leave it out, the setting keeps it.
+TEST(ComposerSettings, Use_ASwitchedOffSortOrGroupingLineIsNotInForce)
+{
+	ibSettingsDescription settings;
+	settings.m_sort.Append(wxT("Date"), true);
+	settings.m_sort.Append(wxT("Code"), true);
+	settings.m_sort.m_lines[0].m_use = false;
+	settings.m_group.Append(wxT("Warehouse"));
+	settings.m_group.Append(wxT("Item"));
+	settings.m_group.m_lines[1].m_use = false;
+
+	ibDataDBComposer composer;
+	DeclareZeroth(composer, settings);
+
+	ASSERT_EQ(1u, composer.SortCount());
+	ibString path; bool ascending = false;
+	ASSERT_TRUE(composer.GetSortAt(0, path, ascending));
+	EXPECT_EQ(wxT("Code"), path);
+	EXPECT_EQ(2u, composer.GetCurrentSortDesc().m_lines.size()) << "the setting keeps the line";
+
+	const ibGroupDescription group = composer.GetAvailableGroupDesc();
+	ASSERT_EQ(1u, group.m_lines.size());
+	EXPECT_EQ(wxT("Warehouse"), group.m_lines[0].m_path);
+	EXPECT_EQ(2u, composer.GetCurrentGroupDesc().m_lines.size()) << "the setting keeps the line";
+}
+
+// ⭐ A SELECTED FIELD SWITCHED OFF IS NOT SHOWN, and an `Auto` switched off inherits nothing.
+TEST(ComposerSettings, Use_ASwitchedOffSelectedRowIsNotShown)
+{
+	ibDataDBComposer composer;
+	composer.CommonSelected() = Fields({ wxT("Code"), wxT("Description") });
+	composer.CommonSelected()[1].m_use = false;
+
+	std::vector<ibString> selected = ibSelectedPathsOf(composer.SelectedFor(composer.Outputs().front()));
+	ASSERT_EQ(1u, selected.size());
+	EXPECT_EQ(wxT("Code"), selected[0]);
+
+	ibDataComposer::Output& output = composer.Outputs().front();
+	output.m_selected = { ibSelectedFieldDescription::Auto(), ibSelectedFieldDescription::Field(wxT("Date")) };
+	output.m_selected[0].m_use = false;
+	selected = ibSelectedPathsOf(composer.SelectedFor(output));
+	ASSERT_EQ(1u, selected.size());
+	EXPECT_EQ(wxT("Date"), selected[0]);
+}
+
+// ⭐ AN OUTPUT SWITCHED OFF IS NOT READ — the lone one too, which an empty one would be.
+TEST(ComposerSettings, Use_ASwitchedOffOutputIsNotRead)
+{
+	ibDataDBComposer composer;
+	ASSERT_EQ(1u, composer.Outputs().size());
+	composer.Outputs().front().m_use = false;
+	EXPECT_FALSE(composer.Declares(composer.Outputs().front()));
+}
+
+// ⭐ A LEVEL SWITCHED OFF GOES FROM THE RUN WITH EVERYTHING UNDER IT; its sibling stays. A level whose every grouping
+// line is switched off stays — as the detail records, as one whose lines were deleted.
+TEST(ComposerSettings, Use_ASwitchedOffLevelGoesFromTheRun)
+{
+	ibOutputDescription output;
+	ibLevelDescription partner;
+	partner.m_settings.m_group.Append(wxT("Partner"));
+	ibLevelDescription contract;
+	contract.m_settings.m_group.Append(wxT("Contract"));
+	partner.m_children.push_back(contract);
+	partner.m_use = false;
+	ibLevelDescription item;
+	item.m_settings.m_group.Append(wxT("Item"));
+	item.m_settings.m_group.m_lines[0].m_use = false;
+	output.m_rowGroups = { partner, item };
+
+	ibSettingsDescription settings;
+	settings.m_structure.push_back(output);
+	ibDataDBComposer composer;
+	DeclareZeroth(composer, settings);
+	composer.ApplyAvailableStructure();
+
+	ASSERT_EQ(1u, composer.Outputs().size());
+	const std::vector<ibDataComposer::GroupNode>& levels = composer.Outputs().front().m_rowGroups;
+	ASSERT_EQ(1u, levels.size()) << "the level switched off went, with the one under it";
+	EXPECT_TRUE(levels[0].m_settings.m_group.m_lines.empty()) << "its only line switched off — no grouping left";
+	EXPECT_EQ(2u, composer.GetCurrentStructure().front().m_rowGroups.size()) << "the setting keeps both";
 }

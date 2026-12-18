@@ -72,7 +72,8 @@ std::vector<long> ibDataRamComposer::ComputeOrder() const
 	// it — a flat sort store reached when neither section said anything — and everything the
 	// imperative `Sort()` wrote went there, so a RAM table with a sort setting ignored being sorted
 	// (2026-08-24). One store now: `Sort()` writes the reader's section, which is what this reads.
-	for (const ibSortLineDescription& line : settings.m_sort.m_lines) {
+	// Asked of the one door every reader of the sort asks (GetAvailableSortDesc) — a line switched off orders nothing.
+	for (const ibSortLineDescription& line : GetAvailableSortDesc().m_lines) {
 		ibModelId col; std::vector<ibString> tail;
 		if (line.m_path.IsEmpty() || !m_storage->SplitField(line.m_path, col, tail)) continue;
 		sorts.push_back({ col, std::move(tail), line.m_ascending });

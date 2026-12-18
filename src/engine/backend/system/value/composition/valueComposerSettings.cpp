@@ -681,6 +681,8 @@ bool ibValueModelFilter::WriteLine(const ibLinePath& path, ibModelId col, const 
 
 ibValueModelSort::ibValueModelSort(ibValueModel* owner)
 	: ibValueModelSettings(owner, new ibValueModelSettingsColumnCollection({
+		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eUse, ibT("Use"), _("Use"),
+			ibTypeDescription(g_valueBooleanCLSID)),
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eField, ibT("Field"), _("Field"),
 			ibTypeDescription(g_compositionFieldCLSID)),
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eDirection, ibT("Direction"), _("Direction"),
@@ -756,6 +758,7 @@ bool ibValueModelSort::ReadLine(const ibLinePath& path, ibRowMetaValues& cells, 
 		return false;
 	const ibSortLineDescription& line = lines[path.back()];
 	container = false;
+	cells.insert_or_assign(eUse, ibValue(line.m_use));
 	cells.insert_or_assign(eField, FieldValue(GetSettingsComposer(), line.m_path));
 	cells.insert_or_assign(eDirection, ibValue::CreateEnumObject<ibValueEnumSortDirection>(
 		line.m_ascending ? ibSortDirection_Ascending : ibSortDirection_Descending));
@@ -768,6 +771,9 @@ bool ibValueModelSort::WriteLine(const ibLinePath& path, ibModelId col, const ib
 		return false;
 	ibSortLineDescription& line = GetSettingsComposer().UserSettings().m_sort.m_lines[path.back()];
 	switch (col) {
+	case eUse:
+		line.m_use = value.GetBoolean();
+		return true;
 	case eField:
 		line.m_path = PathOf(value);
 		return true;
@@ -784,6 +790,8 @@ bool ibValueModelSort::WriteLine(const ibLinePath& path, ibModelId col, const ib
 
 ibValueModelGrouping::ibValueModelGrouping(ibValueModel* owner)
 	: ibValueModelSettings(owner, new ibValueModelSettingsColumnCollection({
+		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eUse, ibT("Use"), _("Use"),
+			ibTypeDescription(g_valueBooleanCLSID)),
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eField, ibT("Field"), _("Field"),
 			ibTypeDescription(g_compositionFieldCLSID)),
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eKind, ibT("Kind"), _("Kind"),
@@ -859,6 +867,7 @@ bool ibValueModelGrouping::ReadLine(const ibLinePath& path, ibRowMetaValues& cel
 		return false;
 	const ibGroupLineDescription& line = lines[path.back()];
 	container = false;
+	cells.insert_or_assign(eUse, ibValue(line.m_use));
 	cells.insert_or_assign(eField, FieldValue(GetSettingsComposer(), line.m_path));
 	cells.insert_or_assign(eKind, ibValue::CreateEnumObject<ibValueEnumGroupKind>(line.m_kind));
 	return true;
@@ -870,6 +879,9 @@ bool ibValueModelGrouping::WriteLine(const ibLinePath& path, ibModelId col, cons
 		return false;
 	ibGroupLineDescription& line = GetSettingsComposer().UserSettings().m_group.m_lines[path.back()];
 	switch (col) {
+	case eUse:
+		line.m_use = value.GetBoolean();
+		return true;
 	case eField:
 		line.m_path = PathOf(value);
 		return true;

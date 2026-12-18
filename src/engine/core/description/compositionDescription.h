@@ -241,10 +241,16 @@ struct ibFilterDescription {
 // A sort line is DATA, not an object: a path and a direction. (The live lists
 // have two modes — a dialog's buffer and a model's composer — and in the second
 // there is no line object at all, which is why nothing here needs one.)
+// ⭐ IN USE (`m_use`) — a line, a node, an output a person switched off without taking it out, as a filter line is: it
+// stays in the setting, and the run reads it as if it were not written (the composer's sieves — ApplyAvailableStructure,
+// SelectedFor, GetAvailableGroupDesc, GetAvailableSortDesc). On unless somebody switched it off.
 struct ibSortLineDescription {
 	ibString m_path;
 	bool     m_ascending = true;
-	bool operator==(const ibSortLineDescription& o) const { return m_path == o.m_path && m_ascending == o.m_ascending; }
+	bool     m_use = true;
+	bool operator==(const ibSortLineDescription& o) const {
+		return m_path == o.m_path && m_ascending == o.m_ascending && m_use == o.m_use;
+	}
 };
 
 struct ibSortDescription {
@@ -291,8 +297,9 @@ struct ibGroupLineDescription {
 	// Set = this line is grouped BY PERIODS. Beside the unfold rather than inside it: a hierarchy is
 	// how a REFERENCE opens up, periods are how a DATE does, and the two never meet on one field.
 	ibGroupPeriodsDescription m_periods;
+	bool m_use = true;   // switched off — kept, not folded by (ibSortLineDescription)
 	bool operator==(const ibGroupLineDescription& o) const {
-		return m_path == o.m_path && m_kind == o.m_kind && m_periods == o.m_periods;
+		return m_path == o.m_path && m_kind == o.m_kind && m_periods == o.m_periods && m_use == o.m_use;
 	}
 };
 
@@ -853,6 +860,7 @@ struct ibSelectedFieldDescription {
 	ibString            m_title;   // a group's heading; empty = the group draws no heading band
 	ibColumnGroupKind   m_placement = ibColumnGroupVertical;   // a group's — a table's new group is vertical too
 	std::vector<ibSelectedFieldDescription> m_children;        // a group's rows
+	bool                m_use = true;   // switched off — kept, not shown; a group with its rows, an Auto inherits nothing
 
 	bool IsAuto() const { return m_kind == ibSelectedFieldKind_Auto; }
 	bool IsGroup() const { return m_kind == ibSelectedFieldKind_Group; }
@@ -877,7 +885,7 @@ struct ibSelectedFieldDescription {
 
 	bool operator==(const ibSelectedFieldDescription& o) const {
 		return m_kind == o.m_kind && m_path == o.m_path && m_title == o.m_title
-			&& m_placement == o.m_placement && m_children == o.m_children;
+			&& m_placement == o.m_placement && m_children == o.m_children && m_use == o.m_use;
 	}
 };
 
@@ -1005,6 +1013,9 @@ struct ibLevelDescription {
 	// complete where the vector is USED, and std::vector is specified to allow it.
 	std::vector<ibLevelDescription> m_children;
 
+	// Switched off — kept, and not output, with everything under it: as if the node were taken out (ApplyAvailableStructure).
+	bool m_use = true;
+
 	// ⭐⭐ IS THIS LEVEL THE DETAIL RECORDS — asked HERE, of the level itself, because it is a question
 	// about a level and nothing else (Max, 2026-08-28: *"what worries me is that three places check
 	// the same thing"*).
@@ -1026,7 +1037,7 @@ struct ibLevelDescription {
 
 	bool operator==(const ibLevelDescription& o) const {
 		return m_kind == o.m_kind && m_selected == o.m_selected
-		    && m_settings == o.m_settings && m_children == o.m_children;
+		    && m_settings == o.m_settings && m_children == o.m_children && m_use == o.m_use;
 	}
 };
 
@@ -1054,9 +1065,12 @@ struct ibOutputDescription {
 	// by side, each unfolding into its own (Max's output 3). What is under a node is on the node.
 	std::vector<ibLevelDescription>    m_rowGroups;
 	std::vector<ibLevelDescription>    m_columnGroups;
+	// Switched off — kept, and not output (ApplyAvailableStructure).
+	bool                               m_use = true;
 
 	bool operator==(const ibOutputDescription& o) const {
 		return m_name == o.m_name
+		    && m_use == o.m_use
 		    && m_kind == o.m_kind
 		    && m_selected == o.m_selected
 		    && m_settings == o.m_settings

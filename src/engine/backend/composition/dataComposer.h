@@ -308,15 +308,20 @@ public:
 		return ibCompositionThemeById(OutputParameterFor(output, node, ibOutputParameter::Theme).GetString());
 	}
 
-	// ⭐ THE READER'S GROUPING, less the lines on a field this base does not use (IsAvailable, below) — what
-	// every reader of the grouping in force asks: the render, the printer and the list model alike, so none
-	// of them disagrees with another about whether a read is grouped. The setting keeps every line.
+	// ⭐ THE READER'S GROUPING, less the lines switched off (m_use) and those on a field this base does not use
+	// (IsAvailable, below) — what every reader of the grouping in force asks: the render, the printer and the list
+	// model alike, so none of them disagrees with another about whether a read is grouped. The setting keeps every line.
 	ibGroupDescription GetAvailableGroupDesc() const;
+	// …AND THE READER'S SORT, less the lines switched off — what the render and the list's order ask (SortCount,
+	// GetSortAt). The setting keeps every line.
+	ibSortDescription GetAvailableSortDesc() const;
 
 	// ⭐⭐ THE OUTPUTS A RUN READS — the structure in force (GetCurrentStructure) loaded into the live outputs,
-	// each keeping its driver, less what this base does not use: a grouping line on an unavailable field is
-	// dropped, a level it leaves with none goes and its children take its place, a selected row on one is
-	// dropped. Only the run's copy — the setting keeps every line, and they come back with the option.
+	// each keeping its driver, less what is switched off and what this base does not use: a level switched off goes
+	// with all under it, a grouping, sort or selected line switched off goes as if not written; a grouping line on an
+	// unavailable field is dropped, a level it leaves with none goes and its children take its place, a selected row
+	// on one is dropped. An output switched off stays, and is not read (Declares). Only the run's copy — the setting
+	// keeps every line, and they come back with the option or the tick.
 	// Nothing is loaded while the structure is empty (a composer nobody structured keeps its one output).
 	void ApplyAvailableStructure();
 
@@ -430,9 +435,9 @@ public:
 	// That is the whole rule since 2026-08-29: a setting that exists answers every part, empty ones
 	// included. Only a reader with no setting at all still composes on the author's.
 	void   ClearSorts() { UserSettings().m_sort.Clear(); }
-	size_t SortCount() const { return GetCurrentSortDesc().m_lines.size(); }
+	size_t SortCount() const { return GetAvailableSortDesc().m_lines.size(); }
 	bool   GetSortAt(size_t i, ibString& path, bool& ascending) const {
-		const ibSortDescription& sort = GetCurrentSortDesc();
+		const ibSortDescription sort = GetAvailableSortDesc();
 		if (i >= sort.m_lines.size()) return false;
 		path = sort.m_lines[i].m_path; ascending = sort.m_lines[i].m_ascending; return true;
 	}
@@ -773,6 +778,8 @@ public:
 	// exactly one empty output, and it means "the rows as they are" — which is what every list and
 	// every plain report is. Emptiness only reads as "not declared" when something else WAS.
 	bool Declares(const Output& output) const {
+		if (!output.m_use)
+			return false;   // switched off — kept in the setting, not read; the lone output too
 		if (m_outputs.size() == 1)
 			return true;
 		return !output.m_rowGroups.empty() || !output.m_columnGroups.empty()

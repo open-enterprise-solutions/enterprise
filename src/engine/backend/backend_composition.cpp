@@ -199,11 +199,12 @@ void ibValidateSettings(const ibSettingsDescription& settings)
 {
 	ibValidateFilterNodes(settings.m_filter.m_nodes);
 
-	// A SORT OR A GROUPING WITHOUT A FIELD is the same kind of half-written line.
+	// A SORT OR A GROUPING WITHOUT A FIELD is the same kind of half-written line — switched off, it is as if it were
+	// not written, as a filter line is.
 	for (const ibSortLineDescription& line : settings.m_sort.m_lines)
-		if (line.m_path.IsEmpty())
+		if (line.m_use && line.m_path.IsEmpty())
 			ibBackendException::Error(_("A sort line has no field chosen"));
 	for (const ibGroupLineDescription& line : settings.m_group.m_lines)
-		if (line.m_path.IsEmpty())
+		if (line.m_use && line.m_path.IsEmpty())
 			ibBackendException::Error(_("A grouping line has no field chosen"));
 }

@@ -827,14 +827,12 @@ class ibComposerStructureModel : public ibDataViewModel {
 public:
 	// COLUMN 0 IS RESERVED by the fork (it paints blank and does not edit), so these start at 1.
 	//
-	// ⭐ THREE COLUMNS, NOT TWO, AND THE REASON IS THE EXPANDER. The tree hangs off the FIRST
-	// column, and the grid refuses to start an edit in the expander's column — a click there
-	// belongs to open/close. Editing the field in that same column is therefore impossible (the
-	// filter tab learnt this when its "Left value" column carried the tree). So the first column
-	// answers WHAT THIS NODE IS — Report / Grouping — and the field and the kind get columns of
-	// their own. It is not a duplicate caption: when tables and columns arrive, this is where
-	// Table / Rows / Columns will read, and the field column stays exactly what it is.
-	enum { kColNode = 1, kColField, kColKind };
+	// ⭐ THE FIELD IS NOT IN THE EXPANDER'S COLUMN. The tree hangs off the FIRST column, and the grid
+	// refuses to start an edit there — a click belongs to open/close (the filter tab learnt this when
+	// its "Left value" column carried the tree). So the first column is the TICK a level and an output
+	// carry (m_use) — activated, not edited, as the filter's is — the node's column answers WHAT IT IS
+	// (Report / Output / Grouping), and the field gets a column of its own.
+	enum { kColNode = 1, kColField, kColKind, kColUse };
 
 	// `fields` — the tree the page picks from, asked which fields a level's cell names (never owned here).
 	explicit ibComposerStructureModel(std::function<std::vector<ibOutputDescription>*()> outputs,
@@ -844,11 +842,11 @@ public:
 
 	// THE AXIS A ROW READS — its levels, or null where the coordinate points at nothing. Every
 	// reader goes through here, so "is there such an output / such an axis" is answered once.
-	const std::vector<ibLevelDescription>* AxisOf(const ibStructurePos& pos) const {
+	std::vector<ibLevelDescription>* AxisOf(const ibStructurePos& pos) const {
 		std::vector<ibOutputDescription>* outputs = m_outputs ? m_outputs() : nullptr;
 		if (outputs == nullptr || pos.m_output < 0 || (size_t)pos.m_output >= outputs->size())
 			return nullptr;
-		const ibOutputDescription& output = (*outputs)[pos.m_output];
+		ibOutputDescription& output = (*outputs)[pos.m_output];
 		if (pos.m_axis == 1) return &output.m_columnGroups;
 		if (pos.m_axis == 0) return &output.m_rowGroups;
 		return nullptr;
@@ -888,6 +886,10 @@ public:
 	}
 
 	ibDataViewItem RootItem() const { return ibDataViewItem(NodeFor(ibStructurePos(), nullptr)); }
+
+	// View only — the tick is an activatable cell, which no veto reaches: the model is the one gate the fork asks
+	// (see ibParameterModel::IsEnabledByRow).
+	void SetReadOnly(bool readOnly) { m_readOnly = readOnly; }
 
 	// The row for an output — the tree opens them, and a caller adding one selects it.
 	ibDataViewItem ItemForOutput(int output) const {
@@ -943,12 +945,14 @@ public:
 		}
 
 		if (pos.IsOutput()) {
+			std::vector<ibOutputDescription>* outputs = m_outputs ? m_outputs() : nullptr;
+			if (col == kColUse && outputs != nullptr && (size_t)pos.m_output < outputs->size())
+				variant = (*outputs)[pos.m_output].m_use;
 			if (col != kColNode)
 				return;
 			// WHAT THIS OUTPUT IS — read off its own fields, exactly as the engine reads it: a
 			// column axis makes it a table. Its NAME is shown beside that when it has one, since
 			// that is how a query package addresses it (ONTO).
-			std::vector<ibOutputDescription>* outputs = m_outputs ? m_outputs() : nullptr;
 			if (outputs == nullptr || (size_t)pos.m_output >= outputs->size())
 				return;
 			const ibOutputDescription& output = (*outputs)[pos.m_output];
@@ -976,6 +980,10 @@ public:
 			return;   // BOUNDS FIRST — a queued paint can outlive the level it was queued for
 		const ibLevelDescription& level = (*axis)[pos.m_level];
 
+		if (col == kColUse) {
+			variant = level.m_use;
+			return;
+		}
 		if (col == kColNode) {
 			// WHAT THIS LEVEL IS — asked of the level, not read off its emptiness. The rows are a
 			// level of their own kind, and the row says so where a person looks for it.
@@ -1007,8 +1015,27 @@ public:
 
 	// WRITTEN BY THE CELL, not through here: both columns are VALUES, and the cell hands the
 	// chosen value straight to the ladder (a field through the picker, a kind through the quick
-	// choice). Text arriving here would only be a string that looks like one of them.
-	bool SetValue(const ibVariant&, const ibDataViewItem&, ibModelId) override { return false; }
+	// choice). Text arriving here would only be a string that looks like one of them. ONLY THE TICK writes here — a
+	// toggle has no editor of its own (the panel hears ibEVT_DATAVIEW_ITEM_VALUE_CHANGED and marks the settings touched).
+	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override {
+		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
+		if (m_readOnly || col != kColUse || node == nullptr)
+			return false;
+		const ibStructurePos pos = node->GetPos();
+		bool* use = nullptr;
+		std::vector<ibOutputDescription>* outputs = m_outputs ? m_outputs() : nullptr;
+		if (pos.IsOutput() && outputs != nullptr && (size_t)pos.m_output < outputs->size())
+			use = &(*outputs)[pos.m_output].m_use;
+		else if (pos.IsLevel()) {
+			std::vector<ibLevelDescription>* axis = AxisOf(pos);
+			if (axis != nullptr && (size_t)pos.m_level < axis->size())
+				use = &(*axis)[pos.m_level].m_use;
+		}
+		if (use == nullptr || *use == variant.GetBoolean())
+			return false;
+		*use = variant.GetBoolean();
+		return true;
+	}
 
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override {
 		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
@@ -1031,16 +1058,20 @@ public:
 		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
 		if (node == nullptr)
 			return true;
+		if (node->GetPos().IsOutput())
+			return col == kColNode || col == kColUse;   // an output is switched off whole, as a level is
 		if (!node->GetPos().IsLevel())
 			return col == kColNode;
 		return true;
 	}
 
 	// ...AND THEY ARE NOT EDITED. Their captions say what the report and its outputs ARE, which is
-	// read off the structure, not typed over it.
-	bool IsEnabled(const ibDataViewItem& item, ibModelId) const override {
+	// read off the structure, not typed over it — only an output's tick is.
+	bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override {
 		const ibStructureNode* node = static_cast<const ibStructureNode*>(item.GetId());
-		return node == nullptr || node->GetPos().IsLevel();
+		if (col == kColUse && m_readOnly)
+			return false;
+		return node == nullptr || node->GetPos().IsLevel() || (col == kColUse && node->GetPos().IsOutput());
 	}
 
 	unsigned int GetFirstFetch(const ibDataViewItem& parent, const ibDataViewItem& /*anchor*/,
@@ -1170,6 +1201,7 @@ private:
 	std::function<std::vector<ibOutputDescription>*()> m_outputs;   // asked every time — no copy kept here
 	const ibSettingsFieldTree* m_fields = nullptr;   // which fields a level's cell names — see GetValue
 	mutable std::map<ibStructurePos, wxObjectDataPtr<ibStructureNode>> m_nodes;
+	bool m_readOnly = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -1198,9 +1230,9 @@ private:
 class ibSelectedListModel : public ibDataViewModel {
 public:
 	// COLUMN 0 IS RESERVED by the fork. The tree hangs off the first column, and the grid refuses to
-	// start an edit there (the structure tree's lesson) — so the field is SHOWN there, and a group's
-	// title and placement, which are edited, are columns of their own.
-	enum { kColText = 1, kColTitle, kColPlacement };
+	// start an edit there (the structure tree's lesson) — so the TICK is there (m_use; activated, not edited, as the
+	// filter's), the field is shown next, and a group's title and placement, which are edited, are columns of their own.
+	enum { kColText = 1, kColTitle, kColPlacement, kColUse };
 
 	// `fields` — the tree the page picks from, asked which lines are shown (never owned here).
 	explicit ibSelectedListModel(std::function<std::vector<ibSelectedFieldDescription>*()> list,
@@ -1212,9 +1244,14 @@ public:
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override;
 	// A GROUP'S TITLE AND PLACEMENT are a group's — no empty editable cell beside a field.
 	bool HasValue(const ibDataViewItem& item, ibModelId col) const override;
-	bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override { return HasValue(item, col); }
+	bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override {
+		return !(m_readOnly && col == kColUse) && HasValue(item, col);
+	}
 	unsigned int GetFirstFetch(const ibDataViewItem& parent, const ibDataViewItem&,
 		int, ibDataViewItemArray& out) const override;
+
+	// View only — the tick is an activatable cell, which no veto reaches (see ibParameterModel::IsEnabledByRow).
+	void SetReadOnly(bool readOnly) { m_readOnly = readOnly; }
 
 	// The rows under `parent` — the table itself for an empty path; null where the path names no group.
 	std::vector<ibSelectedFieldDescription>* List(const std::vector<size_t>& parent = {}) const;
@@ -1241,6 +1278,7 @@ private:
 	const ibSettingsFieldTree* m_fields = nullptr;   // which lines are shown — see GetFirstFetch
 	std::function<void()> m_changed;
 	mutable std::map<std::vector<size_t>, wxObjectDataPtr<class ibSelectedListModel::Row>> m_rows;
+	bool m_readOnly = false;
 };
 
 class ibSelectedListModel::Row : public ibDataViewObject {
@@ -1344,6 +1382,10 @@ void ibSelectedListModel::GetValue(ibVariant& variant, const ibDataViewItem& ite
 	if (at == nullptr)
 		return;   // BOUNDS FIRST — a queued paint can outlive the row it was queued for
 
+	if (col == kColUse) {
+		variant = at->m_use;
+		return;
+	}
 	if (col == kColTitle) {
 		if (at->IsGroup())
 			variant = ibTranslateString(at->m_title).GetString();   // in the language a person reads, as a field's title
@@ -1372,9 +1414,18 @@ void ibSelectedListModel::GetValue(ibVariant& variant, const ibDataViewItem& ite
 bool ibSelectedListModel::SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col)
 {
 	ibSelectedFieldDescription* at = DescriptionAt(RowAt(item));
-	if (at == nullptr || !at->IsGroup())
+	if (at == nullptr)
 		return false;
-	if (col == kColTitle) {
+	if (col == kColUse) {
+		// THE TICK — every row has one, a field, the Auto row and a group alike: unticked, it stays and is not shown.
+		if (m_readOnly || at->m_use == variant.GetBoolean())
+			return false;
+		at->m_use = variant.GetBoolean();
+	}
+	else if (!at->IsGroup()) {
+		return false;
+	}
+	else if (col == kColTitle) {
 		// THE LANGUAGE IN FORCE is the one the cell shows, so it is the one typing writes; the others stay as they were
 		// (the "..." edits them all), as a field's title (ibFieldModel). Emptied, that language is taken out — and a
 		// title with no language left is empty: a choice, the group then draws no heading band.
@@ -1455,7 +1506,8 @@ private:
 
 class ibGroupingFieldsModel : public ibDataViewModel {
 public:
-	enum { kColField = 1, kColKind };
+	// kColUse — the line's tick (m_use), shown first: unticked, the line stays and folds nothing.
+	enum { kColField = 1, kColKind, kColUse };
 
 	// `fields` — the tree the page picks from, asked which lines are shown (never owned here).
 	explicit ibGroupingFieldsModel(std::function<ibLevelDescription*()> level,
@@ -1470,6 +1522,8 @@ public:
 	}
 
 	void Rebuild() { Cleared(); }
+	// View only — the tick is an activatable cell, which no veto reaches (see ibParameterModel::IsEnabledByRow).
+	void SetReadOnly(bool readOnly) { m_readOnly = readOnly; }
 
 	ibDataViewItem ItemForRow(size_t row) const {
 		return row < FieldCount() ? ibDataViewItem(RowFor(row)) : ibDataViewItem();
@@ -1484,7 +1538,9 @@ public:
 		const int row = RowAt(item);
 		if (level == nullptr || row == wxNOT_FOUND || (size_t)row >= level->m_settings.m_group.m_lines.size())
 			return;   // BOUNDS FIRST — a queued paint can outlive the level it was queued for
-		if (col == kColField)
+		if (col == kColUse)
+			variant = level->m_settings.m_group.m_lines[row].m_use;
+		else if (col == kColField)
 			variant = m_fields != nullptr ? m_fields->GetFieldText(level->m_settings.m_group.m_lines[row].m_path)
 				: level->m_settings.m_group.m_lines[row].m_path.ToWxString();
 		else if (col == kColKind)
@@ -1492,8 +1548,19 @@ public:
 	}
 
 	// Written through the CELLS, which hand over values (a field through the picker, a kind through
-	// the runtime's quick choice) — text arriving here would be a string that looks like one.
-	bool SetValue(const ibVariant&, const ibDataViewItem&, ibModelId) override { return false; }
+	// the runtime's quick choice) — text arriving here would be a string that looks like one. ONLY THE TICK writes
+	// here (the page hears ibEVT_DATAVIEW_ITEM_VALUE_CHANGED and marks the settings touched).
+	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override {
+		ibLevelDescription* level = Level();
+		const int row = RowAt(item);
+		if (m_readOnly || col != kColUse || level == nullptr || row == wxNOT_FOUND
+		 || (size_t)row >= level->m_settings.m_group.m_lines.size()
+		 || level->m_settings.m_group.m_lines[row].m_use == variant.GetBoolean())
+			return false;
+		level->m_settings.m_group.m_lines[row].m_use = variant.GetBoolean();
+		return true;
+	}
+	bool IsEnabled(const ibDataViewItem&, ibModelId col) const override { return !(m_readOnly && col == kColUse); }
 
 	ibDataViewItem GetParent(const ibDataViewItem&) const override { return ibDataViewItem(); }
 	bool IsContainer(const ibDataViewItem& item) const override { return !item.IsOk(); }
@@ -1526,6 +1593,7 @@ private:
 	std::function<ibLevelDescription*()> m_level;
 	const ibSettingsFieldTree* m_fields = nullptr;   // which lines are shown — see GetFirstFetch
 	mutable std::vector<wxObjectDataPtr<ibGroupingFieldRow>> m_rows;
+	bool m_readOnly = false;
 };
 
 // The art and the command-append helper are NOT spelled here: they live in settingsStyle.h, which
@@ -1583,6 +1651,11 @@ public:
 		// whole of what this dialog had to do differently.
 		m_model = new ibGroupingFieldsModel([this]() -> ibLevelDescription* { return &m_node; });
 		m_view->AssociateModel(m_model.get());
+
+		// THE TICK FIRST, as on the tab: the model writes it into the node being made (m_use).
+		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
+			new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
+			ibGroupingFieldsModel::kColUse, FromDIP(24), wxAlignment::wxALIGN_CENTER));
 
 		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 			new ibRowValueCellRenderer(this, ibComposerFieldChooser(m_panel),
@@ -2096,6 +2169,12 @@ void ibComposerSettingsPanel::SetReadOnly(bool readOnly)
 		m_parameterModel->SetReadOnly(readOnly);
 	if (m_fieldModel != nullptr)
 		m_fieldModel->SetReadOnly(readOnly);
+	if (m_structureModel != nullptr)
+		m_structureModel->SetReadOnly(readOnly);
+	if (m_selectedPage.m_model != nullptr)
+		m_selectedPage.m_model->SetReadOnly(readOnly);
+	if (m_groupingModel != nullptr)
+		m_groupingModel->SetReadOnly(readOnly);
 }
 
 // The cell half of the rule above — one handler for every grid, so a grid added later is covered by
@@ -2617,9 +2696,11 @@ wxWindow* ibComposerSettingsPanel::BuildStructurePane(wxWindow* parent)
 	// not edit) — the filter tree starts at 1 for exactly this reason, and so does this one.
 	// ⚠ AppendTextColumn does not exist in the fork: a column belongs to a column GROUP.
 	//
-	// WHAT THE NODE IS — and the column the TREE hangs off, so it is deliberately not editable:
-	// a click in the expander column belongs to open/close, and the grid refuses to start an edit
-	// there. That is why the field is a column of its own rather than this one's caption.
+	// THE TICK FIRST, and the tree hangs off it — the filter tree's layout: a toggle is activated, not edited, so the
+	// expander's column takes it. Unticked, a level or an output stays and is not output (m_use).
+	m_structureView->GetRootColumnGroup()->AppendToggleColumn(_("Use"), ibComposerStructureModel::kColUse,
+		wxDATAVIEW_CELL_ACTIVATABLE, wxNOT_FOUND, wxAlignment::wxALIGN_LEFT);
+	// WHAT THE NODE IS — deliberately not editable: the field is a column of its own rather than this one's caption.
 	m_structureView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Structure"),
 		new ibDataViewTextRenderer(), ibComposerStructureModel::kColNode,
 		FromDIP(160), wxAlignment::wxALIGN_LEFT));
@@ -2679,8 +2760,8 @@ wxWindow* ibComposerSettingsPanel::BuildStructurePane(wxWindow* parent)
 	// The nesting then reads inside out: the level came first and "Report" sat under it (seen live
 	// 2026-08-19). The filter tab carries the same line for the same reason.
 	m_structureView->SetViewMode(ibDataViewTree);
-	// THE EXPANDER STAYS ON THE FIRST COLUMN, which is why that column is the node's KIND and not
-	// its field: the grid refuses to start an edit in the expander's column.
+	// THE EXPANDER STAYS ON THE FIRST COLUMN — the tick's, as the filter tree has it: the grid refuses to start an
+	// edit in the expander's column, and a toggle is not edited.
 	if (m_structureView->GetColumnCount() > 0)
 		m_structureView->SetExpanderColumn(m_structureView->GetColumn(0));
 	sizer->Add(m_structureView, 1, wxALL | wxEXPAND, FromDIP(4));
@@ -2704,6 +2785,12 @@ wxWindow* ibComposerSettingsPanel::BuildStructurePane(wxWindow* parent)
 	// RIGHT-CLICK RAISES THE SAME VERBS the toolbar does — a list you can only command from a bar
 	// above it makes you travel for every action.
 	m_structureView->Bind(ibEVT_DATAVIEW_ITEM_CONTEXT_MENU, &ibComposerSettingsPanel::OnStructureContextMenu, this);
+	// THE TICK writes through the model (SetValue) and says so here — the settings are touched.
+	m_structureView->Bind(ibEVT_DATAVIEW_ITEM_VALUE_CHANGED, [this](ibDataViewEvent& e) {
+		if (e.GetColumn() == ibComposerStructureModel::kColUse)
+			MarkSettingsTouched();
+		e.Skip();
+	});
 	m_structureView->Bind(ibEVT_DATAVIEW_SELECTION_CHANGED, [this](ibDataViewEvent& e) {
 		// ⚠ THE ITEM COMES FROM THE EVENT. Asking the control for its selection HERE walks a
 		// selection it is still rebuilding, and it fails the assertion that says so.
@@ -2787,6 +2874,16 @@ wxWindow* ibComposerSettingsPanel::BuildGroupingPage(wxWindow* parent)
 		return CurrentLevel();   // the remembered node — this model is read DURING a selection change
 	}, m_fieldSource.get());
 	m_groupingView->AssociateModel(m_groupingModel.get());
+
+	// THE TICK FIRST, as the sort's and the filter's: unticked, the line stays and folds nothing (m_use).
+	m_groupingView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(wxEmptyString,
+		new ibDataViewToggleRenderer(ibDataViewToggleRenderer::GetDefaultType(), wxDATAVIEW_CELL_ACTIVATABLE),
+		ibGroupingFieldsModel::kColUse, FromDIP(24), wxAlignment::wxALIGN_CENTER));
+	m_groupingView->Bind(ibEVT_DATAVIEW_ITEM_VALUE_CHANGED, [this](ibDataViewEvent& e) {
+		if (e.GetColumn() == ibGroupingFieldsModel::kColUse)
+			MarkSettingsTouched();
+		e.Skip();
+	});
 
 	// THE FIELD, as a VALUE — the same cell the structure tree uses, opening the same picker.
 	m_groupingView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
@@ -2921,10 +3018,12 @@ wxWindow* ibComposerSettingsPanel::BuildFieldSetPage(wxWindow* parent)
 	page.m_model->SetOnChanged([this] { MarkSettingsTouched(); });
 	page.m_view->AssociateModel(page.m_model.get());
 
-	// ⭐ THE FIELD, AND THE TREE HANGS OFF IT. A field shows what it is called and a group says it is
-	// one; neither is edited in this column — the grid starts no edit in the expander's column (the
-	// structure tree's lesson), so the field picker the row-value cell used to open here (Max,
-	// 2026-08-21: "open the picker here as one can in the sort") opens on a double-click instead.
+	// THE TICK FIRST, and the tree hangs off it, as the structure tree's: unticked, a row stays and is not shown.
+	page.m_view->GetRootColumnGroup()->AppendToggleColumn(_("Use"), ibSelectedListModel::kColUse,
+		wxDATAVIEW_CELL_ACTIVATABLE, wxNOT_FOUND, wxAlignment::wxALIGN_LEFT);
+	// ⭐ THE FIELD. A field shows what it is called and a group says it is one; neither is typed over — the field
+	// picker the row-value cell used to open here (Max, 2026-08-21: "open the picker here as one can in the sort")
+	// opens on a double-click instead.
 	page.m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 		new ibDataViewTextRenderer(), ibSelectedListModel::kColText, FromDIP(240), wxAlignment::wxALIGN_LEFT));
 	// …a group's TITLE, typed where it stands for the language in force, the "..." opening every language — empty draws

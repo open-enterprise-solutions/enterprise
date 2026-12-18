@@ -646,7 +646,9 @@ void ibValueModelTableBox::Command_OutputList()
 		const ibDataViewItem in = m_tableModel->GetParent(where);
 		const ibComposerNode* const node = m_tableModel->GetViewData<ibComposerNode>(in);
 		const std::vector<ibValue> path = node != nullptr ? node->GetGroupPath() : std::vector<ibValue>();
-		const std::vector<ibGroupLineDescription>& rungs = settings.m_group.m_lines;
+		// …against the grouping IN FORCE, which is what the tree's rungs were built from: a line switched off or on an
+		// unavailable field folds nothing, and counted here it would pair a rung with the wrong line.
+		const std::vector<ibGroupLineDescription> rungs = m_tableModel->GetModelComposer().GetAvailableGroupDesc().m_lines;
 
 		size_t fixed = 0;
 		for (size_t at = 0; at < path.size() && at < rungs.size(); ++at) {
