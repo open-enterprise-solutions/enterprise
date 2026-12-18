@@ -1,6 +1,7 @@
 // =============================================================================
 // A computed source read by the statement a server would be given — computed columns, expression filters and sorts,
-// folds and HAVING over rows the engine computes rather than reads.
+// folds and HAVING over rows the engine computes rather than reads (the groups' condition a tree over the figures: two
+// folds compared, an OR, IS NULL — #873).
 //
 // A COMPUTED source (register Balance / Turnover, a subquery) has NO server-side table. Its rows are copied into a
 // base in memory and the spec is read there by the same translation as over a table (ibQueryComposer::OverMemorySpace,
@@ -116,6 +117,16 @@ struct ComputedFix : ::testing::Test {
 	}
 };
 
+// A HAVING term: a figure — a fold read by the name it is published under, or arithmetic over such — against a value.
+ibQueryPredicatePtr FigureLeaf(const ibQueryColumnExprPtr& figure, ibQueryFilterOp op, const ibValue& value)
+{
+	ibQueryCondition c;
+	c.m_expr  = figure;
+	c.m_op    = op;
+	c.m_value = value;
+	return ibQueryPredicate::Leaf(c);
+}
+
 } // namespace
 
 // --- computed EXPRESSIONS over a computed source — the reporting core --------
@@ -219,7 +230,7 @@ TEST_F(ComputedFix, Having_DropsGroupBelowThreshold)
 	q.From(balance);
 	q.GroupBy(balItem);
 	q.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, balQty, wxT("totalQty"));
-	q.Having(ibDataQueryBuilder::AggregateFn::Sum, balQty, ibQueryFilterOp::Greater, ibValue(ibNumber(100)));
+	q.Having(FigureLeaf(ibQueryColumnExpr::OutputRef(wxT("totalQty")), ibQueryFilterOp::Greater, ibValue(ibNumber(100))));
 	ibDataQueryResult res = q.SelectAggregate();
 
 	std::map<std::string, long> totals;
@@ -227,6 +238,69 @@ TEST_F(ComputedFix, Having_DropsGroupBelowThreshold)
 		totals[res.GetValue(balItem).GetString().ToStdString()] = res.GetColumn(wxT("totalQty")).GetInteger();
 	EXPECT_EQ(totals.size(), 1u);   // K2 (SUM qty = 50) dropped by HAVING
 	EXPECT_EQ(totals["K1"], 130);   // 100 + 30 > 100 -> kept
+}
+
+// HAVING SUM(Qty * Price) > SUM(Qty) * 2 — a fold of an expression against arithmetic over another fold (#873: the
+// groups' condition took only `AGG(field) <op> value`).
+//   K1: 260 > 130 * 2 = 260 (dropped)   K2: 150 > 50 * 2 = 100 (kept)
+TEST_F(ComputedFix, Having_ComparesAFoldWithArithmeticOverAnother)
+{
+	ibDataQueryBuilder q(nullptr);
+	q.From(balance);
+	q.GroupBy(balItem);
+	q.Aggregate(ibDataQueryBuilder::AggregateFn::Sum,
+	            ibQueryColumnExpr::Arith(ibQueryColumnArithOp::Mul, ibQueryColumnExpr::Col(balQty), ibQueryColumnExpr::Col(balPrice)),
+	            wxT("total"));
+	q.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, balQty, wxT("totalQty"));
+	ibQueryCondition overTwice;
+	overTwice.m_expr      = ibQueryColumnExpr::OutputRef(wxT("total"));
+	overTwice.m_op        = ibQueryFilterOp::Greater;
+	overTwice.m_valueExpr = ibQueryColumnExpr::Arith(ibQueryColumnArithOp::Mul,
+		ibQueryColumnExpr::OutputRef(wxT("totalQty")), ibQueryColumnExpr::Const(ibValue(ibNumber(2))));
+	q.Having(ibQueryPredicate::Leaf(overTwice));
+	ibDataQueryResult res = q.SelectAggregate();
+
+	std::vector<std::string> kept;
+	while (res.Next())
+		kept.push_back(res.GetValue(balItem).GetString().ToStdString());
+	EXPECT_EQ(kept, (std::vector<std::string>{ "K2" }));
+}
+
+// HAVING SUM(Qty) > 1000 OR SUM(Price) > 3 — an OR over two folds: K1 is kept by the second term alone (its prices add
+// up to 4), K2 by neither (50, 3).
+TEST_F(ComputedFix, Having_OrOverTwoFolds)
+{
+	ibDataQueryBuilder q(nullptr);
+	q.From(balance);
+	q.GroupBy(balItem);
+	q.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, balQty, wxT("totalQty"));
+	q.Aggregate(ibDataQueryBuilder::AggregateFn::Sum, balPrice, wxT("totalPrice"));
+	q.Having(ibQueryPredicate::Compose(ibQueryPredicateKind::Or,
+		FigureLeaf(ibQueryColumnExpr::OutputRef(wxT("totalQty")), ibQueryFilterOp::Greater, ibValue(ibNumber(1000))),
+		FigureLeaf(ibQueryColumnExpr::OutputRef(wxT("totalPrice")), ibQueryFilterOp::Greater, ibValue(ibNumber(3)))));
+	ibDataQueryResult res = q.SelectAggregate();
+
+	std::vector<std::string> kept;
+	while (res.Next())
+		kept.push_back(res.GetValue(balItem).GetString().ToStdString());
+	EXPECT_EQ(kept, (std::vector<std::string>{ "K1" }));
+}
+
+// HAVING MAX(Qty) IS NULL — a fold asked IS NULL is a condition of the statement, not dropped on the way to it: no group
+// has every quantity missing, so none is kept.
+TEST_F(ComputedFix, Having_IsNullOverAFoldIsApplied)
+{
+	ibDataQueryBuilder q(nullptr);
+	q.From(balance);
+	q.GroupBy(balItem);
+	q.Aggregate(ibDataQueryBuilder::AggregateFn::Max, balQty, wxT("most"));
+	q.Having(ibQueryPredicate::NullExpr(ibQueryColumnExpr::OutputRef(wxT("most")), /*negated*/ false));
+	ibDataQueryResult res = q.SelectAggregate();
+
+	long rows = 0;
+	while (res.Next())
+		++rows;
+	EXPECT_EQ(rows, 0);
 }
 
 // A field whose feature option is off. IsAvailable is that question.

@@ -144,6 +144,35 @@ std::vector<ibQueryConstructorField> ibDialogQueryConstructor::TotalsFields() co
 	return out;
 }
 
+// ⭐ A CONDITION OVER A FIGURE IS WRITTEN WITH THE FOLD (#873). `SUM(Products.Price) > &Price` is a HAVING — the rule
+// (ibQuerySortConditionsByFold) puts it there — and the engine takes in it whatever a WHERE takes. The tab offered the
+// tables' fields alone, so the one gesture it has wrote a row filter, and a condition over a figure had to be typed.
+std::vector<ibQueryConstructorField> ibDialogQueryConstructor::ConditionFields() const
+{
+	std::vector<ibQueryConstructorField> out;
+	const ibQuerySelectPtr select = Current();
+	if (select == nullptr)
+		return out;
+
+	// A figure is a projection that FOLDS — the engine's question (ibQueryMentionsAggregate), so `SUM(A) + SUM(B)` is
+	// one as well as `SUM(A)`, and a window, which folds nothing, is not. It is called what the result calls it; a fold
+	// nobody named is shown as it is written.
+	for (const ibQueryProjection& projection : select->m_projections) {
+		if (projection.m_star || !ibQueryMentionsAggregate(projection.m_expr))
+			continue;
+		ibQueryConstructorField field;
+		field.m_name         = ibRenderQueryExpr(*projection.m_expr);
+		field.m_presentation = ibQueryOutputName(projection);
+		if (field.m_presentation.IsEmpty())
+			field.m_presentation = field.m_name;
+		out.push_back(std::move(field));
+	}
+
+	const std::vector<ibQueryConstructorField> tables = AvailableFields();
+	out.insert(out.end(), tables.begin(), tables.end());
+	return out;
+}
+
 wxString ibDialogQueryConstructor::ChooseField(const wxString& title)
 {
 	// A totals level is what this asks for, nothing else does — so the result's names, not the tables' paths
@@ -1369,6 +1398,12 @@ void ibDialogQueryConstructor::FillFieldSources()
 			tablesUnder = tree->AppendItem(root, _("All fields"), allIcon, allIcon,
 				new ibQueryTreeNode(0, wxEmptyString));
 		}
+		// ⭐ …AND A CONDITION MAY BE OVER THE RESULT'S FIGURES (ConditionFields): first and flat, as the Totals tab's
+		// fields are, and the tables below them as on every other tab — a row filter is still the everyday condition.
+		if (tree == m_conditionSource)
+			for (const ibQueryConstructorField& field : ConditionFields())
+				if (field.m_source.IsEmpty())
+					ibQueryAddFieldNode(tree, root, field, FieldIcon(icons, field), 0, wxEmptyString);
 
 		const std::vector<ibQuerySource*> sources = CurrentSources();
 		// A bare name breaks the moment a table joins — everywhere the query text names a SOURCE.

@@ -13,6 +13,8 @@
 //   * a CASE branch may be a condition, and a CASE stands as a condition (#740);
 //   * a minus before a number, and arithmetic over constants, are a value a comparison takes;
 //   * a figure of TOTALS may be a CASE over folds (#736);
+//   * HAVING says what a WHERE says over the figures — folds added, compared, OR-ed, asked IS NULL, BETWEEN, IN — with
+//     no GROUP BY over the one group, and over a join; TOTALS add up the groups it keeps (#873);
 //   * a field after CAST(… AS T) is T's, whatever the other sources hold (#734);
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
 //   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
@@ -440,6 +442,54 @@ TEST_F(QueryRunFix, AFigureMayBeACaseOverFolds) {
 	ASSERT_FALSE(overall.empty()) << "the grand total heads the walk";
 	EXPECT_EQ(overall.front().at(wxT("X")).GetInteger(), 0) << "the zero denominator is guarded";
 	EXPECT_EQ(overall.front().at(wxT("Y")).GetInteger(), 1);
+}
+
+// HAVING says what a WHERE says, over the groups' figures (#873: only `AGG(field) <op> value` was taken; a sum of folds
+// was refused about a field named '', an OR as "HAVING must compare an aggregate function to a value"). The three sales
+// are three groups by their reference, each summing its own number — 1, 2, 3 — and a fold the condition alone asks for
+// is no column of the result.
+TEST_F(QueryRunFix, HavingSaysWhatAWhereSaysOverTheFigures) {
+	const ibString grouped = wxT("SELECT S.Ref AS R, SUM(S.Number) AS Q FROM Document.Sale AS S GROUP BY S.Ref HAVING ");
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(S.Number) + SUM(S.Number) <> 4")), 2);
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(ISNULL(S.Number, 0)) <> 2")), 2);
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(S.Number) = 1 OR SUM(S.Number) = 3")), 2);
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(S.Number) > COUNT(*) * 2")), 1);
+	EXPECT_EQ(RowsOf(grouped + wxT("MAX(S.Number) IS NULL")), 0);
+	EXPECT_EQ(RowsOf(grouped + wxT("MAX(S.Number) IS NOT NULL")), 3);
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(S.Number) BETWEEN 2 AND 3")), 2);
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(S.Number) IN (1, 3)")), 2);
+	EXPECT_EQ(RowsOf(grouped + wxT("SUM(S.Number) NOT IN (1, 3)")), 1);
+	EXPECT_EQ(ColumnsOf(grouped + wxT("SUM(S.Number) + COUNT(*) <> 4")), 2);
+}
+
+// With no GROUP BY the whole result is one group, kept or dropped by its HAVING — and a field beside it that is neither
+// grouped nor folded is refused, as SQL refuses it, rather than read row by row with the HAVING never applied. Over a
+// join the groups' condition is the same tree.
+TEST_F(QueryRunFix, HavingJudgesTheOneGroupAndTheGroupsOfAJoin) {
+	EXPECT_EQ(RowsOf(wxT("SELECT SUM(S.Number) AS Q FROM Document.Sale AS S HAVING SUM(S.Number) > 5")), 1);
+	EXPECT_EQ(RowsOf(wxT("SELECT SUM(S.Number) AS Q FROM Document.Sale AS S HAVING SUM(S.Number) > 6")), 0);
+	{
+		const ibSourceMetaDataScope application(cfg.get());
+		EXPECT_THROW(Executed(wxT("SELECT S.Number AS N FROM Document.Sale AS S HAVING SUM(S.Number) > 6")), ibCoreException);
+	}
+
+	const ibString joined = wxT("SELECT A.Ref AS R, SUM(B.Number) AS Q FROM Document.Sale AS A "
+		"LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref GROUP BY A.Ref HAVING ");
+	EXPECT_EQ(RowsOf(joined + wxT("SUM(B.Number) > 1")), 2);
+	EXPECT_EQ(RowsOf(joined + wxT("SUM(A.Number) + SUM(B.Number) > 2")), 2);
+	EXPECT_EQ(RowsOf(joined + wxT("SUM(A.Number) = 1 OR SUM(B.Number) = 3")), 2);
+	EXPECT_EQ(RowsOf(joined + wxT("SUM(ISNULL(B.Number, 0)) > 1")), 2);
+}
+
+// TOTALS add up the groups the HAVING keeps: 1 + 1 is not over 2, so the grand total is the second and third sale's.
+TEST_F(QueryRunFix, TotalsAddUpTheGroupsAHavingKeeps) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> overall = Walked(Executed(wxT(
+		"SELECT S.Ref AS R, SUM(S.Number) AS Q FROM Document.Sale AS S GROUP BY S.Ref "
+		"HAVING SUM(S.Number) + COUNT(*) > 2 TOTALS SUM(Q) BY OVERALL")), { wxT("Q") },
+		ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups));
+	ASSERT_FALSE(overall.empty()) << "the grand total heads the walk";
+	EXPECT_EQ(overall.front().at(wxT("Q")).GetInteger(), 5);
 }
 
 // A field after CAST(… AS Document.Sale) is the document's, though the other source of the join has a field of that

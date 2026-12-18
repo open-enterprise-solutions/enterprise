@@ -706,10 +706,14 @@ ibDataQueryBuilder& ibDataQueryBuilder::TotalByDotWalk(const std::vector<std::sh
 	return TotalByLevel(std::move(level));
 }
 
-ibDataQueryBuilder& ibDataQueryBuilder::Having(AggregateFn fn,
-	const std::shared_ptr<const ibBackendQueryColumn>& col, ibQueryFilterOp op, const ibValue& value)
+ibDataQueryBuilder& ibDataQueryBuilder::Having(const ibQueryPredicatePtr& predicate)
 {
-	m_spec.m_having.push_back(HavingItem{ fn, col, op, value });
+	// Each Having(tree) adds a conjunct, as Where(tree) does.
+	if (!predicate)
+		return *this;
+	m_spec.m_having = m_spec.m_having
+		? ibQueryPredicate::Compose(ibQueryPredicateKind::And, m_spec.m_having, predicate)
+		: predicate;
 	return *this;
 }
 

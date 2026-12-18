@@ -1060,6 +1060,22 @@ ibString AggregateFnName(ibDataQueryBuilder::AggregateFn fn)
 	return ibT("SUM");
 }
 
+// ⭐⭐ WHAT THE FOLD OF THE STATEMENT BEING WRITTEN PUBLISHES, BY NAME — the provider's half of the lowering's aggregate
+// sink (queryLowering.cpp, ibAggregateSink). A condition on the groups reads a fold by the name it is published under
+// (ibQueryColumnExpr::OutputRef), and no engine but SQLite takes an output's name in a HAVING — so there the fold is
+// written itself, the very call the projection writes for that name (#873: `HAVING SUM(A) + SUM(B) <> 0`).
+//
+// Armed around ONE HAVING's lowering, so a nested lowering cannot inherit it. Anywhere else an OutputRef names a column of
+// a result that does not exist yet when SQL is written, and has none (BuildColumnExpr: nullptr).
+static thread_local const std::map<ibString, ibQueryExprPtr>* t_aggregateOutputs = nullptr;
+
+struct ibAggregateOutputsScope {
+	explicit ibAggregateOutputsScope(const std::map<ibString, ibQueryExprPtr>* now)
+		: m_prev(t_aggregateOutputs) { t_aggregateOutputs = now; }
+	~ibAggregateOutputsScope() { t_aggregateOutputs = m_prev; }
+	const std::map<ibString, ibQueryExprPtr>* m_prev;
+};
+
 // ibMetaIRBuilder — the GENERIC name-substitution primitives that turn query-native
 // conditions / sorts (columns) into physical L2-1 ibQueryIR fragments. Per-family
 // knowledge arrives through ibBackendQueryable, so catalog and register share ONE
@@ -2126,6 +2142,15 @@ ibQueryExprPtr ibMetaIRBuilder::BuildPredicateExpr(const std::shared_ptr<const i
 				});
 			return predicate->m_negated ? held : ibNot(held);
 		}
+		// ⭐ …AND OF AN EXPRESSION (NullExpr) — a fold the groups publish, in a HAVING: `SUM(x) IS NULL`. Not asked, the
+		// test had no column and fell to "no constraint" below, which keeps every group.
+		if (predicate->m_expr) {
+			const ibQueryExprPtr tested = BuildColumnExpr(queryable, predicate->m_expr, mainQual);
+			if (tested == nullptr)
+				ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+					_("a condition over PRESENTATION, VALUETYPE or a CAST cannot be sent to the database: select the value, and filter in a query around it"));
+			return ibIsNull(tested, predicate->m_negated);
+		}
 		// A metadata reference / composite column spans several physical fields; IS NULL holds only when
 		// they are ALL null (AND-fold), IS NOT NULL when ANY is set (NOT of that). For a raw / single-field
 		// column this collapses to one ibIsNull. Column-based: fields come off the column, no attribute.
@@ -2571,7 +2596,15 @@ ibQueryExprPtr ibMetaIRBuilder::BuildColumnExpr(const std::shared_ptr<const ibBa
 	// A finished result's column, and a question put to a value, have no SQL. PRESENTATION, VALUETYPE
 	// and a CAST are answered over the row after it comes back; an OutputRef names a column of that
 	// result, not of this table. nullptr is what the condition path already refuses to send.
+	// ⭐ …EXCEPT IN THE HAVING OF THE FOLD THAT PUBLISHES IT: there the name is the fold, written as the projection
+	// writes it (ibAggregateOutputsScope).
 	case ibQueryColumnExprKind::OutputRef:
+		if (t_aggregateOutputs != nullptr) {
+			const auto published = t_aggregateOutputs->find(expr->m_outputName);
+			if (published != t_aggregateOutputs->end())
+				return published->second;
+		}
+		return nullptr;
 	case ibQueryColumnExprKind::ValueAsk:
 		return nullptr;
 	}
@@ -3528,7 +3561,7 @@ static ibQueryExprPtr MergedFieldOf(const std::vector<ibRefJoinChain::SpreadFiel
 }
 
 	// Aggregated read (totals) — a physical GROUP BY built from the spec. The
-	// AggregateItem / HavingItem are public on the door, so the provider lowers them.
+	// AggregateItem and the HAVING tree are public on the door, so the provider lowers them.
 void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatabaseQueryBuilder& q)
 	{
 		std::shared_ptr<const ibBackendQueryable> queryable = spec.m_queryable;
@@ -3708,6 +3741,7 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 				projection.push_back(ibQueryProjItem{ gexpr, field });   // AS its physname -> GetValue(gcol) reads it back
 			}
 		}
+		std::map<ibString, ibQueryExprPtr> folds;   // each aggregate's call, by the name it is published under
 		for (const ibDataQueryBuilder::AggregateItem& a : spec.m_aggregates) {
 			// 🛑 A BALANCE (a key's first or last moment) AND A FIGURE OVER AN AREA ARE NO AGGREGATE OF SQL'S: they come with
 			// the detail rows to the result's fold (BuildTotalsTree, query-one-road.md §7 decision 4) — written here they
@@ -3739,9 +3773,11 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 			else
 				args.push_back(a.m_col != nullptr ? qualCol(qual, FirstSqlFieldOfColumn(a.m_col, ibValueTypes::TYPE_NUMBER))
 				                                  : ibCol(ibT("*")));
-			projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), std::move(args), a.m_distinct),
+			const ibQueryExprPtr fold = ibFunc(AggregateFnName(a.m_fn), std::move(args), a.m_distinct);
+			projection.push_back(ibQueryProjItem{ fold,
 				ibSqlAliasOf(a.m_alias) });   // the STATEMENT's spelling — the author's name may be SQL's word
 			projectedAliases.push_back(ibSqlAliasOf(a.m_alias));
+			folds[a.m_alias] = fold;   // what the HAVING reads by this name (below)
 		}
 		// ⭐⭐ …AND WHAT IS COMPUTED BESIDE THE GROUPS — a constant (`7 AS Seven`), a window over them
 		// (`RANK() OVER (ORDER BY key)`). The lowering hands them over as selected expressions, as it does on
@@ -3756,16 +3792,12 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 		}
 		q.Project(std::move(projection));
 
-		ibQueryExprPtr having;
-		for (const ibDataQueryBuilder::HavingItem& h : spec.m_having) {
-			std::vector<ibQueryExprPtr> args;
-			args.push_back(h.m_col != nullptr ? qualCol(mainQual, FirstSqlFieldOfColumn(h.m_col, ibValueTypes::TYPE_NUMBER))
-			                                  : ibCol(ibT("*")));
-			ibQueryExprPtr cmp = ibBinOp(FilterOpToBinOp(h.m_op),
-				ibFunc(AggregateFnName(h.m_fn), std::move(args)), ibConst(h.m_value));
-			having = having ? ibBinOp(ibQueryBinOp::And, having, cmp) : cmp;
+		// HAVING — WHERE's tree over the groups: a fold in it is the call projected above under its name.
+		if (spec.m_having) {
+			const ibAggregateOutputsScope armed(&folds);
+			if (const ibQueryExprPtr having = ibMetaIRBuilder::BuildPredicateExpr(queryable, spec.m_having, mainQual))
+				q.Having(having);
 		}
-		if (having) q.Having(having);
 
 		// ⭐ THE SORTS IN THE ORDER THEY WERE ASKED FOR — one pass, whatever each one names. The output names had
 		// a pass of their own after the columns, so `ORDER BY Total DESC, Item` was written `ORDER BY Item, Total
@@ -4126,6 +4158,11 @@ static bool TotalsShapeFoldable(const ibDataQuerySpec& spec, bool rollup)
 			if (a.m_balance != ibBalanceRole::None)
 				RollupDecline(ibT("'%s' is a balance, taken at each key's first or last moment"), a.m_alias);
 
+		// A HAVING reads the folds the GROUP BY declares, by their names (OutputRef) — and a fold of the TOTALS' own set
+		// publishes none of them: written here it would name a figure this statement does not have.
+		if (spec.m_having != nullptr && !spec.m_totalAggregates.empty())
+			RollupDecline(ibT("a HAVING over the groups beside the totals' own figures"));
+
 		// 🛑⭐ BRANCHES ARE NOT A LADDER, AND `ROLLUP` ONLY KNOWS LADDERS. `ROLLUP(a, b, c)` is the
 		// prefixes of ONE list; a `SPLIT` asks for several lists that share a head — which SQL spells
 		// `GROUPING SETS`, not `ROLLUP`. Handed to ROLLUP as the flat list it is stored as, the
@@ -4285,6 +4322,10 @@ static bool TotalsShapeFoldable(const ibDataQuerySpec& spec, bool rollup)
 		for (const ibDataQueryBuilder::AggregateItem& a : RollupAggregatesOf(spec)) {
 			if (a.m_col != nullptr && !ScalarReadable(a.m_col, one))
 				RollupDecline(ibT("aggregate input '%s' is not a scalar column"), a.m_col->GetName());
+			// A fold of an expression written in place — a HAVING's `SUM(ISNULL(A, 0))` — has no column here to be read off
+			// (RunRollupTotals folds columns): left in, it was `SUM(*)`, a count under the figure's name.
+			if (a.m_expr != nullptr)
+				RollupDecline(ibT("'%s' folds an expression written in place"), a.m_alias);
 			// ⭐ A FIGURE OVER A PROJECTION folds the expression the projection holds, written beside the source's row
 			// (FoldSingleSource) — as long as that row alone answers it: a CASE, a window or a walk keeps the RAM fold.
 			if (const ibQueryColumnSelect* projected = SelectExprOf(spec, a.m_col)) {
@@ -4335,7 +4376,7 @@ bool ibDbTableProvider::CanFoldGroupByTotals(const ibDataQuerySpec& spec)
 				RollupDecline(ibT("by GROUP BY: '%s' is computed over an area of its own"), a.m_alias);
 		}
 		// A condition on the groups cuts the bottom ones — and the ones above would add up only what it left.
-		if (levels.size() > 1 && !spec.m_having.empty())
+		if (levels.size() > 1 && spec.m_having != nullptr)
 			RollupDecline(ibT("by GROUP BY over %u levels: HAVING would cut the bottom groups before the ones above add them up"),
 			              static_cast<unsigned>(levels.size()));
 		return TotalsShapeFoldable(spec, /*rollup*/ false);
@@ -4399,6 +4440,8 @@ static void AddUp(ibDataQueryBuilder::AggregateFn fn, ibValue& total, const ibVa
 // only the anchor group's; null = from the top), so its keys never leave the server.
 static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr from,
 	const std::function<ibQueryExprPtr(const std::shared_ptr<const ibBackendQueryColumn>&, ibValueTypes)>& colExpr,
+	const ibString& mainQual,   // what a plain column of the source is qualified by in `from` — a HAVING's group key
+
 	const std::function<RollupGroupKey(const std::shared_ptr<const ibBackendQueryColumn>&)>& keyInfo,
 	std::vector<ibQuerySortKey> orderKeys, bool rollup = true,
 	const std::vector<GroupOrderWalk>& sortWalks = {},   // one level: per sort, a walk on from the key
@@ -4541,28 +4584,31 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 		++li;
 	}
 	const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates = RollupAggregatesOf(spec);
+	std::map<ibString, ibQueryExprPtr> folds;   // each aggregate's call, by the name it is published under
 	for (size_t ai = 0; ai < aggregates.size(); ++ai) {
 		const ibDataQueryBuilder::AggregateItem& a = aggregates[ai];
 		// Over rows already folded by a hop (FoldSingleSource) the parts add up: a sum of sums, a minimum of minima — and
 		// a count of counts is their SUM.
 		if (ai < partials.size()) {
 			const ibString fn = a.m_fn == ibDataQueryBuilder::AggregateFn::Count ? ibString(ibT("SUM")) : AggregateFnName(a.m_fn);
-			projection.push_back(ibQueryProjItem{ ibFunc(fn, { partials[ai] }), ibSqlAliasOf(a.m_alias) });
+			const ibQueryExprPtr fold = ibFunc(fn, { partials[ai] });
+			projection.push_back(ibQueryProjItem{ fold, ibSqlAliasOf(a.m_alias) });
+			folds[a.m_alias] = fold;
 			continue;
 		}
 		std::vector<ibQueryExprPtr> args;
 		args.push_back(a.m_col != nullptr ? colExpr(a.m_col, ibValueTypes::TYPE_NUMBER) : ibCol(ibT("*")));
-		projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), std::move(args), a.m_distinct),
-			ibSqlAliasOf(a.m_alias) });
+		const ibQueryExprPtr fold = ibFunc(AggregateFnName(a.m_fn), std::move(args), a.m_distinct);
+		projection.push_back(ibQueryProjItem{ fold, ibSqlAliasOf(a.m_alias) });
+		folds[a.m_alias] = fold;
 	}
 
+	// HAVING — WHERE's tree over the groups: a fold in it is the call projected above under its name (the gate let in
+	// only a HAVING over these: TotalsShapeFoldable).
 	ibQueryExprPtr having;
-	for (const ibDataQueryBuilder::HavingItem& h : spec.m_having) {
-		std::vector<ibQueryExprPtr> args;
-		args.push_back(h.m_col != nullptr ? colExpr(h.m_col, ibValueTypes::TYPE_NUMBER) : ibCol(ibT("*")));
-		ibQueryExprPtr cmp = ibBinOp(FilterOpToBinOp(h.m_op),
-			ibFunc(AggregateFnName(h.m_fn), std::move(args)), ibConst(h.m_value));
-		having = having ? ibBinOp(ibQueryBinOp::And, having, cmp) : cmp;
+	if (spec.m_having) {
+		const ibAggregateOutputsScope armed(&folds);
+		having = ibMetaIRBuilder::BuildPredicateExpr(spec.m_queryable, spec.m_having, mainQual);
 	}
 
 	// THE ORDER IS THE QUERY'S, and it is stated ONCE — where the composition states it. The fold does
@@ -4942,7 +4988,7 @@ static std::shared_ptr<const ibBackendQueryColumn> HopToFoldFirst(const ibDataQu
 	const ibTotalField& field = levels.front().m_fields.front();
 	if (field.m_path.size() != 2 || field.m_path.front() == nullptr || field.ByPeriods())
 		return nullptr;
-	if (!spec.m_having.empty())
+	if (spec.m_having != nullptr)
 		return nullptr;
 	using Fn = ibDataQueryBuilder::AggregateFn;
 	for (const ibDataQueryBuilder::AggregateItem& a : RollupAggregatesOf(spec))
@@ -5169,6 +5215,7 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup,
 				const ibString ql = qualOf(c);
 				return ql.empty() ? ibCol(FirstSqlFieldOfColumn(c, kind)) : ibCol(ql, FirstSqlFieldOfColumn(c, kind));
 			},
+			mainQual,
 			[dw, merged, qualOf, q](const std::shared_ptr<const ibBackendQueryColumn>& g) -> RollupGroupKey {
 				// scalar key -> one field; a reference / variant key -> its spread (composite ROLLUP element). A
 				// dot-walk key qualifies by its join alias + tests scalar / reassembles against the JOINED source;

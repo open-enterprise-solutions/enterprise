@@ -515,6 +515,10 @@ private:
 	// table's by its bare name — what the Totals tab offers, and what its expression window writes and
 	// checks names against.
 	std::vector<ibQueryConstructorField> TotalsFields() const;
+	// …and what a CONDITION is written over: the result's figures first — each a projection that folds, written as
+	// its fold (`SUM(Products.Price)`) and called by the name the result gives it, no source: a condition over one is
+	// a HAVING — then every chosen table's fields, as AvailableFields gives them. What the Conditions tab offers.
+	std::vector<ibQueryConstructorField> ConditionFields() const;
 	// The same answer, shown on the left of each of those tabs.
 	void FillFieldSources();   // fills all four field trees from the chosen tables
 
@@ -688,7 +692,9 @@ private:
 
 	// EVERY TAB SHOWS WHAT THERE IS TO CHOOSE FROM, on its left. A tab that lists only what has
 	// already been chosen sends the author to another tab to remember a field's name — so each of
-	// these is the same available-field list, filled from the same AvailableFields().
+	// these is the same available-field list, filled from the same AvailableFields() — with the result's own fields
+	// standing first where the tab is about the result: on Totals (TotalsFields), on Conditions its figures
+	// (ConditionFields).
 	// THE SAME TREE, four times: the chosen tables, each expanding into its fields. A flat list of
 	// qualified names was the first shape and it hid the thing a person is looking for — which table
 	// a field belongs to. Every one of these is draggable onto the pane beside it.

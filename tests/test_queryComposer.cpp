@@ -217,7 +217,7 @@ struct SpecBuf {
 	std::vector<ibQuerySortItem> sorts;
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> groupBy;
 	std::vector<ibDataQueryBuilder::AggregateItem> aggs;
-	std::vector<ibDataQueryBuilder::HavingItem> having;
+	ibQueryPredicatePtr having;
 	// A write is a SET of rows now (one row is the degenerate case), so the spec carries a vector
 	// of assignment lists and never an empty one — readers say front() without testing first.
 	std::vector<ibWriteRow> writeRows{ 1 };
@@ -1650,7 +1650,11 @@ TEST(QueryComputedAggregate, HavingDropsAGroupWhoseFigureIsNull)
 	q.From(src);
 	q.GroupBy(month);
 	q.Sum(amount, wxT("total"));
-	q.Having(ibDataQueryBuilder::AggregateFn::Sum, amount, ibQueryFilterOp::NotEqual, ibValue(ibNumber(40)));
+	ibQueryCondition notForty;   // HAVING total <> 40 — the figure read by the name it is published under
+	notForty.m_expr  = ibQueryColumnExpr::OutputRef(wxT("total"));
+	notForty.m_op    = ibQueryFilterOp::NotEqual;
+	notForty.m_value = ibValue(ibNumber(40));
+	q.Having(ibQueryPredicate::Leaf(notForty));
 	q.OrderBy(month, /*ascending*/ true);
 	ibDataQueryResult res = q.SelectAggregate();
 

@@ -781,6 +781,20 @@ ibQuerySource* ibDialogQueryConstructor::SelectedSource() const
 		? sources[static_cast<size_t>(node->m_sourceIndex)] : nullptr;
 }
 
+// THE LAST NAME WRITTEN IN A FIELD — what a parameter compared with it is called when nothing names it better:
+// `Owner.Code` -> `Code`, `SUM(Products.Price)` -> `Price`, `COUNT(*)` -> `COUNT`.
+static wxString LastNameIn(const wxString& written)
+{
+	const auto inName = [](const wxUniChar c) { return ibIsAlnum(c.GetValue()) || c == wxT('_'); };
+	size_t end = written.length();
+	while (end > 0 && !inName(written[end - 1]))
+		--end;
+	size_t begin = end;
+	while (begin > 0 && inName(written[begin - 1]))
+		--begin;
+	return written.Mid(begin, end - begin);
+}
+
 // THE READY CONDITIONS — every field of the query compared to a parameter of its own name, which is
 // what a condition is nine times out of ten and what the tab already generates when a field is
 // added. Offered as a LIST so the tenth time can be typed or written in the editor instead.
@@ -793,9 +807,13 @@ wxArrayString ibDialogQueryConstructor::ConditionChoices() const
 	// nothing that meant "none". Deleting from the toolbar still works; this is the same verb where
 	// the hand already is.
 	out.Add(wxEmptyString);
-	for (const ibQueryConstructorField& field : AvailableFields()) {
+	for (const ibQueryConstructorField& field : ConditionFields()) {
+		// A FIGURE (no source) by the name the result gives it, or — named by nobody — after the last name in its fold.
 		wxString parameter = field.m_name;
-		parameter.Replace(wxT("."), wxEmptyString);   // `Catalog1.Code` -> &Catalog1Code
+		if (!field.m_source.IsEmpty())
+			parameter.Replace(wxT("."), wxEmptyString);   // `Catalog1.Code` -> &Catalog1Code
+		else
+			parameter = field.m_presentation != field.m_name ? wxString(field.m_presentation) : LastNameIn(field.m_name);
 		out.Add(field.m_name + wxT(" = &") + parameter);
 	}
 	return out;
@@ -813,7 +831,7 @@ bool ibDialogQueryConstructor::EditConditionText(wxString& text)
 		catch (const ibCoreException&) { existing = nullptr; }
 	}
 
-	ibDialogQueryExpression dialog(this, _("Condition"), AvailableFields(), existing,
+	ibDialogQueryExpression dialog(this, _("Condition"), ConditionFields(), existing,
 		m_metaData, !CanEdit());
 	if (existing == nullptr && !written.IsEmpty())
 		dialog.SetText(written);
@@ -2567,10 +2585,19 @@ void ibDialogQueryConstructor::AddConditionsForSelectedFields()
 		return;
 
 	std::vector<ibQueryAstExprPtr> rows = m_conditionModel->Rows();
+	const std::vector<ibQueryConstructorField> offered = ConditionFields();
 	for (const wxString& field : fields) {
-		// The parameter is named after the field's LAST segment: `Owner.Code` compares against
-		// `&Code`, which is the name a caller would think to set.
-		const wxString text = field + wxT(" = &") + field.AfterLast(wxT('.'));
+		// The parameter is named after the field's LAST name: `Owner.Code` compares against `&Code`, which is the name a
+		// caller would think to set — and a FIGURE after the name the result gives it, `SUM(Products.Price) AS Total`
+		// against `&Total` (a HAVING, by the rule SetRows applies).
+		wxString parameter = LastNameIn(field);
+		for (const ibQueryConstructorField& figure : offered)
+			if (figure.m_source.IsEmpty() && figure.m_name == field) {
+				if (figure.m_presentation != figure.m_name)
+					parameter = figure.m_presentation;
+				break;
+			}
+		const wxString text = field + wxT(" = &") + parameter;
 		try {
 			ibQueryParser parser;
 			if (ibQueryAstExprPtr condition = parser.ParseExpression(text))
@@ -2594,7 +2621,7 @@ void ibDialogQueryConstructor::OnAddCondition(wxCommandEvent&)
 	ibQueryAstExprPtr seeded;
 	const wxString field = SelectedFieldOf(m_conditionSource);
 
-	ibDialogQueryExpression dialog(this, _("Condition"), AvailableFields(), seeded, m_metaData, m_readOnly);
+	ibDialogQueryExpression dialog(this, _("Condition"), ConditionFields(), seeded, m_metaData, m_readOnly);
 	if (!field.IsEmpty())
 		dialog.SetText(field + wxT(" = "));
 	if (dialog.ShowModal() != wxID_OK)
@@ -2619,7 +2646,7 @@ void ibDialogQueryConstructor::OnEditCondition(wxCommandEvent&)
 	if (row >= rows.size())
 		return;
 
-	ibDialogQueryExpression dialog(this, _("Condition"), AvailableFields(), rows[row],
+	ibDialogQueryExpression dialog(this, _("Condition"), ConditionFields(), rows[row],
 		m_metaData, m_readOnly);
 	if (dialog.ShowModal() != wxID_OK)
 		return;

@@ -683,15 +683,6 @@ public:
 
 class ibDataQueryBuilder;
 
-// HAVING — a post-aggregation predicate. At namespace scope because the spec holds the list; the door
-// re-exposes it as ibDataQueryBuilder::HavingItem.
-struct ibHavingItem {
-	ibAggregateFn               m_fn;
-	std::shared_ptr<const ibBackendQueryColumn> m_col;   // null = COUNT(*)
-	ibQueryFilterOp             m_op;
-	ibValue                     m_value;
-};
-
 // One declared query (`.With(name, inner)`): the name it is read by and the door that produces it.
 // PUBLIC because the SPEC carries the list to the provider, which lowers each into the same IR — a
 // private shape there would be a fact the reader cannot name.
@@ -742,7 +733,9 @@ struct ibDataQuerySpec
 	// EMPTY for exactly the queries the server-side fold exists to serve. Reading the wrong one
 	// projected no figures at all — the second half of the same disconnect as `m_totals`.
 	std::vector<ibAggregateItem>                    m_totalAggregates;         // .Totals().Sum()…
-	std::vector<ibHavingItem>                       m_having;                  // .Having()
+	// .Having(tree) — the GROUPS' condition, WHERE's tree over what the fold publishes: a fold in it is the
+	// OutputRef of an aggregate declared beside the others (`SUM(A) + SUM(B) <> 0`, `SUM(A) > SUM(B)`, an OR).
+	ibQueryPredicatePtr                             m_having;                  // null = none
 	// A WRITE IS A SET OF ROWS, AND ONE ROW IS THE DEGENERATE CASE.
 	//
 	// It used to be a single assignment list, so writing N lines meant N doors, N statements and N
@@ -942,14 +935,13 @@ public:
 	ibDataQueryBuilder& SelectExpr(const ibQueryColumnExprPtr& expr, const ibString& alias);
 
 	// --- aggregation (totals / totals) ------------------------------------
-	// AggregateFn / AggregateItem / ibTotalLevel / HavingItem are defined at namespace scope (above —
+	// AggregateFn / AggregateItem / ibTotalLevel are defined at namespace scope (above —
 	// the result and the spec hold them). Re-exposed here as nested aliases for back-compat: callers
 	// keep naming ibDataQueryBuilder::AggregateItem / ::AggregateFn. (attr = null for Count -> COUNT(*).)
 	using AggregateFn   = ibAggregateFn;
 	using AggregateItem = ibAggregateItem;
 	using ibTotalLevel  = ::ibTotalLevel;
 	using ibTotalField  = ::ibTotalField;
-	using HavingItem    = ibHavingItem;
 
 	ibDataQueryBuilder& Aggregate(AggregateFn fn, const std::shared_ptr<const ibBackendQueryColumn>& col, const ibString& alias,
 		bool distinct = false);
@@ -1086,11 +1078,11 @@ public:
 	// tree's ROOT. This says the root is WALKED as a row rather than only reachable by GetTotal().
 	ibDataQueryBuilder& TotalsOverall(bool on = true) { m_totalsOverall = on; return *this; }
 
-	// HAVING — post-aggregation filter on an aggregate (HAVING SUM(qty) > 100). It
-	// references the aggregate EXPRESSION (portable), not the output alias. Several
-	// Having() are AND-folded. op = the ordered/LIKE filter op (>, >=, <, <=, LIKE).
-	ibDataQueryBuilder& Having(AggregateFn fn, const std::shared_ptr<const ibBackendQueryColumn>& col,
-	                           ibQueryFilterOp op, const ibValue& value);
+	// HAVING — the groups' condition, a predicate TREE as Where(tree) takes: a fold is read in it by the name it
+	// is published under (ibQueryColumnExpr::OutputRef), so it says what a WHERE says, over figures. The provider
+	// writes each named fold itself into the statement's HAVING (an engine reads no output name there). Several
+	// Having() are AND-folded, as Where(tree) is.
+	ibDataQueryBuilder& Having(const ibQueryPredicatePtr& predicate);
 
 	// --- explicit output list (multi-source) -----------------------------
 	// Select(col, alias) names ONE output column of the (joined / unioned) result, read

@@ -985,8 +985,7 @@ static ibDataQuerySpec SpecOver(const ibDataQuerySpec& spec, const ibColumnOver&
 			PathOver(field.m_col, field.m_path, over);
 	AggregatesOver(out.m_aggregates, over);
 	AggregatesOver(out.m_totalAggregates, over);
-	for (ibHavingItem& h : out.m_having)
-		h.m_col = ColumnOver(h.m_col, over);
+	out.m_having = PredicateOver(spec.m_having, over);
 	for (std::vector<ibDotWalkColumn>* walks : { &out.m_dotWalks, &out.m_dimWalks })
 		for (ibDotWalkColumn& w : *walks) {
 			std::shared_ptr<const ibBackendQueryColumn> none;

@@ -555,6 +555,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   over the levels' fields now returns the bottom groups, and the groups above and the grand total add up from them,
   in the order the rows put them in. A sum, a count, a minimum or a maximum; an average, a distinct count or a
   `HAVING` over several levels still folds in memory.
+- **`HAVING` takes the conditions `WHERE` takes, over the groups' figures** (#873): `SUM(A) + SUM(B) <> 0`,
+  `SUM(ISNULL(A, 0)) <> 0`, `SUM(A) > SUM(B)`, an `OR`, `IS NULL`, `BETWEEN`, `IN`. Only `AGG(field) <op> value` was
+  taken. With no `GROUP BY` the whole result is one group; a field beside it that is neither grouped nor folded is
+  refused. The query constructor's *Conditions* tab lists the query's aggregate fields above the tables: a condition
+  added on one compares the aggregate (`SUM(Products.Price) = &Total`) and goes into `HAVING`.
 - **A script names a picture by its name**: `PictureLib.<Name>` is the platform's (`Marker = PictureLib.Error;`),
   `PictureApplicationLib.<Name>` the application's own Picture objects (`Logo = PictureApplicationLib.Logo;`) — one
   added to the application is a name at once, in the code and in the editor's completion. Both are the application's

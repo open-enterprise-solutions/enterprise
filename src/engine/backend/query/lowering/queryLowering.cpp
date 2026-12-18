@@ -1813,7 +1813,14 @@ ibQueryCondition ConditionThatIs(bool truth)
 ibQueryCondition ComputedComparison(const std::vector<ibSourceBinding>& sources, const ibQueryAstExpr& e,
                                     const std::map<ibString, ibValue>& params)
 {
-	GateComputedExpr(sources, *e.m_lhs);
+	// ⭐ A COMPARISON OVER FOLDS IS NOT COMPUTED OVER A JOIN'S ROWS. It compares what the groups publish (OutputRef), and
+	// a join that folds is read as one composite source (queryComposer OverComposite) — so `JOIN … HAVING SUM(B.Qty) >
+	// 100`, which held a fold of a field long before a HAVING became a tree, keeps being answered. Over rows, the gate
+	// stands: such a comparison is read one level down (queryRewrite), and what reaches here is `SELECT *`.
+	const bool overFolds = t_aggregateSink != nullptr
+		&& (ibQueryMentionsAggregate(e.m_lhs) || ibQueryMentionsAggregate(e.m_rhs));
+	if (!overFolds)
+		GateComputedExpr(sources, *e.m_lhs);
 	ibQueryCondition c;
 	c.m_expr = BuildColumnExprFromAst(sources, *e.m_lhs, params);
 	if (NamesAField(*e.m_rhs)) c.m_valueExpr = BuildColumnExprFromAst(sources, *e.m_rhs, params);
@@ -1978,6 +1985,17 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 	if (const std::optional<bool> known = KnownBeforeRows(e, params))
 		return ibQueryPredicate::Leaf(ConditionThatIs(*known));
 
+	// ⭐ A FOLD STANDING WHERE A FIELD IS READ — `SUM(x) BETWEEN …`, `IN (…)`, `LIKE …` in a HAVING — is the figure the
+	// groups publish (OutputRef), compared as a computed side is (ComputedComparison). Built ONCE however many values it
+	// is compared with: each build declares a fold of its own.
+	const auto figureLeaf = [](const ibQueryColumnExprPtr& figure, ibQueryFilterOp op, const ibValue& value) {
+		ibQueryCondition c;
+		c.m_expr  = figure;
+		c.m_op    = op;
+		c.m_value = value;
+		return ibQueryPredicate::Leaf(c);
+	};
+
 	switch (e.m_kind) {
 	case ibQueryAstExprKind::Logical:
 		// A side known before the rows, when the whole is not, is the one that changes nothing — TRUE
@@ -2089,15 +2107,27 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 	}
 
 	case ibQueryAstExprKind::Like: {
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
-		ibQueryPredicatePtr like = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::Like, EvalValue(*e.m_rhs, params)));
+		ibQueryPredicatePtr like;
+		if (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs))
+			like = figureLeaf(BuildColumnExprFromAst(sources, *e.m_lhs, params), ibQueryFilterOp::Like, EvalValue(*e.m_rhs, params));
+		else
+			like = ibQueryPredicate::Leaf(CondOp(ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk), ibQueryFilterOp::Like,
+				EvalValue(*e.m_rhs, params)));
 		return e.m_negated ? ibQueryPredicate::Not(like) : like;
 	}
 
 	case ibQueryAstExprKind::Between: {
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
-		ibQueryPredicatePtr lo = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params)));
-		ibQueryPredicatePtr hi = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params)));
+		ibQueryPredicatePtr lo, hi;
+		if (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs)) {
+			const ibQueryColumnExprPtr figure = BuildColumnExprFromAst(sources, *e.m_lhs, params);
+			lo = figureLeaf(figure, ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params));
+			hi = figureLeaf(figure, ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params));
+		}
+		else {
+			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
+			lo = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params)));
+			hi = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params)));
+		}
 		ibQueryPredicatePtr between = ibQueryPredicate::Compose(ibQueryPredicateKind::And, lo, hi);
 		return e.m_negated ? ibQueryPredicate::Not(between) : between;
 	}
@@ -2157,12 +2187,17 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		// col IN (a, b, …)  ->  Or(col=a, col=b, …); NOT IN -> Not of that. Empty list = a vacuous
 		// FALSE (Or of nothing); the door tree treats a null child as no-constraint, so guard it.
 		// The leaf may be a reference dot-walk (every Eq shares the path -> one join, prefix deduped).
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
+		// …or a FOLD, where a sink is armed (figureLeaf above): it has no columns, and the values are compared with the figure.
+		const bool overFold = t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs);
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = overFold
+			? std::vector<std::shared_ptr<const ibBackendQueryColumn>>{} : ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
 
 		// Collect the IN values: either the literal list, or — for IN (subquery) — the (uncorrelated)
 		// inner SELECT's single output column, materialised eagerly into a value list.
 		std::vector<ibValue> values;
 		if (e.m_unfold != ibQueryDimUnfold::Elements) {
+			if (overFold)
+				ThrowQueryException(e.m_line, e.m_col, _("IN HIERARCHY needs a field whose own source is known - a reference column of a source this query reads"));
 			// ⭐⭐ THE WORD LEAVES AS WHOEVER ANSWERS IT NEEDS IT (ibHierarchyAnswer). The operand is a single
 			// &parameter (the parser admits nothing else here), which may hold one value or a list of them.
 			const std::vector<ibValue> named =
@@ -2248,6 +2283,19 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 					values.push_back(v);
 				}
 			}
+		}
+
+		// The figure equal to one of the values — the empty set matches nothing, as below.
+		if (overFold) {
+			const ibQueryColumnExprPtr figure = BuildColumnExprFromAst(sources, *e.m_lhs, params);
+			std::vector<ibQueryPredicatePtr> any;
+			any.reserve(values.size());
+			for (const ibValue& v : values)
+				any.push_back(figureLeaf(figure, ibQueryFilterOp::Equal, v));
+			ibQueryPredicatePtr acc = BalancedOr(std::move(any));
+			if (!acc)
+				acc = ibQueryPredicate::Leaf(ConditionThatIs(false));
+			return e.m_negated ? ibQueryPredicate::Not(acc) : acc;
 		}
 
 		// 🛑 FOLDED AS A BALANCED TREE, NOT AS A CHAIN (BalancedOr).
@@ -3993,6 +4041,9 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 	bool aggregate = !ast.m_groupBy.empty();
 	for (const ibQueryProjection& p : ast.m_projections)
 		if (ibQueryMentionsAggregate(p.m_expr)) aggregate = true;
+	// …and a HAVING that folds folds the statement, as in SQL: with no GROUP BY the whole result is one group. Not
+	// asked, `SELECT … HAVING SUM(x) = &v` went the read's road, where no HAVING is applied — every row, in silence.
+	if (ibQueryMentionsAggregate(ast.m_having)) aggregate = true;
 
 	// ⭐⭐ …AND A FOLDING QUERY IS COMPLETE, OR IT DOES NOT RUN. The aggregate terminal builds its SELECT list from
 	// the group keys and the folds alone, so a projection that is neither never reaches the database: the schema
@@ -4440,41 +4491,22 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		}
 	}
 
-	// HAVING — aggregate <op> value. Over a computed source too: its rows are read as a table of a base in memory, and
+	// HAVING — the groups' condition. Over a computed source too: its rows are read as a table of a base in memory, and
 	// the statement's HAVING filters the groups there as on a server.
+	//
+	// ⭐⭐ WHERE'S GRAMMAR, OVER FIGURES. The clause is built as a WHERE is, with the aggregate sink armed: each fold in it
+	// is declared beside the others and read by the name it is published under (OutputRef), as a fold inside a computed
+	// output is — so `SUM(A) + SUM(B) <> 0`, `SUM(ISNULL(A, 0)) <> 0`, `SUM(A) <> 0 OR SUM(B) <> 0` and `SUM(A) > SUM(B)`
+	// are one condition each, and the provider writes each named fold into the statement's HAVING. It took only
+	// `AGG(field) <op> value` joined by AND, and refused the rest — an expression folded came back as "'' walks through a
+	// reference", with no name at all (#873: seven reports of one application, "only items that moved").
+	//
+	// `Here`: the statement answers the condition over its groups, so a subtree is read into a list here, as for a
+	// condition inside an expression — no word is handed to a filter of rows.
 	if (ast.m_having) {
-		// ⚠ ONE HAVING PER AND-TERM. `Having()` is AND-folded by the builder (dataQueryBuilder.h), so
-		// several group filters compose exactly as they read — and they arrive together routinely
-		// now that a condition over an aggregate is MOVED here from WHERE wherever it was written
-		// (queryRewrite's rule). Reading only the whole expression meant two group filters written
-		// side by side were refused as "not a comparison", which they each plainly were.
-		std::vector<ibQueryAstExprPtr> terms;
-		ibQueryFlattenAnd(ast.m_having, terms);
-
-		for (const ibQueryAstExprPtr& term : terms) {
-			const ibQueryAstExpr& h = *term;
-			if (h.m_kind != ibQueryAstExprKind::Compare || !h.m_lhs
-			    || h.m_lhs->m_kind != ibQueryAstExprKind::Func)
-				ThrowQueryException(h.m_line, h.m_col, _("HAVING must compare an aggregate function to a value"));
-			const ibQueryAstExpr& f = *h.m_lhs;
-			std::shared_ptr<const ibBackendQueryColumn> col = f.m_star ? nullptr : ResolveColumnSingle(sources, *f.m_arg);
-			const ibValue val = EvalValue(*h.m_rhs, params);
-			// ⚠ EQUALITY TOO. `HavingItem` carries a full ibQueryFilterOp and always did — the four
-			// ordered ops were this switch's limit, not the mechanism's, and `HAVING COUNT(x) = 1`
-			// (exactly one) is as ordinary a thing to ask as "more than one". Refusing it sent the
-			// author looking for a workaround for a comparison the builder could already carry.
-			ibQueryFilterOp op = ibQueryFilterOp::Greater;
-			switch (h.m_cmp) {
-			case ibQueryCompareOp::Eq: op = ibQueryFilterOp::Equal;        break;
-			case ibQueryCompareOp::Ne: op = ibQueryFilterOp::NotEqual;     break;
-			case ibQueryCompareOp::Lt: op = ibQueryFilterOp::Less;         break;
-			case ibQueryCompareOp::Le: op = ibQueryFilterOp::LessEqual;    break;
-			case ibQueryCompareOp::Gt: op = ibQueryFilterOp::Greater;      break;
-			case ibQueryCompareOp::Ge: op = ibQueryFilterOp::GreaterEqual; break;
-			default: ThrowQueryException(h.m_line, h.m_col, _("HAVING compares an aggregate with =, <>, <, <=, > or >=")); break;
-			}
-			b.Having(AggFn(f.m_func), col, op, val);
-		}
+		const ibAggregateSink sink{ &b, &aggExprSeq };
+		const ibAggregateSinkScope armed(&sink);
+		b.Having(BuildWherePredicate(sources, *ast.m_having, params, /*allowDotWalk*/ false, ibHierarchyAnswer::Here));
 	}
 
 	// Dot-walk in WHERE / ORDER is realizable only on a single-source, non-aggregate READ (the provider's
