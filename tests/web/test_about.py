@@ -5,7 +5,7 @@ from harness import PageTest, tab
 
 ABOUT = 4
 ANSWER = {'Version': '2.0.0', 'Build': 1234, 'Database': 'file base', 'Program': 'File base', 'User': 'Admin',
-          'Locale': 'en_US'}
+          'UserLocale': 'uk_UA', 'Locale': 'en_US'}
 MENU = {'NodeChildren': [{'Title': 'Help', 'NodeChildren': [{'Title': 'About', 'Schema': ABOUT}]}]}
 
 
@@ -27,10 +27,11 @@ class About(PageTest):
         self.assertEqual(page.locator('.about .version').inner_text(), 'Version 2.0.0, build 1234')
 
     def test_says_what_the_session_runs_on(self):
+        # Two languages: the one the session is spoken to in (its user's) and the platform's (the base's).
         facts = self.facts(self.show())
-        self.assertEqual(facts[:8], ['Database', 'file base', 'Connection', 'File base', 'User', 'Admin',
-                                     'Language', 'en_US'])
-        self.assertEqual(facts[8], 'System')
+        self.assertEqual(facts[:10], ['Database', 'file base', 'Connection', 'File base', 'User', 'Admin',
+                                      'User language', 'uk_UA', 'Platform language', 'en_US'])
+        self.assertEqual(facts[10], 'System')
 
     def test_no_base_no_line_for_it(self):
         self.assertNotIn('Database', self.facts(self.show({**ANSWER, 'Database': ''})))
