@@ -4948,10 +4948,14 @@ bool ibTreeListCtrl::SetFont(const wxFont & font)
 	}
 }
 
+// THE FRAME IS THE CONTROL'S, THE TREE'S FLAGS ARE THE INNER WINDOW'S. Each window has its border written into its style
+// (ibWindow::Create): this one the theme's (GetDefaultBorder), the inner one none. Joined whole, the two made THEME | NONE,
+// no border at all - the renderer asserted "unknown border type" on every paint of the studio's watch window (2026-12-18).
+// So the inner window takes the flags without the border and keeps its own, and lends back its flags without its border.
 void ibTreeListCtrl::SetWindowStyle(const long style)
 {
 	if (m_main_win)
-		m_main_win->SetWindowStyle(style);
+		m_main_win->SetWindowStyle((style & ~wxBORDER_MASK) | (m_main_win->GetWindowStyle() & wxBORDER_MASK));
 	m_windowStyle = style;
 	// TODO: provide something like wxTL_NO_HEADERS to hide m_header_win
 }
@@ -4960,7 +4964,7 @@ long ibTreeListCtrl::GetWindowStyle() const
 {
 	long style = m_windowStyle;
 	if (m_main_win)
-		style |= m_main_win->GetWindowStyle();
+		style |= m_main_win->GetWindowStyle() & ~wxBORDER_MASK;
 	return style;
 }
 
