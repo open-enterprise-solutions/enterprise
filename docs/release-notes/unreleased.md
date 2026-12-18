@@ -971,6 +971,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A spreadsheet document scrolls without making a cell's look over and over.** A paint asks for a cell's look for its
+  size, its text and its borders, and for the cells beside it, and the sheet made it afresh each time — with a new
+  Windows font, then compared with the last by its face name. The borders were drawn up to three times a paint: each
+  cell's own, and again as the neighbour of the cell to its right and of the one below. Now a sheet makes each of its
+  fonts once, a paint makes each cell's look once, and a border is drawn again only for a neighbour the paint did not
+  draw.
 - **A slice of an information register subordinate to a recorder carries the whole record.** `SliceLast` and
   `SliceFirst` read the period, the dimensions and the resources only: the recorder, the line number and the register's
   own attributes came back empty, and the engine raised on each of them for every row. On an engine without window

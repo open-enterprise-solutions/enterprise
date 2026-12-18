@@ -18,6 +18,7 @@
 #include <wx/hashmap.h>
 
 #include <algorithm>   // std::max_element — the sheet's end (GetMaxRowBrake)
+#include <unordered_map>   // the looks one paint has asked for (ibGrid::m_attrCache)
 
 #if wxUSE_STD_CONTAINERS_COMPATIBLY
 #include <iterator>
@@ -3245,12 +3246,18 @@ protected:
 	// do we have some place to store attributes in?
 	bool CanHaveAttributes() const;
 
-	// cell attribute cache (currently we only cache 1, may be will do
-	// more/better later)
+	// cell attribute cache: the cell asked last — and, while a grid window paints, every cell the paint asked for
 	struct CachedAttr
 	{
 		int             row, col;
 		ibGridCellAttr* attr;
+
+		// ⭐ A CELL'S LOOK IS MADE ONCE A PAINT (ibGridWindow::OnPaint). A paint asks for it for the cell's size, its
+		// drawing and its borders, and for the cells beside it, while a table may make it afresh each time — with
+		// one cell kept, the next cell asked put it out: making the looks was 40 % of a scroll (2026-12-18). Kept by
+		// CoordsToKey; ClearAttrCache drops them, and the paint does when it ends.
+		std::unordered_map<wxLongLong_t, ibGridCellAttr*> painted;
+		bool            painting = false;
 	} m_attrCache;
 
 	// invalidates the attribute cache

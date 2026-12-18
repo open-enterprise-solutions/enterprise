@@ -51,6 +51,7 @@
 #include "core/stringUtils.h"  // FindFirstNotOfName - an area's name is a name the language reads
 #include "deskgui/typeconv.h"  // typeConv::ColourToWxColour - a style's colour as wx paints it
 #include <wx/wupdlock.h>  // wxWindowUpdateLocker: a zoom is one change (SetGridZoom)
+#include <wx/scopeguard.h>  // a paint lets the looks it kept go however it ends (ibGridWindow::OnPaint)
 #include <wx/headerctrl.h>  // wxHeaderCtrl::MoveColumnInOrderArray, the columns' order
 #include <wx/hashset.h>
 
@@ -2769,6 +2770,12 @@ void ibGridWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 			}
 		}
 	}
+
+	// ⭐ A CELL'S LOOK IS MADE ONCE A PAINT: what the cells are asked for from here on is kept (ibGrid::m_attrCache),
+	// and dropped when the paint ends — nothing a paint draws changes how a cell looks
+	m_owner->m_attrCache.painting = true;
+	wxON_BLOCK_EXIT_OBJ0(*m_owner, ibGrid::ClearAttrCache);
+	wxON_BLOCK_EXIT_SET(m_owner->m_attrCache.painting, false);
 
 	// ⚠ THE CELL WINDOW PAINTS ITS WHOLE RECTANGLE ITSELF (DrawGridSpace fills what the cells do
 	// not cover), so its buffer takes no background first; the strips around it draw only their
@@ -7546,12 +7553,21 @@ wxPen ibGrid::GetColGridLinePen(int WXUNUSED(col))
 // and clears the neighbouring area, it swallows the line").
 //
 // Asked HERE, of the pass whose subject IS borders, and per cell: whoever owns a pixel this paint
-// covered gets its border drawn. Their contents are untouched — only the line is restated — and
-// drawing the same line twice is invisible, so nothing has to be tracked.
+// covered gets its border drawn. Their contents are untouched — only the line is restated — and a
+// neighbour this paint drew restates its own, below.
 void ibGrid::DrawBorders(wxDC& dc, const ibGridCellCacheArray& storage)
 {
+	// ⭐ A NEIGHBOUR THIS PAINT DREW DRAWS ITS OWN BORDERS, in this loop with the rest — every cell is drawn before
+	// any border is — so it is not drawn again for the cell beside it. It was, on a full paint: each border three
+	// times and each neighbour's look made again for it, 29 % of a scroll (2026-12-18). Only a neighbour the paint
+	// did not draw needs its border restated over the pixel this paint covered.
+	std::unordered_set<wxLongLong_t> drawn;
+	drawn.reserve(storage.GetCount() * 2);
+	for (size_t n = 0; n < storage.GetCount(); n++)
+		drawn.insert(CoordsToKey(storage[n].m_coords.GetRow(), storage[n].m_coords.GetCol()));
+
 	const auto borderOf = [&](int row, int col) {
-		if (row < 0 || col < 0)
+		if (row < 0 || col < 0 || drawn.contains(CoordsToKey(row, col)))
 			return;
 
 		const ibGridCellAttrPtr attr = GetCellAttrPtr(row, col);
@@ -11913,12 +11929,26 @@ void ibGrid::ClearAttrCache()
 		// to invalidate the cache  before calling wxSafeDecRef!
 		wxSafeDecRef(oldAttr);
 	}
+
+	// the paint's the same way: out of the cache before any of them is released
+	std::unordered_map<wxLongLong_t, ibGridCellAttr*> painted;
+	painted.swap(m_attrCache.painted);
+	for (const auto& cell : painted)
+		wxSafeDecRef(cell.second);
 }
 
 void ibGrid::RefreshAttr(int row, int col)
 {
 	if (m_attrCache.row == row && m_attrCache.col == col)
 		ClearAttrCache();
+
+	const auto painted = m_attrCache.painted.find(CoordsToKey(row, col));
+	if (painted != m_attrCache.painted.end())
+	{
+		ibGridCellAttr* const oldAttr = painted->second;
+		m_attrCache.painted.erase(painted);
+		wxSafeDecRef(oldAttr);
+	}
 }
 
 
@@ -11927,6 +11957,13 @@ void ibGrid::CacheAttr(int row, int col, ibGridCellAttr* attr) const
 	if (attr != NULL)
 	{
 		ibGrid* const self = const_cast<ibGrid*>(this);
+
+		if (m_attrCache.painting)
+		{
+			if (self->m_attrCache.painted.emplace(CoordsToKey(row, col), attr).second)
+				wxSafeIncRef(attr);
+			return;
+		}
 
 		self->ClearAttrCache();
 		self->m_attrCache.row = row;
@@ -11938,6 +11975,17 @@ void ibGrid::CacheAttr(int row, int col, ibGridCellAttr* attr) const
 
 bool ibGrid::LookupAttr(int row, int col, ibGridCellAttr** attr) const
 {
+	if (m_attrCache.painting)
+	{
+		const auto painted = m_attrCache.painted.find(CoordsToKey(row, col));
+		if (painted == m_attrCache.painted.end())
+			return false;
+
+		*attr = painted->second;
+		wxSafeIncRef(*attr);
+		return true;
+	}
+
 	if (row == m_attrCache.row && col == m_attrCache.col)
 	{
 		*attr = m_attrCache.attr;

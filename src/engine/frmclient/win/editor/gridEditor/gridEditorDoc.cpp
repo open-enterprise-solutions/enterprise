@@ -407,7 +407,7 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	ibGridCellAttr* const look = new ibGridCellAttr;
 	look->SetAlignment(cell->m_alignHorz, cell->m_alignVert);
 	look->SetTextOrient(cell->m_textOrient);
-	look->SetFont(cell->m_font.IsOk() ? typeConv::FontToWxFont(cell->m_font.Over(ibDefaultSpreadsheetFont())) : wxNullFont);
+	look->SetFont(cell->m_font.IsOk() ? FontToWxFont(cell->m_font.Over(ibDefaultSpreadsheetFont())) : wxNullFont);
 	look->SetBackgroundColour(typeConv::ColourToWxColour(cell->m_backgroundColour));
 	look->SetTextColour(typeConv::ColourToWxColour(cell->m_textColour));
 
@@ -448,6 +448,20 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	if (cell->m_acrossSelection)
 		attr->SetOverflowCols(desc.GetCellOverflowCols(row, col, desc.GetNumberCols()));
 	return attr;
+}
+
+// ⭐ THE SAME FONT IS THE SAME wxFont. A cell's look is made each paint that draws the cell (once a paint, ibGrid's
+// m_attrCache), and a font made anew with it was most of a scroll (sampled 2026-12-18: 27% making Windows fonts, 17%
+// more in SetFont, which compared each new font with the one before it by its face name). One made
+// once is handed out after — a copy of a wxFont shares what it was made of — and SetFont sees the same font. A font and
+// what it is drawn with: nothing to forget when the document changes, and a sheet has a few of them.
+wxFont ibGridEditor::ibGridEditorAttrProvider::FontToWxFont(const ibFont& font) const
+{
+	for (const std::pair<ibFont, wxFont>& made : m_fonts)
+		if (made.first == font)
+			return made.second;
+	m_fonts.emplace_back(font, typeConv::FontToWxFont(font));
+	return m_fonts.back().second;
 }
 
 #pragma endregion

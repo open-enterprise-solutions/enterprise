@@ -13,6 +13,8 @@
 #include <map>      // the pictures drawn, by their bytes and size (m_pictureBitmaps)
 #include <memory>   // the drawing picked, as the inspector shows it (m_propertyDrawing)
 #include <tuple>    // …the key they are known by
+#include <utility>  // …each beside the core's font it was made from
+#include <vector>   // the cells' fonts, made once (ibGridEditorAttrProvider::m_fonts)
 
 static const wxArrayString wxEmptyArrayString;
 
@@ -330,7 +332,11 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 
 	private:
 
+		// typeConv::FontToWxFont, remembered: the same font is the same wxFont.
+		wxFont FontToWxFont(const ibFont& font) const;
+
 		ibGridEditor* m_view;
+		mutable std::vector<std::pair<ibFont, wxFont>> m_fonts;
 	};
 
 	// the property of grid 
