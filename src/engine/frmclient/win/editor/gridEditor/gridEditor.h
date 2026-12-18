@@ -486,7 +486,7 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 			_("How a script or a person finds the drawing among the sheet's drawings. Put with D and the first number no other is called by."), ibEmptyString);
 
 		ibPropertyCategory* m_categoryBorder = ibPropertyObject::CreatePropertyCategory(ibT("Border"), _("Border"));
-		ibPropertyEnum<ibValueEnumSpreadsheetBorder>* m_propertyBorder = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSpreadsheetBorder>>(m_categoryBorder, ibT("Border"), ibGETTEXT_IN_CONTEXT("drawing border", "Line"),
+		ibPropertyEnum<ibValueEnumSpreadsheetBorder>* m_propertyBorder = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSpreadsheetBorder>>(m_categoryBorder, ibT("BorderLine"), ibGETTEXT_IN_CONTEXT("drawing border", "Line"),
 			_("The line drawn round the drawing's box: none (the default), solid, dotted or dashed. Printed as shown."), ibSpreadsheetPenStyle::ibPenStyle_Transparent);
 		ibPropertyColour* m_propertyColourBorder = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryBorder, ibT("Border_colour"), _("Colour"),
 			_("The colour of the line round the drawing's box. Unset: the default line colour."), wxNullColour);
