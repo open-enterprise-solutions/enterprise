@@ -29,6 +29,10 @@ const ComposeState = Object.freeze({ Composed: 0, Composing: 1, Outdated: 2 });
 // The rows a part — as many as the thin client's (ibValueGridBox::s_partRows).
 const partRows = 200;
 
+// How far past what is seen the sheet is drawn as it is scrolled, in frames each way: a quick scroll ran past half a
+// frame before the page heard of it, and the rows came in under the reader's eyes (sheet.js, fill).
+const scrollAhead = 1.5;
+
 class Spreadsheet extends Control {
 	/** @param {ProtocolNode} node */
 	build(node) {
@@ -57,10 +61,10 @@ class Spreadsheet extends Control {
 		this.gridLines = false;
 		this.headers = false;
 		this.readOnly = true;
-		// Filled out to the frame as it — or the sheet — is sized, and half a frame past what is seen as it is scrolled on.
+		// Filled out to the frame as it — or the sheet — is sized, and past what is seen as it is scrolled on.
 		this.resized = new ResizeObserver(() => this.fill(0));
 		this.resized.observe(this.host);
-		this.host.addEventListener('scroll', () => this.fill(0.5), { passive: true });
+		this.host.addEventListener('scroll', () => this.fill(scrollAhead), { passive: true });
 		/** @type {number | undefined} the Version of the sheet on show — a form's gridbox and a document's tab both say it */
 		this.version = undefined;
 		/** whether the sheet asked for is on its way — the word over it says composing till it lands */
@@ -330,6 +334,8 @@ class Spreadsheet extends Control {
 		if (state === this.composeState)
 			return;
 		this.composeState = state;
+		// …the sheet saying it waits itself: the window's sign of a call waited on yields to it (window.css, `.busy`)
+		this.setAttribute('aria-busy', String(state === ComposeState.Composing));
 		this.composing.hidden = state === ComposeState.Composed;
 		this.composing.replaceChildren();
 		if (state === ComposeState.Composing)

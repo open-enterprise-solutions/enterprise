@@ -38,6 +38,10 @@
 	   readable under it. */
 	--oes-sheet-bg: #ffffff;
 	--oes-sheet-text: #000000;
+	/* …and its rules, a tint of that paper as the thin client's (ibGrid::GetDefaultGridLinePen — the paper at 88 %
+	   lightness, Excel's), not the window's table line: in the dark look that one ruled the white sheet near black
+	   (Max, 2026-12-18: "the lines are black everywhere"). */
+	--oes-sheet-rule: color-mix(in srgb, var(--oes-sheet-bg) 88%, #000000);
 	--oes-sheet-cell-selected: rgb(217 119 87 / 0.28);
 
 	/* The section panel, as the thin client paints it: a light dusty column, the sections all but white on it, the open

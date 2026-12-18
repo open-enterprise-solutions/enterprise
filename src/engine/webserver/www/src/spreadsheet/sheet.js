@@ -203,6 +203,9 @@ export class SheetGrid {
 		this.folds = foldsOf(sheet.rows?.groups ?? []).filter((fold) => fold.end < rowCount);
 		this.folding = this.folds.length > 0;
 		this.pane = this.folding ? this.folds.reduce((deepest, fold) => Math.max(deepest, fold.level), 0) * laneWidth + paneMargin : 0;
+		// …its strip laid down the frame under the rows (form.css, .sheet-host), as the thin client's margin runs: past the
+		// sheet's last row and beside rows not drawn yet (Max, 2026-12-18: "the strip with the groups always runs to the end")
+		this.frame?.style.setProperty('--sheet-pane', `${this.pane}px`);
 		/** 1 for a row a fold closed keeps away */
 		this.hidden = new Uint8Array(rowCount);
 		this.hide();
@@ -465,8 +468,8 @@ export class SheetGrid {
 
 	/**
 	 * The rows drawn to what the frame shows (fillSheet): filled out past the sheet's end first, then drawn again as long
-	 * as what is drawn does not cover what is seen — a row measured otherwise than it was known moves those under it —
-	 * and while it is four frames high and more: printed whole, or a fold opened over it.
+	 * as what is drawn does not cover what is seen and `ahead` past it — a row measured otherwise than it was known moves
+	 * those under it — and while it is six frames high and more: printed whole, or a fold opened over it.
 	 * @param {number} ahead
 	 */
 	fill(ahead) {
@@ -479,8 +482,12 @@ export class SheetGrid {
 		this.grow(ahead);
 		for (let pass = 0; pass < 3; pass++) {
 			const view = this.viewOf();
-			if (this.first <= this.rowAt(view.top) && this.rowAt(view.bottom) <= this.last
-				&& this.topOf(this.last + 1) - this.topOf(this.first) <= view.height * 4)
+			// ⭐ DRAWN AGAIN AS WHAT IS SEEN MOVES, `ahead` of it kept drawn both ways: the screen scrolls before the page
+			// hears of it, and rows drawn only once what is seen had run past them stood blank on the way (Max, 2026-12-18:
+			// "you see the boxes load in"). A row the scroll brings is drawn, one it takes away let go of.
+			const kept = view.height * ahead;
+			if (this.first <= this.rowAt(view.top - kept) && this.rowAt(view.bottom + kept) <= this.last
+				&& this.topOf(this.last + 1) - this.topOf(this.first) <= view.height * 6)
 				return;
 			const [first, last] = this.windowOf(view.top - view.height * ahead, view.bottom + view.height * ahead);
 			if (first === this.first && last === this.last)
@@ -1063,7 +1070,7 @@ export function setCellText(cell, text) {
  * @param {boolean} gridLines
  */
 function linesOf(cell, row, col, cover, gridLines) {
-	const grid = gridLines ? '1px solid var(--oes-table-border)' : undefined;
+	const grid = gridLines ? '1px solid var(--oes-sheet-rule)' : undefined;
 	const below = row + Math.max(1, cell?.rowSpan ?? 1);
 	const beyond = col + Math.max(1, cell?.colSpan ?? 1);
 	return {

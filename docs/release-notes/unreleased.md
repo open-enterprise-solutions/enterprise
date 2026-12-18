@@ -1763,3 +1763,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **The browser's composer settings say a field by its title in the session's language.** The fields, a grouping and
   the selected fields showed the title as it is kept, every language at once (`en = 'Contract'; ru = …`); so did the
   condition a report's detail adds on the cell it was opened from.
+- **A report composes in the browser with one spinner, and scrolls with its rows already drawn.** The window's spinner
+  turned beside the sheet's own while a report composed; the sheet's now stands alone. A quick scroll ran past the
+  rows drawn before the page heard of it, and they came in under the reader's eyes; the sheet keeps a frame and a
+  half drawn above and below what is seen now — on the demo's sales report no blank frame in a fast scroll, where
+  two in three had blank bands.
+- **A sheet's grid lines in the browser are a tint of its paper, as on the desktop.** They took the window's table
+  line, which the dark look rules near black, so a printed form on its white paper was lined in black everywhere.
+- **The outline strip of a sheet in the browser runs down the whole frame**, as the desktop's margin does: past the
+  sheet's last row, and beside rows a fast scroll has not drawn yet.

@@ -766,6 +766,12 @@ oes-homepage {
 	z-index: 9;
 }
 
+/* …and none while a part of the page says it waits itself (aria-busy): a report composing has its own word, and two
+   spinners turned over it at once (Max, 2026-12-18). */
+:root:has([aria-busy="true"]) .busy {
+	display: none;
+}
+
 /* The connection lost: a strip over the top of the window until it is back. */
 .offline {
 	position: fixed;

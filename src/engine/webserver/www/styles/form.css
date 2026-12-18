@@ -1012,7 +1012,11 @@ oes-spreadsheet .sheet-host {
 	contain: size;   /* its height is the form's, as a table's is */
 	overflow: auto;
 	overflow-anchor: none;
-	background: var(--oes-sheet-bg);
+	background-color: var(--oes-sheet-bg);
+	/* …the outline pane's strip under the rows, as wide as sheet.js says (--sheet-pane, none without folds) and ruled off
+	   as its cells are: held to the frame, it runs down all of it — past the last row, beside rows not drawn yet. */
+	background-image: linear-gradient(to right, var(--oes-table-header-bg) calc(var(--sheet-pane, 0px) - 1px),
+		var(--oes-border) 0 var(--sheet-pane, 0px), transparent 0);
 	border: 1px solid var(--oes-border);
 }
 
@@ -1368,6 +1372,7 @@ oes-spreadsheet .selection-summary {
 
 	oes-spreadsheet .sheet-host {
 		contain: none;
+		background-image: none;   /* the pane's strip is the screen's, as the pane is */
 	}
 
 	oes-table .grid {
