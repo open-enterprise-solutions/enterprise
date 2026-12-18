@@ -377,6 +377,31 @@ TEST_F(ValueTableVerbs, Clone_CopiesColumnsAndRows_AndSharesNothing)
     EXPECT_EQ(m_table->GetColumnCollection()->GetColumnCount(), 2u);
 }
 
+// …AND A COLUMN ADDED AFTER THE ROWS IS A CELL OF EVERY ROW (#688): written, read, and carried by Clone. The rows made
+// before it refused every write to it, and Clone then asked them for a cell they did not have.
+TEST_F(ValueTableVerbs, AColumnAddedAfterTheRows_IsWrittenAndCloned)
+{
+    Column(wxT("Code"));
+    AddRow({ Text(wxT("A")) });
+    AddRow({ Text(wxT("B")) });
+    Column(wxT("Name"));
+
+    ibValue row;
+    ASSERT_TRUE(m_table->GetAt(ibValue(1), row));
+    const long prop = row.FindProp(wxT("Name"));
+    ASSERT_GE(prop, 0);
+    EXPECT_TRUE(row.SetPropVal(prop, Text(wxT("two"))));
+    EXPECT_EQ(ColumnInOrder(wxT("Name")), (std::vector<ibString>{ ibString(), ibString(wxT("two")) }));
+
+    const ibValue copyValue = Call(wxT("Clone"), {});
+    ibValueModelTable* const copy = copyValue.ConvertToType<ibValueModelTable>();
+    ASSERT_NE(copy, nullptr);
+    ibValue copied;
+    ASSERT_TRUE(copy->GetAt(ibValue(1), copied));
+    EXPECT_EQ(Cell(copied, wxT("Code")), wxT("B"));
+    EXPECT_EQ(Cell(copied, wxT("Name")), wxT("two"));
+}
+
 // A column added with no type keeps a string of ANY length. It used to be a string column, and before
 // that the studio's ten-character default, so a cell kept the first ten of whatever was written
 // (2026-09-21). Text written into an untyped column is still that text.
