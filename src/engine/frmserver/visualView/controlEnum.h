@@ -218,6 +218,21 @@ class FRMSERVER_API ibValueEnumHorizontalAlignment :
 private:
 };
 
+// Where a TABLE CELL's text stands. Auto - where its value puts it, as before there was a choice: a number at the
+// right, anything else at the left. The others place every cell of the column, a number too.
+class FRMSERVER_API ibValueEnumCellAlignment :
+	public ibValueEnumeration<ibAlignment> {
+	public:
+	ibValueEnumCellAlignment() : ibValueEnumeration() {}
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibAlignment_Default, ibT("Auto"), ibTRANSLATE("Auto"));
+		AddEnumeration(ibAlignment_Left, ibT("Left"), ibTRANSLATE("Left"));
+		AddEnumeration(ibAlignment_Center, ibT("Center"), ibTRANSLATE("Center"));
+		AddEnumeration(ibAlignment_Right, ibT("Right"), ibTRANSLATE("Right"));
+	}
+private:
+};
+
 class FRMSERVER_API ibValueEnumVerticalAlignment :
 	public ibValueEnumeration<ibAlignment> {
 	public:
