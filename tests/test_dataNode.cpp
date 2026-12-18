@@ -216,6 +216,29 @@ TEST(DataNode, APacketOfAnotherVersionIsRefused) {
 	EXPECT_ANY_THROW(ibBinaryProvider().Read(newer, read));
 }
 
+// ⭐ THE FLAGS AND THE WORD AFTER THE LENGTH ARE WRITTEN 0 AND READ AS 0: free for what a later version says there, so a
+// packet that sets them is refused rather than read as if they said nothing.
+TEST(DataNode, Read_PacketWithFlagsOrTheFreeWordSet_IsRefused) {
+	ibDataNode root(1001, 7);
+	root.AddField(ibT("name"), ibDataValue::String(wxT("Goods")));
+	ibMemoryBuffer packet;
+	ASSERT_TRUE(ibBinaryProvider().Write(root, packet));
+	const unsigned char* const written = static_cast<const unsigned char*>(packet.GetData());
+	for (int at = 6; at < 8; at++)
+		EXPECT_EQ(written[at], 0) << "the flags are written 0";
+	for (int at = 12; at < 16; at++)
+		EXPECT_EQ(written[at], 0) << "the word after the length is written 0";
+
+	ibDataNode read;
+	ibMemoryBuffer flagged(packet.GetData(), packet.GetDataLen());
+	static_cast<unsigned char*>(flagged.GetData())[6] = 1;
+	EXPECT_ANY_THROW(ibBinaryProvider().Read(flagged, read));
+
+	ibMemoryBuffer worded(packet.GetData(), packet.GetDataLen());
+	static_cast<unsigned char*>(worded.GetData())[12] = 1;
+	EXPECT_ANY_THROW(ibBinaryProvider().Read(worded, read));
+}
+
 // ⭐ A NODE'S ID IS 64 BITS (version 3): a row of a package's object is named by its application's metaId — the package
 // in its upper bits — and comes back whole through the packet (through the text: test_jsonProvider.cpp).
 TEST(DataNode, ANodesId_PastThirtyTwoBits_ComesBackWhole) {

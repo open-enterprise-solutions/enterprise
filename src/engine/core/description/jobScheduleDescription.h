@@ -183,12 +183,10 @@ public:
 	// metadata format, this is the data one, and both are here so neither can be written twice.
 	//
 	// Layout: version std::uint8_t, then the fields in declaration order (ints as std::int32_t, dates as std::int64_t: the
-	// ibDateTime's count - the wall-clock reading (fdatetime.h) - since version 3; that reading
-	// counted from 1970 in version 2 and ms since the wxDateTime epoch - an instant - in version 1,
-	// both still read; 0 = the empty date / unbounded). VERSIONED
-	// because a row outlives a release:
-	// a reader older than the blob stops at the fields it knows, and every field it did not read
-	// keeps its default — which here always means "not restricted".
+	// ibDateTime's count - the wall-clock reading (fdatetime.h); 0 = the empty date / unbounded). VERSIONED because a row
+	// outlives a release: a field appended keeps the version, and a reader older than the blob stops at the fields it
+	// knows, every field it did not read keeping its default — which here always means "not restricted"; a version it
+	// does not know is refused whole (the .cpp, beside the version).
 	static void WriteBuffer(ibMemoryBuffer& out, const ibJobScheduleDescription& schedule);
 	static bool ReadBuffer(const void* data, size_t length, ibJobScheduleDescription& schedule);
 };

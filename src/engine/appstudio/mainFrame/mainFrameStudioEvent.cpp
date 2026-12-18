@@ -23,25 +23,27 @@
 #include "core/core_exception.h"   // ibCoreException — a directory of files refused on this computer, said here
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibMetaData, ibProtocol::ibSchema::ibApplicationCompare
 
-// Common shape for the three places that save the application before
-// kicking off a child process (appworkspace.exe / webserver.exe
-// for debug). Returns true when the application is in a state safe to
-// launch — either no save was needed, the user declined to save, or the
-// save succeeded. Returns false only when a save was attempted and it
-// failed (the server has said why — ibFrontendMainFrame::Call).
-static bool SaveBeforeChildLaunch(wxWindow* parent, const ibApplicationTree* metaWindow)
+// ⭐ THE BASE'S APPLICATION BEFORE A RUN — a child (appworkspace, webserver) runs what the base holds, and the studio's
+// differs from it until the base is updated (ibMetaData::IsModified: saved or not, edited here or over the assistant).
+// Asked as the desktop designer asked, by the difference and not by an edit: update the base, run what it holds, or
+// no run. Asked only by an edit, a run of an application edited over the assistant went with the base's text unasked,
+// and the debugger stopped on lines of a text it did not run (2026-12-18). Returns false — no run: cancelled, or the
+// update did not go through (the server has said why).
+static bool UpdateBeforeChildLaunch(wxWindow* parent, const ibApplicationTree* metaWindow)
 {
-	if (metaWindow == nullptr || !metaWindow->IsEdited())
+	if (metaWindow == nullptr || !metaWindow->IsModified())
 		return true;
 	const int ans = ibMessageBox(
-		ibString::Format(_("Application '%s' has been changed.\nDo you want to save?"),
+		ibString::Format(_("Application '%s' differs from the database's.\nUpdate the database before the run?"),
 			metaWindow->GetApplicationName()),
 		wxTheApp->GetAppDisplayName(),
-		wxYES_NO | wxCENTRE | wxICON_QUESTION, parent);
+		wxYES_NO | wxCANCEL | wxCENTRE | wxICON_QUESTION, parent);
+	if (ans == wxCANCEL)
+		return false;
 	if (ans != wxYES)
 		return true;
 
-	return metaWindow->SaveDatabase();
+	return metaWindow->ApplyApplication() && !metaWindow->IsModified();
 }
 
 // THE THIN CLIENT, with the studio's command line (a file base, or a server's connection). A file base's engine runs
@@ -53,7 +55,7 @@ void ibFrontendMainFrameStudio::OnStartDebug(wxCommandEvent& WXUNUSED(event))
 		return;
 	}
 
-	if (!SaveBeforeChildLaunch(this, m_metaWindow))
+	if (!UpdateBeforeChildLaunch(this, m_metaWindow))
 		return;
 
 	// …and the child's debug server looked for once, and not waited for: the connections keep trying on their own
@@ -64,7 +66,7 @@ void ibFrontendMainFrameStudio::OnStartDebug(wxCommandEvent& WXUNUSED(event))
 
 void ibFrontendMainFrameStudio::OnStartDebugWithoutDebug(wxCommandEvent& WXUNUSED(event))
 {
-	if (!SaveBeforeChildLaunch(this, m_metaWindow))
+	if (!UpdateBeforeChildLaunch(this, m_metaWindow))
 		return;
 
 	appData->RunApplication(wxT("appworkspace"), false);
@@ -91,14 +93,14 @@ void ibFrontendMainFrameStudio::OnStartDebugWeb(wxCommandEvent& WXUNUSED(event))
 		ibMessageBox(_("Debugger is already running!"));
 		return;
 	}
-	if (!SaveBeforeChildLaunch(this, m_metaWindow))
+	if (!UpdateBeforeChildLaunch(this, m_metaWindow))
 		return;
 	LaunchWebDebug(this, /*withDebug=*/true);
 }
 
 void ibFrontendMainFrameStudio::OnStartDebugWithoutDebugWeb(wxCommandEvent& WXUNUSED(event))
 {
-	if (!SaveBeforeChildLaunch(this, m_metaWindow))
+	if (!UpdateBeforeChildLaunch(this, m_metaWindow))
 		return;
 	LaunchWebDebug(this, /*withDebug=*/false);
 }

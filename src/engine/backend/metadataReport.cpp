@@ -416,17 +416,26 @@ bool ibMetaDataReport::LoadRootTree(ibValueMetaObjectReport* root, const ibClass
 	// studio's File → Open the same — a report saved before the kind-typed ids keeps its tree under an id this build
 	// does not look for (2026-11-15, ExternalReport1.orp of 2026-08-24).
 	const auto unreadable = [this]() {
-		ibBackendException::Error(_("'%s' is stored in a format this build cannot read: it was written by an older or "
-			"a different build. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
+		ibBackendException::Error(_("'%s' is not a file of this platform: its header is missing or signed otherwise. "
+			"Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
 	};
+	unsigned int formatVersion = 0;
+	ibVersionId version = version_oes_last;
 	{
 		std::shared_ptr<ibReaderMemory> headerReader(readerData.open_chunk(eHeaderBlock));
 		if (!headerReader || headerReader->r_u64() != sign_dataReport)
 			unreadable();
-		m_version = headerReader->r_u32();
+		version = headerReader->r_u32();
 		ibString metaGuid;
 		headerReader->r_stringZ(metaGuid);
+		const ibFormatStamp stamp = ibFormatStamp::Read(*headerReader);
+		stamp.Check(kApplicationFormatVersion);
+		formatVersion = stamp.GetVersion();
 	}
+	// Taken once both have let it in: a file refused leaves the open report as it was — saved, it would have been
+	// written as the version this platform refused.
+	CheckVersion(version, ibTextOf(ibPathOf(m_fullPath).filename()));
+	m_version = version;
 
 	// The tree's data block is keyed by the root's GetClassType() at save time — the EXTERNAL container clsid
 	// (MD_ERPT). open_chunk returns an OWNED reader (shared_ptr-safe).
@@ -450,6 +459,7 @@ bool ibMetaDataReport::LoadRootTree(ibValueMetaObjectReport* root, const ibClass
 	ibDataNode rootNode(root->GetClassType(), (ibMetaId)meta_id);
 	ibBinaryProvider provider;
 	provider.Read(*readerMetaMemory, rootNode);
+	UpgradeFormat(formatVersion, rootNode);
 	try {
 		root->ApplyDataNode(rootNode);
 
@@ -471,12 +481,14 @@ bool ibMetaDataReport::LoadRootTree(ibValueMetaObjectReport* root, const ibClass
 
 bool ibMetaDataReport::SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags)
 {
-	// Header (sign + version + guid) leads the tree blob (was the separate SaveHeader).
+	// Header (sign + compatibility version + guid + the format the tree is written in) leads the tree blob (was the
+	// separate SaveHeader).
 	{
 		ibWriterMemory headerWriter;
 		headerWriter.w_u64(sign_dataReport); //sign
-		headerWriter.w_u32(m_version); // version 1 - DEFAULT
+		headerWriter.w_u32(m_version); // the compatibility version, a rung (core/build.h)
 		headerWriter.w_stringZ(m_rootObject->GetDocPath()); //guid conf
+		ibFormatStamp(kApplicationFormatVersion).Write(headerWriter);
 		writerData.w_chunk(eHeaderBlock, headerWriter.pointer(), headerWriter.size());
 	}
 

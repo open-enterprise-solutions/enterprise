@@ -7,6 +7,7 @@
 #include "core/utils/base64.h"   // ibBase64 — the application's bytes as the text its digest is taken of
 #include "core/utils/md5.hpp"
 #include "backend/appData.h"
+#include "core/build.h"                      // kBaseFormatVersion — the update brings the base's format up
 #include "backend/logger/logger.h"
 #include "backend/backend_exception.h"
 #include "backend/system/systemManager.h"   // ibValueSystemFunction::Message — a refusal's reason, to whoever asked
@@ -185,6 +186,14 @@ bool ibMetaDataApplicationStorage::OnSaveDatabase(int flags)
 #endif
 			}
 		}
+
+		// ⭐ THE BASE'S FORMAT IS BROUGHT UP HERE AND NOWHERE ELSE — by the update, before its structure is changed, in its
+		// transaction, said in the ledger the update is confirmed by: after it, a platform before this one does not open the
+		// base. Opened and worked in, the base keeps the format it had (ibApplicationInstance::GetFormatVersion).
+		const unsigned int formatVersion = ibApplicationInstance::UpgradeFormat();
+		if (formatVersion != kBaseFormatVersion)
+			GetRestructureInfo().AppendInfo(ibString::Format(_("The base is brought up from format %u to %u: a platform "
+				"before this one does not open it after this update."), formatVersion, kBaseFormatVersion));
 
 		// Structure + seed via the declarative differ. The Storage's only job is to BUILD the two snapshots
 		// (the saved baseline m_applicationMetadata + the edited application `this`) and hand them to the

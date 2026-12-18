@@ -12,6 +12,8 @@
 #include "frmclient/backend/mcp/mcpServer.h"
 #include "frmclient/mainFrame/mainFrame.h"
 
+ibApplicationData s_appData;
+
 bool ibApplicationData::StudioMode() const
 {
 	const ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();

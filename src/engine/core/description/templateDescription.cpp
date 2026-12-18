@@ -5,6 +5,8 @@
 #include "core/localization/dictionary.h"   // _()
 
 const ibChar* const kTemplateType = ibT("TemplateType");
+static_assert(static_cast<int>(ibTemplateType::None) == 0 && static_cast<int>(ibTemplateType::Spreadsheet) == 1
+	&& static_cast<int>(ibTemplateType::Composer) == 2, "a template's kind is stored by number");
 
 ibTemplateDescription::ibTemplateDescription(ibTemplateType type)
 {

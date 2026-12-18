@@ -21,12 +21,10 @@
 // (multiple compression passes) are not supported — we wrap once,
 // unwrap once.
 //
-// VERSION COMPAT WARNING: `HasMagic` requires the version byte to
-// match `kVersion` exactly. When `kVersion` is ever bumped, payloads
-// written under the old version will be mis-classified as legacy
-// (no magic) and returned raw — i.e., the caller will receive the
-// compressed bytes verbatim. Plan a migration step (re-wrap pass
-// or a multi-version-accepting Unwrap branch) before bumping.
+// THE VERSION: `HasMagic` asks the magic alone, and `Unwrap` refuses a
+// version or a flag it does not know, in words. A release that raises
+// `kVersion` keeps reading the versions before it in `Unwrap` — every
+// base holds blobs written under them (docs/private/format-freeze.md).
 //
 // Compression policy:
 //   - Skip if payload < kCompressThresholdBytes (overhead not worth it).

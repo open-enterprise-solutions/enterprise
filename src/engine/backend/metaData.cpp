@@ -16,6 +16,7 @@
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot — BuildSchemaSnapshot
 #include "core/serialize/dataBuilder.h"                               // ibDataBuilder / ibBinaryProvider — a copied object's properties, as bytes
 #include "core/memory/memoryStream.h"                                 // ibReaderMemory / ibWriterMemory — a bytecode row to and from its blob
+#include "core/build.h"                                               // kApplicationFormatVersion, GetPlatformVersion — a tree's header
 
 #include <algorithm>
 #include <cwctype>
@@ -567,6 +568,27 @@ ibString ibMetaData::GetNewName(ibValueMetaObject* parent, const ibNameRequest& 
 		newName = ibString::Format(ibT("%s%d"), currPrefix, ++countRec);
 
 	return newName;
+}
+
+void ibMetaData::CheckVersion(ibVersionId version, const ibString& source)
+{
+	// AN OLDER ONE RUNS AS IT ASKS — the platform keeps the behaviours behind it (compatibility-version.md). A newer
+	// platform's is refused: run as this one's newest, it would do what its author never saw, and saved back it would be
+	// written as this platform's.
+	if (version > version_oes_last)
+		ibBackendException::Error(_("'%s' asks to behave as the platform %s; this platform knows behaviours up to %s."),
+			source, FormatVersion(version), FormatVersion(version_oes_last));
+}
+
+void ibMetaData::UpgradeFormat(unsigned int formatVersion, ibDataNode& root)
+{
+	// THE STEPS FROM formatVersion — the tree as an older platform wrote it, rewritten format by format as the next one
+	// has it, the way the base's are (ibApplicationInstance::UpgradeFormat): a release that changes how a tree is
+	// written raises kApplicationFormatVersion and puts its step in a loop here. The first format has none before it,
+	// so a tree below it is one nothing brings up.
+	if (formatVersion < kApplicationFormatVersion)
+		ibBackendException::Error(_("No step brings an application up from format %u."), formatVersion);
+	(void)root;
 }
 
 // ⭐⭐ COPY AND PASTE, AS DOORS OF THE METADATA — the pair that completes the set. Five things can

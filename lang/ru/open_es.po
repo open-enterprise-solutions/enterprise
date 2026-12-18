@@ -622,6 +622,13 @@ msgstr "Отладчик уже запущен!"
 msgid "Failed to start webserver"
 msgstr "Не удалось запустить webserver"
 
+#: src/engine/appstudio/mainFrame/mainFrameStudioEvent.cpp:39
+#, c-format
+msgid ""
+"Application '%s' differs from the database's.\n"
+"Update the database before the run?"
+msgstr "Приложение '%s' отличается от приложения базы данных.\nОбновить базу данных перед запуском?"
+
 #: src/engine/appstudio/mainFrame/mainFrameStudioEvent.cpp:150
 msgid ""
 "To update the database you need to stop debugging.\n"
@@ -6927,8 +6934,8 @@ msgid "The directory does not contain an application."
 msgstr "В папке нет приложения."
 
 #: src/engine/backend/metadataApplication.cpp:445
-msgid "This application is stored in a format this build cannot read: it was written by an older or a different build. Nothing was loaded."
-msgstr "Это приложение хранится в формате, который эта сборка не может прочитать: оно записано более старой или другой сборкой. Ничего не загружено."
+msgid "This is not an application of this platform: its header is missing or signed otherwise. Nothing was loaded."
+msgstr "Это не приложение этой платформы: заголовка нет или в нём другая подпись. Ничего не загружено."
 
 #: src/engine/backend/metadataApplication.cpp
 #, c-format
@@ -6971,8 +6978,8 @@ msgstr "Пакет \"%s\" не закрылся: причина — в техн�
 #: src/engine/backend/metadataDataTool.cpp:411
 #: src/engine/backend/metadataReport.cpp:419
 #, c-format
-msgid "'%s' is stored in a format this build cannot read: it was written by an older or a different build. Nothing was loaded."
-msgstr "'%s' сохранён в формате, который эта сборка не может прочитать: он записан более старой или другой сборкой. Ничего не загружено."
+msgid "'%s' is not a file of this platform: its header is missing or signed otherwise. Nothing was loaded."
+msgstr "'%s' — не файл этой платформы: заголовка нет или в нём другая подпись. Ничего не загружено."
 
 #: src/engine/backend/metadataApplication.cpp:686
 #, c-format
@@ -11175,8 +11182,8 @@ msgid "'%s' is named more than once"
 msgstr "'%s' указан больше одного раза"
 
 #: src/engine/core/serialize/provider/fileProvider.cpp:415
-msgid "the directory holds no application export of a version this build reads"
-msgstr "в папке нет выгрузки приложения в версии, которую читает эта сборка"
+msgid "the directory holds no application export"
+msgstr "в папке нет выгрузки приложения"
 
 #: src/engine/core/serialize/provider/fileProvider.cpp:425
 #, c-format
@@ -13624,8 +13631,12 @@ msgid "Connection"
 msgstr "Подключение"
 
 #: src/engine/frmclient/win/dlgs/about.cpp:97
-msgid "Language"
-msgstr "Язык"
+msgid "User language"
+msgstr "Язык пользователя"
+
+#: src/engine/frmclient/win/dlgs/about.cpp:98
+msgid "Platform language"
+msgstr "Язык платформы"
 
 #: src/engine/frmclient/win/dlgs/about.cpp:108
 msgid "Plugins"
@@ -19374,3 +19385,38 @@ msgstr "SpreadsheetDocument: поле - это число миллиметров
 #: src/engine/backend/system/value/valueSpreadsheet.cpp
 msgid "SpreadsheetDocument: PrintScalePercent takes %d to %d, not %d"
 msgstr "SpreadsheetDocument: PrintScalePercent принимает от %d до %d, а не %d"
+
+#: src/engine/core/build.cpp
+#, c-format
+msgid "It is stored in format %u by the platform %s; the platform %s reads formats up to %u. Open it with %s or a newer one."
+msgstr "Хранится в формате %u платформы %s; платформа %s читает форматы до %u. Откройте платформой %s или новее."
+
+#: src/engine/backend/metaData.cpp
+#, c-format
+msgid "'%s' asks to behave as the platform %s; this platform knows behaviours up to %s."
+msgstr "'%s' просит вести себя как платформа %s; эта платформа знает поведение до %s."
+
+#: src/engine/backend/metaData.cpp
+#, c-format
+msgid "No step brings an application up from format %u."
+msgstr "Нет шага, поднимающего приложение из формата %u."
+
+#: src/engine/backend/appDataQuery.cpp
+#, c-format
+msgid "No step brings a base up from format %u."
+msgstr "Нет шага, поднимающего базу из формата %u."
+
+#: src/engine/backend/metadataApplicationQuery.cpp
+#, c-format
+msgid "The base is brought up from format %u to %u: a platform before this one does not open it after this update."
+msgstr "База поднимается из формата %u в %u: платформа старше этой после обновления её не откроет."
+
+#: src/engine/backend/userInfo.cpp
+#, c-format
+msgid "The account '%s' cannot be read: %s"
+msgstr "Учётную запись '%s' не прочитать: %s"
+
+#: src/engine/backend/databaseLayer/firebird/firebirdBlobCompression.cpp
+#, c-format
+msgid "Firebird: the value is stored compressed in format %u (flag %u); this platform reads format %u"
+msgstr "Firebird: значение хранится сжатым в формате %u (флаг %u); эта платформа читает формат %u"

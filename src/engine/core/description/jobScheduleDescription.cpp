@@ -113,10 +113,11 @@ bool ibJobScheduleDescriptionMemory::ReadNode(const ibDataValue& value, ibJobSch
 
 namespace {
 
-// One version byte in front. It is not decoration: a job ROW written by a later build with the
-// SAME meaning of the fields must load in an earlier one rather than fail, so the reader stops
-// where its knowledge ends and every unread field keeps its default - and every default here
-// reads as "not restricted". A byte the reader does not know is refused as a whole.
+// One version byte in front: the MEANING of the fields. A field appended at the end keeps it — a row written by a later
+// build loads in an earlier one, the reader stops where its knowledge ends and every unread field keeps its default,
+// which here always reads as "not restricted". A field whose meaning changes raises it, and a version the reader does
+// not know is refused as a whole (ReadBuffer). Only this version is read: 1 (an instant) and 2 (a reading counted from
+// 1970) went before the format froze.
 // A date travels as an ibDateTime's count, the wall-clock reading of its local parts (fdatetime.h).
 constexpr std::uint8_t kScheduleBufferVersion = 3;
 
@@ -201,8 +202,11 @@ bool ibJobScheduleDescriptionMemory::ReadBuffer(const void* data, size_t length,
 		return false;
 
 	BufferCursor cursor{ static_cast<const std::uint8_t*>(data), length, 1 };
+	// A VERSION THIS BUILD DOES NOT READ leaves the caller's value alone. A newer one does not reach here: raising it is a
+	// change of what a base stores, which raises the base's format (kBaseFormatVersion), and an older platform refuses
+	// the base before it reads a row. A release that raises it reads the ones before it HERE (docs/private/format-freeze.md).
 	if (cursor.m_data[0] != kScheduleBufferVersion)
-		return false;   // a version this build does not write — leave the caller's value alone
+		return false;
 
 	// Read into a FRESH description: a partial blob then yields defaults for what it did not
 	// carry, rather than a mix of the caller's previous value and this one.

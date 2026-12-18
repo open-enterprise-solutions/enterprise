@@ -1,5 +1,6 @@
 #include "core/serialize/provider/fileProvider.h"
 #include "core/serialize/provider/jsonProvider.h"   // ibJsonProvider — a node's one JSON form, each file's text
+#include "core/build.h"                             // ibFormatStamp — what the manifest says the nodes are in, and who wrote them
 #include "core/core_exception.h"
 #include "core/fileSystem.h"
 #include "core/fiber/fiber.h"
@@ -24,9 +25,9 @@ const ibString kManifest = ibT("application.json");
 const ibString kNodeFolders = ibT("NodeFolders");
 const ibString kNodeFile_   = ibT("NodeFile");
 const ibString kNodeFormat  = ibT("NodeFormat");
-const ibString kNodeVersion = ibT("NodeVersion");
+const ibString kNodeVersion  = ibT("NodeVersion");    // the stamp (ibFormatStamp, core/build.h): the application's format…
+const ibString kNodePlatform = ibT("NodePlatform");   // …and the platform that wrote the files
 const ibString kFormat      = ibT("OES-Application");
-constexpr int  kVersion     = 1;
 
 // A file's name is the same file whatever its case on the disks a repository is checked out on (Windows, macOS):
 // `Goods` and `goods` are one, and two parts named so are refused rather than written into one another.
@@ -406,13 +407,19 @@ private:
 	ibNameSet m_taken;
 };
 
-// What the directory is, said on its root and checked before anything in it is believed.
-void CheckFormat(const ibDataNode& root)
+// What the directory is and the format it is written in, said on its root and checked before anything in it is
+// believed: a newer format is refused, an older one is read as it was written.
+ibFormatStamp CheckFormat(const ibDataNode& root)
 {
 	const auto format = root.FindField(kNodeFormat), version = root.FindField(kNodeVersion);
 	if (!format || format->Kind() != ibDataKind::String || format->AsString() != kFormat
-		|| !version || version->Kind() != ibDataKind::Number || version->AsInt() != kVersion)
-		Refuse(_("the directory holds no application export of a version this build reads"));
+		|| !version || version->Kind() != ibDataKind::Number || version->AsInt() < 1)
+		Refuse(_("the directory holds no application export"));
+	const auto platform = root.FindField(kNodePlatform);
+	const ibFormatStamp stamp(static_cast<unsigned int>(version->AsInt()),
+		platform && platform->Kind() == ibDataKind::String ? platform->AsString() : ibString());
+	stamp.Check(kApplicationFormatVersion);
+	return stamp;
 }
 
 // A type named in a file and known to nobody here — the files were edited, or made by another build. Read on, the node
@@ -443,14 +450,16 @@ bool ibFileProvider::Write(const ibDataNode& root, ibDataNode& files) const
 	ibLayout layout(json, m_resolveType);
 	ibNameSet names{ kManifest };
 	ibDataNode shown = layout.Shown(root, ibString(), names, 0);
+	const ibFormatStamp stamp(kApplicationFormatVersion);
 	shown.AddField(kNodeFormat, ibDataValue::String(kFormat));
-	shown.AddField(kNodeVersion, ibDataValue::Int(kVersion));
+	shown.AddField(kNodeVersion, ibDataValue::Int(stamp.GetVersion()));
+	shown.AddField(kNodePlatform, ibDataValue::String(stamp.GetPlatform()));
 	layout.PutNode(kManifest, shown);
 	files = std::move(layout.m_files);
 	return true;
 }
 
-bool ibFileProvider::Read(const ibDataNode& files, ibDataNode& root) const
+bool ibFileProvider::Read(const ibDataNode& files, ibDataNode& root, ibFormatStamp& stamp) const
 {
 	std::map<ibString, ibMemoryBuffer, ibNoCaseLess> byName;
 	for (const auto& [path, bytes] : files.Fields())
@@ -466,11 +475,13 @@ bool ibFileProvider::Read(const ibDataNode& files, ibDataNode& root) const
 		return found->second;
 	});
 	ibDataNode read = reading.ReadNode(ibString(), kManifest, 0);
-	CheckFormat(read);
+	const ibFormatStamp written = CheckFormat(read);
 	CheckTypes(read);
 	read.RemoveField(kNodeFormat);
 	read.RemoveField(kNodeVersion);
+	read.RemoveField(kNodePlatform);
 	root = std::move(read);
+	stamp = written;
 	return true;
 }
 

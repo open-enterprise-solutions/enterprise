@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "core/serialize/provider/fileProvider.h"
+#include "core/build.h"   // ibFormatStamp — the format the files say they are in
 #include "core/core_exception.h"
 #include "core/fileSystem.h"
 #include "backend/compiler/value.h"
@@ -109,8 +110,11 @@ TEST_F(FileProvider, WriteRead_AllKinds_ReadsBackAndWritesTheSameFiles)
 
 	const ibFileProvider provider = Provider();
 	ibDataNode files, loaded;
+	ibFormatStamp stamp(0, ibString());
 	ASSERT_TRUE(provider.Write(original, files));
-	ASSERT_TRUE(provider.Read(files, loaded));
+	ASSERT_TRUE(provider.Read(files, loaded, stamp));
+	EXPECT_EQ(stamp.GetVersion(), kApplicationFormatVersion);   // the files say the format they were written in…
+	EXPECT_EQ(stamp.GetPlatform(), FormatVersion(GetBuildVersion()));       // …and who wrote them
 
 	EXPECT_EQ(loaded.GetClsid(), original.GetClsid());
 	EXPECT_EQ(loaded.GetMetaId(), original.GetMetaId());
@@ -184,7 +188,8 @@ TEST_F(FileProvider, Write_FieldNamesApart_ByPlaceWhereRepeatedOrNoFileName)
 	EXPECT_TRUE(files.Has("Module.txt"));
 	EXPECT_TRUE(files.Has("field-1.txt"));
 	EXPECT_TRUE(files.Has("field-2.txt"));
-	ASSERT_TRUE(Provider().Read(files, loaded));
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	ASSERT_TRUE(Provider().Read(files, loaded, stamp));
 	std::vector<ibString> texts;
 	for (const auto& field : loaded.Fields())
 		texts.push_back(field.second.AsString());
@@ -206,7 +211,8 @@ TEST_F(FileProvider, Write_TextInsideAValue_ByTheNamesOnTheWay)
 	EXPECT_TRUE(files.Has("field-2.0.txt"));
 	EXPECT_FALSE(Text(files, ibT("application.json")).Contains(ibT("EndProcedure")));
 
-	ASSERT_TRUE(Provider().Read(files, loaded));
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	ASSERT_TRUE(Provider().Read(files, loaded, stamp));
 	EXPECT_EQ(loaded.FindChild("ObjectModule")->GetValue<ibString>("Module"), ibString("Procedure A()\nEndProcedure\n"));
 	const auto forms = loaded.FindField("Forms");
 	ASSERT_TRUE(forms && forms->Kind() == ibDataKind::Array && forms->AsArray().size() == 2u);
@@ -234,17 +240,18 @@ TEST_F(FileProvider, Read_FileOutsideTheExport_Refuses)
 	ibDataNode files, loaded;
 	ASSERT_TRUE(Provider().Write(root, files));
 
+	ibFormatStamp stamp(kApplicationFormatVersion);
 	ibDataNode outside = files;
 	ibString manifest = Text(outside, ibT("application.json"));
 	manifest.Replace(ibT("\"Module.txt\""), ibT("\"../secret.txt\""));
 	SetText(outside, ibT("application.json"), manifest);
-	EXPECT_THROW(Provider().Read(outside, loaded), ibCoreException);
+	EXPECT_THROW(Provider().Read(outside, loaded, stamp), ibCoreException);
 
 	ibDataNode upward = files;
 	manifest = Text(upward, ibT("application.json"));
 	manifest.Replace(ibT("\"Catalog/Goods\""), ibT("\"..\""));
 	SetText(upward, ibT("application.json"), manifest);
-	EXPECT_THROW(Provider().Read(upward, loaded), ibCoreException);
+	EXPECT_THROW(Provider().Read(upward, loaded, stamp), ibCoreException);
 }
 
 TEST_F(FileProvider, Read_MissingFile_RefusesWithoutChangingRoot)
@@ -255,7 +262,8 @@ TEST_F(FileProvider, Read_MissingFile_RefusesWithoutChangingRoot)
 	ASSERT_TRUE(Provider().Write(root, files));
 	files.RemoveField("Module.txt");
 	ibDataNode loaded(999, 888);
-	EXPECT_THROW(Provider().Read(files, loaded), ibCoreException);
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	EXPECT_THROW(Provider().Read(files, loaded, stamp), ibCoreException);
 	EXPECT_EQ(loaded.GetClsid(), ibClassId(999));
 }
 
@@ -268,18 +276,39 @@ TEST_F(FileProvider, Read_FolderNamedTwice_Refuses)
 	ibString manifest = Text(files, ibT("application.json"));
 	manifest.Replace(ibT("\"Catalog/Goods\""), ibT("\"Catalog/Goods\", \"Catalog/Goods\""));
 	SetText(files, ibT("application.json"), manifest);
-	EXPECT_THROW(Provider().Read(files, loaded), ibCoreException);
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	EXPECT_THROW(Provider().Read(files, loaded, stamp), ibCoreException);
 }
 
-TEST_F(FileProvider, Read_UnknownVersion_Refuses)
+// ⭐ A NEWER FORMAT IS REFUSED — its nodes may say what this platform does not know (ibFormatStamp::Check)…
+TEST_F(FileProvider, Read_NewerVersion_Refuses)
 {
 	ibDataNode files, loaded;
 	ASSERT_TRUE(Provider().Write(ibDataNode(), files));
 	ibString manifest = Text(files, ibT("application.json"));
-	ASSERT_TRUE(manifest.Contains(ibT("\"NodeVersion\": 1")));
-	manifest.Replace(ibT("\"NodeVersion\": 1"), ibT("\"NodeVersion\": 2"));
+	const ibString written = ibString::Format(ibT("\"NodeVersion\": %u"), kApplicationFormatVersion);
+	ASSERT_TRUE(manifest.Contains(written));
+	manifest.Replace(written, ibString::Format(ibT("\"NodeVersion\": %u"), kApplicationFormatVersion + 1));
 	SetText(files, ibT("application.json"), manifest);
-	EXPECT_THROW(Provider().Read(files, loaded), ibCoreException);
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	EXPECT_THROW(Provider().Read(files, loaded, stamp), ibCoreException);
+}
+
+// …and files that name no platform — written before the manifest said it — read as they were, the platform unknown.
+TEST_F(FileProvider, Read_ManifestWithoutPlatform_ReadsItsFormat)
+{
+	ibDataNode files, loaded;
+	ASSERT_TRUE(Provider().Write(ibDataNode(), files));
+	ibString manifest = Text(files, ibT("application.json"));
+	ASSERT_TRUE(manifest.Contains(ibT("\"NodePlatform\"")));
+	// The key renamed into a field of the root's own, so the text stays the JSON it was.
+	manifest.Replace(ibString::Format(ibT("\"NodePlatform\": \"%s\""), FormatVersion(GetBuildVersion())), ibT("\"Comment\": \"\""));
+	ASSERT_FALSE(manifest.Contains(ibT("\"NodePlatform\"")));
+	SetText(files, ibT("application.json"), manifest);
+	ibFormatStamp stamp(0, ibString());
+	ASSERT_TRUE(Provider().Read(files, loaded, stamp));
+	EXPECT_EQ(stamp.GetVersion(), kApplicationFormatVersion);
+	EXPECT_TRUE(stamp.GetPlatform().IsEmpty());
 }
 
 TEST_F(FileProvider, Read_TypeNamedAndKnownToNobody_Refuses)
@@ -290,7 +319,8 @@ TEST_F(FileProvider, Read_TypeNamedAndKnownToNobody_Refuses)
 	ASSERT_TRUE(Provider().Write(root, files));
 	ibFileProvider stranger;   // a build that knows no Catalog
 	stranger.SetTypeLookup([](const ibString&) { return ibClassId(0); });
-	EXPECT_THROW(stranger.Read(files, loaded), ibCoreException);
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	EXPECT_THROW(stranger.Read(files, loaded, stamp), ibCoreException);
 }
 
 // ---- on a disk ---------------------------------------------------------------------------------------------------

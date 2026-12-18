@@ -766,9 +766,10 @@ oes-homepage {
 	z-index: 9;
 }
 
-/* …and none while a part of the page says it waits itself (aria-busy): a report composing has its own word, and two
-   spinners turned over it at once (Max, 2026-12-18). */
-:root:has([aria-busy="true"]) .busy {
+/* …and none while a part of the page the person sees says it waits itself (aria-busy): a report composing has its own
+   word, and two spinners turned over it at once (Max, 2026-12-18). Only a part shown — a report composing in a tab
+   behind (hidden, showView) hid the window's word from every other call while it composed. */
+:root:has([aria-busy="true"]:not([hidden] [aria-busy="true"])) .busy {
 	display: none;
 }
 

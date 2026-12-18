@@ -14,6 +14,9 @@
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"      // ibCanMaterialize — ask L2-2, never a dialect
 #include "backend/appData.h"                                        // db_query
 
+// THE RECORD TYPE IS STORED — every movement's own column, and the totals' triggers compare with it as text.
+static_assert(eExpense == 0 && eReceipt == 1, "a movement's record type is a stored number");
+
 // ============================================================================
 // What this file DECLARES (it renders nothing):
 //

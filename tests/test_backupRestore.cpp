@@ -27,6 +27,7 @@
 #include "backend/metadataApplication.h"
 #include "backend/userInfo.h"
 #include "core/memory/memoryStream.h"
+#include "core/build.h"   // kBaseFormatVersion — an archive of the format after it
 
 namespace {
 
@@ -179,6 +180,26 @@ TEST_F(BackupRestore, UnreadableApplicationLeavesTheUser)
 	TempFile file;
 	ASSERT_TRUE(WriteArchive(file.path, {
 		{ wxT("application"), Bytes("not-an-application") },
+		{ wxT("user"), ibMemoryBuffer() },
+		{ wxT("data"), ibMemoryBuffer() },
+	}));
+	EXPECT_FALSE(appData->LoadDatabase(file.path));
+	ExpectUserKept();
+}
+
+// ⭐ AN ARCHIVE OF A NEWER FORMAT IS REFUSED BEFORE ANYTHING IS CLEARED: its rows are laid out as this platform does not
+// know (appData.cpp, kArchiveFormat).
+TEST_F(BackupRestore, ArchiveOfANewerFormatLeavesTheUser)
+{
+	if (!ready) GTEST_SKIP();
+	KeepUser();
+	ibWriterMemory format;
+	format.w_u32(kBaseFormatVersion + 1);
+	format.w_stringZ("99.0.0");
+	TempFile file;
+	ASSERT_TRUE(WriteArchive(file.path, {
+		{ wxT("format"), format.buffer() },
+		{ wxT("application"), ApplicationBlob(sign_metadata, true) },
 		{ wxT("user"), ibMemoryBuffer() },
 		{ wxT("data"), ibMemoryBuffer() },
 	}));

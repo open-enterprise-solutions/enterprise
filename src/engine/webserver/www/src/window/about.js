@@ -45,7 +45,8 @@ export async function showAbout(session) {
 	const facts = [];
 	if (answer.Database)
 		facts.push([_('Database'), answer.Database]);
-	facts.push([_('Connection'), answer.Program ?? ''], [_('User'), answer.User ?? ''], [_('Language'), answer.Locale ?? ''],
+	facts.push([_('Connection'), answer.Program ?? ''], [_('User'), answer.User ?? ''],
+		[_('User language'), answer.UserLocale ?? ''], [_('Platform language'), answer.Locale ?? ''],
 		[_('System'), /** @type {any} */ (navigator).userAgentData?.platform || navigator.platform || '']);
 	if (plugins)
 		facts.push([_('Plugins'), plugins]);

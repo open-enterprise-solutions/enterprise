@@ -931,7 +931,7 @@ void ibDebuggerClient::ibDebuggerClientConnection::RecvCommand(void* pointer, un
 
 		ibWriterMemory commandChannel;
 		commandChannel.w_u16(CommandId_SetConnectionType);
-		commandChannel.w_u32(m_connectionType);
+		commandChannel.w_u16(static_cast<std::uint16_t>(m_connectionType));   // as the server writes it and reads it
 
 		SendCommand(commandChannel.pointer(), commandChannel.size());
 	}

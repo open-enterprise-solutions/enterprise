@@ -6,6 +6,7 @@
 #include "backend/appData.h"
 #include "backend/appHost.h"
 #include "core/launchTicket.h"
+#include "core/build.h"                // kBaseFormatVersion, ibFormatStamp — the base's sys_format and its archive's
 
 #include <thread>
 #include <chrono>
@@ -469,6 +470,14 @@ bool ibApplicationInstance::ReplaceActiveMetaData()
 	// ⭐ THE BASE READS ITS OWN, made with its own token — for no session, whatever thread asks: the studio's apply
 	// asks on its own, and what the studio reads there is the studio's (its compile cache with it). Read as the
 	// apply's copy is read, the mirror of the database (loadApplicationFlag).
+	//
+	// …and the base's format with it, read first: an update is what brings it up (UpgradeFormat), and this is the door
+	// every process of the base takes after one. Held as it is read — a newer platform's too, and the base admits nobody
+	// of this one after it (ibSessionRegistry::Add) — and a newer one refused here as at the opening, the application
+	// before kept.
+	const ibFormatStamp format = ReadFormat();
+	m_formatVersion = format.GetVersion();
+	format.Check(kBaseFormatVersion);
 	const std::shared_ptr<ibMetaDataApplication> metaData =
 		ibMetaData::MakeShared<ibMetaDataApplication>(ib::AppDataCtorToken{ this });
 	if (!metaData->LoadDatabase(onlyLoadFlag) || !metaData->RunDatabase(ibRuntimeRequest(loadApplicationFlag)))
@@ -1001,13 +1010,14 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		if (TableAlreadyCreated() && !ibServiceExclusivePolicy::CanOpen(runMode, heldBy))
 			ibBackendException::Error(ibT("%s"), heldBy);
 
-		// ⭐ A NEW BASE GETS EVERY TABLE, AND ONLY A NEW ONE. An existing base is opened as it stands: one an earlier
-		// engine shaped is not healed here — the format is not frozen, and such a base is made anew.
+		// ⭐ A NEW BASE GETS EVERY TABLE, AND ONLY A NEW ONE. An existing base is not healed table by table: what an
+		// earlier engine shaped otherwise is brought over by its format's steps, when its application is next updated
+		// (UpgradeFormat).
 		if (create && !TableAlreadyCreated()) {
+			CreateTableFormat(ibFormatStamp(kBaseFormatVersion));   // sys_format — born in the format this platform writes
 			CreateTableSession();
 			CreateTableUser();
-			CreateTableEvent();
-			CreateTableJob();              // sys_job — the shared last-run clock and the jobs' settings
+			CreateTableJob();             // sys_job — the shared last-run clock and the jobs' settings
 			CreateTableSettings();         // sys_settings — what people saved on their forms and their lists
 			CreateTableFile();             // sys_file — the sessions' temporary files
 			CreateTableBytecodeCache();    // sys_bytecode_cache — the compiled modules
@@ -1023,6 +1033,13 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		else if (!TableAlreadyCreated())
 			ibBackendException::Error(_("The base %s is empty (it has no system tables), and this opening does not create them."),
 				applicationInstance->GetDatabaseDescription());
+
+		// ⭐ THE BASE'S FORMAT before anything of it is read (sys_format) — a newer platform's refused in words, an older
+		// one's kept as it is: OPENING A BASE WRITES NOTHING INTO IT, so the platform that wrote it opens it still. Only an
+		// update of its application brings it up (UpgradeFormat).
+		const ibFormatStamp format = ReadFormat();
+		format.Check(kBaseFormatVersion);
+		applicationInstance->m_formatVersion = format.GetVersion();
 
 		if (!SetLocaleAppDataEnv(request.m_locale))
 			return refuse();
@@ -1439,6 +1456,11 @@ bool BufferWalks(const ibMemoryBuffer& buffer)
 	}
 }
 
+// THE ARCHIVE'S STAMP, a member of its own (ibFormatStamp — the format of the base it was written from, and the platform
+// that wrote it): the user and data members are the rows as they are laid out in that format, so the platform that wrote
+// the base restores its archive. An archive written before it was said holds none: the first format.
+constexpr const ibChar* kArchiveFormat = ibT("format");
+
 } // namespace
 
 bool ibApplicationInstance::LoadDatabase(const ibString& strFullPath)
@@ -1463,9 +1485,11 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 	// drop the application tables and every user, then return success.
 	ibZipReader zip(stream);
 
+	ibMemoryBuffer format;
 	ibMemoryBuffer application;
 	ibMemoryBuffer user;
 	ibMemoryBuffer data;
+	bool sawFormat = false;
 	bool sawApplication = false;
 	bool sawUser = false;
 	bool sawData = false;
@@ -1473,10 +1497,11 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 	bool dataBeforeApplication = false;
 
 	for (ibString name; zip.GetNextEntry(name); ) {
+		const bool isFormat = name == kArchiveFormat;
 		const bool isApplication = name == ibT("application");
 		const bool isUser = name == ibT("user");
 		const bool isData = name == ibT("data");
-		if (!isApplication && !isUser && !isData)
+		if (!isFormat && !isApplication && !isUser && !isData)
 			continue;
 
 		ibMemoryBuffer buffer;
@@ -1485,7 +1510,12 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 			return false;
 		}
 
-		if (isApplication) {
+		if (isFormat) {
+			duplicate = duplicate || sawFormat;
+			format = buffer;
+			sawFormat = true;
+		}
+		else if (isApplication) {
 			duplicate = duplicate || sawApplication;
 			application = buffer;
 			sawApplication = true;
@@ -1505,8 +1535,22 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 	}
 
 	if (duplicate) {
-		ibJournalError(ibT("appdata"), "The archive repeats application, user or data. Nothing was cleared.");
+		ibJournalError(ibT("appdata"), "The archive repeats its format, application, user or data. Nothing was cleared.");
 		return false;
+	}
+
+	// ⭐ THE ARCHIVE'S FORMAT FIRST: a later platform's is refused before anything is cleared — its rows are laid out as
+	// this platform does not know. An older one's members are read as it wrote them: a release that changes how they are
+	// written reads the formats before it here, by the stamp's version (docs/private/format-freeze.md).
+	if (sawFormat) {
+		try {
+			ibReaderMemory reader(format);
+			ibFormatStamp::Read(reader).Check(kBaseFormatVersion);
+		}
+		catch (const ibCoreException& err) {
+			ibJournalError(ibT("appdata"), "%s Nothing was cleared.", err.GetErrorDescription());
+			return false;
+		}
 	}
 
 	// Rows can only be written once the structure holding them exists. Our own
@@ -1615,8 +1659,14 @@ bool ibApplicationInstance::SaveDatabase(std::ostream& out)
 	const ibSingleUserScope singleUser(ibSession::Current());
 
 	// Three members, application first: a restore writes rows only into the structure the application made. A member that
-	// cannot be made is not written, and a backup without one restores nothing - so none is written then.
+	// cannot be made is not written, and a backup without one restores nothing - so none is written then. Before them,
+	// the format they are written in (kArchiveFormat).
 	ibZipWriter zip(out);
+
+	ibWriterMemory bufferFormat;
+	ibFormatStamp(GetFormatVersion()).Write(bufferFormat);
+	if (!zip.PutNextEntry(kArchiveFormat) || !zip.Write(bufferFormat.pointer(), bufferFormat.size()))
+		return false;
 
 	ibMemoryBuffer bufferApplication;
 	if (!activeMetaData->SaveApplicationToBuffer(bufferApplication))

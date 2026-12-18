@@ -184,30 +184,28 @@ TEST(BlobCompression, Legacy_NoMagic_PassesThrough) {
 	EXPECT_TRUE(BuffersEqual(back, src, srcLen));
 }
 
-TEST(BlobCompression, Legacy_BytesThatLookLikeMagic_ButNotVersion) {
-	// Adversarial: payload starts with `OESC` but the version byte
-	// isn't 1. HasMagic returns false → treated as legacy raw.
+// ⭐ A WRAP OF ANOTHER VERSION IS REFUSED, not handed on: its bytes, compressed, would be read as the value's (a later
+// release's blob met by this one, or one this one stops reading without a step).
+TEST(BlobCompression, Unwrap_WrapOfAnotherVersion_IsRefused) {
 	const uint8_t src[] = {
-		'O', 'E', 'S', 'C',    // matches magic prefix
-		0xFF,                  // bogus version (not 1)
-		0x01,                  // bogus flag
+		'O', 'E', 'S', 'C',    // the magic
+		0x02,                  // a version this driver does not read
+		0x01,                  // zlib
 		'h', 'e', 'l', 'l', 'o'
 	};
-	ibMemoryBuffer back = ibFirebirdBlobCompression::Unwrap(src, sizeof(src));
-	EXPECT_TRUE(BuffersEqual(back, src, sizeof(src)));
+	EXPECT_TRUE(ibFirebirdBlobCompression::HasMagic(src, sizeof(src)));
+	EXPECT_ANY_THROW(ibFirebirdBlobCompression::Unwrap(src, sizeof(src)));
 }
 
-TEST(BlobCompression, Legacy_BytesThatLookLikeMagic_ButBadFlag) {
-	// Adversarial: version=1 but flag is neither 0 nor 1 — treated
-	// as legacy raw so we don't try to decompress garbage.
+// …and so is a flag past raw and zlib.
+TEST(BlobCompression, Unwrap_WrapWithAFlagItDoesNotKnow_IsRefused) {
 	const uint8_t src[] = {
 		'O', 'E', 'S', 'C',
-		0x01,                  // valid version
-		0xAB,                  // invalid flag
+		0x01,                  // this version
+		0xAB,                  // a flag it does not know
 		'd', 'a', 't', 'a'
 	};
-	ibMemoryBuffer back = ibFirebirdBlobCompression::Unwrap(src, sizeof(src));
-	EXPECT_TRUE(BuffersEqual(back, src, sizeof(src)));
+	EXPECT_ANY_THROW(ibFirebirdBlobCompression::Unwrap(src, sizeof(src)));
 }
 
 TEST(BlobCompression, Legacy_TooShortForMagic) {

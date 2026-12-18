@@ -160,3 +160,73 @@ TEST(ClsidTest, ClsidToStringIsHex) {
               ibString::Format(wxT("0x%016llX"), static_cast<uint64_t>(id)));
     EXPECT_EQ(clsid_to_string(0), wxEmptyString);
 }
+
+// =============================================================================
+// ⭐⭐ THE NUMBERS AN ID CARRIES ARE STORED — in every value's clsid, in a base's _RTRef / _TYPE columns and in every
+// application's types: a static kind's code, the metaclasses' numbers (their place in kIbClsidMetaclassNames, from 1)
+// and each dynamic kind's codes (its block's first and size, a metaclass's place in its block's list). What was
+// numbered when the format froze stays where it is; a new one goes AFTER it (docs/private/format-freeze.md). Failing to
+// compile here = a stored number moved: put the name back where it was and add the new one at the end.
+// =============================================================================
+namespace {
+
+template <std::size_t N, std::size_t M>
+constexpr bool StartsWith(const char* const (&table)[N], const char* const (&frozen)[M])
+{
+    if (N < M)
+        return false;
+    for (std::size_t i = 0; i < M; ++i)
+        if (!ib_clsid_same(table[i], frozen[i]))
+            return false;
+    return true;
+}
+
+constexpr const char* kFrozenMetaclasses[] = {
+    "MD_ACCR", "MD_ACKD", "MD_ADKD", "MD_AREG", "MD_ATTR", "MD_CAT", "MD_CHCL", "MD_CHOA", "MD_CHRC", "MD_CMDGR",
+    "MD_CONS", "MD_CREG", "MD_DATT", "MD_DJRN", "MD_DMNT", "MD_DOC", "MD_DSTB", "MD_DTL", "MD_EDTL", "MD_EHND",
+    "MD_ENM", "MD_ENUM", "MD_ERPT", "MD_FOPT", "MD_FRM", "MD_HTTPM", "MD_HTTPS", "MD_HTTPT", "MD_INFR", "MD_LANG",
+    "MD_MNGR", "MD_MOD", "MD_MTD", "MD_OCMD", "MD_PICTR", "MD_PJOB", "MD_RESS", "MD_ROLE", "MD_RPT", "MD_SATC",
+    "MD_SATT", "MD_SCMD", "MD_SEQN", "MD_SFRM", "MD_SJOB", "MD_SKTB", "MD_SMOD", "MD_SPRM", "MD_SSYST", "MD_STMP",
+    "MD_TBL", "MD_TBLR", "MD_TMPL", "ConstantColumn", "AccumulationRegisterTotals",
+};
+constexpr const char* kFrozenReferenceOf[] = { "MD_CAT", "MD_DOC", "MD_ENM", "MD_CHRC", "MD_CHOA", "MD_CHCL" };
+constexpr const char* kFrozenObjectOf[] = { "MD_CAT", "MD_DOC", "MD_CHRC", "MD_CHOA", "MD_CHCL", "MD_DTL", "MD_RPT",
+    "MD_EDTL", "MD_ERPT", "MD_CONS", "MD_FOPT", "ConstantColumn" };
+constexpr const char* kFrozenManagerOf[] = { "MD_CAT", "MD_DOC", "MD_ENM", "MD_CHRC", "MD_CHOA", "MD_CHCL", "MD_DTL",
+    "MD_RPT", "MD_EDTL", "MD_ERPT", "MD_CONS", "MD_FOPT", "MD_INFR", "MD_ACCR", "MD_AREG", "MD_CREG", "MD_DJRN", "MD_SEQN",
+    "MD_PJOB", "AccumulationRegisterTotals", "ConstantColumn" };
+constexpr const char* kFrozenSelectionOf[] = { "MD_CAT", "MD_DOC", "MD_CHRC", "MD_CHOA", "MD_CHCL", "MD_INFR",
+    "MD_ACCR", "MD_AREG", "MD_CREG", "MD_DJRN", "MD_SEQN", "MD_PJOB" };
+constexpr const char* kFrozenTableOf[] = { "MD_TBL", "MD_TBLR", "MD_SKTB", "MD_DSTB" };
+constexpr const char* kFrozenCharacteristicOf[] = { "MD_CHRC" };
+constexpr const char* kFrozenRegisterOf[] = { "MD_INFR", "MD_ACCR", "MD_AREG", "MD_CREG", "MD_SEQN", "MD_PJOB",
+    "AccumulationRegisterTotals" };
+constexpr const char* kFrozenExternalOf[] = { "MD_EDTL", "MD_ERPT", "MD_DTL", "MD_RPT" };
+
+// A block's place: its kind, its first code and how many codes it keeps — a block does not grow without moving the next.
+constexpr bool BlockIs(std::size_t i, ibClassKind kind, unsigned first, unsigned size)
+{
+    return kIbClsidBlocks[i].m_kind == kind && kIbClsidBlocks[i].m_first == first && kIbClsidBlocks[i].m_size == size;
+}
+
+} // namespace
+
+static_assert(ibClassKind_None == 0x00 && ibClassKind_Primitive == 0x01 && ibClassKind_Value == 0x02
+    && ibClassKind_Control == 0x03 && ibClassKind_System == 0x04 && ibClassKind_Enum == 0x05
+    && ibClassKind_Context == 0x06 && ibClassKind_Metadata == 0x07 && ibClassKind_Picture == 0x08,
+    "a static kind is the code of its ids");
+static_assert(StartsWith(kIbClsidMetaclassNames, kFrozenMetaclasses), "a metaclass's number is its place: none moves");
+static_assert(StartsWith(kIbClsidReferenceOf, kFrozenReferenceOf) && StartsWith(kIbClsidObjectOf, kFrozenObjectOf)
+    && StartsWith(kIbClsidManagerOf, kFrozenManagerOf) && StartsWith(kIbClsidSelectionOf, kFrozenSelectionOf)
+    && StartsWith(kIbClsidTableOf, kFrozenTableOf) && StartsWith(kIbClsidCharacteristicOf, kFrozenCharacteristicOf)
+    && StartsWith(kIbClsidRegisterOf, kFrozenRegisterOf) && StartsWith(kIbClsidExternalOf, kFrozenExternalOf),
+    "a metaclass's code in a kind is its place in the kind's list: none moves");
+static_assert(std::size(kIbClsidBlocks) >= 13
+    && BlockIs(0, ibClassKind_Reference, 0x10, 16) && BlockIs(1, ibClassKind_Object, 0x20, 32)
+    && BlockIs(2, ibClassKind_Manager, 0x40, 40) && BlockIs(3, ibClassKind_Selection, 0x68, 24)
+    && BlockIs(4, ibClassKind_TabularSection, 0x80, 12) && BlockIs(5, ibClassKind_TabularSectionString, 0x8C, 12)
+    && BlockIs(6, ibClassKind_Characteristic, 0x98, 8) && BlockIs(7, ibClassKind_RecordSet, 0xA0, 16)
+    && BlockIs(8, ibClassKind_RecordSetString, 0xB0, 16) && BlockIs(9, ibClassKind_RecordKey, 0xC0, 16)
+    && BlockIs(10, ibClassKind_RecordManager, 0xD0, 16) && BlockIs(11, ibClassKind_ExternalObject, 0xE0, 12)
+    && BlockIs(12, ibClassKind_ExternalManager, 0xEC, 12),
+    "a kind's block of codes stays where it is");

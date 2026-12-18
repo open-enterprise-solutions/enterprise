@@ -814,6 +814,14 @@ bool ibFrontendMainFrame::Show(bool show)
 				break;
 		}
 	}
+	// ⭐ WHOEVER GOT IN IS WHO A LAUNCH CARRIES — the studio's debug run and a program started beside it
+	// (ibApplicationData::RunApplication), as the engine's carries its session's (GetSessionRawPassword). Asked in the
+	// login window, the name and the password stayed here and went with it: every debug run asked for the login again
+	// (2026-12-18). Running as another user is a launch of its own, not this one.
+	if (loggedIn) {
+		appData->m_strIBUser = m_user;
+		appData->m_strIBPassword = m_password;
+	}
 	m_password.clear();
 	if (!loggedIn) {
 		// The client connected and nobody let in — the login window cancelled — goes now, not by the server's limit.

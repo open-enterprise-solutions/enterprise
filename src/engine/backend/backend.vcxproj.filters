@@ -900,6 +900,9 @@
     <ClInclude Include="session\serviceExclusivePolicy.h">
       <Filter>session</Filter>
     </ClInclude>
+    <ClInclude Include="session\baseFormatPolicy.h">
+      <Filter>session</Filter>
+    </ClInclude>
     <ClInclude Include="session\workerPool.h">
       <Filter>session</Filter>
     </ClInclude>
@@ -2256,6 +2259,9 @@
       <Filter>session</Filter>
     </ClCompile>
     <ClCompile Include="session\serviceExclusivePolicy.cpp">
+      <Filter>session</Filter>
+    </ClCompile>
+    <ClCompile Include="session\baseFormatPolicy.cpp">
       <Filter>session</Filter>
     </ClCompile>
     <ClCompile Include="session\workerPoolHeadless.cpp">

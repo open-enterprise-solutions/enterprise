@@ -2,6 +2,7 @@
 #include "sessionException.h"
 #include "sessionPolicy.h"
 #include "sessionThrottle.h"
+#include "baseFormatPolicy.h"
 #include "studioExclusivePolicy.h"
 #include "serviceExclusivePolicy.h"
 
@@ -271,6 +272,10 @@ void ibSessionRegistry::Start()
 	// use to detect liveness. Replaces the pre-2026-04-20 1 Hz heartbeat
 	// UPDATE path.
 	EnableSysSessionOwnership(true);
+
+	// A base a newer platform brought up admits nobody from this one — FIRST: when this platform cannot read the base,
+	// the rules below have nothing to decide (docs/private/format-freeze.md).
+	AddPolicy(std::make_unique<ibBaseFormatPolicy>(this));
 
 	// Studio-exclusive policy — one studio per IB at a time, in EVERY process: a studio is a session's kind,
 	// and a file base's studio and a studio in a server are the same question. It lets everyone else
@@ -996,6 +1001,11 @@ void ibSessionRegistry::ProcessAdd(ibRegistryRequest& req)
 		try { JobRefreshSnapshot(); } catch (...) { /* swallowed: best-effort pre-policy refresh, stale snapshot is acceptable here */ }
 	}
 
+	// Told BEFORE anything decides on it: whoever connects waits for the listeners — a publication another process made
+	// is read here (appData.cpp), and every connection, a login or a job's, works in it; the chain below asks the base
+	// as that read left it (ibBaseFormatPolicy).
+	NotifyConnectCreate(&s);
+
 	// Policy veto chain — first reject wins.
 	for (auto& p : m_policies) {
 		ibString reason;
@@ -1038,9 +1048,6 @@ void ibSessionRegistry::ProcessAdd(ibRegistryRequest& req)
 		// row; no cleanup needed. Best-effort during bring-up.
 	}
 
-	// Told BEFORE the one who asked hears it was added: whoever connects waits for the listeners — a publication
-	// another process made is read here (appData.cpp), and every connection, a login or a job's, works in it.
-	NotifyConnectCreate(&s);
 	s.Transition(ibSessionState::Added);
 }
 

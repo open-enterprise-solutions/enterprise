@@ -19,9 +19,10 @@ public:
 	void SetTypeResolver(std::function<ibString(ibClassId)> fn) { m_resolveType = std::move(fn); }
 	void SetTypeLookup(std::function<ibClassId(const ibString&)> fn) { m_lookupType = std::move(fn); }
 
-	// The tree as files, and back.
+	// The tree as files, and back — with the stamp of the format the files were written in (core/build.h): a newer one is
+	// refused, an older one's tree is handed back as it was written, for its owner to bring up.
 	bool Write(const ibDataNode& root, ibDataNode& files) const;
-	bool Read(const ibDataNode& files, ibDataNode& root) const;
+	bool Read(const ibDataNode& files, ibDataNode& root, class ibFormatStamp& stamp) const;
 
 	// The set on a disk: published into a directory that holds an earlier export or nothing — never somebody's other
 	// files — replaced whole or left as it was; and read out of one, the files its export names and no others.

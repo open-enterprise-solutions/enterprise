@@ -224,6 +224,12 @@ bool ibMetaDescriptionMemory::WriteNode(ibDataValue& value, const ibMetaDescript
 //*   THE COLUMN FORM — a type description that lives in a ROW, written by the column codec     *
 //**********************************************************************************************
 
+// WHAT A DESCRIPTION'S QUALIFIERS SAY IS STORED BY NUMBER — in a column's blob below and in every application's tree: a
+// number here never moves; a new one takes the next free.
+static_assert(ibDateFractions_Date == 0 && ibDateFractions_DateTime == 1 && ibDateFractions_Time == 2,
+	"a date qualifier's fractions are a stored number");
+static_assert(ibAllowedLength_Variable == 0 && ibAllowedLength_Fixed == 1, "a string qualifier's length is a stored number");
+
 namespace {
 
 constexpr unsigned char kTypeDescBufferVersion = 1;

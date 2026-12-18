@@ -17,6 +17,9 @@ void ibSchemaAbout::Build(const ibSession& session, const ibDataNode& /*args*/, 
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Version, FormatVersion(GetBuildVersion()));
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Picture, ibBackendPicture::SendPicture(g_metaApplicationMetadataCLSID));
 	result.SetValue(ibProtocol::ibSchema::ibAbout::User, session.GetUserInfo().m_strUserName);
+	// Two languages, said apart: the one the session is spoken to in — its user's — and the platform's below (Locale), the
+	// one it is spoken to in by default. A Russian user of a base on a Ukrainian machine read only «uk_UA» (2026-12-18).
+	result.SetValue(ibProtocol::ibSchema::ibAbout::UserLocale, session.GetLocale());
 	if (applicationInstance == nullptr)
 		return;
 

@@ -73,6 +73,9 @@ export function decode(buffer) {
 	const version = reader.view.getUint16(4, true);
 	if (version !== VERSION)
 		throw new Error(`OES-RPC: the packet is version ${version}, this page reads ${VERSION}`);
+	// The flags and the word after the length are written 0 — free for a later version, refused set (dataBuilder.cpp).
+	if (reader.view.getUint16(6, true) !== 0 || reader.view.getUint32(12, true) !== 0)
+		throw new Error('OES-RPC: the packet says what this page does not know');
 	if (reader.view.getUint32(8, true) !== bytes.length)
 		throw new Error('OES-RPC: the packet\'s length is not what it says');
 	const root = reader.node(PACKET_HEADER, bytes.length, 0, true);

@@ -137,6 +137,8 @@ add_executable(oes_tests
     test_mcpUsers.cpp
     test_mcpEra.cpp
     test_backupRestore.cpp
+    test_baseFormat.cpp
+    test_formatFreeze.cpp
     test_spreadsheetCompose.cpp
     test_spreadsheetDocument.cpp
     test_spreadsheetDescriptionNode.cpp

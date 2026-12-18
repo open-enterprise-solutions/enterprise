@@ -246,6 +246,14 @@ lies about its types or a door is missing: redo the function, not the cast
 **If it cannot be done with the mouse, the design is wrong.** Every feature has to be usable in
 the studio, not only from code or an assistant.
 
+**A stored shape moves with its number.** What the engine stores — a table, a value's bytes, a
+tree's nodes — carries a format number (`kBaseFormatVersion`, `kApplicationFormatVersion`,
+`core/build.h`) in an `ibFormatStamp`. Changing the shape raises the number, adds the step that
+brings the old shape over, and keeps reading and writing the old shape while a base holds it.
+Opening a base writes nothing into it; only an update of its application brings it up. A newer
+number is refused in words. Renumbering an enumeration or renaming a type that is stored fails
+`test_formatFreeze`.
+
 ---
 
 ## 5. Tests and CI

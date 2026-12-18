@@ -10,6 +10,8 @@
 // runs.
 //
 // Typical concrete policies (subclasses):
+//   - `ibBaseFormatPolicy` — a base a newer platform brought up
+//     admits nobody from this one (platforms of two versions on a base).
 //   - `ibStudioExclusivePolicy` — migrates the existing
 //     `VerifySessionUpdater` studio-conflict check: at most one
 //     studio session across the cluster at a time.

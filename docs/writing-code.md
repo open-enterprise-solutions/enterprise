@@ -240,7 +240,9 @@ is exported member by member, never as `class CORE_API`: a class export sends ev
 constructor and destructor through the import table, at every place a value is made. A class
 exported member by member that has a vtable carries its module's `*_API_VTABLE` too (`class
 CORE_API_VTABLE ibVariant`): on Linux and macOS its vtable is only as visible as the class, and the
-miss is a link error there alone. A new source file is registered in its `.vcxproj` and `.filters`:
+miss is a link error there alone. A variable with state that two binaries reach is declared `extern`
+with its module's `*_API` and defined in its `.cpp`: an `inline` one in a header is one per binary on
+Windows, and the program writes one while the DLL reads the other. A new source file is registered in its `.vcxproj` and `.filters`:
 CMake's glob forgives the miss, MSBuild does not.
 
 **Keep wide headers quiet.** Explanations go at the definition in the `.cpp`, and a file-static

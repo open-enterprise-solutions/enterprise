@@ -19,6 +19,9 @@
 #include "backend/metaData.h"                                       // ibMetaData whole — AdjustValue(…, account->GetMetaData()) must see it is no ibValue
 #include "backend/system/value/valueType.h"                         // ibValueTypeDescription::AdjustValue — the account's empty reference
 
+// THE SIDE IS STORED — every entry's own column, and the turnovers' view compares with it as text.
+static_assert(eDebit == 0 && eCredit == 1, "an entry's side is a stored number");
+
 // ⭐⭐ THE STORED NAME OF A SIDE'S TURNOVER COLUMN — `<the resource's own field>TurnoverDr|Cr`, spelled
 // HERE and only here, for the CREATE VIEW that makes it and for the source a query reads the view
 // through (GetTurnoverViewQueryable). The twin of ibAccumFigureField, and the same story: cb1edbae moved

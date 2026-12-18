@@ -93,7 +93,8 @@ bool ibMetaDataApplicationBase::LoadApplicationFromFiles(const ibDataNode& files
 	if (!IsEditable())
 		ibBackendException::Error(_("This application is open for reading only."));
 	ibDataNode root;
-	if (!ApplicationFiles().Read(files, root))
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	if (!ApplicationFiles().Read(files, root, stamp))
 		return false;
 	if (root.GetClsid() != g_metaApplicationMetadataCLSID)
 		ibBackendException::Error(_("The directory does not contain an application."));
@@ -107,6 +108,7 @@ bool ibMetaDataApplicationBase::LoadApplicationFromFiles(const ibDataNode& files
 	ibWriterMemory header;
 	header.w_u64(sign_metadata);
 	header.w_stringZ(root.GetValue<ibString>(ibT("Guid")));
+	stamp.Write(header);   // the directory's own: an older one's tree is brought up by the load, as any carrier's
 	ibWriterMemory metadata;
 	metadata.w_chunk(static_cast<std::uint64_t>(root.GetMetaId()), inner.buffer());
 	ibWriterMemory application;
@@ -445,10 +447,9 @@ ibValueMetaObjectApplication* ibMetaDataApplicationFile::BuildFreshRoot()
 
 bool ibMetaDataApplicationFile::LoadRootTree(const ibClassId& clsid, ibReaderMemory& readerData)
 {
-	// Header (sign + application guid) leads the tree blob in the same stream — read and
-	// validate it here so the common-tree blob stays self-describing (was the
-	// separate LoadHeader). Application keeps no version in the header (version lives in
-	// the common object's data).
+	// Header (sign + application guid + the format the tree is written in) leads the tree blob in the same stream — read
+	// and validate it here so the common-tree blob stays self-describing (was the separate LoadHeader). The application's
+	// compatibility version is not here: it lives in the common object's data.
 	//
 	// 🛑 BYTES THIS BUILD CANNOT READ ARE REFUSED IN WORDS — never a quiet false. Every caller hands in
 	// a blob it has already checked is not empty, so a missing header, a foreign sign or a missing
@@ -456,16 +457,22 @@ bool ibMetaDataApplicationFile::LoadRootTree(const ibClassId& clsid, ibReaderMem
 	// swallowed it and opened the DEFAULT application over an old base — an empty tree that one
 	// "Update database" would have written over the real one (2026-09-28, a base of
 	// 2026-09-27). Raised, it reaches the start's message box and every menu's error window.
+	// ⚠ AN OLDER APPLICATION IS NOT THIS: its tree is brought up to this format (UpgradeFormat, below) and it runs as the
+	// compatibility version it asks for — only bytes that are no application at all are refused here.
 	const auto unreadable = []() {
-		ibBackendException::Error(_("This application is stored in a format this build cannot read: "
-			"it was written by an older or a different build. Nothing was loaded."));
+		ibBackendException::Error(_("This is not an application of this platform: its header is missing or signed "
+			"otherwise. Nothing was loaded."));
 	};
+	unsigned int formatVersion = 0;
 	{
 		std::shared_ptr<ibReaderMemory> headerReader(readerData.open_chunk(eHeaderBlock));
 		if (!headerReader || headerReader->elapsed() < (int)sizeof(std::uint64_t) || headerReader->r_u64() != sign_metadata)
 			unreadable();
 		ibString metaGuid;
 		headerReader->r_stringZ(metaGuid);
+		const ibFormatStamp stamp = ibFormatStamp::Read(*headerReader);
+		stamp.Check(kApplicationFormatVersion);
+		formatVersion = stamp.GetVersion();
 	}
 
 	// Application is a single kind (MD_MTD == the passed clsid == GetClassType()), so the
@@ -490,6 +497,7 @@ bool ibMetaDataApplicationFile::LoadRootTree(const ibClassId& clsid, ibReaderMem
 	ibDataNode rootNode(clsid, (ibMetaId)meta_id);
 	ibBinaryProvider provider;
 	provider.Read(*readerMetaMemory, rootNode);
+	UpgradeFormat(formatVersion, rootNode);
 
 	// Detached-root atomic swap: apply into the freshly-built root, not the live one.
 	// ApplyDataNode throws ibBackendException on a factory miss or bad data — on a
@@ -750,11 +758,12 @@ bool ibMetaDataApplicationStorage::DumpDataToBuffer(ibMemoryBuffer& buffer)
 
 bool ibMetaDataApplicationFile::SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags)
 {
-	// Header (sign + application guid) leads the tree blob (was the separate SaveHeader).
+	// Header (sign + application guid + the format the tree is written in) leads the tree blob (was the separate SaveHeader).
 	{
 		ibWriterMemory headerWriter;
 		headerWriter.w_u64(sign_metadata); //sign
 		headerWriter.w_stringZ(m_rootObject->GetDocPath()); //guid conf
+		ibFormatStamp(kApplicationFormatVersion).Write(headerWriter);
 		writerData.w_chunk(eHeaderBlock, headerWriter.pointer(), headerWriter.size());
 	}
 

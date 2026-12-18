@@ -26,6 +26,20 @@ class Protocol(PageTest):
             try { decode(new Uint8Array(64)); return null; } catch (error) { return error.message; }""")
         self.assertIn('no packet', said)
 
+    def test_a_packet_with_its_flags_or_its_free_word_set_is_refused(self):
+        said = self.run_in_page("""
+            const { decode, encode } = await import('/pub/src/protocol/packet.js');
+            const said = [];
+            for (const at of [6, 12]) {
+                const bytes = new Uint8Array(encode({ id: 1 }));
+                bytes[at] = 1;
+                try { decode(bytes); said.push(null); } catch (error) { said.push(error.message); }
+            }
+            return said;""")
+        for message in said:
+            self.assertIsNotNone(message)
+            self.assertIn('does not know', message)
+
     def test_a_row_reads_as_its_cells_say(self):
         record = self.run_in_page("""
             const { recordOf } = await import('/pub/src/table/rows.js');

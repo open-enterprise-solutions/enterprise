@@ -358,8 +358,9 @@ public:
 	using SessionCallback = std::function<void(ibSession*)>;
 	using VoidCallback    = std::function<void()>;
 
-	// Fires as a session is added to the registry (ProcessAdd success), on the registry thread, BEFORE the one who
-	// asked hears it was: whoever connects waits for these listeners (the base hears a publication here, appData.cpp).
+	// Fires as a session comes to be added (ProcessAdd), on the registry thread, BEFORE the policies decide on it and
+	// before the one who asked hears the answer: whoever connects waits for these listeners (the base hears a
+	// publication here, appData.cpp), and the chain asks the base as they left it (ibBaseFormatPolicy).
 	void OnConnectCreate(SessionCallback cb);
 
 	// Fires when a session transitions to Authenticated (auth success).

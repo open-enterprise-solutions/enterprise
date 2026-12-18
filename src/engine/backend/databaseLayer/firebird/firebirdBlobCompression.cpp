@@ -6,13 +6,13 @@
 
 #include <cstring>
 
+// THE MAGIC ALONE says the driver wrapped it — not the version, not the flag: a wrap of another version is still a wrap,
+// and is refused by Unwrap in words rather than handed on as the bytes of a value.
 bool ibFirebirdBlobCompression::HasMagic(const void* data, size_t size) {
 	if (size < kHeaderLen)
 		return false;
 	const unsigned char* p = static_cast<const unsigned char*>(data);
-	return p[0] == kMagic0 && p[1] == kMagic1 && p[2] == kMagic2 && p[3] == kMagic3
-	    && p[4] == kVersion
-	    && (p[5] == kFlagRaw || p[5] == kFlagZlib);
+	return p[0] == kMagic0 && p[1] == kMagic1 && p[2] == kMagic2 && p[3] == kMagic3;
 }
 
 ibMemoryBuffer ibFirebirdBlobCompression::Wrap(const void* data, size_t size) {
@@ -84,6 +84,14 @@ ibMemoryBuffer ibFirebirdBlobCompression::Unwrap(const void* data, size_t size) 
 	const unsigned char  flag  = p[5];
 	const unsigned char* body  = p + kHeaderLen;
 	const size_t         bodyN = size - kHeaderLen;
+
+	// ⭐ A WRAP THIS DRIVER DOES NOT KNOW IS REFUSED: a later version's, or a flag past raw and zlib. Handed on, its bytes —
+	// compressed — would be read as the value's.
+	if (p[4] != kVersion || (flag != kFlagRaw && flag != kFlagZlib)) {
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Driver, ibBackendDatabaseException::Format(
+			_("Firebird: the value is stored compressed in format %u (flag %u); this platform reads format %u"),
+			(unsigned)p[4], (unsigned)flag, (unsigned)kVersion));
+	}
 
 	if (flag == kFlagRaw) {
 		ibMemoryBuffer out(bodyN);

@@ -408,17 +408,26 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 	//
 	// 🛑 BYTES THIS BUILD CANNOT READ ARE REFUSED IN WORDS — the external report's reader says why (metadataReport.cpp).
 	const auto unreadable = [this]() {
-		ibBackendException::Error(_("'%s' is stored in a format this build cannot read: it was written by an older or "
-			"a different build. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
+		ibBackendException::Error(_("'%s' is not a file of this platform: its header is missing or signed otherwise. "
+			"Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
 	};
+	unsigned int formatVersion = 0;
+	ibVersionId version = version_oes_last;
 	{
 		std::shared_ptr<ibReaderMemory> headerReader(readerData.open_chunk(eHeaderBlock));
 		if (!headerReader || headerReader->r_u64() != sign_dataTool)
 			unreadable();
-		m_version = headerReader->r_u32();
+		version = headerReader->r_u32();
 		ibString metaGuid;
 		headerReader->r_stringZ(metaGuid);
+		const ibFormatStamp stamp = ibFormatStamp::Read(*headerReader);
+		stamp.Check(kApplicationFormatVersion);
+		formatVersion = stamp.GetVersion();
 	}
+	// Taken once both have let it in: a file refused leaves the open data tool as it was — saved, it would have been
+	// written as the version this platform refused.
+	CheckVersion(version, ibTextOf(ibPathOf(m_fullPath).filename()));
+	m_version = version;
 
 	// The tree's data block is keyed by the ROOT object's GetClassType() at save time — the EXTERNAL container
 	// clsid (MD_EDTL; SaveRootTree frames it under builder.Root().GetClsid(), metaObjectSerialize.cpp
@@ -444,6 +453,7 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 	ibDataNode rootNode(root->GetClassType(), (ibMetaId)meta_id);
 	ibBinaryProvider provider;
 	provider.Read(*readerMetaMemory, rootNode);
+	UpgradeFormat(formatVersion, rootNode);
 	try {
 		root->ApplyDataNode(rootNode);
 
@@ -465,12 +475,14 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 
 bool ibMetaDataDataTool::SaveRootTree(const ibClassId& clsid, ibWriterMemory& writerData, int flags)
 {
-	// Header (sign + version + guid) leads the tree blob (was the separate SaveHeader).
+	// Header (sign + compatibility version + guid + the format the tree is written in) leads the tree blob (was the
+	// separate SaveHeader).
 	{
 		ibWriterMemory headerWriter;
 		headerWriter.w_u64(sign_dataTool); //sign
-		headerWriter.w_u32(m_version); // version 1 - DEFAULT
+		headerWriter.w_u32(m_version); // the compatibility version, a rung (core/build.h)
 		headerWriter.w_stringZ(m_rootObject->GetDocPath()); //guid conf
+		ibFormatStamp(kApplicationFormatVersion).Write(headerWriter);
 		writerData.w_chunk(eHeaderBlock, headerWriter.pointer(), headerWriter.size());
 	}
 

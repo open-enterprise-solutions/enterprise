@@ -1414,6 +1414,14 @@ const ibDictionary* ibSession::GetDictionary() const
 	return base != nullptr ? base->GetDictionary() : nullptr;
 }
 
+ibString ibSession::GetLocale() const
+{
+	if (const ibDictionary* const speaking = GetDictionary())
+		return speaking->GetLanguage();
+	const ibApplicationInstance* const base = GetApplicationInstance();
+	return base != nullptr ? base->GetLocale() : ibString();
+}
+
 void ibSession::WakeDebugLoop()
 {
 	// Mark the session for cancellation and pop any parked debug loop.

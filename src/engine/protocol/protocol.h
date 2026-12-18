@@ -1033,7 +1033,9 @@ namespace ibProtocol {
 
 		}
 
-		// Both modes': Build, Picture, Database, Program, User, Locale and Plugins (Name, Version).
+		// Both modes': Build, Picture, Database, Program, User, UserLocale, Locale and Plugins (Name, Version). Locale is
+		// the platform's language — the base's, else the process's; UserLocale the one the session is spoken to in — its
+		// user's, else that one (ibSession::GetLocale).
 		namespace ibAbout {
 
 			inline constexpr const char* Build       = "Build";
@@ -1041,6 +1043,7 @@ namespace ibProtocol {
 			inline constexpr const char* Database    = "Database";
 			inline constexpr const char* Program     = "Program";
 			inline constexpr const char* User        = "User";
+			inline constexpr const char* UserLocale  = "UserLocale";
 			inline constexpr const char* Locale      = "Locale";
 			inline constexpr const char* Plugins     = "Plugins";
 			inline constexpr const char* Name        = "Name";

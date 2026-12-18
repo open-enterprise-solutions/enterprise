@@ -549,6 +549,11 @@ public:
 	// of the session's threads: one pointer read, kept ready by the translate state (ibTranslateState::Resolve).
 	const class ibDictionary* GetDictionary() const;
 
+	// …and its name: the dictionary's language, else the base's (ibApplicationInstance::GetLocale — the process's when the
+	// base names none). What the client's own words are said in (the login's answer) and what About calls the user's
+	// language beside the platform's.
+	ibString GetLocale() const;
+
 protected:
 	// "This session is closing" — the one event, and it is about the
 	// SESSION, not about a window. Not every session has a window: a

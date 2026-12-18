@@ -239,10 +239,24 @@ TEST(MetadataSerialize, DefaultApplication_RoundTrip_Idempotent) {
 		<< "second reload diverged — load does not consume exactly what save wrote";
 }
 
-// A version its enumeration has not registered is not read: the property keeps what it was constructed with.
-TEST(MetadataSerialize, AVersionTheEnumerationHasNotRegisteredIsNotRead) {
+// ⭐ A NEWER PLATFORM'S COMPATIBILITY VERSION IS REFUSED, not read as this platform's newest: run so, the application
+// would do what its author never saw, and saved back it would say this platform's version (ibMetaData::CheckVersion).
+// Refused as any tree that does not apply is — in the journal, the load false, the tree held before left as it was.
+TEST(MetadataSerialize, LoadApplication_VersionOfANewerPlatform_IsRefused) {
 	ibMetaDataApplicationFile saved;
 	saved.SetVersion(version_generate(99, 0, 0));
+	ibMemoryBuffer buffer;
+	ASSERT_TRUE(saved.SaveApplicationToBuffer(buffer));
+
+	ibMetaDataApplicationFile loaded;
+	const ibVersionId before = loaded.GetVersion();
+	EXPECT_FALSE(loaded.LoadApplicationFromBuffer(buffer));
+	EXPECT_EQ(before, loaded.GetVersion());
+}
+
+// …and this platform's own reads back as it was written.
+TEST(MetadataSerialize, LoadApplication_VersionOfThisPlatform_ReadsBack) {
+	ibMetaDataApplicationFile saved;
 	ibMemoryBuffer buffer;
 	ASSERT_TRUE(saved.SaveApplicationToBuffer(buffer));
 

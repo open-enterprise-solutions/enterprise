@@ -32,11 +32,22 @@ static_assert(std::endian::native == std::endian::little, "OES-RPC reads its num
 constexpr std::uint32_t kPacketHeader = 16;
 constexpr std::uint32_t kNodeHeader = 36;
 // 2: a guid has a kind of its own (ibDataKind::Guid). 3: a node's id is 64 bits — a row of a package's object names it
-// by its application's metaId (Max, 2026-12-09). A packet of another version is refused: nothing written before is read.
+// by its application's metaId (Max, 2026-12-09). A packet of another version is refused: this is the only layout read.
+// ⚠ A PACKET IS STORED, not only sent — a base keeps its settings and every value of no type in one (sys_settings,
+// a `_V` column): a release that lays it out otherwise raises this and keeps reading the layout before it
+// (docs/private/format-freeze.md), or every such row of every base stops reading at once.
 constexpr std::uint16_t kVersion = 3;
 
 // A field's kind as its byte says it — ibDataKind's, and a Number written whole after them.
 constexpr unsigned char kWhole = 8;
+
+// THE KINDS ARE STORED — the first byte of every field of every packet a base keeps: a number here is never moved and
+// never given to another kind; a new kind takes the next free one, 10.
+static_assert(static_cast<unsigned>(ibDataKind::Empty) == 0 && static_cast<unsigned>(ibDataKind::Bool) == 1
+	&& static_cast<unsigned>(ibDataKind::Number) == 2 && static_cast<unsigned>(ibDataKind::Date) == 3
+	&& static_cast<unsigned>(ibDataKind::String) == 4 && static_cast<unsigned>(ibDataKind::Binary) == 5
+	&& static_cast<unsigned>(ibDataKind::Child) == 6 && static_cast<unsigned>(ibDataKind::Array) == 7
+	&& kWhole == 8 && static_cast<unsigned>(ibDataKind::Guid) == 9, "a field's kind is a stored byte");
 
 // The node's header, by its places (dataBuilder.h).
 constexpr std::uint32_t kLength = 0, kFieldsLength = 4, kFieldCount = 8, kChildCount = 12, kRawLength = 16,
@@ -1170,6 +1181,11 @@ bool ibBinaryProvider::Read(const ibMemoryBuffer& packet, ibDataNode& root) cons
 	if (version != kVersion)
 		ibCoreException::Error(_("ibBinaryProvider: the packet is OES-RPC version %u, this end reads %u"),
 			(unsigned)version, (unsigned)kVersion);
+	// THE FLAGS AND THE WORD AFTER THE LENGTH ARE WRITTEN 0 — kept free for what a later version says there, and refused
+	// set: a reader that skipped them would read on as if they said nothing.
+	if (Rd<std::uint16_t>(base, 6) != 0 || Rd<std::uint32_t>(base, 12) != 0)
+		ibCoreException::Error(_("ibBinaryProvider: the packet says what this end does not know: flags %u, word %u"),
+			(unsigned)Rd<std::uint16_t>(base, 6), (unsigned)Rd<std::uint32_t>(base, 12));
 	if (Rd<std::uint32_t>(base, 8) != size)
 		ibCoreException::Error(_("ibBinaryProvider: the bytes are no OES-RPC packet: %s"), ibT("their length is not what they say"));
 	const ibPacketCheck check{ base };

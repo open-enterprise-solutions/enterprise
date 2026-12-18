@@ -105,16 +105,25 @@ void FillFromRow(ibQueryResult& row, ibUserInfo& info)
 	ibReaderMemory reader(buffer);
 
 	ibMemoryBuffer chunkPswd, chunkRole, chunkLang;
-	
-	// Each chunk reader is wrapped so a malformed / version-mismatched
-	// section (e.g. role chunk for a metadata version that has moved on)
-	// doesn't bring down the whole sys_user Read — login still gets
-	// identity + password and the affected chunk's fields stay default.
+
+	// 🛑 AN ACCOUNT THAT DOES NOT READ IS REFUSED, NEVER READ IN PART. Each chunk was read under a catch that kept the
+	// fields default — and the default of the password is none: a password chunk this build could not read let the
+	// account in with an empty password (ibPasswordHash::Verify), a role chunk took its rights away without a word. An
+	// absent chunk is a chunk written before it existed and keeps its default; a chunk whose layout changes takes a
+	// new id, and the old one is still read (docs/private/format-freeze.md).
 	// r_chunk APPENDS into the buffer (GetAppendBuf), so reset before each read — otherwise chunk N
 	// is prefixed with chunk N-1's bytes and its first field (e.g. the role count) reads as garbage.
-	try { if (reader.r_chunk(eBlockPswd, chunkPswd)) ReadPasswordChunk(chunkPswd, info); } catch (...) {}
-	try { if (reader.r_chunk(eBlockRole, chunkRole)) ReadRoleChunk    (chunkRole, info); } catch (...) {}
-	try { if (reader.r_chunk(eBlockLang, chunkLang)) ReadLanguageChunk(chunkLang, info); } catch (...) {}
+	try {
+		if (reader.r_chunk(eBlockPswd, chunkPswd))
+			ReadPasswordChunk(chunkPswd, info);
+		if (reader.r_chunk(eBlockRole, chunkRole))
+			ReadRoleChunk(chunkRole, info);
+		if (reader.r_chunk(eBlockLang, chunkLang))
+			ReadLanguageChunk(chunkLang, info);
+	}
+	catch (const ibCoreException& err) {
+		ibBackendException::Error(_("The account '%s' cannot be read: %s"), info.m_strUserName, err.GetErrorDescription());
+	}
 }
 
 // ⭐ A NAME IS ONE ACCOUNT, however it is spelled (#376): the name is kept as it was typed, and two are one when they

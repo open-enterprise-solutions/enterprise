@@ -615,6 +615,13 @@ msgstr ""
 msgid "Failed to start webserver"
 msgstr ""
 
+#: src/engine/appstudio/mainFrame/mainFrameStudioEvent.cpp:39
+#, c-format
+msgid ""
+"Application '%s' differs from the database's.\n"
+"Update the database before the run?"
+msgstr ""
+
 #: src/engine/appstudio/mainFrame/mainFrameStudioEvent.cpp:150
 msgid ""
 "To update the database you need to stop debugging.\n"
@@ -6874,7 +6881,7 @@ msgid "The directory does not contain an application."
 msgstr ""
 
 #: src/engine/backend/metadataApplication.cpp:445
-msgid "This application is stored in a format this build cannot read: it was written by an older or a different build. Nothing was loaded."
+msgid "This is not an application of this platform: its header is missing or signed otherwise. Nothing was loaded."
 msgstr ""
 
 #: src/engine/backend/metadataApplication.cpp
@@ -6918,7 +6925,7 @@ msgstr ""
 #: src/engine/backend/metadataDataTool.cpp:411
 #: src/engine/backend/metadataReport.cpp:419
 #, c-format
-msgid "'%s' is stored in a format this build cannot read: it was written by an older or a different build. Nothing was loaded."
+msgid "'%s' is not a file of this platform: its header is missing or signed otherwise. Nothing was loaded."
 msgstr ""
 
 #: src/engine/backend/metadataApplication.cpp:686
@@ -11118,7 +11125,7 @@ msgid "'%s' is named more than once"
 msgstr ""
 
 #: src/engine/core/serialize/provider/fileProvider.cpp:415
-msgid "the directory holds no application export of a version this build reads"
+msgid "the directory holds no application export"
 msgstr ""
 
 #: src/engine/core/serialize/provider/fileProvider.cpp:425
@@ -13559,7 +13566,11 @@ msgid "Connection"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/about.cpp:97
-msgid "Language"
+msgid "User language"
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/about.cpp:98
+msgid "Platform language"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/about.cpp:108
@@ -18729,4 +18740,39 @@ msgstr ""
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp
 msgid "SpreadsheetDocument: PrintScalePercent takes %d to %d, not %d"
+msgstr ""
+
+#: src/engine/core/build.cpp
+#, c-format
+msgid "It is stored in format %u by the platform %s; the platform %s reads formats up to %u. Open it with %s or a newer one."
+msgstr ""
+
+#: src/engine/backend/metaData.cpp
+#, c-format
+msgid "'%s' asks to behave as the platform %s; this platform knows behaviours up to %s."
+msgstr ""
+
+#: src/engine/backend/metaData.cpp
+#, c-format
+msgid "No step brings an application up from format %u."
+msgstr ""
+
+#: src/engine/backend/appDataQuery.cpp
+#, c-format
+msgid "No step brings a base up from format %u."
+msgstr ""
+
+#: src/engine/backend/metadataApplicationQuery.cpp
+#, c-format
+msgid "The base is brought up from format %u to %u: a platform before this one does not open it after this update."
+msgstr ""
+
+#: src/engine/backend/userInfo.cpp
+#, c-format
+msgid "The account '%s' cannot be read: %s"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/firebird/firebirdBlobCompression.cpp
+#, c-format
+msgid "Firebird: the value is stored compressed in format %u (flag %u); this platform reads format %u"
 msgstr ""

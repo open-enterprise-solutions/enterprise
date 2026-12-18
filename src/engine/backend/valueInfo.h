@@ -18,6 +18,10 @@ struct ibReference {
 	ibGuidImpl m_guid;   // pure object identity; the type is read from the _RTRef column, not from here
 };
 
+// ⭐ THE WIDTH OF EVERY _RRRef COLUMN IS THIS SIZE (reference_size_t): a member added here widens every table made after
+// it and leaves the ones made before, their keys never matched again (2026-08-07: 20 → 16 went so, silently).
+static_assert(sizeof(ibReference) == 16, "an _RRRef column is 16 bytes in every base: a change is a format step");
+
 ///////////////////
 
 // The data of an object — its fields by id, its key, its tabular sections — as a value: a record object, a

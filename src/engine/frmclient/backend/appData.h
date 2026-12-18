@@ -28,10 +28,12 @@ public:
 private:
 
 	// THE BASE THIS CLIENT OPENED — the engine's appData's fields: what the program read from its command line
-	// (ibAppClient, frmclient/app.h) or had the person pick (appstudio/mainApp.cpp).
+	// (ibAppClient, frmclient/app.h) or had the person pick (appstudio/mainApp.cpp), and who the login let in
+	// (ibFrontendMainFrame::Show — a launch carries them).
 	friend class ibAppClient;
 	friend class ibAppStudio;
 	friend class ibAppWorkspace;
+	friend class ibFrontendMainFrame;
 
 	// APPLICATION SERVER ENTRY — oes://server[:port]/<base>, or oess:// over TLS; the authorities it trusts, a PEM file
 	// (empty — the platform's store)
@@ -68,7 +70,11 @@ public:
 	static void StopMcpServer();
 };
 
-inline ibApplicationData s_appData;
+// ⭐ ONE, frmclient.dll's — every binary of the client reaches the same. An inline variable in this header was one per
+// binary on Windows: what the program read from its command line (ibAppClient, compiled into the program) went into
+// the program's, who the login let in (ibFrontendMainFrame, in the DLL) into the DLL's, and the debug run (the
+// program's RunApplication) asked for the login again (2026-12-18).
+extern FRMCLIENT_API ibApplicationData s_appData;
 inline ibApplicationData* const appData = &s_appData;
 
 inline const ibMetaData* const activeMetaData = nullptr;

@@ -5,6 +5,7 @@
 #include "backend/backend_exception.h"
 
 #include "backend/session/sessionRegistry.h"
+#include "core/build.h"                     // kBaseFormatVersion, ibFormatStamp — sys_format
 #include "core/diagnostics/journal.h"
 
 
@@ -17,6 +18,98 @@ bool ibApplicationInstance::TableAlreadyCreated()
 	ibDatabaseQueryBuilder q;
 	return q.TableExists(user_table) &&
 		q.TableExists(session_table);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+// sys_format — THE BASE'S STAMP, its one row (ibFormatStamp, core/build.h): the number the base's stored shapes answer to
+// (kBaseFormatVersion), the platform that made the base and the one that brought it to that number — written as the base
+// is made (CreateTableFormat) and by an update of its application (UpgradeFormat), never as it opens. Its shape, once,
+// for both.
+ibDdlStatement FormatTable()
+{
+	return ibCreateTable(format_table, {
+		{ ibT("formatVersion"),   ibTypeInteger(),  true, false, nullptr },
+		{ ibT("createdPlatform"), ibTypeString(32), true, false, nullptr },   // "2.0.0"; empty — made before it was said
+		{ ibT("updatedPlatform"), ibTypeString(32), true, false, nullptr },
+	});
+}
+
+// …and its row: the format, who made the base, who brought it there.
+void InsertFormat(unsigned int formatVersion, const ibString& createdPlatform, const ibString& updatedPlatform)
+{
+	ibDatabaseQueryBuilder q;
+	q.Execute(ibInsert(format_table, {
+		{ ibT("formatVersion"),   ibParam(0) },
+		{ ibT("createdPlatform"), ibParam(1) },
+		{ ibT("updatedPlatform"), ibParam(2) },
+	}), { ibValue(formatVersion), ibValue(createdPlatform), ibValue(updatedPlatform) });
+}
+
+}
+
+// A base made: outside any transaction, as the base's other tables are, so the row goes at once.
+void ibApplicationInstance::CreateTableFormat(const ibFormatStamp& created)
+{
+	ibDatabaseQueryBuilder q;
+	if (!q.TableExists(format_table)) {
+		q.Execute(FormatTable());
+		InsertFormat(created.GetVersion(), created.GetPlatform(), created.GetPlatform());   // the one that made it brought it there
+	}
+}
+
+// The base's stamp as its row says it — nothing written: format 0, nobody named, a base made before it held one.
+ibFormatStamp ibApplicationInstance::ReadFormat()
+{
+	ibDatabaseQueryBuilder q;
+	if (!q.TableExists(format_table))
+		return ibFormatStamp(0, ibString());
+	ibQueryResult result = q.ExecuteIR(ibQueryIR(ibProject(ibScan(format_table), {
+		{ ibCol(ibT("formatVersion")),   ibEmptyString },
+		{ ibCol(ibT("updatedPlatform")), ibEmptyString },
+	})));
+	if (!result.Next())
+		return ibFormatStamp(1, ibString());   // made by an update that could not write it in its transaction (UpgradeFormat)
+	return ibFormatStamp(static_cast<unsigned int>(result.GetResultInt(ibT("formatVersion"))),
+		result.GetResultString(ibT("updatedPlatform")));
+}
+
+// ⭐ THE BASE BROUGHT UP TO THE FORMAT THIS PLATFORM WRITES — each step from the number it holds to kBaseFormatVersion in
+// turn, then the number and this platform written; inside the update's transaction, so a declined or failed update
+// leaves the base in the format it had. A release that changes how a base stores something raises kBaseFormatVersion,
+// adds the step that brings the old shape over, and reads and writes the old shape while a base holds it
+// (format-freeze.md). A table a step makes is not written in the same update: a dialect that cannot write a table in the
+// transaction that made it (Firebird) would refuse the whole update. Its row is the next update's; read before it, the
+// empty table is the format its step brought (ReadFormat).
+unsigned int ibApplicationInstance::UpgradeFormat()
+{
+	const ibFormatStamp stamp = ReadFormat();
+	stamp.Check(kBaseFormatVersion);
+
+	ibDatabaseQueryBuilder q;
+	for (unsigned int formatVersion = stamp.GetVersion(); formatVersion < kBaseFormatVersion; formatVersion++) {
+		ibJournalInfo(ibT("base.format"), ibT("the base is brought up from format %u to %u"), formatVersion, formatVersion + 1);
+		switch (formatVersion) {
+		case 0:   // a base made before it said its format — the table it is read by; who made it, nobody can say
+			q.Execute(FormatTable());
+			break;
+		default:
+			ibBackendException::Error(_("No step brings a base up from format %u."), formatVersion);
+		}
+	}
+	if (stamp.GetVersion() == 0)
+		return 0;   // its table made just now: the row is the next update's
+
+	const ibString platform = ibFormatStamp(kBaseFormatVersion).GetPlatform();
+	const int changed = q.Execute(ibUpdate(format_table, {
+		{ ibT("formatVersion"),   ibParam(0) },
+		{ ibT("updatedPlatform"), ibParam(1) },
+	}), { ibValue(kBaseFormatVersion), ibValue(platform) });
+	if (changed == 0)
+		InsertFormat(kBaseFormatVersion, ibString(), platform);   // the table an earlier update made, its row not yet written
+	return stamp.GetVersion();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -83,13 +176,6 @@ void ibApplicationInstance::CreateTableSession()
 		q.Execute(ibCreateIndex(session_table, ibT("session_index_2"), { ibT("session") }));
 		q.Execute(ibCreateIndex(session_table, ibT("session_index_3"), { ibT("lastActive") }));
 		q.Execute(ibCreateIndex(session_table, ibT("session_index_4"), { ibT("tokenHash") }));
-	}
-}
-
-void ibApplicationInstance::CreateTableEvent()
-{
-	ibDatabaseQueryBuilder q;
-	if (!q.TableExists(event_table)) {
 	}
 }
 

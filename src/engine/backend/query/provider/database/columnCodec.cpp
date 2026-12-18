@@ -28,6 +28,13 @@
 #include <optional>   // ibColumnCodec::WriteValue — a blob buffer only for the value that has one
 #include <vector>
 
+// THE TAGS ARE STORED — the _TYPE of every composite column of every base holds one, and the codec reads a row back by
+// it: a number here is never moved and never given to another kind; a new kind takes the next free one, 11.
+static_assert(ibFieldTypes_Empty == 0 && ibFieldTypes_Boolean == 1 && ibFieldTypes_Number == 2 && ibFieldTypes_Date == 3
+	&& ibFieldTypes_String == 4 && ibFieldTypes_Null == 5 && ibFieldTypes_Enum == 6 && ibFieldTypes_Reference == 7
+	&& ibFieldTypes_Schedule == 8 && ibFieldTypes_TypeDescription == 9 && ibFieldTypes_Value == 10,
+	"a composite column's _TYPE is a stored number");
+
 // ==========================================================================
 // ibColumnCodec — the value <-> physical-fields codec (was ibDbTableProvider::Set/GetValueColumn).
 // The field SHAPE is the layout's (DescribeColumnLayout, columnLayout.cpp), the field VALUES are

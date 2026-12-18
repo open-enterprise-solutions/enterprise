@@ -51,6 +51,11 @@ async function start() {
 		await readDictionary(session.locale);
 		showSplash(_('Logging in'));
 		await logIn(root, session, publication, users);
+		// …and the page's own words in the session's language once a person is in — the user's, else the base's — as the
+		// login answers it and the server says its own (the thin client's Login): read only the base's, the page said its
+		// «File» in English beside the server's «Administration» in Ukrainian to a Ukrainian user of an English base
+		// (2026-12-18).
+		await readDictionary(session.locale);
 	}
 	catch (error) {
 		root.textContent = `${publication}: ${format(_('Could not log in: %s'), /** @type {Error} */ (error).message)}`;

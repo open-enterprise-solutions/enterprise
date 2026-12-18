@@ -7,6 +7,7 @@
 #include "core/serialize/dataBuilder.h"
 #include "metaModuleObject.h"
 #include "backend/appData.h"
+#include "backend/metaData.h"   // ibMetaData::CheckVersion — the version as read, asked first
 #include "backend/session/session.h"
 
 //*****************************************************************************************
@@ -61,7 +62,12 @@ ibValueMetaObjectApplication::~ibValueMetaObjectApplication()
 
 bool ibValueMetaObjectApplication::ReadData(const ibDataNode& node)
 {
-	m_propertyVersion->SetNodeValue(node.GetProperty(m_propertyVersion->GetName()));
+	// ⭐ THE VERSION IS ASKED BEFORE IT IS READ: the enumeration knows this platform's rungs only, and would read a newer
+	// platform's as its default — this platform's newest — and write that back on the next save.
+	const ibDataValue version = node.GetProperty(m_propertyVersion->GetName());
+	if (!version.IsEmpty())
+		ibMetaData::CheckVersion(static_cast<ibVersionId>(version.AsInt()), GetName());
+	m_propertyVersion->SetNodeValue(version);
 
 	m_propertyDefRole->SetNodeValue(node.GetProperty(m_propertyDefRole->GetName()));
 	m_propertyDefLanguage->SetNodeValue(node.GetProperty(m_propertyDefLanguage->GetName()));

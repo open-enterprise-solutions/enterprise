@@ -10,6 +10,15 @@
 //								ibSettingsStorage
 ///////////////////////////////////////////////////////////////////////////////
 
+// THE CATEGORY IS STORED — sys_settings.category, and inside every row's address (the entryKey hash): a number moved here
+// re-reads one shelf as another and loses every row's address at once. A new category takes the next free one, 11.
+static_assert(static_cast<int>(ibSettingsCategory::Custom) == 0 && static_cast<int>(ibSettingsCategory::Form) == 1
+	&& static_cast<int>(ibSettingsCategory::Composer) == 2 && static_cast<int>(ibSettingsCategory::List) == 3
+	&& static_cast<int>(ibSettingsCategory::Default) == 4 && static_cast<int>(ibSettingsCategory::Mcp) == 5
+	&& static_cast<int>(ibSettingsCategory::Regional) == 6 && static_cast<int>(ibSettingsCategory::Web) == 7
+	&& static_cast<int>(ibSettingsCategory::Application) == 8 && static_cast<int>(ibSettingsCategory::Print) == 9
+	&& static_cast<int>(ibSettingsCategory::Download) == 10, "a setting's category is a stored number");
+
 namespace {
 // ⚠ ONE TRANSLATOR, and it exists because there is no ibValue(ibGuid): a guid reaches a bound
 // parameter through its string form, and C++ will not chain two user-defined conversions to get

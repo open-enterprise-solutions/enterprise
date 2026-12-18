@@ -1,4 +1,7 @@
 #include "core/build.h"
+#include "core/core_exception.h"           // ibCoreException — a newer format refused
+#include "core/localization/dictionary.h"  // _()
+#include "core/memory/memoryStream.h"      // ibWriterMemory / ibReaderMemory — a stamp's bytes
 #include <cstdint>
 
 #include <cstdio>
@@ -105,4 +108,46 @@ const char* GetBuildStamp()
 	static const std::string s_stamp =
 		std::to_string(GetBuildId()) + " (" + build_date + " " + build_time + ")";
 	return s_stamp.c_str();
+}
+
+///////////////////////////////////////////////////////////////////////////////
+//								ibFormatStamp
+///////////////////////////////////////////////////////////////////////////////
+
+ibFormatStamp::ibFormatStamp(unsigned int version, const ibString& platform) :
+	m_version(version), m_platform(platform)
+{
+}
+
+// THE RELEASE, NOT THE BUILD — "2.0.0": a format is a generation, and the builds of one release write the same bytes. With
+// the build in it, every rebuild changed an unchanged application's bytes — its digest, so a plain save showed it edited,
+// and every export's manifest (2026-12-18).
+ibFormatStamp::ibFormatStamp(unsigned int version) :
+	m_version(version), m_platform(FormatVersion(GetBuildVersion()))
+{
+}
+
+void ibFormatStamp::Write(ibWriterMemory& writer) const
+{
+	writer.w_u32(m_version);
+	writer.w_stringZ(m_platform);
+}
+
+ibFormatStamp ibFormatStamp::Read(ibReaderMemory& reader)
+{
+	if (reader.eof())
+		return ibFormatStamp(1, ibString());
+	const unsigned int version = reader.r_u32();
+	ibString platform;
+	reader.r_stringZ(platform);
+	return ibFormatStamp(version, platform);
+}
+
+void ibFormatStamp::Check(unsigned int readable) const
+{
+	// A NEWER GENERATION IS NOT OPENED: what it stores this platform may not know of, and read in and written back it
+	// would be lost. An older one is: its owner brings it up.
+	if (m_version > readable)
+		ibCoreException::Error(_("It is stored in format %u by the platform %s; the platform %s reads formats up to %u. "
+			"Open it with %s or a newer one."), m_version, m_platform, ibFormatStamp(readable).GetPlatform(), readable, m_platform);
 }

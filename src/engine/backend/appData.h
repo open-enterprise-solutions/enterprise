@@ -348,6 +348,11 @@ public:
 	ibString GetLocale() const;
 	// The words its threads speak (core/localization/dictionary.h): null — the process's.
 	const ibDictionary* GetDictionary() const { return m_dictionary; }
+	// ⭐ THE BASE'S FORMAT (sys_format): the number its stored shapes answer to, read as it opens and as it reads a
+	// publication. An older one than this platform writes (kBaseFormatVersion) is the base's to keep until an update of
+	// its application brings it up (UpgradeFormat): what is read and written in it meanwhile is read and written in its
+	// format, so the platform that wrote it opens it still.
+	unsigned int GetFormatVersion() const { return m_formatVersion; }
 
 #pragma region session
 
@@ -414,10 +419,15 @@ private:
 	bool SaveUserInfoToBuffer(ibMemoryBuffer& buffer) const;
 
 	static bool TableAlreadyCreated();
+	// sys_format — the base's stamp (ibFormatStamp, core/build.h): the number its stored shapes answer to
+	// (kBaseFormatVersion), the platform that made it and the one that brought it there. A new base is born with it; an
+	// existing one is read as it opens and kept as it is (ReadFormat), and brought up by an update of its application
+	// (UpgradeFormat). See docs/private/format-freeze.md.
+	static void CreateTableFormat(const class ibFormatStamp& created);
 	static void CreateTableUser();
 	static void CreateTableSession();
-	static void CreateTableEvent();
 #ifdef OES_TESTING
+	friend struct FormatSchemaAccess; // the base format test makes and opens sys_format as the opening does
 	friend struct JobSchemaAccess;    // the job runtime test writes job settings into a base it made
 	friend struct FileSchemaAccess;   // the file request test keeps a session's files in a base it made
 #endif
@@ -449,6 +459,9 @@ private:
 	// it names none, and its threads speak the process's language. The set is the process's (ibDictionary
 	// keeps one per language), so nothing here dies with the base.
 	const ibDictionary* m_dictionary = nullptr;
+
+	// The base's format — GetFormatVersion.
+	std::atomic<unsigned int> m_formatVersion{ 0 };
 
 	// Subsystem ownership — order below is THE teardown contract.
 	// C++ destroys members in reverse declaration order, so the last
@@ -594,6 +607,14 @@ public:
 	static bool CreateActiveMetaData(ibApplicationInstance* applicationInstance, int flags);
 	// (Its tear-down is the base's own Close: OnDestroy, then the base's reference let go — the last holder closes it.)
 
+	// The base's stamp as its row says it (sys_format), nothing written — read as it opens, as it reads a publication and
+	// as a session is added to it (a newer platform's refused by ibFormatStamp::Check).
+	static class ibFormatStamp ReadFormat();
+	// The base brought up to the format this platform writes (sys_format) — by an update of its application, the one act
+	// that changes what the base is: inside its transaction, before its structure is changed. Never as the base opens.
+	// Returns the format the base was in.
+	static unsigned int UpgradeFormat();
+
 	// Audit + trace logger. Created during CreateFile/Server AppDataEnv
 	// once the DB is open + the connection pool is initialised; destroyed
 	// at the top of ~ibApplicationInstance before the registry stops, so
@@ -687,10 +708,11 @@ private:
 };
 
 ///////////////////////////////////////////////////////////////////////////////
+// sys_format — the base's format, one row: what its stored shapes answer to and who wrote it (UpgradeFormat).
+#define format_table			ibT("sys_format")
 #define user_table				ibT("sys_user")
 #define session_table			ibT("sys_session")
 #define sequence_table			ibT("sys_sequence")
-#define event_table				ibT("sys_event")
 #define bytecode_cache_table	ibT("sys_bytecode_cache")
 // sys_job — one row per scheduled job, holding the LAST RUN as every process on
 // this base sees it. Without it each process keeps its own clock and a job runs

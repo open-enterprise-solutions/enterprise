@@ -1089,6 +1089,14 @@ public:
 		eChildBlock = 0x2370
 	};
 
+	// THE TREE AS READ BROUGHT UP from the format its carrier's stamp says (ibFormatStamp, core/build.h — at the end of the
+	// header of the base's application, an external data tool or report; a directory's manifest) a step at a time, before
+	// it is applied (docs/private/format-freeze.md).
+	static void UpgradeFormat(unsigned int formatVersion, class ibDataNode& root);
+	// THE COMPATIBILITY VERSION a tree asks for (GetVersion), as read: an older one runs as it asks, a newer platform's is
+	// refused in words. Asked by every carrier — the application's root, an external data tool or report.
+	static void CheckVersion(ibVersionId version, const ibString& source);
+
 protected:
 
 	bool m_metaModify;

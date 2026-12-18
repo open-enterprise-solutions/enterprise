@@ -94,7 +94,8 @@ ibDialogAbout::ibDialogAbout(wxWindow* parent, const ibProtocolNode& shown, int 
 		AddFact(this, grid, m_facts, _("Database"), database);
 	AddFact(this, grid, m_facts, _("Connection"), shown.GetString(ibProtocol::ibSchema::ibAbout::Program));
 	AddFact(this, grid, m_facts, _("User"), shown.GetString(ibProtocol::ibSchema::ibAbout::User));
-	AddFact(this, grid, m_facts, _("Language"), shown.GetString(ibProtocol::ibSchema::ibAbout::Locale));
+	AddFact(this, grid, m_facts, _("User language"), shown.GetString(ibProtocol::ibSchema::ibAbout::UserLocale));
+	AddFact(this, grid, m_facts, _("Platform language"), shown.GetString(ibProtocol::ibSchema::ibAbout::Locale));
 	AddFact(this, grid, m_facts, _("System"), wxGetOsDescription());
 
 	wxString plugins;

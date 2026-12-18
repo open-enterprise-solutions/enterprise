@@ -20,8 +20,8 @@ import { applyPatch } from './patch.js';
 /** @typedef {import('./patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('./connection.js').Connection} Connection */
 
-/** The newest protocol this page speaks. */
-const protocol = 6;
+/** The newest protocol this page speaks — the server's ibProtocol::Version it was written against (protocol.h). */
+const protocol = 11;
 
 /**
  * THE MODE a client works in — the login's Mode (ibLogin::ibMode): which application's frame it gets, and what the
