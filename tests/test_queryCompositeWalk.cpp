@@ -115,6 +115,9 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
 	ibValueMetaObjectRecordDataRecorderRef* docB = nullptr;
+	// A type Settlements.Doc and an invoice's Contract hold beside their references, when a test sets it
+	// (BuildSettlements): such a column's first value field is that type's, not the reference key.
+	ibValueTypes heldBeside = ibValueTypes::TYPE_EMPTY;
 	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> amountOf;   // Build
 
 	// Two document types and a register, Payments: dimension Key (a string), resource Doc holding a reference to
@@ -194,6 +197,8 @@ struct QueryCompositeWalk : ::testing::Test {
 		contractCounterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		contractOf->SetName(wxT("Contract"));
 		contractOf->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(contracts->GetAppMetaId(), clsid_metaclass(contracts->GetClassType())));
+		if (heldBeside != ibValueTypes::TYPE_EMPTY)
+			contractOf->GetTypeDesc().AppendMetaType(heldBeside);
 		settlements = dynamic_cast<ibValueMetaObjectAccumulationRegister*>(
 			cfg->CreateMetaObject(g_metaAccumulationRegisterCLSID, root, false));
 		ASSERT_NE(settlements, nullptr);
@@ -210,6 +215,8 @@ struct QueryCompositeWalk : ::testing::Test {
 		counterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		settled->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		settled->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
+		if (heldBeside != ibValueTypes::TYPE_EMPTY)
+			settled->GetTypeDesc().AppendMetaType(heldBeside);
 		settlements->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
@@ -600,6 +607,24 @@ TEST_F(QueryCompositeWalk, OrderByTheDateOfACompositeDimensionOverBalanceAndTurn
 	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1"), wxT("A-2") }), Column(
 		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS T ")
 		wxT("ORDER BY T.Doc.Date"), wxT("N"), Interval()));
+}
+
+// ⭐ A WALK LEAVES A COLUMN BY ITS REFERENCE KEY (#904). A column that holds a date beside its references leads with the
+// date's field, and the walk joined the documents on that field: SQLite met no row and every number came back empty, a
+// server refused to compare a date with a key. Through the composite dimension, on through the invoice's contract (a
+// reference of one kind that holds a date too), and asked as a condition.
+TEST_F(QueryCompositeWalk, AWalkThroughAColumnHoldingADateToo_JoinsOnTheReference)
+{
+	heldBeside = ibValueTypes::TYPE_DATE;
+	FillSettlements();
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1"), wxT("A-2") }), Column(
+		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("Acme"), wxT("Beta") }), Column(
+		wxT("SELECT T.Doc.Contract.Counterparty AS C FROM AccumulationRegister.Settlements AS T ")
+		wxT("WHERE T.Doc.Contract.Counterparty <> \"\" ORDER BY C"), wxT("C")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
+		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ")
+		wxT("WHERE T.Doc.Contract.Counterparty = \"Beta\""), wxT("N")));
 }
 
 // …and filtered, inside the virtual table's own condition, by a field of the composite dimension.
