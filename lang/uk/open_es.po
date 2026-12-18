@@ -6934,6 +6934,10 @@ msgstr "У теці немає застосунку."
 msgid "This is not an application of this platform: its header is missing or signed otherwise. Nothing was loaded."
 msgstr "Це не застосунок цієї платформи: заголовка немає або в ньому інший підпис. Нічого не завантажено."
 
+#: src/engine/backend/metadataApplication.cpp:468
+msgid "This application was written by a different build, which kept its tree where this one does not look. Nothing was loaded."
+msgstr "Цей застосунок записала інша збірка: вона зберегла дерево там, де ця його не шукає. Нічого не завантажено."
+
 #: src/engine/backend/metadataApplication.cpp
 #, c-format
 msgid "The package \"%s\" is stored under a number its guid does not give (%d)."
@@ -6972,11 +6976,17 @@ msgstr "У застосунку немає пакета %u."
 msgid "The package \"%s\" did not close: the technology journal says why."
 msgstr "Пакет \"%s\" не закрився: причина — в технологічному журналі."
 
-#: src/engine/backend/metadataDataTool.cpp:411
-#: src/engine/backend/metadataReport.cpp:419
+#: src/engine/backend/metadataDataTool.cpp:413
+#: src/engine/backend/metadataReport.cpp:421
 #, c-format
-msgid "'%s' is not a file of this platform: its header is missing or signed otherwise. Nothing was loaded."
-msgstr "'%s' — не файл цієї платформи: заголовка немає або в ньому інший підпис. Нічого не завантажено."
+msgid "This build cannot read '%s': it has no header, or its header is another kind of file's. Nothing was loaded."
+msgstr "Ця збірка не може прочитати '%s': заголовка немає або він від файлу іншого виду. Нічого не завантажено."
+
+#: src/engine/backend/metadataDataTool.cpp:417
+#: src/engine/backend/metadataReport.cpp:425
+#, c-format
+msgid "This build cannot read '%s': a different build wrote it and kept its tree where this one does not look. Nothing was loaded."
+msgstr "Ця збірка не може прочитати '%s': його записала інша збірка і зберегла дерево там, де ця його не шукає. Нічого не завантажено."
 
 #: src/engine/backend/metadataApplication.cpp:686
 #, c-format

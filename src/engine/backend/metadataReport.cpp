@@ -415,9 +415,15 @@ bool ibMetaDataReport::LoadRootTree(ibValueMetaObjectReport* root, const ibClass
 	// LoadRootTree). A quiet false here was a file opened in the application with no tab and nothing said, and the
 	// studio's File → Open the same — a report saved before the kind-typed ids keeps its tree under an id this build
 	// does not look for (2026-11-15, ExternalReport1.orp of 2026-08-24).
+	// Two causes, two sentences: no header of this kind (another file, or a data tool's) — and a header that is right over
+	// a tree kept where this build does not look (a different build's, before the kind-typed ids).
 	const auto unreadable = [this]() {
-		ibBackendException::Error(_("'%s' is not a file of this platform: its header is missing or signed otherwise. "
-			"Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
+		ibBackendException::Error(_("This build cannot read '%s': it has no header, or its header is another kind of "
+			"file's. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
+	};
+	const auto elsewhere = [this]() {
+		ibBackendException::Error(_("This build cannot read '%s': a different build wrote it and kept its tree where "
+			"this one does not look. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
 	};
 	unsigned int formatVersion = 0;
 	ibVersionId version = version_oes_last;
@@ -443,7 +449,7 @@ bool ibMetaDataReport::LoadRootTree(ibValueMetaObjectReport* root, const ibClass
 	std::shared_ptr<ibReaderMemory> readerMemory(readerData.open_chunk(g_metaExternalReportCLSID));
 
 	if (!readerMemory)
-		unreadable();
+		elsewhere();
 
 	std::uint64_t meta_id = 0;
 	std::shared_ptr<ibReaderMemory> readerMetaMemory(readerMemory->open_chunk_iterator(meta_id));

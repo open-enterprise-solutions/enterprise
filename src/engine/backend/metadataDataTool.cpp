@@ -407,9 +407,15 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 	// separate LoadHeader).
 	//
 	// 🛑 BYTES THIS BUILD CANNOT READ ARE REFUSED IN WORDS — the external report's reader says why (metadataReport.cpp).
+	// Two causes, two sentences: no header of this kind (another file, or a report's) — and a header that is right over a
+	// tree kept where this build does not look (a different build's, before the kind-typed ids).
 	const auto unreadable = [this]() {
-		ibBackendException::Error(_("'%s' is not a file of this platform: its header is missing or signed otherwise. "
-			"Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
+		ibBackendException::Error(_("This build cannot read '%s': it has no header, or its header is another kind of "
+			"file's. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
+	};
+	const auto elsewhere = [this]() {
+		ibBackendException::Error(_("This build cannot read '%s': a different build wrote it and kept its tree where "
+			"this one does not look. Nothing was loaded."), ibTextOf(ibPathOf(m_fullPath).filename()));
 	};
 	unsigned int formatVersion = 0;
 	ibVersionId version = version_oes_last;
@@ -437,7 +443,7 @@ bool ibMetaDataDataTool::LoadRootTree(ibValueMetaObjectDataTool* root, const ibC
 	std::shared_ptr<ibReaderMemory> readerMemory(readerData.open_chunk(g_metaExternalDataToolCLSID));
 
 	if (!readerMemory)
-		unreadable();
+		elsewhere();
 
 	std::uint64_t meta_id = 0;
 	std::shared_ptr<ibReaderMemory> readerMetaMemory(readerMemory->open_chunk_iterator(meta_id));

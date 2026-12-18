@@ -6884,6 +6884,10 @@ msgstr ""
 msgid "This is not an application of this platform: its header is missing or signed otherwise. Nothing was loaded."
 msgstr ""
 
+#: src/engine/backend/metadataApplication.cpp:468
+msgid "This application was written by a different build, which kept its tree where this one does not look. Nothing was loaded."
+msgstr ""
+
 #: src/engine/backend/metadataApplication.cpp
 #, c-format
 msgid "The package \"%s\" is stored under a number its guid does not give (%d)."
@@ -6922,10 +6926,16 @@ msgstr ""
 msgid "The package \"%s\" did not close: the technology journal says why."
 msgstr ""
 
-#: src/engine/backend/metadataDataTool.cpp:411
-#: src/engine/backend/metadataReport.cpp:419
+#: src/engine/backend/metadataDataTool.cpp:413
+#: src/engine/backend/metadataReport.cpp:421
 #, c-format
-msgid "'%s' is not a file of this platform: its header is missing or signed otherwise. Nothing was loaded."
+msgid "This build cannot read '%s': it has no header, or its header is another kind of file's. Nothing was loaded."
+msgstr ""
+
+#: src/engine/backend/metadataDataTool.cpp:417
+#: src/engine/backend/metadataReport.cpp:425
+#, c-format
+msgid "This build cannot read '%s': a different build wrote it and kept its tree where this one does not look. Nothing was loaded."
 msgstr ""
 
 #: src/engine/backend/metadataApplication.cpp:686

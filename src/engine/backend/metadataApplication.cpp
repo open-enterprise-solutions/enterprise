@@ -463,6 +463,11 @@ bool ibMetaDataApplicationFile::LoadRootTree(const ibClassId& clsid, ibReaderMem
 		ibBackendException::Error(_("This is not an application of this platform: its header is missing or signed "
 			"otherwise. Nothing was loaded."));
 	};
+	// …and a header that is right over a tree kept where this build does not look: an application, a different build's.
+	const auto elsewhere = []() {
+		ibBackendException::Error(_("This application was written by a different build, which kept its tree where this "
+			"one does not look. Nothing was loaded."));
+	};
 	unsigned int formatVersion = 0;
 	{
 		std::shared_ptr<ibReaderMemory> headerReader(readerData.open_chunk(eHeaderBlock));
@@ -480,7 +485,7 @@ bool ibMetaDataApplicationFile::LoadRootTree(const ibClassId& clsid, ibReaderMem
 	std::shared_ptr<ibReaderMemory> readerMemory(readerData.open_chunk(clsid));
 
 	if (!readerMemory)
-		unreadable();
+		elsewhere();
 
 	std::uint64_t meta_id = 0;
 	std::shared_ptr <ibReaderMemory> readerMetaMemory(readerMemory->open_chunk_iterator(meta_id));
