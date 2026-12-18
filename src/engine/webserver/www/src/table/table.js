@@ -666,8 +666,7 @@ class Table extends Control {
 		for (let at = rows.indexOf(row) + 1; at < rows.length && rows[at].getData().level > record.level; at++)
 			inside.push(rows[at]);
 		const cursorInside = inside.some((one) => one.getData().handle === this.currentRow);
-		if (inside.length > 0)
-			await this.table?.deleteRow(inside);
+		await this.deleteRow(inside);
 		record.open = false;
 		row.reformat();
 		if (cursorInside)
@@ -1487,7 +1486,7 @@ class Table extends Control {
 		const cut = Math.min(rows.length - (this.perPage() + 2 * slack), top - slack);
 		if (cut <= 0)
 			return;
-		await this.table?.deleteRow(rows.slice(0, cut));
+		await this.deleteRow(rows.slice(0, cut));
 		this.begin = false;
 		this.firstHandle = rows[cut].getData().handle;
 		this.scrollTo(stood - cut * this.rowHeight());
@@ -1513,9 +1512,26 @@ class Table extends Control {
 		const cut = Math.min(rows.length - (this.perPage() + 2 * slack), rows.length - 1 - bottom - slack);
 		if (cut <= 0)
 			return;
-		await this.table?.deleteRow(rows.slice(rows.length - cut));
+		await this.deleteRow(rows.slice(rows.length - cut));
 		this.end = false;
 		this.lastHandle = rows[rows.length - cut - 1].getData().handle;
+	}
+
+	/**
+	 * Rows let go of, the grid drawn once after them. The grid deletes the rows of an array one by one and draws itself
+	 * anew after each, every row on view measured again — a page let go of under a scroll froze the page for a second.
+	 * @param {any[]} rows
+	 */
+	async deleteRow(rows) {
+		if (this.table === null || rows.length === 0)
+			return;
+		this.table.blockRedraw();
+		try {
+			await this.table.deleteRow(rows);
+		}
+		finally {
+			this.table.restoreRedraw();
+		}
 	}
 
 	/**

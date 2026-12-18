@@ -1746,3 +1746,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - One table of media types (`ibContentTypeOf`, `core/fileKind.h`) announces every file the platform hands out — the
   web server's, a mail's attachment, a picture or a file an assistant hands over; the copies in the web server and the
   mail client are gone.
+- **A long list scrolls in the browser without stopping.** A page read on a scroll lets go of the rows the window has
+  left, and the table drew itself anew after each of them, every row on view measured again: the browser stood for a
+  second and a half on every page, longer on the first. It draws once after them now — on the demo's sales list from
+  1.5 s to 0.1 s a page, down and back up. A tree's folder closes the same way.
