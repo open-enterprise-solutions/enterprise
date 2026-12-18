@@ -12,7 +12,8 @@
 // (0 grouping, 1 detail records), Group, Selected, Filter, Order, ConditionalAppearance, OutputParameters, Children
 // {…}}}, CompositionParameter children: Name, Expression, Value}.
 
-import { _ } from '../localization.js';
+import { _, language } from '../localization.js';
+import { readingOf } from '../properties/translate.js';
 import { ConditionalAppearanceEditor } from '../settings/conditionalAppearanceEditor.js';
 import { Type } from '../settings/fieldTree.js';
 import { FilterEditor } from '../settings/filterEditor.js';
@@ -343,9 +344,10 @@ function titleFields(fields, composition) {
 	const select = (composition.NodeChildren ?? []).find((/** @type {any} */ one) => one.NodeType === 'CompositionSelect');
 	for (const info of select?.NodeChildren ?? []) {
 		const field = fields.fields.find((one) => one.path === info.Path);
-		// A field of the composition's own — the first storey: its path is its name, its title its presentation.
+		// A field of the composition's own — the first storey: its path is its name, its title its presentation, read in
+		// the session's language — a title is kept in every language it was written in (the desktop's ibTranslateString).
 		if (field !== undefined && info.UseTitle === true && info.Title)
-			field.title = field.presentation = String(info.Title);
+			field.title = field.presentation = readingOf(String(info.Title), language());
 	}
 }
 

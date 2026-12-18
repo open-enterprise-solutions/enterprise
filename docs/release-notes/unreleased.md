@@ -1750,3 +1750,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   left, and the table drew itself anew after each of them, every row on view measured again: the browser stood for a
   second and a half on every page, longer on the first. It draws once after them now — on the demo's sales list from
   1.5 s to 0.1 s a page, down and back up. A tree's folder closes the same way.
+- **The browser's composer settings say a field by its title in the session's language.** The fields, a grouping and
+  the selected fields showed the title as it is kept, every language at once (`en = 'Contract'; ru = …`); so did the
+  condition a report's detail adds on the cell it was opened from.

@@ -159,7 +159,7 @@ void ibAppendContextConditions(ibFilterDescription& filter,
 	for (const ibValueSpreadsheetDetails::ibSpreadsheetDetailsField& field : context) {
 		ibFilterOperandDescription left;
 		left.m_path         = field.m_path;
-		left.m_presentation = desc.TitleForPath(field.m_path);
+		left.m_presentation = ibBackendLocalization::GetTranslateGetRawLocText(desc.TitleForPath(field.m_path));   // as the menu below
 		for (const ibQueryConstructorField& known : offered) {
 			if (!known.m_name.IsSameAs(field.m_path, false))
 				continue;
