@@ -2342,7 +2342,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildPathExists(const std::shared_ptr<const ibBa
 				const ibQueryExprPtr inner = seg + 2 == path.size() ? test(target, alias) : hop(target, alias, seg + 1);
 				if (!inner)
 					continue;
-				const ibQueryExprPtr correlation = SelfReferenceMatch(target, alias, ibColQ(ownerQual, FirstSqlFieldOfColumn(ref)));
+				const ibQueryExprPtr correlation = SelfReferenceMatch(target, alias, ibColQ(ownerQual, ReferenceFieldOf(ref)));
 				// EXISTS only tests row presence -> SELECT * (a bare ibFilter renders as SELECT *; no projected
 				// const, which sidesteps FB's untyped-placeholder -804).
 				any = OrFold(any, ibExists(ibFilter(ibScan(target->GetQueryTableName(), alias), AndFold(correlation, inner))));
@@ -3117,8 +3117,9 @@ public:
 			if (tgtQ == nullptr)
 				tgtQ = CastTarget(path[i + 1]);   // a reference with several types, narrowed to one by a CAST
 			const ibString tgtRefField = (tgtQ != nullptr) ? SelfReferenceField(tgtQ) : ibString();
-			if (tgtQ == nullptr || tgtRefField.empty()) return false;
-			curQual = AddLeftJoin(tgtQ, curQual, FirstSqlFieldOfColumn(refCol));   // a prefix joined once — see there
+			const ibString refField = ReferenceFieldOf(refCol);
+			if (tgtQ == nullptr || tgtRefField.empty() || refField.empty()) return false;
+			curQual = AddLeftJoin(tgtQ, curQual, refField);   // a prefix joined once — see there
 			curQ = tgtQ;
 		}
 		outAlias = curQual; outTarget = curQ;
@@ -3126,7 +3127,9 @@ public:
 	}
 
 	// Append one LEFT join to a reference TARGET, on its own reference as the index holds it
-	// (SelfReferenceMatch); returns its alias.
+	// (SelfReferenceMatch); returns its alias. `leftField` is the walked column's reference key (ReferenceFieldOf),
+	// never its first value field: a column that holds a date or a number beside its references leads with that
+	// field, and the join compared it with the target's key (#904).
 	//
 	// ⭐ ONE JOIN IS JOINED ONCE. It matches at most one row of the target, so the same target on the same field is the
 	// same row however many walks ask for it — and every walk through a composite hop asked again: a page filtered by
@@ -3177,7 +3180,7 @@ public:
 				if (const std::shared_ptr<const ibBackendQueryable> single = ownerQ->GetProvider().ResolveReferenceTarget(ownerQ, col)) {
 					const ibString f = SelfReferenceField(single);
 					if (f.empty()) return;
-					walk(AddLeftJoin(single, ownerQual, FirstSqlFieldOfColumn(col)), single, seg + 1);
+					walk(AddLeftJoin(single, ownerQual, ReferenceFieldOf(col)), single, seg + 1);
 					return;
 				}
 				sawComposite = true;
@@ -3186,7 +3189,7 @@ public:
 					if (!WalkEnters(tq, path[seg + 1])) continue;   // a CAST names the one type the walk goes into
 					const ibString f = SelfReferenceField(tq);
 					if (f.empty()) continue;
-					walk(AddLeftJoin(tq, ownerQual, FirstSqlFieldOfColumn(col)), tq, seg + 1);
+					walk(AddLeftJoin(tq, ownerQual, ReferenceFieldOf(col)), tq, seg + 1);
 				}
 			};
 		walk(m_rootTable, m_root, 0);
