@@ -411,6 +411,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   of a list's item; the type picker offers it first, where it offered Undefined, which takes only itself.
 - **A table's `Columns` answer `Find(name)` and `Count()`.** `Find` gives the column of that name, in any case,
   or Undefined when the table has none, so whether a column is there no longer has to be tried by reading it.
+- **A column added to a table or a tree that already has rows can be written in those rows.** `Columns.AddColumn`
+  gave the rows made before it no cell of the new column: a value written there was lost without a word and read back
+  empty, and `Clone` then failed with "ibRowValues::at". A report that adds balance columns to a tree unloaded from a
+  query by groups had to make every row again (#688).
 - **`Name(…)` calls the procedure or function of that name even where a variable has it.** Names are read
   whatever their case, so `chapterNames = ChapterNames();` called the variable and failed with "value is not a
   callable function". The module's procedure or function, declared above or below, now wins, as a system one
