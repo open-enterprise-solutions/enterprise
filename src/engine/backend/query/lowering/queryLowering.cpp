@@ -1823,8 +1823,11 @@ ibQueryCondition ComputedComparison(const std::vector<ibSourceBinding>& sources,
 		GateComputedExpr(sources, *e.m_lhs);
 	ibQueryCondition c;
 	c.m_expr = BuildColumnExprFromAst(sources, *e.m_lhs, params);
-	if (NamesAField(*e.m_rhs)) c.m_valueExpr = BuildColumnExprFromAst(sources, *e.m_rhs, params);
-	else                       c.m_value     = EvalValue(*e.m_rhs, params);
+	// A fold on the right is an expression too, though it names no field: `SUM(Qty) > COUNT(*) * 2` (#873).
+	if (NamesAField(*e.m_rhs) || (overFolds && ibQueryMentionsAggregate(e.m_rhs)))
+		c.m_valueExpr = BuildColumnExprFromAst(sources, *e.m_rhs, params);
+	else
+		c.m_value = EvalValue(*e.m_rhs, params);
 	switch (e.m_cmp) {
 	case ibQueryCompareOp::Eq:                                       break;   // m_op defaults to Equal
 	case ibQueryCompareOp::Ne: c.m_op = ibQueryFilterOp::NotEqual;     break;

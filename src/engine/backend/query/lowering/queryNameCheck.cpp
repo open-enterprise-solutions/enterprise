@@ -194,6 +194,10 @@ std::vector<ibQueryAstExprPtr> CollectUngrouped(const ibQuerySelect& ast,
 			grouping = true;
 		freePerProjection.push_back(std::move(free));
 	}
+	// …and a HAVING that folds groups it, as the lowering reads it (PopulateBuilder): `SELECT N … HAVING SUM(N) > 6` is
+	// one group, and N beside it is neither grouped nor folded. Not asked, N was read row by row and no refusal said.
+	if (ibQueryMentionsAggregate(ast.m_having))
+		grouping = true;
 	if (!grouping || ast.m_selectAll)
 		return out;   // not a grouping query, or one whose columns are not written out to judge
 

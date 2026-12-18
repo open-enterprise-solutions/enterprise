@@ -477,7 +477,9 @@ ibQueryIR ibDatabaseQueryBuilder::Build() const
 	// GROUP BY -> Aggregate (explicit projection is the SELECT list); else an explicit
 	// Project() projection (dot-walk: main.* + aliased leaf columns); else a plain
 	// column projection from Select(columns).
-	if (!m_groupKeys.empty()) {
+	// …and a HAVING folds with no GROUP BY, the whole input one group (as the interpreter reads it, and every engine). Built
+	// as a projection, the statement lost its HAVING and gave the one row whatever its condition said (#873).
+	if (!m_groupKeys.empty() || m_having) {
 		rel = ibAggregate(rel, m_projection, m_groupKeys, m_having);
 	}
 	else if (!m_projection.empty()) {
