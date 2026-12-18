@@ -1015,7 +1015,9 @@ void ibSession::AcquireMetaData()
 		// thread for its bring-up (NotifyAuthenticated), so the rights checked and the language pinned are its user's.
 		m_metaData = ibMetaData::MakeShared<ibMetaDataApplicationStorage>(ib::AppDataCtorToken{ GetApplicationInstance(), GetKind() });
 
-		// …and one that did not come up goes with the reference: nobody else holds it.
+		// …and one that did not come up goes with the reference: nobody else holds it. One that refused — a person
+		// without the right to the studio — goes with the session: the refusal burns it (ibSessionRegistry::Attach), its
+		// holder lets it go, and the last reference with it.
 		if (!m_metaData->OnInitialize(_app_start_default_flag) || !m_metaData->RunDatabase())
 			m_metaData.reset();
 	}

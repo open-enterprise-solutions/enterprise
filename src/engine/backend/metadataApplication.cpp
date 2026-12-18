@@ -580,16 +580,11 @@ bool ibMetaDataApplicationStorage::OnInitialize(const int flags)
 		return false;
 
 #pragma region access
-	if (!AccessRight_Administration()) {
-
-		try {
-			ibBackendAccessException::Error();
-		}
-		catch (...) {
-		}
-
-		return false;
-	}
+	// ⭐ REFUSED, NOT FALSE: the refusal goes up through the login, which tells the person in its words (ibClientHost's
+	// login: Failed, "Could not log in: …"). Thrown and swallowed here, the start answered only that it was refused, and
+	// the studio closed without a word on a person without the right to it (2026-12-18).
+	if (!AccessRight_Administration())
+		ibBackendAccessException::Error();
 #pragma endregion
 
 	// Localization: pin the process-wide default to the application's

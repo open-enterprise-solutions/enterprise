@@ -977,6 +977,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   cell's own, and again as the neighbour of the cell to its right and of the one below. Now a sheet makes each of its
   fonts once, a paint makes each cell's look once, and a border is drawn again only for a neighbour the paint did not
   draw.
+- **A person without the right to the studio is told so.** The studio checked the right as its application came up
+  and, refused, swallowed its own refusal: the login answered only that the start was refused, and the studio closed
+  without a word. Now the refusal reaches the login window's answer: "Could not log in: Not enough access rights for
+  this user!".
 - **A slice of an information register subordinate to a recorder carries the whole record.** `SliceLast` and
   `SliceFirst` read the period, the dimensions and the resources only: the recorder, the line number and the register's
   own attributes came back empty, and the engine raised on each of them for every row. On an engine without window
