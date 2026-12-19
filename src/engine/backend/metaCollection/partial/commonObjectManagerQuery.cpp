@@ -169,9 +169,17 @@ ibUniqueKeyPair ibRecordKeyOf(const ibValueMetaObjectRegisterData* meta, ibValue
 
 bool ibValueRecordManagerObject::SaveData(bool replace)
 {
-	if (m_recordSet->Selected()
-		&& !DeleteData())
-		return false;
+	// ⭐ A RECORD WRITTEN AGAIN TAKES ITS OLD ROW OUT AT THE DATA LEVEL, NOT BY DELETING THE RECORD. DeleteData is the
+	// manager's Delete(): it runs the set's delete, which empties the set once the delete is durable (aae07b089) - and
+	// the set is where this very record's line lives, so the write below found no line and stored nothing: the record
+	// read and written again was gone, without a word (a record form's Save, 2026-12-19). The old key's row goes here
+	// in the write's own transaction, the line stays to be written, and no delete event fires for what is a write.
+	if (m_recordSet->Selected()) {
+		if (m_recordSet->m_keyValues.empty())
+			m_recordSet->m_keyValues = ibRecordKeyOf(m_metaObject, m_recordLine).GetKeyValues();
+		if (!m_recordSet->DeleteData())
+			return false;
+	}
 
 	// ⭐⭐ A RECORD UNDER A KEY THAT IS TAKEN IS A REPLACEMENT WHEN REPLACEMENT WAS ASKED FOR. `Write(True)`
 	// means "this is the record under this key now", whether one was there or not, and the set's write below
