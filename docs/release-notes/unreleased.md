@@ -1054,6 +1054,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A table on a form scrolls by the strip a step uncovers.** The window holding a form's controls was drawn
+  composited, and Windows then painted it whole, with every control in it, for any part of it asked for: each wheel
+  step through a list painted the whole table again, 16 to 25 ms a step in the debug build. It is no longer
+  composited. A table draws the rows a step uncovered, measures a cell's text once with the context it draws with,
+  clips a column once rather than each cell, and copies out of its buffer only what it painted.
 - **An inner join's ON may filter one of its tables by its own fields.** `INNER JOIN G ON G.Ref = S.Ref AND G.Number =
   G.Number` was refused with "an arithmetic / CASE expression over a JOIN … SELECT * keeps them where they are", in a
   query with neither, while the same term written in WHERE ran. On an inner join the two say the same, and the term

@@ -152,7 +152,11 @@ ibVisualHostClient::ibVisualHostClient(ibFrontendMainFrame& frame, wxWindow* par
 	// and growing in a resize before its controls did it showed that grey round them (2026-11-11, read off the window's
 	// surface during a step; Max: "artefacts even without the spreadsheet")
 	m_contentWindow = new ibScrolled<ibPanel>(this, wxID_ANY);
-	m_contentWindow->SetDoubleBuffered(true);
+	// ⭐⭐ NOT COMPOSITED. It was (SetDoubleBuffered, WS_EX_COMPOSITED), and the system then paints the window with every
+	// control in it whole for any part of it asked for: a table scrolled by a wheel's step, which moves the pixels on
+	// screen and asks for the strip it uncovered, was painted whole at every step - 422 paints of 16-25 ms each in a
+	// 41-second scroll, not one of a strip (sampled 2026-12-21). The theme's controls buffer their own paint
+	// (ibWindow::OnPaint), the table its own; the spreadsheet's grid gave the same up for the same reason (2026-11-12).
 	// A wheel's notch about three rows of a table, as a table scrolls (ibDataViewCtrl's rate); by 5 pixels it was a quarter
 	// of that, in the studio's editor too — the same window (2026-12-04, Max: "too slow").
 	m_contentWindow->SetScrollRate(FromDIP(10), FromDIP(20));
