@@ -19190,6 +19190,18 @@ msgstr "Другие сеансы тоже могут удерживать эт�
 msgid "LockForUpdate holds the set until the transaction ends, and no transaction is open: begin one before Read"
 msgstr "LockForUpdate удерживает набор до конца транзакции, а транзакция не открыта: начните её перед Read"
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:990
+msgid "Whether the column's cells are shown but not edited. Off by default. On, a cell shows its value as an input would and opens no editor: nothing can be typed, chosen or cleared in it, and a double click or Enter goes to the row, as on a row that is not edited."
+msgstr "Показываются ли ячейки колонки без возможности редактирования. По умолчанию выключено. Если включено, ячейка показывает значение так же, как поле ввода, но редактор не открывает: ввести, выбрать или очистить в ней ничего нельзя, а двойной щелчок или Enter относятся к строке, как у нередактируемой строки."
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:1011
+msgid "Header colour"
+msgstr "Цвет шапки"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:1012
+msgid "The colour of the column's title in the header. Default: the header's."
+msgstr "Цвет заголовка колонки в шапке. По умолчанию — цвет шапки."
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:500
 msgid "Horizontal lines"
 msgstr "Горизонтальные линии"

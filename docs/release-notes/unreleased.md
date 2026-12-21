@@ -647,6 +647,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   A handler opens it, or a report filtered by it, without rebuilding the cell from its row and column. A handler
   written before takes `Details` in its fourth parameter: add it before `StandardProcessing`. The handler a form
   names now stays with it: until now it was dropped each time the form was saved, and a click never reached it.
+- **A table column can be read-only, and its title can have a colour of its own.** A column's new `ReadOnly` shows its
+  cells as an input would but opens no editor on them: nothing is typed, chosen or cleared, and the column stays an
+  input. Its new `HeaderColour` colours its title in the header; both clients draw it alike.
 - **A list's filter, sort and grouping as tables on its form.** A dynamic list and a value table offer `Filter`,
   `Sort` and `Grouping` among their fields: placed on the form from the attribute's "+", each is a table, and what a
   person changes in it changes the list at once. Their commands are the settings window's - a new item or group,

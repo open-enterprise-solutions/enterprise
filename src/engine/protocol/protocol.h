@@ -1558,6 +1558,7 @@ namespace ibProtocol {
 			inline constexpr const char* Sortable         = "Sortable";
 			inline constexpr const char* Sort             = "Sort";
 			inline constexpr const char* HeaderPicture    = "HeaderPicture";
+			inline constexpr const char* HeaderColour     = "HeaderColour";   // its title's colour, `r,g,b`
 			inline constexpr const char* FooterText       = "FooterText";
 			inline constexpr const char* FooterPicture    = "FooterPicture";
 			// …a column group's node:

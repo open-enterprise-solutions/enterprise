@@ -203,8 +203,8 @@ bool ibValueModelTableBoxColumn::IsColumnShown() const
 
 bool ibValueModelTableBoxColumn::IsReadOnly() const
 {
-	// A view that edits nothing (a Label), or a view-only form: nothing on it is edited.
-	if (m_provider->IsReadOnly() || ibValueControl::IsReadOnly())
+	// A view that edits nothing (a Label), a view-only form, or the column said so (its ReadOnly): nothing on it is edited.
+	if (m_provider->IsReadOnly() || ibValueControl::IsReadOnly() || m_propertyReadOnly->GetValueAsBoolean())
 		return true;
 
 	const ibValueModelTableBox* owner = GetOwner();
@@ -588,6 +588,8 @@ bool ibValueModelTableBoxColumn::ReadData(const ibDataNode& node)
 	//m_propertySortable->SetNodeValue(node.GetProperty(m_propertySortable->GetName()));
 	m_propertyReorderable->SetNodeValue(node.GetProperty(m_propertyReorderable->GetName()));
 	m_propertySource->SetNodeValue(node.GetProperty(m_propertySource->GetName()));
+	m_propertyReadOnly->SetNodeValue(node.GetProperty(m_propertyReadOnly->GetName()));
+	m_propertyHeaderColour->SetNodeValue(node.GetProperty(m_propertyHeaderColour->GetName()));
 
 	// A view this version does not know (a later one, or a damaged form) is refused by the property, which keeps the one
 	// it holds: the column is kept, typed into, and the number is said.
@@ -621,6 +623,8 @@ bool ibValueModelTableBoxColumn::WriteData(ibDataNode& node) const
 	//node.SetProperty(m_propertySortable->GetName(), m_propertySortable->GetNodeValue());
 	node.SetProperty(m_propertyReorderable->GetName(), m_propertyReorderable->GetNodeValue());
 	node.SetProperty(m_propertySource->GetName(), m_propertySource->GetNodeValue());
+	node.SetProperty(m_propertyReadOnly->GetName(), m_propertyReadOnly->GetNodeValue());
+	node.SetProperty(m_propertyHeaderColour->GetName(), m_propertyHeaderColour->GetNodeValue());
 
 	if (!m_provider->WriteData(node))
 		return false;

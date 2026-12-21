@@ -335,6 +335,12 @@ protected:
 		return *(GetOwner()->GetColumn(idx));
 	}
 
+	virtual wxColour GetColumnTitleColour(unsigned int idx) const wxOVERRIDE
+	{
+		const ibDataViewColumn* const column = GetOwner()->GetColumn(idx);
+		return column != NULL ? column->GetTitleColour() : wxColour();
+	}
+
 	virtual bool UpdateColumnWidthToFit(unsigned int idx, int widthTitle) wxOVERRIDE
 	{
 		ibDataViewCtrl* const owner = GetOwner();
